@@ -185,7 +185,7 @@ test("many armed triggers retain each accessible numbered link without repeating
   const state = doc.nodes.find((node) => node.classes.includes("cn-state"));
   const links = doc.descendants(state).filter((node) => node.tag === "a");
   const indexes = facts.forges.find((forge) => forge.name === "github").triggers;
-  assert.deepEqual(links.map((link) => [link.attrs.href, link.attrs["aria-label"], cardText(doc.within(link))]), indexes.map((index) => [`/config/trigger?index=${index}`, `Trigger ${index + 1}`, String(index + 1)]));
+  assert.deepEqual(links.map((link) => [link.attrs.href, link.attrs["aria-label"], cardText(doc.within(link))]), indexes.map((index) => [`/automation/triggers/${index + 1}`, `Trigger ${index + 1}`, String(index + 1)]));
   assert.match(cardText(doc.within(state)), /^armed by triggers /);
   const poll = doc.nodes.find((node) => node.tag === "td" && node.attrs["data-l"] === "Polling");
   assert.ok(poll.classes.includes("wide"), "the detailed polling fact keeps the full phone row when State lists many triggers");

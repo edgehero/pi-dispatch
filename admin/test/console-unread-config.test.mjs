@@ -49,7 +49,7 @@ async function secretsPage(fleet, { role = "operator" } = {}) {
   return { data, html: String(page.html), words: wordsOf(page.html) };
 }
 
-test("/config/secrets with no snapshot draws the declarations from the files and the .env, read-only, and says run and host facts are not known", async () => {
+test("/settings/secrets with no snapshot draws the declarations from the files and the .env, read-only, and says run and host facts are not known", async () => {
   const { data, html, words } = await secretsPage(noSnapshotFleet({ fileViews: () => secretFiles() }));
   assert.equal(data.snapshot, null);
   assert.deepEqual({ filesKnown: data.secrets.filesKnown, fleetKnown: data.secrets.fleetKnown }, { filesKnown: true, fleetKnown: false });
@@ -67,7 +67,7 @@ test("/config/secrets with no snapshot draws the declarations from the files and
   assert.equal(data.secrets.problems.some((p) => p.key.startsWith("unserved-")), false, "an unread registry names no unserved profile");
 });
 
-test("/config/secrets over a read snapshot keeps its sentences: no run in view, forms, and no word of a failed read", async () => {
+test("/settings/secrets over a read snapshot keeps its sentences: no run in view, forms, and no word of a failed read", async () => {
   const snapshot = { ...secretFiles(), runs: [], hosts: [{ name: "mini1", caps: ["s:prod", "s:default"], capsSeen: true }], schedulers: [] };
   const { data, html, words } = await secretsPage({ snapshot: async () => snapshot, parkedCount: async () => 0 });
   assert.deepEqual({ filesKnown: data.secrets.filesKnown, fleetKnown: data.secrets.fleetKnown }, { filesKnown: true, fleetKnown: true });
@@ -77,7 +77,7 @@ test("/config/secrets over a read snapshot keeps its sentences: no run in view, 
   assert.ok(html.includes("secret-profile-remove") && html.includes("secret-profile-add"), "an operator's forms");
 });
 
-test("/config/secrets with neither a snapshot nor file views still says the declarations are unknown; the model's read stays unavailable without a snapshot", async () => {
+test("/settings/secrets with neither a snapshot nor file views still says the declarations are unknown; the model's read stays unavailable without a snapshot", async () => {
   const { data, words } = await secretsPage(noSnapshotFleet({ fileViews: () => { throw new Error("no files"); } }));
   assert.deepEqual({ filesKnown: data.secrets.filesKnown, fleetKnown: data.secrets.fleetKnown }, { filesKnown: false, fleetKnown: false });
   assert.ok(words.includes("Secret declarations are unknown") && words.includes("Declarations and their state could not be read."));
@@ -86,7 +86,7 @@ test("/config/secrets with neither a snapshot nor file views still says the decl
   assert.equal(modelSecrets(secretsView({ snapshot: secretFiles(), env: ENV, fs })).available, true);
 });
 
-test("/config/secrets counts: a triggers file that could not be read is not known, never 0; one that is not there, or read and empty, keeps its zero", async () => {
+test("/settings/secrets counts: a triggers file that could not be read is not known, never 0; one that is not there, or read and empty, keeps its zero", async () => {
   const draw = async (triggers, env = { PI_SECRET_PROFILES: "", PI_SECRET_BUNDLES: "" }) => {
     const parsed = parsePageQuery("secrets", "");
     const snapshot = { settings: { overlay: {} }, triggers, projects: { projects: [] }, runs: [], hosts: [], schedulers: [] };
@@ -379,7 +379,7 @@ test("/config/updates: a triggers file that could not be read or does not load l
   assert.ok(HOST_ADOPT_STATES.includes("unread"), "the standing is one of the listed states");
 });
 
-test("/config/secrets over the files alone offers no write, the first problem's Remove included; over a snapshot the same problem has it", async () => {
+test("/settings/secrets over the files alone offers no write, the first problem's Remove included; over a snapshot the same problem has it", async () => {
   // A profile declared in both sources: a problem whose banner carries Remove from the overlay.
   const twice = () => secretFiles({ settings: { overlay: { secretProfiles: { default: "/srv/resolvers/read-default" } } } });
   const files = await secretsPage(noSnapshotFleet({ fileViews: twice }));

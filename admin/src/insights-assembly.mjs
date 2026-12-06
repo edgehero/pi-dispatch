@@ -751,7 +751,7 @@ export function residentsShareOf(rows, { readInPart = false } = {}) {
  * `reads` injects the I/O boundaries for tests; every fallback names its failed slice instead of inventing zero.
  *
  * UNDER THE PAGE'S DEADLINE (issue #1073). A view's Valkey reads need nothing of each other, and were made one after
- * another, so on a Valkey that does not answer `/insights` took the sum of their bounds (11.3 s measured with an
+ * another, so on a Valkey that does not answer `/spend` took the sum of their bounds (11.3 s measured with an
  * envelope, a scoped limit and a dollar cap): the counters, the scoped rows, the dollar windows, the registry and the
  * split. They are now made together, before the folds over the run records, and each is handed its
  * own bound or what is left of the page's deadline (`within`, the page's `pageDeadline`), whichever is sooner. Before

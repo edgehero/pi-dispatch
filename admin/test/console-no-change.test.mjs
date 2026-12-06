@@ -38,7 +38,7 @@ const OFFERED = { "trigger?index=0": ["trigger-delete", "trigger-edit", "trigger
 const SAID = { trigger: 2, "trigger-add": 1, triggers: 1, project: 2, models: 1 };
 const between = (words, from, to) => { const at = words.indexOf(from); const end = at < 0 ? -1 : words.indexOf(to, at); return at < 0 ? "" : words.slice(at, end < 0 ? at + 600 : end); };
 const actionsOf = (whole) => [...whole.matchAll(/data-action="([a-z-]+)"/g)].map((m) => m[1]).sort();
-const addButton = (whole) => /<a class="btn btn--primary" href="\/config\/trigger-add">/.test(whole);
+const addButton = (whole) => /<a class="btn btn--primary" href="\/automation\/triggers\/new">/.test(whole);
 const on = (state) => consoleOn({ records: [STARTED], ...state, triggers: TRIGGERS });
 const DOWN = () => ({ redis: downRedis(), queue: downQueue() });
 /** The fleet's mirror alone not answering: the registry, the queues and the files are read. */

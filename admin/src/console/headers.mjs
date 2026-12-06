@@ -15,7 +15,7 @@
  * 'self'` with no stylesheet served yet means the skeleton is unstyled, which #641 changes by adding a static route,
  * not by loosening this line.
  *
- * `frame-src 'self'` (issue #1192): the `/artifact` page and an Overview pin draw a kept file in a frame from
+ * `frame-src 'self'` (issue #1192): the `/runs/kept` page and an Overview pin draw a kept file in a frame from
  * `/api/artifact/frame`, the one answer that allows the console's own pages to frame it (artifact-api.mjs). Without the
  * directive `default-src 'none'` would block that frame; with it, and with every other answer keeping
  * `frame-ancestors 'none'`, nothing else of the console's can be framed, and a framed page that navigates itself to

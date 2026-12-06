@@ -15648,7 +15648,7 @@ does not hold) or who paused it, and keep the state word and a stored pause's ki
 viewer reads shows it (the tab's card, the line under a resident page's title, Overview's chip); an agent's rows are rebuilt by name from ids, times,
 counts and closed words (`agentResidents`, the heartbeat seconds and the restart window among the counts), so a
 resident's purpose, entry, folder and exchange paths, egress hosts and credential names never reach a model. The pages are
-`/fleet/residents` (a tab of Fleet) and `/fleet/resident?name=`, whose name the worker's name rule judges before any
+`/automation/residents` (a tab of Fleet) and `/automation/residents/<name>`, whose name the worker's name rule judges before any
 read and whose name the block lacks is a 404 of its own (`no-resident`). `GET /api/lifecycle-feed?after=<cursor>&limit=<n>` reads the console host's job lifecycle feed
 (`INT-JOB-LIFECYCLE-FEED`), also on the agent projection's allowlist: **LANDED 2026-11-29 (#1136)**, a viewer's read
 answering `{ lines, next }` (at most `limit` lines, 1 to 500, 500 when left out), every line rebuilt through the feed's
@@ -15686,7 +15686,7 @@ The ordinary detail role rules apply to the fetched record. The state response i
 
 - **Agent projection and answer privacy (#766, #772)**: An `agent` session receives a separate allowlisted projection and cache/event group: no operator/job prose, private phase names/notes, raw failure text, resolver paths, variable names, draft bodies, citations, classifications, rules or standing answers. Catalog failure tokens and typed numeric facts remain. `/api/run` keeps its existing text-free shape; draft helpers are excluded when resolving a target URL or a newer workload. Private answer data is page-specific and operator-only, including live refresh, never added to shared `/api/state`. The operator Parked list may show verdict/source names and links, while viewer/agent rows carry only draft existence and answering identity/time. `/parked/rules` is operator-only and shows reviewed configuration; it is not a rule mutation API.
 
-**Extension (#751):** `/config/secrets`, `/config/connections` and `/config/project?id=` are non-live viewer pages.
+**Extension (#751):** `/settings/secrets`, `/settings/connections` and `/projects/<id>/settings` are non-live viewer pages.
 The project id follows PROJECT_ID_RE; readable absence is the no-project 404, unreadable projects remain
 unavailable. Connections reads deployment source keys, allowlist, model-endpoint definitions and live slot leases
 only for its page and its safe tool projection. Endpoint observations carry closed `counting` values: `fleet`,

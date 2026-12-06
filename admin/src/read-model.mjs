@@ -3962,7 +3962,7 @@ export function triggerDetailOf(snapshot, index, { now = snapshot?.readAt, subsc
   const value = trigger.type === "cron" ? trigger.id : String(index);
   // The wide window (issue #988), which the snapshot now carries: its newest 50 runs stand in only where the window's
   // fold failed, which `parkedUnreachable` says. One rule says which records are this trigger's (`recordMatchesTrigger`),
-  // as on `/triggers` and a project's page; a newer release's record is left out, as there.
+  // as on `/automation/triggers` and a project's page; a newer release's record is left out, as there.
   const history = readableRecords(snapshot.recordDetails instanceof Map ? [...snapshot.recordDetails.values()] : snapshot.runs ?? []).records;
   const runs = history.filter((r) => recordMatchesTrigger(r, trigger) && runAt(r) <= now).sort((a, b) => runAt(b) - runAt(a));
   const runs24h = runs.filter((r) => runAt(r) >= now - DAY_MS && runAt(r) <= now);
@@ -6675,7 +6675,7 @@ export function createFleetReader(
         runs: merged.runs,
         runHosts: merged.hosts,
         runMirror: merged.mirror,
-        // Issue #988: the wide window itself, for what counts runs: `/triggers`, a trigger's page and Models. `runs`
+        // Issue #988: the wide window itself, for what counts runs: `/automation/triggers`, a trigger's page and Models. `runs`
         // above is the newest 50, and a count over it was said bare while the mirror held more. `recordDetails` is the
         // window's runs by id, and `recordsWhole` says whether it holds every run both sides have (`wideOf`). A fold
         // that failed carries neither: nothing then vouches for a list, and a count over `runs` is a floor.
@@ -6751,7 +6751,7 @@ export function createFleetReader(
      * is the one `snapshot()` calls and never throws: a file it cannot read is its own `{ unreadable }` or `{ invalid }`.
      *
      * The secret profiles and bundles (issue #1073) are the snapshot's two views over these same files and the
-     * deployment's environment, with no run and no host: what the files declare and bind, which `/config`'s two secret
+     * deployment's environment, with no run and no host: what the files declare and bind, which `/settings`'s two secret
      * cards count. A profile's hosts are said as not read (`hostsUnreadable`), never as none.
      */
     fileViews() {

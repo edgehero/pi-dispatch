@@ -379,7 +379,7 @@ minute.
 A console serves a kept page at `/api/artifact?resident=<name>&name=<file>` (with `&host=<host>` for a page another host
 keeps), to a person who signs in, an operator or a viewer alike; an agent token reads none. The resident's page lists
 them in its Pages card, each with its time and size, and says "None kept" where the host that keeps them keeps no file
-([In the console](#in-the-console)). Open draws a text page inside the console, at `/artifact?resident=<name>&name=<file>`,
+([In the console](#in-the-console)). Open draws a text page inside the console, at `/runs/kept?resident=<name>&name=<file>`,
 in a sealed frame ([the console](console.md#a-kept-file-inside-the-console)). An HTML page opens as a page only where the
 console's host sets `PI_ARTIFACTS_RENDER_HTML=1`, and its own inline scripts run only where it also sets
 `PI_ARTIFACTS_SCRIPTS=1`, never with your session ([artifacts](artifacts.md#on-the-console)). Asked for a page that a worker of an earlier release keeps, the console
@@ -671,7 +671,7 @@ pause flag the worker cannot read starts nothing.
 
 ### In the console
 
-Residents is a tab of Fleet (`/fleet/residents`), and each resident has its own page (`/fleet/resident?name=triage`).
+Residents is a tab of Fleet (`/automation/residents`), and each resident has its own page (`/automation/residents/triage`).
 Each says a fact once and folds the rest.
 
 The tab opens with one summary line: how many residents the triggers file declares and on which hosts, how many run

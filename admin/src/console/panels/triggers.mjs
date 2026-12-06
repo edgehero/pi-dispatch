@@ -15,6 +15,7 @@ import { outcomeWord, recordReason, reasonWords } from "../../words.mjs";
 import { html as escapedHtml } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { timeHtml, ageText, plural, shownPath, runLink, unreadAfter, unreadCauseOf, unreadLead, unreadText } from "./common.mjs";
+import { hrefOf } from "../addresses.mjs";
 const html = (strings, ...values) =>
   escapedHtml(
     strings.map((s) => s.replace(/[ \t]*\n[ \t]*/g, "\n")),
@@ -57,7 +58,7 @@ const card = (title, body, options = {}) =>
 const modelOf = (v) => v.data?.triggerList ?? null;
 const ruleHref = (v, index) =>
   ui.pageHref(v.pages, "trigger", { index }) ??
-  `/config/trigger?index=${index}`;
+  hrefOf("trigger", { index: index });
 const rowsOf = (v) => {
   const rows = modelOf(v)?.rows ?? [];
   const kind = v.query?.kind ?? "all";
@@ -92,14 +93,14 @@ export function triggersNavigation(v) {
   const counts = modelOf(v)?.counts;
   return html`<nav class="tabs tr-tabs" aria-label="Triggers views">
     <a
-      href="/triggers"
+      href="${hrefOf("triggers")}"
       aria-current="${v.page === "trigger-check" ? "false" : "page"}"
       >${ui.icon("runs", { size: "sm" })}Rules
       <span class="count">${counts?.all ?? "?"}</span></a
-    ><a href="${ui.pageHref(v.pages, "watch") ?? "/watch"}"
+    ><a href="${ui.pageHref(v.pages, "watch") ?? hrefOf("watch")}"
       >${ui.icon("eye", { size: "sm" })}Watch
       <span class="count">${counts?.watch ?? "?"}</span></a
-    ><a href="${ui.pageHref(v.pages, "dispatchers") ?? "/dispatchers"}"
+    ><a href="${ui.pageHref(v.pages, "dispatchers") ?? hrefOf("dispatchers")}"
       >${ui.icon("flows", { size: "sm" })}Dispatchers
       <span class="count">shadow</span></a
     >
@@ -201,7 +202,7 @@ export function triggersFilters(v) {
       ui.fpill({
         label: FILTER[kind],
         count: typeof c?.[kind] === "number" ? c[kind] : null,
-        href: kind === "all" ? "/triggers" : `/triggers?kind=${kind}`,
+        href: kind === "all" ? hrefOf("triggers") : hrefOf("triggers", { kind }),
         on: (v.query?.kind ?? "all") === kind,
       }),
     )}
@@ -778,7 +779,7 @@ export function triggersCheck(v) {
       <p class="tr-check-phone-link">
         ${ui.btn({
           label: "Check an event",
-          href: ui.pageHref(v.pages, "trigger-check") ?? "/triggers/check",
+          href: ui.pageHref(v.pages, "trigger-check") ?? hrefOf("trigger-check"),
           kind: "primary",
           icon: "search",
         })}

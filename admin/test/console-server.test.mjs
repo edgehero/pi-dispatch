@@ -887,7 +887,7 @@ test("the session's role reaches the page read: a viewer's /insights?paths=full 
   const c = await start({ pageDeps, pages: { ...fakePages(), loadPageData: realPages.loadPageData } });
   for (const [token, want] of [[VIEW_TOKEN, false], [OP_TOKEN, true]]) {
     const { cookie } = await c.login(token);
-    const res = await c.send({ path: "/insights?paths=full", headers: { cookie } });
+    const res = await c.send({ path: "/spend?paths=full", headers: { cookie } });
     assert.equal(res.status, 200);
     assert.deepEqual(asked.splice(0), [{ view: "spend", project: null, role: want ? "operator" : "viewer", fullPaths: want }], token === VIEW_TOKEN ? "viewer" : "operator");
   }
@@ -897,7 +897,7 @@ test("a page query the page refuses is 400 with the security headers, before any
   const c = await start();
   const { cookie } = await c.login();
   const before = c.loads.length;
-  for (const path of ["/?zz%00=1", "/insights?range=forever", `/run?id=${"x".repeat(5000)}`, "/run?id=a%0Ab"]) {
+  for (const path of ["/?zz%00=1", "/spend?range=forever", `/run?id=${"x".repeat(5000)}`, "/run?id=a%0Ab"]) {
     const res = await c.send({ path, headers: { cookie } });
     assert.equal(res.status, 400, path);
     assertSecurityHeaders(res, path);
@@ -1925,7 +1925,7 @@ test("a 421 to a browser names the refused Host escaped and cut, gives the tunne
   assert.match(res.text, /<span class="code">myhost\.lan<\/span>/);
   assert.ok(panelText(res.text, "p-error-421").includes(`<span>ssh</span> <span>-L</span> <span>${c.port}:127.0.0.1:${c.port}</span> <span>&#39;&lt;this host&gt;&#39;</span>`), "the tunnel uses this connection's own port");
   assert.match(res.text, /answers only to the names it was started with \(pi-dispatch\.localhost, localhost, 127\.0\.0\.1 and \[::1\] unless more were added\)/);
-  for (const absent of ["alice", "Operator", 'id="logout"', "pillnav", 'href="/runs"', 'href="/audit"', "aria-current"]) assert.ok(!res.text.includes(absent), `no ${absent}`);
+  for (const absent of ["alice", "Operator", 'id="logout"', "pillnav", 'href="/runs"', 'href="/settings/audit"', "aria-current"]) assert.ok(!res.text.includes(absent), `no ${absent}`);
   assert.equal(c.sessions.peeked.length, peekedBefore, "no session was even read");
   const long = `${"a".repeat(70)}.test`;
   const cut = await c.send({ path: "/", headers: { host: long, accept: HTML_ACCEPT } });
@@ -1967,23 +1967,23 @@ test("the 421 page's own files answer on any Host (issue #737): the script, the 
 test("a viewer's /audit is the operators-only page with the viewer's nav; a 400 query is a page that says the refusal and links back without the query", async () => {
   const c = await start();
   const viewer = await c.login(VIEW_TOKEN);
-  const forbidden = await c.send({ path: "/audit", headers: { cookie: viewer.cookie, accept: HTML_ACCEPT } });
+  const forbidden = await c.send({ path: "/settings/audit", headers: { cookie: viewer.cookie, accept: HTML_ACCEPT } });
   assert.equal(forbidden.status, 403);
   assertSecurityHeaders(forbidden, "403 page");
   assert.deepEqual(panelsOf(forbidden.text), ["p-error"]);
   assert.match(panelText(forbidden.text, "p-error"), /This page is for operators/);
   assert.match(forbidden.text, /vic/);
-  const forbiddenJson = await c.send({ path: "/audit", headers: { cookie: viewer.cookie } });
+  const forbiddenJson = await c.send({ path: "/settings/audit", headers: { cookie: viewer.cookie } });
   assert.match(forbiddenJson.json().error, /operator role/);
   const op = await c.login();
   const MARK = "query-canary-77";
   const before = c.loads.length;
-  const bad = await c.send({ path: `/insights?range=${MARK}`, headers: { cookie: op.cookie, accept: HTML_ACCEPT } });
+  const bad = await c.send({ path: `/spend?range=${MARK}`, headers: { cookie: op.cookie, accept: HTML_ACCEPT } });
   assert.equal(bad.status, 400);
   assertSecurityHeaders(bad, "400 page");
   assert.match(panelText(bad.text, "p-error"), /<span class="code">range<\/span> must be one of 7d, 30d, mtd/);
   assert.ok(!bad.text.includes(MARK), "the value is not echoed");
-  assert.match(panelText(bad.text, "p-error"), /href="\/insights"/, "back to the page, without its query");
+  assert.match(panelText(bad.text, "p-error"), /href="\/spend"/, "back to the page, without its query");
   assert.match(panelText(bad.text, "p-error"), /href="\/"/);
   assert.equal(c.loads.length, before, "nothing was read");
   const run = await c.send({ path: "/run", headers: { cookie: op.cookie, accept: HTML_ACCEPT } });
@@ -2003,13 +2003,13 @@ test("a failed sign-in is listed by /audit?role=none, the role of a row written 
   const c = await start({ audit: makeConsoleAudit({ logsDir, now: () => T0, alive: () => true }), pages: realPages, pageDeps });
   assert.equal((await c.login(`pdc_${"w".repeat(43)}`)).res.status, 401);
   const op = await c.login();
-  const none = await c.send({ path: "/audit?role=none", headers: { cookie: op.cookie, accept: HTML_ACCEPT } });
+  const none = await c.send({ path: "/settings/audit?role=none", headers: { cookie: op.cookie, accept: HTML_ACCEPT } });
   assert.equal(none.status, 200);
   const log = panelText(none.text, "p-audit");
   assert.deepEqual([...log.matchAll(/<tr id="seq-(\d+)"/g)].map((m) => m[1]), ["1"], "the failed sign-in alone, not the operator's sign-in after it");
   assert.ok(log.includes('<span class="au-who">anonymous<small>none</small></span></td><td data-l="Action"><span class="code">login-failed</span>'), log);
   assert.ok(panelText(none.text, "p-audit-filter").includes('<option value="none" selected>Role: none (no session)</option>'));
-  const anonymous = await c.send({ path: "/audit?role=anonymous", headers: { cookie: op.cookie, accept: HTML_ACCEPT } });
+  const anonymous = await c.send({ path: "/settings/audit?role=anonymous", headers: { cookie: op.cookie, accept: HTML_ACCEPT } });
   assert.equal(anonymous.status, 400);
   assert.match(panelText(anonymous.text, "p-error"), /<span class="code">role<\/span> must be one of agent, operator, viewer, panel, shell, none/);
 });
@@ -2066,7 +2066,7 @@ test("what the server hands the error page: the kind, the status, the sentence, 
   assert.deepEqual(who(await ask({ path: "/nowhere", headers: { ...nav, cookie: op.cookie } })), { name: "alice", role: "operator" }, "404: name and role, never the id or the hash");
   assert.equal(who(await ask({ path: "/nowhere", headers: nav })), null);
   assert.deepEqual(who(await ask({ path: "/logout", headers: { ...nav, cookie: viewer.cookie } })), { name: "vic", role: "viewer" });
-  const forbidden = await ask({ path: "/audit", headers: { ...nav, cookie: viewer.cookie } });
+  const forbidden = await ask({ path: "/settings/audit", headers: { ...nav, cookie: viewer.cookie } });
   assert.deepEqual([forbidden.kind, forbidden.status, forbidden.session], ["operators-only", 403, { name: "vic", role: "viewer" }]);
   const bad = await ask({ path: "/runs?before=x", headers: { ...nav, cookie: op.cookie } });
   assert.deepEqual([bad.kind, bad.status, bad.sentence, bad.page, bad.session], ["bad-query", 400, "before must be a whole number of milliseconds", "runs", { name: "alice", role: "operator" }]);
@@ -2231,7 +2231,7 @@ test("a page GET takes the session's flash once and hands it to renderPage with 
   c.sessions.setFlash(id, change);
   assert.equal((await c.send({ method: "HEAD", path: "/", headers: { cookie } })).status, 200);
   assert.deepEqual(seen.at(-1), { flash: null, maxStreams: 3 }, "HEAD takes nothing");
-  assert.equal((await c.send({ path: "/insights?range=never", headers: { cookie } })).status, 400);
+  assert.equal((await c.send({ path: "/spend?range=never", headers: { cookie } })).status, 400);
   failLoad = true;
   assert.equal((await c.send({ path: "/", headers: { cookie } })).status, 500);
   failLoad = false;
@@ -2292,7 +2292,7 @@ test("a one-time code's return path (issue #708): one of this console's own page
     [undefined, "/"],
     ["/runs", "/runs"],
     ["/run?id=gh-acme-1", "/run?id=gh-acme-1"],
-    ["/insights?range=7d", "/insights?range=7d"],
+    ["/spend?range=7d", "/spend?range=7d"],
     ["//evil.example/x", "/"],
     ["https://evil.example/", "/"],
     ["/\\evil.example", "/"],
@@ -2349,12 +2349,35 @@ test("saved flow what-if links redirect to Breakdown before reading data, retain
   const query = "range=7d&project=web&paths=full&whatif=acme%2Fmodel-1&flow=fix";
   const before = c.loads.length;
   for (const method of ["GET", "HEAD"]) {
-    const out = await c.send({ method, path: `/insights?${query}`, headers: { cookie } });
+    const out = await c.send({ method, path: `/spend?${query}`, headers: { cookie } });
     assert.equal(out.status, 303);
-    assert.equal(out.headers.location, `/insights/breakdown?${query}`);
+    assert.equal(out.headers.location, `/spend/breakdown?${query}`);
     assertSecurityHeaders(out, method);
   }
   assert.equal(c.loads.length, before, "redirect performs no assembly");
+});
+
+test("an old address answers 308 to the page it moved to before any sign-in, its query kept, and one with no subject is that page's 400", async () => {
+  // Issue #1259: bookmarks and links in issue comments keep working, for good.
+  const c = await start();
+  for (const method of ["GET", "HEAD"]) {
+    const out = await c.send({ method, path: "/config/trigger?index=2&becauseRun=gh-1" });
+    assert.equal(out.status, 308, method);
+    assert.equal(out.headers.location, "/automation/triggers/3?becauseRun=gh-1", method);
+    assertSecurityHeaders(out, `old address ${method}`);
+  }
+  assert.equal((await c.send({ path: "/insights?range=7d" })).headers.location, "/spend?range=7d");
+  assert.equal((await c.send({ path: "/insights?whatif=acme%2Fm1&flow=fix" })).headers.location, "/spend/breakdown?whatif=acme%2Fm1&flow=fix", "a saved what-if, one hop");
+  assert.equal((await c.send({ path: "/fleet/resident?name=triage" })).headers.location, "/automation/residents/triage");
+  assert.equal((await c.send({ path: "/config/devices" })).headers.location, "/settings/access");
+  assert.equal((await c.send({ path: "/config/trigger" })).status, 400, "no subject to move to");
+  // Signed out, the new address asks for a sign-in that returns to it.
+  assert.equal((await c.send({ path: "/settings/secrets" })).headers.location, "/login?next=%2Fsettings%2Fsecrets");
+  assert.equal((await c.send({ path: "/automation/residents/triage" })).headers.location, "/login?next=%2Fautomation%2Fresidents%2Ftriage");
+  const { cookie } = await c.login();
+  assert.equal((await c.send({ path: "/settings/secrets", headers: { cookie } })).status, 200);
+  assert.equal((await c.send({ path: "/automation/triggers/3?index=1", headers: { cookie } })).status, 400, "the path names the trigger once");
+  assert.equal((await c.send({ path: "/automation/triggers/0", headers: { cookie } })).status, 400, "rows count from 1");
 });
 
 const emptyTriggerCheck = { matched: null, rules: [], gates: [], notice: "This describes a hypothetical event. Nothing is sent or spent." };

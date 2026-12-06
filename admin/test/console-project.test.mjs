@@ -191,7 +191,7 @@ test("trigger rows keep the full linked identity, human forge description and co
   const doc = parseDocument(String(projectTriggers(view(p))));
   const rows = doc.querySelectorAll(".proj-triggers .rowpill");
   assert.equal(rows.length, 2);
-  assert.equal(rows[0].querySelector("a").getAttribute("href"), "/config/trigger?index=31");
+  assert.equal(rows[0].querySelector("a").getAttribute("href"), "/automation/triggers/32");
   assert.equal(rows[0].querySelector("a").textContent, "Trigger 32");
   assert.equal(rows[0].querySelector(".proj-trigger-desc").textContent, `pull request on gitlab → ${flow}`);
   assert.equal(rows[0].querySelector(".end").textContent, "999 runs");

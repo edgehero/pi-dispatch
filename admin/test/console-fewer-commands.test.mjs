@@ -82,7 +82,7 @@ test("every reason the run page links is a catalog token, and every link is a pa
 test("a refusal this console can fix, on its own host, shows an operator where, beside the catalog's own words, which stay", () => {
   const view = ({ role = "operator", host = "mini1", self = "mini1", readOnly = false } = {}) => ({ role, readOnly, env: {}, query: { id: "gh-1" }, data: { selfHost: self, run: { record: { v: 1, jobId: "gh-1", outcome: "refused", reason: "secret-profile-unknown", host, startedAt: "2026-10-24T11:00:00.000Z", endedAt: "2026-10-24T11:00:01.000Z" } } } });
   const operator = String(runOutcome(view()));
-  assert.match(operator, /href="\/config\/secrets#p-secret-add"[^>]*>[^]*Declare it on Secrets/);
+  assert.match(operator, /href="\/settings\/secrets#p-secret-add"[^>]*>[^]*Declare it on Secrets/);
   assert.ok(operator.includes("to see which profiles it has"), "the catalog's next step is still there, word for word");
   for (const [what, v] of [["a viewer", view({ role: "viewer" })], ["another host's run", view({ host: "build3" })], ["no host of its own", view({ self: null })], ["a read-only console", view({ readOnly: true })]]) {
     assert.doesNotMatch(String(runOutcome(v)), /Declare it on Secrets/, what);

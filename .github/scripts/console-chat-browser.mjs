@@ -98,7 +98,7 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 				res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
 				return res.end(page);
 			}
-			if (url.pathname === "/triggers/check") {
+			if (url.pathname === "/automation/check") {
 				res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
 				return res.end(docked);
 			}
@@ -225,7 +225,7 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		// The dock beside an ordinary page: open, it loads the person's latest conversation; a message carries the page.
 		const docks = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", "dock page load");
 		docks.catch(() => {});
-		await tab.send("Page.navigate", { url: `${server.origin}/triggers/check` });
+		await tab.send("Page.navigate", { url: `${server.origin}/automation/check` });
 		await docks;
 		await until(`(document.querySelector("#fc-dock [data-chat-log]") || {}).innerText && document.querySelector("#fc-dock [data-chat-log]").innerText.includes("Two runs park.")`, "the dock's latest conversation");
 		// Issue #1220: the next page did not take the bundle whole again. Chrome either asked with the ETag and got a
@@ -254,8 +254,8 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		await until(`document.querySelector("#fc-dock [data-chat-log]").innerText.includes("triage runs.")`, "the dock's answer");
 		await until(`!document.querySelector("#fc-dock [data-chat-waiting]") && !document.querySelector(".fc-dockbar__rail button").hasAttribute("aria-describedby")`, "the count gone once an answer left none, with no reload");
 		const fromDock = server.requests.filter((r) => r.path === "/api/chat").at(-1);
-		assert.deepEqual(JSON.parse(fromDock.body), { text: "what runs?", conv: CONV, about: { title: "Check an event", path: "/triggers/check" } }, "the page goes as its own field, in the latest conversation; the text is what was typed");
-		assert.equal(await evaluate("location.pathname"), "/triggers/check", "the page's address never changes for the dock");
+		assert.deepEqual(JSON.parse(fromDock.body), { text: "what runs?", conv: CONV, about: { title: "Check an event", path: "/automation/check" } }, "the page goes as its own field, in the latest conversation; the text is what was typed");
+		assert.equal(await evaluate("location.pathname"), "/automation/check", "the page's address never changes for the dock");
 		// New conversation while an answer streams: the old turn is stopped, never left running unseen.
 		await evaluate(`(() => { const box = document.querySelector("#fc-dock textarea"); box.value = "keep going"; box.closest("form").requestSubmit(); })()`);
 		await until(`!document.querySelector("#fc-dock [data-chat-stop]").hidden`, "the dock's answer streaming");
@@ -285,7 +285,7 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		await tab.send("Emulation.setDeviceMetricsOverride", { width: 1000, height: 800, deviceScaleFactor: 1, mobile: false });
 		const narrow = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", "narrow load");
 		narrow.catch(() => {});
-		await tab.send("Page.navigate", { url: `${server.origin}/triggers/check` });
+		await tab.send("Page.navigate", { url: `${server.origin}/automation/check` });
 		await narrow;
 		await new Promise((resolve) => setTimeout(resolve, 300));
 		assert.ok(await evaluate(`getComputedStyle(document.querySelector(".fc-dockbar__in")).display === "none" && getComputedStyle(document.querySelector(".fc-dockbar__rail")).display !== "none"`), "narrow: the rail, nothing over the page");

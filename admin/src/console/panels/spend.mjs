@@ -36,13 +36,14 @@ import { OUTCOME_WORD_OF, capitalised } from "../../words.mjs";
 import { newerSkippedSentence } from "../../newer-release.mjs";
 import { canAct, changesOffered, noChangeText, timeHtml, RUN_ID_RE, shownPath } from "./common.mjs";
 import { FILE_WORDS } from "../../file-case.mjs";
+import { hrefOf } from "../addresses.mjs";
 
 export const SPEND_VIEWS = Object.freeze([
-  ["insights", "/insights", "Spend"],
-  ["insights-budget-split", "/insights/budget-split", "Budget split"],
-  ["insights-capacity", "/insights/capacity", "Capacity"],
-  ["insights-breakdown", "/insights/breakdown", "Breakdown"],
-  ["insights-flows", "/insights/flows", "Flows map"],
+  ["insights", hrefOf("insights"), "Spend"],
+  ["insights-budget-split", hrefOf("insights-budget-split"), "Budget split"],
+  ["insights-capacity", hrefOf("insights-capacity"), "Capacity"],
+  ["insights-breakdown", hrefOf("insights-breakdown"), "Breakdown"],
+  ["insights-flows", hrefOf("insights-flows"), "Flows map"],
 ]);
 const descriptions = [
   "Money, tokens and what the same work might cost.",
@@ -168,8 +169,8 @@ function link(v, path, over = {}) {
     paths: v.query?.paths,
     ...over,
   };
-  if (path === "/insights/capacity") delete q.project;
-  if (q.range === "24h" && path !== "/insights/capacity") q.range = "30d";
+  if (path === hrefOf("insights-capacity")) delete q.project;
+  if (q.range === "24h" && path !== hrefOf("insights-capacity")) q.range = "30d";
   const p = new URLSearchParams();
   for (const [k, value] of Object.entries(q))
     if (value !== null && value !== undefined && value !== "")
@@ -182,7 +183,7 @@ export function spendTabs(v) {
 }
 
 export function spendControls(v) {
-  const path = SPEND_VIEWS.find(([n]) => n === v.page)?.[1] ?? "/insights";
+  const path = SPEND_VIEWS.find(([n]) => n === v.page)?.[1] ?? hrefOf("insights");
   const ranges =
     v.page === "insights-capacity"
       ? [
@@ -488,7 +489,7 @@ export function spendSizes(v) {
     v.role === "operator"
       ? ui.btn({
           label: "Change the job cap",
-          href: "/config#p-settings",
+          href: `${hrefOf("config")}#p-settings`,
           icon: "config",
           kind: "sm",
         })
@@ -565,7 +566,7 @@ export function spendCaps(v) {
     v.role === "operator"
       ? ui.btn({
           label: "Edit caps",
-          href: "/config#p-settings",
+          href: `${hrefOf("config")}#p-settings`,
           icon: "config",
           kind: "sm",
         })
@@ -580,7 +581,7 @@ function whatif(v, perFlow) {
   const p = payload(v);
   const models = p.modelChoices ?? d.pricedModels ?? [];
   const result = d.whatIf;
-  const path = perFlow ? "/insights/breakdown" : "/insights";
+  const path = perFlow ? hrefOf("insights-breakdown") : hrefOf("insights");
   const rows = p.fold?.byFlow ?? [];
   let answer = null;
   if (result?.unknown)
@@ -820,7 +821,7 @@ export function spendSplit(v) {
                 ? ENVELOPE_WORDS[a.fileCase].body
                 : "No budget split is available.",
           )
-    }<a class="btn btn--sm" href="${link(v, "/insights/budget-split")}">Open Budget split</a>`,
+    }<a class="btn btn--sm" href="${link(v, hrefOf("insights-budget-split"))}">Open Budget split</a>`,
     null,
     a?.window ?? null,
   );
@@ -1429,7 +1430,7 @@ export const capacityStates = capacityPulse.capacityStates;
 export function capacityHosts(v) {
   const tips = [];
   const charts = capacityPulse.capacityHosts(v, tips);
-  return html`<div class="stack">${charts}<p class="muted">Job sizes and their suggestions are on each <a class="link" href="/config#cf-projects">project page</a>.</p>${tipsHtml(tips)}</div>`;
+  return html`<div class="stack">${charts}<p class="muted">Job sizes and their suggestions are on each <a class="link" href="${hrefOf("config")}#cf-projects">project page</a>.</p>${tipsHtml(tips)}</div>`;
 }
 export function breakdownSpend(v) {
   const f = fold(v);
@@ -1572,7 +1573,7 @@ export function breakdownRows(v) {
                     ${
                       r.index !== null
                         ? html`<a
-                          href="${link(v, "/insights/flows", {
+                          href="${link(v, hrefOf("insights-flows"), {
                             select: r.index,
                           })}"
                           >${r.index + 1}. ${r.type} ${r.label}</a
@@ -1608,7 +1609,7 @@ export function breakdownRows(v) {
         v.role === "operator"
           ? html`<a
             class="btn"
-            href="${link(v, "/insights/breakdown", {
+            href="${link(v, hrefOf("insights-breakdown"), {
               paths: v.query?.paths === "full" ? null : "full",
             })}"
             >${v.query?.paths === "full" ? "Last folder" : "Full paths"}</a
@@ -1666,7 +1667,7 @@ export function breakdownStates(v) {
           : "The records in the selected spend window are shown.",
     )}${newerNote(f?.newerSkipped)}${
       !f?.provenance.runsTotal
-        ? html`<a href="${link(v, "/insights/breakdown", { range: "30d" })}"
+        ? html`<a href="${link(v, hrefOf("insights-breakdown"), { range: "30d" })}"
           >Try 30 days</a
         >`
         : null
@@ -1706,7 +1707,7 @@ export function flowsMap(v) {
       ["list", "List"],
     ].map(([view, label]) => ({
       label,
-      href: link(v, "/insights/flows", { view, select: q.select }),
+      href: link(v, hrefOf("insights-flows"), { view, select: q.select }),
       on: (q.view ?? "map") === view,
     })),
     { label: "Flows view" },
@@ -1739,7 +1740,7 @@ export function flowsMap(v) {
                 return html`<tr>
                   <td>
                     <a
-                      href="${link(v, "/insights/flows", {
+                      href="${link(v, hrefOf("insights-flows"), {
                         view: "list",
                         select: n.index,
                       })}"
@@ -1919,7 +1920,7 @@ function selectedDetails(v, sc, n) {
         : null
     }
     <div class="actions">
-      <a class="btn" href="/config">Open trigger</a
+      <a class="btn" href="${hrefOf("config")}">Open trigger</a
       ><a
         class="btn"
         href="/runs?${new URLSearchParams({

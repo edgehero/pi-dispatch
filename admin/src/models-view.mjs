@@ -29,6 +29,7 @@ import { newerSkippedSentence, readableRecords } from "./newer-release.mjs";
 import { FILE_WORDS, fileCaseOfError, fileCaseOfView } from "./file-case.mjs";
 import { mirrorStateOf } from "./mirror-words.mjs";
 import { waitingMarksFloor, waitingMarksOf } from "./waiting-marks.mjs";
+import { hrefOf } from "./console/addresses.mjs";
 
 /** The waits the Models page lists beside cooldowns, issue #1008's quota reserve among them. */
 const MODEL_WAIT_REASONS = Object.freeze(["model-cooldown", "model-window", "subscription-quota", "subscription-reserve"]);
@@ -104,7 +105,7 @@ function canariesOf(records, roles, deployment, now, sourceRecords = []) {
     try { const cap = effectiveCostCapMicros(undefined, deployment.maxCostUsd); if (Number.isSafeInteger(cap) && cap > 0 && Number.isSafeInteger(cap * Math.min(10, group.rows.length))) suggestedCapUsd = formatMicros(cap * Math.min(10, group.rows.length)); } catch { /* A copyable command needs the operator to choose a valid cap. */ }
     const sample = { ...group, count: group.rows.length, candidateStats, sourceStats, partial,
       scopes: roles.filter(row => row.role === group.role).map(row => row.scope), suggestedCapUsd,
-      whatIf: `/insights?whatif=${encodeURIComponent(group.candidate)}&flow=${encodeURIComponent(group.flow)}` };
+      whatIf: `${hrefOf("insights-breakdown")}?whatif=${encodeURIComponent(group.candidate)}&flow=${encodeURIComponent(group.flow)}` };
     return { ...sample, digest: sha({ role: sample.role, candidate: sample.candidate, flow: sample.flow, rows: sample.rows, candidateStats, sourceStats, partial }) };
   });
 }

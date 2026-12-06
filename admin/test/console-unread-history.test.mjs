@@ -309,7 +309,7 @@ test("Spend and the budget split over a host registry read in part say so where 
   assert.ok(whole.includes("All hosts agree") && !whole.includes(SPLIT_HOSTS_PART_TEXT));
 });
 
-test("/insights/breakdown says whose records it reads, whatever was read", async () => {
+test("/spend/breakdown says whose records it reads, whatever was read", async () => {
   for (const state of ["spend-breakdown.viewer", "spend-breakdown-empty.viewer", "spend-breakdown-unreadable.viewer"]) assert.ok(wordsOf(await SPEND_DRAW[state]()).includes(BREAKDOWN_SCOPE_TEXT), state);
   assert.ok(!wordsOf(await drawSpend("insights", { role: "viewer" })).includes(BREAKDOWN_SCOPE_TEXT), "the Spend view reads the counters and the hosts too");
 });
@@ -365,7 +365,7 @@ test("the project view hands what its runs load the one history flag, a missing 
   assert.deepEqual([whole.loads.top, whole.loads.sub], [LOADED_WORDS.projectNone, "0 runs in the last 7 days"]);
 });
 
-test("/insights/budget-split with the split unread: the envelope file's facts are drawn, and the split is not known", async () => {
+test("/spend/budget-split with the split unread: the envelope file's facts are drawn, and the split is not known", async () => {
   const unread = wordsOf(await drawSpend("insights-budget-split", { role: "viewer", payload: allocationUnread() }));
   assert.match(unread, /Envelope \$50\.00 week\. Delegation on\. Writers: operator-session, portfolio-job\./);
   assert.match(unread, /Allocated unknown 2 projects in the envelope file; what the split allocates is not known\. Floors total \$5\.00; floors come first\./);

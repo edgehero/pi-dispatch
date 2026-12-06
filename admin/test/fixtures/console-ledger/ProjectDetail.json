@@ -12,7 +12,7 @@
     {"el":"p-proj-alloc","kind":"panel","status":"new","source":"admin/src/console/panels/project.mjs#projectAllocation","golden":["panels/project-populated.operator","panels/project-populated.viewer"]},
     {"el":"p-proj-limits","kind":"panel","status":"new","source":"admin/src/console/panels/project.mjs#projectLimits","golden":["panels/project-populated.operator","panels/project-populated.viewer"]},
     {"el":"p-proj-bundle","kind":"panel","status":"new","source":"admin/src/console/panels/project.mjs#projectBundle","golden":["panels/project-populated.operator","panels/project-populated.viewer"],"shows":["STRIPE_KEY","DB_URL","gh-ebd7"]},
-    {"el":"p-proj-triggers","kind":"panel","status":"new","source":"admin/src/console/panels/project.mjs#projectTriggers","golden":["panels/project-populated.operator","panels/project-populated.viewer"],"shows":["8 runs","2 runs","/config/trigger?index=2"]},
+    {"el":"p-proj-triggers","kind":"panel","status":"new","source":"admin/src/console/panels/project.mjs#projectTriggers","golden":["panels/project-populated.operator","panels/project-populated.viewer"],"shows":["8 runs","2 runs","/automation/triggers/3"]},
     {"el":"p-proj-delete","kind":"panel","status":"new","source":"admin/src/console/panels/project.mjs#projectDelete","golden":["panels/project-populated.operator","panels/project-populated.viewer"]},
     {"el":"Settled and held spend against share without double counting","kind":"readme","status":"new","source":"admin/src/console/panels/project.mjs#projectSpend"},
     {"el":"24-hour outcomes, in-line jobs and worst reason","kind":"readme","status":"new","source":"admin/src/console/panels/project.mjs#projectRuns"},

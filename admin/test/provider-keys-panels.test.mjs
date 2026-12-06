@@ -116,7 +116,7 @@ test("intentionally withheld agent metadata is neutral while an operator's unrea
 test("the management destination survives an entirely Ready setup and subscription help offers no raw-token paste", () => {
   for (const role of ["operator", "viewer", "agent"]) {
     const doc = parseDocument(`<html><body>${setupStart({ role, data: {} })}</body></html>`);
-    assert.ok(doc.querySelector('a[href="/config/connections#p-provider-keys"]'));
+    assert.ok(doc.querySelector('a[href="/settings/connections#p-provider-keys"]'));
   }
   const subscription = String(connectionsSubscriptionAuth({ role: "viewer", data: {} }));
   assert.match(subscription, /community adapters.*Official claude setup-token.*not an API key/s);
@@ -146,7 +146,7 @@ test("a slot names the triggers that bring their own key, by name and variable, 
     const google = line("google");
     assert.equal(google.getAttribute("data-provider-declared"), "spent");
     assert.equal(text(google), "cron nightly and trigger 5 bind GEMINI_API_KEY in run.secrets, so every call their jobs make to this provider spends that key, not this host's credential.");
-    assert.deepEqual(google.querySelectorAll("a").map(a => a.getAttribute("href")), ["/config/trigger?index=1", "/config/trigger?index=4"]);
+    assert.deepEqual(google.querySelectorAll("a").map(a => a.getAttribute("href")), ["/automation/triggers/2", "/automation/triggers/5"]);
     assert.equal(google.querySelector("a .pk-key").textContent, "nightly", "a long cron id wraps as the slot's key does");
     // This host's PI_FORWARD_ENV names the variable: this host refuses, and the line does not say the key is spent.
     assert.equal(text(line("openai")), "trigger 1 and 2 more bind OPENAI_API_KEY in run.secrets, but this host's PI_FORWARD_ENV names it too, so it refuses their jobs before they spend.");

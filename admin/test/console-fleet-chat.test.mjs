@@ -314,7 +314,7 @@ test("the rail's count rides the dock's state and a note's answer, and a page dr
   assert.deepEqual(JSON.parse((await c.send("GET", "/api/chat/state", { cookie: op })).text).waiting, 2);
   const noted = await c.send("POST", "/api/chat/note", { cookie: op, body: { conv: "c0000000001", text: "You confirmed it.", key: "m1:c1" } });
   assert.deepEqual([noted.status, JSON.parse(noted.text)], [200, { ok: true, waiting: 1 }]);
-  const closed = await c.send("GET", "/triggers/check", { cookie: op, extraCookie: `; pd_chat_dock=${encodeURIComponent("alice:closed")}` });
+  const closed = await c.send("GET", "/automation/check", { cookie: op, extraCookie: `; pd_chat_dock=${encodeURIComponent("alice:closed")}` });
   assert.equal(closed.status, 200, closed.text.slice(0, 200));
   assert.match(closed.text, /data-chat-waiting><span class="count tone-attention"><span aria-hidden="true">2<\/span><span class="sr">2 approvals waiting<\/span>/);
 });

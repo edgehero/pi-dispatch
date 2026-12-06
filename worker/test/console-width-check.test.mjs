@@ -1545,8 +1545,8 @@ test("the glue: every golden (the sign-in pages' and the panel goldens among the
 	assert.match(handed.shellDocs.find((d) => d.id === "shell.operator.overview").html, new RegExp(`id="p-nav-parked" data-panel><span class="count[^<]*(?:<span[^>]*>)?${PARKED_SHOWN}<`), "the Parked pill carries its count");
 	const viewerShell = handed.shellDocs.find((d) => d.id === "shell.viewer.overview").html;
 	assert.match(viewerShell, /details class="more"/, "a viewer's More holds Models");
-	assert.match(viewerShell, /href="\/models"/, "Models is a viewer read");
-	assert.doesNotMatch(viewerShell, /href="\/audit"/, "Audit stays operator-only");
+	assert.match(viewerShell, /href="\/spend\/models"/, "Models is a viewer read");
+	assert.doesNotMatch(viewerShell, /href="\/settings\/audit"/, "Audit stays operator-only");
 	assert.deepEqual(handed.liveStates.map((s) => s.word), ["Not live", "Live", "Reconnecting", "Signed out"], "each distinct live word, once");
 	assert.equal(handed.heads.dark.schemeMeta, '<meta name="color-scheme" content="dark">');
 	assert.equal(handed.chrome, "/opt/chrome");

@@ -3124,7 +3124,7 @@ test("retry-all-failed shows each job's reserve and the sum; a job whose data ca
   assert.match(r.html, /^<div class="banner tone-attention" role="status">/, "a refused job makes it attention");
   assert.ok(r.html.includes("<p class=\"banner__t\">1 of 2 retried</p>"), r.html);
   // How many rows, from the first, linked to it; never "rows A to B", which another writer's row can sit inside.
-  assert.ok(r.html.includes(`<a class="link" href="/audit?seq=${rows[0].seq}#seq-${rows[0].seq}">2 audit rows, from row ${rows[0].seq}</a>.`), r.html);
+  assert.ok(r.html.includes(`<a class="link" href="/settings/audit?seq=${rows[0].seq}#seq-${rows[0].seq}">2 audit rows, from row ${rows[0].seq}</a>.`), r.html);
   assert.ok(String(doneBannerHtml(r.change)).includes(`>2 audit rows, from row ${rows[0].seq}</a>.`));
   assert.ok(r.html.includes("<span class=\"code\">gh-b</span>: not done, job gh-b failed again since the preview (it changed since the preview)</span>"), r.html);
   assert.ok(r.html.includes(">Reload</button>") && r.html.includes("data-reload>"), "Reload is the step forward");
@@ -3887,8 +3887,8 @@ test("the controls: drawn for an operator, never for a viewer or on a read-only 
   const panels = [fleetQueues, fleetActive, fleetHeld, fleetFailed, parkedQuestions];
   // The parked answer form follows the planner's check the page read for the row (issue #737), as the page hands it.
   const view = (role, readOnly = false) => ({ data: { snapshot, now: 10, parkedChecks: { "gh-4": { ok: true } } }, role, readOnly, env: {}, now: 10, query: {} });
-  assert.match(String(configTriggers(view("operator"))), /href="\/config\/trigger-add"/, "an empty trigger list offers its editor");
-  for (const role of ["viewer", "operator"]) assert.doesNotMatch(String(configTriggers(view(role, true))), /href="\/config\/trigger-add"/, "read-only hides the add action");
+  assert.match(String(configTriggers(view("operator"))), /href="\/automation\/triggers\/new"/, "an empty trigger list offers its editor");
+  for (const role of ["viewer", "operator"]) assert.doesNotMatch(String(configTriggers(view(role, true))), /href="\/automation\/triggers\/new"/, "read-only hides the add action");
   for (const render of panels) {
     assert.match(String(render(view("operator"))), /data-action="/, `${render.name || "panel"} has controls for an operator`);
     assert.ok(!String(render(view("viewer"))).includes("data-action"), "none for a viewer");

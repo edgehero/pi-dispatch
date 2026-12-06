@@ -1533,7 +1533,7 @@ test("a refusal page reached by a signed-in remembered browser says remembered i
   const w = world();
   const c = await w.boot();
   const { cookie } = await remember(c, VIEWER);
-  const refused = await c.send({ path: "/audit", headers: { cookie, accept: "text/html" } });
+  const refused = await c.send({ path: "/settings/audit", headers: { cookie, accept: "text/html" } });
   assert.equal(refused.status, 403);
   assert.match(refused.text, /Viewer, remembered/);
 });

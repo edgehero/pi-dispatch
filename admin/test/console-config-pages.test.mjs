@@ -18,7 +18,9 @@ test("new configuration pages are static viewer reads with strict project identi
     const query = parsePageQuery("project", `id=${id}`).query;
     assert.deepEqual(query, { id });
     assert.equal(pageQueryString("project", query), `id=${id}`);
-    assert.equal(returnPathOf(`/config/project?id=${id}`), `/config/project?id=${id}`);
+    assert.equal(returnPathOf(`/projects/${id}/settings`), `/projects/${id}/settings`);
+    // Issue #1259: a sign-in link written before the move returns to the page that moved.
+    assert.equal(returnPathOf(`/config/project?id=${id}`), `/projects/${id}/settings`);
   }
   for (const qs of ["", "id=", "id=Billing", "id=../secret", `id=${"a".repeat(33)}`, "id=billing&id=web", "id=billing&extra=secret"]) {
     const result = parsePageQuery("project", qs);
@@ -47,7 +49,7 @@ test("page-only readers cost Overview, ordinary pages and state projection nothi
 test("a valid absent project is 404; unreadable projects are unavailable and keep Configuration navigation", async () => {
   const absent = await render("project", { projectView: { id: "billing", state: "missing" } }, { query: { id: "billing" } });
   assert.equal(absent.status, 404); assert.match(String(absent.html), /Project not found/);
-  assert.match(String(absent.html), /href="\/config" aria-current="page"/);
+  assert.match(String(absent.html), /href="\/settings" aria-current="page"/);
   assert.doesNotMatch(String(absent.html), /data-action=/);
   const unread = await render("project", { projectView: { id: "billing", state: "unreadable" } }, { query: { id: "billing" } });
   assert.equal(unread.status, 503); assert.doesNotMatch(String(unread.html), /Project not found/);
@@ -59,8 +61,8 @@ test("project facts and command guidance distinguish viewer, operator and read-o
   const viewer = String((await render("project", { projectView: p }, { role: "viewer", query: { id: "billing" } })).html);
   const readonly = String((await render("project", { projectView: p }, { readOnly: true, query: { id: "billing" } })).html);
   for (const page of [operator, viewer, readonly]) {
-    assert.match(page, /href="\/config" aria-current="page"/);
-    assert.match(page, /href="\/config"[^>]*>.*?Configuration/s);
+    assert.match(page, /href="\/settings" aria-current="page"/);
+    assert.match(page, /href="\/settings"[^>]*>.*?Configuration/s);
     assert.match(page, /Job size/); assert.match(page, /8 GiB|8g|8gib/i);
     assert.match(page, /No.*|Recent runs/);
   }
@@ -75,10 +77,10 @@ test("Configuration links replace detail forms and all destination fragments exi
   const snapshot = snap();
   const config = String((await render("config", { snapshot })).html);
   for (const action of ["secret-profile-add", "secret-profile-remove", "secret-bundle-add", "secret-bundle-remove"]) assert.ok(!config.includes(`data-action="${action}"`));
-  assert.match(config, /href="\/config\/project\?id=billing"/);
+  assert.match(config, /href="\/projects\/billing\/settings"/);
   const secrets = String((await render("secrets", { snapshot, secrets: secretsView({ snapshot }) })).html);
   const connections = String((await render("connections", { snapshot, connections: await readConnections({ now: AT, snapshot, reads: { environment: () => ({ env: {} }), allowlist: () => [], endpoints: () => [] } }) })).html);
-  for (const [href, page] of [["/config/secrets#p-secret-profiles", secrets], ["/config/secrets#p-secret-bundles", secrets], ["/config/connections#p-mcp", connections], ["/config/connections#p-packages", connections]]) {
+  for (const [href, page] of [["/settings/secrets#p-secret-profiles", secrets], ["/settings/secrets#p-secret-bundles", secrets], ["/settings/connections#p-mcp", connections], ["/settings/connections#p-packages", connections]]) {
     assert.ok(config.includes(`href="${href}"`), href);
     assert.ok(page.includes(`id="${href.split("#")[1]}"`), href);
   }

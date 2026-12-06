@@ -327,7 +327,7 @@ test("issue #1166: a resident's question is a card of its own: the resident asks
   const op = draw("operator", { parked: [residentRow()] }, { questionChoices: { choices: {}, words: WORDS } });
   const [card] = cards(op);
   assert.match(card, /aria-label="triage asks"/);
-  assert.match(card, /<a class="code" href="\/fleet\/resident\?name=triage">triage<\/a> asks/);
+  assert.match(card, /<a class="code" href="\/automation\/residents\/triage">triage<\/a> asks/);
   assert.match(card, /<b>Awaiting owner decision<\/b>, asked once\./);
   assert.ok(card.includes(esc(RESIDENT_QUESTION_WORDS)) && card.includes("Label them &lt;needs-repro&gt;?"), "its words, escaped");
   assert.ok(card.includes(esc(RESIDENT_QUESTION_WHERE)));
@@ -388,8 +388,8 @@ test("issue #1166: a resident's words are drawn whole while Parked's budget last
   assert.equal(whole.length + cut.length, OPEN_RESIDENT_QUESTIONS_MAX);
   assert.ok(whole.length >= 1 && whole.length * 6 * 4000 <= RESIDENT_WORDS_BUDGET, `${whole.length} whole within the budget`);
   assert.ok(cut.every((c) => c.includes(`${"&quot;".repeat(RESIDENT_WORDS_SHOWN)}…`) && !c.includes("&quot;".repeat(RESIDENT_WORDS_SHOWN + 1))), "cut at RESIDENT_WORDS_SHOWN");
-  const href = cut[0].match(/href="(\/fleet\/resident\?[^"]*question=[^"]+)"/)?.[1] ?? "";
-  assert.match(href.replace(/&amp;/g, "&"), /^\/fleet\/resident\?name=triage&question=[0-9a-f]{64}#lp-q-[0-9a-f]{12}$/);
+  const href = cut[0].match(/href="(\/automation\/residents\/[^"]*question=[^"]+)"/)?.[1] ?? "";
+  assert.match(href.replace(/&amp;/g, "&"), /^\/automation\/residents\/triage\?question=[0-9a-f]{64}#lp-q-[0-9a-f]{12}$/);
   // The worst case at both bounds: 200 skills' questions and the residents' full bound, every word escaping six-fold.
   const skills = Array.from({ length: OPEN_QUESTIONS_MAX }, (_, i) => freshRow({ id: id(100_000 + i), generation: 1 }));
   const worst = draw("operator", { parked: [...skills, ...long.list] }, { questionChoices: { choices: {}, words: long.words } });

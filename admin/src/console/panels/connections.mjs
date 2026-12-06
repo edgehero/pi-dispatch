@@ -6,10 +6,11 @@ import { table } from "./config-ui.mjs";
 import { ageText, timeHtml, utcText } from "./common.mjs";
 import { docsHref } from "../../words.mjs";
 import { hookRunsView } from "@edgehero/pi-dispatch/hook-runs";
+import { hrefOf } from "../addresses.mjs";
 
 const data = (view) => view.data?.connections ?? null;
 const operator = (view) => view.role === "operator" && !view.readOnly;
-const triggerLink = (i) => html`<a href="${`/config/trigger?index=${i}`}">trigger ${i + 1}</a>`;
+const triggerLink = (i) => html`<a href="${hrefOf("trigger", { index: i })}">trigger ${i + 1}</a>`;
 const triggers = (rows) => rows.length ? html`${rows.map((i, n) => html`${n ? ", " : null}${triggerLink(i)}`)}` : "no trigger";
 const unknown = (view) => view.role === "agent" ? html`<p>${state("not published in this agent view", "idle", "info")}</p>` : html`<p>${state("connection facts unavailable", "attention", "info")} Reload to try again.</p>`;
 const card = (view, title, body, sub = null) => ui.card({ title, sub, body: data(view) ? body(data(view)) : unknown(view) });
@@ -54,7 +55,7 @@ function forgeRow(f, pollers = null, canAct = false) {
   }
   if (f.enabled === false) return { cells: [html`<b>${f.name}</b>`, state("not configured"), { html: html`<span class="muted">No activation setting${f.name === "github" ? " or active GitHub trigger" : ""} names it.</span>`, wide: true }, { html: html`<span class="muted">path <span class="code">${f.path}</span> answers 404</span>`, wide: true }, { html: null, hidePhone: true }, { html: null, hidePhone: true }] };
   const auth = f.auth.split("; ");
-  const enabled = f.enabled === null ? state("configuration unknown", "attention", "info") : state(html`armed by ${f.triggers.length ? html`${f.triggers.length === 1 ? "trigger" : "triggers"} ${f.triggers.map((index, n) => html`${n ? ", " : null}<a href="${`/config/trigger?index=${index}`}" aria-label="${`Trigger ${index + 1}`}">${index + 1}</a>`)}` : "settings"}`, "ok");
+  const enabled = f.enabled === null ? state("configuration unknown", "attention", "info") : state(html`armed by ${f.triggers.length ? html`${f.triggers.length === 1 ? "trigger" : "triggers"} ${f.triggers.map((index, n) => html`${n ? ", " : null}<a href="${hrefOf("trigger", { index: index })}" aria-label="${`Trigger ${index + 1}`}">${index + 1}</a>`)}` : "settings"}`, "ok");
   const secret = f.secret.set === null ? state("unknown", "attention", "info") : f.secret.set ? state("set", "ok") : state("not set", "attention", "failed");
   return { cells: [html`<b>${f.name}</b>`, cell(enabled, f.triggers.length || !f.activationKeys.length ? null : html`<span class="code">${f.activationKeys.join(", ")}</span>`), { html: cell(auth[0], auth.length > 1 ? auth.slice(1).join("; ") : null), wide: true }, { html: cell(html`${f.verification}, <span class="code">${f.secret.key}</span> ${secret}`, html`path <span class="code">${f.path}</span> · duplicates by <span class="code">${f.deliveryId.replace(/ GUID$/, "")}</span>`), wide: true }, { html: polling(f.polling, pollers, canAct), wide: true }, { html: f.access, wide: true }] };
 }

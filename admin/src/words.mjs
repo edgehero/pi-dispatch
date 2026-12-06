@@ -477,8 +477,8 @@ export const NO_REASON_FAILED = "Failed: no reason was recorded. The worker that
 export const VENUE_LABEL = "Venue";
 
 /**
- * The spend screen's name: the console's `/insights` page and nav entry, and the panel's SPEND section. The insights (the
- * charts, the breakdowns, the topology) are its sub-view: the page keeps its `/insights` path and the panel its `i` key.
+ * The spend screen's name: the console's `/spend` page and nav entry, and the panel's SPEND section. The insights (the
+ * charts, the breakdowns, the topology) are its sub-view: the page keeps its `/spend` path and the panel its `i` key.
  */
 export const SPEND_TITLE = "Spend";
 

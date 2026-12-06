@@ -5,7 +5,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /**
- * The static insights export is retired (the insights move to the console): the operator console's `/insights` page is
+ * The static insights export is retired (the insights move to the console): the operator console's `/spend` page is
  * the one analytics surface, and `/dispatch insights` prints its address. A retired name left in the code, an example
  * file or a doc is a promise nothing keeps: an operator who sets the old graph dir, opens the old file or follows a doc
  * to the old builder finds nothing and is told nothing. So no source, example or doc may name them.

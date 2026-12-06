@@ -203,7 +203,7 @@ test("skew read bounds its queue lookups and never calls an unread file a clean 
 test("repository suggestions use known local cron folders and disclose the bounded cut", () => {
   const triggers = Array.from({ length: 18 }, (_, index) => ({ on: { type: "cron", id: `c${index}` }, run: { folder: `/repo/${index}` } }));
   const visited = [];
-  const got = readTriggerEditor({ paths: { settingsFile: "/settings", triggersPath: "/triggers" }, fs: { readFileSync: (path) => path === "/settings" ? "{}" : JSON.stringify({ triggers }) }, folderSkillsFn: ({ folder }) => { visited.push(folder); return { skills: [{ name: "fix" }] }; }, overlaySkillsFn: () => ({ skills: [] }), stagedSkillsFn: () => ({ skills: [] }) });
+  const got = readTriggerEditor({ paths: { settingsFile: "/settings", triggersPath: "/automation/triggers" }, fs: { readFileSync: (path) => path === "/settings" ? "{}" : JSON.stringify({ triggers }) }, folderSkillsFn: ({ folder }) => { visited.push(folder); return { skills: [{ name: "fix" }] }; }, overlaySkillsFn: () => ({ skills: [] }), stagedSkillsFn: () => ({ skills: [] }) });
   assert.equal(visited.length, 16);
   assert.deepEqual(visited, Array.from({ length: 16 }, (_, i) => `/repo/${i}`));
   assert.equal(got.flows.length, 16);
@@ -213,7 +213,7 @@ test("repository suggestions use known local cron folders and disclose the bound
 
 test("repository suggestions say the tier is not whole when the triggers file that names their folders could not be read", () => {
   const failed = (code) => ({ readFileSync: (path) => { if (path === "/settings") return "{}"; throw Object.assign(new Error(code), { code }); } });
-  const read = (code) => readTriggerEditor({ paths: { settingsFile: "/settings", triggersPath: "/triggers" }, fs: failed(code), folder: "/repo/one", folderSkillsFn: () => ({ skills: [{ name: "fix" }] }), overlaySkillsFn: () => ({ skills: [] }), stagedSkillsFn: () => ({ skills: [] }), deploymentDir: null });
+  const read = (code) => readTriggerEditor({ paths: { settingsFile: "/settings", triggersPath: "/automation/triggers" }, fs: failed(code), folder: "/repo/one", folderSkillsFn: () => ({ skills: [{ name: "fix" }] }), overlaySkillsFn: () => ({ skills: [] }), stagedSkillsFn: () => ({ skills: [] }), deploymentDir: null });
   assert.deepEqual(read("EACCES").flowProblems, [{ tier: "repository", unavailable: true, truncated: false }]);
   assert.deepEqual(read("ENOENT").flowProblems, [], "the control: no file names no other folder");
 });
@@ -276,7 +276,7 @@ test("a GitHub trigger that would arm the receiver's GitHub route says to restar
   // receiver's question of the file and the .env (`githubServedByServe`) and says so before the add.
   const githubRule = { on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix" } };
   const gitlabRule = { on: { type: "label", any: ["pi:fix"] }, run: { kind: "gitlab", flow: "fix" } };
-  const editor = (env, triggers, readable = true) => readTriggerEditor({ env, paths: { settingsFile: "/settings", triggersPath: "/triggers" }, fs: { readFileSync: (path) => { if (path === "/settings") return "{}"; if (!readable) throw Object.assign(new Error("EACCES"), { code: "EACCES" }); return JSON.stringify({ triggers }); } }, folderSkillsFn: () => ({ skills: [] }), overlaySkillsFn: () => ({ skills: [] }), stagedSkillsFn: () => ({ skills: [] }) });
+  const editor = (env, triggers, readable = true) => readTriggerEditor({ env, paths: { settingsFile: "/settings", triggersPath: "/automation/triggers" }, fs: { readFileSync: (path) => { if (path === "/settings") return "{}"; if (!readable) throw Object.assign(new Error("EACCES"), { code: "EACCES" }); return JSON.stringify({ triggers }); } }, folderSkillsFn: () => ({ skills: [] }), overlaySkillsFn: () => ({ skills: [] }), stagedSkillsFn: () => ({ skills: [] }) });
   const fresh = editor({ WEBHOOK_SECRET: "s" }, [gitlabRule]);
   assert.equal(fresh.githubRestart, true, "no GitHub rule, no source, no setting: the receiver started without `/`");
   assert.deepEqual(fresh.forges, ["github"]);

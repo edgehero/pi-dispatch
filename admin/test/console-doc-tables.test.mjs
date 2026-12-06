@@ -129,11 +129,13 @@ test("docs/console.md's Live updates names every live page and each read interva
 test("docs/console.md's table of the screens: a row for every page's route, and no row for a route that is not one", () => {
   const rows = tableRows(read("docs/console.md"), "| Page | What it shows |");
   const routed = new Map(rows.map(([route, says]) => [/^`([^`?]+)/.exec(route)?.[1], says]));
-  const paths = Object.values(PAGES).map((page) => page.path);
+  // Issue #1259: a page whose path carries its subject is written as people read it, `/automation/triggers/<row>`.
+  const shown = (path) => path.replace(":index", "<row>").replace(/:([a-z]+)/, "<$1>");
+  const paths = Object.values(PAGES).map((page) => shown(page.path));
   // Spend's four other views share its row, which names each, since they are tabs of one page.
-  const insights = routed.get("/insights");
+  const insights = routed.get("/spend");
   for (const path of paths) {
-    assert.ok(routed.has(path) || (path.startsWith("/insights/") && insights.includes(path)), `${path} has a row`);
+    assert.ok(routed.has(path) || (/^\/spend\/(?:budget-split|capacity|breakdown|flows)$/.test(path) && insights.includes(path)), `${path} has a row`);
   }
   for (const route of routed.keys()) assert.ok(paths.includes(route), `${route} is a page`);
 });
@@ -192,7 +194,7 @@ test("each row of that table says what to do on the page its line's own buttons 
   assert.deepEqual(loadedVerdict(S.hostDiffers(), HOST_LOADS).fixes.map((fix) => fix.label), ["Open build3", "Open mini1"]);
   // A scheduled run's way to its fix, which is not the trigger's page.
   assert.match(rows.get("no-flow").todo, /a scheduled run keeps no row, so its button opens the Triggers list, under its id/);
-  assert.match(loadedVerdict({ ...S.noFlow(), jobId: "repeat:nightly:1", kind: "local", target: "local:site", triggerIndex: null }).fixes[0].href, /^\/triggers\?/);
+  assert.match(loadedVerdict({ ...S.noFlow(), jobId: "repeat:nightly:1", kind: "local", target: "local:site", triggerIndex: null }).fixes[0].href, /^\/automation\/triggers\?/);
   // Words a state's sentences lean on that the code holds.
   assert.match(rows.get("mcp-stopped").says, /only where the queue holds the job again or the record is a later attempt/);
   assert.match(rows.get("stopped").says, /after loading with no answered turn/);

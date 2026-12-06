@@ -1,4 +1,4 @@
-// Issue #1192: a kept file opened inside the console (`/artifact`), its frame, and the links that open it.
+// Issue #1192: a kept file opened inside the console (`/runs/kept`), its frame, and the links that open it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -33,7 +33,7 @@ const draw = async (query, data, role = "operator") => {
 };
 
 test("the page: a viewer's, not live, takes /api/artifact's own query and holds each part to its rule before any read (issue #1192)", () => {
-  assert.deepEqual(PAGES.artifact, { path: "/artifact", auth: "viewer", live: false, title: "Kept file", nav: null, icon: "runs" });
+  assert.deepEqual(PAGES.artifact, { path: "/runs/kept", auth: "viewer", live: false, title: "Kept file", nav: null, icon: "runs" });
   const q = (s) => parsePageQuery("artifact", new URLSearchParams(s));
   assert.deepEqual(q("id=gh-9575&name=decisions.html"), { query: { id: "gh-9575", name: "decisions.html", host: null } });
   assert.deepEqual(q("resident=triage&name=decisions.html&host=mini2"), { query: { resident: "triage", name: "decisions.html", host: "mini2" } });
@@ -43,11 +43,11 @@ test("the page: a viewer's, not live, takes /api/artifact's own query and holds 
 });
 
 test("the links: text opens the console's page, which frames the frame's route; the bare file stays the image's source and the download; each value encoded and the host only where given (issue #1192)", () => {
-  assert.equal(artifactPageHref({ id: "gh-1:r2" }, "a b.html"), "/artifact?id=gh-1%3Ar2&name=a%20b.html");
+  assert.equal(artifactPageHref({ id: "gh-1:r2" }, "a b.html"), "/runs/kept?id=gh-1%3Ar2&name=a%20b.html");
   assert.equal(artifactFrameHref({ resident: "triage" }, "d.html", "mini2"), "/api/artifact/frame?resident=triage&name=d.html&host=mini2");
   assert.equal(artifactFileHref({ id: "gh-1" }, "a.png", null), "/api/artifact?id=gh-1&name=a.png");
   const card = String(runArtifacts({ data: { run: { record: RECORD }, artifacts: { state: "kept", counts: RECORD.artifacts, files: FILES, dropped: {}, keepUntil: null } } }));
-  assert.match(card, /<a class="mono" href="\/artifact\?id=gh-9575&amp;name=decisions\.html">decisions\.html<\/a>/, "text: inside the console, the same tab");
+  assert.match(card, /<a class="mono" href="\/runs\/kept\?id=gh-9575&amp;name=decisions\.html">decisions\.html<\/a>/, "text: inside the console, the same tab");
   assert.match(card, /href="\/api\/artifact\?id=gh-9575&amp;name=after\.png" target="_blank"/, "an image opens whole, as before");
   assert.match(card, /href="\/api\/artifact\?id=gh-9575&amp;name=trace\.zip" download="trace\.zip"/, "anything else downloads, as before");
 });
@@ -88,7 +88,7 @@ test("drawn: the console's header, Back to whose it is, the strip and a frame sa
     assert.doesNotMatch(html, /allow-same-origin/);
     assert.match(html, /Runs sealed: no cookie, no console, nothing loaded or sent by address\./);
     assert.match(html, /<a class="btn btn--ghost ap-dl" href="\/api\/artifact\?id=gh-9575&amp;name=decisions\.html" download="decisions\.html">Download<\/a>/);
-    assert.match(html, /<a class="btn btn--sm btn--ghost" href="\/artifact\?id=gh-9575&amp;name=decisions\.html">[\s\S]*?Reload<\/a>/, "Reload keeps the query");
+    assert.match(html, /<a class="btn btn--sm btn--ghost" href="\/runs\/kept\?id=gh-9575&amp;name=decisions\.html">[\s\S]*?Reload<\/a>/, "Reload keeps the query");
   }
   const image = await draw({ ...query, name: "after.png" }, await load({ ...query, name: "after.png" }));
   assert.match(image.html, /<img class="ap-img ap-img--page" src="\/api\/artifact\?id=gh-9575&amp;name=after\.png" alt="after\.png">/);
@@ -99,7 +99,7 @@ test("drawn: the console's header, Back to whose it is, the strip and a frame sa
   const residentQuery = { resident: "triage", name: "decisions.html", host: "mini2" };
   const pages = { state: "kept", host: "mini2", readAt: "x", maxFiles: 20, files: [{ name: "decisions.html", size: 9216, type: "text/plain", changedAt: "2026-12-03T09:30:00.000Z", leftAt: null, keepUntil: null }], dropped: {} };
   const resident = await draw(residentQuery, await load(residentQuery, fleetOf({ pages })));
-  assert.match(resident.html, /<a class="back" href="\/fleet\/resident\?name=triage">/);
+  assert.match(resident.html, /<a class="back" href="\/automation\/residents\/triage">/);
   assert.match(resident.html, /triage&#39;s page on mini2/);
   assert.match(resident.html, /data-src="\/api\/artifact\/frame\?resident=triage&amp;name=decisions\.html&amp;host=mini2"/);
   const missing = await draw({ ...query, name: "gone.txt" }, await load({ ...query, name: "gone.txt" }));

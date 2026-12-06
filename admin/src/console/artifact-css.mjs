@@ -1,5 +1,5 @@
 /**
- * Issue #1192: a kept file opened inside the console (`/artifact`). Its rules are the ArtifactPage card's own, copied
+ * Issue #1192: a kept file opened inside the console (`/runs/kept`). Its rules are the ArtifactPage card's own, copied
  * intact from design/tools/gen_artifact_pages.py (console-artifact-page.test.mjs holds each one to the published card),
  * then the few the console's own frame needs beside them: the card draws the kept page as markup of its own, where the
  * console draws a real `<iframe>`, which has no height until it is given one.

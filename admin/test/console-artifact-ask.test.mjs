@@ -16,7 +16,7 @@ const text = (el) => String(el?.textContent ?? "").replace(/\s+/g, " ").trim();
 /** The card's page (triage's decisions.html, scripts on) drawn for `role`, the script booted over it, its frame's window. */
 async function boot(role = "operator") {
   const markup = await ARTIFACT_DRAW[role === "operator" ? "artifact.operator" : "artifact.viewer"]();
-  const w = runConsoleScript(CONSOLE_SCRIPT, markup, { url: `/artifact?${ASKED}` });
+  const w = runConsoleScript(CONSOLE_SCRIPT, markup, { url: `/runs/kept?${ASKED}` });
   const frame = w.document.querySelector("iframe[data-artifact-frame]");
   const source = { frame: "decisions.html" };
   frame.contentWindow = source;
@@ -33,7 +33,7 @@ test("an open goes where it names, by the console's own routes; a page of the co
   post({ open: "host", id: "mini2" });
   post({ open: "page", id: "spend" });
   post({ id: "parked", open: "page" });
-  assert.deepEqual(w.location.assigned, ["/run?id=gh-03a9%3Ar2", "/fleet/resident?name=labeler", "/config/trigger?index=2", "/fleet/host?name=mini2", "/insights", "/parked"]);
+  assert.deepEqual(w.location.assigned, ["/run?id=gh-03a9%3Ar2", "/automation/residents/labeler", "/automation/triggers/3", "/fleet/host?name=mini2", "/spend", "/parked"]);
   assert.equal(w.fetch.calls.length, 0);
 });
 

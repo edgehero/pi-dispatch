@@ -86,7 +86,7 @@ project.
 
 ## See the spend
 
-The console's `/config/project?id=<id>` page brings the project's spend/share, held amount, members, run outcomes,
+The console's `/projects/<id>/settings` page brings the project's spend/share, held amount, members, run outcomes,
 measured job size, newest runs, allocation, limits, bundle and trigger activity together. A missing envelope has
 no invented share. The size chart distinguishes measured peaks, confirmed OOMs, configured sizes and suggestions;
 **Preview this size** uses the existing add/edit scoped-limit action with its actual row and a person's confirm.
@@ -100,7 +100,7 @@ Delete likewise names its actual blockers
 project id. Viewer and read-only pages retain the facts with no writes. See [the console](console.md#one-project).
 
 
-- **Insights** (the console's `/insights`, [insights](insights.md)): the breakdown has a "by project" list. Each bar is a project id, and the
+- **Insights** (the console's `/spend`, [insights](insights.md)): the breakdown has a "by project" list. Each bar is a project id, and the
   names sit under the list.
 - **`dispatch_costs`**: `fold.byProject` has one row per id, plus `(no project)`. The `project` filter
   (`project: "shop"`) scopes the whole fold to the runs recorded under that id.

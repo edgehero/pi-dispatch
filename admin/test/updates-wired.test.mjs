@@ -93,7 +93,7 @@ test("a canary on another host opens Adopt on a real console, through the real r
     // Past the page's cache, so each draw reads again. Fixed instants and an injected clock: the page judges staleness, and the record's window, by it.
     const page = async () => {
       clock += CACHE_PASSED;
-      const res = await call("GET", "/config/updates", { cookie });
+      const res = await call("GET", "/settings/updates", { cookie });
       assert.equal(res.status, 200, res.text.slice(0, 200));
       return res.text;
     };

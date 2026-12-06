@@ -146,8 +146,8 @@ test("Unseen env, unread registry and old capability rows remain unknown; confli
 test("Role separation, trigger/project/run links and bundle facts are server-side and truthful", () => {
   const v = secretsView(fixture());
   const op = parseDocument(String(page({ title: "Secrets", name: "secrets", body: html`${secretsProfiles(ctxOf(v))}${secretsBundles(ctxOf(v))}${secretsAdd(ctxOf(v))}` })));
-  assert.equal(op.querySelector('a[href="/config/trigger?index=0"]').textContent, "1");
-  assert.ok(op.querySelector('a[href="/config/project?id=shop"]'));
+  assert.equal(op.querySelector('a[href="/automation/triggers/1"]').textContent, "1");
+  assert.ok(op.querySelector('a[href="/projects/shop/settings"]'));
   assert.ok(op.querySelector('a[href="/run?id=gh-new"]'));
   assert.match(op.textContent, /MANAGER_VARIABLE_CANARY/);
   assert.ok(op.querySelector('form[data-action="secret-profile-remove"]'));
@@ -305,7 +305,7 @@ test("The unified form changes existing action/body semantics, preserves refusal
   const body = html`<section id="p-secret-add" data-panel>${secretsAdd(ctxOf(v))}</section>${confirmSlotHtml()}`;
   const markup = String(page({ title: "Secrets", name: "secrets", body }));
   assert.ok(parseDocument(markup).querySelector("fieldset[disabled]"), "without JavaScript the form cannot pretend to write");
-  const w = runConsoleScript(CONSOLE_SCRIPT, markup, { url: "/config/secrets" });
+  const w = runConsoleScript(CONSOLE_SCRIPT, markup, { url: "/settings/secrets" });
   const form = w.document.querySelector('form[data-structured="resolver"]');
   const path = form.querySelector('[name="path"]');
   const kind = form.querySelector('[name="kind"]');
@@ -330,7 +330,7 @@ test("The unified form changes existing action/body semantics, preserves refusal
 test("Changing resolver kind or fields invalidates an open preview and ignores a pending response for the old declaration", async () => {
   const v = secretsView(fixture());
   const markup = String(page({ title: "Secrets", name: "secrets", body: html`<section id="p-secret-add" data-panel>${secretsAdd(ctxOf(v))}</section>${confirmSlotHtml()}` }));
-  const w = runConsoleScript(CONSOLE_SCRIPT, markup, { url: "/config/secrets" });
+  const w = runConsoleScript(CONSOLE_SCRIPT, markup, { url: "/settings/secrets" });
   const form = w.document.querySelector('form[data-structured="resolver"]');
   form.querySelector('[name="name"]').value = "new";
   const path = form.querySelector('[name="path"]'); path.value = "/opt/first";

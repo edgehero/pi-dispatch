@@ -920,7 +920,7 @@ function publicationsOn(time, seen = {}) {
   };
 }
 
-test("/config/connections past its deadline is drawn from the files: the real view, each publication read ended by the millisecond it is handed", async () => {
+test("/settings/connections past its deadline is drawn from the files: the real view, each publication read ended by the millisecond it is handed", async () => {
   const time = handTime();
   const { deps } = probe(time, { how: (name) => (name === "fleet.snapshot" ? "silent" : "answer") });
   const seen = {};

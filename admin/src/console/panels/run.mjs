@@ -46,6 +46,7 @@ import { preText } from "../transcript.mjs";
 import { STEER_MAX_MESSAGES, STEER_TOTAL_MAX_BYTES } from "@edgehero/pi-dispatch/steer-inbox";
 import { changesOffered, plural, SEC, MIN, cell, ageText, timeHtml, msOf, usdText, count, RUN_ID_RE, runLink, targetLink, canAct, actForm, area, table, runCost, costText, capMicrosOf, staleText, outcomeText, bannerCut, parkedAnswerForm, HOSTS_UNREAD, hostsUnread, registryReadInPart, hostPartCase, rowLastSeen, SHELLS_SHOWN, shellsShort } from "./common.mjs";
 import { windowFloor } from "./runs.mjs";
+import { hrefOf } from "../addresses.mjs";
 
 const titled = (title, body) => ui.card({ title, body });
 const facts = (pairs) => ui.facts(pairs.filter(([, value]) => value !== null && value !== undefined));
@@ -204,9 +205,9 @@ function absentOutcome(view) {
  * key to a catalog token and each link to a page's own panel.
  */
 export const REASON_FIXES = Object.freeze({
-  "secret-profile-unknown": Object.freeze({ label: "Declare it on Secrets", href: "/config/secrets#p-secret-add", icon: "key" }),
-  "secret-bundle-profile-unknown": Object.freeze({ label: "Declare it on Secrets", href: "/config/secrets#p-secret-add", icon: "key" }),
-  "secret-bundle-profile-ambiguous": Object.freeze({ label: "Open Secrets", href: "/config/secrets#p-secret-bundles", icon: "key" }),
+  "secret-profile-unknown": Object.freeze({ label: "Declare it on Secrets", href: `${hrefOf("secrets")}#p-secret-add`, icon: "key" }),
+  "secret-bundle-profile-unknown": Object.freeze({ label: "Declare it on Secrets", href: `${hrefOf("secrets")}#p-secret-add`, icon: "key" }),
+  "secret-bundle-profile-ambiguous": Object.freeze({ label: "Open Secrets", href: `${hrefOf("secrets")}#p-secret-bundles`, icon: "key" }),
 });
 
 /**
@@ -242,7 +243,7 @@ export function runOutcome(view) {
   const href = forgeLinkOf(r, view.env);
   const recoveryId = view.data?.chat?.activeJobId ?? view.data?.chat?.queuedJobId;
   const recoveryActions = recovering ? html`${typeof recoveryId === "string" && RUN_ID_RE.test(recoveryId) ? ui.btn({ href: `/run?id=${encodeURIComponent(recoveryId)}`, label: "Open recovery run", kind: "primary", icon: "running" }) : null}${view.data?.siblings?.map((s) => ui.btn({ href: `/run?id=${encodeURIComponent(s.jobId)}`, label: "Open sibling replica", kind: "sm", icon: "runs" }))}` : null;
-  const fixLink = r.outcome === "policy" && !["awaiting-input", "awaiting-approval"].includes(token) && /^[a-f0-9]{64}$/.test(r.touchScopeId ?? "") ? ui.btn({ href: `/config?becauseRun=${encodeURIComponent(r.jobId)}`, label: "Fix configuration", kind: "sm", icon: "config" }) : null;
+  const fixLink = r.outcome === "policy" && !["awaiting-input", "awaiting-approval"].includes(token) && /^[a-f0-9]{64}$/.test(r.touchScopeId ?? "") ? ui.btn({ href: `${hrefOf("config")}?becauseRun=${encodeURIComponent(r.jobId)}`, label: "Fix configuration", kind: "sm", icon: "config" }) : null;
   const here = typeof view.data?.selfHost === "string" && view.data.selfHost !== "" && r.host === view.data.selfHost;
   const reasonFix = token && here && canAct(view) && Object.hasOwn(REASON_FIXES, token) ? REASON_FIXES[token] : null;
   const actions = view.role !== "operator" ? null : recovering ? recoveryActions : html`${lacked ? lacked.fixes.map((fix) => fixButton(fix, { repositoryHref: forgeBaseLinkOf(r, view.env) })) : null}${reasonFix ? ui.btn({ href: reasonFix.href, label: reasonFix.label, kind: "sm", icon: reasonFix.icon }) : null}${refusedBeforeStart(r) ? ui.btn({ href: "/fleet", label: "Open Fleet", kind: "primary", icon: "fleet" }) : href ? ui.outLink({ href, label: "Open target on the forge", btn: "primary" }) : null}${r.outcome === "completed" && !["awaiting-input", "awaiting-approval"].includes(token) ? ui.btn({ href: "#p-workspace", label: "Try it in its workspace", kind: "sm", icon: "terminal" }) : null}${rerunLine(r, view)}${fixLink}`;
@@ -761,7 +762,7 @@ export function runWorkspace(view) {
     : sandboxDriverLine(view, state.shell);
   const points = view.data?.forkPoints;
   const canFork = points?.ok && points.entries?.some((entry) => entry.positions?.length);
-  const found = r && !view.readOnly && !["nothing", "running"].includes(state.kind) ? html`<p class="ws-found"><b>Found something?</b><a class="link" href="/triggers">Add it to a trigger’s instructions</a>${canFork ? html`<a class="link" href="#run-fork">Fork it with a message</a>` : html`<span>Fork unavailable: ${(r.forkSource?.saved === false ? forkRefusalWords(forkArchiveFact(r.forkSource).reason) : forkRefusalWords(points?.refusal)) ?? "no exact retained point is available"}.</span>`}</p>` : null;
+  const found = r && !view.readOnly && !["nothing", "running"].includes(state.kind) ? html`<p class="ws-found"><b>Found something?</b><a class="link" href="${hrefOf("triggers")}">Add it to a trigger’s instructions</a>${canFork ? html`<a class="link" href="#run-fork">Fork it with a message</a>` : html`<span>Fork unavailable: ${(r.forkSource?.saved === false ? forkRefusalWords(forkArchiveFact(r.forkSource).reason) : forkRefusalWords(points?.refusal)) ?? "no exact retained point is available"}.</span>`}</p>` : null;
   // A gone workspace has no "kept until", and "not verified" would contradict the row beneath it.
   const sub = !state.host ? null : state.kind === "prepare" ? html`on ${state.host}` : state.until && Number.isFinite(state.until) ? html`kept on ${state.host} until ${timeHtml(state.until)}` : html`on ${state.host}, retention not verified`;
   return ui.card({ title: "Workspace", sub, body: html`<div class="ws-row"><p class="ws-row__t"><span class="dot ${state.kind === "open" ? "tone-running" : "tone-idle"}"></span><span>${line}</span></p><div class="ws-row__a">${actions}</div></div>${below}${shellsNote(view.data)}${more}${found}` });
@@ -933,7 +934,7 @@ const recordSummary = withRun("Run", (r, view, source) => {
     ["Provider reset", providerFailureOf(r.providerFailure)?.resetAt !== undefined ? timeHtml(r.providerFailure.resetAt) : null],
     ["Turns", `${cell(r.turns)}${Number.isSafeInteger(r.maxTurns) ? ` of ${r.maxTurns}` : ""}`],
     ["Turn warning", limitWarningText(r.tokens?.turnsWarned, "turn limit")],
-    ["Trigger", r.triggerIndex !== null && r.triggerIndex !== undefined ? html`<a href="/config">row ${r.triggerIndex + 1}</a> (${cell(r.triggerType)})${triggerMatchWords(view)}` : "-"],
+    ["Trigger", r.triggerIndex !== null && r.triggerIndex !== undefined ? html`<a href="${hrefOf("config")}">row ${r.triggerIndex + 1}</a> (${cell(r.triggerType)})${triggerMatchWords(view)}` : "-"],
     ["MCP", triggerServersRow(view, r)],
     ["Replica", Number.isInteger(r.replica) ? html`${r.replica} of ${cell(r.replicas)}${view.data?.siblings?.length ? html` · ${view.data.siblings.map((s) => html`${runLink(s.jobId)} ${ui.outcomeBadge(s.outcome, recordReason(s))} `)}` : null}` : null],
     ["Queued", Number.isFinite(msOf(r.queuedAt)) ? timeHtml(msOf(r.queuedAt)) : null],
@@ -1521,7 +1522,7 @@ function artifactsBody(r, a, view = null) {
     const href = artifactHref(r.jobId, f.name, host);
     const image = f.type.startsWith("image/");
     const text = f.type === "text/plain";
-    // Issue #1192: text opens inside the console (`/artifact`), an HTML page in its sealed frame; an image opens whole in
+    // Issue #1192: text opens inside the console (`/runs/kept`), an HTML page in its sealed frame; an image opens whole in
     // its own tab; anything else is a download, as the route sends it.
     const link = text ? html`<a class="mono" href="${artifactPageHref({ id: r.jobId }, f.name, host)}">${f.name}</a>` : image ? html`<a class="mono" href="${href}" target="_blank" rel="noopener noreferrer">${f.name}</a>` : html`<a class="mono" href="${href}" download="${f.name}">${f.name}</a>`;
     // Issue #1192: Pin, or Pinned, beside the file, for the host that keeps it (`pinControl`).

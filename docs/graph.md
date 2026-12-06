@@ -10,7 +10,7 @@ informs; it changes nothing — no port, no database, no new dependency.
 
 ![The flows map: triggers wired to their flows Node-RED style across the four skill tiers, a /wf command trigger with no flow edge, an amber not-at-HEAD flow, an observed chain edge with its count and recency, a potential mention, cron re-arm loops, an orphan skill dimmed, and the legend](images/console/console-flows.png?v=2026-11-03)
 
-The Flows map is `/insights/flows` on the [operator console](console.md), one of the five [Spend views](insights.md). It draws trigger nodes, flows, observed and potential chain edges, grouped folders and forges, unresolved targets and spend badges. Map runs cover 30 days; spend follows `range=7d|30d|mtd`, with both windows stated.
+The Flows map is `/spend/flows` on the [operator console](console.md), one of the five [Spend views](insights.md). It draws trigger nodes, flows, observed and potential chain edges, grouped folders and forges, unresolved targets and spend badges. Map runs cover 30 days; spend follows `range=7d|30d|mtd`, with both windows stated.
 
 Drag to pan; use the wheel, zoom buttons and Fit. Tab and Enter select a chip; Escape clears it. The selected side card is also server-rendered from `select=<trigger index>`, so Breakdown links and scripts-disabled pages can select a trigger. A spent one-shot links to its run. The map retains its size on a phone and scrolls inside its card.
 

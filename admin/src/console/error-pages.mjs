@@ -133,8 +133,12 @@ function errorCard({ status, said, sentence = ui.withCode(said.sentence), action
  */
 function backTo(page) {
   if (typeof page !== "string" || !Object.hasOwn(PAGES, page)) return null;
-  return page === "run" ? "runs" : page === "project" ? "config" : page;
+  // Issue #1259: a page whose path carries its subject has no address without one, so its list is the way back.
+  return BACK_TO[page] ?? page;
 }
+
+/** The screen each page without a query of its own goes back to: the run detail to Runs, a subject's page to its list. */
+const BACK_TO = Object.freeze({ run: "runs", project: "config", trigger: "triggers", resident: "residents", starter: "starters" });
 
 /**
  * A refusal's leading parameter name, or the two of a pair ("seq and before do not go together"): one lower-case word

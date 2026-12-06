@@ -1,0 +1,151 @@
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { BECAUSE_RUN_PAGES, BECAUSE_RUN_PATH_SOURCE, OLD_ADDRESSES, PAGE_PATHS, hrefOf, matchPagePath, newAddressOf, pathParamOf } from "../src/console/addresses.mjs";
+import { PAGES, pageOfPath, parsePageQuery, returnPathOf } from "../src/console/pages.mjs";
+import { lookupRoute } from "../src/console/server.mjs";
+
+// Issue #1259: every page at the address of its section, every old address moved for good, every link drawn to one
+// this console answers.
+
+/** A subject for each page whose path carries one, as its query takes it. */
+const SUBJECTS = Object.freeze({ trigger: { index: "2" }, resident: { name: "triage" }, starter: { name: "dev-team" }, project: { id: "billing" } });
+
+/** A query each page needs to open at all, beyond its subject: a kept file names its run and its file. */
+const NEEDS = Object.freeze({ ...SUBJECTS, artifact: { id: "gh-1", name: "report.html" }, "watch-board": { rule: "shop-5xx" } });
+
+test("every page takes its path from the address table, and no two pages share one", () => {
+  assert.deepEqual(Object.keys(PAGE_PATHS).sort(), Object.keys(PAGES).sort());
+  for (const [name, spec] of Object.entries(PAGES)) assert.equal(spec.path, PAGE_PATHS[name], name);
+  const paths = Object.values(PAGE_PATHS);
+  assert.equal(new Set(paths).size, paths.length);
+  // The four pages that carry their subject in the path, and nothing else.
+  assert.deepEqual(Object.keys(PAGES).filter((name) => pathParamOf(name) !== null).sort(), ["project", "resident", "starter", "trigger"]);
+});
+
+test("a trigger's address is its row number, its index plus one, and reads back as the index", () => {
+  assert.equal(hrefOf("trigger", { index: 0 }), "/automation/triggers/1");
+  assert.equal(hrefOf("trigger", { index: 2 }), "/automation/triggers/3");
+  assert.deepEqual(matchPagePath("/automation/triggers/3"), { name: "trigger", key: "index", value: "2" });
+  const page = pageOfPath("/automation/triggers/3");
+  assert.equal(page.name, "trigger");
+  assert.deepEqual(parsePageQuery("trigger", page.searchParams).query, { index: 2 });
+  // The index rule's own form: no sign, no leading zero, at most six digits.
+  for (const index of ["-1", "01", "1.5", "x", "", "9999999"]) assert.equal(hrefOf("trigger", { index }), null, index);
+});
+
+test("a resident, a starter and a project carry their name in the path, encoded, and read it back", () => {
+  assert.equal(hrefOf("resident", { name: "triage", question: "q1" }), "/automation/residents/triage?question=q1");
+  assert.equal(hrefOf("starter", { name: "dev-team" }), "/automation/starters/dev-team");
+  assert.equal(hrefOf("project", { id: "billing" }), "/projects/billing/settings");
+  assert.equal(hrefOf("resident", { name: "a b" }), "/automation/residents/a%20b");
+  assert.deepEqual(matchPagePath("/automation/residents/a%20b"), { name: "resident", key: "name", value: "a b" });
+  for (const [name, subject] of Object.entries(SUBJECTS)) {
+    const href = hrefOf(name, subject);
+    const page = pageOfPath(new URL(href, "http://x").pathname);
+    assert.equal(page.name, name, href);
+    assert.ok(parsePageQuery(name, page.searchParams).query, href);
+    // No subject: the page's path cannot be written.
+    assert.equal(hrefOf(name), null, name);
+  }
+});
+
+test("a fixed path wins over a pattern, and a subject that is not one, or one the query names again, is refused", () => {
+  assert.equal(pageOfPath("/automation/triggers/new").name, "trigger-add");
+  assert.equal(lookupRoute("GET", "/automation/triggers/new").route.page, "trigger-add");
+  assert.equal(lookupRoute("GET", "/automation/triggers/3").route.page, "trigger");
+  assert.equal(lookupRoute("HEAD", "/projects/billing/settings").route.page, "project");
+  assert.equal(lookupRoute("GET", "/projects/billing"), null, "a project's Overview is not built yet");
+  for (const path of ["/automation/triggers/0", "/automation/triggers/01", "/automation/triggers/x"]) assert.ok(pageOfPath(path).refusal, path);
+  assert.match(pageOfPath("/automation/triggers/3", new URLSearchParams("index=1")).refusal, /already names the index/);
+  assert.match(pageOfPath("/projects/billing/settings", new URLSearchParams("id=web")).refusal, /already names the id/);
+  assert.equal(pageOfPath("/automation/residents/a/b"), null, "a name is one segment");
+});
+
+test("every old address moves to the page it named, its query kept, and needs the subject a moved page's path carries", () => {
+  for (const [old, name] of Object.entries(OLD_ADDRESSES)) {
+    const subject = NEEDS[name] ?? {};
+    const to = newAddressOf(old, new URLSearchParams(subject));
+    assert.ok(to, old);
+    const url = new URL(to, "http://x");
+    assert.ok(!Object.hasOwn(OLD_ADDRESSES, url.pathname), `${old} moves to a new address`);
+    const page = pageOfPath(url.pathname, url.searchParams);
+    assert.equal(page.name, name, old);
+    assert.ok(parsePageQuery(name, page.searchParams).query, old);
+    if (pathParamOf(name) !== null) assert.equal(newAddressOf(old), null, `${old} with no subject`);
+  }
+  assert.equal(newAddressOf("/config/trigger", new URLSearchParams("index=2&becauseRun=gh-1")), "/automation/triggers/3?becauseRun=gh-1");
+  assert.equal(newAddressOf("/fleet/resident", new URLSearchParams("name=triage&question=q1")), "/automation/residents/triage?question=q1");
+  assert.equal(newAddressOf("/insights", new URLSearchParams("range=7d")), "/spend?range=7d");
+  assert.equal(newAddressOf("/config/devices"), "/settings/access");
+  assert.equal(newAddressOf("/runs"), null, "an address that did not move is no old address");
+});
+
+test("a saved what-if on the old Spend address goes straight to Breakdown, one redirect and not two", () => {
+  assert.equal(newAddressOf("/insights", new URLSearchParams("whatif=acme/m1&flow=fix&range=7d")), "/spend/breakdown?whatif=acme%2Fm1&flow=fix&range=7d");
+  assert.equal(newAddressOf("/insights", new URLSearchParams("whatif=acme/m1")), "/spend?whatif=acme%2Fm1");
+});
+
+test("every old address is a route before sign-in, and nothing else answers on one", () => {
+  for (const old of Object.keys(OLD_ADDRESSES)) {
+    const found = lookupRoute("GET", old);
+    assert.equal(found.route.oldAddress, true, old);
+    assert.equal(found.route.auth, "none", old);
+    assert.equal(lookupRoute("HEAD", old).route, found.route, old);
+  }
+});
+
+test("a sign-in's next takes a new address with its subject, and an old address as the page it moved to", () => {
+  assert.equal(returnPathOf("/automation/triggers/3"), "/automation/triggers/3");
+  assert.equal(returnPathOf("/automation/residents/triage?question=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), "/automation/residents/triage?question=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+  assert.equal(returnPathOf("/config/trigger?index=2"), "/automation/triggers/3");
+  assert.equal(returnPathOf("/config"), "/settings");
+  assert.equal(returnPathOf("/insights?range=7d"), "/spend?range=7d");
+  assert.equal(returnPathOf("/automation/triggers/3?index=2"), null);
+  assert.equal(returnPathOf("/automation/triggers/0"), null);
+  assert.equal(returnPathOf("/config/trigger"), null);
+  assert.equal(returnPathOf("/config?nope=1"), null);
+});
+
+test("the page script tags exactly the pages that take becauseRun", () => {
+  const re = new RegExp(BECAUSE_RUN_PATH_SOURCE);
+  for (const name of Object.keys(PAGES)) {
+    const href = hrefOf(name, SUBJECTS[name] ?? null);
+    assert.equal(re.test(new URL(href, "http://x").pathname), BECAUSE_RUN_PAGES.includes(name), name);
+  }
+});
+
+/** Every golden page and panel the console tests hold, by path. */
+function goldens(dir) {
+  return readdirSync(dir).flatMap((entry) => {
+    const path = join(dir, entry);
+    return statSync(path).isDirectory() ? goldens(path) : entry.endsWith(".html") ? [path] : [];
+  });
+}
+
+/** The console's paths that are not pages: its files, its API, sign-in, the run short links and the sandbox gateway. */
+const NOT_PAGES = /^\/(?:static\/|api\/|login(?:\/|$)|logout$|run\/|sandbox\/gateway\/)/;
+
+test("every link a golden draws opens a page this console answers, at its new address, with a query its page takes", () => {
+  const files = goldens(new URL("./fixtures/console", import.meta.url).pathname);
+  assert.ok(files.length > 700, "the goldens are read");
+  const bad = new Set();
+  let links = 0;
+  for (const file of files) {
+    for (const [, raw] of readFileSync(file, "utf8").matchAll(/href="(\/[^"]*)"/g)) {
+      links += 1;
+      const url = new URL(raw.replaceAll("&amp;", "&"), "http://x");
+      if (Object.hasOwn(OLD_ADDRESSES, url.pathname)) {
+        bad.add(`${file.split("/fixtures/")[1]}: ${raw} is an old address`);
+        continue;
+      }
+      if (NOT_PAGES.test(url.pathname)) continue;
+      const page = pageOfPath(url.pathname, url.searchParams);
+      const parsed = page === null || page.refusal ? null : parsePageQuery(page.name, page.searchParams);
+      if (parsed === null || parsed.refusal) bad.add(`${file.split("/fixtures/")[1]}: ${raw} ${page?.refusal ?? parsed?.refusal ?? "is no page"}`);
+    }
+  }
+  assert.ok(links > 10000, "the links are read");
+  assert.deepEqual([...bad].slice(0, 20), []);
+});

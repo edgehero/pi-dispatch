@@ -2,7 +2,7 @@
 // the fleet reader and the services are the console's own (`helpers/real-console.mjs`), on a mirror that holds what a
 // case says.
 //
-// `/triggers` counted a rule's runs over this host's files and the fleet's NEWEST 50 runs, and said the count bare
+// `/automation/triggers` counted a rule's runs over this host's files and the fleet's NEWEST 50 runs, and said the count bare
 // while the mirror held more: 41 runs of 65. The fleet's side is now the snapshot's wide window, which says of itself
 // whether it holds every run both sides have, and a count is "at least" wherever it does not. And one rule says which
 // records are a trigger's, so the three pages that count them agree.
@@ -20,7 +20,7 @@ const far = (n) => Array.from({ length: n }, (_, k) => labelRun(`far-${k}`, 600_
 const near = (n) => Array.from({ length: n }, (_, k) => labelRun(`near-${k}`, 60_000 + k * 20_000));
 const usd = (n) => (n * 0.5).toFixed(2);
 
-test("/triggers, a trigger's page and a project's page count every run of a rule the mirror holds: 49, 50, 51, 99, 100 and 101 runs, with and without this host's own", async () => {
+test("/automation/triggers, a trigger's page and a project's page count every run of a rule the mirror holds: 49, 50, 51, 99, 100 and 101 runs, with and without this host's own", async () => {
   for (const local of [0, 5]) {
     for (const n of [49, 50, 51, 99, 100, 101]) {
       const deps = consoleOn({ redis: mirroring(far(n)), records: near(local) });
@@ -85,7 +85,7 @@ test("one history, three pages: /triggers, a trigger's own page and a project's 
   const deps = () => consoleOn({ redis: mirroring(far(4)), records: [...near(3), cronRun(0), cronRun(1), ...decoys], triggers });
   const list = await drawn("triggers", "", deps(), "operator");
   const rows = Object.fromEntries(list.data.triggerList.rows.map((row) => [row.trigger.index, row.stats.runs30d]));
-  assert.deepEqual(rows, { 0: 7, 1: 2 }, "/triggers");
+  assert.deepEqual(rows, { 0: 7, 1: 2 }, "/automation/triggers");
   const counts = [];
   for (const index of [0, 1]) counts.push((await drawn("trigger", `index=${index}`, deps(), "operator")).data.triggerDetail.count24h);
   assert.deepEqual(counts, [7, 2], "each trigger's own page");

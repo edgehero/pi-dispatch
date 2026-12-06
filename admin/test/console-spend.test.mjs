@@ -226,9 +226,9 @@ test("tab links retain only destination-supported filters and keep 24h off spend
   );
   assert.match(
     text,
-    /href="\/insights\?range=30d&amp;project=web&amp;paths=full"/,
+    /href="\/spend\?range=30d&amp;project=web&amp;paths=full"/,
   );
-  assert.match(text, /href="\/insights\/capacity\?range=24h&amp;paths=full"/);
+  assert.match(text, /href="\/spend\/capacity\?range=24h&amp;paths=full"/);
 });
 
 test("server-selected map is accessible, links spent run and script-free list has no hidden node data", () => {

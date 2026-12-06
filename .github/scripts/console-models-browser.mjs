@@ -58,7 +58,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
       const cacheKey = `${fixture.origin}:${role}`;
       if (sessionCookies.has(cacheKey)) {
         await tab.send("Network.setCookies", { cookies: sessionCookies.get(cacheKey) });
-        await navigate("/models"); return;
+        await navigate("/spend/models"); return;
       }
       await navigate("/login");
       await until("document.querySelector('#login-form')&&!document.querySelector('#login-form').hidden");
@@ -66,7 +66,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
       await until("location.pathname==='/'");
       const cookies = (await tab.send("Network.getCookies", { urls: [fixture.origin] })).cookies;
       sessionCookies.set(cacheKey, cookies.map(({ name, value, domain, path, httpOnly, secure, sameSite }) => ({ name, value, domain, path, httpOnly, secure, ...(sameSite ? { sameSite } : {}) })));
-      await navigate("/models");
+      await navigate("/spend/models");
     };
     const post = async (action, operation, body) => evaluate(`fetch(${JSON.stringify(`/api/act/${action}/${operation}`)},{method:'POST',headers:{'content-type':'application/json','x-console-as':document.querySelector('.who').dataset.name+'.'+document.querySelector('.who').dataset.role},body:JSON.stringify(${JSON.stringify(body)})}).then(async response=>({status:response.status,body:await response.json()}))`);
     const capture = async (name, selector = null) => {
@@ -80,7 +80,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     const paint = async ({ role, width, theme, readOnly = false, name = "models" }) => {
       await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width <= 760 });
       await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
-      await navigate("/models");
+      await navigate("/spend/models");
       const actual = await evaluate(`(()=>{const style=getComputedStyle(document.body);return{width:document.scrollingElement.scrollWidth,canvas:style.getPropertyValue('--canvas').trim(),fonts:document.fonts.status,font:style.fontFamily,css:[...document.styleSheets].some(s=>s.href?.endsWith('/static/console.css')&&s.cssRules.length>100),headings:[...document.querySelectorAll('h2')].map(e=>e.textContent),forms:document.querySelectorAll('form[data-action="model-role-edit"]').length,commands:document.querySelector('#p-proposals')?.textContent.includes('pi-dispatch canary'),csp:window.__modelsCsp,more:document.querySelector('details.more')?.textContent,current:document.querySelector('details.more summary')?.getAttribute('aria-current'),text:document.querySelector('main').textContent};})()`);
       assert.ok(actual.width <= width + 1, `${name} ${role} ${theme} ${width}: page wider than viewport (${actual.width})`);
       assert.equal(actual.canvas, theme === "light" ? "#edeeec" : "#000000"); assert.equal(actual.fonts, "loaded"); assert.match(actual.font, /system-ui|Arial|Segoe UI/); assert.equal(actual.css, true); assert.deepEqual(actual.csp, []);
@@ -115,7 +115,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
       stage = `${name} ${page} ${role} ${theme} ${width}`;
       await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width <= 760 });
       await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
-      await navigate(page === "connections" ? "/config/connections" : "/models");
+      await navigate(page === "connections" ? "/settings/connections" : "/spend/models");
       const state = await evaluate(`(()=>{const panel=document.querySelector('#${panel}');if(!panel)throw Error('Missing subscription panel: '+location.pathname+' '+document.body.textContent.slice(-1600));const style=getComputedStyle(document.body),visible=e=>!!e.getClientRects().length;return{text:panel.textContent,width:document.scrollingElement.scrollWidth,canvas:style.getPropertyValue('--canvas').trim(),fonts:document.fonts.status,font:style.fontFamily,ink:style.getPropertyValue('--ink').trim(),css:[...document.styleSheets].some(s=>s.href?.endsWith('/static/console.css')&&s.cssRules.length>100),commands:panel.querySelectorAll('.sa-account .sa-commands .cmd').length,forms:panel.querySelectorAll('form').length,csp:window.__modelsCsp,facts:[...panel.querySelectorAll('.sa-facts dd')].filter(visible).map(e=>({width:e.getBoundingClientRect().width,parent:e.parentElement.getBoundingClientRect().width,text:e.textContent,overflow:e.scrollWidth>e.clientWidth+1})),glyphs:[...panel.querySelectorAll('.badge')].every(e=>e.querySelector('svg use')),badges:[...panel.querySelectorAll('.badge')].map(e=>{const box=e.getBoundingClientRect(),lines=[...e.childNodes].filter(n=>n.nodeType===3&&n.textContent.trim()).flatMap(n=>{const r=document.createRange();r.selectNodeContents(n);return[...r.getClientRects()]});return{word:e.textContent,inside:lines.every(r=>r.left>=box.left-1&&r.right<=box.right+1&&r.top>=box.top-1&&r.bottom<=box.bottom+1)}}),links:[...panel.querySelectorAll('a')].map(e=>e.getAttribute('href'))};})()`);
       assert.ok(state.width <= width + 1, `${name} ${page} ${width}: viewport width`);
       assert.equal(state.canvas, theme === "light" ? "#edeeec" : "#000000"); assert.equal(state.fonts, "loaded"); assert.equal(state.css, true); assert.deepEqual(state.csp, []); assert.equal(state.glyphs, true);
@@ -147,7 +147,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     for (const page of ["connections", "models"]) for (const theme of ["light", "dark"]) for (const width of [320, 375, 390, 768, 1440]) {
       await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width <= 760 });
       await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
-      await navigate(page === "connections" ? "/config/connections" : "/models");
+      await navigate(page === "connections" ? "/settings/connections" : "/spend/models");
       const panel = page === "connections" ? "p-subscription-auth" : "p-subscription-quota";
       const result = await evaluate(`(()=>{const panel=document.querySelector('#${panel}'),card=panel.querySelector('.card').getBoundingClientRect(),visible=e=>!!e.getClientRects().length;return{width:document.scrollingElement.scrollWidth,text:panel.textContent,commands:[...panel.querySelectorAll('.sa-account .sa-commands .cmd code')].map(e=>e.textContent),owner:panel.querySelector('.sa-account .sa-facts a[href^="/fleet/host?"]')?.getAttribute('href'),ownerText:panel.querySelector('.sa-account .sa-facts a[href^="/fleet/host?"]')?.textContent,guides:[...panel.querySelectorAll('.pk-guide a')].map(e=>e.getAttribute('href')),csp:window.__modelsCsp,boxes:[...panel.querySelectorAll('.sa-title h3,.sa-facts dd,.sa-note,.sa-commands > div,.sa-commands .cmd,.sa-commands code')].filter(visible).map(e=>{const r=e.getBoundingClientRect(),walker=document.createTreeWalker(e,NodeFilter.SHOW_TEXT),lines=[];while(walker.nextNode()){const node=walker.currentNode;if(!node.textContent.trim())continue;const range=document.createRange();range.selectNodeContents(node);for(const line of range.getClientRects())lines.push({left:line.left,right:line.right,top:line.top,bottom:line.bottom});}return{text:e.textContent,left:r.left,right:r.right,top:r.top,bottom:r.bottom,cardLeft:card.left,cardRight:card.right,scrollWidth:e.scrollWidth,clientWidth:e.clientWidth,scrollHeight:e.scrollHeight,clientHeight:e.clientHeight,ellipsis:getComputedStyle(e).textOverflow,lines};})}})()`);
       assert.ok(result.width <= width + 1, `${page} ${theme} ${width}: maximum valid names must fit the viewport`);
@@ -170,7 +170,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     }
     fixture.state.subscriptionAuth = consoleSubscriptionFixture(subscriptionClock);
     stage = "subscription keyboard Copy writes the exact terminal command";
-    await login("operator"); await navigate("/config/connections");
+    await login("operator"); await navigate("/settings/connections");
     const originalSubscription = JSON.stringify(fixture.state.subscriptionAuth), originalReplies = await evaluate("window.__modelsReplies.length");
     await browser.send("Browser.grantPermissions", { origin: fixture.origin, permissions: ["clipboardSanitizedWrite"] });
     await until("document.querySelector('#p-subscription-auth .sa-account .sa-commands [data-copy]').getClientRects().length>0");
@@ -195,7 +195,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
       for (const width of [390, 1440]) {
         await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width <= 760 });
         await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: width === 390 ? "dark" : "light" }] });
-        await navigate("/models");
+        await navigate("/spend/models");
         const observed = await evaluate("(()=>{const e=document.querySelector('#p-subscription-quota');return{text:e.textContent,rows:[...e.querySelectorAll('.sa-window')].map(row=>row.textContent),width:document.scrollingElement.scrollWidth}})()");
         assert.ok(observed.width <= width && observed.text.includes("Five-hour account window") && observed.text.includes("12% used"));
         if (weeklyUsed < 100) { assert.equal(observed.rows.length, 1); assert.ok(!observed.text.includes("42% used") && !observed.text.includes("Seven-day account window")); }
@@ -212,24 +212,24 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
 
     stage = "subscription stale, unknown-reset trial and exceptional account status";
     fixture.state.subscriptionAuth = consoleSubscriptionFixture(subscriptionClock, value => { value.connections[0].quota.observedAt -= 600_000; });
-    await navigate("/models"); assert.ok(await evaluate("document.querySelector('#p-subscription-quota').textContent.includes('Exhaustion retained')"));
+    await navigate("/spend/models"); assert.ok(await evaluate("document.querySelector('#p-subscription-quota').textContent.includes('Exhaustion retained')"));
     assert.ok(await evaluate("document.querySelector('#p-subscription-quota').textContent.includes('Stale or freshness unknown')"));
     await capture("subscription-models-stale");
     fixture.state.subscriptionAuth = consoleSubscriptionFixture(subscriptionClock, value => { Object.assign(value.connections[0].quota, { blockedUnknownReset: true, until: null, trialAvailable: false }); value.connections[0].quota.windows[0].resetAt = null; });
-    await navigate("/models");
+    await navigate("/spend/models");
     assert.ok(await evaluate("document.querySelector('#p-subscription-quota').textContent.includes('Exhausted; reset unknown')"));
     assert.ok(await evaluate("document.querySelector('#p-subscription-quota').textContent.includes('pi-dispatch auth trial claude-work')"));
     assert.ok(await evaluate("document.querySelector('#p-subscription-quota').textContent.includes('does not clear account exhaustion or start a job here')"));
     await capture("subscription-models-unknown-reset");
     fixture.state.subscriptionAuth.connections[0].quota.trialAvailable = true;
-    await navigate("/models");
+    await navigate("/spend/models");
     assert.ok(await evaluate("(()=>{const t=document.querySelector('#p-subscription-quota').textContent;return t.includes('One trial is authorized; other pickup gates still apply')&&t.includes('One quota trial is already authorized')&&!t.includes('pi-dispatch auth trial')})()"));
     await capture("subscription-models-trial-authorized");
     fixture.state.subscriptionAuth = consoleSubscriptionFixture(subscriptionClock, value => { value.connections[0].quota = null; value.connections[0].state = "refresh-uncertain"; value.connections[0].compatibility = "conflicting"; });
-    await navigate("/config/connections");
+    await navigate("/settings/connections");
     assert.ok(await evaluate("document.querySelector('#p-subscription-auth').textContent.includes('Refresh outcome uncertain')&&document.querySelector('#p-subscription-auth').textContent.includes('Conflicting provider overrides')"));
     await capture("subscription-connections-refresh-conflict");
-    await navigate("/models");
+    await navigate("/spend/models");
     assert.ok(await evaluate("(()=>{const t=document.querySelector('#p-subscription-quota').textContent;return t.includes('Usage unknown')&&t.includes('Reset unknown')&&!t.includes('0% used')&&!t.includes('Quota observed available')})()"));
     await capture("subscription-models-unknown");
     stage = "both adapter families and precise compatibility states";
@@ -238,7 +238,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
       for (const theme of ["light", "dark"]) for (const width of [320, 1440]) {
         await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width <= 760 });
         await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
-        await navigate("/config/connections");
+        await navigate("/settings/connections");
         const result = await evaluate("(()=>{const e=document.querySelector('#p-subscription-auth');return{text:e.textContent,width:document.scrollingElement.scrollWidth,fields:[...e.querySelectorAll('dd')].map(x=>({width:x.getBoundingClientRect().width,overflow:x.scrollWidth>x.clientWidth+1}))}})()");
         assert.ok(result.text.includes(adapter) && result.text.includes(provider) && result.text.includes(kind));
         assert.ok(result.width <= width && result.fields.every(field => !field.overflow && (width > 600 || field.width >= 180)));
@@ -247,25 +247,25 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     }
     for (const [compatibility, words] of [["disabled", "Extension disabled"], ["unstaged", "Extension not staged"], ["unpinned", "Exact version not pinned"], ["version-mismatch", "Adapter version mismatch"], ["unavailable", "Adapter unavailable"]]) {
       fixture.state.subscriptionAuth = consoleSubscriptionFixture(subscriptionClock, value => { Object.assign(value.connections[0], { compatibility, state: "adapter-unavailable" }); });
-      await navigate("/config/connections");
+      await navigate("/settings/connections");
       assert.ok(await evaluate(`document.querySelector('#p-subscription-auth').textContent.includes(${JSON.stringify(words)})`));
     }
     fixture.state.subscriptionAuth = consoleSubscriptionFixture(subscriptionClock, value => { value.partial = true; });
-    await navigate("/config/connections");
+    await navigate("/settings/connections");
     assert.ok(await evaluate("document.querySelector('#p-subscription-auth').textContent.includes('Partial subscription observations')"));
     await capture("subscription-connections-partial");
     fixture.state.subscriptionAuth = { state: "ready", partial: false, connections: [] };
-    await navigate("/config/connections");
+    await navigate("/settings/connections");
     assert.ok(await evaluate("document.querySelector('#p-subscription-auth').textContent.includes('No subscription connection is configured')"));
     // Issue #1073: null is a status nobody read (the reader returns it when the registry is unreachable or the read
     // throws), so the card says it is not known. Hosts that published nothing are a status that was read and holds no
     // connection, which keeps "not published".
     fixture.state.subscriptionAuth = null;
-    await navigate("/config/connections");
+    await navigate("/settings/connections");
     assert.ok(await evaluate("(()=>{const t=document.querySelector('#p-subscription-auth').textContent;return t.includes('Subscription status not known')&&!t.includes('Subscription status not published')&&!t.includes('No subscription connection is configured')})()"));
     await capture("subscription-connections-unread");
     fixture.state.subscriptionAuth = { state: "partial", partial: true, connections: [] };
-    await navigate("/config/connections");
+    await navigate("/settings/connections");
     assert.ok(await evaluate("(()=>{const t=document.querySelector('#p-subscription-auth').textContent;return t.includes('Subscription status not published')&&!t.includes('Subscription status not known')&&!t.includes('No subscription connection is configured')})()"));
     await capture("subscription-connections-unpublished");
     fixture.state.subscriptionAuth = consoleSubscriptionFixture(subscriptionClock);
@@ -273,7 +273,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     for (const role of ["operator", "viewer", "agent"]) {
       await login(role); await tab.send("Emulation.setScriptExecutionDisabled", { value: true });
       for (const page of ["connections", "models"]) {
-        await navigate(page === "connections" ? "/config/connections" : "/models");
+        await navigate(page === "connections" ? "/settings/connections" : "/spend/models");
         const panel = page === "connections" ? "p-subscription-auth" : "p-subscription-quota";
         assert.ok(await evaluate(`(()=>{const e=document.querySelector('#${panel}');return e.textContent.includes('claude-work')&&e.textContent.includes('pi-dispatch auth')===${role === "operator"}&&[...e.querySelectorAll('[data-copy]')].every(b=>b.hidden)&&!e.querySelector('form')})()`));
         await capture(`subscription-${page}-${role}-no-javascript`);
@@ -282,7 +282,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     }
     await login("operator");
     await tab.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-    await navigate("/models");
+    await navigate("/spend/models");
     const original = fixture.document();
     stage = "native Edit, keyboard preview, exact diff and persistence";
     await click('[data-model-edit="md-editor-row-0"]');
@@ -309,7 +309,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     await click("#confirm-slot [data-confirm]"); await waitFor(() => JSON.stringify(fixture.document()) === JSON.stringify(original), "Undo file restoration");
 
     stage = "Adopt prefill and bound canary numbers";
-    await navigate("/models"); await click(".md-adopt summary");
+    await navigate("/spend/models"); await click(".md-adopt summary");
     assert.deepEqual(fixture.document(), original);
     assert.equal(await evaluate("document.querySelector('#md-canary-0-scope').value"), "", "Adopt cannot infer project scope");
     await evaluate("(()=>{const e=document.querySelector('#md-canary-0-scope');e.value='default';e.dispatchEvent(new Event('change',{bubbles:true}));})()");
@@ -342,12 +342,12 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     assert.ok(invalid.status >= 400); assert.deepEqual(fixture.document(), original);
 
     stage = "no-JavaScript facts, native menu and disabled writes";
-    await tab.send("Emulation.setScriptExecutionDisabled", { value: true }); await navigate("/models");
+    await tab.send("Emulation.setScriptExecutionDisabled", { value: true }); await navigate("/spend/models");
     assert.ok(await evaluate("[...document.querySelectorAll('form[data-action] fieldset')].every(e=>e.disabled)"));
     await click("details.more summary"); assert.equal(await evaluate("document.querySelector('details.more').open"), true);
-    assert.ok(await evaluate("document.querySelector('a[href=\"/models\"]')!==null"));
+    assert.ok(await evaluate("document.querySelector('a[href=\"/spend/models\"]')!==null"));
     await capture("models-no-javascript");
-    await tab.send("Emulation.setScriptExecutionDisabled", { value: false }); await navigate("/models");
+    await tab.send("Emulation.setScriptExecutionDisabled", { value: false }); await navigate("/spend/models");
     stage = "keyboard More and CSP negative control";
     await evaluate("document.querySelector('details.more summary').focus()"); await key("Enter", "Enter", 13);
     assert.equal(await evaluate("document.querySelector('details.more').open"), true); await key("Escape", "Escape", 27);
@@ -371,7 +371,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
       if (variant.longNames) for (const value of fixture.records.values()) assert.ok(await evaluate(`document.body.textContent.includes(${JSON.stringify(value.jobId)})`), "Full long run labels remain present");
       if (variant.longNames) {
         await tab.send("Emulation.setDeviceMetricsOverride", { width: 320, height: 900, deviceScaleFactor: 1, mobile: true });
-        await navigate("/models"); await click('[data-model-edit="md-editor-row-0"]');
+        await navigate("/spend/models"); await click('[data-model-edit="md-editor-row-0"]');
         const button = await evaluate("(()=>{const e=document.querySelector('#md-editor-row-0 .md-remove button'),r=e.getBoundingClientRect(),card=e.closest('.card').getBoundingClientRect(),range=document.createRange();range.selectNodeContents(e);return{text:e.textContent,left:r.left,right:r.right,cardLeft:card.left,cardRight:card.right,height:r.height,width:document.scrollingElement.scrollWidth,lines:[...range.getClientRects()].map(line=>({left:line.left,right:line.right})),ellipsis:getComputedStyle(e).textOverflow};})()");
         assert.ok(button.text.includes("e".repeat(32)), "The longest accepted role is drawn completely");
         assert.ok(button.left >= button.cardLeft && button.right <= button.cardRight, "The complete removal control fits its phone card");

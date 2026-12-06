@@ -1,6 +1,6 @@
 /**
- * Starters (issue #1193, the StarterGallery and StarterApply cards): `/starters`, the nine built-in starters, the ones
- * applied on this computer with their Undo, and a starter from a folder or a pinned repository; `/starters/starter?name=`,
+ * Starters (issue #1193, the StarterGallery and StarterApply cards): `/automation/starters`, the nine built-in starters, the ones
+ * applied on this computer with their Undo, and a starter from a folder or a pinned repository; `/automation/starters/<name>`,
  * one starter's README, its parts, its files and the form that previews `starter-apply`.
  *
  *   p-starters-applied   what is applied here: state, when, from where, and Undo (an operator's);
@@ -17,6 +17,7 @@
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { canAct, timeHtml } from "./common.mjs";
+import { hrefOf } from "../addresses.mjs";
 
 export const STARTERS_EMPTY_WORDS = "No starter is applied on this computer yet. Choose one below, or ask the fleet chat what fits.";
 export const STARTERS_VIEWER_WORDS = "A viewer reads the starters; an operator applies and undoes them.";
@@ -24,7 +25,7 @@ export const STARTER_OUTSIDE_WORDS = "A starter from outside this release: a fol
 export const STARTER_ROLES_WORDS = Object.freeze({ strong: "writes code and final text", cheap: "reads, sorts and drafts", explorer: "sizes and searches; uses cheap unless mapped" });
 
 const viewOf = (view) => view?.data?.starters ?? null;
-const starterHref = (name) => `/starters/starter?name=${encodeURIComponent(name)}`;
+const starterHref = (name) => hrefOf("starter", { name });
 const operator = (view) => view?.role === "operator";
 // Its forms (Apply, Undo, an outside starter) only for an operator on a console that takes changes (#1226's read).
 const acts = (view) => canAct(view);
@@ -140,7 +141,7 @@ const starterOf = (view) => {
 
 function starterReadme(view) {
   const b = starterOf(view);
-  if (b === null) return ui.card({ title: "Starter", body: ui.empty({ status: "idle", title: "No built-in starter has that name", body: html`<a class="link" href="/starters">All starters</a>` }) });
+  if (b === null) return ui.card({ title: "Starter", body: ui.empty({ status: "idle", title: "No built-in starter has that name", body: html`<a class="link" href="${hrefOf("starters")}">All starters</a>` }) });
   return ui.card({ title: b.label, sub: html`<code>${b.name}</code>`, body: readmeHtml(b.readme) });
 }
 
@@ -159,7 +160,7 @@ function starterApply(view) {
   if (b === null) return null;
   if (!acts(view)) return ui.card({ title: "Apply it", body: html`<p class="collapsed">${STARTERS_VIEWER_WORDS}</p>` });
   const applied = (viewOf(view)?.applied ?? []).some((r) => r.name === b.name);
-  if (applied) return ui.card({ title: "Apply it", body: html`<p>${b.label} is applied on this computer. Undo it on <a class="link" href="/starters">Starters</a> to apply it again.</p>` });
+  if (applied) return ui.card({ title: "Apply it", body: html`<p>${b.label} is applied on this computer. Undo it on <a class="link" href="${hrefOf("starters")}">Starters</a> to apply it again.</p>` });
   return ui.card({ title: "Apply it", body: applyForm({ id: `st-${b.name}`, name: b.name, parts: b.parts, residents: b.residents }) });
 }
 

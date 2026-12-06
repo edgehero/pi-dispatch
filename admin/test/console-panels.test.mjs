@@ -138,7 +138,7 @@ test("the configuration shows names and basenames, never a parser message or a r
   assert.ok(!html.includes("/srv/"), html);
   assert.match(html, /flow tidy in \.\.\.\/site/);
   assert.match(html, /The scoped-limits file does not load; run pi-dispatch doctor/);
-  assert.match(html, /href="\/config\/secrets"/, "configuration now links to the dedicated Secrets facts");
+  assert.match(html, /href="\/settings\/secrets"/, "configuration now links to the dedicated Secrets facts");
   const secrets = secretsView({ snapshot: { ...snapshot(), settings: { overlay: { secretProfiles: { vault: "/opt/secret/resolver" } } } } });
   assert.match(String(secretsProfiles({ data: { secrets }, role: "operator" })), /vault.*declared in the settings overlay/, "the actual profile name and source are on Secrets");
   assert.ok(!html.includes("/opt/secret"));
@@ -685,7 +685,7 @@ test("the audit panels: a seq page whose place holds the right row but not the o
   const p = auditPanels(v, q);
   assert.ok(!p.log.includes("<tr"), p.log);
   assert.ok(p.log.includes("<b>Row 60 was not found</b><span>Row 60 is not where the chain check counted it (the files changed since it ran). Reading from the newest row did not find it either.</span>"), p.log);
-  assert.ok(!p.log.includes("holds no row") && p.log.includes('href="/audit?before=2026-10%3A100">Older</a>'), p.log);
+  assert.ok(!p.log.includes("holds no row") && p.log.includes('href="/settings/audit?before=2026-10%3A100">Older</a>'), p.log);
   // Every seq page whose row was not found is drawn so, whatever the walk met of the chunk: a row the log has no line
   // for, among rows it has (a walk that read the whole chunk), shows no row either.
   const gap = auditLogDir(130);
@@ -751,7 +751,7 @@ test("the audit panels: the chain banner, the filters, the log by state, the sid
   const bad = auditPanels(await readAuditView({ read: log.read, verify: log.verify, query: parseAuditQuery("").query }));
   assert.ok(bad.chain.includes('<p class="banner__t">Chain verified through row 4. Line 6 of 2026-10.jsonl is damaged.</p>'), bad.chain);
   assert.ok(bad.chain.includes("Line 6 of 2026-10.jsonl and every row after it cannot be trusted. Neither can row 5, the row before it: the link between the two does not hold, so the chain cannot tell whether row 5 changed. Keep the file as it is and compare it with your last backup; <span class=\"code\"><span>pi-dispatch-console</span> <span>audit</span> <span>verify</span></span> names the same line."), bad.chain);
-  assert.ok(bad.chain.includes('<div class="banner__act"><a class="btn btn--sm btn--primary" href="/audit?before=2026-10%3A7#line-2026-10-6">Show the damaged line</a></div>'), bad.chain);
+  assert.ok(bad.chain.includes('<div class="banner__act"><a class="btn btn--sm btn--primary" href="/settings/audit?before=2026-10%3A7#line-2026-10-6">Show the damaged line</a></div>'), bad.chain);
   assert.ok(bad.log.includes('<tr id="line-2026-10-6" class="row--failed"><td class="num" data-l="Seq"><b>6</b></td>'), "the damaged row tinted, by its place's id");
   assert.ok(bad.log.includes('<span class="badge tone-failed"><svg class="ic" aria-hidden="true"><use href="#i-failed"></use></svg>damaged</span></td><td class="wide" data-l="Reason"><span class="au-why"><span class="au-dmg"><b>The chain check says:</b> prev does not match the row before it (seq 5): a row was changed, removed or moved.</span></span></td>'), bad.log);
   assert.ok(bad.log.includes('<td class="wide" data-l="Target"><span class="muted">-</span></td>'), "an absent value on the damaged tint is muted, which holds 4.5:1 there");
@@ -780,22 +780,22 @@ test("the audit panels: filters as a GET form, the pager keeps them, a seq page,
   const r = syntheticReader(130, (seq) => (seq % 2 ? "ops" : "bob"));
   const q = parseAuditQuery("who=bob&q=x%22%3E%3Cb%3E").query;
   const filtered = auditPanels(await readAuditView({ read: r.read, verify: r.verify, query: q }), q);
-  assert.ok(filtered.filter.startsWith('<form class="filterbar" method="get" action="/audit" role="search" aria-label="Filter the audit log"><label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search"></use></svg><input type="search" name="q" value="x&quot;&gt;&lt;b&gt;" maxlength="64"'), filtered.filter);
+  assert.ok(filtered.filter.startsWith('<form class="filterbar" method="get" action="/settings/audit" role="search" aria-label="Filter the audit log"><label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search"></use></svg><input type="search" name="q" value="x&quot;&gt;&lt;b&gt;" maxlength="64"'), filtered.filter);
   assert.ok(filtered.filter.includes('<label class="sr" for="au-who">Who</label><select id="au-who" class="select" name="who"><option value="">Who: all</option><option value="bob" selected>Who: bob</option><option value="ops">Who: ops</option></select>'), filtered.filter);
   for (const a of CONSOLE_AUDIT_ACTIONS) assert.ok(filtered.filter.includes(`<option value="${a}">Action: ${a}</option>`), a);
   for (const o of CONSOLE_AUDIT_OUTCOMES) assert.ok(filtered.filter.includes(`<option value="${o}">Outcome: ${o}</option>`), o);
-  assert.ok(filtered.filter.includes('<button class="btn" type="submit">Filter</button><a class="btn btn--ghost" href="/audit">Clear</a></form>'));
+  assert.ok(filtered.filter.includes('<button class="btn" type="submit">Filter</button><a class="btn btn--ghost" href="/settings/audit">Clear</a></form>'));
   assert.ok(!auditPanels(await readAuditView({ read: r.read, verify: r.verify, query: parseAuditQuery("").query })).filter.includes("Clear"), "nothing to clear");
   assert.ok(filtered.log.includes('<div class="au-empty"><div class="empty">') && filtered.log.includes("<b>No row matches</b><span>No row in the log matches these filters.</span>"), "the search text matched nothing");
   assert.ok(filtered.log.includes('<div class="tbl-foot"><span class="pager">'), "the empty state says it once: the foot has no sentence of its own");
   const bob = parseAuditQuery("who=bob").query;
   const page = auditPanels(await readAuditView({ read: r.read, verify: r.verify, query: bob }), bob);
-  assert.ok(page.log.includes('<div class="tbl-foot">50 rows match among the 101 rows searched.<span class="pager"><a class="btn btn--sm btn--ghost" aria-disabled="true">Newest</a><a class="btn btn--sm" href="/audit?before=2026-10%3A32&amp;who=bob">Older</a></span></div>'), page.log);
+  assert.ok(page.log.includes('<div class="tbl-foot">50 rows match among the 101 rows searched.<span class="pager"><a class="btn btn--sm btn--ghost" aria-disabled="true">Newest</a><a class="btn btn--sm" href="/settings/audit?before=2026-10%3A32&amp;who=bob">Older</a></span></div>'), page.log);
   const deeper = parseAuditQuery("who=bob&before=2026-10:30").query;
-  assert.ok(auditPanels(await readAuditView({ read: r.read, verify: r.verify, query: deeper }), deeper).log.includes('<a class="btn btn--sm btn--ghost" href="/audit?who=bob">Newest</a>'), "Newest keeps the filter, drops the place");
+  assert.ok(auditPanels(await readAuditView({ read: r.read, verify: r.verify, query: deeper }), deeper).log.includes('<a class="btn btn--sm btn--ghost" href="/settings/audit?who=bob">Newest</a>'), "Newest keeps the filter, drops the place");
   const seq = parseAuditQuery("seq=61").query;
   const s61 = auditPanels(await readAuditView({ read: r.read, verify: r.verify, query: seq }), seq);
-  assert.ok(s61.log.includes('<tr id="seq-61">') && s61.log.includes("The page that holds row 61.") && s61.log.includes('href="/audit?before=2026-10%3A51">Older</a>'), s61.log);
+  assert.ok(s61.log.includes('<tr id="seq-61">') && s61.log.includes("The page that holds row 61.") && s61.log.includes('href="/settings/audit?before=2026-10%3A51">Older</a>'), s61.log);
   // Past the newest row: it does not exist yet, and the page never says nothing older is in the log.
   const missing = parseAuditQuery("seq=999").query;
   const m999 = auditPanels(await readAuditView({ read: r.read, verify: r.verify, query: missing }), missing).log;
@@ -917,7 +917,7 @@ test("the audit panels: what a seq page and a search say when they stop, said on
   const r = syntheticReader(2500, (seq) => (seq % 100 === 0 ? "bob" : "ops"));
   const bob = parseAuditQuery("who=bob").query;
   const stopped = auditPanels(await readAuditView({ read: r.read, verify: r.verify, query: bob }), bob).log;
-  assert.ok(stopped.includes('<div class="tbl-foot">20 rows match among the 2,000 rows searched. The search stops at 2,000 rows; Older searches on from there.<span class="pager"><a class="btn btn--sm btn--ghost" aria-disabled="true">Newest</a><a class="btn btn--sm" href="/audit?before=2026-10%3A501&amp;who=bob">Older</a></span></div>'), stopped);
+  assert.ok(stopped.includes('<div class="tbl-foot">20 rows match among the 2,000 rows searched. The search stops at 2,000 rows; Older searches on from there.<span class="pager"><a class="btn btn--sm btn--ghost" aria-disabled="true">Newest</a><a class="btn btn--sm" href="/settings/audit?before=2026-10%3A501&amp;who=bob">Older</a></span></div>'), stopped);
   // The same search with nothing found from the newest, and on an Older page, where it searched from here.
   const carol = parseAuditQuery("who=carol").query;
   const top = auditPanels(await readAuditView({ read: r.read, verify: r.verify, query: carol }), carol).log;
@@ -933,12 +933,12 @@ test("the audit panels: what a seq page and a search say when they stop, said on
   const blind = syntheticReader(3000, () => "ops", () => null, { index: false });
   const s5 = parseAuditQuery("seq=5").query;
   const walked = auditPanels(await readAuditView({ read: blind.read, verify: blind.verify, query: s5 }), s5).log;
-  assert.ok(walked.includes("<b>Row 5 was not reached</b><span>The chain check gave no place for row 5. Row 5 is not among the newest 2,000 rows; Older lists the rows below them.</span>") && walked.includes('href="/audit?before=2026-10%3A1001">Older</a>') && !walked.includes("Nothing older"), walked);
+  assert.ok(walked.includes("<b>Row 5 was not reached</b><span>The chain check gave no place for row 5. Row 5 is not among the newest 2,000 rows; Older lists the rows below them.</span>") && walked.includes('href="/settings/audit?before=2026-10%3A1001">Older</a>') && !walked.includes("Nothing older"), walked);
   assert.ok(walked.includes('<div class="tbl-foot"><span class="pager">'), "said once");
   // The same seq with the index: found at its place, the chunk shown.
   const far = syntheticReader(3000);
   const placed = auditPanels(await readAuditView({ read: far.read, verify: far.verify, query: s5 }), s5).log;
-  assert.ok(placed.includes('<tr id="seq-5">') && placed.includes('<div class="tbl-foot">The page that holds row 5.<span class="pager"><a class="btn btn--sm btn--ghost" href="/audit">Newest</a><a class="btn btn--sm btn--ghost" aria-disabled="true">Older</a></span></div>'), placed);
+  assert.ok(placed.includes('<tr id="seq-5">') && placed.includes('<div class="tbl-foot">The page that holds row 5.<span class="pager"><a class="btn btn--sm btn--ghost" href="/settings/audit">Newest</a><a class="btn btn--sm btn--ghost" aria-disabled="true">Older</a></span></div>'), placed);
   // A place that no longer holds its row, and a log whose start was reaped.
   const moved = syntheticReader(3000, () => "ops", () => null, { shift: 5 });
   const mv = auditPanels(await readAuditView({ read: moved.read, verify: moved.verify, query: s5 }), s5).log;
@@ -946,7 +946,7 @@ test("the audit panels: what a seq page and a search say when they stop, said on
   const reaped = syntheticReader(100, () => "ops", () => null, { first: 1001 });
   const s41 = parseAuditQuery("seq=41").query;
   const gone = auditPanels(await readAuditView({ read: reaped.read, verify: reaped.verify, query: s41 }), s41).log;
-  assert.ok(gone.includes("<b>No row 41 now</b><span>The log starts at row 1001: row 41 was reaped by retention, or removed.</span>") && gone.includes('<a class="btn btn--sm btn--ghost" href="/audit">Newest</a>'), gone);
+  assert.ok(gone.includes("<b>No row 41 now</b><span>The log starts at row 1001: row 41 was reaped by retention, or removed.</span>") && gone.includes('<a class="btn btn--sm btn--ghost" href="/settings/audit">Newest</a>'), gone);
   // Past a broken link the check cannot count: said, not hidden behind "no such row".
   const broken = syntheticReader(130);
   const brokenVerify = () => ({ ok: false, rows: 60, broken: { file: "2026-10.jsonl", line: 61, reason: "the line is not a JSON row (damaged, or written by something else)" }, last: { file: "2026-10.jsonl", line: 60, seq: 60 }, suspect: null, files: [{ file: "2026-10.jsonl", seq: 1, rows: 60 }] });
@@ -1266,7 +1266,7 @@ test("Spend opens on 30d and the separate Flows page states both windows and use
   assert.match(flows, /aria-pressed="true"/);
   assert.match(flows, /Trigger 1/);
   const breakdown = String((await renderPage("insights-breakdown", ctxOf("viewer", { insights: PAYLOAD() }, q))).html);
-  assert.match(breakdown, /href="\/insights\/flows\?range=30d&amp;select=0"/, "a trigger row links by its stable triggers-file index");
+  assert.match(breakdown, /href="\/spend\/flows\?range=30d&amp;select=0"/, "a trigger row links by its stable triggers-file index");
   assert.doesNotMatch(breakdown, /data-node=/);
 });
 
@@ -1293,9 +1293,9 @@ test("full local paths are an operator's opt-in (?paths=full); a viewer always g
     assert.ok(!out.includes(SECRET_FOLDER), `${role} ${q.paths}: no full path`);
     assert.ok(out.includes("secret-site"), `${role} ${q.paths}: the folder's name`);
   }
-  assert.match(String(insightsRange({ query: plain, role: "operator" })), /<a href="\/insights\?range=30d&amp;paths=full">Show full local paths<\/a>/);
-  assert.match(String(insightsRange({ query: full, role: "operator" })), /<a href="\/insights\?range=30d">Show folder names only<\/a>/);
-  assert.match(String(insightsRange({ query: full, role: "operator" })), /<a href="\/insights\?range=7d&amp;paths=full">last 7d<\/a>/, "a range link keeps an operator's full paths");
+  assert.match(String(insightsRange({ query: plain, role: "operator" })), /<a href="\/spend\?range=30d&amp;paths=full">Show full local paths<\/a>/);
+  assert.match(String(insightsRange({ query: full, role: "operator" })), /<a href="\/spend\?range=30d">Show folder names only<\/a>/);
+  assert.match(String(insightsRange({ query: full, role: "operator" })), /<a href="\/spend\?range=7d&amp;paths=full">last 7d<\/a>/, "a range link keeps an operator's full paths");
   assert.match(String(insightsRange({ query: full, role: "viewer" })), /Full local paths are shown to operators only/);
   assert.doesNotMatch(String(insightsRange({ query: plain, role: "viewer" })), /paths/i, "a viewer is offered no toggle");
   // The read: only an operator's request asks the assembly for full paths, so a viewer's page data never holds them.
@@ -1315,7 +1315,7 @@ test("the what-if panel: a GET form for every role with the priced ids and the w
   const q = parsePageQuery("insights", "range=7d&paths=full").query;
   for (const role of ["viewer", "operator"]) {
     const out = String(insightsWhatIf({ data: { insights: PAYLOAD(), pricedModels: ["acme/m-1", "acme/m-2"] }, query: q, role, now: NOW }));
-    assert.match(out, /<form class="filters" method="get" action="\/insights"><input type="hidden" name="range" value="7d"><input type="hidden" name="paths" value="full">/, `${role}: a plain GET back to the page, keeping its range and paths`);
+    assert.match(out, /<form class="filters" method="get" action="\/spend"><input type="hidden" name="range" value="7d"><input type="hidden" name="paths" value="full">/, `${role}: a plain GET back to the page, keeping its range and paths`);
     assert.ok(!out.includes("data-action"), `${role}: a read, never an action`);
     assert.ok(out.includes('<datalist id="whatif-models"><option value="acme/m-1"><option value="acme/m-2"></datalist>'));
     assert.ok(out.includes('<datalist id="whatif-flows"><option value="tidy"></datalist>'), "the window's flows, in the flow charset");
@@ -1329,7 +1329,7 @@ test("the what-if panel: a GET form for every role with the priced ids and the w
   assert.match(seeded, /unmeasured \(OQ-002\)/);
   const unknown = view({ model: "acme/nope", flow: "tidy", unknown: true, near: ["acme/nope-2", "other/nope"] }, { whatif: "acme/nope", flow: "tidy" });
   assert.match(unknown, /Unknown model: <span class="mono">acme\/nope<\/span>/);
-  assert.match(unknown, /<a class="mono" href="\/insights\?range=30d&amp;whatif=acme%2Fnope-2&amp;flow=tidy">acme\/nope-2<\/a>/, "each closest id asks again");
+  assert.match(unknown, /<a class="mono" href="\/spend\?range=30d&amp;whatif=acme%2Fnope-2&amp;flow=tidy">acme\/nope-2<\/a>/, "each closest id asks again");
   assert.match(view({ model: "acme/nope", flow: "tidy", unknown: true, near: [] }, {}), /No priced id resembles it/);
   const down = view({ model: "acme/m-1", flow: "tidy", unreachable: "logs dir unreadable (EACCES)" }, {});
   assert.match(down, /The run records could not be read/);
@@ -1492,7 +1492,7 @@ function spendDom({ items, tips = [], hash = "", rect = { left: 0, top: 0, width
     querySelectorAll: () => [],
     addEventListener: on("document"),
   };
-  const location = { hash, pathname: "/insights", search: "?range=30d" };
+  const location = { hash, pathname: "/spend", search: "?range=30d" };
   function MouseEvent(type) {
     this.type = type;
   }
@@ -1524,7 +1524,7 @@ test("the spend screen's script under a DOM stub: chip tooltips, selection with 
   assert.ok(d.els.root.classList.contains("dim"));
   assert.deepEqual(["n0", "n1", "w0"].filter((id) => d.els[id].classList.contains("hi")), ["n0", "n1", "w0"]);
   d.flush();
-  assert.equal(d.history.at(-1), "/insights?range=30d#vb=0_0_600_300&sel=n0", "the view and the selection ride the fragment, the query kept");
+  assert.equal(d.history.at(-1), "/spend?range=30d#vb=0_0_600_300&sel=n0", "the view and the selection ride the fragment, the query kept");
   d.fire("document:keydown", { key: "Escape" });
   assert.ok(!d.els.root.classList.contains("dim"), "Escape clears");
   assert.ok(!d.els.n1.classList.contains("hi"));

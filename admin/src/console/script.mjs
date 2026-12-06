@@ -205,6 +205,7 @@ import { ASKED_BY_HEADER } from "./page-ask.mjs";
 import { RESIDENT_NAME_RE } from "@edgehero/pi-dispatch/container-names";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { RUN_ID_RE } from "../read-model.mjs";
+import { BECAUSE_RUN_PATH_SOURCE, PAGE_PATTERNS, hrefOf } from "./addresses.mjs";
 import { FIT_JS } from "../graph-html.mjs";
 import { CONFIRM_NO_ANSWER, CONFIRM_SIGNED_OUT, CONFIRM_SLOT_ID } from "./confirm-view.mjs";
 import { PAGES } from "./pages.mjs";
@@ -288,7 +289,9 @@ export const STALE_TOKENS_BODY = "The console could not read its tokens file, so
 export const CONSOLE_SCRIPT = `"use strict";
 (function () {
   var page = document.body ? document.body.getAttribute("data-page") : null;
-  var PAGE_PATHS = ${JSON.stringify(Object.values(PAGES).map((p) => p.path))};
+  // Issue #1259: the fixed paths, and a pattern for each page whose path carries its subject (/automation/triggers/3).
+  var PAGE_PATHS = ${JSON.stringify(Object.values(PAGES).map((p) => p.path).filter((p) => !p.includes("/:")))};
+  var PAGE_PATH_RES = ${JSON.stringify(PAGE_PATTERNS.map(([, re]) => re.source))}.map(function (s) { return new RegExp(s); });
   var RUN_PATH_LINK_RE = new RegExp(${JSON.stringify(RUN_PATH_LINK_RE.source)});
   var CONFIG_FIX_ACTIONS = ${JSON.stringify(CONFIG_FIX_ACTIONS)};
   // The console's outcome words (words.mjs, issue #710), written in from the one table: a stream's end says "refused",
@@ -623,7 +626,8 @@ export const CONSOLE_SCRIPT = `"use strict";
   function ownPage(path) {
     if (typeof path !== "string" || path.charAt(0) !== "/" || path.charAt(1) === "/" || path.indexOf("\\\\") >= 0 || path.indexOf("#") >= 0) return "/";
     var q = path.indexOf("?");
-    if (PAGE_PATHS.indexOf(q < 0 ? path : path.slice(0, q)) >= 0) return path;
+    var bare = q < 0 ? path : path.slice(0, q);
+    if (PAGE_PATHS.indexOf(bare) >= 0 || PAGE_PATH_RES.some(function (re) { return re.test(bare); })) return path;
     return q < 0 && RUN_PATH_LINK_RE.test(path) ? path : "/";
   }
   // ---- local time (issue #710) ----
@@ -2026,9 +2030,12 @@ ${FIT_JS}
   });
   var fixSource = document.body.getAttribute("data-because-run");
   if (fixSource && /^[A-Za-z0-9._:-]{1,200}$/.test(fixSource)) {
-    var configLinks = document.querySelectorAll('a[href^="/config"]');
+    // Issue #1259: the settings pages a refusal is fixed on, by their paths, not a /config prefix they no longer share.
+    var becauseRunPath = new RegExp(${JSON.stringify(BECAUSE_RUN_PATH_SOURCE)});
+    var configLinks = document.querySelectorAll('a[href^="/"]');
     for (var ci = 0; ci < configLinks.length; ci++) {
       var fixLink = new URL(configLinks[ci].getAttribute("href"), location.origin);
+      if (!becauseRunPath.test(fixLink.pathname)) continue;
       fixLink.searchParams.set("becauseRun", fixSource);
       configLinks[ci].setAttribute("href", fixLink.pathname + fixLink.search + fixLink.hash);
     }
@@ -2381,7 +2388,7 @@ ${FIT_JS}
   //     on it as the layout moves, and one ask is open at a time. A viewer, or a read-only console, has no slot: the
   //     page's box says what it asked for and that nothing was sent.
   var ASKABLE = ${JSON.stringify(PAGE_ASKABLE_ACTIONS)};
-  var OPEN_PAGES = ${JSON.stringify({ overview: "/", runs: "/runs", parked: "/parked", fleet: "/fleet", spend: "/insights", triggers: "/triggers", models: "/models" })};
+  var OPEN_PAGES = ${JSON.stringify({ overview: "/", runs: "/runs", parked: "/parked", fleet: "/fleet", spend: hrefOf("insights"), triggers: hrefOf("triggers"), models: hrefOf("models") })};
   var ASK_RUN_RE = new RegExp(${JSON.stringify(RUN_ID_RE.source)});
   var ASK_RESIDENT_RE = new RegExp(${JSON.stringify(RESIDENT_NAME_RE.source)});
   var ASK_HOST_RE = new RegExp(${JSON.stringify(WORKER_NAME_RE.source)});
@@ -2400,8 +2407,8 @@ ${FIT_JS}
     var id = d.id;
     if (d.open === "run" && typeof id === "string" && ASK_RUN_RE.test(id)) return "/run?id=" + encodeURIComponent(id);
     // A resident's name by the worker's whole rule (\`residentNameProblem\`): its pattern, no "--" and no "pi-".
-    if (d.open === "resident" && typeof id === "string" && ASK_RESIDENT_RE.test(id) && id.indexOf("--") < 0 && id.indexOf("pi-") < 0) return "/fleet/resident?name=" + encodeURIComponent(id);
-    if (d.open === "trigger" && typeof id === "number" && id >= 0 && id < 1000000 && Math.floor(id) === id) return "/config/trigger?index=" + id;
+    if (d.open === "resident" && typeof id === "string" && ASK_RESIDENT_RE.test(id) && id.indexOf("--") < 0 && id.indexOf("pi-") < 0) return ${JSON.stringify(`${hrefOf("residents")}/`)} + encodeURIComponent(id);
+    if (d.open === "trigger" && typeof id === "number" && id >= 0 && id < 1000000 && Math.floor(id) === id) return ${JSON.stringify(`${hrefOf("triggers")}/`)} + (id + 1);
     if (d.open === "host" && typeof id === "string" && ASK_HOST_RE.test(id)) return "/fleet/host?name=" + encodeURIComponent(id);
     if (d.open === "page" && typeof id === "string" && Object.prototype.hasOwnProperty.call(OPEN_PAGES, id)) return OPEN_PAGES[id];
     return null;

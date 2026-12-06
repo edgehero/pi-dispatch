@@ -252,7 +252,7 @@ export function refusalHtml({ where, sentence, status, state = null, sentenceHtm
 
 // ---- after the confirm ----------------------------------------------------------------------------------------------
 
-/** The audit page's link to row `seq` (`/audit?seq=N#seq-N`), or null for anything that is not a row's seq. */
+/** The audit page's link to row `seq` (`/settings/audit?seq=N#seq-N`), or null for anything that is not a row's seq. */
 function auditHref(seq) {
   if (!Number.isSafeInteger(seq) || seq < 1) return null;
   const path = ui.pageHref(PAGES, "audit", { seq });

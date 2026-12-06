@@ -41,7 +41,7 @@ until it is running, so both commands you already run say it before a single job
 
 ## Inspect connections in the console
 
-`/config/connections` shows the deployment's egress posture and first allowlisted hosts, per-host doctor proxy
+`/settings/connections` shows the deployment's egress posture and first allowlisted hosts, per-host doctor proxy
 state/time/age, and model endpoints with live fleet slot usage. It reads these sources only for this page;
 missing or unreadable data stays explicit. A host's failing endpoints-file check describes that host's own copy.
 Per-host endpoint slot counts are not published. Provider credentials appear by variable name/source, never value.

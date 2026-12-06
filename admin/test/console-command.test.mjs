@@ -66,7 +66,8 @@ test("parseConsoleArgs and consolePagePath: the page words, a run id, --link [na
   assert.deepEqual(parseConsoleArgs(["--link", "--no-open"]), { page: null, link: true, noLink: false, name: null, noOpen: true });
   assert.deepEqual(parseConsoleArgs(["runs", "--no-link"]), { page: "runs", link: false, noLink: true, name: null, noOpen: false });
   for (const bad of [["runs", "fleet"], ["--open"], ["--link", "a", "--link"], ["--no-open", "--no-open"], ["-x"], ["--link", "--no-link"], ["--no-link", "--no-link"]]) assert.equal(parseConsoleArgs(bad).usage, true, bad.join(" "));
-  const pages = { runs: "runs", fleet: "fleet", insights: "insights", config: "config", parked: "parked", audit: "audit", "gh-acme-widgets-42.1": "run?id=gh-acme-widgets-42.1", "repeat:t1:1760000000000": "run?id=repeat:t1:1760000000000" };
+  // Issue #1259: Spend and Settings by their names, and the words an operator learnt before still open them.
+  const pages = { runs: "runs", fleet: "fleet", spend: "spend", settings: "settings", insights: "spend", config: "settings", parked: "parked", audit: "settings/audit", "gh-acme-widgets-42.1": "run?id=gh-acme-widgets-42.1", "repeat:t1:1760000000000": "run?id=repeat:t1:1760000000000" };
   for (const [word, path] of Object.entries(pages)) assert.equal(consolePagePath(word), path, word);
   assert.equal(consolePagePath(null), "");
   for (const bad of ["<x>", "a/b", "x".repeat(201), "run id"]) assert.equal(consolePagePath(bad), null, bad);
@@ -219,7 +220,7 @@ test("--link refuses for a stopped console or an address it cannot name; through
   assert.equal((await consoleCommand(["--link"], ephemeral.deps)).refused, "link");
   const sock = harness({ env: { PI_CONSOLE_LISTEN: "unix:/run/pd/c.sock" } });
   await consoleCommand(["audit", "--link"], sock.deps);
-  assert.ok(text(sock).includes(`http://pi-dispatch.localhost:4790/login/code#${CODE}&next=/audit`));
+  assert.ok(text(sock).includes(`http://pi-dispatch.localhost:4790/login/code#${CODE}&next=/settings/audit`));
   assert.deepEqual(sock.opened, []);
   const unknown = harness({ state: "unknown" });
   assert.equal((await consoleCommand(["--link"], unknown.deps)).refused, "link", "only a console found running gets a link");
@@ -250,14 +251,14 @@ test("--link mints only into a drop the write guard holds, and only in pi's term
 test("the browser: opened on a local session for a TCP listener, never with --no-open or off a local session", async () => {
   const local = harness();
   assert.equal((await consoleCommand(["config", "--no-link"], local.deps)).opened, true);
-  assert.deepEqual(local.opened, ["http://pi-dispatch.localhost:4790/config"]);
+  assert.deepEqual(local.opened, ["http://pi-dispatch.localhost:4790/settings"]);
   assert.match(text(local), /handed to your browser$/m);
 
   const noOpen = harness();
   const r = await consoleCommand(["config", "--no-open", "--no-link"], noOpen.deps);
   assert.equal(r.opened, false);
   assert.deepEqual(noOpen.opened, []);
-  assert.ok(text(noOpen).includes("http://pi-dispatch.localhost:4790/config"), "the URL is printed all the same");
+  assert.ok(text(noOpen).includes("http://pi-dispatch.localhost:4790/settings"), "the URL is printed all the same");
 
   const remote = harness({ local: false });
   await consoleCommand(["config", "--no-link"], remote.deps);

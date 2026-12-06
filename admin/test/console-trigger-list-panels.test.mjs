@@ -10,8 +10,8 @@ const panel = (page, id) => { const doc = cardDocument(page); return doc.within(
 test("list uses actual schedule and saved-row facts, not the card's sample totals", async () => {
   const page = await triggerListGolden();
   const github = panel(page, "p-tr-github");
-  assert.match(github, /\/config\/trigger\?index=1/);
-  assert.match(github, /\/config\/trigger\?index=2/);
+  assert.match(github, /\/automation\/triggers\/2"/);
+  assert.match(github, /\/automation\/triggers\/3"/);
   assert.match(text(github), /at least 1/);
   assert.match(text(github), /completed/);
   assert.match(text(panel(page, "p-tr-count")), /Editing or renumbering.*older configuration/);
@@ -34,7 +34,7 @@ test("viewer and deployment read-only retain facts/check but cannot add or edit"
     assert.ok(!page.includes("Add a trigger"));
     assert.ok(!/data-action="trigger-(?:add|edit|delete|fire)"/.test(page));
     assert.match(page, /data-trigger-check/);
-    assert.match(page, /href="\/triggers\/check"/);
+    assert.match(page, /href="\/automation\/check"/);
     assert.match(page, /<fieldset\s+data-trigger-check-fields\s+disabled>/, "without script event text cannot leak through form navigation");
   }
 });
@@ -53,12 +53,12 @@ test("kind filters change actual rule membership while unfiltered summary facts 
   const all = await triggerListGolden();
   const comments = await triggerListGolden({ kind: "comment" });
   const github = panel(comments, "p-tr-github");
-  assert.match(github, /\/config\/trigger\?index=2/);
-  assert.ok(!github.includes('/config/trigger?index=1'));
+  assert.match(github, /\/automation\/triggers\/3"/);
+  assert.ok(!github.includes('/automation/triggers/2'));
   assert.ok(!text(github).includes("Costs more: 2 independent sandboxes"));
   assert.equal(text(panel(comments, "p-tr-count")), text(panel(all, "p-tr-count")), "filters do not pretend to edit configuration or narrow summary scope");
-  assert.ok(!panel(comments, "p-tr-schedule").includes('/config/trigger?index=0'));
-  assert.match(comments, /href="\/triggers\?kind=label"/);
+  assert.ok(!panel(comments, "p-tr-schedule").includes('/automation/triggers/1'));
+  assert.match(comments, /href="\/automation\/triggers\?kind=label"/);
 });
 test("rule chips reflect selected capabilities and escape every configured string", async () => {
   const page = await triggerListGolden({ extraTriggers: [{ index: 7, type: "comment", forge: "forgejo", phrase: '<img src=x onerror="unsafe">', flow: "safe-flow", model: '<script>unsafe</script>', backend: "openshell", resume: true, steer: true, awaitInput: true, recover: true, secrets: 2, secretBundle: false, mcp: ["search"], instructions: true }] });

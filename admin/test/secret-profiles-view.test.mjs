@@ -215,11 +215,11 @@ test("the console's Secrets page: each profile's use in a table, words and names
   const data = secretsView({ snapshot, env: { PI_SECRET_RESOLVER_ROOTS: "/opt/secret-resolvers" }, fs: fsWith({ [PATH]: "/tmp/elsewhere.sh" }) });
   const one = String(secretsProfiles({ data: { secrets: data }, role: "operator" }));
   const doc = parseDocument(`<html><body>${one}</body></html>`);
-  const row = doc.querySelector('a[href="/config/trigger?index=0"]').closest("tr");
+  const row = doc.querySelector('a[href="/automation/triggers/1"]').closest("tr");
   assert.match(row.textContent, /prod.*declared in the settings overlay.*outside PI_SECRET_RESOLVER_ROOTS/);
   assert.equal(row.className, "row--failed");
-  assert.equal(row.querySelector('a[href="/config/trigger?index=0"]').textContent, "1");
-  assert.ok(row.querySelector('a[href="/config/project?id=shop"]'));
+  assert.equal(row.querySelector('a[href="/automation/triggers/1"]').textContent, "1");
+  assert.ok(row.querySelector('a[href="/projects/shop/settings"]'));
   assert.ok(row.querySelector('a[href="/run?id=gh-new"]'));
   assert.match(row.textContent, /refused \(secret-unresolved\).*mini1/);
   assert.doesNotMatch(one, /mini&lt;hostile&gt;|mini<hostile>/, "invalid host names are not published as host identities");

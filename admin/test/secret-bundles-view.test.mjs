@@ -216,8 +216,8 @@ test("the console's Secrets page lists each bundle with its facts, the resolvers
   assert.match(doc.textContent, /op-web.*dotenv.*settings overlay/);
   const row = doc.querySelector('a[href="/run?id=gh-new"]').closest("tr");
   assert.match(row.textContent, /shop.*op-shop.*PI_SECRET_BUNDLES.*json.*yes.*STRIPE_KEY at api\.stripe\.com/);
-  assert.equal(row.querySelector('a[href="/config/trigger?index=1"]').textContent, "2");
-  assert.equal(row.querySelector('a[href="/config/trigger?index=3"]').textContent, "4");
+  assert.equal(row.querySelector('a[href="/automation/triggers/2"]').textContent, "2");
+  assert.equal(row.querySelector('a[href="/automation/triggers/4"]').textContent, "4");
   assert.match(row.textContent, /A_URL.*B_TOKEN/);
   assert.match(doc.textContent, /nowhere.*not declared in the overlay or PI_SECRET_BUNDLES/);
   assert.ok(doc.querySelector('form[data-action="secret-bundle-remove"]'));

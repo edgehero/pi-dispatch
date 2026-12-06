@@ -61,6 +61,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { TIMELINE_DEFAULTS, TIMELINE_ROWS, TIMELINE_WAIT_WORDS, TIMELINE_ZOOMS, timelineHtml, timelineLegend, timelineModel } from "../timeline.mjs";
 import { NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, NO_BEAT_READ, PAUSED_UNKNOWN_BUCKET, PAUSED_UNKNOWN_TEXT, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, waitBucketOf, waitingFloor, waitingPausedUnread, RUN_ID_RE, ageText, beatAgeOf, beatFresh, canAct, count, hostsUnread, killSwitchUnreadForms, pausedStateUnknown, unaskedQueuesText, moneyHtml, overlayRefused, shownPath, timeHtml, usdText, workersOnline } from "./common.mjs";
+import { hrefOf } from "../addresses.mjs";
 
 // ---- the sentences -----------------------------------------------------------------------------------------------------
 
@@ -230,9 +231,9 @@ export const OVERVIEW_LINKS = Object.freeze({
   runs: Object.freeze({ path: "/runs" }),
   run: Object.freeze({ path: "/run" }),
   parked: Object.freeze({ path: "/parked" }),
-  insights: Object.freeze({ path: "/insights" }),
+  insights: Object.freeze({ path: hrefOf("insights") }),
   fleet: Object.freeze({ path: "/fleet" }),
-  config: Object.freeze({ path: "/config" }),
+  config: Object.freeze({ path: hrefOf("config") }),
 });
 
 /** A page's link: `name` in the caller's page table, else `fallback`'s (see the header); null for neither. */

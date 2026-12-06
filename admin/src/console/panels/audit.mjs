@@ -30,6 +30,7 @@ import { AUDIT_ACTOR_ROLES, AUDIT_EXAMINE_MAX, AUDIT_OUTCOME_WORDS, AUDIT_Q_MAX,
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { msOf, timeHtml, usdText } from "./common.mjs";
+import { hrefOf } from "../addresses.mjs";
 
 /** What a role that is not an operator reads in the log's panel (the belt; see the header). */
 export const AUDIT_OPERATORS_ONLY = "The audit log is shown to operators only.";
@@ -45,7 +46,7 @@ const GROUPED = new Intl.NumberFormat("en-US");
 /** The audit page's path with a query (`auditQueryString`'s form), or the bare path for none. */
 function auditHref(query, over = {}) {
   const s = auditQueryString(query, over);
-  return s === "" ? "/audit" : `/audit?${s}`;
+  return s === "" ? hrefOf("audit") : `${hrefOf("audit")}?${s}`;
 }
 
 /** A place, `YYYY-MM:<line>`, as `[month, line]`, or null. */
@@ -56,7 +57,7 @@ function placeOf(pos) {
 
 /**
  * The id of the table row at `pos`: `seq-<n>` for a row whose seq this page has not used yet, so a link to a row by its
- * number lands on it (`/audit?seq=41#seq-41`, the done banner's), and `line-<yyyy>-<mm>-<line>` for a damaged entry, a
+ * number lands on it (`/settings/audit?seq=41#seq-41`, the done banner's), and `line-<yyyy>-<mm>-<line>` for a damaged entry, a
  * row at the broken place and a repeated seq, so every id is once on the page whatever a tampered file holds, and a
  * damaged place's id is known from the verifier's place alone (the chain banner's Show link).
  */
@@ -334,7 +335,7 @@ export function auditChain(view) {
     const label = damagedLabel(a);
     const verified = c.through === null ? "No row could be verified" : `Chain verified through row ${c.through}`;
     const at = placeOf(c.broken.pos);
-    const href = at === null ? null : `/audit?${new URLSearchParams({ before: `${at[0]}:${Math.max(at[1], 1) + 1}` })}#line-${at[0]}-${at[1]}`;
+    const href = at === null ? null : `${hrefOf("audit")}?${new URLSearchParams({ before: `${at[0]}:${Math.max(at[1], 1) + 1}` })}#line-${at[0]}-${at[1]}`;
     const before = c.suspect ? ` Neither can row ${c.suspect.seq}, the row before it: the link between the two does not hold, so the chain cannot tell whether row ${c.suspect.seq} changed.` : "";
     const body = html`${c.broken.reason ? html`The check says: ${c.broken.reason}. ` : null}${lead(label)} and every row after it cannot be trusted.${before} Keep the file as it is and compare it with your last backup; ${VERIFY_CMD} names the same line.`;
     const show = href === null ? null : ui.btn({ kind: ["sm", "primary"], label: "Show the damaged line", href });
@@ -368,8 +369,8 @@ export function auditFilter(view) {
   const q = view.query ?? {};
   const names = Array.isArray(view.data?.audit?.who) ? view.data.audit.who : [];
   const pick = (id, name, label, values, value, wordOf = (v) => v) => html`<label class="sr" for="${id}">${label}</label>${ui.select({ id, name, value: value ?? "", options: [{ value: "", label: `${label}: all` }, ...values.map((v) => ({ value: v, label: `${label}: ${wordOf(v)}` }))] })}`;
-  const reset = auditFiltered(q) || (typeof q.before === "string" && q.before !== "") || Number.isSafeInteger(q.seq) ? ui.btn({ kind: "ghost", label: "Clear", href: "/audit" }) : null;
-  return html`<form class="filterbar" method="get" action="/audit" role="search" aria-label="Filter the audit log"><label class="search">${ui.icon("search")}<input type="search" name="q" value="${q.q ?? ""}" maxlength="${AUDIT_Q_MAX}" placeholder="Search targets and reasons" aria-label="Search targets and reasons" autocomplete="off" spellcheck="false"></label>${pick("au-who", "who", "Who", names, q.who)}${pick("au-role", "role", "Role", AUDIT_ACTOR_ROLES, q.role, (v) => ROLE_WORDS.get(v) ?? v)}${pick("au-action", "action", "Action", CONSOLE_AUDIT_ACTIONS, q.action)}${pick("au-outcome", "outcome", "Outcome", CONSOLE_AUDIT_OUTCOMES, q.outcome)}${ui.btn({ label: "Filter", type: "submit" })}${reset}</form>`;
+  const reset = auditFiltered(q) || (typeof q.before === "string" && q.before !== "") || Number.isSafeInteger(q.seq) ? ui.btn({ kind: "ghost", label: "Clear", href: hrefOf("audit") }) : null;
+  return html`<form class="filterbar" method="get" action="${hrefOf("audit")}" role="search" aria-label="Filter the audit log"><label class="search">${ui.icon("search")}<input type="search" name="q" value="${q.q ?? ""}" maxlength="${AUDIT_Q_MAX}" placeholder="Search targets and reasons" aria-label="Search targets and reasons" autocomplete="off" spellcheck="false"></label>${pick("au-who", "who", "Who", names, q.who)}${pick("au-role", "role", "Role", AUDIT_ACTOR_ROLES, q.role, (v) => ROLE_WORDS.get(v) ?? v)}${pick("au-action", "action", "Action", CONSOLE_AUDIT_ACTIONS, q.action)}${pick("au-outcome", "outcome", "Outcome", CONSOLE_AUDIT_OUTCOMES, q.outcome)}${ui.btn({ label: "Filter", type: "submit" })}${reset}</form>`;
 }
 
 /** What the log is (the AuditScreen card's side card): the verified range, the damage, the last check, who sees it. */

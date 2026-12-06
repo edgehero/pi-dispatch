@@ -2,11 +2,11 @@
 
 Spend has five views on the [operator console](console.md), all readable by operators and viewers. Each is drawn once per load. The tabs preserve the range, project and path choices the destination supports.
 
-- `/insights`: weekly and daily money, tokens today, average metered cost over 24 hours, settled daily spend with today's actual running-job holds, cost by flow/model/project, job-cost histogram, caps, run-set what-if, metered and plan runs, and a budget split summary.
-- `/insights/budget-split`: the envelope, allocation, spent amount, current plan, project rows, history and host envelope digests. The amounts and refusal counts use the envelope's window; the range is carried for navigation. Operators can preview and confirm priorities, envelope changes and history reverts here.
-- `/insights/capacity`: fleet utilization, simultaneous peak, wait percentiles and promised memory, followed by each host's charts and coverage. Choose 24 hours, 7 days or 30 days; a carried `mtd` link is supported too. Project memory/CPU sizing remains here until the project page replaces it.
-- `/insights/breakdown`: settled window spend, ledger coverage, plan comparisons, daily charts, trigger/repository/model breakdowns and per-flow what-if estimates.
-- `/insights/flows`: the graph and its selected-node details, or a server-rendered list with `view=list`. The map's runs cover 30 days; its spend follows the selected spend range. Both windows are named.
+- `/spend`: weekly and daily money, tokens today, average metered cost over 24 hours, settled daily spend with today's actual running-job holds, cost by flow/model/project, job-cost histogram, caps, run-set what-if, metered and plan runs, and a budget split summary.
+- `/spend/budget-split`: the envelope, allocation, spent amount, current plan, project rows, history and host envelope digests. The amounts and refusal counts use the envelope's window; the range is carried for navigation. Operators can preview and confirm priorities, envelope changes and history reverts here.
+- `/spend/capacity`: fleet utilization, simultaneous peak, wait percentiles and promised memory, followed by each host's charts and coverage. Choose 24 hours, 7 days or 30 days; a carried `mtd` link is supported too. Project memory/CPU sizing remains here until the project page replaces it.
+- `/spend/breakdown`: settled window spend, ledger coverage, plan comparisons, daily charts, trigger/repository/model breakdowns and per-flow what-if estimates.
+- `/spend/flows`: the graph and its selected-node details, or a server-rendered list with `view=list`. The map's runs cover 30 days; its spend follows the selected spend range. Both windows are named.
 
 ## Ranges and projects
 
@@ -32,7 +32,7 @@ On Spend, choose a model and the last 24 hours or this week. Each eligible run's
 
 Breakdown estimates one flow's median ledgered run at another model's rates, then multiplies by that flow's run count in the selected window. It names coverage, exclusions and the pricing version. A flow without ledgered history has a seeded band, not a measured price.
 
-`/dispatch insights [7d|30d|mtd]` prints Spend's URL. `/dispatch insights whatif <provider>/<model> --flow <flow>` prints Breakdown's answer URL. Existing `/insights?whatif=<provider>/<model>&flow=<flow>` links redirect to Breakdown.
+`/dispatch insights [7d|30d|mtd]` prints Spend's URL. `/dispatch insights whatif <provider>/<model> --flow <flow>` prints Breakdown's answer URL. Existing `/spend?whatif=<provider>/<model>&flow=<flow>` links redirect to Breakdown.
 
 ## Budget split actions
 
@@ -44,7 +44,7 @@ Changing the envelope writes this host's file and re-bases the split without a s
 
 ## Flows map and paths
 
-Drag to pan, use the wheel or zoom buttons, and choose Fit to reset the view. Tab reaches chips, Enter selects one and Escape clears selection. A Breakdown trigger opens `/insights/flows?select=<index>` with that chip selected by its stable trigger index. A spent one-shot links to its run. Selection and the list are usable without JavaScript.
+Drag to pan, use the wheel or zoom buttons, and choose Fit to reset the view. Tab reaches chips, Enter selects one and Escape clears selection. A Breakdown trigger opens `/spend/flows?select=<index>` with that chip selected by its stable trigger index. A spent one-shot links to its run. Selection and the list are usable without JavaScript.
 
 Charts fit the phone viewport. Tabs, project chips and the map scroll inside their own containers. Both themes retain readable labels and keyboard focus.
 

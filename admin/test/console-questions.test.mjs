@@ -335,7 +335,7 @@ test("issue #1166: a resident's open question is a row of its own on Parked and 
   assert.equal(JSON.stringify(rows).includes("acme/api#140"), false, "its item is the resident's words too");
   assert.equal(questionViewOf({ ...residentRaw(), choiceKeys: undefined }).resident, "triage");
   const needs = String(overviewNeeds({ role: "viewer", now: T0, pages: PAGES, data: { snapshot: { parked: rows, failed: { rows: [], more: 0 }, doctor: { hosts: [] }, hostBudgets: [], queue: {}, residents: { state: "none", rows: [] } } } }));
-  assert.match(needs, /<a href="\/fleet\/resident\?name=triage"><b title="triage">triage<\/b><\/a><span>Awaiting decision<\/span><a class="rowpill__act" href="\/fleet\/resident\?name=triage">Open<\/a>/);
+  assert.match(needs, /<a href="\/automation\/residents\/triage"><b title="triage">triage<\/b><\/a><span>Awaiting decision<\/span><a class="rowpill__act" href="\/automation\/residents\/triage">Open<\/a>/);
 });
 
 test("issue #1166: the fleet reader reads a resident's question by id with no item, and its words for an operator's Parked card alone", async () => {

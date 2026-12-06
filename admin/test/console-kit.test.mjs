@@ -196,26 +196,26 @@ test("btn: the Actions card's buttons, the confirm bar's, a round icon button, a
   const card = onCard("Actions", `<a class="btn btn--primary" href="#">Open Fleet</a><a class="btn" href="#">Spend</a><a class="btn btn--answer" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg>Answer</a><a class="btn btn--paid" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg>Re-run</a><a class="btn btn--danger" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg>Pause fleet</a><a class="btn btn--ghost" href="#">See why</a><button class="btn" type="button" disabled>Re-run</button>`);
   const kit = [
     ui.btn({ kind: "primary", label: "Open Fleet", href: "/fleet" }),
-    ui.btn({ label: "Spend", href: "/insights" }),
+    ui.btn({ label: "Spend", href: "/spend" }),
     ui.btn({ kind: "answer", label: "Answer", icon: "parked", href: "/parked" }),
     ui.btn({ kind: "paid", label: "Re-run", icon: "rerun", href: "/run?id=gh-f0c2" }),
     ui.btn({ kind: "danger", label: "Pause fleet", icon: "pause", href: "/fleet" }),
     ui.btn({ kind: "ghost", label: "See why", href: "#why" }),
     ui.btn({ label: "Re-run", disabled: true }),
   ].map(out).join("");
-  assert.equal(kit, fromCard(hrefs(card, "/fleet", "/insights", "/parked", "/run?id=gh-f0c2", "/fleet", "#why")));
+  assert.equal(kit, fromCard(hrefs(card, "/fleet", "/spend", "/parked", "/run?id=gh-f0c2", "/fleet", "#why")));
   const act = `<button class="btn btn--confirm" type="button">Confirm</button><button class="btn btn--ghost" type="button">Cancel</button><button class="btn btn--confirm-paid" type="button">Re-run for up to $2.00</button><button class="btn btn--confirm-danger" type="button">Pause the fleet</button>`;
   assert.equal([ui.btn({ kind: "confirm", label: "Confirm" }), ui.btn({ kind: "ghost", label: "Cancel" }), ui.btn({ kind: "confirm-paid", label: "Re-run for up to $2.00" }), ui.btn({ kind: "confirm-danger", label: "Pause the fleet" })].map(out).join(""), act);
   // FleetScreen's round pause button: the icon alone, its label the accessible name.
   assert.equal(out(ui.btn({ kind: ["sm", "round"], icon: "pause", label: "Pause build3" })), fromCard(onCard("OverviewScreen", `<button class="btn btn--sm btn--round" type="button" aria-label="Pause build3"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg></button>`)));
   assert.equal(out(ui.btn({ kind: ["primary", "lg"], label: "Sign in", type: "submit", id: "sign-in", name: "go", value: "1" })), `<button class="btn btn--primary btn--lg" type="submit" id="sign-in" name="go" value="1">Sign in</button>`);
-  assert.equal(out(ui.btn({ kind: ["sm", "ghost"], label: "Undo", href: "/config", disabled: true })), `<a class="btn btn--sm btn--ghost" aria-disabled="true">Undo</a>`, "a disabled link has no target");
+  assert.equal(out(ui.btn({ kind: ["sm", "ghost"], label: "Undo", href: "/settings", disabled: true })), `<a class="btn btn--sm btn--ghost" aria-disabled="true">Undo</a>`, "a disabled link has no target");
 });
 
 test("tabs and seg: the Spend views and the Configuration sections as tabs, the Parked filter as a segmented control", () => {
   // SpendScreen's tabs, less its page class `sp-tabs` (page CSS is the page's, not the kit's).
-  const spend = `<nav class="tabs" aria-label="Spend views"><a href="/insights" aria-current="page"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-spend"/></svg>Spend</a><a href="/insights/budget-split"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pie"/></svg>Budget split</a><a href="/insights/capacity"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-slot"/></svg>Capacity</a><a href="/insights/breakdown"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-runs"/></svg>Breakdown</a><a href="/insights/flows"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flows"/></svg>Flows map</a></nav>`;
-  const items = [["/insights", "spend", "Spend"], ["/insights/budget-split", "pie", "Budget split"], ["/insights/capacity", "slot", "Capacity"], ["/insights/breakdown", "runs", "Breakdown"], ["/insights/flows", "flows", "Flows map"]].map(([href, icon, label], i) => ({ href, icon, label, current: i === 0 }));
+  const spend = `<nav class="tabs" aria-label="Spend views"><a href="/spend" aria-current="page"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-spend"/></svg>Spend</a><a href="/spend/budget-split"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pie"/></svg>Budget split</a><a href="/spend/capacity"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-slot"/></svg>Capacity</a><a href="/spend/breakdown"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-runs"/></svg>Breakdown</a><a href="/spend/flows"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flows"/></svg>Flows map</a></nav>`;
+  const items = [["/spend", "spend", "Spend"], ["/spend/budget-split", "pie", "Budget split"], ["/spend/capacity", "slot", "Capacity"], ["/spend/breakdown", "runs", "Breakdown"], ["/spend/flows", "flows", "Flows map"]].map(([href, icon, label], i) => ({ href, icon, label, current: i === 0 }));
   assert.equal(out(ui.tabs(items, { label: "Spend views" })), fromCard(spend));
   assert.equal(out(ui.tabs([{ href: "#cf-triggers", label: "Triggers", count: 7 }, { href: "#cf-settings", label: "Settings", count: 13, current: true }], { label: "Sections" })), `<nav class="tabs" aria-label="Sections"><a href="#cf-triggers">Triggers<span class="count">7</span></a><a href="#cf-settings" aria-current="page">Settings<span class="count">13</span></a></nav>`);
   // ParkedPhone's control, with `type="button"` added: a button in a form submits it otherwise.
@@ -252,7 +252,7 @@ test("banner, empty and collapsed: CardsAndBanners' notices", () => {
   <div><p class="banner__t">Changed maxTurns from 30 to 40</p><p class="banner__s">Audit row 7. <b>Undo:</b> set maxTurns back to 30.</p></div>
   <div class="banner__act"><a class="btn btn--sm btn--ghost" href="#">Undo</a></div>
 </div>`);
-  assert.equal(out(ui.banner({ status: "ok", title: "Changed maxTurns from 30 to 40", body: html`Audit row 7. <b>Undo:</b> set maxTurns back to 30.`, actions: ui.btn({ kind: ["sm", "ghost"], label: "Undo", href: "/config" }) })), tight(hrefs(done, "/config")));
+  assert.equal(out(ui.banner({ status: "ok", title: "Changed maxTurns from 30 to 40", body: html`Audit row 7. <b>Undo:</b> set maxTurns back to 30.`, actions: ui.btn({ kind: ["sm", "ghost"], label: "Undo", href: "/settings" }) })), tight(hrefs(done, "/settings")));
   const retry = onCard("CardsAndBanners", `<div class="banner banner--sm tone-attention" role="status">
   <span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-beat"/></svg></span>
   <div><p class="banner__t">Console not reachable, retrying</p><p class="banner__s">The page stays as it was. Live panels resume when the console answers.</p></div>
@@ -349,7 +349,7 @@ test("tblFoot and pager: the DataTable card's foot, and a pager at the first pag
   const card = onCard("DataTable", `<p class="tbl-foot">5 of 27 runs<span class="pager"><a class="btn btn--sm btn--ghost" href="#">Newer</a><a class="btn btn--sm" href="#">Older</a></span></p>`);
   const kit = out(ui.tblFoot("5 of 27 runs", ui.pager({ newer: "/runs?before=b", older: "/runs?after=a" })));
   assert.equal(kit, hrefs(card, "/runs?before=b", "/runs?after=a").replace(/^<p /, "<div ").replace(/<\/p>$/, "</div>"));
-  assert.equal(out(ui.pager({ older: "/audit?before=41", olderLabel: "Older rows" })), `<span class="pager"><a class="btn btn--sm btn--ghost" aria-disabled="true">Newer</a><a class="btn btn--sm" href="/audit?before=41">Older rows</a></span>`);
+  assert.equal(out(ui.pager({ older: "/settings/audit?before=41", olderLabel: "Older rows" })), `<span class="pager"><a class="btn btn--sm btn--ghost" aria-disabled="true">Newer</a><a class="btn btn--sm" href="/settings/audit?before=41">Older rows</a></span>`);
 });
 
 // ---- facts and levels ---------------------------------------------------------------------------------------------------------
@@ -1032,8 +1032,8 @@ test("sumStrip: the RunsScreen card's counts by outcome, each a link to its runs
   // The card's `.runs-k` items under the kit's names: the count in bold over its label with the status's icon, the
   // tone on the item; a neutral item (the spend) has no tone and no icon.
   const card = onCard("RunsScreen", `<a class="runs-k tone-failed" href="#"><b>1</b><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-failed"/></svg>failed</span></a>`) + onCard("RunsScreen", `<a class="runs-k" href="#"><b>$6.13</b><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-spend"/></svg>metered spend</span></a>`);
-  const strip = out(ui.sumStrip([{ n: 1, label: "failed", status: "failed", href: "/runs?outcome=failed" }, { n: "$6.13", label: "metered spend", href: "/insights" }], { label: "Runs that ended in the last 24 hours" }));
-  const items = fromCard(hrefs(card, "/runs?outcome=failed", "/insights")).replaceAll("runs-k", "sumstrip__i").replace(onCard("RunsScreen", `<svg class="ic ic--sm" aria-hidden="true"><use href="#i-spend"></use></svg>`), "");
+  const strip = out(ui.sumStrip([{ n: 1, label: "failed", status: "failed", href: "/runs?outcome=failed" }, { n: "$6.13", label: "metered spend", href: "/spend" }], { label: "Runs that ended in the last 24 hours" }));
+  const items = fromCard(hrefs(card, "/runs?outcome=failed", "/spend")).replaceAll("runs-k", "sumstrip__i").replace(onCard("RunsScreen", `<svg class="ic ic--sm" aria-hidden="true"><use href="#i-spend"></use></svg>`), "");
   assert.equal(strip, `<ul class="sumstrip" aria-label="Runs that ended in the last 24 hours">${items.replace(/<a /g, "<li><a ").replace(/<\/a>/g, "</a></li>")}</ul>`);
   // A count is grouped; a lower bound says "at least" before it; an item with no link is text; one off a phone says so.
   const more = out(ui.sumStrip([{ n: 2000, label: "completed", status: "ok", floor: true }, { n: 3, label: "awaiting input", status: "parked", hidePhone: true }], { label: "s" }));

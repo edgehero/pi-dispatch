@@ -277,7 +277,7 @@ export async function readProjectView({ id, paths = {}, env = {}, deploymentDir 
   // at, so over a set of queues that may be short (`queuesShort`) the count was drawn whole; and the page had no word
   // for the cause, which it now takes from these marks.
   const inLineMarks = waitingMarksOf(snapshot?.waiting ?? null);
-  // One rule says which records are a trigger's (issue #988, `recordMatchesTrigger`), as on `/triggers` and the
+  // One rule says which records are a trigger's (issue #988, `recordMatchesTrigger`), as on `/automation/triggers` and the
   // trigger's own page. This page took a record's row number alone, so the three counted one history differently.
   const triggerCounts = new Map();
   for (const r of readableRecords(day).records) {

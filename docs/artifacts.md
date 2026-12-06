@@ -64,7 +64,7 @@ shows without them. With the setting unset or `0`, nothing changes: the page sho
 and to a [resident's pages](residents.md#its-pages) alike, wherever they were kept, because the console decides when it
 serves the file and the store records it as text either way.
 
-**Inside the console, with its scripts.** A text file, and an HTML page, opens at `/artifact`, inside the console: its
+**Inside the console, with its scripts.** A text file, and an HTML page, opens at `/runs/kept`, inside the console: its
 header and title around the file, Back to the run or the resident, and Download for the bare file
 ([the console](console.md#a-kept-file-inside-the-console)). The file is drawn in a frame the console never draws into.
 Set `PI_ARTIFACTS_SCRIPTS=1` beside `PI_ARTIFACTS_RENDER_HTML=1` and an HTML page's own inline scripts run there, so a

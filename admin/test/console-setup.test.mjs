@@ -35,7 +35,7 @@ test("setup GET reads only safe facts once, remains a direct destination and ren
 test("setup role/read-only projections withhold mutation fields, names and endpoint addresses", async () => {
   const operator = await draw();
   assert.match(operator.page, /data-action="setup-worker-start"/);
-  assert.match(operator.page, /href="\/config\/connections#p-provider-keys"/);
+  assert.match(operator.page, /href="\/settings\/connections#p-provider-keys"/);
   assert.doesNotMatch(operator.page, /data-action="setup-provider-key/);
   const doc = parseDocument(operator.page);
   for (const form of doc.querySelectorAll("form[data-action]")) assert.equal(form.querySelector("fieldset").disabled, true, "no-script mutations start disabled");
@@ -96,7 +96,7 @@ for (const [id, recipe] of Object.entries(TRIGGER_RECIPES)) test(`recipe ${id}: 
   const query = parsePageQuery("trigger-add", `recipe=${id}`).query;
   const data = await loadPageData("trigger-add", query, { now: () => NOW, fleet: { snapshot: async () => setupSnapshot() }, triggerEditor: () => ({ forges: ["github"], backends: [], flows: ["fix", "tidy"], defaults: {} }) }, { role: "operator" });
   const markup = String((await renderPage("trigger-add", { data, query, session: { name: "ops", role: "operator" } })).html);
-  const w = runConsoleScript(CONSOLE_SCRIPT, markup, { url: `/config/trigger-add?recipe=${id}` });
+  const w = runConsoleScript(CONSOLE_SCRIPT, markup, { url: `/automation/triggers/new?recipe=${id}` });
   const form = w.document.querySelector('form[data-structured="trigger"]');
   assert.equal(form.querySelector('[name="kind"]').value, recipe.fields.kind);
   assert.equal(form.querySelector('[name="flow"]').value, recipe.fields.flow);

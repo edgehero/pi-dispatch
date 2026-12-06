@@ -86,7 +86,7 @@ test("a failed overlay extension goes to its host, a package's to Updates, and s
   assert.equal(lineOf(overlay), "1 of mini2’s overlay extensions failed to load. The run went on. broken.js.");
   assert.deepEqual(overlay.fixes, [{ kind: "host", label: "Open mini2", icon: "fleet", href: "/fleet/host?name=mini2" }]);
   const staged = loadedVerdict(record([source("package", { name: "pi-lint", version: "1.4.2", extensions: 1, failed: 1 }), source("overlay"), source("repository")], 1));
-  assert.equal(staged.fixes[0].href, "/config/updates");
+  assert.equal(staged.fixes[0].href, "/settings/updates");
   const both = loadedVerdict(record([source("overlay", { failedNames: ["broken.js"], failed: 1 }), source("repository", { failed: 2 })], 3));
   assert.equal(lineOf(both), "3 of this run’s extensions failed to load. 1 from mini2’s overlay and 2 from acme/web. The run went on.");
   // Each tier is fixed in its own place, and two failures of one kind are one place.
@@ -122,7 +122,7 @@ test("a failed MCP server stops the run: never a completed run's note, and no li
     assert.equal(outcomeNote(record), null);
     assert.deepEqual(loadedProblems(record), []);
     assert.ok(!lineOf(loadedVerdict(record)).includes("went on"));
-    assert.equal(loadedVerdict(record).fixes[0].href, "/config/connections");
+    assert.equal(loadedVerdict(record).fixes[0].href, "/settings/connections");
   }
   // "Its last attempt" only when the queue says so: an infrastructure failure writes a record per attempt.
   assert.deepEqual(loadedVerdict(S.mcpTimeout()).small, ["Retried, as any infrastructure failure."]);
@@ -1124,7 +1124,7 @@ test("the sample package canary is the shape a real one is: fired by hand from a
 test("a scheduled run names its trigger by its id, and offers the list that trigger is on", () => {
   const cron = (over = {}) => loadedRecord({ jobId: "repeat:nightly-report:1791000000000", kind: "local", target: "local:site", triggerIndex: null, triggerType: null, loaded: loadedField({ flow: { tier: "none", package: null } }), ...over });
   const v = loadedVerdict(cron());
-  assert.deepEqual(v.fixes, [{ kind: "trigger", label: "Find nightly-report in Triggers", icon: "config", href: "/triggers?kind=schedule" }]);
+  assert.deepEqual(v.fixes, [{ kind: "trigger", label: "Find nightly-report in Triggers", icon: "config", href: "/automation/triggers?kind=schedule" }]);
   assert.deepEqual(outcomeBanner(cron()).fixes, v.fixes);
   assert.equal(lineOf(loadedVerdict(cron({ loaded: loadedField() }))), "Everything cron trigger nightly-report asks for loaded.");
   assert.equal(wordsText(loadedRows(cron()).find((row) => row.label === "MCP").more), "cron trigger nightly-report names no server");
