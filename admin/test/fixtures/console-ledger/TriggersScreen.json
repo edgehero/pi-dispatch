@@ -1,9 +1,9 @@
 {
   "card": "TriggersScreen",
   "pr": 750,
-  "words": "d60add45f49ec0413e13a4f773952179766e9841b3e5ce7c8e618e4455daf2ab",
+  "words": "1c9bee64d2c1f65f587845e512bb8ba5e87872eabf62d3acd0b4b145696e84e7",
   "elements": [
-    {"el":"p-tr-tabs","kind":"panel","status":"new","source":"admin/src/console/panels/triggers.mjs#triggersNavigation","golden":["triggers.operator"],"shows":"Rules","reason":"the Rules and Watch tabs, a panel the console keeps so the page's swap covers them"},
+    {"el":"p-tr-tabs","kind":"panel","status":"new","source":"admin/src/console/panels/triggers.mjs#triggersNavigation","golden":["triggers.operator"],"shows":"Rules","reason":"the Rules and Watch tabs, a panel the console keeps so the page's swap covers them; the console's Triggers views (Rules, Watch, Dispatchers) until #1259; the card draws Automation's tabs, #1257"},
     {"el":"p-tr-viewer","kind":"panel","status":"new","source":"admin/src/console/panels/triggers.mjs#triggersViewer","golden":["triggers.viewer"],"shows":"Viewer.","reason":"the note a viewer reads about what stays hidden, a panel the console adds"},
     {"el":"p-tr-count","kind":"panel","status":"new","source":"admin/src/console/panels/triggers.mjs#triggersCount","golden":["triggers.operator"],"shows":"Set up"},
     {"el":"p-tr-next","kind":"panel","status":"new","source":"admin/src/console/panels/triggers.mjs#triggersNext","golden":["triggers.operator"],"shows":"Next to fire"},
@@ -34,7 +34,7 @@
     {"el":"Check describes forge, repository, event and hypothetical authority","kind":"readme","status":"new","panel":"p-tr-check","source":"admin/src/console/panels/triggers.mjs#triggersCheck","golden":["triggers.operator"],"shows":"Who acts"},
     {"el":"Phone action opens the separate checker page","kind":"readme","status":"new","panel":"p-tr-check","source":"admin/src/console/panels/triggers.mjs#triggersCheck","golden":["triggers.operator"],"shows":"/triggers/check"},
     {"el":"Phone next-fire list replaces dense week strip","kind":"readme","status":"new","panel":"p-tr-week","source":"admin/src/console/panels/triggers.mjs#triggersWeek","golden":["triggers.operator"],"shows":"Next fires"},
-    {"el":"Tabs scroll, Watch navigates and Dispatchers opens its shadow-mode page (#1097)","kind":"readme","status":"new","panel":"p-tr-tabs","source":"admin/src/console/panels/triggers.mjs#triggersNavigation","golden":["triggers.operator"],"shows":"shadow"},
+    {"el":"Tabs scroll, Watch navigates and Dispatchers opens its shadow-mode page (#1097)","kind":"readme","status":"new","panel":"p-tr-tabs","source":"admin/src/console/panels/triggers.mjs#triggersNavigation","golden":["triggers.operator"],"shows":"shadow","reason":"the console's Triggers views (Rules, Watch, Dispatchers) until #1259; the card draws Automation's tabs, #1257"},
     {"el":"Match uses receiver winner, per-row reasons and explicitly unverified delivery gates","kind":"provides","status":"new","panel":"p-tr-check","source":"admin/src/console/panels/triggers.mjs#renderTriggerCheckResult","golden":["panels/trigger-check-match.viewer"],"shows":["Rule 2 would match","Checks a real delivery must still pass"]},
     {"el":"No match is a reasoned result, not an error","kind":"state","status":"new","panel":"p-tr-check","source":"admin/src/console/panels/triggers.mjs#renderTriggerCheckResult","golden":["panels/trigger-check-no-match.viewer"],"shows":"No rule would match this description"},
     {"el":"Malformed input refuses without echoing supplied content","kind":"state","status":"new","panel":"p-tr-check","source":"admin/src/console/panels/triggers.mjs#renderTriggerCheckResult","golden":["panels/trigger-check-invalid.viewer"],"shows":"The event could not be checked"},

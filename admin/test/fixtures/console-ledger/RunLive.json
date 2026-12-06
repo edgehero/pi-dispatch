@@ -1,7 +1,7 @@
 {
   "card": "RunLive",
   "pr": 5,
-  "words": "38441b6efaf91e77ba170e6cfaa9013ebb0a014d4817320f7332610be0100483",
+  "words": "9ab1dc6423d94cbdafae31c1f076ba2e97d2da7a36d1960ef7f3437d6a168e59",
   "elements": [
     {"el":"p-progress","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runProgress","golden":["panels/run-chat-live.operator"]},
     {"el":"p-transcript","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runTranscriptState","golden":["panels/run-chat-live.operator"]},

@@ -1,7 +1,7 @@
 {
   "card": "TriggerEditor",
   "pr": 750,
-  "words": "d4819878e0bba6fd8c8adc6d4ee07b6459823a52e0540f11024458d6a5debcac",
+  "words": "67aec7aa38a86562f08370284dcf730d637d7f64310b16b1ef8efaf3eaa06235",
   "elements": [
     {"el":"p-trigger-add","kind":"panel","status":"new","source":"admin/src/console/panels/trigger.mjs#triggerAdd","golden":["trigger-add.operator"],"reason":"Issue #750 keeps all configuration functionality in the Pulse kit; the shared confirm slot holds previews."},
     {"el":"p-kinds","kind":"panel","status":"new","source":"admin/src/console/panels/trigger.mjs#triggerKindHelp","golden":["trigger-add.operator"],"reason":"Issue #750 keeps all configuration functionality in the Pulse kit; the shared confirm slot holds previews."},

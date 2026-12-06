@@ -1,7 +1,7 @@
 {
   "card": "OverviewPins",
   "pr": 1192,
-  "words": "d3569a2cf4fdbf197f82bc37c7118d0faa0e3eba4030edf66e2e19e64ccf9d3e",
+  "words": "448e63d8cebcfd1e567bc5ef4cb9eaf8d5e98d2ba1af5eb34c716a490986c10c",
   "elements": [
     {"el":"Overview with a Pinned row: kept files and pages pinned by an operator, an agent or a resident, so a resident's daily report or the latest screenshot is the first thing the console shows.","kind":"readme","status":"new","source":"admin/src/console/panels/pins.mjs#overviewPins","holds":"Pinned","golden":["panels/overview-pins.operator"],"shows":"4 of 8, the same on every console"},
     {"el":"**Pinned** sits under the four numbers and Residents. Each pin is a card with its name, whose it is and its host:","kind":"readme","status":"new","source":"admin/src/console/pages.mjs#PAGES","holds":"\"overview\"","golden":["panels/overview-pins.operator"],"shows":["decisions.html","triage's page, build3"]},

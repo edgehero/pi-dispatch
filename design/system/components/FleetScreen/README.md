@@ -1,7 +1,7 @@
 Fleet is where an operator keeps the fleet healthy and unsticks the queue: the kill switch, queues, active, held and failed jobs, hosts, doctor results, venues and schedules.
 
 **How a person uses it.**
-- **The tabs.** Fleet and Residents, two server-rendered links; Fleet is current. Residents is a page of its own (ResidentsScreen).
+- **The tabs.** Fleet's tabs, Hosts and Venues (#1257 moved Residents to Automation); Hosts is current. Residents is Automation's tab now (ResidentsScreen).
 - **The fleet bar.** It says in one line whether the fleet runs and how many jobs wait, run, are delayed, held or await retry. *Pause the fleet* is the kill switch. It is outlined in red, and its preview opens under it, naming every queue, what keeps running, the Valkey address and the undo ("Resume the fleet"), with a ticket that expires in 5 minutes. Only the confirm button is filled red.
 - **Queues.** Each queue's state with waiting, active, delayed, paused and failed counts, and a Pause per queue.
 - **Active jobs.** Every running job with its project, target, host, start, run time and progress (phases or turns where reported, stripes where the worker reports none). An orphaned hold such as gh-4a7e is flagged in yellow with what it costs ("build3 runs 1 job where it could run 2") and *Free the slot*.

@@ -1,7 +1,7 @@
 {
   "card": "RunRefused",
   "pr": 5,
-  "words": "80c6916be5937927a0ee0d0f5ce81f3729f47da78908611ef784446ff9f8cea3",
+  "words": "42c9e5aebbe86490a0152590eb14b74bf860dd2916d0bb249049b57bbf8b1733",
   "elements": [
     {"el":"p-outcome","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runOutcome","golden":["panels/run-refused.operator"]},
     {"el":"p-run","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runSummary","golden":["panels/run-refused.operator"]},

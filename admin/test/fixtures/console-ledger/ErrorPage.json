@@ -1,7 +1,7 @@
 {
   "card": "ErrorPage",
   "pr": 2,
-  "words": "e67150222dd5b77be2464b18c024b8e8e178d78971d6e06207db62572e42e18f",
+  "words": "6b59e8186bbe12043806c63ed7377a3d07360072ebfe10924cbb8acf9d3f122f",
   "elements": [
     {"el":"p-error","kind":"panel","status":"new","source":"admin/src/console/error-pages.mjs#errorPage","golden":["error-404.operator","error-404.viewer","error-400.operator","error-403.viewer","error-503.anonymous","audit.viewer","panels/run-not-found.operator","panels/run-not-found.viewer","panels/run-path-not-found.operator","panels/run-path-unknown.operator"]},
     {"el":"p-error-421","kind":"panel","status":"new","source":"admin/src/console/error-pages.mjs#errorPage","golden":["error-421.anonymous"]},

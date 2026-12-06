@@ -1,7 +1,7 @@
 {
   "card": "ResidentPageStates",
   "pr": 1167,
-  "words": "4251382a7342e85dda05bf5a76309e87e5f82b26c011db36639d461fc98fb6ad",
+  "words": "2dbe834a446a325cebea8e378fb839070f9e7736cffeb4d49c78d91b31c6a643",
   "elements": [
     {"el":"p-lp-states","kind":"panel","status":"new","as":"p-lp-page","source":"admin/src/console/panels/residents.mjs#residentLivingPage","golden":["panels/resident-page.operator","panels/resident-page-none.operator","panels/resident-page-refused.operator","panels/resident-page-stale.operator","panels/resident-page-stopped.operator","panels/resident-page-unknown.operator","panels/resident.operator"],"shows":"Its page","reason":"the card draws the page card's states in one table; the console draws each in Its page"},
     {"el":"p-lp-answered","kind":"panel","status":"new","as":"p-lp-page","source":"admin/src/console/panels/residents.mjs#residentLivingPage","golden":["panels/resident-page-answered.operator"],"shows":["Answered, and in triage's /inbox","by ops at"],"reason":"an answered question is drawn in Its page"},

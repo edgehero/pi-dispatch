@@ -740,7 +740,7 @@ WHY = """**Why it works this way.**
 
 TAB = """
 **How a person uses it.**
-- **The tabs.** Fleet and Residents; Residents is current, and the console's Fleet stays the active nav item.
+- **The tabs.** Automation's: All, Triggers, Watch, Dispatchers, Residents and Starters. Residents is current, and Automation is the lit section (#1257 moved Residents here from Fleet).
 - **One summary line** in place of four number cards: how many residents and on which hosts, how many run, today's money settled against the day holds, and what residents reserve from mini2's budget (triage's 1 GiB and 0.5 cores: labeler, stopped in a crash loop, reserves nothing).
 - **Needs a look** is the one place a problem is said: crash loops first, then refusals, exits 2, egress lost or unconfirmed, shared worker names, questions and holds spent, each with its sentence, its closed reason and its one action. Here labeler stopped in a crash loop and offers *Resume*; triage asks 2 questions on its page; triage spent its $4.00 day hold, with *Open*.
 - **The pair.** The two residents of one exchange are drawn side by side with an arrow: *triage and labeler share one exchange*. A resident with no partner has a card of its own.
@@ -757,7 +757,7 @@ TAB_PROVIDES = """**The server provides.**
 
 README = {
 "ResidentsScreen": f"""
-Residents, a tab of Fleet (`/fleet/residents`). A resident is a long-running service an operator reviewed: their own code in one container, which its worker starts, bounds, meters, renews credentials for, stops and shows, outside the job slots. The page says what is there in one line, then what needs a look, then each resident as one supervised thing.
+Residents, a tab of Automation since #1257 (`/fleet/residents` until #1259 moves it). A resident is a long-running service an operator reviewed: their own code in one container, which its worker starts, bounds, meters, renews credentials for, stops and shows, outside the job slots. The page says what is there in one line, then what needs a look, then each resident as one supervised thing.
 
 **Built (#1136; calmer since #1167).** The console draws it from the snapshot's `residents` (`INT-CONSOLE-STATE-API`, "Residents and the lifecycle feed"): the names of the triggers file's `residents` block, each joined with what its worker last said in Valkey.
 {TAB}
@@ -875,7 +875,7 @@ One resident in full (`/fleet/resident?name=`), here triage: ResidentPage's page
 
 **How a person uses it.**
 - **The title bar** gives its name, its purpose in one sentence, a way back to Residents, its state, and its actions: *Pause*, or *Resume* over a stored pause, and *Restart* while its worker runs it (#1191), which stops it and starts it again at once from its entry as the triggers file reads now, with a Confirm, counting no restart toward a crash loop.
-- **The tabs.** Fleet and Residents, neither current: this is one resident's page under them.
+- **The tabs.** Automation's, none current: this is one resident's page under them.
 - **The status line, Its page, What it gets, Segments and Pages**, as on ResidentPage.
 - **More**, opened here:
   - **Lifecycle feed.** The lines its copy holds, newest first: time, event, job and fields, ids and closed codes only, mounted read-only at /feed; each host keeps its own feed.
@@ -969,7 +969,7 @@ How a resident's living page fits pi-dispatch: from the file the resident writes
 
 if __name__ == "__main__":
     tab, page = TAB_CSS, PAGE_CSS
-    write("ResidentsScreen", card_marker("Fleet", 1500, 1440, "Residents, a tab of Fleet: one summary line, what needs a look, the exchange pair drawn as a pair with each card's page line or state, a Resume preview under the cards, every state folded"),
+    write("ResidentsScreen", card_marker("Fleet", 1500, 1440, "Residents, a tab of Automation: one summary line, what needs a look, the exchange pair drawn as a pair with each card's page line or state, a Resume preview under the cards, every state folded"),
           "Residents", tab_page(), tab)
     write("ResidentsCompact", card_marker("Fleet", 1500, 1440, "The Residents tab, calmer: one summary line, each fact once, the exchange pair drawn as a pair"),
           "Residents, calmer", tab_page(), tab)

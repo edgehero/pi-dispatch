@@ -1,7 +1,7 @@
 {
   "card": "ArtifactButtonPreview",
   "pr": 1192,
-  "words": "6c9ffd1311ab9098059e6d6bb56be5cc678fb6b6d8438079ce798df4d3836151",
+  "words": "abd3fdbfb809c780d7e7be21fea9bc47b092bcaa2e465e066a1446157fb020c3",
   "elements": [
     {"el":"A button on a kept page asks for an action; the console opens that action's own preview, and the person confirms or not.","kind":"readme","status":"new","source":"admin/src/console/script.mjs#CONSOLE_SCRIPT","holds":"function askAction(frame, action, body, again)","golden":["panels/artifact-ask-preview.operator"],"shows":"Asked by <b>decisions.html</b>"},
     {"el":"On decisions.html, Queue a fix (marked) posts `{\"action\": \"question-answer\", \"body\": {\"questionId\": \"…\", \"generation\": 1, \"decision\": \"choice\", \"choice\": \"fix\"}}`.","kind":"readme","status":"new","source":"admin/src/console/script.mjs#CONSOLE_SCRIPT","holds":"if (keys === \"action,body\"","reason":"The golden's preview is a setting's, the answer's needing a parked question of triage's; the message's shape is the same for every action."},

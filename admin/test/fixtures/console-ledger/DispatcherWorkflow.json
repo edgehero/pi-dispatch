@@ -1,7 +1,7 @@
 {
   "card": "DispatcherWorkflow",
   "pr": 789,
-  "words": "e71aaeaf3281c1980b7824e483705fd36b92e4071f192a63a35f184feff572d1",
+  "words": "ccf19391daef7a3811d5375febce97b4804b12e985bd9a61a4b81ff6b319e05d",
   "elements": [
     {"el": "**Its steps**: each step job with its time, flow and cost, what it decided to wait for, each wake with the admission it repeated, the wait now with its condition, and the next step not started.", "kind": "readme", "status": "new", "panel": "p-de-steps", "source": "admin/src/console/panels/dispatchers.mjs#dispatcherWorkflowSteps", "golden": ["dispatcher-workflow.operator", "dispatcher-workflow.viewer"], "shows": ["It said", "wait"], "reason": "Each ended step is a row (when it ended, what it said, its reason and cost); a wake is not a row of its own, and each step's admission is repeated at its pickup rather than drawn. A step has no flow: it runs the dispatcher's own task."},
     {"el": "**Waiting** says what it waits for (until 15:46 UTC, or a new prod-logs finding, whichever first) and that it holds no container, slot or credential.", "kind": "readme", "status": "new", "panel": "p-de-workflows", "source": "admin/src/console/panels/dispatchers.mjs#dispatcherWorkflows", "golden": ["dispatcher-workflow.operator", "dispatcher-workflow.viewer"], "shows": "Next wake", "reason": "The workflows table says when each waiting workflow wakes and the events it waits for; the banner says the host does the waiting with no model call."},

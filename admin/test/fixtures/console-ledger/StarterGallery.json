@@ -1,30 +1,47 @@
 {
   "card": "StarterGallery",
   "pr": 1193,
-  "words": "8b9ae0ea1e618ec8ce7bfdb0cdc596a552b2925d2c89b39d48e68483e2b52a90",
+  "words": "cbb17ac102794170237b4feeb471278b04b829c40edd64e67a0c4829efb54f2c",
   "elements": [
     {
-      "el": "p-starters-applied", "kind": "panel", "status": "new", "source": "admin/src/console/panels/starters.mjs#STARTERS_PANELS", "golden": [
+      "el": "p-starters-applied",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/starters.mjs#STARTERS_PANELS",
+      "golden": [
         "starters.operator",
         "starters.viewer"
       ],
       "shows": "Applied here"
     },
     {
-      "el": "p-starters-gallery", "kind": "panel", "status": "new", "source": "admin/src/console/panels/starters.mjs#STARTERS_PANELS", "golden": [
+      "el": "p-starters-gallery",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/starters.mjs#STARTERS_PANELS",
+      "golden": [
         "starters.operator",
         "starters.viewer"
       ],
       "shows": "each sets up one kind of work in one Confirm"
     },
     {
-      "el": "p-starters-outside", "kind": "panel", "status": "new", "source": "admin/src/console/panels/starters.mjs#STARTERS_PANELS", "golden": [
+      "el": "p-starters-outside",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/starters.mjs#STARTERS_PANELS",
+      "golden": [
         "starters.operator"
       ],
       "shows": "From a folder or GitHub"
     },
     {
-      "el": "**Applied here**, first: each starter applied on this computer, its state, when and from where, with Undo.", "kind": "readme", "status": "new", "panel": "p-starters-applied", "source": "admin/src/console/panels/starters.mjs#STARTERS_PANELS", "golden": [
+      "el": "**Applied here**, first: each starter applied on this computer, its state, when and from where, with Undo.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-starters-applied",
+      "source": "admin/src/console/panels/starters.mjs#STARTERS_PANELS",
+      "golden": [
         "starters.operator"
       ],
       "shows": [
@@ -34,7 +51,12 @@
       ]
     },
     {
-      "el": "**Nine starters**, each a card: what it does in a sentence, its day cap and a typical day's cost, its roles, and whether it works on a repository, a folder or both. Its name opens StarterApply, with its README.", "kind": "readme", "status": "new", "panel": "p-starters-gallery", "source": "admin/src/console/panels/starters.mjs#STARTERS_PANELS", "golden": [
+      "el": "**Nine starters**, each a card: what it does in a sentence, its day cap and a typical day's cost, its roles, and whether it works on a repository, a folder or both. Its name opens StarterApply, with its README.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-starters-gallery",
+      "source": "admin/src/console/panels/starters.mjs#STARTERS_PANELS",
+      "golden": [
         "starters.operator",
         "starters.viewer"
       ],
@@ -44,7 +66,13 @@
       ]
     },
     {
-      "el": "**From a folder or GitHub**: a starter from outside this release, a folder on this computer or a GitHub repository at one full commit. Its preview shows every file.", "kind": "readme", "status": "new", "panel": "p-starters-outside", "source": "admin/src/console/panels/starters.mjs#STARTER_OUTSIDE_WORDS", "holds": "a GitHub repository at one full commit", "golden": [
+      "el": "**From a folder or GitHub**: a starter from outside this release, a folder on this computer or a GitHub repository at one full commit. Its preview shows every file.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-starters-outside",
+      "source": "admin/src/console/panels/starters.mjs#STARTER_OUTSIDE_WORDS",
+      "holds": "a GitHub repository at one full commit",
+      "golden": [
         "starters.operator"
       ],
       "shows": [
@@ -52,15 +80,30 @@
       ]
     },
     {
-      "el": "**Elsewhere**: the fleet chat proposes a built-in starter as a card a person confirms.", "kind": "readme", "status": "illustrative", "reason": "The fleet chat's card is drawn by the chat (FleetChatConfirm), not on this page."
+      "el": "**Elsewhere**: the fleet chat proposes a built-in starter as a card a person confirms.",
+      "kind": "readme",
+      "status": "illustrative",
+      "reason": "The fleet chat's card is drawn by the chat (FleetChatConfirm), not on this page."
     },
     {
-      "el": "**Who sees what.** Operators see Undo and the outside form. Viewers see the cards and what is applied.", "kind": "readme", "status": "new", "panel": "p-starters-gallery", "source": "admin/src/console/panels/starters.mjs#STARTERS_VIEWER_WORDS", "holds": "an operator applies and undoes them", "golden": [
+      "el": "**Who sees what.** Operators see Undo and the outside form. Viewers see the cards and what is applied.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-starters-gallery",
+      "source": "admin/src/console/panels/starters.mjs#STARTERS_VIEWER_WORDS",
+      "holds": "an operator applies and undoes them",
+      "golden": [
         "starters.viewer"
       ],
       "shows": [
         "A viewer reads the starters; an operator applies and undoes them."
       ]
+    },
+    {
+      "el": "Automation's tab row, Starters current",
+      "kind": "readme",
+      "status": "illustrative",
+      "reason": "#1257 moved Starters from Configuration to Automation; the console's Starters page has no tab row until #1259"
     }
   ]
 }

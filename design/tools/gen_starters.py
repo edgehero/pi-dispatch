@@ -209,7 +209,7 @@ def gallery():
     applied = card("Applied here", '<ul class="rows">' + f'<li class="rowpill">{sm("done")}<b>Development, light</b><span>applied 2 Dec, from this release</span><span class="rowpill__act">{btn("Undo", "ghost")}</span></li>' + '</ul>', sub="1 starter", id_="p-starters-applied")
     outside = card("From a folder or GitHub", '<p class="st-small">A starter from outside this release: a folder on this computer, or a GitHub repository at one full commit. Its preview shows every file it would write.</p>' + cmd("github:acme/starters@4f21a9e0d3b7c6e5a10b2c8d9e7f6a5b4c3d2e1f"), id_="p-starters-outside")
     inner = applied + card("Starters", body, sub="each sets up one kind of work in one Confirm", id_="p-starters-gallery") + outside
-    return shell("Configuration", inner, "Starters", sub="Ready-made setups for what you do, applied with your own models.", back="Configuration")
+    return shell("Automation", automation_tabs("Starters") + inner, "Starters", sub="Ready-made setups for what you do, applied with your own models.")
 
 
 # ---------------------------------------------------------------- StarterApply
@@ -251,7 +251,7 @@ def apply_page():
     flist = card("Its files", '<ul class="rows st-flows">' + "".join(f'<li class="rowpill">{sm("skill")}<span class="code">starters/marketing/skills/{n}/SKILL.md</span><span>{l} lines</span></li>' for n, l in FLOWS) + '</ul>', id_="p-starter-files")
     left, right = readme, parts + apply + flist
     inner = f'<div class="cols st-two"><div class="stack">{left}</div><div class="stack">{right}</div></div>'
-    return shell("Configuration", inner, "Apply Marketing", sub="One preview of everything it writes, then one Confirm.", back="Starters")
+    return shell("Automation", inner, "Apply Marketing", sub="One preview of everything it writes, then one Confirm.", back="Starters")
 
 
 # ---------------------------------------------------------------- SetupReady

@@ -8,7 +8,7 @@ Breakdown shows settled spend from run records: per day, per flow over time, per
 - **What if, per flow** (right column). A model and a flow give an estimate per run and for the window, with coverage and the rates' version. The other answers: an unknown model with the closest priced ids as links, and a flow with no ledgered runs as a seeded band.
 - **Right column:** *Plans* (each subscription saving, losing, would save or would lose, as a glyph and words, or no baseline), the *What if, per flow*, and *Other states*.
 - **The line under the tabs** names the spend window and the counts that limit it: unmetered runs, runs with no ledger that cannot be re-priced, drifted rates and truncated ledgers.
-- The tab row under the title (Spend, Budget split, Capacity, Breakdown, Flows map) is shared by all five Spend views; the current one is filled. They are server-rendered links (`/insights`, `/insights/budget-split`, `/insights/capacity`, `/insights/breakdown`, `/insights/flows`, proposed routes) and on a phone the row scrolls inside itself.
+- The tab row under the title (Spend, Budget split, Capacity, Breakdown, Flows map, Models) is shared by the Spend views and Models; the current one is filled. They are server-rendered links (`/insights`, `/insights/budget-split`, `/insights/capacity`, `/insights/breakdown`, `/insights/flows`, `/models`) and on a phone the row scrolls inside itself.
 
 **Viewers** see the same view with local paths always by last folder and no full-paths switch.
 

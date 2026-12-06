@@ -231,8 +231,10 @@ def who(n, r, ro):
     return f'<div class="ac-who">{rochip}<span class="who"><span><b>{n}</b><small>{r}</small></span><span class="avatar">{n[:2]}</span></span></div>'
 
 def nav(role):
-    names = ["Overview", "Runs", "Parked", "Triggers", "Fleet", "Spend", "Configuration", "Models"] + (["Audit"] if role != "Viewer" else [])
-    return '<p class="ac-nav">' + " · ".join(names) + "</p>"
+    names = ["Home", "Parked", "Runs", "Projects", "Automation", "Fleet", "Spend", "Settings"]
+    tabs = "with the Audit log" if role != "Viewer" else "without the Audit log"
+    return '<p class="ac-nav">' + " · ".join(names) + f'</p><p class="muted ac-small">Settings {tabs}.</p>'
+
 
 FAIL_ID = '<span class="code">gh-f0c2</span> on <span class="code">pi-jobs@mini1</span>, 2 attempts'
 def failrow(role):
@@ -337,8 +339,8 @@ The access states that are not the sign-in form itself: the one-time link page, 
 - **One-time link.** `/login/code#<code>` shows "Signing in with a one-time link" while it posts the code, after taking the code out of the browser history. If the link was used, has expired or is unknown, it says so, gives the command for a new link, and offers "Sign in with a token instead". A browser that is already signed in is told that instead, with a link to go on. A link with no code says so too. Without JavaScript the page says only "The console needs JavaScript to sign in."
 - **Sign-in code.** `pi-dispatch-console link` prints a code to type beside the link: 8 characters such as `K7QX-9M2D`, typed in the sign-in page's Sign-in code field. The link works once within 60 seconds and the code once within 5 minutes; each is its own, so a person can open the link here and type the code on a phone.
 - **Remembered.** A sign-in with a link or a code the host made remembers the browser without asking, wherever the console may remember one (at pi-dispatch.localhost, through an SSH tunnel, at its HTTPS address), and the top bar says "remembered". A viewer invitation and an agent token are never remembered.
-- **Operator.** Sees reasons, transcripts, phase names, chat, Audit and every action, each as preview then Confirm.
-- **Viewer.** Sees the same rows and numbers. In place of a hidden detail, the viewer gets the repo's sentence, such as "Failure reasons are shown to operators only.", "Phase names and the run's note are shown to operators only.", "Transcripts are shown to operators only." or "Chat is for operators; a viewer sees the run's status only." There are no action buttons, and no Audit in the nav.
+- **Operator.** Sees reasons, transcripts, phase names, chat, the Audit log and every action, each as preview then Confirm.
+- **Viewer.** Sees the same rows and numbers. In place of a hidden detail, the viewer gets the repo's sentence, such as "Failure reasons are shown to operators only.", "Phase names and the run's note are shown to operators only.", "Transcripts are shown to operators only." or "Chat is for operators; a viewer sees the run's status only." There are no action buttons, and no Audit log tab in Settings.
 - **Read-only console.** A console started with `PI_CONSOLE_READ_ONLY=1` shows a "Read-only console" chip in the top bar and a banner. Operators keep every detail, but no page has a form, and talking to a run points to the terminal command.
 - **Restart needed.** A console keeps what it read from the deployment's `.env` at start. When that file has changed since, or Valkey refused the database `VALKEY_URL` names, every page shows a banner for every role, "This console needs a restart", naming the settings but never their values. Its log says the same once. A `.env` gone since the console started, or one that cannot be read now, asks for a fix before the restart instead. A password changed in that file needs no restart, unless the file names the console's Valkey otherwise than the console dials it: then the banner names `VALKEY_PASSWORD` too.
 
@@ -470,7 +472,7 @@ PILLS = f"""<div class="ls-row">
   <li><b>Reconnecting</b> keeps the page as it was and tries again every 2 seconds.</li>
   <li><b>Not live</b> means the console refused the stream or closed it: reload after closing another console tab.</li>
   <li><b>Signed out</b> ends every stream at once and goes to sign-in, which says why.</li>
-  <li>Spend, Configuration and Audit are drawn once per load and say when.</li>
+  <li>Spend, Settings and the Audit log are drawn once per load and say when.</li>
 </ul>"""
 
 HOLD = f"""<section class="card ls-held" aria-labelledby="ls-h1">
@@ -543,7 +545,7 @@ Viewers never see this bar: they get no action buttons.""",
  "LiveStates": """How live data looks when it is live, paused, failing or over.
 
 - **Live pill.** Live; Reconnecting (the page stays, retrying every 2 seconds); Not live (refused or closed: reload after closing another console tab); Signed out (every stream ends, then sign-in says why).
-- **Pages drawn once.** Spend, Configuration and Audit say when they were drawn and offer Reload.
+- **Pages drawn once.** Spend, Settings and the Audit log say when they were drawn and offer Reload.
 - **A panel in use is not swapped.** While a preview is open, a form has focus or a field has changed, the panel keeps still and says newer data is waiting.
 - **Read failures.**
   - A snapshot panel with nothing to show says the Valkey could not be read, and that the next refresh tries again.

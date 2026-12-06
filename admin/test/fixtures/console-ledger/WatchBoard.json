@@ -1,7 +1,7 @@
 {
   "card": "WatchBoard",
   "pr": 763,
-  "words": "6d23dbbd561adf512c823e7a039a549b72a7a2bc4bd6a86a89aead110b8ad2b9",
+  "words": "c75b5a20e79e460cc6a44a476665771f90255ae09d7dbbb1f3678b1908d59fa1",
   "elements": [
     {"el":"p-watch-board","kind":"panel","status":"real","source":"admin/src/console/watch.mjs#watchBoardPanel","golden":["watch-board.operator","watch-board.viewer"]},
     {"el":"Open a finding to see the source, rule checks, decision options and the resulting job or issue","kind":"readme","status":"real","panel":"p-watch-board","source":"admin/src/console/watch.mjs#watchBoardPanel","golden":["watch-board.operator"],"shows":"Evidence and trace"},
@@ -13,6 +13,6 @@
     {"el":"The board, findings and evidence, the last for an explicit operator session","kind":"provides","status":"real","source":"admin/src/console/watch.mjs#loadWatchData","holds":"privateRead"},
     {"el":"The earlier live shadow charts and projections","kind":"readme","status":"illustrative","reason":"the card's future design, which it says is not delivered"},
     {"el":"Finding counts, probabilities, costs, proposals and trace entries","kind":"sample","status":"illustrative","reason":"Sample values: production uses real records and catalog words, and the card's sample values are not runtime contracts."},
-    {"el":"Configuration active in the navigation","kind":"readme","status":"illustrative","reason":"the page lives under Triggers, whose tab it is"}
+    {"el":"Automation active in the navigation, on its Watch tab","kind":"readme","status":"illustrative","reason":"#1257 put Watch under Automation; the console lights Triggers, whose tab Watch is, until #1259"}
   ]
 }

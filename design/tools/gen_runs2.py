@@ -654,7 +654,7 @@ README = {
 - *Live transcript* holds a single locked state: "Transcripts are shown to operators only."
 - *Chat* gives the status and "Chat is for operators; a viewer sees the run's status only."
 - *Inbox* lists ids, modes, sources, states, times and bytes, with no Withdraw.
-- There is no Cancel, no re-run, no command to copy, and no Audit in the More menu.
+- There is no Cancel, no re-run, no command to copy, and no Audit log tab in Settings.
 - *Three more states a viewer meets*:
   - stale progress;
   - a failed run whose record names no reason (the queue's failure text is operator-only);

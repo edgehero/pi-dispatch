@@ -616,7 +616,7 @@ def honesty_card():
   <li><b>2</b> chain requests refused, by the caps or the gate.</li>
   <li><b>1</b> wire label in its tooltip only: there was no clear spot on the map.</li>
 </ul>"""
-    states = small_banners([("failed", "failed", "No triggers file found", "The map has nothing to draw. Configuration says where the file should be."),
+    states = small_banners([("failed", "failed", "No triggers file found", "The map has nothing to draw. Settings says where the file should be."),
                             ("failed", "failed", "Triggers file invalid", "The loader's words are shown here, and nothing is drawn until it loads.")])
     return card("Not on the map", lines + '<p class="fm-lg__h fm-lg__h--gap">Instead of the map, when the triggers file will not load</p>' + states, id_="p-flows-honesty")
 
@@ -839,7 +839,7 @@ CSS = GS.SPEND_CSS + """
 # =====================================================================================
 # READMEs
 # =====================================================================================
-TABS_NOTE = "The tab row under the title (Spend, Budget split, Capacity, Breakdown, Flows map) is shared by all five Spend views; the current one is filled. They are server-rendered links (`/insights`, `/insights/budget-split`, `/insights/capacity`, `/insights/breakdown`, `/insights/flows`, proposed routes) and on a phone the row scrolls inside itself."
+TABS_NOTE = "The tab row under the title (Spend, Budget split, Capacity, Breakdown, Flows map, Models) is shared by the Spend views and Models; the current one is filled. They are server-rendered links (`/insights`, `/insights/budget-split`, `/insights/capacity`, `/insights/breakdown`, `/insights/flows`, `/models`) and on a phone the row scrolls inside itself."
 
 READMES = {
 "SpendBudgetSplit": f"""Budget split shows how the allocation envelope is shared between projects this week, which plan is in force and who wrote it, and lets an operator set priorities or go back to an earlier split.
@@ -966,7 +966,7 @@ READMES = {
 - Run counts on the chips use the 30-day map window, and spend uses the 7-day spend window, as the line under the tabs says.
 - The map works without a mouse: drag to pan, scroll or the buttons to zoom, Tab to a chip, Enter to select it and Escape to clear. The List view holds the same content as text.
 
-**Fixture note.** The seven triggers, their flows, the folders `site` and `pm`, the forges and their repositories match Configuration. These are sample: the HEAD hashes, the skills tidy-report, deps-bump and old-migrate, the chain and mention wires, the run counts, the spend badges and the spent one-shot.
+**Fixture note.** The seven triggers, their flows, the folders `site` and `pm`, the forges and their repositories match Settings. These are sample: the HEAD hashes, the skills tidy-report, deps-bump and old-migrate, the chain and mention wires, the run counts, the spend badges and the spent one-shot.
 """,
 }
 

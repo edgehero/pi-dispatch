@@ -17,7 +17,7 @@ Every screen card opens with a dashed **design status** ribbon. It is a note on 
 - **Proposed**: drawn so it can be discussed, with its issue if there is one. Nothing is decided.
 - **Needs a decision**: it reverses or extends a recorded decision, and waits for that issue first.
 
-A card shows the screen as it would be built. Why it works the way it does is in the card's README, under *Why it works this way*, not in the screen. Component cards carry no ribbon: they are the kit, built in #740. Neither do the *Start here* cards, which are guides.
+A card shows the screen as it would be built. Every card draws the bar and section tabs #1257 decided on 6 Dec, Built cards too; the console moves to them in #1259, and until then each Built card's ledger names where its frame is ahead of the console. Why it works the way it does is in the card's README, under *Why it works this way*, not in the screen. Component cards carry no ribbon: they are the kit, built in #740. Neither do the *Start here* cards, which are guides.
 
 Start with **Start here**: the concept map shows how the pieces connect, the glossary gives every word the cards use, the journeys walk through three tasks screen by screen, and the sample story is the one deployment every card draws.
 

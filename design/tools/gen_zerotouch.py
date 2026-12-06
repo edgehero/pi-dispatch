@@ -243,12 +243,8 @@ def fixes(role="operator"):
 FIXES = fixes()
 
 def tabs(role="operator"):
-    items = [("All runs", "runs", "", False), ("Zero touch", "flag", "18%", True)]
-    if role != "operator":
-        items = items[:2]   # Sandboxes is an operator's tab: a kept workspace holds issue text
-    return '<nav class="tabs zt-tabs" aria-label="Runs views">' + "".join(
-        f'<a href="#"{" aria-current=" + chr(34) + "page" + chr(34) if cur else ""}>{ic(i, "ic ic--sm")}{n}{f"<span class=count>{c}</span>" if c else ""}</a>'
-        for n, i, c, cur in items) + "</nav>"
+    """Runs' tab row (#1257). Sandboxes is an operator's tab: a kept workspace holds issue text."""
+    return runs_tabs("Zero touch", role)
 
 WINDOW = """<div class="seg" role="group" aria-label="Window"><button type="button" aria-pressed="false">7 days</button><button type="button" aria-pressed="true">30 days</button><button type="button" aria-pressed="false">90 days</button></div>"""
 

@@ -1,7 +1,7 @@
 {
   "card": "ProjectDetail",
   "pr": 751,
-  "words": "6582121a4a72cf6963427a77dbd5944eace02fe4043e6b7f5a3d20e36597c663",
+  "words": "f060a1b270b5fecf9a153f36ff1cba44d93848bb8c026d3e7dc4755d3f37a1fb",
   "elements": [
     {"el":"p-proj-spend","kind":"panel","status":"new","source":"admin/src/console/panels/project.mjs#projectSpend","golden":["panels/project-populated.operator","panels/project-populated.viewer"],"shows":["$6.10","$2.00","$25.00"]},
     {"el":"p-proj-runs","kind":"panel","status":"new","source":"admin/src/console/panels/project.mjs#projectRuns","golden":["panels/project-populated.operator","panels/project-populated.viewer"]},
@@ -29,6 +29,7 @@
     {"el":"The exact viable size call uses the actual machine row and person confirm","kind":"readme","status":"new","panel":"p-proj-sizing","source":"admin/src/console/panels/project.mjs#projectSizing","golden":["panels/project-populated.operator"],"shows":["dispatch_limit_edit","row 3","Preview this size"]},
     {"el":"Card sample names, amounts, runs and counts","kind":"sample","status":"illustrative","reason":"The published card uses illustrative data; the production fixture and behavioral counterexamples verify actual source semantics, not these sample values."},
     {"el":"Completed chips in green","kind":"readme","status":"illustrative","reason":"a completed run is not a state that needs attention, so the page keeps them grey"},
-    {"el":"p-proj-loads","kind":"panel","status":"new","source":"admin/src/console/panels/project.mjs#projectLoads","golden":["panels/project-populated.operator","panels/project-populated.viewer"],"reason":"What its runs load is ProjectLoads' card, drawn first in this page's main stack (#800)."}
+    {"el":"p-proj-loads","kind":"panel","status":"new","source":"admin/src/console/panels/project.mjs#projectLoads","golden":["panels/project-populated.operator","panels/project-populated.viewer"],"reason":"What its runs load is ProjectLoads' card, drawn first in this page's main stack (#800)."},
+    {"el":"A project's tabs: Overview, Roadmap, Runs, Council and Settings, Settings current","kind":"readme","status":"illustrative","reason":"#1257 makes today's project page a project's Settings tab; #1259 builds the tabs, and #1254 and #1232 the roadmap and the council behind two of them"}
   ]
 }

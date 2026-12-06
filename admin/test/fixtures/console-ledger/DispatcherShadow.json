@@ -1,7 +1,7 @@
 {
   "card": "DispatcherShadow",
   "pr": 1097,
-  "words": "c0e2c2225dd7de2613b837d362b2331f7db632986f868e6be4ebfd75d25a2e56",
+  "words": "d567db485fb8c14a110b152d1301ebfc028c40732d37fc6d26448de759061ec6",
   "elements": [
     {"el": "**Shadow mode**, in the title bar and a banner: what it does and what it does not do yet, and its purpose from the triggers file. Where the file declares more than one dispatcher, the others are links above it.", "kind": "readme", "status": "new", "panel": "p-de-banner", "source": "admin/src/console/panels/dispatchers.mjs#dispatcherBanner", "holds": "DISPATCHER_WORDS.shadow", "golden": ["dispatchers.operator", "dispatchers.viewer"], "shows": "It starts no job and proposes nothing"},
     {"el": "**Four numbers**, today, UTC: events its watch rules admitted, decisions against its day count (and the events capped before any call), decisions answered with a response id (and the uncertain ones), and how often it would have acted.", "kind": "readme", "status": "new", "panel": "p-de-events", "source": "admin/src/console/panels/dispatchers.mjs#dispatcherEvents", "golden": ["dispatchers.operator", "dispatchers.viewer"], "shows": "Events admitted"},

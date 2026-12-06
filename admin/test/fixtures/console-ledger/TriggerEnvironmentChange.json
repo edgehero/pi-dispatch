@@ -1,7 +1,7 @@
 {
   "card": "TriggerEnvironmentChange",
   "pr": 800,
-  "words": "c17f4fea50fc3497a11a981e73d38f9117b396cef18b3ccbc2f42bc6fe249e1f",
+  "words": "89addea6522840358a48f28d4cfdc87b9581392036d9a5c8ee2389d971d34c1c",
   "elements": [
     {
       "el": "p-trigger-gets-preview",

@@ -1,9 +1,9 @@
 {
   "card": "ResidentsPhone",
   "pr": 1136,
-  "words": "3d492f167f08d7e0c1ccd87e414e6f2480556a78d4671fe485baf19497045cf8",
+  "words": "1fdaf4870d1770e3373c4780606267634bc14655f03970907d0a70bd55e87bd1",
   "elements": [
-    {"el":"p-rs-tabs","kind":"panel","status":"new","source":"admin/src/console/panels/residents.mjs#residentsTabs","golden":["panels/residents.operator"],"shows":["Fleet views","aria-current=\"page\""]},
+    {"el":"p-rs-tabs","kind":"panel","status":"new","source":"admin/src/console/panels/residents.mjs#residentsTabs","golden":["panels/residents.operator"],"shows":["Fleet views","aria-current=\"page\""],"reason":"the console's residents pages draw Fleet views (Fleet, Residents) until #1259; the card draws Automation's tabs, where #1257 moved Residents"},
     {"el":"p-rs-summary","kind":"panel","status":"new","source":"admin/src/console/panels/residents.mjs#residentsSummary","golden":["panels/residents.operator"],"shows":["residents on build3","settled today"]},
     {"el":"p-rs-needs","kind":"panel","status":"new","source":"admin/src/console/panels/residents.mjs#residentsNeeds","golden":["panels/residents-needs.operator"],"shows":["Needs a look"]},
     {"el":"p-rs-list","kind":"panel","status":"new","source":"admin/src/console/panels/residents.mjs#residentsList","golden":["panels/residents.operator"],"shows":["share one exchange","rc-arrow"]},
