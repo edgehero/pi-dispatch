@@ -9,11 +9,12 @@ import { html } from "../src/console/html.mjs";
 import { STREAMS_TOTAL_MAX } from "../src/console/server.mjs";
 import { ENDED_REASONS, SIGN_IN_NOTICES, endedNotices } from "../src/console/session-ends.mjs";
 import { LINK_NOTICES, LINK_STATES, LISTEN_FOOTERS, NO_SCRIPT_TEXT, linkContent, signInContent } from "../src/console/signin.mjs";
-import { HEADLINE_ID, LINK_PAGE_TITLE, LIVE_GLYPHS, LIVE_NOTES, LIVE_STATES, LIVE_STREAMS_TOTAL, NAV, NAV_MORE, NAV_PARKED_ID, READ_ONLY_TITLE, SEARCH_HREF, SHELL_PANEL_IDS, frameHtml, liveNoteHtml, loginCodePage, loginPage, navParkedCount, navParkedHtml, restartBannerHtml, shellHtml } from "../src/console/shell.mjs";
+import { HEADLINE_ID, LINK_PAGE_TITLE, LIVE_GLYPHS, LIVE_NOTES, LIVE_STATES, LIVE_STREAMS_TOTAL, NAV, NAV_PARKED_ID, READ_ONLY_TITLE, SEARCH_HREF, SHELL_PANEL_IDS, frameHtml, liveNoteHtml, loginCodePage, loginPage, navParkedCount, navParkedHtml, restartBannerHtml, shellHtml } from "../src/console/shell.mjs";
 import { RESTART_TITLE, restartNoticeOf, restartReasons } from "../src/console/restart-notice.mjs";
 import { RESERVED_IDS, SEARCH_ID } from "../src/console/kit.mjs";
 import { SYSTEM_SCHEME, THEME_COOKIE, THEME_COOKIE_MAX_AGE_SEC, THEME_COOKIE_SAME_SITE, THEME_LABELS, THEMES } from "../src/console/theme.mjs";
 import { assertClean } from "./helpers/console-pages-harness.mjs";
+import { SECTIONS } from "../src/console/sections.mjs";
 
 /** What both sign-in pages say first without a script: the sentence, as one of the card's notices. */
 const NO_SCRIPT = `<noscript><div class="banner banner--sm tone-attention" role="status"><span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-info"></use></svg></span><div><p class="banner__t">${NO_SCRIPT_TEXT}</p></div></div></noscript>`;
@@ -30,7 +31,7 @@ const ROLES = ["viewer", "operator"];
 /** Page `name` drawn for `role` over `data` (empty by default: every panel says what it could not read). */
 async function draw(name, { role = "operator", data = {}, readOnly = false, theme = null, sessionName = role === "operator" ? "ops" : "watcher", flash = null, maxStreams = 4, slot = undefined, query = null, restart = undefined } = {}) {
   // Issue #1259: a page whose path carries its subject is drawn with one, as its address always gives it.
-  const SAMPLE = { run: "id=gh-1", resident: "name=triage", artifact: "id=gh-1&name=a.html", trigger: "index=0", project: "id=billing", starter: "name=dev-team" };
+  const SAMPLE = { run: "id=gh-1", resident: "name=triage", artifact: "id=gh-1&name=a.html", trigger: "index=0", project: "id=billing", "project-home": "id=billing", "project-runs": "id=billing", starter: "name=dev-team" };
   const q = query ?? parsePageQuery(name, SAMPLE[name] ?? "").query;
   const out = await renderPage(name, { query: q, session: { name: sessionName, role }, data: { now: 0, env: {}, ...data }, readOnly, theme, flash, maxStreams, slot, ...(restart === undefined ? {} : { restart }) });
   return { status: out.status, html: String(out.html) };
@@ -57,39 +58,50 @@ function boxSpans(html) {
 const count = (text, needle) => text.split(needle).length - 1;
 const navOf = (page) => /<nav class="pillnav"[^>]*>([^]*?)<\/nav>/.exec(page)?.[1] ?? null;
 
-test("the navigation is Overview, Runs, Parked, Fleet, Spend, Triggers, Configuration, then More with Models and Audit, and names every page that has a label", () => {
-  assert.deepEqual(NAV, ["overview", "runs", "parked", "fleet", "insights", "triggers", "config"]);
-  assert.deepEqual(NAV_MORE, ["models", "audit"]);
-  assert.ok(Object.isFrozen(NAV) && Object.isFrozen(NAV_MORE));
+test("the navigation is the eight sections in their order, with no More menu, and every page is in one section (issue #1259)", () => {
+  assert.deepEqual(NAV, ["overview", "parked", "runs", "projects", "automation", "fleet", "insights", "config"]);
+  assert.deepEqual(SECTIONS.map((s) => s.label), ["Home", "Parked", "Runs", "Projects", "Automation", "Fleet", "Spend", "Settings"]);
+  assert.ok(Object.isFrozen(NAV) && Object.isFrozen(SECTIONS));
   const labelled = Object.keys(PAGES).filter((n) => PAGES[n].nav !== null).sort();
-  assert.deepEqual([...NAV, ...NAV_MORE].sort(), labelled, "NAV and NAV_MORE are exactly the pages with a nav label");
-  assert.equal(new Set([...NAV, ...NAV_MORE]).size, NAV.length + NAV_MORE.length, "each once");
+  assert.deepEqual([...NAV].sort(), labelled, "NAV is exactly the pages with a nav label");
   assert.ok(NAV.every((n) => PAGES[n].auth === "viewer"), "the pills are every role's");
-  assert.deepEqual(NAV_MORE.map((n) => PAGES[n].auth), ["viewer", "operator"], "More offers Models to viewers and Audit to operators");
-  for (const [name, p] of Object.entries(PAGES)) assert.ok(ICON_NAMES.includes(p.icon), `${name}'s icon ${p.icon} is in the sprite`);
+  for (const [name, p] of Object.entries(PAGES)) {
+    assert.ok(ICON_NAMES.includes(p.icon), `${name}'s icon ${p.icon} is in the sprite`);
+    // The fleet chat is a button on every page, never a section; every other page is in exactly one.
+    assert.ok(name === "chat" ? p.section === null : SECTIONS.some((s) => s.id === p.section), `${name} is in a section`);
+  }
+  for (const s of SECTIONS) {
+    assert.equal(PAGES[s.page].section, s.id, `${s.label}'s pill opens a page of its own section`);
+    for (const [page, , only] of s.tabs) {
+      const name = page.split("#")[0];
+      assert.ok(Object.hasOwn(PAGES, name), `${s.label}'s tab ${page} is a page`);
+      assert.equal(PAGES[name].section, s.id, `${s.label}'s tab ${page} is in its section`);
+      assert.equal(only === "operator", PAGES[name].auth === "operator", `${s.label}'s tab ${page} is marked an operator's exactly when its page is`);
+    }
+  }
 });
 
-test("every page, both roles: the pills in order, aria-current on the screen shown, More holds only pages the role may read", async () => {
+test("every page, both roles: the eight pills in order, aria-current on its section, and no More menu", async () => {
   for (const name of Object.keys(PAGES)) {
     for (const role of ROLES) {
       const { html } = await draw(name, { role });
       const nav = navOf(html);
       assert.ok(nav !== null, `${name}.${role} has the pill nav`);
       const hrefs = [...nav.matchAll(/<a href="([^"]*)"/g)].map((m) => m[1]);
-      const want = [...NAV, ...NAV_MORE.filter((n) => PAGES[n].auth !== "operator" || role === "operator")].map((n) => PAGES[n].path);
-      assert.deepEqual(hrefs, want, `${name}.${role}: the links, in order`);
-      assert.ok(nav.includes('<details class="more">'), `${name}.${role}: More includes Models for every role`);
+      assert.deepEqual(hrefs, NAV.map((n) => PAGES[n].path), `${name}.${role}: the links, in order`);
+      assert.ok(!nav.includes('<details class="more">'), `${name}.${role}: no More menu`);
       if (role === "viewer") assert.ok(!html.includes('href="/settings/audit"'), `${name}: a viewer is never offered the audit log`);
       const current = [...nav.matchAll(/<a href="([^"]*)" aria-current="page">/g)].map((m) => m[1]);
-      const here = name === "setup" ? "overview" : ["secrets", "connections", "updates", "devices", "project", "starters", "starter"].includes(name) ? "config" : name === "answer-rules" ? "parked" : name.startsWith("insights") ? "insights" : ["run", "zero-touch", "sandboxes", "artifact"].includes(name) ? "runs" : ["host", "venue", "residents", "resident"].includes(name) ? "fleet" : ["watch", "watch-board", "dispatchers", "trigger", "trigger-add", "trigger-check"].includes(name) ? "triggers" : name;
+      const here = SECTIONS.find((s) => s.id === PAGES[name].section)?.page;
       if (PAGES[name].auth === "operator" && role !== "operator") assert.deepEqual(current, [], `${name}.${role}: the refused page has no pill to mark`);
       // Issue #1191: the fleet chat's page is none of the pills, so it marks none.
       else if (name === "chat") assert.deepEqual(current, [], `${name}.${role}: no pill is the fleet chat`);
       else assert.deepEqual(current, [PAGES[here].path], `${name}.${role}: the one current pill`);
     }
   }
-  assert.match(navOf((await draw("models")).html), /<summary aria-current="page" aria-label="More: Models, Audit"/);
-  assert.match(navOf((await draw("models", { role: "viewer" })).html), /<summary aria-current="page" aria-label="More: Models"/);
+  // A resident's kept file lights Automation, where the resident is.
+  const kept = navOf((await draw("artifact", { query: parsePageQuery("artifact", "resident=triage&name=a.html").query })).html);
+  assert.deepEqual([...kept.matchAll(/<a href="([^"]*)" aria-current="page">/g)].map((m) => m[1]), ["/automation"]);
 });
 
 test("every page, both roles: one h1, one sprite, a skip link to the focusable main, unique ids, and every icon resolves", async () => {
@@ -155,13 +167,15 @@ test("the title bar: the page's title, and the run detail's back link to Runs wi
   for (const absent of ['class="legacy"', 'id="p-audit', 'class="titlebar__end"', "Drawn at"]) assert.ok(!refused.includes(absent), absent);
   const run = (await draw("run")).html;
   assert.match(run, /<div class="titlebar__lead"><a class="back" href="\/runs"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-l"><\/use><\/svg>Runs<\/a><h1>gh-1<\/h1><div class="titlebar__sub">/);
-  for (const name of ["secrets", "connections", "updates", "devices", "project"]) assert.match((await draw(name)).html, /class="back" href="\/settings"[^>]*>.*?Configuration/s, `${name} returns to Configuration`);
+  // Issue #1259: Settings' pages go back to Settings, a project's settings to every project.
+  for (const name of ["secrets", "connections", "updates", "devices", "audit"]) assert.match((await draw(name)).html, /class="back" href="\/settings"[^>]*>.*?Settings<\/a>/s, `${name} returns to Settings`);
+  for (const name of ["project", "project-home", "project-runs"]) assert.match((await draw(name)).html, /class="back" href="\/projects"[^>]*>.*?Projects<\/a>/s, `${name} returns to Projects`);
   // Issue #1136: a resident's page returns to Residents, the tab it is one of.
   assert.match((await draw("resident")).html, /class="back" href="\/automation\/residents"[^>]*>.*?Residents<\/a><h1>triage<\/h1>/s);
   // Issue #1192: a kept file's page returns to whose it is, the run or the resident.
   assert.match((await draw("artifact")).html, /class="back" href="\/run\?id=gh-1"[^>]*>.*?gh-1<\/a><h1>a\.html<\/h1>/s);
   assert.match((await draw("artifact", { query: { resident: "triage", name: "d.html", host: null } })).html, /class="back" href="\/automation\/residents\/triage"[^>]*>.*?triage<\/a><h1>d\.html<\/h1>/s);
-  for (const name of Object.keys(PAGES).filter((n) => !["run", "host", "venue", "resident", "artifact", "secrets", "connections", "updates", "devices", "project"].includes(n))) assert.ok(!(await draw(name)).html.includes('class="back"'), `${name} has no back link`);
+  for (const name of Object.keys(PAGES).filter((n) => !["run", "host", "venue", "resident", "artifact", "secrets", "connections", "updates", "devices", "audit", "project", "project-home", "project-runs"].includes(n))) assert.ok(!(await draw(name)).html.includes('class="back"'), `${name} has no back link`);
 });
 
 test("the headline: a panel span in the title bar's sub line, drawn for a page that has one, its id and data-panel alone", () => {
@@ -180,7 +194,7 @@ test("the headline: a panel span in the title bar's sub line, drawn for a page t
   const hostile = String(shellHtml("overview", ctx, html``, { headline: HOSTILE }));
   assert.ok(hostile.includes(`<span id="p-headline" data-panel>&lt;img src=x onerror=alert(1)&gt;&quot;&#39; </span>`), hostile.slice(0, 200));
   assert.match(String(shellHtml("run", { ...ctx, query: { id: "gh-1" } }, html``, { headline: "x" })), /<a class="back" href="\/runs">[^]*<\/a><h1>gh-1<\/h1><div class="titlebar__sub"><span id="p-headline" data-panel>x<\/span><\/div>/);
-  assert.match(String(shellHtml("config", ctx, html``, { headline: "x" })), /<h1>Configuration<\/h1><p class="titlebar__sub"><span id="p-headline" data-panel>x<\/span><\/p><\/div><div class="titlebar__end">/);
+  assert.match(String(shellHtml("config", ctx, html``, { headline: "x" })), /<h1>Settings<\/h1><p class="titlebar__sub"><span id="p-headline" data-panel>x<\/span><\/p><\/div><div class="titlebar__end">/);
   // One per page, its element carrying exactly its id and data-panel (a panel element is the stream's to swap).
   const page = String(shellHtml("overview", ctx, html``, { headline: "x" }));
   assert.equal(page.split('id="p-headline"').length - 1, 1);
@@ -455,7 +469,7 @@ test("frameHtml: a page that is not a screen, with the sign-in bar, or the signe
   for (const role of ROLES) {
     const signed = String(frameHtml({ name: "error", title: "Page not found", nav: true, session: { name: "ops", role }, readOnly: true, theme: "dark" }, inner));
     const nav = navOf(signed);
-    assert.deepEqual([...nav.matchAll(/<a href="([^"]*)"/g)].map((m) => m[1]), [...NAV, ...NAV_MORE.filter((n) => PAGES[n].auth !== "operator" || role === "operator")].map((n) => PAGES[n].path), role);
+    assert.deepEqual([...nav.matchAll(/<a href="([^"]*)"/g)].map((m) => m[1]), NAV.map((n) => PAGES[n].path), role);
     assert.ok(!nav.includes("aria-current"), `${role}: this page is no screen, so no pill is current`);
     assert.ok(signed.includes('<header class="top top--ro">') && signed.includes("Read-only console") && signed.includes('id="logout"'));
     assert.ok(!signed.includes('id="live-status"') && !signed.includes('id="p-nav-parked"'), "no stream, no live pill, no count panel");
@@ -481,7 +495,7 @@ test("a page drawn once says when, beside Reload to its own address; a live page
   const reload = (q) => `<a class="btn btn--sm btn--ghost" href="${q}"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"></use></svg>Reload</a>`;
   const drawn = `<div class="titlebar__end"><span class="drawn"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"></use></svg><span>Drawn at <time datetime="2026-10-08T15:39:08.000Z">15:39 UTC</time> \u00b7 not live</span></span>`;
   const config = (await draw("config", { data: { now: NOW } })).html;
-  assert.ok(config.includes("<h1>Configuration</h1>"));
+  assert.ok(config.includes("<h1>Settings</h1>"));
   assert.ok(config.includes(`${drawn}${reload("/settings")}</div></div>`));
   // Reload is the page's own address, with its query as the page parser writes it back.
   const insights = (await draw("insights", { data: { now: NOW }, query: parsePageQuery("insights", "range=7d").query })).html;

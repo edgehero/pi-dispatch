@@ -33,6 +33,7 @@ import { pinControl } from "./pins.mjs";
 import * as ui from "../kit.mjs";
 import { NEXT_REFRESH_TEXT, RESIDENT_WORDS_WHOLE, ageText, canAct, residentQuestionHref, residentWordsOf, residentWordsWhole, timeHtml, unreadText } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
+import { automationTabs, fleetSectionTabs, sectionTabs } from "./section-tabs.mjs";
 
 const usd = (micros) => `$${formatMicros(micros)}`;
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -171,10 +172,11 @@ export function stateBadge(state, { lastSaid = false } = {}) {
   return lastSaid ? ui.badge("attention", `Last said: ${word}`, { icon: "clock" }) : ui.badge(tone, word, { icon: glyph });
 }
 
-/** The Fleet views tab row, on every Fleet view (Fleet, Residents, a resident's page). */
-export function fleetTabs(current) {
-  return ui.tabs([{ href: "/fleet", label: "Fleet", icon: "fleet", current: current === "fleet" }, { href: hrefOf("residents"), label: "Residents", icon: "box", current: current === "residents" }], { label: "Fleet views" });
-}
+/**
+ * Issue #1259: the residents are a tab of Automation (#1257), so their pages draw Automation's row: Residents current
+ * on the list, none on one resident's page (`section-tabs.mjs`). Fleet's own row is its hosts and venues.
+ */
+export const fleetTabs = (view) => fleetSectionTabs(view);
 
 /**
  * Today's spend of a model side: `{ settled, held, hold, left, spent }` in micros, or null where the amounts are not
@@ -338,7 +340,7 @@ export const RESIDENTS_UNKNOWN_TEXT = "Valkey did not answer every read of the r
 /** No block, or an empty one. */
 export const RESIDENTS_NONE_TEXT = "No residents: the triggers file declares none. A resident is written by hand in its residents block (docs/residents.md); the console shows it and never writes it.";
 
-export const residentsTabs = () => fleetTabs("residents");
+export const residentsTabs = (view) => automationTabs(view);
 
 /** What the hosts' workers say their residents reserve (the registry row's `residentMemMiB`, `residentCpuCenti`, `residentCount`). */
 export function residentReservations(snapshot) {
@@ -661,7 +663,7 @@ const pageUnsure = (view, r) => unsureOf(residentsOf(view), r);
 const localOf = (view) => view.data?.residentLocal ?? null;
 const missing = (view) => html`<p class="note">${residentsOf(view) === null ? unreadText(view, { lead: "The deployment's Valkey could not be read", then: "so what this resident's worker last said is not known", retry: NEXT_REFRESH_TEXT }) : "Not known: Valkey did not answer the read of this resident."}</p>`;
 
-export const residentTabs = () => fleetTabs("resident");
+export const residentTabs = (view) => sectionTabs(view, "automation", null);
 
 /** The status line's money: today's settled spend against its day hold, what is held, and a spent day said once. */
 function statusMoney(r, view) {

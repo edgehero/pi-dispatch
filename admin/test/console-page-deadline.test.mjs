@@ -324,6 +324,8 @@ const CASES = [
   // A resident's run checks follow its living page (and its pages from another host its files, as `STARTS` says).
   { page: "residents" }, { page: "resident", qs: "name=triage", starts: { "fleet.runById": [1] } },
   { page: "config" }, { page: "secrets" }, { page: "connections" }, { page: "updates" }, { page: "devices" }, { page: "project", qs: "id=web" },
+  // Issue #1259: the Projects section and Automation's All.
+  { page: "projects" }, { page: "project-home", qs: "id=web" }, { page: "project-runs", qs: "id=web" }, { page: "automation" },
   { page: "trigger", qs: "index=0" }, { page: "triggers" }, { page: "trigger-check" }, { page: "trigger-add" },
   { page: "watch" }, { page: "watch-board", qs: "rule=r1&finding=f1" }, { page: "audit" },
   // Issue #1097: one dispatcher's page, the triggers file's block and its state.

@@ -114,7 +114,7 @@ export function triggerOn(v) {
     return card(
       "What starts it",
       html`<p>
-        ${fileTrouble(v.data?.snapshot?.triggers, "triggers file", v.data?.snapshot) ?? (v.query?.index < v.data?.snapshot?.triggers?.count ? "The file’s entry at this row is not a usable trigger, so this page has nothing to show or change. Return to Configuration." : "This row does not exist. Return to Configuration.")}
+        ${fileTrouble(v.data?.snapshot?.triggers, "triggers file", v.data?.snapshot) ?? (v.query?.index < v.data?.snapshot?.triggers?.count ? "The file’s entry at this row is not a usable trigger, so this page has nothing to show or change. Return to Triggers." : "This row does not exist. Return to Triggers.")}
       </p>`,
     );
   return card(

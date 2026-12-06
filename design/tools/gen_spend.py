@@ -65,9 +65,9 @@ PROJ = [("All", ""), ("web", ""), ("api", ""), ("billing", ""), ("ops", "")]
 def projseg():
     return ('<div class="projseg" role="group" aria-label="Project"><span class="projseg__l">Project</span>'
             + "".join(f'<button type="button" aria-pressed="{"true" if p == "All" else "false"}">{p if p == "All" else tag(p)}</button>' for p, _ in PROJ) + "</div>")
-SPEND_TABS = [("spend", "Spend", "/insights"), ("pie", "Budget split", "/insights/budget-split"), ("slot", "Capacity", "/insights/capacity"),
-              ("runs", "Breakdown", "/insights/breakdown"), ("flows", "Flows map", "/insights/flows"),
-              ("layers", "Models", "/models")]
+SPEND_TABS = [("spend", "Spend", "/spend"), ("pie", "Budget split", "/spend/budget-split"), ("slot", "Capacity", "/spend/capacity"),
+              ("runs", "Breakdown", "/spend/breakdown"), ("flows", "Flows map", "/spend/flows"),
+              ("layers", "Models", "/spend/models")]
 def spend_tabs(cur="Spend"):
     """The Spend page's views. Server-rendered links; the current one carries aria-current."""
     return ('<nav class="tabs sp-tabs" aria-label="Spend views">' + "".join(
@@ -305,7 +305,7 @@ def models_page():
     models = card("Models in use", inuse, sub="configured models and observed limits", id_="p-models")
     canary = f"""<div class="md-prop"><p class="md-prop__t">Doctor on <b>mini1</b>: a newer model is available for planner.</p><p class="card__sub">Retained canary for planner, fix flow. Partial history is labelled; these are observations, not a recommendation.</p>
       <div class="tbl-wrap"><table class="tbl tbl--stack md-can"><caption class="sr">Retained canary against source runs</caption><thead><tr><th>Observed metric</th><th>Source models</th><th>Candidate</th></tr></thead><tbody><tr><td data-l="Observed metric">Cost per run</td><td data-l="Source runs">$0.19</td><td data-l="Candidate">$0.06</td></tr><tr><td data-l="Observed metric">Completed</td><td data-l="Source runs">3 of 3</td><td data-l="Candidate">2 of 3</td></tr><tr><td data-l="Observed metric">Turns, average</td><td data-l="Source runs">9.4</td><td data-l="Candidate">11.2</td></tr><tr><td data-l="Observed metric">Tokens, average</td><td data-l="Source runs">118,400</td><td data-l="Candidate">131,900</td></tr></tbody></table></div>
-      <p class="md-foot">Source and candidate rows link to their run pages. <a class="link" href="/insights/breakdown?whatif=anthropic%2Fclaude-haiku-5-5&flow=fix">What if</a></p><p>{btn("Adopt for planner", "primary")}</p><p class="md-foot">Adopt fills the role form. Choose its scope explicitly, review the exact diff and confirm. Nothing runs now.</p>
+      <p class="md-foot">Source and candidate rows link to their run pages. <a class="link" href="/spend/breakdown?whatif=anthropic%2Fclaude-haiku-5-5&flow=fix">What if</a></p><p>{btn("Adopt for planner", "primary")}</p><p class="md-foot">Adopt fills the role form. Choose its scope explicitly, review the exact diff and confirm. Nothing runs now.</p>
       <div class="cmd"><code>pi-dispatch canary --role planner --model anthropic/claude-haiku-5-5 --flow fix --cap-usd &lt;cap-usd&gt; --count 1</code></div><p class="md-foot">Replace &lt;cap-usd&gt; with the new experiment total dollar cap. Run on the host with a first-party Anthropic or OpenAI model on local Docker. Its deployment lease holds every other start. One flow, at most 10 runs.</p></div>"""
     proposals = card("Proposals and canaries", canary, sub="doctor checks per host, retained run comparisons", id_="p-proposals")
     inner = problems + '<div class="cols models-layout"><div class="stack">' + roles + pools + '</div><div class="stack">' + cooling + models + '</div></div>' + subscription_quota_card() + proposals

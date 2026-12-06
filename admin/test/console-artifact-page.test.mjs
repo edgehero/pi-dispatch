@@ -33,7 +33,7 @@ const draw = async (query, data, role = "operator") => {
 };
 
 test("the page: a viewer's, not live, takes /api/artifact's own query and holds each part to its rule before any read (issue #1192)", () => {
-  assert.deepEqual(PAGES.artifact, { path: "/runs/kept", auth: "viewer", live: false, title: "Kept file", nav: null, icon: "runs" });
+  assert.deepEqual(PAGES.artifact, { path: "/runs/kept", auth: "viewer", live: false, title: "Kept file", nav: null, icon: "runs", section: "runs" });
   const q = (s) => parsePageQuery("artifact", new URLSearchParams(s));
   assert.deepEqual(q("id=gh-9575&name=decisions.html"), { query: { id: "gh-9575", name: "decisions.html", host: null } });
   assert.deepEqual(q("resident=triage&name=decisions.html&host=mini2"), { query: { resident: "triage", name: "decisions.html", host: "mini2" } });

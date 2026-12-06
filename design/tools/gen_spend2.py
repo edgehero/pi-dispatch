@@ -839,7 +839,7 @@ CSS = GS.SPEND_CSS + """
 # =====================================================================================
 # READMEs
 # =====================================================================================
-TABS_NOTE = "The tab row under the title (Spend, Budget split, Capacity, Breakdown, Flows map, Models) is shared by the Spend views and Models; the current one is filled. They are server-rendered links (`/insights`, `/insights/budget-split`, `/insights/capacity`, `/insights/breakdown`, `/insights/flows`, `/models`) and on a phone the row scrolls inside itself."
+TABS_NOTE = "The tab row under the title (Spend, Budget split, Capacity, Breakdown, Flows map, Models) is shared by the Spend views and Models; the current one is filled. They are server-rendered links (`/spend`, `/spend/budget-split`, `/spend/capacity`, `/spend/breakdown`, `/spend/flows`, `/spend/models`) and on a phone the row scrolls inside itself."
 
 READMES = {
 "SpendBudgetSplit": f"""Budget split shows how the allocation envelope is shared between projects this week, which plan is in force and who wrote it, and lets an operator set priorities or go back to an earlier split.

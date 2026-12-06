@@ -112,6 +112,11 @@ export const SHOTS = Object.freeze([
   ["updates", "updates", ""],
   ["devices", "devices", ""],
   ["project", "project", "id=billing"],
+  // Issue #1259: the Projects section (every project; billing's Overview and its runs) and Automation's All.
+  ["projects", "projects", ""],
+  ["project-home", "project-home", "id=billing"],
+  ["project-runs", "project-runs", "id=billing"],
+  ["automation", "automation", ""],
   ["watch", "watch", "rule=shop-5xx"],
   ["watch-board", "watch-board", "rule=shop-5xx&finding=finding-1"],
   ["dispatchers", "dispatchers", "id=infra-dispatch"],

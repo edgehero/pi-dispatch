@@ -15926,6 +15926,21 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
 
 ## DES-OPERATOR-CONSOLE
 
+- **AMENDED 2026-12-06 (#1259), eight sections.** `admin/src/console/sections.mjs` is a leaf holding `SECTIONS`
+  (`{ id, label, icon, page, tabs }` in the bar's order; a tab `[page, label, role?]`, `operator` on a tab whose page is
+  an operator's) and `PROJECT_TABS`. Each `PAGES` entry names its `section` (the fleet chat none), and the shell lights
+  the pill of that section (`sectionPageOf`; a resident's kept file lights Automation) and draws no More menu, so the
+  chain of page names the lit pill and the back links were read from is gone. `panels/section-tabs.mjs` draws a
+  section's row (`sectionTabs`, a subject's page counting as its list's tab, `fleet#p-venues` a panel of Fleet) and a
+  project's (`projectTabs`); it imports no `pages.mjs`, so no page module's import order can reach `PAGE_PANELS` before
+  its panels exist. `renderPage` draws the row under the title (`tabRowOf`) for the pages without a row panel of their
+  own; Triggers, the residents' pages and Fleet keep theirs (`p-tr-tabs`, `p-rs-tabs`, `p-rd-tabs`, `p-fleet-tabs`),
+  now each section's row. New pages: `projects` (`panels/projects.mjs` `projectsList`, `projectsStuck`, from the
+  snapshot's projects file, parked runs and waiting rows), `project-home` (`projectWaiting`, `projectSettingsSummary`
+  and the project page's `projectSpend` and `projectRecent` over the same `projectView`), `project-runs` (the runs
+  table over the runs page's reads, filtered to the project) and `automation` (`panels/automation.mjs`
+  `automationRows`, `automationAll`, `automationKinds`, `automationHeld`, from the snapshot and the dispatchers' list).
+  The width check's script-off run no longer needs a More menu to open.
 - **AMENDED 2026-12-06 (#1259), one table of addresses.** `admin/src/console/addresses.mjs` is a leaf that holds
   every page's path (`PAGE_PATHS`), and `PAGES` takes its paths from it (checked as `pages.mjs` loads). A path with a
   `:key` segment carries that page's own query parameter: `trigger` (`/automation/triggers/:index`, written as the row
@@ -18089,10 +18104,9 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     `admin/test/console-kit.test.mjs` pins each helper against its card's sample. Later pull requests add their own
     helpers.
   - **The shell** (`shell.mjs`, the Shell card): a skip link to `<main id="main" tabindex="-1">`, the sprite, then the
-    top bar: the brand pill; the pill navigation (`NAV`: Overview, Runs, Parked, Fleet, Spend, Configuration,
-    `aria-current="page"` on the screen shown, the run detail counting as Runs), and for an operator alone More
-    (`NAV_MORE`, a `<details class="more">` holding Audit, which Escape, a click outside and focus leaving it close; a
-    viewer has no More); on a live page the live pill (`#live-status`, class `live`, `live--retry`, `live--off` or, for
+    top bar: the brand pill; the pill navigation (`NAV`, from `sections.mjs` `SECTIONS` since #1259: Home, Parked,
+    Runs, Projects, Automation, Fleet, Spend, Settings, `aria-current="page"` on the section of the page shown, read from
+    `PAGES[name].section`), with no More menu; on a live page the live pill (`#live-status`, class `live`, `live--retry`, `live--off` or, for
     Signed out, `live--off live--out`, which draws the sign-out glyph in place of the dot; its word in
     `[data-live-word]`: Live, Reconnecting, Not live, Signed out, from `LIVE_STATES`, which the script is written from
     (since 2026-11-21, #962, with `held`: Not live's class and word over data the console could not read, "Unread is
@@ -18194,7 +18208,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     page in `PAGES` drawn by `renderPage` (empty page data, the Parked count drawn, the run page titled with a
     120-character unbroken id) for an operator, a viewer, an operator on a read-only console and the longest name
     `TOKEN_NAME_RE` takes (32 characters, derived from the rule) on a read-only console, at 320 and 375 px (as a phone),
-    759, 760, 761, 800, 940, 1024, 1058, 1059, 1060, 1180, 1280, 1440, 1599, 1600, 1601, 1759, 1760 and 1761 (761, 1060, 1600 and 1760 the layout's boundary cases, held to `TOP_BAR`
+    759, 760, 761, 800, 940, 1024, 1059, 1060, 1178, 1179, 1180, 1280, 1440, 1599, 1600, 1601, 1759, 1760 and 1761 (761, 1180, 1600 and 1760 the layout's boundary cases, held to `TOP_BAR`
     by the worker test), with the bar read in every combination of what the script changes after the page is drawn,
     each live word, the theme button shown and hidden, and the Parked count as drawn, emptied and five digits long
     (`barSource`), fails on a page wider than its window, as the script left it and in any of those reads; on any two
@@ -18310,7 +18324,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     `colorOf`), pulse-css.mjs (`PULSE_CSS`, `PULSE_CSS_SHA256`), page-css.mjs (`SHELL_CSS`, `TOP_BAR`, `PAGE_CSS`,
     `pageCss`, `scopeCss`), compat-css.mjs (`NEUTRALISED`, `COLLISIONS`, `LEGACY_CSS`, `LEGACY_CLASSES`), style.mjs
     (`CONSOLE_CSS`), theme.mjs (`THEME_COOKIE`, `THEMES`, `THEME_LABELS`, `themeOf`), html.mjs (`page`'s `theme`,
-    `THEME_HEAD`), pulse-icons.mjs (`SPRITE`, `ICON_NAMES`), kit.mjs, shell.mjs (`NAV`, `NAV_MORE`, `NAV_PARKED_ID`,
+    `THEME_HEAD`), pulse-icons.mjs (`SPRITE`, `ICON_NAMES`), kit.mjs, shell.mjs (`NAV`, `NAV_PARKED_ID`,
     `LIVE_STATES`, `navParkedCount`, `legacyWrap`, `shellHtml` with `top--ro`, `loginPage`, `loginCodePage`), pages.mjs
     (`LEGACY_PAGES`, `PAGES`' `icon`, `panelIds`, `pagePanels`), server.mjs (`themeOf` for every page and both sign-in
     pages), script.mjs (the theme button, the live pill, the More menu and its closing, the phone navigation's focused
@@ -24010,3 +24024,5 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-06 (#1238) | **`DES-APPROVAL-DECISION-IS-HOST-AUTHORITY` AMENDED**, NEW bullet "a named choice is a question": an approval's named choice is a `question` decision with its words and key, never a fourth value or an authority of its own, and why. **`DES-STORE-VERSION-WHEN-NEEDED` AMENDED**, NEW bullet "the request fields' rows": `question.json` stays at 1 (raised bound), `approval.json` is new at 1, the question and approval records' new fields take no version (and the approval record cannot), the run record's `request` never raises its version. **UNCHANGED, checked**: `DES-QUESTION-RECORD-IS-THE-TRUTH` (the record is still the one truth; `request` is one more private field of it), `DES-AWAIT-INPUT-ENDS-THE-JOB` (both tools still end the run on their own successful result). **Code evidence**: worker/src/approval-policy.mjs -> approvalReply, approvalChosenText; worker/src/approval-state.mjs -> normalized, makeApprovalStore (decide); worker/src/question-record.mjs -> normalizedAsk, questionRequestOf; worker/src/question-contract.mjs -> QUESTION_FILE_MAX_BYTES. |
 | 2026-12-06 (#1259) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "one table of addresses": the leaf `addresses.mjs` holds every page's path, a `:key` segment for the four pages that carry their subject, `fillPath`/`pageOfPath` to write and read it under the page's own query key, pattern routes after the fixed ones, `OLD_ADDRESSES` answered with a 308 before sign-in (`redirectOldAddress`), `returnPathOf` turning an old address into its new one, the becauseRun tag by path, and every drawn link built with `hrefOf` and held by `console-addresses.test.mjs`. **UNCHANGED, checked**: the live stream (keyed by page name), the agent projection (it carries no paths), the action routes. **Code evidence**: admin/src/console/addresses.mjs -> PAGE_PATHS, PAGE_PATTERNS, fillPath, hrefOf, matchPagePath, newAddressOf, BECAUSE_RUN_PATH_SOURCE; admin/src/console/kit.mjs -> pageHref; admin/src/console/server.mjs -> redirectOldAddress, lookupRoute; admin/src/console/script.mjs -> askOpenOf; worker/src/canary.mjs -> executeCanary. |
 | 2026-12-06 (#1254) | NEW **`DES-ROADMAPS`**: the flow judges and the host decides; the portfolio job's three-step gate; one store with compare and set and the audit row first; settings in projects.json at version 2; requests stored until the Roadmap tab asks them. |
+| 2026-12-06 (#1259, sections) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "eight sections": `SECTIONS` and `PROJECT_TABS` in a leaf, `PAGES[name].section` lighting the bar with no More menu, one tab renderer that imports no page table, the row drawn under the title (`tabRowOf`) or by the pages' own row panels, the Projects pages and Automation's All; the shell bullet's navigation rewritten. **UNCHANGED, checked**: the live stream (keyed by page name), the agent projection (it carries no paths and no tabs), the actions. **Code evidence**: admin/src/console/sections.mjs -> SECTIONS, PROJECT_TABS, sectionOf; admin/src/console/panels/section-tabs.mjs -> sectionTabs, projectTabs; admin/src/console/shell.mjs -> NAV; admin/src/console/pages.mjs -> PAGES, renderPage; admin/src/console/panels/projects.mjs -> projectsList, projectsStuck, projectWaiting, projectSettingsSummary; admin/src/console/panels/automation.mjs -> automationRows, automationAll, automationKinds, automationHeld. |
+| 2026-12-06 (#1259, width) | **`DES-OPERATOR-CONSOLE` AMENDED**, the top bar's sweep: the navigation's break moves from 1060 px to 1180 px (`TOP_BAR.navBreakMax` 1179), since the eight sections with a five-digit Parked count took a third line at 1060 on CI's font; 1059 and 1060 stay in the sweep beside 1178, 1179 and 1180. |

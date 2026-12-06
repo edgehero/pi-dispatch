@@ -1,0 +1,41 @@
+/**
+ * A section's tab row (issue #1259, the ConsoleNav card): under a page's title, the pages of its section, the one shown
+ * current. One renderer for every section, from `sections.mjs`, so a tab cannot point where its section does not.
+ *
+ * A tab whose page is an operator's (Sandboxes, the audit log) is left out of a viewer's row, as the bar leaves out a
+ * page a role may not open. A tab may point at a panel of its section's own page (`fleet#p-venues`: the venues are a
+ * card on Fleet). A page that is one subject of a tab's list (a watch board, a starter) draws the row with that tab
+ * current, as the list's; a resident's page draws Automation's row with none current (`residentTabs`).
+ */
+import * as ui from "../kit.mjs";
+import { hrefOf } from "../addresses.mjs";
+import { PROJECT_TABS, sectionOf } from "../sections.mjs";
+
+/** The tab a page that draws a row counts as: a board as Watch, a starter as Starters; any other page as itself. */
+const COUNTS_AS = Object.freeze({ "watch-board": "watch", starter: "starters" });
+
+
+/** Section `id`'s tab row for `view`, with `current` (a tab's page, or null for none) the tab shown current. */
+export function sectionTabs(view, id, current = COUNTS_AS[view?.page] ?? view?.page ?? null) {
+  const section = sectionOf(id);
+  if (section === null || section.tabs.length === 0) return null;
+  const items = section.tabs.filter(([, , only]) => only !== "operator" || view?.role === "operator").map(([page, label]) => {
+    const [name, anchor] = page.split("#");
+    return { href: `${hrefOf(name)}${anchor ? `#${anchor}` : ""}`, label, current: page === current };
+  });
+  return ui.tabs(items, { label: `${section.label} views` });
+}
+
+/** A project's tab row: its Overview, its runs and its settings, for the project the page's query names. */
+export function projectTabs(view) {
+  const id = view?.query?.id;
+  if (typeof id !== "string" || id === "") return null;
+  return ui.tabs(PROJECT_TABS.map(([page, label]) => ({ href: hrefOf(page, { id }), label, current: view.page === page })), { label: "Project views" });
+}
+
+/** The panels that draw a row. */
+export const runsTabs = (view) => sectionTabs(view, "runs");
+export const automationTabs = (view) => sectionTabs(view, "automation");
+export const fleetSectionTabs = (view) => sectionTabs(view, "fleet");
+export const settingsTabs = (view) => sectionTabs(view, "settings");
+export const spendSectionTabs = (view) => sectionTabs(view, "spend");

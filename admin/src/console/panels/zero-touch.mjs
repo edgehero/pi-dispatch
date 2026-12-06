@@ -3,6 +3,7 @@ import { plural } from "./common.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { zeroTouchView } from "../../zero-touch-view.mjs";
+import { runsTabs } from "./section-tabs.mjs";
 
 export const ZERO_TOUCH_WORDS = Object.freeze({ unavailable: "Zero touch could not be read. Reload to try again; missing history is never counted as zero touches.", readFailed: "The read itself failed on this console. Its log has the reason.", notStarted: "Touch tracking has not started. A worker turns it on when it starts, and runs are counted from then on. Until then there is no interval to measure, so no rate, count or streak is shown.", empty: "No workload runs ended in the covered interval.", drafts: "Sent by a person, edited or as drafted. Each run still counts as a touch.", draftsPartial: "Partial history; this counts retained runs only.", viewer: "Questions it keeps asking are for operators. Rates, causes, streaks and fixes are shown here.", noGroups: "No question groups yet. Group retained questions with a capped decision job; name each group yourself.", noFixes: "No cause-linked fixes recorded yet. Start a change from a refusal or a question group to measure it here.", settleBy: "An operator settles what waits from this page, on a writable console. Settling records each once and never runs an action again." });
 export const ZERO_TOUCH_CAUSES = Object.freeze([
@@ -54,11 +55,8 @@ function touchesWaiting(m, view) {
  * The page then draws the rate card only (`zeroTouchLayout`), which says why once.
  */
 const bare = (m, title) => m.state !== "ready" ? ui.card({ title, body: null }) : null;
-export function zeroTouchTabs(view) {
-  const here = view?.page === "zero-touch";
-  const sandboxes = view?.page === "sandboxes";
-  return ui.tabs([{ label: "All runs", href: "/runs", icon: "runs", current: !here && !sandboxes }, { label: "Zero touch", href: "/runs/zero-touch", icon: "flag", current: here }, ...(view?.role === "operator" ? [{ label: "Sandboxes", href: "/runs/sandboxes", icon: "box", current: sandboxes }] : [])], { label: "Runs views" });
-}
+/** Issue #1259: Runs' tab row (Runs, Sandboxes for an operator, Zero touch), the section's own (`section-tabs.mjs`). */
+export const zeroTouchTabs = (view) => runsTabs(view);
 export function zeroTouchControls(view) {
   const m = model(view);
   return ui.seg([7, 30, 90].map((days) => ({ label: `${days} days`, href: `/runs/zero-touch?${new URLSearchParams({ days: String(days), ...(view?.query?.project ? { project: view.query.project } : {}), ...(view?.query?.scope ? { scope: view.query.scope } : {}) })}`, on: days === m.windowDays })), { label: "Window" });

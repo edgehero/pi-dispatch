@@ -81,12 +81,13 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
       await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width <= 760 });
       await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
       await navigate("/spend/models");
-      const actual = await evaluate(`(()=>{const style=getComputedStyle(document.body);return{width:document.scrollingElement.scrollWidth,canvas:style.getPropertyValue('--canvas').trim(),fonts:document.fonts.status,font:style.fontFamily,css:[...document.styleSheets].some(s=>s.href?.endsWith('/static/console.css')&&s.cssRules.length>100),headings:[...document.querySelectorAll('h2')].map(e=>e.textContent),forms:document.querySelectorAll('form[data-action="model-role-edit"]').length,commands:document.querySelector('#p-proposals')?.textContent.includes('pi-dispatch canary'),csp:window.__modelsCsp,more:document.querySelector('details.more')?.textContent,current:document.querySelector('details.more summary')?.getAttribute('aria-current'),text:document.querySelector('main').textContent};})()`);
+      const actual = await evaluate(`(()=>{const style=getComputedStyle(document.body);return{width:document.scrollingElement.scrollWidth,canvas:style.getPropertyValue('--canvas').trim(),fonts:document.fonts.status,font:style.fontFamily,css:[...document.styleSheets].some(s=>s.href?.endsWith('/static/console.css')&&s.cssRules.length>100),headings:[...document.querySelectorAll('h2')].map(e=>e.textContent),forms:document.querySelectorAll('form[data-action="model-role-edit"]').length,commands:document.querySelector('#p-proposals')?.textContent.includes('pi-dispatch canary'),csp:window.__modelsCsp,section:document.querySelector('nav.pillnav a[aria-current="page"]')?.textContent,tab:document.querySelector('nav[aria-label="Spend views"] a[aria-current="page"]')?.textContent,text:document.querySelector('main').textContent};})()`);
       assert.ok(actual.width <= width + 1, `${name} ${role} ${theme} ${width}: page wider than viewport (${actual.width})`);
       assert.equal(actual.canvas, theme === "light" ? "#edeeec" : "#000000"); assert.equal(actual.fonts, "loaded"); assert.match(actual.font, /system-ui|Arial|Segoe UI/); assert.equal(actual.css, true); assert.deepEqual(actual.csp, []);
       for (const title of ["Model roles", "Cooling down", "Models in use", "Proposals and canaries"]) assert.ok(actual.headings.includes(title), title);
       if (role === "operator" && !readOnly) assert.ok(actual.forms > 0); else { assert.equal(actual.forms, 0); assert.equal(actual.commands, false); }
-      assert.ok(actual.more.includes("Models")); assert.equal(actual.more.includes("Audit"), role === "operator");
+      // No More menu since #1259: Models is a tab of Spend, lit in the bar and in its tab row for every role.
+      assert.equal(actual.section, "Spend"); assert.equal(actual.tab, "Models");
       if (width <= 760) {
         const cells = await evaluate(`(()=>{const visible=e=>!!e.getClientRects().length;return [...document.querySelectorAll('#p-roles .tbl--stack td[data-l],#p-proposals .tbl--stack td[data-l]')].filter(visible).map(cell=>({label:cell.dataset.l,width:cell.getBoundingClientRect().width,row:cell.closest('tr').getBoundingClientRect().width,labelDisplay:getComputedStyle(cell,'::before').display}));})()`);
         for (const cell of cells) {
@@ -341,18 +342,14 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     const invalid = await post("model-role-edit", "preview", { scope: "default", role: "reviewer", model: "openai/definitely-not-a-real-model-773" });
     assert.ok(invalid.status >= 400); assert.deepEqual(fixture.document(), original);
 
-    stage = "no-JavaScript facts, native menu and disabled writes";
+    stage = "no-JavaScript facts, plain links and disabled writes";
     await tab.send("Emulation.setScriptExecutionDisabled", { value: true }); await navigate("/spend/models");
     assert.ok(await evaluate("[...document.querySelectorAll('form[data-action] fieldset')].every(e=>e.disabled)"));
-    await click("details.more summary"); assert.equal(await evaluate("document.querySelector('details.more').open"), true);
+    assert.ok(await evaluate("document.querySelector('nav.pillnav a[href=\"/spend\"][aria-current=\"page\"]')!==null"));
     assert.ok(await evaluate("document.querySelector('a[href=\"/spend/models\"]')!==null"));
     await capture("models-no-javascript");
     await tab.send("Emulation.setScriptExecutionDisabled", { value: false }); await navigate("/spend/models");
-    stage = "keyboard More and CSP negative control";
-    await evaluate("document.querySelector('details.more summary').focus()"); await key("Enter", "Enter", 13);
-    assert.equal(await evaluate("document.querySelector('details.more').open"), true); await key("Escape", "Escape", 27);
-    assert.equal(await evaluate("document.querySelector('details.more').open"), false);
-    assert.equal(await evaluate("document.activeElement===document.querySelector('details.more summary')"), true);
+    stage = "CSP negative control";
     await evaluate("(()=>{const e=document.createElement('div');e.setAttribute('style','color:red');document.body.append(e);})()");
     await until("window.__modelsCsp.length>0");
     assert.ok((await evaluate("window.__modelsCsp")).every(value => value.startsWith("style-src")));

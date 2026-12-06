@@ -47,6 +47,6 @@
     {"el":"Row values: times, ids, tokens, costs and the counts (27 runs, $6.13)","kind":"sample","status":"illustrative","reason":"the card's fixture list; the goldens draw the fixture deployment's own records"},
     {"el":"The rows' reason sentences, in the catalog's style","kind":"sample","status":"illustrative","reason":"sample copy (the card's note); a row says its reason's own short catalog sentence"},
     {"el":"In-pill filters","kind":"readme","status":"illustrative","reason":"the page uses labelled selects and Apply, which work without the script"},
-    {"el":"Runs' tab row: Runs, Sandboxes, Zero touch and Kept pages, Runs current","kind":"readme","status":"illustrative","reason":"#1259 builds it (#1257); the console's Runs page has no tab row"}
+    {"el":"Runs' tab row: Runs, Sandboxes, Zero touch and Kept pages, Runs current","kind":"readme","status":"real","source":"admin/src/console/panels/section-tabs.mjs#runsTabs","golden":["runs.operator"],"shows":["aria-label=\"Runs views\"","aria-current=\"page\">Runs</a>"],"reason":"Kept pages joins the row with a list of every kept file (#1271)"}
   ]
 }
