@@ -28,6 +28,7 @@ import { recordedArtifacts } from "./artifacts-record.mjs";
 import { WATCH_ID_RE } from "./watch-contract.mjs";
 import { recordedWatchDecision } from "./watch-record.mjs";
 import { QUESTION_CUES, QUESTION_MODES, QUESTION_WITHDRAW_MAX } from "./question-contract.mjs";
+import { REQUEST_BLOCKS_MAX, REQUEST_DETAILS_MAX, REQUEST_LINKS_MAX, REQUEST_PRIORITIES, REQUEST_QUESTION_CHOICES_MAX } from "./request-contract.mjs";
 // pi's provider key variables, the generated data-only table (issue #998: the one names a `run-secret` source may carry).
 import { PROVIDER_KEY_NAMES } from "./provider-key-names.mjs";
 import { DETACH_STAYED_STATES, REATTACH_LOST_REASONS } from "./endpoint-grants.mjs";
@@ -172,6 +173,15 @@ export function parseExitQuestionRefDigest(text) {
 export function parseExitAskDigest(text) {
 	const line = decisiveExitLine(text);
 	return line?.code === 0 && /^[a-f0-9]{64}$/.test(line?.askDigest ?? "") ? line.askDigest : null;
+}
+/**
+ * Issue #1238: the digest of the file a parked approval wrote (`approval.json`, its summary and request fields), or null.
+ * Only on a completed `awaiting-approval` line, and only the log sink's authenticated branch may hand it on; the worker
+ * reads the file only when this matches it.
+ */
+export function parseExitApprovalDigest(text) {
+	const line = decisiveExitLine(text);
+	return line?.code === 0 && line.reason === "awaiting-approval" && /^[a-f0-9]{64}$/.test(line?.approvalDigest ?? "") ? line.approvalDigest : null;
 }
 /**
  * Issue #789: a workflow step's wait file digest, off the decisive exit line: a hex sha256 the runner wrote beside the
@@ -326,6 +336,18 @@ export function questionRecordOf(value) {
 export function questionsWithdrawnOf(value) {
 	if (!Array.isArray(value) || value.length === 0 || value.length > QUESTION_WITHDRAW_MAX || value.some((id) => typeof id !== "string" || !/^[0-9a-f]{64}$/.test(id)) || new Set(value).size !== value.length) return null;
 	return [...value];
+}
+
+/**
+ * Issue #1238 (INT-RUN-HISTORY-FILE-CONTRACT): the record's whole share of the request a run parked with, REBUILT here:
+ * its priority (a closed word) and how many blocks, choices, details and links it carried (integers within the request
+ * contract's bounds). No text, no key, no address: what the agent wrote stays in the request's private state. Null for a
+ * request without fields, and for anything outside the shape.
+ */
+export function requestRecordOf(value) {
+	const count = (n, max) => Number.isSafeInteger(n) && n >= 0 && n <= max;
+	if (!value || typeof value !== "object" || !REQUEST_PRIORITIES.includes(value.priority) || !count(value.blocks, REQUEST_BLOCKS_MAX) || !count(value.choices, REQUEST_QUESTION_CHOICES_MAX) || !count(value.details, REQUEST_DETAILS_MAX) || !count(value.links, REQUEST_LINKS_MAX)) return null;
+	return { priority: value.priority, blocks: value.blocks, choices: value.choices, details: value.details, links: value.links };
 }
 
 export function approvalRecordOf(value) {
@@ -1486,6 +1508,8 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		// rule: a run that touched no question keeps exactly the record it had.
 		...(questionRecordOf(source.question) ? { question: questionRecordOf(source.question) } : {}),
 		...(questionsWithdrawnOf(source.questionsWithdrawn) ? { questionsWithdrawn: questionsWithdrawnOf(source.questionsWithdrawn) } : {}),
+		// Issue #1238: the parked request's priority and counts, beside its approval or question. Conditional, their rule.
+		...(requestRecordOf(source.request) ? { request: requestRecordOf(source.request) } : {}),
 		// The refusal's detail (PR #558, the end-of-round check of #501 and #502): which rule of the reason refused the job, the same fixed token
 		// the worker's log line carries, e.g. `overlay-link` under `model-unknown`, so the drill-in can tell the
 		// deployment's file from the job's model. Additive, nullable, an explicit literal, TAIL position after `dollars`
@@ -2030,6 +2054,7 @@ export function makeLogSink({ logsDir, enabled, fs = nodeFs, log = () => {} }) {
 			const answerDraftDigest = keyed && exitAuth === "verified" ? parseExitAnswerDraftDigest(exitText) : null;
 			const questionRefDigest = keyed && exitAuth === "verified" ? parseExitQuestionRefDigest(exitText) : null;
 			const askDigest = keyed && exitAuth === "verified" ? parseExitAskDigest(exitText) : null;
+			const approvalDigest = keyed && exitAuth === "verified" ? parseExitApprovalDigest(exitText) : null;
 			const waitDigest = keyed && exitAuth === "verified" ? parseExitWaitDigest(exitText) : null;
 			const exitLineCode = parseExitCode(exitText);
 			const exitWhy = parseExitWhy(exitText);
@@ -2085,7 +2110,7 @@ export function makeLogSink({ logsDir, enabled, fs = nodeFs, log = () => {} }) {
 			// `resources` (issue #596) only when the line carried a block, and `exitOomKilled` only when true, for the same reason.
 			// `recovery` (issue #645) only when the line carried one, for the same reason, and `steer` (issue #646) the same.
 			// `providerMessage` (issue #1106) only beside a provider error on a signed line, for the same reason.
-			return { ...(canaryLoad !== null ? { canaryLoad } : {}), ...(loaded !== null ? { loaded } : {}), turns, tokens, session, usage, context, exitReason, exitLineCode, ...(answerDraftDigest ? { answerDraftDigest } : {}), ...(questionRefDigest ? { questionRefDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(waitDigest ? { waitDigest } : {}), ...(modelRoles ? { modelRoles } : {}), ...(providerFailure ? { providerFailure } : {}), ...(providerMessage !== null ? { providerMessage } : {}), ...(toolsStarted !== null ? { toolsStarted } : {}), ...(replaySafe !== null ? { replaySafe } : {}), ...(approval ? { approval } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(resources !== null ? { resources } : {}), ...(oomKilled ? { exitOomKilled: true } : {}), ...(recovery !== null ? { recovery } : {}), ...(steer !== null ? { steer } : {}), ...(keyed ? { exitAuth } : {}) };
+			return { ...(canaryLoad !== null ? { canaryLoad } : {}), ...(loaded !== null ? { loaded } : {}), turns, tokens, session, usage, context, exitReason, exitLineCode, ...(answerDraftDigest ? { answerDraftDigest } : {}), ...(questionRefDigest ? { questionRefDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), ...(waitDigest ? { waitDigest } : {}), ...(modelRoles ? { modelRoles } : {}), ...(providerFailure ? { providerFailure } : {}), ...(providerMessage !== null ? { providerMessage } : {}), ...(toolsStarted !== null ? { toolsStarted } : {}), ...(replaySafe !== null ? { replaySafe } : {}), ...(approval ? { approval } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(resources !== null ? { resources } : {}), ...(oomKilled ? { exitOomKilled: true } : {}), ...(recovery !== null ? { recovery } : {}), ...(steer !== null ? { steer } : {}), ...(keyed ? { exitAuth } : {}) };
 		}
 
 		return { write, close };

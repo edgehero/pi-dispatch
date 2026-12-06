@@ -34,6 +34,7 @@ import { ANSWER_TEXT_MAX_BYTES, scrubAnswerText } from "./console-answer.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { askDigestOf, parseQuestionFile, QUESTION_DEFAULT_CUE, QUESTION_DEFAULT_KEY, QUESTION_DEFAULT_OPTIONS, QUESTION_FILE, QUESTION_FILE_MAX_BYTES, questionChoiceLabel } from "./question-contract.mjs";
 import { QUESTION_CHECKS_PER_TICK, QUESTION_PAGE_MODE, questionId, questionItemOf } from "./question-record.mjs";
+import { scrubRequest } from "./request-fields.mjs";
 import { matchedEventType } from "./trigger-identity.mjs";
 import { isFreshAskRun } from "./triggers.mjs";
 
@@ -179,9 +180,11 @@ export function readReply(text, { phrase } = {}) {
  * The question file a completed run handed over, read only when its signed `askDigest` is in hand: `{ ask?, withdraw }`
  * with the ask's question scrubbed by the job's own secret redactor and the answer scrub, or `{ refused }` naming why
  * nothing is handed over (no file, not a regular file, too large, a digest that does not match, a file outside the
- * contract). Opened `O_NOFOLLOW` and held to what was checked, so a link or a swapped file is never followed.
+ * contract). Opened `O_NOFOLLOW` and held to what was checked, so a link or a swapped file is never followed. Issue #1238:
+ * an ask's request fields are judged again against the job's `forge` (an ask that carries them with no forge refuses the
+ * whole file, as any ask outside the contract does) and scrubbed as the question is (`scrubRequest`).
  */
-export function readQuestionHandoff({ dir, digest, redact = (text) => text, fs = nodeFs } = {}) {
+export function readQuestionHandoff({ dir, digest, redact = (text) => text, forge = null, fs = nodeFs } = {}) {
 	if (typeof dir !== "string" || !/^[a-f0-9]{64}$/.test(digest ?? "")) return { refused: "question-file-unsigned" };
 	const path = join(dir, QUESTION_FILE);
 	let fd;
@@ -202,7 +205,7 @@ export function readQuestionHandoff({ dir, digest, redact = (text) => text, fs =
 		if (fd !== undefined) fs.closeSync(fd);
 	}
 	if (askDigestOf(bytes) !== digest) return { refused: "question-file-mismatch" };
-	const parsed = parseQuestionFile(bytes.toString("utf8"));
+	const parsed = parseQuestionFile(bytes.toString("utf8"), { forge });
 	if (parsed === null) return { refused: "question-file-invalid" };
 	if (!parsed.ask) return { withdraw: parsed.withdraw };
 	const ask = { ...parsed.ask };
@@ -214,6 +217,7 @@ export function readQuestionHandoff({ dir, digest, redact = (text) => text, fs =
 	// Issue #1165: each label is model text, cleaned as the question is. One the cleaning leaves outside the label rule (a
 	// secret's mark made it too long) shows its key instead: the key is what binds, and it is never a secret's text.
 	if (Array.isArray(ask.choices)) ask.choices = ask.choices.map((choice) => ({ key: choice.key, label: questionChoiceLabel(scrubAnswerText(redact(choice.label))) ?? choice.key }));
+	if (ask.request !== undefined) ask.request = scrubRequest(ask.request, { redact, forge, kind: "question" });
 	return { ask, withdraw: parsed.withdraw };
 }
 
@@ -412,6 +416,8 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 					flow: job.flow, key: ask.key, cue: ask.cue, options: ask.options, mode, runId, at: now(),
 					...(Array.isArray(ask.choices) ? { choices: ask.choices } : {}),
 					...(typeof ask.question === "string" ? { text: ask.question } : {}),
+					// Issue #1238: the ask's request fields, scrubbed by readQuestionHandoff; absent clears an earlier ask's.
+					...(ask.request ? { request: ask.request } : {}),
 					...(ask.questionCommentId !== undefined ? { commentId: ask.questionCommentId } : {}),
 					...(Number.isSafeInteger(matched?.index) ? { triggerIndex: matched.index, configDigest: questionConfigDigest({ type: matchedEventType(job), kind: job.kind, flow: job.flow, mode }) } : {}),
 					...(mode === "resume" ? { sessionKey, host } : { continueJob, ...(queue ? { queue } : {}) }),

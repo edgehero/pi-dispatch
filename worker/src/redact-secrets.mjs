@@ -268,6 +268,8 @@ export const NON_SECRET_ENV_KEYS = new Set([
 	"PI_AWAIT_INPUT",
 	// Issue #1165: `1`, never a secret; on openshell it must ride the exec's --env beside PI_AWAIT_INPUT.
 	"PI_QUESTION_CHOICE",
+	// Issue #1238: the job's forge kind, web base and repository, never a secret; on openshell it rides the exec's --env too.
+	"PI_REQUEST_FIELDS",
 	// Approval env holds declared actions and decision identifiers only; human text stays in event.json.
 	"PI_APPROVAL_GATES",
 	"PI_APPROVAL_DECISION",

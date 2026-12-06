@@ -1,0 +1,144 @@
+/**
+ * The worker's half of the request fields (issue #1238): the forge a job's request is judged against, the scrub every
+ * text of a request goes through before it is stored, and the reader of the file a parked approval hands over.
+ *
+ * WHAT IS STORED. A request's fields are model text the agent wrote after reading issue text (CONST-ISSUE-TEXT-IS-DATA),
+ * so every text is scrubbed with the job's own secret redactor (the one the live transcript and the question use,
+ * `prepared.questionRedact`) and the answer scrub, then held to its bound again, and kept in the request's PRIVATE state
+ * (the question record, the approval record), never in the run record, which gains only the priority and four counts.
+ * A link the redactor changed no longer points where the agent meant, so it is held back rather than kept broken; what
+ * was held back is counted (`held`) so the person who decides can be told (#1239).
+ */
+import * as nodeFs from "node:fs";
+import { join } from "node:path";
+import { scrubAnswerText } from "./console-answer.mjs";
+import { askDigestOf, questionChoiceLabel } from "./question-contract.mjs";
+import { REDACTED } from "./redact-secrets.mjs";
+import { APPROVAL_FILE, APPROVAL_FILE_MAX_BYTES, forgeRefKind, parseApprovalFile, REQUEST_CHOICE_LABEL_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_EFFECT_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SUMMARY_MAX, REQUEST_WHY_MAX, requestForge } from "./request-contract.mjs";
+
+/** The web base of each forge's own pages: GitHub's is fixed, the others are the instance the operator configured. */
+const GITHUB_BASE = "https://github.com";
+
+/**
+ * The forge a job's request fields are judged against, `{ kind, base, repo }`, or null where the job serves no forge (a
+ * local job asks nothing) or its instance is not configured. `forgeHosts` is the worker's per-forge instance addresses
+ * (`start.mjs`: GitLab's and Forgejo's `apiUrl`, Azure's `orgUrl`, each the instance's own web base too).
+ */
+export function requestForgeOf(job, forgeHosts = {}) {
+	const kind = job?.kind;
+	const base = kind === "github" ? GITHUB_BASE : forgeHosts?.[kind];
+	if (typeof base !== "string" || typeof job?.repo !== "string") return null;
+	return requestForge({ kind, base: base.trim(), repo: job.repo });
+}
+
+const marks = (text) => (typeof text === "string" ? text.split(REDACTED).length - 1 : 0);
+
+/** A text cut to `max` UTF-16 units, never in the middle of a surrogate pair. */
+function cut(text, max) {
+	if (text.length <= max) return text;
+	const end = /[\ud800-\udbff]/.test(text[max - 1]) ? max - 1 : max;
+	return text.slice(0, end);
+}
+
+/**
+ * A request's fields as the worker stores them: every text scrubbed with `redact` and the answer scrub and held to its
+ * bound, each block with the `kind` its ref names on `forge`, and `held`, what the scrub replaced or held back
+ * (`secrets`, the redactor's marks it added; `links` and `blocks`, entries held back because the redactor changed the
+ * address or the ref). `held` is present only when something was. `kind` is "question" or "approval".
+ */
+export function scrubRequest(request, { redact = (text) => text, forge = null, kind = "question" } = {}) {
+	if (request === null || typeof request !== "object" || Array.isArray(request)) return null;
+	let secrets = 0;
+	const clean = (text, max) => {
+		const scrubbed = scrubAnswerText(redact(text));
+		secrets += Math.max(0, marks(scrubbed) - marks(text));
+		return cut(scrubbed, max);
+	};
+	const changed = (text) => {
+		const scrubbed = redact(text);
+		if (scrubbed === text) return false;
+		secrets += Math.max(0, marks(scrubbed) - marks(text));
+		return true;
+	};
+	const out = {};
+	const held = { links: 0, blocks: 0 };
+	if (request.priority !== undefined) out.priority = request.priority;
+	if (Array.isArray(request.blocks)) {
+		const blocks = [];
+		for (const block of request.blocks) {
+			if (changed(block.ref)) {
+				held.blocks += 1;
+				continue;
+			}
+			blocks.push({ ref: block.ref, why: clean(block.why, REQUEST_WHY_MAX), kind: forgeRefKind(block.ref, forge) });
+		}
+		if (blocks.length > 0) out.blocks = blocks;
+	}
+	if (kind === "approval" && Array.isArray(request.choices)) {
+		// A label the scrub leaves outside the label rule shows its key, as a question's does (#1165): the key is what binds.
+		out.choices = request.choices.map((choice) => ({ key: choice.key, label: questionChoiceLabel(clean(choice.label, REQUEST_CHOICE_LABEL_MAX)) ?? choice.key, ...(choice.effect !== undefined ? { effect: clean(choice.effect, REQUEST_EFFECT_MAX) } : {}) }));
+	}
+	if (kind !== "approval" && request.effects && typeof request.effects === "object") out.effects = Object.fromEntries(Object.entries(request.effects).map(([key, effect]) => [key, clean(effect, REQUEST_EFFECT_MAX)]));
+	if (request.recommendation) {
+		const r = request.recommendation;
+		out.recommendation = { choice: r.choice, sure: r.sure, why: clean(r.why, REQUEST_RECOMMENDATION_WHY_MAX), ...(r.change !== undefined ? { change: clean(r.change, REQUEST_RECOMMENDATION_CHANGE_MAX) } : {}) };
+	}
+	if (Array.isArray(request.details)) out.details = request.details.map((d) => ({ title: clean(d.title, REQUEST_DETAIL_TITLE_MAX), body: clean(d.body, REQUEST_DETAIL_BODY_MAX) }));
+	if (Array.isArray(request.links)) {
+		const links = [];
+		for (const link of request.links) {
+			if (changed(link.url)) {
+				held.links += 1;
+				continue;
+			}
+			links.push({ label: clean(link.label, REQUEST_LINK_LABEL_MAX), url: new URL(link.url).href });
+		}
+		if (links.length > 0) out.links = links;
+	}
+	const anyHeld = secrets > 0 || held.links > 0 || held.blocks > 0;
+	if (anyHeld) out.held = { secrets, links: held.links, ...(held.blocks > 0 ? { blocks: held.blocks } : {}) };
+	return out;
+}
+
+/** An approval's summary as the worker stores it: scrubbed, held to its bound, null when nothing is left. */
+export function scrubSummary(summary, { redact = (text) => text } = {}) {
+	if (typeof summary !== "string") return null;
+	const scrubbed = cut(scrubAnswerText(redact(summary)), REQUEST_SUMMARY_MAX);
+	return scrubbed.trim() === "" ? null : scrubbed;
+}
+
+/**
+ * The file a parked approval handed over (issue #1238), read only when its signed `approvalDigest` is in hand:
+ * `{ summary, request? }` scrubbed, or `{ refused }` naming why nothing is handed over (no file, not a regular file, too
+ * large, a digest that does not match, a file outside the contract, a file of another call). Opened `O_NOFOLLOW` and
+ * held to what was checked, as the question file is (`readQuestionHandoff`).
+ */
+export function readApprovalHandoff({ dir, digest, approval, forge = null, redact = (text) => text, fs = nodeFs } = {}) {
+	if (typeof dir !== "string" || !/^[a-f0-9]{64}$/.test(digest ?? "")) return { refused: "approval-file-unsigned" };
+	const path = join(dir, APPROVAL_FILE);
+	let fd;
+	let bytes;
+	try {
+		const before = fs.lstatSync(path);
+		if (!before.isFile() || before.isSymbolicLink() || before.size > APPROVAL_FILE_MAX_BYTES) return { refused: "approval-file-invalid" };
+		fd = fs.openSync(path, nodeFs.constants.O_RDONLY | (nodeFs.constants.O_NOFOLLOW ?? 0));
+		const at = fs.fstatSync(fd);
+		if (!at.isFile() || at.dev !== before.dev || at.ino !== before.ino || at.size > APPROVAL_FILE_MAX_BYTES) return { refused: "approval-file-invalid" };
+		const buffer = Buffer.alloc(at.size + 1);
+		const n = fs.readSync(fd, buffer, 0, buffer.length, 0);
+		if (n > at.size) return { refused: "approval-file-invalid" };
+		bytes = buffer.subarray(0, n);
+	} catch (error) {
+		return { refused: error?.code === "ENOENT" ? "approval-file-missing" : "approval-file-unreadable" };
+	} finally {
+		if (fd !== undefined) fs.closeSync(fd);
+	}
+	if (askDigestOf(bytes) !== digest) return { refused: "approval-file-mismatch" };
+	const parsed = parseApprovalFile(bytes.toString("utf8"), { forge });
+	if (parsed === null) return { refused: "approval-file-invalid" };
+	// The file names the call it belongs to; one of another call (or another action) hands over nothing.
+	if (parsed.action !== approval?.action || parsed.toolCallId !== approval?.toolCallId) return { refused: "approval-file-other-call" };
+	const summary = scrubSummary(parsed.summary, { redact });
+	const request = parsed.request ? scrubRequest(parsed.request, { redact, forge, kind: "approval" }) : null;
+	return { ...(summary !== null ? { summary } : {}), ...(request ? { request } : {}) };
+}

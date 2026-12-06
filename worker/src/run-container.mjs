@@ -11,6 +11,7 @@ import { configError } from "./config.mjs";
 import { DEFAULT_EGRESS_PROXY, boundedSpawn, createJobNetwork, detachProxy, egressEnv, networkNameFor, removeJobNetwork } from "./egress.mjs";
 import { REATTACH_STEP_MS, detachStayed, grantOnAttach, grantText, grantsHoldAt, reattachProxy, removeGrantsOf } from "./endpoint-grants.mjs";
 import { buildContainerEnvAndSource } from "./env-allowlist.mjs";
+import { requestForgeOf } from "./request-fields.mjs";
 import { authenticExitLines, providerMessageOf } from "./run-history.mjs";
 import { extensionsNotHere, leavesOut, leftOutOf, rebuildLoaded } from "./loaded-record.mjs";
 import { withCanaryPath } from "./package-canary.mjs";
@@ -548,6 +549,9 @@ export function makeRunContainer({
 				return null;
 			}
 		})();
+		// Issue #1238: the forge a request's fields are judged against, the same one the processor judges the handed-over
+		// files by (`prepared.requestForge`, below), so the runner and the worker hold the agent to one forge.
+		const requestForge = requestForgeOf(job, forgeHosts);
 		// Issue #998: `mainCredentialSource` is where the main model's credential came from, as the builder wrote it, for the
 		// run record: it rides on every answer of a container that was spawned (below), never on one stopped before.
 		const { env, mainCredentialSource } = beforeSpawn(() => buildContainerEnvAndSource({
@@ -605,6 +609,8 @@ export function makeRunContainer({
 			// Issue #917: a trigger without run.resume asks in fresh mode, which needs only the session folder its question file
 			// goes in (staged above for every such job), never a transcript.
 			awaitInput: job.awaitInput === true && prepared.session ? true : freshAsk && transcriptDir ? "fresh" : undefined,
+			// Issue #1238: the forge a request's fields are judged against (PI_REQUEST_FIELDS, written beside awaitInput only).
+			requestForge,
 			approvalGates: job.gates ?? null,
 			approvalDecision: job.approvalDecision ?? null,
 			// Issue #644: whether the runner offers `report_progress`, off `job` like awaitInput (env-allowlist.mjs maps it to
@@ -889,6 +895,8 @@ export function makeRunContainer({
 		// redactor available even when live streaming is disabled: token shapes alone miss forwarded values.
 		try { Object.defineProperty(prepared, "questionRedact", { value: redact, configurable: true }); }
 		catch { log("question_redactor_unavailable", {}); }
+		try { Object.defineProperty(prepared, "requestForge", { value: requestForge, configurable: true }); }
+		catch { log("request_forge_unavailable", {}); }
 		if (job.watch) Object.defineProperty(prepared, "watchRedact", { value: redact, configurable: true });
 		// Issue #645: a container whose unpause failed UNPAUSE_TRIES times never runs again, and the worker would wait on it
 		// for the whole job timeout. It is killed (SIGKILL reaches a frozen container: the runtime thaws it to deliver it),
@@ -1378,6 +1386,7 @@ export function makeRunContainer({
 				let questionRefDigest = null;
 				// Issue #917: the question file's digest, off a signed completed line only; the processor reads the file with it.
 				let askDigest = null;
+				let approvalDigest = null;
 				// Issue #789: a workflow step's wait file digest, off a verified line only, as the question's is.
 				let waitDigest = null;
 				// Issue #501 (PR #542's review, round 3): the decisive exit line's own `code` (decisiveExitLine), which the
@@ -1413,7 +1422,7 @@ export function makeRunContainer({
 					// predates the field returns no such key, and `undefined` would then reach the record's
 					// shape where every other absence is spelled `null`.
 					// `exitReason` defaults the same way, for the same reason.
-					({ canaryLoad = null, loaded: lineLoaded = null, turns, tokens, session, usage, context = null, exitReason = null, exitLineCode = null, exitWhy = null, exitCostRefusal = null, modelRoles = null, providerFailure = null, providerMessage = null, toolsStarted = null, replaySafe = null, exitAuth: exitAuthResult = null, resources = null, exitOomKilled = false, recovery = null, steer: steerCounts = null, approval = null, answerDraftDigest = null, questionRefDigest = null, askDigest = null, waitDigest = null } = await sink.close());
+					({ canaryLoad = null, loaded: lineLoaded = null, turns, tokens, session, usage, context = null, exitReason = null, exitLineCode = null, exitWhy = null, exitCostRefusal = null, modelRoles = null, providerFailure = null, providerMessage = null, toolsStarted = null, replaySafe = null, exitAuth: exitAuthResult = null, resources = null, exitOomKilled = false, recovery = null, steer: steerCounts = null, approval = null, answerDraftDigest = null, questionRefDigest = null, askDigest = null, approvalDigest = null, waitDigest = null } = await sink.close());
 				} catch {
 					turns = null;
 					tokens = null;
@@ -1423,6 +1432,7 @@ export function makeRunContainer({
 					exitReason = null;
 					approval = null;
 					askDigest = null;
+					approvalDigest = null;
 					waitDigest = null;
 					exitLineCode = null;
 					exitWhy = null;
@@ -1452,6 +1462,7 @@ export function makeRunContainer({
 					exitReason = null;
 					approval = null;
 					askDigest = null;
+					approvalDigest = null;
 					waitDigest = null;
 					exitLineCode = null;
 					exitWhy = null;
@@ -1476,6 +1487,9 @@ export function makeRunContainer({
 				// so a line from a runner the worker did not arm, or an unsigned one, hands over nothing. The file is read by the
 				// processor once a copying venue has brought the session folder back (question-runtime.mjs readQuestionHandoff).
 				const asked = job.awaitInput === true && code === 0 && exitKey !== null && exitAuthResult === "verified" && /^[a-f0-9]{64}$/.test(askDigest ?? "") ? { askDigest } : {};
+				// Issue #1238: a parked approval's file digest, on the same terms: a verified completed `awaiting-approval` line
+				// of a job that declared gates. The processor reads the file with the approval it parked on.
+				const approved = Array.isArray(job.gates) && job.gates.length > 0 && code === 0 && exitReason === "awaiting-approval" && exitKey !== null && exitAuthResult === "verified" && /^[a-f0-9]{64}$/.test(approvalDigest ?? "") ? { approvalDigest } : {};
 				const waited = job.workflowStep && exitKey !== null && exitAuthResult === "verified" && /^[a-f0-9]{64}$/.test(waitDigest ?? "") ? { waitDigest } : {};
 				// `exitWhy` only when the line named one, so every other run resolves the object it always did, and its numbers
 				// (`exitCostRefusal`, issue #985) the same.
@@ -1513,7 +1527,7 @@ export function makeRunContainer({
 				// resolves the object it always did, and the processor's image-only value stands.
 				const loadedShown = lineLoaded !== null || leavesOut(loadedKnown.leftOut) ? { loaded: rebuildLoaded(lineLoaded, loadedKnown) } : {};
 				const liveShown = { ...(liveSkipped !== null ? { liveSkipped } : {}), ...(canaryLoad !== null ? { canaryLoad } : {}), ...loadedShown };
-				resolve(aborted ? { code: code ?? 137, aborted: true, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...why, ...used, ...auth, ...ranProgress, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered, ...killed } : { code: code ?? 1, aborted: false, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...asked, ...waited, ...why, ...used, ...auth, ...ranProgress, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered });
+				resolve(aborted ? { code: code ?? 137, aborted: true, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...why, ...used, ...auth, ...ranProgress, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered, ...killed } : { code: code ?? 1, aborted: false, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...asked, ...approved, ...waited, ...why, ...used, ...auth, ...ranProgress, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered });
 			});
 		});
 

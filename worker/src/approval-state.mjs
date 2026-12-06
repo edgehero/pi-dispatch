@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import { ANSWER_TEXT_MAX_BYTES, scrubAnswerText } from "./console-answer.mjs";
 import { FORGE_JOB_RETENTION_MS } from "./retention.mjs";
+import { REQUEST_APPROVAL_CHOICES_MAX, REQUEST_APPROVAL_OWN, REQUEST_CHOICE_KEY_RE, REQUEST_CHOICE_LABEL_MAX, REQUEST_EFFECT_MAX, REQUEST_SUMMARY_MAX } from "./request-contract.mjs";
 
 /**
  * How long a finished or cancelled request is kept, in MILLISECONDS (the `PEXPIRE` below, and the expiry comment's NX
@@ -46,7 +47,40 @@ function normalized(request) {
 		out.resumeJob = request.resumeJob;
 	}
 	if (Buffer.byteLength(JSON.stringify(out)) > 128 * 1024) return null;
+	// Issue #1238: the request's PRIVATE copy of its summary and its request fields, scrubbed by the worker that parked it
+	// (request-fields.mjs readApprovalHandoff), kept beside the identity and bound to it, each to its own bound so the
+	// identity's stays what it was. No version: every reader of this store refuses a version above 1 (state-invalid, with
+	// no newer path), and each keeps a field it does not know as it is (the scripts re-encode the whole record).
+	if (request.summary !== undefined) {
+		if (typeof request.summary !== "string" || request.summary.length > REQUEST_SUMMARY_MAX) return null;
+		out.summary = request.summary;
+	}
+	if (request.request !== undefined) {
+		if (!request.request || typeof request.request !== "object" || Array.isArray(request.request) || Buffer.byteLength(JSON.stringify(request.request)) > APPROVAL_REQUEST_MAX_BYTES) return null;
+		out.request = request.request;
+	}
 	return out;
+}
+
+/** Issue #1238: the most bytes a request's fields take in its record, as JSON (the question record's bound). */
+export const APPROVAL_REQUEST_MAX_BYTES = 192 * 1024;
+
+/**
+ * Issue #1238: a request's named choices beside Approve and Decline, `[{ key, label, effect? }]`, held to the request
+ * contract's rule once more (a key of its shape, never approve or decline, a label of one line), or null for a request
+ * without any. An operator's read only (the approval form's buttons on Parked and the run page), never a viewer's, an
+ * agent's or a log's: the labels and effects are model text.
+ */
+export function approvalChoicesOf(request) {
+	const listed = request?.request?.choices;
+	if (!Array.isArray(listed) || listed.length === 0) return null;
+	const out = [];
+	for (const choice of listed.slice(0, REQUEST_APPROVAL_CHOICES_MAX)) {
+		if (!choice || typeof choice.key !== "string" || !REQUEST_CHOICE_KEY_RE.test(choice.key) || REQUEST_APPROVAL_OWN.includes(choice.key) || out.some((c) => c.key === choice.key)) continue;
+		const label = typeof choice.label === "string" && choice.label.trim() !== "" && choice.label.length <= REQUEST_CHOICE_LABEL_MAX ? choice.label : choice.key;
+		out.push({ key: choice.key, label, ...(typeof choice.effect === "string" && choice.effect.length <= REQUEST_EFFECT_MAX ? { effect: choice.effect } : {}) });
+	}
+	return out.length > 0 ? out : null;
 }
 
 const PUBLISH = `local prior = redis.call('GET', KEYS[1])
@@ -150,9 +184,12 @@ export function makeApprovalStore({ redis, now = () => Date.now() } = {}) {
 			const id = await redis.get(target);
 			return id === null ? { ok: true, request: null } : read(id);
 		}),
-		decide: ({ requestId, decisionId, decision, actor, text = "" } = {}) => {
+		// Issue #1238: `choice`, a named choice the request offered, rides only a `question` decision: it grants nothing, and
+		// its key is what the console and the record name it by.
+		decide: ({ requestId, decisionId, decision, actor, text = "", choice } = {}) => {
 			if (!ID.test(decisionId ?? "") || !["approved", "declined", "question"].includes(decision) || !["forge", "operator", "panel"].includes(actor?.kind) || !word(actor?.id, 200) || typeof text !== "string" || Buffer.byteLength(text) > ANSWER_TEXT_MAX_BYTES || (typeof text.isWellFormed === "function" && !text.isWellFormed())) return Promise.resolve({ refused: "decision-invalid" });
-			return move("decide", requestId, decisionId, { decisionId, decision, actor: { kind: actor.kind, id: actor.id }, text: scrubAnswerText(text) });
+			if (choice !== undefined && (decision !== "question" || typeof choice !== "string" || !REQUEST_CHOICE_KEY_RE.test(choice))) return Promise.resolve({ refused: "decision-invalid" });
+			return move("decide", requestId, decisionId, { decisionId, decision, actor: { kind: actor.kind, id: actor.id }, text: scrubAnswerText(text), ...(choice !== undefined ? { choice } : {}) });
 		},
 		claim: ({ requestId, jobId } = {}) => ID.test(jobId ?? "") ? move("claim", requestId, jobId) : Promise.resolve({ refused: "job-invalid" }),
 		finish: ({ requestId, jobId } = {}) => ID.test(jobId ?? "") ? move("finish", requestId, jobId) : Promise.resolve({ refused: "job-invalid" }),

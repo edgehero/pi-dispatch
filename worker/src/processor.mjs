@@ -50,8 +50,10 @@ import { githubFailureFields } from "./octokit-log.mjs";
 // without the job path. Re-exported below under the names they always had here.
 import { QUESTION_COMMENTS, questionOpenComment } from "./comment-tables.mjs";
 import { askModeOf, isAnswerCandidate, readQuestionHandoff } from "./question-runtime.mjs";
+import { readApprovalHandoff } from "./request-fields.mjs";
+import { requestCounts } from "./request-contract.mjs";
 import { lifecycleJobFields } from "./lifecycle-feed.mjs";
-import { MODEL_AGENTS_INVALID_COMMENT, APPROVAL_COMMENTS, APPROVAL_PARK_NEWER_COMMENT, BRANCH_PROTECTION_UNREADABLE, BUNDLE_COMMENTS, ENVELOPE_MISMATCH_COMMENTS, HELD_TAKEN_COMMENT, JOB_USER_COMMENTS, MODEL_NOT_ALLOWED_COMMENTS, MODEL_UNKNOWN_COMMENT, modelUnknownComment, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, OVERLAY_REFUSED_COMMENT, PARKED_COMMENT, PARKED_COMMENT_PR, PODMAN_CONF_COMMENTS, RECOVERY_COMMENTS, REFUSAL_COMMENTS, TERMINAL_COMMENTS, VENUE_BUNDLE_REFUSED_COMMENT, VENUE_REFUSED_COMMENT, parkedComment } from "./comment-tables.mjs";
+import { MODEL_AGENTS_INVALID_COMMENT, APPROVAL_CHOICE_COMMENT, APPROVAL_COMMENTS, APPROVAL_PARK_NEWER_COMMENT, BRANCH_PROTECTION_UNREADABLE, BUNDLE_COMMENTS, ENVELOPE_MISMATCH_COMMENTS, HELD_TAKEN_COMMENT, JOB_USER_COMMENTS, MODEL_NOT_ALLOWED_COMMENTS, MODEL_UNKNOWN_COMMENT, modelUnknownComment, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, OVERLAY_REFUSED_COMMENT, PARKED_COMMENT, PARKED_COMMENT_PR, PODMAN_CONF_COMMENTS, RECOVERY_COMMENTS, REFUSAL_COMMENTS, TERMINAL_COMMENTS, VENUE_BUNDLE_REFUSED_COMMENT, VENUE_REFUSED_COMMENT, parkedComment } from "./comment-tables.mjs";
 
 /**
  * The forge comment's reason for each observation a floor refusal missed (issues #278 and #345), keyed like
@@ -3033,7 +3035,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		if (privateGrant.length > 0) privateFacts.value = { ids: privateGrant.map((e) => e.id), basis: egress?.proxy ? "proxy" : "unenforced" };
 		if (notional.size > 0) notionalFacts.value = [...notional].sort();
 		containerAsked = true;
-		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, exitReason, approval: approvalMetadata = null, askDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => runContainer({ job: containerJob, token, prepared, checkSecretFilesPlacement: () => checkSecretFilesPlacement(job, { prepared }), secrets, ...(mainDeclared !== null ? { mainCredential: mainDeclared } : {}), ...(roleDeclared !== null ? { secondaryCredential: roleDeclared } : {}), ...(Object.keys(secretFiles).length > 0 ? { secretFiles } : {}), ...(subscriptionAuth.length ? { subscriptionAuth } : {}), ...(bundleKeys !== null ? { bundleKeys } : {}), user: jobUser?.user ?? null, home: jobUser?.home ?? null, relabel: jobUser?.relabel === true, ...(modelEndpoints?.endpoints?.length > 0 ? { modelEndpoints } : {}), ...(privateGrant.length > 0 ? { privateEndpoints: privateGrant } : {}), ...(exitAuth ? { exitAuth: true } : {}), ...(transcriptStderr ? { transcriptStderr: true } : {}), ...(steerStdin ? { steerStdin: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(Number.isSafeInteger(jobUser?.hostCpus) ? { hostCpus: jobUser.hostCpus } : {}), ...(Number.isSafeInteger(cpuBudgetCenti) ? { cpuBudgetCenti } : {}), ...(Array.isArray(jobUser?.unenforced) && jobUser.unenforced.length > 0 ? { unenforced: jobUser.unenforced } : {}), ...(checkpointArgs !== null ? { recover: true, recovering: isRecovery, checkpoint: checkpointArgs } : {}), ...(activityWatch !== null ? { activityWatch, onActivityArmed: deps.onActivityArmed ?? null, requestStop: deps.requestStop ?? null, noteActivity: deps.noteActivity ?? null, ...(credentialRefresh !== null ? { credentialRefresh } : {}) } : {}), ...(timeLimit !== null ? { timeLimit } : {}) }), credentialFacts);
+		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => runContainer({ job: containerJob, token, prepared, checkSecretFilesPlacement: () => checkSecretFilesPlacement(job, { prepared }), secrets, ...(mainDeclared !== null ? { mainCredential: mainDeclared } : {}), ...(roleDeclared !== null ? { secondaryCredential: roleDeclared } : {}), ...(Object.keys(secretFiles).length > 0 ? { secretFiles } : {}), ...(subscriptionAuth.length ? { subscriptionAuth } : {}), ...(bundleKeys !== null ? { bundleKeys } : {}), user: jobUser?.user ?? null, home: jobUser?.home ?? null, relabel: jobUser?.relabel === true, ...(modelEndpoints?.endpoints?.length > 0 ? { modelEndpoints } : {}), ...(privateGrant.length > 0 ? { privateEndpoints: privateGrant } : {}), ...(exitAuth ? { exitAuth: true } : {}), ...(transcriptStderr ? { transcriptStderr: true } : {}), ...(steerStdin ? { steerStdin: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(Number.isSafeInteger(jobUser?.hostCpus) ? { hostCpus: jobUser.hostCpus } : {}), ...(Number.isSafeInteger(cpuBudgetCenti) ? { cpuBudgetCenti } : {}), ...(Array.isArray(jobUser?.unenforced) && jobUser.unenforced.length > 0 ? { unenforced: jobUser.unenforced } : {}), ...(checkpointArgs !== null ? { recover: true, recovering: isRecovery, checkpoint: checkpointArgs } : {}), ...(activityWatch !== null ? { activityWatch, onActivityArmed: deps.onActivityArmed ?? null, requestStop: deps.requestStop ?? null, noteActivity: deps.noteActivity ?? null, ...(credentialRefresh !== null ? { credentialRefresh } : {}) } : {}), ...(timeLimit !== null ? { timeLimit } : {}) }), credentialFacts);
 		const answeredPark = prepared.session?.parkedSource;
 		// A phrase-prefixed comment uses ordinary routing, but resuming this exact parked transcript still
 		// answers its question. A held receipt also identifies an answer whose legacy source cannot be proved.
@@ -3378,11 +3380,24 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 					if (!ended.ok) return { outcome: "policy", reason: "approval-finish-unavailable", exitCode: code, turns, tokens, budgetReserved: true, session: mergeSession(prepared, session, promoted) };
 				}
 				let approvalFacts = null;
+				// Issue #1238: what the person who decides reads beside the request, its priority and the counts the run record
+				// keeps (`requestCounts`), from whichever request this run parked with. Null for a request without fields.
+				let requestFacts = null;
+				// Whether the parked approval offers named choices, so its comment says how to name one.
+				let approvalChoices = false;
 				if (approvalParked) {
+					// The approval's private copy of its summary and request fields, read only off the signed digest a verified
+					// completed line carried (run-container.mjs `approved`). A runner that wrote none parks as before; a file that
+					// does not hold parks as before too, said in the log, since the paid run is done and the request is still real.
+					const handed = typeof approvalDigest === "string" ? readApprovalHandoff({ dir: prepared.session?.hostDir ?? prepared.live?.hostDir ?? join(prepared.jobDir, "session"), digest: approvalDigest, approval: approvalMetadata, forge: prepared.requestForge ?? null, redact: typeof prepared.questionRedact === "function" ? prepared.questionRedact : undefined }) : null;
+					if (handed?.refused && handed.refused !== "approval-file-missing") log("approval_request_unread", { why: handed.refused });
+					const approvalHanded = handed && !handed.refused ? handed : null;
+					if (approvalHanded?.request) requestFacts = requestCounts(approvalHanded.request);
+					approvalChoices = Array.isArray(approvalHanded?.request?.choices) && approvalHanded.request.choices.length > 0;
 					// A failed publication must not re-run a paid container. Keep the saved transcript and name the repair.
 					const fingerprint = promoted?.promoted === true && deps.approvalSessionCheck?.fingerprint ? deps.approvalSessionCheck.fingerprint({ sessionKey: prepared.session.key, ...approvalMetadata }) : null;
 					const approvalSession = fingerprint?.ok ? { ...prepared.session, digest: fingerprint.digest } : prepared.session;
-					const published = promoted?.promoted === true && isParked(job) ? await deps.approvalRuntime.afterPark({ job: { ...job, id: deps.queueJobId ?? sourceRunId }, session: approvalSession, metadata: approvalMetadata, rawJob: deps.rawApprovalJob ?? job }) : { refused: "approval-session-not-saved" };
+					const published = promoted?.promoted === true && isParked(job) ? await deps.approvalRuntime.afterPark({ job: { ...job, id: deps.queueJobId ?? sourceRunId }, session: approvalSession, metadata: approvalMetadata, rawJob: deps.rawApprovalJob ?? job, handed: approvalHanded }) : { refused: "approval-session-not-saved" };
 					if (!published.ok) {
 						// Issue #761: `{ newer: true }`, the live triggers file was written by a newer pi-dispatch, so the declaration
 						// this park would be armed under cannot be judged here. NOT deferred, unlike the free gates: the container has
@@ -3406,10 +3421,12 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// Issue #1165: the answer option the run's verified ask named, which the answer rule reads below (a choice
 				// question takes no draft). Null where no verified file was handed over.
 				let askedOptions = null;
+				let handoffRequest = null;
 				if (job.awaitInput === true && deps.questionRuntime) {
-					const handoff = typeof askDigest === "string" ? readQuestionHandoff({ dir: prepared.session?.hostDir ?? prepared.live?.hostDir ?? join(prepared.jobDir, "session"), digest: askDigest, redact: typeof prepared.questionRedact === "function" ? prepared.questionRedact : undefined }) : null;
+					const handoff = typeof askDigest === "string" ? readQuestionHandoff({ dir: prepared.session?.hostDir ?? prepared.live?.hostDir ?? join(prepared.jobDir, "session"), digest: askDigest, redact: typeof prepared.questionRedact === "function" ? prepared.questionRedact : undefined, forge: prepared.requestForge ?? null }) : null;
 					if (handoff?.refused && handoff.refused !== "question-file-missing") log("question_file_refused", { reason: handoff.refused });
 					askedOptions = typeof handoff?.ask?.options === "string" ? handoff.ask.options : null;
+					handoffRequest = handoff?.ask?.request ? { request: handoff.ask.request, choices: Array.isArray(handoff.ask.choices) ? handoff.ask.choices.length : 0 } : null;
 					const asking = (parked && !approvalParked && promoted?.promoted === true) || freshAsked;
 					questionFacts = await deps.questionRuntime.afterRun({ job, rawJob: deps.rawApprovalJob ?? job, runId: sourceRunId, startedAt: now.getTime(), handoff: handoff?.refused ? null : handoff, parked: asking, verified: exitAuthResult === "verified", sessionKey: prepared.session?.key ?? null, queue: deps.queueName ?? null }).catch(() => ({ question: null, opened: null, superseded: [], withdrawn: [], failed: asking ? "question-state-unavailable" : null }));
 					if (questionFacts.failed && askMode === "resume") {
@@ -3421,6 +3438,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 						return { outcome: "policy", reason: "question-state-unavailable", exitCode: code, turns, tokens, budgetReserved: true, session: mergeSession(prepared, session, promoted), ...(questionFacts.withdrawn.length ? { questionsWithdrawn: questionFacts.withdrawn } : {}) };
 					}
 				}
+				// Issue #1238: the question's request counts, only beside the question this run asked and the record kept.
+				if (!approvalParked && questionFacts?.question && handoffRequest) requestFacts = requestCounts(handoffRequest.request, { choices: handoffRequest.choices });
 				const questionFields = questionFacts ? { ...(questionFacts.question ? { question: questionFacts.question } : {}), ...(questionFacts.withdrawn.length ? { questionsWithdrawn: questionFacts.withdrawn } : {}) } : {};
 				// Fresh mode: the window is released (as a park releases it), and the fixed comment saying how to answer is
 				// posted only when the record OPENED, never on a re-ask of an open one. No forge label: the record is the truth.
@@ -3451,7 +3470,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				}
 				// `taken` "other": a reply that got in between the release and the take already is the resumed job, so the
 				// comment says the run continues there too, never "Reply here" (review round 2).
-				if (parked) await comment(job, approvalParked ? APPROVAL_COMMENTS["awaiting-approval"] : taken?.taken === "here" || taken?.taken === "other" || Number(taken?.resumed) > 0 ? HELD_TAKEN_COMMENT : parkedComment(job.target));
+				if (parked) await comment(job, approvalParked ? (approvalChoices ? APPROVAL_CHOICE_COMMENT : APPROVAL_COMMENTS["awaiting-approval"]) : taken?.taken === "here" || taken?.taken === "other" || Number(taken?.resumed) > 0 ? HELD_TAKEN_COMMENT : parkedComment(job.target));
 				// Issue #1136: the park's `parked` line in the job lifecycle feed, once the park sequence is done, under the queue
 				// job's id (this `job` is its data). The feed never throws.
 				if (parked) deps.lifecycleFeed?.write("parked", { jobId: deps.queueJobId ?? sourceRunId, ...lifecycleJobFields(job) });
@@ -3460,6 +3479,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 					...(parked ? { reason: approvalParked ? "awaiting-approval" : "awaiting-input" } : {}),
 					...(approvalFacts ? { approval: approvalFacts } : {}),
 					...questionFields,
+					...(requestFacts ? { request: requestFacts } : {}),
 					exitCode: code,
 					turns,
 					tokens,

@@ -76,7 +76,7 @@ export async function decideApprovalPickup(job, { store, policy, host = null, re
 	if (job.approvalRequestId !== request.requestId) return { refused: "approval-request-unbound" };
 	const actor = approvalActor(job);
 	if (!actor) return { refused: "approval-author-missing" };
-	return { decide: request, reply: approvalReply(job.trigger.comment.body, { phrase: job.trigger?.matched?.phrase }), actor };
+	return { decide: request, reply: approvalReply(job.trigger.comment.body, { phrase: job.trigger?.matched?.phrase, choices: request.request?.choices ?? null }), actor };
 }
 
 /** checkPolicy(job) returns {ok:true,digest}; enqueueExpiry(request) must use approvalExpiryJobId(request.requestId).
@@ -165,7 +165,9 @@ export function makeApprovalRuntime({ store, checkPolicy, now = () => Date.now()
 				...(request.action === "budget-raise" && request.decision.decision === "approved" ? { budgetCapUsd: job.gateBudgetRaiseUsd } : {}),
 			};
 		},
-		async afterPark({ job, session, metadata, rawJob = job } = {}) {
+		// Issue #1238: `handed` is what the parked run's approval file held, scrubbed (`{ summary?, request? }`), or null for a
+		// runner that wrote none: the request is published without them, exactly as before.
+		async afterPark({ job, session, metadata, rawJob = job, handed = null } = {}) {
 			if (!metadata || !job?.gates?.includes(metadata.action) || typeof metadata.toolCallId !== "string" || !session?.key || typeof job.id !== "string") return { refused: "approval-park-invalid" };
 			if (requireSessionDigest && !/^[a-f0-9]{64}$/.test(session.digest ?? "")) return { refused: "approval-session-unavailable" };
 			const checked = await policy(job);
@@ -187,6 +189,8 @@ export function makeApprovalRuntime({ store, checkPolicy, now = () => Date.now()
 				...(session.digest !== undefined ? { sessionDigest: session.digest } : {}),
 				...(job.gateTimeout !== undefined ? { expiresAt: createdAt + job.gateTimeout * 86400_000 } : {}),
 				resumeJob,
+				...(typeof handed?.summary === "string" ? { summary: handed.summary } : {}),
+				...(handed?.request ? { request: handed.request } : {}),
 			});
 			return out.ok ? { ...out, audit: approvalAudit(out.request) } : failed(out);
 		},
