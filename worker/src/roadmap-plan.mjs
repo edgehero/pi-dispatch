@@ -1,0 +1,296 @@
+/**
+ * The roadmap's one judge (issue #1254, `INT-ROADMAP-CONTRACT`): what a roadmap flow may write in `/outbox/roadmap.json`,
+ * and what of it pi-dispatch applies. The flow decides what matters; this decides what it may change.
+ *
+ * A ROADMAP is four lanes of item references (`roadmap-items.mjs`), each in order: Now (being worked, at most the
+ * project's Now limit), Next, Later and Not planned (each with its reason), with the flow's one-line why per item, its
+ * forecast (a start date and days) and the dependencies it proposes beside the forge's own. Its id is the first 16 hex
+ * digits of sha256 over its canonical JSON (`roadmapId`), so a plan names the roadmap it saw (`basis`) and a roadmap that
+ * moved since refuses it (`plan-stale`).
+ *
+ * THE JUDGE, in order: the text is bounded JSON whose every level holds only its own keys (`unknown-key`); every
+ * reference names an open item of the project, once (`unknown-ref`, `duplicate-ref`); a why is one plain line of at most
+ * `ROADMAP_WHY_MAX` characters; a forecast a date and 1 to 90 days; a dependency an open item, at most 8 an item, none on
+ * itself, and none closing a cycle with the others or the forge's own links (`cycle`); a goals proposal at most 600
+ * characters, never applied. Then `roadmapRefusal`'s ladder: a basis that is not the current roadmap's id is stale, and
+ * a plan within `ROADMAP_MIN_GAP_MS` of the last is too soon. Nothing a flow writes reaches a refusal's words: a refusal
+ * names the field and the rule.
+ *
+ * WHAT APPLIES ALONE (`applyRoadmapPlan`, keep and drive modes): reordering a lane; moving an item between Next and Later
+ * (and back from Not planned), at most `movesPerUpdate` of them an update, the rest clamped where they were; adding a new
+ * item to Later. Moving an item into or out of Now, dropping one into Not planned, and changing the goals become
+ * requests a person (or a council whose mandate holds `roadmap`) settles. An item a person pinned keeps its lane and its
+ * place whatever the plan says. In advise mode nothing applies alone: the whole plan is a proposal a person applies.
+ */
+import { createHash } from "node:crypto";
+import { canonicalJson } from "./priorities.mjs";
+
+export const ROADMAP_VERSION = 1;
+export const ROADMAP_LANES = Object.freeze(["now", "next", "later", "notPlanned"]);
+export const ROADMAP_PLAN_MAX_BYTES = 64 * 1024;
+export const ROADMAP_WHY_MAX = 140;
+export const ROADMAP_GOALS_MAX = 600;
+export const ROADMAP_DEPENDS_MAX = 8;
+export const ROADMAP_FORECAST_DAYS_MAX = 90;
+/** The least time between two applied updates of one project's roadmap. */
+export const ROADMAP_MIN_GAP_MS = 10 * 60 * 1000;
+/** What a keep-mode update may change alone, by default (`settings.alone`). */
+export const ROADMAP_ALONE = Object.freeze(["reorder", "next-later", "add-later"]);
+export const ROADMAP_MODES = Object.freeze(["off", "advise", "keep", "drive"]);
+
+/** The judge's refusals: the plan's own, then the ladder's. */
+export const ROADMAP_PLAN_INVALID = "plan-invalid";
+export const ROADMAP_PLAN_STALE = "plan-stale";
+export const ROADMAP_PLAN_TOO_SOON = "plan-too-soon";
+export const ROADMAP_RULES = Object.freeze(["json", "too-large", "shape", "unknown-key", "missing", "type", "range", "unknown-ref", "duplicate-ref", "cycle", "text"]);
+
+const REASON_REFUSED = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}]/u;
+const HEX16 = /^[0-9a-f]{16}$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const TOP_KEYS = new Set(["version", "basis", "lanes", "why", "forecast", "dependsOn", "goalsProposal"]);
+const LANE_KEYS = new Set(ROADMAP_LANES);
+const DROP_KEYS = new Set(["ref", "why"]);
+const FORECAST_KEYS = new Set(["start", "days"]);
+
+const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const refuse = (field, rule) => ({ ok: false, reason: ROADMAP_PLAN_INVALID, field, rule });
+const oneLine = (text, max) => typeof text === "string" && text.trim() !== "" && text.length <= max && !REASON_REFUSED.test(text);
+
+/** A roadmap's id: the first 16 hex digits of sha256 over its canonical JSON. */
+export function roadmapId(roadmap) {
+	return createHash("sha256").update(canonicalJson(roadmap)).digest("hex").slice(0, 16);
+}
+
+/** An empty roadmap for `project`. */
+export function emptyRoadmap(project) {
+	return { version: ROADMAP_VERSION, project, lanes: { now: [], next: [], later: [], notPlanned: [] }, why: {}, forecast: {}, dependsOn: {} };
+}
+
+/** The lane and position of every reference of a roadmap: `Map(ref -> { lane, index })`. */
+export function positionsOf(roadmap) {
+	const at = new Map();
+	for (const lane of ROADMAP_LANES) {
+		(roadmap?.lanes?.[lane] ?? []).forEach((entry, index) => at.set(lane === "notPlanned" ? entry.ref : entry, { lane, index }));
+	}
+	return at;
+}
+
+/** Whether adding the plan's dependencies to the forge's own links closes a cycle. */
+function hasCycle(edges) {
+	const state = new Map();
+	const visit = (node) => {
+		if (state.get(node) === 1) return true;
+		if (state.get(node) === 2) return false;
+		state.set(node, 1);
+		for (const next of edges.get(node) ?? []) if (visit(next)) return true;
+		state.set(node, 2);
+		return false;
+	};
+	for (const node of edges.keys()) if (visit(node)) return true;
+	return false;
+}
+
+/**
+ * Judge a plan's text against the project's open items: `{ ok: true, plan }` (`plan` canonical: `{ basis, roadmap,
+ * goalsProposal }`, its roadmap holding every reference the plan placed, in order) or `{ ok: false, reason, field, rule }`.
+ * `items` are the project's open items (`readRoadmapItems`' `items`, whose `blockedBy` are the forge's own links).
+ */
+export function parseRoadmapPlan(text, { project, items, current = null }) {
+	if (typeof text !== "string") return refuse("plan", "type");
+	if (Buffer.byteLength(text, "utf8") > ROADMAP_PLAN_MAX_BYTES) return refuse("plan", "too-large");
+	let raw;
+	try {
+		raw = JSON.parse(text);
+	} catch {
+		return refuse("plan", "json");
+	}
+	if (!plain(raw)) return refuse("plan", "shape");
+	if (Object.keys(raw).some((k) => !TOP_KEYS.has(k))) return refuse("plan", "unknown-key");
+	if (raw.version !== ROADMAP_VERSION) return refuse("version", raw.version === undefined ? "missing" : "range");
+	if (raw.basis !== null && !(typeof raw.basis === "string" && HEX16.test(raw.basis))) return refuse("basis", raw.basis === undefined ? "missing" : "type");
+	if (!plain(raw.lanes)) return refuse("lanes", raw.lanes === undefined ? "missing" : "shape");
+	if (Object.keys(raw.lanes).some((k) => !LANE_KEYS.has(k))) return refuse("lanes", "unknown-key");
+	const open = new Set((Array.isArray(items) ? items : []).map((i) => i.ref));
+	const placed = new Set();
+	const roadmap = emptyRoadmap(project);
+	for (const lane of ROADMAP_LANES) {
+		const list = raw.lanes[lane] ?? [];
+		if (!Array.isArray(list)) return refuse(`lanes.${lane}`, "type");
+		for (const entry of list) {
+			const ref = lane === "notPlanned" ? entry?.ref : entry;
+			if (lane === "notPlanned") {
+				if (!plain(entry)) return refuse("lanes.notPlanned", "shape");
+				if (Object.keys(entry).some((k) => !DROP_KEYS.has(k))) return refuse("lanes.notPlanned", "unknown-key");
+				if (!oneLine(entry.why, ROADMAP_WHY_MAX)) return refuse("lanes.notPlanned.why", "text");
+			}
+			if (typeof ref !== "string") return refuse(`lanes.${lane}`, "type");
+			if (!open.has(ref)) return refuse(`lanes.${lane}`, "unknown-ref");
+			if (placed.has(ref)) return refuse(`lanes.${lane}`, "duplicate-ref");
+			placed.add(ref);
+			roadmap.lanes[lane].push(lane === "notPlanned" ? { ref, why: entry.why } : ref);
+		}
+	}
+	for (const [field, max] of [["why", ROADMAP_WHY_MAX]]) {
+		const map = raw[field] ?? {};
+		if (!plain(map)) return refuse(field, "type");
+		for (const [ref, value] of Object.entries(map)) {
+			if (!placed.has(ref)) return refuse(field, "unknown-ref");
+			if (!oneLine(value, max)) return refuse(field, "text");
+			roadmap.why[ref] = value;
+		}
+	}
+	const forecast = raw.forecast ?? {};
+	if (!plain(forecast)) return refuse("forecast", "type");
+	for (const [ref, value] of Object.entries(forecast)) {
+		if (!placed.has(ref)) return refuse("forecast", "unknown-ref");
+		if (!plain(value) || Object.keys(value).some((k) => !FORECAST_KEYS.has(k))) return refuse("forecast", "unknown-key");
+		if (typeof value.start !== "string" || !DATE.test(value.start) || Number.isNaN(Date.parse(`${value.start}T00:00:00Z`))) return refuse("forecast.start", "type");
+		if (!Number.isSafeInteger(value.days) || value.days < 1 || value.days > ROADMAP_FORECAST_DAYS_MAX) return refuse("forecast.days", "range");
+		roadmap.forecast[ref] = { start: value.start, days: value.days };
+	}
+	const depends = raw.dependsOn ?? {};
+	if (!plain(depends)) return refuse("dependsOn", "type");
+	const edges = new Map();
+	for (const item of Array.isArray(items) ? items : []) edges.set(item.ref, [...(item.blockedBy ?? []).filter((r) => open.has(r))]);
+	for (const [ref, list] of Object.entries(depends)) {
+		if (!placed.has(ref)) return refuse("dependsOn", "unknown-ref");
+		if (!Array.isArray(list) || list.length > ROADMAP_DEPENDS_MAX) return refuse("dependsOn", "range");
+		const seen = new Set();
+		for (const on of list) {
+			if (typeof on !== "string" || !open.has(on) || on === ref) return refuse("dependsOn", "unknown-ref");
+			if (seen.has(on)) return refuse("dependsOn", "duplicate-ref");
+			seen.add(on);
+		}
+		roadmap.dependsOn[ref] = [...list];
+		edges.set(ref, [...new Set([...(edges.get(ref) ?? []), ...list])]);
+	}
+	// The stored dependencies the update does not replace stay (`applyRoadmapPlan` keeps them), so they count too.
+	for (const [ref, list] of Object.entries(current?.dependsOn ?? {})) {
+		if (Object.hasOwn(depends, ref) || !open.has(ref) || !Array.isArray(list)) continue;
+		edges.set(ref, [...new Set([...(edges.get(ref) ?? []), ...list.filter((on) => open.has(on))])]);
+	}
+	if (hasCycle(edges)) return refuse("dependsOn", "cycle");
+	let goalsProposal = null;
+	if (raw.goalsProposal !== undefined && raw.goalsProposal !== null) {
+		if (typeof raw.goalsProposal !== "string" || raw.goalsProposal.trim() === "" || raw.goalsProposal.length > ROADMAP_GOALS_MAX || /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}]/u.test(raw.goalsProposal.replace(/\n/g, ""))) return refuse("goalsProposal", "text");
+		goalsProposal = raw.goalsProposal;
+	}
+	return { ok: true, plan: { basis: raw.basis, roadmap, goalsProposal } };
+}
+
+/**
+ * The ladder after a plan parsed: `null` to go on, or `{ ok: false, reason }`. `current` is the stored roadmap (null for
+ * none yet, when the basis must be null too), `lastAt` the epoch ms of the last applied update.
+ */
+export function roadmapRefusal({ plan, current, lastAt = null, now }) {
+	const currentId = current ? roadmapId(current) : null;
+	if (plan.basis !== currentId) return { ok: false, reason: ROADMAP_PLAN_STALE };
+	if (Number.isFinite(lastAt) && now - lastAt < ROADMAP_MIN_GAP_MS) return { ok: false, reason: ROADMAP_PLAN_TOO_SOON };
+	return null;
+}
+
+/**
+ * What a judged plan changes, and what of it applies alone: `{ roadmap, changes, requests, clamped }`. `current` the
+ * stored roadmap (or null), `items` the open items (an item closed since leaves every lane; one the plan does not place
+ * stays where it was, a new one going to the end of Later), `pins` `{ ref: lane }`, `settings` `{ mode, alone,
+ * movesPerUpdate }`. Each change is `{ ref, from, to, kind, outcome }`: kind `reorder`, `next-later`, `add-later`,
+ * `into-now`, `out-of-now` or `drop`; outcome `applied`, `clamped` (past the moves allowed), `pinned`, `request` or, in
+ * advise mode, `proposed`. A goals proposal is one more request. `settings.mode` `person` is a person applying a
+ * proposal: every change applies but a pinned item's, and none is clamped.
+ */
+export function applyRoadmapPlan({ plan, current, items, pins = {}, settings = {} }) {
+	const project = plan.roadmap.project;
+	const base = current ?? emptyRoadmap(project);
+	const open = new Set((Array.isArray(items) ? items : []).map((i) => i.ref));
+	const before = positionsOf(base);
+	const proposed = positionsOf(plan.roadmap);
+	const alone = new Set(Array.isArray(settings.alone) ? settings.alone : ROADMAP_ALONE);
+	const movesMax = Number.isSafeInteger(settings.movesPerUpdate) ? settings.movesPerUpdate : 3;
+	const advise = settings.mode === "advise";
+	// A person applying a proposal (`roadmap-apply`) decides every change; only an item they pinned stays.
+	const person = settings.mode === "person";
+	const changes = [];
+	const requests = [];
+	const finalLane = new Map();
+	let moves = 0;
+	let clamped = false;
+	const kindOf = (from, to) => {
+		if (from === null) return to === "later" ? "add-later" : to === "now" ? "into-now" : to === "notPlanned" ? "drop" : "next-later";
+		if (to === "now") return "into-now";
+		if (from === "now") return "out-of-now";
+		if (to === "notPlanned") return "drop";
+		return "next-later";
+	};
+	for (const ref of open) {
+		const was = before.get(ref)?.lane ?? null;
+		const want = proposed.get(ref)?.lane ?? null;
+		if (want === null || want === was) {
+			// A pinned item stays in its pin's lane, also when it comes back after a read that missed it.
+			finalLane.set(ref, Object.hasOwn(pins, ref) ? pins[ref] : (was ?? "later"));
+			continue;
+		}
+		const kind = kindOf(was, want);
+		const change = { ref, from: was, to: want, kind };
+		if (Object.hasOwn(pins, ref)) {
+			changes.push({ ...change, outcome: "pinned" });
+			finalLane.set(ref, pins[ref]);
+		} else if (advise) {
+			changes.push({ ...change, outcome: "proposed" });
+			finalLane.set(ref, was ?? "later");
+		} else if (person) {
+			changes.push({ ...change, outcome: "applied" });
+			finalLane.set(ref, want);
+		} else if (["into-now", "out-of-now", "drop"].includes(kind) || !alone.has(kind)) {
+			changes.push({ ...change, outcome: "request" });
+			requests.push({ kind, ref, from: was, to: want });
+			finalLane.set(ref, was ?? "later");
+		} else if (kind === "next-later" && moves >= movesMax) {
+			changes.push({ ...change, outcome: "clamped" });
+			clamped = true;
+			finalLane.set(ref, was ?? "later");
+		} else {
+			if (kind === "next-later") moves += 1;
+			changes.push({ ...change, outcome: "applied" });
+			finalLane.set(ref, want);
+		}
+	}
+	if (plan.goalsProposal !== null) requests.push({ kind: "goals", text: plan.goalsProposal });
+	// Each lane's order: the plan's order for the items it placed there, then the items kept there in their old order; a
+	// pinned item keeps its old place. A reorder is applied where the mode lets a reorder apply alone.
+	const reorder = person || (!advise && alone.has("reorder"));
+	const roadmap = emptyRoadmap(project);
+	for (const lane of ROADMAP_LANES) {
+		const members = [...finalLane].filter(([, l]) => l === lane).map(([ref]) => ref);
+		const pinnedHere = members.filter((ref) => Object.hasOwn(pins, ref) && pins[ref] === lane);
+		const free = members.filter((ref) => !pinnedHere.includes(ref));
+		const key = (ref) => {
+			const p = proposed.get(ref);
+			const b = before.get(ref);
+			if (reorder && p?.lane === lane) return [0, p.index];
+			if (b?.lane === lane) return [1, b.index];
+			return [2, p?.index ?? 0];
+		};
+		free.sort((a, b) => { const ka = key(a); const kb = key(b); return ka[0] - kb[0] || ka[1] - kb[1]; });
+		const order = [...free];
+		// A pinned item keeps its place among the items that were before it in this lane and still are; a new item, which
+		// joins the end, never jumps ahead of it.
+		const oldLane = (base.lanes[lane] ?? []).map((e) => (lane === "notPlanned" ? e.ref : e));
+		for (const ref of pinnedHere.sort((a, b) => (before.get(a)?.index ?? 0) - (before.get(b)?.index ?? 0))) {
+			const ahead = before.get(ref)?.lane === lane ? oldLane.slice(0, before.get(ref).index).filter((r) => order.includes(r)) : order;
+			const at = ahead.length === 0 ? 0 : order.indexOf(ahead[ahead.length - 1]) + 1;
+			order.splice(Math.min(at, order.length), 0, ref);
+		}
+		const whyOf = (ref) => plan.roadmap.lanes.notPlanned.find((e) => e.ref === ref)?.why ?? base.lanes.notPlanned.find((e) => e.ref === ref)?.why ?? "no reason given";
+		roadmap.lanes[lane] = lane === "notPlanned" ? order.map((ref) => ({ ref, why: whyOf(ref) })) : order;
+		if (reorder && lane !== "notPlanned") {
+			const was = (base.lanes[lane] ?? []).filter((ref) => order.includes(ref));
+			const kept = order.filter((ref) => was.includes(ref));
+			if (kept.some((ref, i) => ref !== was[i])) changes.push({ ref: null, from: lane, to: lane, kind: "reorder", outcome: "applied" });
+		}
+	}
+	const keep = (map) => Object.fromEntries(Object.entries(map ?? {}).filter(([ref]) => open.has(ref)));
+	roadmap.why = advise ? keep(base.why) : keep({ ...base.why, ...plan.roadmap.why });
+	roadmap.forecast = advise ? keep(base.forecast) : keep({ ...base.forecast, ...plan.roadmap.forecast });
+	roadmap.dependsOn = advise ? keep(base.dependsOn) : keep({ ...base.dependsOn, ...plan.roadmap.dependsOn });
+	return { roadmap, changes, requests, clamped };
+}

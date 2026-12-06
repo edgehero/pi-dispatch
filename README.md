@@ -1008,7 +1008,7 @@ These forges have one auth source each, a token you create, so setting theirs to
 
 **Money and machines:** [costs](docs/costs.md), [insights](docs/insights.md), [graph](docs/graph.md),
 [scoped limits](docs/scoped-limits.md), [projects](docs/projects.md), [allocation](docs/allocation.md),
-[portfolio manager](docs/portfolio-manager.md), [sizing](docs/sizing.md).
+[portfolio manager](docs/portfolio-manager.md), [roadmaps](docs/roadmaps.md), [sizing](docs/sizing.md).
 
 **Models and keys:** [provider keys](docs/provider-keys.md), [subscription auth](docs/subscription-auth.md),
 [model roles](docs/model-roles.md), [model failover](docs/model-failover.md), [model proposals](docs/model-proposals.md),

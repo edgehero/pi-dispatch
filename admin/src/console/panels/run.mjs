@@ -1112,8 +1112,27 @@ export const runSession = withRun("Session and plan", (r) => {
     ["Transcript", s && Number.isFinite(s.bytes) ? `${count(s.bytes / 1024)} KB in the session store` : null],
     ["Plan", p ? `${cell(p.outcome)}${p.clamped ? ", clamped" : ""}${typeof p.reason === "string" && p.reason !== "" ? `: ${nestedText("plan.reason", p.reason)}` : ""}` : "none"],
     ["Plan id", p?.planId ? html`<span class="mono">${p.planId}</span>` : null],
+    // Issue #1254: a roadmap job's update, only on its own run: what of it applied, and why not when it did not.
+    ...(r.roadmapUpdate ? [["Roadmap", roadmapUpdateText(r.roadmapUpdate)]] : []),
+    ...(typeof r.roadmapUpdate?.id === "string" ? [["Roadmap id", html`<span class="mono">${r.roadmapUpdate.id}</span>`]] : []),
   ]);
 });
+
+/**
+ * A roadmap job's update as one line (issue #1254): its project and outcome, the counts, and a refusal's reason with the
+ * field and rule it broke. Every part is a closed word, an id or a count (the record's `roadmapUpdate`).
+ */
+export function roadmapUpdateText(u) {
+  const counts = [
+    Number.isSafeInteger(u.applied) ? `${count(u.applied)} applied` : null,
+    u.clamped === true ? "clamped" : null,
+    Number.isSafeInteger(u.proposed) ? `${count(u.proposed)} proposed` : null,
+    Number.isSafeInteger(u.requests) && u.requests > 0 ? `${count(u.requests)} waiting for you` : null,
+  ].filter(Boolean);
+  const broke = typeof u.field === "string" ? ` The field ${u.field} broke ${typeof u.rule === "string" ? `the ${u.rule} rule` : "a rule"}.` : "";
+  const why = typeof u.reason === "string" ? ` (${u.reason}): ${nestedText("roadmapUpdate.reason", u.reason)}${broke}` : "";
+  return `project ${u.project}, ${u.outcome}${why}${counts.length > 0 ? `${why ? " " : ", "}${counts.join(", ")}` : ""}`;
+}
 
 /**
  * What the search for a run's children found when it lists none: "No child run among the N newest runs." for a search

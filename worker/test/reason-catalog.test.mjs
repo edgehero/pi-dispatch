@@ -6,6 +6,7 @@ import {
 	LIVE_SKIPPED_TEXT,
 	NESTED_REASONS,
 	PLAN_REASON_TEXT,
+	ROADMAP_UPDATE_REASON_TEXT,
 	REASONS,
 	REASONS_DOC,
 	RECOVER_SKIPPED_TEXT,
@@ -17,7 +18,7 @@ import {
 import * as tables from "../src/comment-tables.mjs";
 import { MCP_REFUSAL_COMMENT, mcpRefusalComment } from "../src/mcp-preflight.mjs";
 import { OPENSHELL_BIND_LINGERING } from "../src/backends.mjs";
-import { BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, PLAN_RECORD_REASONS, RECOVER_SKIPPED_REASONS, SESSION_REASONS, STEER_SKIPPED_REASONS } from "../src/run-history.mjs";
+import { BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, PLAN_RECORD_REASONS, RECOVER_SKIPPED_REASONS, ROADMAP_UPDATE_REASONS, SESSION_REASONS, STEER_SKIPPED_REASONS } from "../src/run-history.mjs";
 import { recordNestedEnum, recordReasonEnum } from "./helpers/spec-enum.mjs";
 import { CONTAINER_EXIT_UNKNOWN, CONTAINER_INFRA_EXIT, WORKER_ERROR } from "../src/record-reason.mjs";
 
@@ -97,7 +98,7 @@ test("every reason the record can carry has a catalog entry, and every entry is 
 });
 
 test("the nested reasons are the spec's nested enums, both ways (INT-RUN-HISTORY-FILE-CONTRACT's record shape)", () => {
-	for (const field of ["session.reason", "recoverSkipped", "plan.reason"]) {
+	for (const field of ["session.reason", "recoverSkipped", "plan.reason", "roadmapUpdate.reason"]) {
 		const spec = recordNestedEnum(field);
 		assert.ok(spec.length >= 4, `${field}: ${spec.length} tokens`);
 		assert.equal(new Set(spec).size, spec.length, `${field}: no token twice`);
@@ -129,6 +130,7 @@ test("the nested reasons, both ways: session.reason, recoverSkipped and plan.rea
 		[SESSION_REASON_TEXT, [...SESSION_REASONS], "session.reason"],
 		[RECOVER_SKIPPED_TEXT, [...RECOVER_SKIPPED_REASONS], "recoverSkipped"],
 		[PLAN_REASON_TEXT, [...PLAN_RECORD_REASONS], "plan.reason"],
+		[ROADMAP_UPDATE_REASON_TEXT, [...ROADMAP_UPDATE_REASONS], "roadmapUpdate.reason"],
 	]) {
 		assert.deepEqual(Object.keys(table).sort(), vocabulary.sort(), label);
 		assert.equal(NESTED_REASONS[label], table, `${label} is reachable through explainReason's field`);
@@ -137,7 +139,7 @@ test("the nested reasons, both ways: session.reason, recoverSkipped and plan.rea
 			assert.match(entry.anchor, /^docs\/reasons\.md#[a-z-]+$/, `${label} ${token}`);
 		}
 	}
-	assert.deepEqual(Object.keys(NESTED_REASONS).sort(), ["plan.reason", "recoverSkipped", "session.reason"]);
+	assert.deepEqual(Object.keys(NESTED_REASONS).sort(), ["plan.reason", "recoverSkipped", "roadmapUpdate.reason", "session.reason"]);
 });
 
 test("the three skip clauses moved from the admin are their enums, both ways", () => {
@@ -312,6 +314,7 @@ test("docs/reasons.md's nested tables name exactly their enums, under the headin
 		[SESSION_REASON_TEXT, [...SESSION_REASONS]],
 		[RECOVER_SKIPPED_TEXT, [...RECOVER_SKIPPED_REASONS]],
 		[PLAN_REASON_TEXT, [...PLAN_RECORD_REASONS]],
+		[ROADMAP_UPDATE_REASON_TEXT, [...ROADMAP_UPDATE_REASONS]],
 	]) {
 		const anchors = new Set(Object.values(table).map((e) => e.anchor));
 		assert.equal(anchors.size, 1, "one section per nested enum");

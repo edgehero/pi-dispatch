@@ -11280,6 +11280,39 @@ instead of drifting.
   message leaves the log and the page says why; a viewer is refused. Tests: `admin/test/console-chat-page.test.mjs`, the
   panel goldens (`helpers/chat-goldens.mjs`), the ledgers, and `.github/scripts/console-chat-browser.mjs` in Chrome.
 
+## REQ-ROADMAPS
+
+- **Status**: **LANDED in part** (2026-12-06, issue #1254). LANDED: the open items and their links on every forge
+  (`INT-ROADMAP-ITEMS`); a project's roadmap settings (`INT-PROJECTS-FILE-CONTRACT`); the roadmap job, a folder
+  schedule with `run.roadmap` (`INT-TRIGGERS-FILE-CONTRACT`); its facts in and its update out (`INT-ROADMAP-CONTRACT`);
+  the judge; the store (`INT-ROADMAP-STATE`); advise and keep mode; the run record's `roadmapUpdate`; and the example
+  flow (`examples/roadmap`). The rest lands in its own pull requests, each amending this entry: the Roadmap tab and a
+  person's actions (apply a proposal, pin, move, goals), the requests on Parked, the pinned issue it mirrors to, the
+  cadence (15 minutes after events), the timeline, and drive.
+- **Purpose**: a roadmap per project that stays current without a person keeping it: which open issues and pull
+  requests are worked on now, next, later, or not at all, and why. A flow keeps it; pi-dispatch judges each update,
+  keeps the roadmap, and decides what of an update applies alone and what waits for a person.
+- **Decided** (the owner, 6 Dec 2026, on #1254): pi-dispatch's own store is the roadmap's truth, mirrored to one pinned
+  issue; keep mode may reorder, make up to 3 moves between Next and Later, and add to Later on its own, and everything
+  else (into or out of Now, a drop, new goals) is a person's; one roadmap per project; updated daily and 15 minutes
+  after an event; the goals are the person's own words, which a flow may only propose to change; drive starts real
+  runs, under an amendment of `CONST-TRIGGER-AUTHOR-GATE` the owner reads before it lands.
+- **Modes**: `off` (the default: no roadmap job runs), `advise` (each update is kept as a proposal, nothing changes),
+  `keep` (what is inside `alone` and `movesPerUpdate` applies, the rest becomes requests) and `drive` (keeps as `keep`
+  does; until drive lands, it starts nothing).
+- **Acceptance (this part)**: a roadmap job of a project that is gone or whose roadmap is off is refused before it
+  spends (`roadmap-no-project`, `roadmap-off`), and so is one whose snapshot would not fit (`roadmap-snapshot-oversize`);
+  the snapshot holds facts only, no title, no issue text and no author; an update is applied only from the completed
+  run of the schedule the live triggers file still has keep that project; an update written against a roadmap that
+  moved since is refused (`plan-stale`), and so is one within 10 minutes of the last (`plan-too-soon`); a pinned item
+  never moves; every write is in the audit file before it is in the store; the run record names the outcome, never the
+  update's text.
+- **Constitution**: `CONST-ISSUE-TEXT-IS-DATA` UNCHANGED, checked: the host hands the flow references and links, the
+  flow reads issue text with its own token as data, and nothing the flow writes is shown as a fact beyond its own
+  bounded one-line reasons. `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked: every refusal of a roadmap job is at
+  prepare, before the reserve. `CONST-RETRY-INFRA-ONLY` UNCHANGED, checked: an update is collected only on the
+  completed branch.
+
 ## Revision History
 
 | Date | Change |
@@ -11851,3 +11884,4 @@ instead of drifting.
 | 2026-11-25 (#1073) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "Through a Valkey outage", a new dated sub-bullet **A page says why it could not read, and the smaller sentences beside it**: a failed snapshot read is said by its cause on the overview, Fleet, Configuration, Secrets, `/triggers` and the no-change sentence (no answer, an error reply by its code and class with no retry over a lasting class, a read the page's deadline cut, a fault of the console's own code with its log naming the error); a trigger's skew count is not known over an incomplete check that saw none and agrees with its noun, and the waiting floor is said once; `/runs?trigger=` takes a row with its forge and type, and a row alone says it matches by row; an agent's copy keeps the mirror's "truncated" and a host's slot count; a queue's refusal by its code's class; a refused run's host with no row on a registry read in part. UNCHANGED, checked: the rule that a page with no snapshot offers no change, the pill's rule, the runs filter's other fields, `REQ-ADMIN-VIA-PI-EXTENSION` (no tool's output changes). **Code evidence**: `admin/src/console/pages.mjs` -> `snapshotFailureOf`, `faultWhere`, `loadPageData` (`snapshotFailed`); `admin/src/console/panels/common.mjs` -> `UNREAD_CAUSES`, `unreadCauseOf`, `unreadLead`, `unreadAfter`, `unreadText`, `snapshotMissingText`, `noChangeText`; `admin/src/console/panels/overview.mjs`, `fleet.mjs`, `config-ui.mjs` (`filesOnlyText`), `secrets.mjs` (`secretsFilesOnlyText`), `triggers.mjs` (`problemWords`), `trigger.mjs` (`skewText`, `SKEW_UNKNOWN_TEXT`), `runs.mjs` (`RUNS_TRIGGER_ROW_ONLY`), `run.mjs` (`hostFacts`); `admin/src/run-filter.mjs` -> `triggerIdentityOf`, `triggerFilterValueOf`, `runMatches`; `admin/src/agent-read.mjs` -> `agentReadProjection` (`snapshotFailure`, `mirror`, `concurrency`); `admin/src/console/actions.mjs` -> `queueErroredRefusal`. |
 | 2026-11-25 (#1072) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a new dated bullet after #1035's: a fleet pause or resume preview on a console whose last registry read got no answer, within 30 s, reads nothing and answers at once with "Valkey did not answer the last read of the fleet, so this preview did not wait for another"; one that does not know stops at its own registry read when that gets no answer; one whose registry answered waits 5 s (2 before), so a slow Valkey lists every queue; `dispatch_pause` reads with a reader of its own on each call (8.0 s on a stopped Valkey, as before). A first add its client refused before it left says nothing was queued, Fire now with the start used and its minute taken. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the #961 bullet "A paid start, a budget write and Adopt", by a closing sentence pointing at that bullet. UNCHANGED, checked: `REQ-ADMIN-VIA-PI-EXTENSION` (its "16 seconds measured before a pause was answered, 8 now" still holds). |
 | 2026-11-25 (#1072, receipts) | **`REQ-ADMIN-VIA-PI-EXTENSION` AMENDED**: every write that lands appends its receipt, a command's and a panel key's too; incomplete tracking is reported for an agent alone. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, (h) Audit, by a dated passage: a write's receipt for every role, and a verified intent with no outcome row after it reads "outcome unknown" from its role's first receipt on, as before it, and failed as failed. UNCHANGED, checked: `REQ-OPERATOR-CONSOLE-ACTIONS` (the actions and their answers). |
+| 2026-12-06 (#1254) | NEW **`REQ-ROADMAPS`**: a roadmap per project kept by a flow and judged by the host; the owner's six decisions; the modes off, advise, keep and drive; this part's acceptance; three constitution entries UNCHANGED, checked. |

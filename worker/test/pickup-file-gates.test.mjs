@@ -465,6 +465,7 @@ const FILE_READERS = {
 	makeCheckPrivateEndpoints: { gate: "private-endpoints", call: ["processor.mjs", "checkPrivateEndpoints(job,"] },
 	makeCheckWaitSkew: { gate: "skew", call: ["processor.mjs", "checkWaitSkew(job)"] },
 	makeCheckPortfolioFlag: { after: "checkPortfolioFlag(job)" },
+	makeCheckRoadmapFlag: { after: "checkRoadmapFlag(job)" },
 	makeCheckForkPolicy: { after: "checkForkPolicy(job)" },
 	makeFindSecretBundle: { after: ".then(() => findSecretBundle(job" },
 	makeReadModelRoles: { not: "the file's modelRoles block, never a trigger entry: no trigger edit moves what it answers" },

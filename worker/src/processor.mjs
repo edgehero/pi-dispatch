@@ -889,6 +889,11 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// processor treats every job as an ordinary one, which is what a job with no confirmed flag is.
 		checkPortfolioFlag = async () => false,
 		envelopeDelegation = null,
+		// Issue #1254: the project whose roadmap the LIVE triggers file still has this job's cron trigger keep
+		// (`run.roadmap.project`), as `(job) => string | null`, and the collector of a completed roadmap job's plan
+		// (roadmap-collect.mjs). Unwired, no job is a roadmap job and nothing is collected.
+		checkRoadmapFlag = async () => null,
+		collectRoadmap = async () => null,
 		// Issue #504 part B: the project decided at pickup on the folder as named, and a function giving the project of a
 		// folder from the same projects snapshot. A local job whose RESOLVED folder belongs to another project is refused
 		// after prepare, before any reserve. Absent on a bare wiring, which checks nothing.
@@ -1544,6 +1549,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// Only a job with a cron `trigger` and no chain fields is asked about at all: a manual run and a chained child can
 		// never be a portfolio job, whatever their data says.
 		const portfolio = job.portfolio === true && job.trigger !== undefined && job.parentJobId === undefined && job.chainDepth === undefined && (await Promise.resolve().then(() => checkPortfolioFlag(job)).catch(() => false)) === true;
+		// Issue #1254: the roadmap job's project, the same gate: a cron job of its own trigger, no chain, the live file
+		// naming the project the job data names. Null for every other job, and for every doubt.
+		const roadmapProject = typeof job.roadmap?.project === "string" && job.trigger !== undefined && job.parentJobId === undefined && job.chainDepth === undefined && !portfolio && (await Promise.resolve().then(() => checkRoadmapFlag(job)).catch(() => null)) === job.roadmap.project ? job.roadmap.project : null;
 		if (portfolio) {
 			const delegation = envelopeDelegation;
 			const why = delegation === null || delegation === undefined ? "no-envelope" : delegation.enabled !== true ? "delegation-off" : !Array.isArray(delegation.writers) || !delegation.writers.includes("portfolio-job") ? "writer-not-allowed" : null;
@@ -2500,7 +2508,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// The existing read-only event file carries accepted human text. Environment/exec metadata stays id-only,
 		// including on gateways that log their exec argv. Keep the queued command for the operator's forge trail.
 		const stagedJob = job.approvalDecision ? { ...job, trigger: { ...job.trigger, comment: { ...job.trigger?.comment, body: job.approvalDecision.text ?? "" } } } : job;
-		prepared = await prepareWorkspace(stagedJob, token, { piVersion, ...((job.questionGrouping || job.answerDraft) && (img.capabilities ?? []).includes(DECISION_RESPONSE_ID_CAPABILITY) ? { responseId: true } : {}), jobUser: { user: jobUser?.user ?? null, home: jobUser?.home ?? null }, ...(typeof jobUser?.store === "string" ? { podmanStore: jobUser.store } : {}), ...(portfolio ? { portfolio: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(mcpChecked.document ? { mcp: mcpChecked.document } : {}), ...(job.watch ? { watchSecrets: secrets } : {}), ...(isRecovery ? { pin: { sha: manifest.workspace.baseSha, from: workspaceCheckpointer.baseSourceUrl(runId) } } : forkSource ? { pin: { sha: forkSource.manifest.baseSha, from: forkStore.baseSourceUrl(job.fork.fromJob) } } : {}) }); // resolves SHA, clones, materialises .pi/, writes prompt
+		prepared = await prepareWorkspace(stagedJob, token, { piVersion, ...((job.questionGrouping || job.answerDraft) && (img.capabilities ?? []).includes(DECISION_RESPONSE_ID_CAPABILITY) ? { responseId: true } : {}), jobUser: { user: jobUser?.user ?? null, home: jobUser?.home ?? null }, ...(typeof jobUser?.store === "string" ? { podmanStore: jobUser.store } : {}), ...(roadmapProject !== null ? { roadmap: roadmapProject } : {}), ...(portfolio ? { portfolio: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(mcpChecked.document ? { mcp: mcpChecked.document } : {}), ...(job.watch ? { watchSecrets: secrets } : {}), ...(isRecovery ? { pin: { sha: manifest.workspace.baseSha, from: workspaceCheckpointer.baseSourceUrl(runId) } } : forkSource ? { pin: { sha: forkSource.manifest.baseSha, from: forkStore.baseSourceUrl(job.fork.fromJob) } } : {}) }); // resolves SHA, clones, materialises .pi/, writes prompt
 
 		// A determinate prepare refusal -- sha-gone (the default branch advanced past the resolved tip),
 		// or a `pi-*` materialiser cap breach (the repo's .pi/ is too large to place in /job, issue #60)
@@ -3345,6 +3353,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// infra exit collects nothing, and a retried job must not apply what its failed attempt wrote. `portfolio` is
 				// the pickup's decision; the collector asks the live file again, and both must agree. Never throws.
 				const plan = job.answerDraft || job.purpose === "merge-review" ? null : await collectPlan({ job, prepared, portfolio });
+				// Issue #1254: a roadmap job's plan, the same branch and the same reason; only when prepare wrote its snapshot.
+				const roadmapUpdate = roadmapProject !== null && prepared?.roadmap === roadmapProject ? await collectRoadmap({ job, prepared, project: roadmapProject }) : null;
 				// COMPLETED-ONLY PROMOTION, and the exclusivity is the point rather than an optimisation.
 				// A policy or infra exit leaves the canonical transcript byte-identical to what it was
 				// before this run, so a retry starts from exactly what the first attempt did -- promote on
@@ -3497,6 +3507,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 					// Only when the collector returned a plan (a file, or a confirmed portfolio job with none, `plan-absent`): the
 					// record's `plan` is null otherwise, and every other result is unchanged.
 					...(plan ? { plan } : {}),
+					...(roadmapUpdate ? { roadmapUpdate } : {}),
 					...(resources ? { resources } : {}),
 					...(progress ? { progress } : {}),
 				};

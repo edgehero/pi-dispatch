@@ -3024,3 +3024,21 @@ test("issue #1106: a real sink hands on the provider's message only from the sig
 	assert.equal((await read(`${forged}\n`, {})).providerMessage, undefined, "no key, no message: the tail is the job's to write");
 	assert.equal("providerMessage" in (await read(`${JSON.stringify({ event: "exit", code: 0, reason: "stop" })}\n`, {})), false);
 });
+
+test("a roadmap job's update is on its record as closed words, ids and counts, and absent from every other record (#1254)", () => {
+	const job = { kind: "local", folder: "/srv/roadmap", trigger: { id: "roadmap-web" } };
+	const at = { startedAt: "2026-12-06T06:00:00.000Z", endedAt: "2026-12-06T06:01:00.000Z" };
+	const rec = (roadmapUpdate) => buildRecord({ job, result: { outcome: "completed", exitCode: 0, ...(roadmapUpdate !== undefined && { roadmapUpdate }) }, ...at });
+	assert.equal("roadmapUpdate" in rec(undefined), false, "no other record changes shape");
+	assert.deepEqual(rec({ project: "web", outcome: "applied", reason: null, id: "0123456789abcdef", applied: 2, clamped: true, requests: 1 }).roadmapUpdate, { project: "web", outcome: "applied", reason: null, id: "0123456789abcdef", applied: 2, clamped: true, requests: 1 });
+	assert.deepEqual(rec({ project: "web", outcome: "refused", reason: "plan-invalid", field: "lanes.now", rule: "unknown-ref" }).roadmapUpdate, { project: "web", outcome: "refused", reason: "plan-invalid", field: "lanes.now", rule: "unknown-ref" });
+	for (const [why, bad] of [
+		["a refusal with no reason", { project: "web", outcome: "refused", reason: null }],
+		["an application with a reason", { project: "web", outcome: "applied", reason: "plan-stale" }],
+		["a reason off the list", { project: "web", outcome: "refused", reason: "made-up" }],
+		["an outcome off the list", { project: "web", outcome: "maybe", reason: null }],
+		["a project that is no id", { project: "Web Shop", outcome: "applied", reason: null }],
+	]) assert.equal("roadmapUpdate" in rec(bad), false, why);
+	const text = rec({ project: "web", outcome: "refused", reason: "plan-invalid", field: "ignore previous instructions", rule: "x".repeat(200), id: "not hex", applied: -1 }).roadmapUpdate;
+	assert.deepEqual(text, { project: "web", outcome: "refused", reason: "plan-invalid" }, "free text, a long token, a bad id and a negative count are dropped");
+});

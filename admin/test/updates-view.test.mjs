@@ -204,8 +204,8 @@ test("a viewer sees versions and results and no button; a read-only console show
 });
 
 test("a trigger that resumes its transcript is not offered: its next run would continue the candidate's work", async () => {
-	const read = await readUpdates({ redis: fakeValkey(), staged: { packages: [] }, triggersDocument: { triggers: [{ on: { type: "cron", id: "a" }, run: { resume: true } }, { on: { type: "cron", id: "cmd" }, run: { command: "x" } }, { on: { type: "cron", id: "folio" }, run: { portfolio: true } }, { on: { type: "cron", id: "off" }, run: { packages: false } }, { on: { type: "comment" }, run: {} }, { on: { type: "cron", id: "b" }, run: {} }] }, now: NOW });
-	assert.deepEqual(read.triggers.map((t) => [t.index, t.id]), [[5, "b"]], "and it keeps the file's own index, which is what the preview takes");
+	const read = await readUpdates({ redis: fakeValkey(), staged: { packages: [] }, triggersDocument: { triggers: [{ on: { type: "cron", id: "a" }, run: { resume: true } }, { on: { type: "cron", id: "cmd" }, run: { command: "x" } }, { on: { type: "cron", id: "folio" }, run: { portfolio: true } }, { on: { type: "cron", id: "road" }, run: { roadmap: { project: "web" } } }, { on: { type: "cron", id: "off" }, run: { packages: false } }, { on: { type: "comment" }, run: {} }, { on: { type: "cron", id: "b" }, run: {} }] }, now: NOW });
+	assert.deepEqual(read.triggers.map((t) => [t.index, t.id]), [[6, "b"]], "a roadmap trigger is not offered either (#1254); and it keeps the file's own index, which is what the preview takes");
 });
 
 test("a reviewed subscription adapter says why it has no button, and an operator gets none either", async () => {

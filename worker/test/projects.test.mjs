@@ -16,7 +16,7 @@ test("parseProjects accepts the issue's example and normalizes each project to {
 	assert.deepEqual(projects, [{ id: "shop", name: "Webshop", members: ["github:acme/web", "forgejo:acme/platform", "/srv/shop-tools"] }]);
 	assert.deepEqual(parse([{ id: "a", members: ["gitlab:grp/sub/repo"] }]), [{ id: "a", name: null, members: ["gitlab:grp/sub/repo"] }], "name absent reads null");
 	assert.deepEqual(parse([]), [], "an empty list is valid: no projects");
-	assert.equal(PROJECTS_VERSION, 1);
+	assert.equal(PROJECTS_VERSION, 2, "issue #1254: a project's roadmap block");
 });
 
 test("a local member is stored resolved, and a qualified member trimmed and NFC", () => {
@@ -25,10 +25,11 @@ test("a local member is stored resolved, and a qualified member trimmed and NFC"
 });
 
 test("the version: required, an integer >= 1, and a newer one is refused", () => {
-	assert.throws(() => parseProjects(JSON.stringify({ projects: [] }), "p.json"), /must have "version": 1/);
-	assert.throws(() => parseProjects(JSON.stringify({ version: 0, projects: [] }), "p.json"), /must have "version": 1/);
-	assert.throws(() => parseProjects(JSON.stringify({ version: "1", projects: [] }), "p.json"), /must have "version": 1/);
-	refused([], /written by a newer pi-dispatch \(version 2; this build understands 1\)/, 2);
+	assert.throws(() => parseProjects(JSON.stringify({ projects: [] }), "p.json"), /must have "version": 1 or higher/);
+	assert.throws(() => parseProjects(JSON.stringify({ version: 0, projects: [] }), "p.json"), /must have "version": 1 or higher/);
+	assert.throws(() => parseProjects(JSON.stringify({ version: "1", projects: [] }), "p.json"), /must have "version": 1 or higher/);
+	// Issue #1254 raised the version to 2 (a project's roadmap block); 3 is newer than this build.
+	refused([], /written by a newer pi-dispatch \(version 3; this build understands 2\)/, 3);
 });
 
 test("the shape: an object with a projects array, each project an object", () => {

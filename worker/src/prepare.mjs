@@ -81,6 +81,9 @@ export function makePrepareWorkspace({
 	// (portfolio-snapshot.mjs `makePortfolioSnapshot`). Asked only for a local job the processor confirmed as a portfolio
 	// job (`portfolio: true` below); null (a bare dispatcher) writes no snapshot for any job.
 	portfolioSnapshot = null,
+	// Issue #1254: `(job, project) => { body } | { outcome: "policy", reason }`, the roadmap snapshot builder
+	// (roadmap-snapshot.mjs `makeRoadmapSnapshot`), asked only for a cron job the processor confirmed keeps a roadmap.
+	roadmapSnapshot = null,
 	// Keyed by `job.kind`, so a new forge is one entry rather than a new `if`. A kind with no entry falls
 	// through to the throw below, which is what makes an unrouted job loud instead of a silent no-op.
 	preparers = { github: prepareGithubWorkspace },
@@ -105,7 +108,7 @@ export function makePrepareWorkspace({
 	ensureDir(jobsDir);
 	// `pin` (issue #645) is a recovery job's `{ sha, from }`: clone from the checkpoint store at the checkpoint's base
 	// commit (prepare-github.mjs). Forge jobs only; a local job works on its folder in place and has no clone to pin.
-	return async function prepareWorkspace(job, token, { queueJobId, piVersion = null, jobUser = null, podmanStore = null, portfolio = false, size = null, mcp = null, pin = null, watchSecrets = null, localWorkspace = null, responseId = false } = {}) {
+	return async function prepareWorkspace(job, token, { queueJobId, piVersion = null, jobUser = null, podmanStore = null, portfolio = false, roadmap = null, size = null, mcp = null, pin = null, watchSecrets = null, localWorkspace = null, responseId = false } = {}) {
 		ensureDir(jobsDir);
 		const placement = checkSecretFilesPlacement(job, { jobsDir, globalPiDir });
 		if (placement?.unavailable) throw new InfraRetry("the file secret placement boundary could not be read");
@@ -118,7 +121,7 @@ export function makePrepareWorkspace({
 		// covers the thrown ones, in one place for every kind, rather than in each preparer that can throw.
 		// A retry makes a fresh directory, so nothing is lost by removing this one.
 		try {
-			return await prepareInto(job, token, jobDir, { queueJobId, piVersion, jobUser, podmanStore, portfolio, size, mcp, pin, watchSecrets, localWorkspace, responseId });
+			return await prepareInto(job, token, jobDir, { queueJobId, piVersion, jobUser, podmanStore, portfolio, roadmap, size, mcp, pin, watchSecrets, localWorkspace, responseId });
 		} catch (error) {
 			// GUARDED: a removal that fails (a busy mount, a permission flipped mid-job) must never replace the error
 			// that is the job's actual outcome. The directory is then left, which is what happened before this catch.
@@ -131,7 +134,7 @@ export function makePrepareWorkspace({
 
 	// `responseId` (issue #1097, the #1094 leftover): the image declares `decisionResponseId`, so a grouping or answer draft
 	// job may ask its runner for each classify answer's provider id (processor.mjs reads the label).
-	async function prepareInto(job, token, jobDir, { queueJobId, piVersion, jobUser, podmanStore, portfolio, size, mcp, pin, watchSecrets, localWorkspace, responseId }) {
+	async function prepareInto(job, token, jobDir, { queueJobId, piVersion, jobUser, podmanStore, portfolio, roadmap, size, mcp, pin, watchSecrets, localWorkspace, responseId }) {
 		if (job.questionGrouping) return prepareQuestionGrouping(job, { jobDir, responseId });
 		if (job.modelPoolCheck) return prepareModelPoolCheck(job, { jobDir });
 		// Issue #1097: a dispatcher decision, an empty workspace and the watch decision gate.
@@ -203,7 +206,7 @@ export function makePrepareWorkspace({
 			const event = localEventContext(job, queueJobId, findPreviousRun);
 			// The snapshot only for a confirmed portfolio job, and never for a chained child or a manual run, whatever its data
 			// says (the processor's gate already holds both; this keeps a direct caller to the same rule).
-			const snapshot = portfolio === true && typeof portfolioSnapshot === "function" && event.source === "cron" ? { portfolio: () => portfolioSnapshot(job) } : {};
+			const snapshot = portfolio === true && typeof portfolioSnapshot === "function" && event.source === "cron" ? { portfolio: () => portfolioSnapshot(job) } : typeof roadmap === "string" && typeof roadmapSnapshot === "function" && event.source === "cron" ? { roadmap: { project: roadmap, build: () => roadmapSnapshot(job, roadmap) } } : {};
 			return withLiveFile(discardOnPolicy(stampSandbox(await prepareLocal({ folder: job.folder, task, jobDir, event, secretFilesJobsDir: jobsDir, ...(localWorkspace ? { localWorkspace } : {}), ...(job.watch ? { watch: job.watch, watchDecisionModel: job.watchDecisionModel, watchSecrets } : {}), ...(localPlacement ? { jobPaths: localPlacement.jobPaths, envelopeFile: localPlacement.envelopeFile ?? null, authStoreDir: localPlacement.authStoreDir ?? null, ...(typeof localPlacement.sandboxDir === "string" ? { sandboxDir: localPlacement.sandboxDir } : {}), ...(typeof localPlacement.residentDirectories === "function" ? { residentDirectories: localPlacement.residentDirectories } : {}) } : {}), ...snapshot }), sandbox), jobDir));
 		}
 		const prepare = preparers[job.kind];

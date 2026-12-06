@@ -28,15 +28,22 @@ import { canonicalScope } from "./scoped-limits.mjs";
 import { neededVersion } from "./store-version.mjs";
 
 /** The highest schema version this build reads. A file declaring a higher one is refused loudly. */
-export const PROJECTS_VERSION = 1;
+export const PROJECTS_VERSION = 2;
 
 /**
  * Each project field whose ABSENCE an older build would misread, with the version that introduced it (issue #761,
  * `DES-STORE-VERSION-WHEN-NEEDED`). A project entry is a closed shape its writers rebuild, so an older admin drops a
  * field it does not know on its next write: a new field that changes which scope a project holds (and so which cap
- * counts it) must declare its version here and raise `PROJECTS_VERSION` in the same commit. Empty until one does.
+ * counts it) must declare its version here and raise `PROJECTS_VERSION` in the same commit. `roadmap` (issue #1254), at
+ * 2: an older admin would drop a project's roadmap settings on its next write, and its roadmap would stop with no word.
  */
-export const PROJECTS_FIELD_VERSIONS = Object.freeze({});
+export const PROJECTS_FIELD_VERSIONS = Object.freeze({ roadmap: 2 });
+
+/** A project's roadmap settings (issue #1254): the modes, and what keep mode may change alone by default. */
+export const ROADMAP_SETTING_MODES = Object.freeze(["off", "advise", "keep", "drive"]);
+export const ROADMAP_SETTING_ALONE = Object.freeze(["reorder", "next-later", "add-later"]);
+export const ROADMAP_GOALS_MAX = 600;
+export const ROADMAP_DEFAULTS = Object.freeze({ mode: "off", goals: null, hour: null, nowLimit: 2, movesPerUpdate: 3, alone: ROADMAP_SETTING_ALONE });
 
 /**
  * The version a file of `rows` (the projects as written, `{ id, name?, members }`) needs: the LOWEST that expresses
@@ -119,7 +126,7 @@ function parseProjectsText(text, path) {
 	}
 	const version = parsed.version;
 	if (!Number.isInteger(version) || version < 1) {
-		throw configError(`projects file must have "version": ${PROJECTS_VERSION} (an integer >= 1): ${path}`);
+		throw configError(`projects file must have "version": 1 or higher (an integer, 1 unless a field needs more): ${path}`);
 	}
 	if (version > PROJECTS_VERSION) {
 		throw configError(`projects file written by a newer pi-dispatch (version ${version}; this build understands ${PROJECTS_VERSION}): ${path}`);
@@ -169,7 +176,57 @@ function normalizeProject(entry, index, path) {
 		if (members.includes(member)) throw configError(`${at} ("${id}") member ${m}: ${JSON.stringify(member)} is listed twice: ${path}`);
 		members.push(member);
 	});
-	return { id, name, members };
+	const roadmap = entry.roadmap === undefined ? null : parseRoadmapSettings(entry.roadmap, `${at} ("${id}") roadmap`, path);
+	return { id, name, members, ...(roadmap !== null && { roadmap }) };
+}
+
+/**
+ * A project's roadmap settings (issue #1254, `INT-PROJECTS-FILE-CONTRACT`): `mode` (off, advise, keep or drive),
+ * `goals` (the person's own words, at most 600 characters, new lines allowed and no other control character), `hour`
+ * (the daily update's UTC hour), `nowLimit` (1 to 10, default 2), `movesPerUpdate` (0 to 20 moves between Next and
+ * Later an update may make alone, default 3) and `alone` (what keep mode changes alone, of reorder, next-later and
+ * add-later). Any other key refuses the file; an absent one takes its default (`ROADMAP_DEFAULTS`). Goals are never
+ * echoed in a refusal: they are free text.
+ */
+export function parseRoadmapSettings(raw, at, path) {
+	if (raw === null || typeof raw !== "object" || Array.isArray(raw)) throw configError(`${at}: must be an object: ${path}`);
+	const known = new Set(["mode", "goals", "hour", "nowLimit", "movesPerUpdate", "alone"]);
+	for (const key of Object.keys(raw)) if (!known.has(key)) throw configError(`${at}: unknown key ${JSON.stringify(key).slice(0, 40)} (roadmap takes ${[...known].join(", ")}): ${path}`);
+	if (!ROADMAP_SETTING_MODES.includes(raw.mode)) throw configError(`${at}: mode must be one of ${ROADMAP_SETTING_MODES.join(", ")}: ${path}`);
+	const out = { ...ROADMAP_DEFAULTS, mode: raw.mode };
+	if (raw.goals !== undefined && raw.goals !== null) {
+		if (typeof raw.goals !== "string" || raw.goals.trim() === "" || raw.goals.length > ROADMAP_GOALS_MAX || /[\u0000-\u0009\u000b-\u001f\u007f]/.test(raw.goals)) throw configError(`${at}: goals, when given, must be 1 to ${ROADMAP_GOALS_MAX} characters with no control character but a new line: ${path}`);
+		out.goals = raw.goals;
+	}
+	const int = (key, lo, hi) => {
+		if (raw[key] === undefined || raw[key] === null) return;
+		if (!Number.isSafeInteger(raw[key]) || raw[key] < lo || raw[key] > hi) throw configError(`${at}: ${key} must be a whole number from ${lo} to ${hi}: ${path}`);
+		out[key] = raw[key];
+	};
+	int("hour", 0, 23);
+	int("nowLimit", 1, 10);
+	int("movesPerUpdate", 0, 20);
+	if (raw.alone !== undefined) {
+		if (!Array.isArray(raw.alone) || raw.alone.some((k) => !ROADMAP_SETTING_ALONE.includes(k)) || new Set(raw.alone).size !== raw.alone.length) throw configError(`${at}: alone must list each of ${ROADMAP_SETTING_ALONE.join(", ")} at most once: ${path}`);
+		out.alone = Object.freeze([...raw.alone]);
+	}
+	return Object.freeze(out);
+}
+
+/**
+ * A project's roadmap settings as the file stores them (issue #1254): every set field, no null, so a writer that rebuilds
+ * a project entry (the console's) carries them whole, and a file it writes reads back to the same settings.
+ */
+export function storedRoadmap(r) {
+	if (r === null || typeof r !== "object") return undefined;
+	return {
+		mode: r.mode,
+		...(typeof r.goals === "string" && { goals: r.goals }),
+		...(Number.isSafeInteger(r.hour) && { hour: r.hour }),
+		...(Number.isSafeInteger(r.nowLimit) && { nowLimit: r.nowLimit }),
+		...(Number.isSafeInteger(r.movesPerUpdate) && { movesPerUpdate: r.movesPerUpdate }),
+		...(Array.isArray(r.alone) && { alone: [...r.alone] }),
+	};
 }
 
 /** One member, in its stored spelling, or the refusal naming where it sits. */

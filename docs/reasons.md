@@ -328,6 +328,27 @@ have paid to write a plan that is then refused, so it was not run.
 What to do: install the envelope with delegation on and `portfolio-job` among its writers, or remove the portfolio flag
 from the trigger. See [portfolio-manager.md](portfolio-manager.md).
 
+### roadmap-no-project
+
+A roadmap job's project is no longer in projects.json. Nothing was spent.
+
+What to do: put the project back, or point the trigger's `run.roadmap` at a project that is there. See
+[roadmaps.md](roadmaps.md).
+
+### roadmap-off
+
+A roadmap job's project has its roadmap off in projects.json. Nothing was spent.
+
+What to do: turn the project's roadmap on (`mode` advise, keep or drive), or remove the trigger. See
+[roadmaps.md](roadmaps.md).
+
+### roadmap-snapshot-oversize
+
+The snapshot a roadmap job reads (the project's open items and their links) was larger than a job may carry. Nothing
+was spent.
+
+What to do: keep fewer repositories in the project, or close items that are done. See [roadmaps.md](roadmaps.md).
+
 ### portfolio-snapshot-oversize
 
 The snapshot a portfolio job reads (the projects, their spend and their runs) was larger than a job may carry. Nothing
@@ -1588,6 +1609,27 @@ A portfolio job's record carries `plan`: whether its priorities plan applied, an
 | `plan-too-soon` | The plan came sooner than `minIntervalHours` after the last one. | Wait, or shorten the interval. |
 | `plan-incomplete` | The plan left out a project or member it must name. | Read the audit file for what was missing. |
 | `plan-busy` | Another plan or a revert was being applied at the same moment. | Run the portfolio job again if this plan should still apply. |
+
+## Roadmap update reasons
+
+A roadmap job's record carries `roadmapUpdate`: whether its update applied, was kept as a proposal, or was refused,
+and if refused, why. See [roadmaps.md](roadmaps.md).
+
+| Reason | What happened | What to do |
+|---|---|---|
+| `plan-absent` | The job completed without writing an update. | Check the flow. |
+| `plan-not-roadmap` | The job's trigger no longer keeps this project's roadmap. | Run it from the trigger that does. |
+| `plan-oversize` | The update file was too large. | Check the flow: an update is a small file. |
+| `plan-not-regular-file` | The update was not a plain file. | Check the flow. |
+| `plan-unreadable` | The update file could not be read. | Check the worker log. |
+| `roadmap-no-project` | The project left projects.json while the job ran. | Nothing, if it is gone for good. |
+| `roadmap-off` | The project's roadmap was turned off while the job ran. | Turn it on again if updates should apply. |
+| `roadmap-unreadable` | The stored roadmap could not be read; nothing was written over it. | Check the worker log and the roadmap audit file. |
+| `plan-invalid` | The update broke a rule of the roadmap format; nothing applied. | The run page names the field and rule. |
+| `plan-stale` | The roadmap changed after the update was written against it. | Nothing to fix. |
+| `plan-too-soon` | The update came less than 10 minutes after the last one. | Nothing to fix. |
+| `plan-busy` | Another write held the roadmap at the same moment. | Run the roadmap job again if this update should still apply. |
+| `plan-collect-error` | The worker could not finish judging the update; nothing was written. | Check the worker log. |
 
 ## Bundle skipped reasons
 

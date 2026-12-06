@@ -331,3 +331,13 @@ test("Run after (issue #1126): the planned fire is held until then and says the 
   const forged = await enqueueTriggerFire({ ...plan, deferredStart: { at: "soon", source: "console" } }, { ...f.options, now: () => NOW });
   assert.match(forged.refusal, /has passed/, "a date the planner does not write is never dropped into a run now");
 });
+
+test("a roadmap trigger is not fired from the console or a tool, and an agent cannot start its run (#1254)", async () => {
+  const f = fixture();
+  f.raw.run.roadmap = { project: "web" };
+  f.save();
+  assert.deepEqual(await planTriggerFire(f.options), { refusal: "A roadmap trigger can only be fired by a person with pi-dispatch run --trigger. Nothing was queued." });
+  assert.deepEqual(f.adds, [], "nothing queued");
+  const { checkAgentRerun } = await import("../src/agent-starts.mjs");
+  assert.deepEqual(await checkAgentRerun({ kind: "cron", job: { folder: f.folder, flow: "fix", roadmap: { project: "web" } } }, { rm: {}, env: {}, grantsEnv: {} }), { refusal: "Command, portfolio and roadmap runs cannot be started by an agent." });
+});

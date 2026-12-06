@@ -531,3 +531,22 @@ test("a portfolio snapshot lands at /job/portfolio.json read-only beside event.j
 	await prepareLocalWorkspace({ folder, task: "plan", jobDir: unwired });
 	assert.deepEqual(readdirSync(unwired).sort(), readdirSync(plainDir).sort(), "no option, no difference");
 });
+
+test("a roadmap snapshot lands at /job/roadmap.json read-only beside event.json and prepare names its project; a refusal writes nothing (#1254)", async () => {
+	const folder = localRepo();
+	const body = '{"version":1,"project":"web"}';
+	const jobDir = tempDir("pi-job-");
+	const written = await prepareLocalWorkspace({ folder, task: "keep", jobDir, event: { source: "cron", trigger: { id: "roadmap-web" } }, roadmap: { project: "web", build: async () => ({ body }) } });
+	assert.equal(written.roadmap, "web", "prepare says which project's snapshot it wrote: the collector requires it");
+	const path = join(jobDir, "roadmap.json");
+	assert.equal(readFileSync(path, "utf8"), body);
+	assert.equal(statSync(path).mode & 0o777, 0o444);
+	const refusedDir = join(tempDir("pi-job-parent-"), "job");
+	const r = await prepareLocalWorkspace({ folder, task: "keep", jobDir: refusedDir, roadmap: { project: "web", build: async () => ({ outcome: "policy", reason: "roadmap-off" }) } });
+	assert.deepEqual(r, { outcome: "policy", reason: "roadmap-off" });
+	assert.equal(existsSync(refusedDir), false, "refused before anything is written");
+	const plainDir = tempDir("pi-job-");
+	const plain = await prepareLocalWorkspace({ folder, task: "keep", jobDir: plainDir });
+	assert.equal("roadmap" in plain, false);
+	assert.equal(existsSync(join(plainDir, "roadmap.json")), false);
+});

@@ -89,6 +89,14 @@ import { unenforcedSizeFlags } from "./job-size.mjs";
 import { makeCollectChain } from "./outbox.mjs";
 import { makeCollectPlan } from "./outbox-plan.mjs";
 import { makePortfolioSnapshot } from "./portfolio-snapshot.mjs";
+import { ROADMAP_READ_MS, readRoadmapItems } from "./roadmap-items.mjs";
+import { githubRoadmapReader } from "./roadmap-items-github.mjs";
+import { gitlabRoadmapReader } from "./roadmap-items-gitlab.mjs";
+import { forgejoRoadmapReader } from "./roadmap-items-forgejo.mjs";
+import { azureRoadmapReader } from "./roadmap-items-azure.mjs";
+import { makeRoadmapAudit, makeRoadmapStore } from "./roadmap-store.mjs";
+import { makeRoadmapSnapshot } from "./roadmap-snapshot.mjs";
+import { makeCollectRoadmap } from "./roadmap-collect.mjs";
 import { containerPackagePaths, PACKAGES_SUBDIR, readStageManifest, STAGE_MANIFEST } from "./packages.mjs";
 import { makeCleanup, makeForgePreparers, makePrepareWorkspace } from "./prepare.mjs";
 import { listRunningSandboxes, makeSandboxNetworkSweeper, makeSandboxRuntimeWatch, sandboxSyncRefusal } from "./sandbox.mjs";
@@ -131,7 +139,7 @@ import { artifactsComment } from "./artifacts-comment.mjs";
 import { endedReceipt, terminalReceipt } from "./terminal-receipt.mjs";
 import { makeSessionStore } from "./session-store.mjs";
 import { scrubCredentials } from "./redact.mjs";
-import { makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckWaitSkew, makeDisarmOnce, makeFindSecretBundle } from "./triggers-file.mjs";
+import { makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckWaitSkew, makeDisarmOnce, makeFindSecretBundle } from "./triggers-file.mjs";
 import { makeBundleResolver } from "./secret-bundles.mjs";
 import { WATCH_DEBOUNCE_MS, changedWhileArming, makeWatchCloser, readBeforeArming } from "./watch-closer.mjs";
 import { loadPauseWindows, PAUSE_WINDOWS_VERSION, pauseUntilMs } from "./pause-windows.mjs";
@@ -2653,6 +2661,29 @@ export async function startWorker(
 	// only with the run mirror, which a declared worker name arms (the `runMirror` rule below).
 	// `indexMax` (issue #761): the snapshot reads the whole index, which this host's own trim keeps at or under its cap.
 	const portfolioSnapshot = makePortfolioSnapshotFn({ checkPortfolioFlag, governing: governingNow, projects: () => projects.current, limits: () => scopedLimits.current, allocation: allocationState, redis, logsDir: config.logsDir, mirror: config.workerNameDeclared === true, indexMax: config.runMirrorMaxRuns, log });
+	// Issue #1254: the roadmap. Its readers take this host's own forge credentials, as the merge gate's reads do (a GitHub
+	// token narrowed to one repository's issues and pull requests; the other forges' job tokens), on the host and never in
+	// a job. One live-file check is shared by the pickup gate and the collector, as the portfolio flag's is.
+	const checkRoadmapFlag = makeCheckRoadmapFlag({ triggersPath: onceTriggersFile });
+	const roadmapStore = makeRoadmapStore({ redis, audit: makeRoadmapAudit({ logsDir: config.logsDir }), host: config.workerName ?? "worker", log });
+	const forgeRoadmapRequest = async (kind, repo) => {
+		const auth = await ensureAuth(kind);
+		if (!auth) throw new InfraRetry(`${kind} auth is unavailable for the roadmap`);
+		if (kind === "github") {
+			const request = new Octokit({ auth: await auth.mintToken({ kind, repo, permissions: { issues: "read", pull_requests: "read", metadata: "read" } }), ...octokitLogOptions(log) }).request;
+			// Each call bounded, as the merge gate's reads are and as the other forges' requests are.
+			return (route, params = {}) => request(route, { ...params, request: { ...params.request, signal: AbortSignal.timeout(ROADMAP_READ_MS) } });
+		}
+		const token = await auth.mintToken({ kind, repo });
+		if (kind === "forgejo") return makeForgejoRequest({ apiUrl: config.forgejo.apiUrl, token, timeoutMs: ROADMAP_READ_MS });
+		if (kind === "gitlab") return makeGitLabRequest({ apiUrl: config.gitlab.apiUrl, token, timeoutMs: ROADMAP_READ_MS });
+		return makeAzureRequest({ orgUrl: config.azure.orgUrl, token, timeoutMs: ROADMAP_READ_MS });
+	};
+	const ROADMAP_READERS = { github: githubRoadmapReader, forgejo: forgejoRoadmapReader, gitlab: gitlabRoadmapReader, azure: azureRoadmapReader };
+	const roadmapReaderFor = (kind) => (kind === "github" || config[kind] ? async (repo, options) => ROADMAP_READERS[kind]({ request: await forgeRoadmapRequest(kind, repo) })(repo, options) : null);
+	const readRoadmapItemsNow = (members) => readRoadmapItems({ members, readerFor: roadmapReaderFor });
+	const roadmapSnapshot = makeRoadmapSnapshot({ projects: () => projects.current, store: roadmapStore, readItems: readRoadmapItemsNow });
+	const collectRoadmap = makeCollectRoadmap({ store: roadmapStore, projects: () => projects.current, readItems: readRoadmapItemsNow, checkRoadmapFlag, log });
 
 	// REQ-GLOBAL-PI-OVERLAY staged packages: read the operator's stage manifest at EACH job start, like
 	// getSettings above and the pause-window ref below.
@@ -4206,6 +4237,10 @@ export async function startWorker(
 			// Issue #505. Whether the live file still flags a portfolio job's cron trigger, read when such a job is picked
 			// up, from the same file and by the same rule as the two checks above (built once, beside collectPlan).
 			checkPortfolioFlag,
+			// Issue #1254: the project a roadmap job's cron trigger still keeps, from the same file by the same rule, and the
+			// collector of what a completed roadmap job wrote.
+			checkRoadmapFlag,
+			collectRoadmap,
 			// Issue #230. Whether a job the supersede lease names is still in the queue. Without it a holder
 			// that vanished by any route except the clean one leaves a key that refuses every later delivery
 			// for that target until it expires -- and a refused forge delivery is gone, since no webhook
@@ -4381,6 +4416,8 @@ export async function startWorker(
 				localPlacement: { jobPaths: envelopeJobPathsNow, ...jobPlacementStores, residentDirectories: residentDirectoriesNow },
 				// Issue #505: /job/portfolio.json for a confirmed portfolio job.
 				portfolioSnapshot,
+				// Issue #1254: /job/roadmap.json for a confirmed roadmap job.
+				roadmapSnapshot,
 				preparers: makeForgePreparers({ gitlabApiUrl: config.gitlab?.apiUrl ?? null, forgejoApiUrl: config.forgejo?.apiUrl ?? null, azureOrgUrl: config.azure?.orgUrl ?? null }),
 				// The cron event.json's previousRunAt (INT-CONTAINER-JOB-INPUTS): read back from the same
 				// per-job run-history sidecars recordRun writes above -- no new store, no new query surface.
