@@ -31,7 +31,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   ResidentPageFlow: "#1164 and #1166: a guide to how a resident's page reaches every console and an answer reaches its /inbox, not an application route.",
   ConsoleMap: "Built by #1259: the console's map of sections and moved addresses, checked by console-addresses.test.mjs; not an application route.",
   ConsoleNav: "Built by #1259: the bar and each section's tabs, checked by console-shell.test.mjs and the screens' ledgers; not an application route.",
-  RoadmapGantt: "Proposed by #1254: a project's roadmap as a timeline; its ledger arrives when it is built.",
   ProjectsTimeline: "Proposed by #1254: every roadmap on one timeline, the Timeline tab of Projects; its ledger arrives when it is built.",
   RoadmapUpdate: "Proposed by #1254: a roadmap update's run page; its ledger arrives when it is built.",
   RoadmapContract: "Proposed by #1254: the roadmap flow's contract; its ledger arrives when it is built.",

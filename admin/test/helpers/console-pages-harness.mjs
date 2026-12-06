@@ -121,6 +121,8 @@ export const SHOTS = Object.freeze([
   ["project-roadmap", "project-roadmap", "id=billing"],
   ["project-roadmap-repo", "project-roadmap", "id=billing&repo=gitlab%3Aacme%2Fbilling-ui"],
   ["project-roadmap-none", "project-roadmap", "id=api"],
+  // The same roadmap as a timeline: its forecasts and what each waits on, with the table beside the chart.
+  ["project-roadmap-timeline", "project-roadmap", "id=billing&view=timeline"],
   ["automation", "automation", ""],
   ["watch", "watch", "rule=shop-5xx"],
   ["watch-board", "watch-board", "rule=shop-5xx&finding=finding-1"],
@@ -163,7 +165,7 @@ async function seedRoadmap(redis, logsDir, NOW_MS) {
   const gh = (n) => `github:acme/billing#${n}`;
   const gl = (n) => `gitlab:acme/billing-ui#${n}`;
   const at = (minutes) => NOW_MS - minutes * 60_000;
-  const first = { version: 1, project: "billing", lanes: { now: [gh(41)], next: [gh(38), gl(7), gh(44)], later: [gh(52), "gitlab:acme/billing-ui!12"], notPlanned: [{ ref: gh(19), why: "superseded by the invoice rewrite" }] }, why: { [gh(41)]: "invoices fail to post for EU customers", [gh(38)]: "the tax table the rewrite reads", [gl(7)]: "the checkout form the release waits on" }, forecast: { [gh(41)]: { start: "2026-10-07", days: 3 } }, dependsOn: {} };
+  const first = { version: 1, project: "billing", lanes: { now: [gh(41)], next: [gh(38), gl(7), gh(44)], later: [gh(52), "gitlab:acme/billing-ui!12"], notPlanned: [{ ref: gh(19), why: "superseded by the invoice rewrite" }] }, why: { [gh(41)]: "invoices fail to post for EU customers", [gh(38)]: "the tax table the rewrite reads", [gl(7)]: "the checkout form the release waits on" }, forecast: { [gh(41)]: { start: "2026-10-07", days: 3 }, [gh(38)]: { start: "2026-10-09", days: 5 }, [gl(7)]: { start: "2026-10-12", days: 4 } }, dependsOn: { [gl(7)]: [gh(38)] } };
   const kept = await store.write("billing", { roadmap: first, expectedId: null, writer: { kind: "roadmap-job", jobId: "local-3c9e1d" }, row: { outcome: "applied", applied: 2, clamped: 0, requests: 2, changes: [{ ref: gh(44), from: null, to: "next", kind: "next-later", outcome: "applied" }, { ref: gh(52), from: "next", to: "later", kind: "next-later", outcome: "applied" }, { ref: gl(7), from: "next", to: "now", kind: "into-now", outcome: "request" }] }, now: at(90) });
   const moved = { ...first, lanes: { ...first.lanes, next: [gh(38), gl(7)], later: [gh(44), gh(52), "gitlab:acme/billing-ui!12"] } };
   await store.write("billing", { roadmap: moved, expectedId: kept.id, writer: { kind: "person", by: "alice" }, row: { outcome: "applied", kind: "person-move", ref: gh(44), from: "next", to: "later" }, now: at(30) });

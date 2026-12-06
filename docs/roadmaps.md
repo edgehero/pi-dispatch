@@ -5,8 +5,8 @@ why. A flow keeps it current; pi-dispatch checks each update, keeps the roadmap,
 on its own and what waits for you. Issue #1254.
 
 This page covers what has landed: the roadmap job, its modes, what each update becomes, and the Roadmap tab where you
-move, pin and settle what waits for you, and when it updates on its own. The timeline and drive come in later
-releases.
+move, pin and settle what waits for you, its timeline, and when it updates on its own. Drive comes in a later
+release.
 
 ## How it works
 
@@ -106,6 +106,9 @@ Each project has one, at `/projects/<id>/roadmap` (Projects, then the project, t
   and what the flow may change alone. Drive is not offered yet.
 - **What changed**: the newest changes from the roadmap's log, each with who made it: the flow (with its run) or a
   person.
+- **Timeline**: switch Lanes to Timeline to see each forecast on Now, Next and Later as a bar, with what it waits on (the
+  flow's dependencies and the forge's blocked-by) and today marked. The same forecasts are a table under the chart,
+  which is all a phone shows. A forecast is the flow's estimate, never a promise.
 
 Viewers see references, lanes, pins and pi-dispatch's facts; the flow's reasons and the goals are shown to operators.
 Every change goes through a preview and a confirm, is audited, and is a person's alone: an agent's token is refused.

@@ -1,0 +1,44 @@
+{
+  "card": "RoadmapGantt",
+  "pr": 1254,
+  "words": "bc6484bb8ed95d975552465f6dc4c7a4b286fcd54a487259a70999e7bf4d455f",
+  "elements": [
+    {
+      "el": "p-gantt-chart",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-roadmap-timeline",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapTimeline",
+      "golden": [
+        "project-roadmap-timeline.operator",
+        "project-roadmap-timeline.viewer"
+      ],
+      "shows": "data-roadmap-seed",
+      "reason": "drawn in the browser by the console's own timeline library (vis-timeline, timeline-client.mjs) over a table of the same forecasts; dependencies are named on each bar and in the table, not drawn as arrows"
+    },
+    {
+      "el": "p-gantt-stuck",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "the blocked and parked list comes with a later part of #1254"
+    },
+    {
+      "el": "p-gantt-path",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "a goal date's path needs goal dates, which the goals do not yet carry"
+    },
+    {
+      "el": "p-gantt-goals",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "goal dates come with a later part of #1254"
+    },
+    {
+      "el": "Other projects that wait on this one show as outlined rows",
+      "kind": "readme",
+      "status": "illustrative",
+      "reason": "cross-project rows come with the fleet's timeline, a later part of #1254"
+    }
+  ]
+}

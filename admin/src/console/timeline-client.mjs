@@ -407,3 +407,44 @@ export function mountTimeline({ panel, person, personHeader, onAuth }) {
 }
 
 window.piDispatchTimeline = mountTimeline;
+
+/**
+ * Issue #1254: a project's roadmap as a timeline (the Roadmap tab's Timeline view). Read-only bars per lane from the
+ * page's seed (references, lanes and dates; no text a person or a flow wrote), each reference set as text, never HTML;
+ * today marked. The table the page draws beside it holds the same facts, for a phone and for a page whose script did
+ * not load.
+ */
+const ROADMAP_LANES = { now: "Now", next: "Next", later: "Later" };
+export function mountRoadmapTimeline({ panel }) {
+  const host = panel.querySelector("[data-roadmap-seed]");
+  if (!host) return null;
+  const seed = JSON.parse(decodeURIComponent(host.getAttribute("data-roadmap-seed")));
+  const rows = Array.isArray(seed.rows) ? seed.rows.filter((r) => typeof r?.ref === "string" && Number.isFinite(r.start) && Number.isFinite(r.end) && Object.hasOwn(ROADMAP_LANES, r.lane)) : [];
+  const app = host.querySelector("[data-roadmap-app]"), chartEl = host.querySelector("[data-roadmap-chart]"), status = host.querySelector("[data-roadmap-status]");
+  if (rows.length === 0 || !app || !chartEl) return null;
+  const lanes = Object.keys(ROADMAP_LANES).filter((lane) => rows.some((r) => r.lane === lane));
+  const groups = new DataSet(lanes.map((lane, order) => ({ id: lane, order })));
+  const items = new DataSet(rows.map((r) => ({ id: r.ref, group: r.lane, start: r.start, end: r.end, row: r, className: ["rm-bar", r.pinned ? "rm-bar--pinned" : "", r.closed ? "rm-bar--closed" : "", r.after?.length ? "rm-bar--after" : ""].filter(Boolean).join(" ") })));
+  const now = Number.isFinite(seed.now) ? seed.now : Date.now();
+  const first = Math.min(now, ...rows.map((r) => r.start)) - 2 * DAY, last = Math.max(now, ...rows.map((r) => r.end)) + 2 * DAY;
+  app.hidden = false;
+  const chart = new Timeline(chartEl, items, groups, {
+    start: first, end: last, min: first - 30 * DAY, max: last + 90 * DAY, zoomMin: DAY, zoomMax: 366 * DAY,
+    editable: false, groupEditable: false, selectable: false, showTooltips: false, stack: true, moveable: true, zoomKey: "ctrlKey",
+    orientation: { axis: "top", item: "top" }, groupOrder: "order", showCurrentTime: false, margin: { item: { horizontal: 2, vertical: 6 }, axis: 6 },
+    template: (data) => {
+      const r = data.row;
+      const node = element("span", null, "rm-bar__t");
+      if (!r) return node;
+      node.append(element("span", r.ref, "rm-bar__ref"));
+      if (Array.isArray(r.after) && r.after.length > 0) node.append(element("span", ` after ${r.after.join(", ")}`, "rm-bar__after"));
+      return node;
+    },
+    groupTemplate: (group) => element("span", group ? ROADMAP_LANES[group.id] ?? String(group.id) : "", "rm-lane-name"),
+  });
+  chart.addCustomTime(now, "today");
+  if (status) status.hidden = true;
+  return { destroy: () => chart.destroy() };
+}
+
+window.piDispatchRoadmapTimeline = mountRoadmapTimeline;
