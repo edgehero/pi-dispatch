@@ -26,7 +26,7 @@
  */
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { RESIDENT_EGRESS_UNREAD_TEXT, RESIDENT_STATES, residentEgressLostText } from "@edgehero/pi-dispatch/resident-view";
-import { RESIDENT_KEEPING_STATES, RESIDENT_NEED_KINDS, agentResidents, killSwitchOver, residentAsks, residentFilesHost, residentItemLinked, residentLastSaid, residentModelRate, residentNeedKinds, residentPageState, residentPagesView, residentPauseKindWords, residentsForRole, residentsSwitchNote } from "../../residents-view.mjs";
+import { RESIDENT_KEEPING_STATES, RESIDENT_NEED_KINDS, agentResidents, killSwitchOver, residentAsks, residentFilesHost, residentItemLinked, residentLastSaid, residentModelRate, residentNeedKinds, residentPageState, residentPagesView, residentPauseWords, residentsForRole, residentsSwitchNote } from "../../residents-view.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
 import { html } from "../html.mjs";
 import { pinControl } from "./pins.mjs";
@@ -138,6 +138,7 @@ export const RESIDENT_REFUSAL_FIX = Object.freeze({
   "auth-model-unverified": "Its models and its subscription connection do not fit together: check the connection policy and the entry's models",
   "auth-capability-unsupported": "Its models and its subscription connection do not fit together: check the connection policy and the entry's models",
   "auth-endpoint-unsupported": "Its models and its subscription connection do not fit together: check the connection policy and the entry's models",
+  "auth-model-not-offered": "It names a model its ChatGPT sign-in does not offer: change its entry's models to ones the sign-in offers (doctor lists them)",
   "auth-venue-unsupported": "Its models and its subscription connection do not fit together: check the connection policy and the entry's models",
   "auth-route-unbounded": "Its models and its subscription connection do not fit together: check the connection policy and the entry's models",
   "auth-mixed-billing": "Its models and its subscription connection do not fit together: check the connection policy and the entry's models",
@@ -303,10 +304,10 @@ function stateSentence(r, view, unsure, { running = true } = {}) {
     case "paused": {
       if (!r.paused && r.reason === "kill-switch") return { tone: "attention", icon: "pause", text: "Held by the fleet's kill switch: Fleet's resume starts it again." };
       if (!r.paused) return { tone: "attention", icon: "pause", text: unsure ? "Paused; whether a pause of its own is stored is not known." : "Paused." };
-      const by = operator && r.paused.by ? `, by ${r.paused.by}` : "";
       if (r.paused.kind === "exit-2") return { tone: "attention", icon: "pause", text: html`Stopped at ${timeOf(r.paused.at)} after it exited 2, a refusal a restart would not change. Resume starts it from its entry.` };
       if (r.paused.kind === "crash-loop") return { tone: "failed", icon: "failed", text: crashLoopText(r) };
-      return { tone: "attention", icon: "pause", text: html`Paused at ${timeOf(r.paused.at)}${by}: ${residentPauseKindWords(r.paused.kind)}. Resume starts it from its entry.` };
+      // Issue #1234: who paused it, in words that fit: the fleet chat (for whom, to an operator), or a person.
+      return { tone: "attention", icon: "pause", text: html`Paused at ${timeOf(r.paused.at)}: ${residentPauseWords(r.paused, { names: operator })}. Resume starts it from its entry.` };
     }
     case "refused": {
       const fix = operator && typeof r.reason === "string" ? RESIDENT_REFUSAL_FIX[r.reason] ?? null : null;

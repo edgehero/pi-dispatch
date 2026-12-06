@@ -1,6 +1,21 @@
 import { answererRun, standingAnswerEditor, offeredAnswerDraft } from "./answerer.mjs";
 import { sandboxLinks, sandboxBrowserLink, sandboxCopy, sandboxNativeLink, sandboxDriverLine } from "../sandbox-links.mjs";
-import { modelRolesTelemetryOf } from "@edgehero/pi-dispatch/run-history";
+import { modelRolesTelemetryOf, roleChoiceOf } from "@edgehero/pi-dispatch/run-history";
+
+/** Issue #1233: the class a job's roles settled on, in words. */
+const ROLE_CLASS_WORDS = Object.freeze({ subscription: "a subscription", api: "billed per call", free: "free" });
+
+/**
+ * Issue #1233: which candidate each model role took on the host that ran it, the roles it left out and the class its
+ * roles settled on, in one line: why two hosts' runs of one trigger cost differently. Null without a choice recorded.
+ */
+export function roleChoiceText(record) {
+  const c = roleChoiceOf(record?.roleChoice);
+  if (c === null) return null;
+  const chosen = Object.entries(c.chosen).map(([role, ref]) => `${role} ${ref}`);
+  const parts = [chosen.length > 0 ? chosen.join(", ") : "no role taken", c.omitted.length > 0 ? `left out: ${c.omitted.join(", ")}` : null, c.cls !== null ? `class: ${ROLE_CLASS_WORDS[c.cls]}` : null];
+  return parts.filter(Boolean).join("; ");
+}
 import { questionStateForRun } from "@edgehero/pi-dispatch/question-record";
 import { FORGE_JOB_RETENTION_DAYS } from "@edgehero/pi-dispatch/retention";
 import { modelChoiceSentence, providerFailureSentence } from "../../model-words.mjs";
@@ -927,6 +942,7 @@ const recordSummary = withRun("Run", (r, view, source) => {
 
     ["Provider and model", [r.provider, r.model].filter(Boolean).join(" / ") || "-"],
     ["Model role", typeof r.modelRole === "string" && /^[a-z][a-z0-9_-]{0,31}$/.test(r.modelRole) ? r.modelRole : null],
+    ["Model roles", roleChoiceText(r)],
     ["Agent refusals", modelRolesTelemetryOf(r.modelRoles)?.refusals.length || null],
     ["Model choice", modelChoiceSentence(r)],
     ["Provider failure", providerFailureSentence(r.providerFailure)],

@@ -156,7 +156,8 @@ no events. Install it on the repositories whose grants merge. By hand, the setti
 | `MERGE_APP_INSTALLATION_ID` | Its installation id. |
 | `MERGE_APP_PRIVATE_KEY_PATH` or `MERGE_APP_PRIVATE_KEY` | Its key, exactly one of the two. The worker alone reads it: it is refused in `PI_FORWARD_ENV`, a trigger's secrets and a resident's environment. |
 
-`pi-dispatch doctor` says whether it is set up as the worker will load it, and fails each grant in merge mode this
+`pi-dispatch doctor` says whether it is set up as the worker will load it (run from a shell, it reads these settings
+from the deployment's `.env` as the worker does, the inline key in the forms `GITHUB_APP_PRIVATE_KEY` takes), and fails each grant in merge mode this
 deployment cannot honor (no identity, or jobs not on a GitHub App). With an identity set up, it also reads GitHub with
 it: whether it is installed on each repository a merge-mode grant names, whether that default branch is ready, and a
 warning for any repository the triggers file names, where the identity is installed, whose default branch requires no

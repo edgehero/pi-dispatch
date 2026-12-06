@@ -614,6 +614,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				if (artifactsRan !== null && target.artifacts === undefined) target.artifacts = artifactsRan;
 				if (egressProxyRan !== null && target.egressProxy === undefined) target.egressProxy = egressProxyRan;
 				if (selectedEffective?.modelRole) target.modelRole = selectedEffective.modelRole;
+				// Issue #1233: which candidate each role took here, until now only in the worker's log (`model_roles_chosen`).
+				if (selectedEffective?.roleChoice) target.roleChoice = selectedEffective.roleChoice;
 				if (selectedEffective?.modelRole) { target.provider = selectedEffective.provider; target.model = selectedEffective.model; }
 				if (selectedEffective?.modelWhy) { target.modelWhy = selectedEffective.modelWhy; target.provider = selectedEffective.provider; target.model = selectedEffective.model; }
 				if (selectedEffective?.modelSelectionInfo) target.modelSelectionInfo = selectedEffective.modelSelectionInfo;

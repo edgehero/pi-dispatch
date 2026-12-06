@@ -52,6 +52,18 @@ test("next pickup rereads the map, snapshots the resolved list and records role 
 	assert.ok(f.events.findIndex((event) => event.stage) < f.events.indexOf("reserve"));
 });
 
+// Issue #1233: which candidate each role took on this host reached only the worker's log; the run record carries it.
+test("a role of candidates: the run record carries which candidate each role took, the class and the roles left out (#1233)", async () => {
+	const f = fixture({ roles: { default: { editor: { candidates: ["openai/not-a-model", "openai/gpt-5.6-luna"] }, explorer: { candidates: ["openai/gpt-5.6-sol"] }, reader: { candidates: ["openai/not-a-model"] } } } });
+	assert.equal((await f.run()).outcome, "completed");
+	assert.deepEqual(f.records[0].result.roleChoice, { main: "openai/gpt-5.6-luna", cls: "api", chosen: { editor: "openai/gpt-5.6-luna", explorer: "openai/gpt-5.6-sol" }, omitted: ["reader"] });
+	assert.ok(f.logs.some(([event]) => event === "model_roles_chosen"), "the log line stays");
+	// A map with no candidates resolves as before, and the record says nothing of a choice.
+	const plain = fixture();
+	assert.equal((await plain.run()).outcome, "completed");
+	assert.equal(Object.hasOwn(plain.records[0].result, "roleChoice"), false);
+});
+
 test("unsupported role image refuses before token mint and clone", async () => {
 	const imagePreflight = makeImagePreflight({ image: "pi-job:test", spawnFn: () => {
 		const child = new EventEmitter(); child.stdout = new EventEmitter();

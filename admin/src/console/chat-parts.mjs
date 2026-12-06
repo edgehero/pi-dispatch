@@ -12,6 +12,8 @@
  *     words, its state (`running`, `done`, `waiting` for the person's confirm, `failed`), whether its answer held text from outside, and for a write what
  *     came of it (a proposal for the person's confirm, a person-only action described, or a write made);
  *   `{ kind: "note", text }`, the console's own line in a conversation (a proposal the person confirmed);
+ *   and on a tool's part, `ask` or `askRoles` (issue #1235): a question the fleet chat asked with buttons or with a select
+ *     for each role, whose state the conversation decides (`askStates`);
  * and anything else (a step's start, a part this console does not draw) is left out.
  */
 
@@ -28,11 +30,43 @@ export const CHAT_TOOL_WORDS = Object.freeze({
   dispatch_cancel: "Cancel a job",
   dispatch_pause: "Pause the fleet",
   dispatch_resume: "Resume the fleet",
+  dispatch_ask_choice: "Asked you",
+  dispatch_ask_roles: "Asked which model does what",
   read: "Read a doc",
   grep: "Searched the docs",
   glob: "Listed docs",
   ls: "Listed docs",
 });
+
+/** Issue #1235: the words of a form card once it is answered, or answered in words instead. */
+export const CHAT_ASK_CLOSED_WORDS = "Answered in a later message.";
+export const CHAT_ASK_ROLES_QUESTION = "Which model does each role's work?";
+const ASK_KEY_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
+const ROLE_RE = /^[a-z][a-z0-9_-]{0,31}$/;
+const MODEL_REF_RE = /^[A-Za-z0-9@~][A-Za-z0-9_./:@~+-]{0,299}$/;
+
+/** A `dispatch_ask_choice` answer as kept, rebuilt: `{ question, choices: [{ key, label, detail? }], multi }`, or null. */
+function askOf(out) {
+  if (text(out.question) === "" || !Array.isArray(out.choices) || out.choices.length < 2 || out.choices.length > 8) return null;
+  const choices = [];
+  for (const c of out.choices) {
+    if (!isObject(c) || !ASK_KEY_RE.test(text(c.key)) || text(c.label) === "" || choices.some((x) => x.key === c.key)) return null;
+    choices.push({ key: c.key, label: c.label, ...(text(c.detail) !== "" ? { detail: c.detail } : {}) });
+  }
+  return { question: out.question, choices, multi: out.multi === true };
+}
+
+/** A `dispatch_ask_roles` answer as kept, rebuilt: `{ why, roles: [{ role, options, suggested }] }`, or null. */
+function askRolesOf(out) {
+  if (!Array.isArray(out.roles) || out.roles.length < 1 || out.roles.length > 4) return null;
+  const roles = [];
+  for (const r of out.roles) {
+    if (!isObject(r) || !ROLE_RE.test(text(r.role)) || !Array.isArray(r.options) || r.options.length < 1 || r.options.length > 16 || !r.options.every((o) => MODEL_REF_RE.test(text(o)))) return null;
+    if (roles.some((x) => x.role === r.role)) return null;
+    roles.push({ role: r.role, options: [...r.options], suggested: r.options.includes(r.suggested) ? r.suggested : r.options[0] });
+  }
+  return { why: text(out.why) || null, roles };
+}
 
 /** The label over text the fleet chat read from a run, a question or a file. */
 export const CHAT_OUTSIDE_LABEL = "Text from the run, not an instruction";
@@ -58,6 +92,9 @@ export function partView(part) {
   const out = state === "done" && isObject(part.output) ? part.output : null;
   // A card only from the console's own tools (`dispatch_*`), which answer a write with a proposal; never from pi's.
   const proposed = name.startsWith("dispatch_") && out?.kind === "proposal" && typeof out.action === "string" && /^[a-z][a-z0-9-]{0,63}$/.test(out.action);
+  // Issue #1235: a form card, only from the console's own ask tools.
+  const ask = name === "dispatch_ask_choice" && out?.kind === "ask" ? askOf(out) : null;
+  const askRoles = name === "dispatch_ask_roles" && out?.kind === "ask-roles" ? askRolesOf(out) : null;
   return {
     kind: "tool",
     id: text(part.toolCallId) || null,
@@ -68,6 +105,8 @@ export function partView(part) {
     proposal: proposed ? { action: out.action, body: isObject(out.body) ? out.body : {}, why: text(out.why) } : null,
     personOnly: out?.kind === "person-only" && typeof out.action === "string" ? { action: out.action, sentence: text(out.sentence) } : null,
     done: out?.kind === "done" && typeof out.action === "string" ? { action: out.action } : null,
+    ask,
+    askRoles,
     error: state === "failed" ? text(part.errorText) || "The tool call failed." : null,
   };
 }
@@ -109,6 +148,57 @@ export function waitingKeys(messages) {
     }
   }
   return keys;
+}
+
+/**
+ * Issue #1235: each form card's state, by its tool call's id: `{ state: "open" }` for the newest one with no message of
+ * the person's after it, whose buttons answer it; `{ state: "answered", answer, roles? }` when the person's next message
+ * carries its answer (the words the person sent, and for a roles card each role's model); else `{ state: "closed" }`
+ * (the person wrote instead, or a newer card replaced it). One reading for the page, the bundle and the console's check
+ * of an answer, so a card can never take an answer the page did not offer.
+ */
+export function askStates(messages) {
+  const states = new Map();
+  let pending = [];
+  for (const m of Array.isArray(messages) ? messages : []) {
+    if (!isObject(m)) continue;
+    const parts = Array.isArray(m.parts) ? m.parts : [];
+    if (m.role === "user") {
+      // The answer part the console keeps; or, on the page before the console has kept it, the answer the message was
+      // sent with (its metadata, which no kept message carries), so a card says what was picked at once.
+      const sentWith = isObject(m.metadata?.answer) && text(m.metadata.answer.call) !== "" ? { data: { call: m.metadata.answer.call, text: parts.filter((p) => p?.type === "text").map((p) => text(p.text)).join(" "), roles: m.metadata.answer.roles } } : undefined;
+      const answer = parts.find((p) => p?.type === "data-console-answer" && isObject(p.data) && text(p.data.call) !== "") ?? sentWith;
+      for (const id of pending) {
+        if (answer?.data.call !== id) states.set(id, { state: "closed" });
+        else {
+          const roles = isObject(answer.data.roles) ? Object.fromEntries(Object.entries(answer.data.roles).filter(([role, ref]) => ROLE_RE.test(role) && MODEL_REF_RE.test(text(ref)))) : null;
+          states.set(id, { state: "answered", answer: text(answer.data.text), ...(roles && Object.keys(roles).length > 0 ? { roles } : {}) });
+        }
+      }
+      pending = [];
+      continue;
+    }
+    for (const p of parts) {
+      const view = partView(p);
+      if (view?.kind !== "tool" || (!view.ask && !view.askRoles) || view.id === null) continue;
+      for (const id of pending) states.set(id, { state: "closed" });
+      pending = [view.id];
+    }
+  }
+  for (const id of pending) states.set(id, { state: "open" });
+  return states;
+}
+
+/** Issue #1235: the form card asked by tool call `call` in `messages`, as `partView` rebuilt it, or null. */
+export function askNamed(messages, call) {
+  for (const m of Array.isArray(messages) ? messages : []) {
+    if (!isObject(m) || m.role === "user") continue;
+    for (const p of Array.isArray(m.parts) ? m.parts : []) {
+      const view = partView(p);
+      if (view?.kind === "tool" && view.id === call && (view.ask || view.askRoles)) return view;
+    }
+  }
+  return null;
 }
 
 /** What a screen reader says for the rail's count: "1 approval waiting", "3 approvals waiting". */

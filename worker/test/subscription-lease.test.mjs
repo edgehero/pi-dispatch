@@ -8,8 +8,9 @@ import { createCredentialRefresher, parseCredentialDrop } from "../../image/runn
 
 const MIN = 60_000;
 const BASE = 1_800_000_000_000;
-const model = { provider: "openai", id: "fixture", api: "openai-responses", baseUrl: "https://api.openai.com/v1" };
-const job = { provider: "openai", model: "fixture", models: ["openai/fixture"] };
+// A model a ChatGPT sign-in offers (its Codex catalog, issue #1252): the connection check refuses any other.
+const model = { provider: "openai", id: "gpt-5.6-luna", api: "openai-responses", baseUrl: "https://api.openai.com/v1" };
+const job = { provider: "openai", model: "gpt-5.6-luna", models: ["openai/gpt-5.6-luna"] };
 function harness({ access = null } = {}) {
 	const h = { t: BASE, access, refreshes: [], admissions: 0, writes: [], stops: [], logs: [] };
 	const now = () => h.t;

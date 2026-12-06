@@ -65,6 +65,16 @@ export const CHAT_TEXT_CSS = `
 
 /** The chat page's own: the card's three columns, the conversation scrolling in its panel, one column when narrow. */
 export const CHAT_CONSOLE_CSS = `
+/* Issue #1235: a form card asks; it is not an approval, so its ring is the line's, not attention's. */
+.fc-ask { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.fc-ask__choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.fc-ask__choice { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; height: auto; min-height: 32px; max-width: 100%; text-align: left; white-space: normal; }
+.fc-ask__choice[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--focus); }
+.fc-ask__d { font-size: 12px; line-height: 16px; font-weight: 400; color: var(--ink-muted); }
+.fc-ask__roles { display: grid; gap: 8px; }
+.fc-ask__role { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fc-ask__role .code { min-width: 72px; font-size: 12.5px; }
+.fc-ask__role .select { flex: 1; min-width: 0; max-width: 100%; }
 .fc-log { min-height: 240px; max-height: calc(100vh - 380px); overflow-y: auto; }
 @media (max-width: 1180px) {
   .fc-layout { grid-template-columns: minmax(0, 1fr); }

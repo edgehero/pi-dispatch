@@ -27,3 +27,24 @@ test("suggestions from what a person holds: strong puts a subscription first, ch
 	const many = Object.keys(ROLE_SUGGESTIONS).map((provider) => ({ provider, kind: "key" }));
 	assert.ok(suggestRoleCandidates("strong", { held: many, local: ["a/1", "b/2", "c/3"] }).length <= 8);
 });
+
+test("a ChatGPT sign-in is suggested models its Codex catalog offers, a key the key's own; each subscription entry is offered (issue #1252)", async () => {
+	const { SUBSCRIPTION_SUGGESTIONS } = await import("../src/role-suggestions.mjs");
+	const { subscriptionModelOffered } = await import("../src/subscription-catalog.mjs");
+	for (const [provider, row] of Object.entries(SUBSCRIPTION_SUGGESTIONS)) {
+		for (const role of ["strong", "cheap"]) {
+			const ref = row[role];
+			const id = ref.slice(provider.length + 1);
+			assert.ok(ref.startsWith(`${provider}/`) && builtinModel(provider, id), `${ref} is in the catalog`);
+			assert.equal(failoverModelStatus(ref).reason, null, `${ref} is known and priced`);
+			assert.equal(subscriptionModelOffered("openai-chatgpt", id), true, `${ref} is offered by a ChatGPT sign-in`);
+		}
+	}
+	// The key's table stays the key's: those models are not in the Codex catalog, which is why the tables differ.
+	assert.equal(subscriptionModelOffered("openai-chatgpt", ROLE_SUGGESTIONS.openai.cheap.slice(7)), false);
+	assert.deepEqual(suggestRoleCandidates("strong", { held: [{ provider: "openai", kind: "subscription" }] }), ["openai/gpt-6.2-sol"]);
+	assert.deepEqual(suggestRoleCandidates("cheap", { held: [{ provider: "openai", kind: "subscription" }] }), ["openai/gpt-6-luna"]);
+	assert.deepEqual(suggestRoleCandidates("cheap", { held: [{ provider: "openai", kind: "key" }] }), ["openai/gpt-5.4-mini"]);
+	// A Claude sign-in has no narrower catalog here: its suggestions are the key's.
+	assert.deepEqual(suggestRoleCandidates("strong", { held: [{ provider: "anthropic", kind: "subscription" }] }), ["anthropic/claude-sonnet-5-5"]);
+});

@@ -4,6 +4,14 @@ import { effectiveCostCapMicros } from "./money.mjs";
 import { isProjectId } from "./project-id.mjs";
 
 export const MODEL_ROLE_RE = /^[a-z][a-z0-9_-]{0,31}$/;
+/**
+ * The billing classes a held candidate is in (role-holds.mjs judges which): a job's roles take candidates of one paid
+ * class, beside `free` ones. Here, beside the role rule, so the run record's `roleChoice` (issue #1233) checks it with no
+ * more imports than it has.
+ */
+export const ROLE_CLASSES = Object.freeze(["subscription", "api", "free"]);
+/** Issue #1233: the most roles one job's choice names, chosen and left out together: 16 in a project's scope and 16 in default's. */
+export const ROLE_CHOICE_ROLES_MAX = 32;
 const object = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const scopeOf = (roles, id) => object(roles) && typeof id === "string" && Object.hasOwn(roles, id) ? roles[id] : {};
 const failure = (reason, message) => Object.assign(new Error(message), { piDispatchConfig: true, modelSelectionReason: reason });
@@ -123,7 +131,9 @@ export async function resolveRoleCandidates({ entries, requested = null, own = n
 	} else if (typeof own === "string") {
 		main = own;
 		const h = await holds(own);
-		cls = h?.held ? h.cls : "api";
+		// Issue #1252: a model the job names that its subscription does not offer is not held, but its provider is still
+		// bound to that subscription (`cls` beside `held: false`), so the job's other roles stay on the subscription's class.
+		cls = h?.held ? h.cls : h?.cls ?? "api";
 	}
 	let paid = cls === "free" ? null : cls;
 	for (const [role, entry] of Object.entries(entries)) {

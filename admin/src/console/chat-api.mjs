@@ -36,6 +36,8 @@ export const CHAT_FAIL_WORDS = Object.freeze({
   stopped: "Stopped.",
   model: "The model refused or could not be reached (its day hold or its list may stop it).",
   error: "The fleet chat could not finish this answer.",
+  // Issue #1252: OpenAI refused the model: a ChatGPT sign-in reaches only the models of its Codex catalog.
+  "model-not-offered": "The fleet chat's model is not one its ChatGPT sign-in offers. Change its entry on Residents to a model the sign-in offers (doctor lists them).",
   stale: "The fleet chat took too long to pick this up; send it again.",
   "console-unavailable": "The fleet chat could not reach the console for its tools.",
   "console-not-local": "The fleet chat does not run on the console's host.",
@@ -77,8 +79,10 @@ export async function postChat(ctx) {
   if (noChat(ctx)) return;
   const { deps, session, res } = ctx;
   const person = session.name;
-  const { text, conv = null, about = null } = ctx.body ?? {};
+  const { text, conv = null, about = null, answer = null } = ctx.body ?? {};
   if (typeof text !== "string" || text.length > CHAT_TEXT_MAX) return sendJson(res, 400, { error: `a message is text of at most ${CHAT_TEXT_MAX / 1024} KiB` });
+  // Issue #1235: an answer to a form card, `{ call, keys }` or `{ call, roles }`, judged against the conversation.
+  if (answer !== null && (typeof answer !== "object" || Array.isArray(answer) || JSON.stringify(answer).length > 4096)) return sendJson(res, 400, { error: "an answer is { call, keys } or { call, roles }" });
   // Every count is taken before the first wait and given back once, on whichever path ends this request, so two posts at
   // once cannot pass a limit together and a refusal leaves no slot held.
   if ((open.get(person) ?? 0) >= CHAT_OPEN_PER_PERSON) return sendJson(res, 429, { error: "two answers are already coming for you; wait for one" });
@@ -104,7 +108,7 @@ export async function postChat(ctx) {
   });
   let started;
   try {
-    started = await deps.chat.startTurn({ person, conv, text, about });
+    started = await deps.chat.startTurn({ person, conv, text, about, answer });
   } catch {
     started = { refusal: "the console could not reach Valkey, so the message was not sent", status: 503 };
   }

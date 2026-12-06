@@ -313,10 +313,120 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 	}
 }
 
+/**
+ * Issue #1235, a form card in a real browser: the answer streams a `dispatch_ask_choice` card, a press of one of its
+ * buttons sends the person's message with the card's words and `{ answer: { call, keys } }`, and the card then says what
+ * was picked, with no reload and no CSP violation or page error.
+ */
+export async function checkChatAskCard({ chrome, sandbox = process.env.GITHUB_ACTIONS !== "true" } = {}) {
+	const work = mkdtempSync(join(tmpdir(), "pd-chat-ask-"));
+	const children = new Set();
+	let server;
+	let browser;
+	let tab;
+	const card = { kind: "ask", question: "What will you use it for?", choices: [{ key: "dev-light", label: "Development, light" }, { key: "marketing", label: "Marketing", detail: "Drafts posts from what shipped" }], multi: false };
+	const roles = { kind: "ask-roles", roles: [{ role: "strong", options: ["openai/gpt-6.2-sol", "openai/gpt-6-luna"], suggested: "openai/gpt-6.2-sol" }, { role: "cheap", options: ["ollama/qwen3:8b", "openai/gpt-6-luna"], suggested: "ollama/qwen3:8b" }] };
+	const stream = (res, parts) => {
+		res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", "x-vercel-ai-ui-message-stream": "v1" });
+		for (const part of parts) res.write(`data: ${JSON.stringify(part)}\n\n`);
+		res.end("data: [DONE]\n\n");
+	};
+	try {
+		const page = String(await CHAT_DRAW["chat-new.operator"]());
+		let sent = 0;
+		server = await listen((req, res) => {
+			const url = new URL(req.url, "http://127.0.0.1");
+			applySecurityHeaders(res);
+			const json = (status, value) => {
+				res.writeHead(status, { "content-type": "application/json; charset=utf-8" });
+				res.end(JSON.stringify(value));
+			};
+			if (url.pathname === "/chat") {
+				res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+				return res.end(page);
+			}
+			if (Object.hasOwn(STATIC_ASSETS, url.pathname) && req.method === "GET") return answerStatic(req, res, STATIC_ASSETS[url.pathname]);
+			if (url.pathname === "/api/chat/state") return json(200, { state: { running: true, state: "running", name: "fleet-chat" }, waiting: 0 });
+			if (url.pathname === "/api/chat/conversations") return json(200, { conversations: [{ id: CONV, title: "set me up", at: Date.now(), outsideSince: null }] });
+			if (url.pathname === "/api/chat" && req.method === "POST") {
+				sent += 1;
+				if (sent === 1) return stream(res, [{ type: "data-turn", data: { turn: TURN, conv: CONV }, transient: true }, { type: "start", messageId: "a1" }, { type: "tool-input-available", toolCallId: "call_9|fc_9", toolName: "dispatch_ask_choice", input: {} }, { type: "tool-output-available", toolCallId: "call_9|fc_9", output: card }, { type: "finish" }]);
+				if (sent === 2) return stream(res, [{ type: "data-turn", data: { turn: "t1a2b3c4d5e6f7a8b9c0", conv: CONV }, transient: true }, { type: "start", messageId: "a2" }, { type: "text-start", id: "z" }, { type: "text-delta", id: "z", delta: "Marketing it is." }, { type: "text-end", id: "z" }, { type: "tool-input-available", toolCallId: "call_10", toolName: "dispatch_ask_roles", input: { roles: ["strong", "cheap"] } }, { type: "tool-output-available", toolCallId: "call_10", output: roles }, { type: "finish" }]);
+				return stream(res, [{ type: "data-turn", data: { turn: "t2a3b4c5d6e7f8a9b0c1", conv: CONV }, transient: true }, { type: "start", messageId: "a3" }, { type: "text-start", id: "w" }, { type: "text-delta", id: "w", delta: "Map each on its card." }, { type: "text-end", id: "w" }, { type: "finish" }]);
+			}
+			if (url.pathname === "/api/act/model-role-edit/confirm" && req.method === "POST") return json(200, { ok: true, html: "<p>Mapped.</p>" });
+			if (url.pathname === "/api/act/model-role-edit/preview" && req.method === "POST") return json(200, { ticket: "tk-roles", action: "model-role-edit", html: String(previewBarHtml({ title: "Map strong", lines: ["Model role strong becomes openai/gpt-6-luna."], expiresAt: Date.now() + 300_000, now: Date.now(), confirmLabel: "Confirm" })) });
+			res.writeHead(404);
+			res.end();
+		});
+		mkdirSync(join(work, "browser"));
+		browser = await openChrome({ chrome, work: join(work, "browser"), children, env: { HOME: process.env.HOME }, extraArgs: chromeLaunchArgs({ sandbox }), resolverRules: "MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", captureStderr: true });
+		tab = await browser.openTarget();
+		await tab.send("Page.enable");
+		await tab.send("Runtime.enable");
+		await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: 'window.__seen = []; addEventListener("securitypolicyviolation", (e) => window.__seen.push("csp " + e.violatedDirective + " " + e.blockedURI)); addEventListener("error", (e) => window.__seen.push("error " + e.message));' });
+		const evaluate = async (expression) => (await tab.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })).result?.value;
+		const until = async (expression, what, ms = 8000) => {
+			const end = Date.now() + ms;
+			while (Date.now() < end) {
+				if (await evaluate(expression)) return;
+				await new Promise((resolve) => setTimeout(resolve, 100));
+			}
+			throw new Error(`timed out waiting for ${what}: ${await evaluate(`JSON.stringify({ seen: window.__seen, card: (document.querySelector("[data-chat-ask-card]") || {}).outerHTML || null })`)}`);
+		};
+		await tab.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+		const loaded = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", "page load");
+		loaded.catch(() => {});
+		await tab.send("Page.navigate", { url: `${server.origin}/chat` });
+		await loaded;
+		await until("typeof window.piDispatchChat === 'function'", "the chat's bundle");
+		await evaluate(`(() => { const box = document.querySelector("#p-chat textarea"); box.value = "set me up"; document.querySelector("[data-chat-form]").requestSubmit(); })()`);
+		await until(`!!document.querySelector('#p-chat [data-chat-choice="marketing"]')`, "the card's buttons");
+		assert.match(await evaluate(`document.querySelector("[data-chat-ask-card]").innerText`), /What will you use it for\?[\s\S]*Development, light[\s\S]*Marketing[\s\S]*Drafts posts from what shipped/);
+		await evaluate(`document.querySelector('#p-chat [data-chat-choice="marketing"]').click()`);
+		await until(`/You answered: Marketing/.test((document.querySelector("[data-chat-answered]") || {}).textContent || "")`, "the card saying what was picked");
+		await until(`document.querySelector("[data-chat-log]").innerText.includes("Marketing it is.")`, "the answer to the answer");
+		const answered = server.requests.filter((r) => r.path === "/api/chat")[1];
+		assert.deepEqual(JSON.parse(answered.body), { text: "Marketing", conv: CONV, answer: { call: "call_9|fc_9", keys: ["marketing"] } }, "the person's message carries the card's words and its answer");
+		assert.ok(!(await evaluate(`!!document.querySelector('#p-chat [data-chat-choice]')`)), "an answered card has no buttons");
+		// The roles card: one choice per role among the console's options, sent; then a Map button per role, which asks the
+		// console's own role edit preview with no fleet chat mark (the person picked each model from the console's options).
+		await until(`!!document.querySelector("#p-chat [data-chat-roles] select[name=strong]")`, "the roles card's form");
+		await evaluate(`(() => { const form = document.querySelector("#p-chat [data-chat-roles]"); form.elements.namedItem("strong").value = "openai/gpt-6-luna"; form.requestSubmit(); })()`);
+		await until(`!!document.querySelector('#p-chat [data-chat-map-role="strong"]')`, "a Map button per role");
+		const rolesSent = server.requests.filter((r) => r.path === "/api/chat")[2];
+		assert.deepEqual(JSON.parse(rolesSent.body), { text: "strong openai/gpt-6-luna, cheap ollama/qwen3:8b", conv: CONV, answer: { call: "call_10", roles: { strong: "openai/gpt-6-luna", cheap: "ollama/qwen3:8b" } } });
+		await evaluate(`document.querySelector('#p-chat [data-chat-map-role="strong"]').click()`);
+		await until(`!!document.querySelector("[data-confirm]")`, "the role edit's preview");
+		const mapAsk = server.requests.find((r) => r.path === "/api/act/model-role-edit/preview");
+		assert.deepEqual(JSON.parse(mapAsk.body), { scope: "default", role: "strong", model: "openai/gpt-6-luna" });
+		assert.equal(mapAsk.asked, null, "no fleet chat mark: the person picked the model");
+		// The preview opens right after the card, and its Confirm tells the card, with no reload.
+		assert.ok(await evaluate(`(() => { const slot = document.getElementById("confirm-slot"); return !!slot && !!slot.previousElementSibling && slot.previousElementSibling.matches("[data-chat-ask-card]"); })()`), "the preview right after the card");
+		await evaluate("window.__mark = 'kept'");
+		await until(`!!document.querySelector("[data-confirm]") && !document.querySelector("[data-confirm]").disabled`, "Confirm armed");
+		await evaluate(`document.querySelector("[data-confirm]").click()`);
+		await until(`/Mapped strong to openai\\/gpt-6-luna\\./.test(document.querySelector("[data-chat-log]").innerText)`, "the card saying it was mapped");
+		assert.equal(await evaluate("window.__mark"), "kept", "the page was not loaded again");
+		const seen = await evaluate("window.__seen");
+		assert.deepEqual(seen, [], `no CSP violation and no page error: ${JSON.stringify(seen)}`);
+		return { ok: true, answer: JSON.parse(answered.body).answer, roles: JSON.parse(rolesSent.body).answer, mapped: JSON.parse(mapAsk.body) };
+	} finally {
+		if (tab) await tab.close().catch(() => {});
+		if (browser) {
+			await browser.close();
+			browser.removeSingleton();
+		}
+		for (const child of children) child.kill("SIGKILL");
+		await server?.close();
+		rmSync(work, { recursive: true, force: true });
+	}
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
 	const chrome = findChrome();
 	if (!chrome?.path) {
 		if (process.argv.includes("--require")) throw new Error("Chrome is required");
 		console.log("SKIP: Chrome is unavailable");
-	} else console.log(JSON.stringify(await checkChatBrowser({ chrome: chrome.path })));
+	} else console.log(JSON.stringify({ ...(await checkChatBrowser({ chrome: chrome.path })), askCard: await checkChatAskCard({ chrome: chrome.path }) }));
 }

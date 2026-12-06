@@ -12,7 +12,7 @@
  */
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { CHAT_ASKED_LINE, CHAT_CONFIRMED_WORDS, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD, cardKey, confirmedKeys, messageView, proposalLine } from "../chat-parts.mjs";
+import { CHAT_ASKED_LINE, CHAT_ASK_CLOSED_WORDS, CHAT_ASK_ROLES_QUESTION, CHAT_CONFIRMED_WORDS, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD, askStates, cardKey, confirmedKeys, messageView, proposalLine } from "../chat-parts.mjs";
 import { scrubDeep } from "../../chat-scrub.mjs";
 import { timeHtml, usdText } from "./common.mjs";
 
@@ -32,7 +32,7 @@ const convHref = (id) => `/chat?conv=${encodeURIComponent(id)}`;
 const TOOL_TONES = Object.freeze({ running: "running", done: "ok", waiting: "attention", failed: "attention" });
 
 /** One kept message, as the bundle draws one (`chat-client.mjs` `messageNode`), in the card's classes. */
-export function messageHtml(message, conv, { confirmed = new Set(), canConfirm = true } = {}) {
+export function messageHtml(message, conv, { confirmed = new Set(), canConfirm = true, asks = new Map() } = {}) {
   const view = messageView(message);
   if (view === null) return null;
   if (view.role === "user") return html`<article class="fc-msg fc-msg--me">${view.parts.filter((p) => p.kind === "text").map((p) => html`<div class="fc-bubble fc-said">${p.text}</div>`)}</article>`;
@@ -46,7 +46,7 @@ export function messageHtml(message, conv, { confirmed = new Set(), canConfirm =
     const only = part.personOnly ? html`<p class="fc-note">${part.personOnly.sentence}</p>` : null;
     const done = part.done ? html`<p class="fc-note">Done: ${part.done.action}</p>` : null;
     const key = cardKey(view.id, part);
-    const card = part.proposal ? proposalCardHtml(part.proposal, conv, key, { confirmed: confirmed.has(key), canConfirm }) : null;
+    const card = part.proposal ? proposalCardHtml(part.proposal, conv, key, { confirmed: confirmed.has(key), canConfirm }) : part.ask || part.askRoles ? askCardHtml(part, asks.get(part.id) ?? { state: "closed" }, { canConfirm }) : null;
     return html`${row}${outside}${error}${only}${done}${card}`;
   });
   return html`<article class="fc-msg">${parts}</article>`;
@@ -58,6 +58,30 @@ export function proposalCardHtml(proposal, conv, key, { confirmed = false, canCo
   const actions = confirmed || !canConfirm ? null : html`<div class="fc-card__a"><button type="button" class="btn btn--confirm btn--sm" data-chat-review>Review and confirm</button></div>`;
   const said = confirmed ? html`<p class="fc-card__s" data-chat-confirmed>${CHAT_CONFIRMED_WORDS}</p>` : !canConfirm ? html`<p class="fc-card__s" data-chat-confirmed>${CHAT_READ_ONLY_CARD}</p>` : html`<p class="fc-card__s" data-chat-confirmed hidden></p>`;
   return html`<div class="fc-card" data-chat-ask data-chat-key="${key}"${conv ? html` data-asked-by="chat=${conv}"` : null}><p class="fc-appr__h">${CHAT_ASKED_LINE}</p><p class="fc-card__h"><span><b>${proposal.action}</b> ${proposalLine(proposal.body)}</span></p>${proposal.why ? html`<p class="fc-card__s">${proposal.why}</p>` : null}${actions}${said}</div>`;
+}
+
+/**
+ * Issue #1235: a form card (the design's ask_choice and ask_roles): the question and a button for each answer, or a choice
+ * of model for each role and Send; once answered, what the person picked, and on a roles card a button per role that opens
+ * the console's own role edit preview in the person's session (they picked each model from the console's own options, so
+ * it carries no fleet chat mark). The bundle (`chat-client.mjs`) draws the same and answers it.
+ */
+export function askCardHtml(part, state, { canConfirm = true } = {}) {
+  const open = state.state === "open";
+  const head = part.ask ? html`<p class="fc-card__h">${part.ask.question}</p>` : html`<p class="fc-card__h">${CHAT_ASK_ROLES_QUESTION}</p>${part.askRoles.why ? html`<p class="fc-card__s">${part.askRoles.why}</p>` : null}`;
+  let body;
+  if (open && part.ask) {
+    const choice = (c) => html`<button type="button" class="btn btn--sm fc-ask__choice" data-chat-choice="${c.key}"${part.ask.multi ? html` aria-pressed="false"` : null}><span>${c.label}</span>${c.detail ? html`<span class="fc-ask__d">${c.detail}</span>` : null}</button>`;
+    body = html`<div class="fc-ask__choices" role="group" aria-label="${part.ask.question}">${part.ask.choices.map(choice)}</div>${part.ask.multi ? html`<div class="fc-card__a"><button type="button" class="btn btn--confirm btn--sm" data-chat-ask-send>Send</button></div>` : null}`;
+  } else if (open) {
+    const role = (r) => html`<label class="fc-ask__role"><span class="code">${r.role}</span><select class="select" name="${r.role}">${r.options.map((o) => html`<option value="${o}"${o === r.suggested ? html` selected` : null}>${o}</option>`)}</select></label>`;
+    body = html`<form class="fc-ask__roles" data-chat-roles>${part.askRoles.roles.map(role)}<div class="fc-card__a"><button type="submit" class="btn btn--confirm btn--sm">Send</button></div></form>`;
+  } else if (state.state === "answered") {
+    const maps = state.roles && canConfirm ? html`<div class="fc-card__a">${Object.entries(state.roles).map(([r, model]) => html`<button type="button" class="btn btn--sm" data-chat-map-role="${r}" data-chat-map-model="${model}">Map ${r} to ${model}</button>`)}</div>` : null;
+    body = html`<p class="fc-card__s" data-chat-answered>You answered: ${state.answer}</p>${maps}`;
+  } else body = html`<p class="fc-card__s" data-chat-answered>${CHAT_ASK_CLOSED_WORDS}</p>`;
+  // `data-chat-ask` (no `data-asked-by`): a Map button's preview opens after this card, and its Confirm tells the card.
+  return html`<div class="fc-card fc-ask" data-chat-ask data-chat-ask-card data-chat-key="ask:${part.id ?? ""}" data-chat-call="${part.id ?? ""}">${head}${body}</div>`;
 }
 
 export function chatList(view) {
@@ -93,7 +117,8 @@ export function chatConversation(view) {
   const confirmed = confirmedKeys(messages);
   const seed = encodeURIComponent(JSON.stringify({ conv: conv?.id ?? null, messages, running, canConfirm }));
   const banner = unreadConv ? ui.banner({ status: "attention", icon: "info", title: "This conversation could not be read", body: CHAT_UNREAD_WORDS }) : chat?.missing ? ui.banner({ status: "idle", icon: "info", title: "Not a conversation of yours", body: CHAT_MISSING_WORDS }) : chatStateBanner(state);
-  const log = messages.map((m) => messageHtml(m, conv?.id ?? null, { confirmed, canConfirm })).filter(Boolean);
+  const asks = askStates(messages);
+  const log = messages.map((m) => messageHtml(m, conv?.id ?? null, { confirmed, canConfirm, asks })).filter(Boolean);
   const box = html`<form class="fc-compose" data-chat-form><div class="fc-compose__box"><label class="sr" for="fc-text">Message the fleet chat</label><textarea id="fc-text" class="textarea" name="text" rows="3" maxlength="16384" placeholder="Ask about the fleet, or ask it to pause a resident"${running ? null : html` disabled`}></textarea></div><div class="fc-card__a"><button type="button" class="btn btn--ghost btn--sm" data-chat-stop hidden>Stop</button><button type="submit" class="btn btn--primary btn--sm" data-chat-send${running ? null : html` disabled`}>Send</button></div><p class="fc-note">Enter sends; Shift and Enter make a new line. A message that looks like a key or a token is not sent.</p></form>`;
   return html`<div class="fc-chat" data-chat-seed="${seed}">${banner}<div class="fc-thread fc-log" data-chat-log aria-live="polite">${log}</div><p class="fc-note" data-chat-status role="status" hidden></p>${box}</div>`;
 }

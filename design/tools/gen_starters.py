@@ -410,7 +410,7 @@ README = {
 "SetupChat": f"""The fleet chat sets up pi-dispatch with the person, on the model they just signed in with.
 
 **How a person uses it.**
-- **The chat** asks, one at a time, with buttons or a short form in the chat (tools `ask_choice` and `ask_roles`); each answer shows under its question:
+- **The chat** asks, one at a time, with buttons or a short form in the chat (tools `dispatch_ask_choice` and `dispatch_ask_roles`); each answer shows under its question:
   1. What will you use it for? Here Development, light and Marketing.
   2. Where does your work live? GitHub; the chat checks it, and creating the GitHub App happens on GitHub, then shows as connected.
   3. Which model does what? A model for `strong` and for `cheap`, from the models the login reaches.

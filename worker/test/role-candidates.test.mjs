@@ -111,3 +111,31 @@ test("what a host holds: a subscription-bound candidate is held whatever its quo
 	await holds("openai/gpt-5.1");
 	assert.equal(checks, before, "kept for the pickup");
 });
+
+// Issue #1252: the one exception to "a subscription candidate stays held": a model its connection can never reach.
+test("a candidate on a ChatGPT sign-in that its Codex catalog does not offer is not held, so the role moves on; a spent one stays held (#1252)", async () => {
+	const answers = {
+		"gpt-5.4-mini": { ok: false, managed: true, reason: "auth-model-not-offered", unavailable: false },
+		"gpt-6-luna": { ok: false, wait: "subscription-quota", managed: true },
+		"gpt-6.2-sol": { ok: false, managed: true, reason: "auth-reauth-required" },
+	};
+	const holds = makeRoleHolds({ job: { kind: "github" }, credential: async () => ({ ok: true }), subscriptionCheck: async (job) => answers[job.model] ?? { ok: true, managed: false } });
+	assert.deepEqual(await holds("openai/gpt-5.4-mini"), { held: false, why: "auth-model-not-offered", cls: "subscription" });
+	assert.deepEqual(await holds("openai/gpt-6-luna"), { held: true, cls: "subscription" }, "a spent subscription is still held: the job waits, never a paid fallback");
+	assert.deepEqual(await holds("openai/gpt-6.2-sol"), { held: true, cls: "subscription" }, "a sign-in to redo is still held");
+	// Resolution: the role's not-offered first candidate is passed over for its next, the subscription's offered one.
+	const pick = await resolveRoleCandidates({ entries: { strong: { candidates: ["openai/gpt-5.4-mini", "openai/gpt-6-luna"] } }, requested: "strong", holds });
+	assert.deepEqual([pick.main, pick.cls], ["openai/gpt-6-luna", "subscription"]);
+	// A job naming such a model: refused later by its own check, but its other roles stay on the subscription's class,
+	// never moved to a key's candidates.
+	const keyed = makeRoleHolds({ job: { kind: "github" }, credential: async () => ({ ok: true }), subscriptionCheck: async (job) => (job.provider === "openai" ? answers[job.model] ?? { ok: true, managed: true } : { ok: true, managed: false }) });
+	const own = await resolveRoleCandidates({ entries: { cheap: { candidates: ["anthropic/claude-haiku-5-5", "openai/gpt-6-luna"] } }, own: "openai/gpt-5.4-mini", holds: keyed });
+	assert.deepEqual([own.cls, own.chosen.cheap], ["subscription", "openai/gpt-6-luna"]);
+});
+
+test("a candidate is judged alone: the job's auxiliary grant does not make every candidate a held subscription (#1252)", async () => {
+	const seen = [];
+	const holds = makeRoleHolds({ job: { kind: "github", auxiliaryModels: ["openai/gpt-6-luna"], maxCostMicros: 100 }, credential: async () => ({ ok: true }), subscriptionCheck: async (job) => (seen.push(job.auxiliaryModels), job.auxiliaryModels !== undefined ? { ok: false, managed: true, reason: "auth-route-unbounded" } : { ok: true, managed: job.provider === "openai" }) });
+	assert.deepEqual(await holds("anthropic/claude-haiku-5-5"), { held: true, cls: "api" }, "a key's candidate is a key's");
+	assert.deepEqual(seen, [undefined]);
+});

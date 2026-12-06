@@ -8,7 +8,9 @@
  *   - its provider is bound to a subscription connection on this host (the subscription runtime's check says the route is
  *     managed). Such a candidate is held whatever its quota or sign-in says: the job then waits or is refused by the
  *     subscription's own step after the roles are chosen, and a role never moves on to a paid candidate because a
- *     subscription ran out or needs signing in again (the owner's 5 Dec decision). Class `subscription`;
+ *     subscription ran out or needs signing in again (the owner's 5 Dec decision). Class `subscription`. The one
+ *     exception is a model the connection can never reach (issue #1252, `auth-model-not-offered`: a ChatGPT sign-in
+ *     offers only its Codex catalog): not held, with that reason, so the role goes on to its next candidate;
  *   - or it passes the failover candidate check (`checkFailoverCandidate`: a model the catalog or the overlay knows,
  *     priced, and a credential for its provider on this host: a key, a keyless endpoint, or a pi login). Class `free` when
  *     it is served by a declared endpoint and zero-rated as pi composes it (`zeroRatedVerdict`), else `api`.
@@ -22,9 +24,10 @@
 import { checkFailoverCandidate } from "./model-failover.mjs";
 import { zeroRatedVerdict } from "./model-endpoints.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
+import { SUBSCRIPTION_MODEL_NOT_OFFERED } from "./subscription-catalog.mjs";
 
-/** The billing classes a held candidate is in. A job's roles take candidates of one paid class, beside `free` ones. */
-export const ROLE_CLASSES = Object.freeze(["subscription", "api", "free"]);
+/** The billing classes a held candidate is in (model-roles.mjs holds them, for the run record's role choice too). */
+export { ROLE_CLASSES } from "./model-roles.mjs";
 
 const managedOf = (s) => s?.rootManaged ?? (s?.managed === true || (Array.isArray(s?.managed) && s.managed.length > 0));
 
@@ -46,9 +49,16 @@ export function makeRoleHolds({ job, models = null, endpoints = [], credential =
 		delete candidate.modelRole;
 		delete candidate.modelRoles;
 		delete candidate.fallbackModels;
+		// A candidate is judged alone: the job's auxiliary grant names models the singleton list does not, which the
+		// subscription check answers as an unbounded managed route, so every candidate read as a held subscription.
+		delete candidate.auxiliaryModels;
 		if (typeof subscriptionCheck === "function") {
 			const checked = await subscriptionCheck(candidate);
 			if (checked?.unavailable) throw new Error("subscription state unavailable");
+			// Issue #1252: a model the connection's catalog does not offer is not held, so the role goes on to its next
+			// candidate: that model fails at its first call however much quota is left. Every other refusal of a managed
+			// route keeps it held (the owner's 5 Dec rule below).
+			if (managedOf(checked) && checked.reason === SUBSCRIPTION_MODEL_NOT_OFFERED) return { held: false, why: SUBSCRIPTION_MODEL_NOT_OFFERED, cls: "subscription" };
 			if (managedOf(checked)) return { held: true, cls: "subscription" };
 		}
 		const read = overlayNow();

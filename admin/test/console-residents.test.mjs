@@ -1188,8 +1188,17 @@ test("issue #1167: a resident's page says how it runs in one status line, a spen
   const stopped = textOf(residentStatus(viewOf(paused)));
   assert.match(stopped, /settled today: its day hold is spent/);
   assert.doesNotMatch(stopped, /runs without its model key/);
-  assert.match(stopped, /Paused at 2026-10-08 15:39 UTC, by ops: a person's pause\. Resume starts it from its entry\./);
+  assert.match(stopped, /Paused at 2026-10-08 15:39 UTC: a person's pause, by ops\. Resume starts it from its entry\./);
   assert.match(textOf(residentStatus(viewOf(paused, { role: "viewer" }))), /Paused at 2026-10-08 15:39 UTC: a person's pause\./, "a viewer reads no one's name");
+  assert.doesNotMatch(textOf(residentStatus(viewOf(paused, { role: "viewer" }))), /ops/);
+  // Issue #1234: a pause the fleet chat made on its own is the fleet chat's, for the person it acted for; a viewer reads
+  // that the fleet chat paused it, and no one's name.
+  const chatRow = { by: "fleet-chat", for: "rob", at: new Date(NOW).toISOString(), kind: "person" };
+  const byChat = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => ({ ...RESIDENTS_READ, residents: [{ ...RESIDENTS_READ.residents[0], status: { ...RESIDENTS_READ.residents[0].status, state: "paused", reason: "paused" }, paused: chatRow }, RESIDENTS_READ.residents[1]] }) });
+  assert.match(textOf(residentStatus(viewOf(byChat))), /Paused at 2026-10-08 15:39 UTC: the fleet chat's pause, for rob\. Resume starts it from its entry\./);
+  const chatViewer = textOf(residentStatus(viewOf(byChat, { role: "viewer" })));
+  assert.match(chatViewer, /Paused at 2026-10-08 15:39 UTC: the fleet chat's pause\. Resume/);
+  assert.doesNotMatch(chatViewer, /rob|a person's/);
 });
 
 // ── Issue #1168: Overview's Residents card ─────────────────────────────────────────────────────────────────────────────

@@ -1,3 +1,4 @@
+import { catalogNotes, heldForNotes } from "../held-models.mjs";
 import { subscriptionResetSentence } from "../model-words.mjs";
 import { QUEUE_KEY, queueKey } from "@edgehero/pi-dispatch/bullmq-internals";
 /**
@@ -750,6 +751,29 @@ function settingUnchanged(p) {
 const pausePath = (ctx) => ctx.a.paths?.pauseWindowsPath ?? ctx.config.pauseWindowsPath;
 const shownDir = (ctx) => ({ deploymentDir: ctx.config?.dir ?? null });
 
+/**
+ * Issue #1252: a preview's lines for the models a change names that this console's host binds to a ChatGPT sign-in whose
+ * Codex catalog does not offer them (`catalogNotes`); none when nothing here is bound so, or the inventory is unread.
+ */
+function catalogNotesOf(refs, ctx, candidates = [], scopeWide = []) {
+  if (refs.length === 0 && candidates.length === 0 && scopeWide.length === 0) return [];
+  // `a.catalogHeld` replaces the inventory read in the tests, as the console's other reads are replaced.
+  const held = typeof ctx.a?.catalogHeld === "function" ? ctx.a.catalogHeld() : heldForNotes({ deploymentDir: ctx.config?.dir ?? null, env: ctx.a?.env ?? {}, fs: ctx.fs });
+  return catalogNotes(refs, { held, candidates, scopeWide });
+}
+/** A trigger's run: its main model, allowed list and fallbacks, as `provider/model` refs. */
+function runCatalogNotes(run, ctx) {
+  const main = typeof run?.provider === "string" && typeof run?.model === "string" && !run.model.startsWith("role:") ? [`${run.provider}/${run.model}`] : [];
+  return catalogNotesOf([...main, ...(Array.isArray(run?.models) ? run.models : []), ...(Array.isArray(run?.fallbackModels) ? run.fallbackModels : [])], ctx);
+}
+/** A trigger edit's plan with its notes: the provider and model it sets, when it sets both. */
+function withCatalogNotes(result, ctx) {
+  const ref = result?.plan?.ref;
+  if (typeof ref?.provider !== "string" || typeof ref?.model !== "string") return result;
+  const notes = catalogNotesOf([`${ref.provider}/${ref.model}`], ctx);
+  return notes.length === 0 ? result : { ...result, plan: { ...result.plan, summary: [...(Array.isArray(result.plan.summary) ? result.plan.summary : []), ...notes] } };
+}
+
 /** The settings overlay's secret profiles now (names to resolver paths; never a reference or a value). */
 function profilesOf(ctx) {
   const view = ctx.a.rm.readSettingsView({ settingsFile: ctx.a.paths.settingsFile, fs: ctx.fs });
@@ -870,7 +894,7 @@ const configActions = [
       const starts = on.type === "cron" ? `${on.id} (${on.pattern})` : (on.phrase ?? [Array.isArray(on.action) ? on.action.join(", ") : null, on.any?.length ? `labels ${on.any.join(", ")}` : null, on.reviewState?.length ? `verdict ${on.reviewState.join(", ")}` : null, on.number ? `#${on.number}` : null, on.once ? "once" : null].filter(Boolean).join("; ")) || "its configured event";
       let reserve;
       try { reserve = ctx.a.rm.estimateReserve(run, reserveInputs(ctx)); } catch { reserve = { unknown: true }; }
-      return { plan: { ...p, summary: [`${on.type} ${starts} runs flow ${run.flow}${on.type === "cron" ? " locally" : ` on ${run.kind}`}.`, triggerWhoMayFire(p.entry), `Each future run is paid. ${reserveText(reserve) ?? "The per-run reserve could not be estimated here."}`] } };
+      return { plan: { ...p, summary: [`${on.type} ${starts} runs flow ${run.flow}${on.type === "cron" ? " locally" : ` on ${run.kind}`}.`, triggerWhoMayFire(p.entry), `Each future run is paid. ${reserveText(reserve) ?? "The per-run reserve could not be estimated here."}`, ...runCatalogNotes(run, ctx)] } };
     },
     target: (ctx) => ctx.a.paths.triggersPath,
     write: writeTriggersOf,
@@ -878,7 +902,8 @@ const configActions = [
   fileAction({
     name: "trigger-edit",
     kind: "trigger-edit",
-    build: (body, ctx) => ctx.a.plans.planTriggerEdit({ params: { index: index(body), flow: str(body, "flow"), backend: str(body, "backend"), provider: str(body, "provider"), model: str(body, "model"), ...(body.maxTurns !== undefined && body.maxTurns !== "" ? { maxTurns: typeof body.maxTurns === "string" && /^\d+$/.test(body.maxTurns) ? Number(body.maxTurns) : body.maxTurns } : {}), ...Object.fromEntries(["progress", "statusComment", "recover", "steer"].filter((k) => body[k] !== undefined).map((k) => [k, body[k]])) }, paths: ctx.a.paths, env: ctx.a.env, surface: "console", fs: ctx.fs }),
+    // Issue #1252: a provider and model this host binds to a ChatGPT sign-in that does not offer the model is said.
+    build: (body, ctx) => withCatalogNotes(ctx.a.plans.planTriggerEdit({ params: { index: index(body), flow: str(body, "flow"), backend: str(body, "backend"), provider: str(body, "provider"), model: str(body, "model"), ...(body.maxTurns !== undefined && body.maxTurns !== "" ? { maxTurns: typeof body.maxTurns === "string" && /^\d+$/.test(body.maxTurns) ? Number(body.maxTurns) : body.maxTurns } : {}), ...Object.fromEntries(["progress", "statusComment", "recover", "steer"].filter((k) => body[k] !== undefined).map((k) => [k, body[k]])) }, paths: ctx.a.paths, env: ctx.a.env, surface: "console", fs: ctx.fs }), ctx),
     target: (ctx) => ctx.a.paths.triggersPath,
     write: writeTriggersOf,
     bar: (p) => [html`${p.row} (${p.type}) ${changesHtml(p.changes)}`, ...(Array.isArray(p.summary) ? p.summary.slice(1) : []), "New deliveries use the edited fields. Jobs already in line retain their queued fields; a job missing a narrowing this trigger now sets is refused before spend and must be re-run."],
@@ -2862,7 +2887,7 @@ const residentEntryActions = RESIDENT_ENTRY_ACTIONS.map((name) => ({
   name, kind: name, paid: false, bulk: false, needs: ["residentEntries"],
   async preview(body, ctx) {
     const params = Object.fromEntries(RESIDENT_ENTRY_FIELDS.map((key) => [key, body[key]]).filter(([, value]) => value !== undefined));
-    const out = await ctx.a.residentEntries.preview(name, params, { surface: "console", role: ctx.session?.role, asked: ctx.asked ?? null });
+    const out = await ctx.a.residentEntries.preview(name, params, { surface: "console", role: ctx.session?.role, asked: ctx.asked ?? null, catalogNotes: (refs) => catalogNotesOf(refs, ctx) });
     return out.plan ? { ...out, diff: diffHtmlOf(out.beforeText, out.afterText, { file: "triggers.json (residents)" }) } : out;
   },
   apply(entry, ctx) {
@@ -2895,7 +2920,14 @@ const modelRoleActions = [{
     if (ctx.session?.role !== "operator") return { refusal: "Only a person in the operator console can edit model roles.", status: 403 };
     const params = { ...body, ...Object.fromEntries(MODEL_ROLE_EDIT_FIELDS.map(key => [key, body[key]]).filter(([, value]) => value !== undefined)) };
     const out = await ctx.a.modelRoles.preview(params, { surface: "console", role: ctx.session.role });
-    return out.plan ? { ...out, diff: diffHtmlOf(out.beforeText, out.afterText, { file: "triggers.json (modelRoles)" }) } : out;
+    if (!out.plan) return out;
+    // Issue #1252: the role's model (and fallbacks) and its other candidates, judged against this host's ChatGPT sign-in.
+    // A role of candidates lists its model first among them: each one is passed over, never refused.
+    const listed = Array.isArray(params.candidates) && params.candidates.length > 0;
+    const strings = (list) => (Array.isArray(list) ? list : []).filter((ref) => typeof ref === "string");
+    // A role's own model (and fallbacks) joins every job's allowed list in its scope, so it stops each of them there.
+    const notes = params.remove === true ? [] : catalogNotesOf([], ctx, listed ? strings([params.model, ...params.candidates]) : [], listed ? strings(params.fallbackModels) : strings([params.model, ...strings(params.fallbackModels)]));
+    return { ...out, ...(notes.length > 0 ? { summary: [...(Array.isArray(out.summary) ? out.summary : []), ...notes] } : {}), diff: diffHtmlOf(out.beforeText, out.afterText, { file: "triggers.json (modelRoles)" }) };
   },
   apply(entry, ctx) {
     return ctx.a.modelRoles.apply(entry, { surface: "console", role: ctx.session?.role });

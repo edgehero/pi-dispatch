@@ -148,7 +148,7 @@ test("pause: stores a person's pause and its audit row; already paused or not in
 	assert.deepEqual(d.auditRows(), [{ at: "2026-11-29T12:00:00.000Z", host: "mini2", event: "pause", name: d.a, by: "cli@mini2", kind: "person" }]);
 	const again = await d.run(["pause", d.a]);
 	assert.equal(again.code, 0);
-	assert.match(again.out, /is already stopped by a stored pause \(person, by cli@mini2 at 2026-11-29T12:00:00\.000Z\); nothing was changed/);
+	assert.match(again.out, /is already stopped by a stored pause \(a person's pause, by cli@mini2 at 2026-11-29T12:00:00\.000Z\); nothing was changed/);
 	assert.equal(d.auditRows().length, 1, "no second row for nothing done");
 	const stranger = await d.run(["pause", "zz-not-there"]);
 	assert.equal(stranger.code, 1);
@@ -322,7 +322,7 @@ test("restart: confirmed at a terminal or with --yes, asks its worker once for 2
 	await setResidentPaused(redis, d.b, { by: "mini3", kind: "crash-loop", now: () => T0 });
 	const paused = await d.run(["restart", d.b, "--yes"]);
 	assert.equal(paused.code, 1);
-	assert.match(paused.err, /is stopped by a stored pause \(crash-loop, by mini3 at .*\), so a restart would start nothing: pi-dispatch resident resume .* starts it; nothing was changed/);
+	assert.match(paused.err, /is stopped by a stored pause \(a crash loop: it failed more often than its restart window allows, by mini3 at .*\), so a restart would start nothing: pi-dispatch resident resume .* starts it; nothing was changed/);
 	assert.equal(await redis.get(`resident:restart:${d.b}`), null);
 	assert.match((await d.run(["restart", "nosuchresident", "--yes"])).err, /no resident is named nosuchresident in/);
 });

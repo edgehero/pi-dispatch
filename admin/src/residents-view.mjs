@@ -18,7 +18,7 @@
 import * as nodeFs from "node:fs";
 import { builtinClassifier, builtinModel } from "@edgehero/pi-dispatch/model-catalog";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
-import { RESIDENT_PAUSE_KINDS, RESIDENT_REFUSAL_REASONS, RESIDENT_SEGMENT_REASONS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, askResidentRestart, clearResidentPaused, readResidentAuditRows, readResidentFeedCopy, readResidentPage, readResidentPagesManifest, readResidentPauses, readResidentRestart, readResidents, residentElsewhereOf, residentEntryDigest, residentNameProblem, residentPageItemOf, residentPageQuestions, setResidentPaused } from "@edgehero/pi-dispatch/resident-view";
+import { FLEET_CHAT_PAUSE_BY, RESIDENT_PAUSE_KINDS, RESIDENT_REFUSAL_REASONS, RESIDENT_SEGMENT_REASONS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, askResidentRestart, clearResidentPaused, readResidentAuditRows, readResidentFeedCopy, readResidentPage, readResidentPagesManifest, readResidentPauses, readResidentRestart, readResidents, residentElsewhereOf, residentEntryDigest, residentNameProblem, residentPageItemOf, residentPageQuestions, setResidentPaused } from "@edgehero/pi-dispatch/resident-view";
 import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
 import { makeQuestionStore, residentQuestionId, residentQuestionWordsOf } from "@edgehero/pi-dispatch/question-record";
 import { artifactSizeText } from "@edgehero/pi-dispatch/artifacts-record";
@@ -304,7 +304,8 @@ export function residentsForRole(view, role) {
       pagesOn: e.pages !== null && e.pages !== undefined,
       // Issue #1164: its living page's head as this role reads it (`residentPageHeadFor`), null without `pages`.
       page: residentPageHeadFor(row, operator ? "operator" : "viewer"),
-      paused: row.paused ? { kind: row.paused.kind, at: row.paused.at, ...(operator ? { by: row.paused.by } : {}) } : null,
+      // Issue #1234: a viewer reads no name, but whether the fleet chat paused it is no person's name, so it is kept.
+      paused: row.paused ? { kind: row.paused.kind, at: row.paused.at, ...(operator ? { by: row.paused.by, ...(row.paused.for ? { for: row.paused.for } : {}) } : row.paused.by === FLEET_CHAT_PAUSE_BY ? { by: FLEET_CHAT_PAUSE_BY } : {}) } : null,
       lease: row.lease ? { host: row.lease.host, generation: row.lease.generation } : null,
       // A row without its segments read is drawn with none, as an agent's is, never a page that throws: Overview draws
       // every row it is handed since issue #1168.
@@ -592,7 +593,8 @@ export const residentNameRefusal = (name) => {
  *   block()                     `readResidentsBlock`
  *   stored(name)                that resident's stored pause: `{ row }` (null for none, else with its `raw`) or `{ unreadable }`
  *   read(names, { spendFor })   `readResidents`' answer
- *   pause({ name, by })         `setResidentPaused` with kind `person`, set-if-absent: never over a stored pause
+ *   pause({ name, by, for })    `setResidentPaused` with kind `person`, set-if-absent: never over a stored pause; `for`
+ *                               (issue #1234) whom the fleet chat paused it for, when it did
  *   resume({ name, expect })    `clearResidentPaused`: only while the field still holds `expect`
  *   restartAsked(name)          a restart waiting for its worker (issue #1191): `{ row }` (null for none) or `{ unreadable }`
  *   restart({ name, by })       `askResidentRestart`, set-if-absent: a restart already waiting is never asked twice
@@ -617,8 +619,8 @@ export function makeResidentsService({ triggersPath, redis = null, redisFn = nul
     async read(names, { spendFor = [] } = {}) {
       return valkey() ? readResidents(valkey(), names, { boundMs: commandMs, spendFor, now: now() }) : { residents: [], unreadable: "unavailable" };
     },
-    async pause({ name, by }) {
-      return valkey() ? setResidentPaused(valkey(), name, { by, kind: "person", ifAbsent: true, now, boundMs: commandMs }) : { ok: false, ...none };
+    async pause({ name, by, for: forWhom = null }) {
+      return valkey() ? setResidentPaused(valkey(), name, { by, kind: "person", ...(forWhom !== null ? { for: forWhom } : {}), ifAbsent: true, now, boundMs: commandMs }) : { ok: false, ...none };
     },
     async resume({ name, expect }) {
       return valkey() ? clearResidentPaused(valkey(), name, { expect, boundMs: commandMs }) : { ok: false, ...none };
@@ -747,13 +749,8 @@ export function killSwitchOver(snapshot, worker) {
   return { held: names.filter((q) => paused.has(q)) };
 }
 
-/** A stored pause's kind in words, for a preview and a card: a person's, an exit 2's or a crash loop's. */
-export function residentPauseKindWords(kind) {
-  if (kind === "person") return "a person's pause";
-  if (kind === "exit-2") return "it exited 2, a refusal a restart would not change";
-  if (kind === "crash-loop") return "a crash loop: it failed more often than its restart window allows";
-  return "a pause of a kind this console does not know";
-}
+/** Issue #1234: the pause words are the worker's, so the console and `pi-dispatch resident` say the same. */
+export { residentPauseKindWords, residentPauseWords } from "@edgehero/pi-dispatch/resident-view";
 
 /** The marker a secret reference is shown as, the confirm diff's (`confirm-view.mjs`): an entry's text names that one is there, not what. */
 const SECRET_SHOWN = "(a secret reference, not shown)";

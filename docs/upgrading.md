@@ -526,6 +526,22 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: the role each candidate took, a pause's words, doctor's merge identity, the ChatGPT Codex catalog and the chat's cards (#1233, #1234, #1248, #1252, #1235)
+
+The run record and the run page say which candidate each model role took; a pause the fleet chat made says so; doctor
+reads the GitHub merge identity from `.env`; a model a ChatGPT sign-in does not offer is refused before anything starts
+([which models](subscription-auth.md#which-models-a-chatgpt-sign-in-reaches)); and the fleet chat asks with cards
+([setting up with it](fleet-chat.md#setting-up-with-it)). Release the job image, the worker and the console together.
+The receiver has no change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Run records | A run whose roles were chosen from candidates gains `roleChoice`: the job's own model and its billing, each role's model and the roles left out. A reader of an earlier release skips it. A job refused for a model its ChatGPT sign-in does not offer records the reason `auth-model-not-offered`. |
+| Valkey keys | A `resident:paused` row may hold `for`, whom the fleet chat paused the resident for. Its kind stays `person`, so a worker of an earlier release still holds the resident and ignores `for`. A conversation's messages may hold a person's answer to a card (`data-console-answer`), and each card the console made is kept as `chat:ask:<person>:<conv>:<call>`, for as long as its conversation. |
+| Jobs and residents | A job naming a model its host's ChatGPT sign-in does not offer, a job whose allowed list holds one (a role's own model joins the allowed list of every job in its scope) and a resident naming one are now refused before they start, where they used to start and fail at their first call; a role candidate or a random pool's candidate it does not offer is passed over. Before upgrading a worker bound to a ChatGPT sign-in, run `pi-dispatch doctor`: it names each such model and where the triggers file names it. |
+| Mixed versions | A job image of an earlier release says the fleet chat's general failure words for such a refusal, and a console of an earlier release its general words for the new reason. The cards are the console's own tools, so any fleet chat image takes them. |
+| Triggers file, files | Nothing changes. Setup now suggests `openai/gpt-6.2-sol` and `openai/gpt-6-luna` for a ChatGPT sign-in; a role already mapped keeps its models. |
+
 ### Unreleased: a request says how urgent it is, what it blocks, what each choice does and what the agent recommends (#1238)
 
 `request_approval` and `await_human_input` take six optional fields: a priority, what the request blocks, named choices
