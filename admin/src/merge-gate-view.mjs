@@ -86,7 +86,7 @@ export const MERGE_GATE_FACT_WORDS = Object.freeze({
   approval: { dismissed: "Its approval was taken back", standing: "Its approval is still standing: dismiss it by hand", none: "No approval was given" },
   merge: { merged: "Merged at the judged commit", attempted: "Asked of the forge; the gate reads its answer", "merge-refused": "Refused by the forge", "head-moved": "The head moved before the merge", "stop-switch": "The switch was set before the merge", "no-pull-request": "The pull request closed before the merge", draft: "The pull request became a draft", unknown: "GitHub's answer could not be read" },
   review: { approve: "Approved", reject: "Rejected", missing: "No verdict came back", requested: "Asked; the gate waits for its verdict", none: "None in this grant" },
-  branch: { ready: "Requires a review, dismisses stale approvals, and requires checks", "no-review": "Requires no approving review", "stale-kept": "Keeps approvals after a push", "no-checks": "Requires no checks", unknown: "Not readable from its protection rules", "code-owners": "Requires a code owner's review, which the merge identity cannot give" },
+  branch: { ready: "Requires a review, dismisses stale approvals, and requires checks", "no-review": "Requires no approving review", "stale-kept": "Keeps approvals after a push", "no-checks": "Requires no checks", "jobs-can-merge": "The jobs' account may merge or push there", unknown: "Not readable from its protection rules", "code-owners": "Requires a code owner's review, which the merge identity cannot give" },
 });
 
 /** The condition rows of a decision, in the gate's order: `[label, word, ok]`, ok true, false or null for not reached. */

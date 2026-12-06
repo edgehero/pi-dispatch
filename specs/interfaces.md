@@ -5899,7 +5899,7 @@ generation = { generation: <32 lowercase hex>, data: <local queue data>,
 ## INT-TRIGGERS-FILE-CONTRACT
 
 **A merge grant (AMENDED 2026-12-05, #834, LANDED in shadow mode).** A GitHub or Forgejo (#1231) cron run on a
-repository, label or issue entry may hold `run.mergeGrant` (`validateMergeGrant`, worker/src/merge-grant.mjs): `mode` (`shadow`, the default, or
+repository, label or issue entry may hold `run.mergeGrant`, and a GitLab one in `shadow` mode only (#1250) (`validateMergeGrant`, worker/src/merge-grant.mjs): `mode` (`shadow`, the default, or
 `merge`, AMENDED 2026-12-05 for #834's merging), `from` (`cron` when absent, else exactly the entry's own type), `paths` (1 to 32 relative globs, `**`
 alone in its segment, no `.` or `..` segment), `maxFiles` (1 to 200), `maxLines` (1 to 5,000), `allowManifests`
 (boolean), `method` (`merge`, `squash` or `rebase`), `checksWaitMinutes` (5 to 720, 120 when absent) and `review`
@@ -7991,7 +7991,18 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
 
 - **Status**: **LANDED** (2026-12-05, issue #834), shadow mode (`worker/src/merge-gate.mjs`, `worker/src/merge-gate-store.mjs`,
   `worker/src/merge-gate-reads.mjs`). The grant is `INT-TRIGGERS-FILE-CONTRACT`'s `run.mergeGrant`. Forgejo since issue
-  #1231 (`worker/src/merge-gate-forgejo-reads.mjs`): the subject's `kind` is `github` or `forgejo`.
+  #1231 (`worker/src/merge-gate-forgejo-reads.mjs`), and GitLab in shadow mode (`worker/src/merge-gate-gitlab-reads.mjs`):
+  the subject's `kind` is `github`, `forgejo` or `gitlab`.
+- **GitLab's reads** (issue #1231, API v4, not yet measured: #1250): the project as its URL-encoded path; open merge
+  requests `GET /projects/:id/merge_requests?state=opened&source_branch=<b>` with `source_project_id` equal to
+  `target_project_id`, `iid`, `sha`, `target_branch`, `author.id`, `draft` or `work_in_progress`; the tip `commit.id` of
+  `GET /repository/branches/:b`; the merge base `id` of `GET /repository/merge_base?refs[]=<base>&refs[]=<head>`; the
+  pipelines `GET /pipelines?sha=<head>` and the merge request's `head_pipeline` (`GET /merge_requests/:iid`, read while
+  its `sha` is the head), each by `status`; an author's `access_level` of `GET /members/all/:id` (404 no
+  member); `GET /protected_branches` (`name`, `merge_access_levels` and `push_access_levels` with `access_level`,
+  `user_id` or `group_id`) and the project's `only_allow_merge_if_pipeline_succeeds`; a merge request's `state`, `sha`,
+  `merge_commit_sha` or `squash_commit_sha`. Lists are read 100 a page to an empty page, at most 10. A new branch word,
+  `jobs-can-merge`.
 - **Forgejo's fields** (issue #1231, measured on Forgejo 14.0.5): the run's pull request from `GET
   /repos/{o}/{r}/pulls?state=open&limit=50&page=<n>` (read to an empty page, at most 10; more with none found is not
   known), filtered on
@@ -18655,6 +18666,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1231, GitLab) | **`INT-MERGE-GATE-STATE` AMENDED**: a subject's `kind` may be `gitlab`; NEW bullet "GitLab's reads"; the branch word `jobs-can-merge`. |
 | 2026-12-05 (#1231, Forgejo, the grant) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**, "A merge grant": a Forgejo entry may hold `run.mergeGrant` too. |
 | 2026-12-05 (#1231, Forgejo) | **`INT-MERGE-GATE-STATE` AMENDED**: a subject's `kind` may be `forgejo`, and NEW bullet "Forgejo's fields", each measured on Forgejo 14.0.5. |
 | 2026-12-05 (#1245) | **`INT-FLEET-CHAT-CHANNEL` AMENDED**, "The runner's inputs": in a resident on a ChatGPT or Claude subscription the harness's auth environment leaves out the subscribed providers' variables, its `models.json` providers come as registrations, a store answers pi's key check with a stand-in, and a Claude adapter's approved transport is copied into its runtimes. Found on a real worker, where every turn failed `auth-adapter-conflicting`. |

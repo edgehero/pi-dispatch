@@ -6858,8 +6858,10 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   agent's review as one optional condition, and merging for real in `merge` mode with the merge identity under
   `CONST-MERGE-NEVER-AUTOMATIC`'s delegated merge exception. **AMENDED, LANDED** (2026-12-05, issue #1231) on Forgejo,
   shadow and merge mode, with Forgejo's merge identity `FORGEJO_MERGE_TOKEN` (a second account, an admin of the
-  repository). GitLab and Azure DevOps are not built: a grant is refused there.
-- **Statement**: A person may grant one GitHub or Forgejo trigger a merge grant, `run.mergeGrant`. After each completed run of that
+  repository). **AMENDED, LANDED** (2026-12-05, issue #1231) on GitLab in shadow mode only: merge mode is refused at load
+  until a live lab (#1250). Azure DevOps is not built: a grant is refused there.
+- **Statement**: A person may grant one GitHub, Forgejo or GitLab trigger a merge grant, `run.mergeGrant` (GitLab in shadow
+  mode only). After each completed run of that
   trigger, deterministic worker code checks the pull request the run opened, at its exact head commit, and records
   "would merge" or why it leaves the pull request for a person; in `merge` mode, when every condition held, the worker
   approves that head and merges it at that head with the merge identity, and records "merged". No model decides, the
@@ -11228,6 +11230,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1231, GitLab) | **`REQ-DELEGATED-MERGE` AMENDED**: a grant on a GitLab trigger in shadow mode, checked by the same conditions; merge mode on GitLab is refused when the file loads until a live lab (#1250). Azure DevOps stays refused. |
 | 2026-12-05 (#1231, Forgejo) | **`REQ-DELEGATED-MERGE` AMENDED**: a grant on a Forgejo trigger, in shadow and merge mode, checked by the same conditions; Forgejo's merge identity is `FORGEJO_MERGE_TOKEN`, a second account that is an admin of the repository, which also reads the rule protecting a branch and an issue author's permission (Forgejo answers both to an admin only), so a Forgejo label or issue grant needs it in shadow mode too. GitLab and Azure DevOps stay refused. |
 | 2026-12-05 (#1228) | **`REQ-DELEGATED-MERGE` AMENDED**: the head pinned at the run's push, the stop every worker reads, doctor's GitHub reads. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `merge-gate-stop` (unattended, `dispatch_merge_stop`) and `merge-gate-resume` (person). **`REQ-ADMIN-VIA-PI-EXTENSION` AMENDED**: the tool `dispatch_merge_stop`. |
 | 2026-12-05 (#1226's read) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet "a resident edit's Undo": `unset`, an Undo that removes what the edit added, `reads` person-only, and the browser sign-in audited before it starts. **UNCHANGED, checked**: `REQ-STARTERS` (its ledger and undo are corrected in `INT-STARTER-LEDGER`, its acceptance unchanged). |

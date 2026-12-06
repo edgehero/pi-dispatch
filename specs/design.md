@@ -8559,6 +8559,15 @@ decision model is still refused under a cap as `unboundable`.
   recomputes it after a push in the background, and every list is read to an empty page. Rejected: the receiver's
   `FORGEJO_PERMISSION_TOKEN` for the author read (it is the receiver's alone), and the base/head lookup for the run's
   pull request (it answers an older merged one).
+- **GitLab, the third adapter, in shadow mode (#1231).** Its reads (`worker/src/merge-gate-gitlab-reads.mjs`) follow
+  GitLab's API v4 with the jobs' token: the project by its whole path, encoded once; the run's merge request the
+  project's own open one from its branch; GitLab's computed `merge_base`; the head's pipelines, the worst counting, so
+  required checks are never named and the two-look rule holds; an author at Developer or above. Readiness, without
+  required approvals on GitLab Free, is that only a merge identity could land a change: protected, no merge or push entry
+  the jobs' account meets under the matching rules (GitLab applies the most permissive), a group entry not known, and
+  pipelines required. The merging file (`worker/src/merge-gate-gitlab.mjs`, approve with `sha`, merge with `sha`,
+  unapprove on a refusal) is built and exempt, and the loader refuses merge mode on GitLab until a live lab (#1250), when
+  its merge identity is wired. Rejected: offering merge mode on answers never measured.
 - **The pin, the stop, doctor (#1228).** The pin is the branch's tip read when the run's record is written, after its
   container exited: what the run pushed, read from GitHub, never from the job's workspace (gone by then, and the
   agent's). The stop is a Valkey key every worker reads, so it needs no restart and no file edit; it fails closed, since
@@ -23205,6 +23214,7 @@ read the row as invalid).
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1231, GitLab) | **`DES-DELEGATED-MERGE` AMENDED**, NEW bullet "GitLab, the third adapter, in shadow mode": its reads, readiness without required approvals, and its merging file, built and refused at load until #1250. |
 | 2026-12-05 (#1231, Forgejo) | **`DES-DELEGATED-MERGE` AMENDED**, NEW bullet "Forgejo, the second adapter": its reads, readiness, the admin merge identity and its one merging file, as measured on Forgejo 14.0.5. |
 | 2026-12-05 (#1245) | **`DES-FLEET-CHAT` AMENDED**, "The harness's own pi runtime": why the harness on a subscription never sees the subscription's variables, and how its models, its key check, each call's token and a Claude transport reach it instead. |
 | 2026-12-05 (#1231, forge adapters) | **`DES-DELEGATED-MERGE` AMENDED**: one adapter per forge for the gate's reads, readiness, merge identity and merging function, GitHub's moved unchanged; the scan's exemption a list of one file per forge. Behavior UNCHANGED, checked: every gate test passes as it was. |
