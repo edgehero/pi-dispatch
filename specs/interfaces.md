@@ -12382,6 +12382,56 @@ A priorities plan moves headroom between projects inside it, and nothing an agen
   `fingerprint` of that form: key order, whitespace and the spelling of a dollar amount do not move it, a value does.
   A digest, never the values, so it is admissible in a host row (`INT-HOST-REGISTRY-CONTRACT`).
 
+## INT-ROADMAP-ITEMS
+
+**forge → worker (issue #1254, the roadmap's first part).** A project's open items and their links, read on the host
+from each member repository's forge with the worker's own credentials, for the roadmap's snapshot and its pages. Never
+handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS-DATA`).
+
+- **Status**: **LANDED (library)** (2026-12-06, #1254). `readRoadmapItems` and one reader per forge; the roadmap's
+  snapshot and pages read through it from #1254's next part. Every forge's fields below are as its API documents them,
+  faked in `worker/test/roadmap-items.test.mjs` and **not yet measured against a live forge**; a lab per forge is
+  #1274, and a field a lab finds otherwise is corrected here.
+- **Reference**: `<kind>:<path><sep><number>`, the member's own spelling (`github:acme/web#12`). GitHub and Forgejo
+  number issues and pull requests from one sequence, so `#` names either; GitLab's merge requests and Azure DevOps'
+  pull requests take `!`. An Azure work item belongs to its project, `azure:<project>#<id>`; its pull request to the
+  repository, `azure:<project>/<repo>!<id>`. One item two members read is kept once. A link a forge names in its own
+  spelling of the item's repository (another case, say) takes the member's, so a link and its item share one reference.
+- **Item**: `{ ref, member, kind: "issue" | "pr", number, title, updatedAt, draft, author, blockedBy, blocks, parent,
+  children, closes }`: `title` at most 300 characters, for an operator's page alone; `updatedAt` epoch ms or null;
+  `author` the forge handle; each link list references, at most `ROADMAP_LINKS_MAX` (20); `closes` the issues a pull
+  request closes.
+- **Bounds**: at most `ROADMAP_REPOS_MAX` (10) member repositories and `ROADMAP_ITEMS_MAX` (200) items a project, each
+  repository's reader handed what is left; GitLab and Forgejo read the links of at most `ROADMAP_LINK_READS_MAX` (100)
+  issues a repository, ten at once and within 60 seconds in all (`readLinks`); one link read that fails, or answers no
+  list (a Forgejo with dependencies switched off answers 404), leaves that issue's links unread and the read cut, never
+  the repository's items. Each repository is `read` (`count`, `cut` where its reader stopped at a bound), `unread` (its HTTP
+  `status` where it had one), `no-reader` (this host has no credentials for that forge), `not-a-repository` (a folder
+  member) or `skipped` (past a bound); `cut` is whether the read stopped short anywhere. An unread repository is never
+  read as empty.
+- **GitHub**: GraphQL, one query a page of 50: `repository.issues(states: OPEN)` with `parent`, `subIssues`,
+  `blockedBy`, `blocking`; `repository.pullRequests(states: OPEN)` with `isDraft`, `closingIssuesReferences`. An answer
+  with `errors` and no `data` is unread. At most 4 pages of each. Whether GitHub still asks a `GraphQL-Features` header
+  for these fields is for the lab to say.
+- **GitLab**: `/projects/:id/issues?state=opened` and `/merge_requests?state=opened`, 100 a page, at most 4 pages;
+  `/issues/:iid/links`, `link_type` `blocks` or `is_blocked_by` (a `relates_to` link is no dependency), the other end by
+  `references.full`.
+- **Forgejo**: `/repos/{owner}/{repo}/issues?state=open&type=issues` and `/pulls?state=open`, read until an empty page
+  (the instance pages at its own maximum), at most 8 pages; `/issues/{index}/dependencies` (blocked by) and
+  `/issues/{index}/blocks`, the other end by `repository.full_name`.
+- **Azure DevOps** (API 7.1): a WIQL query of the project's work items whose `System.State` is none of Closed, Done,
+  Removed, Resolved or Completed, newest change first; the items with `$expand=relations`, at most 200 a call:
+  `System.LinkTypes.Dependency-Reverse` (blocked by), `-Forward` (blocks), `System.LinkTypes.Hierarchy-Reverse`
+  (parent), `-Forward` (children), the other end the number closing the relation's url; the repository's
+  `pullrequests?searchCriteria.status=active`. Each Azure project's work items are read once a read, by its first
+  member; another repository of it reads its pull requests alone. The query asks for one more than it keeps, to tell a
+  cut; the items read with `errorPolicy=omit`, so one deleted since is left out. A relation's url names no project, so a
+  link to another project's work item is named by this one's; a pull request's change time is its creation.
+- **Code evidence**: worker/src/roadmap-items.mjs -> readRoadmapItems, itemRef, memberRepo, ROADMAP_ITEMS_MAX,
+  ROADMAP_REPOS_MAX, ROADMAP_LINKS_MAX, ROADMAP_LINK_READS_MAX, readLinks; worker/src/roadmap-items-github.mjs ->
+  githubRoadmapReader; worker/src/roadmap-items-gitlab.mjs -> gitlabRoadmapReader; worker/src/roadmap-items-forgejo.mjs
+  -> forgejoRoadmapReader; worker/src/roadmap-items-azure.mjs -> azureRoadmapReader.
+
 ## INT-PRIORITIES-PLAN-CONTRACT
 
 **agent → worker (the operator's session tool, issue #504 part C; a portfolio job's `/outbox/priorities.json`, issue
@@ -19425,3 +19475,4 @@ is said before a run draws it.
 | 2026-11-25 (#1072) | **`INT-ZERO-TOUCH-FIXES` AMENDED**, the second bullet: the outcome of a change. NEW file contract `<PI_LOGS_DIR>/zero-touch-outcomes/<fixId>.json`, `{ v: 1, outcome: "applied" or "refused", at }` (written whole by a rename, folder 0700, file 0600, package export `@edgehero/pi-dispatch/zero-touch-outcomes`), written by the console before a row's commit or refusal, and after a stage that threw and may land (`refused`, under `fixIdOf`), removed once the mark is answered. `settleable` takes `outcomeOf` and answers `{ ready, refused, closed }`, the outcome before the bytes; `repair` refuses `refused`, calls `forget` and answers `{ settled, refused }`; the read's `waiting.refused`, `fixesOpen` without them, the settle preview's line and `settle.refused`, the confirm's `settled.refused`; the worker's reaper `zero_touch_outcomes`. A row with no file keeps the byte rule (`DES-OPERATOR-CONSOLE`, the residual narrowed). The record's keys and `validFix`, the private record's two shapes, the index and every Valkey key UNCHANGED, checked: an older console reads every row as before. **`INT-TOUCH-INDEX` UNCHANGED, checked**: the touch outbox, its folder and its settle are as they were. **`INT-CONSOLE-STATE-API` UNCHANGED, checked**: the settle's statuses and its refusal are as #1076 set them. |
 | 2026-11-25 (#1072) | **`INT-CONSOLE-AUDIT-LOG` AMENDED**: NEW bullet "Receipts for every write" before #766's: every write that lands appends `write-applied` for every role; `verifyConsoleAudit({ withOutcomes: true })` adds `unsettled` (and `unsettledMore` past `UNSETTLED_MAX`, 1,000) to the intact shape, the write intents nothing settles from their role's first receipt; the page's "outcome unknown"; across versions, and the Updates page's "Recently adopted" now listing a person's adoption. The verifier passage names the option. UNCHANGED, checked: the action, outcome and role lists, the row's fields, the chain and the verifier's checks. |
 | 2026-12-06 (#1238) | NEW **`INT-REQUEST-FIELDS-CONTRACT`**: the request contract leaf (two copies), its six fields and bounds, one refusal naming every broken bound with the tool's schema holding types alone, the forge context, the wire form, the two handoffs (`question.json`'s ask, `approval.json` and its signed digest), the scrub and held-back counts, the record's share. **`INT-QUESTION-STATE-CONTRACT` AMENDED**, NEW bullet "A question's request fields": the ask's `request`, judged against the job's forge, the file bound 262,144 at version 1, the record's private `request` per generation, no version. **`INT-APPROVAL-STATE-CONTRACT` AMENDED**, NEW bullet "The request's private copy and its named choices": `summary` and `request` stored privately to their own bounds, `decision.choice` beside `question` only, `/choose` with the choice's words, still version 1, container input and public record unchanged. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: `approvalDigest` on a completed `awaiting-approval` line. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_REQUEST_FIELDS`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**, NEW paragraph "Request facts": `request` with the priority and four counts. **UNCHANGED, checked**: `INT-SESSION-STORE-CONTRACT` (the files sit beside the session file and are never promoted), `INT-CONSOLE-AUDIT-LOG` (a choice is audited as `parked-answer`, its answer's digest as before). **Code evidence**: worker/src/request-contract.mjs -> requestFieldProblems, forgeRefKind, requestForge, pickRequestFields, requestWireProblems, approvalFileText, parseApprovalFile, requestCounts; worker/src/question-contract.mjs -> normalizeAsk, parseQuestionFile; worker/src/request-fields.mjs -> requestForgeOf, scrubRequest, scrubSummary, readApprovalHandoff; worker/src/question-record.mjs -> questionRequestOf; worker/src/approval-state.mjs -> approvalChoicesOf; worker/src/run-history.mjs -> parseExitApprovalDigest, requestRecordOf; worker/src/env-allowlist.mjs -> buildContainerEnvAndSource; image/runner/src/config.mjs -> parseRequestFields. |
+| 2026-12-06 (#1254, items) | NEW **`INT-ROADMAP-ITEMS`**: a project's open items and their links on GitHub, GitLab, Forgejo and Azure DevOps, read on the host with the worker's own credentials, never handed to a job; the reference form, the item, the bounds and each forge's documented fields, faked in the tests and not yet measured against a live forge. **UNCHANGED, checked**: `CONST-ISSUE-TEXT-IS-DATA` (a title is an operator's alone and no job receives the read), `CONST-TOKEN-SCOPED-PER-JOB` (the host's own credentials, as the merge gate's reads). **Code evidence**: worker/src/roadmap-items.mjs -> readRoadmapItems; worker/src/roadmap-items-github.mjs -> githubRoadmapReader; worker/src/roadmap-items-gitlab.mjs -> gitlabRoadmapReader; worker/src/roadmap-items-forgejo.mjs -> forgejoRoadmapReader; worker/src/roadmap-items-azure.mjs -> azureRoadmapReader. |

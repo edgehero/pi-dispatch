@@ -1,0 +1,200 @@
+/**
+ * A project's open items and their links, read from each member repository's forge (issue #1254, the roadmap's first
+ * part, `INT-ROADMAP-ITEMS`). The roadmap orders a project's open issues and pull requests; this is where pi-dispatch
+ * learns which there are, and which block, are blocked by, are a part of or hold which, on GitHub, GitLab, Forgejo and
+ * Azure DevOps alike.
+ *
+ * ON THE HOST, NEVER IN A JOB. The reads take the worker's own forge credentials (`readerFor`, built in start.mjs from
+ * the same auth the merge gate reads with), and what they answer is facts: a reference, a kind, a number, when it last
+ * changed, whether it is a draft, its author's handle and its links. A title is read too, for an operator's page alone
+ * (escaped where it is drawn): the roadmap's job never receives it, and reads the issues' text with its own token
+ * (`CONST-ISSUE-TEXT-IS-DATA`).
+ *
+ * BOUNDED. At most `ROADMAP_REPOS_MAX` member repositories and `ROADMAP_ITEMS_MAX` items a project, each repository's
+ * reader handed what is left of the item budget; each link list at most `ROADMAP_LINKS_MAX` long; each request its own
+ * deadline (the reader's request carries it). A repository past the bounds is skipped, and said so; one that could not
+ * be read is "unread", never empty: a roadmap must not drop an item because a forge did not answer.
+ *
+ * A REFERENCE is the member's own spelling and the item's number: `github:acme/web#12` (GitHub and Forgejo number issues
+ * and pull requests from one sequence, so `#` names either), `gitlab:acme/sub/web!3` for a merge request, `#` for an
+ * issue; on Azure DevOps a work item belongs to the Azure project, not the repository (`azure:proj#77`), and a pull
+ * request to its repository (`azure:proj/repo!5`). An item two members both read (two Azure repositories of one project
+ * see the same work items) is kept once.
+ */
+
+/** The most member repositories one project's read visits. */
+export const ROADMAP_REPOS_MAX = 10;
+/** The most open items one project's read keeps, across its repositories. */
+export const ROADMAP_ITEMS_MAX = 200;
+/** The most entries of one link list (blocked by, blocks, parts) an item keeps. */
+export const ROADMAP_LINKS_MAX = 20;
+/** The most items whose links a forge without a list-wide link read (GitLab, Forgejo) is asked about, per repository. */
+export const ROADMAP_LINK_READS_MAX = 100;
+/** One request's own deadline. */
+export const ROADMAP_READ_MS = 10_000;
+/** A repository's link reads together (GitLab, Forgejo), so a hundred of them take ten rounds and not a hundred. */
+export const ROADMAP_LINK_CONCURRENCY = 10;
+/** How long one repository's link reads may take in all; past it the rest stay unread and the read says cut. */
+export const ROADMAP_LINKS_MS = 60_000;
+
+/**
+ * Each issue's links by `read(issue)`, at most `ROADMAP_LINK_CONCURRENCY` at once and within `ROADMAP_LINKS_MS` in all:
+ * `{ links, cut }`, `links[i]` that issue's links or null where its read failed, answered no list, or was not reached.
+ * One link read that fails leaves that issue's links unread, never the repository's items. Never throws.
+ */
+export async function readLinks(issues, read, { max = ROADMAP_LINK_READS_MAX, now = Date.now, deadlineMs = ROADMAP_LINKS_MS } = {}) {
+	const links = issues.map(() => null);
+	const start = now();
+	let cut = issues.length > max;
+	for (let i = 0; i < Math.min(issues.length, max); i += ROADMAP_LINK_CONCURRENCY) {
+		if (now() - start > deadlineMs) {
+			cut = true;
+			break;
+		}
+		const batch = issues.slice(i, Math.min(i + ROADMAP_LINK_CONCURRENCY, max));
+		const got = await Promise.all(batch.map(async (issue) => {
+			try {
+				return await read(issue);
+			} catch {
+				return null;
+			}
+		}));
+		got.forEach((value, j) => {
+			if (value === null) cut = true;
+			links[i + j] = value;
+		});
+	}
+	return { links, cut };
+}
+/** The forges a roadmap reads. */
+export const ROADMAP_FORGES = Object.freeze(["github", "gitlab", "forgejo", "azure"]);
+
+/** The separator a pull request's reference takes on a forge: `!` where its numbers are its own, `#` where shared. */
+const PULL_SEP = Object.freeze({ github: "#", forgejo: "#", gitlab: "!", azure: "!" });
+
+/** A reference: `<kind>:<path><sep><number>`. */
+export function itemRef(kind, path, sep, number) {
+	return `${kind}:${path}${sep}${number}`;
+}
+
+/**
+ * A link a reader names, `{ path?, number, pull? }` (no path: the item's own repository), as a reference. A forge names
+ * a repository in its own spelling; one that is the item's own, ignoring case, takes the member's spelling, so a link
+ * and the item it points at carry one reference.
+ */
+function linkRef(kind, ownPath, link) {
+	const number = Number(link?.number);
+	if (!Number.isSafeInteger(number) || number <= 0) return null;
+	const named = typeof link?.path === "string" && link.path !== "" ? link.path : ownPath;
+	const path = named.toLowerCase() === ownPath.toLowerCase() ? ownPath : named;
+	return itemRef(kind, path, link?.pull === true ? PULL_SEP[kind] : "#", number);
+}
+
+/** A list of links, as references, deduplicated and bounded. */
+function linkRefs(kind, ownPath, links) {
+	const out = [];
+	for (const link of Array.isArray(links) ? links : []) {
+		const ref = linkRef(kind, ownPath, link);
+		if (ref !== null && !out.includes(ref)) out.push(ref);
+		if (out.length >= ROADMAP_LINKS_MAX) break;
+	}
+	return out;
+}
+
+/** A forge-qualified member (`github:acme/web`) as `{ kind, repo }`, or null for a folder or any other spelling. */
+export function memberRepo(member) {
+	const m = /^([a-z]+):(.+)$/.exec(String(member ?? ""));
+	return m && ROADMAP_FORGES.includes(m[1]) ? { kind: m[1], repo: m[2] } : null;
+}
+
+/**
+ * One reader's item, `{ kind: "issue"|"pr", number, path?, title, updatedAt, draft, author, blockedBy, blocks, parent,
+ * children, closes }` (links as `{ path?, number, pull? }`; `path` where the item's own path is not its repository's,
+ * as an Azure work item's project), as the item a roadmap keeps, or null for one that is not an item.
+ */
+function itemOf(kind, repo, raw) {
+	const number = Number(raw?.number);
+	if (!Number.isSafeInteger(number) || number <= 0 || (raw?.kind !== "issue" && raw?.kind !== "pr")) return null;
+	const path = typeof raw.path === "string" && raw.path !== "" ? raw.path : repo;
+	const at = typeof raw.updatedAt === "string" ? Date.parse(raw.updatedAt) : Number(raw.updatedAt);
+	const parent = raw.parent ? linkRef(kind, path, raw.parent) : null;
+	return {
+		ref: itemRef(kind, path, raw.kind === "pr" ? PULL_SEP[kind] : "#", number),
+		member: `${kind}:${repo}`,
+		kind: raw.kind,
+		number,
+		title: typeof raw.title === "string" ? raw.title.slice(0, 300) : null,
+		updatedAt: Number.isFinite(at) ? at : null,
+		draft: raw.draft === true,
+		author: typeof raw.author === "string" && raw.author !== "" ? raw.author.slice(0, 100) : null,
+		blockedBy: linkRefs(kind, path, raw.blockedBy),
+		blocks: linkRefs(kind, path, raw.blocks),
+		parent,
+		children: linkRefs(kind, path, raw.children),
+		closes: linkRefs(kind, path, raw.closes),
+	};
+}
+
+/**
+ * One project's open items: `{ items, repos, cut }`. `members` are the project's members as projects.json stores them;
+ * `readerFor(kind)` answers that forge's reader, `async (repo, { limit }) => { items, cut }` (a reader that throws
+ * leaves its repository unread, the error's HTTP `status` kept when it has one), or null where this host cannot read
+ * that forge. `repos` says, member by member, `read` (with `count`, and `cut` where its reader stopped at its bound),
+ * `unread`, `no-reader`, `not-a-repository` (a folder member) or `skipped` (past the repository or item bound). `cut` is
+ * whether the project's read stopped short anywhere. Never throws.
+ */
+export async function readRoadmapItems({ members, readerFor, maxItems = ROADMAP_ITEMS_MAX, maxRepos = ROADMAP_REPOS_MAX }) {
+	const items = [];
+	const seen = new Set();
+	const repos = [];
+	// What a reader keeps for the rest of this read: an Azure project whose work items one member already read.
+	const context = { azureProjects: new Set() };
+	let visited = 0;
+	let cut = false;
+	for (const member of Array.isArray(members) ? members : []) {
+		const m = memberRepo(member);
+		if (m === null) {
+			repos.push({ member, state: "not-a-repository" });
+			continue;
+		}
+		if (visited >= maxRepos || items.length >= maxItems) {
+			repos.push({ member, state: "skipped" });
+			cut = true;
+			continue;
+		}
+		visited += 1;
+		let reader = null;
+		try {
+			reader = typeof readerFor === "function" ? readerFor(m.kind) : null;
+		} catch {
+			reader = null;
+		}
+		if (typeof reader !== "function") {
+			repos.push({ member, state: "no-reader" });
+			continue;
+		}
+		let got;
+		try {
+			got = await reader(m.repo, { limit: maxItems - items.length, context });
+		} catch (error) {
+			repos.push({ member, state: "unread", ...(Number.isSafeInteger(error?.status) && { status: error.status }) });
+			cut = true;
+			continue;
+		}
+		let count = 0;
+		for (const raw of Array.isArray(got?.items) ? got.items : []) {
+			if (items.length >= maxItems) {
+				cut = true;
+				break;
+			}
+			const item = itemOf(m.kind, m.repo, raw);
+			if (item === null || seen.has(item.ref)) continue;
+			seen.add(item.ref);
+			items.push(item);
+			count += 1;
+		}
+		if (got?.cut === true) cut = true;
+		repos.push({ member, state: "read", count, ...(got?.cut === true && { cut: true }) });
+	}
+	return { items, repos, cut };
+}
