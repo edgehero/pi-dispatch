@@ -23377,6 +23377,13 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   markup only for an arrow's title, which no arrow carries). The fleet's timeline, `/projects/timeline`, draws every
   project's roadmap the same way, a row per project; the console refuses a new project of id `timeline`, and the
   worker keeps reading a file that names one, whose Overview the fleet's timeline then takes.
+- **Drive's real starts build the label job, not a label (AMENDED 2026-12-07, drive's real starts).** Applying the
+  drive trigger's label on the forge would start the job through the receiver, but under pi-dispatch's own identity,
+  which the receiver's self guard refuses, and as a person's label, which drive's starts must never pass for. So the
+  worker builds the job the label would start (`driveJobFields`), from the live trigger and a fresh read of the item,
+  and queues it through the receiver's own `enqueueForgeJob`; a receiver test holds its fields equal to the receiver's
+  label job. Every check is read again before each start and the claim and the audit row come before the job, so a
+  failure starts nothing; and the pickup asks once more, so a stop reaches a job already queued.
 ## Revision History
 
 | Date | Change |
@@ -24120,3 +24127,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-07 (#1254, edits by jobs and residents) | **`DES-ROADMAPS` AMENDED**: "Jobs and residents edit; a person's say-so starts": why a job's moves are transcript calls applied on completion and a resident's a reserved pages file, the one applier judged as a person's move, and the store's `placed` that keeps drive to a person's say-so. `CONST-ISSUE-TEXT-IS-DATA` UNCHANGED, checked. |
 | 2026-12-08 (#1254, agents edit) | **`DES-ROADMAPS` AMENDED**: "An agent's word is a person's for the roadmap": why an operator's agent token counts as its operator for a roadmap's Now while a job or a resident does not, the `agent` placer, and what stays a person's. |
 | 2026-12-08 (#1254, what holds an item, and the Gantt) | **`DES-ROADMAPS` AMENDED**: "What holds an item, from what the console already reads; every item on the Gantt": the snapshot-derived states, the estimates, timeline-arrows and its CSP check, and the fleet's timeline with the `timeline` id refused in the console only. |
+| 2026-12-07 (#1254, drive's real starts) | **`DES-ROADMAPS` AMENDED**: "Drive's real starts build the label job, not a label": why the worker builds the label job from the live trigger and a fresh read, queued through `enqueueForgeJob` and held equal to the receiver's, every check again, the claim and audit row first, and the pickup's second ask. |

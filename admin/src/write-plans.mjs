@@ -1197,7 +1197,8 @@ export function planProjectEdit({ params, paths, env, fs = nodeFs }) {
 /**
  * Issue #1254: work out a change to a project's roadmap settings (`roadmap-settings`): its mode, the person's goals, the Now
  * limit, the moves an update may make and what the flow may change alone. A project with no roadmap block gets one from
- * the defaults, mode as given. Drive is refused here: it starts runs, and opens after its shadow record (a later part).
+ * the defaults, mode as given. Drive mode records drive's shadow; its real starts are a separate switch, a person's
+ * (`roadmap-drive-on`), opened only once the shadow record meets its bar.
  * Judged by the worker's own loader (`projectsPlanned`), so a value it would refuse is refused before the confirm.
  * The projects writer's preview with `before` and `after` beside it, or `{ refusal }`.
  */

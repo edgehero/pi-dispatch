@@ -188,6 +188,8 @@ const KEY_FAMILIES = new Map([
 	// Issue #1136: a resident's keys, by what a reset costs: the pause hash and the budget days and ledger backed up, the
 	// lease and its counter ephemeral, the status and segments derived.
 	["resident:paused", [["worker/src/resident-state.mjs", 'RESIDENT_PAUSED_KEY = "resident:paused"']]],
+	// Issue #1254: every project's drive stopped, a person's or an agent's word that only a person takes back.
+	["roadmap-drive:stop", [["worker/src/roadmap-drive.mjs", 'DRIVE_STOP_KEY = "roadmap-drive:stop"']]],
 	["resident:budget-days:*", [["worker/src/resident-state.mjs", 'RESIDENT_BUDGET_DAYS_PREFIX = "resident:budget-days:"']]],
 	["resident:budget:*", [["worker/src/resident-state.mjs", 'RESIDENT_BUDGET_PREFIX = "resident:budget:"']]],
 	["resident:lease:*", [["worker/src/resident-lease.mjs", 'RESIDENT_LEASE_PREFIX = "resident:lease:"']]],

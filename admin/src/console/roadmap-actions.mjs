@@ -17,6 +17,7 @@
  */
 import { ROADMAP_LANE_NAMES, planPersonMove, planProposalApply, planRequestApply, withoutRequest } from "@edgehero/pi-dispatch/roadmap-person";
 import { ROADMAP_LANES, ROADMAP_REF_RE, positionsOf } from "@edgehero/pi-dispatch/roadmap-plan";
+import { DRIVE_BAR, shadowBar } from "@edgehero/pi-dispatch/roadmap-drive";
 
 const NEEDS = Object.freeze(["roadmap"]);
 const PROJECT_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -352,6 +353,93 @@ export const ROADMAP_ACTIONS = [
       return out?.ok ? { ok: true } : { invalid: `Valkey did not answer (${String(out?.unreadable ?? "error")}), so the default view may or may not be set: reload the Roadmap tab`, partial: true };
     },
   },
+  // Issue #1254, drive's real starts (`CONST-TRIGGER-AUTHOR-GATE` "Roadmap drive exception"): a person switches them on,
+  // only once the shadow record meets its bar; anyone, an agent's token included, may switch them off or stop every
+  // project's drive; only a person resumes.
+  {
+    name: "roadmap-drive-on",
+    kind: "roadmap-drive-on",
+    paid: false,
+    bulk: false,
+    needs: NEEDS,
+    preview: guard(async (body, ctx) => {
+      if (ctx.session?.role === "agent" || ctx.surface === "tool") return { refusal: "only a person switches drive's real starts on; nothing was changed" };
+      const project = projectOf(body);
+      const settings = settingsOf(ctx, project);
+      if (settings?.mode !== "drive") return { refusal: `${project}'s roadmap is not in drive mode; set its mode to drive first (Settings on its Roadmap tab); nothing was changed` };
+      const got = await readFor(ctx, project);
+      if (!got.read) return got;
+      if (got.read.drive?.real) return { unchanged: `real starts are already on for ${project}; nothing was changed` };
+      const bar = shadowBar(got.read.drive?.compared ?? []);
+      if (!bar.met) return { refusal: `drive's shadow record is ${bar.same} of the last ${bar.compared} starts; real starts open at ${DRIVE_BAR.same} of ${DRIVE_BAR.compared}; nothing was changed` };
+      return {
+        target: `roadmap:${project}:drive:real`,
+        payload: { project },
+        summary: [`Switch drive's real starts on for ${project}`, "After each update drive starts the first issue in Now that a person put there or pinned there, with the drive trigger's job, when every check holds again", got.read.drive?.stopped ? "Every project's drive is stopped now: nothing starts until a person resumes it" : "Anyone may switch them off or stop every project's drive", "Audited as roadmap-drive-on"],
+      };
+    }),
+    async apply(entry, ctx) {
+      if (ctx.session?.role === "agent" || ctx.surface === "tool") return { invalid: "only a person switches drive's real starts on; nothing was changed" };
+      const out = await ctx.a.roadmap.driveSwitch("on", { project: entry.payload.project, by: byOf(ctx) });
+      return out?.ok ? { ok: true } : { invalid: `Valkey did not answer (${String(out?.unreadable ?? "error")}), so real starts may or may not be on: reload the Roadmap tab`, partial: true };
+    },
+  },
+  {
+    name: "roadmap-drive-off",
+    kind: "roadmap-drive-off",
+    paid: false,
+    bulk: false,
+    needs: NEEDS,
+    preview: guard(async (body, ctx) => {
+      const project = projectOf(body);
+      const got = await readFor(ctx, project);
+      if (!got.read) return got;
+      if (!got.read.drive?.real) return { unchanged: `real starts are already off for ${project}; nothing was changed` };
+      return { target: `roadmap:${project}:drive:real`, payload: { project }, summary: [`Switch drive's real starts off for ${project}`, "A run drive queued and not yet started is refused at pickup; drive keeps its shadow record", "Audited as roadmap-drive-off"] };
+    }),
+    async apply(entry, ctx) {
+      const out = await ctx.a.roadmap.driveSwitch("off", { project: entry.payload.project, by: byOf(ctx), role: ctx.session?.role === "agent" ? "agent" : "person" });
+      return out?.ok ? { ok: true } : { invalid: `Valkey did not answer (${String(out?.unreadable ?? "error")}), so real starts may or may not be off: reload the Roadmap tab`, partial: true };
+    },
+  },
+  {
+    name: "roadmap-drive-stop",
+    kind: "roadmap-drive-stop",
+    paid: false,
+    bulk: false,
+    needs: NEEDS,
+    preview: guard(async (body, ctx) => {
+      const project = projectOf(body);
+      const got = await readFor(ctx, project);
+      if (!got.read) return got;
+      if (got.read.drive?.stopped) return { unchanged: "every project's drive is already stopped; nothing was changed" };
+      return { target: "roadmap-drive:stop", payload: { project }, summary: ["Stop every project's drive", "No project's drive starts a run until a person resumes it, and a run it queued and not yet started is refused at pickup", "Audited as roadmap-drive-stop"] };
+    }),
+    async apply(entry, ctx) {
+      const out = await ctx.a.roadmap.driveSwitch("stop", { by: byOf(ctx), role: ctx.session?.role === "agent" ? "agent" : "person" });
+      return out?.ok ? { ok: true } : { invalid: `Valkey did not answer (${String(out?.unreadable ?? "error")}), so drive may or may not be stopped: reload the Roadmap tab`, partial: true };
+    },
+  },
+  {
+    name: "roadmap-drive-resume",
+    kind: "roadmap-drive-resume",
+    paid: false,
+    bulk: false,
+    needs: NEEDS,
+    preview: guard(async (body, ctx) => {
+      if (ctx.session?.role === "agent" || ctx.surface === "tool") return { refusal: "only a person resumes drive; nothing was changed" };
+      const project = projectOf(body);
+      const got = await readFor(ctx, project);
+      if (!got.read) return got;
+      if (!got.read.drive?.stopped) return { unchanged: "drive is not stopped; nothing was changed" };
+      return { target: "roadmap-drive:stop", payload: { project }, summary: ["Resume drive for every project", "Each project whose real starts are on starts again at its next update", "Audited as roadmap-drive-resume"] };
+    }),
+    async apply(_entry, ctx) {
+      if (ctx.session?.role === "agent" || ctx.surface === "tool") return { invalid: "only a person resumes drive; nothing was changed" };
+      const out = await ctx.a.roadmap.driveSwitch("resume", { by: byOf(ctx) });
+      return out?.ok ? { ok: true } : { invalid: `Valkey did not answer (${String(out?.unreadable ?? "error")}), so drive may or may not be resumed: reload the Roadmap tab`, partial: true };
+    },
+  },
 ];
 
 export const ROADMAP_WRITE_RULES = {
@@ -394,6 +482,38 @@ export const ROADMAP_WRITE_RULES = {
     inverse: (out) => ({ action: "roadmap-view", body: { project: out.payload.project, view: out.payload.was } }),
     confirmLabel: () => "Make it the default",
     done: (out) => `${out.payload.project}'s roadmap opens as the ${out.payload.view === "timeline" ? "Timeline" : "Lanes"}`,
+  },
+  "roadmap-drive-on": {
+    fields: ["project"],
+    danger: true,
+    undo: () => "Switch real starts off on the Roadmap tab; a run drive already started keeps running",
+    inverse: (out) => ({ action: "roadmap-drive-off", body: { project: out.payload.project } }),
+    confirmLabel: () => "Switch real starts on",
+    done: (out) => `Real starts are on for ${out.payload.project}`,
+  },
+  "roadmap-drive-off": {
+    fields: ["project"],
+    danger: false,
+    undo: () => "Switch real starts on again on the Roadmap tab, once the shadow record meets its bar",
+    inverse: () => null,
+    confirmLabel: () => "Switch real starts off",
+    done: (out) => `Real starts are off for ${out.payload.project}`,
+  },
+  "roadmap-drive-stop": {
+    fields: ["project"],
+    danger: false,
+    undo: () => "A person resumes drive on any project's Roadmap tab",
+    inverse: () => null,
+    confirmLabel: () => "Stop every project's drive",
+    done: () => "Every project's drive is stopped",
+  },
+  "roadmap-drive-resume": {
+    fields: ["project"],
+    danger: true,
+    undo: () => "Stop every project's drive again",
+    inverse: (out) => ({ action: "roadmap-drive-stop", body: { project: out.payload.project } }),
+    confirmLabel: () => "Resume drive",
+    done: () => "Drive is resumed",
   },
   "roadmap-dismiss": {
     fields: ["project", "request"],

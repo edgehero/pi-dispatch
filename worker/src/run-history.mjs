@@ -1457,6 +1457,9 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		parentJobId: data.parentJobId ?? null,
 		chainDepth: data.chainDepth ?? null,
 		chainRefused: source.chainRefused ?? null,
+		// Issue #1254: a run drive's real starts queued says so, with its project and the roadmap it started from. Absent on
+		// every other run, so their records are what they were.
+		...(data.startedBy === "roadmap-drive" && typeof data.roadmapDrive?.project === "string" && { startedBy: "roadmap-drive", roadmapDrive: { project: data.roadmapDrive.project, roadmap: typeof data.roadmapDrive.roadmap === "string" ? data.roadmapDrive.roadmap : null } }),
 		// Replica telemetry (INT-RUN-HISTORY-FILE-CONTRACT, REQ-REPLICA-RUNS): additive and nullable, explicit
 		// literals beside the chain fields they mirror, no spread. Both come from this job's own `job.data`
 		// and both are INTEGERS -- which is why they can be here at all: the record is PII-free by

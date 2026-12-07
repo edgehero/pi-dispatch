@@ -66,7 +66,7 @@ export function servedMembersOf(drives, members) {
  * Whether a drive trigger serves the item: its member is served, or, for an Azure work item (which belongs to its Azure
  * project, `azure:<project>#<n>`, whichever repository read it), a served member is of that project.
  */
-function servedItem(fact, servedMembers) {
+export function servedItem(fact, servedMembers) {
 	const azure = /^azure:([^/#!]+)#/.exec(fact.ref);
 	if (azure) return [...servedMembers].some((m) => m.startsWith(`azure:${azure[1]}/`));
 	return servedMembers.has(fact.member);
@@ -150,5 +150,41 @@ export function makeDriveStore({ redis }) {
 		journalRows: (p, count = 20) => rows(driveKeys(p).journal, count),
 		compare: (p, row) => push(driveKeys(p).compared, row, DRIVE_COMPARED_MAX),
 		comparedRows: (p, count = DRIVE_BAR.compared) => rows(driveKeys(p).compared, count),
+	};
+}
+
+/**
+ * Drive's real starts (issue #1254, `CONST-TRIGGER-AUTHOR-GATE` "Roadmap drive exception"): the switch. Keys:
+ * `roadmap:<p>:drive:real` (JSON `{ on: true, by, at }`, a person's, per project), `roadmap-drive:stop` (JSON `{ by,
+ * role, at }`, every project's drive stopped; outside the `roadmap:` prefix, so no project's keys meet it). Real starts
+ * run for a project only while its switch is on and nothing stopped them.
+ */
+export const DRIVE_STOP_KEY = "roadmap-drive:stop";
+export const driveRealKey = (p) => `roadmap:${p}:drive:real`;
+
+/** The switch over one Valkey client (`get`, `set`, `del`): reads and the writes the console's actions make. */
+export function makeDriveSwitch({ redis }) {
+	const parse = (text) => {
+		try {
+			const v = JSON.parse(text);
+			return v && typeof v === "object" ? v : null;
+		} catch {
+			return null;
+		}
+	};
+	return {
+		/** `{ on, by, at }` for a project whose real starts are on, or null. */
+		async state(p) {
+			const v = parse(await redis.get(driveRealKey(p)));
+			return v?.on === true ? v : null;
+		},
+		/** `{ by, role, at }` while every project's drive is stopped, or null. */
+		async stopped() {
+			return parse(await redis.get(DRIVE_STOP_KEY));
+		},
+		turnOn: (p, by, at) => redis.set(driveRealKey(p), JSON.stringify({ on: true, by, at })),
+		turnOff: (p) => redis.del(driveRealKey(p)),
+		stop: (by, role, at) => redis.set(DRIVE_STOP_KEY, JSON.stringify({ by, role, at })),
+		resume: () => redis.del(DRIVE_STOP_KEY),
 	};
 }

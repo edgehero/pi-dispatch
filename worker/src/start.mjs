@@ -23,8 +23,9 @@ import { dollarWindowCaps, meteredMicros } from "./dollar-budget.mjs";
 import { lifecycleFollows, lifecycleJobFields, lifecycleRemovalLines, makeLifecycleFeed, makeLifecycleFeedReaper } from "./lifecycle-feed.mjs";
 import { enqueueAnswerDraftJob, enqueueTriggerRunReporting } from "./queue.mjs";
 import { ROADMAP_TICK_MS, makeRoadmapCadence } from "./roadmap-cadence.mjs";
-import { DRIVE_JOURNAL_MAX, compareStart, driveSkipsJob, jobIssueRefOf, makeDriveStore, makeDriveTriggers } from "./roadmap-drive.mjs";
+import { DRIVE_JOURNAL_MAX, compareStart, driveSkipsJob, jobIssueRefOf, makeDriveStore, makeDriveSwitch, makeDriveTriggers } from "./roadmap-drive.mjs";
 import { makeRoadmapEdits, roadmapLanesOf } from "./roadmap-edit.mjs";
+import { makeDriveStarter } from "./roadmap-drive-start.mjs";
 import { SCHEDULER_JOB_PREFIX, cronRunPrefixes } from "./bullmq-internals.mjs";
 import { makeWatchRuntime } from "./watch-runtime.mjs";
 import { makeWatchDrainer } from "./watch-drainer.mjs";
@@ -158,7 +159,7 @@ import { makeOnFailure } from "./on-failure.mjs";
 import { makeHookRunsPublisher } from "./hook-runs.mjs";
 import { makeWaitChecker } from "./wait-check.mjs";
 import { makeWaitState, sweepHeld } from "./wait-state.mjs";
-import { hostQueueName, makeQueue, enqueueLateForgeJob, enqueueWatchJob, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueMergeReviewJob, QUEUE } from "./queue.mjs";
+import { hostQueueName, makeQueue, enqueueForgeJob, enqueueLateForgeJob, enqueueWatchJob, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueMergeReviewJob, QUEUE } from "./queue.mjs";
 import { makeDispatcherStore } from "./dispatcher-store.mjs";
 import { makeDispatcherRuntime } from "./dispatcher-runtime.mjs";
 import { makeWorkflowStore, workflowStepJobId } from "./dispatcher-workflow-store.mjs";
@@ -2712,7 +2713,39 @@ export async function startWorker(
 		for (const record of parked?.records instanceof Map ? parked.records.values() : []) { const ref = record && !record.newer ? jobIssueRefOf(record) : null; if (ref) busy.add(ref); }
 		return busy;
 	};
-	const collectRoadmap = makeCollectRoadmap({ store: roadmapStore, projects: () => projects.current, readItems: readRoadmapItemsNow, checkRoadmapFlag, driveStore, driveTriggers, busyRefs, log });
+	// Issue #1254, drive's real starts: every check again before a start, the claim, the audit row first, the drive
+	// trigger's label job queued as the receiver queues one, and the item's note (roadmap-drive-start.mjs).
+	const driveSwitch = makeDriveSwitch({ redis });
+	const driveStarter = makeDriveStarter({
+		redis,
+		store: roadmapStore,
+		projects: () => projects.current,
+		driveTriggers,
+		readItem: async (scope, number) => {
+			const item = { ...scope, target: { type: "issue", number } };
+			const ready = await statusAuth(item);
+			if (!ready || typeof ready.forge.host.readItem !== "function") throw new Error("no item reader for this forge");
+			return await ready.forge.host.readItem(item, item.target, await ready.auth.mintToken(item));
+		},
+		projectIdOf: async (path) => {
+			const got = await (await forgeRoadmapRequest("gitlab", path))("GET", `/projects/${encodeURIComponent(path)}`);
+			return Number.isSafeInteger(got?.id) ? got.id : null;
+		},
+		enqueue: (kind, fields) => enqueueForgeJob(runtimeQueue, kind, fields),
+		queuePaused: async () => (await runtimeQueue.isPaused()) === true,
+		audit: makeRoadmapAudit({ logsDir: config.logsDir }),
+		note: (scope, number, text) => comment({ ...scope, target: { type: "issue", number } }, text),
+		now,
+		log,
+	});
+	const checkDriveStart = async (job) => {
+		const project = job?.roadmapDrive?.project;
+		const entry = (projects.current ?? []).find((p) => p.id === project);
+		if (entry?.roadmap?.mode !== "drive") return false;
+		const [on, stopped] = await Promise.all([driveSwitch.state(project), driveSwitch.stopped()]);
+		return on !== null && stopped === null;
+	};
+	const collectRoadmap = makeCollectRoadmap({ store: roadmapStore, projects: () => projects.current, readItems: readRoadmapItemsNow, checkRoadmapFlag, driveStore, driveTriggers, busyRefs, driveStarter, log });
 	// Issue #1254, edits by jobs and residents: where a project's roadmap stands, for a job of it (null unless its roadmap
 	// is in keep or drive mode), and the one applier both jobs and residents go through.
 	const applyRoadmapEdit = makeRoadmapEdits({ store: roadmapStore, redis, projects: () => projects.current, now, log });
@@ -4313,6 +4346,7 @@ export async function startWorker(
 			collectRoadmap,
 			roadmapEditOf,
 			applyRoadmapEdit,
+			checkDriveStart,
 			// Issue #230. Whether a job the supersede lease names is still in the queue. Without it a holder
 			// that vanished by any route except the clean one leaves a key that refuses every later delivery
 			// for that target until it expires -- and a refused forge delivery is gone, since no webhook

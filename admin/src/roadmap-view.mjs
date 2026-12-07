@@ -7,7 +7,7 @@
  * Every answer is an object: `{ unreadable }` where Valkey did not answer (a page says so; never read as "no roadmap"),
  * and a write's `{ outcome: "stale" }` or `{ outcome: "busy" }` passed on for the action to say.
  */
-import { makeDriveStore } from "@edgehero/pi-dispatch/roadmap-drive";
+import { makeDriveStore, makeDriveSwitch } from "@edgehero/pi-dispatch/roadmap-drive";
 import { makeRoadmapAudit, makeRoadmapStore } from "@edgehero/pi-dispatch/roadmap-store";
 
 /** How many of the newest log rows a Roadmap page lists. */
@@ -24,6 +24,7 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
   const audit = typeof logsDir === "string" && logsDir !== "" ? makeRoadmapAudit({ logsDir, ...(fs ? { fs } : {}) }) : { append() { throw Object.assign(new Error("no logs directory"), { code: "no-logs-dir" }); } };
   const store = makeRoadmapStore({ redis, audit, host });
   const drive = makeDriveStore({ redis });
+  const driveSwitch = makeDriveSwitch({ redis });
   let nowKept = null;
   const guarded = async (fn) => {
     try {
@@ -37,8 +38,8 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
     /** Everything a Roadmap page draws for one project. */
     read(project) {
       return guarded(async () => {
-        const [current, proposal, pins, last, log, facts, journal, compared, shownBy] = await Promise.all([store.current(project), store.proposal(project), store.pins(project), store.last(project), store.log(project, ROADMAP_LOG_ROWS), store.items(project), drive.journalRows(project, 5), drive.comparedRows(project, 10), store.view(project)]);
-        return { current, proposal, pins: pins ?? {}, last, log, facts, drive: { journal, compared }, view: shownBy };
+        const [current, proposal, pins, last, log, facts, journal, compared, shownBy, real, stopped] = await Promise.all([store.current(project), store.proposal(project), store.pins(project), store.last(project), store.log(project, ROADMAP_LOG_ROWS), store.items(project), drive.journalRows(project, 5), drive.comparedRows(project, 10), store.view(project), driveSwitch.state(project), driveSwitch.stopped()]);
+        return { current, proposal, pins: pins ?? {}, last, log, facts, drive: { journal, compared, real, stopped }, view: shownBy };
       });
     },
     /**
@@ -112,6 +113,22 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
     setView(project, view, by, role = "person") {
       return guarded(async () => {
         await store.setView(project, view, { by, role: role === "agent" ? "agent" : "person", now: now() });
+        return { ok: true };
+      });
+    },
+    /**
+     * Drive's real starts (issue #1254): the switch, each change's audit row first, as every roadmap write. `on` and `off`
+     * are one project's, `stop` and `resume` every project's.
+     */
+    driveSwitch(change, { project = null, by, role = "person" }) {
+      return guarded(async () => {
+        const at = new Date(now()).toISOString();
+        audit.append({ at, project, outcome: `drive-${change}`, writer: { kind: role, by } });
+        if (change === "on") await driveSwitch.turnOn(project, by, at);
+        else if (change === "off") await driveSwitch.turnOff(project);
+        else if (change === "stop") await driveSwitch.stop(by, role, at);
+        else if (change === "resume") await driveSwitch.resume();
+        else throw Object.assign(new Error("no such change"), { code: "invalid" });
         return { ok: true };
       });
     },
