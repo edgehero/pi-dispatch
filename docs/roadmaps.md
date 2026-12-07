@@ -111,7 +111,9 @@ Each project has one, at `/projects/<id>/roadmap` (Projects, then the project, t
   which is all a phone shows. A forecast is the flow's estimate, never a promise.
 
 Viewers see references, lanes, pins and pi-dispatch's facts; the flow's reasons and the goals are shown to operators.
-Every change goes through a preview and a confirm, is audited, and is a person's alone: an agent's token is refused.
+Every change goes through a preview and a confirm, and is audited. An agent token may make the same changes at once
+(below); the goals, the mode, Update now and drive's switch are yours alone, and an agent never keeps new goals as
+they are for you.
 
 ### Elsewhere in the console, and in the fleet chat
 

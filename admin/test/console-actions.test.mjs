@@ -7806,3 +7806,24 @@ test("issue #1193: the browser sign-in reaches its sessions through the real ser
   assert.equal(refused.status, 409);
   assert.match(refused.json().error, /needs host setup/);
 });
+
+test("issue #1254: an agent never keeps new goals as they are for the person: it may not drop a goals request, and dropping a whole proposal keeps its goals", async () => {
+  const { paths } = deployment();
+  const roadmap = { version: 1, project: "web", lanes: { now: [], next: [], later: [], notPlanned: [] }, why: {}, forecast: {}, dependsOn: {} };
+  const proposal = () => ({ basis: roadmapId(roadmap), roadmap: null, requests: [{ kind: "into-now", ref: "github:acme/web#2", from: "next", to: "now", why: "x" }, { kind: "goals", text: "Ship it" }], changes: [], at: "2026-12-08T09:00:00.000Z" });
+  const state = { current: { id: roadmapId(roadmap), roadmap }, proposal: proposal(), pins: {}, log: [], facts: null, down: false };
+  const c = await start({ paths, a: { roadmap: roadmapFake(state) } });
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  const refused = await c.act("roadmap-dismiss", { project: "web", request: 2 }, agent);
+  assert.notEqual(refused.status, 200, "an agent's drop of a goals request is refused (its words are the agent projection's)");
+  assert.equal(state.proposal.requests.length, 2);
+  assert.match((await c.act("roadmap-dismiss", { project: "web", request: 2 })).json().summary[0], /new goals/, "a person may");
+  const preview = await c.act("roadmap-dismiss", { project: "web" }, agent);
+  assert.equal(preview.status, 200, preview.text);
+  const whole = await c.confirm("roadmap-dismiss", preview.json().ticket, agent);
+  assert.equal(whole.status, 200, whole.text);
+  assert.deepEqual(state.proposal?.requests, [{ kind: "goals", text: "Ship it" }], "the goals stay for the person");
+  state.proposal = proposal();
+  assert.equal((await c.both("roadmap-dismiss", { project: "web" })).confirm.status, 200);
+  assert.equal(state.proposal, null, "a person drops it whole");
+});
