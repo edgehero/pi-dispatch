@@ -70,7 +70,7 @@ const IN_SCOPE_CARDS = Object.freeze({
   // Issue #1259: the Projects section and Automation's All.
   ProjectsScreen: 1259, ProjectHome: 1259, AutomationScreen: 1259,
   // Issue #1254: a project's Roadmap tab, its states, its phone layout and its settings.
-  RoadmapPage: 1254, RoadmapStates: 1254, RoadmapPhone: 1254, RoadmapSettings: 1254, RoadmapGantt: 1254,
+  RoadmapPage: 1254, RoadmapStates: 1254, RoadmapPhone: 1254, RoadmapSettings: 1254, RoadmapGantt: 1254, RoadmapElsewhere: 1254,
   DispatcherWorkflow: 789,
   RunLive: 5, RunEnded: 5, RunRefused: 5, RunParked: 5, RunRecovered: 5, RunSandboxed: 5, RunChatStates: 5, RunViewer: 5, Transcript: 5, FactsAndLevels: 5,
   Shell: 1,

@@ -28,7 +28,7 @@ import { CHAT_IN_KEY, CHAT_OUT_PREFIX, CHAT_TURN_PREFIX } from "@edgehero/pi-dis
 import { holdsTokenShape } from "@edgehero/pi-dispatch/redact-secrets";
 import { ACTION_AGENT_POLICIES } from "./action-policy.mjs";
 import { scrubDeep } from "./chat-scrub.mjs";
-import { AGENT_READ_PRIVATE_FIELDS } from "./agent-read.mjs";
+import { agentRoadmap, agentRoadmapSettings, AGENT_READ_PRIVATE_FIELDS } from "./agent-read.mjs";
 import { CHAT_ASK_ROLES_QUESTION, askNamed, askStates, waitingKeys } from "./console/chat-parts.mjs";
 import { executeToolAction, toolActionRequest, TOOL_ACTIONS } from "./tool-actions.mjs";
 import { FLEET_QUEUE, hostQueueOf } from "./residents-view.mjs";
@@ -165,6 +165,20 @@ export function inputRefusal(schema, input, depth = 0) {
  * The fleet chat's tools: a name and description each, its input as a JSON Schema, and what it does: `read(input,
  * deps)` for a read, or a console action (`TOOL_ACTIONS`) for a write. The names are the pi admin extension's own.
  */
+/**
+ * Issue #1254: the roadmap a chat reads: the projects file's mode and limits (never the goals), and the store's lanes,
+ * pins, waiting requests and last update by reference (`agentRoadmap`), never a flow's reason or an item's text.
+ */
+async function roadmapForChat(project, d) {
+  if (typeof project !== "string" || !/^[a-z0-9][a-z0-9-]{0,31}$/.test(project)) return { refusal: "project must be a project id" };
+  const listed = d.rm?.readProjects?.({ projectsPath: d.paths?.projectsFile ?? null });
+  const entry = (Array.isArray(listed?.projects) ? listed.projects : []).find((p) => p.id === project);
+  if (!entry) return { refusal: `no project ${project}` };
+  const settings = agentRoadmapSettings(entry.roadmap ?? null) ?? { mode: "off" };
+  const read = await d.fleet?.roadmap?.read?.(project);
+  return { project, settings, roadmap: read ? agentRoadmap(read) : { unreadable: "unread" } };
+}
+
 export const CHAT_TOOLS = Object.freeze([
   { name: "dispatch_status", kind: "read", description: "The fleet now: each queue's counts and whether it is paused, connected workers, and today's budget use.", input: { type: "object", properties: {}, additionalProperties: false }, read: async (_input, d) => ({ queue: await d.rm.readQueueState({ url: d.paths.valkeyUrl, readOnly: true }), budget: await d.rm.readBudget({ url: d.paths.valkeyUrl }) }) },
   { name: "dispatch_runs", kind: "read", description: "Recent run records, newest first, or one run by its id (jobId): outcome, reason, flow, repository, times and spend.", input: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 50 }, jobId: { type: "string" } }, additionalProperties: false }, read: async (input, d) => (input?.jobId ? d.rm.readRun({ logsDir: d.paths.logsDir, jobId: String(input.jobId) }) : d.rm.listRunsMerged({ logsDir: d.paths.logsDir, limit: input?.limit ?? 10, url: d.paths.valkeyUrl, prune: false })) },
@@ -172,6 +186,12 @@ export const CHAT_TOOLS = Object.freeze([
   { name: "dispatch_resident_pause", kind: "write", description: "Pause one resident by its name: its worker stops it on its next tick; it stays stopped until resumed. Spends nothing.", input: { type: "object", properties: { name: { type: "string" } }, required: ["name"], additionalProperties: false } },
   { name: "dispatch_resident_resume", kind: "write", description: "Resume one resident by its name, clearing its stored pause; it may spend again. Needs the person's confirm.", input: { type: "object", properties: { name: { type: "string" } }, required: ["name"], additionalProperties: false } },
   { name: "dispatch_resident_restart", kind: "write", description: "Restart one running resident by its name: stopped and started again at once from its entry. Needs the person's confirm.", input: { type: "object", properties: { name: { type: "string" } }, required: ["name"], additionalProperties: false } },
+  // Issue #1254: a project's roadmap by reference (no flow reason, no goals, no issue text), and a person's move or pin
+  // proposed as a card they confirm.
+  { name: "dispatch_roadmap", kind: "read", description: "One project's roadmap, by the project's id: its mode and limits, its lanes Now, Next, Later and Not planned as item references in order, its pins, what waits for the person, its last update and drive's shadow. References and closed words only: read an item's text on the forge.", input: { type: "object", properties: { project: { type: "string" } }, required: ["project"] }, read: async (input, d) => roadmapForChat(input?.project, d) },
+  { name: "dispatch_roadmap_move", kind: "write", description: "Propose moving one item of a project's roadmap into a lane: now, next, later or notPlanned, by the item's reference (github:owner/repo#12). The person confirms it.", input: { type: "object", properties: { project: { type: "string" }, ref: { type: "string" }, lane: { type: "string", enum: ["now", "next", "later", "notPlanned"] } }, required: ["project", "ref", "lane"] } },
+  { name: "dispatch_roadmap_pin", kind: "write", description: "Propose pinning one item of a project's roadmap where it is, so no update moves it. The person confirms it.", input: { type: "object", properties: { project: { type: "string" }, ref: { type: "string" } }, required: ["project", "ref"] } },
+  { name: "dispatch_roadmap_unpin", kind: "write", description: "Propose taking the pin off one item of a project's roadmap. The person confirms it.", input: { type: "object", properties: { project: { type: "string" }, ref: { type: "string" } }, required: ["project", "ref"] } },
   { name: "dispatch_merge_stop", kind: "write", description: "Stop all merging under merge grants, on every worker, from the gate's next look. Spends nothing; only a person resumes it.", input: { type: "object", properties: {}, additionalProperties: false } },
   { name: "dispatch_trigger_fire", kind: "write", description: "Fire one cron trigger now, by its index in the triggers file.", input: { type: "object", properties: { index: { type: "integer", minimum: 0 } }, required: ["index"], additionalProperties: false } },
   { name: "dispatch_cancel", kind: "write", description: "Cancel one job by its id (jobId), running or waiting.", input: { type: "object", properties: { jobId: { type: "string" } }, required: ["jobId"], additionalProperties: false } },

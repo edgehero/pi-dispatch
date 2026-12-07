@@ -1,0 +1,33 @@
+{
+  "card": "RoadmapElsewhere",
+  "pr": 1254,
+  "words": "c9eb8267b96f30d22114a1f21baedd5e0a1278b0f4303989c1e98d741ba67722",
+  "elements": [
+    {
+      "el": "p-rel-overview",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-roadmap-now",
+      "source": "admin/src/console/panels/roadmap.mjs#nowByProject",
+      "golden": [
+        "overview.operator",
+        "overview.viewer",
+        "projects.operator"
+      ],
+      "shows": "Now, by project"
+    },
+    {
+      "el": "p-rel-chat",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "the fleet chat's roadmap tools (dispatch_roadmap, dispatch_roadmap_move, dispatch_roadmap_pin, dispatch_roadmap_unpin) answer in the chat's own conversation, which this card draws as a panel and the console as the chat's messages and cards"
+    },
+    {
+      "el": "The fleet chat reads a roadmap and proposes moving, pinning or unpinning an item, which the person confirms",
+      "kind": "readme",
+      "status": "new",
+      "source": "admin/src/chat-service.mjs#CHAT_TOOLS",
+      "holds": "dispatch_roadmap_move"
+    }
+  ]
+}

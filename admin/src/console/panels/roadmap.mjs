@@ -305,6 +305,41 @@ export function roadmapChanges(view) {
   return ui.card({ title: "What changed", sub: `the newest ${m.log.length}`, body: html`<ol class="rm-log">${m.log.map((row) => html`<li><span class="muted">${utcText(Date.parse(row.at ?? ""))}</span> ${writerText(row)}: ${rowText(row)}</li>`)}</ol>` });
 }
 
+/**
+ * `p-project-now`, a project's Overview: its roadmap's Now, each item with its marks, and the way to the roadmap. Not
+ * drawn for a project whose roadmap is off.
+ */
+export function projectNow(view) {
+  const m = roadmapModel(view);
+  if (m.project === null || m.settings === null || m.settings.mode === "off") return null;
+  const open = html`<p><a class="link" href="${hrefOf("project-roadmap", { id: m.id })}">Open its roadmap</a></p>`;
+  if (m.unreadable) return ui.card({ title: "Now", body: html`<p class="note">The roadmap could not be read.</p>${open}` });
+  const items = m.lanes.now;
+  const limit = Number.isSafeInteger(m.settings.nowLimit) ? ` of ${m.settings.nowLimit}` : "";
+  const body = items.length === 0 ? html`<p class="muted">Nothing is being worked.</p>` : html`<ul class="rows">${items.map((item) => html`<li class="rowpill"><span class="code">${item.ref}</span>${item.pinned !== null ? html`<span class="muted">pinned</span>` : null}${item.blockers.length > 0 ? html`<span class="muted">blocked by ${item.blockers[0]}</span>` : null}${item.closed ? html`<span class="muted">closed on the forge</span>` : null}</li>`)}</ul>`;
+  return ui.card({ title: "Now", sub: `${items.length}${limit}`, body: html`${body}${open}` });
+}
+
+/** `p-project-goals`, a project's Overview: the person's goals (an operator's to read), and the way to change them. */
+export function projectGoals(view) {
+  const m = roadmapModel(view);
+  if (m.project === null || m.settings === null || m.settings.mode === "off") return null;
+  const text = !m.settings.goals ? html`<p class="muted">No goals are set.</p>` : m.operator ? html`<p class="rm-goals">${m.settings.goals}</p>` : html`<p class="muted">This project has goals; they are shown to operators.</p>`;
+  return ui.card({ title: "Goals", sub: "yours", body: html`${text}<p><a class="link" href="${hrefOf("project-roadmap", { id: m.id })}">Change them on its roadmap</a></p>` });
+}
+
+/**
+ * `p-roadmap-now`, Home and Projects: each project's Now, references alone, for every project whose roadmap is kept.
+ * Not drawn when no project keeps one.
+ */
+export function nowByProject(view) {
+  const read = view?.data?.roadmapNow;
+  if (read && read.unreadable) return ui.card({ title: "Now, by project", body: html`<p class="note">The roadmaps could not be read.</p>` });
+  const rows = Array.isArray(read?.rows) ? read.rows : [];
+  if (rows.length === 0) return null;
+  return ui.card({ title: "Now, by project", sub: `${rows.length} roadmap${rows.length === 1 ? "" : "s"}`, body: html`<ul class="rows">${rows.map((r) => html`<li class="rowpill">${ui.ptag(r.project)}<span class="muted">${r.now.length === 0 ? "nothing in Now" : html`${r.now.slice(0, 3).map((ref, i) => html`${i ? ", " : null}<span class="code">${ref}</span>`)}${r.now.length > 3 ? ` and ${r.now.length - 3} more` : null}`}</span><a class="link" href="${hrefOf("project-roadmap", { id: r.project })}">Its roadmap</a></li>`)}</ul>` });
+}
+
 /** Parked's roadmap group (`p-parked-roadmap`): each project whose roadmap waits for a person, linked to its tab. */
 export function parkedRoadmap(view) {
   const rows = view?.data?.roadmapWaiting?.rows;

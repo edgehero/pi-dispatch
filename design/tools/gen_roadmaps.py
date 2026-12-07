@@ -815,6 +815,8 @@ PROPOSED = "**Proposed by #1254.** Nothing on this card is built yet; the owner 
 # The Roadmap tab (#1254, its third part) built these four: the lanes, pins, what waits for you, the goals and settings.
 BUILT_R3 = "**Built:** #1254 built the Roadmap tab: the lanes, pins, what waits for you, the goals and settings. Drive, Update now and the timeline come with its later parts."
 # The timeline (#1254, its fourth part): a project's forecasts, drawn with the console's timeline library.
+# Roadmaps outside their page (#1254, its last part): Now on Home and Projects, and the fleet chat's roadmap tools.
+BUILT_R6 = "**Built:** #1254 built Now per project on Home and Projects, and the fleet chat's roadmap tools: it reads a roadmap and proposes a move or a pin, which the person confirms."
 BUILT_R4 = "**Built:** #1254 built the Timeline view of the Roadmap tab: each forecast and what it waits on. The stuck list, the path to a goal date and other projects' rows come with its later parts."
 
 README = {
@@ -941,11 +943,11 @@ README = {
 """,
 "RoadmapElsewhere": f"""Roadmaps outside their page (#1254): Now per project on Home, and the fleet chat reading and changing a roadmap.
 
-{PROPOSED}
+{BUILT_R6}
 
 **How a person uses it.**
 - **Home** lists each project's Now items with their status, and links its roadmap.
-- **The fleet chat** says what is next and why, moves or pins an item as the person's change (at once, with Undo), and turns drive on only through a confirm, in shadow first.
+- **The fleet chat** reads a roadmap and says what is next, and proposes moving, pinning or unpinning an item, which the person confirms: an item in Now is what drive may start, so it is always the person's. It never turns drive on.
 
 **Panels.** `p-rel-chat`, `p-rel-overview`.
 

@@ -1,10 +1,10 @@
 Roadmaps outside their page (#1254): Now per project on Home, and the fleet chat reading and changing a roadmap.
 
-**Proposed by #1254.** Nothing on this card is built yet; the owner questions on #1254 decide what is.
+**Built:** #1254 built Now per project on Home and Projects, and the fleet chat's roadmap tools: it reads a roadmap and proposes a move or a pin, which the person confirms.
 
 **How a person uses it.**
 - **Home** lists each project's Now items with their status, and links its roadmap.
-- **The fleet chat** says what is next and why, moves or pins an item as the person's change (at once, with Undo), and turns drive on only through a confirm, in shadow first.
+- **The fleet chat** reads a roadmap and says what is next, and proposes moving, pinning or unpinning an item, which the person confirms: an item in Now is what drive may start, so it is always the person's. It never turns drive on.
 
 **Panels.** `p-rel-chat`, `p-rel-overview`.
 

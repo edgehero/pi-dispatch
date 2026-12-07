@@ -11324,7 +11324,9 @@ since every value in it is the console's and the person's.
   project whose roadmap waits listed on Parked; the pinned issue the flow mirrors to, said on the tab. LANDED (the
   cadence, AMENDED 2026-12-07): an update 15 minutes after an event on the project and daily at its hour, and a
   person's Update now. LANDED (the timeline, AMENDED 2026-12-07): the Roadmap tab's Timeline view. LANDED (drive's
-  shadow, AMENDED 2026-12-07): drive mode records what it would start and compares it with what people start. The rest
+  shadow, AMENDED 2026-12-07): drive mode records what it would start and compares it with what people start. LANDED
+  (the roadmap elsewhere, AMENDED 2026-12-07): Now on a project's Overview, on Projects and on Home, the goals on a
+  project's Overview, and the fleet chat reading a roadmap and proposing a move or a pin, which the person confirms. The rest
   lands in its own pull requests, each amending this entry: drive's real starts (under an amendment of
   `CONST-TRIGGER-AUTHOR-GATE` the owner reads before it lands), the fleet's timeline, a goal date's path; and a request
   as a question record a council can settle, with #1242.
@@ -11360,6 +11362,11 @@ since every value in it is the console's and the person's.
   trigger's own job, and a due that could not be fired stays due; a roadmap job's end is never an event; Update now is
   a person's alone, a paid run with Fire now's preview and confirm, and Fire now and a tool still never start a
   roadmap job.
+- **Acceptance (the roadmap elsewhere)**: a project's Overview shows its Now and its goals (an operator's to read) and
+  links its roadmap, for a project whose roadmap is on; Home and Projects show each project's Now by reference; the
+  fleet chat reads a roadmap by reference (no flow reason, no goals, no item text) and proposes a move, a pin or taking
+  one off as a card the person confirms, never applied by the chat alone, since an item in Now is what drive may
+  start; settings, applying a flow's proposal and Update now stay at the console.
 - **Acceptance (drive's shadow)**: a label trigger may opt in to a project's drive (`run.roadmapDrive`), never beside a
   command or a merge grant, and no other trigger type may; each update kept in drive mode journals what drive would
   start (the first issue in Now that nothing works on, in a repository a drive trigger serves, while Now holds fewer
@@ -11381,6 +11388,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-07 (#1254, the roadmap elsewhere) | **`REQ-ROADMAPS` AMENDED**: Status (Now on Overview, Projects and Home; the goals on a project's Overview; the fleet chat's roadmap tools), NEW "Acceptance (the roadmap elsewhere)". |
 | 2026-12-07 (#1254, drive's shadow) | **`REQ-ROADMAPS` AMENDED**: Status (drive's shadow landed), NEW "Acceptance (drive's shadow)": the drive trigger's opt-in, the journal of what drive would start, the comparison with people's starts and the bar; drive starts nothing. |
 | 2026-12-07 (#1254, the timeline) | **`REQ-ROADMAPS` AMENDED**: Status (the Timeline view landed), NEW "Acceptance (the timeline)": forecasts and what each waits on, drawn with the console's timeline library under its CSP, over a table that is always drawn. |
 | 2026-12-07 (#1254, the cadence) | **`REQ-ROADMAPS` AMENDED**: Status (the cadence and Update now landed), NEW "Acceptance (the cadence)": an update 15 minutes after an event and daily at the project's hour, each due fired once by the host that serves it, and a person's Update now. |

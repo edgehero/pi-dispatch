@@ -76,12 +76,13 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // resuming lets every merge-mode grant merge again, a person's alone.
   "merge-gate-stop": rule("unattended", "A stop prevents every merge and spends nothing.", "dispatch_merge_stop"),
   "merge-gate-resume": rule("person", "Resuming lets every merge-mode grant merge again; only a person resumes."),
-  // Issue #1254: a project's roadmap. The goals are the person's, and what is worked next is a person's to decide; the
-  // fleet chat's moves and pins come with their own tools later.
+  // Issue #1254: a project's roadmap. The goals are the person's, and what is worked next is a person's to decide: the
+  // fleet chat may propose a move, a pin or taking one off, which the person confirms, since an item in Now is what a
+  // roadmap's drive may start; settings, applying a flow's proposal and Update now stay at the console.
   "roadmap-settings": rule("person", "The goals are the person's, and widening what a roadmap flow may change alone is a person's to confirm."),
-  "roadmap-move": rule("person", "Moving an item decides what is worked next, which is a person's."),
-  "roadmap-pin": rule("person", "A pin is a person's last word on an item."),
-  "roadmap-unpin": rule("person", "Taking a pin off lets the flow move an item a person fixed."),
+  "roadmap-move": rule("confirm", "Moving an item decides what is worked next, which is a person's.", "dispatch_roadmap_move"),
+  "roadmap-pin": rule("confirm", "A pin is a person's last word on an item.", "dispatch_roadmap_pin"),
+  "roadmap-unpin": rule("confirm", "Taking a pin off lets the flow move an item a person fixed.", "dispatch_roadmap_unpin"),
   "roadmap-apply": rule("person", "Applying a roadmap proposal or request settles what the flow could not change alone."),
   "roadmap-dismiss": rule("person", "Keeping a roadmap as it is settles what the flow asked."),
   "roadmap-update-now": rule("person", "Updating a roadmap by hand starts a paid run that only a person starts; the cadence starts the rest."),

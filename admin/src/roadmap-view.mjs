@@ -57,6 +57,17 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
         };
       });
     },
+    /**
+     * Each project's Now, for Home and Projects: `{ rows: [{ project, now, at }] }` in the order asked, for each project
+     * with a roadmap kept; references alone.
+     */
+    nowOf(projects) {
+      return guarded(async () => {
+        const ids = (Array.isArray(projects) ? projects : []).filter((p) => typeof p === "string").slice(0, ROADMAP_WAITING_MAX);
+        const got = await Promise.all(ids.map((p) => store.current(p)));
+        return { rows: ids.flatMap((project, i) => (got[i]?.roadmap && !got[i].corrupt ? [{ project, now: (got[i].roadmap.lanes?.now ?? []).filter((r) => typeof r === "string").slice(0, 10), at: typeof got[i].at === "string" ? got[i].at : null }] : [])) };
+      });
+    },
     /** Write a person's roadmap over the one whose id was `expectedId`: the store's outcome, or `{ unreadable }`. */
     write(project, { roadmap, expectedId, by, row }) {
       return guarded(() => store.write(project, { roadmap, expectedId, writer: { kind: "person", by }, row, now: now() }));
