@@ -6,14 +6,16 @@
  * WHO SEES WHAT. Operators read the flow's one-line reasons and the goals, escaped. Viewers read references, lanes,
  * pins and pi-dispatch's facts: a reason is model text and the goals are the person's (REQ-CONSOLE-SECURITY). No title
  * is drawn: the store keeps no issue text (`INT-ROADMAP-STATE`). Forms are drawn for an operator on a console that takes
- * changes, never on a read-only one.
+ * changes, never on a read-only one. An item a resident's open question names is parked for an operator alone: which
+ * item it names is the resident's own words, which only an operator's load reads (`residentQuestionItems`). What was
+ * done in the last 14 days is references, closed words and times, every role's.
  */
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { hrefOf } from "../addresses.mjs";
-import { snapshotMissingText, utcText } from "./common.mjs";
+import { residentQuestionHref, snapshotMissingText, utcText } from "./common.mjs";
 import { roadmapUpdateText } from "./run.mjs";
-import { ROADMAP_ESTIMATE_DAYS, itemStatuses, scheduleRoadmap, statusWordOf } from "../roadmap-status.mjs";
+import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_ESTIMATE_DAYS, doneItems, itemStatuses, scheduleRoadmap, statusWordOf } from "../roadmap-status.mjs";
 
 export const ROADMAP_LANE_ORDER = Object.freeze(["now", "next", "later", "notPlanned"]);
 export const ROADMAP_LANE_LABELS = Object.freeze({ now: "Now", next: "Next", later: "Later", notPlanned: "Not planned" });
@@ -29,6 +31,25 @@ const MODE_WORDS = Object.freeze({
 const ALONE_WORDS = Object.freeze({ reorder: "reorder Next and Later", "next-later": "move between Next and Later", "add-later": "add new items to Later" });
 
 const laneLabel = (lane) => ROADMAP_LANE_LABELS[lane] ?? (lane === null || lane === undefined ? "no lane" : String(lane));
+
+/**
+ * A stored wait (`INT-ROADMAP-CONTRACT` `waitsFor`) as the page reads it, `{ who, since, why }` (`since` epoch ms of its
+ * day), or null for none or one that is not a wait: the flow's words held to the judge's own shape, never trusted.
+ */
+function waitOf(raw) {
+  if (raw === null || typeof raw !== "object" || typeof raw.who !== "string" || raw.who === "" || raw.who.length > 40 || typeof raw.since !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(raw.since)) return null;
+  const since = Date.parse(`${raw.since}T00:00:00Z`);
+  return Number.isFinite(since) ? { who: raw.who, since, why: typeof raw.why === "string" && raw.why.length <= 140 ? raw.why : null } : null;
+}
+
+/**
+ * Whom a wait is for, in the words a role reads: "you" for the owner or a person (an operator reads it as theirs), the
+ * flow's own label for an operator (model text, drawn as text), and "a person" for a viewer, who reads no flow text.
+ */
+export function waitWho(wait, operator) {
+  if (wait?.who === "owner" || wait?.who === "person") return operator ? "you" : "a person";
+  return operator && typeof wait?.who === "string" ? wait.who : "a person";
+}
 
 const models = new WeakMap();
 
@@ -57,8 +78,16 @@ export function roadmapModel(view) {
   const repo = typeof view?.query?.repo === "string" ? view.query.repo : null;
   const members = (Array.isArray(project?.members) ? project.members : []).map((m) => (typeof m === "string" ? m : m?.label)).filter((m) => typeof m === "string" && /^(github|gitlab|forgejo|azure):/.test(m));
   const memberOf = (ref) => factOf.get(ref)?.member ?? members.find((m) => ref.startsWith(`${m}#`) || ref.startsWith(`${m}!`)) ?? null;
-  // Issue #1254: what each item is doing now (running, parked and on what, held), from the snapshot this page reads.
-  const statuses = itemStatuses(s, members, id);
+  // Issue #1254: what each item is doing now (running, parked and on what, held), from the snapshot this page reads; an
+  // item a resident's open question names, where this load read which (an operator's).
+  const residentItems = view?.data?.residentItems && !view.data.residentItems.unreachable ? view.data.residentItems.items ?? null : null;
+  const statuses = itemStatuses(s, members, id, residentItems);
+  // What the flow says an item waits for (its update's `waitsFor`): parked as a run is, from the day it began waiting.
+  const statusOf = (ref, lane) => {
+    const st = statuses.get(ref) ?? null;
+    const wait = lane === "notPlanned" ? null : waitOf(roadmap?.waitsFor?.[ref]);
+    return wait === null ? st : { running: st?.running ?? [], parked: [...(st?.parked ?? []), { by: "wait", ...wait, jobId: null }], held: st?.held ?? [] };
+  };
   const dependsOf = (ref) => (Array.isArray(roadmap?.dependsOn?.[ref]) ? roadmap.dependsOn[ref].filter((r) => typeof r === "string") : []);
   // The open pull request that closes each item, as the last read says (GitHub's closing links, a pi/issue-<n> branch elsewhere).
   const pullOf = new Map();
@@ -70,17 +99,20 @@ export function roadmapModel(view) {
       const fact = factOf.get(e.ref) ?? null;
       const blockers = (fact?.blockedBy ?? []).filter((b) => factOf.has(b));
       const blocks = (fact?.blocks ?? []).filter((b) => factOf.has(b));
-      return { ...e, kind: fact?.kind ?? null, draft: fact?.draft === true, pinned: Object.hasOwn(pins, e.ref) ? pins[e.ref] : null, closed: complete && fact === null, blockers, blocks, dependsOn: dependsOf(e.ref), status: statuses.get(e.ref) ?? null, pull: pullOf.get(e.ref) ?? null, forecast: roadmap?.forecast?.[e.ref] ?? null, ...(lane === "now" && { placer: placerOf(stored, e.ref) }) };
+      return { ...e, kind: fact?.kind ?? null, draft: fact?.draft === true, pinned: Object.hasOwn(pins, e.ref) ? pins[e.ref] : null, closed: complete && fact === null, blockers, blocks, dependsOn: dependsOf(e.ref), status: statusOf(e.ref, lane), pull: pullOf.get(e.ref) ?? null, forecast: roadmap?.forecast?.[e.ref] ?? null, ...(lane === "now" && { placer: placerOf(stored, e.ref) }) };
     });
   }
   // What depends on each item: the flow's `dependsOn` read backwards.
   for (const lane of ROADMAP_LANE_ORDER) for (const item of lanes[lane]) item.neededBy = ROADMAP_LANE_ORDER.flatMap((l) => lanes[l]).filter((other) => other.dependsOn.includes(item.ref)).map((other) => other.ref);
   const closed = ROADMAP_LANE_ORDER.flatMap((lane) => lanes[lane].filter((i) => i.closed).map((i) => i.ref));
+  // What was done in the last 14 days, from the last read's facts, under the repository filter.
+  const now = Number.isFinite(view?.data?.now) ? view.data.now : Date.parse(stored?.at ?? "") || 0;
+  const done = doneItems(facts, { now }).filter((d) => repo === null || d.member === repo);
   const act = operator && view?.readOnly !== true;
   // The view the address names, else the project's default (`roadmap-view`, a person's or an agent's choice).
   const shownDefault = !unreadable && read?.view === "timeline" ? "timeline" : "lanes";
   const timeline = (view?.query?.view ?? shownDefault) === "timeline";
-  const model = { id, operator, act, s, projects, project, settings, triggers, trigger, read, unreadable, stored, roadmap, facts, complete, pins, proposal, last, log, repo, members, lanes, closed, timeline, shownDefault };
+  const model = { id, operator, act, s, projects, project, settings, triggers, trigger, read, unreadable, stored, roadmap, facts, complete, pins, proposal, last, log, repo, members, lanes, closed, done, now, timeline, shownDefault };
   if (view) models.set(view, model);
   return model;
 }
@@ -123,12 +155,23 @@ function placerOf(stored, ref) {
 /** The chip of an item a job, a resident or the flow put into Now and no person pinned there: drive leaves it. */
 const placerMark = (item) => (item.placer && item.placer !== "person" && (item.placer === "agent" || item.pinned !== "now") ? PLACER_WORDS[item.placer] ?? PLACER_WORDS.unknown : null);
 
+/** A resident's question's parked words: its cue's fixed words, as Parked says them, lower case after "parked:". */
+const residentParkedText = (p) => `parked: ${(p.cueWords ?? "Awaiting input").toLowerCase()}`;
+
+/** What waits on an item, as its chip says it: a run's question or approval, a resident's question, the flow's wait. */
+function parkedText(p, operator) {
+  if (p.by === "approval") return `parked: waiting for approval${p.action ? ` of ${p.action}` : ""}`;
+  if (p.by === "resident") return residentParkedText(p);
+  if (p.by === "wait") return `waits for ${waitWho(p, operator)} since ${isoDay(p.since)}`;
+  return "parked: waiting for an answer";
+}
+
 /** The chips that say what an item is doing now: parked (and on what), held (and until when), being worked. */
-function statusChips(item) {
+function statusChips(item, operator = false) {
   const st = item.status;
   if (!st) return [];
   return [
-    ...st.parked.map((p) => ui.chip(p.by === "approval" ? `parked: waiting for approval${p.action ? ` of ${p.action}` : ""}` : "parked: waiting for an answer", { status: "parked" })),
+    ...st.parked.map((p) => ui.chip(parkedText(p, operator), { status: "parked" })),
     ...st.held.slice(0, 1).map((h) => ui.chip(Number.isFinite(h.until) ? `held until ${isoDay(h.until)}` : "held: waiting for its condition", { status: "idle", icon: "hourglass" })),
     ...(st.running.length > 0 ? [ui.chip(st.running.length > 1 ? `being worked: ${st.running.length} runs` : "being worked", { status: "running" })] : []),
   ];
@@ -144,14 +187,19 @@ function dependencyHtml(m, item) {
   ].filter(Boolean);
   const st = item.status;
   const runs = st ? [...st.parked, ...st.running].map((r) => r.jobId).filter((id) => typeof id === "string").slice(0, 2) : [];
-  const where = runs.length > 0 ? html`<li>${st.parked.length > 0 ? html`<a class="link" href="${hrefOf("parked", {})}">answer it on Parked</a>, ` : null}run ${runs.map((id, i) => html`${i > 0 ? ", " : ""}<a class="link code" href="${hrefOf("run", { id })}">${id}</a>`)}</li>` : null;
-  if (lines.length === 0 && where === null) return null;
-  return html`<ul class="rm-deps">${lines}${where}</ul>`;
+  const where = runs.length > 0 ? html`<li>${st.parked.some((p) => p.by !== "resident") ? html`<a class="link" href="${hrefOf("parked", {})}">answer it on Parked</a>, ` : null}run ${runs.map((id, i) => html`${i > 0 ? ", " : ""}<a class="link code" href="${hrefOf("run", { id })}">${id}</a>`)}</li>` : null;
+  // A resident's question about it: answered on Parked, and read on its resident's page (an operator's, as the mark is).
+  const asked = m.operator && st ? st.parked.filter((p) => p.by === "resident").slice(0, 2) : [];
+  const residents = asked.map((p) => html`<li>resident <span class="code">${p.resident}</span> asks: <a class="link" href="${hrefOf("parked", {})}">answer it on Parked</a>, <a class="link" href="${residentQuestionHref(p.resident, p.questionId)}">read it on its page</a></li>`);
+  // What the flow says it waits for, in its words: an operator's to read, as its reason is.
+  const waits = m.operator && st ? st.parked.filter((p) => p.by === "wait" && typeof p.why === "string").slice(0, 1).map((p) => html`<li>waits for ${waitWho(p, true)}: ${p.why}</li>`) : [];
+  if (lines.length === 0 && where === null && residents.length === 0 && waits.length === 0) return null;
+  return html`<ul class="rm-deps">${lines}${waits}${residents}${where}</ul>`;
 }
 
 function itemHtml(m, item, lane, n) {
   const marks = [
-    ...statusChips(item),
+    ...statusChips(item, m.operator),
     item.kind === "pr" ? ui.chip("pull request") : null,
     item.draft ? ui.chip("draft") : null,
     item.pinned !== null ? ui.chip(`pinned to ${laneLabel(item.pinned)}`, { status: "attention", icon: "flag" }) : null,
@@ -177,6 +225,31 @@ function laneHtml(m, lane) {
   return html`<section class="rm-lane rm-lane--${lane}">${head}${list}</section>`;
 }
 
+/** How an item was closed, as a chip and the table say it (`ROADMAP_DONE_REASONS`). */
+export const DONE_WORDS = Object.freeze({ completed: "done", merged: "merged", "not-planned": "closed: not planned", closed: "closed" });
+/** What the Done fold says with nothing in it: no read yet, a read made by an earlier release, or nothing closed. */
+export const DONE_EMPTY_WORDS = Object.freeze({
+  unread: "Not read yet: what was done shows after the next read of the forge.",
+  older: "Not known yet: the last read of the forge was made by a worker of an earlier release, which does not read what was closed.",
+  none: `Nothing closed in the last ${ROADMAP_DONE_DAYS} days.`,
+});
+/** Where a done item's bar begins, as the table says it. */
+const DONE_FROM_WORDS = Object.freeze({ lane: "entered the roadmap", created: "opened", closed: "" });
+/** A done item's chip: a check for one done or merged, the stop square for one closed as not planned. */
+const doneChip = (d) => ui.chip(DONE_WORDS[d.reason] ?? "closed", d.reason === "not-planned" ? { status: "cancelled" } : { status: "ok" });
+
+/**
+ * The lanes' Done, folded under Not planned: each item of the project closed in the last 14 days, the most recently
+ * closed first, its reference, how it was closed and when. References and closed words: every role's.
+ */
+function doneLaneHtml(m) {
+  const head = html`<h3 class="rm-lane__t">Done <span class="muted">${m.done.length}, the last ${ROADMAP_DONE_DAYS} days</span></h3>`;
+  const list = m.done.length === 0
+    ? html`<p class="muted rm-none">${DONE_EMPTY_WORDS[m.facts === null ? "unread" : !Array.isArray(m.facts.done) ? "older" : "none"]}</p>`
+    : html`<ol class="rm-items">${m.done.map((d) => html`<li class="rm-item rm-item--done"><div class="rm-item__head"><span class="code">${d.ref}</span>${doneChip(d)}${d.kind === "pr" ? ui.chip("pull request") : null}<span class="muted rm-forecast">${isoDay(d.closedAt)}</span></div></li>`)}</ol>`;
+  return html`<details class="rm-lane rm-lane--fold rm-lane--done"><summary>${head}</summary>${list}${m.facts?.doneCut === true ? html`<p class="muted">The forge's closed lists were cut at their bound (${ROADMAP_DONE_MAX} items): an item closed earlier in the window may be missing.</p>` : null}</details>`;
+}
+
 /** Lanes or Timeline: the same roadmap, as its lanes or as its forecasts on a timeline (`?view=timeline`). */
 function viewSwitch(m) {
   const at = (timeline) => hrefOf("project-roadmap", { id: m.id, ...(m.repo ? { repo: m.repo } : {}), view: timeline ? "timeline" : "lanes" });
@@ -196,7 +269,7 @@ export function roadmapLanes(view) {
   if (m.roadmap === null) return ui.card({ title: "Lanes", end: now, body: ui.empty({ status: "idle", icon: "folder", title: "No roadmap kept yet", body: "The lanes appear after the first update is kept." }) });
   const filter = repoFilter(m);
   const at = typeof m.stored?.at === "string" ? `kept ${utcText(Date.parse(m.stored.at))}` : null;
-  return ui.card({ title: "Lanes", sub: at, end: now, body: html`${viewSwitch(m)}${filter}<div class="rm-lanes">${ROADMAP_LANE_ORDER.map((lane) => laneHtml(m, lane))}</div>` });
+  return ui.card({ title: "Lanes", sub: at, end: now, body: html`${viewSwitch(m)}${filter}<div class="rm-lanes">${ROADMAP_LANE_ORDER.map((lane) => laneHtml(m, lane))}${doneLaneHtml(m)}</div>` });
 }
 
 const DAY_MS = 86_400_000;
@@ -215,13 +288,27 @@ function repoFilter(m) {
  */
 export function roadmapTimelineRows(m, now) {
   const items = [];
-  for (const lane of ["now", "next", "later"]) for (const item of m.lanes[lane]) items.push({ ref: item.ref, lane, forecast: item.forecast, after: [...new Set([...item.dependsOn, ...item.blockers])], item });
+  // An item parked or waiting for a person since a known day is drawn from that day, and takes no Now slot.
+  const sinceOf = (st) => {
+    const days = (st?.parked ?? []).map((p) => p.since).filter(Number.isFinite);
+    return days.length > 0 ? Math.min(...days) : null;
+  };
+  for (const lane of ["now", "next", "later"]) for (const item of m.lanes[lane]) items.push({ ref: item.ref, lane, forecast: item.forecast, after: [...new Set([...item.dependsOn, ...item.blockers])], item, ...(Number.isFinite(sinceOf(item.status)) && { waitSince: sinceOf(item.status) }) });
   const bars = scheduleRoadmap(items, { now, slots: m.settings?.nowLimit });
+  // Whom each parked item waits for, in the reader's words: what an item behind it says it is after.
+  const whoOf = new Map(items.filter((i) => (i.item.status?.parked ?? []).length > 0).map((i) => {
+    const p = i.item.status.parked[0];
+    return [i.ref, p.by === "wait" ? waitWho(p, m.operator) : m.operator ? "you" : "a person"];
+  }));
   return bars.map((bar, n) => {
     const item = items[n].item;
     const st = item.status;
+    const first = st?.parked[0] ?? null;
+    const waitingOn = bar.after.find((r) => whoOf.has(r)) ?? null;
     return {
       ...bar,
+      // The day it began waiting, as it is: the bar's start is held to the chart's window, the table says this.
+      ...(bar.waiting === true && { since: items[n].waitSince }),
       days: (bar.end - bar.start) / DAY_MS,
       pinned: item.pinned !== null,
       closed: item.closed,
@@ -233,7 +320,13 @@ export function roadmapTimelineRows(m, now) {
       // in the flow's order, how it is parked, when it is held to, and the pull request that closes it.
       blockedBy: item.blockers,
       deps: item.dependsOn,
-      parkedBy: st?.parked[0]?.by ?? null,
+      parkedBy: first?.by ?? null,
+      // A resident's question: its cue's fixed words and the resident's name, drawn beside the bar (an operator's).
+      ...(first?.by === "resident" && { parkedWords: residentParkedText(first).slice("parked: ".length), parkedResident: first.resident }),
+      // The flow's wait: whom for, in the reader's words, and since when.
+      ...(first?.by === "wait" && { parkedWho: waitWho(first, m.operator), parkedSince: first.since }),
+      // What it is after that waits for a person: "after api#131 (waits for you)", never "starts when a Now slot frees".
+      ...(waitingOn !== null && { afterWaits: { ref: waitingOn, who: whoOf.get(waitingOn) } }),
       heldUntil: st?.held.find((h) => Number.isFinite(h.until))?.until ?? null,
       pull: item.pull,
       // The flow's one-line reason, model text: an operator's to read (drawn as text), never a viewer's.
@@ -242,16 +335,45 @@ export function roadmapTimelineRows(m, now) {
   });
 }
 
+/**
+ * The timeline's done rows (`m.done`): each a finished bar in the lane `done`, from where the roadmap first held the item
+ * (else its creation, held to the chart's window) to its close, never less than half a day, so one opened and closed
+ * the same hour still shows. `reason` how it was closed; `began` its real start, which the table says.
+ */
+export function roadmapDoneRows(m) {
+  return m.done.map((d) => ({ ref: d.ref, lane: "done", start: Math.min(d.start, d.closedAt - DAY_MS / 2), end: d.closedAt, reason: d.reason, began: d.began, from: d.from, capped: d.capped, kind: d.kind }));
+}
+
 /** A bar of the chart's seed: references, lanes, dates and closed words; the flow's reason only where an operator reads it. */
-const seedRow = ({ ref, lane, start, end, estimated, after, pinned, closed, status, blocked, blockedBy, deps, parkedBy, heldUntil, pull, why }) => ({ ref, lane, start, end, estimated, after, pinned, closed, status, blocked, blockedBy, deps, parkedBy, heldUntil, pull, ...(why !== undefined && { why }) });
+const seedRow = ({ ref, lane, start, end, estimated, waiting, after, pinned, closed, status, blocked, blockedBy, deps, parkedBy, parkedWords, parkedResident, parkedWho, parkedSince, afterWaits, heldUntil, pull, why }) => ({ ref, lane, start, end, estimated, ...(waiting === true && { waiting }), after, pinned, closed, status, blocked, blockedBy, deps, parkedBy, ...(parkedWords !== undefined && { parkedWords, parkedResident }), ...(parkedWho !== undefined && { parkedWho, parkedSince }), ...(afterWaits !== undefined && { afterWaits }), heldUntil, pull, ...(why !== undefined && { why }) });
+/** A done bar of the seed: its reference, its dates, how it was closed and whether its start was held to the window. */
+const doneSeedRow = ({ ref, start, end, reason, capped }) => ({ ref, lane: "done", start, end, done: reason, capped });
+/** A done row of a Gantt's table: the same facts in words. */
+const doneTableRow = (d, first = []) => [...first, html`<span class="code">${d.ref}</span>`, `Done (${ROADMAP_DONE_DAYS} days)`, DONE_WORDS[d.reason] ?? "closed", `${isoDay(d.began)}${DONE_FROM_WORDS[d.from] ? ` (${DONE_FROM_WORDS[d.from]})` : ""}`, isoDay(d.end), "-"];
 
 /** The words a Gantt's table says of an item's state now. */
 const STATUS_WORDS = Object.freeze({ parked: "parked", held: "held", running: "being worked" });
+/** The Now column of a Gantt's table: what holds it, whom it waits for, or that it is blocked. */
+const nowWords = (r) => (r.parkedWho ? `waits for ${r.parkedWho}` : r.status ? STATUS_WORDS[r.status] : r.blocked ? "blocked" : "-");
+/** The From column: the day, and whether it is an estimate or when it began waiting. */
+const fromWords = (r) => (r.waiting ? `${isoDay(Number.isFinite(r.since) ? r.since : r.start)} (waiting since)` : `${isoDay(r.start)}${r.estimated ? " (estimated)" : ""}`);
+/** The note under a Gantt: what an estimate is, and how an item that waits is drawn. */
+function estimateNote(rows, m) {
+  const estimated = rows.filter((r) => r.estimated && !r.waiting).length;
+  const waiting = rows.filter((r) => r.waiting).length;
+  const parts = [];
+  if (estimated > 0) parts.push(`${estimated} item${estimated === 1 ? " has" : "s have"} no forecast yet: ${estimated === 1 ? "it is" : "they are"} drawn as an estimate of ${ROADMAP_ESTIMATE_DAYS} days each, in the roadmap's order, ${Number.isSafeInteger(m.settings?.nowLimit) ? m.settings.nowLimit : 2} at a time, after what ${estimated === 1 ? "it depends" : "each depends"} on.`);
+  if (waiting > 0) parts.push(`${waiting} item${waiting === 1 ? " waits" : "s wait"} for a person: drawn from the day ${waiting === 1 ? "it" : "each"} began waiting to ${ROADMAP_ESTIMATE_DAYS} days after today, and what depends on ${waiting === 1 ? "it" : "them"} after that.`);
+  return parts.length === 0 ? null : html`<p class="muted">${parts.join(" ")}</p>`;
+}
+/** The Done group's line under a Gantt: what it is, and that the forge's lists may have been cut. */
+const doneNote = (count, cut) => (count === 0 && !cut ? null : html`<p class="muted">Done (${ROADMAP_DONE_DAYS} days): ${count} item${count === 1 ? "" : "s"} closed in the last ${ROADMAP_DONE_DAYS} days, each from where the roadmap first held it (else when it was opened) to when it closed${cut ? `; the forge's closed lists were cut at ${ROADMAP_DONE_MAX} items, so one closed earlier may be missing` : ""}.</p>`);
 
 /**
  * `p-roadmap-timeline`: the roadmap as a Gantt, drawn in the browser by the console's timeline library with its arrows
  * (vis-timeline and timeline-arrows): every item of Now, Next and Later as a bar (the flow's forecast, or an estimate
- * drawn as one), what it depends on as an arrow, what holds it on the bar. Over a table that is always there.
+ * drawn as one), what it depends on as an arrow, what holds it on the bar; and under them, Done (14 days): each item
+ * closed in the last 14 days as a finished bar. Over a table that is always there.
  */
 export function roadmapTimeline(view) {
   const m = roadmapModel(view);
@@ -259,38 +381,47 @@ export function roadmapTimeline(view) {
   if (m.roadmap === null) return ui.card({ title: "Timeline", body: html`${viewSwitch(m)}${ui.empty({ status: "idle", icon: "folder", title: "No roadmap kept yet", body: "The timeline appears after the first update is kept." })}` });
   const now = Number.isFinite(view?.data?.now) ? view.data.now : Date.parse(m.stored?.at ?? "") || 0;
   const rows = roadmapTimelineRows(m, now);
-  const seed = { now, rows: rows.map(seedRow) };
+  const done = roadmapDoneRows(m);
+  const seed = { now, rows: [...rows.map(seedRow), ...done.map(doneSeedRow)] };
   const refs = (list) => (list.length === 0 ? "-" : html`${list.map((a, i) => html`${i ? ", " : null}<span class="code">${a}</span>`)}`);
   const table = ui.tbl({
     label: "The roadmap's order",
     stack: true,
     heads: ["Item", "Lane", "Now", "From", "Until", "Depends on", "Blocks"],
-    rows: rows.map((r) => [html`<span class="code">${r.ref}</span>${r.pinned ? " (pinned)" : ""}${r.closed ? " (closed on the forge)" : ""}`, laneLabel(r.lane), r.status ? STATUS_WORDS[r.status] : r.blocked ? "blocked" : "-", `${isoDay(r.start)}${r.estimated ? " (estimated)" : ""}`, isoDay(r.end), refs(r.after), refs([...new Set([...r.blocks, ...r.neededBy])])]),
-    empty: "Nothing on Now, Next or Later.",
+    rows: [
+      ...rows.map((r) => [html`<span class="code">${r.ref}</span>${r.pinned ? " (pinned)" : ""}${r.closed ? " (closed on the forge)" : ""}`, laneLabel(r.lane), nowWords(r), fromWords(r), isoDay(r.end), refs(r.after), refs([...new Set([...r.blocks, ...r.neededBy])])]),
+      ...done.map((d) => [...doneTableRow(d), "-"]),
+    ],
+    empty: "Nothing on Now, Next or Later, and nothing done in the last 14 days.",
   });
-  const chart = rows.length === 0 ? null : html`<div class="rm-chart" data-roadmap-seed="${encodeURIComponent(JSON.stringify(seed))}"><div data-roadmap-app hidden><p class="muted" data-roadmap-status>Drawing the timeline.</p><div data-roadmap-chart></div></div></div>`;
+  const chart = rows.length + done.length === 0 ? null : html`<div class="rm-chart" data-roadmap-seed="${encodeURIComponent(JSON.stringify(seed))}"><div data-roadmap-app hidden><p class="muted" data-roadmap-status>Drawing the timeline.</p><div data-roadmap-chart></div></div></div>`;
   const estimated = rows.filter((r) => r.estimated).length;
-  const note = estimated === 0 ? null : html`<p class="muted">${estimated} item${estimated === 1 ? " has" : "s have"} no forecast yet: ${estimated === 1 ? "it is" : "they are"} drawn as an estimate of ${ROADMAP_ESTIMATE_DAYS} days each, in the roadmap's order, ${Number.isSafeInteger(m.settings?.nowLimit) ? m.settings.nowLimit : 2} at a time, after what ${estimated === 1 ? "it depends" : "each depends"} on.</p>`;
   const update = m.act && m.trigger && m.settings && m.settings.mode !== "off" ? ui.actForm({ action: "roadmap-update-now", hidden: [["project", m.id]], label: "Update now", kind: ["sm"] }) : null;
   const kept = typeof m.stored?.at === "string" ? `kept ${utcText(Date.parse(m.stored.at))}, ` : "";
-  return ui.card({ title: "Timeline", sub: `${kept}${rows.length - estimated} forecast${rows.length - estimated === 1 ? "" : "s"}, ${estimated} estimated`, end: update, body: html`<div class="rm-toolbar">${viewSwitch(m)}${repoFilter(m)}</div>${chart}${note}${table}<p class="muted">A forecast is the flow's estimate, and an estimate is the roadmap's order drawn in time: neither is a promise.</p>` });
+  return ui.card({ title: "Timeline", sub: `${kept}${rows.length - estimated} forecast${rows.length - estimated === 1 ? "" : "s"}, ${estimated} estimated, ${done.length} done in ${ROADMAP_DONE_DAYS} days`, end: update, body: html`<div class="rm-toolbar">${viewSwitch(m)}${repoFilter(m)}</div>${chart}${estimateNote(rows, m)}${doneNote(done.length, m.facts?.doneCut === true)}${table}<p class="muted">A forecast is the flow's estimate, and an estimate is the roadmap's order drawn in time: neither is a promise.</p>` });
 }
+
+/** The fleet's timeline's Done group: its id (no project id holds a colon), and how many done bars it draws at most. */
+const FLEET_DONE_GROUP = "done:";
 
 /**
  * `p-projects-timeline`: every project's roadmap on one Gantt (the Projects section's Timeline). Each project's items of
  * Now, Next and Later are bars in the project's row, drawn as its own Roadmap tab draws them (a forecast, or an estimate
- * in its order); what each depends on is an arrow, across projects too; what holds it is on the bar. A project whose
- * roadmap could not be read is named, never drawn empty.
+ * in its order); what each depends on is an arrow, across projects too; what holds it is on the bar. Under them, Done
+ * (14 days): every project's items closed in the last 14 days, the most recently closed `ROADMAP_DONE_MAX`. A project
+ * whose roadmap could not be read is named, never drawn empty.
  */
 export function projectsTimeline(view) {
   const got = view?.data?.roadmaps ?? null;
   const now = Number.isFinite(view?.data?.now) ? view.data.now : 0;
   if (got === null || got.unreadable) return ui.card({ title: "Timeline", body: html`<p class="note">The roadmaps could not be read; nothing is drawn rather than an empty timeline.</p>` });
   const rows = [];
+  const doneAll = [];
   const unread = [];
   const shown = [];
+  let doneCut = false;
   for (const { project, read } of Array.isArray(got.rows) ? got.rows : []) {
-    const m = roadmapModel({ query: { id: project }, role: view?.role, readOnly: true, data: { snapshot: view?.data?.snapshot ?? null, roadmap: read, now } });
+    const m = roadmapModel({ query: { id: project }, role: view?.role, readOnly: true, data: { snapshot: view?.data?.snapshot ?? null, roadmap: read, now, residentItems: view?.data?.residentItems ?? null } });
     if (m.project === null) continue;
     // A roadmap that could not be read, or does not decode, is named: never drawn as one with nothing on it.
     if (m.unreadable || read?.current?.corrupt) {
@@ -298,24 +429,32 @@ export function projectsTimeline(view) {
       continue;
     }
     if (m.roadmap === null) continue;
+    for (const d of roadmapDoneRows(m)) doneAll.push({ ...d, project });
+    if (m.facts?.doneCut === true) doneCut = true;
     const bars = roadmapTimelineRows(m, now);
     if (bars.length === 0) continue;
     shown.push(project);
     for (const bar of bars) rows.push({ ...bar, project });
   }
+  const done = doneAll.sort((a, b) => b.end - a.end).slice(0, ROADMAP_DONE_MAX);
   const more = Number.isSafeInteger(got.more) && got.more > 0 ? html`<p class="note">${got.more} more project${got.more === 1 ? "" : "s"} with a roadmap ${got.more === 1 ? "is" : "are"} not drawn: the timeline reads the first ${got.rows.length}.</p>` : null;
   const unreadNote = unread.length > 0 || more ? html`${unread.length > 0 ? html`<p class="note">${unread.join(", ")}: the roadmap could not be read.</p>` : null}${more}` : null;
-  if (rows.length === 0) return ui.card({ title: "Timeline", body: html`${ui.empty({ status: "idle", icon: "folder", title: "Nothing on a roadmap yet", body: "A project's items appear here once its roadmap is on and has kept an update." })}${unreadNote}` });
-  const seed = { now, groups: shown.map((id) => ({ id, label: id })), rows: rows.map((r) => ({ id: `${r.project} ${r.ref}`, group: r.project, ...seedRow(r) })) };
+  if (rows.length + done.length === 0) return ui.card({ title: "Timeline", body: html`${ui.empty({ status: "idle", icon: "folder", title: "Nothing on a roadmap yet", body: "A project's items appear here once its roadmap is on and has kept an update." })}${unreadNote}` });
+  const groups = [...shown.map((id) => ({ id, label: id })), ...(done.length > 0 ? [{ id: FLEET_DONE_GROUP, label: `Done (${ROADMAP_DONE_DAYS} days)` }] : [])];
+  const seed = { now, groups, rows: [...rows.map((r) => ({ id: `${r.project} ${r.ref}`, group: r.project, ...seedRow(r) })), ...done.map((d) => ({ id: `${FLEET_DONE_GROUP} ${d.project} ${d.ref}`, group: FLEET_DONE_GROUP, project: d.project, ...doneSeedRow(d) }))] };
   const refs = (list) => (list.length === 0 ? "-" : html`${list.map((a, i) => html`${i ? ", " : null}<span class="code">${a}</span>`)}`);
+  const projectLink = (id) => html`<a class="link" href="${hrefOf("project-roadmap", { id, view: "timeline" })}">${id}</a>`;
   const table = ui.tbl({
     label: "Every project's roadmap",
     stack: true,
     heads: ["Project", "Item", "Lane", "Now", "From", "Until", "Depends on"],
-    rows: rows.map((r) => [html`<a class="link" href="${hrefOf("project-roadmap", { id: r.project, view: "timeline" })}">${r.project}</a>`, html`<span class="code">${r.ref}</span>`, laneLabel(r.lane), r.status ? STATUS_WORDS[r.status] : r.blocked ? "blocked" : "-", `${isoDay(r.start)}${r.estimated ? " (estimated)" : ""}`, isoDay(r.end), refs(r.after)]),
+    rows: [
+      ...rows.map((r) => [projectLink(r.project), html`<span class="code">${r.ref}</span>`, laneLabel(r.lane), nowWords(r), fromWords(r), isoDay(r.end), refs(r.after)]),
+      ...done.map((d) => doneTableRow(d, [projectLink(d.project)])),
+    ],
   });
   const chart = html`<div class="rm-chart" data-roadmap-seed="${encodeURIComponent(JSON.stringify(seed))}"><div data-roadmap-app hidden><p class="muted" data-roadmap-status>Drawing the timeline.</p><div data-roadmap-chart></div></div></div>`;
-  return ui.card({ title: "Timeline", sub: `${shown.length} project${shown.length === 1 ? "" : "s"}, ${rows.length} item${rows.length === 1 ? "" : "s"}`, body: html`${chart}${unreadNote}${table}<p class="muted">Each project's items as its Roadmap tab draws them: a forecast, or an estimate in its order. Neither is a promise.</p>` });
+  return ui.card({ title: "Timeline", sub: `${shown.length} project${shown.length === 1 ? "" : "s"}, ${rows.length} item${rows.length === 1 ? "" : "s"}, ${done.length} done in ${ROADMAP_DONE_DAYS} days`, body: html`${chart}${unreadNote}${doneNote(done.length, doneCut || doneAll.length > done.length)}${table}<p class="muted">Each project's items as its Roadmap tab draws them: a forecast, or an estimate in its order. Neither is a promise.</p>` });
 }
 
 /** One request a keep-mode update left for a person, with the two answers and what each does (#1238's fields). */
@@ -483,7 +622,7 @@ export function projectNow(view) {
   if (m.unreadable) return ui.card({ title: "Now", body: html`<p class="note">The roadmap could not be read.</p>${open}` });
   const items = m.lanes.now;
   const limit = Number.isSafeInteger(m.settings.nowLimit) ? ` of ${m.settings.nowLimit}` : "";
-  const body = items.length === 0 ? html`<p class="muted">Nothing is being worked.</p>` : html`<ul class="rows">${items.map((item) => html`<li class="rowpill"><span class="code">${item.ref}</span>${statusChips(item)}${item.pinned !== null ? html`<span class="muted">pinned</span>` : null}${placerMark(item) ? html`<span class="muted">${placerMark(item)}</span>` : null}${item.blockers.length > 0 ? html`<span class="muted">blocked by ${item.blockers[0]}</span>` : null}${item.closed ? html`<span class="muted">closed on the forge</span>` : null}</li>`)}</ul>`;
+  const body = items.length === 0 ? html`<p class="muted">Nothing is being worked.</p>` : html`<ul class="rows">${items.map((item) => html`<li class="rowpill"><span class="code">${item.ref}</span>${statusChips(item, m.operator)}${item.pinned !== null ? html`<span class="muted">pinned</span>` : null}${placerMark(item) ? html`<span class="muted">${placerMark(item)}</span>` : null}${item.blockers.length > 0 ? html`<span class="muted">blocked by ${item.blockers[0]}</span>` : null}${item.closed ? html`<span class="muted">closed on the forge</span>` : null}</li>`)}</ul>`;
   return ui.card({ title: "Now", sub: `${items.length}${limit}`, body: html`${body}${open}` });
 }
 

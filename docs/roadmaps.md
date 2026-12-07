@@ -13,7 +13,8 @@ what waits for you, its timeline, when it updates on its own, and drive, which s
    [`examples/roadmap`](../examples/roadmap/README.md)).
 2. Before the job starts, the worker reads the project's open items and their links from each member repository
    ([`INT-ROADMAP-ITEMS`](../specs/interfaces.md)) and writes the facts to `/job/roadmap.json`: references, lanes,
-   places, pins, links, your goals and your limits. No title, no issue text, no author.
+   places, pins, links, your goals and your limits. No title, no issue text, no author. It also reads what each
+   repository closed in the last 14 days, for the Timeline ([What was done](#what-was-done)); the job never gets that.
 3. The flow reads what each item says with its own read-only token, decides the lanes, and writes
    `/outbox/roadmap.json`.
 4. After the job completes, the worker checks the update and keeps it as your settings say. The run page's
@@ -67,6 +68,28 @@ The run's record carries `roadmapUpdate`: `applied`, `proposed`, or `refused` wi
 - `plan-invalid`: the update broke a rule of the format; the run page names the field and the rule.
 - `plan-absent`: the job completed without writing an update.
 
+### What an item waits for
+
+An update may say which items wait for a person, so the Timeline draws them as parked rather than as waiting for a
+Now slot (a pull request waiting for your review has no question on Parked to show it):
+
+```json
+"waitsFor": { "github:acme/web#12": { "who": "owner", "since": "2026-12-03", "why": "Its pull request waits for the owner's review." } }
+```
+
+- Each item is one the update places on Now, Next or Later (`unknown-ref` otherwise: a dropped item waits for nothing),
+  at most 200.
+- `who` is `owner`, `person`, or the flow's own name for whom it waits, one line of at most 40 characters; `since` the
+  day it began waiting (`YYYY-MM-DD`); `why` optional, one line of at most 140. A wait that breaks a rule refuses the
+  update as `plan-invalid`, with `waitsFor`, `waitsFor.who`, `waitsFor.since` or `waitsFor.why` and the rule.
+- In keep and drive mode a wait applies as a forecast does, but whether an item still waits is each update's word: an
+  item the update places without one no longer waits, and one it leaves out keeps its wait. In advise mode the waits
+  come with the proposal, applied when you apply it. A person's move keeps an item's wait.
+- `/job/roadmap.json` holds `waitsFor` too: each item that waits and since when (never whom for or why, which are the
+  flow's words), so an update that still finds it waiting keeps its day. Its presence says the worker takes waits: a
+  worker of an earlier release refuses an update that holds `waitsFor` whole, as `plan-invalid` (`plan`,
+  `unknown-key`), and applies nothing of it. The example flow writes waits only when the snapshot has the key.
+
 ## When it updates
 
 Beside its trigger's own schedule, a project's roadmap updates on its own:
@@ -119,7 +142,14 @@ Each item on the lanes says what it is doing now:
 - **being worked**: a run of it is queued or running;
 - **parked: waiting for an answer**, or **parked: waiting for approval of** an action: its run ended asking you, with
   the way to Parked and the run;
-- **held until** a date: its request waits for its time.
+- **held until** a date: its request waits for its time;
+- **parked: awaiting owner decision** (or another cue's words): a resident asks about it on its living page, a
+  question block whose `item` names it ([residents.md](residents.md#its-questions)), with the way to Parked and to the
+  question on the resident's page. Only an operator sees this one: which item a resident asks about is the resident's
+  own words, which a viewer and an agent token never read. It goes when the question is answered, withdrawn or expires;
+- **waits for you since** a day: the flow's update says the item waits for a person, such as a pull request waiting
+  for your review ([What an item waits for](#what-an-item-waits-for)). An operator reads whom for in the flow's words and
+  why; a viewer reads "waits for a person".
 
 And by reference: what it **depends on** (the flow's order), what it **blocks** (the forge's links) and what it is
 **needed by**. A project's Overview says the same of its Now.
@@ -130,17 +160,44 @@ And by reference: what it **depends on** (the flow's order), what it **blocks** 
 the flow's one-line reason beside it. Every item of Now, Next and Later is a bar: the flow's forecast where it made one
 (outlined), otherwise an estimate (dashed): the roadmap's order in time, three days an item, your Now limit at a time,
 never before what it depends on. An item being worked or parked is solid up to today; one blocked on the forge is
-hatched. A note beside each bar says what holds it (parked: waits for you, held until a date, blocked by, being worked,
-its open pull request, pinned, or starts when a Now slot frees). What it waits on is a cornered arrow, the forge's
-blocking links in the attention colour; today is a dashed line. The table beside it says the same in words, and is
-what a phone shows.
+hatched. An item that waits for a person (a run of it parked, a resident's question about it, the flow's word that it
+waits) and has no forecast takes no Now slot: it is drawn as parked from the day it began waiting to three days after
+today, and what depends on it starts after that. A note beside each bar says what holds it (parked: waits for you,
+parked with a resident's cue words, waits for you since a day, held until a date, blocked by, being worked, its open
+pull request, pinned, after an item that waits for you, or starts when a Now slot frees). What it waits on is a
+cornered arrow, the forge's blocking links in the attention colour; today is a dashed line. The table beside it says
+the same in words, and is what a phone shows.
+
+Under the lanes, **Done (14 days)**: every item of the project closed in the last 14 days as a finished bar, muted,
+with a check (done, merged, or closed) or a cross when it was closed as not planned, ending the day it closed. It
+starts where the roadmap first held the item on Now, Next or Later, else when it was opened, and never more than 28
+days back (the table says the real day). The lanes fold the same items under Not planned, as **Done**, with how and
+when each was closed.
 
 The tab opens in the project's default view: Lanes, unless you (or an agent, the fleet chat included:
 `dispatch_roadmap_view`) made the Gantt the default with **Make this the default**. An address that names a view opens
 that one.
 
 **Projects, Timeline** (`/projects/timeline`) puts every project's roadmap on one such chart, a row per project, with
-arrows across projects.
+arrows across projects, and one Done (14 days) group at the bottom: every project's most recently closed 50, each
+row naming its project.
+
+### What was done
+
+Each read of a project's items, the one before a roadmap job and the half-hourly one that looks for closed items, also
+reads each member repository's closed lists, one bounded page each, with the same credentials:
+
+| Forge | What it reads | How it was closed |
+|---|---|---|
+| GitHub | One GraphQL query: the issues closed and changed in the last 14 days, and the pull requests merged or closed, 50 of each | an issue's `stateReason`: `COMPLETED` done, `NOT_PLANNED` and `DUPLICATE` not planned, none closed; a pull request merged, or closed unmerged (not planned) |
+| GitLab | The closed issues, the merged and the closed merge requests changed in the last 14 days, 50 of each | an issue closed (GitLab keeps no reason); a merge request merged, or closed unmerged (not planned) |
+| Forgejo | The issues closed since 14 days ago and the closed pull requests, one page of each | an issue closed (no reason); a pull request merged, or closed unmerged (not planned) |
+| Azure DevOps | The project's work items in a closed state changed in the last 14 days, and the repository's completed and abandoned pull requests, 50 of each | a work item `Removed` not planned, any other closed state done; a pull request completed (merged) or abandoned (not planned) |
+
+At most 50 items are kept for the project, the most recently closed, never counted against the 200 open items the
+roadmap is judged on and never handed to the roadmap's job. A repository whose closed lists do not answer keeps what
+the last read found for it, while it is still in the window; its open items are read as before. What a read keeps is
+in the facts below ([Where it is kept](#where-it-is-kept)), with when the roadmap first held each item.
 
 ### Elsewhere in the console, and in the fleet chat
 
@@ -237,8 +294,9 @@ tab; it never reads the issue back, so a hand edit there changes nothing. The is
 
 ## Where it is kept
 
-The roadmap (with who put each item of Now there), the last proposal, the pins, the last outcome and the facts of the
-last read of the project's open items are in Valkey under `roadmap:<project>`
+The roadmap (with who put each item of Now there, and what its items wait for), the last proposal, the pins, the last
+outcome and the facts of the last read of the project's open items (with when the roadmap first held each, and what
+was closed in the last 14 days) are in Valkey under `roadmap:<project>`
 ([`INT-ROADMAP-STATE`](../specs/interfaces.md)). Every change is first written to
 `PI_LOGS_DIR/roadmaps/YYYY-MM.jsonl`; a change that cannot be written there does not apply. Back up that folder with
 the rest of the logs ([backup.md](backup.md)).

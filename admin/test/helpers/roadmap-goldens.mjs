@@ -22,32 +22,46 @@ function snapshot(mode, extra = {}) {
 
 const kept = (extra = {}) => ({ current: { id: ID, at: "2026-10-08T14:00:00.000Z", roadmap: ROADMAP }, proposal: null, pins: { [R(9)]: "next" }, last: { at: "2026-10-08T14:00:00.000Z", outcome: "applied", reason: null, keptAt: "2026-10-08T14:00:00.000Z" }, log: [{ at: "2026-10-08T14:00:00.000Z", outcome: "applied", applied: 1, clamped: 0, requests: 0, changes: [{ ref: R(21), from: "next", to: "later", kind: "next-later", outcome: "applied" }], writer: { kind: "roadmap-job", jobId: "manual:roadmap-web:1759932000000" } }], facts: FACTS, ...extra });
 
-async function draw({ mode = "keep", roadmap, role = "operator", readOnly = false, query = "id=web", live = {} }) {
+async function draw({ mode = "keep", roadmap, role = "operator", readOnly = false, query = "id=web", live = {}, residentItems = null }) {
   const parsed = parsePageQuery("project-roadmap", new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
-  const result = await renderPage("project-roadmap", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { snapshot: snapshot(mode, live), roadmap, now: NOW }, readOnly, theme: null, maxStreams: 4 });
+  // Which item a resident's question names is read for an operator's load alone (`residentItems`), as the loader does.
+  const items = role === "operator" && residentItems !== null ? { residentItems } : {};
+  const result = await renderPage("project-roadmap", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { snapshot: snapshot(mode, live), roadmap, now: NOW, ...items }, readOnly, theme: null, maxStreams: 4 });
   assert.equal(result.status, 200);
   return String(result.html);
 }
 
 // Issue #1254: what each item is doing and what waits on what. #12 is being worked, #15 is parked on a question, #9 on an
-// approval, #21 is held to a date and depends on #15, which #9 blocks on the forge.
+// approval, #21 is held to a date and depends on #15, which #9 blocks on the forge. The owner's question of 7 Dec: #30
+// waits on resident pm-brain's question (an operator sees it), #31 on the owner's review as the flow's update says, and
+// #33 is after it; and the last 14 days' done items: #26 done, pull request #27 merged, #28 closed as not planned.
+const DAY = 86_400_000;
+const QID = "5bb1b3e0c985d3d14e4cdb9fdc20b2595bb1b3e0c985d3d14e4cdb9fdc20b259";
 const WORKING = {
   active: [{ jobId: "gh-7a1b", queue: "pi-jobs", kind: "github", target: "acme/web#12" }],
-  parked: [{ kind: "github", target: "acme/web#15", jobId: "gh-5c2d", answered: false, question: { state: "open" } }, { kind: "github", target: "acme/web#9", jobId: "gh-3e4f", answered: false, reason: "awaiting-approval", approval: { action: "deploy:prod" } }],
-  held: { rows: [{ jobId: "gh-8a9b", target: "acme/web#21", after: NOW + 2 * 86_400_000 }] },
+  parked: [{ kind: "github", target: "acme/web#15", jobId: "gh-5c2d", answered: false, question: { state: "open" } }, { kind: "github", target: "acme/web#9", jobId: "gh-3e4f", answered: false, reason: "awaiting-approval", approval: { action: "deploy:prod" } }, { target: null, kind: null, jobId: null, resident: "pm-brain", project: null, parkedAt: NOW - 2 * DAY, ageMs: 2 * DAY, answered: false, question: { id: QID, state: "open", mode: "page", cue: "owner-decision", cueWords: "Awaiting owner decision" }, chainCount: null }],
+  held: { rows: [{ jobId: "gh-8a9b", target: "acme/web#21", after: NOW + 2 * DAY }] },
 };
+const RESIDENT_ITEMS = { items: { [QID]: R(30) } };
+const DONE = [
+  { ref: R(26), member: "github:acme/web", kind: "issue", createdAt: NOW - 30 * DAY, closedAt: NOW - 2 * DAY, reason: "completed", entered: NOW - 8 * DAY },
+  { ref: R(27), member: "github:acme/web", kind: "pr", createdAt: NOW - 4 * DAY, closedAt: NOW - DAY, reason: "merged", entered: null },
+  { ref: R(28), member: "github:acme/web", kind: "issue", createdAt: NOW - 60 * DAY, closedAt: NOW - 5 * DAY, reason: "not-planned", entered: NOW - 20 * DAY },
+];
 const working = () => {
-  const roadmap = { ...ROADMAP, dependsOn: { [R(21)]: [R(15)] } };
-  const facts = { ...FACTS, items: FACTS.items.map((i) => (i.ref === R(15) ? { ...i, blockedBy: [R(9)] } : i.ref === R(9) ? { ...i, blocks: [R(15)] } : i)) };
+  const roadmap = { ...ROADMAP, lanes: { ...ROADMAP.lanes, later: [R(21), R(30), R(31), R(33)] }, dependsOn: { [R(21)]: [R(15)], [R(33)]: [R(31)] }, waitsFor: { [R(31)]: { who: "owner", since: "2026-10-05", why: "Its pull request waits for the owner's review." } } };
+  const extra = [30, 31, 33].map((n) => ({ ...FACTS.items[0], ref: R(n) }));
+  const facts = { ...FACTS, repos: [{ member: "github:acme/web", state: "read", done: "read" }], items: [...FACTS.items.map((i) => (i.ref === R(15) ? { ...i, blockedBy: [R(9)] } : i.ref === R(9) ? { ...i, blocks: [R(15)] } : i)), ...extra], done: DONE };
   return kept({ current: { id: ID, at: "2026-10-08T14:00:00.000Z", roadmap }, facts });
 };
 
 export const ROADMAP_DRAW = Object.freeze({
   // What each item is doing now and what waits on what, on the lanes, and the same as a Gantt with its arrows.
-  "roadmap-working.operator": () => draw({ roadmap: working(), live: WORKING }),
-  "roadmap-gantt.operator": () => draw({ roadmap: working(), live: WORKING, query: "id=web&view=timeline" }),
-  "roadmap-gantt.viewer": () => draw({ roadmap: working(), live: WORKING, query: "id=web&view=timeline", role: "viewer" }),
+  "roadmap-working.operator": () => draw({ roadmap: working(), live: WORKING, residentItems: RESIDENT_ITEMS }),
+  "roadmap-working.viewer": () => draw({ roadmap: working(), live: WORKING, residentItems: RESIDENT_ITEMS, role: "viewer" }),
+  "roadmap-gantt.operator": () => draw({ roadmap: working(), live: WORKING, query: "id=web&view=timeline", residentItems: RESIDENT_ITEMS }),
+  "roadmap-gantt.viewer": () => draw({ roadmap: working(), live: WORKING, query: "id=web&view=timeline", role: "viewer", residentItems: RESIDENT_ITEMS }),
   // Kept by its trigger: Update now beside the lanes, a pinned item, the flow's reason and its forecast.
   "roadmap-kept.operator": () => draw({ roadmap: kept() }),
   "roadmap-kept.viewer": () => draw({ roadmap: kept(), role: "viewer" }),

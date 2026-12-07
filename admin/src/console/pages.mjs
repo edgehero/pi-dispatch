@@ -922,10 +922,10 @@ export const PAGE_READS = Object.freeze({
   // Issue #1259: every project from the snapshot; a project's Overview reads what its settings page reads; its runs the
   // runs page's reads, filtered to it; Automation's All the triggers file, the residents and the dispatchers.
   projects: ["snapshot", "waiting", "roadmapNow"],
-  "projects-timeline": ["snapshot", "roadmaps"],
-  "project-home": ["snapshot", "waiting", "project", "roadmap"],
+  "projects-timeline": ["snapshot", "roadmaps", "residentItems"],
+  "project-home": ["snapshot", "waiting", "project", "roadmap", "residentItems"],
   // Issue #1254: the roadmap's store, and the snapshot for the project's settings and the trigger that keeps it.
-  "project-roadmap": ["snapshot", "roadmap"],
+  "project-roadmap": ["snapshot", "roadmap", "residentItems"],
   "project-runs": ["snapshot", "runsPage", "subscriptions"],
   automation: ["snapshot"],
   trigger: ["snapshot", "waiting", "hostLoads"],
@@ -1459,6 +1459,16 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       if (ids.length > 0) data.roadmapWaiting = await askedOr(() => deps.roadmap.waiting(ids), { unreadable: "timeout" });
     }
   };
+  const residentItemsRead = async () => {
+    // The item each open resident's question names, which marks that item of a roadmap parked: the resident's own words
+    // (`residentQuestionItems`), read for an operator's load alone, on a console that takes changes or not, as its
+    // resident's page reads them. A viewer's or an agent's load never holds one, so their roadmap marks no such item.
+    // One read of the store, made only where the snapshot lists such a question; a read that fails marks none.
+    const operator = who?.role === "operator" || who?.live === true && who?.role === undefined;
+    if (!reads.includes("residentItems") || !operator || !data.snapshot || typeof deps.fleet?.residentQuestionItems !== "function") return;
+    const ids = parkedResidentIds(data.snapshot);
+    if (ids.length > 0) data.residentItems = await askedOr(() => deps.fleet.residentQuestionItems(ids), { unreachable: true });
+  };
   const triggerListRead = async () => {
     if (name === "triggers") {
       // Issue #844: with no snapshot the rules still come from the files; what only Valkey says of them is marked unread.
@@ -1810,7 +1820,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // reads its own queue's waiting jobs and the shared queue's, with or without a registry row, so a mark of another
     // host's queue is none of its page's. The query's own name, which `parsePageQuery` holds to a worker's name.
     if (name === "host" && typeof q.name === "string") data.hostName = q.name;
-    await together([setupRead, modelsRead, secretsRead, connectionsRead, projectRead, triggerListRead, triggerDetailRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, roadmapRead]);
+    await together([setupRead, modelsRead, secretsRead, connectionsRead, projectRead, triggerListRead, triggerDetailRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, roadmapRead, residentItemsRead]);
   };
   // Issue #920: what a forge job's /artifacts folder left (the manifest only, never a file): this host's store, or since
   // issue #942 the host that kept the files, asked over its artifacts channel. That read takes its bounds from `within`,

@@ -23392,6 +23392,23 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   markup only for an arrow's title, which no arrow carries). The fleet's timeline, `/projects/timeline`, draws every
   project's roadmap the same way, a row per project; the console refuses a new project of id `timeline`, and the
   worker keeps reading a file that names one, whose Overview the fleet's timeline then takes.
+- **What waits for a person, and what was done (AMENDED 2026-12-07, the owner's question of that day).** Three sources
+  say an item waits, and the Gantt draws them alike: a parked run, a resident's open question whose block names the
+  item, and the flow's update (`waitsFor`). The third exists because most waits on the owner have no question on Parked
+  (a pull request he answers with a review on the forge), so no console read could find them; the flow already reads
+  the forge, so it says. Rejected: a waiting state the worker infers from review requests, which would be a forge read
+  per pull request and a judgement the harness does not make (the flow's job, as the lanes are). A wait is cleared
+  when an update places the item without one, unlike a forecast that persists: a forgotten wait would mark an item
+  parked for good, while a forgotten forecast only goes stale. A resident's item stays an operator's, read by its own
+  operator-only load, because `publicQuestion` deliberately carries no item: making it a viewer's would widen #1166's
+  rule for a chart. A waiting item takes no Now slot in the estimate, since the slot model is work side by side and
+  waiting is not work; it is drawn from when it began, so "starts when a Now slot frees" never describes it. What was
+  done comes from each forge's closed lists, one bounded page each per read, kept in the facts with when the roadmap
+  first held each item. Rejected: recording a close when an item leaves the open read (it cannot say how the item was
+  closed, and a cut or unread read would look like closes), and reading each departed item (a forge read per item);
+  the lists also find what closed between two reads. The facts carry the entry time forward themselves, so no new key
+  and no change to the roadmap's compare and set; its precision is the facts' cadence, half an hour, against a chart of
+  days.
 - **Drive's real starts build the label job, not a label (AMENDED 2026-12-07, drive's real starts).** Applying the
   drive trigger's label on the forge would start the job through the receiver, but under pi-dispatch's own identity,
   which the receiver's self guard refuses, and as a person's label, which drive's starts must never pass for. So the
@@ -24144,3 +24161,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-08 (#1254, agents edit) | **`DES-ROADMAPS` AMENDED**: "An agent's word is a person's for the roadmap": why an operator's agent token counts as its operator for a roadmap's Now while a job or a resident does not, the `agent` placer, and what stays a person's. |
 | 2026-12-08 (#1254, what holds an item, and the Gantt) | **`DES-ROADMAPS` AMENDED**: "What holds an item, from what the console already reads; every item on the Gantt": the snapshot-derived states, the estimates, timeline-arrows and its CSP check, and the fleet's timeline with the `timeline` id refused in the console only. |
 | 2026-12-07 (#1254, drive's real starts) | **`DES-ROADMAPS` AMENDED**: "Drive's real starts build the label job, not a label": why the worker builds the label job from the live trigger and a fresh read, queued through `enqueueForgeJob` and held equal to the receiver's, every check again, the claim and audit row first, and the pickup's second ask. |
+| 2026-12-07 (#1254, what waits for a person and what was done) | **`DES-ROADMAPS` AMENDED**: "What waits for a person, and what was done": why the flow says what an item waits for (most waits on the owner have no console question) rather than the worker inferring it, why a wait is cleared when an update leaves it out while a forecast persists, why a resident's item stays an operator's, why a waiting item takes no Now slot, and why what was done is read from each forge's closed lists rather than inferred from an item leaving the open read or read item by item. **UNCHANGED, checked**: "What holds an item, from what the console already reads" (a run's parked, held and running states are read as before), the roadmap's compare and set and its keys. |

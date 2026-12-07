@@ -69,6 +69,23 @@ export async function readLinks(issues, read, { max = ROADMAP_LINK_READS_MAX, no
 /** The forges a roadmap reads. */
 export const ROADMAP_FORGES = Object.freeze(["github", "gitlab", "forgejo", "azure"]);
 
+/**
+ * WHAT WAS DONE (the owner's question of 7 Dec: "why can't I see what is already done in the timeline?"). Beside the
+ * open items, each repository's items closed in the last `ROADMAP_DONE_DAYS` days, so the Timeline draws them as
+ * finished bars. Read from the forge's own closed lists, one bounded page each, never an item at a time and never
+ * counted against `ROADMAP_ITEMS_MAX`: the open items, which the roadmap is judged on, keep their whole budget. At most
+ * `ROADMAP_DONE_MAX` are kept for the project, the most recently closed.
+ */
+export const ROADMAP_DONE_DAYS = 14;
+/** The most done items one project's read keeps, across its repositories, and the most one reader is asked for. */
+export const ROADMAP_DONE_MAX = 50;
+/**
+ * How an item was closed: `completed` (an issue closed as done), `merged` (a pull request merged), `not-planned` (an
+ * issue closed as not planned or as a duplicate, a pull request closed unmerged, an Azure work item Removed) and
+ * `closed` (closed, and the forge says no more: a GitLab or Forgejo issue). Closed words, never a forge's own text.
+ */
+export const ROADMAP_DONE_REASONS = Object.freeze(["completed", "merged", "not-planned", "closed"]);
+
 /** The separator a pull request's reference takes on a forge: `!` where its numbers are its own, `#` where shared. */
 const PULL_SEP = Object.freeze({ github: "#", forgejo: "#", gitlab: "!", azure: "!" });
 
@@ -146,6 +163,26 @@ function itemOf(kind, repo, raw) {
 	};
 }
 
+/** A time a reader answers (ISO text or epoch ms) as epoch ms, or null. */
+function msOf(value) {
+	const at = typeof value === "string" ? Date.parse(value) : Number(value);
+	return Number.isFinite(at) && value !== null && value !== undefined && value !== "" ? at : null;
+}
+
+/**
+ * One done reader's item, `{ kind: "issue"|"pr", number, path?, createdAt, closedAt, reason }`, as the done item a
+ * roadmap keeps: `{ ref, member, kind, createdAt, closedAt, reason }`, or null for one that is not an item, names no
+ * close time, or a reason outside `ROADMAP_DONE_REASONS`. No title, no author, no text.
+ */
+function doneItemOf(kind, repo, raw) {
+	const number = Number(raw?.number);
+	if (!Number.isSafeInteger(number) || number <= 0 || (raw?.kind !== "issue" && raw?.kind !== "pr")) return null;
+	const closedAt = msOf(raw.closedAt);
+	if (closedAt === null || !ROADMAP_DONE_REASONS.includes(raw.reason)) return null;
+	const path = typeof raw.path === "string" && raw.path !== "" ? raw.path : repo;
+	return { ref: itemRef(kind, path, raw.kind === "pr" ? PULL_SEP[kind] : "#", number), member: `${kind}:${repo}`, kind: raw.kind, createdAt: msOf(raw.createdAt), closedAt, reason: raw.reason };
+}
+
 /**
  * One project's open items: `{ items, repos, cut }`. `members` are the project's members as projects.json stores them;
  * `readerFor(kind)` answers that forge's reader, `async (repo, { limit }) => { items, cut }` (a reader that throws
@@ -153,13 +190,26 @@ function itemOf(kind, repo, raw) {
  * that forge. `repos` says, member by member, `read` (with `count`, and `cut` where its reader stopped at its bound),
  * `unread`, `no-reader`, `not-a-repository` (a folder member) or `skipped` (past the repository or item bound). `cut` is
  * whether the project's read stopped short anywhere. Never throws.
+ *
+ * With `doneReaderFor(kind)` (that forge's done reader, `async (repo, { since, limit, context }) => { items, cut }`), each
+ * repository whose open items were read has its items closed since `now() - ROADMAP_DONE_DAYS` read too: the answer adds
+ * `done` (the `ROADMAP_DONE_MAX` most recently closed across the project, newest first, never an item the open read
+ * holds) and `doneCut`, and each repository's row its `done` state, `read` (and `doneCut` where its reader stopped at its
+ * bound), `unread` or `no-reader`. A done read that fails leaves the open items as they were read: what was done is a
+ * picture, never what the roadmap is judged on.
  */
-export async function readRoadmapItems({ members, readerFor, maxItems = ROADMAP_ITEMS_MAX, maxRepos = ROADMAP_REPOS_MAX }) {
+export async function readRoadmapItems({ members, readerFor, doneReaderFor = null, maxItems = ROADMAP_ITEMS_MAX, maxRepos = ROADMAP_REPOS_MAX, now = Date.now }) {
 	const items = [];
 	const seen = new Set();
 	const repos = [];
 	// What a reader keeps for the rest of this read: an Azure project whose work items one member already read.
 	const context = { azureProjects: new Set() };
+	// The done reads' own: an Azure project's closed work items are read once too, by its first member.
+	const doneContext = { azureProjects: new Set() };
+	const withDone = typeof doneReaderFor === "function";
+	const since = Number(now()) - ROADMAP_DONE_DAYS * 86_400_000;
+	const done = [];
+	let doneCut = false;
 	let visited = 0;
 	let cut = false;
 	for (const member of Array.isArray(members) ? members : []) {
@@ -205,7 +255,43 @@ export async function readRoadmapItems({ members, readerFor, maxItems = ROADMAP_
 			count += 1;
 		}
 		if (got?.cut === true) cut = true;
-		repos.push({ member, state: "read", count, ...(got?.cut === true && { cut: true }) });
+		const row = { member, state: "read", count, ...(got?.cut === true && { cut: true }) };
+		if (withDone) Object.assign(row, await readDone(m, member));
+		repos.push(row);
 	}
-	return { items, repos, cut };
+	if (!withDone) return { items, repos, cut };
+	// The most recently closed first, then the bound; an item the open read holds was reopened, so it is not done.
+	const kept = done.filter((d) => !seen.has(d.ref)).sort((a, b) => b.closedAt - a.closedAt);
+	if (kept.length > ROADMAP_DONE_MAX) doneCut = true;
+	return { items, repos, cut, done: kept.slice(0, ROADMAP_DONE_MAX), doneCut };
+
+	/** One repository's done read: its row's `done` state, the items kept in `done`. Never throws. */
+	async function readDone(m, member) {
+		let reader = null;
+		try {
+			reader = doneReaderFor(m.kind);
+		} catch {
+			reader = null;
+		}
+		if (typeof reader !== "function") return { done: "no-reader" };
+		let got;
+		try {
+			got = await reader(m.repo, { since, limit: ROADMAP_DONE_MAX, context: doneContext });
+		} catch {
+			doneCut = true;
+			return { done: "unread" };
+		}
+		const doneSeen = new Set(done.map((d) => d.ref));
+		let count = 0;
+		for (const raw of Array.isArray(got?.items) ? got.items : []) {
+			if (count >= ROADMAP_DONE_MAX) break;
+			const item = doneItemOf(m.kind, m.repo, raw);
+			if (item === null || item.closedAt < since || doneSeen.has(item.ref)) continue;
+			doneSeen.add(item.ref);
+			done.push(item);
+			count += 1;
+		}
+		if (got?.cut === true) doneCut = true;
+		return { done: "read", ...(got?.cut === true && { doneCut: true }) };
+	}
 }

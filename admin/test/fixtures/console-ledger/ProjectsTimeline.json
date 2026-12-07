@@ -1,7 +1,7 @@
 {
   "card": "ProjectsTimeline",
   "pr": 1254,
-  "words": "73e01c8a91859d663328dd273a1285ceaf4808b707ad7791f8e2181d700e840b",
+  "words": "38d25032de578420d8c99f49d4a2248e3c45e5c7aeb9dbeadd68a34d2de5da9c",
   "elements": [
     {
       "el": "p-timeline-chart",
@@ -33,6 +33,23 @@
       "kind": "panel",
       "status": "illustrative",
       "reason": "a goal date's path needs goal dates, which the goals do not yet carry"
+    },
+    {
+      "el": "Done (14 days), at the bottom",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-projects-timeline",
+      "source": "admin/src/console/panels/roadmap.mjs#projectsTimeline",
+      "holds": "FLEET_DONE_GROUP",
+      "golden": [
+        "projects-timeline.operator",
+        "projects-timeline.viewer"
+      ],
+      "shows": [
+        "Done (14 days)",
+        "closed: not planned"
+      ],
+      "reason": "every project's done items in one group at the bottom of the chart, the most recently closed 50, each row naming its project; the table names each by its project too"
     }
   ]
 }

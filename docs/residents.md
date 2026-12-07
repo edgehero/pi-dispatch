@@ -512,7 +512,7 @@ Each `question` block on `page.json` asks one question, as a skill's question do
 | `cue` | `input`, `decision`, `owner-decision` or `information`: the fixed words every console shows |
 | `options` | `free-text`, `approve-decline` or `choice` (with `choices`: 2 to 4, each a `key` and a `label` of at most 40 characters) |
 | `question` | the question, 1 to 4,000 characters |
-| `item` | optional: the item it is about, as a table cell names one |
+| `item` | optional: the item it is about, as a table cell names one. While the question is open, that item of a project's roadmap is parked on its Roadmap tab and Timeline (On a roadmap, below) |
 
 Up to 50 question blocks, so everything that waits for a person can be on the page (the resident that needed more than
 three waits on about 30). They do not count toward the page's 20 other blocks, and each brings 8 KiB more room to the
@@ -545,6 +545,14 @@ when the resident takes it off its page, or when
 its entry stops asking or goes. Pausing the resident does not end it: the question stays open, and an answer given
 meanwhile waits for its next start. A viewer sees each question's state, time and cue words, never the resident's words;
 an agent token reads its ids, states and counts.
+
+**On a roadmap.** A question whose `item` is an item of a project's roadmap (`github:acme/api#140` on a project whose
+members hold `acme/api`; the repository is matched ignoring case, and an Azure work item by its project) marks that
+item parked on the project's Roadmap tab, its Overview and both Timelines: "parked: awaiting owner decision", in the
+cue's own words, drawn from the day it was asked as a parked run is, with the way to answer it on Parked and to read it
+on this resident's page. It stays while the question is open and goes when it is answered, withdrawn or expires. Only
+an operator sees it: which item a question names is the resident's own words, so a viewer's roadmap and an agent token's
+read never mark it ([roadmaps.md](roadmaps.md#what-holds-an-item-and-what-depends-on-what)).
 
 **Delivered by its own worker.** Every few seconds while the resident runs (it reads the resident's questions again only
 when one of them changed, and at least every 5 minutes), and right before each start, its worker
