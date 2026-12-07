@@ -45,8 +45,9 @@ export const ROADMAP_CSS = `
 .rm-chart .vis-item.rm-bar--future.rm-bar--running{background:var(--running-tint);border-style:dashed;border-color:var(--running)}
 .rm-chart .vis-item.rm-bar--future.rm-bar--parked{background:var(--parked-tint);border-style:dashed;border-color:var(--parked)}
 .rm-chart .vis-item.rm-bar--held{background:var(--surface-2);border-style:dashed;border-color:var(--ink-faint)}
-.rm-chart .vis-item.rm-bar--blocked{background:repeating-linear-gradient(135deg,var(--attention-tint) 0 4px,var(--attention) 4px 6px);border-color:var(--attention-ink)}
 .rm-chart .vis-item.rm-bar--closed{opacity:.55}
+.rm-chart .vis-item.rm-bar.rm-bar--blocked{background-image:repeating-linear-gradient(135deg,transparent 0 4px,var(--attention) 4px 6px);border-color:var(--attention-ink)}
+.rm-chart .vis-item.rm-bar--blocked:not(.rm-bar--running):not(.rm-bar--parked){background-color:var(--attention-tint)}
 .rm-chart .vis-item .vis-item-overflow{position:static;overflow:visible;padding:0}
 .rm-chart .vis-item.vis-range .vis-item-content{position:absolute;inset:0;width:100%;padding:0;transform:none!important;left:0!important}
 .rm-bar__note{position:absolute;left:calc(100% + 6px);top:-2px;line-height:16px;white-space:nowrap;font-size:11px;font-weight:600;color:var(--ink-muted)}
@@ -65,7 +66,7 @@ export const ROADMAP_CSS = `
 .rm-chart .vis-custom-time.today{background:none;width:0;border-left:1.5px dashed var(--failed-ink)}
 .rm-chart .vis-custom-time.today::before{content:"today";position:absolute;top:0;left:4px;font-size:11px;font-weight:600;color:var(--failed-ink)}
 .rm-toolbar{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}
-.rm-view{display:flex;flex-wrap:nowrap;gap:8px;align-items:center}
+.rm-view{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .rm-view form{margin:0}
 .rm-deps{list-style:none;margin:4px 0 0;padding:0;font-size:12px;color:var(--ink-muted)}
 .rm-deps li{margin:0}

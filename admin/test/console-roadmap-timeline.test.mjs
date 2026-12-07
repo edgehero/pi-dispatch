@@ -44,6 +44,24 @@ test("the Timeline view: a seed of references, lanes and dates alone, every item
   for (const bad of ["view=gantt", "view=Timeline"]) assert.match(parsePageQuery("project-roadmap", new URLSearchParams(`id=web&${bad}`)).refusal, /view must be lanes or timeline/);
 });
 
+test("the Timeline card as the RoadmapGantt card draws it: the open pull request beside its item, the repository filter keeping the view, Update now and when the roadmap was kept", async () => {
+  const base = data();
+  const two = { ...base.snapshot, projects: { projects: [{ ...base.snapshot.projects.projects[0], members: ["github:acme/web", "github:acme/api"] }] }, triggers: { triggers: [{ index: 0, id: "keeper", roadmap: "web" }] } };
+  const facts = { items: [{ ref: "github:acme/web!40", kind: "pr", member: "github:acme/web", closes: [R(2)] }, { ref: R(1), kind: "issue", member: "github:acme/web", closes: [] }], repos: [{ member: "github:acme/web", state: "read" }] };
+  const render = async (qs, role = "operator") => {
+    const parsed = parsePageQuery("project-roadmap", new URLSearchParams(qs));
+    return String((await renderPage("project-roadmap", { query: parsed.query, session: { name: "ops", role }, data: { ...base, snapshot: two, roadmap: { ...base.roadmap, facts } }, readOnly: false, theme: null, maxStreams: 4 })).html);
+  };
+  const html = await render("id=web&view=timeline");
+  const seed = JSON.parse(decodeURIComponent(/data-roadmap-seed="([^"]+)"/.exec(html)[1]));
+  assert.deepEqual(seed.rows.map((r) => [r.ref, r.pull]), [[R(1), null], [R(2), "github:acme/web!40"], [R(3), null]], "the pull request that closes it, by reference");
+  assert.match(html, /href="\/projects\/web\/roadmap\?repo=github%3Aacme%2Fapi&amp;view=timeline"/, "the filter keeps the Timeline");
+  assert.match(await render("id=web&view=lanes"), /href="\/projects\/web\/roadmap\?repo=github%3Aacme%2Fapi&amp;view=lanes"/, "and the Lanes, whatever the default");
+  assert.match(html, /data-action="roadmap-update-now"|name="action" value="roadmap-update-now"|roadmap-update-now/, "Update now on the Timeline card");
+  assert.match(html, /kept 2026-10-08 10:00 UTC, /, "when the roadmap was kept");
+  assert.doesNotMatch(await render("id=web&view=timeline", "viewer"), /roadmap-update-now/, "a viewer starts nothing");
+});
+
 test("the console's script loads the timeline library on the roadmap's own page alone, and the bundle mounts the roadmap's chart", () => {
   assert.match(CONSOLE_SCRIPT, /page === "project-roadmap" \|\| page === "projects-timeline"[\s\S]{0,400}p-roadmap-timeline/);
   assert.match(CONSOLE_SCRIPT, /piDispatchRoadmapTimeline\(\{ panel: roadmapPanel \}\)/);
