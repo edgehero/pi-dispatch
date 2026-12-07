@@ -136,7 +136,9 @@ Drive will start the runs of the items in Now. Before it may, it keeps a record 
    drive would have started just before it.
 
 The Roadmap tab's Drive card shows the last choice and the record. Real starts open at nine matching starts of the last
-ten, and only once a person switches them on.
+ten, and only once a person switches them on. A start is compared with the last update's choice: when you move an item
+into Now yourself, drive's choice follows at the next update. Replicas, a question's or an approval's follow-up run,
+and a recovery are not new starts and are not compared.
 
 ### The pinned issue
 

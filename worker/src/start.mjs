@@ -23,7 +23,7 @@ import { dollarWindowCaps, meteredMicros } from "./dollar-budget.mjs";
 import { lifecycleFollows, lifecycleJobFields, lifecycleRemovalLines, makeLifecycleFeed, makeLifecycleFeedReaper } from "./lifecycle-feed.mjs";
 import { enqueueAnswerDraftJob, enqueueTriggerRunReporting } from "./queue.mjs";
 import { ROADMAP_TICK_MS, makeRoadmapCadence } from "./roadmap-cadence.mjs";
-import { compareStart, jobIssueRefOf, makeDriveStore, makeDriveTriggers } from "./roadmap-drive.mjs";
+import { DRIVE_JOURNAL_MAX, compareStart, driveSkipsJob, jobIssueRefOf, makeDriveStore, makeDriveTriggers } from "./roadmap-drive.mjs";
 import { SCHEDULER_JOB_PREFIX, cronRunPrefixes } from "./bullmq-internals.mjs";
 import { makeWatchRuntime } from "./watch-runtime.mjs";
 import { makeWatchDrainer } from "./watch-drainer.mjs";
@@ -2697,11 +2697,18 @@ export async function startWorker(
 	const roadmapSnapshot = makeRoadmapSnapshot({ projects: () => projects.current, store: roadmapStore, readItems: readRoadmapItemsNow, log });
 	const driveStore = makeDriveStore({ redis });
 	const driveTriggers = makeDriveTriggers({ triggersPath: onceTriggersFile });
-	// The issues a queued or running job is for, on this host's queues: drive never starts what is already being worked.
+	// The issues being worked: a queued or running job for one on this host's queues, and an open question parked on
+	// one (its run ended and waits for a person). Drive never starts what is already being worked.
 	const busyRefs = async () => {
 		const queues = cronQueue === runtimeQueue ? [runtimeQueue] : [runtimeQueue, cronQueue];
 		const lists = await Promise.all(queues.flatMap((q) => [q.getJobs(["active", "waiting", "prioritized", "paused"], 0, 999), q.getJobs(["delayed"], 0, 999)]));
-		return new Set(lists.flat().map((job) => jobIssueRefOf(job?.data)).filter(Boolean));
+		const busy = new Set(lists.flat().map((job) => jobIssueRefOf(job?.data)).filter(Boolean));
+		const open = await questionStore.openIds(200);
+		if (open?.error) throw Object.assign(new Error("the open questions could not be read"), { code: open.error });
+		const parked = Array.isArray(open?.ids) && open.ids.length > 0 ? await questionStore.readMany(open.ids) : null;
+		if (parked?.error || parked?.refused) throw Object.assign(new Error("the open questions could not be read"), { code: parked.error ?? parked.refused });
+		for (const record of parked?.records instanceof Map ? parked.records.values() : []) { const ref = record && !record.newer ? jobIssueRefOf(record) : null; if (ref) busy.add(ref); }
+		return busy;
 	};
 	const collectRoadmap = makeCollectRoadmap({ store: roadmapStore, projects: () => projects.current, readItems: readRoadmapItemsNow, checkRoadmapFlag, driveStore, driveTriggers, busyRefs, log });
 	noteDriveStart = async (job, project) => {
@@ -2709,12 +2716,14 @@ export async function startWorker(
 			const entry = (projects.current ?? []).find((p) => p.id === project);
 			const index = job.data?.trigger?.matched?.index;
 			const started = jobIssueRefOf(job.data);
-			if (entry?.roadmap?.mode !== "drive" || started === null || !Number.isSafeInteger(index) || job.data?.startedBy === "roadmap-drive") return;
+			if (entry?.roadmap?.mode !== "drive" || started === null || !Number.isSafeInteger(index) || job.data?.startedBy === "roadmap-drive" || driveSkipsJob(job.data)) return;
 			if (!driveTriggers(project).some((d) => d.index === index)) return;
-			const startedAt = Number.isFinite(job.timestamp) ? job.timestamp : now();
+			// A recovery is its run's, dated when the run it recovers was queued; one comparison per run.
+			const runId = runIdOf(job);
+			const startedAt = Number.isFinite(job.data?.recoveryOfCreatedAt) ? job.data.recoveryOfCreatedAt : Number.isFinite(job.timestamp) ? job.timestamp : now();
 			const compared = await driveStore.comparedRows(project, 50);
-			if (compared.some((c) => c.jobId === job.id)) return;
-			await driveStore.compare(project, { at: new Date(now()).toISOString(), jobId: job.id, ...compareStart(await driveStore.journalRows(project, 50), started, startedAt) });
+			if (compared.some((c) => c.jobId === runId)) return;
+			await driveStore.compare(project, { at: new Date(now()).toISOString(), jobId: runId, ...compareStart(await driveStore.journalRows(project, DRIVE_JOURNAL_MAX), started, startedAt) });
 		} catch (error) {
 			log("roadmap_drive_uncompared", { project, code: typeof error?.code === "string" ? error.code : "error" });
 		}

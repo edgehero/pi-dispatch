@@ -10,8 +10,9 @@
  *   roadmap-apply    apply an advise-mode proposal whole, or one keep-mode request (`request`, from 1).
  *   roadmap-dismiss  keep the roadmap as it is: drop the proposal, or one request.
  *
- * A person's alone (policy `person`): an agent's token is refused at the preview. The goals and the mode are projects.json's
- * (`roadmap-settings`, a file action in actions.mjs).
+ * A person's: a move, a pin and an unpin are policy `confirm` (the fleet chat may propose one, which the person
+ * confirms; an agent's token is refused at the preview), applying and dismissing are `person`. The goals and the mode
+ * are projects.json's (`roadmap-settings`, a file action in actions.mjs).
  */
 import { ROADMAP_LANE_NAMES, planPersonMove, planProposalApply, planRequestApply, withoutRequest } from "@edgehero/pi-dispatch/roadmap-person";
 import { ROADMAP_LANES, ROADMAP_REF_RE, positionsOf } from "@edgehero/pi-dispatch/roadmap-plan";

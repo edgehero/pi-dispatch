@@ -12486,6 +12486,11 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   githubRoadmapReader; worker/src/roadmap-items-gitlab.mjs -> gitlabRoadmapReader; worker/src/roadmap-items-forgejo.mjs
   -> forgejoRoadmapReader; worker/src/roadmap-items-azure.mjs -> azureRoadmapReader.
 
+- **AMENDED 2026-12-07 (#1254, drive's shadow)**: on GitLab, Forgejo and Azure DevOps a pull request's `closes` is the
+  issue its source branch names when the branch is pi-dispatch's own (`pi/issue-<n>`, a replica's `pi/issue-<n>-r<i>`;
+  `closesOfBranch`), as GitHub's closing references are, so an issue whose run left an open pull request is worked on
+  every forge.
+
 ## INT-ROADMAP-CONTRACT
 
 **worker → container → worker (issue #1254).** A roadmap job's facts in and its update out.

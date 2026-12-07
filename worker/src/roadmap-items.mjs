@@ -90,6 +90,17 @@ function linkRef(kind, ownPath, link) {
 	return itemRef(kind, path, link?.pull === true ? PULL_SEP[kind] : "#", number);
 }
 
+/**
+ * The issue a pull request of pi-dispatch's own closes, from its source branch (`pi/issue-<n>`, a replica's
+ * `pi/issue-<n>-r<i>`; Azure's `refs/heads/` prefix taken off): `[{ number, path? }]`, or none for any other branch.
+ * GitHub says it outright (`closingIssuesReferences`); the other forges' readers read it here, so an issue whose run
+ * left an open pull request is worked on every forge.
+ */
+export function closesOfBranch(branch, path = undefined) {
+	const m = /^(?:refs\/heads\/)?pi\/issue-([1-9][0-9]{0,9})(?:-r[0-9]{1,3})?$/.exec(typeof branch === "string" ? branch : "");
+	return m ? [{ number: Number(m[1]), ...(path !== undefined && { path }) }] : [];
+}
+
 /** A list of links, as references, deduplicated and bounded. */
 function linkRefs(kind, ownPath, links) {
 	const out = [];

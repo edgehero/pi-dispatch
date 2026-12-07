@@ -9,7 +9,7 @@
  * Fields as Forgejo's API documents them, faked in the tests and not yet measured against a live Forgejo for these
  * routes (a lab is a follow-up). Reads only.
  */
-import { ROADMAP_LINK_READS_MAX, readLinks } from "./roadmap-items.mjs";
+import { closesOfBranch, ROADMAP_LINK_READS_MAX, readLinks } from "./roadmap-items.mjs";
 
 const PAGE = 50;
 /** The most pages of each list one repository's read asks for. */
@@ -55,7 +55,7 @@ export function forgejoRoadmapReader({ request, linkReads = ROADMAP_LINK_READS_M
 		}, { max: linkReads });
 		const items = issues.list.map((issue, i) => ({ kind: "issue", number: issue?.number, title: issue?.title, updatedAt: issue?.updated_at, draft: false, author: issue?.user?.login ?? null, blockedBy: read.links[i]?.blockedBy ?? [], blocks: read.links[i]?.blocks ?? [] }));
 		const linksCut = read.cut;
-		for (const pr of pulls.list) items.push({ kind: "pr", number: pr?.number, title: pr?.title, updatedAt: pr?.updated_at, draft: pr?.draft === true, author: pr?.user?.login ?? null });
+		for (const pr of pulls.list) items.push({ kind: "pr", closes: closesOfBranch(pr?.head?.ref), number: pr?.number, title: pr?.title, updatedAt: pr?.updated_at, draft: pr?.draft === true, author: pr?.user?.login ?? null });
 		return { items, cut: issues.cut || pulls.cut || linksCut };
 	};
 }
