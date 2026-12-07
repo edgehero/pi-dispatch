@@ -1,6 +1,7 @@
 /**
  * The Roadmap tab's own rules (issue #1254, `/projects/<id>/roadmap`), confined to its page by `pageCss()`. The lanes sit
- * side by side where there is room and stack on a phone; Not planned is folded; every color is a token.
+ * side by side where there is room and stack on a phone; Not planned and Done are folded; every color is a token. A done
+ * bar is muted, in the ok tint (dotted, uncoloured, when it was closed as not planned).
  */
 export const ROADMAP_CSS = `
 .rm-states{gap:var(--space-2)}
@@ -10,6 +11,7 @@ export const ROADMAP_CSS = `
 .rm-lane--fold{grid-column:1/-1}
 .rm-lane--fold>summary{cursor:pointer;list-style:none}
 .rm-lane--fold>summary::-webkit-details-marker{display:none}
+.rm-item--done .code{color:var(--ink-muted)}
 .rm-lane__t{margin:0 0 var(--space-2);font-size:inherit}
 .rm-items,.rm-reqs,.rm-log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--space-2)}
 .rm-item,.rm-req{min-width:0;border-top:1px solid var(--line);padding-top:var(--space-2)}
@@ -46,6 +48,9 @@ export const ROADMAP_CSS = `
 .rm-chart .vis-item.rm-bar--future.rm-bar--parked{background:var(--parked-tint);border-style:dashed;border-color:var(--parked)}
 .rm-chart .vis-item.rm-bar--held{background:var(--surface-2);border-style:dashed;border-color:var(--ink-faint)}
 .rm-chart .vis-item.rm-bar--closed{opacity:.55}
+.rm-chart .vis-item.rm-bar--done{background:var(--ok-tint);border-color:var(--ok);opacity:.7}
+.rm-chart .vis-item.rm-bar--done.rm-bar--not-planned{background:var(--surface-2);border-style:dotted;border-color:var(--ink-faint)}
+.rm-chart .vis-item.rm-bar--capped{border-left-style:dashed}
 .rm-chart .vis-item.rm-bar.rm-bar--blocked{background-image:repeating-linear-gradient(135deg,transparent 0 4px,var(--attention) 4px 6px);border-color:var(--attention-ink)}
 .rm-chart .vis-item.rm-bar--blocked:not(.rm-bar--running):not(.rm-bar--parked){background-color:var(--attention-tint)}
 .rm-chart .vis-item .vis-item-overflow{position:static;overflow:visible;padding:0}
@@ -54,6 +59,8 @@ export const ROADMAP_CSS = `
 .rm-bar__note--parked{color:var(--parked-ink)}
 .rm-bar__note--blocked{color:var(--attention-ink)}
 .rm-bar__note--running,.rm-bar__note--pull{color:var(--running-ink)}
+.rm-bar__note--done{color:var(--ok-ink);font-weight:500}
+.rm-bar__note--not-planned{font-weight:500}
 .rm-chart .vis-label.rm-g-head,.rm-chart .vis-foreground .vis-group.rm-g-head{background:var(--surface-2)}
 .rm-chart .vis-label.rm-g-head .vis-inner{font-weight:650}
 .rm-chart .vis-label.vis-nesting-group:before{content:none}

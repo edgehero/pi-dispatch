@@ -11,8 +11,9 @@
  * THE JUDGE, in order: the text is bounded JSON whose every level holds only its own keys (`unknown-key`); every
  * reference names an open item of the project, once (`unknown-ref`, `duplicate-ref`); a why is one plain line of at most
  * `ROADMAP_WHY_MAX` characters; a forecast a date and 1 to 90 days; a dependency an open item, at most 8 an item, none on
- * itself, and none closing a cycle with the others or the forge's own links (`cycle`); a goals proposal at most 600
- * characters, never applied. Then `roadmapRefusal`'s ladder: a basis that is not the current roadmap's id is stale, and
+ * itself, and none closing a cycle with the others or the forge's own links (`cycle`); a wait (`waitsFor`) an item the
+ * update places on Now, Next or Later, whom it waits for and since when; a goals proposal at most 600 characters, never
+ * applied. Then `roadmapRefusal`'s ladder: a basis that is not the current roadmap's id is stale, and
  * a plan within `ROADMAP_MIN_GAP_MS` of the last is too soon. Nothing a flow writes reaches a refusal's words: a refusal
  * names the field and the rule.
  *
@@ -47,11 +48,21 @@ export const ROADMAP_RULES = Object.freeze(["json", "too-large", "shape", "unkno
 const REASON_REFUSED = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}]/u;
 const HEX16 = /^[0-9a-f]{16}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const TOP_KEYS = new Set(["version", "basis", "lanes", "why", "forecast", "dependsOn", "goalsProposal", "mirror"]);
+const TOP_KEYS = new Set(["version", "basis", "lanes", "why", "forecast", "dependsOn", "waitsFor", "goalsProposal", "mirror"]);
 const LANE_KEYS = new Set(ROADMAP_LANES);
 const DROP_KEYS = new Set(["ref", "why"]);
 const FORECAST_KEYS = new Set(["start", "days"]);
 const MIRROR_KEYS = new Set(["ref", "outcome"]);
+const WAIT_KEYS = new Set(["who", "since", "why"]);
+/**
+ * Whom an item waits for (`waitsFor`, the owner's ask of 7 Dec: an item that waits for his answer, a pull request he
+ * reviews on the forge, is no Now slot's to start). `owner` and `person` are closed words; any other one-line label of
+ * at most `ROADMAP_WAIT_WHO_MAX` characters is the flow's own, which only an operator reads.
+ */
+export const ROADMAP_WAIT_WHO = Object.freeze(["owner", "person"]);
+export const ROADMAP_WAIT_WHO_MAX = 40;
+/** The most waits one update declares: the roadmap's own item bound (`ROADMAP_ITEMS_MAX`). */
+export const ROADMAP_WAITS_MAX = 200;
 /** What became of the pinned forge issue the flow mirrors the roadmap to (issue #1254, the Roadmap tab). */
 export const ROADMAP_MIRROR_OUTCOMES = Object.freeze(["written", "unchanged", "failed"]);
 /** A forge item's reference, as `roadmap-items.mjs` spells one: `github:acme/web#90`, `gitlab:acme/web!3`. */
@@ -177,6 +188,23 @@ export function parseRoadmapPlan(text, { project, items, current = null, pins = 
 		if (typeof value.start !== "string" || !DATE.test(value.start) || Number.isNaN(Date.parse(`${value.start}T00:00:00Z`))) return refuse("forecast.start", "type");
 		if (!Number.isSafeInteger(value.days) || value.days < 1 || value.days > ROADMAP_FORECAST_DAYS_MAX) return refuse("forecast.days", "range");
 		roadmap.forecast[ref] = { start: value.start, days: value.days };
+	}
+	// What an item waits for: only an item the update places on Now, Next or Later (a dropped item waits for nothing), whom
+	// for (a closed word or the flow's one-line label), since a day, and why in one line. Kept on the roadmap only when
+	// there is one, so a roadmap with no wait keeps the id an earlier release gives it.
+	const waits = raw.waitsFor ?? {};
+	if (!plain(waits)) return refuse("waitsFor", "type");
+	if (Object.keys(waits).length > ROADMAP_WAITS_MAX) return refuse("waitsFor", "range");
+	const onLanes = new Set(["now", "next", "later"].flatMap((lane) => roadmap.lanes[lane]));
+	for (const [ref, value] of Object.entries(waits)) {
+		if (!onLanes.has(ref)) return refuse("waitsFor", "unknown-ref");
+		if (!plain(value) || Object.keys(value).some((k) => !WAIT_KEYS.has(k))) return refuse("waitsFor", "unknown-key");
+		if (value.who === undefined) return refuse("waitsFor.who", "missing");
+		if (!ROADMAP_WAIT_WHO.includes(value.who) && !oneLine(value.who, ROADMAP_WAIT_WHO_MAX)) return refuse("waitsFor.who", "text");
+		if (value.since === undefined) return refuse("waitsFor.since", "missing");
+		if (typeof value.since !== "string" || !DATE.test(value.since) || Number.isNaN(Date.parse(`${value.since}T00:00:00Z`))) return refuse("waitsFor.since", "type");
+		if (value.why !== undefined && value.why !== null && !oneLine(value.why, ROADMAP_WHY_MAX)) return refuse("waitsFor.why", "text");
+		(roadmap.waitsFor ??= {})[ref] = { who: value.who, since: value.since, ...(typeof value.why === "string" && { why: value.why }) };
 	}
 	const depends = raw.dependsOn ?? {};
 	if (!plain(depends)) return refuse("dependsOn", "type");
@@ -340,5 +368,14 @@ export function applyRoadmapPlan({ plan, current, items, pins = {}, settings = {
 	roadmap.why = advise ? keep(base.why) : keep({ ...base.why, ...plan.roadmap.why });
 	roadmap.forecast = advise ? keep(base.forecast) : keep({ ...base.forecast, ...plan.roadmap.forecast });
 	roadmap.dependsOn = advise ? keep(base.dependsOn) : keep({ ...base.dependsOn, ...plan.roadmap.dependsOn });
+	// The waits as the update says them for each item it places, a wait it leaves out cleared: whether an item still
+	// waits is the flow's word each time, never carried from an update that is gone. An item it does not place keeps
+	// its wait. Kept only while one item waits, so a roadmap with none keeps an earlier release's id.
+	const placedNow = new Set([...proposed.keys()]);
+	const waits = advise ? keep(base.waitsFor) : keep({ ...Object.fromEntries(Object.entries(base.waitsFor ?? {}).filter(([ref]) => !placedNow.has(ref))), ...(plan.roadmap.waitsFor ?? {}) });
+	// An item that left Now, Next and Later (dropped, or no lane) waits for nothing.
+	const onLanes = new Set(["now", "next", "later"].flatMap((lane) => roadmap.lanes[lane]));
+	const held = Object.fromEntries(Object.entries(waits).filter(([ref]) => onLanes.has(ref)));
+	if (Object.keys(held).length > 0) roadmap.waitsFor = held;
 	return { roadmap, changes, requests, clamped };
 }

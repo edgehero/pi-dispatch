@@ -8,7 +8,7 @@
  * Fields as GitLab's REST API documents them, faked in the tests and not yet measured against a live GitLab (a lab is
  * a follow-up). Reads only.
  */
-import { closesOfBranch, ROADMAP_LINK_READS_MAX, readLinks } from "./roadmap-items.mjs";
+import { closesOfBranch, ROADMAP_DONE_MAX, ROADMAP_LINK_READS_MAX, readLinks } from "./roadmap-items.mjs";
 
 const PAGE = 100;
 /** The most pages of each list one project's read asks for. */
@@ -53,5 +53,30 @@ export function gitlabRoadmapReader({ request, linkReads = ROADMAP_LINK_READS_MA
 		const linksCut = read.cut;
 		for (const mr of merges.list) items.push({ kind: "pr", closes: closesOfBranch(mr?.source_branch), number: mr?.iid, title: mr?.title, updatedAt: mr?.updated_at, draft: mr?.draft === true || mr?.work_in_progress === true, author: mr?.author?.username ?? null });
 		return { items, cut: issues.cut || merges.cut || linksCut };
+	};
+}
+
+/**
+ * What was done (`ROADMAP_DONE_DAYS`): the issues closed and the merge requests merged or closed, each list one page of
+ * at most `ROADMAP_DONE_MAX` changed since the window opened (`updated_after`), the most recently changed first. GitLab
+ * keeps no reason for a closed issue (`closed`); a merge request is merged (`merged_at`) or closed unmerged. Fields as
+ * GitLab's REST API documents them, faked in the tests.
+ */
+export function gitlabRoadmapDoneReader({ request }) {
+	return async function readDone(repo, { since, limit }) {
+		const per = Math.max(1, Math.min(ROADMAP_DONE_MAX, limit));
+		const after = encodeURIComponent(new Date(since).toISOString());
+		const list = async (path) => {
+			const data = await request("GET", `${project(repo)}/${path}&updated_after=${after}&order_by=updated_at&sort=desc&per_page=${per}&page=1`);
+			if (!Array.isArray(data)) throw Object.assign(new Error("gitlab answered no list"), { status: null });
+			return data;
+		};
+		const [issues, merged, closed] = [await list("issues?state=closed"), await list("merge_requests?state=merged"), await list("merge_requests?state=closed")];
+		const items = [
+			...issues.map((i) => ({ kind: "issue", number: i?.iid, createdAt: i?.created_at, closedAt: i?.closed_at, reason: "closed" })),
+			...merged.map((mr) => ({ kind: "pr", number: mr?.iid, createdAt: mr?.created_at, closedAt: mr?.merged_at ?? mr?.closed_at, reason: "merged" })),
+			...closed.map((mr) => ({ kind: "pr", number: mr?.iid, createdAt: mr?.created_at, closedAt: mr?.closed_at, reason: "not-planned" })),
+		];
+		return { items, cut: [issues, merged, closed].some((l) => l.length >= per) };
 	};
 }

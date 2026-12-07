@@ -222,6 +222,9 @@ details.c2-more > div { padding: 0 14px 14px; display: grid; gap: var(--space-3)
 .gt-b--parked { fill: var(--parked); stroke: var(--parked); }
 .gt-b--stall { fill: var(--parked-tint); stroke: var(--parked); stroke-dasharray: 3 3; }
 .gt-b--blocked { stroke: var(--attention); }
+.gt-b--fin { fill: var(--ok-tint); stroke: var(--ok); opacity: .75; }
+.gt-b--np { fill: var(--surface-2); stroke: var(--ink-faint); stroke-dasharray: 1.5 2.5; }
+.gt-note--fin { fill: var(--ok-ink); }
 .gt-hatch-bg { fill: var(--attention-tint); }
 .gt-hatch { stroke: var(--attention); stroke-width: 2; }
 .gt-b--crit { stroke: var(--ink); stroke-width: 2; stroke-dasharray: none; }
@@ -244,6 +247,8 @@ details.c2-more > div { padding: 0 14px 14px; display: grid; gap: var(--space-3)
 .gt-k--dep { height: 0; border-radius: 0; border: 0; border-top: 2px solid var(--ink-muted); width: 20px; vertical-align: 3px; }
 .gt-k--flow { height: 0; border-radius: 0; border: 0; border-top: 2px dashed var(--ink-muted); width: 20px; vertical-align: 3px; }
 .gt-k--ms { width: 10px; height: 10px; background: var(--ink); transform: rotate(45deg); border-radius: 1px; }
+.gt-k--fin { background: var(--ok-tint); border-color: var(--ok); }
+.gt-k--np { background: var(--surface-2); border: 1.5px dotted var(--ink-faint); }
 .gt-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); align-items: start; margin-top: var(--space-4); }
 .gt-path { display: grid; gap: 6px; margin-bottom: 12px; counter-reset: none; list-style: none; }
 .gt-path li { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 8px 12px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 13px; }

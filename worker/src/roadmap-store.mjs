@@ -18,7 +18,9 @@
  *   - `roadmap:<p>:items`    the facts of the last read of the project's open items (`roadmapFactsOf`): references,
  *                            kinds, drafts, change times, links and which repositories were read. No title, no author
  *                            and no text: what the Roadmap page marks an item by (closed, blocked, a draft), and what a
- *                            person's change is judged against (issue #1254, the Roadmap tab);
+ *                            person's change is judged against (issue #1254, the Roadmap tab). Since the owner's
+ *                            question of 7 Dec also when the roadmap first held each item (`entered`) and what was
+ *                            closed in the last 14 days (`done`), which the Timeline draws as finished bars;
  *   - `roadmap:<p>:edits:<hour>` how many edits jobs and residents made in that hour (roadmap-edit.mjs), kept two hours;
  *   - `roadmap:<p>:view`     the Roadmap tab's default view, `lanes` or `timeline` (absent: lanes), a person's or an
  *                            operator's agent's choice;
@@ -30,7 +32,7 @@
  *
  * A write compares the id it read with the one stored, in one Lua script with the write itself: a roadmap that moved
  * since its writer read it is not overwritten (`stale`). Never stores issue text: a roadmap holds references, the flow's
- * one-line whys and its forecasts.
+ * one-line whys, its forecasts and, while an item waits for a person, its `waitsFor`.
  */
 import { randomUUID } from "node:crypto";
 import * as nodeFs from "node:fs";

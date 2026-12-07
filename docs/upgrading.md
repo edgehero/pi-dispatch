@@ -560,6 +560,21 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: what waits for a person and what was done, on a roadmap's Timeline (#1254)
+
+A resident's open question that names an item parks that item on its roadmap (for an operator); a roadmap update may
+say what each item waits for (`waitsFor`), drawn as parked from that day; and each read of a project's items reads
+what its repositories closed in the last 14 days, drawn as finished bars ([roadmaps](roadmaps.md#what-was-done)).
+Release the worker and the console together. The job image and the receiver have no change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | No new key. `roadmap:<p>:items` (the last read's facts) gains `entered` on each item (when the facts first saw it on Now, Next or Later), `done` (what was closed in the last 14 days, at most 50: reference, member, kind, when it was opened and closed, how, and where it entered) and `doneCut`, and each repository's `done` state. `roadmap:<p>` may hold `waitsFor` on its roadmap, only while an item waits, so a roadmap with none keeps the id an earlier release gives it. The facts are written again at every read, at least every half hour while a roadmap is on, so nothing stays in the older shape and no detector is needed. |
+| Job files | `/job/roadmap.json` always holds `waitsFor` (each item that waits and since when). `/outbox/roadmap.json` may hold `waitsFor`. |
+| Forge reads | Each read of a project's items also reads each repository's closed lists, one bounded page each (one GraphQL query on GitHub, two or three requests elsewhere), with the credentials it already reads with. |
+| Mixed versions | A worker of an earlier release refuses an update holding `waitsFor` whole, as `plan-invalid` (`plan`, `unknown-key`), and applies nothing of it: a flow writes waits only when its snapshot holds the key, which only this release's worker writes. A worker of an earlier release writes the facts without `entered` or `done`: while it serves a roadmap's trigger the Done fold says what was done is not known, and an item's entry starts again when this release next writes the facts. A worker or console of an earlier release keeps a roadmap's waits on a person's move (it copies the roadmap) and drops them when it applies an update or a proposal. A console of an earlier release draws none of it. |
+| Projects file, triggers file, job data, run records | Nothing changes: `waitsFor` is the outbox file's and Valkey's, neither of which a version number covers, so no version moves. |
+
 ### 5.6.0
 
 #### Roadmaps per project, kept by a flow, shown as lanes and a Gantt, edited by people, agents, jobs and residents, and able to start runs (#1254)

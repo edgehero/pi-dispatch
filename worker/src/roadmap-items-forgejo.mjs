@@ -9,7 +9,7 @@
  * Fields as Forgejo's API documents them, faked in the tests and not yet measured against a live Forgejo for these
  * routes (a lab is a follow-up). Reads only.
  */
-import { closesOfBranch, ROADMAP_LINK_READS_MAX, readLinks } from "./roadmap-items.mjs";
+import { closesOfBranch, ROADMAP_DONE_MAX, ROADMAP_LINK_READS_MAX, readLinks } from "./roadmap-items.mjs";
 
 const PAGE = 50;
 /** The most pages of each list one repository's read asks for. */
@@ -57,5 +57,30 @@ export function forgejoRoadmapReader({ request, linkReads = ROADMAP_LINK_READS_M
 		const linksCut = read.cut;
 		for (const pr of pulls.list) items.push({ kind: "pr", closes: closesOfBranch(pr?.head?.ref), number: pr?.number, title: pr?.title, updatedAt: pr?.updated_at, draft: pr?.draft === true, author: pr?.user?.login ?? null });
 		return { items, cut: issues.cut || pulls.cut || linksCut };
+	};
+}
+
+/**
+ * What was done (`ROADMAP_DONE_DAYS`): the issues closed since the window opened (`since`, a change after the close
+ * counted too) and the closed pull requests, the most recently changed first, one page of each: Forgejo pages at the
+ * instance's own maximum, so one page is bounded whatever `limit` asks. Forgejo keeps no reason for a closed issue
+ * (`closed`); a pull request is merged (`merged`, `merged_at`) or closed unmerged. Fields as Forgejo's API documents
+ * them, faked in the tests.
+ */
+export function forgejoRoadmapDoneReader({ request }) {
+	return async function readDone(repo, { since, limit }) {
+		const per = Math.max(1, Math.min(ROADMAP_DONE_MAX, limit));
+		const list = async (path) => {
+			const data = await request("GET", `${repoPath(repo)}/${path}&limit=${per}&page=1`);
+			if (!Array.isArray(data)) throw Object.assign(new Error("forgejo answered no list"), { status: null });
+			return data;
+		};
+		const issues = await list(`issues?state=closed&type=issues&since=${encodeURIComponent(new Date(since).toISOString())}`);
+		const pulls = await list("pulls?state=closed&sort=recentupdate");
+		const items = [
+			...issues.map((i) => ({ kind: "issue", number: i?.number, createdAt: i?.created_at, closedAt: i?.closed_at, reason: "closed" })),
+			...pulls.map((pr) => ({ kind: "pr", number: pr?.number, createdAt: pr?.created_at, closedAt: pr?.merged === true ? (pr?.merged_at ?? pr?.closed_at) : pr?.closed_at, reason: pr?.merged === true ? "merged" : "not-planned" })),
+		];
+		return { items, cut: issues.length >= per || (pulls.length >= per && pulls.every((pr) => Date.parse(pr?.closed_at ?? "") >= since)) };
 	};
 }

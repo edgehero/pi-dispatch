@@ -518,6 +518,9 @@ def gantt(rows, gid, caption, label_w=270, day_w=16, row_h=30, grp_h=28, head_h=
             x2 = x(r["stall"])
         elif k == "blocked":
             out.append(f'<rect class="gt-b gt-b--blocked{crit}" x="{x1}" y="{yy + 7}" width="{max(x2 - x1, 6)}" height="{row_h - 14}" rx="4" fill="url(#{gid}-hatch)"/>')
+        elif k in ("fin", "np"):
+            # Done (14 days): a finished bar, muted, from where the roadmap first held it to its close; its mark in the note.
+            out.append(f'<rect class="gt-b gt-b--{k}" x="{x1}" y="{yy + 7}" width="{max(x2 - x1, 6)}" height="{row_h - 14}" rx="4"/>')
         else:
             if k in ("now", "done") and r["s"] < TODAY < r["e"]:
                 xs = x(TODAY)
@@ -535,7 +538,8 @@ GT_LEGEND = (f'<p class="rm-legend gt-legend"><span><i class="gt-k gt-k--done"><
              f'<span><i class="gt-k gt-k--parked"></i>parked: waits for a person</span><span><i class="gt-k gt-k--stall"></i>stalled until answered</span>'
              f'<span><i class="gt-k gt-k--blocked"></i>blocked by a parked item</span><span><i class="gt-k gt-k--plan"></i>forecast</span>'
              f'<span><i class="gt-k gt-k--crit"></i>on the path to a goal date</span><span><i class="gt-k gt-k--dep"></i>depends on (forge)</span>'
-             f'<span><i class="gt-k gt-k--flow"></i>depends on (the flow)</span><span><i class="gt-k gt-k--ms"></i>goal date</span></p>')
+             f'<span><i class="gt-k gt-k--flow"></i>depends on (the flow)</span><span><i class="gt-k gt-k--ms"></i>goal date</span>'
+             f'<span><i class="gt-k gt-k--fin"></i>closed in the last 14 days</span><span><i class="gt-k gt-k--np"></i>closed: not planned</span></p>')
 
 API_ROWS = [
     G("Now"),
@@ -547,13 +551,20 @@ API_ROWS = [
     R("#147", "Cursor pagination for /exports", "plan", "11 Dec", "18 Dec", crit=True),
     R("#140", "Rate limit docs page", "blocked", "11 Dec", "13 Dec", deps=["#131"], note="blocked by #131"),
     R("#155", "Keep the v1 route one more release", "plan", "18 Dec", "19 Dec", note="pinned by you"),
+    R("#160", "Retry policy for webhooks", "parked", "4 Dec", None, note="parked: awaiting owner decision (pm-brain)", stall="9 Dec"),
     G("Later"),
+    R("#149", "Bulk export endpoint", "parked", "3 Dec", None, note="waits for you since 3 Dec", stall="9 Dec"),
+    R("#151", "Export audit log", "plan", "9 Dec", "12 Dec", flow_deps=["#149"], note="after #149 (waits for you)"),
     R("#165", "Typo in the error for expired keys", "later", "4 Jan", "5 Jan"),
     R("#121", "GraphQL endpoint", "later", "5 Jan", "22 Jan"),
     R("#118", "Move CI to arm runners", "later", "12 Jan", "16 Jan"),
     G("Other projects that wait on api"),
     R("billing#270", "Exports page for the launch", "ghost", "21 Dec", "8 Jan", deps=["#163", "#147"], note="billing's forecast", crit=True),
     R("Launch", "Billing launch, from your goals", "milestone", "15 Jan", deps=["billing#270"], note="15 Jan: 7 days of slack", crit=True),
+    G("Done (14 days)"),
+    R("#157", "Bump the SDK pin", "fin", "2 Dec", "5 Dec", note="\u2713 merged 5 Dec"),
+    R("#152", "Fix the export CSV headers", "fin", "30 Nov", "3 Dec", note="\u2713 done 3 Dec"),
+    R("#144", "SOAP export endpoint", "np", "30 Nov", "2 Dec", note="\u2715 not planned 2 Dec"),
 ]
 
 FLEET_ROWS = [
@@ -576,6 +587,10 @@ FLEET_ROWS = [
     G("docs"),
     R("docs#88", "Move the changelog", "parked", "4 Dec", None, note="parked: thin context, waits for you", stall="8 Dec"),
     R("docs#90", "Export guide", "plan", "8 Dec", "10 Dec"),
+    G("Done (14 days)"),
+    R("api#157", "Bump the SDK pin", "fin", "2 Dec", "5 Dec", note="\u2713 merged 5 Dec"),
+    R("web#512", "Fix the date picker", "fin", "30 Nov", "4 Dec", note="\u2713 done 4 Dec"),
+    R("api#144", "SOAP export endpoint", "np", "30 Nov", "2 Dec", note="\u2715 not planned 2 Dec"),
 ]
 
 PARKED_FLEET = [
@@ -670,6 +685,9 @@ GT_CSS = """
 .gt-b--parked { fill: var(--parked); stroke: var(--parked); }
 .gt-b--stall { fill: var(--parked-tint); stroke: var(--parked); stroke-dasharray: 3 3; }
 .gt-b--blocked { stroke: var(--attention); }
+.gt-b--fin { fill: var(--ok-tint); stroke: var(--ok); opacity: .75; }
+.gt-b--np { fill: var(--surface-2); stroke: var(--ink-faint); stroke-dasharray: 1.5 2.5; }
+.gt-note--fin { fill: var(--ok-ink); }
 .gt-hatch-bg { fill: var(--attention-tint); }
 .gt-hatch { stroke: var(--attention); stroke-width: 2; }
 .gt-b--crit { stroke: var(--ink); stroke-width: 2; stroke-dasharray: none; }
@@ -692,6 +710,8 @@ GT_CSS = """
 .gt-k--dep { height: 0; border-radius: 0; border: 0; border-top: 2px solid var(--ink-muted); width: 20px; vertical-align: 3px; }
 .gt-k--flow { height: 0; border-radius: 0; border: 0; border-top: 2px dashed var(--ink-muted); width: 20px; vertical-align: 3px; }
 .gt-k--ms { width: 10px; height: 10px; background: var(--ink); transform: rotate(45deg); border-radius: 1px; }
+.gt-k--fin { background: var(--ok-tint); border-color: var(--ok); }
+.gt-k--np { background: var(--surface-2); border: 1.5px dotted var(--ink-faint); }
 .gt-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); align-items: start; margin-top: var(--space-4); }
 .gt-path { display: grid; gap: 6px; margin-bottom: 12px; counter-reset: none; list-style: none; }
 .gt-path li { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 8px 12px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 13px; }
@@ -817,8 +837,8 @@ BUILT_R3 = "**Built:** #1254 built the Roadmap tab: the lanes, pins, what waits 
 # The timeline (#1254, its fourth part): a project's forecasts, drawn with the console's timeline library.
 # Roadmaps outside their page (#1254, its last part): Now on Home and Projects, and the fleet chat's roadmap tools.
 BUILT_R6 = "**Built:** #1254 built Now per project on Home and Projects, and the fleet chat's roadmap tools: it reads a roadmap and moves, pins and applies as a person does."
-BUILT_TIMELINE = "**Built:** #1254 built every project's roadmap on one timeline: each project's items as bars in its row, what depends on what as arrows across projects, and what holds each item (parked, held, being worked). The parked and blocked lists and a goal's path come with its later parts."
-BUILT_R4 = "**Built:** #1254 built the Timeline view of the Roadmap tab: every item of Now, Next and Later as a bar (its forecast, or an estimate in the roadmap's order), what it depends on as an arrow, and what holds it (parked, held, being worked). The stuck list and the path to a goal date come with its later parts."
+BUILT_TIMELINE = "**Built:** #1254 built every project's roadmap on one timeline: each project's items as bars in its row, what depends on what as arrows across projects, and what holds each item (parked, held, being worked); the owner's question of 7 Dec, what waits for a person and Done (14 days). The parked and blocked lists and a goal's path come with its later parts."
+BUILT_R4 = "**Built:** #1254 built the Timeline view of the Roadmap tab: every item of Now, Next and Later as a bar (its forecast, or an estimate in the roadmap's order), what it depends on as an arrow, and what holds it (parked, held, being worked). The owner's question of 7 Dec built what waits for a person (a resident's question about an item, the flow's `waitsFor`) and Done (14 days). The stuck list and the path to a goal date come with its later parts."
 
 README = {
 "RoadmapPage": f"""A project's roadmap (#1254): your goals, the Now, Next and Later lanes kept by an AI flow, what changed this morning and why, what waits for you, and drive's state.
@@ -853,15 +873,17 @@ README = {
 
 **How a person uses it.**
 - **The chart** is a Gantt per lane: done and running bars to today, forecasts after it. A parked item is a solid bar up to today and a dashed one after, stalled until a person answers. An item blocked by a parked or failed one is hatched. Arrows are dependencies: solid from the forge (blocked by, sub-issues), dashed when the flow proposed them; amber when they come from a stuck item. Bars with a dark outline are on the path to a goal date, drawn as a diamond with its slack.
+- **What waits for a person** is parked whatever asks it: a run of the item, a resident's question that names it (#160: the cue's words and the resident, for an operator), or the flow's update saying it waits (#149, a pull request waiting for your review). Each is drawn from the day it began waiting, never as "starts when a Now slot frees", and what is after it says so (#151).
+- **Done (14 days)**, at the bottom: every item closed in the last 14 days as a finished bar, muted, from where the roadmap first held it (else when it was opened) to when it closed, with a check (merged, done) or a cross when it was closed as not planned.
 - **Other projects that wait on this one** show as outlined rows, so a cross-project dependency is visible from both sides.
 - **Blocked and parked** lists what is stuck, what it holds up and whether it is on a goal's path, with Decide for a parked one.
 - **Path to the billing launch** lists the chain to the goal date and its slack.
 
 **Panels.** `p-gantt-chart`, `p-gantt-stuck`, `p-gantt-path`, `p-gantt-goals`.
 
-**The server provides.** As RoadmapPage, and for each item its forecast (start and days, from the plan, checked against similar runs' durations), the forge's dependency links, the flow's proposed ones, and each goal date from the goals.
+**The server provides.** As RoadmapPage, and for each item its forecast (start and days, from the plan, checked against similar runs' durations), the forge's dependency links, the flow's proposed ones, what it waits for (a parked run, a resident's open question about it, the flow's `waitsFor`) and since when, each goal date from the goals, and the items closed in the last 14 days with when and how each was closed.
 
-**Who sees what.** Operators read titles. Viewers see refs, bars, arrows and the counts.
+**Who sees what.** Operators read titles, which resident asks about an item, and whom the flow says it waits for in its own words. Viewers see refs, bars, arrows and the counts, "waits for a person", and what was done.
 
 **Why it works this way.**
 - A forecast is a claim: the flow's estimate, bounded by the contract, never a promise. Done and running bars are facts.
@@ -876,6 +898,7 @@ README = {
 
 **How a person uses it.**
 - **Every roadmap**: each project as a swimlane with its Now and Next items, dependencies across projects as arrows, the goal dates as diamonds. The project filter and **Only what is blocked or parked** narrow it.
+- **Done (14 days)**, at the bottom: every project's items closed in the last 14 days, as finished bars, muted, with a check or a cross for one closed as not planned.
 - **Parked across the fleet**: every parked item, what it waits for, what it holds up and whether it is on a goal's path, most impact first, with Decide.
 - **Blocked**: every item stuck behind a parked or failed one, and for how long.
 - **Path to the billing launch**: the chain across projects to a goal date, and its slack.

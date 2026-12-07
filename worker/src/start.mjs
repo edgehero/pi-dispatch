@@ -95,10 +95,10 @@ import { makeCollectChain } from "./outbox.mjs";
 import { makeCollectPlan } from "./outbox-plan.mjs";
 import { makePortfolioSnapshot } from "./portfolio-snapshot.mjs";
 import { ROADMAP_READ_MS, readRoadmapItems } from "./roadmap-items.mjs";
-import { githubRoadmapReader } from "./roadmap-items-github.mjs";
-import { gitlabRoadmapReader } from "./roadmap-items-gitlab.mjs";
-import { forgejoRoadmapReader } from "./roadmap-items-forgejo.mjs";
-import { azureRoadmapReader } from "./roadmap-items-azure.mjs";
+import { githubRoadmapDoneReader, githubRoadmapReader } from "./roadmap-items-github.mjs";
+import { gitlabRoadmapDoneReader, gitlabRoadmapReader } from "./roadmap-items-gitlab.mjs";
+import { forgejoRoadmapDoneReader, forgejoRoadmapReader } from "./roadmap-items-forgejo.mjs";
+import { azureRoadmapDoneReader, azureRoadmapReader } from "./roadmap-items-azure.mjs";
 import { makeRoadmapAudit, makeRoadmapStore } from "./roadmap-store.mjs";
 import { makeRoadmapSnapshot } from "./roadmap-snapshot.mjs";
 import { makeCollectRoadmap } from "./roadmap-collect.mjs";
@@ -2696,7 +2696,11 @@ export async function startWorker(
 	};
 	const ROADMAP_READERS = { github: githubRoadmapReader, forgejo: forgejoRoadmapReader, gitlab: gitlabRoadmapReader, azure: azureRoadmapReader };
 	const roadmapReaderFor = (kind) => (kind === "github" || config[kind] ? async (repo, options) => ROADMAP_READERS[kind]({ request: await forgeRoadmapRequest(kind, repo) })(repo, options) : null);
-	const readRoadmapItemsNow = (members) => readRoadmapItems({ members, readerFor: roadmapReaderFor });
+	// What was done in the last 14 days, beside the open items: each forge's closed lists, one bounded page each, for
+	// the Timeline's finished bars (`ROADMAP_DONE_DAYS`); read with the same credentials as the open items.
+	const ROADMAP_DONE_READERS = { github: githubRoadmapDoneReader, forgejo: forgejoRoadmapDoneReader, gitlab: gitlabRoadmapDoneReader, azure: azureRoadmapDoneReader };
+	const roadmapDoneReaderFor = (kind) => (kind === "github" || config[kind] ? async (repo, options) => ROADMAP_DONE_READERS[kind]({ request: await forgeRoadmapRequest(kind, repo) })(repo, options) : null);
+	const readRoadmapItemsNow = (members) => readRoadmapItems({ members, readerFor: roadmapReaderFor, doneReaderFor: roadmapDoneReaderFor, now });
 	const roadmapSnapshot = makeRoadmapSnapshot({ projects: () => projects.current, store: roadmapStore, readItems: readRoadmapItemsNow, log });
 	const driveStore = makeDriveStore({ redis });
 	const driveTriggers = makeDriveTriggers({ triggersPath: onceTriggersFile });

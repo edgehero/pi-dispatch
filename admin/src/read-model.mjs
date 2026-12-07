@@ -7082,6 +7082,29 @@ export function createFleetReader(
       }
     },
     /**
+     * The item each open resident's question names (its block's `item`, `github:owner/repo#n`), for an operator's roadmap
+     * alone: `{ items }`, question id to item, for the ids `ids` names (a record gone, of a newer release, not open, not a
+     * resident's or naming no item is left out), or `{ unreachable: true }`. The item is the resident's own words, as
+     * `residentQuestionWordsOf` says: never a viewer's, an agent's or a log's, so only an operator's load asks. One read
+     * of the store, at most OPEN_QUESTIONS_MAX ids, and nothing of the record but its item. Never throws.
+     */
+    async residentQuestionItems(ids) {
+      const wanted = [...new Set((Array.isArray(ids) ? ids : []).filter((id) => typeof id === "string" && /^[a-f0-9]{64}$/.test(id)))].slice(0, OPEN_QUESTIONS_MAX);
+      if (wanted.length === 0) return { items: {} };
+      try {
+        const got = await withTimeout(makeQuestionStore({ redis }).readMany(wanted), FLEET_READ_TIMEOUT_MS, { error: "timeout" });
+        if (!got?.ok) return { unreachable: true };
+        const items = {};
+        for (const [id, record] of got.records) {
+          const words = record?.state === "open" ? residentQuestionWordsOf(record) : null;
+          if (typeof words?.item === "string") items[id] = words.item;
+        }
+        return { items };
+      } catch {
+        return { unreachable: true };
+      }
+    },
+    /**
      * Issue #1238: the named choices, with their labels and effects, of the approval requests `ids` names (64-hex
      * request ids from parked run records), for an operator's approval form on Parked and the run page: `{ choices }`,
      * request id to `[{ key, label, effect? }]` (a request gone, unreadable or without choices is left out), or

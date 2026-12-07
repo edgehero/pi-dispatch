@@ -192,7 +192,7 @@ export function makeRoadmapCadence({ redis, projects = () => [], served = () => 
 			const [stored, facts, last] = await Promise.all([store.current(project), store.items(project), store.last(project)]);
 			const raw = await readItems(entry.members);
 			const mirrorRef = last && !last.corrupt && typeof last.mirror?.ref === "string" ? last.mirror.ref : null;
-			const read = { ...raw, items: (Array.isArray(raw?.items) ? raw.items : []).filter((i) => i.ref !== mirrorRef) };
+			const read = { ...raw, items: (Array.isArray(raw?.items) ? raw.items : []).filter((i) => i.ref !== mirrorRef), ...(Array.isArray(raw?.done) && { done: raw.done.filter((i) => i.ref !== mirrorRef) }) };
 			if (readIsIncomplete(read)) return false;
 			let closed = [];
 			if (stored && !stored.corrupt) {
@@ -202,7 +202,7 @@ export function makeRoadmapCadence({ redis, projects = () => [], served = () => 
 				const wasOpen = whole ? new Set(facts.items.map((i) => i.ref)) : new Set(onLanes);
 				closed = onLanes.filter((ref) => wasOpen.has(ref) && !open.has(ref));
 			}
-			await keepRoadmapFacts(store, project, read, at, log);
+			await keepRoadmapFacts(store, project, read, at, log, { previous: facts, roadmap: stored && !stored.corrupt ? stored.roadmap ?? null : null });
 			if (closed.length > 0) await this.noteEvent(project, "item-closed");
 			return closed.length > 0;
 		},

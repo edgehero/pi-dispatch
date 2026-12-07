@@ -41,6 +41,10 @@ export function buildRoadmapSnapshot({ project, settings, current, pins = {}, la
 		limits: { now: settings.nowLimit, movesPerUpdate: settings.movesPerUpdate },
 		alone: Array.isArray(settings.alone) ? [...settings.alone] : [...ROADMAP_ALONE],
 		last: last && typeof last.outcome === "string" ? { at: typeof last.at === "string" ? last.at : null, outcome: last.outcome } : null,
+		// The items the roadmap in force says wait for a person, and since when (`INT-ROADMAP-CONTRACT` `waitsFor`), so an
+		// update that still finds one waiting keeps its day. Whom for and why are the flow's own words and stay out, as its
+		// reasons do. Its presence also says this worker takes `waitsFor` in the update: an earlier one refuses the key.
+		waitsFor: Object.fromEntries(Object.entries(roadmap?.waitsFor ?? {}).filter(([ref, w]) => at.has(ref) && typeof w?.since === "string").map(([ref, w]) => [ref, { since: w.since }])),
 		// The pinned forge issue the last update mirrored the roadmap to, so the flow writes the same one again; never an item.
 		mirror: typeof last?.mirror?.ref === "string" ? last.mirror.ref : null,
 		cut: read?.cut === true,
@@ -97,7 +101,7 @@ export function makeRoadmapSnapshot({ projects = () => [], store, readItems, now
 		const read = await readItems(entry.members);
 		// The Roadmap page's facts, from the read this job's snapshot is built from (issue #1254, the Roadmap tab).
 		const mirrorRef = last && !last.corrupt && typeof last.mirror?.ref === "string" ? last.mirror.ref : null;
-		await keepRoadmapFacts(store, project, mirrorRef === null ? read : { ...read, items: (read?.items ?? []).filter((i) => i.ref !== mirrorRef) }, now(), log);
+		await keepRoadmapFacts(store, project, mirrorRef === null ? read : { ...read, items: (read?.items ?? []).filter((i) => i.ref !== mirrorRef), ...(Array.isArray(read?.done) && { done: read.done.filter((i) => i.ref !== mirrorRef) }) }, now(), log, { roadmap: current && !current.corrupt ? current.roadmap ?? null : null });
 		return buildRoadmapSnapshot({ project, settings: entry.roadmap, current: current?.corrupt ? null : current, pins, last: last?.corrupt ? null : last, read });
 	};
 }

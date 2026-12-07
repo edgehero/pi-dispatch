@@ -13,7 +13,7 @@
  * Fields as Azure DevOps' REST API (7.1) documents them, faked in the tests and not yet measured against a live
  * organisation (a lab is a follow-up). Reads only.
  */
-import { closesOfBranch } from "./roadmap-items.mjs";
+import { closesOfBranch, ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX } from "./roadmap-items.mjs";
 import { azureScope } from "./merge-gate-azure-reads.mjs";
 
 const API = "7.1";
@@ -65,5 +65,48 @@ export function azureRoadmapReader({ request }) {
 		if (!Array.isArray(prs?.value)) throw Object.assign(new Error("azure answered no pull requests"), { status: null });
 		for (const pr of prs.value.slice(0, left)) items.push({ kind: "pr", closes: closesOfBranch(pr?.sourceRefName, scope.project), number: pr?.pullRequestId, title: pr?.title, updatedAt: pr?.creationDate, draft: pr?.isDraft === true, author: pr?.createdBy?.uniqueName ?? null });
 		return { items, cut: cut || prs.value.length > left || typeof prs.continuationToken === "string" };
+	};
+}
+
+/**
+ * What was done (`ROADMAP_DONE_DAYS`): the project's work items in one of the closed states and changed in the window
+ * (WIQL's `@today - 14`), read once a read by its first member as the open ones are, and the repository's pull requests
+ * completed (merged) and abandoned, one batch of at most `ROADMAP_DONE_MAX` each. A work item's close time is its
+ * `Microsoft.VSTS.Common.ClosedDate`, else its state's change; one Removed was not planned, any other closed state is
+ * done. Fields as Azure DevOps' REST API (7.1) documents them, faked in the tests.
+ */
+export function azureRoadmapDoneReader({ request }) {
+	return async function readDone(repo, { limit, context = { azureProjects: new Set() } }) {
+		const scope = azureScope(repo);
+		if (scope === null) throw Object.assign(new Error("not an azure project/repository"), { status: 404 });
+		const projectName = decodeURIComponent(scope.project);
+		const top = Math.max(1, Math.min(ROADMAP_DONE_MAX, limit));
+		const items = [];
+		let cut = false;
+		const key = projectName.toLowerCase();
+		if (!context.azureProjects.has(key)) {
+			context.azureProjects.add(key);
+			const states = AZURE_CLOSED_STATES.map((st) => `'${st}'`).join(", ");
+			const wiql = await request("POST", withVersion(`/${scope.project}/_apis/wit/wiql?$top=${top + 1}`), { query: `SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.State] IN (${states}) AND [System.ChangedDate] >= @today - ${ROADMAP_DONE_DAYS} ORDER BY [System.ChangedDate] DESC` });
+			if (!Array.isArray(wiql?.workItems)) throw Object.assign(new Error("azure answered no work items"), { status: null });
+			const ids = wiql.workItems.map((w) => Number(w?.id)).filter((id) => Number.isSafeInteger(id) && id > 0).slice(0, top);
+			if (wiql.workItems.length > ids.length) cut = true;
+			if (ids.length > 0) {
+				const fields = ["System.State", "System.CreatedDate", "System.ChangedDate", "Microsoft.VSTS.Common.ClosedDate", "Microsoft.VSTS.Common.StateChangeDate"].join(",");
+				const got = await request("GET", withVersion(`/${scope.project}/_apis/wit/workitems?ids=${ids.join(",")}&fields=${fields}&errorPolicy=omit`));
+				for (const w of Array.isArray(got?.value) ? got.value : []) {
+					if (w === null || typeof w !== "object") continue;
+					const f = w.fields ?? {};
+					items.push({ kind: "issue", path: projectName, number: w.id, createdAt: f["System.CreatedDate"], closedAt: f["Microsoft.VSTS.Common.ClosedDate"] ?? f["Microsoft.VSTS.Common.StateChangeDate"] ?? f["System.ChangedDate"], reason: f["System.State"] === "Removed" ? "not-planned" : "completed" });
+				}
+			}
+		}
+		for (const [status, reason] of [["completed", "merged"], ["abandoned", "not-planned"]]) {
+			const prs = await request("GET", withVersion(`/${scope.project}/_apis/git/repositories/${scope.repository}/pullrequests?searchCriteria.status=${status}&$top=${top + 1}`));
+			if (!Array.isArray(prs?.value)) throw Object.assign(new Error("azure answered no pull requests"), { status: null });
+			if (prs.value.length > top) cut = true;
+			for (const pr of prs.value.slice(0, top)) items.push({ kind: "pr", number: pr?.pullRequestId, createdAt: pr?.creationDate, closedAt: pr?.closedDate, reason });
+		}
+		return { items, cut };
 	};
 }

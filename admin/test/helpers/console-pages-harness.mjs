@@ -159,7 +159,8 @@ const STATIC_SESSIONS = Object.freeze({ operator: Object.freeze({ name: "ops", r
  */
 /**
  * Issue #1254: billing's roadmap, through the worker's own store (a kept update with a change of each kind, a pin, the
- * requests it left, the forge mirror that failed, and the facts of its last read, which miss one item: closed).
+ * requests it left, the forge mirror that failed, and the facts of its last read, which miss one item: closed), an item
+ * that waits for the owner, and what the last read found done in the last 14 days (one done, one merged, one not planned).
  */
 async function seedRoadmap(redis, logsDir, NOW_MS) {
   const { makeRoadmapAudit, makeRoadmapStore } = await import("../../../worker/src/roadmap-store.mjs");
@@ -176,13 +177,19 @@ async function seedRoadmap(redis, logsDir, NOW_MS) {
   // #41 came into Now by a person's applied request, as the judge requires (the seed writes it in the flow's update).
   const { roadmapKeys } = await import("../../../worker/src/roadmap-store.mjs");
   await redis.hset(roadmapKeys("billing").placed, gh(41), "person");
-  const placed = { ...moved, lanes: { ...moved.lanes, now: [gh(41), gh(44)], later: [gh(52), "gitlab:acme/billing-ui!12"] } };
+  // The owner's ask of 7 Dec: the flow's update says merge request !12 waits for the owner's review, so the Timeline
+  // draws it parked from that day.
+  const placed = { ...moved, lanes: { ...moved.lanes, now: [gh(41), gh(44)], later: [gh(52), "gitlab:acme/billing-ui!12"] }, waitsFor: { "gitlab:acme/billing-ui!12": { who: "owner", since: "2026-10-05", why: "it waits for the owner's review" } } };
   const current = await store.current("billing");
   await store.write("billing", { roadmap: placed, expectedId: current.id, writer: { kind: "job", jobId: "gh-5d1a2b" }, row: { outcome: "applied", edit: true, applied: 1, clamped: false, requests: 0, changes: [{ ref: gh(44), from: "later", to: "now", kind: "into-now", outcome: "applied" }] }, now: at(20) });
   await store.setProposal("billing", { basis: kept.id, roadmap: null, requests: [{ kind: "into-now", ref: gl(7), from: "next", to: "now", why: "the checkout form the release waits on" }, { kind: "goals", text: "Ship invoicing v2 before the October close.\nKeep the public API stable.\nRetire the legacy CSV export." }], changes: [], at: new Date(at(90)).toISOString(), jobId: "local-3c9e1d" });
   await store.setLast("billing", { at: new Date(at(90)).toISOString(), outcome: "applied", reason: null, jobId: "local-3c9e1d", keptAt: new Date(at(90)).toISOString(), mirror: { ref: gh(60), outcome: "failed" } });
   const item = (ref, extra = {}) => ({ ref, member: ref.startsWith("gitlab:") ? "gitlab:acme/billing-ui" : "github:acme/billing", kind: ref.includes("!") ? "pr" : "issue", draft: false, updatedAt: at(120), blockedBy: [], blocks: [], parent: null, children: [], closes: [], ...extra });
-  await store.setItems("billing", { at: new Date(at(90)).toISOString(), cut: false, repos: [{ member: "github:acme/billing", state: "read" }, { member: "gitlab:acme/billing-ui", state: "read" }], items: [item(gh(41), { blockedBy: [gl(7)] }), item(gh(38)), item(gl(7), { blocks: [gh(41)] }), item(gh(44)), item("gitlab:acme/billing-ui!12", { draft: true }), item(gh(19)), item(gh(60))] });
+  await store.setItems("billing", { at: new Date(at(90)).toISOString(), cut: false, repos: [{ member: "github:acme/billing", state: "read" }, { member: "gitlab:acme/billing-ui", state: "read" }], items: [item(gh(41), { blockedBy: [gl(7)] }), item(gh(38)), item(gl(7), { blocks: [gh(41)] }), item(gh(44)), item("gitlab:acme/billing-ui!12", { draft: true }), item(gh(19)), item(gh(60))], done: [
+    { ref: gh(36), member: "github:acme/billing", kind: "issue", createdAt: at(30 * 1440), closedAt: at(2 * 1440), reason: "completed", entered: at(9 * 1440) },
+    { ref: "gitlab:acme/billing-ui!11", member: "gitlab:acme/billing-ui", kind: "pr", createdAt: at(4 * 1440), closedAt: at(1440), reason: "merged", entered: null },
+    { ref: gh(33), member: "github:acme/billing", kind: "issue", createdAt: at(60 * 1440), closedAt: at(5 * 1440), reason: "not-planned", entered: at(12 * 1440) },
+  ] });
 }
 
 export async function renderStatic() {

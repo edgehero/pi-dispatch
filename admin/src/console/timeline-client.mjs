@@ -415,10 +415,15 @@ window.piDispatchTimeline = mountTimeline;
  * reference and, for an operator, the flow's one-line reason beside it; a bar solid up to today for an item being worked
  * or parked and outlined after it, dashed for an estimate, hatched while blocked; a note beside the bar saying what holds
  * it; a dashed line for today; what it waits on as a cornered arrow, the forge's blocking links in the attention colour.
+ * An item that waits for a person (a parked run, a resident's question, the flow's `waitsFor`) is drawn as a parked one
+ * from the day it began waiting, and what is after it says so. Under the lanes, Done (14 days): each item closed in the
+ * last 14 days as a finished bar, muted, with a done mark (a cross for one closed as not planned) at its close.
  * From the page's seed (references, lanes, dates and closed words), each set as text, never HTML. The table the page
  * draws beside it holds the same facts, for a phone and for a page whose script did not load.
  */
-const ROADMAP_LANES = { now: "Now", next: "Next", later: "Later" };
+const ROADMAP_LANES = { now: "Now", next: "Next", later: "Later", done: "Done (14 days)" };
+/** A done bar's note: its mark and how it was closed (`ROADMAP_DONE_REASONS`), then the day it closed. */
+const DONE_NOTES = { completed: "\u2713 done", merged: "\u2713 merged", closed: "\u2713 closed", "not-planned": "\u2715 not planned" };
 /** A reference as a row has room for: its repository's last name and number (`web#15`), the whole one its title. */
 const shortRef = (ref) => {
   const m = /^[a-z]+:(?:.*\/)?([^/#!]+)([#!][0-9]+)$/.exec(ref);
@@ -427,7 +432,11 @@ const shortRef = (ref) => {
 const dayText = (ms) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 /** What the note beside a bar says, and its kind (its colour): the first that holds of what holds an item. */
 function noteOf(r) {
+  if (r.lane === "done") return [`${DONE_NOTES[r.done] ?? DONE_NOTES.closed} ${dayText(r.end)}`, r.done === "not-planned" ? "not-planned" : "done"];
   if (r.parkedBy === "approval") return ["parked: waits for an approval", "parked"];
+  if (r.parkedBy === "wait" && typeof r.parkedWho === "string" && Number.isFinite(r.parkedSince)) return [`waits for ${r.parkedWho} since ${dayText(r.parkedSince)}`, "parked"];
+  // A resident's question: the cue's own words; the row's title names the resident (its label is short for the note).
+  if (r.parkedBy === "resident" && typeof r.parkedWords === "string") return [`parked: ${r.parkedWords}`, "parked"];
   if (r.status === "parked") return ["parked: waits for you", "parked"];
   if (Number.isFinite(r.heldUntil)) return [`held until ${dayText(r.heldUntil)}`, "held"];
   if (r.status === "held") return ["held: waits for a condition", "held"];
@@ -436,6 +445,7 @@ function noteOf(r) {
   if (typeof r.pull === "string") return [`pull request ${shortRef(r.pull)} open`, "pull"];
   if (r.pinned) return ["pinned", "pinned"];
   if (r.closed) return ["closed on the forge", "closed"];
+  if (typeof r.afterWaits?.ref === "string" && typeof r.afterWaits.who === "string") return [`after ${shortRef(r.afterWaits.ref)} (waits for ${r.afterWaits.who})`, "parked"];
   if (r.estimated && Array.isArray(r.after) && r.after.length > 0) return [`after ${r.after.slice(0, 2).map(shortRef).join(", ")}`, "estimated"];
   if (r.estimated && r.lane !== "now") return ["starts when a Now slot frees", "estimated"];
   return null;
@@ -465,7 +475,9 @@ export function mountRoadmapTimeline({ panel }) {
   // An item being worked or parked is solid up to today and outlined after it, as the card draws work done and to come:
   // one already past its end is solid whole. The note rides on the bar's last part; an arrow into the bar ends at its
   // first part (`firstOf`), one out of it starts at its last (the item's own id).
-  const cls = (r, part) => ["rm-bar", `rm-bar--${part}`, r.estimated ? "rm-bar--estimated" : "", r.status ? `rm-bar--${r.status}` : "", r.blocked ? "rm-bar--blocked" : "", r.closed ? "rm-bar--closed" : ""].filter(Boolean).join(" ");
+  const cls = (r, part) => r.lane === "done"
+    ? ["rm-bar", "rm-bar--past", "rm-bar--done", r.done === "not-planned" ? "rm-bar--not-planned" : "", r.capped ? "rm-bar--capped" : ""].filter(Boolean).join(" ")
+    : ["rm-bar", `rm-bar--${part}`, r.estimated && !r.waiting ? "rm-bar--estimated" : "", r.status ? `rm-bar--${r.status}` : "", r.blocked ? "rm-bar--blocked" : "", r.closed ? "rm-bar--closed" : ""].filter(Boolean).join(" ");
   const items = [];
   const firstOf = new Map();
   for (const r of rows) {
@@ -477,7 +489,8 @@ export function mountRoadmapTimeline({ panel }) {
       firstOf.set(id, `${id} past`);
     } else items.push({ id, group: id, start: r.start, end: r.end, row: r, part: worked && r.end <= now ? "past" : "future", note: true, className: cls(r, worked && r.end <= now ? "past" : "future") });
   }
-  const first = Math.min(now, ...rows.map((r) => r.start)) - 3 * DAY, last = Math.max(now, ...rows.map((r) => r.end)) + 7 * DAY;
+  // Two weeks after the last bar, so the note beside it (what holds it, "after api#131 (waits for you)") is not cut.
+  const first = Math.min(now, ...rows.map((r) => r.start)) - 3 * DAY, last = Math.max(now, ...rows.map((r) => r.end)) + 14 * DAY;
   app.hidden = false;
   const chart = new Timeline(chartEl, new DataSet(items), groups, {
     start: first, end: last, min: first - 30 * DAY, max: last + 90 * DAY, zoomMin: 7 * DAY, zoomMax: 366 * DAY,
@@ -499,9 +512,10 @@ export function mountRoadmapTimeline({ panel }) {
       if (group.head) return element("span", group.label, "rm-lane-name");
       const r = group.row;
       const node = element("span", null, "rm-g-label");
-      node.setAttribute("title", r.ref);
+      node.setAttribute("title", typeof r.parkedResident === "string" ? `${r.ref}: resident ${r.parkedResident} asks` : r.ref);
       node.append(element("span", shortRef(r.ref), "rm-g-ref"));
-      if (projectGroups !== null) node.append(element("span", ROADMAP_LANES[r.lane], "rm-g-lane"));
+      // The fleet's rows say their lane; its Done rows, which project each is of.
+      if (projectGroups !== null) node.append(element("span", r.lane === "done" && typeof r.project === "string" ? r.project : ROADMAP_LANES[r.lane], "rm-g-lane"));
       if (typeof r.why === "string") node.append(element("span", r.why, "rm-g-why"));
       return node;
     },

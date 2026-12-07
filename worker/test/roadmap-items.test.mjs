@@ -10,6 +10,9 @@ import { azureRoadmapReader } from "../src/roadmap-items-azure.mjs";
 // answers are faked here: no test reaches a network.
 
 const status = (code) => Object.assign(new Error(`answered ${code}`), { status: code });
+// The read's clock: it opens the done window (`ROADMAP_DONE_DAYS`), which these reads, with no done reader, never use.
+const AT = Date.parse("2026-12-04T00:00:00Z");
+const now = () => AT;
 
 test("a reference is the member's spelling, # for an item and ! for a pull request where its numbers are its own", () => {
   assert.equal(itemRef("github", "acme/web", "#", 12), "github:acme/web#12");
@@ -23,7 +26,7 @@ test("one project's read: each member's items as references, a folder said as su
     github: async (repo, { limit }) => ({ items: [{ kind: "issue", number: 1, title: "x".repeat(400), updatedAt: "2026-12-01T00:00:00Z", author: "ann", blockedBy: [{ number: 2 }, { path: "acme/api", number: 9 }], blocks: Array.from({ length: 30 }, (_, i) => ({ number: 100 + i })) }, { kind: "pr", number: 2, draft: true }].slice(0, limit) }),
     gitlab: async () => { throw status(403); },
   };
-  const got = await readRoadmapItems({ members: ["github:acme/web", "/srv/app", "gitlab:acme/ops", "forgejo:acme/docs"], readerFor: (kind) => readers[kind] ?? null });
+  const got = await readRoadmapItems({ members: ["github:acme/web", "/srv/app", "gitlab:acme/ops", "forgejo:acme/docs"], readerFor: (kind) => readers[kind] ?? null , now });
   assert.deepEqual(got.items.map((i) => i.ref), ["github:acme/web#1", "github:acme/web#2"]);
   const [issue, pull] = got.items;
   assert.equal(issue.title.length, 300, "a title is cut");
@@ -44,16 +47,16 @@ test("one project's read: each member's items as references, a folder said as su
 test("the item budget is handed down and kept across members, a repository past the bound is skipped, and one item two members read is kept once", async () => {
   const limits = [];
   const many = (n) => async (repo, { limit }) => (limits.push([repo, limit]), { items: Array.from({ length: Math.min(n, limit) }, (_, i) => ({ kind: "issue", number: i + 1 })), cut: n > limit });
-  const got = await readRoadmapItems({ members: ["github:a/one", "github:a/two", "github:a/three"], readerFor: () => many(3), maxItems: 5 });
+  const got = await readRoadmapItems({ members: ["github:a/one", "github:a/two", "github:a/three"], readerFor: () => many(3), maxItems: 5 , now });
   assert.deepEqual(limits, [["a/one", 5], ["a/two", 2]]);
   assert.equal(got.items.length, 5);
   assert.deepEqual(got.repos.map((r) => r.state), ["read", "read", "skipped"]);
   assert.equal(got.cut, true);
-  const repos = await readRoadmapItems({ members: ["github:a/1", "github:a/2", "github:a/3"], readerFor: () => many(1), maxRepos: 2 });
+  const repos = await readRoadmapItems({ members: ["github:a/1", "github:a/2", "github:a/3"], readerFor: () => many(1), maxRepos: 2 , now });
   assert.deepEqual(repos.repos.map((r) => r.state), ["read", "read", "skipped"]);
   // Two Azure repositories of one project read the same work item: kept once.
   const shared = async () => ({ items: [{ kind: "issue", path: "proj", number: 7 }] });
-  const azure = await readRoadmapItems({ members: ["azure:proj/a", "azure:proj/b"], readerFor: () => shared });
+  const azure = await readRoadmapItems({ members: ["azure:proj/a", "azure:proj/b"], readerFor: () => shared , now });
   assert.deepEqual(azure.items.map((i) => i.ref), ["azure:proj#7"]);
 });
 
@@ -66,7 +69,7 @@ test("GitHub: the issues with their parts and dependencies, and the pull request
     if (query === ISSUES_QUERY) return { data: { data: { repository: { issues: { pageInfo: { hasNextPage: false }, nodes: [issue(2, { blocking: { nodes: [{ number: 1, repository: { nameWithOwner: "acme/web" } }] }, subIssues: { nodes: [{ number: 6, repository: { nameWithOwner: "acme/web" } }] } })] } } } } };
     return { data: { data: { repository: { pullRequests: { pageInfo: { hasNextPage: false }, nodes: [{ number: 8, title: "fix", updatedAt: "2026-12-03T00:00:00Z", isDraft: true, author: { login: "bot" }, closingIssuesReferences: { nodes: [{ number: 1, repository: { nameWithOwner: "acme/web" } }] } }] } } } } };
   };
-  const got = await readRoadmapItems({ members: ["github:acme/web"], readerFor: () => githubRoadmapReader({ request }) });
+  const got = await readRoadmapItems({ members: ["github:acme/web"], readerFor: () => githubRoadmapReader({ request , now }) });
   assert.deepEqual(calls, [["POST /graphql", "issues", null], ["POST /graphql", "issues", "c1"], ["POST /graphql", "pulls", null]]);
   const byRef = Object.fromEntries(got.items.map((i) => [i.ref, i]));
   assert.equal(byRef["github:acme/web#1"].parent, "github:acme/web#5");
@@ -77,7 +80,7 @@ test("GitHub: the issues with their parts and dependencies, and the pull request
   assert.deepEqual(byRef["github:acme/web#8"].closes, ["github:acme/web#1"]);
   assert.equal(got.cut, false);
   // An answer with errors and no data is an unread repository, never an empty one.
-  const broken = await readRoadmapItems({ members: ["github:acme/web"], readerFor: () => githubRoadmapReader({ request: async () => ({ status: 200, data: { errors: [{ message: "x" }], data: null } }) }) });
+  const broken = await readRoadmapItems({ members: ["github:acme/web"], readerFor: () => githubRoadmapReader({ request: async () => ({ status: 200, data: { errors: [{ message: "x" }], data: null } , now }) }) });
   assert.deepEqual(broken.repos, [{ member: "github:acme/web", state: "unread", status: 200 }]);
   assert.deepEqual(broken.items, []);
 });
@@ -92,7 +95,7 @@ test("GitLab: issues and merge requests, each issue's blocking links (a related 
     if (path.endsWith("/links")) return [];
     throw status(404);
   };
-  const got = await readRoadmapItems({ members: ["gitlab:acme/sub/web"], readerFor: () => gitlabRoadmapReader({ request, linkReads: 1 }) });
+  const got = await readRoadmapItems({ members: ["gitlab:acme/sub/web"], readerFor: () => gitlabRoadmapReader({ request, linkReads: 1 , now }) });
   assert.deepEqual(got.items.map((i) => i.ref), ["gitlab:acme/sub/web#1", "gitlab:acme/sub/web#2", "gitlab:acme/sub/web!3"]);
   assert.deepEqual(got.items[0].blockedBy, ["gitlab:acme/sub/web#2"]);
   assert.deepEqual(got.items[0].blocks, ["gitlab:acme/api#9"]);
@@ -100,7 +103,7 @@ test("GitLab: issues and merge requests, each issue's blocking links (a related 
   assert.ok(paths.includes(`/projects/${encodeURIComponent("acme/sub/web")}/issues/1/links`));
   assert.ok(!paths.some((p) => p.endsWith("/issues/2/links")), "past the link reads' bound, unread");
   assert.equal(got.cut, true, "and the read says so");
-  const refused = await readRoadmapItems({ members: ["gitlab:acme/web"], readerFor: () => gitlabRoadmapReader({ request: async () => ({ message: "not a list" }) }) });
+  const refused = await readRoadmapItems({ members: ["gitlab:acme/web"], readerFor: () => gitlabRoadmapReader({ request: async () => ({ message: "not a list" , now }) }) });
   assert.equal(refused.repos[0].state, "unread");
 });
 
@@ -112,7 +115,7 @@ test("Forgejo: every list read until an empty page, each issue's dependencies bo
     if (path.includes("/issues/2/blocks")) return [{ number: 1, repository: { full_name: "acme/web" } }];
     return [];
   };
-  const got = await readRoadmapItems({ members: ["forgejo:acme/web"], readerFor: () => forgejoRoadmapReader({ request }) });
+  const got = await readRoadmapItems({ members: ["forgejo:acme/web"], readerFor: () => forgejoRoadmapReader({ request , now }) });
   assert.deepEqual(got.items.map((i) => i.ref), ["forgejo:acme/web#1", "forgejo:acme/web#2", "forgejo:acme/web#5"]);
   assert.deepEqual(got.items[0].blockedBy, ["forgejo:acme/web#2"]);
   assert.deepEqual(got.items[1].blocks, ["forgejo:acme/web#1"]);
@@ -132,7 +135,7 @@ test("Azure DevOps: the project's open work items with their relations, the repo
     if (path.includes("/pullrequests")) return { value: [{ pullRequestId: 5, title: "pr", isDraft: true, createdBy: { uniqueName: "bot@x" } }] };
     throw status(404);
   };
-  const got = await readRoadmapItems({ members: ["azure:proj/web"], readerFor: () => azureRoadmapReader({ request }) });
+  const got = await readRoadmapItems({ members: ["azure:proj/web"], readerFor: () => azureRoadmapReader({ request , now }) });
   assert.deepEqual(got.items.map((i) => i.ref), ["azure:proj#77", "azure:proj#78", "azure:proj/web!5"]);
   assert.deepEqual(got.items[0].blockedBy, ["azure:proj#78"]);
   assert.equal(got.items[0].parent, "azure:proj#70");
@@ -140,7 +143,7 @@ test("Azure DevOps: the project's open work items with their relations, the repo
   assert.deepEqual(got.items[1].children, ["azure:proj#80"]);
   assert.equal(got.items[2].draft, true);
   assert.deepEqual(asked.map(([m, p]) => `${m} ${p}`), ["POST /proj/_apis/wit/wiql", "GET /proj/_apis/wit/workitems", "GET /proj/_apis/git/repositories/web/pullrequests"]);
-  const odd = await readRoadmapItems({ members: ["azure:just-one-part"], readerFor: () => azureRoadmapReader({ request }) });
+  const odd = await readRoadmapItems({ members: ["azure:just-one-part"], readerFor: () => azureRoadmapReader({ request , now }) });
   assert.deepEqual(odd.repos, [{ member: "azure:just-one-part", state: "unread", status: 404 }]);
 });
 
@@ -171,7 +174,7 @@ test("two Azure repositories of one project: the work items read once, each repo
     if (path.includes("/repositories/b/")) return { value: [{ pullRequestId: 20 }] };
     throw status(404);
   };
-  const got = await readRoadmapItems({ members: ["azure:proj/a", "azure:proj/b"], readerFor: () => azureRoadmapReader({ request }), maxItems: 6 });
+  const got = await readRoadmapItems({ members: ["azure:proj/a", "azure:proj/b"], readerFor: () => azureRoadmapReader({ request , now }), maxItems: 6 });
   assert.deepEqual(got.items.map((i) => i.ref), ["azure:proj#1", "azure:proj#2", "azure:proj#3", "azure:proj#4", "azure:proj/a!10", "azure:proj/b!20"]);
   assert.deepEqual(got.repos.map((r) => [r.member, r.count]), [["azure:proj/a", 5], ["azure:proj/b", 1]]);
   // More open work items than one batch keeps: cut, said so.
@@ -183,7 +186,7 @@ test("two Azure repositories of one project: the work items read once, each repo
 
 test("a link to the item's own repository in the forge's spelling carries the member's, and one failed link read leaves that issue's links unread", async () => {
   const gh = async () => ({ data: { data: { repository: { issues: { pageInfo: { hasNextPage: false }, nodes: [{ number: 1, blockedBy: { nodes: [{ number: 2, repository: { nameWithOwner: "acme/web" } }] } }, { number: 2 }] }, pullRequests: { pageInfo: { hasNextPage: false }, nodes: [] } } } } });
-  const got = await readRoadmapItems({ members: ["github:Acme/Web"], readerFor: () => githubRoadmapReader({ request: gh }) });
+  const got = await readRoadmapItems({ members: ["github:Acme/Web"], readerFor: () => githubRoadmapReader({ request: gh , now }) });
   assert.deepEqual(got.items.map((i) => i.ref), ["github:Acme/Web#1", "github:Acme/Web#2"]);
   assert.deepEqual(got.items[0].blockedBy, ["github:Acme/Web#2"], "one reference for the link and the item it names");
   // Forgejo with dependencies switched off answers 404 on one issue's read: that issue's links unread, the items kept.
@@ -195,15 +198,15 @@ test("a link to the item's own repository in the forge's spelling carries the me
     if (path.includes("/issues/2/blocks")) return { message: "not a list" };
     return [];
   };
-  const fj = await readRoadmapItems({ members: ["forgejo:acme/web"], readerFor: () => forgejoRoadmapReader({ request }) });
+  const fj = await readRoadmapItems({ members: ["forgejo:acme/web"], readerFor: () => forgejoRoadmapReader({ request , now }) });
   assert.deepEqual(fj.items.map((i) => [i.ref, i.blockedBy]), [["forgejo:acme/web#1", []], ["forgejo:acme/web#2", []]], "a failed read and a read of no list both leave the links unread");
   assert.equal(fj.repos[0].state, "read");
   assert.equal(fj.cut, true);
   // A reader factory that throws is a forge this host cannot read, never a thrown read; a member of three parts on
   // GitHub is no repository it can read.
-  const thrown = await readRoadmapItems({ members: ["github:a/b", "github:a/b/c"], readerFor: (kind) => { if (kind === "github") return githubRoadmapReader({ request: gh }); throw new Error("x"); } });
+  const thrown = await readRoadmapItems({ members: ["github:a/b", "github:a/b/c"], readerFor: (kind) => { if (kind === "github") return githubRoadmapReader({ request: gh , now }); throw new Error("x"); } });
   assert.deepEqual(thrown.repos.map((r) => r.state), ["read", "unread"]);
-  const factory = await readRoadmapItems({ members: ["gitlab:a/b"], readerFor: () => { throw new Error("no auth"); } });
+  const factory = await readRoadmapItems({ members: ["gitlab:a/b"], readerFor: () => { throw new Error("no auth"); } , now });
   assert.deepEqual(factory.repos, [{ member: "gitlab:a/b", state: "no-reader" }]);
 });
 
@@ -217,6 +220,6 @@ test("a pull request of pi-dispatch's own closes the issue its branch names, on 
     if (path.includes("/merge_requests?")) return path.includes("page=1") ? [{ iid: 3, title: "mr", source_branch: "pi/issue-12" }, { iid: 4, title: "other", source_branch: "feature/x" }] : [];
     return [];
   };
-  const got = await readRoadmapItems({ members: ["gitlab:acme/web"], readerFor: () => gitlabRoadmapReader({ request }) });
+  const got = await readRoadmapItems({ members: ["gitlab:acme/web"], readerFor: () => gitlabRoadmapReader({ request , now }) });
   assert.deepEqual(got.items.filter((i) => i.kind === "pr").map((i) => [i.ref, i.closes]), [["gitlab:acme/web!3", ["gitlab:acme/web#12"]], ["gitlab:acme/web!4", []]]);
 });

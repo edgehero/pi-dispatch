@@ -1,7 +1,7 @@
 {
   "card": "RoadmapGantt",
   "pr": 1254,
-  "words": "adaa954edc17effb86e1d776b27b8511283e218db67b5bc0172e57de4a63a607",
+  "words": "3f03650137dcef902565d17bcd6341ef7ac8bdde353f2bbdcea5764a1e181379",
   "elements": [
     {
       "el": "p-gantt-chart",
@@ -39,6 +39,41 @@
       "kind": "readme",
       "status": "illustrative",
       "reason": "cross-project rows are the fleet's timeline (/projects/timeline, ProjectsTimeline), where every project's roadmap is one row with arrows across projects"
+    },
+    {
+      "el": "What waits for a person is parked whatever asks it",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-roadmap-timeline",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapTimelineRows",
+      "holds": "waitSince",
+      "golden": [
+        "panels/roadmap-gantt.operator",
+        "project-roadmap-timeline.operator"
+      ],
+      "shows": [
+        "waits for you",
+        "(waiting since)"
+      ],
+      "reason": "a run parked, a resident's open question that names the item (an operator's load reads which item, `residentQuestionItems`) and the flow's `waitsFor` are each a parked bar from the day it began waiting, taking no Now slot; what is after it says \"after <ref> (waits for you)\", drawn in the browser"
+    },
+    {
+      "el": "Done (14 days), at the bottom",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-roadmap-timeline",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapDoneRows",
+      "golden": [
+        "panels/roadmap-gantt.operator",
+        "panels/roadmap-gantt.viewer",
+        "project-roadmap-timeline.operator",
+        "project-roadmap-timeline.viewer"
+      ],
+      "shows": [
+        "Done (14 days)",
+        "closed: not planned"
+      ],
+      "reason": "from the last read's facts (`INT-ROADMAP-STATE` `done`, each forge's closed lists, at most 50), a finished bar from where the roadmap first held the item, else its creation, to its close; the check and the cross are drawn in the browser, the table says the same in words"
     }
   ]
 }

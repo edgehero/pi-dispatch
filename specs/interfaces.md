@@ -2439,6 +2439,11 @@ refactor apart.
   choices, question and item), published by the lease holder behind the fence whenever the page changed, and once an
   hour while it stays the same (a record whose life ended under a block still on the page is asked again). Its answer
   reaches `/inbox` (`INT-STEER-INBOX-CONTRACT`, "A resident's answers").
+  **AMENDED 2026-12-07 (#1254, what waits for a person)**: while its question is open, a block's `item` that is an item
+  of a project's roadmap (its repository matched to a member ignoring case, an Azure work item by its project,
+  `refOfItem`) parks that item on the console's roadmap pages (`INT-ROADMAP-STATE`), for an operator alone: the console
+  reads the open questions' items with `residentQuestionItems` (one read of the store, at most `OPEN_QUESTIONS_MAX`
+  ids, an operator's load only), and the public view (`publicQuestion`) still names no item.
 
   Plus a tmpfs `/tmp` on a read-only root. No workspace, `/job`, `/session`, `/outbox`, overlay folder, run-record,
   jobs, sessions or logs directory: the models.json row is one file the worker wrote for this resident, never the
@@ -12500,6 +12505,26 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   issue its source branch names when the branch is pi-dispatch's own (`pi/issue-<n>`, a replica's `pi/issue-<n>-r<i>`;
   `closesOfBranch`), as GitHub's closing references are, so an issue whose run left an open pull request is worked on
   every forge.
+- **AMENDED 2026-12-07 (#1254, what was done)**: with a done reader per forge (`doneReaderFor`, the worker's own
+  credentials), each repository whose open items were read has its items closed since `ROADMAP_DONE_DAYS` (14) days
+  before read too, one bounded page of each list: GitHub, one GraphQL query (`DONE_QUERY`: `issues(states: CLOSED,
+  filterBy: { since })` with `createdAt`, `closedAt`, `stateReason`; `pullRequests(states: [MERGED, CLOSED])` with
+  `merged`, `mergedAt`), at most `ROADMAP_DONE_MAX` (50) of each; GitLab, `/issues?state=closed`,
+  `/merge_requests?state=merged` and `?state=closed` with `updated_after`, 50 each; Forgejo, `/issues?state=closed&
+  type=issues&since=` and `/pulls?state=closed&sort=recentupdate`, one page each; Azure DevOps, a WIQL query of the
+  project's work items in a closed state changed since `@today - 14` (read once per Azure project, as the open ones),
+  their `System.State`, `System.CreatedDate` and `Microsoft.VSTS.Common.ClosedDate` (else `StateChangeDate`, else
+  `ChangedDate`), and the repository's `completed` and `abandoned` pull requests, 50 each. No title, author or text is
+  asked for. A done item is `{ ref, member, kind, createdAt, closedAt, reason }`, `reason` one of
+  `ROADMAP_DONE_REASONS`: `completed` (GitHub `COMPLETED`; an Azure work item in any closed state but `Removed`), `merged` (a pull request merged, Azure's `completed`), `not-planned` (GitHub
+  `NOT_PLANNED` and `DUPLICATE`, a pull request closed unmerged or abandoned, an Azure work item `Removed`) and `closed`
+  (a GitLab or Forgejo issue, or a GitHub one with no reason). The answer gains `done`, the `ROADMAP_DONE_MAX` most
+  recently closed across the project (newest first, never an item the open read holds, never one closed before the
+  window or naming no close time or another reason) and `doneCut`, and each read repository's row its `done` state
+  (`read`, with `doneCut` at its reader's bound; `unread`; `no-reader`). A done read that fails leaves the open read as
+  it was: never `unread`, never `cut`. Done items count against no open bound (`ROADMAP_ITEMS_MAX` holds the open items
+  alone) and never reach a job (`INT-ROADMAP-CONTRACT`). Faked in `worker/test/roadmap-done.test.mjs`, not yet measured
+  against a live forge (#1274).
 
 ## INT-ROADMAP-CONTRACT
 
@@ -12542,6 +12567,23 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   for it (`why`, a drop's own reason) and `from`, the lane the item is in once the update is kept; an update that asks
   nothing clears the requests the last one left. A new item no lane holds joins Later where `add-later` applies alone,
   and stays on no lane where it does not, its request (if the update places it) from no lane.
+- **AMENDED 2026-12-07 (#1254, what waits for a person; the owner's ask of that day)**: the update may hold `waitsFor:
+  { ref: { who, since, why? } }`, what an item waits for: each `ref` one the update places on Now, Next or Later
+  (`unknown-ref` otherwise, a dropped item too), at most `ROADMAP_WAITS_MAX` (200, the item bound; `range`); `who`
+  `owner`, `person` (`ROADMAP_WAIT_WHO`) or the flow's own one-line label of at most `ROADMAP_WAIT_WHO_MAX` (40)
+  characters (`waitsFor.who` `missing` or `text`); `since` a `YYYY-MM-DD` day (`waitsFor.since` `missing` or `type`);
+  `why` optional, one line of at most 140 (`waitsFor.why` `text`); any other key `unknown-key`. Kept on the roadmap
+  (`INT-ROADMAP-STATE`) as `forecast` is, with one difference: an item the update places takes the update's wait or
+  none (a wait it no longer names is cleared), an item it leaves out keeps its wait, an item that leaves Now, Next and
+  Later or closes loses it; advise mode keeps the roadmap's waits and a person's apply takes the update's. A roadmap
+  holds `waitsFor` only while an item waits, so one with none keeps the id an earlier release gives it. The snapshot
+  always holds `waitsFor: { ref: { since } }`, the roadmap's waits on items it lists (never `who` or `why`, the flow's
+  own words, as its reasons stay out); its presence says the worker takes the key. **Mixed versions**: a worker of an
+  earlier release refuses an update holding `waitsFor` whole as `plan-invalid` (`plan`, `unknown-key`) and applies
+  nothing; the example flow writes waits only when its snapshot holds the key. `waitsFor` is the outbox file's and
+  Valkey's, so no `JOB_DATA_FIELD_VERSIONS`, `PROJECTS_FIELD_VERSIONS` or triggers row moves (UNCHANGED, checked).
+  What the job reads otherwise is unchanged: done items (`INT-ROADMAP-ITEMS`) never reach it, and the 128 KiB bound
+  holds.
 
 ## INT-ROADMAP-STATE
 
@@ -12575,8 +12617,9 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   `roadmap:<p>:drive:compared`, the newest 50 comparisons `{ at, jobId, started, would, same }`, one for each run a person
   started with the project's drive trigger on an issue, against the journal's last row before the job was queued.
   Neither starts a run.
-- **A roadmap**: `{ version: 1, project, lanes: { now, next, later, notPlanned }, why, forecast, dependsOn }`; its id is
-  the first 16 hex of the SHA-256 of its canonical JSON.
+- **A roadmap**: `{ version: 1, project, lanes: { now, next, later, notPlanned }, why, forecast, dependsOn, waitsFor? }`
+  (`waitsFor` AMENDED 2026-12-07, only while an item waits); its id is the first 16 hex of the SHA-256 of its canonical
+  JSON.
 - **A write**: the lock, then a row appended to `PI_LOGS_DIR/roadmaps/YYYY-MM.jsonl` (`0600`, its folder `0700`), then
   one Lua script that sets the roadmap and its id only if the stored id is the one the writer read (`stale`
   otherwise), and pushes the log row. A row that cannot be appended applies nothing.
@@ -12604,6 +12647,26 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   store's `current` answers it as the record's `placed` (null with no hash). `roadmap:<p>:edits:<hour>` counts the edits
   jobs and residents made in that hour, kept two hours. Writers `{ kind: "job", jobId }` and `{ kind: "resident", name }` join `person`
   and `roadmap-job`, and an edit's log row carries `edit: true` (`INT-ROADMAP-EDIT`).
+- **AMENDED 2026-12-07 (#1254, what waits for a person and what was done; the owner's question of that day)**: no key
+  is new. A roadmap may hold `waitsFor: { ref: { who, since, why? } }` (`INT-ROADMAP-CONTRACT`), present only while an
+  item waits; a person's move, a job's and a resident's edit copy it with the roadmap. `roadmap:<p>:items` gains, on each
+  item, `entered` (epoch ms: when a facts write first saw it on Now, Next or Later of the roadmap in force, carried from
+  the facts it replaces while the item stays open, null while no lane held it), `done` (`[{ ref, member, kind,
+  createdAt, closedAt, reason, entered }]`, the items closed in the `ROADMAP_DONE_DAYS` days before the read, the most
+  recently closed first, at most `ROADMAP_DONE_MAX`: the read's own, each with the `entered` its open item had, then the
+  last facts' of a repository whose done read did not answer, while still in the window), `doneCut`, and each
+  repository's `done` state (`roadmapFactsOf`). Every facts write reads the facts it replaces and the roadmap in force
+  (`keepRoadmapFacts`; one that fails is taken as none, so the facts are still kept). The facts are rewritten at each
+  read, so an older shape does not stay; a worker of an earlier release writes them without `entered` or `done`.
+- **What the console draws of them** (AMENDED 2026-12-07): an item is parked while a run of it is parked, a resident's
+  open question names it (an operator's load alone, `INT-RESIDENT-RUNTIME-CONTRACT`), or the roadmap says it waits;
+  with no forecast, such an item takes no Now slot and is drawn from the day it began waiting (`parkedAt`, the question's
+  ask, `since`; at most `ROADMAP_PAST_DAYS`, 28, back) to `ROADMAP_ESTIMATE_DAYS` after today, and an item after it says
+  "after <ref> (waits for you)". Whom a wait is for reads "you" (owner, person) or the flow's label for an operator, "a
+  person" for a viewer; its why is an operator's. The facts' `done` within 14 days of now are a Done (14 days) group of
+  finished bars and a folded Done lane: references, closed words and times, every role's, an agent token's too
+  (`agentRoadmap`: `done`, `entered`, a wait's `who` as `owner`, `person` or `other` and its `since`, never a label or
+  a why).
 
 ## INT-ROADMAP-EDIT
 
@@ -19775,3 +19838,4 @@ is said before a run draws it.
 | 2026-12-08 (#1254, the default view) | **`INT-ROADMAP-STATE` AMENDED**: `roadmap:<p>:view`, the Roadmap tab's default view (`lanes` or `timeline`, absent: lanes), set by `roadmap-view` (policy `unattended`, fleet chat tool `dispatch_roadmap_view`), its audit row first; an address that names a view still opens that one. |
 | 2026-12-07 (#1254, drive's real starts) | **`INT-ROADMAP-DRIVE` NEW**: the switch (`roadmap:<p>:drive:real`, `roadmap-drive:stop`) and its four actions, every check again before a start, the claim and the audit row first, the drive trigger's label job with `startedBy` and `roadmapDrive` at data version 18, the item's note, the pickup check (`roadmap-drive-off`) and the journal row's start. Lands with `CONST-TRIGGER-AUTHOR-GATE`'s roadmap drive exception. |
 | 2026-12-08 (#1254, drive merges via a grant) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.roadmapDrive` may sit beside `run.mayMerge` and `run.mergeGrant` (the owner's decision of 8 Dec): a run drive starts is its label trigger's run, and merging is the merge exceptions' alone. **`INT-ROADMAP-DRIVE` AMENDED**: the job carries the drive trigger's `mayMerge` and its policy digest as the receiver's label job does. |
+| 2026-12-07 (#1254, what waits for a person and what was done) | **`INT-ROADMAP-ITEMS` AMENDED**: a done reader per forge reads each repository's items closed in the last 14 days, one bounded page of each list (GitHub one GraphQL query, GitLab and Azure DevOps three requests, Forgejo two), at most 50 kept for the project, the most recently closed, with how each was closed (`ROADMAP_DONE_REASONS`: `completed`, `merged`, `not-planned`, `closed`); a failed done read never makes the open read unread or cut, and done items count against no open bound. **`INT-ROADMAP-CONTRACT` AMENDED**: the update's optional `waitsFor` (whom an item on Now, Next or Later waits for, since a day, why), judged, kept as a forecast is but cleared when the update places the item without one; the snapshot's `waitsFor` (since alone), whose presence says the worker takes the key; an earlier worker refuses an update holding it as `plan-invalid` (`plan`, `unknown-key`). **`INT-ROADMAP-STATE` AMENDED**: a roadmap's `waitsFor`, present only while an item waits (an id unchanged otherwise); the facts' `entered`, `done`, `doneCut` and each repository's `done`; what the console draws of them and who reads what. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: an open question's `item` parks that roadmap item, for an operator alone (`residentQuestionItems`). **UNCHANGED, checked**: `INT-PROJECTS-FILE-CONTRACT` and `PROJECTS_VERSION`, `JOB_DATA_FIELD_VERSIONS`, the triggers file and its versions, `INT-RUN-HISTORY-FILE-CONTRACT` (no new reason or field: a `waitsFor` that breaks a rule is `plan-invalid` with its field and rule), `INT-QUESTION-STATE-CONTRACT` (`publicQuestion` still names no item), the snapshot's 128 KiB bound and `ROADMAP_ITEMS_MAX`. **Code evidence**: worker/src/roadmap-items.mjs -> readRoadmapItems, ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_DONE_REASONS; worker/src/roadmap-items-github.mjs -> githubRoadmapDoneReader, DONE_QUERY; worker/src/roadmap-items-gitlab.mjs -> gitlabRoadmapDoneReader; worker/src/roadmap-items-forgejo.mjs -> forgejoRoadmapDoneReader; worker/src/roadmap-items-azure.mjs -> azureRoadmapDoneReader; worker/src/roadmap-collect.mjs -> roadmapFactsOf, keepRoadmapFacts; worker/src/roadmap-plan.mjs -> parseRoadmapPlan, applyRoadmapPlan, ROADMAP_WAIT_WHO, ROADMAP_WAITS_MAX; worker/src/roadmap-snapshot.mjs -> buildRoadmapSnapshot; admin/src/read-model.mjs -> residentQuestionItems; admin/src/console/roadmap-status.mjs -> itemStatuses, refOfItem, scheduleRoadmap, doneItems; admin/src/console/panels/roadmap.mjs -> roadmapTimelineRows, roadmapDoneRows, projectsTimeline; admin/src/agent-read.mjs -> agentRoadmap. |

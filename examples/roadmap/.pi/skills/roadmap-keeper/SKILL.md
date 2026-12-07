@@ -19,7 +19,9 @@ You change nothing on the forge, except the one pinned roadmap issue when you ar
    - `alone`: what applies without a person (`reorder`, `next-later`, `add-later`);
    - `items`: each open item in the roadmap's order, with `ref`, `kind`, `lane` and `position` (null when no lane holds
      it yet), `pinned` (a lane a person fixed, which you keep), `draft`, `updatedAt`, and its forge links (`blockedBy`,
-     `blocks`, `parent`, `children`, `closes`).
+     `blocks`, `parent`, `children`, `closes`);
+   - `waitsFor`: the items the roadmap says wait for a person, each with the day it began (`since`). When the snapshot
+     has no `waitsFor` at all, the worker is older and refuses an update that has one: leave it out of yours.
 2. Read each item's title and description from the forge with `ROADMAP_READ_TOKEN`, for example on GitHub
    (`github:acme/web#12` is issue or pull request 12 of `acme/web`):
 
@@ -50,6 +52,7 @@ You change nothing on the forge, except the one pinned roadmap issue when you ar
      "why": { "github:acme/web#15": "Exports come before the launch." },
      "forecast": { "github:acme/web#12": { "start": "2026-12-08", "days": 3 } },
      "dependsOn": { "github:acme/web#9": ["github:acme/web#15"] },
+     "waitsFor": { "github:acme/web#12": { "who": "owner", "since": "2026-12-03", "why": "Its pull request waits for the owner's review." } },
      "goalsProposal": null
    }
    ```
@@ -57,6 +60,10 @@ You change nothing on the forge, except the one pinned roadmap issue when you ar
    - Each ref once, and only refs from the snapshot. An item you leave out stays where it was.
    - Each reason is one line of at most 140 characters, in your own words: never copy an issue's text.
    - `forecast` and `dependsOn` are optional. `goalsProposal` is new goals you propose, which a person decides on.
+   - `waitsFor` is optional: each item in Now, Next or Later that cannot move until a person answers (a question to
+     the owner, a pull request waiting for his review), with `who` (`owner`, `person`, or a short name of at most 40
+     characters), `since` (the day it began waiting: keep the snapshot's day while it still waits) and a one line
+     `why`. Name every item that still waits, each update: an item you place without one no longer waits.
 5. Only when `ROADMAP_MIRROR_TOKEN` is set: keep a copy of the roadmap in one pinned issue. Use the issue the snapshot's
    `mirror` names; when it is null, open one titled "Roadmap" and pin it. Write the lanes as your update has them, each
    item with its reason, and nothing else: no labels, no milestones, no comments on other issues. Then add to your

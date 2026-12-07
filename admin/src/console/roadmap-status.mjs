@@ -7,15 +7,27 @@
  * held until a time or a condition (`held`, the wait gate's). Matched to the roadmap's references by the item's id-only
  * label (the run record's `targetFor`): a forge job's `owner/repo#12` is `github:owner/repo#12`, an Azure job's
  * `Project/repo#12` is the work item `azure:Project#12`. A held row names no forge, so it is matched to the project's
- * members by its repository. References and closed words only: never a title, a question or a reason.
+ * members by its repository. References and closed words only: never a title, a question or a reason. And, the owner's
+ * question of 7 Dec, a resident's open question whose block names the item (`parked` too), where an operator's load read
+ * which item it names; the flow's own word that an item waits is the roadmap's (`waitsFor`), merged by the page.
  *
- * WHEN, as a Gantt draws it (`scheduleRoadmap`): an item the flow forecast keeps its forecast. Every other item is
- * estimated, and drawn as one: Now's items start today, side by side; then Next's and Later's, in their order, each in
- * the first of the project's Now slots to come free, never before the items it depends on end (the flow's `dependsOn`
- * and the forge's own blocking links). An estimate is a picture of the order, never a promise.
+ * WHEN, as a Gantt draws it (`scheduleRoadmap`): an item the flow forecast keeps its forecast. An item that waits for a
+ * person keeps its own place too, from the day it began waiting. Every other item is estimated, and drawn as one: Now's
+ * items start today, side by side; then Next's and Later's, in their order, each in the first of the project's Now
+ * slots to come free, never before the items it depends on end (the flow's `dependsOn` and the forge's own blocking
+ * links). An estimate is a picture of the order, never a promise. What was done (`doneItems`) is the last read's facts.
  */
 
+import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_DONE_REASONS } from "@edgehero/pi-dispatch/roadmap-items";
+
 const DAY_MS = 86_400_000;
+export { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX };
+/**
+ * How far back a bar is drawn from, in days before today: a done item's, and one that waits for a person: twice the done
+ * window, so an item closed on its first day still shows two weeks of work. One that began earlier starts here on the
+ * chart; the table says its real start.
+ */
+export const ROADMAP_PAST_DAYS = 2 * ROADMAP_DONE_DAYS;
 /** How long an item with no forecast is drawn as taking, in days. */
 export const ROADMAP_ESTIMATE_DAYS = 3;
 /** The longest forecast drawn as one, in days: a stored forecast past it (or dated outside 2000 to 2100) is an estimate. */
@@ -49,13 +61,37 @@ function refOfHeld(target, members) {
   return kinds.length === 1 ? refOfTarget(kinds[0], target) : null;
 }
 
+/** A resident question block's item (`github:owner/repo#n`, as a page's table cell names one), parsed, or null. */
+const ITEM_RE = /^(github|gitlab|forgejo|azure):([A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+)#([1-9][0-9]{0,9})$/;
+
+/**
+ * The roadmap reference of the item a resident's question names (`github:owner/repo#n`), or null. Its repository takes a
+ * member's spelling where one matches ignoring case (as a forge's link to the item's own repository does,
+ * `INT-ROADMAP-ITEMS`), so `github:Acme/Web#12` finds the member `github:acme/web`'s item; then as a run's target is
+ * matched (`refOfTarget`): an Azure work item by its project.
+ */
+export function refOfItem(item, members = []) {
+  const m = ITEM_RE.exec(typeof item === "string" ? item : "");
+  if (!m) return null;
+  const member = (Array.isArray(members) ? members : []).find((label) => typeof label === "string" && label.toLowerCase() === `${m[1]}:${m[2]}`.toLowerCase());
+  const path = member ? member.slice(member.indexOf(":") + 1) : m[2];
+  return refOfTarget(m[1], `${path}#${m[3]}`);
+}
+
 /**
  * Each item's state now, as `Map<ref, { running, parked, held }>`: `running` the jobs queued or running for it
- * (`{ jobId }`), `parked` its runs waiting for a person (`{ by: "question" | "approval", action?, jobId }`), `held` its
- * requests waiting for a time or a condition (`{ until, jobId }`, `until` epoch ms or null). `members` the project's
- * member labels; `project` its id, so a held row another project's runs hold (the row names its project) is left out.
+ * (`{ jobId }`), `parked` its runs waiting for a person (`{ by: "question" | "approval", action?, jobId, since }`,
+ * `since` when it parked, epoch ms or null), `held` its requests waiting for a time or a condition (`{ until, jobId }`,
+ * `until` epoch ms or null). `members` the project's member labels; `project` its id, so a held row another project's
+ * runs hold (the row names its project) is left out.
+ *
+ * A resident's open question that names its item parks that item too (`{ by: "resident", resident, questionId, cue,
+ * cueWords, jobId: null, since }`, `cueWords` the cue's fixed words, `since` when it was asked): `residentItems` the
+ * question ids' items, `{ id: item }`, which only an operator's load reads (the item is the resident's own words,
+ * `residentQuestionItems`); without it no resident's question marks anything. Its row in the snapshot is there while
+ * the question is open (`readParkedRuns`), so an answered, withdrawn or expired one parks nothing.
  */
-export function itemStatuses(snapshot, members = [], project = null) {
+export function itemStatuses(snapshot, members = [], project = null, residentItems = null) {
   const out = new Map();
   const at = (ref) => {
     if (!out.has(ref)) out.set(ref, { running: [], parked: [], held: [] });
@@ -66,11 +102,20 @@ export function itemStatuses(snapshot, members = [], project = null) {
     const ref = refOfTarget(a?.kind, a?.target);
     if (ref) at(ref).running.push({ jobId: typeof a.jobId === "string" ? a.jobId : null });
   }
+  const asked = residentItems !== null && typeof residentItems === "object" ? residentItems : null;
   for (const p of Array.isArray(snapshot?.parked) ? snapshot.parked : []) {
     if (p?.answered === true) continue;
+    if (typeof p?.resident === "string") {
+      const id = p.question?.id;
+      if (asked === null || p.question?.state !== "open" || typeof id !== "string" || !Object.hasOwn(asked, id)) continue;
+      const ref = refOfItem(asked[id], labels);
+      if (ref) at(ref).parked.push({ by: "resident", resident: p.resident, questionId: id, cue: typeof p.question.cue === "string" ? p.question.cue : null, cueWords: typeof p.question.cueWords === "string" ? p.question.cueWords : null, jobId: null, since: Number.isFinite(p.parkedAt) ? p.parkedAt : null });
+      continue;
+    }
     const ref = refOfTarget(p?.kind, p?.target);
     if (!ref) continue;
-    at(ref).parked.push(p.reason === "awaiting-approval" ? { by: "approval", action: typeof p.approval?.action === "string" ? p.approval.action : null, jobId: p.jobId ?? null } : { by: "question", jobId: p.jobId ?? null });
+    const since = Number.isFinite(p.parkedAt) ? p.parkedAt : null;
+    at(ref).parked.push(p.reason === "awaiting-approval" ? { by: "approval", action: typeof p.approval?.action === "string" ? p.approval.action : null, jobId: p.jobId ?? null, since } : { by: "question", jobId: p.jobId ?? null, since });
   }
   for (const h of Array.isArray(snapshot?.held?.rows) ? snapshot.held.rows : []) {
     if (typeof project === "string" && typeof h?.project === "string" && h.project !== project) continue;
@@ -90,9 +135,13 @@ export function statusWordOf(status) {
 }
 
 /**
- * The bars of a Gantt: `[{ ref, lane, start, end, estimated, after }]` for every item on Now, Next and Later. `items` the
- * lanes' items in order (`{ ref, lane, forecast, after }`, `after` the references it depends on), `now` today's start in
- * epoch ms, `slots` the project's Now limit (how many items are worked side by side).
+ * The bars of a Gantt: `[{ ref, lane, start, end, estimated, after, waiting? }]` for every item on Now, Next and Later.
+ * `items` the lanes' items in order (`{ ref, lane, forecast, after, waitSince? }`, `after` the references it depends on),
+ * `now` today's start in epoch ms, `slots` the project's Now limit (how many items are worked side by side).
+ *
+ * An item that waits for a person (`waitSince`, when it began to: a parked run, a resident's question, the flow's
+ * `waitsFor`) and has no forecast is no Now slot's to start: it is drawn from when it began waiting (held to
+ * `ROADMAP_PAST_DAYS` back) to `ROADMAP_ESTIMATE_DAYS` after today, `waiting`, and what depends on it starts after that.
  */
 export function scheduleRoadmap(items, { now, slots = 2 } = {}) {
   const today = Math.floor(now / DAY_MS) * DAY_MS;
@@ -109,6 +158,15 @@ export function scheduleRoadmap(items, { now, slots = 2 } = {}) {
     if (!Number.isFinite(start) || start < FORECAST_FROM || start > FORECAST_TO || !Number.isSafeInteger(f.days) || f.days <= 0 || f.days > ROADMAP_FORECAST_DAYS_MAX) continue;
     ends.set(item.ref, start + f.days * DAY_MS);
     bars.set(item.ref, { ref: item.ref, lane: item.lane, start, end: start + f.days * DAY_MS, estimated: false, after: afterOf(item) });
+  }
+  // What waits for a person keeps its own place too: from when it began waiting, to the estimate after today.
+  const floor = today - ROADMAP_PAST_DAYS * DAY_MS;
+  for (const item of list) {
+    if (bars.has(item.ref) || !Number.isFinite(item.waitSince)) continue;
+    const start = Math.max(floor, Math.min(Math.floor(item.waitSince / DAY_MS) * DAY_MS, today));
+    const end = today + ROADMAP_ESTIMATE_DAYS * DAY_MS;
+    ends.set(item.ref, end);
+    bars.set(item.ref, { ref: item.ref, lane: item.lane, start, end, estimated: true, after: afterOf(item), waiting: true });
   }
   // Every other item in lane order, but never before what it depends on: the first whose dependencies all have an end
   // goes next; a cycle (which the judge refuses in a flow's update, but a forge's links may hold) falls back to lane order.
@@ -143,4 +201,27 @@ export function scheduleRoadmap(items, { now, slots = 2 } = {}) {
     bars.set(item.ref, { ref: item.ref, lane: item.lane, start, end, estimated: true, after });
   }
   return list.map((item) => bars.get(item.ref));
+}
+
+/**
+ * What was done, from the last read's facts (`INT-ROADMAP-STATE` `done`): each item closed in the `ROADMAP_DONE_DAYS`
+ * days before `now`, the most recently closed first, at most `ROADMAP_DONE_MAX`, as `{ ref, member, kind, reason,
+ * closedAt, began, from, start, capped }`. `began` is where the roadmap first held the item (`from: "lane"`, the facts'
+ * `entered`), else its creation on the forge (`"created"`), else its close (`"closed"`); never after its close. `start`
+ * is `began` held to the chart's window (`ROADMAP_PAST_DAYS` before today), `capped` when it was. References,
+ * closed words and times alone: what a viewer and an agent read too.
+ */
+export function doneItems(facts, { now } = {}) {
+  const list = facts && !facts.corrupt && Array.isArray(facts.done) ? facts.done : [];
+  const since = now - ROADMAP_DONE_DAYS * DAY_MS;
+  const floor = Math.floor(now / DAY_MS) * DAY_MS - ROADMAP_PAST_DAYS * DAY_MS;
+  const seen = new Set();
+  const out = [];
+  for (const d of list) {
+    if (typeof d?.ref !== "string" || seen.has(d.ref) || !Number.isFinite(d.closedAt) || d.closedAt < since || d.closedAt > now + DAY_MS) continue;
+    seen.add(d.ref);
+    const [began, from] = Number.isFinite(d.entered) && d.entered <= d.closedAt ? [d.entered, "lane"] : Number.isFinite(d.createdAt) && d.createdAt <= d.closedAt ? [d.createdAt, "created"] : [d.closedAt, "closed"];
+    out.push({ ref: d.ref, member: typeof d.member === "string" ? d.member : null, kind: d.kind === "pr" ? "pr" : "issue", reason: ROADMAP_DONE_REASONS.includes(d.reason) ? d.reason : "closed", closedAt: d.closedAt, began, from, start: Math.max(began, floor), capped: began < floor });
+  }
+  return out.sort((a, b) => b.closedAt - a.closedAt).slice(0, ROADMAP_DONE_MAX);
 }

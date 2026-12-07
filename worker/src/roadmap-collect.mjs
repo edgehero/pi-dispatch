@@ -22,6 +22,7 @@ import { ROADMAP_PLAN_MAX_BYTES, applyRoadmapPlan, mirrorReported, parseRoadmapP
 import { driveCandidate, servedMembersOf } from "./roadmap-drive.mjs";
 import { personsNow } from "./roadmap-store.mjs";
 import { ROADMAP_UPDATE_REASONS } from "./run-history.mjs";
+import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_DONE_REASONS } from "./roadmap-items.mjs";
 
 export const ROADMAP_FILE = "roadmap.json";
 /** Every reason a refusal may carry: the run record's own list, so the two never drift. */
@@ -37,32 +38,74 @@ export function readIsIncomplete(read) {
  * What `roadmap:<p>:items` keeps of a read (`INT-ROADMAP-STATE`): when, whether it was cut, each repository's state, and
  * each item's facts. No title, no author and no text, as the snapshot holds none: the Roadmap page marks an item closed,
  * blocked or a draft by them, and a person's change is judged against them (`itemsToJudge`, as the collector's is).
+ *
+ * Two facts carry over from the facts it replaces (`previous`), so the Timeline can say where a finished item began:
+ *   - `entered`, per open item: when the facts first saw it on Now, Next or Later of `roadmap` (the roadmap in force),
+ *     epoch ms, kept from the last facts while the item stays open; null while no lane has held it. A facts write comes
+ *     at least every half hour while the roadmap is on (the cadence's poll), so it is the lane entry to within that;
+ *   - `done`, what was closed in the last `ROADMAP_DONE_DAYS` days (`{ ref, member, kind, createdAt, closedAt, reason,
+ *     entered }`, the most recently closed first, at most `ROADMAP_DONE_MAX`): the read's own done items, each with the
+ *     `entered` its open item had, and the last facts' done items of a repository whose done read did not answer this
+ *     time, while they are still in the window. A repository read again says for itself what is done.
  */
-export function roadmapFactsOf(read, at) {
+export function roadmapFactsOf(read, at, { previous = null, roadmap = null } = {}) {
 	const links = (list) => (Array.isArray(list) ? list.filter((ref) => typeof ref === "string") : []);
+	const prior = previous && !previous.corrupt && Array.isArray(previous.items) ? previous : null;
+	const enteredBefore = new Map((prior?.items ?? []).filter((i) => Number.isFinite(i?.entered)).map((i) => [i.ref, i.entered]));
+	const onLanes = new Set(["now", "next", "later"].flatMap((lane) => (Array.isArray(roadmap?.lanes?.[lane]) ? roadmap.lanes[lane] : [])));
+	const items = (Array.isArray(read?.items) ? read.items : []).map((i) => ({
+		ref: i.ref,
+		member: typeof i.member === "string" ? i.member : null,
+		kind: i.kind,
+		draft: i.draft === true,
+		updatedAt: Number.isFinite(i.updatedAt) ? i.updatedAt : null,
+		blockedBy: links(i.blockedBy),
+		blocks: links(i.blocks),
+		parent: typeof i.parent === "string" ? i.parent : null,
+		children: links(i.children),
+		closes: links(i.closes),
+		entered: enteredBefore.get(i.ref) ?? (onLanes.has(i.ref) ? at : null),
+	}));
 	return {
 		at: new Date(at).toISOString(),
 		cut: read?.cut === true,
-		repos: (read?.repos ?? []).map((r) => ({ member: r.member, state: r.state, ...(r.cut === true && { cut: true }) })),
-		items: (Array.isArray(read?.items) ? read.items : []).map((i) => ({
-			ref: i.ref,
-			member: typeof i.member === "string" ? i.member : null,
-			kind: i.kind,
-			draft: i.draft === true,
-			updatedAt: Number.isFinite(i.updatedAt) ? i.updatedAt : null,
-			blockedBy: links(i.blockedBy),
-			blocks: links(i.blocks),
-			parent: typeof i.parent === "string" ? i.parent : null,
-			children: links(i.children),
-			closes: links(i.closes),
-		})),
+		repos: (read?.repos ?? []).map((r) => ({ member: r.member, state: r.state, ...(r.cut === true && { cut: true }), ...(typeof r.done === "string" && { done: r.done }), ...(r.doneCut === true && { doneCut: true }) })),
+		items,
+		done: doneOf(read, at, prior, enteredBefore, new Set(items.map((i) => i.ref))),
+		...(read?.doneCut === true && { doneCut: true }),
 	};
 }
 
-/** Keep a read's facts for the Roadmap page; a store that does not answer leaves the last ones, and says so in the log. */
-export async function keepRoadmapFacts(store, project, read, at, log = () => {}) {
+/** The facts' `done` (`roadmapFactsOf`): this read's, then the last facts' of a repository not read again, in the window. */
+function doneOf(read, at, prior, enteredBefore, open) {
+	const since = at - ROADMAP_DONE_DAYS * 86_400_000;
+	const readNow = new Set((read?.repos ?? []).filter((r) => r.done === "read").map((r) => r.member));
+	const before = new Map((Array.isArray(prior?.done) ? prior.done : []).filter((d) => typeof d?.ref === "string").map((d) => [d.ref, d]));
+	const entry = (d, entered) => ({ ref: d.ref, member: typeof d.member === "string" ? d.member : null, kind: d.kind === "pr" ? "pr" : "issue", createdAt: Number.isFinite(d.createdAt) ? d.createdAt : null, closedAt: d.closedAt, reason: ROADMAP_DONE_REASONS.includes(d.reason) ? d.reason : "closed", entered: Number.isFinite(entered) ? entered : null });
+	const out = new Map();
+	for (const d of Array.isArray(read?.done) ? read.done : []) {
+		if (typeof d?.ref !== "string" || !Number.isFinite(d.closedAt) || d.closedAt < since || open.has(d.ref) || out.has(d.ref)) continue;
+		out.set(d.ref, entry(d, enteredBefore.get(d.ref) ?? before.get(d.ref)?.entered));
+	}
+	for (const d of before.values()) {
+		if (out.has(d.ref) || open.has(d.ref) || readNow.has(d.member) || !Number.isFinite(d.closedAt) || d.closedAt < since) continue;
+		out.set(d.ref, entry(d, d.entered));
+	}
+	return [...out.values()].sort((a, b) => b.closedAt - a.closedAt).slice(0, ROADMAP_DONE_MAX);
+}
+
+/**
+ * Keep a read's facts for the Roadmap page; a store that does not answer leaves the last ones, and says so in the log.
+ * `previous` (the facts it replaces) and `roadmap` (the roadmap in force) where the caller already read them, else read
+ * here: a read that fails is taken as none, so the facts are still kept, with no carried `entered` or `done`.
+ */
+export async function keepRoadmapFacts(store, project, read, at, log = () => {}, { previous, roadmap } = {}) {
 	try {
-		await store.setItems(project, roadmapFactsOf(read, at));
+		const [prior, current] = await Promise.all([
+			previous !== undefined ? previous : Promise.resolve().then(() => store.items(project)).catch(() => null),
+			roadmap !== undefined ? roadmap : Promise.resolve().then(() => store.current(project)).then((c) => (c && !c.corrupt ? c.roadmap ?? null : null)).catch(() => null),
+		]);
+		await store.setItems(project, roadmapFactsOf(read, at, { previous: prior, roadmap: current }));
 	} catch (error) {
 		log("roadmap_facts_unwritten", { project, code: typeof error?.code === "string" ? error.code : "error" });
 	}
@@ -158,8 +201,8 @@ export function makeCollectRoadmap({ store, projects = () => [], readItems, chec
 			mirror = mirrorReported(text, { current, pins });
 			const notItems = new Set([mirrorRef, mirror?.ref].filter((ref) => typeof ref === "string"));
 			const raw = await readItems(entry.members);
-			const read = { ...raw, items: (Array.isArray(raw?.items) ? raw.items : []).filter((i) => !notItems.has(i.ref)) };
-			await keepRoadmapFacts(store, project, read, at, log);
+			const read = { ...raw, items: (Array.isArray(raw?.items) ? raw.items : []).filter((i) => !notItems.has(i.ref)), ...(Array.isArray(raw?.done) && { done: raw.done.filter((i) => !notItems.has(i.ref)) }) };
+			await keepRoadmapFacts(store, project, read, at, log, { roadmap: current });
 			const items = itemsToJudge(read, current);
 			const parsed = parseRoadmapPlan(text, { project, items, current, pins });
 			if (!parsed.ok) return await done("refused", parsed.reason, { field: parsed.field, rule: parsed.rule });

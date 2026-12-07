@@ -11335,7 +11335,10 @@ since every value in it is the console's and the person's.
   unpins, applies and keeps as is as a person does, at once, and what it puts in Now counts for drive. LANDED (what
   holds an item, and the Gantt, AMENDED 2026-12-08): each item says whether it is being worked, parked (on a question or
   an approval) or held, and what it depends on and blocks; the Timeline draws every item as a bar with its dependencies
-  as arrows; and every project's roadmap is on one timeline.
+  as arrows; and every project's roadmap is on one timeline. LANDED (what waits for a person and what was done,
+  AMENDED 2026-12-07, the owner's question of that day, "why can't I see what is parked and what is already done in the
+  gantt timeline?"): an item a resident's open question names is parked, for an operator; the flow's update may say what
+  an item waits for; and what the project closed in the last 14 days is on the Timeline and the lanes.
   LANDED (drive's real starts, AMENDED 2026-12-07, with `CONST-TRIGGER-AUTHOR-GATE`'s roadmap drive exception): a
   person switches them on once the shadow record meets its bar, and drive starts the drive trigger's job for the item
   it would start, every check held again before each start. The rest
@@ -11383,6 +11386,22 @@ since every value in it is the console's and the person's.
   violation, over a table of the same. `/projects/timeline` puts every project's roadmap on one such timeline, a row
   per project, with arrows across projects. A project's Roadmap tab opens in its default view, Lanes or the Gantt,
   which a person or an operator's agent sets at once (`roadmap-view`); an address that names a view wins.
+- **Acceptance (what waits for a person and what was done, AMENDED 2026-12-07)**: an open question on a resident's
+  living page whose block names an item of a project's roadmap marks that item parked on the lanes, the project's
+  Overview and both Timelines, in the cue's own words, with the way to answer it on Parked and to read it on the
+  resident's page, while the question is open and no longer once it is answered, withdrawn or expired; only an
+  operator's load reads which item a question names, so a viewer's page and an agent token's read never mark one. A
+  roadmap update may say what each item on Now, Next or Later waits for (whom for, since a day, why), refused as
+  `plan-invalid` when it breaks a rule, kept as a forecast is but cleared when an update places the item without one;
+  a worker of an earlier release refuses such an update whole, and the job's snapshot says by its `waitsFor` that this
+  one takes it. An item that waits for a person and has no forecast is drawn as parked from the day it began waiting,
+  takes no Now slot, and what depends on it says "after <ref> (waits for you)", never "starts when a Now slot frees";
+  whom for and why are an operator's to read, "a person" a viewer's. The Timeline holds a Done (14 days) group at the
+  bottom, and the lanes a folded Done: each item of the project closed in the 14 days before now, at most 50, the most
+  recently closed first, a finished bar from where the roadmap first held it (else when it was opened, at most 28 days
+  back) to its close, muted with a done mark, a not-planned close told apart from a completed one and a merged pull
+  request done; gone 14 days after it closed. The closed items come from one bounded page of each forge list a read,
+  never an item at a time, and never reach the roadmap's job or count against its 200 open items.
 - **Acceptance (agents edit)**: an agent token or the fleet chat moves an item (Now included), pins or unpins it, and
   applies or keeps as is what waits, each applied at once and judged as a person's change is, recorded with the agent
   as its writer; an item an agent put in Now is shown as the agent's and counts for drive as a person's does; the
@@ -12015,3 +12034,4 @@ since every value in it is the console's and the person's.
 | 2026-11-25 (#1072, receipts) | **`REQ-ADMIN-VIA-PI-EXTENSION` AMENDED**: every write that lands appends its receipt, a command's and a panel key's too; incomplete tracking is reported for an agent alone. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, (h) Audit, by a dated passage: a write's receipt for every role, and a verified intent with no outcome row after it reads "outcome unknown" from its role's first receipt on, as before it, and failed as failed. UNCHANGED, checked: `REQ-OPERATOR-CONSOLE-ACTIONS` (the actions and their answers). |
 | 2026-12-06 (#1254) | NEW **`REQ-ROADMAPS`**: a roadmap per project kept by a flow and judged by the host; the owner's six decisions; the modes off, advise, keep and drive; this part's acceptance; three constitution entries UNCHANGED, checked. |
 | 2026-12-06 (#1259, width) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the widths the top bar is read at: 1059, 1060, 1178, 1179 and 1180 in place of 1058, 1059, 1060 and 1180, for the navigation's break at 1180 px. |
+| 2026-12-07 (#1254, what waits for a person and what was done) | **`REQ-ROADMAPS` AMENDED**: its status and a new acceptance: a resident's open question that names an item parks it for an operator; the flow's update may say what an item waits for (`waitsFor`), an earlier worker refusing it whole; what waits is drawn parked from the day it began, taking no Now slot, and what is after it says so; the Timeline's Done (14 days) group and the lanes' Done, bounded at 50, a not-planned close told apart. The owner's question of 7 Dec. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (a resident's item, a wait's label and its why stay an operator's; what was done is references, closed words and times), `REQ-RESIDENT-SERVICES` (a question's words and its answering are as they were). |
