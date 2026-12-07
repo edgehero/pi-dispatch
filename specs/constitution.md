@@ -993,6 +993,48 @@ passing, on the record — issue #80.)
   ordinary forge-job authority and no merge permission. An unlisted closer still needs resolved write
   access. A listed actor needs no collaborator lookup for that listener; another matching listener or
   ordinary close rule may still need one.
+  **Roadmap drive exception (#1254), PROPOSED for the owner's read, not in force:** a project's roadmap in drive mode
+  may start, for one issue in that project's Now, the job of the one label trigger of the reviewed triggers file that
+  opts in to that project by name (`run.roadmapDrive: { project }`), as that trigger's label applied to the issue would.
+  It starts no other job, on no other item, and merges nothing. Every start traces back to a person:
+  - **The target is a person's.** Drive starts only an item a person put in Now or pinned there. Others may change
+    the roadmap: the flow orders it within its limits, and any job of the project and its residents may move items,
+    Now included (`INT-ROADMAP-EDIT`, the owner's decision of 7 Dec). But the store records, under each write's lock,
+    who put each item of Now there (`placed`), and an item a flow, a job or a resident put there is never started until
+    a person pins it to Now. A flow's move into Now is a request a person applies, which makes the item the person's.
+  - **The flow and its limits are the reviewed file's.** The job is the drive trigger's: its flow, model, limits,
+    secrets and venue, as its label would start it, one run for one item. Drive cannot name another trigger or change a
+    field, and the drive trigger cannot sit beside `run.command`, `run.mergeGrant`, `run.mayMerge` or `run.replicas`.
+  - **The switch is a person's.** Real starts are switched on per project by a person (`roadmap-drive-on`, policy
+    person, audited), and only once drive's shadow record meets its bar: of the last ten starts people made with the
+    drive trigger, nine were the one drive would have started. Anyone, an agent's token included, may switch them off
+    or stop every project's drive at once (`roadmap-drive:stop`); only a person resumes. The fleet's kill switch stops
+    them too.
+  - **Checked again before every start**, never cached: the project's mode is still drive; real starts are still on and
+    nothing stopped them; the trigger is still in the live file, still a label trigger opting in to this project, with
+    no merge grant beside it; the item is open in a whole read of the forge, in Now of the roadmap just kept, an issue,
+    in a repository the trigger serves, and still a person's in Now (put there or pinned there by a person); no job for
+    it is queued or running, no question is parked on it, and no open pull request closes it; and Now holds fewer items
+    being worked than its limit. Any check that fails, or cannot be
+    read, starts nothing.
+  - **Spend is checked before spending.** The job passes every pickup gate a labelled job passes (the budgets, the
+    allocation, pause windows, the kill switch, the cost cap, private endpoints) before any reserve or container.
+  - **Provenance and audit.** The job and its run record carry `startedBy: "roadmap-drive"`, the project and the
+    roadmap id it was started from, and the item gets a note that pi-dispatch's roadmap drive started the run; it is
+    never presented as a person's label. Each start is appended to the roadmap's audit file before the job is queued: a
+    start that cannot be recorded does not happen.
+  - **Once.** One start per item per time it enters Now: a claim is set before the job is queued, and cleared only when
+    the item leaves Now.
+  - **Counterexamples, each refused.** Self-widening: the flow writes no mode, switch, trigger, limit or `alone` (those
+    are projects.json's and the triggers file's, both a person's), and an update that names one is refused as an
+    unknown key. Target switching: an issue's text that asks to be started, or names another item, is data
+    (`CONST-ISSUE-TEXT-IS-DATA`): a job it steers may move references among the lanes, but an item it puts in Now is
+    the job's, never a person's, and is not started; a pull request, a closed item, an item the read did not see and an
+    item in a repository the trigger does not serve are never started. Replay: an update made on an older
+    roadmap is refused (`plan-stale`), a second start of one entry finds its claim, and a job id derived from the
+    project, the item and its entry into Now is queued once.
+  Dispatchers gain nothing from this exception: `OQ-057` stays open for them. `CONST-MERGE-NEVER-AUTOMATIC` is
+  UNCHANGED, checked: drive starts runs and merges nothing.
   **GitHub**: an allowlisted label, a comment from `author_association ∈ {OWNER, MEMBER, COLLABORATOR}`,
   or a `pull_request` event whose approval gate is satisfied. For a `pull_request`, three arms, and
   **which field each reads is part of the constraint, not an implementation detail**: **labeling**
@@ -1867,6 +1909,7 @@ passing, on the record — issue #80.)
 
 | Date | Change |
 |---|---|
+| 2026-12-07 (#1254, drive, PROPOSED) | **`CONST-TRIGGER-AUTHOR-GATE`**: NEW "Roadmap drive exception" clause, PROPOSED for the owner's read and not in force: a project's roadmap in drive mode may start its opted-in label trigger's job for one issue a person put in Now or pinned there (an item a job, a resident or the flow put there is never started), with the person's say-so traced at each step (the target, the trigger, the switch), checks before every start, spend gates, provenance, audit, once per entry, and the counterexamples. |
 | 2026-12-05 (#1231, Azure DevOps) | **`CONST-MERGE-NEVER-AUTOMATIC` AMENDED**, its Acceptance: a fourth exempt file, `worker/src/merge-gate-azure.mjs`, built and unreachable while Azure DevOps grants are refused merge mode at load (#1253). |
 | 2026-12-05 (#1231, GitLab) | **`CONST-MERGE-NEVER-AUTOMATIC` AMENDED**, its Acceptance: a third exempt file, `worker/src/merge-gate-gitlab.mjs`, built and unreachable while GitLab grants are refused merge mode at load (#1250). |
 | 2026-12-05 (#1231, Forgejo) | **`CONST-MERGE-NEVER-AUTOMATIC` AMENDED**, its "Delegated merge exception (#834)": a Forgejo trigger may hold a grant too, with Forgejo's host-only merge identity (`FORGEJO_MERGE_TOKEN`); its Acceptance names one exempt file per forge, `worker/src/merge-gate-forgejo.mjs` beside GitHub's. **`CONST-TOKEN-SCOPED-PER-JOB` UNCHANGED, checked**: Forgejo's merge token is the worker's, never a container's. |
