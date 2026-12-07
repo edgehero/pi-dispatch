@@ -23356,7 +23356,8 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   pages folder (`pins.json`), so its moves are one more (`roadmap.json`). Both go through one applier, judged as a
   person's move is (open items only, pins and drops hold, the project's limits hold), so neither can do what a person
   could not. What keeps drive safe is not who may edit but who put an item in Now: the store records it under the
-  write's lock (`placed`), and drive starts only an item a person put in Now or pinned there. An edit can order the
+  write's lock, in its own hash (`roadmap:<p>:placed`) so a writer of an earlier release can only leave an item without
+  a placer, never make one a person's, and drive starts only an item a person put in Now or pinned there. An edit can order the
   roadmap and fill Now, and still never start a run. `CONST-ISSUE-TEXT-IS-DATA` UNCHANGED, checked: a job steered by
   issue text can move references among lanes it was shown, and nothing it moves becomes a start or a merge.
 ## Revision History

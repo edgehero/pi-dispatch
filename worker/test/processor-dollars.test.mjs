@@ -756,3 +756,19 @@ test("the running ledger updates a pickup without mutating snapshots or another 
 	assert.equal(running.list()[0].holdMicros, 0);
 	running.remove(second);
 });
+
+test("a zero-rated forge job of a roadmap project keeps its roadmap_move arming under the cap of 0 (#1254)", async () => {
+	const { tempDir } = await import("./helpers/temp-dir.mjs");
+	const jobDir = tempDir("pi-zero-roadmap-");
+	let ran = null;
+	const { deps: d } = deps({
+		modelEndpoints: snapshot,
+		pickupProject: "web",
+		prepareWorkspace: async () => ({ workspaceDir: "/w", jobDir }),
+		roadmapEditOf: async () => ({ version: 1, project: "web", lanes: { now: [], next: [], later: [] }, pins: {}, nowLimit: 2, movesPerUpdate: 3, own: "github:acme/web" }),
+		runContainer: async ({ job }) => ((ran = job), { code: 0, aborted: false, exitLineCode: 0, tokens: COMPLETE_TOKENS, usage: LEDGER }),
+	});
+	const r = await runJob({ ...localJob, kind: "github", repo: "acme/web", folder: undefined, task: undefined }, d);
+	assert.equal(r.outcome, "completed");
+	assert.deepEqual([ran.maxCostMicros, ran.roadmapEdit], [0, true]);
+});

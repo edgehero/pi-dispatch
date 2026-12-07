@@ -9,8 +9,9 @@
  * `RESIDENT_ROADMAP_MAX_BYTES` in all, each item an open item's full reference as the roadmap spells it, each lane now,
  * next or later. The worker reads it on each pages pass (within a minute), behind the lease, and applies it through the
  * one applier jobs use (roadmap-edit.mjs, its writer `{ kind: "resident", name }`) each time its content changes: the
- * same file read again asks nothing. After a worker restart the file is read as new and judged again; a move that already
- * holds is `unchanged`.
+ * same file read again asks nothing, on this worker or another after a restart or a lease move (the last settled ask's
+ * digest is kept in Valkey, `resident:roadmap:<name>`). Removing the file forgets it; an ask the hour's bound or the
+ * mode turned away (`limited`, `advise`, `off`) is asked again on the next pass.
  *
  * THE ANSWER: `{ "version": 1, "at", "project", "lanes": { now, next, later }, "pins", "nowLimit", "movesPerUpdate",
  * "outcome"?, "results"? }`, `outcome` and `results` the last ask's (roadmap-edit.mjs's closed words), or `{ "version": 1,
@@ -79,14 +80,34 @@ function writeAnswer(dir, body, fs) {
 	fs.renameSync(temp, join(dir, RESIDENT_ROADMAP_FILE));
 }
 
+/** Where a resident's last settled ask is kept, so a restart or another lease holder never applies it again. */
+export const residentRoadmapKey = (name) => `resident:roadmap:${name}`;
+/** The outcomes an ask settles with; any other (`limited`, `advise`, `off`, a fault) is asked again on the next pass. */
+export const RESIDENT_ROADMAP_SETTLED = Object.freeze(["applied", "unchanged", "refused"]);
+
 /**
  * The sync the supervisor asks on each pages pass, for an entry with a project: `sync({ name, project, file, inbox, held })`,
  * `file` the reader's answer. `applyRoadmapEdit` roadmap-edit.mjs's applier, `readLanes(project)` where the roadmap stands
- * (`roadmapLanesOf`, null where its roadmap takes no edits). Answers what it did. Never throws.
+ * (`roadmapLanesOf`, null where its roadmap takes no edits), `redis` where the last settled ask is kept (`get`, `set`,
+ * `del`). An ask is applied once per content: the digest of the last settled one is kept in Valkey, read when this worker
+ * has not read it yet, and removed when the file goes, so the same content written again later asks again. Answers what
+ * it did. Never throws.
  */
-export function makeResidentRoadmapSync({ applyRoadmapEdit, readLanes = async () => null, now = () => Date.now(), fs = nodeFs, log = () => {} } = {}) {
-	const applied = new Map(); // name -> { project, digest, outcome, results }
+export function makeResidentRoadmapSync({ applyRoadmapEdit, readLanes = async () => null, redis, now = () => Date.now(), fs = nodeFs, log = () => {} } = {}) {
+	const settled = new Map(); // name -> { project, digest, outcome, results } | null (read: none kept)
 	const said = new Map();
+	const parse = (text) => {
+		try {
+			const v = JSON.parse(text);
+			return v && typeof v === "object" && typeof v.digest === "string" ? v : null;
+		} catch {
+			return null;
+		}
+	};
+	const settledOf = async (name) => {
+		if (!settled.has(name)) settled.set(name, typeof redis?.get === "function" ? parse(await redis.get(residentRoadmapKey(name))) : null);
+		return settled.get(name);
+	};
 	return {
 		async sync({ name, project, file, inbox = null, held = () => true }) {
 			try {
@@ -109,19 +130,29 @@ export function makeResidentRoadmapSync({ applyRoadmapEdit, readLanes = async ()
 					answer({ version: RESIDENT_ROADMAP_VERSION, refused: file.refused });
 					return { refused: file.refused };
 				}
-				let last = applied.get(name) ?? null;
-				if (last !== null && last.project !== project) last = null;
-				if (!file.absent && last?.digest !== file.digest) {
-					if (!held()) return { skipped: true };
-					const edit = await applyRoadmapEdit({ project, moves: file.moves, writer: { kind: "resident", name } });
-					last = { project, digest: file.digest, outcome: edit?.outcome ?? "unreadable", results: Array.isArray(edit?.results) ? edit.results : [] };
-					// A fault or a full lock is asked again on the next pass; every other answer stands until the file changes.
-					if (["unreadable", "busy", "stale"].includes(last.outcome)) applied.delete(name);
-					else applied.set(name, last);
+				let last = await settledOf(name);
+				if (file.absent) {
+					// The file went: what it asked is forgotten, so the same ask written again is a new one.
+					if (last !== null && held()) {
+						await redis?.del?.(residentRoadmapKey(name));
+						settled.set(name, null);
+					}
+					last = null;
+				} else {
+					if (last !== null && last.project !== project) last = null;
+					if (last?.digest !== file.digest) {
+						if (!held()) return { skipped: true };
+						const edit = await applyRoadmapEdit({ project, moves: file.moves, writer: { kind: "resident", name } });
+						last = { project, digest: file.digest, outcome: edit?.outcome ?? "unreadable", results: Array.isArray(edit?.results) ? edit.results : [] };
+						if (RESIDENT_ROADMAP_SETTLED.includes(last.outcome) && held()) {
+							await redis?.set?.(residentRoadmapKey(name), JSON.stringify(last));
+							settled.set(name, last);
+						}
+					}
 				}
 				const lanes = await Promise.resolve(readLanes(project)).catch(() => null);
 				const { version: _v, own: _o, project: _p, ...where } = lanes ?? {};
-				answer({ version: RESIDENT_ROADMAP_VERSION, project, ...(lanes ? where : { lanes: null }), ...(last && !file.absent ? { outcome: last.outcome, results: last.results } : {}) });
+				answer({ version: RESIDENT_ROADMAP_VERSION, project, ...(lanes ? where : { lanes: null }), ...(last ? { outcome: last.outcome, results: last.results } : {}) });
 				return { outcome: last?.outcome ?? null };
 			} catch (error) {
 				log("resident_roadmap_failed", { name, code: codeOf(error) });
@@ -129,7 +160,7 @@ export function makeResidentRoadmapSync({ applyRoadmapEdit, readLanes = async ()
 			}
 		},
 		forget(name) {
-			applied.delete(name);
+			settled.delete(name);
 			said.delete(name);
 		},
 	};

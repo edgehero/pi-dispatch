@@ -394,3 +394,28 @@ test("mergeSession maps only the live file's {resumed:false, reason:\"absent\"}:
 		assert.equal(r.session.reason, session.reason, session.reason);
 	}
 });
+
+test("roadmap_move is offered only where its calls can be read, and the moves come back on the result (#1254)", { skip }, async () => {
+	const logs = [];
+	const job = { ...JOB, roadmapEdit: true };
+	const prepared = { workspace: "/w", jobDir: "/host/jobs/j1", live: { hostDir: "/host/jobs/j1/session" } };
+	const opener = ({ job: j }) => ({ start() {}, finish: async () => {}, roadmapMoves: () => (j?.roadmapEdit === true ? [{ item: "#2", lane: "now" }] : null) });
+	const run = (opts, p = prepared, j = job) => {
+		const rec = {};
+		return rc.makeRunContainer({ image: "pi-job:x", hostEnv: HOST, log: (e, f) => logs.push([e, f]), spawnFn: fakeSpawn(rec), ...opts })({ job: j, prepared: p, name: "n", signal: new AbortController().signal, jobId: "r1" }).then((result) => ({ result, env: containerEnvOf(rec.args, rec.opts) }));
+	};
+	const armed = await run({ openLiveTranscript: opener });
+	assert.equal(armed.env.PI_ROADMAP_EDIT, "1");
+	assert.deepEqual(armed.result.roadmapMoves, [{ item: "#2", lane: "now" }]);
+	const unread = await run({});
+	assert.equal(unread.env.PI_ROADMAP_EDIT, undefined, "no reader: never offered");
+	assert.equal(unread.result.roadmapMoves, undefined);
+	assert.deepEqual(logs.filter(([e]) => e === "roadmap_edit_skipped").map(([, f]) => f.reason), ["no-reader"]);
+	logs.length = 0;
+	const unstaged = await run({ openLiveTranscript: opener }, { workspace: "/w", jobDir: "/j" });
+	assert.equal(unstaged.env.PI_ROADMAP_EDIT, undefined, "no file to tail and none could be staged");
+	assert.deepEqual(logs.filter(([e]) => e === "roadmap_edit_skipped").map(([, f]) => f.reason), ["no-transcript"]);
+	const plain = await run({ openLiveTranscript: opener }, prepared, JOB);
+	assert.equal(plain.env.PI_ROADMAP_EDIT, undefined, "an unarmed job");
+	assert.equal(plain.result.roadmapMoves, undefined);
+});

@@ -166,17 +166,24 @@ export function ownPrefixOf(data) {
 /**
  * The moves a job asked with `roadmap_move` this run, off its transcript, as the live transcript's opener hands each
  * parsed line (live-transcript.mjs): a call whose result is no error, in the order asked, at most
- * `ROADMAP_EDIT_MOVES_MAX`. An earlier run's lines (`prior`) and a rewrite's replay are left out. Forgeable as progress
- * is (`/session` is the job's to write), and that is no gap: whatever the job writes there is the job's own ask, judged
- * as any edit is. `{ consume, reset, moves }`. Never throws.
+ * `ROADMAP_EDIT_MOVES_MAX`. An earlier run's lines (`prior`) and a rewrite's replay are left out, except on a durable
+ * run's recovered attempt (`since`, when the run was first queued): its staged transcript holds the lost attempt's lines
+ * as `prior`, and a line stamped at or after `since` is this run's own. Forgeable as progress is (`/session` is the job's
+ * to write), and that is no gap: whatever the job writes there is the job's own ask, judged as any edit is.
+ * `{ consume, reset, moves }`. Never throws.
  */
-export function makeRoadmapMoves() {
+export function makeRoadmapMoves({ since = null } = {}) {
 	const open = new Map();
 	const moves = [];
+	const stampOf = (parsed) => {
+		const at = Date.parse(parsed?.timestamp ?? "");
+		return Number.isFinite(at) ? at : Number.isFinite(parsed?.message?.timestamp) ? parsed.message.timestamp : NaN;
+	};
 	return {
 		consume(parsed, _ts, flags = {}) {
 			try {
-				if (flags?.prior === true || flags?.replay === true || parsed?.type !== "message") return;
+				if (flags?.replay === true || parsed?.type !== "message") return;
+				if (flags?.prior === true && !(Number.isFinite(since) && stampOf(parsed) >= since)) return;
 				const message = parsed.message ?? {};
 				if (message.role === "assistant") {
 					for (const part of Array.isArray(message.content) ? message.content : []) {

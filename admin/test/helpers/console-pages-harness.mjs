@@ -171,9 +171,12 @@ async function seedRoadmap(redis, logsDir, NOW_MS) {
   await store.write("billing", { roadmap: moved, expectedId: kept.id, writer: { kind: "person", by: "alice" }, row: { outcome: "applied", kind: "person-move", ref: gh(44), from: "next", to: "later" }, now: at(30) });
   await store.pin("billing", gh(38), "next", { by: "alice", now: at(29) });
   // Issue #1254, edits by jobs: a job of the project put an item into Now; the page marks it, and drive passes it over.
-  const placed = { ...moved, lanes: { ...moved.lanes, now: [gh(41), gh(52)], later: [gh(44), "gitlab:acme/billing-ui!12"] } };
+  // #41 came into Now by a person's applied request, as the judge requires (the seed writes it in the flow's update).
+  const { roadmapKeys } = await import("../../../worker/src/roadmap-store.mjs");
+  await redis.hset(roadmapKeys("billing").placed, gh(41), "person");
+  const placed = { ...moved, lanes: { ...moved.lanes, now: [gh(41), gh(44)], later: [gh(52), "gitlab:acme/billing-ui!12"] } };
   const current = await store.current("billing");
-  await store.write("billing", { roadmap: placed, expectedId: current.id, writer: { kind: "job", jobId: "gh-5d1a2b" }, row: { outcome: "applied", edit: true, applied: 1, clamped: false, requests: 0, changes: [{ ref: gh(52), from: "later", to: "now", kind: "into-now", outcome: "applied" }] }, now: at(20) });
+  await store.write("billing", { roadmap: placed, expectedId: current.id, writer: { kind: "job", jobId: "gh-5d1a2b" }, row: { outcome: "applied", edit: true, applied: 1, clamped: false, requests: 0, changes: [{ ref: gh(44), from: "later", to: "now", kind: "into-now", outcome: "applied" }] }, now: at(20) });
   await store.setProposal("billing", { basis: kept.id, roadmap: null, requests: [{ kind: "into-now", ref: gl(7), from: "next", to: "now", why: "the checkout form the release waits on" }, { kind: "goals", text: "Ship invoicing v2 before the October close.\nKeep the public API stable.\nRetire the legacy CSV export." }], changes: [], at: new Date(at(90)).toISOString(), jobId: "local-3c9e1d" });
   await store.setLast("billing", { at: new Date(at(90)).toISOString(), outcome: "applied", reason: null, jobId: "local-3c9e1d", keptAt: new Date(at(90)).toISOString(), mirror: { ref: gh(60), outcome: "failed" } });
   const item = (ref, extra = {}) => ({ ref, member: ref.startsWith("gitlab:") ? "gitlab:acme/billing-ui" : "github:acme/billing", kind: ref.includes("!") ? "pr" : "issue", draft: false, updatedAt: at(120), blockedBy: [], blocks: [], parent: null, children: [], closes: [], ...extra });

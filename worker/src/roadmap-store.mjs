@@ -3,8 +3,11 @@
  * owner's decision, 6 Dec); the pinned forge issue the flow writes is a mirror of it.
  *
  * Keys, per project id `<p>`:
- *   - `roadmap:<p>`          the roadmap, JSON `{ id, roadmap, at, writer, placed }`, `placed` who put each item of its
- *                            Now there (`placedAfter`: a person, the roadmap's job, a job or a resident);
+ *   - `roadmap:<p>`          the roadmap, JSON `{ id, roadmap, at, writer }`;
+ *   - `roadmap:<p>:placed`   a hash of reference to who put that item of Now there (`placedAfter`: a person, the
+ *                            roadmap's job, a job or a resident), and `_v` while the hash is kept. Its own key, written
+ *                            in the compare and set's script: a writer of an earlier release leaves it alone, so an item
+ *                            it moves into Now has no placer (not a person's), never every item a person's;
  *   - `roadmap:<p>:id`       its id alone, what a write compares and sets in one script;
  *   - `roadmap:<p>:proposal` the last plan not applied whole (advise mode's update, or keep mode's requests), JSON
  *                            `{ basis, roadmap, changes, requests, at, jobId }`, until a person applies or replaces it;
@@ -78,9 +81,12 @@ export const ROADMAP_LOG_MAX = 50;
 /** How long one write may hold the lock. */
 export const ROADMAP_LOCK_MS = 10_000;
 
-export const roadmapKeys = (p) => ({ roadmap: `roadmap:${p}`, id: `roadmap:${p}:id`, proposal: `roadmap:${p}:proposal`, pins: `roadmap:${p}:pins`, last: `roadmap:${p}:last`, log: `roadmap:${p}:log`, items: `roadmap:${p}:items`, lock: `roadmap-lock:${p}` });
+export const roadmapKeys = (p) => ({ roadmap: `roadmap:${p}`, id: `roadmap:${p}:id`, proposal: `roadmap:${p}:proposal`, pins: `roadmap:${p}:pins`, last: `roadmap:${p}:last`, log: `roadmap:${p}:log`, items: `roadmap:${p}:items`, placed: `roadmap:${p}:placed`, lock: `roadmap-lock:${p}` });
 
-/** KEYS: id, roadmap, log. ARGV: expected id ("" for none), new id, roadmap JSON, log row, log max. */
+/**
+ * KEYS: id, roadmap, log, placed. ARGV: expected id ("" for none), new id, roadmap JSON, log row, log max, then the
+ * placed hash's field and value pairs (`_v` first).
+ */
 const CAS_SCRIPT = `
 local current = redis.call('GET', KEYS[1])
 if (current or '') ~= ARGV[1] then return 0 end
@@ -88,7 +94,16 @@ redis.call('SET', KEYS[1], ARGV[2])
 redis.call('SET', KEYS[2], ARGV[3])
 redis.call('LPUSH', KEYS[3], ARGV[4])
 redis.call('LTRIM', KEYS[3], 0, tonumber(ARGV[5]) - 1)
+redis.call('DEL', KEYS[4])
+redis.call('HSET', KEYS[4], unpack(ARGV, 6))
 return 1`;
+
+/** The placed hash as `placedAfter` reads it: `{ ref: placer }`, or null where it was never kept (`_v` absent). */
+function placedOfHash(hash) {
+	if (!hash || typeof hash !== "object" || hash._v === undefined) return null;
+	const { _v, ...placed } = hash;
+	return placed;
+}
 
 const RELEASE_IF_MINE = `if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0`;
 
@@ -131,11 +146,14 @@ export function makeRoadmapStore({ redis, audit, host = "worker", token = random
 			log("roadmap_lock_release_failed", { code: typeof error?.code === "string" ? error.code : "error" });
 		}
 	}
+	async function readCurrent(p) {
+		const [raw, hash] = await Promise.all([redis.get(roadmapKeys(p).roadmap), redis.hgetall(roadmapKeys(p).placed)]);
+		const record = parse(raw);
+		return record && !record.corrupt ? { ...record, placed: placedOfHash(hash) } : record;
+	}
 	return {
-		/** `{ id, roadmap, at, writer, placed }`, null, or `{ corrupt: true }`. */
-		async current(p) {
-			return parse(await redis.get(roadmapKeys(p).roadmap));
-		},
+		/** `{ id, roadmap, at, writer, placed }` (`placed` from its own hash, null where never kept), null, or `{ corrupt: true }`. */
+		current: readCurrent,
 		async proposal(p) {
 			return parse(await redis.get(roadmapKeys(p).proposal));
 		},
@@ -162,11 +180,12 @@ export function makeRoadmapStore({ redis, audit, host = "worker", token = random
 			try {
 				const id = roadmapId(roadmap);
 				const at = new Date(now).toISOString();
-				const previous = parse(await redis.get(roadmapKeys(p).roadmap));
+				const previous = await readCurrent(p);
 				const placed = placedAfter(previous && previous.id === (expectedId ?? null) ? previous : null, roadmap, writer?.kind, touched);
 				const full = { at, project: p, id, from: expectedId ?? null, writer, ...row };
 				audit.append(full);
-				const won = Number(await redis.eval(CAS_SCRIPT, 3, roadmapKeys(p).id, roadmapKeys(p).roadmap, roadmapKeys(p).log, expectedId ?? "", id, JSON.stringify({ id, roadmap, at, writer, placed }), JSON.stringify(full), String(ROADMAP_LOG_MAX))) === 1;
+				const pairs = ["_v", "1", ...Object.entries(placed).flat()];
+				const won = Number(await redis.eval(CAS_SCRIPT, 4, roadmapKeys(p).id, roadmapKeys(p).roadmap, roadmapKeys(p).log, roadmapKeys(p).placed, expectedId ?? "", id, JSON.stringify({ id, roadmap, at, writer }), JSON.stringify(full), String(ROADMAP_LOG_MAX), ...pairs)) === 1;
 				if (won) return { outcome: "applied", id };
 				// The row above said what was about to apply; this one says it did not, as an allocation's `apply-failed`.
 				try {
