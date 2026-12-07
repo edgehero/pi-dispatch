@@ -91,3 +91,35 @@ test("the Roadmap tab opens in the project's default view, and an address that n
   assert.doesNotMatch(await render("id=web", "timeline"), /data-action="roadmap-view"/, "the default offers nothing");
   assert.match(await render("id=web", "lanes"), /href="\/projects\/web\/roadmap\?view=timeline"/, "the switch names its view, so a default never hides the other");
 });
+
+test("the code check's cases: Azure pull requests, an ambiguous or another project's held row, a forecast out of bounds, a cycle beside its dependant", async () => {
+  const { itemStatuses, refOfTarget, scheduleRoadmap } = await import("../src/console/roadmap-status.mjs");
+  assert.equal(refOfTarget("azure", "Proj/repo!5"), "azure:Proj/repo!5", "an Azure pull request keeps its repository");
+  const held = (rows, members, project) => [...itemStatuses({ held: { rows } }, members, project).keys()];
+  assert.deepEqual(held([{ target: "acme/web#3", after: NOW }], ["github:acme/web", "forgejo:acme/web"]), [], "two forges share the path: neither is guessed");
+  assert.deepEqual(held([{ target: "acme/web#3", after: NOW, project: "other" }], ["github:acme/web"], "web"), [], "another project's held row");
+  assert.deepEqual(held([{ target: "acme/web#3", after: NOW, project: "web" }], ["github:acme/web"], "web"), ["github:acme/web#3"]);
+  const day = 86_400_000;
+  const [huge] = scheduleRoadmap([{ ref: R(1), lane: "now", forecast: { start: "2026-01-01", days: 100_000_000 } }], { now: NOW, slots: 2 });
+  assert.equal(huge.estimated, true, "a forecast past its bound is drawn as an estimate, never a date past the calendar");
+  assert.ok(Number.isFinite(new Date(huge.end).getTime()));
+  // A after C; B and C after each other. C (on the cycle) goes first, so A never starts before C ends.
+  const bars = scheduleRoadmap([{ ref: R(1), lane: "now", after: [R(3)] }, { ref: R(2), lane: "next", after: [R(3)] }, { ref: R(3), lane: "next", after: [R(2)] }], { now: NOW, slots: 2 });
+  const of = (ref) => bars.find((b) => b.ref === ref);
+  assert.ok(of(R(1)).start >= of(R(3)).end, `A ${of(R(1)).start} after C ${of(R(3)).end}`);
+  void day;
+});
+
+test("the fleet's timeline: a bar per project for an item two projects hold, an unread or corrupt roadmap named, no snapshot never an empty fleet, and the Projects tabs", async () => {
+  const { parsePageQuery: q, renderPage: render } = await import("../src/console/pages.mjs");
+  const projects = [{ id: "a", members: ["azure:Proj/web"], roadmap: { mode: "keep", nowLimit: 2 } }, { id: "b", members: ["azure:Proj/api"], roadmap: { mode: "keep", nowLimit: 2 } }, { id: "c", members: ["github:acme/c"], roadmap: { mode: "keep" } }];
+  const kept = (p) => ({ current: { id: "0123456789abcdef", at: "2026-10-08T10:00:00.000Z", roadmap: { version: 1, project: p, lanes: { now: ["azure:Proj#77"], next: [], later: [], notPlanned: [] }, why: {}, forecast: {}, dependsOn: {} } }, proposal: null, pins: {}, last: null, log: [], facts: null });
+  const page = async (roadmaps, snapshot = { projects: { projects }, triggers: { triggers: [] }, parked: [] }) => String((await render("projects-timeline", { query: q("projects-timeline", new URLSearchParams("")).query, session: { name: "ops", role: "operator" }, data: { now: NOW, snapshot, roadmaps }, readOnly: false, theme: null, maxStreams: 4 })).html);
+  const html = await page({ rows: [{ project: "a", read: kept("a") }, { project: "b", read: kept("b") }, { project: "c", read: { current: { corrupt: true }, proposal: null, pins: {}, last: null, log: [], facts: null } }], more: 2 });
+  const seed = JSON.parse(decodeURIComponent(/data-roadmap-seed="([^"]+)"/.exec(html)[1]));
+  assert.deepEqual(seed.rows.map((r) => r.id), ["a azure:Proj#77", "b azure:Proj#77"], "one bar per project, each its own id");
+  assert.match(html, /c: the roadmap could not be read/);
+  assert.match(html, /2 more projects with a roadmap are not drawn/);
+  assert.match(html, /aria-label="[^"]*"[^>]*>[\s\S]{0,400}All projects[\s\S]{0,300}Timeline/, "the Projects section's tabs");
+  assert.match(await page({ unreadable: "snapshot" }, null), /The roadmaps could not be read/);
+});

@@ -77,7 +77,7 @@ import { TIMELINE_ROWS, TIMELINE_ZOOMS } from "./timeline.mjs";
 import { auditAbout, auditChain, auditFilter } from "./panels/audit.mjs";
 import { AUDIT_PARAMS, auditQueryString, parseAuditQuery, readAuditView } from "./audit-view.mjs";
 import { SPEND_PANELS, SPEND_LAYOUTS, spendControls, spendTabs, spendTabsRow, spendDescription } from "./panels/spend.mjs";
-import { automationTabs, fleetSectionTabs, projectTabs, settingsTabs } from "./panels/section-tabs.mjs";
+import { automationTabs, fleetSectionTabs, projectTabs, projectsSectionTabs, settingsTabs } from "./panels/section-tabs.mjs";
 import { projectsList, projectsStuck, projectWaiting, projectSettingsSummary } from "./panels/projects.mjs";
 import { nowByProject, parkedRoadmap, projectGoals, projectNow, projectsTimeline, roadmapChanges, roadmapDrive, roadmapGoals, roadmapLanes, roadmapSettings, roadmapState, roadmapTimeline, roadmapWaiting } from "./panels/roadmap.mjs";
 import { automationAll, automationHeld, automationKinds } from "./panels/automation.mjs";
@@ -257,6 +257,7 @@ function tabRowOf(name, view) {
   if (["secrets", "connections", "devices", "audit", "updates"].includes(name)) return settingsTabs(view);
   if (["automation", "watch", "watch-board", "dispatchers", "starters", "starter"].includes(name)) return automationTabs(view);
   if (["project", "project-home", "project-runs", "project-roadmap"].includes(name)) return projectTabs(view);
+  if (["projects", "projects-timeline"].includes(name)) return projectsSectionTabs(view);
   return null;
 }
 
@@ -1450,7 +1451,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     }
     if (reads.includes("roadmaps")) {
       const ids = (Array.isArray(data.snapshot?.projects?.projects) ? data.snapshot.projects.projects : []).filter((p) => p.roadmap && p.roadmap.mode !== "off").map((p) => p.id);
-      data.roadmaps = ids.length > 0 ? await askedOr(() => deps.roadmap.readAll(ids), { unreadable: "timeout" }) : { rows: [] };
+      // No snapshot, no projects file read: the roadmaps are unread, never an empty fleet.
+      data.roadmaps = !data.snapshot ? { unreadable: "snapshot" } : ids.length > 0 ? await askedOr(() => deps.roadmap.readAll(ids), { unreadable: "timeout" }) : { rows: [] };
     }
     if (reads.includes("roadmapWaiting")) {
       const ids = (Array.isArray(data.snapshot?.projects?.projects) ? data.snapshot.projects.projects : []).filter((p) => p.roadmap && p.roadmap.mode !== "off").map((p) => p.id);

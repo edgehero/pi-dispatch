@@ -434,7 +434,10 @@ export function mountRoadmapTimeline({ panel }) {
   const groups = new DataSet(projectGroups !== null ? projectGroups.map((g, order) => ({ id: g.id, order, label: g.label ?? g.id })) : lanes.map((lane, order) => ({ id: lane, order })));
   const groupOf = (r) => (projectGroups !== null ? r.group : r.lane);
   const STATES = { parked: "parked", held: "held", running: "being worked" };
-  const items = new DataSet(rows.map((r) => ({ id: r.ref, group: groupOf(r), start: r.start, end: r.end, row: r, className: ["rm-bar", r.pinned ? "rm-bar--pinned" : "", r.closed ? "rm-bar--closed" : "", r.after?.length ? "rm-bar--after" : "", r.estimated ? "rm-bar--estimated" : "", Object.hasOwn(STATES, r.status) ? `rm-bar--${r.status}` : "", r.blocked ? "rm-bar--blocked" : ""].filter(Boolean).join(" ") })));
+  // A bar's id: the fleet's timeline names it by its project too, since two projects may hold one item (an Azure work
+  // item belongs to its Azure project, whichever repository read it).
+  const idOf = (r) => (projectGroups !== null && typeof r.id === "string" ? r.id : r.ref);
+  const items = new DataSet(rows.map((r) => ({ id: idOf(r), group: groupOf(r), start: r.start, end: r.end, row: r, className: ["rm-bar", r.pinned ? "rm-bar--pinned" : "", r.closed ? "rm-bar--closed" : "", r.after?.length ? "rm-bar--after" : "", r.estimated ? "rm-bar--estimated" : "", Object.hasOwn(STATES, r.status) ? `rm-bar--${r.status}` : "", r.blocked ? "rm-bar--blocked" : ""].filter(Boolean).join(" ") })));
   const now = Number.isFinite(seed.now) ? seed.now : Date.now();
   const first = Math.min(now, ...rows.map((r) => r.start)) - 2 * DAY, last = Math.max(now, ...rows.map((r) => r.end)) + 2 * DAY;
   app.hidden = false;
@@ -459,8 +462,9 @@ export function mountRoadmapTimeline({ panel }) {
   chart.addCustomTime(now, "today");
   // What depends on what, as arrows from an item to each item that waits on it (timeline-arrows). No arrow carries a
   // title, since the add-on writes one as markup; the table beside the chart names every dependency as text.
-  const known = new Set(rows.map((r) => r.ref));
-  const links = rows.flatMap((r) => (Array.isArray(r.after) ? r.after : []).filter((a) => known.has(a)).map((a, n) => ({ id: `${a}>${r.ref}#${n}`, id_item_1: a, id_item_2: r.ref })));
+  // Each dependency's bar: in the item's own row first, else the first row that holds it (across projects).
+  const barOf = (ref, group) => rows.find((x) => x.ref === ref && groupOf(x) === group) ?? rows.find((x) => x.ref === ref) ?? null;
+  const links = rows.flatMap((r) => (Array.isArray(r.after) ? r.after : []).map((a) => barOf(a, groupOf(r))).filter(Boolean).map((from, n) => ({ id: `${idOf(from)}>${idOf(r)}#${n}`, id_item_1: idOf(from), id_item_2: idOf(r) })));
   const arrows = links.length > 0 ? new Arrow(chart, links, { color: getComputedStyle(host).getPropertyValue("--ink-muted").trim() || "currentColor", strokeWidth: 1.5, followRelationships: true }) : null;
   if (status) status.hidden = true;
   return { destroy: () => chart.destroy(), arrows };
