@@ -13,7 +13,7 @@ import { parseTriggers } from "../src/triggers.mjs";
 const R = (n) => `github:acme/web#${n}`;
 const parse = (entry) => parseTriggers(JSON.stringify({ triggers: [entry] }), "t.json");
 
-test("only a label trigger opts in to a project's drive, never beside a command or a merge grant", () => {
+test("only a label trigger opts in to a project's drive, never beside a command or a fan-out, and it may permit merging", () => {
 	const label = { on: { type: "label", any: ["go"] }, run: { kind: "github", flow: "fix", roadmapDrive: { project: "web" } } };
 	assert.deepEqual(parse(label)[0].run.roadmapDrive, { project: "web" });
 	assert.deepEqual(driveTriggersOf(parse(label), "web").map((d) => d.index), [0]);
@@ -25,10 +25,10 @@ test("only a label trigger opts in to a project's drive, never beside a command 
 		[{ ...label, run: { ...label.run, roadmapDrive: { project: "web", more: 1 } } }, /must be \{ "project": "<id>" \}/],
 		[{ ...label, run: { ...label.run, roadmapDrive: { project: "Web!" } } }, /must be a project id/],
 		[{ ...label, run: { ...label.run, flow: undefined, command: "fix" } }, /beside run.command/],
-		[{ ...label, run: { ...label.run, mergeGrant: { paths: ["docs/**"], maxFiles: 10, maxLines: 300, from: ["label"] } } }, /beside run.mergeGrant or run.mayMerge/],
-		[{ ...label, run: { ...label.run, mayMerge: true } }, /beside run.mergeGrant or run.mayMerge/],
 		[{ ...label, run: { ...label.run, replicas: 3 } }, /beside run.replicas/],
 	]) assert.throws(() => parse(entry), why);
+	// Merging is the merge exceptions' alone (the owner, 8 Dec): a drive trigger may permit it, as any label trigger may.
+	assert.equal(parseTriggers(JSON.stringify({ version: 17, triggers: [{ ...label, run: { ...label.run, mayMerge: true } }] }), "t.json")[0].run.mayMerge, true);
 });
 
 test("what drive would start: the first issue in Now that nothing works on, in a repository a drive trigger serves, while Now has room", () => {

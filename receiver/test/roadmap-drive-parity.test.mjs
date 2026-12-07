@@ -19,9 +19,11 @@ const parsed = parseTriggers(JSON.stringify({ version: 17, triggers: [{ on: { ty
 
 test("every field the receiver's label rule carries is one drive carries, but those drive refuses or that are no job field", () => {
 	const rule = groupTriggers(parsed).github.label[0];
-	const notJobFields = new Set(["index", "predicate", "repository", "command", "mayMerge", "mayMergePolicy", "replicas"]);
+	const notJobFields = new Set(["index", "predicate", "repository", "command", "replicas"]);
+	const merging = groupTriggers(parseTriggers(JSON.stringify({ version: 17, triggers: [{ on: { type: "label", any: ["go"] }, run: { ...RUN, mayMerge: true } }] }), "/t.json")).github.label[0];
+	assert.deepEqual(Object.keys(merging).filter((k) => !notJobFields.has(k) && !DRIVE_RUN_FIELDS.includes(k)), ["mayMerge", "mayMergePolicy"], "the merge permission, which drive adds as the receiver does (driveRunFields)");
 	const ruleFields = Object.keys(rule).filter((k) => !notJobFields.has(k));
-	assert.deepEqual(ruleFields.filter((k) => !DRIVE_RUN_FIELDS.includes(k)), [], "a run field the receiver carries and drive does not");
+	assert.deepEqual(ruleFields.filter((k) => !DRIVE_RUN_FIELDS.includes(k) && k !== "mayMerge" && k !== "mayMergePolicy"), [], "a run field the receiver carries and drive does not");
 });
 
 test("the job drive queues for an issue is the job this receiver queues for that issue's label, but for its provenance", () => {
@@ -34,4 +36,13 @@ test("the job drive queues for an issue is the job this receiver queues for that
 	assert.deepEqual(driven, receiver);
 	assert.deepEqual([rTrigger.event, rTrigger.matched.index, rTrigger.matched.type], [dTrigger.event, dTrigger.matched.index, dTrigger.matched.type]);
 	assert.deepEqual([startedBy, roadmapDrive], ["roadmap-drive", { project: "web", roadmap: "0123456789abcdef" }]);
+});
+
+test("a drive trigger may permit merging: drive's job carries the same mayMerge and policy digest the receiver's label job does (the owner, 8 Dec)", () => {
+	const merging = parseTriggers(JSON.stringify({ version: 17, triggers: [{ on: { type: "label", any: ["go"] }, run: { ...RUN, mayMerge: true } }] }), "/t.json");
+	const subset = { action: "labeled", sender: { id: 5 }, label: { name: "go" }, issue: { number: 2, title: "T", body: "B", labels: [{ name: "go" }] }, repository: { full_name: "acme/web" } };
+	const got = filter("issues", subset, { triggers: groupTriggers(merging) }, 999, "d-1", false);
+	const drive = driveJobFields({ trigger: merging[0], index: 0, scope: { kind: "github", repo: "acme/web" }, number: 2, item: { title: "T", body: "B", labels: ["go"] }, project: "web", roadmapId: "0123456789abcdef", deliveryId: "roadmap-drive-web-2-1" });
+	assert.deepEqual([drive.mayMerge, drive.mayMergePolicy], [got.job.mayMerge, got.job.mayMergePolicy]);
+	assert.equal(drive.mayMerge, true);
 });
