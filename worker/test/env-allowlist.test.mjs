@@ -1167,13 +1167,14 @@ test("the reserved-name list triggers.mjs refuses covers every STATIC name this 
 	// The drift guard. reserved-env.mjs is a hand-written list in a module with no imports (so the shared
 	// validator and the admin bundle can have it for free), and a variable added to the closed map without
 	// being added there would open a hole a trigger could drive through. This is the test that closes it.
-	const env = mod.buildContainerEnv({ ...secretsBase, maxTokens: 100, packagePaths: ["/opt/pi-global/packages/x"], sessionFile: "/session/current.jsonl", flow: "fix", excludeTools: ["bash"], allowGlobalExtensions: false, home: "/home/pi", exitAuth: true, transcriptStderr: true, reportProgress: true, recover: true, recovering: true, steer: true, bundleEnvFile: true, observableRunner: true, timeLimitMs: 3_600_000, timeLeftMs: 3_000_000 });
+	const env = mod.buildContainerEnv({ ...secretsBase, maxTokens: 100, packagePaths: ["/opt/pi-global/packages/x"], sessionFile: "/session/current.jsonl", flow: "fix", excludeTools: ["bash"], allowGlobalExtensions: false, home: "/home/pi", exitAuth: true, transcriptStderr: true, reportProgress: true, roadmapEdit: true, recover: true, recovering: true, steer: true, bundleEnvFile: true, observableRunner: true, timeLimitMs: 3_600_000, timeLeftMs: 3_000_000 });
 	assert.equal(env.PI_STEER, "1", "the drift check must see PI_STEER (issue #646)");
 	assert.deepEqual([env.PI_JOB_MAX_MS, env.PI_JOB_LEFT_MS], ["3600000", "3000000"], "the drift check must see the time limit (issue #1055)");
 	assert.equal(env.PI_RUNNER_OBSERVABLE, "1", "the drift check must see PI_RUNNER_OBSERVABLE (issue #730)");
 	assert.equal(env.PI_BUNDLE_ENV, "1", "the drift check must see PI_BUNDLE_ENV (issue #704 part 3)");
 	assert.equal(env.PI_TRANSCRIPT, "stderr", "the drift check must see PI_TRANSCRIPT (issue #686)");
 	assert.equal(env.PI_REPORT_PROGRESS, "1", "the drift check must see PI_REPORT_PROGRESS (issue #644)");
+	assert.deepEqual([env.PI_ROADMAP_EDIT, env.PI_ROADMAP_BOARD], ["1", "1"], "the drift check must see both roadmap flags (issue #1254)");
 	assert.equal(env.PI_RECOVER, "1", "the drift check must see PI_RECOVER (issue #645)");
 	assert.equal(env.PI_RECOVERING, "1", "the drift check must see PI_RECOVERING (issue #645)");
 	assert.equal(env.HOME, "/home/pi", "the drift check must see HOME, or a reservation it needs would go unchecked");

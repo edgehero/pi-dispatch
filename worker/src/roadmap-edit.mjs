@@ -45,7 +45,7 @@ export const ROADMAP_EDIT_MOVES_MAX = 10;
 /** The most edits a project takes in one hour, from every job and resident together. */
 export const ROADMAP_EDITS_PER_HOUR = 30;
 export const ROADMAP_EDIT_OUTCOMES = Object.freeze(["applied", "unchanged", "refused", "advise", "off", "limited", "stale", "busy", "unreadable"]);
-export const ROADMAP_EDIT_REFUSALS = Object.freeze(["lane-invalid", "not-open", "pinned", "not-on-a-lane", "over-moves", "now-full", "why-invalid", "mode", "below-bar"]);
+export const ROADMAP_EDIT_REFUSALS = Object.freeze(["lane-invalid", "not-open", "pinned", "not-on-a-lane", "over-moves", "now-full", "why-invalid", "mode", "below-bar", "drive-once"]);
 /** The longest item reference an edit names (a roadmap's references are far shorter). */
 export const ROADMAP_EDIT_ITEM_MAX = 300;
 
@@ -127,8 +127,12 @@ export function judgeEdit({ project, current, facts, pins = {}, moves, settings 
 	let moved = 0;
 	for (const op of Array.isArray(moves) ? moves : []) {
 		if (op.drive !== undefined) {
-			drive = op.drive;
-			results.push({ drive: op.drive, outcome: "asked" });
+			// One switch an edit: the first asked is the one applied, so what the answer says is what happened.
+			if (drive !== null) results.push({ drive: op.drive, outcome: "refused", reason: "drive-once" });
+			else {
+				drive = op.drive;
+				results.push({ drive: op.drive, outcome: "asked" });
+			}
 			continue;
 		}
 		const { item } = op;
@@ -168,32 +172,57 @@ export function judgeEdit({ project, current, facts, pins = {}, moves, settings 
 /**
  * The applier: `applyRoadmapEdit({ project, moves, writer })` answers `{ outcome, results, id? }`. `store` the roadmap
  * store, `redis` for the hour's count (`incr`, `pexpire`), `projects()` the live parsed projects.json, `driveStore` and
- * `driveSwitch` drive's record and switch (roadmap-drive.mjs). The moves are one write; then each pin, audited with its
- * writer; then drive's switch: off at once, on only in drive mode with the shadow record at its bar. Never throws: a fault
- * is `{ outcome: "unreadable" }`, logged with its code.
+ * `driveSwitch` drive's record and switch (roadmap-drive.mjs). Drive's switch off comes first and on every path (any
+ * mode, past the hour's bound, a roadmap that stayed stale), its audit row tried but never in its way, since stopping
+ * starts must always be possible. Then the moves, as one write; then each pin, audited with its writer; then drive's
+ * switch on, only in drive mode with the shadow record at its bar and its audit row first. A pin or a switch on that
+ * fails after the moves were written is that operation's `unreadable`, and the edit still says what it applied. Never
+ * throws: a fault before anything was written is `{ outcome: "unreadable" }`, logged with its code.
  */
 export function makeRoadmapEdits({ store, redis, projects = () => [], driveStore = null, driveSwitch = null, now = () => Date.now(), log = () => {}, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
 	const byOf = (writer) => (typeof writer?.jobId === "string" ? writer.jobId : typeof writer?.name === "string" ? writer.name : "edit");
+	const codeOf = (error) => (typeof error?.code === "string" ? error.code : "error");
+	const switchOff = async (project, writer) => {
+		if (!driveSwitch) return { outcome: "refused", reason: "mode" };
+		try {
+			if ((await driveSwitch.state(project)) === null) return { outcome: "unchanged" };
+			try {
+				store.record({ at: new Date(now()).toISOString(), project, outcome: "drive-off", writer: { kind: writer?.kind ?? "edit", by: byOf(writer) } });
+			} catch (error) {
+				log("roadmap_audit_unwritten", { project, change: "drive-off", code: codeOf(error) });
+			}
+			await driveSwitch.turnOff(project);
+			return { outcome: "applied" };
+		} catch (error) {
+			log("roadmap_edit_failed", { project, change: "drive-off", code: codeOf(error) });
+			return { outcome: "unreadable" };
+		}
+	};
 	return async function applyRoadmapEdit({ project, moves, writer }) {
+		// Drive's switch off, first: the first drive operation asked, as judgeEdit takes it.
+		const firstDrive = Array.isArray(moves) ? (moves.find((m) => m?.drive !== undefined)?.drive ?? null) : null;
+		const off = firstDrive === "off" ? await switchOff(project, writer) : null;
+		const withOff = (answer) => (off === null ? answer : { ...answer, ...(off.outcome === "applied" && answer.outcome !== "applied" && { outcome: "applied" }), results: [...(answer.results ?? []), { drive: "off", ...off }] });
 		try {
 			const entry = (projects() ?? []).find((p) => p?.id === project);
 			const settings = entry?.roadmap ?? null;
-			if (!settings || settings.mode === "off") return { outcome: "off", results: [] };
-			if (settings.mode === "advise") return { outcome: "advise", results: [] };
+			if (!settings || settings.mode === "off") return withOff({ outcome: "off", results: [] });
+			if (settings.mode === "advise") return withOff({ outcome: "advise", results: [] });
 			if (!Array.isArray(moves) || moves.length === 0) return { outcome: "unchanged", results: [] };
+			if (moves.every((m) => m?.drive === "off")) return withOff({ outcome: "unchanged", results: [] });
 			const hour = Math.floor(now() / 3_600_000);
 			const count = Number(await redis.incr(editsKey(project, hour)));
 			if (count === 1) await redis.pexpire(editsKey(project, hour), 2 * 3_600_000);
 			if (count > ROADMAP_EDITS_PER_HOUR) {
 				log("roadmap_edit_limited", { project, writer: writer?.kind ?? null });
-				return { outcome: "limited", results: [] };
+				return withOff({ outcome: "limited", results: [] });
 			}
 			const dropWhy = `moved here by ${writer?.kind === "resident" ? "a resident" : writer?.kind === "job" ? "a job" : "an edit"}`;
 			let judged = null;
 			let id = null;
 			for (let attempt = 0; attempt < 2; attempt += 1) {
 				const [current, pins, facts] = await Promise.all([store.current(project), store.pins(project), store.items(project)]);
-				if (current?.corrupt) return { outcome: "unreadable", results: [] };
+				if (current?.corrupt) return withOff({ outcome: "unreadable", results: [] });
 				judged = judgeEdit({ project, current, facts, pins: pins ?? {}, moves, settings, dropWhy });
 				if (judged.moved === 0) break;
 				const write = await store.write(project, { roadmap: judged.roadmap, expectedId: judged.expectedId, writer, row: { outcome: "applied", edit: true, applied: judged.moved, clamped: false, requests: 0, changes: judged.changes }, now: now() });
@@ -201,44 +230,51 @@ export function makeRoadmapEdits({ store, redis, projects = () => [], driveStore
 					id = write.id;
 					break;
 				}
-				if (attempt === 1) return { outcome: write.outcome === "busy" ? "busy" : "stale", results: [] };
+				if (attempt === 1) return withOff({ outcome: write.outcome === "busy" ? "busy" : "stale", results: [] });
 				if (write.outcome === "busy") await wait(250);
 			}
 			let applied = id !== null;
-			for (const op of judged.pinOps) {
-				if (op.lane === null) await store.unpin(project, op.item, { by: byOf(writer), role: writer?.kind ?? "edit", now: now() });
-				else await store.pin(project, op.item, op.lane, { by: byOf(writer), role: writer?.kind ?? "edit", now: now() });
-				applied = true;
-			}
 			const results = judged.results.map((r) => ({ ...r }));
-			if (judged.drive !== null) {
-				const said = results.find((r) => r.drive !== undefined);
-				if (!driveSwitch) said.outcome = "refused", said.reason = "mode";
-				else if (judged.drive === "off") {
-					const was = await driveSwitch.state(project);
-					if (was === null) said.outcome = "unchanged";
+			// Each pin op is the next applied pin result, in order (judgeEdit pushes both together).
+			const pinResults = results.filter((r) => r.pin !== undefined && r.outcome === "applied");
+			for (const [index, op] of judged.pinOps.entries()) {
+				try {
+					if (op.lane === null) await store.unpin(project, op.item, { by: byOf(writer), role: writer?.kind ?? "edit", now: now() });
+					else await store.pin(project, op.item, op.lane, { by: byOf(writer), role: writer?.kind ?? "edit", now: now() });
+					applied = true;
+				} catch (error) {
+					log("roadmap_edit_failed", { project, change: "pin", code: codeOf(error) });
+					if (pinResults[index]) pinResults[index].outcome = "unreadable";
+				}
+			}
+			const said = results.find((r) => r.drive !== undefined && r.outcome === "asked");
+			if (said && judged.drive === "off") {
+				Object.assign(said, off);
+				if (off.outcome === "applied") applied = true;
+			} else if (said) {
+				try {
+					if (!driveSwitch || settings.mode !== "drive") Object.assign(said, { outcome: "refused", reason: "mode" });
+					else if ((await driveSwitch.state(project)) !== null) said.outcome = "unchanged";
+					else if (!shadowBar(driveStore ? await driveStore.comparedRows(project, DRIVE_BAR.compared) : []).met) Object.assign(said, { outcome: "refused", reason: "below-bar" });
 					else {
-						store.record({ at: new Date(now()).toISOString(), project, outcome: "drive-off", writer: { kind: writer?.kind ?? "edit", by: byOf(writer) } });
-						await driveSwitch.turnOff(project);
+						const at = new Date(now()).toISOString();
+						// Its audit row first: a switch that starts runs is never made unrecorded.
+						store.record({ at, project, outcome: "drive-on", writer: { kind: writer?.kind ?? "edit", by: byOf(writer) } });
+						await driveSwitch.turnOn(project, byOf(writer), at);
 						said.outcome = "applied";
 						applied = true;
 					}
-				} else if (settings.mode !== "drive") Object.assign(said, { outcome: "refused", reason: "mode" });
-				else if ((await driveSwitch.state(project)) !== null) said.outcome = "unchanged";
-				else if (!shadowBar(driveStore ? await driveStore.comparedRows(project, DRIVE_BAR.compared) : []).met) Object.assign(said, { outcome: "refused", reason: "below-bar" });
-				else {
-					const at = new Date(now()).toISOString();
-					store.record({ at, project, outcome: "drive-on", writer: { kind: writer?.kind ?? "edit", by: byOf(writer) } });
-					await driveSwitch.turnOn(project, byOf(writer), at);
-					said.outcome = "applied";
-					applied = true;
+				} catch (error) {
+					log("roadmap_edit_failed", { project, change: "drive-on", code: codeOf(error) });
+					said.outcome = "unreadable";
 				}
 			}
 			if (applied) log("roadmap_edit_applied", { project, writer: writer?.kind ?? null, moved: judged.moved, pins: judged.pinOps.length, drive: judged.drive });
-			return { outcome: applied ? "applied" : results.every((r) => r.outcome === "unchanged") ? "unchanged" : "refused", ...(id !== null && { id }), results };
+			const outcome = applied ? "applied" : results.some((r) => r.outcome === "unreadable") ? "unreadable" : results.every((r) => r.outcome === "unchanged") ? "unchanged" : "refused";
+			return { outcome, ...(id !== null && { id }), results };
 		} catch (error) {
-			log("roadmap_edit_failed", { project, code: typeof error?.code === "string" ? error.code : "error" });
-			return { outcome: "unreadable", results: [] };
+			log("roadmap_edit_failed", { project, code: codeOf(error) });
+			return withOff({ outcome: "unreadable", results: [] });
 		}
 	};
 }

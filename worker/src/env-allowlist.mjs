@@ -706,10 +706,14 @@ export function buildContainerEnvAndSource({ mainCredential = null, secondaryCre
 		// The trigger's run.progress (issue #644): "1" offers the job the report_progress tool. Absent means not armed,
 		// PI_AWAIT_INPUT's rule.
 		PI_REPORT_PROGRESS: reportProgress === true ? "1" : undefined,
-		// Issue #1254: the processor's decision that this job is of a project whose roadmap jobs may change: "1" offers it the
-		// roadmap tools (roadmap_move, roadmap_pin, roadmap_drive). Absent means not armed. An older runner ignores it, and the
-		// job simply asks nothing; a runner of before 8 Dec offers roadmap_move alone.
+		// Issue #1254: the processor's decision that this job is of a project whose roadmap jobs may change: "1" offers it
+		// roadmap_move. Absent means not armed. An older runner ignores it, and the job simply asks no moves.
 		PI_ROADMAP_EDIT: roadmapEdit === true ? "1" : undefined,
+		// Its board tools (the owner's decisions of 8 Dec): "1" offers roadmap_pin and roadmap_drive too, and roadmap_move's
+		// notPlanned lane. A separate name, never a new value of PI_ROADMAP_EDIT (an older runner parses that one strictly
+		// and would refuse "2"), so a newer runner under a worker of before 8 Dec, which reads no pin or switch off the
+		// transcript, offers only what that worker applies.
+		PI_ROADMAP_BOARD: roadmapEdit === true ? "1" : undefined,
 		// Issue #645, durable runs, two inputs the runner reads apart. PI_RECOVER: the trigger armed run.recover, so the
 		// runner keeps checkpoints a lost run can continue from. PI_RECOVERING: THIS container is that continuation, so
 		// the runner resumes the checkpoint instead of starting the prompt over. Each "1" or absent, PI_AWAIT_INPUT's rule;
