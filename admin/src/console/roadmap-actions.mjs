@@ -39,6 +39,12 @@ export function requestIndexOf(proposal, key) {
  * What is left of an advise proposal once applied whole: its proposed goals, as a goals request (the goals are the
  * person's to save), or nothing.
  */
+/** What an agent's drop of a whole proposal leaves: its goals, for the person (a goals request), or nothing. */
+function keptGoalsOf(proposal) {
+  const goals = typeof proposal?.goalsProposal === "string" ? proposal.goalsProposal : (Array.isArray(proposal?.requests) ? proposal.requests.find((r) => r?.kind === "goals" && typeof r.text === "string")?.text : undefined);
+  return typeof goals === "string" ? { basis: proposal.basis ?? null, roadmap: null, requests: [{ kind: "goals", text: goals }], changes: [], at: proposal.at ?? null, jobId: proposal.jobId ?? null } : null;
+}
+
 export function afterProposalApplied(proposal) {
   if (typeof proposal?.goalsProposal !== "string") return null;
   return { basis: proposal.basis ?? null, roadmap: null, requests: [{ kind: "goals", text: proposal.goalsProposal }], changes: [], at: proposal.at ?? null, jobId: proposal.jobId ?? null };
@@ -289,6 +295,9 @@ export const ROADMAP_ACTIONS = [
       const requests = Array.isArray(proposal.requests) ? proposal.requests : [];
       if (index !== null && !requests[index]) return { refusal: `there is no request ${index + 1} (${project} has ${requests.length}); nothing was changed` };
       const request = index === null ? null : requests[index];
+      // The goals are the person's (the owner's decision, 6 Dec): an agent never keeps them as they are for the person. It
+      // may not drop a goals request, and dropping a whole proposal keeps its goals for the person, as applying does.
+      if (roleOf(ctx) === "agent" && request?.kind === "goals") return { refusal: "new goals wait for a person: an agent may not keep the goals as they are; nothing was changed" };
       return {
         target: `roadmap:${project}:proposal`,
         payload: { project, request: index, at: typeof proposal.at === "string" ? proposal.at : null, ref: request?.ref ?? null, kind: request?.kind ?? null, key: request ? requestKeyOf(request) : null },
@@ -301,12 +310,14 @@ export const ROADMAP_ACTIONS = [
     }),
     async apply(entry, ctx) {
       const p = entry.payload;
+      const agent = roleOf(ctx) === "agent";
       // A proposal replaced since the preview is a new update's, never dismissed by this confirm: handed back as it is,
       // the store neither writes it nor audits (`unchanged`).
       const out = await ctx.a.roadmap.editProposal(p.project, (proposal) => {
         if (!proposal || proposal.corrupt || (proposal.at ?? null) !== p.at) return proposal;
-        if (p.request === null) return null;
+        if (p.request === null) return agent ? keptGoalsOf(proposal) : null;
         const at = requestIndexOf(proposal, p.key);
+        if (at >= 0 && agent && proposal.requests[at]?.kind === "goals") return proposal;
         return at < 0 ? proposal : withoutRequest(proposal, at);
       }, { outcome: "dismissed", kind: p.request === null ? "proposal" : "request", ref: p.ref, request: p.kind, writer: { kind: roleOf(ctx), by: byOf(ctx) } });
       if (out?.unreadable) return { invalid: `Valkey did not answer (${out.unreadable}), so the proposal may or may not be dropped: reload the Roadmap tab`, partial: true };
