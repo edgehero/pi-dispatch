@@ -32,7 +32,12 @@ test("the Timeline view: a seed of references, lanes and dates alone, every item
   assert.equal(seed.rows[0].end - seed.rows[0].start, 3 * 86_400_000);
   assert.ok(seed.rows[2].start >= Date.UTC(2026, 9, 8), "an estimate starts no earlier than today");
   assert.equal(seed.now, NOW);
-  for (const secret of ["secret flow reason", "secret drop reason", "secret goals"]) assert.ok(!decodeURIComponent(raw).includes(secret), `${secret} never reaches the seed`);
+  for (const secret of ["secret drop reason", "secret goals"]) assert.ok(!decodeURIComponent(raw).includes(secret), `${secret} never reaches the seed`);
+  // The flow's one-line reason sits beside its row as the RoadmapGantt card draws it: an operator's to read (set as text by
+  // the chart), never in a viewer's seed.
+  assert.ok(decodeURIComponent(raw).includes("secret flow reason"), "an operator's seed holds the flow's reason");
+  const viewerRaw = /data-roadmap-seed="([^"]+)"/.exec(await page("id=web&view=timeline", "viewer"))?.[1];
+  assert.ok(!decodeURIComponent(viewerRaw).includes("secret flow reason"), "a viewer's never does");
   assert.match(html, /\d{4}-\d\d-\d\d \(estimated\)/, "an item with no forecast is drawn as an estimate, and the table says so");
   assert.doesNotMatch(html, /id="p-roadmap-lanes"[^>]*>\s*<div class="card/, "the lanes give way to the timeline");
   assert.match(await page("id=web"), /aria-label="Roadmap view"/, "Lanes or Timeline on the lanes too");

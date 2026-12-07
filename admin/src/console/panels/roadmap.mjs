@@ -60,6 +60,9 @@ export function roadmapModel(view) {
   // Issue #1254: what each item is doing now (running, parked and on what, held), from the snapshot this page reads.
   const statuses = itemStatuses(s, members, id);
   const dependsOf = (ref) => (Array.isArray(roadmap?.dependsOn?.[ref]) ? roadmap.dependsOn[ref].filter((r) => typeof r === "string") : []);
+  // The open pull request that closes each item, as the last read says (GitHub's closing links, a pi/issue-<n> branch elsewhere).
+  const pullOf = new Map();
+  for (const i of facts?.items ?? []) if (i.kind === "pr") for (const c of Array.isArray(i.closes) ? i.closes : []) if (!pullOf.has(c)) pullOf.set(c, i.ref);
   const lanes = {};
   for (const lane of ROADMAP_LANE_ORDER) {
     const list = (roadmap?.lanes?.[lane] ?? []).map((e) => (lane === "notPlanned" ? { ref: e.ref, why: e.why } : { ref: e, why: roadmap?.why?.[e] ?? null }));
@@ -67,7 +70,7 @@ export function roadmapModel(view) {
       const fact = factOf.get(e.ref) ?? null;
       const blockers = (fact?.blockedBy ?? []).filter((b) => factOf.has(b));
       const blocks = (fact?.blocks ?? []).filter((b) => factOf.has(b));
-      return { ...e, kind: fact?.kind ?? null, draft: fact?.draft === true, pinned: Object.hasOwn(pins, e.ref) ? pins[e.ref] : null, closed: complete && fact === null, blockers, blocks, dependsOn: dependsOf(e.ref), status: statuses.get(e.ref) ?? null, forecast: roadmap?.forecast?.[e.ref] ?? null, ...(lane === "now" && { placer: placerOf(stored, e.ref) }) };
+      return { ...e, kind: fact?.kind ?? null, draft: fact?.draft === true, pinned: Object.hasOwn(pins, e.ref) ? pins[e.ref] : null, closed: complete && fact === null, blockers, blocks, dependsOn: dependsOf(e.ref), status: statuses.get(e.ref) ?? null, pull: pullOf.get(e.ref) ?? null, forecast: roadmap?.forecast?.[e.ref] ?? null, ...(lane === "now" && { placer: placerOf(stored, e.ref) }) };
     });
   }
   // What depends on each item: the flow's `dependsOn` read backwards.
@@ -191,13 +194,19 @@ export function roadmapLanes(view) {
   // Update now: a person starts the project's roadmap trigger once (a paid run, with its own preview), where one keeps it.
   const now = m.act && m.trigger && m.settings && m.settings.mode !== "off" ? ui.actForm({ action: "roadmap-update-now", hidden: [["project", m.id]], label: "Update now", kind: ["sm"] }) : null;
   if (m.roadmap === null) return ui.card({ title: "Lanes", end: now, body: ui.empty({ status: "idle", icon: "folder", title: "No roadmap kept yet", body: "The lanes appear after the first update is kept." }) });
-  const filter = m.members.length > 1 ? ui.chipRow([null, ...m.members].map((member) => ui.fpill({ label: member ?? "Every repository", href: hrefOf("project-roadmap", { id: m.id, ...(member ? { repo: member } : {}) }), on: member === m.repo })), { label: "Repositories" }) : null;
+  const filter = repoFilter(m);
   const at = typeof m.stored?.at === "string" ? `kept ${utcText(Date.parse(m.stored.at))}` : null;
   return ui.card({ title: "Lanes", sub: at, end: now, body: html`${viewSwitch(m)}${filter}<div class="rm-lanes">${ROADMAP_LANE_ORDER.map((lane) => laneHtml(m, lane))}</div>` });
 }
 
 const DAY_MS = 86_400_000;
 const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
+
+/** The repository filter of a project with several, keeping the view the page shows. */
+function repoFilter(m) {
+  if (m.members.length <= 1) return null;
+  return ui.chipRow([null, ...m.members].map((member) => ui.fpill({ label: member ?? "Every repository", href: hrefOf("project-roadmap", { id: m.id, ...(member ? { repo: member } : {}), ...(m.timeline ? { view: "timeline" } : {}) }), on: member === m.repo })), { label: "Repositories" });
+}
 
 /**
  * The timeline's rows: each item on Now, Next or Later with a forecast, as references, lanes and dates alone (what the
@@ -210,9 +219,31 @@ export function roadmapTimelineRows(m, now) {
   const bars = scheduleRoadmap(items, { now, slots: m.settings?.nowLimit });
   return bars.map((bar, n) => {
     const item = items[n].item;
-    return { ...bar, days: (bar.end - bar.start) / DAY_MS, pinned: item.pinned !== null, closed: item.closed, status: statusWordOf(item.status), blocked: item.blockers.length > 0, blocks: item.blocks, neededBy: item.neededBy };
+    const st = item.status;
+    return {
+      ...bar,
+      days: (bar.end - bar.start) / DAY_MS,
+      pinned: item.pinned !== null,
+      closed: item.closed,
+      status: statusWordOf(st),
+      blocked: item.blockers.length > 0,
+      blocks: item.blocks,
+      neededBy: item.neededBy,
+      // What the chart draws beside the bar, by reference and closed word: what blocks it on the forge, what it waits on
+      // in the flow's order, how it is parked, when it is held to, and the pull request that closes it.
+      blockedBy: item.blockers,
+      deps: item.dependsOn,
+      parkedBy: st?.parked[0]?.by ?? null,
+      heldUntil: st?.held.find((h) => Number.isFinite(h.until))?.until ?? null,
+      pull: item.pull,
+      // The flow's one-line reason, model text: an operator's to read (drawn as text), never a viewer's.
+      ...(m.operator && typeof item.why === "string" && { why: item.why }),
+    };
   });
 }
+
+/** A bar of the chart's seed: references, lanes, dates and closed words; the flow's reason only where an operator reads it. */
+const seedRow = ({ ref, lane, start, end, estimated, after, pinned, closed, status, blocked, blockedBy, deps, parkedBy, heldUntil, pull, why }) => ({ ref, lane, start, end, estimated, after, pinned, closed, status, blocked, blockedBy, deps, parkedBy, heldUntil, pull, ...(why !== undefined && { why }) });
 
 /** The words a Gantt's table says of an item's state now. */
 const STATUS_WORDS = Object.freeze({ parked: "parked", held: "held", running: "being worked" });
@@ -228,7 +259,7 @@ export function roadmapTimeline(view) {
   if (m.roadmap === null) return ui.card({ title: "Timeline", body: html`${viewSwitch(m)}${ui.empty({ status: "idle", icon: "folder", title: "No roadmap kept yet", body: "The timeline appears after the first update is kept." })}` });
   const now = Number.isFinite(view?.data?.now) ? view.data.now : Date.parse(m.stored?.at ?? "") || 0;
   const rows = roadmapTimelineRows(m, now);
-  const seed = { now, rows: rows.map(({ ref, lane, start, end, estimated, after, pinned, closed, status, blocked }) => ({ ref, lane, start, end, estimated, after, pinned, closed, status, blocked })) };
+  const seed = { now, rows: rows.map(seedRow) };
   const refs = (list) => (list.length === 0 ? "-" : html`${list.map((a, i) => html`${i ? ", " : null}<span class="code">${a}</span>`)}`);
   const table = ui.tbl({
     label: "The roadmap's order",
@@ -240,7 +271,9 @@ export function roadmapTimeline(view) {
   const chart = rows.length === 0 ? null : html`<div class="rm-chart" data-roadmap-seed="${encodeURIComponent(JSON.stringify(seed))}"><div data-roadmap-app hidden><p class="muted" data-roadmap-status>Drawing the timeline.</p><div data-roadmap-chart></div></div></div>`;
   const estimated = rows.filter((r) => r.estimated).length;
   const note = estimated === 0 ? null : html`<p class="muted">${estimated} item${estimated === 1 ? " has" : "s have"} no forecast yet: ${estimated === 1 ? "it is" : "they are"} drawn as an estimate of ${ROADMAP_ESTIMATE_DAYS} days each, in the roadmap's order, ${Number.isSafeInteger(m.settings?.nowLimit) ? m.settings.nowLimit : 2} at a time, after what ${estimated === 1 ? "it depends" : "each depends"} on.</p>`;
-  return ui.card({ title: "Timeline", sub: `${rows.length - estimated} forecast${rows.length - estimated === 1 ? "" : "s"}, ${estimated} estimated`, body: html`${viewSwitch(m)}${chart}${note}${table}<p class="muted">A forecast is the flow's estimate, and an estimate is the roadmap's order drawn in time: neither is a promise.</p>` });
+  const update = m.act && m.trigger && m.settings && m.settings.mode !== "off" ? ui.actForm({ action: "roadmap-update-now", hidden: [["project", m.id]], label: "Update now", kind: ["sm"] }) : null;
+  const kept = typeof m.stored?.at === "string" ? `kept ${utcText(Date.parse(m.stored.at))}, ` : "";
+  return ui.card({ title: "Timeline", sub: `${kept}${rows.length - estimated} forecast${rows.length - estimated === 1 ? "" : "s"}, ${estimated} estimated`, end: update, body: html`<div class="rm-toolbar">${viewSwitch(m)}${repoFilter(m)}</div>${chart}${note}${table}<p class="muted">A forecast is the flow's estimate, and an estimate is the roadmap's order drawn in time: neither is a promise.</p>` });
 }
 
 /**
@@ -273,7 +306,7 @@ export function projectsTimeline(view) {
   const more = Number.isSafeInteger(got.more) && got.more > 0 ? html`<p class="note">${got.more} more project${got.more === 1 ? "" : "s"} with a roadmap ${got.more === 1 ? "is" : "are"} not drawn: the timeline reads the first ${got.rows.length}.</p>` : null;
   const unreadNote = unread.length > 0 || more ? html`${unread.length > 0 ? html`<p class="note">${unread.join(", ")}: the roadmap could not be read.</p>` : null}${more}` : null;
   if (rows.length === 0) return ui.card({ title: "Timeline", body: html`${ui.empty({ status: "idle", icon: "folder", title: "Nothing on a roadmap yet", body: "A project's items appear here once its roadmap is on and has kept an update." })}${unreadNote}` });
-  const seed = { now, groups: shown.map((id) => ({ id, label: id })), rows: rows.map(({ ref, project, lane, start, end, estimated, after, pinned, closed, status, blocked }) => ({ id: `${project} ${ref}`, ref, group: project, lane, start, end, estimated, after, pinned, closed, status, blocked })) };
+  const seed = { now, groups: shown.map((id) => ({ id, label: id })), rows: rows.map((r) => ({ id: `${r.project} ${r.ref}`, group: r.project, ...seedRow(r) })) };
   const refs = (list) => (list.length === 0 ? "-" : html`${list.map((a, i) => html`${i ? ", " : null}<span class="code">${a}</span>`)}`);
   const table = ui.tbl({
     label: "Every project's roadmap",

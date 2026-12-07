@@ -410,17 +410,34 @@ export function mountTimeline({ panel, person, personHeader, onAuth }) {
 window.piDispatchTimeline = mountTimeline;
 
 /**
- * Issue #1254: a project's roadmap as a timeline (the Roadmap tab's Timeline view). Read-only bars per lane from the
- * page's seed (references, lanes and dates; no text a person or a flow wrote), each reference set as text, never HTML;
- * today marked. The table the page draws beside it holds the same facts, for a phone and for a page whose script did
- * not load.
+ * Issue #1254: a project's roadmap as a Gantt (the Roadmap tab's Timeline view), and every project's on one (the fleet's
+ * timeline), as the RoadmapGantt card draws it: a row per item under its lane's heading (a project's on the fleet's), its
+ * reference and, for an operator, the flow's one-line reason beside it; a bar solid up to today for an item being worked
+ * or parked and outlined after it, dashed for an estimate, hatched while blocked; a note beside the bar saying what holds
+ * it; a dashed line for today; what it waits on as a cornered arrow, the forge's blocking links in the attention colour.
+ * From the page's seed (references, lanes, dates and closed words), each set as text, never HTML. The table the page
+ * draws beside it holds the same facts, for a phone and for a page whose script did not load.
  */
 const ROADMAP_LANES = { now: "Now", next: "Next", later: "Later" };
-/** A reference as a bar has room for: its repository's last name and number (`web#15`), the whole one its title. */
+/** A reference as a row has room for: its repository's last name and number (`web#15`), the whole one its title. */
 const shortRef = (ref) => {
   const m = /^[a-z]+:(?:.*\/)?([^/#!]+)([#!][0-9]+)$/.exec(ref);
   return m ? `${m[1]}${m[2]}` : ref;
 };
+const dayText = (ms) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+/** What the note beside a bar says, and its kind (its colour): the first that holds of what holds an item. */
+function noteOf(r) {
+  if (r.parkedBy === "approval") return ["parked: waits for an approval", "parked"];
+  if (r.status === "parked") return ["parked: waits for you", "parked"];
+  if (Number.isFinite(r.heldUntil)) return [`held until ${dayText(r.heldUntil)}`, "held"];
+  if (r.blocked && Array.isArray(r.blockedBy) && r.blockedBy.length > 0) return [`blocked by ${r.blockedBy.slice(0, 2).map(shortRef).join(", ")}`, "blocked"];
+  if (r.status === "running") return ["being worked", "running"];
+  if (typeof r.pull === "string") return [`pull request ${shortRef(r.pull)} open`, "pull"];
+  if (r.pinned) return ["pinned", "pinned"];
+  if (r.closed) return ["closed on the forge", "closed"];
+  if (r.estimated && r.lane !== "now") return ["starts when a Now slot frees", "estimated"];
+  return null;
+}
 export function mountRoadmapTimeline({ panel }) {
   const host = panel.querySelector("[data-roadmap-seed]");
   if (!host) return null;
@@ -430,42 +447,76 @@ export function mountRoadmapTimeline({ panel }) {
   const rows = Array.isArray(seed.rows) ? seed.rows.filter((r) => typeof r?.ref === "string" && Number.isFinite(r.start) && Number.isFinite(r.end) && Object.hasOwn(ROADMAP_LANES, r.lane) && (projectGroups === null || projectGroups.some((g) => g.id === r.group))) : [];
   const app = host.querySelector("[data-roadmap-app]"), chartEl = host.querySelector("[data-roadmap-chart]"), status = host.querySelector("[data-roadmap-status]");
   if (rows.length === 0 || !app || !chartEl) return null;
-  const lanes = Object.keys(ROADMAP_LANES).filter((lane) => rows.some((r) => r.lane === lane));
-  const groups = new DataSet(projectGroups !== null ? projectGroups.map((g, order) => ({ id: g.id, order, label: g.label ?? g.id })) : lanes.map((lane, order) => ({ id: lane, order })));
-  const groupOf = (r) => (projectGroups !== null ? r.group : r.lane);
-  const STATES = { parked: "parked", held: "held", running: "being worked" };
-  // A bar's id: the fleet's timeline names it by its project too, since two projects may hold one item (an Azure work
-  // item belongs to its Azure project, whichever repository read it).
-  const idOf = (r) => (projectGroups !== null && typeof r.id === "string" ? r.id : r.ref);
-  const items = new DataSet(rows.map((r) => ({ id: idOf(r), group: groupOf(r), start: r.start, end: r.end, row: r, className: ["rm-bar", r.pinned ? "rm-bar--pinned" : "", r.closed ? "rm-bar--closed" : "", r.after?.length ? "rm-bar--after" : "", r.estimated ? "rm-bar--estimated" : "", Object.hasOwn(STATES, r.status) ? `rm-bar--${r.status}` : "", r.blocked ? "rm-bar--blocked" : ""].filter(Boolean).join(" ") })));
   const now = Number.isFinite(seed.now) ? seed.now : Date.now();
-  const first = Math.min(now, ...rows.map((r) => r.start)) - 2 * DAY, last = Math.max(now, ...rows.map((r) => r.end)) + 2 * DAY;
+  // A bar's id, and its row's: the fleet's timeline names it by its project too, since two projects may hold one item.
+  const idOf = (r) => (projectGroups !== null && typeof r.id === "string" ? r.id : r.ref);
+  const heads = projectGroups !== null
+    ? projectGroups.map((g) => ({ key: g.id, label: String(g.label ?? g.id), rows: rows.filter((r) => r.group === g.id) }))
+    : Object.keys(ROADMAP_LANES).map((lane) => ({ key: lane, label: ROADMAP_LANES[lane], rows: rows.filter((r) => r.lane === lane) }));
+  const groupList = [];
+  let order = 0;
+  for (const h of heads.filter((x) => x.rows.length > 0)) {
+    groupList.push({ id: `head ${h.key}`, order: order++, head: true, label: h.label, nestedGroups: h.rows.map(idOf), showNested: true, className: "rm-g-head" });
+    for (const r of h.rows) groupList.push({ id: idOf(r), order: order++, row: r, className: "rm-g-row" });
+  }
+  const groups = new DataSet(groupList);
+  // An item being worked or parked is solid up to today and outlined after it, as the card draws work done and to come.
+  const cls = (r, part) => ["rm-bar", `rm-bar--${part}`, r.estimated ? "rm-bar--estimated" : "", r.status ? `rm-bar--${r.status}` : "", r.blocked ? "rm-bar--blocked" : "", r.closed ? "rm-bar--closed" : ""].filter(Boolean).join(" ");
+  const items = [];
+  for (const r of rows) {
+    const id = idOf(r);
+    if ((r.status === "running" || r.status === "parked") && r.start < now && r.end > now) {
+      items.push({ id: `${id} past`, group: id, start: r.start, end: now, row: r, part: "past", className: cls(r, "past") });
+      items.push({ id, group: id, start: now, end: r.end, row: r, part: "future", className: cls(r, "future") });
+    } else items.push({ id, group: id, start: r.start, end: r.end, row: r, part: "future", className: cls(r, "future") });
+  }
+  const first = Math.min(now, ...rows.map((r) => r.start)) - 3 * DAY, last = Math.max(now, ...rows.map((r) => r.end)) + 7 * DAY;
   app.hidden = false;
-  const chart = new Timeline(chartEl, items, groups, {
-    start: first, end: last, min: first - 30 * DAY, max: last + 90 * DAY, zoomMin: DAY, zoomMax: 366 * DAY,
-    editable: false, groupEditable: false, selectable: false, showTooltips: false, stack: true, moveable: true, zoomKey: "ctrlKey",
-    orientation: { axis: "top", item: "top" }, groupOrder: "order", showCurrentTime: false, margin: { item: { horizontal: 2, vertical: 6 }, axis: 6 },
+  const chart = new Timeline(chartEl, new DataSet(items), groups, {
+    start: first, end: last, min: first - 30 * DAY, max: last + 90 * DAY, zoomMin: 7 * DAY, zoomMax: 366 * DAY,
+    editable: false, groupEditable: false, selectable: false, showTooltips: false, stack: false, groupHeightMode: "fixed", moveable: true, zoomKey: "ctrlKey",
+    orientation: { axis: "top", item: "top" }, groupOrder: "order", showCurrentTime: false, margin: { item: { horizontal: 0, vertical: 4 }, axis: 4 },
+    timeAxis: last - first > 160 * DAY ? { scale: "month", step: 1 } : { scale: "week", step: 1 },
+    format: { minorLabels: { week: "D MMM", month: "MMM" }, majorLabels: { week: "MMMM YYYY", month: "YYYY" } },
     template: (data) => {
-      const r = data.row;
       const node = element("span", null, "rm-bar__t");
-      if (!r) return node;
-      if (projectGroups !== null) node.append(element("span", ROADMAP_LANES[r.lane], "rm-bar__state"));
-      if (Object.hasOwn(STATES, r.status)) node.append(element("span", STATES[r.status], "rm-bar__state"));
-      // The reference alone, cut to its bar (so an arrow leaves the bar's own end) and whole as the bar's title, set as
-      // text: what it waits on is an arrow, an estimate a dashed bar, and the table names both as words.
-      node.append(element("span", shortRef(r.ref), "rm-bar__ref"));
+      const r = data.row;
+      if (!r || data.part === "past") return node;
       node.setAttribute("title", r.ref);
+      const note = noteOf(r);
+      if (note) node.append(element("span", note[0], `rm-bar__note rm-bar__note--${note[1]}`));
       return node;
     },
-    groupTemplate: (group) => element("span", group ? (projectGroups !== null ? String(group.label ?? group.id) : ROADMAP_LANES[group.id] ?? String(group.id)) : "", "rm-lane-name"),
+    groupTemplate: (group) => {
+      if (!group) return element("span", "");
+      if (group.head) return element("span", group.label, "rm-lane-name");
+      const r = group.row;
+      const node = element("span", null, "rm-g-label");
+      node.setAttribute("title", r.ref);
+      node.append(element("span", shortRef(r.ref), "rm-g-ref"));
+      if (projectGroups !== null) node.append(element("span", ROADMAP_LANES[r.lane], "rm-g-lane"));
+      if (typeof r.why === "string") node.append(element("span", r.why, "rm-g-why"));
+      return node;
+    },
   });
   chart.addCustomTime(now, "today");
-  // What depends on what, as arrows from an item to each item that waits on it (timeline-arrows). No arrow carries a
-  // title, since the add-on writes one as markup; the table beside the chart names every dependency as text.
-  // Each dependency's bar: in the item's own row first, else the first row that holds it (across projects).
-  const barOf = (ref, group) => rows.find((x) => x.ref === ref && groupOf(x) === group) ?? rows.find((x) => x.ref === ref) ?? null;
-  const links = rows.flatMap((r) => (Array.isArray(r.after) ? r.after : []).map((a) => barOf(a, groupOf(r))).filter(Boolean).map((from, n) => ({ id: `${idOf(from)}>${idOf(r)}#${n}`, id_item_1: idOf(from), id_item_2: idOf(r) })));
-  const arrows = links.length > 0 ? new Arrow(chart, links, { color: getComputedStyle(host).getPropertyValue("--ink-muted").trim() || "currentColor", strokeWidth: 1.5, followRelationships: true }) : null;
+  // What each item waits on, as a cornered arrow from the bar it waits on: the forge's blocking links in the attention
+  // colour, the flow's order in the ink's. In the item's own row group first, else the first that holds it (across
+  // projects). No arrow carries a title, since the add-on writes one as markup; the table names every link as text.
+  const style = getComputedStyle(host);
+  const ink = style.getPropertyValue("--ink-muted").trim() || "currentColor";
+  const blockedInk = style.getPropertyValue("--attention-ink").trim() || ink;
+  const groupKey = (r) => (projectGroups !== null ? r.group : null);
+  const barOf = (ref, key) => rows.find((x) => x.ref === ref && groupKey(x) === key) ?? rows.find((x) => x.ref === ref) ?? null;
+  const links = [];
+  for (const r of rows) {
+    const blockers = new Set(Array.isArray(r.blockedBy) ? r.blockedBy : []);
+    for (const a of new Set([...(Array.isArray(r.after) ? r.after : []), ...blockers])) {
+      const from = barOf(a, groupKey(r));
+      if (from && from !== r) links.push({ id: `${idOf(from)}>${idOf(r)}#${links.length}`, id_item_1: idOf(from), id_item_2: idOf(r), type: 2, color: blockers.has(a) ? blockedInk : ink });
+    }
+  }
+  const arrows = links.length > 0 ? new Arrow(chart, links, { color: ink, strokeWidth: 1.5, followRelationships: true }) : null;
   if (status) status.hidden = true;
   return { destroy: () => chart.destroy(), arrows };
 }

@@ -127,10 +127,14 @@ And by reference: what it **depends on** (the flow's order), what it **blocks** 
 
 ### The Timeline
 
-**Lanes or Timeline** switches the tab to a Gantt. Every item of Now, Next and Later is a bar: the flow's forecast
-where it made one, otherwise an estimate (dashed): the roadmap's order in time, three days an item, your Now limit at a
-time, never before what it depends on. What it depends on is an arrow; what holds it (parked, held, being worked) is
-on the bar. The table beside it says the same in words, and is what a phone shows.
+**Lanes or Timeline** switches the tab to a Gantt: a row per item under its lane, its reference and (for an operator)
+the flow's one-line reason beside it. Every item of Now, Next and Later is a bar: the flow's forecast where it made one
+(outlined), otherwise an estimate (dashed): the roadmap's order in time, three days an item, your Now limit at a time,
+never before what it depends on. An item being worked or parked is solid up to today; one blocked on the forge is
+hatched. A note beside each bar says what holds it (parked: waits for you, held until a date, blocked by, being worked,
+its open pull request, pinned, or starts when a Now slot frees). What it waits on is a cornered arrow, the forge's
+blocking links in the attention colour; today is a dashed line. The table beside it says the same in words, and is
+what a phone shows.
 
 The tab opens in the project's default view: Lanes, unless you (or an agent, the fleet chat included:
 `dispatch_roadmap_view`) made the Gantt the default with **Make this the default**. An address that names a view opens
