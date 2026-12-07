@@ -42,8 +42,18 @@ export const ROADMAP_CSS = `
 .rm-chart .vis-item.rm-bar--pinned{border-color:var(--attention-ink)}
 .rm-chart .vis-item.rm-bar--closed{opacity:.55}
 .rm-chart .vis-item.rm-bar--after .rm-bar__after{color:var(--ink-muted)}
+.rm-chart .vis-item.rm-bar--estimated{border-style:dashed;background:var(--surface-2)}
+.rm-chart .vis-item.rm-bar--parked{background:var(--parked-tint);border-color:var(--parked-ink)}
+.rm-chart .vis-item.rm-bar--held{background:var(--surface-2);border-color:var(--ink-faint)}
+.rm-chart .vis-item.rm-bar--running{background:var(--running-tint);border-color:var(--running-ink)}
+.rm-chart .vis-item.rm-bar--blocked{border-color:var(--failed-ink)}
+.rm-bar__state{font-weight:600;margin-right:4px}
+.rm-chart .rm-arrows{color:var(--ink-muted)}
+.rm-deps{list-style:none;margin:4px 0 0;padding:0;font-size:12px;color:var(--ink-muted)}
+.rm-deps li{margin:0}
 .rm-chart .vis-custom-time{background:var(--focus)}
-.rm-chart .vis-item .vis-item-overflow{overflow:visible}
+.rm-chart .vis-item .vis-item-overflow{overflow:hidden}
+.rm-chart .rm-bar__t{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rm-bar__ref{font-family:var(--font-mono)}
 @media (max-width:760px){
 .rm-chart{display:none}

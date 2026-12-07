@@ -50,6 +50,9 @@ export const PAGE_PATHS = Object.freeze({
   starters: "/automation/starters",
   starter: "/automation/starters/:name",
   projects: "/projects",
+  // Issue #1254: every project's roadmap on one timeline. An exact path, matched before `/projects/:id` (and the
+  // projects loader refuses the id `timeline`, so no project's address is taken).
+  "projects-timeline": "/projects/timeline",
   "project-home": "/projects/:id",
   "project-runs": "/projects/:id/runs",
   "project-roadmap": "/projects/:id/roadmap",

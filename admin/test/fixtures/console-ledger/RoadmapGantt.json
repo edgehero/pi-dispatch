@@ -1,7 +1,7 @@
 {
   "card": "RoadmapGantt",
   "pr": 1254,
-  "words": "bc6484bb8ed95d975552465f6dc4c7a4b286fcd54a487259a70999e7bf4d455f",
+  "words": "adaa954edc17effb86e1d776b27b8511283e218db67b5bc0172e57de4a63a607",
   "elements": [
     {
       "el": "p-gantt-chart",
@@ -14,13 +14,13 @@
         "project-roadmap-timeline.viewer"
       ],
       "shows": "data-roadmap-seed",
-      "reason": "drawn in the browser by the console's own timeline library (vis-timeline, timeline-client.mjs) over a table of the same forecasts; dependencies are named on each bar and in the table, not drawn as arrows"
+      "reason": "drawn in the browser by the console's own timeline library (vis-timeline, with timeline-arrows for what depends on what), every item of Now, Next and Later a bar (its forecast, or an estimate in the roadmap's order) with what holds it (parked, held, being worked), over a table of the same"
     },
     {
       "el": "p-gantt-stuck",
       "kind": "panel",
       "status": "illustrative",
-      "reason": "the blocked and parked list comes with a later part of #1254"
+      "reason": "what is parked, held or blocked is drawn on each bar, named in the table's Now column and on the lanes; a separate list of the stuck comes with a later part of #1254"
     },
     {
       "el": "p-gantt-path",
@@ -38,7 +38,7 @@
       "el": "Other projects that wait on this one show as outlined rows",
       "kind": "readme",
       "status": "illustrative",
-      "reason": "cross-project rows come with the fleet's timeline, a later part of #1254"
+      "reason": "cross-project rows are the fleet's timeline (/projects/timeline, ProjectsTimeline), where every project's roadmap is one row with arrows across projects"
     }
   ]
 }

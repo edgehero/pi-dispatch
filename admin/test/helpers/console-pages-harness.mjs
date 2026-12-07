@@ -114,6 +114,8 @@ export const SHOTS = Object.freeze([
   ["project", "project", "id=billing"],
   // Issue #1259: the Projects section (every project; billing's Overview and its runs) and Automation's All.
   ["projects", "projects", ""],
+  // Issue #1254: every project's roadmap on one timeline (billing's, the one seeded).
+  ["projects-timeline", "projects-timeline", ""],
   ["project-home", "project-home", "id=billing"],
   ["project-runs", "project-runs", "id=billing"],
   // Issue #1254: billing's roadmap (its lanes, a pin, its requests, a failed mirror, a closed item), one repository of it,

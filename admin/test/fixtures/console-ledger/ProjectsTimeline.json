@@ -1,0 +1,38 @@
+{
+  "card": "ProjectsTimeline",
+  "pr": 1254,
+  "words": "73e01c8a91859d663328dd273a1285ceaf4808b707ad7791f8e2181d700e840b",
+  "elements": [
+    {
+      "el": "p-timeline-chart",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-projects-timeline",
+      "source": "admin/src/console/panels/roadmap.mjs#projectsTimeline",
+      "golden": [
+        "projects-timeline.operator",
+        "projects-timeline.viewer"
+      ],
+      "shows": "data-roadmap-seed",
+      "reason": "every project's roadmap as one row of the console's timeline library, each item a bar as its Roadmap tab draws it, what depends on what as arrows (timeline-arrows) across projects, over a table of the same"
+    },
+    {
+      "el": "p-timeline-parked",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "what is parked is drawn on each bar and named in the table's Now column; the list of what it holds up comes with a later part of #1254"
+    },
+    {
+      "el": "p-timeline-blocked",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "what is blocked is drawn on each bar and its dependencies as arrows; the list comes with a later part of #1254"
+    },
+    {
+      "el": "p-timeline-path",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "a goal date's path needs goal dates, which the goals do not yet carry"
+    }
+  ]
+}

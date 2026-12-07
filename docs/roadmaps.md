@@ -106,14 +106,34 @@ Each project has one, at `/projects/<id>/roadmap` (Projects, then the project, t
   and what the flow may change alone. Drive is not offered yet.
 - **What changed**: the newest changes from the roadmap's log, each with who made it: the flow (with its run) or a
   person.
-- **Timeline**: switch Lanes to Timeline to see each forecast on Now, Next and Later as a bar, with what it waits on (the
-  flow's dependencies and the forge's blocked-by) and today marked. The same forecasts are a table under the chart,
-  which is all a phone shows. A forecast is the flow's estimate, never a promise.
+- **Timeline**: switch Lanes to Timeline for the roadmap as a Gantt ([The Timeline](#the-timeline), below).
 
 Viewers see references, lanes, pins and pi-dispatch's facts; the flow's reasons and the goals are shown to operators.
 Every change goes through a preview and a confirm, and is audited. An agent token may make the same changes at once
 (below); the goals, the mode, Update now and drive's switch are yours alone, and an agent never keeps new goals as
 they are for you.
+
+### What holds an item, and what depends on what
+
+Each item on the lanes says what it is doing now:
+
+- **being worked**: a run of it is queued or running;
+- **parked: waiting for an answer**, or **parked: waiting for approval of** an action: its run ended asking you, with
+  the way to Parked and the run;
+- **held until** a date: its request waits for its time.
+
+And by reference: what it **depends on** (the flow's order), what it **blocks** (the forge's links) and what it is
+**needed by**. A project's Overview says the same of its Now.
+
+### The Timeline
+
+**Lanes or Timeline** switches the tab to a Gantt. Every item of Now, Next and Later is a bar: the flow's forecast
+where it made one, otherwise an estimate (dashed): the roadmap's order in time, three days an item, your Now limit at a
+time, never before what it depends on. What it depends on is an arrow; what holds it (parked, held, being worked) is
+on the bar. The table beside it says the same in words, and is what a phone shows.
+
+**Projects, Timeline** (`/projects/timeline`) puts every project's roadmap on one such chart, a row per project, with
+arrows across projects.
 
 ### Elsewhere in the console, and in the fleet chat
 

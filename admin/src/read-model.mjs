@@ -6441,6 +6441,11 @@ export function createFleetReader(
             project: hostOfJob.get(String(j?.id))?.project ?? null,
             size: hostOfJob.get(String(j?.id))?.size ?? null,
           };
+          // Issue #1254: which item it works on, by its id-only label (the run record's own `targetFor`), so a roadmap can
+          // say an item is being worked. A forge job's alone; never a title.
+          const named = isForgeKind(j?.data?.kind) && j.data.cron !== true ? targetFor(j.data.kind, j.data) : null;
+          const forgeTarget = typeof named === "string" && /^[A-Za-z0-9._:/#! -]{1,300}$/.test(named) ? named : null;
+          if (forgeTarget) Object.assign(row, { kind: j.data.kind, target: forgeTarget });
           if (j?.data?.steer === true && row.jobId !== null) steerRows.push({ row, runId: runIdOf(j) });
           const runId = row.jobId === null ? null : runIdOf(j);
           runIds.push(typeof runId === "string" ? runId : runId === null || runId === undefined ? null : String(runId));

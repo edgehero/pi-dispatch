@@ -1,6 +1,6 @@
 A project's roadmap as a timeline (#1254, asked for on 6 Dec): forecasts, dependencies, what is blocked and parked, and the path to a goal date.
 
-**Built:** #1254 built the Timeline view of the Roadmap tab: each forecast and what it waits on. The stuck list, the path to a goal date and other projects' rows come with its later parts.
+**Built:** #1254 built the Timeline view of the Roadmap tab: every item of Now, Next and Later as a bar (its forecast, or an estimate in the roadmap's order), what it depends on as an arrow, and what holds it (parked, held, being worked). The stuck list and the path to a goal date come with its later parts.
 
 **How a person uses it.**
 - **The chart** is a Gantt per lane: done and running bars to today, forecasts after it. A parked item is a solid bar up to today and a dashed one after, stalled until a person answers. An item blocked by a parked or failed one is hatched. Arrows are dependencies: solid from the forge (blocked by, sub-issues), dashed when the flow proposed them; amber when they come from a stuck item. Bars with a dark outline are on the path to a goal date, drawn as a diamond with its slack.

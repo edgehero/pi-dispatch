@@ -23,23 +23,24 @@ async function page(qs, role = "operator") {
   return String((await renderPage("project-roadmap", { query: parsed.query, session: { name: "ops", role }, data: data(), readOnly: false, theme: null, maxStreams: 4 })).html);
 }
 
-test("the Timeline view: a seed of references, lanes and dates alone, and a table that holds every item, forecast or not", async () => {
+test("the Timeline view: a seed of references, lanes and dates alone, every item a bar (its forecast, or an estimate after what it depends on), and a table that holds them all", async () => {
   const html = await page("id=web&view=timeline");
   const raw = /data-roadmap-seed="([^"]+)"/.exec(html)?.[1];
   assert.ok(raw, "the chart's seed");
   const seed = JSON.parse(decodeURIComponent(raw));
-  assert.deepEqual(seed.rows.map((r) => [r.ref, r.lane, r.after]), [[R(1), "now", []], [R(2), "next", [R(1)]]]);
+  assert.deepEqual(seed.rows.map((r) => [r.ref, r.lane, r.after, r.estimated]), [[R(1), "now", [], false], [R(2), "next", [R(1)], false], [R(3), "next", [], true]]);
   assert.equal(seed.rows[0].end - seed.rows[0].start, 3 * 86_400_000);
+  assert.ok(seed.rows[2].start >= Date.UTC(2026, 9, 8), "an estimate starts no earlier than today");
   assert.equal(seed.now, NOW);
   for (const secret of ["secret flow reason", "secret drop reason", "secret goals"]) assert.ok(!decodeURIComponent(raw).includes(secret), `${secret} never reaches the seed`);
-  assert.match(html, /no forecast/, "an item with no forecast is in the table");
+  assert.match(html, /\d{4}-\d\d-\d\d \(estimated\)/, "an item with no forecast is drawn as an estimate, and the table says so");
   assert.doesNotMatch(html, /id="p-roadmap-lanes"[^>]*>\s*<div class="card/, "the lanes give way to the timeline");
   assert.match(await page("id=web"), /aria-label="Roadmap view"/, "Lanes or Timeline on the lanes too");
   for (const bad of ["view=gantt", "view=Timeline"]) assert.match(parsePageQuery("project-roadmap", new URLSearchParams(`id=web&${bad}`)).refusal, /view must be lanes or timeline/);
 });
 
 test("the console's script loads the timeline library on the roadmap's own page alone, and the bundle mounts the roadmap's chart", () => {
-  assert.match(CONSOLE_SCRIPT, /page === "project-roadmap"[\s\S]{0,400}p-roadmap-timeline/);
+  assert.match(CONSOLE_SCRIPT, /page === "project-roadmap" \|\| page === "projects-timeline"[\s\S]{0,400}p-roadmap-timeline/);
   assert.match(CONSOLE_SCRIPT, /piDispatchRoadmapTimeline\(\{ panel: roadmapPanel \}\)/);
   assert.match(TIMELINE_SCRIPT, /piDispatchRoadmapTimeline/);
   // Text only: the roadmap's chart sets every reference with textContent (`element`), never innerHTML. The bundle is
@@ -48,4 +49,31 @@ test("the console's script loads the timeline library on the roadmap's own page 
   const mount = source.slice(source.indexOf("export function mountRoadmapTimeline"), source.indexOf("window.piDispatchRoadmapTimeline"));
   assert.ok(mount.length > 500);
   assert.doesNotMatch(mount, /innerHTML|insertAdjacentHTML|setAttribute\("style"/);
+  // Its arrows (timeline-arrows) carry no title: the add-on writes a title as markup.
+  assert.doesNotMatch(mount, /title:/);
+});
+
+test("what an item is doing and what depends on what: its parked, held and running runs from the snapshot, by reference, and the scheduler's order", async () => {
+  const { itemStatuses, refOfTarget, scheduleRoadmap } = await import("../src/console/roadmap-status.mjs");
+  assert.equal(refOfTarget("github", "acme/web#12"), R(12));
+  assert.equal(refOfTarget("gitlab", "acme/sub/web!3"), "gitlab:acme/sub/web!3");
+  assert.equal(refOfTarget("azure", "Fabrikam/web#77"), "azure:Fabrikam#77", "a work item belongs to its Azure project");
+  assert.equal(refOfTarget("local", "local:x"), null);
+  const statuses = itemStatuses({
+    active: [{ jobId: "gh-1", kind: "github", target: "acme/web#1" }, { jobId: "gh-2" }],
+    parked: [{ kind: "github", target: "acme/web#2", jobId: "gh-3", answered: false }, { kind: "github", target: "acme/web#3", jobId: "gh-4", answered: false, reason: "awaiting-approval", approval: { action: "deploy:prod" } }, { kind: "github", target: "acme/web#5", answered: true }],
+    held: { rows: [{ jobId: "gh-5", target: "acme/web#4", after: NOW }, { jobId: "gh-6", target: "other/repo#4", after: NOW }] },
+  }, ["github:acme/web"]);
+  assert.deepEqual(Object.fromEntries([...statuses].map(([ref, s]) => [ref, s])), {
+    [R(1)]: { running: [{ jobId: "gh-1" }], parked: [], held: [] },
+    [R(2)]: { running: [], parked: [{ by: "question", jobId: "gh-3" }], held: [] },
+    [R(3)]: { running: [], parked: [{ by: "approval", action: "deploy:prod", jobId: "gh-4" }], held: [] },
+    [R(4)]: { running: [], parked: [], held: [{ until: NOW, jobId: "gh-5" }] },
+  });
+  // Two at a time from today; #3 waits for #1, its dependency, and a cycle falls back to the lanes' order.
+  const day = 86_400_000;
+  const bars = scheduleRoadmap([{ ref: R(1), lane: "now" }, { ref: R(2), lane: "now" }, { ref: R(3), lane: "next", after: [R(1)] }, { ref: R(4), lane: "later" }, { ref: R(5), lane: "later", after: [R(6)] }, { ref: R(6), lane: "later", after: [R(5)] }], { now: NOW, slots: 2 });
+  const today = Date.UTC(2026, 9, 8);
+  assert.deepEqual(bars.map((b) => [b.ref, (b.start - today) / day, (b.end - today) / day]), [[R(1), 0, 3], [R(2), 0, 3], [R(3), 3, 6], [R(4), 3, 6], [R(5), 6, 9], [R(6), 9, 12]]);
+  assert.ok(bars.every((b) => b.estimated));
 });

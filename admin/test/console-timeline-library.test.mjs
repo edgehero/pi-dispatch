@@ -12,7 +12,8 @@ const row = (over={}) => ({ jobId:"gh-a",host:"host-a",project:"web",outcome:"co
 test("served timeline assets are reproducible from the pinned browser packages and source",async()=>{
   assert.equal(readFileSync(new URL("../src/console/timeline-assets.generated.mjs",import.meta.url),"utf8"),await generatedTimelineAssets());
   const pkg=JSON.parse(readFileSync(new URL("../package.json",import.meta.url)));
-  for(const name of ["vis-timeline","vis-data","moment"]) assert.match(pkg.devDependencies[name],/^\d+\.\d+\.\d+$/);
+  // Issue #1254: and the roadmap Gantt's arrows, timeline-arrows, bundled beside them with its licence.
+  for(const name of ["vis-timeline","vis-data","moment","timeline-arrows"]) assert.match(pkg.devDependencies[name],/^\d+\.\d+\.\d+$/);
 });
 
 test("arbitrary visible ranges stay bounded and refuse malformed inputs before any archive read",()=>{

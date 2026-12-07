@@ -3323,15 +3323,15 @@ ${FIT_JS}
   }
   // Issue #1254: a roadmap's Timeline view draws its forecasts with the same timeline library, loaded only here and not
   // on a phone, where the table the page draws beside it is the view; a script or style that does not load says so.
-  if (page === "project-roadmap") {
-    var roadmapPanel = document.getElementById("p-roadmap-timeline");
+  if (page === "project-roadmap" || page === "projects-timeline") {
+    var roadmapPanel = document.getElementById(page === "projects-timeline" ? "p-projects-timeline" : "p-roadmap-timeline");
     var narrow = typeof window.matchMedia === "function" && window.matchMedia("(max-width: 760px)").matches;
     if (roadmapPanel && roadmapPanel.querySelector("[data-roadmap-seed]") && !narrow) {
       var roadmapCss = document.createElement("link"); roadmapCss.rel = "stylesheet"; roadmapCss.href = "/static/timeline.css";
       var roadmapJs = document.createElement("script"); roadmapJs.src = "/static/timeline.js";
       var roadmapFallback = function () {
         var app = roadmapPanel.querySelector("[data-roadmap-app]"), said = roadmapPanel.querySelector("[data-roadmap-status]");
-        if (said) { said.textContent = "The timeline could not load; the table below holds the same forecasts."; said.hidden = false; }
+        if (said) { said.textContent = "The timeline could not load; the table below holds the same items."; said.hidden = false; }
         if (app) app.hidden = false;
       };
       roadmapCss.onerror = roadmapFallback;
