@@ -4048,7 +4048,7 @@ export async function startWorker(
 		questions: residentQuestions,
 		// Issue #1192: a resident's own pins, from its pins file, into `artifact:pins`, its answer into its /inbox.
 		pins: makeResidentPinsSync({ redis, now, log }),
-		roadmap: makeResidentRoadmapSync({ applyRoadmapEdit, readLanes: (project) => roadmapEditOf({ project, own: null }), now, log }),
+		roadmap: makeResidentRoadmapSync({ applyRoadmapEdit, redis, readLanes: (project) => roadmapEditOf({ project, own: null }), now, log }),
 		residentsDir: config.residentsDir,
 		maxTurns: config.maxTurns,
 		now,

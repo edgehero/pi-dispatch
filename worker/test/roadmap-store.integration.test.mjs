@@ -109,3 +109,41 @@ test("a person's pin and the proposal's edit are audited first, an edit handed b
   await store.setItems(p, facts);
   assert.deepEqual(await store.items(p), facts);
 });
+
+test("who put each item of Now there is its own hash, written in the compare and set: an earlier release's writer never makes an item a person's (live Valkey, #1254)", { skip, timeout: 30_000 }, async (t) => {
+	const { makeRedisClient } = await import("../src/connection.mjs");
+	const { personsNow } = await import("../src/roadmap-store.mjs");
+	const p = `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+	const redis = makeRedisClient(url, {});
+	t.after(async () => {
+		await redis.del(...Object.values(roadmapKeys(p)));
+		redis.disconnect();
+	});
+	const store = makeRoadmapStore({ redis, audit: { append() {} }, host: "a" });
+	const now = Date.parse("2026-12-07T12:00:00Z");
+	const lanes = (n) => ({ ...emptyRoadmap(p), lanes: { now: n, next: [], later: [], notPlanned: [] } });
+	const A = (n) => `github:acme/web#${n}`;
+	// A roadmap kept before this change: no hash, so every item of its Now is a person's.
+	await redis.set(roadmapKeys(p).roadmap, JSON.stringify({ id: roadmapId(lanes([A(1)])), roadmap: lanes([A(1)]), at: "x", writer: { kind: "person" } }));
+	await redis.set(roadmapKeys(p).id, roadmapId(lanes([A(1)])));
+	assert.equal((await store.current(p)).placed, null);
+	assert.deepEqual([...personsNow(await store.current(p), {})], [A(1)]);
+	// A job's edit: the hash is kept from here on, the staying item a person's, the new one the job's.
+	await store.write(p, { roadmap: lanes([A(1), A(2)]), expectedId: roadmapId(lanes([A(1)])), writer: { kind: "job", jobId: "gh-1" }, row: {}, now });
+	assert.deepEqual((await store.current(p)).placed, { [A(1)]: "person", [A(2)]: "job" });
+	assert.equal(JSON.parse(await redis.get(roadmapKeys(p).roadmap)).placed, undefined, "never inside the record, where an older writer would drop it");
+	// An earlier release's writer: it sets the roadmap and its id, and leaves the hash alone. Its new item has no placer.
+	const older = lanes([A(1), A(2), A(3)]);
+	await redis.set(roadmapKeys(p).roadmap, JSON.stringify({ id: roadmapId(older), roadmap: older, at: "y", writer: { kind: "person" } }));
+	await redis.set(roadmapKeys(p).id, roadmapId(older));
+	assert.deepEqual([...personsNow(await store.current(p), {})], [A(1)], "the job's item stays the job's, and the older writer's is no one's");
+	await store.write(p, { roadmap: lanes([A(1), A(2), A(3), A(4)]), expectedId: roadmapId(older), writer: { kind: "person", by: "ops" }, row: {}, now });
+	assert.deepEqual((await store.current(p)).placed, { [A(1)]: "person", [A(2)]: "job", [A(3)]: "unknown", [A(4)]: "person" });
+	// A person's own move of the job's item makes it theirs.
+	const touched = lanes([A(2), A(1), A(3), A(4)]);
+	await store.write(p, { roadmap: touched, expectedId: roadmapId(lanes([A(1), A(2), A(3), A(4)])), writer: { kind: "person", by: "ops" }, row: {}, now, touched: [A(2)] });
+	assert.equal((await store.current(p)).placed[A(2)], "person");
+	// Now emptied: the hash stays (its `_v`), so nothing later reads as kept before this change.
+	await store.write(p, { roadmap: lanes([]), expectedId: roadmapId(touched), writer: { kind: "resident", name: "r" }, row: {}, now });
+	assert.deepEqual((await store.current(p)).placed, {});
+});

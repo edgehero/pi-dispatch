@@ -12588,12 +12588,15 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   is refused when its item moved since, closed, or is pinned. The goals and the mode are projects.json's
   (`roadmap-settings`, `INT-PROJECTS-FILE-CONTRACT`), never this store's.
 
-- **AMENDED 2026-12-07 (#1254, edits by jobs and residents)**: `roadmap:<p>` also carries `placed`, `{ ref: placer }`
-  for each item of Now: who put it there, `person`, `roadmap-job`, `job` or `resident` (`placedAfter`). The write works
-  it out under the lock from the record it replaces: an item that stays keeps its placer, one that enters is the
-  writer's, and an item a person's own move names becomes a person's. A record kept before this has every item of Now a
-  person's, since until then only a person filled Now. `roadmap:<p>:edits:<hour>` counts the edits jobs and residents
-  made in that hour, kept two hours. Writers `{ kind: "job", jobId }` and `{ kind: "resident", name }` join `person`
+- **AMENDED 2026-12-07 (#1254, edits by jobs and residents)**: `roadmap:<p>:placed`, a hash of each item of Now to
+  who put it there, `person`, `roadmap-job`, `job` or `resident` (`placedAfter`), with `_v` while it is kept. The write
+  works it out under the lock from the hash it replaces, and sets it in the compare and set's own script: an item that
+  stays keeps its placer, one that enters is the writer's, and an item a person's own move names becomes a person's.
+  With no hash (a roadmap kept before this), every item of Now is a person's, since until then only a person filled
+  Now. It is its own key, never a field of `roadmap:<p>`, so a writer of an earlier release leaves it alone: an item that
+  writer moves into Now has no placer and is not a person's (`unknown`), and no item becomes a person's by it. The
+  store's `current` answers it as the record's `placed` (null with no hash). `roadmap:<p>:edits:<hour>` counts the edits
+  jobs and residents made in that hour, kept two hours. Writers `{ kind: "job", jobId }` and `{ kind: "resident", name }` join `person`
   and `roadmap-job`, and an edit's log row carries `edit: true` (`INT-ROADMAP-EDIT`).
 
 ## INT-ROADMAP-EDIT
@@ -12610,11 +12613,17 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   later }, pins, nowLimit, movesPerUpdate, own }` (references only; `own` the prefix `#<n>` stands for), and sets
   `PI_ROADMAP_EDIT=1`. The runner then offers `roadmap_move`, `{ item, lane, position? }`: `item` is `#<n>` for its own
   repository or a full reference, `lane` is now, next or later, and `position` counts from 1. The worker reads each call
-  whose result is no error off the run's transcript (`makeRoadmapMoves`: this run's lines only, at most 10) and applies
-  them when the run completes, never on another exit. An older runner offers no tool, and its job asks nothing.
+  whose result is no error off the run's transcript (`makeRoadmapMoves`: this run's lines only, at most 10; on a durable
+  run's recovered attempt, also the lost attempt's, the lines stamped since the run was first queued) and applies them
+  when the run completes, never on another exit. The tool is offered only where the transcript reaches the worker (a
+  host file the worker tails, staged for it when no other reader staged one, or a copying venue's stdio records);
+  anywhere else it is not offered, logged `roadmap_edit_skipped`. An older runner offers no tool, and its job asks
+  nothing.
 - **A resident**: `/pages/roadmap.json`, `{ "version": 1, "moves": [{ "item", "lane", "position"? }] }`, at most 10
   moves and 4096 bytes, full references only. It is read on each pages pass behind the lease and applied each time its
-  content changes; after a worker restart it is read as new and judged again. The answer is `/inbox/roadmap.json`:
+  content changes. The last settled ask's digest (`applied`, `unchanged`, `refused`) is kept in Valkey,
+  `resident:roadmap:<name>`, so a restart or another lease holder never applies it again; removing the file forgets it,
+  and an ask turned away for the hour or by the mode (`limited`, `advise`, `off`) is asked again on the next pass. The answer is `/inbox/roadmap.json`:
   `{ version: 1, at, project, lanes, pins, nowLimit, movesPerUpdate, outcome?, results? }`, or `{ version: 1, at,
   refused }` for a file that is not one. Both names are reserved: never kept as a page, never an answer's file.
 - **The judge** (`judgeEdit`) takes each move in order against the roadmap as it is. Refusals:

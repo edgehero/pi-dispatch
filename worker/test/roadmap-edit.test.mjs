@@ -7,7 +7,7 @@ import { driveCandidate } from "../src/roadmap-drive.mjs";
 import { ROADMAP_EDITS_PER_HOUR, ROADMAP_EDIT_MOVES_MAX, ROADMAP_LANES_FILE, ROADMAP_MOVE_TOOL, editMovesOf, makeRoadmapEdits, makeRoadmapMoves, ownPrefixOf, judgeEdit, roadmapLanesOf } from "../src/roadmap-edit.mjs";
 import { emptyRoadmap, roadmapId } from "../src/roadmap-plan.mjs";
 import { personsNow, placedAfter, placerOf } from "../src/roadmap-store.mjs";
-import { RESIDENT_ROADMAP_FILE, makeResidentRoadmapSync, readResidentRoadmapFile } from "../src/resident-roadmap.mjs";
+import { RESIDENT_ROADMAP_FILE, makeResidentRoadmapSync, readResidentRoadmapFile, residentRoadmapKey } from "../src/resident-roadmap.mjs";
 import { ROADMAP_MOVE_TOOL as RUNNER_TOOL, ROADMAP_LANES_FILE as RUNNER_LANES, ROADMAP_MOVES_MAX, createRoadmapMove, moveArgsError } from "../../image/runner/src/roadmap-move.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -267,4 +267,51 @@ test("the transcript opener tails an armed job's session file by itself and hand
 	await live.finish("completed");
 	assert.deepEqual(live.roadmapMoves(), [{ item: "#2", lane: "next" }]);
 	assert.equal(makeLiveTranscriptOpener({ redis: null }), null, "with edits off and nothing else on, no opener");
+});
+
+test("a recovered attempt counts the lost attempt's moves (stamped after the run was queued), never an earlier run's", () => {
+	const since = Date.parse("2026-12-07T10:00:00Z");
+	const moves = makeRoadmapMoves({ since });
+	const line = (at, message) => ({ type: "message", timestamp: new Date(at).toISOString(), message });
+	const call = (id, item) => ({ role: "assistant", content: [{ type: "toolCall", id, name: ROADMAP_MOVE_TOOL, arguments: { item, lane: "now" } }] });
+	const result = (id) => ({ role: "toolResult", toolCallId: id, toolName: ROADMAP_MOVE_TOOL, isError: false });
+	moves.consume(line(since - 3_600_000, call("old", "#1")), 0, { prior: true });
+	moves.consume(line(since - 3_599_000, result("old")), 0, { prior: true });
+	moves.consume(line(since + 60_000, call("lost", "#2")), 0, { prior: true });
+	moves.consume(line(since + 61_000, result("lost")), 0, { prior: true });
+	moves.consume(line(since + 7_200_000, call("new", "#3")), 0, {});
+	moves.consume(line(since + 7_201_000, result("new")), 0, {});
+	assert.deepEqual(moves.moves().map((m) => m.item), ["#2", "#3"]);
+});
+
+test("a resident's settled ask is kept in Valkey: a restart or another lease holder never applies it again; a removed file forgets it; a refusal for the hour is asked again", async () => {
+	const pages = tempDir("pi-roadmap-res2-pages-");
+	const inbox = tempDir("pi-roadmap-res2-inbox-");
+	const kv = new Map();
+	const redis = { get: async (k) => kv.get(k) ?? null, set: async (k, v) => { kv.set(k, v); return "OK"; }, del: async (k) => (kv.delete(k) ? 1 : 0) };
+	const outcomes = [];
+	const calls = [];
+	const applyRoadmapEdit = async (args) => (calls.push(args), { outcome: outcomes.shift() ?? "applied", results: [] });
+	const make = () => makeResidentRoadmapSync({ applyRoadmapEdit, redis, readLanes: async () => null, now: () => Date.parse("2026-12-07T10:00:00Z") });
+	writeFileSync(join(pages, RESIDENT_ROADMAP_FILE), JSON.stringify({ version: 1, moves: [{ item: A(5), lane: "now" }] }));
+	const read = () => readResidentRoadmapFile(pages);
+	await make().sync({ name: "keeper", project: "web", file: read(), inbox });
+	assert.equal(calls.length, 1);
+	assert.ok(kv.has(residentRoadmapKey("keeper")));
+	await make().sync({ name: "keeper", project: "web", file: read(), inbox });
+	assert.equal(calls.length, 1, "a new worker (a restart, or the lease moved) reads the settled ask and applies nothing");
+	const sync = make();
+	await sync.sync({ name: "keeper", project: "web", file: { absent: true }, inbox });
+	assert.equal(kv.has(residentRoadmapKey("keeper")), false, "the file went: forgotten");
+	await sync.sync({ name: "keeper", project: "web", file: read(), inbox });
+	assert.equal(calls.length, 2, "the same ask written again is a new one");
+	kv.clear();
+	outcomes.push("limited", "advise");
+	const again = make();
+	await again.sync({ name: "keeper", project: "web", file: read(), inbox });
+	await again.sync({ name: "keeper", project: "web", file: read(), inbox });
+	await again.sync({ name: "keeper", project: "web", file: read(), inbox });
+	assert.equal(calls.length, 5, "turned away for the hour, then by the mode, then applied: asked on each pass until it settles");
+	await again.sync({ name: "keeper", project: "web", file: read(), inbox });
+	assert.equal(calls.length, 5);
 });

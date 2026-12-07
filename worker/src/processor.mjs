@@ -2851,7 +2851,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			const refs = callableModelRefs(job);
 			const verdict = reserveVerdict(job, { notional, modelEndpoints, builtinModel });
 			if (verdict.reserve === "none") {
-				if (verdict.zeroRated) containerJob = { ...job, maxCostMicros: 0 };
+				if (verdict.zeroRated) containerJob = { ...containerJob, maxCostMicros: 0 };
 				dollars = dollarsRecord({ reservedMicros: 0, settledMicros: 0, basis: "unreserved" });
 				log("dollar_unreserved", { models: refs.length, ...(verdict.zeroRated ? {} : { notional: true }) });
 			} else {
