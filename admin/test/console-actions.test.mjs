@@ -6433,8 +6433,8 @@ test("issue #1254: a person moves, pins, applies and keeps as is through the rea
   assert.equal(lastWrite(c).kind, "roadmap-dismiss");
   assert.equal(state.proposal, null);
   assert.equal((await c.act("roadmap-dismiss", { project: "web" })).json().unchanged, true, "nothing waits: nothing to confirm");
-  // The settings are projects.json's: drive is refused, and keep with narrower changes alone is written.
-  assert.match((await c.act("roadmap-settings", { project: "web", mode: "drive" })).json().error, /drive starts runs/);
+  // The settings are projects.json's: drive is its shadow (it starts nothing), and keep with narrower changes alone is written.
+  assert.match((await c.act("roadmap-settings", { project: "web", mode: "drive" })).json().summary.join(" "), /drive records what it would start \(its shadow\); it starts nothing/);
   const set = await c.both("roadmap-settings", { project: "web", mode: "keep", goals: "Ship the checkout", aloneSet: "1", "alone-reorder": true });
   assert.equal(set.confirm.status, 200, set.confirm.text);
   const file = JSON.parse(readFileSync(paths.projectsFile, "utf8"));

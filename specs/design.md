@@ -23321,6 +23321,14 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   the one the snapshot already makes. The daily due is marked fired in `roadmap-daily`, since a due refused before the
   collector ran leaves `last` as it was and would otherwise fire every minute. Rejected: firing from the run record
   itself, which would start an update while the run's own items are still settling.
+- **Drive's shadow before any start (AMENDED 2026-12-07).** Drive's authority is earned on a record a person can read:
+  what drive would have started is journaled at each kept update, and each start a person makes with the drive trigger
+  is compared with the journal's last word before the job was queued, so a comparison never sees what came after. The
+  drive trigger is a label trigger that opts in by name in the reviewed file, because drive will start exactly the job
+  that label would: same flow, same limits, same author gate behind it. A merge grant beside it is refused, so a
+  roadmap-started run can never merge on its own. Rejected: inferring the trigger from the item's repository (the
+  reviewed file must say which trigger may be driven), and comparing at a run's end (a later update would already have
+  moved the journal).
 - **The timeline is the console's own timeline library (AMENDED 2026-12-07).** The owner asked for a proven library.
   The console already bundles vis-timeline for the run timeline (#907), from its ES module build with its stylesheet
   served separately, so no `<style>` is injected and its CSP held in the real browser; the roadmap's chart is a second
@@ -23339,6 +23347,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2026-12-07 (#1254, drive's shadow) | **`DES-ROADMAPS` AMENDED**: drive's shadow before any start, the drive trigger named in the reviewed file, no merge grant beside it, and why. |
 | 2026-12-07 (#1254, the timeline) | **`DES-ROADMAPS` AMENDED**: the timeline as a second mount of the console's vis-timeline bundle, why it and not Frappe Gantt or vis-timeline's standalone build, and no arrows. |
 | 2026-12-07 (#1254, the cadence) | **`DES-ROADMAPS` AMENDED**: the cadence in one sorted set, closed items found by a bounded read, the daily marker, and Update now as Fire now with `allowRoadmap`. |
 | 2026-12-06 (#1233, #1252) | **`DES-MODEL-ROLES` AMENDED**: the role choice is on the run record and the run page; a candidate a ChatGPT sign-in does not offer is not held, the one exception to a subscription candidate staying held. |

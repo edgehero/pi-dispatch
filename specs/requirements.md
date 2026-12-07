@@ -11323,9 +11323,11 @@ since every value in it is the console's and the person's.
   applied proposals and requests, and Keep as is; the settings written from the console (`roadmap-settings`); each
   project whose roadmap waits listed on Parked; the pinned issue the flow mirrors to, said on the tab. LANDED (the
   cadence, AMENDED 2026-12-07): an update 15 minutes after an event on the project and daily at its hour, and a
-  person's Update now. LANDED (the timeline, AMENDED 2026-12-07): the Roadmap tab's Timeline view. The rest lands in
-  its own pull requests, each amending this entry: drive, the fleet's timeline, a goal date's path; and a request as a
-  question record a council can settle, with #1242.
+  person's Update now. LANDED (the timeline, AMENDED 2026-12-07): the Roadmap tab's Timeline view. LANDED (drive's
+  shadow, AMENDED 2026-12-07): drive mode records what it would start and compares it with what people start. The rest
+  lands in its own pull requests, each amending this entry: drive's real starts (under an amendment of
+  `CONST-TRIGGER-AUTHOR-GATE` the owner reads before it lands), the fleet's timeline, a goal date's path; and a request
+  as a question record a council can settle, with #1242.
 - **Purpose**: a roadmap per project that stays current without a person keeping it: which open issues and pull
   requests are worked on now, next, later, or not at all, and why. A flow keeps it; pi-dispatch judges each update,
   keeps the roadmap, and decides what of an update applies alone and what waits for a person.
@@ -11358,6 +11360,12 @@ since every value in it is the console's and the person's.
   trigger's own job, and a due that could not be fired stays due; a roadmap job's end is never an event; Update now is
   a person's alone, a paid run with Fire now's preview and confirm, and Fire now and a tool still never start a
   roadmap job.
+- **Acceptance (drive's shadow)**: a label trigger may opt in to a project's drive (`run.roadmapDrive`), never beside a
+  command or a merge grant, and no other trigger type may; each update kept in drive mode journals what drive would
+  start (the first issue in Now that nothing works on, in a repository a drive trigger serves, while Now holds fewer
+  items being worked than its limit), or why nothing; each run a person starts with the drive trigger on an issue is
+  compared with the journal's last word before it; the Roadmap tab shows the record against its bar (nine of the last
+  ten); drive starts nothing.
 - **Acceptance (the timeline)**: the Roadmap tab's Timeline view (`?view=timeline`) draws each forecast on Now, Next and
   Later with what it waits on (the flow's dependencies and the forge's blocked-by) and today marked, under the
   console's CSP and with the console's own timeline library, never a CDN; its seed holds references, lanes and dates
@@ -11373,6 +11381,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-07 (#1254, drive's shadow) | **`REQ-ROADMAPS` AMENDED**: Status (drive's shadow landed), NEW "Acceptance (drive's shadow)": the drive trigger's opt-in, the journal of what drive would start, the comparison with people's starts and the bar; drive starts nothing. |
 | 2026-12-07 (#1254, the timeline) | **`REQ-ROADMAPS` AMENDED**: Status (the Timeline view landed), NEW "Acceptance (the timeline)": forecasts and what each waits on, drawn with the console's timeline library under its CSP, over a table that is always drawn. |
 | 2026-12-07 (#1254, the cadence) | **`REQ-ROADMAPS` AMENDED**: Status (the cadence and Update now landed), NEW "Acceptance (the cadence)": an update 15 minutes after an event and daily at the project's hour, each due fired once by the host that serves it, and a person's Update now. |
 | 2026-12-06 (#1252, #1235) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW "Extension (#1252)": a model a ChatGPT sign-in's Codex catalog does not list is refused before anything starts, a candidate passed over, and doctor, the previews, setup and the chat say so. **`REQ-FLEET-CHAT` AMENDED**, NEW "Extension (#1235)": the form cards `dispatch_ask_choice` and `dispatch_ask_roles`, which write nothing, answered as the person's next message. |

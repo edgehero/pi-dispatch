@@ -19,6 +19,7 @@ import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { readOutboxFile } from "./outbox-plan.mjs";
 import { ROADMAP_PLAN_MAX_BYTES, applyRoadmapPlan, mirrorReported, parseRoadmapPlan, positionsOf, roadmapId, roadmapRefusal } from "./roadmap-plan.mjs";
+import { driveCandidate, servedMembersOf } from "./roadmap-drive.mjs";
 import { ROADMAP_UPDATE_REASONS } from "./run-history.mjs";
 
 export const ROADMAP_FILE = "roadmap.json";
@@ -84,7 +85,7 @@ export function itemsToJudge(read, current) {
  * `readRoadmapItems` over the host's readers (read again here: an item closed since the snapshot is no longer one a plan
  * may place), `checkRoadmapFlag(job)` the live file's project for this job (triggers-file.mjs).
  */
-export function makeCollectRoadmap({ store, projects = () => [], readItems, checkRoadmapFlag = async () => null, fs = nodeFs, log = () => {}, now = () => Date.now() }) {
+export function makeCollectRoadmap({ store, projects = () => [], readItems, checkRoadmapFlag = async () => null, driveStore = null, driveTriggers = () => [], busyRefs = async () => new Set(), fs = nodeFs, log = () => {}, now = () => Date.now() }) {
 	return async function collectRoadmap({ job, prepared, project }) {
 		if (typeof project !== "string") return null;
 		const jobId = job?.id ?? null;
@@ -111,6 +112,16 @@ export function makeCollectRoadmap({ store, projects = () => [], readItems, chec
 			}
 			return { project, outcome, reason, ...extra };
 		};
+		async function journalDrive({ project: p, entry, roadmap, id, read, settings }) {
+			try {
+				const drives = driveTriggers(p);
+				const busy = await Promise.resolve(busyRefs(p)).catch(() => null);
+				const said = busy === null ? { would: null, reason: "queue-unread" } : driveCandidate({ roadmap, facts: read, busy, nowLimit: settings.nowLimit, servedMembers: servedMembersOf(drives, entry.members) });
+				await driveStore.journal(p, { at: new Date(at).toISOString(), jobId, roadmap: id, would: said.would, reason: said.reason });
+			} catch (error) {
+				log("roadmap_drive_unjournaled", { jobId, project: p, code: typeof error?.code === "string" ? error.code : "error" });
+			}
+		}
 		try {
 			const path = typeof prepared?.outboxDir === "string" ? join(prepared.outboxDir, ROADMAP_FILE) : null;
 			if (path === null || !fs.existsSync(path)) return await done("refused", "plan-absent");
@@ -160,6 +171,8 @@ export function makeCollectRoadmap({ store, projects = () => [], readItems, chec
 			const settled = applied.requests.length > 0 ? await store.setProposal(project, { basis: write.id, roadmap: null, requests: applied.requests, changes: applied.changes.filter((c) => c.outcome === "request"), at: new Date(at).toISOString(), jobId }) : await store.clearProposal(project);
 			// A person's edit held the lock: the roadmap is kept, and the requests wait for the next update.
 			if (settled?.outcome === "busy") log("roadmap_proposal_busy", { jobId, project });
+			// Drive mode's shadow: what drive would start on the roadmap just kept, journaled; nothing starts here.
+			if (settings.mode === "drive" && driveStore) await journalDrive({ project, entry, roadmap: applied.roadmap, id: write.id, read, settings });
 			return await done("applied", null, { id: write.id, ...counts });
 		} catch (error) {
 			log("roadmap_collect_failed", { jobId, project, code: typeof error?.code === "string" ? error.code : "error" });

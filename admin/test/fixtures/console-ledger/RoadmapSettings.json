@@ -45,8 +45,13 @@
     {
       "el": "p-rset-shadow",
       "kind": "panel",
-      "status": "illustrative",
-      "reason": "drive's shadow record comes with a later part of #1254"
+      "status": "new",
+      "as": "p-roadmap-drive",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapDrive",
+      "golden": [
+        "panels/roadmap-drive-shadow.operator"
+      ],
+      "shows": "Shadow record"
     },
     {
       "el": "p-rset-chat",

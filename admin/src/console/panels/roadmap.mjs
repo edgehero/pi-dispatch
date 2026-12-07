@@ -23,7 +23,7 @@ const MODE_WORDS = Object.freeze({
   off: "off: no update is judged or kept",
   advise: "advise: each update waits for you to apply it",
   keep: "keep: updates apply within what the flow may change alone, and the rest waits for you",
-  drive: "drive: as keep, and runs start for Now items once drive is switched on",
+  drive: "drive: as keep, and drive records what it would start for Now (its shadow); it starts nothing until its real starts are on",
 });
 const ALONE_WORDS = Object.freeze({ reorder: "reorder Next and Later", "next-later": "move between Next and Later", "add-later": "add new items to Later" });
 
@@ -250,10 +250,41 @@ export function roadmapSettings(view) {
   ], { cols: 1 });
   if (!m.act) return ui.card({ title: "Settings", body: facts });
   const mode = r?.mode === "drive" ? "drive" : (r?.mode ?? "off");
-  const modes = [{ value: "off", label: "Off" }, { value: "advise", label: "Advise: each update waits for you" }, { value: "keep", label: "Keep: small changes apply alone" }, ...(mode === "drive" ? [{ value: "drive", label: "Drive (set by hand)" }] : [])];
+  const modes = [{ value: "off", label: "Off" }, { value: "advise", label: "Advise: each update waits for you" }, { value: "keep", label: "Keep: small changes apply alone" }, { value: "drive", label: "Drive: as keep, and a shadow of what it would start" }];
   const box = (key, label) => html`<label class="rm-check"><input type="checkbox" name="alone-${key}"${alone.includes(key) ? html` checked` : null}> ${label}</label>`;
-  const form = html`<form class="act config-form rm-settings-form" data-action="roadmap-settings" autocomplete="off"><input type="hidden" name="project" value="${m.id}"><input type="hidden" name="aloneSet" value="1">${ui.field({ label: "Mode", id: "rm-mode", control: ui.select({ id: "rm-mode", name: "mode", options: modes, value: mode }) })}${ui.field({ label: "Now limit", id: "rm-now-limit", control: ui.input({ id: "rm-now-limit", name: "nowLimit", type: "number", value: String(r?.nowLimit ?? 2) }) })}${ui.field({ label: "Moves an update may make", id: "rm-moves", control: ui.input({ id: "rm-moves", name: "movesPerUpdate", type: "number", value: String(r?.movesPerUpdate ?? 3) }) })}<fieldset class="rm-alone"><legend>The flow may alone</legend>${box("reorder", ALONE_WORDS.reorder)}${box("next-later", ALONE_WORDS["next-later"])}${box("add-later", ALONE_WORDS["add-later"])}</fieldset><p class="muted">Into or out of Now, and a drop, always wait for you. Widening what the flow may do needs your confirm; drive comes later, after its shadow record.</p>${ui.btn({ type: "submit", kind: ["sm"], label: "Preview" })}</form>`;
+  const form = html`<form class="act config-form rm-settings-form" data-action="roadmap-settings" autocomplete="off"><input type="hidden" name="project" value="${m.id}"><input type="hidden" name="aloneSet" value="1">${ui.field({ label: "Mode", id: "rm-mode", control: ui.select({ id: "rm-mode", name: "mode", options: modes, value: mode }) })}${ui.field({ label: "Now limit", id: "rm-now-limit", control: ui.input({ id: "rm-now-limit", name: "nowLimit", type: "number", value: String(r?.nowLimit ?? 2) }) })}${ui.field({ label: "Moves an update may make", id: "rm-moves", control: ui.input({ id: "rm-moves", name: "movesPerUpdate", type: "number", value: String(r?.movesPerUpdate ?? 3) }) })}<fieldset class="rm-alone"><legend>The flow may alone</legend>${box("reorder", ALONE_WORDS.reorder)}${box("next-later", ALONE_WORDS["next-later"])}${box("add-later", ALONE_WORDS["add-later"])}</fieldset><p class="muted">Into or out of Now, and a drop, always wait for you. Widening what the flow may do needs your confirm. Drive starts nothing until its shadow record is read and its real starts are switched on.</p>${ui.btn({ type: "submit", kind: ["sm"], label: "Preview" })}</form>`;
   return ui.card({ title: "Settings", body: html`${facts}${form}` });
+}
+
+const DRIVE_WORDS = Object.freeze({
+  "next-in-now": "the next issue in Now that nothing works on",
+  "now-empty": "nothing: Now is empty",
+  "now-full": "nothing: Now already holds as many items being worked as its limit",
+  "nothing-to-start": "nothing: every item in Now is being worked, is a pull request, or was not read",
+  "no-trigger": "nothing: no label trigger opts in to this project's drive (run.roadmapDrive)",
+  "queue-unread": "not known: the queues could not be read",
+});
+/** The shadow bar a person reads before real starts: of the last ten compared starts, nine matched. */
+const DRIVE_BAR = Object.freeze({ compared: 10, same: 9 });
+
+/**
+ * `p-roadmap-drive`: drive's shadow, for a project in drive mode: what it would start after the last update, and how
+ * its choices compared with the starts people made. It starts nothing.
+ */
+export function roadmapDrive(view) {
+  const m = roadmapModel(view);
+  if (m.project === null || m.unreadable || m.settings?.mode !== "drive") return null;
+  const journal = Array.isArray(m.read?.drive?.journal) ? m.read.drive.journal : [];
+  const compared = (Array.isArray(m.read?.drive?.compared) ? m.read.drive.compared : []).slice(0, DRIVE_BAR.compared);
+  const same = compared.filter((c) => c?.same === true).length;
+  const met = compared.length >= DRIVE_BAR.compared && same >= DRIVE_BAR.same;
+  const last = journal[0] ?? null;
+  const would = last ? html`${typeof last.would === "string" ? html`<span class="code">${last.would}</span>, ` : null}${DRIVE_WORDS[last.reason] ?? "not known"}` : "nothing yet: no update has been kept in drive mode";
+  const rows = compared.length === 0 ? html`<p class="muted">No start with the drive trigger has been compared yet: each one a person starts is compared with what drive would have started just before it.</p>` : html`<ol class="rm-log">${compared.map((c) => html`<li><span class="code">${c.started}</span> started; drive would have started ${typeof c.would === "string" ? html`<span class="code">${c.would}</span>` : "nothing"}: ${c.same ? "the same" : "another"}</li>`)}</ol>`;
+  return ui.card({ title: "Drive", sub: "in shadow", body: html`${ui.facts([
+    ["Would start now", would],
+    ["Shadow record", `${same} of the last ${compared.length} starts matched (real starts open at ${DRIVE_BAR.same} of ${DRIVE_BAR.compared})${met ? ": met" : ""}`],
+  ], { cols: 1 })}${rows}<p class="muted">Drive starts nothing yet: its real starts come with its next part, after the owner reads the amendment of CONST-TRIGGER-AUTHOR-GATE that admits them.</p>` });
 }
 
 const writerText = (row) => (row?.writer?.kind === "roadmap-job" ? html`the flow${typeof row.writer.jobId === "string" ? html`, run <a class="link code" href="${hrefOf("run", { id: row.writer.jobId })}">${row.writer.jobId}</a>` : null}` : row?.writer?.kind === "person" ? `${row.writer.by ?? "a person"}` : "unknown");

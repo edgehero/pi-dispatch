@@ -114,7 +114,12 @@ export function agentRoadmap(value) {
   const log = (Array.isArray(value.log) ? value.log : []).slice(0, 50).map((row) => ({ at: time(row?.at), outcome: word(new Set(["applied", "apply-failed", "dismissed", "pinned", "unpinned"]), row?.outcome), kind: word(ROADMAP_KINDS, row?.kind), ref: ref(row?.ref), from: lane(row?.from), to: lane(row?.to), applied: count(row?.applied), clamped: count(row?.clamped), requests: count(row?.requests), changes: (Array.isArray(row?.changes) ? row.changes : []).slice(0, 40).map(agentChange), writer: { kind: row?.writer?.kind === "roadmap-job" || row?.writer?.kind === "person" ? row.writer.kind : null, ...(row?.writer?.kind === "roadmap-job" && typeof row.writer.jobId === "string" && ID.test(row.writer.jobId) ? { jobId: row.writer.jobId } : {}) } }));
   const f = value.facts;
   const facts = f?.corrupt ? { corrupt: true } : f ? { at: time(f.at), cut: f.cut === true, repos: (Array.isArray(f.repos) ? f.repos : []).slice(0, 20).map((r) => ({ member: typeof r?.member === "string" && /^(github|gitlab|forgejo|azure):/.test(r.member) ? r.member : null, state: word(new Set(["read", "unread", "skipped", "no-reader", "not-a-repository"]), r?.state), ...(r?.cut === true && { cut: true }) })), items: (Array.isArray(f.items) ? f.items : []).slice(0, 500).filter((i) => ref(i?.ref)).map((i) => ({ ref: i.ref, member: typeof i.member === "string" && /^(github|gitlab|forgejo|azure):/.test(i.member) ? i.member : null, kind: i.kind === "pr" ? "pr" : "issue", draft: i.draft === true, updatedAt: count(i.updatedAt), blockedBy: refs(i.blockedBy), blocks: refs(i.blocks), parent: ref(i.parent), children: refs(i.children), closes: refs(i.closes) })) } : null;
-  return { current, proposal, pins, last, log, facts };
+  const d = value.drive;
+  const drive = d && typeof d === "object" ? {
+    journal: (Array.isArray(d.journal) ? d.journal : []).slice(0, 20).map((row) => ({ at: time(row?.at), would: ref(row?.would), reason: word(new Set(["next-in-now", "now-empty", "now-full", "nothing-to-start", "no-trigger", "queue-unread"]), row?.reason) })),
+    compared: (Array.isArray(d.compared) ? d.compared : []).slice(0, 20).map((row) => ({ at: time(row?.at), started: ref(row?.started), would: ref(row?.would), same: row?.same === true })),
+  } : null;
+  return { current, proposal, pins, last, log, facts, ...(drive && { drive }) };
 }
 
 /** Issue #1254: a project's roadmap settings as an agent reads them: the mode and the limits, never the goals. */
