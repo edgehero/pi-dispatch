@@ -38,23 +38,37 @@ export const ROADMAP_CSS = `
 .rm-chart .vis-labelset .vis-label{color:var(--ink)}
 .rm-chart .vis-time-axis .vis-text{font-size:11px;color:var(--ink-faint)}
 .rm-chart .vis-time-axis .vis-grid.vis-minor,.rm-chart .vis-time-axis .vis-grid.vis-major{border-color:var(--line)}
-.rm-chart .vis-item.rm-bar{background:var(--surface-3);border-color:var(--line-strong);color:var(--ink)}
-.rm-chart .vis-item.rm-bar--pinned{border-color:var(--attention-ink)}
+.rm-chart .vis-item.rm-bar{height:14px;border-width:1.5px;border-radius:4px;background:var(--surface);border-color:var(--ink);color:var(--ink)}
+.rm-chart .vis-item.rm-bar--estimated{background:transparent;border-style:dashed;border-color:var(--ink-faint)}
+.rm-chart .vis-item.rm-bar--past.rm-bar--running{background:var(--running);border-color:var(--running)}
+.rm-chart .vis-item.rm-bar--past.rm-bar--parked{background:var(--parked);border-color:var(--parked)}
+.rm-chart .vis-item.rm-bar--future.rm-bar--running{background:var(--running-tint);border-style:dashed;border-color:var(--running)}
+.rm-chart .vis-item.rm-bar--future.rm-bar--parked{background:var(--parked-tint);border-style:dashed;border-color:var(--parked)}
+.rm-chart .vis-item.rm-bar--held{background:var(--surface-2);border-style:dashed;border-color:var(--ink-faint)}
+.rm-chart .vis-item.rm-bar--blocked{background:repeating-linear-gradient(135deg,var(--attention-tint) 0 4px,var(--attention) 4px 6px);border-color:var(--attention-ink)}
 .rm-chart .vis-item.rm-bar--closed{opacity:.55}
-.rm-chart .vis-item.rm-bar--after .rm-bar__after{color:var(--ink-muted)}
-.rm-chart .vis-item.rm-bar--estimated{border-style:dashed;background:var(--surface-2)}
-.rm-chart .vis-item.rm-bar--parked{background:var(--parked-tint);border-color:var(--parked-ink)}
-.rm-chart .vis-item.rm-bar--held{background:var(--surface-2);border-color:var(--ink-faint)}
-.rm-chart .vis-item.rm-bar--running{background:var(--running-tint);border-color:var(--running-ink)}
-.rm-chart .vis-item.rm-bar--blocked{border-color:var(--failed-ink)}
-.rm-bar__state{font-weight:600;margin-right:4px}
-.rm-chart .rm-arrows{color:var(--ink-muted)}
+.rm-chart .vis-item .vis-item-overflow{position:static;overflow:visible;padding:0}
+.rm-chart .vis-item.vis-range .vis-item-content{position:absolute;inset:0;width:100%;padding:0;transform:none!important;left:0!important}
+.rm-bar__note{position:absolute;left:calc(100% + 6px);top:-2px;line-height:16px;white-space:nowrap;font-size:11px;font-weight:600;color:var(--ink-muted)}
+.rm-bar__note--parked{color:var(--parked-ink)}
+.rm-bar__note--blocked{color:var(--attention-ink)}
+.rm-bar__note--running,.rm-bar__note--pull{color:var(--running-ink)}
+.rm-chart .vis-label.rm-g-head,.rm-chart .vis-foreground .vis-group.rm-g-head{background:var(--surface-2)}
+.rm-chart .vis-label.rm-g-head .vis-inner{font-weight:650}
+.rm-chart .vis-label.vis-nesting-group:before{content:none}
+.rm-chart .vis-label .vis-inner{padding:3px 10px}
+.rm-g-label{display:inline-flex;gap:8px;align-items:baseline;max-width:300px;overflow:hidden;white-space:nowrap}
+.rm-g-ref{font-family:var(--font-mono);font-weight:600;color:var(--running-ink)}
+.rm-g-lane{flex:none;color:var(--ink-muted)}
+.rm-g-why{min-width:0;color:var(--ink-muted);overflow:hidden;text-overflow:ellipsis}
+.rm-chart .vis-label.vis-nested-group,.rm-chart .vis-label.vis-nested-group.vis-group-level-1{background:var(--surface)}
+.rm-chart .vis-custom-time.today{background:none;width:0;border-left:1.5px dashed var(--failed-ink)}
+.rm-chart .vis-custom-time.today::before{content:"today";position:absolute;top:0;left:4px;font-size:11px;font-weight:600;color:var(--failed-ink)}
+.rm-toolbar{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}
+.rm-view{display:flex;flex-wrap:nowrap;gap:8px;align-items:center}
+.rm-view form{margin:0}
 .rm-deps{list-style:none;margin:4px 0 0;padding:0;font-size:12px;color:var(--ink-muted)}
-.rm-view{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .rm-deps li{margin:0}
-.rm-chart .vis-custom-time{background:var(--focus)}
-.rm-chart .vis-item .vis-item-overflow{overflow:hidden}
-.rm-chart .rm-bar__t{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rm-bar__ref{font-family:var(--font-mono)}
 @media (max-width:760px){
 .rm-chart{display:none}
