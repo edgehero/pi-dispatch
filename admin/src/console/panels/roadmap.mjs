@@ -58,7 +58,7 @@ export function roadmapModel(view) {
   const members = (Array.isArray(project?.members) ? project.members : []).map((m) => (typeof m === "string" ? m : m?.label)).filter((m) => typeof m === "string" && /^(github|gitlab|forgejo|azure):/.test(m));
   const memberOf = (ref) => factOf.get(ref)?.member ?? members.find((m) => ref.startsWith(`${m}#`) || ref.startsWith(`${m}!`)) ?? null;
   // Issue #1254: what each item is doing now (running, parked and on what, held), from the snapshot this page reads.
-  const statuses = itemStatuses(s, members);
+  const statuses = itemStatuses(s, members, id);
   const dependsOf = (ref) => (Array.isArray(roadmap?.dependsOn?.[ref]) ? roadmap.dependsOn[ref].filter((r) => typeof r === "string") : []);
   const lanes = {};
   for (const lane of ROADMAP_LANE_ORDER) {
@@ -259,7 +259,8 @@ export function projectsTimeline(view) {
   for (const { project, read } of Array.isArray(got.rows) ? got.rows : []) {
     const m = roadmapModel({ query: { id: project }, role: view?.role, readOnly: true, data: { snapshot: view?.data?.snapshot ?? null, roadmap: read, now } });
     if (m.project === null) continue;
-    if (m.unreadable) {
+    // A roadmap that could not be read, or does not decode, is named: never drawn as one with nothing on it.
+    if (m.unreadable || read?.current?.corrupt) {
       unread.push(project);
       continue;
     }
@@ -269,9 +270,10 @@ export function projectsTimeline(view) {
     shown.push(project);
     for (const bar of bars) rows.push({ ...bar, project });
   }
-  const unreadNote = unread.length > 0 ? html`<p class="note">${unread.join(", ")}: the roadmap could not be read.</p>` : null;
+  const more = Number.isSafeInteger(got.more) && got.more > 0 ? html`<p class="note">${got.more} more project${got.more === 1 ? "" : "s"} with a roadmap ${got.more === 1 ? "is" : "are"} not drawn: the timeline reads the first ${got.rows.length}.</p>` : null;
+  const unreadNote = unread.length > 0 || more ? html`${unread.length > 0 ? html`<p class="note">${unread.join(", ")}: the roadmap could not be read.</p>` : null}${more}` : null;
   if (rows.length === 0) return ui.card({ title: "Timeline", body: html`${ui.empty({ status: "idle", icon: "folder", title: "Nothing on a roadmap yet", body: "A project's items appear here once its roadmap is on and has kept an update." })}${unreadNote}` });
-  const seed = { now, groups: shown.map((id) => ({ id, label: id })), rows: rows.map(({ ref, project, lane, start, end, estimated, after, pinned, closed, status, blocked }) => ({ ref, group: project, lane, start, end, estimated, after, pinned, closed, status, blocked })) };
+  const seed = { now, groups: shown.map((id) => ({ id, label: id })), rows: rows.map(({ ref, project, lane, start, end, estimated, after, pinned, closed, status, blocked }) => ({ id: `${project} ${ref}`, ref, group: project, lane, start, end, estimated, after, pinned, closed, status, blocked })) };
   const refs = (list) => (list.length === 0 ? "-" : html`${list.map((a, i) => html`${i ? ", " : null}<span class="code">${a}</span>`)}`);
   const table = ui.tbl({
     label: "Every project's roadmap",

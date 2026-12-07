@@ -66,9 +66,10 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
      */
     readAll(projects) {
       return guarded(async () => {
-        const ids = (Array.isArray(projects) ? projects : []).filter((p) => typeof p === "string").slice(0, ROADMAP_WAITING_MAX);
+        const all = (Array.isArray(projects) ? projects : []).filter((p) => typeof p === "string");
+        const ids = all.slice(0, ROADMAP_WAITING_MAX);
         const reads = await Promise.all(ids.map((p) => this.read(p)));
-        return { rows: ids.map((project, i) => ({ project, read: reads[i] })) };
+        return { rows: ids.map((project, i) => ({ project, read: reads[i] })), more: all.length - ids.length };
       });
     },
     /**

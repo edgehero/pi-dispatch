@@ -36,6 +36,8 @@ export function projectTabs(view) {
 /** The panels that draw a row. */
 export const runsTabs = (view) => sectionTabs(view, "runs");
 export const automationTabs = (view) => sectionTabs(view, "automation");
+/** Issue #1254: Projects' own row, All projects and the Timeline of every roadmap. */
+export const projectsSectionTabs = (view) => sectionTabs(view, "projects");
 export const fleetSectionTabs = (view) => sectionTabs(view, "fleet");
 export const settingsTabs = (view) => sectionTabs(view, "settings");
 export const spendSectionTabs = (view) => sectionTabs(view, "spend");

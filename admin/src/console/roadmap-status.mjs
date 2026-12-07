@@ -18,6 +18,10 @@
 const DAY_MS = 86_400_000;
 /** How long an item with no forecast is drawn as taking, in days. */
 export const ROADMAP_ESTIMATE_DAYS = 3;
+/** The longest forecast drawn as one, in days: a stored forecast past it (or dated outside 2000 to 2100) is an estimate. */
+export const ROADMAP_FORECAST_DAYS_MAX = 366;
+const FORECAST_FROM = Date.UTC(2000, 0, 1);
+const FORECAST_TO = Date.UTC(2100, 0, 1);
 
 const TARGET_RE = /^(.+?)([#!])([1-9][0-9]{0,9})$/;
 
@@ -26,31 +30,32 @@ export function refOfTarget(kind, target) {
   const m = TARGET_RE.exec(typeof target === "string" ? target : "");
   if (!m) return null;
   if (kind === "azure") {
+    // A work item belongs to its Azure project (`azure:Project#77`); a pull request to its repository (`azure:Project/repo!5`).
+    if (m[2] === "!") return m[1].includes("/") ? `azure:${m[1]}!${m[3]}` : null;
     const project = m[1].split("/")[0];
-    return project && m[2] === "#" ? `azure:${project}#${m[3]}` : null;
+    return project ? `azure:${project}#${m[3]}` : null;
   }
   return ["github", "gitlab", "forgejo"].includes(kind) ? `${kind}:${m[1]}${m[2]}${m[3]}` : null;
 }
 
-/** A held row's reference: its target's repository matched against the project's members, or null. */
+/**
+ * A held row's reference: its target's repository matched against the project's members, or null. A held row names no
+ * forge, so a repository two members share (the same path on two forges) is ambiguous and matches neither.
+ */
 function refOfHeld(target, members) {
   const m = TARGET_RE.exec(typeof target === "string" ? target : "");
   if (!m) return null;
-  for (const member of members) {
-    const colon = member.indexOf(":");
-    const kind = member.slice(0, colon);
-    if (member.slice(colon + 1) === m[1]) return refOfTarget(kind, target);
-  }
-  return null;
+  const kinds = members.filter((member) => member.slice(member.indexOf(":") + 1) === m[1]).map((member) => member.slice(0, member.indexOf(":")));
+  return kinds.length === 1 ? refOfTarget(kinds[0], target) : null;
 }
 
 /**
  * Each item's state now, as `Map<ref, { running, parked, held }>`: `running` the jobs queued or running for it
  * (`{ jobId }`), `parked` its runs waiting for a person (`{ by: "question" | "approval", action?, jobId }`), `held` its
  * requests waiting for a time or a condition (`{ until, jobId }`, `until` epoch ms or null). `members` the project's
- * member labels (all projects' for the fleet's timeline).
+ * member labels; `project` its id, so a held row another project's runs hold (the row names its project) is left out.
  */
-export function itemStatuses(snapshot, members = []) {
+export function itemStatuses(snapshot, members = [], project = null) {
   const out = new Map();
   const at = (ref) => {
     if (!out.has(ref)) out.set(ref, { running: [], parked: [], held: [] });
@@ -68,6 +73,7 @@ export function itemStatuses(snapshot, members = []) {
     at(ref).parked.push(p.reason === "awaiting-approval" ? { by: "approval", action: typeof p.approval?.action === "string" ? p.approval.action : null, jobId: p.jobId ?? null } : { by: "question", jobId: p.jobId ?? null });
   }
   for (const h of Array.isArray(snapshot?.held?.rows) ? snapshot.held.rows : []) {
+    if (typeof project === "string" && typeof h?.project === "string" && h.project !== project) continue;
     const ref = refOfHeld(h?.target, labels);
     if (ref) at(ref).held.push({ until: Number.isFinite(h.after) ? h.after : null, jobId: typeof h.jobId === "string" ? h.jobId : null });
   }
@@ -99,8 +105,8 @@ export function scheduleRoadmap(items, { now, slots = 2 } = {}) {
   // A forecast keeps its own place.
   for (const item of list) {
     const f = item.forecast;
-    const start = f ? Date.parse(`${f.start}T00:00:00Z`) : NaN;
-    if (!Number.isFinite(start) || !Number.isSafeInteger(f.days) || f.days <= 0) continue;
+    const start = f && typeof f.start === "string" ? Date.parse(`${f.start}T00:00:00Z`) : NaN;
+    if (!Number.isFinite(start) || start < FORECAST_FROM || start > FORECAST_TO || !Number.isSafeInteger(f.days) || f.days <= 0 || f.days > ROADMAP_FORECAST_DAYS_MAX) continue;
     ends.set(item.ref, start + f.days * DAY_MS);
     bars.set(item.ref, { ref: item.ref, lane: item.lane, start, end: start + f.days * DAY_MS, estimated: false, after: afterOf(item) });
   }
@@ -108,9 +114,24 @@ export function scheduleRoadmap(items, { now, slots = 2 } = {}) {
   // goes next; a cycle (which the judge refuses in a flow's update, but a forge's links may hold) falls back to lane order.
   const free = Array.from({ length: width }, () => today);
   const pending = list.filter((item) => !bars.has(item.ref));
+  // An item on a cycle of what is still pending: drawn first when nothing is ready, so no item outside the cycle starts
+  // before what it depends on.
+  const onCycle = (start) => {
+    const seen = new Set();
+    const stack = afterOf(start).filter((r) => !ends.has(r));
+    while (stack.length > 0) {
+      const r = stack.pop();
+      if (r === start.ref) return true;
+      if (seen.has(r)) continue;
+      seen.add(r);
+      const item = pending.find((i) => i.ref === r);
+      if (item) stack.push(...afterOf(item).filter((x) => !ends.has(x)));
+    }
+    return false;
+  };
   while (pending.length > 0) {
     let index = pending.findIndex((item) => afterOf(item).every((r) => ends.has(r)));
-    if (index < 0) index = 0;
+    if (index < 0) index = Math.max(0, pending.findIndex(onCycle));
     const [item] = pending.splice(index, 1);
     const after = afterOf(item);
     let slot = 0;
