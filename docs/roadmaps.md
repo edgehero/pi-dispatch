@@ -122,6 +122,30 @@ Every change goes through a preview and a confirm, is audited, and is a person's
   confirm: what is in Now is what drive may start, so it stays yours. It reads references, never the flow's reasons or
   your goals, and it cannot change the settings, apply a proposal or start an update.
 
+### Jobs and residents change it too
+
+Any job of the project and any resident of it may change the roadmap, Now included. Nothing to switch on: a roadmap in
+keep or drive mode takes their moves; one in advise mode takes only yours.
+
+- **A job.** A job on one of the project's repositories (GitHub, GitLab, Forgejo or Azure DevOps) gets a
+  `roadmap_move` tool and `/job/roadmap-lanes.json`, which says where the roadmap stands. It names an item (`#12` for
+  its own repository, or the full reference) and a lane, Now, Next or Later. Its moves apply when the job completes;
+  a job that fails or is stopped changes nothing.
+- **A resident.** A resident whose entry names the project (`"project"`) and keeps pages writes
+  `/pages/roadmap.json`: `{"version": 1, "moves": [{"item": "github:acme/web#12", "lane": "now"}]}`. The worker
+  applies it within a minute, each time the file changes, and writes `/inbox/roadmap.json` back with where the roadmap
+  stands and what became of each move.
+
+Their moves are judged as yours are, with less room:
+
+- only an open item of the project moves;
+- an item you pinned stays where you pinned it, and one you dropped stays dropped;
+- each job or file moves at most the project's moves per update, and Now never holds more than its limit;
+- a project takes at most 30 of these changes an hour.
+
+The Roadmap tab marks an item a job or a resident put into Now ("put here by a job"), and What changed names the job's
+run or the resident.
+
 ### Drive's shadow
 
 Drive will start the runs of the items in Now. Before it may, it keeps a record you can read:
@@ -129,9 +153,10 @@ Drive will start the runs of the items in Now. Before it may, it keeps a record 
 1. Name the trigger drive may start: a label trigger on the project's forge, with `"roadmapDrive": { "project": "<id>" }`
    in its `run`. Drive will start exactly the job that label would. A merge grant cannot sit beside it.
 2. Set the project's mode to drive.
-3. After each update, drive notes what it would start: the first issue in Now that nothing works on (no queued or
-   running job, no open pull request that closes it), in a repository the trigger serves, while Now holds fewer items
-   being worked than its limit.
+3. After each update, drive notes what it would start: the first issue in Now that you put there (or pinned there)
+   and that nothing works on (no queued or running job, no question parked on it, no open pull request that closes
+   it), in a repository the trigger serves, while Now holds fewer items being worked than its limit. An item a job or
+   a resident put into Now waits until you pin it to Now.
 4. Each time a person starts that trigger's job on an issue (by applying its label), the start is compared with what
    drive would have started just before it.
 
@@ -148,8 +173,8 @@ tab; it never reads the issue back, so a hand edit there changes nothing. The is
 
 ## Where it is kept
 
-The roadmap, the last proposal, the pins, the last outcome and the facts of the last read of the project's open items
-are in Valkey under `roadmap:<project>`
+The roadmap (with who put each item of Now there), the last proposal, the pins, the last outcome and the facts of the
+last read of the project's open items are in Valkey under `roadmap:<project>`
 ([`INT-ROADMAP-STATE`](../specs/interfaces.md)). Every change is first written to
 `PI_LOGS_DIR/roadmaps/YYYY-MM.jsonl`; a change that cannot be written there does not apply. Back up that folder with
 the rest of the logs ([backup.md](backup.md)).

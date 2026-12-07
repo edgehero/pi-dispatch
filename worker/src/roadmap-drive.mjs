@@ -7,9 +7,11 @@
  * THE DRIVE TRIGGER is a label trigger of the reviewed triggers file that opts in with `run.roadmapDrive: { project }`
  * (`INT-TRIGGERS-FILE-CONTRACT`): drive starts the job that trigger's label would start on the item, and nothing else.
  *
- * WHAT DRIVE WOULD START: the first issue in Now, in its order, that nothing works on (no queued or running job for it,
- * no open pull request that closes it), in a repository a drive trigger serves, while Now holds fewer items being worked
- * than the project's Now limit. A pull request, a closed item and one the last read did not see are never started.
+ * WHAT DRIVE WOULD START: the first issue in Now, in its order, that a person put there or pinned there, that nothing
+ * works on (no queued or running job for it, no question parked on it, no open pull request that closes it), in a
+ * repository a drive trigger serves, while Now holds fewer items being worked than the project's Now limit. A pull
+ * request, a closed item, one the last read did not see, and one a job, a resident or the flow put into Now (roadmap-
+ * edit.mjs) are never started.
  *
  * Keys, per project `<p>`: `roadmap:<p>:drive` (the journal, the newest `DRIVE_JOURNAL_MAX` rows, `{ at, jobId, roadmap,
  * would, reason }`) and `roadmap:<p>:drive:compared` (the comparisons, the newest `DRIVE_COMPARED_MAX`, `{ at, jobId,
@@ -22,7 +24,7 @@ export const DRIVE_JOURNAL_MAX = 200;
 export const DRIVE_COMPARED_MAX = 50;
 /** The shadow record a person reads before real starts: of the last ten compared starts, nine matched. */
 export const DRIVE_BAR = Object.freeze({ compared: 10, same: 9 });
-export const DRIVE_REASONS = Object.freeze(["next-in-now", "now-empty", "now-full", "nothing-to-start", "no-trigger", "queue-unread"]);
+export const DRIVE_REASONS = Object.freeze(["next-in-now", "now-empty", "now-full", "nothing-to-start", "not-placed-by-a-person", "no-trigger", "queue-unread"]);
 export const driveKeys = (p) => ({ journal: `roadmap:${p}:drive`, compared: `roadmap:${p}:drive:compared` });
 
 /** The label triggers of `triggers` (a parsed file) that opt in to `project`'s drive: `[{ index, trigger }]`. */
@@ -90,9 +92,10 @@ export function jobIssueRefOf(data) {
 /**
  * What drive would start: `{ would, reason }`. `roadmap` the roadmap in force, `facts` the last read's (`member`,
  * `kind`, `closes` per item), `busy` the references with a queued or running job, `nowLimit` the project's,
- * `servedMembers` the members a drive trigger serves.
+ * `servedMembers` the members a drive trigger serves, `persons` the items of Now a person put or pinned there
+ * (roadmap-store.mjs `personsNow`; null counts every item a person's, as a roadmap kept before edits was).
  */
-export function driveCandidate({ roadmap, facts, busy = new Set(), nowLimit = null, servedMembers = new Set() }) {
+export function driveCandidate({ roadmap, facts, busy = new Set(), nowLimit = null, servedMembers = new Set(), persons = null }) {
 	const now = Array.isArray(roadmap?.lanes?.now) ? roadmap.lanes.now : [];
 	if (servedMembers.size === 0) return { would: null, reason: "no-trigger" };
 	if (now.length === 0) return { would: null, reason: "now-empty" };
@@ -101,12 +104,17 @@ export function driveCandidate({ roadmap, facts, busy = new Set(), nowLimit = nu
 	const openPull = new Set(items.filter((i) => i.kind === "pr").flatMap((i) => (Array.isArray(i.closes) ? i.closes : [])));
 	const worked = (ref) => busy.has(ref) || openPull.has(ref);
 	if (Number.isSafeInteger(nowLimit) && now.filter(worked).length >= nowLimit) return { would: null, reason: "now-full" };
+	let notAPersons = false;
 	for (const ref of now) {
 		const fact = factOf.get(ref);
 		if (!fact || fact.kind !== "issue" || worked(ref) || !servedItem(fact, servedMembers)) continue;
+		if (persons instanceof Set && !persons.has(ref)) {
+			notAPersons = true;
+			continue;
+		}
 		return { would: ref, reason: "next-in-now" };
 	}
-	return { would: null, reason: "nothing-to-start" };
+	return { would: null, reason: notAPersons ? "not-placed-by-a-person" : "nothing-to-start" };
 }
 
 /** A person's start compared with what drive would have started just before it: `{ started, would, same }`. */

@@ -616,6 +616,8 @@ export function makeRunContainer({
 			// Issue #644: whether the runner offers `report_progress`, off `job` like awaitInput (env-allowlist.mjs maps it to
 			// PI_REPORT_PROGRESS=1). The worker reads the phases it reports only for the same job (`job.progress` below).
 			reportProgress: job.progress === true ? true : undefined,
+			// Issue #1254: whether the runner offers `roadmap_move`, the processor's decision on `job` (`roadmapEdit`).
+			roadmapEdit: job.roadmapEdit === true ? true : undefined,
 			// Issue #645, durable runs: off the call bag, NOT off `job`. Whether this attempt keeps checkpoints and whether it
 			// is the continuation of a lost one are the processor's decisions, made against the checkpoint store and the
 			// image's `recover` capability; a `job.recover` read here would arm a container the processor never cleared.
@@ -1369,6 +1371,15 @@ export function makeRunContainer({
 					progress = null;
 				}
 				const ranProgress = progress !== null && typeof progress === "object" ? { progress } : {};
+				// Issue #1254: the moves the job asked with `roadmap_move`, read once the final lines were; the processor applies
+				// them on a completed exit alone. Absent for every other job, so its result is the object it always was.
+				let movesAsked = null;
+				try {
+					movesAsked = job?.roadmapEdit === true ? (live?.roadmapMoves?.() ?? null) : null;
+				} catch {
+					movesAsked = null;
+				}
+				const roadmapAsked = Array.isArray(movesAsked) && movesAsked.length > 0 ? { roadmapMoves: movesAsked } : {};
 				await ckptClosed;
 				const stoppedForCheckpoint = checkpointStopped ? { checkpointStopped: true } : {};
 				// A rejecting sink.close is swallowed so a misbehaving sink cannot hang the run; turns/tokens/session/usage/context/exitReason fall back to null.
@@ -1527,7 +1538,7 @@ export function makeRunContainer({
 				// resolves the object it always did, and the processor's image-only value stands.
 				const loadedShown = lineLoaded !== null || leavesOut(loadedKnown.leftOut) ? { loaded: rebuildLoaded(lineLoaded, loadedKnown) } : {};
 				const liveShown = { ...(liveSkipped !== null ? { liveSkipped } : {}), ...(canaryLoad !== null ? { canaryLoad } : {}), ...loadedShown };
-				resolve(aborted ? { code: code ?? 137, aborted: true, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...why, ...used, ...auth, ...ranProgress, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered, ...killed } : { code: code ?? 1, aborted: false, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...asked, ...approved, ...waited, ...why, ...used, ...auth, ...ranProgress, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered });
+				resolve(aborted ? { code: code ?? 137, aborted: true, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...why, ...used, ...auth, ...ranProgress, ...roadmapAsked, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered, ...killed } : { code: code ?? 1, aborted: false, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...asked, ...approved, ...waited, ...why, ...used, ...auth, ...ranProgress, ...roadmapAsked, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered });
 			});
 		});
 

@@ -39,6 +39,7 @@ import { ARTIFACT_NAME_RE, ARTIFACTS_FILES_DIR, ARTIFACTS_MANIFEST, ARTIFACTS_MA
 import { artifactTypeOf } from "./artifacts.mjs";
 import { RESIDENT_PAGE_MAX_BYTES, residentPageMaxBytes } from "./resident-page.mjs";
 import { RESIDENT_PINS_FILE, readResidentPinsFile } from "./resident-pins.mjs";
+import { RESIDENT_ROADMAP_FILE, readResidentRoadmapFile } from "./resident-roadmap.mjs";
 import { makeRedactor } from "./redact-secrets.mjs";
 import { residentPaths } from "./residents.mjs";
 
@@ -188,9 +189,9 @@ export function keepResidentPages({ dir, artifactsDir, name, limits, secretValue
 			total += entry.size;
 		};
 		for (const file of maxFiles === 0 ? [] : [...names].sort()) {
-			// A temporary name (written, then renamed into place), the living page and its pins (issue #1192) are never this
-			// pass's files.
-			if (file.startsWith(".") || file === RESIDENT_PAGE_FILE || file === RESIDENT_PINS_FILE) continue;
+			// A temporary name (written, then renamed into place), the living page, its pins (issue #1192) and its roadmap ask
+			// (issue #1254) are never this pass's files.
+			if (file.startsWith(".") || file === RESIDENT_PAGE_FILE || file === RESIDENT_PINS_FILE || file === RESIDENT_ROADMAP_FILE) continue;
 			if (!ARTIFACT_NAME_RE.test(file)) { drop("name"); continue; }
 			held.add(file);
 			if (secrets.some((s) => file.includes(s.toString()))) { drop("secret"); continue; }
@@ -348,7 +349,7 @@ export function makeResidentPagesRuntime({ residentsDir, storeDir, limits = {}, 
 			// Issue #1192: its pins file, and the pages its store holds in its folder now, which a pin may name.
 			const manifest = readResidentPagesManifest(storeDir, entry.name, { fs }).manifest;
 			const held = manifest ? manifest.files.filter((f) => f.leftAt === null).map((f) => ({ name: f.name, type: f.type })) : [];
-			return { ...(kept ?? { failed: true }), page: readResidentPageFile(dir, { fs, maxBytes: residentPageMaxBytes({ questions: entry.pages?.questions === true }) }), pinsFile: readResidentPinsFile(dir, { fs }), kept: held };
+			return { ...(kept ?? { failed: true }), page: readResidentPageFile(dir, { fs, maxBytes: residentPageMaxBytes({ questions: entry.pages?.questions === true }) }), pinsFile: readResidentPinsFile(dir, { fs }), ...(entry.project ? { roadmapFile: readResidentRoadmapFile(dir, { fs }) } : {}), kept: held };
 		},
 		forget(name) {
 			seenOf.delete(name);

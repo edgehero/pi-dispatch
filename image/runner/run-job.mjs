@@ -81,6 +81,7 @@ import { awaitInputShadow, createAwaitInput, parkedTerminal, writeQuestionFile }
 import { createRoleSubagents, readRoleInputs, roleSubagentShadow } from "./src/model-roles.mjs";
 import { createRoleChildSessions } from "./src/role-child-session.mjs";
 import { createReportProgress, reportProgressShadow } from "./src/report-progress.mjs";
+import { createRoadmapMove } from "./src/roadmap-move.mjs";
 import { assertSteerReady, createInbox } from "./src/inbox.mjs";
 import { createCostWarnings, readTimeLimit, steersQueued, TIME_LIMIT, TURN_LIMIT } from "./src/cost-warning.mjs";
 import { FRAME_FD, frameFdOpen, isolateStdin, openFrameReader } from "./src/steer-frames.mjs";
@@ -632,6 +633,8 @@ async function main() {
 	const requestApproval = cfg.approvalGates.length ? createRequestApproval(cfg.approvalGates, { request: cfg.requestForge ?? null }) : null;
 	// The tool a job armed with run.progress reports its phases with (issue #644), on the same terms.
 	const reportProgress = cfg.reportProgress ? createReportProgress() : null;
+	// Issue #1254: the tool a job of a project with a roadmap moves its items with; the worker reads the calls.
+	const roadmapMove = cfg.roadmapEdit ? createRoadmapMove() : null;
 	const mergeVerdict = mergeReview ? createMergeVerdict({ head: mergeReview.head }) : null;
 	// What the session and each role child leave out: pi's own and the servers' (`run.excludeTools`) and an extension's. One list, since pi
 	// reads one, and the second half is not held to pi's names: an unmatched name widens nothing, and which matched is asked below.
@@ -714,7 +717,7 @@ async function main() {
 				log,
 			})
 		: null;
-	const extensionFactories = [...(jobMcp?.factories ?? []), ...(awaitInput?.factories ?? []), ...(requestApproval?.factories ?? []), ...(reportProgress?.factories ?? []), ...(mergeVerdict?.factories ?? []), ...(roleSubagents?.factories ?? []), ...(inbox ? [inbox.factory] : []), ...(costWarnings.armed() ? [costWarnings.factory] : []), ...(skillsUsed?.factories ?? []), ...(residentPins?.factories ?? []), ...(fleetChat?.factories ?? []), ...(desk?.factories ?? [])];
+	const extensionFactories = [...(jobMcp?.factories ?? []), ...(awaitInput?.factories ?? []), ...(requestApproval?.factories ?? []), ...(reportProgress?.factories ?? []), ...(roadmapMove?.factories ?? []), ...(mergeVerdict?.factories ?? []), ...(roleSubagents?.factories ?? []), ...(inbox ? [inbox.factory] : []), ...(costWarnings.armed() ? [costWarnings.factory] : []), ...(skillsUsed?.factories ?? []), ...(residentPins?.factories ?? []), ...(fleetChat?.factories ?? []), ...(desk?.factories ?? [])];
 	const watchTools = watchReadOnly ? createWatchTools({ config: watchToolsConfig, runtime: modelRuntime }) : null;
 	const dispatcherWait = workflowInput ? createDispatcherWait({ workflow: workflowInput, outboxDir: LAYOUT.outbox }) : null;
 	const answerTools = answerDraftInput ? createAnswerDraftTools({ input: answerDraftInput, runtime: modelRuntime }) : null;

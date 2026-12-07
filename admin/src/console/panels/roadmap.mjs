@@ -62,7 +62,7 @@ export function roadmapModel(view) {
     lanes[lane] = list.filter((e) => repo === null || memberOf(e.ref) === repo).map((e) => {
       const fact = factOf.get(e.ref) ?? null;
       const blockers = (fact?.blockedBy ?? []).filter((b) => factOf.has(b));
-      return { ...e, kind: fact?.kind ?? null, draft: fact?.draft === true, pinned: Object.hasOwn(pins, e.ref) ? pins[e.ref] : null, closed: complete && fact === null, blockers, forecast: roadmap?.forecast?.[e.ref] ?? null };
+      return { ...e, kind: fact?.kind ?? null, draft: fact?.draft === true, pinned: Object.hasOwn(pins, e.ref) ? pins[e.ref] : null, closed: complete && fact === null, blockers, forecast: roadmap?.forecast?.[e.ref] ?? null, ...(lane === "now" && { placer: placerOf(stored, e.ref) }) };
     });
   }
   const closed = ROADMAP_LANE_ORDER.flatMap((lane) => lanes[lane].filter((i) => i.closed).map((i) => i.ref));
@@ -101,11 +101,22 @@ export function roadmapState(view) {
 }
 
 /** One item of a lane: its reference, its marks, the flow's reason (an operator's), and a person's moves. */
+/** Who put an item into Now, when it is not a person (issue #1254, edits by jobs and residents); a person's goes unsaid. */
+const PLACER_WORDS = Object.freeze({ job: "put here by a job", resident: "put here by a resident", "roadmap-job": "put here by the flow", unknown: "put here by an unknown writer" });
+/** Who put `ref` into the stored roadmap's Now: a record kept before edits was a person's in all of its Now. */
+function placerOf(stored, ref) {
+  if (!stored?.placed || typeof stored.placed !== "object") return "person";
+  return typeof stored.placed[ref] === "string" && (stored.placed[ref] === "person" || Object.hasOwn(PLACER_WORDS, stored.placed[ref])) ? stored.placed[ref] : "unknown";
+}
+/** The chip of an item a job, a resident or the flow put into Now and no person pinned there: drive leaves it. */
+const placerMark = (item) => (item.placer && item.placer !== "person" && item.pinned !== "now" ? PLACER_WORDS[item.placer] ?? PLACER_WORDS.unknown : null);
+
 function itemHtml(m, item, lane, n) {
   const marks = [
     item.kind === "pr" ? ui.chip("pull request") : null,
     item.draft ? ui.chip("draft") : null,
     item.pinned !== null ? ui.chip(`pinned to ${laneLabel(item.pinned)}`, { status: "attention", icon: "flag" }) : null,
+    placerMark(item) ? ui.chip(placerMark(item), { status: "idle" }) : null,
     item.closed ? ui.chip("closed on the forge", { status: "idle" }) : null,
     item.blockers.length > 0 ? ui.chip(`blocked by ${item.blockers.slice(0, 2).join(", ")}${item.blockers.length > 2 ? " and more" : ""}`, { status: "failed" }) : null,
     item.forecast ? html`<span class="muted rm-forecast">from ${item.forecast.start}, ${item.forecast.days} day${item.forecast.days === 1 ? "" : "s"}</span>` : null,
@@ -261,6 +272,7 @@ const DRIVE_WORDS = Object.freeze({
   "now-empty": "nothing: Now is empty",
   "now-full": "nothing: Now already holds as many items being worked as its limit",
   "nothing-to-start": "nothing: every item in Now is being worked, is a pull request, or was not read",
+  "not-placed-by-a-person": "nothing a person put in Now: an item a job or a resident put there starts once a person pins it to Now",
   "no-trigger": "nothing: no label trigger opts in to this project's drive (run.roadmapDrive)",
   "queue-unread": "not known: the queues could not be read",
 });
@@ -284,10 +296,18 @@ export function roadmapDrive(view) {
   return ui.card({ title: "Drive", sub: "in shadow", body: html`${ui.facts([
     ["Would start now", would],
     ["Shadow record", `${same} of the last ${compared.length} starts matched (real starts open at ${DRIVE_BAR.same} of ${DRIVE_BAR.compared})${met ? ": met" : ""}`],
-  ], { cols: 1 })}${rows}<p class="muted">Drive starts nothing yet: its real starts come with its next part, after the owner reads the amendment of CONST-TRIGGER-AUTHOR-GATE that admits them.</p>` });
+  ], { cols: 1 })}${rows}<p class="muted">Drive starts only an item a person put in Now or pinned there; an item a job or a resident put there waits for a pin.</p><p class="muted">Drive starts nothing yet: its real starts come with its next part, after the owner reads the amendment of CONST-TRIGGER-AUTHOR-GATE that admits them.</p>` });
 }
 
-const writerText = (row) => (row?.writer?.kind === "roadmap-job" ? html`the flow${typeof row.writer.jobId === "string" ? html`, run <a class="link code" href="${hrefOf("run", { id: row.writer.jobId })}">${row.writer.jobId}</a>` : null}` : row?.writer?.kind === "person" ? `${row.writer.by ?? "a person"}` : "unknown");
+const writerText = (row) => {
+  const w = row?.writer;
+  const run = (id) => (typeof id === "string" ? html`, run <a class="link code" href="${hrefOf("run", { id })}">${id}</a>` : null);
+  if (w?.kind === "roadmap-job") return html`the flow${run(w.jobId)}`;
+  if (w?.kind === "job") return html`a job${run(w.jobId)}`;
+  if (w?.kind === "resident") return html`resident <span class="code">${typeof w.name === "string" ? w.name : "?"}</span>`;
+  if (w?.kind === "person") return `${w.by ?? "a person"}`;
+  return "unknown";
+};
 
 function rowText(row) {
   if (row?.kind === "person-move" || row?.kind === "apply-request") return html`<span class="code">${row.ref}</span> ${laneLabel(row.from)} to ${laneLabel(row.to)}${row.kind === "apply-request" ? " (a request applied)" : ""}`;
@@ -316,7 +336,7 @@ export function projectNow(view) {
   if (m.unreadable) return ui.card({ title: "Now", body: html`<p class="note">The roadmap could not be read.</p>${open}` });
   const items = m.lanes.now;
   const limit = Number.isSafeInteger(m.settings.nowLimit) ? ` of ${m.settings.nowLimit}` : "";
-  const body = items.length === 0 ? html`<p class="muted">Nothing is being worked.</p>` : html`<ul class="rows">${items.map((item) => html`<li class="rowpill"><span class="code">${item.ref}</span>${item.pinned !== null ? html`<span class="muted">pinned</span>` : null}${item.blockers.length > 0 ? html`<span class="muted">blocked by ${item.blockers[0]}</span>` : null}${item.closed ? html`<span class="muted">closed on the forge</span>` : null}</li>`)}</ul>`;
+  const body = items.length === 0 ? html`<p class="muted">Nothing is being worked.</p>` : html`<ul class="rows">${items.map((item) => html`<li class="rowpill"><span class="code">${item.ref}</span>${item.pinned !== null ? html`<span class="muted">pinned</span>` : null}${placerMark(item) ? html`<span class="muted">${placerMark(item)}</span>` : null}${item.blockers.length > 0 ? html`<span class="muted">blocked by ${item.blockers[0]}</span>` : null}${item.closed ? html`<span class="muted">closed on the forge</span>` : null}</li>`)}</ul>`;
   return ui.card({ title: "Now", sub: `${items.length}${limit}`, body: html`${body}${open}` });
 }
 

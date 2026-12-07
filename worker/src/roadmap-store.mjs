@@ -3,7 +3,8 @@
  * owner's decision, 6 Dec); the pinned forge issue the flow writes is a mirror of it.
  *
  * Keys, per project id `<p>`:
- *   - `roadmap:<p>`          the roadmap, JSON `{ id, roadmap, at, writer }`;
+ *   - `roadmap:<p>`          the roadmap, JSON `{ id, roadmap, at, writer, placed }`, `placed` who put each item of its
+ *                            Now there (`placedAfter`: a person, the roadmap's job, a job or a resident);
  *   - `roadmap:<p>:id`       its id alone, what a write compares and sets in one script;
  *   - `roadmap:<p>:proposal` the last plan not applied whole (advise mode's update, or keep mode's requests), JSON
  *                            `{ basis, roadmap, changes, requests, at, jobId }`, until a person applies or replaces it;
@@ -15,6 +16,7 @@
  *                            kinds, drafts, change times, links and which repositories were read. No title, no author
  *                            and no text: what the Roadmap page marks an item by (closed, blocked, a draft), and what a
  *                            person's change is judged against (issue #1254, the Roadmap tab);
+ *   - `roadmap:<p>:edits:<hour>` how many edits jobs and residents made in that hour (roadmap-edit.mjs), kept two hours;
  *   - `roadmap-lock:<p>`     one write at a time (SET NX PX), released only while it is still the writer's. Outside the
  *                            `roadmap:` prefix: a project id holds no colon, so no project's keys can be another's, and
  *                            `roadmap:lock:id` would be project `lock`'s id key.
@@ -29,6 +31,47 @@ import { randomUUID } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { roadmapId } from "./roadmap-plan.mjs";
+
+/** Who may be named as having put an item into Now: a person, the roadmap's own job, any job of the project, a resident. */
+export const ROADMAP_PLACERS = Object.freeze(["person", "roadmap-job", "job", "resident"]);
+
+/**
+ * Who put each item of `roadmap`'s Now there (issue #1254, edits by jobs and residents): `{ ref: placer }`. An item that
+ * stays keeps who put it there, one that enters is the writer's (`kind`), and an item a person's own write names
+ * (`touched`) becomes a person's. A record kept before this (no `placed`) was a person's in all of its Now: until then
+ * only a person filled Now, a flow's move into it being a request a person applied.
+ */
+export function placedAfter(previous, roadmap, kind, touched = []) {
+	const before = previous && !previous.corrupt && previous.roadmap ? previous : null;
+	const was = new Set(Array.isArray(before?.roadmap?.lanes?.now) ? before.roadmap.lanes.now : []);
+	const old = before?.placed && typeof before.placed === "object" && !Array.isArray(before.placed) ? before.placed : null;
+	const out = {};
+	for (const ref of Array.isArray(roadmap?.lanes?.now) ? roadmap.lanes.now : []) {
+		if (typeof ref !== "string") continue;
+		if (kind === "person" && Array.isArray(touched) && touched.includes(ref)) out[ref] = "person";
+		else if (was.has(ref)) out[ref] = old === null ? "person" : ROADMAP_PLACERS.includes(old[ref]) ? old[ref] : "unknown";
+		else out[ref] = ROADMAP_PLACERS.includes(kind) ? kind : "unknown";
+	}
+	return out;
+}
+
+/** Who put `ref` into a stored roadmap's Now, or null when it is not there. */
+export function placerOf(record, ref) {
+	const held = record && !record.corrupt && record.roadmap ? record : null;
+	if (!held || !Array.isArray(held.roadmap.lanes?.now) || !held.roadmap.lanes.now.includes(ref)) return null;
+	if (!held.placed || typeof held.placed !== "object") return "person";
+	return ROADMAP_PLACERS.includes(held.placed[ref]) ? held.placed[ref] : "unknown";
+}
+
+/**
+ * The items of a stored roadmap's Now that are a person's say-so: a person put it there, or pinned it to Now. What drive
+ * may start; an item a job, a resident or the flow put there waits for a person's pin.
+ */
+export function personsNow(record, pins = {}) {
+	const held = record && !record.corrupt && record.roadmap ? record : null;
+	const now = Array.isArray(held?.roadmap?.lanes?.now) ? held.roadmap.lanes.now : [];
+	return new Set(now.filter((ref) => typeof ref === "string" && (pins?.[ref] === "now" || placerOf(held, ref) === "person")));
+}
 
 /** The updates `roadmap:<p>:log` keeps. */
 export const ROADMAP_LOG_MAX = 50;
@@ -89,7 +132,7 @@ export function makeRoadmapStore({ redis, audit, host = "worker", token = random
 		}
 	}
 	return {
-		/** `{ id, roadmap, at, writer }`, null, or `{ corrupt: true }`. */
+		/** `{ id, roadmap, at, writer, placed }`, null, or `{ corrupt: true }`. */
 		async current(p) {
 			return parse(await redis.get(roadmapKeys(p).roadmap));
 		},
@@ -109,17 +152,21 @@ export function makeRoadmapStore({ redis, audit, host = "worker", token = random
 		/**
 		 * Write `roadmap` for project `p` over the one whose id was `expectedId` (null for none): `{ outcome: "applied", id }`,
 		 * `{ outcome: "stale" }` (the stored id moved), or `{ outcome: "busy" }` (another write holds the lock). `row` is the
-		 * update's log row (its outcome, its changes counted, its writer), appended to the audit file first.
+		 * update's log row (its outcome, its changes counted, its writer), appended to the audit file first. Who put each
+		 * item of Now there is worked out here, under the lock, from the record it replaces (`placedAfter`); `touched` the
+		 * items a person's own write names.
 		 */
-		async write(p, { roadmap, expectedId, writer, row, now }) {
+		async write(p, { roadmap, expectedId, writer, row, now, touched = [] }) {
 			const mine = await takeLock(p);
 			if (mine === null) return { outcome: "busy" };
 			try {
 				const id = roadmapId(roadmap);
 				const at = new Date(now).toISOString();
+				const previous = parse(await redis.get(roadmapKeys(p).roadmap));
+				const placed = placedAfter(previous && previous.id === (expectedId ?? null) ? previous : null, roadmap, writer?.kind, touched);
 				const full = { at, project: p, id, from: expectedId ?? null, writer, ...row };
 				audit.append(full);
-				const won = Number(await redis.eval(CAS_SCRIPT, 3, roadmapKeys(p).id, roadmapKeys(p).roadmap, roadmapKeys(p).log, expectedId ?? "", id, JSON.stringify({ id, roadmap, at, writer }), JSON.stringify(full), String(ROADMAP_LOG_MAX))) === 1;
+				const won = Number(await redis.eval(CAS_SCRIPT, 3, roadmapKeys(p).id, roadmapKeys(p).roadmap, roadmapKeys(p).log, expectedId ?? "", id, JSON.stringify({ id, roadmap, at, writer, placed }), JSON.stringify(full), String(ROADMAP_LOG_MAX))) === 1;
 				if (won) return { outcome: "applied", id };
 				// The row above said what was about to apply; this one says it did not, as an allocation's `apply-failed`.
 				try {

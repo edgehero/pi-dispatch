@@ -106,6 +106,7 @@ export function parseRunnerEnv(env, { steerFrames = false, resident = false } = 
 		// INT-CONTAINER-JOB-INPUTS (issue #644): the trigger's run.progress -- whether the job is offered the
 		// report_progress tool. `false` (the default) is byte-identical to every job before the feature.
 		reportProgress: parseReportProgress(env, "PI_REPORT_PROGRESS"),
+		roadmapEdit: parseRoadmapEdit(env, "PI_ROADMAP_EDIT"),
 		// INT-CONTAINER-JOB-INPUTS (issue #645): the trigger's run.recover. `recover` runs the tools one at a time so
 		// a crash leaves at most one call whose effect is unknown; `recovering` says this attempt resumes a checkpoint
 		// transcript the worker staged as PI_SESSION_FILE after an infrastructure failure. Both `false` (the default)
@@ -330,6 +331,15 @@ function parseReportProgress(env, name) {
 	if (raw === undefined || raw === "") return false;
 	if (raw === "1") return true;
 	throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer report_progress, or leave it unset)`);
+}
+
+// env-internal PI_ROADMAP_EDIT: the worker's own per-job input (issue #1254), "1" or absent: offer roadmap_move. Strict
+// for parseReportProgress' reason.
+function parseRoadmapEdit(env, name) {
+	const raw = env[name];
+	if (raw === undefined || raw === "") return false;
+	if (raw === "1") return true;
+	throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer roadmap_move, or leave it unset)`);
 }
 
 // env-internal PI_JOB_LAYOUT: the worker's own per-job input (issue #683), the name of a layout.mjs table row, or absent

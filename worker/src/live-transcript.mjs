@@ -6,6 +6,7 @@ import { escapeControls } from "./projects.mjs";
 import { makeProgressSink } from "./run-progress.mjs";
 import { makeToolLog, writeToolLog } from "./run-tool-log.mjs";
 import { sanitizeJobId } from "./run-history.mjs";
+import { makeRoadmapMoves } from "./roadmap-edit.mjs";
 
 /**
  * The live transcript (issue #643, `DES-LIVE-TRANSCRIPT-STREAM`, `INT-LIVE-TRANSCRIPT-STREAM`): the worker tails the
@@ -961,10 +962,10 @@ export function makeLiveTranscript({ file, jobId, redis, redact = (t) => String(
  *     file on the host, and there is none until the download). Every other consumer reads the pushed lines as it reads
  *     tailed ones. Absent, `"file"`, and the opener is exactly what it was.
  */
-export function makeLiveTranscriptOpener({ redis, log = () => {}, now = () => Date.now(), pollMs = 500, transcripts = true, progress = false, makeCommenter = null, progressWriter = {}, checkpoint = null, steer = false, toolLogTtlMs = null } = {}) {
+export function makeLiveTranscriptOpener({ redis, log = () => {}, now = () => Date.now(), pollMs = 500, transcripts = true, progress = false, makeCommenter = null, progressWriter = {}, checkpoint = null, steer = false, toolLogTtlMs = null, roadmapEdits = false } = {}) {
 	const streamOn = Boolean(redis) && transcripts;
 	const progressOn = Boolean(redis) && progress;
-	if (!streamOn && !progressOn && typeof checkpoint !== "function" && steer !== true) return null;
+	if (!streamOn && !progressOn && typeof checkpoint !== "function" && steer !== true && roadmapEdits !== true) return null;
 	return ({ file, jobId, redact, job = null, checkpoint: checkpointArgs = null, steer: steerAck = null, source = "file" }) => {
 		const stdio = source === "stdio";
 		let handle = null;
@@ -975,8 +976,11 @@ export function makeLiveTranscriptOpener({ redis, log = () => {}, now = () => Da
 				handle = null;
 			}
 		}
-		// Nothing would read the file: no stream, no progress, no checkpoints, no steer acks. runContainer runs the job as before.
-		if (!streamOn && !progressOn && handle === null && !steerAck) return null;
+		// Issue #1254: the moves a job of a project with a roadmap asked (`roadmap_move`), for a job the processor armed
+		// (`job.roadmapEdit`). Like the steer ack it turns the tailing on by itself: the moves are read nowhere else.
+		const roadmapMoves = roadmapEdits === true && job?.roadmapEdit === true ? makeRoadmapMoves() : null;
+		// Nothing would read the file: no stream, no progress, no checkpoints, no steer acks, no moves. runContainer runs the job as before.
+		if (!streamOn && !progressOn && handle === null && !steerAck && roadmapMoves === null) return null;
 		// A trigger that asked for a status comment on a deployment with progress off gets none: said once per job, never
 		// a silent no-op (the comment is driven by progress, so there is nothing to post).
 		if (!progressOn && job?.statusComment === true) log("status_comment_skipped", { jobId: sanitizeJobId(jobId), reason: "progress-off" });
@@ -1002,6 +1006,7 @@ export function makeLiveTranscriptOpener({ redis, log = () => {}, now = () => Da
 		if (handle) parsedConsumers.push({ consume: (parsed, ts, flags) => handle.consume(parsed, ts, flags?.end, flags), reset: () => handle.reset() });
 		if (steerAck) parsedConsumers.push({ consume: (parsed, ts, flags) => steerAck.consume(parsed, ts, flags), reset: () => steerAck.reset?.() });
 		if (toolLog) parsedConsumers.push({ consume: (parsed, ts, flags) => toolLog.consume(parsed, ts, flags), reset: () => toolLog.reset() });
+		if (roadmapMoves) parsedConsumers.push({ consume: (parsed, ts, flags) => roadmapMoves.consume(parsed, ts, flags), reset: () => roadmapMoves.reset() });
 		const consumers =
 			parsedConsumers.length > 0
 				? {
@@ -1053,6 +1058,7 @@ export function makeLiveTranscriptOpener({ redis, log = () => {}, now = () => Da
 			},
 			progressSummary: () => (sink ? sink.summary() : null),
 			toolLogSummary: () => (toolLog ? toolLog.summary() : null),
+			roadmapMoves: () => (roadmapMoves ? roadmapMoves.moves() : null),
 			checkpoint: handle,
 		};
 	};

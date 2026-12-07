@@ -300,6 +300,8 @@ export function makeResidentEntriesReader({ triggersPath, fs = nodeFs, log = () 
  *                 page, published through `state.writePage`, `state.refusePage` and deleted by `state.clearPage` (#1164)
  *   pins          `makeResidentPinsSync`'s (`sync`), or null: a resident's own pins, from its `/pages/pins.json`, reconciled
  *                 on each pages pass behind the lease, the answer written into its `/inbox` (issue #1192)
+ *   roadmap       `makeResidentRoadmapSync`'s (`sync`), or null: an entry with a `project` asks its roadmap's changes in its
+ *                 `/pages/roadmap.json`, applied on each pages pass behind the lease, the answer in its `/inbox` (issue #1254)
  *   chat          `makeFleetChatRelay`'s (`attach`, `withdraw`), or null: the fleet chat's relay (issue #1191), attached once
  *                 its container runs, its console token withdrawn at the head of every stop of the fleet chat's own slot
  *   questions     `makeResidentQuestions`'s (`sync`, `deliver`, `withdrawAll`), or null: an entry's inbox folder is made and
@@ -310,7 +312,7 @@ export function makeResidentEntriesReader({ triggersPath, fs = nodeFs, log = () 
  *
  * Returns `{ boot, tick, stop, snapshot, reservations }`.
  */
-export function makeResidentSupervisor({ entries, workerName, host = workerName, venues = {}, leaseFor, readLease = async () => null, state, hostBudget = () => null, egress, records, audit, feedFilter = null, isPaused, preStart = async () => null, withdraw = null, spend = null, models = null, credentials = null, subscriptions = null, pages = null, questions = null, pins = null, chat = null, residentsDir, maxTurns, now = () => Date.now(), monotonic = () => performance.now(), timers = { setInterval, clearInterval }, fs = nodeFs, log = () => {} }) {
+export function makeResidentSupervisor({ entries, workerName, host = workerName, venues = {}, leaseFor, readLease = async () => null, state, hostBudget = () => null, egress, records, audit, feedFilter = null, isPaused, preStart = async () => null, withdraw = null, spend = null, models = null, credentials = null, subscriptions = null, pages = null, questions = null, pins = null, roadmap = null, chat = null, residentsDir, maxTurns, now = () => Date.now(), monotonic = () => performance.now(), timers = { setInterval, clearInterval }, fs = nodeFs, log = () => {} }) {
 	const entriesNow = typeof entries === "function" ? entries : () => entries ?? {};
 	/**
 	 * The withdrawal that leads every stop: the caller's, else the credentials seam's for the slot's name, with the
@@ -365,6 +367,8 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		if (got?.page) await publishPage(slot, got.page, secretValues);
 		// Issue #1192: its own pins, as its pins file lists them, and what happened, into its /inbox (`resident-pins.mjs`).
 		if (pins !== null && got && held(slot)) await pins.sync({ name: slot.name, host, file: got.pinsFile, kept: got.kept ?? [], inbox: residentPaths(residentsDir, slot.name).inbox, held: () => held(slot) });
+		// Issue #1254: its roadmap's changes, for an entry of a project, through the one applier jobs use (`resident-roadmap.mjs`).
+		if (roadmap !== null && got && entry.project && held(slot)) await roadmap.sync({ name: slot.name, project: entry.project, file: got.roadmapFile, inbox: residentPaths(residentsDir, slot.name).inbox, held: () => held(slot) });
 	};
 	/**
 	 * Issue #1164: the living page, judged (`judgeResidentPage`) and published behind the fence (`state.writePage`, or
