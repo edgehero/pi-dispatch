@@ -80,11 +80,13 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // fleet chat may propose a move, a pin or taking one off, which the person confirms, since an item in Now is what a
   // roadmap's drive may start; settings, applying a flow's proposal and Update now stay at the console.
   "roadmap-settings": rule("person", "The goals are the person's, and widening what a roadmap flow may change alone is a person's to confirm."),
-  "roadmap-move": rule("confirm", "Moving an item decides what is worked next, which is a person's.", "dispatch_roadmap_move"),
-  "roadmap-pin": rule("confirm", "A pin is a person's last word on an item.", "dispatch_roadmap_pin"),
-  "roadmap-unpin": rule("confirm", "Taking a pin off lets the flow move an item a person fixed.", "dispatch_roadmap_unpin"),
-  "roadmap-apply": rule("person", "Applying a roadmap proposal or request settles what the flow could not change alone."),
-  "roadmap-dismiss": rule("person", "Keeping a roadmap as it is settles what the flow asked."),
+  // Issue #1254 (the owner's decision, 8 Dec): an operator's agent edits a roadmap as a person does, Now included, and
+  // what it puts in Now counts for drive. The goals, the mode, Update now and drive's switch stay a person's.
+  "roadmap-move": rule("unattended", "An operator's agent may move a roadmap's items, Now included, as a person does.", "dispatch_roadmap_move"),
+  "roadmap-pin": rule("unattended", "An operator's agent may pin an item as a person does.", "dispatch_roadmap_pin"),
+  "roadmap-unpin": rule("unattended", "An operator's agent may take a pin off as a person does.", "dispatch_roadmap_unpin"),
+  "roadmap-apply": rule("unattended", "An operator's agent may apply a roadmap proposal or request as a person does.", "dispatch_roadmap_apply"),
+  "roadmap-dismiss": rule("unattended", "An operator's agent may keep a roadmap as it is as a person does.", "dispatch_roadmap_dismiss"),
   "roadmap-update-now": rule("person", "Updating a roadmap by hand starts a paid run that only a person starts; the cadence starts the rest."),
   "merge-grant-on": rule("person", "Only a person turns a merge grant's shadow off, so the worker merges; no tool can."),
   "merge-grant-shadow": rule("person", "Only a person switches a merge grant's mode; the grant belongs to the reviewed file."),

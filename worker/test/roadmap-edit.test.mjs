@@ -315,3 +315,13 @@ test("a resident's settled ask is kept in Valkey: a restart or another lease hol
 	await again.sync({ name: "keeper", project: "web", file: read(), inbox });
 	assert.equal(calls.length, 5);
 });
+
+test("an operator's agent's word is a person's for Now: what it puts there, or touches there, counts for drive (the owner's decision, 8 Dec)", () => {
+	const jobs = { id: "b", roadmap: roadmapOf({ now: [A(1), A(2)] }), placed: { [A(1)]: "job", [A(2)]: "resident" } };
+	assert.deepEqual(placedAfter(jobs, roadmapOf({ now: [A(1), A(2), A(3)] }), "agent"), { [A(1)]: "job", [A(2)]: "resident", [A(3)]: "agent" });
+	assert.deepEqual(placedAfter(jobs, roadmapOf({ now: [A(2), A(1)] }), "agent", [A(1)]), { [A(2)]: "resident", [A(1)]: "agent" }, "an agent's own move of an item makes it the agent's");
+	const agents = { ...jobs, placed: { [A(1)]: "agent", [A(2)]: "resident" } };
+	assert.deepEqual([...personsNow(agents, {})], [A(1)]);
+	assert.equal(placerOf(agents, A(1)), "agent");
+	assert.deepEqual(driveCandidate({ roadmap: agents.roadmap, facts: factsOf(A(1), A(2)), servedMembers: new Set(["github:acme/web"]), persons: personsNow(agents, {}) }), { would: A(1), reason: "next-in-now" });
+});

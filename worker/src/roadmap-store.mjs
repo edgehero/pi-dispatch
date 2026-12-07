@@ -36,7 +36,12 @@ import { join } from "node:path";
 import { roadmapId } from "./roadmap-plan.mjs";
 
 /** Who may be named as having put an item into Now: a person, the roadmap's own job, any job of the project, a resident. */
-export const ROADMAP_PLACERS = Object.freeze(["person", "roadmap-job", "job", "resident"]);
+export const ROADMAP_PLACERS = Object.freeze(["person", "agent", "roadmap-job", "job", "resident"]);
+/**
+ * The placers whose word puts an item in Now for drive: a person, and an operator's agent (an agent token, the fleet chat
+ * among them; the owner's decision, 8 Dec: what an agent puts in Now counts). A flow, a job or a resident does not.
+ */
+export const ROADMAP_SAY_SO = Object.freeze(["person", "agent"]);
 
 /**
  * Who put each item of `roadmap`'s Now there (issue #1254, edits by jobs and residents): `{ ref: placer }`. An item that
@@ -51,7 +56,7 @@ export function placedAfter(previous, roadmap, kind, touched = []) {
 	const out = {};
 	for (const ref of Array.isArray(roadmap?.lanes?.now) ? roadmap.lanes.now : []) {
 		if (typeof ref !== "string") continue;
-		if (kind === "person" && Array.isArray(touched) && touched.includes(ref)) out[ref] = "person";
+		if (ROADMAP_SAY_SO.includes(kind) && Array.isArray(touched) && touched.includes(ref)) out[ref] = kind;
 		else if (was.has(ref)) out[ref] = old === null ? "person" : ROADMAP_PLACERS.includes(old[ref]) ? old[ref] : "unknown";
 		else out[ref] = ROADMAP_PLACERS.includes(kind) ? kind : "unknown";
 	}
@@ -67,13 +72,13 @@ export function placerOf(record, ref) {
 }
 
 /**
- * The items of a stored roadmap's Now that are a person's say-so: a person put it there, or pinned it to Now. What drive
- * may start; an item a job, a resident or the flow put there waits for a person's pin.
+ * The items of a stored roadmap's Now that are a person's say-so: a person or an operator's agent put it there, or it is
+ * pinned to Now. What drive may start; an item a job, a resident or the flow put there waits for a pin.
  */
 export function personsNow(record, pins = {}) {
 	const held = record && !record.corrupt && record.roadmap ? record : null;
 	const now = Array.isArray(held?.roadmap?.lanes?.now) ? held.roadmap.lanes.now : [];
-	return new Set(now.filter((ref) => typeof ref === "string" && (pins?.[ref] === "now" || placerOf(held, ref) === "person")));
+	return new Set(now.filter((ref) => typeof ref === "string" && (pins?.[ref] === "now" || ROADMAP_SAY_SO.includes(placerOf(held, ref)))));
 }
 
 /** The updates `roadmap:<p>:log` keeps. */
@@ -241,12 +246,12 @@ export function makeRoadmapStore({ redis, audit, host = "worker", token = random
 		 * Pin `ref` to `lane`, or take its pin off. `by`, when given, is the person, and the change is appended to the audit
 		 * file first: a pin that cannot be recorded is not set.
 		 */
-		async pin(p, ref, lane, { by = null, now = Date.now() } = {}) {
-			if (by !== null) audit.append({ at: new Date(now).toISOString(), project: p, outcome: "pinned", ref, lane, writer: { kind: "person", by } });
+		async pin(p, ref, lane, { by = null, role = "person", now = Date.now() } = {}) {
+			if (by !== null) audit.append({ at: new Date(now).toISOString(), project: p, outcome: "pinned", ref, lane, writer: { kind: role, by } });
 			await redis.hset(roadmapKeys(p).pins, ref, lane);
 		},
-		async unpin(p, ref, { by = null, now = Date.now() } = {}) {
-			if (by !== null) audit.append({ at: new Date(now).toISOString(), project: p, outcome: "unpinned", ref, writer: { kind: "person", by } });
+		async unpin(p, ref, { by = null, role = "person", now = Date.now() } = {}) {
+			if (by !== null) audit.append({ at: new Date(now).toISOString(), project: p, outcome: "unpinned", ref, writer: { kind: role, by } });
 			await redis.hdel(roadmapKeys(p).pins, ref);
 		},
 	};

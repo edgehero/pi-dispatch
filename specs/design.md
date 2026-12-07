@@ -23360,6 +23360,13 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   a placer, never make one a person's, and drive starts only an item a person put in Now or pinned there. An edit can order the
   roadmap and fill Now, and still never start a run. `CONST-ISSUE-TEXT-IS-DATA` UNCHANGED, checked: a job steered by
   issue text can move references among lanes it was shown, and nothing it moves becomes a start or a merge.
+- **An agent's word is a person's for the roadmap (AMENDED 2026-12-08, agents edit).** The owner chose, on 8 Dec, that
+  an operator's agent (an agent token, the fleet chat among them) edits a roadmap as a person does and that what it puts
+  in Now counts for drive. An agent token is an operator's credential, issued and revoked by a person, so its change
+  traces to that operator as a console action does; a job or a resident works on text a forge user may have written,
+  so theirs stays theirs. The store records `agent` as the placer, so the page still says whose it was, and drive
+  counts `person` and `agent` alike (`ROADMAP_SAY_SO`). The goals, the mode, Update now (a paid run) and drive's switch
+  stay a person's.
 ## Revision History
 
 | Date | Change |
@@ -24101,3 +24108,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-06 (#1259, sections) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "eight sections": `SECTIONS` and `PROJECT_TABS` in a leaf, `PAGES[name].section` lighting the bar with no More menu, one tab renderer that imports no page table, the row drawn under the title (`tabRowOf`) or by the pages' own row panels, the Projects pages and Automation's All; the shell bullet's navigation rewritten. **UNCHANGED, checked**: the live stream (keyed by page name), the agent projection (it carries no paths and no tabs), the actions. **Code evidence**: admin/src/console/sections.mjs -> SECTIONS, PROJECT_TABS, sectionOf; admin/src/console/panels/section-tabs.mjs -> sectionTabs, projectTabs; admin/src/console/shell.mjs -> NAV; admin/src/console/pages.mjs -> PAGES, renderPage; admin/src/console/panels/projects.mjs -> projectsList, projectsStuck, projectWaiting, projectSettingsSummary; admin/src/console/panels/automation.mjs -> automationRows, automationAll, automationKinds, automationHeld. |
 | 2026-12-06 (#1259, width) | **`DES-OPERATOR-CONSOLE` AMENDED**, the top bar's sweep: the navigation's break moves from 1060 px to 1180 px (`TOP_BAR.navBreakMax` 1179), since the eight sections with a five-digit Parked count took a third line at 1060 on CI's font; 1059 and 1060 stay in the sweep beside 1178, 1179 and 1180. |
 | 2026-12-07 (#1254, edits by jobs and residents) | **`DES-ROADMAPS` AMENDED**: "Jobs and residents edit; a person's say-so starts": why a job's moves are transcript calls applied on completion and a resident's a reserved pages file, the one applier judged as a person's move, and the store's `placed` that keeps drive to a person's say-so. `CONST-ISSUE-TEXT-IS-DATA` UNCHANGED, checked. |
+| 2026-12-08 (#1254, agents edit) | **`DES-ROADMAPS` AMENDED**: "An agent's word is a person's for the roadmap": why an operator's agent token counts as its operator for a roadmap's Now while a job or a resident does not, the `agent` placer, and what stays a person's. |

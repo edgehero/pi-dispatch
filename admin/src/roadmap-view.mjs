@@ -81,18 +81,18 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
      * Write a person's roadmap over the one whose id was `expectedId`: the store's outcome, or `{ unreadable }`. `touched`
      * the items the person's change names: in Now, each becomes a person's (what drive may start).
      */
-    write(project, { roadmap, expectedId, by, row, touched = [] }) {
-      return guarded(() => store.write(project, { roadmap, expectedId, writer: { kind: "person", by }, row, now: now(), touched }));
+    write(project, { roadmap, expectedId, by, row, touched = [], role = "person" }) {
+      return guarded(() => store.write(project, { roadmap, expectedId, writer: { kind: role === "agent" ? "agent" : "person", by }, row, now: now(), touched }));
     },
-    pin(project, ref, lane, by) {
+    pin(project, ref, lane, by, role = "person") {
       return guarded(async () => {
-        await store.pin(project, ref, lane, { by, now: now() });
+        await store.pin(project, ref, lane, { by, role: role === "agent" ? "agent" : "person", now: now() });
         return { ok: true };
       });
     },
-    unpin(project, ref, by) {
+    unpin(project, ref, by, role = "person") {
       return guarded(async () => {
-        await store.unpin(project, ref, { by, now: now() });
+        await store.unpin(project, ref, { by, role: role === "agent" ? "agent" : "person", now: now() });
         return { ok: true };
       });
     },
