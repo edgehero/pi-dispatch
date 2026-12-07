@@ -380,7 +380,14 @@ export const ROADMAP_ACTIONS = [
     }),
     async apply(entry, ctx) {
       if (ctx.session?.role === "agent" || ctx.surface === "tool") return { invalid: "only a person switches drive's real starts on; nothing was changed" };
-      const out = await ctx.a.roadmap.driveSwitch("on", { project: entry.payload.project, by: byOf(ctx) });
+      // Judged again at the confirm: the mode and the bar as they are now, never as the preview saw them.
+      const project = entry.payload.project;
+      if (settingsOf(ctx, project)?.mode !== "drive") return { invalid: `${project}'s roadmap is no longer in drive mode; nothing was changed` };
+      const read = await ctx.a.roadmap.read(project);
+      if (read.unreadable) return { invalid: `Valkey did not answer the read of the roadmap (${read.unreadable}); nothing was changed: try again` };
+      const bar = shadowBar(read.drive?.compared ?? []);
+      if (!bar.met) return { invalid: `drive's shadow record is now ${bar.same} of the last ${bar.compared} starts, below its bar; nothing was changed` };
+      const out = await ctx.a.roadmap.driveSwitch("on", { project, by: byOf(ctx) });
       return out?.ok ? { ok: true } : { invalid: `Valkey did not answer (${String(out?.unreadable ?? "error")}), so real starts may or may not be on: reload the Roadmap tab`, partial: true };
     },
   },

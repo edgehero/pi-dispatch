@@ -143,7 +143,14 @@ test("who put each item of Now there is its own hash, written in the compare and
 	const touched = lanes([A(2), A(1), A(3), A(4)]);
 	await store.write(p, { roadmap: touched, expectedId: roadmapId(lanes([A(1), A(2), A(3), A(4)])), writer: { kind: "person", by: "ops" }, row: {}, now, touched: [A(2)] });
 	assert.equal((await store.current(p)).placed[A(2)], "person");
+	// Drive's claims: an item that leaves Now loses its claim in the write's own script, so its next entry starts once
+	// more; an item that stays keeps it.
+	await redis.hset(roadmapKeys(p).claims, A(2), "{\"d\":\"x\",\"q\":true}", A(1), "{\"d\":\"y\",\"q\":true}");
+	const without2 = lanes([A(1), A(3), A(4)]);
+	await store.write(p, { roadmap: without2, expectedId: roadmapId(touched), writer: { kind: "job", jobId: "gh-2" }, row: {}, now });
+	assert.deepEqual(Object.keys(await redis.hgetall(roadmapKeys(p).claims)), [A(1)]);
 	// Now emptied: the hash stays (its `_v`), so nothing later reads as kept before this change.
-	await store.write(p, { roadmap: lanes([]), expectedId: roadmapId(touched), writer: { kind: "resident", name: "r" }, row: {}, now });
+	await store.write(p, { roadmap: lanes([]), expectedId: roadmapId(without2), writer: { kind: "resident", name: "r" }, row: {}, now });
 	assert.deepEqual((await store.current(p)).placed, {});
+	assert.deepEqual(await redis.hgetall(roadmapKeys(p).claims), {});
 });

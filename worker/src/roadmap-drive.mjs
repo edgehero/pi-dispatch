@@ -178,9 +178,14 @@ export function makeDriveSwitch({ redis }) {
 			const v = parse(await redis.get(driveRealKey(p)));
 			return v?.on === true ? v : null;
 		},
-		/** `{ by, role, at }` while every project's drive is stopped, or null. */
+		/**
+		 * `{ by, role, at }` while every project's drive is stopped, or null. A value that is not one is a stop too
+		 * (`{ malformed: true }`), as the starter and the pickup read any value, so the console shows it and can resume it.
+		 */
 		async stopped() {
-			return parse(await redis.get(DRIVE_STOP_KEY));
+			const raw = await redis.get(DRIVE_STOP_KEY);
+			if (raw === null || raw === undefined) return null;
+			return parse(raw) ?? { malformed: true };
 		},
 		turnOn: (p, by, at) => redis.set(driveRealKey(p), JSON.stringify({ on: true, by, at })),
 		turnOff: (p) => redis.del(driveRealKey(p)),

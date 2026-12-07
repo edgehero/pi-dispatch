@@ -30,24 +30,27 @@ function fakeRedis(init = {}) {
 		async incr(k) { kv.set(k, String(Number(kv.get(k) ?? 0) + 1)); return Number(kv.get(k)); },
 		async hgetall(k) { return Object.fromEntries(h(k)); },
 		async hsetnx(k, f, v) { if (h(k).has(f)) return 0; h(k).set(f, v); return 1; },
+		async hset(k, f, v) { h(k).set(f, v); return 1; },
 		async hdel(k, ...fs) { let n = 0; for (const f of fs) if (h(k).delete(f)) n += 1; return n; },
 	};
 }
 
-function starter({ redis = fakeRedis({ [driveRealKey("web")]: JSON.stringify({ on: true, by: "ops", at: "x" }) }), current = { id: "0123456789abcdef", roadmap: roadmapOf([A(2)]), placed: { [A(2)]: "person" } }, pins = {}, item = { state: "open", title: "T", body: "B", labels: ["go"] }, paused = false, auditFails = false, enqueueFails = false, drives = DRIVES } = {}) {
+function starter({ redis = fakeRedis({ [driveRealKey("web")]: JSON.stringify({ on: true, by: "ops", at: "x" }) }), current = { id: "0123456789abcdef", roadmap: roadmapOf([A(2)]), placed: { [A(2)]: "person" } }, pins = {}, item = { state: "open", title: "T", body: "B", labels: ["go"] }, paused = false, auditFails = false, enqueueFails = false, drives = DRIVES, busy = new Set(), readItem = null, readTimeoutMs = 15_000, projects = PROJECTS } = {}) {
 	const order = [];
 	const queued = [];
 	const notes = [];
 	const s = makeDriveStarter({
 		redis,
 		store: { current: async () => current, pins: async () => pins },
-		projects: () => PROJECTS,
+		projects: () => projects,
 		driveTriggers: () => drives,
-		readItem: async (scope, number) => (order.push(["read", scope.repo, number]), item),
+		readItem: readItem ?? (async (scope, number) => (order.push(["read", scope.repo, number]), item)),
+		busyRefs: async () => busy,
+		readTimeoutMs,
 		projectIdOf: async () => 42,
 		enqueue: async (kind, fields) => {
-			order.push(["enqueue", kind]);
-			if (enqueueFails) throw Object.assign(new Error("x"), { code: "down" });
+			order.push(["enqueue", kind, fields.trigger.deliveryId]);
+			if (enqueueFails === true || (typeof enqueueFails === "function" && enqueueFails())) throw Object.assign(new Error("x"), { code: "down" });
 			queued.push(fields);
 			return { jobId: `gh-${fields.trigger.deliveryId}` };
 		},
@@ -111,10 +114,32 @@ test("every check holds again before a start, and any that fails starts nothing"
 	assert.equal((await unrecorded.s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "unrecorded");
 	assert.equal(unrecorded.queued.length, 0, "a start that cannot be recorded does not happen");
 	assert.deepEqual(await unrecorded.redis.hgetall(driveClaimsKey("web")), {}, "and its claim goes");
-	const unqueued = starter({ enqueueFails: true });
+	// A job that may or may not have been queued keeps its claim and its delivery id: the next try asks the queue for the
+	// same job, whose id is the guard, never for a second one.
+	let fail = true;
+	const unqueued = starter({ enqueueFails: () => fail });
 	assert.equal((await unqueued.s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "unread");
 	assert.deepEqual(unqueued.order.filter((o) => o[0] === "audit").map((o) => o[1]), ["drive-start", "drive-start-failed"]);
-	assert.deepEqual(await unqueued.redis.hgetall(driveClaimsKey("web")), {});
+	fail = false;
+	assert.equal((await unqueued.s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "started");
+	assert.deepEqual(unqueued.order.filter((o) => o[0] === "enqueue").map((o) => o[2]), ["roadmap-drive-web-2-1", "roadmap-drive-web-2-1"], "the same delivery id both times");
+	assert.equal((await unqueued.s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "claimed", "once queued, claimed");
+	// What is being worked is read again just before the claim, and Now's limit counts it as it is now.
+	assert.equal((await starter({ busy: new Set([A(2)]) }).s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "busy", "a person started it since the update's read");
+	const full = { id: "0123456789abcdef", roadmap: roadmapOf([A(2), A(5), A(6)]), placed: { [A(2)]: "person", [A(5)]: "person", [A(6)]: "person" } };
+	assert.equal((await starter({ current: full, busy: new Set([A(5), A(6)]) }).s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "now-full");
+	// A malformed stop is a stop; a forge read that hangs starts nothing.
+	assert.equal((await starter({ redis: fakeRedis({ [driveRealKey("web")]: JSON.stringify({ on: true }), [DRIVE_STOP_KEY]: "1" }) }).s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "stopped");
+	assert.equal(JSON.stringify(await makeDriveSwitch({ redis: fakeRedis({ [DRIVE_STOP_KEY]: "1" }) }).stopped()), JSON.stringify({ malformed: true }), "and the console reads it as one");
+	assert.equal((await starter({ readItem: () => new Promise(() => {}), readTimeoutMs: 20 }).s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "unread");
+	// An Azure work item's state is unread (null): open when the update's whole read held it, never when the read was cut.
+	const azureProjects = [{ id: "web", members: ["azure:Fabrikam/web"], roadmap: { mode: "drive", nowLimit: 2 } }];
+	const azureDrives = parseTriggers(JSON.stringify({ triggers: [{ on: { type: "label", any: ["go"] }, run: { kind: "azure", flow: "fix", repository: "web", roadmapDrive: { project: "web" } } }] }), "/t.json").map((trigger, index) => ({ index, trigger }));
+	const azureFacts = (cut) => ({ items: [{ ref: "azure:Fabrikam#7", kind: "issue", member: "azure:Fabrikam/web", closes: [] }], repos: [{ member: "azure:Fabrikam/web", state: "read" }], cut });
+	const azureCurrent = { id: "0123456789abcdef", roadmap: roadmapOf(["azure:Fabrikam#7"]), placed: { "azure:Fabrikam#7": "person" } };
+	const azure = (cut) => starter({ projects: azureProjects, drives: azureDrives, current: azureCurrent, item: { state: null, title: "T", body: "B", labels: [] } }).s.start({ project: "web", would: "azure:Fabrikam#7", facts: azureFacts(cut) });
+	assert.equal((await azure(false)).outcome, "started");
+	assert.equal((await azure(true)).outcome, "not-open");
 	const advise = makeDriveStarter({ redis: fakeRedis({ [driveRealKey("web")]: JSON.stringify({ on: true }) }), store: {}, projects: () => [{ ...PROJECTS[0], roadmap: { mode: "keep" } }], driveTriggers: () => DRIVES, readItem: async () => { throw new Error("never read"); }, enqueue: async () => { throw new Error("never"); }, audit: { append() {} } });
 	assert.equal((await advise.start({ project: "web", would: A(2), facts: FACTS })).outcome, "off", "out of drive mode");
 });

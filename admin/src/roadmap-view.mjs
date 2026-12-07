@@ -123,7 +123,13 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
     driveSwitch(change, { project = null, by, role = "person" }) {
       return guarded(async () => {
         const at = new Date(now()).toISOString();
-        audit.append({ at, project, outcome: `drive-${change}`, writer: { kind: role, by } });
+        // A change that starts runs is never made unrecorded; one that only stops them (off, stop) is made even when the
+        // audit file cannot be written, since stopping must always be possible, and says so.
+        try {
+          audit.append({ at, project, outcome: `drive-${change}`, writer: { kind: role, by } });
+        } catch (error) {
+          if (change === "on" || change === "resume") throw error;
+        }
         if (change === "on") await driveSwitch.turnOn(project, by, at);
         else if (change === "off") await driveSwitch.turnOff(project);
         else if (change === "stop") await driveSwitch.stop(by, role, at);

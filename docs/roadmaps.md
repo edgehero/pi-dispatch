@@ -210,7 +210,8 @@ is still in the triggers file, and the issue is open, still in Now and put there
 - Every start is written to the roadmap's audit file before the job is queued, the issue gets a note that drive started
   the run, and the run's record says so.
 - **Switch real starts off** stops one project's starts. **Stop every project's drive** stops them all; an agent may
-  do either, the fleet chat included. Only a person turns real starts on or resumes drive. A run drive queued that is
+  do either, the fleet chat included (`dispatch_roadmap_drive_off`, `dispatch_roadmap_drive_stop`). Only a person turns
+  real starts on or resumes drive, and setting the project's mode to anything but drive switches real starts off. A run drive queued that is
   not running yet is refused when it is picked up (`roadmap-drive-off`) once drive may no longer start it.
 - Drive never merges anything, and the drive trigger can carry no merge grant.
 

@@ -698,7 +698,7 @@ export const TRIGGER_FORM = "this form";
  * given, is the bar's lines in place of the planner's (the same words, with markup: a change's values in bold), and
  * `unchanged(plan)` what the no-change bar says beyond `UNCHANGED` (`{ unchanged, unchangedHtml }`).
  */
-function fileAction({ name, kind, build, target, write, bar = null, unchanged = null, privateResolvers = false }) {
+function fileAction({ name, kind, build, target, write, bar = null, unchanged = null, privateResolvers = false, after = null, keep = null }) {
   return {
     name,
     kind,
@@ -713,11 +713,12 @@ function fileAction({ name, kind, build, target, write, bar = null, unchanged = 
       const p = got.plan;
       const file = target(ctx);
       const expect = Array.isArray(p.expect) ? p.expect : ctx.a.rm.writeInputs({ paths: [file], fs: ctx.fs });
-      const result = await fileChange(ctx, { target: file, expect, summary: [p.title, ...(Array.isArray(p.summary) ? p.summary : []), ...(privateResolvers ? [`Audited as ${kind}.`] : [])].map(shown), run: (fs, exp) => write(p, ctx, { fs, expect: exp }), payload: privateResolvers ? { resolverPaths } : {}, plan: p, unchanged, barLines: typeof bar === "function" ? bar(p) : null });
+      const result = await fileChange(ctx, { target: file, expect, summary: [p.title, ...(Array.isArray(p.summary) ? p.summary : []), ...(privateResolvers ? [`Audited as ${kind}.`] : [])].map(shown), run: (fs, exp) => write(p, ctx, { fs, expect: exp }), payload: { ...(privateResolvers ? { resolverPaths } : {}), ...(typeof keep === "function" ? { kept: keep(p) } : {}) }, plan: p, unchanged, barLines: typeof bar === "function" ? bar(p) : null });
       return result.refusal ? { ...result, refusal: shown(result.refusal) } : result;
     },
     async apply(entry, ctx) {
       const result = await applyFile({ ...entry, action: name }, ctx);
+      if (result?.ok && typeof after === "function") await after(entry, ctx);
       return privateResolvers && result.invalid ? { ...result, invalid: resolverTextShown(result.invalid, [...(entry.payload.resolverPaths ?? []), ...resolverPathsOf(ctx)]) } : result;
     },
   };
@@ -1085,6 +1086,16 @@ const configActions = [
     build: (body, ctx) => ctx.a.plans.planRoadmapSettings({ params: roadmapSettingsOf(body), paths: ctx.a.paths, env: ctx.a.env, fs: ctx.fs }),
     target: (ctx) => ctx.a.paths.projectsFile,
     write: writeProjectsOf,
+    // What the confirm reads back: the ticket keeps the payload, never the preview's other fields.
+    keep: (p) => ({ project: p.project ?? null, mode: p.after?.mode ?? null }),
+    // Issue #1254: a roadmap that leaves drive mode takes its real starts off with it, so coming back to drive asks a
+    // person, and the shadow bar, again. Best effort after the file is written: while not in drive mode nothing starts.
+    after: async (entry, ctx) => {
+      const { project, mode } = entry.payload?.kept ?? {};
+      if (typeof project !== "string" || mode === "drive" || typeof ctx.a.roadmap?.read !== "function") return;
+      const read = await ctx.a.roadmap.read(project);
+      if (read?.drive?.real) await ctx.a.roadmap.driveSwitch("off", { project, by: typeof ctx.session?.name === "string" ? ctx.session.name : "console", role: ctx.session?.role === "agent" ? "agent" : "person" });
+    },
   }),
   fileAction({
     name: "project-delete",
@@ -3363,7 +3374,9 @@ export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDEN
 // Issue #1193: nor a resident's add, change or delete, or switching the fleet chat on, so a resident's own page can never
 // widen itself; those come from a person's form or a fleet chat card. Nor a starter's apply or undo.
 // Issue #1228: resuming merging is a person's own decision too, never one a page puts in front of them.
-export const PAGE_UNASKABLE = Object.freeze(["merge-gate-resume"]);
+// Issue #1254: drive's real starts on, and drive resumed, are a person's decisions about runs that start with no label,
+// as resuming the merge gate is about merges: a page a job wrote never puts either in front of a person.
+export const PAGE_UNASKABLE = Object.freeze(["merge-gate-resume", "roadmap-drive-on", "roadmap-drive-resume"]);
 export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name) && !PAGE_UNASKABLE.includes(name)));
 
 /** The action named `name`, or null. */
