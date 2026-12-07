@@ -205,7 +205,7 @@ const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 /** The repository filter of a project with several, keeping the view the page shows. */
 function repoFilter(m) {
   if (m.members.length <= 1) return null;
-  return ui.chipRow([null, ...m.members].map((member) => ui.fpill({ label: member ?? "Every repository", href: hrefOf("project-roadmap", { id: m.id, ...(member ? { repo: member } : {}), ...(m.timeline ? { view: "timeline" } : {}) }), on: member === m.repo })), { label: "Repositories" });
+  return ui.chipRow([null, ...m.members].map((member) => ui.fpill({ label: member ?? "Every repository", href: hrefOf("project-roadmap", { id: m.id, ...(member ? { repo: member } : {}), view: m.timeline ? "timeline" : "lanes" }), on: member === m.repo })), { label: "Repositories" });
 }
 
 /**

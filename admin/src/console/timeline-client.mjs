@@ -430,11 +430,13 @@ function noteOf(r) {
   if (r.parkedBy === "approval") return ["parked: waits for an approval", "parked"];
   if (r.status === "parked") return ["parked: waits for you", "parked"];
   if (Number.isFinite(r.heldUntil)) return [`held until ${dayText(r.heldUntil)}`, "held"];
+  if (r.status === "held") return ["held: waits for a condition", "held"];
   if (r.blocked && Array.isArray(r.blockedBy) && r.blockedBy.length > 0) return [`blocked by ${r.blockedBy.slice(0, 2).map(shortRef).join(", ")}`, "blocked"];
   if (r.status === "running") return ["being worked", "running"];
   if (typeof r.pull === "string") return [`pull request ${shortRef(r.pull)} open`, "pull"];
   if (r.pinned) return ["pinned", "pinned"];
   if (r.closed) return ["closed on the forge", "closed"];
+  if (r.estimated && Array.isArray(r.after) && r.after.length > 0) return [`after ${r.after.slice(0, 2).map(shortRef).join(", ")}`, "estimated"];
   if (r.estimated && r.lane !== "now") return ["starts when a Now slot frees", "estimated"];
   return null;
 }
@@ -460,15 +462,20 @@ export function mountRoadmapTimeline({ panel }) {
     for (const r of h.rows) groupList.push({ id: idOf(r), order: order++, row: r, className: "rm-g-row" });
   }
   const groups = new DataSet(groupList);
-  // An item being worked or parked is solid up to today and outlined after it, as the card draws work done and to come.
+  // An item being worked or parked is solid up to today and outlined after it, as the card draws work done and to come:
+  // one already past its end is solid whole. The note rides on the bar's last part; an arrow into the bar ends at its
+  // first part (`firstOf`), one out of it starts at its last (the item's own id).
   const cls = (r, part) => ["rm-bar", `rm-bar--${part}`, r.estimated ? "rm-bar--estimated" : "", r.status ? `rm-bar--${r.status}` : "", r.blocked ? "rm-bar--blocked" : "", r.closed ? "rm-bar--closed" : ""].filter(Boolean).join(" ");
   const items = [];
+  const firstOf = new Map();
   for (const r of rows) {
     const id = idOf(r);
-    if ((r.status === "running" || r.status === "parked") && r.start < now && r.end > now) {
+    const worked = r.status === "running" || r.status === "parked";
+    if (worked && r.start < now && r.end > now) {
       items.push({ id: `${id} past`, group: id, start: r.start, end: now, row: r, part: "past", className: cls(r, "past") });
-      items.push({ id, group: id, start: now, end: r.end, row: r, part: "future", className: cls(r, "future") });
-    } else items.push({ id, group: id, start: r.start, end: r.end, row: r, part: "future", className: cls(r, "future") });
+      items.push({ id, group: id, start: now, end: r.end, row: r, part: "future", note: true, className: cls(r, "future") });
+      firstOf.set(id, `${id} past`);
+    } else items.push({ id, group: id, start: r.start, end: r.end, row: r, part: worked && r.end <= now ? "past" : "future", note: true, className: cls(r, worked && r.end <= now ? "past" : "future") });
   }
   const first = Math.min(now, ...rows.map((r) => r.start)) - 3 * DAY, last = Math.max(now, ...rows.map((r) => r.end)) + 7 * DAY;
   app.hidden = false;
@@ -481,7 +488,7 @@ export function mountRoadmapTimeline({ panel }) {
     template: (data) => {
       const node = element("span", null, "rm-bar__t");
       const r = data.row;
-      if (!r || data.part === "past") return node;
+      if (!r || data.note !== true) return node;
       node.setAttribute("title", r.ref);
       const note = noteOf(r);
       if (note) node.append(element("span", note[0], `rm-bar__note rm-bar__note--${note[1]}`));
@@ -503,9 +510,14 @@ export function mountRoadmapTimeline({ panel }) {
   // What each item waits on, as a cornered arrow from the bar it waits on: the forge's blocking links in the attention
   // colour, the flow's order in the ink's. In the item's own row group first, else the first that holds it (across
   // projects). No arrow carries a title, since the add-on writes one as markup; the table names every link as text.
-  const style = getComputedStyle(host);
-  const ink = style.getPropertyValue("--ink-muted").trim() || "currentColor";
-  const blockedInk = style.getPropertyValue("--attention-ink").trim() || ink;
+  // The add-on sets a colour as written (its marker's id is made from it, so a var() cannot be passed): read from the
+  // tokens, and read again when the theme changes (the theme button, or the system's scheme).
+  const inks = () => {
+    const style = getComputedStyle(host);
+    const ink = style.getPropertyValue("--ink-muted").trim() || "#777";
+    return { ink, blocked: style.getPropertyValue("--attention-ink").trim() || ink };
+  };
+  const { ink, blocked: blockedInk } = inks();
   const groupKey = (r) => (projectGroups !== null ? r.group : null);
   const barOf = (ref, key) => rows.find((x) => x.ref === ref && groupKey(x) === key) ?? rows.find((x) => x.ref === ref) ?? null;
   const links = [];
@@ -513,12 +525,41 @@ export function mountRoadmapTimeline({ panel }) {
     const blockers = new Set(Array.isArray(r.blockedBy) ? r.blockedBy : []);
     for (const a of new Set([...(Array.isArray(r.after) ? r.after : []), ...blockers])) {
       const from = barOf(a, groupKey(r));
-      if (from && from !== r) links.push({ id: `${idOf(from)}>${idOf(r)}#${links.length}`, id_item_1: idOf(from), id_item_2: idOf(r), type: 2, color: blockers.has(a) ? blockedInk : ink });
+      if (from && from !== r) links.push({ id: `${idOf(from)}>${idOf(r)}#${links.length}`, id_item_1: idOf(from), id_item_2: firstOf.get(idOf(r)) ?? idOf(r), type: 2, blocking: blockers.has(a), color: blockers.has(a) ? blockedInk : ink });
     }
   }
-  const arrows = links.length > 0 ? new Arrow(chart, links, { color: ink, strokeWidth: 1.5, followRelationships: true }) : null;
+  const arrows = links.length > 0 ? new Arrow(chart, links.map(({ blocking: _b, ...link }) => link), { color: ink, strokeWidth: 1.5, followRelationships: true }) : null;
+  let shown = { ink, blocked: blockedInk };
+  // Re-stroked in place: each arrow's colour (getArrow hands the add-on's own record, which its next draw reads for the
+  // arrowhead) and its path's stroke, which the add-on set once when it made the path. Its removeArrow cannot be used here:
+  // at the pinned 4.8.0 it finds paths by the container's id, which this chart's container has none of, and throws.
+  // `_dependencyPath` is the add-on's own list of paths, in its arrows' order, at that pinned version.
+  const restroke = () => {
+    const next = inks();
+    if (!arrows || (next.ink === shown.ink && next.blocked === shown.blocked)) return;
+    shown = next;
+    for (const [index, link] of links.entries()) {
+      const color = link.blocking ? next.blocked : next.ink;
+      const dep = arrows.getArrow(link.id);
+      if (dep) dep.color = color;
+      const path = Array.isArray(arrows._dependencyPath) ? arrows._dependencyPath[index] : null;
+      if (path?.style) path.style.stroke = color;
+    }
+    chart.redraw();
+  };
+  const themeWatch = typeof MutationObserver === "function" ? new MutationObserver(restroke) : null;
+  themeWatch?.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  const scheme = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
+  scheme?.addEventListener?.("change", restroke);
   if (status) status.hidden = true;
-  return { destroy: () => chart.destroy(), arrows };
+  return {
+    destroy: () => {
+      themeWatch?.disconnect();
+      scheme?.removeEventListener?.("change", restroke);
+      chart.destroy();
+    },
+    arrows,
+  };
 }
 
 window.piDispatchRoadmapTimeline = mountRoadmapTimeline;
