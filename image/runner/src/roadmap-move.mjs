@@ -29,6 +29,8 @@ export const ROADMAP_DRIVE_TOOL = "roadmap_drive";
 export const ROADMAP_MOVE_FACTORY = "job-roadmap-move";
 export const ROADMAP_LANES_FILE = "roadmap-lanes.json";
 export const ROADMAP_MOVE_LANES = Object.freeze(["now", "next", "later", "notPlanned"]);
+/** The lanes a job may move to without the board tools (PI_ROADMAP_BOARD unset: a worker of before 8 Dec). */
+export const ROADMAP_MOVE_LANES_PLAIN = Object.freeze(["now", "next", "later"]);
 /** The most edits one run asks, of the three tools together; the worker reads no more than these. */
 export const ROADMAP_MOVES_MAX = 10;
 export const ROADMAP_ITEM_MAX = 300;
@@ -38,6 +40,13 @@ const OURS = `<inline:${ROADMAP_MOVE_FACTORY}>`;
 const TOOLS = [ROADMAP_MOVE_TOOL, ROADMAP_PIN_TOOL, ROADMAP_DRIVE_TOOL];
 const LANES_AT = join(LAYOUT.job, ROADMAP_LANES_FILE);
 
+const PLAIN_MOVE_DESCRIPTION = [
+	`Move an item of this project's roadmap to Now, Next or Later. The roadmap's lanes, pins and limits are in ${LANES_AT};`,
+	"read it first. `item` is `#<number>` for an issue or pull request of this repository, or the item's full reference as",
+	"that file spells it. `position` (from 1) places it in the lane; without it the item goes to the end. The moves apply",
+	"when this run completes, judged by pi-dispatch: an item pinned stays where it is pinned, and the project's limits on",
+	`moves and on Now hold. At most ${ROADMAP_MOVES_MAX} moves in a run.`,
+].join(" ");
 const MOVE_DESCRIPTION = [
 	`Move an item of this project's roadmap to a lane: now, next, later, or notPlanned to drop it. The roadmap's lanes,`,
 	`pins, limits and drive's state are in ${LANES_AT}; read it first. \`item\` is \`#<number>\` for an issue or pull request`,
@@ -68,6 +77,16 @@ const MOVE_PARAMETERS = {
 	required: ["item", "lane"],
 	additionalProperties: false,
 };
+const PLAIN_MOVE_PARAMETERS = {
+	type: "object",
+	properties: {
+		item: MOVE_PARAMETERS.properties.item,
+		lane: { type: "string", enum: [...ROADMAP_MOVE_LANES_PLAIN], description: "now, next or later" },
+		position: MOVE_PARAMETERS.properties.position,
+	},
+	required: ["item", "lane"],
+	additionalProperties: false,
+};
 const PIN_PARAMETERS = {
 	type: "object",
 	properties: { item: { type: "string", minLength: 1, description: "#<number>, or the item's full reference" }, pinned: { type: "boolean", description: "true to pin it where it is, false to take its pin off" } },
@@ -85,13 +104,16 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 const REASON_REFUSED = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}]/u;
 const itemError = (item) => (typeof item !== "string" || item.trim() === "" || item.length > ROADMAP_ITEM_MAX || CONTROL.test(item) ? "item must be #<number> or an item's reference" : null);
 
-/** Why a move's arguments are refused, or null when they are one. Pure, so the tests pin every edge. */
-export function moveArgsError(args) {
+/**
+ * Why a move's arguments are refused, or null when they are one. Pure, so the tests pin every edge. `board` false (no
+ * PI_ROADMAP_BOARD) takes Now, Next and Later alone and no `why`, as a worker of before 8 Dec applies.
+ */
+export function moveArgsError(args, { board = true } = {}) {
 	if (args === null || typeof args !== "object" || Array.isArray(args)) return "the arguments must be an object";
-	for (const key of Object.keys(args)) if (!["item", "lane", "position", "why"].includes(key)) return `unknown argument ${JSON.stringify(key)}`;
+	for (const key of Object.keys(args)) if (!["item", "lane", "position", ...(board ? ["why"] : [])].includes(key)) return `unknown argument ${JSON.stringify(key)}`;
 	const { item, lane, position, why } = args;
 	if (itemError(item)) return itemError(item);
-	if (!ROADMAP_MOVE_LANES.includes(lane)) return "lane must be now, next, later or notPlanned";
+	if (!(board ? ROADMAP_MOVE_LANES : ROADMAP_MOVE_LANES_PLAIN).includes(lane)) return board ? "lane must be now, next, later or notPlanned" : "lane must be now, next or later";
 	if (position !== undefined && (!Number.isSafeInteger(position) || position < 1 || position > 1000)) return "position must be a whole number from 1";
 	if (why !== undefined && (typeof why !== "string" || why.trim() === "" || why.length > ROADMAP_WHY_MAX || REASON_REFUSED.test(why))) return `why must be one line of up to ${ROADMAP_WHY_MAX} characters`;
 	return null;
@@ -109,9 +131,14 @@ export function driveArgsError(args) {
 	return typeof args.on === "boolean" ? null : "on must be true or false";
 }
 
-/** The factory to hand the loader: the three tools, which share the run's bound. */
-export function createRoadmapMove() {
+/**
+ * The factory to hand the loader: `roadmap_move`, and with `board` (PI_ROADMAP_BOARD) `roadmap_pin` and `roadmap_drive`
+ * too and the notPlanned lane, all sharing the run's bound. Without `board` the runner offers only what a worker of
+ * before 8 Dec reads off the transcript and applies, so no call it answers "asked" is dropped unsaid.
+ */
+export function createRoadmapMove({ board = false } = {}) {
 	let asked = 0;
+	const tools = board ? TOOLS : [ROADMAP_MOVE_TOOL];
 	const tool = (api, name, label, description, parameters, check, said) => registerExact(api, {
 		name,
 		label,
@@ -130,13 +157,16 @@ export function createRoadmapMove() {
 		{
 			name: ROADMAP_MOVE_FACTORY,
 			factory: (api) => {
-				tool(api, ROADMAP_MOVE_TOOL, "move an item of this project's roadmap to now, next, later or notPlanned", MOVE_DESCRIPTION, MOVE_PARAMETERS, moveArgsError, (a) => `${a.item} to ${a.position === undefined ? `the end of ${a.lane}` : `position ${a.position} of ${a.lane}`}`);
-				tool(api, ROADMAP_PIN_TOOL, "pin or unpin an item of this project's roadmap", PIN_DESCRIPTION, PIN_PARAMETERS, pinArgsError, (a) => (a.pinned ? `pin ${a.item} where it is` : `take the pin off ${a.item}`));
-				tool(api, ROADMAP_DRIVE_TOOL, "switch the roadmap's drive real starts on or off", DRIVE_DESCRIPTION, DRIVE_PARAMETERS, driveArgsError, (a) => `drive's real starts ${a.on ? "on" : "off"}`);
+				const moved = (a) => `${a.item} to ${a.position === undefined ? `the end of ${a.lane}` : `position ${a.position} of ${a.lane}`}`;
+				if (board) {
+					tool(api, ROADMAP_MOVE_TOOL, "move an item of this project's roadmap to now, next, later or notPlanned", MOVE_DESCRIPTION, MOVE_PARAMETERS, (a) => moveArgsError(a, { board: true }), moved);
+					tool(api, ROADMAP_PIN_TOOL, "pin or unpin an item of this project's roadmap", PIN_DESCRIPTION, PIN_PARAMETERS, pinArgsError, (a) => (a.pinned ? `pin ${a.item} where it is` : `take the pin off ${a.item}`));
+					tool(api, ROADMAP_DRIVE_TOOL, "switch the roadmap's drive real starts on or off", DRIVE_DESCRIPTION, DRIVE_PARAMETERS, driveArgsError, (a) => `drive's real starts ${a.on ? "on" : "off"}`);
+				} else tool(api, ROADMAP_MOVE_TOOL, "move an item of this project's roadmap to now, next or later", PLAIN_MOVE_DESCRIPTION, PLAIN_MOVE_PARAMETERS, (a) => moveArgsError(a, { board: false }), moved);
 				// Held at every call, as in report-progress.mjs: a call to another extension's tool of one of these names is
 				// blocked, so its error result never counts.
 				api.on("tool_call", (event) => {
-					if (!TOOLS.includes(event.toolName)) return undefined;
+					if (!tools.includes(event.toolName)) return undefined;
 					const found = api.getAllTools().find((candidate) => candidate.name === event.toolName);
 					if (found && found.sourceInfo?.path !== OURS) return { block: true, reason: `${event.toolName} is the job's own tool, and another extension registered it` };
 					return undefined;

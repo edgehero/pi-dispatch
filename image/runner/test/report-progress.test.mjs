@@ -58,6 +58,14 @@ test("PI_REPORT_PROGRESS: absent or empty is off, \"1\" is on, anything else is 
 	}
 });
 
+test("PI_ROADMAP_EDIT and PI_ROADMAP_BOARD (#1254): absent or empty is off, \"1\" is on, anything else is a config error", () => {
+	assert.deepEqual([parseRunnerEnv(BASE).roadmapEdit, parseRunnerEnv(BASE).roadmapBoard], [false, false]);
+	const both = parseRunnerEnv({ ...BASE, PI_ROADMAP_EDIT: "1", PI_ROADMAP_BOARD: "1" });
+	assert.deepEqual([both.roadmapEdit, both.roadmapBoard], [true, true]);
+	assert.deepEqual([parseRunnerEnv({ ...BASE, PI_ROADMAP_EDIT: "1" }).roadmapBoard], [false], "a worker of before 8 Dec sets the first alone");
+	for (const name of ["PI_ROADMAP_EDIT", "PI_ROADMAP_BOARD"]) for (const bad of ["0", "2", "true"]) assert.throws(() => parseRunnerEnv({ ...BASE, [name]: bad }), (error) => error.piDispatchExit === EXIT_POLICY, `${name}=${bad}`);
+});
+
 test("progressArgsError: the contract's bounds, counted in code points, done never past total", () => {
 	assert.equal(progressArgsError({ phase: "plan" }), null);
 	assert.equal(progressArgsError({ phase: "x".repeat(PHASE_MAX), done: 0, total: 1, note: "n".repeat(NOTE_MAX) }), null);

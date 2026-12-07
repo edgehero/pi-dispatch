@@ -406,6 +406,7 @@ test("roadmap_move is offered only where its calls can be read, and the moves co
 	};
 	const armed = await run({ openLiveTranscript: opener });
 	assert.equal(armed.env.PI_ROADMAP_EDIT, "1");
+	assert.equal(armed.env.PI_ROADMAP_BOARD, "1", "the board tools with it, from a worker that applies them");
 	assert.deepEqual(armed.result.roadmapMoves, [{ item: "#2", lane: "now" }]);
 	const unread = await run({});
 	assert.equal(unread.env.PI_ROADMAP_EDIT, undefined, "no reader: never offered");
@@ -417,5 +418,6 @@ test("roadmap_move is offered only where its calls can be read, and the moves co
 	assert.deepEqual(logs.filter(([e]) => e === "roadmap_edit_skipped").map(([, f]) => f.reason), ["no-transcript"]);
 	const plain = await run({ openLiveTranscript: opener }, prepared, JOB);
 	assert.equal(plain.env.PI_ROADMAP_EDIT, undefined, "an unarmed job");
+	assert.equal(plain.env.PI_ROADMAP_BOARD, undefined);
 	assert.equal(plain.result.roadmapMoves, undefined);
 });

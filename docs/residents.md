@@ -420,7 +420,9 @@ At most 10 changes and 4 KiB, each item's full reference as the roadmap spells i
 or `"off"`. Its worker applies the file on its pages pass, about once a minute, each time the file changes, judged as a
 person's change is, and writes `roadmap.json` into the read-only `/inbox`: where the roadmap stands (its lanes, pins,
 limits, mode and drive's state) and what became of each change (`applied`, `unchanged`, or `refused` with why:
-`not-open`, `pinned`, `lane-invalid`, `why-invalid`, `over-moves`, `now-full`, `not-on-a-lane`, `mode`, `below-bar`).
+`not-open`, `pinned`, `lane-invalid`, `why-invalid`, `over-moves`, `now-full`, `not-on-a-lane`, `mode`, `below-bar`,
+`drive-once`; or `unreadable` for one that failed after the rest was written). Switching drive off applies first and
+always.
 Drive's real starts switch on only in drive mode with the shadow record at its bar. What a resident puts in Now counts
 for drive. `roadmap.json` is never kept as a page.
 

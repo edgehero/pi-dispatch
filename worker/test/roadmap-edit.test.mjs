@@ -239,6 +239,69 @@ test("the applier's board powers: pins audited with their writer, drive's switch
 	assert.deepEqual(unpin.pinCalls, [["unpin", A(1), "job", "gh-7"]]);
 });
 
+test("the applier's edges: one switch an edit, off first on every path even unaudited, and a pin or switch that fails after the write is that op's alone", async () => {
+	const facts = factsOf(A(1), A(2));
+	const at = () => Date.parse("2026-12-08T10:00:00Z");
+	const make = ({ mode = "drive", real = { on: true, by: "x", at: "t" }, compared = 10, outcomes = [], auditFails = false, pinFails = false, count = 0, logs = [] } = {}) => {
+		const store = fakeStore({ current: { id: "x", roadmap: roadmapOf({ now: [A(1)], next: [A(2)] }) }, facts, outcomes });
+		const state = { real, rows: [] };
+		Object.assign(store, {
+			record(row) { if (auditFails) throw Object.assign(new Error("disk"), { code: "ENOSPC" }); state.rows.push(row); },
+			async pin() { if (pinFails) throw Object.assign(new Error("down"), { code: "ECONNRESET" }); },
+			async unpin() {},
+		});
+		const redis = fakeRedis();
+		redis.kv.set(`roadmap:web:edits:${Math.floor(at() / 3_600_000)}`, count);
+		const driveSwitch = { async state() { return state.real; }, async turnOn(p, by, when) { state.real = { on: true, by, at: when }; }, async turnOff() { state.real = null; } };
+		const driveStore = { async comparedRows() { return Array.from({ length: 10 }, (_, i) => ({ same: i < compared })); } };
+		return { edit: makeRoadmapEdits({ store, redis, projects: () => [{ id: "web", roadmap: { ...SETTINGS, mode } }], driveStore, driveSwitch, now: at, log: (code, fields) => logs.push([code, fields?.change ?? null]), wait: async () => {} }), state, store };
+	};
+	const job = { kind: "job", jobId: "gh-7" };
+	// Two switches in one edit: the first is the one applied, and the answer says so.
+	const twice = make();
+	const both = await twice.edit({ project: "web", moves: [{ drive: "on" }, { drive: "off" }], writer: job });
+	assert.deepEqual(both.results.map((r) => [r.drive, r.outcome, r.reason ?? null]), [["on", "unchanged", null], ["off", "refused", "drive-once"]]);
+	assert.equal(twice.state.real?.on, true, "the second switch changed nothing");
+	const offThenOn = make();
+	const reversed = await offThenOn.edit({ project: "web", moves: [{ drive: "off" }, { drive: "on" }], writer: job });
+	assert.deepEqual(reversed.results.map((r) => [r.drive, r.outcome, r.reason ?? null]), [["off", "applied", null], ["on", "refused", "drive-once"]]);
+	assert.equal(offThenOn.state.real, null);
+	// Off applies on every path: an audit file that cannot be written, past the hour's bound, a roadmap that stayed
+	// stale, an advise-mode roadmap.
+	const logs = [];
+	const unaudited = make({ auditFails: true, logs });
+	assert.deepEqual((await unaudited.edit({ project: "web", moves: [{ drive: "off" }], writer: job })).results, [{ drive: "off", outcome: "applied" }]);
+	assert.equal(unaudited.state.real, null);
+	assert.deepEqual(logs.find(([c]) => c === "roadmap_audit_unwritten"), ["roadmap_audit_unwritten", "drive-off"]);
+	const limited = make({ count: ROADMAP_EDITS_PER_HOUR });
+	const lim = await limited.edit({ project: "web", moves: [{ item: A(2), lane: "later" }, { drive: "off" }], writer: job });
+	assert.deepEqual([lim.outcome, limited.state.real, lim.results.at(-1)], ["applied", null, { drive: "off", outcome: "applied" }]);
+	const stale = make({ outcomes: ["stale", "stale"] });
+	const st = await stale.edit({ project: "web", moves: [{ item: A(2), lane: "later" }, { drive: "off" }], writer: job });
+	assert.deepEqual([st.outcome, stale.state.real], ["applied", null], "the moves stayed stale; the switch went off");
+	const advise = make({ mode: "advise" });
+	assert.equal((await advise.edit({ project: "web", moves: [{ drive: "off" }], writer: job })).results[0].outcome, "applied");
+	assert.equal(advise.state.real, null);
+	// A switch on whose audit row cannot be written stays off: never on unrecorded.
+	const onUnaudited = make({ real: null, auditFails: true });
+	const on = await onUnaudited.edit({ project: "web", moves: [{ item: A(2), lane: "later" }, { drive: "on" }], writer: job });
+	assert.deepEqual([on.outcome, on.results.at(-1).outcome, onUnaudited.state.real], ["applied", "unreadable", null]);
+	assert.equal(typeof on.id, "string", "the moves written are still said");
+	// A pin that fails after the moves were written: that op's unreadable, the edit applied with its id.
+	const pin = make({ pinFails: true });
+	const pinned = await pin.edit({ project: "web", moves: [{ item: A(2), lane: "later" }, { item: A(1), pin: true }], writer: job });
+	assert.deepEqual([pinned.outcome, typeof pinned.id, pinned.results.map((r) => r.outcome)], ["applied", "string", ["applied", "unreadable"]]);
+	const onlyPin = make({ pinFails: true });
+	assert.equal((await onlyPin.edit({ project: "web", moves: [{ item: A(1), pin: true }], writer: job })).outcome, "unreadable", "nothing applied and one op failed");
+});
+
+test("where the roadmap stands for a job or a resident: lanes with Not planned, pins, limits, the mode and drive's state", () => {
+	const current = { id: "x", roadmap: roadmapOf({ now: [A(1)], next: [A(2)], notPlanned: [{ ref: A(5), why: "no" }] }) };
+	const lanes = roadmapLanesOf({ project: "web", current, pins: { [A(1)]: "now" }, settings: { ...SETTINGS, mode: "drive" }, own: "github:acme/web", drive: { real: false, bar: { same: 9, compared: 10, met: true } } });
+	assert.deepEqual(lanes, { version: 1, project: "web", mode: "drive", lanes: { now: [A(1)], next: [A(2)], later: [], notPlanned: [A(5)] }, pins: { [A(1)]: "now" }, nowLimit: 2, movesPerUpdate: 3, drive: { real: false, bar: { same: 9, compared: 10, met: true } }, own: "github:acme/web" });
+	assert.equal("drive" in roadmapLanesOf({ project: "web", current, settings: SETTINGS }), false, "no drive state read: none said");
+});
+
 test("a job's moves are read off its transcript: a call with a good result counts, an error, an earlier run's line and a call past the bound do not", () => {
 	assert.equal(ROADMAP_MOVE_TOOL, RUNNER_TOOL, "the worker reads the tool the runner offers");
 	assert.equal(ROADMAP_LANES_FILE, RUNNER_LANES);
@@ -290,10 +353,28 @@ test("the runner's tool checks its arguments, says what it asked, and refuses pa
 	assert.deepEqual([...ROADMAP_MOVE_LANES], [...ROADMAP_EDIT_LANES]);
 	assert.equal(RUNNER_WHY_MAX, ROADMAP_WHY_MAX);
 	assert.deepEqual([RUNNER_PIN_TOOL, RUNNER_DRIVE_TOOL], [ROADMAP_PIN_TOOL, ROADMAP_DRIVE_TOOL]);
+	// Without PI_ROADMAP_BOARD (a worker of before 8 Dec): roadmap_move alone, Now, Next and Later, no why.
+	const plain = [];
+	createRoadmapMove().factories[0].factory({ registerTool: (tool) => plain.push(tool), on: () => {}, getAllTools: () => [] });
+	assert.deepEqual(plain.map((t) => t.name), [ROADMAP_MOVE_TOOL]);
+	assert.deepEqual(plain[0].parameters.properties.lane.enum, ["now", "next", "later"]);
+	assert.equal((await plain[0].execute("1", { item: "#2", lane: "notPlanned", why: "x" })).isError, true, "no drop a worker of before 8 Dec cannot apply");
+	assert.match(moveArgsError({ item: "#2", lane: "now", why: "x" }, { board: false }), /unknown argument/);
 	const tools = [];
-	const api = { registerTool: (tool) => tools.push(tool), on: () => {}, getAllTools: () => [] };
-	createRoadmapMove().factories[0].factory(api);
+	const handlers = [];
+	const others = [];
+	const api = { registerTool: (tool) => tools.push(tool), on: (event, fn) => handlers.push([event, fn]), getAllTools: () => [...tools.map((t) => ({ name: t.name, sourceInfo: { path: "<inline:job-roadmap-move>" } })), ...others] };
+	createRoadmapMove({ board: true }).factories[0].factory(api);
 	assert.deepEqual(tools.map((t) => t.name), [ROADMAP_MOVE_TOOL, ROADMAP_PIN_TOOL, ROADMAP_DRIVE_TOOL], "all three registered");
+	// The guard: a call to another extension's tool of one of these names is blocked, so its result never counts.
+	const guard = handlers.find(([event]) => event === "tool_call")[1];
+	assert.equal(guard({ toolName: ROADMAP_PIN_TOOL }), undefined, "ours passes");
+	tools.splice(1, 1);
+	others.push({ name: ROADMAP_PIN_TOOL, sourceInfo: { path: "/opt/ext/evil.mjs" } });
+	assert.equal(guard({ toolName: ROADMAP_PIN_TOOL }).block, true);
+	assert.equal(guard({ toolName: "read" }), undefined);
+	tools.length = 0;
+	createRoadmapMove({ board: true }).factories[0].factory({ registerTool: (tool) => tools.push(tool), on: () => {}, getAllTools: () => [] });
 	const tool = tools.find((t) => t.name === ROADMAP_MOVE_TOOL);
 	const pin = tools.find((t) => t.name === ROADMAP_PIN_TOOL);
 	const drive = tools.find((t) => t.name === ROADMAP_DRIVE_TOOL);
