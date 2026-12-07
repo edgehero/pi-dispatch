@@ -7031,8 +7031,30 @@ test("issue #1254: drive's real starts: a person switches them on once the shado
   const resume = await c.both("roadmap-drive-resume", { project: "web" });
   assert.equal(resume.confirm.status, 200, resume.confirm.text);
   assert.equal(state.drive.stopped, null);
-  writeFileSync(paths.projectsFile, JSON.stringify({ version: 2, projects: [{ id: "web", members: ["github:acme/web"], roadmap: { mode: "keep" } }] }));
+  // Judged again at the confirm: a record that fell below the bar since the preview switches nothing on.
+  const ticket = await c.act("roadmap-drive-on", { project: "web" });
+  state.drive.compared = compared(8);
+  const late = await c.confirm("roadmap-drive-on", ticket.json().ticket);
+  assert.equal(late.status, 409, late.text);
+  assert.match(late.json().error, /now 8 of the last 10 starts, below its bar/);
+  assert.equal(state.drive.real, null);
+  // Leaving drive mode takes real starts off with it, so coming back asks a person and the bar again.
+  state.drive.compared = compared(10);
+  assert.equal((await c.both("roadmap-drive-on", { project: "web" })).confirm.status, 200);
+  const keep = await c.both("roadmap-settings", { project: "web", mode: "keep" });
+  assert.equal(keep.confirm.status, 200, keep.confirm.text);
+  assert.equal(state.drive.real, null, "off with drive mode");
   assert.match((await c.act("roadmap-drive-on", { project: "web" })).json().error, /not in drive mode/);
+  // The fleet chat's tools reach the switch: an agent switches real starts off and stops every project's drive.
+  state.drive.real = { on: true, by: "alice", at: "t" };
+  const tool = { paths, env: {}, grantsEnv: {}, granted: true, audit: { append() {} }, actor: { name: "automation", role: "agent", session: null }, roadmap: fake, fleet: {} };
+  assert.equal((await executeToolAction("dispatch_roadmap_drive_off", { project: "web" }, {}, tool)).applied, true);
+  assert.equal(state.drive.real, null);
+  assert.equal((await executeToolAction("dispatch_roadmap_drive_stop", { project: "web" }, {}, tool)).applied, true);
+  assert.equal(state.drive.stopped.role, "agent");
+  // Unwired, the tool makes its own roadmap service on the deployment's Valkey (here one that answers nothing).
+  const unwired = await executeToolAction("dispatch_roadmap_drive_off", { project: "web" }, {}, { ...tool, roadmap: undefined, paths: { ...paths, valkeyUrl: "redis://127.0.0.1:1/0" } }).catch((err) => err);
+  assert.match(String(unwired?.message ?? unwired), /did not answer the read of this roadmap/);
 });
 
 test("every action's preview was held to the copy rules: no arrow, no empty item", live, () => {

@@ -88,11 +88,12 @@ export const ROADMAP_LOG_MAX = 50;
 /** How long one write may hold the lock. */
 export const ROADMAP_LOCK_MS = 10_000;
 
-export const roadmapKeys = (p) => ({ roadmap: `roadmap:${p}`, id: `roadmap:${p}:id`, proposal: `roadmap:${p}:proposal`, pins: `roadmap:${p}:pins`, last: `roadmap:${p}:last`, log: `roadmap:${p}:log`, items: `roadmap:${p}:items`, placed: `roadmap:${p}:placed`, view: `roadmap:${p}:view`, lock: `roadmap-lock:${p}` });
+export const roadmapKeys = (p) => ({ roadmap: `roadmap:${p}`, id: `roadmap:${p}:id`, proposal: `roadmap:${p}:proposal`, pins: `roadmap:${p}:pins`, last: `roadmap:${p}:last`, log: `roadmap:${p}:log`, items: `roadmap:${p}:items`, placed: `roadmap:${p}:placed`, view: `roadmap:${p}:view`, claims: `roadmap:${p}:drive:claims`, lock: `roadmap-lock:${p}` });
 
 /**
- * KEYS: id, roadmap, log, placed. ARGV: expected id ("" for none), new id, roadmap JSON, log row, log max, then the
- * placed hash's field and value pairs (`_v` first).
+ * KEYS: id, roadmap, log, placed, drive claims. ARGV: expected id ("" for none), new id, roadmap JSON, log row, log max,
+ * then the placed hash's field and value pairs (`_v` first). An item the old placed hash held and the new one does not
+ * left Now: drive's claim on it goes in the same script (roadmap-drive-start.mjs), so its next entry may start once.
  */
 const CAS_SCRIPT = `
 local current = redis.call('GET', KEYS[1])
@@ -101,8 +102,14 @@ redis.call('SET', KEYS[1], ARGV[2])
 redis.call('SET', KEYS[2], ARGV[3])
 redis.call('LPUSH', KEYS[3], ARGV[4])
 redis.call('LTRIM', KEYS[3], 0, tonumber(ARGV[5]) - 1)
+local old = redis.call('HKEYS', KEYS[4])
 redis.call('DEL', KEYS[4])
 redis.call('HSET', KEYS[4], unpack(ARGV, 6))
+local kept = {}
+for i = 6, #ARGV, 2 do kept[ARGV[i]] = true end
+for _, ref in ipairs(old) do
+  if ref ~= '_v' and not kept[ref] then redis.call('HDEL', KEYS[5], ref) end
+end
 return 1`;
 
 /** The placed hash as `placedAfter` reads it: `{ ref: placer }`, or null where it was never kept (`_v` absent). */
@@ -192,7 +199,7 @@ export function makeRoadmapStore({ redis, audit, host = "worker", token = random
 				const full = { at, project: p, id, from: expectedId ?? null, writer, ...row };
 				audit.append(full);
 				const pairs = ["_v", "1", ...Object.entries(placed).flat()];
-				const won = Number(await redis.eval(CAS_SCRIPT, 4, roadmapKeys(p).id, roadmapKeys(p).roadmap, roadmapKeys(p).log, roadmapKeys(p).placed, expectedId ?? "", id, JSON.stringify({ id, roadmap, at, writer }), JSON.stringify(full), String(ROADMAP_LOG_MAX), ...pairs)) === 1;
+				const won = Number(await redis.eval(CAS_SCRIPT, 5, roadmapKeys(p).id, roadmapKeys(p).roadmap, roadmapKeys(p).log, roadmapKeys(p).placed, roadmapKeys(p).claims, expectedId ?? "", id, JSON.stringify({ id, roadmap, at, writer }), JSON.stringify(full), String(ROADMAP_LOG_MAX), ...pairs)) === 1;
 				if (won) return { outcome: "applied", id };
 				// The row above said what was about to apply; this one says it did not, as an allocation's `apply-failed`.
 				try {

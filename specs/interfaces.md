@@ -12656,29 +12656,39 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   preview refused unless the project's mode is drive and the shadow record meets its bar, nine of the last ten) and
   removed by `roadmap-drive-off` (policy `unattended`, an agent's token included, fleet chat tool
   `dispatch_roadmap_drive_off`). `roadmap-drive:stop`, `{ by, role, at }`, stops every project's drive
-  (`roadmap-drive-stop`, `unattended`, `dispatch_roadmap_drive_stop`) until `roadmap-drive-resume` (`person`). Each
-  change is a row in the roadmap's audit file first.
+  (`roadmap-drive-stop`, `unattended`, `dispatch_roadmap_drive_stop`) until `roadmap-drive-resume` (`person`); any
+  value of the key is a stop, a malformed one too, and the console shows and resumes it. Each change is a row in the
+  roadmap's audit file first; on and resume never apply unrecorded, off and stop apply even when the row cannot be
+  written. `roadmap-drive-on` is judged again at its confirm (the mode and the bar as they are then), and a page a job
+  wrote can never ask for it or for resume (`PAGE_UNASKABLE`). A roadmap that leaves drive mode takes its real starts
+  off with it.
 - **When it starts**: after an update a project keeps in drive mode, the collector releases every claim whose item left
   Now, and starts the item drive would start (`driveCandidate`) when every check holds again, read fresh: the mode is
   drive, real starts are on, nothing stopped them, the queue is not paused (the kill switch); a drive trigger in the
-  live file serves the item; the item is an issue, open in a fresh read of the forge (`readItem`), in Now of the roadmap
-  in force and a person's there (`personsNow`); no claim is held for it.
-- **The claim and the audit row**: `roadmap:<p>:drive:claims`, a hash of reference to delivery id, set (HSETNX) before
-  the job is queued and removed once the item leaves Now; `roadmap:<p>:drive:seq` numbers the claims. Then the audit row
-  `drive-start` (`{ at, project, ref, deliveryId, roadmap, trigger }`); a row that cannot be written removes the claim
-  and starts nothing. A job that could not be queued removes the claim and writes `drive-start-failed`.
+  live file serves the item (the first in the file's order); the item is an issue, open in a fresh read of the forge
+  (`readItem`, bounded at 15 s; an Azure work item, whose state the reader leaves unread, is open when the update's whole
+  read held it), in Now of the roadmap in force and a person's there (`personsNow`); nothing works on it and Now holds
+  fewer items being worked than its limit, both read again just before the claim; no claim is held for it.
+- **The claim and the audit row**: `roadmap:<p>:drive:claims`, a hash of reference to `{ d, q }` (the delivery id, and
+  whether its job was queued), set (HSETNX) before the job is queued; `roadmap:<p>:drive:seq` numbers the claims. The
+  store's write releases a claim in its compare and set's script as the item leaves Now (the placed hash loses it), and
+  the collector releases any left by a write of an earlier release. Then the audit row `drive-start` (`{ at, project,
+  ref, deliveryId, roadmap, trigger }`); a row that cannot be written removes a new claim and starts nothing. A job that
+  may not have been queued writes `drive-start-failed` and keeps its claim unqueued, so the next try asks the queue for
+  the same delivery id, whose job id is the guard against a second job.
 - **The job**: the drive trigger's label job as the receiver builds it (`driveJobFields`: the trigger's run fields under
   `DRIVE_RUN_FIELDS`, held equal to the receiver's label rule by `receiver/test/roadmap-drive-parity.test.mjs`; the
-  issue's title, body and date labels read now), queued through `enqueueForgeJob` with delivery id
+  issue's title, body and date labels read now), queued through `enqueueLateForgeJob`, with no semantic window, so it
+  neither swallows a person's later label job nor is swallowed by an earlier one, with delivery id
   `roadmap-drive-<p>-<n>-<seq>`, `trigger.action` `roadmap-drive`, no sender, and two job fields: `startedBy:
   "roadmap-drive"` and `roadmapDrive: { project, roadmap }`, both or neither, never beside `mayMerge` or replicas
   (`roadmap-drive-invalid`), stamped at data version 18 so an older worker defers it. The item gets a note that drive
   started the run. The run record carries `startedBy` and `roadmapDrive`.
-- **At pickup**: a job with `startedBy: "roadmap-drive"` starts only while its project's mode is drive, its real starts
-  are on and nothing stopped them (`checkDriveStart`), asked before any spend; otherwise the run is refused
-  `roadmap-drive-off`.
+- **At pickup**: a job with `startedBy: "roadmap-drive"` starts only while its project's mode is drive, the trigger
+  that queued it still opts in, its real starts are on and nothing stopped them (`checkDriveStart`), asked before any
+  spend; otherwise the run is refused `roadmap-drive-off`.
 - **The journal row**: `roadmap:<p>:drive` rows gain `start` (`started`, `off`, `stopped`, `paused`, `no-trigger`,
-  `not-open`, `not-in-now`, `not-a-persons`, `claimed`, `unrecorded`, `unread`) and `startedJob`.
+  `not-open`, `not-in-now`, `not-a-persons`, `busy`, `now-full`, `claimed`, `unrecorded`, `unread`) and `startedJob`.
 ## INT-PRIORITIES-PLAN-CONTRACT
 
 **agent → worker (the operator's session tool, issue #504 part C; a portfolio job's `/outbox/priorities.json`, issue

@@ -159,7 +159,7 @@ import { makeOnFailure } from "./on-failure.mjs";
 import { makeHookRunsPublisher } from "./hook-runs.mjs";
 import { makeWaitChecker } from "./wait-check.mjs";
 import { makeWaitState, sweepHeld } from "./wait-state.mjs";
-import { hostQueueName, makeQueue, enqueueForgeJob, enqueueLateForgeJob, enqueueWatchJob, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueMergeReviewJob, QUEUE } from "./queue.mjs";
+import { hostQueueName, makeQueue, enqueueLateForgeJob, enqueueWatchJob, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueMergeReviewJob, QUEUE } from "./queue.mjs";
 import { makeDispatcherStore } from "./dispatcher-store.mjs";
 import { makeDispatcherRuntime } from "./dispatcher-runtime.mjs";
 import { makeWorkflowStore, workflowStepJobId } from "./dispatcher-workflow-store.mjs";
@@ -2731,7 +2731,10 @@ export async function startWorker(
 			const got = await (await forgeRoadmapRequest("gitlab", path))("GET", `/projects/${encodeURIComponent(path)}`);
 			return Number.isSafeInteger(got?.id) ? got.id : null;
 		},
-		enqueue: (kind, fields) => enqueueForgeJob(runtimeQueue, kind, fields),
+		// No semantic window: a drive job neither swallows a person's later label job nor is swallowed by an earlier one;
+		// the claim's delivery id is the guard against a second.
+		enqueue: (kind, fields) => enqueueLateForgeJob(runtimeQueue, kind, fields),
+		busyRefs,
 		queuePaused: async () => (await runtimeQueue.isPaused()) === true,
 		audit: makeRoadmapAudit({ logsDir: config.logsDir }),
 		note: (scope, number, text) => comment({ ...scope, target: { type: "issue", number } }, text),
@@ -2742,6 +2745,8 @@ export async function startWorker(
 		const project = job?.roadmapDrive?.project;
 		const entry = (projects.current ?? []).find((p) => p.id === project);
 		if (entry?.roadmap?.mode !== "drive") return false;
+		// The trigger that queued it still opts in, in the live file.
+		if (!driveTriggers(project).some((d) => d.index === job?.trigger?.matched?.index)) return false;
 		const [on, stopped] = await Promise.all([driveSwitch.state(project), driveSwitch.stopped()]);
 		return on !== null && stopped === null;
 	};
