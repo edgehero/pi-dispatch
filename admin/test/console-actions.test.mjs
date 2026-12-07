@@ -354,7 +354,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "trigger-environment-edit": "trigger-edit",
     "merge-grant-on": "merge-grant-on", "merge-grant-shadow": "merge-grant-shadow",
     "merge-gate-stop": "merge-gate-stop", "merge-gate-resume": "merge-gate-resume",
-    "roadmap-update-now": "roadmap-update-now", "roadmap-move": "roadmap-move", "roadmap-pin": "roadmap-pin", "roadmap-unpin": "roadmap-unpin", "roadmap-apply": "roadmap-apply", "roadmap-dismiss": "roadmap-dismiss", "roadmap-settings": "roadmap-settings",
+    "roadmap-update-now": "roadmap-update-now", "roadmap-move": "roadmap-move", "roadmap-pin": "roadmap-pin", "roadmap-unpin": "roadmap-unpin", "roadmap-apply": "roadmap-apply", "roadmap-dismiss": "roadmap-dismiss", "roadmap-view": "roadmap-view", "roadmap-settings": "roadmap-settings",
     "cancel-held": "cancel-held",
     "cancel-all-held": "held-cancel-all",
     "cancel-queued": "cancel-queued",
@@ -438,7 +438,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "merge-grant-on": ["index", "pageDigest"], "merge-grant-shadow": ["index", "pageDigest"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
-    "roadmap-update-now": ["project"], "roadmap-move": ["project", "ref", "lane"], "roadmap-pin": ["project", "ref"], "roadmap-unpin": ["project", "ref"], "roadmap-apply": ["project", "request"], "roadmap-dismiss": ["project", "request"],
+    "roadmap-update-now": ["project"], "roadmap-move": ["project", "ref", "lane"], "roadmap-pin": ["project", "ref"], "roadmap-unpin": ["project", "ref"], "roadmap-apply": ["project", "request"], "roadmap-dismiss": ["project", "request"], "roadmap-view": ["project", "view"],
     "roadmap-settings": ["project", "mode", "goals", "clearGoals", "nowLimit", "movesPerUpdate", "hour", "alone", "aloneSet", "alone-reorder", "alone-next-later", "alone-add-later"],
     "pause-windows": ["windows"], "trigger-add": ["trigger"], "trigger-edit": ["index", "flow", "backend", "provider", "model", "maxTurns", "progress", "statusComment", "recover", "steer"], "trigger-delete": ["index"],
     "setting-set": ["key", "value"], "setting-unset": ["key"],
@@ -451,7 +451,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "board-freeze": ["rule", "expectedVersion"], "board-unfreeze": ["rule", "expectedVersion"], "board-clear": ["rule", "expectedVersion"], "board-revert": ["rule", "expectedVersion", "version"], "board-adopt": ["rule", "expectedVersion", "proposalId"],
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
-  assert.equal(ACTIONS.length, 94 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 95 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -541,6 +541,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["roadmap-apply", { payload: { project: "api", request: null } }, twice("Move items back one by one from the Roadmap tab; the log lists what changed"), null, "Apply the proposal", "Applied the proposal to api's roadmap"],
     ["roadmap-apply", { payload: { project: "api", request: 1, change: { ref: "github:acme/api#12", from: "next", to: "now" } } }, twice("Move github:acme/api#12 back to Next"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: "next" } }, "Apply the request", "Applied request 2"],
     ["roadmap-dismiss", { payload: { project: "api", request: null } }, twice("Nothing to put back: the roadmap did not change, and the next update may ask again"), null, "Keep as is", "Dropped the proposal; the roadmap is as it was"],
+    ["roadmap-view", { payload: { project: "api", view: "timeline", was: "lanes" } }, twice("Open api's roadmap as the Lanes by default again"), { action: "roadmap-view", body: { project: "api", view: "lanes" } }, "Make it the default", "api's roadmap opens as the Timeline"],
     ["roadmap-settings", { plan: { project: "api", before: { mode: "advise", goals: null, nowLimit: 2, movesPerUpdate: 3, hour: null, alone: ["reorder", "next-later", "add-later"] } } }, twice("Set api's roadmap settings back to what they said"), { action: "roadmap-settings", body: { project: "api", mode: "advise", clearGoals: true, nowLimit: 2, movesPerUpdate: 3, alone: ["reorder", "next-later", "add-later"] } }, "Confirm", "Changed api's roadmap settings"],
     ["roadmap-settings", { plan: { project: "api", before: null } }, twice("Turn api's roadmap off again"), { action: "roadmap-settings", body: { project: "api", mode: "off" } }, "Confirm", "Changed api's roadmap settings"],
     ["run-enqueue", { reserve: r(2_000_000) }, twice(U.rerunBefore), null, "Start run for up to $2.00", "Queued the local run"],
@@ -6970,6 +6971,23 @@ test("a fleet chat proposal of a resident's entry sets no person-only field, at 
   assert.equal(residentProposalRefusal({ name: "d", command: "/desk triage", models: ["a/b"], dayHoldUsd: "1" }), null);
   for (const body of [{ image: "x@sha256:" }, { reads: { egress: ["evil.example"] } }, { Secrets: {} }, { secrets_profile: "p" }, { folder: "/" }, { console: true }, { forge: {} }, { privateEndpoints: ["nas"] }]) assert.match(residentProposalRefusal(body) ?? "", /cannot set/, JSON.stringify(body));
   for (const command of ["/fleet-chat", "/desk ../etc", "/desk x; rm -rf /", "desk x"]) assert.match(residentProposalRefusal({ command }) ?? "", /desk's command/, command);
+});
+
+test("issue #1254: the Roadmap tab's default view, set by a person or an operator's agent at once, and an address that names a view still wins", async () => {
+  const { paths } = deployment();
+  const roadmap = { version: 1, project: "web", lanes: { now: [], next: [], later: [], notPlanned: [] }, why: {}, forecast: {}, dependsOn: {} };
+  const state = { current: { id: roadmapId(roadmap), roadmap }, proposal: null, pins: {}, log: [], facts: null, down: false, view: "lanes" };
+  const fake = { ...roadmapFake(state), setView: async (_p, view) => ((state.view = view), { ok: true }) };
+  const read = fake.read;
+  fake.read = async (p) => ({ ...(await read(p)), view: state.view });
+  const c = await start({ paths, a: { roadmap: fake } });
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  const p = await c.act("roadmap-view", { project: "web", view: "timeline" }, agent);
+  assert.equal(p.status, 200, p.text);
+  assert.equal((await c.confirm("roadmap-view", p.json().ticket, agent)).status, 200);
+  assert.equal(state.view, "timeline");
+  assert.equal((await c.act("roadmap-view", { project: "web", view: "timeline" })).json().unchanged, true);
+  assert.notEqual((await c.act("roadmap-view", { project: "web", view: "gantt" })).status, 200);
 });
 
 test("every action's preview was held to the copy rules: no arrow, no empty item", live, () => {

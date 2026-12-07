@@ -11376,7 +11376,8 @@ since every value in it is the console's and the person's.
   one (in the roadmap's order, the Now limit at a time, never before what it depends on), what holds it on the bar and
   each dependency as an arrow, drawn by the console's own timeline library with no outside script and no CSP
   violation, over a table of the same. `/projects/timeline` puts every project's roadmap on one such timeline, a row
-  per project, with arrows across projects.
+  per project, with arrows across projects. A project's Roadmap tab opens in its default view, Lanes or the Gantt,
+  which a person or an operator's agent sets at once (`roadmap-view`); an address that names a view wins.
 - **Acceptance (agents edit)**: an agent token or the fleet chat moves an item (Now included), pins or unpins it, and
   applies or keeps as is what waits, each applied at once and judged as a person's change is, recorded with the agent
   as its writer; an item an agent put in Now is shown as the agent's and counts for drive as a person's does; the

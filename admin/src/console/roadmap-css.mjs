@@ -50,6 +50,7 @@ export const ROADMAP_CSS = `
 .rm-bar__state{font-weight:600;margin-right:4px}
 .rm-chart .rm-arrows{color:var(--ink-muted)}
 .rm-deps{list-style:none;margin:4px 0 0;padding:0;font-size:12px;color:var(--ink-muted)}
+.rm-view{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .rm-deps li{margin:0}
 .rm-chart .vis-custom-time{background:var(--focus)}
 .rm-chart .vis-item .vis-item-overflow{overflow:hidden}

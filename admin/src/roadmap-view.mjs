@@ -37,8 +37,8 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
     /** Everything a Roadmap page draws for one project. */
     read(project) {
       return guarded(async () => {
-        const [current, proposal, pins, last, log, facts, journal, compared] = await Promise.all([store.current(project), store.proposal(project), store.pins(project), store.last(project), store.log(project, ROADMAP_LOG_ROWS), store.items(project), drive.journalRows(project, 5), drive.comparedRows(project, 10)]);
-        return { current, proposal, pins: pins ?? {}, last, log, facts, drive: { journal, compared } };
+        const [current, proposal, pins, last, log, facts, journal, compared, shownBy] = await Promise.all([store.current(project), store.proposal(project), store.pins(project), store.last(project), store.log(project, ROADMAP_LOG_ROWS), store.items(project), drive.journalRows(project, 5), drive.comparedRows(project, 10), store.view(project)]);
+        return { current, proposal, pins: pins ?? {}, last, log, facts, drive: { journal, compared }, view: shownBy };
       });
     },
     /**
@@ -104,6 +104,13 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
     unpin(project, ref, by, role = "person") {
       return guarded(async () => {
         await store.unpin(project, ref, { by, role: role === "agent" ? "agent" : "person", now: now() });
+        return { ok: true };
+      });
+    },
+    /** The Roadmap tab's default view (`lanes` or `timeline`), its audit row first. */
+    setView(project, view, by, role = "person") {
+      return guarded(async () => {
+        await store.setView(project, view, { by, role: role === "agent" ? "agent" : "person", now: now() });
         return { ok: true };
       });
     },

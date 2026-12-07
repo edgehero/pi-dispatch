@@ -77,3 +77,17 @@ test("what an item is doing and what depends on what: its parked, held and runni
   assert.deepEqual(bars.map((b) => [b.ref, (b.start - today) / day, (b.end - today) / day]), [[R(1), 0, 3], [R(2), 0, 3], [R(3), 3, 6], [R(4), 3, 6], [R(5), 6, 9], [R(6), 9, 12]]);
   assert.ok(bars.every((b) => b.estimated));
 });
+
+test("the Roadmap tab opens in the project's default view, and an address that names one wins", async () => {
+  const render = async (qs, view) => {
+    const parsed = parsePageQuery("project-roadmap", new URLSearchParams(qs));
+    const d = data();
+    return String((await renderPage("project-roadmap", { query: parsed.query, session: { name: "ops", role: "operator" }, data: { ...d, roadmap: { ...d.roadmap, view } }, readOnly: false, theme: null, maxStreams: 4 })).html);
+  };
+  assert.match(await render("id=web", "timeline"), /data-roadmap-seed/, "the default is the Gantt: it opens as one");
+  assert.doesNotMatch(await render("id=web&view=lanes", "timeline"), /data-roadmap-seed/, "an address that names Lanes wins");
+  assert.match(await render("id=web&view=timeline", "lanes"), /data-roadmap-seed/);
+  assert.match(await render("id=web&view=timeline", "lanes"), /data-action="roadmap-view"/, "a view other than the default offers to become it");
+  assert.doesNotMatch(await render("id=web", "timeline"), /data-action="roadmap-view"/, "the default offers nothing");
+  assert.match(await render("id=web", "lanes"), /href="\/projects\/web\/roadmap\?view=timeline"/, "the switch names its view, so a default never hides the other");
+});

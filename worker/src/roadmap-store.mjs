@@ -20,6 +20,8 @@
  *                            and no text: what the Roadmap page marks an item by (closed, blocked, a draft), and what a
  *                            person's change is judged against (issue #1254, the Roadmap tab);
  *   - `roadmap:<p>:edits:<hour>` how many edits jobs and residents made in that hour (roadmap-edit.mjs), kept two hours;
+ *   - `roadmap:<p>:view`     the Roadmap tab's default view, `lanes` or `timeline` (absent: lanes), a person's or an
+ *                            operator's agent's choice;
  *   - `roadmap-lock:<p>`     one write at a time (SET NX PX), released only while it is still the writer's. Outside the
  *                            `roadmap:` prefix: a project id holds no colon, so no project's keys can be another's, and
  *                            `roadmap:lock:id` would be project `lock`'s id key.
@@ -86,7 +88,7 @@ export const ROADMAP_LOG_MAX = 50;
 /** How long one write may hold the lock. */
 export const ROADMAP_LOCK_MS = 10_000;
 
-export const roadmapKeys = (p) => ({ roadmap: `roadmap:${p}`, id: `roadmap:${p}:id`, proposal: `roadmap:${p}:proposal`, pins: `roadmap:${p}:pins`, last: `roadmap:${p}:last`, log: `roadmap:${p}:log`, items: `roadmap:${p}:items`, placed: `roadmap:${p}:placed`, lock: `roadmap-lock:${p}` });
+export const roadmapKeys = (p) => ({ roadmap: `roadmap:${p}`, id: `roadmap:${p}:id`, proposal: `roadmap:${p}:proposal`, pins: `roadmap:${p}:pins`, last: `roadmap:${p}:last`, log: `roadmap:${p}:log`, items: `roadmap:${p}:items`, placed: `roadmap:${p}:placed`, view: `roadmap:${p}:view`, lock: `roadmap-lock:${p}` });
 
 /**
  * KEYS: id, roadmap, log, placed. ARGV: expected id ("" for none), new id, roadmap JSON, log row, log max, then the
@@ -229,6 +231,16 @@ export function makeRoadmapStore({ redis, audit, host = "worker", token = random
 			}
 		},
 		/** The facts of the last read (`roadmapFactsOf`), null, or `{ corrupt: true }`. */
+		/** The Roadmap tab's default view: `lanes` or `timeline`. */
+		async view(p) {
+			return (await redis.get(roadmapKeys(p).view)) === "timeline" ? "timeline" : "lanes";
+		},
+		/** Set the default view, its audit row first. */
+		async setView(p, view, { by, role = "person", now = Date.now() } = {}) {
+			if (view !== "lanes" && view !== "timeline") throw Object.assign(new Error("no such view"), { code: "invalid" });
+			audit.append({ at: new Date(now).toISOString(), project: p, outcome: "view", view, writer: { kind: role, by } });
+			await redis.set(roadmapKeys(p).view, view);
+		},
 		async items(p) {
 			return parse(await redis.get(roadmapKeys(p).items));
 		},
