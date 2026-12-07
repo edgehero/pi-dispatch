@@ -102,14 +102,14 @@ export function roadmapState(view) {
 
 /** One item of a lane: its reference, its marks, the flow's reason (an operator's), and a person's moves. */
 /** Who put an item into Now, when it is not a person (issue #1254, edits by jobs and residents); a person's goes unsaid. */
-const PLACER_WORDS = Object.freeze({ job: "put here by a job", resident: "put here by a resident", "roadmap-job": "put here by the flow", unknown: "put here by an unknown writer" });
+const PLACER_WORDS = Object.freeze({ agent: "put here by an agent", job: "put here by a job", resident: "put here by a resident", "roadmap-job": "put here by the flow", unknown: "put here by an unknown writer" });
 /** Who put `ref` into the stored roadmap's Now: a record kept before edits was a person's in all of its Now. */
 function placerOf(stored, ref) {
   if (!stored?.placed || typeof stored.placed !== "object") return "person";
   return typeof stored.placed[ref] === "string" && (stored.placed[ref] === "person" || Object.hasOwn(PLACER_WORDS, stored.placed[ref])) ? stored.placed[ref] : "unknown";
 }
 /** The chip of an item a job, a resident or the flow put into Now and no person pinned there: drive leaves it. */
-const placerMark = (item) => (item.placer && item.placer !== "person" && item.pinned !== "now" ? PLACER_WORDS[item.placer] ?? PLACER_WORDS.unknown : null);
+const placerMark = (item) => (item.placer && item.placer !== "person" && (item.placer === "agent" || item.pinned !== "now") ? PLACER_WORDS[item.placer] ?? PLACER_WORDS.unknown : null);
 
 function itemHtml(m, item, lane, n) {
   const marks = [
@@ -272,7 +272,7 @@ const DRIVE_WORDS = Object.freeze({
   "now-empty": "nothing: Now is empty",
   "now-full": "nothing: Now already holds as many items being worked as its limit",
   "nothing-to-start": "nothing: every item in Now is being worked, is a pull request, or was not read",
-  "not-placed-by-a-person": "nothing a person put in Now: an item a job or a resident put there starts once a person pins it to Now",
+  "not-placed-by-a-person": "nothing a person or an agent put in Now: an item a job or a resident put there starts once it is pinned to Now",
   "no-trigger": "nothing: no label trigger opts in to this project's drive (run.roadmapDrive)",
   "queue-unread": "not known: the queues could not be read",
 });
@@ -296,7 +296,7 @@ export function roadmapDrive(view) {
   return ui.card({ title: "Drive", sub: "in shadow", body: html`${ui.facts([
     ["Would start now", would],
     ["Shadow record", `${same} of the last ${compared.length} starts matched (real starts open at ${DRIVE_BAR.same} of ${DRIVE_BAR.compared})${met ? ": met" : ""}`],
-  ], { cols: 1 })}${rows}<p class="muted">Drive starts only an item a person put in Now or pinned there; an item a job or a resident put there waits for a pin.</p><p class="muted">Drive starts nothing yet: its real starts come with its next part, after the owner reads the amendment of CONST-TRIGGER-AUTHOR-GATE that admits them.</p>` });
+  ], { cols: 1 })}${rows}<p class="muted">Drive starts only an item a person or an operator's agent put in Now, or one pinned there; an item a job or a resident put there waits for a pin.</p><p class="muted">Drive starts nothing yet: its real starts come with its next part, after the owner reads the amendment of CONST-TRIGGER-AUTHOR-GATE that admits them.</p>` });
 }
 
 const writerText = (row) => {
@@ -306,6 +306,7 @@ const writerText = (row) => {
   if (w?.kind === "job") return html`a job${run(w.jobId)}`;
   if (w?.kind === "resident") return html`resident <span class="code">${typeof w.name === "string" ? w.name : "?"}</span>`;
   if (w?.kind === "person") return `${w.by ?? "a person"}`;
+  if (w?.kind === "agent") return `agent ${w.by ?? ""}`.trim();
   return "unknown";
 };
 

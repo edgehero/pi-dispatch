@@ -6377,7 +6377,7 @@ function roadmapFake(state) {
   };
 }
 
-test("issue #1254: a person moves, pins, applies and keeps as is through the real pipeline, each judged against the roadmap as it is, and only a person", async () => {
+test("issue #1254: a person, or an operator's agent, moves, pins, applies and keeps as is through the real pipeline, each judged against the roadmap as it is", async () => {
   const { paths } = deployment();
   const ref = (n) => `github:acme/web#${n}`;
   const roadmap = { version: 1, project: "web", lanes: { now: [ref(1)], next: [ref(2), ref(3)], later: [], notPlanned: [] }, why: {}, forecast: {}, dependsOn: {} };
@@ -6393,7 +6393,9 @@ test("issue #1254: a person moves, pins, applies and keeps as is through the rea
   const c = await start({ paths, a: { roadmap: fake } });
   const move = { project: "web", ref: ref(2), lane: "now" };
   assert.equal((await c.act("roadmap-move", move, await c.cookieFor(VIEW_TOKEN))).status, 403, "a viewer cannot move");
-  assert.equal((await c.act("roadmap-move", move, await c.cookieFor(AGENT_TOKEN))).status, 403, "a person's alone");
+  // An operator's agent moves as a person does (the owner's decision, 8 Dec), recorded as the agent's.
+  const agentMove = await c.act("roadmap-move", move, await c.cookieFor(AGENT_TOKEN));
+  assert.equal(agentMove.status, 200, agentMove.text);
   const p = await c.act("roadmap-move", move);
   assert.equal(p.status, 200, p.text);
   assert.equal(state.current.roadmap.lanes.now.length, 1, "the preview writes nothing");

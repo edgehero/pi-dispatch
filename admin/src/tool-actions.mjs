@@ -19,6 +19,7 @@ import { HOST_SET, hostKey } from "@edgehero/pi-dispatch/host-registry";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { makeResidentsService } from "./residents-view.mjs";
 import { makePinsService } from "./pins-view.mjs";
+import { makeRoadmapService } from "./roadmap-view.mjs";
 
 export const TOOL_ACTIONS = Object.freeze({
   dispatch_set: "setting-set", dispatch_trigger_add: "trigger-add", dispatch_trigger_edit: "trigger-edit", dispatch_trigger_delete: "trigger-delete", dispatch_trigger_fire: "trigger-fire",
@@ -35,7 +36,7 @@ export const TOOL_ACTIONS = Object.freeze({
   dispatch_artifact_pin: "artifact-pin", dispatch_artifact_unpin: "artifact-unpin",
   dispatch_merge_stop: "merge-gate-stop",
   // Issue #1254: a roadmap item moved, pinned or unpinned for the person, who confirms it.
-  dispatch_roadmap_move: "roadmap-move", dispatch_roadmap_pin: "roadmap-pin", dispatch_roadmap_unpin: "roadmap-unpin",
+  dispatch_roadmap_move: "roadmap-move", dispatch_roadmap_pin: "roadmap-pin", dispatch_roadmap_unpin: "roadmap-unpin", dispatch_roadmap_apply: "roadmap-apply", dispatch_roadmap_dismiss: "roadmap-dismiss",
 });
 
 /**
@@ -197,7 +198,7 @@ export function switchPartialRefusal(paused, short, sent, errored = false, cause
 }
 
 /** The grant is captured at extension registration, never reconstructed from deployment configuration. */
-export async function executeToolAction(name, params, rawCtx, { paths, env, grantsEnv, granted = false, now = Date.now, fleet: injectedFleet, actionLookup = actionNamed, policy = authorizeTransition, audit: injectedAudit, actor: injectedActor, fs: files = fs, readModel = rm, writePlans = plans, deploymentDir = null, sizingNoteFn = null, ownQueueNamesFn = () => [], lifecycleFeed: injectedFeed, residents: injectedResidents, pins: injectedPins, asked = null, forPerson = null } = {}) {
+export async function executeToolAction(name, params, rawCtx, { paths, env, grantsEnv, granted = false, now = Date.now, fleet: injectedFleet, actionLookup = actionNamed, policy = authorizeTransition, audit: injectedAudit, actor: injectedActor, fs: files = fs, readModel = rm, writePlans = plans, deploymentDir = null, sizingNoteFn = null, ownQueueNamesFn = () => [], lifecycleFeed: injectedFeed, residents: injectedResidents, pins: injectedPins, roadmap: injectedRoadmap, asked = null, forPerson = null } = {}) {
   // Issue #1191: the fleet chat's own writes carry what asked (`asked`, its conversation) and for whom (`for`, the person).
   const who = { ...(asked ? { asked } : {}), ...(forPerson ? { forPerson } : {}) };
   const rowWho = { ...(asked ? { asked } : {}), ...(forPerson ? { for: forPerson } : {}) };
@@ -229,6 +230,7 @@ export async function executeToolAction(name, params, rawCtx, { paths, env, gran
   if (!injectedFleet) fleet.dispose = async () => ownedFleet?.dispose();
   let residents = null;
   let pins = null;
+  let roadmapRedis = null;
   try {
     // This refusal is derived solely from the request and a source-built tool name, before reading any
     // stored configuration. A file planner's later prose has no such provenance and stays local to UI.
@@ -248,7 +250,16 @@ export async function executeToolAction(name, params, rawCtx, { paths, env, gran
     residents = injectedResidents ?? makeResidentsService({ triggersPath: paths.triggersPath, redisFn: () => makeRedisClient(paths.valkeyUrl, { disconnectTimeoutMs: 0, commandTimeoutMs: 2_000 }), fs: files, now });
     // Issue #1192: the pins, on a client of their own made on first use, disconnected when the call ends.
     pins = injectedPins ?? makePinsService({ redisFn: () => makeRedisClient(paths.valkeyUrl, { disconnectTimeoutMs: 0, commandTimeoutMs: 2_000 }), now });
-    const ctx = { surface: "tool", interventionOrigin: interactive ? "human" : "agent", a: { interventionOrigin: interactive ? "human" : "agent", rm: allocationModel, plans: toolPlans, paths, env, grantsEnv, fleet, readJobsData, builtinModel, envelopeProblem, host: env.PI_WORKER_NAME || hostname(), killSwitchPlanFn: ({ paused }) => readModel.killSwitchPlan({ paused, env }), lifecycleFeed, residents, pins }, deps: { writePauseWindows: readModel.writePauseWindows }, fs: files, config: { pauseWindowsPath: paths.pauseWindowsPath, dir: deploymentDir }, now, session, ...(forPerson ? { forPerson } : {}), log: () => {} };
+    // Issue #1254: a roadmap action's reads and writes (an agent's moves, pins and requests are a tool's), on a client of
+    // their own made only for such an action and disconnected when the call ends.
+    let roadmap = injectedRoadmap ?? null;
+    if (roadmap === null && action.needs?.includes("roadmap")) {
+      roadmapRedis = makeRedisClient(paths.valkeyUrl, { disconnectTimeoutMs: 0, commandTimeoutMs: 2_000 });
+      // An outage answers the read as unreadable, never a stack trace per reconnect (#846).
+      roadmapRedis.on("error", () => {});
+      roadmap = makeRoadmapService({ redis: roadmapRedis, logsDir: paths.logsDir, fs: files, now });
+    }
+    const ctx = { surface: "tool", interventionOrigin: interactive ? "human" : "agent", a: { interventionOrigin: interactive ? "human" : "agent", ...(roadmap ? { roadmap } : {}), rm: allocationModel, plans: toolPlans, paths, env, grantsEnv, fleet, readJobsData, builtinModel, envelopeProblem, host: env.PI_WORKER_NAME || hostname(), killSwitchPlanFn: ({ paused }) => readModel.killSwitchPlan({ paused, env }), lifecycleFeed, residents, pins }, deps: { writePauseWindows: readModel.writePauseWindows }, fs: files, config: { pauseWindowsPath: paths.pauseWindowsPath, dir: deploymentDir }, now, session, ...(forPerson ? { forPerson } : {}), log: () => {} };
     // Tool-proof fields remain refused even when a person would confirm a tool call. The console's add
     // planner uses its own caller label, so validate the model's request through the tool planner first.
     if (name === "dispatch_trigger_add" || name === "dispatch_trigger_edit") {
@@ -319,5 +330,6 @@ export async function executeToolAction(name, params, rawCtx, { paths, env, gran
     if (!injectedFleet) await fleet.dispose();
     if (!injectedResidents) residents?.dispose?.();
     if (!injectedPins) pins?.dispose?.();
+    roadmapRedis?.disconnect?.();
   }
 }

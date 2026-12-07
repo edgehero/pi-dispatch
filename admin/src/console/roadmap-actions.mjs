@@ -10,9 +10,10 @@
  *   roadmap-apply    apply an advise-mode proposal whole, or one keep-mode request (`request`, from 1).
  *   roadmap-dismiss  keep the roadmap as it is: drop the proposal, or one request.
  *
- * A person's: a move, a pin and an unpin are policy `confirm` (the fleet chat may propose one, which the person
- * confirms; an agent's token is refused at the preview), applying and dismissing are `person`. The goals and the mode
- * are projects.json's (`roadmap-settings`, a file action in actions.mjs).
+ * A person's, and an operator's agent's (the owner's decision, 8 Dec): a move, a pin, an unpin, applying and dismissing
+ * are policy `unattended`, so an agent token or the fleet chat applies one at once, recorded as the agent's, and what it
+ * puts in Now counts for drive. The goals and the mode are projects.json's (`roadmap-settings`, a file action in
+ * actions.mjs), a person's alone, as Update now and drive's switch are.
  */
 import { ROADMAP_LANE_NAMES, planPersonMove, planProposalApply, planRequestApply, withoutRequest } from "@edgehero/pi-dispatch/roadmap-person";
 import { ROADMAP_LANES, ROADMAP_REF_RE, positionsOf } from "@edgehero/pi-dispatch/roadmap-plan";
@@ -67,6 +68,9 @@ function requestOf(body) {
 }
 
 /** Who the console says did it: the session's name, or the console's word. */
+/** Whose change this is, as the store records it: an operator's agent token (the fleet chat among them), or a person. */
+const roleOf = (ctx) => (ctx.session?.role === "agent" || ctx.surface === "tool" ? "agent" : "person");
+
 function byOf(ctx) {
   const name = typeof ctx.session?.name === "string" ? ctx.session.name : "";
   return name !== "" && name.length <= 128 && !/[\u0000-\u001f\u007f-\u009f]/.test(name) ? name : "console";
@@ -140,10 +144,10 @@ export const ROADMAP_ACTIONS = [
     }),
     async apply(entry, ctx) {
       const p = entry.payload;
-      const out = await ctx.a.roadmap.write(p.project, { roadmap: p.roadmap, expectedId: p.expectedId, by: byOf(ctx), touched: [p.change.ref], row: { outcome: "applied", kind: "person-move", ref: p.change.ref, from: p.change.from, to: p.change.to } });
+      const out = await ctx.a.roadmap.write(p.project, { roadmap: p.roadmap, expectedId: p.expectedId, by: byOf(ctx), role: roleOf(ctx), touched: [p.change.ref], row: { outcome: "applied", kind: "person-move", ref: p.change.ref, from: p.change.from, to: p.change.to } });
       const said = writeOutcome(out, "the move");
       if (said.ok && p.pinTo) {
-        const pinned = await ctx.a.roadmap.pin(p.project, p.change.ref, p.pinTo, byOf(ctx));
+        const pinned = await ctx.a.roadmap.pin(p.project, p.change.ref, p.pinTo, byOf(ctx), roleOf(ctx));
         if (pinned?.unreadable) return { invalid: `the move applied, but Valkey did not answer moving its pin (${pinned.unreadable}): pin ${p.change.ref} again from the Roadmap tab`, partial: true };
       }
       return said;
@@ -175,7 +179,7 @@ export const ROADMAP_ACTIONS = [
       if (read.unreadable) return { invalid: `Valkey did not answer the read of the roadmap (${read.unreadable}); nothing was changed: try again` };
       const lane = positionsOf(read.current?.roadmap ?? null).get(p.ref)?.lane ?? null;
       if (lane !== p.lane) return { invalid: `${p.ref} moved since this preview (it is in ${laneName(lane)}); nothing was changed: preview the pin again` };
-      const out = await ctx.a.roadmap.pin(p.project, p.ref, p.lane, byOf(ctx));
+      const out = await ctx.a.roadmap.pin(p.project, p.ref, p.lane, byOf(ctx), roleOf(ctx));
       return out?.ok ? { ok: true } : { invalid: `Valkey did not answer the pin (${String(out?.unreadable ?? "error")}), so it may or may not be set: reload the Roadmap tab`, partial: true };
     },
   },
@@ -200,7 +204,7 @@ export const ROADMAP_ACTIONS = [
     }),
     async apply(entry, ctx) {
       const p = entry.payload;
-      const out = await ctx.a.roadmap.unpin(p.project, p.ref, byOf(ctx));
+      const out = await ctx.a.roadmap.unpin(p.project, p.ref, byOf(ctx), roleOf(ctx));
       return out?.ok ? { ok: true } : { invalid: `Valkey did not answer taking the pin off (${String(out?.unreadable ?? "error")}), so it may or may not be off: reload the Roadmap tab`, partial: true };
     },
   },
@@ -254,7 +258,7 @@ export const ROADMAP_ACTIONS = [
         if (requestIndexOf(now.proposal, p.key) < 0) return { invalid: "this request was settled or replaced since the preview; nothing was applied: look at the Roadmap tab again" };
       }
       const row = p.request === null ? { outcome: "applied", kind: "apply-proposal", ...p.counts } : { outcome: "applied", kind: "apply-request", ref: p.change.ref, from: p.change.from, to: p.change.to };
-      const out = await ctx.a.roadmap.write(p.project, { roadmap: p.roadmap, expectedId: p.expectedId, by, row });
+      const out = await ctx.a.roadmap.write(p.project, { roadmap: p.roadmap, expectedId: p.expectedId, by, role: roleOf(ctx), row });
       const said = writeOutcome(out, p.request === null ? "the proposal" : `request ${p.request + 1}`);
       if (!said.ok) return said;
       // A proposal a newer update put in place since the preview is that update's: it stays as it is.
@@ -304,7 +308,7 @@ export const ROADMAP_ACTIONS = [
         if (p.request === null) return null;
         const at = requestIndexOf(proposal, p.key);
         return at < 0 ? proposal : withoutRequest(proposal, at);
-      }, { outcome: "dismissed", kind: p.request === null ? "proposal" : "request", ref: p.ref, request: p.kind, writer: { kind: "person", by: byOf(ctx) } });
+      }, { outcome: "dismissed", kind: p.request === null ? "proposal" : "request", ref: p.ref, request: p.kind, writer: { kind: roleOf(ctx), by: byOf(ctx) } });
       if (out?.unreadable) return { invalid: `Valkey did not answer (${out.unreadable}), so the proposal may or may not be dropped: reload the Roadmap tab`, partial: true };
       if (out?.outcome === "busy") return { invalid: "another change to this roadmap was being written; nothing was changed: try again in a moment" };
       if (out?.outcome === "unchanged") return { invalid: "this was settled, or a newer update replaced it, since the preview; nothing was dropped: look at the Roadmap tab again" };

@@ -12589,7 +12589,8 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   (`roadmap-settings`, `INT-PROJECTS-FILE-CONTRACT`), never this store's.
 
 - **AMENDED 2026-12-07 (#1254, edits by jobs and residents)**: `roadmap:<p>:placed`, a hash of each item of Now to
-  who put it there, `person`, `roadmap-job`, `job` or `resident` (`placedAfter`), with `_v` while it is kept. The write
+  who put it there, `person`, `agent` (an operator's agent token, AMENDED 2026-12-08), `roadmap-job`, `job` or
+  `resident` (`placedAfter`), with `_v` while it is kept; `person` and `agent` are a person's say-so for drive. The write
   works it out under the lock from the hash it replaces, and sets it in the compare and set's own script: an item that
   stays keeps its placer, one that enters is the writer's, and an item a person's own move names becomes a person's.
   With no hash (a roadmap kept before this), every item of Now is a person's, since until then only a person filled
@@ -19696,3 +19697,4 @@ is said before a run draws it.
 | 2026-12-07 (#1254, the cadence) | **`INT-ROADMAP-STATE` AMENDED**: `roadmap-due` and `roadmap-daily`, the events and the daily hour that add a due, the tick that fires it through the trigger's own job with job id `roadmap-due:<trigger id>:<due ms>`. |
 | 2026-12-06 (#1254, the Roadmap tab) | **`INT-ROADMAP-CONTRACT` AMENDED**: the update's `mirror` (its pinned forge issue, kept in `last` and never an item), the snapshot's `mirror`, a request's `why`, and an update that asks nothing clearing the last requests. **`INT-ROADMAP-STATE` AMENDED**: `roadmap:<p>:items` (the last read's facts, no text) and a person's changes (move, pin, unpin, apply, keep as is) through the store's one write or its audited proposal edit. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: the console's `roadmap-settings` writes the roadmap block. |
 | 2026-12-07 (#1254, edits by jobs and residents) | **`INT-ROADMAP-EDIT` NEW**: any job of a project and its residents change its roadmap, Now included: a job through the `roadmap_move` tool (read off its transcript, applied when it completes, told the lanes in `/job/roadmap-lanes.json`), a resident through `/pages/roadmap.json` answered in `/inbox/roadmap.json`; the judge's refusals and outcomes; the hour's bound. **`INT-ROADMAP-STATE` AMENDED**: `placed`, who put each item of Now there, and the edits count. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: "Its roadmap". **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_ROADMAP_EDIT` and the lanes file. |
+| 2026-12-08 (#1254, agents edit) | **`INT-ROADMAP-STATE` AMENDED**: the placer `agent`, an operator's agent token's change (the fleet chat among them), a person's say-so for drive as `person` is; its writer `{ kind: "agent", by }`. |
