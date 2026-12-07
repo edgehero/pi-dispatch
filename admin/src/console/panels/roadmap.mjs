@@ -74,8 +74,10 @@ export function roadmapModel(view) {
   for (const lane of ROADMAP_LANE_ORDER) for (const item of lanes[lane]) item.neededBy = ROADMAP_LANE_ORDER.flatMap((l) => lanes[l]).filter((other) => other.dependsOn.includes(item.ref)).map((other) => other.ref);
   const closed = ROADMAP_LANE_ORDER.flatMap((lane) => lanes[lane].filter((i) => i.closed).map((i) => i.ref));
   const act = operator && view?.readOnly !== true;
-  const timeline = view?.query?.view === "timeline";
-  const model = { id, operator, act, s, projects, project, settings, triggers, trigger, read, unreadable, stored, roadmap, facts, complete, pins, proposal, last, log, repo, members, lanes, closed, timeline };
+  // The view the address names, else the project's default (`roadmap-view`, a person's or an agent's choice).
+  const shownDefault = !unreadable && read?.view === "timeline" ? "timeline" : "lanes";
+  const timeline = (view?.query?.view ?? shownDefault) === "timeline";
+  const model = { id, operator, act, s, projects, project, settings, triggers, trigger, read, unreadable, stored, roadmap, facts, complete, pins, proposal, last, log, repo, members, lanes, closed, timeline, shownDefault };
   if (view) models.set(view, model);
   return model;
 }
@@ -174,8 +176,12 @@ function laneHtml(m, lane) {
 
 /** Lanes or Timeline: the same roadmap, as its lanes or as its forecasts on a timeline (`?view=timeline`). */
 function viewSwitch(m) {
-  const at = (timeline) => hrefOf("project-roadmap", { id: m.id, ...(m.repo ? { repo: m.repo } : {}), ...(timeline ? { view: "timeline" } : {}) });
-  return ui.seg([{ label: "Lanes", href: at(false), on: !m.timeline }, { label: "Timeline", href: at(true), on: m.timeline }], { label: "Roadmap view" });
+  const at = (timeline) => hrefOf("project-roadmap", { id: m.id, ...(m.repo ? { repo: m.repo } : {}), view: timeline ? "timeline" : "lanes" });
+  const seg = ui.seg([{ label: "Lanes", href: at(false), on: !m.timeline }, { label: "Timeline", href: at(true), on: m.timeline }], { label: "Roadmap view" });
+  // The view this page shows as the project's default, for whoever opens its roadmap next (a person's or an agent's).
+  const shown = m.timeline ? "timeline" : "lanes";
+  const make = m.act && shown !== m.shownDefault ? ui.actForm({ action: "roadmap-view", hidden: [["project", m.id], ["view", shown]], label: "Make this the default", kind: ["sm", "ghost"] }) : null;
+  return make ? html`<div class="rm-view">${seg}${make}</div>` : seg;
 }
 
 /** `p-roadmap-lanes`: Now, Next, Later and (folded) Not planned, with the repository filter. */

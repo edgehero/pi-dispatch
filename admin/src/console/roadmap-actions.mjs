@@ -326,6 +326,32 @@ export const ROADMAP_ACTIONS = [
       return { ok: true };
     },
   },
+  // Issue #1254: the Roadmap tab's default view, Lanes or the Gantt, for whoever opens the project's roadmap next. A
+  // person's, or an operator's agent's at once (the owner, 8 Dec): it changes how a page opens, never the roadmap.
+  {
+    name: "roadmap-view",
+    kind: "roadmap-view",
+    paid: false,
+    bulk: false,
+    needs: NEEDS,
+    preview: guard(async (body, ctx) => {
+      const project = projectOf(body);
+      const view = body?.view;
+      if (view !== "lanes" && view !== "timeline") throw new Refused("view must be lanes or timeline");
+      const got = await readFor(ctx, project);
+      if (!got.read) return got;
+      if ((got.read.view ?? "lanes") === view) return { unchanged: `${project}'s roadmap already opens as ${view === "timeline" ? "the Timeline" : "the Lanes"}; nothing was changed` };
+      return {
+        target: `roadmap:${project}:view`,
+        payload: { project, view, was: got.read.view ?? "lanes" },
+        summary: [`Open ${project}'s roadmap as ${view === "timeline" ? "the Timeline (the Gantt)" : "the Lanes"} by default`, "An address that names a view still opens that one; the roadmap itself does not change", "Audited as roadmap-view"],
+      };
+    }),
+    async apply(entry, ctx) {
+      const out = await ctx.a.roadmap.setView(entry.payload.project, entry.payload.view, byOf(ctx), roleOf(ctx));
+      return out?.ok ? { ok: true } : { invalid: `Valkey did not answer (${String(out?.unreadable ?? "error")}), so the default view may or may not be set: reload the Roadmap tab`, partial: true };
+    },
+  },
 ];
 
 export const ROADMAP_WRITE_RULES = {
@@ -360,6 +386,14 @@ export const ROADMAP_WRITE_RULES = {
     inverse: (out) => (out.payload.request !== null && out.payload.change.from ? { action: "roadmap-move", body: { project: out.payload.project, ref: out.payload.change.ref, lane: out.payload.change.from } } : null),
     confirmLabel: (out) => (out.payload.request === null ? "Apply the proposal" : "Apply the request"),
     done: (out) => (out.payload.request === null ? `Applied the proposal to ${out.payload.project}'s roadmap` : `Applied request ${out.payload.request + 1}`),
+  },
+  "roadmap-view": {
+    fields: ["project", "view"],
+    danger: false,
+    undo: (out) => `Open ${out.payload.project}'s roadmap as the ${out.payload.was === "timeline" ? "Timeline" : "Lanes"} by default again`,
+    inverse: (out) => ({ action: "roadmap-view", body: { project: out.payload.project, view: out.payload.was } }),
+    confirmLabel: () => "Make it the default",
+    done: (out) => `${out.payload.project}'s roadmap opens as the ${out.payload.view === "timeline" ? "Timeline" : "Lanes"}`,
   },
   "roadmap-dismiss": {
     fields: ["project", "request"],

@@ -132,6 +132,10 @@ where it made one, otherwise an estimate (dashed): the roadmap's order in time, 
 time, never before what it depends on. What it depends on is an arrow; what holds it (parked, held, being worked) is
 on the bar. The table beside it says the same in words, and is what a phone shows.
 
+The tab opens in the project's default view: Lanes, unless you (or an agent, the fleet chat included:
+`dispatch_roadmap_view`) made the Gantt the default with **Make this the default**. An address that names a view opens
+that one.
+
 **Projects, Timeline** (`/projects/timeline`) puts every project's roadmap on one such chart, a row per project, with
 arrows across projects.
 

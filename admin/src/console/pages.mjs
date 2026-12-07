@@ -666,7 +666,8 @@ export function parsePageQuery(name, searchParams) {
       if (repo !== null && !ROADMAP_MEMBER_RE.test(repo)) return { refusal: "repo must be one of the project's repositories, such as github:acme/web" };
       const shown = one("view");
       if (shown !== null && shown !== "lanes" && shown !== "timeline") return { refusal: "view must be lanes or timeline" };
-      return { query: Object.freeze({ id, ...(repo !== null ? { repo } : {}), ...(shown === "timeline" ? { view: "timeline" } : {}) }) };
+      // Issue #1254: a view named in the address overrides the project's default (`roadmap-view`); none, the default.
+      return { query: Object.freeze({ id, ...(repo !== null ? { repo } : {}), ...(shown !== null ? { view: shown } : {}) }) };
     }
     case "project-home":
     case "project-runs": {
@@ -775,7 +776,7 @@ export function pageQueryString(name, query) {
     // Issue #1254: a project's roadmap keeps its project and its repository filter.
     if (q.id) p.set("id", q.id);
     if (q.repo) p.set("repo", q.repo);
-    if (q.view === "timeline") p.set("view", "timeline");
+    if (q.view === "timeline" || q.view === "lanes") p.set("view", q.view);
   } else if (name === "project-runs") {
     // Issue #1259: a project's runs keep their project and their cursor, so Reload on an older page stays there.
     if (q.id) p.set("id", q.id);

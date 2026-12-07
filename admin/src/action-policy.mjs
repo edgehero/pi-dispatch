@@ -87,6 +87,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "roadmap-unpin": rule("unattended", "An operator's agent may take a pin off as a person does.", "dispatch_roadmap_unpin"),
   "roadmap-apply": rule("unattended", "An operator's agent may apply a roadmap proposal or request as a person does.", "dispatch_roadmap_apply"),
   "roadmap-dismiss": rule("unattended", "An operator's agent may keep a roadmap as it is as a person does.", "dispatch_roadmap_dismiss"),
+  "roadmap-view": rule("unattended", "The Roadmap tab's default view changes how a page opens, never the roadmap.", "dispatch_roadmap_view"),
   "roadmap-update-now": rule("person", "Updating a roadmap by hand starts a paid run that only a person starts; the cadence starts the rest."),
   "merge-grant-on": rule("person", "Only a person turns a merge grant's shadow off, so the worker merges; no tool can."),
   "merge-grant-shadow": rule("person", "Only a person switches a merge grant's mode; the grant belongs to the reviewed file."),
