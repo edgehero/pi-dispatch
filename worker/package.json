@@ -166,6 +166,7 @@
     "./priorities": "./src/priorities.mjs",
     "./envelope": "./src/envelope.mjs",
     "./allocation": "./src/allocation.mjs",
+    "./roadmap-drive": "./src/roadmap-drive.mjs",
     "./roadmap-person": "./src/roadmap-person.mjs",
     "./roadmap-plan": "./src/roadmap-plan.mjs",
     "./roadmap-store": "./src/roadmap-store.mjs",

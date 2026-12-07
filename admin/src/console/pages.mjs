@@ -79,7 +79,7 @@ import { AUDIT_PARAMS, auditQueryString, parseAuditQuery, readAuditView } from "
 import { SPEND_PANELS, SPEND_LAYOUTS, spendControls, spendTabs, spendTabsRow, spendDescription } from "./panels/spend.mjs";
 import { automationTabs, fleetSectionTabs, projectTabs, settingsTabs } from "./panels/section-tabs.mjs";
 import { projectsList, projectsStuck, projectWaiting, projectSettingsSummary } from "./panels/projects.mjs";
-import { parkedRoadmap, roadmapChanges, roadmapGoals, roadmapLanes, roadmapSettings, roadmapState, roadmapTimeline, roadmapWaiting } from "./panels/roadmap.mjs";
+import { parkedRoadmap, roadmapChanges, roadmapDrive, roadmapGoals, roadmapLanes, roadmapSettings, roadmapState, roadmapTimeline, roadmapWaiting } from "./panels/roadmap.mjs";
 import { automationAll, automationHeld, automationKinds } from "./panels/automation.mjs";
 import { fleetTabs, residentGets, residentLivingPage, residentMore, residentPagesCard, residentSegments, residentStatus, residentTabs, residentTitleEnd, residentsList, residentsNeeds, residentsStates, residentsSummary, residentsTabs, residentsViewer } from "./panels/residents.mjs";
 import { RESIDENTS_COMMAND_MS, readResidentLocal, residentNameRefusal, residentPageQuestionsView, residentPageView } from "../residents-view.mjs";
@@ -277,7 +277,7 @@ const PAGE_PANELS = Object.freeze({
   "project-home": [["p-project-waiting", projectWaiting], ["p-project-spend", projectSpend], ["p-project-runs", projectRecent], ["p-project-settings-sum", projectSettingsSummary]],
   // A project's runs: the runs table alone, its pager on this tab; the filters stay on Runs (the title bar links there).
   "project-runs": [["p-runs", runsTable]],
-  "project-roadmap": [["p-roadmap-state", roadmapState], ["p-roadmap-lanes", roadmapLanes], ["p-roadmap-timeline", roadmapTimeline], ["p-roadmap-waiting", roadmapWaiting], ["p-roadmap-goals", roadmapGoals], ["p-roadmap-settings", roadmapSettings], ["p-roadmap-changes", roadmapChanges]],
+  "project-roadmap": [["p-roadmap-state", roadmapState], ["p-roadmap-lanes", roadmapLanes], ["p-roadmap-timeline", roadmapTimeline], ["p-roadmap-waiting", roadmapWaiting], ["p-roadmap-drive", roadmapDrive], ["p-roadmap-goals", roadmapGoals], ["p-roadmap-settings", roadmapSettings], ["p-roadmap-changes", roadmapChanges]],
   automation: [["p-auto-all", automationAll], ["p-auto-kinds", automationKinds], ["p-auto-held", automationHeld]],
   // Issue #737: the first run's checklist (empty once the deployment runs), then what needs a person first, what waits,
   // what runs and what it costs, the timeline and the caps, then the waitlists and the hosts. Every one of the eleven is
@@ -376,7 +376,7 @@ const PAGE_LAYOUT = Object.freeze({
   // Issue #1259: the ProjectsScreen, ProjectHome and AutomationScreen cards: the list beside what sums it.
   projects: [{ cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-projects-list"] }, { cls: "stack", items: ["p-projects-stuck"] }] }],
   "project-home": [{ cls: "cols", items: [{ cls: "stack", items: ["p-project-waiting", "p-project-runs"] }, { cls: "stack", items: ["p-project-spend", "p-project-settings-sum"] }] }],
-  "project-roadmap": [{ cls: "stack", items: ["p-roadmap-state"] }, { cls: "cols rm-layout", items: [{ cls: "stack", items: ["p-roadmap-lanes", "p-roadmap-timeline", "p-roadmap-changes"] }, { cls: "stack", items: ["p-roadmap-waiting", "p-roadmap-goals", "p-roadmap-settings"] }] }],
+  "project-roadmap": [{ cls: "stack", items: ["p-roadmap-state"] }, { cls: "cols rm-layout", items: [{ cls: "stack", items: ["p-roadmap-lanes", "p-roadmap-timeline", "p-roadmap-changes"] }, { cls: "stack", items: ["p-roadmap-waiting", "p-roadmap-drive", "p-roadmap-goals", "p-roadmap-settings"] }] }],
   automation: [{ cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-auto-all"] }, { cls: "stack", items: ["p-auto-kinds", "p-auto-held"] }] }],
   fleet: [{ cls: "stack", items: ["p-fleet-tabs", "p-fleetbar", "p-active"] }, { cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-queues", "p-held", "p-failed", "p-delayed", "p-schedules"] }, { cls: "stack", items: ["p-hosts", "p-doctor"] }] }, { cls: "stack", items: ["p-venues"] }],
   // Issue #1167: Needs a look and the cards are one slot-after stack, so a Resume opened from either previews under the

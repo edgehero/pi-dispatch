@@ -699,6 +699,9 @@ function normalizeTrigger(entry, index, path, state) {
 	if (localEvent) return normalizeLocalEvent(on, run, index, path, state);
 
 	// The on x run matrix -- the trust boundary, fail-loud (mirrors the old schedules kind:github refusal).
+	// Issue #1254: a roadmap's drive starts an issue's job as a label on that issue would, so only a label trigger may opt
+	// in to it; every other type refuses the field, whatever its value.
+	if (run?.roadmapDrive !== undefined && on.type !== "label") throw configError(`${at}: run.roadmapDrive is only available on a label trigger: a roadmap's drive starts an issue's job as its label would: ${path}`);
 	if (on.type === "watch") return normalizeWatch(entry, index, path, state);
 	if (on.type === "cron") {
 		// Issue #834: a cron trigger may name a repository on any forge instead of a folder. It still carries no webhook
@@ -1072,6 +1075,21 @@ function normalizeCron(on, run, index, path, state) {
 		on: { type: "cron", id, pattern },
 		run: { kind: "local", folder: run.folder, ...(worker !== undefined && { worker }), flow: run.flow, task: run.task, provider: ref.provider, model: ref.model, maxTurns: ref.maxTurns, github: run.github, packages, image, resume, ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(ref.models !== undefined && { models: ref.models }), ...(ref.fallbackModels !== undefined && { fallbackModels: ref.fallbackModels }), ...(ref.modelSelection !== undefined && { modelSelection: ref.modelSelection }), ...(ref.auxiliaryModels !== undefined && { auxiliaryModels: ref.auxiliaryModels }), ...(ref.maxCostUsd !== undefined && { maxCostUsd: ref.maxCostUsd }), ...(ref.maxSubscriptionUsd !== undefined && { maxSubscriptionUsd: ref.maxSubscriptionUsd }), ...(ref.idleTimeoutMinutes !== undefined && { idleTimeoutMinutes: ref.idleTimeoutMinutes }), ...(ref.stallTimeoutMinutes !== undefined && { stallTimeoutMinutes: ref.stallTimeoutMinutes }), ...(ref.maxMinutes !== undefined && { maxMinutes: ref.maxMinutes }), ...(portfolio !== undefined && { portfolio }), ...(roadmap !== undefined && { roadmap }), ...(progress !== undefined && { progress }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }) },
 	};
+}
+
+/**
+ * `run.roadmapDrive` on a label trigger (issue #1254, drive): `{ project }`, the project whose roadmap's drive
+ * may start this trigger's job for an item in Now, or undefined. Refused beside `run.command` (drive starts a flow) and
+ * beside `run.mergeGrant`: a run drive starts never merges on its own, whatever its trigger grants others.
+ */
+function validateRoadmapDrive(run, command, mergeGrant, at, path) {
+	const drive = run.roadmapDrive;
+	if (drive === undefined) return undefined;
+	if (drive === null || typeof drive !== "object" || Array.isArray(drive) || Object.keys(drive).some((k) => k !== "project")) throw configError(`${at}: run.roadmapDrive must be { "project": "<id>" }: ${path}`);
+	if (typeof drive.project !== "string" || !PROJECT_ID_RE.test(drive.project)) throw configError(`${at}: run.roadmapDrive.project must be a project id (lowercase letters, digits and '-', at most 32 characters): ${path}`);
+	if (command !== undefined) throw configError(`${at}: run.roadmapDrive cannot be set beside run.command: drive starts a flow's job: ${path}`);
+	if (mergeGrant !== undefined) throw configError(`${at}: run.roadmapDrive cannot be set beside run.mergeGrant: a run a roadmap starts never merges on its own: ${path}`);
+	return { project: drive.project };
 }
 
 /**
@@ -3088,9 +3106,10 @@ function normalizeLabel(on, run, index, path) {
 	const privateEndpoints = validatePrivateEndpoints(on, run, at, path);
 	const ref = validateRunModel(on, run, at, path);
 	const mergeGrant = validateMergeGrant(run, "label");
+	const roadmapDrive = validateRoadmapDrive(run, command, mergeGrant, at, path);
 	return {
 		on: { type: "label", any: predicate.any, all: predicate.all, none: predicate.none },
-		run: { kind: run.kind, flow: run.flow, ...(mergeGrant !== undefined && { mergeGrant }), packages, image, resume, replicas, ...(awaitInput !== undefined && { awaitInput }), ...validateApprovalConfig(run), ...(progress !== undefined && { progress }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }), ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(instructions !== undefined && { instructions }), ...(run.mayMerge === true && { mayMerge: true }), ...(repository !== undefined && { repository }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(waitFor !== undefined && { waitFor }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...ref },
+		run: { kind: run.kind, flow: run.flow, ...(mergeGrant !== undefined && { mergeGrant }), ...(roadmapDrive !== undefined && { roadmapDrive }), packages, image, resume, replicas, ...(awaitInput !== undefined && { awaitInput }), ...validateApprovalConfig(run), ...(progress !== undefined && { progress }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }), ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(instructions !== undefined && { instructions }), ...(run.mayMerge === true && { mayMerge: true }), ...(repository !== undefined && { repository }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(waitFor !== undefined && { waitFor }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...ref },
 	};
 }
 

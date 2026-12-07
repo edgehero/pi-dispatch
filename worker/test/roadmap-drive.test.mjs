@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { tempDir } from "./helpers/temp-dir.mjs";
+import { DRIVE_BAR, compareStart, driveCandidate, driveTriggersOf, jobIssueRefOf, makeDriveStore, servedMembersOf, shadowBar } from "../src/roadmap-drive.mjs";
+import { makeCollectRoadmap } from "../src/roadmap-collect.mjs";
+import { emptyRoadmap, roadmapId } from "../src/roadmap-plan.mjs";
+import { parseTriggers } from "../src/triggers.mjs";
+
+// Issue #1254, drive's shadow: what drive would start, compared with what people start; nothing starts here.
+
+const R = (n) => `github:acme/web#${n}`;
+const parse = (entry) => parseTriggers(JSON.stringify({ triggers: [entry] }), "t.json");
+
+test("only a label trigger opts in to a project's drive, never beside a command or a merge grant", () => {
+	const label = { on: { type: "label", any: ["go"] }, run: { kind: "github", flow: "fix", roadmapDrive: { project: "web" } } };
+	assert.deepEqual(parse(label)[0].run.roadmapDrive, { project: "web" });
+	assert.deepEqual(driveTriggersOf(parse(label), "web").map((d) => d.index), [0]);
+	assert.deepEqual(driveTriggersOf(parse(label), "api"), []);
+	for (const [entry, why] of [
+		[{ on: { type: "comment", contains: "/go" }, run: { kind: "github", flow: "fix", roadmapDrive: { project: "web" } } }, /only available on a label trigger/],
+		[{ on: { type: "issue", action: ["closed"] }, run: { kind: "github", flow: "fix", roadmapDrive: { project: "web" } } }, /only available on a label trigger/],
+		[{ on: { type: "cron", id: "x", schedule: "0 1 * * *" }, run: { kind: "local", folder: "/srv/x", flow: "fix", roadmapDrive: { project: "web" } } }, /only available on a label trigger/],
+		[{ ...label, run: { ...label.run, roadmapDrive: { project: "web", more: 1 } } }, /must be \{ "project": "<id>" \}/],
+		[{ ...label, run: { ...label.run, roadmapDrive: { project: "Web!" } } }, /must be a project id/],
+		[{ ...label, run: { ...label.run, flow: undefined, command: "fix" } }, /beside run.command/],
+		[{ ...label, run: { ...label.run, mergeGrant: { paths: ["docs/**"], maxFiles: 10, maxLines: 300, from: ["label"] } } }, /beside run.mergeGrant/],
+	]) assert.throws(() => parse(entry), why);
+});
+
+test("what drive would start: the first issue in Now that nothing works on, in a repository a drive trigger serves, while Now has room", () => {
+	const roadmap = { ...emptyRoadmap("web"), lanes: { now: [R(1), R(2), R(3), R(4)], next: [], later: [], notPlanned: [] } };
+	const item = (n, extra = {}) => ({ ref: R(n), member: "github:acme/web", kind: "issue", closes: [], ...extra });
+	const facts = { items: [item(1), item(2), item(3), item(4), { ref: "github:acme/web#9", member: "github:acme/web", kind: "pr", closes: [R(2)] }] };
+	const served = new Set(["github:acme/web"]);
+	assert.deepEqual(driveCandidate({ roadmap, facts, busy: new Set([R(1)]), nowLimit: 3, servedMembers: served }), { would: R(3), reason: "next-in-now" }, "#1 runs, #2 has a pull request");
+	assert.deepEqual(driveCandidate({ roadmap, facts, busy: new Set([R(1)]), nowLimit: 2, servedMembers: served }), { would: null, reason: "now-full" });
+	assert.deepEqual(driveCandidate({ roadmap, facts, servedMembers: new Set() }), { would: null, reason: "no-trigger" });
+	assert.deepEqual(driveCandidate({ roadmap: emptyRoadmap("web"), facts, servedMembers: served }), { would: null, reason: "now-empty" });
+	assert.deepEqual(driveCandidate({ roadmap, facts: { items: [] }, servedMembers: served }), { would: null, reason: "nothing-to-start" }, "an item the read did not see is never started");
+	assert.deepEqual(driveCandidate({ roadmap, facts: { items: facts.items.map((i) => ({ ...i, member: "github:acme/other" })) }, servedMembers: served }).reason, "nothing-to-start", "a repository no drive trigger serves");
+	// A drive trigger narrowed to one repository serves that member alone.
+	const drives = [{ index: 0, trigger: { on: { type: "label" }, run: { kind: "github", repository: "acme/web", roadmapDrive: { project: "web" } } } }];
+	assert.deepEqual([...servedMembersOf(drives, ["github:acme/web", "github:acme/api", "gitlab:acme/web"])], ["github:acme/web"]);
+});
+
+test("a job's issue as the roadmap spells it; a person's start compared with the journal just before it; the shadow bar", () => {
+	assert.equal(jobIssueRefOf({ kind: "github", repo: "acme/web", target: { type: "issue", number: 12 } }), R(12));
+	assert.equal(jobIssueRefOf({ kind: "github", repo: "acme/web", target: { type: "pr", number: 12 } }), null);
+	assert.equal(jobIssueRefOf({ kind: "azure", repo: "Fabrikam/web", azure: { project: "Fabrikam" }, target: { type: "issue", number: 77 } }), "azure:Fabrikam#77");
+	const journal = [{ at: "2026-12-07T12:00:00.000Z", would: R(3) }, { at: "2026-12-07T10:00:00.000Z", would: R(2) }];
+	assert.deepEqual(compareStart(journal, R(2), Date.parse("2026-12-07T11:00:00Z")), { started: R(2), would: R(2), same: true }, "the journal before the start, not after");
+	assert.deepEqual(compareStart(journal, R(5), Date.parse("2026-12-07T13:00:00Z")), { started: R(5), would: R(3), same: false });
+	assert.deepEqual(compareStart([], R(5), 0), { started: R(5), would: null, same: false });
+	const rows = (same, other) => [...Array.from({ length: same }, () => ({ same: true })), ...Array.from({ length: other }, () => ({ same: false }))];
+	assert.deepEqual(shadowBar(rows(9, 1)), { compared: 10, same: 9, met: true });
+	assert.deepEqual(shadowBar(rows(8, 2)), { compared: 10, same: 8, met: false });
+	assert.deepEqual(shadowBar(rows(9, 0)), { compared: 9, same: 9, met: false }, "ten starts at least");
+	assert.equal(DRIVE_BAR.same, 9);
+});
+
+test("a kept update in drive mode journals what drive would start; keep mode journals nothing; a queue that cannot be read is said", async () => {
+	const dir = tempDir("roadmap-drive-");
+	const outbox = (plan) => { const d = join(dir, `o${Math.random().toString(36).slice(2)}`); mkdirSync(d); writeFileSync(join(d, "roadmap.json"), JSON.stringify(plan)); return d; };
+	const items = [1, 2].map((n) => ({ ref: R(n), member: "github:acme/web", kind: "issue", number: n, blockedBy: [], blocks: [], parent: null, children: [], closes: [] }));
+	const lists = new Map();
+	const redis = { lpush: async (k, v) => { lists.set(k, [v, ...(lists.get(k) ?? [])]); }, ltrim: async (k, a, b) => { lists.set(k, (lists.get(k) ?? []).slice(a, b + 1)); }, lrange: async (k, a, b) => (lists.get(k) ?? []).slice(a, b + 1) };
+	const driveStore = makeDriveStore({ redis });
+	const run = async (mode, busyRefs) => {
+		const s = { current: null, proposal: null, last: null, pins: {} };
+		const store = { current: async () => s.current, proposal: async () => s.proposal, last: async () => s.last, pins: async () => s.pins, write: async (p, { roadmap }) => { s.current = { id: roadmapId(roadmap), roadmap }; return { outcome: "applied", id: s.current.id }; }, setProposal: async () => ({ outcome: "applied" }), clearProposal: async () => ({ outcome: "unchanged" }), setLast: async () => {}, setItems: async () => {} };
+		const projects = () => [{ id: "web", members: ["github:acme/web"], roadmap: { mode, nowLimit: 2, movesPerUpdate: 3, alone: ["reorder", "next-later", "add-later"] } }];
+		const collect = makeCollectRoadmap({ store, projects, readItems: async () => ({ items, repos: [{ member: "github:acme/web", state: "read" }], cut: false }), checkRoadmapFlag: () => "web", driveStore, driveTriggers: () => [{ index: 0, trigger: { on: { type: "label" }, run: { kind: "github", roadmapDrive: { project: "web" } } } }], busyRefs, now: () => Date.parse("2026-12-07T12:00:00Z") });
+		// Into Now is a request in keep and drive mode alike, so a stored roadmap that already has #1 and #2 in Now is used.
+		s.current = { id: roadmapId({ ...emptyRoadmap("web"), lanes: { now: [R(1), R(2)], next: [], later: [], notPlanned: [] } }), roadmap: { ...emptyRoadmap("web"), lanes: { now: [R(1), R(2)], next: [], later: [], notPlanned: [] } } };
+		return collect({ job: { id: "j1" }, prepared: { outboxDir: outbox({ version: 1, basis: s.current.id, lanes: { now: [R(2), R(1)] } }) }, project: "web" });
+	};
+	assert.equal((await run("keep", async () => new Set())).outcome, "applied");
+	assert.deepEqual(await driveStore.journalRows("web"), [], "keep mode has no drive");
+	await run("drive", async () => new Set([R(2)]));
+	assert.deepEqual((await driveStore.journalRows("web")).map((r) => [r.would, r.reason]), [[R(1), "next-in-now"]], "#2, now first, is being worked; #1 is next");
+	await run("drive", async () => { throw new Error("down"); });
+	assert.deepEqual((await driveStore.journalRows("web"))[0].reason, "queue-unread");
+});

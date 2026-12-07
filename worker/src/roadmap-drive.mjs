@@ -1,0 +1,123 @@
+/**
+ * A roadmap's drive (issue #1254): starting the runs of the items in Now. Shadow first: each update a project keeps in
+ * drive mode journals what drive WOULD start (`driveCandidate`), and each run a person starts with the project's drive
+ * trigger is compared with the journal's last word before it (`compareStart`). The record, ten starts of which at least
+ * nine match (`DRIVE_BAR`), is what a person reads before real starts are switched on; nothing here starts a run.
+ *
+ * THE DRIVE TRIGGER is a label trigger of the reviewed triggers file that opts in with `run.roadmapDrive: { project }`
+ * (`INT-TRIGGERS-FILE-CONTRACT`): drive starts the job that trigger's label would start on the item, and nothing else.
+ *
+ * WHAT DRIVE WOULD START: the first issue in Now, in its order, that nothing works on (no queued or running job for it,
+ * no open pull request that closes it), in a repository a drive trigger serves, while Now holds fewer items being worked
+ * than the project's Now limit. A pull request, a closed item and one the last read did not see are never started.
+ *
+ * Keys, per project `<p>`: `roadmap:<p>:drive` (the journal, the newest `DRIVE_JOURNAL_MAX` rows, `{ at, jobId, roadmap,
+ * would, reason }`) and `roadmap:<p>:drive:compared` (the comparisons, the newest `DRIVE_COMPARED_MAX`, `{ at, jobId,
+ * started, would, same }`). References, ids, times and closed words only.
+ */
+import * as nodeFs from "node:fs";
+import { parseTriggers } from "./triggers.mjs";
+
+export const DRIVE_JOURNAL_MAX = 200;
+export const DRIVE_COMPARED_MAX = 50;
+/** The shadow record a person reads before real starts: of the last ten compared starts, nine matched. */
+export const DRIVE_BAR = Object.freeze({ compared: 10, same: 9 });
+export const DRIVE_REASONS = Object.freeze(["next-in-now", "now-empty", "now-full", "nothing-to-start", "no-trigger", "queue-unread"]);
+export const driveKeys = (p) => ({ journal: `roadmap:${p}:drive`, compared: `roadmap:${p}:drive:compared` });
+
+/** The label triggers of `triggers` (a parsed file) that opt in to `project`'s drive: `[{ index, trigger }]`. */
+export function driveTriggersOf(triggers, project) {
+	return (Array.isArray(triggers) ? triggers : []).map((trigger, index) => ({ index, trigger })).filter(({ trigger }) => trigger?.on?.type === "label" && trigger?.run?.roadmapDrive?.project === project);
+}
+
+/** A reader of the live triggers file's drive triggers, read on each call as the pickup's flags are: `(project) => [...]`. */
+export function makeDriveTriggers({ triggersPath, fs = nodeFs }) {
+	return function driveTriggers(project) {
+		if (typeof triggersPath !== "string" || triggersPath === "") return [];
+		try {
+			return driveTriggersOf(parseTriggers(fs.readFileSync(triggersPath, "utf8"), triggersPath), project);
+		} catch {
+			return [];
+		}
+	};
+}
+
+/** The project's members a drive trigger serves: its forge's members, narrowed to its `run.repository` where it has one. */
+export function servedMembersOf(drives, members) {
+	const served = new Set();
+	for (const { trigger } of drives) {
+		for (const m of Array.isArray(members) ? members : []) {
+			const label = typeof m === "string" ? m : m?.label;
+			if (typeof label !== "string" || !label.startsWith(`${trigger.run.kind}:`)) continue;
+			if (typeof trigger.run.repository === "string" && label !== `${trigger.run.kind}:${trigger.run.repository}`) continue;
+			served.add(label);
+		}
+	}
+	return served;
+}
+
+/** The reference of the issue a forge job is for, as the roadmap spells it, or null (a pull request, or none). */
+export function jobIssueRefOf(data) {
+	const n = data?.target?.number;
+	if (data?.target?.type !== "issue" || !Number.isSafeInteger(n) || n <= 0) return null;
+	if (data.kind === "azure") return typeof data.azure?.project === "string" ? `azure:${data.azure.project}#${n}` : null;
+	return ["github", "gitlab", "forgejo"].includes(data.kind) && typeof data.repo === "string" ? `${data.kind}:${data.repo}#${n}` : null;
+}
+
+/**
+ * What drive would start: `{ would, reason }`. `roadmap` the roadmap in force, `facts` the last read's (`member`,
+ * `kind`, `closes` per item), `busy` the references with a queued or running job, `nowLimit` the project's,
+ * `servedMembers` the members a drive trigger serves.
+ */
+export function driveCandidate({ roadmap, facts, busy = new Set(), nowLimit = null, servedMembers = new Set() }) {
+	const now = Array.isArray(roadmap?.lanes?.now) ? roadmap.lanes.now : [];
+	if (servedMembers.size === 0) return { would: null, reason: "no-trigger" };
+	if (now.length === 0) return { would: null, reason: "now-empty" };
+	const items = Array.isArray(facts?.items) ? facts.items : [];
+	const factOf = new Map(items.map((i) => [i.ref, i]));
+	const openPull = new Set(items.filter((i) => i.kind === "pr").flatMap((i) => (Array.isArray(i.closes) ? i.closes : [])));
+	const worked = (ref) => busy.has(ref) || openPull.has(ref);
+	if (Number.isSafeInteger(nowLimit) && now.filter(worked).length >= nowLimit) return { would: null, reason: "now-full" };
+	for (const ref of now) {
+		const fact = factOf.get(ref);
+		if (!fact || fact.kind !== "issue" || worked(ref) || !servedMembers.has(fact.member)) continue;
+		return { would: ref, reason: "next-in-now" };
+	}
+	return { would: null, reason: "nothing-to-start" };
+}
+
+/** A person's start compared with what drive would have started just before it: `{ started, would, same }`. */
+export function compareStart(journal, started, startedAt) {
+	const before = (Array.isArray(journal) ? journal : []).find((row) => Date.parse(row?.at ?? "") <= startedAt) ?? null;
+	const would = typeof before?.would === "string" ? before.would : null;
+	return { started, would, same: would !== null && would === started };
+}
+
+/** The shadow record: of the last ten comparisons (newest first), how many matched, and whether the bar is met. */
+export function shadowBar(compared) {
+	const last = (Array.isArray(compared) ? compared : []).slice(0, DRIVE_BAR.compared);
+	const same = last.filter((c) => c?.same === true).length;
+	return { compared: last.length, same, met: last.length >= DRIVE_BAR.compared && same >= DRIVE_BAR.same };
+}
+
+/** The drive journal and comparisons over one Valkey client (`lpush`, `ltrim`, `lrange`). */
+export function makeDriveStore({ redis }) {
+	const parse = (text) => {
+		try {
+			return JSON.parse(text);
+		} catch {
+			return null;
+		}
+	};
+	const push = async (key, row, max) => {
+		await redis.lpush(key, JSON.stringify(row));
+		await redis.ltrim(key, 0, max - 1);
+	};
+	const rows = async (key, count) => ((await redis.lrange(key, 0, count - 1)) ?? []).map(parse).filter((r) => r && typeof r === "object");
+	return {
+		journal: (p, row) => push(driveKeys(p).journal, row, DRIVE_JOURNAL_MAX),
+		journalRows: (p, count = 20) => rows(driveKeys(p).journal, count),
+		compare: (p, row) => push(driveKeys(p).compared, row, DRIVE_COMPARED_MAX),
+		comparedRows: (p, count = DRIVE_BAR.compared) => rows(driveKeys(p).compared, count),
+	};
+}

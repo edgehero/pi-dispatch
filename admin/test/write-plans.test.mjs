@@ -671,8 +671,6 @@ test("every refusal sentence in write-plans.mjs is asserted word for word, and a
       ["tool-proof fallback list", plans.wideningFieldRefusal({ fallbackModels: [] }, "dispatch_trigger_edit"), "dispatch_trigger_edit cannot set run.fallbackModels (sent as fallbackModels): a trigger's fallback-model list is set by a person on that trigger's page or by hand in the triggers file, never by a tool."],
       ["tool-proof exclusions", plans.wideningFieldRefusal({ excludeTools: ["bash"] }, "dispatch_trigger_edit"), "dispatch_trigger_edit cannot set run.excludeTools (sent as excludeTools): a trigger's list of removed tools is set by a person on that trigger's page or by hand in the triggers file, never by a tool."],
       ["tool-proof packages", plans.wideningFieldRefusal({ run: { packages: false } }, "dispatch_trigger_edit"), "dispatch_trigger_edit cannot set run.packages (sent as run.packages): a trigger's staged-package switch is set by a person on that trigger's page or by hand in the triggers file, never by a tool."],
-      // Issue #1254: drive is refused until its own part, from the console's roadmap settings.
-      ["roadmap drive refused", plans.planRoadmapSettings({ params: { id: "shop", mode: "drive" }, paths: alloc, env: {} }).refusal, "drive starts runs for the items in Now, and opens after its shadow record shows it would start what people start (a later part of #1254); choose off, advise or keep. Nothing was changed"],
       ["memory size", thrown(() => plans.sizeFieldsOf({ memory: "12q" })), { prefix: "memory: " }],
       ["cpus size", thrown(() => plans.sizeFieldsOf({ cpus: "lots" })), { prefix: "cpus: " }],
     ];

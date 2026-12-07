@@ -1202,8 +1202,6 @@ export function planRoadmapSettings({ params, paths, env, fs = nodeFs }) {
   const at = projectAt(paths, params.id, fs);
   if (at.refusal) return { refusal: at.refusal };
   const cur = at.cur;
-  // A project already in drive (set by hand) keeps it; only choosing drive here is refused.
-  if (params.mode === "drive" && at.cur.roadmap?.mode !== "drive") return { refusal: "drive starts runs for the items in Now, and opens after its shadow record shows it would start what people start (a later part of #1254); choose off, advise or keep. Nothing was changed" };
   const before = cur.roadmap ?? null;
   const next = { ...(before ?? ROADMAP_DEFAULTS) };
   for (const key of ["mode", "goals", "nowLimit", "movesPerUpdate", "hour", "alone"]) if (params[key] !== undefined) next[key] = params[key];
@@ -1215,7 +1213,7 @@ export function planRoadmapSettings({ params, paths, env, fs = nodeFs }) {
   const after = judged.planned.projects.find((p) => p.id === cur.id).roadmap;
   const lines = [];
   const was = before ?? null;
-  if ((was?.mode ?? "none") !== after.mode) lines.push(`mode ${was?.mode ?? "(no roadmap)"} to ${after.mode}${after.mode === "keep" ? ": updates apply within what the flow may change alone, and the rest waits for you" : after.mode === "advise" ? ": each update waits for you to apply it" : after.mode === "off" ? ": no update is judged or kept" : ""}`);
+  if ((was?.mode ?? "none") !== after.mode) lines.push(`mode ${was?.mode ?? "(no roadmap)"} to ${after.mode}${after.mode === "keep" ? ": updates apply within what the flow may change alone, and the rest waits for you" : after.mode === "advise" ? ": each update waits for you to apply it" : after.mode === "off" ? ": no update is judged or kept" : ": as keep, and drive records what it would start (its shadow); it starts nothing until a person switches its real starts on"}`);
   if ((was?.goals ?? null) !== (after.goals ?? null)) lines.push(after.goals === null ? "goals cleared" : "goals changed (yours: the flow steers by them and may only propose a change)");
   for (const key of ["nowLimit", "movesPerUpdate", "hour"]) if ((was?.[key] ?? null) !== (after[key] ?? null)) lines.push(`${key} ${was?.[key] ?? "(default)"} to ${after[key] ?? "(none)"}`);
   const wasAlone = new Set(was?.alone ?? ROADMAP_SETTING_ALONE);

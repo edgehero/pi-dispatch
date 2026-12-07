@@ -50,8 +50,13 @@
     {
       "el": "p-roadmap-drive",
       "kind": "panel",
-      "status": "illustrative",
-      "reason": "drive comes with a later part of #1254, after its shadow record"
+      "status": "new",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapDrive",
+      "golden": [
+        "panels/roadmap-drive-shadow.operator"
+      ],
+      "shows": "in shadow",
+      "reason": "drive's shadow: what it would start and how its choices compared with people's starts; its real starts come with its next part"
     },
     {
       "el": "Waiting for you: roadmap changes the flow may not make alone, as requests on Parked",

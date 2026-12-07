@@ -52,8 +52,8 @@ a folder (`kind: "local"`), never beside `run.command` or `run.portfolio`.
 - **keep**: what is inside `alone` and `movesPerUpdate` applies; moves past the limit are clamped. A move into or out
   of Now, a drop to Not planned, and new goals are requests for you. A new issue joins Later on its own only when
   `add-later` is in `alone`; otherwise it waits on no lane until you place it.
-- **drive**: keeps the roadmap as keep does. Starting runs from Now comes in a later release; until then it starts
-  nothing.
+- **drive**: keeps the roadmap as keep does, and records what it would start (its shadow, below). It starts nothing
+  until its real starts are switched on, which comes in a later release.
 
 A pinned item never moves, whatever the mode.
 
@@ -112,6 +112,22 @@ Each project has one, at `/projects/<id>/roadmap` (Projects, then the project, t
 
 Viewers see references, lanes, pins and pi-dispatch's facts; the flow's reasons and the goals are shown to operators.
 Every change goes through a preview and a confirm, is audited, and is a person's alone: an agent's token is refused.
+
+### Drive's shadow
+
+Drive will start the runs of the items in Now. Before it may, it keeps a record you can read:
+
+1. Name the trigger drive may start: a label trigger on the project's forge, with `"roadmapDrive": { "project": "<id>" }`
+   in its `run`. Drive will start exactly the job that label would. A merge grant cannot sit beside it.
+2. Set the project's mode to drive.
+3. After each update, drive notes what it would start: the first issue in Now that nothing works on (no queued or
+   running job, no open pull request that closes it), in a repository the trigger serves, while Now holds fewer items
+   being worked than its limit.
+4. Each time a person starts that trigger's job on an issue (by applying its label), the start is compared with what
+   drive would have started just before it.
+
+The Roadmap tab's Drive card shows the last choice and the record. Real starts open at nine matching starts of the last
+ten, and only once a person switches them on.
 
 ### The pinned issue
 

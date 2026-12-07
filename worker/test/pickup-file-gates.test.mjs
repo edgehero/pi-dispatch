@@ -466,6 +466,7 @@ const FILE_READERS = {
 	makeCheckWaitSkew: { gate: "skew", call: ["processor.mjs", "checkWaitSkew(job)"] },
 	makeCheckPortfolioFlag: { after: "checkPortfolioFlag(job)" },
 	makeCheckRoadmapFlag: { after: "checkRoadmapFlag(job)" },
+	makeDriveTriggers: { not: "a roadmap's drive trigger (issue #1254), read for its shadow's journal and comparisons only: nothing it reads starts, holds or changes a job in line" },
 	makeCheckForkPolicy: { after: "checkForkPolicy(job)" },
 	makeFindSecretBundle: { after: ".then(() => findSecretBundle(job" },
 	makeReadModelRoles: { not: "the file's modelRoles block, never a trigger entry: no trigger edit moves what it answers" },

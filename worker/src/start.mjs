@@ -23,6 +23,7 @@ import { dollarWindowCaps, meteredMicros } from "./dollar-budget.mjs";
 import { lifecycleFollows, lifecycleJobFields, lifecycleRemovalLines, makeLifecycleFeed, makeLifecycleFeedReaper } from "./lifecycle-feed.mjs";
 import { enqueueAnswerDraftJob, enqueueTriggerRunReporting } from "./queue.mjs";
 import { ROADMAP_TICK_MS, makeRoadmapCadence } from "./roadmap-cadence.mjs";
+import { compareStart, jobIssueRefOf, makeDriveStore, makeDriveTriggers } from "./roadmap-drive.mjs";
 import { SCHEDULER_JOB_PREFIX, cronRunPrefixes } from "./bullmq-internals.mjs";
 import { makeWatchRuntime } from "./watch-runtime.mjs";
 import { makeWatchDrainer } from "./watch-drainer.mjs";
@@ -2311,6 +2312,9 @@ export async function startWorker(
 	// Issue #1254: the roadmap's cadence (`roadmap-cadence.mjs`), built with the roadmap store below; a run record that
 	// ends a project's run failed or parked makes its roadmap due 15 minutes later.
 	let roadmapCadence = null;
+	// Issue #1254, drive's shadow: a person's start with a project's drive trigger, compared with what drive would have
+	// started just before it (roadmap-drive.mjs), built with the roadmap store below.
+	let noteDriveStart = null;
 	const recordRun = ({ job, result, error, startedAt, endedAt, project, size = null, capacity = null, earlier = null, maxTurns = null, limits = null }) => {
 		// The project (issue #499) was resolved at the pickup gate and rides here as `project` (an id or null), so a live
 		// edit of projects.json mid-run cannot make the record disagree with what the job was counted against. A record
@@ -2339,6 +2343,7 @@ export async function startWorker(
 			// rounded up as the dollar windows settle it (`meteredMicros`), and what the windows were charged at its settle
 			// (`dollars.settledMicros`, which a floor can make more than the metered cost), each null when the record has none.
 			if (!retrying) {
+				if (projectId && noteDriveStart && isForgeKind(job?.data?.kind)) void noteDriveStart(job, projectId);
 				// A roadmap job's own end is never an event of its roadmap: it would make every update the cause of the next.
 				if (projectId && roadmapCadence && job?.data?.roadmap === undefined && (record.outcome === "failed" || RUNNER_COMPLETED_REASONS.has(record.reason))) void roadmapCadence.noteEvent(projectId, record.outcome === "failed" ? "run-failed" : "run-parked");
 				lifecycleFeed.write("ended", { jobId: record.jobId, outcome: record.outcome, reason: record.reason, budgetReservedMicros: record.dollars?.reservedMicros ?? null, costMicros: meteredMicros(record.tokens?.cost), settledMicros: record.dollars?.settledMicros ?? null, ...lifecycleJobFields(job?.data) });
@@ -2690,7 +2695,30 @@ export async function startWorker(
 	const roadmapReaderFor = (kind) => (kind === "github" || config[kind] ? async (repo, options) => ROADMAP_READERS[kind]({ request: await forgeRoadmapRequest(kind, repo) })(repo, options) : null);
 	const readRoadmapItemsNow = (members) => readRoadmapItems({ members, readerFor: roadmapReaderFor });
 	const roadmapSnapshot = makeRoadmapSnapshot({ projects: () => projects.current, store: roadmapStore, readItems: readRoadmapItemsNow, log });
-	const collectRoadmap = makeCollectRoadmap({ store: roadmapStore, projects: () => projects.current, readItems: readRoadmapItemsNow, checkRoadmapFlag, log });
+	const driveStore = makeDriveStore({ redis });
+	const driveTriggers = makeDriveTriggers({ triggersPath: onceTriggersFile });
+	// The issues a queued or running job is for, on this host's queues: drive never starts what is already being worked.
+	const busyRefs = async () => {
+		const queues = cronQueue === runtimeQueue ? [runtimeQueue] : [runtimeQueue, cronQueue];
+		const lists = await Promise.all(queues.flatMap((q) => [q.getJobs(["active", "waiting", "prioritized", "paused"], 0, 999), q.getJobs(["delayed"], 0, 999)]));
+		return new Set(lists.flat().map((job) => jobIssueRefOf(job?.data)).filter(Boolean));
+	};
+	const collectRoadmap = makeCollectRoadmap({ store: roadmapStore, projects: () => projects.current, readItems: readRoadmapItemsNow, checkRoadmapFlag, driveStore, driveTriggers, busyRefs, log });
+	noteDriveStart = async (job, project) => {
+		try {
+			const entry = (projects.current ?? []).find((p) => p.id === project);
+			const index = job.data?.trigger?.matched?.index;
+			const started = jobIssueRefOf(job.data);
+			if (entry?.roadmap?.mode !== "drive" || started === null || !Number.isSafeInteger(index) || job.data?.startedBy === "roadmap-drive") return;
+			if (!driveTriggers(project).some((d) => d.index === index)) return;
+			const startedAt = Number.isFinite(job.timestamp) ? job.timestamp : now();
+			const compared = await driveStore.comparedRows(project, 50);
+			if (compared.some((c) => c.jobId === job.id)) return;
+			await driveStore.compare(project, { at: new Date(now()).toISOString(), jobId: job.id, ...compareStart(await driveStore.journalRows(project, 50), started, startedAt) });
+		} catch (error) {
+			log("roadmap_drive_uncompared", { project, code: typeof error?.code === "string" ? error.code : "error" });
+		}
+	};
 	// Issue #1254: daily at a project's hour and 15 minutes after an event, each due fired through the project's roadmap
 	// trigger on the queue its schedule is installed on, by the host that serves it.
 	// A run of the trigger already queued, running or deferred answers a due, so the due waits for it (never the
