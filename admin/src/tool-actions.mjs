@@ -36,7 +36,7 @@ export const TOOL_ACTIONS = Object.freeze({
   dispatch_artifact_pin: "artifact-pin", dispatch_artifact_unpin: "artifact-unpin",
   dispatch_merge_stop: "merge-gate-stop",
   // Issue #1254: a roadmap item moved, pinned or unpinned, and what waits applied or kept as is, by an agent at once.
-  dispatch_roadmap_move: "roadmap-move", dispatch_roadmap_pin: "roadmap-pin", dispatch_roadmap_unpin: "roadmap-unpin", dispatch_roadmap_apply: "roadmap-apply", dispatch_roadmap_dismiss: "roadmap-dismiss", dispatch_roadmap_view: "roadmap-view", dispatch_roadmap_drive_off: "roadmap-drive-off", dispatch_roadmap_drive_stop: "roadmap-drive-stop",
+  dispatch_roadmap_move: "roadmap-move", dispatch_roadmap_pin: "roadmap-pin", dispatch_roadmap_unpin: "roadmap-unpin", dispatch_roadmap_apply: "roadmap-apply", dispatch_roadmap_dismiss: "roadmap-dismiss", dispatch_roadmap_view: "roadmap-view", dispatch_roadmap_drive_on: "roadmap-drive-on", dispatch_roadmap_drive_off: "roadmap-drive-off", dispatch_roadmap_drive_stop: "roadmap-drive-stop",
 });
 
 /**

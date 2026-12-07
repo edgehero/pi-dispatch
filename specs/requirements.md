@@ -11328,7 +11328,9 @@ since every value in it is the console's and the person's.
   (the roadmap elsewhere, AMENDED 2026-12-07): Now on a project's Overview, on Projects and on Home, the goals on a
   project's Overview, and the fleet chat reading a roadmap and proposing a move or a pin, which the person confirms.
   LANDED (edits by jobs and residents, AMENDED 2026-12-07): any job of a project and its residents may change its
-  roadmap, Now included, judged as a person's move is; drive starts only what a person put in Now or pinned there.
+  roadmap, Now included, judged as a person's move is. LANDED (residents and jobs count, AMENDED 2026-12-08): what a job
+  or a resident of the project puts in Now counts for drive, and they drop and restore items, pin and unpin them, and
+  switch drive's real starts on (at the shadow bar, in drive mode) or off; anyone switches real starts on at the bar.
   LANDED (agents edit, AMENDED 2026-12-08): an operator's agent (an agent token, the fleet chat among them) moves, pins,
   unpins, applies and keeps as is as a person does, at once, and what it puts in Now counts for drive. LANDED (what
   holds an item, and the Gantt, AMENDED 2026-12-08): each item says whether it is being worked, parked (on a question or
@@ -11392,6 +11394,13 @@ since every value in it is the console's and the person's.
   Now, a person's there) and its claim all hold again; the start is in the audit file before the job is queued; the job
   and its run record say drive started it, the item gets a note, and a job drive queued is refused at pickup once drive
   may no longer start it.
+- **Acceptance (residents and jobs count, AMENDED 2026-12-08)**: a job of a project with its roadmap in keep or drive mode
+  is offered tools that move an item to Now, Next, Later or Not planned (a drop, with a one-line reason; a move out of
+  Not planned restores it), pin or unpin an item, and switch drive's real starts on or off, all applied when the job
+  completes; a resident asks the same through its file; a pin is set where its item is; drive's switch on applies only
+  in drive mode with the shadow record at its bar, and off always; each is audited with its writer; drive starts an item
+  a job, a resident, an agent or a person put in Now, and passes over one only the flow's own update put there; an
+  operator's agent switches real starts on at the bar from the console or the fleet chat; only a person resumes drive.
 - **Acceptance (edits by jobs and residents)**: a forge job whose repository is a member of a project with its roadmap
   in keep or drive mode is offered a tool that moves an item to Now, Next or Later, applied when the job completes; a
   resident of the project asks the same through a file and reads the answer and the lanes back; each move is refused
@@ -11425,6 +11434,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-08 (#1254, residents and jobs count) | **`REQ-ROADMAPS` AMENDED**: Status and NEW "Acceptance (residents and jobs count)": the owner's decisions of 8 Dec (on PR #1280): a job's and a resident's item in Now counts for drive, they drop (with a one-line reason) and restore, pin and unpin, and switch drive's real starts on at its bar or off; `roadmap-drive-on` is any operator's or agent's at the bar. "Acceptance (edits by jobs and residents)" CORRECTED where it said a dropped item stays dropped and drive starts only a person's. |
 | 2026-12-08 (#1254, what holds an item, and the Gantt) | **`REQ-ROADMAPS` AMENDED**: Status and NEW "Acceptance (what holds an item, and the Gantt)": each item's state (being worked, parked on a question or an approval, held) and dependencies on the lanes and a project's Overview; every item a bar on the Timeline, forecast or estimated, with arrows; and the fleet's timeline, `/projects/timeline`. |
 | 2026-12-08 (#1254, agents edit) | **`REQ-ROADMAPS` AMENDED**: Status and NEW "Acceptance (agents edit)": the owner's decision of 8 Dec, an operator's agent edits a roadmap as a person does, Now included, and what it puts in Now counts for drive; the move, pin, unpin, apply and dismiss actions are `unattended`, with fleet chat tools for each. |
 | 2026-12-07 (#1254, drive's real starts) | **`REQ-ROADMAPS` AMENDED**: Status (drive's real starts landed with `CONST-TRIGGER-AUTHOR-GATE`'s roadmap drive exception), NEW "Acceptance (drive's real starts)". The destructive actions' list gains `roadmap-drive-on` and `roadmap-drive-resume`. |

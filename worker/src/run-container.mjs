@@ -354,7 +354,7 @@ export function makeRunContainer({
 		// for a watched job as for an armed one; on a copying venue it is the stderr records (`stdioArmed`).
 		const activityWanted = activityWatch !== null && typeof activityWatch === "object" && Number.isSafeInteger(activityWatch.idleMs) && activityWatch.idleMs > 0;
 		const activityByFile = activityWanted && !stdioArmed && transcript !== "stdio" && layout === "mounts";
-		// Issue #1254: a job the processor armed to move its project's roadmap items is offered `roadmap_move` only where
+		// Issue #1254: a job the processor armed to move its project's roadmap items is offered the roadmap tools only where
 		// its calls can be read: the stdio transcript on a copying venue, or a host file on a binding one (staged here, as
 		// for steering). Anywhere else the tool is never offered, so no agent is told its moves apply when none would.
 		let roadmapEditOn = job?.roadmapEdit === true && liveReadable && (stdioArmed || (liveSkipped === null && transcript !== "stdio" && layout === "mounts"));
@@ -622,7 +622,7 @@ export function makeRunContainer({
 			// Issue #644: whether the runner offers `report_progress`, off `job` like awaitInput (env-allowlist.mjs maps it to
 			// PI_REPORT_PROGRESS=1). The worker reads the phases it reports only for the same job (`job.progress` below).
 			reportProgress: job.progress === true ? true : undefined,
-			// Issue #1254: whether the runner offers `roadmap_move`, the processor's decision on `job` (`roadmapEdit`).
+			// Issue #1254: whether the runner offers the roadmap tools, the processor's decision on `job` (`roadmapEdit`).
 			roadmapEdit: roadmapEditOn ? true : undefined,
 			// Issue #645, durable runs: off the call bag, NOT off `job`. Whether this attempt keeps checkpoints and whether it
 			// is the continuation of a lost one are the processor's decisions, made against the checkpoint store and the
@@ -1377,7 +1377,7 @@ export function makeRunContainer({
 					progress = null;
 				}
 				const ranProgress = progress !== null && typeof progress === "object" ? { progress } : {};
-				// Issue #1254: the moves the job asked with `roadmap_move`, read once the final lines were; the processor applies
+				// Issue #1254: what the job asked with the roadmap tools, read once the final lines were; the processor applies
 				// them on a completed exit alone. Absent for every other job, so its result is the object it always was.
 				let movesAsked = null;
 				try {

@@ -150,33 +150,43 @@ arrows across projects.
 - The fleet chat reads a roadmap and says what is next (`dispatch_roadmap`). It edits the roadmap as you do, at once:
   it moves items (Now included), pins and unpins them, and applies or keeps as is what waits (`dispatch_roadmap_move`,
   `dispatch_roadmap_pin`, `dispatch_roadmap_unpin`, `dispatch_roadmap_apply`, `dispatch_roadmap_dismiss`). Any agent
-  token can do the same. What an agent puts in Now counts as yours for drive, and the tab marks it ("put here by an
-  agent"). It reads references, never the flow's reasons or your goals, and it cannot change the settings, start an
-  update or switch drive's real starts on.
+  token can do the same. What an agent puts in Now counts for drive, and the tab marks it ("put here by an agent").
+  It may also switch drive's real starts on (`dispatch_roadmap_drive_on`) under the same bar as you, or off. It reads
+  references, never the flow's reasons or your goals, and it cannot change the settings, start an update or resume
+  drive.
 
-### Jobs and residents change it too
+### Jobs and residents run the board too
 
-Any job of the project and any resident of it may change the roadmap, Now included. Nothing to switch on: a roadmap in
-keep or drive mode takes their moves; one in advise mode takes only yours.
+Any job of the project and any resident of it may manage the board: move items (Now included), drop them into Not
+planned and bring them back, pin and unpin them, and switch drive's real starts on or off. Nothing to switch on: a
+roadmap in keep or drive mode takes their changes; one in advise mode takes only yours.
 
-- **A job.** A job on one of the project's repositories (GitHub, GitLab, Forgejo or Azure DevOps) gets a
-  `roadmap_move` tool and `/job/roadmap-lanes.json`, which says where the roadmap stands. It names an item (`#12` for
-  its own repository, or the full reference) and a lane, Now, Next or Later. Its moves apply when the job completes;
-  a job that fails or is stopped changes nothing.
+- **A job.** A job on one of the project's repositories (GitHub, GitLab, Forgejo or Azure DevOps) gets three tools and
+  `/job/roadmap-lanes.json`, which says where the roadmap stands (its lanes, pins, limits, mode and drive's state):
+  - `roadmap_move` names an item (`#12` for its own repository, or the full reference) and a lane, Now, Next, Later or
+    notPlanned (a drop, with a one-line `why`); moving a dropped item to another lane brings it back;
+  - `roadmap_pin` pins an item where it is, or takes its pin off;
+  - `roadmap_drive` switches drive's real starts on or off.
+
+  What it asks applies when the job completes, at most 10 calls a run; a job that fails or is stopped changes nothing.
 - **A resident.** A resident whose entry names the project (`"project"`) and keeps pages writes
-  `/pages/roadmap.json`: `{"version": 1, "moves": [{"item": "github:acme/web#12", "lane": "now"}]}`. The worker
-  applies it within a minute, each time the file changes, and writes `/inbox/roadmap.json` back with where the roadmap
-  stands and what became of each move.
+  `/pages/roadmap.json`: `{"version": 1, "moves": [{"item": "github:acme/web#12", "lane": "now"}, {"item":
+  "github:acme/web#9", "pin": true}, {"drive": "on"}]}`. The worker applies it within a minute, each time the file
+  changes, and writes `/inbox/roadmap.json` back with where the roadmap stands and what became of each change.
 
-Their moves are judged as yours are, with less room:
+Their changes are judged as yours are, with less room:
 
-- only an open item of the project moves;
-- an item you pinned stays where you pinned it, and one you dropped stays dropped;
+- only an open item of the project moves or is pinned;
+- a pinned item stays where it is pinned until a pin is taken off (theirs or yours);
+- a drop says why in one line (without one it says who dropped it);
 - each job or file moves at most the project's moves per update, and Now never holds more than its limit;
+- drive's real starts switch on only in drive mode with the shadow record at its bar (nine of the last ten), as yours
+  do; off always applies;
 - a project takes at most 30 of these changes an hour.
 
-The Roadmap tab marks an item a job or a resident put into Now ("put here by a job"), and What changed names the job's
-run or the resident.
+What a job or a resident puts in Now counts for drive, as yours does. The Roadmap tab marks it ("put here by a job"),
+and What changed names the job's run or the resident; every pin and switch is in the roadmap's audit file with who
+made it.
 
 ### Drive's shadow
 
@@ -185,33 +195,36 @@ Drive will start the runs of the items in Now. Before it may, it keeps a record 
 1. Name the trigger drive may start: a label trigger on the project's forge, with `"roadmapDrive": { "project": "<id>" }`
    in its `run`. Drive will start exactly the job that label would, its merge permission and merge grant included.
 2. Set the project's mode to drive.
-3. After each update, drive notes what it would start: the first issue in Now that you put there (or pinned there)
+3. After each update, drive notes what it would start: the first issue in Now that you put there (or that is pinned there)
    and that nothing works on (no queued or running job, no question parked on it, no open pull request that closes
-   it), in a repository the trigger serves, while Now holds fewer items being worked than its limit. An item a job or
-   a resident put into Now waits until you pin it to Now.
+   it), in a repository the trigger serves, while Now holds fewer items being worked than its limit. "You" here is you,
+   an agent, a job of the project or one of its residents; an item only the flow's own update put into Now waits
+   until someone pins it to Now.
 4. Each time a person starts that trigger's job on an issue (by applying its label), the start is compared with what
    drive would have started just before it.
 
 The Roadmap tab's Drive card shows the last choice and the record. Real starts open at nine matching starts of the last
-ten, and only once a person switches them on (below). A start is compared with the last update's choice: when you move an item
+ten, and only once someone switches them on (below). A start is compared with the last update's choice: when you move an item
 into Now yourself, drive's choice follows at the next update. Replicas, a question's or an approval's follow-up run,
 and a recovery are not new starts and are not compared.
 
 ### Real starts
 
-Once the shadow record meets its bar (nine of the last ten), you may switch real starts on for the project: **Switch
-real starts on** on the Drive card. From then on, after each update, drive starts the item it would start, with the
+Once the shadow record meets its bar (nine of the last ten), real starts may be switched on for the project: **Switch
+real starts on** on the Drive card, an agent (`dispatch_roadmap_drive_on`), or a job or a resident of the project. From then on, after each update, drive starts the item it would start, with the
 drive trigger's job, exactly the job that trigger's label would start on that issue. Before each start it checks
 everything again: the mode is drive, real starts are on, nothing stopped drive, the queues are not paused, the trigger
-is still in the triggers file, and the issue is open, still in Now and put there (or pinned there) by a person.
+is still in the triggers file, and the issue is open and still in Now, put there by a person, an agent, a job or a
+resident (or pinned there).
 
 - Each item starts once per time it enters Now. A run that ends with the item still in Now is not started again; move
   it out and back, or start it with its label.
 - Every start is written to the roadmap's audit file before the job is queued, the issue gets a note that drive started
   the run, and the run's record says so.
 - **Switch real starts off** stops one project's starts. **Stop every project's drive** stops them all; an agent may
-  do either, the fleet chat included (`dispatch_roadmap_drive_off`, `dispatch_roadmap_drive_stop`). Only a person turns
-  real starts on or resumes drive, and setting the project's mode to anything but drive switches real starts off. A run drive queued that is
+  do either, the fleet chat included (`dispatch_roadmap_drive_off`, `dispatch_roadmap_drive_stop`), and a job or a
+  resident may switch its project's off. Only a person resumes drive, and setting the project's mode to anything but
+  drive switches real starts off. A run drive queued that is
   not running yet is refused when it is picked up (`roadmap-drive-off`) once drive may no longer start it.
 - Drive itself merges nothing. A run it starts is its label trigger's run, so if that trigger permits merging
   (`run.mayMerge`) or holds a merge grant, the run may merge exactly as a person's label run of it would, under the

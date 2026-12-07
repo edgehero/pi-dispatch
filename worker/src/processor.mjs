@@ -897,7 +897,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		collectRoadmap = async () => null,
 		// Issue #1254, edits by jobs: where the roadmap of a project whose jobs may change it stands (roadmap-edit.mjs
 		// `roadmapLanesOf`), as `({ project, own }) => lanes | null`, null where its roadmap is off or in advise mode, and
-		// the applier of the moves a completed job asked. Unwired, no job is offered roadmap_move.
+		// the applier of the moves a completed job asked. Unwired, no job is offered the roadmap tools.
 		roadmapEditOf = async () => null,
 		applyRoadmapEdit = async () => null,
 		// Issue #1254, drive's real starts: whether a job drive queued may still start, read fresh at pickup (its project's
@@ -2808,7 +2808,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// a refusal anywhere above never touches a dollar counter. The amount is the job's per-job cost cap, which the
 		// runner enforces before every call, so it bounds what the run can spend; the worker needs no prices.
 		let containerJob = job;
-		// Issue #1254: a forge job of a project whose roadmap its jobs may change is offered `roadmap_move` and told where
+		// Issue #1254: a forge job of a project whose roadmap its jobs may change is offered the roadmap tools and told where
 		// the roadmap stands (`/job/roadmap-lanes.json`); what it asks applies when it completes. Never a merge review, an
 		// answer draft or a watch decision, which decide one thing each. A read that fails arms nothing: the job runs.
 		let roadmapEditProject = null;

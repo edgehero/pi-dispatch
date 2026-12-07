@@ -7004,7 +7004,7 @@ test("issue #1254: the Roadmap tab's default view, set by a person or an operato
   assert.notEqual((await c.act("roadmap-view", { project: "web", view: "gantt" })).status, 200);
 });
 
-test("issue #1254: drive's real starts: a person switches them on once the shadow record meets its bar; anyone may switch them off or stop every project's drive; only a person resumes", async () => {
+test("issue #1254: drive's real starts: anyone (an agent too) switches them on once the shadow record meets its bar; anyone may switch them off or stop every project's drive; only a person resumes", async () => {
   const { paths } = deployment();
   const roadmap = { version: 1, project: "web", lanes: { now: [], next: [], later: [], notPlanned: [] }, why: {}, forecast: {}, dependsOn: {} };
   const compared = (same) => Array.from({ length: 10 }, (_, i) => ({ at: "t", jobId: `gh-${i}`, started: "github:acme/web#1", would: "github:acme/web#1", same: i < same }));
@@ -7013,8 +7013,17 @@ test("issue #1254: drive's real starts: a person switches them on once the shado
   writeFileSync(paths.projectsFile, JSON.stringify({ version: 2, projects: [{ id: "web", members: ["github:acme/web"], roadmap: { mode: "drive" } }] }));
   const c = await start({ paths, a: { roadmap: fake } });
   assert.match((await c.act("roadmap-drive-on", { project: "web" })).json().error, /shadow record is 8 of the last 10 starts; real starts open at 9 of 10/);
+  const agentCookie = await c.cookieFor(AGENT_TOKEN);
+  const below = await c.act("roadmap-drive-on", { project: "web" }, agentCookie);
+  assert.notEqual(below.status, 200, "an agent meets the same bar");
+  assert.equal(state.drive.real, null);
   state.drive.compared = compared(9);
-  assert.equal((await c.act("roadmap-drive-on", { project: "web" }, await c.cookieFor(AGENT_TOKEN))).status, 403, "only a person switches them on");
+  // The owner's decision, 8 Dec: agents, residents and jobs switch real starts on too, under the same bar.
+  const byAgent = await c.act("roadmap-drive-on", { project: "web" }, agentCookie);
+  assert.equal(byAgent.status, 200, byAgent.text);
+  assert.equal((await c.confirm("roadmap-drive-on", byAgent.json().ticket, agentCookie)).status, 200);
+  assert.equal(state.drive.real?.on, true);
+  state.drive.real = null;
   const on = await c.both("roadmap-drive-on", { project: "web" });
   assert.equal(on.confirm.status, 200, on.confirm.text);
   assert.equal(lastWrite(c).kind, "roadmap-drive-on");
@@ -7045,9 +7054,16 @@ test("issue #1254: drive's real starts: a person switches them on once the shado
   assert.equal(keep.confirm.status, 200, keep.confirm.text);
   assert.equal(state.drive.real, null, "off with drive mode");
   assert.match((await c.act("roadmap-drive-on", { project: "web" })).json().error, /not in drive mode/);
-  // The fleet chat's tools reach the switch: an agent switches real starts off and stops every project's drive.
-  state.drive.real = { on: true, by: "alice", at: "t" };
+  // The fleet chat's tools reach the switch: an agent switches real starts on (in drive mode, at the bar) and off, and
+  // stops every project's drive.
+  writeFileSync(paths.projectsFile, JSON.stringify({ version: 2, projects: [{ id: "web", members: ["github:acme/web"], roadmap: { mode: "drive" } }] }));
   const tool = { paths, env: {}, grantsEnv: {}, granted: true, audit: { append() {} }, actor: { name: "automation", role: "agent", session: null }, roadmap: fake, fleet: {} };
+  state.drive.compared = compared(8);
+  assert.notEqual((await executeToolAction("dispatch_roadmap_drive_on", { project: "web" }, {}, tool).catch((err) => ({ applied: false, err }))).applied, true, "below its bar, a tool switches nothing on");
+  assert.equal(state.drive.real, null);
+  state.drive.compared = compared(10);
+  assert.equal((await executeToolAction("dispatch_roadmap_drive_on", { project: "web" }, {}, tool)).applied, true);
+  assert.equal(state.drive.real?.on, true);
   assert.equal((await executeToolAction("dispatch_roadmap_drive_off", { project: "web" }, {}, tool)).applied, true);
   assert.equal(state.drive.real, null);
   assert.equal((await executeToolAction("dispatch_roadmap_drive_stop", { project: "web" }, {}, tool)).applied, true);

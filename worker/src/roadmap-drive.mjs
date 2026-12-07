@@ -7,11 +7,12 @@
  * THE DRIVE TRIGGER is a label trigger of the reviewed triggers file that opts in with `run.roadmapDrive: { project }`
  * (`INT-TRIGGERS-FILE-CONTRACT`): drive starts the job that trigger's label would start on the item, and nothing else.
  *
- * WHAT DRIVE WOULD START: the first issue in Now, in its order, that a person put there or pinned there, that nothing
+ * WHAT DRIVE WOULD START: the first issue in Now, in its order, that a person, an agent, a job or a resident put there
+ * (or that is pinned there), that nothing
  * works on (no queued or running job for it, no question parked on it, no open pull request that closes it), in a
  * repository a drive trigger serves, while Now holds fewer items being worked than the project's Now limit. A pull
- * request, a closed item, one the last read did not see, and one a job, a resident or the flow put into Now (roadmap-
- * edit.mjs) are never started.
+ * request, a closed item, one the last read did not see, and one only the flow's own update put into Now are never
+ * started (the owner's decision of 8 Dec: what residents and jobs put in Now counts, roadmap-edit.mjs).
  *
  * Keys, per project `<p>`: `roadmap:<p>:drive` (the journal, the newest `DRIVE_JOURNAL_MAX` rows, `{ at, jobId, roadmap,
  * would, reason }`) and `roadmap:<p>:drive:compared` (the comparisons, the newest `DRIVE_COMPARED_MAX`, `{ at, jobId,
@@ -92,8 +93,8 @@ export function jobIssueRefOf(data) {
 /**
  * What drive would start: `{ would, reason }`. `roadmap` the roadmap in force, `facts` the last read's (`member`,
  * `kind`, `closes` per item), `busy` the references with a queued or running job, `nowLimit` the project's,
- * `servedMembers` the members a drive trigger serves, `persons` the items of Now a person put or pinned there
- * (roadmap-store.mjs `personsNow`; null counts every item a person's, as a roadmap kept before edits was).
+ * `servedMembers` the members a drive trigger serves, `persons` the items of Now someone's say-so put or pinned there
+ * (roadmap-store.mjs `personsNow`; null counts every item, as a roadmap kept before edits was).
  */
 export function driveCandidate({ roadmap, facts, busy = new Set(), nowLimit = null, servedMembers = new Set(), persons = null }) {
 	const now = Array.isArray(roadmap?.lanes?.now) ? roadmap.lanes.now : [];

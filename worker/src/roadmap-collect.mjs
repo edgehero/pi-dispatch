@@ -117,7 +117,7 @@ export function makeCollectRoadmap({ store, projects = () => [], readItems, chec
 			try {
 				const drives = driveTriggers(p);
 				const busy = await Promise.resolve(busyRefs(p)).catch(() => null);
-				// What a person put in Now or pinned there, off the record just kept: an item a job or a resident put there waits.
+				// What someone's say-so put in Now or pinned there, off the record just kept: an item only the flow put there waits.
 				const [record, pins] = await Promise.all([store.current(p), store.pins(p)]);
 				const said = busy === null ? { would: null, reason: "queue-unread" } : driveCandidate({ roadmap, facts: read, busy, nowLimit: settings.nowLimit, servedMembers: servedMembersOf(drives, entry.members), persons: personsNow(record, pins ?? {}) });
 				// Drive's real starts (roadmap-drive-start.mjs): a claim whose item left Now goes, then the item drive would

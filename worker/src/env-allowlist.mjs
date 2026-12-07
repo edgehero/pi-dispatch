@@ -707,7 +707,8 @@ export function buildContainerEnvAndSource({ mainCredential = null, secondaryCre
 		// PI_AWAIT_INPUT's rule.
 		PI_REPORT_PROGRESS: reportProgress === true ? "1" : undefined,
 		// Issue #1254: the processor's decision that this job is of a project whose roadmap jobs may change: "1" offers it the
-		// roadmap_move tool. Absent means not armed. An older runner ignores it, and the job simply asks no moves.
+		// roadmap tools (roadmap_move, roadmap_pin, roadmap_drive). Absent means not armed. An older runner ignores it, and the
+		// job simply asks nothing; a runner of before 8 Dec offers roadmap_move alone.
 		PI_ROADMAP_EDIT: roadmapEdit === true ? "1" : undefined,
 		// Issue #645, durable runs, two inputs the runner reads apart. PI_RECOVER: the trigger armed run.recover, so the
 		// runner keeps checkpoints a lost run can continue from. PI_RECOVERING: THIS container is that continuation, so

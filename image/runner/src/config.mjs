@@ -333,13 +333,13 @@ function parseReportProgress(env, name) {
 	throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer report_progress, or leave it unset)`);
 }
 
-// env-internal PI_ROADMAP_EDIT: the worker's own per-job input (issue #1254), "1" or absent: offer roadmap_move. Strict
+// env-internal PI_ROADMAP_EDIT: the worker's own per-job input (issue #1254), "1" or absent: offer the roadmap tools (roadmap_move, roadmap_pin, roadmap_drive). Strict
 // for parseReportProgress' reason.
 function parseRoadmapEdit(env, name) {
 	const raw = env[name];
 	if (raw === undefined || raw === "") return false;
 	if (raw === "1") return true;
-	throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer roadmap_move, or leave it unset)`);
+	throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer the roadmap tools, or leave it unset)`);
 }
 
 // env-internal PI_JOB_LAYOUT: the worker's own per-job input (issue #683), the name of a layout.mjs table row, or absent

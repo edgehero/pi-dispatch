@@ -1,13 +1,14 @@
 /**
- * A resident's roadmap edits (issue #1254, `INT-RESIDENT-RUNTIME-CONTRACT` "Its roadmap"; the owner's decision, 7 Dec:
- * residents may change their project's roadmap, Now included). A resident whose entry names a project (`project`) and
+ * A resident's roadmap edits (issue #1254, `INT-RESIDENT-RUNTIME-CONTRACT` "Its roadmap"; the owner's decisions of 7 and
+ * 8 Dec: residents manage their project's board, Now included: moves, drops and restores, pins, and drive's switch). A resident whose entry names a project (`project`) and
  * keeps pages (`pages`) asks through a reserved file of its own `/pages` folder, `roadmap.json`, and reads where the
  * roadmap stands and what became of its ask in its read-only `/inbox`, as `roadmap.json`. Its own code writes the file,
  * or its agent does with the tools it has; there is no console login behind it.
  *
- * THE FILE: `{ "version": 1, "moves": [{ "item", "lane", "position"? }] }`, at most `ROADMAP_EDIT_MOVES_MAX` moves and
- * `RESIDENT_ROADMAP_MAX_BYTES` in all, each item an open item's full reference as the roadmap spells it, each lane now,
- * next or later. The worker reads it on each pages pass (within a minute), behind the lease, and applies it through the
+ * THE FILE: `{ "version": 1, "moves": [op] }`, at most `ROADMAP_EDIT_MOVES_MAX` operations and
+ * `RESIDENT_ROADMAP_MAX_BYTES` in all, each op a move `{ "item", "lane", "position"?, "why"? }` (lane now, next, later or
+ * notPlanned, `why` a drop's one-line reason), a pin `{ "item", "pin": true | false }` or drive's switch
+ * `{ "drive": "on" | "off" }`, each item an open item's full reference as the roadmap spells it. The worker reads it on each pages pass (within a minute), behind the lease, and applies it through the
  * one applier jobs use (roadmap-edit.mjs, its writer `{ kind: "resident", name }`) each time its content changes: the
  * same file read again asks nothing, on this worker or another after a restart or a lease move (the last settled ask's
  * digest is kept in Valkey, `resident:roadmap:<name>`). Removing the file forgets it; an ask the hour's bound or the
@@ -28,7 +29,7 @@ export const RESIDENT_ROADMAP_FILE = "roadmap.json";
 export const RESIDENT_ROADMAP_MAX_BYTES = 4096;
 export const RESIDENT_ROADMAP_VERSION = 1;
 /** What the inbox says of a file that is not one. */
-export const RESIDENT_ROADMAP_REFUSED = `roadmap.json must be {"version": 1, "moves": [up to ${ROADMAP_EDIT_MOVES_MAX} {"item", "lane", "position"?}]} of at most ${RESIDENT_ROADMAP_MAX_BYTES} bytes; nothing was changed`;
+export const RESIDENT_ROADMAP_REFUSED = `roadmap.json must be {"version": 1, "moves": [up to ${ROADMAP_EDIT_MOVES_MAX} of {"item", "lane", "position"?, "why"?}, {"item", "pin"} or {"drive"}]} of at most ${RESIDENT_ROADMAP_MAX_BYTES} bytes; nothing was changed`;
 
 const codeOf = (error) => (typeof error?.code === "string" && /^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(error.code) ? error.code : "error");
 

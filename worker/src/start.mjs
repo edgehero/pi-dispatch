@@ -23,7 +23,7 @@ import { dollarWindowCaps, meteredMicros } from "./dollar-budget.mjs";
 import { lifecycleFollows, lifecycleJobFields, lifecycleRemovalLines, makeLifecycleFeed, makeLifecycleFeedReaper } from "./lifecycle-feed.mjs";
 import { enqueueAnswerDraftJob, enqueueTriggerRunReporting } from "./queue.mjs";
 import { ROADMAP_TICK_MS, makeRoadmapCadence } from "./roadmap-cadence.mjs";
-import { DRIVE_JOURNAL_MAX, compareStart, driveSkipsJob, jobIssueRefOf, makeDriveStore, makeDriveSwitch, makeDriveTriggers } from "./roadmap-drive.mjs";
+import { DRIVE_BAR, DRIVE_JOURNAL_MAX, compareStart, driveSkipsJob, jobIssueRefOf, makeDriveStore, makeDriveSwitch, makeDriveTriggers, shadowBar } from "./roadmap-drive.mjs";
 import { makeRoadmapEdits, roadmapLanesOf } from "./roadmap-edit.mjs";
 import { makeDriveStarter } from "./roadmap-drive-start.mjs";
 import { SCHEDULER_JOB_PREFIX, cronRunPrefixes } from "./bullmq-internals.mjs";
@@ -2753,13 +2753,15 @@ export async function startWorker(
 	const collectRoadmap = makeCollectRoadmap({ store: roadmapStore, projects: () => projects.current, readItems: readRoadmapItemsNow, checkRoadmapFlag, driveStore, driveTriggers, busyRefs, driveStarter, log });
 	// Issue #1254, edits by jobs and residents: where a project's roadmap stands, for a job of it (null unless its roadmap
 	// is in keep or drive mode), and the one applier both jobs and residents go through.
-	const applyRoadmapEdit = makeRoadmapEdits({ store: roadmapStore, redis, projects: () => projects.current, now, log });
+	const applyRoadmapEdit = makeRoadmapEdits({ store: roadmapStore, redis, projects: () => projects.current, driveStore, driveSwitch, now, log });
 	const roadmapEditOf = async ({ project, own }) => {
 		const entry = (projects.current ?? []).find((p) => p.id === project);
 		if (!entry?.roadmap || !["keep", "drive"].includes(entry.roadmap.mode)) return null;
-		const [current, pins] = await Promise.all([roadmapStore.current(project), roadmapStore.pins(project)]);
+		const [current, pins, real, compared] = await Promise.all([roadmapStore.current(project), roadmapStore.pins(project), driveSwitch.state(project), driveStore.comparedRows(project, DRIVE_BAR.compared)]);
 		if (current?.corrupt) return null;
-		return roadmapLanesOf({ project, current, pins, settings: entry.roadmap, own });
+		// Drive's state, for a job or a resident that may switch it: on or off, and whether its shadow record meets its bar.
+		const bar = shadowBar(compared);
+		return roadmapLanesOf({ project, current, pins, settings: entry.roadmap, own, drive: { real: real !== null, bar: { same: bar.same, compared: bar.compared, met: bar.met } } });
 	};
 	noteDriveStart = async (job, project) => {
 		try {
