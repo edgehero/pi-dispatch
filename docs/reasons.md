@@ -1976,6 +1976,12 @@ The watch source project differs from the resolved investigation folder project.
 
 What to do: Correct the reviewed source and folder project pairing.
 
+### roadmap-drive-off
+
+A run the roadmap's drive queued was not started: by the time it was picked up, drive's real starts for its project were off, every project's drive was stopped, or the roadmap was no longer in drive mode. Nothing was spent.
+
+What to do: Switch real starts on again on the project's Roadmap tab, or resume drive, if the run is still wanted; drive starts the item again at its next update.
+
 ### watch-config-invalid
 
 The job image refused its watch isolation marker or incompatible integrations.

@@ -136,6 +136,7 @@ const ROWS = [
 	["watch-trace-unavailable", "The investigation trace could not be collected completely.", "Check the trace store and collector; treat the investigation record as incomplete."],
 	["watch-output-unavailable", "The completed investigation output could not be collected safely.", "Check the output files, schema and store before retrying."],
 	["watch-project-mismatch", "The watch source project differs from the resolved investigation folder project. Nothing was spent.", "Correct the reviewed source and folder project pairing."],
+	["roadmap-drive-off", "A run the roadmap's drive queued was not started: by the time it was picked up, drive's real starts for its project were off, every project's drive was stopped, or the roadmap was no longer in drive mode. Nothing was spent.", "Switch real starts on again on the project's Roadmap tab, or resume drive, if the run is still wanted; drive starts the item again at its next update."],
 	["watch-config-invalid", "The job image refused its watch isolation marker or incompatible integrations.", "Use a current watch-capable image and read-only reviewed configuration."],
 	["watch-issue-cap", "The source reached its durable watch issue identity limit before calling the forge.", "Inspect existing issue mappings and reduce fingerprint cardinality."],
 	["watch-issue-uncertain", "An earlier issue creation has an uncertain result; another issue was not created.", "Reconcile its stable marker on the forge before retrying or changing the mapping."],

@@ -115,7 +115,7 @@ test("the wake notice: where the item is and which delivery said so, nothing els
 	assert.equal(withJobDataVersion(data)[JOB_DATA_VERSION_FIELD], 14);
 	assert.equal(withJobDataVersion({ kind: "github", deferredStart: { at: DEC1, source: "label" } })[JOB_DATA_VERSION_FIELD], 14);
 	assert.equal(JOB_DATA_FIELD_VERSIONS.deferredStart, 14);
-	assert.equal(JOB_DATA_VERSION, 17, "issue #917's question fields took 15, issue #834's cron runs on a repository 16 and its merge gate steps 17");
+	assert.equal(JOB_DATA_VERSION, 18, "issue #917's question fields took 15, issue #834's cron runs on a repository 16 and its merge gate steps 17, issue #1254's drive starts 18");
 	assert.equal(DEFERRED_START_WAKE_SUFFIX, "-wake");
 });
 

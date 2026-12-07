@@ -193,9 +193,26 @@ Drive will start the runs of the items in Now. Before it may, it keeps a record 
    drive would have started just before it.
 
 The Roadmap tab's Drive card shows the last choice and the record. Real starts open at nine matching starts of the last
-ten, and only once a person switches them on. A start is compared with the last update's choice: when you move an item
+ten, and only once a person switches them on (below). A start is compared with the last update's choice: when you move an item
 into Now yourself, drive's choice follows at the next update. Replicas, a question's or an approval's follow-up run,
 and a recovery are not new starts and are not compared.
+
+### Real starts
+
+Once the shadow record meets its bar (nine of the last ten), you may switch real starts on for the project: **Switch
+real starts on** on the Drive card. From then on, after each update, drive starts the item it would start, with the
+drive trigger's job, exactly the job that trigger's label would start on that issue. Before each start it checks
+everything again: the mode is drive, real starts are on, nothing stopped drive, the queues are not paused, the trigger
+is still in the triggers file, and the issue is open, still in Now and put there (or pinned there) by a person.
+
+- Each item starts once per time it enters Now. A run that ends with the item still in Now is not started again; move
+  it out and back, or start it with its label.
+- Every start is written to the roadmap's audit file before the job is queued, the issue gets a note that drive started
+  the run, and the run's record says so.
+- **Switch real starts off** stops one project's starts. **Stop every project's drive** stops them all; an agent may
+  do either, the fleet chat included. Only a person turns real starts on or resumes drive. A run drive queued that is
+  not running yet is refused when it is picked up (`roadmap-drive-off`) once drive may no longer start it.
+- Drive never merges anything, and the drive trigger can carry no merge grant.
 
 ### The pinned issue
 

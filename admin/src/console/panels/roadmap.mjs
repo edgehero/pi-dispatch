@@ -396,6 +396,21 @@ const DRIVE_WORDS = Object.freeze({
   "no-trigger": "nothing: no label trigger opts in to this project's drive (run.roadmapDrive)",
   "queue-unread": "not known: the queues could not be read",
 });
+/** What became of drive's real start after the last update (roadmap-drive-start.mjs's closed words). */
+const DRIVE_START_WORDS = Object.freeze({
+  started: "started",
+  off: "not started: real starts are off",
+  stopped: "not started: every project's drive is stopped",
+  paused: "not started: the queues are paused",
+  "no-trigger": "not started: no drive trigger serves its repository",
+  "not-open": "not started: the item is not open",
+  "not-in-now": "not started: the item left Now",
+  "not-a-persons": "not started: no person put it in Now",
+  claimed: "not started: it was started once since it entered Now",
+  unrecorded: "not started: the audit file could not be written",
+  unread: "not started: the forge or Valkey could not be read",
+  refused: "not started",
+});
 /** The shadow bar a person reads before real starts: of the last ten compared starts, nine matched. */
 const DRIVE_BAR = Object.freeze({ compared: 10, same: 9 });
 
@@ -410,13 +425,22 @@ export function roadmapDrive(view) {
   const compared = (Array.isArray(m.read?.drive?.compared) ? m.read.drive.compared : []).slice(0, DRIVE_BAR.compared);
   const same = compared.filter((c) => c?.same === true).length;
   const met = compared.length >= DRIVE_BAR.compared && same >= DRIVE_BAR.same;
+  const real = m.read?.drive?.real ?? null;
+  const stopped = m.read?.drive?.stopped ?? null;
   const last = journal[0] ?? null;
   const would = last ? html`${typeof last.would === "string" ? html`<span class="code">${last.would}</span>, ` : null}${DRIVE_WORDS[last.reason] ?? "not known"}` : "nothing yet: no update has been kept in drive mode";
   const rows = compared.length === 0 ? html`<p class="muted">No start with the drive trigger has been compared yet: each one a person starts is compared with what drive would have started just before it.</p>` : html`<ol class="rm-log">${compared.map((c) => html`<li><span class="code">${c.started}</span> started; drive would have started ${typeof c.would === "string" ? html`<span class="code">${c.would}</span>` : "nothing"}: ${c.same ? "the same" : "another"}</li>`)}</ol>`;
-  return ui.card({ title: "Drive", sub: "in shadow", body: html`${ui.facts([
+  const state = stopped ? `stopped for every project${typeof stopped.by === "string" ? ` by ${stopped.by}` : ""}; a person resumes it` : real ? `on${typeof real.by === "string" ? `, switched on by ${real.by}` : ""}` : "off: drive only records what it would start";
+  const lastStart = last && typeof last.start === "string" ? html`${DRIVE_START_WORDS[last.start] ?? last.start}${typeof last.startedJob === "string" ? html`, run <a class="link code" href="${hrefOf("run", { id: last.startedJob })}">${last.startedJob}</a>` : null}` : null;
+  const acts = m.act
+    ? html`<div class="rm-acts">${real ? ui.actForm({ action: "roadmap-drive-off", hidden: [["project", m.id]], label: "Switch real starts off", kind: ["sm"] }) : met && !stopped ? ui.actForm({ action: "roadmap-drive-on", hidden: [["project", m.id]], label: "Switch real starts on", kind: ["sm"] }) : null}${stopped ? ui.actForm({ action: "roadmap-drive-resume", hidden: [["project", m.id]], label: "Resume drive", kind: ["sm", "ghost"] }) : ui.actForm({ action: "roadmap-drive-stop", hidden: [["project", m.id]], label: "Stop every project's drive", kind: ["sm", "ghost"] })}</div>`
+    : null;
+  return ui.card({ title: "Drive", sub: real && !stopped ? "real starts on" : "in shadow", body: html`${ui.facts([
+    ["Real starts", state],
     ["Would start now", would],
+    ...(lastStart ? [["Last start", lastStart]] : []),
     ["Shadow record", `${same} of the last ${compared.length} starts matched (real starts open at ${DRIVE_BAR.same} of ${DRIVE_BAR.compared})${met ? ": met" : ""}`],
-  ], { cols: 1 })}${rows}<p class="muted">Drive starts only an item a person or an operator's agent put in Now, or one pinned there; an item a job or a resident put there waits for a pin.</p><p class="muted">Drive starts nothing yet: its real starts come with its next part, after the owner reads the amendment of CONST-TRIGGER-AUTHOR-GATE that admits them.</p>` });
+  ], { cols: 1 })}${rows}<p class="muted">Drive starts only an item a person or an operator's agent put in Now, or one pinned there; an item a job or a resident put there waits for a pin.</p>${acts}` });
 }
 
 const writerText = (row) => {

@@ -900,6 +900,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// the applier of the moves a completed job asked. Unwired, no job is offered roadmap_move.
 		roadmapEditOf = async () => null,
 		applyRoadmapEdit = async () => null,
+		// Issue #1254, drive's real starts: whether a job drive queued may still start, read fresh at pickup (its project's
+		// switch on, nothing stopped, the roadmap in drive mode), as `(job) => boolean`. Unwired, no drive job starts.
+		checkDriveStart = async () => false,
 		// Issue #504 part B: the project decided at pickup on the folder as named, and a function giving the project of a
 		// folder from the same projects snapshot. A local job whose RESOLVED folder belongs to another project is refused
 		// after prepare, before any reserve. Absent on a bare wiring, which checks nothing.
@@ -1495,6 +1498,12 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		}
 
 		if (job.watch?.project && job.watch.project !== pickupProject) return { outcome: "policy", reason: "watch-project-mismatch", budgetReserved: false };
+		// Issue #1254: a run drive queued starts only while drive may still start it. Asked before any spend; a read that
+		// fails is a no, never a guess.
+		if (job.startedBy === "roadmap-drive" && (await Promise.resolve(checkDriveStart(job)).catch(() => false)) !== true) {
+			log("refused_roadmap_drive_off", { project: job.roadmapDrive?.project ?? null });
+			return { outcome: "policy", reason: "roadmap-drive-off", budgetReserved: false };
+		}
 		if (job.answerDraft?.project && job.answerDraft.project !== pickupProject) return { outcome: "policy", reason: "answer-draft-config-changed", budgetReserved: false };
 
 		// Is there a credential to run this job with at all? FREE, determinate and I/O-light: a pure function

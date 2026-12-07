@@ -5084,7 +5084,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     actions (`cancel-active`, `cancel-held`, `cancel-all-held`, `cancel-queued`, `remove-failed`, `remove-all-failed`,
     `fleet-pause`, `queue-pause`, `resident-pause`, `trigger-delete`, `pause-window-delete`, `limit-delete`, `project-delete`,
     `secret-profile-remove`, `secret-bundle-remove`, `board-freeze`, `board-clear`, `board-revert`, `sandbox-end`, `device-remove`, `sessions-end-all`, `setup-worker-stop`, `setup-worker-restart`, `setup-receiver-stop`,
-    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`) and never beside `paid`, and the bar's ring and its Confirm's
+    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`) and never beside `paid`, and the bar's ring and its Confirm's
     fill follow (paid, danger or plain). `confirmLabel` says what the button does: a paid act's most ("Retry for up to
     $2.00", "Re-run (reserve
     unknown)", "<verb>, 1 job slot" with no dollar cap, and "Answer (zero-rated)" for an act that cannot spend, since
@@ -11333,7 +11333,10 @@ since every value in it is the console's and the person's.
   unpins, applies and keeps as is as a person does, at once, and what it puts in Now counts for drive. LANDED (what
   holds an item, and the Gantt, AMENDED 2026-12-08): each item says whether it is being worked, parked (on a question or
   an approval) or held, and what it depends on and blocks; the Timeline draws every item as a bar with its dependencies
-  as arrows; and every project's roadmap is on one timeline. The rest
+  as arrows; and every project's roadmap is on one timeline.
+  LANDED (drive's real starts, AMENDED 2026-12-07, with `CONST-TRIGGER-AUTHOR-GATE`'s roadmap drive exception): a
+  person switches them on once the shadow record meets its bar, and drive starts the drive trigger's job for the item
+  it would start, every check held again before each start. The rest
   lands in its own pull requests, each amending this entry: drive's real starts (under an amendment of
   `CONST-TRIGGER-AUTHOR-GATE` the owner reads before it lands), the fleet's timeline, a goal date's path; and a request
   as a question record a council can settle, with #1242.
@@ -11382,6 +11385,13 @@ since every value in it is the console's and the person's.
   applies or keeps as is what waits, each applied at once and judged as a person's change is, recorded with the agent
   as its writer; an item an agent put in Now is shown as the agent's and counts for drive as a person's does; the
   goals, the mode, Update now and drive's switch stay a person's.
+- **Acceptance (drive's real starts)**: real starts are switched on per project by a person only, refused below the
+  shadow bar or outside drive mode; anyone, an agent's token included, may switch them off or stop every project's
+  drive, and only a person resumes; after an update in drive mode the item drive would start is started with the drive
+  trigger's label job only when the mode, the switch, the stop, the queue, the trigger, the item (open, an issue, in
+  Now, a person's there) and its claim all hold again; the start is in the audit file before the job is queued; the job
+  and its run record say drive started it, the item gets a note, and a job drive queued is refused at pickup once drive
+  may no longer start it.
 - **Acceptance (edits by jobs and residents)**: a forge job whose repository is a member of a project with its roadmap
   in keep or drive mode is offered a tool that moves an item to Now, Next or Later, applied when the job completes; a
   resident of the project asks the same through a file and reads the answer and the lanes back; each move is refused
@@ -11417,6 +11427,7 @@ since every value in it is the console's and the person's.
 |---|---|
 | 2026-12-08 (#1254, what holds an item, and the Gantt) | **`REQ-ROADMAPS` AMENDED**: Status and NEW "Acceptance (what holds an item, and the Gantt)": each item's state (being worked, parked on a question or an approval, held) and dependencies on the lanes and a project's Overview; every item a bar on the Timeline, forecast or estimated, with arrows; and the fleet's timeline, `/projects/timeline`. |
 | 2026-12-08 (#1254, agents edit) | **`REQ-ROADMAPS` AMENDED**: Status and NEW "Acceptance (agents edit)": the owner's decision of 8 Dec, an operator's agent edits a roadmap as a person does, Now included, and what it puts in Now counts for drive; the move, pin, unpin, apply and dismiss actions are `unattended`, with fleet chat tools for each. |
+| 2026-12-07 (#1254, drive's real starts) | **`REQ-ROADMAPS` AMENDED**: Status (drive's real starts landed with `CONST-TRIGGER-AUTHOR-GATE`'s roadmap drive exception), NEW "Acceptance (drive's real starts)". The destructive actions' list gains `roadmap-drive-on` and `roadmap-drive-resume`. |
 | 2026-12-07 (#1254, edits by jobs and residents) | **`REQ-ROADMAPS` AMENDED**: Status (edits by jobs and residents landed), NEW "Acceptance (edits by jobs and residents)": the owner's decision of 7 Dec, any job of a project and its residents change its roadmap, Now included, judged as a person's move is; drive starts only what a person put in Now or pinned there. |
 | 2026-12-07 (#1254, the roadmap elsewhere) | **`REQ-ROADMAPS` AMENDED**: Status (Now on Overview, Projects and Home; the goals on a project's Overview; the fleet chat's roadmap tools), NEW "Acceptance (the roadmap elsewhere)". |
 | 2026-12-07 (#1254, drive's shadow) | **`REQ-ROADMAPS` AMENDED**: Status (drive's shadow landed), NEW "Acceptance (drive's shadow)": the drive trigger's opt-in, the journal of what drive would start, the comparison with people's starts and the bar; drive starts nothing. |

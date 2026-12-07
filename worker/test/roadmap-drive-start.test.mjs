@@ -1,0 +1,170 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { enqueueLateForgeJob } from "../src/queue.mjs";
+import { runJob } from "../src/processor.mjs";
+import { DRIVE_STOP_KEY, driveRealKey, makeDriveSwitch } from "../src/roadmap-drive.mjs";
+import { DRIVE_RUN_FIELDS, driveClaimsKey, driveJobFields, driveRunFields, driveScopeOf, makeDriveStarter } from "../src/roadmap-drive-start.mjs";
+import { emptyRoadmap } from "../src/roadmap-plan.mjs";
+import { parseTriggers } from "../src/triggers.mjs";
+
+// Issue #1254, drive's real starts (`CONST-TRIGGER-AUTHOR-GATE` "Roadmap drive exception", PROPOSED for the owner's read).
+
+const A = (n) => `github:acme/web#${n}`;
+const TRIGGER = parseTriggers(JSON.stringify({ triggers: [{ on: { type: "label", any: ["go"] }, run: { kind: "github", flow: "fix", provider: "openai", model: "gpt-x", maxTurns: 12, progress: true, awaitInput: false, roadmapDrive: { project: "web" } } }] }), "/t.json")[0];
+const DRIVES = [{ index: 0, trigger: TRIGGER }];
+const roadmapOf = (now) => ({ ...emptyRoadmap("web"), lanes: { now, next: [], later: [], notPlanned: [] } });
+const FACTS = { items: [{ ref: A(2), kind: "issue", member: "github:acme/web", closes: [] }, { ref: A(3), kind: "pr", member: "github:acme/web", closes: [] }], repos: [] };
+const PROJECTS = [{ id: "web", members: ["github:acme/web"], roadmap: { mode: "drive", nowLimit: 2, movesPerUpdate: 3 } }];
+const AT = Date.parse("2026-12-07T12:00:00Z");
+
+function fakeRedis(init = {}) {
+	const kv = new Map(Object.entries(init));
+	const hashes = new Map();
+	const h = (k) => (hashes.has(k) ? hashes.get(k) : hashes.set(k, new Map()).get(k));
+	return {
+		kv,
+		hashes,
+		async get(k) { return kv.has(k) ? kv.get(k) : null; },
+		async set(k, v) { kv.set(k, v); return "OK"; },
+		async del(k) { return kv.delete(k) ? 1 : 0; },
+		async incr(k) { kv.set(k, String(Number(kv.get(k) ?? 0) + 1)); return Number(kv.get(k)); },
+		async hgetall(k) { return Object.fromEntries(h(k)); },
+		async hsetnx(k, f, v) { if (h(k).has(f)) return 0; h(k).set(f, v); return 1; },
+		async hdel(k, ...fs) { let n = 0; for (const f of fs) if (h(k).delete(f)) n += 1; return n; },
+	};
+}
+
+function starter({ redis = fakeRedis({ [driveRealKey("web")]: JSON.stringify({ on: true, by: "ops", at: "x" }) }), current = { id: "0123456789abcdef", roadmap: roadmapOf([A(2)]), placed: { [A(2)]: "person" } }, pins = {}, item = { state: "open", title: "T", body: "B", labels: ["go"] }, paused = false, auditFails = false, enqueueFails = false, drives = DRIVES } = {}) {
+	const order = [];
+	const queued = [];
+	const notes = [];
+	const s = makeDriveStarter({
+		redis,
+		store: { current: async () => current, pins: async () => pins },
+		projects: () => PROJECTS,
+		driveTriggers: () => drives,
+		readItem: async (scope, number) => (order.push(["read", scope.repo, number]), item),
+		projectIdOf: async () => 42,
+		enqueue: async (kind, fields) => {
+			order.push(["enqueue", kind]);
+			if (enqueueFails) throw Object.assign(new Error("x"), { code: "down" });
+			queued.push(fields);
+			return { jobId: `gh-${fields.trigger.deliveryId}` };
+		},
+		queuePaused: async () => paused,
+		audit: { append: (row) => { order.push(["audit", row.outcome]); if (auditFails && row.outcome === "drive-start") throw new Error("disk"); } },
+		note: async (scope, n, text) => notes.push([scope.repo, n, text]),
+		now: () => AT,
+	});
+	return { s, redis, order, queued, notes };
+}
+
+test("the label job drive queues is the drive trigger's: its run fields as the receiver carries them, drive's provenance, and the forge's own scope", async () => {
+	assert.deepEqual(driveRunFields(TRIGGER.run), { flow: "fix", provider: "openai", model: "gpt-x", maxTurns: 12, progress: true }, "an unarmed switch stays absent, as the receiver's build leaves it");
+	assert.ok(!DRIVE_RUN_FIELDS.includes("command") && !DRIVE_RUN_FIELDS.includes("mayMerge") && !DRIVE_RUN_FIELDS.includes("replicas"));
+	const scope = await driveScopeOf({ member: "github:acme/web", ref: A(2) });
+	const fields = driveJobFields({ trigger: TRIGGER, index: 0, scope, number: 2, item: { title: "T", body: "B", labels: ["go"] }, project: "web", roadmapId: "0123456789abcdef", deliveryId: "roadmap-drive-web-2-1" });
+	assert.deepEqual(fields.target, { type: "issue", number: 2, title: "T", body: "B" });
+	assert.deepEqual(fields.trigger, { event: "issues", action: "roadmap-drive", deliveryId: "roadmap-drive-web-2-1", sender: {}, matched: { index: 0, type: "label" } });
+	assert.deepEqual([fields.startedBy, fields.roadmapDrive], ["roadmap-drive", { project: "web", roadmap: "0123456789abcdef" }]);
+	// The queue's own field list takes it, and stamps the version an older worker defers on.
+	const added = [];
+	const { jobId } = await enqueueLateForgeJob({ add: async (name, data, opts) => added.push({ name, data, opts }) }, "github", fields);
+	assert.equal(jobId, "gh-roadmap-drive-web-2-1");
+	assert.deepEqual([added[0].data.startedBy, added[0].data.roadmapDrive, added[0].data.dataVersion], ["roadmap-drive", { project: "web", roadmap: "0123456789abcdef" }, 18]);
+	for (const bad of [{ startedBy: "someone" }, { roadmapDrive: { project: "web", roadmap: "0123456789abcdef", extra: 1 } }, { roadmapDrive: undefined }, { mayMerge: true, mayMergePolicy: "a".repeat(64) }, { replicas: 2 }]) {
+		await assert.rejects(enqueueLateForgeJob({ add: async () => {} }, "github", { ...fields, ...bad }), /roadmap-drive-invalid/, JSON.stringify(bad));
+	}
+	assert.deepEqual(await driveScopeOf({ member: "gitlab:acme/sub/web", ref: "gitlab:acme/sub/web#4", projectIdOf: async (p) => (p === "acme/sub/web" ? 7 : null) }), { kind: "gitlab", repo: "acme/sub/web", projectId: 7 });
+	assert.deepEqual(await driveScopeOf({ member: "azure:Fabrikam/api", ref: "azure:Fabrikam#77", trigger: { run: { repository: "web" } } }), { kind: "azure", repo: "Fabrikam/web", azure: { project: "Fabrikam", repository: "web" } });
+	assert.equal(await driveScopeOf({ member: "gitlab:acme/web", ref: "gitlab:acme/web#4", projectIdOf: async () => null }), null, "no project id read: no start");
+});
+
+test("a start: the audit row first, then the claim's job, then the item's note; a second start of the same entry finds its claim", async () => {
+	const { s, order, queued, notes, redis } = starter();
+	const got = await s.start({ project: "web", would: A(2), facts: FACTS });
+	assert.deepEqual([got.outcome, got.jobId], ["started", "gh-roadmap-drive-web-2-1"]);
+	assert.deepEqual(order.map((o) => o[0]), ["read", "audit", "enqueue"], "read fresh, recorded before it is queued");
+	assert.equal(queued[0].trigger.deliveryId, "roadmap-drive-web-2-1");
+	assert.equal(notes.length, 1);
+	assert.match(notes[0][2], /roadmap drive started a run/);
+	assert.equal((await s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "claimed");
+	await s.release("web", roadmapOf([]));
+	assert.deepEqual(await redis.hgetall(driveClaimsKey("web")), {}, "the item left Now: its claim goes");
+	assert.equal((await s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "started", "its next entry into Now starts once more");
+});
+
+test("every check holds again before a start, and any that fails starts nothing", async () => {
+	const off = fakeRedis();
+	assert.equal((await starter({ redis: off }).s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "off");
+	const stopped = fakeRedis({ [driveRealKey("web")]: JSON.stringify({ on: true }), [DRIVE_STOP_KEY]: JSON.stringify({ by: "bot", role: "agent" }) });
+	assert.equal((await starter({ redis: stopped }).s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "stopped");
+	assert.equal((await starter({ paused: true }).s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "paused");
+	assert.equal((await starter({ drives: [] }).s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "no-trigger");
+	assert.equal((await starter().s.start({ project: "web", would: A(3), facts: FACTS })).outcome, "not-open", "a pull request is never started");
+	assert.equal((await starter({ item: { state: "closed", title: "", body: "", labels: [] } }).s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "not-open", "closed on the forge since the read");
+	assert.equal((await starter({ current: { id: "0123456789abcdef", roadmap: roadmapOf([]), placed: {} } }).s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "not-in-now");
+	const jobs = { id: "0123456789abcdef", roadmap: roadmapOf([A(2)]), placed: { [A(2)]: "job" } };
+	assert.equal((await starter({ current: jobs }).s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "not-a-persons", "a job put it in Now");
+	assert.equal((await starter({ current: jobs, pins: { [A(2)]: "now" } }).s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "started", "a person's pin to Now is their say-so");
+	const unrecorded = starter({ auditFails: true });
+	assert.equal((await unrecorded.s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "unrecorded");
+	assert.equal(unrecorded.queued.length, 0, "a start that cannot be recorded does not happen");
+	assert.deepEqual(await unrecorded.redis.hgetall(driveClaimsKey("web")), {}, "and its claim goes");
+	const unqueued = starter({ enqueueFails: true });
+	assert.equal((await unqueued.s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "unread");
+	assert.deepEqual(unqueued.order.filter((o) => o[0] === "audit").map((o) => o[1]), ["drive-start", "drive-start-failed"]);
+	assert.deepEqual(await unqueued.redis.hgetall(driveClaimsKey("web")), {});
+	const advise = makeDriveStarter({ redis: fakeRedis({ [driveRealKey("web")]: JSON.stringify({ on: true }) }), store: {}, projects: () => [{ ...PROJECTS[0], roadmap: { mode: "keep" } }], driveTriggers: () => DRIVES, readItem: async () => { throw new Error("never read"); }, enqueue: async () => { throw new Error("never"); }, audit: { append() {} } });
+	assert.equal((await advise.start({ project: "web", would: A(2), facts: FACTS })).outcome, "off", "out of drive mode");
+});
+
+test("the switch: on is a person's per project, stop holds every project until resumed", async () => {
+	const redis = fakeRedis();
+	const sw = makeDriveSwitch({ redis });
+	assert.equal(await sw.state("web"), null);
+	await sw.turnOn("web", "ops", "2026-12-07T12:00:00Z");
+	assert.deepEqual(await sw.state("web"), { on: true, by: "ops", at: "2026-12-07T12:00:00Z" });
+	await sw.stop("bot", "agent", "t");
+	assert.deepEqual(await sw.stopped(), { by: "bot", role: "agent", at: "t" });
+	await sw.resume();
+	assert.equal(await sw.stopped(), null);
+	await sw.turnOff("web");
+	assert.equal(await sw.state("web"), null);
+});
+
+test("a run drive queued starts only while drive may still start it, asked at pickup before any spend; its record says drive started it", async () => {
+	const job = { kind: "github", repo: "acme/web", provider: "openai", model: "gpt-x", maxTurns: 8, target: { type: "issue", number: 2 }, trigger: { deliveryId: "roadmap-drive-web-2-1", matched: { index: 0, type: "label" } }, startedBy: "roadmap-drive", roadmapDrive: { project: "web", roadmap: "0123456789abcdef" } };
+	let ran = 0;
+	const deps = (check) => ({
+		redis: { incr: async () => 1, decr: async () => 0, incrby: async () => 1, decrby: async () => 0, eval: async () => [0, 0], expire: async () => {}, get: async () => null },
+		caps: { day: 10, week: null, month: null },
+		softHoldPct: null,
+		scopedLedgers: [],
+		mintToken: async () => "tok",
+		isDefaultBranchProtected: async () => true,
+		prepareWorkspace: async () => ({ workspaceDir: "/w", jobDir: "/j" }),
+		runContainer: async () => ((ran += 1), { code: 0, aborted: false }),
+		collectChain: async () => ({ enqueued: 0, refused: 0 }),
+		cleanup: async () => {},
+		comment: async () => {},
+		log: () => {},
+		now: new Date(AT),
+		...(check !== undefined && { checkDriveStart: check }),
+	});
+	assert.deepEqual([(await runJob(job, deps(async () => false))).reason, ran], ["roadmap-drive-off", 0]);
+	assert.deepEqual([(await runJob(job, deps(async () => { throw new Error("x"); }))).reason, ran], ["roadmap-drive-off", 0], "a read that fails is a no");
+	assert.deepEqual([(await runJob(job, deps())).reason, ran], ["roadmap-drive-off", 0], "unwired: no drive job starts");
+	assert.equal((await runJob(job, deps(async () => true))).outcome, "completed");
+	assert.equal(ran, 1);
+	const { startedBy, ...personJob } = job;
+	void startedBy;
+	delete personJob.roadmapDrive;
+	assert.equal((await runJob(personJob, deps(async () => false))).outcome, "completed", "a person's label job is never asked");
+	const { buildRecord } = await import("../src/run-history.mjs");
+	const at = { startedAt: "2026-12-07T12:00:00.000Z", endedAt: "2026-12-07T12:01:00.000Z", result: { outcome: "completed" } };
+	const record = buildRecord({ job: { id: "gh-roadmap-drive-web-2-1", name: "github", data: job }, ...at });
+	assert.deepEqual([record.startedBy, record.roadmapDrive], ["roadmap-drive", { project: "web", roadmap: "0123456789abcdef" }]);
+	const plain = buildRecord({ job: { id: "gh-d1", name: "github", data: personJob }, ...at });
+	assert.equal("startedBy" in plain || "roadmapDrive" in plain, false, "every other record is what it was");
+});
