@@ -392,7 +392,7 @@ const DRIVE_WORDS = Object.freeze({
   "now-empty": "nothing: Now is empty",
   "now-full": "nothing: Now already holds as many items being worked as its limit",
   "nothing-to-start": "nothing: every item in Now is being worked, is a pull request, or was not read",
-  "not-placed-by-a-person": "nothing a person or an agent put in Now: an item a job or a resident put there starts once it is pinned to Now",
+  "not-placed-by-a-person": "nothing in Now that a person, an agent, a job or a resident put there: an item only the flow's update put there starts once it is pinned to Now",
   "no-trigger": "nothing: no label trigger opts in to this project's drive (run.roadmapDrive)",
   "queue-unread": "not known: the queues could not be read",
 });
@@ -442,7 +442,7 @@ export function roadmapDrive(view) {
     ["Would start now", would],
     ...(lastStart ? [["Last start", lastStart]] : []),
     ["Shadow record", `${same} of the last ${compared.length} starts matched (real starts open at ${DRIVE_BAR.same} of ${DRIVE_BAR.compared})${met ? ": met" : ""}`],
-  ], { cols: 1 })}${rows}<p class="muted">Drive starts only an item a person or an operator's agent put in Now, or one pinned there; an item a job or a resident put there waits for a pin.</p>${acts}` });
+  ], { cols: 1 })}${rows}<p class="muted">Drive starts an item a person, an agent, a job or a resident of the project put in Now, or one pinned there; one only the flow's update put there waits for a pin. Anyone of the project may switch real starts on at the bar, or off.</p>${acts}` });
 }
 
 const writerText = (row) => {

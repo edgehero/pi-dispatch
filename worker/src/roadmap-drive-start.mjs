@@ -7,8 +7,8 @@
  *     every project's drive (`roadmap-drive:stop`), and the queue is not paused (the kill switch);
  *   - the trigger is still in the live triggers file, a label trigger opting in to this project, serving the item's
  *     repository;
- *   - the item is open in a fresh read of the forge, an issue, still in Now of the roadmap in force and a person's there
- *     (put there or pinned there by a person, roadmap-store.mjs `personsNow`);
+ *   - the item is open in a fresh read of the forge, an issue, still in Now of the roadmap in force and someone's say-so
+ *     there (put there by a person, an agent, a job or a resident, or pinned there: roadmap-store.mjs `personsNow`);
  *   - nothing works on it, read again just before the claim (no queued or running job, no question parked on it, no open
  *     pull request that closes it), and Now holds fewer items being worked than its limit;
  *   - no start was claimed for it since it entered Now (`roadmap:<p>:drive:claims`, set before the job is queued and

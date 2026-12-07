@@ -2301,8 +2301,9 @@ refactor apart.
   spend (`job-image-observable-runner-unsupported`). RELEASE OBLIGATION: a job image release carrying `observableRunner`
   is owed before any OpenShell job runs (beside #695's).
 
-- **AMENDED 2026-12-07 (#1254, edits by jobs)**: `PI_ROADMAP_EDIT` (env-internal, "1" or absent) offers the job the
-  `roadmap_move` tool, and `/job/roadmap-lanes.json` says where its project's roadmap stands. Both are set only for a
+- **AMENDED 2026-12-07 (#1254, edits by jobs), again 2026-12-08**: `PI_ROADMAP_EDIT` (env-internal, "1" or absent)
+  offers the job the roadmap tools, `roadmap_move`, `roadmap_pin` and `roadmap_drive`, and `/job/roadmap-lanes.json`
+  says where its project's roadmap stands. Both are set only for a
   forge job of a project whose roadmap is in keep or drive mode (`INT-ROADMAP-EDIT`).
 ## INT-RESIDENT-RUNTIME-CONTRACT
 
@@ -12592,7 +12593,8 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
 
 - **AMENDED 2026-12-07 (#1254, edits by jobs and residents)**: `roadmap:<p>:placed`, a hash of each item of Now to
   who put it there, `person`, `agent` (an operator's agent token, AMENDED 2026-12-08), `roadmap-job`, `job` or
-  `resident` (`placedAfter`), with `_v` while it is kept; `person` and `agent` are a person's say-so for drive. The write
+  `resident` (`placedAfter`), with `_v` while it is kept; `person`, `agent`, `job` and `resident` count for drive
+  (`ROADMAP_SAY_SO`, the owner's decision of 8 Dec), `roadmap-job` and `unknown` do not. The write
   works it out under the lock from the hash it replaces, and sets it in the compare and set's own script: an item that
   stays keeps its placer, one that enters is the writer's, and an item a person's own move names becomes a person's.
   With no hash (a roadmap kept before this), every item of Now is a person's, since until then only a person filled
@@ -12612,39 +12614,53 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
 - **Who**: a forge job (GitHub, GitLab, Forgejo, Azure DevOps) whose repository is a member of a project with its
   roadmap in keep or drive mode, other than a merge review, an answer draft or a watch decision; and a resident whose
   entry names the project (`project`) and keeps pages (`pages`). Being of the project is the grant: no opt-in.
-- **A job**: before the run the worker writes `/job/roadmap-lanes.json`, `{ version: 1, project, lanes: { now, next,
-  later }, pins, nowLimit, movesPerUpdate, own }` (references only; `own` the prefix `#<n>` stands for), and sets
-  `PI_ROADMAP_EDIT=1`. The runner then offers `roadmap_move`, `{ item, lane, position? }`: `item` is `#<n>` for its own
-  repository or a full reference, `lane` is now, next or later, and `position` counts from 1. The worker reads each call
+- **A job**: before the run the worker writes `/job/roadmap-lanes.json`, `{ version: 1, project, mode, lanes: { now,
+  next, later, notPlanned }, pins, nowLimit, movesPerUpdate, drive: { real, bar: { same, compared, met } }, own }`
+  (references only; `own` the prefix `#<n>` stands for; `drive` whether real starts are on and where the shadow record
+  stands), and sets `PI_ROADMAP_EDIT=1`. The runner then offers three tools (AMENDED 2026-12-08, the owner's decisions
+  of that day): `roadmap_move`, `{ item, lane, position?, why? }`, `item` `#<n>` for its own repository or a full
+  reference, `lane` now, next, later or notPlanned (a drop; `why` its one-line reason, up to 140 characters, and a move
+  out of Not planned restores the item), `position` counting from 1; `roadmap_pin`, `{ item, pinned }`; and
+  `roadmap_drive`, `{ on }`. Each answers what it asked and nothing else; at most 10 calls of the three together count
+  in a run, and a call to another extension's tool of one of these names is blocked. The worker reads each call
   whose result is no error off the run's transcript (`makeRoadmapMoves`: this run's lines only, at most 10; on a durable
   run's recovered attempt, also the lost attempt's, the lines stamped since the run was first queued) and applies them
   when the run completes, never on another exit. The tool is offered only where the transcript reaches the worker (a
   host file the worker tails, staged for it when no other reader staged one, or a copying venue's stdio records);
   anywhere else it is not offered, logged `roadmap_edit_skipped`. An older runner offers no tool, and its job asks
   nothing.
-- **A resident**: `/pages/roadmap.json`, `{ "version": 1, "moves": [{ "item", "lane", "position"? }] }`, at most 10
-  moves and 4096 bytes, full references only. It is read on each pages pass behind the lease and applied each time its
+- **A resident**: `/pages/roadmap.json`, `{ "version": 1, "moves": [op] }`, at most 10 operations and 4096 bytes, full
+  references only, each op a move `{ "item", "lane", "position"?, "why"? }`, a pin `{ "item", "pin": true | false }` or
+  drive's switch `{ "drive": "on" | "off" }`. It is read on each pages pass behind the lease and applied each time its
   content changes. The last settled ask's digest (`applied`, `unchanged`, `refused`) is kept in Valkey,
   `resident:roadmap:<name>`, so a restart or another lease holder never applies it again; removing the file forgets it,
   and an ask turned away for the hour or by the mode (`limited`, `advise`, `off`) is asked again on the next pass. The answer is `/inbox/roadmap.json`:
   `{ version: 1, at, project, lanes, pins, nowLimit, movesPerUpdate, outcome?, results? }`, or `{ version: 1, at,
   refused }` for a file that is not one. Both names are reserved: never kept as a page, never an answer's file.
-- **The judge** (`judgeEdit`) takes each move in order against the roadmap as it is. Refusals:
+- **The judge** (`judgeEdit`) takes each operation in order against the roadmap as it is. Refusals:
   - `not-open`: not an open item of the project as last read;
-  - `pinned`: a person pinned it;
-  - `dropped`: it is in Not planned, and only a person brings it back;
-  - `lane-invalid`: not Now, Next or Later (a drop is never an edit's);
+  - `pinned`: the item is pinned (a pin taken off earlier in the same edit frees it);
+  - `lane-invalid`: not Now, Next, Later or Not planned;
+  - `why-invalid`: a drop whose reason is not one line of up to 140 characters (a drop with none says who dropped it:
+    `moved here by a job`, `moved here by a resident`);
   - `over-moves`: past the project's `movesPerUpdate`;
-  - `now-full`: Now is at its `nowLimit`.
+  - `now-full`: Now is at its `nowLimit`;
+  - `not-on-a-lane`: a pin of an item on no lane;
+  - `mode` and `below-bar`: drive's switch on outside drive mode, or with the shadow record below its bar.
 
-  A move that already holds is `unchanged`. What passes is one write through the store (the lock, the audit row first,
-  the compare and set), read and judged again once when the roadmap moved in between.
+  A move or pin that already holds is `unchanged`. The moves that pass are one write through the store (the lock, the
+  audit row first, the compare and set), read and judged again once when the roadmap moved in between; then each pin
+  (`store.pin`/`unpin`, audited with the writer); then drive's switch: off always (audited, applied even when real starts
+  were on by a person), on only in drive mode with the shadow record at its bar (nine of the last ten), its audit row
+  first. `dropped` is no longer a refusal: a dropped item comes back by a move.
 - **Outcomes**: `applied`, `unchanged`, `refused`, `advise` (an advise-mode roadmap applies only a person's), `off`,
   `limited` (past 30 edits in the hour for the project, from every job and resident together), `stale`, `busy`,
-  `unreadable`. Each move's result is `{ item, lane, outcome, reason? }`: references, lanes and closed words.
-- **And drive**: an item a job or a resident put into Now is theirs (`INT-ROADMAP-STATE` `placed`). Drive considers
-  only an item a person put in Now or pinned there (`personsNow`), and says `not-placed-by-a-person` when that leaves
-  nothing to start.
+  `unreadable`. Each result is `{ item, lane, outcome, reason? }`, `{ item, pin, outcome, reason? }` or `{ drive,
+  outcome, reason? }`: references, lanes and closed words.
+- **And drive** (AMENDED 2026-12-08): an item a job or a resident put into Now is theirs (`INT-ROADMAP-STATE` `placed`),
+  and theirs counts for drive as a person's and an agent's do (`ROADMAP_SAY_SO`). Drive considers every item of Now but
+  one only the flow's own update put there, or a writer no longer known (`personsNow`, an older name), and says
+  `not-placed-by-a-person` (a stored word, kept) when that leaves nothing to start.
 
 
 ## INT-ROADMAP-DRIVE
@@ -12654,22 +12670,24 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
 - **Status**: **LANDED** with the exception (2026-12-07, #1254): `worker/src/roadmap-drive-start.mjs`, the switch in
   `worker/src/roadmap-drive.mjs` (`makeDriveSwitch`), the console's `roadmap-drive-on`, `roadmap-drive-off`,
   `roadmap-drive-stop` and `roadmap-drive-resume`.
-- **The switch**: `roadmap:<p>:drive:real`, `{ on: true, by, at }`, set by `roadmap-drive-on` (policy `person`, its
-  preview refused unless the project's mode is drive and the shadow record meets its bar, nine of the last ten) and
+- **The switch**: `roadmap:<p>:drive:real`, `{ on: true, by, at }`, set by `roadmap-drive-on` (policy `unattended` since
+  2026-12-08, an agent's token and the fleet chat's `dispatch_roadmap_drive_on` included, its preview refused unless the
+  project's mode is drive and the shadow record meets its bar, nine of the last ten), or by a job's or a resident's edit
+  under the same two conditions (`INT-ROADMAP-EDIT`), and
   removed by `roadmap-drive-off` (policy `unattended`, an agent's token included, fleet chat tool
   `dispatch_roadmap_drive_off`). `roadmap-drive:stop`, `{ by, role, at }`, stops every project's drive
   (`roadmap-drive-stop`, `unattended`, `dispatch_roadmap_drive_stop`) until `roadmap-drive-resume` (`person`); any
   value of the key is a stop, a malformed one too, and the console shows and resumes it. Each change is a row in the
   roadmap's audit file first; on and resume never apply unrecorded, off and stop apply even when the row cannot be
-  written. `roadmap-drive-on` is judged again at its confirm (the mode and the bar as they are then), and a page a job
-  wrote can never ask for it or for resume (`PAGE_UNASKABLE`). A roadmap that leaves drive mode takes its real starts
+  written. `roadmap-drive-on` is judged again at its confirm (the mode and the bar as they are then); a page a job
+  wrote may ask a person for it, never for resume (`PAGE_UNASKABLE`). A roadmap that leaves drive mode takes its real starts
   off with it.
 - **When it starts**: after an update a project keeps in drive mode, the collector releases every claim whose item left
   Now, and starts the item drive would start (`driveCandidate`) when every check holds again, read fresh: the mode is
   drive, real starts are on, nothing stopped them, the queue is not paused (the kill switch); a drive trigger in the
   live file serves the item (the first in the file's order); the item is an issue, open in a fresh read of the forge
   (`readItem`, bounded at 15 s; an Azure work item, whose state the reader leaves unread, is open when the update's whole
-  read held it), in Now of the roadmap in force and a person's there (`personsNow`); nothing works on it and Now holds
+  read held it), in Now of the roadmap in force and someone's say-so there (`personsNow`); nothing works on it and Now holds
   fewer items being worked than its limit, both read again just before the claim; no claim is held for it.
 - **The claim and the audit row**: `roadmap:<p>:drive:claims`, a hash of reference to `{ d, q }` (the delivery id, and
   whether its job was queued), set (HSETNX) before the job is queued; `roadmap:<p>:drive:seq` numbers the claims. The
@@ -19744,6 +19762,7 @@ is said before a run draws it.
 | 2026-12-07 (#1254, the cadence) | **`INT-ROADMAP-STATE` AMENDED**: `roadmap-due` and `roadmap-daily`, the events and the daily hour that add a due, the tick that fires it through the trigger's own job with job id `roadmap-due:<trigger id>:<due ms>`. |
 | 2026-12-06 (#1254, the Roadmap tab) | **`INT-ROADMAP-CONTRACT` AMENDED**: the update's `mirror` (its pinned forge issue, kept in `last` and never an item), the snapshot's `mirror`, a request's `why`, and an update that asks nothing clearing the last requests. **`INT-ROADMAP-STATE` AMENDED**: `roadmap:<p>:items` (the last read's facts, no text) and a person's changes (move, pin, unpin, apply, keep as is) through the store's one write or its audited proposal edit. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: the console's `roadmap-settings` writes the roadmap block. |
 | 2026-12-07 (#1254, edits by jobs and residents) | **`INT-ROADMAP-EDIT` NEW**: any job of a project and its residents change its roadmap, Now included: a job through the `roadmap_move` tool (read off its transcript, applied when it completes, told the lanes in `/job/roadmap-lanes.json`), a resident through `/pages/roadmap.json` answered in `/inbox/roadmap.json`; the judge's refusals and outcomes; the hour's bound. **`INT-ROADMAP-STATE` AMENDED**: `placed`, who put each item of Now there, and the edits count. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: "Its roadmap". **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_ROADMAP_EDIT` and the lanes file. |
+| 2026-12-08 (#1254, residents and jobs count) | **`INT-ROADMAP-EDIT` AMENDED**: three runner tools (`roadmap_move` with notPlanned and `why`, `roadmap_pin`, `roadmap_drive`), the resident file's pin and drive ops, `roadmap-lanes.json` gains `mode`, `notPlanned` and `drive`, refusals `why-invalid`, `not-on-a-lane`, `mode` and `below-bar` (`dropped` gone: a move restores), pins and the switch applied after the moves and audited with their writer, and a job's or a resident's item in Now counts for drive. **`INT-ROADMAP-STATE` AMENDED**: `job` and `resident` count for drive (`ROADMAP_SAY_SO`). **`INT-ROADMAP-DRIVE` AMENDED**: `roadmap-drive-on` is policy `unattended` with the fleet chat tool `dispatch_roadmap_drive_on`, a job's or a resident's edit switches it under the same mode and bar, and a page a job wrote may ask for it (only resume stays in `PAGE_UNASKABLE`). `INT-RUNNER-EXIT-CODE-PROTOCOL`'s `PI_ROADMAP_EDIT` line AMENDED (three tools). **UNCHANGED, checked**: `loaded`'s job tool list (`LOADED_JOB_TOOLS`) names none of the roadmap tools, as `roadmap_move` was not before; adding them is a closed-list change an older worker refuses, filed as a follow-up. |
 | 2026-12-08 (#1254, agents edit) | **`INT-ROADMAP-STATE` AMENDED**: the placer `agent`, an operator's agent token's change (the fleet chat among them), a person's say-so for drive as `person` is; its writer `{ kind: "agent", by }`. |
 | 2026-12-08 (#1254, the default view) | **`INT-ROADMAP-STATE` AMENDED**: `roadmap:<p>:view`, the Roadmap tab's default view (`lanes` or `timeline`, absent: lanes), set by `roadmap-view` (policy `unattended`, fleet chat tool `dispatch_roadmap_view`), its audit row first; an address that names a view still opens that one. |
 | 2026-12-07 (#1254, drive's real starts) | **`INT-ROADMAP-DRIVE` NEW**: the switch (`roadmap:<p>:drive:real`, `roadmap-drive:stop`) and its four actions, every check again before a start, the claim and the audit row first, the drive trigger's label job with `startedBy` and `roadmapDrive` at data version 18, the item's note, the pickup check (`roadmap-drive-off`) and the journal row's start. Lands with `CONST-TRIGGER-AUTHOR-GATE`'s roadmap drive exception. |

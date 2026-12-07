@@ -107,9 +107,11 @@ test("every check holds again before a start, and any that fails starts nothing"
 	assert.equal((await starter().s.start({ project: "web", would: A(3), facts: FACTS })).outcome, "not-open", "a pull request is never started");
 	assert.equal((await starter({ item: { state: "closed", title: "", body: "", labels: [] } }).s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "not-open", "closed on the forge since the read");
 	assert.equal((await starter({ current: { id: "0123456789abcdef", roadmap: roadmapOf([]), placed: {} } }).s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "not-in-now");
-	const jobs = { id: "0123456789abcdef", roadmap: roadmapOf([A(2)]), placed: { [A(2)]: "job" } };
-	assert.equal((await starter({ current: jobs }).s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "not-a-persons", "a job put it in Now");
-	assert.equal((await starter({ current: jobs, pins: { [A(2)]: "now" } }).s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "started", "a person's pin to Now is their say-so");
+	const flow = { id: "0123456789abcdef", roadmap: roadmapOf([A(2)]), placed: { [A(2)]: "roadmap-job" } };
+	assert.equal((await starter({ current: flow }).s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "not-a-persons", "only the flow's update put it in Now");
+	assert.equal((await starter({ current: flow, pins: { [A(2)]: "now" } }).s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "started", "a pin to Now is a say-so");
+	// The owner's decision, 8 Dec: what a job or a resident puts in Now counts, held by the same checks as a person's.
+	for (const kind of ["job", "resident", "agent"]) assert.equal((await starter({ current: { ...flow, placed: { [A(2)]: kind } } }).s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "started", `a ${kind}'s item in Now`);
 	const unrecorded = starter({ auditFails: true });
 	assert.equal((await unrecorded.s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "unrecorded");
 	assert.equal(unrecorded.queued.length, 0, "a start that cannot be recorded does not happen");

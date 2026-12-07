@@ -8,11 +8,15 @@ import { ROADMAP_EDITS_PER_HOUR, ROADMAP_EDIT_MOVES_MAX, ROADMAP_LANES_FILE, ROA
 import { emptyRoadmap, roadmapId } from "../src/roadmap-plan.mjs";
 import { personsNow, placedAfter, placerOf } from "../src/roadmap-store.mjs";
 import { RESIDENT_ROADMAP_FILE, makeResidentRoadmapSync, readResidentRoadmapFile, residentRoadmapKey } from "../src/resident-roadmap.mjs";
-import { ROADMAP_MOVE_TOOL as RUNNER_TOOL, ROADMAP_LANES_FILE as RUNNER_LANES, ROADMAP_MOVES_MAX, createRoadmapMove, moveArgsError } from "../../image/runner/src/roadmap-move.mjs";
+import { ROADMAP_DRIVE_TOOL, ROADMAP_PIN_TOOL } from "../src/roadmap-edit.mjs";
+import { ROADMAP_DRIVE_TOOL as RUNNER_DRIVE_TOOL, ROADMAP_MOVE_TOOL as RUNNER_TOOL, ROADMAP_LANES_FILE as RUNNER_LANES, ROADMAP_MOVES_MAX, ROADMAP_MOVE_LANES, ROADMAP_PIN_TOOL as RUNNER_PIN_TOOL, ROADMAP_WHY_MAX as RUNNER_WHY_MAX, createRoadmapMove, driveArgsError, moveArgsError, pinArgsError } from "../../image/runner/src/roadmap-move.mjs";
+import { ROADMAP_EDIT_LANES } from "../src/roadmap-edit.mjs";
+import { ROADMAP_WHY_MAX } from "../src/roadmap-plan.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
-// Issue #1254, edits by jobs and residents (the owner's decision, 7 Dec: any job of the project and its residents may
-// change its roadmap, Now included; drive starts only what a person put in Now or pinned there).
+// Issue #1254, edits by jobs and residents (the owner's decisions of 7 and 8 Dec: any job of the project and its
+// residents manage its board, Now included, drops and restores, pins and drive's switch, and what they put in Now counts
+// for drive; only the flow's own update does not).
 
 const A = (n) => `github:acme/web#${n}`;
 const roadmapOf = (lanes) => ({ ...emptyRoadmap("web"), lanes: { now: [], next: [], later: [], notPlanned: [], ...lanes } });
@@ -22,10 +26,16 @@ const SETTINGS = { mode: "keep", nowLimit: 2, movesPerUpdate: 3 };
 test("an edit's moves are checked for shape; #<n> is the job's own repository's, and a resident names items in full", () => {
 	assert.deepEqual(editMovesOf([{ item: "#12", lane: "now" }], { own: "github:acme/web" }), { moves: [{ item: A(12), lane: "now", position: null }] });
 	assert.deepEqual(editMovesOf([{ item: A(3), lane: "later", position: 2 }]), { moves: [{ item: A(3), lane: "later", position: 2 }] });
+	assert.deepEqual(editMovesOf([{ item: A(3), lane: "notPlanned", why: "not this quarter" }, { item: "#4", pin: true }, { drive: "on" }], { own: "github:acme/web" }), { moves: [{ item: A(3), lane: "notPlanned", position: null, why: "not this quarter" }, { item: A(4), pin: true }, { drive: "on" }] }, "a drop with its reason, a pin and drive's switch");
 	for (const [raw, why] of [
 		["x", /a list/],
 		[[{ item: "#1", lane: "now" }], /full reference/],
-		[[{ item: A(1), lane: "now", why: "because" }], /item, lane and position only/],
+		[[{ item: A(1), lane: "now", extra: "x" }], /item, lane, position and why only/],
+		[[{ item: A(1), lane: "now", why: 3 }], /why/],
+		[[{ item: A(1), pin: "yes" }], /a pin is/],
+		[[{ item: A(1), pin: true, lane: "now" }], /a pin is/],
+		[[{ drive: "maybe" }], /drive's switch/],
+		[[{ drive: "on", item: A(1) }], /drive's switch/],
 		[[{ item: "", lane: "now" }], /reference/],
 		[[{ item: "a\nb", lane: "now" }], /reference/],
 		[[{ item: A(1), lane: "now", position: 0 }], /position/],
@@ -36,7 +46,7 @@ test("an edit's moves are checked for shape; #<n> is the job's own repository's,
 	assert.equal(ownPrefixOf({ kind: "local", folder: "/x" }), null);
 });
 
-test("judgeEdit judges each move as a person's is: open items only, pins and drops hold, the moves and Now limits hold", () => {
+test("judgeEdit judges each move as a person's is: open items only, pins hold, drops need a reason, restores apply, the moves and Now limits hold", () => {
 	const current = { id: "r1", roadmap: roadmapOf({ now: [A(1)], next: [A(2), A(3)], later: [A(4)], notPlanned: [{ ref: A(5), why: "no" }] }) };
 	const facts = factsOf(A(1), A(2), A(3), A(4), A(5), A(6), A(7));
 	const moves = [
@@ -44,48 +54,87 @@ test("judgeEdit judges each move as a person's is: open items only, pins and dro
 		{ item: A(9), lane: "now" },
 		{ item: A(4), lane: "next" },
 		{ item: A(5), lane: "later" },
-		{ item: A(6), lane: "notPlanned" },
+		{ item: A(6), lane: "notPlanned", why: "not this quarter" },
+		{ item: A(7), lane: "notPlanned", why: "a\nb" },
+		{ item: A(7), lane: "soon" },
 		{ item: A(3), lane: "now" },
 		{ item: A(1), lane: "now" },
-		{ item: A(6), lane: "later" },
 		{ item: A(7), lane: "later" },
 	];
-	const out = judgeEdit({ project: "web", current, facts, pins: { [A(4)]: "later" }, moves, settings: SETTINGS });
+	const out = judgeEdit({ project: "web", current, facts, pins: { [A(4)]: "later" }, moves, settings: { ...SETTINGS, movesPerUpdate: 10 } });
 	assert.deepEqual(out.results.map((r) => [r.item.slice(-2), r.outcome, r.reason ?? null]), [
 		["#2", "applied", null],
 		["#9", "refused", "not-open"],
 		["#4", "refused", "pinned"],
-		["#5", "refused", "dropped"],
-		["#6", "refused", "lane-invalid"],
+		["#5", "applied", null],
+		["#6", "applied", null],
+		["#7", "refused", "why-invalid"],
+		["#7", "refused", "lane-invalid"],
 		["#3", "refused", "now-full"],
 		["#1", "unchanged", null],
-		["#6", "applied", null],
 		["#7", "applied", null],
 	]);
 	assert.deepEqual(out.roadmap.lanes.now, [A(2), A(1)], "position 1 puts it first");
-	assert.deepEqual(out.roadmap.lanes.later, [A(4), A(6), A(7)]);
-	assert.deepEqual(out.changes.map((c) => c.kind), ["into-now", "add-later", "add-later"]);
+	assert.deepEqual(out.roadmap.lanes.later, [A(4), A(5), A(7)], "a dropped item restored to Later");
+	assert.deepEqual(out.roadmap.lanes.notPlanned.map((e) => [e.ref, e.why]), [[A(6), "not this quarter"]], "a drop keeps its reason, and the restored item left Not planned");
+	assert.deepEqual(out.changes.map((c) => c.kind), ["into-now", "next-later", "drop", "add-later"]);
 	assert.equal(out.expectedId, "r1");
 	const over = judgeEdit({ project: "web", current, facts, pins: {}, moves: [{ item: A(6), lane: "later" }, { item: A(7), lane: "later" }, { item: A(4), lane: "next" }, { item: A(3), lane: "later" }], settings: SETTINGS });
 	assert.deepEqual(over.results.map((r) => r.reason ?? r.outcome), ["applied", "applied", "applied", "over-moves"], "the project's moves per update hold");
+	const plain = judgeEdit({ project: "web", current, facts, pins: {}, moves: [{ item: A(6), lane: "notPlanned" }], settings: SETTINGS, dropWhy: "moved here by a job" });
+	assert.deepEqual(plain.roadmap.lanes.notPlanned.find((e) => e.ref === A(6))?.why, "moved here by a job", "a drop with no reason says who dropped it");
 });
 
-test("who put an item into Now: a staying item keeps its placer, a person's touch makes it a person's, an old record is a person's", () => {
+test("judgeEdit's pins and drive's switch: a pin is set where its item is, taken off frees it for a later move, and drive is asked, not judged here", () => {
+	const current = { id: "r1", roadmap: roadmapOf({ now: [A(1)], next: [A(2)], later: [A(3)] }) };
+	const facts = factsOf(A(1), A(2), A(3), A(4));
+	const out = judgeEdit({ project: "web", current, facts, pins: { [A(3)]: "later" }, moves: [
+		{ item: A(2), pin: true },
+		{ item: A(2), pin: true },
+		{ item: A(2), lane: "later" },
+		{ item: A(3), pin: false },
+		{ item: A(3), lane: "next" },
+		{ item: A(4), pin: true },
+		{ item: A(9), pin: true },
+		{ item: A(1), pin: false },
+		{ drive: "on" },
+	], settings: SETTINGS });
+	assert.deepEqual(out.results.map((r) => r.drive !== undefined ? ["drive", r.outcome] : [r.item.slice(-2), r.outcome, r.reason ?? null]), [
+		["#2", "applied", null],
+		["#2", "unchanged", null],
+		["#2", "refused", "pinned"],
+		["#3", "applied", null],
+		["#3", "applied", null],
+		["#4", "refused", "not-on-a-lane"],
+		["#9", "refused", "not-open"],
+		["#1", "unchanged", null],
+		["drive", "asked"],
+	]);
+	assert.deepEqual(out.pinOps, [{ item: A(2), lane: "next" }, { item: A(3), lane: null }]);
+	assert.equal(out.drive, "on");
+	assert.deepEqual(out.roadmap.lanes.next, [A(2), A(3)], "the unpinned item moved; the pinned one stayed");
+});
+
+test("who put an item into Now: a staying item keeps its placer, a say-so writer's touch makes it theirs, an old record is a person's", () => {
 	const old = { id: "a", roadmap: roadmapOf({ now: [A(1)] }) };
 	assert.deepEqual(placedAfter(old, roadmapOf({ now: [A(1), A(2)] }), "job"), { [A(1)]: "person", [A(2)]: "job" }, "a record kept before edits was a person's");
 	const jobs = { id: "b", roadmap: roadmapOf({ now: [A(1), A(2)] }), placed: { [A(1)]: "person", [A(2)]: "job" } };
 	assert.deepEqual(placedAfter(jobs, roadmapOf({ now: [A(2), A(1)] }), "resident"), { [A(2)]: "job", [A(1)]: "person" }, "a reorder changes no placer");
-	assert.deepEqual(placedAfter(jobs, roadmapOf({ now: [A(2), A(1)] }), "job", [A(1)]), { [A(2)]: "job", [A(1)]: "person" }, "a job's touch never makes an item its own");
+	assert.deepEqual(placedAfter(jobs, roadmapOf({ now: [A(2), A(1)] }), "job", [A(1)]), { [A(2)]: "job", [A(1)]: "job" }, "a job's own move of an item makes it the job's (the owner's decision, 8 Dec)");
+	assert.deepEqual(placedAfter(jobs, roadmapOf({ now: [A(2), A(1)] }), "roadmap-job", [A(1)]), { [A(2)]: "job", [A(1)]: "person" }, "the flow's update never makes an item its own");
 	assert.deepEqual(placedAfter(jobs, roadmapOf({ now: [A(1), A(2)] }), "person", [A(2)]), { [A(1)]: "person", [A(2)]: "person" }, "a person's own move of it does");
 	assert.equal(placerOf(jobs, A(2)), "job");
 	assert.equal(placerOf(jobs, A(9)), null);
 	assert.equal(placerOf({ ...jobs, placed: { [A(2)]: "robot" } }, A(2)), "unknown");
-	assert.deepEqual([...personsNow(jobs, {})], [A(1)]);
-	assert.deepEqual([...personsNow(jobs, { [A(2)]: "now" })], [A(1), A(2)], "a person's pin to Now is a person's say-so");
-	assert.deepEqual([...personsNow(jobs, { [A(2)]: "next" })], [A(1)]);
+	assert.deepEqual([...personsNow(jobs, {})], [A(1), A(2)], "a job's item in Now counts for drive");
+	const flow = { ...jobs, placed: { [A(1)]: "person", [A(2)]: "roadmap-job" } };
+	assert.deepEqual([...personsNow(flow, {})], [A(1)], "the flow's own does not");
+	assert.deepEqual([...personsNow(flow, { [A(2)]: "now" })], [A(1), A(2)], "a pin to Now is a say-so");
+	assert.deepEqual([...personsNow(flow, { [A(2)]: "next" })], [A(1)]);
+	assert.deepEqual([...personsNow({ ...jobs, placed: { [A(1)]: "resident", [A(2)]: "robot" } }, {})], [A(1)], "a resident's counts; a writer no longer known does not");
 });
 
-test("drive passes over an item a job or a resident put into Now, and says so when nothing a person put there is left", () => {
+test("drive passes over an item only the flow's update put into Now, and says so when nothing else is left", () => {
 	const roadmap = roadmapOf({ now: [A(2), A(1)] });
 	const facts = factsOf(A(1), A(2));
 	const servedMembers = new Set(["github:acme/web"]);
@@ -145,6 +194,51 @@ test("the applier: off and advise change nothing, a stale roadmap is judged agai
 	assert.deepEqual([refused.outcome, refused.results[0].reason], ["refused", "not-open"]);
 });
 
+test("the applier's board powers: pins audited with their writer, drive's switch off always and on only in drive mode at its bar (the owner's decisions, 8 Dec)", async () => {
+	const facts = factsOf(A(1), A(2));
+	const at = () => Date.parse("2026-12-08T10:00:00Z");
+	const make = ({ mode = "drive", compared = 10, real = null, store = fakeStore({ current: { id: "x", roadmap: roadmapOf({ now: [A(1)], next: [A(2)] }) }, facts }) } = {}) => {
+		const rows = [];
+		const pinCalls = [];
+		const state = { real };
+		Object.assign(store, {
+			record: (row) => rows.push(row),
+			async pin(p, item, lane, by) { pinCalls.push(["pin", item, lane, by.role, by.by]); },
+			async unpin(p, item, by) { pinCalls.push(["unpin", item, by.role, by.by]); },
+		});
+		const driveSwitch = { async state() { return state.real; }, async turnOn(p, by, when) { state.real = { on: true, by, at: when }; }, async turnOff() { state.real = null; } };
+		const driveStore = { async comparedRows() { return Array.from({ length: 10 }, (_, i) => ({ same: i < compared })); } };
+		const edit = makeRoadmapEdits({ store, redis: fakeRedis(), projects: () => [{ id: "web", roadmap: { ...SETTINGS, mode } }], driveStore, driveSwitch, now: at });
+		return { edit, rows, pinCalls, state };
+	};
+	const job = { kind: "job", jobId: "gh-7" };
+	const a = make();
+	const got = await a.edit({ project: "web", moves: [{ item: A(2), pin: true }, { drive: "on" }], writer: job });
+	assert.equal(got.outcome, "applied");
+	assert.deepEqual(got.results.map((r) => r.outcome), ["applied", "applied"]);
+	assert.deepEqual(a.pinCalls, [["pin", A(2), "next", "job", "gh-7"]], "a pin set where its item is, written with the job as its writer");
+	assert.deepEqual(a.state.real, { on: true, by: "gh-7", at: "2026-12-08T10:00:00.000Z" });
+	assert.deepEqual(a.rows.map((r) => [r.outcome, r.writer.kind, r.writer.by]), [["drive-on", "job", "gh-7"]], "the switch audited first, with its writer");
+	assert.deepEqual((await a.edit({ project: "web", moves: [{ drive: "on" }], writer: job })).results[0].outcome, "unchanged");
+	const off = await a.edit({ project: "web", moves: [{ drive: "off" }], writer: { kind: "resident", name: "keeper" } });
+	assert.equal(off.results[0].outcome, "applied");
+	assert.equal(a.state.real, null);
+	assert.deepEqual(a.rows.at(-1).writer, { kind: "resident", by: "keeper" });
+	assert.equal((await a.edit({ project: "web", moves: [{ drive: "off" }], writer: job })).results[0].outcome, "unchanged");
+	const below = make({ compared: 8 });
+	assert.deepEqual((await below.edit({ project: "web", moves: [{ drive: "on" }], writer: job })).results[0], { drive: "on", outcome: "refused", reason: "below-bar" });
+	assert.equal(below.state.real, null);
+	assert.deepEqual(below.rows, []);
+	const keep = make({ mode: "keep" });
+	assert.deepEqual((await keep.edit({ project: "web", moves: [{ drive: "on" }], writer: job })).results[0], { drive: "on", outcome: "refused", reason: "mode" });
+	const offInKeep = make({ mode: "keep", real: { on: true, by: "x", at: "t" } });
+	assert.equal((await offInKeep.edit({ project: "web", moves: [{ drive: "off" }], writer: job })).results[0].outcome, "applied", "off applies in any mode");
+	const unpin = make({ store: fakeStore({ current: { id: "x", roadmap: roadmapOf({ now: [A(1)], next: [A(2)] }) }, pins: { [A(1)]: "now" }, facts }) });
+	const freed = await unpin.edit({ project: "web", moves: [{ item: A(1), pin: false }, { item: A(1), lane: "next" }], writer: job });
+	assert.deepEqual(freed.results.map((r) => r.outcome), ["applied", "applied"], "a pin taken off frees its item for the move after it");
+	assert.deepEqual(unpin.pinCalls, [["unpin", A(1), "job", "gh-7"]]);
+});
+
 test("a job's moves are read off its transcript: a call with a good result counts, an error, an earlier run's line and a call past the bound do not", () => {
 	assert.equal(ROADMAP_MOVE_TOOL, RUNNER_TOOL, "the worker reads the tool the runner offers");
 	assert.equal(ROADMAP_LANES_FILE, RUNNER_LANES);
@@ -161,6 +255,15 @@ test("a job's moves are read off its transcript: a call with a good result count
 	moves.consume({ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "c", name: "report_progress", arguments: { phase: "x" } }] } }, 0, {});
 	moves.consume(result("c"), 0, {});
 	assert.deepEqual(moves.moves(), [{ item: "#2", lane: "now", position: 1 }]);
+	// A pin and drive's switch are read the same way, in the order asked.
+	const other = (id, name, args) => ({ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id, name, arguments: args }] } });
+	moves.consume(other("p", ROADMAP_PIN_TOOL, { item: "#2", pinned: true }), 0, {});
+	moves.consume({ type: "message", message: { role: "toolResult", toolCallId: "p", toolName: ROADMAP_PIN_TOOL, isError: false } }, 0, {});
+	moves.consume(other("d", ROADMAP_DRIVE_TOOL, { on: true }), 0, {});
+	moves.consume({ type: "message", message: { role: "toolResult", toolCallId: "d", toolName: ROADMAP_DRIVE_TOOL, isError: false } }, 0, {});
+	moves.consume(other("q", ROADMAP_MOVE_TOOL, { item: "#5", lane: "notPlanned", why: "later" }), 0, {});
+	moves.consume({ type: "message", message: { role: "toolResult", toolCallId: "q", toolName: ROADMAP_MOVE_TOOL, isError: false } }, 0, {});
+	assert.deepEqual(moves.moves().slice(1), [{ item: "#2", pin: true }, { drive: "on" }, { item: "#5", lane: "notPlanned", why: "later" }]);
 	for (let i = 0; i < 20; i += 1) {
 		moves.consume(call(`m${i}`, { item: `#${i + 10}`, lane: "later" }), 0, {});
 		moves.consume(result(`m${i}`), 0, {});
@@ -171,19 +274,38 @@ test("a job's moves are read off its transcript: a call with a good result count
 test("the runner's tool checks its arguments, says what it asked, and refuses past the run's bound", async () => {
 	assert.equal(moveArgsError({ item: "#2", lane: "now" }), null);
 	assert.equal(moveArgsError({ item: "#2", lane: "now", position: 3 }), null);
-	assert.match(moveArgsError({ item: "#2", lane: "notPlanned" }), /now, next or later/);
-	assert.match(moveArgsError({ item: "#2", lane: "now", why: "x" }), /unknown argument/);
+	assert.equal(moveArgsError({ item: "#2", lane: "notPlanned", why: "not this quarter" }), null);
+	assert.match(moveArgsError({ item: "#2", lane: "soon" }), /now, next, later or notPlanned/);
+	assert.match(moveArgsError({ item: "#2", lane: "now", extra: "x" }), /unknown argument/);
+	assert.match(moveArgsError({ item: "#2", lane: "notPlanned", why: "a\nb" }), /one line/);
+	assert.match(moveArgsError({ item: "#2", lane: "notPlanned", why: "x".repeat(RUNNER_WHY_MAX + 1) }), /one line/);
 	assert.match(moveArgsError({ item: "", lane: "now" }), /item/);
+	assert.equal(pinArgsError({ item: "#2", pinned: false }), null);
+	assert.match(pinArgsError({ item: "#2", pinned: "yes" }), /pinned/);
+	assert.match(pinArgsError({ item: "#2", pinned: true, lane: "now" }), /unknown argument/);
+	assert.equal(driveArgsError({ on: true }), null);
+	assert.match(driveArgsError({ on: "yes" }), /on must/);
+	assert.match(driveArgsError({ on: true, project: "web" }), /on: true/);
+	// The runner's copies held to the worker's.
+	assert.deepEqual([...ROADMAP_MOVE_LANES], [...ROADMAP_EDIT_LANES]);
+	assert.equal(RUNNER_WHY_MAX, ROADMAP_WHY_MAX);
+	assert.deepEqual([RUNNER_PIN_TOOL, RUNNER_DRIVE_TOOL], [ROADMAP_PIN_TOOL, ROADMAP_DRIVE_TOOL]);
 	const tools = [];
 	const api = { registerTool: (tool) => tools.push(tool), on: () => {}, getAllTools: () => [] };
 	createRoadmapMove().factories[0].factory(api);
+	assert.deepEqual(tools.map((t) => t.name), [ROADMAP_MOVE_TOOL, ROADMAP_PIN_TOOL, ROADMAP_DRIVE_TOOL], "all three registered");
 	const tool = tools.find((t) => t.name === ROADMAP_MOVE_TOOL);
-	assert.ok(tool, "registered");
+	const pin = tools.find((t) => t.name === ROADMAP_PIN_TOOL);
+	const drive = tools.find((t) => t.name === ROADMAP_DRIVE_TOOL);
 	const said = await tool.execute("1", { item: "#2", lane: "now" });
 	assert.equal(said.isError, undefined);
 	assert.match(said.content[0].text, /applies when this run completes/);
-	for (let i = 1; i < ROADMAP_MOVES_MAX; i += 1) await tool.execute(String(i + 1), { item: "#2", lane: "now" });
-	assert.equal((await tool.execute("x", { item: "#2", lane: "now" })).isError, true);
+	assert.match((await pin.execute("p", { item: "#2", pinned: true })).content[0].text, /pin #2 where it is/);
+	assert.match((await drive.execute("d", { on: false })).content[0].text, /real starts off/);
+	assert.equal((await drive.execute("e", { on: "x" })).isError, true, "a refused call counts nothing");
+	for (let i = 3; i < ROADMAP_MOVES_MAX; i += 1) await tool.execute(String(i + 1), { item: "#2", lane: "now" });
+	assert.equal((await tool.execute("x", { item: "#2", lane: "now" })).isError, true, "the three tools share the run's bound");
+	assert.equal((await pin.execute("y", { item: "#2", pinned: false })).isError, true);
 });
 
 test("a forge job of a roadmap project is offered roadmap_move and told the lanes; its moves apply on a completed run alone (#1254)", async () => {
@@ -316,12 +438,12 @@ test("a resident's settled ask is kept in Valkey: a restart or another lease hol
 	assert.equal(calls.length, 5);
 });
 
-test("an operator's agent's word is a person's for Now: what it puts there, or touches there, counts for drive (the owner's decision, 8 Dec)", () => {
+test("an operator's agent's, a job's and a resident's word count for Now: what they put there, or touch there, counts for drive (the owner's decisions, 8 Dec)", () => {
 	const jobs = { id: "b", roadmap: roadmapOf({ now: [A(1), A(2)] }), placed: { [A(1)]: "job", [A(2)]: "resident" } };
 	assert.deepEqual(placedAfter(jobs, roadmapOf({ now: [A(1), A(2), A(3)] }), "agent"), { [A(1)]: "job", [A(2)]: "resident", [A(3)]: "agent" });
 	assert.deepEqual(placedAfter(jobs, roadmapOf({ now: [A(2), A(1)] }), "agent", [A(1)]), { [A(2)]: "resident", [A(1)]: "agent" }, "an agent's own move of an item makes it the agent's");
 	const agents = { ...jobs, placed: { [A(1)]: "agent", [A(2)]: "resident" } };
-	assert.deepEqual([...personsNow(agents, {})], [A(1)]);
+	assert.deepEqual([...personsNow(agents, {})], [A(1), A(2)]);
 	assert.equal(placerOf(agents, A(1)), "agent");
 	assert.deepEqual(driveCandidate({ roadmap: agents.roadmap, facts: factsOf(A(1), A(2)), servedMembers: new Set(["github:acme/web"]), persons: personsNow(agents, {}) }), { would: A(1), reason: "next-in-now" });
 });

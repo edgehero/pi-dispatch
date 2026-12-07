@@ -88,7 +88,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "roadmap-apply": rule("unattended", "An operator's agent may apply a roadmap proposal or request as a person does.", "dispatch_roadmap_apply"),
   "roadmap-dismiss": rule("unattended", "An operator's agent may keep a roadmap as it is as a person does.", "dispatch_roadmap_dismiss"),
   "roadmap-view": rule("unattended", "The Roadmap tab's default view changes how a page opens, never the roadmap.", "dispatch_roadmap_view"),
-  "roadmap-drive-on": rule("person", "Drive's real starts run flows on a person's say-so alone (CONST-TRIGGER-AUTHOR-GATE, the roadmap drive exception)."),
+  "roadmap-drive-on": rule("unattended", "Only in drive mode with drive's shadow record at its bar, judged again before it applies; anyone may switch it off (CONST-TRIGGER-AUTHOR-GATE, the roadmap drive exception).", "dispatch_roadmap_drive_on"),
   "roadmap-drive-off": rule("unattended", "Anyone may switch drive's real starts off: it only stops starts.", "dispatch_roadmap_drive_off"),
   "roadmap-drive-stop": rule("unattended", "Anyone may stop every project's drive: it only stops starts.", "dispatch_roadmap_drive_stop"),
   "roadmap-drive-resume": rule("person", "Only a person resumes drive once it was stopped."),

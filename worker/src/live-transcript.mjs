@@ -976,7 +976,7 @@ export function makeLiveTranscriptOpener({ redis, log = () => {}, now = () => Da
 				handle = null;
 			}
 		}
-		// Issue #1254: the moves a job of a project with a roadmap asked (`roadmap_move`), for a job the processor armed
+		// Issue #1254: the moves a job of a project with a roadmap asked (`roadmap_move`, `roadmap_pin`, `roadmap_drive`), for a job the processor armed
 		// (`job.roadmapEdit`). Like the steer ack it turns the tailing on by itself: the moves are read nowhere else.
 		const roadmapMoves = roadmapEdits === true && job?.roadmapEdit === true ? makeRoadmapMoves({ since: Number.isFinite(job?.recoveryOfCreatedAt) ? job.recoveryOfCreatedAt : null }) : null;
 		// Nothing would read the file: no stream, no progress, no checkpoints, no steer acks, no moves. runContainer runs the job as before.

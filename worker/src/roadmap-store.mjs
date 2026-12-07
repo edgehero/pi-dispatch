@@ -37,13 +37,14 @@ import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { roadmapId } from "./roadmap-plan.mjs";
 
-/** Who may be named as having put an item into Now: a person, the roadmap's own job, any job of the project, a resident. */
+/** Who may be named as having put an item into Now: a person, an agent, the roadmap's own job, any job of the project, a resident. */
 export const ROADMAP_PLACERS = Object.freeze(["person", "agent", "roadmap-job", "job", "resident"]);
 /**
- * The placers whose word puts an item in Now for drive: a person, and an operator's agent (an agent token, the fleet chat
- * among them; the owner's decision, 8 Dec: what an agent puts in Now counts). A flow, a job or a resident does not.
+ * The placers whose word puts an item in Now for drive: a person, an operator's agent (an agent token, the fleet chat
+ * among them), any job of the project and its residents (the owner's decisions of 8 Dec). Only the flow's own update,
+ * whose move into Now is a request, and a writer no longer known do not.
  */
-export const ROADMAP_SAY_SO = Object.freeze(["person", "agent"]);
+export const ROADMAP_SAY_SO = Object.freeze(["person", "agent", "job", "resident"]);
 
 /**
  * Who put each item of `roadmap`'s Now there (issue #1254, edits by jobs and residents): `{ ref: placer }`. An item that
@@ -74,8 +75,10 @@ export function placerOf(record, ref) {
 }
 
 /**
- * The items of a stored roadmap's Now that are a person's say-so: a person or an operator's agent put it there, or it is
- * pinned to Now. What drive may start; an item a job, a resident or the flow put there waits for a pin.
+ * The items of a stored roadmap's Now that someone's say-so put there: a person, an operator's agent, a job of the
+ * project or a resident (`ROADMAP_SAY_SO`), or a pin to Now. What drive may start; an item only the flow's own update put
+ * there (or a writer no longer known) waits for a pin. The name is older than the owner's decision of 8 Dec, which
+ * widened it past persons; it is kept, since the start's journal word (`not-a-persons`) is stored.
  */
 export function personsNow(record, pins = {}) {
 	const held = record && !record.corrupt && record.roadmap ? record : null;
@@ -237,7 +240,10 @@ export function makeRoadmapStore({ redis, audit, host = "worker", token = random
 				await releaseLock(p, mine);
 			}
 		},
-		/** The facts of the last read (`roadmapFactsOf`), null, or `{ corrupt: true }`. */
+		/** Append one row to the roadmap's audit file (a switch an edit changes); throws when it cannot be written. */
+		record(row) {
+			audit.append(row);
+		},
 		/** The Roadmap tab's default view: `lanes` or `timeline`. */
 		async view(p) {
 			return (await redis.get(roadmapKeys(p).view)) === "timeline" ? "timeline" : "lanes";
@@ -248,6 +254,7 @@ export function makeRoadmapStore({ redis, audit, host = "worker", token = random
 			audit.append({ at: new Date(now).toISOString(), project: p, outcome: "view", view, writer: { kind: role, by } });
 			await redis.set(roadmapKeys(p).view, view);
 		},
+		/** The facts of the last read (`roadmapFactsOf`), null, or `{ corrupt: true }`. */
 		async items(p) {
 			return parse(await redis.get(roadmapKeys(p).items));
 		},

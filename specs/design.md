@@ -23366,7 +23366,22 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   traces to that operator as a console action does; a job or a resident works on text a forge user may have written,
   so theirs stays theirs. The store records `agent` as the placer, so the page still says whose it was, and drive
   counts `person` and `agent` alike (`ROADMAP_SAY_SO`). The goals, the mode, Update now (a paid run) and drive's switch
-  stay a person's.
+  stay a person's. (SUPERSEDED in part by the next entry: a job's and a resident's word counts too, and the switch
+  opens at its bar to anyone.)
+- **Residents and jobs count, and run the board (AMENDED 2026-12-08, on PR #1280).** The owner accepted the drive
+  exception and chose, the same day, that residents and jobs both count for drive and manage the board: drop and
+  restore, pin and unpin, and drive's switch, tied to the shadow bar; and that central lists across projects come
+  later, after a design. So `ROADMAP_SAY_SO` is person, agent, job and resident; only the flow's own update (whose move
+  into Now is a request) and a writer no longer known stay out. The obvious alternative, keeping "a job's item waits for
+  a person's pin", was rejected by the owner: it made the board powers moot, since every job-filled Now waited on a
+  person anyway. What holds a start is drive's own checks before each one (open, an issue of a served repository, in
+  Now, nothing working on it, the Now limit, the allocation and every budget, the trigger still opting in, the switch,
+  the stop), never who placed the item. The switch on stays behind the shadow bar for everyone, judged again when it
+  applies, so a job cannot open real starts on a project whose people have not shown nine of ten agreement; off is
+  anyone's at once. The residual is named in the clause: a job an issue's text steers may put an open issue of the
+  project in Now, and drive may start it, bounded by the trigger's flow and limits, once per entry, the Now limit and
+  the spend gates. A job's three tools share one bound of 10 calls a run, and the project's 30 edits an hour holds across
+  every job and resident. The flow's own job (a cron job) is offered no tool.
 - **What holds an item, from what the console already reads; every item on the Gantt (AMENDED 2026-12-08).** An item's
   state comes from the console's live snapshot (its active runs, now labelled with their item's id-only target; its
   parked runs; its held requests), matched to the roadmap's references, so the Roadmap tab adds no read of its own. A
@@ -24125,6 +24140,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-06 (#1259, sections) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "eight sections": `SECTIONS` and `PROJECT_TABS` in a leaf, `PAGES[name].section` lighting the bar with no More menu, one tab renderer that imports no page table, the row drawn under the title (`tabRowOf`) or by the pages' own row panels, the Projects pages and Automation's All; the shell bullet's navigation rewritten. **UNCHANGED, checked**: the live stream (keyed by page name), the agent projection (it carries no paths and no tabs), the actions. **Code evidence**: admin/src/console/sections.mjs -> SECTIONS, PROJECT_TABS, sectionOf; admin/src/console/panels/section-tabs.mjs -> sectionTabs, projectTabs; admin/src/console/shell.mjs -> NAV; admin/src/console/pages.mjs -> PAGES, renderPage; admin/src/console/panels/projects.mjs -> projectsList, projectsStuck, projectWaiting, projectSettingsSummary; admin/src/console/panels/automation.mjs -> automationRows, automationAll, automationKinds, automationHeld. |
 | 2026-12-06 (#1259, width) | **`DES-OPERATOR-CONSOLE` AMENDED**, the top bar's sweep: the navigation's break moves from 1060 px to 1180 px (`TOP_BAR.navBreakMax` 1179), since the eight sections with a five-digit Parked count took a third line at 1060 on CI's font; 1059 and 1060 stay in the sweep beside 1178, 1179 and 1180. |
 | 2026-12-07 (#1254, edits by jobs and residents) | **`DES-ROADMAPS` AMENDED**: "Jobs and residents edit; a person's say-so starts": why a job's moves are transcript calls applied on completion and a resident's a reserved pages file, the one applier judged as a person's move, and the store's `placed` that keeps drive to a person's say-so. `CONST-ISSUE-TEXT-IS-DATA` UNCHANGED, checked. |
+| 2026-12-08 (#1254, residents and jobs count) | **`DES-ROADMAPS` AMENDED**: NEW "Residents and jobs count, and run the board": the owner's decisions of 8 Dec on PR #1280, the rejected alternative (a job's item waiting for a person's pin), what holds a start, the switch's bar for everyone, the named residual; "An agent's word is a person's" marked SUPERSEDED in part. |
 | 2026-12-08 (#1254, agents edit) | **`DES-ROADMAPS` AMENDED**: "An agent's word is a person's for the roadmap": why an operator's agent token counts as its operator for a roadmap's Now while a job or a resident does not, the `agent` placer, and what stays a person's. |
 | 2026-12-08 (#1254, what holds an item, and the Gantt) | **`DES-ROADMAPS` AMENDED**: "What holds an item, from what the console already reads; every item on the Gantt": the snapshot-derived states, the estimates, timeline-arrows and its CSP check, and the fleet's timeline with the `timeline` id refused in the console only. |
 | 2026-12-07 (#1254, drive's real starts) | **`DES-ROADMAPS` AMENDED**: "Drive's real starts build the label job, not a label": why the worker builds the label job from the live trigger and a fresh read, queued through `enqueueForgeJob` and held equal to the receiver's, every check again, the claim and audit row first, and the pickup's second ask. |

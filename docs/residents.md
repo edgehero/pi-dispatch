@@ -405,20 +405,24 @@ person or an agent made is theirs: a resident's list never removes it. `/inbox` 
 
 ## Its project's roadmap
 
-A resident whose entry names a project (`"project"`) and keeps pages may change that project's roadmap, Now included
-(issue #1254, [roadmaps.md](roadmaps.md#jobs-and-residents-change-it-too)). It writes `roadmap.json` in its `/pages`
-folder, by a rename as every page:
+A resident whose entry names a project (`"project"`) and keeps pages may manage that project's board, Now included
+(issue #1254, [roadmaps.md](roadmaps.md#jobs-and-residents-run-the-board-too)): move items, drop and restore them, pin
+and unpin them, and switch drive's real starts on or off. It writes `roadmap.json` in its `/pages` folder, by a rename
+as every page:
 
 ```json
-{ "version": 1, "moves": [{ "item": "github:acme/web#12", "lane": "now" }, { "item": "github:acme/web#9", "lane": "later", "position": 1 }] }
+{ "version": 1, "moves": [{ "item": "github:acme/web#12", "lane": "now" }, { "item": "github:acme/web#4", "lane": "notPlanned", "why": "after the launch" }, { "item": "github:acme/web#9", "pin": true }, { "drive": "off" }] }
 ```
 
-At most 10 moves and 4 KiB, each item's full reference as the roadmap spells it, each lane `now`, `next` or `later`.
-Its worker applies the file on its pages pass, about once a minute, each time the file changes, judged as a person's
-move is, and writes `roadmap.json` into the read-only `/inbox`: where the roadmap stands (its lanes, pins and limits)
-and what became of each move (`applied`, `unchanged`, or `refused` with why: `not-open`, `pinned`, `dropped`,
-`over-moves`, `now-full`, `lane-invalid`). Drive never starts an item a resident put into Now until a person pins it
-there. `roadmap.json` is never kept as a page.
+At most 10 changes and 4 KiB, each item's full reference as the roadmap spells it. A move's lane is `now`, `next`,
+`later` or `notPlanned` (a drop, with a one-line `why`; a move out of it brings the item back), with an optional
+`position`; a pin is `{ "item", "pin": true }` (pinned where it is) or `false`; drive's switch is `{ "drive": "on" }`
+or `"off"`. Its worker applies the file on its pages pass, about once a minute, each time the file changes, judged as a
+person's change is, and writes `roadmap.json` into the read-only `/inbox`: where the roadmap stands (its lanes, pins,
+limits, mode and drive's state) and what became of each change (`applied`, `unchanged`, or `refused` with why:
+`not-open`, `pinned`, `lane-invalid`, `why-invalid`, `over-moves`, `now-full`, `not-on-a-lane`, `mode`, `below-bar`).
+Drive's real starts switch on only in drive mode with the shadow record at its bar. What a resident puts in Now counts
+for drive. `roadmap.json` is never kept as a page.
 
 ## Its living page
 

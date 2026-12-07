@@ -3374,9 +3374,10 @@ export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDEN
 // Issue #1193: nor a resident's add, change or delete, or switching the fleet chat on, so a resident's own page can never
 // widen itself; those come from a person's form or a fleet chat card. Nor a starter's apply or undo.
 // Issue #1228: resuming merging is a person's own decision too, never one a page puts in front of them.
-// Issue #1254: drive's real starts on, and drive resumed, are a person's decisions about runs that start with no label,
-// as resuming the merge gate is about merges: a page a job wrote never puts either in front of a person.
-export const PAGE_UNASKABLE = Object.freeze(["merge-gate-resume", "roadmap-drive-on", "roadmap-drive-resume"]);
+// Issue #1254: drive resumed is a person's decision about runs that start with no label, as resuming the merge gate is
+// about merges: a page a job wrote never puts it in front of a person. Drive's real starts on is not: residents and jobs
+// switch it themselves under the shadow bar (the owner's decision, 8 Dec), so a page may ask a person for it too.
+export const PAGE_UNASKABLE = Object.freeze(["merge-gate-resume", "roadmap-drive-resume"]);
 export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name) && !PAGE_UNASKABLE.includes(name)));
 
 /** The action named `name`, or null. */

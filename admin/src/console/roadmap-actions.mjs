@@ -353,9 +353,10 @@ export const ROADMAP_ACTIONS = [
       return out?.ok ? { ok: true } : { invalid: `Valkey did not answer (${String(out?.unreadable ?? "error")}), so the default view may or may not be set: reload the Roadmap tab`, partial: true };
     },
   },
-  // Issue #1254, drive's real starts (`CONST-TRIGGER-AUTHOR-GATE` "Roadmap drive exception"): a person switches them on,
-  // only once the shadow record meets its bar; anyone, an agent's token included, may switch them off or stop every
-  // project's drive; only a person resumes.
+  // Issue #1254, drive's real starts (`CONST-TRIGGER-AUTHOR-GATE` "Roadmap drive exception"): anyone, an agent's token
+  // and its tools included, switches them on (the owner's decision, 8 Dec), only in drive mode and once the shadow record
+  // meets its bar, judged again at the confirm; anyone may switch them off or stop every project's drive; only a person
+  // resumes.
   {
     name: "roadmap-drive-on",
     kind: "roadmap-drive-on",
@@ -363,7 +364,6 @@ export const ROADMAP_ACTIONS = [
     bulk: false,
     needs: NEEDS,
     preview: guard(async (body, ctx) => {
-      if (ctx.session?.role === "agent" || ctx.surface === "tool") return { refusal: "only a person switches drive's real starts on; nothing was changed" };
       const project = projectOf(body);
       const settings = settingsOf(ctx, project);
       if (settings?.mode !== "drive") return { refusal: `${project}'s roadmap is not in drive mode; set its mode to drive first (Settings on its Roadmap tab); nothing was changed` };
@@ -375,11 +375,10 @@ export const ROADMAP_ACTIONS = [
       return {
         target: `roadmap:${project}:drive:real`,
         payload: { project },
-        summary: [`Switch drive's real starts on for ${project}`, "After each update drive starts the first issue in Now that a person put there or pinned there, with the drive trigger's job, when every check holds again", got.read.drive?.stopped ? "Every project's drive is stopped now: nothing starts until a person resumes it" : "Anyone may switch them off or stop every project's drive", "Audited as roadmap-drive-on"],
+        summary: [`Switch drive's real starts on for ${project}`, "After each update drive starts the first issue in Now that a person, an agent, a job or a resident put there (or that is pinned there), with the drive trigger's job, when every check holds again", got.read.drive?.stopped ? "Every project's drive is stopped now: nothing starts until a person resumes it" : "Anyone may switch them off or stop every project's drive", "Audited as roadmap-drive-on"],
       };
     }),
     async apply(entry, ctx) {
-      if (ctx.session?.role === "agent" || ctx.surface === "tool") return { invalid: "only a person switches drive's real starts on; nothing was changed" };
       // Judged again at the confirm: the mode and the bar as they are now, never as the preview saw them.
       const project = entry.payload.project;
       if (settingsOf(ctx, project)?.mode !== "drive") return { invalid: `${project}'s roadmap is no longer in drive mode; nothing was changed` };
@@ -387,7 +386,7 @@ export const ROADMAP_ACTIONS = [
       if (read.unreadable) return { invalid: `Valkey did not answer the read of the roadmap (${read.unreadable}); nothing was changed: try again` };
       const bar = shadowBar(read.drive?.compared ?? []);
       if (!bar.met) return { invalid: `drive's shadow record is now ${bar.same} of the last ${bar.compared} starts, below its bar; nothing was changed` };
-      const out = await ctx.a.roadmap.driveSwitch("on", { project, by: byOf(ctx) });
+      const out = await ctx.a.roadmap.driveSwitch("on", { project, by: byOf(ctx), role: roleOf(ctx) });
       return out?.ok ? { ok: true } : { invalid: `Valkey did not answer (${String(out?.unreadable ?? "error")}), so real starts may or may not be on: reload the Roadmap tab`, partial: true };
     },
   },

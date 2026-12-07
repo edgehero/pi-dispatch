@@ -136,7 +136,7 @@ test("who put each item of Now there is its own hash, written in the compare and
 	const older = lanes([A(1), A(2), A(3)]);
 	await redis.set(roadmapKeys(p).roadmap, JSON.stringify({ id: roadmapId(older), roadmap: older, at: "y", writer: { kind: "person" } }));
 	await redis.set(roadmapKeys(p).id, roadmapId(older));
-	assert.deepEqual([...personsNow(await store.current(p), {})], [A(1)], "the job's item stays the job's, and the older writer's is no one's");
+	assert.deepEqual([...personsNow(await store.current(p), {})], [A(1), A(2)], "the job's item stays the job's (which counts), and the older writer's is no one's");
 	await store.write(p, { roadmap: lanes([A(1), A(2), A(3), A(4)]), expectedId: roadmapId(older), writer: { kind: "person", by: "ops" }, row: {}, now });
 	assert.deepEqual((await store.current(p)).placed, { [A(1)]: "person", [A(2)]: "job", [A(3)]: "unknown", [A(4)]: "person" });
 	// A person's own move of the job's item makes it theirs.

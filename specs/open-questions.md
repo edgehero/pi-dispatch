@@ -2823,8 +2823,10 @@ adversarial passes did.
 
 ## OQ-057: Dispatcher authority beyond read-only local jobs and person adoption
 
-- **Pointer (2026-12-07, #1254, PROPOSED)**: a project's roadmap drive asks for one narrow door of its own, the "Roadmap
-  drive exception" of `CONST-TRIGGER-AUTHOR-GATE`, proposed for the owner's read and not in force. It answers this
+- **Pointer (2026-12-07, #1254; IN FORCE 2026-12-08)**: a project's roadmap drive has one narrow door of its own, the
+  "Roadmap drive exception" of `CONST-TRIGGER-AUTHOR-GATE`, in force since the owner accepted it on PR #1280 (8 Dec),
+  with that day's widening: what a job or a resident of the project puts in Now counts, and the switch opens at its
+  bar to anyone. It answers this
   entry's list for the roadmap alone (who authorizes each target and flow and how it is checked again, opt-in, spend
   before spending, provenance, audit, the stop, and counterexamples for self-widening, target switching and replay).
   Dispatchers gain nothing from it: both of this entry's questions stay open for them.
@@ -3060,6 +3062,7 @@ adversarial passes did.
 
 | Date | Change |
 |---|---|
+| 2026-12-08 (#1254, drive in force) | **`OQ-057`**: the pointer now says the "Roadmap drive exception" is in force (accepted on PR #1280) with that day's widening (a job's and a resident's item in Now counts; the switch opens at its bar to anyone). Dispatchers still gain nothing: both questions stay open for them. |
 | 2026-12-07 (#1254, drive, PROPOSED) | **`OQ-057`**: a pointer to the proposed "Roadmap drive exception" of `CONST-TRIGGER-AUTHOR-GATE`, the roadmap's own door; the entry stays open for dispatchers. |
 | 2026-12-05 (#1166, the question cap) | **`OQ-061` AMENDED**, a dated bullet "a resident's keys": its claim that the cap bounds model-chosen keys did not hold for a resident once its cap rose from three, since a page that names new keys on every read made records faster than they expired; bounded now by its cap of 50 open, 100 opened an hour, a day's keep of one that ended unanswered as its block left, and no scan below the cap. Status UNCHANGED, ACCEPTED RISK. UNCHANGED, checked: `OQ-059`, `OQ-060` (a skill's questions as they were), `OQ-062` (a resident's residuals: none of them is about its questions). **Code evidence**: worker/src/question-record.mjs -> QUESTION_CAP_PER_RESIDENT, QUESTION_RESIDENT_OPENS_MAX, QUESTION_RESIDENT_DROPPED_TTL_MS. |
 | 2026-12-05 (#789) | **`OQ-056` AMENDED**, a pointer: workflow mode answers the lifetime part for dispatchers; still open. **`OQ-057` AMENDED**, a pointer: a step gains no authority; still open. |
