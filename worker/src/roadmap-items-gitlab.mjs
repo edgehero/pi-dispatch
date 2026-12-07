@@ -8,7 +8,7 @@
  * Fields as GitLab's REST API documents them, faked in the tests and not yet measured against a live GitLab (a lab is
  * a follow-up). Reads only.
  */
-import { ROADMAP_LINK_READS_MAX, readLinks } from "./roadmap-items.mjs";
+import { closesOfBranch, ROADMAP_LINK_READS_MAX, readLinks } from "./roadmap-items.mjs";
 
 const PAGE = 100;
 /** The most pages of each list one project's read asks for. */
@@ -51,7 +51,7 @@ export function gitlabRoadmapReader({ request, linkReads = ROADMAP_LINK_READS_MA
 		}, { max: linkReads });
 		const items = issues.list.map((issue, i) => ({ kind: "issue", number: issue?.iid, title: issue?.title, updatedAt: issue?.updated_at, draft: false, author: issue?.author?.username ?? null, blockedBy: read.links[i]?.blockedBy ?? [], blocks: read.links[i]?.blocks ?? [] }));
 		const linksCut = read.cut;
-		for (const mr of merges.list) items.push({ kind: "pr", number: mr?.iid, title: mr?.title, updatedAt: mr?.updated_at, draft: mr?.draft === true || mr?.work_in_progress === true, author: mr?.author?.username ?? null });
+		for (const mr of merges.list) items.push({ kind: "pr", closes: closesOfBranch(mr?.source_branch), number: mr?.iid, title: mr?.title, updatedAt: mr?.updated_at, draft: mr?.draft === true || mr?.work_in_progress === true, author: mr?.author?.username ?? null });
 		return { items, cut: issues.cut || merges.cut || linksCut };
 	};
 }

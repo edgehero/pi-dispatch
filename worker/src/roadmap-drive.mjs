@@ -42,18 +42,41 @@ export function makeDriveTriggers({ triggersPath, fs = nodeFs }) {
 	};
 }
 
-/** The project's members a drive trigger serves: its forge's members, narrowed to its `run.repository` where it has one. */
+/**
+ * The project's members a drive trigger serves: its forge's members, narrowed to its `run.repository` where it has one
+ * (an Azure trigger names the repository alone, which is a member's last segment: `azure:<project>/<repo>`).
+ */
 export function servedMembersOf(drives, members) {
 	const served = new Set();
 	for (const { trigger } of drives) {
 		for (const m of Array.isArray(members) ? members : []) {
 			const label = typeof m === "string" ? m : m?.label;
 			if (typeof label !== "string" || !label.startsWith(`${trigger.run.kind}:`)) continue;
-			if (typeof trigger.run.repository === "string" && label !== `${trigger.run.kind}:${trigger.run.repository}`) continue;
+			const repo = trigger.run.repository;
+			if (typeof repo === "string" && (trigger.run.kind === "azure" ? label.split("/").at(-1) !== repo : label !== `${trigger.run.kind}:${repo}`)) continue;
 			served.add(label);
 		}
 	}
 	return served;
+}
+
+/**
+ * Whether a drive trigger serves the item: its member is served, or, for an Azure work item (which belongs to its Azure
+ * project, `azure:<project>#<n>`, whichever repository read it), a served member is of that project.
+ */
+function servedItem(fact, servedMembers) {
+	const azure = /^azure:([^/#!]+)#/.exec(fact.ref);
+	if (azure) return [...servedMembers].some((m) => m.startsWith(`azure:${azure[1]}/`));
+	return servedMembers.has(fact.member);
+}
+
+/**
+ * A run record that is not a person's start with the drive trigger: a replica past the first, a question's or an
+ * approval's continuation, a console answer, a parked reply, and a duplicate notice. Each carries its first run's
+ * trigger and target, and none is a new choice of what to work on.
+ */
+export function driveSkipsJob(data) {
+	return (Number.isSafeInteger(data?.replica) && data.replica > 1) || data?.questionContinuation !== undefined || data?.approvalRequestId !== undefined || data?.console !== undefined || data?.parkedReply !== undefined || data?.duplicateOf !== undefined;
 }
 
 /** The reference of the issue a forge job is for, as the roadmap spells it, or null (a pull request, or none). */
@@ -80,7 +103,7 @@ export function driveCandidate({ roadmap, facts, busy = new Set(), nowLimit = nu
 	if (Number.isSafeInteger(nowLimit) && now.filter(worked).length >= nowLimit) return { would: null, reason: "now-full" };
 	for (const ref of now) {
 		const fact = factOf.get(ref);
-		if (!fact || fact.kind !== "issue" || worked(ref) || !servedMembers.has(fact.member)) continue;
+		if (!fact || fact.kind !== "issue" || worked(ref) || !servedItem(fact, servedMembers)) continue;
 		return { would: ref, reason: "next-in-now" };
 	}
 	return { would: null, reason: "nothing-to-start" };

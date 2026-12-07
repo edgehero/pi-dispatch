@@ -752,7 +752,7 @@ function normalizeLocalEvent(on, run, index, path, state) {
 	state.seenLocalEventIds.add(on.id);
 	const worker = validateWorker(run, at, path, true);
 	if (run.command === undefined) throw configError(`${at}: a forge event may start a local run.command only, not a local flow: ${path}`);
-	for (const key of ["portfolio", "roadmap", "repository"]) {
+	for (const key of ["portfolio", "roadmap", "roadmapDrive", "repository"]) {
 		if (run[key] !== undefined) throw configError(`${at}: run.${key} is not available on a local event command: ${path}`);
 	}
 	const debounceSeconds = on.debounceSeconds === undefined ? LOCAL_EVENT_DEBOUNCE_DEFAULT : on.debounceSeconds;
@@ -1088,7 +1088,8 @@ function validateRoadmapDrive(run, command, mergeGrant, at, path) {
 	if (drive === null || typeof drive !== "object" || Array.isArray(drive) || Object.keys(drive).some((k) => k !== "project")) throw configError(`${at}: run.roadmapDrive must be { "project": "<id>" }: ${path}`);
 	if (typeof drive.project !== "string" || !PROJECT_ID_RE.test(drive.project)) throw configError(`${at}: run.roadmapDrive.project must be a project id (lowercase letters, digits and '-', at most 32 characters): ${path}`);
 	if (command !== undefined) throw configError(`${at}: run.roadmapDrive cannot be set beside run.command: drive starts a flow's job: ${path}`);
-	if (mergeGrant !== undefined) throw configError(`${at}: run.roadmapDrive cannot be set beside run.mergeGrant: a run a roadmap starts never merges on its own: ${path}`);
+	if (mergeGrant !== undefined || run.mayMerge === true) throw configError(`${at}: run.roadmapDrive cannot be set beside run.mergeGrant or run.mayMerge: a run a roadmap starts never merges on its own: ${path}`);
+	if (run.replicas !== undefined && run.replicas !== 1) throw configError(`${at}: run.roadmapDrive cannot be set beside run.replicas: drive starts one run for one item: ${path}`);
 	return { project: drive.project };
 }
 

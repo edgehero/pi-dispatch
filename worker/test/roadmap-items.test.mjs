@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ROADMAP_LINKS_MAX, itemRef, memberRepo, readRoadmapItems } from "../src/roadmap-items.mjs";
+import { ROADMAP_LINKS_MAX, closesOfBranch, itemRef, memberRepo, readRoadmapItems } from "../src/roadmap-items.mjs";
 import { ISSUES_QUERY, PULLS_QUERY, githubRoadmapReader } from "../src/roadmap-items-github.mjs";
 import { gitlabRoadmapReader } from "../src/roadmap-items-gitlab.mjs";
 import { forgejoRoadmapReader } from "../src/roadmap-items-forgejo.mjs";
@@ -205,4 +205,18 @@ test("a link to the item's own repository in the forge's spelling carries the me
   assert.deepEqual(thrown.repos.map((r) => r.state), ["read", "unread"]);
   const factory = await readRoadmapItems({ members: ["gitlab:a/b"], readerFor: () => { throw new Error("no auth"); } });
   assert.deepEqual(factory.repos, [{ member: "gitlab:a/b", state: "no-reader" }]);
+});
+
+test("a pull request of pi-dispatch's own closes the issue its branch names, on GitLab, Forgejo and Azure DevOps (#1254, drive)", async () => {
+  assert.deepEqual(closesOfBranch("pi/issue-12"), [{ number: 12 }]);
+  assert.deepEqual(closesOfBranch("pi/issue-12-r2"), [{ number: 12 }], "a replica's branch");
+  assert.deepEqual(closesOfBranch("refs/heads/pi/issue-7", "Fabrikam"), [{ number: 7, path: "Fabrikam" }]);
+  for (const other of ["feature/x", "pi/issue-0", "pi/issue-12/x", "pi/issue-", null]) assert.deepEqual(closesOfBranch(other), [], String(other));
+  const request = async (method, path) => {
+    if (path.includes("/issues?")) return path.includes("page=1") ? [{ iid: 12, title: "a" }] : [];
+    if (path.includes("/merge_requests?")) return path.includes("page=1") ? [{ iid: 3, title: "mr", source_branch: "pi/issue-12" }, { iid: 4, title: "other", source_branch: "feature/x" }] : [];
+    return [];
+  };
+  const got = await readRoadmapItems({ members: ["gitlab:acme/web"], readerFor: () => gitlabRoadmapReader({ request }) });
+  assert.deepEqual(got.items.filter((i) => i.kind === "pr").map((i) => [i.ref, i.closes]), [["gitlab:acme/web!3", ["gitlab:acme/web#12"]], ["gitlab:acme/web!4", []]]);
 });

@@ -25,7 +25,9 @@ test("only a label trigger opts in to a project's drive, never beside a command 
 		[{ ...label, run: { ...label.run, roadmapDrive: { project: "web", more: 1 } } }, /must be \{ "project": "<id>" \}/],
 		[{ ...label, run: { ...label.run, roadmapDrive: { project: "Web!" } } }, /must be a project id/],
 		[{ ...label, run: { ...label.run, flow: undefined, command: "fix" } }, /beside run.command/],
-		[{ ...label, run: { ...label.run, mergeGrant: { paths: ["docs/**"], maxFiles: 10, maxLines: 300, from: ["label"] } } }, /beside run.mergeGrant/],
+		[{ ...label, run: { ...label.run, mergeGrant: { paths: ["docs/**"], maxFiles: 10, maxLines: 300, from: ["label"] } } }, /beside run.mergeGrant or run.mayMerge/],
+		[{ ...label, run: { ...label.run, mayMerge: true } }, /beside run.mergeGrant or run.mayMerge/],
+		[{ ...label, run: { ...label.run, replicas: 3 } }, /beside run.replicas/],
 	]) assert.throws(() => parse(entry), why);
 });
 
@@ -40,9 +42,14 @@ test("what drive would start: the first issue in Now that nothing works on, in a
 	assert.deepEqual(driveCandidate({ roadmap: emptyRoadmap("web"), facts, servedMembers: served }), { would: null, reason: "now-empty" });
 	assert.deepEqual(driveCandidate({ roadmap, facts: { items: [] }, servedMembers: served }), { would: null, reason: "nothing-to-start" }, "an item the read did not see is never started");
 	assert.deepEqual(driveCandidate({ roadmap, facts: { items: facts.items.map((i) => ({ ...i, member: "github:acme/other" })) }, servedMembers: served }).reason, "nothing-to-start", "a repository no drive trigger serves");
-	// A drive trigger narrowed to one repository serves that member alone.
-	const drives = [{ index: 0, trigger: { on: { type: "label" }, run: { kind: "github", repository: "acme/web", roadmapDrive: { project: "web" } } } }];
-	assert.deepEqual([...servedMembersOf(drives, ["github:acme/web", "github:acme/api", "gitlab:acme/web"])], ["github:acme/web"]);
+	// An Azure trigger names its repository bare, a member's last segment; a work item belongs to its Azure project,
+	// whichever repository read it, so a trigger on the project's second repository still serves it.
+	const drives = [{ index: 0, trigger: { on: { type: "label" }, run: { kind: "azure", repository: "web", roadmapDrive: { project: "web" } } } }];
+	const azureServed = servedMembersOf(drives, ["azure:Fabrikam/api", "azure:Fabrikam/web", "github:acme/web"]);
+	assert.deepEqual([...azureServed], ["azure:Fabrikam/web"]);
+	const azure = { ...emptyRoadmap("web"), lanes: { now: ["azure:Fabrikam#77"], next: [], later: [], notPlanned: [] } };
+	assert.deepEqual(driveCandidate({ roadmap: azure, facts: { items: [{ ref: "azure:Fabrikam#77", member: "azure:Fabrikam/api", kind: "issue", closes: [] }] }, servedMembers: azureServed }), { would: "azure:Fabrikam#77", reason: "next-in-now" });
+	assert.equal(driveCandidate({ roadmap: azure, facts: { items: [{ ref: "azure:Fabrikam#77", member: "azure:Fabrikam/api", kind: "issue", closes: [] }] }, servedMembers: new Set(["azure:Other/web"]) }).reason, "nothing-to-start");
 });
 
 test("a job's issue as the roadmap spells it; a person's start compared with the journal just before it; the shadow bar", () => {
@@ -82,4 +89,14 @@ test("a kept update in drive mode journals what drive would start; keep mode jou
 	assert.deepEqual((await driveStore.journalRows("web")).map((r) => [r.would, r.reason]), [[R(1), "next-in-now"]], "#2, now first, is being worked; #1 is next");
 	await run("drive", async () => { throw new Error("down"); });
 	assert.deepEqual((await driveStore.journalRows("web"))[0].reason, "queue-unread");
+});
+
+test("what is not a person's start is never compared: a replica, a continuation, a console answer, a parked reply, a duplicate notice", async () => {
+	const { driveSkipsJob } = await import("../src/roadmap-drive.mjs");
+	const base = { kind: "github", repo: "acme/web", target: { type: "issue", number: 12 }, trigger: { matched: { index: 0 } } };
+	assert.equal(driveSkipsJob(base), false);
+	assert.equal(driveSkipsJob({ ...base, replica: 1 }), false, "the first replica is the start");
+	for (const extra of [{ replica: 2 }, { questionContinuation: { id: "q" } }, { approvalRequestId: "a" }, { console: { by: "ops" } }, { parkedReply: true }, { duplicateOf: "gh-1" }]) assert.equal(driveSkipsJob({ ...base, ...extra }), true, JSON.stringify(extra));
+	// A local command's label entry refuses the field too, never loads it silently.
+	assert.throws(() => parseTriggers(JSON.stringify({ triggers: [{ on: { type: "label", forge: "github", id: "l1", any: ["go"] }, run: { kind: "local", folder: "/srv/x", worker: "build3", command: "tidy", roadmapDrive: { project: "web" } } }] }), "t.json"), /roadmapDrive/);
 });

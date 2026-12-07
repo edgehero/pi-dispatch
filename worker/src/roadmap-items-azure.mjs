@@ -13,6 +13,7 @@
  * Fields as Azure DevOps' REST API (7.1) documents them, faked in the tests and not yet measured against a live
  * organisation (a lab is a follow-up). Reads only.
  */
+import { closesOfBranch } from "./roadmap-items.mjs";
 import { azureScope } from "./merge-gate-azure-reads.mjs";
 
 const API = "7.1";
@@ -62,7 +63,7 @@ export function azureRoadmapReader({ request }) {
 		if (left === 0) return { items, cut: true };
 		const prs = await request("GET", withVersion(`/${scope.project}/_apis/git/repositories/${scope.repository}/pullrequests?searchCriteria.status=active&$top=${left + 1}`));
 		if (!Array.isArray(prs?.value)) throw Object.assign(new Error("azure answered no pull requests"), { status: null });
-		for (const pr of prs.value.slice(0, left)) items.push({ kind: "pr", number: pr?.pullRequestId, title: pr?.title, updatedAt: pr?.creationDate, draft: pr?.isDraft === true, author: pr?.createdBy?.uniqueName ?? null });
+		for (const pr of prs.value.slice(0, left)) items.push({ kind: "pr", closes: closesOfBranch(pr?.sourceRefName, scope.project), number: pr?.pullRequestId, title: pr?.title, updatedAt: pr?.creationDate, draft: pr?.isDraft === true, author: pr?.createdBy?.uniqueName ?? null });
 		return { items, cut: cut || prs.value.length > left || typeof prs.continuationToken === "string" };
 	};
 }

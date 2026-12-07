@@ -117,7 +117,9 @@ export function makeCollectRoadmap({ store, projects = () => [], readItems, chec
 				const drives = driveTriggers(p);
 				const busy = await Promise.resolve(busyRefs(p)).catch(() => null);
 				const said = busy === null ? { would: null, reason: "queue-unread" } : driveCandidate({ roadmap, facts: read, busy, nowLimit: settings.nowLimit, servedMembers: servedMembersOf(drives, entry.members) });
-				await driveStore.journal(p, { at: new Date(at).toISOString(), jobId, roadmap: id, would: said.would, reason: said.reason });
+				// Stamped when the queues were read, not when the collection began: a start between the two is compared with
+				// the row before it, never with one whose busy set already holds the person's own issue.
+				await driveStore.journal(p, { at: new Date(now()).toISOString(), jobId, roadmap: id, would: said.would, reason: said.reason });
 			} catch (error) {
 				log("roadmap_drive_unjournaled", { jobId, project: p, code: typeof error?.code === "string" ? error.code : "error" });
 			}

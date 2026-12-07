@@ -14,6 +14,8 @@ import { makeRoadmapAudit, makeRoadmapStore } from "@edgehero/pi-dispatch/roadma
 export const ROADMAP_LOG_ROWS = 10;
 /** The most projects one read of what waits (Parked) asks about. */
 export const ROADMAP_WAITING_MAX = 64;
+/** How long a read of each project's Now is kept: the live Overview asks every second, and Now changes with updates. */
+export const ROADMAP_NOW_KEEP_MS = 10_000;
 
 const codeOf = (error) => (typeof error?.code === "string" && /^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(error.code) ? error.code : "error");
 
@@ -22,6 +24,7 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
   const audit = typeof logsDir === "string" && logsDir !== "" ? makeRoadmapAudit({ logsDir, ...(fs ? { fs } : {}) }) : { append() { throw Object.assign(new Error("no logs directory"), { code: "no-logs-dir" }); } };
   const store = makeRoadmapStore({ redis, audit, host });
   const drive = makeDriveStore({ redis });
+  let nowKept = null;
   const guarded = async (fn) => {
     try {
       return await fn();
@@ -61,12 +64,18 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
      * Each project's Now, for Home and Projects: `{ rows: [{ project, now, at }] }` in the order asked, for each project
      * with a roadmap kept; references alone.
      */
-    nowOf(projects) {
-      return guarded(async () => {
-        const ids = (Array.isArray(projects) ? projects : []).filter((p) => typeof p === "string").slice(0, ROADMAP_WAITING_MAX);
+    async nowOf(projects) {
+      const ids = (Array.isArray(projects) ? projects : []).filter((p) => typeof p === "string").slice(0, ROADMAP_WAITING_MAX);
+      const key = ids.join("\n");
+      const at = now();
+      if (nowKept && nowKept.key === key && at >= nowKept.at && at - nowKept.at < ROADMAP_NOW_KEEP_MS) return nowKept.value;
+      const value = await guarded(async () => {
         const got = await Promise.all(ids.map((p) => store.current(p)));
         return { rows: ids.flatMap((project, i) => (got[i]?.roadmap && !got[i].corrupt ? [{ project, now: (got[i].roadmap.lanes?.now ?? []).filter((r) => typeof r === "string").slice(0, 10), at: typeof got[i].at === "string" ? got[i].at : null }] : [])) };
       });
+      // An unanswered read is never kept: the next tick asks again.
+      if (!value.unreadable) nowKept = { key, at, value };
+      return value;
     },
     /** Write a person's roadmap over the one whose id was `expectedId`: the store's outcome, or `{ unreadable }`. */
     write(project, { roadmap, expectedId, by, row }) {
