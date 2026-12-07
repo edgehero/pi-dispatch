@@ -1088,7 +1088,6 @@ function validateRoadmapDrive(run, command, mergeGrant, at, path) {
 	if (drive === null || typeof drive !== "object" || Array.isArray(drive) || Object.keys(drive).some((k) => k !== "project")) throw configError(`${at}: run.roadmapDrive must be { "project": "<id>" }: ${path}`);
 	if (typeof drive.project !== "string" || !PROJECT_ID_RE.test(drive.project)) throw configError(`${at}: run.roadmapDrive.project must be a project id (lowercase letters, digits and '-', at most 32 characters): ${path}`);
 	if (command !== undefined) throw configError(`${at}: run.roadmapDrive cannot be set beside run.command: drive starts a flow's job: ${path}`);
-	if (mergeGrant !== undefined || run.mayMerge === true) throw configError(`${at}: run.roadmapDrive cannot be set beside run.mergeGrant or run.mayMerge: a run a roadmap starts never merges on its own: ${path}`);
 	if (run.replicas !== undefined && run.replicas !== 1) throw configError(`${at}: run.roadmapDrive cannot be set beside run.replicas: drive starts one run for one item: ${path}`);
 	return { project: drive.project };
 }

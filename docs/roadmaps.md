@@ -183,7 +183,7 @@ run or the resident.
 Drive will start the runs of the items in Now. Before it may, it keeps a record you can read:
 
 1. Name the trigger drive may start: a label trigger on the project's forge, with `"roadmapDrive": { "project": "<id>" }`
-   in its `run`. Drive will start exactly the job that label would. A merge grant cannot sit beside it.
+   in its `run`. Drive will start exactly the job that label would, its merge permission and merge grant included.
 2. Set the project's mode to drive.
 3. After each update, drive notes what it would start: the first issue in Now that you put there (or pinned there)
    and that nothing works on (no queued or running job, no question parked on it, no open pull request that closes
@@ -213,7 +213,9 @@ is still in the triggers file, and the issue is open, still in Now and put there
   do either, the fleet chat included (`dispatch_roadmap_drive_off`, `dispatch_roadmap_drive_stop`). Only a person turns
   real starts on or resumes drive, and setting the project's mode to anything but drive switches real starts off. A run drive queued that is
   not running yet is refused when it is picked up (`roadmap-drive-off`) once drive may no longer start it.
-- Drive never merges anything, and the drive trigger can carry no merge grant.
+- Drive itself merges nothing. A run it starts is its label trigger's run, so if that trigger permits merging
+  (`run.mayMerge`) or holds a merge grant, the run may merge exactly as a person's label run of it would, under the
+  same conditions.
 
 ### The pinned issue
 

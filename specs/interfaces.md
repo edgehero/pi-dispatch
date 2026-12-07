@@ -5930,7 +5930,9 @@ field: no tool and no panel key writes it.
 
 **A roadmap's drive trigger (AMENDED 2026-12-07, #1254, drive).** A label entry on a forge may hold `run.roadmapDrive:
 { "project": "<id>" }` (`validateRoadmapDrive`): exactly that key, a project id. Refused on every other entry type,
-beside `run.command` and beside `run.mergeGrant` (a run a roadmap starts never merges on its own). It names the trigger
+beside `run.command` and beside `run.replicas` above one. It may sit beside `run.mayMerge` and `run.mergeGrant`
+(AMENDED 2026-12-08, the owner's decision): a run drive starts is its label trigger's run, so a merge is the merge
+exceptions' alone, each with its own conditions (`CONST-MERGE-NEVER-AUTOMATIC`, `REQ-DELEGATED-MERGE`). It names the trigger
 whose job drive starts for an issue in that project's Now, as the label would; in drive's shadow it is only how a
 person's start is recognised and compared. A reviewed-file field: no tool and no panel key writes it.
 
@@ -12681,7 +12683,7 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   issue's title, body and date labels read now), queued through `enqueueLateForgeJob`, with no semantic window, so it
   neither swallows a person's later label job nor is swallowed by an earlier one, with delivery id
   `roadmap-drive-<p>-<n>-<seq>`, `trigger.action` `roadmap-drive`, no sender, and two job fields: `startedBy:
-  "roadmap-drive"` and `roadmapDrive: { project, roadmap }`, both or neither, never beside `mayMerge` or replicas
+  "roadmap-drive"` and `roadmapDrive: { project, roadmap }`, both or neither, never beside replicas
   (`roadmap-drive-invalid`), stamped at data version 18 so an older worker defers it. The item gets a note that drive
   started the run. The run record carries `startedBy` and `roadmapDrive`.
 - **At pickup**: a job with `startedBy: "roadmap-drive"` starts only while its project's mode is drive, the trigger
@@ -19745,3 +19747,4 @@ is said before a run draws it.
 | 2026-12-08 (#1254, agents edit) | **`INT-ROADMAP-STATE` AMENDED**: the placer `agent`, an operator's agent token's change (the fleet chat among them), a person's say-so for drive as `person` is; its writer `{ kind: "agent", by }`. |
 | 2026-12-08 (#1254, the default view) | **`INT-ROADMAP-STATE` AMENDED**: `roadmap:<p>:view`, the Roadmap tab's default view (`lanes` or `timeline`, absent: lanes), set by `roadmap-view` (policy `unattended`, fleet chat tool `dispatch_roadmap_view`), its audit row first; an address that names a view still opens that one. |
 | 2026-12-07 (#1254, drive's real starts) | **`INT-ROADMAP-DRIVE` NEW**: the switch (`roadmap:<p>:drive:real`, `roadmap-drive:stop`) and its four actions, every check again before a start, the claim and the audit row first, the drive trigger's label job with `startedBy` and `roadmapDrive` at data version 18, the item's note, the pickup check (`roadmap-drive-off`) and the journal row's start. Lands with `CONST-TRIGGER-AUTHOR-GATE`'s roadmap drive exception. |
+| 2026-12-08 (#1254, drive merges via a grant) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.roadmapDrive` may sit beside `run.mayMerge` and `run.mergeGrant` (the owner's decision of 8 Dec): a run drive starts is its label trigger's run, and merging is the merge exceptions' alone. **`INT-ROADMAP-DRIVE` AMENDED**: the job carries the drive trigger's `mayMerge` and its policy digest as the receiver's label job does. |

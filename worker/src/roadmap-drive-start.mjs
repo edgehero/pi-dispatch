@@ -21,6 +21,7 @@
  */
 import { DRIVE_STOP_KEY, driveRealKey, servedItem, servedMembersOf } from "./roadmap-drive.mjs";
 import { labelDeferredStart } from "./deferred-start.mjs";
+import { mergePolicyDigest } from "./merge-policy.mjs";
 import { memberRepo } from "./roadmap-items.mjs";
 import { personsNow, roadmapKeys } from "./roadmap-store.mjs";
 import { readIsIncomplete } from "./roadmap-collect.mjs";
@@ -34,8 +35,9 @@ export const DRIVE_READ_TIMEOUT_MS = 15_000;
 
 /**
  * The trigger's `run` fields a label job carries, under the names `enqueueForgeJob` takes: receiver/src/trigger-groups.mjs's
- * label rule, less what drive refuses beside it (`command`, `mayMerge`, `replicas`) and what is no job field
- * (`repository`, which names the Azure repository). Held equal to the rule's keys by a receiver test.
+ * label rule, less what drive refuses beside it (`command`, `replicas`) and what is no job field (`repository`, which
+ * names the Azure repository); `mayMerge` and its policy digest are added as the receiver adds them. Held equal to the
+ * rule's keys by a receiver test.
  */
 export const DRIVE_RUN_FIELDS = Object.freeze(["flow", "packages", "image", "backend", "excludeTools", "excludeExtensions", "excludeExtensionTools", "mcp", "privateEndpoints", "provider", "model", "maxTurns", "models", "fallbackModels", "modelSelection", "auxiliaryModels", "maxCostUsd", "maxSubscriptionUsd", "idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes", "skillsDir", "instructions", "resume", "awaitInput", "gates", "gateTimeout", "gateBudgetRaiseUsd", "progress", "statusComment", "recover", "steer", "secrets", "secretFiles", "secretsProfile", "waitFor"]);
 /** Switches a label job carries only when armed (the receiver's `=== true` rule), so an unarmed job's data is unchanged. */
@@ -44,7 +46,7 @@ const ARMED_ONLY = ["awaitInput", "progress", "statusComment", "recover", "steer
 const LABEL_EVENT = Object.freeze({ github: "issues", gitlab: "issue", forgejo: "issues", azure: "workitem.updated" });
 
 /** A label trigger's run fields as a label job carries them (the receiver's build: absent stays absent). */
-export function driveRunFields(run) {
+export function driveRunFields(run, on = undefined) {
 	const out = {};
 	for (const key of DRIVE_RUN_FIELDS) if (run?.[key] !== undefined) out[key] = run[key];
 	for (const key of ARMED_ONLY) if (out[key] !== true) delete out[key];
@@ -52,6 +54,9 @@ export function driveRunFields(run) {
 		delete out.gateTimeout;
 		delete out.gateBudgetRaiseUsd;
 	}
+	// The trigger's merge permission, as the receiver's label job carries it (receiver/src/trigger-groups.mjs): its own
+	// conditions, and a merge grant's, decide every merge of a run drive starts.
+	if (run?.mayMerge === true && on !== undefined) Object.assign(out, { mayMerge: true, mayMergePolicy: mergePolicyDigest({ on, run }) });
 	return out;
 }
 
@@ -83,7 +88,7 @@ export function driveJobFields({ trigger, index, scope, number, item, project, r
 		...(scope.projectId !== undefined && { projectId: scope.projectId }),
 		...(scope.azure !== undefined && { azure: scope.azure }),
 		target: { type: "issue", number, title: item.title, body: item.body },
-		...driveRunFields(trigger.run),
+		...driveRunFields(trigger.run, trigger.on),
 		...(deferredStart !== undefined && { deferredStart }),
 		trigger: { event: LABEL_EVENT[scope.kind], action: DRIVE_STARTED_BY, deliveryId, sender: {}, matched: { index, type: "label" } },
 		startedBy: DRIVE_STARTED_BY,

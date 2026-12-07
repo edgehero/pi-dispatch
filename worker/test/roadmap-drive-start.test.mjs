@@ -75,7 +75,7 @@ test("the label job drive queues is the drive trigger's: its run fields as the r
 	const { jobId } = await enqueueLateForgeJob({ add: async (name, data, opts) => added.push({ name, data, opts }) }, "github", fields);
 	assert.equal(jobId, "gh-roadmap-drive-web-2-1");
 	assert.deepEqual([added[0].data.startedBy, added[0].data.roadmapDrive, added[0].data.dataVersion], ["roadmap-drive", { project: "web", roadmap: "0123456789abcdef" }, 18]);
-	for (const bad of [{ startedBy: "someone" }, { roadmapDrive: { project: "web", roadmap: "0123456789abcdef", extra: 1 } }, { roadmapDrive: undefined }, { mayMerge: true, mayMergePolicy: "a".repeat(64) }, { replicas: 2 }]) {
+	for (const bad of [{ startedBy: "someone" }, { roadmapDrive: { project: "web", roadmap: "0123456789abcdef", extra: 1 } }, { roadmapDrive: undefined }, { replicas: 2 }]) {
 		await assert.rejects(enqueueLateForgeJob({ add: async () => {} }, "github", { ...fields, ...bad }), /roadmap-drive-invalid/, JSON.stringify(bad));
 	}
 	assert.deepEqual(await driveScopeOf({ member: "gitlab:acme/sub/web", ref: "gitlab:acme/sub/web#4", projectIdOf: async (p) => (p === "acme/sub/web" ? 7 : null) }), { kind: "gitlab", repo: "acme/sub/web", projectId: 7 });
