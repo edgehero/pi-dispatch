@@ -434,6 +434,15 @@ test("an older record stays quiet: nothing in its row, its filter or its banner 
   assert.equal(outcomeNote(newer), null);
 });
 
+test("the roadmap's job tools read as the job's own on a run page (#1286)", () => {
+  const record = loadedRecord({ loaded: loadedField({ tools: { active: 12, own: ["read", "bash", "edit", "write"], job: ["report_progress", "roadmap_move", "roadmap_pin"] } }) });
+  assert.equal(loadedOf(record)?.runner, "reported", "the worker kept the line");
+  const rows = Object.fromEntries(loadedRows(record).map((row) => [row.label, [wordsText(row.value), wordsText(row.more)]]));
+  assert.match(rows.Tools[1], /report_progress, roadmap_move and roadmap_pin, the job’s own/);
+  const toolRows = loadedFold(record).filter((row) => row.kind === "Tools").map((row) => wordsText(row.name));
+  for (const name of ["report_progress", "roadmap_move", "roadmap_pin"]) assert.ok(toolRows.includes(name), `the fold lists ${name} as the job's`);
+});
+
 test("a hostile or malformed `loaded` never throws, keeps nothing of itself, and reads as could not be read", () => {
   for (const [at, loaded] of HOSTILE_LOADED.entries()) {
     const record = { ...S.everything(), loaded };

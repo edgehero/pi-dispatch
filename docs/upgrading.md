@@ -575,6 +575,18 @@ Release the worker and the console together. The job image and the receiver have
 | Mixed versions | A worker of an earlier release refuses an update holding `waitsFor` whole, as `plan-invalid` (`plan`, `unknown-key`), and applies nothing of it: a flow writes waits only when its snapshot holds the key, which only this release's worker writes. A worker of an earlier release writes the facts without `entered` or `done`: while it serves a roadmap's trigger the Done fold says what was done is not known, and an item's entry starts again when this release next writes the facts. A worker or console of an earlier release keeps a roadmap's waits on a person's move (it copies the roadmap) and drops them when it applies an update or a proposal. A console of an earlier release draws none of it. |
 | Projects file, triggers file, job data, run records | Nothing changes: `waitsFor` is the outbox file's and Valkey's, neither of which a version number covers, so no version moves. |
 
+### Unreleased: the roadmap's job tools in the closed lists (#1286)
+
+`roadmap_move`, `roadmap_pin` and `roadmap_drive` join the closed list of tools pi-dispatch gives a job, in the job image,
+the worker and the console's build. A run page then names them as the job's own, and `run.excludeExtensionTools: ["roadmap_move"]` is
+refused when the triggers file loads, with the sentence every other job tool's name gets.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Run records | A record's `loaded.tools.job` may name the three roadmap tools. Nothing to move. |
+| Mixed versions | **Release the worker and the console together, before the job image or with it.** A worker of an earlier release refuses a run's whole `loaded` record when `tools.job` names a tool outside its own list, so a new job image beside an older worker loses what every run with a roadmap tool armed loaded. The console reads each record through the worker code its build carries, so an older console shows such a record's `loaded` as could not be read. A new worker and console beside an older job image are safe: the older image never names them. |
+| Triggers file | A trigger whose `run.excludeExtensionTools` names a roadmap tool is refused at load by a worker of this release; an earlier one let it through and the job stopped on `exclude-tool-not-loaded`. |
+
 ### 5.6.0
 
 #### Roadmaps per project, kept by a flow, shown as lanes and a Gantt, edited by people, agents, jobs and residents, and able to start runs (#1254)
