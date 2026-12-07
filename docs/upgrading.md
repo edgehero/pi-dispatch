@@ -350,6 +350,40 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
+## 5.6.0: roadmaps per project, merge grants, the console in eight sections, starters and the fleet chat
+
+5.6.0 ships everything since 5.5.2. The triggers file moves to version 17, job data to version 18 and the projects file
+to version 2, but only for the new things that need them: a file without them keeps its version. Follow
+[the normal order](#the-order): the job image first, then every worker, then every receiver and the poller, then the
+console. Write nothing new into the files until every part runs 5.6.0.
+
+- **The files: upgrade every part before you use what is new.** A worker or receiver of 5.5.2 refuses a triggers file
+  holding a cron trigger on a repository (#834), a model role with `candidates` (#1193) or a resident entry with
+  `console` (#1191), and keeps the triggers it had on a live edit. A worker of 5.5.2 refuses to start on a projects file
+  holding a `roadmap` block (#1254), and a console of 5.5.2 cannot read it. A job queued at a newer job data version
+  waits on an older worker (`newer-release`) and spends nothing.
+- **The job image moves with the worker.** Only this release's image runs a merge grant's review (#834), offers the
+  roadmap's tools to jobs and residents (#1254), takes a request's priority, choices and recommendation (#1238), runs
+  the model pool check (#1108), says which candidate each model role took (#1233), and charges a cut Anthropic stream
+  and a Google rate limit as they really are (#1056, #1069). Build each resident's image again from it.
+- **Reinstall every receiver after the workers.** Its dependency range moves to `^5.6.0`.
+- **The console moves with the worker.** The bar now has eight sections and many pages have new addresses (#1259); every
+  old address answers 308 to its new one, so bookmarks keep working. The fleet chat (#1191), starters (#1193), roadmaps
+  (#1254), merge grants (#834) and dispatchers (#1097, #789) each need a console of this release.
+- **Merge grants need two settings before they merge.** A grant only records what it would merge until a merge identity
+  is set up (`pi-dispatch setup github --merge-identity`, or `FORGEJO_MERGE_TOKEN`), and the jobs' GitHub App needs
+  Checks and Commit statuses read, which an App made before 5.6.0 must be given in its settings and accepted on its
+  installation ([merge grants](merge-grant.md#setup)).
+- **A ChatGPT sign-in refuses the models it does not offer before a job starts** (#1252). Run `pi-dispatch doctor` before
+  you upgrade a worker bound to one: it names each such model and where the triggers file names it.
+- **Doctor makes one request off the host** on every run: the budget of each OpenRouter key a random pool uses, which
+  costs nothing (#1108). A host that cannot reach OpenRouter gets a warning.
+- **Back up the new stops and logs.** `merge-gate:stop` and `roadmap-drive:stop` in Valkey (a lost one lets merging or
+  drive resume), `PI_LOGS_DIR/roadmaps/`, the `starters/` folder beside `triggers.json`, and a merge identity's key
+  ([backup.md](backup.md)).
+
+Each part's stored-state changes and mixed-version notes are in [5.6.0](#560) below.
+
 ## 5.5.2: kept pages inside the console and pinned to Overview, failed tool calls with their arguments, and pi 1.8.0
 
 5.5.2 ships everything since 5.5.1. It brings no new triggers file, job data or record version, but pi 1.8.0 drops
@@ -526,7 +560,65 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
-### Unreleased: the role each candidate took, a pause's words, doctor's merge identity, the ChatGPT Codex catalog and the chat's cards (#1233, #1234, #1248, #1252, #1235)
+### 5.6.0
+
+#### Roadmaps per project, kept by a flow, shown as lanes and a Gantt, edited by people, agents, jobs and residents, and able to start runs (#1254)
+
+A project in `projects.json` may hold a `roadmap` block, and a cron entry with `run.roadmap` runs a flow that keeps the
+project's open issues and pull requests in Now, Next, Later and Not planned ([roadmaps](roadmaps.md)). pi-dispatch
+checks each update, keeps the roadmap in Valkey, and shows it on the project's Roadmap tab as lanes or a Gantt, and on
+the Projects section's Timeline. People, agents, jobs and residents of the project move and pin its items; in drive
+mode, once its shadow record meets the bar, the roadmap starts the drive trigger's label job for the item at the top of
+Now ([real starts](roadmaps.md#real-starts)). Release the job image, the worker, the console and every receiver
+together, and upgrade all of them before any project holds a roadmap block.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Projects file | Version 2: a project holding a `roadmap` block. Every other file stays at version 1. A worker of an earlier release refuses to start on a version 2 file and keeps the projects it had on a live edit, and a console of an earlier release cannot read it. |
+| Triggers file | New `run.roadmap` (`{ project }`, a cron entry on a folder only) and `run.roadmapDrive` (`{ project }`, a label trigger only). No triggers file version moves: a loader of an earlier release drops either field, so its roadmap job runs the flow with no `/job/roadmap.json` and nothing is kept, and its label trigger is no drive trigger. |
+| Job data | Version 18: a run drive started carries `startedBy: "roadmap-drive"` and `roadmapDrive`, which a worker of an earlier release defers (`newer-release`) until one that reads them takes it. |
+| Valkey keys | New per project `<p>`: `roadmap:<p>` and `roadmap:<p>:id`, `:proposal`, `:pins`, `:last`, `:log`, `:items`, `:placed`, `:view`, `:edits:<hour>` (two hours), the drive journal `:drive` and `:drive:compared`, the switch `:drive:real` and the starts it claimed `:drive:claims`; outside the prefix `roadmap-lock:<p>`, `roadmap-due` and `roadmap-daily`, the stop every worker reads `roadmap-drive:stop`, and a resident's settled edits `resident:roadmap:<name>`. None expires but the lock (10 seconds) and the hourly counts. **Back up `roadmap-drive:stop`**: a lost one lets drive start runs again that someone stopped ([backup.md](backup.md)). |
+| Files | Every roadmap change is first written to `PI_LOGS_DIR/roadmaps/YYYY-MM.jsonl` (0600, its folder 0700); a change that cannot be written there does not apply. Back the folder up with the rest of the logs. |
+| Job and resident files | A roadmap job reads `/job/roadmap.json` and writes `/outbox/roadmap.json`. A job of a project in keep or drive mode reads `/job/roadmap-lanes.json` and gets `PI_ROADMAP_EDIT=1` (and `PI_ROADMAP_BOARD=1` for pins, drive and Not planned), which offer `roadmap_move`, `roadmap_pin` and `roadmap_drive`; a job image of an earlier release offers none, and its job asks nothing. A resident writes `/pages/roadmap.json` and reads the answer in `/inbox/roadmap.json`. |
+| Run records | A roadmap run gains `roadmapUpdate` (what the flow read and what became of each change), and a run drive started `startedBy` and `roadmapDrive`. A reader of an earlier release skips them. New reasons: `roadmap-off`, `roadmap-no-project`, `roadmap-snapshot-oversize` and `roadmap-drive-off` ([reasons](reasons.md)). |
+| Console audit log | New actions `roadmap-move`, `roadmap-pin`, `roadmap-unpin`, `roadmap-apply`, `roadmap-dismiss`, `roadmap-settings`, `roadmap-view`, `roadmap-update-now` and `roadmap-drive-on`, `-off`, `-stop`, `-resume`. A console of an earlier release reads such a row as an action it does not know, never as a broken chain. |
+| Mixed versions | A worker of an earlier release ignores a roadmap's edits, starts nothing for it and reads none of the keys above. A console of an earlier release draws no Roadmap tab. |
+
+#### The console in eight sections, with new addresses (#1257, #1259)
+
+The console's bar now holds eight sections, Home, Parked, Runs, Projects, Automation, Fleet, Spend and Settings, each
+with its own row of tabs, and the More menu is gone. Projects gains a list of every project, a project's own Overview
+and Runs, and Automation one list of everything that starts work on its own. Many pages moved to new addresses, such as
+`/triggers` to `/automation/triggers`, `/insights` to `/spend` and `/config` to `/settings`
+([console.md](console.md)). Only the console changes.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Addresses | Every old address answers 308 with the page's new address and its query, so bookmarks, links in issues and a sign-in's `next` keep working. A link written from now on should use the new address. |
+| Console audit log, tokens | Nothing changes. Nothing to move. |
+| Mixed versions | The worker writes one console link, the canary's what-if link, at `/spend/breakdown`, an address a console of an earlier release does not know: upgrade the console with the worker. |
+
+#### Merge grants: the worker merges some pull requests itself, under conditions it checks (#834, #1228, #1231)
+
+A trigger may hold `run.mergeGrant`, a person's permission for the worker to merge the pull requests its runs open,
+under conditions the worker's own code checks at the pull request's exact head ([merge grants](merge-grant.md)). A
+grant starts in shadow mode, recording what it would merge while a person still merges. In merge mode on GitHub and
+Forgejo the worker merges with a merge identity only it holds; GitLab and Azure DevOps stay in shadow mode for now
+(#1250, #1253). A cron trigger may now run on a repository with a task and open pull requests there. Release the job
+image, the worker, the console and every receiver together.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Triggers file | Version 17: a cron trigger on a repository (`run.repository` with `run.task` on a forge kind). A worker or receiver of an earlier release refuses such a file and keeps the triggers it had on a live edit. `run.mergeGrant` moves no version: a loader of an earlier release drops it, so its runs are never judged and every pull request waits for a person. |
+| Job data | Version 16 for a cron run on a repository and 17 for a grant's review job (`mergeReview`). A worker of an earlier release defers both (`newer-release`). |
+| Job image | The review is a job of its own, which needs an image that declares `mergeReview` (this release's). An older image refuses it before spending, and the gate leaves the pull request as `review-missing`. |
+| Valkey keys | New `merge-gate:*`: the gate's decisions per run and per trigger and each review's verdict (35 days), and the stop every worker reads, `merge-gate:stop` (no expiry: **back it up**, since a lost one lets merging resume). |
+| Settings | The merge identity: `MERGE_APP_ID`, `MERGE_APP_INSTALLATION_ID` and `MERGE_APP_PRIVATE_KEY_PATH` or `MERGE_APP_PRIVATE_KEY` for GitHub (`pi-dispatch setup github --merge-identity`), `FORGEJO_MERGE_TOKEN` for Forgejo, read by the worker alone. Back up the key file. Without them every grant stays in shadow mode. |
+| GitHub App | The jobs' App needs Checks and Commit statuses read to read a head's checks. `pi-dispatch setup github` asks for both now; an App made before needs them added in its settings and accepted on its installation, or the gate records the checks as unreadable and leaves every pull request. |
+| Run records | A grant's review is a run of its own with `purpose: "merge-review"`, kept out of the workload rates. |
+| Mixed versions | Only a worker of this release judges or merges. A console of an earlier release draws no Merge grant or Merge gate card. |
+
+#### The role each candidate took, a pause's words, doctor's merge identity, the ChatGPT Codex catalog and the chat's cards (#1233, #1234, #1248, #1252, #1235)
 
 The run record and the run page say which candidate each model role took; a pause the fleet chat made says so; doctor
 reads the GitHub merge identity from `.env`; a model a ChatGPT sign-in does not offer is refused before anything starts
@@ -542,7 +634,7 @@ The receiver has no change.
 | Mixed versions | A job image of an earlier release says the fleet chat's general failure words for such a refusal, and a console of an earlier release its general words for the new reason. The cards are the console's own tools, so any fleet chat image takes them. |
 | Triggers file, files | Nothing changes. Setup now suggests `openai/gpt-6.2-sol` and `openai/gpt-6-luna` for a ChatGPT sign-in; a role already mapped keeps its models. |
 
-### Unreleased: a request says how urgent it is, what it blocks, what each choice does and what the agent recommends (#1238)
+#### A request says how urgent it is, what it blocks, what each choice does and what the agent recommends (#1238)
 
 `request_approval` and `await_human_input` take six optional fields: a priority, what the request blocks, named choices
 with what each does (now on approvals too), a recommendation, details and links ([questions](questions.md#a-request-that-explains-itself),
@@ -559,7 +651,7 @@ the worker and the console together. The receiver has no change.
 | Mixed versions | A console of an earlier release draws an approval without its choice buttons; `/choose <key>` on the forge still answers it. A worker of an earlier release reads `/choose <key>` on an approval as an ordinary question, its words as sent, with no authority either way. |
 | Triggers file, files | Nothing changes. Nothing to move. |
 
-### Unreleased: a resident's page asks up to 50 questions (#1166)
+#### A resident's page asks up to 50 questions (#1166)
 
 A resident whose entry says `"pages": {"questions": true}` may put up to 50 `question` blocks on its `page.json`, where
 it could put three, so everything that waits for a person is on its page and on the Parked page
@@ -574,7 +666,7 @@ together. The receiver and the job image have no change.
 | Mixed versions | A worker of an earlier release refuses a page with a fourth question block, as `page-questions-too-many`, or as `page-invalid` where the page holds more than 20 blocks in all; it keeps its last good page, so a resident it holds asks no more than three. It also reads only 32 of a resident's records, so **before you roll a worker back, or move a resident to a worker of an earlier release**, take the resident's page down to three questions and let the answers already given reach its `/inbox` first: an answer past those 32 records would wait undelivered until it expires (`unclaimed`), 30 days after it was given. A question a worker of an earlier release opened is not in the residents' index, so a console of this release reads it with the skills' questions; one a worker of an earlier release ended (its sweep's expiry) stays in that index, where a console of this release skips it and the next question sweep of a worker of this release removes it; an answer a console of an earlier release gave does not raise the resident's counter, so its worker delivers it at its next full read, within 5 minutes, rather than within seconds. A console of an earlier release still lists each question on Parked (in its one read of 200) and takes its answer, but says of a page with more than three questions, on the resident's own page, that its stored page is one it cannot read, and leaves its blocks out. |
 | Triggers file, files, run records | Nothing changes. Nothing to move. |
 
-### Unreleased: starters, a simpler setup, residents on local model servers and subscriptions, and dispatcher workflows (#1193, #1218, #1219, #1220, #1221, #789)
+#### Starters, a simpler setup, residents on local model servers and subscriptions, and dispatcher workflows (#1193, #1218, #1219, #1220, #1221, #789)
 
 The console keeps its static files in the browser, the fleet chat's closed dock counts the cards waiting for you, and a
 resident reaches a local model server declared in `model-endpoints.json`.
@@ -600,7 +692,7 @@ resident reaches a local model server declared in `model-endpoints.json`.
 | Console | The Dispatchers page now reads `?id=`, so a link to another dispatcher opens it (before, every link showed the first), and `?wf=` opens one workflow. Three new actions, `workflow-pause`, `workflow-resume` and `workflow-cancel`, a person's, audited under their own names (#789). |
 | Mixed versions | Release the worker and the console together. |
 
-### Unreleased: a resident's restart, and the fleet chat's runner, worker, console API and page (#1191)
+#### A resident's restart, and the fleet chat's runner, worker, console API and page (#1191)
 
 A person can restart a resident: `pi-dispatch resident restart <name>`, Restart on its console page, or the
 `dispatch_resident_restart` tool, each with a Confirm. Its worker takes the ask on its next tick, stops it in the stop's
@@ -621,7 +713,7 @@ loop. A stored pause or the kill switch still holds it: Resume or Fleet starts i
 | Console audit log | A `write` row the fleet chat made on its own carries `for`, the person whose message asked, after `asked` (`fleet-chat:<conv>`). A console of an earlier release verifies such a row as it verifies any row: it reads past a key it does not judge. |
 | Job image | New capability `fleetChat`: the runner hosts the fleet chat's built-in command ([the fleet chat](fleet-chat.md)). It gates no job. The image carries the AI SDK harness packages (`ai`, `@ai-sdk/harness`, `@ai-sdk/harness-pi`, `@ai-sdk/sandbox-just-bash`) beside pi; a job never loads them. |
 
-### Unreleased: dispatchers in shadow mode (#1097)
+#### Dispatchers in shadow mode (#1097)
 
 A new top-level `dispatchers` block in `triggers.json` declares a dispatcher that decides each event your watch rules admit
 and journals what it would have done, starting nothing ([dispatchers](dispatchers.md)). Its state is new Valkey keys,
@@ -630,7 +722,7 @@ block (it decides nothing and spends nothing) and refuses a decision job a newer
 not know. The decision job uses the job image's `watch` capability, which every image since watch decisions has. A file
 without the block changes nothing.
 
-### Unreleased: answer drafts and question grouping log their decision model's response id (#1097)
+#### Answer drafts and question grouping log their decision model's response id (#1097)
 
 A job image that declares the new capability `decisionResponseId` writes each classify answer's provider id beside a
 question grouping or answer draft result, and the worker logs it (`question_group_response`, `answer_draft_response`)
@@ -640,7 +732,7 @@ decision model the runner cannot call under its cap (not a classifier, an output
 not price, such as Radius's `pi-decision`) is now refused before its draft starts, as `answer-draft-refused`, the
 draft passing as `cap-refused`, where it used to start a container first.
 
-### Unreleased: doctor reads an OpenRouter key's budget, and Models says whether each pool candidate can run (#1108)
+#### Doctor reads an OpenRouter key's budget, and Models says whether each pool candidate can run (#1108)
 
 Doctor now reads, on every run, the budget of each `OPENROUTER_API_KEY` the worker holds for a random pool candidate:
 one request to `https://openrouter.ai/api/v1/key`, which costs nothing, straight from the host. It is the one request
@@ -650,7 +742,7 @@ an earlier console reads past it, and an earlier doctor publishes none, which Mo
 Models moves its random pools into their own card, with a check line per candidate. Upgrade the worker and the console
 together to see the lines; either alone changes nothing that runs. No key or store changes.
 
-### Unreleased: a paid check of a random pool's candidates, from Models or `doctor --check-pools` (#1108)
+#### A paid check of a random pool's candidates, from Models or `doctor --check-pools` (#1108)
 
 A new job, the model pool check: one short call to a pool candidate, queued by **Check row N** on Models or by
 `pi-dispatch doctor --check-pools --cap-usd <amount>`. Release the job image, the worker and the console together. A
@@ -659,7 +751,7 @@ refuses; a job image without the `modelPoolCheck` capability refuses the check b
 (`job-image-model-pool-check-unsupported`). Its run record carries `purpose: "model-pool-check"` and a `modelPoolCheck`
 reference, which an earlier console reads past. A check's failure cools nothing down.
 
-### Unreleased: a failed call on Anthropic's own API holds less of the job's cap (#1056)
+#### A failed call on Anthropic's own API holds less of the job's cap (#1056)
 
 The job image's cost guard charges a call that failed after its answer started, on `api.anthropic.com` as provider
 `anthropic`, the input that API reported plus the call's most output, where it charged the call's whole worst case.
@@ -667,7 +759,7 @@ Such a job runs further under its cap after a cut stream; its cap stays hard. Ot
 keep the old charge. The windows settle as before (the call still counts in `costUnreported`). Only the job image
 changes.
 
-### Unreleased: a Google rate limit cools its model only as long as Google asks (#1069)
+#### A Google rate limit cools its model only as long as Google asks (#1069)
 
 The job image reads a Google 429 (google-generative-ai and google-vertex) for Google's own retry delay and quota id. A
 per-minute limit with a retry delay now cools the model until then, where every Google 429 cooled it for six hours; a
