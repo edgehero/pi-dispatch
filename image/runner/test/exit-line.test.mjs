@@ -736,8 +736,10 @@ test("what a job writes after its line cannot cost the line: a large `loaded` st
 	const AFTER = "a shutdown log line\n".repeat(75);
 	assert.equal(AFTER.length, 1500);
 	const wholeField = bytesOf(`\n${signExitLine(JSON.stringify({ event: "exit", jobId: JOB_ID, loaded: maximalLoaded(), ...fields, resources: LONGEST_RESOURCES }), KEY)}\n`);
-	assert.ok(wholeField <= EXIT_LINE_MAX_BYTES, `the premise: the full form fits the hard cap, at ${wholeField} bytes`);
-	assert.ok(wholeField + AFTER.length > EXIT_TAIL_BYTES, "and there it would leave the tail");
+	// The premise: written whole, this line would not survive the run's tail. Since the roadmap's three job tools joined the
+	// closed list (#1286) the worst full form passes even the hard cap, which the budget below keeps it from too.
+	assert.ok(wholeField > EXIT_LINE_LOADED_MAX_BYTES, `the premise: the full form is past the budget, at ${wholeField} bytes`);
+	assert.ok(wholeField + AFTER.length > EXIT_TAIL_BYTES, "and written whole it would leave the tail");
 	const line = linedAtBudget(fields, maximalLoaded());
 	assert.ok(bytesOf(line) <= EXIT_LINE_LOADED_MAX_BYTES, `the line is ${bytesOf(line)} bytes`);
 	const read = await throughSink(`${"agent noise\n".repeat(900)}${line}${AFTER}`);

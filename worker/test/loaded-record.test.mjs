@@ -251,6 +251,20 @@ test("any violation is `invalid`, every part of the line gone and the worker's f
 	assert.equal(rebuildLoaded("x", { ...known, onViolation: () => { throw new Error("a log that throws"); } }).runner, "invalid");
 });
 
+test("the roadmap's job tools are the job's own: a line where the runner's roadmap factory armed them is kept, names and all (#1286)", () => {
+	const roadmap = ["roadmap_move", "roadmap_pin", "roadmap_drive"];
+	const built = line({
+		tools: [tool("read", "builtin:read"), tool("report_progress", "<inline:job-report-progress>"), ...roadmap.map((name) => tool(name, "<inline:job-roadmap-move>"))],
+		active: ["read", "report_progress", ...roadmap],
+	});
+	assert.deepEqual(built.tools.job, ["report_progress", ...roadmap], "the premise: the runner names them under the job's own");
+	const words = [];
+	const loaded = rebuildLoaded(built, { ...KNOWN, onViolation: (word) => words.push(word) });
+	assert.deepEqual(words, [], "no check refused it (an earlier worker said tools-job)");
+	assert.equal(loaded.runner, "reported");
+	assert.deepEqual(recordedLoaded(loaded).tools.job, ["report_progress", ...roadmap]);
+});
+
 test("an overlay name not on this disk is invalid and the image stays, and a folder that could not be read vouches for nothing", () => {
 	const noFolder = rebuildLoaded(line(), { ...KNOWN, overlayExtensions: [] });
 	assert.equal(noFolder.runner, "invalid");
@@ -646,7 +660,7 @@ function maximal() {
 }
 
 /** Measured off `maximal` below, and said in INT-RUN-HISTORY-FILE-CONTRACT. A new cap moves this and the spec together. */
-const WORST_RECORD_BYTES = 21_342;
+const WORST_RECORD_BYTES = 21_387;
 
 test("the record stays under 24 KiB at every cap, and the worst case is measured and pinned", () => {
 	const { forged, known, img, baseSha } = maximal();
