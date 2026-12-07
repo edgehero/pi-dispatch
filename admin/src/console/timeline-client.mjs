@@ -1,5 +1,6 @@
 import { Timeline } from "vis-timeline/esnext/esm/vis-timeline-graph2d.js";
 import { DataSet } from "vis-data/peer/esm/vis-data.js";
+import Arrow from "timeline-arrows";
 
 const DAY = 86400000;
 const TILE_LIMIT = 5000, TILE_COUNT = 8, GROUP_COUNT = 50, DETAIL_COUNT = 200;
@@ -415,16 +416,25 @@ window.piDispatchTimeline = mountTimeline;
  * not load.
  */
 const ROADMAP_LANES = { now: "Now", next: "Next", later: "Later" };
+/** A reference as a bar has room for: its repository's last name and number (`web#15`), the whole one its title. */
+const shortRef = (ref) => {
+  const m = /^[a-z]+:(?:.*\/)?([^/#!]+)([#!][0-9]+)$/.exec(ref);
+  return m ? `${m[1]}${m[2]}` : ref;
+};
 export function mountRoadmapTimeline({ panel }) {
   const host = panel.querySelector("[data-roadmap-seed]");
   if (!host) return null;
   const seed = JSON.parse(decodeURIComponent(host.getAttribute("data-roadmap-seed")));
-  const rows = Array.isArray(seed.rows) ? seed.rows.filter((r) => typeof r?.ref === "string" && Number.isFinite(r.start) && Number.isFinite(r.end) && Object.hasOwn(ROADMAP_LANES, r.lane)) : [];
+  // The fleet's timeline groups its rows by project (`seed.groups`); a project's Roadmap tab by lane.
+  const projectGroups = Array.isArray(seed.groups) ? seed.groups.filter((g) => typeof g?.id === "string") : null;
+  const rows = Array.isArray(seed.rows) ? seed.rows.filter((r) => typeof r?.ref === "string" && Number.isFinite(r.start) && Number.isFinite(r.end) && Object.hasOwn(ROADMAP_LANES, r.lane) && (projectGroups === null || projectGroups.some((g) => g.id === r.group))) : [];
   const app = host.querySelector("[data-roadmap-app]"), chartEl = host.querySelector("[data-roadmap-chart]"), status = host.querySelector("[data-roadmap-status]");
   if (rows.length === 0 || !app || !chartEl) return null;
   const lanes = Object.keys(ROADMAP_LANES).filter((lane) => rows.some((r) => r.lane === lane));
-  const groups = new DataSet(lanes.map((lane, order) => ({ id: lane, order })));
-  const items = new DataSet(rows.map((r) => ({ id: r.ref, group: r.lane, start: r.start, end: r.end, row: r, className: ["rm-bar", r.pinned ? "rm-bar--pinned" : "", r.closed ? "rm-bar--closed" : "", r.after?.length ? "rm-bar--after" : ""].filter(Boolean).join(" ") })));
+  const groups = new DataSet(projectGroups !== null ? projectGroups.map((g, order) => ({ id: g.id, order, label: g.label ?? g.id })) : lanes.map((lane, order) => ({ id: lane, order })));
+  const groupOf = (r) => (projectGroups !== null ? r.group : r.lane);
+  const STATES = { parked: "parked", held: "held", running: "being worked" };
+  const items = new DataSet(rows.map((r) => ({ id: r.ref, group: groupOf(r), start: r.start, end: r.end, row: r, className: ["rm-bar", r.pinned ? "rm-bar--pinned" : "", r.closed ? "rm-bar--closed" : "", r.after?.length ? "rm-bar--after" : "", r.estimated ? "rm-bar--estimated" : "", Object.hasOwn(STATES, r.status) ? `rm-bar--${r.status}` : "", r.blocked ? "rm-bar--blocked" : ""].filter(Boolean).join(" ") })));
   const now = Number.isFinite(seed.now) ? seed.now : Date.now();
   const first = Math.min(now, ...rows.map((r) => r.start)) - 2 * DAY, last = Math.max(now, ...rows.map((r) => r.end)) + 2 * DAY;
   app.hidden = false;
@@ -436,15 +446,24 @@ export function mountRoadmapTimeline({ panel }) {
       const r = data.row;
       const node = element("span", null, "rm-bar__t");
       if (!r) return node;
-      node.append(element("span", r.ref, "rm-bar__ref"));
-      if (Array.isArray(r.after) && r.after.length > 0) node.append(element("span", ` after ${r.after.join(", ")}`, "rm-bar__after"));
+      if (projectGroups !== null) node.append(element("span", ROADMAP_LANES[r.lane], "rm-bar__state"));
+      if (Object.hasOwn(STATES, r.status)) node.append(element("span", STATES[r.status], "rm-bar__state"));
+      // The reference alone, cut to its bar (so an arrow leaves the bar's own end) and whole as the bar's title, set as
+      // text: what it waits on is an arrow, an estimate a dashed bar, and the table names both as words.
+      node.append(element("span", shortRef(r.ref), "rm-bar__ref"));
+      node.setAttribute("title", r.ref);
       return node;
     },
-    groupTemplate: (group) => element("span", group ? ROADMAP_LANES[group.id] ?? String(group.id) : "", "rm-lane-name"),
+    groupTemplate: (group) => element("span", group ? (projectGroups !== null ? String(group.label ?? group.id) : ROADMAP_LANES[group.id] ?? String(group.id)) : "", "rm-lane-name"),
   });
   chart.addCustomTime(now, "today");
+  // What depends on what, as arrows from an item to each item that waits on it (timeline-arrows). No arrow carries a
+  // title, since the add-on writes one as markup; the table beside the chart names every dependency as text.
+  const known = new Set(rows.map((r) => r.ref));
+  const links = rows.flatMap((r) => (Array.isArray(r.after) ? r.after : []).filter((a) => known.has(a)).map((a, n) => ({ id: `${a}>${r.ref}#${n}`, id_item_1: a, id_item_2: r.ref })));
+  const arrows = links.length > 0 ? new Arrow(chart, links, { color: getComputedStyle(host).getPropertyValue("--ink-muted").trim() || "currentColor", strokeWidth: 1.5, followRelationships: true }) : null;
   if (status) status.hidden = true;
-  return { destroy: () => chart.destroy() };
+  return { destroy: () => chart.destroy(), arrows };
 }
 
 window.piDispatchRoadmapTimeline = mountRoadmapTimeline;

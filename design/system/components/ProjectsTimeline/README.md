@@ -1,6 +1,6 @@
 Every project's roadmap on one timeline (#1254, asked for on 6 Dec): the Timeline tab of Projects (#1257).
 
-**Proposed by #1254.** Nothing on this card is built yet; the owner questions on #1254 decide what is.
+**Built:** #1254 built every project's roadmap on one timeline: each project's items as bars in its row, what depends on what as arrows across projects, and what holds each item (parked, held, being worked). The parked and blocked lists and a goal's path come with its later parts.
 
 **How a person uses it.**
 - **Every roadmap**: each project as a swimlane with its Now and Next items, dependencies across projects as arrows, the goal dates as diamonds. The project filter and **Only what is blocked or parked** narrow it.

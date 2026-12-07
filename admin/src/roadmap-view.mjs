@@ -61,6 +61,17 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
       });
     },
     /**
+     * Every roadmap a page draws at once (the fleet's timeline): `{ rows: [{ project, read }] }` in the order asked, each
+     * `read` as `read(project)` answers it, at most `ROADMAP_WAITING_MAX` projects.
+     */
+    readAll(projects) {
+      return guarded(async () => {
+        const ids = (Array.isArray(projects) ? projects : []).filter((p) => typeof p === "string").slice(0, ROADMAP_WAITING_MAX);
+        const reads = await Promise.all(ids.map((p) => this.read(p)));
+        return { rows: ids.map((project, i) => ({ project, read: reads[i] })) };
+      });
+    },
+    /**
      * Each project's Now, for Home and Projects: `{ rows: [{ project, now, at }] }` in the order asked, for each project
      * with a roadmap kept; references alone.
      */

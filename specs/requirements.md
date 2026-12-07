@@ -11330,7 +11330,10 @@ since every value in it is the console's and the person's.
   LANDED (edits by jobs and residents, AMENDED 2026-12-07): any job of a project and its residents may change its
   roadmap, Now included, judged as a person's move is; drive starts only what a person put in Now or pinned there.
   LANDED (agents edit, AMENDED 2026-12-08): an operator's agent (an agent token, the fleet chat among them) moves, pins,
-  unpins, applies and keeps as is as a person does, at once, and what it puts in Now counts for drive. The rest
+  unpins, applies and keeps as is as a person does, at once, and what it puts in Now counts for drive. LANDED (what
+  holds an item, and the Gantt, AMENDED 2026-12-08): each item says whether it is being worked, parked (on a question or
+  an approval) or held, and what it depends on and blocks; the Timeline draws every item as a bar with its dependencies
+  as arrows; and every project's roadmap is on one timeline. The rest
   lands in its own pull requests, each amending this entry: drive's real starts (under an amendment of
   `CONST-TRIGGER-AUTHOR-GATE` the owner reads before it lands), the fleet's timeline, a goal date's path; and a request
   as a question record a council can settle, with #1242.
@@ -11366,6 +11369,14 @@ since every value in it is the console's and the person's.
   trigger's own job, and a due that could not be fired stays due; a roadmap job's end is never an event; Update now is
   a person's alone, a paid run with Fire now's preview and confirm, and Fire now and a tool still never start a
   roadmap job.
+- **Acceptance (what holds an item, and the Gantt)**: on the Roadmap tab and a project's Overview each item says
+  whether a run of it is being worked, parked waiting for an answer or for an approval of a named action (with the way
+  to Parked and its run), or held until a date; and what it depends on, what it blocks and what depends on it, by
+  reference. The Timeline draws every item of Now, Next and Later as a bar, the flow's forecast or an estimate drawn as
+  one (in the roadmap's order, the Now limit at a time, never before what it depends on), what holds it on the bar and
+  each dependency as an arrow, drawn by the console's own timeline library with no outside script and no CSP
+  violation, over a table of the same. `/projects/timeline` puts every project's roadmap on one such timeline, a row
+  per project, with arrows across projects.
 - **Acceptance (agents edit)**: an agent token or the fleet chat moves an item (Now included), pins or unpins it, and
   applies or keeps as is what waits, each applied at once and judged as a person's change is, recorded with the agent
   as its writer; an item an agent put in Now is shown as the agent's and counts for drive as a person's does; the
@@ -11403,6 +11414,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-08 (#1254, what holds an item, and the Gantt) | **`REQ-ROADMAPS` AMENDED**: Status and NEW "Acceptance (what holds an item, and the Gantt)": each item's state (being worked, parked on a question or an approval, held) and dependencies on the lanes and a project's Overview; every item a bar on the Timeline, forecast or estimated, with arrows; and the fleet's timeline, `/projects/timeline`. |
 | 2026-12-08 (#1254, agents edit) | **`REQ-ROADMAPS` AMENDED**: Status and NEW "Acceptance (agents edit)": the owner's decision of 8 Dec, an operator's agent edits a roadmap as a person does, Now included, and what it puts in Now counts for drive; the move, pin, unpin, apply and dismiss actions are `unattended`, with fleet chat tools for each. |
 | 2026-12-07 (#1254, edits by jobs and residents) | **`REQ-ROADMAPS` AMENDED**: Status (edits by jobs and residents landed), NEW "Acceptance (edits by jobs and residents)": the owner's decision of 7 Dec, any job of a project and its residents change its roadmap, Now included, judged as a person's move is; drive starts only what a person put in Now or pinned there. |
 | 2026-12-07 (#1254, the roadmap elsewhere) | **`REQ-ROADMAPS` AMENDED**: Status (Now on Overview, Projects and Home; the goals on a project's Overview; the fleet chat's roadmap tools), NEW "Acceptance (the roadmap elsewhere)". |

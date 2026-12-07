@@ -23367,6 +23367,16 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   so theirs stays theirs. The store records `agent` as the placer, so the page still says whose it was, and drive
   counts `person` and `agent` alike (`ROADMAP_SAY_SO`). The goals, the mode, Update now (a paid run) and drive's switch
   stay a person's.
+- **What holds an item, from what the console already reads; every item on the Gantt (AMENDED 2026-12-08).** An item's
+  state comes from the console's live snapshot (its active runs, now labelled with their item's id-only target; its
+  parked runs; its held requests), matched to the roadmap's references, so the Roadmap tab adds no read of its own. A
+  Gantt that drew only forecasts was empty until a flow wrote them, so every other item is drawn as an estimate: the
+  roadmap's order in time, the Now limit at a time, never before what it depends on, dashed and named as one, never a
+  promise. Dependencies are arrows drawn by timeline-arrows, the established add-on to the console's vis-timeline,
+  bundled with its licence and checked against the console's CSP (it sets styles through the CSSOM only; it writes
+  markup only for an arrow's title, which no arrow carries). The fleet's timeline, `/projects/timeline`, draws every
+  project's roadmap the same way, a row per project; the console refuses a new project of id `timeline`, and the
+  worker keeps reading a file that names one, whose Overview the fleet's timeline then takes.
 ## Revision History
 
 | Date | Change |
@@ -24109,3 +24119,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-06 (#1259, width) | **`DES-OPERATOR-CONSOLE` AMENDED**, the top bar's sweep: the navigation's break moves from 1060 px to 1180 px (`TOP_BAR.navBreakMax` 1179), since the eight sections with a five-digit Parked count took a third line at 1060 on CI's font; 1059 and 1060 stay in the sweep beside 1178, 1179 and 1180. |
 | 2026-12-07 (#1254, edits by jobs and residents) | **`DES-ROADMAPS` AMENDED**: "Jobs and residents edit; a person's say-so starts": why a job's moves are transcript calls applied on completion and a resident's a reserved pages file, the one applier judged as a person's move, and the store's `placed` that keeps drive to a person's say-so. `CONST-ISSUE-TEXT-IS-DATA` UNCHANGED, checked. |
 | 2026-12-08 (#1254, agents edit) | **`DES-ROADMAPS` AMENDED**: "An agent's word is a person's for the roadmap": why an operator's agent token counts as its operator for a roadmap's Now while a job or a resident does not, the `agent` placer, and what stays a person's. |
+| 2026-12-08 (#1254, what holds an item, and the Gantt) | **`DES-ROADMAPS` AMENDED**: "What holds an item, from what the console already reads; every item on the Gantt": the snapshot-derived states, the estimates, timeline-arrows and its CSP check, and the fleet's timeline with the `timeline` id refused in the console only. |
