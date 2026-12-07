@@ -4,9 +4,8 @@ A roadmap per project says which open issues and pull requests are worked on now
 why. A flow keeps it current; pi-dispatch checks each update, keeps the roadmap, and decides what of an update applies
 on its own and what waits for you. Issue #1254.
 
-This page covers what has landed: the roadmap job, its modes, what each update becomes, and the Roadmap tab where you
-move, pin and settle what waits for you, its timeline, and when it updates on its own. Drive comes in a later
-release.
+This page covers the roadmap job, its modes, what each update becomes, the Roadmap tab where you move, pin and settle
+what waits for you, its timeline, when it updates on its own, and drive, which starts runs from Now.
 
 ## How it works
 
@@ -53,7 +52,7 @@ a folder (`kind: "local"`), never beside `run.command` or `run.portfolio`.
   of Now, a drop to Not planned, and new goals are requests for you. A new issue joins Later on its own only when
   `add-later` is in `alone`; otherwise it waits on no lane until you place it.
 - **drive**: keeps the roadmap as keep does, and records what it would start (its shadow, below). It starts nothing
-  until its real starts are switched on, which comes in a later release.
+  until its real starts are switched on ([real starts](#real-starts)).
 
 A pinned item never moves, whatever the mode.
 
