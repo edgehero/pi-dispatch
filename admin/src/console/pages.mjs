@@ -79,7 +79,7 @@ import { AUDIT_PARAMS, auditQueryString, parseAuditQuery, readAuditView } from "
 import { SPEND_PANELS, SPEND_LAYOUTS, spendControls, spendTabs, spendTabsRow, spendDescription } from "./panels/spend.mjs";
 import { automationTabs, fleetSectionTabs, projectTabs, settingsTabs } from "./panels/section-tabs.mjs";
 import { projectsList, projectsStuck, projectWaiting, projectSettingsSummary } from "./panels/projects.mjs";
-import { parkedRoadmap, roadmapChanges, roadmapDrive, roadmapGoals, roadmapLanes, roadmapSettings, roadmapState, roadmapTimeline, roadmapWaiting } from "./panels/roadmap.mjs";
+import { nowByProject, parkedRoadmap, projectGoals, projectNow, roadmapChanges, roadmapDrive, roadmapGoals, roadmapLanes, roadmapSettings, roadmapState, roadmapTimeline, roadmapWaiting } from "./panels/roadmap.mjs";
 import { automationAll, automationHeld, automationKinds } from "./panels/automation.mjs";
 import { fleetTabs, residentGets, residentLivingPage, residentMore, residentPagesCard, residentSegments, residentStatus, residentTabs, residentTitleEnd, residentsList, residentsNeeds, residentsStates, residentsSummary, residentsTabs, residentsViewer } from "./panels/residents.mjs";
 import { RESIDENTS_COMMAND_MS, readResidentLocal, residentNameRefusal, residentPageQuestionsView, residentPageView } from "../residents-view.mjs";
@@ -273,8 +273,8 @@ const PAGE_PANELS = Object.freeze({
   triggers: [["p-tr-tabs", triggersNavigation], ["p-tr-viewer", triggersViewer], ["p-tr-count", triggersCount], ["p-tr-next", triggersNext], ["p-tr-spend", triggersSpend], ["p-tr-filters", triggersFilters], ["p-tr-week", triggersWeek], ["p-tr-schedule", triggersSchedules], ["p-tr-github", triggersGithub], ["p-tr-gitlab", triggersGitlab], ["p-tr-forgejo", triggersForgejo], ["p-tr-azure", triggersAzure], ["p-tr-unknown", triggersUnknown], ["p-tr-check", triggersCheck]],
   "trigger-check": [["p-tr-check", triggerCheckPage]],
   // Issue #1259: the Projects section and Automation's All (`panels/projects.mjs`, `panels/automation.mjs`).
-  projects: [["p-projects-list", projectsList], ["p-projects-stuck", projectsStuck]],
-  "project-home": [["p-project-waiting", projectWaiting], ["p-project-spend", projectSpend], ["p-project-runs", projectRecent], ["p-project-settings-sum", projectSettingsSummary]],
+  projects: [["p-projects-list", projectsList], ["p-projects-stuck", projectsStuck], ["p-roadmap-now", nowByProject]],
+  "project-home": [["p-project-now", projectNow], ["p-project-waiting", projectWaiting], ["p-project-spend", projectSpend], ["p-project-runs", projectRecent], ["p-project-goals", projectGoals], ["p-project-settings-sum", projectSettingsSummary]],
   // A project's runs: the runs table alone, its pager on this tab; the filters stay on Runs (the title bar links there).
   "project-runs": [["p-runs", runsTable]],
   "project-roadmap": [["p-roadmap-state", roadmapState], ["p-roadmap-lanes", roadmapLanes], ["p-roadmap-timeline", roadmapTimeline], ["p-roadmap-waiting", roadmapWaiting], ["p-roadmap-drive", roadmapDrive], ["p-roadmap-goals", roadmapGoals], ["p-roadmap-settings", roadmapSettings], ["p-roadmap-changes", roadmapChanges]],
@@ -284,7 +284,7 @@ const PAGE_PANELS = Object.freeze({
   // on the page in both states (`panels/overview.mjs`'s header), so the stream moves a first run to the overview by
   // swapping panels; on a phone, where the layout is one column, Needs you comes first once the checklist is gone.
   // Issue #1168: every resident under the four numbers, one chip each, where the triggers file declares any.
-  overview: [["p-setup", overviewSetup], ["p-setup-pi", overviewSetupPi], ["p-setup-empty", overviewSetupEmpty], ["p-needs", overviewNeeds], ["p-waiting", overviewWaiting], ["p-active", overviewActive], ["p-spend", overviewSpend], ["p-ov-residents", overviewResidents], ["p-ov-pins", overviewPins], ["p-agent-writes", overviewAgentWrites], ["p-timeline", overviewTimeline], ["p-caps", overviewCaps], ["p-waitlists", overviewWaitlists], ["p-hosts", overviewHosts]],
+  overview: [["p-setup", overviewSetup], ["p-setup-pi", overviewSetupPi], ["p-setup-empty", overviewSetupEmpty], ["p-needs", overviewNeeds], ["p-waiting", overviewWaiting], ["p-active", overviewActive], ["p-spend", overviewSpend], ["p-ov-residents", overviewResidents], ["p-ov-pins", overviewPins], ["p-roadmap-now", nowByProject], ["p-agent-writes", overviewAgentWrites], ["p-timeline", overviewTimeline], ["p-caps", overviewCaps], ["p-waitlists", overviewWaitlists], ["p-hosts", overviewHosts]],
   runs: [["p-filters", runsFilters], ["p-summary", runsSummary], ["p-runs", runsTable]],
   artifact: [["p-artifact", artifactPanel]],
   run: [["p-viewer", runViewer], ["p-outcome", runOutcome], ["p-question", runQuestion], ["p-workspace", runWorkspace], ["p-progress", runProgress], ["p-recovery", runRecovery], ["p-transcript", runTranscriptState], ["p-record", runRecord], ["p-rest", runRest], ["p-chat", runChat], ["p-answer-draft", runAnswerDraft], ["p-terminal", runTerminal], ["p-inbox", runInbox], ["p-run", runSummary], ["p-loaded", runLoaded], ["p-artifacts", runArtifacts], ["p-run-merge", runMergeGate], ["p-sandbox", runSandbox], ["p-secrets", runSecrets], ["p-actions", runActionsPanel], ["p-why", runWhy], ["p-host", runHost], ["p-cost", runCostPanel], ["p-models", runModels], ["p-resources", runResources], ["p-session", runSession], ["p-chain", runChain], ["p-tail", runTail]],
@@ -374,8 +374,8 @@ const PAGE_LAYOUT = Object.freeze({
   starter: [{ cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-starter-readme"] }, { cls: "stack", items: ["p-starter-parts", "p-starter-apply", "p-starter-files"] }] }],
   "trigger-add": [{ cls: "cols cols--wide-side config-layout", items: [{ cls: "stack", items: ["p-trigger-add"] }, { cls: "stack", items: ["p-kinds", "p-forge-words", "p-refusals"] }] }],
   // Issue #1259: the ProjectsScreen, ProjectHome and AutomationScreen cards: the list beside what sums it.
-  projects: [{ cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-projects-list"] }, { cls: "stack", items: ["p-projects-stuck"] }] }],
-  "project-home": [{ cls: "cols", items: [{ cls: "stack", items: ["p-project-waiting", "p-project-runs"] }, { cls: "stack", items: ["p-project-spend", "p-project-settings-sum"] }] }],
+  projects: [{ cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-projects-list"] }, { cls: "stack", items: ["p-projects-stuck", "p-roadmap-now"] }] }],
+  "project-home": [{ cls: "cols", items: [{ cls: "stack", items: ["p-project-now", "p-project-waiting", "p-project-runs"] }, { cls: "stack", items: ["p-project-goals", "p-project-spend", "p-project-settings-sum"] }] }],
   "project-roadmap": [{ cls: "stack", items: ["p-roadmap-state"] }, { cls: "cols rm-layout", items: [{ cls: "stack", items: ["p-roadmap-lanes", "p-roadmap-timeline", "p-roadmap-changes"] }, { cls: "stack", items: ["p-roadmap-waiting", "p-roadmap-drive", "p-roadmap-goals", "p-roadmap-settings"] }] }],
   automation: [{ cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-auto-all"] }, { cls: "stack", items: ["p-auto-kinds", "p-auto-held"] }] }],
   fleet: [{ cls: "stack", items: ["p-fleet-tabs", "p-fleetbar", "p-active"] }, { cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-queues", "p-held", "p-failed", "p-delayed", "p-schedules"] }, { cls: "stack", items: ["p-hosts", "p-doctor"] }] }, { cls: "stack", items: ["p-venues"] }],
@@ -390,7 +390,7 @@ const PAGE_LAYOUT = Object.freeze({
     Object.freeze({ cls: "cols", items: Object.freeze(["p-setup", Object.freeze({ cls: "stack", items: Object.freeze(["p-setup-pi", "p-setup-empty"]) })]) }),
     Object.freeze({ cls: "cards-4", slotAfter: true, items: Object.freeze(["p-needs", "p-waiting", "p-active", "p-spend"]) }),
     // Issue #1192: the Pinned row under Residents, above the timeline (the OverviewPins card).
-    Object.freeze({ cls: "stack", items: Object.freeze(["p-ov-residents", "p-ov-pins", "p-timeline"]) }),
+    Object.freeze({ cls: "stack", items: Object.freeze(["p-ov-residents", "p-ov-pins", "p-roadmap-now", "p-timeline"]) }),
     Object.freeze({ cls: "cols", items: Object.freeze([Object.freeze({ cls: "stack", items: Object.freeze(["p-agent-writes", "p-caps"]) }), Object.freeze({ cls: "stack", items: Object.freeze(["p-waitlists", "p-hosts"]) })]) }),
   ]),
 });
@@ -891,7 +891,7 @@ export const PAGE_READS = Object.freeze({
   models: ["snapshot", "waiting", "models"],
   sandboxes: ["parkedCount", "hostLoads"],
   "zero-touch": ["parkedCount"],
-  overview: ["snapshot", "waiting", "pins"],
+  overview: ["snapshot", "waiting", "pins", "roadmapNow"],
   runs: ["runsPage", "subscriptions", "runsWindow", "parkedCount"],
   run: ["run", "subscriptions", "transcriptMeta", "progress", "inbox", "chat", "actions", "parkedCount", "hostLoads", "artifacts", "toolLog", "pins", "approvalChoices"],
   artifact: ["artifactEntry", "parkedCount", "pins"],
@@ -915,8 +915,8 @@ export const PAGE_READS = Object.freeze({
   project: ["snapshot", "waiting", "project"],
   // Issue #1259: every project from the snapshot; a project's Overview reads what its settings page reads; its runs the
   // runs page's reads, filtered to it; Automation's All the triggers file, the residents and the dispatchers.
-  projects: ["snapshot", "waiting"],
-  "project-home": ["snapshot", "waiting", "project"],
+  projects: ["snapshot", "waiting", "roadmapNow"],
+  "project-home": ["snapshot", "waiting", "project", "roadmap"],
   // Issue #1254: the roadmap's store, and the snapshot for the project's settings and the trigger that keeps it.
   "project-roadmap": ["snapshot", "roadmap"],
   "project-runs": ["snapshot", "runsPage", "subscriptions"],
@@ -1438,6 +1438,10 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   const roadmapRead = async () => {
     if (!deps.roadmap) return;
     if (reads.includes("roadmap")) data.roadmap = await askedOr(() => deps.roadmap.read(q.id), { unreadable: "timeout" });
+    if (reads.includes("roadmapNow")) {
+      const ids = (Array.isArray(data.snapshot?.projects?.projects) ? data.snapshot.projects.projects : []).filter((p) => p.roadmap && p.roadmap.mode !== "off").map((p) => p.id);
+      if (ids.length > 0) data.roadmapNow = await askedOr(() => deps.roadmap.nowOf(ids), { unreadable: "timeout" });
+    }
     if (reads.includes("roadmapWaiting")) {
       const ids = (Array.isArray(data.snapshot?.projects?.projects) ? data.snapshot.projects.projects : []).filter((p) => p.roadmap && p.roadmap.mode !== "off").map((p) => p.id);
       if (ids.length > 0) data.roadmapWaiting = await askedOr(() => deps.roadmap.waiting(ids), { unreadable: "timeout" });

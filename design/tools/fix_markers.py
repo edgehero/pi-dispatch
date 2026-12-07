@@ -73,7 +73,7 @@ STATUS = {
     "RoadmapUpdate": (PROPOSED, "#1254. A roadmap per project, kept by an AI flow; pi-dispatch supplies the facts, judges the plan and can drive runs from it."),
     "RoadmapSettings": (BUILT, "Built by #1254, the Roadmap tab: the lanes, pins, what waits for you, the goals and settings; drive, Update now and the timeline come with its later parts."),
     "RoadmapContract": (PROPOSED, "#1254. A roadmap per project, kept by an AI flow; pi-dispatch supplies the facts, judges the plan and can drive runs from it."),
-    "RoadmapElsewhere": (PROPOSED, "#1254. A roadmap per project, kept by an AI flow; pi-dispatch supplies the facts, judges the plan and can drive runs from it."),
+    "RoadmapElsewhere": (BUILT, "Built by #1254: Now per project on Home and Projects, and the fleet chat reading a roadmap and proposing a move or a pin, which the person confirms."),
     "RoadmapPhone": (BUILT, "Built by #1254, the Roadmap tab: the lanes, pins, what waits for you, the goals and settings; drive, Update now and the timeline come with its later parts."),
     "RoadmapStates": (BUILT, "Built by #1254, the Roadmap tab: the lanes, pins, what waits for you, the goals and settings; drive, Update now and the timeline come with its later parts."),
     "ParkedRequests": (PLANNED, "#1239 builds the request card and #1240 the council's rows (#1232, decided 5 Dec)."),

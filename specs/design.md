@@ -23321,6 +23321,11 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   the one the snapshot already makes. The daily due is marked fired in `roadmap-daily`, since a due refused before the
   collector ran leaves `last` as it was and would otherwise fire every minute. Rejected: firing from the run record
   itself, which would start an update while the run's own items are still settling.
+- **The chat proposes, the person confirms (AMENDED 2026-12-07).** The fleet chat's roadmap moves and pins are
+  `confirm` actions, never `unattended`: drive starts only what is in Now, and the proposed drive exception rests on Now
+  being a person's, so no model, the chat included, may put an item there alone. The chat reads a roadmap through the
+  agent's projection (`agentRoadmap`): references, lanes and closed words, never a flow's reason, which was written by a
+  job that read issue text.
 - **Drive's shadow before any start (AMENDED 2026-12-07).** Drive's authority is earned on a record a person can read:
   what drive would have started is journaled at each kept update, and each start a person makes with the drive trigger
   is compared with the journal's last word before the job was queued, so a comparison never sees what came after. The
@@ -23347,6 +23352,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2026-12-07 (#1254, the roadmap elsewhere) | **`DES-ROADMAPS` AMENDED**: the chat's moves and pins are proposals the person confirms, and why. |
 | 2026-12-07 (#1254, drive's shadow) | **`DES-ROADMAPS` AMENDED**: drive's shadow before any start, the drive trigger named in the reviewed file, no merge grant beside it, and why. |
 | 2026-12-07 (#1254, the timeline) | **`DES-ROADMAPS` AMENDED**: the timeline as a second mount of the console's vis-timeline bundle, why it and not Frappe Gantt or vis-timeline's standalone build, and no arrows. |
 | 2026-12-07 (#1254, the cadence) | **`DES-ROADMAPS` AMENDED**: the cadence in one sorted set, closed items found by a bounded read, the daily marker, and Update now as Fire now with `allowRoadmap`. |

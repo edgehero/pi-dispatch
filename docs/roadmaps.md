@@ -113,6 +113,15 @@ Each project has one, at `/projects/<id>/roadmap` (Projects, then the project, t
 Viewers see references, lanes, pins and pi-dispatch's facts; the flow's reasons and the goals are shown to operators.
 Every change goes through a preview and a confirm, is audited, and is a person's alone: an agent's token is refused.
 
+### Elsewhere in the console, and in the fleet chat
+
+- A project's Overview shows its Now and its goals, with the way to its roadmap; Home and Projects show each project's
+  Now.
+- The fleet chat reads a roadmap and says what is next (`dispatch_roadmap`). It may propose moving an item, pinning it
+  or taking its pin off (`dispatch_roadmap_move`, `dispatch_roadmap_pin`, `dispatch_roadmap_unpin`), each a card you
+  confirm: what is in Now is what drive may start, so it stays yours. It reads references, never the flow's reasons or
+  your goals, and it cannot change the settings, apply a proposal or start an update.
+
 ### Drive's shadow
 
 Drive will start the runs of the items in Now. Before it may, it keeps a record you can read:

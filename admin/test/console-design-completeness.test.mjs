@@ -34,7 +34,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   ProjectsTimeline: "Proposed by #1254: every roadmap on one timeline, the Timeline tab of Projects; its ledger arrives when it is built.",
   RoadmapUpdate: "Proposed by #1254: a roadmap update's run page; its ledger arrives when it is built.",
   RoadmapContract: "Proposed by #1254: the roadmap flow's contract; its ledger arrives when it is built.",
-  RoadmapElsewhere: "Proposed by #1254: roadmaps on Overview and in the fleet chat; its ledger arrives when it is built.",
   ParkedRequests: "Planned by #1239: the Parked page with priorities, recommendations and a council before a person; its ledger arrives when it is built.",
   RequestAnatomy: "Planned by #1239: one request with every part open and numbered; its ledger arrives when it is built.",
   RequestElsewhere: "Planned by #1239: a request on its run page, on Overview and in the fleet chat; its ledger arrives when it is built.",
