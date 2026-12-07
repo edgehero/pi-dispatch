@@ -11326,7 +11326,9 @@ since every value in it is the console's and the person's.
   person's Update now. LANDED (the timeline, AMENDED 2026-12-07): the Roadmap tab's Timeline view. LANDED (drive's
   shadow, AMENDED 2026-12-07): drive mode records what it would start and compares it with what people start. LANDED
   (the roadmap elsewhere, AMENDED 2026-12-07): Now on a project's Overview, on Projects and on Home, the goals on a
-  project's Overview, and the fleet chat reading a roadmap and proposing a move or a pin, which the person confirms. The rest
+  project's Overview, and the fleet chat reading a roadmap and proposing a move or a pin, which the person confirms.
+  LANDED (edits by jobs and residents, AMENDED 2026-12-07): any job of a project and its residents may change its
+  roadmap, Now included, judged as a person's move is; drive starts only what a person put in Now or pinned there. The rest
   lands in its own pull requests, each amending this entry: drive's real starts (under an amendment of
   `CONST-TRIGGER-AUTHOR-GATE` the owner reads before it lands), the fleet's timeline, a goal date's path; and a request
   as a question record a council can settle, with #1242.
@@ -11362,6 +11364,13 @@ since every value in it is the console's and the person's.
   trigger's own job, and a due that could not be fired stays due; a roadmap job's end is never an event; Update now is
   a person's alone, a paid run with Fire now's preview and confirm, and Fire now and a tool still never start a
   roadmap job.
+- **Acceptance (edits by jobs and residents)**: a forge job whose repository is a member of a project with its roadmap
+  in keep or drive mode is offered a tool that moves an item to Now, Next or Later, applied when the job completes; a
+  resident of the project asks the same through a file and reads the answer and the lanes back; each move is refused
+  when its item is not an open item of the project, is pinned or was dropped, or when it passes the project's moves
+  per update or Now limit; an advise-mode roadmap applies none; a project takes at most 30 edits an hour; the Roadmap
+  tab marks an item a job or a resident put into Now and names the job or resident in what changed; and drive starts
+  none of those until a person pins it to Now.
 - **Acceptance (the roadmap elsewhere)**: a project's Overview shows its Now and its goals (an operator's to read) and
   links its roadmap, for a project whose roadmap is on; Home and Projects show each project's Now by reference; the
   fleet chat reads a roadmap by reference (no flow reason, no goals, no item text) and proposes a move, a pin or taking
@@ -11388,6 +11397,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-07 (#1254, edits by jobs and residents) | **`REQ-ROADMAPS` AMENDED**: Status (edits by jobs and residents landed), NEW "Acceptance (edits by jobs and residents)": the owner's decision of 7 Dec, any job of a project and its residents change its roadmap, Now included, judged as a person's move is; drive starts only what a person put in Now or pinned there. |
 | 2026-12-07 (#1254, the roadmap elsewhere) | **`REQ-ROADMAPS` AMENDED**: Status (Now on Overview, Projects and Home; the goals on a project's Overview; the fleet chat's roadmap tools), NEW "Acceptance (the roadmap elsewhere)". |
 | 2026-12-07 (#1254, drive's shadow) | **`REQ-ROADMAPS` AMENDED**: Status (drive's shadow landed), NEW "Acceptance (drive's shadow)": the drive trigger's opt-in, the journal of what drive would start, the comparison with people's starts and the bar; drive starts nothing. |
 | 2026-12-07 (#1254, the timeline) | **`REQ-ROADMAPS` AMENDED**: Status (the Timeline view landed), NEW "Acceptance (the timeline)": forecasts and what each waits on, drawn with the console's timeline library under its CSP, over a table that is always drawn. |

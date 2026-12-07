@@ -403,6 +403,23 @@ already, shared by people, agents and residents), `held` (a person unpinned it, 
 person or an agent made is theirs: a resident's list never removes it. `/inbox` is mounted for every entry with
 `pages` now, for that answer.
 
+## Its project's roadmap
+
+A resident whose entry names a project (`"project"`) and keeps pages may change that project's roadmap, Now included
+(issue #1254, [roadmaps.md](roadmaps.md#jobs-and-residents-change-it-too)). It writes `roadmap.json` in its `/pages`
+folder, by a rename as every page:
+
+```json
+{ "version": 1, "moves": [{ "item": "github:acme/web#12", "lane": "now" }, { "item": "github:acme/web#9", "lane": "later", "position": 1 }] }
+```
+
+At most 10 moves and 4 KiB, each item's full reference as the roadmap spells it, each lane `now`, `next` or `later`.
+Its worker applies the file on its pages pass, about once a minute, each time the file changes, judged as a person's
+move is, and writes `roadmap.json` into the read-only `/inbox`: where the roadmap stands (its lanes, pins and limits)
+and what became of each move (`applied`, `unchanged`, or `refused` with why: `not-open`, `pinned`, `dropped`,
+`over-moves`, `now-full`, `lane-invalid`). Drive never starts an item a resident put into Now until a person pins it
+there. `roadmap.json` is never kept as a page.
+
 ## Its living page
 
 A resident can also keep one page of its state, as data rather than a file: `page.json` in its `/pages` folder.

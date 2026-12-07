@@ -23348,6 +23348,17 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   became of it (`mirror`); the host keeps that in `last`, draws a failure as a state, and never reads the issue back:
   the store stays the truth. The issue is never an item, so no update can put the roadmap's own copy on it.
 
+- **Jobs and residents edit; a person's say-so starts (AMENDED 2026-12-07, edits by jobs and residents).** The owner
+  chose, on 7 Dec, that any job of a project and its residents may change its roadmap, Now included, with no opt-in.
+  A forge job has no `/outbox` (it runs on text a forge user wrote, and an outbox chains jobs), so its moves are tool
+  calls read off its own transcript, as progress is, and apply only when it completes, for the reason a roadmap update is collected only then: a retried
+  attempt never applies what a failed one asked. A resident already talks to its worker through reserved files of its
+  pages folder (`pins.json`), so its moves are one more (`roadmap.json`). Both go through one applier, judged as a
+  person's move is (open items only, pins and drops hold, the project's limits hold), so neither can do what a person
+  could not. What keeps drive safe is not who may edit but who put an item in Now: the store records it under the
+  write's lock (`placed`), and drive starts only an item a person put in Now or pinned there. An edit can order the
+  roadmap and fill Now, and still never start a run. `CONST-ISSUE-TEXT-IS-DATA` UNCHANGED, checked: a job steered by
+  issue text can move references among lanes it was shown, and nothing it moves becomes a start or a merge.
 ## Revision History
 
 | Date | Change |
@@ -24088,3 +24099,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-06 (#1254) | NEW **`DES-ROADMAPS`**: the flow judges and the host decides; the portfolio job's three-step gate; one store with compare and set and the audit row first; settings in projects.json at version 2; requests stored until the Roadmap tab asks them. |
 | 2026-12-06 (#1259, sections) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "eight sections": `SECTIONS` and `PROJECT_TABS` in a leaf, `PAGES[name].section` lighting the bar with no More menu, one tab renderer that imports no page table, the row drawn under the title (`tabRowOf`) or by the pages' own row panels, the Projects pages and Automation's All; the shell bullet's navigation rewritten. **UNCHANGED, checked**: the live stream (keyed by page name), the agent projection (it carries no paths and no tabs), the actions. **Code evidence**: admin/src/console/sections.mjs -> SECTIONS, PROJECT_TABS, sectionOf; admin/src/console/panels/section-tabs.mjs -> sectionTabs, projectTabs; admin/src/console/shell.mjs -> NAV; admin/src/console/pages.mjs -> PAGES, renderPage; admin/src/console/panels/projects.mjs -> projectsList, projectsStuck, projectWaiting, projectSettingsSummary; admin/src/console/panels/automation.mjs -> automationRows, automationAll, automationKinds, automationHeld. |
 | 2026-12-06 (#1259, width) | **`DES-OPERATOR-CONSOLE` AMENDED**, the top bar's sweep: the navigation's break moves from 1060 px to 1180 px (`TOP_BAR.navBreakMax` 1179), since the eight sections with a five-digit Parked count took a third line at 1060 on CI's font; 1059 and 1060 stay in the sweep beside 1178, 1179 and 1180. |
+| 2026-12-07 (#1254, edits by jobs and residents) | **`DES-ROADMAPS` AMENDED**: "Jobs and residents edit; a person's say-so starts": why a job's moves are transcript calls applied on completion and a resident's a reserved pages file, the one applier judged as a person's move, and the store's `placed` that keeps drive to a person's say-so. `CONST-ISSUE-TEXT-IS-DATA` UNCHANGED, checked. |

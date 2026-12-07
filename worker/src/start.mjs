@@ -24,6 +24,7 @@ import { lifecycleFollows, lifecycleJobFields, lifecycleRemovalLines, makeLifecy
 import { enqueueAnswerDraftJob, enqueueTriggerRunReporting } from "./queue.mjs";
 import { ROADMAP_TICK_MS, makeRoadmapCadence } from "./roadmap-cadence.mjs";
 import { DRIVE_JOURNAL_MAX, compareStart, driveSkipsJob, jobIssueRefOf, makeDriveStore, makeDriveTriggers } from "./roadmap-drive.mjs";
+import { makeRoadmapEdits, roadmapLanesOf } from "./roadmap-edit.mjs";
 import { SCHEDULER_JOB_PREFIX, cronRunPrefixes } from "./bullmq-internals.mjs";
 import { makeWatchRuntime } from "./watch-runtime.mjs";
 import { makeWatchDrainer } from "./watch-drainer.mjs";
@@ -137,6 +138,7 @@ import { listSandboxes, sandboxDeadline, makeSandboxReaper } from "./sandbox-sto
 import { artifactLimitsOf, makeArtifactsReaper, makeArtifactsRuntime } from "./artifacts.mjs";
 import { makeResidentPagesReaper, makeResidentPagesRuntime } from "./resident-pages.mjs";
 import { makeResidentPinsSync } from "./resident-pins.mjs";
+import { makeResidentRoadmapSync } from "./resident-roadmap.mjs";
 import { makeResidentQuestions } from "./resident-questions.mjs";
 import { artifactsComment } from "./artifacts-comment.mjs";
 import { endedReceipt, terminalReceipt } from "./terminal-receipt.mjs";
@@ -2268,7 +2270,7 @@ export async function startWorker(
 	const steerWired = Boolean(redis);
 	const openLiveTranscript =
 		config.liveTranscripts || config.runProgress || runCheckpointer || steerWired
-			? makeLiveTranscriptOpenerFn({ redis, log, transcripts: config.liveTranscripts, progress: config.runProgress, makeCommenter: makeProgressCommenter, toolLogTtlMs: mirrorWindowMs(config.logRetentionDays), ...(runCheckpointer ? { checkpoint: (args) => runCheckpointer.open(args) } : {}), ...(steerWired ? { steer: true } : {}) })
+			? makeLiveTranscriptOpenerFn({ redis, log, transcripts: config.liveTranscripts, progress: config.runProgress, roadmapEdits: Boolean(redis), makeCommenter: makeProgressCommenter, toolLogTtlMs: mirrorWindowMs(config.logRetentionDays), ...(runCheckpointer ? { checkpoint: (args) => runCheckpointer.open(args) } : {}), ...(steerWired ? { steer: true } : {}) })
 			: null;
 	// Issue #646 (DES-STEER-VIA-READONLY-INBOX-MOUNT): the inbox relay's opener, handed to every venue's runContainer, which
 	// opens one per steer-ARMED attempt (on openshell, issue #686, one writing frames on the exec's stdin). Bound here to the worker's client and to the host name the run checkpointer
@@ -2711,6 +2713,16 @@ export async function startWorker(
 		return busy;
 	};
 	const collectRoadmap = makeCollectRoadmap({ store: roadmapStore, projects: () => projects.current, readItems: readRoadmapItemsNow, checkRoadmapFlag, driveStore, driveTriggers, busyRefs, log });
+	// Issue #1254, edits by jobs and residents: where a project's roadmap stands, for a job of it (null unless its roadmap
+	// is in keep or drive mode), and the one applier both jobs and residents go through.
+	const applyRoadmapEdit = makeRoadmapEdits({ store: roadmapStore, redis, projects: () => projects.current, now, log });
+	const roadmapEditOf = async ({ project, own }) => {
+		const entry = (projects.current ?? []).find((p) => p.id === project);
+		if (!entry?.roadmap || !["keep", "drive"].includes(entry.roadmap.mode)) return null;
+		const [current, pins] = await Promise.all([roadmapStore.current(project), roadmapStore.pins(project)]);
+		if (current?.corrupt) return null;
+		return roadmapLanesOf({ project, current, pins, settings: entry.roadmap, own });
+	};
 	noteDriveStart = async (job, project) => {
 		try {
 			const entry = (projects.current ?? []).find((p) => p.id === project);
@@ -4036,6 +4048,7 @@ export async function startWorker(
 		questions: residentQuestions,
 		// Issue #1192: a resident's own pins, from its pins file, into `artifact:pins`, its answer into its /inbox.
 		pins: makeResidentPinsSync({ redis, now, log }),
+		roadmap: makeResidentRoadmapSync({ applyRoadmapEdit, readLanes: (project) => roadmapEditOf({ project, own: null }), now, log }),
 		residentsDir: config.residentsDir,
 		maxTurns: config.maxTurns,
 		now,
@@ -4298,6 +4311,8 @@ export async function startWorker(
 			// collector of what a completed roadmap job wrote.
 			checkRoadmapFlag,
 			collectRoadmap,
+			roadmapEditOf,
+			applyRoadmapEdit,
 			// Issue #230. Whether a job the supersede lease names is still in the queue. Without it a holder
 			// that vanished by any route except the clean one leaves a key that refuses every later delivery
 			// for that target until it expires -- and a refused forge delivery is gone, since no webhook

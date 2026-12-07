@@ -10,7 +10,7 @@ import { sessionKeyFor } from "./session-key.mjs";
 import { join } from "node:path";
 import { ABSENT, OPENSHELL_BIND_LINGERING, backendFor, DAEMON_APPLIES_BOUNDS, DEFAULT_BACKEND, DOCKER_ENDPOINT_LOCAL, DOCKER_NEVER_STARTED_EXITS, PODMAN_ADDS_NO_MOUNTS, PODMAN_BACKEND, PODMAN_BOUNDS_DELEGATED, PODMAN_CONF_WIDENS_JOB, OPENSHELL_GATEWAY_LOCAL, PODMAN_SERVICE_LOCAL, RUNTIME_ADDS_NO_MOUNTS } from "./backends.mjs";
 import { resolveBackendName } from "./backend-registry.mjs";
-import { lstatSync } from "node:fs";
+import { lstatSync, writeFileSync } from "node:fs";
 import { checkTokenCap, recordTokenSpend, releaseLedgers, reserveLedgers } from "./budget.mjs";
 import { configError } from "./config.mjs";
 import { unqualifiedScope } from "./pause-windows.mjs";
@@ -54,6 +54,7 @@ import { readApprovalHandoff } from "./request-fields.mjs";
 import { requestCounts } from "./request-contract.mjs";
 import { lifecycleJobFields } from "./lifecycle-feed.mjs";
 import { MODEL_AGENTS_INVALID_COMMENT, APPROVAL_CHOICE_COMMENT, APPROVAL_COMMENTS, APPROVAL_PARK_NEWER_COMMENT, BRANCH_PROTECTION_UNREADABLE, BUNDLE_COMMENTS, ENVELOPE_MISMATCH_COMMENTS, HELD_TAKEN_COMMENT, JOB_USER_COMMENTS, MODEL_NOT_ALLOWED_COMMENTS, MODEL_UNKNOWN_COMMENT, modelUnknownComment, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, OVERLAY_REFUSED_COMMENT, PARKED_COMMENT, PARKED_COMMENT_PR, PODMAN_CONF_COMMENTS, RECOVERY_COMMENTS, REFUSAL_COMMENTS, TERMINAL_COMMENTS, VENUE_BUNDLE_REFUSED_COMMENT, VENUE_REFUSED_COMMENT, parkedComment } from "./comment-tables.mjs";
+import { ROADMAP_LANES_FILE, editMovesOf, ownPrefixOf } from "./roadmap-edit.mjs";
 
 /**
  * The forge comment's reason for each observation a floor refusal missed (issues #278 and #345), keyed like
@@ -894,6 +895,11 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// (roadmap-collect.mjs). Unwired, no job is a roadmap job and nothing is collected.
 		checkRoadmapFlag = async () => null,
 		collectRoadmap = async () => null,
+		// Issue #1254, edits by jobs: where the roadmap of a project whose jobs may change it stands (roadmap-edit.mjs
+		// `roadmapLanesOf`), as `({ project, own }) => lanes | null`, null where its roadmap is off or in advise mode, and
+		// the applier of the moves a completed job asked. Unwired, no job is offered roadmap_move.
+		roadmapEditOf = async () => null,
+		applyRoadmapEdit = async () => null,
 		// Issue #504 part B: the project decided at pickup on the folder as named, and a function giving the project of a
 		// folder from the same projects snapshot. A local job whose RESOLVED folder belongs to another project is refused
 		// after prepare, before any reserve. Absent on a bare wiring, which checks nothing.
@@ -2793,6 +2799,23 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// a refusal anywhere above never touches a dollar counter. The amount is the job's per-job cost cap, which the
 		// runner enforces before every call, so it bounds what the run can spend; the worker needs no prices.
 		let containerJob = job;
+		// Issue #1254: a forge job of a project whose roadmap its jobs may change is offered `roadmap_move` and told where
+		// the roadmap stands (`/job/roadmap-lanes.json`); what it asks applies when it completes. Never a merge review, an
+		// answer draft or a watch decision, which decide one thing each. A read that fails arms nothing: the job runs.
+		let roadmapEditProject = null;
+		const ownRoadmapPrefix = ownPrefixOf(job);
+		if (typeof pickupProject === "string" && ownRoadmapPrefix !== null && !job.answerDraft && job.purpose !== "merge-review" && !job.watch && typeof prepared?.jobDir === "string") {
+			try {
+				const lanes = await roadmapEditOf({ project: pickupProject, own: ownRoadmapPrefix });
+				if (lanes) {
+					writeFileSync(join(prepared.jobDir, ROADMAP_LANES_FILE), `${JSON.stringify(lanes)}\n`, { mode: 0o644 });
+					containerJob = { ...containerJob, roadmapEdit: true };
+					roadmapEditProject = pickupProject;
+				}
+			} catch (error) {
+				log("roadmap_edit_unarmed", { code: typeof error?.code === "string" ? error.code : "error" });
+			}
+		}
 		// Issue #1008: the providers this attempt's subscription snapshots mark notional (a connection with no paid extra
 		// usage, reserve-estimate.mjs `notionalConnection`). Their calls bill nothing: their model rows leave the ledgers
 		// (`billedModelRows`), so no model window reserves or settles for them, and a job that reaches no billed route
@@ -3043,7 +3066,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		if (privateGrant.length > 0) privateFacts.value = { ids: privateGrant.map((e) => e.id), basis: egress?.proxy ? "proxy" : "unenforced" };
 		if (notional.size > 0) notionalFacts.value = [...notional].sort();
 		containerAsked = true;
-		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => runContainer({ job: containerJob, token, prepared, checkSecretFilesPlacement: () => checkSecretFilesPlacement(job, { prepared }), secrets, ...(mainDeclared !== null ? { mainCredential: mainDeclared } : {}), ...(roleDeclared !== null ? { secondaryCredential: roleDeclared } : {}), ...(Object.keys(secretFiles).length > 0 ? { secretFiles } : {}), ...(subscriptionAuth.length ? { subscriptionAuth } : {}), ...(bundleKeys !== null ? { bundleKeys } : {}), user: jobUser?.user ?? null, home: jobUser?.home ?? null, relabel: jobUser?.relabel === true, ...(modelEndpoints?.endpoints?.length > 0 ? { modelEndpoints } : {}), ...(privateGrant.length > 0 ? { privateEndpoints: privateGrant } : {}), ...(exitAuth ? { exitAuth: true } : {}), ...(transcriptStderr ? { transcriptStderr: true } : {}), ...(steerStdin ? { steerStdin: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(Number.isSafeInteger(jobUser?.hostCpus) ? { hostCpus: jobUser.hostCpus } : {}), ...(Number.isSafeInteger(cpuBudgetCenti) ? { cpuBudgetCenti } : {}), ...(Array.isArray(jobUser?.unenforced) && jobUser.unenforced.length > 0 ? { unenforced: jobUser.unenforced } : {}), ...(checkpointArgs !== null ? { recover: true, recovering: isRecovery, checkpoint: checkpointArgs } : {}), ...(activityWatch !== null ? { activityWatch, onActivityArmed: deps.onActivityArmed ?? null, requestStop: deps.requestStop ?? null, noteActivity: deps.noteActivity ?? null, ...(credentialRefresh !== null ? { credentialRefresh } : {}) } : {}), ...(timeLimit !== null ? { timeLimit } : {}) }), credentialFacts);
+		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => runContainer({ job: containerJob, token, prepared, checkSecretFilesPlacement: () => checkSecretFilesPlacement(job, { prepared }), secrets, ...(mainDeclared !== null ? { mainCredential: mainDeclared } : {}), ...(roleDeclared !== null ? { secondaryCredential: roleDeclared } : {}), ...(Object.keys(secretFiles).length > 0 ? { secretFiles } : {}), ...(subscriptionAuth.length ? { subscriptionAuth } : {}), ...(bundleKeys !== null ? { bundleKeys } : {}), user: jobUser?.user ?? null, home: jobUser?.home ?? null, relabel: jobUser?.relabel === true, ...(modelEndpoints?.endpoints?.length > 0 ? { modelEndpoints } : {}), ...(privateGrant.length > 0 ? { privateEndpoints: privateGrant } : {}), ...(exitAuth ? { exitAuth: true } : {}), ...(transcriptStderr ? { transcriptStderr: true } : {}), ...(steerStdin ? { steerStdin: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(Number.isSafeInteger(jobUser?.hostCpus) ? { hostCpus: jobUser.hostCpus } : {}), ...(Number.isSafeInteger(cpuBudgetCenti) ? { cpuBudgetCenti } : {}), ...(Array.isArray(jobUser?.unenforced) && jobUser.unenforced.length > 0 ? { unenforced: jobUser.unenforced } : {}), ...(checkpointArgs !== null ? { recover: true, recovering: isRecovery, checkpoint: checkpointArgs } : {}), ...(activityWatch !== null ? { activityWatch, onActivityArmed: deps.onActivityArmed ?? null, requestStop: deps.requestStop ?? null, noteActivity: deps.noteActivity ?? null, ...(credentialRefresh !== null ? { credentialRefresh } : {}) } : {}), ...(timeLimit !== null ? { timeLimit } : {}) }), credentialFacts);
 		const answeredPark = prepared.session?.parkedSource;
 		// A phrase-prefixed comment uses ordinary routing, but resuming this exact parked transcript still
 		// answers its question. A held receipt also identifies an answer whose legacy source cannot be proved.
@@ -3355,6 +3378,13 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				const plan = job.answerDraft || job.purpose === "merge-review" ? null : await collectPlan({ job, prepared, portfolio });
 				// Issue #1254: a roadmap job's plan, the same branch and the same reason; only when prepare wrote its snapshot.
 				const roadmapUpdate = roadmapProject !== null && prepared?.roadmap === roadmapProject ? await collectRoadmap({ job, prepared, project: roadmapProject }) : null;
+				// Issue #1254, edits by jobs: the moves this job asked, on this branch alone, for the reason the roadmap update is (a retried
+				// attempt must not apply what a failed one asked), judged against the roadmap as it is now. Never throws.
+				if (roadmapEditProject !== null && Array.isArray(roadmapMovesOfRun) && roadmapMovesOfRun.length > 0) {
+					const asked = editMovesOf(roadmapMovesOfRun, { own: ownRoadmapPrefix });
+					const edit = asked.refused ? { outcome: "refused", results: [] } : await Promise.resolve(applyRoadmapEdit({ project: roadmapEditProject, moves: asked.moves, writer: { kind: "job", jobId: sourceRunId } })).catch(() => ({ outcome: "unreadable", results: [] }));
+					log("roadmap_edit", { project: roadmapEditProject, outcome: edit?.outcome ?? "unreadable", asked: roadmapMovesOfRun.length, applied: (edit?.results ?? []).filter((r) => r.outcome === "applied").length });
+				}
 				// COMPLETED-ONLY PROMOTION, and the exclusivity is the point rather than an optimisation.
 				// A policy or infra exit leaves the canonical transcript byte-identical to what it was
 				// before this run, so a retry starts from exactly what the first attempt did -- promote on

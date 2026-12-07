@@ -20,6 +20,7 @@ import { join } from "node:path";
 import { readOutboxFile } from "./outbox-plan.mjs";
 import { ROADMAP_PLAN_MAX_BYTES, applyRoadmapPlan, mirrorReported, parseRoadmapPlan, positionsOf, roadmapId, roadmapRefusal } from "./roadmap-plan.mjs";
 import { driveCandidate, servedMembersOf } from "./roadmap-drive.mjs";
+import { personsNow } from "./roadmap-store.mjs";
 import { ROADMAP_UPDATE_REASONS } from "./run-history.mjs";
 
 export const ROADMAP_FILE = "roadmap.json";
@@ -116,7 +117,9 @@ export function makeCollectRoadmap({ store, projects = () => [], readItems, chec
 			try {
 				const drives = driveTriggers(p);
 				const busy = await Promise.resolve(busyRefs(p)).catch(() => null);
-				const said = busy === null ? { would: null, reason: "queue-unread" } : driveCandidate({ roadmap, facts: read, busy, nowLimit: settings.nowLimit, servedMembers: servedMembersOf(drives, entry.members) });
+				// What a person put in Now or pinned there, off the record just kept: an item a job or a resident put there waits.
+				const [record, pins] = await Promise.all([store.current(p), store.pins(p)]);
+				const said = busy === null ? { would: null, reason: "queue-unread" } : driveCandidate({ roadmap, facts: read, busy, nowLimit: settings.nowLimit, servedMembers: servedMembersOf(drives, entry.members), persons: personsNow(record, pins ?? {}) });
 				// Stamped when the queues were read, not when the collection began: a start between the two is compared with
 				// the row before it, never with one whose busy set already holds the person's own issue.
 				await driveStore.journal(p, { at: new Date(now()).toISOString(), jobId, roadmap: id, would: said.would, reason: said.reason });

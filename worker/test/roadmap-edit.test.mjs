@@ -1,0 +1,270 @@
+import assert from "node:assert/strict";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { runJob } from "../src/processor.mjs";
+import { driveCandidate } from "../src/roadmap-drive.mjs";
+import { ROADMAP_EDITS_PER_HOUR, ROADMAP_EDIT_MOVES_MAX, ROADMAP_LANES_FILE, ROADMAP_MOVE_TOOL, editMovesOf, makeRoadmapEdits, makeRoadmapMoves, ownPrefixOf, judgeEdit, roadmapLanesOf } from "../src/roadmap-edit.mjs";
+import { emptyRoadmap, roadmapId } from "../src/roadmap-plan.mjs";
+import { personsNow, placedAfter, placerOf } from "../src/roadmap-store.mjs";
+import { RESIDENT_ROADMAP_FILE, makeResidentRoadmapSync, readResidentRoadmapFile } from "../src/resident-roadmap.mjs";
+import { ROADMAP_MOVE_TOOL as RUNNER_TOOL, ROADMAP_LANES_FILE as RUNNER_LANES, ROADMAP_MOVES_MAX, createRoadmapMove, moveArgsError } from "../../image/runner/src/roadmap-move.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
+
+// Issue #1254, edits by jobs and residents (the owner's decision, 7 Dec: any job of the project and its residents may
+// change its roadmap, Now included; drive starts only what a person put in Now or pinned there).
+
+const A = (n) => `github:acme/web#${n}`;
+const roadmapOf = (lanes) => ({ ...emptyRoadmap("web"), lanes: { now: [], next: [], later: [], notPlanned: [], ...lanes } });
+const factsOf = (...refs) => ({ items: refs.map((ref) => ({ ref, kind: "issue", member: "github:acme/web", closes: [] })), repos: [{ member: "github:acme/web", state: "read" }] });
+const SETTINGS = { mode: "keep", nowLimit: 2, movesPerUpdate: 3 };
+
+test("an edit's moves are checked for shape; #<n> is the job's own repository's, and a resident names items in full", () => {
+	assert.deepEqual(editMovesOf([{ item: "#12", lane: "now" }], { own: "github:acme/web" }), { moves: [{ item: A(12), lane: "now", position: null }] });
+	assert.deepEqual(editMovesOf([{ item: A(3), lane: "later", position: 2 }]), { moves: [{ item: A(3), lane: "later", position: 2 }] });
+	for (const [raw, why] of [
+		["x", /a list/],
+		[[{ item: "#1", lane: "now" }], /full reference/],
+		[[{ item: A(1), lane: "now", why: "because" }], /item, lane and position only/],
+		[[{ item: "", lane: "now" }], /reference/],
+		[[{ item: "a\nb", lane: "now" }], /reference/],
+		[[{ item: A(1), lane: "now", position: 0 }], /position/],
+		[Array.from({ length: ROADMAP_EDIT_MOVES_MAX + 1 }, (_, i) => ({ item: A(i + 1), lane: "next" })), /at most/],
+	]) assert.match(editMovesOf(raw).refused ?? "", why, JSON.stringify(raw).slice(0, 60));
+	assert.equal(ownPrefixOf({ kind: "github", repo: "acme/web" }), "github:acme/web");
+	assert.equal(ownPrefixOf({ kind: "azure", azure: { project: "Fabrikam" } }), "azure:Fabrikam");
+	assert.equal(ownPrefixOf({ kind: "local", folder: "/x" }), null);
+});
+
+test("judgeEdit judges each move as a person's is: open items only, pins and drops hold, the moves and Now limits hold", () => {
+	const current = { id: "r1", roadmap: roadmapOf({ now: [A(1)], next: [A(2), A(3)], later: [A(4)], notPlanned: [{ ref: A(5), why: "no" }] }) };
+	const facts = factsOf(A(1), A(2), A(3), A(4), A(5), A(6), A(7));
+	const moves = [
+		{ item: A(2), lane: "now", position: 1 },
+		{ item: A(9), lane: "now" },
+		{ item: A(4), lane: "next" },
+		{ item: A(5), lane: "later" },
+		{ item: A(6), lane: "notPlanned" },
+		{ item: A(3), lane: "now" },
+		{ item: A(1), lane: "now" },
+		{ item: A(6), lane: "later" },
+		{ item: A(7), lane: "later" },
+	];
+	const out = judgeEdit({ project: "web", current, facts, pins: { [A(4)]: "later" }, moves, settings: SETTINGS });
+	assert.deepEqual(out.results.map((r) => [r.item.slice(-2), r.outcome, r.reason ?? null]), [
+		["#2", "applied", null],
+		["#9", "refused", "not-open"],
+		["#4", "refused", "pinned"],
+		["#5", "refused", "dropped"],
+		["#6", "refused", "lane-invalid"],
+		["#3", "refused", "now-full"],
+		["#1", "unchanged", null],
+		["#6", "applied", null],
+		["#7", "applied", null],
+	]);
+	assert.deepEqual(out.roadmap.lanes.now, [A(2), A(1)], "position 1 puts it first");
+	assert.deepEqual(out.roadmap.lanes.later, [A(4), A(6), A(7)]);
+	assert.deepEqual(out.changes.map((c) => c.kind), ["into-now", "add-later", "add-later"]);
+	assert.equal(out.expectedId, "r1");
+	const over = judgeEdit({ project: "web", current, facts, pins: {}, moves: [{ item: A(6), lane: "later" }, { item: A(7), lane: "later" }, { item: A(4), lane: "next" }, { item: A(3), lane: "later" }], settings: SETTINGS });
+	assert.deepEqual(over.results.map((r) => r.reason ?? r.outcome), ["applied", "applied", "applied", "over-moves"], "the project's moves per update hold");
+});
+
+test("who put an item into Now: a staying item keeps its placer, a person's touch makes it a person's, an old record is a person's", () => {
+	const old = { id: "a", roadmap: roadmapOf({ now: [A(1)] }) };
+	assert.deepEqual(placedAfter(old, roadmapOf({ now: [A(1), A(2)] }), "job"), { [A(1)]: "person", [A(2)]: "job" }, "a record kept before edits was a person's");
+	const jobs = { id: "b", roadmap: roadmapOf({ now: [A(1), A(2)] }), placed: { [A(1)]: "person", [A(2)]: "job" } };
+	assert.deepEqual(placedAfter(jobs, roadmapOf({ now: [A(2), A(1)] }), "resident"), { [A(2)]: "job", [A(1)]: "person" }, "a reorder changes no placer");
+	assert.deepEqual(placedAfter(jobs, roadmapOf({ now: [A(2), A(1)] }), "job", [A(1)]), { [A(2)]: "job", [A(1)]: "person" }, "a job's touch never makes an item its own");
+	assert.deepEqual(placedAfter(jobs, roadmapOf({ now: [A(1), A(2)] }), "person", [A(2)]), { [A(1)]: "person", [A(2)]: "person" }, "a person's own move of it does");
+	assert.equal(placerOf(jobs, A(2)), "job");
+	assert.equal(placerOf(jobs, A(9)), null);
+	assert.equal(placerOf({ ...jobs, placed: { [A(2)]: "robot" } }, A(2)), "unknown");
+	assert.deepEqual([...personsNow(jobs, {})], [A(1)]);
+	assert.deepEqual([...personsNow(jobs, { [A(2)]: "now" })], [A(1), A(2)], "a person's pin to Now is a person's say-so");
+	assert.deepEqual([...personsNow(jobs, { [A(2)]: "next" })], [A(1)]);
+});
+
+test("drive passes over an item a job or a resident put into Now, and says so when nothing a person put there is left", () => {
+	const roadmap = roadmapOf({ now: [A(2), A(1)] });
+	const facts = factsOf(A(1), A(2));
+	const servedMembers = new Set(["github:acme/web"]);
+	assert.deepEqual(driveCandidate({ roadmap, facts, servedMembers, persons: new Set([A(1)]) }), { would: A(1), reason: "next-in-now" });
+	assert.deepEqual(driveCandidate({ roadmap, facts, servedMembers, persons: new Set() }), { would: null, reason: "not-placed-by-a-person" });
+	assert.deepEqual(driveCandidate({ roadmap, facts, servedMembers }), { would: A(2), reason: "next-in-now" }, "no placement read: every item a person's, as before edits");
+});
+
+function fakeRedis() {
+	const kv = new Map();
+	return {
+		kv,
+		async incr(k) { kv.set(k, (kv.get(k) ?? 0) + 1); return kv.get(k); },
+		async pexpire() { return 1; },
+	};
+}
+
+function fakeStore({ current = null, pins = {}, facts = null, outcomes = [] } = {}) {
+	const writes = [];
+	let record = current;
+	return {
+		writes,
+		async current() { return record; },
+		async pins() { return pins; },
+		async items() { return facts; },
+		async write(p, args) {
+			writes.push(args);
+			const outcome = outcomes.shift() ?? "applied";
+			if (outcome === "applied") record = { id: roadmapId(args.roadmap), roadmap: args.roadmap, placed: placedAfter(record, args.roadmap, args.writer.kind, args.touched) };
+			return outcome === "applied" ? { outcome, id: roadmapId(args.roadmap) } : { outcome };
+		},
+	};
+}
+
+test("the applier: off and advise change nothing, a stale roadmap is judged again once, the hour's bound holds, the writer is kept", async () => {
+	const projects = (mode) => () => [{ id: "web", roadmap: { ...SETTINGS, mode } }];
+	const facts = factsOf(A(1), A(2));
+	const moves = [{ item: A(2), lane: "now", position: null }];
+	for (const mode of ["off", "advise"]) {
+		const store = fakeStore({ facts });
+		assert.equal((await makeRoadmapEdits({ store, redis: fakeRedis(), projects: projects(mode), now: () => Date.parse("2026-12-07T10:00:00Z") })({ project: "web", moves, writer: { kind: "job" } })).outcome, mode);
+		assert.equal(store.writes.length, 0);
+	}
+	const store = fakeStore({ current: { id: "x", roadmap: roadmapOf({ now: [A(1)] }) }, facts, outcomes: ["stale", "applied"] });
+	const edit = makeRoadmapEdits({ store, redis: fakeRedis(), projects: projects("keep"), now: () => Date.parse("2026-12-07T10:00:00Z") });
+	const got = await edit({ project: "web", moves, writer: { kind: "job", jobId: "gh-1" } });
+	assert.equal(got.outcome, "applied");
+	assert.equal(store.writes.length, 2, "read and judged again after a stale write");
+	assert.deepEqual(store.writes[1].writer, { kind: "job", jobId: "gh-1" });
+	assert.equal(store.writes[1].row.edit, true);
+	assert.deepEqual((await store.current()).placed, { [A(1)]: "person", [A(2)]: "job" }, "Now's new item is the job's");
+	const redis = fakeRedis();
+	const limited = makeRoadmapEdits({ store: fakeStore({ facts }), redis, projects: projects("keep"), now: () => 0 });
+	for (let i = 0; i < ROADMAP_EDITS_PER_HOUR; i += 1) await limited({ project: "web", moves, writer: { kind: "resident", name: "r" } });
+	assert.equal((await limited({ project: "web", moves, writer: { kind: "resident", name: "r" } })).outcome, "limited");
+	const refused = await makeRoadmapEdits({ store: fakeStore({ facts }), redis: fakeRedis(), projects: projects("drive"), now: () => Date.parse("2026-12-07T10:00:00Z") })({ project: "web", moves: [{ item: A(9), lane: "now" }], writer: { kind: "job" } });
+	assert.deepEqual([refused.outcome, refused.results[0].reason], ["refused", "not-open"]);
+});
+
+test("a job's moves are read off its transcript: a call with a good result counts, an error, an earlier run's line and a call past the bound do not", () => {
+	assert.equal(ROADMAP_MOVE_TOOL, RUNNER_TOOL, "the worker reads the tool the runner offers");
+	assert.equal(ROADMAP_LANES_FILE, RUNNER_LANES);
+	assert.equal(ROADMAP_MOVES_MAX, ROADMAP_EDIT_MOVES_MAX);
+	const moves = makeRoadmapMoves();
+	const call = (id, args) => ({ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id, name: ROADMAP_MOVE_TOOL, arguments: args }] } });
+	const result = (id, isError = false) => ({ type: "message", message: { role: "toolResult", toolCallId: id, toolName: ROADMAP_MOVE_TOOL, isError } });
+	moves.consume(call("old", { item: "#1", lane: "now" }), 0, { prior: true });
+	moves.consume(result("old"), 0, { prior: true });
+	moves.consume(call("a", { item: "#2", lane: "now", position: 1 }), 0, {});
+	moves.consume(call("b", { item: "#3", lane: "nowhere" }), 0, {});
+	moves.consume(result("b", true), 0, {});
+	moves.consume(result("a"), 0, {});
+	moves.consume({ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "c", name: "report_progress", arguments: { phase: "x" } }] } }, 0, {});
+	moves.consume(result("c"), 0, {});
+	assert.deepEqual(moves.moves(), [{ item: "#2", lane: "now", position: 1 }]);
+	for (let i = 0; i < 20; i += 1) {
+		moves.consume(call(`m${i}`, { item: `#${i + 10}`, lane: "later" }), 0, {});
+		moves.consume(result(`m${i}`), 0, {});
+	}
+	assert.equal(moves.moves().length, ROADMAP_EDIT_MOVES_MAX);
+});
+
+test("the runner's tool checks its arguments, says what it asked, and refuses past the run's bound", async () => {
+	assert.equal(moveArgsError({ item: "#2", lane: "now" }), null);
+	assert.equal(moveArgsError({ item: "#2", lane: "now", position: 3 }), null);
+	assert.match(moveArgsError({ item: "#2", lane: "notPlanned" }), /now, next or later/);
+	assert.match(moveArgsError({ item: "#2", lane: "now", why: "x" }), /unknown argument/);
+	assert.match(moveArgsError({ item: "", lane: "now" }), /item/);
+	const tools = [];
+	const api = { registerTool: (tool) => tools.push(tool), on: () => {}, getAllTools: () => [] };
+	createRoadmapMove().factories[0].factory(api);
+	const tool = tools.find((t) => t.name === ROADMAP_MOVE_TOOL);
+	assert.ok(tool, "registered");
+	const said = await tool.execute("1", { item: "#2", lane: "now" });
+	assert.equal(said.isError, undefined);
+	assert.match(said.content[0].text, /applies when this run completes/);
+	for (let i = 1; i < ROADMAP_MOVES_MAX; i += 1) await tool.execute(String(i + 1), { item: "#2", lane: "now" });
+	assert.equal((await tool.execute("x", { item: "#2", lane: "now" })).isError, true);
+});
+
+test("a forge job of a roadmap project is offered roadmap_move and told the lanes; its moves apply on a completed run alone (#1254)", async () => {
+	const dir = tempDir("pi-roadmap-edit-job-");
+	const asked = [];
+	let ranWith = null;
+	const lanes = roadmapLanesOf({ project: "web", current: { id: "r", roadmap: roadmapOf({ now: [A(1)] }) }, pins: {}, settings: SETTINGS, own: "github:acme/web" });
+	const job = { kind: "github", repo: "acme/web", provider: "openai", model: "gpt-x", maxTurns: 8, target: { type: "issue", number: 2 }, trigger: { deliveryId: "d1", matched: { index: 0, type: "label" } } };
+	const deps = (code, over = {}) => ({
+		redis: { incr: async () => 1, decr: async () => 0, incrby: async () => 1, decrby: async () => 0, eval: async () => [0, 0], expire: async () => {}, get: async () => null },
+		caps: { day: 10, week: null, month: null },
+		softHoldPct: null,
+		scopedLedgers: [],
+		mintToken: async () => "tok",
+		isDefaultBranchProtected: async () => true,
+		prepareWorkspace: async () => ({ workspaceDir: "/w", jobDir: dir }),
+		runContainer: async ({ job: ran }) => ((ranWith = ran), { code, aborted: false, roadmapMoves: [{ item: "#2", lane: "now" }] }),
+		collectChain: async () => ({ enqueued: 0, refused: 0 }),
+		cleanup: async () => {},
+		comment: async () => {},
+		log: () => {},
+		now: new Date("2026-12-07T10:00:00Z"),
+		pickupProject: "web",
+		roadmapEditOf: async ({ project, own }) => (project === "web" && own === "github:acme/web" ? lanes : null),
+		applyRoadmapEdit: async (args) => (asked.push(args), { outcome: "applied", results: [] }),
+		...over,
+	});
+	const r = await runJob(job, deps(0));
+	assert.equal(r.outcome, "completed");
+	assert.equal(ranWith.roadmapEdit, true, "the container job is armed");
+	assert.deepEqual(JSON.parse(readFileSync(join(dir, ROADMAP_LANES_FILE), "utf8")), lanes);
+	assert.deepEqual(asked, [{ project: "web", moves: [{ item: A(2), lane: "now", position: null }], writer: { kind: "job", jobId: asked[0].writer.jobId } }]);
+	asked.length = 0;
+	assert.equal((await runJob(job, deps(2))).outcome, "policy");
+	assert.equal(asked.length, 0, "a run that did not complete applies nothing");
+	ranWith = null;
+	await runJob(job, deps(0, { pickupProject: null }));
+	assert.equal(ranWith.roadmapEdit, undefined, "a job of no project is not offered the tool");
+	assert.equal(asked.length, 0);
+	await runJob({ ...job, kind: "local", folder: "/srv/x", repo: undefined }, deps(0, { roadmapEditOf: async () => { throw new Error("never asked"); } })).catch(() => null);
+});
+
+test("a resident asks through /pages/roadmap.json: applied once per content, answered in its inbox with where the roadmap stands", async () => {
+	const pages = tempDir("pi-roadmap-res-pages-");
+	const inbox = tempDir("pi-roadmap-res-inbox-");
+	assert.deepEqual(readResidentRoadmapFile(pages), { absent: true });
+	writeFileSync(join(pages, RESIDENT_ROADMAP_FILE), JSON.stringify({ version: 1, moves: [{ item: A(2), lane: "now" }] }));
+	const file = readResidentRoadmapFile(pages);
+	assert.deepEqual(file.moves, [{ item: A(2), lane: "now", position: null }]);
+	const calls = [];
+	const sync = makeResidentRoadmapSync({ applyRoadmapEdit: async (args) => (calls.push(args), { outcome: "applied", results: [{ item: A(2), lane: "now", outcome: "applied" }] }), readLanes: async () => ({ version: 1, project: "web", lanes: { now: [A(2)], next: [], later: [] }, pins: {}, nowLimit: 2, movesPerUpdate: 3, own: null }), now: () => Date.parse("2026-12-07T10:00:00Z") });
+	await sync.sync({ name: "keeper", project: "web", file, inbox });
+	await sync.sync({ name: "keeper", project: "web", file: readResidentRoadmapFile(pages), inbox });
+	assert.equal(calls.length, 1, "the same content asks once");
+	assert.deepEqual(calls[0].writer, { kind: "resident", name: "keeper" });
+	const answer = JSON.parse(readFileSync(join(inbox, RESIDENT_ROADMAP_FILE), "utf8"));
+	assert.deepEqual([answer.version, answer.project, answer.outcome, answer.lanes.now, answer.own], [1, "web", "applied", [A(2)], undefined]);
+	writeFileSync(join(pages, RESIDENT_ROADMAP_FILE), JSON.stringify({ version: 1, moves: [{ item: "#2", lane: "now" }] }));
+	await sync.sync({ name: "keeper", project: "web", file: readResidentRoadmapFile(pages), inbox });
+	assert.match(JSON.parse(readFileSync(join(inbox, RESIDENT_ROADMAP_FILE), "utf8")).refused, /full reference/);
+	assert.equal(calls.length, 1);
+	writeFileSync(join(pages, RESIDENT_ROADMAP_FILE), "x".repeat(5000));
+	assert.ok(readResidentRoadmapFile(pages).refused);
+	mkdirSync(join(pages, "sub"));
+	assert.deepEqual(await sync.sync({ name: "keeper", project: null, file, inbox }), { skipped: true }, "a resident of no project asks nothing");
+});
+
+test("the transcript opener tails an armed job's session file by itself and hands its moves back, and leaves an unarmed job alone", async () => {
+	const { makeLiveTranscriptOpener } = await import("../src/live-transcript.mjs");
+	const { appendFileSync } = await import("node:fs");
+	const opener = makeLiveTranscriptOpener({ redis: null, roadmapEdits: true, pollMs: 10 });
+	assert.equal(typeof opener, "function", "built for edits alone, every other reader off");
+	const dir = tempDir("pi-roadmap-edit-live-");
+	const file = join(dir, "current.jsonl");
+	writeFileSync(file, "");
+	assert.equal(opener({ file, jobId: "gh-1", job: {} }), null, "an unarmed job is not tailed for it");
+	const live = opener({ file, jobId: "gh-1", job: { roadmapEdit: true } });
+	live.start();
+	appendFileSync(file, `${JSON.stringify({ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "a", name: ROADMAP_MOVE_TOOL, arguments: { item: "#2", lane: "next" } }] } })}\n`);
+	appendFileSync(file, `${JSON.stringify({ type: "message", message: { role: "toolResult", toolCallId: "a", toolName: ROADMAP_MOVE_TOOL, isError: false, content: [] } })}\n`);
+	await live.finish("completed");
+	assert.deepEqual(live.roadmapMoves(), [{ item: "#2", lane: "next" }]);
+	assert.equal(makeLiveTranscriptOpener({ redis: null }), null, "with edits off and nothing else on, no opener");
+});

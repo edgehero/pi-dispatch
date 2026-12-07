@@ -140,7 +140,7 @@ export const ROADMAP_ACTIONS = [
     }),
     async apply(entry, ctx) {
       const p = entry.payload;
-      const out = await ctx.a.roadmap.write(p.project, { roadmap: p.roadmap, expectedId: p.expectedId, by: byOf(ctx), row: { outcome: "applied", kind: "person-move", ref: p.change.ref, from: p.change.from, to: p.change.to } });
+      const out = await ctx.a.roadmap.write(p.project, { roadmap: p.roadmap, expectedId: p.expectedId, by: byOf(ctx), touched: [p.change.ref], row: { outcome: "applied", kind: "person-move", ref: p.change.ref, from: p.change.from, to: p.change.to } });
       const said = writeOutcome(out, "the move");
       if (said.ok && p.pinTo) {
         const pinned = await ctx.a.roadmap.pin(p.project, p.change.ref, p.pinTo, byOf(ctx));

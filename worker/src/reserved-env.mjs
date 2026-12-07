@@ -88,6 +88,7 @@ export const CONTAINER_ENV_NAMES = new Set([
 	"PI_REQUEST_FIELDS",
 	// Issue #644: a trigger binding it through run.secrets would offer itself a tool the operator did not arm.
 	"PI_REPORT_PROGRESS",
+	"PI_ROADMAP_EDIT",
 	// Issue #645: a trigger binding either through run.secrets would arm checkpoints the operator did not, or make a fresh
 	// run believe it is a continuation and resume a checkpoint that is not its own.
 	"PI_RECOVER",

@@ -77,9 +77,12 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
       if (!value.unreadable) nowKept = { key, at, value };
       return value;
     },
-    /** Write a person's roadmap over the one whose id was `expectedId`: the store's outcome, or `{ unreadable }`. */
-    write(project, { roadmap, expectedId, by, row }) {
-      return guarded(() => store.write(project, { roadmap, expectedId, writer: { kind: "person", by }, row, now: now() }));
+    /**
+     * Write a person's roadmap over the one whose id was `expectedId`: the store's outcome, or `{ unreadable }`. `touched`
+     * the items the person's change names: in Now, each becomes a person's (what drive may start).
+     */
+    write(project, { roadmap, expectedId, by, row, touched = [] }) {
+      return guarded(() => store.write(project, { roadmap, expectedId, writer: { kind: "person", by }, row, now: now(), touched }));
     },
     pin(project, ref, lane, by) {
       return guarded(async () => {
