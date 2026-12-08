@@ -377,7 +377,7 @@ function makeBeforePickupRecorder({ projects, settleSteerBeforePickup, recordRun
 	};
 }
 
-export function makeProcessor({ cancelJob, stopContainer, containerName = (job) => jobContainerName(job.id), redis, getSettings, readModelRoles = () => ({}), hostBudget = null, abortGraceMs = ABORT_GRACE_MS, applyConcurrency = () => {}, pauseUntil = () => null, pauseWindowsNewer = () => false, triggersNewer = () => false, scopedLimits = () => [], projects = () => [], jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), hostBound = null, checkLease = null, scopeLease = null, endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels = () => null, endpointSetFor = mainModelEndpoints, deps, recordRun = () => {}, settledRecord = null, previousRecord = null, timeoutMs = JOB_TIMEOUT_MS, jobLimits = () => ({}), claimRefreshMs = CLAIM_REFRESH_MS, minuteMs = 60_000, cancelPollMs = 2_000, cancelStopBoundMs = CANCEL_STOP_BOUND_MS, shuttingDown = () => false, hostName = "", multiHost = false, now = () => Date.now(), waitState = makeWaitState({ redis, now }), afterMaxMs = () => WAIT_AFTER_MAX_DEFAULT_MS, deferredStartMaxMs = () => DEFERRED_START_MAX_DEFAULT_MS, checkSlots = makeInFlight(), checkSlotCount = () => 1, checkTimeoutMs = () => 10_000, concurrencyNow = () => 3, intervalMs = () => WAIT_INTERVAL_FLOOR_MS * 2, maxWaitMs = () => 24 * 3600 * 1000, maxChecks = () => 96, maxFaults = () => 5, random = Math.random, cpus = availableParallelism, runningJobs = makeRunningJobs(), valkeyTag = null, waitEpisodes = makeWaitEpisodes() }) {
+export function makeProcessor({ cancelJob, stopContainer, containerName = (job) => jobContainerName(job.id), redis, getSettings, readModelRoles = () => ({}), hostBudget = null, abortGraceMs = ABORT_GRACE_MS, applyConcurrency = () => {}, pauseUntil = () => null, pauseHold = null, pauseWindowsNewer = () => false, triggersNewer = () => false, scopedLimits = () => [], projects = () => [], jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), hostBound = null, checkLease = null, scopeLease = null, endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels = () => null, endpointSetFor = mainModelEndpoints, deps, recordRun = () => {}, settledRecord = null, previousRecord = null, timeoutMs = JOB_TIMEOUT_MS, jobLimits = () => ({}), claimRefreshMs = CLAIM_REFRESH_MS, minuteMs = 60_000, cancelPollMs = 2_000, cancelStopBoundMs = CANCEL_STOP_BOUND_MS, shuttingDown = () => false, hostName = "", multiHost = false, now = () => Date.now(), waitState = makeWaitState({ redis, now }), afterMaxMs = () => WAIT_AFTER_MAX_DEFAULT_MS, deferredStartMaxMs = () => DEFERRED_START_MAX_DEFAULT_MS, checkSlots = makeInFlight(), checkSlotCount = () => 1, checkTimeoutMs = () => 10_000, concurrencyNow = () => 3, intervalMs = () => WAIT_INTERVAL_FLOOR_MS * 2, maxWaitMs = () => 24 * 3600 * 1000, maxChecks = () => 96, maxFaults = () => 5, random = Math.random, cpus = availableParallelism, runningJobs = makeRunningJobs(), valkeyTag = null, waitEpisodes = makeWaitEpisodes() }) {
 	// The lost-lock gate's rejection lines, said ONCE per job id, stall count and attempt. The gate runs before every
 	// deferral (pause window, wait, scope or endpoint busy), and BullMQ never resets a job's stall count, so a stalled
 	// scheduled job whose record is refused meets the gate again on every deferred pickup: a 30-minute scope-busy hold
@@ -507,6 +507,14 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 	// deferral's line, the pickup below the first-pickup `admitted` and every attempt's `started`. It never throws.
 	const lifecycleFeed = deps?.lifecycleFeed ?? null;
 	const { deferTo, noteRetry } = makeDeferTo({ redis, DelayedError, now, hostName, log: (event, fields) => deps?.log?.(event, fields), feed: lifecycleFeed });
+	// Issue #1298: the pause gate's judgement with the window that decides it (`pauseHoldOf`, pause-windows.mjs). A wiring
+	// that hands only `pauseUntil` (a bare test, an older caller) still pauses, and its records name no window.
+	const pauseHoldNow = typeof pauseHold === "function"
+		? pauseHold
+		: (data, at) => {
+			const until = pauseUntil(data, at);
+			return Number.isFinite(until) ? { until, window: null } : null;
+		};
 	// The lost-lock gate's replays (issue #969): the first attempt already ran the refusal net before its completion was
 	// refused, so a replayed refusal must not post its sentence a second time. Issue #1136: nor its `ended` line, which
 	// the record it replays wrote; `lifecycleEnded` tells the completed listener so.
@@ -756,8 +764,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			deps?.log?.("newer_release_hold", { jobId: job.id, what: "the pause windows file", delayMs: NEWER_RELEASE_RECHECK_MS });
 			await deferTo(job, token, nowMs + NEWER_RELEASE_RECHECK_MS, "newer-release", { project });
 		}
-		const until = pauseUntil(job.data, nowMs);
-		if (until && until > nowMs + 1000) await deferTo(job, token, until, "pause-window", { project });
+		const held = pauseHoldNow(job.data, nowMs);
+		// Issue #1298: the record names the window, and a change of the file wakes the job (`releasePausedJobs`, start.mjs).
+		if (held && held.until > nowMs + 1000) await deferTo(job, token, held.until, "pause-window", { project, window: held.window });
 
 		// The limits snapshot and the size, read here, right after the pause gate and ABOVE the wait gate, so the
 		// never-fits check below can refuse a size before a job waits (issue #596, gate round 1 of phase 2).
@@ -1142,9 +1151,11 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// seam's guarantees are the caller's to enforce.
 				if (verdict?.verdict !== "go") {
 					deps?.log?.("wait_check_unintelligible", { jobId: job.id, profile: checked });
-					await waitState.noteCheck(job.id, { fault: true });
+					// Issue #1298: how many checks in a row answered so (`faults`, a consecutive count), so a page can say when a
+					// check keeps failing to answer, which only a person can fix.
+					const streak = await waitState.noteCheck(job.id, { fault: true });
 					const base = waitBackoffMs(intervalMs(), held);
-					await deferTo(job, token, nowMs + base + Math.floor(base * 0.1 * random()), "wait-unclear", { project });
+					await deferTo(job, token, nowMs + base + Math.floor(base * 0.1 * random()), "wait-unclear", { project, streak });
 				}
 
 				// Every profile answered go. Record the last check so the count bound sees it.
@@ -1331,7 +1342,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			if (at.first) deps?.log?.(fields.event, { jobId: job.id, kind: job.data?.kind === "local" ? "local" : "forge", delayMs, ...fields.extra });
 			// The defer record is still written on EVERY deferral, never once per wait: its `until` is the instant the job
 			// moves to, and the console's reader holds a record to its job's due time (INT-DEFER-REASON-KEY).
-			await deferTo(job, token, nowMs + delayMs, why, { project, ...(why === "chained" ? { holder: job.data.parentJobId } : {}) });
+			await deferTo(job, token, nowMs + delayMs, why, { project, ...(why === "chained" ? { holder: job.data.parentJobId } : {}), ...(fields.record ?? {}) });
 		};
 		// The repo or folder slot's reason. A chained child (its parent enqueued it before the parent's finally gave the
 		// folder back) waits on that parent's run; any other job on the scope's own limit, by its kind.
@@ -1350,7 +1361,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				}
 				throw new InfraRetry("the local workspace identity could not be read", { reason: "container-never-started" });
 			}
-			if (!inFlight.tryAcquire(localWorkspace.key, 1)) await deferScope("scope-folder", { event: "scope_busy_deferred", on: busyKey("slot", localWorkspace.key) });
+			// Issue #1298: a chained child meets its parent's hold on the folder here first, so it says so (`scopeWhy`).
+			if (!inFlight.tryAcquire(localWorkspace.key, 1)) await deferScope(scopeWhy, { event: "scope_busy_deferred", on: busyKey("slot", localWorkspace.key) });
 			scopeHolds.push({ key: localWorkspace.key, fleet: null });
 		}
 		// Issue #834: a cron run on a repository works on one branch, so two ticks of its schedule never run at once, as two
@@ -1368,7 +1380,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// Optional-chained: makeProcessor gives `deps` no default and bare wirings pass deps: {}.
 				// The scope itself stays out of the log line (no-pii-in-logs -- a local scope is a full
 				// host path); the delayed count and the job id are what an operator needs to see it.
-				await deferScope(scopeWhy, { event: "scope_busy_deferred", on: busyKey("slot", scope) });
+				// Issue #1298: the record names the row (its scope hashed, never the scope: a local one is a path) and its ceiling.
+				await deferScope(scopeWhy, { event: "scope_busy_deferred", on: busyKey("slot", scope), record: { scope: hash16(scope), limit: ceiling } });
 			}
 			const repoHold = { key: scope, fleet: null };
 			scopeHolds.push(repoHold);
@@ -1389,7 +1402,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// matching row, so a deployment with no scoped-limits file issues no command at all.
 			if (scopeLease && job.data?.kind !== "local" && Number.isFinite(ceiling)) {
 				repoHold.fleet = await scopeLease.acquire(job.id, { slots: ceiling, keyArgs: [hash16(scope)] });
-				if (!repoHold.fleet) await deferScope(scopeWhy, { event: "scope_busy_deferred", extra: { where: "fleet" }, on: busyKey("fleet", scope) });
+				if (!repoHold.fleet) await deferScope(scopeWhy, { event: "scope_busy_deferred", extra: { where: "fleet" }, on: busyKey("fleet", scope), record: { scope: hash16(scope), limit: ceiling } });
 			}
 		}
 
@@ -1403,13 +1416,13 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		const projectRow = projectRowFor(limits, project);
 		if (projectRow && Number.isSafeInteger(projectRow.concurrent)) {
 			if (!inFlight.tryAcquire(projectRow.scope, projectRow.concurrent)) {
-				await deferScope("scope-project", { event: "scope_busy_deferred", extra: { ledger: "project" }, on: busyKey("slot", projectRow.scope) });
+				await deferScope("scope-project", { event: "scope_busy_deferred", extra: { ledger: "project" }, on: busyKey("slot", projectRow.scope), record: { scope: hash16(projectRow.scope), limit: projectRow.concurrent } });
 			}
 			const projectHold = { key: projectRow.scope, fleet: null };
 			scopeHolds.push(projectHold);
 			if (scopeLease) {
 				projectHold.fleet = await scopeLease.acquire(job.id, { slots: projectRow.concurrent, keyArgs: [hash16(projectRow.scope)] });
-				if (!projectHold.fleet) await deferScope("scope-project", { event: "scope_busy_deferred", extra: { ledger: "project", where: "fleet" }, on: busyKey("fleet", projectRow.scope) });
+				if (!projectHold.fleet) await deferScope("scope-project", { event: "scope_busy_deferred", extra: { ledger: "project", where: "fleet" }, on: busyKey("fleet", projectRow.scope), record: { scope: hash16(projectRow.scope), limit: projectRow.concurrent } });
 			}
 		}
 		// Every scope slot this job needs is its own now (issue #1023). Each scope it took has a new holder, so the cadence
@@ -1658,7 +1671,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				deps?.log?.("newer_release_hold", { jobId: job.id, what: newerModelState, delayMs: NEWER_RELEASE_RECHECK_MS });
 				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { project });
 			}
-			await deferTo(job, token, selectionWait.until, selectionWait.wait, { project, resetAt: selectionWait.resetAt });
+			await deferTo(job, token, selectionWait.until, selectionWait.wait, { project, resetAt: selectionWait.resetAt, connection: selectionWait.connection });
 		}
 
 		// THE MODEL ENDPOINT GATE (issue #503, INT-MODEL-ENDPOINTS-FILE-CONTRACT). A declared local model server
@@ -2632,12 +2645,12 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					if (allowed.ok) { randomSelection = allowed.state; reconsider = true; }
 				}
 				await releaseAllHolds();
-				if (error.wait === "subscription-auth") await deferTo(job, token, error.until, "subscription-auth", { project });
-				if (error.wait === "subscription-quota") await deferTo(job, token, reconsider ? now() + 1_000 : error.until, "subscription-quota", { project, resetAt: error.resetAt });
+				if (error.wait === "subscription-auth") await deferTo(job, token, error.until, "subscription-auth", { project, connection: error.connection });
+				if (error.wait === "subscription-quota") await deferTo(job, token, reconsider ? now() + 1_000 : error.until, "subscription-quota", { project, resetAt: error.resetAt, connection: error.connection });
 				if (error.wait === "subscription-owner") await deferTo(job, token, error.until, "subscription-owner", { project });
 				// Issue #1008: a reading prepare took just now put the account at or above the quota reserve. Never a
 				// reselection: the reserve is not exhaustion, and a committed draw waits on it.
-				if (error.wait === "subscription-reserve") await deferTo(job, token, error.until, "subscription-reserve", { project, resetAt: error.resetAt });
+				if (error.wait === "subscription-reserve") await deferTo(job, token, error.until, "subscription-reserve", { project, resetAt: error.resetAt, connection: error.connection });
 			}
 			if (error?.holdUntilRestart === true) {
 				const heldAt = now();
@@ -2691,6 +2704,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			}
 			if (Number.isFinite(error?.recoveryWaitMs) && error.recoveryWaitMs > 0) {
 				deps?.log?.("recovery_wait_hold", { jobId: job.id, delayMs: error.recoveryWaitMs });
+				// Issue #1298: a recovery whose own start failed (`recoveryRetry`) is no wait for a running attempt.
+				if (error.recoveryRetry === true) await deferTo(job, token, now() + error.recoveryWaitMs, "recovery-retry", { project, holder: job.data?.recoveryOf });
 				await deferTo(job, token, now() + error.recoveryWaitMs, "recovery-wait", { project, holder: job.data?.recoveryOf });
 			}
 			// Issue #761: a free gate of the processor read something a newer pi-dispatch wrote (`NewerReleaseHold`: the live
@@ -2974,6 +2989,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				deps?.log?.("newer_release_hold", { jobId: job.id, what: resolved.newer, delayMs: NEWER_RELEASE_RECHECK_MS });
 				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", {});
 			}
+			// Issue #1298: the workflow's own dispatcher paused by a person is its own reason, never a pause window.
+			if (resolved.deferUntil && resolved.why === "dispatcher-paused") await deferTo(job, token, resolved.deferUntil, "dispatcher-paused", { dispatcher: resolved.dispatcher });
 			if (resolved.deferUntil) await deferTo(job, token, resolved.deferUntil, "pause-window");
 			if (resolved.result) {
 				await recordWatchOutcome({ job, result: resolved.result, startedAt: new Date(now()).toISOString(), endedAt: new Date(now()).toISOString() });
@@ -3136,7 +3153,7 @@ export function keeperHoldState(job, at) {
 	return { at, since, startedMs };
 }
 
-export function createWorker({ connection, name, stopContainer, containerName, hostQueue = null, checkLease = null, scopeLease = null, checkTimeoutMs, concurrency, getSettings, readModelRoles, redis, deps, recordRun, settledRecord = null, previousRecord = null, limiter, pauseUntil, pauseWindowsNewer, triggersNewer, scopedLimits, projects, jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), waitState, afterMaxMs, deferredStartMaxMs, jobLimits, checkSlots = makeInFlight(), checkSlotCount, concurrencyNow, intervalMs, maxWaitMs, maxChecks, maxFaults, hostSlots = makeInFlight(), endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels, extraClosers = [], hostBudget: hostBudgetOptions = null, runningJobs = makeRunningJobs(), waitEpisodes = makeWaitEpisodes() }) {
+export function createWorker({ connection, name, stopContainer, containerName, hostQueue = null, checkLease = null, scopeLease = null, checkTimeoutMs, concurrency, getSettings, readModelRoles, redis, deps, recordRun, settledRecord = null, previousRecord = null, limiter, pauseUntil, pauseHold = null, pauseWindowsNewer, triggersNewer, scopedLimits, projects, jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), waitState, afterMaxMs, deferredStartMaxMs, jobLimits, checkSlots = makeInFlight(), checkSlotCount, concurrencyNow, intervalMs, maxWaitMs, maxChecks, maxFaults, hostSlots = makeInFlight(), endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels, extraClosers = [], hostBudget: hostBudgetOptions = null, runningJobs = makeRunningJobs(), waitEpisodes = makeWaitEpisodes() }) {
 	// One Worker per queue name (issue #57). A host-affine job -- one whose folder, secret resolver or wait
 	// check lives on THIS machine -- is enqueued to `pi-jobs@<name>` rather than filtered for at pickup,
 	// because BullMQ has no selective pop and the put-it-back alternative does not work: promotion out of
@@ -3220,6 +3237,8 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 				for (const w of workers) if (w.concurrency !== n) w.concurrency = n;
 			},
 			pauseUntil,
+			// Issue #1298: the pause gate's window, which the wait's record names.
+			pauseHold,
 			// Issue #761: whether the pause windows file on disk was written by a newer pi-dispatch (start.mjs keeps it beside
 			// the last good windows). Every job defers `newer-release` at the pause gate while it is.
 			pauseWindowsNewer,

@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as bullmqInternals from "../src/bullmq-internals.mjs";
-import { DEFER_BUCKETS, DEFER_BUCKET_WORDS, DEFER_DUE_SENTENCE, DEFER_ENDPOINT_RE, DEFER_FIELDS, DEFER_HOST_RE, DEFER_ID_RE, DEFER_KEY, DEFER_N_RE, DEFER_PROJECT_RE, DEFER_TIME_MAX_MS, DEFER_TTL_SLACK_MS, DEFER_WHYS, DEFER_WHY_RE, DELAYED_SCORE_SHIFT, deferHsetArgs, deferKey, deferTtlMs, dueOfScore, isSchedulerNext, parseDefer } from "../src/defer-reasons.mjs";
+import { AUTH_ID_RE } from "../src/auth-store.mjs";
+import { DISPATCHER_ID_RE } from "../src/dispatcher-contract.mjs";
+import { DEFER_BLOCKER_FIELDS, DEFER_CONNECTION_RE, DEFER_DIGEST_RE, DEFER_DISPATCHER_RE, DEFER_BUCKETS, DEFER_BUCKET_WORDS, DEFER_DUE_SENTENCE, DEFER_ENDPOINT_RE, DEFER_FIELDS, DEFER_HOST_RE, DEFER_ID_RE, DEFER_KEY, DEFER_N_RE, DEFER_PROJECT_RE, DEFER_TIME_MAX_MS, DEFER_TTL_SLACK_MS, DEFER_WHYS, DEFER_WHY_RE, DELAYED_SCORE_SHIFT, deferHsetArgs, deferKey, deferTtlMs, dueOfScore, isSchedulerNext, parseDefer } from "../src/defer-reasons.mjs";
 import { MODEL_ENDPOINT_ID_RE } from "../src/model-endpoints.mjs";
 import { PROJECT_ID_RE } from "../src/project-id.mjs";
 import { WORKER_NAME_RE } from "../src/worker-name.mjs";
@@ -284,4 +286,44 @@ test("a subscription reset is optional bounded evidence distinct from the next p
 		const values = DEFER_FIELDS.map((field) => field === "resetAt" ? value : fields[field] ?? null);
 		assert.equal(parseDefer(values).resetAt, undefined);
 	}
+});
+
+// ── Issue #1298: what blocks the job ─────────────────────────────────────────────────────────────────────────────────
+
+test("the blocker fields' rules are the owners' rules: a connection id is AUTH_ID_RE, a dispatcher id DISPATCHER_ID_RE", () => {
+	assert.equal(DEFER_CONNECTION_RE.source, AUTH_ID_RE.source);
+	assert.equal(DEFER_DISPATCHER_RE.source, DISPATCHER_ID_RE.source);
+	assert.equal(DEFER_DIGEST_RE.source, "^[0-9a-f]{16}$");
+	assert.deepEqual([...DEFER_BLOCKER_FIELDS], ["scope", "limit", "window", "connection", "streak", "dispatcher"]);
+	for (const field of DEFER_BLOCKER_FIELDS) assert.ok(DEFER_FIELDS.includes(field), `${field} is a record field`);
+	assert.ok(Object.isFrozen(DEFER_BLOCKER_FIELDS));
+});
+
+test("a record with its blockers round-trips; a record without them reads exactly as an older worker's did", () => {
+	const fields = { ...GOOD, why: "scope-repo", scope: "0123456789abcdef", limit: "2", window: "fedcba9876543210", connection: "claude-max", streak: "3", dispatcher: "triage" };
+	const args = deferHsetArgs(fields);
+	const written = {};
+	for (let i = 0; i < args.length; i += 2) written[args[i]] = args[i + 1];
+	assert.deepEqual([written.scope, written.limit, written.window, written.connection, written.streak, written.dispatcher], ["0123456789abcdef", "2", "fedcba9876543210", "claude-max", "3", "triage"]);
+	assert.equal(args.at(-2), "n", "the nonce is still written last");
+	const parsed = parseDefer(reply(written));
+	assert.deepEqual([parsed.scope, parsed.limit, parsed.window, parsed.connection, parsed.streak, parsed.dispatcher], ["0123456789abcdef", 2, "fedcba9876543210", "claude-max", 3, "triage"]);
+	const older = parseDefer(reply(GOOD));
+	for (const field of DEFER_BLOCKER_FIELDS) assert.equal(Object.hasOwn(older, field), false, `${field} is absent from an older worker's record, not null`);
+});
+
+test("a blocker field that fails its rule is left out on the way in and read as absent on the way out, never a path or words", () => {
+	const hostile = { scope: "/srv/site", limit: "0", window: "ABCDEF0123456789", connection: "-lead", streak: "1001", dispatcher: "Triage" };
+	const args = deferHsetArgs({ ...GOOD, ...hostile });
+	for (const field of Object.keys(hostile)) assert.equal(args.includes(field), false, `${field} ${hostile[field]} is not written`);
+	const parsed = parseDefer(reply({ ...GOOD, ...hostile, limit: "10001" }));
+	for (const field of DEFER_BLOCKER_FIELDS) assert.equal(Object.hasOwn(parsed, field), false, `${field} is not read`);
+	assert.equal(parseDefer(reply({ ...GOOD, limit: "10000", streak: "1" })).limit, 10000);
+});
+
+test("the new reasons (issue #1298) say what they are with fields the record carries", () => {
+	assert.deepEqual(DEFER_WHYS["dispatcher-paused"], { bucket: "pause", sentence: "Its dispatcher is paused; asks again at {until}" });
+	assert.equal(DEFER_WHYS["recovery-retry"].bucket, "retry");
+	assert.match(DEFER_WHYS["recovery-retry"].sentence, /\{holder\}/);
+	assert.doesNotMatch(DEFER_WHYS["recovery-retry"].sentence, /still running/, "a recovery whose own start failed is no wait for a running attempt");
 });

@@ -257,7 +257,7 @@ test("a superseded recovery (its run's pointer AND store are gone) is refused si
 
 test("a recovery whose base still runs here is HELD (no attempt), before the mint", async () => {
 	const { deps: d, calls } = deps({ runningJobs: { list: () => [{ id: RUN }] } });
-	await assert.rejects(runJob(recoveryJob(1), d), (e) => e instanceof RecoveryWaitHold && e.reason === "container-never-started" && e.recoveryWaitMs > 0);
+	await assert.rejects(runJob(recoveryJob(1), d), (e) => e instanceof RecoveryWaitHold && e.reason === "container-never-started" && e.recoveryWaitMs > 0 && e.recoveryRetry === false, "a wait for the running attempt, not a retry of its own start (issue #1298)");
 	assert.ok(!names(calls).includes("mint"));
 });
 
@@ -977,7 +977,7 @@ test("every never-started fault of a RECOVERY job becomes a 60 s wait hold, neve
 	// The pointer missing beside a store still there, too.
 	const m = deps();
 	m.pointers.clear();
-	await assert.rejects(runJob(recoveryJob(1), m.deps), (e) => e instanceof RecoveryWaitHold && e.recoveryWaitMs === RECOVERY_RETRY_WAIT_MS);
+	await assert.rejects(runJob(recoveryJob(1), m.deps), (e) => e instanceof RecoveryWaitHold && e.recoveryWaitMs === RECOVERY_RETRY_WAIT_MS && e.recoveryRetry === true, "its own start failed: a retry, not a wait for a running attempt (issue #1298)");
 	// A FRESH job's never-started fault stays an ordinary retry: it has its attempts.
 	const f = deps({ runBudgetLedger: fakeLedger({ fail: { nextSeq: true } }) });
 	await assert.rejects(runJob(job, f.deps), (e) => e instanceof InfraRetry && !(e instanceof RecoveryWaitHold) && e.reason === "container-never-started");

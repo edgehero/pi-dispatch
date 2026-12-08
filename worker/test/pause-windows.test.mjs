@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parsePauseWindows, loadPauseWindows, parseScopeString, pauseUntilMs, qualifiedScopeOf, scopeOf, unqualifiedScope } from "../src/pause-windows.mjs";
+import { parsePauseWindows, loadPauseWindows, parseScopeString, pauseHoldOf, pauseUntilMs, pauseWindowDigest, qualifiedScopeOf, scopeOf, unqualifiedScope } from "../src/pause-windows.mjs";
 import { FORGE_KINDS } from "../src/forges.mjs";
 
 const wrap = (windows) => JSON.stringify({ windows });
@@ -219,4 +219,34 @@ test("parsePauseWindows refuses a key written twice anywhere in the file, which 
 test("loadPauseWindows refuses a file with a key written twice, so the worker does not start on it (#846)", () => {
 	const text = '{"windows":[{"scope":"*","from":"01:00","to":"02:00"}],"windows":[]}';
 	assert.throws(() => loadPauseWindows({ pauseWindowsFile: "/d/pw.json" }, { existsSync: () => true, readFileSync: () => text }), (e) => e.piDispatchConfig === true && /duplicate key "windows"/.test(e.message));
+});
+
+// ── Issue #1298: which window holds a job ────────────────────────────────────────────────────────────────────────────
+
+test("pauseHoldOf names the window that ends last, by a digest that both sides compute from the parsed file", () => {
+	const text = JSON.stringify({ windows: [
+		{ scope: "acme/web", from: "22:00", to: "06:00" },
+		{ scope: "*", from: "21:00", to: "23:30", tz: "UTC" },
+		{ scope: "other/repo", from: "00:00", to: "23:59" },
+	] });
+	const windows = parsePauseWindows(text, "pause-windows.json");
+	const at = Date.UTC(2026, 6, 23, 23, 0);
+	const job = { kind: "github", repo: "acme/web" };
+	const held = pauseHoldOf(windows, job, at);
+	assert.deepEqual(held, { until: Date.UTC(2026, 6, 24, 6, 0), window: pauseWindowDigest(windows[0]) }, "the overnight window ends last");
+	assert.equal(held.until, pauseUntilMs(windows, job, at), "the same instant pauseUntilMs gives");
+	assert.match(held.window, /^[0-9a-f]{16}$/);
+	// A second parse of the same text gives the same digest (the console parses its own copy).
+	assert.equal(pauseWindowDigest(parsePauseWindows(text, "x.json")[0]), held.window);
+	// An edited window is a new digest; the scope or one weekday is enough.
+	const edited = parsePauseWindows(JSON.stringify({ windows: [{ scope: "acme/web", from: "22:00", to: "06:00", days: ["mon"] }] }), "x.json");
+	assert.notEqual(pauseWindowDigest(edited[0]), held.window);
+	assert.equal(pauseHoldOf(windows, { kind: "github", repo: "acme/api" }, Date.UTC(2026, 6, 23, 12, 0)), null, "not paused: null");
+	assert.equal(pauseHoldOf([], job, at), null);
+	assert.equal(pauseWindowDigest(null), null);
+});
+
+test("two windows that end at once: the first in the file is the one named", () => {
+	const windows = parsePauseWindows(JSON.stringify({ windows: [{ scope: "*", from: "22:00", to: "06:00" }, { scope: "acme/web", from: "23:00", to: "06:00" }] }), "x.json");
+	assert.equal(pauseHoldOf(windows, { kind: "github", repo: "acme/web" }, Date.UTC(2026, 6, 23, 23, 30)).window, pauseWindowDigest(windows[0]));
 });

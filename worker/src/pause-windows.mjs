@@ -13,6 +13,7 @@
  * Custom: pause windows validated inline per triggers.mjs/config.mjs precedent; zod not in deps
  */
 
+import { createHash } from "node:crypto";
 import { existsSync as fsExistsSync, readFileSync as fsReadFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { configError } from "./config.mjs";
@@ -418,15 +419,41 @@ export function unqualifiedScope(scope) {
  * or on the job's `qualifiedScopeOf` (issue #498: `github:acme/web` pauses the GitHub job and not the Forgejo one).
  */
 export function pauseUntilMs(windows, job, nowMs) {
+	return pauseHoldOf(windows, job, nowMs)?.until ?? null;
+}
+
+/**
+ * The same judgement as `pauseUntilMs`, with the window that decides it (issue #1298): `{ until, window }`, `window`
+ * the `pauseWindowDigest` of the matching window whose end is `until` (the first such in the file when two end at
+ * once), or null when the job is not paused. The worker records the digest on the job's wait, so a page can name the
+ * window and link to it without the record ever carrying a scope (a local scope is a host path).
+ */
+export function pauseHoldOf(windows, job, nowMs) {
 	if (!Array.isArray(windows) || windows.length === 0) return null;
 	const scope = scopeOf(job);
 	if (!isNonEmptyString(scope)) return null;
 	const qualified = qualifiedScopeOf(job);
 	let end = null;
+	let holder = null;
 	for (const w of windows) {
 		if (w.scope !== "*" && w.scope !== scope && w.scope !== qualified) continue;
 		const e = windowEndAt(w, nowMs);
-		if (e !== null && (end === null || e > end)) end = e;
+		if (e !== null && (end === null || e > end)) {
+			end = e;
+			holder = w;
+		}
 	}
-	return end;
+	return end === null ? null : { until: end, window: pauseWindowDigest(holder) };
+}
+
+/**
+ * A pause window's reference (issue #1298): `hash16` (the first 16 hex characters of SHA-256) of its normalized
+ * fields in `PAUSE_WINDOW_FIELDS` order, an absent one as null. The worker and the console both normalize the file with
+ * `parsePauseWindows`, so the same entry gets the same digest on either side, and an edited entry gets a new one (the
+ * console then says the window that held the job is no longer in the file, which is true). Null for no window.
+ */
+export function pauseWindowDigest(w) {
+	if (w === null || typeof w !== "object") return null;
+	const fields = PAUSE_WINDOW_FIELDS.map((field) => (w[field] === undefined ? null : w[field]));
+	return createHash("sha256").update(JSON.stringify(fields)).digest("hex").slice(0, 16);
 }

@@ -20708,6 +20708,30 @@ file is the last problem, after every one the card orders. No golden draws it: t
 
 ## DES-WAITING-REASONS
 
+- **What blocks it, and three waits said as they are (AMENDED 2026-12-08, #1298).** A page can say what holds a job
+  and what changes it only where the worker names the blocker, so the record carries it beside the reason
+  (`INT-DEFER-REASON-KEY`'s blocker fields): the matched limit row as the `hash16` of its scope and its ceiling, the
+  pause window that ends last by `pauseWindowDigest`, the subscription connection's id, how many wait checks in a row
+  answered unreadably, and the paused dispatcher's id. Each is a reference a reader resolves against its own copy of
+  the file, never an operator's words or a host path. Three waits were recorded under another reason's words and are
+  now their own: a workflow dispatcher a person paused (`dispatcher-paused`, it was `pause-window`), a local chained
+  child that meets its parent's hold on the folder (`chained` with its parent, it was `scope-folder` with no holder),
+  and a recovery whose own start failed before anything ran (`recovery-retry`, it was `recovery-wait`, whose sentence
+  says the attempt still runs). A paused job still sleeps to its window's end, and when the worker reloads a pause
+  windows file whose windows changed it promotes every job its own queues hold under `pause-window`
+  (`releasePausedJobs`, worker/src/pause-release.mjs: at most 5000 a queue, the latest due first, a record counted only
+  where it matches the job's delayed score, and run again five seconds later for a pickup that judged the old windows
+  and landed its deferral after the first read): each is judged again by the windows as they are, so a person who edits
+  or deletes a window sees its jobs go at once, and a job a window still holds is deferred again to that window's end. REJECTED: asking every paused job again every five minutes (it put a woken paused job in
+  the wait list, where with every slot busy the console showed it waiting for a free slot rather than paused, and it
+  wrote a record and a lifecycle line per job every five minutes); a new bucket for model and subscription
+  waits (`DEFER_BUCKETS` crosses versions: the timeline's glyphs, the kit's layout, `byBucket`, the CLI's
+  `waitingDetails`, so an older console would group a job apart from a newer one); new `endsAt` and `profile` fields
+  (`resetAt` already means the earliest availability, and a wait check's profile is an operator's word, read from the
+  triggers file by the record's `trigger` for an operator only); promoting the held jobs from the console when a
+  window is deleted (a console write into the queue's delayed set, where the worker that reads the file already knows);
+  the window's index in the file (it names another window after exactly the delete a person makes).
+
 - **CLI and auth holds (#895)**: `pi-dispatch status` adds `waitingDetails`, reading at most 64 discovered
   queues and 100 delayed entries per queue, each queue under a concurrent two-second read budget. It reads
   membership, scores and `DEFER_FIELDS`, never job payloads. Partial, unavailable, truncated, invalid and
@@ -24219,6 +24243,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-08 (#1254, what holds an item, and the Gantt) | **`DES-ROADMAPS` AMENDED**: "What holds an item, from what the console already reads; every item on the Gantt": the snapshot-derived states, the estimates, timeline-arrows and its CSP check, and the fleet's timeline with the `timeline` id refused in the console only. |
 | 2026-12-07 (#1254, drive's real starts) | **`DES-ROADMAPS` AMENDED**: "Drive's real starts build the label job, not a label": why the worker builds the label job from the live trigger and a fresh read, queued through `enqueueForgeJob` and held equal to the receiver's, every check again, the claim and audit row first, and the pickup's second ask. |
 | 2026-12-07 (#1254, what waits for a person and what was done) | **`DES-ROADMAPS` AMENDED**: "What waits for a person, and what was done": why the flow says what an item waits for (most waits on the owner have no console question) rather than the worker inferring it, why a wait is cleared when an update leaves it out while a forecast persists, why a resident's item stays an operator's, why a waiting item takes no Now slot, and why what was done is read from each forge's closed lists rather than inferred from an item leaving the open read or read item by item. **UNCHANGED, checked**: "What holds an item, from what the console already reads" (a run's parked, held and running states are read as before), the roadmap's compare and set and its keys. |
+| 2026-12-08 (#1298, what blocks a wait) | **`DES-WAITING-REASONS` AMENDED**: the record names the blocker (limit row, pause window, connection, streak, dispatcher) by reference; three waits said as they are (`dispatcher-paused`, a local chained child, `recovery-retry`); a changed pause windows file wakes the jobs a window held, so an edit or a delete takes effect at once; and the rejected alternatives. |
 | 2026-12-08 (#1285) | **`DES-ROADMAPS` AMENDED** (the fleet's timeline) and **`DES-OPERATOR-CONSOLE` AMENDED** (one table of addresses): a project's Overview also answers at `/projects/:id/overview` (`PROJECT_HOME_ALIAS`), written by `hrefOf` for an id in `RESERVED_PROJECT_IDS`, each of a page's patterns its own route; doctor warns about a project of such an id. |
 | 2026-12-08 (#1289, #1291, the tab's look) | **`DES-ROADMAPS` AMENDED**: NEW "The tab's look follows the cards, one rule for a short reference": why blocked is the attention tone and a pin the idle one, done bars solid in the ok tone with a legend, the short reference made by the server and handed to the chart in its seed (the chart's own rule rejected, and the card's owner-keeping form), the board across the page's width with equal lanes, and Move folded in a `<details>`. **UNCHANGED, checked**: "The timeline is the console's own timeline library" (the same bundle and mount; its seed still holds no reason for a viewer), `DES-OPERATOR-CONSOLE`'s visual system (no token or icon changes: the pr, chain, flag and done glyphs were in the sprite; the timeline bundle is rebuilt, since the chart takes its labels from the seed). |
 | 2026-12-08 (#1294, moving on the board) | **`DES-ROADMAPS` AMENDED**: NEW "Moving on the board: SortableJS, a place named by a neighbour, applied at once": SortableJS 1.15.7 measured under the CSP and vendored as `/static/board.js` with `forceFallback`, the candidates rejected, the Move menu for a keyboard and a phone, a drop named by the item it stands above or below (never a count of what is drawn), the owner's decision of 7 Dec to apply a board move at once with the slot only for `overNow`, the board drawn again from its own panels, the Undo by place (`places`, all taken out first) and `lane: null`, and the Gantt's reorder within a lane with what was measured across lanes (drawn under its own heading). |

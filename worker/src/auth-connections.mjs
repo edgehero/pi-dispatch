@@ -101,7 +101,7 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 			const neededUntil = deadlineAt + margin;
 			let current = saved;
 			const tooEarly = Number.isSafeInteger(current.credential.earliestRefreshAt) && current.credential.earliestRefreshAt > now();
-			if (current.credential.expires <= neededUntil && tooEarly && (!renewable || leaseEnd(current.credential) <= now() + minimum)) return { ok: false, reason: "auth-refresh-too-early", wait: "subscription-auth", until: current.credential.earliestRefreshAt, unavailable: false };
+			if (current.credential.expires <= neededUntil && tooEarly && (!renewable || leaseEnd(current.credential) <= now() + minimum)) return { ok: false, reason: "auth-refresh-too-early", wait: "subscription-auth", until: current.credential.earliestRefreshAt, unavailable: false, connection: row.id };
 			if (current.credential.expires <= neededUntil && !tooEarly) {
 				if (!refresh) return { ok: false, reason: "auth-snapshot-too-short" };
 				await write({ ...current, state: "refresh-uncertain" });

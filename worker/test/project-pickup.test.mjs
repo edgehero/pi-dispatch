@@ -207,10 +207,11 @@ test("BY SHAPE: the pickup project is resolved right above the pause gate, so ev
 	assert.ok(at("await settledRecord(job.id,") < at("const nowMs = now();"));
 	assert.ok(at("earlierFrom(priorAttemptRecord)") < at("const nowMs = now();"));
 	assert.ok(at("const nowMs = now();") < at("const pickupProjects = projects();"));
-	assert.ok(at("const project = grouping ? sourceProject : projectOf(job.data, pickupProjects);") < at("const until = pauseUntil(job.data, nowMs);"));
-	assert.match(body, /if \(until && until > nowMs \+ 1000\) await deferTo\(job, token, until, "pause-window", \{ project \}\);/);
+	assert.ok(at("const project = grouping ? sourceProject : projectOf(job.data, pickupProjects);") < at("const held = pauseHoldNow(job.data, nowMs);"));
+	// Issue #1298: the record names the window that holds the job.
+	assert.match(body, /if \(held && held\.until > nowMs \+ 1000\) await deferTo\(job, token, held\.until, "pause-window", \{ project, window: held\.window \}\);/);
 	// The limits snapshot and the size stay below the pause gate, where a paused job never reads them.
-	assert.ok(at("const until = pauseUntil(job.data, nowMs);") < at("const limits = scopedLimits();"));
+	assert.ok(at("const held = pauseHoldNow(job.data, nowMs);") < at("const limits = scopedLimits();"));
 	assert.ok(at("const limits = scopedLimits();") < at("const size = resolveJobSize({ project, limits, env: jobSizeEnv });"));
 	assert.equal(body.replace(/\/\/[^\n]*/g, "").split("projects()").length - 1, 1, "still one read of the projects ref per pickup");
 });

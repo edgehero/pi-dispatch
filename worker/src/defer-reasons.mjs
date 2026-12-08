@@ -59,6 +59,8 @@ export const DEFER_WHYS = Object.freeze({
 	"workspace-orphan": Object.freeze({ bucket: "run", sentence: "Waiting for a surviving container to release the folder" }),
 	canary: Object.freeze({ bucket: "run", sentence: "Waiting for the operator model canary to finish" }),
 	"pause-window": Object.freeze({ bucket: "pause", sentence: "In a pause window until {until}" }),
+	// Issue #1298: a workflow dispatcher a person paused (its own pause, not a pause window), named by `dispatcher`.
+	"dispatcher-paused": Object.freeze({ bucket: "pause", sentence: "Its dispatcher is paused; asks again at {until}" }),
 	"size-never-fits": Object.freeze({ bucket: "slot", sentence: "Its size fits no slot on {host}; another host may take it" }),
 	"host-slot": Object.freeze({ bucket: "slot", sentence: "{host} has no free job slot" }),
 	"scope-folder": Object.freeze({ bucket: "slot", sentence: "Its folder is busy with another run" }),
@@ -82,6 +84,9 @@ export const DEFER_WHYS = Object.freeze({
 	"private-endpoint-host": Object.freeze({ bucket: "slot", sentence: "Waits for a host that declares the private endpoint {endpoint}" }),
 	chained: Object.freeze({ bucket: "run", sentence: "Chained after {holder}; starts when its folder is free" }),
 	"recovery-wait": Object.freeze({ bucket: "run", sentence: "Recovers run {holder}, whose attempt is still running" }),
+	// Issue #1298: a recovery whose own start failed before anything ran (a pointer read, a ledger write, a restore that
+	// met a lock). It asks again without spending its one attempt.
+	"recovery-retry": Object.freeze({ bucket: "retry", sentence: "Recovers run {holder}; its start did not happen, asks again at {until}" }),
 	"wait-after": Object.freeze({ bucket: "check", sentence: "Held until {until}" }),
 	"wait-hold": Object.freeze({ bucket: "check", sentence: "Held on its wait check; asks again at {until}" }),
 	"wait-throttled": Object.freeze({ bucket: "check", sentence: "Its wait check waits for a free check slot" }),
@@ -99,7 +104,24 @@ export const DEFER_WHYS = Object.freeze({
 });
 
 /** The hash's fields, in the order a reader's HMGET asks for them. `n` is the writer's own nonce, never shown. */
-export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "host", "holder", "endpoint", "budgetWhy", "trigger", "attempt", "attempts", "resetAt", "n"]);
+export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "host", "holder", "endpoint", "budgetWhy", "trigger", "attempt", "attempts", "resetAt", "scope", "limit", "window", "connection", "streak", "dispatcher", "n"]);
+
+/**
+ * What blocks the job, beside its reason (issue #1298), so a page can name the blocker and what changes it. A reader
+ * asks for fields by name in its own list's order, so an older reader's HMGET never asks for these, and a newer reader
+ * over an older worker's record reads each as absent. Each is a reference, never an operator's words or a host path:
+ *   - `scope`: the matched limit row's scope as `hash16` (16 hex), for `scope-repo`, `scope-folder` (a folder row),
+ *     `scope-project`, and a `chained` child held at that same slot. A reader hashes its own rows' scopes to find the
+ *     row; a local row's scope is a host path, so the record never carries it in the clear.
+ *   - `limit`: that row's concurrent ceiling.
+ *   - `window`: the pause window that ends last among those holding the job, as `pauseWindowDigest` (pause-windows.mjs),
+ *     on the processor's own pause gate's `pause-window`.
+ *   - `connection`: the subscription connection's id, for `subscription-quota`, `subscription-reserve` and
+ *     `subscription-auth`, where one connection's check made the job wait.
+ *   - `streak`: how many wait checks in a row answered in a way the worker cannot read, for `wait-unclear`.
+ *   - `dispatcher`: the dispatcher's id, for `dispatcher-paused`.
+ */
+export const DEFER_BLOCKER_FIELDS = Object.freeze(["scope", "limit", "window", "connection", "streak", "dispatcher"]);
 
 /** A reason's charset: what `parseDefer` takes as a reason word at all (a word outside the table reads as unknown). */
 export const DEFER_WHY_RE = /^[a-z][a-z0-9-]{0,31}$/;
@@ -113,6 +135,12 @@ export const DEFER_PROJECT_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 export const DEFER_HOST_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 /** A model endpoint's id. A copy of `model-endpoints.mjs`'s `MODEL_ENDPOINT_ID_RE`, pinned equal to it by a test. */
 export const DEFER_ENDPOINT_RE = /^[a-z0-9-]{1,32}$/;
+/** A digest a record names a limit row or a pause window by: `hash16`'s 16 hex characters. */
+export const DEFER_DIGEST_RE = /^[0-9a-f]{16}$/;
+/** A subscription connection's id. A copy of `auth-store.mjs`'s `AUTH_ID_RE`, pinned equal to it by a test. */
+export const DEFER_CONNECTION_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+/** A dispatcher's id. A copy of `dispatcher-contract.mjs`'s `DISPATCHER_ID_RE`, pinned equal to it by a test. */
+export const DEFER_DISPATCHER_RE = /^[a-z][a-z0-9-]{0,47}$/;
 
 /**
  * The last instant a UTC date-time can be written with a four-digit year: 9999-12-31T23:59:59.999Z. Every instant this
@@ -178,6 +206,12 @@ const FIELD_RULES = Object.freeze({
 	attempt: (v) => intIn(v, 1, 1000),
 	attempts: (v) => intIn(v, 1, 1000),
 	n: (v) => textOf(v, DEFER_N_RE),
+	scope: (v) => textOf(v, DEFER_DIGEST_RE),
+	limit: (v) => intIn(v, 1, 10000),
+	window: (v) => textOf(v, DEFER_DIGEST_RE),
+	connection: (v) => textOf(v, DEFER_CONNECTION_RE),
+	streak: (v) => intIn(v, 1, 1000),
+	dispatcher: (v) => textOf(v, DEFER_DISPATCHER_RE),
 });
 
 /**
@@ -201,7 +235,8 @@ export function deferHsetArgs(rec) {
  * reading); otherwise every field, each null when it is absent or fails its rule. A `why` with the reason charset but
  * not in the table is read as unknown (`known` false, bucket `unknown`): a newer worker's reason an older console does
  * not know. A `why` outside the charset is no reason at all (`why` null, bucket `none`). The nonce `n` is the writer's
- * and is never returned.
+ * and is never returned. The blocker fields (`DEFER_BLOCKER_FIELDS`, issue #1298) are present only where the record holds
+ * a valid one, so a record an older worker wrote reads exactly as it did.
  */
 export function parseDefer(values) {
 	if (!Array.isArray(values)) return null;
@@ -225,5 +260,10 @@ export function parseDefer(values) {
 		attempt: FIELD_RULES.attempt(at(9)),
 		attempts: FIELD_RULES.attempts(at(10)),
 		...(FIELD_RULES.resetAt(at(11)) !== null ? { resetAt: FIELD_RULES.resetAt(at(11)) } : {}),
+		// Issue #1298: each blocker field only where the record holds a valid one, so a record without them reads as it did.
+		...Object.fromEntries(DEFER_BLOCKER_FIELDS.flatMap((field) => {
+			const value = FIELD_RULES[field](at(DEFER_FIELDS.indexOf(field)));
+			return value === null ? [] : [[field, value]];
+		})),
 	};
 }

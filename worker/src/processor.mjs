@@ -529,7 +529,7 @@ async function runJobInner(job, deps) {
 		// `makeProcessor` delays it without spending the attempt, and the run's recovery deadline (`recoverBy`, the
 		// host-lost sweep) bounds how long it can wait. Nothing was started, so nothing is lost by asking again.
 		if (durable.isRecovery && e instanceof InfraRetry && e.reason === "container-never-started" && !(e instanceof RecoveryWaitHold)) {
-			const hold = new RecoveryWaitHold(e.message, { cause: e, reason: e.reason, provider: e.provider, model: e.model, budgetReserved: e.budgetReserved, dollars: e.dollars, resources: e.resources, exitCode: e.exitCode, turns: e.turns, tokens: e.tokens, session: e.session, usage: e.usage, waitMs: RECOVERY_RETRY_WAIT_MS });
+			const hold = new RecoveryWaitHold(e.message, { cause: e, reason: e.reason, provider: e.provider, model: e.model, budgetReserved: e.budgetReserved, dollars: e.dollars, resources: e.resources, exitCode: e.exitCode, turns: e.turns, tokens: e.tokens, session: e.session, usage: e.usage, waitMs: RECOVERY_RETRY_WAIT_MS, recoveryRetry: true });
 			tagDurable(hold, durable);
 			tagBundle(hold, bundleFacts);
 			tagPrivateEndpoints(hold, privateFacts);
@@ -3994,10 +3994,13 @@ export class NewerReleaseHold extends InfraRetry {
 }
 
 export class RecoveryWaitHold extends InfraRetry {
-	constructor(message, { waitMs = RECOVERY_WAIT_MS, ...options } = {}) {
+	constructor(message, { waitMs = RECOVERY_WAIT_MS, recoveryRetry = false, ...options } = {}) {
 		super(message, options);
 		this.name = "RecoveryWaitHold";
 		this.recoveryWaitMs = waitMs;
+		// Issue #1298: true for a recovery's own start that failed before anything ran (the run it recovers is not
+		// running), so its wait is recorded `recovery-retry` and not `recovery-wait`.
+		this.recoveryRetry = recoveryRetry === true;
 	}
 }
 

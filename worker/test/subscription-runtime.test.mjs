@@ -115,6 +115,7 @@ test("weekly and unknown-reset exhaustion defer without refreshing or inference"
 		const result = await runtime.prepare(job, { deadlineAt: instant + 1_800_000 });
 		assert.equal(result.wait, "subscription-quota");
 		assert.equal(result.until, until ?? instant + 60_000);
+		assert.equal(result.connection, "claude", "issue #1298: the wait names its connection, which the job's record carries");
 		assert.equal(calls.includes("refresh"), false);
 	}
 });

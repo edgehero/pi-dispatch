@@ -1573,8 +1573,8 @@ group for each reason that has jobs, in this order:
 | Waiting for a free slot | a job slot on its host or room in its host's budget, a host where its size fits, its folder, repository, project or model endpoint to be free, or a host that serves its secret bundle's profile; and every job waiting its turn in a queue that is not paused |
 | Waiting for another run to finish | the run a chained job follows, or the run a recovery continues while that run's attempt still runs |
 | Waiting on a time or a check | its [`run.waitFor`](wait-for.md): the `after` time, or its wait check; or a [dated request](wait-for.md#dated-requests)'s date ("Dated: starts after <time>"), with where the date came from |
-| Retry backoff | the next attempt after a failed one |
-| In a pause window | the end of a pause window |
+| Retry backoff | the next attempt after a failed one, or a recovery's own start asked again after it failed before anything ran |
+| In a pause window | the end of a pause window (an edited or deleted window lets its jobs go at once), or a workflow dispatcher a person paused |
 | Waiting for its host to get ready | rootful Podman's service to restart, the network keeper to settle, or its host's upgrade: a newer pi-dispatch queued the job, wrote the settings, triggers or pause windows file it reads, or wrote the run record a retry must choose its model from ("Queued or configured by a newer pi-dispatch: waits for this host's upgrade", asked again every ten minutes) |
 | In a paused queue | its queue to be resumed |
 | Due, and no worker has taken it | a worker to take it: it is more than 10 seconds past the time it was due, whatever it recorded ("Due since <time>; no worker has taken it"), a cron trigger's overdue next run among them |

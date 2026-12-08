@@ -570,12 +570,15 @@ export function makeWaitState({ redis, now = () => Date.now(), counterTtlMs = 25
 
 		/**
 		 * Record what a check answered. `checks` only ever grows; `faults` is a CONSECUTIVE count, so a check
-		 * that answered resets it -- a script that works after an outage has not accumulated a debt.
+		 * that answered resets it -- a script that works after an outage has not accumulated a debt. Returns the
+		 * consecutive faults after a fault (issue #1298), 0 otherwise or when the counter could not be read.
 		 */
 		async noteCheck(jobId, { fault }) {
+			let faults = 0;
 			try {
 				await redis.hincrby(jobKey(jobId), "checks", 1);
-				if (fault) await redis.hincrby(jobKey(jobId), "faults", 1);
+				// Issue #1298: the consecutive count after this check, returned so the wait's record can carry it.
+				if (fault) faults = Number(await redis.hincrby(jobKey(jobId), "faults", 1)) || 0;
 				else await redis.hset(jobKey(jobId), "faults", "0");
 				// A counter can CREATE this hash: on a job's first polled wake nothing has held yet, and a path
 				// that exits before `hold` (a lease denial, an unverified supersede) would otherwise leave a
@@ -586,6 +589,7 @@ export function makeWaitState({ redis, now = () => Date.now(), counterTtlMs = 25
 			} catch {
 				// Fail open: a lost counter costs a longer wait, never a wrong verdict.
 			}
+			return faults;
 		},
 
 		/**

@@ -560,6 +560,17 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: a wait's record names what blocks it (#1298)
+
+The record the worker writes for a job it puts back in line (`defer:job:<id>`) names what holds the job beside the
+reason, a changed pause windows file wakes the jobs a window held, and three waits are said as they are. Release the worker and the console together. The job image and the receiver have no change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | No new key. `defer:job:<id>` may hold `scope` (the matched limit row's scope as a 16-hex hash, never the scope), `limit` (its ceiling), `window` (the holding pause window's digest), `connection` (a subscription connection's id), `streak` (how many wait checks in a row answered unreadably) and `dispatcher` (a paused dispatcher's id), each only where it applies. New reasons: `dispatcher-paused`, `recovery-retry`. A record lives as long as its wait, so nothing stays in the older shape. |
+| Mixed versions | A console of an earlier release asks for the fields it knows by name, so it never reads the new ones, and shows the two new reasons as "Recorded reason: ..., no explanation yet", which is true. A console of this release over a worker of an earlier release reads no blocker fields and says what it said before. A worker of an earlier release does not wake held jobs when its pause windows file changes, so a deleted window keeps them waiting to its old end on that worker. |
+| Files, job data, run records | Nothing changes. |
+
 ### Unreleased: a project whose id one of the console's own pages takes (#1285)
 
 The console makes no new project of the id `timeline` or `lists` (the Projects section's Timeline, and its Lists to

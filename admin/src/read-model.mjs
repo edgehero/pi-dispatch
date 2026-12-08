@@ -81,7 +81,7 @@ import { HELD_SET, jobKey, pruneHeld, WAIT_ANSWER_PREFIX, WAIT_ANSWERS, WAIT_PRO
 import { deferredSourceReadable, deferredStartSourceText } from "@edgehero/pi-dispatch/deferred-start";
 // Why a waiting job waits (issue #737): the worker's closed vocabulary and the rules each field of its record is held to,
 // from the leaf the worker writes with, so the reader and the writer cannot drift on the key, a field or a bucket.
-import { DEFER_BUCKETS, DEFER_FIELDS, DEFER_HOST_RE, DEFER_PROJECT_RE, DEFER_TIME_MAX_MS, WAITING_DUE_GRACE_MS, deferKey, parseDefer, recordMatchesDue } from "@edgehero/pi-dispatch/defer-reasons";
+import { DEFER_BLOCKER_FIELDS, DEFER_BUCKETS, DEFER_FIELDS, DEFER_HOST_RE, DEFER_PROJECT_RE, DEFER_TIME_MAX_MS, WAITING_DUE_GRACE_MS, deferKey, parseDefer, recordMatchesDue } from "@edgehero/pi-dispatch/defer-reasons";
 export { WAITING_DUE_GRACE_MS };
 import { JOB_FIELD, META_FIELD, QUEUE_KEY, SCHEDULER_ID_MAX, SCHEDULER_ID_RE, SCHEDULER_JOB_PREFIX, cronRunOf, dueOfScore, isPausedFlag, isSchedulerNext, jobKeyOf, queueKeyOf, refusedBeforeScript } from "@edgehero/pi-dispatch/bullmq-internals";
 // The subscriptions validator is shared for the same anti-drift reason: the admin prices finished runs
@@ -8160,6 +8160,8 @@ async function hydrateWaiting(redis, entries, { heldIds, projectList, triggerLis
       recordedAt: record?.at ?? null,
       untilAt: record?.until ?? null,
       resetAt: record?.resetAt ?? null,
+      // Issue #1298: what blocks it, where the record names it (`DEFER_BLOCKER_FIELDS`): only the fields it holds.
+      ...Object.fromEntries(DEFER_BLOCKER_FIELDS.flatMap((field) => (record?.[field] === undefined ? [] : [[field, record[field]]]))),
       project,
       projectFrom: from,
       host: record?.host ?? null,
@@ -8212,7 +8214,9 @@ function triggerListOf(triggers) {
  *
  * `rows` are the jobs in line, oldest `queuedAt` first, each `{ jobId, queue, state, bucket, why, known, dueAt,
  * queuedAt, recordedAt, untilAt, project, projectFrom, host, holder, endpoint, budgetWhy, trigger, attempt, attempts,
- * attemptsMade, stalled, kind, recovery, schedulerNext, held }`; `scheduled` the delayed runs that are a cron trigger's
+ * attemptsMade, stalled, kind, recovery, schedulerNext, held }`, and the blocker fields the record names
+ * (`DEFER_BLOCKER_FIELDS`, issue #1298: `scope`, `limit`, `window`, `connection`, `streak`, `dispatcher`), each only where
+ * it holds one; `scheduled` the delayed runs that are a cron trigger's
  * next fire (`{ jobId, queue, schedulerId, dueAt }`), which are not in line; `byBucket` the rows per `DEFER_BUCKETS`
  * bucket; `byQueue` per queue read `{ queue, inLine, scheduled, truncated }`; `queuesCut` how many of `queues` were not
  * read, past the first `WAITING_QUEUES_MAX`; `truncated` whether the rows are a floor (a queue truncated, or a queue

@@ -219,3 +219,33 @@ test("the two holds record their reasons: rootful Podman's restart on this host,
 	const w = deferRecordOf(redis, "local-base.r1");
 	assert.deepEqual([w.why, w.bucket, w.until, w.holder], ["recovery-wait", "run", NOW + 30_000, "local-base"], "it names the run it waits for");
 });
+
+test("a recovery whose own start failed is recorded recovery-retry, never a wait for a running attempt (issue #1298)", { skip }, async () => {
+	const { RecoveryWaitHold, RECOVERY_RETRY_WAIT_MS } = await import("../src/processor.mjs");
+	const { withDeferRecords, deferRecordOf } = await import("./helpers/defer-redis.mjs");
+	const redis = withDeferRecords({ incr: async () => 1, decr: async () => 0, expire: async () => {} });
+	const held = mod.makeProcessor({
+		cancelJob: () => {},
+		stopContainer: () => {},
+		redis,
+		getSettings: () => ({ provider: "anthropic", model: "m", maxTurns: 30, dailyCap: 10, weeklyCap: null, monthlyCap: null, concurrency: 3, softHoldPct: null }),
+		now: () => NOW,
+		recordRun: () => {},
+		timeoutMs: 100000,
+		deps: {
+			observationPreflight: async () => ({ ok: true }),
+			prepareWorkspace: async () => {
+				throw new RecoveryWaitHold("a restore met a lock", { reason: "container-never-started", budgetReserved: false, waitMs: RECOVERY_RETRY_WAIT_MS, recoveryRetry: true });
+			},
+			runContainer: async () => assert.fail("never run"),
+			cleanup: async () => {},
+			comment: async () => {},
+			log: () => {},
+		},
+	});
+	const recovery = spyJob({ kind: "local", folder: "/srv/site", flow: "tidy", task: "t", recoveryOf: "local-base", recovery: 1 });
+	recovery.job.id = "local-base.r1";
+	await assert.rejects(() => held(recovery.job, "tok", new AbortController().signal), (err) => err.name === "DelayedError");
+	const w = deferRecordOf(redis, "local-base.r1");
+	assert.deepEqual([w.why, w.bucket, w.until, w.holder], ["recovery-retry", "retry", NOW + RECOVERY_RETRY_WAIT_MS, "local-base"]);
+});
