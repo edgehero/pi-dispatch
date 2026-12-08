@@ -108,6 +108,7 @@ export function parseRunnerEnv(env, { steerFrames = false, resident = false } = 
 		reportProgress: parseReportProgress(env, "PI_REPORT_PROGRESS"),
 		roadmapEdit: parseRoadmapEdit(env, "PI_ROADMAP_EDIT"),
 		roadmapBoard: parseRoadmapEdit(env, "PI_ROADMAP_BOARD"),
+		roadmapLists: parseRoadmapLists(env),
 		// INT-CONTAINER-JOB-INPUTS (issue #645): the trigger's run.recover. `recover` runs the tools one at a time so
 		// a crash leaves at most one call whose effect is unknown; `recovering` says this attempt resumes a checkpoint
 		// transcript the worker staged as PI_SESSION_FILE after an infrastructure failure. Both `false` (the default)
@@ -343,6 +344,16 @@ function parseRoadmapEdit(env, name) {
 	if (raw === undefined || raw === "") return false;
 	if (raw === "1") return true;
 	throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer the roadmap tools, or leave it unset)`);
+}
+
+// env-internal PI_ROADMAP_LISTS: the worker's own per-job input (a central list names the job's project), "1" or absent:
+// roadmap_move and roadmap_pin take a `list` argument, a central list's id. Only beside both flags above, whose tools it
+// widens: alone it names tools the job is not offered, a worker's bug refused before any spend. Strict for
+// parseReportProgress' reason.
+function parseRoadmapLists(env) {
+	if (!parseRoadmapEdit(env, "PI_ROADMAP_LISTS")) return false;
+	if (env.PI_ROADMAP_EDIT !== "1" || env.PI_ROADMAP_BOARD !== "1") throw configError("PI_ROADMAP_LISTS is set but PI_ROADMAP_EDIT and PI_ROADMAP_BOARD are not both \"1\": a job not offered the roadmap's board tools has no list argument to take");
+	return true;
 }
 
 // env-internal PI_JOB_LAYOUT: the worker's own per-job input (issue #683), the name of a layout.mjs table row, or absent

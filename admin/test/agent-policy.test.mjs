@@ -95,3 +95,13 @@ test("a dated Fire now or Re-run is person-only, whatever the planned start woul
   assert.equal(evaluateAgentAction("trigger-fire", { plan: {} }).mode, "unattended", "an undated fire keeps its policy");
   assert.equal(evaluateAgentAction("rerun", { payload: { plan: { kind: "local", agentAdmitted: true } } }).mode, "unattended");
 });
+
+test("central lists: a list's declaration is a person's; its items' moves, pins and unpins an agent's too, as a project's roadmap's", () => {
+  assert.deepEqual(["list-add", "list-edit", "list-delete", "list-move", "list-pin", "list-unpin"].map((name) => actionAgentPolicy(name).mode), ["person", "person", "person", "unattended", "unattended", "unattended"]);
+  assert.equal(actionAgentPolicy("list-move").mode, actionAgentPolicy("roadmap-move").mode);
+  for (const name of ["list-add", "list-edit", "list-delete"]) {
+    assert.equal(authorizeTransition({ actor: agent, action: name, surface: "api" }).ok, false, `${name}: an agent token is refused`);
+    assert.equal(authorizeTransition({ actor: agent, action: name, surface: "tool", granted: true }).ok, false, `${name}: a tool is refused`);
+  }
+  for (const name of ["list-move", "list-pin", "list-unpin"]) assert.equal(authorizeTransition({ actor: agent, action: name, surface: "api" }).ok, true, `${name}: an agent token applies it`);
+});

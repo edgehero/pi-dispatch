@@ -90,6 +90,8 @@ export const CONTAINER_ENV_NAMES = new Set([
 	"PI_REPORT_PROGRESS",
 	"PI_ROADMAP_EDIT",
 	"PI_ROADMAP_BOARD",
+	// Central lists: a trigger binding it through run.secrets would offer its runner a `list` the worker did not arm.
+	"PI_ROADMAP_LISTS",
 	// Issue #645: a trigger binding either through run.secrets would arm checkpoints the operator did not, or make a fresh
 	// run believe it is a continuation and resume a checkpoint that is not its own.
 	"PI_RECOVER",

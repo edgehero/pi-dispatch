@@ -23539,6 +23539,32 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   and queues it through the receiver's own `enqueueForgeJob`; a receiver test holds its fields equal to the receiver's
   label job. Every check is read again before each start and the claim and the audit row come before the job, so a
   failure starts nothing; and the pickup asks once more, so a stop reaches a job already queued.
+- **Central lists: declared in Valkey, the roadmap store's own namespace, no drive and no flow (AMENDED 2026-12-08,
+  the backend half).** The design put a list in projects.json beside the projects it names. The owner overruled it:
+  projects.json's parser drops a top-level key it does not know and its writer rebuilds `{ version, projects }`, so a
+  `lists` key would be wiped by the next project edit from the console or the chat, and a new file version would stop
+  every older worker. So a list is a key of its own, `roadmap-list:<id>:config`, with an index set, written only by the
+  console's actions (a person's, previewed, confirmed and audited, as a project's settings are), which an older worker
+  never reads. A project deleted from projects.json is dropped by a list's next read, with a note: the console's read
+  writes it (it writes projects.json, so its copy is the truth), a worker's read only leaves the project out, since a
+  worker on another host may read a copy of projects.json that is behind. The list's roadmap reuses the roadmap
+  store with its key namespace as a parameter (`roadmap-list:` and `roadmap-list-lock:` where a project's are
+  `roadmap:` and `roadmap-lock:`), so the record, the placed hash, the pins, the log, the lock and the compare and set
+  are one code path; a list has no drive claims, so its write passes four keys to the same script. Rejected: a copy of
+  the store for lists (two compare-and-set scripts to keep equal), and list keys under `roadmap:` (a list id could be a
+  project id, and `roadmap:<id>:...` would then be both). A list's items are its projects' open items as each project's
+  own person planner takes them (their last reads, completed by their roadmaps where a read was cut), so a list adds no
+  forge read and never judges an item open that its project would not. One edit applier: a job's or a resident's ops
+  split by `list`, the project's to the project's applier and each list's to the list's, which is `judgeEdit` over the
+  list's roadmap with the list's Now limit, so the rules cannot drift; the writer must be of one of the list's projects,
+  and being of one is the grant, whatever that project's own mode. A job's `list` is armed by a new flag,
+  `PI_ROADMAP_LISTS`, never a new value of an existing one: an older worker refuses a whole edit holding `list`, and it
+  never sets the flag, so a newer runner under it offers no `list`. **No drive from a list**: drive's authority is per
+  project, earned on that project's shadow record and opted into by that project's trigger; a list spans projects
+  whose triggers, budgets and records differ, so an item in a list's Now starts only if it is also in its project's Now.
+  **No flow keeps a list**: a flow's update is judged against one project's facts and settings and mirrored to one
+  project's forge issue; a list has neither one forge nor one trigger to run a flow from, so it is edited by hand, by
+  agents, and by jobs and residents of its projects.
 ## Revision History
 
 | Date | Change |
@@ -24292,3 +24318,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-08 (#1294, moving on the board) | **`DES-ROADMAPS` AMENDED**: NEW "Moving on the board: SortableJS, a place named by a neighbour, applied at once": SortableJS 1.15.7 measured under the CSP and vendored as `/static/board.js` with `forceFallback`, the candidates rejected, the Move menu for a keyboard and a phone, a drop named by the item it stands above or below (never a count of what is drawn), the owner's decision of 7 Dec to apply a board move at once with the slot only for `overNow`, the board drawn again from its own panels, the Undo by place (`places`, all taken out first) and `lane: null`, and the Gantt's reorder within a lane with what was measured across lanes (drawn under its own heading). |
 | 2026-12-08 (#1294, adding and making on the board) | **`DES-ROADMAPS` AMENDED**: NEW "Adding on the board: an ask of the host that keeps the roadmap, the person's words transient": why an item the last read does not hold, and a new issue, are asked of the host that serves the roadmap trigger (Update now, a forge token in the console and a cross-host read rejected), the owner's decision that the worker's own forge identity opens an issue, the claim by one compare and set, a make never asked again after an answer that does not say it was refused, the new reference recorded before it is placed, the person's title and body kept in the ask only until it settles or expires (no per-field expiry on Valkey 8.1), the page's 5-second redraw while an ask waits, why a make previews and confirms, and Azure DevOps making nothing until its lab runs. **UNCHANGED, checked**: "Moving on the board" (adds take its preview, confirm, redraw and Undo), the roadmap's compare and set and its keys but `roadmap:<p>:asks`. |
 | 2026-12-08 (#1254, done reads to the window's edge) | **`DES-ROADMAPS` AMENDED**: "What waits for a person, and what was done" says why a pull request list in the order of last change is read until it leaves the window (a page can end on an old pull request changed today, and judging a page by whether all of it closed in the window lost the merges after it), why Azure's are asked by close time, and why the done reads share the open read's token and run under one deadline. **UNCHANGED, checked**: the rest of the bullet. |
+| 2026-12-08 (central lists, the backend half) | **`DES-ROADMAPS` AMENDED**: NEW "Central lists: declared in Valkey, the roadmap store's own namespace, no drive and no flow": why a list is declared in Valkey and not projects.json (the owner's decision), why only the console's read writes a dropped project, why the store is parameterised by its key namespace rather than copied, why a list's items are its projects' open items as their own planners take them, why `PI_ROADMAP_LISTS` is a flag of its own, and why no drive starts from a list and no flow keeps one. |

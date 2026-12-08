@@ -97,6 +97,15 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "roadmap-drive-stop": rule("unattended", "Anyone may stop every project's drive: it only stops starts.", "dispatch_roadmap_drive_stop"),
   "roadmap-drive-resume": rule("person", "Only a person resumes drive once it was stopped."),
   "roadmap-update-now": rule("person", "Updating a roadmap by hand starts a paid run that only a person starts; the cadence starts the rest."),
+  // Central lists: which projects a list spans, its goals and its Now limit are a person's, at the console. Its items'
+  // moves, pins and unpins are an operator's agent's too, as a project's roadmap's are; the fleet chat's tools for them
+  // come with the Lists tab, and until then an agent token reaches them through the console's action API.
+  "list-add": rule("person", "Which projects a central list spans, and its goals, are a person's to declare."),
+  "list-edit": rule("person", "A central list's projects, goals and Now limit are a person's to change."),
+  "list-delete": rule("person", "Deleting a central list takes its lanes, pins and log with it; a person decides that."),
+  "list-move": rule("unattended", "An operator's agent may move a central list's items, Now included, as a person does.", "dispatch_list_move"),
+  "list-pin": rule("unattended", "An operator's agent may pin a central list's item as a person does.", "dispatch_list_pin"),
+  "list-unpin": rule("unattended", "An operator's agent may take a pin off a central list's item as a person does.", "dispatch_list_unpin"),
   "merge-grant-on": rule("person", "Only a person turns a merge grant's shadow off, so the worker merges; no tool can."),
   "merge-grant-shadow": rule("person", "Only a person switches a merge grant's mode; the grant belongs to the reviewed file."),
   "secret-profile-add": rule("person", "Resolver declarations grant host execution."),

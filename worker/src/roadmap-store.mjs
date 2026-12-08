@@ -33,6 +33,21 @@
  * And the audit file, `PI_LOGS_DIR/roadmaps/YYYY-MM.jsonl`, written BEFORE the store changes: a write whose row cannot be
  * appended does not apply, as an allocation's (`makeAllocationAudit`).
  *
+ * A CENTRAL LIST (roadmap-lists.mjs, `INT-ROADMAP-STATE` "Central lists") is a roadmap that is no one project's, kept by
+ * this same store under a namespace of its own (`roadmapListKeys`, `makeRoadmapListStore`), per list id `<l>`:
+ *   - `roadmap-list:<l>`, `:id`, `:pins`, `:log`, `:placed` the record, its id, its pins, its log and who put each item
+ *                            of its Now there, in the shape and through the compare and set a project's are;
+ *   - `roadmap-list:<l>:config` its declaration, JSON `{ id, name, projects, goals?, nowLimit?, dropped? }`, written only
+ *                            by the console's list actions (never projects.json, whose writer rebuilds the file);
+ *   - `roadmap-list:<l>:edits:<hour>` how many edits jobs and residents made in that hour, kept two hours;
+ *   - `roadmap-list-lock:<l>` one write at a time, as `roadmap-lock:<p>`;
+ *   - `roadmap-lists`        the set of every declared list's id.
+ * A list id holds no colon (the project id's rule, `ROADMAP_LIST_ID_RE`), and every one of these keys starts with
+ * `roadmap-list:`, `roadmap-list-lock:` or is `roadmap-lists`, which no project's key does (`roadmap:`, `roadmap-lock:`,
+ * `roadmap-due`, `roadmap-daily`, `roadmap-drive:`), so no list's key is a project's or another list's. A list keeps no
+ * proposal, last outcome, item facts, view, asks or drive claims: no flow keeps a list and no drive starts from one.
+ * Its audit rows name `list` where a project's name `project`.
+ *
  * A write compares the id it read with the one stored, in one Lua script with the write itself: a roadmap that moved
  * since its writer read it is not overwritten (`stale`). Never stores issue text: a roadmap holds references, the flow's
  * one-line whys, its forecasts and, while an item waits for a person, its `waitsFor`.
@@ -97,11 +112,16 @@ export const ROADMAP_LOG_MAX = 50;
 export const ROADMAP_LOCK_MS = 10_000;
 
 export const roadmapKeys = (p) => ({ roadmap: `roadmap:${p}`, id: `roadmap:${p}:id`, proposal: `roadmap:${p}:proposal`, pins: `roadmap:${p}:pins`, last: `roadmap:${p}:last`, log: `roadmap:${p}:log`, items: `roadmap:${p}:items`, placed: `roadmap:${p}:placed`, view: `roadmap:${p}:view`, asks: `roadmap:${p}:asks`, claims: `roadmap:${p}:drive:claims`, lock: `roadmap-lock:${p}` });
+/** The set of every central list's id. */
+export const ROADMAP_LISTS_KEY = "roadmap-lists";
+/** A central list's keys (`l` a list id): a project's record, pins, log and placed hash under the list's own prefix, and no drive claims. */
+export const roadmapListKeys = (l) => ({ roadmap: `roadmap-list:${l}`, id: `roadmap-list:${l}:id`, pins: `roadmap-list:${l}:pins`, log: `roadmap-list:${l}:log`, placed: `roadmap-list:${l}:placed`, config: `roadmap-list:${l}:config`, edits: (hour) => `roadmap-list:${l}:edits:${hour}`, claims: null, lock: `roadmap-list-lock:${l}` });
 
 /**
  * KEYS: id, roadmap, log, placed, drive claims. ARGV: expected id ("" for none), new id, roadmap JSON, log row, log max,
  * then the placed hash's field and value pairs (`_v` first). An item the old placed hash held and the new one does not
- * left Now: drive's claim on it goes in the same script (roadmap-drive-start.mjs), so its next entry may start once.
+ * left Now: drive's claim on it goes in the same script (roadmap-drive-start.mjs), so its next entry may start once. A
+ * central list has no drive, so its write passes four keys and the claims step is skipped.
  */
 const CAS_SCRIPT = `
 local current = redis.call('GET', KEYS[1])
@@ -113,10 +133,12 @@ redis.call('LTRIM', KEYS[3], 0, tonumber(ARGV[5]) - 1)
 local old = redis.call('HKEYS', KEYS[4])
 redis.call('DEL', KEYS[4])
 redis.call('HSET', KEYS[4], unpack(ARGV, 6))
-local kept = {}
-for i = 6, #ARGV, 2 do kept[ARGV[i]] = true end
-for _, ref in ipairs(old) do
-  if ref ~= '_v' and not kept[ref] then redis.call('HDEL', KEYS[5], ref) end
+if KEYS[5] then
+  local kept = {}
+  for i = 6, #ARGV, 2 do kept[ARGV[i]] = true end
+  for _, ref in ipairs(old) do
+    if ref ~= '_v' and not kept[ref] then redis.call('HDEL', KEYS[5], ref) end
+  end
 end
 return 1`;
 
@@ -153,23 +175,25 @@ const parse = (text) => {
 /**
  * The store over one Valkey client (`get`, `set`, `eval`, `hgetall`, `hset`, `hdel`, `lrange`, `del`). `audit` is
  * `makeRoadmapAudit`'s; `host` names this worker in a lock's value. Every read answers null for nothing stored and
- * `{ corrupt: true }` for a value that does not decode; a write throws only on infrastructure.
+ * `{ corrupt: true }` for a value that does not decode; a write throws only on infrastructure. `keys` and `field` are its
+ * namespace: a project's (`roadmapKeys`, rows naming `project`), or a central list's (`makeRoadmapListStore`), whose
+ * store has the record, the pins, the log and the write alone.
  */
-export function makeRoadmapStore({ redis, audit, host = "worker", token = randomUUID, lockMs = ROADMAP_LOCK_MS, log = () => {} }) {
+export function makeRoadmapStore({ redis, audit, host = "worker", token = randomUUID, lockMs = ROADMAP_LOCK_MS, log = () => {}, keys = roadmapKeys, field = "project" }) {
 	async function takeLock(p) {
 		const mine = `${host}#${token()}`;
-		const got = await redis.set(roadmapKeys(p).lock, mine, "PX", lockMs, "NX");
+		const got = await redis.set(keys(p).lock, mine, "PX", lockMs, "NX");
 		return got === null || got === undefined ? null : mine;
 	}
 	async function releaseLock(p, mine) {
 		try {
-			await redis.eval(RELEASE_IF_MINE, 1, roadmapKeys(p).lock, mine);
+			await redis.eval(RELEASE_IF_MINE, 1, keys(p).lock, mine);
 		} catch (error) {
 			log("roadmap_lock_release_failed", { code: typeof error?.code === "string" ? error.code : "error" });
 		}
 	}
 	async function readCurrent(p) {
-		const [raw, hash] = await Promise.all([redis.get(roadmapKeys(p).roadmap), redis.hgetall(roadmapKeys(p).placed)]);
+		const [raw, hash] = await Promise.all([redis.get(keys(p).roadmap), redis.hgetall(keys(p).placed)]);
 		const record = parse(raw);
 		return record && !record.corrupt ? { ...record, placed: placedOfHash(hash) } : record;
 	}
@@ -177,17 +201,17 @@ export function makeRoadmapStore({ redis, audit, host = "worker", token = random
 		/** `{ id, roadmap, at, writer, placed }` (`placed` from its own hash, null where never kept), null, or `{ corrupt: true }`. */
 		current: readCurrent,
 		async proposal(p) {
-			return parse(await redis.get(roadmapKeys(p).proposal));
+			return parse(await redis.get(keys(p).proposal));
 		},
 		async last(p) {
-			return parse(await redis.get(roadmapKeys(p).last));
+			return parse(await redis.get(keys(p).last));
 		},
 		/** `{ ref: lane }`. */
 		async pins(p) {
-			return (await redis.hgetall(roadmapKeys(p).pins)) ?? {};
+			return (await redis.hgetall(keys(p).pins)) ?? {};
 		},
 		async log(p, count = ROADMAP_LOG_MAX) {
-			return ((await redis.lrange(roadmapKeys(p).log, 0, count - 1)) ?? []).map(parse).filter((row) => row && !row.corrupt);
+			return ((await redis.lrange(keys(p).log, 0, count - 1)) ?? []).map(parse).filter((row) => row && !row.corrupt);
 		},
 		/**
 		 * Write `roadmap` for project `p` over the one whose id was `expectedId` (null for none): `{ outcome: "applied", id }`,
@@ -204,14 +228,16 @@ export function makeRoadmapStore({ redis, audit, host = "worker", token = random
 				const at = new Date(now).toISOString();
 				const previous = await readCurrent(p);
 				const placed = placedAfter(previous && previous.id === (expectedId ?? null) ? previous : null, roadmap, writer?.kind, touched);
-				const full = { at, project: p, id, from: expectedId ?? null, writer, ...row };
+				const full = { at, [field]: p, id, from: expectedId ?? null, writer, ...row };
 				audit.append(full);
 				const pairs = ["_v", "1", ...Object.entries(placed).flat()];
-				const won = Number(await redis.eval(CAS_SCRIPT, 5, roadmapKeys(p).id, roadmapKeys(p).roadmap, roadmapKeys(p).log, roadmapKeys(p).placed, roadmapKeys(p).claims, expectedId ?? "", id, JSON.stringify({ id, roadmap, at, writer }), JSON.stringify(full), String(ROADMAP_LOG_MAX), ...pairs)) === 1;
+				const k = keys(p);
+				const casKeys = [k.id, k.roadmap, k.log, k.placed, ...(typeof k.claims === "string" ? [k.claims] : [])];
+				const won = Number(await redis.eval(CAS_SCRIPT, casKeys.length, ...casKeys, expectedId ?? "", id, JSON.stringify({ id, roadmap, at, writer }), JSON.stringify(full), String(ROADMAP_LOG_MAX), ...pairs)) === 1;
 				if (won) return { outcome: "applied", id };
 				// The row above said what was about to apply; this one says it did not, as an allocation's `apply-failed`.
 				try {
-					audit.append({ at, project: p, id, from: expectedId ?? null, writer, outcome: "apply-failed", reason: "stale" });
+					audit.append({ at, [field]: p, id, from: expectedId ?? null, writer, outcome: "apply-failed", reason: "stale" });
 				} catch (error) {
 					log("roadmap_audit_unwritten", { code: typeof error?.code === "string" ? error.code : "error" });
 				}
@@ -234,12 +260,12 @@ export function makeRoadmapStore({ redis, audit, host = "worker", token = random
 			const mine = await takeLock(p);
 			if (mine === null) return { outcome: "busy" };
 			try {
-				const held = parse(await redis.get(roadmapKeys(p).proposal));
+				const held = parse(await redis.get(keys(p).proposal));
 				const next = change(held);
 				if (next === held) return { outcome: "unchanged", proposal: held };
-				if (row) audit.append({ at: new Date(now).toISOString(), project: p, ...row });
-				if (next === null || next === undefined) await redis.del(roadmapKeys(p).proposal);
-				else await redis.set(roadmapKeys(p).proposal, JSON.stringify(next));
+				if (row) audit.append({ at: new Date(now).toISOString(), [field]: p, ...row });
+				if (next === null || next === undefined) await redis.del(keys(p).proposal);
+				else await redis.set(keys(p).proposal, JSON.stringify(next));
 				return { outcome: "applied", proposal: next ?? null };
 			} finally {
 				await releaseLock(p, mine);
@@ -251,39 +277,48 @@ export function makeRoadmapStore({ redis, audit, host = "worker", token = random
 		},
 		/** The Roadmap tab's default view: `lanes` or `timeline`. */
 		async view(p) {
-			return (await redis.get(roadmapKeys(p).view)) === "timeline" ? "timeline" : "lanes";
+			return (await redis.get(keys(p).view)) === "timeline" ? "timeline" : "lanes";
 		},
 		/** Set the default view, its audit row first. */
 		async setView(p, view, { by, role = "person", now = Date.now() } = {}) {
 			if (view !== "lanes" && view !== "timeline") throw Object.assign(new Error("no such view"), { code: "invalid" });
-			audit.append({ at: new Date(now).toISOString(), project: p, outcome: "view", view, writer: { kind: role, by } });
-			await redis.set(roadmapKeys(p).view, view);
+			audit.append({ at: new Date(now).toISOString(), [field]: p, outcome: "view", view, writer: { kind: role, by } });
+			await redis.set(keys(p).view, view);
 		},
 		/** The facts of the last read (`roadmapFactsOf`), null, or `{ corrupt: true }`. */
 		async items(p) {
-			return parse(await redis.get(roadmapKeys(p).items));
+			return parse(await redis.get(keys(p).items));
 		},
 		async setItems(p, facts) {
-			await redis.set(roadmapKeys(p).items, JSON.stringify(facts));
+			await redis.set(keys(p).items, JSON.stringify(facts));
 		},
 		/** Clear the proposal under the lock: `{ outcome: "applied" | "unchanged" | "busy" }`. */
 		async clearProposal(p) {
 			return this.editProposal(p, () => null);
 		},
 		async setLast(p, last) {
-			await redis.set(roadmapKeys(p).last, JSON.stringify(last));
+			await redis.set(keys(p).last, JSON.stringify(last));
 		},
 		/**
 		 * Pin `ref` to `lane`, or take its pin off. `by`, when given, is the person, and the change is appended to the audit
 		 * file first: a pin that cannot be recorded is not set.
 		 */
 		async pin(p, ref, lane, { by = null, role = "person", now = Date.now() } = {}) {
-			if (by !== null) audit.append({ at: new Date(now).toISOString(), project: p, outcome: "pinned", ref, lane, writer: { kind: role, by } });
-			await redis.hset(roadmapKeys(p).pins, ref, lane);
+			if (by !== null) audit.append({ at: new Date(now).toISOString(), [field]: p, outcome: "pinned", ref, lane, writer: { kind: role, by } });
+			await redis.hset(keys(p).pins, ref, lane);
 		},
 		async unpin(p, ref, { by = null, role = "person", now = Date.now() } = {}) {
-			if (by !== null) audit.append({ at: new Date(now).toISOString(), project: p, outcome: "unpinned", ref, writer: { kind: role, by } });
-			await redis.hdel(roadmapKeys(p).pins, ref);
+			if (by !== null) audit.append({ at: new Date(now).toISOString(), [field]: p, outcome: "unpinned", ref, writer: { kind: role, by } });
+			await redis.hdel(keys(p).pins, ref);
 		},
 	};
+}
+
+/**
+ * A central list's store: `makeRoadmapStore` over `roadmapListKeys`, its audit rows naming `list`. Its `current`, `pins`,
+ * `log`, `write`, `pin`, `unpin` and `record` are a project's; a list keeps nothing else here (its declaration is
+ * roadmap-lists.mjs's).
+ */
+export function makeRoadmapListStore(options) {
+	return makeRoadmapStore({ ...options, keys: roadmapListKeys, field: "list" });
 }

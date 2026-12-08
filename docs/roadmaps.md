@@ -369,6 +369,44 @@ The flow may keep a copy of the roadmap in one pinned issue on the forge, writte
 update what became of it (`mirror`). pi-dispatch keeps that in the project's last outcome and shows a failure on the
 tab; it never reads the issue back, so a hand edit there changes nothing. The issue is never an item of the roadmap.
 
+## Central lists
+
+A central list is a roadmap that is no one project's: "Launch" across the web, api and billing projects. It has the
+four lanes, Now, Next, Later and Not planned, and its items are the open items of the projects it names, as each
+project's own last read holds them, so a list reads no forge of its own. The console's Lists tab, the list rows on the
+Projects section's Timeline and the fleet chat's list tools are coming; until then a list is declared and changed
+through the console's actions (`/api/act/list-add/...`, [console.md](console.md#actions)), and jobs and residents edit
+it as below.
+
+- **Declared by a person.** `list-add` takes an id (lowercase letters, digits and dashes, as a project id), a name, 1 to
+  10 projects that `projects.json` names, and optional goals (up to 600 characters) and Now limit (1 to 20; none when
+  left out). `list-edit` changes any of them (an empty goals or Now limit takes it off), and `list-delete` deletes the
+  list with its lanes, pins and log. Each is previewed, confirmed and audited, a person's alone. A list is kept in
+  Valkey, never in `projects.json`, so editing projects never touches it.
+- **A project that goes.** When a project is deleted from `projects.json`, each list that names it leaves it out from
+  then on. The console stores the drop, with a note of which project went and when, the next time it confirms a move or
+  a pin on that list (a preview writes nothing), and shows the note until you next edit the list.
+- **Edited by people and agents.** `list-move` moves an item, or several, to a lane and a place in it, with an Undo
+  that puts each back where it was; `list-pin` and `list-unpin` pin an item where it is or take its pin off. An
+  operator's agent may do the same at once, as on a project's roadmap.
+- **Edited by jobs and residents of its projects.** A job of a project a list names finds the list in
+  `/job/roadmap-lanes.json` under `lists`, and `roadmap_move` and `roadmap_pin` take `list`, the list's id
+  (`{"item": "#12", "lane": "now", "list": "launch"}`). A resident adds `"list"` to a move or a pin in
+  `/pages/roadmap.json`, and its `/inbox/roadmap.json` lists its lists. Being of a listed project is enough, whatever
+  that project's own roadmap mode.
+- **The same rules as a project's roadmap.** Only an open item of one of its projects moves or is pinned; a pinned item
+  stays until its pin comes off; Now holds no more than the list's limit; a job or a file moves at most 3 items of a
+  list at once, and a list takes at most 30 changes an hour from jobs and residents. A job or resident of a project the
+  list does not name is refused (`not-listed`), and so is a list that does not exist (`no-list`).
+- **No drive from a list.** Drive stays per project, with that project's trigger and shadow record: an item in a list's
+  Now is started only if it is also in its project's Now.
+- **No flow keeps a list.** The roadmap flow keeps projects only; a list is kept by hand, by agents, and by jobs and
+  residents.
+
+A list is kept in Valkey under `roadmap-list:<id>`, its declaration at `roadmap-list:<id>:config` and every list's id
+in `roadmap-lists`; every change to it is in the same audit files as a project's roadmap, naming the list
+([backup.md](backup.md)).
+
 ## Where it is kept
 
 The roadmap (with who put each item of Now there, and what its items wait for), the last proposal, the pins, the last

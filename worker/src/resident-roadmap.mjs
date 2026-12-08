@@ -6,16 +6,19 @@
  * or its agent does with the tools it has; there is no console login behind it.
  *
  * THE FILE: `{ "version": 1, "moves": [op] }`, at most `ROADMAP_EDIT_MOVES_MAX` operations and
- * `RESIDENT_ROADMAP_MAX_BYTES` in all, each op a move `{ "item", "lane", "position"?, "why"? }` (lane now, next, later or
- * notPlanned, `why` a drop's one-line reason), a pin `{ "item", "pin": true | false }` or drive's switch
- * `{ "drive": "on" | "off" }`, each item an open item's full reference as the roadmap spells it. The worker reads it on each pages pass (within a minute), behind the lease, and applies it through the
+ * `RESIDENT_ROADMAP_MAX_BYTES` in all, each op a move `{ "item", "lane", "position"?, "why"?, "list"? }` (lane now, next,
+ * later or notPlanned, `why` a drop's one-line reason), a pin `{ "item", "pin": true | false, "list"? }` or drive's switch
+ * `{ "drive": "on" | "off" }`, each item an open item's full reference as the roadmap spells it. `list`, a central list's
+ * id (roadmap-lists.mjs), makes a move or a pin that list's: a list that names the resident's project, judged against
+ * the list's own roadmap (roadmap-edit.mjs `makeRoadmapListEdits`). A worker of an earlier release refuses the whole file. The worker reads it on each pages pass (within a minute), behind the lease, and applies it through the
  * one applier jobs use (roadmap-edit.mjs, its writer `{ kind: "resident", name }`) each time its content changes: the
  * same file read again asks nothing, on this worker or another after a restart or a lease move (the last settled ask's
  * digest is kept in Valkey, `resident:roadmap:<name>`). Removing the file forgets it; an ask the hour's bound or the
  * mode turned away (`limited`, `advise`, `off`) is asked again on the next pass.
  *
  * THE ANSWER: `{ "version": 1, "at", "project", "lanes": { now, next, later }, "pins", "nowLimit", "movesPerUpdate",
- * "outcome"?, "results"? }`, `outcome` and `results` the last ask's (roadmap-edit.mjs's closed words), or `{ "version": 1,
+ * "lists"?, "outcome"?, "results"? }`, `lists` where each central list of the project stands, `outcome` and `results` the
+ * last ask's (roadmap-edit.mjs's closed words, a list's results naming it), or `{ "version": 1,
  * "at", "refused": <why> }` for a file that is not one. Written whole by a rename, and only when it says something new.
  * Never throws: a pass that fails is logged with a closed code.
  */
@@ -29,7 +32,7 @@ export const RESIDENT_ROADMAP_FILE = "roadmap.json";
 export const RESIDENT_ROADMAP_MAX_BYTES = 4096;
 export const RESIDENT_ROADMAP_VERSION = 1;
 /** What the inbox says of a file that is not one. */
-export const RESIDENT_ROADMAP_REFUSED = `roadmap.json must be {"version": 1, "moves": [up to ${ROADMAP_EDIT_MOVES_MAX} of {"item", "lane", "position"?, "why"?}, {"item", "pin"} or {"drive"}]} of at most ${RESIDENT_ROADMAP_MAX_BYTES} bytes; nothing was changed`;
+export const RESIDENT_ROADMAP_REFUSED = `roadmap.json must be {"version": 1, "moves": [up to ${ROADMAP_EDIT_MOVES_MAX} of {"item", "lane", "position"?, "why"?, "list"?}, {"item", "pin", "list"?} or {"drive"}]} of at most ${RESIDENT_ROADMAP_MAX_BYTES} bytes; nothing was changed`;
 
 const codeOf = (error) => (typeof error?.code === "string" && /^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(error.code) ? error.code : "error");
 
@@ -88,8 +91,8 @@ export const RESIDENT_ROADMAP_SETTLED = Object.freeze(["applied", "unchanged", "
 
 /**
  * The sync the supervisor asks on each pages pass, for an entry with a project: `sync({ name, project, file, inbox, held })`,
- * `file` the reader's answer. `applyRoadmapEdit` roadmap-edit.mjs's applier, `readLanes(project)` where the roadmap stands
- * (`roadmapLanesOf`, null where its roadmap takes no edits), `redis` where the last settled ask is kept (`get`, `set`,
+ * `file` the reader's answer. `applyRoadmapEdit` roadmap-edit.mjs's applier (`makeEditsWithLists`, a list's moves
+ * among them), `readLanes(project)` where the roadmap stands (`roadmapLanesOf`, with its lists; null where neither takes edits), `redis` where the last settled ask is kept (`get`, `set`,
  * `del`). An ask is applied once per content: the digest of the last settled one is kept in Valkey, read when this worker
  * has not read it yet, and removed when the file goes, so the same content written again later asks again. Answers what
  * it did. Never throws.
