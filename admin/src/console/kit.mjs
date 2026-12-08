@@ -306,9 +306,12 @@ export function outcomeBadge(outcome, reason = null) {
   return badge(w.status, word);
 }
 
-/** A chip: a short fact on a pill, neutral or in a status's tone, with an optional icon. */
-export function chip(text, { status = null, icon: glyph = null } = {}) {
-  return html`<span class="${classes("chip", toneOrNull(status, "chip"))}">${glyph === null ? null : icon(glyph)}${text}</span>`;
+/**
+ * A chip: a short fact on a pill, neutral or in a status's tone, with an optional icon. `title` is what the chip says
+ * whole where it says it short (a roadmap's references, issue #1291).
+ */
+export function chip(text, { status = null, icon: glyph = null, title = null } = {}) {
+  return html`<span class="${classes("chip", toneOrNull(status, "chip"))}"${given(title) ? html` title="${title}"` : null}>${glyph === null ? null : icon(glyph)}${text}</span>`;
 }
 
 /**

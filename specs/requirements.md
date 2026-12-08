@@ -11338,7 +11338,9 @@ since every value in it is the console's and the person's.
   as arrows; and every project's roadmap is on one timeline. LANDED (what waits for a person and what was done,
   AMENDED 2026-12-07, the owner's question of that day, "why can't I see what is parked and what is already done in the
   gantt timeline?"): an item a resident's open question names is parked, for an operator; the flow's update may say what
-  an item waits for; and what the project closed in the last 14 days is on the Timeline and the lanes.
+  an item waits for; and what the project closed in the last 14 days is on the Timeline and the lanes. LANDED (the
+  tab's look, AMENDED 2026-12-08, issues #1289 and #1291): each mark in the tone the design cards give it, a legend
+  under the Gantt, short references, the board across the page's width and an item's Move folded.
   LANDED (drive's real starts, AMENDED 2026-12-07, with `CONST-TRIGGER-AUTHOR-GATE`'s roadmap drive exception): a
   person switches them on once the shadow record meets its bar, and drive starts the drive trigger's job for the item
   it would start, every check held again before each start. The rest
@@ -11399,8 +11401,8 @@ since every value in it is the console's and the person's.
   whom for and why are an operator's to read, "a person" a viewer's. The Timeline holds a Done (14 days) group at the
   bottom, and the lanes a folded Done: each item of the project closed in the 14 days before now, at most 50, the most
   recently closed first, a finished bar from where the roadmap first held it (else when it was opened, at most 28 days
-  back) to its close, muted with a done mark, a not-planned close told apart from a completed one and a merged pull
-  request done; gone 14 days after it closed. The closed items come from one bounded page of each forge list a read,
+  back) to its close, with a done mark (solid in the ok tone since 2026-12-08, #1289; muted before), a not-planned close
+  told apart from a completed one and a merged pull request done; gone 14 days after it closed. The closed items come from one bounded page of each forge list a read,
   never an item at a time, and never reach the roadmap's job or count against its 200 open items.
 - **Acceptance (agents edit)**: an agent token or the fleet chat moves an item (Now included), pins or unpins it, and
   applies or keeps as is what waits, each applied at once and judged as a person's change is, recorded with the agent
@@ -11440,9 +11442,28 @@ since every value in it is the console's and the person's.
   ten); drive starts nothing.
 - **Acceptance (the timeline)**: the Roadmap tab's Timeline view (`?view=timeline`) draws each forecast on Now, Next and
   Later with what it waits on (the flow's dependencies and the forge's blocked-by) and today marked, under the
-  console's CSP and with the console's own timeline library, never a CDN; its seed holds references, lanes and dates
-  alone, so it is the same for every role; the same facts are a table that is always drawn, the view on a phone and
-  when the script does not load; an item with no forecast is listed in the table.
+  console's CSP and with the console's own timeline library, never a CDN; its seed holds references (each with its
+  short label, AMENDED 2026-12-08), lanes and dates, and for a viewer neither whom an item waits for nor who pinned it in a person's words (`parkedWho`, `pinnedWho`, the reasons); the same facts are a table
+  that is always drawn, the view on a phone and when the script does not load; an item with no forecast is listed in
+  the table.
+- **Acceptance (the tab's look, AMENDED 2026-12-08, issues #1289 and #1291)**: each mark is drawn in the tone the
+  RoadmapPage and RoadmapGantt cards give it, with its glyph and its words, so the colour is never the only sign, alike
+  on the lanes, the Gantt, a project's Overview and the fleet's timeline: blocked in the attention tone with the chain
+  (never the failed tone, which says a run failed), an open pull request that closes an item and an item closed on the
+  forge in the ok tone (the pull request named, with its glyph), a pin in the idle tone with the flag ("pinned by you"
+  for an operator, "by a person" for a viewer); the Gantt draws a done bar, and an item a lane holds closed on the forge,
+  solid in the ok tone with its note in the ok ink, and a legend under the chart names each mark it draws. The new
+  pairs (the ok ink on the ok tint, the attention ink on the attention tint) pass the console's contrast checks in both
+  themes. A reference is shown short where the project's members leave no doubt, by one rule the server applies and
+  hands the chart in its seed: without the forge when every member is on one forge, without the owner when every
+  member has one owner, and whole for a reference of no member; the whole reference stays in its title, in every form
+  and in every table a viewer or a phone gets, and the repository filter's pills shorten the same way. On a desktop
+  the lanes, or the Timeline, take the page's whole width, Now, Next and Later side by side in equal columns, with
+  Waiting for you, Drive, Goals and Settings in a grid under them; on a phone, one column. A reference wraps inside its
+  lane and its dependency list, and at 1060 and 1280 px no reference in the lanes, no chip or control, and no Gantt row
+  label is cut off or covered (the width check, with a reference of 31 characters of owner and name). Each item reads
+  first: its Move and Pin fold behind a small Move at the end of its first line, opening to one row; a viewer, and an
+  operator on a console that takes no changes, get no controls. The console alone changes: nothing stored, no worker.
 - **Constitution**: `CONST-ISSUE-TEXT-IS-DATA` UNCHANGED, checked: the host hands the flow references and links, the
   flow reads issue text with its own token as data, and nothing the flow writes is shown as a fact beyond its own
   bounded one-line reasons. `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked: every refusal of a roadmap job is at
@@ -11453,6 +11474,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-08 (#1289, #1291, the tab's look) | **`REQ-ROADMAPS` AMENDED**: Status and NEW "Acceptance (the tab's look)": each mark in the cards' tone with its glyph and words on the lanes, the Gantt, a project's Overview and the fleet's timeline (blocked attention, an open pull request and closed on the forge ok, a pin idle), done bars solid in the ok tone and a legend under the Gantt, short references by one server rule (whole in titles, forms and tables), the board across the page's width with the cards under it, references that wrap, and Move folded per item. "Acceptance (what waits for a person and what was done)" CORRECTED where it said a done bar is muted; "Acceptance (the timeline)" AMENDED: its seed carries each reference's short label. Console only. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (a viewer still reads references, lanes, pins and facts; the labels are references; no style attribute or injected style, the legend is server-drawn classes). |
 | 2026-12-08 (#1254, residents and jobs count) | **`REQ-ROADMAPS` AMENDED**: Status and NEW "Acceptance (residents and jobs count)": the owner's decisions of 8 Dec (on PR #1280): a job's and a resident's item in Now counts for drive, they drop (with a one-line reason) and restore, pin and unpin, and switch drive's real starts on at its bar or off; `roadmap-drive-on` is any operator's or agent's at the bar. "Acceptance (edits by jobs and residents)" CORRECTED where it said a dropped item stays dropped and drive starts only a person's. |
 | 2026-12-08 (#1254, what holds an item, and the Gantt) | **`REQ-ROADMAPS` AMENDED**: Status and NEW "Acceptance (what holds an item, and the Gantt)": each item's state (being worked, parked on a question or an approval, held) and dependencies on the lanes and a project's Overview; every item a bar on the Timeline, forecast or estimated, with arrows; and the fleet's timeline, `/projects/timeline`. |
 | 2026-12-08 (#1254, agents edit) | **`REQ-ROADMAPS` AMENDED**: Status and NEW "Acceptance (agents edit)": the owner's decision of 8 Dec, an operator's agent edits a roadmap as a person does, Now included, and what it puts in Now counts for drive; the move, pin, unpin, apply and dismiss actions are `unattended`, with fleet chat tools for each. |

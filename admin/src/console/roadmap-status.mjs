@@ -78,6 +78,34 @@ export function refOfItem(item, members = []) {
   return refOfTarget(m[1], `${path}#${m[3]}`);
 }
 
+/** A reference or a member's label, in parts: the forge, the path, and the item's mark and number (none on a label). */
+const REF_PARTS_RE = /^(github|gitlab|forgejo|azure):([A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*)([#!][1-9][0-9]{0,9})?$/;
+
+/**
+ * Issue #1291: a reference as short as the project's repositories let it be read without doubt, the one rule the
+ * Roadmap tab, a project's Overview, Home and both Timelines draw by (the chart's labels come in its seed, never made in
+ * the browser, which does not know the members): no forge when every member of the project is on one forge, no owner
+ * (the path's first part) when every member has one owner, so `github:acme/web#12` is `web#12` for a project of one
+ * repository. `members` the project's member labels; a member's own label (`github:acme/web`) shortens the same way,
+ * for the repository filter. Only a reference of one of the members is shortened (an Azure work item is its project's,
+ * `azure:proj#77`, the project of the members `azure:proj/<repo>`): any other keeps its forge and owner, so a short one
+ * is never read as another repository's. For the same reason an owner is dropped with the forge kept (members on two
+ * forges) only where one part of the path is left: `gitlab:acme/team/app!3` without its owner would read as the
+ * repository `team/app`. The whole reference stays in a `title`, in every form and in every table a viewer or a phone
+ * gets.
+ */
+export function shortRefOf(ref, members = []) {
+  const m = REF_PARTS_RE.exec(typeof ref === "string" ? ref : "");
+  if (!m) return typeof ref === "string" ? ref : "";
+  const own = (Array.isArray(members) ? members : []).map((label) => REF_PARTS_RE.exec(typeof label === "string" ? label : "")).filter((p) => p !== null && p[3] === undefined).map((p) => ({ forge: p[1], path: p[2], owner: p[2].split("/")[0] }));
+  const workItem = m[1] === "azure" && m[3]?.startsWith("#") && !m[2].includes("/");
+  if (!own.some((p) => p.forge === m[1] && (p.path === m[2] || (workItem && p.owner === m[2])))) return ref;
+  const oneForge = new Set(own.map((p) => p.forge)).size === 1;
+  const parts = m[2].split("/");
+  const dropOwner = new Set(own.map((p) => p.owner)).size === 1 && parts.length > 1 && (oneForge || parts.length === 2);
+  return `${oneForge ? "" : `${m[1]}:`}${dropOwner ? parts.slice(1).join("/") : m[2]}${m[3] ?? ""}`;
+}
+
 /**
  * Each item's state now, as `Map<ref, { running, parked, held }>`: `running` the jobs queued or running for it
  * (`{ jobId }`), `parked` its runs waiting for a person (`{ by: "question" | "approval", action?, jobId, since }`,

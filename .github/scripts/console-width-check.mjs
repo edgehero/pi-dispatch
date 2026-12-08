@@ -148,6 +148,7 @@ import { checkTriggersBrowser } from "./console-triggers-browser.mjs";
 import { checkConfigBrowser } from "./console-config-browser.mjs";
 import { checkSpendBrowser } from "./console-spend-browser.mjs";
 import { checkZeroTouchBrowser } from "./console-zero-touch-browser.mjs";
+import { checkRoadmapBrowser } from "./console-roadmap-browser.mjs";
 import { checkTimelineBrowser } from "./console-timeline-browser.mjs";
 import { frozenDateSource, openChrome } from "../../launch/chrome-pipe.mjs";
 import { TIMELINE_SCRIPT, TIMELINE_CSS } from "../../admin/src/console/timeline-assets.generated.mjs";
@@ -2242,6 +2243,8 @@ export async function checkPageLane({ chrome, docs, shellDocs: sweep = [], contr
 		await extra("config", "trigger-add", checkConfigBrowser);
 		await extra("triggers", "triggers", checkTriggersBrowser);
 		await extra("zero-touch", "zero-touch", checkZeroTouchBrowser);
+		// Issues #1289 and #1291: the Roadmap tab's references, chart labels and board at desktop widths.
+		await extra("roadmap", "project-roadmap", checkRoadmapBrowser);
 		timing.end();
 		log(timing.line());
 		for (const u of unwatched) {

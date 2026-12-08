@@ -23344,6 +23344,22 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   Gantt (MIT, 64 KB, dependency arrows) would have needed three `style` attributes patched and a second bundle;
   vis-timeline's standalone build injects a `<style>` element. vis-timeline draws no arrows, so what an item waits on
   is named on its bar and in the table. The seed carries no reason or text, so one drawing serves every role.
+- **The tab's look follows the cards, one rule for a short reference (AMENDED 2026-12-08, issues #1289 and #1291).**
+  Blocked takes the attention tone with the chain, not the failed tone: red says a run failed everywhere else in the
+  console, and a blocked item has failed at nothing. With blocked yellow, a pin goes grey with its flag, as the cards
+  draw it, so yellow says blocked alone; an open pull request that closes an item and an item closed on the forge take
+  the ok tone, and the Gantt's done bars are solid in it rather than faded, with a legend under the chart. Every mark
+  keeps its glyph and its words, so a tone is never the only sign, and the viewer's and phone's table keeps its words.
+  A reference is drawn short by one rule (`shortRefOf`): no forge when the project's members share one, no owner when
+  they share one, a reference of no member whole, and an owner dropped with the forge kept only where one part of the
+  path is left (a GitLab subgroup path would otherwise read as another repository). The rule runs on the server, which
+  knows the members, and the chart's labels arrive in its seed. Rejected: the chart's own rule, which dropped every
+  forge and owner (`web#15`) and so drew two repositories of the same name alike, and which a server change could not
+  reach; and the card's `acme/api#131`, which keeps an owner every item shares. The whole reference stays in a title,
+  in forms and in tables, where a person copies it. The board takes the page's width, as the RoadmapGantt card lays it
+  out, because a side column of 470 px left three lanes about 200 px each at 1280; Now, Next and Later share the row in
+  equal columns, since a grid of as many 220 px tracks as fit left a track empty beside them. An item's Move and Pin
+  fold into a disclosure, a `<details>` that needs no script, so a lane shows items rather than controls.
 - **Update now is Fire now, a person's.** It plans the roadmap trigger through Fire now's own planner with
   `allowRoadmap`, which only its ticket carries, so the confirm checks it again as a roadmap's and Fire now's own ticket
   never fires a roadmap trigger.
@@ -24167,3 +24183,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-07 (#1254, drive's real starts) | **`DES-ROADMAPS` AMENDED**: "Drive's real starts build the label job, not a label": why the worker builds the label job from the live trigger and a fresh read, queued through `enqueueForgeJob` and held equal to the receiver's, every check again, the claim and audit row first, and the pickup's second ask. |
 | 2026-12-07 (#1254, what waits for a person and what was done) | **`DES-ROADMAPS` AMENDED**: "What waits for a person, and what was done": why the flow says what an item waits for (most waits on the owner have no console question) rather than the worker inferring it, why a wait is cleared when an update leaves it out while a forecast persists, why a resident's item stays an operator's, why a waiting item takes no Now slot, and why what was done is read from each forge's closed lists rather than inferred from an item leaving the open read or read item by item. **UNCHANGED, checked**: "What holds an item, from what the console already reads" (a run's parked, held and running states are read as before), the roadmap's compare and set and its keys. |
 | 2026-12-08 (#1285) | **`DES-ROADMAPS` AMENDED** (the fleet's timeline) and **`DES-OPERATOR-CONSOLE` AMENDED** (one table of addresses): a project's Overview also answers at `/projects/:id/overview` (`PROJECT_HOME_ALIAS`), written by `hrefOf` for an id in `RESERVED_PROJECT_IDS`, each of a page's patterns its own route; doctor warns about a project of such an id. |
+| 2026-12-08 (#1289, #1291, the tab's look) | **`DES-ROADMAPS` AMENDED**: NEW "The tab's look follows the cards, one rule for a short reference": why blocked is the attention tone and a pin the idle one, done bars solid in the ok tone with a legend, the short reference made by the server and handed to the chart in its seed (the chart's own rule rejected, and the card's owner-keeping form), the board across the page's width with equal lanes, and Move folded in a `<details>`. **UNCHANGED, checked**: "The timeline is the console's own timeline library" (the same bundle and mount; its seed still holds no reason for a viewer), `DES-OPERATOR-CONSOLE`'s visual system (no token or icon changes: the pr, chain, flag and done glyphs were in the sprite; the timeline bundle is rebuilt, since the chart takes its labels from the seed). |

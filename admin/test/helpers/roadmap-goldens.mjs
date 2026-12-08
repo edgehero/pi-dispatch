@@ -11,9 +11,9 @@ const ROADMAP = { version: 1, project: "web", lanes: { now: [R(12)], next: [R(15
 const FACTS = { at: "2026-10-08T14:00:00.000Z", cut: false, repos: [{ member: "github:acme/web", state: "read" }], items: [12, 15, 9, 21, 4].map((n) => ({ ref: R(n), member: "github:acme/web", kind: "issue", draft: false, updatedAt: NOW - 3_600_000, blockedBy: [], blocks: [], parent: null, children: [], closes: [] })) };
 const ID = "3f9a0c1d2e4b5a67";
 
-function snapshot(mode, extra = {}) {
+function snapshot(mode, extra = {}, members = ["github:acme/web"]) {
   return {
-    projects: { projects: [{ id: "web", members: ["github:acme/web"], roadmap: { mode, goals: "Stable exports for the billing launch on 15 Jan.", hour: 6, nowLimit: 2, movesPerUpdate: 3, alone: ["reorder", "next-later", "add-later"] } }] },
+    projects: { projects: [{ id: "web", members, roadmap: { mode, goals: "Stable exports for the billing launch on 15 Jan.", hour: 6, nowLimit: 2, movesPerUpdate: 3, alone: ["reorder", "next-later", "add-later"] } }] },
     triggers: { triggers: [{ index: 3, id: "roadmap-web", type: "cron", roadmap: "web" }] },
     parked: [],
     ...extra,
@@ -22,12 +22,12 @@ function snapshot(mode, extra = {}) {
 
 const kept = (extra = {}) => ({ current: { id: ID, at: "2026-10-08T14:00:00.000Z", roadmap: ROADMAP }, proposal: null, pins: { [R(9)]: "next" }, last: { at: "2026-10-08T14:00:00.000Z", outcome: "applied", reason: null, keptAt: "2026-10-08T14:00:00.000Z" }, log: [{ at: "2026-10-08T14:00:00.000Z", outcome: "applied", applied: 1, clamped: 0, requests: 0, changes: [{ ref: R(21), from: "next", to: "later", kind: "next-later", outcome: "applied" }], writer: { kind: "roadmap-job", jobId: "manual:roadmap-web:1759932000000" } }], facts: FACTS, ...extra });
 
-async function draw({ mode = "keep", roadmap, role = "operator", readOnly = false, query = "id=web", live = {}, residentItems = null }) {
+async function draw({ mode = "keep", roadmap, role = "operator", readOnly = false, query = "id=web", live = {}, residentItems = null, members = undefined }) {
   const parsed = parsePageQuery("project-roadmap", new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
   // Which item a resident's question names is read for an operator's load alone (`residentItems`), as the loader does.
   const items = role === "operator" && residentItems !== null ? { residentItems } : {};
-  const result = await renderPage("project-roadmap", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { snapshot: snapshot(mode, live), roadmap, now: NOW, ...items }, readOnly, theme: null, maxStreams: 4 });
+  const result = await renderPage("project-roadmap", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { snapshot: snapshot(mode, live, members), roadmap, now: NOW, ...items }, readOnly, theme: null, maxStreams: 4 });
   assert.equal(result.status, 200);
   return String(result.html);
 }
@@ -44,24 +44,31 @@ const WORKING = {
   held: { rows: [{ jobId: "gh-8a9b", target: "acme/web#21", after: NOW + 2 * DAY }] },
 };
 const RESIDENT_ITEMS = { items: { [QID]: R(30) } };
+// Issue #1291: a second repository whose owner and name are 31 characters, so the lanes, the dependency lists and the
+// chart's row labels hold a long reference: the project's members share a forge and no owner, so its references drop the
+// forge alone (`acme/web#12`, `northwind-platform/checkout-api#1589`).
+const LONG_MEMBER = "github:northwind-platform/checkout-api";
+const LONG = `${LONG_MEMBER}#1589`;
+const MEMBERS = ["github:acme/web", LONG_MEMBER];
 const DONE = [
   { ref: R(26), member: "github:acme/web", kind: "issue", createdAt: NOW - 30 * DAY, closedAt: NOW - 2 * DAY, reason: "completed", entered: NOW - 8 * DAY },
   { ref: R(27), member: "github:acme/web", kind: "pr", createdAt: NOW - 4 * DAY, closedAt: NOW - DAY, reason: "merged", entered: null },
   { ref: R(28), member: "github:acme/web", kind: "issue", createdAt: NOW - 60 * DAY, closedAt: NOW - 5 * DAY, reason: "not-planned", entered: NOW - 20 * DAY },
 ];
 const working = () => {
-  const roadmap = { ...ROADMAP, lanes: { ...ROADMAP.lanes, later: [R(21), R(30), R(31), R(33)] }, dependsOn: { [R(21)]: [R(15)], [R(33)]: [R(31)] }, waitsFor: { [R(31)]: { who: "owner", since: "2026-10-05", why: "Its pull request waits for the owner's review." } } };
-  const extra = [30, 31, 33].map((n) => ({ ...FACTS.items[0], ref: R(n) }));
-  const facts = { ...FACTS, repos: [{ member: "github:acme/web", state: "read", done: "read" }], items: [...FACTS.items.map((i) => (i.ref === R(15) ? { ...i, blockedBy: [R(9)] } : i.ref === R(9) ? { ...i, blocks: [R(15)] } : i)), ...extra], done: DONE };
+  const roadmap = { ...ROADMAP, lanes: { ...ROADMAP.lanes, next: [...ROADMAP.lanes.next, LONG], later: [R(21), R(30), R(31), R(33)] }, dependsOn: { [R(21)]: [R(15)], [R(33)]: [R(31), LONG] }, waitsFor: { [R(31)]: { who: "owner", since: "2026-10-05", why: "Its pull request waits for the owner's review." } } };
+  // Issue #1289: pull request !40 is open and closes #12, which the lanes mark in the ok tone with the pr glyph.
+  const extra = [...[30, 31, 33].map((n) => ({ ...FACTS.items[0], ref: R(n) })), { ...FACTS.items[0], ref: LONG, member: LONG_MEMBER }, { ...FACTS.items[0], ref: "github:acme/web!40", kind: "pr", closes: [R(12)] }];
+  const facts = { ...FACTS, repos: [{ member: "github:acme/web", state: "read", done: "read" }, { member: LONG_MEMBER, state: "read", done: "read" }], items: [...FACTS.items.map((i) => (i.ref === R(15) ? { ...i, blockedBy: [R(9)] } : i.ref === R(9) ? { ...i, blocks: [R(15)] } : i)), ...extra], done: DONE };
   return kept({ current: { id: ID, at: "2026-10-08T14:00:00.000Z", roadmap }, facts });
 };
 
 export const ROADMAP_DRAW = Object.freeze({
   // What each item is doing now and what waits on what, on the lanes, and the same as a Gantt with its arrows.
-  "roadmap-working.operator": () => draw({ roadmap: working(), live: WORKING, residentItems: RESIDENT_ITEMS }),
-  "roadmap-working.viewer": () => draw({ roadmap: working(), live: WORKING, residentItems: RESIDENT_ITEMS, role: "viewer" }),
-  "roadmap-gantt.operator": () => draw({ roadmap: working(), live: WORKING, query: "id=web&view=timeline", residentItems: RESIDENT_ITEMS }),
-  "roadmap-gantt.viewer": () => draw({ roadmap: working(), live: WORKING, query: "id=web&view=timeline", role: "viewer", residentItems: RESIDENT_ITEMS }),
+  "roadmap-working.operator": () => draw({ roadmap: working(), live: WORKING, residentItems: RESIDENT_ITEMS, members: MEMBERS }),
+  "roadmap-working.viewer": () => draw({ roadmap: working(), live: WORKING, residentItems: RESIDENT_ITEMS, role: "viewer", members: MEMBERS }),
+  "roadmap-gantt.operator": () => draw({ roadmap: working(), live: WORKING, query: "id=web&view=timeline", residentItems: RESIDENT_ITEMS, members: MEMBERS }),
+  "roadmap-gantt.viewer": () => draw({ roadmap: working(), live: WORKING, query: "id=web&view=timeline", role: "viewer", residentItems: RESIDENT_ITEMS, members: MEMBERS }),
   // Kept by its trigger: Update now beside the lanes, a pinned item, the flow's reason and its forecast.
   "roadmap-kept.operator": () => draw({ roadmap: kept() }),
   "roadmap-kept.viewer": () => draw({ roadmap: kept(), role: "viewer" }),

@@ -10,6 +10,7 @@ import { PAGE_CSS, SHELL_CSS, cssBlocks, pageCss, splitSelectors } from "../src/
 import { CONSOLE_CSS } from "../src/console/style.mjs";
 import { PARKED_CSS } from "../src/console/parked-css.mjs";
 import { RUNS_CSS } from "../src/console/runs-css.mjs";
+import { ROADMAP_CSS } from "../src/console/roadmap-css.mjs";
 
 // The Pulse tokens (issue #737): the copy is the pinned design file, its two functions keep their contract, and every
 // foreground the design system puts on a ground passes WCAG 2 contrast in both themes.
@@ -504,4 +505,30 @@ test("a user transcript timestamp uses muted ink on its running tint, in both th
   assert.ok(PAIRS.includes("ink-muted on running-tint 4.5"));
   assert.equal(contrast(colorOf("ink-faint", "light"), colorOf("running-tint", "light")).toFixed(2), "4.30", "the old placement missed AA");
   for (const theme of THEMES) assert.ok(contrast(colorOf("ink-muted", theme), colorOf("running-tint", theme)) >= 4.5, theme);
+});
+
+test("a roadmap's marks are pinned pairs in both themes: each chip's ink on its tint, and the chart's notes, legend and Move on their surface (#1289, a placement check)", () => {
+  // The two pairs the Roadmap tab's new tones add, by name: an open pull request, a closed or done item (ok), and a
+  // blocked one (attention), each a chip of its tone's ink on its tint.
+  for (const pair of ["ok-ink on ok-tint", "attention-ink on attention-tint"]) {
+    assert.ok(PAIRS.includes(`${pair} 4.5`), pair);
+    const [fg, bg] = pair.split(" on ");
+    for (const theme of THEMES) assert.ok(contrast(colorOf(fg, theme), colorOf(bg, theme)) >= 4.5, `${pair}, ${theme}`);
+  }
+  // Every tone a roadmap chip is drawn in (markChips, statusChips, the Done fold's chips), as the bundle's tone classes paint it.
+  for (const status of ["ok", "attention", "idle", "running", "parked"]) {
+    const { ink, tint } = TONE_RULES_PINNED[status];
+    assert.ok(PAIRS.includes(`${ink} on ${tint} 4.5`), status);
+    for (const theme of THEMES) assert.ok(contrast(colorOf(ink, theme), colorOf(tint, theme)) >= 4.5, `${status}, ${theme}`);
+  }
+  // The chart is drawn on the surface (`.vis-timeline`), and so is a note beside a bar; the legend and an item's Move are on
+  // a card's and a lane's surface. Every colour those rules set, read from the stylesheet, is a pinned pair there.
+  assert.match(ROADMAP_CSS, /\n\.rm-chart \.vis-timeline\{[^}]*background:var\(--surface\);/);
+  assert.match(ROADMAP_CSS, /\n\.rm-lane\{[^}]*background:var\(--surface\)\}/);
+  const inks = rulesIn(ROADMAP_CSS).filter(([sel]) => /^\.rm-bar__note|^\.rm-legend|^\.rm-move>summary/.test(sel)).flatMap(([sel, body]) => [...body.matchAll(/(?:^|;)color:var\(--([a-z-]+)\)/g)].map((m) => [sel, m[1]]));
+  assert.deepEqual([...new Set(inks.map(([, ink]) => ink))].sort(), ["attention-ink", "ink", "ink-muted", "ok-ink", "parked-ink", "running-ink"]);
+  for (const [sel, ink] of inks) {
+    assert.ok(PAIRS.includes(`${ink} on surface 4.5`), `${sel}: ${ink} on surface is a pinned pair`);
+    for (const theme of THEMES) assert.ok(contrast(colorOf(ink, theme), colorOf("surface", theme)) >= 4.5, `${sel}: ${ink} on surface, ${theme}`);
+  }
 });

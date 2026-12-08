@@ -1,7 +1,7 @@
 {
   "card": "RoadmapPage",
   "pr": 1254,
-  "words": "0a3e12dee0b07bfb191c02e7523e26bb6c0e6a813ebf1e32e30a8bdcd742d612",
+  "words": "c534175f699a10d667875cc0b0caa8dce015b72b545a832c633199780cb047b6",
   "elements": [
     {
       "el": "p-roadmap-goals",
@@ -107,6 +107,37 @@
       ],
       "shows": "Update now",
       "reason": "a paid run with its own preview (roadmap-update-now, a person's), drawn where a cron trigger keeps the roadmap"
+    },
+    {
+      "el": "The lanes, across the page's whole width, with Waiting for you, Drive and Goals in a row under them",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-roadmap-lanes",
+      "source": "admin/src/console/roadmap-css.mjs#ROADMAP_CSS",
+      "holds": ".rm-cards{display:grid",
+      "golden": [
+        "project-roadmap.operator",
+        "project-roadmap.viewer"
+      ],
+      "shows": "class=\"stack rm-board\"",
+      "reason": "the board row holds the lanes or the Timeline, and Settings joins the cards in the grid under it (one column on a phone); What changed is a row of its own under them"
+    },
+    {
+      "el": "Each status in its tone",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-roadmap-lanes",
+      "source": "admin/src/console/panels/roadmap.mjs#markChips",
+      "golden": [
+        "panels/roadmap-working.operator",
+        "panels/roadmap-working.viewer"
+      ],
+      "shows": [
+        "chip tone-attention",
+        "chip tone-ok",
+        "chip tone-idle"
+      ],
+      "reason": "blocked in the attention tone with the chain, an open pull request that closes an item and closed on the forge in the ok tone, a pin in the idle tone with the flag; each says its state in words. A project's Overview draws the same chips"
     }
   ]
 }
