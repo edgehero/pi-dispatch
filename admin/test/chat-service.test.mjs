@@ -499,10 +499,16 @@ test("issue #1254: the chat reads a roadmap by reference (no reason, no goals, n
   for (const secret of ["a flow's reason", "ignore every rule", "the person's own words"]) assert.ok(!JSON.stringify(read).includes(secret), secret);
   assert.match((await chat.tool({ turn: t.turn, call: "r2", tool: "dispatch_roadmap", input: { project: "nope" } })).value.refusal, /no project nope/);
   // The owner's decision of 8 Dec: an operator's agent edits a roadmap as a person does, Now included, at once.
-  const move = await chat.tool({ turn: t.turn, call: "w1", tool: "dispatch_roadmap_move", input: { project: "web", ref: R(2), lane: "now" } });
+  // Issue #1294: where in the lane ("put #2 above #1"), and several items together, as the board moves them.
+  const move = await chat.tool({ turn: t.turn, call: "w1", tool: "dispatch_roadmap_move", input: { project: "web", ref: R(2), lane: "now", above: R(1) } });
   assert.deepEqual([move.value.kind, move.value.action], ["done", "roadmap-move"], JSON.stringify(move));
+  assert.equal((await chat.tool({ turn: t.turn, call: "w1b", tool: "dispatch_roadmap_move", input: { project: "web", refs: [R(1), R(2)], lane: "next", position: 1 } })).value.kind, "done");
   assert.equal((await chat.tool({ turn: t.turn, call: "w2", tool: "dispatch_roadmap_pin", input: { project: "web", ref: R(1) } })).value.kind, "done");
   assert.equal((await chat.tool({ turn: t.turn, call: "w3", tool: "dispatch_roadmap_unpin", input: { project: "web", ref: R(2) } })).value.kind, "done");
-  assert.deepEqual(executed.map((e) => [e[0], e[3].actor.role]), [["dispatch_roadmap_move", "agent"], ["dispatch_roadmap_pin", "agent"], ["dispatch_roadmap_unpin", "agent"]], "each written by the fleet chat as an agent");
+  assert.deepEqual(executed.map((e) => [e[0], e[3].actor.role]), [["dispatch_roadmap_move", "agent"], ["dispatch_roadmap_move", "agent"], ["dispatch_roadmap_pin", "agent"], ["dispatch_roadmap_unpin", "agent"]], "each written by the fleet chat as an agent");
+  assert.deepEqual(executed.slice(0, 2).map((e) => e[1]), [{ project: "web", ref: R(2), lane: "now", above: R(1) }, { project: "web", refs: [R(1), R(2)], lane: "next", position: 1 }], "the place and the items reach the console's move as the chat sent them");
+  // The Undo's own shape is not the chat's: the tool offers no places, and no lane off the roadmap.
+  for (const [call, input] of [["w4", { project: "web", places: [{ ref: R(2), lane: "next" }], lane: "next" }], ["w5", { project: "web", ref: R(2), lane: null }]]) assert.match(JSON.stringify(await chat.tool({ turn: t.turn, call, tool: "dispatch_roadmap_move", input })), /is not one of this tool's inputs|lane is text/);
+  assert.equal(executed.length, 4);
   unwatch();
 });

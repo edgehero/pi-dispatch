@@ -438,7 +438,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "merge-grant-on": ["index", "pageDigest"], "merge-grant-shadow": ["index", "pageDigest"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
-    "roadmap-update-now": ["project"], "roadmap-move": ["project", "ref", "lane"], "roadmap-pin": ["project", "ref"], "roadmap-unpin": ["project", "ref"], "roadmap-apply": ["project", "request"], "roadmap-dismiss": ["project", "request"], "roadmap-view": ["project", "view"], "roadmap-drive-on": ["project"], "roadmap-drive-off": ["project"], "roadmap-drive-stop": ["project"], "roadmap-drive-resume": ["project"],
+    "roadmap-update-now": ["project"], "roadmap-move": ["project", "ref", "refs", "lane", "position", "above", "below", "places"], "roadmap-pin": ["project", "ref"], "roadmap-unpin": ["project", "ref"], "roadmap-apply": ["project", "request"], "roadmap-dismiss": ["project", "request"], "roadmap-view": ["project", "view"], "roadmap-drive-on": ["project"], "roadmap-drive-off": ["project"], "roadmap-drive-stop": ["project"], "roadmap-drive-resume": ["project"],
     "roadmap-settings": ["project", "mode", "goals", "clearGoals", "nowLimit", "movesPerUpdate", "hour", "alone", "aloneSet", "alone-reorder", "alone-next-later", "alone-add-later"],
     "pause-windows": ["windows"], "trigger-add": ["trigger"], "trigger-edit": ["index", "flow", "backend", "provider", "model", "maxTurns", "progress", "statusComment", "recover", "steer"], "trigger-delete": ["index"],
     "setting-set": ["key", "value"], "setting-unset": ["key"],
@@ -534,8 +534,13 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["merge-gate-stop", {}, twice("Resume merging, a person's alone"), { action: "merge-gate-resume", body: {} }, "Stop all merging", "Stopped all merging, on every worker"],
     ["merge-gate-resume", {}, twice("Stop all merging again"), { action: "merge-gate-stop", body: {} }, "Resume merging", "Resumed merging, on every worker whose own switch allows it"],
     // Issue #1254: a person's changes to a roadmap.
-    ["roadmap-move", { payload: { project: "api", change: { ref: "github:acme/api#12", from: "next", to: "now" } } }, twice("Move github:acme/api#12 back to Next"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: "next" } }, "Move", "Moved github:acme/api#12 to Now"],
-    ["roadmap-move", { payload: { project: "api", change: { ref: "github:acme/api#12", from: null, to: "later" } } }, twice("Move github:acme/api#12 off the roadmap's lanes by hand"), null, "Move", "Moved github:acme/api#12 to Later"],
+    // Issue #1294: each item back in its lane and at its place; one that came from no lane off the lanes again; several
+    // (from several lanes) back as places.
+    ["roadmap-move", { payload: { project: "api", changes: [{ ref: "github:acme/api#12", from: "next", fromAt: 2, to: "now", toAt: 1 }] } }, twice("Move github:acme/api#12 back to Next, where it was"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: "next", position: 2 } }, "Move", "Moved github:acme/api#12 to Now"],
+    ["roadmap-move", { payload: { project: "api", changes: [{ ref: "github:acme/api#12", from: null, fromAt: null, to: "later", toAt: 3 }] } }, twice("Take github:acme/api#12 off the roadmap's lanes again"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: null } }, "Move", "Moved github:acme/api#12 to Later"],
+    ["roadmap-move", { payload: { project: "api", changes: [{ ref: "github:acme/api#12", from: "next", fromAt: 2, to: null, toAt: null }] } }, twice("Move github:acme/api#12 back to Next, where it was"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: "next", position: 2 } }, "Move", "Took github:acme/api#12 off the roadmap's lanes"],
+    ["roadmap-move", { payload: { project: "api", changes: [{ ref: "github:acme/api#12", from: "later", fromAt: 4, to: "next", toAt: 1 }, { ref: "github:acme/api#9", from: null, fromAt: null, to: "next", toAt: 2 }] } }, twice("Put the 2 items back where they were"), { action: "roadmap-move", body: { project: "api", places: [{ ref: "github:acme/api#12", lane: "later", position: 4 }, { ref: "github:acme/api#9", lane: null }] } }, "Move", "Moved 2 items to Next"],
+    ["roadmap-move", { payload: { project: "api", back: true, changes: [{ ref: "github:acme/api#12", from: "next", fromAt: 1, to: "later", toAt: 4 }, { ref: "github:acme/api#9", from: "next", fromAt: 2, to: null, toAt: null }] } }, twice("Put the 2 items back where they were"), { action: "roadmap-move", body: { project: "api", places: [{ ref: "github:acme/api#12", lane: "next", position: 1 }, { ref: "github:acme/api#9", lane: "next", position: 2 }] } }, "Move", "Put 2 items back where they were"],
     ["roadmap-pin", { payload: { project: "api", ref: "github:acme/api#12", lane: "now" } }, twice("Take the pin off github:acme/api#12"), { action: "roadmap-unpin", body: { project: "api", ref: "github:acme/api#12" } }, "Pin", "Pinned github:acme/api#12 to Now"],
     ["roadmap-unpin", { payload: { project: "api", ref: "github:acme/api#12", lane: "now" } }, twice("Pin github:acme/api#12 again"), { action: "roadmap-pin", body: { project: "api", ref: "github:acme/api#12" } }, "Take the pin off", "Took the pin off github:acme/api#12"],
     ["roadmap-apply", { payload: { project: "api", request: null } }, twice("Move items back one by one from the Roadmap tab; the log lists what changed"), null, "Apply the proposal", "Applied the proposal to api's roadmap"],
@@ -6420,7 +6425,8 @@ test("issue #1254: a person, or an operator's agent, moves, pins, applies and ke
   assert.equal(moved.confirm.status, 200, moved.confirm.text);
   assert.equal(lastWrite(c).kind, "roadmap-move");
   assert.deepEqual(state.current.roadmap.lanes.now, [ref(1), ref(2)]);
-  assert.deepEqual(moved.confirm.json().change.inverse, { action: "roadmap-move", body: { project: "web", ref: ref(2), lane: "next" } });
+  // Issue #1294: its Undo puts it back in its lane at its place.
+  assert.deepEqual(moved.confirm.json().change.inverse, { action: "roadmap-move", body: { project: "web", ref: ref(2), lane: "next", position: 1 } });
   assert.equal(fake.by.at(-1), "alice", "the person as the session names them");
   // A roadmap that moved between the preview and the confirm is never written over.
   const before = await c.act("roadmap-move", { project: "web", ref: ref(1), lane: "later" });
@@ -6486,6 +6492,77 @@ test("issue #1254: a person, or an operator's agent, moves, pins, applies and ke
   assert.equal(down.status, 503, down.text);
   assert.match(down.json().error, /did not answer the read of this roadmap/);
 });
+
+test("issue #1294: a move to a place, several at once, overNow beside the sentence, and an Undo that puts each back where it was", async () => {
+  const { paths } = deployment();
+  writeFileSync(paths.projectsFile, JSON.stringify({ version: 2, projects: [{ id: "web", members: ["github:acme/web"], roadmap: { mode: "keep", nowLimit: 2 } }] }));
+  const ref = (n) => `github:acme/web#${n}`;
+  const roadmap = { version: 1, project: "web", lanes: { now: [ref(1)], next: [ref(2), ref(3), ref(4)], later: [ref(5), ref(6)], notPlanned: [] }, why: {}, forecast: {}, dependsOn: {} };
+  const state = { current: { id: roadmapId(roadmap), roadmap }, proposal: null, pins: { [ref(5)]: "later" }, log: [], facts: { at: "2026-12-08T09:00:00.000Z", cut: false, repos: [{ member: "github:acme/web", state: "read", count: 7 }], items: [1, 2, 3, 4, 5, 6, 7].map((n) => ({ ref: ref(n), kind: "issue", blockedBy: [], blocks: [], parent: null, children: [], closes: [] })) }, down: false };
+  const fake = roadmapFake(state);
+  const c = await start({ paths, a: { roadmap: fake } });
+  const lanes = () => ({ ...state.current.roadmap.lanes });
+  // Within a lane, above an item: the preview says where it stands, and overNow is false.
+  const up = await c.act("roadmap-move", { project: "web", ref: ref(4), lane: "next", above: ref(2) });
+  assert.equal(up.status, 200, up.text);
+  assert.equal(up.json().overNow, false);
+  assert.deepEqual(up.json().summary.slice(0, 2), [`Move ${ref(4)} within Next on web's roadmap`, "It then stands at 1 of 3 in Next"]);
+  const done = await c.confirm("roadmap-move", up.json().ticket);
+  assert.equal(done.status, 200, done.text);
+  assert.deepEqual(lanes().next, [ref(4), ref(2), ref(3)]);
+  assert.deepEqual(done.json().change.inverse, { action: "roadmap-move", body: { project: "web", ref: ref(4), lane: "next", position: 3 } });
+  // Its Undo, as the board sends it (a position as text, as a form's hidden field holds it), puts it back.
+  assert.equal((await c.both("roadmap-move", { ...done.json().change.inverse.body, position: "3" })).confirm.status, 200);
+  assert.deepEqual(lanes().next, [ref(2), ref(3), ref(4)]);
+  // Several from two lanes to the top of Next, a pin going with its item; the log row keeps each change.
+  const many = await c.both("roadmap-move", { project: "web", refs: [ref(6), ref(5)], lane: "next", position: 1 });
+  assert.equal(many.confirm.status, 200, many.confirm.text);
+  assert.deepEqual(lanes().next, [ref(6), ref(5), ref(2), ref(3), ref(4)]);
+  assert.deepEqual(lanes().later, []);
+  assert.equal(state.pins[ref(5)], "next", "the pin goes with it");
+  assert.deepEqual(state.log[0].changes.map((x) => [x.ref, x.from, x.to]), [[ref(6), "later", "next"], [ref(5), "later", "next"]]);
+  assert.equal(many.confirm.json().change.summary, "Moved 2 items to Next");
+  const inverse = many.confirm.json().change.inverse;
+  assert.deepEqual(inverse, { action: "roadmap-move", body: { project: "web", places: [{ ref: ref(6), lane: "later", position: 2 }, { ref: ref(5), lane: "later", position: 1 }] } });
+  // Judged against the roadmap as it is then: Next changed in between, and each still goes back to its place in Later.
+  assert.equal((await c.both("roadmap-move", { project: "web", ref: ref(3), lane: "next", position: 1 })).confirm.status, 200);
+  const back = await c.both("roadmap-move", inverse.body);
+  assert.equal(back.confirm.status, 200, back.confirm.text);
+  assert.deepEqual(lanes(), { now: [ref(1)], next: [ref(3), ref(2), ref(4)], later: [ref(5), ref(6)], notPlanned: [] });
+  assert.equal(state.pins[ref(5)], "later", "and its pin with it");
+  assert.equal(back.confirm.json().change.summary, "Put 2 items back where they were");
+  // An item no lane held: its Undo takes it off the lanes again (lane null).
+  const added = await c.both("roadmap-move", { project: "web", ref: ref(7), lane: "later", position: 1 });
+  assert.deepEqual(added.confirm.json().change.inverse, { action: "roadmap-move", body: { project: "web", ref: ref(7), lane: null } });
+  assert.equal((await c.both("roadmap-move", added.confirm.json().change.inverse.body)).confirm.status, 200);
+  assert.deepEqual(lanes().later, [ref(5), ref(6)]);
+  // Past the Now limit: overNow is true, and the sentence says so beside it.
+  const over = await c.act("roadmap-move", { project: "web", refs: [ref(2), ref(4)], lane: "now" });
+  assert.equal(over.json().overNow, true);
+  assert.match(over.json().summary.join(" "), /Now then holds 3 items, over the project's limit of 2/);
+  // Refused by name before anything is read: two places, ref beside refs, places beside a lane, a field it does not take.
+  for (const [body, said] of [[{ project: "web", ref: ref(2), lane: "next", position: 1, below: ref(3) }, /say where in the lane once/], [{ project: "web", ref: ref(2), refs: [ref(3)], lane: "next" }, /not both/], [{ project: "web", places: [{ ref: ref(2), lane: "next" }], lane: "next" }, /places puts items back where they were, alone/], [{ project: "web", refs: [], lane: "next" }, /refs must list 1 to 20 items/], [{ project: "web", ref: ref(2), lane: "next", position: 0 }, /position must be a place in the lane, from 1/], [{ project: "web", places: [{ ref: ref(2), lane: null, position: 1 }] }, /a place off the lanes has no position/], [{ project: "web", ref: ref(2), lane: "next", after: ref(3) }, /after is not one of them/]]) {
+    const r = await c.act("roadmap-move", body);
+    assert.equal(r.status, 400, `${JSON.stringify(body)}: ${r.text}`);
+    assert.match(r.json().error, said);
+  }
+  // The fleet chat's tool, and an agent's: a place in the lane as a person's; the Undo's places are the console's alone.
+  const tool = { paths, env: {}, grantsEnv: {}, granted: true, audit: { append() {} }, actor: { name: "automation", role: "agent", session: null }, roadmap: fake, fleet: {} };
+  assert.equal((await executeToolAction("dispatch_roadmap_move", { project: "web", ref: ref(4), lane: "next", above: ref(3) }, {}, tool)).applied, true);
+  assert.deepEqual(lanes().next, [ref(4), ref(3), ref(2)]);
+  await assert.rejects(executeToolAction("dispatch_roadmap_move", { project: "web", places: [{ ref: ref(4), lane: "next", position: 3 }] }, {}, tool), /putting items back is the Roadmap tab's Undo/);
+  await assert.rejects(executeToolAction("dispatch_roadmap_move", { project: "web", ref: ref(4), lane: null }, {}, tool), /putting items back is the Roadmap tab's Undo/);
+  assert.deepEqual(lanes().next, [ref(4), ref(3), ref(2)], "nothing moved");
+  // An agent token on the console's own route: a move into a lane as a person's, never the Undo's places nor off the lanes.
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  for (const body of [{ project: "web", places: [{ ref: ref(4), lane: "next", position: 3 }] }, { project: "web", ref: ref(4), lane: null }]) {
+    const r = await c.act("roadmap-move", body, agent);
+    assert.equal(r.status, 400, `${JSON.stringify(body)}: ${r.text}`);
+    assert.match(r.json().error, /^roadmap-move preview refused/, "an agent reads the short word, as every refusal it gets");
+  }
+  assert.deepEqual(lanes().next, [ref(4), ref(3), ref(2)], "nothing moved");
+});
+
 
 test("issue #1228: anyone stops all merging through the real pipeline, a person alone resumes it, each audited, and a Valkey that does not answer changes nothing", async () => {
   const { paths } = deployment();

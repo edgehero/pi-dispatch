@@ -12661,6 +12661,25 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   proposed goals as a goals request. A proposal applied whole must have been made on the roadmap in force; a request
   is refused when its item moved since, closed, or is pinned. The goals and the mode are projects.json's
   (`roadmap-settings`, `INT-PROJECTS-FILE-CONTRACT`), never this store's.
+- **A person's move to a place, several at once, and back (AMENDED 2026-12-08, #1294)**: `roadmap-move`'s body is
+  `{ project, ref | refs, lane, position? | above? | below? }` or `{ project, places }`. `refs` holds 1 to 20
+  references, moved together in that order; `lane` is `now`, `next`, `later`, `notPlanned`, or null, which takes the
+  items off the lanes (the Undo of a move of an item no lane held); at most one of `position` (a whole number from 1,
+  counted with the moved items out; a form's text "2" is read as 2), `above` and `below` (a reference that lane holds
+  and that is not moved), none for the lane's end, where an item already in that lane stays where it is.
+  `places` (`[{ ref, lane, position? }]`, 1 to 20, `lane` null with no `position` for off the lanes) puts items back:
+  every named item is taken out first, then each is put in lane by lane from its lowest position up
+  (`planPersonPlaces`). Each item is judged as a person's move (open as last read; a pinned item's pin moves with it,
+  and comes off with a move off the lanes). The preview answers `overNow: true | false` beside its sentence (a person's
+  preview; an agent's carries no `extra`). The write is one compare and set as above with every moved item in
+  `touched`; its log row is `{ outcome: "applied", kind: "person-move", ref, from, to }` of the first item, plus
+  `applied` and `changes` (`[{ ref, from, to, kind: "person-move", outcome: "applied" }]`, as an update's row holds)
+  when several moved; `from` or `to` is null for no lane. The confirm's Undo is `roadmap-move` with each item's `lane`
+  and `position` before the move (`{ ref, lane, position }` for one, `{ places }` for several). No key, field or file
+  is new: a row with `changes` is the shape an update's row already has, and an earlier console draws the first item
+  of such a row. `GET /api/roadmap/board?id=<p>&repo=&view=` (viewer, the page's own query rules) answers
+  `{ panels: [{ id, html }] }`, the Roadmap tab's `p-roadmap-lanes`, `p-roadmap-timeline` and `p-roadmap-changes` as
+  the page draws them for the session's role, and takes the session's flash.
 
 - **AMENDED 2026-12-07 (#1254, edits by jobs and residents)**: `roadmap:<p>:placed`, a hash of each item of Now to
   who put it there, `person`, `agent` (an operator's agent token, AMENDED 2026-12-08), `roadmap-job`, `job` or
@@ -19872,3 +19891,4 @@ is said before a run draws it.
 | 2026-12-07 (#1286) | **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED** in the `tools` row of the `loaded` table: `LOADED_JOB_TOOLS` names the roadmap's three job tools, `roadmap_move`, `roadmap_pin` and `roadmap_drive` (`image/runner/src/roadmap-move.mjs`), which the job's own factory registers; the worst `full` form is 4,354 characters (was 4,309). **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the worker's copy of the list holds them too, so a record whose `tools.job` names one is kept, not refused (`tools-job`); the worst `loaded` is 21,387 bytes (was 21,342). **`INT-TRIGGERS-FILE-CONTRACT` UNCHANGED, checked**: `run.excludeExtensionTools` already refuses every `LOADED_JOB_TOOLS` name at load, so `roadmap_move` now takes that sentence instead of reaching the job as `exclude-tool-not-loaded`. A job image with these names must not run beside an older worker, which refuses the whole `loaded` record of a run where a roadmap tool was armed, or an older console, which reads records through the worker code its build carries: the worker and the console ship first, or with the job image (`docs/upgrading.md`). The prose at the `withdraw_question` amendment notes the new sizes. |
 | 2026-12-08 (#1285) | **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `RESERVED_PROJECT_IDS` (`timeline`, `lists`), the ids the console's own addresses take. A file naming one still loads; a write that adds one (a project add, a starter's apply) is refused with a sentence naming the tab; doctor warns per such project; its Overview is linked at `/projects/<id>/overview`. |
 | 2026-12-08 (#1274, GitHub, GitLab and Forgejo measured) | **`INT-ROADMAP-ITEMS` AMENDED**: the open and the done reads MEASURED by the real readers against GitLab CE 19.6.2 (Free) and Forgejo 14.0.5 with the jobs' read-only token and against GitHub (github.com) with a user's token (the App token production mints still to be tried); no `GraphQL-Features` header is needed on GitHub; GitLab Free refuses blocking links at creation, and a GitLab task is an item of its own with no parent read; a Forgejo repository with dependencies switched off reads its blocks alone and is not cut, where it read as cut every time. Azure DevOps stays as documented until its lab runs. |
+| 2026-12-08 (#1294, moving on the board) | **`INT-ROADMAP-STATE` AMENDED**: NEW "A person's move to a place, several at once, and back": `roadmap-move`'s `refs` (1 to 20), `lane: null` (off the lanes), `position` (from 1, counted with the moved items out), `above` and `below`, and `places` for the Undo of several (all taken out first, then lane by lane from the lowest position up); `overNow` in a person's preview; the log row's `applied` and `changes` when several moved (an update's row's shape); the Undo by lane and place; and `GET /api/roadmap/board`, the board's panels drawn again for the session's role. No key, field or file is new. |

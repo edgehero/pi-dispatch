@@ -23360,6 +23360,43 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   out, because a side column of 470 px left three lanes about 200 px each at 1280; Now, Next and Later share the row in
   equal columns, since a grid of as many 220 px tracks as fit left a track empty beside them. An item's Move and Pin
   fold into a disclosure, a `<details>` that needs no script, so a lane shows items rather than controls.
+- **Moving on the board: SortableJS, a place named by a neighbour, applied at once (AMENDED 2026-12-08, issue #1294).**
+  The owner asked, on 7 Dec, for dragging built on a proven library rather than by hand. SortableJS 1.15.7 (MIT, no
+  dependencies) was measured in the pinned Chrome under the console's CSP before it was chosen: its complete build
+  (MultiDrag, AutoScroll and Swap mounted) moves an item across lanes, reorders one in a lane and moves two picked items
+  together with no CSP violation, since it sets every style through the CSSOM and leaves only empty `style` attributes.
+  It is vendored as vis-timeline is: an exact pin, `.github/scripts/board-assets.mjs` bundling it with
+  `board-client.mjs` and its licence into `board-assets.generated.mjs`, a test holding that file to a fresh build, and
+  `/static/board.js`, loaded only on an operator's board on a console that takes changes and not on a phone. Its
+  `forceFallback` is on: the drag follows the pointer with SortableJS's own clone, on pointer events, rather than the
+  browser's drag and drop, the same on every browser, and the board's browser check drags it with plain mouse events
+  (`console-roadmap-drag-browser.mjs`, run in the width check's step). Rejected:
+  Pragmatic drag and drop, more to assemble and a `@babel/runtime` dependency; Shopify Draggable, no better keyboard
+  story; dragula, unmaintained since 2022. None drags from a keyboard, so each item's Move fold holds a server-drawn Move
+  menu (To the top, Up, Down, To the bottom, each other lane) that sends the same move, which is also the phone's way.
+  A drop names its place by the item it now stands above, else below, never by a count: the page draws a lane cut by
+  the repository filter or at 60 rows, where a count of what is drawn is not the item's place in the lane, and the item
+  it landed beside is. `position` (from 1, counted with the moved items out, as an edit's) serves the Move menu's To
+  the top and To the bottom and the fleet chat. Several items move in one compare and set write, in the order given.
+  The drop applies at once (the owner's decision of 7 Dec, amending `REQ-OPERATOR-CONSOLE-ACTIONS` for these moves
+  alone): the page runs the same preview and single-use confirm itself, so every guard, re-check and audit row is the
+  action's own, and it opens the slot only when the preview says the move fills Now past its limit (`overNow`, a
+  boolean beside the sentence, so the page never parses a sentence). The board is drawn again from a read of its own
+  panels (`GET /api/roadmap/board`, `loadPageData` and `pagePanels` for the session's role) rather than by a reload,
+  which would lose the reader's place, the focus and the Undo; that read takes the session's flash, since the line above
+  the board already says the move. The Undo is the move's inverse, built from each item's place before it
+  (`fromAt`): one item back with `lane` and `position`, several back as `places`, applied after every named item is
+  taken out and then lane by lane from the lowest position up, since one at a time an item still at its new place
+  shifts the next one's index. An item that came from no lane goes back off the lanes with `lane: null` (a named value
+  was weighed and rejected: null is what the planner and the store already say for no lane). The Undo into Not planned
+  says a person moved the item there; the flow's earlier reason is not carried, as a wait is not.
+  The Gantt reorders with vis-timeline's own group reorder (`groupEditable: { order: true }` with a `groupOrderSwap` that
+  swaps two rows of one lane only), and a drop sends the same move with `above` or `below`; the bar's dates stay the
+  flow's. Measured in the pinned Chrome under the CSP, once the chart has finished its first draw (until then
+  vis-timeline's loading overlay covers it and takes the press): two rows of a lane swap and are drawn swapped, with no
+  CSP violation and no page error; a row allowed to swap past another lane's heading, with its nesting then moved to
+  that heading's `nestedGroups`, keeps its new order in the data and is still drawn under its own heading, so a move
+  across lanes is the board's and the Move menu's, never the Gantt's.
 - **Update now is Fire now, a person's.** It plans the roadmap trigger through Fire now's own planner with
   `allowRoadmap`, which only its ticket carries, so the confirm checks it again as a roadmap's and Fire now's own ticket
   never fires a roadmap trigger.
@@ -24184,3 +24221,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-07 (#1254, what waits for a person and what was done) | **`DES-ROADMAPS` AMENDED**: "What waits for a person, and what was done": why the flow says what an item waits for (most waits on the owner have no console question) rather than the worker inferring it, why a wait is cleared when an update leaves it out while a forecast persists, why a resident's item stays an operator's, why a waiting item takes no Now slot, and why what was done is read from each forge's closed lists rather than inferred from an item leaving the open read or read item by item. **UNCHANGED, checked**: "What holds an item, from what the console already reads" (a run's parked, held and running states are read as before), the roadmap's compare and set and its keys. |
 | 2026-12-08 (#1285) | **`DES-ROADMAPS` AMENDED** (the fleet's timeline) and **`DES-OPERATOR-CONSOLE` AMENDED** (one table of addresses): a project's Overview also answers at `/projects/:id/overview` (`PROJECT_HOME_ALIAS`), written by `hrefOf` for an id in `RESERVED_PROJECT_IDS`, each of a page's patterns its own route; doctor warns about a project of such an id. |
 | 2026-12-08 (#1289, #1291, the tab's look) | **`DES-ROADMAPS` AMENDED**: NEW "The tab's look follows the cards, one rule for a short reference": why blocked is the attention tone and a pin the idle one, done bars solid in the ok tone with a legend, the short reference made by the server and handed to the chart in its seed (the chart's own rule rejected, and the card's owner-keeping form), the board across the page's width with equal lanes, and Move folded in a `<details>`. **UNCHANGED, checked**: "The timeline is the console's own timeline library" (the same bundle and mount; its seed still holds no reason for a viewer), `DES-OPERATOR-CONSOLE`'s visual system (no token or icon changes: the pr, chain, flag and done glyphs were in the sprite; the timeline bundle is rebuilt, since the chart takes its labels from the seed). |
+| 2026-12-08 (#1294, moving on the board) | **`DES-ROADMAPS` AMENDED**: NEW "Moving on the board: SortableJS, a place named by a neighbour, applied at once": SortableJS 1.15.7 measured under the CSP and vendored as `/static/board.js` with `forceFallback`, the candidates rejected, the Move menu for a keyboard and a phone, a drop named by the item it stands above or below (never a count of what is drawn), the owner's decision of 7 Dec to apply a board move at once with the slot only for `overNow`, the board drawn again from its own panels, the Undo by place (`places`, all taken out first) and `lane: null`, and the Gantt's reorder within a lane with what was measured across lanes (drawn under its own heading). |

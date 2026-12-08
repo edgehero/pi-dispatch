@@ -4,7 +4,8 @@
  * `auditedWrite`; and each store write through `roadmap-person.mjs`, so the roadmap a preview was made on is the one its
  * confirm writes over (a roadmap that moved in between is refused, `stale`).
  *
- *   roadmap-move     a person's own move of an item into a lane (its pin, if any, goes with it).
+ *   roadmap-move     a person's own move of an item, or of several together, to a place in a lane (each pin goes with
+ *                    its item), or putting moved items back where they were (`places`, the Undo of a move: #1294).
  *   roadmap-pin      pin an item where it is: no update moves it until its pin comes off.
  *   roadmap-unpin    take an item's pin off.
  *   roadmap-apply    apply an advise-mode proposal whole, or one keep-mode request (`request`, from 1).
@@ -15,7 +16,7 @@
  * puts in Now counts for drive. The goals and the mode are projects.json's (`roadmap-settings`, a file action in
  * actions.mjs), a person's alone, as Update now and drive's switch are.
  */
-import { ROADMAP_LANE_NAMES, planPersonMove, planProposalApply, planRequestApply, withoutRequest } from "@edgehero/pi-dispatch/roadmap-person";
+import { ROADMAP_LANE_NAMES, ROADMAP_PERSON_REFS_MAX, planPersonMove, planPersonPlaces, planProposalApply, planRequestApply, withoutRequest } from "@edgehero/pi-dispatch/roadmap-person";
 import { ROADMAP_LANES, ROADMAP_REF_RE, positionsOf } from "@edgehero/pi-dispatch/roadmap-plan";
 import { DRIVE_BAR, shadowBar } from "@edgehero/pi-dispatch/roadmap-drive";
 
@@ -66,6 +67,63 @@ function laneOf(body) {
   if (!ROADMAP_LANES.includes(l)) throw new Refused("lane must be one of now, next, later and notPlanned");
   return l;
 }
+
+/** The longest list of items one move names (`refs`, `places`): the planner's own bound. */
+const REFS_MAX = ROADMAP_PERSON_REFS_MAX;
+const absent = (v) => v === undefined || v === null || v === "";
+/** A reference the roadmap spells, or the refusal naming `field`. */
+function aRef(value, field) {
+  if (typeof value !== "string" || !ROADMAP_REF_RE.test(value)) throw new Refused(`${field} must name an item as the roadmap spells it, such as github:acme/web#12`);
+  return value;
+}
+/** A place in a lane from 1 (a form sends it as text), or null where none was sent. */
+function positionOf(value, field = "position") {
+  if (absent(value)) return null;
+  const n = Number(value);
+  if (!Number.isSafeInteger(n) || n < 1 || n > 1000) throw new Refused(`${field} must be a place in the lane, from 1`);
+  return n;
+}
+
+/**
+ * What a move asks (issue #1294): `{ refs, lane, position, above, below }`, or `{ places }` to put items back where each
+ * was. One item is `ref`, several `refs` (up to `REFS_MAX`, in the order they are to stand); `lane` one of the four, or
+ * null to take items off the lanes (the Undo of a move of an item no lane held); at most one of `position` (from 1),
+ * `above` and `below` (an item of that lane), else the lane's end. `places` (`[{ ref, lane, position? }]`) stands alone.
+ */
+function moveAsked(body) {
+  // Every field read once, first, so the refusals below judge the body as it was sent (and the recording test sees each).
+  const { ref, refs: many, lane: l0, position: p0, above: a0, below: b0, places } = body ?? {};
+  if (places !== undefined) {
+    if ([ref, many, l0, p0, a0, b0].some((v) => v !== undefined)) throw new Refused("places puts items back where they were, alone: send it without ref, refs, lane, position, above or below");
+    if (!Array.isArray(places) || places.length === 0 || places.length > REFS_MAX) throw new Refused(`places must list 1 to ${REFS_MAX} items, each { ref, lane, position }`);
+    return {
+      places: places.map((p) => {
+        if (p === null || typeof p !== "object" || Array.isArray(p) || Object.keys(p).some((k) => !["ref", "lane", "position"].includes(k))) throw new Refused("each of places is { ref, lane, position } only");
+        const lane = p.lane === null ? null : laneOf(p);
+        const position = positionOf(p.position, "a place's position");
+        if (lane === null && position !== null) throw new Refused("a place off the lanes has no position");
+        return { ref: aRef(p.ref, "a place's ref"), lane, position };
+      }),
+    };
+  }
+  if (ref !== undefined && many !== undefined) throw new Refused("name one item as ref, or several as refs, not both");
+  let refs;
+  if (many !== undefined) {
+    if (!Array.isArray(many) || many.length === 0 || many.length > REFS_MAX) throw new Refused(`refs must list 1 to ${REFS_MAX} items`);
+    refs = many.map((r) => aRef(r, "each of refs"));
+  } else refs = [refOf({ ref })];
+  const lane = l0 === null ? null : laneOf({ lane: l0 });
+  const position = positionOf(p0);
+  const above = absent(a0) ? null : aRef(a0, "above");
+  const below = absent(b0) ? null : aRef(b0, "below");
+  if ([position, above, below].filter((x) => x !== null).length > 1) throw new Refused("say where in the lane once: position, above or below");
+  return { refs, lane, position, above, below };
+}
+
+/** A place as a sentence says it: "at 2 of 5 in Next", "off the lanes". */
+const placeWords = (lane, at, of) => (lane === null ? "off the lanes" : at === null ? `in ${laneName(lane)}` : `at ${at} of ${of} in ${laneName(lane)}`);
+/** How many items a lane of `roadmap` holds. */
+const laneLength = (roadmap, lane) => (lane === null ? 0 : (roadmap?.lanes?.[lane] ?? []).length);
 /** A request's number as people see it (from 1), as the index the store keeps (from 0); absent for the whole proposal. */
 function requestOf(body) {
   if (body?.request === undefined || body.request === null || body.request === "") return null;
@@ -126,36 +184,61 @@ export const ROADMAP_ACTIONS = [
     bulk: false,
     needs: NEEDS,
     preview: guard(async (body, ctx) => {
-      const { project: p0, ref: r0, lane: l0 } = body;
-      const project = projectOf({ project: p0 });
-      const ref = refOf({ ref: r0 });
-      const lane = laneOf({ lane: l0 });
+      const project = projectOf(body);
+      const asked = moveAsked(body);
+      // Putting items back (`places`) and taking one off the lanes (`lane: null`) are the board's Undo, a person's; an agent
+      // token or a tool moves items into a lane (#1294).
+      if ((ctx.session?.role === "agent" || ctx.surface === "tool") && (asked.places || asked.lane === null)) throw new Refused("putting items back, or taking one off the lanes, is the Roadmap tab's Undo, a person's; an agent moves items into a lane (now, next, later or notPlanned). Nothing was moved");
       const got = await readFor(ctx, project);
       if (!got.read) return got;
       const { read } = got;
       const settings = settingsOf(ctx, project);
-      const planned = planPersonMove({ project, current: read.current, facts: read.facts, pins: read.pins, ref, lane, nowLimit: settings?.nowLimit ?? null });
+      const nowLimit = settings?.nowLimit ?? null;
+      const planned = asked.places
+        ? planPersonPlaces({ project, current: read.current, facts: read.facts, pins: read.pins, places: asked.places, nowLimit })
+        : planPersonMove({ project, current: read.current, facts: read.facts, pins: read.pins, refs: asked.refs, lane: asked.lane, position: asked.position, above: asked.above, below: asked.below, nowLimit });
       if (planned.refusal) return { refusal: planned.refusal };
       if (planned.unchanged) return { unchanged: planned.unchanged };
+      const { changes } = planned;
+      const back = Boolean(asked.places);
+      const one = changes.length === 1 ? changes[0] : null;
+      // Where it goes is said once a place was asked or it stays in its lane; a move to a lane says the lane, as before.
+      const placed = back || asked.position !== null || asked.above !== null || asked.below !== null;
+      const at = (c) => placeWords(c.to, c.toAt, laneLength(planned.roadmap, c.to));
+      const head = one
+        ? (one.to === null ? `Take ${one.ref} off the lanes of ${project}'s roadmap (it is in ${laneName(one.from)})` : one.from === one.to ? `Move ${one.ref} within ${laneName(one.to)} on ${project}'s roadmap` : `${back ? "Put" : "Move"} ${one.ref} ${back ? "back " : ""}from ${laneName(one.from)} to ${laneName(one.to)} on ${project}'s roadmap`)
+        : back ? `Put ${changes.length} items back where they were on ${project}'s roadmap` : `Move ${changes.length} items ${asked.lane === null ? "off the lanes" : `to ${laneName(asked.lane)}`} on ${project}'s roadmap`;
       return {
         target: `roadmap:${project}`,
-        payload: { project, roadmap: planned.roadmap, expectedId: planned.expectedId, change: planned.change, pinTo: planned.pinTo },
+        payload: { project, roadmap: planned.roadmap, expectedId: planned.expectedId, back, change: planned.change, changes, pinMoves: planned.pinMoves },
         summary: [
-          `Move ${ref} from ${laneName(planned.change.from)} to ${laneName(lane)} on ${project}'s roadmap`,
-          ...(planned.pinTo ? [`Its pin goes with it: pinned to ${laneName(lane)}`] : []),
+          head,
+          ...(one && placed && one.to !== null ? [`It then stands ${at(one)}`] : []),
+          ...(one ? [] : changes.slice(0, 12).map((c) => `${c.ref}: ${laneName(c.from)} to ${laneName(c.to)}${c.toAt !== null ? `, at ${c.toAt}` : ""}`)),
+          ...(changes.length > 12 ? [`and ${changes.length - 12} more`] : []),
+          ...planned.pinMoves.map((m) => (one ? (m.to === null ? "Its pin comes off with it" : `Its pin goes with it: pinned to ${laneName(m.to)}`) : m.to === null ? `${m.ref}'s pin comes off with it` : `${m.ref}'s pin goes with it, to ${laneName(m.to)}`)),
           ...(planned.overNow !== null ? [`Now then holds ${planned.overNow} items, over the project's limit of ${settings.nowLimit}: the flow asks to move one out`] : []),
           "The next update starts from this roadmap; a pinned item stays where a person put it",
           "Audited as roadmap-move, and in the roadmap's own log",
         ],
+        // Issue #1294: whether the move fills Now past its limit, for the board's drop, which applies a move at once
+        // unless this says so, and then shows this preview first.
+        extra: { overNow: planned.overNow !== null },
       };
     }),
     async apply(entry, ctx) {
       const p = entry.payload;
-      const out = await ctx.a.roadmap.write(p.project, { roadmap: p.roadmap, expectedId: p.expectedId, by: byOf(ctx), role: roleOf(ctx), touched: [p.change.ref], row: { outcome: "applied", kind: "person-move", ref: p.change.ref, from: p.change.from, to: p.change.to } });
-      const said = writeOutcome(out, "the move");
-      if (said.ok && p.pinTo) {
-        const pinned = await ctx.a.roadmap.pin(p.project, p.change.ref, p.pinTo, byOf(ctx), roleOf(ctx));
-        if (pinned?.unreadable) return { invalid: `the move applied, but Valkey did not answer moving its pin (${pinned.unreadable}): pin ${p.change.ref} again from the Roadmap tab`, partial: true };
+      const changes = Array.isArray(p.changes) ? p.changes : [];
+      const first = changes[0];
+      const several = changes.length > 1;
+      // One item's row is as it always was; several keep each item's change beside the first's, as an update's row does.
+      const row = { outcome: "applied", kind: "person-move", ref: first.ref, from: first.from, to: first.to, ...(several && { applied: changes.length, changes: changes.map((c) => ({ ref: c.ref, from: c.from, to: c.to, kind: "person-move", outcome: "applied" })) }) };
+      const out = await ctx.a.roadmap.write(p.project, { roadmap: p.roadmap, expectedId: p.expectedId, by: byOf(ctx), role: roleOf(ctx), touched: changes.map((c) => c.ref), row });
+      const said = writeOutcome(out, several ? `the move of ${changes.length} items` : "the move");
+      if (!said.ok) return said;
+      for (const m of Array.isArray(p.pinMoves) ? p.pinMoves : []) {
+        const pinned = m.to === null ? await ctx.a.roadmap.unpin(p.project, m.ref, byOf(ctx), roleOf(ctx)) : await ctx.a.roadmap.pin(p.project, m.ref, m.to, byOf(ctx), roleOf(ctx));
+        if (pinned?.unreadable) return { invalid: `the move applied, but Valkey did not answer moving the pin of ${m.ref} (${pinned.unreadable}): ${m.to === null ? "take its pin off" : `pin ${m.ref} again`} from the Roadmap tab`, partial: true };
       }
       return said;
     },
@@ -448,14 +531,37 @@ export const ROADMAP_ACTIONS = [
   },
 ];
 
+/** What a move's Undo does, in a sentence: each item back where it was. */
+function moveUndo(p) {
+  const changes = Array.isArray(p?.changes) ? p.changes : [];
+  if (changes.length !== 1) return `Put the ${changes.length} items back where they were`;
+  const c = changes[0];
+  return c.from === null ? `Take ${c.ref} off the roadmap's lanes again` : `Move ${c.ref} back to ${laneName(c.from)}, where it was`;
+}
+/** What a move did, in the past tense. */
+function moveDone(p) {
+  const changes = Array.isArray(p?.changes) ? p.changes : [];
+  if (changes.length !== 1) return p?.back ? `Put ${changes.length} items back where they were` : `Moved ${changes.length} items ${changes[0]?.to === null ? "off the lanes" : `to ${laneName(changes[0]?.to)}`}`;
+  const c = changes[0];
+  return c.to === null ? `Took ${c.ref} off the roadmap's lanes` : `Moved ${c.ref} to ${laneName(c.to)}`;
+}
+
 export const ROADMAP_WRITE_RULES = {
   "roadmap-move": {
-    fields: ["project", "ref", "lane"],
+    fields: ["project", "ref", "refs", "lane", "position", "above", "below", "places"],
     danger: false,
-    undo: (out) => (out.payload.change.from ? `Move ${out.payload.change.ref} back to ${laneName(out.payload.change.from)}` : `Move ${out.payload.change.ref} off the roadmap's lanes by hand`),
-    inverse: (out) => (out.payload.change.from ? { action: "roadmap-move", body: { project: out.payload.project, ref: out.payload.change.ref, lane: out.payload.change.from } } : null),
+    undo: (out) => moveUndo(out.payload),
+    // Issue #1294: each item back in its lane and at its place, judged against the roadmap as it is then; one that came
+    // from no lane goes off the lanes again. Several, which may have come from several lanes, go back as `places`.
+    inverse: (out) => {
+      const p = out.payload;
+      const back = (c) => ({ lane: c.from, ...(c.from !== null && Number.isSafeInteger(c.fromAt) && { position: c.fromAt }) });
+      const changes = Array.isArray(p.changes) ? p.changes : [];
+      if (changes.length === 1) return { action: "roadmap-move", body: { project: p.project, ref: changes[0].ref, ...back(changes[0]) } };
+      return { action: "roadmap-move", body: { project: p.project, places: changes.map((c) => ({ ref: c.ref, ...back(c) })) } };
+    },
     confirmLabel: () => "Move",
-    done: (out) => `Moved ${out.payload.change.ref} to ${laneName(out.payload.change.to)}`,
+    done: (out) => moveDone(out.payload),
   },
   "roadmap-pin": {
     fields: ["project", "ref"],

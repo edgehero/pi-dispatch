@@ -4530,6 +4530,18 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
+- **AMENDED 2026-12-08 (#1294, the owner's decision of 2026-12-07), a person's roadmap moves on the board apply at
+  once.** A person's `roadmap-move` made on the Roadmap tab's board (a drop of a dragged item, a drag of a Gantt row
+  within its lane, or a button of an item's Move menu) is previewed and confirmed by the page's own script in one go,
+  never shown in the slot: the preview and its single-use ticket, the confirm's re-check against the roadmap as it is,
+  the audit row and the refusals are all as for any action, and nothing scrolls or takes the focus. The board is then
+  drawn again in place (`GET /api/roadmap/board`, the page's own panels for the session's role) and one line above it
+  says what moved, with a one-click Undo that sends the move's inverse the same way; a live region says it to a screen
+  reader. A move whose preview says it fills Now past the project's limit (`overNow`, true beside the sentence) shows
+  the preview first and is confirmed as any action is. Everything else, a roadmap's pins, settings and requests among
+  it, and every action on every other page, still previews and confirms in the slot, and an Undo anywhere else
+  previews the way back. An agent token's and the fleet chat's moves into a lane are unchanged (`unattended`, applied at once); putting items back (`places`) and taking one off the lanes (`lane: null`), the board's Undo, are a person's alone and refused to an agent token and a tool.
+
 - **AMENDED 2026-12-06 (#1238), an approval's named choice.** `parked-answer` takes `choice` for a parked approval as it
   does for a choice question: one of the keys the approval's request offers, read from its private state at preview
   (`approvalChoicesOf`), else `approval-choice-invalid`; alone, never beside a decision or text. Its answer job's comment
@@ -4713,7 +4725,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   value; every preview shall say, before the confirm, what the button does, how the change is undone (the write that
   puts it back, or what a person can do instead) and when the preview stops counting; and after a write the page shall
   say once what changed, who changed it and which audit row holds it, with an Undo that previews the way back where
-  one exists. **AMENDED 2026-10-25 (#737, PR 3a)**: the console shall also cancel a queued job that has never
+  one exists. **AMENDED 2026-12-08 (#1294, the owner's decision of 2026-12-07)**: but a person's move of roadmap items
+  on the Roadmap tab's board applies at once, its preview and confirm made by the page without the slot, with a
+  one-click Undo inline that applies its inverse the same way; a move past the Now limit still shows its preview
+  first (the bullet of that date above). **AMENDED 2026-10-25 (#737, PR 3a)**: the console shall also cancel a queued job that has never
   started, and only such a job, saying in the preview why it waits; and a re-run's Undo shall be that cancel of the
   job it queued, offered after the confirm, while a retry, which keeps the attempts it made, says what to do instead.
 - **Scope**: the console's write routes, the funnels and planners they call (`admin/src/job-actions.mjs`,
@@ -11232,6 +11247,11 @@ says so in its own words.
 
 ## REQ-FLEET-CHAT
 
+- **A roadmap move's place (LANDED 2026-12-08, #1294)**: `dispatch_roadmap_move` takes `ref`, or `refs` (up to 20,
+  moved together in that order), a lane, and at most one of `position` (from 1), `above` or `below` another item of
+  that lane, so "put #147 above #163" is `ref` `github:acme/api#147` with `above` `github:acme/api#163`; with none of
+  them it goes to the lane's end. It still applies at once (`unattended`), judged as a person's move. It offers no `places` and no lane off the
+  roadmap: putting moved items back is the Roadmap tab's Undo, and the tool's adapter refuses either.
 - **A pause that stops the chat itself (LANDED 2026-12-05, #1219, found on a real worker)**: a write that would stop
   the fleet chat while it answers is always a proposal, never made alone: `fleet-pause` (the fleet switch stops every
   resident), a `queue-pause` of the fleet's queue or of the chat's own worker's queue (each holds it, as the kill switch
@@ -11340,7 +11360,11 @@ since every value in it is the console's and the person's.
   gantt timeline?"): an item a resident's open question names is parked, for an operator; the flow's update may say what
   an item waits for; and what the project closed in the last 14 days is on the Timeline and the lanes. LANDED (the
   tab's look, AMENDED 2026-12-08, issues #1289 and #1291): each mark in the tone the design cards give it, a legend
-  under the Gantt, short references, the board across the page's width and an item's Move folded.
+  under the Gantt, short references, the board across the page's width and an item's Move folded. LANDED (moving on the
+  board, AMENDED 2026-12-08, issue #1294, the move half): an item dragged to another lane or to a place in its own, several
+  together, the same from a keyboard or a phone through each item's Move menu, a Gantt row dragged within its lane, each
+  applied at once with an Undo; and the fleet chat's move to a place. Adding an item and making a new one are #1294's
+  next part.
   LANDED (drive's real starts, AMENDED 2026-12-07, with `CONST-TRIGGER-AUTHOR-GATE`'s roadmap drive exception): a
   person switches them on once the shadow record meets its bar, and drive starts the drive trigger's job for the item
   it would start, every check held again before each start. The rest
@@ -11366,7 +11390,8 @@ since every value in it is the console's and the person's.
   never moves; every write is in the audit file before it is in the store; the run record names the outcome, never the
   update's text.
 - **Acceptance (the Roadmap tab)**: an operator moves an item, pins and unpins it, applies an advise proposal whole or
-  a keep request one by one, and keeps either as is, each through a preview and a confirm and audited, a person's alone
+  a keep request one by one, and keeps either as is, each through a preview and a confirm and audited (a move on the
+  board applies at once since 2026-12-08: "Acceptance (moving on the board)"), a person's alone
   (a viewer and an agent are refused); a confirm whose roadmap moved since its preview is refused and writes nothing; a
   proposal made on another roadmap than the one in force, and a request whose item moved, closed or is pinned, are
   refused with what to do; the goals and the mode are written to projects.json by `roadmap-settings`, which refuses
@@ -11464,6 +11489,26 @@ since every value in it is the console's and the person's.
   label is cut off or covered (the width check, with a reference of 31 characters of owner and name). Each item reads
   first: its Move and Pin fold behind a small Move at the end of its first line, opening to one row; a viewer, and an
   operator on a console that takes no changes, get no controls. The console alone changes: nothing stored, no worker.
+- **Acceptance (moving on the board, AMENDED 2026-12-08, issue #1294)**: on the Lanes, an operator on a console that
+  takes changes drags an item to another lane or up and down its own, the place it will land drawn while it moves, and
+  picks several with Cmd (on a Mac) or Ctrl to move them together; the drag is SortableJS 1.15.7, vendored and served as the console's
+  own file (`/static/board.js`), with no CSP violation; it is loaded for that operator alone and not on a phone. Each
+  item's Move fold holds To the top, Up, Down, To the bottom and each other lane, the same move from a keyboard or a
+  phone, each drawn only where it moves the item, and a sentence for a browser without script. `roadmap-move` takes
+  `ref` or `refs` (1 to 20, moved together in that order in one compare and set write), a lane, and at most one of
+  `position` (from 1, counted with the moved items out), `above` or `below` an item of that lane, else the lane's end,
+  where an item already in the lane stays; a drop names the item it now stands next to, never a count of what is drawn.
+  The judge's rules stay: each item open as last read, a pinned item's pin going with it, a person's move into Now a
+  person's for drive, and a move that fills Now past its limit says so (`overNow`) and is previewed first. Every
+  other move applies at once (`REQ-OPERATOR-CONSOLE-ACTIONS`, the owner's decision of 2026-12-07): the board is drawn
+  again in place, never by a reload, a line says what moved and where ("Moved ... to Next, 2 of 5."), a live region says
+  it, and its one-click Undo puts each item back in its lane at its place, judged against the roadmap as it is then; an
+  item that came from no lane goes off the lanes again (`lane: null`), and several, from any lanes, go back through
+  `places`. A refused move draws the board as the store holds it and says why. On a project's own Gantt an operator drags
+  a row up or down within its lane, the same move with `above` or `below`, its dates the flow's; a move to another lane
+  is the board's. A viewer, and an operator on a console that takes no changes, get no drag, no Move menu and no board
+  script. The fleet chat's `dispatch_roadmap_move` takes the same place and several items ("put #147 above #163").
+  Nothing stored changes shape: a several-item move's log row adds `changes`, as an update's row has.
 - **Constitution**: `CONST-ISSUE-TEXT-IS-DATA` UNCHANGED, checked: the host hands the flow references and links, the
   flow reads issue text with its own token as data, and nothing the flow writes is shown as a fact beyond its own
   bounded one-line reasons. `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked: every refusal of a roadmap job is at
@@ -11474,6 +11519,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-08 (#1294, moving on the board) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED** (Statement and a NEW bullet), the owner's decision of 2026-12-07: a person's roadmap move on the Roadmap tab's board (a drop, a Gantt row's drag within its lane, a Move menu's button) is previewed and confirmed by the page without the slot and applies at once, with a one-click Undo inline that applies its inverse the same way; a move past the Now limit (`overNow`) still shows its preview first; every other action, and every other Undo, unchanged. **`REQ-ROADMAPS` AMENDED**: Status and NEW "Acceptance (moving on the board)": SortableJS 1.15.7 vendored as `/static/board.js`, the Move menu, `roadmap-move`'s `refs`, `position`, `above`, `below` and `places` and `lane: null`, the board drawn again in place with a live region, the Undo by place, the Gantt's reorder within a lane; "Acceptance (the Roadmap tab)" says the exception. **`REQ-FLEET-CHAT` AMENDED**: NEW bullet, `dispatch_roadmap_move`'s place and several items. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (every move still goes through the CSRF guard, the person header, the single-use ticket and the audit; a viewer and a read-only console get no control and no board script); the add half of #1294 (an Add box, the items no lane holds, a new forge issue) is not in this change. |
 | 2026-12-08 (#1289, #1291, the tab's look) | **`REQ-ROADMAPS` AMENDED**: Status and NEW "Acceptance (the tab's look)": each mark in the cards' tone with its glyph and words on the lanes, the Gantt, a project's Overview and the fleet's timeline (blocked attention, an open pull request and closed on the forge ok, a pin idle), done bars solid in the ok tone and a legend under the Gantt, short references by one server rule (whole in titles, forms and tables), the board across the page's width with the cards under it, references that wrap, and Move folded per item. "Acceptance (what waits for a person and what was done)" CORRECTED where it said a done bar is muted; "Acceptance (the timeline)" AMENDED: its seed carries each reference's short label. Console only. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (a viewer still reads references, lanes, pins and facts; the labels are references; no style attribute or injected style, the legend is server-drawn classes). |
 | 2026-12-08 (#1254, residents and jobs count) | **`REQ-ROADMAPS` AMENDED**: Status and NEW "Acceptance (residents and jobs count)": the owner's decisions of 8 Dec (on PR #1280): a job's and a resident's item in Now counts for drive, they drop (with a one-line reason) and restore, pin and unpin, and switch drive's real starts on at its bar or off; `roadmap-drive-on` is any operator's or agent's at the bar. "Acceptance (edits by jobs and residents)" CORRECTED where it said a dropped item stays dropped and drive starts only a person's. |
 | 2026-12-08 (#1254, what holds an item, and the Gantt) | **`REQ-ROADMAPS` AMENDED**: Status and NEW "Acceptance (what holds an item, and the Gantt)": each item's state (being worked, parked on a question or an approval, held) and dependencies on the lanes and a project's Overview; every item a bar on the Timeline, forecast or estimated, with arrows; and the fleet's timeline, `/projects/timeline`. |

@@ -54,6 +54,9 @@ on:
       - ".github/scripts/console-artifact-frame-browser.mjs"
       - ".github/scripts/console-chat-browser.mjs"
       - ".github/scripts/chat-assets.mjs"
+      # Issue #1294: the roadmap board's bundle and its drag check, which the width check's step runs.
+      - ".github/scripts/board-assets.mjs"
+      - ".github/scripts/console-roadmap-drag-browser.mjs"
       - ".github/scripts/sandbox-gateway-browser.mjs"
       - ".github/scripts/sandbox-gateway-tls-fixture.mjs"
       - ".github/scripts/sandbox-gateway-runtime-smoke.mjs"

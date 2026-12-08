@@ -102,6 +102,9 @@ export async function toolActionRequest(name, params = {}, { fleet } = {}) {
   // Issue #1126: "Run after" is a person's field. No model-callable tool supplies a wait instant (OQ-029), so a fire or a
   // re-run that names one is refused here, before any plan, rather than run now with the date dropped.
   if ((name === "dispatch_trigger_fire" || name === "dispatch_rerun") && params.after !== undefined) throw publicToolRefusal("after is a person's field at the console: a tool never sets when a run starts. Nothing was queued");
+  // Issue #1294: putting moved items back (`places`) is the board's Undo, made from a move the console itself confirmed; a
+  // model names its items, a lane and where in it, and an item off the lanes is no lane a tool moves to.
+  if (name === "dispatch_roadmap_move" && (params.places !== undefined || params.lane === null)) throw publicToolRefusal("dispatch_roadmap_move takes ref or refs, a lane of now, next, later or notPlanned, and position, above or below; putting items back is the Roadmap tab's Undo. Nothing was moved");
   let body = { ...params };
   if (name === "dispatch_set" && (params.value === undefined || typeof params.value === "string" && params.value.trim() === "")) action = "setting-unset";
   if (action === "setting-unset") delete body.value;

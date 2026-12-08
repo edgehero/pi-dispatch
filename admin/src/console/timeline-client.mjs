@@ -451,7 +451,17 @@ function noteOf(r) {
   if (r.estimated && r.lane !== "now") return ["starts when a Now slot frees", "estimated"];
   return null;
 }
-export function mountRoadmapTimeline({ panel }) {
+/**
+ * Issue #1294: on a project's own Gantt, for an operator on a console that takes changes (`data-roadmap-move`, and the
+ * console script's `move`), a row is dragged by its label up or down within its lane, and the drop sends the same
+ * `roadmap-move` the board's does: the item it now stands above (`above`), else below (`below`). Its dates stay the
+ * flow's, so a reorder changes the lane's order and nothing else. Only within a lane: measured in the pinned Chrome under
+ * the console's CSP (#1294), vis-timeline's group reorder (`groupEditable.order` with `groupOrderSwap`) swaps two rows of
+ * a lane and draws them so, but a row swapped past another lane's heading, and its nesting moved to that heading, is
+ * still drawn under its own: a nested row's place follows its heading, not its order. A move to another lane is the
+ * board's or the Move menu's. A heading, a Done row and an item closed on the forge never move.
+ */
+export function mountRoadmapTimeline({ panel, move = null }) {
   const host = panel.querySelector("[data-roadmap-seed]");
   if (!host) return null;
   const seed = JSON.parse(decodeURIComponent(host.getAttribute("data-roadmap-seed")));
@@ -474,6 +484,27 @@ export function mountRoadmapTimeline({ panel }) {
     for (const r of h.rows) groupList.push({ id: idOf(r), order: order++, row: r, className: "rm-g-row" });
   }
   const groups = new DataSet(groupList);
+  const project = projectGroups === null ? host.getAttribute("data-roadmap-move") : null;
+  const reorder = typeof move === "function" && typeof project === "string" && project !== "";
+  // Two rows swap only within one lane of Now, Next and Later; a heading and the Done rows hold their place.
+  const swap = (a, b) => {
+    if (!a?.row || !b?.row || a.row.lane !== b.row.lane || a.row.lane === "done") return;
+    const order = a.order;
+    a.order = b.order;
+    b.order = order;
+  };
+  // The drop: the row's lane in its new order, and the item it now stands above, else below. One dropped where it was
+  // sends nothing; one closed on the forge goes back (a move of it is refused: it is not open).
+  const dropped = (group, callback) => {
+    const r = group?.row;
+    if (!r || r.lane === "done") return callback(group);
+    const lane = groups.get({ filter: (g) => g.row?.lane === r.lane, order: "order" }).map((g) => g.row.ref);
+    const at = lane.indexOf(r.ref);
+    if (at < 0 || lane.join("\n") === rows.filter((x) => x.lane === r.lane).map((x) => x.ref).join("\n")) return callback(group);
+    if (r.closed) return callback(null);
+    callback(group);
+    move({ project, ref: r.ref, lane: r.lane, ...(at + 1 < lane.length ? { above: lane[at + 1] } : { below: lane[at - 1] }) });
+  };
   // An item being worked or parked is solid up to today and outlined after it, as the card draws work done and to come:
   // one already past its end is solid whole. The note rides on the bar's last part; an arrow into the bar ends at its
   // first part (`firstOf`), one out of it starts at its last (the item's own id).
@@ -496,7 +527,7 @@ export function mountRoadmapTimeline({ panel }) {
   app.hidden = false;
   const chart = new Timeline(chartEl, new DataSet(items), groups, {
     start: first, end: last, min: first - 30 * DAY, max: last + 90 * DAY, zoomMin: 7 * DAY, zoomMax: 366 * DAY,
-    editable: false, groupEditable: false, selectable: false, showTooltips: false, stack: false, groupHeightMode: "fixed", moveable: true, zoomKey: "ctrlKey",
+    editable: false, groupEditable: reorder ? { order: true } : false, ...(reorder && { groupOrderSwap: swap, onMoveGroup: dropped }), selectable: false, showTooltips: false, stack: false, groupHeightMode: "fixed", moveable: true, zoomKey: "ctrlKey",
     orientation: { axis: "top", item: "top" }, groupOrder: "order", showCurrentTime: false, margin: { item: { horizontal: 0, vertical: 4 }, axis: 4 },
     timeAxis: last - first > 160 * DAY ? { scale: "month", step: 1 } : { scale: "week", step: 1 },
     format: { minorLabels: { week: "D MMM", month: "MMM" }, majorLabels: { week: "MMMM YYYY", month: "YYYY" } },

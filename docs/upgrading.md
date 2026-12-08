@@ -582,6 +582,21 @@ dependencies switched off now reads whole (each read of it said cut before, so t
 | Forge reads | Forgejo: one more request a repository a read, `GET /repos/{owner}/{repo}`, with the token it already reads with. |
 | Mixed versions | Worker only. An earlier worker keeps reading as before. |
 
+### Unreleased: moving a roadmap's items on its board, with an Undo (#1294)
+
+On a project's Roadmap tab an operator drags items between lanes and within one (several at once), or uses each item's
+Move menu, and each move applies at once with an Undo; a Gantt row is dragged within its lane; the fleet chat's
+`dispatch_roadmap_move` takes a place in the lane and several items ([the Roadmap tab](roadmaps.md#the-roadmap-tab)).
+Release the worker and the console together: the console's `roadmap-move` reads the new fields through the worker's
+planner (`roadmap-person.mjs`, built into the console's bundle), and the receiver and the job image have no change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | No new key. `roadmap:<p>` holds lanes in the order a person set; a several-item move's row in `roadmap:<p>:log` (and `PI_LOGS_DIR/roadmaps/`) adds `applied` and `changes`, the shape an update's row already has; a row's `to` (or `from`) may be null where an Undo took an item off the lanes or put it back. |
+| Console audit log | No new action: each move, and each Undo, is a `roadmap-move` row, as before. |
+| Mixed versions | The console carries the worker's planner in its own build, so the fields it sends (`refs`, `position`, `above`, `below`, `places`, a `lane` of null) are always read by the planner they were made for; no running worker plans a console's move. A console of an earlier release refuses each of those fields by name (it takes `project`, `ref` and `lane` only), so its page has no drag and its Undo stays a sentence. A worker of an earlier release reads what the new console writes as it reads any roadmap: the order within a lane is kept, an item an Undo took off the lanes is one no lane holds, judged as any new item is (the flow may add it to Later, alone where `add-later` allows it), and a several-item row is drawn by an earlier console as its first item's move. |
+| Projects file, triggers file, job data, run records | Nothing changes, and no version moves. |
+
 ### Unreleased: a roadmap's marks in the cards' tones, short references and room on its tab (#1289, #1291)
 
 The Roadmap tab, a project's Overview and the Projects section's Timeline draw a roadmap's marks in the tones the

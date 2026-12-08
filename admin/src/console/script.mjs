@@ -2375,7 +2375,211 @@ ${FIT_JS}
     ev.preventDefault();
     var action = form.getAttribute("data-action") || "";
     if (!/^[a-z0-9-]{1,40}$/.test(action) || !slot) return;
+    // Issue #1294: a Move menu's button moves at once with an Undo, as a drop does (boardMove, below).
+    if (action === "roadmap-move" && typeof form.closest === "function" && form.closest("[data-board-menu]")) {
+      var moveBody;
+      try { moveBody = bodyOf(form); } catch (e) { return; }
+      boardMove(moveBody, form);
+      return;
+    }
     preview(form, action, submitText(form, ev), submitterOf(form, ev));
+  });
+  // ---- the roadmap board (issue #1294) ----
+  // A person's move on a project's Roadmap tab applies at once, with a one-click Undo (the owner's decision of 7 Dec,
+  // REQ-OPERATOR-CONSOLE-ACTIONS): a drop on the board (board-client.mjs, /static/board.js), a drag of a Gantt row
+  // within its lane (timeline-client.mjs) and a Move menu's button (data-board-menu, roadmap.mjs) all send the same
+  // roadmap-move, and boardMove previews and confirms it itself, never opening the slot: nothing scrolls and the focus
+  // stays where it was. A move whose preview says it fills Now past its limit (overNow) opens the slot's preview
+  // instead, as every other write does. After the confirm the board is drawn again in place (GET /api/roadmap/board:
+  // the panels a move changes, through swapPanel), never by a reload, which would take the reader's place; one line
+  // above the board then says what moved, with an Undo that sends the move's inverse the same way, and a live region
+  // says it to a screen reader. A move refused, or one whose confirm got no answer, draws the board again as the server
+  // holds it, so a drop never stays where the roadmap did not put it.
+  var boardBusy = false;
+  var boardHandle = null;
+  var boardUndoBody = null;
+  var BOARD_LANE_RE = /^(?:now|next|later|notPlanned)$/;
+  var BOARD_PROJECT_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+  // The live region and the line, made once and placed before the board's panel, outside it, so a swap keeps both: a
+  // live region made at the moment it speaks is often not heard.
+  function boardLine() {
+    var panel = document.getElementById("p-roadmap-lanes");
+    if (!panel || typeof document.createElement !== "function" || typeof panel.before !== "function") return null;
+    var live = document.querySelector("[data-board-live]");
+    if (!live) {
+      live = document.createElement("p");
+      live.className = "sr";
+      live.setAttribute("role", "status");
+      live.setAttribute("data-board-live", "");
+      panel.before(live);
+    }
+    var line = document.querySelector("[data-board-said]");
+    if (!line) {
+      line = document.createElement("div");
+      line.className = "rm-moved";
+      line.setAttribute("data-board-said", "");
+      line.hidden = true;
+      var text = document.createElement("span");
+      text.className = "rm-moved__s";
+      line.appendChild(text);
+      var undo = document.createElement("button");
+      undo.setAttribute("type", "button");
+      undo.className = "btn btn--sm btn--ghost";
+      undo.setAttribute("data-board-undo", "");
+      undo.textContent = "Undo";
+      undo.hidden = true;
+      line.appendChild(undo);
+      panel.before(line);
+    }
+    return { live: live, line: line, text: line.querySelector(".rm-moved__s"), undo: line.querySelector("[data-board-undo]") };
+  }
+  // What the line and the live region say, and the Undo it offers: the move's inverse, a roadmap-move, or none.
+  function boardSay(sentence, inverse) {
+    var b = boardLine();
+    if (!b) return;
+    b.text.textContent = sentence;
+    boardUndoBody = inverse && inverse.action === "roadmap-move" && inverse.body && typeof inverse.body === "object" ? inverse.body : null;
+    b.undo.hidden = boardUndoBody === null;
+    b.line.hidden = false;
+    // Emptied first and said a moment later: a live region speaks a change, and the same words twice are none.
+    b.live.textContent = "";
+    later(function () { b.live.textContent = sentence; }, 60);
+  }
+  // The move as the line says it: the action's own past tense, and for one item where it now stands in its lane as the
+  // board draws it ("Moved github:acme/web#9 to Next, 2 of 5.").
+  function boardSentence(change, body) {
+    var said = change && typeof change.summary === "string" ? change.summary : "Moved";
+    if (typeof body.ref === "string" && typeof body.lane === "string" && BOARD_LANE_RE.test(body.lane) && typeof document.querySelector === "function") {
+      var list = document.querySelector('.rm-items[data-lane="' + body.lane + '"]');
+      var items = list ? list.querySelectorAll("li.rm-item") : [];
+      for (var i = 0; i < items.length; i++) if (items[i].getAttribute("data-ref") === body.ref) said += ", " + (i + 1) + " of " + items.length;
+    }
+    return said + ".";
+  }
+  // The board's drag and the Gantt's row drag off, before their panels are swapped, and on again after.
+  function boardUnmount() {
+    if (boardHandle) { try { boardHandle.destroy(); } catch (e) { /* the old board goes with its panel */ } }
+    boardHandle = null;
+    if (roadmapChart) { try { roadmapChart.destroy(); } catch (e) { /* the old chart goes with its panel */ } }
+    roadmapChart = null;
+  }
+  function boardMount() {
+    var root = typeof document.querySelector === "function" ? document.querySelector("[data-roadmap-board]") : null;
+    if (root && slot && typeof window.piDispatchBoard === "function") {
+      try { boardHandle = window.piDispatchBoard({ root: root, move: boardMove }); } catch (e) { boardHandle = null; }
+    }
+    roadmapChartMount();
+  }
+  // The board's panels drawn again from the server, then done(ok).
+  function boardRefresh(project, done) {
+    var headers = {};
+    if (pagePerson !== null) headers[PERSON_HEADER] = pagePerson;
+    var search = location.search && location.search.length > 1 ? "&" + location.search.slice(1) : "";
+    fetch("/api/roadmap/board?id=" + encodeURIComponent(project) + search, { credentials: "same-origin", headers: headers }).then(function (res) {
+      return res.ok ? res.json() : null;
+    }).then(function (got) {
+      var panels = got && Array.isArray(got.panels) ? got.panels : [];
+      boardUnmount();
+      for (var i = 0; i < panels.length; i++) {
+        var p = panels[i];
+        var el = p && typeof p.id === "string" ? document.getElementById(p.id) : null;
+        if (el && el.hasAttribute("data-panel") && typeof p.html === "string") swapPanel(el, p.html);
+      }
+      boardMount();
+      done(panels.length > 0);
+    }).catch(function () { done(false); });
+  }
+  // A Move menu's button pressed: its item's fold opened again in the new board, the focus on the same button where it
+  // is still drawn, else on the fold's Move, so a keyboard presses Up again where it was.
+  function boardRefocus(ref, label) {
+    var items = typeof document.querySelectorAll === "function" ? document.querySelectorAll("li.rm-item[data-ref]") : [];
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].getAttribute("data-ref") !== ref) continue;
+      var fold = items[i].querySelector("details.rm-move");
+      if (!fold) return;
+      fold.open = true;
+      var buttons = fold.querySelectorAll("button[type=submit]");
+      var to = null;
+      for (var j = 0; j < buttons.length; j++) if (String(buttons[j].textContent || "").replace(/\\s+/g, " ").trim() === label) to = buttons[j];
+      to = to || fold.querySelector("summary");
+      try { if (to) to.focus(); } catch (e) { /* the focus stays on the page */ }
+      return;
+    }
+  }
+  // A move past the Now limit: the slot's own preview, from the answer already in hand, over a hidden form of the move
+  // so Preview again and the confirm go as any form's do (a confirm reloads the page).
+  function boardPreview(body, b) {
+    var host = document.getElementById("p-roadmap-lanes");
+    if (!host || !host.querySelector("[data-roadmap-board]")) host = document.getElementById("p-roadmap-timeline");
+    if (!host || typeof document.createElement !== "function") return;
+    var form = document.createElement("form");
+    form.setAttribute("data-action", "roadmap-move");
+    form.hidden = true;
+    for (var k in body) {
+      if (!Object.prototype.hasOwnProperty.call(body, k)) continue;
+      var input = document.createElement("input");
+      input.setAttribute("type", "hidden");
+      input.setAttribute("name", k);
+      var v = body[k];
+      if (typeof v === "string" && v !== "") input.setAttribute("value", v);
+      else if (typeof v === "number") { input.setAttribute("value", String(v)); input.setAttribute("data-type", "int"); }
+      else { input.setAttribute("value", JSON.stringify(v === undefined ? null : v)); input.setAttribute("data-type", "json"); }
+      form.appendChild(input);
+    }
+    host.appendChild(form);
+    openSlot(form, "roadmap-move", "Move", null);
+    slotBody = body;
+    answerBar(b);
+    slotTicket = b.ticket;
+    startCountdown();
+  }
+  function boardMove(body, opener) {
+    if (boardBusy || typeof fetch !== "function" || !slot || !body || typeof body.project !== "string" || !BOARD_PROJECT_RE.test(body.project)) return;
+    boardBusy = true;
+    var root = document.querySelector("[data-roadmap-board]");
+    if (root) root.setAttribute("aria-busy", "true");
+    var ref = opener && typeof body.ref === "string" ? body.ref : null;
+    var label = opener ? submitText(opener, null) : "";
+    var end = function () {
+      boardBusy = false;
+      var r = document.querySelector("[data-roadmap-board]");
+      if (r) r.removeAttribute("aria-busy");
+    };
+    var redraw = function (said, inverse) {
+      boardRefresh(body.project, function (ok) {
+        end();
+        boardSay(ok ? said : said + " The board could not be drawn again: reload the page to see it as it stands.", inverse);
+      });
+    };
+    var away = function (r) {
+      end();
+      var b = r.body || {};
+      probe({ ok: "reload", ended: own(b, "ended") && isReason(b.ended) ? b.ended : null }, false);
+    };
+    post("/api/act/roadmap-move/preview", body, true).then(function (r) {
+      var b = r.body || {};
+      if (r.status === 401) return away(r);
+      if (!r.ok) return redraw(errorOf(r), null);
+      if (b.unchanged === true) return redraw(Array.isArray(b.summary) && typeof b.summary[0] === "string" ? b.summary[0] : "Nothing was moved.", null);
+      if (typeof b.ticket !== "string") return redraw("The console answered with no preview; nothing was moved.", null);
+      if (b.overNow === true) return boardRefresh(body.project, function () { end(); boardPreview(body, b); });
+      return post("/api/act/roadmap-move/confirm", { ticket: b.ticket }, true).then(function (c) {
+        var cb = c.body || {};
+        if (c.status === 401) return away(c);
+        if (!c.ok) return redraw(errorOf(c), null);
+        boardRefresh(body.project, function (ok) {
+          end();
+          var said = boardSentence(cb.change, body);
+          boardSay(ok ? said : said + " The board could not be drawn again: reload the page to see it as it stands.", cb.change ? cb.change.inverse : null);
+          if (ref) boardRefocus(ref, label);
+        });
+      }, function () { redraw(CONFIRM_NO_ANSWER, null); });
+    }, function () { redraw("The console could not be reached, so nothing was moved.", null); }).catch(function () { end(); });
+  }
+  if (typeof document.addEventListener === "function") document.addEventListener("click", function (ev) {
+    var t = ev && ev.target && typeof ev.target.closest === "function" ? ev.target.closest("[data-board-undo]") : null;
+    if (!t || !boardUndoBody) return;
+    boardMove(boardUndoBody, null);
   });
   // ---- a kept page's buttons (issue #1192, the ArtifactButtonPreview and ArtifactStates cards) ----
   // A page in the console's sealed frame can only post a message: it has no origin of its own ("null"), so the frame
@@ -3323,24 +3527,44 @@ ${FIT_JS}
   }
   // Issue #1254: a roadmap's Timeline view draws its forecasts with the same timeline library, loaded only here and not
   // on a phone, where the table the page draws beside it is the view; a script or style that does not load says so.
+  // Issue #1294: mounted again after a move draws the board again (boardMount), and on a project's own Gantt, for an
+  // operator on a console that takes changes (data-roadmap-move), a row dragged within its lane moves the item there.
+  var roadmapChart = null;
+  var roadmapChartOn = false;
+  var roadmapChartPanelId = page === "projects-timeline" ? "p-projects-timeline" : "p-roadmap-timeline";
+  function roadmapFallback() {
+    var panel = document.getElementById(roadmapChartPanelId);
+    var app = panel ? panel.querySelector("[data-roadmap-app]") : null, said = panel ? panel.querySelector("[data-roadmap-status]") : null;
+    if (said) { said.textContent = "The timeline could not load; the table below holds the same items."; said.hidden = false; }
+    if (app) app.hidden = false;
+  }
+  function roadmapChartMount() {
+    var panel = document.getElementById(roadmapChartPanelId);
+    if (!roadmapChartOn || roadmapChart || !panel || !panel.querySelector("[data-roadmap-seed]") || typeof window.piDispatchRoadmapTimeline !== "function") return;
+    try { roadmapChart = window.piDispatchRoadmapTimeline({ panel: panel, move: slot && panel.querySelector("[data-roadmap-move]") ? boardMove : null }); } catch (e) { roadmapFallback(); }
+  }
   if (page === "project-roadmap" || page === "projects-timeline") {
-    var roadmapPanel = document.getElementById(page === "projects-timeline" ? "p-projects-timeline" : "p-roadmap-timeline");
+    var roadmapPanel = document.getElementById(roadmapChartPanelId);
     var narrow = typeof window.matchMedia === "function" && window.matchMedia("(max-width: 760px)").matches;
     if (roadmapPanel && roadmapPanel.querySelector("[data-roadmap-seed]") && !narrow) {
       var roadmapCss = document.createElement("link"); roadmapCss.rel = "stylesheet"; roadmapCss.href = "/static/timeline.css";
       var roadmapJs = document.createElement("script"); roadmapJs.src = "/static/timeline.js";
-      var roadmapFallback = function () {
-        var app = roadmapPanel.querySelector("[data-roadmap-app]"), said = roadmapPanel.querySelector("[data-roadmap-status]");
-        if (said) { said.textContent = "The timeline could not load; the table below holds the same items."; said.hidden = false; }
-        if (app) app.hidden = false;
-      };
       roadmapCss.onerror = roadmapFallback;
       roadmapCss.onload = function () {
-        roadmapJs.onload = function () { try { window.piDispatchRoadmapTimeline({ panel: roadmapPanel }); } catch (e) { roadmapFallback(); } };
+        roadmapJs.onload = function () { roadmapChartOn = true; roadmapChartMount(); };
         roadmapJs.onerror = roadmapFallback;
         document.head.appendChild(roadmapJs);
       };
       document.head.appendChild(roadmapCss);
+    }
+    // Issue #1294: where the page drew an operator's board or Move menu, the line and live region that say each move are
+    // made now, before the first one speaks; and the board's drag (SortableJS, /static/board.js) is loaded for the
+    // lanes, not on a phone, where the Move menu is the way. A board whose script does not load keeps its menus.
+    if (page === "project-roadmap" && slot && typeof document.querySelector === "function" && (document.querySelector("[data-roadmap-board]") || document.querySelector("[data-board-menu]") || document.querySelector("[data-roadmap-move]"))) boardLine();
+    if (page === "project-roadmap" && slot && !narrow && typeof document.querySelector === "function" && document.querySelector("[data-roadmap-board]")) {
+      var boardJs = document.createElement("script"); boardJs.src = "/static/board.js";
+      boardJs.onload = function () { if (!boardHandle) boardMount(); };
+      document.head.appendChild(boardJs);
     }
   }
 })();
