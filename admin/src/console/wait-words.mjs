@@ -1,0 +1,394 @@
+/**
+ * Issue #1298: one set of words for a job that waits, for every page that shows one, the fleet chat and the pi tools:
+ * THAT it waits (its reason, the worker's own sentence), WHAT holds it (the host, the limit row, the pause window, the
+ * subscription, the models a pool or a role tried, the run it follows), WHEN that frees up where something says when,
+ * and WHAT A PERSON CAN DO about it (a page that changes it, an action, or a command on a host).
+ *
+ * Pure. `explainWait(row, ctx)` takes a waiting row (`readWaiting`'s, `admin/src/read-model.mjs`) and what the page
+ * already read (`ctx`: the scoped limits, the pause windows, the subscription connections, the triggers, the role, the
+ * clock) and answers parts, never html: `{ t }` text, `{ code }` a name in the code face, `{ time }` an instant. The
+ * console draws parts as html (`partsHtml`), the chat and the CLI as text (`partsText`), so the words are one table and
+ * cannot drift between them.
+ *
+ * Every blocker the worker records is a REFERENCE (`INT-DEFER-REASON-KEY`'s blocker fields: a limit row's scope hash, a
+ * pause window's digest, a connection's id), resolved here against the page's own copy of the file. What a reference
+ * no longer finds is said so ("a limit row no longer in the file"), never guessed. An operator sees names (a limit's
+ * scope, a window's scope); a viewer the kind of thing; an agent (`role: "agent"`) the kind and the page, never an
+ * operator's words.
+ */
+import { DEFER_BUCKET_WORDS, DEFER_DUE_SENTENCE, DEFER_TIME_MAX_MS, DEFER_WHYS, DEFER_WHY_RE } from "@edgehero/pi-dispatch/defer-reasons";
+import { hash16 } from "@edgehero/pi-dispatch/fleet-lease";
+import { pauseWindowDigest } from "@edgehero/pi-dispatch/pause-windows";
+import { subscriptionResetSentence } from "../model-words.mjs";
+import { NO_EXPLANATION } from "../words.mjs";
+import { html } from "./html.mjs";
+import { PAUSED_UNKNOWN_TEXT, timeHtml, utcText } from "./panels/common.mjs";
+
+// ── Parts ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const t = (text) => ({ t: text });
+const code = (text) => ({ code: text });
+const time = (ms) => ({ time: ms });
+const instantOf = (ms) => (Number.isSafeInteger(ms) && ms >= 0 && ms <= DEFER_TIME_MAX_MS ? ms : null);
+const nameOf = (value) => (typeof value === "string" && value !== "" ? value : null);
+
+/** Parts as html: text escaped, a name in the code face, an instant as the console's `<time>`. */
+export function partsHtml(parts) {
+	return html`${(Array.isArray(parts) ? parts : []).map((p) => (p?.time !== undefined ? timeHtml(p.time) : p?.code !== undefined ? html`<span class="code">${p.code}</span>` : p?.t ?? ""))}`;
+}
+
+/**
+ * What a person can do, as html: each page lever a link where `href(page, query)` finds the page for the reader (a
+ * page the role cannot open is left out), a command in the code face for an operator, `null` where nothing is left.
+ */
+export function leversHtml(levers, { href, operator = false } = {}) {
+	const links = [];
+	for (const lever of Array.isArray(levers) ? levers : []) {
+		if (lever?.kind === "page") {
+			const base = typeof href === "function" ? href(lever.page, lever.query ?? null) : null;
+			if (typeof base !== "string") continue;
+			links.push(html`<a class="link" href="${lever.anchor ? `${base}#${lever.anchor}` : base}">${lever.label}</a>`);
+		} else if (lever?.kind === "cli" && operator) {
+			links.push(html`${lever.label}: <span class="code">${lever.command}</span> on its host`);
+		}
+	}
+	return links.length === 0 ? null : html`<span class="wl__do">${links.map((l, i) => html`${i === 0 ? null : ", "}${l}`)}</span>`;
+}
+
+/** Parts as plain text: a time as `YYYY-MM-DD HH:MM UTC`, as the console's `<time>` reads without its script. */
+export function partsText(parts) {
+	return (Array.isArray(parts) ? parts : []).map((p) => (p?.time !== undefined ? utcText(p.time) : p?.code ?? p?.t ?? "")).join("");
+}
+
+// ── Why: the worker's sentence ─────────────────────────────────────────────────────────────────────────────────────────
+
+/** A sentence placeholder from a row, or null where the row does not hold it by its rule. */
+function placeholder(row, key) {
+	if (key === "until") {
+		const at = instantOf(row.untilAt) ?? instantOf(row.dueAt);
+		return at === null ? null : time(at);
+	}
+	if (key === "due") {
+		const at = instantOf(row.dueAt);
+		return at === null ? null : time(at);
+	}
+	if (key === "attempt" || key === "attempts") return Number.isSafeInteger(row[key]) && row[key] > 0 ? t(String(row[key])) : null;
+	if (key === "host" || key === "holder" || key === "endpoint") return nameOf(row[key]) === null ? null : t(row[key]);
+	return null;
+}
+
+/** `sentence` with each `{placeholder}` filled from `row`, as parts, or null when one is missing. */
+function filled(sentence, row) {
+	const parts = [];
+	for (const [i, piece] of sentence.split(/\{([a-z]+)\}/).entries()) {
+		if (i % 2 === 0) {
+			if (piece !== "") parts.push(t(piece));
+			continue;
+		}
+		const value = placeholder(row, piece);
+		if (value === null) return null;
+		parts.push(value);
+	}
+	return parts;
+}
+
+/**
+ * Why a waiting job waits, as parts: a job past its due says so (`DEFER_DUE_SENTENCE`) whatever it recorded; else the
+ * worker's sentence for its recorded reason, filled from the row; a sentence whose placeholder the row lacks says its
+ * bucket's title instead; a reason this console does not know is its token with `NO_EXPLANATION`. Null for no row.
+ * The one wording the console's rows, the cancel preview, the chat and the pi tools all draw.
+ */
+export function waitWhy(row) {
+	if (row === null || typeof row !== "object") return null;
+	if (row.pausedUnknown === true) return [t(PAUSED_UNKNOWN_TEXT)];
+	const why = typeof row.why === "string" && DEFER_WHY_RE.test(row.why) ? row.why : null;
+	if (row.bucket === "due") {
+		const line = filled(DEFER_DUE_SENTENCE, row);
+		if (line !== null) return line;
+	} else if (why !== null && row.known === true && Object.hasOwn(DEFER_WHYS, why)) {
+		const line = filled(DEFER_WHYS[why].sentence, row);
+		if (line !== null) return why === "subscription-quota" || why === "subscription-reserve" ? [...line, t(`. ${subscriptionResetSentence(row.resetAt)}`)] : line;
+	} else if (why !== null && row.known === false) {
+		return [t("Recorded reason: "), code(why), t(`, ${NO_EXPLANATION}`)];
+	}
+	return [t(DEFER_BUCKET_WORDS[Object.hasOwn(DEFER_BUCKET_WORDS, row.bucket) ? row.bucket : "none"].title)];
+}
+
+// ── What holds it ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** A model's limit as a short phrase, by `DEFER_MODEL_BLOCKERS`. */
+const MODEL_LIMIT_WORDS = Object.freeze({
+	cooldown: "cooling down",
+	window: "its dollar window is full",
+	endpoint: "every endpoint slot taken",
+	"subscription-quota": "subscription used up",
+	"subscription-reserve": "subscription at its reserve",
+	"subscription-auth": "sign-in renewing",
+	"subscription-owner": "its subscription's host is away",
+	"other-class": "another billing kind, never moved to",
+	unavailable: "cannot run on this host",
+});
+
+/** The most models a wait names before it counts the rest. */
+export const WAIT_MODELS_SHOWN = 4;
+
+/** The limit row a record names by its scope's hash, from the snapshot's scoped limits, or null. */
+function limitRowOf(row, ctx) {
+	if (typeof row.scope !== "string") return null;
+	const rows = Array.isArray(ctx?.limits) ? ctx.limits : [];
+	return rows.find((r) => typeof r?.scope === "string" && hash16(r.scope) === row.scope) ?? null;
+}
+
+/** The pause window a record names by its digest, from the snapshot's parsed windows, or null. */
+function windowOf(row, ctx) {
+	if (typeof row.window !== "string") return null;
+	const windows = Array.isArray(ctx?.windows) ? ctx.windows : [];
+	return windows.find((w) => pauseWindowDigest(w) === row.window) ?? null;
+}
+
+/** The subscription connection a record names, from the snapshot's subscription status, or null. */
+function connectionOf(row, ctx) {
+	if (typeof row.connection !== "string") return null;
+	const rows = Array.isArray(ctx?.connections) ? ctx.connections : [];
+	return rows.find((c) => c?.id === row.connection) ?? null;
+}
+
+/** The trigger a record names by its index in the triggers file, or null. */
+function triggerOf(row, ctx) {
+	if (!Number.isSafeInteger(row.trigger)) return null;
+	const rows = Array.isArray(ctx?.triggers) ? ctx.triggers : [];
+	return rows.find((x) => x?.index === row.trigger) ?? null;
+}
+
+/** Whether the reader may see an operator's names (a limit's scope, a window's scope, a trigger's id). */
+const sees = (ctx) => ctx?.role === "operator";
+
+/** The models a model or subscription wait looked at, each with what held it and until when, at most `WAIT_MODELS_SHOWN`. */
+function modelsParts(models) {
+	const shown = models.slice(0, WAIT_MODELS_SHOWN);
+	const parts = [];
+	shown.forEach((m, i) => {
+		if (i > 0) parts.push(t("; "));
+		parts.push(code(m.ref), t(` ${MODEL_LIMIT_WORDS[m.blocker] ?? m.blocker}`));
+		if (m.freeAt !== null && m.blocker !== "other-class" && m.blocker !== "unavailable") parts.push(t(" until "), time(m.freeAt));
+	});
+	if (models.length > shown.length) parts.push(t(`; and ${models.length - shown.length} more`));
+	return parts;
+}
+
+/** A host budget's verdict word in plain words. */
+const BUDGET_WORDS = Object.freeze({ memory: "memory", cpu: "CPU", count: "the number of jobs", share: "its project's share", "running-here": "jobs already running here", unseeded: "a budget not read yet", budget: "the budget" });
+
+/**
+ * What holds the job, as parts, or null where the record names nothing more than its sentence says: a host, a run or an
+ * endpoint a sentence already names is not said twice, and a job past its due (the record describes an earlier wait) has
+ * none.
+ */
+function blockerOf(row, ctx) {
+	const why = row.why;
+	if (row.bucket === "due") return null;
+	if (Array.isArray(row.models) && row.models.length > 0) {
+		const lead = row.strategy === "random" ? "Its pool: " : row.strategy === "failover" ? "Its models in order: " : row.strategy === "role" ? "Its role's model: " : "Its model: ";
+		return [t(lead), ...modelsParts(row.models)];
+	}
+	if (why === "scope-repo" || why === "scope-folder" || why === "scope-project" || (why === "chained" && typeof row.scope === "string")) {
+		if (typeof row.scope !== "string") return why === "scope-folder" ? [t("Its folder is busy with another run")] : null;
+		const limit = limitRowOf(row, ctx);
+		const ceiling = Number.isSafeInteger(row.limit) ? t(`, ${row.limit} at once`) : null;
+		// A page that did not read the limits (`ctx.limits` absent) says the kind, never "no longer in the file".
+		if (limit === null && Array.isArray(ctx?.limits)) return [t("A limit row no longer in the file"), ...(ceiling ? [ceiling] : [])];
+		if (limit === null) return [t(why === "scope-project" ? "Its project's limit" : "A limit on its repository or folder"), ...(ceiling ? [ceiling] : [])];
+		return sees(ctx) ? [t("The limit "), code(limit.scope), ...(ceiling ? [ceiling] : [])] : [t(why === "scope-project" ? "Its project's limit" : "A limit on its repository or folder"), ...(ceiling ? [ceiling] : [])];
+	}
+	if (why === "pause-window") {
+		if (typeof row.window !== "string") return null;
+		const w = windowOf(row, ctx);
+		if (w === null && !Array.isArray(ctx?.windows)) return [t("A pause window over its repository or folder")];
+		if (w === null) return [t("A pause window no longer in this console's copy of the file")];
+		return sees(ctx) ? [t("The pause window "), code(w.scope), t(` ${w.from} to ${w.to} ${w.tz ?? "UTC"}`)] : [t("A pause window over its repository or folder")];
+	}
+	if (why === "dispatcher-paused" && nameOf(row.dispatcher) !== null) return [t("Dispatcher "), code(row.dispatcher), t(", paused by a person")];
+	if ((why === "subscription-quota" || why === "subscription-reserve" || why === "subscription-auth") && typeof row.connection === "string") {
+		const c = connectionOf(row, ctx);
+		const state = c?.state === "reauth-required" ? ", which needs signing in again" : c?.state === "refresh-uncertain" ? ", whose renewal is uncertain" : "";
+		return [t("Subscription "), code(row.connection), t(state)];
+	}
+	if (why === "host-budget" && Object.hasOwn(BUDGET_WORDS, row.budgetWhy ?? "")) return [t(`Short of ${BUDGET_WORDS[row.budgetWhy]}`)];
+	if (why === "newer-release" && nameOf(row.host) !== null) return [t("Host "), code(row.host)];
+	if (why === "wait-supersede" && nameOf(row.holder) !== null) return [t("Run "), code(row.holder)];
+	if (why === "wait-unclear" && Number.isSafeInteger(row.streak)) return [t(`Its wait check answered unreadably ${row.streak} ${row.streak === 1 ? "time" : "times"} in a row`)];
+	if ((why === "wait-hold" || why === "wait-after" || why === "wait-unclear" || why === "wait-throttled" || why === "wait-aborted") && triggerOf(row, ctx) !== null && sees(ctx)) {
+		const trig = triggerOf(row, ctx);
+		return [t("The wait check of trigger "), code(nameOf(trig.id) ?? `#${trig.index + 1}`)];
+	}
+	return null;
+}
+
+// ── When it frees up ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * When the block lifts, where something says when, or null: a window's or a date's end, a retry's next attempt, a model
+ * wait's earliest freeing model, a subscription's known reset. Never a polling deadline described as a reset.
+ */
+function freeAtOf(row) {
+	const why = row.why;
+	if (why === "pause-window" || why === "wait-after" || why === "deferred-start" || why === "retry" || why === "local-event-debounce") return instantOf(row.untilAt) ?? instantOf(row.dueAt);
+	if (Array.isArray(row.models) && row.models.length > 0) {
+		const known = row.models.filter((m) => m.blocker !== "other-class" && m.blocker !== "unavailable").map((m) => m.freeAt).filter((v) => instantOf(v) !== null);
+		if (known.length > 0) return Math.min(...known);
+	}
+	return instantOf(row.resetAt);
+}
+
+// ── What a person can do ───────────────────────────────────────────────────────────────────────────────────────────────
+
+/** A link to a page that changes the block. `page` is a console page name; `query` and `anchor` optional. */
+const page = (label, name, query = null, anchor = null) => ({ kind: "page", label, page: name, ...(query ? { query } : {}), ...(anchor ? { anchor } : {}) });
+/** A command a person runs on a host. */
+const cli = (label, command) => ({ kind: "cli", label, command });
+
+const editTrigger = (row) => (Number.isSafeInteger(row.trigger) ? [page("Edit its trigger", "trigger", { index: row.trigger })] : []);
+const hostPage = (row) => (nameOf(row.host) !== null ? [page(`Open ${row.host}`, "host", { name: row.host })] : [page("Open Fleet", "fleet")]);
+const holderRun = (row) => (nameOf(row.holder) !== null ? [page("Open the run it waits for", "run", { id: row.holder })] : []);
+const limits = page("Change the limit", "config", null, "cf-scoped-limits");
+const pauseWindows = page("Edit the pause windows", "config", null, "cf-pause-windows");
+const models = page("See the models", "models", null, "p-model-pools");
+const subscriptions = page("See the subscription", "connections", null, "p-subscription-auth");
+
+/**
+ * Each reason's entry: `short`, a phrase after a count on In line ("3 held on a wait check"); `selfClears`, whether the
+ * block lifts with no one doing anything; `levers(row)`, what a person can do. Every key of `DEFER_WHYS` is here (a
+ * test holds it), so a new reason must say these before it ships.
+ */
+export const WAIT_REASONS = Object.freeze({
+	"local-event-debounce": { short: "collecting events", selfClears: true, levers: () => [] },
+	"workspace-unseeded": { short: "waiting for its host to start", selfClears: true, levers: hostPage },
+	"workspace-orphan": { short: "waiting for an old container to let go of its folder", selfClears: true, levers: hostPage },
+	canary: { short: "behind the model canary", selfClears: true, levers: () => [] },
+	"pause-window": { short: "in a pause window", selfClears: true, levers: () => [pauseWindows] },
+	"dispatcher-paused": { short: "on a paused dispatcher", selfClears: false, levers: (row) => [page("Resume the dispatcher", "dispatchers", nameOf(row.dispatcher) === null ? null : { id: row.dispatcher })] },
+	"size-never-fits": { short: "too big for this host", selfClears: false, levers: (row) => [...hostPage(row), limits] },
+	"host-slot": { short: "waiting for a job slot", selfClears: true, levers: (row) => [...hostPage(row), page("Change the slots", "config", null, "cf-settings")] },
+	"scope-folder": { short: "on a busy folder", selfClears: true, levers: (row) => (typeof row.scope === "string" ? [limits] : []) },
+	"schedule-busy": { short: "behind their schedule's previous run", selfClears: true, levers: editTrigger },
+	"scope-repo": { short: "on a full repository limit", selfClears: true, levers: () => [limits] },
+	"scope-project": { short: "on a full project limit", selfClears: true, levers: () => [limits] },
+	endpoint: { short: "on a busy model endpoint", selfClears: true, levers: () => [page("See the endpoints", "connections", null, "p-endpoints")] },
+	"private-endpoint": { short: "on a busy private endpoint", selfClears: true, levers: () => [page("See the private endpoints", "connections", null, "p-private-endpoints")] },
+	"subscription-quota": { short: "on a used-up subscription", selfClears: true, levers: (row) => [subscriptions, models, ...(typeof row.connection === "string" ? [cli("Let one job try it now", `pi-dispatch auth trial ${row.connection}`)] : []), ...editTrigger(row)] },
+	"subscription-owner": { short: "waiting for their subscription's host", selfClears: false, levers: () => [subscriptions] },
+	"subscription-auth": { short: "on a sign-in that is renewing", selfClears: true, levers: () => [subscriptions] },
+	"subscription-reserve": { short: "on a subscription at its reserve", selfClears: true, levers: (row) => [subscriptions, ...editTrigger(row)] },
+	"model-cooldown": { short: "on models cooling down", selfClears: true, levers: (row) => [models, ...editTrigger(row)] },
+	"model-window": { short: "on a model's full dollar window", selfClears: true, levers: (row) => [limits, models, ...editTrigger(row)] },
+	"model-selection": { short: "choosing a model", selfClears: true, levers: () => [] },
+	"host-budget": { short: "on a full host budget", selfClears: true, levers: (row) => [...hostPage(row), limits] },
+	"bundle-profile": { short: "waiting for a host that serves their secrets", selfClears: false, levers: () => [page("See the secrets", "secrets")] },
+	"private-endpoint-host": { short: "waiting for a host with their endpoint", selfClears: false, levers: () => [page("See the private endpoints", "connections", null, "p-private-endpoints")] },
+	chained: { short: "chained after another run", selfClears: true, levers: holderRun },
+	"recovery-wait": { short: "recovering a run still running", selfClears: true, levers: holderRun },
+	"recovery-retry": { short: "recovering a run, asking again", selfClears: true, levers: holderRun },
+	"wait-after": { short: "held until a time", selfClears: true, levers: editTrigger },
+	"wait-hold": { short: "held on a wait check", selfClears: true, levers: editTrigger },
+	"wait-throttled": { short: "waiting for a check slot", selfClears: true, levers: () => [] },
+	"wait-supersede": { short: "behind another delivery", selfClears: true, levers: holderRun },
+	"wait-aborted": { short: "with a stopped wait check", selfClears: true, levers: () => [] },
+	"wait-unclear": { short: "on an unreadable wait check", selfClears: false, levers: editTrigger },
+	"deferred-start": { short: "dated", selfClears: true, levers: () => [] },
+	"deferred-start-reread": { short: "dated, their item unread", selfClears: true, levers: () => [] },
+	"podman-restart": { short: "waiting for Podman to restart", selfClears: true, levers: hostPage },
+	"netns-keeper": { short: "waiting for the network keeper", selfClears: true, levers: hostPage },
+	"newer-release": { short: "waiting for their host's upgrade", selfClears: false, levers: (row) => [...hostPage(row), page("See the update", "updates")] },
+	retry: { short: "in retry backoff", selfClears: true, levers: () => [] },
+});
+
+/** The reader's own buckets, for rows with no recorded reason (`readWaiting`'s `slot`, `paused`, `due`, `unknown`, `none`). */
+const BUCKET_REASONS = Object.freeze({
+	slot: { short: "waiting for a free slot", selfClears: true, levers: () => [page("Open Fleet", "fleet")] },
+	paused: { short: "in a paused queue", selfClears: false, levers: () => [page("Resume it on Fleet", "fleet")] },
+	due: { short: "due and not taken", selfClears: false, levers: () => [page("Open Fleet", "fleet")] },
+	unknown: { short: "for a reason this console does not know", selfClears: true, levers: () => [] },
+	// A row whose queue's paused flag was not read (issue #1036): no reason is unknown, the flag is.
+	"slot-or-pause": { short: "on a queue whose pause could not be read", selfClears: true, levers: () => [page("Open Fleet", "fleet")] },
+	none: { short: "with no reason recorded", selfClears: true, levers: () => [] },
+});
+
+/** A row's entry: its recorded reason's, else its bucket's. */
+function entryOf(row) {
+	if (row?.pausedUnknown === true) return BUCKET_REASONS["slot-or-pause"];
+	const why = typeof row?.why === "string" && row.known === true && Object.hasOwn(WAIT_REASONS, row.why) ? row.why : null;
+	if (row?.bucket === "due") return BUCKET_REASONS.due;
+	if (why !== null) return WAIT_REASONS[why];
+	return BUCKET_REASONS[Object.hasOwn(BUCKET_REASONS, row?.bucket) ? row.bucket : "none"];
+}
+
+/**
+ * The whole explanation of one waiting row: `{ why, blocker, freeAt, nextLookAt, levers, selfClears, short }`. `why` and
+ * `blocker` are parts (`blocker` null where the record names nothing more); `freeAt` when the block lifts where known;
+ * `nextLookAt` when the worker asks again; `levers` what a person can do (pages, a command), each for every role but an
+ * action, which the page adds where the role may act; `selfClears` whether it lifts with no one doing anything; `short`
+ * the phrase In line counts it under. Null for no row.
+ */
+export function explainWait(row, ctx = {}) {
+	if (row === null || typeof row !== "object") return null;
+	const entry = entryOf(row);
+	return {
+		why: waitWhy(row),
+		blocker: blockerOf(row, ctx),
+		freeAt: freeAtOf(row),
+		nextLookAt: instantOf(row.untilAt) ?? instantOf(row.dueAt),
+		levers: entry.levers(row),
+		selfClears: entry.selfClears,
+		short: entry.short,
+	};
+}
+
+/**
+ * The top reasons among `rows`, `[{ short, count }]` by count then by first seen, at most `max`, and how many rows the
+ * rest hold: In line's line under a bucket ("6 held on a wait check, 2 dated").
+ */
+export function topReasons(rows, max = 3) {
+	const counts = new Map();
+	for (const row of Array.isArray(rows) ? rows : []) {
+		const short = entryOf(row).short;
+		counts.set(short, (counts.get(short) ?? 0) + 1);
+	}
+	const sorted = [...counts].map(([short, count]) => ({ short, count })).sort((a, b) => b.count - a.count);
+	return { top: sorted.slice(0, max), rest: sorted.slice(max).reduce((n, r) => n + r.count, 0) };
+}
+
+/**
+ * What a page knows that a wait's references resolve against, from its snapshot: the scoped limits, the parsed pause
+ * windows, the subscription connections and the triggers, and the reader's role (`operator` sees names, `viewer` and
+ * `agent` the kind of thing).
+ */
+export function waitContextOf(s, role = "viewer") {
+	const list = (value) => (Array.isArray(value) ? value : []);
+	// A file read whole is the rows it holds; one that is not there (no path set on this console, or no file) or could not
+	// be read is not known (null), and a reference into it is then said by its kind, never as "no longer in the file":
+	// the worker may read a file this console does not.
+	const rows = (read, key) => (Array.isArray(read?.[key]) ? read[key] : null);
+	return { role, limits: rows(s?.scopedLimits, "limits"), windows: rows(s?.pauseWindows, "windows"), connections: list(s?.subscriptionAuth?.connections), triggers: list(s?.triggers?.triggers) };
+}
+
+/**
+ * What a row's sentence leaves out, as html to follow it on a page: what holds the job, when the first of a model wait's
+ * models frees up, and what a person can do (`leversHtml`). `drop(lever)` leaves out a lever the row already draws as
+ * its own button. `href(page, query)` finds a page for the reader; null where nothing is added.
+ */
+export function waitMoreHtml(row, { ctx = {}, href = () => null, operator = false, drop = () => false } = {}) {
+	const ex = explainWait(row, ctx);
+	if (ex === null) return null;
+	const blocker = ex.blocker === null ? null : html`. ${partsHtml(ex.blocker)}`;
+	// The sentence already says a window's or a date's end, and a subscription's reset; a model wait's earliest model is new.
+	const free = ex.freeAt !== null && ex.freeAt !== ex.nextLookAt && Array.isArray(row.models) && row.models.length > 1 ? html`. The first frees up at ${timeHtml(ex.freeAt)}` : null;
+	const levers = leversHtml(ex.levers.filter((l) => !drop(l)), { href, operator });
+	// An operator acts; a viewer, who cannot, is shown where an operator changes it.
+	const lead = operator ? "What you can do" : "Where an operator changes it";
+	return blocker === null && free === null && levers === null ? null : html`${blocker}${free}${levers === null ? null : html`. ${lead}: ${levers}`}`;
+}
+
+/** Every console page's address as a page table, for a page whose view carries none (`kit.pageHref`). */
+export function waitLinksOf(paths) {
+	return Object.freeze(Object.fromEntries(Object.entries(paths).map(([name, path]) => [name, { path }])));
+}

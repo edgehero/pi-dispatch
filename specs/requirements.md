@@ -2810,7 +2810,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
       failures24h counts a recovery end as the failure it reads as (#737)").
     - (a3) **In line** counts the jobs that have not started (the snapshot's `waiting`, which only the overview's load
       asks for, `DES-WAITING-REASONS`), with the oldest's age and each bucket's count, the four of
-      `WAITING_MAIN_BUCKETS` always. Where the read was cut (`truncated`: more queues than `WAITING_QUEUES_MAX`, 64, a
+      `WAITING_MAIN_BUCKETS` always. AMENDED 2026-12-08 (#1298): a bucket's row with jobs also says what they mostly
+      wait on (its top two reasons by count, the explainer's phrases: "6 held on a wait check, 2 dated", the rest counted
+      as "N other") and links to its own group in Waitlists (`#wl-<bucket>`, "See why"); and a line under the rows names
+      the job that has waited longest, by a link to its run's page, and what holds it. Where the read was cut (`truncated`: more queues than `WAITING_QUEUES_MAX`, 64, a
       queue holding more waiting jobs than one read takes, or a list member the read refuses as no run id) EVERY NUMBER
       THE CARD DRAWS IS A FLOOR: the count is said as one in its label ("5 or more jobs waiting to start", the big
       number a count alone), each bucket's count is "2 or more", or a dash where the read found none of it, never a
@@ -2901,7 +2904,15 @@ writes retain their existing interactive confirmation. This adds no unattended p
       The empty sentence, `CAPS_EMPTY_TEXT` ("The settings overlay sets no cap."), is drawn only where no window has a
       cap and none of that went unread, since over a failed read it would say the deployment spends without a limit, and
       it names its source: the worker's own caps from its environment are in no read the console makes.
-    - (a6) **Waitlists** lists the jobs in line by bucket, in `DEFER_BUCKETS`' order (`due`, "Due, and no worker has
+    - (a6) AMENDED 2026-12-08 (#1298): every row also says what holds the job where its record names it and its sentence
+      does not (the limit row, by its scope for an operator and its kind for a viewer; the pause window; the
+      subscription and its sign-in state; each model a pool or a fallback list tried, what held it and until when, and
+      when the first frees up; the dispatcher; how many wait checks in a row answered unreadably), and what a person can
+      do about it, each a link to the page that changes it ("What you can do: Change the limit"), never a lever the row's
+      own button already is, and a command on a host for an operator only; a job's id opens its run; each group carries
+      the id `wl-<bucket>`; and the rest of a group not listed links to Fleet's Delayed card, which draws every row with
+      the same words. The words are one table (`admin/src/console/wait-words.mjs`), the cancel preview's, the host
+      page's, the timeline's and a queued job's run page's too. **Waitlists** lists the jobs in line by bucket, in `DEFER_BUCKETS`' order (`due`, "Due, and no worker has
       taken it", a delayed job more than `WAITING_DUE_GRACE_MS` past its due whatever it recorded, a scheduler's overdue
       next run among them; `unknown`, "A reason this console does not know"), at most `WAITLIST_ROWS_MAX` (5) each and
       the rest said as not listed ("And 3 more waiting for this, not listed: the overview lists the first 5 of each
@@ -12177,5 +12188,6 @@ since every value in it is the console's and the person's.
 | 2026-11-25 (#1072, receipts) | **`REQ-ADMIN-VIA-PI-EXTENSION` AMENDED**: every write that lands appends its receipt, a command's and a panel key's too; incomplete tracking is reported for an agent alone. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, (h) Audit, by a dated passage: a write's receipt for every role, and a verified intent with no outcome row after it reads "outcome unknown" from its role's first receipt on, as before it, and failed as failed. UNCHANGED, checked: `REQ-OPERATOR-CONSOLE-ACTIONS` (the actions and their answers). |
 | 2026-12-06 (#1254) | NEW **`REQ-ROADMAPS`**: a roadmap per project kept by a flow and judged by the host; the owner's six decisions; the modes off, advise, keep and drive; this part's acceptance; three constitution entries UNCHANGED, checked. |
 | 2026-12-06 (#1259, width) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the widths the top bar is read at: 1059, 1060, 1178, 1179 and 1180 in place of 1058, 1059, 1060 and 1180, for the navigation's break at 1180 px. |
+| 2026-12-08 (#1298, every row explains its wait) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED** (a3) In line: each row's top reasons and its link to its Waitlists group, and the longest wait named; (a6) Waitlists: what holds each job and what a person can do, the run link, group ids, and the rest linked to Fleet. |
 | 2026-12-07 (#1254, what waits for a person and what was done) | **`REQ-ROADMAPS` AMENDED**: its status and a new acceptance: a resident's open question that names an item parks it for an operator; the flow's update may say what an item waits for (`waitsFor`), an earlier worker refusing it whole; what waits is drawn parked from the day it began, taking no Now slot, and what is after it says so; the Timeline's Done (14 days) group and the lanes' Done, bounded at 50, a not-planned close told apart. The owner's question of 7 Dec. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (a resident's item, a wait's label and its why stay an operator's; what was done is references, closed words and times), `REQ-RESIDENT-SERVICES` (a question's words and its answering are as they were). |
 | 2026-12-08 (#1254, done reads to the window's edge) | **`REQ-ROADMAPS` AMENDED**: the acceptance's closed items come from bounded pages of each forge list, a list in the order of last change read until it leaves the window (at most three pages) and Azure's pull requests asked for the window, so a pull request merged this week is never lost behind an old one changed today. **UNCHANGED, checked**: the rest of the acceptance. |

@@ -1,6 +1,7 @@
 import { collect } from "./timeline.mjs";
 import { outcomeWord } from "../words.mjs";
 import { scrubControls } from "../panel.mjs";
+import { explainWait } from "./wait-words.mjs";
 
 const text = (value) => typeof value === "string" ? scrubControls(value) : null;
 export const timelineKey = (r) => JSON.stringify([r.jobId, r.host ?? null]);
@@ -20,6 +21,9 @@ export function timelineRecord(r) {
   };
 }
 
+/** A waiting item's word: its reason's phrase where the row records one, else what the timeline already calls it. */
+const waitWord = (r) => (typeof r.why === "string" ? explainWait({ why: r.why, known: r.known !== false, bucket: r.bucket }).short : r.word);
+
 export function timelineSeed({ now, start, runs, active, hostJobs, waiting, parked }) {
   const items = collect({ now, start, recorded: false, runs, active, hostJobs, waiting, parked });
   const records = new Map((Array.isArray(runs) ? runs : runs?.runs ?? []).map(r => [timelineKey(r), r]));
@@ -35,7 +39,8 @@ export function timelineSeed({ now, start, runs, active, hostJobs, waiting, park
       start: r.startAt, end: r.endAt,
       startedAt: r.kind === "wait" ? null : instant(record?.startedAt ?? running?.startedAt ?? registered?.at),
       endedAt: ["wait", "run", "held"].includes(r.kind) ? null : instant(record?.endedAt),
-      kind: r.kind, word: text(r.kind === "wait" ? r.why ?? r.word : r.kind === "held" ? "slot held" : r.word),
+      // Issue #1298: a wait's word is its reason's short phrase (wait-words.mjs), never the worker's raw token.
+      kind: r.kind, word: text(r.kind === "wait" ? waitWord(r) : r.kind === "held" ? "slot held" : r.word),
     };
   });
 }

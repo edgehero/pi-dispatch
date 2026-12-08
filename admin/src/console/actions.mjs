@@ -1,5 +1,4 @@
 import { catalogNotes, heldForNotes } from "../held-models.mjs";
-import { subscriptionResetSentence } from "../model-words.mjs";
 import { QUEUE_KEY, queueKey } from "@edgehero/pi-dispatch/bullmq-internals";
 /**
  * The console's action table and its ONE preview/confirm pipeline (issue #642, DES-OPERATOR-CONSOLE,
@@ -66,7 +65,7 @@ import { QUEUE_KEY, queueKey } from "@edgehero/pi-dispatch/bullmq-internals";
  */
 import { parsePackageCanary } from "@edgehero/pi-dispatch/package-canary-record";
 import { createHash } from "node:crypto";
-import { DEFER_BUCKET_WORDS, DEFER_DUE_SENTENCE, DEFER_WHY_RE, DEFER_WHYS } from "@edgehero/pi-dispatch/defer-reasons";
+import { partsHtml, partsText, waitWhy } from "./wait-words.mjs";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { hostQueueName } from "@edgehero/pi-dispatch/queue";
 import { deferredStartMaxOf, requestedAfter } from "@edgehero/pi-dispatch/deferred-start";
@@ -74,7 +73,7 @@ import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { PAUSE_WINDOW_FIELDS, heldPauseWindows, parsePauseWindows, pauseWindowsText } from "@edgehero/pi-dispatch/pause-windows";
 import { AGENT_REFUSED, AGENT_UNCONFIRMED, auditedWrite } from "../audited-write.mjs";
 import { pauseWindowsNewerRefusal } from "../newer-release.mjs";
-import { erroredReadWords, fieldNamed, NO_EXPLANATION, queueErrorsLead, queueErrorsOf, SWITCH_ERRORED_READS, switchAnsweredCodes, switchAnsweredThen, switchErroredQueue, switchShortCause, switchShortNote, switchShortThen, UNNAMED_FIELD } from "../words.mjs";
+import { erroredReadWords, fieldNamed, queueErrorsLead, queueErrorsOf, SWITCH_ERRORED_READS, switchAnsweredCodes, switchAnsweredThen, switchErroredQueue, switchShortCause, switchShortNote, switchShortThen, UNNAMED_FIELD } from "../words.mjs";
 import { HOST_SET, hostKey } from "@edgehero/pi-dispatch/host-registry";
 import { PREVIEW_AGAIN } from "./confirm.mjs";
 import { bulkResultsHtml, diffHtmlOf, plural, previewBarHtml, REFUSAL_STATES, refusalHtml, textHtml, unchangedBarHtml } from "./confirm-view.mjs";
@@ -1432,57 +1431,16 @@ function failedAll({ name, kind, verb, fn }) {
 /** An instant a line can draw: a whole number of ms that `utcText` draws (0 to the leaf's `DEFER_TIME_MAX_MS`). */
 const drawable = (ms) => Number.isSafeInteger(ms) && utcText(ms) !== "unknown";
 
-/** A waiting row's placeholder named `key` as `{ text, bar }`, or null when the row does not hold it as its rule says. */
-function waitingValue(row, key) {
-  if (key === "until" || key === "due") {
-    // `until`: the record's own instant, else the delayed set's due (the worker writes the one it moves the job to).
-    // `due`: the delayed set's alone. An instant no date can show is missing, so the line says its bucket's title
-    // rather than "at unknown".
-    const at = key === "until" && drawable(row.untilAt) ? row.untilAt : drawable(row.dueAt) ? row.dueAt : null;
-    return at === null ? null : { text: utcText(at), bar: timeHtml(at) };
-  }
-  if (key === "attempt" || key === "attempts") return Number.isSafeInteger(row[key]) && row[key] > 0 ? { text: String(row[key]), bar: String(row[key]) } : null;
-  if (key === "host" || key === "holder" || key === "endpoint") return typeof row[key] === "string" && row[key] !== "" ? { text: row[key], bar: row[key] } : null;
-  return null;
-}
-
-/** `sentence` with each `{placeholder}` filled from `row` (`waitingValue`), as `{ text, bar }`, or null when one is missing. */
-function filledLine(sentence, row) {
-  const parts = sentence.split(/\{([a-z]+)\}/);
-  const values = parts.map((p, i) => (i % 2 === 1 ? waitingValue(row, p) : { text: p, bar: p }));
-  return values.every((v) => v !== null) ? { text: values.map((v) => v.text).join(""), bar: html`${values.map((v) => v.bar)}` } : null;
-}
-
 /**
  * Why a queued job waits, as a preview line (`{ text, bar }`: the answer's summary and the bar's markup, every time a
- * `<time>` in the bar), from a `readWaiting`-shaped row: the worker's own sentence for the reason it recorded
- * (`DEFER_WHYS`, from the worker's leaf, so the two cannot drift), each `{placeholder}` filled from the row. A job the
- * reader found past its due (`due`) says so (`DEFER_DUE_SENTENCE`), whatever it recorded. A sentence whose placeholder
- * the row lacks (or holds an instant no date can show) says the bucket's title instead, which is true without it
- * ("Waiting for a free slot"), never a sentence with a hole. A reason this console has no words for (a newer worker's)
- * is said by its token with `NO_EXPLANATION`; a row with no reason at all says its bucket's title, "No reason was
- * recorded" among them. Null for no row: the preview then says nothing about why rather than guess.
+ * `<time>` in the bar), from a `readWaiting`-shaped row. Issue #1298: the one wording every page, the chat and the pi
+ * tools use (`waitWhy`, wait-words.mjs): the worker's own sentence for its reason, a job past its due said so, a reason
+ * this console does not know said by its token. Null for no row: the preview then says nothing about why rather than
+ * guess.
  */
 export function waitingLine(row) {
-  if (row === null || typeof row !== "object") return null;
-  // A row whose bucket rests on a paused flag that was not read (issue #1036): the pages' own line for it, never the
-  // `unknown` bucket's title, which says the job recorded a reason this console does not know.
-  if (row.pausedUnknown === true) return { text: PAUSED_UNKNOWN_TEXT, bar: PAUSED_UNKNOWN_TEXT };
-  const why = typeof row.why === "string" && DEFER_WHY_RE.test(row.why) ? row.why : null;
-  if (row.bucket === "due") {
-    const line = filledLine(DEFER_DUE_SENTENCE, row);
-    if (line !== null) return line;
-  } else if (why !== null && row.known === true && Object.hasOwn(DEFER_WHYS, why)) {
-    const line = filledLine(DEFER_WHYS[why].sentence, row);
-    if (line !== null) {
-      const reset = subscriptionResetSentence(row.resetAt);
-      return why === "subscription-quota" || why === "subscription-reserve" ? { text: `${line.text}. ${reset}`, bar: html`${line.bar}. ${reset}` } : line;
-    }
-  } else if (why !== null && row.known === false) {
-    return { text: `Recorded reason: ${why}, ${NO_EXPLANATION}`, bar: html`Recorded reason: <span class="code">${why}</span>, ${NO_EXPLANATION}` };
-  }
-  const title = DEFER_BUCKET_WORDS[Object.hasOwn(DEFER_BUCKET_WORDS, row.bucket) ? row.bucket : "none"].title;
-  return { text: title, bar: title };
+  const parts = waitWhy(row);
+  return parts === null ? null : { text: partsText(parts), bar: partsHtml(parts) };
 }
 
 /** What a queued job's cancel does, the preview's last line. */

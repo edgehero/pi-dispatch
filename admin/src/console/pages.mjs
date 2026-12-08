@@ -901,7 +901,8 @@ export const PAGE_READS = Object.freeze({
   "zero-touch": ["parkedCount"],
   overview: ["snapshot", "waiting", "pins", "roadmapNow"],
   runs: ["runsPage", "subscriptions", "runsWindow", "parkedCount"],
-  run: ["run", "subscriptions", "transcriptMeta", "progress", "inbox", "chat", "actions", "parkedCount", "hostLoads", "artifacts", "toolLog", "pins", "approvalChoices"],
+  // Issue #1298: a queued job's page says why it waits, from the same waiting read the overview draws.
+  run: ["run", "subscriptions", "transcriptMeta", "progress", "inbox", "chat", "actions", "parkedCount", "hostLoads", "artifacts", "toolLog", "pins", "approvalChoices", "waiting"],
   artifact: ["artifactEntry", "parkedCount", "pins"],
   parked: ["snapshot", "parkedChecks", "questionChoices", "approvalChoices", "roadmapWaiting"],
   "answer-rules": ["snapshot", "parkedCount"],
@@ -1554,6 +1555,15 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       } catch {
         data.run = { unreadable: RUN_RECORD_UNREAD };
         data.readFailed = true;
+      }
+      // Issue #1298: a job with no record yet may be waiting to start: the waiting jobs alone (`fleet.waiting`, the
+      // overview's own read, no snapshot), so its page can say what holds it. A read that fails says nothing more.
+      if (reads.includes("waiting") && !reads.includes("snapshot") && !data.run?.record && typeof deps.fleet?.waiting === "function") {
+        try {
+          data.waiting = await asked(() => deps.fleet.waiting());
+        } catch {
+          data.waiting = null;
+        }
       }
     }
   };

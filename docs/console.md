@@ -1354,7 +1354,9 @@ Four cards come first, in a row:
   slot, another run, a time or a check, and a retry's backoff always, and a pause window, a host getting ready, a
   paused queue, a job past its due that no worker has taken, a reason this console does not know, or no reason
   recorded when a job does. Each reason is the one the worker recorded as it put the job back in line
-  ([wait-for.md](wait-for.md), trap 4); [Waitlists](#waitlists) lists the jobs. When the console's read of the waiting
+  ([wait-for.md](wait-for.md), trap 4); [Waitlists](#waitlists) lists the jobs. A reason's row with jobs also says
+  what they mostly wait on ("6 held on a wait check, 2 dated") and links to its group in Waitlists ("See why"), and a
+  line under the rows names the job that has waited longest and what holds it. When the console's read of the waiting
   jobs stopped short (a queue holds more than it reads, there are more than 64 queues, or a queue holds a job whose id
   is not one the console shows), every number on the card is a floor: "5 or more jobs waiting to start", each reason's
   count "2 or more" (or "-" where it found none of that reason), and "longest 40m or more", since the job that has
@@ -1564,7 +1566,18 @@ parked and slot-holding facts still come from the live snapshot. Retention and r
 
 ### Waitlists
 
-The Waitlists card lists the jobs waiting to start by why they wait. A bar at its top shows each reason's share, each
+The Waitlists card lists the jobs waiting to start by why they wait, and for each job what holds it and what you can
+do about it. A row reads, for example, "Its repository's concurrent limit is full. The limit `github:acme/web`, 6 at
+once. What you can do: Change the limit", or for a random pool "No reviewed model is available; a model is cooling
+down. Its pool: `openai/gpt-5.5` subscription used up until 18:00; `openrouter/anthropic/claude-sonnet-5.5` cooling
+down until 15:52. The first frees up at 15:52. What you can do: See the models". Each "What you can do" is a link to
+the page that changes it (the limits and pause windows under Settings, the subscription under Connections, the models
+under Spend), never the row's own button again; an operator also reads a command to run on a host where there is one
+(`pi-dispatch auth trial <connection>` lets one job try a used-up subscription). An operator reads a limit's or a
+window's scope; a viewer reads the kind ("A limit on its repository or folder") and, since a viewer changes nothing,
+"Where an operator changes it" in place of "What you can do". A job's id opens its run's page, which says the same for
+a job that has not started (it reads the waiting jobs for that, never the whole snapshot). Under a read that was cut,
+the counts under In line's rows are floors and no job is named as the longest. A bar at its top shows each reason's share, each
 part at least wide enough for its mark and its count (it wraps onto more rows when they do not all fit); then a
 group for each reason that has jobs, in this order:
 
@@ -3765,7 +3778,7 @@ commands, paths, diffs or repository-agent definitions. Its `waiting` is null wh
 says why. See [Model roles](model-roles.md),
 [Model failover](model-failover.md), [Proposals](model-proposals.md) and [Canaries](canary.md).
 
-Random model pools use the existing Model row: Fixed model, Ordered fallback or Random model pool. The pool has no primary or predicted next model. Models draws each pool in its own card, **Random model pools**, with each candidate's [check line](model-failover.md#random-pool-candidates-checked-before-a-run-draws-them): whether it can run, by the free read of its OpenRouter key's budget that doctor makes, or Not checked; a candidate that cannot run is a banner at the top naming the rows that would draw it (`dispatch_models` gives each candidate's `check.state` and the host that read it). An operator can start a paid check of a pool with **Check row N**: one short call to each candidate no free read speaks for, behind a paid preview that names each call's most possible cost. It shows observed blockers and, for a [weighted pool](triggers.md#weighting-the-pool), each candidate's share of the whole pool (`dispatch_models` gives a pool's `weighted` and each candidate's `share`, null without weights); run details show the actual model and selection reason. Retry keeps the run's choice, while fresh Re-run chooses anew. Subscription-limit replacement follows the [random-pool rules](triggers.md#choosing-randomly-from-a-reviewed-pool).
+Random model pools use the existing Model row: Fixed model, Ordered fallback or Random model pool. The pool has no primary or predicted next model. Models draws each pool in its own card, **Random model pools**, with each candidate's [check line](model-failover.md#random-pool-candidates-checked-before-a-run-draws-them): whether it can run, by the free read of its OpenRouter key's budget that doctor makes, or Not checked; a candidate that cannot run is a banner at the top naming the rows that would draw it (`dispatch_models` gives each candidate's `check.state` and the host that read it). An operator can start a paid check of a pool with **Check row N**: one short call to each candidate no free read speaks for, behind a paid preview that names each call's most possible cost. It shows observed blockers and, when a candidate is at a limit, a line that says how many of the pool are ("1 of 3 at a limit (`openai/gpt-5.5` cooling down until 15:52). The others of the same billing kind take its work until it frees up, and a job that drew it before its run started draws again among them."), or that every candidate is and new runs wait for the first to free up; and, for a [weighted pool](triggers.md#weighting-the-pool), each candidate's share of the whole pool (`dispatch_models` gives a pool's `weighted` and each candidate's `share`, null without weights); run details show the actual model and selection reason. Retry keeps the run's choice, while fresh Re-run chooses anew. Subscription-limit replacement follows the [random-pool rules](triggers.md#choosing-randomly-from-a-reviewed-pool).
 
 Fleet host rows and the host page show queue consumer health separately from the heartbeat (#924): responding,
 stopped, stalled or unknown. The host page includes per-consumer state, last fetch and last job taken. An older

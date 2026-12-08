@@ -1,7 +1,7 @@
-import { subscriptionResetSentence } from "../../model-words.mjs";
 import { historyFrame } from "../history-view.mjs";
 import { libraryTimelineHtml } from "../timeline-view.mjs";
 import { timelineSeed } from "../timeline-data.mjs";
+import { explainWait, partsHtml as waitPartsHtml, topReasons, waitContextOf, waitMoreHtml, waitWhy } from "../wait-words.mjs";
 /**
  * The overview screen's panels (issue #737: the OverviewScreen, OverviewAllClear, OverviewPhone, SetupScreen,
  * TimelineAndWaitlists, Status and CardsAndBanners cards), re-exported by `../panels.mjs`. The rules every panel keeps
@@ -49,14 +49,14 @@ import { timelineSeed } from "../timeline-data.mjs";
  * note lead the hosts panel; the count and dollar windows are Caps, under the UTC sentence; the active jobs' table with
  * its progress stays on Fleet, and Running here counts them in each host's slots.
  */
-import { DEFER_BUCKET_WORDS, DEFER_DUE_SENTENCE, DEFER_PROJECT_RE, DEFER_TIME_MAX_MS, DEFER_WHYS, DEFER_WHY_RE } from "@edgehero/pi-dispatch/defer-reasons";
+import { DEFER_PROJECT_RE, DEFER_TIME_MAX_MS } from "@edgehero/pi-dispatch/defer-reasons";
 import { HOST_SKEW_CLAIM_MS } from "@edgehero/pi-dispatch/host-registry";
 import { FIRST_RUN_COMMANDS, FIRST_RUN_STATES, doctorHostsOf, doctorProblems, doctorStale, firstRunCommandHint, firstRunState } from "../../doctor-view.mjs";
 import { usd2 } from "../../panel.mjs";
 import { forgeLinkOf, OPEN_QUESTIONS_MAX, OPEN_RESIDENT_QUESTIONS_MAX } from "../../read-model.mjs";
 import { residentsNeedingAPerson } from "../../residents-view.mjs";
 import { OVERVIEW_RESIDENTS_UNASKED_TEXT, OVERVIEW_RESIDENTS_UNKNOWN_TEXT, overviewResidentsView } from "./residents.mjs";
-import { NO_EXPLANATION, docsHref, queueErrorsOf } from "../../words.mjs";
+import { docsHref, queueErrorsOf } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { TIMELINE_DEFAULTS, TIMELINE_ROWS, TIMELINE_WAIT_WORDS, TIMELINE_ZOOMS, timelineHtml, timelineLegend, timelineModel } from "../timeline.mjs";
@@ -687,12 +687,43 @@ export const overviewWaiting = overviewPanel("In line", (s, view) => {
   const longest = oldest !== null && Number.isFinite(view.now) && view.now >= oldest ? ui.chip(`longest ${ageText(view.now - oldest)}${cut ? " or more" : ""}`) : null;
   const by = bucketCounts(w);
   const buckets = WAIT_BUCKETS.filter((b) => WAITING_MAIN_BUCKETS.includes(b) || by[b] > 0);
-  const rows = buckets.map((b) => ui.rowPill({ icon: bucketIcon(b), items: [WAIT_BUCKET_WORDS[b].short], end: cut ? floorEnd(by[b]) : by[b] }));
+  // Issue #1298: a row with jobs says what they mostly wait on (`topReasons`, the explainer's words) and links to its own
+  // group in Waitlists below, which says what holds each one and what a person can do.
+  const reasons = [];
+  const rows = buckets.map((b) => {
+    const mine = w.rows.filter((r) => waitBucketOf(r) === b);
+    if (mine.length > 0) reasons.push(html`<p class="card__sub"><b>${WAIT_BUCKET_WORDS[b].short}</b>: ${reasonsLine(mine, cut)}</p>`);
+    return ui.rowPill({ icon: bucketIcon(b), items: [WAIT_BUCKET_WORDS[b].short], end: cut ? floorEnd(by[b]) : by[b], ...(mine.length > 0 ? { action: { label: "See why", href: `#wl-${b}` } } : {}) });
+  });
   const paused = waitingPausedUnread(w);
   // The big number is a count alone, or a dash; a floor is said in its label (`inLineOf`).
   const line = inLineOf(w);
-  return ui.card({ title: "In line", end: longest, body: html`${ui.kpi(line.n, line.label)}<ul class="rows">${rows}</ul>${cut ? html`<p class="card__sub">${floor.text}</p>` : null}${paused === null ? null : html`<p class="card__sub">${paused.text}</p>`}` });
+  return ui.card({ title: "In line", end: longest, body: html`${ui.kpi(line.n, line.label)}<ul class="rows">${rows}</ul>${reasons}${cut ? null : longestLine(w, view, oldest)}${cut ? html`<p class="card__sub">${floor.text}</p>` : null}${paused === null ? null : html`<p class="card__sub">${paused.text}</p>`}` });
 });
+
+/**
+ * Issue #1298: what a bucket's jobs mostly wait on, "6 held on a wait check, 2 dated", the rest counted; under a cut read
+ * every count a floor, "1 or more", as the card's own numbers are.
+ */
+function reasonsLine(rows, cut = false) {
+  const { top, rest } = topReasons(rows, 2);
+  const n = (k) => `${count(k)}${cut ? " or more" : ""}`;
+  const said = top.map((r) => `${n(r.count)} ${r.short}`).join(", ");
+  return rest > 0 ? `${said}, ${n(rest)} other` : said;
+}
+
+/**
+ * Issue #1298: the job that has waited longest, by its run's page, and what holds it, so the longest chip's age has a
+ * name and a reason beside it. Not drawn under a cut read, whose longest wait may be a job the read did not reach.
+ */
+function longestLine(w, view, oldest) {
+  if (oldest === null) return null;
+  const row = w.rows.find((r) => r?.queuedAt === oldest);
+  if (!row) return null;
+  const href = runHref(view, row.jobId);
+  const job = href === null ? jobIdHtml(row.jobId) : html`<a href="${href}">${jobIdHtml(row.jobId)}</a>`;
+  return html`<p class="card__sub">Waiting longest: ${job}, ${explainWait(row)?.short ?? "waiting"}.</p>`;
+}
 
 // ---- Running ---------------------------------------------------------------------------------------------------------------
 
@@ -1009,49 +1040,15 @@ export const WAITLIST_ROWS_MAX = 5;
 const ANSWER_WORDS = Object.freeze({ go: "met", hold: "not yet", fault: "fault", refuse: "refused", unclear: "unclear" });
 
 /**
- * A placeholder of a `DEFER_WHYS` sentence or of `DEFER_DUE_SENTENCE` from a waiting row, or null when the row does not
- * hold it by its rule: `until` the record's own instant, else the delayed set's due (the worker writes the one it moves
- * the job to), `due` the delayed set's alone, each an instant `timeOrNull` draws.
- */
-function placeholder(row, key) {
-  if (key === "until") return timeOrNull(row.untilAt) ?? timeOrNull(row.dueAt);
-  if (key === "due") return timeOrNull(row.dueAt);
-  if (key === "attempt" || key === "attempts") return Number.isSafeInteger(row[key]) && row[key] > 0 ? String(row[key]) : null;
-  if (key === "host" || key === "holder" || key === "endpoint") return typeof row[key] === "string" && row[key] !== "" ? row[key] : null;
-  return null;
-}
-
-/** `sentence` with each `{placeholder}` filled from `row` (`placeholder`), or null when one is missing. */
-function filledSentence(sentence, row) {
-  const values = sentence.split(/\{([a-z]+)\}/).map((p, i) => (i % 2 === 1 ? placeholder(row, p) : p));
-  return values.every((v) => v !== null) ? html`${values}` : null;
-}
-
-/**
- * Why a waiting job waits, as a row says it, the cancel preview's line (`actions.mjs` `waitingLine`) for every row: a job
- * the reader found past its due (`due`) says so (`DEFER_DUE_SENTENCE`), whatever it recorded; else the worker's own
- * sentence for the reason it recorded (`DEFER_WHYS`), each `{placeholder}` filled from the row, a time as a `<time>`; a
- * sentence whose placeholder the row lacks says the bucket's title instead ("Waiting for a free slot"), never a sentence
- * with a hole. A reason this console has no words for was recorded all the same: for every role its token in the code
- * face with `NO_EXPLANATION` (see the header's role rule), never the `none` bucket's title, which says no reason was
- * recorded. Null for no row.
+ * Why a waiting job waits, as a row says it (issue #1298: `waitWhy`, wait-words.mjs, the one wording every page, the
+ * cancel preview, the chat and the pi tools draw): a job the reader found past its due says so, else the worker's own
+ * sentence for the reason it recorded, each `{placeholder}` filled from the row, a time as a `<time>`; a sentence whose
+ * placeholder the row lacks says the bucket's title instead; a reason this console has no words for is its token in the
+ * code face with `NO_EXPLANATION`. Null for no row.
  */
 export function waitingSentence(row) {
-  if (row === null || typeof row !== "object") return null;
-  // A row whose bucket rests on a paused flag that was not read (issue #1036): the reader keeps it in `unknown`, whose
-  // title is "A reason this console does not know". The job recorded no reason; what is not known is the flag.
-  if (row.pausedUnknown === true) return html`${PAUSED_UNKNOWN_TEXT}`;
-  const why = typeof row.why === "string" && DEFER_WHY_RE.test(row.why) ? row.why : null;
-  if (row.bucket === "due") {
-    const line = filledSentence(DEFER_DUE_SENTENCE, row);
-    if (line !== null) return line;
-  } else if (why !== null && row.known === true && Object.hasOwn(DEFER_WHYS, why)) {
-    const line = filledSentence(DEFER_WHYS[why].sentence, row);
-    if (line !== null) return why === "subscription-quota" || why === "subscription-reserve" ? html`${line}. ${subscriptionResetSentence(row.resetAt)}` : line;
-  } else if (why !== null && row.known === false) {
-    return html`Recorded reason: <span class="code">${why}</span>, ${NO_EXPLANATION}`;
-  }
-  return html`${DEFER_BUCKET_WORDS[Object.hasOwn(DEFER_BUCKET_WORDS, row.bucket) ? row.bucket : "none"].title}`;
+  const parts = waitWhy(row);
+  return parts === null ? null : waitPartsHtml(parts);
 }
 
 /** The registry's orphan entries (a job gone, its slot still held) per host name. */
@@ -1119,7 +1116,20 @@ function waitText(row, view, orphans, operator, s) {
   const answers = operator && Array.isArray(row.held?.answers) && row.held.answers.length > 0 ? html`; last answers: ${row.held.answers.map((a, i) => html`${i === 0 ? null : ", "}<span class="code">${a.profile}</span> ${ANSWER_WORDS[a.answer] ?? a.answer}`)}` : null;
   // Issue #1126: a dated hold says where its date came from (a label, a comment, the console, the CLI).
   const from = typeof row.held?.from === "string" ? html`. Dated by the <span class="code">${row.held.from}</span>` : null;
-  return html`${said}${from}${held}${stray}${since}${answers}`;
+  return html`${said}${from}${held}${stray}${since}${answers}${waitMore(row, view, operator, s)}`;
+}
+
+/**
+ * Issue #1298: what a row's sentence leaves out, from the explainer (`explainWait`): what holds the job (the limit row,
+ * the pause window, the subscription, the models it tried), when that frees up where something says so and the sentence
+ * does not, and what a person can do about it, each a link to the page that changes it.
+ */
+function waitMore(row, view, operator, s) {
+  // A lever the row's own button already is (Chain to the run, Edit to the trigger, Open to the host) is not said twice;
+  // a reader who may not act sees no button, so every link stays.
+  const act = canAct(view);
+  const drop = (l) => act && ((l.page === "run" && row.bucket === "run") || (l.page === "trigger" && (row.bucket === "check" || row.schedulerNext === true)) || (l.page === "host" && heldSlot(row, orphansByHost(s))));
+  return waitMoreHtml(row, { ctx: waitContextOf(s, operator ? "operator" : "viewer"), href: (name, query) => hrefTo(view, name, query), operator, drop });
 }
 
 /**
@@ -1225,11 +1235,14 @@ export const overviewWaitlists = overviewPanel("Waitlists", (s, view) => {
       if (project === null) unknownProject = true;
       const action = act ? waitAction(r, view, orphans, s) : null;
       if (operator && heldSlot(r, orphans)) freeSlot = true;
-      return html`<li>${project === null ? null : ui.ptag(project)}${jobIdHtml(r.jobId)}<span class="wl__t">${waitText(r, view, orphans, operator, s)}</span>${action}</li>`;
+      const job = runHref(view, r.jobId);
+      return html`<li>${project === null ? null : ui.ptag(project)}${job === null ? jobIdHtml(r.jobId) : html`<a href="${job}">${jobIdHtml(r.jobId)}</a>`}<span class="wl__t">${waitText(r, view, orphans, operator, s)}</span>${action}</li>`;
     });
-    const more = rows.length > WAITLIST_ROWS_MAX ? html`<p class="card__sub">And ${count(rows.length - WAITLIST_ROWS_MAX)} more waiting for this, not listed: the overview lists the first ${count(WAITLIST_ROWS_MAX)} of each reason.</p>` : null;
+    // Issue #1298 (and #748's promise): the rest are on Fleet's Delayed card, every row.
+    const fleet = hrefTo(view, "fleet");
+    const more = rows.length > WAITLIST_ROWS_MAX ? html`<p class="card__sub">And ${count(rows.length - WAITLIST_ROWS_MAX)} more waiting for this, not listed: the overview lists the first ${count(WAITLIST_ROWS_MAX)} of each reason${fleet === null ? "." : html`; <a class="link" href="${fleet}#p-delayed">every one is on Fleet</a>.`}</p>` : null;
     const slotNote = b === "slot" && freeSlot ? html`<p class="card__sub">${FREE_SLOT_TEXT}</p>` : null;
-    return html`<div class="wl__g"><p class="wl__h">${ui.tile("idle", { icon: bucketIcon(b), sm: true, iconSm: true })}<b>${WAIT_BUCKET_WORDS[b].title}</b>${ui.count(by[b])}</p><ul class="wl__l">${items}</ul>${more}${slotNote}</div>`;
+    return html`<div class="wl__g" id="wl-${b}"><p class="wl__h">${ui.tile("idle", { icon: bucketIcon(b), sm: true, iconSm: true })}<b>${WAIT_BUCKET_WORDS[b].title}</b>${ui.count(by[b])}</p><ul class="wl__l">${items}</ul>${more}${slotNote}</div>`;
   });
   // Calm only over a read made whole: one that is a floor says so (`floorText`), and may have missed the job; and
   // never while a job waits for a free slot or on a pause that nobody could tell apart (`PAUSED_UNKNOWN_BUCKET`),

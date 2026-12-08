@@ -28,6 +28,8 @@ import {
   killSwitchUnreadForms, pausedStateUnknown,
   NO_BEAT_READ, registryPartText, registryReadInPart, rowLastSeen,
   SCHEDULES_PART_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, hostQueuesUnasked, schedulesCount, schedulesShort, unaskedQueuesText, waitBucketOf, waitingFloor, waitingPausedUnread } from "./common.mjs";
+import { waitContextOf, waitLinksOf, waitMoreHtml } from "../wait-words.mjs";
+import { PAGE_PATHS } from "../addresses.mjs";
 import {
   waitingSentence,
   NO_WORKER_TEXT,
@@ -396,6 +398,9 @@ export const fleetHeld = wrap(
   },
 );
 
+/** Every page's address, for a wait's levers where the view carries no page table. */
+const FLEET_WAIT_LINKS = waitLinksOf(PAGE_PATHS);
+
 export const fleetDelayed = wrap("Delayed", (s, v) => {
   const w = s.waiting;
   if (!w || w.unreachable || !Array.isArray(w.rows))
@@ -426,7 +431,8 @@ export const fleetDelayed = wrap("Delayed", (s, v) => {
             rows: rows.map((r) => [
               project(r.project),
               runLink(r.jobId),
-              html`${waitingSentence(r)}${
+              // Issue #1298: what holds it and what a person can do, the overview's words (wait-words.mjs).
+              html`${waitingSentence(r)}${waitMoreHtml(r, { ctx: waitContextOf(s, v.role === "operator" ? "operator" : "viewer"), href: (name, query) => ui.pageHref(v.pages ?? FLEET_WAIT_LINKS, name, query), operator: v.role === "operator", drop: (l) => l.page === "fleet" })}${
                 r.why === "host-budget" && r.host
                   ? html`<p> ${linkHost(r.host)}: host budget (${r.budgetWhy ?? "dimension not recorded"}). Asks again about every 9 seconds and keeps its place. </p>`
                   : null

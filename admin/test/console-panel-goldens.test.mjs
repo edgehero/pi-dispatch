@@ -285,7 +285,8 @@ test("the overview's states: all clear, the first run for each role, each kind o
   // A scheduler's overdue next run, named by its trigger and its run time (the raw id in its title): its cron trigger's
   // Edit, and no Cancel, which the queue would refuse.
   const due = panelOf(pages["waitlist-due.operator"], "p-waitlists");
-  assert.match(due, /<span class="code" title="repeat:hourly-sync:\d+">hourly-sync, <time[^>]*>[^<]+<\/time> run<\/span><span class="wl__t">Due since <time[^>]*>[^<]+<\/time>; no worker has taken it<\/span><a class="btn btn--sm btn--ghost" href="\/automation\/triggers\/4">Edit<\/a><\/li>/);
+  // Issue #1298: its id opens its run, and the row says what a person can do (Fleet) beside its trigger's Edit.
+  assert.match(due, /<span class="code" title="repeat:hourly-sync:\d+">hourly-sync, <time[^>]*>[^<]+<\/time> run<\/span><\/a><span class="wl__t">Due since <time[^>]*>[^<]+<\/time>; no worker has taken it\. What you can do: <span class="wl__do"><a class="link" href="\/fleet">Open Fleet<\/a><\/span><\/span><a class="btn btn--sm btn--ghost" href="\/automation\/triggers\/4">Edit<\/a><\/li>/);
   assert.equal((due.match(/data-action="cancel-queued"/g) ?? []).length, 1, "Cancel for the job that never started alone");
   // The registry's notes on a host.
   assert.ok(panelOf(pages["overview-host-skew.operator"], "p-hosts").includes(esc("build3's clock is about 1m 48s behind this console's: its beat says 2m ago, and Valkey last refreshed its row 12s ago.")), "the skew");
@@ -299,7 +300,7 @@ test("the overview's states: all clear, the first run for each role, each kind o
   assert.ok(hosts.includes("Partly paused: 1 host queue</span>"), "the head counts the paused queue, never names it");
   assert.ok(hosts.includes(`<b>${host}</b>`) && hosts.includes(`<span class="code">@${host}</span> paused, `) && hosts.includes(`aria-label="Resume ${host}"`), "the host, its paused queue and its resume");
   const waitlists = panelOf(long, "p-waitlists");
-  assert.ok(waitlists.includes(`<span class="wl__t">${host} has no free job slot. <span class="code">gh-4a7e</span> still holds one of its slots</span>`), "a job waiting for the long host's slot");
+  assert.ok(waitlists.includes(`<span class="wl__t">${host} has no free job slot. <span class="code">gh-4a7e</span> still holds one of its slots. What you can do: `), "a job waiting for the long host's slot");
   assert.ok(waitlists.includes(`. It is in <span class="code">pi-jobs@${gone}</span>, whose host is not in the registry`), "a job in a gone host's queue");
   assert.ok(waitlists.includes(`<span class="qp"><b class="code">@${host}</b>paused, 1 delayed</span>`) && waitlists.includes(`<span class="qp"><b class="code">@${gone}</b>1 in line, its host not in the registry</span>`), "both queues in the Queues line");
   assert.ok(waitlists.includes(`Scheduled: <span class="code">${cron}</span> <time`), "the cron trigger next in Scheduled");

@@ -182,12 +182,19 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   for (const key of ["overview.operator", "overview.viewer", "overview-host.operator", "overview-host.viewer"]) {
     assert.ok(!first[key].html.includes('class="legacy"'), `${key}: out of the legacy layer`);
     assert.match(first[key].html, /<span id="p-headline" data-panel>Needs you: 1 question and 2 to fix\. 4 jobs running\.<\/span>/, key);
-    assert.match(first[key].html, /<p class="kpi"><b>5<\/b><span>jobs waiting to start<\/span><\/p>/, `${key}: five in line`);
-    for (const [word, n] of [["Free slot", 1], ["Another run", 1], ["Time or check", 1], ["Retry backoff", 2]]) assert.ok(first[key].html.includes(`<span>${word}</span><span class="end"><b>${n}</b></span>`), `${key}: ${word} ${n}`);
+    // Issue #1298: seven, a model pool's wait and a repository limit's among them; each row with jobs says what they wait
+    // on and links to its own group in Waitlists.
+    assert.match(first[key].html, /<p class="kpi"><b>7<\/b><span>jobs waiting to start<\/span><\/p>/, `${key}: seven in line`);
+    for (const [word, n, bucket] of [["Free slot", 2, "slot"], ["Another run", 1, "run"], ["Time or check", 2, "check"], ["Retry backoff", 2, "retry"]]) assert.match(first[key].html, new RegExp(`<span>${word}</span><span class="end"><b>${n}</b></span><a class="rowpill__act" href="#wl-${bucket}">See why</a>`), `${key}: ${word} ${n}`);
+    assert.match(first[key].html, /<p class="card__sub"><b>Time or check<\/b>: 1 held until a time, 1 on models cooling down<\/p>/, `${key}: what the time-or-check jobs wait on`);
   }
-  assert.ok(overview.includes('<span class="code">gh-c9e1</span><span class="wl__t">build3 has no free job slot. <span class="code">gh-4a7e</span> still holds one of its slots</span><a class="btn btn--sm btn--ghost" href="/fleet/host?name=build3">Open build3</a>'), "the slot gh-4a7e still holds and its host detail link");
-  assert.ok(overview.includes('<span class="code">gh-d4f0</span><span class="wl__t">Chained after gh-b3d7; starts when its folder is free</span><a class="btn btn--sm btn--ghost" href="/run?id=gh-b3d7">Chain</a>'), "the chained job");
-  assert.ok(overview.includes('<span class="code">gh-71b2</span><span class="wl__t">Attempt 2 of 3 at <time datetime="2026-10-08T15:43:08.000Z">'), "the retry, its backoff from the worker's record");
+  assert.ok(overview.includes('<span class="code">gh-c9e1</span></a><span class="wl__t">build3 has no free job slot. <span class="code">gh-4a7e</span> still holds one of its slots. What you can do: <span class="wl__do"><a class="link" href="/settings#cf-settings">Change the slots</a></span></span><a class="btn btn--sm btn--ghost" href="/fleet/host?name=build3">Open build3</a>'), "the slot gh-4a7e still holds, its host detail link, and what a person can do");
+  assert.ok(overview.includes('<span class="code">gh-d4f0</span></a><span class="wl__t">Chained after gh-b3d7; starts when its folder is free</span><a class="btn btn--sm btn--ghost" href="/run?id=gh-b3d7">Chain</a>'), "the chained job");
+  assert.ok(overview.includes('<span class="code">gh-71b2</span></a><span class="wl__t">Attempt 2 of 3 at <time datetime="2026-10-08T15:43:08.000Z">'), "the retry, its backoff from the worker's record");
+  // Issue #1298: the model pool's wait names each model, what holds it and until when; the limit's names its row.
+  assert.ok(overview.includes('Its pool: <span class="code">openai/gpt-5.5</span> subscription used up until <time datetime="2026-10-08T18:00:00.000Z">2026-10-08 18:00 UTC</time>; <span class="code">openrouter/anthropic/claude-sonnet-5.5</span> cooling down until <time datetime="2026-10-08T15:52:00.000Z">2026-10-08 15:52 UTC</time>. The first frees up at <time datetime="2026-10-08T15:52:00.000Z">'), "the pool's models");
+  assert.ok(overview.includes('The limit <span class="code">github:acme/web</span>, 6 at once. What you can do: <span class="wl__do"><a class="link" href="/settings#cf-scoped-limits">Change the limit</a></span>'), "the limit row, by name, for an operator");
+  assert.ok(first["overview.viewer"].html.includes("A limit on its repository or folder, 6 at once.") && !first["overview.viewer"].html.includes("github:acme/web</span>, 6 at once"), "a viewer reads the kind of limit, never its scope");
   assert.ok(!first["overview.viewer"].html.includes('btn--ghost" href="/fleet">Open Fleet</a>') && !first["overview.viewer"].html.includes(">Edit</a>"), "a viewer is offered no action");
   assert.match(first["overview-host.operator"].html, /<h2>Runs by host<\/h2>/, "the other grouping, through the query");
   assert.match(first["overview-host.operator"].html, /<body data-page="overview" data-live="overview" data-query="rows=host&amp;zoom=24h">/);

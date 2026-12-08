@@ -61,7 +61,8 @@ import { preText } from "../transcript.mjs";
 import { STEER_MAX_MESSAGES, STEER_TOTAL_MAX_BYTES } from "@edgehero/pi-dispatch/steer-inbox";
 import { changesOffered, plural, SEC, MIN, cell, ageText, timeHtml, msOf, usdText, count, RUN_ID_RE, runLink, targetLink, canAct, actForm, area, table, runCost, costText, capMicrosOf, staleText, outcomeText, bannerCut, parkedAnswerForm, HOSTS_UNREAD, hostsUnread, registryReadInPart, hostPartCase, rowLastSeen, SHELLS_SHOWN, shellsShort } from "./common.mjs";
 import { windowFloor } from "./runs.mjs";
-import { hrefOf } from "../addresses.mjs";
+import { PAGE_PATHS, hrefOf } from "../addresses.mjs";
+import { explainWait, leversHtml, partsHtml as waitPartsHtml, waitLinksOf } from "../wait-words.mjs";
 
 const titled = (title, body) => ui.card({ title, body });
 const facts = (pairs) => ui.facts(pairs.filter(([, value]) => value !== null && value !== undefined));
@@ -211,6 +212,24 @@ function absentOutcome(view) {
   return { cls: "warn", text: "No run with that id is in this host's history or the fleet's run mirror." };
 }
 
+/** Every console page's address, for a wait's levers (`leversHtml`). */
+const WAIT_LINKS = waitLinksOf(PAGE_PATHS);
+
+/**
+ * Issue #1298: why a job that has not started waits, from the overview's own waiting read (`data.waiting`): the
+ * worker's sentence, what holds it, and what a person can do, each a link to the page that changes it. Null where the
+ * job is no row of that read (it started, or the read was cut before it, or not made).
+ */
+function queuedWaitHtml(view) {
+  const jobId = typeof view.query?.id === "string" ? view.query.id : null;
+  const rows = Array.isArray(view.data?.waiting?.rows) ? view.data.waiting.rows : [];
+  const row = jobId === null ? null : rows.find((x) => x?.jobId === jobId) ?? null;
+  const ex = row === null ? null : explainWait(row, { role: view.role === "operator" ? "operator" : "viewer" });
+  if (ex === null) return null;
+  const levers = leversHtml(ex.levers, { href: (name, query) => ui.pageHref(WAIT_LINKS, name, query), operator: view.role === "operator" });
+  return html`<p>Why it waits: ${waitPartsHtml(ex.why)}${ex.blocker === null ? null : html`. ${waitPartsHtml(ex.blocker)}`}.</p>${levers === null ? null : html`<p>${view.role === "operator" ? "What you can do" : "Where an operator changes it"}: ${levers}</p>`}`;
+}
+
 /**
  * The console page that fixes what a refusal names (issue #849), beside the catalog's own "What to do", which stays word for word (`INT-REASON-CATALOG`).
  * Only pages with a form that fixes it, and only for a run refused on this console's own host (`data.selfHost`), since the secret profiles a page writes
@@ -239,7 +258,8 @@ export function runOutcome(view) {
   const r = recordOf(view);
   if (!r) {
     const { text } = absentOutcome(view);
-    return ui.banner({ status: "idle", title: text });
+    const wait = queuedWaitHtml(view);
+    return ui.banner({ status: "idle", title: text, ...(wait === null ? {} : { body: wait, block: true }) });
   }
   if (fromNewerRelease(r)) return newerOutcome(r);
   const token = recordReason(r);
