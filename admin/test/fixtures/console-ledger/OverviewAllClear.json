@@ -3,7 +3,7 @@
   "pr": 3,
   "words": "af604119f7dde9f9b3538b41ca7c71b568f548b56b0ed8791b9de3d041663f2a",
   "elements": [
-    {"el":"The headline: All clear. 4 jobs running, nothing needs you.","kind":"readme","status":"new","panel":"p-headline","source":"admin/src/console/panels/overview.mjs#overviewHeadline","golden":["panels/overview-all-clear.operator","panels/overview-all-clear.viewer"],"shows":"All clear. 4 jobs running, nothing needs you."},
+    {"el":"The headline: All clear. 4 jobs running, nothing needs you.","kind":"readme","status":"new","panel":"p-headline","source":"admin/src/console/panels/overview.mjs#overviewHeadline","golden":["panels/overview-all-clear.operator","panels/overview-all-clear.viewer"],"shows":"All clear. 4 jobs running, nothing needs you"},
     {"el":"Needs you's empty state","kind":"readme","status":"new","panel":"p-needs","source":"admin/src/console/panels/overview.mjs#overviewNeeds","sentence":"admin/src/console/panels/overview.mjs#NEEDS_EMPTY.body","golden":["panels/overview-all-clear.operator","panels/overview-all-clear.viewer"]},
     {"el":"The same panels as the problem state, so nothing jumps","kind":"readme","status":"new","source":"admin/src/console/pages.mjs#panelIds","golden":["panels/overview-all-clear.operator"],"shows":"<section id=\"p-waitlists\" data-panel>"},
     {"el":"In line still counts the retry","kind":"readme","status":"new","panel":"p-waiting","source":"admin/src/console/panels/overview.mjs#overviewWaiting","golden":["panels/overview-all-clear.operator"],"shows":"job waiting to start"},

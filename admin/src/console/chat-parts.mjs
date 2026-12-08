@@ -20,6 +20,7 @@
 /** Each tool's words on its row: what it does, said as done. */
 export const CHAT_TOOL_WORDS = Object.freeze({
   dispatch_status: "Read the fleet's state",
+  dispatch_waiting: "Read what waits and why",
   dispatch_runs: "Read runs",
   dispatch_residents: "Read the residents",
   dispatch_resident_pause: "Pause a resident",

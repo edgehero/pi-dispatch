@@ -172,7 +172,7 @@ test("the fleet reader says per call when the waiting read's queues may be short
 test("dispatch_waiting over a waiting read that failed: jobs null and unavailable, never an empty line", async () => {
   const failing = (r) => ({ ...r, pipeline: () => new Proxy({}, { get: (_t, key) => (key === "exec" ? async () => { throw new Error("ETIMEDOUT"); } : () => {}) }) });
   const got = await read("waiting", readerOver(registryKeys({}), { redis: failing }));
-  assert.deepEqual(got, { unavailable: true, more: null, queuesCut: null, complete: false, jobs: null });
+  assert.deepEqual(got, { unavailable: true, more: null, queuesCut: null, complete: false, inLine: null, scheduled: null, jobs: null }, "issue #1297: no In line count either, never a 0");
 });
 
 test("dispatch_waits is complete only when no held job is past the listing (`more`)", async () => {

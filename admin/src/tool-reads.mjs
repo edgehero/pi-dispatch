@@ -6,6 +6,8 @@ import { servesOf, declarationOf, PROPERTIES, BACKEND_NAMES } from "@edgehero/pi
 import { heldMoneyOf } from "./insights-assembly.mjs";
 import { queueErrorsOf, recordReason } from "./words.mjs";
 import { agentReadProjection, agentReasonToken } from "./agent-read.mjs";
+import { WAIT_BUCKETS, WAIT_BUCKET_WORDS, waitBucketOf } from "./console/panels/common.mjs";
+import { waitContextOf, waitForAgent } from "./console/wait-words.mjs";
 
 let testReads = {};
 /** TEST ONLY: process-local I/O injection, never a model tool parameter. */
@@ -37,13 +39,19 @@ export function failedForAgent(read, { whole = false } = {}) {
  * bound (`queuesCut`); and over a set of queues that is whole (`queuesShort` is set when the registry or the keyspace
  * scan behind it was not read).
  */
-export function waitingForAgent(read) {
+export function waitingForAgent(read, ctx = {}) {
   const rows = !read?.unreachable && Array.isArray(read?.rows) ? read.rows : null;
   const more = n(read?.more);
   const queuesCut = n(read?.queuesCut);
+  // Issue #1297: In line as the Overview's card counts it (the same rows, the same buckets), so the chat's numbers are the
+  // page's; and a cron schedule's next run, which waits for its time and is not in line, counted apart.
+  const byBucket = rows === null ? null : WAIT_BUCKETS.map((b) => ({ bucket: b, words: WAIT_BUCKET_WORDS[b].short, count: rows.filter((r) => waitBucketOf(r) === b).length })).filter((b) => b.count > 0);
   return { unavailable: rows === null, more, queuesCut,
     complete: rows !== null && read.truncated === false && (more ?? 0) === 0 && (queuesCut ?? 0) === 0 && read.queuesShort !== true,
-    jobs: rows === null ? null : rows.map((r) => ({ jobId: id(r.jobId), queue: id(r.queue), reason: agentReasonToken(r.why), due: n(r.dueAt), bucket: id(r.bucket), known: r.known === true, holder: id(r.holder), state: id(r.state) })) };
+    inLine: rows === null ? null : { total: rows.length, byBucket },
+    scheduled: Array.isArray(read?.scheduled) ? read.scheduled.length : null,
+    // Issue #1298: each job's own words (wait-words.mjs, by kind: never an operator's words), beside the tokens it had.
+    jobs: rows === null ? null : rows.map((r) => ({ jobId: id(r.jobId), queue: id(r.queue), reason: agentReasonToken(r.why), due: n(r.dueAt), bucket: id(r.bucket), known: r.known === true, holder: id(r.holder), state: id(r.state), ...waitForAgent(r, ctx), ...(Array.isArray(r.models) ? { strategy: id(r.strategy), models: r.models.map((m) => ({ model: id(m.ref), blocker: id(m.blocker), freeAt: n(m.freeAt) })) } : {}) })) };
 }
 
 /**
@@ -156,7 +164,7 @@ export async function readOperationalTool(kind, { paths, env = {}, now = Date.no
     // there are is not known, and the set is not whole, though its failed list may still be among the rows.
     const errored = queueErrorsOf(snapshot).length > 0;
     if (kind === "failed") return overQueueErrors(failedForAgent(errored && snapshot.failed && !snapshot.failed.unreachable ? { ...snapshot.failed, more: null } : snapshot.failed, { whole: !errored && !snapshot.queue?.fleetDegraded && snapshot.switchTruncated === false && snapshot.switchIncomplete === null }), snapshot);
-    if (kind === "waiting") return overQueueErrors(waitingForAgent(snapshot.waiting), snapshot, [...(Array.isArray(snapshot.waiting?.pausedUnread) ? snapshot.waiting.pausedUnread : []), ...(Array.isArray(snapshot.waiting?.listsUnread) ? snapshot.waiting.listsUnread : [])]);
+    if (kind === "waiting") return overQueueErrors(waitingForAgent(snapshot.waiting, waitContextOf(snapshot, "agent", now())), snapshot, [...(Array.isArray(snapshot.waiting?.pausedUnread) ? snapshot.waiting.pausedUnread : []), ...(Array.isArray(snapshot.waiting?.listsUnread) ? snapshot.waiting.listsUnread : [])]);
     if (kind === "hosts") return hostsForAgent(snapshot);
     if (kind === "setup") return setupForAgent(snapshot);
     throw new RangeError("unknown operational tool");

@@ -2765,7 +2765,13 @@ writes retain their existing interactive confirmation. This adds no unattended p
     "No run has settled any spend today.", "No run in this window, and nothing in line.", the waitlists' calm line) or
     All clear is drawn only over the reads behind it, each made whole; a read that failed or was cut says so in a fixed
     sentence of its own instead, never drawn as nothing. Each of these holds too:
-    - (a1) **The headline** and Needs you say All clear by ONE rule (`needsOf`): every read behind Needs you made (the
+    - (a1) AMENDED 2026-12-08 (#1298, the owner's decision of 8 Dec): the waiting jobs are one of Needs you's reads (a
+      list nobody read, or one of whose lists failed, is no All clear, since a wait only a person can clear may be in
+      it; a read that only stopped at its bound is whole for what it read), and so is the subscriptions' state while a
+      job waits on a subscription, and when All clear is said
+      the headline adds what still waits to start, so a long line is never hidden behind it: "All clear. Nothing is
+      running, nothing needs you; 8 wait on a time or a check, the longest 8h 24m." (the reason where every job shares
+      one, else "to start"; a floor over a cut read). **The headline** and Needs you say All clear by ONE rule (`needsOf`): every read behind Needs you made (the
       parked runs, the failed jobs, the doctor results, and the host registry itself, read this tick: its rows a list
       and the snapshot's `fleetDegraded` unset, since "to fix" counts the registry's hosts whose doctor fails; BullMQ's
       own list answers only whether a worker is online and never stands in for that read), a worker online, nothing to
@@ -2777,7 +2783,15 @@ writes retain their existing interactive confirmation. This adds no unattended p
       ("... so more may need you."); else "Nothing needs you. 4 jobs running." (the day had a failure or a refusal, or
       was not read whole). With no worker online it is never All clear and leads with `NO_WORKER_TEXT`, which then
       stands in for "Nothing needs you.". On a first run it says how many steps stand before the first job.
-    - (a2) **Needs you** counts the questions (unanswered parks; a park a queued or running job is answering, the parked
+    - (a2) AMENDED 2026-12-08 (#1298, the owner's decision of 8 Dec): what to fix includes the waits only a person can
+      clear (`waitsNeedingAPerson`), one row each with how many jobs wait on it and a link to where it is changed: a
+      subscription used up with no known reset and no trial a person has granted, a job having waited on it longer than
+      the automatic retest's six hours (`WAIT_RETEST_MS`, the worker's `SUBSCRIPTION_RETEST_MS`), so the retest did not
+      clear it; a subscription whose sign-in must be renewed by a person (`reauth-required`) or whose renewal is
+      uncertain (`refresh-uncertain`); and a wait check that answered unreadably `WAIT_UNCLEAR_NEEDS_STREAK` (3) times in
+      a row; one need per connection however many hosts publish it. ONE rule decides it (`waitNeedsPerson`), and In
+      line's words and the chat's `selfClears` say the same of such a job. A wait that clears by itself (a
+      model cooling down, a date, a busy slot, a sign-in renewing itself) stays in In line. **Needs you** counts the questions (unanswered parks; a park a queued or running job is answering, the parked
       rows' `answering`, is named in a line of its own and not counted, as since #647) and what to fix (the failed jobs
       the queue keeps whose work no later run has done since, #897: one that a later run of the same cron trigger, or of
       the same forge target and flow, completed after it is left out and the card says how many in a line of its own,
@@ -11285,6 +11299,15 @@ says so in its own words.
   that lane, so "put #147 above #163" is `ref` `github:acme/api#147` with `above` `github:acme/api#163`; with none of
   them it goes to the lane's end. It still applies at once (`unattended`), judged as a person's move. It offers no `places` and no lane off the
   roadmap: putting moved items back is the Roadmap tab's Undo, and the tool's adapter refuses either.
+- **What waits, in the page's own words (AMENDED 2026-12-08, #1297).** The fleet chat reads the jobs waiting to start
+  through `dispatch_waiting`, the Overview's own waiting read (`waitingForAgent`): `inLine`, In line's total and each
+  reason's count (the card's numbers), `scheduled`, the cron schedules' next runs (not in line), and per job what it
+  waits for, what holds it (by kind), when that frees up, whether it clears by itself (and, where only a person can
+  clear it, which kind) and what the person can do (console pages; a command on a host names a connection, so the
+  page says it). `dispatch_status` says beside its counts what each is (`STATUS_COUNT_WORDS`: BullMQ's wait
+  list is not In line; `delayed` holds the cron schedules' next runs; `failed` is every failure the queue keeps), and the
+  chat's instructions send a question about waiting to `dispatch_waiting` and forbid inferring a reason from counts.
+
 - **A pause that stops the chat itself (LANDED 2026-12-05, #1219, found on a real worker)**: a write that would stop
   the fleet chat while it answers is always a proposal, never made alone: `fleet-pause` (the fleet switch stops every
   resident), a `queue-pause` of the fleet's queue or of the chat's own worker's queue (each holds it, as the kill switch
@@ -12189,5 +12212,6 @@ since every value in it is the console's and the person's.
 | 2026-12-06 (#1254) | NEW **`REQ-ROADMAPS`**: a roadmap per project kept by a flow and judged by the host; the owner's six decisions; the modes off, advise, keep and drive; this part's acceptance; three constitution entries UNCHANGED, checked. |
 | 2026-12-06 (#1259, width) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the widths the top bar is read at: 1059, 1060, 1178, 1179 and 1180 in place of 1058, 1059, 1060 and 1180, for the navigation's break at 1180 px. |
 | 2026-12-08 (#1298, every row explains its wait) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED** (a3) In line: each row's top reasons and its link to its Waitlists group, and the longest wait named; (a6) Waitlists: what holds each job and what a person can do, the run link, group ids, and the rest linked to Fleet. |
+| 2026-12-08 (#1298, #1297, what waits and who must act) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED** (a1) the waiting jobs are a Needs you read and All clear says what still waits; (a2) the waits only a person can clear are to fix. **`REQ-FLEET-CHAT` AMENDED**: `dispatch_waiting`, `STATUS_COUNT_WORDS`, and the instruction never to infer a reason from counts. |
 | 2026-12-07 (#1254, what waits for a person and what was done) | **`REQ-ROADMAPS` AMENDED**: its status and a new acceptance: a resident's open question that names an item parks it for an operator; the flow's update may say what an item waits for (`waitsFor`), an earlier worker refusing it whole; what waits is drawn parked from the day it began, taking no Now slot, and what is after it says so; the Timeline's Done (14 days) group and the lanes' Done, bounded at 50, a not-planned close told apart. The owner's question of 7 Dec. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (a resident's item, a wait's label and its why stay an operator's; what was done is references, closed words and times), `REQ-RESIDENT-SERVICES` (a question's words and its answering are as they were). |
 | 2026-12-08 (#1254, done reads to the window's edge) | **`REQ-ROADMAPS` AMENDED**: the acceptance's closed items come from bounded pages of each forge list, a list in the order of last change read until it leaves the window (at most three pages) and Azure's pull requests asked for the window, so a pull request merged this week is never lost behind an old one changed today. **UNCHANGED, checked**: the rest of the acceptance. |
