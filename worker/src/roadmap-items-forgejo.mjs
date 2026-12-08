@@ -9,7 +9,7 @@
  * Fields as Forgejo's API documents them, measured against Forgejo 14.0.5 (#1274, the recorded answers are tests in
  * roadmap-items.test.mjs). Reads only.
  */
-import { closesOfBranch, ROADMAP_DONE_MAX, ROADMAP_LINK_READS_MAX, readLinks } from "./roadmap-items.mjs";
+import { closesOfBranch, ROADMAP_DONE_MAX, ROADMAP_DONE_PAGES, ROADMAP_LINK_READS_MAX, readLinks } from "./roadmap-items.mjs";
 
 const PAGE = 50;
 /** The most pages of each list one repository's read asks for. */
@@ -71,26 +71,41 @@ export function forgejoRoadmapReader({ request, linkReads = ROADMAP_LINK_READS_M
 
 /**
  * What was done (`ROADMAP_DONE_DAYS`): the issues closed since the window opened (`since`, a change after the close
- * counted too) and the closed pull requests, the most recently changed first, one page of each: Forgejo pages at the
- * instance's own maximum, so one page is bounded whatever `limit` asks. Forgejo keeps no reason for a closed issue
- * (`closed`); a pull request is merged (`merged`, `merged_at`) or closed unmerged. Fields as Forgejo's API documents
- * them, faked in the tests.
+ * counted too) and the closed pull requests, the most recently changed first. Forgejo keeps no reason for a closed
+ * issue (`closed`); a pull request is merged (`merged`, `merged_at`) or closed unmerged. Fields as Forgejo's API
+ * documents them, faked in the tests.
+ *
+ * READ UNTIL THE WINDOW. Forgejo pages at the instance's own maximum, whatever `limit` asks, so a short page proves
+ * nothing: each list is read until an empty page, and the pull requests (which take no `since`, so an old one changed
+ * today sorts among this week's) also until a page's last one changed before the window opened, at most
+ * `ROADMAP_DONE_PAGES` pages each; past that the read says cut.
  */
 export function forgejoRoadmapDoneReader({ request }) {
 	return async function readDone(repo, { since, limit }) {
 		const per = Math.max(1, Math.min(ROADMAP_DONE_MAX, limit));
-		const list = async (path) => {
-			const data = await request("GET", `${repoPath(repo)}/${path}&limit=${per}&page=1`);
-			if (!Array.isArray(data)) throw Object.assign(new Error("forgejo answered no list"), { status: null });
-			return data;
+		let cut = false;
+		const list = async (path, { untilWindow }) => {
+			const out = [];
+			for (let page = 1; ; page += 1) {
+				const data = await request("GET", `${repoPath(repo)}/${path}&limit=${per}&page=${page}`);
+				if (!Array.isArray(data)) throw Object.assign(new Error("forgejo answered no list"), { status: null });
+				if (data.length === 0) return out;
+				out.push(...data);
+				const last = Date.parse(data[data.length - 1]?.updated_at ?? "");
+				if (untilWindow && last < since) return out;
+				if (page >= ROADMAP_DONE_PAGES) {
+					cut = true;
+					return out;
+				}
+			}
 		};
-		const issues = await list(`issues?state=closed&type=issues&since=${encodeURIComponent(new Date(since).toISOString())}`);
-		const pulls = await list("pulls?state=closed&sort=recentupdate");
+		const issues = await list(`issues?state=closed&type=issues&since=${encodeURIComponent(new Date(since).toISOString())}`, { untilWindow: false });
+		const pulls = await list("pulls?state=closed&sort=recentupdate", { untilWindow: true });
 		const items = [
 			...issues.map((i) => ({ kind: "issue", number: i?.number, createdAt: i?.created_at, closedAt: i?.closed_at, reason: "closed" })),
 			...pulls.map((pr) => ({ kind: "pr", number: pr?.number, createdAt: pr?.created_at, closedAt: pr?.merged === true ? (pr?.merged_at ?? pr?.closed_at) : pr?.closed_at, reason: pr?.merged === true ? "merged" : "not-planned" })),
 		];
-		return { items, cut: issues.length >= per || (pulls.length >= per && pulls.every((pr) => Date.parse(pr?.closed_at ?? "") >= since)) };
+		return { items, cut };
 	};
 }
 

@@ -8,7 +8,10 @@
  * 2026-12-08 with no `GraphQL-Features` header (#1274). A query GitHub answers with `errors` and no data is an unread repository, never an empty
  * one. Reads only.
  */
-import { ROADMAP_DONE_MAX, ROADMAP_LINKS_MAX } from "./roadmap-items.mjs";
+import { ROADMAP_DONE_MAX, ROADMAP_DONE_PAGES, ROADMAP_LINKS_MAX } from "./roadmap-items.mjs";
+
+/** The most pages of each closed list one repository's done read asks for. */
+const GITHUB_DONE_PAGES = ROADMAP_DONE_PAGES;
 
 const PAGE = 50;
 /** The most pages of each list one repository's read asks for. */
@@ -92,44 +95,85 @@ export function githubRoadmapReader({ request }) {
 }
 
 /**
- * What was done (`ROADMAP_DONE_DAYS`): one query for a repository's issues closed and updated since the window opened
+ * What was done (`ROADMAP_DONE_DAYS`): one query for a repository's issues closed and changed since the window opened
  * (`filterBy.since`, which counts a change after the close too: the close time is what is judged) and its pull requests
- * merged or closed, the most recently changed first, one page of each at most `ROADMAP_DONE_MAX`. An issue's
- * `stateReason` says how it was closed (`NOT_PLANNED` and `DUPLICATE` are not planned; `COMPLETED`, and none, done); a
- * pull request is merged or closed unmerged. Fields as GitHub's GraphQL schema documents them, faked in the tests.
+ * merged or closed, the most recently changed first, pages of at most `ROADMAP_DONE_MAX`. An issue's `stateReason` says
+ * how it was closed (`NOT_PLANNED` and `DUPLICATE` are not planned; `COMPLETED` done; none, closed); a pull request is
+ * merged or closed unmerged. Fields as GitHub's GraphQL schema documents them, faked in the tests.
+ *
+ * READ UNTIL THE WINDOW. Pull requests take no `since`, so their list is in the order of their last change, which an old
+ * pull request someone commented on today shares with the ones merged this week: a page that ends inside the window may
+ * have more of them after it. Each list is read on (`DONE_ISSUES_PAGE`, `DONE_PULLS_PAGE`) while its page says there is
+ * more and its last item changed inside the window, at most `ROADMAP_DONE_PAGES` pages; past that the read says cut.
  */
+const DONE_ISSUES = (after) => `issues(states: CLOSED, first: $first${after ? ", after: $after" : ""}, filterBy: { since: $since }, orderBy: { field: UPDATED_AT, direction: DESC }) {
+      pageInfo { hasNextPage endCursor }
+      nodes { number createdAt closedAt updatedAt stateReason }
+    }`;
+const DONE_PULLS = (after) => `pullRequests(states: [MERGED, CLOSED], first: $first${after ? ", after: $after" : ""}, orderBy: { field: UPDATED_AT, direction: DESC }) {
+      pageInfo { hasNextPage endCursor }
+      nodes { number createdAt closedAt updatedAt merged mergedAt }
+    }`;
 export const DONE_QUERY = `query($owner: String!, $name: String!, $since: DateTime!, $first: Int!) {
   repository(owner: $owner, name: $name) {
-    issues(states: CLOSED, first: $first, filterBy: { since: $since }, orderBy: { field: UPDATED_AT, direction: DESC }) {
-      pageInfo { hasNextPage }
-      nodes { number createdAt closedAt stateReason }
-    }
-    pullRequests(states: [MERGED, CLOSED], first: $first, orderBy: { field: UPDATED_AT, direction: DESC }) {
-      pageInfo { hasNextPage }
-      nodes { number createdAt closedAt merged mergedAt }
-    }
+    ${DONE_ISSUES(false)}
+    ${DONE_PULLS(false)}
+  }
+}`;
+export const DONE_ISSUES_PAGE = `query($owner: String!, $name: String!, $since: DateTime!, $first: Int!, $after: String!) {
+  repository(owner: $owner, name: $name) {
+    ${DONE_ISSUES(true)}
+  }
+}`;
+export const DONE_PULLS_PAGE = `query($owner: String!, $name: String!, $first: Int!, $after: String!) {
+  repository(owner: $owner, name: $name) {
+    ${DONE_PULLS(true)}
   }
 }`;
 
 /** GitHub's state reason as the roadmap's closed word. */
 const issueReason = (reason) => (reason === "NOT_PLANNED" || reason === "DUPLICATE" ? "not-planned" : reason === "COMPLETED" ? "completed" : "closed");
 
-/** A done reader for `readRoadmapItems`: one call a repository, `{ items, cut }`. */
+/** Whether a page of a list in the order of last change may have more of the window after it. */
+const moreAfter = (conn, since) => {
+	const nodes = Array.isArray(conn?.nodes) ? conn.nodes : [];
+	const last = nodes.length > 0 ? nodes[nodes.length - 1]?.updatedAt : null;
+	const at = typeof last === "string" ? Date.parse(last) : Number(last);
+	// A last item with no readable change time may be anywhere: read on, as one inside the window.
+	return conn?.pageInfo?.hasNextPage === true && nodes.length > 0 && !(at < since);
+};
+
+/** A done reader for `readRoadmapItems`: one call a repository while its lists end inside a page, `{ items, cut }`. */
 export function githubRoadmapDoneReader({ request }) {
 	return async function readDone(repo, { since, limit }) {
 		const parts = String(repo).split("/");
 		if (parts.length !== 2 || parts.some((p) => p === "")) throw Object.assign(new Error("not an owner/name repository"), { status: 404 });
 		const first = Math.max(1, Math.min(ROADMAP_DONE_MAX, limit));
-		const data = await query(request, DONE_QUERY, { owner: parts[0], name: parts[1], since: new Date(since).toISOString(), first });
-		const issues = data?.repository?.issues;
-		const pulls = data?.repository?.pullRequests;
-		if (!Array.isArray(issues?.nodes) || !Array.isArray(pulls?.nodes)) throw Object.assign(new Error("github answered no closed items"), { status: 404 });
+		const variables = { owner: parts[0], name: parts[1], since: new Date(since).toISOString(), first };
+		const data = await query(request, DONE_QUERY, variables);
+		const lists = { issues: data?.repository?.issues, pullRequests: data?.repository?.pullRequests };
+		if (!Array.isArray(lists.issues?.nodes) || !Array.isArray(lists.pullRequests?.nodes)) throw Object.assign(new Error("github answered no closed items"), { status: 404 });
+		const nodes = { issues: [...lists.issues.nodes], pullRequests: [...lists.pullRequests.nodes] };
+		let cut = false;
+		for (const [field, text] of [["issues", DONE_ISSUES_PAGE], ["pullRequests", DONE_PULLS_PAGE]]) {
+			let conn = lists[field];
+			for (let page = 1; moreAfter(conn, since); page += 1) {
+				// Past the bound, or a page that names no cursor to go on from: what is left is unread, and said so.
+				if (page >= GITHUB_DONE_PAGES || typeof conn.pageInfo.endCursor !== "string") {
+					cut = true;
+					break;
+				}
+				const next = await query(request, text, { ...variables, after: conn.pageInfo.endCursor });
+				conn = next?.repository?.[field];
+				if (!Array.isArray(conn?.nodes)) throw Object.assign(new Error(`github answered no ${field}`), { status: 404 });
+				nodes[field].push(...conn.nodes);
+			}
+		}
 		const items = [
-			...issues.nodes.map((n) => ({ kind: "issue", number: n?.number, createdAt: n?.createdAt, closedAt: n?.closedAt, reason: issueReason(n?.stateReason) })),
-			...pulls.nodes.map((n) => ({ kind: "pr", number: n?.number, createdAt: n?.createdAt, closedAt: n?.merged === true ? (n?.mergedAt ?? n?.closedAt) : n?.closedAt, reason: n?.merged === true ? "merged" : "not-planned" })),
+			...nodes.issues.map((n) => ({ kind: "issue", number: n?.number, createdAt: n?.createdAt, closedAt: n?.closedAt, reason: issueReason(n?.stateReason) })),
+			...nodes.pullRequests.map((n) => ({ kind: "pr", number: n?.number, createdAt: n?.createdAt, closedAt: n?.merged === true ? (n?.mergedAt ?? n?.closedAt) : n?.closedAt, reason: n?.merged === true ? "merged" : "not-planned" })),
 		];
-		// A page that says there is more may hold an item closed in the window past it (pull requests have no `since`).
-		return { items, cut: issues.pageInfo?.hasNextPage === true || (pulls.pageInfo?.hasNextPage === true && pulls.nodes.every((n) => Date.parse(n?.closedAt ?? "") >= since)) };
+		return { items, cut };
 	};
 }
 

@@ -94,7 +94,7 @@ import { unenforcedSizeFlags } from "./job-size.mjs";
 import { makeCollectChain } from "./outbox.mjs";
 import { makeCollectPlan } from "./outbox-plan.mjs";
 import { makePortfolioSnapshot } from "./portfolio-snapshot.mjs";
-import { ROADMAP_READ_MS, memberRepo, readRoadmapItem, readRoadmapItems } from "./roadmap-items.mjs";
+import { ROADMAP_READ_MS, memberRepo, readersOverOneRequest, readRoadmapItem, readRoadmapItems } from "./roadmap-items.mjs";
 import { githubRoadmapDoneReader, githubRoadmapItemReader, githubRoadmapMaker, githubRoadmapReader } from "./roadmap-items-github.mjs";
 import { gitlabRoadmapDoneReader, gitlabRoadmapItemReader, gitlabRoadmapMaker, gitlabRoadmapReader } from "./roadmap-items-gitlab.mjs";
 import { forgejoRoadmapDoneReader, forgejoRoadmapItemReader, forgejoRoadmapMaker, forgejoRoadmapReader } from "./roadmap-items-forgejo.mjs";
@@ -2704,12 +2704,11 @@ export async function startWorker(
 		return makeAzureRequest({ orgUrl: config.azure.orgUrl, token, timeoutMs: ROADMAP_READ_MS });
 	};
 	const ROADMAP_READERS = { github: githubRoadmapReader, forgejo: forgejoRoadmapReader, gitlab: gitlabRoadmapReader, azure: azureRoadmapReader };
-	const roadmapReaderFor = (kind) => (kind === "github" || config[kind] ? async (repo, options) => ROADMAP_READERS[kind]({ request: await forgeRoadmapRequest(kind, repo) })(repo, options) : null);
-	// What was done in the last 14 days, beside the open items: each forge's closed lists, one bounded page each, for
-	// the Timeline's finished bars (`ROADMAP_DONE_DAYS`); read with the same credentials as the open items.
+	// What was done in the last 14 days, beside the open items: each forge's closed lists, for the Timeline's finished
+	// bars (`ROADMAP_DONE_DAYS`).
 	const ROADMAP_DONE_READERS = { github: githubRoadmapDoneReader, forgejo: forgejoRoadmapDoneReader, gitlab: gitlabRoadmapDoneReader, azure: azureRoadmapDoneReader };
-	const roadmapDoneReaderFor = (kind) => (kind === "github" || config[kind] ? async (repo, options) => ROADMAP_DONE_READERS[kind]({ request: await forgeRoadmapRequest(kind, repo) })(repo, options) : null);
-	const readRoadmapItemsNow = (members) => readRoadmapItems({ members, readerFor: roadmapReaderFor, doneReaderFor: roadmapDoneReaderFor, now });
+	// One request (one minted token) a repository a read: the done read takes the one its open read made, never a second.
+	const readRoadmapItemsNow = (members) => readRoadmapItems({ members, ...readersOverOneRequest({ requestFor: forgeRoadmapRequest, readers: ROADMAP_READERS, doneReaders: ROADMAP_DONE_READERS, serves: (kind) => kind === "github" || Boolean(config[kind]) }), now });
 	// Issue #1294: a person's asks of this host, the one that serves the project's roadmap trigger (roadmap-asks.mjs): one
 	// item read alone with the read credentials above, and a new issue made with this host's own forge identity (a GitHub
 	// token minted with Issues write for that one repository, the other forges' job tokens), never from the console.

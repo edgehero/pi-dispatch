@@ -251,14 +251,19 @@ row naming its project.
 ### What was done
 
 Each read of a project's items, the one before a roadmap job and the half-hourly one that looks for closed items, also
-reads each member repository's closed lists, one bounded page each, with the same credentials:
+reads each member repository's closed lists, with the token its open items were read with, every repository's at once
+and within 20 seconds in all (one that does not answer by then keeps what the last read found):
 
 | Forge | What it reads | How it was closed |
 |---|---|---|
-| GitHub | One GraphQL query: the issues closed and changed in the last 14 days, and the pull requests merged or closed, 50 of each | an issue's `stateReason`: `COMPLETED` done, `NOT_PLANNED` and `DUPLICATE` not planned, none closed; a pull request merged, or closed unmerged (not planned) |
+| GitHub | A GraphQL query, and up to two more pages of each list while a page ends inside the window: the issues closed and changed in the last 14 days, and the pull requests merged or closed, 50 of each a page | an issue's `stateReason`: `COMPLETED` done, `NOT_PLANNED` and `DUPLICATE` not planned, none closed; a pull request merged, or closed unmerged (not planned) |
 | GitLab | The closed issues, the merged and the closed merge requests changed in the last 14 days, 50 of each | an issue closed (GitLab keeps no reason); a merge request merged, or closed unmerged (not planned) |
-| Forgejo | The issues closed since 14 days ago and the closed pull requests, one page of each | an issue closed (no reason); a pull request merged, or closed unmerged (not planned) |
-| Azure DevOps | The project's work items in a closed state changed in the last 14 days, and the repository's completed and abandoned pull requests, 50 of each | a work item `Removed` not planned, any other closed state done; a pull request completed (merged) or abandoned (not planned) |
+| Forgejo | The issues closed since 14 days ago and the closed pull requests, each until an empty page | an issue closed (no reason); a pull request merged, or closed unmerged (not planned) |
+| Azure DevOps | The project's work items in a closed state changed in the last 14 days, and the repository's pull requests completed and abandoned in the last 14 days, 50 of each | a work item `Removed` not planned, any other closed state done; a pull request completed (merged) or abandoned (not planned) |
+
+Pull requests take no "since" on GitHub and Forgejo, so their list is in the order of each one's last change: an old
+one someone commented on today sorts among this week's merges. Such a list is read on while a page ends inside the 14
+days, at most three pages; past that, the page says the bound took some.
 
 At most 50 items are kept for the project, the most recently closed, never counted against the 200 open items the
 roadmap is judged on and never handed to the roadmap's job. Each repository's list is taken newest first, so the
