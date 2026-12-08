@@ -87,6 +87,7 @@ test("a committed Claude draw held at prepare waits on the reserve, and keeps wa
 	const record = deferRecordOf(redis, p.queued.id);
 	assert.deepEqual([record.why, record.bucket, record.until, record.resetAt], ["subscription-reserve", "check", clock.at + QUOTA_RESERVE_RECHECK_MS, NOW + 2 * DAY]);
 	assert.equal(record.connection, "claude-main", "issue #1298: the record names the connection whose reserve holds it");
+	assert.deepEqual([record.strategy, record.models], ["random", [{ ref: "anthropic/claude-b", blocker: "subscription-reserve", freeAt: NOW + 2 * DAY }]], "issue #1298: the drawn model and when it frees up");
 	const id = identityForModelSelection(p.queued);
 	assert.deepEqual([(await readModelSelection(redis, id)).phase, (await readModelSelection(redis, id)).ref], ["selected", "anthropic/claude-b"]);
 	// The next pickup finds the fresh reading over the reserve at the committed draw itself, and waits again.
@@ -94,6 +95,7 @@ test("a committed Claude draw held at prepare waits on the reserve, and keeps wa
 	await assert.rejects(p.run, { name: "DelayedError" });
 	const again = deferRecordOf(redis, p.queued.id);
 	assert.deepEqual([again.why, again.until, again.resetAt], ["subscription-reserve", clock.at + 60_000, NOW + 2 * DAY], "the random selector's own recheck, with the reset");
+	assert.deepEqual([again.strategy, again.models], ["random", [{ ref: "anthropic/claude-b", blocker: "subscription-reserve", freeAt: NOW + 2 * DAY }]], "issue #1298: the selector's walk names the model it looked at");
 	assert.equal((await readModelSelection(redis, id)).phase, "selected", "the reserve is not exhaustion: no quota reselection");
 	assert.equal(p.seen.filter((value) => value?.model).length, 0);
 });
@@ -136,6 +138,7 @@ test("real Valkey: the reserve's wait is recorded as subscription-reserve, from 
 			assert.deepEqual([record.why, record.known, record.bucket, record.until, record.resetAt, record.trigger], ["subscription-reserve", true, "check", clock.at + QUOTA_RESERVE_RECHECK_MS, NOW + 2 * DAY, 0], stage);
 			// Issue #1298: a fixed model's reserve wait, at pickup and at prepare, names its connection in a real Valkey too.
 			assert.equal(record.connection, sub.identity.connectionId, stage);
+			assert.deepEqual([record.strategy, record.models], ["fixed", [{ ref: "anthropic/claude-b", blocker: "subscription-reserve", freeAt: NOW + 2 * DAY }]], stage);
 			assert.ok((await redis.pttl(deferKey(p.queued.id))) > 0, "the record expires with its wait");
 			assert.deepEqual(sub.snapshots, [], stage);
 		}

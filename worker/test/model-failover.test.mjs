@@ -118,7 +118,9 @@ test("candidate rejection is named and free; absent ceiling and malformed lists 
 test("all cooling defers without spending; a busy endpoint skips to the next candidate", async () => {
 	const redis = fakeRedis();
 	for (const ref of [primary, fallback]) await markModelCooldown(redis, ref, { kind: "quota-exhausted" }, { now: () => NOW });
-	assert.deepEqual(await select(redis), { wait: "model-cooldown", until: NOW + 60_000 });
+	// Issue #1298: the wait names every candidate it looked at, what held it and until when.
+	const cooling = NOW + 6 * 3600_000;
+	assert.deepEqual(await select(redis), { wait: "model-cooldown", until: NOW + 60_000, strategy: "failover", models: [{ ref: primary, blocker: "cooldown", freeAt: cooling }, { ref: fallback, blocker: "cooldown", freeAt: cooling }] });
 	assert.equal((await select(fakeRedis(), { acquireEndpoints: async (candidate) => candidate.model !== "primary" })).ref, fallback);
 	assert.equal((await select(fakeRedis(), { acquireEndpoints: async () => false })).wait, "endpoint");
 });
@@ -137,7 +139,7 @@ test("a quota-blocked subscription primary cannot fall back to an unbound API bi
 		acquireEndpoints: async () => assert.fail("no endpoint holds for an inadmissible subscription route"),
 		log: (event, fields) => logs.push({ event, fields }),
 	});
-	assert.deepEqual(result, { wait: "subscription-quota", until: NOW + 60_000 });
+	assert.deepEqual(result, { wait: "subscription-quota", until: NOW + 60_000, strategy: "failover", models: [{ ref: primary, blocker: "subscription-quota", freeAt: null }, { ref: fallback, blocker: "other-class", freeAt: null }] }, "the API-key fallback is another class, never a move");
 	assert.deepEqual([checked, reads, redis.writes], [[], 0, []]);
 	assert.deepEqual(logs, [
 		{ event: "model_candidate_skipped", fields: { model: primary, reason: "subscription-quota" } },
@@ -185,7 +187,7 @@ test("two quota-blocked subscription connections wait without credential checks,
 		reservationFor: () => assert.fail("no reservation calculation for blocked quota"),
 		acquireEndpoints: async () => assert.fail("no endpoint holds for blocked quota"),
 	});
-	assert.deepEqual(result, { wait: "subscription-quota", until: NOW + 60_000 });
+	assert.deepEqual(result, { wait: "subscription-quota", until: NOW + 60_000, strategy: "failover", models: [{ ref: primary, blocker: "subscription-quota", freeAt: null }, { ref: fallback, blocker: "subscription-quota", freeAt: null }] });
 	assert.deepEqual([reads, redis.writes], [0, []]);
 });
 

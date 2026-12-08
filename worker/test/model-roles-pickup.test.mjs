@@ -4,9 +4,10 @@ import { EventEmitter } from "node:events";
 import { makeBackendRegistry } from "../src/backend-registry.mjs";
 import { makeImagePreflight } from "../src/image-preflight.mjs";
 import { makeProcessor } from "../src/index.mjs";
+import { modelCooldownKey } from "../src/model-cooldowns.mjs";
 
 const NOW = Date.parse("2026-10-29T12:00:00Z");
-function fixture({ roles = { default: { editor: "openai/first", explorer: "openai/small" } }, data = {}, capabilities = ["exitAuth", "modelPolicy", "modelRoles"], stage = async () => {}, imagePreflight = async () => ({ ok: true, capabilities }), result = { code: 0, aborted: false }, readRoles = null, canaryBusy = undefined, subscription = false } = {}) {
+function fixture({ roles = { default: { editor: "openai/first", explorer: "openai/small" } }, data = {}, limits = [], capabilities = ["exitAuth", "modelPolicy", "modelRoles"], stage = async () => {}, imagePreflight = async () => ({ ok: true, capabilities }), result = { code: 0, aborted: false }, readRoles = null, canaryBusy = undefined, subscription = false } = {}) {
 	const events = [];
 	const records = [];
 	const comments = [];
@@ -22,13 +23,13 @@ function fixture({ roles = { default: { editor: "openai/first", explorer: "opena
 	let map = roles;
 	const processor = makeProcessor({ redis, cancelJob: () => {}, stopContainer: () => {}, now: () => NOW,
 		getSettings: () => ({ provider: "openai", model: "default", maxTurns: 5, dailyCap: 10, concurrency: 3, softHoldPct: null }),
-		readModelRoles: readRoles ?? (() => map), recordRun: (row) => records.push(row),
+		readModelRoles: readRoles ?? (() => map), recordRun: (row) => records.push(row), scopedLimits: () => limits,
 		deps: { canaryBusy, now: new Date(NOW), imagePreflight, subscriptionAuthRequired: async () => subscription, mintToken: async () => { events.push("mint"); return "token"; }, isDefaultBranchProtected: async () => true,
 			prepareWorkspace: async () => { events.push("clone"); return { workspace: "/w", jobDir: "/j" }; }, stageModelRoleInputs: async (job, prepared) => { events.push({ stage: job }); return stage(job, prepared); },
 			cleanup: async () => {}, comment: async (_job, text) => { comments.push(text); }, log: (event, fields) => logs.push([event, fields]), runContainer: async ({ job }) => { events.push({ run: job }); return result; } },
 	});
 	let seq = 0;
-	return { events, records, comments, logs, setMap: (value) => { map = value; }, run: () => processor({ id: `roles-${++seq}`, moveToDelayed: async () => events.push("defer"), attemptsMade: 0, name: "github", data: { kind: "github", repo: "org/repo", model: "role:editor", ...data } }, "lock", new AbortController().signal) };
+	return { events, records, comments, logs, store, setMap: (value) => { map = value; }, run: () => processor({ id: `roles-${++seq}`, moveToDelayed: async () => events.push("defer"), attemptsMade: 0, name: "github", data: { kind: "github", repo: "org/repo", model: "role:editor", ...data } }, "lock", new AbortController().signal) };
 }
 
 test("unknown role and provider conflict refuse before token, clone, snapshot or budget reservation", async () => {
@@ -62,6 +63,28 @@ test("a role of candidates: the run record carries which candidate each role too
 	const plain = fixture();
 	assert.equal((await plain.run()).outcome, "completed");
 	assert.equal(Object.hasOwn(plain.records[0].result, "roleChoice"), false);
+});
+
+// Issue #1298: a role's candidate that is cooling down gives way to the next one of its class, in the real pickup.
+test("a cooling role candidate gives way to the next one this host holds of its class; the run and its log say which", async () => {
+	const f = fixture({ roles: { default: { editor: { candidates: ["openai/gpt-5.6-luna", "openai/gpt-5.6-sol"] } } } });
+	f.store.set(modelCooldownKey("openai/gpt-5.6-luna"), JSON.stringify({ kind: "rate-limited", until: NOW + 600_000 }));
+	assert.equal((await f.run()).outcome, "completed");
+	assert.deepEqual(f.records[0].result.roleChoice, { main: "openai/gpt-5.6-sol", cls: "api", chosen: { editor: "openai/gpt-5.6-sol" }, omitted: [] });
+	assert.deepEqual(f.logs.find(([event]) => event === "model_roles_moved")?.[1].moved, [{ role: "editor", from: "openai/gpt-5.6-luna", to: "openai/gpt-5.6-sol", why: "cooldown" }]);
+	// A candidate whose model dollar window is full gives way too, judged against the job's own cost cap (#1298 review).
+	const { parseScopedLimits, modelDollarRows } = await import("../src/scoped-limits.mjs");
+	const { dayKey } = await import("../src/budget.mjs");
+	const limits = parseScopedLimits(JSON.stringify({ version: 2, limits: [{ scope: "model:openai/gpt-5.6-luna", dayUsd: "0.5" }] }), "limits.json");
+	const windowed = fixture({ roles: { default: { editor: { candidates: ["openai/gpt-5.6-luna", "openai/gpt-5.6-sol"] } } }, limits, data: { maxCostUsd: "1" } });
+	windowed.store.set(dayKey(new Date(NOW), modelDollarRows(limits, ["openai/gpt-5.6-luna"])[0].keyPrefix), "0");
+	assert.equal((await windowed.run()).outcome, "completed");
+	assert.deepEqual(windowed.logs.find(([event]) => event === "model_roles_moved")?.[1].moved, [{ role: "editor", from: "openai/gpt-5.6-luna", to: "openai/gpt-5.6-sol", why: "window" }], "a 1 dollar cap does not fit a 0.5 dollar day");
+	// A resumed session keeps its model whatever the cooldown says.
+	const resumed = fixture({ roles: { default: { editor: { candidates: ["openai/gpt-5.6-luna", "openai/gpt-5.6-sol"] } } }, data: { resume: true } });
+	resumed.store.set(modelCooldownKey("openai/gpt-5.6-luna"), JSON.stringify({ kind: "rate-limited", until: NOW + 600_000 }));
+	await resumed.run();
+	assert.equal(resumed.logs.some(([event]) => event === "model_roles_moved"), false);
 });
 
 test("unsupported role image refuses before token mint and clone", async () => {

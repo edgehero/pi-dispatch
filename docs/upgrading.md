@@ -560,6 +560,19 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: a pool's and a role's other models pick up the slack (#1298)
+
+A random pool's job whose drawn model became limited before its run started draws again among the pool's other models
+of the same billing, and a role's limited candidate gives way to the next one of its kind
+([model failover](model-failover.md), [model roles](model-roles.md)). A model wait's record names every model it looked
+at. Release the worker and the console together. The job image and the receiver have no change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | No new key. `dispatch:model-selection:v1:*` may move from one candidate to another while it is `selected`, in the shape it always had (`modelWhy` "random", the drawn model as `previous`), so a worker of an earlier release reads it as an ordinary choice. `defer:job:<id>` may hold `strategy` and `models` on a model or subscription wait. |
+| Mixed versions | A worker of an earlier release keeps a drawn model and waits on it, and takes a role's first held candidate whatever its limits, as before. A console of an earlier release never asks for `strategy` or `models`. |
+| Files, job data, run records | Nothing changes: the run record's `roleChoice` names the candidate a role took, as before. |
+
 ### Unreleased: a wait's record names what blocks it (#1298)
 
 The record the worker writes for a job it puts back in line (`defer:job:<id>`) names what holds the job beside the

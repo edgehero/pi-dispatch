@@ -7,7 +7,7 @@ import { selectRandomModelJob } from "./model-selection.mjs";
 import { identityForModelSelection, readModelSelection, armModelSelection, allowModelSelectionQuotaReselection, markModelSelectionNeverStarted } from "./model-selection-state.mjs";
 import { candidateWindowReservation } from "./reserve-estimate.mjs";
 import { isTransientOverlayRead } from "./model-catalog.mjs";
-import { checkFailoverCandidate, markModelCooldown, readModelAttempt, selectFailoverJob, writeModelAttempt } from "./model-failover.mjs";
+import { checkFailoverCandidate, markModelCooldown, modelWindowHasRoom, readModelAttempt, readModelCooldown, selectFailoverJob, writeModelAttempt } from "./model-failover.mjs";
 import { isModelPoolCheck } from "./model-pool-check-runtime.mjs";
 import { isDispatcherDecision } from "./dispatcher-runtime.mjs";
 import { isWorkflowStep } from "./dispatcher-workflow-runtime.mjs";
@@ -367,6 +367,18 @@ export function makeRunningJobs() {
 
 // A free pre-pickup refusal needs its own project snapshot, before settlement can await a live configuration edit.
 // It never enters pickup, whose one snapshot must stay after lost-lock checks and immediately before pause gates.
+/**
+ * Issue #1298: how a waiting job's model is chosen and the one model a subscription wait held, for the wait's record
+ * (`strategy`, `models`), where no selection walk named its candidates: a fixed model, a role's candidate, or the drawn
+ * or listed model a subscription check stopped. Null fields where the job names no model.
+ */
+function modelWaitOf(effective, blocker, freeAt = null, chosen = null) {
+	const strategy = effective?.modelSelection !== undefined ? "random" : effective?.fallbackModels !== undefined ? "failover" : effective?.roleChoice ? "role" : "fixed";
+	// The model a selection chose (`chosen`), else the one the job names.
+	const ref = typeof chosen === "string" ? chosen : typeof effective?.provider === "string" && typeof effective?.model === "string" ? `${effective.provider}/${effective.model}` : null;
+	return { strategy, models: ref === null ? null : [{ ref, blocker, freeAt: Number.isSafeInteger(freeAt) ? freeAt : null }] };
+}
+
 function makeBeforePickupRecorder({ projects, settleSteerBeforePickup, recordRun, now }) {
 	return async (job, boundary) => {
 		const project = projectOf(job.data, projects());
@@ -1516,8 +1528,28 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					subscriptionCheck: deps?.subscriptionRuntime ? (candidate) => deps.subscriptionRuntime.check(candidate) : null,
 					lookup: deps?.builtinModel,
 				});
-				const roleStep = await pickupModelRoles(job.data, { settings, allowedModels: deps?.allowedModels ?? null, readRoles: readModelRoles, project, holds: roleHolds, log: (event, fields) => deps?.log?.(event, { jobId: job.id, ...fields }) });
+				// Issue #1298: a role candidate's own limit, a cooldown or a full dollar window, so the role takes the next one of its
+				// class (`resolveRoleCandidates`); a used-up subscription is the holds' own mark. A read that fails says nothing is
+				// limited, so the role takes the candidate it always took.
+				const roleLimited = async (ref, base = job.data) => {
+					try {
+						const cooldown = await readModelCooldown(redis, ref, { now });
+						if (cooldown) return { why: "cooldown", freeAt: cooldown.until };
+						if (modelDollarRows(limits, [ref]).length === 0) return null;
+						const split = splitModelEntry(ref);
+						if (!split) return null;
+						// The effective job (pickupModelRoles hands it): its `maxCostMicros` is what the window is judged against.
+						const candidate = { ...base, provider: split.provider, model: split.model, models: [ref] };
+						const reservation = candidateWindowReservation(candidate, null, { modelEndpoints: { endpoints: modelEndpoints?.() ?? [], models: overlayModels(), set: [] }, builtinModel: deps?.builtinModel });
+						if (!Number.isSafeInteger(reservation)) return null;
+						return (await modelWindowHasRoom(redis, ref, { ...candidate, maxCostMicros: reservation }, limits, now())) ? null : { why: "window", freeAt: null };
+					} catch {
+						return null;
+					}
+				};
+				const roleStep = await pickupModelRoles(job.data, { settings, allowedModels: deps?.allowedModels ?? null, readRoles: readModelRoles, project, holds: roleHolds, limited: roleLimited, log: (event, fields) => deps?.log?.(event, { jobId: job.id, ...fields }) });
 				if (roleStep.refused) { const error = new Error("the model role step refused the job"); error.modelSelectionReason = roleStep.refused; throw error; }
+				if (roleStep.moved?.length) deps?.log?.("model_roles_moved", { jobId: job.id, moved: roleStep.moved });
 				let effective = roleStep.job;
 				// Issue #1193: which candidate each role took on this host, and which roles this job left out (its class).
 				if (effective.roleChoice) deps?.log?.("model_roles_chosen", { jobId: job.id, ...effective.roleChoice });
@@ -1671,7 +1703,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				deps?.log?.("newer_release_hold", { jobId: job.id, what: newerModelState, delayMs: NEWER_RELEASE_RECHECK_MS });
 				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { project });
 			}
-			await deferTo(job, token, selectionWait.until, selectionWait.wait, { project, resetAt: selectionWait.resetAt, connection: selectionWait.connection });
+			// Issue #1298: a selection walk names every candidate it looked at; a subscription check on one model names that one.
+			const named = selectionWait.models ? { strategy: selectionWait.strategy, models: selectionWait.models } : modelWaitOf(selectedEffective ?? job.data, selectionWait.wait, selectionWait.resetAt ?? selectionWait.status?.until, chosenModel);
+			await deferTo(job, token, selectionWait.until, selectionWait.wait, { project, resetAt: selectionWait.resetAt, connection: selectionWait.connection, ...named });
 		}
 
 		// THE MODEL ENDPOINT GATE (issue #503, INT-MODEL-ENDPOINTS-FILE-CONTRACT). A declared local model server
@@ -2645,12 +2679,14 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					if (allowed.ok) { randomSelection = allowed.state; reconsider = true; }
 				}
 				await releaseAllHolds();
-				if (error.wait === "subscription-auth") await deferTo(job, token, error.until, "subscription-auth", { project, connection: error.connection });
-				if (error.wait === "subscription-quota") await deferTo(job, token, reconsider ? now() + 1_000 : error.until, "subscription-quota", { project, resetAt: error.resetAt, connection: error.connection });
-				if (error.wait === "subscription-owner") await deferTo(job, token, error.until, "subscription-owner", { project });
+				// Issue #1298: the model the subscription held, by the job the processor ran.
+				const named = modelWaitOf(selectedEffective ?? job.data, error.wait, error.wait === "subscription-auth" ? error.until : error.resetAt, chosenModel);
+				if (error.wait === "subscription-auth") await deferTo(job, token, error.until, "subscription-auth", { project, connection: error.connection, ...named });
+				if (error.wait === "subscription-quota") await deferTo(job, token, reconsider ? now() + 1_000 : error.until, "subscription-quota", { project, resetAt: error.resetAt, connection: error.connection, ...named });
+				if (error.wait === "subscription-owner") await deferTo(job, token, error.until, "subscription-owner", { project, ...named });
 				// Issue #1008: a reading prepare took just now put the account at or above the quota reserve. Never a
 				// reselection: the reserve is not exhaustion, and a committed draw waits on it.
-				if (error.wait === "subscription-reserve") await deferTo(job, token, error.until, "subscription-reserve", { project, resetAt: error.resetAt, connection: error.connection });
+				if (error.wait === "subscription-reserve") await deferTo(job, token, error.until, "subscription-reserve", { project, resetAt: error.resetAt, connection: error.connection, ...named });
 			}
 			if (error?.holdUntilRestart === true) {
 				const heldAt = now();

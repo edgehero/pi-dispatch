@@ -4,7 +4,8 @@ import { test } from "node:test";
 import * as bullmqInternals from "../src/bullmq-internals.mjs";
 import { AUTH_ID_RE } from "../src/auth-store.mjs";
 import { DISPATCHER_ID_RE } from "../src/dispatcher-contract.mjs";
-import { DEFER_BLOCKER_FIELDS, DEFER_CONNECTION_RE, DEFER_DIGEST_RE, DEFER_DISPATCHER_RE, DEFER_BUCKETS, DEFER_BUCKET_WORDS, DEFER_DUE_SENTENCE, DEFER_ENDPOINT_RE, DEFER_FIELDS, DEFER_HOST_RE, DEFER_ID_RE, DEFER_KEY, DEFER_N_RE, DEFER_PROJECT_RE, DEFER_TIME_MAX_MS, DEFER_TTL_SLACK_MS, DEFER_WHYS, DEFER_WHY_RE, DELAYED_SCORE_SHIFT, deferHsetArgs, deferKey, deferTtlMs, dueOfScore, isSchedulerNext, parseDefer } from "../src/defer-reasons.mjs";
+import { splitModelEntry } from "../src/model-ref.mjs";
+import { DEFER_BLOCKER_FIELDS, DEFER_MODEL_BLOCKERS, DEFER_MODEL_REF_RE, DEFER_MODEL_STRATEGIES, DEFER_MODELS_MAX, DEFER_CONNECTION_RE, DEFER_DIGEST_RE, DEFER_DISPATCHER_RE, DEFER_BUCKETS, DEFER_BUCKET_WORDS, DEFER_DUE_SENTENCE, DEFER_ENDPOINT_RE, DEFER_FIELDS, DEFER_HOST_RE, DEFER_ID_RE, DEFER_KEY, DEFER_N_RE, DEFER_PROJECT_RE, DEFER_TIME_MAX_MS, DEFER_TTL_SLACK_MS, DEFER_WHYS, DEFER_WHY_RE, DELAYED_SCORE_SHIFT, deferHsetArgs, deferKey, deferTtlMs, dueOfScore, isSchedulerNext, parseDefer } from "../src/defer-reasons.mjs";
 import { MODEL_ENDPOINT_ID_RE } from "../src/model-endpoints.mjs";
 import { PROJECT_ID_RE } from "../src/project-id.mjs";
 import { WORKER_NAME_RE } from "../src/worker-name.mjs";
@@ -294,7 +295,7 @@ test("the blocker fields' rules are the owners' rules: a connection id is AUTH_I
 	assert.equal(DEFER_CONNECTION_RE.source, AUTH_ID_RE.source);
 	assert.equal(DEFER_DISPATCHER_RE.source, DISPATCHER_ID_RE.source);
 	assert.equal(DEFER_DIGEST_RE.source, "^[0-9a-f]{16}$");
-	assert.deepEqual([...DEFER_BLOCKER_FIELDS], ["scope", "limit", "window", "connection", "streak", "dispatcher"]);
+	assert.deepEqual([...DEFER_BLOCKER_FIELDS], ["scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models"]);
 	for (const field of DEFER_BLOCKER_FIELDS) assert.ok(DEFER_FIELDS.includes(field), `${field} is a record field`);
 	assert.ok(Object.isFrozen(DEFER_BLOCKER_FIELDS));
 });
@@ -326,4 +327,29 @@ test("the new reasons (issue #1298) say what they are with fields the record car
 	assert.equal(DEFER_WHYS["recovery-retry"].bucket, "retry");
 	assert.match(DEFER_WHYS["recovery-retry"].sentence, /\{holder\}/);
 	assert.doesNotMatch(DEFER_WHYS["recovery-retry"].sentence, /still running/, "a recovery whose own start failed is no wait for a running attempt");
+});
+
+test("a model wait names every model it looked at: written from a list, read back as one, the whole field or none", () => {
+	const models = [{ ref: "openai/gpt-5.5", blocker: "subscription-quota", freeAt: 1761400060000 }, { ref: "anthropic/claude-opus-5-5", blocker: "cooldown", freeAt: 1761400030000 }, { ref: "ollama/qwen3:30b", blocker: "endpoint", freeAt: null }];
+	const args = deferHsetArgs({ ...GOOD, why: "model-cooldown", strategy: "random", models });
+	const written = {};
+	for (let i = 0; i < args.length; i += 2) written[args[i]] = args[i + 1];
+	assert.equal(written.models, "openai/gpt-5.5|subscription-quota|1761400060000;anthropic/claude-opus-5-5|cooldown|1761400030000;ollama/qwen3:30b|endpoint|-");
+	const parsed = parseDefer(reply(written));
+	assert.deepEqual([parsed.strategy, parsed.models], ["random", models]);
+	// One bad entry drops the whole field, never part of it: a page must not show part of the walk as the whole of it.
+	for (const bad of [[...models, { ref: "no slash", blocker: "cooldown", freeAt: null }], [{ ...models[0], blocker: "tired" }], [{ ...models[0], freeAt: -1 }], [], Array.from({ length: DEFER_MODELS_MAX + 1 }, () => models[0])]) {
+		assert.equal(deferHsetArgs({ ...GOOD, models: bad }).includes("models"), false, JSON.stringify(bad).slice(0, 60));
+	}
+	for (const text of ["openai/a|cooldown", "openai/a|cooldown|x", "openai/a|cooldown|1;", "a|b|c|d", "openai/a|nope|-"]) assert.equal(Object.hasOwn(parseDefer(reply({ ...GOOD, models: text })), "models"), false, text);
+	assert.equal(Object.hasOwn(parseDefer(reply({ ...GOOD, strategy: "magic" })), "strategy"), false);
+	assert.deepEqual([...DEFER_MODEL_STRATEGIES], ["fixed", "role", "failover", "random"]);
+	assert.ok(DEFER_MODEL_BLOCKERS.includes("other-class") && DEFER_MODEL_BLOCKERS.includes("unavailable"));
+});
+
+test("the record's model reference rule takes what splitModelEntry takes, and never the field's separators", () => {
+	for (const ref of ["openai/gpt-5.5", "OpenRouter/meta-llama/llama-4", "ollama/qwen3:30b", "anthropic/claude-opus-5-5", "x/@scope/m", "lm_studio/m_1"]) {
+		assert.equal(DEFER_MODEL_REF_RE.test(ref), splitModelEntry(ref) !== null, ref);
+	}
+	for (const ref of ["openai/a|b", "openai/a;b", "openai", "/m", "openai/", "o p/m"]) assert.equal(DEFER_MODEL_REF_RE.test(ref), false, ref);
 });

@@ -110,18 +110,41 @@ export function roleMapFor(roles, project = null) {
  *      answer and the job goes on. A job's routes are therefore never a subscription and a key at once
  *      (`auth-mixed-billing`), and nothing here moves to a paid candidate because a subscription ran out: a subscription
  *      candidate stays held, and its own step then waits.
- * Answers `{ chosen: { role: ref }, omitted: [role], main, cls }`. A role without candidates is one candidate.
+ * Answers `{ chosen: { role: ref }, omitted: [role], main, cls, moved }`. A role without candidates is one candidate.
+ *
+ * Issue #1298, the pool picking up the slack: a candidate a role would take that is LIMITED (`holds` says so for a used-up
+ * subscription, the optional `limited(ref)` for a cooldown or a full dollar window: `{ why, freeAt }` or null) gives way
+ * to the next candidate the role lists that this host holds, that is not limited, and that is of EXACTLY its billing
+ * class: a subscription to a subscription, a key to a key, a zero-rated model to a zero-rated one. None such keeps the
+ * limited one, whose own step then waits, as before. So nothing moves to a paid candidate because a subscription ran
+ * out (the 5 Dec rule), and with no `limited` and no limited hold the answer is the one it always was. `moved` lists
+ * each move, `{ role, from, to, why }`, for the pickup's log.
  */
-export async function resolveRoleCandidates({ entries, requested = null, own = null, holds }) {
+export async function resolveRoleCandidates({ entries, requested = null, own = null, holds, limited = null }) {
 	const chosen = {};
 	const omitted = [];
+	const moved = [];
 	let main = null;
 	let cls = null;
+	const limitOf = async (ref, h) => h?.limited ?? (typeof limited === "function" ? await limited(ref) : null) ?? null;
+	// The candidate after `first` (index `at`) in `refs` that this host holds, is not limited and is of `first`'s class.
+	const slackFor = async (role, refs, at, first) => {
+		const why = await limitOf(refs[at], first);
+		if (why === null) return refs[at];
+		for (const ref of refs.slice(at + 1)) {
+			const h = await holds(ref);
+			if (!h?.held || h.cls !== first.cls || (await limitOf(ref, h)) !== null) continue;
+			moved.push({ role, from: refs[at], to: ref, why: why.why ?? null });
+			return ref;
+		}
+		return refs[at];
+	};
 	if (requested !== null) {
-		for (const ref of roleRefsOf(entries[requested])) {
+		const refs = roleRefsOf(entries[requested]);
+		for (const [i, ref] of refs.entries()) {
 			const h = await holds(ref);
 			if (h?.held) {
-				main = ref;
+				main = await slackFor(requested, refs, i, h);
 				cls = h.cls;
 				break;
 			}
@@ -139,11 +162,12 @@ export async function resolveRoleCandidates({ entries, requested = null, own = n
 	for (const [role, entry] of Object.entries(entries)) {
 		if (role === requested) continue;
 		let pick = null;
-		for (const ref of roleRefsOf(entry)) {
+		const refs = roleRefsOf(entry);
+		for (const [i, ref] of refs.entries()) {
 			const h = await holds(ref);
 			if (!h?.held) continue;
 			if (h.cls === "free" || paid === null || h.cls === paid) {
-				pick = ref;
+				pick = await slackFor(role, refs, i, h);
 				if (h.cls !== "free" && paid === null) paid = h.cls;
 				break;
 			}
@@ -151,8 +175,16 @@ export async function resolveRoleCandidates({ entries, requested = null, own = n
 		if (pick === null) omitted.push(role);
 		else chosen[role] = pick;
 	}
-	return { chosen, omitted, main, cls };
+	return { chosen, omitted, main, cls, moved };
 }
+
+/** `holds` with its `limited` marks taken off, for a job that must keep its session's model (issue #1298). */
+const stillHolds = (holds) => async (ref) => {
+	const h = await holds(ref);
+	if (!h?.limited) return h;
+	const { limited: _limited, ...rest } = h;
+	return rest;
+};
 
 /**
  * One snapshot is used for admission, endpoint slots and the runner. Failover may narrow it afterwards. `choice` (issue
@@ -227,7 +259,7 @@ export function modelPickedLater(job) {
  * (`model-role-unknown`, `model-role-provider-conflict`, `model-roles-invalid`), a map the reader refuses with a reason
  * included. Any other failure of the reader throws, for the caller to retry as before.
  */
-export async function pickupModelRoles(data, { settings, allowedModels = null, readRoles = () => ({}), project = null, log = () => {}, holds = null } = {}) {
+export async function pickupModelRoles(data, { settings, allowedModels = null, readRoles = () => ({}), project = null, log = () => {}, holds = null, limited = null } = {}) {
 	const base = effectiveJobOf(data, settings, allowedModels, log);
 	try {
 		// Issue #789: a workflow step is a read-only job as a watch investigation is, and takes no role map (#1219's lab).
@@ -241,9 +273,14 @@ export async function pickupModelRoles(data, { settings, allowedModels = null, r
 			const entries = roleEntriesFor(roles, project);
 			if (requested !== null && (!MODEL_ROLE_RE.test(requested) || !Object.hasOwn(entries, requested))) throw failure("model-role-unknown", "the requested model role is not declared in modelRoles");
 			const own = requested === null && typeof base.provider === "string" && typeof base.model === "string" ? `${base.provider}/${base.model}` : null;
-			choice = await resolveRoleCandidates({ entries, requested, own, holds });
+			// Issue #1298: a continuation (a resume, a parked reply, an approval) and a recovery keep the session's model, so a
+			// limited candidate moves no role of theirs; every other job's roles may move within their class.
+			const keeps = base.resume === true || base.parkedReply === true || Boolean(base.approvalRequestId) || Boolean(base.recoveryOf);
+			// The seam is asked about each candidate with the EFFECTIVE job (`base`), which carries the cost cap a dollar
+			// window is judged against; queued job data carries only `maxCostUsd`.
+			choice = await resolveRoleCandidates({ entries, requested, own, holds: keeps ? stillHolds(holds) : holds, limited: keeps || typeof limited !== "function" ? null : (ref) => limited(ref, base) });
 		}
-		return { pass: true, job: resolveModelRoles(base, roles, project, { authoredProvider: data.provider, choice }) };
+		return { pass: true, job: resolveModelRoles(base, roles, project, { authoredProvider: data.provider, choice }), ...(choice?.moved?.length ? { moved: choice.moved } : {}) };
 	} catch (error) {
 		if (typeof error?.modelSelectionReason === "string") return { refused: error.modelSelectionReason };
 		throw error;

@@ -5,7 +5,7 @@ import { modelDollarRows } from "./scoped-limits.mjs";
 import { MODEL_RECHECK_MS, readModelCooldown } from "./model-cooldowns.mjs";
 import { LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH } from "./private-store-boundary.mjs";
 import { effectiveCostCapMicros } from "./money.mjs";
-import { readModelSelection, commitModelSelection, reuseModelSelection, allowModelSelectionQuotaReselection, modelSelectionPolicyDigest } from "./model-selection-state.mjs";
+import { readModelSelection, commitModelSelection, redrawModelSelection, reuseModelSelection, allowModelSelectionQuotaReselection, modelSelectionPolicyDigest } from "./model-selection-state.mjs";
 
 /** An unbiased permutation makes the first eligible entry uniform without giving authored order a priority. */
 export function shuffledModels(candidates, randomInt = cryptoRandomInt) {
@@ -63,13 +63,21 @@ function triggerCapped(job) {
 	return effectiveCostCapMicros(job.maxCostUsd, null) > 0 && Number.isSafeInteger(job.maxCostMicros) && job.maxCostMicros > 0;
 }
 
-/** Polling is bounded independently of reset evidence: an unknown provider reset must never become a fabricated time. */
-function waiting(blockers, at) {
+/**
+ * Polling is bounded independently of reset evidence: an unknown provider reset must never become a fabricated time.
+ * Issue #1298: `models` is each candidate the walk looked at, in its order, with what held it and when that frees up
+ * (`DEFER_MODEL_BLOCKERS`), so the wait's record names every model and not only the first one's reason.
+ */
+function waiting(blockers, at, states = []) {
 	const known = blockers.map((blocker) => blocker.resetAt).filter((value) => Number.isSafeInteger(value) && value > at);
 	// An unknown alternative may clear earlier, but cannot erase another candidate's observed reset.
 	const resetAt = known.length ? Math.min(...known) : null;
-	return { wait: blockers[0].wait, until: Math.min(at + MODEL_RECHECK_MS, ...known), resetAt };
+	// The connection of the subscription whose check named the wait, so the record says which account holds the job.
+	return { wait: blockers[0].wait, until: Math.min(at + MODEL_RECHECK_MS, ...known), resetAt, strategy: "random", models: states, ...(typeof blockers[0].connection === "string" ? { connection: blockers[0].connection } : {}) };
 }
+
+/** Issue #1298: the reasons a drawn model's own limit lets its never-armed choice move to another candidate. */
+const REDRAW_ON = Object.freeze(["cooldown", "window", "endpoint"]);
 
 /** Read-only admission precedes endpoint leases and the durable CAS; a losing pickup releases its own leases. */
 export async function selectRandomModelJob(job, { redis, id, retry = false, retryNeverStarted = false, lockedModel = null, recoveryModel = null, attempt = 1, limits = [], now = Date.now, randomInt = cryptoRandomInt, checkCandidate, subscriptionCheck = null, subscriptionPolicyCheck = null, reservationFor = (candidate) => candidate.maxCostMicros, acquireEndpoints = async () => true, releaseEndpoints = async () => {}, log = () => {} } = {}) {
@@ -140,14 +148,37 @@ export async function selectRandomModelJob(job, { redis, id, retry = false, retr
 		const reselect = state?.phase === "quota-reselectable" && !locked;
 		// A pool without weights keeps the unweighted shuffle, draw for draw (issue #996).
 		const order = locked ? [locked] : state && !reselect ? [state.ref] : job.modelSelection.weights === undefined ? shuffledModels(candidates, randomInt) : weightedModels(job.modelSelection, randomInt);
+		// Issue #1298: a committed choice that was never armed may move to another candidate when its own model is limited
+		// (`REDRAW_ON`), never for a recovery, a continuation or a locked model, and only within its billing class: an API
+		// key to an API key, a subscription to a subscription, a zero-rated model to a zero-rated one. The others are
+		// drawn (in the pool's own way, weights included) only once the drawn model is found limited, so a pickup whose
+		// choice is free makes no extra draw.
+		const redraw = Boolean(state && !reselect && !locked && !continuity && state.phase === "selected");
+		// Judged on the candidate ALONE: an auxiliary paid model would make every candidate "not free" and so put a
+		// zero-rated draw in the paid class (a free model never moves to a paid key).
+		const freeOf = (ref) => (classes[ref] ?? null) !== "subscription" && reservationFor({ ...candidateJob(job, ref), models: [ref] }, null) === 0;
+		let redrawn = false;
+		const redrawOthers = (why) => {
+			if (!redraw || redrawn || !REDRAW_ON.includes(why)) return;
+			redrawn = true;
+			const others = candidates.filter((ref) => ref !== state.ref && (classes[ref] ?? null) === state.billing && freeOf(ref) === freeOf(state.ref));
+			if (others.length === 0) return;
+			order.push(...(job.modelSelection.weights === undefined ? shuffledModels(others, randomInt) : weightedModels({ ...job.modelSelection, candidates: others }, randomInt)));
+		};
 		const blockers = [];
+		// Issue #1298: what held each candidate the walk looked at, for the wait's record.
+		const states = [];
+		const held = (ref, blocker, freeAt = null) => {
+			states.push({ ref, blocker, freeAt: Number.isSafeInteger(freeAt) ? freeAt : null });
+			if (state && ref === state.ref) redrawOthers(blocker);
+		};
 		let conflicted = false;
 		for (const ref of order) {
 			// Issue #968: a quota reselection stays in the class the first draw billed. A candidate of the other class is
 			// passed over before any auth read of it, keeping the permutation (and so the number of random draws) as it
 			// was, and in a weighted pool the class's own weights decide among its candidates (issue #996); when every
 			// same-class candidate is blocked the job waits, and never crosses to the other class.
-			if (reselect && state.billing !== null && classes[ref] !== state.billing) { log("model_candidate_skipped", { model: ref, reason: "auth-mixed-billing" }); continue; }
+			if (reselect && state.billing !== null && classes[ref] !== state.billing) { held(ref, "other-class"); log("model_candidate_skipped", { model: ref, reason: "auth-mixed-billing" }); continue; }
 			// The class this attempt is pinned to: a continuation's, the committed choice's, or (a first draw or a
 			// reselection) the candidate's own. `pinned` falls back to the candidate's class only for a choice an unwired
 			// pickup committed with no class, as the whole pool's class did before.
@@ -155,7 +186,8 @@ export async function selectRandomModelJob(job, { redis, id, retry = false, retr
 			const pinned = expected ?? classes[ref] ?? null;
 			const candidate = { ...candidateJob(job, ref), modelSelectionBilling: expected, modelSelectionBinding: bindings[ref] ?? null };
 			if (continuity) candidate.modelSelectionBinding = continuity.binding;
-			if (state && !reselect) candidate.modelSelectionBinding = state.binding;
+			// A redraw's candidate (issue #1298) carries its own binding; the committed model keeps the one it was drawn under.
+			if (state && !reselect && ref === state.ref) candidate.modelSelectionBinding = state.binding;
 			// The candidate's own subscription check, handed to `reservationFor` (issue #1008): null without one.
 			let checked = null;
 			if (subscriptionCheck) {
@@ -169,10 +201,12 @@ export async function selectRandomModelJob(job, { redis, id, retry = false, retr
 					if (subscription.wait) {
 						const resetAt = subscription.status?.until ?? subscription.resetAt ?? null;
 						const cooldown = await readModelCooldown(redis, ref, { now });
-						blockers.push({ wait: subscription.wait, resetAt: resetAt === null ? null : Math.max(resetAt, cooldown?.until ?? 0) });
-					}
+						blockers.push({ wait: subscription.wait, resetAt: resetAt === null ? null : Math.max(resetAt, cooldown?.until ?? 0), connection: subscription.connection ?? null });
+						held(ref, subscription.wait, resetAt === null ? null : Math.max(resetAt, cooldown?.until ?? 0));
+					} else held(ref, "unavailable");
 					log("model_candidate_skipped", { model: ref, reason: subscription.wait ?? subscription.reason ?? "auth-unavailable" });
-					if (!locked && state?.phase === "selected" && subscription.wait === "subscription-quota" && subscription.auxiliary !== true && subscription.status?.state === "exhausted" && subscription.status?.bindingValid !== false) {
+					// Only the committed model's own exhaustion makes the choice reselectable (a redraw's candidate is not the choice).
+					if (!locked && state?.phase === "selected" && ref === state.ref && subscription.wait === "subscription-quota" && subscription.auxiliary !== true && subscription.status?.state === "exhausted" && subscription.status?.bindingValid !== false) {
 						const allowed = await allowModelSelectionQuotaReselection(redis, id, state, { beforeStart: true, quotaConfirmed: true });
 						if (allowed.ok || allowed.conflict) { conflicted = true; break; }
 					}
@@ -180,24 +214,31 @@ export async function selectRandomModelJob(job, { redis, id, retry = false, retr
 				}
 				// A refresh-in-progress policy read may know the billing class before it can read the binding.
 				// Once that candidate is ready, persist its authoritative identity with the first choice.
-				if ((!state || reselect) && candidate.modelSelectionBinding === null && typeof subscription.binding === "string") candidate.modelSelectionBinding = subscription.binding;
+				if ((!state || reselect || ref !== state.ref) && candidate.modelSelectionBinding === null && typeof subscription.binding === "string") candidate.modelSelectionBinding = subscription.binding;
 			}
 			if (pinned === "subscription" && !(typeof candidate.modelSelectionBinding === "string" && /^[a-f0-9]{64}$/.test(candidate.modelSelectionBinding))) return { refused: "auth-binding-changed" };
 			const bad = await checkCandidate(candidate);
-			if (bad) { log("model_candidate_skipped", { model: ref, reason: bad }); continue; }
+			if (bad) { held(ref, "unavailable"); log("model_candidate_skipped", { model: ref, reason: bad }); continue; }
 			const cooldown = await readModelCooldown(redis, ref, { now });
-			if (cooldown) { blockers.push({ wait: "model-cooldown", resetAt: cooldown.until }); log("model_candidate_skipped", { model: ref, reason: "cooldown" }); continue; }
+			if (cooldown) { blockers.push({ wait: "model-cooldown", resetAt: cooldown.until }); held(ref, "cooldown", cooldown.until); log("model_candidate_skipped", { model: ref, reason: "cooldown" }); continue; }
 			const reservationJob = { ...candidate, maxCostMicros: reservationFor(candidate, checked) };
-			if (modelDollarRows(limits, [ref]).length > 0 && !Number.isSafeInteger(reservationJob.maxCostMicros)) { log("model_candidate_skipped", { model: ref, reason: "model-cost-cap-missing" }); continue; }
-			if (!(await modelWindowHasRoom(redis, ref, reservationJob, limits, now()))) { blockers.push({ wait: "model-window", resetAt: null }); log("model_candidate_skipped", { model: ref, reason: "model-window" }); continue; }
+			if (modelDollarRows(limits, [ref]).length > 0 && !Number.isSafeInteger(reservationJob.maxCostMicros)) { held(ref, "unavailable"); log("model_candidate_skipped", { model: ref, reason: "model-cost-cap-missing" }); continue; }
+			if (!(await modelWindowHasRoom(redis, ref, reservationJob, limits, now()))) { blockers.push({ wait: "model-window", resetAt: null }); held(ref, "window"); log("model_candidate_skipped", { model: ref, reason: "model-window" }); continue; }
 			let acquired = false;
 			try {
 				acquired = await acquireEndpoints(candidate);
-				if (!acquired) { await releaseEndpoints(candidate); blockers.push({ wait: "endpoint", resetAt: null }); log("model_candidate_skipped", { model: ref, reason: "endpoint-busy" }); continue; }
+				if (!acquired) { await releaseEndpoints(candidate); blockers.push({ wait: "endpoint", resetAt: null }); held(ref, "endpoint"); log("model_candidate_skipped", { model: ref, reason: "endpoint-busy" }); continue; }
 				if (!state || reselect) {
 					const committed = await commitModelSelection(redis, id, { expected: state, ref, candidates, modelWhy: reselect ? "random-subscription-limit" : "random", previous: reselect ? state.ref : null, attempt, billing: candidate.modelSelectionBilling, binding: candidate.modelSelectionBinding, now });
 					if (!committed.ok) { await releaseEndpoints(candidate); acquired = false; conflicted = true; break; }
 					state = committed.state;
+				} else if (ref !== state.ref) {
+					// Issue #1298: the drawn model is limited and this one of its class is free: the choice moves to it.
+					const from = state.ref;
+					const committed = await redrawModelSelection(redis, id, state, { ref, billing: candidate.modelSelectionBilling, binding: candidate.modelSelectionBinding, now });
+					if (!committed.ok) { await releaseEndpoints(candidate); acquired = false; conflicted = true; break; }
+					state = committed.state;
+					log("model_redrawn", { from, to: ref, why: states.find((s) => s.ref === from)?.blocker ?? null });
 				}
 				const info = { strategy: "random", candidates: [...state.candidates], ...(state.previous ? { previous: state.previous } : {}) };
 				return { job: { ...candidate, modelWhy: state.modelWhy, modelSelectionInfo: info }, ref, selection: state };
@@ -208,7 +249,7 @@ export async function selectRandomModelJob(job, { redis, id, retry = false, retr
 			}
 		}
 		if (conflicted) continue;
-		return blockers.length ? waiting(blockers, now()) : { refused: "model-selection-no-candidate" };
+		return blockers.length ? waiting(blockers, now(), states) : { refused: "model-selection-no-candidate" };
 	}
 	return { wait: "model-selection", until: now() + MODEL_RECHECK_MS, resetAt: null };
 }

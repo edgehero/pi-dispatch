@@ -54,13 +54,13 @@ test("resolution: the job's role takes its first held candidate; other roles sta
 	// A Claude subscription, OpenRouter and OpenAI keys, Ollama.
 	const all = host({ "anthropic/claude-sonnet-4-5": "subscription", "anthropic/claude-haiku-4-5": "subscription", "openrouter/anthropic/claude-sonnet-4.5": "api", "openai/gpt-5.1": "api", "openai/gpt-5-mini": "api", "ollama/qwen3:8b": "free" });
 	const strong = await resolveRoleCandidates({ entries: ROLES.default, requested: "strong", holds: all });
-	assert.deepEqual(strong, { chosen: { strong: "anthropic/claude-sonnet-4-5", cheap: "anthropic/claude-haiku-4-5" }, omitted: ["explorer"], main: "anthropic/claude-sonnet-4-5", cls: "subscription" }, "explorer's one model is a key, so a subscription job leaves it out");
+	assert.deepEqual(strong, { chosen: { strong: "anthropic/claude-sonnet-4-5", cheap: "anthropic/claude-haiku-4-5" }, omitted: ["explorer"], main: "anthropic/claude-sonnet-4-5", cls: "subscription", moved: [] }, "explorer's one model is a key, so a subscription job leaves it out");
 	// No subscription here: the strong role takes OpenRouter, cheap skips the unheld Haiku for Ollama (free) before the key.
 	const keys = host({ "openrouter/anthropic/claude-sonnet-4.5": "api", "openai/gpt-5.1": "api", "openai/gpt-5-mini": "api", "ollama/qwen3:8b": "free" });
-	assert.deepEqual(await resolveRoleCandidates({ entries: ROLES.default, requested: "strong", holds: keys }), { chosen: { strong: "openrouter/anthropic/claude-sonnet-4.5", cheap: "ollama/qwen3:8b", explorer: "openai/gpt-5-mini" }, omitted: [], main: "openrouter/anthropic/claude-sonnet-4.5", cls: "api" });
+	assert.deepEqual(await resolveRoleCandidates({ entries: ROLES.default, requested: "strong", holds: keys }), { chosen: { strong: "openrouter/anthropic/claude-sonnet-4.5", cheap: "ollama/qwen3:8b", explorer: "openai/gpt-5-mini" }, omitted: [], main: "openrouter/anthropic/claude-sonnet-4.5", cls: "api", moved: [] });
 	// A free main role sets no class: the first paid pick does, and the next role keeps to it.
 	const local = host({ "ollama/qwen3:8b": "free", "anthropic/claude-sonnet-4-5": "subscription", "openai/gpt-5-mini": "api" });
-	assert.deepEqual(await resolveRoleCandidates({ entries: ROLES.default, requested: "cheap", holds: local }), { chosen: { cheap: "ollama/qwen3:8b", strong: "anthropic/claude-sonnet-4-5" }, omitted: ["explorer"], main: "ollama/qwen3:8b", cls: "free" });
+	assert.deepEqual(await resolveRoleCandidates({ entries: ROLES.default, requested: "cheap", holds: local }), { chosen: { cheap: "ollama/qwen3:8b", strong: "anthropic/claude-sonnet-4-5" }, omitted: ["explorer"], main: "ollama/qwen3:8b", cls: "free", moved: [] });
 	// Held nowhere here: refused, as a missing key is.
 	await assert.rejects(resolveRoleCandidates({ entries: ROLES.default, requested: "strong", holds: host({}) }), { modelSelectionReason: "model-role-unheld" });
 	// A job naming its own model anchors on that model's class.
@@ -138,4 +138,64 @@ test("a candidate is judged alone: the job's auxiliary grant does not make every
 	const holds = makeRoleHolds({ job: { kind: "github", auxiliaryModels: ["openai/gpt-6-luna"], maxCostMicros: 100 }, credential: async () => ({ ok: true }), subscriptionCheck: async (job) => (seen.push(job.auxiliaryModels), job.auxiliaryModels !== undefined ? { ok: false, managed: true, reason: "auth-route-unbounded" } : { ok: true, managed: job.provider === "openai" }) });
 	assert.deepEqual(await holds("anthropic/claude-haiku-5-5"), { held: true, cls: "api" }, "a key's candidate is a key's");
 	assert.deepEqual(seen, [undefined]);
+});
+
+// ── Issue #1298: a role picks up the slack within its billing class ─────────────────────────────────────────────────
+
+const TWO_SUBS = validateModelRoles({
+	default: {
+		strong: { candidates: ["anthropic/claude-opus-5-5", "openai/gpt-5.5", "openrouter/anthropic/claude-opus-5.5", "openrouter/openai/gpt-5.5"] },
+		cheap: { candidates: ["ollama/qwen3:8b", "lmstudio/qwen3:8b", "openai/gpt-5-mini"] },
+	},
+});
+const BOTH = { "anthropic/claude-opus-5-5": "subscription", "openai/gpt-5.5": "subscription", "openrouter/anthropic/claude-opus-5.5": "api", "openrouter/openai/gpt-5.5": "api", "ollama/qwen3:8b": "free", "lmstudio/qwen3:8b": "free", "openai/gpt-5-mini": "api" };
+const limitedBy = (marks) => async (ref) => marks[ref] ?? null;
+
+test("a limited candidate gives way to the next held one of exactly its class, and says so", async () => {
+	// The Claude subscription is used up (the holds' own mark): the role takes the ChatGPT subscription, never a key.
+	const used = async (ref) => (ref === "anthropic/claude-opus-5-5" ? { held: true, cls: "subscription", limited: { why: "subscription-quota", freeAt: 1_800_000_000_000 } } : host(BOTH)(ref));
+	const got = await resolveRoleCandidates({ entries: TWO_SUBS.default, requested: "strong", holds: used });
+	assert.deepEqual([got.main, got.cls, got.chosen.cheap], ["openai/gpt-5.5", "subscription", "ollama/qwen3:8b"]);
+	assert.deepEqual(got.moved, [{ role: "strong", from: "anthropic/claude-opus-5-5", to: "openai/gpt-5.5", why: "subscription-quota" }]);
+	// Both subscriptions used up: the role keeps the first (its own step waits), never moves to an OpenRouter key.
+	const both = async (ref) => (BOTH[ref] === "subscription" ? { held: true, cls: "subscription", limited: { why: "subscription-quota", freeAt: null } } : host(BOTH)(ref));
+	const kept = await resolveRoleCandidates({ entries: TWO_SUBS.default, requested: "strong", holds: both });
+	assert.deepEqual([kept.main, kept.moved], ["anthropic/claude-opus-5-5", []], "the 5 Dec rule: nothing moves to a paid candidate because a subscription ran out");
+	// A cooling key moves to the next key; a cooling free model to the next free one, never to the key after it.
+	const keys = host({ "openrouter/anthropic/claude-opus-5.5": "api", "openrouter/openai/gpt-5.5": "api", "ollama/qwen3:8b": "free", "lmstudio/qwen3:8b": "free", "openai/gpt-5-mini": "api" });
+	const cooling = limitedBy({ "openrouter/anthropic/claude-opus-5.5": { why: "cooldown", freeAt: 1 }, "ollama/qwen3:8b": { why: "cooldown", freeAt: 2 } });
+	const moved = await resolveRoleCandidates({ entries: TWO_SUBS.default, requested: "strong", holds: keys, limited: cooling });
+	assert.deepEqual([moved.main, moved.chosen.cheap], ["openrouter/openai/gpt-5.5", "lmstudio/qwen3:8b"]);
+	const lastFree = limitedBy({ "ollama/qwen3:8b": { why: "window", freeAt: null }, "lmstudio/qwen3:8b": { why: "cooldown", freeAt: 3 } });
+	assert.equal((await resolveRoleCandidates({ entries: TWO_SUBS.default, requested: "strong", holds: keys, limited: lastFree })).chosen.cheap, "ollama/qwen3:8b", "every free one limited: the first stays, the key is never taken");
+});
+
+test("with no limited seam and no limited hold the answer is the one it always was", async () => {
+	const plain = await resolveRoleCandidates({ entries: TWO_SUBS.default, requested: "strong", holds: host(BOTH) });
+	const asked = await resolveRoleCandidates({ entries: TWO_SUBS.default, requested: "strong", holds: host(BOTH), limited: async () => null });
+	assert.deepEqual(asked, plain);
+	assert.deepEqual(plain.moved, []);
+});
+
+test("a continuation and a recovery keep their session's model: the pickup asks no limit for them", async () => {
+	const used = async (ref) => (ref === "anthropic/claude-opus-5-5" ? { held: true, cls: "subscription", limited: { why: "subscription-quota", freeAt: null } } : host(BOTH)(ref));
+	let asked = 0;
+	const limited = async () => (asked++, null);
+	const fresh = await pickupModelRoles({ kind: "github", model: "role:strong" }, { settings: SETTINGS, readRoles: () => TWO_SUBS, holds: used, limited });
+	assert.deepEqual([fresh.job.provider, fresh.job.model, fresh.moved?.[0]?.to], ["openai", "gpt-5.5", "openai/gpt-5.5"]);
+	assert.ok(asked > 0);
+	for (const marker of [{ resume: true }, { parkedReply: true }, { approvalRequestId: "ap-1" }, { recoveryOf: "gh-1", recover: true }]) {
+		asked = 0;
+		const kept = await pickupModelRoles({ kind: "github", model: "role:strong", ...marker }, { settings: SETTINGS, readRoles: () => TWO_SUBS, holds: used, limited });
+		assert.deepEqual([kept.job.provider, kept.job.model, kept.moved, asked], ["anthropic", "claude-opus-5-5", undefined, 0], JSON.stringify(marker));
+	}
+});
+
+test("the holds mark a used-up subscription limited, and keep it held (the 5 Dec rule)", async () => {
+	const exhausted = { ok: false, managed: true, wait: "subscription-quota", status: { state: "exhausted", until: 1_800_000_000_000 } };
+	const holds = makeRoleHolds({ job: { kind: "github" }, subscriptionCheck: async (candidate) => (candidate.provider === "anthropic" ? exhausted : { ok: true, managed: true }) });
+	assert.deepEqual(await holds("anthropic/claude-opus-5-5"), { held: true, cls: "subscription", limited: { why: "subscription-quota", freeAt: 1_800_000_000_000 } });
+	assert.deepEqual(await holds("openai/gpt-5.5"), { held: true, cls: "subscription" });
+	const waiting = makeRoleHolds({ job: { kind: "github" }, subscriptionCheck: async () => ({ ok: false, managed: true, wait: "subscription-quota", status: { state: "near" } }) });
+	assert.deepEqual(await waiting("anthropic/claude-opus-5-5"), { held: true, cls: "subscription" }, "a quota wait that is not confirmed exhaustion marks nothing");
 });

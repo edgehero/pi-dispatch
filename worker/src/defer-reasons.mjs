@@ -104,7 +104,7 @@ export const DEFER_WHYS = Object.freeze({
 });
 
 /** The hash's fields, in the order a reader's HMGET asks for them. `n` is the writer's own nonce, never shown. */
-export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "host", "holder", "endpoint", "budgetWhy", "trigger", "attempt", "attempts", "resetAt", "scope", "limit", "window", "connection", "streak", "dispatcher", "n"]);
+export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "host", "holder", "endpoint", "budgetWhy", "trigger", "attempt", "attempts", "resetAt", "scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "n"]);
 
 /**
  * What blocks the job, beside its reason (issue #1298), so a page can name the blocker and what changes it. A reader
@@ -120,8 +120,34 @@ export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "hos
  *     `subscription-auth`, where one connection's check made the job wait.
  *   - `streak`: how many wait checks in a row answered in a way the worker cannot read, for `wait-unclear`.
  *   - `dispatcher`: the dispatcher's id, for `dispatcher-paused`.
+ *   - `strategy`: how the job's model is chosen (`DEFER_MODEL_STRATEGIES`): a fixed model, a role's candidate, a fallback
+ *     list or a random pool, on a model or subscription wait.
+ *   - `models`: on a model or subscription wait, each model it looked at, in the order it looked, with what held it and
+ *     when that frees up (`DEFER_MODEL_BLOCKERS`), at most `DEFER_MODELS_MAX`: `ref|blocker|freeAt` joined by `;`,
+ *     `freeAt` an epoch ms or `-` where nothing says when. A reader gets them as `[{ ref, blocker, freeAt }]`.
  */
-export const DEFER_BLOCKER_FIELDS = Object.freeze(["scope", "limit", "window", "connection", "streak", "dispatcher"]);
+export const DEFER_BLOCKER_FIELDS = Object.freeze(["scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models"]);
+
+/** How a job's model is chosen, as a model wait's record says it (issue #1298). */
+export const DEFER_MODEL_STRATEGIES = Object.freeze(["fixed", "role", "failover", "random"]);
+
+/**
+ * What held one model a wait looked at (issue #1298): a cooldown after a provider's refusal, its full dollar window, every
+ * slot of its endpoint taken, its subscription used up, at its quota reserve, renewing its sign-in or owned by another
+ * host, a candidate of another billing class this job may not move to, or one this host cannot run at all (unknown,
+ * unpriced, no credential, its host not on the egress list, no cost cap for its window).
+ */
+export const DEFER_MODEL_BLOCKERS = Object.freeze(["cooldown", "window", "endpoint", "subscription-quota", "subscription-reserve", "subscription-auth", "subscription-owner", "other-class", "unavailable"]);
+
+/** The most models a record names: a pool or a fallback list holds at most 16. */
+export const DEFER_MODELS_MAX = 16;
+
+/**
+ * A model reference as a record holds it: `provider/model`, the shapes `model-ref.mjs` accepts (its `PROVIDER_REF_PATTERN`
+ * and `MODEL_REF_PATTERN`, case-insensitive as `splitModelEntry` reads them), copied because this leaf imports nothing;
+ * a test pins it against `splitModelEntry`. Never `|` or `;`, which the field joins with.
+ */
+export const DEFER_MODEL_REF_RE = /^(?=[^/]{1,64}\/)[A-Za-z0-9][A-Za-z0-9._-]*\/(?=.{1,64}$)[~@]?[A-Za-z0-9][A-Za-z0-9._:/@_-]*$/;
 
 /** A reason's charset: what `parseDefer` takes as a reason word at all (a word outside the table reads as unknown). */
 export const DEFER_WHY_RE = /^[a-z][a-z0-9-]{0,31}$/;
@@ -212,7 +238,50 @@ const FIELD_RULES = Object.freeze({
 	connection: (v) => textOf(v, DEFER_CONNECTION_RE),
 	streak: (v) => intIn(v, 1, 1000),
 	dispatcher: (v) => textOf(v, DEFER_DISPATCHER_RE),
+	strategy: (v) => (typeof v === "string" && DEFER_MODEL_STRATEGIES.includes(v) ? v : null),
+	models: (v) => modelsText(v),
 });
+
+/** One model's state, judged: `{ ref, blocker, freeAt }` or null. */
+function modelState(entry) {
+	if (entry === null || typeof entry !== "object") return null;
+	const ref = textOf(entry.ref, DEFER_MODEL_REF_RE);
+	const blocker = typeof entry.blocker === "string" && DEFER_MODEL_BLOCKERS.includes(entry.blocker) ? entry.blocker : null;
+	const freeAt = entry.freeAt === null || entry.freeAt === undefined ? null : intIn(entry.freeAt, 0, DEFER_TIME_MAX_MS);
+	if (ref === null || blocker === null || (entry.freeAt !== null && entry.freeAt !== undefined && freeAt === null)) return null;
+	return { ref, blocker, freeAt };
+}
+
+/**
+ * The `models` field as the record holds it, from a list of `{ ref, blocker, freeAt }` (the writer's) or the text (a
+ * reader's), or null: the WHOLE field is dropped when any entry fails, when there are none, or more than
+ * `DEFER_MODELS_MAX`, so a record never names part of what a wait looked at as if it were all of it.
+ */
+function modelsText(value) {
+	const list = Array.isArray(value) ? value : modelsOf(value);
+	if (!Array.isArray(list) || list.length === 0 || list.length > DEFER_MODELS_MAX) return null;
+	const states = list.map(modelState);
+	if (states.some((state) => state === null)) return null;
+	return states.map((state) => `${state.ref}|${state.blocker}|${state.freeAt === null ? "-" : state.freeAt}`).join(";");
+}
+
+/** The `models` text read back, `[{ ref, blocker, freeAt }]`, or null when it is not one this leaf would write. */
+function modelsOf(text) {
+	if (typeof text !== "string" || text === "" || text.length > 4096) return null;
+	const entries = text.split(";");
+	if (entries.length > DEFER_MODELS_MAX) return null;
+	const out = [];
+	for (const entry of entries) {
+		const parts = entry.split("|");
+		if (parts.length !== 3) return null;
+		const freeAt = parts[2] === "-" ? null : intIn(parts[2], 0, DEFER_TIME_MAX_MS);
+		if (parts[2] !== "-" && freeAt === null) return null;
+		const state = modelState({ ref: parts[0], blocker: parts[1], freeAt });
+		if (state === null) return null;
+		out.push(state);
+	}
+	return out;
+}
 
 /**
  * The HSET arguments for a record, `[field, value, ...]`, each value judged by its field's rule and left out when it
@@ -263,7 +332,8 @@ export function parseDefer(values) {
 		// Issue #1298: each blocker field only where the record holds a valid one, so a record without them reads as it did.
 		...Object.fromEntries(DEFER_BLOCKER_FIELDS.flatMap((field) => {
 			const value = FIELD_RULES[field](at(DEFER_FIELDS.indexOf(field)));
-			return value === null ? [] : [[field, value]];
+			// `models` reads back as the list it was written from.
+			return value === null ? [] : [[field, field === "models" ? modelsOf(value) : value]];
 		})),
 	};
 }

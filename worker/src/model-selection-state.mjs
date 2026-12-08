@@ -62,6 +62,19 @@ export async function commitModelSelection(redis, id, { expected = null, ref, ca
 	return replace(redis, id, expected, { version: MODEL_SELECTION_STATE_VERSION, identityDigest: digest(id), policyDigest: modelSelectionPolicyDigest(candidates), candidates: [...candidates], ref, modelWhy, ...(previous ? { previous } : {}), revision: (expected?.revision ?? 0) + 1, attempt, phase: "selected", selectedAt: now(), billing, binding });
 }
 
+/**
+ * Issue #1298: a choice that was never armed (phase `selected`: no run could have started on it) moves to another
+ * candidate of the SAME billing class when its own model became limited (a cooldown, a full dollar window, every
+ * endpoint slot taken) after it was drawn, so the pool's other models pick up the slack instead of the job waiting on
+ * the one it drew first. One compare-and-swap from that exact state; the shape is the one every build reads
+ * (`modelWhy` "random", the drawn model as `previous`), so an older worker reads it as an ordinary choice. Never after
+ * arming, never across class, never to the same model or one outside the pool.
+ */
+export async function redrawModelSelection(redis, id, state, { ref, billing = state?.billing ?? null, binding = null, now = Date.now } = {}) {
+	if (!state?.[rawState] || state.phase !== "selected" || typeof ref !== "string" || ref === state.ref || !state.candidates.includes(ref) || billing !== state.billing) return { ok: false };
+	return replace(redis, id, state, { ...state, ref, modelWhy: "random", previous: state.ref, revision: state.revision + 1, selectedAt: now(), billing, binding });
+}
+
 export async function armModelSelection(redis, id, state, { attempt = state?.attempt } = {}) {
 	if (!state || !["selected", "execution-possible"].includes(state.phase) || !positive(attempt) || attempt < state.attempt) return { ok: false };
 	return replace(redis, id, state, { ...state, revision: state.revision + 1, attempt, phase: "execution-possible" });
