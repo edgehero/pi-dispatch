@@ -722,6 +722,15 @@ table in [Before a start](#before-a-start) does; a lease another worker holds na
 **Pause** or, over a stored pause, **Resume**. Resume's preview opens under the cards, never between Needs a look and
 the card. What each state means is folded at the bottom.
 
+The [fleet chat](fleet-chat.md), the entry with `console: true`, is a resident to its worker (its lease, its segments,
+its day hold, the kill switch), but no list of residents draws it or counts it (issue #1292): not this tab, its summary
+line, its money or its Needs a look, not Overview's Residents card and not Automation's All. It is the console's own
+helper, reached from the chat button, so its state is in the chat's header and on one line under Settings, which links
+its own page here (`/automation/residents/<name>`, which says it is the fleet chat). Where it runs on a host that
+publishes what its residents reserve, the summary line says the fleet chat's share is in that number, and the host's
+page names it. A need of its own, such as a crash loop or a refusal, is still in Overview's Needs you, as the fleet
+chat's.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/console/console-residents-dark.png?v=2026-12-01">
   <img src="images/console/console-residents.png?v=2026-12-01" alt="The Residents tab: two residents on one host and today's money, then Needs a look with a crash loop and its Resume, a refused resident with what it needs, and two questions waiting, then the two residents of one exchange side by side, each saying its state in one sentence">

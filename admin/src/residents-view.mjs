@@ -110,6 +110,8 @@ export function residentEntryFacts(entry) {
     // living page may ask questions.
     pages: entry.pages ? { maxFiles: entry.pages.maxFiles ?? null, maxFileMb: entry.pages.maxFileMb ?? null, questions: entry.pages.questions === true } : null,
     digest: residentEntryDigest(entry),
+    // Issue #1292: the fleet chat (the one entry with `console: true`), which the resident lists leave out.
+    ...(entry.console === true ? { console: true } : {}),
   };
 }
 
@@ -310,6 +312,9 @@ export function residentsForRole(view, role) {
       // A row without its segments read is drawn with none, as an agent's is, never a page that throws: Overview draws
       // every row it is handed since issue #1168.
       segments: (Array.isArray(row.segments) ? row.segments : []).map((seg) => segmentOf(seg, operator)),
+      // Issue #1292: the fleet chat, for every role (a closed fact, never a word of the entry's): the resident lists
+      // leave it out, and where it is shown it is marked as the fleet chat.
+      ...(e.console === true ? { fleetChat: true } : {}),
     };
   });
   return { state: view?.state ?? "none", unknown: Boolean(view?.unreadable), rows };
@@ -371,6 +376,8 @@ export function agentResidents(value) {
       segments: (Array.isArray(row.segments) ? row.segments : []).map((s) => ({ segment: count(s.segment), host: id(s.host), startedAt: time(s.startedAt), endedAt: time(s.stoppedAt ?? s.endedAt), reason: RESIDENT_SEGMENT_REASONS.includes(s.reason) ? s.reason : null, reservedMicros: micros(s.reservedMicros ?? null), settledMicros: micros(s.settledMicros ?? null), basis: word(s.basis) })),
       // Issue #1164: its living page as ids, times, counts and closed words, never the resident's words.
       page: agentPageOf(entry ? residentPageHeadFor(row, "operator") : row.page),
+      // Issue #1292: whether it is the fleet chat, a boolean from the entry or the document's own answer.
+      ...((entry ? entry.console === true : row.fleetChat === true) ? { fleetChat: true } : {}),
     };
   });
   return { state: word(value?.state) ?? "none", unknown: Boolean(value?.unreadable ?? value?.unknown), rows };
@@ -937,7 +944,8 @@ export function residentNeedKinds(row, view, { now = null } = {}) {
  * its own is stored; `resume`, whether the need's one action is Resume: a crash loop's or an exit 2's, over that pause,
  * which Resume clears, never a refusal's, an egress need's or a shared name's, which its page says how to meet), with
  * `stayed` for `egress-lost` (whether the proxy stayed on its network without the grant, so it may reach more than its
- * own hosts, rather than none) and `host` for `twin` (the name two workers carry). Takes the snapshot's residents or a
+ * own hosts, rather than none), `host` for `twin` (the name two workers carry) and `fleetChat: true` for the fleet chat's
+ * (issue #1292: it is in no resident list, but what it needs still needs a person). Takes the snapshot's residents or a
  * role's (`residentsForRole`, `agentResidents`), whichever it is handed, and `now` for the egress facts' guard
  * (`residentNeedKinds`). A row Valkey did not answer for is not counted here: the residents' own page says it is not
  * known. A resident's open question (issue #1166) needs a person too, and is counted once, among Needs you's questions
@@ -951,6 +959,8 @@ export function residentsNeedingAPerson(view, { now = null } = {}) {
     for (const { r, kinds } of rows) {
       if (!kinds.includes(need)) continue;
       const base = { name: r.name, state: r.entry ? residentStateOf(r, view) : r.state, reason: (r.entry ? r.status?.reason : r.reason) ?? null, stored: Boolean(r.paused), need, resume: Boolean(r.paused) && (need === "crash-loop" || need === "exit-2") };
+      // Issue #1292: the fleet chat's need is still one to fix, named as the fleet chat's.
+      if (r.entry ? r.entry.console === true : r.fleetChat === true) base.fleetChat = true;
       if (need === "egress-lost") base.stayed = r.entry ? ["blocked", "failed"].includes(r.status?.egress?.lost?.detach) : r.egressLost?.stayed === true;
       if (need === "twin") base.host = r.elsewhere.host;
       out.push(base);

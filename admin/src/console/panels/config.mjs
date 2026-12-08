@@ -26,6 +26,7 @@ import * as ui from "../kit.mjs";
 import { KNOWN_KEYS } from "@edgehero/pi-dispatch/runtime-settings";
 import { hrefOf } from "../addresses.mjs";
 import { sectionOf } from "../sections.mjs";
+import { fleetChatSettingsLine } from "./residents.mjs";
 
 // ---- configuration ---------------------------------------------------------------------------------------------------
 
@@ -594,11 +595,12 @@ export function configNavigation(v) {
   ];
   // Issue #1259: then the other Settings pages, as Settings' tabs name them (#1257): the audit log an operator's alone.
   const others = (sectionOf("settings")?.tabs ?? []).filter(([, , only]) => only !== "operator" || v.role === "operator");
+  // Issue #1292: the fleet chat's one line, under the sections: no resident list draws it, so its state is said here.
   return html`<nav class="config-sections" aria-label="Settings sections">
     ${sections.map(([id, label, count]) =>
       ui.fpill({ label, count, href: `#cf-${id}` }),
     )}<span class="config-divider" aria-hidden="true"></span>${others.map(([page, label]) => ui.btn({ label, href: hrefOf(page), kind: "sm" }))}
-  </nav>`;
+  </nav>${fleetChatSettingsLine(v)}`;
 }
 export const configFiles = fromSnapshot(
   "Files",

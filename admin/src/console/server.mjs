@@ -91,7 +91,7 @@ import { codeKindOf, invitationMatches } from "./login-codes.mjs";
 import { renderTriggerCheckResult } from "./panels/triggers.mjs";
 import { errorPage as realErrorPage, RUN_PATH_SENTENCES } from "./error-pages.mjs";
 import { LOOPBACK_HOSTS, contentTypeRefusal, hostnameOf, hostRefusal, makeLoginLimiter, originRefusal, readOnlyRefusal, roleRefusal } from "./guards.mjs";
-import { CHAT_ROUTES, chatWaitingOf } from "./chat-api.mjs";
+import { CHAT_ROUTES, chatStateOf, chatWaitingOf } from "./chat-api.mjs";
 import { SETUP_LOGIN_ROUTES } from "./setup-login-api.mjs";
 import { dockModeOf, fleetChatDeclared } from "./chat-dock.mjs";
 import { applySecurityHeaders } from "./headers.mjs";
@@ -946,6 +946,9 @@ function pageHandler(name) {
     // Issue #849: the offer is taken by a page drawn for a person (never a HEAD) on a transport where remembering would be allowed.
     const offer = ctx.req.method === "GET" && ctx.deps.sessions.takeOffer?.(ctx.session.id, REMEMBER_FRESH_MS) === true && rememberableHere(ctx.deps, ctx.req);
     const chatDeclared = ctx.session.role === "operator" && fleetChatDeclared(ctx.deps.actionDeps?.residents);
+    // Issue #1221 and #1292: the rail's count and the header's state, read together within one bound; the chat page
+    // draws no dock and reads its state with its own panels.
+    const [chatWaiting, chatState] = chatDeclared ? await Promise.all([config.readOnly ? null : chatWaitingOf(ctx.deps.chat, ctx.session.name), name === "chat" ? null : chatStateOf(ctx.deps.chat)]) : [null, null];
     const out = await pages.renderPage(name, {
       query: parsed.query,
       // `remembered` is the device's short id, never its hash: the bar says the browser is remembered and the devices page marks it. `invited`: an
@@ -962,7 +965,8 @@ function pageHandler(name) {
       maxStreams: config.maxStreams,
       // Issue #1191: the fleet chat on every page, for an operator where one is declared, in the person's dock mode.
       // Issue #1221: with the person's cards still waiting, for the rail's count, on a console that takes changes.
-      fleetChat: chatDeclared ? { declared: true, dock: dockModeOf(ctx.req.headers.cookie, ctx.session.name), waiting: config.readOnly ? null : await chatWaitingOf(ctx.deps.chat, ctx.session.name) } : ctx.session.role === "operator" ? { declared: false, dock: dockModeOf(ctx.req.headers.cookie, ctx.session.name) } : null,
+      // Issue #1292: with its state, for the dock's header.
+      fleetChat: chatDeclared ? { declared: true, dock: dockModeOf(ctx.req.headers.cookie, ctx.session.name), waiting: chatWaiting, state: chatState } : ctx.session.role === "operator" ? { declared: false, dock: dockModeOf(ctx.req.headers.cookie, ctx.session.name) } : null,
     });
     return sendHtml(ctx.res, out?.status ?? 200, out?.html ?? "");
   };

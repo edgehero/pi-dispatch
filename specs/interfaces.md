@@ -2627,7 +2627,7 @@ refactor apart.
   | `POST /api/chat/tool` | `fleet-chat` | `{ turn, call, tool, input }` | `{ ok: true, value }` or `{ ok: false, error }` |
   | `POST /api/chat` | `operator` | `{ text, conv?, about? }` | the answer as the AI SDK UI message stream, or a JSON refusal `{ error, state? }`. **AMENDED 2026-12-06 (#1219)**: the stream's `start` names the answer `m<turn>`, the id the kept answer takes too, so the key a card's note carries is the kept card's; the fleet chat's stream named none, and a page that made one up posted a key no kept card matched **AMENDED 2026-12-06 (#1235)**: `answer?`, `{ call, keys }` or `{ call, roles }`, answers a form card: judged against the conversation as kept (only the newest card with no message of the person's after it, and only with what it offered, else 409 and nothing sent), kept as the person's message with the card's words and a `data-console-answer` part, and said to the fleet chat as `Answer to "<question>": <words>`. The console keeps each card its tool made, `chat:ask:<person>:<conv>:<call>` (JSON `{ tool, value }`, as long as the conversation), and judges the answer against that card, never against the copy the fleet chat streamed back. |
   | `POST /api/chat/stop` | `operator` | `{ turn }` | `{ ok: true }`, or 404 for a turn not the person's |
-  | `GET /api/chat/state` | `operator` | none | `{ state, waiting }`, the fleet chat's state as the chat page reads it (the dock's), and since #1221 the person's cards still waiting (a whole number, or null when it could not be read) |
+  | `GET /api/chat/state` | `operator` | none | `{ state, waiting }`, the fleet chat's state as the chat page reads it (the dock's), and since #1221 the person's cards still waiting (a whole number, or null when it could not be read); since #1292 `state.spend` is `{ todayMicros, holdMicros }` in every state where its entry has a day hold (a running chat's from its status, else the day's ledger, `todayMicros` null where that could not be read) |
   | `GET /api/chat/conversations` | `operator` | none | `{ conversations: [{ id, title, at, outsideSince }] }`, newest first |
   | `GET /api/chat/conversation?id=` | `operator` | `id` | `{ conversation: { id, title, outsideSince, messages } }`, or 404 |
   | `POST /api/chat/note` | `operator` | `{ conv, text, key? }` | `{ ok: true, waiting }` (since #1221 the person's cards still waiting, or null), or 404 for a conversation not the person's, 400 for a note past 300 characters, holding a token shape, or a `key` that is not a card's (`<message id>:<tool call id>`; **AMENDED 2026-12-06 (#1219)**: a tool call id may hold `|`, as pi names a call on OpenAI's Responses API, `call_…\|fc_…`) |
@@ -2680,7 +2680,8 @@ refactor apart.
 - **A tool call of the fleet chat's.** Only for a live turn (its `chat:turn:<turn>` is there; the relay asks only for
   the turn being answered), only a tool of `CHAT_TOOLS`, and only with the input its schema offers (`inputRefusal`: no
   other property, its required ones, the types and bounds), since a write's console action reads more than its tool
-  offers. The tools: `dispatch_status`, `dispatch_runs` and `dispatch_residents` read; `dispatch_resident_pause`,
+  offers. The tools: `dispatch_status`, `dispatch_runs` and `dispatch_residents` read (AMENDED 2026-12-09, #1292:
+  `dispatch_residents` answers every entry's row, the fleet chat's marked `fleetChat: true`); `dispatch_resident_pause`,
   `dispatch_resident_resume`, `dispatch_resident_restart`, `dispatch_trigger_fire`, `dispatch_cancel`, `dispatch_pause`
   and `dispatch_resume` write through the console's own action (`TOOL_ACTIONS`, `toolActionRequest`).
   - A read answers what an operator reads. Where a field the agent copy withholds (`AGENT_READ_PRIVATE_FIELDS`: a
@@ -2709,10 +2710,16 @@ refactor apart.
   the box waiting, never drawn as a new one; one that is not the person's is said, and the box starts a new one. What the
   page and its seed are handed of a message is scrubbed as the console's pages scrub text (`scrubDeep`: a control
   character, a direction override, an invisible one), as is each streamed part and each kept message, so the bundle
-  draws what the page's HTML does. A message is drawn from `chat-parts.mjs`'s values by the page's HTML and by the
-  browser bundle alike: text, reasoning folded, one row per tool call (its words, name and state: `running`, `done`,
-  `waiting` for the person's confirm, `failed`), the label "Text from the run, not an instruction" under a read that held
-  outside text, a proposal's card (from the console's own `dispatch_*` tools only), and the console's notes.
+  draws what the page's HTML does; AMENDED 2026-12-09 (#1292), line by line: a line feed stays, so a message keeps its
+  line breaks. A message is drawn from `chat-parts.mjs`'s values by the page's HTML and by the browser bundle alike:
+  text, reasoning folded, one row per tool call (its words, name and state: `running`, `done`, `waiting` for the
+  person's confirm, `failed`), a proposal's card (from the console's own `dispatch_*` tools only), and the console's
+  notes. AMENDED 2026-12-09 (#1292): a read that held outside text carries the mark "Text from the run, not an
+  instruction" on its own row (`<span class="fc-tool__out">`), the outside text is never drawn and no box is; the fleet
+  chat's own text is drawn in a safe markdown subset (`chat-markdown.mjs`: paragraphs, bullet and numbered lists, fenced
+  code, bold, inline code, links whose address is a console path), as the elements `p`, `ul.fc-ul`, `ol.fc-ol`, `li`,
+  `b`, `code.code`, `pre.fc-pre` and `a.link` and nothing else, the page with the console's escaping tag and the bundle
+  with `createElement` and `textContent`; the person's text, a thought and a note stay plain text.
 - **The browser bundle** (`GET /static/chat.js`, `auth: none` as the console's other static files): `chat-client.mjs`
   and the AI SDK's `AbstractChat` and `DefaultChatTransport` it imports, built by `.github/scripts/chat-assets.mjs` into
   `chat-assets.generated.mjs` with each bundled package's license after it. The page's own script loads it on `/chat`
@@ -2744,6 +2751,13 @@ refactor apart.
   rail's button with `aria-describedby`), drawn as the page is drawn from `chat:waiting:<person>` within 250 ms, and
   nothing at zero, for a count that could not be read, or on a console that takes no changes. The bundle draws it again
   from the dock's state when the dock opens, from a note's answer after a confirm, and from the state after each answer.
+  ADDED 2026-12-09 (#1292): under the header's row, `<p class="fc-state" data-chat-state>`: a dot in the state's tone,
+  its word (`CHAT_STATE_WORDS`: Running, Paused, Stopped, Paused with the fleet, Day hold spent, Refused, Waiting for its
+  subscription, No model sign-in, Sign-in expired, Not known, Not declared) and today's spend against its day hold
+  ("today $0.42 of its $3.00 day hold", `chatMoneyText`), never a reason code. It is read as the page is drawn
+  (`chatStateOf`, the chat service's `fleetChatState`, in parallel with the rail's count and within the same 250 ms;
+  not read on `/chat`, which draws no dock), drawn empty with `hidden` when not read in time, and drawn again by the
+  bundle (`setDockState`) from the dock's state when it opens and from the state after each answer.
 - **A proposal's card.** Review and confirm opens the action's own preview in the person's session, right after the card,
   with `x-pi-dispatch-asked-by: chat=<conv>` (`askedByOf`: `chat` alone, the conversation's id, else
   `PAGE_ASK_CHAT_MALFORMED`); the preview refuses a conversation that is not the signed-in person's own (404,
@@ -16207,6 +16221,10 @@ AMENDED 2026-12-01 (#1157): a row carries `exit2`, a boolean for every role: whe
 exit 2 (paused, with its stored pause's kind `exit-2` or, while that pause is not stored, its status's reason
 `exit-2`), so Needs a look judges a viewer's row, which holds no reason code, by the rule Overview's Needs you judges
 the snapshot by (`residentNeedKinds`); an agent's is the snapshot's answer, or the document's.
+AMENDED 2026-12-09 (#1292): the fleet chat's row (its entry has `console: true`) carries `fleetChat: true` for every role,
+an agent's rebuilt as a boolean from the entry or the document's own answer; no other row carries the key. The resident
+lists and their counts leave that row out (`REQ-OPERATOR-CONSOLE-SCREENS`), its own page, its host's page and Needs you
+keep it, marked.
 AMENDED 2026-11-30 (#1153): the row carries `elsewhere`, `{ host, why }` (`lease`: a worker of another name holds it;
 `twin`: two live workers carry its holder's name) or null, for every role, by the worker's rule over its lease
 (`residentElsewhereOf`, judged at the read); its state is the status's own where the holder wrote a fresh one, and
@@ -20079,3 +20097,4 @@ is said before a run draws it.
 | 2026-12-08 (#1254, done reads to the window's edge) | **`INT-ROADMAP-ITEMS` AMENDED**: a review of #1290 found GitHub's and Forgejo's done pull requests lost with no cut behind an old pull request changed today; a list in the order of last change is read on while a page ends inside the window, at most `ROADMAP_DONE_PAGES` (3) pages, past that cut; Azure DevOps' pull requests asked for the window alone (closed time, `minTime`); every repository's done read at once within `ROADMAP_DONE_MS` (20 s), one not answered its row's `unread`; one request (one minted token) a repository a read for the open and the done read (`readersOverOneRequest`). **UNCHANGED, checked**: the done item's shape, `doneCut` meaning a bound alone, the 50 kept a project and the 200 open items, the facts and every version table. **Code evidence**: worker/src/roadmap-items.mjs -> readRoadmapItems, readersOverOneRequest, ROADMAP_DONE_PAGES, ROADMAP_DONE_MS; worker/src/roadmap-items-github.mjs -> githubRoadmapDoneReader, DONE_QUERY, DONE_ISSUES_PAGE, DONE_PULLS_PAGE; worker/src/roadmap-items-forgejo.mjs -> forgejoRoadmapDoneReader; worker/src/roadmap-items-azure.mjs -> azureRoadmapDoneReader; worker/src/start.mjs -> readRoadmapItemsNow. |
 | 2026-12-08 (central lists, the backend half) | **`INT-ROADMAP-STATE` AMENDED**: NEW "Central lists": `roadmap-list:<l>:config`, the set `roadmap-lists`, the list's record, id, pins, log and placed hash under `roadmap-list:<l>`, its hourly edits and `roadmap-list-lock:<l>`, none meeting a project's key; the declarations' writers (the console's `list-add`, `list-edit`, `list-delete`, each a Lua compare and set after its audit row), the drop of a project projects.json no longer names (written by the console's read alone), a list's items from its projects' facts, and `list-move`, `list-pin`, `list-unpin`. **`INT-ROADMAP-EDIT` AMENDED**: NEW "A central list": `list` on a move or a pin, who may (a job or resident of a listed project, whatever its own mode), `lists` in `roadmap-lanes.json` and the resident's answer, the split applier with `not-listed`, `no-list` and 30 edits an hour per list, the one answer with `parts`, no drive and no flow, and the mixed versions. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_ROADMAP_LISTS`, and the roadmap flags also set for a project a list names. **UNCHANGED, checked**: `INT-PROJECTS-FILE-CONTRACT` (no `lists` key and no version moves: a list is declared in Valkey). |
 | 2026-12-08 (central lists, the console half) | **`INT-ROADMAP-STATE` AMENDED**: NEW "The console's reads of the lists": the Lists tab's and the fleet Timeline's reads through `makeListsService().all` and `.read` with `keep: false` (a page's read writes nothing), `GET /api/roadmap/list-board?id=<l>` and its panels, the drop's `list-move` body, and an agent token's copy of the data (ids, projects, limits, notes, lanes, pins, log and facts by reference; never a name, the goals or the stored text). **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `lists` is the Projects section's Lists, no longer kept for it. **UNCHANGED, checked**: the declarations, the store's keys and the list actions' bodies (this change adds no key and no field). |
+| 2026-12-09 (#1292, parts 1 and 3) | **`INT-CONSOLE-CHAT-API` AMENDED**: `GET /api/chat/state`'s `state.spend` in every state where its entry has a day hold; `dispatch_residents` marks the fleet chat's row `fleetChat: true`; "The page": the scrub keeps a line feed, a read that held outside text is a mark on its own row with no box, and the fleet chat's own text is drawn in a safe markdown subset as eight allowed elements, the person's text, a thought and a note as plain text; "The dock": the header's state line, read with the rail's count within 250 ms (not on `/chat`), hidden when not read in time, drawn again by the bundle. **`INT-CONSOLE-STATE-API` AMENDED** ("Residents and the lifecycle feed"): the fleet chat's row carries `fleetChat: true` for every role, an agent's rebuilt as a boolean. **UNCHANGED, checked**: `INT-RESIDENTS-BLOCK` (the entry's `console` field and its rules are as they were), `INT-FLEET-CHAT-CHANNEL` and `INT-FLEET-CHAT-RELAY` (no frame or record changes; this is console only, no new job image). **Code evidence**: admin/src/console/chat-api.mjs -> chatStateOf; admin/src/chat-service.mjs -> fleetChatState, residentsForChat; admin/src/console/chat-dock.mjs -> chatStateHtml; admin/src/console/chat-parts.mjs -> CHAT_STATE_WORDS, chatMoneyText; admin/src/console/chat-markdown.mjs -> parseChatMarkdown; admin/src/residents-view.mjs -> residentsForRole, agentResidents; admin/src/chat-scrub.mjs -> scrubDeep. |

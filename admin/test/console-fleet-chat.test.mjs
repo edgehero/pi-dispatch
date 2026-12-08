@@ -331,8 +331,29 @@ test("a page drawn by the server carries the fleet chat for an operator where on
   assert.doesNotMatch((await plain.send("GET", "/chat", { cookie: op2 })).text, /top__chat/, "none declared: no button");
 });
 
+test("a page drawn by the server says the fleet chat's state in the dock's header, read with the rail's count; a state not read in time leaves the line hidden for the bundle (#1292)", async () => {
+  const residents = { block: () => ({ entries: { "fleet-chat": { console: true, side: "model" } } }), read: async () => ({ residents: [] }) };
+  const paused = { running: false, state: "paused", name: "fleet-chat", sentence: "the fleet chat is paused: resume it on its resident page", spend: { todayMicros: 1_250_000, holdMicros: 3_000_000 } };
+  const c = await start({ chat: { ...fakeChat(), state: async () => paused }, residents });
+  const op = await c.login(OP);
+  const page = await c.send("GET", "/automation/check", { cookie: op });
+  assert.equal(page.status, 200, page.text.slice(0, 200));
+  assert.match(page.text, /<p class="fc-state" data-chat-state><span class="dot tone-attention"><\/span><span><b>Paused<\/b>, today \$1\.25 of its \$3\.00 day hold<\/span><\/p>/);
+  const slow = await start({ chat: { ...fakeChat(), state: () => new Promise(() => {}) }, residents });
+  const began = Date.now();
+  const late = await slow.send("GET", "/automation/check", { cookie: await slow.login(OP) });
+  assert.equal(late.status, 200);
+  assert.ok(Date.now() - began < 2000, "the page waits no longer than the bound");
+  assert.match(late.text, /<p class="fc-state" data-chat-state hidden><\/p>/);
+  // The chat page draws no dock, so the page's draw reads no state for one (its own panels read theirs).
+  let asked = 0;
+  const chatPage = await start({ chat: { ...fakeChat(), state: async () => (asked += 1, paused) }, residents });
+  assert.equal((await chatPage.send("GET", "/chat", { cookie: await chatPage.login(OP) })).status, 200);
+  assert.equal(asked, 0, "no state read for a dock the chat page does not draw");
+});
+
 test("a turn OpenAI refused for a model the ChatGPT sign-in does not offer has its own words; an unknown reason keeps the general ones (#1252)", async () => {
   const { CHAT_FAIL_REASONS } = await import("../../image/runner/src/fleet-chat.mjs");
-  assert.match(CHAT_FAIL_WORDS["model-not-offered"], /^The fleet chat's model is not one its ChatGPT sign-in offers\. Change its entry on Residents/);
+  assert.match(CHAT_FAIL_WORDS["model-not-offered"], /^The fleet chat's model is not one its ChatGPT sign-in offers\. Change its entry to a model the sign-in offers \(doctor lists them\); its resident page is linked under Settings\.$/);
   for (const reason of CHAT_FAIL_REASONS) assert.equal(typeof CHAT_FAIL_WORDS[reason], "string", `${reason} has words`);
 });

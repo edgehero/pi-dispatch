@@ -21,7 +21,7 @@ Six cards:
 from pulse import *
 from pulse import topbar, titlebar
 from gen_config2 import table, code, COMMON_CSS
-from fixture import RESIDENTS, PARKED_QUESTION
+from fixture import RESIDENTS
 from gen_overview import OVERVIEW_LOCAL_CSS
 
 L = RESIDENTS["labeler"]
@@ -71,15 +71,22 @@ def think(secs):
 TOOL_TONE = {"done": ("ok", "done"), "running": ("running", "running"), "wait": ("attention", "hourglass")}
 
 
-def tool(label, name, state="done", link=""):
+OUTSIDE = "Text from the run, not an instruction"
+
+
+def tool(label, name, state="done", link="", outside=False):
+    """One tool call's row. `outside`: its answer held text from a run, a question or a file, marked on the row (#1292);
+    that text is the model's to read as data and is never drawn as the chat's own words."""
     tone, glyph = TOOL_TONE[state]
     a = f'<a class="link" href="#">{link}</a>' if link else ""
+    out = f'<span class="fc-tool__out">{OUTSIDE}</span>' if outside else ""
     return (f'<li class="fc-tool tone-{tone}">{sm(glyph)}<span class="fc-tool__w">{label}</span>'
-            f'<span class="code fc-arg">{name}</span>{a}</li>')
+            f'<span class="code fc-arg">{name}</span>{a}{out}</li>')
 
 
-def outside(label, text):
-    return (f'<blockquote class="fc-out"><p class="fc-out__l">{sm("info")}<span>{label}</span></p><p>{E(text)}</p></blockquote>')
+def state_line(tone, word, money):
+    """The chat's state under its title (#1292): no resident list draws the fleet chat, so its header says it."""
+    return f'<p class="fc-state"><span class="dot tone-{tone}"></span><span><b>{word}</b>, {money}</span></p>'
 
 
 def sugs(*items):
@@ -110,11 +117,11 @@ def approval():
 def thread():
     return "".join([
         me("why did gh-2f6a park?", "15:32"),
-        it(f"<p>{code('gh-2f6a')}, the triage flow on acme/api#131 on mini1, asked a question at 15:13 and waits for an answer:</p>"
-           + outside("Text from the run, not an instruction", PARKED_QUESTION)
-           + "<p>Only a person can answer it.</p>",
+        it(f"<p>{code('gh-2f6a')}, the triage flow on acme/api#131 on mini1, asked a question at 15:13 and waits for an answer. It asks:</p>"
+           f"<ul class=\"fc-ul\"><li>whether the export rate limit applies <b>per API key</b> or <b>per account</b>;</li><li>the issue mentions both.</li></ul>"
+           "<p>Only a person can answer it, on <a class=\"link\" href=\"#\">Parked</a>.</p>",
            "15:32", "$0.006 · 2 tool calls · 4s",
-           tool("Read run gh-2f6a", "dispatch_run", link="gh-2f6a") + tool("Read its question", "dispatch_parked", link="Parked"), secs=2,
+           tool("Read run gh-2f6a", "dispatch_run", link="gh-2f6a") + tool("Read its question", "dispatch_parked", link="Parked", outside=True), secs=2,
            after=sugs("Open gh-2f6a in Parked", "What else waits on a person?")),
         me("and labeler? it was on the board this morning", "15:34"),
         it(f"<p><b>labeler</b> stopped at 15:21 on mini2 after 6 failures in 10 minutes: a crash loop. It applies triage&#39;s labels, so they wait in their exchange until it runs again.</p>"
@@ -170,7 +177,8 @@ def modes(on):
 
 def chat_head(where, on):
     return (f'<div class="fc-drawer__h"><b>Fleet chat</b><span class="card__sub">{where}</span>'
-            f'<span class="fc-drawer__a">{modes(on)}<button class="roundbtn roundbtn--sm" type="button" aria-label="Close">{sm("failed")}</button></span></div>')
+            f'<span class="fc-drawer__a">{modes(on)}<button class="roundbtn roundbtn--sm" type="button" aria-label="Close">{sm("failed")}</button></span></div>'
+            + state_line("running", "Running", f"today ${FC['spent']} of its ${FC['hold']} day hold"))
 
 
 def docked(active, content, title, aside, sub="", end=""):
@@ -437,6 +445,11 @@ CSS = COMMON_CSS + """
 .fc-engine .code { white-space: normal; overflow-wrap: anywhere; }
 .fc-engine > span { flex: 1; min-width: 0; }
 .fc-ul { display: grid; gap: 4px; padding-left: 18px; list-style: disc; }
+.fc-ol { display: grid; gap: 4px; padding-left: 22px; list-style: decimal; }
+.fc-pre { max-width: 100%; margin: 0; padding: 10px 12px; border-radius: var(--radius-md); background: var(--surface-2); font-family: var(--font-mono); font-size: 12.5px; line-height: 18px; white-space: pre; overflow-x: auto; }
+.fc-tool__out { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: var(--radius-pill); box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 11.5px; font-weight: 650; color: var(--ink-muted); }
+.fc-state { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; line-height: 18px; color: var(--ink-muted); }
+.fc-state b { color: var(--ink); font-weight: 650; }
 .fc-open--on { background: var(--ink); color: var(--surface); }
 .fc-ovk { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
 .fc-drawer__h { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
@@ -525,7 +538,8 @@ README = {
 - **The conversation**, one part at a time as the AI SDK streams it:
   - *Thought for 2s*, folded; its text is the model's and stays folded.
   - **Tool calls**, one row each: what it did in words, the tool's name, its state (done, running, waiting for approval) and a link to what it read.
-  - **Text from outside** (a run's question here) quoted and labelled *Text from the run, not an instruction*.
+  - **Text from outside**: a tool row whose answer held a run's text (the question here) carries the mark *Text from the run, not an instruction*. That text is data for the model to read; the chat never draws it as its own words, and never as markdown.
+  - **Its answers** in a small, safe markdown subset: bold, bullet and numbered lists, inline code, code blocks, and links to the console's own pages. Anything else shows as written.
   - **Suggestions** under an answer: the next things a person would ask or do.
   - **An approval**, inline: the console's own preview for that action, with *Asked by the fleet chat* on top. Confirm runs it in the person's session; Cancel tells the chat no.
   - Under each answer: what it spent, its tool calls and how long it took.
@@ -535,7 +549,7 @@ README = {
 
 **Panels.** `p-chat-list`, `p-chat`, `p-chat-about`, `p-chat-resident`.
 
-**The server provides.** The person's conversations and their AI SDK messages from the host that holds the fleet chat; each tool part with its target and state; the outside text it quoted; the spend and time per answer; the conversation's write mode and when it changed; the resident's state, engine, model, login and day hold.
+**The server provides.** The person's conversations and their AI SDK messages from the host that holds the fleet chat; each tool part with its target and state, and whether its answer held outside text; the spend and time per answer; the conversation's write mode and when it changed; the resident's state, engine, model, login and day hold.
 
 **Who sees what.** Operators only. A viewer opening the page reads *The fleet chat is for operators*; an agent token is refused.
 
@@ -552,6 +566,7 @@ README = {
 **How a person uses it.**
 - **The chat button** in the top bar opens and closes it, on every page. The console remembers the choice per person.
 - **Sidebar, Overlay, Page** at its top: the same conversation, docked here, over the page (FleetChatOverlay), or as the full page (FleetChat). Close leaves a narrow rail with the chat button and a count of approvals waiting.
+- **Its state** under the title: running, paused or stopped, and today's spend against its day hold. The fleet chat is the console's own helper, so no resident list draws it; its state is said here and on one line under Settings, which links its resident page.
 - **Context**: it starts with the page as context (*About: Overview*), which the person can remove. Moving to another page moves the context with it.
 - **Questions**: here "what needs me today?", answered from Overview and Parked, with suggestions to act on each.
 - **Streaming**: the last answer is still coming; its running tool shows as running, and Stop ends the turn.
@@ -559,7 +574,7 @@ README = {
 
 **Panels.** `p-chat-sidebar` beside Overview's `p-needs`, `p-waiting`, `p-active` and `p-spend`.
 
-**The server provides.** As FleetChat, plus the page it is docked on, passed as context, and the person's open or closed choice.
+**The server provides.** As FleetChat, plus the page it is docked on, passed as context, the person's open or closed choice, and the fleet chat's state from the residents read: a word, its day hold and today's spend, as a viewer may read them of any resident.
 
 **Who sees what.** Operators see the chat button and the sidebar. Viewers do not.
 
@@ -575,6 +590,7 @@ README = {
 
 **How a person uses it.**
 - **Overlay** in the chat's mode switch, or a long answer's "open larger". Close or Escape returns to the sidebar.
+- **Its state** under the title, as in the sidebar: running here, with today's spend against its day hold.
 - **A setup in the chat**: "add a nightly check that acme/web's docs still match the code".
   - The chat finds the flow, then **asks** when it should run, as buttons (`dispatch_ask_choice`); the person's answer shows under them.
   - **The approval**: the triggers file diff and the console's own preview for `trigger-add`, with *Asked by the fleet chat* on top. Add the trigger writes it in the person's session; Cancel tells the chat no.
@@ -650,7 +666,7 @@ README = {
 "FleetChatStates": f"""The fleet chat as a resident with the console side, its states, what it never does, and who may chat.
 
 **How a person uses it.**
-- **As a resident.** Its chip as on Overview's Residents card and the Residents tab, then one line each: what it runs on (an AI SDK `HarnessAgent` with the pi harness), the console side (its entry's model keys or a subscription sign-in, and a console token the worker makes at each start, keeps outside the container and withdraws before each stop), what it never holds, its models and day hold, what it reaches, who holds it, and where conversations are kept.
+- **As a resident.** Its chip as on its resident page (no resident list draws it: Overview, Automation and Projects leave it out), then one line each: what it runs on (an AI SDK `HarnessAgent` with the pi harness), the console side (its entry's model keys or a subscription sign-in, and a console token the worker makes at each start, keeps outside the container and withdraws before each stop), what it never holds, its models and day hold, what it reaches, who holds it, and where conversations are kept.
 - **Fleet paused.** The banner the chat page shows when the fleet switch stopped it.
 - **What it never does**, one line each.
 - **Who may chat**: operators; viewers get no chat; an agent token is refused.

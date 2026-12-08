@@ -17,6 +17,8 @@
  * and anything else (a step's start, a part this console does not draw) is left out.
  */
 
+import { formatMicros } from "@edgehero/pi-dispatch/money";
+
 /** Each tool's words on its row: what it does, said as done. */
 export const CHAT_TOOL_WORDS = Object.freeze({
   dispatch_status: "Read the fleet's state",
@@ -200,6 +202,50 @@ export function askNamed(messages, call) {
     }
   }
   return null;
+}
+
+/**
+ * Issue #1292: the fleet chat's state as its header says it, a tone and a word for each of `fleetChatState`'s states
+ * (docs/fleet-chat.md's table). A state this console does not know reads "Not known", never "Running".
+ */
+export const CHAT_STATE_WORDS = Object.freeze({
+  running: Object.freeze(["running", "Running"]),
+  paused: Object.freeze(["attention", "Paused"]),
+  stopped: Object.freeze(["idle", "Stopped"]),
+  "fleet-paused": Object.freeze(["attention", "Paused with the fleet"]),
+  spent: Object.freeze(["attention", "Day hold spent"]),
+  refused: Object.freeze(["refused", "Refused"]),
+  waiting: Object.freeze(["attention", "Waiting for its subscription"]),
+  "no-login": Object.freeze(["attention", "No model sign-in"]),
+  "login-expired": Object.freeze(["attention", "Sign-in expired"]),
+  unknown: Object.freeze(["idle", "Not known"]),
+  none: Object.freeze(["idle", "Not declared"]),
+});
+
+const usd = (micros) => `$${formatMicros(micros)}`;
+const counted = (v) => Number.isSafeInteger(v) && v >= 0;
+
+/**
+ * Today's spend against the day hold, in words (issue #1292): "today $0.42 of its $2.00 day hold", "its day hold $2.00,
+ * today's spend not known" where the day's ledger could not be read, or null without a hold. One sentence for the chat's
+ * header and the line under Settings, so the two say it alike.
+ */
+export function chatMoneyText(todayMicros, holdMicros) {
+  if (!counted(holdMicros)) return null;
+  return counted(todayMicros) ? `today ${usd(todayMicros)} of its ${usd(holdMicros)} day hold` : `its day hold ${usd(holdMicros)}, today's spend not known`;
+}
+
+/**
+ * The header's line (issue #1292), from the fleet chat's state as `/api/chat/state` answers it (`fleetChatState`, read
+ * from the residents read): `{ tone, word, money, name }`, or null for no state. Its words are those a viewer may read
+ * of a resident (its state, its day hold, today's spend), never a reason code, so the header says no more than the
+ * resident page says to anyone.
+ */
+export function chatStateLine(state) {
+  if (!isObject(state)) return null;
+  const [tone, word] = state.running === true ? CHAT_STATE_WORDS.running : CHAT_STATE_WORDS[state.state] ?? CHAT_STATE_WORDS.unknown;
+  const spend = isObject(state.spend) ? state.spend : {};
+  return { tone, word, money: chatMoneyText(spend.todayMicros, spend.holdMicros), name: typeof state.name === "string" && state.name !== "" ? state.name : null };
 }
 
 /** What a screen reader says for the rail's count: "1 approval waiting", "3 approvals waiting". */

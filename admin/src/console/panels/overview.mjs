@@ -95,15 +95,16 @@ export const NEEDS_DEFINITION = "A question is a parked run nobody has answered,
 /**
  * A resident's row in Needs you, by its need (`residentsNeedingAPerson`, issue #1157): its tone and its words after its
  * name, fixed words for every role. Egress lost says what it reaches meanwhile, as the card does; a shared worker name
- * says what to change.
+ * says what to change. `noun` is "resident", or "fleet chat" for the fleet chat's (issue #1292): no resident list draws
+ * it, but a need of its own still needs a person, so it is named as what it is.
  */
 const RESIDENT_NEED_ROWS = Object.freeze({
-  "crash-loop": ["failed", () => "resident in a crash loop"],
-  refused: ["refused", () => "resident refused"],
-  "exit-2": ["attention", () => "resident exited 2"],
-  "egress-lost": ["attention", (r) => (r.stayed ? "resident with its egress grant lost: it may reach more than its own hosts" : "resident with its egress grant lost: it reaches no host")],
-  "egress-unread": ["attention", () => "resident whose egress grant no check can confirm: its proxy could not be inspected"],
-  twin: ["attention", () => "resident on a worker name two workers carry: give each host its own PI_WORKER_NAME"],
+  "crash-loop": ["failed", (r, noun) => `${noun} in a crash loop`],
+  refused: ["refused", (r, noun) => `${noun} refused`],
+  "exit-2": ["attention", (r, noun) => `${noun} exited 2`],
+  "egress-lost": ["attention", (r, noun) => (r.stayed ? `${noun} with its egress grant lost: it may reach more than its own hosts` : `${noun} with its egress grant lost: it reaches no host`)],
+  "egress-unread": ["attention", (r, noun) => `${noun} whose egress grant no check can confirm: its proxy could not be inspected`],
+  twin: ["attention", (r, noun) => `${noun} on a worker name two workers carry: give each host its own PI_WORKER_NAME`],
 });
 
 /**
@@ -642,7 +643,7 @@ export const overviewNeeds = overviewPanel("Needs you", (s, view) => {
     const resume = act && r.resume;
     const action = { label: resume ? "Resume" : "Open", href: hrefTo(view, "resident", { name: r.name }, "fleet") };
     const [status, words] = RESIDENT_NEED_ROWS[r.need];
-    rows.push({ pill: ui.rowPill({ icon: "box", status, items: [html`<span class="muted"><b>${r.name}</b> ${words(r)}</span>`], action }), tagless: false });
+    rows.push({ pill: ui.rowPill({ icon: r.fleetChat ? "comment" : "box", status, items: [html`<span class="muted"><b>${r.name}</b> ${words(r, r.fleetChat ? "fleet chat" : "resident")}</span>`], action }), tagless: false });
   }
   const shown = rows.slice(0, NEEDS_ROWS_MAX);
   const hidden = rows.length - shown.length + (need.failedJobs - need.failedRows.length);

@@ -498,7 +498,8 @@ export const hostBudget = card("Slots and budget", (h, v) => {
       ["CPU reserve", cpuReserveText(h.cpuReserve)],
       ["Old containers", seedText(h.budgetSeed)],
       // Issue #1136: what the host's residents reserve, already off the budget above; only where its worker publishes it.
-      ...(hostResidentsFact(h) === null ? [] : [["Residents", hostResidentsFact(h)]]),
+      // Issue #1292: the fleet chat, where it runs on this host, marked as the fleet chat.
+      ...(hostResidentsFact(h, v) === null ? [] : [["Residents", hostResidentsFact(h, v)]]),
     ],
     { cols: 1 },
   )} <p class="note"> A host admits no job on a venue whose old containers it could not list. Project hostShare and minJobs rules still apply. ${rules.map((r) => `${r.id}: hostShare ${r.hostShare === null ? "unlimited" : `${r.hostShare}%`}, minJobs ${r.minJobs}`).join("; ") || "No project rules apply to the jobs read on this host."} </p>`;

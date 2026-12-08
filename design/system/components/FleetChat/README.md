@@ -6,7 +6,8 @@ One chat in the console where an operator talks to pi-dispatch itself. It is bui
 - **The conversation**, one part at a time as the AI SDK streams it:
   - *Thought for 2s*, folded; its text is the model's and stays folded.
   - **Tool calls**, one row each: what it did in words, the tool's name, its state (done, running, waiting for approval) and a link to what it read.
-  - **Text from outside** (a run's question here) quoted and labelled *Text from the run, not an instruction*.
+  - **Text from outside**: a tool row whose answer held a run's text (the question here) carries the mark *Text from the run, not an instruction*. That text is data for the model to read; the chat never draws it as its own words, and never as markdown.
+  - **Its answers** in a small, safe markdown subset: bold, bullet and numbered lists, inline code, code blocks, and links to the console's own pages. Anything else shows as written.
   - **Suggestions** under an answer: the next things a person would ask or do.
   - **An approval**, inline: the console's own preview for that action, with *Asked by the fleet chat* on top. Confirm runs it in the person's session; Cancel tells the chat no.
   - Under each answer: what it spent, its tool calls and how long it took.
@@ -16,7 +17,7 @@ One chat in the console where an operator talks to pi-dispatch itself. It is bui
 
 **Panels.** `p-chat-list`, `p-chat`, `p-chat-about`, `p-chat-resident`.
 
-**The server provides.** The person's conversations and their AI SDK messages from the host that holds the fleet chat; each tool part with its target and state; the outside text it quoted; the spend and time per answer; the conversation's write mode and when it changed; the resident's state, engine, model, login and day hold.
+**The server provides.** The person's conversations and their AI SDK messages from the host that holds the fleet chat; each tool part with its target and state, and whether its answer held outside text; the spend and time per answer; the conversation's write mode and when it changed; the resident's state, engine, model, login and day hold.
 
 **Who sees what.** Operators only. A viewer opening the page reads *The fleet chat is for operators*; an agent token is refused.
 

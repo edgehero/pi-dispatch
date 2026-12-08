@@ -2250,9 +2250,16 @@ function residentAbsent(data, name) {
   return Boolean(rs) && (rs.state === "none" || rs.state === "read") && !local && !(rs.rows ?? []).some((r) => r?.name === name);
 }
 
-/** A resident's page's line under its title: its purpose for an operator alone (issue #1176), else what a resident is. */
+/** Issue #1292: the fleet chat's page's line under its title, for every role: what it is, and why no list draws it. */
+export const FLEET_CHAT_PAGE_LINE = "The fleet chat: the console's own helper, opened with the chat button on an operator's pages, so no resident list draws it.";
+
+/**
+ * A resident's page's line under its title: its purpose for an operator alone (issue #1176), else what a resident is;
+ * for the fleet chat, what it is (issue #1292), marked as the fleet chat wherever it is shown.
+ */
 function residentDescription(view) {
   const row = view?.data?.snapshot?.residents?.rows?.find((r) => r?.name === view?.query?.name);
+  if (row?.entry?.console === true) return FLEET_CHAT_PAGE_LINE;
   return view?.role === "operator" && typeof row?.entry?.purpose === "string" ? row.entry.purpose : "A long-running service, supervised by its worker outside the job slots.";
 }
 

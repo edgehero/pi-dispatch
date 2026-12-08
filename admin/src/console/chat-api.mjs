@@ -37,7 +37,8 @@ export const CHAT_FAIL_WORDS = Object.freeze({
   model: "The model refused or could not be reached (its day hold or its list may stop it).",
   error: "The fleet chat could not finish this answer.",
   // Issue #1252: OpenAI refused the model: a ChatGPT sign-in reaches only the models of its Codex catalog.
-  "model-not-offered": "The fleet chat's model is not one its ChatGPT sign-in offers. Change its entry on Residents to a model the sign-in offers (doctor lists them).",
+  // Issue #1292: no resident list draws the fleet chat, so its entry is found from its page, linked under Settings.
+  "model-not-offered": "The fleet chat's model is not one its ChatGPT sign-in offers. Change its entry to a model the sign-in offers (doctor lists them); its resident page is linked under Settings.",
   stale: "The fleet chat took too long to pick this up; send it again.",
   "console-unavailable": "The fleet chat could not reach the console for its tools.",
   "console-not-local": "The fleet chat does not run on the console's host.",
@@ -246,6 +247,27 @@ export async function chatWaitingOf(chat, person, { ms = CHAT_WAITING_READ_MS } 
   try {
     const n = await Promise.race([Promise.resolve().then(() => chat.waiting(person)), late]);
     return Number.isSafeInteger(n) && n >= 0 ? n : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Issue #1292: the fleet chat's state for the dock's header as a page is drawn (`fleetChatState`, the residents read),
+ * within `CHAT_WAITING_READ_MS`, read beside the rail's count so the page waits no longer: the state, or null when it
+ * was not read in time or failed (the header then waits for the bundle's own read, never a guess).
+ */
+export async function chatStateOf(chat, { ms = CHAT_WAITING_READ_MS } = {}) {
+  if (typeof chat?.state !== "function") return null;
+  let timer;
+  const late = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(null), ms);
+  });
+  try {
+    const state = await Promise.race([Promise.resolve().then(() => chat.state()), late]);
+    return state !== null && typeof state === "object" && !Array.isArray(state) ? state : null;
   } catch {
     return null;
   } finally {

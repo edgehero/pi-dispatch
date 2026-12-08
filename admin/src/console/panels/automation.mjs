@@ -5,8 +5,8 @@
  * before. "What could start a run without me?" had five answers in five places; this is the one list, and the kill
  * switch (on Fleet) stays the one way to stop them all.
  *
- * Drawn from what the pages it links already read: the snapshot's triggers file and residents, and the dispatchers'
- * list. Nothing here is new data, and nothing is written: each row's actions are on its own page. A roadmap's drive and
+ * Drawn from what the pages it links already read: the snapshot's triggers file and residents (without the fleet chat,
+ * issue #1292: it acts only while a person is in the chat), and the dispatchers' list. Nothing here is new data, and nothing is written: each row's actions are on its own page. A roadmap's drive and
  * a project's council join the list when they are built (#1254, #1242).
  */
 import { html } from "../html.mjs";
@@ -14,7 +14,7 @@ import * as ui from "../kit.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { snapshotMissingText } from "./common.mjs";
 import { triggerOn } from "./config.mjs";
-import { RESIDENT_STATE_WORDS, residentsOf } from "./residents.mjs";
+import { RESIDENT_STATE_WORDS, listedResidentsOf } from "./residents.mjs";
 
 /** The kinds the list names, in its order, each with the tab that holds its own page. */
 export const AUTOMATION_KINDS = Object.freeze([
@@ -50,7 +50,8 @@ export function automationRows(view) {
     const what = t?.command ? `command ${t.command}` : typeof t?.flow === "string" ? `flow ${t.flow}` : "its flow";
     rows.push({ kind, name: `Trigger ${index + 1}`, href: hrefOf("trigger", { index }), starts: html`${startsOf(t)}, runs ${what}`, state: merge !== null ? `merges in ${merge} mode` : "on" });
   });
-  const rs = residentsOf(view);
+  // Issue #1292: the fleet chat is the console's own helper, not work that starts on its own: it answers a person.
+  const rs = listedResidentsOf(view);
   if (rs === null || rs.state === "file-unreadable" || rs.state === "file-invalid") unread.add("resident");
   for (const r of Array.isArray(rs?.rows) ? rs.rows : []) {
     const word = (RESIDENT_STATE_WORDS[r.state] ?? RESIDENT_STATE_WORDS.unknown)[2];

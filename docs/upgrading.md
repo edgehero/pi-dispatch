@@ -575,6 +575,22 @@ worker never reads, as the backend half says. The job image and the receiver hav
 | Mixed versions | A console of an earlier release has no Lists tab and draws no list on its Timeline; the lists stay in Valkey as they are. |
 | Files, job data, run records | Nothing changes. |
 
+### Unreleased: the fleet chat apart from the resident lists, its state in its header, and its answers in markdown (#1292)
+
+The [fleet chat](fleet-chat.md) is no longer drawn or counted in any list of residents (Overview's Residents card,
+Automation's Residents tab and its summary, Automation's All); its state and today's spend are in the chat's header and
+on one line under Settings, which links its resident page. Its answers are drawn in a small, safe markdown subset, a
+message keeps its line breaks, and a tool row whose answer held outside text carries the mark in place of an empty box.
+**The console only**: the job image, the worker and the receiver have no change, and a console of this release beside
+any worker reads the same keys it read.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | Nothing new and nothing reshaped. The dock's header reads the fleet chat's state with the rail's count as a page is drawn, the same residents read the dock already made on opening (its status, pause, lease, segments and day ledger), within the same 250 ms. |
+| `/api/state` and the agent projection | The fleet chat's resident row gains `fleetChat: true` (for every role, a boolean); no other row changes. `GET /api/chat/state`'s `state` gains `spend` in every state where its entry has a day hold. A client that reads neither is unaffected. |
+| Kept conversations | Nothing to move: a kept message is read as it was, and its line feeds, which reached the page as spaces before, now reach it as line breaks. |
+| Triggers file, job data, run records | Nothing changes, and no version moves. |
+
 ### Unreleased: central lists, the backend half
 
 A central list is a roadmap that is no one project's, across up to 10 projects ([central lists](roadmaps.md#central-lists)).

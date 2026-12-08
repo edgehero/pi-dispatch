@@ -1,7 +1,7 @@
 The fleet chat as a resident with the console side, its states, what it never does, and who may chat.
 
 **How a person uses it.**
-- **As a resident.** Its chip as on Overview's Residents card and the Residents tab, then one line each: what it runs on (an AI SDK `HarnessAgent` with the pi harness), the console side (its entry's model keys or a subscription sign-in, and a console token the worker makes at each start, keeps outside the container and withdraws before each stop), what it never holds, its models and day hold, what it reaches, who holds it, and where conversations are kept.
+- **As a resident.** Its chip as on its resident page (no resident list draws it: Overview, Automation and Projects leave it out), then one line each: what it runs on (an AI SDK `HarnessAgent` with the pi harness), the console side (its entry's model keys or a subscription sign-in, and a console token the worker makes at each start, keeps outside the container and withdraws before each stop), what it never holds, its models and day hold, what it reaches, who holds it, and where conversations are kept.
 - **Fleet paused.** The banner the chat page shows when the fleet switch stopped it.
 - **What it never does**, one line each.
 - **Who may chat**: operators; viewers get no chat; an agent token is refused.

@@ -28,6 +28,7 @@ import { CHAT_IN_KEY, CHAT_OUT_PREFIX, CHAT_TURN_PREFIX } from "@edgehero/pi-dis
 import { holdsTokenShape } from "@edgehero/pi-dispatch/redact-secrets";
 import { ACTION_AGENT_POLICIES } from "./action-policy.mjs";
 import { scrubDeep } from "./chat-scrub.mjs";
+import { scrubControls } from "./panel.mjs";
 import { agentRoadmap, agentRoadmapSettings, AGENT_READ_PRIVATE_FIELDS } from "./agent-read.mjs";
 import { CHAT_ASK_ROLES_QUESTION, askNamed, askStates, waitingKeys } from "./console/chat-parts.mjs";
 import { executeToolAction, toolActionRequest, TOOL_ACTIONS } from "./tool-actions.mjs";
@@ -94,7 +95,8 @@ function aboutOf(about) {
   const { title, path } = about;
   if (typeof title !== "string" || title.trim() === "" || title.length > 120) return false;
   if (typeof path !== "string" || !/^\/[^\s]{0,299}$/.test(path) || path.startsWith("//")) return false;
-  return { title: scrubDeep(title.trim()), path: scrubDeep(path) };
+  // One line each: a title or a path holds no line feed, which `scrubDeep` keeps for a message's text (issue #1292).
+  return { title: scrubControls(title.trim()), path: scrubControls(path) };
 }
 
 /**
@@ -193,12 +195,22 @@ export const STATUS_COUNT_WORDS = Object.freeze({
   cronNext: "How many cron schedules there are; each keeps its next run among the delayed jobs.",
 });
 
+/** `dispatch_residents`' read (issue #1292): every entry's, the fleet chat's marked `fleetChat: true`. */
+export async function residentsForChat(d) {
+  const block = d.residents.block();
+  const names = block?.entries ? Object.keys(block.entries) : [];
+  const read = await d.residents.read(names, { spendFor: names.filter((n) => block.entries[n].side === "model") });
+  if (!Array.isArray(read?.residents)) return read;
+  return { ...read, residents: read.residents.map((r) => (block.entries[r?.name]?.console === true ? { ...r, fleetChat: true } : r)) };
+}
+
 export const CHAT_TOOLS = Object.freeze([
   { name: "dispatch_status", kind: "read", description: "The fleet now: each queue's counts and whether it is paused, connected workers, and today's budget use. The counts are the queue's own lists, not the console's words: for what waits to start and why, read dispatch_waiting.", input: { type: "object", properties: {}, additionalProperties: false }, read: async (_input, d) => ({ queue: await d.rm.readQueueState({ url: d.paths.valkeyUrl, readOnly: true }), budget: await d.rm.readBudget({ url: d.paths.valkeyUrl }), words: STATUS_COUNT_WORDS }) },
   // Issue #1297: what waits and why, the Overview's own read and words (tool-reads.mjs `waitingForAgent`, wait-words.mjs).
   { name: "dispatch_waiting", kind: "read", description: "The jobs waiting to start, as the Overview's In line and Waitlists show them: inLine (the total and each reason's count, the card's numbers), scheduled (cron schedules' next runs, which wait for their time and are not in line), and per job what it waits for (says), what holds it (holds), when that frees up (freeAt), when the worker asks again (nextLookAt), whether it clears by itself (selfClears), whether only a person can clear it (needsPerson), and the console pages where it is changed (canDo). A random pool's or a fallback list's wait names each model it tried (models).", input: { type: "object", properties: {}, additionalProperties: false }, read: async (_input, d) => readOperationalTool("waiting", { paths: d.paths, env: d.env ?? {}, ...(d.fleet ? { fleet: d.fleet } : {}) }) },
   { name: "dispatch_runs", kind: "read", description: "Recent run records, newest first, or one run by its id (jobId): outcome, reason, flow, repository, times and spend.", input: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 50 }, jobId: { type: "string" } }, additionalProperties: false }, read: async (input, d) => (input?.jobId ? d.rm.readRun({ logsDir: d.paths.logsDir, jobId: String(input.jobId) }) : d.rm.listRunsMerged({ logsDir: d.paths.logsDir, limit: input?.limit ?? 10, url: d.paths.valkeyUrl, prune: false })) },
-  { name: "dispatch_residents", kind: "read", description: "The residents (long-running services): each one's state, host, segment, heartbeat, restarts, stored pause and today's spend.", input: { type: "object", properties: {}, additionalProperties: false }, read: async (_input, d) => { const block = d.residents.block(); const names = block?.entries ? Object.keys(block.entries) : []; return d.residents.read(names, { spendFor: names.filter((n) => block.entries[n].side === "model") }); } },
+  // Issue #1292: the fleet chat's own entry stays in this read, marked `fleetChat: true`, so the chat may read its own state.
+  { name: "dispatch_residents", kind: "read", description: "The residents (long-running services): each one's state, host, segment, heartbeat, restarts, stored pause and today's spend. The one marked fleetChat is you, the fleet chat: the console lists it in no resident list.", input: { type: "object", properties: {}, additionalProperties: false }, read: async (_input, d) => residentsForChat(d) },
   { name: "dispatch_resident_pause", kind: "write", description: "Pause one resident by its name: its worker stops it on its next tick; it stays stopped until resumed. Spends nothing.", input: { type: "object", properties: { name: { type: "string" } }, required: ["name"], additionalProperties: false } },
   { name: "dispatch_resident_resume", kind: "write", description: "Resume one resident by its name, clearing its stored pause; it may spend again. Needs the person's confirm.", input: { type: "object", properties: { name: { type: "string" } }, required: ["name"], additionalProperties: false } },
   { name: "dispatch_resident_restart", kind: "write", description: "Restart one running resident by its name: stopped and started again at once from its entry. Needs the person's confirm.", input: { type: "object", properties: { name: { type: "string" } }, required: ["name"], additionalProperties: false } },
@@ -649,14 +661,27 @@ export async function fleetChatState({ residents, now = Date.now(), staleMs = 60
   if (name === null) return { running: false, state: "none", sentence: "no fleet chat is declared: give one resident entry console: true (docs/fleet-chat.md)" };
   const fields = block.entries[name];
   const entry = { models: Array.isArray(fields.models) ? fields.models.slice(0, 8) : [], dayHoldUsd: typeof fields.dayHoldUsd === "string" ? fields.dayHoldUsd : null, worker: typeof fields.worker === "string" ? fields.worker : null };
-  const state = await readFleetChatState(residents, name, now, staleMs);
-  return { ...state, entry };
+  const read = await residents.read([name], { spendFor: [name] });
+  const state = fleetChatStateOf(read?.residents?.[0] ?? null, name, now, staleMs);
+  return { ...state, ...(state.spend === undefined ? daySpendOf(read?.residents?.[0], fields.dayHoldMicros) : {}), entry };
 }
 
-async function readFleetChatState(residents, name, now, staleMs) {
-  const read = await residents.read([name], { spendFor: [name] });
-  const status = read?.residents?.[0]?.status ?? null;
-  const paused = read?.residents?.[0]?.paused ?? null;
+/**
+ * Issue #1292: today's spend of a fleet chat that is not running (its header says it in every state), from the day's
+ * ledger the same read holds (`readResidents`' `spend`), as the worker counts it in a status (`todayMicros`, settled and
+ * held): `{ spend: { todayMicros, holdMicros } }`, `todayMicros` null where the ledger could not be read; nothing
+ * without a hold. A running chat's spend is its status's own.
+ */
+function daySpendOf(row, holdMicros) {
+  if (!Number.isSafeInteger(holdMicros)) return {};
+  const s = row?.spend;
+  const known = s && !s.unreadable && !s.unknown && Number.isSafeInteger(s.settledMicros) && Number.isSafeInteger(s.heldMicros);
+  return { spend: { todayMicros: known ? s.settledMicros + s.heldMicros : null, holdMicros } };
+}
+
+function fleetChatStateOf(row, name, now, staleMs) {
+  const status = row?.status ?? null;
+  const paused = row?.paused ?? null;
   if (paused) return { running: false, state: "paused", name, sentence: "the fleet chat is paused: resume it on its resident page" };
   if (!status) return { running: false, state: "stopped", name, sentence: "the fleet chat's worker has not started it yet" };
   if (now - Date.parse(status.at) > staleMs) return { running: false, state: "stopped", name, sentence: "the fleet chat's worker has gone quiet, so nothing answers now" };

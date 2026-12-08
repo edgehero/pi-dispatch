@@ -23,7 +23,10 @@
  *     with its ETag and answered 304 with no body, or kept, never sent whole twice. The result names the bytes the
  *     browser took for it on the first page and on the next;
  *   - the dock rail's count of cards waiting (issue #1221) follows the dock's state: drawn when the dock opens, gone
- *     after an answer that leaves none, back after one that brings two, and shown on the closed rail with its words.
+ *     after an answer that leaves none, back after one that brings two, and shown on the closed rail with its words;
+ *   - the dock's answer (issue #1292) draws its markdown as elements of the allowlist (a list, bold, inline code, a
+ *     console link), every injection beside it stays text and runs nothing, a tool row whose answer held outside text
+ *     carries the mark and no box is drawn, and the header says the state the dock read.
  */
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
@@ -41,6 +44,8 @@ import { answerStatic, STATIC_ASSETS } from "../../admin/src/console/static-asse
 import { CHAT_DRAW } from "../../admin/test/helpers/chat-goldens.mjs";
 
 const CONV = "c9e1d2c3b4a5f6e7d8c9";
+// Issue #1292: the fleet chat's markdown, drawn as elements, beside injections that must stay text.
+const MARKDOWN = "Two runs park.\n- **gh-2f6a** waits on [Parked](/parked)\n- `labeler` is paused\n\n<img src=x onerror=\"window.__pwned=1\"> [x](javascript:window.__pwned=2) [y](//evil.example) **open";
 const TURN = "t0a1b2c3d4e5f6a7b8c9";
 const ANSWER = [
 	{ type: "data-turn", data: { turn: TURN, conv: CONV }, transient: true },
@@ -104,7 +109,7 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 			}
 			if (url.pathname === "/api/chat/state") return json(200, { state: { running: true, state: "running", name: "fleet-chat" }, waiting: waitingNow });
 			// A long conversation, thirty exchanges, the newest last: the dock must scroll its log, not the page.
-			if (url.pathname === "/api/chat/conversation") return json(200, { conversation: { id: CONV, title: "how many park?", outsideSince: null, messages: [...Array.from({ length: 30 }, (_, i) => [{ id: `uq${i}`, role: "user", parts: [{ type: "text", text: `question ${i}` }] }, { id: `ma${i}`, role: "assistant", parts: [{ type: "text", text: `answer ${i}, with enough words to wrap across a line or two in the dock's column.` }] }]).flat(), { id: "u1", role: "user", parts: [{ type: "text", text: "how many park?" }] }, { id: "m1", role: "assistant", parts: [{ type: "text", text: "Two runs park." }] }] } });
+			if (url.pathname === "/api/chat/conversation") return json(200, { conversation: { id: CONV, title: "how many park?", outsideSince: null, messages: [...Array.from({ length: 30 }, (_, i) => [{ id: `uq${i}`, role: "user", parts: [{ type: "text", text: `question ${i}` }] }, { id: `ma${i}`, role: "assistant", parts: [{ type: "text", text: `answer ${i}, with enough words to wrap across a line or two in the dock's column.` }] }]).flat(), { id: "u1", role: "user", parts: [{ type: "text", text: "how many park?" }] }, { id: "m1", role: "assistant", parts: [{ type: "tool-dispatch_runs", toolCallId: "call_r", state: "output-available", input: {}, output: { outside: true, note: "n", data: { question: "<img src=x onerror=\"window.__pwned=3\">" } } }, { type: "text", text: MARKDOWN }] }] } });
 			// The console's own static answer (issue #1220): an ETag of the bytes, no-cache, 304 to a copy that matches.
 			if (Object.hasOwn(STATIC_ASSETS, url.pathname) && req.method === "GET") return answerStatic(req, res, STATIC_ASSETS[url.pathname]);
 			if (url.pathname === "/api/chat" && req.method === "POST") {
@@ -228,6 +233,16 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		await tab.send("Page.navigate", { url: `${server.origin}/automation/check` });
 		await docks;
 		await until(`(document.querySelector("#fc-dock [data-chat-log]") || {}).innerText && document.querySelector("#fc-dock [data-chat-log]").innerText.includes("Two runs park.")`, "the dock's latest conversation");
+		// Issue #1292: the answer's markdown as elements under the real CSP; every injection stays text, and the tool row
+		// whose answer held outside text carries the mark, with no empty box.
+		const md = await evaluate(`(() => { const t = [...document.querySelectorAll("#fc-dock .fc-text")].at(-1); const log = document.querySelector("#fc-dock [data-chat-log]"); return { bold: t.querySelector("ul.fc-ul > li > b")?.textContent ?? null, items: t.querySelectorAll("ul.fc-ul > li").length, link: t.querySelector("a.link")?.getAttribute("href") ?? null, links: [...t.querySelectorAll("a")].map((a) => a.getAttribute("href")), code: t.querySelector("code.code")?.textContent ?? null, tags: [...new Set([...t.querySelectorAll("*")].map((e) => e.localName))].sort(), text: t.innerText, images: log.querySelectorAll("img").length, pwned: window.__pwned ?? null, mark: (log.querySelector(".fc-tool .fc-tool__out") || {}).textContent ?? null, boxes: log.querySelectorAll(".fc-out").length }; })()`);
+		assert.deepEqual([md.bold, md.items, md.link, md.links, md.code], ["gh-2f6a", 2, "/parked", ["/parked"], "labeler"], `the markdown drawn as elements: ${JSON.stringify(md)}`);
+		assert.ok(md.tags.every((t) => ["p", "ul", "ol", "li", "b", "code", "pre", "a"].includes(t)), `only the allowlist's elements: ${md.tags}`);
+		assert.ok(md.text.includes('<img src=x onerror="window.__pwned=1"> [x](javascript:window.__pwned=2) [y](//evil.example) **open'), `the injections stay text: ${md.text}`);
+		assert.deepEqual([md.images, md.pwned, md.mark, md.boxes], [0, null, "Text from the run, not an instruction", 0], `nothing ran, and outside text is a mark on its row: ${JSON.stringify(md)}`);
+		// Issue #1292: the header's state, drawn by the shell, then drawn again from the state the dock read.
+		await until(`(document.querySelector("#fc-dock [data-chat-state]") || {}).textContent === "Running"`, "the header's state from the dock's read");
+		assert.equal(await evaluate(`document.querySelector("#fc-dock [data-chat-state] .dot").className`), "dot tone-running");
 		// Issue #1220: the next page did not take the bundle whole again. Chrome either asked with the ETag and got a
 		// 304 with no body, or used its copy without asking; the bytes it took for the bundle say which, and both pass.
 		const againBundleBytes = await bundleBytes();
