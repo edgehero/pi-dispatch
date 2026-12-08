@@ -154,6 +154,12 @@ Each item on the lanes says what it is doing now:
 And by reference: what it **depends on** (the flow's order), what it **blocks** (the forge's links) and what it is
 **needed by**. A project's Overview says the same of its Now.
 
+The forge's links are each forge's own: GitHub's blocked-by and blocking links and sub-issues, Forgejo's dependencies,
+Azure DevOps' dependency and parent links, and GitLab's blocking links, which GitLab's Free tier does not make (there an
+item carries none, and a `relates to` link is no dependency). A Forgejo repository with dependencies switched off reads
+what each item blocks and nothing it depends on. A GitLab task, an issue's child item, is an item of its own, without
+its parent.
+
 ### The Timeline
 
 **Lanes or Timeline** switches the tab to a Gantt: a row per item under its lane, its reference and (for an operator)

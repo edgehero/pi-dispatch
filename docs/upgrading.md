@@ -571,6 +571,17 @@ at `/projects/<id>/overview`, an address every project's Overview now answers on
 | Projects file | Nothing to move. A file that names such a project loads as before; to give it the plain address, move it to another id (its runs, scoped limits and roadmap name the old one). |
 | Mixed versions | The console and the worker may ship apart: an older console links such a project's Overview to the Timeline as before, and an older doctor says nothing of it. |
 
+### Unreleased: the roadmap's item reads measured on GitHub, GitLab and Forgejo (#1274)
+
+The roadmap's item reads were measured against live forges. One reader changes: a Forgejo repository with
+dependencies switched off now reads whole (each read of it said cut before, so the cadence never kept its facts).
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | Nothing to move. |
+| Forge reads | Forgejo: one more request a repository a read, `GET /repos/{owner}/{repo}`, with the token it already reads with. |
+| Mixed versions | Worker only. An earlier worker keeps reading as before. |
+
 ### Unreleased: what waits for a person and what was done, on a roadmap's Timeline (#1254)
 
 A resident's open question that names an item parks that item on its roadmap (for an operator); a roadmap update may

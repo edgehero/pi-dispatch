@@ -12466,9 +12466,12 @@ from each member repository's forge with the worker's own credentials, for the r
 handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS-DATA`).
 
 - **Status**: **LANDED (library)** (2026-12-06, #1254). `readRoadmapItems` and one reader per forge; the roadmap's
-  snapshot and pages read through it from #1254's next part. Every forge's fields below are as its API documents them,
-  faked in `worker/test/roadmap-items.test.mjs` and **not yet measured against a live forge**; a lab per forge is
-  #1274, and a field a lab finds otherwise is corrected here.
+  snapshot and pages read through it from #1254's next part. **MEASURED 2026-12-08 (#1274)** against live forges by
+  the real readers, the open and the done reads both: GitLab CE 19.6.2 (Free) and Forgejo 14.0.5 with the jobs'
+  read-only token, GitHub (github.com) with a user's token (the narrowed App token production mints, `issues`,
+  `pull_requests` and `metadata` read, is still to be tried). What each lab found is said under its forge; the answers
+  behind the two corrections are kept as tests in `worker/test/roadmap-items.test.mjs`. Azure DevOps' fields are as its
+  API documents them, faked in the tests, until its lab runs.
 - **Reference**: `<kind>:<path><sep><number>`, the member's own spelling (`github:acme/web#12`). GitHub and Forgejo
   number issues and pull requests from one sequence, so `#` names either; GitLab's merge requests and Azure DevOps'
   pull requests take `!`. An Azure work item belongs to its project, `azure:<project>#<id>`; its pull request to the
@@ -12481,21 +12484,32 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
 - **Bounds**: at most `ROADMAP_REPOS_MAX` (10) member repositories and `ROADMAP_ITEMS_MAX` (200) items a project, each
   repository's reader handed what is left; GitLab and Forgejo read the links of at most `ROADMAP_LINK_READS_MAX` (100)
   issues a repository, ten at once and within 60 seconds in all (`readLinks`); one link read that fails, or answers no
-  list (a Forgejo with dependencies switched off answers 404), leaves that issue's links unread and the read cut, never
-  the repository's items. Each repository is `read` (`count`, `cut` where its reader stopped at a bound), `unread` (its HTTP
+  list leaves that issue's links unread and the read cut, never the repository's items. Each repository is `read` (`count`, `cut` where its reader stopped at a bound), `unread` (its HTTP
   `status` where it had one), `no-reader` (this host has no credentials for that forge), `not-a-repository` (a folder
   member) or `skipped` (past a bound); `cut` is whether the read stopped short anywhere. An unread repository is never
   read as empty.
 - **GitHub**: GraphQL, one query a page of 50: `repository.issues(states: OPEN)` with `parent`, `subIssues`,
   `blockedBy`, `blocking`; `repository.pullRequests(states: OPEN)` with `isDraft`, `closingIssuesReferences`. An answer
-  with `errors` and no `data` is unread. At most 4 pages of each. Whether GitHub still asks a `GraphQL-Features` header
-  for these fields is for the lab to say.
+  with `errors` and no `data` is unread. At most 4 pages of each. Measured (github.com, 2026-12-08): every field answers
+  with no `GraphQL-Features` header; `parent` and `subIssues` both ways, `blockedBy` and `blocking` both ways and across
+  repositories, a draft's `isDraft`, a `Closes #n` body in `closingIssuesReferences`.
 - **GitLab**: `/projects/:id/issues?state=opened` and `/merge_requests?state=opened`, 100 a page, at most 4 pages;
   `/issues/:iid/links`, `link_type` `blocks` or `is_blocked_by` (a `relates_to` link is no dependency), the other end by
-  `references.full`.
+  `references.full`. Measured on 19.6.2 (Free): Free refuses a `blocks` or `is_blocked_by` link at creation (400,
+  "link_type does not have a valid value", a paid tier's feature), so there an item carries no dependency and only
+  `relates_to` is listed; the two blocking types stay as GitLab documents them. GitLab lists a task (an issue's child
+  item) among the issues, `issue_type` `task`, with no parent in the REST answer, so a task is an item of its own with
+  no parent (GitHub's sub-issues are items too, with theirs): leaving tasks out would hide a block by an open task on a
+  tier that makes blocking links. Reading a task's parent needs GitLab's work items API (a follow-up).
 - **Forgejo**: `/repos/{owner}/{repo}/issues?state=open&type=issues` and `/pulls?state=open`, read until an empty page
   (the instance pages at its own maximum), at most 8 pages; `/issues/{index}/dependencies` (blocked by) and
-  `/issues/{index}/blocks`, the other end by `repository.full_name`.
+  `/issues/{index}/blocks`, the other end by `repository.full_name`. Measured on 14.0.5: both directions across
+  repositories, a `WIP:` title's `draft`, and pull requests numbered in the issues' sequence. A repository whose
+  dependencies are switched off answers 404 to `/dependencies` and a list to `/blocks`, which left every read of it cut
+  (and the cadence, which keeps whole reads only, never kept its facts); the reader reads the repository before its
+  links (`GET /repos/{owner}/{repo}`, its `internal_tracker.enable_issue_dependencies`, readable with the read token)
+  and, where they are off, reads `/blocks` alone and is not cut for the dependencies. A repository read that fails, or
+  an answer with no `internal_tracker`, changes nothing.
 - **Azure DevOps** (API 7.1): a WIQL query of the project's work items whose `System.State` is none of Closed, Done,
   Removed, Resolved or Completed, newest change first; the items with `$expand=relations`, at most 200 a call:
   `System.LinkTypes.Dependency-Reverse` (blocked by), `-Forward` (blocks), `System.LinkTypes.Hierarchy-Reverse`
@@ -12534,8 +12548,10 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   lists came in, and says `doneCut` when it took some; an Azure batch of pull requests is cut only while all of it
   closed inside the window, as GitHub's and Forgejo's are. A done read that fails leaves the open read as it was: never
   `unread`, never `cut`; its row says `unread` and nothing says `doneCut`, which means a bound and only a bound. Done items count against no open bound (`ROADMAP_ITEMS_MAX` holds the open items
-  alone) and never reach a job (`INT-ROADMAP-CONTRACT`). Faked in `worker/test/roadmap-done.test.mjs`, not yet measured
-  against a live forge (#1274).
+  alone) and never reach a job (`INT-ROADMAP-CONTRACT`). Faked in `worker/test/roadmap-done.test.mjs`; measured
+  2026-12-08 (#1274) on GitHub (`COMPLETED`, `NOT_PLANNED`, `DUPLICATE`, merged and closed unmerged pull requests),
+  GitLab 19.6.2 and Forgejo 14.0.5 (closed issues with no reason, merged and closed merge or pull requests), each as
+  above; Azure DevOps' until its lab runs.
 
 ## INT-ROADMAP-CONTRACT
 
@@ -19855,3 +19871,4 @@ is said before a run draws it.
 | 2026-12-07 (#1254, what waits for a person and what was done) | **`INT-ROADMAP-ITEMS` AMENDED**: a done reader per forge reads each repository's items closed in the last 14 days, one bounded page of each list (GitHub one GraphQL query, GitLab and Azure DevOps three requests, Forgejo two), at most 50 kept for the project, the most recently closed, with how each was closed (`ROADMAP_DONE_REASONS`: `completed`, `merged`, `not-planned`, `closed`); a failed done read never makes the open read unread or cut, and done items count against no open bound. **`INT-ROADMAP-CONTRACT` AMENDED**: the update's optional `waitsFor` (whom an item on Now, Next or Later waits for, since a day, why), judged, kept as a forecast is but cleared when the update places the item without one; the snapshot's `waitsFor` (since alone), whose presence says the worker takes the key; an earlier worker refuses an update holding it as `plan-invalid` (`plan`, `unknown-key`). **`INT-ROADMAP-STATE` AMENDED**: a roadmap's `waitsFor`, present only while an item waits (an id unchanged otherwise); the facts' `entered`, `done`, `doneCut` and each repository's `done`; what the console draws of them and who reads what. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: an open question's `item` parks that roadmap item, for an operator alone (`residentQuestionItems`). **UNCHANGED, checked**: `INT-PROJECTS-FILE-CONTRACT` and `PROJECTS_VERSION`, `JOB_DATA_FIELD_VERSIONS`, the triggers file and its versions, `INT-RUN-HISTORY-FILE-CONTRACT` (no new reason or field: a `waitsFor` that breaks a rule is `plan-invalid` with its field and rule), `INT-QUESTION-STATE-CONTRACT` (`publicQuestion` still names no item), the snapshot's 128 KiB bound and `ROADMAP_ITEMS_MAX`. **Code evidence**: worker/src/roadmap-items.mjs -> readRoadmapItems, ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_DONE_REASONS; worker/src/roadmap-items-github.mjs -> githubRoadmapDoneReader, DONE_QUERY; worker/src/roadmap-items-gitlab.mjs -> gitlabRoadmapDoneReader; worker/src/roadmap-items-forgejo.mjs -> forgejoRoadmapDoneReader; worker/src/roadmap-items-azure.mjs -> azureRoadmapDoneReader; worker/src/roadmap-collect.mjs -> roadmapFactsOf, keepRoadmapFacts; worker/src/roadmap-plan.mjs -> parseRoadmapPlan, applyRoadmapPlan, ROADMAP_WAIT_WHO, ROADMAP_WAITS_MAX; worker/src/roadmap-snapshot.mjs -> buildRoadmapSnapshot; admin/src/read-model.mjs -> residentQuestionItems; admin/src/console/roadmap-status.mjs -> itemStatuses, refOfItem, scheduleRoadmap, doneItems; admin/src/console/panels/roadmap.mjs -> roadmapTimelineRows, roadmapDoneRows, projectsTimeline; admin/src/agent-read.mjs -> agentRoadmap. Also: each repository's done items are taken newest first before its bound, which says `doneCut` only for a bound (a done read that fails is its row's `unread`); an Azure batch of pull requests is cut only while all of it closed in the window; the facts gain `enteredHeld`, the entries of items an incomplete read missed; a wait's `since` may not be later than the day after the collect's (`range`); a person's, a job's or a resident's move to Not planned takes the item's wait, and the snapshot's waits are those on Now, Next and Later. |
 | 2026-12-07 (#1286) | **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED** in the `tools` row of the `loaded` table: `LOADED_JOB_TOOLS` names the roadmap's three job tools, `roadmap_move`, `roadmap_pin` and `roadmap_drive` (`image/runner/src/roadmap-move.mjs`), which the job's own factory registers; the worst `full` form is 4,354 characters (was 4,309). **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the worker's copy of the list holds them too, so a record whose `tools.job` names one is kept, not refused (`tools-job`); the worst `loaded` is 21,387 bytes (was 21,342). **`INT-TRIGGERS-FILE-CONTRACT` UNCHANGED, checked**: `run.excludeExtensionTools` already refuses every `LOADED_JOB_TOOLS` name at load, so `roadmap_move` now takes that sentence instead of reaching the job as `exclude-tool-not-loaded`. A job image with these names must not run beside an older worker, which refuses the whole `loaded` record of a run where a roadmap tool was armed, or an older console, which reads records through the worker code its build carries: the worker and the console ship first, or with the job image (`docs/upgrading.md`). The prose at the `withdraw_question` amendment notes the new sizes. |
 | 2026-12-08 (#1285) | **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `RESERVED_PROJECT_IDS` (`timeline`, `lists`), the ids the console's own addresses take. A file naming one still loads; a write that adds one (a project add, a starter's apply) is refused with a sentence naming the tab; doctor warns per such project; its Overview is linked at `/projects/<id>/overview`. |
+| 2026-12-08 (#1274, GitHub, GitLab and Forgejo measured) | **`INT-ROADMAP-ITEMS` AMENDED**: the open and the done reads MEASURED by the real readers against GitLab CE 19.6.2 (Free) and Forgejo 14.0.5 with the jobs' read-only token and against GitHub (github.com) with a user's token (the App token production mints still to be tried); no `GraphQL-Features` header is needed on GitHub; GitLab Free refuses blocking links at creation, and a GitLab task is an item of its own with no parent read; a Forgejo repository with dependencies switched off reads its blocks alone and is not cut, where it read as cut every time. Azure DevOps stays as documented until its lab runs. |
