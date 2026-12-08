@@ -192,6 +192,10 @@ const KEY_FAMILIES = new Map([
 	["roadmap-drive:stop", [["worker/src/roadmap-drive.mjs", 'DRIVE_STOP_KEY = "roadmap-drive:stop"']]],
 	// Issue #1294: a person's asks of the host that keeps a roadmap, short-lived.
 	["roadmap:*:asks", [["worker/src/roadmap-store.mjs", "asks: `roadmap:${p}:asks`"]]],
+	// Central lists: the index of every list's id, each list's declaration and roadmap, and its write's lock.
+	["roadmap-lists", [["worker/src/roadmap-store.mjs", 'ROADMAP_LISTS_KEY = "roadmap-lists"']]],
+	["roadmap-list:*", [["worker/src/roadmap-store.mjs", "config: `roadmap-list:${l}:config`"], ["worker/src/roadmap-store.mjs", "roadmap: `roadmap-list:${l}`"]]],
+	["roadmap-list-lock:*", [["worker/src/roadmap-store.mjs", "lock: `roadmap-list-lock:${l}`"]]],
 	["resident:budget-days:*", [["worker/src/resident-state.mjs", 'RESIDENT_BUDGET_DAYS_PREFIX = "resident:budget-days:"']]],
 	["resident:budget:*", [["worker/src/resident-state.mjs", 'RESIDENT_BUDGET_PREFIX = "resident:budget:"']]],
 	["resident:lease:*", [["worker/src/resident-lease.mjs", 'RESIDENT_LEASE_PREFIX = "resident:lease:"']]],

@@ -1802,6 +1802,15 @@ refactor apart.
 
 ## INT-CONTAINER-JOB-INPUTS
 
+- **AMENDED 2026-12-08 (central lists)**: `PI_ROADMAP_LISTS` (env-internal, "1" or absent) gives `roadmap_move` and
+  `roadmap_pin` an optional `list`, a central list's id, set beside `PI_ROADMAP_EDIT` and `PI_ROADMAP_BOARD` (never
+  without both; the runner refuses it alone as a config error) only where a central list names the job's project; that
+  list's lanes are then in `/job/roadmap-lanes.json` beside the project's, as `lists` (`INT-ROADMAP-EDIT` "A central
+  list"). A name of its own, never a new value of an existing flag: a worker of an earlier release refuses a whole edit
+  holding `list` and never sets it, so a runner of this release under that worker offers no `list`, and an older runner
+  ignores it. Reserved from `run.secrets` and `PI_FORWARD_ENV`, refused for a resident, and non-secret (it rides
+  openshell's `--env`). The worker ships before the job image, or with it.
+
 - **AMENDED 2026-12-06 (#1254)**: `/job/roadmap.json`, a confirmed roadmap job's snapshot, `0444` beside `event.json` on the
   read-only `/job` mount (`INT-ROADMAP-CONTRACT`). Built before anything of the job is written; absent on every other
   job.
@@ -2306,7 +2315,8 @@ refactor apart.
   offers the job `roadmap_move`, and `PI_ROADMAP_BOARD` (env-internal, "1" or absent, set beside it since 8 Dec)
   `roadmap_pin`, `roadmap_drive` and the notPlanned lane too, a separate name since an older runner parses
   `PI_ROADMAP_EDIT` strictly; `/job/roadmap-lanes.json` says where its project's roadmap stands. Both are set only for a
-  forge job of a project whose roadmap is in keep or drive mode (`INT-ROADMAP-EDIT`).
+  forge job of a project whose roadmap is in keep or drive mode (`INT-ROADMAP-EDIT`), or, since central lists
+  (AMENDED 2026-12-08), of a project a central list names, beside `PI_ROADMAP_LISTS`.
 ## INT-RESIDENT-RUNTIME-CONTRACT
 
 - **`PI_RESIDENT_QUESTIONS` and `/desk` (AMENDED 2026-12-05, #1193)**: `PI_RESIDENT_QUESTIONS=1` (or unset; anything else
@@ -12794,6 +12804,36 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   finished bars and a folded Done lane: references, closed words and times, every role's, an agent token's too
   (`agentRoadmap`: `done`, `entered`, a wait's `who` as `owner`, `person` or `other` and its `since`, never a label or
   a why).
+- **Central lists (AMENDED 2026-12-08, the backend half)**: `worker/src/roadmap-lists.mjs`, the store's list namespace in
+  `worker/src/roadmap-store.mjs` (`roadmapListKeys`, `makeRoadmapListStore`). Per list id `<l>` (the project id's rule,
+  `^[a-z0-9][a-z0-9-]{0,31}$`, no colon):
+  - `roadmap-list:<l>:config`, the declaration, JSON `{ id, name, projects, goals?, nowLimit?, dropped? }` (`name` one
+    line of at most 80 characters, `projects` 1 to 10 project ids at a declaration and 0 to 10 once some went, `goals`
+    at most 600 characters with new lines, `nowLimit` 1 to 20, `dropped` the newest 10 `{ project, at }` notes);
+  - `roadmap-lists`, the set of every declared list's id, at most 50;
+  - `roadmap-list:<l>` (`{ id, roadmap, at, writer }`, the roadmap `{ version: 1, list, lanes: { now, next, later,
+    notPlanned }, why, forecast, dependsOn }`), `roadmap-list:<l>:id`, `roadmap-list:<l>:pins`, `roadmap-list:<l>:log`
+    (the newest 50) and `roadmap-list:<l>:placed`, the shapes and the write of a project's above;
+  - `roadmap-list:<l>:edits:<hour>`, the edits jobs and residents made in that hour (two hours), and
+    `roadmap-list-lock:<l>`, one write at a time (10 seconds).
+
+  None expires but the counts and the lock. Every key starts with `roadmap-list:` or `roadmap-list-lock:` or is
+  `roadmap-lists`, which no project key does, and a list id holds no colon, so no list's key is a project's or another
+  list's. A list keeps no proposal, last outcome, facts, view, asks or drive claims; its write is the same Lua compare and
+  set with four keys (no claims). Its audit rows, in the same `PI_LOGS_DIR/roadmaps/` files, name `list` where a
+  project's name `project`, and the declarations add `list-added`, `list-changed`, `list-deleted` and `list-dropped`
+  (each before its write; a write that does not apply adds `apply-failed` with its reason).
+  **Writers**: only the console's actions declare (`list-add`: a Lua script that adds the id and the config only when
+  neither exists and fewer than 50 are declared; `list-edit`: set only while the config is the text the preview read;
+  `list-delete`: the config, the index entry, the record, its id, pins, log and placed hash together, only while the
+  config is the text read and no write holds the list's lock). A project projects.json no longer names is dropped at a
+  list's next read with a note: a confirm's read writes it (an audit row, then a set only while the config is the
+  text it read; `list-edit`'s confirm writes the declaration without it), while a preview, like a worker's read,
+  leaves it out and writes nothing (a preview writes nothing, `REQ-OPERATOR-CONSOLE-ACTIONS`). A projects.json that could not be read drops
+  nothing. **Items**: each listed project's open items as `personItems` takes them from its `roadmap:<p>:items` and
+  its roadmap, each once; no forge read. **A person's change**: `list-move`, `list-pin`, `list-unpin` as `roadmap-move`,
+  `roadmap-pin`, `roadmap-unpin` (refs, a place, `places` for the Undo, each pin with its item), planned by
+  `roadmap-person.mjs` against the list's items with the list's Now limit, writer `{ kind: "person" | "agent", by }`.
 
 ## INT-ROADMAP-EDIT
 
@@ -12859,6 +12899,27 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   and theirs counts for drive as a person's and an agent's do (`ROADMAP_SAY_SO`). Drive considers every item of Now but
   one only the flow's own update put there, or a writer no longer known (`personsNow`, an older name), and says
   `not-placed-by-a-person` (a stored word, kept) when that leaves nothing to start.
+- **A central list (AMENDED 2026-12-08, the backend half)**: a move or a pin may name a list, `list` (its id): the
+  operation is then that list's (`INT-ROADMAP-STATE` "Central lists"). **Who**: a job or a resident of a project a list
+  names; being of a listed project is the grant to edit that list, whatever the project's own mode, so a job or a
+  resident of a project a list names is armed even when its own roadmap is off or in advise mode (its own moves are
+  then answered `off` or `advise`). **A job**: where a list names the job's project, `/job/roadmap-lanes.json` gains
+  `lists`, `[{ id, projects, lanes: { now, next, later, notPlanned }, pins, nowLimit }]` (references and the limit,
+  never a list's name, goals or reasons), and the worker sets `PI_ROADMAP_LISTS=1` beside the two flags above, never
+  without them; the runner then gives `roadmap_move` and `roadmap_pin` an optional `list`, a list's id, and
+  `roadmap_drive` none. Without the flag their schemas and words are what they were, and a `list` argument is an
+  unknown argument. **A resident**: an op may hold `"list"` (`{ "item", "lane", "position"?, "why"?, "list"? }`,
+  `{ "item", "pin", "list"? }`), and the answer gains `lists` as in the lanes file. **The applier** splits an edit by
+  `list` (`editsByList`): the project's operations go to the project's applier above, each list's to
+  `makeRoadmapListEdits`, which reads the list (`no-list` for none declared), refuses a writer of no listed project
+  (`not-listed`), counts 30 edits an hour per list (`roadmap-list:<l>:edits:<hour>`), then judges with `judgeEdit`
+  against the list's roadmap and its items, the list's Now limit and 3 moves an edit, and writes through the list's
+  store as the project's applier does. One answer for both (`makeEditsWithLists`): `{ outcome, results, parts }`, each
+  list result naming `list`, `parts` each part's `{ project | list, outcome }`, the outcome `applied` when any part
+  applied. A list has no drive and no flow: no switch is a list's, and what a list's Now holds starts nothing.
+  **Mixed versions**: a worker of an earlier release refuses a whole edit holding `list` ("a move holds item, lane,
+  position and why only") and never sets `PI_ROADMAP_LISTS`, so a runner of this release under it offers no `list`; an
+  older runner ignores the flag, refuses a `list` argument as unknown, and its job asks nothing of a list.
 
 
 ## INT-ROADMAP-DRIVE
@@ -20004,3 +20065,4 @@ is said before a run draws it.
 | 2026-12-08 (#1294, moving on the board) | **`INT-ROADMAP-STATE` AMENDED**: NEW "A person's move to a place, several at once, and back": `roadmap-move`'s `refs` (1 to 20), `lane: null` (off the lanes), `position` (from 1, counted with the moved items out), `above` and `below`, and `places` for the Undo of several (all taken out first, then lane by lane from the lowest position up); `overNow` in a person's preview; the log row's `applied` and `changes` when several moved (an update's row's shape); the Undo by lane and place; and `GET /api/roadmap/board`, the board's panels drawn again for the session's role. No key, field or file is new. |
 | 2026-12-08 (#1294, adding and making on the board) | **`INT-ROADMAP-ITEMS` AMENDED**: NEW "One item read alone, and one made": `readRoadmapItem` and each forge's item reader and create call (GitHub `ITEM_QUERY` and `POST /repos/{owner}/{repo}/issues`, GitLab `GET .../issues/:iid` or `.../merge_requests/:iid` and `POST /projects/:id/issues`, Forgejo `GET .../issues/{index}` and `POST .../issues`; Azure DevOps read as documented and never made on), MEASURED on github.com, GitLab CE 19.6.2 and Forgejo 14.0.5 on 2026-12-08, the recorded answers kept in `worker/test/fixtures/roadmap-lab/`. **`INT-ROADMAP-STATE` AMENDED**: NEW key `roadmap:<p>:asks` (the ask, its states, its one compare and set, its expiry, the claim, the audit rows of a make, the one item placed as the person's move), and a log row's `ask`. |
 | 2026-12-08 (#1254, done reads to the window's edge) | **`INT-ROADMAP-ITEMS` AMENDED**: a review of #1290 found GitHub's and Forgejo's done pull requests lost with no cut behind an old pull request changed today; a list in the order of last change is read on while a page ends inside the window, at most `ROADMAP_DONE_PAGES` (3) pages, past that cut; Azure DevOps' pull requests asked for the window alone (closed time, `minTime`); every repository's done read at once within `ROADMAP_DONE_MS` (20 s), one not answered its row's `unread`; one request (one minted token) a repository a read for the open and the done read (`readersOverOneRequest`). **UNCHANGED, checked**: the done item's shape, `doneCut` meaning a bound alone, the 50 kept a project and the 200 open items, the facts and every version table. **Code evidence**: worker/src/roadmap-items.mjs -> readRoadmapItems, readersOverOneRequest, ROADMAP_DONE_PAGES, ROADMAP_DONE_MS; worker/src/roadmap-items-github.mjs -> githubRoadmapDoneReader, DONE_QUERY, DONE_ISSUES_PAGE, DONE_PULLS_PAGE; worker/src/roadmap-items-forgejo.mjs -> forgejoRoadmapDoneReader; worker/src/roadmap-items-azure.mjs -> azureRoadmapDoneReader; worker/src/start.mjs -> readRoadmapItemsNow. |
+| 2026-12-08 (central lists, the backend half) | **`INT-ROADMAP-STATE` AMENDED**: NEW "Central lists": `roadmap-list:<l>:config`, the set `roadmap-lists`, the list's record, id, pins, log and placed hash under `roadmap-list:<l>`, its hourly edits and `roadmap-list-lock:<l>`, none meeting a project's key; the declarations' writers (the console's `list-add`, `list-edit`, `list-delete`, each a Lua compare and set after its audit row), the drop of a project projects.json no longer names (written by the console's read alone), a list's items from its projects' facts, and `list-move`, `list-pin`, `list-unpin`. **`INT-ROADMAP-EDIT` AMENDED**: NEW "A central list": `list` on a move or a pin, who may (a job or resident of a listed project, whatever its own mode), `lists` in `roadmap-lanes.json` and the resident's answer, the split applier with `not-listed`, `no-list` and 30 edits an hour per list, the one answer with `parts`, no drive and no flow, and the mixed versions. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_ROADMAP_LISTS`, and the roadmap flags also set for a project a list names. **UNCHANGED, checked**: `INT-PROJECTS-FILE-CONTRACT` (no `lists` key and no version moves: a list is declared in Valkey). |

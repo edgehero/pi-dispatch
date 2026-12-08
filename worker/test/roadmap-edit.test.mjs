@@ -30,7 +30,7 @@ test("an edit's moves are checked for shape; #<n> is the job's own repository's,
 	for (const [raw, why] of [
 		["x", /a list/],
 		[[{ item: "#1", lane: "now" }], /full reference/],
-		[[{ item: A(1), lane: "now", extra: "x" }], /item, lane, position and why only/],
+		[[{ item: A(1), lane: "now", extra: "x" }], /item, lane, position, why and list only/],
 		[[{ item: A(1), lane: "now", why: 3 }], /why/],
 		[[{ item: A(1), pin: "yes" }], /a pin is/],
 		[[{ item: A(1), pin: true, lane: "now" }], /a pin is/],

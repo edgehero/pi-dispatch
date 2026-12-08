@@ -36,7 +36,8 @@ export const ROADMAP_UNREAD = "the deployment's Valkey did not answer the read o
 
 const laneName = (lane) => (lane === null || lane === undefined ? "no lane" : (ROADMAP_LANE_NAMES[lane] ?? String(lane)));
 
-class Refused extends Error {}
+/** A refusal a preview throws and `guard` answers; the central lists' actions (list-actions.mjs) share it. */
+export class Refused extends Error {}
 
 /** What a request is, so a confirm settles that request and never the one now at its number. */
 const requestKeyOf = (r) => ({ kind: r?.kind ?? null, ref: r?.ref ?? null, from: r?.from ?? null, to: r?.to ?? null, text: typeof r?.text === "string" ? r.text : null });
@@ -65,7 +66,7 @@ function projectOf(body) {
   if (typeof p !== "string" || !PROJECT_RE.test(p)) throw new Refused("project must name a project by its id");
   return p;
 }
-function refOf(body) {
+export function refOf(body) {
   const r = body?.ref;
   if (typeof r !== "string" || !ROADMAP_REF_RE.test(r)) throw new Refused("ref must name an item as the roadmap spells it, such as github:acme/web#12");
   return r;
@@ -98,7 +99,7 @@ function positionOf(value, field = "position") {
  * null to take items off the lanes (the Undo of a move of an item no lane held); at most one of `position` (from 1),
  * `above` and `below` (an item of that lane), else the lane's end. `places` (`[{ ref, lane, position? }]`) stands alone.
  */
-function moveAsked(body) {
+export function moveAsked(body) {
   // Every field read once, first, so the refusals below judge the body as it was sent (and the recording test sees each).
   const { ref, refs: many, lane: l0, position: p0, above: a0, below: b0, places } = body ?? {};
   if (places !== undefined) {
@@ -129,9 +130,9 @@ function moveAsked(body) {
 }
 
 /** A place as a sentence says it: "at 2 of 5 in Next", "off the lanes". */
-const placeWords = (lane, at, of) => (lane === null ? "off the lanes" : at === null ? `in ${laneName(lane)}` : `at ${at} of ${of} in ${laneName(lane)}`);
+export const placeWords = (lane, at, of) => (lane === null ? "off the lanes" : at === null ? `in ${laneName(lane)}` : `at ${at} of ${of} in ${laneName(lane)}`);
 /** How many items a lane of `roadmap` holds. */
-const laneLength = (roadmap, lane) => (lane === null ? 0 : (roadmap?.lanes?.[lane] ?? []).length);
+export const laneLength = (roadmap, lane) => (lane === null ? 0 : (roadmap?.lanes?.[lane] ?? []).length);
 /** A request's number as people see it (from 1), as the index the store keeps (from 0); absent for the whole proposal. */
 function requestOf(body) {
   if (body?.request === undefined || body.request === null || body.request === "") return null;
@@ -142,9 +143,9 @@ function requestOf(body) {
 
 /** Who the console says did it: the session's name, or the console's word. */
 /** Whose change this is, as the store records it: an operator's agent token (the fleet chat among them), or a person. */
-const roleOf = (ctx) => (ctx.session?.role === "agent" || ctx.surface === "tool" ? "agent" : "person");
+export const roleOf = (ctx) => (ctx.session?.role === "agent" || ctx.surface === "tool" ? "agent" : "person");
 
-function byOf(ctx) {
+export function byOf(ctx) {
   const name = typeof ctx.session?.name === "string" ? ctx.session.name : "";
   return name !== "" && name.length <= 128 && !/[\u0000-\u001f\u007f-\u009f]/.test(name) ? name : "console";
 }
@@ -231,7 +232,7 @@ const writeOutcome = (out, what) => {
   return { invalid: `${what} was not applied (${String(out?.outcome ?? "unknown")})` };
 };
 
-const guard = (fn) => async (body, ctx) => {
+export const guard = (fn) => async (body, ctx) => {
   try {
     return await fn(body, ctx);
   } catch (error) {
@@ -736,14 +737,14 @@ export const ROADMAP_ACTIONS = [
 ];
 
 /** What a move's Undo does, in a sentence: each item back where it was. */
-function moveUndo(p) {
+export function moveUndo(p) {
   const changes = Array.isArray(p?.changes) ? p.changes : [];
   if (changes.length !== 1) return `Put the ${changes.length} items back where they were`;
   const c = changes[0];
   return c.from === null ? `Take ${c.ref} off the roadmap's lanes again` : `Move ${c.ref} back to ${laneName(c.from)}, where it was`;
 }
 /** What a move did, in the past tense. */
-function moveDone(p) {
+export function moveDone(p) {
   const changes = Array.isArray(p?.changes) ? p.changes : [];
   if (changes.length !== 1) return p?.back ? `Put ${changes.length} items back where they were` : `Moved ${changes.length} items ${changes[0]?.to === null ? "off the lanes" : `to ${laneName(changes[0]?.to)}`}`;
   const c = changes[0];

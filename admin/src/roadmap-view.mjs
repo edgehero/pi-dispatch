@@ -10,6 +10,7 @@
 import { makeDriveStore, makeDriveSwitch } from "@edgehero/pi-dispatch/roadmap-drive";
 import { makeRoadmapAudit, makeRoadmapStore } from "@edgehero/pi-dispatch/roadmap-store";
 import { makeRoadmapAsks } from "@edgehero/pi-dispatch/roadmap-asks";
+import { makeListsService } from "./list-view.mjs";
 
 /** How many of the newest log rows a Roadmap page lists. */
 export const ROADMAP_LOG_ROWS = 10;
@@ -38,6 +39,8 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
   };
   return {
     store,
+    // Central lists (list-view.mjs): their declarations and roadmaps, on the same client and audit file.
+    lists: makeListsService({ redis, audit, store, host, now }),
     /** Everything a Roadmap page draws for one project. */
     read(project) {
       return guarded(async () => {

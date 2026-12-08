@@ -420,4 +420,12 @@ test("roadmap_move is offered only where its calls can be read, and the moves co
 	assert.equal(plain.env.PI_ROADMAP_EDIT, undefined, "an unarmed job");
 	assert.equal(plain.env.PI_ROADMAP_BOARD, undefined);
 	assert.equal(plain.result.roadmapMoves, undefined);
+	// Central lists: `list` is offered only where a list names the job's project, and only beside the board tools.
+	assert.equal(armed.env.PI_ROADMAP_LISTS, undefined, "no list names the project");
+	const listed = await run({ openLiveTranscript: opener }, prepared, { ...job, roadmapLists: true });
+	assert.deepEqual([listed.env.PI_ROADMAP_EDIT, listed.env.PI_ROADMAP_BOARD, listed.env.PI_ROADMAP_LISTS], ["1", "1", "1"]);
+	const listedUnread = await run({}, prepared, { ...job, roadmapLists: true });
+	assert.equal(listedUnread.env.PI_ROADMAP_LISTS, undefined, "never without the tools it widens");
+	const listsAlone = await run({ openLiveTranscript: opener }, prepared, { ...JOB, roadmapLists: true });
+	assert.equal(listsAlone.env.PI_ROADMAP_LISTS, undefined, "a job the processor did not arm for the roadmap gets no list");
 });

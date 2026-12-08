@@ -622,8 +622,10 @@ export function makeRunContainer({
 			// Issue #644: whether the runner offers `report_progress`, off `job` like awaitInput (env-allowlist.mjs maps it to
 			// PI_REPORT_PROGRESS=1). The worker reads the phases it reports only for the same job (`job.progress` below).
 			reportProgress: job.progress === true ? true : undefined,
-			// Issue #1254: whether the runner offers the roadmap tools, the processor's decision on `job` (`roadmapEdit`).
+			// Issue #1254: whether the runner offers the roadmap tools, the processor's decision on `job` (`roadmapEdit`), and
+			// their `list` argument where a central list names the job's project (`roadmapLists`), only beside them.
 			roadmapEdit: roadmapEditOn ? true : undefined,
+			roadmapLists: roadmapEditOn && job?.roadmapLists === true ? true : undefined,
 			// Issue #645, durable runs: off the call bag, NOT off `job`. Whether this attempt keeps checkpoints and whether it
 			// is the continuation of a lost one are the processor's decisions, made against the checkpoint store and the
 			// image's `recover` capability; a `job.recover` read here would arm a container the processor never cleared.

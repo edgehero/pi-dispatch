@@ -20,6 +20,7 @@ import { makeRedisClient, parseConnection } from "@edgehero/pi-dispatch/connecti
 import { DEFER_BUCKET_WORDS, DEFER_TIME_MAX_MS, DEFER_WHYS } from "@edgehero/pi-dispatch/defer-reasons";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { roadmapId } from "@edgehero/pi-dispatch/roadmap-plan";
+import { emptyListRoadmap } from "@edgehero/pi-dispatch/roadmap-lists";
 import { enqueueForgeJob, forgeDeliveryJobId, makeQueue } from "@edgehero/pi-dispatch/queue";
 import { buildRecord, makeRecordWriter, sanitizeJobId } from "@edgehero/pi-dispatch/run-history";
 import { closeInbox, markState, readInbox, registerLive } from "@edgehero/pi-dispatch/steer-inbox";
@@ -355,6 +356,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "merge-grant-on": "merge-grant-on", "merge-grant-shadow": "merge-grant-shadow",
     "merge-gate-stop": "merge-gate-stop", "merge-gate-resume": "merge-gate-resume",
     "roadmap-update-now": "roadmap-update-now", "roadmap-move": "roadmap-move", "roadmap-add": "roadmap-add", "roadmap-make": "roadmap-make", "roadmap-pin": "roadmap-pin", "roadmap-unpin": "roadmap-unpin", "roadmap-apply": "roadmap-apply", "roadmap-dismiss": "roadmap-dismiss", "roadmap-view": "roadmap-view", "roadmap-drive-on": "roadmap-drive-on", "roadmap-drive-off": "roadmap-drive-off", "roadmap-drive-stop": "roadmap-drive-stop", "roadmap-drive-resume": "roadmap-drive-resume", "roadmap-settings": "roadmap-settings",
+    "list-add": "list-add", "list-edit": "list-edit", "list-delete": "list-delete", "list-move": "list-move", "list-pin": "list-pin", "list-unpin": "list-unpin",
     "cancel-held": "cancel-held",
     "cancel-all-held": "held-cancel-all",
     "cancel-queued": "cancel-queued",
@@ -440,6 +442,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "merge-gate-stop": [], "merge-gate-resume": [],
     "roadmap-update-now": ["project"], "roadmap-move": ["project", "ref", "refs", "lane", "position", "above", "below", "places"], "roadmap-add": ["project", "item", "repository", "lane", "position", "above", "below"], "roadmap-make": ["project", "repository", "title", "body", "lane", "position"], "roadmap-pin": ["project", "ref"], "roadmap-unpin": ["project", "ref"], "roadmap-apply": ["project", "request"], "roadmap-dismiss": ["project", "request"], "roadmap-view": ["project", "view"], "roadmap-drive-on": ["project"], "roadmap-drive-off": ["project"], "roadmap-drive-stop": ["project"], "roadmap-drive-resume": ["project"],
     "roadmap-settings": ["project", "mode", "goals", "clearGoals", "nowLimit", "movesPerUpdate", "hour", "alone", "aloneSet", "alone-reorder", "alone-next-later", "alone-add-later"],
+    "list-add": ["id", "name", "projects", "goals", "nowLimit"], "list-edit": ["id", "name", "projects", "goals", "nowLimit"], "list-delete": ["id"], "list-move": ["list", "ref", "refs", "lane", "position", "above", "below", "places"], "list-pin": ["list", "ref"], "list-unpin": ["list", "ref"],
     "pause-windows": ["windows"], "trigger-add": ["trigger"], "trigger-edit": ["index", "flow", "backend", "provider", "model", "maxTurns", "progress", "statusComment", "recover", "steer"], "trigger-delete": ["index"],
     "setting-set": ["key", "value"], "setting-unset": ["key"],
     "secret-profile-add": ["name", "path"], "secret-profile-remove": ["name"], "secret-bundle-add": ["name", "path", "format"], "secret-bundle-remove": ["name"],
@@ -451,7 +454,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "board-freeze": ["rule", "expectedVersion"], "board-unfreeze": ["rule", "expectedVersion"], "board-clear": ["rule", "expectedVersion"], "board-revert": ["rule", "expectedVersion", "version"], "board-adopt": ["rule", "expectedVersion", "proposalId"],
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
-  assert.equal(ACTIONS.length, 101 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 107 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -463,7 +466,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "limit-delete", "merge-grant-on", "pause-window-delete", "project-delete", "queue-pause", "remove-all-failed", "remove-failed", "resident-pause", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-delete", "queue-pause", "remove-all-failed", "remove-failed", "resident-pause", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^[A-Z][^]*\.$/, `${k}: a sentence`);
 });
@@ -543,6 +546,14 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["roadmap-move", { payload: { project: "api", back: true, changes: [{ ref: "github:acme/api#12", from: "next", fromAt: 1, to: "later", toAt: 4 }, { ref: "github:acme/api#9", from: "next", fromAt: 2, to: null, toAt: null }] } }, twice("Put the 2 items back where they were"), { action: "roadmap-move", body: { project: "api", places: [{ ref: "github:acme/api#12", lane: "next", position: 1 }, { ref: "github:acme/api#9", lane: "next", position: 2 }] } }, "Move", "Put 2 items back where they were"],
     ["roadmap-pin", { payload: { project: "api", ref: "github:acme/api#12", lane: "now" } }, twice("Take the pin off github:acme/api#12"), { action: "roadmap-unpin", body: { project: "api", ref: "github:acme/api#12" } }, "Pin", "Pinned github:acme/api#12 to Now"],
     ["roadmap-unpin", { payload: { project: "api", ref: "github:acme/api#12", lane: "now" } }, twice("Pin github:acme/api#12 again"), { action: "roadmap-pin", body: { project: "api", ref: "github:acme/api#12" } }, "Take the pin off", "Took the pin off github:acme/api#12"],
+    // Central lists: a declaration's add, change and delete, a person's; a list's moves and pins as a project's roadmap's.
+    ["list-add", { payload: { list: { id: "launch", name: "Launch", projects: ["web", "api"] } } }, twice("Delete the list launch again"), { action: "list-delete", body: { id: "launch" } }, "Declare the list", "Declared the list Launch (launch)"],
+    ["list-edit", { payload: { id: "launch", list: { id: "launch", name: "Go", projects: ["web"] }, before: { id: "launch", name: "Launch", projects: ["web", "api"], nowLimit: 2 } } }, twice("Change the list launch back to what it said"), { action: "list-edit", body: { id: "launch", name: "Launch", projects: ["web", "api"], goals: "", nowLimit: 2 } }, "Change the list", "Changed the list Go (launch)"],
+    ["list-delete", { payload: { id: "launch", before: { id: "launch", name: "Launch", projects: ["web"], goals: "Ship" } } }, twice("Declare the list launch again; its lanes, pins and log do not come back"), { action: "list-add", body: { id: "launch", name: "Launch", projects: ["web"], goals: "Ship" } }, "Delete the list launch", "Deleted the list launch"],
+    ["list-move", { payload: { list: "launch", changes: [{ ref: "github:acme/api#12", from: "next", fromAt: 2, to: "now", toAt: 1 }] } }, twice("Move github:acme/api#12 back to Next, where it was"), { action: "list-move", body: { list: "launch", ref: "github:acme/api#12", lane: "next", position: 2 } }, "Move", "Moved github:acme/api#12 to Now"],
+    ["list-move", { payload: { list: "launch", changes: [{ ref: "github:acme/api#12", from: null, fromAt: null, to: "later", toAt: 3 }, { ref: "github:acme/web#3", from: "now", fromAt: 1, to: "later", toAt: 4 }] } }, twice("Put the 2 items back where they were"), { action: "list-move", body: { list: "launch", places: [{ ref: "github:acme/api#12", lane: null }, { ref: "github:acme/web#3", lane: "now", position: 1 }] } }, "Move", "Moved 2 items to Later"],
+    ["list-pin", { payload: { list: "launch", ref: "github:acme/api#12", lane: "now" } }, twice("Take the pin off github:acme/api#12"), { action: "list-unpin", body: { list: "launch", ref: "github:acme/api#12" } }, "Pin", "Pinned github:acme/api#12 to Now on list launch"],
+    ["list-unpin", { payload: { list: "launch", ref: "github:acme/api#12", lane: "now" } }, twice("Pin github:acme/api#12 again"), { action: "list-pin", body: { list: "launch", ref: "github:acme/api#12" } }, "Take the pin off", "Took the pin off github:acme/api#12 on list launch"],
     ["roadmap-apply", { payload: { project: "api", request: null } }, twice("Move items back one by one from the Roadmap tab; the log lists what changed"), null, "Apply the proposal", "Applied the proposal to api's roadmap"],
     ["roadmap-apply", { payload: { project: "api", request: 1, change: { ref: "github:acme/api#12", from: "next", to: "now" } } }, twice("Move github:acme/api#12 back to Next"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: "next" } }, "Apply the request", "Applied request 2"],
     ["roadmap-dismiss", { payload: { project: "api", request: null } }, twice("Nothing to put back: the roadmap did not change, and the next update may ask again"), null, "Keep as is", "Dropped the proposal; the roadmap is as it was"],
@@ -6410,6 +6421,105 @@ function roadmapFake(state) {
     },
   };
 }
+
+/** Central lists' service over plain state (list-view.mjs's shape): declarations compared by their text, a list's write by its id. */
+function listsFake(state) {
+  const text = (id) => (state.lists[id] ? JSON.stringify(state.lists[id]) : null);
+  return {
+    ids: async () => (state.down ? { unreadable: "error" } : { ids: Object.keys(state.lists) }),
+    declaration: async (id) => (state.down ? { unreadable: "error" } : { list: state.lists[id] ? structuredClone(state.lists[id]) : null, text: text(id) }),
+    read: async (id) => {
+      if (state.down) return { unreadable: "error" };
+      if (!state.lists[id]) return { list: null };
+      return structuredClone({ list: state.lists[id], text: text(id), current: state.records[id] ?? { id: null, roadmap: emptyListRoadmap(id), placed: null }, pins: state.pins[id] ?? {}, facts: state.facts, log: [] });
+    },
+    add: async (list, by, role) => (state.lists[list.id] ? { outcome: "taken" } : ((state.lists[list.id] = list), state.by.push(`add:${by}:${role}`), { outcome: "added" })),
+    edit: async (id, list, expected, by) => (text(id) !== expected ? { outcome: "stale" } : ((state.lists[id] = list), state.by.push(`edit:${by}`), { outcome: "changed" })),
+    remove: async (id, expected, by) => (text(id) !== expected ? { outcome: "stale" } : (delete state.lists[id], state.by.push(`delete:${by}`), { outcome: "deleted" })),
+    write: async (id, { roadmap, expectedId, by, role }) => {
+      if ((state.records[id]?.id ?? null) !== expectedId) return { outcome: "stale" };
+      state.records[id] = { id: roadmapId(roadmap), roadmap };
+      state.by.push(`write:${by}:${role}`);
+      return { outcome: "applied", id: state.records[id].id };
+    },
+    pin: async (id, ref, lane) => (((state.pins[id] ??= {})[ref] = lane), { ok: true }),
+    unpin: async (id, ref) => (delete (state.pins[id] ?? {})[ref], { ok: true }),
+  };
+}
+
+test("central lists: a person declares, changes and deletes a list; a person or an operator's agent moves and pins its items, judged against its projects' open items", async () => {
+  const { paths } = deployment();
+  writeFileSync(paths.projectsFile, JSON.stringify({ version: 1, projects: [{ id: "web", members: ["github:acme/web"] }, { id: "api", members: ["github:acme/api"] }, { id: "billing", members: ["github:acme/billing"] }] }));
+  const W = (n) => `github:acme/web#${n}`;
+  const P = (n) => `github:acme/api#${n}`;
+  const state = { lists: {}, records: {}, pins: {}, by: [], down: false, facts: { cut: false, repos: [], items: [W(1), W(2), P(1), P(2)].map((ref) => ({ ref, kind: "issue", project: ref.includes("web") ? "web" : "api" })) } };
+  const c = await start({ paths, a: { roadmap: { ...roadmapFake({ current: null, proposal: null, pins: {}, log: [], facts: null }), lists: listsFake(state) } } });
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  const agentBoth = async (name, body) => {
+    const p = await c.act(name, body, agent);
+    assert.equal(p.status, 200, `${name} preview: ${p.text}`);
+    return { preview: p.json(), confirm: await c.confirm(name, p.json().ticket, agent) };
+  };
+  const add = { id: "launch", name: "Launch", projects: ["web", "api"], nowLimit: "1" };
+  assert.equal((await c.act("list-add", add, await c.cookieFor(VIEW_TOKEN))).status, 403, "a viewer declares nothing");
+  assert.equal((await c.act("list-add", add, await c.cookieFor(AGENT_TOKEN))).status, 403, "a declaration is a person's");
+  assert.match((await c.act("list-add", { ...add, projects: "web, shop" })).json().error, /projects.json names no project shop; nothing was added/);
+  assert.match((await c.act("list-add", { ...add, projects: Array.from({ length: 11 }, (_, i) => `p${i}`) })).json().error, /at most 10 projects/);
+  const p = await c.act("list-add", add);
+  assert.equal(p.status, 200, p.text);
+  assert.equal(p.json().summary[0], "Declare the list Launch (launch)");
+  assert.deepEqual(state.lists, {}, "the preview writes nothing");
+  const added = await c.confirm("list-add", p.json().ticket);
+  assert.equal(added.status, 200, added.text);
+  assert.equal(lastWrite(c).kind, "list-add");
+  assert.deepEqual(state.lists.launch, { id: "launch", name: "Launch", projects: ["web", "api"], nowLimit: 1 });
+  assert.match((await c.act("list-add", add)).json().error, /a list launch is declared already/);
+  // A change, its Undo the list as it was; one that changes nothing says so.
+  assert.match((await c.act("list-edit", { id: "launch", name: "Launch" })).text, /already says that/);
+  const edited = await c.both("list-edit", { id: "launch", projects: ["web", "api", "billing"], nowLimit: "" });
+  assert.equal(edited.confirm.status, 200, edited.confirm.text);
+  assert.deepEqual(state.lists.launch.projects, ["web", "api", "billing"]);
+  assert.equal(state.lists.launch.nowLimit, undefined, "an empty Now limit takes it off");
+  assert.deepEqual(edited.confirm.json().change.inverse, { action: "list-edit", body: { id: "launch", name: "Launch", projects: ["web", "api"], goals: "", nowLimit: 1 } });
+  state.lists.launch = { id: "launch", name: "Launch", projects: ["web", "api"], nowLimit: 1 };
+  // Moves: an agent too, open items of its projects only, the list's Now limit said, a move that moved since refused.
+  const agentMove = await agentBoth("list-move", { list: "launch", ref: W(1), lane: "now" });
+  assert.equal(agentMove.confirm.status, 200, agentMove.confirm.text);
+  assert.deepEqual(state.records.launch.roadmap.lanes.now, [W(1)]);
+  assert.equal(state.records.launch.roadmap.list, "launch");
+  assert.match(state.by.at(-1), /^write:.*:agent$/, "recorded as the agent's");
+  assert.equal((await c.act("list-move", { list: "launch", places: [{ ref: W(1), lane: null }] }, await c.cookieFor(AGENT_TOKEN))).status, 400, "putting items back is a person's Undo");
+  assert.match((await c.act("list-move", { list: "launch", ref: "github:acme/billing#1", lane: "next" })).json().error, /not an open item of list launch as last read/);
+  const over = await c.act("list-move", { list: "launch", ref: P(1), lane: "now", position: 1 });
+  assert.equal(over.status, 200, over.text);
+  assert.ok(over.json().summary.includes("Now then holds 2 items, over the list's limit of 1"));
+  const moved = await c.both("list-move", { list: "launch", refs: [P(1), P(2)], lane: "next" });
+  assert.equal(moved.confirm.status, 200, moved.confirm.text);
+  assert.equal(lastWrite(c).kind, "list-move");
+  assert.deepEqual(moved.confirm.json().change.inverse, { action: "list-move", body: { list: "launch", places: [{ ref: P(1), lane: null }, { ref: P(2), lane: null }] } });
+  const before = await c.act("list-move", { list: "launch", ref: W(2), lane: "later" });
+  state.records.launch = { ...state.records.launch, id: "0".repeat(16) };
+  assert.match((await c.confirm("list-move", before.json().ticket)).json().error, /the list changed since this preview/);
+  state.records.launch = { ...state.records.launch, id: roadmapId(state.records.launch.roadmap) };
+  // Pins: set where the item is, its Undo an unpin.
+  const pinned = await c.both("list-pin", { list: "launch", ref: W(1) });
+  assert.equal(pinned.confirm.status, 200, pinned.confirm.text);
+  assert.deepEqual(state.pins.launch, { [W(1)]: "now" });
+  assert.match((await c.act("list-pin", { list: "launch", ref: W(2) })).json().error, /on no lane of list launch/);
+  assert.equal((await agentBoth("list-unpin", { list: "launch", ref: W(1) })).confirm.status, 200);
+  assert.deepEqual(state.pins.launch, {});
+  assert.match((await c.act("list-move", { list: "nope", ref: W(1), lane: "now" })).json().error, /there is no list nope/);
+  // A delete is a person's and destructive; its Undo declares the list again.
+  assert.equal((await c.act("list-delete", { id: "launch" }, await c.cookieFor(AGENT_TOKEN))).status, 403);
+  const del = await c.act("list-delete", { id: "launch" });
+  assert.equal(del.json().danger, true);
+  const deleted = await c.confirm("list-delete", del.json().ticket);
+  assert.equal(deleted.status, 200, deleted.text);
+  assert.equal(state.lists.launch, undefined);
+  assert.deepEqual(deleted.json().change.inverse, { action: "list-add", body: { id: "launch", name: "Launch", projects: ["web", "api"], nowLimit: 1 } });
+  state.down = true;
+  assert.equal((await c.act("list-move", { list: "launch", ref: W(1), lane: "now" })).status, 503, "an unanswered read is never no list");
+});
 
 test("issue #1254: a person, or an operator's agent, moves, pins, applies and keeps as is through the real pipeline, each judged against the roadmap as it is", async () => {
   const { paths } = deployment();

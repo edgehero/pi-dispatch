@@ -634,7 +634,8 @@ async function main() {
 	// The tool a job armed with run.progress reports its phases with (issue #644), on the same terms.
 	const reportProgress = cfg.reportProgress ? createReportProgress() : null;
 	// Issue #1254: the tool a job of a project with a roadmap moves its items with; the worker reads the calls.
-	const roadmapMove = cfg.roadmapEdit ? createRoadmapMove({ board: cfg.roadmapBoard === true }) : null;
+	// A central list names the job's project (PI_ROADMAP_LISTS): its move and pin tools take a list's id too.
+	const roadmapMove = cfg.roadmapEdit ? createRoadmapMove({ board: cfg.roadmapBoard === true, lists: cfg.roadmapLists === true }) : null;
 	const mergeVerdict = mergeReview ? createMergeVerdict({ head: mergeReview.head }) : null;
 	// What the session and each role child leave out: pi's own and the servers' (`run.excludeTools`) and an extension's. One list, since pi
 	// reads one, and the second half is not held to pi's names: an unmatched name widens nothing, and which matched is asked below.

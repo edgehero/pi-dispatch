@@ -28,12 +28,22 @@
  * request, the Now limit, the allocation, the trigger still opting in, the switch, the stop) are what hold a start, never
  * who placed the item. Only the flow's update, whose move into Now is a request, does not count.
  *
- * Every answer is an object with a closed `outcome` and, per operation, `{ item, lane | pin, outcome, reason? }` or
- * `{ drive, outcome, reason? }`: references, lanes and closed words, never model text.
+ * A CENTRAL LIST (roadmap-lists.mjs). A move or a pin may name a list (`list`, its id): it is then that list's, judged
+ * the same way against the list's own roadmap (`makeRoadmapListEdits`): an open item of one of its projects only, pins
+ * hold, the list's Now limit, the project's default moves an edit, `ROADMAP_EDITS_PER_HOUR` edits an hour per list, and
+ * a writer that is a job or a resident of one of the list's projects (`not-listed` else, `no-list` for none declared).
+ * A list has no mode, no drive and no flow, so a list's edit never switches drive, and what it puts in a list's Now
+ * starts nothing. A job is offered `list` only when the worker set PI_ROADMAP_LISTS (env-allowlist.mjs): a worker of an
+ * earlier release refuses a whole edit holding `list` ("a move holds item, lane, position and why only").
+ *
+ * Every answer is an object with a closed `outcome` and, per operation, `{ item, lane | pin, list?, outcome, reason? }`
+ * or `{ drive, outcome, reason? }`: references, lanes and closed words, never model text.
  */
 import { DRIVE_BAR, shadowBar } from "./roadmap-drive.mjs";
+import { isListId, listLabel, readListBoard } from "./roadmap-lists.mjs";
 import { ROADMAP_WHY_MAX, emptyRoadmap, positionsOf } from "./roadmap-plan.mjs";
 import { moveOf, personItems } from "./roadmap-person.mjs";
+import { roadmapListKeys } from "./roadmap-store.mjs";
 
 /**
  * The lanes an edit moves an item to (the owner's decision, 8 Dec: residents and jobs manage the board, so a drop into
@@ -45,7 +55,7 @@ export const ROADMAP_EDIT_MOVES_MAX = 10;
 /** The most edits a project takes in one hour, from every job and resident together. */
 export const ROADMAP_EDITS_PER_HOUR = 30;
 export const ROADMAP_EDIT_OUTCOMES = Object.freeze(["applied", "unchanged", "refused", "advise", "off", "limited", "stale", "busy", "unreadable"]);
-export const ROADMAP_EDIT_REFUSALS = Object.freeze(["lane-invalid", "not-open", "pinned", "not-on-a-lane", "over-moves", "now-full", "why-invalid", "mode", "below-bar", "drive-once"]);
+export const ROADMAP_EDIT_REFUSALS = Object.freeze(["lane-invalid", "not-open", "pinned", "not-on-a-lane", "over-moves", "now-full", "why-invalid", "mode", "below-bar", "drive-once", "no-list", "not-listed"]);
 /** The longest item reference an edit names (a roadmap's references are far shorter). */
 export const ROADMAP_EDIT_ITEM_MAX = 300;
 
@@ -64,10 +74,11 @@ const REASON_REFUSED = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}]/u;
 
 /**
  * The operations an edit asks, checked for shape: `{ moves: [op] }` or `{ refused }`, each op one of a move
- * (`{ item, lane, position, why }`, `why` a one-line reason for a drop into Not planned), a pin (`{ item, pin }`, true to
- * pin it where it is, false to take its pin off) and drive's switch (`{ drive: "on" | "off" }`). `own` is the reference
- * prefix of the asking job's own repository (`github:acme/web`, `azure:Fabrikam`), so `#12` names its issue 12; a
- * resident has none. What may happen is `judgeEdit`'s.
+ * (`{ item, lane, position, why, list }`, `why` a one-line reason for a drop into Not planned), a pin (`{ item, pin,
+ * list }`, true to pin it where it is, false to take its pin off) and drive's switch (`{ drive: "on" | "off" }`). `list`,
+ * optional, names a central list's id: the op is then that list's, never the project's. `own` is the reference prefix of
+ * the asking job's own repository (`github:acme/web`, `azure:Fabrikam`), so `#12` names its issue 12; a resident has
+ * none. What may happen is `judgeEdit`'s.
  */
 export function editMovesOf(raw, { own = null } = {}) {
 	if (!Array.isArray(raw)) return { refused: "moves must be a list" };
@@ -87,20 +98,22 @@ export function editMovesOf(raw, { own = null } = {}) {
 			moves.push({ drive: m.drive });
 			continue;
 		}
+		if (m.list !== undefined && !isListId(m.list)) return { refused: "a list is named by its id: lowercase letters, digits and dashes" };
+		const list = m.list !== undefined ? { list: m.list } : {};
 		if (keys.includes("pin")) {
-			if (keys.some((k) => !["item", "pin"].includes(k)) || typeof m.pin !== "boolean") return { refused: "a pin is { item, pin: true | false }" };
+			if (keys.some((k) => !["item", "pin", "list"].includes(k)) || typeof m.pin !== "boolean") return { refused: "a pin is { item, pin: true | false, list? }" };
 			const got = itemOf(m.item);
 			if (got.refused) return got;
-			moves.push({ item: got.item, pin: m.pin });
+			moves.push({ item: got.item, pin: m.pin, ...list });
 			continue;
 		}
-		if (keys.some((k) => !["item", "lane", "position", "why"].includes(k))) return { refused: "a move holds item, lane, position and why only" };
+		if (keys.some((k) => !["item", "lane", "position", "why", "list"].includes(k))) return { refused: "a move holds item, lane, position, why and list only" };
 		const got = itemOf(m.item);
 		if (got.refused) return got;
 		if (typeof m.lane !== "string" || m.lane.length > 16) return { refused: "a move's lane must be now, next, later or notPlanned" };
 		if (m.position !== undefined && (!Number.isSafeInteger(m.position) || m.position < 1 || m.position > 1000)) return { refused: "a move's position must be a whole number from 1" };
 		if (m.why !== undefined && typeof m.why !== "string") return { refused: "a move's why must be a line of text" };
-		moves.push({ item: got.item, lane: m.lane, position: m.position ?? null, ...(m.why !== undefined && { why: m.why }) });
+		moves.push({ item: got.item, lane: m.lane, position: m.position ?? null, ...(m.why !== undefined && { why: m.why }), ...list });
 	}
 	return { moves };
 }
@@ -280,15 +293,146 @@ export function makeRoadmapEdits({ store, redis, projects = () => [], driveStore
 }
 
 /**
+ * An edit's operations split by whose they are: `{ own, lists }`, `own` the project's (no `list`) and `lists` each
+ * central list's in the order first named, `[{ list, moves }]`, each op without its `list`. The order within each is
+ * the order asked.
+ */
+export function editsByList(moves) {
+	const own = [];
+	const lists = new Map();
+	for (const op of Array.isArray(moves) ? moves : []) {
+		if (typeof op?.list !== "string") {
+			own.push(op);
+			continue;
+		}
+		const { list, ...rest } = op;
+		if (!lists.has(list)) lists.set(list, []);
+		lists.get(list).push(rest);
+	}
+	return { own, lists: [...lists].map(([list, ops]) => ({ list, moves: ops })) };
+}
+
+/**
+ * The applier of a central list's edits by jobs and residents: `applyListEdit({ list, project, moves, writer })` answers
+ * as `applyRoadmapEdit` does, each result naming `list`. `project` is the asking job's or resident's: it must be one of
+ * the list's (`not-listed`). Judged by `judgeEdit` against the list's roadmap and its open items (`readListBoard`), with
+ * the list's Now limit and the project's default moves an edit; written through the list's store (the lock, the audit
+ * row first, the compare and set), a roadmap that moved since it was read judged again once; each pin audited with its
+ * writer. `lists` the declarations (roadmap-lists.mjs), `listStore` the lists' store, `store` the projects' (their facts
+ * and roadmaps), `projectIds()` the ids projects.json names now (null where it could not be read), `redis` the hour's
+ * count. A drive op never reaches here (a list has none: `editMovesOf` keeps drive's switch alone, without `list`).
+ * Never throws.
+ */
+export function makeRoadmapListEdits({ lists, listStore, store, redis, projectIds = () => null, now = () => Date.now(), log = () => {}, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+	const byOf = (writer) => (typeof writer?.jobId === "string" ? writer.jobId : typeof writer?.name === "string" ? writer.name : "edit");
+	const codeOf = (error) => (typeof error?.code === "string" ? error.code : "error");
+	const each = (list, moves, outcome, reason = null) => (Array.isArray(moves) ? moves : []).map((op) => ({ item: op?.item, ...(op?.pin !== undefined ? { pin: op.pin } : { lane: op?.lane }), list, outcome, ...(reason !== null && { reason }) }));
+	return async function applyListEdit({ list, project, moves, writer }) {
+		try {
+			if (!Array.isArray(moves) || moves.length === 0) return { outcome: "unchanged", list, results: [] };
+			if (!isListId(list)) return { outcome: "refused", list, results: each(list, moves, "refused", "no-list") };
+			const read = () => readListBoard({ lists, listStore, store, id: list, projectIds: projectIds() });
+			let board = await read();
+			if (board.corrupt) return { outcome: "unreadable", list, results: [] };
+			if (board.list === null) return { outcome: "refused", list, results: each(list, moves, "refused", "no-list") };
+			if (!board.list.projects.includes(project)) return { outcome: "refused", list, results: each(list, moves, "refused", "not-listed") };
+			const dropWhy = `moved here by ${writer?.kind === "resident" ? "a resident" : writer?.kind === "job" ? "a job" : "an edit"}`;
+			// The hour's bound counts an edit that would write, never one judged to change nothing: a resident's file is asked
+			// again on every pass, and an unchanged list move would otherwise use up the list's hour for everyone.
+			const would = judgeEdit({ project: listLabel(list), current: board.current, facts: board.facts, pins: board.pins, moves, settings: { nowLimit: board.list.nowLimit ?? null }, dropWhy });
+			if (would.moved > 0 || would.pinOps.length > 0) {
+				const hour = Math.floor(now() / 3_600_000);
+				const key = roadmapListKeys(list).edits(hour);
+				const count = Number(await redis.incr(key));
+				if (count === 1) await redis.pexpire(key, 2 * 3_600_000);
+				if (count > ROADMAP_EDITS_PER_HOUR) {
+					log("roadmap_list_edit_limited", { list, writer: writer?.kind ?? null });
+					return { outcome: "limited", list, results: [] };
+				}
+			}
+			let judged = null;
+			let id = null;
+			for (let attempt = 0; attempt < 2; attempt += 1) {
+				if (attempt === 1) {
+					board = await read();
+					if (board.corrupt) return { outcome: "unreadable", list, results: [] };
+					if (board.list === null) return { outcome: "refused", list, results: each(list, moves, "refused", "no-list") };
+				}
+				judged = judgeEdit({ project: listLabel(list), current: board.current, facts: board.facts, pins: board.pins, moves, settings: { nowLimit: board.list.nowLimit ?? null }, dropWhy });
+				if (judged.moved === 0) break;
+				const write = await listStore.write(list, { roadmap: judged.roadmap, expectedId: judged.expectedId, writer, row: { outcome: "applied", edit: true, applied: judged.moved, changes: judged.changes }, now: now() });
+				if (write.outcome === "applied") {
+					id = write.id;
+					break;
+				}
+				if (attempt === 1) return { outcome: write.outcome === "busy" ? "busy" : "stale", list, results: [] };
+				if (write.outcome === "busy") await wait(250);
+			}
+			let applied = id !== null;
+			const results = judged.results.map((r) => ({ ...r, list }));
+			// Each pin op is the next applied pin result, in order (judgeEdit pushes both together).
+			const pinResults = results.filter((r) => r.pin !== undefined && r.outcome === "applied");
+			for (const [index, op] of judged.pinOps.entries()) {
+				try {
+					if (op.lane === null) await listStore.unpin(list, op.item, { by: byOf(writer), role: writer?.kind ?? "edit", now: now() });
+					else await listStore.pin(list, op.item, op.lane, { by: byOf(writer), role: writer?.kind ?? "edit", now: now() });
+					applied = true;
+				} catch (error) {
+					log("roadmap_list_edit_failed", { list, change: "pin", code: codeOf(error) });
+					if (pinResults[index]) pinResults[index].outcome = "unreadable";
+				}
+			}
+			if (applied) log("roadmap_list_edit_applied", { list, writer: writer?.kind ?? null, moved: judged.moved, pins: judged.pinOps.length });
+			const outcome = applied ? "applied" : results.some((r) => r.outcome === "unreadable") ? "unreadable" : results.every((r) => r.outcome === "unchanged") ? "unchanged" : "refused";
+			return { outcome, list, ...(id !== null && { id }), results };
+		} catch (error) {
+			log("roadmap_list_edit_failed", { list, code: codeOf(error) });
+			return { outcome: "unreadable", list, results: [] };
+		}
+	};
+}
+
+/**
+ * One applier over a project's roadmap and its central lists, for a job and a resident: `apply({ project, moves, writer
+ * })` splits the operations (`editsByList`), applies the project's through `applyRoadmapEdit` and each list's through
+ * `applyListEdit`, and answers `{ outcome, results, parts }`: every operation's result in one list (an operation whose
+ * part answered with no result of its own, such as `limited`, carries that part's outcome), and `parts` each part's
+ * `{ project | list, outcome }`. The outcome is `applied` when any part applied (what applied is never asked again),
+ * else the first part's that is neither `refused` nor `unchanged`, else `refused` where one was, else `unchanged`. A list
+ * part goes to `applyListEdit` only when one is wired; unwired, each of its operations is `refused` (`no-list`).
+ */
+export function makeEditsWithLists({ applyRoadmapEdit, applyListEdit = null }) {
+	const opResult = (op, outcome, extra = {}) => ({ ...(op?.drive !== undefined ? { drive: op.drive } : { item: op?.item, ...(op?.pin !== undefined ? { pin: op.pin } : { lane: op?.lane }) }), ...extra, outcome });
+	return async function apply({ project, moves, writer }) {
+		const { own, lists } = editsByList(moves);
+		const parts = [];
+		if (own.length > 0 || lists.length === 0) {
+			const answer = (await applyRoadmapEdit({ project, moves: own, writer })) ?? { outcome: "unreadable", results: [] };
+			parts.push({ key: { project }, ops: own, answer });
+		}
+		for (const { list, moves: ops } of lists) {
+			const answer = typeof applyListEdit === "function" ? ((await applyListEdit({ list, project, moves: ops, writer })) ?? { outcome: "unreadable", results: [] }) : { outcome: "refused", results: ops.map((op) => opResult(op, "refused", { list, reason: "no-list" })) };
+			parts.push({ key: { list }, ops, answer });
+		}
+		const results = parts.flatMap(({ key, ops, answer }) => (Array.isArray(answer.results) && answer.results.length > 0 ? answer.results : answer.outcome === "unchanged" ? [] : ops.map((op) => opResult(op, answer.outcome, key.list !== undefined ? { list: key.list } : {}))));
+		const outcomes = parts.map((p) => p.answer.outcome);
+		const outcome = outcomes.includes("applied") ? "applied" : (outcomes.find((o) => o !== "refused" && o !== "unchanged") ?? (outcomes.includes("refused") ? "refused" : "unchanged"));
+		const ownAnswer = parts.find((p) => p.key.project !== undefined)?.answer;
+		return { outcome, ...(typeof ownAnswer?.id === "string" && { id: ownAnswer.id }), results, parts: parts.map((p) => ({ ...p.key, outcome: p.answer.outcome })) };
+	};
+}
+
+/**
  * Where a project's roadmap stands, for a job that may move its items (`/job/roadmap-lanes.json`): references, lanes,
  * pins and the limits, never a title, a reason or the goals. `{ version, project, lanes: { now, next, later }, pins,
- * nowLimit, movesPerUpdate, own }`, `own` the prefix `#<n>` stands for.
+ * nowLimit, movesPerUpdate, own, lists? }`, `own` the prefix `#<n>` stands for, and `lists` (only where one names the
+ * project) where each central list of the project stands (roadmap-lists.mjs `listLanesOf`).
  */
-export function roadmapLanesOf({ project, current, pins = {}, settings = {}, own = null, drive = null }) {
+export function roadmapLanesOf({ project, current, pins = {}, settings = {}, own = null, drive = null, lists = null }) {
 	const held = current && !current.corrupt && current.roadmap ? current.roadmap : null;
 	const lane = (name) => (Array.isArray(held?.lanes?.[name]) ? held.lanes[name].filter((r) => typeof r === "string").slice(0, 200) : []);
 	const dropped = Array.isArray(held?.lanes?.notPlanned) ? held.lanes.notPlanned.map((e) => e?.ref).filter((r) => typeof r === "string").slice(0, 200) : [];
-	return { version: 1, project, mode: typeof settings.mode === "string" ? settings.mode : null, lanes: { now: lane("now"), next: lane("next"), later: lane("later"), notPlanned: dropped }, pins: Object.fromEntries(Object.entries(pins ?? {}).slice(0, 200)), nowLimit: Number.isSafeInteger(settings.nowLimit) ? settings.nowLimit : null, movesPerUpdate: Number.isSafeInteger(settings.movesPerUpdate) ? settings.movesPerUpdate : 3, ...(drive !== null && { drive }), own };
+	return { version: 1, project, mode: typeof settings.mode === "string" ? settings.mode : null, lanes: { now: lane("now"), next: lane("next"), later: lane("later"), notPlanned: dropped }, pins: Object.fromEntries(Object.entries(pins ?? {}).slice(0, 200)), nowLimit: Number.isSafeInteger(settings.nowLimit) ? settings.nowLimit : null, movesPerUpdate: Number.isSafeInteger(settings.movesPerUpdate) ? settings.movesPerUpdate : 3, ...(drive !== null && { drive }), own, ...(Array.isArray(lists) && lists.length > 0 && { lists }) };
 }
 
 /** The reference prefix a job's `#<n>` stands for: its repository's (`github:acme/web`), an Azure job's project's. */
@@ -330,8 +474,8 @@ export function makeRoadmapMoves({ since = null } = {}) {
 				open.delete(message.toolCallId);
 				if (message.isError === true || moves.length >= ROADMAP_EDIT_MOVES_MAX || args === null || typeof args !== "object" || Array.isArray(args)) return;
 				if (tool === ROADMAP_DRIVE_TOOL) moves.push({ drive: args.on === true ? "on" : "off" });
-				else if (tool === ROADMAP_PIN_TOOL) moves.push({ item: args.item, pin: args.pinned === true });
-				else moves.push({ item: args.item, lane: args.lane, ...(args.position !== undefined && { position: args.position }), ...(typeof args.why === "string" && { why: args.why }) });
+				else if (tool === ROADMAP_PIN_TOOL) moves.push({ item: args.item, pin: args.pinned === true, ...(args.list !== undefined && { list: args.list }) });
+				else moves.push({ item: args.item, lane: args.lane, ...(args.position !== undefined && { position: args.position }), ...(typeof args.why === "string" && { why: args.why }), ...(args.list !== undefined && { list: args.list }) });
 			} catch {}
 		},
 		reset() {},

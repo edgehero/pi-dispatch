@@ -560,6 +560,25 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: central lists, the backend half
+
+A central list is a roadmap that is no one project's, across up to 10 projects ([central lists](roadmaps.md#central-lists)).
+A person declares, changes and deletes one through the console's `list-add`, `list-edit` and `list-delete`; people and
+operators' agents move and pin its items (`list-move`, `list-pin`, `list-unpin`); jobs and residents of its projects
+edit it through `roadmap_move`'s and `roadmap_pin`'s `list` argument and a resident's `"list"`. The Lists tab, the
+fleet Timeline's list rows and the fleet chat's list tools are not in this release. **Release the worker before the job
+image, or with it; release the console and the worker together** for the actions. The receiver has no change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | New, nothing to move: `roadmap-lists` (every list's id), and per list `roadmap-list:<id>:config` (its declaration), `roadmap-list:<id>` with `:id`, `:pins`, `:log` and `:placed` (its roadmap, in a project roadmap's shapes), `roadmap-list:<id>:edits:<hour>` (two hours) and `roadmap-list-lock:<id>` (10 seconds). None meets a project's key. **Back up `roadmap-lists` and `roadmap-list:*`** ([backup.md](backup.md)): a list is declared by a person and kept nowhere else. Nothing older is reshaped, so no detector is needed. |
+| Projects file | Nothing changes, and no version moves: a list is never in `projects.json`, whose writer rebuilds `{ version, projects }`. A project deleted from it is dropped by each list that names it at the list's next read, with a note. |
+| Roadmap audit file | New rows naming `list` where a project's name `project`: a list's moves, pins and unpins as a project's, and `list-added`, `list-changed`, `list-deleted`, `list-dropped` and `apply-failed` for its declaration. |
+| Console audit log | New actions `list-add`, `list-edit`, `list-delete` (a person's), `list-move`, `list-pin`, `list-unpin` (an operator's agent's too), as `write` rows as every action's. |
+| Job inputs | `PI_ROADMAP_LISTS=1`, beside `PI_ROADMAP_EDIT` and `PI_ROADMAP_BOARD`, where a list names the job's project, and `/job/roadmap-lanes.json` gains `lists`. A job or a resident of a project a list names is offered the roadmap tools even when that project's own roadmap is off or in advise mode. |
+| Mixed versions | **Worker first, or with the job image**: a worker of an earlier release refuses a whole edit holding `list`, and never sets `PI_ROADMAP_LISTS`, so a job image of this release under it offers no `list`; a job image of an earlier release under this worker ignores the flag and refuses a `list` argument, so its jobs edit their project's roadmap as before (a job of a listed project whose own roadmap is off or in advise mode is now offered the roadmap tools, which answer off or advise for its own project and offer no list). A resident's `roadmap.json` holding `"list"` is refused whole by an earlier worker. **The console and the worker together**: a console of an earlier release has no list actions; a console of this release beside an earlier worker declares lists that worker never reads, so its jobs and residents are offered no list. |
+| Triggers file, job data, run records | Nothing changes, and no version moves. |
+
 ### Unreleased: a pool's and a role's other models pick up the slack (#1298)
 
 A random pool's job whose drawn model became limited before its run started draws again among the pool's other models

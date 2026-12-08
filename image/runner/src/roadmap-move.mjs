@@ -18,6 +18,11 @@ import { LAYOUT } from "./layout.mjs";
  * off, the project's moves per update and its Now limit hold, and drive switches on only in drive mode with its shadow
  * record at its bar. Where the roadmap stands is in `/job/roadmap-lanes.json`, written by the worker before the run.
  *
+ * A central list (PI_ROADMAP_LISTS, set by a worker that applies a list's edits, beside the two flags above): where a list
+ * names the job's project, `roadmap_move` and `roadmap_pin` take `list`, that list's id, and the move or pin is then the
+ * list's, judged the same way against the list's own roadmap; the lists stand in the same file, under `lists`. A list has
+ * no drive, so `roadmap_drive` takes none.
+ *
  * Inline extensions like report-progress.mjs. Their names are held the same way: a call to another extension's tool of
  * one of these names is blocked, so its error result never counts.
  */
@@ -35,6 +40,8 @@ export const ROADMAP_MOVE_LANES_PLAIN = Object.freeze(["now", "next", "later"]);
 export const ROADMAP_MOVES_MAX = 10;
 export const ROADMAP_ITEM_MAX = 300;
 export const ROADMAP_WHY_MAX = 140;
+/** A central list's id: the worker's rule (worker/src/roadmap-lists.mjs `ROADMAP_LIST_ID_RE`); a copy, held equal by a test. */
+export const ROADMAP_LIST_ID_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 
 const OURS = `<inline:${ROADMAP_MOVE_FACTORY}>`;
 const TOOLS = [ROADMAP_MOVE_TOOL, ROADMAP_PIN_TOOL, ROADMAP_DRIVE_TOOL];
@@ -56,6 +63,7 @@ const MOVE_DESCRIPTION = [
 	"pinned stays where it is pinned, and the project's limits on moves and on Now hold. An item you put in Now may be started",
 	`by the roadmap's drive when its real starts are on. At most ${ROADMAP_MOVES_MAX} edits in a run, of this tool and the other two.`,
 ].join(" ");
+const LIST_SENTENCE = `\`list\`, a central list's id as that file's \`lists\` names it, makes the edit that list's instead of this project's, judged the same way (its items are its projects' open items); leave it out for this project's roadmap.`;
 const PIN_DESCRIPTION = [
 	"Pin an item of this project's roadmap where it is (pinned: true), so no update moves it, or take its pin off (pinned: false).",
 	`Same item spelling and the same run bound as ${ROADMAP_MOVE_TOOL}; applied when this run completes.`,
@@ -87,12 +95,15 @@ const PLAIN_MOVE_PARAMETERS = {
 	required: ["item", "lane"],
 	additionalProperties: false,
 };
+const LIST_PARAMETER = { type: "string", pattern: ROADMAP_LIST_ID_RE.source, description: "a central list's id, from the lanes file's lists; leave it out for this project's roadmap" };
+const LIST_MOVE_PARAMETERS = { ...MOVE_PARAMETERS, properties: { ...MOVE_PARAMETERS.properties, list: LIST_PARAMETER } };
 const PIN_PARAMETERS = {
 	type: "object",
 	properties: { item: { type: "string", minLength: 1, description: "#<number>, or the item's full reference" }, pinned: { type: "boolean", description: "true to pin it where it is, false to take its pin off" } },
 	required: ["item", "pinned"],
 	additionalProperties: false,
 };
+const LIST_PIN_PARAMETERS = { ...PIN_PARAMETERS, properties: { ...PIN_PARAMETERS.properties, list: LIST_PARAMETER } };
 const DRIVE_PARAMETERS = {
 	type: "object",
 	properties: { on: { type: "boolean", description: "true to switch drive's real starts on, false to switch them off" } },
@@ -104,13 +115,17 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 const REASON_REFUSED = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}]/u;
 const itemError = (item) => (typeof item !== "string" || item.trim() === "" || item.length > ROADMAP_ITEM_MAX || CONTROL.test(item) ? "item must be #<number> or an item's reference" : null);
 
+const listError = (list) => (list !== undefined && (typeof list !== "string" || !ROADMAP_LIST_ID_RE.test(list)) ? "list must be a central list's id, as the lanes file's lists names it" : null);
+
 /**
  * Why a move's arguments are refused, or null when they are one. Pure, so the tests pin every edge. `board` false (no
- * PI_ROADMAP_BOARD) takes Now, Next and Later alone and no `why`, as a worker of before 8 Dec applies.
+ * PI_ROADMAP_BOARD) takes Now, Next and Later alone and no `why`, as a worker of before 8 Dec applies; `lists` (PI_ROADMAP_LISTS)
+ * takes a central list's id as `list`.
  */
-export function moveArgsError(args, { board = true } = {}) {
+export function moveArgsError(args, { board = true, lists = false } = {}) {
 	if (args === null || typeof args !== "object" || Array.isArray(args)) return "the arguments must be an object";
-	for (const key of Object.keys(args)) if (!["item", "lane", "position", ...(board ? ["why"] : [])].includes(key)) return `unknown argument ${JSON.stringify(key)}`;
+	for (const key of Object.keys(args)) if (!["item", "lane", "position", ...(board ? ["why"] : []), ...(board && lists ? ["list"] : [])].includes(key)) return `unknown argument ${JSON.stringify(key)}`;
+	if (listError(args.list)) return listError(args.list);
 	const { item, lane, position, why } = args;
 	if (itemError(item)) return itemError(item);
 	if (!(board ? ROADMAP_MOVE_LANES : ROADMAP_MOVE_LANES_PLAIN).includes(lane)) return board ? "lane must be now, next, later or notPlanned" : "lane must be now, next or later";
@@ -118,11 +133,12 @@ export function moveArgsError(args, { board = true } = {}) {
 	if (why !== undefined && (typeof why !== "string" || why.trim() === "" || why.length > ROADMAP_WHY_MAX || REASON_REFUSED.test(why))) return `why must be one line of up to ${ROADMAP_WHY_MAX} characters`;
 	return null;
 }
-/** Why a pin's arguments are refused, or null. */
-export function pinArgsError(args) {
+/** Why a pin's arguments are refused, or null. `lists` (PI_ROADMAP_LISTS) takes a central list's id as `list`. */
+export function pinArgsError(args, { lists = false } = {}) {
 	if (args === null || typeof args !== "object" || Array.isArray(args)) return "the arguments must be an object";
-	for (const key of Object.keys(args)) if (!["item", "pinned"].includes(key)) return `unknown argument ${JSON.stringify(key)}`;
+	for (const key of Object.keys(args)) if (!["item", "pinned", ...(lists ? ["list"] : [])].includes(key)) return `unknown argument ${JSON.stringify(key)}`;
 	if (itemError(args.item)) return itemError(args.item);
+	if (listError(args.list)) return listError(args.list);
 	return typeof args.pinned === "boolean" ? null : "pinned must be true or false";
 }
 /** Why a drive switch's arguments are refused, or null. */
@@ -134,9 +150,12 @@ export function driveArgsError(args) {
 /**
  * The factory to hand the loader: `roadmap_move`, and with `board` (PI_ROADMAP_BOARD) `roadmap_pin` and `roadmap_drive`
  * too and the notPlanned lane, all sharing the run's bound. Without `board` the runner offers only what a worker of
- * before 8 Dec reads off the transcript and applies, so no call it answers "asked" is dropped unsaid.
+ * before 8 Dec reads off the transcript and applies, so no call it answers "asked" is dropped unsaid. `lists`
+ * (PI_ROADMAP_LISTS, only with `board`) adds `list` to the move and the pin; without it their schemas and words are
+ * byte for byte what they were.
  */
-export function createRoadmapMove({ board = false } = {}) {
+export function createRoadmapMove({ board = false, lists = false } = {}) {
+	const withLists = board && lists === true;
 	let asked = 0;
 	const tools = board ? TOOLS : [ROADMAP_MOVE_TOOL];
 	const tool = (api, name, label, description, parameters, check, said) => registerExact(api, {
@@ -157,10 +176,11 @@ export function createRoadmapMove({ board = false } = {}) {
 		{
 			name: ROADMAP_MOVE_FACTORY,
 			factory: (api) => {
-				const moved = (a) => `${a.item} to ${a.position === undefined ? `the end of ${a.lane}` : `position ${a.position} of ${a.lane}`}`;
+				const onList = (a) => (a.list === undefined ? "" : ` on list ${a.list}`);
+				const moved = (a) => `${a.item} to ${a.position === undefined ? `the end of ${a.lane}` : `position ${a.position} of ${a.lane}`}${onList(a)}`;
 				if (board) {
-					tool(api, ROADMAP_MOVE_TOOL, "move an item of this project's roadmap to now, next, later or notPlanned", MOVE_DESCRIPTION, MOVE_PARAMETERS, (a) => moveArgsError(a, { board: true }), moved);
-					tool(api, ROADMAP_PIN_TOOL, "pin or unpin an item of this project's roadmap", PIN_DESCRIPTION, PIN_PARAMETERS, pinArgsError, (a) => (a.pinned ? `pin ${a.item} where it is` : `take the pin off ${a.item}`));
+					tool(api, ROADMAP_MOVE_TOOL, "move an item of this project's roadmap to now, next, later or notPlanned", withLists ? `${MOVE_DESCRIPTION} ${LIST_SENTENCE}` : MOVE_DESCRIPTION, withLists ? LIST_MOVE_PARAMETERS : MOVE_PARAMETERS, (a) => moveArgsError(a, { board: true, lists: withLists }), moved);
+					tool(api, ROADMAP_PIN_TOOL, "pin or unpin an item of this project's roadmap", withLists ? `${PIN_DESCRIPTION} ${LIST_SENTENCE}` : PIN_DESCRIPTION, withLists ? LIST_PIN_PARAMETERS : PIN_PARAMETERS, (a) => pinArgsError(a, { lists: withLists }), (a) => (a.pinned ? `pin ${a.item} where it is${onList(a)}` : `take the pin off ${a.item}${onList(a)}`));
 					tool(api, ROADMAP_DRIVE_TOOL, "switch the roadmap's drive real starts on or off", DRIVE_DESCRIPTION, DRIVE_PARAMETERS, driveArgsError, (a) => `drive's real starts ${a.on ? "on" : "off"}`);
 				} else tool(api, ROADMAP_MOVE_TOOL, "move an item of this project's roadmap to now, next or later", PLAIN_MOVE_DESCRIPTION, PLAIN_MOVE_PARAMETERS, (a) => moveArgsError(a, { board: false }), moved);
 				// Held at every call, as in report-progress.mjs: a call to another extension's tool of one of these names is
