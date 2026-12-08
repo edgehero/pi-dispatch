@@ -219,6 +219,8 @@ test("issue #789: the whole-workflow bounds hold: its dollars, its steps and its
 	e.paused.add("release-watch");
 	const waited = await e.runtime.resolve({ workflowStep: { dispatcherId: "release-watch", wfId: held, step: 1, attempt: 0 } });
 	assert.equal(waited.deferUntil, e.at() + 5 * 60_000);
+	// Issue #1298: the dispatcher's own pause says so and names the dispatcher, so the step is never recorded as a pause window.
+	assert.deepEqual([waited.why, waited.dispatcher], ["dispatcher-paused", "release-watch"]);
 	assert.equal((await e.store.read("release-watch", held)).phase, "starting", "a queued step waits; its workflow is unchanged");
 	e.paused.delete("release-watch");
 	await controlWorkflow(e.store, { dispatcher, wfId: held, action: "cancel", now: e.at });

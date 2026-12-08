@@ -199,8 +199,10 @@ the worker resolve `PI_PAUSE_WINDOWS_FILE` to the same path** (see [Enable it](#
 
 ## Caveats
 
-- A window edited or removed **while a job is already delayed** doesn't re-time that job — it wakes at its
-  original window-end and the gate re-checks then. (You can also promote delayed jobs manually via the queue.)
+- A window edited or removed **while a job is already delayed** takes effect at once: when the worker reloads the
+  file and its windows changed, it asks every job a pause window held on its queues to come back, and the pause gate
+  judges each again (`pause_windows_released` in the log says how many). A job a window still holds waits again to that
+  window's end. A worker of a release before this one leaves such a job asleep to the old end.
 - `from == to` is rejected on purpose. To pause a scope indefinitely, remove its trigger rather than express a
   24-hour window.
 

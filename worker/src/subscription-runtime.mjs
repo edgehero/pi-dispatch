@@ -145,7 +145,7 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 			if (paid && (!Number.isSafeInteger(job.maxCostMicros) || job.maxCostMicros > row.extraUsageCreditMicros)) return withRoot({ ok: false, managed: true, reason: "auth-credit-cap-required" });
 			const available = await quota.admit(subscriptionIdentity(row), { modelRef: `${ref.provider}/${ref.id}`, attemptId, consumeTrial, windows: row.quotaWindows ?? ["five-hour", "seven-day"], allowExtraUsage: paid, maxCreditMicros: row.extraUsageCreditMicros, requireExtraUsageKnownDisabled: ref.provider === "anthropic" });
 			const needsUsage = ref.provider === "anthropic" && (available.requiresUsage === true || available.status?.fresh === false && available.status?.state !== "exhausted");
-			if (!available.ok && !(consumeTrial === false && needsUsage && available.reason === "subscription-extra-usage" && available.status?.extraUsage?.enabled === null)) return withRoot(available.reason === "subscription-quota" ? { ...available, managed: true, ...(job.auxiliaryModels === undefined ? {} : { auxiliary: !primary }), wait: "subscription-quota", until: available.until ?? now() + 60_000 } : { ...available, managed: true });
+			if (!available.ok && !(consumeTrial === false && needsUsage && available.reason === "subscription-extra-usage" && available.status?.extraUsage?.enabled === null)) return withRoot(available.reason === "subscription-quota" ? { ...available, managed: true, ...(job.auxiliaryModels === undefined ? {} : { auxiliary: !primary }), wait: "subscription-quota", until: available.until ?? now() + 60_000, connection: row.connectionId ?? null } : { ...available, managed: true });
 			// Issue #1008, the deployment quota reserve: AFTER admission, so an exhausted window keeps its own wait and its
 			// reselection rule, and only on Claude, whose windows carry percentages (a ChatGPT reading has none to judge).
 			// A WAIT, never a refusal: the window drops at its reset, and holding a job costs nothing, where refusing it
@@ -154,7 +154,7 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 			if (ref.provider === "anthropic" && quotaReservePercent !== null) {
 				const at = now();
 				const held = quotaReserveBlock(available.status, quotaReservePercent, at);
-				if (held !== null && (await reserveGranted(job)) !== true) return withRoot({ ok: false, managed: true, ...(job.auxiliaryModels === undefined ? {} : { auxiliary: !primary }), wait: "subscription-reserve", until: held.resetAt === null ? at + QUOTA_RESERVE_RECHECK_MS : Math.min(held.resetAt, at + QUOTA_RESERVE_RECHECK_MS), resetAt: held.resetAt, status: available.status });
+				if (held !== null && (await reserveGranted(job)) !== true) return withRoot({ ok: false, managed: true, ...(job.auxiliaryModels === undefined ? {} : { auxiliary: !primary }), wait: "subscription-reserve", until: held.resetAt === null ? at + QUOTA_RESERVE_RECHECK_MS : Math.min(held.resetAt, at + QUOTA_RESERVE_RECHECK_MS), resetAt: held.resetAt, status: available.status, connection: row.connectionId ?? null });
 			}
 			if (!managed.some((entry) => entry.provider === row.provider)) managed.push({ ...row, needsUsage });
 		}

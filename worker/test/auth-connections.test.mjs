@@ -230,7 +230,7 @@ test("known earliest refresh time defers freely without invoking renewal or writ
 	const { service, store } = setup({ async login() { return { ...fresh(), expires: instant + 10_000, earliestRefreshAt: instant + 60_000 }; }, async refresh() { calls++; return fresh(); } });
 	await service.login("chatgpt");
 	const before = structuredClone(store.read("chatgpt"));
-	assert.deepEqual(await service.prepareSnapshot("openai", { deadlineAt: instant + 30 * 60_000 }), { ok: false, reason: "auth-refresh-too-early", wait: "subscription-auth", until: instant + 60_000, unavailable: false });
+	assert.deepEqual(await service.prepareSnapshot("openai", { deadlineAt: instant + 30 * 60_000 }), { ok: false, reason: "auth-refresh-too-early", wait: "subscription-auth", until: instant + 60_000, unavailable: false, connection: "chatgpt" }, "issue #1298: the wait names its connection, which the job's record carries");
 	assert.equal(calls, 0);
 	assert.deepEqual(store.read("chatgpt"), before);
 });

@@ -1076,6 +1076,26 @@ test("each wait deferral records its own reason, until the instant it moved the 
 	}
 });
 
+test("a check that keeps answering what the gate cannot read says how many times in a row (issue #1298)", { skip }, async () => {
+	// The streak is the wait state's own consecutive `faults` count, so a page can tell a check that failed once from one
+	// that keeps failing, which only a person can fix.
+	const redis = withDeferRecords(fakeRedis());
+	const h = tier2({ redis, deps: { checkWait: async () => ({ verdict: "GO" }) } });
+	const j = spyJob(forge([{ profile: "jira" }]), { id: "gh-streak" });
+	const streaks = [];
+	for (let i = 0; i < 3; i++) {
+		await assert.rejects(() => h.processor(j.job, "tok", new AbortController().signal), (e) => e.name === "DelayedError");
+		streaks.push(deferRecordOf(redis, j.job.id).streak);
+	}
+	assert.deepEqual(streaks, [1, 2, 3]);
+	// A check that answered resets the count; the next unclear answer starts at one again.
+	const answered = tier2({ redis, deps: { checkWait: async () => NOT_YET } });
+	await assert.rejects(() => answered.processor(j.job, "tok", new AbortController().signal), (e) => e.name === "DelayedError");
+	assert.equal(Object.hasOwn(deferRecordOf(redis, j.job.id), "streak"), false, "a wait-hold record names no streak");
+	await assert.rejects(() => h.processor(j.job, "tok", new AbortController().signal), (e) => e.name === "DelayedError");
+	assert.equal(deferRecordOf(redis, j.job.id).streak, 1);
+});
+
 test("a throttled check records wait-throttled, on the local lease and on the fleet's", { skip }, async () => {
 	const busy = makeInFlight();
 	busy.tryAcquire("wait-check", 1);

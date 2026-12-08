@@ -86,6 +86,7 @@ test("a committed Claude draw held at prepare waits on the reserve, and keeps wa
 	assert.deepEqual(sub.snapshots, []);
 	const record = deferRecordOf(redis, p.queued.id);
 	assert.deepEqual([record.why, record.bucket, record.until, record.resetAt], ["subscription-reserve", "check", clock.at + QUOTA_RESERVE_RECHECK_MS, NOW + 2 * DAY]);
+	assert.equal(record.connection, "claude-main", "issue #1298: the record names the connection whose reserve holds it");
 	const id = identityForModelSelection(p.queued);
 	assert.deepEqual([(await readModelSelection(redis, id)).phase, (await readModelSelection(redis, id)).ref], ["selected", "anthropic/claude-b"]);
 	// The next pickup finds the fresh reading over the reserve at the committed draw itself, and waits again.
@@ -133,6 +134,8 @@ test("real Valkey: the reserve's wait is recorded as subscription-reserve, from 
 			await assert.rejects(p.run, { name: "DelayedError" }, stage);
 			const record = parseDefer(await redis.hmget(deferKey(p.queued.id), ...DEFER_FIELDS));
 			assert.deepEqual([record.why, record.known, record.bucket, record.until, record.resetAt, record.trigger], ["subscription-reserve", true, "check", clock.at + QUOTA_RESERVE_RECHECK_MS, NOW + 2 * DAY, 0], stage);
+			// Issue #1298: a fixed model's reserve wait, at pickup and at prepare, names its connection in a real Valkey too.
+			assert.equal(record.connection, sub.identity.connectionId, stage);
 			assert.ok((await redis.pttl(deferKey(p.queued.id))) > 0, "the record expires with its wait");
 			assert.deepEqual(sub.snapshots, [], stage);
 		}

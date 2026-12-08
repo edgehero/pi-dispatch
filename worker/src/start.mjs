@@ -148,7 +148,8 @@ import { scrubCredentials } from "./redact.mjs";
 import { makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckWaitSkew, makeDisarmOnce, makeFindSecretBundle } from "./triggers-file.mjs";
 import { makeBundleResolver } from "./secret-bundles.mjs";
 import { WATCH_DEBOUNCE_MS, changedWhileArming, makeWatchCloser, readBeforeArming } from "./watch-closer.mjs";
-import { loadPauseWindows, PAUSE_WINDOWS_VERSION, pauseUntilMs } from "./pause-windows.mjs";
+import { loadPauseWindows, PAUSE_WINDOWS_VERSION, pauseHoldOf, pauseUntilMs } from "./pause-windows.mjs";
+import { PAUSE_RELEASE_AGAIN_MS, releasePausedJobs } from "./pause-release.mjs";
 import { checkProjectRows, danglingProjectRows, dollarCapsFor, dollarRowsWithoutCap, makeInFlight, loadScopedLimits, modelDollarRows, projectDollarCapsFor, SCOPED_LIMITS_VERSION, scopeClaimRows } from "./scoped-limits.mjs";
 import { escapeControls, loadProjects, projectOf, projectsFingerprint } from "./projects.mjs";
 import { envelopeDigest, envelopeInsideJobPaths, loadEnvelopeChecked } from "./envelope.mjs";
@@ -554,9 +555,12 @@ function watchTriggersFile(config, queue, log, ref, registry, tz, fleet, atBoot,
  */
 export function reloadPauseWindows(config, ref, log, { load = loadPauseWindows } = {}) {
 	try {
+		const before = JSON.stringify(ref.current ?? null);
 		ref.current = load(config);
 		ref.newer = false;
 		log("pause_windows_reloaded", { count: ref.current.length });
+		// Issue #1298: whether the windows in effect changed, so the watch can wake the jobs the old ones held.
+		return JSON.stringify(ref.current) !== before;
 	} catch (err) {
 		if (err?.newer === true) {
 			ref.newer = true;
@@ -564,21 +568,25 @@ export function reloadPauseWindows(config, ref, log, { load = loadPauseWindows }
 		} else {
 			log("pause_windows_reload_invalid", { reason: err?.message });
 		}
+		return false;
 	}
 }
 
 /**
  * Watch the DIRECTORY holding the pause-windows file (same atomic-rename robustness as the triggers watch)
  * and hot-swap the in-memory windows in `ref.current` on change (`reloadPauseWindows`). Best-effort; the
- * FSWatcher is unref'd and the returned closer stops the watch with the worker (issue #295).
+ * FSWatcher is unref'd and the returned closer stops the watch with the worker (issue #295). Issue #1298: when the
+ * windows in effect changed, `onChange()` (the worker's `releasePausedJobs`) wakes the jobs a window held.
  */
-function watchPauseWindowsFile(config, ref, log, atBoot, watchFn = watch) {
+function watchPauseWindowsFile(config, ref, log, atBoot, watchFn = watch, onChange = () => {}) {
 	const path = config.pauseWindowsFile;
 	const dir = dirname(path) || ".";
 	const file = basename(path);
 	const handles = { watcher: null, timer: null, closed: false };
 	const closer = makeWatchCloser(handles, log);
-	const reload = () => reloadPauseWindows(config, ref, closer.reloadLog);
+	const reload = () => {
+		if (reloadPauseWindows(config, ref, closer.reloadLog)) onChange();
+	};
 	const readFile = () => readFileSync(path, "utf8");
 	readBeforeArming(handles, readFile, atBoot); // the BOOT LOAD's own bytes; see watch-closer (issue #386)
 	try {
@@ -4171,6 +4179,8 @@ export async function startWorker(
 		// REQ-SCOPED-PAUSE-WINDOWS: the processor defers a job whose folder/repo is inside an active window.
 		// Reads the live-reloaded ref, so an operator edit takes effect on the next job without a restart.
 		pauseUntil: (job, now) => pauseUntilMs(pauseWindows.current, job, now),
+		// Issue #1298: the same judgement with the window that decides it, which the wait's record names.
+		pauseHold: (job, now) => pauseHoldOf(pauseWindows.current, job, now),
 		// Issue #761: while the file on disk was written by a newer pi-dispatch, `pauseUntil` above reads the last good
 		// windows, which may not pause what the file pauses, so every job waits for this host's upgrade instead.
 		pauseWindowsNewer: () => pauseWindows.newer === true,
@@ -4961,7 +4971,15 @@ export async function startWorker(
 		// REQ-SCOPED-PAUSE-WINDOWS live edit: watch the pause-windows file and hot-swap the in-memory windows, so
 		// an operator's add/delete of a pause window takes effect without a worker restart. A bad edit is kept out.
 		if (config.pauseWindowsFile) {
-			extraClosers.push(watchPauseWindowsFile(config, pauseWindows, log, atBoot.pauseWindows, watchFs));
+			// Issue #1298: a changed file wakes the jobs a pause window held on this worker's queues, so an edited or deleted
+			// window lets them go now rather than at the end the old window had.
+			// Twice: at once, and again `PAUSE_RELEASE_AGAIN_MS` later for a pickup that judged the old windows and landed its
+			// deferral after the first read (pause-release.mjs).
+			const releaseHeldByPause = () => {
+				void releasePausedJobs({ queues: [runtimeQueue, cronQueue], redis, log });
+				setTimeout(() => void releasePausedJobs({ queues: [runtimeQueue, cronQueue], redis, log }), PAUSE_RELEASE_AGAIN_MS).unref?.();
+			};
+			extraClosers.push(watchPauseWindowsFile(config, pauseWindows, log, atBoot.pauseWindows, watchFs, releaseHeldByPause));
 		}
 
 		// Issue #499 part B: the two files a project row joins reload as a pair; the deployment cap rides along so a limits

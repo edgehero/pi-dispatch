@@ -182,7 +182,7 @@ export function makeWorkflowRuntime({ store, triggersPath, readFile = nodeFs.rea
 			return { woken };
 		},
 
-		/** Pickup: `{ data }`, `{ result }` or `{ deferUntil }`. */
+		/** Pickup: `{ data }`, `{ result }` or `{ deferUntil }` (with `why: "dispatcher-paused"` and its id for the dispatcher's own pause). */
 		async resolve(data, runId) {
 			const ref = data?.workflowStep;
 			if (ref === null || typeof ref !== "object" || Object.keys(ref).sort().join() !== "attempt,dispatcherId,step,wfId" || !Number.isSafeInteger(ref.attempt) || ref.attempt < 0 || !ID_RE.test(ref.dispatcherId ?? "") || !WF_RE.test(ref.wfId ?? "") || !Number.isSafeInteger(ref.step) || ref.step < 1) return { result: policy("workflow-reference-invalid") };
@@ -207,7 +207,8 @@ export function makeWorkflowRuntime({ store, triggersPath, readFile = nodeFs.rea
 			if ((record.wakes ?? []).filter((t) => now() - t < HOUR).length > L.maxWakesPerHour) return stop("review", "workflow-wakes-bound");
 			const until = pauseUntil({ kind: "local" }, now());
 			if (Number.isFinite(until) && until > now()) return { deferUntil: until };
-			if (await isPaused(ref.dispatcherId)) return { deferUntil: now() + WORKFLOW_PAUSED_RECHECK_MS };
+			// Issue #1298: the dispatcher's own pause says so, with its id, where a pause window above says nothing more.
+			if (await isPaused(ref.dispatcherId)) return { deferUntil: now() + WORKFLOW_PAUSED_RECHECK_MS, why: "dispatcher-paused", dispatcher: ref.dispatcherId };
 			const checkpoint = await store.readCheckpoint(ref.dispatcherId, ref.wfId).catch(() => null);
 			const step = dispatcher.workflow.step;
 			const slash = step.model.indexOf("/");

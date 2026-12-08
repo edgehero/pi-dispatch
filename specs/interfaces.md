@@ -17505,8 +17505,27 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
     attempt     the attempt a retry will be (`retry`)
     attempts    the job's total attempts, `opts.attempts` (`retry`), so a reader need not read `opts`
     resetAt     optional epoch ms: earliest supported availability across blocked alternatives, never the polling deadline
+    scope       optional: the matched scoped-limits row's scope as `hash16` (16 hex), for `scope-repo`, `scope-folder`
+                (a folder row), `scope-project` and a `chained` child held at that same slot; never the scope itself,
+                which for a local row is a host path
+    limit       optional: that row's concurrent ceiling, 1 to 10000
+    window      optional: `pauseWindowDigest` of the pause window that ends last among those holding the job
+                (`pause-window` from the processor's own pause gate)
+    connection  optional: the subscription connection's id (`subscription-quota`, `subscription-reserve`,
+                `subscription-auth`) where one connection's check made the job wait
+    streak      optional: how many wait checks in a row answered what the gate cannot read (`wait-unclear`), 1 to 1000
+    dispatcher  optional: the dispatcher's id (`dispatcher-paused`)
     n           the writer's nonce, 16 hex characters; never returned by a reader
 ```
+
+- **What blocks it (AMENDED 2026-12-08, #1298).** `scope`, `limit`, `window`, `connection`, `streak` and `dispatcher`
+  (`DEFER_BLOCKER_FIELDS`) name the blocker beside the reason, so a console can say what holds the job and link to what
+  changes it. Each is a reference, never an operator's words or a host path, judged by the leaf's rule on the way in and
+  out, and `parseDefer` returns one only where the record holds a valid one, so an older worker's record reads exactly as
+  it did. A reader asks for fields by name in its own `DEFER_FIELDS` order, so an older reader never asks for them. A
+  reader finds the row by hashing its own scoped-limits rows' scopes, and the window by `pauseWindowDigest` over its own
+  `parsePauseWindows` result; a window edited since is a new digest, and the console then says the window that held the
+  job is no longer in the file.
 
 - **Who writes it.** Every gate of `makeProcessor` that puts a job back on the delayed set goes through ONE function,
   `deferTo(job, token, untilMs, why, extra)`: it writes the record, then calls `job.moveToDelayed(untilMs, token)`,
@@ -17525,13 +17544,14 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
 
   | Reason | Bucket | The gate |
   |---|---|---|
-  | `pause-window` | pause | a scoped pause window |
+  | `pause-window` | pause | a scoped pause window, until its end; when the worker reloads a pause windows file whose windows changed, it promotes every job its queues hold under this reason whose record matches its delayed score (the latest due first, at most 5000 a queue, and again five seconds later), so an edited or deleted window lets them go at once (#1298, `releasePausedJobs`) |
+  | `dispatcher-paused` | pause | a workflow dispatcher a person paused (#1298), its own pause and never a pause window; `dispatcher` is its id; asks again every five minutes |
   | `size-never-fits` | slot | a job size that never fits this host, on a fleet's shared queue, which another host may take |
   | `canary` | run | the operator model experiment holds the exclusive admission lease |
   | `host-slot` | slot | this host's job slots across its queues, on a host without a host budget |
   | `scope-folder`, `scope-repo` | slot | a folder's or a repository's concurrent limit, in process or the fleet lease |
   | `schedule-busy` | slot | a cron run on a repository waits for the previous run of its own schedule, in process (issue #834) |
-  | `chained` | run | the same slot, for a job with a `parentJobId`; `holder` is that parent |
+  | `chained` | run | the same slot, or its folder's own hold (#1298: a local child meets its parent's hold on the folder first), for a job with a `parentJobId`; `holder` is that parent |
   | `scope-project` | slot | a project row's concurrent limit |
   | `endpoint` | slot | every slot of a model endpoint; `endpoint` is its id |
   | `private-endpoint` | slot | every slot of a private endpoint the job's trigger grants (issue #918); `endpoint` is its id |
@@ -17547,13 +17567,14 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   | `bundle-profile` | slot | a host that serves the job's secret bundle profile |
   | `private-endpoint-host` | slot | a host that declares a private endpoint the job's trigger grants (issue #918), on a fleet's shared queue; `endpoint` is its id |
   | `recovery-wait` | run | a recovery whose run's attempt still runs; `holder` is that run |
+  | `recovery-retry` | retry | a recovery whose own start failed before anything ran (#1298: a pointer read, a ledger write, a restore that met a lock); asks again without spending its one attempt; `holder` is the run it recovers |
   | `workspace-orphan` | run | a surviving container still holds the local folder |
   | `wait-after` | check | an `after` hold |
   | `wait-hold` | check | a wait check that said not yet, or could not tell |
   | `wait-throttled` | check | the check lease denied, on this host's or the fleet's |
   | `wait-supersede` | check | the supersede probe could not answer; `holder` is the delivery holding the target |
   | `wait-aborted` | check | a wait check a restart or a cancel stopped |
-  | `wait-unclear` | check | a wait check that answered what the gate cannot read |
+  | `wait-unclear` | check | a wait check that answered what the gate cannot read; `streak` is how many did so in a row (#1298) |
   | `deferred-start` | check | a dated request held until its date (issue #1126, `REQ-DEFERRED-START`), or until the trigger's own `after` when that is later |
   | `deferred-start-reread` | check | a dated request whose date came and whose read of its item failed; reads it again at `until` |
   | `podman-restart` | ready | rootful Podman's service, restarting |
@@ -19870,5 +19891,6 @@ is said before a run draws it.
 | 2026-12-08 (#1254, drive merges via a grant) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.roadmapDrive` may sit beside `run.mayMerge` and `run.mergeGrant` (the owner's decision of 8 Dec): a run drive starts is its label trigger's run, and merging is the merge exceptions' alone. **`INT-ROADMAP-DRIVE` AMENDED**: the job carries the drive trigger's `mayMerge` and its policy digest as the receiver's label job does. |
 | 2026-12-07 (#1254, what waits for a person and what was done) | **`INT-ROADMAP-ITEMS` AMENDED**: a done reader per forge reads each repository's items closed in the last 14 days, one bounded page of each list (GitHub one GraphQL query, GitLab and Azure DevOps three requests, Forgejo two), at most 50 kept for the project, the most recently closed, with how each was closed (`ROADMAP_DONE_REASONS`: `completed`, `merged`, `not-planned`, `closed`); a failed done read never makes the open read unread or cut, and done items count against no open bound. **`INT-ROADMAP-CONTRACT` AMENDED**: the update's optional `waitsFor` (whom an item on Now, Next or Later waits for, since a day, why), judged, kept as a forecast is but cleared when the update places the item without one; the snapshot's `waitsFor` (since alone), whose presence says the worker takes the key; an earlier worker refuses an update holding it as `plan-invalid` (`plan`, `unknown-key`). **`INT-ROADMAP-STATE` AMENDED**: a roadmap's `waitsFor`, present only while an item waits (an id unchanged otherwise); the facts' `entered`, `done`, `doneCut` and each repository's `done`; what the console draws of them and who reads what. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: an open question's `item` parks that roadmap item, for an operator alone (`residentQuestionItems`). **UNCHANGED, checked**: `INT-PROJECTS-FILE-CONTRACT` and `PROJECTS_VERSION`, `JOB_DATA_FIELD_VERSIONS`, the triggers file and its versions, `INT-RUN-HISTORY-FILE-CONTRACT` (no new reason or field: a `waitsFor` that breaks a rule is `plan-invalid` with its field and rule), `INT-QUESTION-STATE-CONTRACT` (`publicQuestion` still names no item), the snapshot's 128 KiB bound and `ROADMAP_ITEMS_MAX`. **Code evidence**: worker/src/roadmap-items.mjs -> readRoadmapItems, ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_DONE_REASONS; worker/src/roadmap-items-github.mjs -> githubRoadmapDoneReader, DONE_QUERY; worker/src/roadmap-items-gitlab.mjs -> gitlabRoadmapDoneReader; worker/src/roadmap-items-forgejo.mjs -> forgejoRoadmapDoneReader; worker/src/roadmap-items-azure.mjs -> azureRoadmapDoneReader; worker/src/roadmap-collect.mjs -> roadmapFactsOf, keepRoadmapFacts; worker/src/roadmap-plan.mjs -> parseRoadmapPlan, applyRoadmapPlan, ROADMAP_WAIT_WHO, ROADMAP_WAITS_MAX; worker/src/roadmap-snapshot.mjs -> buildRoadmapSnapshot; admin/src/read-model.mjs -> residentQuestionItems; admin/src/console/roadmap-status.mjs -> itemStatuses, refOfItem, scheduleRoadmap, doneItems; admin/src/console/panels/roadmap.mjs -> roadmapTimelineRows, roadmapDoneRows, projectsTimeline; admin/src/agent-read.mjs -> agentRoadmap. Also: each repository's done items are taken newest first before its bound, which says `doneCut` only for a bound (a done read that fails is its row's `unread`); an Azure batch of pull requests is cut only while all of it closed in the window; the facts gain `enteredHeld`, the entries of items an incomplete read missed; a wait's `since` may not be later than the day after the collect's (`range`); a person's, a job's or a resident's move to Not planned takes the item's wait, and the snapshot's waits are those on Now, Next and Later. |
 | 2026-12-07 (#1286) | **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED** in the `tools` row of the `loaded` table: `LOADED_JOB_TOOLS` names the roadmap's three job tools, `roadmap_move`, `roadmap_pin` and `roadmap_drive` (`image/runner/src/roadmap-move.mjs`), which the job's own factory registers; the worst `full` form is 4,354 characters (was 4,309). **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the worker's copy of the list holds them too, so a record whose `tools.job` names one is kept, not refused (`tools-job`); the worst `loaded` is 21,387 bytes (was 21,342). **`INT-TRIGGERS-FILE-CONTRACT` UNCHANGED, checked**: `run.excludeExtensionTools` already refuses every `LOADED_JOB_TOOLS` name at load, so `roadmap_move` now takes that sentence instead of reaching the job as `exclude-tool-not-loaded`. A job image with these names must not run beside an older worker, which refuses the whole `loaded` record of a run where a roadmap tool was armed, or an older console, which reads records through the worker code its build carries: the worker and the console ship first, or with the job image (`docs/upgrading.md`). The prose at the `withdraw_question` amendment notes the new sizes. |
+| 2026-12-08 (#1298, what blocks a wait) | **`INT-DEFER-REASON-KEY` AMENDED**: the blocker fields `scope`, `limit`, `window`, `connection`, `streak` and `dispatcher` (`DEFER_BLOCKER_FIELDS`), each a reference judged in the leaf and read only where valid; the reasons `dispatcher-paused` and `recovery-retry`; `chained` also from the folder's own hold; a changed pause windows file wakes the jobs held under `pause-window`. |
 | 2026-12-08 (#1285) | **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `RESERVED_PROJECT_IDS` (`timeline`, `lists`), the ids the console's own addresses take. A file naming one still loads; a write that adds one (a project add, a starter's apply) is refused with a sentence naming the tab; doctor warns per such project; its Overview is linked at `/projects/<id>/overview`. |
 | 2026-12-08 (#1274, GitHub, GitLab and Forgejo measured) | **`INT-ROADMAP-ITEMS` AMENDED**: the open and the done reads MEASURED by the real readers against GitLab CE 19.6.2 (Free) and Forgejo 14.0.5 with the jobs' read-only token and against GitHub (github.com) with a user's token (the App token production mints still to be tried); no `GraphQL-Features` header is needed on GitHub; GitLab Free refuses blocking links at creation, and a GitLab task is an item of its own with no parent read; a Forgejo repository with dependencies switched off reads its blocks alone and is not cut, where it read as cut every time. Azure DevOps stays as documented until its lab runs. |

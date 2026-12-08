@@ -1176,12 +1176,15 @@ test("each slot gate records its own reason: the host slot, the folder, the repo
 	const g2 = ghJob("g-2", "acme/web");
 	await assert.rejects(() => repo.processor(g2.job, "tok", new AbortController().signal), (e) => e.name === "DelayedError");
 	assert.deepEqual(reasonOf(repo.redis, g2.job), busyAt("scope-repo"));
+	// Issue #1298: the record names the row by its scope's hash16, never the scope, and its ceiling.
+	assert.deepEqual([deferRecordOf(repo.redis, g2.job.id).scope, deferRecordOf(repo.redis, g2.job.id).limit], [hash16("acme/web"), 1]);
 	repo.releaseNext();
 	await held;
 	const fleetRepo = harness({ redis: withDeferRecords(fakeRedis()), limits: limitsOf([{ scope: "acme/web", concurrent: 1 }]), extra: { scopeLease: nobody } });
 	const g3 = ghJob("g-3", "acme/web");
 	await assert.rejects(() => fleetRepo.processor(g3.job, "tok", new AbortController().signal), (e) => e.name === "DelayedError");
 	assert.deepEqual(reasonOf(fleetRepo.redis, g3.job), busyAt("scope-repo"));
+	assert.deepEqual([deferRecordOf(fleetRepo.redis, g3.job.id).scope, deferRecordOf(fleetRepo.redis, g3.job.id).limit], [hash16("acme/web"), 1], "the fleet miss names the same row");
 
 	// A project's row, in process and across the fleet, with the pickup project named.
 	const project = harness({ redis: withDeferRecords(fakeRedis()), limits: limitsOf2([{ scope: "project:shop", concurrent: 1 }]), extra: { projects: () => SHOP } });
@@ -1190,6 +1193,7 @@ test("each slot gate records its own reason: the host slot, the folder, the repo
 	const p2 = localJob("p-2", "/srv/shop-b");
 	await assert.rejects(() => project.processor(p2.job, "tok", new AbortController().signal), (e) => e.name === "DelayedError");
 	assert.deepEqual(reasonOf(project.redis, p2.job), busyAt("scope-project", { project: "shop" }));
+	assert.deepEqual([deferRecordOf(project.redis, p2.job.id).scope, deferRecordOf(project.redis, p2.job.id).limit], [hash16("project:shop"), 1], "issue #1298: the project row");
 	// A chained child held at its PROJECT's row waits on the project's limit, not on its parent.
 	const pc = spyJob("p-3", { kind: "local", folder: "/srv/shop-b", flow: "tidy", task: "t", parentJobId: "p-1", chainDepth: 1 });
 	await assert.rejects(() => project.processor(pc.job, "tok", new AbortController().signal), (e) => e.name === "DelayedError");
@@ -1200,6 +1204,7 @@ test("each slot gate records its own reason: the host slot, the folder, the repo
 	const p4 = localJob("p-4", "/srv/shop-a");
 	await assert.rejects(() => fleetProject.processor(p4.job, "tok", new AbortController().signal), (e) => e.name === "DelayedError");
 	assert.deepEqual(reasonOf(fleetProject.redis, p4.job), busyAt("scope-project", { project: "shop" }));
+	assert.deepEqual([deferRecordOf(fleetProject.redis, p4.job.id).scope, deferRecordOf(fleetProject.redis, p4.job.id).limit], [hash16("project:shop"), 1]);
 
 	// A model endpoint with every slot taken names the endpoint.
 	const endpointSlots = makeInFlight();
@@ -1209,6 +1214,23 @@ test("each slot gate records its own reason: the host slot, the folder, the repo
 	const e1 = localJob("e-1", "/srv/a");
 	await assert.rejects(() => ep.processor(e1.job, "tok", new AbortController().signal), (e) => e.name === "DelayedError");
 	assert.deepEqual(reasonOf(ep.redis, e1.job), { why: "endpoint", bucket: "slot", until: NOW + mod.ENDPOINT_BUSY_RECHECK_MS, project: null, holder: null, endpoint: "lan-ollama" });
+});
+
+test("a local chained child that meets its parent's hold on the folder waits as chained, naming its parent (issue #1298)", { skip }, async () => {
+	// The folder's own hold (the workspace identity) comes before the limit row's slot, so a child of the run in that
+	// folder meets it first. It was recorded as a busy folder with no holder; it is the chain it is.
+	const h = harness({ redis: withDeferRecords(fakeRedis()), extra: {}, extraDeps: { localWorkspaceIdentity: () => ({ key: "ws:1:2" }) } });
+	const run = h.processor(localJob("l-1", "/srv/site").job, "tok", new AbortController().signal);
+	await h.untilStarted(1);
+	const child = spyJob("l-3", { kind: "local", folder: "/srv/site", flow: "tidy", task: "t", parentJobId: "l-1", chainDepth: 1 });
+	await assert.rejects(() => h.processor(child.job, "tok", new AbortController().signal), (e) => e.name === "DelayedError");
+	assert.deepEqual(reasonOf(h.redis, child.job), busyAt("chained", { holder: "l-1" }));
+	const other = localJob("l-4", "/srv/site");
+	await assert.rejects(() => h.processor(other.job, "tok", new AbortController().signal), (e) => e.name === "DelayedError");
+	assert.deepEqual(reasonOf(h.redis, other.job), busyAt("scope-folder"), "a job that is no child still waits on its busy folder");
+	assert.equal(Object.hasOwn(deferRecordOf(h.redis, other.job.id), "scope"), false, "the folder's own hold names no row: its key is a host path's identity");
+	h.releaseNext();
+	await run;
 });
 
 test("the host slot's and an endpoint's deferral name the project the pickup resolved, beside their own fields", { skip }, async () => {
