@@ -1,7 +1,7 @@
 import { modelsSubscriptionQuota } from "./subscription-auth.mjs";
 /** Models is an operational read. Every write uses the person-only role action and the shared confirm pipeline. */
 import { html } from "../html.mjs";
-import { noChangeText, canAct, changesOffered, waitingFloor } from "./common.mjs";
+import { noChangeText, canAct, changesOffered, timeHtml, waitingFloor } from "./common.mjs";
 import * as ui from "../kit.mjs";
 import { modelShareText } from "@edgehero/pi-dispatch/model-ref";
 import { modelChoiceSentence, providerFailureWords, subscriptionResetSentence } from "../../model-words.mjs";
@@ -112,13 +112,34 @@ function poolCheckForm(pool) {
   const id = `md-pool-${pool.index}`;
   return html`<form class="act md-form md-pool-check" data-action="model-pool-check" autocomplete="off"><fieldset data-config-controls disabled>${hidden("index", pool.index, "int")}${ui.field({ id: `${id}-cap`, label: "Cap per call", control: ui.input({ id: `${id}-cap`, name: "capUsd", value: "", code: true, placeholder: "blank: least" }) })}${ui.btn({ label: `Check row ${pool.number ?? pool.index + 1}`, type: "submit", kind: "paid", icon: "spend" })}</fieldset></form>`;
 }
+/**
+ * Issue #1298, a pool picking up the slack: how many of a pool's candidates are at a limit now (cooling down or out of
+ * dollar-window room), each with when its cooldown ends where one was read, and what that means: the others of the same
+ * billing kind take the work, and a job that drew a limited one before its run started draws again among them; when
+ * every candidate is at a limit, runs wait for the first to free up. Null when none is.
+ */
+function poolSlackLine(pool, m) {
+  const candidates = array(pool.candidates);
+  const limited = candidates.filter((c) => c.state === "cooling-down" || c.state === "window-full");
+  if (limited.length === 0) return null;
+  const untilOf = (ref) => array(m.cooldowns).find((c) => c.ref === ref)?.until ?? null;
+  const named = limited.map((c, i) => html`${i === 0 ? null : ", "}${code(c.ref)} ${c.state === "window-full" ? "dollar window full" : "cooling down"}${c.state === "cooling-down" && untilOf(c.ref) !== null ? html` until ${timeHtml(untilOf(c.ref))}` : null}`);
+  // The others that can take a run: those this page observed no blocker for. Their billing kind is not on this card, so
+  // the line says the rule rather than claiming a move: a job never crosses from a subscription to a key or the reverse.
+  const free = candidates.filter((c) => c.state === "available").length;
+  const then = free === 0
+    ? "No other candidate is free of a blocker: new runs wait for the first to free up."
+    : `${free} other${free === 1 ? " is" : "s are"} free of an observed blocker: a new run draws among them, and a job that drew a limited one before its run started draws again among those of its own billing kind (never from a subscription to a key, or back), or waits.`;
+  return html`<p class="md-note">${`${limited.length} of ${candidates.length} at a limit`} (${named}). ${then}</p>`;
+}
+
 export function modelsPools(view) {
   const m = model(view);
   const pools = array(m.randomPools);
   if (!pools.length) return null;
   const weighted = pools.some(pool => pool.weighted === true);
   const chooses = weighted ? "A new run chooses one eligible candidate: by the share shown beside each candidate of a weighted pool, and with equal probability in a pool without weights. A share is of the whole pool; a candidate that cannot run at pickup leaves that draw, and the others keep their relative shares." : "A new run chooses one eligible candidate with equal probability.";
-  const body = html`<p class="md-foot">${POOLS_WORDS.lead}</p>${pools.map(pool => html`<div class="md-pool"><div class="md-pool__h">${rowLink(pool)}${pool.flow ? html`<span class="muted">flow</span><b>${pool.flow}</b>` : null}<span class="muted">${`· random, ${array(pool.candidates).length} candidate${array(pool.candidates).length === 1 ? "" : "s"}`}</span></div>${acts(view) ? poolCheckForm(pool) : null}${ui.tbl({ caption: `Row ${pool.number ?? pool.index + 1} pool candidates`, heads: ["Candidate", "Check", "How it was checked"], stack: true, rows: array(pool.candidates).map(candidate => ({ mark: ["failed", "attention"].includes(candidate.check?.tone) ? candidate.check.tone : null, cells: [html`${code(candidate.ref)}<small class="md-scope">${pool.weighted === true && Number.isSafeInteger(candidate.share) ? `${modelShareText(candidate.share)} share · ` : null}${BLOCKER_WORDS[candidate.state] ?? "Not known"}</small>`, checkLine(candidate.check), html`<span class="md-how">${candidate.check?.how ?? null}</span>`] })) })}</div>`)}<p class="md-foot">${chooses} This page shows the pool and observed blockers; it never predicts the next model. Credentials, subscription limits, egress, dollar windows and endpoint room are checked at pickup. An unknown limit is not proof of room.</p><p class="md-foot">${POOLS_WORDS.foot}</p>${array(m.recentRandom).map(record => html`<p class="md-note">${runLink(record.jobId)} ${modelChoiceSentence(record)}</p>`)}`;
+  const body = html`<p class="md-foot">${POOLS_WORDS.lead}</p>${pools.map(pool => html`<div class="md-pool"><div class="md-pool__h">${rowLink(pool)}${pool.flow ? html`<span class="muted">flow</span><b>${pool.flow}</b>` : null}<span class="muted">${`· random, ${array(pool.candidates).length} candidate${array(pool.candidates).length === 1 ? "" : "s"}`}</span></div>${poolSlackLine(pool, m)}${acts(view) ? poolCheckForm(pool) : null}${ui.tbl({ caption: `Row ${pool.number ?? pool.index + 1} pool candidates`, heads: ["Candidate", "Check", "How it was checked"], stack: true, rows: array(pool.candidates).map(candidate => ({ mark: ["failed", "attention"].includes(candidate.check?.tone) ? candidate.check.tone : null, cells: [html`${code(candidate.ref)}<small class="md-scope">${pool.weighted === true && Number.isSafeInteger(candidate.share) ? `${modelShareText(candidate.share)} share · ` : null}${BLOCKER_WORDS[candidate.state] ?? "Not known"}</small>`, checkLine(candidate.check), html`<span class="md-how">${candidate.check?.how ?? null}</span>`] })) })}</div>`)}<p class="md-foot">${chooses} This page shows the pool and observed blockers; it never predicts the next model. Credentials, subscription limits, egress, dollar windows and endpoint room are checked at pickup. An unknown limit is not proof of room.</p><p class="md-foot">${POOLS_WORDS.foot}</p>${array(m.recentRandom).map(record => html`<p class="md-note">${runLink(record.jobId)} ${modelChoiceSentence(record)}</p>`)}`;
   return ui.card({ title: "Random model pools", sub: "checked before a run draws them", body });
 }
 function modelStateBadge(row) {

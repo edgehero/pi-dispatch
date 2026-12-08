@@ -404,9 +404,14 @@ test("In line: how many wait, the oldest's age, and the count of each reason, th
   assert.match(out, /<span>Due, not taken<\/span><span class="end"><b>2<\/b><\/span>/);
   assert.match(out, /<span>Unknown reason<\/span><span class="end"><b>1<\/b><\/span>/);
   assert.match(out, /<span>No reason recorded<\/span><span class="end"><b>1<\/b><\/span>/, "a reason recorded is not counted as none");
+  // Issue #1298: a row with jobs says what they mostly wait on and links to its group in Waitlists; one with none does not.
+  assert.match(out, /<span>Due, not taken<\/span><span class="end"><b>2<\/b><\/span><a class="rowpill__act" href="#wl-due">See why<\/a>/);
+  assert.match(out, /<p class="card__sub"><b>Due, not taken<\/b>: 2 due and not taken<\/p>/, "under the rows, what each reason's jobs mostly wait on");
+  assert.match(out, /<p class="card__sub">Waiting longest: <a href="\/run\?id=[^"]+">/, "the longest wait has a name and a reason");
   const one = draw(overviewWaiting, snapshot({ waiting: waitingOf([WAITING[3]]) }));
   assert.match(one, /<b>1<\/b><span>job waiting to start<\/span>/);
   for (const b of WAITING_MAIN_BUCKETS) assert.ok(one.includes(`<span>${DEFER_BUCKET_WORDS[b].short}</span>`), b);
+  assert.equal((one.match(/See why/g) ?? []).length, 1, "only the row with a job links to its group");
   assert.ok(!one.includes(DEFER_BUCKET_WORDS.pause.short), "a reason with no job is not listed beyond the main four");
   assert.match(draw(overviewWaiting, snapshot({ waiting: waitingOf([]) })), /<b>0<\/b><span>nothing is waiting<\/span>/);
   // A floor is said in the label, the big number a count alone; a cut read that found no job is not "nothing is waiting".
@@ -428,7 +433,7 @@ test("In line: how many wait, the oldest's age, and the count of each reason, th
 });
 
 test("In line under a cut read: every number a floor, each reason's count N or more or a dash, never a whole count", () => {
-  const ends = (out) => Object.fromEntries([...out.matchAll(/<li class="rowpill">.*?<span>([^<]+)<\/span><span class="end">(.*?)<\/span><\/li>/g)].map((m) => [m[1], m[2]]));
+  const ends = (out) => Object.fromEntries([...out.matchAll(/<li class="rowpill">.*?<span>([^<]+)<\/span><span class="end">(.*?)<\/span>(?:<a class="rowpill__act"[^>]*>[^<]*<\/a>)?<\/li>/g)].map((m) => [m[1], m[2]]));
   const short = (b) => DEFER_BUCKET_WORDS[b].short;
   // Found jobs, then cut (at the queue bound, or inside a queue: one rule for both).
   for (const extra of [{ truncated: true, queuesCut: 2 }, { truncated: true, queuesCut: 0 }]) {
@@ -440,6 +445,9 @@ test("In line under a cut read: every number a floor, each reason's count N or m
     assert.ok(!Object.values(got).some((e) => /^<b>\d+<\/b>$/.test(e)), "no reason row draws a whole count");
     // The oldest job read has waited 40 minutes; one the read did not reach may have waited longer.
     assert.match(out, /<span class="chip">longest 40m or more<\/span>/);
+    // Issue #1298: the reasons under the rows are floors too, and no job is named the longest.
+    assert.match(out, /<p class="card__sub"><b>Free slot<\/b>: 2 or more waiting for a job slot<\/p>/);
+    assert.ok(!out.includes("Waiting longest:"), "the longest may be a job the read did not reach");
   }
   // Cut before it found any: every row a dash, no chip (no job's age was read), never four whole 0s.
   const none = ends(draw(overviewWaiting, snapshot({ waiting: waitingOf([], { truncated: true, queuesCut: 3 }) })));
@@ -806,7 +814,8 @@ test("Waitlists: every reason's jobs in the worker's order, each with its projec
   assert.deepEqual(titles, DEFER_BUCKETS.map((b) => DEFER_BUCKET_WORDS[b].title));
   // A slot a gone job holds: nothing here frees it, so no button says so; a link to the host, on Fleet until the host
   // page exists, and the sentence that says how the slot frees.
-  assert.match(out, /<span class="ptag">billing<\/span><span class="code">gh-c9e1<\/span><span class="wl__t">build3 has no free job slot\. <span class="code">gh-4a7e<\/span> still holds one of its slots<\/span><a class="btn btn--sm btn--ghost" href="\/fleet">Open Fleet<\/a>/);
+  // Issue #1298: the job's id opens its run, and the row says what a person can do (the slots), beside its own button.
+  assert.match(out, /<span class="ptag">billing<\/span><a href="\/run\?id=gh-c9e1"><span class="code">gh-c9e1<\/span><\/a><span class="wl__t">build3 has no free job slot\. <span class="code">gh-4a7e<\/span> still holds one of its slots\. What you can do: <span class="wl__do"><a class="link" href="\/settings#cf-settings">Change the slots<\/a><\/span><\/span><a class="btn btn--sm btn--ghost" href="\/fleet">Open Fleet<\/a>/);
   assert.ok(!out.includes("Free slot") && !out.includes("btn--danger\" href"), "no write, and no link drawn as one");
   assert.equal(out.split(esc(FREE_SLOT_TEXT)).length, 2, "said once, under the slot group");
   // Chain: the run it waits for. Edit: its trigger, on the configuration page until a trigger page exists.
@@ -823,15 +832,15 @@ test("Waitlists: every reason's jobs in the worker's order, each with its projec
   assert.match(out, /<span class="code">local-aa01<\/span>.*?<form class="act" data-action="cancel-queued" autocomplete="off"><input type="hidden" name="jobId" value="local-aa01"><input type="hidden" name="queue" value="pi-jobs"><button class="btn btn--sm btn--danger" type="submit">Cancel<\/button><\/form>/);
   // An operator reads an unknown reason's token, in the code face, under its own bucket's title.
   assert.ok(out.includes(`Recorded reason: <span class="code">brand-new-why</span>, ${NO_EXPLANATION}`));
-  assert.match(out, /<b>A reason this console does not know<\/b><span class="count">1<\/span><\/p><ul class="wl__l"><li><span class="code">gh-ee05<\/span>/);
+  assert.match(out, /<b>A reason this console does not know<\/b><span class="count">1<\/span><\/p><ul class="wl__l"><li><a href="\/run\?id=gh-ee05"><span class="code">gh-ee05<\/span>/);
   // Past its due with no worker taking it: the reader's sentence, whatever the job recorded. One that never started:
   // Cancel. A scheduler's next run: no Cancel (the queue refuses to remove it), but its cron trigger's Edit, on the
   // configuration page until the trigger page exists.
   // The scheduler's run reads as its trigger and its run time, the raw id in its title.
   const sched = `repeat:nightly-tidy:${at(15, 30)}`;
   const schedId = `<span class="code" title="${sched}">nightly-tidy, <time datetime="2026-10-08T15:30:00.000Z">2026-10-08 15:30 UTC</time> run</span>`;
-  assert.match(out, /<span class="code">gh-ff06<\/span><span class="wl__t">Due since <time datetime="2026-10-08T15:36:08\.000Z">2026-10-08 15:36 UTC<\/time>; no worker has taken it<\/span><form class="act" data-action="cancel-queued"/);
-  assert.ok(out.includes(`${schedId}<span class="wl__t">Due since <time datetime="2026-10-08T15:30:00.000Z">2026-10-08 15:30 UTC</time>; no worker has taken it</span><a class="btn btn--sm btn--ghost" href="/settings">Edit</a></li>`));
+  assert.match(out, /<span class="code">gh-ff06<\/span><\/a><span class="wl__t">Due since <time datetime="2026-10-08T15:36:08\.000Z">2026-10-08 15:36 UTC<\/time>; no worker has taken it\. What you can do: <span class="wl__do"><a class="link" href="\/fleet">Open Fleet<\/a><\/span><\/span><form class="act" data-action="cancel-queued"/);
+  assert.ok(out.includes(`${schedId}</a><span class="wl__t">Due since <time datetime="2026-10-08T15:30:00.000Z">2026-10-08 15:30 UTC</time>; no worker has taken it. What you can do: <span class="wl__do"><a class="link" href="/fleet">Open Fleet</a></span></span><a class="btn btn--sm btn--ghost" href="/settings">Edit</a></li>`));
   assert.ok(!out.includes(`value="${sched}"`), "no Cancel for a scheduler's next run");
   assert.ok(later.includes(schedId) && later.includes('href="/automation/triggers/1">Edit<'), "its trigger by index, once the page exists");
   assert.match(out, /<div class="qrow"><span class="card__sub">Queues<\/span><span class="qp"><b class="code">pi-jobs<\/b>1 waiting, 8 delayed<\/span>/);
@@ -872,13 +881,16 @@ test("Waitlists with its read failed or cut: says so, and never its calm line", 
 
 test("Waitlists for a viewer: the worker's vocabulary, no action, no profile, no slot sentence", () => {
   const out = draw(overviewWaitlists, snapshot(), { role: "viewer" });
-  assert.ok(!out.includes("data-action") && !out.includes("btn--danger") && !out.includes(">Chain<") && !out.includes(">Edit<") && !out.includes(">Open Fleet<"));
+  assert.ok(!out.includes("data-action") && !out.includes("btn--danger") && !out.includes(">Chain<") && !out.includes(">Edit<") && !out.includes("btn--ghost"));
   assert.ok(!out.includes("ci-green") && !out.includes(esc(FREE_SLOT_TEXT)));
   // A reason this console has no words for was recorded: a viewer reads it so, as an operator does, never "No reason
   // was recorded"; a job with no record at all does read that.
-  const unknown = `<span class="code">gh-ee05</span><span class="wl__t">Recorded reason: <span class="code">brand-new-why</span>, ${NO_EXPLANATION}</span>`;
+  const unknown = `<span class="code">gh-ee05</span></a><span class="wl__t">Recorded reason: <span class="code">brand-new-why</span>, ${NO_EXPLANATION}</span>`;
   assert.ok(out.includes(unknown) && draw(overviewWaitlists, snapshot()).includes(unknown));
-  assert.match(out, /<span class="code">gh-dd04<\/span><span class="wl__t">No reason was recorded<\/span>/);
+  assert.match(out, /<span class="code">gh-dd04<\/span><\/a><span class="wl__t">No reason was recorded<\/span>/);
+  // Issue #1298: a viewer, who cannot act, reads where an operator changes it, as links to pages, never a button.
+  assert.match(out, /Where an operator changes it: <span class="wl__do"><a class="link" href="\/settings#cf-pause-windows">Edit the pause windows<\/a><\/span>/);
+  assert.ok(!out.includes("What you can do"), "never told to do what a viewer cannot");
   assert.match(out, /build3 has no free job slot/, "the worker's own sentences are the vocabulary a viewer reads");
 });
 
@@ -895,7 +907,7 @@ test("Waitlists: Cancel only for a job cancel-queued would plan, Edit only where
   const calm = draw(overviewWaitlists, snapshot({ waiting: waitingOf(many) }));
   assert.ok(calm.includes(`<b>${WAITLISTS_CALM}</b>`));
   assert.ok(!draw(overviewWaitlists, snapshot({ waiting: waitingOf([held]) })).includes(WAITLISTS_CALM), "a job held on a check is no calm");
-  assert.ok(calm.includes(`And 2 more waiting for this, not listed: the overview lists the first ${WAITLIST_ROWS_MAX} of each reason.`));
+  assert.ok(calm.includes(`And 2 more waiting for this, not listed: the overview lists the first ${WAITLIST_ROWS_MAX} of each reason; <a class="link" href="/fleet#p-delayed">every one is on Fleet</a>.`), "#748's promise: the rest link to Fleet's Delayed card (#1298)");
   const lost = draw(overviewWaitlists, snapshot({ waiting: { unreachable: true } }));
   assert.ok(lost.includes("The waiting jobs could not be read.") && lost.includes('class="qrow"'));
 });

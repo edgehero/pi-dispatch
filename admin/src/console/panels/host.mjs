@@ -19,6 +19,7 @@ import {
 } from "../../doctor-view.mjs";
 import { VENUE_LABEL, queueErrorsLine } from "../../words.mjs";
 import { html } from "../html.mjs";
+import { partsHtml as waitPartsHtml, waitWhy } from "../wait-words.mjs";
 import { hostResidentsFact } from "./residents.mjs";
 import * as ui from "../kit.mjs";
 import {
@@ -248,7 +249,8 @@ export const hostJobs = card("Jobs on the host", (h, v) => {
       j.why === "host-budget"
         ? html`${ui.badge("idle", "Waits for the budget")}<span class="reason">Host budget (${j.budgetWhy ?? "dimension not recorded"}); asks again about every 9 seconds and keeps its place.</span>`
         // A row whose queue's paused flag was not read (issue #1036) recorded no reason; what is not known is the flag.
-        : j.pausedUnknown === true ? PAUSED_UNKNOWN_TEXT : (j.why ?? "No reason was recorded"),
+        // Issue #1298: the worker's own sentence (wait-words.mjs), never its raw reason token.
+        : waitPartsHtml(waitWhy(j)),
       canAct(v) &&
       j.attemptsMade === 0 &&
       j.stalled === 0 &&

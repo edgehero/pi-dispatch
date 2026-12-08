@@ -260,6 +260,10 @@ export const WAITING_SEEDS = Object.freeze([
   Object.freeze({ id: "gh-d4f0", project: "web", repo: "acme/web", number: 455, host: "mini1", queuedMs: 6 * 60_000, why: "chained", untilMs: 5_000, holder: "gh-b3d7" }),
   Object.freeze({ id: "gh-71b2", project: "api", repo: "acme/api", number: 137, host: "mini1", queuedMs: 21 * 60_000, retryMs: 4 * 60_000 }),
   Object.freeze({ id: "gh-38aa", project: "web", repo: "acme/web", number: 448, host: "mini2", queuedMs: 16 * 60_000, retryMs: 9 * 60_000 }),
+  // Issue #1298: a job whose pool tried every model (one subscription used up, one key cooling down), and one held by its
+  // repository's limit row, named by the row's scope hash, as the worker records them.
+  Object.freeze({ id: "gh-5e10", project: "api", repo: "acme/api", number: 162, host: "mini1", queuedMs: 12 * 60_000, why: "model-cooldown", untilMs: 60_000, record: { strategy: "random", models: [{ ref: "openai/gpt-5.5", blocker: "subscription-quota", freeAt: Date.UTC(2026, 9, 8, 18, 0) }, { ref: "openrouter/anthropic/claude-sonnet-5.5", blocker: "cooldown", freeAt: Date.UTC(2026, 9, 8, 15, 52) }] } }),
+  Object.freeze({ id: "gh-6a21", project: "web", repo: "acme/web", number: 460, host: "mini1", queuedMs: 9 * 60_000, why: "scope-repo", untilMs: 5_000, record: { scope: "github:acme/web", limit: 6 } }),
 ]);
 
 /**
@@ -301,7 +305,9 @@ async function seedWaiting({ url, W, NOW }) {
           throw new Error("seeded: the clone timed out");
         }
         const until = s.untilMs > NOW ? s.untilMs : NOW + s.untilMs;
-        await d.deferTo(job, token, until, s.why, { project: s.project, ...(s.holder ? { holder: s.holder } : {}) });
+        // A limit row is recorded by its scope's hash16, as the worker records it (INT-DEFER-REASON-KEY).
+        const record = s.record?.scope ? { ...s.record, scope: W.fleetLease.hash16(s.record.scope) } : s.record ?? {};
+        await d.deferTo(job, token, until, s.why, { project: s.project, ...(s.holder ? { holder: s.holder } : {}), ...record });
       },
       { connection: W.connection.parseConnection(url) },
     );
@@ -378,6 +384,7 @@ async function renderInChild() {
   const W = {
     connection: await import("../../../worker/src/connection.mjs"),
     queue: await import("../../../worker/src/queue.mjs"),
+    fleetLease: await import("../../../worker/src/fleet-lease.mjs"),
     runHistory: await import("../../../worker/src/run-history.mjs"),
     runMirror: await import("../../../worker/src/run-mirror.mjs"),
     hostRegistry: await import("../../../worker/src/host-registry.mjs"),
