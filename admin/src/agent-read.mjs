@@ -128,6 +128,51 @@ export function agentRoadmap(value) {
   return { current, proposal, pins, last, log, facts, ...(drive && { drive }) };
 }
 
+/**
+ * A central list's declaration as an agent reads it: its id, its projects, its Now limit and the notes of projects that
+ * went, by id and time. Never its name or its goals, a person's own words, as a project's goals never reach an agent
+ * (`agentRoadmapSettings`); `goals: ""` says it has some, as a proposal's goals do. A page drawn from it names the
+ * list by its id.
+ */
+function agentListOf(list) {
+  if (list === null || typeof list !== "object" || Array.isArray(list)) return null;
+  if (list.corrupt) return { corrupt: true };
+  const ids = (l) => (Array.isArray(l) ? l.filter((p) => typeof p === "string" && ID.test(p)).slice(0, 10) : []);
+  const dropped = (Array.isArray(list.dropped) ? list.dropped : []).filter((d) => typeof d?.project === "string" && ID.test(d.project) && time(d.at) !== null).slice(0, 10).map((d) => ({ project: d.project, at: d.at }));
+  return { id: typeof list.id === "string" && ID.test(list.id) ? list.id : null, name: null, projects: ids(list.projects), ...(typeof list.goals === "string" && { goals: "" }), nowLimit: count(list.nowLimit), ...(dropped.length > 0 && { dropped }) };
+}
+
+/** The central lists a page read (`centralLists`): each list's declaration as `agentListOf` keeps it, and its lanes by reference. */
+export function agentLists(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  if (value.unreadable) return { unreadable: AGENT_UNREAD_WORD };
+  return {
+    lists: (Array.isArray(value.lists) ? value.lists : []).slice(0, 50).filter((row) => typeof row?.id === "string" && ID.test(row.id)).map((row) => ({
+      id: row.id,
+      list: agentListOf(row.list),
+      ...("current" in row && { current: row.current && typeof row.current === "object" && row.current.roadmap ? { id: HEX16.test(row.current.id ?? "") ? row.current.id : null, roadmap: agentRoadmapOf(row.current.roadmap) } : null }),
+    })),
+  };
+}
+
+/**
+ * The one list the Lists tab draws whole (`listBoard`, `{ id, read }`), as an agent reads it: the declaration as
+ * `agentListOf` keeps it, the lanes, pins and log by reference as a project's roadmap (`agentRoadmap`), and its open
+ * items' facts with the project each is of. Never the declaration's stored text, which holds its name and goals.
+ */
+export function agentListBoard(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const r = value.read;
+  const id = typeof value.id === "string" && ID.test(value.id) ? value.id : null;
+  if (r === null || typeof r !== "object" || Array.isArray(r)) return { id, read: null };
+  if (r.unreadable) return { id, read: { unreadable: AGENT_UNREAD_WORD } };
+  if (r.corrupt) return { id, read: { corrupt: r.corrupt === "list" ? "list" : "roadmap" } };
+  if (r.list === null || r.list === undefined) return { id, read: { list: null } };
+  const base = agentRoadmap({ current: r.current ?? null, proposal: null, pins: r.pins ?? {}, last: null, log: r.log ?? [], facts: null });
+  const items = (Array.isArray(r.facts?.items) ? r.facts.items : []).slice(0, 500).filter((i) => ref(i?.ref) && typeof i.project === "string" && ID.test(i.project)).map((i) => ({ ref: i.ref, project: i.project, kind: i.kind === "pr" ? "pr" : "issue", draft: i.draft === true, blockedBy: refs(i.blockedBy), blocks: refs(i.blocks), closes: refs(i.closes) }));
+  return { id, read: { list: agentListOf(r.list), current: base.current, pins: base.pins, log: base.log, facts: { cut: false, repos: [], items } } };
+}
+
 /** Issue #1254: a project's roadmap settings as an agent reads them: the mode and the limits, never the goals. */
 export function agentRoadmapSettings(r) {
   if (r === null || typeof r !== "object" || Array.isArray(r)) return undefined;
@@ -147,6 +192,10 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (key === "pins") return agentPins(value);
   // Issue #1254: a Roadmap tab's read (`current`, `proposal`, `pins`, ...) and a project's roadmap settings (`mode`).
   if (key === "roadmap" && value !== null && typeof value === "object" && !Array.isArray(value)) return "mode" in value ? agentRoadmapSettings(value) : agentRoadmap(value);
+  // Central lists (the Lists tab, the fleet's Timeline): ids, projects, limits and lanes by reference, never a list's
+  // name or goals (`agentLists`, `agentListBoard`).
+  if (key === "centralLists") return agentLists(value);
+  if (key === "listBoard") return agentListBoard(value);
   // Issue #1136: the residents, rebuilt by name from ids, times, counts and closed words (`agentResidents`), never by the
   // rules below: a resident's purpose, entry, folder and exchange paths, egress hosts and credential names reach no agent.
   if (key === "residents") return value !== null && typeof value === "object" && !Array.isArray(value) ? agentResidents(value) : undefined;

@@ -13,6 +13,8 @@ Cards:
 - RoadmapElsewhere: Overview's Now per project, and the fleet chat reading and changing a roadmap.
 - RoadmapPhone: a roadmap at 390px.
 - RoadmapStates: every state a roadmap can be in.
+- RoadmapLists: the central lists (Projects > Lists): a roadmap across projects, its lanes, the note of a project that
+  left it, what it says and what changed.
 
 The split follows the portfolio manager (docs/portfolio-manager.md): the judgement is the flow's; pi-dispatch supplies
 the facts and enforces the bounds. Issue titles are forge text: operators read them, escaped; viewers see refs."""
@@ -429,13 +431,15 @@ def d(s):
     return dt.date(2027 if mon == "Jan" else 2026, {"Nov": 11, "Dec": 12, "Jan": 1}[mon], int(day))
 
 
-def R(ref, title, kind, s=None, e=None, deps=(), note="", crit=False, stall=None, flow_deps=()):
+def R(ref, title, kind, s=None, e=None, deps=(), note="", crit=False, stall=None, flow_deps=(), key=None):
+    """`key` names the row where one item is drawn twice (its project's row and a central list's); deps name keys."""
     return dict(ref=ref, title=title, kind=kind, s=d(s) if s else None, e=d(e) if e else None, deps=list(deps),
-                flow_deps=list(flow_deps), note=note, crit=crit, stall=d(stall) if stall else None)
+                flow_deps=list(flow_deps), note=note, crit=crit, stall=d(stall) if stall else None, key=key or ref)
 
 
-def G(name):
-    return dict(group=name)
+def G(name, kind=None):
+    """A group's header row; `kind` is a word drawn beside its name ("list" for a central list's)."""
+    return dict(group=name, kind=kind)
 
 
 def short(t, n):
@@ -450,7 +454,7 @@ def gantt(rows, gid, caption, label_w=270, day_w=16, row_h=30, grp_h=28, head_h=
         if "group" in r:
             r["_y"] = y; y += grp_h
         else:
-            r["_y"] = y; ys[r["ref"]] = r; y += row_h
+            r["_y"] = y; ys[r["key"]] = r; y += row_h
     H = y + 8
 
     def x(day):
@@ -467,8 +471,10 @@ def gantt(rows, gid, caption, label_w=270, day_w=16, row_h=30, grp_h=28, head_h=
     # bands and grid
     for r in rows:
         if "group" in r:
-            out.append(f'<rect class="gt-band" x="0" y="{r["_y"]}" width="{W}" height="{grp_h}"/>'
-                       f'<text class="gt-grp" x="10" y="{r["_y"] + 18}">{E(r["group"])}</text>')
+            kind = r.get("kind")
+            out.append(f'<rect class="gt-band{" gt-band--list" if kind else ""}" x="0" y="{r["_y"]}" width="{W}" height="{grp_h}"/>'
+                       f'<text class="gt-grp" x="10" y="{r["_y"] + 18}">{E(r["group"])}</text>'
+                       + (f'<text class="gt-kind" x="{10 + 7.4 * len(r["group"]) + 10:.0f}" y="{r["_y"] + 18}">{E(kind)}</text>' if kind else ""))
     for w in range(WEEKS + 1):
         xx = label_w + w * 7 * day_w
         out.append(f'<line class="gt-grid" x1="{xx}" y1="{head_h - 6}" x2="{xx}" y2="{H}"/>')
@@ -586,6 +592,12 @@ FLEET_ROWS = [
     G("docs"),
     R("docs#88", "Move the changelog", "parked", "4 Dec", None, note="parked: thin context, waits for you", stall="8 Dec"),
     R("docs#90", "Export guide", "plan", "8 Dec", "10 Dec"),
+    # A central list: its items in the list's order, each drawn as its project's bar, the arrows between them.
+    G("Launch", "list"),
+    R("api#163", "Retry exports on HTTP 429", "plan", "8 Dec", "11 Dec", note="api, Now on the list", key="L:api#163"),
+    R("web#520", "Date format for exports", "now", "5 Dec", "9 Dec", note="web, Now on the list", key="L:web#520"),
+    R("billing#270", "Exports page for the launch", "plan", "21 Dec", "8 Jan", deps=["L:api#163"], note="billing, Next on the list", key="L:billing#270"),
+    R("web#441", "Empty states for exports", "plan", "14 Dec", "21 Dec", note="web, Next on the list", key="L:web#441"),
     G("Done (14 days)"),
     R("api#157", "Bump the SDK pin", "fin", "2 Dec", "5 Dec", note="\u2713 merged 5 Dec"),
     R("web#512", "Fix the date picker", "fin", "30 Nov", "4 Dec", note="\u2713 done 4 Dec"),
@@ -654,7 +666,109 @@ def timeline_page():
                  sub="4 projects, updated 06:12 UTC", id_="p-timeline-chart")
     inner = (board + f'<div class="gt-row3">{parked_fleet_card("p-timeline-parked")}{blocked_fleet_card("p-timeline-blocked")}{path_card("p-timeline-path")}</div>')
     return shell_next("Projects", inner, "Projects", sub="What every project works on, what waits on what, and what is stuck", parked=3,
-                      tabs_html=section_tabs("Projects views", ["Projects", "Timeline"], "Timeline").replace('class="tabs section-tabs"', 'class="tabs section-tabs rm-tabs"'))
+                      tabs_html=section_tabs("Projects views", ["Projects", "Timeline", "Lists"], "Timeline").replace('class="tabs section-tabs"', 'class="tabs section-tabs rm-tabs"'))
+
+
+# ---------------------------------------------------------------- RoadmapLists (central lists)
+# Each declared list: name, id, projects, its Now limit, and a project that left it.
+LISTS = [
+    ("Launch", "launch", ["web", "api", "billing"], "Now limit 4", "docs left"),
+    ("Security fixes", "security", ["api", "web"], "no Now limit", ""),
+]
+# Launch's lanes: project, short ref, chips (tone, glyph, words). A list's items are its projects' facts: references,
+# kinds, links; never a title (the store keeps no issue text).
+L_NOW = [("web", "web#520", []), ("api", "api#163", [("idle", "flag", "pinned by you")])]
+L_NEXT = [("billing", "billing#270", [("attention", "chain", "blocked by api#163")]), ("api", "api#147", []),
+          ("web", "web#441", [("", "", "pull request")])]
+L_LATER = [("web", "web#433", [])]
+L_NOT_ON = [("api", "api#121"), ("billing", "billing#261"), ("web", "web#415")]
+L_GOALS = "Billing launch on 15 Jan: exports, the checkout tests and usage metering first."
+L_CHANGES = [
+    ("2026-12-06 09:14 UTC", "alice", "api#163 Next to Now"),
+    ("2026-12-05 17:02 UTC", "a job, run <a class=\"link code\" href=\"#\">gh-5d1a</a>", "web#441 Later to Next"),
+    ("2026-12-05 11:30 UTC", "alice", "3 items moved: billing#270, api#147 and web#433 into the list's lanes"),
+]
+
+
+def l_chip(tone, glyph, words):
+    return f'<span class="chip{(" tone-" + tone) if tone else ""}">{ic(glyph) if glyph else ""}{words}</span>'
+
+
+def l_item(project, ref, chips, move=True):
+    m = f'<span class="ls-move">{sm("chev")}Move</span>' if move else ""
+    return f'<li class="ls-item">{tag(project)}{code(ref)}{"".join(l_chip(*c) for c in chips)}{m}</li>'
+
+
+def l_lane(name, items, sub, tone, id_):
+    body = f'<ol class="ls-items">{"".join(l_item(*i) for i in items)}</ol>' if items else '<p class="muted">Empty.</p>'
+    return f'<section class="rm-lane rm-lane--{tone}" aria-labelledby="{id_}"><p class="rm-lane__h"><b id="{id_}">{name}</b><span>{sub}</span></p>{body}</section>'
+
+
+def lists_index_card(id_="p-lists"):
+    rows = "".join(f'<li class="ls-row{" ls-row--on" if i == 0 else ""}"><a class="link ls-name" href="#"{" aria-current=" + chr(34) + "page" + chr(34) if i == 0 else ""}>{n}</a>{code(lid)}'
+                   f'<span class="ls-tags">{"".join(tag(p) for p in ps)}</span><span class="muted">{lim}</span>{l_chip("attention", "", dropped) if dropped else ""}</li>'
+                   for i, (n, lid, ps, lim, dropped) in enumerate(LISTS))
+    add = (f'<details class="rq-acc rm-np"><summary>{sm("chev")}<span class="rq-acc__t">Add a list</span>'
+           f'<span class="rq-acc__m">an id, a name and up to 10 projects</span></summary><div class="rq-acc__b"></div></details>')
+    return card("Lists", f'<ul class="ls-rows">{rows}</ul>{add}', sub="2 lists", id_=id_)
+
+
+def list_lanes_card(id_="p-list-lanes"):
+    dropped = banner("attention", "info", "docs left on 2026-12-05", "projects.json no longer names docs, so its items are no longer this list&#39;s. The note stays until the list is next changed.", small=True)
+    lanes = (l_lane("Now", L_NOW, "2 of 4", "now", "ls-l-now") + l_lane("Next", L_NEXT, "3, in order", "next", "ls-l-next")
+             + l_lane("Later", L_LATER, "1", "later", "ls-l-later"))
+    np_ = (f'<details class="rq-acc rm-np"><summary>{sm("chev")}<span class="rq-acc__t">Not planned <b class="rq-cnt">0</b></span></summary>'
+           f'<div class="rq-acc__b"><p class="muted">Empty.</p></div></details>')
+    not_on = (f'<details class="rq-acc rm-np" open><summary>{sm("chev")}<span class="rq-acc__t">Not on the list <b class="rq-cnt">3</b></span>'
+              f'<span class="rq-acc__m">open items of its projects that no lane holds</span></summary><div class="rq-acc__b"><ol class="ls-items">'
+              + "".join(f'<li class="ls-item">{tag(p)}{code(r)}<span class="ls-adds">{btn("Add to Now", "ghost")}{btn("Add to Next", "ghost")}{btn("Add to Later", "ghost")}</span></li>' for p, r in L_NOT_ON)
+              + "</ol></div></details>")
+    note = '<p class="rq-note">A list&#39;s lanes are its own: no project&#39;s roadmap changes, and a list&#39;s Now starts nothing (drive starts from a project&#39;s Now). Drag an item to a lane or a place, or use its Move menu: each move applies at once, with an Undo.</p>'
+    moved = f'<p class="ls-moved">{l_chip("ok", "done", "moved")}<span>Moved api#163 to Now, 2 of 2.</span>{btn("Undo", "ghost")}</p>'
+    return card("Launch", f'{dropped}{moved}<div class="rm-lanes">{lanes}</div>{np_}{not_on}{note}', sub="web, api and billing, changed 2026-12-06 09:14 UTC", id_=id_)
+
+
+def list_about_card(id_="p-list-about"):
+    body = facts([("Id", code("launch")), ("Projects", "".join(tag(p) for p in ["web", "api", "billing"])), ("Now limit", "4"),
+                  ("Goals", f'<span class="rq-text">{L_GOALS}</span>')], 1)
+    edit = (f'<details class="rq-acc rm-np"><summary>{sm("chev")}<span class="rq-acc__t">Change the list</span>'
+            f'<span class="rq-acc__m">its name, projects, goals and Now limit</span></summary><div class="rq-acc__b"></div></details>')
+    return card("About this list", f'{body}{edit}<div class="rq-act rq-gap">{btn("Delete the list", "danger", "trash")}</div>'
+                '<p class="rq-note">Deleting it takes its lanes, pins and log with it; the roadmap&#39;s audit file keeps what it was. No project&#39;s roadmap changes.</p>', id_=id_)
+
+
+def list_changes_card(id_="p-list-changes"):
+    rows = "".join(f'<li class="ls-log"><span class="muted">{at}</span> {who}: {what}</li>' for at, who, what in L_CHANGES)
+    return card("What changed", f'<ol class="ls-logs">{rows}</ol>', sub="the newest 3", id_=id_)
+
+
+def lists_page():
+    tabs = section_tabs("Projects views", ["Projects", "Timeline", "Lists"], "Lists").replace('class="tabs section-tabs"', 'class="tabs section-tabs rm-tabs"')
+    empty = state("No list yet", "idle", "folder", '<p class="rq-note">A list is a roadmap across projects, such as Launch across web, api and billing. Declare one under Add a list: an id, a name and up to 10 projects.</p>', "p-lists-empty")
+    viewer = state("As a viewer", "idle", "eye", '<p class="rq-note">Each list&#39;s projects, lanes, pins and references. Its goals are shown to operators, and nothing moves: no Move menu, no drag and no form.</p>', "p-lists-viewer")
+    inner = (tabs + lists_index_card() + list_lanes_card()
+             + f'<div class="gt-row3 ls-row2">{list_about_card()}{list_changes_card()}</div>'
+             + f'<div class="gt-row3 ls-row2">{empty}{viewer}</div>')
+    return shell_next("Projects", inner, "Lists", sub="Roadmaps across projects, each kept by hand, by agents and by its projects&#39; jobs", parked=2)
+
+
+LS_CSS = """
+.ls-rows { display: grid; gap: 6px; margin-bottom: 10px; }
+.ls-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 13px; }
+.ls-row--on { box-shadow: inset 3px 0 0 var(--running); }
+.ls-name { font-weight: 650; }
+.ls-name[aria-current="page"] { color: var(--ink); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.ls-tags { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.ls-items { display: grid; gap: 8px; }
+.ls-item { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 10px; border-radius: var(--radius-md); background: var(--surface); border: 1px solid var(--line); font-size: 13px; }
+.ls-move { display: inline-flex; align-items: center; gap: 3px; margin-left: auto; color: var(--ink-muted); font-size: 12.5px; font-weight: 600; }
+.ls-adds { display: inline-flex; gap: 4px; flex-wrap: wrap; margin-left: auto; }
+.ls-moved { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-md); font-size: 13px; }
+.ls-logs { display: grid; gap: 6px; font-size: 13px; }
+.ls-log { overflow-wrap: anywhere; }
+.ls-row2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .ls-row2 { grid-template-columns: minmax(0, 1fr); } }
+"""
 
 
 GT_CSS = """
@@ -662,6 +776,8 @@ GT_CSS = """
 .gt-wrap:focus-visible { outline: 2px solid var(--focus, var(--running)); outline-offset: 2px; }
 .gt { display: block; font-size: 12px; }
 .gt-band { fill: var(--surface-2); }
+.gt-band--list { fill: var(--running-tint); }
+.gt-kind { fill: var(--ink-muted); font-size: 11px; font-weight: 600; }
 .gt-grp { fill: var(--ink); font-size: 12.5px; font-weight: 700; }
 .gt-grid { stroke: var(--line); stroke-width: 1; }
 .gt-wk { fill: var(--ink-muted); font-size: 11.5px; font-weight: 600; }
@@ -836,6 +952,8 @@ BUILT_R3 = "**Built:** #1254 built the Roadmap tab: the lanes, pins, what waits 
 # Roadmaps outside their page (#1254, its last part): Now on Home and Projects, and the fleet chat's roadmap tools.
 BUILT_R6 = "**Built:** #1254 built Now per project on Home and Projects, and the fleet chat's roadmap tools: it reads a roadmap and moves, pins and applies as a person does."
 BUILT_TIMELINE = "**Built:** #1254 built every project's roadmap on one timeline: each project's items as bars in its row, what depends on what as arrows across projects, and what holds each item (parked, held, being worked); the owner's question of 7 Dec, what waits for a person and Done (14 days). The parked and blocked lists and a goal's path come with its later parts."
+# The central lists' console half (after #1332, their backend): the Lists tab and the fleet Timeline's list rows.
+BUILT_LISTS = "**Built:** the central lists' console half (after #1332, their backend) built the Lists tab: every list, the chosen one's board with its Move menu, drag and Undo, Not on the list, a project that left it, what it says and what changed; and a list's header row on the fleet's Timeline. The fleet chat's list tools come with another change."
 BUILT_R4 = "**Built:** #1254 built the Timeline view of the Roadmap tab: every item of Now, Next and Later as a bar (its forecast, or an estimate in the roadmap's order), what it depends on as an arrow, and what holds it (parked, held, being worked). The owner's question of 7 Dec built what waits for a person (a resident's question about an item, the flow's `waitsFor`) and Done (14 days). The stuck list and the path to a goal date come with its later parts."
 
 README = {
@@ -898,6 +1016,7 @@ README = {
 **How a person uses it.**
 - **Every roadmap**: each project as a swimlane with its Now and Next items, dependencies across projects as arrows, the goal dates as diamonds. The project filter and **Only what is blocked or parked** narrow it.
 - **Done (14 days)**, at the bottom: every project's items closed in the last 14 days, as finished bars in the ok tone (#1289), with a check, or a cross for one closed as not planned, dotted and uncoloured.
+- **Central lists** (RoadmapLists): each list a header row of its own under the projects, marked as a list, its items of Now, Next and Later drawn as their projects' bars in the list's order, each saying its project and its lane on the list, with the arrows between them. A table under the chart names each list's items; one with no bar (not on its project's Now, Next or Later) says so.
 - **Parked across the fleet**: every parked item, what it waits for, what it holds up and whether it is on a goal's path, most impact first, with Decide.
 - **Blocked**: every item stuck behind a parked or failed one, and for how long.
 - **Path to the billing launch**: the chain across projects to a goal date, and its slack.
@@ -911,6 +1030,33 @@ README = {
 **Why it works this way.** A parked request in one project can stall a goal in another; only a fleet view shows that chain. What a parked item holds up is computed from dependency links, so the most consequential decision is first.
 
 **Fixture note.** Every project's items, dates and links are sample data.
+""",
+"RoadmapLists": f"""The central lists, Projects > Lists (`/projects/lists`): a roadmap that is no one project's, such as Launch across web, api and billing.
+
+{BUILT_LISTS}
+
+**How a person uses it.**
+- **Lists**: every declared list with its name, its id, its projects and its Now limit, and a note where a project left it. Choosing one draws it whole below; the address names it (`?id=launch`), else the first. **Add a list** previews and confirms a new one: an id, a name, up to 10 projects projects.json names, and its goals and Now limit if wanted.
+- **The lanes**: Now, Next, Later and, folded, Not planned, as a project's Roadmap tab draws its own, each item by its project and its short reference, with its marks (a pull request, pinned by you, blocked on the forge). No title: a list's items are its projects' facts, which hold no issue text.
+- **Moving**: drag an item to another lane or to a place in its own, or use its Move menu (the way on a phone, where there is no drag). Each move applies at once, with a line above the lanes that says it and its Undo; a move past the Now limit shows its preview first. Pin and Unpin preview and confirm.
+- **Not on the list**: the open items of its projects that no lane holds, each with Add to Now, Next or Later. A new list starts empty, so its items come from here.
+- **A project that left**: when projects.json no longer names one of its projects, the list leaves it out and says so until the list is next changed.
+- **About this list**: its id, projects, Now limit and goals. **Change the list** previews and confirms a new name, projects, goals or limit; **Delete the list** takes its lanes, pins and log with it.
+- **What changed**: the list's own log, newest first: who moved what.
+- **No list yet** says what a list is and how to declare one. **As a viewer**, the same lanes and none of the controls.
+
+**Panels.** `p-lists`, `p-list-lanes`, `p-list-about`, `p-list-changes`, `p-lists-empty`, `p-lists-viewer`.
+
+**The server provides.** Every declared list from Valkey, with any project projects.json no longer names left out and noted; the chosen list's lanes, pins, log and its projects' open items from their last reads. The page's read writes nothing: the note is stored by the list's next confirm.
+
+**Who sees what.** Operators read the goals and change everything here, on a console that takes changes. Viewers read names, projects, lanes, pins and references; the goals are shown to operators. An agent's token reads ids, projects, limits and lanes by reference, never a list's name or goals.
+
+**Why it works this way.**
+- A list is declared in Valkey, never in projects.json, whose writer would wipe a key it does not know.
+- The board is a project's board: the same moves, the same rules (open items only, pins hold, the Now limit) and the same Undo, so a list asks for nothing new.
+- A list's Now starts nothing: drive stays per project, so an item is started only from its project's Now.
+
+**Fixture note.** web, api, billing and docs come from the fixture. The lists, their items, goals and every time are sample data.
 """,
 "RoadmapUpdate": f"""One roadmap update's run page (#1254): what the flow read, its plan change by change, the judge's checks, and the outcome.
 
@@ -1010,11 +1156,12 @@ CARDS = [
     ("RoadmapElsewhere", "Overview", 1500, 1440, "Now per project on Home, and the fleet chat reading and changing a roadmap", "Roadmaps elsewhere", elsewhere_page),
     ("RoadmapPhone", "Phone", 2200, 390, "A roadmap on a phone: what waits for you, Now in full, Next and Later folded", "Project api, roadmap on a phone", phone_page),
     ("RoadmapStates", "Configuration", 1300, 1440, "Every state a roadmap can be in", "Roadmap states", states_page),
+    ("RoadmapLists", "Projects", 1700, 1440, "The central lists: a roadmap across projects, its lanes, a project that left it, what it says and what changed", "Projects, lists", lists_page),
 ]
 
 if __name__ == "__main__":
     for name, group, h, w, subtitle, title, page in CARDS:
-        style = CSS + GT_CSS + (FC_CSS if name == "RoadmapElsewhere" else "")
+        style = CSS + GT_CSS + (FC_CSS if name == "RoadmapElsewhere" else "") + (LS_CSS if name == "RoadmapLists" else "")
         write(name, card_marker(group, h, w, subtitle), title, page(), style)
         readme(name, README[name])
     print("roadmap cards written")

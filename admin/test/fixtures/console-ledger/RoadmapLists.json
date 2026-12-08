@@ -1,0 +1,235 @@
+{
+  "card": "RoadmapLists",
+  "pr": 1332,
+  "words": "b60adab2b802acef58d306d51c35bbb0ab0f65fff108c94ee75526e1c8279487",
+  "elements": [
+    {
+      "el": "p-lists",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/lists.mjs#listsIndex",
+      "golden": [
+        "projects-lists.operator",
+        "projects-lists.viewer"
+      ],
+      "shows": [
+        "Lists",
+        "Security fixes"
+      ]
+    },
+    {
+      "el": "p-list-lanes",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/lists.mjs#listLanes",
+      "golden": [
+        "projects-lists.operator",
+        "projects-lists.viewer",
+        "panels/lists-board.operator"
+      ],
+      "shows": [
+        "Not planned",
+        "Now"
+      ]
+    },
+    {
+      "el": "p-list-about",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/lists.mjs#listAbout",
+      "golden": [
+        "projects-lists.operator",
+        "projects-lists.viewer"
+      ],
+      "shows": "About this list"
+    },
+    {
+      "el": "p-list-changes",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/lists.mjs#listChanges",
+      "golden": [
+        "projects-lists.operator",
+        "projects-lists.viewer"
+      ],
+      "shows": "What changed"
+    },
+    {
+      "el": "p-lists-empty",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-lists",
+      "source": "admin/src/console/panels/lists.mjs#listsIndex",
+      "holds": "LISTS_EMPTY_WORDS",
+      "golden": [
+        "panels/lists-none.operator",
+        "panels/lists-none.viewer"
+      ],
+      "shows": "No list yet",
+      "reason": "the card draws the empty state as a cell of its own; the console draws it in the Lists card, in words for who reads it"
+    },
+    {
+      "el": "p-lists-viewer",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-lists-state",
+      "source": "admin/src/console/panels/lists.mjs#listsState",
+      "golden": [
+        "projects-lists.viewer",
+        "panels/lists-board.viewer"
+      ],
+      "shows": "As a viewer",
+      "reason": "the card's viewer cell is the page's state banner, over the same lanes with no control"
+    },
+    {
+      "el": "Lists: every declared list with its name, its id, its projects and its Now limit",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-lists",
+      "source": "admin/src/console/panels/lists.mjs#listsIndex",
+      "golden": [
+        "projects-lists.operator"
+      ],
+      "shows": [
+        "Now limit 3",
+        "no Now limit",
+        "docs left"
+      ]
+    },
+    {
+      "el": "Add a list previews and confirms a new one",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-lists",
+      "source": "admin/src/console/panels/lists.mjs#listsIndex",
+      "holds": "addHtml",
+      "golden": [
+        "projects-lists.operator"
+      ],
+      "shows": [
+        "Add a list",
+        "data-action=\"list-add\""
+      ]
+    },
+    {
+      "el": "The lanes: Now, Next, Later and, folded, Not planned",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-list-lanes",
+      "source": "admin/src/console/panels/lists.mjs#listLanes",
+      "golden": [
+        "projects-lists.operator",
+        "panels/lists-board.operator"
+      ],
+      "shows": [
+        "pinned by you",
+        "rm-lane--fold"
+      ],
+      "reason": "each item by its project and its short reference, never a title: a list's items are its projects' facts, which keep no issue text"
+    },
+    {
+      "el": "Moving: drag an item, or use its Move menu",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-list-lanes",
+      "source": "admin/src/console/panels/lists.mjs#listLanes",
+      "holds": "data-list-board",
+      "golden": [
+        "projects-lists.operator",
+        "panels/lists-board.operator"
+      ],
+      "shows": [
+        "data-list-board=",
+        "data-action=\"list-move\"",
+        "data-action=\"list-pin\""
+      ],
+      "reason": "the drag is the project board's (board-client.mjs), loaded above a phone's width; a drop, a Move menu's button and an Add to a lane send list-move at once with an Undo"
+    },
+    {
+      "el": "Not on the list",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-list-lanes",
+      "source": "admin/src/console/panels/lists.mjs#listLanes",
+      "holds": "notOnHtml",
+      "golden": [
+        "projects-lists.operator",
+        "panels/lists-board.operator"
+      ],
+      "shows": "Not on the list"
+    },
+    {
+      "el": "A project that left",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-list-lanes",
+      "source": "admin/src/console/panels/lists.mjs#listLanes",
+      "holds": "droppedHtml",
+      "golden": [
+        "projects-lists.operator",
+        "panels/lists-board.operator"
+      ],
+      "shows": "docs left on"
+    },
+    {
+      "el": "About this list: Change the list and Delete the list",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-list-about",
+      "source": "admin/src/console/panels/lists.mjs#listAbout",
+      "golden": [
+        "projects-lists.operator",
+        "panels/lists-board.operator"
+      ],
+      "shows": [
+        "Change the list",
+        "Delete the list",
+        "data-action=\"list-edit\""
+      ]
+    },
+    {
+      "el": "What changed: the list's own log",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-list-changes",
+      "source": "admin/src/console/panels/lists.mjs#listChanges",
+      "golden": [
+        "projects-lists.operator",
+        "panels/lists-board.operator"
+      ],
+      "shows": "the newest"
+    },
+    {
+      "el": "Viewers read names, projects, lanes, pins and references; the goals are shown to operators",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-list-about",
+      "source": "admin/src/console/panels/lists.mjs#LIST_GOALS_HIDDEN",
+      "golden": [
+        "projects-lists.viewer",
+        "panels/lists-board.viewer"
+      ],
+      "shows": "This list has goals; they are shown to operators."
+    },
+    {
+      "el": "An agent's token reads ids, projects, limits and lanes by reference",
+      "kind": "readme",
+      "status": "new",
+      "source": "admin/src/agent-read.mjs#agentLists",
+      "reason": "never a list's name or goals; its page names each list by its id (console-lists.test.mjs draws it)"
+    },
+    {
+      "el": "Every declared list from Valkey; the page's read writes nothing",
+      "kind": "provides",
+      "status": "new",
+      "source": "admin/src/list-view.mjs#makeListsService",
+      "holds": "peek.readWithText"
+    },
+    {
+      "el": "The lists, their items, goals and every time are sample data",
+      "kind": "sample",
+      "status": "illustrative",
+      "reason": "the goldens draw the harness's own lists (Invoicing release across billing, web and docs) and list-goldens.mjs's"
+    }
+  ]
+}

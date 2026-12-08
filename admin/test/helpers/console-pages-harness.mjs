@@ -114,8 +114,11 @@ export const SHOTS = Object.freeze([
   ["project", "project", "id=billing"],
   // Issue #1259: the Projects section (every project; billing's Overview and its runs) and Automation's All.
   ["projects", "projects", ""],
-  // Issue #1254: every project's roadmap on one timeline (billing's, the one seeded).
+  // Issue #1254: every project's roadmap on one timeline (billing's, the one seeded), with the central list seeded
+  // (`seedLists`) as a header row of its own.
   ["projects-timeline", "projects-timeline", ""],
+  // Central lists: every list, and the first drawn whole, through the worker's own store (`seedLists`).
+  ["projects-lists", "projects-lists", ""],
   ["project-home", "project-home", "id=billing"],
   ["project-runs", "project-runs", "id=billing"],
   // Issue #1254: billing's roadmap (its lanes, a pin, its requests, a failed mirror, a closed item), one repository of it,
@@ -195,6 +198,28 @@ async function seedRoadmap(redis, logsDir, NOW_MS) {
     { ref: "gitlab:acme/billing-ui!11", member: "gitlab:acme/billing-ui", kind: "pr", createdAt: at(4 * 1440), closedAt: at(1440), reason: "merged", entered: null },
     { ref: gh(33), member: "github:acme/billing", kind: "issue", createdAt: at(60 * 1440), closedAt: at(5 * 1440), reason: "not-planned", entered: at(12 * 1440) },
   ] });
+}
+
+/**
+ * Central lists: "Invoicing release" across billing, web and docs (a project projects.json does not name, so the page
+ * leaves it out and notes it, and its GET writes nothing), through the worker's own declarations and store, its lanes
+ * three of billing's items (each with a bar on the Timeline) and one of its Later, a pin, and a person's move in its log;
+ * and a second list with no lanes yet.
+ */
+async function seedLists(redis, logsDir, NOW_MS) {
+  const { makeRoadmapAudit, makeRoadmapListStore } = await import("../../../worker/src/roadmap-store.mjs");
+  const { makeRoadmapLists } = await import("../../../worker/src/roadmap-lists.mjs");
+  const audit = makeRoadmapAudit({ logsDir });
+  const at = (minutes) => NOW_MS - minutes * 60_000;
+  const lists = makeRoadmapLists({ redis, audit, host: "build3", keepDrops: false, now: () => at(180) });
+  assert.equal((await lists.add({ id: "release", name: "Invoicing release", projects: ["billing", "web", "docs"], goals: "Ship invoicing v2 with the web checkout.", nowLimit: 3 }, { by: "alice" })).outcome, "added");
+  assert.equal((await lists.add({ id: "security", name: "Security fixes", projects: ["api"] }, { by: "alice" })).outcome, "added");
+  const store = makeRoadmapListStore({ redis, audit, host: "build3" });
+  const gh = (n) => `github:acme/billing#${n}`;
+  const roadmap = { version: 1, list: "release", lanes: { now: [gh(41)], next: ["gitlab:acme/billing-ui#7", gh(38)], later: [gh(52)], notPlanned: [] }, why: {}, forecast: {}, dependsOn: {} };
+  const row = { outcome: "applied", kind: "person-move", ref: gh(41), from: null, to: "now", applied: 4, changes: [gh(41), "gitlab:acme/billing-ui#7", gh(38), gh(52)].map((ref, i) => ({ ref, from: null, to: ["now", "next", "next", "later"][i], kind: "person-move", outcome: "applied" })) };
+  assert.equal((await store.write("release", { roadmap, expectedId: null, writer: { kind: "person", by: "alice" }, row, now: at(60), touched: [gh(41)] })).outcome, "applied");
+  await store.pin("release", gh(38), "next", { by: "alice", now: at(59) });
 }
 
 export async function renderStatic() {
@@ -441,6 +466,7 @@ async function renderInChild() {
     // Issue #712: records naming a real venue, so the goldens are a normal local run's pages.
     await seedDeployment({ url, paths, mods: { W, RM, DW, version }, venue: "local" });
     await seedRoadmap(admin, paths.logs, NOW);
+    await seedLists(admin, paths.logs, NOW);
     // Issue #737: the jobs in line, through BullMQ and the worker's own deferral.
     await seedWaiting({ url, W, NOW });
 

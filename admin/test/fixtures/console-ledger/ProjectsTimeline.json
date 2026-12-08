@@ -1,7 +1,7 @@
 {
   "card": "ProjectsTimeline",
   "pr": 1254,
-  "words": "0d9198ed06bbc9ddd0842763d4bb16a434c143bab01cf041fd16e04ef07797b1",
+  "words": "32f4dcd6d0ec93755893eb21a9367efcf6a6d12c6e1f1da25c326c061776ed39",
   "elements": [
     {
       "el": "p-timeline-chart",
@@ -66,6 +66,22 @@
         "depends on (forge)"
       ],
       "reason": "the Roadmap tab's legend, for the same marks"
+    },
+    {
+      "el": "Central lists: each list a header row of its own under the projects",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-projects-timeline",
+      "source": "admin/src/console/panels/roadmap.mjs#listTimelineRows",
+      "golden": [
+        "projects-timeline.operator",
+        "projects-timeline.viewer"
+      ],
+      "shows": [
+        "list%3Arelease",
+        "Every central list"
+      ],
+      "reason": "each item drawn as its project's bar in the list's order, its arrows to the list's own items (timeline-client.mjs), and a table under the chart that names an item with no bar"
     }
   ]
 }

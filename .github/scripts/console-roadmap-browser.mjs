@@ -27,13 +27,16 @@ import { join } from "node:path";
 /** The widths a desktop opens the Roadmap tab at: the console's narrow desktop and the usual one. */
 export const ROADMAP_WIDTHS = Object.freeze([1060, 1280]);
 export const ROADMAP_THEMES = Object.freeze(["light", "dark"]);
-/** The goldens measured, by the width check's doc id (`readGoldens`): the tab's lanes and Timeline, and the fleet's. */
+/** The goldens measured, by the width check's doc id (`readGoldens`): the tab's lanes and Timeline, the fleet's, and a list's board. */
 export const ROADMAP_DOCS = Object.freeze([
 	"project-roadmap.operator", "project-roadmap.viewer",
 	"project-roadmap-timeline.operator", "project-roadmap-timeline.viewer",
 	"projects-timeline.operator", "projects-timeline.viewer",
 	"panels.roadmap-working.operator", "panels.roadmap-working.viewer",
 	"panels.roadmap-gantt.operator", "panels.roadmap-gantt.viewer",
+	// Central lists: the Lists tab's board, laid out as the Roadmap tab's lanes.
+	"projects-lists.operator", "projects-lists.viewer",
+	"panels.lists-board.operator", "panels.lists-board.viewer",
 ]);
 /** Sub-pixel slack on "ends past": layout rounding, not overflow. */
 const SLACK = 0.5;

@@ -2377,7 +2377,8 @@ ${FIT_JS}
     if (!/^[a-z0-9-]{1,40}$/.test(action) || !slot) return;
     // Issue #1294: a Move menu's button moves at once with an Undo, as a drop does (boardMove, below); so do the board's
     // Add box and each Not on the roadmap button. Making a new item writes on the forge, so it previews as any form.
-    if ((action === "roadmap-move" || action === "roadmap-add") && typeof form.closest === "function" && form.closest("[data-board-menu]")) {
+    // A central list's board (Projects > Lists) moves the same way: list-move, its Move menu and Not on the list's buttons.
+    if ((action === "roadmap-move" || action === "roadmap-add" || action === "list-move") && typeof form.closest === "function" && form.closest("[data-board-menu]")) {
       var moveBody;
       try { moveBody = bodyOf(form); } catch (e) { return; }
       boardMove(moveBody, form, action);
@@ -2396,15 +2397,27 @@ ${FIT_JS}
   // above the board then says what moved, with an Undo that sends the move's inverse the same way, and a live region
   // says it to a screen reader. A move refused, or one whose confirm got no answer, draws the board again as the server
   // holds it, so a drop never stays where the roadmap did not put it.
+  // A central list's board (Projects > Lists, [data-list-board]) is the same board: its moves are list-move, which names
+  // the list where roadmap-move names the project, drawn again from GET /api/roadmap/list-board, with the same line,
+  // Undo and live region (REQ-OPERATOR-CONSOLE-ACTIONS).
   var boardBusy = false;
   var boardHandle = null;
   var boardUndoBody = null;
+  var boardUndoAction = null;
   var BOARD_LANE_RE = /^(?:now|next|later|notPlanned)$/;
   var BOARD_PROJECT_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+  var BOARD_LIST_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
+  // The panel that holds the page's board: a project's lanes, else a central list's.
+  function boardPanel() {
+    return document.getElementById("p-roadmap-lanes") || document.getElementById("p-list-lanes");
+  }
+  function boardRoot() {
+    return document.querySelector("[data-roadmap-board]") || document.querySelector("[data-list-board]");
+  }
   // The live region and the line, made once and placed before the board's panel, outside it, so a swap keeps both: a
   // live region made at the moment it speaks is often not heard.
   function boardLine() {
-    var panel = document.getElementById("p-roadmap-lanes");
+    var panel = boardPanel();
     if (!panel || typeof document.createElement !== "function" || typeof panel.before !== "function") return null;
     var live = document.querySelector("[data-board-live]");
     if (!live) {
@@ -2434,12 +2447,13 @@ ${FIT_JS}
     }
     return { live: live, line: line, text: line.querySelector(".rm-moved__s"), undo: line.querySelector("[data-board-undo]") };
   }
-  // What the line and the live region say, and the Undo it offers: the move's inverse, a roadmap-move, or none.
+  // What the line and the live region say, and the Undo it offers: the move's inverse, a roadmap-move or a list-move, or none.
   function boardSay(sentence, inverse) {
     var b = boardLine();
     if (!b) return;
     b.text.textContent = sentence;
-    boardUndoBody = inverse && inverse.action === "roadmap-move" && inverse.body && typeof inverse.body === "object" ? inverse.body : null;
+    boardUndoBody = inverse && (inverse.action === "roadmap-move" || inverse.action === "list-move") && inverse.body && typeof inverse.body === "object" ? inverse.body : null;
+    boardUndoAction = boardUndoBody === null ? null : inverse.action;
     b.undo.hidden = boardUndoBody === null;
     b.line.hidden = false;
     // Emptied first and said a moment later: a live region speaks a change, and the same words twice are none.
@@ -2465,7 +2479,7 @@ ${FIT_JS}
     roadmapChart = null;
   }
   function boardMount() {
-    var root = typeof document.querySelector === "function" ? document.querySelector("[data-roadmap-board]") : null;
+    var root = typeof document.querySelector === "function" ? boardRoot() : null;
     if (root && slot && typeof window.piDispatchBoard === "function") {
       try { boardHandle = window.piDispatchBoard({ root: root, move: boardMove }); } catch (e) { boardHandle = null; }
     }
@@ -2477,7 +2491,7 @@ ${FIT_JS}
   // never while a person is typing in the board's forms, whose words a redraw would take.
   var boardWatching = false;
   function boardTyping() {
-    var panel = document.getElementById("p-roadmap-lanes");
+    var panel = boardPanel();
     if (!panel) return false;
     var at = document.activeElement;
     // An open lane select is in use; an empty field with the focus (the Add box after an add) is not being typed in.
@@ -2501,12 +2515,13 @@ ${FIT_JS}
       boardRefresh(id, function () { if (inAdd) boardAddFocus(); boardWatch(); });
     }, 5000);
   }
-  // The board's panels drawn again from the server, then done(ok).
-  function boardRefresh(project, done) {
+  // The board's panels drawn again from the server, then done(ok): a project's (its page's query kept), else a list's.
+  function boardRefresh(project, done, list) {
     var headers = {};
     if (pagePerson !== null) headers[PERSON_HEADER] = pagePerson;
     var search = location.search && location.search.length > 1 ? "&" + location.search.slice(1) : "";
-    fetch("/api/roadmap/board?id=" + encodeURIComponent(project) + search, { credentials: "same-origin", headers: headers }).then(function (res) {
+    var path = typeof list === "string" ? "/api/roadmap/list-board?id=" + encodeURIComponent(list) : "/api/roadmap/board?id=" + encodeURIComponent(project) + search;
+    fetch(path, { credentials: "same-origin", headers: headers }).then(function (res) {
       return res.ok ? res.json() : null;
     }).then(function (got) {
       var panels = got && Array.isArray(got.panels) ? got.panels : [];
@@ -2545,8 +2560,8 @@ ${FIT_JS}
   // A move past the Now limit: the slot's own preview, from the answer already in hand, over a hidden form of the move
   // so Preview again and the confirm go as any form's do (a confirm reloads the page).
   function boardPreview(body, b, action) {
-    var host = document.getElementById("p-roadmap-lanes");
-    if (!host || !host.querySelector("[data-roadmap-board]")) host = document.getElementById("p-roadmap-timeline");
+    var host = document.getElementById(action === "list-move" ? "p-list-lanes" : "p-roadmap-lanes");
+    if (action !== "list-move" && (!host || !host.querySelector("[data-roadmap-board]"))) host = document.getElementById("p-roadmap-timeline");
     if (!host || typeof document.createElement !== "function") return;
     var form = document.createElement("form");
     form.setAttribute("data-action", action);
@@ -2570,10 +2585,12 @@ ${FIT_JS}
     startCountdown();
   }
   function boardMove(body, opener, action) {
-    action = action === "roadmap-add" ? "roadmap-add" : "roadmap-move";
-    if (boardBusy || typeof fetch !== "function" || !slot || !body || typeof body.project !== "string" || !BOARD_PROJECT_RE.test(body.project)) return;
+    // A body that names a list is a list's move, whatever asked for it; one that names a project a project's.
+    var list = body && typeof body.list === "string" ? body.list : null;
+    action = list !== null ? "list-move" : action === "roadmap-add" ? "roadmap-add" : "roadmap-move";
+    if (boardBusy || typeof fetch !== "function" || !slot || !body || (list !== null ? !BOARD_LIST_RE.test(list) || body.project !== undefined : typeof body.project !== "string" || !BOARD_PROJECT_RE.test(body.project))) return;
     boardBusy = true;
-    var root = document.querySelector("[data-roadmap-board]");
+    var root = boardRoot();
     if (root) root.setAttribute("aria-busy", "true");
     // The focus goes back to a Move menu's button pressed; an add goes back to the Add box, for the next item.
     var inMenu = opener && typeof opener.closest === "function" && opener.closest("details.rm-move");
@@ -2584,14 +2601,14 @@ ${FIT_JS}
     var note = noted ? " " + String(noted.getAttribute("data-board-note") || "") : "";
     var end = function () {
       boardBusy = false;
-      var r = document.querySelector("[data-roadmap-board]");
+      var r = boardRoot();
       if (r) r.removeAttribute("aria-busy");
     };
     var redraw = function (said, inverse) {
       boardRefresh(body.project, function (ok) {
         end();
         boardSay(ok ? said : said + " The board could not be drawn again: reload the page to see it as it stands.", inverse);
-      });
+      }, list);
     };
     var away = function (r) {
       end();
@@ -2604,7 +2621,7 @@ ${FIT_JS}
       if (!r.ok) return redraw(errorOf(r), null);
       if (b.unchanged === true) return redraw(Array.isArray(b.summary) && typeof b.summary[0] === "string" ? b.summary[0] : "Nothing was moved.", null);
       if (typeof b.ticket !== "string") return redraw("The console answered with no preview; nothing was moved.", null);
-      if (b.overNow === true) return boardRefresh(body.project, function () { end(); boardPreview(body, b, action); });
+      if (b.overNow === true) return boardRefresh(body.project, function () { end(); boardPreview(body, b, action); }, list);
       return post("/api/act/" + action + "/confirm", { ticket: b.ticket }, true).then(function (c) {
         var cb = c.body || {};
         if (c.status === 401) return away(c);
@@ -2615,14 +2632,14 @@ ${FIT_JS}
           boardSay(ok ? said : said + " The board could not be drawn again: reload the page to see it as it stands.", cb.change ? cb.change.inverse : null);
           if (ref) boardRefocus(ref, label);
           else if (action === "roadmap-add") boardAddFocus();
-        });
+        }, list);
       }, function () { redraw(CONFIRM_NO_ANSWER, null); });
     }, function () { redraw("The console could not be reached, so nothing was moved.", null); }).catch(function () { end(); });
   }
   if (typeof document.addEventListener === "function") document.addEventListener("click", function (ev) {
     var t = ev && ev.target && typeof ev.target.closest === "function" ? ev.target.closest("[data-board-undo]") : null;
     if (!t || !boardUndoBody) return;
-    boardMove(boardUndoBody, null);
+    boardMove(boardUndoBody, null, boardUndoAction);
   });
   // ---- a kept page's buttons (issue #1192, the ArtifactButtonPreview and ArtifactStates cards) ----
   // A page in the console's sealed frame can only post a message: it has no origin of its own ("null"), so the frame
@@ -3611,6 +3628,17 @@ ${FIT_JS}
       var boardJs = document.createElement("script"); boardJs.src = "/static/board.js";
       boardJs.onload = function () { if (!boardHandle) boardMount(); };
       document.head.appendChild(boardJs);
+    }
+  }
+  // A central list's board (Projects > Lists): the line and live region where an operator's board or Move menu is drawn,
+  // and the drag above a phone's width, as on a project's board.
+  if (page === "projects-lists" && slot && typeof document.querySelector === "function" && (document.querySelector("[data-list-board]") || document.querySelector("[data-board-menu]"))) {
+    boardLine();
+    var listNarrow = typeof window.matchMedia === "function" && window.matchMedia("(max-width: 760px)").matches;
+    if (!listNarrow && document.querySelector("[data-list-board]")) {
+      var listBoardJs = document.createElement("script"); listBoardJs.src = "/static/board.js";
+      listBoardJs.onload = function () { if (!boardHandle) boardMount(); };
+      document.head.appendChild(listBoardJs);
     }
   }
 })();

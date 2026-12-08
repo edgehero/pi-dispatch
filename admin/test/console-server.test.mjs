@@ -14,7 +14,7 @@ import { hrefOf } from "../src/console/addresses.mjs";
 import { ACTIONS } from "../src/console/actions.mjs";
 import { ERROR_KINDS, ERROR_SENTENCES, HOST_SHOWN_MAX, errorPage, forbiddenContent } from "../src/console/error-pages.mjs";
 import { ICON_NAMES } from "../src/console/pulse-icons.mjs";
-import { BODY_LIMIT, approvalSettled, createConsoleServer, loginNoticeOf, lookupRoute, PERSON_CHANGED, ROADMAP_BOARD_PANELS, PERSON_CHANGED_STREAM, REFUSAL_ROWS_PER_MINUTE, ROUTES, SERVER_LIMITS, SIGN_IN_FIRST, STATE_UNREADABLE, STREAMS_TOTAL_MAX, TOKENS_UNUSABLE, wantsHtml } from "../src/console/server.mjs";
+import { BODY_LIMIT, approvalSettled, createConsoleServer, loginNoticeOf, lookupRoute, PERSON_CHANGED, ROADMAP_BOARD_PANELS, LIST_BOARD_PANELS, PERSON_CHANGED_STREAM, REFUSAL_ROWS_PER_MINUTE, ROUTES, SERVER_LIMITS, SIGN_IN_FIRST, STATE_UNREADABLE, STREAMS_TOTAL_MAX, TOKENS_UNUSABLE, wantsHtml } from "../src/console/server.mjs";
 import { ENDED_REASONS, NOTICE_OF_STATUS, PERSON_HEADER, PERSON_PARAM } from "../src/console/session-ends.mjs";
 import { makeSessionStore, readSessionCookies } from "../src/console/sessions.mjs";
 import { CONSOLE_CSS } from "../src/console/style.mjs";
@@ -2565,4 +2565,35 @@ test("issue #1294: GET /api/roadmap/board draws the board's panels again for the
   assert.match(bad.json().error, /takes only id, repo, view/);
   assert.equal((await c.send({ path: "/api/roadmap/board?id=web" })).status, 401);
   assert.equal(lookupRoute("GET", "/api/roadmap/board").route.auth, realPages.PAGES["project-roadmap"].auth);
+});
+
+test("central lists: GET /api/roadmap/list-board draws a list's board again for the session's role, behind the Lists tab's own rules, reading with keep false", async () => {
+  const W = (n) => `github:acme/web#${n}`;
+  const list = { id: "launch", name: "Launch week", projects: ["web"], goals: "the person's goals", nowLimit: 2 };
+  const board = { list, text: JSON.stringify(list), current: { id: "0123456789abcdef", at: "2026-12-08T08:00:00.000Z", roadmap: { version: 1, list: "launch", lanes: { now: [W(1)], next: [W(2)], later: [], notPlanned: [] }, why: {}, forecast: {}, dependsOn: {} } }, pins: {}, facts: { cut: false, repos: [], items: [1, 2].map((n) => ({ ref: W(n), project: "web", kind: "issue", draft: false, blockedBy: [], blocks: [], closes: [] })) }, log: [] };
+  const snapshot = { projects: { projects: [{ id: "web", members: ["github:acme/web"] }] }, triggers: { triggers: [] }, parked: [] };
+  const asked = [];
+  const lists = { all: async (opts) => (asked.push(["all", opts]), { lists: [{ id: "launch", list }] }), read: async (id, opts) => (asked.push(["read", id, opts]), board) };
+  const pageDeps = { fleet: { snapshot: async () => snapshot }, roadmap: { lists }, now: T0 };
+  const c = await start({ pages: realPages, pageDeps });
+  const { cookie } = await c.login();
+  c.sessions.setFlash(cookie.split("=")[1], { summary: `Moved ${W(2)} to Next`, by: "alice", auditSeq: 7, count: 1 });
+  const got = await c.send({ path: "/api/roadmap/list-board?id=launch", headers: { cookie } });
+  assert.equal(got.status, 200, got.text);
+  const panels = got.json().panels;
+  assert.deepEqual(panels.map((p) => p.id), LIST_BOARD_PANELS, "the panels a move changes, in the page's order");
+  assert.match(panels[0].html, /data-list-board="launch"/, "an operator's board, with its drag and its menus");
+  assert.match(panels[0].html, /data-action="list-move"/);
+  // A page's read: neither read asks to keep anything (no `keep: true`), so the GET writes nothing.
+  assert.deepEqual(asked.map(([kind, a, b]) => [kind, kind === "all" ? a.keep ?? false : b.keep ?? false]), [["all", false], ["read", false]]);
+  assert.equal(asked[1][1], "launch");
+  assert.equal(c.sessions.takeFlash(cookie.split("=")[1]), null, "the board says the move itself");
+  const viewer = (await c.login(VIEW_TOKEN)).cookie;
+  const seen = (await c.send({ path: "/api/roadmap/list-board?id=launch", headers: { cookie: viewer } })).json().panels[0].html;
+  assert.doesNotMatch(seen, /data-list-board|data-board-menu|data-action=/, "a viewer's board has no control");
+  const bad = await c.send({ path: "/api/roadmap/list-board?id=Not!a!list", headers: { cookie } });
+  assert.equal(bad.status, 400);
+  assert.match(bad.json().error, /id must be a list id/);
+  assert.equal((await c.send({ path: "/api/roadmap/list-board?id=launch" })).status, 401);
+  assert.equal(lookupRoute("GET", "/api/roadmap/list-board").route.auth, realPages.PAGES["projects-lists"].auth);
 });

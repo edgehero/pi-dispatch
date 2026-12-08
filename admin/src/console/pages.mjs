@@ -80,6 +80,9 @@ import { SPEND_PANELS, SPEND_LAYOUTS, spendControls, spendTabs, spendTabsRow, sp
 import { automationTabs, fleetSectionTabs, projectTabs, projectsSectionTabs, settingsTabs } from "./panels/section-tabs.mjs";
 import { projectsList, projectsStuck, projectWaiting, projectSettingsSummary } from "./panels/projects.mjs";
 import { nowByProject, parkedRoadmap, projectGoals, projectNow, projectsTimeline, roadmapChanges, roadmapDrive, roadmapGoals, roadmapLanes, roadmapSettings, roadmapState, roadmapTimeline, roadmapWaiting } from "./panels/roadmap.mjs";
+import { listAbout, listChanges, listLanes, listsIndex, listsState } from "./panels/lists.mjs";
+import { isListId } from "@edgehero/pi-dispatch/roadmap-lists";
+import { ROADMAP_LOG_ROWS } from "../roadmap-view.mjs";
 import { automationAll, automationHeld, automationKinds } from "./panels/automation.mjs";
 import { fleetTabs, residentGets, residentLivingPage, residentMore, residentPagesCard, residentSegments, residentStatus, residentTabs, residentTitleEnd, residentsList, residentsNeeds, residentsStates, residentsSummary, residentsTabs, residentsViewer } from "./panels/residents.mjs";
 import { RESIDENTS_COMMAND_MS, readResidentLocal, residentNameRefusal, residentPageQuestionsView, residentPageView } from "../residents-view.mjs";
@@ -221,6 +224,8 @@ export const PAGES = Object.freeze({
   // Issue #1259: the Projects section: every project, and one project's Overview and its runs (its settings are `project`).
   projects: Object.freeze({ path: PAGE_PATHS["projects"], auth: "viewer", live: false, title: "Projects", nav: "Projects", icon: "folder", section: "projects" }),
   "projects-timeline": Object.freeze({ path: PAGE_PATHS["projects-timeline"], auth: "viewer", live: false, title: "Timeline", nav: null, icon: "folder", section: "projects" }),
+  // Central lists: every list across projects, and one drawn whole (its lanes, what changed), `?id=` naming which.
+  "projects-lists": Object.freeze({ path: PAGE_PATHS["projects-lists"], auth: "viewer", live: false, title: "Lists", nav: null, icon: "folder", section: "projects" }),
   "project-home": Object.freeze({ path: PAGE_PATHS["project-home"], auth: "viewer", live: false, title: "Project", nav: null, icon: "folder", section: "projects" }),
   "project-runs": Object.freeze({ path: PAGE_PATHS["project-runs"], auth: "viewer", live: false, title: "Project runs", nav: null, icon: "folder", section: "projects" }),
   // Issue #1254: a project's roadmap, its lanes, what waits for a person, its goals and settings.
@@ -257,7 +262,7 @@ function tabRowOf(name, view) {
   if (["secrets", "connections", "devices", "audit", "updates"].includes(name)) return settingsTabs(view);
   if (["automation", "watch", "watch-board", "dispatchers", "starters", "starter"].includes(name)) return automationTabs(view);
   if (["project", "project-home", "project-runs", "project-roadmap"].includes(name)) return projectTabs(view);
-  if (["projects", "projects-timeline"].includes(name)) return projectsSectionTabs(view);
+  if (["projects", "projects-timeline", "projects-lists"].includes(name)) return projectsSectionTabs(view);
   return null;
 }
 
@@ -277,6 +282,8 @@ const PAGE_PANELS = Object.freeze({
   // Issue #1259: the Projects section and Automation's All (`panels/projects.mjs`, `panels/automation.mjs`).
   projects: [["p-projects-list", projectsList], ["p-projects-stuck", projectsStuck], ["p-roadmap-now", nowByProject]],
   "projects-timeline": [["p-projects-timeline", projectsTimeline]],
+  // Central lists (`panels/lists.mjs`, the RoadmapLists card).
+  "projects-lists": [["p-lists-state", listsState], ["p-lists", listsIndex], ["p-list-lanes", listLanes], ["p-list-about", listAbout], ["p-list-changes", listChanges]],
   "project-home": [["p-project-now", projectNow], ["p-project-waiting", projectWaiting], ["p-project-spend", projectSpend], ["p-project-runs", projectRecent], ["p-project-goals", projectGoals], ["p-project-settings-sum", projectSettingsSummary]],
   // A project's runs: the runs table alone, its pager on this tab; the filters stay on Runs (the title bar links there).
   "project-runs": [["p-runs", runsTable]],
@@ -379,6 +386,9 @@ const PAGE_LAYOUT = Object.freeze({
   // Issue #1259: the ProjectsScreen, ProjectHome and AutomationScreen cards: the list beside what sums it.
   projects: [{ cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-projects-list"] }, { cls: "stack", items: ["p-projects-stuck", "p-roadmap-now"] }] }],
   "projects-timeline": [{ cls: "stack", items: ["p-projects-timeline"] }],
+  // The RoadmapLists card: every list first, then the chosen one's board across the page's width, as a project's
+  // Roadmap tab draws its own, and what it says and what changed in a grid under it.
+  "projects-lists": [{ cls: "stack", items: ["p-lists-state", "p-lists"] }, { cls: "stack rm-board", items: ["p-list-lanes"] }, { cls: "rm-cards", items: ["p-list-about", "p-list-changes"] }],
   "project-home": [{ cls: "cols", items: [{ cls: "stack", items: ["p-project-now", "p-project-waiting", "p-project-runs"] }, { cls: "stack", items: ["p-project-goals", "p-project-spend", "p-project-settings-sum"] }] }],
   // Issue #1291: the board (the lanes, or the Timeline) takes the page's whole width, the RoadmapGantt card's layout; the
   // cards that sat in a side column beside it are a grid under it (one column on a phone), then what changed.
@@ -465,6 +475,7 @@ const PAGE_PARAMS = Object.freeze({
   // Issue #1259: the Projects section.
   projects: [],
   "projects-timeline": [],
+  "projects-lists": ["id"],
   "project-home": ["id"],
   "project-roadmap": ["id", "repo", "view"],
   "project-runs": ["id", "before"],
@@ -672,6 +683,12 @@ export function parsePageQuery(name, searchParams) {
       // Issue #1254: a view named in the address overrides the project's default (`roadmap-view`); none, the default.
       return { query: Object.freeze({ id, ...(repo !== null ? { repo } : {}), ...(shown !== null ? { view: shown } : {}) }) };
     }
+    case "projects-lists": {
+      // Central lists: the list drawn whole, by its id (the project id's rule); none, the first.
+      const id = one("id");
+      if (id !== null && !isListId(id)) return { refusal: "id must be a list id (lowercase letters, digits and '-', at most 32 characters)" };
+      return { query: Object.freeze(id === null ? {} : { id }) };
+    }
     case "project-home":
     case "project-runs": {
       // Issue #1259: a project's Overview and its runs take its id as its settings page does, and its runs a cursor too.
@@ -788,7 +805,7 @@ export function pageQueryString(name, query) {
     for (const k of [...RUN_FILTER_FIELDS, "touched", "days", "scope"]) if (q.filter?.[k] !== undefined) p.set(k, q.filter[k]);
     if (q.before !== null && q.before !== undefined) p.set("before", String(q.before));
   } else if ((name === "host" || name === "venue" || name === "resident" || name === "starter") && q.name) p.set("name", q.name);
-  else if (["run", "project", "project-home", "project-runs"].includes(name) && q.id) p.set("id", q.id);
+  else if (["run", "project", "project-home", "project-runs", "projects-lists"].includes(name) && q.id) p.set("id", q.id);
   else if (name === "chat" && q.conv) p.set("conv", q.conv);
   else if (name === "dispatchers") {
     if (q.id) p.set("id", q.id);
@@ -925,7 +942,9 @@ export const PAGE_READS = Object.freeze({
   // Issue #1259: every project from the snapshot; a project's Overview reads what its settings page reads; its runs the
   // runs page's reads, filtered to it; Automation's All the triggers file, the residents and the dispatchers.
   projects: ["snapshot", "waiting", "roadmapNow"],
-  "projects-timeline": ["snapshot", "roadmaps", "residentItems"],
+  "projects-timeline": ["snapshot", "roadmaps", "residentItems", "lists"],
+  // Central lists: every declared list, and the one drawn whole, through the roadmap store's list namespace.
+  "projects-lists": ["snapshot", "lists"],
   "project-home": ["snapshot", "waiting", "project", "roadmap", "residentItems"],
   // Issue #1254: the roadmap's store, and the snapshot for the project's settings and the trigger that keeps it.
   "project-roadmap": ["snapshot", "roadmap", "residentItems"],
@@ -1462,6 +1481,23 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       if (ids.length > 0) data.roadmapWaiting = await askedOr(() => deps.roadmap.waiting(ids), { unreadable: "timeout" });
     }
   };
+  // Central lists: every declared list (with its lanes, on the fleet's Timeline), and on the Lists tab the one drawn
+  // whole (`?id=`, else the first). A page's read (`keep: false`), so a GET writes nothing: not even the drop of a
+  // project projects.json no longer names, which the list's next confirm keeps (list-view.mjs). No snapshot, no
+  // projects file read: the lists are unread, never none.
+  const listsRead = async () => {
+    if (!reads.includes("lists") || !deps.roadmap?.lists) return;
+    if (!data.snapshot) {
+      data.centralLists = { unreadable: "snapshot" };
+      return;
+    }
+    const v = data.snapshot.projects;
+    const projectIds = v && !v.unreadable && !v.invalid && Array.isArray(v.projects) ? v.projects.map((p) => p?.id).filter((id) => typeof id === "string") : null;
+    data.centralLists = await askedOr(() => deps.roadmap.lists.all({ projectIds, lanes: name === "projects-timeline" }), { unreadable: "timeout" });
+    if (name !== "projects-lists" || !Array.isArray(data.centralLists?.lists)) return;
+    const id = q.id ?? data.centralLists.lists[0]?.id ?? null;
+    if (id !== null) data.listBoard = { id, read: await askedOr(() => deps.roadmap.lists.read(id, { projectIds, logRows: ROADMAP_LOG_ROWS }), { unreadable: "timeout" }) };
+  };
   const residentItemsRead = async () => {
     // The item each open resident's question names, which marks that item of a roadmap parked: the resident's own words
     // (`residentQuestionItems`), read for an operator's load alone, on a console that takes changes or not, as its
@@ -1832,7 +1868,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // reads its own queue's waiting jobs and the shared queue's, with or without a registry row, so a mark of another
     // host's queue is none of its page's. The query's own name, which `parsePageQuery` holds to a worker's name.
     if (name === "host" && typeof q.name === "string") data.hostName = q.name;
-    await together([setupRead, modelsRead, secretsRead, connectionsRead, projectRead, triggerListRead, triggerDetailRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, roadmapRead, residentItemsRead]);
+    await together([setupRead, modelsRead, secretsRead, connectionsRead, projectRead, triggerListRead, triggerDetailRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, roadmapRead, listsRead, residentItemsRead]);
   };
   // Issue #920: what a forge job's /artifacts folder left (the manifest only, never a file): this host's store, or since
   // issue #942 the host that kept the files, asked over its artifacts channel. That read takes its bounds from `within`,

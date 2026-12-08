@@ -475,12 +475,12 @@ export function mountRoadmapTimeline({ panel, move = null }) {
   // A finished bar has an id of its own, so an item a lane still holds (closed on the forge, not yet moved) never clashes.
   const idOf = (r) => `${r.lane === "done" ? "done " : ""}${projectGroups !== null && typeof r.id === "string" ? r.id : r.ref}`;
   const heads = projectGroups !== null
-    ? projectGroups.map((g) => ({ key: g.id, label: String(g.label ?? g.id), rows: rows.filter((r) => r.group === g.id) }))
+    ? projectGroups.map((g) => ({ key: g.id, label: String(g.label ?? g.id), list: g.kind === "list", rows: rows.filter((r) => r.group === g.id) }))
     : Object.keys(ROADMAP_LANES).map((lane) => ({ key: lane, label: ROADMAP_LANES[lane], rows: rows.filter((r) => r.lane === lane) }));
   const groupList = [];
   let order = 0;
   for (const h of heads.filter((x) => x.rows.length > 0)) {
-    groupList.push({ id: `head ${h.key}`, order: order++, head: true, label: h.label, nestedGroups: h.rows.map(idOf), showNested: true, className: "rm-g-head" });
+    groupList.push({ id: `head ${h.key}`, order: order++, head: true, label: h.label, list: h.list === true, nestedGroups: h.rows.map(idOf), showNested: true, className: h.list === true ? "rm-g-head rm-g-head--list" : "rm-g-head" });
     for (const r of h.rows) groupList.push({ id: idOf(r), order: order++, row: r, className: "rm-g-row" });
   }
   const groups = new DataSet(groupList);
@@ -542,13 +542,19 @@ export function mountRoadmapTimeline({ panel, move = null }) {
     },
     groupTemplate: (group) => {
       if (!group) return element("span", "");
-      if (group.head) return element("span", group.label, "rm-lane-name");
+      // A central list's header says it is a list, beside its name (the fleet's timeline).
+      if (group.head) {
+        const name = element("span", group.label, "rm-lane-name");
+        if (group.list) name.append(element("span", "list", "rm-g-kind"));
+        return name;
+      }
       const r = group.row;
       const node = element("span", null, "rm-g-label");
       node.setAttribute("title", typeof r.parkedResident === "string" ? `${r.ref}: resident ${r.parkedResident} asks` : r.ref);
       node.append(element("span", typeof r.label === "string" ? r.label : r.ref, "rm-g-ref"));
       // The fleet's rows say their lane; its Done rows, which project each is of.
-      if (projectGroups !== null) node.append(element("span", r.lane === "done" && typeof r.project === "string" ? r.project : ROADMAP_LANES[r.lane], "rm-g-lane"));
+      // A central list's rows say their project and their lane on the list (`where`, written by the server).
+      if (projectGroups !== null) node.append(element("span", typeof r.where === "string" ? r.where : r.lane === "done" && typeof r.project === "string" ? r.project : ROADMAP_LANES[r.lane], "rm-g-lane"));
       if (typeof r.why === "string") node.append(element("span", r.why, "rm-g-why"));
       return node;
     },
@@ -566,12 +572,14 @@ export function mountRoadmapTimeline({ panel, move = null }) {
   };
   const { ink, blocked: blockedInk } = inks();
   const groupKey = (r) => (projectGroups !== null ? r.group : null);
-  const barOf = (ref, key) => rows.find((x) => x.ref === ref && groupKey(x) === key) ?? rows.find((x) => x.ref === ref) ?? null;
+  // A central list's row takes its arrows from the list's own items alone (`list`): the arrows between them, never one
+  // from a project's row above.
+  const barOf = (ref, key, own = false) => rows.find((x) => x.ref === ref && groupKey(x) === key) ?? (own ? null : rows.find((x) => x.ref === ref)) ?? null;
   const links = [];
   for (const r of rows) {
     const blockers = new Set(Array.isArray(r.blockedBy) ? r.blockedBy : []);
     for (const a of new Set([...(Array.isArray(r.after) ? r.after : []), ...blockers])) {
-      const from = barOf(a, groupKey(r));
+      const from = barOf(a, groupKey(r), typeof r.list === "string");
       if (from && from !== r) links.push({ id: `${idOf(from)}>${idOf(r)}#${links.length}`, id_item_1: idOf(from), id_item_2: firstOf.get(idOf(r)) ?? idOf(r), type: 2, blocking: blockers.has(a), color: blockers.has(a) ? blockedInk : ink });
     }
   }

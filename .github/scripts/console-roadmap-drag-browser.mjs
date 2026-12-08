@@ -14,8 +14,9 @@
  * (planned by the worker's own `planPersonMove` over the lanes the server holds, so a wrong body is refused as the console
  * would refuse it), the confirm, and `GET /api/roadmap/board`, which draws the board's panels from the new lanes with the
  * page's own renderers. With real mouse events it drags an item of Later into Next, between two items, then one item of
- * Next above another, and then, on the same roadmap's Timeline, one Gantt row above another by its label, and fails
- * unless:
+ * Next above another, and then, on the same roadmap's Timeline, one Gantt row above another by its label; and then, on
+ * Projects > Lists (`panels/lists-board.operator.html`), one item of a central list's Later into its Next, whose drop
+ * the script sends as `list-move` and draws again from `GET /api/roadmap/list-board`. It fails unless:
  *   - each drop sent exactly the body a person's drop means (its item, the lane, the item it now stands above);
  *   - the confirm followed each preview, the board was drawn again from the server's panels (the lanes' order is the
  *     server's), and the page was never reloaded (a mark set before the first drag is still there);
@@ -34,19 +35,25 @@ import { chartReadySource } from "./console-roadmap-browser.mjs";
 import { applySecurityHeaders } from "../../admin/src/console/headers.mjs";
 import { answerStatic, STATIC_ASSETS } from "../../admin/src/console/static-assets.mjs";
 import { pagePanels, renderPage } from "../../admin/src/console/pages.mjs";
-import { ROADMAP_BOARD_PANELS } from "../../admin/src/console/server.mjs";
+import { LIST_BOARD_PANELS, ROADMAP_BOARD_PANELS } from "../../admin/src/console/server.mjs";
 import { ROADMAP_KEPT_LANES, keptContext } from "../../admin/test/helpers/roadmap-goldens.mjs";
+import { LISTS_BOARD_LANES, listsContext } from "../../admin/test/helpers/list-goldens.mjs";
 import { emptyRoadmap } from "../../worker/src/roadmap-plan.mjs";
 import { planPersonMove } from "../../worker/src/roadmap-person.mjs";
 
 const R = (n) => `github:acme/web#${n}`;
+const LIST_A3 = "github:acme/api#3";
+const LIST_A99 = "github:acme/api#99";
 const GOLDEN = new URL("../../admin/test/fixtures/console/panels/roadmap-kept.operator.html", import.meta.url);
 const PAGE = "/projects/web/roadmap";
+const LIST_GOLDEN = new URL("../../admin/test/fixtures/console/panels/lists-board.operator.html", import.meta.url);
+const LIST_PAGE = "/projects/lists";
 
 /** The console's side of a move, over the lanes it holds: what each request asked, and what it answered. */
 async function listen() {
 	const requests = [];
 	let lanes = structuredClone(ROADMAP_KEPT_LANES);
+	let listLanes = structuredClone(LISTS_BOARD_LANES);
 	const pending = new Map();
 	let tickets = 0;
 	const server = createServer((req, res) => {
@@ -86,6 +93,30 @@ async function listen() {
 					const panels = (await pagePanels("project-roadmap", keptContext(lanes, url.searchParams.get("view")))).filter((p) => ROADMAP_BOARD_PANELS.includes(p.id));
 					return json(200, { panels });
 				}
+				// A central list's board: its golden page, and its move planned by the worker's own planner over its lanes.
+				if (req.method === "GET" && url.pathname === LIST_PAGE && url.search === "") return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(readFileSync(LIST_GOLDEN));
+				if (req.method === "POST" && url.pathname === "/api/act/list-move/preview") {
+					const b = entry.body ?? {};
+					if (b.list !== "launch" || "project" in b) return json(400, { error: "list must name a list" });
+					const planned = planPersonMove({ project: "list launch", current: { id: "0123456789abcdef", roadmap: { ...emptyRoadmap("launch"), lanes: listLanes } }, facts: null, ref: b.ref ?? null, refs: b.refs ?? null, lane: b.lane, position: b.position ?? null, above: b.above ?? null, below: b.below ?? null, nowLimit: 2 });
+					if (planned.refusal) return json(400, { error: planned.refusal });
+					if (planned.unchanged) return json(200, { unchanged: true, summary: [planned.unchanged] });
+					const ticket = `t-${++tickets}`;
+					pending.set(ticket, { list: true, lanes: planned.roadmap.lanes, change: planned.changes[0] });
+					return json(200, { ticket, overNow: planned.overNow !== null, summary: [`Move ${planned.change.ref}`] });
+				}
+				if (req.method === "POST" && url.pathname === "/api/act/list-move/confirm") {
+					const held = pending.get(entry.body?.ticket);
+					if (!held?.list) return json(409, { error: "no such ticket" });
+					pending.delete(entry.body.ticket);
+					listLanes = held.lanes;
+					const c = held.change;
+					return json(200, { ok: true, change: { summary: `Moved ${c.ref} to ${c.to === "next" ? "Next" : c.to} on the list's lanes`, inverse: { action: "list-move", body: { list: "launch", ref: c.ref, lane: c.from, position: c.fromAt } } } });
+				}
+				if (req.method === "GET" && url.pathname === "/api/roadmap/list-board" && url.searchParams.get("id") === "launch") {
+					const panels = (await pagePanels("projects-lists", listsContext(listLanes))).filter((p) => LIST_BOARD_PANELS.includes(p.id));
+					return json(200, { panels });
+				}
 				entry.stray = true;
 				res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }).end("not found");
 			} catch (error) {
@@ -95,12 +126,13 @@ async function listen() {
 		});
 	});
 	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-	return { origin: `http://127.0.0.1:${server.address().port}`, requests, lanes: () => lanes, close: () => new Promise((resolve) => server.close(resolve)) };
+	return { origin: `http://127.0.0.1:${server.address().port}`, requests, lanes: () => lanes, listLanes: () => listLanes, close: () => new Promise((resolve) => server.close(resolve)) };
 }
 
 export async function checkRoadmapDragBrowser({ chrome, sandbox = process.env.GITHUB_ACTIONS !== "true" } = {}) {
 	// The golden is the page this check drives, and the context it draws the board from is the golden's own.
 	assert.equal(String((await renderPage("project-roadmap", keptContext())).html), readFileSync(GOLDEN, "utf8"), "keptContext draws roadmap-kept.operator byte for byte");
+	assert.equal(String((await renderPage("projects-lists", listsContext())).html), readFileSync(LIST_GOLDEN, "utf8"), "listsContext draws lists-board.operator byte for byte");
 	const work = mkdtempSync(join(tmpdir(), "pd-roadmap-drag-"));
 	const children = new Set();
 	let server;
@@ -216,9 +248,30 @@ export async function checkRoadmapDragBrowser({ chrome, sandbox = process.env.GI
 		assert.equal(await evaluate("window.__notReloaded"), 2, "the Timeline was never reloaded");
 
 		assert.deepEqual(await evaluate("window.__csp"), [], "no CSP violation");
+
+		// A central list's board (Projects > Lists): the same drag, sent as list-move, drawn again from its own panels.
+		const listLoaded = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", "the Lists tab's load", 20_000);
+		await tab.send("Page.navigate", { url: server.origin + LIST_PAGE });
+		await listLoaded;
+		await until("document.querySelector('.rm-lanes.rm-lanes--board[data-list-board]') !== null", "the list board's drag to mount");
+		await evaluate("window.__notReloaded = 3");
+		assert.deepEqual(await order("next"), [LIST_A3, R(15)]);
+		assert.deepEqual(await order("later"), [R(21), LIST_A99]);
+		from = server.requests.length;
+		await drag(R(21), R(15), 6);
+		await until(`[...document.querySelectorAll('.rm-items[data-lane="next"] > li.rm-item')].length === 3 && !document.querySelector('[data-list-board]').hasAttribute('aria-busy')`, "the list's board drawn again after the drop");
+		const listed = moves(from);
+		assert.deepEqual(listed.map((r) => `${r.method} ${r.path}${r.search}`), ["POST /api/act/list-move/preview", "POST /api/act/list-move/confirm", "GET /api/roadmap/list-board?id=launch"]);
+		assert.deepEqual(listed[0].body, { list: "launch", lane: "next", ref: R(21), above: R(15) }, "the drop's body names the list");
+		assert.deepEqual(await order("next"), [LIST_A3, R(21), R(15)], "drawn again from the server's lanes");
+		assert.deepEqual(server.listLanes().next, [LIST_A3, R(21), R(15)]);
+		assert.deepEqual(await said(), { text: `Moved ${R(21)} to Next on the list's lanes, 2 of 3.`, undo: true });
+		assert.equal(await evaluate("window.__notReloaded"), 3, "the Lists tab was never reloaded");
+
+		assert.deepEqual(await evaluate("window.__csp"), [], "no CSP violation");
 		assert.deepEqual(errors, [], "no page error");
 		assert.deepEqual(server.requests.filter((r) => r.stray).map((r) => `${r.method} ${r.path}`), [], "nothing asked that the console does not serve");
-		return { ok: true, drops: [across[0].body, within[0].body, gantt[0].body], next: server.lanes().next, browser: (await tab.send("Browser.getVersion")).product };
+		return { ok: true, drops: [across[0].body, within[0].body, gantt[0].body, listed[0].body], next: server.lanes().next, listNext: server.listLanes().next, browser: (await tab.send("Browser.getVersion")).product };
 	} finally {
 		try {
 			await browser?.close();

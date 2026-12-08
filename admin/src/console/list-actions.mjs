@@ -15,7 +15,8 @@
  * The declarations are a person's (policy person: they say which projects a list spans, its goals and its limit). A
  * move, a pin and an unpin are an operator's agent's too (policy unattended), as a project's roadmap's are. A list's
  * items are the open items of its projects as their last reads hold them; no action here reads a forge. The Lists tab
- * that draws them comes later: until then these are reached by the console's action API alone.
+ * (Projects > Lists, `panels/lists.mjs`) draws their forms and the board whose moves send `list-move` at once with an
+ * Undo, as a project's board sends `roadmap-move`.
  */
 import { ROADMAP_LISTS_MAX, ROADMAP_LIST_FIELDS, isListId, listDeclarationOf, listLabel } from "@edgehero/pi-dispatch/roadmap-lists";
 import { ROADMAP_LANE_NAMES, planPersonMove, planPersonPlaces } from "@edgehero/pi-dispatch/roadmap-person";

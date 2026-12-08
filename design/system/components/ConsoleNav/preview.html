@@ -200,6 +200,8 @@ details.c2-more > div { padding: 0 14px 14px; display: grid; gap: var(--space-3)
 .gt-wrap:focus-visible { outline: 2px solid var(--focus, var(--running)); outline-offset: 2px; }
 .gt { display: block; font-size: 12px; }
 .gt-band { fill: var(--surface-2); }
+.gt-band--list { fill: var(--running-tint); }
+.gt-kind { fill: var(--ink-muted); font-size: 11px; font-weight: 600; }
 .gt-grp { fill: var(--ink); font-size: 12.5px; font-weight: 700; }
 .gt-grid { stroke: var(--line); stroke-width: 1; }
 .gt-wk { fill: var(--ink-muted); font-size: 11.5px; font-weight: 600; }
@@ -541,8 +543,8 @@ details.c2-more > div { padding: 0 14px 14px; display: grid; gap: var(--space-3)
   <p class="st-row__h"><span class="tile tile--sm"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-runs"/></svg></span><b id="p-nav-runs-h">3. Runs</b><span class="rq-note">Every run, with council runs and roadmap updates as kinds to filter.</span></p>
   <nav class="tabs section-tabs" aria-label="Runs views"><a href="#" aria-current="page">Runs</a><a href="#">Sandboxes</a><a href="#">Zero touch</a><a href="#">Kept pages</a></nav>
 </section><section class="card st-row" id="p-nav-projects" data-panel aria-labelledby="p-nav-projects-h">
-  <p class="st-row__h"><span class="tile tile--sm"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-folder"/></svg></span><b id="p-nav-projects-h">4. Projects</b><span class="rq-note">A project opens on its own tabs: Overview, Roadmap, Runs, Council, Settings.</span></p>
-  <nav class="tabs section-tabs" aria-label="Projects views"><a href="#" aria-current="page">Projects</a><a href="#">Timeline</a></nav>
+  <p class="st-row__h"><span class="tile tile--sm"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-folder"/></svg></span><b id="p-nav-projects-h">4. Projects</b><span class="rq-note">A project opens on its own tabs: Overview, Roadmap, Runs, Council, Settings. Lists are roadmaps across projects.</span></p>
+  <nav class="tabs section-tabs" aria-label="Projects views"><a href="#" aria-current="page">Projects</a><a href="#">Timeline</a><a href="#">Lists</a></nav>
 </section><section class="card st-row" id="p-nav-automation" data-panel aria-labelledby="p-nav-automation-h">
   <p class="st-row__h"><span class="tile tile--sm"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-bolt"/></svg></span><b id="p-nav-automation-h">5. Automation</b><span class="rq-note">Everything that starts work on its own, and Check an event.</span></p>
   <nav class="tabs section-tabs" aria-label="Automation views"><a href="#" aria-current="page">All</a><a href="#">Triggers</a><a href="#">Watch</a><a href="#">Dispatchers</a><a href="#">Residents</a><a href="#">Starters</a></nav>

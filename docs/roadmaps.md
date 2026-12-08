@@ -373,19 +373,40 @@ tab; it never reads the issue back, so a hand edit there changes nothing. The is
 
 A central list is a roadmap that is no one project's: "Launch" across the web, api and billing projects. It has the
 four lanes, Now, Next, Later and Not planned, and its items are the open items of the projects it names, as each
-project's own last read holds them, so a list reads no forge of its own. The console's Lists tab, the list rows on the
-Projects section's Timeline and the fleet chat's list tools are coming; until then a list is declared and changed
-through the console's actions (`/api/act/list-add/...`, [console.md](console.md#actions)), and jobs and residents edit
-it as below.
+project's own last read holds them, so a list reads no forge of its own. The console's Lists tab (Projects, Lists,
+`/projects/lists`) declares, draws and moves lists, the Projects section's Timeline draws each list as a header row of
+its own, and jobs and residents edit it as below. The fleet chat's list tools are coming.
 
-- **Declared by a person.** `list-add` takes an id (lowercase letters, digits and dashes, as a project id), a name, 1 to
+- **The Lists tab.** Every declared list with its name, its projects and its Now limit, and the one the address names
+  (`?id=launch`, else the first) drawn whole: its lanes as a project's Roadmap tab draws its own (Now, Next, Later and,
+  folded, Not planned), each item by its project and its short reference with its marks (a pull request, a pin,
+  blocked on the forge), but no title: a list's items are its projects' facts, which keep no issue text. Not on the
+  list holds the open items of its projects that no lane holds, each with Add to Now, Next and Later: a new list starts
+  with empty lanes, so its items come from there. About this list says its id, projects, Now limit and goals (an
+  operator's to read), with Change the list and Delete the list; What changed is the list's own log. Opening the tab
+  writes nothing: a project that left `projects.json` is left out and noted, and the note is stored by the next
+  confirm on that list.
+- **Moving on a list's board.** As on a project's board: drag an item to another lane or to a place in its own (several,
+  picked with Cmd or Ctrl), or use its Move menu (the way on a phone, where there is no drag), or a Not on the list
+  button. Each move applies at once, the board is drawn again in place, and the line above it says what moved with an
+  Undo that puts each item back; a move past the list's Now limit shows its preview first. Pin and Unpin, and adding,
+  changing and deleting a list, preview and confirm. A viewer, and a console that takes no changes, see the same lanes
+  and no control.
+- **On the Timeline.** Each list is a header row of its own under the projects, marked as a list, its items of Now,
+  Next and Later drawn as their projects' bars (the same dates and marks), in the list's order, with the arrows between
+  them. A table under the chart names each list's items; an item that is not on its project's Now, Next or Later (or
+  whose project's roadmap is off) has no bar, and the table says so.
+
+- **Declared by a person.** On the Lists tab, or through the console's actions (`/api/act/list-add/...`,
+  [console.md](console.md#actions)): `list-add` takes an id (lowercase letters, digits and dashes, as a project id), a name, 1 to
   10 projects that `projects.json` names, and optional goals (up to 600 characters) and Now limit (1 to 20; none when
   left out). `list-edit` changes any of them (an empty goals or Now limit takes it off), and `list-delete` deletes the
   list with its lanes, pins and log. Each is previewed, confirmed and audited, a person's alone. A list is kept in
   Valkey, never in `projects.json`, so editing projects never touches it.
 - **A project that goes.** When a project is deleted from `projects.json`, each list that names it leaves it out from
   then on. The console stores the drop, with a note of which project went and when, the next time it confirms a move or
-  a pin on that list (a preview writes nothing), and shows the note until you next edit the list.
+  a pin on that list (a preview writes nothing, and neither does opening the Lists tab), and shows the note until you
+  next edit the list.
 - **Edited by people and agents.** `list-move` moves an item, or several, to a lane and a place in it, with an Undo
   that puts each back where it was; `list-pin` and `list-unpin` pin an item where it is or take its pin off. An
   operator's agent may do the same at once, as on a project's roadmap.
