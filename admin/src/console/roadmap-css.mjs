@@ -10,6 +10,11 @@
  * An item's Move folds to a small control at the end of its first line and opens to a row of its own; folded, its row is
  * not laid out at all (a closed `<details>` only hides its content, which a measure still lays out at the fold's width).
  *
+ * Issue #1294: the board dragged (board-client.mjs marks the lanes `.rm-lanes--board`): an item says it can be picked up,
+ * the place it will land is drawn as a dashed slot in the lane's own ink, the item in hand is lifted, items picked with
+ * Cmd or Ctrl are tinted, and an empty lane keeps room to drop into. The line above the board says what moved, with its Undo.
+ * The Move menu's buttons wrap in the fold as Move and Pin did, and a Gantt row's label says it can be dragged.
+ *
  * Issue #1289: the chart's marks in the tones the RoadmapGantt card draws: a done bar, and an item a lane holds closed on
  * the forge, solid in the ok tone with its note in the ok ink (dotted, uncoloured, when it was closed as not planned);
  * blocked hatched in the attention tone; and a legend under the chart, each swatch drawn as its bar or arrow is.
@@ -39,6 +44,19 @@ export const ROADMAP_CSS = `
 .rm-move>summary:hover,.rm-move[open]>summary{color:var(--ink)}
 .rm-move>summary>.ic{transition:transform .15s}
 .rm-move[open]>summary>.ic{transform:rotate(180deg)}
+.rm-lanes--board .rm-item[data-ref]:not([data-fixed]){cursor:grab}
+.rm-lanes--dragging,.rm-lanes--dragging .rm-item{cursor:grabbing}
+.rm-items--drop{min-height:44px;margin-top:var(--space-1);border:1px dashed var(--line);border-radius:var(--radius-md)}
+.rm-items--drop:empty{display:block}
+.rm-ghost{background:var(--surface-2);color:var(--ink-faint);outline:1.5px dashed var(--ink-faint);outline-offset:2px;border-radius:var(--radius-md)}
+.rm-chosen{background:var(--surface-2)}
+.rm-dragging{background:var(--surface);outline:1.5px solid var(--line-strong);border-radius:var(--radius-md)}
+.rm-picked{background:var(--running-tint);border-radius:var(--radius-md)}
+.rm-moved:not([hidden]){display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center;margin:0;padding:var(--space-2) var(--space-3);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface)}
+.rm-moved__s{min-width:0;overflow-wrap:anywhere}
+.rm-noscript{margin:0;font-size:12px}
+.rm-chart[data-roadmap-move] .vis-label.rm-g-row{cursor:grab}
+.rm-chart .vis-label.vis-group-is-dragging,.rm-chart .vis-foreground .vis-group.vis-group-is-dragging{background:var(--surface-2)}
 .rm-why,.rm-goals{margin:var(--space-1) 0 0;color:var(--ink-muted);overflow-wrap:anywhere;white-space:pre-line}
 .rm-forecast{font-size:.9em}
 .rm-acts{display:flex;flex-wrap:wrap;gap:var(--space-1);margin-top:var(--space-1);align-items:center}

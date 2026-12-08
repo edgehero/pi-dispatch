@@ -150,8 +150,10 @@ import { checkSpendBrowser } from "./console-spend-browser.mjs";
 import { checkZeroTouchBrowser } from "./console-zero-touch-browser.mjs";
 import { checkRoadmapBrowser } from "./console-roadmap-browser.mjs";
 import { checkTimelineBrowser } from "./console-timeline-browser.mjs";
+import { checkRoadmapDragBrowser } from "./console-roadmap-drag-browser.mjs";
 import { frozenDateSource, openChrome } from "../../launch/chrome-pipe.mjs";
 import { TIMELINE_SCRIPT, TIMELINE_CSS } from "../../admin/src/console/timeline-assets.generated.mjs";
+import { BOARD_SCRIPT } from "../../admin/src/console/board-assets.generated.mjs";
 import { CHAT_SCRIPT } from "../../admin/src/console/chat-assets.generated.mjs";
 import { CHAT_CONV } from "../../admin/test/helpers/chat-goldens.mjs";
 import { artifactFrameHeaders } from "../../admin/src/console/artifact-api.mjs";
@@ -2156,6 +2158,9 @@ export async function checkPageLane({ chrome, docs, shellDocs: sweep = [], contr
 			res.writeHead(200, { "content-type": "text/javascript; charset=utf-8" }).end(TIMELINE_SCRIPT);
 		} else if (path === "/static/timeline.css") {
 			res.writeHead(200, { "content-type": "text/css; charset=utf-8" }).end(TIMELINE_CSS);
+		} else if (path === "/static/board.js") {
+			// Issue #1294: the roadmap board's drag, which an operator's Roadmap tab loads at a desktop width.
+			res.writeHead(200, { "content-type": "text/javascript; charset=utf-8" }).end(BOARD_SCRIPT);
 		} else if (path === "/api/timeline") {
 			// The golden carries the sample history seed. Live archive behavior has its own browser check.
 			res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ items: [], next: null, partial: false, olderAt: null, unavailable: [] }));
@@ -2597,6 +2602,11 @@ async function main(opts) {
 			const from = Date.now();
 			console.log("Timeline interaction check: " + JSON.stringify(await checkTimelineBrowser({ chrome, sandbox: !ci })));
 			console.log(`timing: timeline check ${((Date.now() - from) / 1000).toFixed(1)} s`);
+			// Issue #1294: the Roadmap tab's board and Gantt dragged with real mouse events, in this step rather than a check
+			// name of its own (a required check is a name in the branch protection).
+			const dragFrom = Date.now();
+			console.log("Roadmap drag check: " + JSON.stringify(await checkRoadmapDragBrowser({ chrome, sandbox: !ci })));
+			console.log(`timing: roadmap drag check ${((Date.now() - dragFrom) / 1000).toFixed(1)} s`);
 		}
 		// Only a run that reached the browser has a time worth holding against the deadline (a skip has none).
 		if (work) for (const line of budgetLines(Date.now() - started)) console.log(line);

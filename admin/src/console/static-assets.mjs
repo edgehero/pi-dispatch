@@ -3,7 +3,7 @@
  *
  * Every console response carries `cache-control: no-store` (headers.mjs), and until #1220 these did too: a browser kept
  * no copy, so the fleet chat's 241 KB bundle and the console's own script were fetched whole again on every page.
- * These five files hold no session, person or deployment data, and their bytes change only with a release, so here,
+ * These files hold no session, person or deployment data, and their bytes change only with a release, so here,
  * and only here, `no-store` becomes `no-cache` with a validator: the browser keeps its copy and asks again on each
  * use, and a copy that still matches is answered 304 with no body.
  *
@@ -17,6 +17,7 @@ import { CHAT_SCRIPT } from "./chat-assets.generated.mjs";
 import { CONSOLE_SCRIPT } from "./script.mjs";
 import { CONSOLE_CSS } from "./style.mjs";
 import { TIMELINE_CSS, TIMELINE_SCRIPT } from "./timeline-assets.generated.mjs";
+import { BOARD_SCRIPT } from "./board-assets.generated.mjs";
 
 /** What a static answer says about keeping it: keep a copy, ask before each use. */
 export const STATIC_CACHE_CONTROL = "no-cache";
@@ -36,6 +37,8 @@ export const STATIC_ASSETS = Object.freeze({
   "/static/chat.js": staticAsset(CHAT_SCRIPT, "text/javascript; charset=utf-8"),
   "/static/timeline.js": staticAsset(TIMELINE_SCRIPT, "text/javascript; charset=utf-8"),
   "/static/timeline.css": staticAsset(TIMELINE_CSS, "text/css; charset=utf-8"),
+  // Issue #1294: the roadmap board's drag (SortableJS and board-client.mjs), loaded on an operator's Roadmap tab alone.
+  "/static/board.js": staticAsset(BOARD_SCRIPT, "text/javascript; charset=utf-8"),
 });
 
 /**

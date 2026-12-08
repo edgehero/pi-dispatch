@@ -94,9 +94,12 @@ test("the item reads first: Move and Pin fold behind a small Move, one row when 
   const html = await page("project-roadmap", "id=web", data());
   const two = itemOf(html, R(2));
   const head = two.slice(0, two.indexOf('<ul class="rm-deps">'));
-  assert.match(head, /<details class="rm-move"><summary>Move<span class="sr"> github:acme\/web#2<\/span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev"><\/use><\/svg><\/summary><div class="rm-acts"><form class="act" data-action="roadmap-move"/, "folded at the end of the item's first line");
-  assert.match(head, /<input type="hidden" name="ref" value="github:acme\/web#2"><label class="sr" for="rm-move-next-0">Move github:acme\/web#2 to<\/label>/, "the form names the whole reference");
-  assert.match(head, /data-action="roadmap-pin"[\s\S]*<\/div><\/details><\/div>$/, "Pin in the same row, inside the fold");
+  assert.match(head, /<details class="rm-move"><summary>Move<span class="sr"> github:acme\/web#2<\/span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev"><\/use><\/svg><\/summary><div class="rm-acts" data-board-menu><form class="act" data-action="roadmap-move"/, "folded at the end of the item's first line");
+  // Issue #1294: the fold holds the Move menu (the first of Next: Down, To the bottom, and each other lane) in place of
+  // the lane select, each button a form that names the whole reference.
+  assert.deepEqual([...head.matchAll(/data-action="roadmap-move"[^]*?<button[^>]*>([^<]+)<\/button>/g)].map((b) => b[1]), ["Down", "To the bottom", "To Now", "To Later", "To Not planned"]);
+  assert.match(head, /<input type="hidden" name="ref" value="github:acme\/web#2"><input type="hidden" name="lane" value="next"><input type="hidden" name="below" value="github:acme\/web#3">/, "the form names the whole reference");
+  assert.match(head, /data-action="roadmap-pin"[\s\S]*<noscript><p class="muted rm-noscript">Moving and pinning need JavaScript, as every change on the console does\.<\/p><\/noscript><\/div><\/details><\/div>$/, "Pin in the same row, inside the fold, and the sentence a browser without script reads");
   assert.equal((html.match(/<details class="rm-move">/g) ?? []).length, 4, "one per open item (Now, Next, Later and Not planned); none for the item closed on the forge");
   for (const opts of [{ role: "viewer" }, { readOnly: true }]) {
     const other = await page("project-roadmap", "id=web", data(), opts);

@@ -232,9 +232,15 @@ function refHtml(m, ref) {
 
 /**
  * One item of a lane: its reference, its marks, what it depends on, the flow's reason (an operator's), and a person's
- * moves. The item reads first (issue #1291): Move and Pin fold behind a small Move at the end of its first line, which
- * opens to the lane, Move and Pin on one row, so a lane shows its items and not their controls. A viewer, and an
- * operator on a console that takes no changes, get none.
+ * moves. The item reads first (issue #1291): Move and Pin fold behind a small Move at the end of its first line, so a
+ * lane shows its items and not their controls. A viewer, and an operator on a console that takes no changes, get none.
+ *
+ * Issue #1294: the fold holds the Move menu, the board's way for a keyboard and a phone: To the top, Up, Down, To the
+ * bottom, and each other lane, each a button that sends the same `roadmap-move` a drop sends, so each applies at once
+ * with an Undo (`data-board-menu`, script.mjs). Up and Down name the item drawn above or below (`above`, `below`), and
+ * To the bottom the lane's whole length, so a lane the repository filter or the row bound cuts still moves where it
+ * reads. Each button is drawn only where it moves the item. Like every write it needs the page's script, which a
+ * `noscript` sentence says. Each item carries its reference (`data-ref`), which the board's drag reads.
  */
 function itemHtml(m, item, lane, n) {
   const marks = [
@@ -242,20 +248,39 @@ function itemHtml(m, item, lane, n) {
     item.forecast ? html`<span class="muted rm-forecast">from ${item.forecast.start}, ${item.forecast.days} day${item.forecast.days === 1 ? "" : "s"}</span>` : null,
   ];
   const why = m.operator && typeof item.why === "string" ? html`<p class="rm-why">${item.why}</p>` : null;
-  const moveId = `rm-move-${lane === "notPlanned" ? "not-planned" : lane}-${n}`;
-  const acts = m.act && !item.closed ? html`<details class="rm-move"><summary>Move<span class="sr"> ${item.ref}</span>${ui.icon("chev", { size: "sm" })}</summary><div class="rm-acts">${ui.actForm({ action: "roadmap-move", hidden: [["project", m.id], ["ref", item.ref]], label: "Move", kind: ["sm", "ghost"], fields: html`<label class="sr" for="${moveId}">Move ${item.ref} to</label>${ui.select({ id: moveId, name: "lane", options: ROADMAP_LANE_ORDER.filter((l) => l !== lane).map((l) => ({ value: l, label: laneLabel(l) })) })}` })}${ui.actForm({ action: item.pinned !== null ? "roadmap-unpin" : "roadmap-pin", hidden: [["project", m.id], ["ref", item.ref]], label: item.pinned !== null ? "Unpin" : "Pin", kind: ["sm", "ghost"] })}</div></details>` : null;
-  return html`<li class="rm-item"><div class="rm-item__head">${refHtml(m, item.ref)}${marks}${acts}</div>${dependencyHtml(m, item)}${why}</li>`;
+  const movable = m.act && !item.closed;
+  const acts = movable ? html`<details class="rm-move"><summary>Move<span class="sr"> ${item.ref}</span>${ui.icon("chev", { size: "sm" })}</summary><div class="rm-acts" data-board-menu>${moveMenu(m, item, lane, n)}${ui.actForm({ action: item.pinned !== null ? "roadmap-unpin" : "roadmap-pin", hidden: [["project", m.id], ["ref", item.ref]], label: item.pinned !== null ? "Unpin" : "Pin", kind: ["sm", "ghost"] })}<noscript><p class="muted rm-noscript">Moving and pinning need JavaScript, as every change on the console does.</p></noscript></div></details>` : null;
+  // Every item an operator's board draws names itself, so a drop beside one closed on the forge lands where it was
+  // dropped; that one is fixed (`data-fixed`): it is not open, so it is never dragged.
+  return html`<li class="rm-item"${m.act ? html` data-ref="${item.ref}"` : null}${m.act && item.closed ? html` data-fixed` : null}><div class="rm-item__head">${refHtml(m, item.ref)}${marks}${acts}</div>${dependencyHtml(m, item)}${why}</li>`;
+}
+
+/** The Move menu's buttons for the `n`th item drawn in `lane` (issue #1294): each only where it moves the item. */
+function moveMenu(m, item, lane, n) {
+  const shown = m.lanes[lane];
+  const whole = (m.roadmap?.lanes?.[lane] ?? []).map((e) => (lane === "notPlanned" ? e.ref : e));
+  const at = whole.indexOf(item.ref);
+  const go = (label, fields) => ui.actForm({ action: "roadmap-move", hidden: [["project", m.id], ["ref", item.ref], ...fields], label, kind: ["sm", "ghost"] });
+  return [
+    at > 0 ? go("To the top", [["lane", lane], ["position", "1"]]) : null,
+    n > 0 ? go("Up", [["lane", lane], ["above", shown[n - 1].ref]]) : null,
+    n + 1 < shown.length && n + 1 < ROADMAP_LANE_ROWS ? go("Down", [["lane", lane], ["below", shown[n + 1].ref]]) : null,
+    at >= 0 && at < whole.length - 1 ? go("To the bottom", [["lane", lane], ["position", String(whole.length)]]) : null,
+    ...ROADMAP_LANE_ORDER.filter((l) => l !== lane).map((l) => go(`To ${laneLabel(l)}`, [["lane", l]])),
+  ].filter(Boolean);
 }
 
 function laneHtml(m, lane) {
   const items = m.lanes[lane];
   const limit = lane === "now" && Number.isSafeInteger(m.settings?.nowLimit) ? m.settings.nowLimit : null;
   const head = html`<h3 class="rm-lane__t">${laneLabel(lane)} <span class="muted">${items.length}${limit !== null ? ` of ${limit}` : ""}</span></h3>`;
+  // Issue #1294: where an operator may move, each lane and its list say which lane they are, for the board's drag.
+  const named = m.act ? html` data-lane="${lane}"` : null;
   const list = items.length === 0
     ? html`<p class="muted rm-none">${lane === "now" ? "Nothing is being worked." : "Empty."}</p>`
-    : html`<ol class="rm-items">${items.slice(0, ROADMAP_LANE_ROWS).map((item, n) => itemHtml(m, item, lane, n))}</ol>${items.length > ROADMAP_LANE_ROWS ? html`<p class="muted">and ${items.length - ROADMAP_LANE_ROWS} more</p>` : null}`;
-  if (lane === "notPlanned") return html`<details class="rm-lane rm-lane--fold"><summary>${head}</summary>${list}</details>`;
-  return html`<section class="rm-lane rm-lane--${lane}">${head}${list}</section>`;
+    : html`<ol class="rm-items"${named}>${items.slice(0, ROADMAP_LANE_ROWS).map((item, n) => itemHtml(m, item, lane, n))}</ol>${items.length > ROADMAP_LANE_ROWS ? html`<p class="muted">and ${items.length - ROADMAP_LANE_ROWS} more</p>` : null}`;
+  if (lane === "notPlanned") return html`<details class="rm-lane rm-lane--fold"${named}><summary>${head}</summary>${list}</details>`;
+  return html`<section class="rm-lane rm-lane--${lane}"${named}>${head}${list}</section>`;
 }
 
 /** How an item was closed, as a chip and the table say it (`ROADMAP_DONE_REASONS`). */
@@ -302,7 +327,8 @@ export function roadmapLanes(view) {
   if (m.roadmap === null) return ui.card({ title: "Lanes", end: now, body: ui.empty({ status: "idle", icon: "folder", title: "No roadmap kept yet", body: "The lanes appear after the first update is kept." }) });
   const filter = repoFilter(m);
   const at = typeof m.stored?.at === "string" ? `kept ${utcText(Date.parse(m.stored.at))}` : null;
-  return ui.card({ title: "Lanes", sub: at, end: now, body: html`${viewSwitch(m)}${filter}<div class="rm-lanes">${ROADMAP_LANE_ORDER.map((lane) => laneHtml(m, lane))}${doneLaneHtml(m)}</div>` });
+  // Issue #1294: an operator's board names its project, so the page loads the board's drag for it (script.mjs).
+  return ui.card({ title: "Lanes", sub: at, end: now, body: html`${viewSwitch(m)}${filter}<div class="rm-lanes"${m.act ? html` data-roadmap-board="${m.id}"` : null}>${ROADMAP_LANE_ORDER.map((lane) => laneHtml(m, lane))}${doneLaneHtml(m)}</div>` });
 }
 
 const DAY_MS = 86_400_000;
@@ -430,8 +456,12 @@ export const ROADMAP_LEGEND = Object.freeze([
  * inside the chart's app, so it shows with the chart and never on a phone, where the table is the view.
  */
 const legendHtml = () => html`<ul class="rm-legend" aria-label="What the chart's marks mean">${ROADMAP_LEGEND.map(([key, words]) => html`<li><span class="rm-key rm-key--${key}" aria-hidden="true"></span>${words}</li>`)}</ul>`;
-/** The chart's place on the page: its seed, the line it says while it draws, the chart, and its legend. */
-const chartHtml = (seed) => html`<div class="rm-chart" data-roadmap-seed="${encodeURIComponent(JSON.stringify(seed))}"><div data-roadmap-app hidden><p class="muted" data-roadmap-status>Drawing the timeline.</p><div data-roadmap-chart></div>${legendHtml()}</div></div>`;
+/**
+ * The chart's place on the page: its seed, the line it says while it draws, the chart, and its legend. `move` names the
+ * project whose rows an operator may drag within their lane (issue #1294, a project's own Gantt on a console that takes
+ * changes), else null.
+ */
+const chartHtml = (seed, move = null) => html`<div class="rm-chart" data-roadmap-seed="${encodeURIComponent(JSON.stringify(seed))}"${move === null ? null : html` data-roadmap-move="${move}"`}><div data-roadmap-app hidden><p class="muted" data-roadmap-status>Drawing the timeline.</p><div data-roadmap-chart></div>${legendHtml()}</div></div>`;
 /** The Done group's line under a Gantt: what it is, and that the forge's lists may have been cut. */
 const doneNote = (count, cut, unread = 0) => (count === 0 && !cut && unread === 0 ? null : html`<p class="muted">Done (${ROADMAP_DONE_DAYS} days): ${count} item${count === 1 ? "" : "s"} closed in the last ${ROADMAP_DONE_DAYS} days, each from where the roadmap first held it (else when it was opened) to when it closed${cut ? `; the forge's closed lists were cut at ${ROADMAP_DONE_MAX} items, so one closed earlier may be missing` : ""}${unread > 0 ? `; ${doneUnreadWords(unread)}` : ""}.</p>`);
 /** A repository whose closed lists did not answer at the last read: what it closed is not shown, not cut. */
@@ -463,7 +493,7 @@ export function roadmapTimeline(view) {
     ],
     empty: "Nothing on Now, Next or Later, and nothing done in the last 14 days.",
   });
-  const chart = rows.length + done.length === 0 ? null : chartHtml(seed);
+  const chart = rows.length + done.length === 0 ? null : chartHtml(seed, m.act ? m.id : null);
   const estimated = rows.filter((r) => r.estimated).length;
   const update = m.act && m.trigger && m.settings && m.settings.mode !== "off" ? ui.actForm({ action: "roadmap-update-now", hidden: [["project", m.id]], label: "Update now", kind: ["sm"] }) : null;
   const kept = typeof m.stored?.at === "string" ? `kept ${utcText(Date.parse(m.stored.at))}, ` : "";
@@ -664,8 +694,13 @@ const writerText = (row) => {
   return "unknown";
 };
 
+/** Where a move took an item, as the log says it: from a lane to a lane, or within one (issue #1294, a reorder). */
+const moveWords = (from, to) => (from !== null && from !== undefined && from === to ? `moved within ${laneLabel(to)}` : `${laneLabel(from)} to ${laneLabel(to)}`);
+
 function rowText(m, row) {
-  if (row?.kind === "person-move" || row?.kind === "apply-request") return html`${refHtml(m, row.ref)} ${laneLabel(row.from)} to ${laneLabel(row.to)}${row.kind === "apply-request" ? " (a request applied)" : ""}`;
+  // Issue #1294: a person's move of several keeps each item's change beside the first's.
+  if (row?.kind === "person-move" && Array.isArray(row.changes) && row.changes.length > 1) return html`${row.changes.length} items moved<ul class="rm-choices">${row.changes.slice(0, 8).map((c) => html`<li>${refHtml(m, c.ref)} ${moveWords(c.from, c.to)}</li>`)}${row.changes.length > 8 ? html`<li class="muted">and ${row.changes.length - 8} more</li>` : null}</ul>`;
+  if (row?.kind === "person-move" || row?.kind === "apply-request") return html`${refHtml(m, row.ref)} ${moveWords(row.from, row.to)}${row.kind === "apply-request" ? " (a request applied)" : ""}`;
   if (row?.kind === "apply-proposal") return `a proposal applied: ${row.applied ?? 0} change${row.applied === 1 ? "" : "s"}`;
   const counts = [Number.isSafeInteger(row?.applied) ? `${row.applied} applied` : null, Number.isSafeInteger(row?.clamped) && row.clamped > 0 ? "clamped" : null, Number.isSafeInteger(row?.requests) && row.requests > 0 ? `${row.requests} waiting for you` : null].filter(Boolean);
   const changes = Array.isArray(row?.changes) ? row.changes.filter((c) => c.ref !== null) : [];

@@ -968,6 +968,29 @@ function pageHandler(name) {
   };
 }
 
+/** Issue #1294: the Roadmap tab's panels a move changes, which the board draws again in place after one. */
+export const ROADMAP_BOARD_PANELS = Object.freeze(["p-roadmap-lanes", "p-roadmap-timeline", "p-roadmap-changes"]);
+
+/**
+ * `GET /api/roadmap/board?id=<project>&repo=&view=`: the Roadmap tab's board drawn again, `{ panels: [{ id, html }] }`,
+ * the inner HTML of each of `ROADMAP_BOARD_PANELS` as the page draws it, for the session's role, from the same load and
+ * renderers as the page (`loadPageData`, `pagePanels`), behind the page's own auth and query rules. The tab is not a
+ * live page, so nothing streams it: after a move the board asks for itself here rather than reloading the page, which
+ * would take the reader's place, the focus and the Undo away. The confirm kept the move's banner as the session's flash
+ * for the next page; the board says the move itself, with its Undo, so this read takes the flash, and a later page does
+ * not say it again.
+ */
+async function getRoadmapBoard(ctx) {
+  const parsed = pageQueryOr400(ctx, "project-roadmap", ctx.searchParams);
+  if (!parsed) return;
+  const { pages, pageDeps, config } = ctx.deps;
+  const who = { role: ctx.session.role, readOnly: Boolean(config.readOnly), person: ctx.session.name };
+  const data = await pages.loadPageData("project-roadmap", parsed.query, pageDeps, who);
+  if (ctx.req.method === "GET") ctx.deps.sessions.takeFlash?.(ctx.session.id);
+  const all = await pages.pagePanels("project-roadmap", { query: parsed.query, session: { name: ctx.session.name, role: ctx.session.role }, data, readOnly: who.readOnly });
+  return sendJson(ctx.res, 200, { panels: all.filter((p) => ROADMAP_BOARD_PANELS.includes(p.id)) });
+}
+
 /**
  * The sign-in page's address for a person who asked for a page and is not signed in (issue #849): why they are here, and where they were
  * going, so signing in with a token on that page returns them there. Only what the page parser accepts is ever a `next`, and `/` is left out because it is where
@@ -1261,6 +1284,8 @@ export const ROUTES = Object.freeze([
     return sendJson(ctx.res, 200, result.config, { "content-disposition": 'attachment; filename="sandbox-hosts.json"' });
   } },
   { method: "GET", path: "/api/timeline", auth: "viewer", write: false, handler: getTimeline },
+  // Issue #1294: the Roadmap tab's board drawn again after a move, for the page's own roles (`getRoadmapBoard`).
+  { method: "GET", path: "/api/roadmap/board", auth: "viewer", write: false, handler: getRoadmapBoard },
   // Issue #1136: this host's job lifecycle feed after a cursor (`lifecycle-api.mjs`); a viewer's, since every line is ids,
   // times, counts and closed codes, and an agent's through the agent projection.
   { method: "GET", path: "/api/lifecycle-feed", auth: "viewer", write: false, handler: getLifecycleFeed },

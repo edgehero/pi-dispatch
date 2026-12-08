@@ -27,7 +27,7 @@
       "kind": "readme",
       "status": "new",
       "source": "admin/src/chat-service.mjs#CHAT_TOOLS",
-      "holds": "dispatch_roadmap_move"
+      "holds": "put #147 above #163: ref #147, above #163"
     }
   ]
 }

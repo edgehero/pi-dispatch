@@ -125,10 +125,16 @@ Each project has one, at `/projects/<id>/roadmap` (Projects, then the project, t
 - **Each mark in its tone**, with its glyph and its words: being worked blue, parked purple, held grey, blocked yellow
   with the chain, an open pull request and closed on the forge green, pinned grey with the flag ("pinned by you"; a
   viewer reads "pinned by a person"). A project's Overview draws the same marks.
-- **Move and Pin**: an operator moves any item to any lane, and pins one where it is, from the small **Move** at the end
-  of the item's first line, which opens to the lane, Move and Pin. No update moves a pinned item, and a request about it
-  waits until you take the pin off. Moving a pinned item takes its pin with it. Viewers, and a console that takes no
-  changes, show no Move.
+- **Moving items**: drag an item to another lane, or up and down its own; the place it will land shows while you drag.
+  Hold Cmd (on a Mac) or Ctrl and click items to pick several, then drag one of them to move them together, in the order they stood. On
+  a phone, and from the keyboard, the small **Move** at the end of an item's first line opens to **To the top**,
+  **Up**, **Down**, **To the bottom**, one button for each other lane, and **Pin**. A move applies at once: the board
+  is drawn again where you are, a line above it says what moved and where ("Moved github:acme/web#21 to Next, 2 of
+  3."), a screen reader hears the same, and **Undo** beside it puts each item back in its lane at its place, as the
+  roadmap is then (an item that was on no lane goes off the lanes again). A move that would fill Now past its limit
+  shows its preview first, as every other change on the console does. Moving a pinned item takes its pin with it; no
+  update moves a pinned item, and a request about it waits until you take the pin off. Moving needs JavaScript, as
+  every change on the console does. Viewers, and a console that takes no changes, show no drag and no Move.
 - **Under the lanes**, side by side where there is room: Waiting for you, Drive, Goals and Settings.
 - **Waiting for you**: in advise mode, the last update's whole proposal, with Apply the proposal and Keep as is. In
   keep mode, each request the flow could not make alone (into or out of Now, a drop, new goals), with what Apply and
@@ -142,7 +148,8 @@ Each project has one, at `/projects/<id>/roadmap` (Projects, then the project, t
 - **Timeline**: switch Lanes to Timeline for the roadmap as a Gantt ([The Timeline](#the-timeline), below).
 
 Viewers see references, lanes, pins and pi-dispatch's facts; the flow's reasons and the goals are shown to operators.
-Every change goes through a preview and a confirm, and is audited. An agent token may make the same changes at once
+Every change is audited, and every change but a move on the board goes through a preview and a confirm (a move applies
+at once, with its Undo beside it: the owner's decision of 7 Dec 2026, #1294). An agent token may make the same changes at once
 (below); the goals, the mode, Update now and drive's switch are yours alone, and an agent never keeps new goals as
 they are for you.
 
@@ -194,6 +201,10 @@ starts where the roadmap first held the item on Now, Next or Later, else when it
 days back (the table says the real day). The lanes fold the same items under Not planned, as **Done**, with how and
 when each was closed.
 
+On a project's own Timeline an operator drags a row by its reference up or down within its lane, which moves the item
+there as a drag on the lanes does, with its Undo; its bar's dates stay the flow's forecast. A move to another lane is
+made on the lanes or from the item's Move.
+
 The tab opens in the project's default view: Lanes, unless you (or an agent, the fleet chat included:
 `dispatch_roadmap_view`) made the Gantt the default with **Make this the default**. An address that names a view opens
 that one.
@@ -227,7 +238,9 @@ in the facts below ([Where it is kept](#where-it-is-kept)), with when the roadma
   Now.
 - The fleet chat reads a roadmap and says what is next (`dispatch_roadmap`). It edits the roadmap as you do, at once:
   it moves items (Now included), pins and unpins them, and applies or keeps as is what waits (`dispatch_roadmap_move`,
-  `dispatch_roadmap_pin`, `dispatch_roadmap_unpin`, `dispatch_roadmap_apply`, `dispatch_roadmap_dismiss`). Any agent
+  `dispatch_roadmap_pin`, `dispatch_roadmap_unpin`, `dispatch_roadmap_apply`, `dispatch_roadmap_dismiss`). A move
+  can name where in the lane: a position from the top, or above or below another item, so "put #147 above #163"
+  works, and several items can move together. Any agent
   token can do the same. What an agent puts in Now counts for drive, and the tab marks it ("put here by an agent").
   It may also switch drive's real starts on (`dispatch_roadmap_drive_on`) under the same bar as you, or off. It reads
   references, never the flow's reasons or your goals, and it cannot change the settings, start an update or resume

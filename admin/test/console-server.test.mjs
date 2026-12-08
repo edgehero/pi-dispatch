@@ -14,7 +14,7 @@ import { hrefOf } from "../src/console/addresses.mjs";
 import { ACTIONS } from "../src/console/actions.mjs";
 import { ERROR_KINDS, ERROR_SENTENCES, HOST_SHOWN_MAX, errorPage, forbiddenContent } from "../src/console/error-pages.mjs";
 import { ICON_NAMES } from "../src/console/pulse-icons.mjs";
-import { BODY_LIMIT, approvalSettled, createConsoleServer, loginNoticeOf, lookupRoute, PERSON_CHANGED, PERSON_CHANGED_STREAM, REFUSAL_ROWS_PER_MINUTE, ROUTES, SERVER_LIMITS, SIGN_IN_FIRST, STATE_UNREADABLE, STREAMS_TOTAL_MAX, TOKENS_UNUSABLE, wantsHtml } from "../src/console/server.mjs";
+import { BODY_LIMIT, approvalSettled, createConsoleServer, loginNoticeOf, lookupRoute, PERSON_CHANGED, ROADMAP_BOARD_PANELS, PERSON_CHANGED_STREAM, REFUSAL_ROWS_PER_MINUTE, ROUTES, SERVER_LIMITS, SIGN_IN_FIRST, STATE_UNREADABLE, STREAMS_TOTAL_MAX, TOKENS_UNUSABLE, wantsHtml } from "../src/console/server.mjs";
 import { ENDED_REASONS, NOTICE_OF_STATUS, PERSON_HEADER, PERSON_PARAM } from "../src/console/session-ends.mjs";
 import { makeSessionStore, readSessionCookies } from "../src/console/sessions.mjs";
 import { CONSOLE_CSS } from "../src/console/style.mjs";
@@ -2534,4 +2534,35 @@ test("a token kept for a role this console does not know signs in nowhere: its s
   assert.equal(gone.audit.rows.at(-1).reason, "the link named a token that no longer exists");
   // The known entries in the same file still sign in.
   assert.equal((await c.post("/login", { token: OP_TOKEN })).status, 200);
+});
+
+test("issue #1294: GET /api/roadmap/board draws the board's panels again for the session's role, behind the page's own rules, and takes the move's flash", async () => {
+  const R = (n) => `github:acme/web#${n}`;
+  const roadmap = { version: 1, project: "web", lanes: { now: [R(1)], next: [R(2), R(3)], later: [], notPlanned: [] }, why: { [R(2)]: "the flow's reason" }, forecast: {}, dependsOn: {} };
+  const snapshot = { projects: { projects: [{ id: "web", members: ["github:acme/web"], roadmap: { mode: "keep", nowLimit: 2, movesPerUpdate: 3, alone: [] } }] }, triggers: { triggers: [] }, parked: [] };
+  const asked = [];
+  const pageDeps = { fleet: { snapshot: async () => snapshot }, roadmap: { read: async (id) => (asked.push(id), { current: { id: "0123456789abcdef", at: "2026-12-08T08:00:00.000Z", roadmap }, proposal: null, pins: {}, last: null, log: [], facts: null }) }, now: T0 };
+  const c = await start({ pages: realPages, pageDeps });
+  const { cookie } = await c.login();
+  const change = { summary: `Moved ${R(3)} to Next`, by: "alice", auditSeq: 7, count: 1 };
+  c.sessions.setFlash(cookie.split("=")[1], change);
+  const got = await c.send({ path: "/api/roadmap/board?id=web", headers: { cookie } });
+  assert.equal(got.status, 200, got.text);
+  assert.match(got.headers["content-type"], /^application\/json/);
+  const panels = got.json().panels;
+  assert.deepEqual(panels.map((p) => p.id), ROADMAP_BOARD_PANELS, "the panels a move changes, in the page's order");
+  assert.match(panels[0].html, /data-roadmap-board="web"/, "an operator's board, with its drag and its menus");
+  assert.match(panels[0].html, /the flow&#39;s reason|the flow's reason/, "an operator reads the flow's reasons");
+  assert.deepEqual(asked, ["web"]);
+  assert.equal(c.sessions.takeFlash(cookie.split("=")[1]), null, "the board says the move itself, so the next page does not say it again");
+  // A viewer gets the viewer's board: no controls, no reasons.
+  const viewer = (await c.login(VIEW_TOKEN)).cookie;
+  const seen = (await c.send({ path: "/api/roadmap/board?id=web", headers: { cookie: viewer } })).json().panels[0].html;
+  assert.doesNotMatch(seen, /data-roadmap-board|data-board-menu|the flow/);
+  // The page's own query rules, and its auth.
+  const bad = await c.send({ path: "/api/roadmap/board?id=web&nope=1", headers: { cookie } });
+  assert.equal(bad.status, 400);
+  assert.match(bad.json().error, /takes only id, repo, view/);
+  assert.equal((await c.send({ path: "/api/roadmap/board?id=web" })).status, 401);
+  assert.equal(lookupRoute("GET", "/api/roadmap/board").route.auth, realPages.PAGES["project-roadmap"].auth);
 });

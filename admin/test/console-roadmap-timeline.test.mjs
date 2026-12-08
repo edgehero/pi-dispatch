@@ -63,8 +63,9 @@ test("the Timeline card as the RoadmapGantt card draws it: the open pull request
 });
 
 test("the console's script loads the timeline library on the roadmap's own page alone, and the bundle mounts the roadmap's chart", () => {
-  assert.match(CONSOLE_SCRIPT, /page === "project-roadmap" \|\| page === "projects-timeline"[\s\S]{0,400}p-roadmap-timeline/);
-  assert.match(CONSOLE_SCRIPT, /piDispatchRoadmapTimeline\(\{ panel: roadmapPanel \}\)/);
+  assert.match(CONSOLE_SCRIPT, /roadmapChartPanelId = page === "projects-timeline" \? "p-projects-timeline" : "p-roadmap-timeline"[\s\S]{0,2000}if \(page === "project-roadmap" \|\| page === "projects-timeline"\)/);
+  // Issue #1294: a project's own Gantt, for an operator on a console that takes changes, reorders a row in its lane.
+  assert.match(CONSOLE_SCRIPT, /piDispatchRoadmapTimeline\(\{ panel: panel, move: slot && panel\.querySelector\("\[data-roadmap-move\]"\) \? boardMove : null \}\)/);
   assert.match(TIMELINE_SCRIPT, /piDispatchRoadmapTimeline/);
   // Text only: the roadmap's chart sets every reference with textContent (`element`), never innerHTML. The bundle is
   // its source's (console-timeline-library.test holds it to a fresh build), so the source is what is read.

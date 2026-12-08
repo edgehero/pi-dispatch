@@ -907,7 +907,7 @@ opens the page it pointed at.
 | `/projects/timeline` | Every project's roadmap on one timeline (#1254): each project's items of Now, Next and Later as bars in its row (the flow's forecast, or an estimate in the roadmap's order), what each depends on as an arrow, across projects too, and what holds it (parked, held, being worked, waiting for a person), with a Done (14 days) group of what was closed, over a table of the same. |
 | `/projects/<id>` | One project's Overview: what of it waits for a person (decided on Parked), its recent runs, its spend this week against its share, and its settings in short, with its tabs Overview, Roadmap, Runs and Settings. It also answers at `/projects/<id>/overview`, the link for a project whose id is one the console keeps for its own pages (`timeline`, and `lists` for a tab to come): the console makes no new project of such an id, the worker still loads one a file names, and doctor warns about it (#1285). |
 | `/projects/<id>/runs` | Every run of one project, newest first: the runs table filtered to it. |
-| `/projects/<id>/roadmap` | One project's roadmap (#1254): the lanes Now, Next, Later and Not planned with pins, what waits for a person (a proposal, or requests to apply or keep as is), the goals and settings, what changed, a Timeline view of its forecasts with what was done in the last 14 days, and Update now (a paid run, a person's) where a trigger keeps it. Viewers see references, lanes and facts; the flow's reasons and the goals are an operator's. See [roadmaps.md](roadmaps.md). |
+| `/projects/<id>/roadmap` | One project's roadmap (#1254): the lanes Now, Next, Later and Not planned with pins, items an operator drags or moves from each item's Move menu, at once with an Undo (#1294), what waits for a person (a proposal, or requests to apply or keep as is), the goals and settings, what changed, a Timeline view of its forecasts with what was done in the last 14 days, and Update now (a paid run, a person's) where a trigger keeps it. Viewers see references, lanes and facts; the flow's reasons and the goals are an operator's. See [roadmaps.md](roadmaps.md). |
 | `/projects/<id>/settings` | One project: its members, limits, spend and share of a budget split ([Projects](projects.md)). |
 | `/settings/updates` | Which pi and which extensions jobs run, what is newer, a canary and Adopt ([Updates](#updates)). |
 | `/settings/access` | This browser, every remembered browser with Remove, and Sign everyone out ([Remembered browsers](#remembered-browsers)). |
@@ -2344,6 +2344,11 @@ refused with "changed since the preview" and nothing is done; preview again and 
 goes through the same functions as the `/dispatch` panel and the pi extension's tools, so a value the panel refuses
 is refused here with the same words, and every action lands in the [audit log](#the-audit-log).
 
+One kind of change skips the shown preview: a move of a roadmap's items on its Roadmap tab (#1294, the owner's
+decision of 7 Dec 2026). A drag, or a button of an item's Move menu, applies at once with an **Undo** beside the board,
+and the page makes the same preview and confirm itself, so every check, re-check and audit row is as for any action.
+A move that would fill the project's Now past its limit shows its preview first ([roadmaps](roadmaps.md#the-roadmap-tab)).
+
 | Where | Action | What it does |
 |---|---|---|
 | Overview | Retry | A failed job in Needs you, as on Fleet (below). |
@@ -2364,6 +2369,7 @@ is refused here with the same words, and every action lands in the [audit log](#
 | Starters, a starter's page | Add the starter, Undo | Applies one to four starters in one Confirm, or takes one back out ([starters](starters.md)). The preview shows a diff of each file it writes: the triggers and desks, the project, its cap and the starter's files. Undo removes only what is still as the starter added it, and its own Undo applies a built-in starter again. The fleet chat may propose a built-in starter as a card; a folder or a repository is a person's alone. |
 | Setup | Switch on the fleet chat | Adds the fleet chat's entry (`fleet-chat-declare`) with the model you chose and a $2 day hold; a person's alone. Its Undo deletes the entry. |
 | A trigger's page | Preview the change | What its jobs get ([below](#what-a-triggers-jobs-get)): its flow, its provider and model, its job cap, its subscription allowance, its allowed models and fallbacks, its random pool, its servers, its tools, whether it loads the staged packages, each extension it leaves out and each extension's tool it removes. A person's action, which no tool reaches. |
+| A project's Roadmap | Move, Undo | Drag an item to another lane or a place in its own (several, picked with Cmd or Ctrl, together), or a Gantt row within its lane, or use an item's Move menu (To the top, Up, Down, To the bottom, each other lane): it applies at once, the board is drawn again in place, and Undo puts each item back where it was ([roadmaps](roadmaps.md#the-roadmap-tab)). A move past the Now limit previews first. Pin, Unpin, Apply, Keep as is and the settings preview as every action does. |
 | Configuration | Edit | Triggers, settings, pause windows, scoped limits, projects, the envelope, priorities, reverting the budget split, secret profile names, and bundle resolvers (a name, a path and a format). |
 
 **Paid actions show what they reserve.** A re-run, an answer and a retry start a paid job, so their preview shows what the
