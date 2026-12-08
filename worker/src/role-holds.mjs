@@ -16,6 +16,10 @@
  *     it is served by a declared endpoint and zero-rated as pi composes it (`zeroRatedVerdict`), else `api`.
  * Anything else is not held, with the check's reason (`why`), and the role goes on to its next candidate.
  *
+ * Issue #1298: a held subscription candidate whose window the quota store confirms used up also carries `limited`
+ * (`{ why, freeAt }`), so the role may move to another subscription candidate it holds; the cooldown and dollar window of
+ * any candidate are the pickup's own `limited` seam.
+ *
  * `subscriptionCheck(candidate)` is the subscription runtime's `check` (null where none is configured); `credential` the
  * worker's `checkProviderCredential`; `models` the overlay's models.json (null for none), or a function that reads it,
  * asked once and only when a candidate needs it; `lookup` the builtin catalog. The answer for each ref is kept, so one
@@ -59,7 +63,9 @@ export function makeRoleHolds({ job, models = null, endpoints = [], credential =
 			// candidate: that model fails at its first call however much quota is left. Every other refusal of a managed
 			// route keeps it held (the owner's 5 Dec rule below).
 			if (managedOf(checked) && checked.reason === SUBSCRIPTION_MODEL_NOT_OFFERED) return { held: false, why: SUBSCRIPTION_MODEL_NOT_OFFERED, cls: "subscription" };
-			if (managedOf(checked)) return { held: true, cls: "subscription" };
+			// Issue #1298: still held (the 5 Dec rule), but a subscription whose window is confirmed used up is `limited`, so a
+			// role may move to another SUBSCRIPTION candidate of its own; never to a paid one (`resolveRoleCandidates`).
+			if (managedOf(checked)) return { held: true, cls: "subscription", ...(checked.ok !== true && checked.wait === "subscription-quota" && checked.status?.state === "exhausted" && checked.status?.bindingValid !== false ? { limited: { why: "subscription-quota", freeAt: Number.isSafeInteger(checked.status?.until) ? checked.status.until : null } } : {}) };
 		}
 		const read = overlayNow();
 		const bad = await checkFailoverCandidate(candidate, { models: read, endpoints, credential, ...(lookup ? { lookup } : {}) });

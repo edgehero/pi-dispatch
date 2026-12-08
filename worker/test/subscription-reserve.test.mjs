@@ -177,7 +177,12 @@ test("a fallback list's wait names the earliest reset its subscription candidate
 	await f.seed({ rateLimits: { primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: Math.floor((NOW + DAY) / 1000) } } }, chatgpt);
 	const job = { ...sonnet, models: ["anthropic/claude-sonnet-5-5", "openai/gpt-5.5"], fallbackModels: ["openai/gpt-5.5"] };
 	const result = await selectFailoverJob(job, { redis: null, id: "fallback-reserve", now: () => NOW, checkCandidate: async () => null, subscriptionCheck: (candidate) => f.runtime.check(candidate) });
-	assert.deepEqual(result, { wait: "subscription-reserve", until: NOW + MODEL_RECHECK_MS, resetAt: NOW + DAY }, "the first blocker names the reason, the earliest known reset the record");
+	const { models, strategy, connection, ...waited } = result;
+	assert.deepEqual(waited, { wait: "subscription-reserve", until: NOW + MODEL_RECHECK_MS, resetAt: NOW + DAY }, "the first blocker names the reason, the earliest known reset the record");
+	// Issue #1298: the list's walk, each model with what held it, and the connection whose check named the wait.
+	assert.equal(strategy, "failover");
+	assert.deepEqual(models.map((m) => [m.ref, m.blocker]), [["anthropic/claude-sonnet-5-5", "subscription-reserve"], ["openai/gpt-5.5", "subscription-quota"]]);
+	assert.equal(connection, claude.id);
 });
 
 test("the reserve counts the windows admission counts: the reviewed Fable scope does not hold Opus 5.5, and does hold Sonnet", async () => {

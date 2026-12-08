@@ -106,6 +106,14 @@ once. Only the chosen models join the job's allowed list. The worker logs each c
 run record keeps it as `roleChoice`: the job's own model and its billing, each role's model and the roles left out,
 shown on the run page's Model roles row, so two hosts' runs of one trigger say why their costs differ.
 
+A role's candidate that is limited gives way to the next one this host has of exactly the same billing: a subscription
+whose window is confirmed used up to another subscription, a key that is cooling down or past its dollar window to
+another key, a free local model to another free one. So when one model of a role is at its limit, the role's other
+models of that kind pick up its work until it resets. When none of that kind is free, the role keeps its first
+candidate and the job waits on it as before; nothing ever moves to a paid candidate because a subscription ran out. A
+resumed session, a reply to a parked question, an approval and a recovery keep the model they ran on. The worker logs
+each move as `model_roles_moved`.
+
 A role lists at most 8 candidates, never another role and never the same model twice. Candidates take the place of a
 role's `model` and `fallbackModels`, and a trigger whose role lists candidates cannot also declare `fallbackModels`. A
 file with candidates needs version 17.

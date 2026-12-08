@@ -319,7 +319,11 @@ test("shared subscription exhaustion excludes every affected model and retains t
 	const result = await select(modelSelectionRedis(), { subscriptionCheck: async (candidate) => candidate.provider === "openai" ? exhausted(NOW + 7 * 86_400_000) : { ok: true, managed: true, binding: "a".repeat(64) } });
 	assert.equal(result.ref, pool[1]);
 	const all = await select(modelSelectionRedis(), { subscriptionCheck: async () => exhausted(NOW + 7 * 86_400_000), checkCandidate: async () => assert.fail("no credentials while quota blocked") });
-	assert.deepEqual(all, { wait: "subscription-quota", until: NOW + 60_000, resetAt: NOW + 7 * 86_400_000 });
+	const { models: looked, ...waited } = all;
+	assert.deepEqual(waited, { wait: "subscription-quota", until: NOW + 60_000, resetAt: NOW + 7 * 86_400_000, strategy: "random" });
+	// Issue #1298: every candidate it looked at, each with what held it and when that frees up.
+	assert.deepEqual(looked.map((m) => m.ref).sort(), [...pool].sort());
+	for (const m of looked) assert.deepEqual([m.blocker, m.freeAt], ["subscription-quota", NOW + 7 * 86_400_000], m.ref);
 	const unknown = await select(modelSelectionRedis(), { subscriptionCheck: async (candidate) => exhausted(candidate.model === "a" ? null : NOW + 120_000) });
 	assert.equal(unknown.resetAt, NOW + 120_000, "unknown alternatives cannot discard another observed reset");
 	assert.equal(unknown.until, NOW + 60_000);

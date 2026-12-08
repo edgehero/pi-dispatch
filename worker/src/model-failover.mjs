@@ -94,17 +94,21 @@ export async function selectFailoverJob(job, { redis, id, retry = false, recover
 	const largerThan = needsLarger ? modelView(previous.ref)?.contextWindow : null;
 	let why = previous?.failure?.kind === "context-overflow" ? "fallback-context" : "fallback-unavailable";
 	let wait = null;
+	let connection = null;
 	// The earliest known reset among the candidates a subscription wait blocked (an exhausted window's, or the quota
 	// reserve's holding windows', issue #1008), carried to the defer record as the random pool's `waiting` carries it.
 	// An alternative with no known reset may clear sooner, but cannot erase another's observed one.
 	const resets = [];
+	// Issue #1298: what held each candidate the walk looked at, `{ ref, blocker, freeAt }`, for the wait's record.
+	const states = [];
+	const held = (ref, blocker, freeAt = null) => { if (splitModelEntry(ref)) states.push({ ref, blocker, freeAt: Number.isSafeInteger(freeAt) ? freeAt : null }); };
 	const primaryAuth = subscriptionCheck ? await subscriptionCheck({ ...job, models: [...new Set([primary, ...(job.auxiliaryModels ?? [])])] }) : null;
 	// Changing models cannot make a local mount stop exposing the host's refresh store.
 	if (primaryAuth?.reason === LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH) return { refused: LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH };
 	let subscriptionPrimary = primaryAuth?.rootManaged ?? (primaryAuth?.managed === true || Array.isArray(primaryAuth?.managed) && primaryAuth.managed.length > 0);
 	for (const ref of [...new Set(locked ? [locked] : [primary, ...job.fallbackModels])]) {
 		const split = splitModelEntry(ref);
-		if (!split || !modelOnList(job.models, split.provider, split.model)) { log("model_candidate_skipped", { model: split ? ref : null, reason: "model-not-allowed" }); continue; }
+		if (!split || !modelOnList(job.models, split.provider, split.model)) { held(ref, "unavailable"); log("model_candidate_skipped", { model: split ? ref : null, reason: "model-not-allowed" }); continue; }
 		const candidate = { ...job, provider: split.provider, model: split.model, models: [...new Set([ref, ...(job.auxiliaryModels ?? [])])] };
 		// The candidate's own subscription check, handed to `reservationFor` (issue #1008): null without one.
 		let checked = null;
@@ -114,30 +118,34 @@ export async function selectFailoverJob(job, { redis, id, retry = false, recover
 			if (subscription.unavailable) throw new Error("subscription state unavailable");
 			if (ref === primary && (subscription.rootManaged ?? (subscription.managed === true || Array.isArray(subscription.managed) && subscription.managed.length > 0))) subscriptionPrimary = true;
 			if (subscriptionPrimary && !(subscription.rootManaged ?? (subscription.managed === true || Array.isArray(subscription.managed) && subscription.managed.length > 0))) {
+				held(ref, "other-class");
 				log("model_candidate_skipped", { model: ref, reason: "auth-mixed-billing" });
 				continue;
 			}
 			if (!subscription.ok) {
 				const known = subscription.wait ? subscription.status?.until ?? subscription.resetAt : null;
 				if (Number.isSafeInteger(known) && known > now()) resets.push(known);
+				// Issue #1298: the connection of the subscription whose check names the wait, for the record.
+				if (subscription.wait && wait === null) connection = subscription.connection ?? null;
 				if (subscription.wait) wait ??= subscription.wait;
+				held(ref, subscription.wait ?? "unavailable", subscription.wait ? known : null);
 				log("model_candidate_skipped", { model: ref, reason: subscription.wait ?? subscription.reason ?? "auth-unavailable" });
 				continue;
 			}
 		}
 		const bad = await checkCandidate(candidate);
-		if (bad) { log("model_candidate_skipped", { model: ref, reason: bad }); continue; }
-		if (needsLarger && (!Number.isFinite(largerThan) || !(modelView(ref)?.contextWindow > largerThan))) { log("model_candidate_skipped", { model: ref, reason: "context-too-small" }); continue; }
+		if (bad) { held(ref, "unavailable"); log("model_candidate_skipped", { model: ref, reason: bad }); continue; }
+		if (needsLarger && (!Number.isFinite(largerThan) || !(modelView(ref)?.contextWindow > largerThan))) { held(ref, "unavailable"); log("model_candidate_skipped", { model: ref, reason: "context-too-small" }); continue; }
 		if (!locked) {
 			const cooldown = await readModelCooldown(redis, ref, { now });
 			const failedHere = previous?.safe === true && previous.ref === ref && previous.failure?.kind !== "context-overflow";
-			if (cooldown || failedHere) { if (ref === primary) why = "fallback-cooldown"; if (!failedHere) wait ??= "model-cooldown"; log("model_candidate_skipped", { model: ref, reason: failedHere ? "previous-attempt" : "cooldown" }); continue; }
+			if (cooldown || failedHere) { if (ref === primary) why = "fallback-cooldown"; if (!failedHere) wait ??= "model-cooldown"; held(ref, cooldown ? "cooldown" : "unavailable", cooldown?.until ?? null); log("model_candidate_skipped", { model: ref, reason: failedHere ? "previous-attempt" : "cooldown" }); continue; }
 		}
 		const reservationJob = { ...candidate, maxCostMicros: reservationFor(candidate, checked) };
-		if (modelDollarRows(limits, [ref]).length > 0 && !Number.isSafeInteger(reservationJob.maxCostMicros)) { log("model_candidate_skipped", { model: ref, reason: "model-cost-cap-missing" }); continue; }
-		if (!(await modelWindowHasRoom(redis, ref, reservationJob, limits, now()))) { if (ref === primary) why = "fallback-window"; wait ??= "model-window"; log("model_candidate_skipped", { model: ref, reason: "model-window" }); continue; }
-		if (!(await acquireEndpoints(candidate))) { wait ??= "endpoint"; log("model_candidate_skipped", { model: ref, reason: "endpoint-busy" }); continue; }
+		if (modelDollarRows(limits, [ref]).length > 0 && !Number.isSafeInteger(reservationJob.maxCostMicros)) { held(ref, "unavailable"); log("model_candidate_skipped", { model: ref, reason: "model-cost-cap-missing" }); continue; }
+		if (!(await modelWindowHasRoom(redis, ref, reservationJob, limits, now()))) { if (ref === primary) why = "fallback-window"; wait ??= "model-window"; held(ref, "window"); log("model_candidate_skipped", { model: ref, reason: "model-window" }); continue; }
+		if (!(await acquireEndpoints(candidate))) { wait ??= "endpoint"; held(ref, "endpoint"); log("model_candidate_skipped", { model: ref, reason: "endpoint-busy" }); continue; }
 		return { job: { ...candidate, modelWhy: ref === primary ? "primary" : locked ? previous?.modelWhy ?? "fallback-unavailable" : why }, ref };
 	}
-	return wait ? { wait, until: now() + MODEL_RECHECK_MS, ...(resets.length ? { resetAt: Math.min(...resets) } : {}) } : { refused: "model-failover-no-candidate" };
+	return wait ? { wait, until: now() + MODEL_RECHECK_MS, ...(resets.length ? { resetAt: Math.min(...resets) } : {}), strategy: "failover", models: states, ...(typeof connection === "string" ? { connection } : {}) } : { refused: "model-failover-no-candidate" };
 }
