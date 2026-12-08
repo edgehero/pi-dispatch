@@ -324,10 +324,11 @@ export async function readRoadmapItems({ members, readerFor, doneReaderFor = nul
 	if (!withDone) return { items, repos, cut };
 	// Every repository's done read at once, within one deadline, each answering its own list; merged in the members'
 	// order, so an item two repositories list (one Azure project's) is the first one's.
+	// The deadline holds the process until it fires or the reads end (it is cleared then): a timer that did not would let a
+	// process with nothing else to wait for end in the middle of a read whose forge hangs.
 	let timer = null;
 	const late = new Promise((resolve) => {
 		timer = setTimeout(() => resolve({ state: { done: "unread" }, items: [] }), doneDeadlineMs);
-		timer.unref?.();
 	});
 	const lists = await Promise.all(doneOf.map(({ m }) => Promise.race([readDone(m), late])));
 	clearTimeout(timer);
