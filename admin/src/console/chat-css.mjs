@@ -54,6 +54,12 @@ export const CHAT_DESIGN_CSS = `
 .fc-modes { display: inline-flex; padding: 2px; border-radius: var(--radius-pill); background: var(--surface-2); }
 .fc-modes button { padding: 4px 10px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--ink-muted); font: inherit; font-size: 12px; font-weight: 600; }
 .fc-modes button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.fc-ul { display: grid; gap: 4px; padding-left: 18px; list-style: disc; }
+.fc-ol { display: grid; gap: 4px; padding-left: 22px; list-style: decimal; }
+.fc-pre { max-width: 100%; margin: 0; padding: 10px 12px; border-radius: var(--radius-md); background: var(--surface-2); font-family: var(--font-mono); font-size: 12.5px; line-height: 18px; white-space: pre; overflow-x: auto; }
+.fc-tool__out { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: var(--radius-pill); box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 11.5px; font-weight: 650; color: var(--ink-muted); }
+.fc-state { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; line-height: 18px; color: var(--ink-muted); }
+.fc-state b { color: var(--ink); font-weight: 650; }
 `;
 
 /** The console's own, beside the card's, for the chat wherever it is drawn: a message keeps its line breaks. */

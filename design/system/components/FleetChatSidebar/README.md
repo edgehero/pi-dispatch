@@ -3,6 +3,7 @@ The fleet chat docked on the right of every page: full height under the top bar,
 **How a person uses it.**
 - **The chat button** in the top bar opens and closes it, on every page. The console remembers the choice per person.
 - **Sidebar, Overlay, Page** at its top: the same conversation, docked here, over the page (FleetChatOverlay), or as the full page (FleetChat). Close leaves a narrow rail with the chat button and a count of approvals waiting.
+- **Its state** under the title: running, paused or stopped, and today's spend against its day hold. The fleet chat is the console's own helper, so no resident list draws it; its state is said here and on one line under Settings, which links its resident page.
 - **Context**: it starts with the page as context (*About: Overview*), which the person can remove. Moving to another page moves the context with it.
 - **Questions**: here "what needs me today?", answered from Overview and Parked, with suggestions to act on each.
 - **Streaming**: the last answer is still coming; its running tool shows as running, and Stop ends the turn.
@@ -10,7 +11,7 @@ The fleet chat docked on the right of every page: full height under the top bar,
 
 **Panels.** `p-chat-sidebar` beside Overview's `p-needs`, `p-waiting`, `p-active` and `p-spend`.
 
-**The server provides.** As FleetChat, plus the page it is docked on, passed as context, and the person's open or closed choice.
+**The server provides.** As FleetChat, plus the page it is docked on, passed as context, the person's open or closed choice, and the fleet chat's state from the residents read: a word, its day hold and today's spend, as a viewer may read them of any resident.
 
 **Who sees what.** Operators see the chat button and the sidebar. Viewers do not.
 

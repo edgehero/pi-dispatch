@@ -309,6 +309,21 @@ export const OVERVIEW_PINS = Object.freeze({
   unreadable: 0,
 });
 
+// ── Issue #1292: the fleet chat, which no resident list draws ─────────────────────────────────────────────────────────
+
+/** The block with a fleet chat beside the two: the entry with `console: true` (a version 16 file), on build3. */
+export const CHAT_FILE = Object.freeze({ ...RESIDENTS_FILE, version: 16, residents: { ...RESIDENTS_FILE.residents, "fleet-chat": { purpose: "Answers the operators in the console's chat", image: IMAGE, command: "/fleet-chat", folder: "/srv/residents/fleet-chat", worker: "build3", venue: "local", memory: "1g", cpus: 0.5, models: ["anthropic/claude-sonnet-5-5"], secrets: { ANTHROPIC_API_KEY: "op://vault/anthropic/key" }, dayHoldUsd: "3.00", console: true } } });
+/** The fleet chat's row as its worker writes it: running, $0.42 of its $3.00 hold settled today. */
+const CHAT_ROW = Object.freeze({ name: "fleet-chat", paused: null, status: status({ segment: { number: 5, startedAt: iso(NOW - 2 * HOUR) } }), lease: { generation: 2, host: "build3" }, segments: [], spend: { day: DAY, settledMicros: 420_000, heldMicros: 0, spent: false } });
+const CHAT_READ = Object.freeze({ residents: [...RESIDENTS_READ.residents, CHAT_ROW], unreadable: null });
+/** The fleet chat refused (no model sign-in), beside the crash loop and the refusal: a need of its own, named as the fleet chat's. */
+const CHAT_NEEDS_READ = Object.freeze({ residents: [...ASKS_READ.residents, { ...CHAT_ROW, status: status({ state: "refused", reason: "provider-unconfigured", segment: null, heartbeatAgeMs: null }) }], unreadable: null });
+/** A block whose only entry is the fleet chat. */
+const ONLY_CHAT_FILE = Object.freeze({ version: 16, triggers: [], residents: { "fleet-chat": CHAT_FILE.residents["fleet-chat"] } });
+const ONLY_CHAT_READ = Object.freeze({ residents: [CHAT_ROW], unreadable: null });
+/** build3's registry row while the three run: what they reserve, the fleet chat among them. */
+const CHAT_BUDGETS = () => FLEET_CARD_SNAPSHOT().hostBudgets.map((h) => (h.name === "build3" ? { ...h, residentMemMiB: "2560", residentCpuCenti: "125", residentCount: "3" } : h));
+
 export const RESIDENTS_DRAW = Object.freeze({
   // Issue #1192: Overview with its Pinned row, for both roles, and the row where the pins could not be read.
   "overview-pins.operator": () => draw("overview", { pins: OVERVIEW_PINS }),
@@ -392,6 +407,18 @@ export const RESIDENTS_DRAW = Object.freeze({
   "resident-pages-none-kept.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(), kept: 0 }),
   // A decision pool: five decision models and one chat model on openrouter, folded, each with its input rate.
   "resident-pool.operator": () => draw("resident", { file: POOL_FILE }),
+  // Issue #1292: the fleet chat is in no resident list (the tab, its summary and money, Overview's Residents card,
+  // Automation's All); a need of its own is still in Needs you, named as the fleet chat's; its own page keeps working;
+  // the host it runs on marks it; Settings says its state in one line; a block of the chat alone lists no resident.
+  "residents-fleet-chat.operator": () => draw("residents", { file: CHAT_FILE, read: CHAT_READ, over: { hostBudgets: CHAT_BUDGETS() } }),
+  "residents-only-chat.operator": () => draw("residents", { file: ONLY_CHAT_FILE, read: ONLY_CHAT_READ }),
+  "overview-residents-fleet-chat.operator": () => draw("overview", { file: CHAT_FILE, read: CHAT_NEEDS_READ, over: QUIET_DAY }),
+  "overview-residents-only-chat.operator": () => draw("overview", { file: ONLY_CHAT_FILE, read: ONLY_CHAT_READ, over: QUIET_DAY }),
+  "automation-fleet-chat.operator": () => draw("automation", { file: CHAT_FILE, read: CHAT_READ }),
+  "resident-fleet-chat.operator": () => draw("resident", { name: "fleet-chat", file: CHAT_FILE, read: CHAT_READ }),
+  "host-fleet-chat.operator": () => draw("host", { file: CHAT_FILE, read: CHAT_READ, over: { hostBudgets: CHAT_BUDGETS() } }),
+  "config-fleet-chat.operator": () => draw("config", { file: CHAT_FILE, read: CHAT_READ }),
+  "config-fleet-chat.viewer": () => draw("config", { role: "viewer", file: CHAT_FILE, read: CHAT_READ }),
 });
 
 /** The states' names, in the order `panel-goldens.mjs` draws them. */

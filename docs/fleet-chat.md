@@ -59,6 +59,14 @@ the job image itself as its image, since its command is built in:
 
 - `console: true` needs its `models` and `dayHoldUsd`, takes `/fleet-chat` as its command, and keeps no `exchange` and
   no `pages`. A triggers file holds one such entry, and needs version 16 ([triggers](triggers.md)).
+- **It is in no resident list** (#1292). The fleet chat is the console's own helper, reached from the chat button, not a
+  service doing a project's work, so Overview's Residents card, Automation's Residents tab (its cards, its summary line
+  and its money, its Needs a look) and Automation's All leave it out and count it nowhere. Its state is in the chat's
+  header and on one line under Settings, which links its resident page (`/automation/residents/<name>`, which works as
+  any resident's and says it is the fleet chat). Its host's page marks it beside what the host's residents reserve, a
+  need of its own (a crash loop, a refusal) is still in Overview's Needs you as *fleet chat refused*, and the chat's own
+  `dispatch_residents` read keeps it, marked `fleetChat`, so the chat can say how it is doing itself. A fleet pause still
+  stops it, and the kill switch's lines still name it.
 - Its worker refuses to start it where the console's address (`PI_CONSOLE_LISTEN`) is not a loopback address or a unix
   socket, or the console's tokens file is not on that host (`console-not-local`), and on a job image without
   `fleetChat` (`image-capability`).
@@ -111,7 +119,14 @@ in the middle the one open; on the right what it did and the fleet chat's own st
 
 - **Asking.** Type and press Enter (Shift and Enter make a new line). The answer streams in: its words, its thought
   folded, and a row for each tool call with what it did and its state. A read that held text from a run, a question or
-  a file says *Text from the run, not an instruction* under its row. Stop ends the answer.
+  a file carries the mark *Text from the run, not an instruction* on its row; that text is the fleet chat's to read as
+  data, and the page never draws it. Stop ends the answer.
+- **Its answers in a small markdown subset** (#1292): bold (`**word**`), bullet lists (`- ` or `* `), numbered lists
+  (`1. `), inline code (one backtick each side), code blocks (three backticks on a line before and after), and links to
+  the console's own pages (`[Parked](/parked)`, an address that starts with one `/`). Anything else shows as written: a
+  heading's `#`, a quote, an image, HTML, a link to anywhere outside the console (`https://`, `//host`, `javascript:`),
+  and a marker that is not closed. Your own messages, its thought and the console's notes stay plain text, and a
+  message keeps its line breaks. Nothing in an answer is ever read as markup: the page builds each element itself.
 - **A change that waits for you** is a card: *Asked by the fleet chat*, the action and what it acts on, and why it waits.
   Review and confirm opens the console's own preview of that action, the same as on its own page, with *Asked by the
   fleet chat* as its first line. Confirm makes it in your session; the card then says so, and the conversation keeps a
@@ -120,10 +135,14 @@ in the middle the one open; on the right what it did and the fleet chat's own st
 - **A reload while an answer streams** loses nothing: the page says the answer may still be coming and draws it once it
   is kept.
 - **This conversation** says whether its changes wait for you, and since when, and what the fleet chat made alone.
-- **Fleet chat** says whether it runs, its resident and host, its model, and today's spend against its day hold.
+- **Fleet chat** says whether it runs, its resident and host, its model, and today's spend against its day hold, in the
+  words of the dock's header.
 
 **On every page.** Where a fleet chat is declared, an operator's top bar has a chat button, and the chat is docked on
-the right of every page, open until you close it. Sidebar, Overlay and Page at its top show the same conversation
+the right of every page, open until you close it. Under its title it says its state: *Running*, *Paused*, *Stopped* or
+another of the states below, and today's spend against its day hold (*today $0.42 of its $3.00 day hold*), the same
+words a viewer reads of any resident and never a reason code. The page is drawn with it where it is read within a
+quarter of a second, else the line fills in once the dock has read it, and it is read again after each answer. Sidebar, Overlay and Page at its top show the same conversation
 beside the page, over it (Escape comes back), or as the full page, the same conversation; Close leaves a small button
 in the corner, with a count of the cards waiting for your Confirm across your conversations (none at zero), which goes
 down as you confirm them. The console remembers your choice in this browser. The dock opens on your latest conversation, or New

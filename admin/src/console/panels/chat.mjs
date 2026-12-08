@@ -8,13 +8,16 @@
  *   p-chat-about     this conversation: whether its writes wait for the person and since when, what it did alone;
  *   p-chat-resident  the fleet chat as a resident: its state, its resident page, its models and its day hold.
  *
- * A message is drawn from `chat-parts.mjs`'s values, as the bundle draws one, and every string as text.
+ * A message is drawn from `chat-parts.mjs`'s values, as the bundle draws one, and every string as text: the fleet chat's
+ * own words in the safe markdown subset (issue #1292, `chat-markdown.mjs`'s tree, escaped by the console's `html` tag),
+ * the person's words, a thought and a note as plain text.
  */
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { CHAT_ASKED_LINE, CHAT_ASK_CLOSED_WORDS, CHAT_ASK_ROLES_QUESTION, CHAT_CONFIRMED_WORDS, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD, askStates, cardKey, confirmedKeys, messageView, proposalLine } from "../chat-parts.mjs";
+import { CHAT_ASKED_LINE, CHAT_ASK_CLOSED_WORDS, CHAT_ASK_ROLES_QUESTION, CHAT_CONFIRMED_WORDS, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD, askStates, cardKey, chatStateLine, confirmedKeys, messageView, proposalLine } from "../chat-parts.mjs";
+import { consolePath, parseChatMarkdown } from "../chat-markdown.mjs";
 import { scrubDeep } from "../../chat-scrub.mjs";
-import { timeHtml, usdText } from "./common.mjs";
+import { timeHtml } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 
 /** The states the page draws for the fleet chat (docs/fleet-chat.md's table), `fleetChatState`'s words. */
@@ -32,23 +35,56 @@ const convHref = (id) => `/chat?conv=${encodeURIComponent(id)}`;
 /** A tool row's tone by its state, the card's (`fc-tool tone-...`). */
 const TOOL_TONES = Object.freeze({ running: "running", done: "ok", waiting: "attention", failed: "attention" });
 
+/** Issue #1292: each element's class, as `chat-markdown-dom.mjs` sets it. */
+const MD_CLASS = Object.freeze({ ul: "fc-ul", ol: "fc-ol", code: "code", pre: "fc-pre", a: "link" });
+
+/**
+ * Text with its line breaks kept, as the bundle keeps them (issue #1292): `html` makes every interpolated newline a
+ * space, so each break is written as the template's own.
+ */
+const lines = (s) => String(s ?? "").split("\n").map((l, i) => (i ? html`\n${l}` : html`${l}`));
+
+/** One inline node of an answer, as `chat-markdown-dom.mjs` draws it; any other node, and a link off the console, as text. */
+function inlineHtml(n) {
+  if (n?.type === "code") return html`<code class="${MD_CLASS.code}">${String(n.text ?? "")}</code>`;
+  if (n?.type === "b") return html`<b>${(n.children ?? []).map(inlineHtml)}</b>`;
+  if (n?.type === "a" && consolePath(n.href)) return html`<a class="${MD_CLASS.a}" href="${n.href}">${(n.children ?? []).map(inlineHtml)}</a>`;
+  const words = (x) => (typeof x?.text === "string" ? x.text : (Array.isArray(x?.children) ? x.children : []).map(words).join(""));
+  return html`${lines(words(n))}`;
+}
+
+/**
+ * The fleet chat's words as the page draws them (issue #1292): `parseChatMarkdown`'s blocks, the same elements and
+ * classes the bundle makes, every string escaped.
+ */
+export function answerHtml(text) {
+  return parseChatMarkdown(text).map((b) => {
+    if (b.type === "pre") return html`<pre class="${MD_CLASS.pre}">${lines(b.text)}</pre>`;
+    if (b.type === "ul" || b.type === "ol") {
+      const items = b.items.map((item) => html`<li>${item.map(inlineHtml)}</li>`);
+      return b.type === "ul" ? html`<ul class="${MD_CLASS.ul}">${items}</ul>` : html`<ol class="${MD_CLASS.ol}"${b.start > 1 ? html` start="${String(b.start)}"` : null}>${items}</ol>`;
+    }
+    return html`<p>${b.children.map(inlineHtml)}</p>`;
+  });
+}
+
 /** One kept message, as the bundle draws one (`chat-client.mjs` `messageNode`), in the card's classes. */
 export function messageHtml(message, conv, { confirmed = new Set(), canConfirm = true, asks = new Map() } = {}) {
   const view = messageView(message);
   if (view === null) return null;
-  if (view.role === "user") return html`<article class="fc-msg fc-msg--me">${view.parts.filter((p) => p.kind === "text").map((p) => html`<div class="fc-bubble fc-said">${p.text}</div>`)}</article>`;
+  if (view.role === "user") return html`<article class="fc-msg fc-msg--me">${view.parts.filter((p) => p.kind === "text").map((p) => html`<div class="fc-bubble fc-said">${lines(p.text)}</div>`)}</article>`;
   const parts = view.parts.map((part) => {
-    if (part.kind === "text") return html`<div class="fc-text fc-said">${part.text}</div>`;
-    if (part.kind === "reasoning") return html`<details class="fc-think"><summary>Thought</summary><div class="fc-said">${part.text}</div></details>`;
+    if (part.kind === "text") return html`<div class="fc-text fc-said">${answerHtml(part.text)}</div>`;
+    if (part.kind === "reasoning") return html`<details class="fc-think"><summary>Thought</summary><div class="fc-said">${lines(part.text)}</div></details>`;
     if (part.kind === "note") return html`<p class="fc-note">${part.text}</p>`;
-    const row = html`<div class="fc-tool tone-${TOOL_TONES[part.state]}"><span class="fc-tool__w">${part.words}</span><span class="code">${part.name}</span><span>${part.state}</span></div>`;
-    const outside = part.outside ? html`<div class="fc-out"><span class="fc-out__l">${CHAT_OUTSIDE_LABEL}</span></div>` : null;
+    // Issue #1292: text from outside in the tool's answer is a mark on its row, never a box of its own.
+    const row = html`<div class="fc-tool tone-${TOOL_TONES[part.state]}"><span class="fc-tool__w">${part.words}</span><span class="code">${part.name}</span><span>${part.state}</span>${part.outside ? html`<span class="fc-tool__out">${CHAT_OUTSIDE_LABEL}</span>` : null}</div>`;
     const error = part.error ? html`<p class="fc-note">${part.error}</p>` : null;
     const only = part.personOnly ? html`<p class="fc-note">${part.personOnly.sentence}</p>` : null;
     const done = part.done ? html`<p class="fc-note">Done: ${part.done.action}</p>` : null;
     const key = cardKey(view.id, part);
     const card = part.proposal ? proposalCardHtml(part.proposal, conv, key, { confirmed: confirmed.has(key), canConfirm }) : part.ask || part.askRoles ? askCardHtml(part, asks.get(part.id) ?? { state: "closed" }, { canConfirm }) : null;
-    return html`${row}${outside}${error}${only}${done}${card}`;
+    return html`${row}${error}${only}${done}${card}`;
   });
   return html`<article class="fc-msg">${parts}</article>`;
 }
@@ -141,10 +177,12 @@ export function chatResident(view) {
   const state = chat?.state ?? null;
   if (state === null) return ui.card({ title: "Fleet chat", body: html`<p class="muted">${CHAT_NO_VALKEY_WORDS}</p>` });
   if (state.state === "none") return ui.card({ title: "Fleet chat", body: html`<p class="muted">No resident entry has <code>console: true</code>. See docs/fleet-chat.md to declare one.</p>` });
-  const chip = ui.chip(state.running ? "Running" : state.state, { status: state.running ? "ok" : state.state === "fleet-paused" || state.state === "spent" ? "attention" : "idle" });
+  // Issue #1292: the dock header's words (`chatStateLine`), so the page and the header say the state alike.
+  const line = chatStateLine(state);
+  const chip = ui.chip(line.word, { status: state.running ? "ok" : state.state === "fleet-paused" || state.state === "spent" ? "attention" : "idle" });
   const entry = state.entry ?? null;
   const models = Array.isArray(entry?.models) && entry.models.length > 0 ? html`<p>Model: <code>${entry.models[0]}</code>${entry.models.length > 1 ? html`, and ${entry.models.length - 1} more` : null}</p>` : null;
-  const spend = state.spend && Number.isSafeInteger(state.spend.todayMicros) ? html`<p>Today: ${usdText(state.spend.todayMicros)}${Number.isSafeInteger(state.spend.holdMicros) ? html` of its ${usdText(state.spend.holdMicros)} day hold` : null}</p>` : entry?.dayHoldUsd ? html`<p>Day hold: $${entry.dayHoldUsd}</p>` : null;
+  const spend = line.money !== null ? html`<p>${line.money.charAt(0).toUpperCase()}${line.money.slice(1)}</p>` : entry?.dayHoldUsd ? html`<p>Day hold: $${entry.dayHoldUsd}</p>` : null;
   const who = typeof state.name === "string" && state.name !== "" ? html`, run as the resident <a href="${hrefOf("resident", { name: state.name })}">${state.name}</a>${entry?.worker ? html` on ${entry.worker}` : null}` : null;
   const said = state.running ? null : typeof state.sentence === "string" ? html`<p class="muted">${state.sentence.charAt(0).toUpperCase()}${state.sentence.slice(1)}.</p>` : null;
   return ui.card({ title: "Fleet chat", end: chip, body: html`<p>An AI SDK HarnessAgent with pi under it${who}.</p>${said}${models}${spend}` });

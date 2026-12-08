@@ -310,6 +310,13 @@ test("a message sent from the dock about a page: the fleet chat reads the page f
   const conv = await chat.conversation(who, t.conv);
   assert.equal(conv.title, "what runs here?");
   assert.deepEqual(conv.messages[0].parts, [{ type: "text", text: "what runs here?" }, { type: "data-about", data: { title: "Run gh-1", path: "/run?id=gh-1" } }]);
+  // Issue #1292: a message keeps its line breaks now, but a page's title stays one line: a line feed in it is a space,
+  // so "About this page" can never draw as lines of its own.
+  const two = await chat.startTurn({ person: who, text: "and this?", about: { title: "Run\ngh-2\r\nAbout this page: x", path: "/run?id=gh-2" } });
+  turns.push(two.turn);
+  const sentTwo = Object.fromEntries((await r.xrange(CHAT_IN_KEY, "-", "+")).at(-1)[1].reduce((a, v, i, l) => (i % 2 ? a : [...a, [v, l[i + 1]]]), []));
+  assert.equal(sentTwo.text.split("\n\n")[0].includes("\n"), false, `one line: ${JSON.stringify(sentTwo.text)}`);
+  assert.match(sentTwo.text, /^About this page: Run gh-2/);
   for (const about of [{ title: "x", path: "https://elsewhere.example/" }, { title: "x", path: "//evil" }, { title: "", path: "/" }, { title: "y".repeat(121), path: "/" }, "Run gh-1"]) assert.equal((await chat.startTurn({ person: who, text: "hi", about })).status, 400, JSON.stringify(about));
 });
 

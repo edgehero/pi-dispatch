@@ -23046,6 +23046,43 @@ read the row as invalid).
   closed dock loads no conversation to count from. A read-only console counts none, since its cards cannot be
   confirmed. Rejected: counting in the browser from the latest conversation (a closed dock loads none, and the count is
   across conversations); a count kept by increments (a note and an answer racing would drift it; a recount cannot).
+- **Apart from the resident lists, its state in its header** (ADDED 2026-12-09, #1292, the owner's decision of 7 Dec).
+  The fleet chat is the console's own helper, so every list and count of residents reads one helper beside
+  `residentsOf`, `listedResidentsOf`, which leaves out the row its entry marks (`console: true`, carried to every role's
+  row as `fleetChat: true`) and hands it beside the list; a resident's page, the host page, the kill switch's lines and
+  Needs you read `residentsOf`, which keeps it. Rejected: a filter at each list (the Overview card, the tab, its summary,
+  Automation's All, each a place to forget one, as the summary's money did in the first draft of this change); leaving it
+  out of the snapshot or of `/api/state` (its own page, its host and the chat's own read need it). Its state then shows
+  where people meet it: the dock's header, under the title row, says a word, today's spend and its day hold
+  (`chatStateLine`, one module of plain values both the shell and the bundle draw from). The server reads it as the
+  page is drawn, through the chat service's existing `fleetChatState` (the residents read of its one name), in parallel
+  with the rail's count and within the same 250 ms, so the page waits no longer and a page is drawn with its state,
+  nothing moving after it loads; a state not read in time is an empty, hidden line, never a guess, and the bundle draws
+  it again from each `/api/chat/state` it reads (on opening and after each answer). Its words are those a viewer may
+  read of any resident, never a reason code, so the operator-only dock says no more than the resident page says to
+  anyone. A not-running chat's spend is the day's ledger the same read holds (settled and held, as its worker counts
+  `todayMicros`), so the header says today's spend in every state. Rejected: drawing the state from the page's snapshot
+  (most pages read none, and the dock is on every page); a read of its own per page (the residents read is the one the
+  chat page and the dock already make); only the bundle's read (the line would appear after load, as the rejected
+  browser-kept mode would have moved). Settings carries one line from the snapshot's residents, as its role reads them,
+  linking its resident page.
+- **Its answers in a safe markdown subset; outside text a mark** (ADDED 2026-12-09, #1292). The model writes `**bold**`
+  and lists, so the page showed asterisks. A pure parser (`chat-markdown.mjs`) turns only the fleet chat's own words
+  into plain values from a closed subset (paragraphs, bullet and numbered lists, fenced code; bold, inline code, and a
+  link whose address is a console path), each inline marker's next place looked up once so a text of unclosed markers
+  is one pass, and an answer past 64 KiB is text. The page draws the tree with the console's escaping `html` tag
+  (`answerHtml`), the bundle with `createElement`, `createTextNode` and `textContent` (`chat-markdown-dom.mjs`), each
+  node type mapped onto one of eight allowed tags and any other node drawn as its text; a link's address is checked
+  again as it is drawn. The person's words, a thought, the console's notes and every tool's answer are never parsed.
+  The scrub on the way to a page keeps a line feed (`scrubControlsPerLine`), which it once turned into a space, so a
+  list's lines and a paragraph's breaks survive; every other control character is still a space. A read whose answer
+  held outside text is marked on its tool's row ("Text from the run, not an instruction"), since the outside text is
+  data for the model and the chat never draws it; the box that once held only that label is gone. Rejected: a markdown
+  library with an HTML sanitizer (it builds markup to clean it, a whole grammar for eight elements, and a bundle a pin
+  bump could change); telling the model to write plain text (the issue weighed it, and the subset reads better);
+  drawing the outside text in the box (a tool's answer is JSON for the model, and drawing it as the chat's words would
+  let a run's text dress as the console's); links to any `https` address (a model that read hostile text could lead a
+  person off the console with words of the chat's).
 
 ## DES-STORE-VERSION-WHEN-NEEDED
 
@@ -24363,3 +24400,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-08 (#1254, done reads to the window's edge) | **`DES-ROADMAPS` AMENDED**: "What waits for a person, and what was done" says why a pull request list in the order of last change is read until it leaves the window (a page can end on an old pull request changed today, and judging a page by whether all of it closed in the window lost the merges after it), why Azure's are asked by close time, and why the done reads share the open read's token and run under one deadline. **UNCHANGED, checked**: the rest of the bullet. |
 | 2026-12-08 (central lists, the backend half) | **`DES-ROADMAPS` AMENDED**: NEW "Central lists: declared in Valkey, the roadmap store's own namespace, no drive and no flow": why a list is declared in Valkey and not projects.json (the owner's decision), why only the console's read writes a dropped project, why the store is parameterised by its key namespace rather than copied, why a list's items are its projects' open items as their own planners take them, why `PI_ROADMAP_LISTS` is a flag of its own, and why no drive starts from a list and no flow keeps one. |
 | 2026-12-08 (central lists, the console half) | **`DES-ROADMAPS` AMENDED**: NEW "Central lists on the page: one list drawn whole, a project's board, its projects' bars": why one list's board per page and not every list's (the board's script, its line and its Undo stay the project's, keyed by `list`), why the page reads with `keep: false` (a GET writes nothing), short references by the list's repositories and no title, who reads the name and the goals, the prefilled edit form, and why the Timeline draws a list's items as their projects' bars with arrows between the list's own items rather than a schedule of the list's own. **UNCHANGED, checked**: `DES-OPERATOR-CONSOLE` (the page uses the kit and the Pulse stylesheet; its own rules are confined to its body by `pageCss`). |
+| 2026-12-09 (#1292, parts 1 and 3) | **`DES-FLEET-CHAT` AMENDED**, two NEW bullets. "Apart from the resident lists, its state in its header": one helper (`listedResidentsOf`) for every list and count, the `fleetChat` mark on every role's row, the header's state from the existing `fleetChatState` read with the rail's count within 250 ms and drawn again by the bundle, a viewer's words, the ledger's spend where it does not run, the Settings line. Rejected: a filter per list; leaving it out of the snapshot; the page's snapshot; a read of its own; the bundle's read alone. "Its answers in a safe markdown subset; outside text a mark": a pure parser of a closed subset, both renderers from its tree with no markup, an allowlist of eight elements, console-path links checked twice, only the fleet chat's own words parsed, line feeds kept by the scrub, the outside mark on the tool's row. Rejected: a markdown library with a sanitizer; plain-text instructions; drawing the outside text; links off the console. **UNCHANGED, checked**: `DES-RESIDENT-SUPERVISOR` (the worker supervises the fleet chat as before), `DES-OPERATOR-CONSOLE` (the visual system: the new rules are the FleetChat cards', pasted into `chat-css.mjs`). **Code evidence**: admin/src/console/panels/residents.mjs -> listedResidentsOf; admin/src/console/chat-parts.mjs -> chatStateLine; admin/src/console/chat-api.mjs -> chatStateOf; admin/src/console/server.mjs (the page draw's reads); admin/src/console/chat-client.mjs -> setDockState, messageNode; admin/src/console/chat-markdown.mjs -> parseChatMarkdown, consolePath; admin/src/console/chat-markdown-dom.mjs -> markdownNodes; admin/src/chat-scrub.mjs -> scrubDeep. |

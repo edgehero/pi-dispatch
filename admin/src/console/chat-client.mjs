@@ -6,13 +6,16 @@
  *
  * What it sends is the console's, not the SDK's default: the new message's text and the conversation's id, never the
  * conversation (the console keeps it). Every string from a message reaches the page as text (`textContent`), never as
- * markup. A proposal's card opens the console's own preview through the console's script (`window.piDispatchAsk`), in
- * the person's session; the fleet chat never holds the ticket.
+ * markup: the fleet chat's own words in a safe markdown subset (issue #1292, `chat-markdown-dom.mjs`, elements of an
+ * allowlist made with `createElement`), everything else as plain text. A proposal's card opens the console's own
+ * preview through the console's script (`window.piDispatchAsk`), in the person's session; the fleet chat never holds
+ * the ticket.
  */
 // First: zod is told it may not compile, before the AI SDK builds a schema as it loads (`chat-zod.mjs`).
 import "./chat-zod.mjs";
 import { AbstractChat, DefaultChatTransport } from "ai";
-import { CHAT_ASKED_LINE, CHAT_ASK_CLOSED_WORDS, CHAT_ASK_ROLES_QUESTION, CHAT_CONFIRMED_WORDS, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD, askStates, cardKey, confirmedKeys, messageView, proposalLine, waitingWords } from "./chat-parts.mjs";
+import { CHAT_ASKED_LINE, CHAT_ASK_CLOSED_WORDS, CHAT_ASK_ROLES_QUESTION, CHAT_CONFIRMED_WORDS, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD, askStates, cardKey, chatStateLine, confirmedKeys, messageView, proposalLine, waitingWords } from "./chat-parts.mjs";
+import { answerNodes } from "./chat-markdown-dom.mjs";
 
 /** The SDK's chat state, kept as plain arrays, which tells the page to draw again on every change. */
 class PageState {
@@ -93,8 +96,12 @@ export function messageNode(message, { conv, confirmed = new Set(), canConfirm =
   }
   const node = el("article", "fc-msg");
   for (const part of view.parts) {
-    if (part.kind === "text") node.append(el("div", "fc-text fc-said", part.text));
-    else if (part.kind === "reasoning") {
+    if (part.kind === "text") {
+      // Issue #1292: the fleet chat's own words, in the safe subset; nothing else in a message is parsed.
+      const said = el("div", "fc-text fc-said");
+      said.append(...answerNodes(part.text, document));
+      node.append(said);
+    } else if (part.kind === "reasoning") {
       const fold = el("details", "fc-think");
       fold.append(el("summary", null, "Thought"), el("div", "fc-said", part.text));
       node.append(fold);
@@ -102,12 +109,9 @@ export function messageNode(message, { conv, confirmed = new Set(), canConfirm =
     else if (part.kind === "tool") {
       const row = el("div", `fc-tool tone-${TOOL_TONES[part.state]}`);
       row.append(el("span", "fc-tool__w", part.words), el("span", "code", part.name), el("span", null, part.state));
+      // Issue #1292: text from outside in this tool's answer is a mark on its row; the answer itself is never drawn.
+      if (part.outside) row.append(el("span", "fc-tool__out", CHAT_OUTSIDE_LABEL));
       node.append(row);
-      if (part.outside) {
-        const out = el("div", "fc-out");
-        out.append(el("span", "fc-out__l", CHAT_OUTSIDE_LABEL));
-        node.append(out);
-      }
       if (part.error) node.append(el("p", "fc-note", part.error));
       if (part.personOnly) node.append(el("p", "fc-note", part.personOnly.sentence));
       if (part.done) node.append(el("p", "fc-note", `Done: ${part.done.action}`));
@@ -151,6 +155,30 @@ export function setDockWaiting(n, doc = typeof document === "undefined" ? null :
   wrap.append(count);
   rail.append(wrap);
   button.setAttribute("aria-describedby", "fc-dock-waiting");
+}
+
+/**
+ * The dock header's state line (issue #1292), drawn again from a state the bundle read (`/api/chat/state`): the same
+ * elements the shell draws (`chat-dock.mjs` `chatStateHtml`), hidden for no state. A page with no dock has none to keep.
+ */
+export function setDockState(state, doc = typeof document === "undefined" ? null : document) {
+  const target = doc?.querySelector("[data-chat-dock] [data-chat-state]");
+  if (!target) return;
+  const line = chatStateLine(state);
+  if (line === null) {
+    target.replaceChildren();
+    target.hidden = true;
+    return;
+  }
+  const dot = doc.createElement("span");
+  dot.className = `dot tone-${line.tone}`;
+  const words = doc.createElement("span");
+  const word = doc.createElement("b");
+  word.textContent = line.word;
+  words.append(word);
+  if (line.money !== null) words.append(doc.createTextNode(`, ${line.money}`));
+  target.replaceChildren(dot, words);
+  target.hidden = false;
 }
 
 /**
@@ -464,8 +492,12 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
         say(null);
       }
       if (list) void refreshList(list, () => conv, request);
-      // Issue #1221: an answer may have brought a card, so the rail's count is read again.
-      void request("/api/chat/state").then((got) => setDockWaiting(got?.body?.waiting));
+      // Issue #1221: an answer may have brought a card, so the rail's count is read again; issue #1292: and the
+      // header's state with it (an answer spends, and the chat may have paused itself on a confirm).
+      void request("/api/chat/state").then((got) => {
+        setDockWaiting(got?.body?.waiting);
+        if (got?.ok && got.body?.state) setDockState(got.body.state);
+      });
     },
     // The SDK calls this before it sets its own error, so the error is this argument's, never `chat.error`.
     onError: (error) => {
@@ -651,6 +683,8 @@ export function mountDock({ dock, person = null, personHeader = null, onAuth = (
     const [stateGot, listGot] = await Promise.all([read("/api/chat/state"), startNew ? null : read("/api/chat/conversations")]);
     setDockWaiting(stateGot?.waiting);
     const state = stateGot?.state ?? { running: false, state: "unknown", sentence: "the fleet chat could not be reached" };
+    // Issue #1292: the header says the state this read found, the shell's line drawn again.
+    setDockState(state);
     const latest = !startNew && Array.isArray(listGot?.conversations) && listGot.conversations.length > 0 ? listGot.conversations[0] : null;
     const convGot = latest ? await read(`/api/chat/conversation?id=${encodeURIComponent(latest.id)}`) : null;
     if (mine !== drawing) return null;

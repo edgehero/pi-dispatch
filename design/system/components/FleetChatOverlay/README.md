@@ -2,6 +2,7 @@ The fleet chat over the page: larger, the page dimmed beneath it, for a longer c
 
 **How a person uses it.**
 - **Overlay** in the chat's mode switch, or a long answer's "open larger". Close or Escape returns to the sidebar.
+- **Its state** under the title, as in the sidebar: running here, with today's spend against its day hold.
 - **A setup in the chat**: "add a nightly check that acme/web's docs still match the code".
   - The chat finds the flow, then **asks** when it should run, as buttons (`dispatch_ask_choice`); the person's answer shows under them.
   - **The approval**: the triggers file diff and the console's own preview for `trigger-add`, with *Asked by the fleet chat* on top. Add the trigger writes it in the person's session; Cancel tells the chat no.

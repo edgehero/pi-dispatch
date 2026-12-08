@@ -2446,6 +2446,19 @@ writes retain their existing interactive confirmation. This adds no unattended p
   its lanes as a project's Roadmap tab draws its own, the open items of its projects no lane holds, what it says and
   what changed. A query naming no declared list draws that it names none. The page's read writes nothing. The Timeline
   (`/projects/timeline`) shall draw each list as a header row of its own with its items as their projects' bars.
+- **AMENDED 2026-12-09 (#1292), the fleet chat apart** (`REQ-FLEET-CHAT`): the resident entry with `console: true` (the
+  fleet chat) shall be in no list of residents and no count of them: Overview's Residents card (its chips, its count and
+  its "+N in Residents"), Automation's Residents tab (its summary line, its money and its Needs a look, its cards),
+  Automation's All and By kind, and any Projects list of residents, all through one helper beside `residentsOf`
+  (`listedResidentsOf`), never a filter at each site. A block whose only entry is the fleet chat lists no resident: the
+  tab says "No residents but the fleet chat" and Overview draws no Residents card. What residents reserve is the hosts'
+  own words, so where the fleet chat keeps a container on one of those hosts the tab's summary says its share is
+  included. Its row carries `fleetChat: true` for every role (`/api/state`, the agent projection). It is marked as the
+  fleet chat wherever it is still shown: in a need of its own in Overview's Needs you ("fleet chat refused"), on its
+  host's page beside what the host's residents reserve, and on its own page's line under the title. Settings shall draw
+  one line under its sections for it: its name linked to `/automation/residents/<name>`, its state in the resident page's
+  word and today's spend against its day hold, from the snapshot's residents as the page's role reads them. The kill
+  switch's lines still name it among the residents a fleet pause stops, since it does.
 - **AMENDED 2026-12-06 (#1259), every page at the address of its section**: each screen shall answer on the address
   of the section #1257 put it in: what starts work on its own under `/automation` (`/automation/triggers`,
   `/automation/triggers/<row>`, `/automation/triggers/new`, `/automation/check`, `/automation/watch`,
@@ -11300,6 +11313,34 @@ says so in its own words.
 
 ## REQ-FLEET-CHAT
 
+- **Apart from the resident lists, its state where people meet it, and its answers in a safe markdown subset (LANDED
+  2026-12-09, #1292 parts 1 and 3; the owner's decision of 2026-12-07)**: the fleet chat is the console's own helper,
+  reached from the chat button on every page, not a service doing a project's work, so the resident entry with
+  `console: true` is in no resident list and no count of them (`REQ-OPERATOR-CONSOLE-SCREENS`, "the fleet chat apart").
+  It stays in `dispatch_residents`, its row marked `fleetChat: true`, so the chat may read its own state, and wherever a
+  host says what runs on it (Fleet's host page), marked as the fleet chat; its own page
+  (`/automation/residents/<name>`) keeps working and says what it is. Its state shows where people meet it: the chat's
+  header (the dock's, in every mode) says running, paused, stopped and the rest of its states, today's spend and its day
+  hold, from the residents read (`fleetChatState`, which now carries `spend` in every state, the day's ledger where it
+  does not run), in words a viewer may read of any resident and never a reason code; the server reads it as a page is
+  drawn, within the 250 ms the rail's count already takes, and the bundle draws it again from each state it reads. One
+  line under Settings names it, says its state and today's spend against its hold, and links its resident page. A paused
+  or failed fleet chat still says so in the chat itself, and a need of its own (a crash loop, a refusal) is still one to
+  fix in Overview's Needs you, named as the fleet chat's. Its answers are drawn in a small, safe markdown subset: bold,
+  bullet and numbered lists, inline code, fenced code blocks, and links whose address is a console path (one `/`, never
+  `//`, a backslash, a scheme such as `javascript:`, a space or a control character); everything else stays text, as
+  written, and so do the person's words, a thought, the console's notes and every tool's answer. The parser is a pure
+  module of plain values; the page draws them with the console's escaping tag and the bundle with `createElement` and
+  `textContent`, never `innerHTML`, `insertAdjacentHTML` or `outerHTML`, both from one allowlist of eight elements. A
+  message's line feeds now reach the page (each other control character is still a space), so its lists and paragraphs
+  survive. A tool whose answer held outside text carries the mark "Text from the run, not an instruction" on its own
+  row; the outside text is never drawn in the chat, and no empty box is. Acceptance:
+  `admin/test/console-fleet-chat-apart.test.mjs`, `admin/test/console-chat-markdown.test.mjs`, the chat and residents
+  panel goldens (`dock-paused`, `dock-state-unread`, `residents-fleet-chat`, `residents-only-chat`,
+  `overview-residents-fleet-chat`, `overview-residents-only-chat`, `automation-fleet-chat`, `resident-fleet-chat`,
+  `host-fleet-chat`, `config-fleet-chat`), `.github/scripts/console-chat-browser.mjs` (the answer's markdown as elements
+  and an injection as text, under the console's CSP) and the FleetChat, FleetChatSidebar, FleetChatOverlay and
+  FleetChatStates ledgers. Part 2 (the chat's broad reads and writes) is not in this change.
 - **Adding and making a roadmap item (LANDED 2026-12-08, #1294, the add half)**: `dispatch_roadmap_add` takes a project,
   an item as a person names it (`#1589`, `repo#1589`, `owner/repo#1589`, `github:owner/repo#1589` or its forge address),
   a repository where `#1589` could be several repositories' item, a lane and an optional place ("add #1589 to Now on
@@ -11659,6 +11700,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-09 (#1292, parts 1 and 3) | **`REQ-FLEET-CHAT` AMENDED**, NEW bullet "Apart from the resident lists, its state where people meet it, and its answers in a safe markdown subset" (the owner's decision of 2026-12-07 for part 1): no resident list or count draws the fleet chat; it stays in `dispatch_residents` (marked `fleetChat: true`), on its host's page and on its own page, each marked; its state (running, paused, stopped and the rest, today's spend, its day hold) in the chat's header, read with the rail's count, and on one line under Settings linking its resident page; its answers in a safe markdown subset (bold, lists, inline code, fenced code, console-path links) drawn from one pure parser by both renderers without markup; line feeds kept on the way to a page; outside text a mark on its tool's row, never an empty box. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet at its head, "the fleet chat apart": the lists and counts that leave it out through one helper, a block of the chat alone, the reservation note, the marks where it is still shown, and the Settings line. **UNCHANGED, checked**: `REQ-RESIDENT-SERVICES` (the fleet chat is still a resident to its worker, its supervisor, its lease, its kill switch and its page), `REQ-OPERATOR-CONSOLE-ACTIONS` (no action changes; the chat's writes are part 2), `REQ-CONSOLE-SECURITY` (no route, role or write changes; the header's state is a viewer's words, and the markdown makes no element outside its allowlist and no link off the console). **Code evidence**: admin/src/console/panels/residents.mjs -> listedResidentsOf, isFleetChat, hostFleetChatNote, fleetChatSettingsLine; admin/src/residents-view.mjs -> residentEntryFacts, residentsForRole, agentResidents, residentsNeedingAPerson; admin/src/console/panels/overview.mjs -> RESIDENT_NEED_ROWS; admin/src/console/panels/automation.mjs -> automationRows; admin/src/chat-service.mjs -> residentsForChat, fleetChatState; admin/src/console/chat-parts.mjs -> CHAT_STATE_WORDS, chatStateLine, chatMoneyText; admin/src/console/chat-dock.mjs -> chatStateHtml; admin/src/console/chat-api.mjs -> chatStateOf; admin/src/console/chat-markdown.mjs -> parseChatMarkdown, consolePath; admin/src/console/chat-markdown-dom.mjs -> markdownNodes; admin/src/console/panels/chat.mjs -> answerHtml, messageHtml; admin/src/chat-scrub.mjs -> scrubDeep. |
 | 2026-12-08 (central lists, the console half) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: NEW dated bullet, Projects > Lists (`/projects/lists`, viewer, not live) beside All projects and Timeline: every list, the one `?id=` names drawn whole, a page whose read writes nothing; each list a header row on the Timeline. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: NEW dated bullet and the Statement's exception widened: a person's `list-move` on a list's board applies at once as a project board's move does (drop, Move menu, Not on the list), drawn again from `GET /api/roadmap/list-board`, with its Undo, the slot first past the list's Now limit; a list's declarations and pins still preview in the slot. **`REQ-ROADMAPS` AMENDED**: Status and NEW "Acceptance (central lists, the console half)": the Lists tab, who sees what, the empty state, a GET that writes nothing, and the Timeline's list rows. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (every list action keeps the CSRF guard, the person header, the single-use ticket and the audit; a viewer, an agent's token and a read-only console draw no form, no Move menu and no board script; goals stay an operator's; an agent's copy holds no list name or goals); the fleet chat's list tools are not in this change. |
 | 2026-12-08 (central lists, the backend half) | **`REQ-ROADMAPS` AMENDED**: Status and NEW "Acceptance (central lists)": a named roadmap across up to 10 projects, declared in Valkey (never projects.json) by a person through `list-add`, `list-edit` and `list-delete`, a deleted project dropped at the list's next read with a note, its items its projects' open items from their last reads, its record, pins, log and compare-and-set the project roadmap's under its own keys, moved and pinned by people and agents (`list-move`, `list-pin`, `list-unpin`) and by jobs and residents of its projects (`list` on `roadmap_move` and `roadmap_pin` under `PI_ROADMAP_LISTS`, a resident's `"list"`) with a project's rules; no drive from a list, no flow keeps one. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `list-delete` joins the destructive actions. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (every list action goes through the CSRF guard, the person header, the single-use ticket and the audit; a viewer gets no list action); the Lists tab, the fleet Timeline's list rows and the fleet chat's list tools are not in this change. |
 | 2026-12-08 (#1294, adding and making on the board) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED** (a NEW bullet): the board's moves and adds apply at once (the Add box, Not on the roadmap's buttons, an ask's Undo), the owner's decision; making a forge item previews and confirms in the slot, policy `confirm`, the worker's own forge identity opening it as the person's. **`REQ-ROADMAPS` AMENDED**: Status and NEW "Acceptance (adding and making on the board)": the Add box and how it names an item, `roadmap-add` at once or as an ask of the serving host (never Update now), Not on the roadmap, `roadmap-make` and its refusals, the host's claim, the make made once and its reference recorded before it is placed, "not known whether it was made", the one item read and placed as the person's move, "no host took it", the asks on the page until they settle, the Undo and the person's words kept only until an ask settles. **`REQ-FLEET-CHAT` AMENDED**: NEW bullet, `dispatch_roadmap_add` and `dispatch_roadmap_make`, and "What it never does" amended for the one forge write it may propose, a new roadmap item after the person's confirm (#1294's own words). **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (every add and make goes through the CSRF guard, the person header, the single-use ticket and the audit; viewers and a read-only console draw no Add box, no ask and no form; a make's words are never drawn). |

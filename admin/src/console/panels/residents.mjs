@@ -34,6 +34,7 @@ import * as ui from "../kit.mjs";
 import { NEXT_REFRESH_TEXT, RESIDENT_WORDS_WHOLE, ageText, canAct, residentQuestionHref, residentWordsOf, residentWordsWhole, timeHtml, unreadText } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { automationTabs, fleetSectionTabs, sectionTabs } from "./section-tabs.mjs";
+import { chatMoneyText } from "../chat-parts.mjs";
 
 const usd = (micros) => `$${formatMicros(micros)}`;
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -165,6 +166,26 @@ export function residentsOf(view) {
   if (view.role === "operator") return residentsForRole(r, "operator");
   if (view.role === "agent") return agentResidents(r);
   return residentsForRole(r, "viewer");
+}
+
+/** Issue #1292: whether a row is the fleet chat, the entry with `console: true` (`residentsForRole`'s `fleetChat`). */
+export const isFleetChat = (r) => r?.fleetChat === true;
+
+/**
+ * The residents the lists draw (issue #1292, the owner's decision of 7 Dec): `residentsOf(view)` without the fleet chat,
+ * which is the console's own helper reached from the chat button, not a service doing a project's work, and its row
+ * beside them as `fleetChat` (null where there is none). Every list and count of residents reads this (the Overview's
+ * Residents card, Automation's Residents tab and its summary, Automation's All), so none filters on its own; a resident's
+ * own page, the host page and the kill switch read `residentsOf`, which keeps it. A block whose only entry is the fleet
+ * chat lists none: its state is `none`, with `fleetChat` set, so each list says it holds no resident but the chat.
+ */
+export function listedResidentsOf(view) {
+  const rs = residentsOf(view);
+  if (rs === null) return null;
+  const fleetChat = rs.rows.find(isFleetChat) ?? null;
+  if (fleetChat === null) return { ...rs, fleetChat: null };
+  const rows = rs.rows.filter((r) => !isFleetChat(r));
+  return { ...rs, rows, fleetChat, state: rs.state === "read" && rows.length === 0 ? "none" : rs.state };
 }
 
 /** A resident's state as a badge; a status that is only what was last said is drawn as such. */
@@ -340,6 +361,9 @@ function noListText(rs, view) {
 export const RESIDENTS_UNKNOWN_TEXT = "Valkey did not answer every read of the residents, so what their workers last said is not known for each one marked Not known, and a lease, a pause or a closed segment may be missing from the others. The next refresh tries again.";
 /** No block, or an empty one. */
 export const RESIDENTS_NONE_TEXT = "No residents: the triggers file declares none. A resident is written by hand in its residents block (docs/residents.md); the console shows it and never writes it.";
+/** Issue #1292: a block whose only entry is the fleet chat, which no resident list draws. */
+export const RESIDENTS_ONLY_CHAT_TEXT = "No residents but the fleet chat, the console's own helper: its state is in the chat's header and under Settings. A resident is written by hand in its residents block (docs/residents.md); the console shows it and never writes it.";
+const noneText = (rs) => (rs?.fleetChat ? RESIDENTS_ONLY_CHAT_TEXT : RESIDENTS_NONE_TEXT);
 
 export const residentsTabs = (view) => automationTabs(view);
 
@@ -349,8 +373,12 @@ export function residentReservations(snapshot) {
   return list(snapshot?.hostBudgets).map((h) => ({ host: h.name, memMiB: int(h.residentMemMiB), cpuCenti: int(h.residentCpuCenti), count: int(h.residentCount) })).filter((h) => h.memMiB !== null && h.cpuCenti !== null && h.count !== null);
 }
 
-/** What residents reserve, as the summary line's last item: from the hosts' own words, never summed from the entries. */
-function reservedItem(snapshot) {
+/**
+ * What residents reserve, as the summary line's last item: from the hosts' own words, never summed from the entries. A
+ * host's words count every resident it runs, the fleet chat among them (issue #1292), so where the fleet chat keeps a
+ * container on one of those hosts the item says so rather than pass its share off as the listed residents'.
+ */
+function reservedItem(snapshot, chat = null) {
   if (!Array.isArray(snapshot?.hostBudgets) || snapshot?.queue?.fleetDegraded) return html`<span>${ui.icon("layers", { size: "sm" })}what they reserve <b>not known</b>: the host registry could not be read whole</span>`;
   const published = residentReservations(snapshot);
   if (published.length === 0) return html`<span>${ui.icon("layers", { size: "sm" })}what they reserve <b>not said</b>: no host's worker publishes it</span>`;
@@ -358,7 +386,8 @@ function reservedItem(snapshot) {
   if (hosts.length === 0) return html`<span>${ui.icon("layers", { size: "sm" })}<b>nothing</b> reserved now</span>`;
   const mem = hosts.reduce((n, h) => n + h.memMiB, 0);
   const cpu = hosts.reduce((n, h) => n + h.cpuCenti, 0);
-  return html`<span>${ui.icon("layers", { size: "sm" })}<b>${gib(mem)} and ${cores(cpu)}</b> reserved${hosts.length === 1 ? ` on ${hosts[0].host}` : ""} before any job, no job slot</span>`;
+  const withChat = chat !== null && RESIDENT_KEEPING_STATES.includes(chat.state) && hosts.some((h) => h.host === (chat.elsewhere?.host ?? chat.host));
+  return html`<span>${ui.icon("layers", { size: "sm" })}<b>${gib(mem)} and ${cores(cpu)}</b> reserved${hosts.length === 1 ? ` on ${hosts[0].host}` : ""} before any job, no job slot${withChat ? ", the fleet chat's share included" : ""}</span>`;
 }
 
 /** Today's money across the model sides, as the summary line's item: settled (and held) against the day holds. */
@@ -379,15 +408,15 @@ function moneyItem(rs) {
  * many run, today's money and what they reserve. A spent hold is not said here: Needs a look says it.
  */
 export function residentsSummary(view) {
-  const rs = residentsOf(view);
+  const rs = listedResidentsOf(view);
   const why = noListText(rs, view);
   if (why !== null) return html`<div class="lp-strip"><span>${ui.icon("attention", { size: "sm" })}${why}</span></div>`;
-  if (rs.state === "none") return html`<div class="lp-strip"><span><b>No residents</b>: the triggers file declares none</span></div>`;
+  if (rs.state === "none") return html`<div class="lp-strip"><span><b>No residents</b>: ${rs.fleetChat ? "the triggers file declares none but the fleet chat" : "the triggers file declares none"}</span></div>`;
   const hosts = [...new Set(rs.rows.map((r) => r.host).filter(Boolean))].sort();
   const live = rs.rows.filter((r) => !residentLastSaid(r, { now: view.now, unknown: rs.unknown }));
   const running = live.filter((r) => r.state === "running").length;
   const unknown = rs.rows.filter((r) => r.state === "unknown").length + (rs.rows.length - live.length);
-  return html`<div class="lp-strip"><span>${ui.icon("box", { size: "sm" })}<b>${rs.rows.length}</b> ${rs.rows.length === 1 ? "resident" : "residents"}${hosts.length ? ` on ${hosts.join(", ")}` : ""}</span><span>${ui.icon("running", { size: "sm" })}<b>${unknown > 0 ? `at least ${running}` : running}</b> running${unknown > 0 ? `, ${unknown} not known` : ""}</span>${moneyItem(rs)}${reservedItem(view.data?.snapshot)}</div>`;
+  return html`<div class="lp-strip"><span>${ui.icon("box", { size: "sm" })}<b>${rs.rows.length}</b> ${rs.rows.length === 1 ? "resident" : "residents"}${hosts.length ? ` on ${hosts.join(", ")}` : ""}</span><span>${ui.icon("running", { size: "sm" })}<b>${unknown > 0 ? `at least ${running}` : running}</b> running${unknown > 0 ? `, ${unknown} not known` : ""}</span>${moneyItem(rs)}${reservedItem(view.data?.snapshot, rs.fleetChat)}</div>`;
 }
 
 /** What a viewer is not shown, said once: the operator's facts, and that a feed line's job folder is named by its last part. */
@@ -451,11 +480,11 @@ export function residentNeeds(rows, asks = { read: false, counts: new Map() }, {
 export const NEEDS_ORDER_TEXT = "crash loops first, then refusals, exits 2, egress lost or unconfirmed, shared worker names, questions and holds spent";
 
 export function residentsNeeds(view) {
-  const rs = residentsOf(view);
+  const rs = listedResidentsOf(view);
   const asks = residentAsks(view?.data?.snapshot);
   const needs = rs?.state === "read" ? residentNeeds(rs.rows, asks, { now: view.now, unknown: rs.unknown, operator: view.role === "operator" }) : [];
   const body = needs.length === 0
-    ? html`<p class="note">${rs?.state === "read" && !rs.unknown && asks.read ? NEEDS_NONE_TEXT : rs?.state === "read" && !rs.unknown ? NEEDS_NONE_UNASKED_TEXT : rs?.state === "none" ? "Nothing: there are no residents." : "Not known: what each resident's worker last said could not be read."}</p>`
+    ? html`<p class="note">${rs?.state === "read" && !rs.unknown && asks.read ? NEEDS_NONE_TEXT : rs?.state === "read" && !rs.unknown ? NEEDS_NONE_UNASKED_TEXT : rs?.state === "none" ? (rs.fleetChat ? "Nothing: there are no residents but the fleet chat." : "Nothing: there are no residents.") : "Not known: what each resident's worker last said could not be read."}</p>`
     : html`<ul class="rs-needs">${needs.map((n) => html`<li class="rs-need${n.question ? " rs-need--q" : ""}"><span class="tile tile--sm tone-${n.tone}">${ui.icon(n.icon, { size: "sm" })}</span><div><p><b class="code">${n.r.name}</b> ${n.said}${view.role === "operator" && n.r.reason && n.reasoned === true ? html` <span class="code">${n.r.reason}</span>` : null}${typeof n.why === "string" ? html` <span class="code">${n.why}</span>` : null}</p></div>${n.act === "resume" && canAct(view) ? residentAction(n.r, view) : ui.btn({ kind: "sm", label: "Open", href: residentHref(n.r.name), icon: "chev-r" })}</li>`)}</ul>`;
   return ui.card({ title: "Needs a look", sub: NEEDS_ORDER_TEXT, body });
 }
@@ -572,10 +601,10 @@ function residentPair([a, b], rs, view) {
 }
 
 export function residentsList(view) {
-  const rs = residentsOf(view);
+  const rs = listedResidentsOf(view);
   const why = noListText(rs, view);
   if (why !== null) return html`<p class="note">${why}</p>`;
-  if (rs.state === "none") return ui.empty({ status: "idle", icon: "box", title: "No residents", body: RESIDENTS_NONE_TEXT });
+  if (rs.state === "none") return ui.empty({ status: "idle", icon: "box", title: "No residents", body: noneText(rs) });
   const groups = residentGroups(rs.rows);
   const singles = groups.filter((g) => g.one).map((g) => residentCard(g.one, view, unsureOf(rs, g.one)));
   return html`${rs.unknown ? ui.banner({ status: "attention", title: "Not every read answered", body: RESIDENTS_UNKNOWN_TEXT, sm: true }) : null}${groups.filter((g) => g.pair).map((g) => residentPair(g.pair, rs, view))}${singles.length ? html`<div class="rs-grid">${singles}</div>` : null}`;
@@ -640,7 +669,7 @@ export function overviewResidentChip({ r, asks }, view, unsure) {
  * parked questions were read.
  */
 export function overviewResidentsView(view) {
-  const rs = residentsOf(view);
+  const rs = listedResidentsOf(view);
   if (rs === null || rs.state === "none") return null;
   const why = noListText(rs, view);
   if (why !== null) return { known: false, text: why };
@@ -1090,21 +1119,58 @@ function hostReservation(h) {
 }
 
 /**
- * Host detail's Slots and budget fact for the residents: how many reserve what, already off the budget above before any
- * job is admitted, and that they hold no slot; null for a worker that publishes no reservation (an earlier release).
+ * Issue #1292: the one line under Settings for the fleet chat, which no resident list draws: its name linked to its
+ * resident page, its state in the resident page's word, and today's spend against its day hold in the chat header's
+ * words (`chatMoneyText`). From the snapshot's residents as the page's role reads them (`residentsOf`), so a viewer
+ * reads what the resident page shows a viewer. Null where no fleet chat is declared, or the residents were not read.
  */
-export function hostResidentsFact(h) {
-  const r = hostReservation(h);
+export function fleetChatSettingsLine(view) {
+  const r = residentsOf(view)?.rows?.find(isFleetChat) ?? null;
   if (r === null) return null;
-  if (r.count === 0) return "None: no resident reserves anything from this budget now.";
-  return html`<b>${plural(r.count, "resident")}</b> ${r.count === 1 ? "reserves" : "reserve"} ${gib(r.memMiB)} and ${cores(r.cpuCenti)}, taken off this budget before any job is admitted; ${r.count === 1 ? "it holds" : "they hold"} no job slot. <a href="${hrefOf("residents")}">Residents</a>`;
+  const said = residentLastSaid(r, { now: view.now, unknown: unsureOf(residentsOf(view), r) });
+  const [tone, , word] = RESIDENT_STATE_WORDS[r.state] ?? RESIDENT_STATE_WORDS.unknown;
+  const s = r.spend;
+  const today = s && !s.unknown && Number.isSafeInteger(s.settledMicros) && Number.isSafeInteger(s.heldMicros) ? s.settledMicros + s.heldMicros : null;
+  const money = chatMoneyText(today, s?.holdMicros);
+  return html`<p class="note" data-fleet-chat-line>${ui.dot(said ? "attention" : tone)} The fleet chat, <a class="code" href="${residentHref(r.name)}">${r.name}</a>: ${said ? `last said ${word.toLowerCase()}` : word.toLowerCase()}${money === null ? null : `, ${money}`}. It is the console's own helper, opened with the chat button on an operator's pages, so no resident list draws it.</p>`;
 }
 
-/** Fleet's host row line for the residents, only where some reserve something on that host. */
-export function hostResidentsLine(h) {
+/**
+ * Issue #1292: the fleet chat where a host lists what runs on it, marked as the fleet chat: its name, a link to its
+ * resident page, and whether the host's count holds it now (it reserves room only while it keeps a container). Null
+ * where the fleet chat's entry does not run on `host` (its lease's holder, where another holds it), or there is none.
+ */
+export function hostFleetChatNote(view, host) {
+  const r = residentsOf(view)?.rows?.find(isFleetChat) ?? null;
+  if (r === null || typeof host !== "string" || (r.elsewhere?.host ?? r.host) !== host) return null;
+  const word = (RESIDENT_STATE_WORDS[r.state] ?? RESIDENT_STATE_WORDS.unknown)[2];
+  const now = RESIDENT_KEEPING_STATES.includes(r.state) ? "counted among them while it runs" : `reserving nothing now (${word.toLowerCase()})`;
+  return html`<a href="${residentHref(r.name)}" class="code">${r.name}</a> on this host is the fleet chat, the console's own helper: ${now}, and in no resident list.`;
+}
+
+/**
+ * Host detail's Slots and budget fact for the residents: how many reserve what, already off the budget above before any
+ * job is admitted, and that they hold no slot; null for a worker that publishes no reservation (an earlier release).
+ * With `view`, the fleet chat on this host is marked as such (`hostFleetChatNote`, issue #1292).
+ */
+export function hostResidentsFact(h, view = null) {
+  const r = hostReservation(h);
+  if (r === null) return null;
+  const chat = view === null ? null : hostFleetChatNote(view, h?.name);
+  if (r.count === 0) return chat === null ? "None: no resident reserves anything from this budget now." : html`None: no resident reserves anything from this budget now. ${chat}`;
+  return html`<b>${plural(r.count, "resident")}</b> ${r.count === 1 ? "reserves" : "reserve"} ${gib(r.memMiB)} and ${cores(r.cpuCenti)}, taken off this budget before any job is admitted; ${r.count === 1 ? "it holds" : "they hold"} no job slot. <a href="${hrefOf("residents")}">Residents</a>${chat === null ? null : html` ${chat}`}`;
+}
+
+/**
+ * Fleet's host row line for the residents, only where some reserve something on that host. With `view`, a count that
+ * holds the fleet chat says so (issue #1292: the host reports one count, and the fleet chat is in no resident list).
+ */
+export function hostResidentsLine(h, view = null) {
   const r = hostReservation(h);
   if (r === null || r.count === 0) return null;
-  return html`<span>Residents: ${r.count} ${r.count === 1 ? "reserves" : "reserve"} ${gib(r.memMiB)} and ${cores(r.cpuCenti)}, outside the slots</span>`;
+  const chat = view === null ? null : (residentsOf(view)?.rows?.find(isFleetChat) ?? null);
+  const counted = chat !== null && (chat.elsewhere?.host ?? chat.host) === h?.name && RESIDENT_KEEPING_STATES.includes(chat.state);
+  return html`<span>Residents: ${r.count} ${r.count === 1 ? "reserves" : "reserve"} ${gib(r.memMiB)} and ${cores(r.cpuCenti)}, outside the slots${counted ? (r.count === 1 ? ": the fleet chat" : ", the fleet chat among them") : null}</span>`;
 }
 
 /**
@@ -1115,9 +1181,16 @@ export function hostResidentsLine(h) {
 export function fleetResidentsNote(view) {
   const note = residentsSwitchNote(view?.data?.snapshot?.residents);
   if (note === null) return null;
-  const names = (ns) => `${ns.length === 1 ? "resident" : "residents"} ${ns.join(", ")}`;
+  // Issue #1292: the fleet chat is named as such, since no resident list draws it.
+  const chat = residentsOf(view)?.rows?.find(isFleetChat)?.name ?? null;
+  const names = (ns) => {
+    const others = ns.filter((n) => n !== chat);
+    return [...(others.length > 0 ? [`${others.length === 1 ? "resident" : "residents"} ${others.join(", ")}`] : []), ...(ns.includes(chat) ? [`the fleet chat (${chat})`] : [])].join(" and ");
+  };
   const parts = note.unknown
-    ? [`The kill switch covers residents too (${note.unknown.join(", ")}): which of them run now could not be read.`]
+    ? [`The kill switch covers residents too (${note.unknown.map((n) => (n === chat ? `the fleet chat (${n})` : n)).join(", ")}): which of them run now could not be read.`]
     : [...(note.stops.length > 0 ? [`The kill switch covers residents too: Pause the fleet stops ${names(note.stops)}, a forge credential withdrawn first.`] : []), ...(note.held.length > 0 ? [`The kill switch holds ${names(note.held)}: Resume starts ${note.held.length === 1 ? "it" : "them"} again.`] : [])];
-  return html`<p class="muted">${parts.join(" ")} <a href="${hrefOf("residents")}">Residents</a></p>`;
+  const named = note.unknown ?? [...note.stops, ...note.held];
+  const link = chat !== null && named.length > 0 && named.every((n) => n === chat) ? html`<a href="${residentHref(chat)}">The fleet chat</a>` : html`<a href="${hrefOf("residents")}">Residents</a>`;
+  return html`<p class="muted">${parts.join(" ")} ${link}</p>`;
 }
