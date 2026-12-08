@@ -3,12 +3,13 @@
  * roadmap-lists.mjs): their declarations, written only by the console's list actions (list-actions.mjs), and each
  * list's roadmap, through the roadmap store's list namespace (the lock, the audit row in `PI_LOGS_DIR/roadmaps/` first,
  * the compare and set). The console writes projects.json, so a confirm's read (`keep: true`) keeps the drop of a
- * project the file no longer names (`keepDrops`), with the note a person sees; a preview's read never writes.
+ * project the file no longer names (`keepDrops`), with the note a person sees; a preview's read never writes, and
+ * neither does a page's (the Lists tab and the fleet's Timeline read with `keep: false`, so a GET writes nothing).
  *
  * Every answer is an object: `{ unreadable }` where Valkey did not answer (never read as "no list"), and a write's
  * outcome passed on for the action to say.
  */
-import { makeRoadmapLists, readListBoard } from "@edgehero/pi-dispatch/roadmap-lists";
+import { listCurrentOf, makeRoadmapLists, readListBoard } from "@edgehero/pi-dispatch/roadmap-lists";
 import { makeRoadmapListStore } from "@edgehero/pi-dispatch/roadmap-store";
 
 const codeOf = (error) => (typeof error?.code === "string" && /^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(error.code) ? error.code : "error");
@@ -33,6 +34,23 @@ export function makeListsService({ redis, audit, store, host = "console", now = 
     /** `{ ids }`: every declared list's id. */
     ids() {
       return guarded(async () => ({ ids: await lists.ids() }));
+    },
+    /**
+     * Every declared list, for the Lists tab and the fleet's Timeline: `{ lists: [{ id, list, current? }] }` in id order,
+     * `list` its declaration with every project projects.json no longer names left out (`{ corrupt: true }` for one that
+     * does not decode), and with `lanes` its record as the planners take it (`listCurrentOf`: null for one that does not
+     * decode). A page's read: it never writes, so a GET keeps no drop (`peek`); a confirm's read does.
+     */
+    all({ projectIds = null, lanes = false } = {}) {
+      return guarded(async () => {
+        const got = await Promise.all((await peek.ids()).map(async (id) => {
+          const { list } = await peek.readWithText(id, { projectIds });
+          if (list === null) return null;
+          if (list.corrupt) return { id, list: { corrupt: true } };
+          return { id, list, ...(lanes && { current: listCurrentOf(await listStore.current(id), id) }) };
+        }));
+        return { lists: got.filter((row) => row !== null) };
+      });
     },
     /** `{ list, text }`: list `id`'s declaration (null for none, `{ corrupt }`) and its stored text, an edit's basis. */
     declaration(id, { projectIds = null, keep = false } = {}) {

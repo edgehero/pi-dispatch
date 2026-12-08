@@ -2439,6 +2439,13 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-SCREENS
 
+- **AMENDED 2026-12-08 (central lists, the console half), Projects > Lists**: Projects shall carry a third tab, Lists
+  (`/projects/lists`, viewer, not live), beside All projects and Timeline (`REQ-ROADMAPS` "Acceptance (central lists,
+  the console half)"). It shall list every declared central list with its name, its projects and its Now limit, and a
+  note where a project left it, and draw the list the address names (`?id=<list>`, a list id; none, the first) whole:
+  its lanes as a project's Roadmap tab draws its own, the open items of its projects no lane holds, what it says and
+  what changed. A query naming no declared list draws that it names none. The page's read writes nothing. The Timeline
+  (`/projects/timeline`) shall draw each list as a header row of its own with its items as their projects' bars.
 - **AMENDED 2026-12-06 (#1259), every page at the address of its section**: each screen shall answer on the address
   of the section #1257 put it in: what starts work on its own under `/automation` (`/automation/triggers`,
   `/automation/triggers/<row>`, `/automation/triggers/new`, `/automation/check`, `/automation/watch`,
@@ -4555,6 +4562,15 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
+- **AMENDED 2026-12-08 (central lists, the console half), a list's board moves as a project's.** The bullet
+  below on a person's roadmap moves on the board (#1294) covers a central list's board on the Lists tab too: a person's `list-move` made there (a drop of a dragged
+  item, a button of an item's Move menu, or a Not on the list button) applies at once as a `roadmap-move` on the
+  Roadmap tab's board does, previewed and confirmed by the page's own script, the board drawn again in place
+  (`GET /api/roadmap/list-board`, the page's own panels for the session's role), one line with its Undo (the move's
+  inverse, a `list-move`), and the slot first only where the preview says the move fills the list's Now past its
+  limit (`overNow`). Declaring, changing and deleting a list (`list-add`, `list-edit`, `list-delete`) and a list's pins
+  (`list-pin`, `list-unpin`) still preview and confirm in the slot.
+
 - **AMENDED 2026-12-08 (#1294, the add half, the owner's decisions), a person's adds on the board apply at once, and a
   new forge item does not.** The bullet below covers a person's moves and adds on the Roadmap tab's board: the Add box
   (`roadmap-add`, an item named by its reference or its forge address) and each Not on the roadmap button (a
@@ -4763,7 +4779,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   puts it back, or what a person can do instead) and when the preview stops counting; and after a write the page shall
   say once what changed, who changed it and which audit row holds it, with an Undo that previews the way back where
   one exists. **AMENDED 2026-12-08 (#1294, the owner's decision of 2026-12-07)**: but a person's move of roadmap items
-  on the Roadmap tab's board applies at once, its preview and confirm made by the page without the slot, with a
+  on the Roadmap tab's board (or, AMENDED 2026-12-08 for central lists, on a list's board on the Lists tab) applies at once, its preview and confirm made by the page without the slot, with a
   one-click Undo inline that applies its inverse the same way; a move past the Now limit still shows its preview
   first (the bullet of that date above). **AMENDED 2026-10-25 (#737, PR 3a)**: the console shall also cancel a queued job that has never
   started, and only such a job, saying in the preview why it waits; and a re-run's Undo shall be that cancel of the
@@ -11427,7 +11443,8 @@ since every value in it is the console's and the person's.
   its Undo, and the fleet chat's add and make. LANDED (central lists, AMENDED 2026-12-08, the backend half): a named
   roadmap that is no one project's, declared in Valkey by a person through the console's actions, its items the open
   items of up to 10 projects, moved and pinned by people, agents, and jobs and residents of its projects under a
-  project's rules; the console's Lists tab, the fleet Timeline's list rows and the fleet chat's list tools come later.
+  project's rules. LANDED (central lists, AMENDED 2026-12-08, the console half): the Lists tab, its board moved as a
+  project's, and each list a header row on the fleet's Timeline; the fleet chat's list tools come later.
   LANDED (drive's real starts, AMENDED 2026-12-07, with `CONST-TRIGGER-AUTHOR-GATE`'s roadmap drive exception): a
   person switches them on once the shadow record meets its bar, and drive starts the drive trigger's job for the item
   it would start, every check held again before each start. The rest
@@ -11616,6 +11633,22 @@ since every value in it is the console's and the person's.
   3 moves an edit and 30 edits an hour per list, `not-listed` for a writer of no listed project and `no-list` for a list
   not declared. No drive starts from a list: an item in a list's Now is started only if it is also in its project's Now,
   by that project's drive. No flow keeps a list: it is edited by hand, by agents, and by jobs and residents.
+- **Acceptance (central lists, AMENDED 2026-12-08, the console half)**: Projects > Lists (`/projects/lists`) lists
+  every declared list (its name, its projects, its Now limit, and a note of a project that left it) and draws the one
+  `?id=` names (else the first) whole: Now, Next, Later and, folded, Not planned, each item by its project and its
+  reference short by the list's projects' repositories, with a pull request, a draft, a pin and blocked on the forge
+  marked, and an item that is no longer an open item of the list drawn fixed; never a title, since a list's items are
+  its projects' facts. An operator on a console that takes changes moves an item by a drop (not on a phone), by its
+  Move menu (To the top, Up, Down, To the bottom, each other lane) or by Not on the list's Add to a lane, each a
+  `list-move` applied at once with an Undo, the slot first past the list's Now limit; pins and unpins it, and adds,
+  changes and deletes lists, each previewed and confirmed. A viewer, an agent's token and a read-only console get the
+  same lanes and no control; the goals are an operator's to read, and an agent's token reads neither a list's name nor
+  its goals. With no list, the page says what a list is and how one is declared, by who reads it. The page's read never
+  writes: a project projects.json no longer names is left out and noted, and stored by the list's next confirm; a
+  Valkey that does not answer is said, never drawn as no list. The fleet's Timeline draws each list as a header row of
+  its own under the projects, its items of Now, Next and Later as their projects' bars (the same dates and marks), in
+  the list's order, with the arrows between the list's own items, and a table that names each and says which has no
+  bar (not on its project's Now, Next or Later).
 - **Constitution**: `CONST-ISSUE-TEXT-IS-DATA` UNCHANGED, checked: the host hands the flow references and links, the
   flow reads issue text with its own token as data, and nothing the flow writes is shown as a fact beyond its own
   bounded one-line reasons. `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked: every refusal of a roadmap job is at
@@ -11626,6 +11659,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-08 (central lists, the console half) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: NEW dated bullet, Projects > Lists (`/projects/lists`, viewer, not live) beside All projects and Timeline: every list, the one `?id=` names drawn whole, a page whose read writes nothing; each list a header row on the Timeline. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: NEW dated bullet and the Statement's exception widened: a person's `list-move` on a list's board applies at once as a project board's move does (drop, Move menu, Not on the list), drawn again from `GET /api/roadmap/list-board`, with its Undo, the slot first past the list's Now limit; a list's declarations and pins still preview in the slot. **`REQ-ROADMAPS` AMENDED**: Status and NEW "Acceptance (central lists, the console half)": the Lists tab, who sees what, the empty state, a GET that writes nothing, and the Timeline's list rows. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (every list action keeps the CSRF guard, the person header, the single-use ticket and the audit; a viewer, an agent's token and a read-only console draw no form, no Move menu and no board script; goals stay an operator's; an agent's copy holds no list name or goals); the fleet chat's list tools are not in this change. |
 | 2026-12-08 (central lists, the backend half) | **`REQ-ROADMAPS` AMENDED**: Status and NEW "Acceptance (central lists)": a named roadmap across up to 10 projects, declared in Valkey (never projects.json) by a person through `list-add`, `list-edit` and `list-delete`, a deleted project dropped at the list's next read with a note, its items its projects' open items from their last reads, its record, pins, log and compare-and-set the project roadmap's under its own keys, moved and pinned by people and agents (`list-move`, `list-pin`, `list-unpin`) and by jobs and residents of its projects (`list` on `roadmap_move` and `roadmap_pin` under `PI_ROADMAP_LISTS`, a resident's `"list"`) with a project's rules; no drive from a list, no flow keeps one. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `list-delete` joins the destructive actions. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (every list action goes through the CSRF guard, the person header, the single-use ticket and the audit; a viewer gets no list action); the Lists tab, the fleet Timeline's list rows and the fleet chat's list tools are not in this change. |
 | 2026-12-08 (#1294, adding and making on the board) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED** (a NEW bullet): the board's moves and adds apply at once (the Add box, Not on the roadmap's buttons, an ask's Undo), the owner's decision; making a forge item previews and confirms in the slot, policy `confirm`, the worker's own forge identity opening it as the person's. **`REQ-ROADMAPS` AMENDED**: Status and NEW "Acceptance (adding and making on the board)": the Add box and how it names an item, `roadmap-add` at once or as an ask of the serving host (never Update now), Not on the roadmap, `roadmap-make` and its refusals, the host's claim, the make made once and its reference recorded before it is placed, "not known whether it was made", the one item read and placed as the person's move, "no host took it", the asks on the page until they settle, the Undo and the person's words kept only until an ask settles. **`REQ-FLEET-CHAT` AMENDED**: NEW bullet, `dispatch_roadmap_add` and `dispatch_roadmap_make`, and "What it never does" amended for the one forge write it may propose, a new roadmap item after the person's confirm (#1294's own words). **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (every add and make goes through the CSRF guard, the person header, the single-use ticket and the audit; viewers and a read-only console draw no Add box, no ask and no form; a make's words are never drawn). |
 | 2026-12-08 (#1294, moving on the board) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED** (Statement and a NEW bullet), the owner's decision of 2026-12-07: a person's roadmap move on the Roadmap tab's board (a drop, a Gantt row's drag within its lane, a Move menu's button) is previewed and confirmed by the page without the slot and applies at once, with a one-click Undo inline that applies its inverse the same way; a move past the Now limit (`overNow`) still shows its preview first; every other action, and every other Undo, unchanged. **`REQ-ROADMAPS` AMENDED**: Status and NEW "Acceptance (moving on the board)": SortableJS 1.15.7 vendored as `/static/board.js`, the Move menu, `roadmap-move`'s `refs`, `position`, `above`, `below` and `places` and `lane: null`, the board drawn again in place with a live region, the Undo by place, the Gantt's reorder within a lane; "Acceptance (the Roadmap tab)" says the exception. **`REQ-FLEET-CHAT` AMENDED**: NEW bullet, `dispatch_roadmap_move`'s place and several items. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (every move still goes through the CSRF guard, the person header, the single-use ticket and the audit; a viewer and a read-only console get no control and no board script); the add half of #1294 (an Add box, the items no lane holds, a new forge issue) is not in this change. |

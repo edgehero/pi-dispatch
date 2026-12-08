@@ -119,6 +119,7 @@ export const ROADMAP_CSS = `
 .rm-bar__note--not-planned{font-weight:500}
 .rm-chart .vis-label.rm-g-head,.rm-chart .vis-foreground .vis-group.rm-g-head{background:var(--surface-2)}
 .rm-chart .vis-label.rm-g-head .vis-inner{font-weight:650}
+.rm-g-kind{margin-left:8px;padding:1px 7px;border:1px solid var(--line);border-radius:var(--radius-pill);background:var(--surface);font-size:11px;font-weight:600;color:var(--ink-muted)}
 .rm-chart .vis-label.vis-nesting-group:before{content:none}
 .rm-chart .vis-label .vis-inner{padding:3px 10px}
 .rm-g-label{display:inline-flex;gap:8px;align-items:baseline;max-width:min(460px,42vw);overflow:hidden;white-space:nowrap}
@@ -156,4 +157,23 @@ export const ROADMAP_CSS = `
 .rm-acts .select{max-width:100%}
 .rm-cards{gap:12px}
 }
+`;
+
+/**
+ * Projects > Lists (the RoadmapLists card) beside the Roadmap tab's own rules: each declared list one row that wraps
+ * (its name, its id, its projects, its limit), the one drawn whole marked as the current page; and the forms to add and
+ * change one, a column of fields no wider than a form reads well at.
+ */
+export const LISTS_CSS = `
+.ls-row{flex-wrap:wrap;height:auto;padding-top:4px;padding-bottom:4px;min-width:0}
+.ls-name{font-weight:600;overflow-wrap:anywhere;min-width:0}
+.ls-name[aria-current="page"]{color:var(--ink);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
+.ls-projects{display:inline-flex;flex-wrap:wrap;gap:4px;min-width:0}
+.ls-row .code{white-space:normal;overflow-wrap:anywhere}
+.ls-add,.ls-edit{margin-top:var(--space-3)}
+.ls-form{display:grid;gap:var(--space-2);max-width:640px}
+.ls-form>.btn{justify-self:start}
+.ls-ptag{text-decoration:none;margin-right:4px}
+#p-list-about .rm-acts{margin-top:var(--space-3)}
+#p-list-lanes .rm-states{margin-bottom:var(--space-3)}
 `;

@@ -13,6 +13,9 @@
  * to is. `move(body)` is the console script's, which previews and confirms it (`boardMove` in script.mjs) and draws
  * the board again from the server, so a drop the roadmap refuses never stays where it was dropped.
  *
+ * A CENTRAL LIST'S BOARD (Projects > Lists, `.rm-lanes[data-list-board]`) is dragged the same way, and its drop names the
+ * list (`list`) where a project's names the project: the script sends it as `list-move`, the same rules (`list-actions.mjs`).
+ *
  * UNDER THE CONSOLE'S CSP (`script-src 'self'; style-src 'self'`): SortableJS sets every style through the CSSOM and
  * injects no `<style>` (measured in the pinned Chrome, #1294). `forceFallback`: the drag follows the pointer with
  * SortableJS's own clone, on pointer events, rather than the browser's drag and drop, the same on every browser, and the
@@ -26,8 +29,10 @@ const NOT_A_HANDLE = "a, button, summary, select, input, textarea, label, detail
 export function mountBoard({ root, move }) {
   if (!root || typeof move !== "function") return null;
   const project = root.getAttribute("data-roadmap-board");
-  if (!project) return null;
-  const group = `rm-board-${project}`;
+  // A list's id, named apart from the lanes' lists below, which a drop's handler sees under their own names.
+  const listId = project ? null : root.getAttribute("data-list-board");
+  if (!project && !listId) return null;
+  const group = project ? `rm-board-${project}` : `rm-list-${listId}`;
   const lists = [];
   for (const lane of root.querySelectorAll(".rm-lane[data-lane]")) {
     let list = lane.querySelector(".rm-items[data-lane]");
@@ -71,7 +76,7 @@ export function mountBoard({ root, move }) {
       const at = items.map((el) => kids.indexOf(el)).filter((n) => n >= 0);
       const after = kids.slice(Math.max(...at) + 1).find((el) => !moved.has(el));
       const before = kids.slice(0, Math.min(...at)).reverse().find((el) => !moved.has(el));
-      const body = { project, lane, ...(refs.length === 1 ? { ref: refs[0] } : { refs }) };
+      const body = { ...(project ? { project } : { list: listId }), lane, ...(refs.length === 1 ? { ref: refs[0] } : { refs }) };
       if (after) body.above = after.getAttribute("data-ref");
       else if (before) body.below = before.getAttribute("data-ref");
       move(body);

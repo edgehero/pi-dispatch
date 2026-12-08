@@ -54,6 +54,9 @@ export const PAGE_PATHS = Object.freeze({
   // the id `timeline` (which the console refuses to make, and the worker still loads) has its Overview at
   // `/projects/timeline/overview` (`PROJECT_HOME_ALIAS`, issue #1285).
   "projects-timeline": "/projects/timeline",
+  // Central lists: every list across projects, one of them drawn whole. Exact too, so a project of the id `lists` has
+  // its Overview at `/projects/lists/overview`, as one of the id `timeline` has.
+  "projects-lists": "/projects/lists",
   "project-home": "/projects/:id",
   "project-runs": "/projects/:id/runs",
   "project-roadmap": "/projects/:id/roadmap",

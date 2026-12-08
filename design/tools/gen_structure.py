@@ -49,7 +49,7 @@ PROPOSED = [
     ("Home", "What needs me, what is happening?", [("Overview", ""), ("Set up", "")]),
     ("Parked", "What waits for a person?", [("Requests", ""), ("With the council", "new"), ("Settled", "new"), ("Answer rules", "")]),
     ("Runs", "What ran, what runs?", [("Runs", ""), ("Run", ""), ("Sandboxes", ""), ("Zero touch", ""), ("Kept pages", "")]),
-    ("Projects", "What does each project work toward?", [("Projects", "new"), ("Timeline", "Fleet"), ("A project: Overview", "Configuration"), ("Roadmap", "Configuration"), ("Runs", "new"), ("Council", "Configuration"), ("Settings", "Configuration")]),
+    ("Projects", "What does each project work toward?", [("Projects", "new"), ("Timeline", "Fleet"), ("Lists", "new"), ("A project: Overview", "Configuration"), ("Roadmap", "Configuration"), ("Runs", "new"), ("Council", "Configuration"), ("Settings", "Configuration")]),
     ("Automation", "What starts work on its own?", [("All", "new"), ("Triggers", ""), ("Watch", "Triggers"), ("Dispatchers", "Triggers"), ("Residents", "Fleet"), ("Starters", "Configuration"), ("Check an event", "")]),
     ("Fleet", "Where does work run?", [("Hosts", ""), ("Venues", "")]),
     ("Spend", "What does it cost?", [("Spend", ""), ("Budget split", ""), ("Capacity", ""), ("Breakdown", ""), ("Flows map", ""), ("Models", "More")]),
@@ -118,7 +118,7 @@ SECTION_TABS = [
     ("Home", "Overview", ["Overview"], "What needs you, what runs, today&#39;s spend, each project&#39;s Now. Setup shows here until it is done."),
     ("Parked", "Parked", ["Requests", "With the council", "Settled", "Answer rules"], "Everything that waits for a person, most urgent first."),
     ("Runs", "Runs", ["Runs", "Sandboxes", "Zero touch", "Kept pages"], "Every run, with council runs and roadmap updates as kinds to filter."),
-    ("Projects", "Projects", ["Projects", "Timeline"], "A project opens on its own tabs: Overview, Roadmap, Runs, Council, Settings."),
+    ("Projects", "Projects", ["Projects", "Timeline", "Lists"], "A project opens on its own tabs: Overview, Roadmap, Runs, Council, Settings. Lists are roadmaps across projects."),
     ("Automation", "Automation", ["All", "Triggers", "Watch", "Dispatchers", "Residents", "Starters"], "Everything that starts work on its own, and Check an event."),
     ("Fleet", "Fleet", ["Hosts", "Venues"], "Where work runs, and whether it can."),
     ("Spend", "Spend", ["Spend", "Budget split", "Capacity", "Breakdown", "Flows map", "Models"], "What it costs, how the budget is split, what starts it, and the models it pays for."),
@@ -168,7 +168,7 @@ def projects_page():
 </ul><div class="rq-act rq-gap">{btn("Open the timeline", "ghost", "chev-r")}</div>""", id_="p-projects-stuck")
     inner = list_ + f'<div class="st-row2">{stuck}{path_card("p-projects-path")}</div>'
     return shell2("Projects", inner, "Projects", sub="What each project works toward, and what holds it up",
-                  tabs_html=tabs("Projects views", ["Projects", "Timeline"], "Projects"))
+                  tabs_html=tabs("Projects views", ["Projects", "Timeline", "Lists"], "Projects"))
 
 
 # ---------------------------------------------------------------- ProjectHome

@@ -575,13 +575,55 @@ export function roadmapTimeline(view) {
 
 /** The fleet's timeline's Done group: its id (no project id holds a colon), and how many done bars it draws at most. */
 const FLEET_DONE_GROUP = "done:";
+/** A central list's row group on the fleet's timeline: `list:<id>` (no project id holds a colon, nor does a list id). */
+const listGroupOf = (id) => `list:${id}`;
+
+/**
+ * The fleet timeline's central lists: each declared list a header row of its own, its items of Now, Next and Later drawn
+ * as their projects' bars (the bar its project's row draws, the same dates and marks), in the list's order. An item no
+ * project's row holds (not in its project's Now, Next or Later, or its project's roadmap is off or unread) has no bar,
+ * and is named in the table. `bars` the projects' rows as drawn, each with its project; `read` the page's
+ * `centralLists`. Each row's `list` names its list, which keeps its arrows to the list's own items
+ * (timeline-client.mjs), and `where` says its project and its lane on the list.
+ */
+export function listTimelineRows(read, bars) {
+  const groups = [];
+  const rows = [];
+  const unbarred = [];
+  const undecoded = [];
+  for (const entry of Array.isArray(read?.lists) ? read.lists : []) {
+    const l = entry?.list;
+    // A list whose declaration or lanes do not decode is named, never drawn as empty.
+    if (l?.corrupt || entry?.current?.corrupt) {
+      if (typeof entry?.id === "string") undecoded.push(entry.id);
+      continue;
+    }
+    const lanes = entry?.current?.roadmap?.lanes;
+    if (!l || !Array.isArray(l.projects) || !lanes) continue;
+    const name = typeof l.name === "string" && l.name !== "" ? l.name : entry.id;
+    const mine = [];
+    for (const lane of ["now", "next", "later"]) {
+      for (const ref of Array.isArray(lanes[lane]) ? lanes[lane] : []) {
+        if (typeof ref !== "string") continue;
+        const bar = bars.find((b) => b.ref === ref && l.projects.includes(b.project));
+        if (bar) mine.push({ ...bar, list: entry.id, listName: name, listLane: lane, where: `${bar.project}, ${laneLabel(lane)} on the list` });
+        else unbarred.push({ list: entry.id, listName: name, ref, listLane: lane });
+      }
+    }
+    if (mine.length === 0) continue;
+    groups.push({ id: listGroupOf(entry.id), label: name, kind: "list" });
+    rows.push(...mine);
+  }
+  return { groups, rows, unbarred, undecoded };
+}
 
 /**
  * `p-projects-timeline`: every project's roadmap on one Gantt (the Projects section's Timeline). Each project's items of
  * Now, Next and Later are bars in the project's row, drawn as its own Roadmap tab draws them (a forecast, or an estimate
  * in its order); what each depends on is an arrow, across projects too; what holds it is on the bar. Under them, Done
  * (14 days): every project's items closed in the last 14 days, the most recently closed `ROADMAP_DONE_MAX`. A project
- * whose roadmap could not be read is named, never drawn empty.
+ * whose roadmap could not be read is named, never drawn empty. Between them, each central list a header row of its own,
+ * its items drawn as their projects' bars with the arrows between them (`listTimelineRows`), and a table of the same.
  */
 export function projectsTimeline(view) {
   const got = view?.data?.roadmaps ?? null;
@@ -609,11 +651,18 @@ export function projectsTimeline(view) {
     for (const bar of bars) rows.push({ ...bar, project });
   }
   const done = doneAll.sort((a, b) => b.end - a.end).slice(0, ROADMAP_DONE_MAX);
+  const lists = listTimelineRows(view?.data?.centralLists ?? null, rows);
   const more = Number.isSafeInteger(got.more) && got.more > 0 ? html`<p class="note">${got.more} more project${got.more === 1 ? "" : "s"} with a roadmap ${got.more === 1 ? "is" : "are"} not drawn: the timeline reads the first ${got.rows.length}.</p>` : null;
-  const unreadNote = unread.length > 0 || more ? html`${unread.length > 0 ? html`<p class="note">${unread.join(", ")}: the roadmap could not be read.</p>` : null}${more}` : null;
-  if (rows.length + done.length === 0) return ui.card({ title: "Timeline", body: html`${ui.empty({ status: "idle", icon: "folder", title: "Nothing on a roadmap yet", body: "A project's items appear here once its roadmap is on and has kept an update." })}${unreadNote}` });
-  const groups = [...shown.map((id) => ({ id, label: id })), ...(done.length > 0 ? [{ id: FLEET_DONE_GROUP, label: `Done (${ROADMAP_DONE_DAYS} days)` }] : [])];
-  const seed = { now, groups, rows: [...rows.map((r) => ({ id: `${r.project} ${r.ref}`, group: r.project, ...seedRow(r) })), ...done.map((d) => ({ id: `${FLEET_DONE_GROUP} ${d.project} ${d.ref}`, group: FLEET_DONE_GROUP, project: d.project, ...doneSeedRow(d) }))] };
+  // Central lists that could not be read are said, never drawn as none.
+  const listsUnread = view?.data?.centralLists?.unreadable ? html`<p class="note">The central lists could not be read, so none is drawn.</p>` : null;
+  const listsUndecoded = lists.undecoded.length > 0 ? html`<p class="note">${lists.undecoded.length === 1 ? "The list" : "The lists"} ${lists.undecoded.join(", ")} did not decode, so ${lists.undecoded.length === 1 ? "it is" : "they are"} not drawn.</p>` : null;
+  const unreadNote = unread.length > 0 || more || listsUnread || listsUndecoded ? html`${unread.length > 0 ? html`<p class="note">${unread.join(", ")}: the roadmap could not be read.</p>` : null}${more}${listsUnread}${listsUndecoded}` : null;
+  // With no project's bar drawn, a list's items are still named in its table (an item with no bar is never left out).
+  if (rows.length + done.length === 0) return ui.card({ title: "Timeline", body: html`${ui.empty({ status: "idle", icon: "folder", title: "Nothing on a roadmap yet", body: "A project's items appear here once its roadmap is on and has kept an update." })}${listsTableHtml(lists)}${unreadNote}` });
+  const groups = [...shown.map((id) => ({ id, label: id })), ...lists.groups, ...(done.length > 0 ? [{ id: FLEET_DONE_GROUP, label: `Done (${ROADMAP_DONE_DAYS} days)` }] : [])];
+  // A list's row is its project's bar under the list's header; `list` keeps its arrows to the list's own items.
+  const listSeed = (r) => ({ id: `${listGroupOf(r.list)} ${r.project} ${r.ref}`, group: listGroupOf(r.list), list: r.list, where: r.where, ...seedRow(r) });
+  const seed = { now, groups, rows: [...rows.map((r) => ({ id: `${r.project} ${r.ref}`, group: r.project, ...seedRow(r) })), ...lists.rows.map(listSeed), ...done.map((d) => ({ id: `${FLEET_DONE_GROUP} ${d.project} ${d.ref}`, group: FLEET_DONE_GROUP, project: d.project, ...doneSeedRow(d) }))] };
   const refs = (list) => (list.length === 0 ? "-" : html`${list.map((a, i) => html`${i ? ", " : null}<span class="code">${a}</span>`)}`);
   const projectLink = (id) => html`<a class="link" href="${hrefOf("project-roadmap", { id, view: "timeline" })}">${id}</a>`;
   const table = ui.tbl({
@@ -626,7 +675,27 @@ export function projectsTimeline(view) {
     ],
   });
   const chart = chartHtml(seed);
-  return ui.card({ title: "Timeline", sub: `${shown.length} project${shown.length === 1 ? "" : "s"}, ${rows.length} item${rows.length === 1 ? "" : "s"}, ${done.length} done in ${ROADMAP_DONE_DAYS} days`, body: html`${chart}${unreadNote}${doneNote(done.length, doneCut || doneAll.length > done.length)}${table}<p class="muted">Each project's items as its Roadmap tab draws them: a forecast, or an estimate in its order. Neither is a promise.</p>` });
+  const listTable = listsTableHtml(lists);
+  const listCount = lists.groups.length;
+  return ui.card({ title: "Timeline", sub: `${shown.length} project${shown.length === 1 ? "" : "s"}, ${rows.length} item${rows.length === 1 ? "" : "s"}${listCount > 0 ? `, ${listCount} list${listCount === 1 ? "" : "s"}` : ""}, ${done.length} done in ${ROADMAP_DONE_DAYS} days`, body: html`${chart}${unreadNote}${doneNote(done.length, doneCut || doneAll.length > done.length)}${table}${listTable}<p class="muted">Each project's items as its Roadmap tab draws them: a forecast, or an estimate in its order. Neither is a promise.${listCount > 0 ? " A list's items are drawn as their projects' bars, in the list's order." : ""}</p>` });
+}
+
+/**
+ * The fleet timeline's lists as a table under the projects' (`listTimelineRows`): each list's items in its order, the
+ * project each is of, its lane on the list, and its project's bar in words; an item with no bar says why.
+ */
+function listsTableHtml(lists) {
+  if (lists.rows.length + lists.unbarred.length === 0) return null;
+  const listLink = (id, name) => html`<a class="link" href="${hrefOf("projects-lists", { id })}">${name}</a>`;
+  return ui.tbl({
+    label: "Every central list",
+    stack: true,
+    heads: ["List", "Item", "Project", "Lane on the list", "Now", "From", "Until"],
+    rows: [
+      ...lists.rows.map((r) => [listLink(r.list, r.listName), html`<span class="code">${r.ref}</span>`, r.project, laneLabel(r.listLane), nowWords(r), fromWords(r), isoDay(r.end)]),
+      ...lists.unbarred.map((u) => [listLink(u.list, u.listName), html`<span class="code">${u.ref}</span>`, "-", laneLabel(u.listLane), "no bar: not on its project's Now, Next or Later", "-", "-"]),
+    ],
+  });
 }
 
 /** One request a keep-mode update left for a person, with the two answers and what each does (#1238's fields). */
@@ -756,7 +825,8 @@ export function roadmapDrive(view) {
   ], { cols: 1 })}${rows}<p class="muted">Drive starts an item a person, an agent, a job or a resident of the project put in Now, or one pinned there; one only the flow's update put there waits for a pin. Anyone of the project may switch real starts on at the bar, or off.</p>${acts}` });
 }
 
-const writerText = (row) => {
+/** Who wrote a log row, as What changed says it (a central list's Lists tab says its own rows the same way). */
+export const writerText = (row) => {
   const w = row?.writer;
   const run = (id) => (typeof id === "string" ? html`, run <a class="link code" href="${hrefOf("run", { id })}">${id}</a>` : null);
   if (w?.kind === "roadmap-job") return html`the flow${run(w.jobId)}`;
@@ -770,7 +840,8 @@ const writerText = (row) => {
 /** Where a move took an item, as the log says it: from a lane to a lane, or within one (issue #1294, a reorder). */
 const moveWords = (from, to) => (from !== null && from !== undefined && from === to ? `moved within ${laneLabel(to)}` : `${laneLabel(from)} to ${laneLabel(to)}`);
 
-function rowText(m, row) {
+/** A log row as What changed says it: `m.short` draws each reference (a list's by its projects' repositories). */
+export function rowText(m, row) {
   // Issue #1294: a person's move of several keeps each item's change beside the first's.
   if (row?.kind === "person-move" && Array.isArray(row.changes) && row.changes.length > 1) return html`${row.changes.length} items moved<ul class="rm-choices">${row.changes.slice(0, 8).map((c) => html`<li>${refHtml(m, c.ref)} ${moveWords(c.from, c.to)}</li>`)}${row.changes.length > 8 ? html`<li class="muted">and ${row.changes.length - 8} more</li>` : null}</ul>`;
   // Issue #1294: an item a person added, or made on the forge and added, says so.

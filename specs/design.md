@@ -23585,6 +23585,27 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   **No flow keeps a list**: a flow's update is judged against one project's facts and settings and mirrored to one
   project's forge issue; a list has neither one forge nor one trigger to run a flow from, so it is edited by hand, by
   agents, and by jobs and residents of its projects.
+- **Central lists on the page: one list drawn whole, a project's board, its projects' bars (AMENDED 2026-12-08, the
+  console half).** Projects > Lists names every list in one card and draws one, the address's (`?id=`, else the
+  first), as a project's Roadmap tab draws its lanes. Rejected: every list's board on one page, which would be up to 50
+  boards nobody reads at once and would give the page's script several drag roots, lines and Undos where the project's
+  board has one; with one board the drag, the Move menu, the line, the live region, the Undo and the redraw are the
+  project board's own code, keyed by `list` where a project's is keyed by `project`, and the redraw is a read of the
+  Lists tab's own panels (`GET /api/roadmap/list-board`), as `GET /api/roadmap/board` is the Roadmap tab's. The page
+  reads with the service's default, `keep: false`: a GET writes nothing, so a project that left projects.json is left
+  out and noted from the read, and stored by the list's next confirm, as a preview leaves it; a page drawn at every
+  reload must not append an audit row each time. An item is drawn by its project and its reference, short by the union
+  of the list's projects' repositories (`shortRefOf`), one rule across the list so two projects' items never read alike;
+  never a title, which no project's facts keep. Goals are an operator's to read, as a project's are; a list's name is a
+  label every role reads, as a project's id is; an agent token's copy carries neither the name nor the goals (a
+  person's words reach no model) and names a list by its id. A form that changes a list holds what the list says now,
+  so emptying the goals or the Now limit takes it off: a hidden field sends `""` before the field, which `list-edit`
+  reads as none. On the fleet's Timeline a list's items are drawn as their projects' bars, not a schedule of the
+  list's own: a list has no flow and no forecast, and a second estimate of the same item would contradict its
+  project's. An item on a list's lanes with no bar in its project's rows (not in its project's Now, Next or Later, or
+  its project's roadmap off) is named in the table, never invented. A list's rows take their arrows from the list's own
+  items alone, since the project rows above already draw every dependency, and arrows from them into a list's rows
+  would cross the whole chart.
 ## Revision History
 
 | Date | Change |
@@ -24341,3 +24362,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-08 (#1294, adding and making on the board) | **`DES-ROADMAPS` AMENDED**: NEW "Adding on the board: an ask of the host that keeps the roadmap, the person's words transient": why an item the last read does not hold, and a new issue, are asked of the host that serves the roadmap trigger (Update now, a forge token in the console and a cross-host read rejected), the owner's decision that the worker's own forge identity opens an issue, the claim by one compare and set, a make never asked again after an answer that does not say it was refused, the new reference recorded before it is placed, the person's title and body kept in the ask only until it settles or expires (no per-field expiry on Valkey 8.1), the page's 5-second redraw while an ask waits, why a make previews and confirms, and Azure DevOps making nothing until its lab runs. **UNCHANGED, checked**: "Moving on the board" (adds take its preview, confirm, redraw and Undo), the roadmap's compare and set and its keys but `roadmap:<p>:asks`. |
 | 2026-12-08 (#1254, done reads to the window's edge) | **`DES-ROADMAPS` AMENDED**: "What waits for a person, and what was done" says why a pull request list in the order of last change is read until it leaves the window (a page can end on an old pull request changed today, and judging a page by whether all of it closed in the window lost the merges after it), why Azure's are asked by close time, and why the done reads share the open read's token and run under one deadline. **UNCHANGED, checked**: the rest of the bullet. |
 | 2026-12-08 (central lists, the backend half) | **`DES-ROADMAPS` AMENDED**: NEW "Central lists: declared in Valkey, the roadmap store's own namespace, no drive and no flow": why a list is declared in Valkey and not projects.json (the owner's decision), why only the console's read writes a dropped project, why the store is parameterised by its key namespace rather than copied, why a list's items are its projects' open items as their own planners take them, why `PI_ROADMAP_LISTS` is a flag of its own, and why no drive starts from a list and no flow keeps one. |
+| 2026-12-08 (central lists, the console half) | **`DES-ROADMAPS` AMENDED**: NEW "Central lists on the page: one list drawn whole, a project's board, its projects' bars": why one list's board per page and not every list's (the board's script, its line and its Undo stay the project's, keyed by `list`), why the page reads with `keep: false` (a GET writes nothing), short references by the list's repositories and no title, who reads the name and the goals, the prefilled edit form, and why the Timeline draws a list's items as their projects' bars with arrows between the list's own items rather than a schedule of the list's own. **UNCHANGED, checked**: `DES-OPERATOR-CONSOLE` (the page uses the kit and the Pulse stylesheet; its own rules are confined to its body by `pageCss`). |

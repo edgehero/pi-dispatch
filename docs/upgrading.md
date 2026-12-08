@@ -560,13 +560,28 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: central lists, the console half
+
+The console's Lists tab (Projects, Lists, `/projects/lists`) declares, draws and moves the
+[central lists](roadmaps.md#central-lists), and the Projects section's Timeline draws each list as a header row of its
+own, its items as their projects' bars. **Console only, and it needs a worker with the backend half** (below, in the same
+release or one released before it): a console of this release beside a worker of an earlier release declares lists that
+worker never reads, as the backend half says. The job image and the receiver have no change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | No new key: the tab reads `roadmap-lists` and `roadmap-list:*` (below), and opening it writes nothing. A project that left `projects.json` is noted on the page and stored, as before, by the list's next confirm. |
+| Console audit log, roadmap audit file | Nothing new: the tab's writes are the backend half's `list-add`, `list-edit`, `list-delete`, `list-move`, `list-pin` and `list-unpin`. |
+| Mixed versions | A console of an earlier release has no Lists tab and draws no list on its Timeline; the lists stay in Valkey as they are. |
+| Files, job data, run records | Nothing changes. |
+
 ### Unreleased: central lists, the backend half
 
 A central list is a roadmap that is no one project's, across up to 10 projects ([central lists](roadmaps.md#central-lists)).
 A person declares, changes and deletes one through the console's `list-add`, `list-edit` and `list-delete`; people and
 operators' agents move and pin its items (`list-move`, `list-pin`, `list-unpin`); jobs and residents of its projects
-edit it through `roadmap_move`'s and `roadmap_pin`'s `list` argument and a resident's `"list"`. The Lists tab, the
-fleet Timeline's list rows and the fleet chat's list tools are not in this release. **Release the worker before the job
+edit it through `roadmap_move`'s and `roadmap_pin`'s `list` argument and a resident's `"list"`. The Lists tab and the
+fleet Timeline's list rows are the console half (above); the fleet chat's list tools are not in this release. **Release the worker before the job
 image, or with it; release the console and the worker together** for the actions. The receiver has no change.
 
 | Stored state | What changes and how to move it |
@@ -605,8 +620,8 @@ reason, a changed pause windows file wakes the jobs a window held, and three wai
 
 ### Unreleased: a project whose id one of the console's own pages takes (#1285)
 
-The console makes no new project of the id `timeline` or `lists` (the Projects section's Timeline, and its Lists to
-come) and says why; a project a file already names with one keeps working, doctor warns about it, and its Overview opens
+The console makes no new project of the id `timeline` or `lists` (the Projects section's Timeline and its Lists)
+and says why; a project a file already names with one keeps working, doctor warns about it, and its Overview opens
 at `/projects/<id>/overview`, an address every project's Overview now answers on.
 
 | Stored state | What changes and how to move it |

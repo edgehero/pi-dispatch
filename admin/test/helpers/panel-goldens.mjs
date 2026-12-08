@@ -22,6 +22,7 @@ import { ARTIFACT_DRAW } from "./artifact-goldens.mjs";
 import { CHAT_CONV, CHAT_DRAW, chatService } from "./chat-goldens.mjs";
 import { MARKS_DRAW } from "./marks-goldens.mjs";
 import { ROADMAP_DRAW } from "./roadmap-goldens.mjs";
+import { LISTS_DRAW } from "./list-goldens.mjs";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1173,6 +1174,8 @@ const DRAW = {
   },
   ...MARKS_DRAW,
   ...ROADMAP_DRAW,
+  // Central lists: Projects > Lists in the states no seeded deployment holds at once (the RoadmapLists card).
+  ...LISTS_DRAW,
   ...RUN_CARD_STATES,
   // ConfirmStates: the slot in every state, after the card that asked.
   "confirm-previewing.operator": async () => openSlotAfter(await fleetLive(), "p-fleetbar", { label: "Pause the fleet" }),
