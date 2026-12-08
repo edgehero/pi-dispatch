@@ -803,6 +803,7 @@ main>.cards-4>section>.card{height:100%}
 #p-timeline .projseg{max-width:100%;height:auto;min-height:var(--control-h);padding-top:5px;padding-bottom:5px;flex-wrap:wrap;border-radius:var(--radius-lg);background:var(--surface-2)}
 #p-timeline .projseg>.muted{flex:none;white-space:nowrap;padding:0 12px}
 #p-timeline .projseg::-webkit-scrollbar{display:none}
+#p-waiting .rowpill>span:not([class]){min-width:0;flex:0 1 auto;white-space:normal}
 .projseg a{display:inline-flex;align-items:center;gap:6px;flex:none;height:38px;padding:0 12px;border-radius:var(--radius-pill);color:var(--ink);font-size:13px;font-weight:650;text-decoration:none;white-space:nowrap}
 .projseg a b{color:var(--ink-muted);font-weight:600;font-size:12px}
 .projseg a[aria-current="page"]{background:var(--primary);color:var(--on-primary)}
