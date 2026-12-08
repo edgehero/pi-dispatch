@@ -91,5 +91,7 @@ test("the script's page list is PAGES' paths, so the two checks name the same pa
   // Issue #1259: the fixed paths, and the patterns of the pages whose path carries their subject.
   assert.ok(CONSOLE_SCRIPT.includes(`var PAGE_PATHS = ${JSON.stringify(Object.values(PAGES).map((p) => p.path).filter((p) => !p.includes("/:")))};`));
   assert.ok(CONSOLE_SCRIPT.includes(`var PAGE_PATH_RES = ${JSON.stringify(PAGE_PATTERNS.map(([, re]) => re.source))}`));
-  assert.equal(PAGE_PATTERNS.length + Object.values(PAGES).filter((p) => !p.path.includes("/:")).length, Object.keys(PAGES).length);
+  assert.equal(new Set(PAGE_PATTERNS.map(([name]) => name)).size + Object.values(PAGES).filter((p) => !p.path.includes("/:")).length, Object.keys(PAGES).length);
+  // Issue #1285: one page answers on a second pattern, a project's Overview at `/projects/:id/overview`.
+  assert.deepEqual(PAGE_PATTERNS.map(([name]) => name).filter((name, i, all) => all.indexOf(name) !== i), ["project-home"]);
 });

@@ -50,8 +50,9 @@ export const PAGE_PATHS = Object.freeze({
   starters: "/automation/starters",
   starter: "/automation/starters/:name",
   projects: "/projects",
-  // Issue #1254: every project's roadmap on one timeline. An exact path, matched before `/projects/:id` (and the
-  // projects loader refuses the id `timeline`, so no project's address is taken).
+  // Issue #1254: every project's roadmap on one timeline. An exact path, matched before `/projects/:id`, so a project of
+  // the id `timeline` (which the console refuses to make, and the worker still loads) has its Overview at
+  // `/projects/timeline/overview` (`PROJECT_HOME_ALIAS`, issue #1285).
   "projects-timeline": "/projects/timeline",
   "project-home": "/projects/:id",
   "project-runs": "/projects/:id/runs",
@@ -77,6 +78,14 @@ export const BECAUSE_RUN_PAGES = Object.freeze(["config", "trigger", "trigger-ad
 
 /** What a page's path parameter shows beyond its value: a trigger's row number is its index plus one. */
 const PATH_OFFSETS = Object.freeze({ trigger: 1 });
+
+/**
+ * Issue #1285: the project ids the console's own addresses take, restated from `RESERVED_PROJECT_IDS`
+ * (worker/src/project-id.mjs; this module imports nothing, and a test holds the two equal). A project of one of these ids
+ * has its Overview at `PROJECT_HOME_ALIAS`, which answers for every project and is written only for these.
+ */
+export const RESERVED_PROJECT_IDS = Object.freeze(["timeline", "lists"]);
+export const PROJECT_HOME_ALIAS = "/projects/:id/overview";
 
 /** A trigger's row number in a path: a whole number from 1, at most the index rule's bound (999999) plus one. */
 const ROW_RE = /^[1-9]\d{0,6}$/;
@@ -133,6 +142,9 @@ export function fillPath(name, template, query = null) {
   } else if (query !== null && typeof query === "object") {
     for (const [k, v] of Object.entries(query)) for (const one of Array.isArray(v) ? v : [v]) if (one !== null && one !== undefined && one !== "") q.append(k, String(one));
   }
+  // Issue #1285: a project whose id one of the console's own pages takes has its Overview at the alias, through every
+  // writer of the address (`hrefOf`, the kit's `pageHref`, the shell's Reload and the fleet chat's page).
+  if (name === "project-home" && template === PAGE_PATHS["project-home"] && RESERVED_PROJECT_IDS.includes(q.getAll("id").length === 1 ? q.get("id") : "")) template = PROJECT_HOME_ALIAS;
   let path = template;
   const t = templateOf(template);
   if (t !== null) {
@@ -148,11 +160,12 @@ export function fillPath(name, template, query = null) {
 
 /** Page `name`'s address with `query`, or null for no such page (or a path parameter the query does not give). */
 export function hrefOf(name, query = null) {
-  return typeof name === "string" && Object.hasOwn(PAGE_PATHS, name) ? fillPath(name, PAGE_PATHS[name], query) : null;
+  if (typeof name !== "string" || !Object.hasOwn(PAGE_PATHS, name)) return null;
+  return fillPath(name, PAGE_PATHS[name], query);
 }
 
 /** The patterns of the pages whose path carries a parameter, built once: `[name, regex, key]`. */
-const PATTERNS = Object.freeze(Object.entries(PAGE_PATHS).flatMap(([name, path]) => {
+const PATTERNS = Object.freeze([...Object.entries(PAGE_PATHS), ["project-home", PROJECT_HOME_ALIAS]].flatMap(([name, path]) => {
   const t = templateOf(path);
   if (t === null) return [];
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

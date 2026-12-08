@@ -29,7 +29,7 @@ import { ISSUE_ACTIONS, excludeExtensionToolsNearMiss, excludeExtensionsNearMiss
 import { DOLLAR_SETTING_KEYS, formatMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { modelIdProblem, providerIdProblem } from "@edgehero/pi-dispatch/model-ref";
 import { SIZE_LIMIT_FIELDS, USD_LIMIT_FIELDS } from "@edgehero/pi-dispatch/scoped-limits";
-import { ROADMAP_DEFAULTS, ROADMAP_SETTING_ALONE, storedRoadmap } from "@edgehero/pi-dispatch/projects";
+import { RESERVED_PROJECT_IDS, ROADMAP_DEFAULTS, ROADMAP_SETTING_ALONE, storedRoadmap } from "@edgehero/pi-dispatch/projects";
 import { formatCpus, formatMemory, parseCpus, parseMemory } from "@edgehero/pi-dispatch/job-size";
 import {
   BUNDLE_FORMATS,
@@ -1137,9 +1137,10 @@ function projectsPlanned(paths, env, mutate, fs) {
 
 /** Plan a project add (`dispatch_project_add`): `params` `{ id, name?, members }`. `{ plan: { added, ... } }` or `{ refusal }`. */
 export function planProjectAdd({ params, paths, env, fs = nodeFs }) {
-  // Issue #1254: `/projects/timeline` is the fleet's timeline, so a project of that id would have no Overview. Refused
-  // here, where a project is made; the worker's loader keeps reading a file that already names one.
-  if (params.id === "timeline") return { refusal: "timeline is the address of the projects' timeline (/projects/timeline); give the project another id" };
+  // Issues #1254 and #1285: an id one of the console's own addresses takes (`/projects/timeline` is the Projects section's
+  // Timeline) would leave the project no plain address. Refused here, where a project is made; the worker's loader keeps
+  // reading a file that already names one, doctor warns, and its Overview opens at `/projects/<id>/overview`.
+  if (typeof params.id === "string" && Object.hasOwn(RESERVED_PROJECT_IDS, params.id)) return { refusal: `${params.id} is ${RESERVED_PROJECT_IDS[params.id]}; give the project another id` };
   const entry = { id: params.id, name: params.name ?? null, members: params.members };
   const mutate = (list) => [...list, entry];
   const judged = projectsPlanned(paths, env, mutate, fs);

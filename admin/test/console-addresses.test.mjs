@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { BECAUSE_RUN_PAGES, BECAUSE_RUN_PATH_SOURCE, OLD_ADDRESSES, PAGE_PATHS, hrefOf, matchPagePath, newAddressOf, pathParamOf } from "../src/console/addresses.mjs";
-import { PAGES, pageOfPath, parsePageQuery, returnPathOf } from "../src/console/pages.mjs";
+import { BECAUSE_RUN_PAGES, BECAUSE_RUN_PATH_SOURCE, OLD_ADDRESSES, PAGE_PATHS, PROJECT_HOME_ALIAS, RESERVED_PROJECT_IDS, hrefOf, matchPagePath, newAddressOf, pathParamOf } from "../src/console/addresses.mjs";
+import { RESERVED_PROJECT_IDS as WORKER_RESERVED_PROJECT_IDS } from "@edgehero/pi-dispatch/projects";
+import { projectsList } from "../src/console/panels/projects.mjs";
+import { PAGES, pageOfPath, parsePageQuery, renderPage, returnPathOf } from "../src/console/pages.mjs";
+import { pageHref } from "../src/console/kit.mjs";
 import { lookupRoute } from "../src/console/server.mjs";
 
 // Issue #1259: every page at the address of its section, every old address moved for good, every link drawn to one
@@ -150,4 +153,39 @@ test("every link a golden draws opens a page this console answers, at its new ad
   }
   assert.ok(links > 10000, "the links are read");
   assert.deepEqual([...bad].slice(0, 20), []);
+});
+
+test("a project whose id one of the console's own pages takes keeps an Overview, at its own address, and the list says so (#1285)", () => {
+  assert.deepEqual([...RESERVED_PROJECT_IDS].sort(), Object.keys(WORKER_RESERVED_PROJECT_IDS).sort(), "the console's copy is the worker's list");
+  assert.equal(PROJECT_HOME_ALIAS, "/projects/:id/overview");
+  // The fixed path is the Projects section's page; the project's Overview is at the alias, linked from everywhere.
+  assert.equal(lookupRoute("GET", "/projects/timeline").route.page, "projects-timeline");
+  assert.equal(hrefOf("project-home", { id: "timeline" }), "/projects/timeline/overview");
+  assert.equal(hrefOf("project-home", new URLSearchParams("id=lists")), "/projects/lists/overview");
+  assert.equal(hrefOf("project-home", { id: "billing" }), "/projects/billing", "any other project keeps its plain address");
+  for (const id of ["timeline", "billing"]) {
+    assert.equal(lookupRoute("GET", `/projects/${id}/overview`).route.page, "project-home", id);
+    assert.deepEqual(matchPagePath(`/projects/${id}/overview`), { name: "project-home", key: "id", value: id });
+    const page = pageOfPath(`/projects/${id}/overview`);
+    assert.equal(page.name, "project-home", id);
+  }
+  // Its other tabs never needed one: their paths are longer.
+  assert.equal(hrefOf("project-roadmap", { id: "timeline" }), "/projects/timeline/roadmap");
+  const view = { role: "operator", data: { snapshot: { projects: { projects: [{ id: "timeline", members: ["github:acme/web"] }, { id: "billing", members: [] }] }, parked: [] } } };
+  const list = String(projectsList(view));
+  assert.match(list, /<a class="link" href="\/projects\/timeline\/overview">timeline<\/a>/);
+  assert.match(list, /has an id the console keeps for its own pages \(\/projects\/timeline\), so its Overview opens at \/projects\/timeline\/overview\. The console makes no new project of such an id; doctor says how to move it\./);
+  assert.doesNotMatch(String(projectsList({ ...view, data: { snapshot: { projects: { projects: [{ id: "billing", members: [] }] }, parked: [] } } })), /console keeps for its own pages/, "no note without one");
+});
+
+test("every writer of such a project's address takes the alias: the kit's links, the Reload button and the fleet chat's page (#1285)", async () => {
+  assert.equal(pageHref(PAGES, "project-home", { id: "timeline" }), "/projects/timeline/overview");
+  assert.equal(pageHref(PAGES, "project-home", new URLSearchParams("id=timeline&x=1")), "/projects/timeline/overview?x=1");
+  assert.equal(pageHref(PAGES, "project-home", { id: "billing" }), "/projects/billing");
+  const parsed = parsePageQuery("project-home", new URLSearchParams("id=timeline"));
+  assert.ok(parsed.query, parsed.refusal);
+  const data = { snapshot: { projects: { projects: [{ id: "timeline", members: ["github:acme/web"] }] }, triggers: { triggers: [] }, parked: [] } };
+  const page = String((await renderPage("project-home", { query: parsed.query, session: { name: "ops", role: "operator" }, data, readOnly: false, theme: null, maxStreams: 4 })).html);
+  assert.doesNotMatch(page, /href="\/projects\/timeline"/, "no link on this page goes to the Projects section's Timeline as if it were this project");
+  assert.match(page, /href="\/projects\/timeline\/overview"/);
 });

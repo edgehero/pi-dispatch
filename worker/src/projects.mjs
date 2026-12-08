@@ -22,7 +22,7 @@ import { isAbsolute, resolve } from "node:path";
 import { configError } from "./config.mjs";
 import { fingerprint } from "./fingerprint.mjs";
 import { hash16 } from "./fleet-lease.mjs";
-import { PROJECT_ID_RE, isProjectId } from "./project-id.mjs";
+import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, isProjectId } from "./project-id.mjs";
 import { parseScopeString, qualifiedScopeOf } from "./pause-windows.mjs";
 import { canonicalScope } from "./scoped-limits.mjs";
 import { neededVersion } from "./store-version.mjs";
@@ -60,7 +60,7 @@ export function projectsVersionFor(rows, { table = PROJECTS_FIELD_VERSIONS, supp
 }
 
 // The id rule lives in an import-free module, so the run record can check an id without this module's graph.
-export { PROJECT_ID_RE, isProjectId };
+export { PROJECT_ID_RE, RESERVED_PROJECT_IDS, isProjectId };
 
 /** The longest `name` accepted, in UTF-16 code units. A display label, not a document. */
 const NAME_MAX = 120;

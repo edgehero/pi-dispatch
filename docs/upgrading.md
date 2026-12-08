@@ -560,6 +560,17 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: a project whose id one of the console's own pages takes (#1285)
+
+The console makes no new project of the id `timeline` or `lists` (the Projects section's Timeline, and its Lists to
+come) and says why; a project a file already names with one keeps working, doctor warns about it, and its Overview opens
+at `/projects/<id>/overview`, an address every project's Overview now answers on.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Projects file | Nothing to move. A file that names such a project loads as before; to give it the plain address, move it to another id (its runs, scoped limits and roadmap name the old one). |
+| Mixed versions | The console and the worker may ship apart: an older console links such a project's Overview to the Timeline as before, and an older doctor says nothing of it. |
+
 ### Unreleased: what waits for a person and what was done, on a roadmap's Timeline (#1254)
 
 A resident's open question that names an item parks that item on its roadmap (for an operator); a roadmap update may
