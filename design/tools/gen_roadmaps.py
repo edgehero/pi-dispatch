@@ -136,9 +136,8 @@ def roadmap_page():
     view = '<div class="seg" role="group" aria-label="View"><button aria-pressed="true">Lanes</button><button aria-pressed="false">Timeline</button></div>'
     board = card("Roadmap", f'<div class="rm-bar">{view}{filt}</div>{LEGEND}<div class="rm-lanes">{lanes}</div>{not_planned}', flush=False,
                  sub="keep mode, updated 06:12 UTC", id_="p-roadmap-lanes", end=btn("Update now", "", "rerun"))
-    main = goals_card() + board
-    side = waiting_card() + changes_card() + drive_card()
-    inner = project_tabs("Roadmap") + f'<div class="cols rm-two"><div class="stack">{main}</div><div class="stack">{side}</div></div>'
+    # #1291: the board across the page's whole width, as RoadmapGantt's chart; the cards that sat beside it in a row under it.
+    inner = project_tabs("Roadmap") + board + f'<div class="gt-row3">{waiting_card()}{drive_card()}{goals_card()}</div>' + changes_card()
     sub = f'<span class="rq-meta">{tag("api")}<span class="muted">acme/api and acme/sdk-js</span></span>'
     return shell_next("Projects", inner, "api", sub=sub, back="Projects", parked=2)
 
@@ -519,7 +518,7 @@ def gantt(rows, gid, caption, label_w=270, day_w=16, row_h=30, grp_h=28, head_h=
         elif k == "blocked":
             out.append(f'<rect class="gt-b gt-b--blocked{crit}" x="{x1}" y="{yy + 7}" width="{max(x2 - x1, 6)}" height="{row_h - 14}" rx="4" fill="url(#{gid}-hatch)"/>')
         elif k in ("fin", "np"):
-            # Done (14 days): a finished bar, muted, from where the roadmap first held it to its close; its mark in the note.
+            # Done (14 days): a finished bar in the ok tone (#1289), from where the roadmap first held it to its close; its mark in the note.
             out.append(f'<rect class="gt-b gt-b--{k}" x="{x1}" y="{yy + 7}" width="{max(x2 - x1, 6)}" height="{row_h - 14}" rx="4"/>')
         else:
             if k in ("now", "done") and r["s"] < TODAY < r["e"]:
@@ -539,7 +538,7 @@ GT_LEGEND = (f'<p class="rm-legend gt-legend"><span><i class="gt-k gt-k--done"><
              f'<span><i class="gt-k gt-k--blocked"></i>blocked by a parked item</span><span><i class="gt-k gt-k--plan"></i>forecast</span>'
              f'<span><i class="gt-k gt-k--crit"></i>on the path to a goal date</span><span><i class="gt-k gt-k--dep"></i>depends on (forge)</span>'
              f'<span><i class="gt-k gt-k--flow"></i>depends on (the flow)</span><span><i class="gt-k gt-k--ms"></i>goal date</span>'
-             f'<span><i class="gt-k gt-k--fin"></i>closed in the last 14 days</span><span><i class="gt-k gt-k--np"></i>closed: not planned</span></p>')
+             f'<span><i class="gt-k gt-k--np"></i>closed: not planned</span></p>')
 
 API_ROWS = [
     G("Now"),
@@ -685,7 +684,7 @@ GT_CSS = """
 .gt-b--parked { fill: var(--parked); stroke: var(--parked); }
 .gt-b--stall { fill: var(--parked-tint); stroke: var(--parked); stroke-dasharray: 3 3; }
 .gt-b--blocked { stroke: var(--attention); }
-.gt-b--fin { fill: var(--ok-tint); stroke: var(--ok); opacity: .75; }
+.gt-b--fin { fill: var(--ok); stroke: var(--ok); }
 .gt-b--np { fill: var(--surface-2); stroke: var(--ink-faint); stroke-dasharray: 1.5 2.5; }
 .gt-note--fin { fill: var(--ok-ink); }
 .gt-hatch-bg { fill: var(--attention-tint); }
@@ -710,7 +709,6 @@ GT_CSS = """
 .gt-k--dep { height: 0; border-radius: 0; border: 0; border-top: 2px solid var(--ink-muted); width: 20px; vertical-align: 3px; }
 .gt-k--flow { height: 0; border-radius: 0; border: 0; border-top: 2px dashed var(--ink-muted); width: 20px; vertical-align: 3px; }
 .gt-k--ms { width: 10px; height: 10px; background: var(--ink); transform: rotate(45deg); border-radius: 1px; }
-.gt-k--fin { background: var(--ok-tint); border-color: var(--ok); }
 .gt-k--np { background: var(--surface-2); border: 1.5px dotted var(--ink-faint); }
 .gt-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); align-items: start; margin-top: var(--space-4); }
 .gt-path { display: grid; gap: 6px; margin-bottom: 12px; counter-reset: none; list-style: none; }
@@ -847,7 +845,8 @@ README = {
 
 **How a person uses it.**
 - **Goals** are yours: a few lines the flow steers by. It may only propose a change, as a request.
-- **The lanes**: Now (being worked, with a limit), Next (in order), Later, and Not planned (folded). Each item shows its ref, its title from the issue, the flow's one line reason, its status (parked, a pull request, running, blocked, next to start) and pi-dispatch's facts (spent so far, what similar runs cost). A flag marks an item you pinned: the flow never moves it.
+- **The lanes**, across the page's whole width (#1291), with Waiting for you, Drive and Goals in a row under them: Now (being worked, with a limit), Next (in order), Later, and Not planned (folded). Each item shows its ref, its title from the issue, the flow's one line reason, its status (parked, a pull request, running, blocked, next to start) and pi-dispatch's facts (spent so far, what similar runs cost). A flag marks an item you pinned: the flow never moves it.
+- **Each status in its tone** (#1289), with its glyph and words, so the colour is never the only sign: parked purple, running blue, an open pull request green with the pull request glyph, blocked yellow with the chain (never red, which says a run failed), pinned grey with the flag.
 - **The repository filter** narrows a project with several repositories to one. **Lanes or Timeline** switches to the Gantt view (RoadmapGantt).
 - **Waiting for you**: roadmap changes the flow may not make alone, as requests on Parked (#1238). The project's council settles them when roadmap is in its mandate.
 - **What changed this morning**: each change of the last update with its reason and result: applied, a request, or refused (a pinned item).
@@ -874,7 +873,7 @@ README = {
 **How a person uses it.**
 - **The chart** is a Gantt per lane: done and running bars to today, forecasts after it. A parked item is a solid bar up to today and a dashed one after, stalled until a person answers. An item blocked by a parked or failed one is hatched. Arrows are dependencies: solid from the forge (blocked by, sub-issues), dashed when the flow proposed them; amber when they come from a stuck item. Bars with a dark outline are on the path to a goal date, drawn as a diamond with its slack.
 - **What waits for a person** is parked whatever asks it: a run of the item, a resident's question that names it (#160: the cue's words and the resident, for an operator), or the flow's update saying it waits (#149, a pull request waiting for your review). Each is drawn from the day it began waiting, never as "starts when a Now slot frees", and what is after it says so (#151).
-- **Done (14 days)**, at the bottom: every item closed in the last 14 days as a finished bar, muted, from where the roadmap first held it (else when it was opened) to when it closed, with a check (merged, done) or a cross when it was closed as not planned.
+- **Done (14 days)**, at the bottom: every item closed in the last 14 days as a finished bar, solid in the ok tone as done is in the legend (#1289), from where the roadmap first held it (else when it was opened) to when it closed, with a check (merged, done) or a cross when it was closed as not planned, dotted and uncoloured.
 - **Other projects that wait on this one** show as outlined rows, so a cross-project dependency is visible from both sides.
 - **Blocked and parked** lists what is stuck, what it holds up and whether it is on a goal's path, with Decide for a parked one.
 - **Path to the billing launch** lists the chain to the goal date and its slack.
@@ -898,7 +897,7 @@ README = {
 
 **How a person uses it.**
 - **Every roadmap**: each project as a swimlane with its Now and Next items, dependencies across projects as arrows, the goal dates as diamonds. The project filter and **Only what is blocked or parked** narrow it.
-- **Done (14 days)**, at the bottom: every project's items closed in the last 14 days, as finished bars, muted, with a check or a cross for one closed as not planned.
+- **Done (14 days)**, at the bottom: every project's items closed in the last 14 days, as finished bars in the ok tone (#1289), with a check, or a cross for one closed as not planned, dotted and uncoloured.
 - **Parked across the fleet**: every parked item, what it waits for, what it holds up and whether it is on a goal's path, most impact first, with Decide.
 - **Blocked**: every item stuck behind a parked or failed one, and for how long.
 - **Path to the billing launch**: the chain across projects to a goal date, and its slack.

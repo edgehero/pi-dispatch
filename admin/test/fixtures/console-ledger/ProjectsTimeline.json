@@ -1,7 +1,7 @@
 {
   "card": "ProjectsTimeline",
   "pr": 1254,
-  "words": "38d25032de578420d8c99f49d4a2248e3c45e5c7aeb9dbeadd68a34d2de5da9c",
+  "words": "0d9198ed06bbc9ddd0842763d4bb16a434c143bab01cf041fd16e04ef07797b1",
   "elements": [
     {
       "el": "p-timeline-chart",
@@ -50,6 +50,22 @@
         "closed: not planned"
       ],
       "reason": "every project's done items in one group at the bottom of the chart, the most recently closed 50, each row naming its project; the table names each by its project too"
+    },
+    {
+      "el": "The legend under the chart",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-projects-timeline",
+      "source": "admin/src/console/panels/roadmap.mjs#ROADMAP_LEGEND",
+      "golden": [
+        "projects-timeline.operator",
+        "projects-timeline.viewer"
+      ],
+      "shows": [
+        "rm-legend",
+        "depends on (forge)"
+      ],
+      "reason": "the Roadmap tab's legend, for the same marks"
     }
   ]
 }

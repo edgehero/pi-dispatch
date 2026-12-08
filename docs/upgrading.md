@@ -582,6 +582,19 @@ dependencies switched off now reads whole (each read of it said cut before, so t
 | Forge reads | Forgejo: one more request a repository a read, `GET /repos/{owner}/{repo}`, with the token it already reads with. |
 | Mixed versions | Worker only. An earlier worker keeps reading as before. |
 
+### Unreleased: a roadmap's marks in the cards' tones, short references and room on its tab (#1289, #1291)
+
+The Roadmap tab, a project's Overview and the Projects section's Timeline draw a roadmap's marks in the tones the
+design cards give them (blocked yellow, an open pull request and done green, pinned grey), with a legend under the
+Gantt; references are shown short where the project's repositories leave no doubt (Home's Now by project too), the lanes and the Timeline take the
+page's whole width, and each item's Move and Pin fold behind a small Move ([the Roadmap tab](roadmaps.md#the-roadmap-tab)).
+The console alone changes and may be released on its own: nothing it stores or reads changes, and the worker, the
+receiver and the job image have no change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Everything | Nothing: no file, key, job data or run record changes, and no version moves. A console of an earlier release draws the tab as before. |
+
 ### Unreleased: what waits for a person and what was done, on a roadmap's Timeline (#1254)
 
 A resident's open question that names an item parks that item on its roadmap (for an operator); a roadmap update may

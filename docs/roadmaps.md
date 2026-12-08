@@ -112,13 +112,24 @@ when it finishes (within 10 minutes of the last one kept).
 
 Each project has one, at `/projects/<id>/roadmap` (Projects, then the project, then Roadmap).
 
-- **Lanes**: Now (with its limit), Next, Later and, folded, Not planned. Each item shows its reference, whether it is a
-  pull request or a draft, its pin, what blocks it, its forecast and, for an operator, the flow's one-line reason. An
+- **Lanes**: Now (with its limit), Next and Later side by side across the page's width (one under another on a
+  phone), and, folded under them, Not planned. Each item shows its reference, whether it is a pull request or a draft, the open pull
+  request that closes it, its pin, what blocks it, its forecast and, for an operator, the flow's one-line reason. An
   item the last read no longer found open is marked closed on the forge; it leaves at the next update. A project with
   several repositories has a filter per repository. The page shows references, not titles: pi-dispatch keeps no issue
   text.
-- **Move and Pin**: an operator moves any item to any lane, and pins one where it is. No update moves a pinned item,
-  and a request about it waits until you take the pin off. Moving a pinned item takes its pin with it.
+- **Short references**: a reference drops what every repository of the project shares: the forge when they are all on
+  one forge, the owner when they all have one owner (`web#12` for a project of `github:acme/web` alone,
+  `github:billing#41` for `github:acme/billing` and `gitlab:acme/billing-ui`). A reference of a repository that is not
+  one of the project's stays whole. Point at one for the whole reference; forms and the tables keep it whole too.
+- **Each mark in its tone**, with its glyph and its words: being worked blue, parked purple, held grey, blocked yellow
+  with the chain, an open pull request and closed on the forge green, pinned grey with the flag ("pinned by you"; a
+  viewer reads "pinned by a person"). A project's Overview draws the same marks.
+- **Move and Pin**: an operator moves any item to any lane, and pins one where it is, from the small **Move** at the end
+  of the item's first line, which opens to the lane, Move and Pin. No update moves a pinned item, and a request about it
+  waits until you take the pin off. Moving a pinned item takes its pin with it. Viewers, and a console that takes no
+  changes, show no Move.
+- **Under the lanes**, side by side where there is room: Waiting for you, Drive, Goals and Settings.
 - **Waiting for you**: in advise mode, the last update's whole proposal, with Apply the proposal and Keep as is. In
   keep mode, each request the flow could not make alone (into or out of Now, a drop, new goals), with what Apply and
   Keep as is each do and the flow's reason. Each is checked again against the roadmap as it is when you answer: a
@@ -170,12 +181,15 @@ hatched. An item that waits for a person (a run of it parked, a resident's quest
 waits) and has no forecast takes no Now slot: it is drawn as parked from the day it began waiting to three days after
 today, and what depends on it starts after that. A note beside each bar says what holds it (parked: waits for you,
 parked with a resident's cue words, waits for you since a day, held until a date, blocked by, being worked, its open
-pull request, pinned, after an item that waits for you, or starts when a Now slot frees). What it waits on is a
-cornered arrow, the forge's blocking links in the attention colour; today is a dashed line. The table beside it says
-the same in words, and is what a phone shows.
+pull request, closed on the forge, pinned by you, after an item that waits for you, or starts when a Now slot frees).
+What it waits on is a cornered arrow, the forge's blocking links in the attention colour; today is a dashed line. Each
+row's reference is short as on the lanes. A legend under the chart names each mark: done, being worked, parked to
+today, waits for a person after today, held, blocked, a forecast, an estimate, closed as not planned, and the two kinds
+of arrow. The table beside it says the same in words, with whole references, and is what a phone shows.
 
-Under the lanes, **Done (14 days)**: every item of the project closed in the last 14 days as a finished bar, muted,
-with a check (done, merged, or closed) or a cross when it was closed as not planned, ending the day it closed. It
+Under the lanes, **Done (14 days)**: every item of the project closed in the last 14 days as a finished bar, solid green
+(the ok tone) with a check (done, merged, or closed), or dotted grey with a cross when it was closed as not planned,
+ending the day it closed. An item a lane still holds that was closed on the forge is drawn green too. It
 starts where the roadmap first held the item on Now, Next or Later, else when it was opened, and never more than 28
 days back (the table says the real day). The lanes fold the same items under Not planned, as **Done**, with how and
 when each was closed.

@@ -125,7 +125,8 @@ test("what was done in the last 14 days: finished bars under the lanes from wher
   assert.equal(of("github:acme/web#8").start, NOW - 5 * DAY, "else from its creation");
   assert.equal(of(R(9)).start, Date.UTC(2026, 9, 8) - 28 * DAY, "held to the chart's window");
   assert.equal(of(R(9)).capped, true);
-  for (const r of done) assert.deepEqual(Object.keys(r).sort(), ["capped", "done", "end", "lane", "ref", "start"], "references, dates and closed words");
+  for (const r of done) assert.deepEqual(Object.keys(r).sort(), ["capped", "done", "end", "label", "lane", "ref", "start"], "references, dates and closed words");
+  assert.equal(of(R(7)).label, "web#7", "its label short by the project's one member (#1291)");
   assert.match(html, /Done \(14 days\)/);
   assert.match(html, /closed: not planned/, "the table tells a not-planned close apart");
   assert.match(html, /2026-09-29 \(entered the roadmap\)/);
@@ -168,13 +169,13 @@ test("the bounds hold: at most 50 done bars, the fleet's too, and no done item r
   assert.match(html, /may be missing/, "and says the rest were cut");
 });
 
-test("the chart draws a done bar muted with its mark, a wait and a resident's question as a parked bar, and every word as text", () => {
+test("the chart draws a done bar with its mark, a wait and a resident's question as a parked bar, and every word as text", () => {
   const source = readFileSync(new URL("../src/console/timeline-client.mjs", import.meta.url), "utf8");
   const mount = source.slice(source.indexOf("const ROADMAP_LANES"), source.indexOf("window.piDispatchRoadmapTimeline"));
   assert.match(mount, /done: "Done \(14 days\)"/);
   assert.match(mount, /"not-planned": "\\u2715 not planned"/);
   assert.match(mount, /`waits for \$\{r\.parkedWho\} since \$\{dayText\(r\.parkedSince\)\}`/);
-  assert.match(mount, /`after \$\{shortRef\(r\.afterWaits\.ref\)\} \(waits for \$\{r\.afterWaits\.who\}\)`/);
+  assert.match(mount, /`after \$\{labelOf\(r, r\.afterWaits\.ref\)\} \(waits for \$\{r\.afterWaits\.who\}\)`/);
   assert.ok(mount.indexOf("r.afterWaits") < mount.indexOf("starts when a Now slot frees"), "never \"starts when a Now slot frees\" for an item after one that waits");
   assert.doesNotMatch(mount, /innerHTML|insertAdjacentHTML/);
 });
@@ -189,7 +190,8 @@ test("an item a lane still holds is shown there as closed on the forge, never al
   assert.equal(rows.filter((r) => r.ref === R(2)).length, 1, "one row for #2");
   assert.equal(rows.find((r) => r.ref === R(2)).lane, "next", "on its lane, closed");
   const lanes = await page("id=web", d);
-  assert.doesNotMatch(lanes.slice(lanes.indexOf("rm-lane--done")), new RegExp(`<span class="code">${R(2)}</span>`), "and not in the Done fold");
+  assert.match(lanes.slice(0, lanes.indexOf("rm-lane--done")), new RegExp(`<span class="code" title="${R(2)}">web#2</span>`), "drawn on its lane");
+  assert.doesNotMatch(lanes.slice(lanes.indexOf("rm-lane--done")), new RegExp(`title="${R(2)}"`), "and not in the Done fold");
 });
 
 test("which item a resident's question names is an operator's alone, whatever data a viewer's page is handed", async () => {

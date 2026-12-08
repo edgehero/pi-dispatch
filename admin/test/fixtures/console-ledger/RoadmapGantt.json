@@ -1,7 +1,7 @@
 {
   "card": "RoadmapGantt",
   "pr": 1254,
-  "words": "e038aa9bbc0f5bcc4817e13a4f112b5f33000af5d2a97e2361e74677eea051d6",
+  "words": "2063c0f05315d9aab925944ad156acf01ef0a70bbe9b92fe8cec5cf43234c623",
   "elements": [
     {
       "el": "p-gantt-chart",
@@ -74,6 +74,24 @@
         "closed: not planned"
       ],
       "reason": "from the last read's facts (`INT-ROADMAP-STATE` `done`, each forge's closed lists, at most 50), a finished bar from where the roadmap first held the item, else its creation, to its close; the check and the cross are drawn in the browser, the table says the same in words"
+    },
+    {
+      "el": "The legend under the chart",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-roadmap-timeline",
+      "source": "admin/src/console/panels/roadmap.mjs#ROADMAP_LEGEND",
+      "golden": [
+        "panels/roadmap-gantt.operator",
+        "panels/roadmap-gantt.viewer",
+        "project-roadmap-timeline.operator",
+        "project-roadmap-timeline.viewer"
+      ],
+      "shows": [
+        "rm-legend",
+        "depends on (the flow)"
+      ],
+      "reason": "drawn by the server for the marks the console's chart draws (done, being worked, parked, waits for a person, held, blocked, forecast, estimate, not planned and both kinds of dependency), shown with the chart; goal dates and their path are not drawn yet, so neither is in it"
     }
   ]
 }

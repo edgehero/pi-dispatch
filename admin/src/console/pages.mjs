@@ -380,7 +380,9 @@ const PAGE_LAYOUT = Object.freeze({
   projects: [{ cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-projects-list"] }, { cls: "stack", items: ["p-projects-stuck", "p-roadmap-now"] }] }],
   "projects-timeline": [{ cls: "stack", items: ["p-projects-timeline"] }],
   "project-home": [{ cls: "cols", items: [{ cls: "stack", items: ["p-project-now", "p-project-waiting", "p-project-runs"] }, { cls: "stack", items: ["p-project-goals", "p-project-spend", "p-project-settings-sum"] }] }],
-  "project-roadmap": [{ cls: "stack", items: ["p-roadmap-state"] }, { cls: "cols rm-layout", items: [{ cls: "stack", items: ["p-roadmap-lanes", "p-roadmap-timeline", "p-roadmap-changes"] }, { cls: "stack", items: ["p-roadmap-waiting", "p-roadmap-drive", "p-roadmap-goals", "p-roadmap-settings"] }] }],
+  // Issue #1291: the board (the lanes, or the Timeline) takes the page's whole width, the RoadmapGantt card's layout; the
+  // cards that sat in a side column beside it are a grid under it (one column on a phone), then what changed.
+  "project-roadmap": [{ cls: "stack", items: ["p-roadmap-state"] }, { cls: "stack rm-board", items: ["p-roadmap-lanes", "p-roadmap-timeline"] }, { cls: "rm-cards", items: ["p-roadmap-waiting", "p-roadmap-drive", "p-roadmap-goals", "p-roadmap-settings"] }, { cls: "stack", items: ["p-roadmap-changes"] }],
   automation: [{ cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-auto-all"] }, { cls: "stack", items: ["p-auto-kinds", "p-auto-held"] }] }],
   fleet: [{ cls: "stack", items: ["p-fleet-tabs", "p-fleetbar", "p-active"] }, { cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-queues", "p-held", "p-failed", "p-delayed", "p-schedules"] }, { cls: "stack", items: ["p-hosts", "p-doctor"] }] }, { cls: "stack", items: ["p-venues"] }],
   // Issue #1167: Needs a look and the cards are one slot-after stack, so a Resume opened from either previews under the

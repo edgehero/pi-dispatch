@@ -4,7 +4,8 @@ A project's roadmap (#1254): your goals, the Now, Next and Later lanes kept by a
 
 **How a person uses it.**
 - **Goals** are yours: a few lines the flow steers by. It may only propose a change, as a request.
-- **The lanes**: Now (being worked, with a limit), Next (in order), Later, and Not planned (folded). Each item shows its ref, its title from the issue, the flow's one line reason, its status (parked, a pull request, running, blocked, next to start) and pi-dispatch's facts (spent so far, what similar runs cost). A flag marks an item you pinned: the flow never moves it.
+- **The lanes**, across the page's whole width (#1291), with Waiting for you, Drive and Goals in a row under them: Now (being worked, with a limit), Next (in order), Later, and Not planned (folded). Each item shows its ref, its title from the issue, the flow's one line reason, its status (parked, a pull request, running, blocked, next to start) and pi-dispatch's facts (spent so far, what similar runs cost). A flag marks an item you pinned: the flow never moves it.
+- **Each status in its tone** (#1289), with its glyph and words, so the colour is never the only sign: parked purple, running blue, an open pull request green with the pull request glyph, blocked yellow with the chain (never red, which says a run failed), pinned grey with the flag.
 - **The repository filter** narrows a project with several repositories to one. **Lanes or Timeline** switches to the Gantt view (RoadmapGantt).
 - **Waiting for you**: roadmap changes the flow may not make alone, as requests on Parked (#1238). The project's council settles them when roadmap is in its mandate.
 - **What changed this morning**: each change of the last update with its reason and result: applied, a request, or refused (a pinned item).

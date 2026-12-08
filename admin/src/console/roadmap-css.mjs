@@ -1,11 +1,23 @@
 /**
  * The Roadmap tab's own rules (issue #1254, `/projects/<id>/roadmap`), confined to its page by `pageCss()`. The lanes sit
- * side by side where there is room and stack on a phone; Not planned and Done are folded; every color is a token. A done
- * bar is muted, in the ok tint (dotted, uncoloured, when it was closed as not planned).
+ * side by side where there is room and stack on a phone; Not planned and Done are folded; every color is a token.
+ *
+ * Issue #1291: the board (the lanes, or the Timeline) is a row of the page's whole width, and the cards beside it before
+ * (Waiting for you, Drive, Goals, Settings) a grid under it, one column on a phone. Now, Next and Later share the row in
+ * three equal columns (a grid of as many 220 px tracks as fit left a fourth track empty beside them, so each lane was
+ * about 200 px wide on a desktop). References wrap inside their lane and in the Timeline's table (`.code` is `nowrap`
+ * for the whole console, so `overflow-wrap` alone did nothing), and so do the chips that name one.
+ * An item's Move folds to a small control at the end of its first line and opens to a row of its own; folded, its row is
+ * not laid out at all (a closed `<details>` only hides its content, which a measure still lays out at the fold's width).
+ *
+ * Issue #1289: the chart's marks in the tones the RoadmapGantt card draws: a done bar, and an item a lane holds closed on
+ * the forge, solid in the ok tone with its note in the ok ink (dotted, uncoloured, when it was closed as not planned);
+ * blocked hatched in the attention tone; and a legend under the chart, each swatch drawn as its bar or arrow is.
  */
 export const ROADMAP_CSS = `
 .rm-states{gap:var(--space-2)}
-.rm-lanes{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--space-3);align-items:start}
+.rm-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:var(--space-4);align-items:start;min-width:0}
+.rm-lanes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-3);align-items:start}
 .rm-lane{min-width:0;border:1px solid var(--line);border-radius:var(--radius-md);padding:var(--space-2) var(--space-3);background:var(--surface)}
 .rm-lane--now{border-color:var(--line-strong)}
 .rm-lane--fold{grid-column:1/-1}
@@ -17,7 +29,16 @@ export const ROADMAP_CSS = `
 .rm-item,.rm-req{min-width:0;border-top:1px solid var(--line);padding-top:var(--space-2)}
 .rm-items>.rm-item:first-child,.rm-reqs>.rm-req:first-child{border-top:0;padding-top:0}
 .rm-item__head{display:flex;flex-wrap:wrap;gap:var(--space-1);align-items:center;min-width:0}
-.rm-item__head>.code{overflow-wrap:anywhere;min-width:0}
+.rm-lanes .code,.rm-deps .code,#p-roadmap-timeline td .code,#p-projects-timeline td .code{white-space:normal;overflow-wrap:anywhere;min-width:0}
+.rm-lanes .chip{min-width:0;max-width:100%;height:auto;min-height:26px;padding-top:3px;padding-bottom:3px;white-space:normal;overflow-wrap:anywhere}
+.rm-move{margin-left:auto;min-width:0}
+.rm-move[open]{flex-basis:100%;margin-left:0}
+.rm-move:not([open])>.rm-acts{display:none}
+.rm-move>summary{display:inline-flex;align-items:center;gap:3px;height:26px;padding:0 8px;border-radius:var(--radius-pill);color:var(--ink-muted);font-size:12.5px;font-weight:600;cursor:pointer;list-style:none;white-space:nowrap}
+.rm-move>summary::-webkit-details-marker{display:none}
+.rm-move>summary:hover,.rm-move[open]>summary{color:var(--ink)}
+.rm-move>summary>.ic{transition:transform .15s}
+.rm-move[open]>summary>.ic{transform:rotate(180deg)}
 .rm-why,.rm-goals{margin:var(--space-1) 0 0;color:var(--ink-muted);overflow-wrap:anywhere;white-space:pre-line}
 .rm-forecast{font-size:.9em}
 .rm-acts{display:flex;flex-wrap:wrap;gap:var(--space-1);margin-top:var(--space-1);align-items:center}
@@ -47,8 +68,7 @@ export const ROADMAP_CSS = `
 .rm-chart .vis-item.rm-bar--future.rm-bar--running{background:var(--running-tint);border-style:dashed;border-color:var(--running)}
 .rm-chart .vis-item.rm-bar--future.rm-bar--parked{background:var(--parked-tint);border-style:dashed;border-color:var(--parked)}
 .rm-chart .vis-item.rm-bar--held{background:var(--surface-2);border-style:dashed;border-color:var(--ink-faint)}
-.rm-chart .vis-item.rm-bar--closed{opacity:.55}
-.rm-chart .vis-item.rm-bar--done{background:var(--ok-tint);border-color:var(--ok);opacity:.7}
+.rm-chart .vis-item.rm-bar--closed,.rm-chart .vis-item.rm-bar--done{background:var(--ok);border-color:var(--ok);border-style:solid}
 .rm-chart .vis-item.rm-bar--done.rm-bar--not-planned{background:var(--surface-2);border-style:dotted;border-color:var(--ink-faint)}
 .rm-chart .vis-item.rm-bar--capped{border-left-style:dashed}
 .rm-chart .vis-item.rm-bar.rm-bar--blocked{background-image:repeating-linear-gradient(135deg,transparent 0 4px,var(--attention) 4px 6px);border-color:var(--attention-ink)}
@@ -59,14 +79,14 @@ export const ROADMAP_CSS = `
 .rm-bar__note--parked{color:var(--parked-ink)}
 .rm-bar__note--blocked{color:var(--attention-ink)}
 .rm-bar__note--running,.rm-bar__note--pull{color:var(--running-ink)}
-.rm-bar__note--done{color:var(--ok-ink);font-weight:500}
+.rm-bar__note--done,.rm-bar__note--closed{color:var(--ok-ink);font-weight:500}
 .rm-bar__note--not-planned{font-weight:500}
 .rm-chart .vis-label.rm-g-head,.rm-chart .vis-foreground .vis-group.rm-g-head{background:var(--surface-2)}
 .rm-chart .vis-label.rm-g-head .vis-inner{font-weight:650}
 .rm-chart .vis-label.vis-nesting-group:before{content:none}
 .rm-chart .vis-label .vis-inner{padding:3px 10px}
-.rm-g-label{display:inline-flex;gap:8px;align-items:baseline;max-width:300px;overflow:hidden;white-space:nowrap}
-.rm-g-ref{font-family:var(--font-mono);font-weight:600;color:var(--running-ink)}
+.rm-g-label{display:inline-flex;gap:8px;align-items:baseline;max-width:min(460px,42vw);overflow:hidden;white-space:nowrap}
+.rm-g-ref{flex:none;font-family:var(--font-mono);font-weight:600;color:var(--running-ink)}
 .rm-g-lane{flex:none;color:var(--ink-muted)}
 .rm-g-why{min-width:0;color:var(--ink-muted);overflow:hidden;text-overflow:ellipsis}
 .rm-chart .vis-label.vis-nested-group,.rm-chart .vis-label.vis-nested-group.vis-group-level-1{background:var(--surface)}
@@ -78,9 +98,24 @@ export const ROADMAP_CSS = `
 .rm-deps{list-style:none;margin:4px 0 0;padding:0;font-size:12px;color:var(--ink-muted)}
 .rm-deps li{margin:0}
 .rm-bar__ref{font-family:var(--font-mono)}
+.rm-legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:var(--space-2) 0 0;font-size:12px;color:var(--ink-muted)}
+.rm-legend>li{display:inline-flex;align-items:center;gap:6px}
+.rm-key{flex:none;display:inline-block;width:18px;height:10px;border:1.5px solid transparent;border-radius:3px}
+.rm-key--done{background:var(--ok);border-color:var(--ok)}
+.rm-key--running{background:var(--running);border-color:var(--running)}
+.rm-key--parked{background:var(--parked);border-color:var(--parked)}
+.rm-key--waits{background:var(--parked-tint);border-style:dashed;border-color:var(--parked)}
+.rm-key--held{background:var(--surface-2);border-style:dashed;border-color:var(--ink-faint)}
+.rm-key--blocked{background:repeating-linear-gradient(135deg,var(--attention-tint) 0 3px,var(--attention) 3px 5px);border-color:var(--attention-ink)}
+.rm-key--forecast{background:var(--surface);border-color:var(--ink)}
+.rm-key--estimated{background:transparent;border-style:dashed;border-color:var(--ink-faint)}
+.rm-key--not-planned{background:var(--surface-2);border-style:dotted;border-color:var(--ink-faint)}
+.rm-key--forge,.rm-key--flow{width:20px;height:0;border:0;border-top:2px solid var(--ink-muted);border-radius:0}
+.rm-key--forge{border-top-color:var(--attention-ink)}
 @media (max-width:760px){
 .rm-chart{display:none}
 .rm-lanes{grid-template-columns:1fr}
 .rm-acts .select{max-width:100%}
+.rm-cards{gap:12px}
 }
 `;

@@ -417,18 +417,18 @@ window.piDispatchTimeline = mountTimeline;
  * it; a dashed line for today; what it waits on as a cornered arrow, the forge's blocking links in the attention colour.
  * An item that waits for a person (a parked run, a resident's question, the flow's `waitsFor`) is drawn as a parked one
  * from the day it began waiting, and what is after it says so. Under the lanes, Done (14 days): each item closed in the
- * last 14 days as a finished bar, muted, with a done mark (a cross for one closed as not planned) at its close.
- * From the page's seed (references, lanes, dates and closed words), each set as text, never HTML. The table the page
- * draws beside it holds the same facts, for a phone and for a page whose script did not load.
+ * last 14 days as a finished bar, solid in the ok tone as the card draws done (issue #1289; dotted and uncoloured for
+ * one closed as not planned), with a done mark (a cross for not planned) at its close. From the page's seed
+ * (references, lanes, dates and closed words), each set as text, never HTML: a reference is drawn as the seed labels
+ * it (`label`, `labels`: the page's one rule for a short reference, issue #1291), never shortened here, where the
+ * project's members are not known. The table the page draws beside it holds the same facts, for a phone and for a
+ * page whose script did not load; the legend under it is the page's too.
  */
 const ROADMAP_LANES = { now: "Now", next: "Next", later: "Later", done: "Done (14 days)" };
 /** A done bar's note: its mark and how it was closed (`ROADMAP_DONE_REASONS`), then the day it closed. */
 const DONE_NOTES = { completed: "\u2713 done", merged: "\u2713 merged", closed: "\u2713 closed", "not-planned": "\u2715 not planned" };
-/** A reference as a row has room for: its repository's last name and number (`web#15`), the whole one its title. */
-const shortRef = (ref) => {
-  const m = /^[a-z]+:(?:.*\/)?([^/#!]+)([#!][0-9]+)$/.exec(ref);
-  return m ? `${m[1]}${m[2]}` : ref;
-};
+/** A reference a row's note names, as the seed labels it (whole where the seed gives no shorter one). */
+const labelOf = (r, ref) => (r.labels && typeof r.labels[ref] === "string" ? r.labels[ref] : ref);
 const dayText = (ms) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 /** What the note beside a bar says, and its kind (its colour): the first that holds of what holds an item. */
 function noteOf(r) {
@@ -440,13 +440,14 @@ function noteOf(r) {
   if (r.status === "parked") return ["parked: waits for you", "parked"];
   if (Number.isFinite(r.heldUntil)) return [`held until ${dayText(r.heldUntil)}`, "held"];
   if (r.status === "held") return ["held: waits for a condition", "held"];
-  if (r.blocked && Array.isArray(r.blockedBy) && r.blockedBy.length > 0) return [`blocked by ${r.blockedBy.slice(0, 2).map(shortRef).join(", ")}`, "blocked"];
+  if (r.blocked && Array.isArray(r.blockedBy) && r.blockedBy.length > 0) return [`blocked by ${r.blockedBy.slice(0, 2).map((ref) => labelOf(r, ref)).join(", ")}`, "blocked"];
   if (r.status === "running") return ["being worked", "running"];
-  if (typeof r.pull === "string") return [`pull request ${shortRef(r.pull)} open`, "pull"];
-  if (r.pinned) return ["pinned", "pinned"];
+  if (typeof r.pull === "string") return [`pull request ${labelOf(r, r.pull)} open`, "pull"];
+  // Closed before pinned: an item closed on the forge is done, whatever holds it on its lane until the flow moves it.
   if (r.closed) return ["closed on the forge", "closed"];
-  if (typeof r.afterWaits?.ref === "string" && typeof r.afterWaits.who === "string") return [`after ${shortRef(r.afterWaits.ref)} (waits for ${r.afterWaits.who})`, "parked"];
-  if (r.estimated && Array.isArray(r.after) && r.after.length > 0) return [`after ${r.after.slice(0, 2).map(shortRef).join(", ")}`, "estimated"];
+  if (r.pinned) return [typeof r.pinnedWho === "string" ? `pinned by ${r.pinnedWho}` : "pinned", "pinned"];
+  if (typeof r.afterWaits?.ref === "string" && typeof r.afterWaits.who === "string") return [`after ${labelOf(r, r.afterWaits.ref)} (waits for ${r.afterWaits.who})`, "parked"];
+  if (r.estimated && Array.isArray(r.after) && r.after.length > 0) return [`after ${r.after.slice(0, 2).map((ref) => labelOf(r, ref)).join(", ")}`, "estimated"];
   if (r.estimated && r.lane !== "now") return ["starts when a Now slot frees", "estimated"];
   return null;
 }
@@ -514,7 +515,7 @@ export function mountRoadmapTimeline({ panel }) {
       const r = group.row;
       const node = element("span", null, "rm-g-label");
       node.setAttribute("title", typeof r.parkedResident === "string" ? `${r.ref}: resident ${r.parkedResident} asks` : r.ref);
-      node.append(element("span", shortRef(r.ref), "rm-g-ref"));
+      node.append(element("span", typeof r.label === "string" ? r.label : r.ref, "rm-g-ref"));
       // The fleet's rows say their lane; its Done rows, which project each is of.
       if (projectGroups !== null) node.append(element("span", r.lane === "done" && typeof r.project === "string" ? r.project : ROADMAP_LANES[r.lane], "rm-g-lane"));
       if (typeof r.why === "string") node.append(element("span", r.why, "rm-g-why"));
