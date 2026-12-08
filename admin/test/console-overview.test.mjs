@@ -168,8 +168,9 @@ const REGISTRY_UNREAD_SEEN = "The host registry could not be read, so failing do
 test("the headline counts what needs the person, or says All clear, or on a first run how many steps remain", () => {
   assert.equal(String(overviewHeadline(viewOf(snapshot()))), "Needs you: 1 question and 2 to fix. 4 jobs running.");
   const calm = snapshot(CALM);
-  assert.equal(String(overviewHeadline(viewOf(calm))), "All clear. 4 jobs running, nothing needs you.");
-  assert.equal(String(overviewHeadline(viewOf({ ...calm, active: [] }))), "All clear. Nothing is running, nothing needs you.");
+  // Issue #1298: All clear says what still waits, so a long line is never hidden behind it.
+  assert.equal(String(overviewHeadline(viewOf(calm))), "All clear. 4 jobs running, nothing needs you; 11 wait to start, the longest 2h 14m.");
+  assert.equal(String(overviewHeadline(viewOf({ ...calm, active: [], waiting: waitingOf([]) }))), "All clear. Nothing is running, nothing needs you.");
   // Nothing to answer or fix, but the day had failures: no All clear, as Needs you draws none over them.
   assert.equal(String(overviewHeadline(viewOf({ ...calm, failures24h: 2 }))), "Nothing needs you. 4 jobs running.");
   // A job to fix and no question: the headline names what is to fix.
@@ -341,7 +342,7 @@ test("Needs you: a failed job whose work a later run has since done is not to fi
   assert.equal(supersededText(1), "1 failed job is not counted: the same work ran again later and completed. Fleet still lists it.");
   // Every failed job superseded, and a quiet day: nothing needs the person, and the card can be All clear.
   const quiet = snapshot({ ...CALM, failed: { rows: [done], more: 0 } });
-  assert.equal(String(overviewHeadline(viewOf(quiet))), "All clear. 4 jobs running, nothing needs you.");
+  assert.equal(String(overviewHeadline(viewOf(quiet))), "All clear. 4 jobs running, nothing needs you; 11 wait to start, the longest 2h 14m.");
   assert.ok(draw(overviewNeeds, quiet).includes(esc(supersededText(1))));
   // A null or a value that is not a run id does not hide anything.
   for (const supersededBy of [null, "", "<b>x</b>", 7]) {
@@ -1244,4 +1245,63 @@ test("subscription waits distinguish the observed reset from the earlier polling
       assert.ok(line.includes(new Date(resetAt).toISOString().replace("T", " ").slice(0, 19)));
     } else assert.ok(line.includes("Reset time unknown."));
   }
+});
+
+// ---- Issue #1298: what waits, in the headline, and the waits only a person can clear, in Needs you ----------------------
+
+test("All clear says what waits: eight held on a time or a check for 8h 24m reads so, never a bare All clear", () => {
+  const held = Array.from({ length: 8 }, (_, i) => row({ jobId: `gh-h${i}`, bucket: "check", why: "wait-hold", known: true, queuedAt: NOW - (8 * H + 24 * M) + i * M }));
+  const calm = snapshot({ ...CALM, active: [], waiting: waitingOf(held) });
+  assert.equal(String(overviewHeadline(viewOf(calm))), "All clear. Nothing is running, nothing needs you; 8 wait on a time or a check, the longest 8h 24m.");
+  // A cut read says its count and its age as floors.
+  assert.match(String(overviewHeadline(viewOf({ ...calm, waiting: waitingOf(held, { truncated: true }) }))), /; 8 or more wait on a time or a check, the longest 8h 24m or more\.$/);
+  // A list of waiting jobs nobody read is no All clear: a wait only a person can clear might be among them.
+  assert.ok(!String(overviewHeadline(viewOf({ ...calm, waiting: { unreachable: true } }))).startsWith("All clear"));
+});
+
+test("Needs you: a used-up subscription past its retest, a sign-in to renew, a wait check that keeps failing; never a wait that clears itself", () => {
+  const subWait = (id, { why = "subscription-quota", age = 7 * H } = {}) => row({ jobId: `gh-${id}-${age}`, bucket: "check", why, known: true, connection: id, queuedAt: NOW - age });
+  const used = { state: "exhausted", until: null, trialAvailable: false, retestAt: NOW + 2 * H };
+  const conns = [
+    { id: "chatgpt-main", state: "connected", quota: used },
+    // The same connection published by a second host: one need, not two.
+    { id: "chatgpt-main", state: "connected", quota: used },
+    { id: "chatgpt-fresh", state: "connected", quota: used },
+    { id: "claude-trial", state: "connected", quota: { ...used, trialAvailable: true, retestAt: null } },
+    { id: "claude-team", state: "connected", quota: { ...used, until: NOW + 2 * H } },
+    { id: "claude-max", state: "reauth-required", quota: { state: "available" } },
+    { id: "claude-unsure", state: "refresh-uncertain", quota: { state: "available" } },
+  ];
+  const unclear = (streak, trigger) => row({ jobId: `gh-u${streak}`, bucket: "check", why: "wait-unclear", known: true, streak, trigger });
+  const rows = [
+    subWait("chatgpt-main"), subWait("chatgpt-main"),
+    subWait("chatgpt-fresh", { age: H }),
+    subWait("claude-trial"), subWait("claude-team"),
+    subWait("claude-max", { why: "subscription-auth", age: M }), subWait("claude-unsure", { why: "subscription-auth", age: M }),
+    unclear(3, 4), unclear(2, 5),
+  ];
+  const s = snapshot({ ...CALM, waiting: waitingOf(rows), subscriptionAuth: { state: "ready", connections: conns } });
+  const out = draw(overviewNeeds, s);
+  assert.match(out, /<b class="code" title="chatgpt-main">chatgpt-main<\/b><span>used up, past its retest; 2 jobs wait<\/span>/, "waited past the six-hour retest, no reset known, no trial granted");
+  assert.equal((out.match(/title="chatgpt-main"/g) ?? []).length, 1, "one need for a connection two hosts publish");
+  assert.match(out, /<b class="code" title="claude-max">claude-max<\/b><span>needs signing in again; 1 job waits<\/span>/);
+  assert.match(out, /<b class="code" title="claude-unsure">claude-unsure<\/b><span>needs signing in again; 1 job waits<\/span>/, "an uncertain renewal needs a person too");
+  assert.match(out, /<b>Trigger #5<\/b><span>answers its wait check unreadably; 1 job waits<\/span>/);
+  for (const absent of ["chatgpt-fresh", "claude-trial", "claude-team", "Trigger #6"]) assert.ok(!out.includes(absent), `${absent}: the retest is still ahead, a trial is granted, a reset is known, or the check failed twice only`);
+  assert.equal(String(overviewHeadline(viewOf(s))), "Needs you: 4 to fix. 4 jobs running.");
+  // In line says the same of those jobs: a person-only wait is no wait that clears itself.
+  assert.match(draw(overviewWaiting, s), /<b>Time or check<\/b>: 3 on a used-up subscription, 2 on a subscription used up past its retest, 4 other<\/p>/);
+});
+
+test("All clear is never said over a waiting list read only in part, nor over a subscription state nobody read while a job waits on one", () => {
+  const one = [row({ jobId: "gh-1", bucket: "slot", why: "host-slot", known: true, host: "mini1" })];
+  const calm = snapshot({ ...CALM, active: [], waiting: waitingOf(one) });
+  assert.ok(String(overviewHeadline(viewOf(calm))).startsWith("All clear."));
+  // A list that could not be read: what needs the person is not known.
+  assert.ok(!String(overviewHeadline(viewOf({ ...calm, waiting: waitingOf(one, { truncated: true, listsUnread: [{ queue: "pi-jobs", error: "WRONGTYPE" }], byQueue: [{ queue: "pi-jobs", inLine: 1, scheduled: 0, truncated: true, listsUnread: true }] }) }))).startsWith("All clear"));
+  // A read that only stopped at its bound is whole for what it read: All clear, its counts floors.
+  assert.match(String(overviewHeadline(viewOf({ ...calm, waiting: waitingOf(one, { truncated: true, byQueue: [{ queue: "pi-jobs", inLine: 1, scheduled: 0, truncated: true }] }) }))), /^All clear\. .*; 1 or more wait for a free slot/);
+  const sub = [row({ jobId: "gh-s", bucket: "check", why: "subscription-auth", known: true, connection: "claude-max" })];
+  assert.ok(!String(overviewHeadline(viewOf(snapshot({ ...CALM, waiting: waitingOf(sub), subscriptionAuth: { state: "unavailable", connections: [] } })))).startsWith("All clear"), "a sign-in to renew may be among them");
+  assert.ok(String(overviewHeadline(viewOf(snapshot({ ...CALM, waiting: waitingOf(one), subscriptionAuth: { state: "unavailable", connections: [] } })))).startsWith("All clear"), "no job waits on a subscription: its state changes nothing");
 });

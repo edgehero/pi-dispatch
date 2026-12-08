@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, test } from "node:test";
-import { stopsTheChat, CHAT_CONVS_MAX, CHAT_HELD_KEY, CHAT_KEEP_MS, CHAT_META_PREFIX, CHAT_MSGS_PREFIX, CHAT_OUTSIDE_NOTE, CHAT_TOOLS, CHAT_WAITING_PREFIX, FLEET_CHAT_INSTRUCTIONS, fleetChatState, holdsOutsideText, inputRefusal, makeChatService, readOperateSkill } from "../src/chat-service.mjs";
+import { stopsTheChat, STATUS_COUNT_WORDS, CHAT_CONVS_MAX, CHAT_HELD_KEY, CHAT_KEEP_MS, CHAT_META_PREFIX, CHAT_MSGS_PREFIX, CHAT_OUTSIDE_NOTE, CHAT_TOOLS, CHAT_WAITING_PREFIX, FLEET_CHAT_INSTRUCTIONS, fleetChatState, holdsOutsideText, inputRefusal, makeChatService, readOperateSkill } from "../src/chat-service.mjs";
 import { CHAT_IN_KEY, CHAT_OUT_PREFIX, CHAT_TURN_PREFIX } from "@edgehero/pi-dispatch/fleet-chat-relay";
 import { TOOL_ACTIONS } from "../src/tool-actions.mjs";
 
@@ -155,7 +155,7 @@ test("the fleet chat's tools: a read as an operator reads, outside text labelled
   const t = await chat.startTurn({ person: who, text: "what is going on?" });
   turns.push(t.turn);
   // A read with no outside text: as it is.
-  assert.deepEqual(await chat.tool({ turn: t.turn, call: "c1", tool: "dispatch_status", input: {} }), { ok: true, value: { queue: { paused: false }, budget: { spentMicros: 1 } } });
+  assert.deepEqual(await chat.tool({ turn: t.turn, call: "c1", tool: "dispatch_status", input: {} }), { ok: true, value: { queue: { paused: false }, budget: { spentMicros: 1 }, words: STATUS_COUNT_WORDS } }, "issue #1297: its counts carry what each one is");
   // No page shows the answer: even a write an agent may make alone waits for the person.
   const unseen = await chat.tool({ turn: t.turn, call: "c0", tool: "dispatch_resident_pause", input: { name: "labeler" } });
   assert.deepEqual([unseen.value.kind, executed.length], ["proposal", 0]);

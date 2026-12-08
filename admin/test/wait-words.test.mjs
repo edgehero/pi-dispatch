@@ -137,3 +137,31 @@ test("the Models pool line says how many are at a limit and the rule, never a mo
 	assert.match(draw([{ ref: "openai/a", state: "cooling-down", check: {} }, { ref: "x/c", state: "policy-refused", check: {} }]), /No other candidate is free of a blocker: new runs wait for the first to free up\./, "a candidate that cannot run is no slack");
 	assert.ok(!draw([{ ref: "openai/a", state: "available", check: {} }]).includes("at a limit"));
 });
+
+// ── The review's fixes (#1306) ──────────────────────────────────────────────────────────────────────────────────────
+
+test("one person-only rule for Needs you, In line and the chat: a sign-in a person must renew never reads as clearing itself", async () => {
+	const { waitNeedsPerson, waitForAgent, WAIT_RETEST_MS, WAIT_UNCLEAR_NEEDS_STREAK } = await import("../src/console/wait-words.mjs");
+	const { SUBSCRIPTION_RETEST_MS } = await import("../../worker/src/subscription-quota.mjs");
+	assert.equal(WAIT_RETEST_MS, SUBSCRIPTION_RETEST_MS, "the worker's own retest period");
+	assert.equal(WAIT_UNCLEAR_NEEDS_STREAK, 3);
+	const ctx = { now: NOW, connections: [{ id: "claude-max", state: "reauth-required" }, { id: "chatgpt", state: "connected", quota: { state: "exhausted", until: null } }] };
+	const auth = row({ why: "subscription-auth", bucket: "check", connection: "claude-max" });
+	assert.equal(waitNeedsPerson(auth, ctx), "subscription-sign-in");
+	assert.deepEqual([explainWait(auth, ctx).selfClears, explainWait(auth, ctx).short], [false, "on a sign-in a person must renew"]);
+	assert.deepEqual([waitForAgent(auth, ctx).selfClears, waitForAgent(auth, ctx).needsPerson], [false, "subscription-sign-in"], "the chat says what Needs you says");
+	assert.equal(waitNeedsPerson(row({ why: "subscription-quota", bucket: "check", connection: "chatgpt", queuedAt: NOW - WAIT_RETEST_MS + 60_000 }), ctx), null, "the automatic retest is still ahead");
+	assert.equal(waitNeedsPerson(row({ why: "subscription-quota", bucket: "check", connection: "chatgpt", queuedAt: NOW - WAIT_RETEST_MS }), ctx), "subscription-used");
+	assert.equal(waitNeedsPerson(row({ why: "subscription-quota", bucket: "check", connection: "chatgpt", queuedAt: NOW - WAIT_RETEST_MS }), { connections: ctx.connections }), null, "no clock, no judgement");
+});
+
+test("an agent is given pages, never a command that names a subscription, so the chat's answer is no outside text", async () => {
+	const { waitForAgent } = await import("../src/console/wait-words.mjs");
+	const { holdsOutsideText } = await import("../src/chat-service.mjs");
+	const { waitingForAgent } = await import("../src/tool-reads.mjs");
+	const quota = row({ why: "subscription-quota", bucket: "check", connection: "chatgpt-main", trigger: 1 });
+	const agent = waitForAgent(quota, {});
+	assert.ok(agent.canDo.length > 0 && agent.canDo.every((c) => typeof c.page === "string" && !("command" in c)));
+	assert.ok(!JSON.stringify(agent).includes("chatgpt-main"), "no connection id reaches the agent");
+	assert.equal(holdsOutsideText(waitingForAgent({ rows: [quota], truncated: false }, {})), false, "the conversation stays clean");
+});

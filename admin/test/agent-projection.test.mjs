@@ -131,7 +131,8 @@ test("the overview, Fleet, Parked and a host's page drawn for an agent over a re
     return { data, pill: /<span id="live-status"[^>]*>/.exec(page)?.[0] ?? "", text: page.replace(/<script[^]*?<\/script>/g, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ") };
   };
   const SAYS = {
-    overview: ["The parked runs and the host registry could not be read, so what needs you is not known.", "The parked runs could not be read, so the questions are not counted.", "The hosts could not be read, so what they hold is not known."],
+    // Issue #1298: the waiting jobs too, whose set of queues may be short while the registry is unread.
+    overview: ["The parked runs, the host registry and the waiting jobs could not be read, so what needs you is not known.", "The parked runs could not be read, so the questions are not counted.", "The hosts could not be read, so what they hold is not known."],
     fleet: ["Registry not read", "The hosts could not be read, so what they hold is not known.", "not known: the hosts could not be read"],
     parked: ["The parked runs could not be read (unread); this is not an empty inbox."],
     host: ["Not known: the hosts could not be read, so nothing here says whether hosta is live."],

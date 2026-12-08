@@ -22,6 +22,8 @@ import { pauseWindowDigest } from "@edgehero/pi-dispatch/pause-windows";
 import { subscriptionResetSentence } from "../model-words.mjs";
 import { NO_EXPLANATION } from "../words.mjs";
 import { html } from "./html.mjs";
+import { pageHref } from "./kit.mjs";
+import { PAGE_PATHS } from "./addresses.mjs";
 import { PAUSED_UNKNOWN_TEXT, timeHtml, utcText } from "./panels/common.mjs";
 
 // ── Parts ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -211,7 +213,8 @@ function blockerOf(row, ctx) {
 	if ((why === "subscription-quota" || why === "subscription-reserve" || why === "subscription-auth") && typeof row.connection === "string") {
 		const c = connectionOf(row, ctx);
 		const state = c?.state === "reauth-required" ? ", which needs signing in again" : c?.state === "refresh-uncertain" ? ", whose renewal is uncertain" : "";
-		return [t("Subscription "), code(row.connection), t(state)];
+		// An agent reads the kind; a person the connection's id, as Connections names it.
+		return ctx?.role === "agent" ? [t(`A subscription${state}`)] : [t("Subscription "), code(row.connection), t(state)];
 	}
 	if (why === "host-budget" && Object.hasOwn(BUDGET_WORDS, row.budgetWhy ?? "")) return [t(`Short of ${BUDGET_WORDS[row.budgetWhy]}`)];
 	if (why === "newer-release" && nameOf(row.host) !== null) return [t("Host "), code(row.host)];
@@ -322,6 +325,35 @@ function entryOf(row) {
 	return BUCKET_REASONS[Object.hasOwn(BUCKET_REASONS, row?.bucket) ? row.bucket : "none"];
 }
 
+/** How long a used-up subscription with no known reset waits for its automatic retest (the worker's `SUBSCRIPTION_RETEST_MS`, pinned by a test). */
+export const WAIT_RETEST_MS = 6 * 3_600_000;
+/** How many wait checks in a row must answer unreadably before the job needs a person. */
+export const WAIT_UNCLEAR_NEEDS_STREAK = 3;
+
+/** The phrase In line counts a person-only wait under. */
+const PERSON_SHORT = Object.freeze({ "subscription-sign-in": "on a sign-in a person must renew", "subscription-used": "on a subscription used up past its retest", "wait-unclear": "on a wait check that keeps failing" });
+
+/**
+ * Issue #1298 (the owner's decision of 8 Dec): whether a waiting row is one only a person can clear, and which kind, else
+ * null. ONE rule for Needs you, In line's words and the chat:
+ *   - `subscription-sign-in`: its subscription's sign-in must be renewed by a person (`reauth-required`) or its renewal is
+ *     uncertain (`refresh-uncertain`);
+ *   - `subscription-used`: its subscription is used up with no known reset and no trial a person has granted, and the job
+ *     has waited on it longer than the automatic retest's six hours, so the retest did not clear it;
+ *   - `wait-unclear`: its wait check answered unreadably `WAIT_UNCLEAR_NEEDS_STREAK` times in a row.
+ * `ctx` is `waitContextOf`'s (the connections and the clock); without them nothing is judged person-only.
+ */
+export function waitNeedsPerson(row, ctx = {}) {
+	if (row?.why === "wait-unclear") return Number.isSafeInteger(row.streak) && row.streak >= WAIT_UNCLEAR_NEEDS_STREAK ? "wait-unclear" : null;
+	if (typeof row?.connection !== "string" || typeof row.why !== "string" || !row.why.startsWith("subscription-")) return null;
+	const c = connectionOf(row, ctx);
+	if (c === null) return null;
+	if (c.state === "reauth-required" || c.state === "refresh-uncertain") return "subscription-sign-in";
+	const q = c.quota ?? null;
+	const waitedPastRetest = Number.isFinite(ctx?.now) && Number.isSafeInteger(row.queuedAt) && ctx.now - row.queuedAt >= WAIT_RETEST_MS;
+	return row.why === "subscription-quota" && q?.state === "exhausted" && !Number.isSafeInteger(q.until) && q.trialAvailable !== true && waitedPastRetest ? "subscription-used" : null;
+}
+
 /**
  * The whole explanation of one waiting row: `{ why, blocker, freeAt, nextLookAt, levers, selfClears, short }`. `why` and
  * `blocker` are parts (`blocker` null where the record names nothing more); `freeAt` when the block lifts where known;
@@ -332,14 +364,17 @@ function entryOf(row) {
 export function explainWait(row, ctx = {}) {
 	if (row === null || typeof row !== "object") return null;
 	const entry = entryOf(row);
+	// Issue #1298: a wait only a person can clear says so wherever it is shown (Needs you counts the same ones).
+	const person = waitNeedsPerson(row, ctx);
 	return {
 		why: waitWhy(row),
 		blocker: blockerOf(row, ctx),
 		freeAt: freeAtOf(row),
 		nextLookAt: instantOf(row.untilAt) ?? instantOf(row.dueAt),
 		levers: entry.levers(row),
-		selfClears: entry.selfClears,
-		short: entry.short,
+		selfClears: entry.selfClears && person === null,
+		short: person === null ? entry.short : PERSON_SHORT[person],
+		...(person === null ? {} : { needsPerson: person }),
 	};
 }
 
@@ -347,10 +382,10 @@ export function explainWait(row, ctx = {}) {
  * The top reasons among `rows`, `[{ short, count }]` by count then by first seen, at most `max`, and how many rows the
  * rest hold: In line's line under a bucket ("6 held on a wait check, 2 dated").
  */
-export function topReasons(rows, max = 3) {
+export function topReasons(rows, max = 3, ctx = {}) {
 	const counts = new Map();
 	for (const row of Array.isArray(rows) ? rows : []) {
-		const short = entryOf(row).short;
+		const short = explainWait(row, ctx)?.short ?? entryOf(row).short;
 		counts.set(short, (counts.get(short) ?? 0) + 1);
 	}
 	const sorted = [...counts].map(([short, count]) => ({ short, count })).sort((a, b) => b.count - a.count);
@@ -362,13 +397,13 @@ export function topReasons(rows, max = 3) {
  * windows, the subscription connections and the triggers, and the reader's role (`operator` sees names, `viewer` and
  * `agent` the kind of thing).
  */
-export function waitContextOf(s, role = "viewer") {
+export function waitContextOf(s, role = "viewer", now = null) {
 	const list = (value) => (Array.isArray(value) ? value : []);
 	// A file read whole is the rows it holds; one that is not there (no path set on this console, or no file) or could not
 	// be read is not known (null), and a reference into it is then said by its kind, never as "no longer in the file":
 	// the worker may read a file this console does not.
 	const rows = (read, key) => (Array.isArray(read?.[key]) ? read[key] : null);
-	return { role, limits: rows(s?.scopedLimits, "limits"), windows: rows(s?.pauseWindows, "windows"), connections: list(s?.subscriptionAuth?.connections), triggers: list(s?.triggers?.triggers) };
+	return { role, now, limits: rows(s?.scopedLimits, "limits"), windows: rows(s?.pauseWindows, "windows"), connections: list(s?.subscriptionAuth?.connections), triggers: list(s?.triggers?.triggers) };
 }
 
 /**
@@ -391,4 +426,26 @@ export function waitMoreHtml(row, { ctx = {}, href = () => null, operator = fals
 /** Every console page's address as a page table, for a page whose view carries none (`kit.pageHref`). */
 export function waitLinksOf(paths) {
 	return Object.freeze(Object.fromEntries(Object.entries(paths).map(([name, path]) => [name, { path }])));
+}
+
+/** Every page's address, for an agent's levers. */
+const AGENT_LINKS = waitLinksOf(PAGE_PATHS);
+
+/**
+ * One waiting row for an agent (the fleet chat, the pi `dispatch_waiting`), as plain values: `says` the worker's
+ * sentence, `holds` what holds it (by kind, never an operator's words: an agent's context is `role: "agent"`), `freeAt`
+ * and `nextLookAt` as epoch ms, `selfClears`, and `canDo`, each a page's path or a command, with its label. Null for no
+ * row.
+ */
+export function waitForAgent(row, ctx = {}) {
+	const ex = explainWait(row, { ...ctx, role: "agent" });
+	if (ex === null) return null;
+	// A command names a connection, an operator's word, and `command` is a field the agent read withholds: an agent is given
+	// the pages, and the page says the command.
+	const canDo = ex.levers.flatMap((l) => {
+		if (l.kind === "cli") return [];
+		const base = pageHref(AGENT_LINKS, l.page, l.query ?? null);
+		return typeof base === "string" ? [{ label: l.label, page: l.anchor ? `${base}#${l.anchor}` : base }] : [];
+	});
+	return { says: partsText(ex.why), holds: ex.blocker === null ? null : partsText(ex.blocker), freeAt: ex.freeAt, nextLookAt: ex.nextLookAt, selfClears: ex.selfClears, ...(ex.needsPerson ? { needsPerson: ex.needsPerson } : {}), canDo };
 }

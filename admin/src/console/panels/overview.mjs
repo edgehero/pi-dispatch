@@ -1,7 +1,7 @@
 import { historyFrame } from "../history-view.mjs";
 import { libraryTimelineHtml } from "../timeline-view.mjs";
 import { timelineSeed } from "../timeline-data.mjs";
-import { explainWait, partsHtml as waitPartsHtml, topReasons, waitContextOf, waitMoreHtml, waitWhy } from "../wait-words.mjs";
+import { explainWait, partsHtml as waitPartsHtml, topReasons, waitContextOf, waitMoreHtml, waitNeedsPerson, waitWhy } from "../wait-words.mjs";
 /**
  * The overview screen's panels (issue #737: the OverviewScreen, OverviewAllClear, OverviewPhone, SetupScreen,
  * TimelineAndWaitlists, Status and CardsAndBanners cards), re-exported by `../panels.mjs`. The rules every panel keeps
@@ -361,7 +361,35 @@ const NEEDS_READS = Object.freeze([
   ["doctor", "the doctor results"],
   ["registry", "the host registry"],
   ["residents", "the residents"],
+  // Issue #1298: a wait only a person can clear needs the person, so a list of waiting jobs nobody read (or read only in
+  // part) is no All clear, nor is a subscription's state nobody read while a job waits on a subscription.
+  ["waiting", "the waiting jobs"],
+  ["subscriptions", "the subscriptions' state"],
 ]);
+
+/**
+ * Issue #1298 (the owner's decision of 8 Dec): the waits only a person can clear (`waitNeedsPerson`, wait-words.mjs, the
+ * one rule In line's words and the chat use too), one need per subscription connection or trigger with how many jobs
+ * wait on it: `subscription-used`, `subscription-sign-in` (with the connection's `state`) and `wait-unclear`. A
+ * connection is one need however many hosts publish a row for it. A wait that clears by itself is not here.
+ */
+export function waitsNeedingAPerson(s, now = null) {
+  const w = waitingOf(s);
+  if (w === null) return [];
+  const ctx = waitContextOf(s, "operator", now);
+  const needs = new Map();
+  for (const r of w.rows) {
+    const kind = waitNeedsPerson(r, ctx);
+    if (kind === null) continue;
+    const key = kind === "wait-unclear" ? `t:${Number.isSafeInteger(r.trigger) ? r.trigger : ""}` : `c:${r.connection}`;
+    const need = needs.get(key) ?? (kind === "wait-unclear" ? { kind, trigger: Number.isSafeInteger(r.trigger) ? r.trigger : null, count: 0 } : { kind, id: r.connection, count: 0 });
+    need.count += 1;
+    // A connection both used up and signed out is one need: signing in again comes first.
+    if (kind === "subscription-sign-in") need.kind = kind;
+    needs.set(key, need);
+  }
+  return [...needs.values()];
+}
 
 /**
  * Whether the snapshot's residents were read whole (issue #1136): a snapshot without the field (no block was read for
@@ -383,7 +411,7 @@ const residentsReadWhole = (s) => {
  * lacks: an empty list where a read failed would say nothing needs the person, which nobody knows. A count is whole
  * only where every read behind it was made (`questionsKnown`: the parked runs; `fixKnown`: the failed jobs, the doctor
  * results, the host registry and the residents), else it is a floor, and neither surface ever writes 0 for what it could
- * not read; `read` is all five. `failingHosts` are the registry's hosts whose doctor fails, never a host gone from it, so none
+ * not read; `read` is every one of `NEEDS_READS`. `failingHosts` are the registry's hosts whose doctor fails, never a host gone from it, so none
  * while the registry was not read: its rows are then the last ones seen, and a host may have left since.
  * BULLMQ'S LIST ANSWERS ONE QUESTION ONLY, whether a worker is online (`workersOnline`: its `online` is null for a
  * registry that could not be read, and its `none` false, since it judges nothing then; `workerKnown` is false only
@@ -416,12 +444,19 @@ function needsOf(s, { now = null } = {}) {
   const live = new Set(hostsOf(s).map((h) => h.name));
   const failingHosts = doctorRead && registryRead ? doctorHostsOf(s).filter((r) => live.has(r.name) && !r.unreadable && Number.isSafeInteger(r.counts?.fail) && r.counts.fail > 0) : [];
   const residentsRead = residentsReadWhole(s);
-  const unread = NEEDS_READS.map(([key]) => key).filter((key) => !{ parked: parkedRead, failed: failedRead, doctor: doctorRead, registry: registryRead, residents: residentsRead }[key]);
+  // A read that stopped at its bound is whole for what it read (its counts are floors); one that failed to read a list,
+  // or whose set of queues may be short, may hide the very wait a person must clear.
+  const waitingNow = waitingOf(s);
+  const waitingRead = waitingNow !== null && (waitingFloor(waitingNow)?.failedText ?? null) === null;
+  const subscriptionsRead = !(s?.subscriptionAuth?.state === "unavailable" && waitingNow !== null && waitingNow.rows.some((r) => typeof r?.why === "string" && r.why.startsWith("subscription-")));
+  const unread = NEEDS_READS.map(([key]) => key).filter((key) => !{ parked: parkedRead, failed: failedRead, doctor: doctorRead, registry: registryRead, residents: residentsRead, waiting: waitingRead, subscriptions: subscriptionsRead }[key]);
   // Issue #1136: a resident stopped in a crash loop, refused, or stopped after an exit 2 needs a person too; issue
   // #1157: and one whose egress grant is lost, or unconfirmed for longer than `RESIDENT_EGRESS_UNREAD_NEED_MS`, while
   // it runs (judged against `now`, as its card is), or whose worker name two workers carry. Each need is one to fix.
   const residents = residentsNeedingAPerson(s?.residents, { now });
-  const fix = failedJobs + failingHosts.length + residents.length;
+  // Issue #1298: a wait only a person can clear is one to fix, as a resident's need is.
+  const waits = waitsNeedingAPerson(s, now);
+  const fix = failedJobs + failingHosts.length + residents.length + waits.length;
   const dayRead = Number.isSafeInteger(s?.failures24h) && s.failures24h >= 0;
   const day = { read: dayRead, floor: dayRead && s.failures24hFloor === true, failed: dayRead ? s.failures24h : 0, refused: dayRead && Number.isSafeInteger(s.refusals24h?.count) && s.refusals24h.count > 0 ? s.refusals24h.count : 0 };
   const read = unread.length === 0;
@@ -429,7 +464,7 @@ function needsOf(s, { now = null } = {}) {
   // Issue #917: open questions past the read's bound still need someone; they count, and the card says so.
   const questionsMore = parkedRead ? questionsNotShown(s) : 0;
   const clear = read && !noWorker && questions.length === 0 && questionsMore === 0 && fix === 0 && day.read && !day.floor && day.failed === 0 && day.refused === 0;
-  return { questions, questionsMore, answering, failedRows, failedJobs, superseded, failingHosts, residents, fix, unread, questionsKnown: parkedRead, fixKnown: failedRead && doctorRead && registryRead && residentsRead, read, day, noWorker, workerKnown: (workers.online !== null && !(workers.atLeast === true && workers.online === 0)) || workers.connected > 0, clear };
+  return { questions, questionsMore, answering, failedRows, failedJobs, superseded, failingHosts, residents, fix, unread, questionsKnown: parkedRead, fixKnown: failedRead && doctorRead && registryRead && residentsRead && waitingRead && subscriptionsRead, waits, read, day, noWorker, workerKnown: (workers.online !== null && !(workers.atLeast === true && workers.online === 0)) || workers.connected > 0, clear };
 }
 
 /** Whether a queue's active list could not be read (the snapshot's `activeUnreachable`, issue #962). */
@@ -446,6 +481,26 @@ function runningText(s) {
 }
 
 const capFirst = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+
+/** Issue #1298: each bucket's words after "N wait", for the headline. */
+const WAITING_TAIL_WORDS = Object.freeze({ slot: "for a free slot", run: "for another run", check: "on a time or a check", retry: "in retry backoff", pause: "in a pause window", ready: "for a host to get ready", paused: "in a paused queue", due: "overdue" });
+
+/**
+ * Issue #1298: when nothing needs the person, what still waits to start, so "All clear" never hides a long line: "; 8 wait
+ * on a time or a check, the longest 8h 24m". The reason where every job shares one, the count a floor over a cut read,
+ * nothing where none waits or the list was not read (Needs you then says it was not read).
+ */
+function waitingTail(s, view) {
+  const w = waitingOf(s);
+  if (w === null || w.rows.length === 0) return "";
+  const buckets = new Set(w.rows.map((r) => waitBucketOf(r)));
+  const only = buckets.size === 1 ? [...buckets][0] : null;
+  const how = only !== null && Object.hasOwn(WAITING_TAIL_WORDS, only) ? ` ${WAITING_TAIL_WORDS[only]}` : " to start";
+  const oldest = w.rows.reduce((a, r) => (Number.isSafeInteger(r?.queuedAt) && (a === null || r.queuedAt < a) ? r.queuedAt : a), null);
+  const floor = waitingFloor(w) !== null;
+  const age = oldest !== null && Number.isFinite(view?.now) && view.now >= oldest ? `, the longest ${ageText(view.now - oldest)}${floor ? " or more" : ""}` : "";
+  return `; ${count(w.rows.length)}${floor ? " or more" : ""} ${w.rows.length === 1 && !floor ? "waits" : "wait"}${how}${age}`;
+}
 
 /** A list in words: "a", "a and b", "a, b and c". */
 const andList = (items) => (items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`);
@@ -466,7 +521,7 @@ export function overviewHeadline(view) {
   if (setup.applies) return html`${setup.lead}`;
   const need = needsOf(s, { now: view.now });
   const running = runningText(s);
-  if (need.clear) return html`All clear. ${capFirst(running)}, nothing needs you.`;
+  if (need.clear) return html`All clear. ${capFirst(running)}, nothing needs you${waitingTail(s, view)}.`;
   // What was read, counted; a read that failed adds nothing here (its list is empty) and is said after.
   const asked = need.questions.length + need.questionsMore;
   const parts = [...(asked > 0 ? [plural(asked, "question")] : []), ...(need.fix > 0 ? [`${count(need.fix)} to fix`] : [])];
@@ -564,6 +619,19 @@ export const overviewNeeds = overviewPanel("Needs you", (s, view) => {
   for (const h of need.failingHosts) {
     // The name in `title` too: a long one gives way to its row's words, and is still read whole there.
     rows.push({ pill: ui.rowPill({ icon: "doctor", status: "failed", items: [html`<b title="${h.name}">${h.name}</b>`, "doctor fails"], action: { label: "Open", href: hrefTo(view, "host", { name: h.name }, "fleet") } }), tagless: false });
+  }
+  // Issue #1298: a wait only a person can clear, one row per subscription or trigger, linked to where it is changed.
+  for (const w of need.waits) {
+    const jobs = `${count(w.count)} ${w.count === 1 ? "job waits" : "jobs wait"}`;
+    if (w.kind === "wait-unclear") {
+      const page = w.trigger === null ? null : hrefTo(view, "trigger", { index: w.trigger });
+      const name = w.trigger === null ? "A wait check" : `Trigger #${w.trigger + 1}`;
+      rows.push({ pill: ui.rowPill({ icon: "clock", status: "attention", items: [html`<b>${name}</b>`, `answers its wait check unreadably; ${jobs}`], action: { label: "Open", href: page ?? "#wl-check" } }), tagless: false });
+      continue;
+    }
+    const words = w.kind === "subscription-used" ? `used up, past its retest; ${jobs}` : `needs signing in again; ${jobs}`;
+    const page = hrefTo(view, "connections");
+    rows.push({ pill: ui.rowPill({ icon: "attention", status: "attention", items: [html`<b class="code" title="${w.id}">${w.id}</b>`, words], action: page === null ? null : { label: "Open", href: `${page}#p-subscription-auth` } }), tagless: false });
   }
   // Issue #1136: a resident that needs a person, with its one action as the OverviewScreen card draws it: a plain
   // Resume link to its page over a crash loop's or an exit 2's stored pause (where Resume is previewed, a paid act, with
@@ -692,21 +760,21 @@ export const overviewWaiting = overviewPanel("In line", (s, view) => {
   const reasons = [];
   const rows = buckets.map((b) => {
     const mine = w.rows.filter((r) => waitBucketOf(r) === b);
-    if (mine.length > 0) reasons.push(html`<p class="card__sub"><b>${WAIT_BUCKET_WORDS[b].short}</b>: ${reasonsLine(mine, cut)}</p>`);
+    if (mine.length > 0) reasons.push(html`<p class="card__sub"><b>${WAIT_BUCKET_WORDS[b].short}</b>: ${reasonsLine(mine, cut, waitContextOf(s, view.role === "operator" ? "operator" : "viewer", view.now))}</p>`);
     return ui.rowPill({ icon: bucketIcon(b), items: [WAIT_BUCKET_WORDS[b].short], end: cut ? floorEnd(by[b]) : by[b], ...(mine.length > 0 ? { action: { label: "See why", href: `#wl-${b}` } } : {}) });
   });
   const paused = waitingPausedUnread(w);
   // The big number is a count alone, or a dash; a floor is said in its label (`inLineOf`).
   const line = inLineOf(w);
-  return ui.card({ title: "In line", end: longest, body: html`${ui.kpi(line.n, line.label)}<ul class="rows">${rows}</ul>${reasons}${cut ? null : longestLine(w, view, oldest)}${cut ? html`<p class="card__sub">${floor.text}</p>` : null}${paused === null ? null : html`<p class="card__sub">${paused.text}</p>`}` });
+  return ui.card({ title: "In line", end: longest, body: html`${ui.kpi(line.n, line.label)}<ul class="rows">${rows}</ul>${reasons}${cut ? null : longestLine(w, view, oldest, waitContextOf(s, view.role === "operator" ? "operator" : "viewer", view.now))}${cut ? html`<p class="card__sub">${floor.text}</p>` : null}${paused === null ? null : html`<p class="card__sub">${paused.text}</p>`}` });
 });
 
 /**
  * Issue #1298: what a bucket's jobs mostly wait on, "6 held on a wait check, 2 dated", the rest counted; under a cut read
  * every count a floor, "1 or more", as the card's own numbers are.
  */
-function reasonsLine(rows, cut = false) {
-  const { top, rest } = topReasons(rows, 2);
+function reasonsLine(rows, cut = false, ctx = {}) {
+  const { top, rest } = topReasons(rows, 2, ctx);
   const n = (k) => `${count(k)}${cut ? " or more" : ""}`;
   const said = top.map((r) => `${n(r.count)} ${r.short}`).join(", ");
   return rest > 0 ? `${said}, ${n(rest)} other` : said;
@@ -716,13 +784,13 @@ function reasonsLine(rows, cut = false) {
  * Issue #1298: the job that has waited longest, by its run's page, and what holds it, so the longest chip's age has a
  * name and a reason beside it. Not drawn under a cut read, whose longest wait may be a job the read did not reach.
  */
-function longestLine(w, view, oldest) {
+function longestLine(w, view, oldest, ctx = {}) {
   if (oldest === null) return null;
   const row = w.rows.find((r) => r?.queuedAt === oldest);
   if (!row) return null;
   const href = runHref(view, row.jobId);
   const job = href === null ? jobIdHtml(row.jobId) : html`<a href="${href}">${jobIdHtml(row.jobId)}</a>`;
-  return html`<p class="card__sub">Waiting longest: ${job}, ${explainWait(row)?.short ?? "waiting"}.</p>`;
+  return html`<p class="card__sub">Waiting longest: ${job}, ${explainWait(row, ctx)?.short ?? "waiting"}.</p>`;
 }
 
 // ---- Running ---------------------------------------------------------------------------------------------------------------
@@ -1129,7 +1197,7 @@ function waitMore(row, view, operator, s) {
   // a reader who may not act sees no button, so every link stays.
   const act = canAct(view);
   const drop = (l) => act && ((l.page === "run" && row.bucket === "run") || (l.page === "trigger" && (row.bucket === "check" || row.schedulerNext === true)) || (l.page === "host" && heldSlot(row, orphansByHost(s))));
-  return waitMoreHtml(row, { ctx: waitContextOf(s, operator ? "operator" : "viewer"), href: (name, query) => hrefTo(view, name, query), operator, drop });
+  return waitMoreHtml(row, { ctx: waitContextOf(s, operator ? "operator" : "viewer", view.now), href: (name, query) => hrefTo(view, name, query), operator, drop });
 }
 
 /**

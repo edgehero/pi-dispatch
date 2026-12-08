@@ -250,7 +250,8 @@ test("the overview's states: all clear, the first run for each role, each kind o
   const esc = (t) => t.replace(/&/g, "&amp;").replace(/'/g, "&#39;");
   for (const role of ["operator", "viewer"]) {
     const page = pages[`overview-all-clear.${role}`];
-    assert.equal(headlineOf(page), "All clear. 4 jobs running, nothing needs you.", role);
+    // Issue #1298: All clear says what still waits.
+    assert.equal(headlineOf(page), "All clear. 4 jobs running, nothing needs you; 1 waits in retry backoff, the longest 21m.", role);
     assert.ok(panelOf(page, "p-needs").includes(`<b>All clear</b><span>${NEEDS_EMPTY.body}</span>`), `${role}: Needs you's empty state`);
     // The same panels as the problem state, so nothing jumps; the first run's three are empty.
     for (const id of ["p-setup", "p-setup-pi", "p-setup-empty"]) assert.equal(panelOf(page, id), "", `${role}: ${id} is empty`);
