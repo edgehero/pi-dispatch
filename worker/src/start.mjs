@@ -94,11 +94,12 @@ import { unenforcedSizeFlags } from "./job-size.mjs";
 import { makeCollectChain } from "./outbox.mjs";
 import { makeCollectPlan } from "./outbox-plan.mjs";
 import { makePortfolioSnapshot } from "./portfolio-snapshot.mjs";
-import { ROADMAP_READ_MS, readRoadmapItems } from "./roadmap-items.mjs";
-import { githubRoadmapDoneReader, githubRoadmapReader } from "./roadmap-items-github.mjs";
-import { gitlabRoadmapDoneReader, gitlabRoadmapReader } from "./roadmap-items-gitlab.mjs";
-import { forgejoRoadmapDoneReader, forgejoRoadmapReader } from "./roadmap-items-forgejo.mjs";
-import { azureRoadmapDoneReader, azureRoadmapReader } from "./roadmap-items-azure.mjs";
+import { ROADMAP_READ_MS, memberRepo, readRoadmapItem, readRoadmapItems } from "./roadmap-items.mjs";
+import { githubRoadmapDoneReader, githubRoadmapItemReader, githubRoadmapMaker, githubRoadmapReader } from "./roadmap-items-github.mjs";
+import { gitlabRoadmapDoneReader, gitlabRoadmapItemReader, gitlabRoadmapMaker, gitlabRoadmapReader } from "./roadmap-items-gitlab.mjs";
+import { forgejoRoadmapDoneReader, forgejoRoadmapItemReader, forgejoRoadmapMaker, forgejoRoadmapReader } from "./roadmap-items-forgejo.mjs";
+import { azureRoadmapDoneReader, azureRoadmapItemReader, azureRoadmapReader } from "./roadmap-items-azure.mjs";
+import { ROADMAP_MAKE_GITHUB_PERMISSIONS, makeRoadmapAskTaker, makeRoadmapAsks } from "./roadmap-asks.mjs";
 import { makeRoadmapAudit, makeRoadmapStore } from "./roadmap-store.mjs";
 import { makeRoadmapSnapshot } from "./roadmap-snapshot.mjs";
 import { makeCollectRoadmap } from "./roadmap-collect.mjs";
@@ -2709,6 +2710,33 @@ export async function startWorker(
 	const ROADMAP_DONE_READERS = { github: githubRoadmapDoneReader, forgejo: forgejoRoadmapDoneReader, gitlab: gitlabRoadmapDoneReader, azure: azureRoadmapDoneReader };
 	const roadmapDoneReaderFor = (kind) => (kind === "github" || config[kind] ? async (repo, options) => ROADMAP_DONE_READERS[kind]({ request: await forgeRoadmapRequest(kind, repo) })(repo, options) : null);
 	const readRoadmapItemsNow = (members) => readRoadmapItems({ members, readerFor: roadmapReaderFor, doneReaderFor: roadmapDoneReaderFor, now });
+	// Issue #1294: a person's asks of this host, the one that serves the project's roadmap trigger (roadmap-asks.mjs): one
+	// item read alone with the read credentials above, and a new issue made with this host's own forge identity (a GitHub
+	// token minted with Issues write for that one repository, the other forges' job tokens), never from the console.
+	const ROADMAP_ITEM_READERS = { github: githubRoadmapItemReader, forgejo: forgejoRoadmapItemReader, gitlab: gitlabRoadmapItemReader, azure: azureRoadmapItemReader };
+	const readRoadmapItemNow = (member, ref) => readRoadmapItem({ member, ref, readerFor: (kind) => (kind === "github" || config[kind] ? async (repo, target) => ROADMAP_ITEM_READERS[kind]({ request: await forgeRoadmapRequest(kind, repo) })(repo, target) : null) });
+	const ROADMAP_MAKERS = { github: githubRoadmapMaker, forgejo: forgejoRoadmapMaker, gitlab: gitlabRoadmapMaker };
+	const makeRoadmapItemNow = async (member, fields) => {
+		const m = memberRepo(member);
+		// Nothing is sent before a request with a credential exists: a make refused here was never made.
+		let request;
+		try {
+			if (m === null || !ROADMAP_MAKERS[m.kind] || (m.kind !== "github" && !config[m.kind])) throw new Error("no maker for this forge");
+			const auth = await ensureAuth(m.kind);
+			if (!auth) throw new Error(`${m.kind} auth is unavailable`);
+			if (m.kind === "github") {
+				const octokit = new Octokit({ auth: await auth.mintToken({ kind: m.kind, repo: m.repo, permissions: { ...ROADMAP_MAKE_GITHUB_PERMISSIONS } }), ...octokitLogOptions(log) }).request;
+				request = (route, params = {}) => octokit(route, { ...params, request: { ...params.request, signal: AbortSignal.timeout(ROADMAP_READ_MS) } });
+			} else {
+				const token = await auth.mintToken({ kind: m.kind, repo: m.repo });
+				request = m.kind === "forgejo" ? makeForgejoRequest({ apiUrl: config.forgejo.apiUrl, token, timeoutMs: ROADMAP_READ_MS }) : makeGitLabRequest({ apiUrl: config.gitlab.apiUrl, token, timeoutMs: ROADMAP_READ_MS });
+			}
+		} catch (error) {
+			throw Object.assign(new Error("the roadmap's forge identity is unavailable"), { notSent: true, code: typeof error?.code === "string" ? error.code : "no-auth" });
+		}
+		return ROADMAP_MAKERS[m.kind]({ request })(m.repo, fields);
+	};
+	const roadmapAskTaker = makeRoadmapAskTaker({ asks: makeRoadmapAsks({ redis, now }), store: roadmapStore, projects: () => projects.current, readItem: readRoadmapItemNow, makeItem: makeRoadmapItemNow, host: config.workerName ?? "worker", now, log });
 	const roadmapSnapshot = makeRoadmapSnapshot({ projects: () => projects.current, store: roadmapStore, readItems: readRoadmapItemsNow, log });
 	const driveStore = makeDriveStore({ redis });
 	const driveTriggers = makeDriveTriggers({ triggersPath: onceTriggersFile });
@@ -2802,7 +2830,7 @@ export async function startWorker(
 		const [live, delayed] = await Promise.all([cronQueue.getJobs(["active", "waiting", "prioritized", "paused"], 0, 999), cronQueue.getJobs(["delayed"], 0, 999)]);
 		return (live ?? []).some(ofTrigger) || (delayed ?? []).some((job) => ofTrigger(job) && !job.id.startsWith(`${SCHEDULER_JOB_PREFIX}:`));
 	};
-	roadmapCadence = makeRoadmapCadence({ redis, projects: () => projects.current, served: () => servedSchedules(schedules.current).served, store: roadmapStore, readItems: readRoadmapItemsNow, enqueue: (schedule, jobId) => enqueueTriggerRunReporting(cronQueue, schedule, { now: new Date(now()), jobId }), pending: roadmapRunPending, now, log });
+	roadmapCadence = makeRoadmapCadence({ redis, projects: () => projects.current, served: () => servedSchedules(schedules.current).served, store: roadmapStore, readItems: readRoadmapItemsNow, enqueue: (schedule, jobId) => enqueueTriggerRunReporting(cronQueue, schedule, { now: new Date(now()), jobId }), pending: roadmapRunPending, takeAsks: (project) => roadmapAskTaker.take(project), now, log });
 	const roadmapTicker = setInterval(() => void roadmapCadence.tick().catch(() => {}), ROADMAP_TICK_MS);
 	roadmapTicker.unref?.();
 

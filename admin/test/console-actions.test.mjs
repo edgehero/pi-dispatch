@@ -354,7 +354,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "trigger-environment-edit": "trigger-edit",
     "merge-grant-on": "merge-grant-on", "merge-grant-shadow": "merge-grant-shadow",
     "merge-gate-stop": "merge-gate-stop", "merge-gate-resume": "merge-gate-resume",
-    "roadmap-update-now": "roadmap-update-now", "roadmap-move": "roadmap-move", "roadmap-pin": "roadmap-pin", "roadmap-unpin": "roadmap-unpin", "roadmap-apply": "roadmap-apply", "roadmap-dismiss": "roadmap-dismiss", "roadmap-view": "roadmap-view", "roadmap-drive-on": "roadmap-drive-on", "roadmap-drive-off": "roadmap-drive-off", "roadmap-drive-stop": "roadmap-drive-stop", "roadmap-drive-resume": "roadmap-drive-resume", "roadmap-settings": "roadmap-settings",
+    "roadmap-update-now": "roadmap-update-now", "roadmap-move": "roadmap-move", "roadmap-add": "roadmap-add", "roadmap-make": "roadmap-make", "roadmap-pin": "roadmap-pin", "roadmap-unpin": "roadmap-unpin", "roadmap-apply": "roadmap-apply", "roadmap-dismiss": "roadmap-dismiss", "roadmap-view": "roadmap-view", "roadmap-drive-on": "roadmap-drive-on", "roadmap-drive-off": "roadmap-drive-off", "roadmap-drive-stop": "roadmap-drive-stop", "roadmap-drive-resume": "roadmap-drive-resume", "roadmap-settings": "roadmap-settings",
     "cancel-held": "cancel-held",
     "cancel-all-held": "held-cancel-all",
     "cancel-queued": "cancel-queued",
@@ -438,7 +438,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "merge-grant-on": ["index", "pageDigest"], "merge-grant-shadow": ["index", "pageDigest"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
-    "roadmap-update-now": ["project"], "roadmap-move": ["project", "ref", "refs", "lane", "position", "above", "below", "places"], "roadmap-pin": ["project", "ref"], "roadmap-unpin": ["project", "ref"], "roadmap-apply": ["project", "request"], "roadmap-dismiss": ["project", "request"], "roadmap-view": ["project", "view"], "roadmap-drive-on": ["project"], "roadmap-drive-off": ["project"], "roadmap-drive-stop": ["project"], "roadmap-drive-resume": ["project"],
+    "roadmap-update-now": ["project"], "roadmap-move": ["project", "ref", "refs", "lane", "position", "above", "below", "places"], "roadmap-add": ["project", "item", "repository", "lane", "position", "above", "below"], "roadmap-make": ["project", "repository", "title", "body", "lane", "position"], "roadmap-pin": ["project", "ref"], "roadmap-unpin": ["project", "ref"], "roadmap-apply": ["project", "request"], "roadmap-dismiss": ["project", "request"], "roadmap-view": ["project", "view"], "roadmap-drive-on": ["project"], "roadmap-drive-off": ["project"], "roadmap-drive-stop": ["project"], "roadmap-drive-resume": ["project"],
     "roadmap-settings": ["project", "mode", "goals", "clearGoals", "nowLimit", "movesPerUpdate", "hour", "alone", "aloneSet", "alone-reorder", "alone-next-later", "alone-add-later"],
     "pause-windows": ["windows"], "trigger-add": ["trigger"], "trigger-edit": ["index", "flow", "backend", "provider", "model", "maxTurns", "progress", "statusComment", "recover", "steer"], "trigger-delete": ["index"],
     "setting-set": ["key", "value"], "setting-unset": ["key"],
@@ -451,7 +451,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "board-freeze": ["rule", "expectedVersion"], "board-unfreeze": ["rule", "expectedVersion"], "board-clear": ["rule", "expectedVersion"], "board-revert": ["rule", "expectedVersion", "version"], "board-adopt": ["rule", "expectedVersion", "proposalId"],
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
-  assert.equal(ACTIONS.length, 99 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 101 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -546,6 +546,11 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["roadmap-apply", { payload: { project: "api", request: null } }, twice("Move items back one by one from the Roadmap tab; the log lists what changed"), null, "Apply the proposal", "Applied the proposal to api's roadmap"],
     ["roadmap-apply", { payload: { project: "api", request: 1, change: { ref: "github:acme/api#12", from: "next", to: "now" } } }, twice("Move github:acme/api#12 back to Next"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: "next" } }, "Apply the request", "Applied request 2"],
     ["roadmap-dismiss", { payload: { project: "api", request: null } }, twice("Nothing to put back: the roadmap did not change, and the next update may ask again"), null, "Keep as is", "Dropped the proposal; the roadmap is as it was"],
+    // Issue #1294: an add the last read holds undoes as its move does; an ask, and a make, offer Undo on their line once placed.
+    ["roadmap-add", { payload: { project: "api", mode: "now", changes: [{ ref: "github:acme/api#12", from: null, fromAt: null, to: "next", toAt: 1 }] } }, twice("Take github:acme/api#12 off the roadmap's lanes again"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: null } }, "Add", "Added github:acme/api#12 to Next"],
+    ["roadmap-add", { payload: { project: "api", mode: "now", changes: [{ ref: "github:acme/api#12", from: "later", fromAt: 2, to: "next", toAt: 1 }] } }, twice("Move github:acme/api#12 back to Later, where it was"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: "later", position: 2 } }, "Add", "Moved github:acme/api#12 to Next"],
+    ["roadmap-add", { payload: { project: "api", mode: "ask", ask: { kind: "add", ref: "github:acme/api#40", member: "github:acme/api", lane: "now" } } }, twice("once the host has placed it, its line under the board offers Undo, which takes it off the lanes again"), null, "Add", "Asked the host that keeps api's roadmap to read github:acme/api#40 and add it to Now"],
+    ["roadmap-make", { payload: { project: "api", ask: { kind: "make", member: "gitlab:grp/ui", title: "T", body: null, lane: "next", position: null } } }, twice("once it is made and placed, its line under the board offers Undo, which takes it off the lanes; the issue stays open on the forge, since nothing is deleted on a forge"), null, "Make the issue", "Asked the host that keeps api's roadmap to make an issue on gitlab:grp/ui and put it in Next"],
     ["roadmap-view", { payload: { project: "api", view: "timeline", was: "lanes" } }, twice("Open api's roadmap as the Lanes by default again"), { action: "roadmap-view", body: { project: "api", view: "lanes" } }, "Make it the default", "api's roadmap opens as the Timeline"],
     ["roadmap-drive-on", { payload: { project: "api" } }, twice("Switch real starts off on the Roadmap tab; a run drive already started keeps running"), { action: "roadmap-drive-off", body: { project: "api" } }, "Switch real starts on", "Real starts are on for api"],
     ["roadmap-drive-off", { payload: { project: "api" } }, twice("Switch real starts on again on the Roadmap tab, once the shadow record meets its bar"), null, "Switch real starts off", "Real starts are off for api"],
@@ -6366,7 +6371,16 @@ function roadmapFake(state) {
   const by = [];
   return {
     by,
-    read: async () => (state.down ? { unreadable: "error" } : structuredClone({ current: state.current, proposal: state.proposal, pins: state.pins, last: null, log: state.log, facts: state.facts, drive: state.drive ?? { journal: [], compared: [], real: null, stopped: null } })),
+    read: async () => (state.down ? { unreadable: "error" } : structuredClone({ current: state.current, proposal: state.proposal, pins: state.pins, last: null, log: state.log, facts: state.facts, drive: state.drive ?? { journal: [], compared: [], real: null, stopped: null }, asks: state.asks ?? [] })),
+    // Issue #1294: a person's ask of the host that keeps the roadmap, as roadmap-asks.mjs keeps one (at most 10).
+    ask: async (_p, fields) => {
+      if (state.down) return { unreadable: "error" };
+      state.asks ??= [];
+      if (state.asks.length >= 10) return { outcome: "full" };
+      const ask = { v: 1, id: String(state.asks.length + 1).padStart(16, "0"), ...fields, at: "2026-12-08T10:00:00.000Z", state: "pending" };
+      state.asks.push(ask);
+      return { outcome: "added", ask };
+    },
     driveSwitch: async (change, { project, by: who, role = "person" }) => {
       if (state.down) return { unreadable: "error" };
       state.drive ??= { journal: [], compared: [], real: null, stopped: null };
@@ -6563,6 +6577,107 @@ test("issue #1294: a move to a place, several at once, overNow beside the senten
   assert.deepEqual(lanes().next, [ref(4), ref(3), ref(2)], "nothing moved");
 });
 
+
+test("issue #1294: an item added by its reference or address, at once where the last read holds it, else asked of the host that keeps the roadmap", async () => {
+  const { paths } = deployment();
+  writeFileSync(paths.projectsFile, JSON.stringify({ version: 2, projects: [{ id: "web", members: ["github:acme/web", "github:acme/api", "azure:Proj/repo"], roadmap: { mode: "keep", nowLimit: 1 } }, { id: "solo", members: ["github:acme/solo"], roadmap: { mode: "keep", nowLimit: 2 } }] }));
+  writeFileSync(paths.triggersPath, JSON.stringify({ triggers: [{ on: { type: "cron", id: "roadmap-web", schedule: "0 6 * * *" }, run: { kind: "local", folder: "/srv/web", flow: "roadmap-keeper", roadmap: { project: "web" } } }] }));
+  const ref = (n) => `github:acme/web#${n}`;
+  const roadmap = { version: 1, project: "web", lanes: { now: [ref(1)], next: [ref(2)], later: [], notPlanned: [] }, why: {}, forecast: {}, dependsOn: {} };
+  const state = { current: { id: roadmapId(roadmap), roadmap }, proposal: null, pins: {}, log: [], facts: { at: "2026-12-08T09:00:00.000Z", cut: false, repos: [{ member: "github:acme/web", state: "read", count: 3 }], items: [1, 2, 3].map((n) => ({ ref: ref(n), member: "github:acme/web", kind: "issue", blockedBy: [], blocks: [], parent: null, children: [], closes: [] })) }, asks: [], down: false };
+  const fake = roadmapFake(state);
+  const c = await start({ paths, a: { roadmap: fake } });
+  assert.equal((await c.act("roadmap-add", { project: "web", item: "web#3", lane: "next" }, await c.cookieFor(VIEW_TOKEN))).status, 403, "a viewer adds nothing");
+  // In the last read: placed at once, as a move onto the roadmap, its Undo off the lanes again.
+  const now = await c.act("roadmap-add", { project: "web", item: "https://github.com/acme/web/issues/3", lane: "next", position: "1" });
+  assert.equal(now.status, 200, now.text);
+  assert.deepEqual(now.json().summary.slice(0, 2), [`Add ${ref(3)} to Next on web's roadmap`, "It then stands at 1 of 2 in Next"]);
+  assert.equal(now.json().overNow, false);
+  const placed = await c.confirm("roadmap-add", now.json().ticket);
+  assert.equal(placed.status, 200, placed.text);
+  assert.deepEqual(state.current.roadmap.lanes.next, [ref(3), ref(2)]);
+  assert.deepEqual(state.log[0], { outcome: "applied", kind: "person-move", ref: ref(3), from: null, to: "next", ask: "add", writer: { kind: "person", by: "alice" } });
+  assert.equal(lastWrite(c).kind, "roadmap-add");
+  assert.deepEqual(placed.json().change.inverse, { action: "roadmap-move", body: { project: "web", ref: ref(3), lane: null } });
+  assert.equal(placed.json().change.summary, `Added ${ref(3)} to Next`);
+  assert.deepEqual(state.asks, [], "nothing asked of a host");
+  // #n could be several repositories' item: the person says which; a repository named takes it.
+  assert.match((await c.act("roadmap-add", { project: "web", item: "#40", lane: "later" })).json().error, /could be an item of github:acme\/web or github:acme\/api or azure:Proj\/repo: say which repository/);
+  // Not in the last read: asked of the host that keeps the roadmap, which reads it, then places it.
+  const ask = await c.act("roadmap-add", { project: "web", item: "#40", repository: "github:acme/api", lane: "now" });
+  assert.equal(ask.status, 200, ask.text);
+  assert.match(ask.json().summary.join(" "), /github:acme\/api#40 to Now on web's roadmap .*It is not in the last read of web's items \(one opened since, or one past the read's 200 items\), so the host that keeps the roadmap reads it on github:acme\/api, then puts it at the end of Now as your move/);
+  assert.equal(ask.json().overNow, true, "Now holds 1 of 1 already: past its limit, so the board shows this preview first");
+  assert.match(ask.json().summary.join(" "), /Now then holds 2 items, over the project's limit of 1/);
+  const asked = await c.confirm("roadmap-add", ask.json().ticket);
+  assert.equal(asked.status, 200, asked.text);
+  assert.deepEqual(state.asks.map(({ kind, ref: r, member, lane, position, above, below, by, role }) => ({ kind, ref: r, member, lane, position, above, below, by, role })), [{ kind: "add", ref: "github:acme/api#40", member: "github:acme/api", lane: "now", position: null, above: null, below: null, by: "alice", role: "person" }]);
+  assert.equal(asked.json().change.inverse ?? null, null, "no Undo until the host has placed it");
+  assert.match(asked.json().change.summary, /Asked the host that keeps web's roadmap to read github:acme\/api#40 and add it to Now/);
+  assert.equal(state.current.roadmap.lanes.now.length, 1, "the console places nothing it did not read");
+  // An operator's agent adds as a person does (unattended), recorded as the agent's.
+  const agent = await c.act("roadmap-add", { project: "web", item: "acme/web#9", lane: "later" }, await c.cookieFor(AGENT_TOKEN));
+  assert.equal(agent.status, 200, agent.text);
+  // No host keeps a roadmap with no cron trigger, so nothing outside the last read is asked of one; refusals by name.
+  assert.match((await c.act("roadmap-add", { project: "solo", item: "#5", lane: "next" })).json().error, /github:acme\/solo#5 is not in the last read of solo's items, and no cron trigger keeps solo's roadmap/);
+  for (const [body, said] of [[{ project: "web", item: "fix the export", lane: "next" }, /name the item as #1589/], [{ project: "web", item: "other#4", lane: "next" }, /names no repository of this project/], [{ project: "web", item: "#4", repository: "github:acme/nope", lane: "next" }, /is not one of the project's repositories/], [{ project: "web", item: "#4", lane: "sideways" }, /lane must be one of/], [{ project: "web", item: "web#3", lane: "next", position: 1, above: ref(2) }, /say where in the lane once/], [{ project: "web", item: "web#3", lane: "next", ref: ref(3) }, /ref is not one of them/]]) {
+    const r = await c.act("roadmap-add", body);
+    assert.ok(r.status === 400 || r.status === 409, `${JSON.stringify(body)}: ${r.text}`);
+    assert.match(r.json().error, said, JSON.stringify(body));
+  }
+  // The fleet chat's tool, an agent's: added at once (an ask here, the item not in the last read).
+  const tool = { paths, env: {}, grantsEnv: {}, granted: true, audit: { append() {} }, actor: { name: "automation", role: "agent", session: null }, roadmap: fake, fleet: {} };
+  assert.equal((await executeToolAction("dispatch_roadmap_add", { project: "web", item: "web#41", lane: "later" }, {}, tool)).applied, true);
+  assert.deepEqual([state.asks.at(-1).ref, state.asks.at(-1).role], [ref(41), "agent"]);
+});
+
+test("issue #1294: a new item is made only through a preview that shows what is written and where, refused on Azure DevOps and where no host keeps the roadmap", async () => {
+  const { paths } = deployment();
+  writeFileSync(paths.projectsFile, JSON.stringify({ version: 2, projects: [{ id: "web", members: ["github:acme/web", "gitlab:grp/ui", "azure:Proj/repo"], roadmap: { mode: "keep", nowLimit: 2 } }, { id: "off", members: ["github:acme/off"], roadmap: { mode: "off" } }] }));
+  writeFileSync(paths.triggersPath, JSON.stringify({ triggers: [{ on: { type: "cron", id: "roadmap-web", schedule: "0 6 * * *" }, run: { kind: "local", folder: "/srv/web", flow: "roadmap-keeper", roadmap: { project: "web" } } }] }));
+  const roadmap = { version: 1, project: "web", lanes: { now: [], next: [], later: [], notPlanned: [] }, why: {}, forecast: {}, dependsOn: {} };
+  const state = { current: { id: roadmapId(roadmap), roadmap }, proposal: null, pins: {}, log: [], facts: null, asks: [], down: false };
+  const fake = roadmapFake(state);
+  const c = await start({ paths, a: { roadmap: fake } });
+  const body = { project: "web", repository: "gitlab:grp/ui", title: "  Retry exports on 429 ", body: "Back off, then try again.\r\nAt most three times.", lane: "next", position: "1" };
+  const p = await c.act("roadmap-make", body);
+  assert.equal(p.status, 200, p.text);
+  assert.deepEqual(p.json().summary.slice(0, 3), ["Make an issue on gitlab:grp/ui and put it in Next on web's roadmap", "Title: Retry exports on 429", "Description: as below, 46 bytes, as you wrote it"]);
+  assert.match(p.json().summary.join(" "), /Opened on gitlab:grp\/ui with pi-dispatch's own identity \(the jobs' GitLab token\), and recorded as yours/);
+  assert.match(p.json().summary.join(" "), /the issue stays open on the forge, since nothing is deleted on a forge/);
+  assert.match(p.json().html, /Title: <b>Retry exports on 429<\/b>/);
+  assert.match(p.json().html, /<span class="d-ctx">Back off, then try again\.<\/span><span class="d-ctx">At most three times\.<\/span>/, "the description exactly as it is written, line by line");
+  assert.equal(p.json().agent.mode, "confirm");
+  assert.match(p.json().html, /No undo: once it is made and placed, its line under the board offers Undo/);
+  assert.deepEqual(state.asks, [], "a preview asks nothing");
+  const made = await c.confirm("roadmap-make", p.json().ticket);
+  assert.equal(made.status, 200, made.text);
+  assert.equal(lastWrite(c).kind, "roadmap-make");
+  assert.deepEqual(state.asks.map(({ kind, member, title, body: text, lane, position, by, role }) => ({ kind, member, title, body: text, lane, position, by, role })), [{ kind: "make", member: "gitlab:grp/ui", title: "Retry exports on 429", body: "Back off, then try again.\nAt most three times.", lane: "next", position: 1, by: "alice", role: "person" }]);
+  // Making writes on the forge: an agent's token proposes, never makes (policy confirm).
+  assert.equal((await c.act("roadmap-make", body, await c.cookieFor(AGENT_TOKEN))).status, 403);
+  const tool = { paths, env: {}, grantsEnv: {}, granted: true, audit: { append() {} }, actor: { name: "automation", role: "agent", session: null }, roadmap: fake, fleet: {} };
+  await assert.rejects(executeToolAction("dispatch_roadmap_make", { project: "web", repository: "github:acme/web", title: "T", lane: "next" }, {}, tool), /roadmap-make is confirm/);
+  assert.equal(state.asks.length, 1, "nothing more was asked");
+  for (const [b, said] of [
+    [{ ...body, repository: "azure:Proj/repo" }, /Azure DevOps has no lab yet, so pi-dispatch makes no work item there/],
+    [{ ...body, repository: undefined }, /web has several repositories: say which one to make the item on \(github:acme\/web, gitlab:grp\/ui, azure:Proj\/repo\)/],
+    [{ ...body, repository: "github:acme/other" }, /github:acme\/other is not one of web's repositories/],
+    [{ ...body, project: "off", repository: undefined }, /off's roadmap is off, so no host keeps it to make it/],
+    [{ ...body, title: "two\nlines" }, /title must be the new item's title, one line of 1 to 256 characters/],
+    [{ ...body, title: "x".repeat(257) }, /one line of 1 to 256 characters/],
+    [{ ...body, body: "x".repeat(8193) }, /body must be at most 8 KiB/],
+    [{ ...body, above: "github:acme/web#1" }, /above is not one of them/],
+  ]) {
+    const r = await c.act("roadmap-make", Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined)));
+    assert.ok(r.status === 400 || r.status === 409, `${JSON.stringify(b).slice(0, 80)}: ${r.text}`);
+    assert.match(r.json().error, said, JSON.stringify(b).slice(0, 80));
+  }
+  // No trigger keeps the roadmap: no host would make it.
+  writeFileSync(paths.triggersPath, JSON.stringify({ triggers: [] }));
+  assert.match((await c.act("roadmap-make", body)).json().error, /no cron trigger keeps web's roadmap \(run.roadmap with this project\), so no host would make it/);
+  assert.equal(state.asks.length, 1);
+});
 
 test("issue #1228: anyone stops all merging through the real pipeline, a person alone resumes it, each audited, and a Valkey that does not answer changes nothing", async () => {
   const { paths } = deployment();

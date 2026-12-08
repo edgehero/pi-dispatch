@@ -510,5 +510,14 @@ test("issue #1254: the chat reads a roadmap by reference (no reason, no goals, n
   // The Undo's own shape is not the chat's: the tool offers no places, and no lane off the roadmap.
   for (const [call, input] of [["w4", { project: "web", places: [{ ref: R(2), lane: "next" }], lane: "next" }], ["w5", { project: "web", ref: R(2), lane: null }]]) assert.match(JSON.stringify(await chat.tool({ turn: t.turn, call, tool: "dispatch_roadmap_move", input })), /is not one of this tool's inputs|lane is text/);
   assert.equal(executed.length, 4);
+  // Issue #1294: "add #1589 to Now on web" is made at once, as a person's add; "make an issue on web ... and put it in
+  // Next" is a proposal the person confirms on its card, since it writes to the forge, and nothing runs until then.
+  const add = await chat.tool({ turn: t.turn, call: "w6", tool: "dispatch_roadmap_add", input: { project: "web", item: "#1589", lane: "now" } });
+  assert.deepEqual([add.value.kind, add.value.action], ["done", "roadmap-add"], JSON.stringify(add));
+  assert.deepEqual(executed.at(-1).slice(0, 2), ["dispatch_roadmap_add", { project: "web", item: "#1589", lane: "now" }]);
+  const make = await chat.tool({ turn: t.turn, call: "w7", tool: "dispatch_roadmap_make", input: { project: "web", title: "Retry exports on 429", body: "Back off and try again.", lane: "next" } });
+  assert.deepEqual([make.value.kind, make.value.action, make.value.body], ["proposal", "roadmap-make", { project: "web", title: "Retry exports on 429", body: "Back off and try again.", lane: "next" }], JSON.stringify(make));
+  assert.equal(executed.length, 5, "the make waits for the person's confirm");
+  for (const name of ["dispatch_roadmap_add", "dispatch_roadmap_make"]) assert.equal(CHAT_TOOLS.find((tool) => tool.name === name)?.kind, "write");
   unwatch();
 });

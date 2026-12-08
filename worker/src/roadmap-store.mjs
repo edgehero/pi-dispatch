@@ -24,6 +24,9 @@
  *   - `roadmap:<p>:edits:<hour>` how many edits jobs and residents made in that hour (roadmap-edit.mjs), kept two hours;
  *   - `roadmap:<p>:view`     the Roadmap tab's default view, `lanes` or `timeline` (absent: lanes), a person's or an
  *                            operator's agent's choice;
+ *   - `roadmap:<p>:asks`     a person's asks of the host that keeps the roadmap (issue #1294, roadmap-asks.mjs): add an
+ *                            item the last read does not hold, or make a new issue and add it; a hash of ask id to the
+ *                            ask, the whole key expiring 30 minutes after its last write;
  *   - `roadmap-lock:<p>`     one write at a time (SET NX PX), released only while it is still the writer's. Outside the
  *                            `roadmap:` prefix: a project id holds no colon, so no project's keys can be another's, and
  *                            `roadmap:lock:id` would be project `lock`'s id key.
@@ -93,7 +96,7 @@ export const ROADMAP_LOG_MAX = 50;
 /** How long one write may hold the lock. */
 export const ROADMAP_LOCK_MS = 10_000;
 
-export const roadmapKeys = (p) => ({ roadmap: `roadmap:${p}`, id: `roadmap:${p}:id`, proposal: `roadmap:${p}:proposal`, pins: `roadmap:${p}:pins`, last: `roadmap:${p}:last`, log: `roadmap:${p}:log`, items: `roadmap:${p}:items`, placed: `roadmap:${p}:placed`, view: `roadmap:${p}:view`, claims: `roadmap:${p}:drive:claims`, lock: `roadmap-lock:${p}` });
+export const roadmapKeys = (p) => ({ roadmap: `roadmap:${p}`, id: `roadmap:${p}:id`, proposal: `roadmap:${p}:proposal`, pins: `roadmap:${p}:pins`, last: `roadmap:${p}:last`, log: `roadmap:${p}:log`, items: `roadmap:${p}:items`, placed: `roadmap:${p}:placed`, view: `roadmap:${p}:view`, asks: `roadmap:${p}:asks`, claims: `roadmap:${p}:drive:claims`, lock: `roadmap-lock:${p}` });
 
 /**
  * KEYS: id, roadmap, log, placed, drive claims. ARGV: expected id ("" for none), new id, roadmap JSON, log row, log max,

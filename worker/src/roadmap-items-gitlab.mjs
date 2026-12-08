@@ -81,3 +81,49 @@ export function gitlabRoadmapDoneReader({ request }) {
 		return { items, cut: [issues, merged, closed].some((l) => l.length >= per) };
 	};
 }
+
+/**
+ * ONE ITEM (issue #1294): an issue (`/projects/:id/issues/:iid`, with its links as the list reads them) or a merge request
+ * (`/merge_requests/:iid`) by its number, read alone; nothing of its text is kept. Open is `state` `opened` (closed,
+ * merged and locked are not); a 404 is `{ missing: true }`. A link read that fails leaves the issue with none, as the
+ * list's does. Measured on GitLab CE 19.6.2, 2026-12-08 (`INT-ROADMAP-ITEMS`).
+ */
+export function gitlabRoadmapItemReader({ request }) {
+	return async function readOne(repo, { number, pull }) {
+		let got;
+		try {
+			got = await request("GET", `${project(repo)}/${pull ? "merge_requests" : "issues"}/${Number(number)}`);
+		} catch (error) {
+			if (error?.status === 404) return { missing: true };
+			throw error;
+		}
+		if (got === null || typeof got !== "object") throw Object.assign(new Error("gitlab answered no item"), { status: null });
+		if (got.state !== "opened") return { closed: true };
+		if (pull) return { item: { kind: "pr", number: got.iid, updatedAt: got.updated_at, draft: got.draft === true || got.work_in_progress === true, closes: closesOfBranch(got.source_branch) } };
+		let blocks = [];
+		let blockedBy = [];
+		try {
+			const linked = await request("GET", `${project(repo)}/issues/${Number(number)}/links`);
+			if (Array.isArray(linked)) {
+				blocks = linked.filter((e) => e?.link_type === "blocks").map(linkOf).filter(Boolean);
+				blockedBy = linked.filter((e) => e?.link_type === "is_blocked_by").map(linkOf).filter(Boolean);
+			}
+		} catch {
+			// Its links unread: the item still is.
+		}
+		return { item: { kind: "issue", number: got.iid, updatedAt: got.updated_at, draft: false, blockedBy, blocks } };
+	};
+}
+
+/**
+ * MAKE ONE (issue #1294): `POST /projects/:id/issues` with the person's `title` and `description`, with the jobs' own
+ * token. Answers `{ number }`, the new issue's `iid`; a refusal throws with GitLab's HTTP `status`, and a timeout or a
+ * body that is no answer throws with none (roadmap-asks.mjs never asks again). Measured on GitLab CE 19.6.2,
+ * 2026-12-08: a 201 whose body's `iid` is the issue's number in its project.
+ */
+export function gitlabRoadmapMaker({ request }) {
+	return async function make(repo, { title, body = null }) {
+		const got = await request("POST", `${project(repo)}/issues`, { title, ...(typeof body === "string" && body !== "" && { description: body }) });
+		return { number: got?.iid };
+	};
+}

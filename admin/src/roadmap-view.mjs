@@ -9,6 +9,7 @@
  */
 import { makeDriveStore, makeDriveSwitch } from "@edgehero/pi-dispatch/roadmap-drive";
 import { makeRoadmapAudit, makeRoadmapStore } from "@edgehero/pi-dispatch/roadmap-store";
+import { makeRoadmapAsks } from "@edgehero/pi-dispatch/roadmap-asks";
 
 /** How many of the newest log rows a Roadmap page lists. */
 export const ROADMAP_LOG_ROWS = 10;
@@ -25,6 +26,8 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
   const store = makeRoadmapStore({ redis, audit, host });
   const drive = makeDriveStore({ redis });
   const driveSwitch = makeDriveSwitch({ redis });
+  // Issue #1294: a person's asks of the host that keeps the roadmap (add an item the last read does not hold, make one).
+  const asks = makeRoadmapAsks({ redis, now });
   let nowKept = null;
   const guarded = async (fn) => {
     try {
@@ -38,8 +41,8 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
     /** Everything a Roadmap page draws for one project. */
     read(project) {
       return guarded(async () => {
-        const [current, proposal, pins, last, log, facts, journal, compared, shownBy, real, stopped] = await Promise.all([store.current(project), store.proposal(project), store.pins(project), store.last(project), store.log(project, ROADMAP_LOG_ROWS), store.items(project), drive.journalRows(project, 5), drive.comparedRows(project, 10), store.view(project), driveSwitch.state(project), driveSwitch.stopped()]);
-        return { current, proposal, pins: pins ?? {}, last, log, facts, drive: { journal, compared, real, stopped }, view: shownBy };
+        const [current, proposal, pins, last, log, facts, journal, compared, shownBy, real, stopped, asked] = await Promise.all([store.current(project), store.proposal(project), store.pins(project), store.last(project), store.log(project, ROADMAP_LOG_ROWS), store.items(project), drive.journalRows(project, 5), drive.comparedRows(project, 10), store.view(project), driveSwitch.state(project), driveSwitch.stopped(), asks.list(project)]);
+        return { current, proposal, pins: pins ?? {}, last, log, facts, drive: { journal, compared, real, stopped }, view: shownBy, asks: asked };
       });
     },
     /**
@@ -137,6 +140,14 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
         else throw Object.assign(new Error("no such change"), { code: "invalid" });
         return { ok: true };
       });
+    },
+    /**
+     * Issue #1294: ask the host that keeps `project`'s roadmap to add an item or make one (`fields` the ask's own, with
+     * who asked): `{ outcome: "added", ask }`, `{ outcome: "full" }`, or `{ unreadable }`. The console's audit log holds
+     * the action's row; the roadmap's own audit file holds what the host does with it, as it does it.
+     */
+    ask(project, fields) {
+      return guarded(() => asks.add(project, fields));
     },
     /** Change the proposal under the lock (`editProposal`), its audit row first. */
     editProposal(project, change, row) {

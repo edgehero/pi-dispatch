@@ -12552,6 +12552,45 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   2026-12-08 (#1274) on GitHub (`COMPLETED`, `NOT_PLANNED`, `DUPLICATE`, merged and closed unmerged pull requests),
   GitLab 19.6.2 and Forgejo 14.0.5 (closed issues with no reason, merged and closed merge or pull requests), each as
   above; Azure DevOps' until its lab runs.
+- **AMENDED 2026-12-08 (#1294, one item read alone, and one made)**: `readRoadmapItem({ member, ref, readerFor })`
+  reads one item of one member, for an item a person adds that the last read does not hold and for an issue just made,
+  with the same credentials as the open read: `{ item }` (open, kept as an item above, `title` and `author` null: no
+  reader asks for text), `{ closed: true }`, `{ missing: true }` (no such item, or a reference not of that member) or
+  `{ noReader: true }`; a forge that does not answer throws, with its HTTP `status`. A link read that fails leaves the
+  item with none rather than unread. Each forge's item reader and create call (`*RoadmapItemReader`, `*RoadmapMaker`):
+  - **GitHub**: `ITEM_QUERY`, one GraphQL query, `repository.issueOrPullRequest(number)` with `__typename`, `state`,
+    `updatedAt`, and an issue's `parent`, `subIssues`, `blockedBy`, `blocking` or a pull request's `isDraft` and
+    `closingIssuesReferences`; open is `state` `OPEN`. Made with `POST /repos/{owner}/{repo}/issues` (`title`, `body`
+    left out when empty), with the App a token minted with Issues write and metadata read for that one repository (a PAT
+    or the gh CLI's token is used as it is: `mintToken` narrows only an App's); the new number is
+    the answer's `number`. MEASURED on github.com, 2026-12-08, with a user's token (the App token production mints with
+    Issues write still to be tried): the create answered 201 with `number`; an open issue, an issue blocked across
+    repositories, a closed one (`CLOSED`), a draft pull request with its `closingIssuesReferences` read as the list
+    reads them; a number that names nothing answers 200 with `issueOrPullRequest: null` and a `NOT_FOUND` error beside
+    the data, read as `missing`, while a repository the token cannot see answers no `repository` and throws (unread).
+  - **GitLab**: `GET /projects/:id/issues/:iid` (`#`) with `/links` as the list reads them, or
+    `GET /projects/:id/merge_requests/:iid` (`!`) with `draft` or `work_in_progress` and `source_branch`; open is
+    `state` `opened` (`closed`, `merged` and `locked` are not); a 404 is `missing`. Made with
+    `POST /projects/:id/issues` (`title`, `description`), the jobs' token; the new number is the answer's `iid`.
+    MEASURED on GitLab CE 19.6.2 (Free), 2026-12-08, with the jobs' account's api token (a Reporter of the project): the
+    create answered 201 with `iid` 7 and `state` `opened`; an open issue, a closed one, a draft merge request (`draft`
+    and `work_in_progress` true, `source_branch` `pi/issue-5` read as closing #5), a merged one (`state` `merged`), and
+    `404 Not found` for a number that names nothing.
+  - **Forgejo**: `GET /repos/{owner}/{repo}/issues/{index}`, which answers an issue or a pull request (`pull_request`
+    set); a pull request's `draft` and `head.ref` from `/pulls/{index}`; an issue's `/dependencies` and `/blocks` (the
+    latter alone where the repository switched dependencies off, read as the list does); open is `state` `open`; a 404
+    is `missing`. Made with `POST /repos/{owner}/{repo}/issues` (`title`, `body`), the jobs' token; the new number is
+    the answer's `number`. MEASURED on Forgejo 14.0.5, 2026-12-08: the jobs' account `pibot`, a read collaborator of a
+    private repository, made an issue with its `write:issue` token (201, `number` 9, `pull_request` null); an open
+    issue with its dependencies across repositories, a closed one, a draft pull request in the issues' sequence
+    (`pull_request.draft` true, `head.ref` `pi/issue-5`), and a 404 for a number that names nothing.
+  - **Azure DevOps** (API 7.1, as documented, faked in the tests; no lab yet): `GET /{project}/_apis/wit/workitems/{id}
+    ?$expand=relations`, open while `System.State` is none of the closed states, its relations read as the list reads
+    them; `GET /{project}/_apis/git/repositories/{repo}/pullrequests/{id}`, open while `status` is `active`; a 404 is
+    `missing`. Nothing is made on Azure DevOps until its lab has measured a create call.
+  An answer that does not say the issue was made or refused is never asked again (`INT-ROADMAP-STATE`, the asks). The
+  recorded answers are `worker/test/fixtures/roadmap-lab/` (each trimmed to the fields the readers read), replayed
+  through the real readers and makers by `worker/test/roadmap-item-one.test.mjs`.
 
 ## INT-ROADMAP-CONTRACT
 
@@ -12680,6 +12719,29 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   of such a row. `GET /api/roadmap/board?id=<p>&repo=&view=` (viewer, the page's own query rules) answers
   `{ panels: [{ id, html }] }`, the Roadmap tab's `p-roadmap-lanes`, `p-roadmap-timeline` and `p-roadmap-changes` as
   the page draws them for the session's role, and takes the session's flash.
+- **A person's ask of the host that keeps the roadmap (AMENDED 2026-12-08, #1294, the add half)**: `roadmap:<p>:asks`,
+  a hash of ask id (16 hex) to the ask as JSON, written by the console (`roadmap-add` of an item the last read does not
+  hold, `roadmap-make`) and by the host that serves the project's roadmap trigger, each write one Lua compare and set of
+  one field (the value it must hold now, "" for none; the value to set, "" to delete) that also sets the whole key to
+  expire `ROADMAP_ASK_KEEP_MS` (30 minutes) after it, and refuses a new ask when the hash holds `ROADMAP_ASKS_MAX` (10).
+  An ask is `{ v: 1, id, kind: "add" | "make", member, lane, position, above, below, by, role: "person" | "agent", at,
+  state }`, an add with its `ref`, a make with `title` (one line, 1 to 256 characters) and `body` (at most 8 KiB, or
+  null) while it is `pending` or `taken`; `state` is `pending`, `taken` (with `host`, `takenAt`, and a make's `made` once
+  its issue exists), `placed`, `refused`, `unknown` or `expired`, a settled one with `settledAt` and `result`: `{ ref,
+  from, fromAt, to, toAt }` where it was placed (its Undo is `roadmap-move` back to `from` and `fromAt`, or off the lanes
+  for a `from` of null), else `{ sentence, ref? }` (references and the host's own words, never the forge's). A host
+  claims a pending ask by swapping in `taken` before it acts, so one host acts on it once; a pending ask older than
+  `ROADMAP_ASK_MS` (15 minutes) is `expired` ("no host took it"), and a taken one not settled within it `unknown`; a
+  settled one goes 30 minutes after it settled. Every settled and expired shape holds no `title` or `body`, and a make
+  that made its issue writes `made` without them before it reads or places it. For a make the host appends to the
+  roadmap's audit file `{ outcome: "make", ask, member, writer }` before its create call, then `made` (with `ref`),
+  `make-refused` or `make-unknown` (with `status`), never a word of the issue; it opens the issue once and never asks
+  again after an answer that does not say it was refused. For an add, and a made issue, it reads that one item
+  (`INT-ROADMAP-ITEMS`), keeps its facts in `roadmap:<p>:items` beside the last read's (its `entered` when it goes on
+  Now, Next or Later), and writes it as the person's move (`planPersonMove`, writer `{ kind: "person" | "agent", by }`,
+  the item in `touched`, so in Now it counts for drive), its log row `{ outcome: "applied", kind: "person-move", ref,
+  from, to, ask: "add" | "make" }`; the console's own add of an item the last read holds writes the same row with
+  `ask: "add"`. A worker of an earlier release takes no ask: each expires.
 
 - **AMENDED 2026-12-07 (#1254, edits by jobs and residents)**: `roadmap:<p>:placed`, a hash of each item of Now to
   who put it there, `person`, `agent` (an operator's agent token, AMENDED 2026-12-08), `roadmap-job`, `job` or
@@ -19914,3 +19976,4 @@ is said before a run draws it.
 | 2026-12-08 (#1285) | **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `RESERVED_PROJECT_IDS` (`timeline`, `lists`), the ids the console's own addresses take. A file naming one still loads; a write that adds one (a project add, a starter's apply) is refused with a sentence naming the tab; doctor warns per such project; its Overview is linked at `/projects/<id>/overview`. |
 | 2026-12-08 (#1274, GitHub, GitLab and Forgejo measured) | **`INT-ROADMAP-ITEMS` AMENDED**: the open and the done reads MEASURED by the real readers against GitLab CE 19.6.2 (Free) and Forgejo 14.0.5 with the jobs' read-only token and against GitHub (github.com) with a user's token (the App token production mints still to be tried); no `GraphQL-Features` header is needed on GitHub; GitLab Free refuses blocking links at creation, and a GitLab task is an item of its own with no parent read; a Forgejo repository with dependencies switched off reads its blocks alone and is not cut, where it read as cut every time. Azure DevOps stays as documented until its lab runs. |
 | 2026-12-08 (#1294, moving on the board) | **`INT-ROADMAP-STATE` AMENDED**: NEW "A person's move to a place, several at once, and back": `roadmap-move`'s `refs` (1 to 20), `lane: null` (off the lanes), `position` (from 1, counted with the moved items out), `above` and `below`, and `places` for the Undo of several (all taken out first, then lane by lane from the lowest position up); `overNow` in a person's preview; the log row's `applied` and `changes` when several moved (an update's row's shape); the Undo by lane and place; and `GET /api/roadmap/board`, the board's panels drawn again for the session's role. No key, field or file is new. |
+| 2026-12-08 (#1294, adding and making on the board) | **`INT-ROADMAP-ITEMS` AMENDED**: NEW "One item read alone, and one made": `readRoadmapItem` and each forge's item reader and create call (GitHub `ITEM_QUERY` and `POST /repos/{owner}/{repo}/issues`, GitLab `GET .../issues/:iid` or `.../merge_requests/:iid` and `POST /projects/:id/issues`, Forgejo `GET .../issues/{index}` and `POST .../issues`; Azure DevOps read as documented and never made on), MEASURED on github.com, GitLab CE 19.6.2 and Forgejo 14.0.5 on 2026-12-08, the recorded answers kept in `worker/test/fixtures/roadmap-lab/`. **`INT-ROADMAP-STATE` AMENDED**: NEW key `roadmap:<p>:asks` (the ask, its states, its one compare and set, its expiry, the claim, the audit rows of a make, the one item placed as the person's move), and a log row's `ask`. |

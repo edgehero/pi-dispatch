@@ -132,3 +132,58 @@ export function githubRoadmapDoneReader({ request }) {
 		return { items, cut: issues.pageInfo?.hasNextPage === true || (pulls.pageInfo?.hasNextPage === true && pulls.nodes.every((n) => Date.parse(n?.closedAt ?? "") >= since)) };
 	};
 }
+
+/**
+ * ONE ITEM (issue #1294): an issue or a pull request by its number, read alone, its facts and links as the list reads
+ * them and nothing of its text (no title, no author, no body). `issueOrPullRequest` answers either kind, as GitHub numbers
+ * both from one sequence. An open one is `{ item }`; one closed or merged `{ closed: true }`; a number that names nothing
+ * `{ missing: true }` (GitHub answers it with `issueOrPullRequest: null` and a `NOT_FOUND` error beside the data); a
+ * repository it cannot read throws, as an unread one does. Measured on github.com, 2026-12-08 (`INT-ROADMAP-ITEMS`).
+ */
+export const ITEM_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    issueOrPullRequest(number: $number) {
+      __typename
+      ... on Issue {
+        number state updatedAt
+        parent { number repository { nameWithOwner } }
+        subIssues(first: ${ROADMAP_LINKS_MAX}) { ${LINK} }
+        blockedBy(first: ${ROADMAP_LINKS_MAX}) { ${LINK} }
+        blocking(first: ${ROADMAP_LINKS_MAX}) { ${LINK} }
+      }
+      ... on PullRequest { number state isDraft updatedAt closingIssuesReferences(first: ${ROADMAP_LINKS_MAX}) { ${LINK} } }
+    }
+  }
+}`;
+
+/** An item reader for `readRoadmapItem`: `request` as the list reader's. */
+export function githubRoadmapItemReader({ request }) {
+	return async function readOne(repo, { number }) {
+		const parts = String(repo).split("/");
+		if (parts.length !== 2 || parts.some((p) => p === "")) throw Object.assign(new Error("not an owner/name repository"), { status: 404 });
+		const res = await request("POST /graphql", { query: ITEM_QUERY, variables: { owner: parts[0], name: parts[1], number } });
+		const data = res?.data?.data;
+		if (!data || typeof data !== "object" || !data.repository) throw Object.assign(new Error("github answered no repository"), { status: Number.isSafeInteger(res?.status) ? res.status : null });
+		const n = data.repository.issueOrPullRequest;
+		if (n === null || n === undefined) return { missing: true };
+		if (n.state !== "OPEN") return { closed: true };
+		if (n.__typename === "PullRequest") return { item: { kind: "pr", number: n.number, updatedAt: n.updatedAt, draft: n.isDraft === true, closes: links(n.closingIssuesReferences) } };
+		return { item: { kind: "issue", number: n.number, updatedAt: n.updatedAt, draft: false, parent: n.parent ? { path: n.parent.repository?.nameWithOwner ?? null, number: n.parent.number } : null, children: links(n.subIssues), blockedBy: links(n.blockedBy), blocks: links(n.blocking) } };
+	};
+}
+
+/**
+ * MAKE ONE (issue #1294): a new issue on `repo`, `POST /repos/{owner}/{repo}/issues` with the person's title and
+ * description, made with the worker's own identity (the App's token, minted with Issues write for that repository).
+ * Answers `{ number }`; a refusal throws with GitHub's HTTP `status`, and anything that is not an answer (a timeout,
+ * which Octokit throws as a 500) throws too: the caller never asks again (roadmap-asks.mjs). Measured on github.com,
+ * 2026-12-08: a 201 whose body's `number` is the new issue's.
+ */
+export function githubRoadmapMaker({ request }) {
+	return async function make(repo, { title, body = null }) {
+		const parts = String(repo).split("/");
+		if (parts.length !== 2 || parts.some((p) => p === "")) throw Object.assign(new Error("not an owner/name repository"), { notSent: true });
+		const res = await request("POST /repos/{owner}/{repo}/issues", { owner: parts[0], repo: parts[1], title, ...(typeof body === "string" && body !== "" && { body }) });
+		return { number: res?.data?.number };
+	};
+}

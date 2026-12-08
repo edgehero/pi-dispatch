@@ -135,6 +135,8 @@ Each project has one, at `/projects/<id>/roadmap` (Projects, then the project, t
   shows its preview first, as every other change on the console does. Moving a pinned item takes its pin with it; no
   update moves a pinned item, and a request about it waits until you take the pin off. Moving needs JavaScript, as
   every change on the console does. Viewers, and a console that takes no changes, show no drag and no Move.
+- **Adding items**: under the lanes, the **Add** box, **Not on the roadmap** and **Make a new item**
+  ([Adding and making items](#adding-and-making-items), below).
 - **Under the lanes**, side by side where there is room: Waiting for you, Drive, Goals and Settings.
 - **Waiting for you**: in advise mode, the last update's whole proposal, with Apply the proposal and Keep as is. In
   keep mode, each request the flow could not make alone (into or out of Now, a drop, new goals), with what Apply and
@@ -148,10 +150,43 @@ Each project has one, at `/projects/<id>/roadmap` (Projects, then the project, t
 - **Timeline**: switch Lanes to Timeline for the roadmap as a Gantt ([The Timeline](#the-timeline), below).
 
 Viewers see references, lanes, pins and pi-dispatch's facts; the flow's reasons and the goals are shown to operators.
-Every change is audited, and every change but a move on the board goes through a preview and a confirm (a move applies
-at once, with its Undo beside it: the owner's decision of 7 Dec 2026, #1294). An agent token may make the same changes at once
-(below); the goals, the mode, Update now and drive's switch are yours alone, and an agent never keeps new goals as
-they are for you.
+Every change is audited, and every change but a move or an add on the board goes through a preview and a confirm (a
+move or an add applies at once, with its Undo beside it: the owner's decisions of 7 and 8 Dec 2026, #1294). An agent token may make the same changes at once
+(below); the goals, the mode, Update now, drive's switch and making a new item on the forge are yours alone (an agent's
+make is a card you confirm), and an agent never keeps new goals as they are for you.
+
+### Adding and making items
+
+Under the lanes, for an operator on a console that takes changes:
+
+- **Add**: type the item as `#1589`, `web#1589`, `acme/web#1589` or `github:acme/web#1589` (`!3` for a GitLab merge
+  request or an Azure DevOps pull request), or paste its address on the forge (an issue or a pull request on GitHub, an
+  issue, work item or merge request on GitLab, an issue or pull on Forgejo, a work item or pull request on Azure
+  DevOps), pick the lane and the end or the top of it, and press **Add**. The address is matched by its path against
+  the project's repositories. Where `#1589` could be an item of several of them, pick the repository beside it. It
+  applies at once, as a move does, with its **Undo** (off the lanes again).
+- **An item the last read does not hold** (one opened since, or one past the read's 200 items) is read on the forge by
+  the host that keeps the roadmap (the one that serves its roadmap trigger), then placed, usually within a minute. Its
+  line under the box says **being added**, then where it went with its **Undo**, or why it was not placed (closed, no
+  such item, a place that is no longer there). It is never read through Update now, which is a paid run. A roadmap with
+  no trigger, or one that is off, has no such host, so the add is refused; an ask no host takes within 15 minutes says
+  "no host took it" (a host stopped, or of an earlier release).
+- **Not on the roadmap** (folded): each open item of the last read that no lane holds, with **Add to Now**, **Add to
+  Next** and **Add to Later**, at once. A new issue waits here for you unless the flow may add it to Later alone.
+- **Make a new item** (folded): a title (one line, up to 256 characters), an optional description (up to 8 KiB), the
+  repository where the project has several, the lane and where in it. **Preview** shows exactly what is written and
+  where; on **Confirm** the host that keeps the roadmap opens the issue with pi-dispatch's own identity on the forge
+  (on GitHub, with the GitHub App a token minted with Issues write for that repository, with a PAT or the gh CLI that token as it is; the jobs' token on GitLab and Forgejo),
+  recorded as yours, then places it as your move. Its line says **being made**, then the new issue's reference with
+  its **Undo**, which takes it off the lanes: the issue stays open on the forge, since nothing is deleted there. An
+  answer from the forge that does not say whether the issue was made (a timeout) is said as "not known whether it was
+  made", and it is never asked again: look on the forge. Not on Azure DevOps, which has no lab yet: make the work item
+  there and add it by its address.
+
+What you add or make is your move: in Now it counts for drive, and it is in the roadmap's log and audit file as yours.
+Your title and description are kept only until the host has made the issue (or the ask expired), and the page never
+shows them. While something is being added or made, the page draws the board again every few seconds, never while you
+type in its boxes.
 
 ### What holds an item, and what depends on what
 
@@ -240,7 +275,9 @@ in the facts below ([Where it is kept](#where-it-is-kept)), with when the roadma
   it moves items (Now included), pins and unpins them, and applies or keeps as is what waits (`dispatch_roadmap_move`,
   `dispatch_roadmap_pin`, `dispatch_roadmap_unpin`, `dispatch_roadmap_apply`, `dispatch_roadmap_dismiss`). A move
   can name where in the lane: a position from the top, or above or below another item, so "put #147 above #163"
-  works, and several items can move together. Any agent
+  works, and several items can move together. It adds an item as the Add box does ("add #1589 to Now on api",
+  `dispatch_roadmap_add`, at once), and proposes a new issue as a card you confirm, since it writes to the forge ("make
+  an issue on api for retrying exports on 429 and put it in Next", `dispatch_roadmap_make`). Any agent
   token can do the same. What an agent puts in Now counts for drive, and the tab marks it ("put here by an agent").
   It may also switch drive's real starts on (`dispatch_roadmap_drive_on`) under the same bar as you, or off. It reads
   references, never the flow's reasons or your goals, and it cannot change the settings, start an update or resume
@@ -334,4 +371,6 @@ outcome and the facts of the last read of the project's open items (with when th
 was closed in the last 14 days) are in Valkey under `roadmap:<project>`
 ([`INT-ROADMAP-STATE`](../specs/interfaces.md)). Every change is first written to
 `PI_LOGS_DIR/roadmaps/YYYY-MM.jsonl`; a change that cannot be written there does not apply. Back up that folder with
-the rest of the logs ([backup.md](backup.md)).
+the rest of the logs ([backup.md](backup.md)). What you ask of the host that keeps the roadmap (an add it reads, an
+issue it makes) is in `roadmap:<project>:asks` until 30 minutes after its last change; an issue made is in the audit
+file (`make`, then `made` with its reference), never its words.

@@ -2375,11 +2375,12 @@ ${FIT_JS}
     ev.preventDefault();
     var action = form.getAttribute("data-action") || "";
     if (!/^[a-z0-9-]{1,40}$/.test(action) || !slot) return;
-    // Issue #1294: a Move menu's button moves at once with an Undo, as a drop does (boardMove, below).
-    if (action === "roadmap-move" && typeof form.closest === "function" && form.closest("[data-board-menu]")) {
+    // Issue #1294: a Move menu's button moves at once with an Undo, as a drop does (boardMove, below); so do the board's
+    // Add box and each Not on the roadmap button. Making a new item writes on the forge, so it previews as any form.
+    if ((action === "roadmap-move" || action === "roadmap-add") && typeof form.closest === "function" && form.closest("[data-board-menu]")) {
       var moveBody;
       try { moveBody = bodyOf(form); } catch (e) { return; }
-      boardMove(moveBody, form);
+      boardMove(moveBody, form, action);
       return;
     }
     preview(form, action, submitText(form, ev), submitterOf(form, ev));
@@ -2469,6 +2470,36 @@ ${FIT_JS}
       try { boardHandle = window.piDispatchBoard({ root: root, move: boardMove }); } catch (e) { boardHandle = null; }
     }
     roadmapChartMount();
+    boardWatch();
+  }
+  // What was asked of the host that keeps the roadmap (an add it reads, a make it opens): while one waits
+  // ([data-roadmap-asks-pending]) the board is drawn again every few seconds, the asks' answers and the lanes with it, and
+  // never while a person is typing in the board's forms, whose words a redraw would take.
+  var boardWatching = false;
+  function boardTyping() {
+    var panel = document.getElementById("p-roadmap-lanes");
+    if (!panel) return false;
+    var at = document.activeElement;
+    // An open lane select is in use; an empty field with the focus (the Add box after an add) is not being typed in.
+    if (at && panel.contains(at) && (at.tagName === "SELECT" || (/^(?:INPUT|TEXTAREA)$/.test(at.tagName || "") && String(at.value || "") !== ""))) return true;
+    var fields = panel.querySelectorAll("input[name=item], input[name=title], textarea[name=body]");
+    for (var i = 0; i < fields.length; i++) if (String(fields[i].value || "") !== "") return true;
+    return false;
+  }
+  function boardWatch() {
+    if (boardWatching || typeof document.querySelector !== "function") return;
+    var asks = document.querySelector("[data-roadmap-asks-pending]");
+    var root = document.querySelector("[data-board-add]");
+    var project = root ? (root.closest("[data-panel]") || document).querySelector("[data-roadmap-board]") : null;
+    var id = project ? project.getAttribute("data-roadmap-board") : null;
+    if (!asks || !id) return;
+    boardWatching = true;
+    later(function () {
+      boardWatching = false;
+      if (boardBusy || boardTyping()) { boardWatch(); return; }
+      var inAdd = document.activeElement && typeof document.activeElement.matches === "function" && document.activeElement.matches("[data-board-add] input[name=item]");
+      boardRefresh(id, function () { if (inAdd) boardAddFocus(); boardWatch(); });
+    }, 5000);
   }
   // The board's panels drawn again from the server, then done(ok).
   function boardRefresh(project, done) {
@@ -2506,14 +2537,19 @@ ${FIT_JS}
       return;
     }
   }
+  // After an add, the focus on the Add box again, for the next item.
+  function boardAddFocus() {
+    var input = typeof document.querySelector === "function" ? document.querySelector("[data-board-add] input[name=item]") : null;
+    try { if (input) input.focus(); } catch (e) { /* the focus stays on the page */ }
+  }
   // A move past the Now limit: the slot's own preview, from the answer already in hand, over a hidden form of the move
   // so Preview again and the confirm go as any form's do (a confirm reloads the page).
-  function boardPreview(body, b) {
+  function boardPreview(body, b, action) {
     var host = document.getElementById("p-roadmap-lanes");
     if (!host || !host.querySelector("[data-roadmap-board]")) host = document.getElementById("p-roadmap-timeline");
     if (!host || typeof document.createElement !== "function") return;
     var form = document.createElement("form");
-    form.setAttribute("data-action", "roadmap-move");
+    form.setAttribute("data-action", action);
     form.hidden = true;
     for (var k in body) {
       if (!Object.prototype.hasOwnProperty.call(body, k)) continue;
@@ -2527,19 +2563,25 @@ ${FIT_JS}
       form.appendChild(input);
     }
     host.appendChild(form);
-    openSlot(form, "roadmap-move", "Move", null);
+    openSlot(form, action, action === "roadmap-add" ? "Add" : "Move", null);
     slotBody = body;
     answerBar(b);
     slotTicket = b.ticket;
     startCountdown();
   }
-  function boardMove(body, opener) {
+  function boardMove(body, opener, action) {
+    action = action === "roadmap-add" ? "roadmap-add" : "roadmap-move";
     if (boardBusy || typeof fetch !== "function" || !slot || !body || typeof body.project !== "string" || !BOARD_PROJECT_RE.test(body.project)) return;
     boardBusy = true;
     var root = document.querySelector("[data-roadmap-board]");
     if (root) root.setAttribute("aria-busy", "true");
-    var ref = opener && typeof body.ref === "string" ? body.ref : null;
+    // The focus goes back to a Move menu's button pressed; an add goes back to the Add box, for the next item.
+    var inMenu = opener && typeof opener.closest === "function" && opener.closest("details.rm-move");
+    var ref = inMenu && typeof body.ref === "string" ? body.ref : null;
     var label = opener ? submitText(opener, null) : "";
+    // A line the page drew beside the button (a made issue's Undo: the issue stays open on the forge) joins the sentence.
+    var noted = opener && typeof opener.closest === "function" ? opener.closest("[data-board-note]") : null;
+    var note = noted ? " " + String(noted.getAttribute("data-board-note") || "") : "";
     var end = function () {
       boardBusy = false;
       var r = document.querySelector("[data-roadmap-board]");
@@ -2556,22 +2598,23 @@ ${FIT_JS}
       var b = r.body || {};
       probe({ ok: "reload", ended: own(b, "ended") && isReason(b.ended) ? b.ended : null }, false);
     };
-    post("/api/act/roadmap-move/preview", body, true).then(function (r) {
+    post("/api/act/" + action + "/preview", body, true).then(function (r) {
       var b = r.body || {};
       if (r.status === 401) return away(r);
       if (!r.ok) return redraw(errorOf(r), null);
       if (b.unchanged === true) return redraw(Array.isArray(b.summary) && typeof b.summary[0] === "string" ? b.summary[0] : "Nothing was moved.", null);
       if (typeof b.ticket !== "string") return redraw("The console answered with no preview; nothing was moved.", null);
-      if (b.overNow === true) return boardRefresh(body.project, function () { end(); boardPreview(body, b); });
-      return post("/api/act/roadmap-move/confirm", { ticket: b.ticket }, true).then(function (c) {
+      if (b.overNow === true) return boardRefresh(body.project, function () { end(); boardPreview(body, b, action); });
+      return post("/api/act/" + action + "/confirm", { ticket: b.ticket }, true).then(function (c) {
         var cb = c.body || {};
         if (c.status === 401) return away(c);
         if (!c.ok) return redraw(errorOf(c), null);
         boardRefresh(body.project, function (ok) {
           end();
-          var said = boardSentence(cb.change, body);
+          var said = boardSentence(cb.change, body) + note;
           boardSay(ok ? said : said + " The board could not be drawn again: reload the page to see it as it stands.", cb.change ? cb.change.inverse : null);
           if (ref) boardRefocus(ref, label);
+          else if (action === "roadmap-add") boardAddFocus();
         });
       }, function () { redraw(CONFIRM_NO_ANSWER, null); });
     }, function () { redraw("The console could not be reached, so nothing was moved.", null); }).catch(function () { end(); });
@@ -3561,6 +3604,9 @@ ${FIT_JS}
     // made now, before the first one speaks; and the board's drag (SortableJS, /static/board.js) is loaded for the
     // lanes, not on a phone, where the Move menu is the way. A board whose script does not load keeps its menus.
     if (page === "project-roadmap" && slot && typeof document.querySelector === "function" && (document.querySelector("[data-roadmap-board]") || document.querySelector("[data-board-menu]") || document.querySelector("[data-roadmap-move]"))) boardLine();
+    // What was asked of the host that keeps the roadmap and still waits: the board is drawn again until it settles, on a
+    // phone too, where no board script loads.
+    if (page === "project-roadmap" && slot) boardWatch();
     if (page === "project-roadmap" && slot && !narrow && typeof document.querySelector === "function" && document.querySelector("[data-roadmap-board]")) {
       var boardJs = document.createElement("script"); boardJs.src = "/static/board.js";
       boardJs.onload = function () { if (!boardHandle) boardMount(); };

@@ -93,3 +93,65 @@ export function forgejoRoadmapDoneReader({ request }) {
 		return { items, cut: issues.length >= per || (pulls.length >= per && pulls.every((pr) => Date.parse(pr?.closed_at ?? "") >= since)) };
 	};
 }
+
+/**
+ * ONE ITEM (issue #1294): `/repos/{owner}/{repo}/issues/{index}`, which answers an issue or a pull request (one with
+ * `pull_request` set), read alone; a pull request's draft and branch from `/pulls/{index}`, an issue's dependencies both
+ * ways as the list reads them (and `/blocks` alone where the repository switched them off). Nothing of its text is kept.
+ * Open is `state` `open`; a 404 is `{ missing: true }`. Measured on Forgejo 14.0.5, 2026-12-08 (`INT-ROADMAP-ITEMS`).
+ */
+export function forgejoRoadmapItemReader({ request }) {
+	return async function readOne(repo, { number }) {
+		const n = Number(number);
+		let issue;
+		try {
+			issue = await request("GET", `${repoPath(repo)}/issues/${n}`);
+		} catch (error) {
+			if (error?.status === 404) return { missing: true };
+			throw error;
+		}
+		if (issue === null || typeof issue !== "object") throw Object.assign(new Error("forgejo answered no item"), { status: null });
+		if (issue.state !== "open") return { closed: true };
+		if (issue.pull_request) {
+			const pr = await request("GET", `${repoPath(repo)}/pulls/${n}`);
+			return { item: { kind: "pr", number: issue.number, updatedAt: pr?.updated_at ?? issue.updated_at, draft: pr?.draft === true, closes: closesOfBranch(pr?.head?.ref) } };
+		}
+		let dependenciesOff = false;
+		try {
+			dependenciesOff = (await request("GET", repoPath(repo)))?.internal_tracker?.enable_issue_dependencies === false;
+		} catch {
+			dependenciesOff = false;
+		}
+		let blockedBy = [];
+		let blocks = [];
+		try {
+			const [by, them] = await Promise.all([dependenciesOff ? [] : request("GET", `${repoPath(repo)}/issues/${n}/dependencies?limit=${PAGE}`), request("GET", `${repoPath(repo)}/issues/${n}/blocks?limit=${PAGE}`)]);
+			if (Array.isArray(by) && Array.isArray(them)) {
+				blockedBy = by.map(linkOf);
+				blocks = them.map(linkOf);
+			}
+		} catch {
+			// Its links unread: the item still is.
+		}
+		return { item: { kind: "issue", number: issue.number, updatedAt: issue.updated_at, draft: false, blockedBy, blocks } };
+	};
+}
+
+/**
+ * MAKE ONE (issue #1294): `POST /repos/{owner}/{repo}/issues` with the person's `title` and `body`, with the jobs' own
+ * token. Answers `{ number }`; a refusal throws with Forgejo's HTTP `status`, and a timeout or a body that is no answer
+ * throws with none (roadmap-asks.mjs never asks again). Measured on Forgejo 14.0.5, 2026-12-08: a 201 whose body's
+ * `number` is the new issue's.
+ */
+export function forgejoRoadmapMaker({ request }) {
+	return async function make(repo, { title, body = null }) {
+		let path;
+		try {
+			path = repoPath(repo);
+		} catch {
+			throw Object.assign(new Error("not an owner/name repository"), { notSent: true });
+		}
+		const got = await request("POST", `${path}/issues`, { title, ...(typeof body === "string" && body !== "" && { body }) });
+		return { number: got?.number };
+	};
+}

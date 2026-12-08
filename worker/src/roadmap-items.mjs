@@ -163,6 +163,38 @@ function itemOf(kind, repo, raw) {
 	};
 }
 
+/** A reference as `{ kind, path, pull, number }` (`pull` for a `!`, a GitLab merge request or an Azure pull request), or null. */
+export function refParts(ref) {
+	const m = /^([a-z]+):(.+)([#!])([1-9][0-9]{0,9})$/.exec(typeof ref === "string" ? ref : "");
+	return m && ROADMAP_FORGES.includes(m[1]) ? { kind: m[1], path: m[2], pull: m[3] === "!", number: Number(m[4]) } : null;
+}
+
+/**
+ * ONE ITEM, READ ALONE (issue #1294: an item a person adds by its reference that the last read does not hold, or one just
+ * made). `readerFor(kind)` answers that forge's item reader, `async (repo, { number, pull }) => { item } | { closed: true } |
+ * { missing: true }` (`item` in a list reader's shape, open), or null where this host cannot read that forge; a read that
+ * fails throws, with its HTTP `status` where it had one. Answers `{ item }` (kept as `readRoadmapItems` keeps an item, its
+ * reference the member's own spelling), `{ closed: true }`, `{ missing: true }` (no such item of that member, or a
+ * reference that is not one of its items) or `{ noReader: true }`. Facts only: a reader asks for no title and no text.
+ */
+export async function readRoadmapItem({ member, ref, readerFor }) {
+	const m = memberRepo(member);
+	const parts = refParts(ref);
+	if (m === null || parts === null || parts.kind !== m.kind) return { missing: true };
+	let reader = null;
+	try {
+		reader = typeof readerFor === "function" ? readerFor(m.kind) : null;
+	} catch {
+		reader = null;
+	}
+	if (typeof reader !== "function") return { noReader: true };
+	const got = await reader(m.repo, { number: parts.number, pull: parts.pull });
+	if (got?.closed === true) return { closed: true };
+	const item = got?.item ? itemOf(m.kind, m.repo, got.item) : null;
+	if (item === null || item.ref !== ref) return { missing: true };
+	return { item: { ...item, title: null, author: null } };
+}
+
 /** A time a reader answers (ISO text or epoch ms) as epoch ms, or null. */
 function msOf(value) {
 	const at = typeof value === "string" ? Date.parse(value) : Number(value);

@@ -1,0 +1,109 @@
+{
+ "forge": "GitLab CE 19.6.2 (Free)",
+ "measured": "2026-12-08",
+ "repository": "root/web",
+ "maker": "pibot, with its api-scope token",
+ "note": "Issue #1294: the create call and the single-item reads as the real request factory sent them and the lab answered, each answer trimmed to the fields the readers read (and the title, which no reader keeps).",
+ "calls": [
+  {
+   "method": "POST",
+   "path": "/projects/root%2Fweb/issues",
+   "sent": {
+    "title": "Scratch item",
+    "description": "Made by the roadmap's add lab (#1294)."
+   },
+   "status": 201,
+   "body": {
+    "iid": 7,
+    "state": "opened",
+    "issue_type": "issue",
+    "updated_at": "2026-12-08T11:21:09.144Z",
+    "title": "Scratch item"
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/projects/root%2Fweb/issues/7",
+   "status": 200,
+   "body": {
+    "iid": 7,
+    "state": "opened",
+    "issue_type": "issue",
+    "updated_at": "2026-12-08T11:21:09.144Z",
+    "title": "Scratch item"
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/projects/root%2Fweb/issues/7/links",
+   "status": 200,
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/projects/root%2Fweb/issues/1",
+   "status": 200,
+   "body": {
+    "iid": 1,
+    "state": "opened",
+    "issue_type": "issue",
+    "updated_at": "2026-12-08T08:02:30.855Z",
+    "title": "Retry exports on 429"
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/projects/root%2Fweb/issues/1/links",
+   "status": 200,
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/projects/root%2Fweb/issues/3",
+   "status": 200,
+   "body": {
+    "iid": 3,
+    "state": "closed",
+    "issue_type": "issue",
+    "updated_at": "2026-12-08T08:02:36.788Z",
+    "title": "Export to CSV"
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/projects/root%2Fweb/merge_requests/1",
+   "status": 200,
+   "body": {
+    "iid": 1,
+    "state": "opened",
+    "draft": true,
+    "work_in_progress": true,
+    "source_branch": "pi/issue-5",
+    "updated_at": "2026-12-08T08:02:33.892Z",
+    "title": "Draft: Export progress bar"
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/projects/root%2Fweb/merge_requests/2",
+   "status": 200,
+   "body": {
+    "iid": 2,
+    "state": "merged",
+    "draft": false,
+    "work_in_progress": false,
+    "source_branch": "pi/issue-3",
+    "updated_at": "2026-12-08T08:02:35.886Z",
+    "title": "Export to CSV"
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/projects/root%2Fweb/issues/999",
+   "status": 404,
+   "body": {
+    "message": "404 Not found"
+   }
+  }
+ ]
+}

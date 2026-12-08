@@ -4530,6 +4530,18 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
+- **AMENDED 2026-12-08 (#1294, the add half, the owner's decisions), a person's adds on the board apply at once, and a
+  new forge item does not.** The bullet below covers a person's moves and adds on the Roadmap tab's board: the Add box
+  (`roadmap-add`, an item named by its reference or its forge address) and each Not on the roadmap button (a
+  `roadmap-move` of an item no lane holds) apply at once as a drop does, with the same preview and confirm made by the
+  page, the board drawn again in place, one line with its Undo, and the slot first only past the Now limit (`overNow`).
+  An add of an item the last read does not hold is kept as an ask of the host that keeps the roadmap
+  (`INT-ROADMAP-STATE`), which reads it and places it; its Undo is offered on its line once it is placed. Making a new
+  item (`roadmap-make`) writes an issue on the forge, so it previews and confirms in the slot as every action does, the
+  preview saying exactly what is written (the title, the description as it is written) and where (the repository, the
+  lane and the place), and its policy is `confirm`: an agent token is refused, and the fleet chat proposes it as a card
+  the person confirms. The worker's own forge identity opens the issue, recorded as the person's.
+
 - **AMENDED 2026-12-08 (#1294, the owner's decision of 2026-12-07), a person's roadmap moves on the board apply at
   once.** A person's `roadmap-move` made on the Roadmap tab's board (a drop of a dragged item, a drag of a Gantt row
   within its lane, or a button of an item's Move menu) is previewed and confirmed by the page's own script in one go,
@@ -11247,6 +11259,16 @@ says so in its own words.
 
 ## REQ-FLEET-CHAT
 
+- **Adding and making a roadmap item (LANDED 2026-12-08, #1294, the add half)**: `dispatch_roadmap_add` takes a project,
+  an item as a person names it (`#1589`, `repo#1589`, `owner/repo#1589`, `github:owner/repo#1589` or its forge address),
+  a repository where `#1589` could be several repositories' item, a lane and an optional place ("add #1589 to Now on
+  api"); it applies at once (`unattended`), judged as a person's add, and an item the last read does not hold is read by
+  the host that keeps the roadmap, then placed. `dispatch_roadmap_make` takes a project, a repository (needed where the
+  project has several), a title, an optional description and a lane with an optional position ("make an issue on api
+  for retrying exports on 429 and put it in Next"); it writes to the forge, so it is always a proposal the person
+  confirms (#1294: "a proposal the person confirms, since it writes to the forge"), policy `confirm`, and the worker's
+  own forge identity opens the issue, never the chat, which holds no forge token. Not on Azure DevOps, which has no lab
+  yet.
 - **A roadmap move's place (LANDED 2026-12-08, #1294)**: `dispatch_roadmap_move` takes `ref`, or `refs` (up to 20,
   moved together in that order), a lane, and at most one of `position` (from 1), `above` or `below` another item of
   that lane, so "put #147 above #163" is `ref` `github:acme/api#147` with `above` `github:acme/api#163`; with none of
@@ -11304,7 +11326,10 @@ says so in its own words.
 - **What it never does**: confirm a write that needs a person's confirm; read or write a secret's value or a resolver,
   or read a provider key; answer a parked question or a resident's question in a person's name; raise a cap or the
   envelope; comment, push or merge on a forge (`CONST-MERGE-NEVER-AUTOMATIC`); hold a console token, a forge token or a
-  key that jobs use inside its container.
+  key that jobs use inside its container. AMENDED 2026-12-08 (#1294): it never writes on a forge but for one proposal,
+  a new roadmap item (`dispatch_roadmap_make`), made only after the person confirms its card ("a proposal the person
+  confirms, since it writes to the forge", #1294's own words) and opened by the worker that keeps the roadmap with the
+  worker's own forge identity; it never comments, pushes, merges or opens anything else.
 - **Acceptance (the runner's side)**: a fleet chat turn's model calls are counted and priced by the runner's meter, and
   a cap or an unlisted model stops one before its provider sees it; its console tools are asked only by a record signed
   with the segment's key and answered only by a frame signed with it; pi's write, edit and shell tools are never offered
@@ -11363,8 +11388,9 @@ since every value in it is the console's and the person's.
   under the Gantt, short references, the board across the page's width and an item's Move folded. LANDED (moving on the
   board, AMENDED 2026-12-08, issue #1294, the move half): an item dragged to another lane or to a place in its own, several
   together, the same from a keyboard or a phone through each item's Move menu, a Gantt row dragged within its lane, each
-  applied at once with an Undo; and the fleet chat's move to a place. Adding an item and making a new one are #1294's
-  next part.
+  applied at once with an Undo; and the fleet chat's move to a place. LANDED (adding and making on the board, AMENDED
+  2026-12-08, issue #1294, the add half): the Add box, Not on the roadmap, a new issue made from the board, each with
+  its Undo, and the fleet chat's add and make.
   LANDED (drive's real starts, AMENDED 2026-12-07, with `CONST-TRIGGER-AUTHOR-GATE`'s roadmap drive exception): a
   person switches them on once the shadow record meets its bar, and drive starts the drive trigger's job for the item
   it would start, every check held again before each start. The rest
@@ -11509,6 +11535,31 @@ since every value in it is the console's and the person's.
   is the board's. A viewer, and an operator on a console that takes no changes, get no drag, no Move menu and no board
   script. The fleet chat's `dispatch_roadmap_move` takes the same place and several items ("put #147 above #163").
   Nothing stored changes shape: a several-item move's log row adds `changes`, as an update's row has.
+- **Acceptance (adding and making on the board, AMENDED 2026-12-08, issue #1294, the add half)**: under the lanes an
+  operator on a console that takes changes finds an Add box: an item named `#1589`, `repo#1589`, `owner/repo#1589`,
+  `github:owner/repo#1589` or by its forge address (GitHub's issues and pull, GitLab's issues, work items and merge
+  requests, Forgejo's issues and pulls, Azure DevOps' work items and pull requests), matched by its path against the
+  project's members, the repository asked for where `#1589` could be several repositories' item, a lane and where in
+  it. `roadmap-add` (policy `unattended`) places an item the last read holds at once, as a person's move (its log row
+  says `ask: "add"`), with its Undo taking it off the lanes again (or back where it was); an item the last read does
+  not hold (opened since, or past a cut read) is never read through Update now, a paid run: it is kept as an ask of the
+  host that serves the project's roadmap trigger, refused where none does (no cron trigger, or the roadmap off). Not
+  on the roadmap folds the last read's open items that no lane holds, each with Add to Now, Next and Later, applied at
+  once as a drop. Make a new item folds a form, `roadmap-make` (policy `confirm`): a repository (a member; needed where
+  the project has several), a title of 1 to 256 characters on one line, an optional description of at most 8 KiB, a
+  lane and a place; its preview says exactly what is written and where, and it is refused on Azure DevOps (no lab yet),
+  where no host keeps the roadmap, and for a repository that is not a member. The host takes each ask on its roadmap
+  tick, claimed in one compare and set so no two hosts or ticks act on one; for a make it writes its audit row, opens
+  the issue once with its own forge identity, and records the new reference (in the ask and the audit file) before it
+  places it; an answer that does not say the issue was refused is "not known whether it was made" and never asked
+  again. It reads the one item (open, its kind and links, no text), keeps its facts beside the last read's, and places
+  it as the person's move (counting for drive in Now, audited as theirs); a closed or missing item, a member gone or a
+  place no longer there is not placed, and the line says why. An ask no host takes within 15 minutes is "no host took
+  it". The page shows each ask (being added, being made on a repository) and draws the board again every few seconds
+  until it settles, never over a person's typing; then its answer, and for a placed one an Undo that takes it off the
+  lanes, whose line says a made issue stays open on the forge. A make's title and description are kept only in its ask,
+  until it is settled or expired, and never drawn. A viewer, and an operator on a console that takes no changes, see
+  none of it. The fleet chat adds (`dispatch_roadmap_add`, at once) and proposes a make (`dispatch_roadmap_make`, a card).
 - **Constitution**: `CONST-ISSUE-TEXT-IS-DATA` UNCHANGED, checked: the host hands the flow references and links, the
   flow reads issue text with its own token as data, and nothing the flow writes is shown as a fact beyond its own
   bounded one-line reasons. `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked: every refusal of a roadmap job is at
@@ -11519,6 +11570,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-08 (#1294, adding and making on the board) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED** (a NEW bullet): the board's moves and adds apply at once (the Add box, Not on the roadmap's buttons, an ask's Undo), the owner's decision; making a forge item previews and confirms in the slot, policy `confirm`, the worker's own forge identity opening it as the person's. **`REQ-ROADMAPS` AMENDED**: Status and NEW "Acceptance (adding and making on the board)": the Add box and how it names an item, `roadmap-add` at once or as an ask of the serving host (never Update now), Not on the roadmap, `roadmap-make` and its refusals, the host's claim, the make made once and its reference recorded before it is placed, "not known whether it was made", the one item read and placed as the person's move, "no host took it", the asks on the page until they settle, the Undo and the person's words kept only until an ask settles. **`REQ-FLEET-CHAT` AMENDED**: NEW bullet, `dispatch_roadmap_add` and `dispatch_roadmap_make`, and "What it never does" amended for the one forge write it may propose, a new roadmap item after the person's confirm (#1294's own words). **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (every add and make goes through the CSRF guard, the person header, the single-use ticket and the audit; viewers and a read-only console draw no Add box, no ask and no form; a make's words are never drawn). |
 | 2026-12-08 (#1294, moving on the board) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED** (Statement and a NEW bullet), the owner's decision of 2026-12-07: a person's roadmap move on the Roadmap tab's board (a drop, a Gantt row's drag within its lane, a Move menu's button) is previewed and confirmed by the page without the slot and applies at once, with a one-click Undo inline that applies its inverse the same way; a move past the Now limit (`overNow`) still shows its preview first; every other action, and every other Undo, unchanged. **`REQ-ROADMAPS` AMENDED**: Status and NEW "Acceptance (moving on the board)": SortableJS 1.15.7 vendored as `/static/board.js`, the Move menu, `roadmap-move`'s `refs`, `position`, `above`, `below` and `places` and `lane: null`, the board drawn again in place with a live region, the Undo by place, the Gantt's reorder within a lane; "Acceptance (the Roadmap tab)" says the exception. **`REQ-FLEET-CHAT` AMENDED**: NEW bullet, `dispatch_roadmap_move`'s place and several items. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (every move still goes through the CSRF guard, the person header, the single-use ticket and the audit; a viewer and a read-only console get no control and no board script); the add half of #1294 (an Add box, the items no lane holds, a new forge issue) is not in this change. |
 | 2026-12-08 (#1289, #1291, the tab's look) | **`REQ-ROADMAPS` AMENDED**: Status and NEW "Acceptance (the tab's look)": each mark in the cards' tone with its glyph and words on the lanes, the Gantt, a project's Overview and the fleet's timeline (blocked attention, an open pull request and closed on the forge ok, a pin idle), done bars solid in the ok tone and a legend under the Gantt, short references by one server rule (whole in titles, forms and tables), the board across the page's width with the cards under it, references that wrap, and Move folded per item. "Acceptance (what waits for a person and what was done)" CORRECTED where it said a done bar is muted; "Acceptance (the timeline)" AMENDED: its seed carries each reference's short label. Console only. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (a viewer still reads references, lanes, pins and facts; the labels are references; no style attribute or injected style, the legend is server-drawn classes). |
 | 2026-12-08 (#1254, residents and jobs count) | **`REQ-ROADMAPS` AMENDED**: Status and NEW "Acceptance (residents and jobs count)": the owner's decisions of 8 Dec (on PR #1280): a job's and a resident's item in Now counts for drive, they drop (with a one-line reason) and restore, pin and unpin, and switch drive's real starts on at its bar or off; `roadmap-drive-on` is any operator's or agent's at the bar. "Acceptance (edits by jobs and residents)" CORRECTED where it said a dropped item stays dropped and drive starts only a person's. |

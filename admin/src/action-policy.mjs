@@ -83,6 +83,10 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // Issue #1254 (the owner's decision, 8 Dec): an operator's agent edits a roadmap as a person does, Now included, and
   // what it puts in Now counts for drive. The goals, the mode, Update now and drive's switch stay a person's.
   "roadmap-move": rule("unattended", "An operator's agent may move a roadmap's items, Now included, as a person does.", "dispatch_roadmap_move"),
+  // Issue #1294: adding an existing item is a move onto the roadmap, an agent's as a person's; making one writes an issue
+  // on the forge, so it is a proposal the person confirms.
+  "roadmap-add": rule("unattended", "An operator's agent may add an existing item to a roadmap as a person does.", "dispatch_roadmap_add"),
+  "roadmap-make": rule("confirm", "Making an item writes a new issue on the forge, so the person confirms it.", "dispatch_roadmap_make"),
   "roadmap-pin": rule("unattended", "An operator's agent may pin an item as a person does.", "dispatch_roadmap_pin"),
   "roadmap-unpin": rule("unattended", "An operator's agent may take a pin off as a person does.", "dispatch_roadmap_unpin"),
   "roadmap-apply": rule("unattended", "An operator's agent may apply a roadmap proposal or request as a person does.", "dispatch_roadmap_apply"),
