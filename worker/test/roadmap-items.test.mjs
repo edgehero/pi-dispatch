@@ -157,7 +157,7 @@ test("each reader asks for open items only, with the filters and fields that mak
   assert.deepEqual(gl, [`/projects/${encodeURIComponent("acme/web")}/issues?state=opened&order_by=updated_at&sort=desc&per_page=100&page=1`, `/projects/${encodeURIComponent("acme/web")}/merge_requests?state=opened&order_by=updated_at&sort=desc&per_page=100&page=1`]);
   const fj = [];
   await forgejoRoadmapReader({ request: async (m, path) => (fj.push(path), []) })("acme/web", { limit: 5 });
-  assert.deepEqual(fj, ["/repos/acme/web/issues?state=open&type=issues&limit=50&page=1", "/repos/acme/web/pulls?state=open&limit=50&page=1"]);
+  assert.deepEqual(fj, ["/repos/acme/web/issues?state=open&type=issues&limit=50&page=1", "/repos/acme/web/pulls?state=open&limit=50&page=1", "/repos/acme/web"], "and the repository's own setting, whether its dependencies are on (#1274)");
   const az = [];
   await azureRoadmapReader({ request: async (m, path, body) => (az.push([path, body?.query ?? null]), path.includes("wiql") ? { workItems: [{ id: 1 }] } : { value: [] }) })("proj/web", { limit: 5 });
   assert.equal(az[0][0], "/proj/_apis/wit/wiql?$top=6&api-version=7.1");
@@ -222,4 +222,37 @@ test("a pull request of pi-dispatch's own closes the issue its branch names, on 
   };
   const got = await readRoadmapItems({ members: ["gitlab:acme/web"], readerFor: () => gitlabRoadmapReader({ request , now }) });
   assert.deepEqual(got.items.filter((i) => i.kind === "pr").map((i) => [i.ref, i.closes]), [["gitlab:acme/web!3", ["gitlab:acme/web#12"]], ["gitlab:acme/web!4", []]]);
+});
+
+// Issue #1274: what the labs measured on live forges (Forgejo 14.0.5, GitLab CE 19.6.2), each answer as it came.
+test("Forgejo: a repository whose dependencies are switched off reads its blocks alone and is not cut; one whose dependency read fails still is", async () => {
+  const issues = [{ number: 1, title: "Document exports", updated_at: "2026-12-08T07:47:40Z", user: { login: "human" }, repository: { full_name: "human/docs" } }];
+  const asked = [];
+  const answer = (setting) => async (m, path) => {
+    asked.push(path);
+    if (path === "/repos/human/docs") { if (setting === "throws") throw Object.assign(new Error("forgejo GET returned 500"), { status: 500 }); return { full_name: "human/docs", internal_tracker: { enable_time_tracker: false, allow_only_contributors_to_track_time: true, enable_issue_dependencies: setting } }; }
+    if (path.startsWith("/repos/human/docs/issues?") && path.endsWith("page=1")) return issues;
+    // As 14.0.5 answers with dependencies off: 404 to the dependencies, a list to the blocks.
+    if (path.includes("/dependencies")) throw Object.assign(new Error("forgejo GET returned 404"), { status: 404 });
+    if (path.includes("/blocks")) return [{ number: 4, repository: { full_name: "human/web" } }];
+    return [];
+  };
+  const off = await forgejoRoadmapReader({ request: answer(false) })("human/docs", { limit: 10 });
+  assert.equal(off.cut, false, "dependencies off: nothing it could read is missing");
+  assert.deepEqual([off.items[0].blockedBy, off.items[0].blocks], [[], [{ path: "human/web", number: 4 }]], "what it blocks is still read");
+  assert.ok(!asked.some((p) => p.includes("/dependencies")), "the dependencies are not asked for");
+  const on = await forgejoRoadmapReader({ request: answer(true) })("human/docs", { limit: 10 });
+  assert.equal(on.cut, true, "dependencies on and their read failing: cut, as before");
+  const unknown = await forgejoRoadmapReader({ request: answer("throws") })("human/docs", { limit: 10 });
+  assert.equal(unknown.cut, true, "a repository read that fails changes nothing");
+});
+
+test("GitLab: a task (an issue's child item) is listed among the issues and read as an item of its own, with no parent (measured on 19.6.2)", async () => {
+  const listed = [
+    { iid: 6, issue_type: "task", title: "Write the rate limit doc", updated_at: "2026-12-08T08:02:40Z", author: { username: "root" } },
+    { iid: 5, issue_type: "issue", title: "Export progress bar", updated_at: "2026-12-08T08:02:31Z", author: { username: "root" } },
+  ];
+  const got = await gitlabRoadmapReader({ request: async (m, path) => (path.includes("/issues?state=opened") ? listed : []) })("root/web", { limit: 10 });
+  assert.deepEqual(got.items.filter((i) => i.kind === "issue").map((i) => i.number), [6, 5]);
+  assert.equal(got.items[0].parent ?? null, null, "GitLab's REST answer names no parent, so none is read");
 });

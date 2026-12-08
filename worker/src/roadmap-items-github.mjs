@@ -4,8 +4,8 @@
  * with the issues each closes; so a page of fifty issues is one call, not a call per issue and per link.
  *
  * The fields are GitHub's GraphQL schema as documented (`Issue.subIssues`, `Issue.parent`, `Issue.blockedBy`,
- * `Issue.blocking`, `PullRequest.closingIssuesReferences`), faked in the tests and not yet measured against a live
- * GitHub; a lab is a follow-up. A query GitHub answers with `errors` and no data is an unread repository, never an empty
+ * `Issue.blocking`, `PullRequest.closingIssuesReferences`), measured against github.com on
+ * 2026-12-08 with no `GraphQL-Features` header (#1274). A query GitHub answers with `errors` and no data is an unread repository, never an empty
  * one. Reads only.
  */
 import { ROADMAP_DONE_MAX, ROADMAP_LINKS_MAX } from "./roadmap-items.mjs";

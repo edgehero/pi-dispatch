@@ -6,8 +6,8 @@
  * (as the merge gate's Forgejo reads learnt on 14.0.5). It has no list-wide dependency read, so the dependencies of at
  * most `ROADMAP_LINK_READS_MAX` issues are read, the first listed; past them the read says cut.
  *
- * Fields as Forgejo's API documents them, faked in the tests and not yet measured against a live Forgejo for these
- * routes (a lab is a follow-up). Reads only.
+ * Fields as Forgejo's API documents them, measured against Forgejo 14.0.5 (#1274, the recorded answers are tests in
+ * roadmap-items.test.mjs). Reads only.
  */
 import { closesOfBranch, ROADMAP_DONE_MAX, ROADMAP_LINK_READS_MAX, readLinks } from "./roadmap-items.mjs";
 
@@ -45,11 +45,20 @@ export function forgejoRoadmapReader({ request, linkReads = ROADMAP_LINK_READS_M
 	return async function read(repo, { limit }) {
 		const issues = await pages(request, `${repoPath(repo)}/issues?state=open&type=issues`, limit);
 		const pulls = await pages(request, `${repoPath(repo)}/pulls?state=open`, Math.max(0, limit - issues.list.length));
-		// Each issue's dependencies both ways; one read that fails (dependencies switched off answers 404) or answers no
-		// list leaves that issue's links unread and the read cut, never the repository's items.
+		// A repository whose dependencies are switched off answers 404 to `/dependencies` for every issue, which would
+		// leave every read of it cut (measured on 14.0.5, #1274), while `/blocks` still answers. Its own setting says so,
+		// readable with the read token: there only `/blocks` is read. A repository read that fails changes nothing.
+		let dependenciesOff = false;
+		try {
+			dependenciesOff = (await request("GET", repoPath(repo)))?.internal_tracker?.enable_issue_dependencies === false;
+		} catch {
+			dependenciesOff = false;
+		}
+		// Each issue's dependencies both ways; one read that fails or answers no list leaves that issue's links unread and
+		// the read cut, never the repository's items.
 		const read = await readLinks(issues.list, async (issue) => {
 			const n = Number(issue?.number);
-			const [by, blocks] = await Promise.all([request("GET", `${repoPath(repo)}/issues/${n}/dependencies?limit=${PAGE}`), request("GET", `${repoPath(repo)}/issues/${n}/blocks?limit=${PAGE}`)]);
+			const [by, blocks] = await Promise.all([dependenciesOff ? [] : request("GET", `${repoPath(repo)}/issues/${n}/dependencies?limit=${PAGE}`), request("GET", `${repoPath(repo)}/issues/${n}/blocks?limit=${PAGE}`)]);
 			if (!Array.isArray(by) || !Array.isArray(blocks)) return null;
 			return { blockedBy: by.map(linkOf), blocks: blocks.map(linkOf) };
 		}, { max: linkReads });

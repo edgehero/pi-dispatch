@@ -5,8 +5,9 @@
  * issue is no dependency and is not kept). GitLab has no list-wide link read, so the links of at most
  * `ROADMAP_LINK_READS_MAX` issues are read, the newest; an issue past them has its links unread, and the read says cut.
  *
- * Fields as GitLab's REST API documents them, faked in the tests and not yet measured against a live GitLab (a lab is
- * a follow-up). Reads only.
+ * Fields as GitLab's REST API documents them, measured against GitLab CE 19.6.2 Free (#1274), where blocking links
+ * cannot be made. A task (an issue's child item) is listed among the issues and read as an item of its own; the REST
+ * answer names no parent, so its parent is not read. Reads only.
  */
 import { closesOfBranch, ROADMAP_DONE_MAX, ROADMAP_LINK_READS_MAX, readLinks } from "./roadmap-items.mjs";
 
