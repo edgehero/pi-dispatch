@@ -1164,8 +1164,15 @@ async function getRunPath(ctx) {
 /** One GET route per screen, from the pages' own table, so a screen cannot exist without its auth. */
 function pageRoutes(PAGES) {
   // Issue #1259: a page whose path carries its subject is matched by its pattern (`lookupRoute`), after every fixed path.
-  const patterns = new Map(PAGE_PATTERNS);
-  return Object.entries(PAGES).map(([name, spec]) => ({ method: "GET", path: spec.path, ...(patterns.has(name) && { pattern: patterns.get(name) }), auth: spec.auth, write: false, page: name, handler: pageHandler(name) }));
+  // A page may answer on more than one pattern: a project's Overview also at `/projects/:id/overview` (issue #1285),
+  // each its own route, the page's first pattern first.
+  const patterns = new Map();
+  for (const [name, re] of PAGE_PATTERNS) patterns.set(name, [...(patterns.get(name) ?? []), re]);
+  return Object.entries(PAGES).flatMap(([name, spec]) => {
+    const route = (pattern) => ({ method: "GET", path: spec.path, ...(pattern && { pattern }), auth: spec.auth, write: false, page: name, handler: pageHandler(name) });
+    const own = patterns.get(name) ?? [];
+    return own.length === 0 ? [route(null)] : own.map((re) => route(re));
+  });
 }
 
 /** Issue #1259: one GET route per address a page answered on before the console moved into its sections. */

@@ -27,7 +27,7 @@ import * as nodeFs from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { roleEntriesFor } from "@edgehero/pi-dispatch/model-roles";
-import { parseProjects } from "@edgehero/pi-dispatch/projects";
+import { RESERVED_PROJECT_IDS, parseProjects } from "@edgehero/pi-dispatch/projects";
 import { parseScopedLimits } from "@edgehero/pi-dispatch/scoped-limits";
 import { STARTER_NAME_RE, builtinStarters, readStarterFolder, resolveStarter, starterFromFiles, startersDirOf } from "@edgehero/pi-dispatch/starter-format";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
@@ -242,6 +242,8 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
         // not applied: the expected case
       }
       const projectId = paths.projectsFile ? (sharedProject?.id ?? doc.name) : null;
+      // Issue #1285: a starter's project takes its name, so a starter named as one of the console's own pages is refused here.
+      if (projectId && !sharedProject && Object.hasOwn(RESERVED_PROJECT_IDS, projectId)) return refuse(`${doc.label} would make a project named ${projectId}, which is ${RESERVED_PROJECT_IDS[projectId]}: apply it to a repository or folder of a project that is there already, or rename the starter.`, 409);
       if (projectId && !sharedProject && projects.some((p) => p.id === projectId)) return refuse(`A project is named ${projectId} already, with other members: rename it, or apply ${doc.label} to its repository or folder.`, 409);
       const entries = roleEntriesFor(raw.modelRoles, projectId);
       const roleModels = Object.fromEntries(["strong", "cheap", "explorer"].map((r) => [r, roleModelOf(entries[r])]).filter(([, m]) => typeof m === "string"));

@@ -6,6 +6,7 @@ import { gzipSync } from "node:zlib";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { createStarterActions, roleModelOf, starterEntryDigestOf, starterProposalRefusal } from "../src/starter-apply.mjs";
 import { parseStarterSource, starterFilesFromTar } from "../src/starter-sources.mjs";
+import { planProjectsWrite } from "../src/read-model.mjs";
 
 const DIGEST = `ghcr.io/edgehero/pi-job@sha256:${"e".repeat(64)}`;
 const ROLES = { default: { strong: { model: "anthropic/claude-sonnet-5-5" }, cheap: { candidates: ["openrouter/qwen/qwen3-coder", "ollama/qwen3:8b"] } } };
@@ -233,3 +234,24 @@ function tarOf(entries) {
   blocks.push(Buffer.alloc(1024));
   return Buffer.concat(blocks);
 }
+
+test("a starter named as one of the console's own pages makes no project of that name, and no project write adds one (#1285)", async () => {
+  for (const name of ["timeline", "lists"]) {
+    const d = deployment();
+    const src = join(d.dir, name);
+    const doc = { version: 1, name, label: "Tiny", summary: "One schedule.", typicalDayUsd: "0.1", cap: { dayUsd: "1" }, roles: ["cheap"], where: ["folder"], parts: [{ key: "night", where: "folder", trigger: { on: { type: "cron", pattern: "0 3 * * *" }, run: { kind: "local", folder: "{{folder}}", flow: "night", task: "A night pass.", skillsDir: "{{skillsDir}}", model: "role:cheap", maxCostUsd: "0.1" } } }] };
+    fs.mkdirSync(join(src, "skills", "night"), { recursive: true });
+    fs.writeFileSync(join(src, "starter.json"), JSON.stringify(doc));
+    fs.writeFileSync(join(src, "skills", "night", "SKILL.md"), "---\nname: night\ndescription: a night pass over the folder for the test\n---\n");
+    const out = await d.actions().preview("starter-apply", { starters: [{ name }], source: `folder:${src}`, folder: d.work }, PERSON);
+    assert.equal(out.payload, undefined, name);
+    assert.match(out.refusal, new RegExp(`^Tiny would make a project named ${name}, which is (the address of|kept for) the Projects section's`), name);
+    assert.equal(fs.existsSync(d.paths.projectsFile), false, `${name}: nothing written`);
+  }
+  // The writer every project change goes through refuses an id it would add, and keeps one the file names already.
+  const d = deployment({ projects: [{ id: "timeline", members: ["/srv/a"] }] });
+  const add = planProjectsWrite({ projectsPath: d.paths.projectsFile, mutate: (list) => [...list, { id: "lists", name: null, members: ["/srv/b"] }] });
+  assert.equal(add.invalid, "lists is kept for the Projects section's Lists tab (/projects/lists); give the project another id");
+  const edit = planProjectsWrite({ projectsPath: d.paths.projectsFile, mutate: (list) => list.map((p) => ({ ...p, name: "Kept" })) });
+  assert.equal(edit.invalid, undefined, "an edit of a project already named so applies");
+});

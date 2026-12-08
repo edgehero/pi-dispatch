@@ -15,3 +15,15 @@ export const PROJECT_ID_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 export function isProjectId(value) {
 	return typeof value === "string" && PROJECT_ID_RE.test(value);
 }
+
+/**
+ * The project ids the console's own addresses take (issue #1285): `/projects/timeline` is the Projects section's
+ * Timeline, matched before `/projects/:id`, and `/projects/lists` is kept for its Lists. Each maps to the words a refusal
+ * and doctor say of it. A new project may not take one (the console's and the fleet chat's project writers refuse
+ * it); a file that already names one still loads, doctor warns, and its Overview opens at `/projects/<id>/overview`.
+ * `admin/src/console/addresses.mjs` restates the ids (it imports nothing), and a test holds the two equal.
+ */
+export const RESERVED_PROJECT_IDS = Object.freeze({
+	timeline: "the address of the Projects section's Timeline tab (/projects/timeline)",
+	lists: "kept for the Projects section's Lists tab (/projects/lists)",
+});

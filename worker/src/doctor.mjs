@@ -66,7 +66,7 @@ import { randomBytes } from "node:crypto";
 import { DEFAULT_MODEL, DEFAULT_PROVIDER, DEFAULT_VALKEY_URL, FORGE_WEBHOOK_NAMES, accountTempRoot, configError, forgeWebhookFaults, forgeWebhookNamed, githubIngestFrom, checkpointStoreCollision, checkpointsDirPath, allowedModelsFrom, modelFrom, providerFrom, defaultLogsDir, defaultSandboxDir, defaultSettingsFile, defaultWorkerName, globalExtensionsEnabled, jobsDirOwnerFix, jobsDirPath, sandboxDirOwnerFix, legacyTempStateDir, logsDirPath, modelEndpointsFilePath, normalizeAppPrivateKey, privateEndpointsFilePath, delimitedList, envelopeFilePath, pauseWindowsFilePath, projectsFilePath, safeHomeDir, scopedLimitsFilePath, settingsFilePath, underOsTempDir, workerName as workerNameFrom } from "./config.mjs";
 import { SYSTEMD_HAZARD_SHAPES, decodeEnvFile, envFileHazard, envFileValueLines, envValueShown, quotedRegions, readEnvAssignments, renderEnvValue, envFileWrapperInternal, wrapperInternalSentence } from "./env-file.mjs";
 import { canonicalScope, danglingProjectRows, dollarRowsBelowJobCap, dollarRowsWithoutCap, isModelScope, isProjectScope, loadScopedLimits, parseScopedLimits, scopedLimitsVersionFor } from "./scoped-limits.mjs";
-import { EMPTY_PROJECTS_FINGERPRINT, escapeControls, loadProjects, projectOf, projectsFingerprint } from "./projects.mjs";
+import { EMPTY_PROJECTS_FINGERPRINT, escapeControls, loadProjects, projectOf, projectsFingerprint, RESERVED_PROJECT_IDS } from "./projects.mjs";
 import { parseModelsJson, stripBom, stripJsonComments } from "./models-json.mjs";
 import { FIRST_CALL_MIN_CONTEXT_BYTES, FIRST_CALL_OVERHEAD_TOKENS, boundModelOf, firstCallFloorMicros, isTransientOverlayRead, overlayProviderProblem, serviceTierMultiplier } from "./model-catalog.mjs";
 import { EMPTY_USD_FINGERPRINT, usdFingerprint } from "./dollar-fingerprint.mjs";
@@ -5222,6 +5222,12 @@ export async function collectChecks(shellVars, seams) {
 		const projectFacts = readProjectFacts(bootEnv, fileExists);
 		if (projectFacts.parseError === null) checks.push(...projectRowChecks(scopedLimitFacts.limits, projectFacts.projects, scopedLimitFacts.path));
 	}
+	// Issue #1285: a project whose id one of the console's own addresses takes (`/projects/timeline`). A warning: the
+	// worker loads it, and its Overview opens at its own address, but a new project of that id is refused.
+	{
+		const projectFacts = readProjectFacts(bootEnv, fileExists);
+		if (projectFacts.parseError === null) checks.push(...projectIdChecks(projectFacts.projects));
+	}
 
 	section("envelope");
 	// Issue #504 part B: the envelope's advisories, on the file the service names, when it loads (a file that does not is
@@ -6684,6 +6690,19 @@ export function projectRowChecks(limits, projects, path) {
 			fix: "add the project to the file PI_PROJECTS_FILE names (set the key if it is unset), or remove the row",
 		},
 	];
+}
+
+/**
+ * A WARNING per project whose id is one the console's own addresses take (issue #1285, `RESERVED_PROJECT_IDS`): the
+ * worker loads it and its Overview opens at `/projects/<id>/overview`, but its plain address is the console's own page.
+ */
+export function projectIdChecks(projects) {
+	return (Array.isArray(projects) ? projects : []).filter((p) => typeof p?.id === "string" && Object.hasOwn(RESERVED_PROJECT_IDS, p.id)).map((p) => ({
+		ok: false,
+		warn: true,
+		label: `project id "${p.id}" is ${RESERVED_PROJECT_IDS[p.id]}: the console opens this project's Overview at /projects/${p.id}/overview`,
+		fix: "the project keeps working; another id gives it the plain address, but its runs, scoped limits and roadmap name this one, and the console refuses a new project of this id",
+	}));
 }
 
 /**

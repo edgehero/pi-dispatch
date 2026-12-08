@@ -11,7 +11,7 @@
  */
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { hrefOf } from "../addresses.mjs";
+import { RESERVED_PROJECT_IDS, hrefOf } from "../addresses.mjs";
 import { snapshotMissingText, waitingFloor } from "./common.mjs";
 import { fileTrouble } from "./config.mjs";
 
@@ -41,6 +41,16 @@ function countsOf(s) {
 }
 
 /** `p-projects-list`: each project, its members, what is parked and in line, and a link to it. */
+/**
+ * Issue #1285: a project whose id one of the console's own addresses takes (`/projects/timeline`) keeps working, with its
+ * Overview at its own address; the list says so beside the table, and its link above already goes there.
+ */
+function reservedNote(list) {
+  const taken = list.filter((p) => RESERVED_PROJECT_IDS.includes(p?.id));
+  if (taken.length === 0) return null;
+  return html`<p class="note">${taken.map((p, i) => html`${i > 0 ? "; " : ""}<a class="link" href="${hrefOf("project-home", { id: p.id })}">${p.id}</a> has an id the console keeps for its own pages (/projects/${p.id}), so its Overview opens at /projects/${p.id}/overview`)}. The console makes no new project of such an id; doctor says how to move it.</p>`;
+}
+
 export function projectsList(view) {
   const s = view?.data?.snapshot ?? null;
   if (s === null) return ui.card({ title: "Projects", body: html`<p class="note">${snapshotMissingText(view)}</p>` });
@@ -61,7 +71,7 @@ export function projectsList(view) {
       { html: count(k.waiting, c.waitingRead, c.waitingFloor), num: true },
     ];
   });
-  return ui.card({ title: "Projects", sub: `${list.length} in the projects file`, body: ui.tbl({ label: "Every project", stack: true, heads: [{ label: "Project", l: "" }, { label: "Name", l: "" }, { label: "Members", l: "" }, { label: "Parked", num: true }, { label: "In line", num: true }], rows }) });
+  return ui.card({ title: "Projects", sub: `${list.length} in the projects file`, body: html`${ui.tbl({ label: "Every project", stack: true, heads: [{ label: "Project", l: "" }, { label: "Name", l: "" }, { label: "Members", l: "" }, { label: "Parked", num: true }, { label: "In line", num: true }], rows })}${reservedNote(list)}` });
 }
 
 /** `p-projects-stuck`: across projects, what waits for a person and what waits in line, and what has no project. */

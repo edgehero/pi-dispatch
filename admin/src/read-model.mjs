@@ -60,7 +60,7 @@ export { coreRecordOf, fromNewerRelease, NEWER_RECORD_MODEL_NOTE, NEWER_RECORD_S
 import { danglingProjectRows, dollarKeyPrefixFor, isModelScope, isProjectScope, parseScopedLimits, scopeDollarKeyPrefix, scopedLimitsVersionFor, scopeKeyPrefix, USD_LIMIT_FIELDS } from "@edgehero/pi-dispatch/scoped-limits";
 // The projects parser, for the same anti-drift reason: a `project:<id>` row is written only when the id is a project the
 // worker would load (issue #499 part B).
-import { PROJECT_ID_RE, parseProjects, projectOf, projectsVersionFor, storedRoadmap } from "@edgehero/pi-dispatch/projects";
+import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, parseProjects, projectOf, projectsVersionFor, storedRoadmap } from "@edgehero/pi-dispatch/projects";
 import { BUNDLE_FORMATS, parseSecretBundleProfiles, parseSecretProfiles, withinRoots } from "@edgehero/pi-dispatch/secret-profiles";
 import { ABSENT, BACKEND_NAMES, BACKENDS, CREDENTIAL_CUSTODY, OBSERVATIONS, OPENSHELL_BACKENDS, PROPERTY_NAMES, SERVES, UNATTRIBUTED_BACKEND, declarationOf, effectiveWord, meets, isDeclaration, parseBackendList, parseHostBackends, servesOf } from "@edgehero/pi-dispatch/backends";
 import { localEventDigest } from "@edgehero/pi-dispatch/local-event";
@@ -1820,6 +1820,11 @@ export function planProjectsWrite({ projectsPath, scopedLimitsPath = null, trigg
     }
   }
   const next = mutate(current.map((p) => ({ ...p, members: [...p.members] })));
+  // Issue #1285: no write adds a project whose id one of the console's own addresses takes (a project add, a starter's
+  // apply, any other writer); one the file already names stays, so an edit or a delete of it still applies.
+  const had = new Set(current.map((p) => p.id));
+  const taken = next.map((p) => p?.id).find((id) => typeof id === "string" && !had.has(id) && Object.hasOwn(RESERVED_PROJECT_IDS, id));
+  if (taken !== undefined) return { invalid: `${taken} is ${RESERVED_PROJECT_IDS[taken]}; give the project another id` };
   // The stored shape: `name` only when there is one, the committed example's shape.
   // Issue #1254: a project's roadmap settings ride along, so no write here drops them (`storedRoadmap`).
   const rows = next.map((p) => ({ ...(p?.name === null || p?.name === undefined ? { id: p?.id, members: p?.members } : { id: p.id, name: p.name, members: p.members }), ...(p?.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}) }));

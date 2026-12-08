@@ -15944,7 +15944,10 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
 - **AMENDED 2026-12-06 (#1259), one table of addresses.** `admin/src/console/addresses.mjs` is a leaf that holds
   every page's path (`PAGE_PATHS`), and `PAGES` takes its paths from it (checked as `pages.mjs` loads). A path with a
   `:key` segment carries that page's own query parameter: `trigger` (`/automation/triggers/:index`, written as the row
-  number, the index plus one), `resident` and `starter` (`:name`) and `project` (`/projects/:id/settings`). `hrefOf`
+  number, the index plus one), `resident` and `starter` (`:name`) and `project` (`/projects/:id/settings`). One page
+  answers on a second pattern (AMENDED 2026-12-08, #1285): a project's Overview also at `/projects/:id/overview`
+  (`PROJECT_HOME_ALIAS`), which `hrefOf` writes for an id in `RESERVED_PROJECT_IDS` (a fixed path such as
+  `/projects/timeline` wins over `/projects/:id`), each pattern its own route. `hrefOf`
   and the kit's `pageHref` (both through `fillPath`) write the parameter into the path and leave the rest of the query;
   `pageOfPath` reads it back under the page's own key, so `parsePageQuery`, `data-query`, the live stream and the
   panels see the query they saw before, and refuses a query that names the key again. The router (`lookupRoute`)
@@ -23391,7 +23394,8 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   bundled with its licence and checked against the console's CSP (it sets styles through the CSSOM only; it writes
   markup only for an arrow's title, which no arrow carries). The fleet's timeline, `/projects/timeline`, draws every
   project's roadmap the same way, a row per project; the console refuses a new project of id `timeline`, and the
-  worker keeps reading a file that names one, whose Overview the fleet's timeline then takes.
+  worker keeps reading a file that names one (AMENDED 2026-12-08, #1285: its Overview answers at
+  `/projects/<id>/overview`, which every project's does and the console links for a reserved id, and doctor warns).
 - **What waits for a person, and what was done (AMENDED 2026-12-07, the owner's question of that day).** Three sources
   say an item waits, and the Gantt draws them alike: a parked run, a resident's open question whose block names the
   item, and the flow's update (`waitsFor`). The third exists because most waits on the owner have no question on Parked
@@ -24162,3 +24166,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-08 (#1254, what holds an item, and the Gantt) | **`DES-ROADMAPS` AMENDED**: "What holds an item, from what the console already reads; every item on the Gantt": the snapshot-derived states, the estimates, timeline-arrows and its CSP check, and the fleet's timeline with the `timeline` id refused in the console only. |
 | 2026-12-07 (#1254, drive's real starts) | **`DES-ROADMAPS` AMENDED**: "Drive's real starts build the label job, not a label": why the worker builds the label job from the live trigger and a fresh read, queued through `enqueueForgeJob` and held equal to the receiver's, every check again, the claim and audit row first, and the pickup's second ask. |
 | 2026-12-07 (#1254, what waits for a person and what was done) | **`DES-ROADMAPS` AMENDED**: "What waits for a person, and what was done": why the flow says what an item waits for (most waits on the owner have no console question) rather than the worker inferring it, why a wait is cleared when an update leaves it out while a forecast persists, why a resident's item stays an operator's, why a waiting item takes no Now slot, and why what was done is read from each forge's closed lists rather than inferred from an item leaving the open read or read item by item. **UNCHANGED, checked**: "What holds an item, from what the console already reads" (a run's parked, held and running states are read as before), the roadmap's compare and set and its keys. |
+| 2026-12-08 (#1285) | **`DES-ROADMAPS` AMENDED** (the fleet's timeline) and **`DES-OPERATOR-CONSOLE` AMENDED** (one table of addresses): a project's Overview also answers at `/projects/:id/overview` (`PROJECT_HOME_ALIAS`), written by `hrefOf` for an id in `RESERVED_PROJECT_IDS`, each of a page's patterns its own route; doctor warns about a project of such an id. |

@@ -33,7 +33,7 @@ import { projectsFingerprint } from "../src/projects.mjs";
 import { appliedSplitChecks, envelopeChecks, fleetEnvelopeChecks, loadEnvelopeAsTheWorker } from "../src/doctor.mjs";
 import { doctorJobSize, fleetSizeChecks, jobSizeChecks } from "../src/doctor.mjs";
 import { mcpOnlyEndpoints } from "../src/doctor.mjs";
-import { newerFileFix } from "../src/doctor.mjs";
+import { newerFileFix, projectIdChecks } from "../src/doctor.mjs";
 import { DOCTOR_NO_WORKER_FIX, DOCTOR_NO_WORKER_TEXT } from "../src/doctor.mjs";
 import { egressRefusalFor } from "../src/egress-allowlist.mjs";
 import { envelopeDigest, parseEnvelope } from "../src/envelope.mjs";
@@ -5881,6 +5881,34 @@ test("doctor: a project row whose id is not in projects.json is a FAILURE naming
 	writeFileSync(projectsPath, "{broken");
 	const broken = await collectChecks(imgEnv({ PI_TRIGGERS_FILE: join(dir, "triggers.json"), PI_SCOPED_LIMITS_FILE: limitsPath, PI_PROJECTS_FILE: projectsPath }), seams());
 	assert.equal(dangling(broken), undefined);
+});
+
+test("doctor: a project whose id one of the console's own pages takes is a WARNING naming its Overview's address, with or without scoped limits (issue #1285)", async () => {
+	const dir = tempDir("pi-project-reserved-");
+	writeFileSync(join(dir, "triggers.json"), JSON.stringify({ triggers: [{ on: { type: "cron", id: "t1", pattern: "0 3 * * *" }, run: { kind: "local", folder: "/srv/shop-a", flow: "tidy", task: "t" } }] }));
+	const projectsPath = join(dir, "projects.json");
+	const seams = () => collectSeams(green, { cwd: dir, nodeVersion: "22.19.0", probeValkey: async () => true });
+	const reserved = (checks) => checks.filter((x) => /the console opens this project's Overview at/.test(x.label));
+	writeFileSync(projectsPath, JSON.stringify({ version: 1, projects: [{ id: "timeline", members: ["/srv/shop-a"] }, { id: "shop", members: ["/srv/x"] }] }));
+	const got = reserved(await collectChecks(imgEnv({ PI_TRIGGERS_FILE: join(dir, "triggers.json"), PI_PROJECTS_FILE: projectsPath }), seams()));
+	assert.equal(got.length, 1, "one line, for the one project");
+	assert.deepEqual([got[0].ok, got[0].warn], [false, true], "a warning: the worker loads it");
+	assert.equal(got[0].label, `project id "timeline" is the address of the Projects section's Timeline tab (/projects/timeline): the console opens this project's Overview at /projects/timeline/overview`);
+	assert.match(got[0].fix, /keeps working/);
+	// With a scoped-limits file whose project row names it: the same one warning, no failure, and no name quoted.
+	const limitsPath = join(dir, "scoped-limits.json");
+	writeFileSync(limitsPath, JSON.stringify({ version: 2, limits: [{ scope: "project:timeline", day: 2 }] }));
+	writeFileSync(projectsPath, JSON.stringify({ version: 1, projects: [{ id: "timeline", name: "Private Name", members: ["/srv/shop-a"] }] }));
+	const withLimits = await collectChecks(imgEnv({ PI_TRIGGERS_FILE: join(dir, "triggers.json"), PI_PROJECTS_FILE: projectsPath, PI_SCOPED_LIMITS_FILE: limitsPath }), seams());
+	assert.equal(reserved(withLimits).length, 1);
+	assert.ok(!withLimits.some((x) => /name a project that is not in the projects file/.test(x.label)), "the row names a project the file holds");
+	assert.ok(!JSON.stringify(reserved(withLimits)).includes("Private Name"));
+	// Neither the other project nor a file that does not load says anything here.
+	writeFileSync(projectsPath, JSON.stringify({ version: 1, projects: [{ id: "shop", members: ["/srv/x"] }] }));
+	assert.deepEqual(reserved(await collectChecks(imgEnv({ PI_TRIGGERS_FILE: join(dir, "triggers.json"), PI_PROJECTS_FILE: projectsPath }), seams())), []);
+	writeFileSync(projectsPath, "{broken");
+	assert.deepEqual(reserved(await collectChecks(imgEnv({ PI_TRIGGERS_FILE: join(dir, "triggers.json"), PI_PROJECTS_FILE: projectsPath }), seams())), []);
+	assert.deepEqual(projectIdChecks([{ id: "lists" }]).map((c) => c.label), [`project id "lists" is kept for the Projects section's Lists tab (/projects/lists): the console opens this project's Overview at /projects/lists/overview`]);
 });
 
 test("doctor: the dead-scope advisory stays SILENT when the triggers facts are unreadable -- zeroed counts make no claims", async () => {
