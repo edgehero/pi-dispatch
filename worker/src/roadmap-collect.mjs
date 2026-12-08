@@ -22,7 +22,7 @@ import { ROADMAP_PLAN_MAX_BYTES, applyRoadmapPlan, mirrorReported, parseRoadmapP
 import { driveCandidate, servedMembersOf } from "./roadmap-drive.mjs";
 import { personsNow } from "./roadmap-store.mjs";
 import { ROADMAP_UPDATE_REASONS } from "./run-history.mjs";
-import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_DONE_REASONS } from "./roadmap-items.mjs";
+import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_DONE_REASONS, ROADMAP_ITEMS_MAX } from "./roadmap-items.mjs";
 
 export const ROADMAP_FILE = "roadmap.json";
 /** Every reason a refusal may carry: the run record's own list, so the two never drift. */
@@ -51,7 +51,10 @@ export function readIsIncomplete(read) {
 export function roadmapFactsOf(read, at, { previous = null, roadmap = null } = {}) {
 	const links = (list) => (Array.isArray(list) ? list.filter((ref) => typeof ref === "string") : []);
 	const prior = previous && !previous.corrupt && Array.isArray(previous.items) ? previous : null;
-	const enteredBefore = new Map((prior?.items ?? []).filter((i) => Number.isFinite(i?.entered)).map((i) => [i.ref, i.entered]));
+	// What the last facts knew of each item's entry: its open items', and those it held for a repository it could not read.
+	const heldBefore = (Array.isArray(prior?.enteredHeld) ? prior.enteredHeld : []).filter((h) => typeof h?.ref === "string" && Number.isFinite(h.entered));
+	const memberBefore = new Map([...heldBefore, ...(prior?.items ?? [])].filter((i) => typeof i?.ref === "string").map((i) => [i.ref, typeof i.member === "string" ? i.member : null]));
+	const enteredBefore = new Map([...heldBefore.map((h) => [h.ref, h.entered]), ...(prior?.items ?? []).filter((i) => Number.isFinite(i?.entered)).map((i) => [i.ref, i.entered])]);
 	const onLanes = new Set(["now", "next", "later"].flatMap((lane) => (Array.isArray(roadmap?.lanes?.[lane]) ? roadmap.lanes[lane] : [])));
 	const items = (Array.isArray(read?.items) ? read.items : []).map((i) => ({
 		ref: i.ref,
@@ -66,6 +69,12 @@ export function roadmapFactsOf(read, at, { previous = null, roadmap = null } = {
 		closes: links(i.closes),
 		entered: enteredBefore.get(i.ref) ?? (onLanes.has(i.ref) ? at : null),
 	}));
+	// An item this read did not see because its repository went unread or was cut keeps its entry for the next read, so one
+	// slow repository never restarts every lane entry it holds; a repository read in full that no longer lists an item ends it.
+	const seenNow = new Set(items.map((i) => i.ref));
+	const fullyRead = new Set((read?.repos ?? []).filter((r) => r.state === "read" && r.cut !== true).map((r) => r.member));
+	const enteredHeld = read?.cut === true || (read?.repos ?? []).length === 0 ? [...enteredBefore] : [...enteredBefore].filter(([ref]) => !fullyRead.has(memberBefore.get(ref)));
+	const held = enteredHeld.filter(([ref]) => !seenNow.has(ref)).slice(0, ROADMAP_ITEMS_MAX).map(([ref, entered]) => ({ ref, member: memberBefore.get(ref) ?? null, entered }));
 	return {
 		at: new Date(at).toISOString(),
 		cut: read?.cut === true,
@@ -73,6 +82,7 @@ export function roadmapFactsOf(read, at, { previous = null, roadmap = null } = {
 		items,
 		done: doneOf(read, at, prior, enteredBefore, new Set(items.map((i) => i.ref))),
 		...(read?.doneCut === true && { doneCut: true }),
+		...(held.length > 0 && { enteredHeld: held }),
 	};
 }
 
@@ -204,7 +214,7 @@ export function makeCollectRoadmap({ store, projects = () => [], readItems, chec
 			const read = { ...raw, items: (Array.isArray(raw?.items) ? raw.items : []).filter((i) => !notItems.has(i.ref)), ...(Array.isArray(raw?.done) && { done: raw.done.filter((i) => !notItems.has(i.ref)) }) };
 			await keepRoadmapFacts(store, project, read, at, log, { roadmap: current });
 			const items = itemsToJudge(read, current);
-			const parsed = parseRoadmapPlan(text, { project, items, current, pins });
+			const parsed = parseRoadmapPlan(text, { project, items, current, pins, now: at });
 			if (!parsed.ok) return await done("refused", parsed.reason, { field: parsed.field, rule: parsed.rule });
 			const ladder = roadmapRefusal({ plan: parsed.plan, current, lastAt: Date.parse(keptAt ?? ""), now: at });
 			if (ladder !== null) return await done("refused", ladder.reason);

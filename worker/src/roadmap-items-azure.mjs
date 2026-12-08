@@ -76,7 +76,7 @@ export function azureRoadmapReader({ request }) {
  * done. Fields as Azure DevOps' REST API (7.1) documents them, faked in the tests.
  */
 export function azureRoadmapDoneReader({ request }) {
-	return async function readDone(repo, { limit, context = { azureProjects: new Set() } }) {
+	return async function readDone(repo, { since = 0, limit, context = { azureProjects: new Set() } }) {
 		const scope = azureScope(repo);
 		if (scope === null) throw Object.assign(new Error("not an azure project/repository"), { status: 404 });
 		const projectName = decodeURIComponent(scope.project);
@@ -104,7 +104,9 @@ export function azureRoadmapDoneReader({ request }) {
 		for (const [status, reason] of [["completed", "merged"], ["abandoned", "not-planned"]]) {
 			const prs = await request("GET", withVersion(`/${scope.project}/_apis/git/repositories/${scope.repository}/pullrequests?searchCriteria.status=${status}&$top=${top + 1}`));
 			if (!Array.isArray(prs?.value)) throw Object.assign(new Error("azure answered no pull requests"), { status: null });
-			if (prs.value.length > top) cut = true;
+			// A full batch is cut only while all of it closed inside the window, as GitHub's and Forgejo's are: a repository with a
+			// long history otherwise reads as cut on every read.
+			if (prs.value.length > top && prs.value.slice(0, top).every((pr) => Date.parse(pr?.closedDate ?? "") >= since)) cut = true;
 			for (const pr of prs.value.slice(0, top)) items.push({ kind: "pr", number: pr?.pullRequestId, createdAt: pr?.creationDate, closedAt: pr?.closedDate, reason });
 		}
 		return { items, cut };

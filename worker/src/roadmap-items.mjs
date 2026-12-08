@@ -278,20 +278,23 @@ export async function readRoadmapItems({ members, readerFor, doneReaderFor = nul
 		try {
 			got = await reader(m.repo, { since, limit: ROADMAP_DONE_MAX, context: doneContext });
 		} catch {
-			doneCut = true;
+			// A read that failed is not a bound: the repository's row says `unread`, and the page says so in its own words.
 			return { done: "unread" };
 		}
 		const doneSeen = new Set(done.map((d) => d.ref));
-		let count = 0;
+		// The most recently closed first, whatever order the reader's lists came in (issues before pull requests on most
+		// forges), so the bound keeps the newest and not the first list's.
+		const fresh = [];
 		for (const raw of Array.isArray(got?.items) ? got.items : []) {
-			if (count >= ROADMAP_DONE_MAX) break;
 			const item = doneItemOf(m.kind, m.repo, raw);
 			if (item === null || item.closedAt < since || doneSeen.has(item.ref)) continue;
 			doneSeen.add(item.ref);
-			done.push(item);
-			count += 1;
+			fresh.push(item);
 		}
-		if (got?.cut === true) doneCut = true;
-		return { done: "read", ...(got?.cut === true && { doneCut: true }) };
+		fresh.sort((a, b) => b.closedAt - a.closedAt);
+		const cutHere = got?.cut === true || fresh.length > ROADMAP_DONE_MAX;
+		done.push(...fresh.slice(0, ROADMAP_DONE_MAX));
+		if (cutHere) doneCut = true;
+		return { done: "read", ...(cutHere && { doneCut: true }) };
 	}
 }

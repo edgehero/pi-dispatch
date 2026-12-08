@@ -136,7 +136,7 @@ function hasCycle(edges) {
  * goalsProposal }`, its roadmap holding every reference the plan placed, in order) or `{ ok: false, reason, field, rule }`.
  * `items` are the project's open items (`readRoadmapItems`' `items`, whose `blockedBy` are the forge's own links).
  */
-export function parseRoadmapPlan(text, { project, items, current = null, pins = {} }) {
+export function parseRoadmapPlan(text, { project, items, current = null, pins = {}, now = null }) {
 	if (typeof text !== "string") return refuse("plan", "type");
 	if (Buffer.byteLength(text, "utf8") > ROADMAP_PLAN_MAX_BYTES) return refuse("plan", "too-large");
 	let raw;
@@ -203,6 +203,8 @@ export function parseRoadmapPlan(text, { project, items, current = null, pins = 
 		if (!ROADMAP_WAIT_WHO.includes(value.who) && !oneLine(value.who, ROADMAP_WAIT_WHO_MAX)) return refuse("waitsFor.who", "text");
 		if (value.since === undefined) return refuse("waitsFor.since", "missing");
 		if (typeof value.since !== "string" || !DATE.test(value.since) || Number.isNaN(Date.parse(`${value.since}T00:00:00Z`))) return refuse("waitsFor.since", "type");
+		// A day that has not come yet (a day's grace for a flow whose clock is ahead of UTC) waits for nothing.
+		if (Number.isFinite(now) && Date.parse(`${value.since}T00:00:00Z`) > now + 86_400_000) return refuse("waitsFor.since", "range");
 		if (value.why !== undefined && value.why !== null && !oneLine(value.why, ROADMAP_WHY_MAX)) return refuse("waitsFor.why", "text");
 		(roadmap.waitsFor ??= {})[ref] = { who: value.who, since: value.since, ...(typeof value.why === "string" && { why: value.why }) };
 	}

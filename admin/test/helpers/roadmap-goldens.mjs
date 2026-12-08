@@ -34,13 +34,13 @@ async function draw({ mode = "keep", roadmap, role = "operator", readOnly = fals
 
 // Issue #1254: what each item is doing and what waits on what. #12 is being worked, #15 is parked on a question, #9 on an
 // approval, #21 is held to a date and depends on #15, which #9 blocks on the forge. The owner's question of 7 Dec: #30
-// waits on resident pm-brain's question (an operator sees it), #31 on the owner's review as the flow's update says, and
+// waits on resident planner's question (an operator sees it), #31 on the owner's review as the flow's update says, and
 // #33 is after it; and the last 14 days' done items: #26 done, pull request #27 merged, #28 closed as not planned.
 const DAY = 86_400_000;
 const QID = "5bb1b3e0c985d3d14e4cdb9fdc20b2595bb1b3e0c985d3d14e4cdb9fdc20b259";
 const WORKING = {
   active: [{ jobId: "gh-7a1b", queue: "pi-jobs", kind: "github", target: "acme/web#12" }],
-  parked: [{ kind: "github", target: "acme/web#15", jobId: "gh-5c2d", answered: false, question: { state: "open" } }, { kind: "github", target: "acme/web#9", jobId: "gh-3e4f", answered: false, reason: "awaiting-approval", approval: { action: "deploy:prod" } }, { target: null, kind: null, jobId: null, resident: "pm-brain", project: null, parkedAt: NOW - 2 * DAY, ageMs: 2 * DAY, answered: false, question: { id: QID, state: "open", mode: "page", cue: "owner-decision", cueWords: "Awaiting owner decision" }, chainCount: null }],
+  parked: [{ kind: "github", target: "acme/web#15", jobId: "gh-5c2d", answered: false, question: { state: "open" } }, { kind: "github", target: "acme/web#9", jobId: "gh-3e4f", answered: false, reason: "awaiting-approval", approval: { action: "deploy:prod" } }, { target: null, kind: null, jobId: null, resident: "planner", project: null, parkedAt: NOW - 2 * DAY, ageMs: 2 * DAY, answered: false, question: { id: QID, state: "open", mode: "page", cue: "owner-decision", cueWords: "Awaiting owner decision" }, chainCount: null }],
   held: { rows: [{ jobId: "gh-8a9b", target: "acme/web#21", after: NOW + 2 * DAY }] },
 };
 const RESIDENT_ITEMS = { items: { [QID]: R(30) } };
