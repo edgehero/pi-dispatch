@@ -37,6 +37,13 @@ export function moveOf(roadmap, ref, lane, { position = null, why = ROADMAP_PERS
 	const list = out.lanes[lane];
 	const at = Number.isSafeInteger(position) && position >= 0 && position < list.length ? position : list.length;
 	out.lanes[lane] = [...list.slice(0, at), entry, ...list.slice(at)];
+	// A wait is held only while its item is on Now, Next or Later (`INT-ROADMAP-CONTRACT` `waitsFor`): a drop to Not planned
+	// takes it, so a later move back starts with none rather than bringing back the old day.
+	if (lane === "notPlanned" && roadmap.waitsFor && Object.hasOwn(roadmap.waitsFor, ref)) {
+		const { [ref]: _dropped, ...rest } = roadmap.waitsFor;
+		if (Object.keys(rest).length > 0) out.waitsFor = rest;
+		else delete out.waitsFor;
+	}
 	return out;
 }
 

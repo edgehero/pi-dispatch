@@ -551,7 +551,7 @@ API_ROWS = [
     R("#147", "Cursor pagination for /exports", "plan", "11 Dec", "18 Dec", crit=True),
     R("#140", "Rate limit docs page", "blocked", "11 Dec", "13 Dec", deps=["#131"], note="blocked by #131"),
     R("#155", "Keep the v1 route one more release", "plan", "18 Dec", "19 Dec", note="pinned by you"),
-    R("#160", "Retry policy for webhooks", "parked", "4 Dec", None, note="parked: awaiting owner decision (pm-brain)", stall="9 Dec"),
+    R("#160", "Retry policy for webhooks", "parked", "4 Dec", None, note="parked: awaiting owner decision (planner)", stall="9 Dec"),
     G("Later"),
     R("#149", "Bulk export endpoint", "parked", "3 Dec", None, note="waits for you since 3 Dec", stall="9 Dec"),
     R("#151", "Export audit log", "plan", "9 Dec", "12 Dec", flow_deps=["#149"], note="after #149 (waits for you)"),

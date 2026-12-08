@@ -44,7 +44,7 @@ export function buildRoadmapSnapshot({ project, settings, current, pins = {}, la
 		// The items the roadmap in force says wait for a person, and since when (`INT-ROADMAP-CONTRACT` `waitsFor`), so an
 		// update that still finds one waiting keeps its day. Whom for and why are the flow's own words and stay out, as its
 		// reasons do. Its presence also says this worker takes `waitsFor` in the update: an earlier one refuses the key.
-		waitsFor: Object.fromEntries(Object.entries(roadmap?.waitsFor ?? {}).filter(([ref, w]) => at.has(ref) && typeof w?.since === "string").map(([ref, w]) => [ref, { since: w.since }])),
+		waitsFor: Object.fromEntries(Object.entries(roadmap?.waitsFor ?? {}).filter(([ref, w]) => at.has(ref) && at.get(ref).lane !== "notPlanned" && typeof w?.since === "string").map(([ref, w]) => [ref, { since: w.since }])),
 		// The pinned forge issue the last update mirrored the roadmap to, so the flow writes the same one again; never an item.
 		mirror: typeof last?.mirror?.ref === "string" ? last.mirror.ref : null,
 		cut: read?.cut === true,

@@ -15,7 +15,7 @@ const NOW = Date.UTC(2026, 9, 8, 12);
 const R = (n) => `github:acme/web#${n}`;
 const QID = "c".repeat(64);
 const QID2 = "d".repeat(64);
-const asked = (id, extra = {}) => ({ target: null, kind: null, jobId: null, resident: "pm-brain", project: null, parkedAt: NOW - 3 * DAY, ageMs: 3 * DAY, answered: false, question: { id, state: "open", mode: "page", cue: "owner-decision", cueWords: "Awaiting owner decision" }, chainCount: null, ...extra });
+const asked = (id, extra = {}) => ({ target: null, kind: null, jobId: null, resident: "planner", project: null, parkedAt: NOW - 3 * DAY, ageMs: 3 * DAY, answered: false, question: { id, state: "open", mode: "page", cue: "owner-decision", cueWords: "Awaiting owner decision" }, chainCount: null, ...extra });
 const ROADMAP = { version: 1, project: "web", lanes: { now: [R(1)], next: [R(2), R(3)], later: [R(5)], notPlanned: [{ ref: R(4), why: "x" }] }, why: {}, forecast: {}, dependsOn: { [R(3)]: [R(2)] } };
 const facts = (extra = {}) => ({ at: "2026-10-08T10:00:00.000Z", cut: false, repos: [{ member: "github:acme/web", state: "read", done: "read" }], items: [1, 2, 3, 4, 5].map((n) => ({ ref: R(n), member: "github:acme/web", kind: "issue", blockedBy: [], blocks: [], closes: [] })), ...extra });
 const DONE = [
@@ -41,11 +41,11 @@ test("a resident's open question that names an item parks that item, on the lane
   const d = data({ parked: [asked(QID)], residentItems: { items: { [QID]: "github:Acme/Web#2" } } });
   const lanes = await page("id=web", d);
   assert.match(lanes, /parked: awaiting owner decision/, "the cue's own words");
-  assert.match(lanes, /resident <span class="code">pm-brain<\/span> asks: <a class="link" href="\/parked">answer it on Parked<\/a>/);
-  assert.match(lanes, new RegExp(`href="/automation/residents/pm-brain\\?question=${QID}#lp-q-${QID.slice(0, 12)}"`), "the question on its resident's page");
+  assert.match(lanes, /resident <span class="code">planner<\/span> asks: <a class="link" href="\/parked">answer it on Parked<\/a>/);
+  assert.match(lanes, new RegExp(`href="/automation/residents/planner\\?question=${QID}#lp-q-${QID.slice(0, 12)}"`), "the question on its resident's page");
   const seed = seedOf(await page("id=web&view=timeline", d));
   const row = seed.rows.find((r) => r.ref === R(2));
-  assert.deepEqual([row.status, row.parkedBy, row.parkedWords, row.parkedResident, row.waiting], ["parked", "resident", "awaiting owner decision", "pm-brain", true]);
+  assert.deepEqual([row.status, row.parkedBy, row.parkedWords, row.parkedResident, row.waiting], ["parked", "resident", "awaiting owner decision", "planner", true]);
   assert.equal(row.start, Date.UTC(2026, 9, 5), "drawn from the day it was asked, as a parked run");
   assert.deepEqual(seed.rows.find((r) => r.ref === R(3)).afterWaits, { ref: R(2), who: "you" }, "what is after it says it waits for you");
   // The member's spelling wins, ignoring case; an item of no member keeps its own; an Azure work item is its project's.
@@ -65,7 +65,7 @@ test("the mark goes when the question does, and needs the operator's read of its
   assert.deepEqual(statuses([asked(QID2)], { [QID]: R(2) }), [], "a question whose item was not read");
   const viewer = await page("id=web&view=timeline", data({ parked: [asked(QID)] }), "viewer");
   assert.ok(!seedOf(viewer).rows.some((r) => r.parkedBy === "resident"), "a viewer's load holds no item, so nothing is marked");
-  assert.doesNotMatch(viewer, /pm-brain/);
+  assert.doesNotMatch(viewer, /planner/);
   const unread = await page("id=web", data({ parked: [asked(QID)], residentItems: { unreachable: true } }));
   assert.doesNotMatch(unread, /awaiting owner decision/);
 
@@ -177,4 +177,34 @@ test("the chart draws a done bar muted with its mark, a wait and a resident's qu
   assert.match(mount, /`after \$\{shortRef\(r\.afterWaits\.ref\)\} \(waits for \$\{r\.afterWaits\.who\}\)`/);
   assert.ok(mount.indexOf("r.afterWaits") < mount.indexOf("starts when a Now slot frees"), "never \"starts when a Now slot frees\" for an item after one that waits");
   assert.doesNotMatch(mount, /innerHTML|insertAdjacentHTML/);
+});
+
+test("an item a lane still holds is shown there as closed on the forge, never also as a finished bar: the chart's rows stay one per item", async () => {
+  // #2 is on Next and closed yesterday; the flow has not moved it since.
+  const facts2 = { ...DONE[0], ref: R(2), closedAt: NOW - DAY, entered: NOW - 8 * DAY };
+  const d = { ...data({ done: [facts2, ...DONE] }) };
+  d.roadmap.facts.items = d.roadmap.facts.items.filter((i) => i.ref !== R(2));
+  const html = await page("id=web&view=timeline", d);
+  const rows = seedOf(html).rows;
+  assert.equal(rows.filter((r) => r.ref === R(2)).length, 1, "one row for #2");
+  assert.equal(rows.find((r) => r.ref === R(2)).lane, "next", "on its lane, closed");
+  const lanes = await page("id=web", d);
+  assert.doesNotMatch(lanes.slice(lanes.indexOf("rm-lane--done")), new RegExp(`<span class="code">${R(2)}</span>`), "and not in the Done fold");
+});
+
+test("which item a resident's question names is an operator's alone, whatever data a viewer's page is handed", async () => {
+  const d = data({ parked: [asked(QID)], residentItems: { items: { [QID]: R(2) } } });
+  const viewer = await page("id=web", d, "viewer");
+  assert.doesNotMatch(viewer, /planner/);
+  assert.doesNotMatch(viewer, /awaiting owner decision/i);
+});
+
+test("a repository whose closed lists did not answer is said so, not called cut", async () => {
+  const d = data();
+  d.roadmap.facts.repos = [{ member: "github:acme/web", state: "read", done: "unread" }];
+  const lanes = await page("id=web", d);
+  assert.match(lanes, /The closed lists of 1 repository did not answer at the last read, so what it closed is not shown\./);
+  assert.doesNotMatch(lanes, /were cut at their bound/);
+  const timeline = await page("id=web&view=timeline", d);
+  assert.match(timeline, /the closed lists of 1 repository did not answer at the last read, so what it closed is not shown/);
 });

@@ -195,8 +195,10 @@ reads each member repository's closed lists, one bounded page each, with the sam
 | Azure DevOps | The project's work items in a closed state changed in the last 14 days, and the repository's completed and abandoned pull requests, 50 of each | a work item `Removed` not planned, any other closed state done; a pull request completed (merged) or abandoned (not planned) |
 
 At most 50 items are kept for the project, the most recently closed, never counted against the 200 open items the
-roadmap is judged on and never handed to the roadmap's job. A repository whose closed lists do not answer keeps what
-the last read found for it, while it is still in the window; its open items are read as before. What a read keeps is
+roadmap is judged on and never handed to the roadmap's job. Each repository's list is taken newest first, so the
+bound keeps the most recently closed whichever list a forge answers first, and the page says when the bound took some.
+A repository whose closed lists do not answer keeps what the last read found for it, while it is still in the window,
+and the page says that repository did not answer (it is not called cut); its open items are read as before. What a read keeps is
 in the facts below ([Where it is kept](#where-it-is-kept)), with when the roadmap first held each item.
 
 ### Elsewhere in the console, and in the fleet chat

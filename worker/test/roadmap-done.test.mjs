@@ -47,7 +47,7 @@ test("a read's done items: references and closed words, the window, never an ope
   for (const d of got.done) assert.deepEqual(Object.keys(d).sort(), ["closedAt", "createdAt", "kind", "member", "reason", "ref"], "no title, author or text");
   assert.deepEqual(got.repos.map((r) => [r.member, r.state, r.done]), [["github:acme/web", "read", "read"], ["gitlab:acme/ops", "read", "unread"], ["forgejo:acme/docs", "read", "no-reader"]]);
   assert.equal(got.cut, false, "a done read that fails never makes the open read short");
-  assert.equal(got.doneCut, true, "but the done items may be");
+  assert.equal(got.doneCut, false, "nor is a failed done read a bound: its row says unread, and the page says so in its own words");
   // Without a done reader the read is as it was.
   const plain = await readRoadmapItems({ members: ["github:acme/web"], readerFor: (k) => readers[k] });
   assert.equal(plain.done, undefined);
@@ -195,4 +195,52 @@ test("the job's snapshot holds no done item: its bound and its fields are as the
   assert.deepEqual(body.items.map((i) => i.ref), [R(1)]);
   assert.ok(!got.body.includes(R(9)) && !("done" in body), "what was done stays the console's");
   assert.deepEqual(body.repos, [{ member: "github:acme/web", state: "read" }]);
+});
+
+test("each repository keeps its most recently closed, whatever order its reader's lists came in, and says cut when its bound took some", async () => {
+  // Issues first, as the readers list them: 50 closed five to ten days ago, then 10 pull requests merged yesterday.
+  const reader = async () => ({ items: [
+    ...Array.from({ length: ROADMAP_DONE_MAX }, (_, i) => ({ kind: "issue", number: 1 + i, closedAt: iso(NOW - 5 * DAY - i * 2 * 3_600_000), reason: "completed" })),
+    ...Array.from({ length: 10 }, (_, i) => ({ kind: "pr", number: 500 + i, closedAt: iso(NOW - DAY - i * 60_000), reason: "merged" })),
+  ], cut: false });
+  const got = await readRoadmapItems({ members: ["github:acme/web"], readerFor: () => async () => ({ items: [] }), doneReaderFor: () => reader, now });
+  assert.equal(got.done.length, ROADMAP_DONE_MAX);
+  assert.equal(got.done.filter((d) => d.kind === "pr").length, 10, "yesterday's ten merged pull requests are kept");
+  assert.equal(got.doneCut, true);
+  assert.equal(got.repos[0].doneCut, true, "and its row says its bound took some");
+});
+
+test("a done read that fails is not a bound: its repository's row says unread and nothing says cut", async () => {
+  const got = await readRoadmapItems({ members: ["github:acme/web"], readerFor: () => async () => ({ items: [open(1)] }), doneReaderFor: () => async () => { throw Object.assign(new Error("timeout"), { status: null }); }, now });
+  assert.equal(got.repos[0].done, "unread");
+  assert.equal(got.doneCut, false);
+  assert.equal(got.cut, false, "nor is the open read cut");
+});
+
+test("Azure DevOps: a full batch of pull requests is cut only while all of it closed inside the window", async () => {
+  const prs = (closedDate) => Array.from({ length: ROADMAP_DONE_MAX + 1 }, (_, i) => ({ pullRequestId: i + 1, closedDate }));
+  const reading = (closedDate) => readRoadmapItems({ members: ["azure:proj/web"], readerFor: () => async () => ({ items: [] }), doneReaderFor: () => azureRoadmapDoneReader({ request: async (_m, path) => (path.includes("/wiql") ? { workItems: [] } : { value: path.includes("status=completed") ? prs(closedDate) : [] }) }), now });
+  const old = await reading(iso(NOW - 60 * DAY));
+  assert.deepEqual([old.done.length, old.doneCut], [0, false], "a long history closed outside the window is not a cut");
+  const recent = await reading(iso(NOW - DAY));
+  assert.deepEqual([recent.done.length, recent.doneCut], [ROADMAP_DONE_MAX, true]);
+});
+
+test("an incomplete read keeps each unseen item's entry, so one slow repository never restarts the lane entries it holds", () => {
+  const roadmap = { ...emptyRoadmap("web"), lanes: { now: [R(1), "github:acme/api#2"], next: [], later: [], notPlanned: [] } };
+  const item = (ref, member) => ({ ref, member, kind: "issue" });
+  const both = { items: [item(R(1), "github:acme/web"), item("github:acme/api#2", "github:acme/api")], repos: [{ member: "github:acme/web", state: "read", count: 1, done: "read" }, { member: "github:acme/api", state: "read", count: 1, done: "read" }], done: [], cut: false };
+  const t0 = roadmapFactsOf(both, NOW - 6 * DAY, { roadmap });
+  // api is not read at t0 + 5 days: its item is not in the read, its entry is held.
+  const partial = { ...both, items: [item(R(1), "github:acme/web")], repos: [both.repos[0], { member: "github:acme/api", state: "unread", status: null, done: "unread" }] };
+  const t5 = roadmapFactsOf(partial, NOW - DAY, { previous: t0, roadmap });
+  assert.deepEqual(t5.enteredHeld, [{ ref: "github:acme/api#2", member: "github:acme/api", entered: NOW - 6 * DAY }]);
+  const t6 = roadmapFactsOf(both, NOW, { previous: t5, roadmap });
+  assert.deepEqual(t6.items.map((i) => [i.ref, i.entered]), [[R(1), NOW - 6 * DAY], ["github:acme/api#2", NOW - 6 * DAY]], "back in the read, it keeps the day it entered");
+  assert.equal(Object.hasOwn(t6, "enteredHeld"), false, "nothing held once every repository is read");
+  // Read in full and no longer listed (closed): its entry rides its done item, and nothing is held for it.
+  const closed = { ...both, items: [item(R(1), "github:acme/web")], done: [{ ref: "github:acme/api#2", member: "github:acme/api", kind: "issue", createdAt: null, closedAt: NOW - 3_600_000, reason: "completed" }] };
+  const t7 = roadmapFactsOf(closed, NOW, { previous: t5, roadmap });
+  assert.equal(Object.hasOwn(t7, "enteredHeld"), false);
+  assert.deepEqual(t7.done.map((d) => [d.ref, d.entered]), [["github:acme/api#2", NOW - 6 * DAY]], "a closed item's bar starts where it entered, though the read before missed it");
 });

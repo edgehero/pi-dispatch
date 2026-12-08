@@ -461,7 +461,8 @@ export function mountRoadmapTimeline({ panel }) {
   if (rows.length === 0 || !app || !chartEl) return null;
   const now = Number.isFinite(seed.now) ? seed.now : Date.now();
   // A bar's id, and its row's: the fleet's timeline names it by its project too, since two projects may hold one item.
-  const idOf = (r) => (projectGroups !== null && typeof r.id === "string" ? r.id : r.ref);
+  // A finished bar has an id of its own, so an item a lane still holds (closed on the forge, not yet moved) never clashes.
+  const idOf = (r) => `${r.lane === "done" ? "done " : ""}${projectGroups !== null && typeof r.id === "string" ? r.id : r.ref}`;
   const heads = projectGroups !== null
     ? projectGroups.map((g) => ({ key: g.id, label: String(g.label ?? g.id), rows: rows.filter((r) => r.group === g.id) }))
     : Object.keys(ROADMAP_LANES).map((lane) => ({ key: lane, label: ROADMAP_LANES[lane], rows: rows.filter((r) => r.lane === lane) }));

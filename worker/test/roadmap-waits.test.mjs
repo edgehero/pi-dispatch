@@ -4,8 +4,8 @@ import { ROADMAP_WAITS_MAX, ROADMAP_WAIT_WHO, applyRoadmapPlan, emptyRoadmap, pa
 import { buildRoadmapSnapshot } from "../src/roadmap-snapshot.mjs";
 import { moveOf } from "../src/roadmap-person.mjs";
 
-// The owner's screenshot of 7 Dec: items waiting for his answer (many of them pull requests he answers with a review on
-// the forge, with no console question) showed "starts when a Now slot frees". The flow's update may now say what each
+// A screenshot of 7 Dec: items waiting for a person's answer (many of them pull requests answered with a review on the
+// forge, with no console question) showed "starts when a Now slot frees". The flow's update may now say what each
 // item waits for (`waitsFor`), judged and kept like a forecast, so the Timeline draws it as parked from that day.
 
 const R = (n) => `github:acme/web#${n}`;
@@ -69,4 +69,39 @@ test("the job's snapshot says which items wait and since when, never whom for or
   assert.deepEqual(body.waitsFor, { [R(1)]: { since: "2026-12-03" } }, "an item no lane holds is left out");
   assert.deepEqual(JSON.parse(buildRoadmapSnapshot({ project: "web", settings: { mode: "keep", nowLimit: 2, movesPerUpdate: 3 }, current: null, read }).body).waitsFor, {});
   for (const secret of ["billing team", "secret reason"]) assert.ok(!JSON.stringify(body).includes(secret));
+});
+
+test("an item the update places with a wait that does not land on Now, Next or Later waits for nothing: pinned to Not planned, or a request to place a new item", () => {
+  const keep = { mode: "keep", alone: ["reorder", "next-later", "add-later"] };
+  // #5 is pinned to Not planned: the update puts it on Next with a wait, the pin keeps it where it is, and the wait goes.
+  const pinnedBase = { ...emptyRoadmap("web"), lanes: { now: [R(1)], next: [R(2)], later: [R(4)], notPlanned: [{ ref: R(5), why: "not now" }] } };
+  const toNext = parseRoadmapPlan(JSON.stringify({ version: 1, basis: roadmapId(pinnedBase), lanes: { now: [R(1)], next: [R(2), R(5)], later: [R(4)] }, waitsFor: { [R(5)]: { who: "owner", since: "2026-12-03" }, [R(2)]: { who: "person", since: "2026-12-04" } } }), { project: "web", items, current: pinnedBase, pins: { [R(5)]: "notPlanned" } });
+  assert.equal(toNext.ok, true, "the judge takes it: a pin is the apply's to keep");
+  const pinned = applyRoadmapPlan({ plan: toNext.plan, current: pinnedBase, items, pins: { [R(5)]: "notPlanned" }, settings: keep });
+  assert.ok(pinned.roadmap.lanes.notPlanned.some((e) => e.ref === R(5)), "the pin held");
+  assert.deepEqual(pinned.roadmap.waitsFor, { [R(2)]: { who: "person", since: "2026-12-04" } }, "#5's wait is not kept while it is on no lane of the three");
+  // #6 is on no lane: placing it on Next is not one an update makes alone where only reordering is, so it waits as a
+  // request on no lane, and its wait is not kept either.
+  const fresh = { ...emptyRoadmap("web"), lanes: { now: [R(1)], next: [R(2)], later: [R(4)], notPlanned: [] } };
+  const addNext = parseRoadmapPlan(JSON.stringify({ version: 1, basis: roadmapId(fresh), lanes: { now: [R(1)], next: [R(2), R(6)], later: [R(4)] }, waitsFor: { [R(6)]: { who: "owner", since: "2026-12-03" } } }), { project: "web", items, current: fresh });
+  assert.equal(addNext.ok, true);
+  const added = applyRoadmapPlan({ plan: addNext.plan, current: fresh, items, settings: { mode: "keep", alone: ["reorder"] } });
+  assert.ok(!["now", "next", "later"].some((lane) => added.roadmap.lanes[lane].includes(R(6))), "the premise: #6 waits as a request, on no lane");
+  assert.equal(Object.hasOwn(added.roadmap, "waitsFor"), false);
+});
+
+test("a wait's day may not be one that has not come yet (a day's grace for a flow ahead of UTC), and a person's drop to Not planned takes the wait", () => {
+  const now = Date.UTC(2026, 11, 7, 12);
+  const judged = (since) => parseRoadmapPlan(plan({ waitsFor: { [R(1)]: { who: "owner", since } } }), { project: "web", items, now });
+  assert.equal(judged("2026-12-07").ok, true);
+  assert.equal(judged("2026-12-08").ok, true, "tomorrow, within the grace");
+  assert.deepEqual([judged("2026-12-09").field, judged("2026-12-09").rule], ["waitsFor.since", "range"]);
+  assert.deepEqual([judged("2999-12-31").field, judged("2999-12-31").rule], ["waitsFor.since", "range"]);
+  const base = { ...emptyRoadmap("web"), lanes: { now: [R(1)], next: [R(2)], later: [], notPlanned: [] }, waitsFor: { [R(1)]: { who: "owner", since: "2026-12-01" }, [R(2)]: { who: "person", since: "2026-12-02" } } };
+  const dropped = moveOf(base, R(2), "notPlanned");
+  assert.deepEqual(dropped.waitsFor, { [R(1)]: { who: "owner", since: "2026-12-01" } });
+  const back = moveOf(dropped, R(2), "next");
+  assert.deepEqual(back.waitsFor, { [R(1)]: { who: "owner", since: "2026-12-01" } }, "moved back, it starts with no wait rather than the old day");
+  const both = moveOf(moveOf(base, R(1), "notPlanned"), R(2), "notPlanned");
+  assert.equal(Object.hasOwn(both, "waitsFor"), false, "no wait left, no key");
 });

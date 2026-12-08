@@ -80,7 +80,8 @@ export function roadmapModel(view) {
   const memberOf = (ref) => factOf.get(ref)?.member ?? members.find((m) => ref.startsWith(`${m}#`) || ref.startsWith(`${m}!`)) ?? null;
   // Issue #1254: what each item is doing now (running, parked and on what, held), from the snapshot this page reads; an
   // item a resident's open question names, where this load read which (an operator's).
-  const residentItems = view?.data?.residentItems && !view.data.residentItems.unreachable ? view.data.residentItems.items ?? null : null;
+  // Only an operator's: the item a question names is the resident's own words, whatever data the page was handed.
+  const residentItems = operator && view?.data?.residentItems && !view.data.residentItems.unreachable ? view.data.residentItems.items ?? null : null;
   const statuses = itemStatuses(s, members, id, residentItems);
   // What the flow says an item waits for (its update's `waitsFor`): parked as a run is, from the day it began waiting.
   const statusOf = (ref, lane) => {
@@ -107,7 +108,9 @@ export function roadmapModel(view) {
   const closed = ROADMAP_LANE_ORDER.flatMap((lane) => lanes[lane].filter((i) => i.closed).map((i) => i.ref));
   // What was done in the last 14 days, from the last read's facts, under the repository filter.
   const now = Number.isFinite(view?.data?.now) ? view.data.now : Date.parse(stored?.at ?? "") || 0;
-  const done = doneItems(facts, { now }).filter((d) => repo === null || d.member === repo);
+  // An item a lane still holds is shown there as closed on the forge until the roadmap moves it, so it is not drawn twice.
+  const onLanes = new Set(["now", "next", "later"].flatMap((lane) => (Array.isArray(roadmap?.lanes?.[lane]) ? roadmap.lanes[lane] : [])));
+  const done = doneItems(facts, { now }).filter((d) => (repo === null || d.member === repo) && !onLanes.has(d.ref));
   const act = operator && view?.readOnly !== true;
   // The view the address names, else the project's default (`roadmap-view`, a person's or an agent's choice).
   const shownDefault = !unreadable && read?.view === "timeline" ? "timeline" : "lanes";
@@ -247,7 +250,7 @@ function doneLaneHtml(m) {
   const list = m.done.length === 0
     ? html`<p class="muted rm-none">${DONE_EMPTY_WORDS[m.facts === null ? "unread" : !Array.isArray(m.facts.done) ? "older" : "none"]}</p>`
     : html`<ol class="rm-items">${m.done.map((d) => html`<li class="rm-item rm-item--done"><div class="rm-item__head"><span class="code">${d.ref}</span>${doneChip(d)}${d.kind === "pr" ? ui.chip("pull request") : null}<span class="muted rm-forecast">${isoDay(d.closedAt)}</span></div></li>`)}</ol>`;
-  return html`<details class="rm-lane rm-lane--fold rm-lane--done"><summary>${head}</summary>${list}${m.facts?.doneCut === true ? html`<p class="muted">The forge's closed lists were cut at their bound (${ROADMAP_DONE_MAX} items): an item closed earlier in the window may be missing.</p>` : null}</details>`;
+  return html`<details class="rm-lane rm-lane--fold rm-lane--done"><summary>${head}</summary>${list}${m.facts?.doneCut === true ? html`<p class="muted">The forge's closed lists were cut at their bound (${ROADMAP_DONE_MAX} items): an item closed earlier in the window may be missing.</p>` : null}${doneUnreadOf(m.facts) > 0 ? html`<p class="muted">${doneUnreadWords(doneUnreadOf(m.facts)).replace(/^t/, "T")}.</p>` : null}</details>`;
 }
 
 /** Lanes or Timeline: the same roadmap, as its lanes or as its forecasts on a timeline (`?view=timeline`). */
@@ -367,7 +370,10 @@ function estimateNote(rows, m) {
   return parts.length === 0 ? null : html`<p class="muted">${parts.join(" ")}</p>`;
 }
 /** The Done group's line under a Gantt: what it is, and that the forge's lists may have been cut. */
-const doneNote = (count, cut) => (count === 0 && !cut ? null : html`<p class="muted">Done (${ROADMAP_DONE_DAYS} days): ${count} item${count === 1 ? "" : "s"} closed in the last ${ROADMAP_DONE_DAYS} days, each from where the roadmap first held it (else when it was opened) to when it closed${cut ? `; the forge's closed lists were cut at ${ROADMAP_DONE_MAX} items, so one closed earlier may be missing` : ""}.</p>`);
+const doneNote = (count, cut, unread = 0) => (count === 0 && !cut && unread === 0 ? null : html`<p class="muted">Done (${ROADMAP_DONE_DAYS} days): ${count} item${count === 1 ? "" : "s"} closed in the last ${ROADMAP_DONE_DAYS} days, each from where the roadmap first held it (else when it was opened) to when it closed${cut ? `; the forge's closed lists were cut at ${ROADMAP_DONE_MAX} items, so one closed earlier may be missing` : ""}${unread > 0 ? `; ${doneUnreadWords(unread)}` : ""}.</p>`);
+/** A repository whose closed lists did not answer at the last read: what it closed is not shown, not cut. */
+const doneUnreadOf = (facts) => (Array.isArray(facts?.repos) ? facts.repos.filter((r) => r?.done === "unread").length : 0);
+const doneUnreadWords = (n) => `the closed lists of ${n} repositor${n === 1 ? "y" : "ies"} did not answer at the last read, so what ${n === 1 ? "it" : "they"} closed is not shown`;
 
 /**
  * `p-roadmap-timeline`: the roadmap as a Gantt, drawn in the browser by the console's timeline library with its arrows
@@ -398,7 +404,7 @@ export function roadmapTimeline(view) {
   const estimated = rows.filter((r) => r.estimated).length;
   const update = m.act && m.trigger && m.settings && m.settings.mode !== "off" ? ui.actForm({ action: "roadmap-update-now", hidden: [["project", m.id]], label: "Update now", kind: ["sm"] }) : null;
   const kept = typeof m.stored?.at === "string" ? `kept ${utcText(Date.parse(m.stored.at))}, ` : "";
-  return ui.card({ title: "Timeline", sub: `${kept}${rows.length - estimated} forecast${rows.length - estimated === 1 ? "" : "s"}, ${estimated} estimated, ${done.length} done in ${ROADMAP_DONE_DAYS} days`, end: update, body: html`<div class="rm-toolbar">${viewSwitch(m)}${repoFilter(m)}</div>${chart}${estimateNote(rows, m)}${doneNote(done.length, m.facts?.doneCut === true)}${table}<p class="muted">A forecast is the flow's estimate, and an estimate is the roadmap's order drawn in time: neither is a promise.</p>` });
+  return ui.card({ title: "Timeline", sub: `${kept}${rows.length - estimated} forecast${rows.length - estimated === 1 ? "" : "s"}, ${estimated} estimated, ${done.length} done in ${ROADMAP_DONE_DAYS} days`, end: update, body: html`<div class="rm-toolbar">${viewSwitch(m)}${repoFilter(m)}</div>${chart}${estimateNote(rows, m)}${doneNote(done.length, m.facts?.doneCut === true, doneUnreadOf(m.facts))}${table}<p class="muted">A forecast is the flow's estimate, and an estimate is the roadmap's order drawn in time: neither is a promise.</p>` });
 }
 
 /** The fleet's timeline's Done group: its id (no project id holds a colon), and how many done bars it draws at most. */
