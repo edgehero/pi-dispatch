@@ -71,7 +71,9 @@ export function azureRoadmapReader({ request }) {
 /**
  * What was done (`ROADMAP_DONE_DAYS`): the project's work items in one of the closed states and changed in the window
  * (WIQL's `@today - 14`), read once a read by its first member as the open ones are, and the repository's pull requests
- * completed (merged) and abandoned, one batch of at most `ROADMAP_DONE_MAX` each. A work item's close time is its
+ * completed (merged) and abandoned since the window opened (`searchCriteria.queryTimeRangeType=closed` with `minTime`:
+ * the list holds the window alone, whatever order Azure answers it in, so one past the bound is a real cut), one batch
+ * of at most `ROADMAP_DONE_MAX` each. A work item's close time is its
  * `Microsoft.VSTS.Common.ClosedDate`, else its state's change; one Removed was not planned, any other closed state is
  * done. Fields as Azure DevOps' REST API (7.1) documents them, faked in the tests.
  */
@@ -102,11 +104,13 @@ export function azureRoadmapDoneReader({ request }) {
 			}
 		}
 		for (const [status, reason] of [["completed", "merged"], ["abandoned", "not-planned"]]) {
-			const prs = await request("GET", withVersion(`/${scope.project}/_apis/git/repositories/${scope.repository}/pullrequests?searchCriteria.status=${status}&$top=${top + 1}`));
+			// Closed in the window alone: a batch of a repository's whole history would hold the oldest or the newest by
+			// creation (Azure's order), a pull request opened long ago and merged this week past it.
+			const window = `&searchCriteria.queryTimeRangeType=closed&searchCriteria.minTime=${encodeURIComponent(new Date(since).toISOString())}`;
+			const prs = await request("GET", withVersion(`/${scope.project}/_apis/git/repositories/${scope.repository}/pullrequests?searchCriteria.status=${status}${window}&$top=${top + 1}`));
 			if (!Array.isArray(prs?.value)) throw Object.assign(new Error("azure answered no pull requests"), { status: null });
-			// A full batch is cut only while all of it closed inside the window, as GitHub's and Forgejo's are: a repository with a
-			// long history otherwise reads as cut on every read.
-			if (prs.value.length > top && prs.value.slice(0, top).every((pr) => Date.parse(pr?.closedDate ?? "") >= since)) cut = true;
+			// One more than the bound, asked to tell it: every one is in the window, so that is a real cut.
+			if (prs.value.length > top) cut = true;
 			for (const pr of prs.value.slice(0, top)) items.push({ kind: "pr", number: pr?.pullRequestId, createdAt: pr?.creationDate, closedAt: pr?.closedDate, reason });
 		}
 		return { items, cut };
