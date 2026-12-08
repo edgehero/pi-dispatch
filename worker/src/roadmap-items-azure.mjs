@@ -112,3 +112,38 @@ export function azureRoadmapDoneReader({ request }) {
 		return { items, cut };
 	};
 }
+
+/**
+ * ONE ITEM (issue #1294): a work item (`/wit/workitems/{id}?$expand=relations`, open while its `System.State` is none of
+ * `AZURE_CLOSED_STATES`, its relations read as the list reads them) or a pull request (`/git/repositories/{repo}/
+ * pullrequests/{id}`, open while `active`), read alone; nothing of its text is kept. A 404 is `{ missing: true }`. Fields
+ * as Azure DevOps' REST API (7.1) documents them, faked in the tests: no lab has measured them yet. Nothing is made on
+ * Azure DevOps (roadmap-asks.mjs `ROADMAP_MAKE_FORGES`).
+ */
+export function azureRoadmapItemReader({ request }) {
+	return async function readOne(repo, { number, pull }) {
+		const scope = azureScope(repo);
+		if (scope === null) throw Object.assign(new Error("not an azure project/repository"), { status: 404 });
+		const projectName = decodeURIComponent(scope.project);
+		const read = async (path) => {
+			try {
+				return await request("GET", withVersion(path));
+			} catch (error) {
+				if (error?.status === 404) return null;
+				throw error;
+			}
+		};
+		if (pull) {
+			const pr = await read(`/${scope.project}/_apis/git/repositories/${scope.repository}/pullrequests/${Number(number)}`);
+			if (pr === null) return { missing: true };
+			if (pr.status !== "active") return { closed: true };
+			return { item: { kind: "pr", number: pr.pullRequestId, updatedAt: pr.creationDate, draft: pr.isDraft === true, closes: closesOfBranch(pr.sourceRefName, scope.project) } };
+		}
+		const w = await read(`/${scope.project}/_apis/wit/workitems/${Number(number)}?$expand=relations`);
+		if (w === null) return { missing: true };
+		const f = w.fields ?? {};
+		if (AZURE_CLOSED_STATES.includes(f["System.State"])) return { closed: true };
+		const rel = (name) => (Array.isArray(w.relations) ? w.relations : []).filter((r) => r?.rel === name).map((r) => ({ path: projectName, number: otherEnd(r.url) }));
+		return { item: { kind: "issue", path: projectName, number: w.id, updatedAt: f["System.ChangedDate"], draft: false, blockedBy: rel("System.LinkTypes.Dependency-Reverse"), blocks: rel("System.LinkTypes.Dependency-Forward"), parent: rel("System.LinkTypes.Hierarchy-Reverse")[0] ?? null, children: rel("System.LinkTypes.Hierarchy-Forward") } };
+	};
+}

@@ -20,7 +20,7 @@
       "el": "p-rel-chat",
       "kind": "panel",
       "status": "illustrative",
-      "reason": "the fleet chat's roadmap tools (dispatch_roadmap, dispatch_roadmap_move, dispatch_roadmap_pin, dispatch_roadmap_unpin) answer in the chat's own conversation, which this card draws as a panel and the console as the chat's messages and cards"
+      "reason": "the fleet chat's roadmap tools (dispatch_roadmap, dispatch_roadmap_move, dispatch_roadmap_add, dispatch_roadmap_make, dispatch_roadmap_pin, dispatch_roadmap_unpin) answer in the chat's own conversation, which this card draws as a panel and the console as the chat's messages and cards"
     },
     {
       "el": "The fleet chat reads a roadmap and says what is next, and moves, pins, unpins and applies as a person does, at once",

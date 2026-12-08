@@ -20,6 +20,10 @@
  * or running (the run that is coming answers it; once it is kept the due is dropped). A due its serving host finds off
  * is dropped; a due no host fired within a day is dropped by any host, as no trigger serves it.
  *
+ * ASKS (issue #1294). Each tick first takes the asks of the projects this host serves (`takeAsks`, roadmap-asks.mjs): a
+ * person's add of an item the last read does not hold, or a make of a new issue, which only the serving host can read
+ * and write on the forge. A host that does not serve a project leaves its asks alone; one no host takes expires.
+ *
  * Every read and write here is Valkey's or the forge's own; a fault is logged with its code and never thrown: a due
  * that could not be fired stays due, for the next tick.
  */
@@ -71,9 +75,10 @@ const keptAtOf = (last) => (last && !last.corrupt ? Date.parse(last.keptAt ?? ""
  * The cadence. `redis` a client (`zadd`, `zrangebyscore`, `eval`, `hget`, `hset`), `projects()` the live parsed
  * projects.json, `served()` the cron schedules this host serves, `store` the roadmap store, `readItems(members)` the
  * forge read, `enqueue(schedule, jobId)` the trigger's job, `pending(schedule)` whether a run of that trigger is queued
- * or running (true when it could not be told: a due waits rather than risk a second paid run).
+ * or running (true when it could not be told: a due waits rather than risk a second paid run), `takeAsks(project)` the
+ * asks' taker (roadmap-asks.mjs), or null.
  */
-export function makeRoadmapCadence({ redis, projects = () => [], served = () => [], store, readItems, enqueue, pending = async () => false, now = () => Date.now(), log = () => {} }) {
+export function makeRoadmapCadence({ redis, projects = () => [], served = () => [], store, readItems, enqueue, pending = async () => false, takeAsks = null, now = () => Date.now(), log = () => {} }) {
 	const polled = new Map();
 	let running = false;
 	const entryOf = (project) => {
@@ -100,16 +105,31 @@ export function makeRoadmapCadence({ redis, projects = () => [], served = () => 
 				return false;
 			}
 		},
-		/** One pass: the daily dues, then every due this host serves, then the forge's closed items (bounded). */
+		/** One pass: the asks, the daily dues, then every due this host serves, then the forge's closed items (bounded). */
 		async tick() {
 			if (running) return;
 			running = true;
 			try {
+				await this.asks();
 				await this.daily();
 				await this.fire();
 				await this.pollSome();
 			} finally {
 				running = false;
+			}
+		},
+		/** The asks of each project whose roadmap this host serves and is on, a person waiting on each (issue #1294). */
+		async asks() {
+			if (typeof takeAsks !== "function") return;
+			const seen = new Set();
+			for (const { project } of roadmapSchedulesOf(served())) {
+				if (seen.has(project) || !entryOf(project)) continue;
+				seen.add(project);
+				try {
+					await takeAsks(project);
+				} catch (error) {
+					log("roadmap_asks_failed", { project, code: codeOf(error) });
+				}
 			}
 		},
 		async daily() {

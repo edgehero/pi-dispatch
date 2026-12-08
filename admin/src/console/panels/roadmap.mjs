@@ -16,6 +16,7 @@ import { hrefOf } from "../addresses.mjs";
 import { residentQuestionHref, snapshotMissingText, utcText } from "./common.mjs";
 import { roadmapUpdateText } from "./run.mjs";
 import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_ESTIMATE_DAYS, doneItems, itemStatuses, scheduleRoadmap, shortRefOf, statusWordOf } from "../roadmap-status.mjs";
+import { ROADMAP_ASK_TITLE_MAX, ROADMAP_MAKE_FORGES, tidied } from "@edgehero/pi-dispatch/roadmap-asks";
 
 export const ROADMAP_LANE_ORDER = Object.freeze(["now", "next", "later", "notPlanned"]);
 export const ROADMAP_LANE_LABELS = Object.freeze({ now: "Now", next: "Next", later: "Later", notPlanned: "Not planned" });
@@ -117,7 +118,12 @@ export function roadmapModel(view) {
   const timeline = (view?.query?.view ?? shownDefault) === "timeline";
   // Issue #1291: every reference the page draws short, by the project's members (`shortRefOf`), and whole in its title.
   const short = (ref) => shortRefOf(ref, members);
-  const model = { id, operator, act, s, projects, project, settings, triggers, trigger, read, unreadable, stored, roadmap, facts, complete, pins, proposal, last, log, repo, members, short, lanes, closed, done, now, timeline, shownDefault };
+  // Issue #1294: the open items of the last read that no lane holds (Not planned is a lane), under the repository filter,
+  // which a person adds from the board; and a person's asks of the host that keeps the roadmap, as they stand at `now`.
+  const onAny = new Set(ROADMAP_LANE_ORDER.flatMap((lane) => (roadmap?.lanes?.[lane] ?? []).map((e) => (lane === "notPlanned" ? e?.ref : e))));
+  const notOn = (facts?.items ?? []).filter((i) => typeof i?.ref === "string" && !onAny.has(i.ref) && (repo === null || i.member === repo));
+  const asks = !unreadable && Array.isArray(read?.asks) ? read.asks.map((a) => (a && typeof a === "object" ? tidied(a, now) : null)).filter(Boolean).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)) : [];
+  const model = { id, operator, act, s, projects, project, settings, triggers, trigger, read, unreadable, stored, roadmap, facts, complete, pins, proposal, last, log, repo, members, short, lanes, closed, done, now, timeline, shownDefault, notOn, asks };
   if (view) models.set(view, model);
   return model;
 }
@@ -328,7 +334,74 @@ export function roadmapLanes(view) {
   const filter = repoFilter(m);
   const at = typeof m.stored?.at === "string" ? `kept ${utcText(Date.parse(m.stored.at))}` : null;
   // Issue #1294: an operator's board names its project, so the page loads the board's drag for it (script.mjs).
-  return ui.card({ title: "Lanes", sub: at, end: now, body: html`${viewSwitch(m)}${filter}<div class="rm-lanes"${m.act ? html` data-roadmap-board="${m.id}"` : null}>${ROADMAP_LANE_ORDER.map((lane) => laneHtml(m, lane))}${doneLaneHtml(m)}</div>` });
+  return ui.card({ title: "Lanes", sub: at, end: now, body: html`${viewSwitch(m)}${filter}<div class="rm-lanes"${m.act ? html` data-roadmap-board="${m.id}"` : null}>${ROADMAP_LANE_ORDER.map((lane) => laneHtml(m, lane))}${doneLaneHtml(m)}</div>${m.act ? addHtml(m) : null}` });
+}
+
+const LANE_CHOICES = Object.freeze(ROADMAP_LANE_ORDER.map((lane) => ({ value: lane, label: laneLabel(lane) })));
+const PLACE_CHOICES = Object.freeze([{ value: "", label: "At the end" }, { value: "1", label: "At the top" }]);
+
+/**
+ * Issue #1294: adding on the board, an operator's on a console that takes changes, under the lanes. The Add box takes an
+ * item's reference or its forge address, a lane and where in it (`roadmap-add`), and what is asked of the host that keeps
+ * the roadmap shows under it until it settles (`asksHtml`). Not on the roadmap folds the open items no lane holds, each
+ * with a button per lane (`roadmap-move`); both apply at once with an Undo, as a drop does (`data-board-menu`,
+ * script.mjs). Make a new item folds a form that previews and confirms as every action does (`roadmap-make`), since it
+ * writes on the forge.
+ */
+function addHtml(m) {
+  const repos = m.members;
+  const pick = repos.length > 1 ? ui.field({ label: "Repository", id: "rm-add-repo", control: ui.select({ id: "rm-add-repo", name: "repository", options: [{ value: "", label: "As the item says" }, ...repos.map((r) => ({ value: r, label: r }))], value: "" }) }) : null;
+  const fields = html`${ui.field({ label: "Add an item", id: "rm-add-item", control: ui.input({ id: "rm-add-item", name: "item", code: true, placeholder: "#1589, repo#1589 or its address", autocomplete: "off", spellcheck: false }) })}${pick}${ui.field({ label: "Lane", id: "rm-add-lane", control: ui.select({ id: "rm-add-lane", name: "lane", options: LANE_CHOICES, value: "next" }) })}${ui.field({ label: "Where", id: "rm-add-place", control: ui.select({ id: "rm-add-place", name: "position", options: PLACE_CHOICES, value: "" }) })}`;
+  const add = ui.actForm({ action: "roadmap-add", hidden: [["project", m.id]], label: "Add", kind: ["sm"], fields });
+  return html`<div class="rm-add" data-board-menu data-board-add>${add}${asksHtml(m)}${notOnHtml(m)}${makeHtml(m)}</div>`;
+}
+
+/** Issue #1294: Not on the roadmap, folded: each open item of the last read that no lane holds, with a button per lane. */
+function notOnHtml(m) {
+  const items = m.notOn;
+  const go = (item, lane) => ui.actForm({ action: "roadmap-move", hidden: [["project", m.id], ["ref", item.ref], ["lane", lane]], label: `Add to ${laneLabel(lane)}`, kind: ["sm", "ghost"] });
+  const list = items.length === 0
+    ? html`<p class="muted rm-none">${m.facts === null ? "Not read yet: the open items show after the next read of the forge." : "Every open item of the last read is on a lane."}</p>`
+    : html`<ol class="rm-items">${items.slice(0, ROADMAP_LANE_ROWS).map((item) => html`<li class="rm-item"><div class="rm-item__head">${refHtml(m, item.ref)}${item.kind === "pr" ? ui.chip("pull request") : null}${item.draft === true ? ui.chip("draft") : null}<div class="rm-acts">${["now", "next", "later"].map((lane) => go(item, lane))}</div></div></li>`)}</ol>${items.length > ROADMAP_LANE_ROWS ? html`<p class="muted">and ${items.length - ROADMAP_LANE_ROWS} more: add one by its reference above</p>` : null}`;
+  const cut = m.facts !== null && !m.complete ? html`<p class="muted">The last read stopped short of some repository, so an item it missed is added by its reference above.</p>` : null;
+  return html`<details class="rm-lane rm-lane--fold rm-notin"><summary><h3 class="rm-lane__t">Not on the roadmap <span class="muted">${items.length}</span></h3></summary><p class="muted">Open items of the last read that no lane holds: a new one waits here for you unless the flow may add it to Later alone.</p>${list}${cut}</details>`;
+}
+
+/** Issue #1294: Make a new item, folded: a form previewed and confirmed as every action is, since it writes on the forge. */
+function makeHtml(m) {
+  const repos = m.members.filter((r) => ROADMAP_MAKE_FORGES.includes(r.split(":")[0]));
+  if (repos.length === 0) return html`<p class="muted rm-none">A new item is made on a repository on GitHub, GitLab or Forgejo; this project has none (Azure DevOps has no lab yet).</p>`;
+  const pick = repos.length > 1 ? ui.field({ label: "Repository", id: "rm-make-repo", control: ui.select({ id: "rm-make-repo", name: "repository", options: repos.map((r) => ({ value: r, label: r })), value: repos[0] }) }) : html`<input type="hidden" name="repository" value="${repos[0]}">`;
+  return html`<details class="rm-lane rm-lane--fold rm-make"><summary><h3 class="rm-lane__t">Make a new item</h3></summary><form class="act config-form rm-make-form" data-action="roadmap-make" autocomplete="off"><input type="hidden" name="project" value="${m.id}">${ui.field({ label: "Title", id: "rm-make-title", control: ui.input({ id: "rm-make-title", name: "title" }), hint: `One line, up to ${ROADMAP_ASK_TITLE_MAX} characters.` })}${ui.field({ label: "Description", id: "rm-make-body", control: ui.textarea({ id: "rm-make-body", name: "body", value: "", rows: 4, maxlength: 8192 }), hint: "Optional, up to 8 KiB, written on the forge as you write it." })}${pick}${ui.field({ label: "Lane", id: "rm-make-lane", control: ui.select({ id: "rm-make-lane", name: "lane", options: LANE_CHOICES, value: "next" }) })}${ui.field({ label: "Where", id: "rm-make-place", control: ui.select({ id: "rm-make-place", name: "position", options: PLACE_CHOICES, value: "" }) })}<p class="muted">The host that keeps this roadmap opens the issue with pi-dispatch's own identity on the forge, recorded as yours, then puts it in the lane. You see exactly what it writes, and where, before you confirm.</p>${ui.btn({ type: "submit", kind: ["sm"], label: "Preview" })}</form></details>`;
+}
+
+/** Whether an ask still waits for its host, at `now` (a settled or expired one does not). */
+const askWaits = (a) => a.state === "pending" || a.state === "taken";
+
+/**
+ * Issue #1294: what was asked of the host that keeps the roadmap, newest first: each add or make being done ("being
+ * added", "being made on <repo>"), then its answer: where it went, with an Undo that takes it off the lanes again (a made
+ * issue stays open on the forge, and the line says so), or why it was not placed. While one waits the list is marked
+ * (`data-roadmap-asks-pending`) and the page draws the board again every few seconds until it settles (script.mjs).
+ * References, lanes and the host's own sentences: a make's title and description are never drawn here.
+ */
+function asksHtml(m) {
+  if (m.asks.length === 0) return null;
+  const rows = m.asks.map((a) => {
+    const lane = laneLabel(a.lane);
+    const made = a.kind === "make";
+    if (askWaits(a)) return html`<li class="rm-ask">${ui.chip(made ? "being made" : "being added", { status: "running" })}<span>${made ? html`Being made on ${refHtml(m, a.member)}, then to ${lane}` : html`Being added: ${refHtml(m, a.ref)} to ${lane}`}</span></li>`;
+    const r = a.result ?? {};
+    if (a.state === "placed" && typeof r.ref === "string") {
+      const undo = r.from === r.to ? null : ui.actForm({ action: "roadmap-move", hidden: [["project", m.id], ["ref", r.ref], ...(r.from === null || r.from === undefined ? [["lane", "null", "json"]] : [["lane", r.from], ...(Number.isSafeInteger(r.fromAt) ? [["position", String(r.fromAt)]] : [])])], label: "Undo", kind: ["sm", "ghost"] });
+      const note = made ? `The issue stays open on ${a.member}: nothing is deleted on a forge.` : null;
+      return html`<li class="rm-ask">${ui.chip(made ? "made" : "added", { status: "ok" })}<span>${made ? html`Made ${refHtml(m, r.ref)} on ${refHtml(m, a.member)} and put it in ${laneLabel(r.to)}` : html`Added ${refHtml(m, r.ref)} to ${laneLabel(r.to)}`}${Number.isSafeInteger(r.toAt) ? `, ${r.toAt} from the top` : null}</span>${undo === null ? null : note === null ? undo : html`<span class="rm-ask__undo" data-board-note="${note}">${undo}</span>`}</li>`;
+    }
+    const word = a.state === "unknown" ? "not known" : made ? "not made" : "not added";
+    const sentence = typeof r.sentence === "string" ? r.sentence : "it was not placed";
+    return html`<li class="rm-ask">${ui.chip(word, { status: "attention" })}<span>${made ? html`Make on ${refHtml(m, a.member)}` : html`Add ${refHtml(m, a.ref)}`}: ${sentence}.</span></li>`;
+  });
+  return html`<ul class="rm-asks" aria-label="What you asked the host that keeps this roadmap"${m.asks.some(askWaits) ? html` data-roadmap-asks-pending` : null}>${rows}</ul>`;
 }
 
 const DAY_MS = 86_400_000;
@@ -700,6 +773,8 @@ const moveWords = (from, to) => (from !== null && from !== undefined && from ===
 function rowText(m, row) {
   // Issue #1294: a person's move of several keeps each item's change beside the first's.
   if (row?.kind === "person-move" && Array.isArray(row.changes) && row.changes.length > 1) return html`${row.changes.length} items moved<ul class="rm-choices">${row.changes.slice(0, 8).map((c) => html`<li>${refHtml(m, c.ref)} ${moveWords(c.from, c.to)}</li>`)}${row.changes.length > 8 ? html`<li class="muted">and ${row.changes.length - 8} more</li>` : null}</ul>`;
+  // Issue #1294: an item a person added, or made on the forge and added, says so.
+  if (row?.kind === "person-move" && (row.ask === "add" || row.ask === "make") && row.from === null) return html`${refHtml(m, row.ref)} ${row.ask === "make" ? "made and added to" : "added to"} ${laneLabel(row.to)}`;
   if (row?.kind === "person-move" || row?.kind === "apply-request") return html`${refHtml(m, row.ref)} ${moveWords(row.from, row.to)}${row.kind === "apply-request" ? " (a request applied)" : ""}`;
   if (row?.kind === "apply-proposal") return `a proposal applied: ${row.applied ?? 0} change${row.applied === 1 ? "" : "s"}`;
   const counts = [Number.isSafeInteger(row?.applied) ? `${row.applied} applied` : null, Number.isSafeInteger(row?.clamped) && row.clamped > 0 ? "clamped" : null, Number.isSafeInteger(row?.requests) && row.requests > 0 ? `${row.requests} waiting for you` : null].filter(Boolean);

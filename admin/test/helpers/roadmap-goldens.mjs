@@ -63,7 +63,24 @@ const working = () => {
   return kept({ current: { id: ID, at: "2026-10-08T14:00:00.000Z", roadmap }, facts });
 };
 
+// Issue #1294: what was asked of the host that keeps the roadmap, as each stands at NOW: an add being read, a make taken
+// (its title the person's words, which the page never draws), a make placed with its Undo, an add refused, an add no host
+// took, and a make whose answer said nothing; and an open item no lane holds, under Not planned's fold.
+const iso = (ms) => new Date(ms).toISOString();
+const ASK = (n, fields) => ({ v: 1, id: String(n).padStart(16, "0"), member: "github:acme/web", lane: "next", position: null, above: null, below: null, by: "ops", role: "person", at: iso(NOW - n * 60_000), ...fields });
+export const ROADMAP_ASKS = Object.freeze([
+  ASK(1, { kind: "add", ref: R(44), state: "pending" }),
+  ASK(2, { kind: "make", title: "The person's own title", body: "The person's own words.", lane: "now", state: "taken", host: "w1", takenAt: iso(NOW - 60_000) }),
+  ASK(3, { kind: "make", made: R(77), state: "placed", host: "w1", takenAt: iso(NOW - 170_000), settledAt: iso(NOW - 160_000), result: { ref: R(77), from: null, fromAt: null, to: "next", toAt: 3 } }),
+  ASK(4, { kind: "add", ref: R(45), state: "refused", host: "w1", settledAt: iso(NOW - 230_000), result: { sentence: `${R(45)} is closed on the forge, and only an open item goes on the roadmap; nothing was placed` } }),
+  ASK(16, { kind: "add", ref: R(46), state: "pending" }),
+  ASK(5, { kind: "make", state: "unknown", host: "w1", settledAt: iso(NOW - 290_000), result: { sentence: "not known whether github:acme/web made the issue (no answer): look on the forge before asking again; nothing was placed" } }),
+]);
+const asked = () => kept({ current: { id: ID, at: "2026-10-08T14:00:00.000Z", roadmap: { ...ROADMAP, lanes: { ...ROADMAP.lanes, next: [...ROADMAP.lanes.next, R(77)] } } }, facts: { ...FACTS, items: [...FACTS.items, ...[77, 50].map((n) => ({ ...FACTS.items[0], ref: R(n) })), { ...FACTS.items[0], ref: R(51), kind: "pr", draft: true }] }, asks: ROADMAP_ASKS });
+
 export const ROADMAP_DRAW = Object.freeze({
+  // Issue #1294: the Add box, Not on the roadmap, Make a new item, and what was asked of the host, as it stands.
+  "roadmap-asks.operator": () => draw({ roadmap: asked() }),
   // What each item is doing now and what waits on what, on the lanes, and the same as a Gantt with its arrows.
   "roadmap-working.operator": () => draw({ roadmap: working(), live: WORKING, residentItems: RESIDENT_ITEMS, members: MEMBERS }),
   "roadmap-working.viewer": () => draw({ roadmap: working(), live: WORKING, residentItems: RESIDENT_ITEMS, role: "viewer", members: MEMBERS }),

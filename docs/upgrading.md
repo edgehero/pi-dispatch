@@ -593,6 +593,24 @@ dependencies switched off now reads whole (each read of it said cut before, so t
 | Forge reads | Forgejo: one more request a repository a read, `GET /repos/{owner}/{repo}`, with the token it already reads with. |
 | Mixed versions | Worker only. An earlier worker keeps reading as before. |
 
+### Unreleased: adding a roadmap's items on its board, and making new ones (#1294)
+
+On a project's Roadmap tab an operator adds an item by its reference or its address on the forge (the Add box), adds
+an open item no lane holds (Not on the roadmap), or makes a new issue and adds it (Make a new item), each with an Undo;
+the fleet chat adds at once (`dispatch_roadmap_add`) and proposes a new issue as a card (`dispatch_roadmap_make`)
+([Adding and making items](roadmaps.md#adding-and-making-items)). Release the worker and the console together: an item
+the last read does not hold, and every new issue, are asked of the worker that serves the project's roadmap trigger,
+which reads the item, opens the issue with its own forge identity (on GitHub with the App a token minted with Issues
+write, which the App must grant; with a PAT or the gh CLI that token as it is), and places it. The receiver and the job image have no change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | New `roadmap:<p>:asks`, a hash of a person's asks (an add, a make), the whole key expiring 30 minutes after its last write; nothing to move. A log row in `roadmap:<p>:log` (and `PI_LOGS_DIR/roadmaps/`) of an add or a made issue adds `ask: "add"` or `"make"`; `roadmap:<p>:items` may hold an item added since the last read, until the next read. |
+| Roadmap audit file | New rows of a make: `make` before the create call, then `made` with its reference, `make-refused` or `make-unknown`; references, never words. |
+| Console audit log | New actions `roadmap-add` and `roadmap-make`, as `write` rows as every action's. |
+| Mixed versions | A worker of an earlier release takes no ask: it never reads `roadmap:<p>:asks`, so an add of an item outside the last read, and every make, waits and then says "no host took it" after 15 minutes, and nothing is made or placed; an add of an item the last read holds works, since the console places it alone. A console of an earlier release has no Add box or Make, draws a row with `ask` as a move from no lane, and never shows the asks; the key goes 30 minutes after its last write. |
+| Projects file, triggers file, job data, run records | Nothing changes, and no version moves. |
+
 ### Unreleased: moving a roadmap's items on its board, with an Undo (#1294)
 
 On a project's Roadmap tab an operator drags items between lanes and within one (several at once), or uses each item's

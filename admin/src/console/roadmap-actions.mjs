@@ -6,6 +6,10 @@
  *
  *   roadmap-move     a person's own move of an item, or of several together, to a place in a lane (each pin goes with
  *                    its item), or putting moved items back where they were (`places`, the Undo of a move: #1294).
+ *   roadmap-add      add an item named by its reference or its forge address (#1294): placed at once when the last
+ *                    read holds it, else asked of the host that keeps the roadmap, which reads it, then places it.
+ *   roadmap-make     make a new issue on one of the project's repositories and add it (#1294): asked of that host,
+ *                    which opens it with its own forge identity; previewed and confirmed as every action, never at once.
  *   roadmap-pin      pin an item where it is: no update moves it until its pin comes off.
  *   roadmap-unpin    take an item's pin off.
  *   roadmap-apply    apply an advise-mode proposal whole, or one keep-mode request (`request`, from 1).
@@ -16,9 +20,13 @@
  * puts in Now counts for drive. The goals and the mode are projects.json's (`roadmap-settings`, a file action in
  * actions.mjs), a person's alone, as Update now and drive's switch are.
  */
-import { ROADMAP_LANE_NAMES, ROADMAP_PERSON_REFS_MAX, planPersonMove, planPersonPlaces, planProposalApply, planRequestApply, withoutRequest } from "@edgehero/pi-dispatch/roadmap-person";
+import { ROADMAP_LANE_NAMES, ROADMAP_PERSON_REFS_MAX, personItems, planPersonMove, planPersonPlaces, planProposalApply, planRequestApply, withoutRequest } from "@edgehero/pi-dispatch/roadmap-person";
 import { ROADMAP_LANES, ROADMAP_REF_RE, positionsOf } from "@edgehero/pi-dispatch/roadmap-plan";
 import { DRIVE_BAR, shadowBar } from "@edgehero/pi-dispatch/roadmap-drive";
+import { ROADMAP_ITEMS_MAX, memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
+import { ROADMAP_ASKS_MAX, ROADMAP_MAKE_AZURE, itemsNamed, makeFieldsOf } from "@edgehero/pi-dispatch/roadmap-asks";
+import { html } from "./html.mjs";
+import { textHtml } from "./confirm-view.mjs";
 
 const NEEDS = Object.freeze(["roadmap"]);
 const PROJECT_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -151,6 +159,62 @@ function settingsOf(ctx, project) {
   }
 }
 
+/** The project projects.json names `project` by, `{ id, members, roadmap? }`, or null. */
+function projectEntryOf(ctx, project) {
+  try {
+    const got = ctx.a.rm?.readProjects?.({ projectsPath: ctx.a.paths?.projectsFile ?? null, ...(ctx.fs ? { fs: ctx.fs } : {}) });
+    return (Array.isArray(got?.projects) ? got.projects : []).find((p) => p.id === project) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Issue #1294: why no host would take an ask of `project`'s roadmap, or null when one may. Only the host that serves the
+ * project's roadmap trigger acts for it (roadmap-cadence.mjs), and a roadmap that is off, or that no cron trigger keeps,
+ * has none. Whether that host runs is not known here: an ask no host takes expires and says so.
+ */
+function keptRefusal(ctx, project, settings, what) {
+  if (!settings || settings.mode === "off") return `${project}'s roadmap is off, so no host keeps it to ${what}; turn it on in its Settings first. Nothing was asked`;
+  let triggers;
+  try {
+    triggers = JSON.parse(ctx.fs.readFileSync(ctx.a.paths.triggersPath, "utf8"))?.triggers;
+  } catch {
+    return `the triggers file could not be read, so which host keeps ${project}'s roadmap is not known. Nothing was asked`;
+  }
+  if (!(Array.isArray(triggers) ? triggers : []).some((t) => t?.on?.type === "cron" && t?.run?.roadmap?.project === project)) return `no cron trigger keeps ${project}'s roadmap (run.roadmap with this project), so no host would ${what}; add one, as examples/roadmap does. Nothing was asked`;
+  return null;
+}
+
+/** Where an ask puts its item, in words, before the host places it: the lane, and the place a person named. */
+const askPlaceWords = ({ lane, position, above, below }) => (position !== null ? `at ${position} in ${laneName(lane)}` : above !== null ? `above ${above} in ${laneName(lane)}` : below !== null ? `below ${below} in ${laneName(lane)}` : `at the end of ${laneName(lane)}`);
+
+/** Whether one more item in Now fills it past its limit (an ask's item, which no lane holds yet). */
+function askOverNow(read, lane, ref, nowLimit) {
+  const now = (read?.current?.roadmap?.lanes?.now ?? []).filter((r) => r !== ref);
+  return lane === "now" && Number.isSafeInteger(nowLimit) && now.length + 1 > nowLimit ? now.length + 1 : null;
+}
+
+/** What an add or a make asks (issue #1294): the lane, and at most one place in it. */
+function placeAsked({ lane: l0, position: p0, above: a0, below: b0 }) {
+  const lane = laneOf({ lane: l0 });
+  const position = positionOf(p0);
+  const above = absent(a0) ? null : aRef(a0, "above");
+  const below = absent(b0) ? null : aRef(b0, "below");
+  if ([position, above, below].filter((x) => x !== null).length > 1) throw new Refused("say where in the lane once: position, above or below");
+  return { lane, position, above, below };
+}
+
+/** The repository a body names, a member as projects.json spells it, or null where none was sent. */
+function repositoryOf(value) {
+  if (absent(value)) return null;
+  if (typeof value !== "string" || value.length > 300 || !/^(github|gitlab|forgejo|azure):\S+$/.test(value)) throw new Refused("repository must be one of the project's repositories, such as github:acme/web");
+  return value;
+}
+
+/** Whose forge identity opens a new issue, in words. */
+const IDENTITY_WORDS = Object.freeze({ github: "its GitHub identity (with the GitHub App, a token minted with Issues write for that repository alone; with a PAT or the gh CLI, that token as it is)", gitlab: "the jobs' GitLab token", forgejo: "the jobs' Forgejo token" });
+
 /** A preview's read: `{ read }` or the refusal it answers. */
 async function readFor(ctx, project) {
   const read = await ctx.a.roadmap.read(project);
@@ -175,6 +239,35 @@ const guard = (fn) => async (body, ctx) => {
     throw error;
   }
 };
+
+/**
+ * A person's move, previewed (`roadmap-move`'s payload, and `roadmap-add`'s of an item the last read holds), written:
+ * one compare and set, every pin with its item. `extra` joins the log row (`ask: "add"` for an add).
+ */
+async function applyMove(p, ctx, extra = {}) {
+  const changes = Array.isArray(p.changes) ? p.changes : [];
+  const first = changes[0];
+  const several = changes.length > 1;
+  // One item's row is as it always was; several keep each item's change beside the first's, as an update's row does.
+  const row = { outcome: "applied", kind: "person-move", ref: first.ref, from: first.from, to: first.to, ...extra, ...(several && { applied: changes.length, changes: changes.map((c) => ({ ref: c.ref, from: c.from, to: c.to, kind: "person-move", outcome: "applied" })) }) };
+  const out = await ctx.a.roadmap.write(p.project, { roadmap: p.roadmap, expectedId: p.expectedId, by: byOf(ctx), role: roleOf(ctx), touched: changes.map((c) => c.ref), row });
+  const said = writeOutcome(out, several ? `the move of ${changes.length} items` : extra.ask === "add" ? "the add" : "the move");
+  if (!said.ok) return said;
+  for (const m of Array.isArray(p.pinMoves) ? p.pinMoves : []) {
+    const pinned = m.to === null ? await ctx.a.roadmap.unpin(p.project, m.ref, byOf(ctx), roleOf(ctx)) : await ctx.a.roadmap.pin(p.project, m.ref, m.to, byOf(ctx), roleOf(ctx));
+    if (pinned?.unreadable) return { invalid: `the move applied, but Valkey did not answer moving the pin of ${m.ref} (${pinned.unreadable}): ${m.to === null ? "take its pin off" : `pin ${m.ref} again`} from the Roadmap tab`, partial: true };
+  }
+  return said;
+}
+
+/** Issue #1294: an add's or a make's ask kept for the host that keeps the roadmap, with who asked. */
+async function applyAsk(p, ctx, what) {
+  const out = await ctx.a.roadmap.ask(p.project, { ...p.ask, by: byOf(ctx), role: roleOf(ctx) });
+  if (out?.unreadable) return { invalid: `Valkey did not answer keeping ${what} (${out.unreadable}), so it may or may not be kept: reload the Roadmap tab before asking again`, partial: true };
+  if (out?.outcome === "full") return { invalid: `${p.project}'s roadmap has ${ROADMAP_ASKS_MAX} asks waiting for its host already, so ${what} was not kept: try again once some are done` };
+  if (out?.outcome !== "added") return { invalid: `${what} was not kept (${String(out?.outcome ?? "unknown")}): try again` };
+  return { ok: true };
+}
 
 export const ROADMAP_ACTIONS = [
   {
@@ -227,20 +320,131 @@ export const ROADMAP_ACTIONS = [
       };
     }),
     async apply(entry, ctx) {
-      const p = entry.payload;
-      const changes = Array.isArray(p.changes) ? p.changes : [];
-      const first = changes[0];
-      const several = changes.length > 1;
-      // One item's row is as it always was; several keep each item's change beside the first's, as an update's row does.
-      const row = { outcome: "applied", kind: "person-move", ref: first.ref, from: first.from, to: first.to, ...(several && { applied: changes.length, changes: changes.map((c) => ({ ref: c.ref, from: c.from, to: c.to, kind: "person-move", outcome: "applied" })) }) };
-      const out = await ctx.a.roadmap.write(p.project, { roadmap: p.roadmap, expectedId: p.expectedId, by: byOf(ctx), role: roleOf(ctx), touched: changes.map((c) => c.ref), row });
-      const said = writeOutcome(out, several ? `the move of ${changes.length} items` : "the move");
-      if (!said.ok) return said;
-      for (const m of Array.isArray(p.pinMoves) ? p.pinMoves : []) {
-        const pinned = m.to === null ? await ctx.a.roadmap.unpin(p.project, m.ref, byOf(ctx), roleOf(ctx)) : await ctx.a.roadmap.pin(p.project, m.ref, m.to, byOf(ctx), roleOf(ctx));
-        if (pinned?.unreadable) return { invalid: `the move applied, but Valkey did not answer moving the pin of ${m.ref} (${pinned.unreadable}): ${m.to === null ? "take its pin off" : `pin ${m.ref} again`} from the Roadmap tab`, partial: true };
+      return applyMove(entry.payload, ctx);
+    },
+  },
+  // Issue #1294: add an item by its reference or its address. One the last read holds is placed at once, as a move; one it
+  // does not hold (opened since, or past the read's bound) is asked of the host that keeps the roadmap, which reads that
+  // one item and places it, never through Update now, which is a paid run of the flow.
+  {
+    name: "roadmap-add",
+    kind: "roadmap-add",
+    paid: false,
+    bulk: false,
+    needs: NEEDS,
+    preview: guard(async (body, ctx) => {
+      // Every field read once, first, so the refusals below judge the body as it was sent (and the recording test sees each).
+      const { project: p0, item, repository: r0, lane, position, above, below } = body ?? {};
+      const project = projectOf({ project: p0 });
+      if (typeof item !== "string" || item.trim() === "" || item.length > 300) throw new Refused("item must name the item: #1589, repo#1589, owner/repo#1589, github:owner/repo#1589, or its address on the forge");
+      const repository = repositoryOf(r0);
+      const place = placeAsked({ lane, position, above, below });
+      const entry = projectEntryOf(ctx, project);
+      if (entry === null) return { refusal: `projects.json names no project ${project}; nothing was added` };
+      const named = itemsNamed(item, entry.members, { repository });
+      if (named.refusal) return { refusal: `${named.refusal}; nothing was added` };
+      if (named.refs.length > 1) return { refusal: `${item.trim()} could be an item of ${named.refs.map((r) => r.member).join(" or ")}: say which repository (pick it beside the item, or write it as ${named.refs[0].ref}); nothing was added` };
+      const { ref, member } = named.refs[0];
+      const got = await readFor(ctx, project);
+      if (!got.read) return got;
+      const { read } = got;
+      const settings = entry.roadmap ?? null;
+      const nowLimit = settings?.nowLimit ?? null;
+      const open = new Set(personItems(read.facts, read.current?.roadmap ?? null).map((i) => i.ref));
+      if (open.has(ref)) {
+        const planned = planPersonMove({ project, current: read.current, facts: read.facts, pins: read.pins, refs: [ref], ...place, nowLimit });
+        if (planned.refusal) return { refusal: planned.refusal };
+        if (planned.unchanged) return { unchanged: planned.unchanged };
+        const one = planned.changes[0];
+        return {
+          target: `roadmap:${project}`,
+          payload: { project, mode: "now", roadmap: planned.roadmap, expectedId: planned.expectedId, back: false, change: planned.change, changes: planned.changes, pinMoves: planned.pinMoves },
+          summary: [
+            one.from === null ? `Add ${ref} to ${laneName(one.to)} on ${project}'s roadmap` : `Move ${ref} from ${laneName(one.from)} to ${laneName(one.to)} on ${project}'s roadmap: it is on it already`,
+            `It then stands ${placeWords(one.to, one.toAt, laneLength(planned.roadmap, one.to))}`,
+            ...planned.pinMoves.map((m) => (m.to === null ? "Its pin comes off with it" : `Its pin goes with it: pinned to ${laneName(m.to)}`)),
+            ...(planned.overNow !== null ? [`Now then holds ${planned.overNow} items, over the project's limit of ${nowLimit}: the flow asks to move one out`] : []),
+            "The next update starts from this roadmap; a pinned item stays where a person put it",
+            "Audited as roadmap-add, and in the roadmap's own log",
+          ],
+          extra: { overNow: planned.overNow !== null },
+        };
       }
-      return said;
+      const kept = keptRefusal(ctx, project, settings, `read ${ref} and add it`);
+      if (kept !== null) return { refusal: `${ref} is not in the last read of ${project}'s items, and ${kept}` };
+      const overNow = askOverNow(read, place.lane, ref, nowLimit);
+      return {
+        target: `roadmap:${project}:asks`,
+        payload: { project, mode: "ask", ask: { kind: "add", ref, member, ...place } },
+        summary: [
+          `Add ${ref} to ${laneName(place.lane)} on ${project}'s roadmap`,
+          `It is not in the last read of ${project}'s items (one opened since, or one past the read's ${ROADMAP_ITEMS_MAX} items), so the host that keeps the roadmap reads it on ${member}, then puts it ${askPlaceWords(place)} as your move, within about a minute`,
+          "This page shows it being added, then where it went; one closed on the forge, or no item of that repository, is not placed, and the page says why",
+          ...(overNow !== null ? [`Now then holds ${overNow} items, over the project's limit of ${nowLimit}: the flow asks to move one out`] : []),
+          "Audited as roadmap-add, and in the roadmap's own log as the host places it",
+        ],
+        extra: { overNow: overNow !== null },
+      };
+    }),
+    async apply(entry, ctx) {
+      const p = entry.payload;
+      if (p.mode === "now") return applyMove(p, ctx, { ask: "add" });
+      return applyAsk(p, ctx, `the ask to add ${p.ask.ref}`);
+    },
+  },
+  // Issue #1294: make a new issue and add it. It writes on the forge, so it is previewed and confirmed as every action is
+  // (never at once, and a card the person confirms in the fleet chat): the host that keeps the roadmap opens it with its
+  // own forge identity, then reads it and places it as the person's move. Azure DevOps has no lab yet, so none is made there.
+  {
+    name: "roadmap-make",
+    kind: "roadmap-make",
+    paid: false,
+    bulk: false,
+    needs: NEEDS,
+    preview: guard(async (body, ctx) => {
+      const { project: p0, repository: r0, title, body: text, lane: l0, position: n0 } = body ?? {};
+      const project = projectOf({ project: p0 });
+      const repository = repositoryOf(r0);
+      const fields = makeFieldsOf({ title, body: text });
+      if (fields.refusal) throw new Refused(fields.refusal);
+      const { lane, position } = placeAsked({ lane: l0, position: n0 });
+      const entry = projectEntryOf(ctx, project);
+      if (entry === null) return { refusal: `projects.json names no project ${project}; nothing was made` };
+      const repos = (Array.isArray(entry.members) ? entry.members : []).filter((m) => memberRepo(m) !== null);
+      if (repos.length === 0) return { refusal: `${project} has no repository on a forge to make an item on; nothing was made` };
+      if (repository === null && repos.length > 1) return { refusal: `${project} has several repositories: say which one to make the item on (${repos.join(", ")}); nothing was made` };
+      const member = repository ?? repos[0];
+      if (!repos.includes(member)) return { refusal: `${member} is not one of ${project}'s repositories (${repos.join(", ")}); nothing was made` };
+      const kind = memberRepo(member).kind;
+      if (kind === "azure") return { refusal: `${ROADMAP_MAKE_AZURE}. Nothing was made` };
+      const settings = entry.roadmap ?? null;
+      const kept = keptRefusal(ctx, project, settings, "make it");
+      if (kept !== null) return { refusal: kept };
+      const got = await readFor(ctx, project);
+      if (!got.read) return got;
+      const nowLimit = settings?.nowLimit ?? null;
+      const overNow = askOverNow(got.read, lane, null, nowLimit);
+      const where0 = askPlaceWords({ lane, position, above: null, below: null });
+      const lines = [
+        html`Title: <b>${fields.title}</b>`,
+        fields.body === null ? "No description" : `Description: as below, ${Buffer.byteLength(fields.body, "utf8")} bytes, as you wrote it`,
+        `Opened on ${member} with pi-dispatch's own identity (${IDENTITY_WORDS[kind]}), and recorded as yours`,
+        `Then put ${where0} as your move, by the host that keeps the roadmap, within about a minute; this page shows it being made, then the new issue's reference`,
+        ...(overNow !== null ? [`Now then holds ${overNow} items, over the project's limit of ${nowLimit}: the flow asks to move one out`] : []),
+        "Undo takes it off the lanes again; the issue stays open on the forge, since nothing is deleted on a forge",
+        "Audited as roadmap-make, and in the roadmap's own log",
+      ];
+      return {
+        target: `roadmap:${project}:asks`,
+        payload: { project, ask: { kind: "make", member, title: fields.title, body: fields.body, lane, position } },
+        summary: [`Make an issue on ${member} and put it in ${laneName(lane)} on ${project}'s roadmap`, `Title: ${fields.title}`, ...lines.slice(1)],
+        barLines: lines,
+        ...(fields.body !== null && { diff: textHtml(fields.body) }),
+        extra: { overNow: overNow !== null },
+      };
+    }),
+    async apply(entry, ctx) {
+      return applyAsk(entry.payload, ctx, "the ask to make the issue");
     },
   },
   {
@@ -546,22 +750,44 @@ function moveDone(p) {
   return c.to === null ? `Took ${c.ref} off the roadmap's lanes` : `Moved ${c.ref} to ${laneName(c.to)}`;
 }
 
+/**
+ * Issue #1294: a move's way back, each item in its lane and at its place, judged against the roadmap as it is then; one
+ * that came from no lane goes off the lanes again. Several, which may have come from several lanes, go back as `places`.
+ */
+function moveInverse(out) {
+  const p = out.payload;
+  const back = (c) => ({ lane: c.from, ...(c.from !== null && Number.isSafeInteger(c.fromAt) && { position: c.fromAt }) });
+  const changes = Array.isArray(p.changes) ? p.changes : [];
+  if (changes.length === 1) return { action: "roadmap-move", body: { project: p.project, ref: changes[0].ref, ...back(changes[0]) } };
+  return { action: "roadmap-move", body: { project: p.project, places: changes.map((c) => ({ ref: c.ref, ...back(c) })) } };
+}
+
 export const ROADMAP_WRITE_RULES = {
   "roadmap-move": {
     fields: ["project", "ref", "refs", "lane", "position", "above", "below", "places"],
     danger: false,
     undo: (out) => moveUndo(out.payload),
-    // Issue #1294: each item back in its lane and at its place, judged against the roadmap as it is then; one that came
-    // from no lane goes off the lanes again. Several, which may have come from several lanes, go back as `places`.
-    inverse: (out) => {
-      const p = out.payload;
-      const back = (c) => ({ lane: c.from, ...(c.from !== null && Number.isSafeInteger(c.fromAt) && { position: c.fromAt }) });
-      const changes = Array.isArray(p.changes) ? p.changes : [];
-      if (changes.length === 1) return { action: "roadmap-move", body: { project: p.project, ref: changes[0].ref, ...back(changes[0]) } };
-      return { action: "roadmap-move", body: { project: p.project, places: changes.map((c) => ({ ref: c.ref, ...back(c) })) } };
-    },
+    inverse: moveInverse,
     confirmLabel: () => "Move",
     done: (out) => moveDone(out.payload),
+  },
+  // Issue #1294: an add the last read holds undoes as its move does (off the lanes again, or back where it was); an ask
+  // has no Undo until the host places it, and then its line under the board offers it.
+  "roadmap-add": {
+    fields: ["project", "item", "repository", "lane", "position", "above", "below"],
+    danger: false,
+    undo: (out) => (out.payload.mode === "now" ? moveUndo(out.payload) : "once the host has placed it, its line under the board offers Undo, which takes it off the lanes again"),
+    inverse: (out) => (out.payload.mode === "now" ? moveInverse(out) : null),
+    confirmLabel: () => "Add",
+    done: (out) => (out.payload.mode === "now" ? (out.payload.changes?.[0]?.from === null ? `Added ${out.payload.changes[0].ref} to ${laneName(out.payload.changes[0].to)}` : moveDone(out.payload)) : `Asked the host that keeps ${out.payload.project}'s roadmap to read ${out.payload.ask.ref} and add it to ${laneName(out.payload.ask.lane)}`),
+  },
+  "roadmap-make": {
+    fields: ["project", "repository", "title", "body", "lane", "position"],
+    danger: false,
+    undo: () => "once it is made and placed, its line under the board offers Undo, which takes it off the lanes; the issue stays open on the forge, since nothing is deleted on a forge",
+    inverse: () => null,
+    confirmLabel: () => "Make the issue",
+    done: (out) => `Asked the host that keeps ${out.payload.project}'s roadmap to make an issue on ${out.payload.ask.member} and put it in ${laneName(out.payload.ask.lane)}`,
   },
   "roadmap-pin": {
     fields: ["project", "ref"],

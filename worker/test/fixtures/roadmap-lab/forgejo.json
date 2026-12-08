@@ -1,0 +1,164 @@
+{
+ "forge": "Forgejo 14.0.5 (14.0.5+gitea-1.22.0)",
+ "measured": "2026-12-08",
+ "repository": "human/web",
+ "maker": "pibot, a read collaborator, with its write:issue token",
+ "note": "Issue #1294: the create call and the single-item reads as the real request factory sent them and the lab answered, each answer trimmed to the fields the readers read (and the title, which no reader keeps).",
+ "calls": [
+  {
+   "method": "POST",
+   "path": "/repos/human/web/issues",
+   "sent": {
+    "title": "Scratch item",
+    "body": "Made by the roadmap's add lab (#1294)."
+   },
+   "status": 201,
+   "body": {
+    "number": 9,
+    "state": "open",
+    "title": "Scratch item",
+    "updated_at": "2026-12-08T11:20:59Z",
+    "pull_request": null
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/repos/human/web/issues/9",
+   "status": 200,
+   "body": {
+    "number": 9,
+    "state": "open",
+    "title": "Scratch item",
+    "updated_at": "2026-12-08T11:20:59Z",
+    "pull_request": null
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/repos/human/web",
+   "status": 200,
+   "body": {
+    "full_name": "human/web",
+    "internal_tracker": {
+     "enable_time_tracker": true,
+     "allow_only_contributors_to_track_time": true,
+     "enable_issue_dependencies": true
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/repos/human/web/issues/9/dependencies?limit=50",
+   "status": 200,
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/repos/human/web/issues/9/blocks?limit=50",
+   "status": 200,
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/repos/human/web/issues/1",
+   "status": 200,
+   "body": {
+    "number": 1,
+    "state": "open",
+    "title": "Retry exports on 429",
+    "updated_at": "2026-12-08T07:47:35Z",
+    "pull_request": null
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/repos/human/web",
+   "status": 200,
+   "body": {
+    "full_name": "human/web",
+    "internal_tracker": {
+     "enable_time_tracker": true,
+     "allow_only_contributors_to_track_time": true,
+     "enable_issue_dependencies": true
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/repos/human/web/issues/1/dependencies?limit=50",
+   "status": 200,
+   "body": [
+    {
+     "number": 2,
+     "repository": {
+      "full_name": "human/web"
+     }
+    },
+    {
+     "number": 1,
+     "repository": {
+      "full_name": "human/api"
+     }
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/repos/human/web/issues/1/blocks?limit=50",
+   "status": 200,
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/repos/human/web/issues/3",
+   "status": 200,
+   "body": {
+    "number": 3,
+    "state": "closed",
+    "title": "Export to CSV",
+    "updated_at": "2026-12-08T07:47:41Z",
+    "pull_request": null
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/repos/human/web/issues/6",
+   "status": 200,
+   "body": {
+    "number": 6,
+    "state": "open",
+    "title": "WIP: Export progress bar",
+    "updated_at": "2026-12-08T07:47:38Z",
+    "pull_request": {
+     "merged": false,
+     "merged_at": null,
+     "draft": true
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/repos/human/web/pulls/6",
+   "status": 200,
+   "body": {
+    "number": 6,
+    "state": "open",
+    "draft": true,
+    "updated_at": "2026-12-08T07:47:38Z",
+    "title": "WIP: Export progress bar",
+    "head": {
+     "ref": "pi/issue-5"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/repos/human/web/issues/999",
+   "status": 404,
+   "body": {
+    "message": "The target couldn't be found.",
+    "errors": []
+   }
+  }
+ ]
+}

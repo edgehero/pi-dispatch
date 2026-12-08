@@ -15,6 +15,10 @@
  * Cmd or Ctrl are tinted, and an empty lane keeps room to drop into. The line above the board says what moved, with its Undo.
  * The Move menu's buttons wrap in the fold as Move and Pin did, and a Gantt row's label says it can be dragged.
  *
+ * Issue #1294, adding: under the lanes, the Add box is one row of fields that wraps on a phone; what was asked of the
+ * host that keeps the roadmap is a list of lines, each with its chip and, once placed, its Undo; Not on the roadmap and
+ * Make a new item fold as Not planned does, and their references and chips wrap as the lanes' do.
+ *
  * Issue #1289: the chart's marks in the tones the RoadmapGantt card draws: a done bar, and an item a lane holds closed on
  * the forge, solid in the ok tone with its note in the ok ink (dotted, uncoloured, when it was closed as not planned);
  * blocked hatched in the attention tone; and a legend under the chart, each swatch drawn as its bar or arrow is.
@@ -55,6 +59,20 @@ export const ROADMAP_CSS = `
 .rm-moved:not([hidden]){display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center;margin:0;padding:var(--space-2) var(--space-3);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface)}
 .rm-moved__s{min-width:0;overflow-wrap:anywhere}
 .rm-noscript{margin:0;font-size:12px}
+.rm-add{display:grid;gap:var(--space-2);margin-top:var(--space-3);min-width:0}
+.rm-add>form.act{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:flex-end;margin:0;min-width:0}
+.rm-add>form.act>.field{flex:0 1 auto;min-width:0}
+.rm-add>form.act>.field:first-of-type{flex:1 1 220px}
+.rm-add>form.act .select{width:auto;max-width:100%}
+.rm-add .code{white-space:normal;overflow-wrap:anywhere;min-width:0}
+.rm-add .chip{min-width:0;max-width:100%;height:auto;min-height:26px;padding-top:3px;padding-bottom:3px;white-space:normal;overflow-wrap:anywhere}
+.rm-asks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--space-1)}
+.rm-ask{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center;min-width:0}
+.rm-ask>span{min-width:0;overflow-wrap:anywhere}
+.rm-ask form.act{margin:0}
+.rm-notin>p,.rm-make p{margin:0 0 var(--space-2)}
+.rm-make-form{display:grid;gap:var(--space-2);max-width:640px}
+.rm-make-form>.btn{justify-self:start}
 .rm-chart[data-roadmap-move] .vis-label.rm-g-row{cursor:grab}
 .rm-chart .vis-label.vis-group-is-dragging,.rm-chart .vis-foreground .vis-group.vis-group-is-dragging{background:var(--surface-2)}
 .rm-why,.rm-goals{margin:var(--space-1) 0 0;color:var(--ink-muted);overflow-wrap:anywhere;white-space:pre-line}
@@ -132,6 +150,8 @@ export const ROADMAP_CSS = `
 .rm-key--forge{border-top-color:var(--attention-ink)}
 @media (max-width:760px){
 .rm-chart{display:none}
+.rm-add>form.act>.field{flex:1 1 100%}
+.rm-add>form.act .select{width:100%}
 .rm-lanes{grid-template-columns:1fr}
 .rm-acts .select{max-width:100%}
 .rm-cards{gap:12px}

@@ -99,3 +99,94 @@ test("a viewer's board and a read-only console's load no board script and draw n
     });
   }
 });
+
+// Issue #1294, the add half: the Add box and Not on the roadmap's buttons add at once as a drop moves; what is asked of
+// the host that keeps the roadmap shows until it settles, the board drawn again every few seconds meanwhile (never over
+// a person's typing); a made issue's Undo says the issue stays open on the forge. Viewers get none of it.
+const ASKED = (state, fields = {}) => ({ v: 1, id: "a".repeat(16), kind: "add", ref: R(5), member: "github:acme/web", lane: "next", position: null, above: null, below: null, by: "ops", role: "person", at: new Date(NOW - 60_000).toISOString(), state, ...fields });
+const askedCtx = (asks, { role = "operator", readOnly = false, items = [] } = {}) => {
+  const ctx = ctxOf([R(2), R(3)], role, readOnly);
+  ctx.data.roadmap = { ...ctx.data.roadmap, facts: { ...FACTS, items: [...FACTS.items, ...items.map((n) => ({ ...FACTS.items[0], ref: R(n) }))] }, asks };
+  return ctx;
+};
+const askedPage = async (asks, o) => String((await renderPage("project-roadmap", askedCtx(asks, o))).html);
+const askedBoard = async (asks, o) => ({ panels: (await pagePanels("project-roadmap", askedCtx(asks, o))).filter((p) => ROADMAP_BOARD_PANELS.includes(p.id)) });
+
+test("the Add box adds at once as a drop moves, the focus back in it; Not on the roadmap's button sends the item's move", () => trapGlobalFetch(async () => {
+  const w = runConsoleScript(CONSOLE_SCRIPT, await askedPage([], { items: [6] }), { url: "/projects/web/roadmap" });
+  const slot = w.document.getElementById(CONFIRM_SLOT_ID);
+  const form = w.document.querySelector("[data-board-add] form[data-action=roadmap-add]");
+  w.type(form.querySelector("input[name=item]"), "web#9");
+  w.submit(form);
+  const preview = w.fetch.open("/api/act/roadmap-add/preview");
+  assert.deepEqual(preview.body, { project: "web", item: "web#9", lane: "next" }, "the lane chosen, no place for the end");
+  assert.equal(slot.hidden, true, "no slot opens");
+  await preview.answer(200, { ticket: "t-3", overNow: false, summary: [`Add ${R(9)} to Next on web's roadmap`] });
+  const confirm = w.fetch.open("/api/act/roadmap-add/confirm");
+  assert.deepEqual(confirm.body, { ticket: "t-3" });
+  await confirm.answer(200, { ok: true, change: { summary: `Added ${R(9)} to Next`, inverse: { action: "roadmap-move", body: { project: "web", ref: R(9), lane: null } } } });
+  await w.fetch.open("/api/roadmap/board?id=web").answer(200, await askedBoard([], { items: [6] }));
+  assert.equal(w.document.querySelector("[data-board-said] .rm-moved__s").textContent, `Added ${R(9)} to Next.`);
+  assert.equal(w.document.activeElement, w.document.querySelector("[data-board-add] input[name=item]"), "the focus back in the Add box, for the next item");
+  assert.ok(shown(w.document.querySelector("[data-board-undo]")), "its Undo takes it off the lanes again");
+  // Not on the roadmap: #6 is open and on no lane; its Add to Later is the item's move, at once.
+  const notOn = w.document.querySelector("details.rm-notin");
+  assert.deepEqual(notOn.querySelectorAll("li.rm-item .code").map((c) => c.getAttribute("title") ?? c.textContent), [R(6)]);
+  const later = notOn.querySelectorAll("button[type=submit]").find((b) => b.textContent.trim() === "Add to Later");
+  w.submit(later.closest("form"), later);
+  assert.deepEqual(w.fetch.open("/api/act/roadmap-move/preview").body, { project: "web", ref: R(6), lane: "later" });
+  assert.equal(slot.hidden, true);
+  // Making one is not at once: its form previews in the slot, as every action does.
+  await w.fetch.open("/api/act/roadmap-move/preview").answer(400, { error: "no" });
+  await w.fetch.open("/api/roadmap/board?id=web").answer(200, await askedBoard([], { items: [6] }));
+  const make = w.document.querySelector("form[data-action=roadmap-make]");
+  w.type(make.querySelector("input[name=title]"), "Retry exports on 429");
+  w.submit(make);
+  assert.deepEqual(w.fetch.open("/api/act/roadmap-make/preview").body, { project: "web", title: "Retry exports on 429", repository: "github:acme/web", lane: "next" });
+}));
+
+test("an ask that waits shows until it settles: the board drawn again every few seconds, never over typing, then its answer and an Undo that says the issue stays open", () => trapGlobalFetch(async () => {
+  const w = runConsoleScript(CONSOLE_SCRIPT, await askedPage([ASKED("pending", { kind: "make", ref: undefined, title: "The person's own title" })]), { url: "/projects/web/roadmap" });
+  const asks = w.document.querySelector("[data-roadmap-asks-pending]");
+  assert.ok(asks, "a waiting ask marks the list");
+  assert.match(asks.textContent, /Being made on web, then to Next/);
+  assert.doesNotMatch(w.document.body.innerHTML, /The person's own title/, "a make's words are never drawn");
+  // Someone types in the Add box: the redraw waits for them.
+  const item = w.document.querySelector("[data-board-add] input[name=item]");
+  w.type(item, "#1");
+  w.tick(5_000);
+  assert.equal(w.fetch.calls.filter((c) => c.url.startsWith("/api/roadmap/board")).length, 0, "not over a person's typing");
+  // The Add box emptied but still holding the focus (as after an add): nothing is being typed, so the board is drawn
+  // again, and the focus is back in the Add box after it.
+  item.value = "";
+  item.focus();
+  w.tick(5_000);
+  const made = ASKED("placed", { kind: "make", ref: undefined, made: R(77), settledAt: new Date(NOW).toISOString(), result: { ref: R(77), from: null, fromAt: null, to: "next", toAt: 3 } });
+  await w.fetch.open("/api/roadmap/board?id=web").answer(200, await askedBoard([made]));
+  assert.equal(w.document.activeElement, w.document.querySelector("[data-board-add] input[name=item]"), "the focus is back in the Add box");
+  assert.equal(w.document.querySelector("[data-roadmap-asks-pending]"), null, "settled: nothing waits");
+  assert.match(w.document.querySelector(".rm-asks").textContent, /Made web#77 on web and put it in Next, 3 from the top/);
+  w.tick(10_000);
+  assert.equal(w.fetch.calls.filter((c) => c.url.startsWith("/api/roadmap/board")).length, 1, "no more redraws once nothing waits");
+  // Its Undo: off the lanes again, at once, and the line says the issue stays open on the forge.
+  const undo = w.document.querySelector(".rm-asks button[type=submit]");
+  w.submit(undo.closest("form"), undo);
+  const preview = w.fetch.open("/api/act/roadmap-move/preview");
+  assert.deepEqual(preview.body, { project: "web", ref: R(77), lane: null });
+  await preview.answer(200, { ticket: "t-4", overNow: false, summary: ["Take it off"] });
+  await w.fetch.open("/api/act/roadmap-move/confirm").answer(200, { ok: true, change: { summary: `Took ${R(77)} off the roadmap's lanes`, inverse: null } });
+  await w.fetch.open("/api/roadmap/board?id=web").answer(200, await askedBoard([made]));
+  assert.equal(w.document.querySelector("[data-board-said] .rm-moved__s").textContent, `Took ${R(77)} off the roadmap's lanes. The issue stays open on github:acme/web: nothing is deleted on a forge.`);
+}));
+
+test("the asks' words, the Add box, Not on the roadmap and Make a new item are an operator's on a console that takes changes", async () => {
+  const asks = [ASKED("pending"), ASKED("expired", { id: "b".repeat(16), result: { sentence: "no host took it within 15 minutes" } }), ASKED("refused", { id: "c".repeat(16), ref: R(45), result: { sentence: `${R(45)} is closed on the forge` } }), ASKED("pending", { id: "d".repeat(16), ref: R(46), at: new Date(NOW - 16 * 60_000).toISOString() })];
+  const html = await askedPage(asks, { items: [6] });
+  assert.match(html, /Being added: <span class="code" title="github:acme\/web#5">web#5<\/span> to Next/);
+  assert.match(html, /not added<\/span><span>Add <span class="code" title="github:acme\/web#46">web#46<\/span>: no host took it within 15 minutes/, "pending past its window reads as no host took it, as the host would tidy it");
+  assert.match(html, /github:acme\/web#45 is closed on the forge\./);
+  for (const [role, readOnly] of [["viewer", false], ["operator", true]]) {
+    const other = await askedPage(asks, { role, readOnly, items: [6] });
+    assert.doesNotMatch(other, /data-board-add|rm-asks|Not on the roadmap|data-action="roadmap-make"|data-action="roadmap-add"/, `${role}${readOnly ? ", read-only" : ""}`);
+  }
+});

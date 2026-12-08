@@ -1,0 +1,193 @@
+{
+ "forge": "GitHub (github.com)",
+ "measured": "2026-12-08",
+ "repository": "acme/lab-web (a private scratch repository)",
+ "maker": "the gh CLI (a user token): the App token production mints with Issues write is still to be tried",
+ "note": "Issue #1294: the create call (201, trimmed to the fields the maker reads and what was sent) and the single-item reads through an Octokit request built as start.mjs builds it, each answer whole.",
+ "calls": [
+  {
+   "route": "POST /repos/{owner}/{repo}/issues",
+   "sent": {
+    "title": "Scratch item",
+    "body": "Made by the roadmap's add lab (#1294)."
+   },
+   "status": 201,
+   "data": {
+    "number": 12,
+    "state": "open",
+    "title": "Scratch item",
+    "body": "Made by the roadmap's add lab (#1294)."
+   }
+  },
+  {
+   "route": "POST /graphql",
+   "variables": {
+    "owner": "acme",
+    "name": "lab-web",
+    "number": 12
+   },
+   "status": 200,
+   "data": {
+    "data": {
+     "repository": {
+      "issueOrPullRequest": {
+       "__typename": "Issue",
+       "number": 12,
+       "state": "OPEN",
+       "updatedAt": "2026-12-08T11:21:17Z",
+       "parent": null,
+       "subIssues": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       },
+       "blocking": {
+        "nodes": []
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "route": "POST /graphql",
+   "variables": {
+    "owner": "acme",
+    "name": "lab-web",
+    "number": 1
+   },
+   "status": 200,
+   "data": {
+    "data": {
+     "repository": {
+      "issueOrPullRequest": {
+       "__typename": "Issue",
+       "number": 1,
+       "state": "OPEN",
+       "updatedAt": "2026-12-08T08:05:59Z",
+       "parent": null,
+       "subIssues": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 1,
+          "repository": {
+           "nameWithOwner": "acme/lab-api"
+          }
+         },
+         {
+          "number": 2,
+          "repository": {
+           "nameWithOwner": "acme/lab-web"
+          }
+         }
+        ]
+       },
+       "blocking": {
+        "nodes": []
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "route": "POST /graphql",
+   "variables": {
+    "owner": "acme",
+    "name": "lab-web",
+    "number": 6
+   },
+   "status": 200,
+   "data": {
+    "data": {
+     "repository": {
+      "issueOrPullRequest": {
+       "__typename": "Issue",
+       "number": 6,
+       "state": "CLOSED",
+       "updatedAt": "2026-12-08T08:06:25Z",
+       "parent": null,
+       "subIssues": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       },
+       "blocking": {
+        "nodes": []
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "route": "POST /graphql",
+   "variables": {
+    "owner": "acme",
+    "name": "lab-web",
+    "number": 9
+   },
+   "status": 200,
+   "data": {
+    "data": {
+     "repository": {
+      "issueOrPullRequest": {
+       "__typename": "PullRequest",
+       "number": 9,
+       "state": "OPEN",
+       "isDraft": true,
+       "updatedAt": "2026-12-08T08:06:15Z",
+       "closingIssuesReferences": {
+        "nodes": [
+         {
+          "number": 4,
+          "repository": {
+           "nameWithOwner": "acme/lab-web"
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "route": "POST /graphql",
+   "variables": {
+    "owner": "acme",
+    "name": "lab-web",
+    "number": 9999
+   },
+   "status": 200,
+   "data": {
+    "data": {
+     "repository": {
+      "issueOrPullRequest": null
+     }
+    },
+    "errors": [
+     {
+      "type": "NOT_FOUND",
+      "path": [
+       "repository",
+       "issueOrPullRequest"
+      ],
+      "locations": [
+       {
+        "line": 3,
+        "column": 5
+       }
+      ],
+      "message": "Could not resolve to an issue or pull request with the number of 9999."
+     }
+    ]
+   }
+  }
+ ]
+}

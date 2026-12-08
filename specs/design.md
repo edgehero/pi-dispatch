@@ -23421,6 +23421,33 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   CSP violation and no page error; a row allowed to swap past another lane's heading, with its nesting then moved to
   that heading's `nestedGroups`, keeps its new order in the data and is still drawn under its own heading, so a move
   across lanes is the board's and the Move menu's, never the Gantt's.
+- **Adding on the board: an ask of the host that keeps the roadmap, the person's words transient (AMENDED 2026-12-08,
+  issue #1294, the add half).** An item the last read holds is placed by the console at once, as the person's move:
+  nothing about it needs the forge. One it does not hold (opened since the last read, or past its 200 items) needs a
+  read of the forge, and making a new issue a write on it, and the console holds no forge credential: only the host that
+  serves the project's roadmap trigger reads its forges (roadmap-cadence.mjs). So the console keeps an ask in
+  `roadmap:<p>:asks` and that host takes it on its roadmap tick, reads that one item and places it. Rejected: Update
+  now, which reads every item but is a paid run of the flow, for a read that costs nothing; a forge token in the
+  console, which would widen what a console host holds (`REQ-CONSOLE-SECURITY`); the console reading the forge through
+  the worker's tokens on another host, which no channel carries today. The owner decided, 8 Dec, that the worker's own
+  forge identity opens a new issue (on GitHub with the App a token minted with Issues write for that repository alone, with a PAT or the gh CLI that token as it is, since `mintToken` narrows only an App's; the other
+  forges' job tokens), audited as the person's. Each ask is claimed by one compare and set of its hash field before
+  anything is done, so two hosts that both serve a trigger (a fleet mid-change) or two ticks never act on one; and a
+  make is never asked again: an answer that does not say the issue was refused (a timeout, a 5xx, a 201 without a
+  number) is "not known whether it was made", since asking again could open a second issue, while a person who looks
+  at the forge knows at once. The new reference is written to the ask and the audit file before it is placed, so a
+  host that stops between the two left a record of what it made. A make's title and body are the person's own words,
+  written on the forge: they live in the ask only until it is settled or expires, each settle and each expiry writing
+  it again without them, and the key itself goes 30 minutes after its last write (Valkey 8.1 has no per-field expiry,
+  measured in `DES-HOST-REGISTRY`, so a field cannot expire alone); the facts, the log and the audit file hold
+  references alone, and the page draws an ask by its repository and reference, never its words
+  (`CONST-ISSUE-TEXT-IS-DATA`: the forge's text of an item is never kept; the single-item read asks for no title).
+  The page draws the board again every 5 seconds while an ask waits, rather than streaming: the tab is not a live page,
+  an ask settles within a tick (a minute), and a redraw waits while a person types in the board's forms, whose words it
+  would take. Making an item is not applied at once, as moves and adds are: it writes on a forge, which no Undo takes
+  back (the Undo takes it off the lanes; the issue stays open), so it previews and confirms as every action does. Azure
+  DevOps makes nothing until a lab has measured its create call; adding an existing work item there reads it as the
+  other forges' items are read.
 - **Update now is Fire now, a person's.** It plans the roadmap trigger through Fire now's own planner with
   `allowRoadmap`, which only its ticket carries, so the confirm checks it again as a roadmap's and Fire now's own ticket
   never fires a roadmap trigger.
@@ -24247,3 +24274,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-08 (#1285) | **`DES-ROADMAPS` AMENDED** (the fleet's timeline) and **`DES-OPERATOR-CONSOLE` AMENDED** (one table of addresses): a project's Overview also answers at `/projects/:id/overview` (`PROJECT_HOME_ALIAS`), written by `hrefOf` for an id in `RESERVED_PROJECT_IDS`, each of a page's patterns its own route; doctor warns about a project of such an id. |
 | 2026-12-08 (#1289, #1291, the tab's look) | **`DES-ROADMAPS` AMENDED**: NEW "The tab's look follows the cards, one rule for a short reference": why blocked is the attention tone and a pin the idle one, done bars solid in the ok tone with a legend, the short reference made by the server and handed to the chart in its seed (the chart's own rule rejected, and the card's owner-keeping form), the board across the page's width with equal lanes, and Move folded in a `<details>`. **UNCHANGED, checked**: "The timeline is the console's own timeline library" (the same bundle and mount; its seed still holds no reason for a viewer), `DES-OPERATOR-CONSOLE`'s visual system (no token or icon changes: the pr, chain, flag and done glyphs were in the sprite; the timeline bundle is rebuilt, since the chart takes its labels from the seed). |
 | 2026-12-08 (#1294, moving on the board) | **`DES-ROADMAPS` AMENDED**: NEW "Moving on the board: SortableJS, a place named by a neighbour, applied at once": SortableJS 1.15.7 measured under the CSP and vendored as `/static/board.js` with `forceFallback`, the candidates rejected, the Move menu for a keyboard and a phone, a drop named by the item it stands above or below (never a count of what is drawn), the owner's decision of 7 Dec to apply a board move at once with the slot only for `overNow`, the board drawn again from its own panels, the Undo by place (`places`, all taken out first) and `lane: null`, and the Gantt's reorder within a lane with what was measured across lanes (drawn under its own heading). |
+| 2026-12-08 (#1294, adding and making on the board) | **`DES-ROADMAPS` AMENDED**: NEW "Adding on the board: an ask of the host that keeps the roadmap, the person's words transient": why an item the last read does not hold, and a new issue, are asked of the host that serves the roadmap trigger (Update now, a forge token in the console and a cross-host read rejected), the owner's decision that the worker's own forge identity opens an issue, the claim by one compare and set, a make never asked again after an answer that does not say it was refused, the new reference recorded before it is placed, the person's title and body kept in the ask only until it settles or expires (no per-field expiry on Valkey 8.1), the page's 5-second redraw while an ask waits, why a make previews and confirms, and Azure DevOps making nothing until its lab runs. **UNCHANGED, checked**: "Moving on the board" (adds take its preview, confirm, redraw and Undo), the roadmap's compare and set and its keys but `roadmap:<p>:asks`. |
