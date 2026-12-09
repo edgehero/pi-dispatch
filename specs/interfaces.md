@@ -7740,7 +7740,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   data). Each is a row of `AUTHORED_NARROWING_FIELDS` (a job that arrived without one its entry authors is refused as
   `trigger-skew`), needs triggers file version 3 (`TRIGGER_RUN_FIELD_VERSIONS`) and job data version 4
   (`JOB_DATA_FIELD_VERSIONS`): an older loader or worker would drop it and run the job under its own fixed 30 minutes.
-  Not model-callable: the console shows them under By hand and no trigger tool takes them.
+  Not model-callable: the console shows them under Read only here (By hand until 2026-12-09, #1293) and no trigger tool
+  takes them.
 - **`console` on a forge job (job level, optional, issue #642; not a trigger field).** `{ "by": "<console token
   name>" }`, set only on the reply job the operator console queues for an answer to a parked issue run
   (`REQ-AWAIT-INPUT`'s console source). `by` is a console token's name (`TOKEN_NAME_RE`: lowercase letters, digits,
@@ -16172,6 +16173,11 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   without the flag and restart revokes the grant and terminates its children/private state. It cannot be
   activated by `.env`, deployment pointer, shared queue/host metadata or a model tool. Other hosts/accounts,
   Windows, Linux system scope, ambiguous entries and foreign units refuse with the supported terminal path.
+  AMENDED 2026-12-09 (#1293): the same request and result contract also travels to another host, as a job in that
+  host's `pi-host-requests@<host>` queue (`INT-HOST-REQUESTS`), which every worker consumes unless its own `.env` sets
+  `PI_HOST_REQUESTS=0`; write access to Valkey is that transport's authority (the owner's decision, 2026-12-09), and its
+  residuals are `OQ-063`. This child's own grant is unchanged: the queue never activates it, and a key the registry
+  classes `local` is written by this child alone. Neither transport is ever a model tool.
 - **Operation set**: version 1 permits install-and-start/start/stop/restart for the deployment's own worker or
   installed receiver user service, start-only of its missing/stopped egress proxy after runtime endpoint-locality
   verification, explicit non-live/non-fixing `setupReadOnly` doctor without probe containers, selected-provider API-key Add and separate Replace, and viewer add/revoke
@@ -16287,6 +16293,74 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   sources without spawning a process. `dispatch_setup` remains a read, never a setup executor.
 - **Acceptance**: `REQ-BROWSER-FIRST-RUN-SETUP`; tests verify the real packaged child boundary,
   expected-input writer, session isolation, lifecycle limits, counterexamples and meaningful end-to-end effects.
+
+## INT-HOST-REQUESTS
+
+- **Status**: **ADOPTED** (issue #1293, 2026-12-09), built across that issue's pull requests: PR 3 builds the queue, the
+  consumer and its first operations; each later operation lands with the pull request `DES-BROWSER-MANAGED-DEPLOYMENT`
+  names for it. Nothing of this contract ships with PR 1.
+- **What it is**: one request and result contract for a host operation the console asks of a host's worker, carried
+  two ways. On the console's own host it is `INT-CONSOLE-SETUP-HOST`'s fixed child, under its grant and bounds. On every
+  other host it is a job in that host's control queue, `pi-host-requests@<host>`, whose name a pure helper beside
+  `sandboxPrepareQueueName` builds from a checked worker name. The vocabulary is one closed list in the worker
+  (`setup-contract.mjs` grows it), checked both ways against the console's copy and the consumer's switch.
+- **The operations**: `doctor`, `worker-restart` (`mode`: `drained` with a deadline in minutes, or `now`),
+  `receiver-restart`, `egress-start`, `env-set`, `env-unset`, `overlay-set`, `leftover-remove`, `pi-update`,
+  `import-pi`, `auth-login`, `auth-logout`, `auth-usage`, `auth-trial`, `resume` (two Valkeys), `upgrade`, `github-app`
+  (the local child alone), `backup` and `restore`. Each operation's fields are a closed set, rebuilt one by one at the
+  enqueue and again at the consumer (`sandboxPreparationRequest`'s idiom): no request carries a command, an executable,
+  an argument vector, a path a request chose, an environment or a token. An env operation names a key the registry of
+  keys (`worker/src/env-registry.mjs`) classes `remote`; a `local` key travels only by the child, and a `never` key by
+  neither. A value bound for another host that is a secret travels only sealed (`INT-HOST-SEAL-KEY`).
+- **Plan, then apply**: every operation is a `plan` and then an `apply`. A plan is a pure observation on the host (what
+  would change, its effects, the services a restart touches, the jobs it would interrupt) and returns a 64-hex digest of
+  that plan. The console shows the plan as its preview; Confirm sends `apply` with `expected` set to that digest, and the
+  host plans again and refuses `plan-stale` when the digest differs, so an apply never does what the person did not
+  see. The console's own guards are unchanged: a person-only action, its single-use ticket, the audit intent before the
+  first effect, its outcome row after.
+- **A request on the queue**: `{ version, id, host, by, op, phase, expected?, input, requestedAt, slot }`. `id` is 32
+  hex and the job's id; `host` the checked worker name, equal to the queue's; `by` the operator's token name. 32 pending
+  slots per host, each `SET host:req:pending:<host>:<slot> <id> NX PX 120000`, released only by their holder. A request
+  lives 2 minutes: the consumer refuses one older than that as `expired`, and the console stops waiting at the same
+  bound. Attempts: one (a host operation is never retried behind a person's back). Results stay in the job's return
+  value, `removeOnComplete` and `removeOnFail` at 7 days and 1,000 jobs; a job that carried a sealed value is removed
+  when it completes, its result kept in the console's audit row instead.
+- **The consumer**: a BullMQ `Worker` on `pi-host-requests@<this host>` at concurrency one, started beside the job
+  processor and never inside it: no run slot, no dollar or job-count reservation, no run record, no status comment, no
+  model call. A host with `PI_HOST_REQUESTS=0` starts none. The kill switch pauses the `pi-jobs` queues alone, so a
+  paused fleet still answers. A worker from before this contract has no consumer, so its requests wait unanswered: the
+  console says the host did not answer in 2 minutes, names the version its registry row publishes, and shows the
+  command in its fold.
+- **The result**: `{ version, id, op, phase, state, reason, digest?, effects?, plan? }`, the states and the reasons the
+  child's (`SETUP_STATES`, `SETUP_REASONS`) with the new operations' reasons added to the same closed lists. Never a raw
+  stdout or stderr, a value, a path or an error's text: a refusal is a closed reason the console words.
+- **Authority**: write access to Valkey (the owner's decision, 2026-12-09). The residuals, a Valkey writer asking any
+  host for any operation and swapping a host's published seal key, are `OQ-063`. No model tool enqueues a request, reads
+  a plan or applies one.
+- **Traces to**: `DES-BROWSER-MANAGED-DEPLOYMENT`, `INT-CONSOLE-SETUP-HOST`, `INT-SANDBOX-CONTROL-CONTRACT`,
+  `INT-HOST-SEAL-KEY`, `INT-HOST-REGISTRY-CONTRACT`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-CONSOLE-SECURITY`, `OQ-063`.
+
+## INT-HOST-SEAL-KEY
+
+- **Status**: **ADOPTED** (issue #1293, 2026-12-09), built by that issue's PR 5. Nothing of it ships before.
+- **The key**: each worker keeps one X25519 private key in its deployment folder, `host-seal.key`, mode 0600, owned by
+  the worker's account, made at its first start when absent and refused (never used, never replaced) when its owner or
+  mode is wrong. Its public half and a key id (the first 16 hex of the SHA-256 of the raw public key) are published in
+  the host's registry row (`INT-HOST-REGISTRY-CONTRACT`) as `sealKey` (base64url, 43 characters) and `sealKeyId`.
+- **Sealing** (the console): an ephemeral X25519 key pair per value; the shared secret through HKDF-SHA256 (salt the
+  ephemeral public key and the host's, info `pi-dispatch host seal v1`) to a 32-byte AES-256-GCM key; a 12-byte random
+  nonce; the additional data the request's `id`, `host`, key name and `op`, so a sealed value opens only for the request
+  it was made for. The request carries `{ v: 1, keyId, epk, nonce, ct }` and never the value. All of it is `node:crypto`.
+- **Opening** (the host): only for a request on its own queue whose `keyId` is its own; a tag that does not verify, a
+  key id that is not this host's or another request's additional data refuses `seal-invalid` and writes nothing. The
+  value goes to `updateEnvFile` and nowhere else: never a log, a result, an audit row or the registry.
+- **Lifetime**: the job is removed when it completes, refused or applied; one still pending expires with its request.
+  Valkey only ever holds ciphertext. A rotated key (its file deleted, the worker restarted) makes every value sealed to
+  the old one refuse, and the console seals again from the new row.
+- **Residual**: whoever can write Valkey can publish another public key for a host and read what the console then
+  seals to it (`OQ-063`).
+- **Traces to**: `DES-BROWSER-MANAGED-DEPLOYMENT`, `INT-HOST-REQUESTS`, `INT-HOST-REGISTRY-CONTRACT`,
+  `REQ-CONSOLE-SECURITY`, `OQ-063`.
 
 ## INT-CONSOLE-STATE-API
 
@@ -20207,3 +20281,4 @@ is said before a run draws it.
 | 2026-12-09 (#1292, part 2, the writes) | **`INT-CONSOLE-CHAT-API` AMENDED**, citing the owner's decision of 2026-12-07: the tools add `dispatch_trigger_add`, `_edit`, `_delete`, `dispatch_pause_add`, `_edit`, `_delete`, `dispatch_limit_add`, `_edit`, `_delete`, `dispatch_project_add`, `_edit`, `_delete`, `dispatch_artifact_pin`, `_unpin`, `dispatch_list_move`, `_pin`, `_unpin` and `dispatch_answer` (57 in all; a string input's schema `maxLength` honoured up to 16 KiB); NEW "An answer card": `dispatch_answer`'s input, the item read through the Parked page's own load, the draft's rules, each body's shape, the proposal's `answer` field, the card's ask header, the preview's refusals and statuses, the ticket's binding, the confirm's set-if-absent claim and its give-back, the audit row's `asked`; NEW keys `chat:card:<person>:<conv>:<call>` and `chat:answered:run:<job id>`, `chat:answered:question:<record id>`. `dispatch_parked`'s items carry `questionId`. UNCHANGED, checked: the routes, their roles and bodies, `INT-FLEET-CHAT-RELAY` (a tool call and its answer travel as before), `INT-CONSOLE-AUDIT-LOG` (the row's fields are the ones it has). |
 | 2026-12-09 (#1335) | **`INT-WAIT-PROFILES-CONTRACT` AMENDED**: an answer the gate cannot read (neither `go`, `hold` nor `refuse`, which the shipped checker never gives) counts on the same consecutive fault count as a check that could not tell and is tested after the check against `PI_WAIT_MAX_FAULTS`, `PI_WAIT_MAX_CHECKS` and `PI_WAIT_MAX_MS`, ending as `wait-unanswerable` with a sentence saying the answer could not be read; its deferral is clamped to what is left of the maximum wait like a hold's. Before, it counted the fault and was asked again at every backoff with no bound. **`INT-DEFER-REASON-KEY` AMENDED**: the `wait-unclear` row says the bound. **`INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked**: the reason is the existing `wait-unanswerable`, so the enum and the record shape stay. **`INT-RUNNER-EXIT-CODE-PROTOCOL` UNCHANGED, checked**: no exit code changes meaning. Code evidence: worker/src/index.mjs -> makeProcessor (the polled arm, `expiredAfterCheck` and `nextWakeMs` shared by the hold and the unreadable answer). |
 | 2026-12-09 (#1346, a list kept from its projects' jobs and residents) | **`INT-ROADMAP-STATE` AMENDED**: a declaration's `projectEdits`, a boolean stored only when `false` (true and absent one value, so a declaration written before it is unchanged), a reader answering it only for a stored `false` and never a key it does not know; a write of a declaration again keeping every top-level key it does not know (the drop replaces only `projects` and `dropped`; `list-edit` adds the stored keys it does not know, `laterListFieldsOf`); `list-added` and `list-changed` rows' `config` holding it; an agent's copy carrying `projectEdits: false`, a closed boolean; the forms' checkbox. **`INT-ROADMAP-EDIT` AMENDED**: NEW "A list kept from its projects' jobs and residents": no lanes, no `list` argument, null for a project whose own roadmap is off or advise that no other list grants (`makeRoadmapEditOf`), the refusal `no-project-edits` after `not-listed` and again after a stale write's read, people, operators' agents and the fleet chat not held, the job image unchanged, mixed versions. **`INT-CONTAINER-JOB-INPUTS` AMENDED** (both bullets that arm a job for a list): a list that is off counts as none, and `PI_ROADMAP_LISTS` and the lanes file keep their shapes. **UNCHANGED, checked**: `INT-RESIDENT-RUNTIME-CONTRACT` (the answer's shape is unchanged; its results may carry the new word), `INT-PROJECTS-FILE-CONTRACT` (no key in a project's `roadmap`, so no `PROJECTS_FIELD_VERSIONS` row), `INT-CONSOLE-AUDIT-LOG` (no new action or outcome). |
+| 2026-12-09 (#1293, PR 1, the design, the fold and the guard) | **NEW `INT-HOST-REQUESTS`** (ADOPTED, built from PR 3 of the round): one request and result contract on two transports, its closed operations and fields, plan then apply bound to the plan's digest, the queue's slots, lifetime, retention and consumer, an older worker that never answers, and its authority (write access to Valkey, never a model tool). **NEW `INT-HOST-SEAL-KEY`** (ADOPTED, built by PR 5): a worker's X25519 key at 0600 and its published half, sealing with an ephemeral key, HKDF-SHA256 and AES-256-GCM bound to the request's id, host, key and operation, and ciphertext alone in Valkey. **`INT-CONSOLE-SETUP-HOST` AMENDED**, its Authority: the same contract travels to another host through `INT-HOST-REQUESTS`, every worker consuming it unless `PI_HOST_REQUESTS=0`; the child's own grant is unchanged, a `local` key is the child's alone, and neither transport is a model tool. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED** in place: the activity limits show under Read only here (By hand). **UNCHANGED, checked**: `INT-HOST-REGISTRY-CONTRACT` (`restartNeeded`, `sealKey` and `sealKeyId` join the row with PR 3 and PR 5, each amending it then), `INT-SANDBOX-CONTROL-CONTRACT` (the model, not changed). |
