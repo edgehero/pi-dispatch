@@ -35,9 +35,9 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | FleetChatOverlay | WorkAssistant | Ask pi, ⌘K |
 | FleetChatSidebar | WorkAssistant | the panel beside a page |
 | FleetChatStates | WorkAssistant | its states |
-| FleetPartPaused | WorkFleet | a paused machine |
+| FleetPartPaused | WorkJobs | part paused |
 | FleetPhone | none | the phone is not designed now (#1352) |
-| FleetScreen | WorkFleet | the whole page |
+| FleetScreen | WorkJobs | jobs, queues, schedules; machines on WorkFleet |
 | FleetViewer | WorkFleet | as a viewer |
 | ForkRun | WorkRunLive | run again |
 | Glossary | WorkMap | Fewer words |
@@ -57,17 +57,17 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | ParkedDraftPhone | none | the phone is not designed now (#1352) |
 | ParkedDraftViewer | WorkTask | as a viewer |
 | ParkedPhone | none | the phone is not designed now (#1352) |
-| ParkedRequests | WorkBoard | the Needs you lane |
+| ParkedRequests | WorkRequests | the whole page |
 | ParkedRequestsPhone | none | the phone is not designed now (#1352) |
-| ProjectCouncil | WorkProject | Council |
-| ProjectDetail | WorkProject | Settings |
+| ProjectCouncil | WorkProjectSettings | Council |
+| ProjectDetail | WorkProjectSettings | the whole page |
 | ProjectHome | WorkProject | the whole page |
-| ProjectLoads | WorkRun | What it loaded |
+| ProjectLoads | WorkProjectSettings | What its runs load |
 | ProjectsScreen | WorkProjects | the whole page |
 | ProjectsTimeline | WorkTimeline | the whole page |
-| RequestAnatomy | WorkTask | the question in full |
+| RequestAnatomy | WorkRequests | Checked by pi-dispatch; the question in full on WorkTask |
 | RequestElsewhere | WorkHome | Needs you |
-| RequestStates | WorkTask | its states |
+| RequestStates | WorkRequests | every state |
 | RequestTool | WorkTask | the fields a question carries |
 | ResidentDetail | WorkResident | the whole page |
 | ResidentPage | WorkResident | its page |
@@ -81,7 +81,7 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | RoadmapElsewhere | WorkHome | Coming up |
 | RoadmapGantt | WorkRoadmap | the timeline |
 | RoadmapLists | WorkLists | the whole page |
-| RoadmapPage | WorkRoadmap | the whole page |
+| RoadmapPage | WorkRoadmap | the lanes; an item and Not on the roadmap on WorkRoadmapItem |
 | RoadmapPhone | none | the phone is not designed now (#1352) |
 | RoadmapSettings | WorkRoadmap | how it is kept |
 | RoadmapStates | WorkRoadmapRun | the roadmap in its other states |
@@ -118,13 +118,13 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | StarterApply | WorkAutomationEdit | from a template |
 | StarterGallery | WorkAutomations | templates |
 | TopologyScreen | WorkFlowsMap | the whole page |
-| TriggerDetail | WorkAutomation | the whole page |
+| TriggerDetail | WorkAutomationHistory | Fire now, its runs, other kinds |
 | TriggerEditor | WorkAutomationEdit | the whole page |
-| TriggerEnvironment | WorkAutomation | what its jobs hold |
+| TriggerEnvironment | WorkAutomationHistory | What its jobs get, on each machine |
 | TriggerEnvironmentChange | WorkAutomationEdit | the change and what it refuses |
-| TriggerMergeGrant | WorkAutomationEdit | its chain: land |
+| TriggerMergeGrant | WorkAutomationHistory | Merging, by what a change touches |
 | TriggersPhone | none | the phone is not designed now (#1352) |
-| TriggersScreen | WorkAutomations | on the forge |
+| TriggersScreen | WorkAutomations | the list; Which rule would run on WorkEventCheck |
 | TriggersViewer | WorkAutomations | as a viewer |
 | UpdatesScreen | WorkSecurity | Updates |
 | VenueDetail | WorkHost | where jobs run here |

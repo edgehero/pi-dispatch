@@ -8,10 +8,10 @@ from playwright.sync_api import sync_playwright
 from paths import COMPONENTS as ROOT
 GROUPS = {
     "Start here": ["WorkMap", "WorkShell", "WorkIssues", "ConceptMap", "SampleStory"],
-    "Work": ["WorkHome", "WorkBoard", "WorkTask", "WorkNewTask", "WorkGoal", "WorkAssistant", "WorkFirstRun"],
-    "Projects": ["WorkProjects", "WorkProject", "WorkRoadmap", "WorkRoadmapRun", "WorkTimeline", "WorkLists", "WorkViews", "WorkKnowledge", "WorkSkills", "WorkCouncil"],
-    "Automations": ["WorkAutomations", "WorkAutomation", "WorkAutomationEdit", "WorkResident", "WorkWatchLearn", "WorkFlowsMap"],
-    "System": ["WorkSystem", "WorkRuns", "WorkRun", "WorkRunLive", "WorkOutcomes", "WorkZeroTouch", "WorkKeptPage", "WorkSandboxes", "WorkFleet", "WorkHost", "WorkSpend", "WorkSpendViews", "WorkModels"],
+    "Work": ["WorkHome", "WorkBoard", "WorkRequests", "WorkTask", "WorkNewTask", "WorkGoal", "WorkAssistant", "WorkFirstRun"],
+    "Projects": ["WorkProjects", "WorkProject", "WorkRoadmap", "WorkRoadmapItem", "WorkRoadmapRun", "WorkTimeline", "WorkLists", "WorkViews", "WorkKnowledge", "WorkSkills", "WorkCouncil", "WorkProjectSettings"],
+    "Automations": ["WorkAutomations", "WorkEventCheck", "WorkAutomation", "WorkAutomationHistory", "WorkAutomationEdit", "WorkResident", "WorkWatchLearn", "WorkFlowsMap"],
+    "System": ["WorkSystem", "WorkRuns", "WorkRun", "WorkRunLive", "WorkOutcomes", "WorkZeroTouch", "WorkKeptPage", "WorkSandboxes", "WorkFleet", "WorkJobs", "WorkHost", "WorkSpend", "WorkSpendViews", "WorkModels"],
     "Settings": ["WorkSettings", "WorkSecurity", "WorkCredentials", "WorkIntegrations", "WorkSignIn"],
     "Sandbox gateway": ["SandboxWorkbench", "SandboxTerminal", "SandboxTerminalRun", "SandboxWatch", "SandboxGatewaySignIn", "SandboxGatewayStates"],
     "Components": ["Status", "Actions", "CardsAndBanners", "DataTable", "FactsAndLevels", "TimelineAndWaitlists", "Transcript", "FieldsDiffCommand", "ConfirmStates", "LiveStates"],
@@ -25,13 +25,13 @@ WORD = {BUILT: ("ok", "done", "Built"), PLANNED: ("running", "clock", "Planned")
         DECIDE: ("attention", "attention", "Needs a decision")}
 BUILD_1352 = {  # #1352's build issues, each with the cards it builds
     1356: ["WorkShell", "WorkHome", "WorkMap"],
-    1357: ["WorkBoard", "WorkTask", "WorkCouncil"],
+    1357: ["WorkBoard", "WorkRequests", "WorkTask", "WorkCouncil"],
     1358: ["WorkNewTask"],
-    1359: ["WorkAutomations", "WorkAutomation", "WorkAutomationEdit", "WorkResident", "WorkWatchLearn", "WorkFlowsMap"],
+    1359: ["WorkAutomations", "WorkEventCheck", "WorkAutomation", "WorkAutomationHistory", "WorkAutomationEdit", "WorkResident", "WorkWatchLearn", "WorkFlowsMap"],
     1360: ["WorkSystem", "WorkRuns", "WorkRun", "WorkRunLive", "WorkKeptPage", "WorkSandboxes"],
-    1361: ["WorkFleet", "WorkHost", "WorkSpend", "WorkSpendViews", "WorkModels"],
+    1361: ["WorkFleet", "WorkJobs", "WorkHost", "WorkSpend", "WorkSpendViews", "WorkModels"],
     1362: ["WorkSettings", "WorkSecurity", "WorkSignIn"],
-    1363: ["WorkProjects", "WorkProject", "WorkRoadmap", "WorkRoadmapRun", "WorkTimeline", "WorkLists"],
+    1363: ["WorkProjects", "WorkProject", "WorkProjectSettings", "WorkRoadmap", "WorkRoadmapItem", "WorkRoadmapRun", "WorkTimeline", "WorkLists"],
     1364: ["WorkAssistant"],
     1365: ["WorkFirstRun"],
 }

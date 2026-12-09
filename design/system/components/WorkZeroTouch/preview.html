@@ -1,4 +1,4 @@
-<!-- @dsCard group="System" height=1090 width=1440 subtitle="Zero touch: how often an attempt needed a person, and the fix" -->
+<!-- @dsCard group="System" height=1140 width=1440 subtitle="Zero touch: how often an attempt needed a person, and the fix" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -671,7 +671,7 @@
 .lv--now { background: var(--running-tint); }
 .pb19 { width: 19%; } .pb62 { width: 62%; }
 .oc-ctl { display: flex; gap: 10px; flex-wrap: wrap; }
-.oc-ctl .seg { flex-wrap: wrap; height: auto; }
+.oc-ctl .seg, .wf-side2 .seg { flex-wrap: wrap; height: auto; }
 .oc-cover { margin: -6px 0 0; }
 .sh-lanes li .ic { color: var(--tone-ink); }
 .sh-tasks { display: grid; gap: 10px; }
@@ -745,18 +745,19 @@
   
 </div><nav class="wf-views" aria-label="Runs views"><a href="#">Runs</a><a href="#">Outcomes</a><a href="#" aria-current="page">Zero touch</a><a href="#">Kept pages</a><a href="#">Sandboxes</a></nav><div class="wf-stats" id="p-wzt-numbers" data-panel><div class="wf-stat tone-ok"><span>Touches per 10 attempts</span><b>1.8</b><small>was 2.6 a month ago</small></div><div class="wf-stat"><span>Attempts with no person</span><b>71%</b><small>of 214</small></div><div class="wf-stat tone-attention"><span>Questions</span><b>14</b><small>6 of them the same one</small></div><div class="wf-stat"><span>Approvals</span><b>6</b><small>limit raises, mostly</small></div></div><div class="wf-cols"><div class="wf-stack"><section class="wf-card" id="p-wzt-asks" data-panel>
   <div class="wf-card__h"><h2>A question runs keep asking</h2></div>
-  <p class="wf-say"><span class="mk mk--ask" role="img" aria-label="Asks you" title="Asks you">?</span> <span><b>&#34;Which command runs the export tests?&#34;</b> 6 times this week in api, in 6 different tasks.</span></p>
-  <h4 class="wf-h4">pi&#39;s draft, as a standing answer</h4>
-  <pre class="sk-yaml" aria-label="Drafted answer"><code>Run the export tests with npm run test:export.
+  <p class="wf-say"><span class="mk mk--ask" role="img" aria-label="Asks you" title="Asks you">?</span> <span><b>Export tests command</b>, a group sam named: 6 runs this week in api, in 6 different tasks.</span></p>
+  <h4 class="wf-h4">Drafted by run gh-d3a1, for Fix api issues&#39; instructions</h4>
+  <pre class="sk-yaml" aria-label="Drafted sentence"><code>Run the export tests with npm run test:export.
 npm test skips them: they need the EXPORT_DB fixture.</code></pre>
-  <dl class="wf-props"><div><dt>Its source</dt><dd>package.json line 23 at main 4b7d0e2, and sam&#39;s answer in api#131</dd></div><div><dt>Tried on</dt><dd>the 6 kept attempts: 5 would not have asked, 1 asked something else</dd></div></dl>
-  <div class="tk__acts"><a class="btn btn--sm btn--primary" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg>Adopt it for api</a><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-edit"/></svg>Edit, then adopt</a><a class="btn btn--sm btn--ghost" href="#">Dismiss</a></div>
+  <dl class="wf-props"><div><dt>Room left</dt><dd>1,412 of 2,000 characters</dd></div><div><dt>Tried on</dt><dd>5 kept runs: 4 completed without asking, 1 asked the same group; $0.82 against $0.95</dd></div></dl>
+  <div class="tk__acts"><a class="btn btn--sm btn--primary" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg>Add to instructions</a><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-edit"/></svg>Edit first</a><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-play"/></svg>Try on kept runs</a></div>
+  <p class="wf-sys__l">Groups show a name, counts and run links, never the question text. The draft was a paid job, $0.04. A replay holds every other start while it runs.</p>
 </section><section class="wf-card" id="p-wzt-projects" data-panel>
   <div class="wf-card__h"><h2>By project</h2></div>
   <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Project</th><th scope="col" class=num>Attempts</th><th scope="col" class=num>Touched</th><th scope="col">Most often</th></tr></thead><tbody><tr><td><span class="wf-ptag wf-ptag--a">api</span></td><td class=num>81</td><td class=num>29%</td><td>which test command to run</td></tr><tr><td><span class="wf-ptag wf-ptag--w">web</span></td><td class=num>64</td><td class=num>22%</td><td>a limit raise for browser tests</td></tr><tr><td><span class="wf-ptag wf-ptag--b">billing</span></td><td class=num>38</td><td class=num>34%</td><td>a setup problem on build3</td></tr><tr><td><span class="wf-ptag wf-ptag--d">docs</span></td><td class=num>19</td><td class=num>11%</td><td>where a page should live</td></tr><tr><td><span class="wf-ptag wf-ptag--o">ops</span></td><td class=num>12</td><td class=num>0%</td><td>none</td></tr></tbody></table></div>
 </section></div><div class="wf-stack"><section class="wf-card" id="p-wzt-fixed" data-panel>
-  <div class="wf-card__h"><h2>Fixes that worked</h2></div>
-  <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><span><b>web: where the screenshots go</b><small>asked 4 times a week before; 0 since 2 Dec</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><span><b>billing: a limit for refund tests</b><small>raised once, by a person; no asks since</small></span></li></ul>
+  <div class="wf-card__h"><h2>Fixes and how they do</h2></div>
+  <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><span><b>web: where the screenshots go</b><small>helping: 0.31 asks a run before, 0.04 since 2 Dec</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg><span><b>billing: refund test limit</b><small>observing: 4 of 10 runs so far</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg><span><b>api: staging URL</b><small>no change: 0.12 before, 0.11 since · Undo</small></span></li></ul>
 </section><section class="wf-card" id="p-wzt-rules" data-panel>
   <div class="wf-card__h"><h2>What counts as a touch</h2></div>
   <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg><span><b>A question or an approval</b><small>answered from a draft still counts</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-refused"/></svg><span><b>A failure a person restarts</b></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"/></svg><span><b>Not a touch</b><small>a merge (always a person&#39;s), a review you asked for</small></span></li></ul>

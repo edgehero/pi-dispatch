@@ -765,7 +765,7 @@ test("docs/console.md's actions table has the card's action, by the button a per
 test("what a trigger's jobs get stays Built, and its old card names the Work first card that replaces it (#1352)", () => {
   // #1352 decided one layout: the old Automation group left the published design for design/legacy, which names each
   // old card's replacement. The built card keeps its status until the issue that replaces its page deletes it.
-  assert.match(read("design/legacy/README.md"), /^\| TriggerEnvironment \| WorkAutomation \| what its jobs hold \|$/m);
+  assert.match(read("design/legacy/README.md"), /^\| TriggerEnvironment \| WorkAutomationHistory \| What its jobs get, on each machine \|$/m);
   const markers = read("design/tools/fix_markers.py");
   assert.match(markers, /\*\*\{n: \(BUILT, "Built by #800, parts 2 and 3: what a trigger's jobs get/);
 });

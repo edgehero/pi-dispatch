@@ -671,7 +671,7 @@
 .lv--now { background: var(--running-tint); }
 .pb19 { width: 19%; } .pb62 { width: 62%; }
 .oc-ctl { display: flex; gap: 10px; flex-wrap: wrap; }
-.oc-ctl .seg { flex-wrap: wrap; height: auto; }
+.oc-ctl .seg, .wf-side2 .seg { flex-wrap: wrap; height: auto; }
 .oc-cover { margin: -6px 0 0; }
 .sh-lanes li .ic { color: var(--tone-ink); }
 .sh-tasks { display: grid; gap: 10px; }
@@ -748,12 +748,12 @@
   <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col"></th><th scope="col">Question</th><th scope="col">Answer</th><th scope="col">Source</th><th scope="col" class=num>Used</th></tr></thead><tbody><tr><td><span class="mk" aria-hidden="true"></span></td><td>Which command runs the export tests?</td><td><span class="code">npm run test:export</span></td><td>package.json at 4b7d0e2</td><td class=num>6</td></tr><tr><td><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span></td><td>Where do API changes get documented?</td><td>acme/api-docs, docs/changes.md</td><td>re-confirm: README.md changed 2 days ago</td><td class=num>3</td></tr><tr><td><span class="mk" aria-hidden="true"></span></td><td>Per API key or per account?</td><td>per API key</td><td>sam in api#131</td><td class=num>2</td></tr><tr><td><span class="mk" aria-hidden="true"></span></td><td>Which Node version?</td><td>22, from .nvmrc</td><td>.nvmrc at 4b7d0e2</td><td class=num>11</td></tr></tbody></table></div><p class="wf-sys__l">Each answer names its source. When the source changes on the default branch, the answer waits for a person to re-confirm it. Jobs get answers as data, never as instructions.</p>
 </section></div><div class="wf-stack"><section class="wf-card" id="p-wk-proposed" data-panel>
   <div class="wf-card__h"><h2>Proposed by pi</h2></div>
-  <p class="wf-say"><span class="mk mk--decide" role="img" aria-label="Yours to decide" title="Yours to decide">!</span> <span>From attempt gh-a40b on api#158: &#34;Seed the export fixture with <code class='wf-mono'>npm run seed:export</code> before the tests.&#34;</span></p>
+  <p class="wf-say"><span>From attempt gh-a40b on api#158: &#34;Seed the export fixture with <code class='wf-mono'>npm run seed:export</code> before the tests.&#34;</span></p>
   <dl class="wf-props"><div><dt>Its source</dt><dd>the attempt&#39;s step 2 and scripts/seed.ts line 4</dd></div><div><dt>Would answer</dt><dd>2 questions asked this month</dd></div></dl>
   <div class="tk__acts"><a class="btn btn--sm btn--primary" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg>Adopt</a><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-edit"/></svg>Edit, then adopt</a><a class="btn btn--sm btn--ghost" href="#">Dismiss</a></div>
 </section><section class="wf-card" id="p-wk-reconfirm" data-panel>
   <div class="wf-card__h"><h2>To re-confirm</h2></div>
-  <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg><span><b>Where do API changes get documented?</b><small>its source changed: README.md, 2 days ago</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg><span><b>Staging URL</b><small>not used in 60 days; keep or drop</small></span></li></ul>
+  <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg><span><b>Where do API changes get documented?</b><small>its source changed: README.md, 2 days ago</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg><span><b>Staging URL</b><small>its review date passed: set to 90 days when ops adopted it</small></span></li></ul><div class="tk__acts"><a class="btn btn--sm btn--primary" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg>Re-confirm</a><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-edit"/></svg>Edit</a></div><p class="wf-sys__l">A stale answer is held back from drafts and the council until a person re-confirms it.</p>
 </section></div></div>
 </main>
 

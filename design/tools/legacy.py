@@ -27,8 +27,8 @@ REPLACED_BY = {
     "FleetChatEngine": ("WorkAssistant", "what it may do"), "FleetChatStates": ("WorkAssistant", "its states"),
     # Parked
     "ApprovalRequest": ("WorkTask", "yours to decide"), "ParkedAnswerer": ("WorkTask", "pi's suggestion and the answer rule"), "ParkedDraftViewer": ("WorkTask", "as a viewer"),
-    "ParkedRequests": ("WorkBoard", "the Needs you lane"), "RequestAnatomy": ("WorkTask", "the question in full"), "RequestElsewhere": ("WorkHome", "Needs you"),
-    "RequestStates": ("WorkTask", "its states"), "RequestTool": ("WorkTask", "the fields a question carries"),
+    "ParkedRequests": ("WorkRequests", "the whole page"), "RequestAnatomy": ("WorkRequests", "Checked by pi-dispatch; the question in full on WorkTask"), "RequestElsewhere": ("WorkHome", "Needs you"),
+    "RequestStates": ("WorkRequests", "every state"), "RequestTool": ("WorkTask", "the fields a question carries"),
     # Runs
     "RunsScreen": ("WorkRuns", "the whole page"), "RunLive": ("WorkRunLive", "the whole page"), "RunEnded": ("WorkRun", "the outcome"), "RunRefused": ("WorkRunLive", "could not start"),
     "RunParked": ("WorkRunLive", "needs you"), "RunRecovered": ("WorkRunLive", "recovering"), "RunSandboxed": ("WorkRunLive", "in a sandbox"),
@@ -40,21 +40,21 @@ REPLACED_BY = {
     "ArtifactStates": ("WorkKeptPage", "around a kept page"),
     # Projects
     "ProjectsScreen": ("WorkProjects", "the whole page"), "ProjectsTimeline": ("WorkTimeline", "the whole page"), "RoadmapLists": ("WorkLists", "the whole page"),
-    "ProjectHome": ("WorkProject", "the whole page"), "ProjectDetail": ("WorkProject", "Settings"), "ProjectLoads": ("WorkRun", "What it loaded"),
-    "RoadmapPage": ("WorkRoadmap", "the whole page"), "RoadmapGantt": ("WorkRoadmap", "the timeline"), "RoadmapSettings": ("WorkRoadmap", "how it is kept"),
-    "RoadmapStates": ("WorkRoadmapRun", "the roadmap in its other states"), "RoadmapContract": ("WorkRoadmapRun", "what it read, and the checks"), "ProjectCouncil": ("WorkProject", "Council"),
+    "ProjectHome": ("WorkProject", "the whole page"), "ProjectDetail": ("WorkProjectSettings", "the whole page"), "ProjectLoads": ("WorkProjectSettings", "What its runs load"),
+    "RoadmapPage": ("WorkRoadmap", "the lanes; an item and Not on the roadmap on WorkRoadmapItem"), "RoadmapGantt": ("WorkRoadmap", "the timeline"), "RoadmapSettings": ("WorkRoadmap", "how it is kept"),
+    "RoadmapStates": ("WorkRoadmapRun", "the roadmap in its other states"), "RoadmapContract": ("WorkRoadmapRun", "what it read, and the checks"), "ProjectCouncil": ("WorkProjectSettings", "Council"),
     # Automation
-    "AutomationScreen": ("WorkAutomations", "the whole page"), "TriggersScreen": ("WorkAutomations", "on the forge"), "TriggersViewer": ("WorkAutomations", "as a viewer"),
-    "TriggerDetail": ("WorkAutomation", "the whole page"), "TriggerEnvironment": ("WorkAutomation", "what its jobs hold"),
+    "AutomationScreen": ("WorkAutomations", "the whole page"), "TriggersScreen": ("WorkAutomations", "the list; Which rule would run on WorkEventCheck"), "TriggersViewer": ("WorkAutomations", "as a viewer"),
+    "TriggerDetail": ("WorkAutomationHistory", "Fire now, its runs, other kinds"), "TriggerEnvironment": ("WorkAutomationHistory", "What its jobs get, on each machine"),
     "TriggerEnvironmentChange": ("WorkAutomationEdit", "the change and what it refuses"), "TriggerEditor": ("WorkAutomationEdit", "the whole page"),
-    "TriggerMergeGrant": ("WorkAutomationEdit", "its chain: land"), "WatchScreen": ("WorkWatchLearn", "a watch"), "WatchBoard": ("WorkWatchLearn", "findings and its board"),
+    "TriggerMergeGrant": ("WorkAutomationHistory", "Merging, by what a change touches"), "WatchScreen": ("WorkWatchLearn", "a watch"), "WatchBoard": ("WorkWatchLearn", "findings and its board"),
     "DispatchersScreen": ("WorkWatchLearn", "a learning automation"), "DispatcherScreen": ("WorkWatchLearn", "a learning automation"), "DispatcherShadow": ("WorkWatchLearn", "in shadow"),
     "DispatcherWorkflow": ("WorkWatchLearn", "what it may start"), "ResidentsScreen": ("WorkAutomations", "always on"), "ResidentsViewer": ("WorkAutomations", "as a viewer"),
     "ResidentsCompact": ("WorkAutomations", "always on"), "ResidentDetail": ("WorkResident", "the whole page"), "ResidentPage": ("WorkResident", "its page"),
     "ResidentPageStates": ("WorkResident", "its status line"), "ResidentPageFlow": ("WorkResident", "its page and inbox"), "StarterGallery": ("WorkAutomations", "templates"),
     "StarterApply": ("WorkAutomationEdit", "from a template"),
     # Fleet
-    "FleetScreen": ("WorkFleet", "the whole page"), "FleetPartPaused": ("WorkFleet", "a paused machine"), "FleetViewer": ("WorkFleet", "as a viewer"),
+    "FleetScreen": ("WorkJobs", "jobs, queues, schedules; machines on WorkFleet"), "FleetPartPaused": ("WorkJobs", "part paused"), "FleetViewer": ("WorkFleet", "as a viewer"),
     "HostDetail": ("WorkHost", "the whole page"), "VenueDetail": ("WorkHost", "where jobs run here"),
     # Spend
     "SpendScreen": ("WorkSpend", "the whole page"), "SpendBudgetSplit": ("WorkSpendViews", "Budget split"), "SpendCapacity": ("WorkSpendViews", "Capacity"),

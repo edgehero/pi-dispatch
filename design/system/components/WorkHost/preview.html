@@ -671,7 +671,7 @@
 .lv--now { background: var(--running-tint); }
 .pb19 { width: 19%; } .pb62 { width: 62%; }
 .oc-ctl { display: flex; gap: 10px; flex-wrap: wrap; }
-.oc-ctl .seg { flex-wrap: wrap; height: auto; }
+.oc-ctl .seg, .wf-side2 .seg { flex-wrap: wrap; height: auto; }
 .oc-cover { margin: -6px 0 0; }
 .sh-lanes li .ic { color: var(--tone-ink); }
 .sh-tasks { display: grid; gap: 10px; }
@@ -745,9 +745,9 @@
   <div class="wf-head__end"><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-doctor"/></svg>Run the doctor</a><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg>Pause</a><a class="btn btn--sm btn--ghost" href="#">Drain</a></div>
 </div><div class="wf-cols"><div class="wf-stack"><section class="wf-card" id="p-who-now" data-panel>
   <div class="wf-card__h"><h2>Now</h2></div>
-  <p class="wf-say tone-attention"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span> <span><b>Its network proxy has been down since 14:02.</b> Jobs that need the network wait here; billing#260 could not start.</span></p><ol class="sh-rules"><li>On build3, restart the proxy: <span class="code">sudo systemctl restart pi-egress</span></li>
-  <li>Press Check again. billing#260 starts by itself once the proxy answers.</li></ol>
-  <div class="tk__acts"><a class="btn btn--sm btn--primary" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-doctor"/></svg>Check again</a><a class="link" href="#">What the doctor saw</a></div>
+  <p class="wf-say tone-attention"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span> <span><b>Its network proxy has been down since 14:02.</b> Jobs that need the network wait here; billing#260 could not start.</span></p><div class="tk__acts"><a class="btn btn--sm btn--primary" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-play"/></svg>Start the proxy</a><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-doctor"/></svg>Check again</a><a class="link" href="#">What the doctor saw</a></div>
+  <p class="wf-sys__l">billing#260 starts by itself once the proxy answers.</p>
+  <details class="wf-fold"><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg><b>Or on build3 itself</b></summary><div class="wf-fold__b"><p class="wf-sys__l"><span class="code">sudo systemctl restart pi-egress</span></p></div></details>
 </section><section class="wf-card" id="p-who-jobs" data-panel>
   <div class="wf-card__h"><h2>Jobs on build3</h2></div>
   <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col"></th><th scope="col">Task</th><th scope="col">Attempt</th><th scope="col">State</th><th scope="col" class=num>For</th></tr></thead><tbody><tr><td><span class="mk" aria-hidden="true"></span></td><td><a class="link" href="#">api#147</a> Cursor pagination</td><td><span class="code">gh-91c3</span></td><td><span class="badge tone-running"><svg class="ic" aria-hidden="true"><use href="#i-running"/></svg>Working</span></td><td class=num>22m</td></tr><tr><td><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span></td><td><a class="link" href="#">billing#260</a> Round refunds to the cent</td><td><span class="code">gh-e9a0</span></td><td><span class="badge tone-attention"><svg class="ic" aria-hidden="true"><use href="#i-attention"/></svg>Waits for the network</span></td><td class=num>12m</td></tr><tr><td><span class="mk" aria-hidden="true"></span></td><td><a class="link" href="#">api#163</a> Retry exports on HTTP 429</td><td></td><td><span class="badge tone-idle"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg>In line</span></td><td class=num>4m</td></tr></tbody></table></div>

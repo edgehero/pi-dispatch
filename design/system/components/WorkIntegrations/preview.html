@@ -671,7 +671,7 @@
 .lv--now { background: var(--running-tint); }
 .pb19 { width: 19%; } .pb62 { width: 62%; }
 .oc-ctl { display: flex; gap: 10px; flex-wrap: wrap; }
-.oc-ctl .seg { flex-wrap: wrap; height: auto; }
+.oc-ctl .seg, .wf-side2 .seg { flex-wrap: wrap; height: auto; }
 .oc-cover { margin: -6px 0 0; }
 .sh-lanes li .ic { color: var(--tone-ink); }
 .sh-tasks { display: grid; gap: 10px; }
@@ -747,19 +747,19 @@
   <div class="wf-dlg__h"><h2 id="wi-t">Add Linear</h2><button class="roundbtn wf-x" type="button" aria-label="Close"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-failed"/></svg></button></div>
   <div class="wf-dlg__cols">
     <section class="wf-dlg__in" aria-label="What it adds">
-      <dl class="wf-props"><div><dt>What it does</dt><dd>reads and writes Linear issues</dd></div><div><dt>Its tools</dt><dd>the MCP server <span class="code">@linear/mcp 1.3.0</span>, pinned</dd></div><div><dt>May reach</dt><dd><span class="code">api.linear.app</span> and nothing else</dd></div><div><dt>Keys</dt><dd>two names: <span class="code">LINEAR_READ</span> and <span class="code">LINEAR_WRITE</span></dd></div></dl>
-      <p class="wf-hint">You enter the key values on the host or in your secret store. They never pass through this page.</p>
-      <h4 class="wf-h4">Who may use it</h4>
-      <ul class="setl"><li class="setr"><span><b>Triage new api issues</b><small>read</small></span><span class="wf-sw wf-sw--on" role="switch" aria-checked="true"></span></li>
-        <li class="setr"><span><b>Fix api issues</b><small>read, and comment on the linked issue</small></span><span class="wf-sw wf-sw--on" role="switch" aria-checked="true"></span></li>
-        <li class="setr"><span><b>Every other automation</b><small>nothing</small></span><span class="wf-sw" role="switch" aria-checked="false"></span></li></ul>
+      <dl class="wf-props"><div><dt>Reads</dt><dd>issues, projects, cycles</dd></div><div><dt>Writes</dt><dd>comments, issue state; never merge, approve, deploy or delete</dd></div><div><dt>Its server</dt><dd>Linear&#39;s, over HTTPS. Nothing is installed.</dd></div><div><dt>Two names</dt><dd><span class="code">linear</span> reads; <span class="code">linear-write</span> also writes</dd></div></dl>
+      <h4 class="wf-h4">Tokens to make at Linear</h4>
+      <dl class="wf-props"><div><dt><span class="code">LINEAR_READ_TOKEN</span></dt><dd>read scope</dd></div><div><dt><span class="code">LINEAR_WRITE_TOKEN</span></dt><dd>write scope. Leave it out and linear-write stays refused.</dd></div></dl>
+      <p class="wf-hint">Bind each in an automation&#39;s secrets (an op:// reference) or in PI_FORWARD_ENV. Values never pass through this page. <a class="link" href="#">How Linear makes a token</a></p>
     </section>
     <section class="wf-dlg__draft" aria-label="The change">
       <h3 class="wf-h3">The change</h3>
-      <pre class="sk-yaml" aria-label="Lines added to the deployment files"><code><span class="ae-add">+ "mcp": { "linear": { "package": "@linear/mcp@1.3.0" } },
-+ "egress": [ "api.linear.app" ],
-+ "secrets": { "linear-read": "LINEAR_READ", "linear-write": "LINEAR_WRITE" }</span></code></pre>
-      <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plug"/></svg><span><b>1 integration</b><small>usable by 2 automations</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-globe"/></svg><span><b>1 host jobs may reach</b><small>only from those 2</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-audit"/></svg><span><b>Saved with your name</b><small>in the audit log</small></span></li></ul>
+      <pre class="sk-yaml" aria-label="Lines added to the deployment files"><code>mcp.integrations.json
+<span class="ae-add">+ linear        mcp.linear.app, ${LINEAR_READ_TOKEN}, read tools only
++ linear-write  mcp.linear.app, ${LINEAR_WRITE_TOKEN}, read and write tools</span>
+egress-allowlist.conf, every host
+<span class="ae-add">+ mcp.linear.app</span></code></pre>
+      <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plug"/></svg><span><b>2 server names</b><small>linear and linear-write</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-globe"/></svg><span><b>A widening: jobs on every host may reach mcp.linear.app</b><small>egress is per host, not per automation</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"/></svg><span><b>No automation uses it yet</b><small>turn it on from an automation&#39;s page</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-audit"/></svg><span><b>Saved with your name</b><small>with Undo; Remove later on Integrations</small></span></li></ul>
     </section>
   </div>
   <div class="wf-dlg__f"><a class="btn btn--sm btn--ghost" href="#">Cancel</a><a class="btn btn--primary" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg>Add Linear</a></div>

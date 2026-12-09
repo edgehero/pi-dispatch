@@ -756,7 +756,7 @@ HOME_CSS = """
 # ---------------------------------------------------------------- WorkBoard
 def board_page():
     inner = (head("Tasks", "Everything pi works on, across 5 projects, by where it stands",
-                  end=btn("Filter", "", "eye") + btn("New task", "primary", "plus", sm=False)) + toolbar() + board(open_ref="web#520"))
+                  end=btn("Filter", "", "eye") + btn("New task", "primary", "plus", sm=False)) + views(["Board", "Needs you"], "Board", "Tasks views") + toolbar() + board(open_ref="web#520"))
     return wshell("Tasks", ["Tasks", "Board"], inner, aside=task_panel(), tab="Tasks")
 
 
@@ -810,7 +810,7 @@ def task_states(id_="p-wt-states"):
         state_tile(None, "Following up", "Checks failed at 4f2a1c0: pi fixes them in the same session, try 1 of 3, within the task&#39;s limit.", ""),
         state_tile(None, "In shadow", "Would ask the job to fix 2 failed checks. Nothing is sent until follow-ups are on for its automation.", '<a class="link" href="#">Turn on</a>'),
         state_tile("ask", "A conflict while it waits", "Its pull request no longer merges into main. Answer the question first; then pi resolves it.", ""),
-        state_tile("decide", "Its issue closed while pi works", "The attempt keeps running unless you cancel it.", btn("Cancel the attempt", "", "cancel")),
+        state_tile(None, "Its issue closed while pi works", "The attempt keeps running unless you cancel it.", btn("Cancel the attempt", "", "cancel")),
         state_tile(None, "Its issue closed before it started", "The waiting attempt was dropped at pickup. Nothing was spent.", ""),
     ])
     return wcard("This page in its other states", f'<div class="stts">{tiles}</div><p class="wf-sys__l">Follow-ups go back to the job that made the change, on its own pull request, at most 3 times, never for the same failures twice (#1309).</p>', id_=id_)
@@ -1055,7 +1055,7 @@ def automations_page():
     ask = wcard("Or say it", f"""<p class="wf-say">Tell the assistant what should happen and when. It drafts the automation and shows you the preview.</p>
   <div class="as-in"><textarea rows="2" aria-label="Describe an automation">every monday, update the dependencies in billing</textarea>{btn("Draft", "primary", sm=False)}</div>
   <p class="as-foot">Stop them all at once with Pause everything, in System.</p>""", id_="p-wau-ask")
-    inner = (head("Automations", "What makes pi start on its own, each in one sentence", end=btn("New automation", "primary", "plus", sm=False)) + views(["All", "Map"], "All", "Automation views") +
+    inner = (head("Automations", "What makes pi start on its own, each in one sentence", end=btn("New automation", "primary", "plus", sm=False)) + views(["All", "Map", "Check an event"], "All", "Automation views") +
              f'<div class="wf-cols"><div class="wf-stack">{lst}</div><div class="wf-stack">{ask}{templates}</div></div>')
     return wshell("Automations", ["Automations"], inner, tab="Home")
 
@@ -1111,7 +1111,8 @@ def system_page():
     spend = wcard("Limits", f"""{meterrow("Today", "of $25.00", 0.6, "$15.04", "$25.00")}
   {meterrow("This week", "of $120.00", 0.41, "$49.20", "$120.00")}
   <p class="wf-sys__l">New work waits when a limit reaches 80%. <a class="link" href="#">Spend</a></p>""", id_="p-ws-limits")
-    stop = wcard("Pause everything", f"""<p class="wf-say">Nothing new starts, on any machine or from any automation. Tasks already running finish. Resume starts it all again.</p>
+    stop = wcard("Pause everything", f"""<p class="wf-say">Nothing new starts, on any machine or from any automation. Running jobs keep running; delayed and held jobs wait. Always-on automations stop too: triage&#39;s forge token is withdrawn first.</p>
+  <p class="wf-sys__l">The preview names every queue it pauses and what it leaves out. Undo is Resume.</p>
   <div>{btn("Pause everything", "danger", "pause", sm=False)}</div>""", id_="p-ws-pause")
     links = "".join(f'<a class="wf-tpl" href="#"><span class="wf-tpl__i">{ic(i)}</span><b>{t}</b><small>{d}</small></a>' for i, t, d in [
         ("runs", "Runs", "every attempt, with its transcript"), ("fleet", "Fleet", "machines, queues and their health"),
@@ -1259,7 +1260,7 @@ def map_page():
     rl = "".join(f'<li><span class="wf-n">{i + 1}</span><span><b>{a}</b><small>{b}</small></span></li>' for i, (a, b) in enumerate(rules))
     rules_card = wcard("Six rules", f'<ol class="wm-rules">{rl}</ol>', id_="p-wm-rules")
     mk = "".join(f'<li>{mark(k)}<span><b>{MARKS[k][1]}</b><small>{d}</small></span></li>' for k, d in [
-        ("ask", "a question pi or a resident asked"), ("decide", "an approval, or a choice between named options"),
+        ("ask", "a question pi or a resident asked"), ("decide", "an approval gate, or an approve-or-decline question"),
         ("fix", "could not start, failed for good, or its follow-ups stopped"), ("ready", "done, or ready to merge, with nothing waiting on a person")])
     marks_card = wcard("One status mark per row (#1325)", f'<ul class="wm-rules">{mk}<li>{mark()}<span><b>No mark</b><small>running or in line: nothing to do</small></span></li></ul>'
                        '<p class="wf-sys__l">The shape says it alone; the word is its name and tooltip. Times read &#34;8m ago&#34;.</p>', id_="p-wm-marks")

@@ -671,7 +671,7 @@
 .lv--now { background: var(--running-tint); }
 .pb19 { width: 19%; } .pb62 { width: 62%; }
 .oc-ctl { display: flex; gap: 10px; flex-wrap: wrap; }
-.oc-ctl .seg { flex-wrap: wrap; height: auto; }
+.oc-ctl .seg, .wf-side2 .seg { flex-wrap: wrap; height: auto; }
 .oc-cover { margin: -6px 0 0; }
 .sh-lanes li .ic { color: var(--tone-ink); }
 .sh-tasks { display: grid; gap: 10px; }
@@ -777,7 +777,7 @@
 <div class="wf-head">
   <div><h1>Automations</h1><p class="wf-sub">Which automation starts which skill, what each calls, and what nothing reaches.</p></div>
   
-</div><nav class="wf-views" aria-label="Automation views"><a href="#">All</a><a href="#" aria-current="page">Map</a></nav><div class="wf-cols wf-cols--task"><div class="wf-stack"><section class="wf-card" id="p-wfm-map" data-panel>
+</div><nav class="wf-views" aria-label="Automation views"><a href="#">All</a><a href="#" aria-current="page">Map</a><a href="#">Check an event</a></nav><div class="wf-cols wf-cols--task"><div class="wf-stack"><section class="wf-card" id="p-wfm-map" data-panel>
   <div class="wf-card__h"><h2>acme/web, acme/api and the site folder</h2></div>
   <div class="fm"><div class="fm__c"><h3 class="wf-h3">Automations</h3><span class="fm__t"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-tag"/></svg>label pi:frontend<small>41 runs · $18.40</small></span><span class="fm__t"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-tag"/></svg>label pi:fix<small>9 runs · $6.30</small></span><span class="fm__t"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>every night 03:00<small>7 runs</small></span><span class="fm__t"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-comment"/></svg>@pi in a comment<small>4 runs</small></span><span class="fm__t"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-tag"/></svg>label pi:docs<small>0 runs</small></span></div><span class="fm__arrow"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg></span><div class="fm__c"><h3 class="wf-h3">Skills</h3><span class="fm__f">frontend-fix<small>5 steps declared, at main</small></span><span class="fm__f">fix<small>3 steps declared, at main</small></span><span class="fm__f">tidy<small>at HEAD in the site folder</small></span><span class="fm__f">answer<small>no steps declared</small></span><span class="fm__f fm__f--bad">docs-fix<small>missing on main</small></span></div><span class="fm__arrow"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg></span><div class="fm__c"><h3 class="wf-h3">What they call</h3><span class="fm__f">playwright-check<small>uses, step 4</small></span><span class="fm__f">screenshot-diff<small>uses, step 5</small></span><span class="fm__f">house-review<small>review, from a package</small></span></div></div><p class="wf-sys__l">A call is a step&#39;s declared <code class="wf-mono">uses</code> (#1355), not a guess from the text. Select a skill to light its automations and calls.</p>
 </section></div><div class="wf-stack"><section class="wf-card" id="p-wfm-find" data-panel>

@@ -671,7 +671,7 @@
 .lv--now { background: var(--running-tint); }
 .pb19 { width: 19%; } .pb62 { width: 62%; }
 .oc-ctl { display: flex; gap: 10px; flex-wrap: wrap; }
-.oc-ctl .seg { flex-wrap: wrap; height: auto; }
+.oc-ctl .seg, .wf-side2 .seg { flex-wrap: wrap; height: auto; }
 .oc-cover { margin: -6px 0 0; }
 .sh-lanes li .ic { color: var(--tone-ink); }
 .sh-tasks { display: grid; gap: 10px; }
@@ -744,18 +744,19 @@
   <div><h1>api</h1><p class="wf-sub"><span class="wf-ptag wf-ptag--a">api</span> a view the project made</p></div>
   <div class="wf-head__end"><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"/></svg>New view</a></div>
 </div><nav class="wf-views" aria-label="Project views"><a href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-home"/></svg>Overview</a><a href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-layers"/></svg>Board</a><a href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flag"/></svg>Roadmap</a><a href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Timeline</a><a href="#" aria-current="page">Exports migration</a><a href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"/></svg>Knowledge</a><a href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-skill"/></svg>Skills</a><a href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-config"/></svg>Settings</a></nav><div class="wf-cols wf-cols--task"><div class="wf-stack"><section class="wf-card" id="p-wv-view" data-panel>
-  <div class="wf-card__h"><h2>Exports migration</h2><span class="wf-card__sub">a table of the tasks labelled migration:exports</span></div>
+  <div class="wf-card__h"><h2>Exports migration</h2><span class="wf-card__sub">made by sam, 2 Dec</span><span class="wf-card__end"><a class="link" href="#">Back to the default view</a></span></div>
   <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Repository</th><th scope="col">Task</th><th scope="col">Lane</th><th scope="col">Pull request</th><th scope="col">Checks</th></tr></thead><tbody><tr><td>api</td><td><a class="link" href="#">api#160</a> Export filters</td><td><span class="badge tone-attention"><svg class="ic" aria-hidden="true"><use href="#i-attention"/></svg>In review</span></td><td>PR #168</td><td>3 of 3</td></tr><tr><td>web</td><td><a class="link" href="#">web#527</a> Filter controls</td><td><span class="badge tone-running"><svg class="ic" aria-hidden="true"><use href="#i-running"/></svg>Working</span></td><td></td><td></td></tr><tr><td>web</td><td><a class="link" href="#">web#520</a> Date format</td><td><span class="badge tone-running"><svg class="ic" aria-hidden="true"><use href="#i-running"/></svg>Working</span></td><td></td><td></td></tr><tr><td>billing</td><td><a class="link" href="#">billing#261</a> Usage metering</td><td><span class="badge tone-running"><svg class="ic" aria-hidden="true"><use href="#i-running"/></svg>Working</span></td><td></td><td></td></tr><tr><td>docs</td><td><a class="link" href="#">docs#91</a> Document export filters</td><td><span class="badge tone-idle"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg>In line</span></td><td></td><td></td></tr></tbody></table></div>
 </section><section class="wf-card" id="p-wv-proposed" data-panel>
   <div class="wf-card__h"><h2>pi proposes a view</h2></div>
-  <p class="wf-say"><span class="mk mk--decide" role="img" aria-label="Yours to decide" title="Yours to decide">!</span> <span>A matrix of repositories by step, to see which part of the migration lags.</span></p>
-  <div class="vw-frame" role="img" aria-label="A sealed preview of the proposed matrix"><span>api</span><i class="vw-c vw-c--3"></i><i class="vw-c vw-c--3"></i><i class="vw-c vw-c--2"></i><span>web</span><i class="vw-c vw-c--2"></i><i class="vw-c vw-c--1"></i><i class="vw-c"></i><span>billing</span><i class="vw-c vw-c--1"></i><i class="vw-c"></i><i class="vw-c"></i></div>
-  <p class="wf-sys__l">Drawn in a sealed frame (#1329): its scripts cannot reach the console or your session.</p>
-  <div class="tk__acts"><a class="btn btn--sm" href="#">Keep it</a><a class="btn btn--sm btn--ghost" href="#">Dismiss</a></div>
+  <p class="wf-say"><span>A matrix of repositories by lane, to see which part of the migration lags. From run gh-77c1.</span></p>
+  <div class="vw-frame" role="img" aria-label="The proposed matrix, drawn from its spec"><span>api</span><i class="vw-c vw-c--3"></i><i class="vw-c vw-c--3"></i><i class="vw-c vw-c--2"></i><span>web</span><i class="vw-c vw-c--2"></i><i class="vw-c vw-c--1"></i><i class="vw-c"></i><span>billing</span><i class="vw-c vw-c--1"></i><i class="vw-c"></i><i class="vw-c"></i></div>
+  <p class="wf-sys__l">A proposal is a spec only, drawn with the console&#39;s own kit. No agent markup is rendered. 20 kept, for 30 days.</p>
+  <div class="tk__acts"><a class="btn btn--sm" href="#">Adopt</a><a class="btn btn--sm btn--ghost" href="#">Dismiss</a></div>
 </section></div><aside class="wf-card wf-side2" id="p-wv-shape" data-panel aria-label="This view's shape">
   <div class="wf-panel__top"><b>Shape</b></div>
-  <div class="seg" role="group" aria-label="Shape"><button aria-pressed="false">Board</button><button aria-pressed="true">Table</button><button aria-pressed="false">Timeline</button><button aria-pressed="false">Matrix</button></div>
-  <dl class="wf-props"><div><dt>Rows</dt><dd>tasks with the label <span class="code">migration:exports</span></dd></div><div><dt>Columns</dt><dd>repository, task, lane, pull request, checks</dd></div><div><dt>Grouped by</dt><dd>repository</dd></div><div><dt>Seen by</dt><dd>everyone in api</dd></div></dl>
+  <div class="seg" role="group" aria-label="Shape"><button aria-pressed="false">Board</button><button aria-pressed="true">Table</button><button aria-pressed="false">Timeline</button><button aria-pressed="false">Matrix</button><button aria-pressed="false">Counts</button></div>
+  <dl class="wf-props"><div><dt>Source</dt><dd>work: what pi-dispatch records for each task</dd></div><div><dt>Filter</dt><dd>trigger is <span class="code">migrate-exports</span></dd></div><div><dt>Columns</dt><dd>repository, task, lane, pull request, checks</dd></div><div><dt>Sorted by</dt><dd>since, newest first</dd></div><div><dt>Limit</dt><dd>100; the rest behind More</dd></div><div><dt>Seen by</dt><dd>operators; viewers see the layout without titles</dd></div></dl>
+  <p class="wf-hint">Only fields the source declares. A label or milestone is refused at save, with its name.</p>
   <p class="wf-hint">Drawn from pi-dispatch&#39;s own records. No outside query runs.</p>
   <div class="tk__acts"><a class="btn btn--sm btn--primary" href="#">Save view</a></div>
 </aside></div>

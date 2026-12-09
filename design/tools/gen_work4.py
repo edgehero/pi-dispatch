@@ -36,7 +36,7 @@ def keptpage_page():
   {nexts([("eye", "screenshot-before.png", "gh-4c2e, web#516 · Open · Pin"), ("eye", "screenshot-after.png", "gh-4c2e, web#516 · Open · Pin"), ("box", "export-sample.csv", "gh-91c3 · Download"), ("clock", "report-1-dec.html", "no longer kept: its host&#39;s retention ended it")])}
 </aside>"""
     tiles = "".join([
-        state_tile("decide", "Pin", "A preview first: every console shows it to everyone until unpinned. 8 pins at most.", ""),
+        state_tile(None, "Pin", "A preview first: every console shows it to everyone until unpinned. 8 pins at most.", ""),
         state_tile(None, "As a viewer", "The same button shows what the page asks for, with no Confirm.", ""),
         state_tile(None, "Scripts off", "The page as text, with its links. A setting under Settings > General.", ""),
         state_tile("fix", "No longer kept", "The host&#39;s retention removed the file. The pin says so until someone unpins it.", ""),
@@ -71,11 +71,11 @@ def resident_page():
 # ---------------------------------------------------------------- WorkWatchLearn
 def watchlearn_page():
     find = wcard("shop-5xx: findings", wt([("", False), ("When", False), ("Finding", False), ("Decision", False), ("Result", False)], [
-        [mark("decide"), "14:10", "5xx rate 4.2% on /checkout for 6 minutes", "open an issue (0.71)", '<a class="link" href="#">shop#88</a>'],
+        [mark(None), "14:10", "5xx rate 4.2% on /checkout for 6 minutes", "open an issue (0.71)", '<a class="link" href="#">shop#88</a>'],
         [mark(None), "09:02", "5xx rate 1.1% after the deploy", "ignore (0.93)", "none"],
         [mark(None), "yesterday", "timeouts to the payment provider", "start triage-incident (0.64)", code("wf-3c1a")]]) +
         '<p class="wf-sys__l">Open a finding for its source, the rule checks, each option with its probability, and the job or issue it led to.</p>', id_="p-wwl-findings")
-    board = wcard("Its board", f"""{say("A job proposed 2 blocks: a line of 5xx by route, and a note. Only an operator adopts them.", "", "decide")}
+    board = wcard("Its board", f"""{say("A job proposed 2 blocks: a line of 5xx by route, and a note. Only an operator adopts them.")}
   <div class="tk__acts">{btn("Preview adoption", "primary")}{btn("Freeze the board", "")}</div>
   <p class="wf-sys__l">The board stores data, never a query. Adopting runs nothing.</p>""", id_="p-wwl-board")
     learn = wcard("infra-dispatch, learning", f"""{stats([("Events read", "1,240", "24 hours"), ("Would have started", "3", "in shadow"), ("Proposals", "2", "wait for you", "parked")])}
@@ -123,7 +123,7 @@ def flowsmap_page():
     find = wcard("What the map finds", nexts([("attention", "label pi:docs starts docs-fix, which is missing on main", "nothing it starts can run; add the skill or remove the label"),
                                                ("info", "lint-fix is reached by nothing", "a skill no automation starts and no step calls"),
                                                ("info", "answer declares no steps", "its runs show the phases pi names")]), id_="p-wfm-find")
-    inner = (head("Automations", "Which automation starts which skill, what each calls, and what nothing reaches.") + views(["All", "Map"], "Map", "Automation views") +
+    inner = (head("Automations", "Which automation starts which skill, what each calls, and what nothing reaches.") + views(["All", "Map", "Check an event"], "Map", "Automation views") +
              f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{card}</div><div class="wf-stack">{find}</div></div>')
     return wshell("Automations", ["Automations", "Map"], inner)
 
@@ -173,12 +173,12 @@ def lists_page():
 def council_page():
     req = wcard("The request it judged", say("<b>api#131: export limit per API key, or per account?</b> The issue mentions both. Classed as a product decision.", "", "ask"), id_="p-wco-request")
     knew = wcard("What it knew", nexts([("folder", "About api", "docs/limits.md at 4b7d0e2, 2 standing answers, the issue by sam"), ("eye", "About who decides", "ops&#39;s decision notes: &#34;limits follow the key, not the account&#34; (Nov)")]), id_="p-wco-knew")
-    votes = wcard("Votes", wt([("Member", False), ("Vote", False), ("Sure", False), ("Enough context", False), ("Cost", True)], [
-        ["claude-sonnet-5-5", "per API key", "likely", "yes", "$0.04"], ["gpt-5.2", "per API key", "likely", "yes", "$0.05"], ["claude-haiku-5-5", "per account", "unsure", "no", "$0.01"]]) +
-        '<p class="wf-sys__l">Each reason opens under its vote.</p>', id_="p-wco-votes")
+    votes = wcard("Votes", wt([("Member", False), ("Round 1", False), ("Round 2", False), ("Sure", False), ("Enough context", False), ("Cost", True)], [
+        ["claude-sonnet-5-5", "per API key", "per API key", "likely", "yes", "$0.04"], ["gpt-5.2", "per account", "per API key", "likely", "yes", "$0.05"], ["claude-haiku-5-5", "per account", "per account", "unsure", "no", "$0.01"]]) +
+        '<p class="wf-sys__l">Round 2 shows each member the others&#39; reasons. Each reason opens under its vote. Caps: $0.25 reserved, $2.00 a day for api, 3 minutes.</p>', id_="p-wco-votes", end=btn("Decide now", "", "steer"))
     count = wcard("The count", nexts([("done", "Every member answered, inside its caps", ""), ("refused", "Not all agree", "2 for per API key, 1 for per account"),
                                      ("refused", "One lacked context", "claude-haiku-5-5"), ("done", "Inside the mandate", "product decisions in api")]) +
-                  say("<b>So it goes to you</b>, with the council&#39;s lean: per API key.", "parked", "decide") +
+                  say("<b>So it goes to you</b>, with the council&#39;s lean: per API key.", "parked", "ask") +
                   '<p class="wf-sys__l">Worker code counts, never a model.</p>', id_="p-wco-count")
     inner = (head("Council on api#131", f'{ptag("api")} 3 members · 2 rounds · $0.10 · went to a person', end=btn("Answer api#131", "primary", sm=False)) +
              f'<div class="wf-cols"><div class="wf-stack">{req}{votes}</div><div class="wf-stack">{count}{knew}</div></div>')

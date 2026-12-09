@@ -671,7 +671,7 @@
 .lv--now { background: var(--running-tint); }
 .pb19 { width: 19%; } .pb62 { width: 62%; }
 .oc-ctl { display: flex; gap: 10px; flex-wrap: wrap; }
-.oc-ctl .seg { flex-wrap: wrap; height: auto; }
+.oc-ctl .seg, .wf-side2 .seg { flex-wrap: wrap; height: auto; }
 .oc-cover { margin: -6px 0 0; }
 .sh-lanes li .ic { color: var(--tone-ink); }
 .sh-tasks { display: grid; gap: 10px; }
@@ -779,10 +779,10 @@
   
 </div><div class="wf-cols"><div class="wf-stack"><section class="wf-card" id="p-wwl-findings" data-panel>
   <div class="wf-card__h"><h2>shop-5xx: findings</h2></div>
-  <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col"></th><th scope="col">When</th><th scope="col">Finding</th><th scope="col">Decision</th><th scope="col">Result</th></tr></thead><tbody><tr><td><span class="mk mk--decide" role="img" aria-label="Yours to decide" title="Yours to decide">!</span></td><td>14:10</td><td>5xx rate 4.2% on /checkout for 6 minutes</td><td>open an issue (0.71)</td><td><a class="link" href="#">shop#88</a></td></tr><tr><td><span class="mk" aria-hidden="true"></span></td><td>09:02</td><td>5xx rate 1.1% after the deploy</td><td>ignore (0.93)</td><td>none</td></tr><tr><td><span class="mk" aria-hidden="true"></span></td><td>yesterday</td><td>timeouts to the payment provider</td><td>start triage-incident (0.64)</td><td><span class="code">wf-3c1a</span></td></tr></tbody></table></div><p class="wf-sys__l">Open a finding for its source, the rule checks, each option with its probability, and the job or issue it led to.</p>
+  <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col"></th><th scope="col">When</th><th scope="col">Finding</th><th scope="col">Decision</th><th scope="col">Result</th></tr></thead><tbody><tr><td><span class="mk" aria-hidden="true"></span></td><td>14:10</td><td>5xx rate 4.2% on /checkout for 6 minutes</td><td>open an issue (0.71)</td><td><a class="link" href="#">shop#88</a></td></tr><tr><td><span class="mk" aria-hidden="true"></span></td><td>09:02</td><td>5xx rate 1.1% after the deploy</td><td>ignore (0.93)</td><td>none</td></tr><tr><td><span class="mk" aria-hidden="true"></span></td><td>yesterday</td><td>timeouts to the payment provider</td><td>start triage-incident (0.64)</td><td><span class="code">wf-3c1a</span></td></tr></tbody></table></div><p class="wf-sys__l">Open a finding for its source, the rule checks, each option with its probability, and the job or issue it led to.</p>
 </section><section class="wf-card" id="p-wwl-board" data-panel>
   <div class="wf-card__h"><h2>Its board</h2></div>
-  <p class="wf-say"><span class="mk mk--decide" role="img" aria-label="Yours to decide" title="Yours to decide">!</span> <span>A job proposed 2 blocks: a line of 5xx by route, and a note. Only an operator adopts them.</span></p>
+  <p class="wf-say"><span>A job proposed 2 blocks: a line of 5xx by route, and a note. Only an operator adopts them.</span></p>
   <div class="tk__acts"><a class="btn btn--sm btn--primary" href="#">Preview adoption</a><a class="btn btn--sm" href="#">Freeze the board</a></div>
   <p class="wf-sys__l">The board stores data, never a query. Adopting runs nothing.</p>
 </section></div><div class="wf-stack"><section class="wf-card" id="p-wwl-learn" data-panel>
