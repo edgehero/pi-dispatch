@@ -101,7 +101,11 @@ export function roadmapModel(view) {
       const fact = factOf.get(e.ref) ?? null;
       const blockers = (fact?.blockedBy ?? []).filter((b) => factOf.has(b));
       const blocks = (fact?.blocks ?? []).filter((b) => factOf.has(b));
-      return { ...e, kind: fact?.kind ?? null, draft: fact?.draft === true, pinned: Object.hasOwn(pins, e.ref) ? pins[e.ref] : null, closed: complete && fact === null, blockers, blocks, dependsOn: dependsOf(e.ref), status: statusOf(e.ref, lane), pull: pullOf.get(e.ref) ?? null, forecast: roadmap?.forecast?.[e.ref] ?? null, ...(lane === "now" && { placer: placerOf(stored, e.ref) }) };
+      // Issue #1301: what it is a part of on the forge (GitHub's parent issue, a GitLab task's issue, an Azure parent work
+      // item), named wherever it is, and its parts that are still open, as the read holds them.
+      const parent = typeof fact?.parent === "string" ? fact.parent : null;
+      const parts = (Array.isArray(fact?.children) ? fact.children : []).filter((c) => factOf.has(c));
+      return { ...e, kind: fact?.kind ?? null, draft: fact?.draft === true, pinned: Object.hasOwn(pins, e.ref) ? pins[e.ref] : null, closed: complete && fact === null, parent, parts, blockers, blocks, dependsOn: dependsOf(e.ref), status: statusOf(e.ref, lane), pull: pullOf.get(e.ref) ?? null, forecast: roadmap?.forecast?.[e.ref] ?? null, ...(lane === "now" && { placer: placerOf(stored, e.ref) }) };
     });
   }
   // What depends on each item: the flow's `dependsOn` read backwards.
@@ -187,10 +191,15 @@ function statusChips(item, operator = false) {
   ];
 }
 
-/** What an item depends on and what depends on it, by reference: the forge's links and the flow's order. */
+/**
+ * What an item is a part of and its open parts (the forge's hierarchy, issue #1301), what it depends on and what depends
+ * on it, by reference: the forge's links and the flow's order.
+ */
 function dependencyHtml(m, item) {
   const refs = (list) => list.slice(0, 4).map((r, i) => html`${i > 0 ? ", " : ""}${refHtml(m, r)}`);
   const lines = [
+    item.parent !== null ? html`<li>part of ${refs([item.parent])}</li>` : null,
+    item.parts.length > 0 ? html`<li>parts ${refs(item.parts)}</li>` : null,
     item.dependsOn.length > 0 ? html`<li>depends on ${refs(item.dependsOn)}</li>` : null,
     item.blocks.length > 0 ? html`<li>blocks ${refs(item.blocks)}</li>` : null,
     item.neededBy.length > 0 ? html`<li>needed by ${refs(item.neededBy)}</li>` : null,

@@ -59,7 +59,10 @@ const working = () => {
   const roadmap = { ...ROADMAP, lanes: { ...ROADMAP.lanes, next: [...ROADMAP.lanes.next, LONG], later: [R(21), R(30), R(31), R(33)] }, dependsOn: { [R(21)]: [R(15)], [R(33)]: [R(31), LONG] }, waitsFor: { [R(31)]: { who: "owner", since: "2026-10-05", why: "Its pull request waits for the owner's review." } } };
   // Issue #1289: pull request !40 is open and closes #12, which the lanes mark in the ok tone with the pr glyph.
   const extra = [...[30, 31, 33].map((n) => ({ ...FACTS.items[0], ref: R(n) })), { ...FACTS.items[0], ref: LONG, member: LONG_MEMBER }, { ...FACTS.items[0], ref: "github:acme/web!40", kind: "pr", closes: [R(12)] }];
-  const facts = { ...FACTS, repos: [{ member: "github:acme/web", state: "read", done: "read" }, { member: LONG_MEMBER, state: "read", done: "read" }], items: [...FACTS.items.map((i) => (i.ref === R(15) ? { ...i, blockedBy: [R(9)] } : i.ref === R(9) ? { ...i, blocks: [R(15)] } : i)), ...extra], done: DONE };
+  // Issue #1301: #15 is a part of #12, whose other part, #50, is closed (the read holds it no more), and #9 is a part of
+  // #3, an item the read does not hold.
+  const family = { [R(12)]: { children: [R(15), R(50)] }, [R(15)]: { parent: R(12), blockedBy: [R(9)] }, [R(9)]: { parent: R(3), blocks: [R(15)] } };
+  const facts = { ...FACTS, repos: [{ member: "github:acme/web", state: "read", done: "read" }, { member: LONG_MEMBER, state: "read", done: "read" }], items: [...FACTS.items.map((i) => ({ ...i, ...family[i.ref] })), ...extra], done: DONE };
   return kept({ current: { id: ID, at: "2026-10-08T14:00:00.000Z", roadmap }, facts });
 };
 
