@@ -1096,6 +1096,88 @@ test("a check that keeps answering what the gate cannot read says how many times
 	assert.equal(deferRecordOf(redis, j.job.id).streak, 1);
 });
 
+// --- an answer the gate cannot read is bounded like a hold (issue #1335) ----------------------------------------------
+
+/** A job held since `heldMs` before NOW on `redis`, through the wait state's own `hold`, so `since` is what it writes. */
+async function agedHold(redis, id, heldMs) {
+	await makeWaitState({ redis, now: () => NOW - heldMs }).hold(id, { dedupId: "acme/web#7:deploy#0", untilMs: NOW });
+}
+
+test("an answer the gate cannot read is refused after `maxFaults` in a row, naming the CHECK and what it did (issue #1335)", { skip }, async () => {
+	// It used to count the fault and ask again at every backoff, with no bound at all: a checker that answers `{}`
+	// held its job forever.
+	const { processor, seen, state } = tier2({ maxFaults: () => 3, deps: { checkWait: async () => ({}) } });
+	const { job, moves } = spyJob(forge([{ profile: "jira" }]));
+	await assert.rejects(() => processor(job, "tok", new AbortController().signal), (e) => e.name === "DelayedError");
+	await assert.rejects(() => processor(job, "tok", new AbortController().signal), (e) => e.name === "DelayedError");
+	assert.deepEqual(await state.counters(job.id), { checks: 2, faults: 2, throttles: 0 });
+
+	const result = await processor(job, "tok", new AbortController().signal);
+	assert.equal(result.outcome, "policy");
+	assert.equal(result.reason, "wait-unanswerable");
+	assert.equal(moves.length, 2, "held twice, then refused rather than moved a third time");
+	assert.equal(seen.containerCalls, 0);
+	assert.equal(seen.comments.at(-1), "The check `jira` gave an answer this worker cannot read 3 times in a row. Not run.");
+	assert.deepEqual(seen.logs.find((l) => l.e === "wait_unanswerable")?.f, { jobId: job.id, profile: "jira", faults: 3, unreadable: true });
+});
+
+test("a check that could not tell and one that answered unreadably count on the one consecutive fault count (issue #1335)", { skip }, async () => {
+	// Both are a broken check. Two counts would let a check that alternates between them hold for twice the bound.
+	for (const [answers, words] of [[[CANNOT_TELL, CANNOT_TELL, {}], "cannot read 3 times"], [[{}, {}, CANNOT_TELL], "could not answer 3 times"]]) {
+		let n = 0;
+		const { processor, seen } = tier2({ maxFaults: () => 3, deps: { checkWait: async () => answers[n++] } });
+		const { job } = spyJob(forge([{ profile: "jira" }]));
+		await assert.rejects(() => processor(job, "tok", new AbortController().signal), (e) => e.name === "DelayedError");
+		await assert.rejects(() => processor(job, "tok", new AbortController().signal), (e) => e.name === "DelayedError");
+		const result = await processor(job, "tok", new AbortController().signal);
+		assert.equal(result.reason, "wait-unanswerable", words);
+		assert.ok(seen.comments.at(-1).includes(words), `${words}: ${seen.comments.at(-1)}`);
+	}
+});
+
+test("an unreadable answer that reaches the fault bound and the check count on one wake is refused as the CHECK's fault (issue #1335)", { skip }, async () => {
+	// The hold branch's order: the fault bound first, so a broken check is named as broken rather than as a condition
+	// that never cleared.
+	const { processor, seen } = tier2({ maxFaults: () => 3, maxChecks: () => 3, deps: { checkWait: async () => ({}) } });
+	const { job } = spyJob(forge([{ profile: "jira" }]));
+	await assert.rejects(() => processor(job, "tok", new AbortController().signal), (e) => e.name === "DelayedError");
+	await assert.rejects(() => processor(job, "tok", new AbortController().signal), (e) => e.name === "DelayedError");
+	const result = await processor(job, "tok", new AbortController().signal);
+	assert.equal(result.reason, "wait-unanswerable");
+	assert.ok(seen.comments.at(-1).includes("cannot read 3 times"));
+});
+
+test("an answer the gate cannot read is held to the check count, and the last check still counts (issue #1335)", { skip }, async () => {
+	const { processor, seen } = tier2({ maxChecks: () => 2, deps: { checkWait: async () => ({ verdict: "GO" }) } });
+	const { job, moves } = spyJob(forge([{ profile: "jira" }]));
+	await assert.rejects(() => processor(job, "tok", new AbortController().signal), (e) => e.name === "DelayedError");
+	const result = await processor(job, "tok", new AbortController().signal);
+	assert.equal(result.reason, "wait-expired");
+	assert.equal(moves.length, 1);
+	assert.equal(seen.comments.at(-1), "Gave up waiting on `jira` after 2 checks. Not run.");
+	assert.equal(seen.logs.find((l) => l.e === "wait_expired")?.f.reason, "max-checks");
+});
+
+test("an answer the gate cannot read is held to the maximum wait, and never deferred past what is left of it (issue #1335)", { skip }, async () => {
+	// Past the maximum: refused on this wake, after the check, like a hold.
+	const redis = fakeRedis();
+	await agedHold(redis, "gh-old", 25 * 3600 * 1000);
+	const old = tier2({ redis, waitState: makeWaitState({ redis, now: () => NOW }), deps: { checkWait: async () => null } });
+	const o = spyJob(forge([{ profile: "jira" }]), { id: "gh-old" });
+	const result = await old.processor(o.job, "tok", new AbortController().signal);
+	assert.equal(result.reason, "wait-expired");
+	assert.equal(old.seen.logs.find((l) => l.e === "wait_expired")?.f.reason, "max-wait");
+	assert.equal(o.moves.length, 0);
+
+	// Ten minutes short of it, under an hourly cadence: the next ask is at the bound, not an hour on.
+	const near = fakeRedis();
+	await agedHold(near, "gh-near", 24 * 3600 * 1000 - 600_000);
+	const late = tier2({ redis: near, waitState: makeWaitState({ redis: near, now: () => NOW }), intervalMs: () => 3600_000, deps: { checkWait: async () => null } });
+	const l = spyJob(forge([{ profile: "jira" }]), { id: "gh-near" });
+	await assert.rejects(() => late.processor(l.job, "tok", new AbortController().signal), (e) => e.name === "DelayedError");
+	assert.equal(l.moves[0].ts, NOW + 600_000);
+});
+
 test("a throttled check records wait-throttled, on the local lease and on the fleet's", { skip }, async () => {
 	const busy = makeInFlight();
 	busy.tryAcquire("wait-check", 1);

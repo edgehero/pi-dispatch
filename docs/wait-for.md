@@ -213,6 +213,12 @@ is re-examined on its next wake; it holds no scope slot and no concurrency slot 
 - **The last check really runs.** On the wake that would expire the job, the check is run once more before
   `wait-expired` is written, so a condition that cleared during the final backoff runs the job rather than
   being recorded as never-cleared.
+- **An answer the gate cannot read ends too.** The worker's own checker always hands the gate an answer it can
+  read, whatever your script exits with, so this guards the code between them rather than your script: an answer
+  that is neither go, not yet nor never holds as `wait-unclear`, counts toward `PI_WAIT_MAX_FAULTS` together with
+  the could-not-tell answers, and meets the same check count, and the same maximum wait once the job has held. At
+  the fault bound the job is refused as `wait-unanswerable`, with a comment saying the check's answer could not be
+  read.
 - **A second delivery does not stack.** Re-labelling a held issue refuses `wait-superseded` rather than
   queueing a second hold on the same conditions, and the refusal is verified against the live delayed set
   first, so a stale key can never refuse a legitimate job. **The refusal outlives the hold by 15 minutes.**
