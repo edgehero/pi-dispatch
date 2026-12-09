@@ -1692,12 +1692,16 @@ what to run next. On a folder that is already a deployment it asks before each s
 The same thing by hand, for a folder you want to control yourself:
 
 ```bash
+umask 022    # Debian and Ubuntu give 002, and setup refuses files your group could change
 npm init -y
 npm install --save-exact @edgehero/pi-dispatch@5.6.1 @edgehero/pi-dispatch-admin@5.6.1 @earendil-works/pi-coding-agent@1.8.0 --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund
 ./node_modules/.bin/pi-dispatch up --console
 ```
 
-A worker-only `npx` cache cannot become a service. A durable worker with no admin package refuses rather than installs.
+A worker-only `npx` cache cannot become a service. A durable worker with no admin package refuses rather than installs. Neither
+package, nor any folder above one, may be writable by its group or others. Under the umask of 002 that Debian and Ubuntu give a user with
+a group of their own, npm installs everything that way; `up --console` then names the first such path and says to run `chmod -R go-w` on
+the deployment, and `umask 022` before the next install (issue #1354). The one command install sets that umask itself.
 Bootstrap preserves existing tokens, or creates an operator hash and discards its durable plaintext. The name defaults to
 `operator`, and `--name` chooses another. It starts only the console service and adds a `./pi-dispatch` shortcut to the
 folder's own binary, then opens your browser on `/setup`, signed in.

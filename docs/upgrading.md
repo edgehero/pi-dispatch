@@ -83,6 +83,7 @@ Each guide keeps the notes about its own feature. [The last sections](#notes-kep
 
 ```bash
 docker pull ghcr.io/edgehero/pi-job:<version>   # then set PI_JOB_IMAGE=ghcr.io/edgehero/pi-job:<version> in .env
+umask 022   # as at install: under 002 npm writes files your group could change, which setup refuses
 npm install --save-exact @edgehero/pi-dispatch@<version> @edgehero/pi-dispatch-receiver@<version> @edgehero/pi-dispatch-admin@<version>
 pi-dispatch service restart --drain   # pause this host's queues, wait for their running jobs, restart the worker, resume them
 pi-dispatch service restart --receiver

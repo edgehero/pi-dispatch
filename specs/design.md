@@ -4068,7 +4068,12 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   never becomes a service. The environment it hands on drops npx's own exports and what npx put on PATH (its cache, every ancestor's `node_modules/.bin`, `node-gyp-bin`). **The folder is judged before the question**: empty, or holding only what a deployment holds and showing it is one (`triggers.json`, or a `.env` with a key `init` writes). A `.env` alone proves nothing, and `.npmrc`, `node_modules` or a foreign `package.json` beside one are refused, since each changes what npm installs. An empty folder with a group-writable mode is what `mkdir` makes under Ubuntu's default umask: it is accepted, tightened after the answer and read again, and the umask is tightened too, or the durable checks refuse what npm then writes after all the work. **REJECTED**: telling the person to `chmod` (two more commands, on the most common Linux); accepting any `.env` (it is in every web project). The documented
   terminal line installs exact worker/admin versions durably in the
   deployment and then invokes the installed command; any automatically installed pi peer must resolve to the
-  repository's exact pin too. Cache-backed entries cannot become service targets. Packed-artifact verification
+  repository's exact pin too. Cache-backed entries cannot become service targets. An entry the durable checks refuse
+  for its mode alone (a group or other write bit on the file or a folder above it, which npm leaves on everything under the
+  umask of 002 that Debian and Ubuntu give a user with a group of their own, issue #1354) is refused naming that path, its
+  mode and what to run (`chmod -R go-w` on the deployment, then `umask 022` before any later npm install), never as a
+  cache; `service install --host-setup` says the same. **REJECTED**: tightening the modes for the person, since this
+  command did not install those files and one its group could write may already have been changed. Packed-artifact verification
   must prove package discovery, dependency resolution and executable service paths without workspace symlinks.
   Existing `up` consent/adoption/proxy flags retain their meanings. Bootstrap starts the console, not the worker;
   it checks supported platform, manager, address, token file and deployment identity before changes, preserves
@@ -23766,6 +23771,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2026-12-09 (#1354) | **`DES-BROWSER-FIRST-RUN-SETUP` AMENDED**, "Durable bootstrap": an installed entry refused for its mode alone is named with its path, its mode and what to run, never as a cache, in `up --console` and `service install --host-setup`; tightening the modes for the person was rejected. |
 | 2026-12-07 (#1254, the roadmap elsewhere) | **`DES-ROADMAPS` AMENDED**: the chat's moves and pins are proposals the person confirms, and why. |
 | 2026-12-07 (#1254, drive's shadow) | **`DES-ROADMAPS` AMENDED**: drive's shadow before any start, the drive trigger named in the reviewed file, no merge grant beside it, and why. |
 | 2026-12-07 (#1254, the timeline) | **`DES-ROADMAPS` AMENDED**: the timeline as a second mount of the console's vis-timeline bundle, why it and not Frappe Gantt or vis-timeline's standalone build, and no arrows. |

@@ -9,7 +9,7 @@ import { makeConsoleAudit } from "./console-audit.mjs";
 import { deploymentServiceEnv } from "./service-env.mjs";
 import { logsDirPath } from "./config.mjs";
 import { probeConsole, consoleProbeTarget } from "./console-probe.mjs";
-import { resolveSetupWorkerEntry, setupCachePath, trustedSetupFile } from "./setup-host-entry.mjs";
+import { looseSetupAdvice, looseSetupPath, resolveSetupWorkerEntry, setupCachePath, shellWord, trustedSetupFile } from "./setup-host-entry.mjs";
 import { fileURLToPath } from "node:url";
 
 /**
@@ -35,7 +35,6 @@ export function boundedCommand(bin, args, { maxBuffer = 65536, ...options } = {}
 export function runningFromNpmCache({ entry = fileURLToPath(import.meta.url), realpath = nodeFs.realpathSync } = {}) {
 	try { return /(?:^|[/\\])_npx(?:[/\\]|$)/.test(realpath(entry)); } catch { return false; }
 }
-const shellWord = (value) => /^[A-Za-z0-9_./+-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
 
 /** Inspect the installed peer's metadata without importing pi or accepting npm's floating peer resolution. */
 export function verifyConsolePeer(consoleEntry, { fs = nodeFs, uid = process.geteuid?.(), expected = JSON.parse(nodeFs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).dependencies["@earendil-works/pi-ai"] } = {}) {
@@ -234,10 +233,17 @@ export async function runConsoleUp(argv, deps = {}) {
 	const consoleEntry = (deps.resolveConsole ?? (() => resolveConsoleEntry({ findBin: (name) => findOnPath(name, env.PATH), realpath: fs.realpathSync })))();
 	// Every determinate bootstrap refusal comes before init, image pulls, tokens or unit writes.
 	if (!consoleEntry) return refuse("the admin package's built console is missing. Install exact matching @edgehero/pi-dispatch and @edgehero/pi-dispatch-admin versions durably in this deployment, then run its installed pi-dispatch up --console.");
+	// A mode npm gave everything under a umask of 002 (issue #1354) is named as that, with what to run: the cache sentence below is for
+	// an entry from a cache, and telling someone who installed by hand to install by hand leaves them nowhere.
+	const deployment = (() => { try { return fs.realpathSync(cwd); } catch { return cwd; } })();
+	if (!worker.entry && worker.loose && !setupCachePath(consoleEntry)) return refuse(looseSetupAdvice(worker.loose, deployment));
 	if (!worker.entry || setupCachePath(consoleEntry)) return refuse("service entries must come from durable installed packages, never an npm execution cache. Install both packages into the deployment and use node_modules/.bin/pi-dispatch up --console.");
 	try {
 		const metadata = join(dirname(consoleEntry), "..", "package.json");
-		if (!trustedSetupFile(consoleEntry, { uid, stat: fs.statSync, realpath: fs.realpathSync }) || !trustedSetupFile(metadata, { uid, stat: fs.statSync, realpath: fs.realpathSync })) return refuse("the built admin entry and its installation directories must belong to this account or root and be writable by them alone.");
+		if (!trustedSetupFile(consoleEntry, { uid, stat: fs.statSync, realpath: fs.realpathSync }) || !trustedSetupFile(metadata, { uid, stat: fs.statSync, realpath: fs.realpathSync })) {
+			const loose = looseSetupPath(consoleEntry, { stat: fs.statSync, realpath: fs.realpathSync }) ?? looseSetupPath(metadata, { stat: fs.statSync, realpath: fs.realpathSync });
+			return refuse(loose ? looseSetupAdvice(loose, deployment) : "the built admin entry and its installation directories must belong to this account or root and be writable by them alone.");
+		}
 		const pkg = JSON.parse(fs.readFileSync(metadata, "utf8"));
 		if (pkg.name !== "@edgehero/pi-dispatch-admin" || pkg.version !== worker.version || !fs.statSync(consoleEntry).isFile()) return refuse("the worker and built admin package must have the same exact version.");
 	} catch { return refuse("the admin package's built entry or package metadata could not be validated."); }

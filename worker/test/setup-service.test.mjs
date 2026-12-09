@@ -61,6 +61,19 @@ test("host grant is refused for other services/scopes/verbs, Windows and cache-b
 	}
 });
 
+test("--host-setup names a worker npm left group-writable and what to run, not an npm cache (#1354)", async () => {
+	const { deps, calls } = service();
+	let said = "";
+	const loose = { path: join(deps.cwd, "node_modules", "@edgehero", "pi-dispatch", "src", "cli.mjs"), mode: 0o775 };
+	assert.equal(await runService(["install", "--console", "--host-setup"], { ...deps, resolveConsole: () => "/opt/admin/dist/console.mjs", setupEntry: () => ({ refusal: "unsafe-entry", loose }), err: (text) => { said += text; } }), 1);
+	assert.deepEqual(calls, []);
+	assert.equal(said, `error: --host-setup needs a worker entry only this account can change: ${loose.path} can be written by its group or others (mode 775), so another account could change what a service runs. npm installs that way under a umask of 002, which Debian and Ubuntu give a user with a group of their own. Run chmod -R go-w ${deps.cwd}, and umask 022 before any later npm install here, then run this again.\n`);
+	// A refusal with no mode in it keeps the cache sentence.
+	said = "";
+	assert.equal(await runService(["install", "--console", "--host-setup"], { ...deps, resolveConsole: () => "/opt/admin/dist/console.mjs", setupEntry: () => ({ refusal: "unsafe-entry" }), err: (text) => { said += text; } }), 1);
+	assert.match(said, /never npm execution-cache paths/);
+});
+
 test("service setup planner is a mutation-free real installer plan and checks exact unit identity", async () => {
 	const { deps, calls } = service();
 	const p = await planServiceSetup(["install"], deps);
