@@ -27,8 +27,8 @@ Start with **Start here**: the map shows the loop, the lanes and where every pag
 | Work | What needs me, and how do I add work? | none yet | Home, work first (#1356); Timeline (#1356); Tasks (#1357); Needs you (#1357); Task api#131 (#1357); New task (#1358); New task, a goal (#1310); Ask pi (#1364); Welcome (#1365); Set up pi-dispatch (#1365) |
 | Projects | What does each project work toward, and how does it run? | none yet | Projects (#1363); Project api (#1363); Project api, Roadmap (#1363); api#163 on the roadmap (#1363); An update of api’s roadmap (#1363); Timeline (#1363); Lists (#1363); Exports migration (#1328); Project api, Knowledge (#1317); Project web, Skills (#1355); Council on api#131 (#1357); api, Settings (#1363) |
 | Automations | What starts work on its own? | none yet | Automations (#1359); Check an event (#1359); Fix frontend issues (#1359); Fix frontend issues, History (#1359); New automation (#1359); triage (#1359); Change triage (#1359); Watch and learning (#1359); Map (#1359) |
-| System | What ran, where, and what did it cost? | none yet | System (#1360); Runs (#1360); Attempt gh-4c2e (#1360); Attempt gh-8d14, live (#1360); Attempt gh-91c3 (#1360); Outcomes (#1308); Zero touch (#1314); decisions.html (#1360); Sandboxes (#1360); Fleet (#1361); Jobs (#1361); build3 (#1361); Spend (#1361); Budget split (#1361); Models (#1361); Change fix (#1361) |
-| Settings | How is the console set up, and who may do what? | none yet | Settings (#1362); Settings, General (#1362); Secrets and access (#1362); What jobs hold (#1311); Add Linear (#1323); Sign in (#1362) |
+| System | What ran, where, and what did it cost? | none yet | System (#1360); Runs (#1360); Attempt gh-4c2e (#1360); Attempt gh-8d14, live (#1360); Attempt gh-91c3 (#1360); Outcomes (#1308); Zero touch (#1314); decisions.html (#1360); Sandboxes (#1360); Fleet (#1361); Jobs (#1361); build3 (#1361); build3, Settings (#1361); Add a machine (#1361); mini2, Retire (#1361); Upgrade (#1361); Spend (#1361); Budget split (#1361); Models (#1361); Change fix (#1361) |
+| Settings | How is the console set up, and who may do what? | none yet | Settings (#1362); Settings, General (#1362); Settings, Connections (#1362); Secrets and access (#1362); What jobs hold (#1311); Add Linear (#1323); Sign in (#1362) |
 | Sandbox gateway | The separate gateway for a terminal on a kept workspace (#754) | Sandbox workspace; Sandbox terminal; Sandbox terminal for gh-9575; Watching gh-9575; Sign in again; Sandbox terminal states | none |
 | Components | The parts in bundle.css every page is built from | Status; Actions and confirm; Cards, banners and empty states; Data table; Facts and levels; Timeline and waitlists; Transcript; Fields, diff and command; Confirm states; Live states | none |
 <!-- groups:end -->
@@ -54,7 +54,7 @@ A page is done when it looks like its card. A change that only adds data, or dra
 
 1. **The card is the contract**: the same panels in the same order, the same words, marks and states. Where the issue and the card disagree, ask in the issue; do not pick.
 2. **Only `components/bundle.css` and the shell's parts** (WorkShell). No inline styles, no new colours, no one-off sizes. A part a card needs that bundle.css lacks moves into bundle.css first, and the console pastes it.
-3. **Every page in the one shell**, sign-in excepted. Error pages keep the sidebar.
+3. **Every page in the one shell**, sign-in excepted. A 404 keeps the sidebar; 421, 500 and 503 show no navigation.
 4. **Light and dark** from the same tokens. 1440 first; the phone is not required now.
 5. **Proof in the pull request**: screenshots of the built page at 1440, light and dark, beside the card's, under `launch/evidence/issue-<n>/`.
 6. **A ledger** (`admin/test/fixtures/console-ledger/<Card>.json`) for the new card, its disposition removed from `OUTSIDE_LEDGERS`, and the card's status moved to Built in `design/tools/fix_markers.py`.
@@ -108,7 +108,7 @@ The original #753 proposals are implemented by #770 (Zero touch), #771 (native s
 | `idle` (grey) | clock, hourglass, stop | Held, delayed, cancelled, free, in line |
 
 - Colour is never the only cue: every badge, tag and row carries a glyph and a word.
-- Caps follow one rule. Under the 80% soft hold they are `ok`. From the soft hold they are `attention`, and new jobs wait. At the cap they are `failed`, and new jobs are refused.
+- Caps follow one rule. Under the 80% soft hold they are `ok`. From the soft hold they are `attention`, and a job-count window refuses new starts. At the cap they are `failed`, and new jobs are refused.
 - Charts by category (flow, model, project) use one hue with labels, never a rainbow.
 
 ## Type

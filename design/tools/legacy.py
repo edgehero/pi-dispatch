@@ -61,7 +61,7 @@ REPLACED_BY = {
     "SpendBreakdown": ("WorkSpendViews", "Breakdown"), "TopologyScreen": ("WorkFlowsMap", "the whole page"), "ModelsScreen": ("WorkModels", "the whole page"),
     "ModelPoolChecks": ("WorkModelsEdit", "Random pools"),
     # Settings
-    "ConfigScreen": ("WorkSettingsEdit", "the whole page"), "ConnectionsScreen": ("WorkSettings", "Connections"), "SecretsScreen": ("WorkSecurity", "Secrets"),
+    "ConfigScreen": ("WorkSettingsEdit", "the whole page"), "ConnectionsScreen": ("WorkConnectionsEdit", "the whole page"), "SecretsScreen": ("WorkSecurity", "Secrets"),
     "UpdatesScreen": ("WorkSecurity", "Updates"), "AuditScreen": ("WorkSecurity", "Audit log"), "DevicesScreen": ("WorkSignIn", "Remembered browsers"),
     "SignIn": ("WorkSignIn", "the whole page"), "AccessStates": ("WorkSignIn", "access pages"), "ErrorPage": ("WorkSignIn", "error pages"),
     # Phone: the owner set the phone aside on 9 Dec

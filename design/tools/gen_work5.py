@@ -70,9 +70,9 @@ def jobs_page():
         ("audit", "Audited as fleet-pause", "Undo: Resume everything. The preview holds for 5 minutes.")]) +
         acts(btn("Pause everything", "danger", "pause"), btn("Cancel", "ghost")), id_="p-wj-pause")
     tiles = "".join([
-        state_tile("fix", "Part paused", "1 of 4 queues is paused: mini2 starts nothing new. The top line of every page says so.", btn("Resume mini2", "", "play")),
+        state_tile("fix", "Part paused", "mini2&#39;s own queue is paused: it takes no job queued for it, and still takes shared jobs from pi-jobs. The top line says so.", btn("Resume mini2", "", "play")),
         state_tile("fix", "Everything paused", "By ops at 14:20. Nothing new starts anywhere; running jobs finish.", btn("Resume everything", "primary", "play")),
-        state_tile("fix", "Two Valkeys", "The console reads redis://127.0.0.1:6399/0; build3 uses :6400. Pause here would not reach build3.", ""),
+        state_tile("fix", "Two Valkeys", "The console reads :6399 and the deployment&#39;s .env names :6400. A pause reaches both; Resume is refused until they agree.", ""),
         state_tile(None, "Not known", "Valkey does not answer: counts show as last seen at 14:02. Pause everything is still offered.", ""),
     ])
     states = wcard("This page in its other states", f'<div class="stts">{tiles}</div>', id_="p-wj-states")
@@ -84,10 +84,8 @@ def jobs_page():
 
 # ---------------------------------------------------------------- WorkAutomationHistory
 def autohistory_page():
-    fire = wcard("Fire now", props([("Starts", "one task on an issue you name, as if it got the label"), ("Issue", '<span class="wf-box wf-box--sm">web#541</span>'),
-                                     ("Run after", '<span class="wf-box wf-box--sm">now</span> <small class="muted">or a date and time</small>'),
-                                     ("Reserves", "up to $2.00, this automation&#39;s cap"), ("Who may", "an operator; the preview names the job id")]) +
-                 acts(btn("Preview", "primary", "play")), id_="p-wah-fire")
+    fire = wcard("Start it on an issue", say("A label automation starts when its label is added. Add pi:frontend on the issue, or make a New task with this automation.") +
+                 acts(btn("New task", "", "plus")) + note("Fire now is for schedules: see the schedule below."), id_="p-wah-fire")
     day = stats([("Last 24 hours", "9", "tasks started"), ("Completed", "7", ""), ("Refused", "1", "the proxy on build3", "attention"), ("Spent", "$2.47", "2 spent nothing")], id_="p-wah-day")
     runs = wcard("Its last runs", wt([("", False), ("Run", False), ("Task", False), ("Outcome", False), ("Ended", False), ("Cost", True)], [
         [mark("fix"), code("gh-e9a0"), '<a class="link" href="#">web#535</a>', "refused: the egress proxy is not running on build3", "15:30", "none"],
@@ -112,13 +110,13 @@ def autohistory_page():
         say("<b>Before you change it:</b> a change that drops sentry would make mini2 refuse 1 queued job, gh-b812.", "attention", "fix") +
         note("Read from each machine&#39;s last doctor run, 2h ago at most."), id_="p-wah-gets")
     other = wcard("Other kinds read like this", nexts([
-        ("clock", "A schedule: Tidy the site folder", "next 03:00 UTC, then 03:00 tomorrow and the day after · on time"),
+        ("clock", "A schedule: Tidy the site folder", "next 03:00 UTC, then 03:00 tomorrow and the day after · on time · Fire now, with Run after, reserves its cap"),
         ("attention", "A schedule that slipped", "overdue 4m: due 03:00 UTC, not started · stalls 1 of 3"),
-        ("done", "A one-shot, spent", "fired by gh-40a1 on 2 Dec; it matches nothing now")]) + acts(btn("Arm again", "", "rerun")), id_="p-wah-other")
-    delete = wcard("Delete this automation", say("Tasks already started finish. 2 in line are cancelled and listed in the preview. Audited, with Undo for 5 minutes.") +
+        ("done", "A one-shot, spent", "fired by gh-40a1 on 2 Dec; it matches nothing now")]) + acts(btn("Fire Tidy the site folder now", "", "play"), btn("Arm again", "", "rerun")), id_="p-wah-other")
+    delete = wcard("Delete this automation", say("Tasks already started finish. 2 in line are cancelled and listed in the preview. Audited. There is no Undo: the preview holds its lines to copy back.") +
                    acts(btn("Delete", "danger", "")), id_="p-wah-delete")
     inner = (head("Fix frontend issues", f'When an issue in <b>web</b> gets the label <code class="wf-mono">pi:frontend</code>, pi fixes it and opens a pull request.',
-                  end=f'<span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="On"></span>{btn("Fire now", "", "play")}') +
+                  end=f'<span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="On"></span>{btn("Edit", "", "edit")}') +
              views(AUTO_TABS, "History", "Automation views") + day +
              f'<div class="wf-cols"><div class="wf-stack">{runs}{gets}{merge}</div><div class="wf-stack">{fire}{line_}{other}{delete}</div></div>')
     return wshell("Automations", ["Automations", "Fix frontend issues", "History"], inner)
@@ -276,8 +274,8 @@ README5 = {
                    ["p-wj-active", "p-wj-held", "p-wj-failed", "p-wj-queues", "p-wj-pause", "p-wj-sched", "p-wj-states"],
                    "The queues in Valkey, each job's record and reason, the hosts' slots, the scheduler, the kill switch and its ticket.",
                    "It keeps FleetScreen's jobs, queues, held and failed lists and FleetPartPaused whole, as the Jobs view of Fleet.", P5),
-    "WorkAutomationHistory": rd("An automation's History tab: Fire now, the last 24 hours and its last runs, jobs in line, merging per class with Stop all merging, what its jobs get on each machine, other kinds' schedules, and Delete.",
-                                "- **Fire now**: an issue, Run after, the reserve; one preview, one Confirm.\n- **Its runs**: the last 24 hours in numbers and the last 5, each with its outcome.\n- **Merging**: per class, its mode and its shadow; Turn shadow off when the bar is met, Back to shadow; Stop all merging for every grant.\n- **What its jobs get**: per machine, from doctor: image, extensions, MCP servers, models, tools removed; Before you change it names the queued jobs a change would refuse.\n- **Other kinds**: a schedule's next fires and stalls, a spent one-shot with Arm again.\n- **Delete**: what it cancels, with Undo.",
+    "WorkAutomationHistory": rd("An automation's History tab: how to start it, the last 24 hours and its last runs, jobs in line, merging per class with Stop all merging, what its jobs get on each machine, other kinds' schedules, and Delete.",
+                                "- **Start it on an issue**: a label automation starts when its label is added; New task. Fire now, with Run after and its reserve, is on a schedule.\n- **Its runs**: the last 24 hours in numbers and the last 5, each with its outcome.\n- **Merging**: per class, its mode and its shadow; Turn shadow off when the bar is met, Back to shadow; Stop all merging for every grant.\n- **What its jobs get**: per machine, from doctor: image, extensions, MCP servers, models, tools removed; Before you change it names the queued jobs a change would refuse.\n- **Other kinds**: a schedule's next fires and stalls, a spent one-shot with Arm again.\n- **Delete**: what it cancels, with Undo.",
                                 ["p-wah-day", "p-wah-runs", "p-wah-gets", "p-wah-merge", "p-wah-fire", "p-wah-line", "p-wah-other", "p-wah-delete"],
                                 "The trigger's row, its runs and spend, the queue, merge grants and their shadow (#1315), each host's doctor, the scheduler.",
                                 "It keeps TriggerDetail, TriggerMergeGrant and TriggerEnvironment whole as one automation's History.", P5),

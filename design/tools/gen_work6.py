@@ -39,7 +39,7 @@ def confirm_page():
     bar = wcard("Retry gh-5d10", nexts([
         ("rerun", "It goes back to waiting", "and runs again through every check before spend"),
         ("spend", "Holds 1 job slot and $2.00", "the per-job cap, in each dollar window that applies, until it settles"),
-        ("cancel", "Undo: cancel the new run", "offered on the banner after Confirm"),
+        ("info", "No Undo", "a retry cannot be taken back; cancel the new run if you must"),
         ("audit", "Audited as job-retry", "with your name"),
         ("shield", "A person only", "an agent token may preview it, never confirm it")]) +
         acts(btn("Retry for up to $2.00", "primary", "rerun"), btn("Cancel", "ghost")) + note("The preview holds for 4:52. Confirm is ready one second after the preview opens."),
@@ -61,9 +61,10 @@ def confirm_page():
         state_tile("fix", "Expired", "A preview holds for 5 minutes. Preview again and confirm the new one.", btn("Preview again", "")),
         state_tile("fix", "Changed since the preview", "gh-f0c2 failed again since. Nothing was done.", btn("Look again", "")),
         state_tile("fix", "Another sign-in", "This confirmation belongs to another tab. Preview again here.", btn("Preview again", "")),
-        state_tile("fix", "Did not finish", "Valkey could not be reached, or the audit log could not be written. Nothing was changed.", btn("Try again", "")),
+        state_tile("fix", "Refused at Confirm", "Valkey could not be reached, or the audit log could not be written. Nothing was changed.", btn("Try again", "")),
+        state_tile("fix", "Did not finish", "Part of it may be done. Look before trying again.", btn("Look again", "")),
         state_tile("fix", "2 of 3 done", "local-71c0 was not retried: it is waiting now, not failed. Audit rows 41 to 43.", btn("Reload", "")),
-        state_tile("ready", "Done", "Retried gh-5d10. Audit row 44.", btn("Undo", "ghost", "cancel"))), id_="p-wcf-states")
+        state_tile("ready", "Done", "Retried gh-5d10. Audit row 44. A write with an Undo shows it here.", btn("Open the run", "ghost", "chev-r"))), id_="p-wcf-states")
     who = wcard("Who may act", nexts([("done", "An agent may act alone", "pause a queue, switch a grant back to shadow: they only narrow"),
                                       ("shield", "A person confirms", "an agent token may propose it; a person confirms in the console"),
                                       ("key", "A person only", "money, merging, secrets, egress, deletes: no agent tool reaches them")]) +
@@ -143,7 +144,7 @@ def runactions_page():
     fork = wcard("Fork", props([("From", '<span class="wf-box wf-box--sm">after turn 14, workspace saved</span>'), ("Model", '<span class="wf-box wf-box--sm">claude-opus-5-5</span>'),
                                 ("Thinking", '<span class="wf-box wf-box--sm">high</span>'), ("Message", '<span class="wf-box wf-box--sm">Try the cursor helper instead</span>'),
                                 ("Kept apart", "a new branch and pull request; the original attempt stays as it is"), ("Reserves", "up to $2.00")]) +
-                 acts(btn("Preview the fork", "primary", "")) + cmd("pi-dispatch fork gh-91c3 --at 14"), id_="p-wra-fork")
+                 acts(btn("Preview the fork", "primary", "")) + cmd("pi-dispatch chat gh-91c3 --fork-as-job --entry e5f6a7b8"), id_="p-wra-fork")
     states = wcard("When these are not offered", tile_row(
         state_tile(None, "Not steer-armed", "Its automation takes no messages: watch it instead.", ""),
         state_tile(None, "No session to fork", "Its automation keeps no session, so there is nothing to fork.", ""),
@@ -159,15 +160,16 @@ def runactions_page():
 # ---------------------------------------------------------------- WorkSettingsEdit
 def settingsedit_page():
     rows = [["provider", "anthropic", "default", ""], ["model", "claude-sonnet-5-5", "settings", ""], ["maxTurns", "40", "settings", ""],
-            ["maxTokens", "not set", "", ""], ["concurrency", "3 per machine", ".env", ""], ["Dollars a day", "$25.00", "settings", ""],
+            ["maxTokens", "not set", "", ""], ["concurrency", "3 on mini1; build3 has 4", ".env", ""], ["Dollars a day", "$25.00", "settings", ""],
             ["Dollars a week", "$120.00", "settings", ""], ["Jobs a day", "not set", "", ""], ["Tokens a day", "not set", "", ""], ["softHoldPct", "80%", "default", ""]]
-    table = wcard("Every setting", wt([("Setting", False), ("Value", False), ("From", False), ("", False)],
+    machine = '<div class="seg" role="group" aria-label="Machine"><button aria-pressed="true">mini1</button><button aria-pressed="false">build3</button><button aria-pressed="false">mini2</button></div>'
+    table = wcard("Every setting", machine + wt([("Setting", False), ("Value", False), ("From", False), ("", False)],
                                       [[code(k), v, s, btn("Change", "ghost", "edit") if v != "not set" else btn("Set", "ghost", "plus")] for k, v, s, _ in rows]) +
-                  note("From says where a value comes from: the default, the deployment&#39;s .env, or the settings the console writes. A change writes only the settings file."),
+                  note("Each machine reads its own .env and settings, so values can differ: a row says so. Dollar caps are per machine. From says where a value comes from. A change goes to the chosen machine&#39;s worker, or to every machine with Apply to all."),
                   id_="p-wse2-settings")
-    change = wcard("Change maxTurns", props([("Now", "40"), ("New", '<span class="wf-box wf-box--sm">50</span>'), ("Applies to", "jobs that start after Confirm; running jobs keep 40")]) +
+    change = wcard("Change maxTurns", props([("Now", "40"), ("New", '<span class="wf-box wf-box--sm">50</span>'), ("Machine", "mini1; build3 and mini2 keep their own"), ("Applies to", "jobs that start after Confirm; running jobs keep 40")]) +
                    yaml_block('settings.json\n<span class="ae-del">- "maxTurns": 40</span>\n<span class="ae-add">+ "maxTurns": 50</span>', "The change") +
-                   acts(btn("Confirm", "primary", "done"), btn("Cancel", "ghost")) +
+                   acts(btn("Confirm", "primary", "done"), btn("Apply to every machine", "", "fleet"), btn("Unset", "ghost", "minus"), btn("Cancel", "ghost")) +
                    say("A key outside the list is refused by name: <b>Unknown key colour.</b> The valid keys are listed under it.", "", None), id_="p-wse2-change")
     windows = wcard("Pause windows", wt([("Window", False), ("When", False), ("Applies to", False), ("", False)], [
         ["Quiet hours", "20:00 to 04:00 UTC, weekdays", "acme/web", btn("Change", "ghost", "edit") + btn("Delete", "ghost")],
@@ -176,9 +178,9 @@ def settingsedit_page():
         ["project api", "8 GiB, 4 CPUs a job; $6.00 a day", btn("Change", "ghost", "edit") + btn("Delete", "ghost")],
         ["repository acme/web", "3 at once", btn("Change", "ghost", "edit") + btn("Delete", "ghost")],
         ["folder …/site", "1 at once, always", ""]]) + acts(btn("Add a limit", "", "plus")), id_="p-wse2-limits")
-    unset = wcard("Not set, and where settings live", nexts([("info", "maxTokens, Jobs a day, Tokens a day", "not set: no limit of that kind applies"),
+    unset = wcard("Not set, and where settings live", nexts([("info", "maxTokens, Jobs a day, Tokens a day", "not set: no limit of that kind applies. Unset on a value lets the default or .env apply again"),
                                                           ("folder", "Settings the console writes", "on mini1, next to the triggers file"),
-                                                          ("folder", "The deployment&#39;s .env", "read at start; a change there needs a restart, which the page offers")]), id_="p-wse2-unset")
+                                                          ("folder", "The deployment&#39;s .env", "read at start; a change there needs a restart, which the page offers (#1293)")]), id_="p-wse2-unset")
     done = wcard("After a change", say("<b>maxTurns is 50.</b> Audit row 112.", "ok") + acts(btn("Undo: back to 40", "ghost", "cancel")), id_="p-wse2-done")
     inner = (head("Settings", "Every setting is a control. A change shows its diff, then one Confirm, with Undo after.") +
              f'<div class="st">{setnav("General")}<div class="wf-cols"><div class="wf-stack">{table}{windows}{limits}</div><div class="wf-stack">{change}{done}{unset}</div></div></div>')
@@ -200,7 +202,9 @@ def modelsedit_page():
         acts(btn("Check the pool, up to $0.05", "", "doctor")) + note("A check tells you; it never takes a candidate out. The paid check is a person&#39;s, never an agent token&#39;s."), id_="p-wme-pools", sub="triage")
     quota = wcard("Subscription quota", meterrow("5 hours", "resets 16:00", 0.62, "62%", "100%") + meterrow("7 days", "resets Mon 00:00", 0.31, "31%", "100%") +
                   note("Claude, signed in on mini1. Extra usage off. An exhausted window makes jobs on it wait, and says until when."), id_="p-wme-quota")
-    canary = wcard("Proposals and canaries", nexts([("flag", "Doctor proposes claude-opus-5-5 for review", "it read 3 refusals for context length this week"),
+    canary_form = props([("Role", '<span class="wf-box wf-box--sm">fix</span>'), ("Try", '<span class="wf-box wf-box--sm">gpt-5.2</span>'), ("Skill", '<span class="wf-box wf-box--sm">frontend-fix</span>'),
+                         ("Runs", '<span class="wf-box wf-box--sm">5 kept runs</span>'), ("Cap", '<span class="wf-box wf-box--sm">$1.00 a run</span>')])
+    canary = wcard("Proposals and canaries", canary_form + acts(btn("Run a canary, up to $5.00", "", "play")) + nexts([("flag", "Doctor proposes claude-opus-5-5 for review", "claude-sonnet-5-5 retires on 1 Mar: the provider&#39;s lifecycle data names this replacement"),
                                                    ("play", "Canary: gpt-5.2 against claude-sonnet-5-5 on fix", "5 kept runs each: 4 against 4 completed, $0.92 against $1.10")]) +
                    acts(btn("Adopt gpt-5.2 for fix", "", "done"), btn("Run 5 more", "ghost", "play")), id_="p-wme-canary")
     inner = (head("Models", "Which model does what, edited here: a role, a pool, and what a change would refuse.") + subtabs(SYSTEM_TABS["Spend"], "Models", "Spend views") +
@@ -221,7 +225,7 @@ def residentedit_page():
                                          ("Model and day hold", '<span class="wf-box wf-box--sm">claude-haiku-5-5, $4.00 a day</span>'),
                                          ("Forge", "acme/api and acme/web: read, label, comment"), ("Secrets", "none"), ("May reach", "api.github.com"),
                                          ("Its page", '<span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="Page on"></span> on')]) +
-                 yaml_block('residents/triage.json\n<span class="ae-del">- "dayHold": "3.00"</span>\n<span class="ae-add">+ "dayHold": "4.00"</span>', "The change") +
+                 yaml_block('triggers.json, residents, triage\n<span class="ae-del">- "dayHoldUsd": "3.00"</span>\n<span class="ae-add">+ "dayHoldUsd": "4.00"</span>', "The change") +
                  acts(btn("Confirm", "primary", "done"), btn("Delete triage", "danger", "")) +
                  note("A person only. Widening what it may reach or write shows on its own line. It restarts from the entry as it reads after Confirm."), id_="p-wre-form")
     resume = wcard("Resume labeler", nexts([("pause", "Stopped by a crash loop", "stored by mini2 at 15:21"), ("rerun", "Starts from its entry as it reads now", "a narrowed entry comes back narrow; restarts count from 0"),

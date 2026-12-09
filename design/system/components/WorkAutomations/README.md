@@ -3,7 +3,7 @@ Automations: what makes pi start on its own, each as one sentence, grouped by wh
 **Proposed (#1352).** Not built. It builds on #1309 (work records and lanes), #1294 (a new issue from a board) and #1292 (the fleet chat across the console).
 
 **How a person uses it.**
-- **Your automations**, grouped: when something happens on the forge, on a schedule, always on, and learning (shadow: they record what they would start and start nothing).
+- **Your automations**, grouped: when something happens on the forge, on a schedule, always on, and learning (in shadow they record what they would start; a workflow dispatcher runs each step as a job).
 - Each row says **when** and **what pi does** in one sentence, how many tasks it started this week and what they cost, and a switch.
 - **Or say it**: describe one to the assistant.
 - **Start from a template**: the starters, each with what it costs. An applied starter that this release changes says so, with See the change and Upgrade (#1324).

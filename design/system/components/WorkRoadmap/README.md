@@ -7,7 +7,7 @@ A project's roadmap: the goal and its path, Now, Next and Later, the timeline to
 - **Now, Next, Later**: each task with its lane badge.
 - **Timeline**: forecasts to the goal date, dependencies (solid from the forge, dashed from the flow), blocked hatched, parked stalled, the path and its slack, and other projects that wait on this one; 2 weeks or to the goal.
 - **Waiting for you** and **What changed this morning**, each move with its reason and Undo.
-- **How this roadmap is kept**: the mode (off, advise, keep, drive), what it may change alone, its limits, when it runs, its forge mirror, and drive's shadow record. Last update opens WorkRoadmapRun.
+- **How this roadmap is kept**: the mode (off, advise, keep, drive), what it may change alone, its limits, when it runs, its pinned issue, and drive's shadow record. Last update opens WorkRoadmapRun.
 
 **Panels.** `p-wrm-goal`, `p-wrm-lanes`, `p-wrm-timeline`, `p-wrm-waiting`, `p-wrm-changed`, `p-wrm-keep`.
 
