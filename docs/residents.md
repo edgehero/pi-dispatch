@@ -418,12 +418,13 @@ At most 10 changes and 4 KiB, each item's full reference as the roadmap spells i
 `later` or `notPlanned` (a drop, with a one-line `why`; a move out of it brings the item back), with an optional
 `position`; a pin is `{ "item", "pin": true }` (pinned where it is) or `false`; drive's switch is `{ "drive": "on" }`
 or `"off"`. A move or a pin may add `"list"`, a [central list](roadmaps.md#central-lists)'s id, to change that list
-instead of the project's roadmap, when the list names the resident's project (a worker of an earlier release refuses
-the whole file). Its worker applies the file on its pages pass, about once a minute, each time the file changes, judged as a
+instead of the project's roadmap, when the list names the resident's project and lets its projects' residents edit it
+(a worker of an earlier release refuses the whole file). Its worker applies the file on its pages pass, about once a minute, each time the file changes, judged as a
 person's change is, and writes `roadmap.json` into the read-only `/inbox`: where the roadmap stands (its lanes, pins,
 limits, mode and drive's state) and what became of each change (`applied`, `unchanged`, or `refused` with why:
 `not-open`, `pinned`, `lane-invalid`, `why-invalid`, `over-moves`, `now-full`, `not-on-a-lane`, `mode`, `below-bar`,
-`drive-once`, and for a list `not-listed` or `no-list`; or `unreadable` for one that failed after the rest was written). Switching drive off applies first and
+`drive-once`, and for a list `not-listed`, `no-list` or `no-project-edits` (a list that keeps its items from its
+projects' jobs and residents); or `unreadable` for one that failed after the rest was written). Switching drive off applies first and
 always.
 Drive's real starts switch on only in drive mode with the shadow record at its bar. What a resident puts in Now counts
 for drive. `roadmap.json` is never kept as a page.

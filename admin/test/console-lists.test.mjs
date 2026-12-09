@@ -5,9 +5,9 @@ import { pagePanels, parsePageQuery, renderPage } from "../src/console/pages.mjs
 import { CONFIRM_SLOT_ID } from "../src/console/confirm-view.mjs";
 import { LIST_BOARD_PANELS, lookupRoute } from "../src/console/server.mjs";
 import { agentListBoard, agentLists, agentReadProjection } from "../src/agent-read.mjs";
-import { LISTS_EMPTY_WORDS, LIST_GOALS_HIDDEN } from "../src/console/panels/lists.mjs";
+import { LISTS_EMPTY_WORDS, LIST_GOALS_HIDDEN, LIST_PROJECT_EDITS_HINT, LIST_PROJECT_EDITS_LABEL, LIST_PROJECT_EDITS_OFF_NOTE } from "../src/console/panels/lists.mjs";
 import { html } from "../src/console/html.mjs";
-import { LAUNCH, LISTS_BOARD_LANES, LISTS_NOW, drawLists, listsContext, listsData } from "./helpers/list-goldens.mjs";
+import { LAUNCH, LAUNCH_OFF, LISTS_BOARD_LANES, LISTS_NOW, drawLists, listsContext, listsData } from "./helpers/list-goldens.mjs";
 import { Event, runConsoleScript, shown, trapGlobalFetch } from "./helpers/script-dom.mjs";
 
 // Central lists, the console half: Projects > Lists (`/projects/lists`) for each role, its empty state, the note of a
@@ -131,16 +131,54 @@ test("the change form holds what the list says, and an emptied goals or Now limi
   const goals = form.querySelector("textarea[name=goals]");
   assert.equal(goals.value, LAUNCH.goals, "prefilled with what the list says");
   assert.equal(form.querySelector("input[name=nowLimit][type=number]").value, "2");
-  // Unchanged, it sends what the list says.
+  // Unchanged, it sends what the list says (its switch too: the box ticked, as the list lets its projects' jobs edit it).
+  assert.equal(form.querySelector("input[name=projectEdits][type=checkbox]").checked, true);
   w.submit(form, form.querySelector("button[type=submit]"));
-  assert.deepEqual(w.fetch.open("/api/act/list-edit/preview").body, { id: "launch", name: "Launch week", projects: "web, api", goals: LAUNCH.goals, nowLimit: "2" });
+  assert.deepEqual(w.fetch.open("/api/act/list-edit/preview").body, { id: "launch", name: "Launch week", projects: "web, api", goals: LAUNCH.goals, nowLimit: "2", projectEdits: true });
   // Emptied, the hidden field before each sends "", which list-edit reads as none.
   const w2 = runConsoleScript(CONSOLE_SCRIPT, await drawLists(), { url: "/projects/lists" });
   const form2 = w2.document.querySelector('form[data-action="list-edit"]');
   form2.querySelector("textarea[name=goals]").value = "";
   form2.querySelector("input[name=nowLimit][type=number]").value = "";
   w2.submit(form2, form2.querySelector("button[type=submit]"));
-  assert.deepEqual(w2.fetch.open("/api/act/list-edit/preview").body, { id: "launch", name: "Launch week", projects: "web, api", goals: "", nowLimit: "" });
+  assert.deepEqual(w2.fetch.open("/api/act/list-edit/preview").body, { id: "launch", name: "Launch week", projects: "web, api", goals: "", nowLimit: "", projectEdits: true });
+}));
+
+test("issue #1346: the Add and Change forms send the switch as a ticked or unticked box, and a list whose switch is off says so on its row and in About this list", () => trapGlobalFetch(async () => {
+  // The Add form: ticked by default, so a list is declared as it was before the switch; unticked sends false.
+  const w = runConsoleScript(CONSOLE_SCRIPT, await drawLists(), { url: "/projects/lists" });
+  const addForm = w.document.querySelector('form[data-action="list-add"]');
+  const box = addForm.querySelector("input[name=projectEdits][type=checkbox]");
+  assert.equal(box.checked, true);
+  for (const [name, value] of [["id", "q1"], ["name", "Q1"], ["projects", "web"]]) addForm.querySelector(`input[name=${name}]`).value = value;
+  box.checked = false;
+  w.submit(addForm, addForm.querySelector("button[type=submit]"));
+  assert.deepEqual(w.fetch.open("/api/act/list-add/preview").body, { id: "q1", name: "Q1", projects: "web", projectEdits: false });
+  // A list whose switch is off: the Change form's box unticked, and ticking it sends true.
+  const off = await drawLists({ data: listsData({ lists: [{ id: "launch", list: LAUNCH_OFF }], board: { ...listsContext().data.listBoard.read, list: LAUNCH_OFF, text: JSON.stringify(LAUNCH_OFF) } }) });
+  const w2 = runConsoleScript(CONSOLE_SCRIPT, off, { url: "/projects/lists" });
+  const edit = w2.document.querySelector('form[data-action="list-edit"]');
+  const editBox = edit.querySelector("input[name=projectEdits][type=checkbox]");
+  assert.equal(editBox.checked, false);
+  w2.submit(edit, edit.querySelector("button[type=submit]"));
+  assert.equal(w2.fetch.open("/api/act/list-edit/preview").body.projectEdits, false, "unchanged, it stays off");
+  const page = ruleOf(off);
+  assert.ok(page.includes(esc(LIST_PROJECT_EDITS_LABEL)) && page.includes(esc(LIST_PROJECT_EDITS_HINT)));
+  assert.ok(page.includes(`<span class="muted ls-note">${esc(LIST_PROJECT_EDITS_OFF_NOTE)}</span>`), "noted on its row");
+  assert.match(page, /<dt>Its projects&#39;? jobs and residents<\/dt><dd><span class="muted">may not move or pin its items/);
+  const on = ruleOf(await drawLists());
+  assert.ok(!on.includes(esc(LIST_PROJECT_EDITS_OFF_NOTE)), "no note on a list whose switch is on");
+  assert.match(on, /<dt>Its projects&#39;? jobs and residents<\/dt><dd>may move and pin its items<\/dd>/);
+  // A viewer and an agent's token read it too (a closed boolean, the agent's copy carries it), and get no box.
+  const viewer = ruleOf(await drawLists({ role: "viewer", data: listsData({ lists: [{ id: "launch", list: LAUNCH_OFF }], board: { ...listsContext().data.listBoard.read, list: LAUNCH_OFF } }) }));
+  assert.ok(viewer.includes(esc(LIST_PROJECT_EDITS_OFF_NOTE)));
+  assert.doesNotMatch(viewer, /name="projectEdits"/);
+  const copy = agentReadProjection(listsData({ lists: [{ id: "launch", list: LAUNCH_OFF }, { id: "q1", list: { id: "q1", name: "Q1", projects: ["web"], projectEdits: true } }], board: { ...listsContext().data.listBoard.read, list: LAUNCH_OFF } }));
+  assert.equal(copy.centralLists.lists[0].list.projectEdits, false);
+  assert.equal("projectEdits" in copy.centralLists.lists[1].list, false, "on is said by its absence, as stored");
+  assert.equal(copy.listBoard.read.list.projectEdits, false);
+  const agentPage = ruleOf(await drawLists({ role: "agent", data: listsData({ lists: [{ id: "launch", list: LAUNCH_OFF }], board: { ...listsContext().data.listBoard.read, list: LAUNCH_OFF } }) }));
+  assert.ok(agentPage.includes(esc(LIST_PROJECT_EDITS_OFF_NOTE)));
 }));
 
 const boardOf = async (lanes) => ({ panels: (await pagePanels("projects-lists", listsContext(lanes))).filter((p) => LIST_BOARD_PANELS.includes(p.id)) });

@@ -31,7 +31,10 @@
  * A CENTRAL LIST (roadmap-lists.mjs). A move or a pin may name a list (`list`, its id): it is then that list's, judged
  * the same way against the list's own roadmap (`makeRoadmapListEdits`): an open item of one of its projects only, pins
  * hold, the list's Now limit, the project's default moves an edit, `ROADMAP_EDITS_PER_HOUR` edits an hour per list, and
- * a writer that is a job or a resident of one of the list's projects (`not-listed` else, `no-list` for none declared).
+ * a writer that is a job or a resident of one of the list's projects (`not-listed` else, `no-list` for none declared)
+ * on a list whose declaration lets its projects' jobs and residents edit it (`no-project-edits` for one that says
+ * `projectEdits: false`, issue #1346; people, operators' agents and the fleet chat edit it through the console's
+ * actions, never through this applier, so the switch never holds them).
  * A list has no mode, no drive and no flow, so a list's edit never switches drive, and what it puts in a list's Now
  * starts nothing. A job is offered `list` only when the worker set PI_ROADMAP_LISTS (env-allowlist.mjs): a worker of an
  * earlier release refuses a whole edit holding `list` ("a move holds item, lane, position and why only").
@@ -40,7 +43,7 @@
  * or `{ drive, outcome, reason? }`: references, lanes and closed words, never model text.
  */
 import { DRIVE_BAR, shadowBar } from "./roadmap-drive.mjs";
-import { isListId, listLabel, readListBoard } from "./roadmap-lists.mjs";
+import { isListId, listLabel, listLanesOf, readListBoard } from "./roadmap-lists.mjs";
 import { ROADMAP_WHY_MAX, emptyRoadmap, positionsOf } from "./roadmap-plan.mjs";
 import { moveOf, personItems } from "./roadmap-person.mjs";
 import { roadmapListKeys } from "./roadmap-store.mjs";
@@ -55,7 +58,7 @@ export const ROADMAP_EDIT_MOVES_MAX = 10;
 /** The most edits a project takes in one hour, from every job and resident together. */
 export const ROADMAP_EDITS_PER_HOUR = 30;
 export const ROADMAP_EDIT_OUTCOMES = Object.freeze(["applied", "unchanged", "refused", "advise", "off", "limited", "stale", "busy", "unreadable"]);
-export const ROADMAP_EDIT_REFUSALS = Object.freeze(["lane-invalid", "not-open", "pinned", "not-on-a-lane", "over-moves", "now-full", "why-invalid", "mode", "below-bar", "drive-once", "no-list", "not-listed"]);
+export const ROADMAP_EDIT_REFUSALS = Object.freeze(["lane-invalid", "not-open", "pinned", "not-on-a-lane", "over-moves", "now-full", "why-invalid", "mode", "below-bar", "drive-once", "no-list", "not-listed", "no-project-edits"]);
 /** The longest item reference an edit names (a roadmap's references are far shorter). */
 export const ROADMAP_EDIT_ITEM_MAX = 300;
 
@@ -315,7 +318,9 @@ export function editsByList(moves) {
 /**
  * The applier of a central list's edits by jobs and residents: `applyListEdit({ list, project, moves, writer })` answers
  * as `applyRoadmapEdit` does, each result naming `list`. `project` is the asking job's or resident's: it must be one of
- * the list's (`not-listed`). Judged by `judgeEdit` against the list's roadmap and its open items (`readListBoard`), with
+ * the list's (`not-listed`), and the list must let its projects' jobs and residents edit it (`no-project-edits` where
+ * its declaration says `projectEdits: false`, judged again on the read a stale write takes). Judged by `judgeEdit`
+ * against the list's roadmap and its open items (`readListBoard`), with
  * the list's Now limit and the project's default moves an edit; written through the list's store (the lock, the audit
  * row first, the compare and set), a roadmap that moved since it was read judged again once; each pin audited with its
  * writer. `lists` the declarations (roadmap-lists.mjs), `listStore` the lists' store, `store` the projects' (their facts
@@ -336,6 +341,10 @@ export function makeRoadmapListEdits({ lists, listStore, store, redis, projectId
 			if (board.corrupt) return { outcome: "unreadable", list, results: [] };
 			if (board.list === null) return { outcome: "refused", list, results: each(list, moves, "refused", "no-list") };
 			if (!board.list.projects.includes(project)) return { outcome: "refused", list, results: each(list, moves, "refused", "not-listed") };
+			// Issue #1346: a list whose declaration keeps its items from its projects' jobs and residents. The worker offers
+			// such a list to no job (`makeRoadmapEditOf`), so this is a resident's file, a job of a run armed before the
+			// switch went off, or a job that named the list by its id unasked: each refused with the same word.
+			if (board.list.projectEdits === false) return { outcome: "refused", list, results: each(list, moves, "refused", "no-project-edits") };
 			const dropWhy = `moved here by ${writer?.kind === "resident" ? "a resident" : writer?.kind === "job" ? "a job" : "an edit"}`;
 			// The hour's bound counts an edit that would write, never one judged to change nothing: a resident's file is asked
 			// again on every pass, and an unchanged list move would otherwise use up the list's hour for everyone.
@@ -357,6 +366,8 @@ export function makeRoadmapListEdits({ lists, listStore, store, redis, projectId
 					board = await read();
 					if (board.corrupt) return { outcome: "unreadable", list, results: [] };
 					if (board.list === null) return { outcome: "refused", list, results: each(list, moves, "refused", "no-list") };
+					// The switch may have gone off since the first read, as the list's roadmap moved.
+					if (board.list.projectEdits === false) return { outcome: "refused", list, results: each(list, moves, "refused", "no-project-edits") };
 				}
 				judged = judgeEdit({ project: listLabel(list), current: board.current, facts: board.facts, pins: board.pins, moves, settings: { nowLimit: board.list.nowLimit ?? null }, dropWhy });
 				if (judged.moved === 0) break;
@@ -433,6 +444,50 @@ export function roadmapLanesOf({ project, current, pins = {}, settings = {}, own
 	const lane = (name) => (Array.isArray(held?.lanes?.[name]) ? held.lanes[name].filter((r) => typeof r === "string").slice(0, 200) : []);
 	const dropped = Array.isArray(held?.lanes?.notPlanned) ? held.lanes.notPlanned.map((e) => e?.ref).filter((r) => typeof r === "string").slice(0, 200) : [];
 	return { version: 1, project, mode: typeof settings.mode === "string" ? settings.mode : null, lanes: { now: lane("now"), next: lane("next"), later: lane("later"), notPlanned: dropped }, pins: Object.fromEntries(Object.entries(pins ?? {}).slice(0, 200)), nowLimit: Number.isSafeInteger(settings.nowLimit) ? settings.nowLimit : null, movesPerUpdate: Number.isSafeInteger(settings.movesPerUpdate) ? settings.movesPerUpdate : 3, ...(drive !== null && { drive }), own, ...(Array.isArray(lists) && lists.length > 0 && { lists }) };
+}
+
+/**
+ * Where a project's roadmap stands for a job or a resident that may change it, `roadmapEditOf({ project, own })`: the
+ * lanes file's body (`roadmapLanesOf`, with `lists`), or null where neither the project's roadmap nor any list takes
+ * their edits, so a job is offered no roadmap tool and a resident's answer has no lanes. A project whose roadmap is in
+ * keep or drive mode takes them. So does a project a central list names, where that list lets its projects' jobs and
+ * residents edit it: being of such a listed project is the grant to edit that list, whatever the project's own mode,
+ * and the project's own moves are then answered `off` or `advise`. A list whose declaration says `projectEdits: false`
+ * (issue #1346) grants nothing: it is left out of `lists` (so no `list` argument is offered for it, PI_ROADMAP_LISTS),
+ * and a project whose own roadmap is off or in advise mode that no other list grants gets null. A list that does not
+ * decode, or whose lanes do not, is left out; a read of the lists that fails is none, so a project's own edits are never
+ * held by its lists.
+ *
+ * `projects()` the projects as projects.json names them now (null where it could not be read), `projectIds()` their
+ * ids, `store` the projects' roadmap store, `lists` the declarations (a worker's reader, which writes no drop),
+ * `listStore` the lists' store, `driveSwitch` and `driveStore` drive's state.
+ */
+export function makeRoadmapEditOf({ projects = () => null, projectIds = () => null, store, lists, listStore, driveSwitch, driveStore, log = () => {} }) {
+	const listsOf = async (project) => {
+		try {
+			const granting = (await lists.all({ projectIds: projectIds() })).filter((l) => !l.corrupt && l.projects.includes(project) && l.projectEdits !== false);
+			const lanes = await Promise.all(granting.map(async (list) => {
+				const [current, pins] = await Promise.all([listStore.current(list.id), listStore.pins(list.id)]);
+				return current?.corrupt ? null : listLanesOf({ list, current, pins });
+			}));
+			return lanes.filter((l) => l !== null);
+		} catch (error) {
+			log("roadmap_lists_unread", { project, code: typeof error?.code === "string" ? error.code : "error" });
+			return [];
+		}
+	};
+	return async function roadmapEditOf({ project, own }) {
+		const entry = (projects() ?? []).find((p) => p.id === project);
+		if (!entry) return null;
+		const editable = Boolean(entry.roadmap) && ["keep", "drive"].includes(entry.roadmap.mode);
+		const granted = await listsOf(project);
+		if (!editable && granted.length === 0) return null;
+		const [current, pins, real, compared] = await Promise.all([store.current(project), store.pins(project), driveSwitch.state(project), driveStore.comparedRows(project, DRIVE_BAR.compared)]);
+		if (current?.corrupt && granted.length === 0) return null;
+		// Drive's state, for a job or a resident that may switch it: on or off, and whether its shadow record meets its bar.
+		const bar = shadowBar(compared);
+		return roadmapLanesOf({ project, current: current?.corrupt ? null : current, pins, settings: entry.roadmap ?? {}, own, drive: { real: real !== null, bar: { same: bar.same, compared: bar.compared, met: bar.met } }, lists: granted });
+	};
 }
 
 /** The reference prefix a job's `#<n>` stands for: its repository's (`github:acme/web`), an Azure job's project's. */

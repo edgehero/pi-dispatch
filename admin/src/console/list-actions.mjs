@@ -3,22 +3,26 @@
  * previewed and confirmed through its one pipeline (`actions.mjs`), each confirm through `auditedWrite`, and each store
  * write first in the roadmap's own audit file.
  *
- *   list-add     declare a list: an id, a name, 1 to 10 projects projects.json names, goals and a Now limit if wanted.
- *   list-edit    change a list's name, projects, goals or Now limit (a field left out stays as it is; an empty goals
- *                or Now limit takes it off); clears the notes of projects that went.
+ *   list-add     declare a list: an id, a name, 1 to 10 projects projects.json names, goals and a Now limit if wanted,
+ *                and whether its projects' jobs and residents may move and pin its items (`projectEdits`, on unless
+ *                false).
+ *   list-edit    change a list's name, projects, goals, Now limit or `projectEdits` (a field left out stays as it is;
+ *                an empty goals or Now limit takes it off); clears the notes of projects that went, and keeps every
+ *                field of the stored declaration this console does not know (a later release's).
  *   list-delete  delete a list with its lanes, pins and log; the audit file keeps what it was.
  *   list-move    a move of an item, or of several together, to a place in a lane of a list (each pin goes with its
  *                item), or putting moved items back where they were (`places`, the Undo of a move), as `roadmap-move`.
  *   list-pin     pin an item of a list where it is.
  *   list-unpin   take an item's pin off.
  *
- * The declarations are a person's (policy person: they say which projects a list spans, its goals and its limit). A
- * move, a pin and an unpin are an operator's agent's too (policy unattended), as a project's roadmap's are. A list's
+ * The declarations are a person's (policy person: they say which projects a list spans, its goals, its limit and
+ * whether its projects' jobs and residents edit it). A move, a pin and an unpin are an operator's agent's too (policy
+ * unattended), as a project's roadmap's are, whatever `projectEdits` says: it holds jobs and residents alone. A list's
  * items are the open items of its projects as their last reads hold them; no action here reads a forge. The Lists tab
  * (Projects > Lists, `panels/lists.mjs`) draws their forms and the board whose moves send `list-move` at once with an
  * Undo, as a project's board sends `roadmap-move`.
  */
-import { ROADMAP_LISTS_MAX, ROADMAP_LIST_FIELDS, isListId, listDeclarationOf, listLabel } from "@edgehero/pi-dispatch/roadmap-lists";
+import { ROADMAP_LISTS_MAX, ROADMAP_LIST_FIELDS, isListId, laterListFieldsOf, listDeclarationOf, listLabel } from "@edgehero/pi-dispatch/roadmap-lists";
 import { ROADMAP_LANE_NAMES, planPersonMove, planPersonPlaces } from "@edgehero/pi-dispatch/roadmap-person";
 import { positionsOf } from "@edgehero/pi-dispatch/roadmap-plan";
 import { Refused, byOf, guard, laneLength, moveAsked, moveDone, moveUndo, placeWords, refOf, roleOf } from "./roadmap-actions.mjs";
@@ -62,12 +66,21 @@ function nowLimitOf(value) {
 /** A list in a sentence: its name and its id. */
 const named = (list) => `${list.name} (${list.id})`;
 
+/**
+ * Issue #1346, the switch's words: the preview line of a list whose projects' jobs and residents may not edit it, and the
+ * two of a change. People, operators' agents and the fleet chat move and pin its items either way.
+ */
+export const LIST_PROJECT_EDITS_OFF = "Its projects' jobs and residents may not move or pin its items; people, operators' agents and the fleet chat still may";
+export const LIST_PROJECT_EDITS_GO_OFF = "Its projects' jobs and residents may no longer move or pin its items; people, operators' agents and the fleet chat still may";
+export const LIST_PROJECT_EDITS_GO_ON = "Its projects' jobs and residents may move and pin its items again";
+
 /** The declaration as the summary says it. */
 function declarationLines(list) {
   return [
     `Projects: ${list.projects.join(", ")}`,
     `Goals: ${typeof list.goals === "string" ? `${list.goals.length} characters, as you wrote them` : "none"}`,
     `Now limit: ${Number.isSafeInteger(list.nowLimit) ? list.nowLimit : "none"}`,
+    ...(list.projectEdits === false ? [LIST_PROJECT_EDITS_OFF] : []),
   ];
 }
 
@@ -97,8 +110,11 @@ function moveInverse(out) {
   return { action: "list-move", body: { list: p.list, places: changes.map((c) => ({ ref: c.ref, ...back(c) })) } };
 }
 
-/** The body of a list-add or list-edit that declares `list` as it is (an empty goals or Now limit for none). */
-const declarationBody = (list, { edit = false } = {}) => ({ id: list.id, name: list.name, projects: [...list.projects], ...(typeof list.goals === "string" ? { goals: list.goals } : edit ? { goals: "" } : {}), ...(Number.isSafeInteger(list.nowLimit) ? { nowLimit: list.nowLimit } : edit ? { nowLimit: "" } : {}) });
+/**
+ * The body of a list-add or list-edit that declares `list` as it is (an empty goals or Now limit for none; an edit names
+ * `projectEdits` either way, since one that leaves it out keeps the switch as it is then).
+ */
+const declarationBody = (list, { edit = false } = {}) => ({ id: list.id, name: list.name, projects: [...list.projects], ...(typeof list.goals === "string" ? { goals: list.goals } : edit ? { goals: "" } : {}), ...(Number.isSafeInteger(list.nowLimit) ? { nowLimit: list.nowLimit } : edit ? { nowLimit: "" } : {}), ...(edit ? { projectEdits: list.projectEdits !== false } : list.projectEdits === false ? { projectEdits: false } : {}) });
 
 export const LIST_ACTIONS = [
   {
@@ -109,11 +125,12 @@ export const LIST_ACTIONS = [
     needs: NEEDS,
     preview: guard(async (body, ctx) => {
       // Every field read once, first, so the refusals below judge the body as it was sent.
-      const { id, name, projects, goals, nowLimit } = body ?? {};
+      const { id, name, projects, goals, nowLimit, projectEdits } = body ?? {};
       listIdOf(id, "id");
       const projectIds = projectIdsOf(ctx);
       if (projectIds === null) return { refusal: "projects.json could not be read, so which projects a list may name is not known; nothing was added" };
-      const checked = listDeclarationOf({ id, name, projects: projectsOf(projects), ...(!absent(goals) && goals !== "" && { goals }), ...(nowLimitOf(nowLimit) !== undefined && { nowLimit: nowLimitOf(nowLimit) }) }, { projectIds });
+      // `projectEdits` left out is on; a form sends it always (a hidden false before its checkbox).
+      const checked = listDeclarationOf({ id, name, projects: projectsOf(projects), ...(!absent(goals) && goals !== "" && { goals }), ...(nowLimitOf(nowLimit) !== undefined && { nowLimit: nowLimitOf(nowLimit) }), ...(!absent(projectEdits) && { projectEdits }) }, { projectIds });
       if (checked.refusal) return { refusal: `${checked.refusal}; nothing was added` };
       const [got, all] = await Promise.all([ctx.a.roadmap.lists.declaration(id), ctx.a.roadmap.lists.ids()]);
       if (got.unreadable || all.unreadable) return { refusal: LIST_UNREAD, status: 503, state: "valkey" };
@@ -149,7 +166,7 @@ export const LIST_ACTIONS = [
     bulk: false,
     needs: NEEDS,
     preview: guard(async (body, ctx) => {
-      const { id, name, projects, goals, nowLimit } = body ?? {};
+      const { id, name, projects, goals, nowLimit, projectEdits } = body ?? {};
       listIdOf(id, "id");
       const projectIds = projectIdsOf(ctx);
       if (projectIds === null) return { refusal: "projects.json could not be read, so which projects a list may name is not known; nothing was changed" };
@@ -164,12 +181,19 @@ export const LIST_ACTIONS = [
         projects: absent(projects) ? before.projects : projectsOf(projects),
         ...(goals === "" ? {} : absent(goals) ? (typeof before.goals === "string" ? { goals: before.goals } : {}) : { goals }),
         ...(nowLimit === "" ? {} : absent(nowLimit) ? (Number.isSafeInteger(before.nowLimit) ? { nowLimit: before.nowLimit } : {}) : { nowLimit: nowLimitOf(nowLimit) }),
+        // Left out, the switch stays as it is: a body that names none (a caller of the action API, a page an earlier
+        // console drew) never turns it on.
+        ...(absent(projectEdits) ? (before.projectEdits === false ? { projectEdits: false } : {}) : { projectEdits }),
       };
       const checked = listDeclarationOf(next, { projectIds });
       if (checked.refusal) return { refusal: `${checked.refusal}; nothing was changed` };
       const { list } = checked;
       const { dropped = [], ...kept } = before;
       if (JSON.stringify(list) === JSON.stringify(kept) && dropped.length === 0) return { unchanged: `list ${id} already says that; nothing was changed` };
+      // Every top-level field of the stored text this console does not know (a later release's) is written back as it
+      // was, from the text the confirm compares against: what this console reads of a declaration holds the known
+      // fields alone, and a rewrite from that would take the rest off. `dropped` is not kept: an edit clears it.
+      const later = laterListFieldsOf(got.text);
       const lines = [];
       if (list.name !== before.name) lines.push(`Name: ${before.name} to ${list.name}`);
       const added = list.projects.filter((p) => !before.projects.includes(p));
@@ -178,16 +202,20 @@ export const LIST_ACTIONS = [
       if (gone.length > 0) lines.push(`Takes off the projects ${gone.join(", ")}: their items on its lanes are no longer open items of the list, so a change leaves them where they are and none moves them`);
       if (list.goals !== before.goals) lines.push(typeof list.goals === "string" ? `Goals: ${list.goals.length} characters, as you wrote them` : "Takes its goals off");
       if (list.nowLimit !== before.nowLimit) lines.push(`Now limit: ${before.nowLimit ?? "none"} to ${list.nowLimit ?? "none"}`);
+      if ((list.projectEdits === false) !== (before.projectEdits === false)) lines.push(list.projectEdits === false ? LIST_PROJECT_EDITS_GO_OFF : LIST_PROJECT_EDITS_GO_ON);
       if (dropped.length > 0) lines.push(`Clears the note that ${dropped.map((d) => d.project).join(", ")} left it when projects.json stopped naming ${dropped.length === 1 ? "it" : "them"}`);
       return {
         target: `roadmap-list:${id}`,
-        payload: { id, list, expected: got.text, before: kept },
+        payload: { id, list, expected: got.text, before: kept, ...(Object.keys(later).length > 0 && { later }) },
         summary: [`Change the list ${named(before)}`, ...lines, "Its lanes, pins and log stay as they are", "Audited as list-edit, and in the roadmap's own audit file"],
       };
     }),
     async apply(entry, ctx) {
       const p = entry.payload;
-      const out = await ctx.a.roadmap.lists.edit(p.id, p.list, p.expected, byOf(ctx), roleOf(ctx));
+      // The checked declaration, then the stored fields this console does not know: never one of its own (`later` holds
+      // none), so nothing it checked is replaced.
+      const written = p.later && typeof p.later === "object" ? { ...p.list, ...p.later } : p.list;
+      const out = await ctx.a.roadmap.lists.edit(p.id, written, p.expected, byOf(ctx), roleOf(ctx));
       if (out?.unreadable) return { invalid: `Valkey did not answer (${out.unreadable}), so list ${p.id} may or may not be changed: read it again before trying again`, partial: true };
       if (out?.outcome === "stale") return { invalid: `list ${p.id} changed since this preview, so this was not applied: preview it again` };
       return out?.outcome === "changed" ? { ok: true } : { invalid: `list ${p.id} was not changed (${String(out?.outcome ?? "unknown")})` };

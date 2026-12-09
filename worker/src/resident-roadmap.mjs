@@ -9,7 +9,8 @@
  * `RESIDENT_ROADMAP_MAX_BYTES` in all, each op a move `{ "item", "lane", "position"?, "why"?, "list"? }` (lane now, next,
  * later or notPlanned, `why` a drop's one-line reason), a pin `{ "item", "pin": true | false, "list"? }` or drive's switch
  * `{ "drive": "on" | "off" }`, each item an open item's full reference as the roadmap spells it. `list`, a central list's
- * id (roadmap-lists.mjs), makes a move or a pin that list's: a list that names the resident's project, judged against
+ * id (roadmap-lists.mjs), makes a move or a pin that list's: a list that names the resident's project and lets its
+ * projects' residents edit it (`no-project-edits` for one whose declaration says `projectEdits: false`), judged against
  * the list's own roadmap (roadmap-edit.mjs `makeRoadmapListEdits`). A worker of an earlier release refuses the whole file. The worker reads it on each pages pass (within a minute), behind the lease, and applies it through the
  * one applier jobs use (roadmap-edit.mjs, its writer `{ kind: "resident", name }`) each time its content changes: the
  * same file read again asks nothing, on this worker or another after a restart or a lease move (the last settled ask's

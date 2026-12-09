@@ -400,10 +400,11 @@ its own, and jobs and residents edit it as below. The fleet chat's list tools ar
 
 - **Declared by a person.** On the Lists tab, or through the console's actions (`/api/act/list-add/...`,
   [console.md](console.md#actions)): `list-add` takes an id (lowercase letters, digits and dashes, as a project id), a name, 1 to
-  10 projects that `projects.json` names, and optional goals (up to 600 characters) and Now limit (1 to 20; none when
-  left out). `list-edit` changes any of them (an empty goals or Now limit takes it off), and `list-delete` deletes the
-  list with its lanes, pins and log. Each is previewed, confirmed and audited, a person's alone. A list is kept in
-  Valkey, never in `projects.json`, so editing projects never touches it.
+  10 projects that `projects.json` names, optional goals (up to 600 characters) and Now limit (1 to 20; none when
+  left out), and `projectEdits`, whether its projects' jobs and residents may move and pin its items (on when left
+  out). `list-edit` changes any of them (an empty goals or Now limit takes it off, and `projectEdits` left out stays as
+  it is), and `list-delete` deletes the list with its lanes, pins and log. Each is previewed, confirmed and audited, a
+  person's alone. A list is kept in Valkey, never in `projects.json`, so editing projects never touches it.
 - **A project that goes.** When a project is deleted from `projects.json`, each list that names it leaves it out from
   then on. The console stores the drop, with a note of which project went and when, the next time it confirms a move or
   a pin on that list (a preview writes nothing, and neither does opening the Lists tab), and shows the note until you
@@ -415,11 +416,22 @@ its own, and jobs and residents edit it as below. The fleet chat's list tools ar
   `/job/roadmap-lanes.json` under `lists`, and `roadmap_move` and `roadmap_pin` take `list`, the list's id
   (`{"item": "#12", "lane": "now", "list": "launch"}`). A resident adds `"list"` to a move or a pin in
   `/pages/roadmap.json`, and its `/inbox/roadmap.json` lists its lists. Being of a listed project is enough, whatever
-  that project's own roadmap mode.
+  that project's own roadmap mode, unless the list keeps its items from its projects' jobs and residents (below).
+- **Keeping a list from its projects' jobs and residents.** Untick "Its projects' jobs and residents may move and pin
+  its items" on the Add a list or Change the list form (`projectEdits: false`), and the list is theirs no more: it is
+  not in a job's `/job/roadmap-lanes.json` or a resident's `/inbox/roadmap.json`, `roadmap_move` and `roadmap_pin`
+  offer no `list` for it, and a move or a pin that names it anyway, a resident's `"list"` among them, is refused
+  (`no-project-edits`). A project whose own roadmap is off or in advise mode, and that no other list lets its jobs
+  edit, is offered no roadmap tool at all, as before central lists. People on the Lists tab, operators' agents and the
+  fleet chat still move and pin its items. The switch is on the list, not on a project: the list's declaration is
+  where the grant is made, only the console writes it, and a new key in a project's `roadmap` settings would make an
+  older worker refuse the whole `projects.json`. About this list says which it is, and the list's row on the Lists card
+  notes a list that is off. The console and the worker go together for it ([upgrading.md](upgrading.md)).
 - **The same rules as a project's roadmap.** Only an open item of one of its projects moves or is pinned; a pinned item
   stays until its pin comes off; Now holds no more than the list's limit; a job or a file moves at most 3 items of a
   list at once, and a list takes at most 30 changes an hour from jobs and residents. A job or resident of a project the
-  list does not name is refused (`not-listed`), and so is a list that does not exist (`no-list`).
+  list does not name is refused (`not-listed`), so is a list that does not exist (`no-list`), and so is a list that
+  keeps its items from its projects' jobs and residents (`no-project-edits`).
 - **No drive from a list.** Drive stays per project, with that project's trigger and shadow record: an item in a list's
   Now is started only if it is also in its project's Now.
 - **No flow keeps a list.** The roadmap flow keeps projects only; a list is kept by hand, by agents, and by jobs and

@@ -4,10 +4,20 @@
  *
  * DECLARED IN VALKEY, never in projects.json (the owner's decision): projects.json's parser drops a top-level key it does
  * not know and its writer rebuilds `{ version, projects }`, so a `lists` key there would be wiped by the next project
- * edit. A list is `{ id, name, projects, goals?, nowLimit? }` (`listDeclarationOf`), kept at `roadmap-list:<id>:config`
- * with its id in the set `roadmap-lists`, and written only through the console's actions (`list-add`, `list-edit`,
- * `list-delete`: a preview, a confirm and the console's audit), each first in the roadmap's own audit file, as every
- * roadmap change. A worker of an earlier release reads neither key, so it is unaffected.
+ * edit. A list is `{ id, name, projects, goals?, nowLimit?, projectEdits? }` (`listDeclarationOf`), kept at
+ * `roadmap-list:<id>:config` with its id in the set `roadmap-lists`, and written only through the console's actions
+ * (`list-add`, `list-edit`, `list-delete`: a preview, a confirm and the console's audit), each first in the roadmap's own
+ * audit file, as every roadmap change. A worker from before central lists reads neither key, so it is unaffected.
+ *
+ * WHO EDITS ITS ITEMS (issue #1346). People, operators' agents and the fleet chat always move and pin a list's items.
+ * Its projects' jobs and residents do too unless its declaration says `projectEdits: false`: the list is then neither
+ * offered to them (no `lists` entry, no `list` argument) nor edited by them (`no-project-edits`). Stored only when false,
+ * so a list declared before the switch existed stays byte for byte what it was and reads as on.
+ *
+ * A FIELD THIS RELEASE DOES NOT KNOW. What a read answers holds the known fields alone, so nothing unknown reaches a
+ * lane, an agent's read or a page. A rewrite of the stored text (the drop below, the console's `list-edit`) carries
+ * every top-level key it does not know as it was: a console of an earlier release rewrote a declaration with the known
+ * fields only, which is how it takes `projectEdits` off; from issue #1346 a later field is not lost that way.
  *
  * A PROJECT THAT WENT. A list names projects by id. A project deleted from projects.json leaves every list that names it
  * at the list's next read. The console's confirm reads, beside the projects.json it writes, keep the drop (`keepDrops`;
@@ -48,8 +58,11 @@ export const ROADMAP_LISTS_MAX = 50;
 export const ROADMAP_LIST_NOW_LIMIT_MAX = 20;
 /** How many notes of dropped projects a list keeps. */
 export const ROADMAP_LIST_DROPPED_MAX = 10;
-/** The keys a declaration holds. */
-export const ROADMAP_LIST_FIELDS = Object.freeze(["id", "name", "projects", "goals", "nowLimit"]);
+/**
+ * The keys a declaration holds. `projectEdits` (issue #1346): whether its projects' jobs and residents may move and pin
+ * its items; absent is true, and it is stored only when false.
+ */
+export const ROADMAP_LIST_FIELDS = Object.freeze(["id", "name", "projects", "goals", "nowLimit", "projectEdits"]);
 
 const NAME_REFUSED = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}]/u;
 const GOALS_REFUSED = /[\u0000-\u0009\u000b-\u001f\u007f]/;
@@ -60,10 +73,10 @@ const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
  * when given, are the projects projects.json names now: a list may name only those.
  */
 export function listDeclarationOf(raw, { projectIds = null } = {}) {
-	if (!plain(raw)) return { refusal: "a list is { id, name, projects, goals, nowLimit }" };
+	if (!plain(raw)) return { refusal: "a list is { id, name, projects, goals, nowLimit, projectEdits }" };
 	const extra = Object.keys(raw).find((k) => !ROADMAP_LIST_FIELDS.includes(k));
-	if (extra !== undefined) return { refusal: `a list holds id, name, projects, goals and nowLimit only, not ${JSON.stringify(extra)}` };
-	const { id, name, projects, goals, nowLimit } = raw;
+	if (extra !== undefined) return { refusal: `a list holds id, name, projects, goals, nowLimit and projectEdits only, not ${JSON.stringify(extra)}` };
+	const { id, name, projects, goals, nowLimit, projectEdits } = raw;
 	if (!isListId(id)) return { refusal: "a list's id is 1 to 32 lowercase letters, digits and dashes, starting with a letter or a digit" };
 	if (typeof name !== "string" || name.trim() === "" || name.length > ROADMAP_LIST_NAME_MAX || NAME_REFUSED.test(name)) return { refusal: `a list's name is one line of 1 to ${ROADMAP_LIST_NAME_MAX} characters` };
 	if (!Array.isArray(projects) || projects.length === 0) return { refusal: "a list names at least one project" };
@@ -77,12 +90,16 @@ export function listDeclarationOf(raw, { projectIds = null } = {}) {
 	}
 	if (goals !== undefined && goals !== null && (typeof goals !== "string" || goals.trim() === "" || goals.length > ROADMAP_GOALS_MAX || GOALS_REFUSED.test(goals))) return { refusal: `a list's goals, when given, are 1 to ${ROADMAP_GOALS_MAX} characters with no control character but a new line` };
 	if (nowLimit !== undefined && nowLimit !== null && (!Number.isSafeInteger(nowLimit) || nowLimit < 1 || nowLimit > ROADMAP_LIST_NOW_LIMIT_MAX)) return { refusal: `a list's Now limit, when given, is a whole number from 1 to ${ROADMAP_LIST_NOW_LIMIT_MAX}` };
-	return { list: { id, name: name.trim(), projects: [...projects], ...(typeof goals === "string" && { goals }), ...(Number.isSafeInteger(nowLimit) && { nowLimit }) } };
+	if (projectEdits !== undefined && typeof projectEdits !== "boolean") return { refusal: "a list's projectEdits, when given, is true or false: whether its projects' jobs and residents may move and pin its items" };
+	// Stored only when false: true and absent are one value, so a list declared before the switch keeps its exact text.
+	return { list: { id, name: name.trim(), projects: [...projects], ...(typeof goals === "string" && { goals }), ...(Number.isSafeInteger(nowLimit) && { nowLimit }), ...(projectEdits === false && { projectEdits: false }) } };
 }
 
 /**
- * A stored declaration's text as a list (`{ id, name, projects, goals?, nowLimit?, dropped? }`), null for none, or
- * `{ corrupt: true }` for one that does not decode or is not a list's. A stored list may name no project (each went).
+ * A stored declaration's text as a list (`{ id, name, projects, goals?, nowLimit?, projectEdits?, dropped? }`), null for
+ * none, or `{ corrupt: true }` for one that does not decode or is not a list's. A stored list may name no project (each
+ * went). Only the known fields: `projectEdits: false` for a stored false alone, and never a key this release does not
+ * know (`laterListFieldsOf` keeps those for a rewrite).
  */
 export function storedListOf(text) {
 	if (typeof text !== "string" || text === "") return null;
@@ -100,8 +117,26 @@ export function storedListOf(text) {
 		projects: [...raw.projects],
 		...(typeof raw.goals === "string" && { goals: raw.goals }),
 		...(Number.isSafeInteger(raw.nowLimit) && { nowLimit: raw.nowLimit }),
+		...(raw.projectEdits === false && { projectEdits: false }),
 		...(dropped.length > 0 && { dropped }),
 	};
+}
+
+/**
+ * The top-level keys of a stored declaration's text that this release does not know (neither a field of
+ * `ROADMAP_LIST_FIELDS` nor `dropped`), as they are stored: a later release's field, which a rewrite by this release
+ * carries (the console's `list-edit`). `{}` for none, or for a text that does not decode as an object.
+ */
+export function laterListFieldsOf(text) {
+	if (typeof text !== "string" || text === "") return {};
+	let raw;
+	try {
+		raw = JSON.parse(text);
+	} catch {
+		return {};
+	}
+	if (!plain(raw)) return {};
+	return Object.fromEntries(Object.entries(raw).filter(([k]) => !ROADMAP_LIST_FIELDS.includes(k) && k !== "dropped"));
 }
 
 /** An empty roadmap of list `id`: a project's record with `list` where a project's names `project`. */
@@ -194,9 +229,14 @@ export function makeRoadmapLists({ redis, audit, host = "worker", keepDrops = fa
 		const gone = list.projects.filter((p) => !projectIds.includes(p));
 		if (gone.length === 0) return { list, text };
 		const at = rowAt();
-		const next = { ...list, projects: list.projects.filter((p) => !gone.includes(p)), dropped: [...gone.map((project) => ({ project, at })), ...(list.dropped ?? [])].slice(0, ROADMAP_LIST_DROPPED_MAX) };
-		const nextText = JSON.stringify(next);
+		const dropping = { projects: list.projects.filter((p) => !gone.includes(p)), dropped: [...gone.map((project) => ({ project, at })), ...(list.dropped ?? [])].slice(0, ROADMAP_LIST_DROPPED_MAX) };
+		const next = { ...list, ...dropping };
 		if (keepDrops !== true) return { list: next, text };
+		// Written from the stored object with every key it holds, only `projects` and `dropped` replaced, never from `next`:
+		// a field this release does not know (a later release's) survives the drop. Before issue #1346 the drop wrote the
+		// known fields alone, which took off any field a later console had added. What this read answers is still `next`,
+		// the known fields alone.
+		const nextText = JSON.stringify({ ...JSON.parse(text), ...dropping });
 		try {
 			audit.append({ at, list: id, outcome: "list-dropped", projects: gone, writer: { kind: "read", by: host } });
 			const won = Number(await redis.eval(SET_IF_SAME, 1, k.config, text, nextText)) === 1;

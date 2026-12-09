@@ -23,9 +23,9 @@ import { dollarWindowCaps, meteredMicros } from "./dollar-budget.mjs";
 import { lifecycleFollows, lifecycleJobFields, lifecycleRemovalLines, makeLifecycleFeed, makeLifecycleFeedReaper } from "./lifecycle-feed.mjs";
 import { enqueueAnswerDraftJob, enqueueTriggerRunReporting } from "./queue.mjs";
 import { ROADMAP_TICK_MS, makeRoadmapCadence } from "./roadmap-cadence.mjs";
-import { DRIVE_BAR, DRIVE_JOURNAL_MAX, compareStart, driveSkipsJob, jobIssueRefOf, makeDriveStore, makeDriveSwitch, makeDriveTriggers, shadowBar } from "./roadmap-drive.mjs";
-import { makeEditsWithLists, makeRoadmapEdits, makeRoadmapListEdits, roadmapLanesOf } from "./roadmap-edit.mjs";
-import { listLanesOf, makeRoadmapLists } from "./roadmap-lists.mjs";
+import { DRIVE_JOURNAL_MAX, compareStart, driveSkipsJob, jobIssueRefOf, makeDriveStore, makeDriveSwitch, makeDriveTriggers } from "./roadmap-drive.mjs";
+import { makeEditsWithLists, makeRoadmapEditOf, makeRoadmapEdits, makeRoadmapListEdits } from "./roadmap-edit.mjs";
+import { makeRoadmapLists } from "./roadmap-lists.mjs";
 import { makeDriveStarter } from "./roadmap-drive-start.mjs";
 import { SCHEDULER_JOB_PREFIX, cronRunPrefixes } from "./bullmq-internals.mjs";
 import { makeWatchRuntime } from "./watch-runtime.mjs";
@@ -2805,35 +2805,12 @@ export async function startWorker(
 		applyRoadmapEdit: makeRoadmapEdits({ store: roadmapStore, redis, projects: () => projects.current, driveStore, driveSwitch, now, log }),
 		applyListEdit: makeRoadmapListEdits({ lists: roadmapLists, listStore: roadmapListStore, store: roadmapStore, redis, projectIds: projectIdsNow, now, log }),
 	});
-	// Where each central list that names `project` stands; a list that does not decode is left out, and a read that fails
-	// is none, so a project's own edits are never held by its lists.
-	const roadmapListsOf = async (project) => {
-		try {
-			const named = (await roadmapLists.all({ projectIds: projectIdsNow() })).filter((l) => !l.corrupt && l.projects.includes(project));
-			const lanes = await Promise.all(named.map(async (list) => {
-				const [current, pins] = await Promise.all([roadmapListStore.current(list.id), roadmapListStore.pins(list.id)]);
-				return current?.corrupt ? null : listLanesOf({ list, current, pins });
-			}));
-			return lanes.filter((l) => l !== null);
-		} catch (error) {
-			log("roadmap_lists_unread", { project, code: typeof error?.code === "string" ? error.code : "error" });
-			return [];
-		}
-	};
-	// A project whose roadmap is in keep or drive mode, or that a central list names (being of a listed project is the
-	// grant to edit that list, whatever the project's own mode; its own moves are then answered `off` or `advise`).
-	const roadmapEditOf = async ({ project, own }) => {
-		const entry = (projects.current ?? []).find((p) => p.id === project);
-		if (!entry) return null;
-		const editable = Boolean(entry.roadmap) && ["keep", "drive"].includes(entry.roadmap.mode);
-		const lists = await roadmapListsOf(project);
-		if (!editable && lists.length === 0) return null;
-		const [current, pins, real, compared] = await Promise.all([roadmapStore.current(project), roadmapStore.pins(project), driveSwitch.state(project), driveStore.comparedRows(project, DRIVE_BAR.compared)]);
-		if (current?.corrupt && lists.length === 0) return null;
-		// Drive's state, for a job or a resident that may switch it: on or off, and whether its shadow record meets its bar.
-		const bar = shadowBar(compared);
-		return roadmapLanesOf({ project, current: current?.corrupt ? null : current, pins, settings: entry.roadmap ?? {}, own, drive: { real: real !== null, bar: { same: bar.same, compared: bar.compared, met: bar.met } }, lists });
-	};
+	// A project whose roadmap is in keep or drive mode, or that a central list names whose declaration lets its projects'
+	// jobs and residents edit it (being of such a listed project is the grant to edit that list, whatever the project's
+	// own mode; its own moves are then answered `off` or `advise`). A list that says `projectEdits: false` grants nothing
+	// (issue #1346): it has no entry in the lanes file, so no `list` argument, and a project whose own roadmap is off or
+	// advise that no other list grants is offered no roadmap tool (roadmap-edit.mjs `makeRoadmapEditOf`).
+	const roadmapEditOf = makeRoadmapEditOf({ projects: () => projects.current, projectIds: projectIdsNow, store: roadmapStore, lists: roadmapLists, listStore: roadmapListStore, driveSwitch, driveStore, log });
 	noteDriveStart = async (job, project) => {
 		try {
 			const entry = (projects.current ?? []).find((p) => p.id === project);

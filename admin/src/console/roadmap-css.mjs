@@ -161,8 +161,10 @@ export const ROADMAP_CSS = `
 
 /**
  * Projects > Lists (the RoadmapLists card) beside the Roadmap tab's own rules: each declared list one row that wraps
- * (its name, its id, its projects, its limit), the one drawn whole marked as the current page; and the forms to add and
- * change one, a column of fields no wider than a form reads well at.
+ * (its name, its id, its projects, its limit, the note of a list its projects' jobs and residents may not move), the one
+ * drawn whole marked as the current page; and the forms to add and change one, a column of fields no wider than a form
+ * reads well at. The forms' checkbox (issue #1346) is the Parked answer form's: the box at the top of a label that
+ * wraps, since its words are a sentence wider than a phone's form.
  */
 export const LISTS_CSS = `
 .ls-row{flex-wrap:wrap;height:auto;padding-top:4px;padding-bottom:4px;min-width:0}
@@ -174,6 +176,12 @@ export const LISTS_CSS = `
 .ls-form{display:grid;gap:var(--space-2);max-width:640px}
 .ls-form>.btn{justify-self:start}
 .ls-ptag{text-decoration:none;margin-right:4px}
+.ls-note{min-width:0;overflow-wrap:anywhere}
+.ls-switch{display:grid;gap:var(--space-1);min-width:0}
+.ls-check{display:flex;align-items:flex-start;gap:var(--space-2);min-width:0;font-size:13px;line-height:19px;color:var(--ink)}
+.ls-check>input{flex:none;width:16px;height:16px;margin:2px 0 0;accent-color:var(--primary)}
+.ls-check>span{min-width:0;overflow-wrap:anywhere}
+.ls-switch>p{margin:0;font-size:12px}
 #p-list-about .rm-acts{margin-top:var(--space-3)}
 #p-list-lanes .rm-states{margin-bottom:var(--space-3)}
 `;

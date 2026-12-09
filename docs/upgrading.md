@@ -591,6 +591,22 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: a central list may keep its items from its projects' jobs and residents (#1346)
+
+A list's declaration may say that its projects' jobs and residents may not move or pin its items
+([central lists](roadmaps.md#central-lists)): the Lists tab's Add and Change forms set it, and `list-add` and `list-edit`
+take `projectEdits`. Such a list is offered to none of them, and a move or a pin that names it is refused
+`no-project-edits`. People, operators' agents and the fleet chat still move and pin its items. **Release the console and
+the worker together.** The job image and the receiver have no change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | No new key. `roadmap-list:<id>:config` may hold `projectEdits: false`, stored only when false, so a list declared before this release keeps its exact text and reads as on. A resident's settled ask, `resident:roadmap:<name>`, may hold the new reason `no-project-edits`. Nothing to move. |
+| Roadmap audit file, console audit log | No new row: a `list-added` or `list-changed` row's `config` holds `projectEdits: false` where it is off. |
+| Job and resident inputs | A list whose switch is off is not in `/job/roadmap-lanes.json`'s `lists` nor in a resident's `/inbox/roadmap.json`, and `PI_ROADMAP_LISTS` is set only where a list is left. A job of a project whose own roadmap is off or in advise mode, and that no other list lets its jobs edit, is offered no roadmap tool, as before central lists. |
+| Mixed versions | **The console and the worker go together.** A console of an earlier release keeps only the declaration fields it knows when it writes one again: its `list-edit`, and the drop it stores when a project left `projects.json`, take the switch off the declaration with no word, so the list's projects' jobs and residents get its tools again. A worker of an earlier release ignores the switch: it keeps offering the list to those jobs and residents, and applies their moves and pins. From this release a console's `list-edit` and the drop it stores keep every declaration field they do not know, so a field a later release adds is not lost that way. The Undo of a `list-delete` declares the list again from the fields this console knows. |
+| Files, job data, run records | Nothing changes, and no version moves. |
+
 ### 5.6.1
 
 #### The fleet chat answers on a card you confirm, and makes the console's writes (#1292)
