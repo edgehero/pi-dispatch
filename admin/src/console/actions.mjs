@@ -2406,8 +2406,8 @@ export const UNDO_SENTENCES = Object.freeze({
   tooBigAfter: "Put the previous list back by hand: the console kept no copy of it.",
   refusedList: "Put the previous list back by hand: the console would refuse it as an Undo (a window it does not take, or more than 256 windows or days); this preview showed it, and the console keeps no copy.",
   refusedListAfter: "Put the previous list back by hand: the console would refuse it as an Undo (a window it does not take, or more than 256 windows or days), and kept no copy of it.",
-  resumeUnread: "Pause the queues that were paused again by hand: the fleet was not read before the resume, so which they were is not known.",
-  resumeShort: "Pause the queues that were paused again by hand: not every queue was read before the resume, so which they were is not fully known.",
+  resumeUnread: "Pause the queues that were paused again, each with its own Pause: the fleet was not read before the resume, so which they were is not known.",
+  resumeShort: "Pause the queues that were paused again, each with its own Pause: not every queue was read before the resume, so which they were is not fully known.",
 });
 
 /** An Undo said in the bar, and in the banner after the write without pointing at the preview that is gone by then. */
@@ -2415,11 +2415,11 @@ const twice = (bar, after) => Object.freeze({ bar, after });
 const DELETED = twice(UNDO_SENTENCES.delete, UNDO_SENTENCES.deleteAfter);
 
 /**
- * A fleet resume's Undo when more queues were paused than one sentence names (`SWITCH_QUEUES_NAMED`): by hand, the bar
+ * A fleet resume's Undo when more queues were paused than one sentence names (`SWITCH_QUEUES_NAMED`): each queue's own Pause, the bar
  * saying the preview names only the first of them and the banner after it that the console kept no list.
  */
 export const resumeManyUndo = (n) => {
-  const lead = `Pause the ${n} queues that were paused again by hand, one at a time: no single write pauses only those`;
+  const lead = `Pause the ${n} queues that were paused again, each with its own Pause: no single write pauses only those`;
   return twice(`${lead}, and this preview names only the first ${SWITCH_QUEUES_NAMED}.`, `${lead}, and the console kept no list of them.`);
 };
 
@@ -2509,7 +2509,7 @@ function resumeBack(out) {
   if (b.paused.length === b.queues) return { undo: "Pause the fleet again", inverse: { action: "fleet-pause", body: {} } };
   if (b.paused.length === 1) return { undo: `Pause queue ${b.paused[0]} again`, inverse: { action: "queue-pause", body: { queue: b.paused[0] } } };
   if (b.paused.length > SWITCH_QUEUES_NAMED) return { undo: resumeManyUndo(b.paused.length), inverse: null };
-  return { undo: `Pause queues ${b.paused.join(", ")} again by hand, one at a time: no single write pauses only those.`, inverse: null };
+  return { undo: `Pause queues ${b.paused.join(", ")} again, each with its own Pause: no single write pauses only those.`, inverse: null };
 }
 
 /**

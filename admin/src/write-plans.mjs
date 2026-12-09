@@ -407,7 +407,7 @@ export function wideningFieldRefusal(params, tool) {
   };
   const selection = selectionPath(params);
   if (selection?.field === "run.auxiliaryModels") return `${tool} cannot set run.auxiliaryModels (sent as ${selection.at}): an auxiliary-model grant is set by hand in the triggers file, never by a tool.`;
-  if (selection !== null) return `${tool} cannot set run.modelSelection (sent as ${selection.at}): a random model pool is set by a person on that trigger's page or by hand in the triggers file, never by a tool.`;
+  if (selection !== null) return `${tool} cannot set run.modelSelection (sent as ${selection.at}): a random model pool is set by a person on that trigger's page, never by a tool.`;
   // File references are operator-authored grants, including when nested in otherwise unknown tool data.
   const fileSeen = new Set();
   const filePath = (value, path = "") => {
@@ -430,7 +430,7 @@ export function wideningFieldRefusal(params, tool) {
     for (const key of Object.keys(source)) {
       const meant = runModelFieldNearMiss(key) ?? mcpFieldNearMiss(key) ?? excludeToolsFieldNearMiss(key) ?? extensionsFieldNearMiss(key) ?? packagesFieldNearMiss(key);
       if (meant === null || !TOOL_PROOF_FIELDS.has(meant)) continue;
-      return `${tool} cannot set ${meant} (sent as ${label}${key}): a trigger's ${TOOL_PROOF_WORDS[meant]} is set by a person on that trigger's page or by hand in the triggers file, never by a tool.`;
+      return `${tool} cannot set ${meant} (sent as ${label}${key}): a trigger's ${TOOL_PROOF_WORDS[meant]} is set by a person on that trigger's page, never by a tool.`;
     }
   }
   return null;

@@ -509,7 +509,7 @@ test("with Valkey down, the real reader's page says what is unread: the file was
   // A page that could not read the deployment offers no change (issue #988): it drew the form the file gave, and
   // could not show what the change would meet.
   assert.ok(!panelOf(page, "p-trigger-gets").includes('name="pageDigest"') && !/<form\b/.test(panelOf(page, "p-trigger-gets")), "no form over a deployment that was not read");
-  assert.equal(textOf(page).split("Valkey could not be read, so this page offers no change. The triggers file can still be changed by hand. Reload to try again.").length - 1, 2, "said by the card and in place of Edit");
+  assert.equal(textOf(page).split("Valkey could not be read, so this page offers no change. What a change to the triggers file would meet is not known: the hosts that read it, what runs and what waits. Reload to try again.").length - 1, 2, "said by the card and in place of Edit");
   assert.ok(textOf(panelOf(page, "p-trigger-change")).includes(W.othersUnread));
   assert.ok(textOf(panelOf(page, "p-trigger-runs")).includes(W.historyUnread), "and the history is unread, not empty");
   assert.ok(!textOf(panelOf(page, "p-trigger-runs")).includes("No runs were found"));
@@ -618,7 +618,7 @@ test("an agent's page has the rows no card draws for it, each as its read holds 
   // A schedule's rule holds whatever its forge, so it is still said.
   const schedule = await fileShownTo("agent", { on: { type: "cron", pattern: "0 9 * * *" }, run: { kind: "local", folder: "/srv/web", flow: "fix", task: "Run it." } });
   assert.ok(schedule.text.includes("Who may fire it This deployment's scheduler starts it"), "the facts");
-  assert.ok(schedule.text.includes("deployment's scheduler starts it on its schedule; an operator may fire it by hand. Each forge delivery"), "the trust model");
+  assert.ok(schedule.text.includes("deployment's scheduler starts it on its schedule; an operator may start it now with Fire now on its page. Each forge delivery"), "the trust model");
   assert.ok(schedule.text.includes("The schedule's owning host runs a cron trigger's local folder"));
   const pull = await fileShownTo("agent", { on: { type: "pull_request", action: ["opened"] }, run: { kind: "github", flow: "fix" } });
   assert.ok(pull.text.includes('Phrase or schedule ["opened"]') || pull.page.includes("&quot;opened&quot;"));

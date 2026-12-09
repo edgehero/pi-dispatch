@@ -350,7 +350,7 @@ export const hostSandboxes = card("Sandboxes left on the host", (h, v) => {
       : `Retention window: ${h.sandboxRetentionHours ?? "not published"} hours (24 by default).`
   } Each workspace holds the run's clone, prompt.md and event.json (issue text). Open shells are listed on the operator’s Sandboxes tab from the terminal’s live registration. </p> ${
     v.role === "operator"
-      ? html`${ui.cmd(["pi-dispatch", "sandbox", "--list"], { host: h.name })}<a class="link" href="/runs/sandboxes">Open Sandboxes</a>${sandboxHostEditor(v, h.name)}`
+      ? html`<a class="link" href="/runs/sandboxes">Open Sandboxes</a>${ui.fallback([["pi-dispatch", "sandbox", "--list"]], { host: h.name })}${sandboxHostEditor(v, h.name)}`
       : null
   }`;
 });

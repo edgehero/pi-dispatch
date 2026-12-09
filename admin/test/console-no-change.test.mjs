@@ -4,7 +4,8 @@
 //
 // The rule is about what the page can show. A page whose snapshot failed (`readFailed` with no snapshot) cannot show
 // what a change would meet, the hosts that read the file, what runs and what waits, so it draws no form: it says so,
-// in the words of the cause, and that the file can still be changed by hand. A page that read the snapshot offers
+// in the words of the cause, and what a change would meet that is not known (issue #1293: it said the file "can still be
+// changed by hand", which sent a person to the file). A page that read the snapshot offers
 // every form it has, whatever else went unread: the run history alone failing takes nothing away. The rule is the
 // page's alone (the routes answer as before), and the kill switch is not under it.
 import assert from "node:assert/strict";
@@ -277,16 +278,16 @@ test("the two pages the rule had missed: Parked's standing answer form, which st
   assert.deepEqual(SPLIT_FORMS.filter((form) => formsOf(read).includes(form)).length >= 2 && !wordsOf(read).includes("offers no change"), true, "a split that was read: its forms");
   const unread = await drawSpend("insights-budget-split", { payload: allocationUnread() });
   assert.deepEqual(SPLIT_FORMS.filter((form) => formsOf(unread).includes(form)), [], "no form under a split that could not be read");
-  assert.ok(wordsOf(unread).includes("The budget split could not be read") && wordsOf(unread).includes("Valkey could not be read, so this page offers no change. The envelope file can still be changed by hand. Reload to try again."));
+  assert.ok(wordsOf(unread).includes("The budget split could not be read") && wordsOf(unread).includes("Valkey could not be read, so this page offers no change. What a change to the envelope file would meet is not known: the hosts that read it, what runs and what waits. Reload to try again."));
   const viewer = await drawSpend("insights-budget-split", { role: "viewer", payload: allocationUnread() });
   assert.ok(!wordsOf(viewer).includes("offers no change") && SPLIT_FORMS.every((form) => !formsOf(viewer).includes(form)));
 });
 
 test("the sentence is true of its cause: a Valkey that did not answer, one that answered with an error, and a page whose deadline cut the read", async () => {
   assert.deepEqual(DEPLOYMENT_UNREAD_WORDS, { silent: "Valkey could not be read", error: "Valkey answered this page's read with an error", late: "This page could not read the deployment in time", fault: "This console failed while it read the deployment" });
-  const says = (why, file = "triggers file") => `${DEPLOYMENT_UNREAD_WORDS[why]}, so ${why === "late" ? "it" : "this page"} offers no change. The ${file} can still be changed by hand. Reload to try again.`;
+  const says = (why, file = "triggers file") => `${DEPLOYMENT_UNREAD_WORDS[why]}, so ${why === "late" ? "it" : "this page"} offers no change. What a change to the ${file} would meet is not known: the hosts that read it, what runs and what waits. Reload to try again.`;
   // Issue #1073: an error names its code and its class, and a code whose cause waiting does not end asks for no reload.
-  const saysCode = (code, file = "triggers file") => `Valkey answered this page's read with ${code}, so this page offers no change. ${code} is a key of another type: the key holds another kind of value. Waiting does not change that: an operator has to remove or repair that key first. The ${file} can still be changed by hand.`;
+  const saysCode = (code, file = "triggers file") => `Valkey answered this page's read with ${code}, so this page offers no change. ${code} is a key of another type: the key holds another kind of value. Waiting does not change that: an operator has to remove or repair that key first. What a change to the ${file} would meet is not known: the hosts that read it, what runs and what waits.`;
   // Nothing answered.
   const silent = await drawn("trigger", "index=0", on(DOWN()), "operator");
   assert.deepEqual([deploymentUnreadWhy({ data: silent.data }), silent.words.split(says("silent")).length - 1], ["silent", 2]);

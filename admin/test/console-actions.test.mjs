@@ -501,8 +501,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     tooBigAfter: "Put the previous list back by hand: the console kept no copy of it.",
     refusedList: "Put the previous list back by hand: the console would refuse it as an Undo (a window it does not take, or more than 256 windows or days); this preview showed it, and the console keeps no copy.",
     refusedListAfter: "Put the previous list back by hand: the console would refuse it as an Undo (a window it does not take, or more than 256 windows or days), and kept no copy of it.",
-    resumeUnread: "Pause the queues that were paused again by hand: the fleet was not read before the resume, so which they were is not known.",
-    resumeShort: "Pause the queues that were paused again by hand: not every queue was read before the resume, so which they were is not fully known.",
+    resumeUnread: "Pause the queues that were paused again, each with its own Pause: the fleet was not read before the resume, so which they were is not known.",
+    resumeShort: "Pause the queues that were paused again, each with its own Pause: not every queue was read before the resume, so which they were is not fully known.",
   });
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.ok(!/^Cannot be undone/.test(v), `${k}: the bar says "No undo:" before it`);
   const U = UNDO_SENTENCES;
@@ -629,7 +629,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     // A resume's way back is exactly what was paused before it: the whole fleet, one queue, or a set no write carries.
     ["fleet-resume", { payload: {}, pausedBefore: { queues: 3, paused: ["pi-jobs", "pi-jobs@alpha", "pi-jobs@beta"] } }, twice("Pause the fleet again"), { action: "fleet-pause", body: {} }, "Resume", "Resumed the fleet"],
     ["fleet-resume", { payload: {}, pausedBefore: { queues: 3, paused: ["pi-jobs@beta"] } }, twice("Pause queue pi-jobs@beta again"), { action: "queue-pause", body: { queue: "pi-jobs@beta" } }, "Resume", "Resumed the fleet"],
-    ["fleet-resume", { payload: {}, pausedBefore: { queues: 7, paused: ["pi-jobs@alpha", "pi-jobs@beta"] } }, twice("Pause queues pi-jobs@alpha, pi-jobs@beta again by hand, one at a time: no single write pauses only those."), null, "Resume", "Resumed the fleet"],
+    ["fleet-resume", { payload: {}, pausedBefore: { queues: 7, paused: ["pi-jobs@alpha", "pi-jobs@beta"] } }, twice("Pause queues pi-jobs@alpha, pi-jobs@beta again, each with its own Pause: no single write pauses only those."), null, "Resume", "Resumed the fleet"],
     ["fleet-resume", { payload: {}, pausedBefore: { queues: 3, paused: [] } }, twice("No queue of the fleet was paused, so there is nothing to pause again."), null, "Resume", "Resumed the fleet"],
     ["fleet-resume", { payload: {}, pausedBefore: null }, twice(U.resumeUnread), null, "Resume", "Resumed the fleet"],
     ["fleet-resume", { payload: {} }, twice(U.resumeUnread), null, "Resume", "Resumed the fleet"],
@@ -638,8 +638,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["fleet-resume", { payload: {}, pausedBefore: { queues: 3, paused: ["pi-jobs", "pi-jobs@alpha", "pi-jobs@beta"], short: true } }, twice(U.resumeShort), null, "Resume", "Resumed the fleet"],
     ["fleet-resume", { payload: {}, pausedBefore: { queues: 3, paused: ["pi-jobs@beta"], short: true } }, twice(U.resumeShort), null, "Resume", "Resumed the fleet"],
     // Past SWITCH_QUEUES_NAMED paused queues no sentence names them all: by hand, and the banner says no list was kept.
-    ["fleet-resume", { payload: {}, pausedBefore: { queues: 40, paused: Array.from({ length: 21 }, (_, i) => `pi-jobs@h${i}`) } }, ["Pause the 21 queues that were paused again by hand, one at a time: no single write pauses only those, and this preview names only the first 20.", "Pause the 21 queues that were paused again by hand, one at a time: no single write pauses only those, and the console kept no list of them."], null, "Resume", "Resumed the fleet"],
-    ["fleet-resume", { payload: {}, pausedBefore: { queues: 40, paused: Array.from({ length: 20 }, (_, i) => `pi-jobs@h${i}`) } }, twice(`Pause queues ${Array.from({ length: 20 }, (_, i) => `pi-jobs@h${i}`).join(", ")} again by hand, one at a time: no single write pauses only those.`), null, "Resume", "Resumed the fleet"],
+    ["fleet-resume", { payload: {}, pausedBefore: { queues: 40, paused: Array.from({ length: 21 }, (_, i) => `pi-jobs@h${i}`) } }, ["Pause the 21 queues that were paused again, each with its own Pause: no single write pauses only those, and this preview names only the first 20.", "Pause the 21 queues that were paused again, each with its own Pause: no single write pauses only those, and the console kept no list of them."], null, "Resume", "Resumed the fleet"],
+    ["fleet-resume", { payload: {}, pausedBefore: { queues: 40, paused: Array.from({ length: 20 }, (_, i) => `pi-jobs@h${i}`) } }, twice(`Pause queues ${Array.from({ length: 20 }, (_, i) => `pi-jobs@h${i}`).join(", ")} again, each with its own Pause: no single write pauses only those.`), null, "Resume", "Resumed the fleet"],
     ["queue-pause", { payload: { queue: "pi-jobs" } }, twice("Resume queue pi-jobs"), { action: "queue-resume", body: { queue: "pi-jobs" } }, "Pause queue pi-jobs", "Paused queue pi-jobs"],
     ["queue-resume", { payload: { queue: "pi-jobs" } }, twice("Pause queue pi-jobs again"), { action: "queue-pause", body: { queue: "pi-jobs" } }, "Resume", "Resumed queue pi-jobs"],
     ["resident-pause", { payload: { name: "triage" } }, twice("Resume triage, with Confirm"), { action: "resident-resume", body: { name: "triage" } }, "Pause triage", "Paused resident triage"],
@@ -2763,8 +2763,8 @@ test("a fleet resume's Undo pauses again exactly what was paused before it, neve
   // Two of seven: no one write carries the set, so there is no inverse, and the sentence names them.
   pausedNow = new Set(["pi-jobs@alpha", "pi-jobs@gamma"]);
   const two = await c.both("fleet-resume", {});
-  assert.match(two.preview.html, /No undo: Pause queues pi-jobs@alpha, pi-jobs@gamma again by hand, one at a time: no single write pauses only those\./);
-  assert.deepEqual([two.confirm.json().change.inverse, two.confirm.json().change.undo], [null, "Pause queues pi-jobs@alpha, pi-jobs@gamma again by hand, one at a time: no single write pauses only those."]);
+  assert.match(two.preview.html, /No undo: Pause queues pi-jobs@alpha, pi-jobs@gamma again, each with its own Pause: no single write pauses only those\./);
+  assert.deepEqual([two.confirm.json().change.inverse, two.confirm.json().change.undo], [null, "Pause queues pi-jobs@alpha, pi-jobs@gamma again, each with its own Pause: no single write pauses only those."]);
   // The whole fleet: the fleet's pause, as before.
   pausedNow = new Set(names);
   const all = await c.both("fleet-resume", {});
@@ -2815,7 +2815,7 @@ test("a fleet or queue switch previews over the queues the switch flips: a stopp
   const two = await c.both("fleet-resume", {});
   assert.equal(two.preview.count, 2, "zeta's jobs are counted: the resume lets them start");
   assert.match(two.preview.html, /2 jobs wait to start in the paused queues \(pi-jobs@beta, pi-jobs@zeta\)/, "the preview names what it resumes");
-  assert.deepEqual([two.confirm.json().change.inverse, two.confirm.json().change.undo], [null, "Pause queues pi-jobs@beta, pi-jobs@zeta again by hand, one at a time: no single write pauses only those."]);
+  assert.deepEqual([two.confirm.json().change.inverse, two.confirm.json().change.undo], [null, "Pause queues pi-jobs@beta, pi-jobs@zeta again, each with its own Pause: no single write pauses only those."]);
   // Zeta alone: its queue's pause is the Undo, and that queue's own preview takes it (the write does: the reader's pauseQueue).
   pausedNow = new Set(["pi-jobs@zeta"]);
   const one = await c.both("fleet-resume", {});
@@ -3133,8 +3133,8 @@ test("a switch preview names at most SWITCH_QUEUES_NAMED queues, then how many m
   assert.equal(line, `2000 jobs wait to start in the paused queues (${first}, and 1980 more): each reserves up to its own per-job dollar cap, and one job slot, when a worker picks it up, so no single reserve figure applies`);
   assert.ok(!line.includes("planted-0020"), "the 21st is not named");
   assert.ok(JSON.stringify(p.preview).length < 20_000, `${JSON.stringify(p.preview).length} characters`);
-  assert.deepEqual([p.confirm.json().change.inverse, p.confirm.json().change.undo], [null, "Pause the 2000 queues that were paused again by hand, one at a time: no single write pauses only those, and the console kept no list of them."]);
-  assert.equal(p.preview.undo, "Pause the 2000 queues that were paused again by hand, one at a time: no single write pauses only those, and this preview names only the first 20.");
+  assert.deepEqual([p.confirm.json().change.inverse, p.confirm.json().change.undo], [null, "Pause the 2000 queues that were paused again, each with its own Pause: no single write pauses only those, and the console kept no list of them."]);
+  assert.equal(p.preview.undo, "Pause the 2000 queues that were paused again, each with its own Pause: no single write pauses only those, and this preview names only the first 20.");
   assert.deepEqual(resumeManyUndo(2000), { bar: p.preview.undo, after: p.confirm.json().change.undo }, "the two sentences are resumeManyUndo's");
   // A queue's refusal names at most as many of them.
   const q = await c.act("queue-resume", { queue: "pi-jobs@ghost" });
@@ -3144,7 +3144,7 @@ test("a switch preview names at most SWITCH_QUEUES_NAMED queues, then how many m
   const small = await start({ paths, a: { fleet: { ...fleet, snapshot: async () => ({ queueCounts: twenty.map((queue, i) => ({ queue, paused: i >= 3, counts: { waiting: 0 } })) }) }, killSwitchPlanFn: () => ({ urls: ["redis://h/0"], disagreement: null }) } });
   const s = await small.both("fleet-resume", {});
   assert.ok(s.preview.summary.some((l) => l.includes(`(${twenty.slice(3).join(", ")}):`)), JSON.stringify(s.preview.summary));
-  assert.equal(s.confirm.json().change.undo, `Pause queues ${twenty.slice(3).join(", ")} again by hand, one at a time: no single write pauses only those.`);
+  assert.equal(s.confirm.json().change.undo, `Pause queues ${twenty.slice(3).join(", ")} again, each with its own Pause: no single write pauses only those.`);
 });
 
 test("retry-all-failed leaves out a job whose work a later run has done since, says how many, and acts on the rest (issue #897)", async () => {
@@ -4030,7 +4030,7 @@ test("the controls: drawn for an operator, never for a viewer or on a read-only 
 
 test("the run's Actions say a cron run is fired again from its trigger for a scheduler's run only, never a hand-fired one", () => {
   const context = (jobId) => ({ data: { run: { record: { jobId, startedAt: null } } }, role: "operator", readOnly: false, env: {}, now: 0, query: {} });
-  const says = (jobId) => /A cron run is fired again by hand from its trigger/.test(String(runActionsPanel(context(jobId))));
+  const says = (jobId) => /A cron run is fired again with Fire now on its trigger's page/.test(String(runActionsPanel(context(jobId))));
   assert.equal(says("repeat:nightly:1760500000000"), true);
   for (const jobId of ["manual:nightly:1760500000000", "manual:nightly:1760500000001", "gh-1"]) assert.equal(says(jobId), false, jobId);
 });
@@ -4185,7 +4185,7 @@ test("fleet-resume on Valkey, through the real fleet reader: a paused queue whos
     assert.match(both.preview.html, /2 jobs wait to start in the paused queues \(pi-jobs@beta, pi-jobs@zeta\)/);
     assert.equal(both.confirm.status, 200, both.confirm.text);
     assert.deepEqual([await beta.isPaused(), await zeta.isPaused()], [false, false], "the resume reached zeta");
-    assert.deepEqual([both.confirm.json().change.inverse, both.confirm.json().change.undo], [null, "Pause queues pi-jobs@beta, pi-jobs@zeta again by hand, one at a time: no single write pauses only those."]);
+    assert.deepEqual([both.confirm.json().change.inverse, both.confirm.json().change.undo], [null, "Pause queues pi-jobs@beta, pi-jobs@zeta again, each with its own Pause: no single write pauses only those."]);
     await zeta.pause();
     const one = await c.both("fleet-resume", {});
     const change = one.confirm.json().change;

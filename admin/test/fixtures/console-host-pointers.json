@@ -780,30 +780,6 @@
     },
     {
       "kind": "dotenv",
-      "snippet": "An executable at an absolute path, declared in PI_SECRET_PROFILES or PI_SECRET_BUNDLES in the .env, or secretProfiles or secretBundles in the settings overlay.",
-      "until": "PR 5 secrets",
-      "reason": "Where a resolver is declared (the .env or the settings overlay); worded again when the .env's declarations are edited in the browser.",
-      "pages": [
-        "panels/secrets-ambiguous-bundle",
-        "panels/secrets-ambiguous-profile",
-        "panels/secrets-empty",
-        "panels/secrets-empty-roots",
-        "panels/secrets-malformed-bundle",
-        "panels/secrets-malformed-profile",
-        "panels/secrets-missing-bundle",
-        "panels/secrets-missing-profile",
-        "panels/secrets-no-snapshot",
-        "panels/secrets-outside-bundle",
-        "panels/secrets-outside-profile",
-        "panels/secrets-overlay-unread",
-        "panels/secrets-populated",
-        "panels/secrets-readonly",
-        "panels/secrets-unserved",
-        "secrets"
-      ]
-    },
-    {
-      "kind": "dotenv",
       "snippet": "Correct PI_SECRET_BUNDLES in the deployment's .env and restart the worker.",
       "until": "PR 5 secrets",
       "reason": "A malformed declaration is corrected with the host's settings form, and the restart its worker applies.",
@@ -818,15 +794,6 @@
       "reason": "A malformed declaration is corrected with the host's settings form, and the restart its worker applies.",
       "pages": [
         "panels/secrets-malformed-profile"
-      ]
-    },
-    {
-      "kind": "dotenv",
-      "snippet": "Declare its resolver in the .env or settings overlay.",
-      "until": "PR 5 secrets",
-      "reason": "Where a resolver is declared (the .env or the settings overlay); worded again when the .env's declarations are edited in the browser.",
-      "pages": [
-        "panels/secrets-missing-profile"
       ]
     },
     {
@@ -875,24 +842,6 @@
         "panels/secrets-populated",
         "panels/secrets-readonly",
         "panels/secrets-unserved"
-      ]
-    },
-    {
-      "kind": "by-hand",
-      "snippet": "...eer-wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww-node-11 again by hand, one at a time: no single write pauses only those.",
-      "until": "PR 6 host ops",
-      "reason": "An Undo that asks a person to pause each queue again; worded with each queue's own Pause, which Fleet and the overview draw.",
-      "pages": [
-        "panels/confirm-preview-long-names"
-      ]
-    },
-    {
-      "kind": "by-hand",
-      "snippet": "No undo: Pause the queues that were paused again by hand: not every queue was read before the resume, so which they were is not fully known.",
-      "until": "PR 6 host ops",
-      "reason": "An Undo that asks a person to pause each queue again; worded with each queue's own Pause, which Fleet and the overview draw.",
-      "pages": [
-        "panels/confirm-preview-resume-incomplete"
       ]
     },
     {
@@ -1161,78 +1110,12 @@
     },
     {
       "kind": "command",
-      "snippet": "pi-dispatch sandbox --list",
-      "until": "PR 6 host ops",
-      "reason": "The Sandboxes page, linked beside it, lists them; the command folds below that link.",
-      "pages": [
-        "host",
-        "panels/host-budget-off",
-        "panels/host-budget-unknown",
-        "panels/host-budget-unseeded",
-        "panels/host-capacity-missing",
-        "panels/host-capacity-truncated",
-        "panels/host-consumer-failed",
-        "panels/host-doctor-manual",
-        "panels/host-doctor-missing",
-        "panels/host-doctor-more",
-        "panels/host-doctor-passing",
-        "panels/host-doctor-stale",
-        "panels/host-doctor-unreadable",
-        "panels/host-fleet-chat",
-        "panels/host-fresh",
-        "panels/host-orphan-digest",
-        "panels/host-orphan-legacy",
-        "panels/host-orphan-local",
-        "panels/host-orphan-no-venue",
-        "panels/host-orphan-openshell",
-        "panels/host-orphan-openshell-bind",
-        "panels/host-orphan-podman",
-        "panels/host-queue-errored",
-        "panels/host-reserve-budget-unknown",
-        "panels/host-reserve-differs",
-        "panels/host-reserve-held",
-        "panels/host-reserve-no-parent",
-        "panels/host-reserve-unmanaged",
-        "panels/host-reserve-unreadable",
-        "panels/host-reserve-unset",
-        "panels/host-residents",
-        "panels/host-retention-off",
-        "panels/host-sandboxes-more",
-        "panels/host-sandboxes-unreadable",
-        "panels/host-stale"
-      ]
-    },
-    {
-      "kind": "command",
       "snippet": "pi-dispatch sandbox --new <arg> --ref <arg> --as <arg>",
       "until": "PR 6 host ops",
       "reason": "Where Prepare is not offered (a read-only console), the command is the way; decided with the round's other commands (table C). Under Prepare it is folded.",
       "pages": [
-        "panels/sandbox-loaded-flow-found",
-        "panels/sandbox-loaded-flow-stale",
-        "panels/sandbox-loaded-flow-unknown",
-        "panels/sandbox-loaded-fresh",
-        "panels/sandbox-loaded-long-names",
-        "panels/sandbox-loaded-mcp-lacks",
-        "panels/sandbox-loaded-run",
-        "panels/sandbox-loaded-unknown",
-        "panels/sandboxes-browser-enabled",
         "panels/sandboxes-browser-readonly",
-        "panels/sandboxes-browser-unavailable",
-        "panels/sandboxes-cleanup-notices",
-        "panels/sandboxes-long-names",
-        "panels/sandboxes-notices-full",
-        "panels/sandboxes-notices-unparsed",
-        "panels/sandboxes-past-window",
-        "panels/sandboxes-populated",
-        "panels/sandboxes-readonly",
-        "panels/sandboxes-request-failed",
-        "panels/sandboxes-request-pending",
-        "panels/sandboxes-request-preparing",
-        "panels/sandboxes-request-ready",
-        "panels/sandboxes-request-refused",
-        "panels/sandboxes-request-unknown",
-        "panels/sandboxes-stale"
+        "panels/sandboxes-readonly"
       ]
     },
     {
@@ -1518,87 +1401,12 @@
     },
     {
       "kind": "by-hand",
-      "snippet": "...ger's per-job dollar cap is set by a person on that trigger's page or by hand in the triggers file, never by a tool.",
-      "until": "PR 7 triggers file",
-      "reason": "A field of the triggers file with no form yet: edited on its own page by a person, after a preview, a Confirm and an audit row (issue #1293, table B).",
-      "pages": [
-        "panels/trigger-add-no-snapshot",
-        "panels/trigger-editor-github-restart",
-        "panels/trigger-editor-no-webhook",
-        "panels/trigger-editor-refusals",
-        "trigger-add"
-      ]
-    },
-    {
-      "kind": "by-hand",
-      "snippet": "A cron run is fired again by hand from its trigger as the triggers file says now.",
-      "until": "PR 7 triggers file",
-      "reason": "A field of the triggers file with no form yet: edited on its own page by a person, after a preview, a Confirm and an audit row (issue #1293, table B).",
-      "pages": [
-        "panels/run-long-cron",
-        "panels/run-merge-gate-merged",
-        "panels/run-merge-gate-would"
-      ]
-    },
-    {
-      "kind": "by-hand",
       "snippet": "A resident is written by hand in its residents block (docs/residents.md); the console shows it and never writes it.",
       "until": "PR 7 triggers file",
       "reason": "A resident's entry edited on its page by a person, its pages switched on there (table B).",
       "pages": [
         "panels/residents-none",
         "panels/residents-only-chat"
-      ]
-    },
-    {
-      "kind": "by-hand",
-      "snippet": "By hand",
-      "until": "PR 7 triggers file",
-      "reason": "A field of the triggers file with no form yet: edited on its own page by a person, after a preview, a Confirm and an audit row (issue #1293, table B).",
-      "pages": [
-        "panels/trigger-approval-refused",
-        "panels/trigger-cron",
-        "panels/trigger-gets",
-        "panels/trigger-gets-approval-preview",
-        "panels/trigger-gets-changed",
-        "panels/trigger-gets-extension-tool-off",
-        "panels/trigger-gets-extension-tool-off-preview",
-        "panels/trigger-gets-file-refused",
-        "panels/trigger-gets-flow-absent",
-        "panels/trigger-gets-flow-stale",
-        "panels/trigger-gets-host-holds",
-        "panels/trigger-gets-host-lacks",
-        "panels/trigger-gets-long-names",
-        "panels/trigger-gets-no-flow",
-        "panels/trigger-gets-no-run",
-        "panels/trigger-gets-one-extension-off",
-        "panels/trigger-gets-one-extension-off-preview",
-        "panels/trigger-gets-pool-preview",
-        "panels/trigger-gets-preview",
-        "panels/trigger-gets-question-preview",
-        "panels/trigger-gets-random",
-        "panels/trigger-gets-random-weighted",
-        "panels/trigger-gets-read-only",
-        "panels/trigger-gets-refused-cost",
-        "panels/trigger-gets-refused-stale",
-        "panels/trigger-gets-unknown-host",
-        "panels/trigger-gets-watch",
-        "panels/trigger-local-event",
-        "panels/trigger-may-merge",
-        "panels/trigger-merge-grant",
-        "panels/trigger-merge-grant-stopped",
-        "panels/trigger-merge-grant-unread",
-        "panels/trigger-merge-refused",
-        "panels/trigger-no-snapshot",
-        "panels/trigger-pool-refused",
-        "panels/trigger-private-endpoints",
-        "panels/trigger-question-refused",
-        "panels/trigger-readonly",
-        "panels/trigger-refused",
-        "panels/trigger-schedule-short",
-        "panels/trigger-spent",
-        "panels/trigger-waiting-short",
-        "trigger"
       ]
     },
     {
@@ -1679,57 +1487,6 @@
       "reason": "A person-only form for the answer rule, still never a tool (table B).",
       "pages": [
         "panels/answerer-rules"
-      ]
-    },
-    {
-      "kind": "by-hand",
-      "snippet": "The projects file can still be changed by hand.",
-      "until": "PR 7 triggers file",
-      "reason": "A field of the triggers file with no form yet: edited on its own page by a person, after a preview, a Confirm and an audit row (issue #1293, table B).",
-      "pages": [
-        "panels/project-no-snapshot"
-      ]
-    },
-    {
-      "kind": "by-hand",
-      "snippet": "The triggers file can still be changed by hand.",
-      "until": "PR 7 triggers file",
-      "reason": "A field of the triggers file with no form yet: edited on its own page by a person, after a preview, a Confirm and an audit row (issue #1293, table B).",
-      "pages": [
-        "panels/parked-no-snapshot",
-        "panels/trigger-add-no-snapshot",
-        "panels/trigger-no-snapshot",
-        "panels/triggers-no-snapshot"
-      ]
-    },
-    {
-      "kind": "by-hand",
-      "snippet": "This deployment's scheduler starts it on its schedule; an operator may fire it by hand.",
-      "until": "PR 7 triggers file",
-      "reason": "A field of the triggers file with no form yet: edited on its own page by a person, after a preview, a Confirm and an audit row (issue #1293, table B).",
-      "pages": [
-        "panels/trigger-cron",
-        "panels/trigger-gets-flow-absent",
-        "panels/trigger-gets-flow-stale",
-        "panels/trigger-merge-grant",
-        "panels/trigger-merge-grant-stopped",
-        "panels/trigger-merge-grant-unread",
-        "panels/trigger-no-snapshot",
-        "panels/trigger-readonly",
-        "panels/trigger-schedule-short"
-      ]
-    },
-    {
-      "kind": "triggers-file",
-      "snippet": "...r-job dollar cap is set by a person on that trigger's page or by hand in the triggers file, never by a tool.",
-      "until": "PR 7 triggers file",
-      "reason": "A field of the triggers file with no form yet: edited on its own page by a person, after a preview, a Confirm and an audit row (issue #1293, table B).",
-      "pages": [
-        "panels/trigger-add-no-snapshot",
-        "panels/trigger-editor-github-restart",
-        "panels/trigger-editor-no-webhook",
-        "panels/trigger-editor-refusals",
-        "trigger-add"
       ]
     },
     {
