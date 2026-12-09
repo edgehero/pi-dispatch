@@ -1,0 +1,622 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { after, test } from "node:test";
+import { CHAT_RECORD_MAX_BYTES, CHAT_MESSAGE_MAX_BYTES } from "../../image/runner/src/fleet-chat.mjs";
+import { REQUEST_TIMEOUT_MS, RESPONSE_MAX_BYTES } from "@edgehero/pi-dispatch/console-client";
+import { CHAT_IN_KEY, CHAT_OUT_PREFIX, CHAT_TURN_PREFIX } from "@edgehero/pi-dispatch/fleet-chat-relay";
+import { loadPageData, renderPage, PAGES, pageOfPath, parsePageQuery } from "../src/console/pages.mjs";
+import { createFleetReader, readParkedRuns } from "../src/read-model.mjs";
+import { keyedRedis } from "./helpers/fleet-reader-fakes.mjs";
+import { ageText } from "../src/console/panels/common.mjs";
+import { CHAT_OUTSIDE_NOTE, CHAT_TOOLS, FLEET_CHAT_INSTRUCTIONS, holdsOutsideText, makeChatService } from "../src/chat-service.mjs";
+import { sharedProjectReads } from "../src/project-view.mjs";
+import {
+  CHAT_DEADLINE_UNREAD, CHAT_READ_DEADLINE_MS, readDeadline,
+  CHAT_AUTOMATION_SECTIONS, CHAT_OPERATORS_ONLY, CHAT_PAGE_TEXT_MAX, CHAT_READ_CUT, CHAT_READ_MAX_BYTES, automationForChat, blockRefOf, chatRoleOf, finishAnswer,
+  fitAnswer, fleetForChat, holdsUpOf, pageForChat, pageTextOf, parkedForChat, projectsForChat, roadmapsForChat, spendForChat,
+} from "../src/chat-reads.mjs";
+
+// Issue #1292, part 2: the fleet chat reads every section of the console, each through the section's own page read for
+// the asking person's role (`loadPageData`), so an operator's answer holds what the operator's page holds, a viewer's what
+// the viewer's page holds, and an agent's session the agent's copy; no key in any answer; outside text marked; every
+// answer within its bound. The pages' real reads and renderers over fake readers, at a fixed instant.
+
+const NOW = Date.UTC(2026, 11, 9, 12, 0, 0);
+const H = 3_600_000;
+const QA = "a".repeat(64);
+const QB = "b".repeat(64);
+const QC = "c".repeat(64);
+// Token-like values planted where a person or a run could put one: none may reach any answer.
+const TOKENS = {
+  trigger: `ghp_${"t".repeat(36)}`,
+  held: `ghp_${"h".repeat(36)}`,
+  project: `ghp_${"p".repeat(36)}`,
+  resident: `ghp_${"r".repeat(36)}`,
+  audit: `ghp_${"u".repeat(36)}`,
+  list: `ghp_${"l".repeat(36)}`,
+  words: `sk-ant-${"w".repeat(30)}`,
+};
+
+function snapshot({ parked = null } = {}) {
+  return {
+    readAt: NOW,
+    projects: { projects: [{ id: "web", name: "Web app", members: ["github:acme/web"], roadmap: { mode: "keep" } }, { id: "api", name: `API ${TOKENS.project}`, members: ["github:acme/api", "/srv/api-docs"] }] },
+    parked: parked ?? [
+      { target: "acme/web#12", kind: "github", jobId: "gh-q1", project: "web", parkedAt: NOW - 3 * H, ageMs: 3 * H, answered: false, chainCount: 0, question: { id: QA, state: "open", mode: "resume", options: "text", cue: "input", cueWords: "Awaiting input", askCount: 1 }, request: { priority: "blocking", blocks: 2, choices: 0, details: 0, links: 0 }, pendingScan: { jobId: null } },
+      { target: "acme/api#5", kind: "github", jobId: "gh-a1", project: "api", parkedAt: NOW - 5 * H, ageMs: 5 * H, answered: false, chainCount: 0, reason: "awaiting-approval", approval: { requestId: QB, action: "deploy" }, request: { priority: "high", blocks: 1, choices: 1, details: 0, links: 0 }, pendingScan: { jobId: null } },
+      { target: null, kind: null, jobId: null, resident: "triage", project: null, parkedAt: NOW - 6 * H, ageMs: 6 * H, answered: false, chainCount: null, question: { id: QC, state: "open", mode: "page", options: "choice", choiceKeys: ["yes", "no"], askCount: 1, generation: 1, cueWords: "Awaiting input" } },
+    ],
+    triggers: { triggers: [{ index: 0, type: "cron", id: "nightly", cron: "0 3 * * *", flow: "triage", task: `use ${TOKENS.trigger}` }, { index: 1, type: "label", forge: "github", flow: "fix", mergeGrant: { mode: "shadow" } }] },
+    schedulerStalls: { nightly: 2 },
+    schedulerStallMax: 3,
+    schedulers: [{ key: "nightly", next: NOW + H }],
+    held: { rows: [{ jobId: "gh-h1", target: "acme/web#7", label: `waits for ${TOKENS.held}`, waitedMs: 60_000, checks: 3 }], more: 0, truncated: false },
+    queue: { pausedState: false, counts: { waiting: 1 }, workers: 2 },
+    queueCounts: [{ queue: "pi-jobs", paused: false, counts: { waiting: 1, delayed: 0 } }],
+    queueErrors: {},
+    hostBudgets: [{ name: "mini1", version: "5.6.0", concurrency: "2" }],
+    hostsReadAt: NOW,
+    doctor: { hosts: [{ name: "mini1", at: NOW, counts: { ok: 3, warn: 1, fail: 1 }, checks: [{ id: "valkey.reach", level: "fail", label: "x" }, { id: "disk.free", level: "warn" }, { id: "fine", level: "ok" }] }] },
+    residents: { state: "read", rows: [{ name: "triage", entry: { purpose: "Triage", env: { TOKEN: TOKENS.resident } }, status: null }] },
+    waiting: { rows: [{ jobId: "gh-w1", queue: "pi-jobs", project: "web", state: "waiting" }], truncated: false },
+  };
+}
+
+const roadmapRead = (project) => ({
+  current: { id: "0123456789abcdef", at: "2026-12-09T10:00:00Z", roadmap: { version: 1, project, lanes: { now: ["github:acme/web#12"], next: ["github:acme/web#20", "github:acme/web#40"], later: ["github:acme/web#30"], notPlanned: [] }, why: {}, forecast: {}, dependsOn: { "github:acme/web#40": ["github:acme/web#12"] } } },
+  proposal: { basis: "0123456789abcdef", at: "2026-12-09T09:00:00Z", roadmap: null, changes: [], requests: [{ kind: "into-now", ref: "github:acme/web#20", from: "next", to: "now" }] },
+  pins: { "github:acme/web#12": "now" },
+  last: null,
+  log: [],
+  facts: { at: "2026-12-09T10:00:00Z", cut: false, repos: [], items: [{ ref: "github:acme/web#20", member: "github:acme/web", kind: "issue", blockedBy: ["github:acme/web#12"], blocks: [] }] },
+});
+
+function fixture({ parked = null, audit = null, big = false } = {}) {
+  const fleet = {
+    snapshot: async () => structuredClone(snapshot({ parked })),
+    parkedCount: async () => 3,
+    questionChoices: async () => ({ choices: { [QC]: [{ key: "yes", label: "Yes, ship it" }, { key: "no", label: "No" }] }, words: { [QC]: { text: `Should I ship the release? ${TOKENS.words}`, item: "github:acme/web#30" } } }),
+    approvalChoices: async () => ({ choices: { [QB]: [{ key: "later", label: "Later", effect: "waits a day" }] } }),
+    requestBlocks: async () => ({ blocks: { [QA]: [{ ref: "#30", kind: "item", why: "the release needs this first" }] } }),
+    residentQuestionItems: async () => ({ items: { [QC]: "github:acme/web#30" } }),
+    roadmap: {
+      readAll: async (ids) => ({ rows: ids.map((p) => ({ project: p, read: roadmapRead(p) })) }),
+      waiting: async (ids) => ({ rows: ids.map((p) => ({ project: p, requests: 1, proposal: false, goals: false, at: "2026-12-09T09:00:00Z" })) }),
+      nowOf: async (ids) => ({ rows: ids.map((p) => ({ project: p, now: ["github:acme/web#12"], at: "2026-12-09T10:00:00Z" })) }),
+      lists: {
+        all: async () => ({ lists: [{ id: "launch", list: { id: "launch", name: `Launch ${TOKENS.list}`, projects: ["web", "api"], goals: "Ship by Friday", nowLimit: 2 }, current: { id: "0123456789abcdef", roadmap: { lanes: { now: ["github:acme/web#12"], next: [], later: [], notPlanned: [] } } } }] }),
+        read: async (id) => (id === "launch" ? { list: { id, name: "Launch", projects: ["web", "api"], goals: "Ship by Friday" }, current: { id: "0123456789abcdef", roadmap: { lanes: { now: ["github:acme/web#12"], next: [], later: [], notPlanned: [] } } }, pins: {}, log: [], facts: { items: [{ ref: "github:acme/web#12", project: "web", kind: "issue" }] } } : { list: null }),
+      },
+    },
+    mergeGate: { stopOf: async () => ({ row: null }), journal: async () => ({ decisions: [{ at: "2026-12-09T10:00:00Z", outcome: "would-merge", runId: "gh-9", reason: "shadow" }], counts: { "would-merge": 1 }, total: 1 }) },
+  };
+  const insights = async (window, opts) => ({
+    window,
+    view: opts.view,
+    budget: { day: { reserved: 1, cap: 5, state: "ok" }, scoped: [{ scope: "github:acme/web", day: { used: 1, cap: 3, state: "ok" } }] },
+    settings: { maxCostMicros: 2_000_000 },
+    fold: { window: { fromMs: NOW - 30 * 24 * H, toMs: NOW, days: 30 }, byFlow: [{ flow: "fix", flowKey: "fix", runs: 2, tokens: 10, cost: { usd: 0.5, class: "metered", floor: false } }], byModel: [{ provider: "ollama", model: "qwen3:8b", runs: 2, cost: { usd: 0.5, class: "metered" } }], byProject: [{ project: "web", runs: 2 }] },
+    allocation: { window: "month", projects: [{ id: "web", allocationMicros: 5_000_000, spentMicros: 1_000_000 }], state: { jobId: "gh-plan", reason: "the plan's own words" } },
+    capacity: { hosts: [{ name: "mini1", busyPermille: 300 }] },
+  });
+  const auditRows = audit ?? [{ seq: 4, at: "2026-12-09T10:00:00Z", actor: { name: "rob", role: "operator" }, action: "trigger-edit", target: `triggers.json with ${TOKENS.audit}`, outcome: "ok" }];
+  const pageDeps = {
+    fleet,
+    now: () => NOW,
+    env: {},
+    paths: {},
+    roadmap: fleet.roadmap,
+    mergeGate: fleet.mergeGate,
+    insights,
+    projectView: async (id) => ({ id, state: "ready", spend: { window: "month", usedMicros: id === "web" ? 1_500_000 : 0, settledMicros: 1_000_000, heldMicros: 500_000, shareMicros: 4_000_000, heldIncomplete: false }, historyIncomplete: false, bundle: null }),
+    audit: async ({ limit } = {}) => ({ rows: auditRows.slice(0, limit ?? 50), next: null, positions: auditRows.map((_, i) => `2026-12:${i + 1}`) }),
+    auditVerify: async () => ({ ok: true, checkedAt: NOW }),
+    ...(big ? { big } : {}),
+  };
+  return { pages: { loadPageData, renderPage, PAGES, pageOfPath, parsePageQuery }, pageDeps, fleet, readOnly: () => false, starters: { galleryView: () => ({ builtins: [], applied: [] }) } };
+}
+
+/** What `role`'s own page at `path` shows, as text. */
+async function pageText(path, role, d = fixture()) {
+  const at = pageOfPath(new URL(path, "http://x").pathname, new URL(path, "http://x").searchParams);
+  const q = parsePageQuery(at.name, at.searchParams).query;
+  const data = await loadPageData(at.name, q, d.pageDeps, { role, readOnly: false });
+  return pageTextOf((await renderPage(at.name, { data, session: { role, name: "rob" }, query: q, readOnly: false })).html, 1e9).text;
+}
+
+// ── Parked ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+test("dispatch_parked: Parked's own order and facts, the same as the viewer's page, and the operator's page the same for an operator", async () => {
+  for (const role of ["viewer", "operator"]) {
+    const answer = await parkedForChat({}, fixture(), { role });
+    const text = await pageText("/parked", role);
+    assert.equal(answer.read, true);
+    assert.deepEqual(answer.items.map((i) => i.run ?? i.resident), ["gh-q1", "gh-a1", "triage"], role);
+    // The page's cards in the same order, each with its run, its project, its item and how long it has waited.
+    const order = answer.items.map((i) => text.indexOf(`${i.run ?? i.resident} (`));
+    assert.ok(order.every((at, n) => at >= 0 && (n === 0 || at > order[n - 1])), `${role}: the page lists them in the answer's order`);
+    for (const item of answer.items) {
+      assert.match(text, new RegExp(`waiting ${ageText(item.waitedMs)}`), role);
+      if (item.project) assert.ok(text.includes(item.project), role);
+      if (item.item && item.kind !== "resident") assert.ok(text.includes(item.item), role);
+    }
+    assert.deepEqual(answer.items.map((i) => [i.kind, i.priority, i.blocks]), [["question", "blocking", 2], ["approval", "high", 1], ["resident", "normal", 0]]);
+    assert.deepEqual(answer.items.map((i) => i.page), ["/run?id=gh-q1", "/run?id=gh-a1", "/automation/residents/triage"]);
+    assert.deepEqual(answer.items[1].approval, { action: "deploy" });
+    assert.deepEqual(answer.roadmaps, [{ project: "web", requests: 1, proposal: false, goals: false, page: "/projects/web/roadmap" }]);
+    assert.ok(text.includes("1 request"), `${role}: the page's Roadmaps card says what waits`);
+  }
+});
+
+test("dispatch_parked: an operator reads what the operator's page shows of a resident's question and a request's choices, and what each says it blocks, all as text from outside; a viewer and an agent read none of it", async () => {
+  const operator = await parkedForChat({}, fixture(), { role: "operator" });
+  const text = await pageText("/parked", "operator");
+  const [q, a, r] = operator.items;
+  assert.equal(r.text, `Should I ship the release? ${TOKENS.words}`);
+  assert.ok(text.includes("Should I ship the release?"), "the operator's page shows the resident's words");
+  assert.deepEqual(r.choices.map((c) => c.text), ["Yes, ship it", "No"]);
+  assert.ok(text.includes("Yes, ship it"), "and the choices' labels");
+  assert.deepEqual(a.choices, [{ key: "later", text: "Later", effect: "waits a day" }]);
+  assert.deepEqual(q.blocking, [{ ref: "#30", kind: "item", roadmapRef: "github:acme/web#30", text: "the release needs this first" }]);
+  assert.equal(holdsOutsideText(operator), true, "an operator's answer holds text from outside");
+  for (const role of ["viewer", "agent"]) {
+    const answer = await parkedForChat({}, fixture(), { role });
+    for (const item of answer.items) for (const key of ["text", "choices", "blocking"]) assert.equal(item[key], undefined, `${role}: ${key}`);
+    assert.equal(holdsOutsideText(answer), false, `${role}: nothing from outside`);
+  }
+});
+
+test("dispatch_parked: the roadmap items each one holds up: itself, what the forge says it blocks, what the flow says depends on it, and for an operator what its request names", async () => {
+  const viewer = await parkedForChat({}, fixture(), { role: "viewer" });
+  assert.deepEqual(viewer.items[0].holdsUp, [
+    { project: "web", ref: "github:acme/web#12", lane: "now", how: "itself" },
+    { project: "web", ref: "github:acme/web#20", lane: "next", how: "blocked" },
+    { project: "web", ref: "github:acme/web#40", lane: "next", how: "depends" },
+  ]);
+  assert.deepEqual(viewer.items[1].holdsUp, [], "an item on no roadmap holds none up");
+  assert.deepEqual(viewer.items[2].holdsUp, [], "a resident's question's item is an operator's to read");
+  const operator = await parkedForChat({}, fixture(), { role: "operator" });
+  assert.deepEqual(operator.items[0].holdsUp.at(-1), { project: "web", ref: "github:acme/web#30", lane: "later", how: "named" });
+  assert.deepEqual(operator.items[2].holdsUp, [{ project: "web", ref: "github:acme/web#30", lane: "later", how: "itself" }]);
+  // The pure parts.
+  assert.equal(blockRefOf("#30", "github", "github:acme/web"), "github:acme/web#30");
+  assert.equal(blockRefOf("acme/api#4", "github", "github:acme/web"), "github:acme/api#4");
+  assert.equal(blockRefOf("https://github.com/acme/web/pull/9", "github", "github:acme/web"), "github:acme/web#9");
+  assert.equal(blockRefOf("https://gitlab.example/g/app/-/merge_requests/3", "gitlab", "gitlab:g/app"), "gitlab:g/app!3");
+  assert.equal(blockRefOf("https://github.com/acme/web/actions/runs/1", "github", "github:acme/web"), null);
+  assert.equal(holdsUpOf([{ project: "web", roadmap: null }]).size, 0);
+});
+
+test("dispatch_parked: an agent's session reads the agent's copy of Parked (its load is the agent projection): runs, projects, items, priority and counts, and no question, which the copy drops", async () => {
+  const d = fixture();
+  const answer = await parkedForChat({}, d, { role: "agent" });
+  const data = await loadPageData("parked", {}, d.pageDeps, { role: "agent" });
+  assert.deepEqual(answer.items.map((i) => [i.run, i.project, i.item, i.priority, i.blocks, i.waitedMs]), data.snapshot.parked.map((p) => [p.jobId ?? null, p.project ?? null, p.target ?? null, p.request?.priority ?? "normal", p.request?.blocks ?? 0, p.ageMs]));
+  assert.equal(data.snapshot.parked[0].request.priority, "blocking", "the agent's copy keeps a request's priority");
+  assert.equal(data.snapshot.parked[0].question, undefined);
+  assert.equal(answer.items[0].ask, undefined, "the agent's copy drops a parked row's question whole, so the read names none");
+  assert.deepEqual((await parkedForChat({}, d, { role: "viewer" })).items[0].ask, { state: "open", mode: "resume", options: "text", cue: "input", times: 1, expiresAt: null });
+  assert.equal(chatRoleOf("fleet-chat"), "viewer", "a role the reads do not know reads as a viewer");
+});
+
+test("dispatch_parked: a read that failed is said, never an empty inbox", async () => {
+  const d = fixture();
+  d.pageDeps.fleet = { ...d.fleet, snapshot: async () => ({ ...snapshot(), parked: [], parkedUnreachable: "the runs could not be read" }) };
+  assert.deepEqual(await parkedForChat({}, d, { role: "viewer" }), { read: false, unread: "the parked runs could not be read", page: "/parked" });
+  assert.deepEqual(await parkedForChat({}, { ...d, pages: null }, { role: "viewer" }), { unavailable: "this console hands the fleet chat no page reads" });
+});
+
+test("the fleet reader's requestBlocks: what each open request says it blocks, this ask's alone, from the question and approval stores; readParkedRuns carries the record's priority and counts", async () => {
+  const QN = "d".repeat(64);
+  const question = (id, request) => JSON.stringify({ version: 1, id, state: "open", mode: "resume", kind: "github", repo: "acme/web", target: { type: "issue", number: 12 }, flow: "fix", key: "k", cue: "input", options: "free-text", generation: 1, askCount: 1, askedRunId: "gh-q1", askedAt: NOW - H, firstAskedAt: NOW - H, expiresAt: NOW + 30 * 24 * H, runs: ["gh-q1"], text: "PRIVATE", continueJobJson: "{}", sessionKey: "s", host: "mini1", request });
+  const keys = {
+    [`run:question:q:${QA}`]: question(QA, { askedRunId: "gh-q1", priority: "blocking", blocks: [{ ref: "#30", why: "the release needs it", kind: "item" }] }),
+    // Fields an earlier ask left behind are not this ask's (`questionRequestOf`).
+    [`run:question:q:${QN}`]: question(QN, { askedRunId: "gh-older", blocks: [{ ref: "#31", why: "old", kind: "item" }] }),
+    [`run:approval:request:${QB}`]: JSON.stringify({ version: 1, state: "pending", requestId: QB, runId: "gh-a1", kind: "github", repo: "acme/api", target: { type: "issue", number: 5 }, action: "deploy", toolCallId: "t1", configDigest: "c1", sessionKey: "s1", host: "mini1", createdAt: NOW - H, request: { blocks: [{ ref: "#7", why: "ships after", kind: "item" }] } }),
+  };
+  const reader = (redis) => createFleetReader({ valkeyUrl: "redis://unused", logsDir: "/nonexistent-pd-1292" }, { makeQueueFn: () => ({ name: "pi-jobs", async close() {} }), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), nowFn: () => NOW, readOnly: true });
+  const fleet = reader({ ...keyedRedis(keys), async eval() { return null; } });
+  try {
+    assert.deepEqual(await fleet.requestBlocks({ questions: [QA, QN, "not-an-id"], approvals: [QB] }), { blocks: { [QA]: [{ ref: "#30", kind: "item", why: "the release needs it" }], [QB]: [{ ref: "#7", kind: "item", why: "ships after" }] } });
+    assert.deepEqual(await fleet.requestBlocks({}), { blocks: {} });
+  } finally {
+    await fleet.dispose();
+  }
+  const down = { ...keyedRedis(keys), async eval() { return null; }, async mget() { throw new Error("ECONNREFUSED"); } };
+  const blind = reader(down);
+  try {
+    assert.deepEqual(await blind.requestBlocks({ questions: [QA] }), { unreachable: true });
+  } finally {
+    await blind.dispose();
+  }
+  const record = { jobId: "gh-q9", kind: "github", target: "acme/web#9", outcome: "completed", reason: "awaiting-input", endedAt: new Date(NOW - H).toISOString() };
+  const [withRequest] = readParkedRuns({ runs: [{ ...record, request: { priority: "high", blocks: 3, choices: 0, details: 1, links: 0 } }], now: NOW, unansweredOnly: true });
+  assert.deepEqual(withRequest.request, { priority: "high", blocks: 3, choices: 0, details: 1, links: 0 });
+  const [without] = readParkedRuns({ runs: [record], now: NOW, unansweredOnly: true });
+  assert.equal("request" in without, false, "a row of an older runner is as it was");
+  const [broken] = readParkedRuns({ runs: [{ ...record, request: { priority: "urgent", blocks: 1 } }], now: NOW, unansweredOnly: true });
+  assert.equal("request" in broken, false, "a request outside the record's shape is none");
+});
+
+// ── Projects, roadmaps and lists ────────────────────────────────────────────────────────────────────────────────────
+
+test("dispatch_projects: the Projects page's rows (members, parked, in line) and each project's spend against its share, from its own page's read", async () => {
+  const answer = await projectsForChat({}, fixture(), { role: "viewer" });
+  const text = await pageText("/projects", "viewer");
+  assert.deepEqual(answer.projects.map((p) => [p.id, p.members.length, p.parked, p.inLine]), [["web", 1, 1, 1], ["api", 2, 1, 0]]);
+  for (const p of answer.projects) assert.match(text, new RegExp(`${p.id} \\(/projects/${p.id}\\) \\| [^|]+ \\| ${p.members.length} members? \\| ${p.parked} \\| ${p.inLine}`), p.id);
+  assert.equal(answer.projects[0].name, "Web app");
+  assert.deepEqual(answer.projects[0].spend, { window: "month", usedMicros: 1_500_000, settledMicros: 1_000_000, heldMicros: 500_000, shareMicros: 4_000_000, incomplete: false });
+  assert.deepEqual(answer.projects[0].now, ["github:acme/web#12"]);
+  assert.deepEqual(answer.projects[0].parkedRuns, ["gh-q1"]);
+  assert.deepEqual(answer.noProject, { parked: 1 });
+  // An agent's copy names a project by its id and a folder member by its last part, as the agent's own page does.
+  const agent = await projectsForChat({}, fixture(), { role: "agent" });
+  assert.equal(agent.projects[0].name, undefined);
+  assert.deepEqual(agent.projects[1].members, ["github:acme/api", "api-docs"]);
+});
+
+test("dispatch_roadmap with no project: every roadmap and every central list at once; with list, that list whole; a list's name for a person, its goals for nobody", async () => {
+  const viewer = await roadmapsForChat({}, fixture(), { role: "viewer" });
+  assert.deepEqual(viewer.roadmaps.map((r) => [r.project, r.settings.mode, r.roadmap.lanes.now, r.roadmap.waiting]), [["web", "keep", ["github:acme/web#12"], { proposal: false, requests: 1 }]]);
+  assert.deepEqual(viewer.lists.map((l) => [l.id, l.list.projects, l.list.nowLimit, l.name]), [["launch", ["web", "api"], 2, "Launch [redacted]"]]);
+  assert.equal(JSON.stringify(viewer).includes("Ship by Friday"), false, "a list's goals stay out, as a project's do");
+  const agent = await roadmapsForChat({}, fixture(), { role: "agent" });
+  assert.equal(agent.lists[0].name, undefined, "an agent's copy names a list by its id");
+  const one = await roadmapsForChat({ list: "launch" }, fixture(), { role: "operator" });
+  assert.equal(one.name, "Launch");
+  assert.deepEqual(one.list.read.current.roadmap.lanes.now, ["github:acme/web#12"]);
+  assert.deepEqual(one.list.read.facts.items.map((i) => [i.ref, i.project]), [["github:acme/web#12", "web"]]);
+  assert.deepEqual(await roadmapsForChat({ list: "nope" }, fixture(), { role: "operator" }), { refusal: "no list nope" });
+  assert.deepEqual(await roadmapsForChat({ list: "Not An Id" }, fixture(), { role: "operator" }), { refusal: "list must be a list id" });
+  // Through the tool: a project's own roadmap as before, every roadmap without one.
+  const tool = CHAT_TOOLS.find((t) => t.name === "dispatch_roadmap");
+  assert.deepEqual(tool.input.required, undefined);
+  assert.ok(Array.isArray((await tool.read({}, fixture(), { role: "viewer" })).roadmaps));
+});
+
+// ── Automation, Spend, Fleet ────────────────────────────────────────────────────────────────────────────────────────
+
+test("dispatch_automation: triggers with their stalls, merge grants with their shadow and the stop, held requests, starters; a section it does not know is refused", async () => {
+  const triggers = await automationForChat({ section: "triggers" }, fixture(), { role: "viewer" });
+  assert.deepEqual(triggers.triggers.map((t) => [t.row, t.type, t.flow, t.stalls ?? null, t.mergeGrant ?? null]), [[1, "cron", "triage", 2, null], [2, "label", "fix", null, "shadow"]]);
+  assert.equal(triggers.triggers[0].next, NOW + H);
+  assert.equal(triggers.triggers[0].page, "/automation/triggers/1");
+  const merge = await automationForChat({ section: "merge" }, fixture(), { role: "viewer" });
+  assert.deepEqual(merge.grants.map((g) => [g.row, g.mode, g.decisions.counts]), [[2, "shadow", { "would-merge": 1 }]]);
+  assert.equal(merge.stopped, false);
+  const held = await automationForChat({ section: "held" }, fixture(), { role: "operator" });
+  assert.deepEqual(held.jobs.map((j) => [j.jobId, j.target, j.waitedMs, j.checks]), [["gh-h1", "acme/web#7", 60_000, 3]]);
+  assert.match(held.jobs[0].waitsOn, /^waits for /, "an operator reads what a held job waits on, the Held card's words");
+  assert.equal((await automationForChat({ section: "held" }, fixture(), { role: "viewer" })).jobs[0].waitsOn, undefined);
+  assert.deepEqual((await automationForChat({ section: "starters" }, fixture(), { role: "viewer" })).starters, []);
+  assert.deepEqual(await automationForChat({ section: "nope" }, fixture(), { role: "viewer" }), { refusal: `section is one of ${CHAT_AUTOMATION_SECTIONS.join(", ")}` });
+  const all = await automationForChat({}, fixture(), { role: "viewer" });
+  assert.deepEqual(Object.keys(all.sections), [...CHAT_AUTOMATION_SECTIONS]);
+});
+
+test("dispatch_automation and dispatch_fleet say what the viewer's Triggers and Fleet pages say: the rules and the next fire, the queues' counts and the held job's checks", async () => {
+  const triggers = await automationForChat({ section: "triggers" }, fixture(), { role: "viewer" });
+  const triggersPage = await pageText("/automation/triggers", "viewer");
+  assert.match(triggersPage, new RegExp(`${triggers.triggers.length} rules`));
+  assert.ok(triggersPage.includes(`${triggers.triggers[0].id} · row ${triggers.triggers[0].row} (${triggers.triggers[0].page})`), "the schedule's next fire names it by its row");
+  const fleet = await fleetForChat({}, fixture(), { role: "viewer" });
+  const held = await automationForChat({ section: "held" }, fixture(), { role: "viewer" });
+  const fleetPage = await pageText("/fleet", "viewer");
+  const q = fleet.queues[0];
+  assert.ok(fleetPage.includes(`${q.queue} shared by 1 hosts | Running | ${q.counts.waiting} |`), "the Queues table's row");
+  assert.ok(fleetPage.includes(`${held.jobs[0].jobId} (/run?id=${held.jobs[0].jobId})`) && fleetPage.includes(`${held.jobs[0].checks} of 96 checks`), "the Held card's job and its checks");
+});
+
+test("dispatch_spend: the Spend pages' assemblies for the role through the agent's copy: amounts and closed words, never a plan's reason", async () => {
+  const answer = await spendForChat({ range: "7d" }, fixture(), { role: "operator" });
+  assert.equal(answer.range, "7d");
+  assert.deepEqual(answer.today.budget.day, { reserved: 1, cap: 5, state: "ok" });
+  assert.deepEqual(answer.today.budget.scoped[0].day, { used: 1, cap: 3, state: "ok" });
+  assert.equal(answer.today.settings.maxCostMicros, 2_000_000);
+  assert.deepEqual(answer.split.allocation.projects, [{ id: "web", allocationMicros: 5_000_000, spentMicros: 1_000_000 }]);
+  assert.equal(JSON.stringify(answer).includes("the plan's own words"), false);
+  assert.deepEqual(answer.breakdown.byFlow.map((f) => [f.flow, f.runs, f.cost.usd]), [["fix", 2, 0.5]]);
+  assert.deepEqual(answer.breakdown.byModel.map((m) => [m.provider, m.model]), [["ollama", "qwen3:8b"]]);
+  assert.deepEqual(answer.capacity.capacity.hosts, [{ name: "mini1", busyPermille: 300 }]);
+  assert.deepEqual(await spendForChat({ range: "1y" }, fixture(), { role: "operator" }), { refusal: "range is one of 24h, 7d, 30d, mtd" });
+});
+
+test("dispatch_fleet: hosts, doctor problems by id, queues; the audit log's newest rows for an operator, refused for anyone else", async () => {
+  const operator = await fleetForChat({}, fixture(), { role: "operator" });
+  assert.deepEqual(operator.hosts.hosts.map((h) => [h.name, h.version, h.doctor.fail]), [["mini1", "5.6.0", 1]]);
+  assert.deepEqual(operator.doctor[0].problems, [{ id: "valkey.reach", level: "fail" }, { id: "disk.free", level: "warn" }]);
+  assert.deepEqual(operator.queues, [{ queue: "pi-jobs", paused: false, counts: { waiting: 1, delayed: 0 } }]);
+  assert.deepEqual(operator.audit.rows.map((r) => [r.seq, r.action, r.outcome, r.by.name]), [[4, "trigger-edit", "ok", "rob"]]);
+  for (const role of ["viewer", "agent"]) assert.deepEqual((await fleetForChat({}, fixture(), { role })).audit, { refused: CHAT_OPERATORS_ONLY }, role);
+});
+
+// ── The page in view ────────────────────────────────────────────────────────────────────────────────────────────────
+
+test("dispatch_page: what the page shows the person's role, the page a message is about by default; refused for an unknown address, an operator's page for a viewer and a person's page for an agent", async () => {
+  const viewer = await pageForChat({}, fixture(), { role: "viewer", about: "/parked" });
+  assert.equal(viewer.page, "parked");
+  assert.equal(viewer.path, "/parked");
+  assert.equal(viewer.text, await pageText("/parked", "viewer"));
+  assert.ok(viewer.text.includes("gh-q1 (/run?id=gh-q1)"), "a console link keeps its address");
+  assert.equal(viewer.text.includes("Should I ship"), false, "a viewer's page shows no resident's words");
+  const operator = await pageForChat({ path: "/parked" }, fixture(), { role: "operator", about: "/fleet" });
+  assert.ok(operator.text.includes("Should I ship the release?"), "the operator's page does, and a named path wins over the page in view");
+  assert.equal(holdsOutsideText(operator), true, "a page's text is text from outside");
+  assert.deepEqual(await pageForChat({ path: "/nope" }, fixture(), { role: "operator" }), { refusal: "the console has no page at /nope" });
+  assert.deepEqual(await pageForChat({ path: "https://example.com/" }, fixture(), { role: "operator" }), { refusal: "a page is an address of this console, starting with one /" });
+  assert.deepEqual(await pageForChat({ path: "/parked?zzz=1" }, fixture(), { role: "operator" }), { refusal: "the parked page takes no query parameters" });
+  assert.deepEqual(await pageForChat({ path: "/settings/audit" }, fixture(), { role: "viewer" }), { refusal: `Audit log is ${CHAT_OPERATORS_ONLY}` });
+  assert.deepEqual(await pageForChat({ path: "/settings/access" }, fixture(), { role: "agent" }), { refusal: "Remembered browsers is a person's page: an agent's session does not open it" });
+  assert.match((await pageForChat({}, fixture(), { role: "viewer" })).refusal, /this message is about no page/);
+  // An operator's audit page reads, and an agent's session reads the agent's page.
+  assert.match((await pageForChat({ path: "/settings/audit" }, fixture(), { role: "operator" })).text, /trigger-edit/);
+  assert.equal((await pageForChat({ path: "/parked" }, fixture(), { role: "agent" })).text, await pageText("/parked", "agent"));
+});
+
+test("pageTextOf: the page's main as text: blocks on lines, cells apart, console links with their address, nothing hidden, held to its bound", () => {
+  const html = `<nav>Nav</nav><main><h1>Title</h1><p>One <b>8</b>jobs, <a href="/run?id=gh-1&amp;x=1">gh-1</a> and <a href="https://example.com/">out</a>.</p><div hidden><p>Not live</p><div>inner</div></div><template><p>later</p></template><table><tr><td>a</td><td>b</td></tr></table><script>alert(1)</script><svg><use href="#i"/></svg><p>&lt;tag&gt; &#x41;&#66;</p></main><aside>dock</aside>`;
+  assert.deepEqual(pageTextOf(html), { text: "Title\nOne 8 jobs, gh-1 (/run?id=gh-1&x=1) and out.\na | b\n<tag> AB", cut: false });
+  const long = `<main>${Array.from({ length: 10_000 }, (_, i) => `<p>row ${i} of the page</p>`).join("")}</main>`;
+  const cut = pageTextOf(long);
+  assert.equal(cut.cut, true);
+  assert.ok(cut.text.length <= CHAT_PAGE_TEXT_MAX);
+});
+
+test("dispatch_automation's watch section: each source, rule and finding the viewer's Watch page shows, picked by name; an agent's copy shows none, as its page does", async () => {
+  const d = fixture();
+  const store = {
+    listRules: async () => [{ id: "errors", source: "sentry", maxPerDay: 5, flow: "triage", mode: "issue", summary: { lastDeliveryAt: NOW - H, capped: 1, suppressed: 2, lastIssueStatus: "active" }, secretHeader: "x" }],
+    listFindings: async () => [{ id: "f1", severity: "high", count: 3, status: "open", runId: "gh-w9", samples: ["private sample"] }],
+    listSources: async () => [{ id: "sentry", verify: "hmac", maxPerDay: 50 }],
+  };
+  d.pageDeps.watch = store;
+  const viewer = await automationForChat({ section: "watch" }, d, { role: "viewer" });
+  const text = await pageText("/automation/watch", "viewer", d);
+  assert.deepEqual(viewer.rules.map((r) => [r.id, r.source, r.maxPerDay, r.flow, r.mode, r.lastIssue]), [["errors", "sentry", 5, "triage", "issue", "active"]]);
+  assert.ok(text.includes("errors (/automation/watch/board?rule=errors): sentry, at most 5 findings per day, flow triage, issue; issue active"), "the page's rule line");
+  assert.deepEqual(viewer.sources, [{ id: "sentry", verify: "hmac", maxPerDay: 50, lastDeliveryAt: NOW - H, suppressed: 2, capped: 1 }]);
+  assert.ok(text.includes("sentry: hmac, daily cap 50"), "the page's source line");
+  assert.deepEqual([viewer.selectedRule, viewer.findings], ["errors", [{ id: "f1", severity: "high", count: 3, outcome: "open", run: "gh-w9" }]]);
+  assert.equal(JSON.stringify(viewer).includes("private sample") || JSON.stringify(viewer).includes("secretHeader"), false);
+  const agent = await automationForChat({ section: "watch" }, d, { role: "agent" });
+  assert.deepEqual([agent.rules, agent.sources], [[], []]);
+});
+
+test("dispatch_page refuses a page the role does not open before the page's own read is made", async () => {
+  const d = fixture();
+  let loads = 0;
+  d.pages = { ...d.pages, loadPageData: (...args) => (loads += 1, loadPageData(...args)) };
+  assert.match((await pageForChat({ path: "/settings/audit" }, d, { role: "viewer" })).refusal, /operator's page/);
+  assert.match((await pageForChat({ path: "/runs/sandboxes" }, d, { role: "agent" })).refusal, /operator's page/);
+  assert.match((await pageForChat({ path: "/settings/access" }, d, { role: "agent" })).refusal, /person's page/);
+  assert.equal(loads, 0, "no page read for a page the role does not open");
+  await pageForChat({ path: "/parked" }, d, { role: "viewer" });
+  assert.equal(loads, 1);
+});
+
+test("a token across a text's cut is redacted whole, before the cut: a held job's words and a page's text", async () => {
+  const token = `ghp_A1b2C3d4E5f${"6".repeat(25)}`;
+  const d = fixture();
+  d.pageDeps.fleet = { ...d.fleet, snapshot: async () => ({ ...snapshot(), held: { rows: [{ jobId: "gh-h1", target: "acme/web#7", label: `${"x".repeat(190)} ${token}`, waitedMs: 60_000, checks: 3 }], more: 0, truncated: false } }) };
+  const held = finishAnswer(await automationForChat({ section: "held" }, d, { role: "operator" }));
+  assert.equal(held.jobs[0].waitsOn.length, 200);
+  assert.equal(JSON.stringify(held).includes("ghp_"), false, JSON.stringify(held.jobs[0].waitsOn).slice(-30));
+  const cut = pageTextOf(`<main><p>${"y".repeat(90)} ${token}</p><p>more</p></main>`, 100);
+  assert.equal(cut.text.includes("ghp_"), false, cut.text);
+});
+
+// ── No key, and the bound ───────────────────────────────────────────────────────────────────────────────────────────
+
+test("no read's answer holds a planted key or token: a trigger's task, a held job's words, a project's name, a resident's env, an audit row, a list's name, a resident's question", async () => {
+  const d = fixture();
+  const answers = [
+    await parkedForChat({}, d, { role: "operator" }),
+    await projectsForChat({}, d, { role: "operator" }),
+    await roadmapsForChat({}, d, { role: "operator" }),
+    await automationForChat({}, d, { role: "operator" }),
+    await spendForChat({}, d, { role: "operator" }),
+    await fleetForChat({}, d, { role: "operator" }),
+    ...(await Promise.all(["/parked", "/settings/audit", "/automation/triggers", "/automation/residents/triage", "/projects", "/fleet"].map((path) => pageForChat({ path }, d, { role: "operator" })))),
+  ];
+  // Several of them do hold the planted text before the tool's last step, which is what this guards.
+  assert.ok(answers.some((a) => JSON.stringify(a).includes(TOKENS.words)));
+  for (const answer of answers.map((a) => finishAnswer(a))) {
+    const text = JSON.stringify(answer);
+    for (const [where, token] of Object.entries(TOKENS)) assert.equal(text.includes(token), false, `${where}'s token in ${text.slice(0, 80)}`);
+  }
+});
+
+test("every answer stays within the bound a tool's answer may take, its longest lists cut first and said; the bound fits the runner's record and the worker's client", async () => {
+  assert.equal(CHAT_READ_MAX_BYTES, CHAT_MESSAGE_MAX_BYTES);
+  assert.ok(CHAT_READ_MAX_BYTES < CHAT_RECORD_MAX_BYTES - 1024 && CHAT_READ_MAX_BYTES < RESPONSE_MAX_BYTES);
+  const many = Array.from({ length: 4000 }, (_, i) => ({ target: `acme/web#${i + 1}`, kind: "github", jobId: `gh-p${i}`, project: "web", parkedAt: NOW - i, ageMs: i, answered: false, chainCount: 0, request: { priority: "low", blocks: 0, choices: 0, details: 0, links: 0 }, pendingScan: { jobId: null } }));
+  const answer = finishAnswer(await parkedForChat({}, fixture({ parked: many }), { role: "viewer" }));
+  assert.ok(Buffer.byteLength(JSON.stringify(answer)) <= CHAT_READ_MAX_BYTES);
+  assert.equal(answer.cut, true);
+  assert.equal(answer.cutNote, CHAT_READ_CUT);
+  assert.ok(answer.items.length > 100 && answer.items.length < 4000, "as many as fit, never none");
+  assert.deepEqual(answer.items[0].run, "gh-p0", "Parked's order kept");
+  // A list longer than a spread may take is measured by a loop, never `Math.max(...list)`.
+  const huge = fitAnswer({ rows: new Array(200_000).fill(1) });
+  assert.ok(huge.cut === true && Buffer.byteLength(JSON.stringify(huge)) <= CHAT_READ_MAX_BYTES);
+  // A text too long for any list cut to help is cut too; an answer that fits is left as it is.
+  assert.ok(Buffer.byteLength(JSON.stringify(fitAnswer({ text: "x".repeat(400_000) }))) <= CHAT_READ_MAX_BYTES);
+  assert.deepEqual(fitAnswer({ a: [1, 2] }), { a: [1, 2] });
+});
+
+// ── The call's deadline ─────────────────────────────────────────────────────────────────────────────────────────────
+
+const never = () => new Promise(() => {});
+// The deadline's own timers hold no process open (a console that stops waits for none); in a test of reads that never
+// answer nothing else does, so these timers are the ones the loop waits on.
+const heldTimers = { setTimeout: (fn, ms) => ({ id: setTimeout(fn, ms) }), clearTimeout: (h) => clearTimeout(h?.id) };
+
+test("every section read answers within its call's deadline over reads that never answer, saying what it did not read; the deadline sits inside the worker's client bound", { timeout: 10_000 }, async () => {
+  assert.ok(CHAT_READ_DEADLINE_MS + 3_000 <= REQUEST_TIMEOUT_MS, "the worker asks the console with its client's bound, not the runner's");
+  const DEADLINE = 300;
+  const timed = async (read) => {
+    const at = performance.now();
+    const out = await read({ deadline: readDeadline(DEADLINE, { timers: heldTimers }) });
+    return { out, ms: performance.now() - at };
+  };
+  // Reads that never answer, beside a page that does: the roadmaps, a request's blocks, each project's spend, the merge
+  // journals and the stop, the audit log.
+  const d = fixture();
+  d.fleet.roadmap.readAll = never;
+  d.fleet.requestBlocks = never;
+  d.fleet.mergeGate.journal = never;
+  d.fleet.mergeGate.stopOf = never;
+  d.pageDeps.projectView = never;
+  d.pageDeps.audit = never;
+  const parked = await timed((w) => parkedForChat({}, d, { role: "operator", ...w }));
+  assert.ok(parked.ms < DEADLINE + 250, `Parked took ${parked.ms} ms`);
+  assert.equal(parked.out.holdsUpUnread, CHAT_DEADLINE_UNREAD);
+  assert.equal(parked.out.items[0].holdsUp, null);
+  assert.equal(parked.out.items[0].blockingUnread, CHAT_DEADLINE_UNREAD);
+  const projects = await timed((w) => projectsForChat({}, d, { role: "viewer", ...w }));
+  assert.ok(projects.ms < DEADLINE + 250, `Projects took ${projects.ms} ms`);
+  assert.deepEqual(projects.out.projects.map((p) => p.spend), [{ unread: CHAT_DEADLINE_UNREAD }, { unread: CHAT_DEADLINE_UNREAD }]);
+  assert.deepEqual(projects.out.projects.map((p) => p.parked), [1, 1], "what was read is still said");
+  const automation = await timed((w) => automationForChat({}, d, { role: "viewer", ...w }));
+  assert.ok(automation.ms < DEADLINE + 250, `Automation took ${automation.ms} ms`);
+  assert.equal(automation.out.sections.merge.stopped, CHAT_DEADLINE_UNREAD);
+  assert.deepEqual(automation.out.sections.merge.grants[0].decisions, { unread: CHAT_DEADLINE_UNREAD });
+  assert.equal(automation.out.sections.triggers.triggers.length, 2);
+  const roadmaps = await timed((w) => roadmapsForChat({}, d, { role: "viewer", ...w }));
+  assert.equal(roadmaps.out.roadmapsUnread, CHAT_DEADLINE_UNREAD);
+  const fleet = await timed((w) => fleetForChat({}, d, { role: "operator", ...w }));
+  assert.ok(fleet.ms < DEADLINE + 250, `Fleet took ${fleet.ms} ms`);
+  assert.deepEqual(fleet.out.audit, { unread: CHAT_DEADLINE_UNREAD, page: "/settings/audit" });
+  // A Valkey frozen under the pages themselves: each page's read ends inside the call's deadline and says so.
+  const frozen = fixture();
+  frozen.pageDeps.fleet = { ...frozen.fleet, snapshot: never, parkedCount: never };
+  frozen.pageDeps.insights = never;
+  for (const [name, read] of [["parked", parkedForChat], ["projects", projectsForChat], ["automation", automationForChat], ["spend", spendForChat], ["fleet", fleetForChat], ["roadmaps", roadmapsForChat], ["page", (i, x, w) => pageForChat({ path: "/parked" }, x, w)]]) {
+    const got = await timed((w) => read({}, frozen, { role: "operator", ...w }));
+    assert.ok(got.ms < DEADLINE + 1_300, `${name} took ${got.ms} ms over a frozen Valkey`);
+    assert.ok(/unread|deadline|could not be read|could not read/i.test(JSON.stringify(got.out)), `${name} says what it did not read: ${JSON.stringify(got.out).slice(0, 200)}`);
+  }
+  // A page whose whole load never answers is the call's deadline's to cut.
+  const hung = { ...fixture(), pages: { loadPageData: never, renderPage, PAGES, pageOfPath, parsePageQuery } };
+  const page = await timed((w) => pageForChat({ path: "/parked" }, hung, { role: "viewer", ...w }));
+  assert.ok(page.ms < DEADLINE + 250);
+  assert.deepEqual(page.out, { page: "parked", path: "/parked", title: "Parked inbox", unread: CHAT_DEADLINE_UNREAD });
+});
+
+test("dispatch_projects reads the run history once for every project, all of them together", async () => {
+  const d = fixture();
+  let pages = 0;
+  d.fleet.runsPage = async () => (pages += 1, { runs: [], next: null, mirror: "ok" });
+  const handed = [];
+  // A project's own read as the console's: the fleet's pages through the shared reads it is handed, else its own.
+  d.pageDeps.projectView = async (id, _s, { reads } = {}) => {
+    handed.push(reads);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    if (reads) await reads.fleetRuns({ sinceMs: 0, nowMs: NOW });
+    else pages += 1;
+    return { id, state: "ready", spend: { window: "month", usedMicros: 0, settledMicros: 0, heldMicros: 0, shareMicros: 0 } };
+  };
+  const at = performance.now();
+  const answer = await projectsForChat({}, d, { role: "viewer" });
+  assert.ok(performance.now() - at < 190, "the projects' reads run together, not one after another");
+  assert.equal(answer.projects.every((p) => p.spend.window === "month"), true);
+  assert.equal(pages, 1, "one read of the fleet's run history for both projects");
+  assert.equal(handed.length, 2);
+  assert.ok(handed[0] && handed[0] === handed[1], "every project is handed the same reads");
+  const shared = sharedProjectReads({ fleet: d.fleet, projectIds: ["web"] });
+  assert.equal(shared.scan({ logsDir: "/nonexistent-pd-1292" }), shared.scan({ logsDir: "/nonexistent-pd-1292" }), "this host's history is scanned once");
+});
+
+// ── Through the chat service ────────────────────────────────────────────────────────────────────────────────────────
+
+test("the new reads are offered with their schemas, read-only, within the job image's 96 tools, and the instructions name them", () => {
+  const reads = ["dispatch_parked", "dispatch_projects", "dispatch_automation", "dispatch_spend", "dispatch_fleet", "dispatch_page"];
+  for (const name of reads) {
+    const tool = CHAT_TOOLS.find((t) => t.name === name);
+    assert.equal(tool?.kind, "read", name);
+    assert.equal(tool.bounded, true, name);
+    assert.equal(tool.input.type, "object", name);
+    assert.equal(tool.input.additionalProperties, false, name);
+    assert.match(FLEET_CHAT_INSTRUCTIONS, new RegExp(name), name);
+  }
+  assert.match(FLEET_CHAT_INSTRUCTIONS, /dispatch_roadmap \(one project's roadmap, or with no project every roadmap and every central list/);
+  assert.match(FLEET_CHAT_INSTRUCTIONS, /"this" means that page, and dispatch_page reads what it shows/);
+  assert.ok(CHAT_TOOLS.length <= 96, `the job image takes at most 96 tools; the chat has ${CHAT_TOOLS.length}`);
+  assert.deepEqual(CHAT_TOOLS.find((t) => t.name === "dispatch_automation").input.properties.section.enum, [...CHAT_AUTOMATION_SECTIONS]);
+});
+
+const url = process.env.VALKEY_TEST_URL;
+if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("chat-reads tests REQUIRE VALKEY_TEST_URL");
+const skip = url ? false : "VALKEY_TEST_URL not set";
+let redis = null;
+const people = [];
+const turns = [];
+after(async () => {
+  if (!redis) return;
+  for (const p of people) {
+    const keys = await redis.keys(`chat:*:${p}*`);
+    if (keys.length) await redis.del(...keys);
+  }
+  for (const t of turns) await redis.del(`${CHAT_TURN_PREFIX}${t}`, `${CHAT_OUT_PREFIX}${t}`);
+  await redis.del(CHAT_IN_KEY);
+  await redis.quit();
+});
+
+async function service() {
+  if (!redis) {
+    const { makeRedisClient } = await import("@edgehero/pi-dispatch/connection");
+    const live = new URL(url);
+    live.pathname = "/0";
+    redis = makeRedisClient(live.toString());
+    redis.on("error", () => {});
+  }
+  const d = fixture();
+  const deps = { ...d, rm: {}, paths: { valkeyUrl: url }, env: {}, residents: { block: () => ({ entries: {} }), read: async () => ({ residents: [] }) }, audit: { append() {} } };
+  return makeChatService({ redis, fleetChat: async () => ({ running: true, state: "running" }), deps, skill: () => null });
+}
+
+test("through the chat service: the turn keeps the person's role and the page in view; a viewer's Parked holds nothing from outside, an operator's is marked, every answer redacted and bounded (#1292)", { skip }, async () => {
+  const chat = await service();
+  const who = `p${randomBytes(5).toString("hex")}`;
+  people.push(who);
+  const v = await chat.startTurn({ person: who, role: "viewer", text: "what blocks me?", about: { title: "Parked inbox", path: "/parked" } });
+  turns.push(v.turn);
+  const row = JSON.parse(await redis.get(`${CHAT_TURN_PREFIX}${v.turn}`));
+  assert.deepEqual([row.role, row.about], ["viewer", "/parked"]);
+  const parked = await chat.tool({ turn: v.turn, call: "c1", tool: "dispatch_parked", input: {} });
+  assert.equal(parked.ok, true);
+  assert.equal(parked.value.outside, undefined, "a viewer's Parked holds nothing from outside");
+  assert.equal(parked.value.items[0].run, "gh-q1");
+  const page = await chat.tool({ turn: v.turn, call: "c2", tool: "dispatch_page", input: {} });
+  assert.deepEqual([page.value.outside, page.value.note, page.value.data.path], [true, CHAT_OUTSIDE_NOTE, "/parked"]);
+  assert.match((await chat.tool({ turn: v.turn, call: "c3", tool: "dispatch_page", input: { other: 1 } })).error, /other is not one of this tool's inputs/);
+  assert.deepEqual((await chat.tool({ turn: v.turn, call: "c4", tool: "dispatch_fleet", input: {} })).value.audit, { refused: CHAT_OPERATORS_ONLY });
+  const o = await chat.startTurn({ person: who, text: "and for me?", conv: v.conv });
+  turns.push(o.turn);
+  assert.equal(JSON.parse(await redis.get(`${CHAT_TURN_PREFIX}${o.turn}`)).role, "operator", "the console's route is an operator's, the default");
+  const mine = await chat.tool({ turn: o.turn, call: "c6", tool: "dispatch_parked", input: {} });
+  assert.equal(mine.value.outside, true);
+  assert.equal(mine.value.data.items[2].text, "Should I ship the release? [redacted]");
+  const fleet = await chat.tool({ turn: o.turn, call: "c7", tool: "dispatch_fleet", input: {} });
+  assert.match(fleet.value.audit.rows[0].target, /\[redacted\]$/);
+  // An answer that cannot be finished is the tool's error answer, never a failed request.
+  const odd = makeChatService({ redis, fleetChat: async () => ({ running: true, state: "running" }), deps: {}, tools: [{ name: "dispatch_odd", kind: "read", bounded: true, description: "x", input: { type: "object", properties: {}, additionalProperties: false }, read: async () => ({ get boom() { throw new Error("a value that will not be read"); } }) }] });
+  const oddTurn = await odd.startTurn({ person: who, text: "odd", conv: v.conv });
+  turns.push(oddTurn.turn);
+  assert.deepEqual(await odd.tool({ turn: oddTurn.turn, call: "c9", tool: "dispatch_odd", input: {} }), { ok: false, error: "the read failed: a value that will not be read" });
+  // The call's deadline is the service's: a read whose roadmaps never answer says so within it.
+  const slow = fixture();
+  slow.fleet.roadmap.readAll = never;
+  const timedChat = makeChatService({ redis, fleetChat: async () => ({ running: true, state: "running" }), deps: { ...slow, readDeadlineMs: 300 } });
+  const slowTurn = await timedChat.startTurn({ person: who, text: "slow", conv: v.conv });
+  turns.push(slowTurn.turn);
+  const began = performance.now();
+  const answer = await timedChat.tool({ turn: slowTurn.turn, call: "c10", tool: "dispatch_roadmap", input: {} });
+  assert.ok(performance.now() - began < 800);
+  assert.equal(answer.value.roadmapsUnread, CHAT_DEADLINE_UNREAD);
+  // A turn kept before the role was stored reads as a viewer.
+  await redis.set(`${CHAT_TURN_PREFIX}${o.turn}`, JSON.stringify({ person: who, conv: v.conv, at: NOW }), "PX", 60_000);
+  assert.deepEqual((await chat.tool({ turn: o.turn, call: "c8", tool: "dispatch_fleet", input: {} })).value.audit, { refused: CHAT_OPERATORS_ONLY });
+});

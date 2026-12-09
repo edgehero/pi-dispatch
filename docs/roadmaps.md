@@ -276,7 +276,8 @@ in the facts below ([Where it is kept](#where-it-is-kept)), with when the roadma
 
 - A project's Overview shows its Now and its goals, with the way to its roadmap; Home and Projects show each project's
   Now.
-- The fleet chat reads a roadmap and says what is next (`dispatch_roadmap`). It edits the roadmap as you do, at once:
+- The fleet chat reads a roadmap and says what is next (`dispatch_roadmap`); with no project named it reads every
+  roadmap and every central list at once, so "what is next across the fleet" needs no project id. It edits the roadmap as you do, at once:
   it moves items (Now included), pins and unpins them, and applies or keeps as is what waits (`dispatch_roadmap_move`,
   `dispatch_roadmap_pin`, `dispatch_roadmap_unpin`, `dispatch_roadmap_apply`, `dispatch_roadmap_dismiss`). A move
   can name where in the lane: a position from the top, or above or below another item, so "put #147 above #163"

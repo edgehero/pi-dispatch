@@ -44,9 +44,9 @@ import { DEFAULT_VALKEY_URL, artifactsDirPath, logsDirPath, defaultSandboxDir, d
 import { JOB_IDLE_MINUTES_DEFAULT, JOB_STALL_MINUTES_DEFAULT } from "@edgehero/pi-dispatch/job-limit-rules";
 import { settingsFilePath, readOverlay, readOverlayDocument, writeOverlay, KNOWN_KEYS, OPERATOR_ONLY_KEYS } from "@edgehero/pi-dispatch/runtime-settings";
 import { DOLLAR_ENV_NAMES, DOLLAR_SETTING_KEYS, checkDollarInvariant, formatMicros } from "@edgehero/pi-dispatch/money";
-import { makeQuestionStore, publicQuestion, QUESTION_FINISHED_TTL_MS, questionChoicesOf, questionStateForRun, residentQuestionWordsOf } from "@edgehero/pi-dispatch/question-record";
+import { makeQuestionStore, publicQuestion, QUESTION_FINISHED_TTL_MS, questionChoicesOf, questionRequestOf, questionStateForRun, residentQuestionWordsOf } from "@edgehero/pi-dispatch/question-record";
 import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
-import { questionRecordOf, modelRolesTelemetryOf, roleChoiceOf, approvalRecordOf, recordedMainCredential, BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, OPENSHELL_RULE_HOSTS_MAX, RECOVER_SKIPPED_REASONS, STEER_SKIPPED_REASONS, recordedBundle, recordedSecretFiles, recordedCheckpoints, recordedOpenshell, recordedPrivateEndpoints, recordedSecretsProfile, recordedRecovered, makeReadRecord, recordedRecoveryOf, sanitizeJobId, targetFor, queuedAtOf, UNREADABLE_RECORD } from "@edgehero/pi-dispatch/run-history";
+import { questionRecordOf, requestRecordOf, modelRolesTelemetryOf, roleChoiceOf, approvalRecordOf, recordedMainCredential, BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, OPENSHELL_RULE_HOSTS_MAX, RECOVER_SKIPPED_REASONS, STEER_SKIPPED_REASONS, recordedBundle, recordedSecretFiles, recordedCheckpoints, recordedOpenshell, recordedPrivateEndpoints, recordedSecretsProfile, recordedRecovered, makeReadRecord, recordedRecoveryOf, sanitizeJobId, targetFor, queuedAtOf, UNREADABLE_RECORD } from "@edgehero/pi-dispatch/run-history";
 import { LOADED_BASE_SHA_RE } from "@edgehero/pi-dispatch/loaded-record";
 import { pendingFactsOf, QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
 import { FORGE_MCP_SERVER_NAME, MCP_SERVER_NAME_RE, mcpServerWhere, readOverlayMcp } from "@edgehero/pi-dispatch/mcp-config";
@@ -7132,6 +7132,43 @@ export function createFleetReader(
         return { unreachable: true };
       }
     },
+    /**
+     * Issue #1292: what the open requests `questions` (question record ids) and `approvals` (approval request ids) say they
+     * block (#1238's `blocks`, scrubbed by the worker): `{ blocks }`, id to `[{ ref, kind, why }]` (a record gone, of a
+     * newer release, or without blocks is left out), or `{ unreachable: true }`. `why` is model text, private like a
+     * question's words: an operator's read only (the fleet chat's Parked read, marked as text from outside), never a
+     * viewer's, an agent's or a log's. One read of the question store and one per approval, at most OPEN_QUESTIONS_MAX
+     * ids each. Never throws.
+     */
+    async requestBlocks({ questions = [], approvals = [] } = {}) {
+      const ids = (list) => [...new Set((Array.isArray(list) ? list : []).filter((id) => typeof id === "string" && /^[a-f0-9]{64}$/.test(id)))].slice(0, OPEN_QUESTIONS_MAX);
+      const q = ids(questions);
+      const a = ids(approvals);
+      const listed = (blocks) => (Array.isArray(blocks) ? blocks.filter((b) => b && typeof b.ref === "string").slice(0, 8).map((b) => ({ ref: b.ref, kind: typeof b.kind === "string" ? b.kind : null, why: typeof b.why === "string" ? b.why : null })) : []);
+      try {
+        const blocks = {};
+        if (q.length > 0) {
+          const got = await withTimeout(makeQuestionStore({ redis }).readMany(q), FLEET_READ_TIMEOUT_MS, { error: "timeout" });
+          if (!got?.ok) return { unreachable: true };
+          for (const [id, record] of got.records) {
+            const list = listed(questionRequestOf(record)?.blocks);
+            if (list.length > 0) blocks[id] = list;
+          }
+        }
+        if (a.length > 0) {
+          const store = makeApprovalStore({ redis });
+          const got = await withTimeout(Promise.all(a.map((id) => store.read(id))), FLEET_READ_TIMEOUT_MS, null);
+          if (!Array.isArray(got)) return { unreachable: true };
+          got.forEach((read, i) => {
+            const list = read?.ok ? listed(read.request?.request?.blocks) : [];
+            if (list.length > 0) blocks[a[i]] = list;
+          });
+        }
+        return { blocks };
+      } catch {
+        return { unreachable: true };
+      }
+    },
     // Whether a parked run's retained job can take a console answer (issue #647): the planner's own predicate
     // (`parkedAnswerRefusalOf`) over the job's data and the triggers file, so the Chat panel offers the reply form
     // exactly where `planParkedAnswer` would plan it. `{ refusal }` (a sentence), `{ ok: true }` or `{ unreachable: true }`.
@@ -9421,6 +9458,9 @@ export function readParkedRuns({ runs, now = Date.now(), sessionsDir = null, fs 
       answered,
       ...(r.reason === "awaiting-approval" ? { reason: r.reason, approval: approvalRecordOf(r.approval) } : {}),
       ...(question !== null ? { question } : {}),
+      // Issue #1292: the request's priority and counts as the run record keeps them (#1238, `requestRecordOf`): closed
+      // words and integers, no text. Only where the record has them, so a row of an older runner is as it was.
+      ...(requestRecordOf(r.request) ? { request: requestRecordOf(r.request) } : {}),
       chainCount: readChainCount(sessionsDir, sessionKeyOfRecord(r), fs),
     });
   }
@@ -9442,6 +9482,7 @@ export function readParkedRuns({ runs, now = Date.now(), sessionsDir = null, fs 
         ageMs: Number.isFinite(nowMs) ? Math.max(0, nowMs - record.askedAt) : null,
         answered: false,
         question: questionViewOf(record),
+        ...(requestRecordOf(asking?.request) ? { request: requestRecordOf(asking.request) } : {}),
         chainCount: null,
       });
     }

@@ -560,6 +560,20 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: the fleet chat reads every section of the console (#1292)
+
+The [fleet chat](fleet-chat.md#what-it-reads) reads Parked, Projects, every roadmap and central list, Automation, Spend
+and Fleet, each through the section's own page for the asking person's role, and the page a message is about. **The
+console only**: the job image, the worker and the receiver have no change (the console hands the chat its tools, and
+the image takes up to 96; the chat has 39 now).
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | `chat:turn:<turn>` (kept an hour) gains the person's `role` and, for a message sent from a page, its `about` path. A turn kept by an earlier console has neither: its reads are a viewer's, the narrower, and `dispatch_page` asks for a path. Nothing to move. |
+| Reads of the question and approval stores | An operator's Parked read reads each open request's `blocks` (#1238), read-only. |
+| Agent projection | A parked row's `request.priority` (one of four closed words the run record already keeps) now reaches an agent's copy. |
+| Triggers file, job data, run records | Nothing changes, and no version moves. |
+
 ### Unreleased: central lists, the console half
 
 The console's Lists tab (Projects, Lists, `/projects/lists`) declares, draws and moves the

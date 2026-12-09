@@ -109,7 +109,8 @@ export async function postChat(ctx) {
   });
   let started;
   try {
-    started = await deps.chat.startTurn({ person, conv, text, about, answer });
+    // Issue #1292: with the person's role, which the fleet chat's reads for this turn are filtered by.
+    started = await deps.chat.startTurn({ person, role: session.role, conv, text, about, answer });
   } catch {
     started = { refusal: "the console could not reach Valkey, so the message was not sent", status: 503 };
   }

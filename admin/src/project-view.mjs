@@ -314,6 +314,43 @@ export async function readProjectView({ id, paths = {}, env = {}, deploymentDir 
 }
 
 /** New model-visible fields are rebuilt explicitly. Bundle variable names and member paths stay with the person. */
+/**
+ * Issue #1292: the reads every project's view makes alike, made once for several projects (the fleet chat's Projects
+ * read, as `readConfigTool` shares them for `dispatch_projects`): this host's run history and the fleet's pages of it,
+ * the allocation, the size suggestions of all of `projectIds`, and the files. Each is its first caller's answer, so 32
+ * projects scan the history once and read the fleet's mirror once, not 32 times. `within` bounds the Valkey reads.
+ */
+export function sharedProjectReads({ fleet = null, projectIds = [], within = null } = {}) {
+  // The view awaits each of these but the environment, which it reads in its own turn: that one stays synchronous.
+  const once = (fn) => {
+    let kept = null;
+    return (...args) => (kept ??= Promise.resolve().then(() => fn(...args)));
+  };
+  const onceNow = (fn) => {
+    let done = false;
+    let value;
+    let error = null;
+    return (...args) => {
+      if (!done) {
+        done = true;
+        try { value = fn(...args); } catch (e) { error = e; }
+      }
+      if (error) throw error;
+      return value;
+    };
+  };
+  return {
+    triggers: once(readTriggers),
+    settings: once(readSettingsView),
+    subscriptions: once(readSubscriptions),
+    environment: onceNow(deploymentServiceEnv),
+    scan: once(scanRunRecords),
+    allocation: once(assembleAllocationView),
+    sizing: once((opts) => readSizeSuggestions({ ...opts, projectIds })),
+    fleetRuns: once((opts) => readProjectFleetRuns(fleet, { ...opts, within })),
+  };
+}
+
 export function projectViewForAgent(view) {
   if (view?.state !== "ready") return { id: view?.id ?? null, state: view?.state ?? "unreadable" };
   const b = view.bundle;
