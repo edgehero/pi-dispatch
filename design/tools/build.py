@@ -7,7 +7,8 @@ Each gen_*.py writes its cards' preview.html and README.md. gen_journeys.py runs
 thumbnails from the other cards. fix_markers.py then sets every card's group, design status ribbon and measured
 height. Edit a generator, never a card: the next build overwrites the card.
 
-Cover/preview.html, tokens.json, components/bundle.css, README.md and design-system.json are written by hand."""
+Cover/preview.html, tokens.json, components/bundle.css, README.md and design-system.json are written by hand. The old
+layout's cards are frozen in design/legacy (legacy.py says why) and deleted from design/system after the generators run."""
 import os, subprocess, sys, pathlib
 
 TOOLS = pathlib.Path(__file__).resolve().parent
@@ -17,7 +18,7 @@ sys.path.insert(0, str(TOOLS))
 GENERATORS = [
     "gen_components", "gen_overview", "gen_runs", "gen_runs2", "gen_parked", "gen_fleet", "gen_fleet2",
     "gen_spend", "gen_spend2", "gen_pool_checks", "gen_triggers", "gen_config2", "gen_updates", "gen_devices", "gen_access", "gen_watchboard", "gen_dispatchers",
-    "gen_dispatcher", "gen_merge_gate", "gen_dispatch_engine", "gen_sandboxes", "gen_gateway", "gen_gateway_workbench", "gen_workspace", "gen_loaded", "gen_trigger_env", "gen_zerotouch", "gen_answerer", "gen_residents", "gen_resident_page", "gen_fleet_chat", "gen_starters", "gen_artifact_pages", "gen_requests", "gen_roadmaps", "gen_structure", "gen_work", "gen_work2", "gen_guide",
+    "gen_dispatcher", "gen_merge_gate", "gen_dispatch_engine", "gen_sandboxes", "gen_gateway", "gen_gateway_workbench", "gen_workspace", "gen_loaded", "gen_trigger_env", "gen_zerotouch", "gen_answerer", "gen_residents", "gen_resident_page", "gen_fleet_chat", "gen_starters", "gen_artifact_pages", "gen_requests", "gen_roadmaps", "gen_structure", "gen_work", "gen_work2", "gen_work3", "gen_work4", "gen_guide",
     "gen_journeys",   # last: it screenshots panels of the cards above
 ]
 
@@ -34,9 +35,20 @@ def run(name):
         raise SystemExit(f"{name} failed")
     print(f"built {name}")
 
+def drop_legacy():
+    """The old layout's cards live in design/legacy, frozen, and are never published (#1352: one layout, no legacy).
+    A generator that still writes one into design/system/components has its copy deleted here."""
+    import shutil
+    from paths import COMPONENTS
+    from legacy import LEGACY_COMPONENTS
+    for d in LEGACY_COMPONENTS.iterdir():
+        if (COMPONENTS / d.name).is_dir():
+            shutil.rmtree(COMPONENTS / d.name)
+
 def main():
     for g in GENERATORS:
         run(g)
+    drop_legacy()
     run("fix_markers")
     if "--no-check" in sys.argv:
         return 0

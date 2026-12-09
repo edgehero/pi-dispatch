@@ -9,12 +9,13 @@ Home: what needs you, what pi is doing, what comes next, and one line of health.
 - **Needs you**, most urgent first. Each row says what pi asks, what it suggests and what the task blocks, with the answer buttons. A setup problem shows here too when it stops a task, with the one way to fix it.
 - **pi is working on**: each task's sentence, its step, its time and its spend against its limit.
 - **pi suggests**: up to 3 changes that would save work, each with the numbers behind it and where it comes from: a drafted answer to what runs keep asking (#1314), an automation in shadow that would have started what you started by hand (#1268), a cheaper model for the same result (#1313). Each opens a preview; Not now hides it for 7 days.
+- **Pinned**: kept pages and files a person, an agent or an always-on automation pinned, 8 at most; Open goes to the page (WorkKeptPage).
 - **What pi did**: today's latest activity in sentences, live.
 - **Last 7 days**: pull requests merged by day, with what each day cost under it, the same days Spend draws.
 - **Coming up**: what is in line and what is next on the roadmaps, and the next goal date.
 - **Shown less until needed** (#1325): one status mark per row, times as "8m ago", Needs you's definition behind its ?.
 
-**Panels.** `p-wh-flow`, `p-wh-new`, `p-wh-you`, `p-wh-work`, `p-wh-suggest`, `p-wh-activity`, `p-wh-week`, `p-wh-next`.
+**Panels.** `p-wh-flow`, `p-wh-new`, `p-wh-you`, `p-wh-work`, `p-wh-suggest`, `p-wh-pins`, `p-wh-activity`, `p-wh-week`, `p-wh-next`.
 
 **The server provides.** #1309's work records and lane counts; each request's fields (#1238); the roadmap's Now and Next; the lifecycle feed for activity, written as sentences; the health summary Fleet already reads; Zero touch's drafts, learning automations' records and the model comparison for suggestions; merged changes and spend by day.
 

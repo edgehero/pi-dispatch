@@ -1,0 +1,628 @@
+"""Work first (#1352), the pages the first two generators did not draw, so no page of the console keeps the old layout,
+and a page for each open epic that only had a panel elsewhere.
+
+Cards:
+- WorkShell: the one shell and the parts every page is built from (replaces the Components group's Shell).
+- WorkRunLive: an attempt while it runs, and the same page in its other states (replaces RunLive and the Run* states).
+- WorkHost: one machine in full (replaces HostDetail and VenueDetail).
+- WorkAutomationEdit: a new automation in a sentence, its fields, and the change before it is saved (replaces
+  TriggerEditor, TriggerEnvironmentChange, TriggerMergeGrant).
+- WorkRoadmap: a project's roadmap, timeline and how it is kept (replaces the Roadmap* cards).
+- WorkSignIn: signing in, access and error pages (replaces SignIn, AccessStates, ErrorPage, DevicesScreen).
+- WorkSecurity: Settings > Secrets, Access, Updates, Audit log (replaces SecretsScreen, UpdatesScreen, AuditScreen).
+- WorkZeroTouch (#1314), WorkKnowledge (#1317), WorkViews (#1328), WorkIntegrations (#1323), WorkCredentials (#1311),
+  WorkOutcomes (#1308, #1327), WorkGoal (#1310): the open epics, each on its own page."""
+from gen_work2 import *
+
+RUNS_TABS_W = SYSTEM_TABS["Runs"]
+PROJECT_VIEWS = ["Overview", "Board", "Roadmap", "Timeline", "Exports migration", "Knowledge", "Skills", "Settings"]
+SETTINGS_NAV = ["General", "Notifications", "Integrations", "Connections", "Secrets", "Access", "What jobs hold", "Updates", "Audit log", "Backup"]
+
+
+def setnav(cur):
+    return '<nav class="st__nav" aria-label="Settings">' + "".join(
+        f'<a href="#"{" aria-current=" + chr(34) + "page" + chr(34) if n == cur else ""}>{n}</a>' for n in SETTINGS_NAV) + "</nav>"
+
+
+def li(icon, title, small=""):
+    return f'<li>{sm(icon)}<span><b>{title}</b>{f"<small>{small}</small>" if small else ""}</span></li>'
+
+
+def nexts(items):
+    return '<ul class="wf-next">' + "".join(li(*x) for x in items) + "</ul>"
+
+
+def say(text, tone="", m=None):
+    lead = mark(m) + " " if m else ""
+    return f'<p class="wf-say{(" tone-" + tone) if tone else ""}">{lead}<span>{text}</span></p>'
+
+
+def yaml_block(text, label):
+    return f'<pre class="sk-yaml" aria-label="{label}"><code>{text}</code></pre>'
+
+
+def state_tile(m, title, text, act=""):
+    return f"""<article class="stt">{mark(m)}<div><b>{title}</b><p>{text}</p>{f'<div class="tk__acts">{act}</div>' if act else ''}</div></article>"""
+
+
+# ---------------------------------------------------------------- WorkShell
+def shell_page():
+    side = wcard("The sidebar", nexts([
+        ("plus", "New task", "always first; N from anywhere"), ("home", "Home", "where the work is, what needs you"),
+        ("issue", "Tasks", "the board; its badge counts Needs you"), ("folder", "Projects", "each project with its open tasks"),
+        ("bolt", "Automations", "what starts work on its own"), ("layers", "System", "Runs, Fleet, Spend, Settings, with one health dot"),
+        ("comment", "Ask pi", "the Assistant, &#8984;K"), ("eye", "The person", "their role: operator or viewer")]) +
+        say("There is no pill bar, no section tabs as navigation and no Simple or Full switch. A page&#39;s own views are tabs inside it."),
+        id_="p-wsh-sidebar")
+    marks = "".join(f'<li>{mark(k)}<span><b>{w}</b><small>{d}</small></span></li>' for k, w, d in [
+        ("ask", "Asks you", "pi has a question"), ("decide", "Yours to decide", "an approval, a limit, a merge"),
+        ("fix", "Needs a fix", "it could not start or it failed"), ("ready", "Ready", "checks passed, nothing left for pi"),
+        (None, "Nothing for you", "an empty slot keeps the rows aligned")])
+    marks_card = wcard("Status marks (#1325)", f'<ul class="wf-next">{marks}</ul><p class="wf-sys__l">One mark per row, at its start. The shape says the state; colour only repeats it.</p>', id_="p-wsh-marks")
+    lanes = "".join(f'<li class="tone-{t}">{sm(g)}<span><b>{n}</b><small>{h}</small></span></li>' for _, n, t, g, h in LANES)
+    lanes_card = wcard("Lanes (#1309)", f'<ul class="wf-next sh-lanes">{lanes}</ul>', id_="p-wsh-lanes")
+    task = task_card(T["you"][0], "you") + task_card(T["work"][0], "work")
+    task_card_ = wcard("A task card", f'<div class="sh-tasks">{task}</div><p class="wf-sys__l">Project, reference, title, one sentence of what happens now, its step, time and spend. Needs you cards carry the answer.</p>', id_="p-wsh-task")
+    acts = wcard("Actions", f"""<div class="tk__acts">{btn("Create task", "primary", "plus", sm=False)}{btn("Message pi", "", "steer")}{btn("Not now", "ghost")}{btn("Cancel the attempt", "", "cancel")}</div>
+  {nexts([("bolt", "One primary action a page", "the thing a person came to do"), ("shield", "A change shows its preview first", "then Confirm; Cancel, Merge, Drain and every write too"),
+          ("info", "Words, not codes", "a reason sentence and its next step, never raw JSON")])}""", id_="p-wsh-actions")
+    facts = wcard("Facts, steps and folds", props([("Project", ptag("web") + " acme/web"), ("Started by", '<a class="link" href="#">Fix frontend issues</a>'), ("Spent", "$0.38 of its $2.00 limit")]) +
+                  steps_list(STEPS_WEB, 2) + fold("Under the hood", props([("Machine", "mini1, local"), ("Model", code("anthropic/claude-sonnet-5-5"))]), sub="machine, model"),
+                  id_="p-wsh-facts")
+    rules = wcard("Rules for building a page", f"""<ol class="sh-rules">
+  <li><b>The card is the contract.</b> Same order, words, marks and states. Where an issue and its card disagree, ask; do not pick.</li>
+  <li><b>Only <code class="wf-mono">components/bundle.css</code> and this kit.</b> No inline styles, no new colours, no one-off sizes.</li>
+  <li><b>Every page in this shell</b>, the sign-in page excepted. Error pages keep the sidebar.</li>
+  <li><b>Light and dark</b> both, from the same tokens. 1440 first; the phone is not required now.</li>
+  <li><b>Times relative</b> (&#34;8m ago&#34;) for 7 days, the exact time on hover. Help behind a ?, never a paragraph on the page.</li>
+  <li><b>Done means it looks like its card</b>: screenshots at 1440, light and dark, beside the card in the pull request.</li>
+</ol>""", id_="p-wsh-rules")
+    inner = (head("The one shell", "Every page: the sidebar, the top line, one head, cards. Built from bundle.css and these parts only.") +
+             f'<div class="wf-cols"><div class="wf-stack">{side}{acts}{facts}</div><div class="wf-stack">{marks_card}{lanes_card}{task_card_}{rules}</div></div>')
+    return wshell("Home", ["The one shell"], inner)
+
+
+# ---------------------------------------------------------------- WorkRunLive
+LIVE = [("14:02", "read", "Read <code class='wf-mono'>src/export/format.ts</code> and its test"),
+        ("14:04", "terminal", "Ran <code class='wf-mono'>npm run test:export</code>: 2 failed, as the issue says"),
+        ("14:07", "comment", "pi: the formatter uses the browser&#39;s locale; the issue asks for ISO 8601 in every export"),
+        ("14:11", "edit", "Changed <code class='wf-mono'>src/export/format.ts</code> (+12 −4)"),
+        ("14:15", "running", "Running <code class='wf-mono'>npm run test:export</code> …")]
+
+
+def runlive_page():
+    rows = "".join(f'<li class="lv{" lv--now" if i == len(LIVE) - 1 else ""}"><span class="lv__t">{t}</span>{sm(g if g != "read" else "eye")}<span>{x}</span></li>' for i, (t, g, x) in enumerate(LIVE))
+    live = wcard("Live", f'<ol class="lvs">{rows}</ol><p class="wf-sys__l">pi&#39;s own words and the tools it ran, as they happen. A viewer sees the steps and times, not the text.</p>',
+                 end='<div class="seg" role="group" aria-label="Scrolling"><button aria-pressed="true">Follow</button><button aria-pressed="false">Hold</button></div>', id_="p-wrl-live")
+    prog = wcard("Progress", steps_list(STEPS_WEB, 2) + '<p class="wf-sys__l">The steps frontend-fix declares (#1355). 14m so far; the last run of this skill took 22m.</p>', sub="step 3 of 5", id_="p-wrl-progress")
+    steer = wcard("Message pi", f"""<textarea class="wf-compose__t wf-box" rows="3" aria-label="Message pi">Keep the old format behind a setting for one release.</textarea>
+  <div class="tk__acts">{btn("Send", "primary", "steer")}<span class="muted">pi reads it before its next step. A message cannot change what the job may do.</span></div>""", id_="p-wrl-steer")
+    side = f"""<aside class="wf-card wf-side2" id="p-wrl-facts" data-panel aria-label="Attempt gh-8d14">
+  {props([("Task", '<a class="link" href="#">web#520</a> Date format for exports'), ("Started by", '<a class="link" href="#">Fix frontend issues</a>'),
+          ("Machine", "mini1, local · 2 of 4 slots busy"), ("Model", code("claude-sonnet-5-5")), ("Started", "14m ago"), ("Spent", "$0.38 of its $2.00 limit")])}
+  <div class="pbar" role="img" aria-label="19% of the limit"><span class="pbar__f pb19"></span></div>
+  {fold("Open a terminal", '<p class="wf-sys__l">Operators only. It attaches to this attempt&#39;s session on mini1.</p>' + code("pi-dispatch attach gh-8d14"), sub="operators")}
+  {fold("Under the hood", props([("Session", code("pi/issue-520")), ("Loaded", "2 skills, 1 MCP server"), ("Image", code("pi-job 5.6.1"))]), sub="session, loaded")}
+</aside>"""
+    tiles = "".join([
+        state_tile("fix", "Could not start", "No machine has the label <code class='wf-mono'>big-disk</code>. Nothing ran and nothing was spent.", btn("Change the labels", "", "edit")),
+        state_tile("ask", "Needs you", "pi asks: &#34;Keep the old date format for API clients?&#34; The question leads the page; the answer box is under it.", btn("Answer", "primary")),
+        state_tile(None, "Recovering", "mini2 restarted mid-run. Attempt 2 goes on from checkpoint 3 of 4; nothing is spent twice.", '<a class="link" href="#">Both attempts</a>'),
+        state_tile(None, "In a sandbox", "It ran in OpenShell on mini2. The cost is a floor until the sandbox reports its last tokens.", ""),
+        state_tile("ready", "Ended, workspace kept", "Its workspace stays until 18:00. Open a shell on it in your own terminal.", btn("Open a shell", "", "terminal")),
+        state_tile("decide", "At the merge gate", "Checks at 4f2a1c0: 3 of 3 passed, review approved. Merging is yours.", btn("Merge", "primary") + btn("Run again", "ghost", "rerun")),
+    ])
+    states = wcard("This page in its other states", f'<div class="stts">{tiles}</div><p class="wf-sys__l">Same page, same place: the state leads in one sentence with its one action; the rest stays where it is above.</p>', id_="p-wrl-states")
+    inner = (head("Date format for exports", f'<span class="tk__ref">web#520</span> attempt gh-8d14 · {badge("running", "Working")} · Change the code, step 3 of 5',
+                  end=btn("Pause", "", "pause") + btn("Cancel", "ghost", "cancel")) +
+             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{prog}{live}{steer}</div>{side}</div>' + states)
+    return wshell("Runs", ["System", "Runs", "gh-8d14"], inner)
+
+
+# ---------------------------------------------------------------- WorkHost
+def host_page():
+    state = wcard("Now", say("<b>Its network proxy has been down since 14:02.</b> Jobs that need the network wait here; billing#260 could not start.", "attention", "fix") +
+                  f"""<ol class="sh-rules"><li>On build3, restart the proxy: {code("sudo systemctl restart pi-egress")}</li>
+  <li>Press Check again. billing#260 starts by itself once the proxy answers.</li></ol>
+  <div class="tk__acts">{btn("Check again", "primary", "doctor")}<a class="link" href="#">What the doctor saw</a></div>""", id_="p-who-now")
+    jobs = wcard("Jobs on build3", wt([("", False), ("Task", False), ("Attempt", False), ("State", False), ("For", True)], [
+        [mark(None), '<a class="link" href="#">api#147</a> Cursor pagination', code("gh-91c3"), badge("running", "Working"), "22m"],
+        [mark("fix"), '<a class="link" href="#">billing#260</a> Round refunds to the cent', code("gh-e9a0"), badge("attention", "Waits for the network"), "12m"],
+        [mark(None), '<a class="link" href="#">api#163</a> Retry exports on HTTP 429', "", badge("held", "In line"), "4m"]]), id_="p-who-jobs")
+    slots = wcard("Room", stats([("Slots", "1 of 3", "busy; 1 held for billing#260"), ("Memory", "9 GiB", "of 24"), ("Disk", "212 GiB", "free of 1 TB")]), id_="p-who-room")
+    venues = wcard("Where jobs run here", wt([("Venue", False), ("Declares", False), ("Serves", False), ("Checked", False)], [
+        ["<b>podman</b>, rootless", "no host network, a fresh container a job", "forge jobs", "2m ago"],
+        ["<b>local</b>", "the host itself", "nothing: off on build3", ""],
+        ["<b>openshell</b>", "a sandbox with its own policy", "not installed here; on mini2", ""]]) +
+                    '<p class="wf-sys__l">What a venue declares is checked, not promised. Compare all venues under Fleet.</p>', id_="p-who-venues")
+    week = wcard("Last 7 days", stats([("Attempts", "61", ""), ("Failed", "3", "2 on the proxy today", "attention"), ("Up", "99.2%", ""), ("Wait for a slot", "40s", "median")]), id_="p-who-week")
+    labels = wcard("Labels and versions", props([("Labels", '<span class="lbl">arch:amd64</span> <span class="lbl">big-disk</span> <a class="link" href="#">Edit</a>'),
+                                                 ("pi-dispatch", "5.6.1"), ("pi", "1.8.0, pinned"), ("Job image", code("pi-job 5.6.1"))]), id_="p-who-labels")
+    doc = wcard("Doctor", f'<ul class="wf-next">{"".join(f"<li>{mark(m)}<span><b>{t}</b><small>{d}</small></span></li>" for m, t, d in [("fix", "Network proxy", "no answer on 127.0.0.1:3128 since 14:02"), (None, "podman", "5.2, rootless, ok"), (None, "Disk", "21% used"), (None, "Clock", "in sync")])}</ul>',
+                sub="ran 2m ago", id_="p-who-doctor")
+    inner = (head("build3", "Linux build box, 12 cores, 24 GiB · podman · pi-dispatch 5.6.1",
+                  end=btn("Run the doctor", "", "doctor") + btn("Pause", "", "pause") + btn("Drain", "ghost")) +
+             f'<div class="wf-cols"><div class="wf-stack">{state}{jobs}{venues}</div><div class="wf-stack">{slots}{week}{labels}{doc}</div></div>')
+    return wshell("Fleet", ["System", "Fleet", "build3"], inner)
+
+
+# ---------------------------------------------------------------- WorkAutomationEdit
+def autoedit_page():
+    sentence = wcard("In a sentence", f"""<textarea class="wf-compose__t wf-box" rows="2" aria-label="The automation in a sentence">When an issue in billing gets the label pi:fix, fix it with billing&#39;s fix skill and open a pull request. Review it with house-review.</textarea>
+  <p class="wf-hint">{pi_avatar("sm")} pi filled the fields below from this sentence. Change either; they stay in step.</p>""", id_="p-wae-sentence")
+    kinds = '<div class="seg ae-kinds" role="group" aria-label="Starts"><button aria-pressed="true">When something happens on the forge</button><button aria-pressed="false">On a schedule</button><button aria-pressed="false">Always on</button><button aria-pressed="false">Watch something</button></div>'
+    start = wcard("Starts when", kinds + props([("Project", ptag("billing") + " acme/billing on GitHub"), ("Event", "an issue gets a label"), ("Label", code("pi:fix")),
+                                                ("Who may start it", "people with write access to acme/billing")]) +
+                  '<p class="wf-sys__l">On GitLab the same automation watches merge requests; on Forgejo and Azure DevOps, pull requests. The form uses each forge&#39;s own words.</p>', id_="p-wae-start")
+    runs = wcard("Runs", props([("Skill", "fix, from acme/billing, declares 3 steps"), ("Model", code("claude-sonnet-5-5") + ", then " + code("claude-haiku-5-5")),
+                                ("Machines", 'with the label <span class="lbl">arch:amd64</span>'), ("Limit", "$2.00 a run, 3 at a time")]), id_="p-wae-runs")
+    chain = "".join(f'<li class="ae-st{" ae-st--off" if not on else ""}"><span class="wf-sw{" wf-sw--on" if on else ""}" role="switch" aria-checked="{"true" if on else "false"}"></span><span><b>{n}</b><small>{d}</small></span></li>'
+                    for n, d, on in [("Plan", "split a big issue into tasks first", False), ("Build", "the fix skill", True), ("Checks", "the repository&#39;s CI must pass", True),
+                                     ("Review", "house-review, a different model", True), ("Repair", "fix failed checks itself, in shadow first", True), ("Land", "a person merges", True)])
+    chain_card = wcard("Its chain (#1310)", f'<ul class="ae-sts">{chain}</ul>', id_="p-wae-chain")
+    get = wcard("What its jobs get", props([("Secrets", "the bundle " + code("billing-test") + ": 3 names"), ("May reach", code("api.stripe.com") + ", read"), ("Tools", "none beyond the skill&#39;s")]) +
+                say("<b>The Stripe write key is refused here.</b> What a job may write is set in the host&#39;s files; an operator with access to build3 can change it.", "", "fix"), id_="p-wae-get")
+    diff = """<span class="ae-add">+ {
++   "name": "Fix billing issues",
++   "on": { "issues": { "label": "pi:fix" } },
++   "repo": "acme/billing",
++   "run": { "flow": "fix", "model": "claude-sonnet-5-5",
++            "fallback": "claude-haiku-5-5", "labels": ["arch:amd64"],
++            "limit": 2.00, "parallel": 3, "secrets": "billing-test" },
++   "review": { "flow": "house-review" },
++   "repair": "shadow"
++ }</span>"""
+    preview = f"""<aside class="wf-card wf-side2" id="p-wae-preview" data-panel aria-label="The change">
+  <div class="wf-panel__top"><b>The change</b><span class="muted">triggers.json on mini1</span></div>
+  {yaml_block(diff, "Lines added to triggers.json")}
+  {nexts([("plus", "1 automation added", "in billing; nothing else changes"), ("refused", "1 field refused", "the Stripe write key, above"), ("audit", "Saved with your name", "in the audit log")])}
+  <div class="tk__acts">{btn("Cancel", "ghost")}{btn("Save automation", "primary", "done", sm=False)}</div>
+</aside>"""
+    inner = (head("New automation", "Say it in a sentence; pi fills the fields; you see the change before it is saved.") +
+             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{sentence}{start}{runs}{chain_card}{get}</div>{preview}</div>')
+    return wshell("Automations", ["Automations", "New automation"], inner)
+
+
+# ---------------------------------------------------------------- WorkRoadmap
+RM = {"Now": [("api#147", "Cursor pagination", "running", "Working"), ("api#131", "Export limit: per key or per account?", "parked", "Needs you"), ("api#160", "Export filters, in the API", "attention", "In review")],
+      "Next": [("api#163", "Retry exports on HTTP 429", "idle", "In line"), ("api#170", "Refund events in exports", "idle", "Not started")],
+      "Later": [("api#175", "A read-only GraphQL API", "idle", "Not started"), ("api#180", "Export the audit log", "idle", "Not started")]}
+
+
+def roadmap_page():
+    goal = wcard("Goal: the billing launch, 15 Jan", f"""<div class="pbar" role="img" aria-label="62% done"><span class="pbar__f pb62"></span></div>
+  <p class="wf-sys__l">14 of 22 tasks merged; 9 days of slack. On its path: api#131 (needs you), then api#140.</p>""", id_="p-wrm-goal", end='<a class="link" href="#">Edit goals</a>')
+    cols = ""
+    for lane, items in RM.items():
+        it = "".join(f'<li><span class="tk__ref">{r}</span><b>{t}</b>{badge({"running": "running", "parked": "awaiting", "attention": "attention", "idle": "held"}[tone], w)}</li>' for r, t, tone, w in items)
+        cols += f'<section class="rm"><h3 class="wf-h3">{lane}</h3><ul>{it}</ul></section>'
+    lanes = wcard("Now, Next, Later", f'<div class="rms">{cols}</div>', id_="p-wrm-lanes", sub="kept by the api roadmap automation")
+    changed = wcard("What changed this morning, and why", nexts([("flag", "api#163 moved to Next", "api#147 frees its slot by Friday; undo"),
+                                                                  ("flag", "api#170 added to Next", "billing#261 needs refund events; undo"),
+                                                                  ("info", "api#175 stays in Later", "no goal needs it before 15 Jan")]), id_="p-wrm-changed")
+    wait = wcard("Waiting for you", nexts([("parked", "Answer api#131", "per API key or per account; it blocks the launch path"),
+                                            ("shield", "Approve moving api#170 into Now", "the roadmap may move items into Next alone, not into Now")]), id_="p-wrm-waiting")
+    rows = "".join(f'<li><span class="tk__ref">{r}</span><span class="gt__track"><span class="gt__bar gt--{c}"></span></span></li>'
+                   for r, c in [("api#147", "a"), ("api#131", "b"), ("api#140", "c"), ("api#160", "d"), ("api#163", "e"), ("api#170", "f")])
+    tl = wcard("Timeline", f'<div class="gt"><div class="gt__h"><span></span><span class="gt__ax"><i>9 Dec</i><i>16 Dec</i><i>23 Dec</i><i>30 Dec</i><i>6 Jan</i><i>15 Jan</i></span></div><ul>{rows}</ul></div>'
+               '<p class="wf-sys__l">Forecasts from the last 30 days of each kind of task. api#140 starts after api#131 is answered.</p>', id_="p-wrm-timeline",
+               end='<div class="seg" role="group" aria-label="Range"><button aria-pressed="false">2 weeks</button><button aria-pressed="true">To the goal</button></div>')
+    keep = wcard("How this roadmap is kept", props([("Mode", "pi keeps it; you approve moves into Now"), ("May change alone", "Next and Later, with a reason each"),
+                                                     ("Runs", "every day at 06:00, and 15m after a task changes lane"), ("Mirror", "the GitHub project &#34;api roadmap&#34;")]), id_="p-wrm-keep",
+                 end='<a class="link" href="#">Change</a>')
+    tabs = views(PROJECT_VIEWS, "Roadmap", "Project views")
+    inner = (head("api", f'{ptag("api")} acme/api, acme/api-docs · the roadmap', end=btn("Update now", "", "rerun")) + tabs +
+             f'<div class="wf-cols"><div class="wf-stack">{goal}{lanes}{tl}</div><div class="wf-stack">{wait}{changed}{keep}</div></div>')
+    return wshell("Projects", ["Projects", "api", "Roadmap"], inner)
+
+
+# ---------------------------------------------------------------- WorkSignIn
+def signin_page():
+    card = f"""<section class="si__card" id="p-wsi-card" data-panel aria-label="Sign in">
+  <div class="si__logo"><span class="brandpill__m">pi</span><b>pi-dispatch</b></div>
+  <h1>Sign in to acme&#39;s pi-dispatch</h1>
+  {btn("Sign in on this computer", "primary", "key", sm=False)}
+  <p class="wf-hint">Approve it in the terminal where pi-dispatch runs.</p>
+  <div class="si__or"><span>or type the sign-in code from your terminal</span></div>
+  <div class="si__code" aria-label="Sign-in code">{"".join('<span class="si__d"></span>' for _ in range(6))}</div>
+  {fold("Paste a console token", '<input class="wf-box si__in" aria-label="Console token" value="">', sub="")}
+  <label class="wf-check"><input type="checkbox" checked> Remember this browser</label>
+  <p class="wf-hint">No code yet? Run {code("pi-dispatch login")} on the host.</p>
+</section>"""
+    tiles = "".join([
+        state_tile("ready", "A one-time link", "Opened from the terminal: you are signed in once, and the link is spent.", ""),
+        state_tile(None, "As a viewer", "You see where work is and what it delivered, not titles or text, and nothing changes. Ask an operator for more.", ""),
+        state_tile("fix", "Read-only console", "The host&#39;s files are read-only, so nothing can be saved. The page says which file and who can change it.", ""),
+        state_tile("decide", "Restart needed", "A setting changed that the console reads at start. Restart pi-dispatch on mini1.", btn("How", "ghost")),
+        state_tile("fix", "This page does not exist", "404, in the shell with the sidebar: the link is old or mistyped. Go to Home or search.", btn("Home", "")),
+        state_tile("fix", "The host does not answer", "503: mini1 is down or restarting. The page tries again every 10s.", ""),
+    ])
+    states = wcard("Access and error pages", f'<div class="stts stts--2">{tiles}</div><p class="wf-sys__l">Error pages keep the sidebar and say in one sentence what went wrong and how to get back, never raw JSON.</p>', id_="p-wsi-states")
+    browsers = wcard("Remembered browsers", wt([("Browser", False), ("Person", False), ("Last seen", False), ("", False)], [
+        ["Firefox on a Mac, this browser", "ops", "now", ""], ["Chrome on Windows", "sam", "2h ago", btn("Forget", "ghost")], ["Safari on an iPad", "ops", "6 Dec", btn("Forget", "ghost")]]) +
+        f'<div class="tk__acts">{btn("Sign everyone out", "", "logout")}<span class="muted">Shows who is signed out first.</span></div>', id_="p-wsi-browsers")
+    return f"""<a class="skip" href="#main">Skip to content</a>
+<main id="main" class="si">
+  {card}
+  <div class="wf-stack si__side">{states}{browsers}</div>
+</main>"""
+
+
+# ---------------------------------------------------------------- WorkSecurity
+def security_page():
+    secrets = wcard("Secrets", say("Names and states, never values. A value stays where it is declared: a file on the host or a resolver like 1Password.") +
+                    say("<b>1Password on build3 is not signed in.</b> Jobs there that need billing-test wait.", "attention", "fix") +
+                    wt([("", False), ("Name", False), ("Kind", False), ("Used by", False), ("Last read", False)], [
+                        [mark("fix"), code("billing-test"), "a bundle of 3 names", "Fix billing issues", "build3: failed 14:05"],
+                        [mark(None), code("web-e2e"), "a bundle of 2 names", "Fix frontend issues", "12m ago"],
+                        [mark(None), code("anthropic"), "a model key", "the relay on each host, never a job", "1m ago"],
+                        [mark(None), code("stripe-live"), "a profile", "no automation: refused to jobs", "never"]]), id_="p-wse-secrets")
+    access = wcard("Access", wt([("Person", False), ("Role", False), ("Signed in", False)], [
+        [person("op") + " ops", "operator", "now"], [person("sa") + " sam", "operator", "2h ago"], [person("le") + " lee", "viewer", "yesterday"]]) +
+        '<p class="wf-sys__l">An operator changes things; a viewer sees where work is and what it delivered, not titles or text.</p>', id_="p-wse-access",
+        end=btn("Invite", "", "plus"))
+    updates = wcard("Updates", wt([("Machine", False), ("pi", False), ("", False)], [
+        ["build3", "1.8.0", ""], ["mini1", "1.8.0", ""], ["mini2", "1.7.2", btn("Adopt 1.8.0", "") ]]) +
+        '<p class="wf-sys__l">Every version a job runs is pinned. An update is prepared and shown; a person adopts it. Jobs never update anything.</p>', id_="p-wse-updates")
+    audit = wcard("Audit log", say("The chain holds: 4,812 rows, each signed by the one before.", "ok") +
+                  wt([("When", False), ("Who", False), ("What", False)], [
+                      ["14:20", "ops", "saved the automation Fix billing issues"], ["14:05", "worker on build3", "refused: billing#260 asked for stripe-live"],
+                      ["13:58", "sam", "signed in from Chrome on Windows"], ["13:40", "ops", "adopted pi 1.8.0 on build3"]]), id_="p-wse-audit",
+                  end='<a class="link" href="#">Export</a>')
+    inner = (head("Settings", "Secrets, who has access, what is updated, and every write.") +
+             f'<div class="st">{setnav("Secrets")}<div class="wf-stack">{secrets}{access}{updates}{audit}</div></div>')
+    return wshell("Settings", ["System", "Settings", "Secrets and access"], inner)
+
+
+# ---------------------------------------------------------------- WorkZeroTouch (#1314)
+def zerotouch_page():
+    nums = stats([("Touches per 10 attempts", "1.8", "was 2.6 a month ago", "ok"), ("Attempts with no person", "71%", "of 214"),
+                  ("Questions", "14", "6 of them the same one", "attention"), ("Approvals", "6", "limit raises, mostly")], id_="p-wzt-numbers")
+    proj = wcard("By project", wt([("Project", False), ("Attempts", True), ("Touched", True), ("Most often", False)], [
+        [ptag("api"), "81", "29%", "which test command to run"], [ptag("web"), "64", "22%", "a limit raise for browser tests"],
+        [ptag("billing"), "38", "34%", "a setup problem on build3"], [ptag("docs"), "19", "11%", "where a page should live"], [ptag("ops"), "12", "0%", "none"]]), id_="p-wzt-projects")
+    asks = wcard("A question runs keep asking", f"""{say("<b>&#34;Which command runs the export tests?&#34;</b> 6 times this week in api, in 6 different tasks.", "", "ask")}
+  <h4 class="wf-h4">pi&#39;s draft, as a standing answer</h4>
+  {yaml_block("Run the export tests with npm run test:export.\nnpm test skips them: they need the EXPORT_DB fixture.", "Drafted answer")}
+  {props([("Its source", "package.json line 23 at main 4b7d0e2, and sam&#39;s answer in api#131"), ("Tried on", "the 6 kept attempts: 5 would not have asked, 1 asked something else")])}
+  <div class="tk__acts">{btn("Adopt it for api", "primary", "done")}{btn("Edit, then adopt", "", "edit")}{btn("Dismiss", "ghost")}</div>""", id_="p-wzt-asks")
+    fixed = wcard("Fixes that worked", nexts([("done", "web: where the screenshots go", "asked 4 times a week before; 0 since 2 Dec"),
+                                              ("done", "billing: a limit for refund tests", "raised once, by a person; no asks since")]), id_="p-wzt-fixed")
+    rules = wcard("What counts as a touch", nexts([("parked", "A question or an approval", "answered from a draft still counts"), ("refused", "A failure a person restarts", ""),
+                                                   ("info", "Not a touch", "a merge (always a person&#39;s), a review you asked for")]), id_="p-wzt-rules")
+    inner = (head("Runs", "Every attempt, what it delivered, and how often it needed a person.") + subtabs(RUNS_TABS_W, "Zero touch", "Runs views") + nums +
+             f'<div class="wf-cols"><div class="wf-stack">{asks}{proj}</div><div class="wf-stack">{fixed}{rules}</div></div>')
+    return wshell("Runs", ["System", "Runs", "Zero touch"], inner)
+
+
+# ---------------------------------------------------------------- WorkKnowledge (#1317)
+def knowledge_page():
+    ans = wcard("Standing answers", wt([("", False), ("Question", False), ("Answer", False), ("Source", False), ("Used", True)], [
+        [mark(None), "Which command runs the export tests?", code("npm run test:export"), "package.json at 4b7d0e2", "6"],
+        [mark("fix"), "Where do API changes get documented?", "acme/api-docs, docs/changes.md", "re-confirm: README.md changed 2 days ago", "3"],
+        [mark(None), "Per API key or per account?", "per API key", "sam in api#131", "2"],
+        [mark(None), "Which Node version?", "22, from .nvmrc", ".nvmrc at 4b7d0e2", "11"]]) +
+        '<p class="wf-sys__l">Each answer names its source. When the source changes on the default branch, the answer waits for a person to re-confirm it. Jobs get answers as data, never as instructions.</p>',
+        id_="p-wk-answers", end=btn("Add an answer", "", "plus"))
+    prop = wcard("Proposed by pi", f"""{say("From attempt gh-a40b on api#158: &#34;Seed the export fixture with <code class='wf-mono'>npm run seed:export</code> before the tests.&#34;", "", "decide")}
+  {props([("Its source", "the attempt&#39;s step 2 and scripts/seed.ts line 4"), ("Would answer", "2 questions asked this month")])}
+  <div class="tk__acts">{btn("Adopt", "primary", "done")}{btn("Edit, then adopt", "", "edit")}{btn("Dismiss", "ghost")}</div>""", id_="p-wk-proposed")
+    recon = wcard("To re-confirm", nexts([("attention", "Where do API changes get documented?", "its source changed: README.md, 2 days ago"), ("clock", "Staging URL", "not used in 60 days; keep or drop")]),
+                  id_="p-wk-reconfirm")
+    tabs = views(PROJECT_VIEWS, "Knowledge", "Project views")
+    inner = (head("api", f'{ptag("api")} what api knows: 4 standing answers, 1 proposed') + tabs +
+             f'<div class="wf-cols"><div class="wf-stack">{ans}</div><div class="wf-stack">{prop}{recon}</div></div>')
+    return wshell("Projects", ["Projects", "api", "Knowledge"], inner)
+
+
+# ---------------------------------------------------------------- WorkViews (#1328)
+def views_page():
+    rows = [["api", '<a class="link" href="#">api#160</a> Export filters', badge("attention", "In review"), "PR #168", "3 of 3"],
+            ["web", '<a class="link" href="#">web#527</a> Filter controls', badge("running", "Working"), "", ""],
+            ["web", '<a class="link" href="#">web#520</a> Date format', badge("running", "Working"), "", ""],
+            ["billing", '<a class="link" href="#">billing#261</a> Usage metering', badge("running", "Working"), "", ""],
+            ["docs", '<a class="link" href="#">docs#91</a> Document export filters', badge("held", "In line"), "", ""]]
+    view = wcard("Exports migration", wt([("Repository", False), ("Task", False), ("Lane", False), ("Pull request", False), ("Checks", False)], rows),
+                 sub="a table of the tasks labelled migration:exports", id_="p-wv-view")
+    shape = f"""<aside class="wf-card wf-side2" id="p-wv-shape" data-panel aria-label="This view's shape">
+  <div class="wf-panel__top"><b>Shape</b></div>
+  <div class="seg" role="group" aria-label="Shape"><button aria-pressed="false">Board</button><button aria-pressed="true">Table</button><button aria-pressed="false">Timeline</button><button aria-pressed="false">Matrix</button></div>
+  {props([("Rows", "tasks with the label " + code("migration:exports")), ("Columns", "repository, task, lane, pull request, checks"), ("Grouped by", "repository"), ("Seen by", "everyone in api")])}
+  <p class="wf-hint">Drawn from pi-dispatch&#39;s own records. No outside query runs.</p>
+  <div class="tk__acts">{btn("Save view", "primary")}</div>
+</aside>"""
+    prop = wcard("pi proposes a view", f"""{say("A matrix of repositories by step, to see which part of the migration lags.", "", "decide")}
+  <div class="vw-frame" role="img" aria-label="A sealed preview of the proposed matrix"><span>api</span><i class="vw-c vw-c--3"></i><i class="vw-c vw-c--3"></i><i class="vw-c vw-c--2"></i><span>web</span><i class="vw-c vw-c--2"></i><i class="vw-c vw-c--1"></i><i class="vw-c"></i><span>billing</span><i class="vw-c vw-c--1"></i><i class="vw-c"></i><i class="vw-c"></i></div>
+  <p class="wf-sys__l">Drawn in a sealed frame (#1329): its scripts cannot reach the console or your session.</p>
+  <div class="tk__acts">{btn("Keep it", "")}{btn("Dismiss", "ghost")}</div>""", id_="p-wv-proposed")
+    tabs = views(PROJECT_VIEWS, "Exports migration", "Project views")
+    inner = (head("api", f'{ptag("api")} a view the project made', end=btn("New view", "", "plus")) + tabs +
+             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{view}{prop}</div>{shape}</div>')
+    return wshell("Projects", ["Projects", "api", "Exports migration"], inner)
+
+
+# ---------------------------------------------------------------- WorkIntegrations (#1323)
+def integrations_page():
+    diff = """<span class="ae-add">+ "mcp": { "linear": { "package": "@linear/mcp@1.3.0" } },
++ "egress": [ "api.linear.app" ],
++ "secrets": { "linear-read": "LINEAR_READ", "linear-write": "LINEAR_WRITE" }</span>"""
+    dialog = f"""<div class="wf-dlg" role="dialog" aria-modal="true" aria-labelledby="wi-t" id="p-wi2-dialog" data-panel>
+  <div class="wf-dlg__h"><h2 id="wi-t">Add Linear</h2><button class="roundbtn wf-x" type="button" aria-label="Close">{ic("failed", "ic ic--sm")}</button></div>
+  <div class="wf-dlg__cols">
+    <section class="wf-dlg__in" aria-label="What it adds">
+      {props([("What it does", "reads and writes Linear issues"), ("Its tools", "the MCP server " + code("@linear/mcp 1.3.0") + ", pinned"),
+              ("May reach", code("api.linear.app") + " and nothing else"), ("Keys", "two names: " + code("LINEAR_READ") + " and " + code("LINEAR_WRITE"))])}
+      <p class="wf-hint">You enter the key values on the host or in your secret store. They never pass through this page.</p>
+      <h4 class="wf-h4">Who may use it</h4>
+      <ul class="setl"><li class="setr"><span><b>Triage new api issues</b><small>read</small></span><span class="wf-sw wf-sw--on" role="switch" aria-checked="true"></span></li>
+        <li class="setr"><span><b>Fix api issues</b><small>read, and comment on the linked issue</small></span><span class="wf-sw wf-sw--on" role="switch" aria-checked="true"></span></li>
+        <li class="setr"><span><b>Every other automation</b><small>nothing</small></span><span class="wf-sw" role="switch" aria-checked="false"></span></li></ul>
+    </section>
+    <section class="wf-dlg__draft" aria-label="The change">
+      <h3 class="wf-h3">The change</h3>
+      {yaml_block(diff, "Lines added to the deployment files")}
+      {nexts([("plug", "1 integration", "usable by 2 automations"), ("globe", "1 host jobs may reach", "only from those 2"), ("audit", "Saved with your name", "in the audit log")])}
+    </section>
+  </div>
+  <div class="wf-dlg__f">{btn("Cancel", "ghost")}{btn("Add Linear", "primary", "done", sm=False)}</div>
+</div>"""
+    under = head("Settings", "Known outside tools, added in one Confirm.")
+    inner = f'<div class="wf-under" aria-hidden="true">{under}</div><div class="wf-scrim">{dialog}</div>'
+    return wshell("Settings", ["System", "Settings", "Integrations", "Add Linear"], inner)
+
+
+# ---------------------------------------------------------------- WorkCredentials (#1311)
+def credentials_page():
+    relay = wcard("Model keys stay on the hosts", say("A job never holds a model key. It gets a job token for the relay on its host, good while the job runs.") +
+                  wt([("", False), ("Host", False), ("Relay", False), ("Jobs using it", True)], [
+                      [mark(None), "build3", "answers, 1.8.0", "1"], [mark(None), "mini1", "answers, 1.8.0", "2"], [mark(None), "mini2", "answers, 1.7.2", "1"]]), id_="p-wcr-relay")
+    forge = wcard("Forge tokens", wt([("Attempt", False), ("Repository", False), ("May", False), ("Ends", False)], [
+        [code("gh-8d14"), "acme/web", "push a branch, open a pull request", "with the job"],
+        [code("gh-3c90"), "acme/billing", "push a branch, open a pull request", "with the job"],
+        [code("gh-4c2e"), "acme/web", "push a branch, open a pull request", "revoked 13:22, when it ended"],
+        [code("gh-e9a0"), "acme/billing", "none: it never started", "never issued"]]) +
+        '<p class="wf-sys__l">One repository, one hour at most, revoked when the job ends, early or not.</p>', id_="p-wcr-forge")
+    autos = wcard("What each automation&#39;s jobs hold", wt([("Automation", False), ("Model", False), ("Forge", False), ("Secrets", False), ("Agent", False)], [
+        ["Fix frontend issues", "a relay token", "acme/web, 1h", code("web-e2e"), "pi 1.8.0"],
+        ["Fix billing issues", "a relay token", "acme/billing, 1h", code("billing-test"), "pi 1.8.0"],
+        ["Triage new api issues", "a relay token", "acme/api, read and label", "none", "pi 1.8.0"]]), id_="p-wcr-autos")
+    log = wcard("Revoked today", nexts([("done", "11 at the end of their job", "all within 5s"), ("cancel", "1 early", "gh-7b21, cancelled by ops at 12:40"),
+                                       ("done", "0 still open past their job", "the check runs every minute")]), id_="p-wcr-log")
+    inner = (head("Settings", "What a job holds while it runs, and when it stops holding it.") +
+             f'<div class="st">{setnav("What jobs hold")}<div class="wf-stack">{relay}{forge}{autos}{log}</div></div>')
+    return wshell("Settings", ["System", "Settings", "What jobs hold"], inner)
+
+
+# ---------------------------------------------------------------- WorkOutcomes (#1308, #1327)
+def outcomes_page():
+    nums = stats([("Pull requests", "31", "opened, 7 days"), ("Merged", "24", "of 27 closed", "ok"), ("First pass", "19", "of 24, no follow-up"),
+                  ("Reverted", "1", "api#152, a migration", "attention"), ("Time to merge", "3h", "median")], id_="p-wo-numbers")
+    rows = [[mark(None), '<a class="link" href="#">web#516</a> Sort exports by date', code("gh-4c2e"), "#523", "3 of 3", "approved", badge("ok", "Merged"), "$1.04"],
+            [mark("ready"), '<a class="link" href="#">api#160</a> Export filters', code("gh-5e7a"), "#168", "3 of 3", "approved", badge("ok", "Ready to merge"), "$1.90"],
+            [mark("fix"), '<a class="link" href="#">api#152</a> Index for exports', code("gh-91aa"), "#159", "3 of 3", "approved", badge("failed", "Reverted"), "$0.80"],
+            [mark(None), '<a class="link" href="#">docs#86</a> Export guide', code("gh-a2d8"), "#40", "1 of 1", "none needed", badge("ok", "Merged"), "$0.22"]]
+    lst = wcard("Each attempt, to its end", wt([("", False), ("Task", False), ("Attempt", False), ("Pull request", False), ("Checks", False), ("Review", False), ("Outcome", False), ("Cost", True)], rows),
+                id_="p-wo-list")
+    goals = wcard("Toward goals", f"""<div class="pbar" role="img" aria-label="64% of the launch merged"><span class="pbar__f pb62"></span></div>
+  <p class="wf-sys__l"><b>Billing launch, 15 Jan</b>: 14 of 22 tasks merged. A merged task moves its roadmap item to Done by itself.</p>""", id_="p-wo-goals")
+    learn = wcard("What it learned", f"""{say("Pull requests from Fix api issues that touched <code class='wf-mono'>db/migrations</code> were reverted twice this month.", "", "decide")}
+  <p class="wf-sys__l">pi proposes: changes under db/migrations need a person&#39;s review before the merge gate. It applies to Fix api issues only.</p>
+  <div class="tk__acts">{btn("Preview the change", "primary")}{btn("Not now", "ghost")}</div>""", id_="p-wo-learn")
+    inner = (head("Runs", "Every attempt, what it delivered, and how often it needed a person.") + subtabs(RUNS_TABS_W, "Outcomes", "Runs views") + nums + lst +
+             f'<div class="wf-cols"><div class="wf-stack">{goals}</div><div class="wf-stack">{learn}</div></div>')
+    return wshell("Runs", ["System", "Runs", "Outcomes"], inner)
+
+
+# ---------------------------------------------------------------- WorkGoal (#1310)
+PLAN = [("api", "Export filters in the API", "Fix api issues", "", "$2.00"), ("web", "Filter controls on the exports page", "Fix frontend issues", "after 1", "$2.00"),
+        ("billing", "Billing exports use the filters", "Fix billing issues", "after 1", "$3.00"), ("docs", "Document export filters", "Fix docs typos", "after 1 and 2", "$0.50")]
+
+
+def goal_page():
+    plan = "".join(f"""<li class="gp"><span class="wf-n">{i + 1}</span><label class="wf-check"><input type="checkbox" checked aria-label="Include task {i + 1}"></label>
+  <div class="gp__m"><span>{ptag(p)} <b>{t}</b></span><small>{a} · {lim} a run{(" · starts " + d) if d else " · starts now"}</small></div><a class="link" href="#">Edit</a></li>""" for i, (p, t, a, d, lim) in enumerate(PLAN))
+    dialog = f"""<div class="wf-dlg" role="dialog" aria-modal="true" aria-labelledby="wg-t" id="p-wg-dialog" data-panel>
+  <div class="wf-dlg__h"><h2 id="wg-t">New task</h2><div class="seg" role="group" aria-label="What to add"><button aria-pressed="false">One task</button><button aria-pressed="true">A goal, as several tasks</button></div><button class="roundbtn wf-x" type="button" aria-label="Close">{ic("failed", "ic ic--sm")}</button></div>
+  <div class="wf-dlg__cols">
+    <section class="wf-dlg__in" aria-label="The goal">
+      <h3 class="wf-h3">1 · The goal</h3>
+      <textarea class="wf-compose__t wf-box" rows="4" aria-label="The goal">Customers can filter exports by date and status, in the API and on the page, before the billing launch.</textarea>
+      <span class="wf-pick">{ic("flag", "ic ic--sm")}Goal <b>Billing launch, 15 Jan</b>{ic("chev", "ic ic--sm")}</span>
+    </section>
+    <section class="wf-dlg__draft" id="p-wg-plan" data-panel aria-label="pi's plan">
+      <h3 class="wf-h3">2 · pi&#39;s plan {pi_avatar("sm")}</h3>
+      <ol class="gps">{plan}</ol>
+      <p class="wf-hint">4 issues on GitHub, in 4 repositories. Each says what it needs and when it is done.</p>
+    </section>
+  </div>
+  <section class="wf-next2" id="p-wg-review" data-panel aria-label="Review">
+    <h3 class="wf-h3">3 · Review and what happens</h3>
+    <ul class="setl"><li class="setr"><span><b>An independent review on every pull request of this goal</b><small>house-review, on a different model from the one that wrote it</small></span><span class="wf-sw wf-sw--on" role="switch" aria-checked="true"></span></li></ul>
+    <p class="wf-sys__l">Task 1 starts now. The others start when what they need is merged. Up to $7.50 in all; nothing is spent until a run reserves its limit.</p>
+  </section>
+  <div class="wf-dlg__f">{btn("Cancel", "ghost")}{btn("Only open the issues", "")}{btn("Create 4 tasks", "primary", "plus", sm=False)}</div>
+</div>"""
+    under = head("Tasks", "Everything pi works on, across 5 projects, by where it stands", end=btn("New task", "primary", "plus", sm=False)) + toolbar()
+    inner = f'<div class="wf-under" aria-hidden="true">{under}</div><div class="wf-scrim">{dialog}</div>'
+    return wshell("Tasks", ["Tasks", "New task", "A goal"], inner, tab="New")
+
+
+CSS3 = """
+.stts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.stts--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stt { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; padding: 12px; border-radius: 12px; background: var(--surface-2); }
+.stt b { font-size: 14px; }
+.stt p { margin: 2px 0 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.stt .tk__acts { margin-top: 8px; }
+.lvs { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.lv { display: grid; grid-template-columns: 44px 18px minmax(0, 1fr); gap: 8px; align-items: start; padding: 7px 8px; border-radius: 10px; font-size: 13.5px; line-height: 19px; }
+.lv__t { color: var(--ink-faint); font-size: 12px; font-variant-numeric: tabular-nums; }
+.lv .ic { margin-top: 2px; color: var(--ink-muted); }
+.lv--now { background: var(--running-tint); }
+.pb19 { width: 19%; } .pb62 { width: 62%; }
+.sh-lanes li .ic { color: var(--tone-ink); }
+.sh-tasks { display: grid; gap: 10px; }
+.sh-rules { display: grid; gap: 8px; margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 19px; }
+.ae-sts { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ae-st { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
+.ae-st span:last-child { display: grid; gap: 1px; font-size: 13.5px; }
+.ae-st small { color: var(--ink-muted); font-size: 12px; }
+.ae-st--off b { color: var(--ink-muted); }
+.ae-add { color: var(--ok-ink); }
+.ae-kinds { flex-wrap: wrap; height: auto; }
+.wf-side2 .code { overflow-wrap: anywhere; }
+.rms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.rm { display: grid; gap: 8px; align-content: start; padding: 12px; border-radius: 12px; background: var(--surface-2); }
+.rm ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.rm li { display: grid; gap: 4px; justify-items: start; padding: 10px; border-radius: 10px; background: var(--surface); font-size: 13px; }
+.gt { display: grid; gap: 6px; }
+.gt__h, .gt li { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 10px; align-items: center; }
+.gt ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.gt__ax { display: flex; justify-content: space-between; color: var(--ink-faint); font-size: 11.5px; }
+.gt__ax i { font-style: normal; }
+.gt__track { position: relative; height: 16px; border-radius: 4px; background: var(--surface-2); }
+.gt__bar { position: absolute; top: 3px; height: 10px; border-radius: 4px; }
+.gt--a { left: 0; width: 28%; background: var(--running); }
+.gt--b { left: 0; width: 12%; background: var(--parked); }
+.gt--c { left: 14%; width: 30%; background: var(--line-strong); }
+.gt--d { left: 4%; width: 18%; background: var(--attention); }
+.gt--e { left: 30%; width: 22%; background: var(--line-strong); }
+.gt--f { left: 48%; width: 34%; background: var(--line-strong); }
+.si { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 32px; align-items: start; max-width: 1240px; margin: 0 auto; padding: 48px 32px; box-sizing: border-box; min-height: 100vh; background: var(--canvas); }
+.si__card { display: grid; gap: 14px; padding: 28px; border-radius: 22px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.si__card h1 { margin: 0; font-size: 22px; font-weight: 800; }
+.si__card > .btn { justify-content: center; }
+.si__logo { display: flex; gap: 10px; align-items: center; font-size: 16px; }
+.si__or { display: flex; align-items: center; gap: 8px; color: var(--ink-faint); font-size: 12.5px; }
+.si__or::before, .si__or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.si__code { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.si__d { height: 44px; border-radius: 10px; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+.si__in { width: 100%; box-sizing: border-box; border: 0; background: transparent; color: var(--ink); font: inherit; }
+.vw-frame { display: grid; grid-template-columns: 70px repeat(3, minmax(0, 1fr)); gap: 6px; align-items: center; padding: 12px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 12.5px; color: var(--ink-muted); }
+.vw-c { height: 18px; border-radius: 4px; background: var(--surface-2); }
+.vw-c--1 { background: var(--running-tint); } .vw-c--2 { background: var(--running); opacity: .55; } .vw-c--3 { background: var(--running); }
+.gps { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.gp { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 10px; border-radius: 12px; background: var(--surface); }
+.gp__m { display: grid; gap: 2px; min-width: 0; font-size: 13.5px; }
+.gp__m small { color: var(--ink-muted); font-size: 12px; }
+@media (max-width: 1180px) { .stts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rms { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .stts, .stts--2 { grid-template-columns: minmax(0, 1fr); } .si { grid-template-columns: minmax(0, 1fr); padding: 24px 16px; } }
+"""
+
+P3 = "**Planned (#1352).** Not built. Decided by the owner on 9 Dec: one layout, so this page replaces the old one where it stands."
+
+
+def rd(lead, how, panels, server, why, issue_note=""):
+    return f"""{lead}
+
+{issue_note or P3}
+
+**How a person uses it.**
+{how}
+
+**Panels.** {", ".join(f"`{p}`" for p in panels)}.
+
+**The server provides.** {server}
+
+**Why it works this way.** {why}
+
+{FIX}
+"""
+
+
+README3 = {
+    "WorkShell": rd("The one shell every page uses, and the parts pages are built from: the sidebar, status marks, lanes, a task card, actions, facts, steps and folds, and the rules for building a page.",
+                    "- **The sidebar**: New task, Home, Tasks, Projects, Automations, then System (Runs, Fleet, Spend, Settings) with one health dot, Ask pi and the person. No pill bar, no section tabs as navigation, no Simple or Full switch.\n- **Status marks** (#1325), **lanes** (#1309) and **a task card**, as every page draws them.\n- **Actions**: one primary a page; every write shows its preview first.\n- **Rules for building a page**: the card is the contract; only bundle.css and this kit; light and dark; done means it looks like its card.",
+                    ["p-wsh-sidebar", "p-wsh-marks", "p-wsh-lanes", "p-wsh-task", "p-wsh-actions", "p-wsh-facts", "p-wsh-rules"],
+                    "Nothing of its own: each part draws what its page reads.",
+                    "One shell and one kit keep forty pages alike, and let a builder check a page against its card part by part. It replaces the Components group's Shell card and the pill bar #1257 drew."),
+    "WorkRunLive": rd("An attempt while it runs: its declared steps, what pi does live, a message to pi, and its facts; then the same page in each other state.",
+                      "- **Progress**: the steps its skill declares (#1355), the one it is on, and how long the last run of this skill took.\n- **Live**: pi's words and the tools it ran, as they happen; Follow or Hold the scroll. A viewer sees steps and times, not text.\n- **Message pi**: read before its next step; it cannot change what the job may do.\n- **The side**: task, what started it, machine, model, time, spend against its limit; Open a terminal (operators) and Under the hood, folded.\n- **Other states**, each leading with one sentence and one action: could not start, needs you, recovering, in a sandbox, ended with its workspace kept, at the merge gate.",
+                      ["p-wrl-progress", "p-wrl-live", "p-wrl-steer", "p-wrl-facts", "p-wrl-states"],
+                      "The run record and its progress (#644, #1355), the live transcript the run page reads today, steering, the attach command, the recovery track, the sandbox's cost floor, the kept workspace and the merge gate (#834).",
+                      "It replaces RunLive and the Run* state cards with one page whose top line changes with the state, so a person learns one page."),
+    "WorkHost": rd("One machine in full: what is wrong now and how to fix it, its jobs, its room, where jobs run on it, its week, labels, versions and the doctor.",
+                   "- **Now** leads: the problem in a sentence, the fix as numbered steps, Check again.\n- **Jobs on build3**: what runs, waits and why.\n- **Room**: slots, memory, disk. **Where jobs run here**: each venue, what it declares and serves, when it was checked.\n- **Last 7 days**, **Labels and versions** (#1321), **Doctor**.\n- **Pause**, **Drain** and **Run the doctor**, each with a preview.",
+                   ["p-who-now", "p-who-jobs", "p-who-room", "p-who-venues", "p-who-week", "p-who-labels", "p-who-doctor"],
+                   "The host registry row, its queue consumers, slots and budget, venues and their checks, the doctor's results, labels (#1321).",
+                   "It replaces HostDetail and VenueDetail: a person opens a machine because something is wrong, so the fix comes first."),
+    "WorkAutomationEdit": rd("A new automation: the sentence, the fields pi fills from it, its chain, what its jobs get, and the change to the host's file before it is saved.",
+                             "- **In a sentence**: write it; pi fills the fields; either stays in step with the other.\n- **Starts when**: on the forge, on a schedule, always on, or watching something; each forge's own words (merge request on GitLab).\n- **Runs**: the skill and its declared steps, models, machine labels, limit.\n- **Its chain** (#1310): plan, build, checks, review, repair, land, each on or off; repair in shadow first.\n- **What its jobs get**: secret bundles by name, hosts it may reach, tools. What the host's files decide is refused here with who can change it.\n- **The change**: the lines added to triggers.json, what was refused, then Save.",
+                             ["p-wae-sentence", "p-wae-start", "p-wae-runs", "p-wae-chain", "p-wae-get", "p-wae-preview"],
+                             "The trigger kinds and each forge's words, the skills a repository declares (#1355), the trigger file writer with its refusals, the audit log.",
+                             "It replaces TriggerEditor, TriggerEnvironmentChange and TriggerMergeGrant with one page that starts from a sentence and ends with the exact change."),
+    "WorkRoadmap": rd("A project's roadmap: the goal and its path, Now, Next and Later, the timeline to the goal, what changed this morning and why, what waits for you, and how it is kept.",
+                      "- **Goal**: how much is merged, the slack, what is on its path.\n- **Now, Next, Later**: each task with its lane badge.\n- **Timeline**: forecasts to the goal date; 2 weeks or to the goal.\n- **Waiting for you** and **What changed this morning**, each move with its reason and Undo.\n- **How this roadmap is kept**: mode, what it may change alone, when it runs, its forge mirror.",
+                      ["p-wrm-goal", "p-wrm-lanes", "p-wrm-timeline", "p-wrm-waiting", "p-wrm-changed", "p-wrm-keep"],
+                      "The roadmap flow's items, goals and moves (#1254), work records (#1309), forecasts from outcomes (#1308).",
+                      "It replaces RoadmapPage, RoadmapGantt, RoadmapSettings, RoadmapStates and RoadmapLists with one project tab."),
+    "WorkSignIn": rd("Signing in, and the access and error pages: one-time link, viewer, read-only, restart needed, 404 and 503; remembered browsers.",
+                     "- **Sign in**: on this computer (approve in the terminal), the sign-in code, or a pasted token, folded. Remember this browser.\n- **Access and error pages**: each in one sentence with its way back. Error pages keep the sidebar.\n- **Remembered browsers**: forget one, or sign everyone out after a preview.",
+                     ["p-wsi-card", "p-wsi-states", "p-wsi-browsers"],
+                     "The sign-in routes, the device code, the token check, remembered devices, roles.",
+                     "It replaces SignIn, AccessStates, ErrorPage and DevicesScreen. The sign-in page is the one page outside the shell."),
+    "WorkSecurity": rd("Settings > Secrets, Access, Updates and Audit log: names and states never values, who has which role, what each machine runs, and every write.",
+                       "- **Secrets**: problems first, then each bundle or profile by name, who uses it, when it was last read.\n- **Access**: each person and their role; Invite.\n- **Updates**: pi on each machine; Adopt after a preview. Jobs never update anything.\n- **Audit log**: whether the chain holds, then the latest writes and refusals; Export.",
+                       ["p-wse-secrets", "p-wse-access", "p-wse-updates", "p-wse-audit"],
+                       "Secret profiles and bundles with their resolvers, roles, pinned versions per host, the hash-chained audit log.",
+                       "It replaces SecretsScreen, UpdatesScreen and AuditScreen as sections of one Settings page (#1293)."),
+    "WorkZeroTouch": rd("System > Runs > Zero touch: how often an attempt needed a person, where, and the fix for a question runs keep asking.",
+                        "- **The numbers**: touches per 10 attempts and the trend, attempts with no person, questions, approvals.\n- **A question runs keep asking**: pi's drafted standing answer with its source, tried on the kept attempts; Adopt, Edit then adopt, Dismiss.\n- **By project**, **Fixes that worked**, **What counts as a touch**.",
+                        ["p-wzt-numbers", "p-wzt-asks", "p-wzt-projects", "p-wzt-fixed", "p-wzt-rules"],
+                        "Zero touch's counts and question groups, a drafted fix, its trial on kept attempts (#1314), standing answers (#1317).",
+                        "A number to drive to zero, and the one action that lowers it, on one page.", "**Planned (#1314).** Not built. Drawn in the one layout #1352 decided on 9 Dec."),
+    "WorkKnowledge": rd("Project > Knowledge: standing answers with their sources, the ones to re-confirm, and notes pi proposes from an attempt.",
+                        "- **Standing answers**: question, answer, source, how often used; a mark when its source changed.\n- **Proposed by pi**: a note from an attempt with its source; Adopt, Edit then adopt, Dismiss.\n- **To re-confirm**: answers whose source changed or that nobody used in 60 days.",
+                        ["p-wk-answers", "p-wk-proposed", "p-wk-reconfirm"],
+                        "Standing answers and their sources at the default branch, proposals from attempts, use counts (#1317).",
+                        "Answers that name their source can go stale visibly, so jobs are never told something the repository no longer says.", "**Planned (#1317).** Not built. Drawn in the one layout #1352 decided on 9 Dec."),
+    "WorkViews": rd("Project > a view it made: a table drawn from pi-dispatch's records, its shape, and a view pi proposes in a sealed frame.",
+                    "- **The view**: here a table of the tasks labelled migration:exports.\n- **Shape**: board, table, timeline or matrix; rows, columns, grouping, who sees it; Save view.\n- **pi proposes a view**: drawn in a sealed frame (#1329); Keep it or Dismiss.",
+                    ["p-wv-view", "p-wv-shape", "p-wv-proposed"],
+                    "Work records, lanes and outcomes (#1309, #1308); saved view definitions (#1328); the sealed frame (#1329).",
+                    "A project shapes its own view from data pi-dispatch already holds, without an outside query.", "**Planned (#1328).** Not built. Drawn in the one layout #1352 decided on 9 Dec."),
+    "WorkIntegrations": rd("Settings > Integrations > Add Linear: a known outside tool in one Confirm: what it does, its pinned tools, the one host it may reach, its two key names, and who may use it.",
+                           "- **What it adds**: the MCP server pinned, the host, the key names. Values never pass through the page.\n- **Who may use it**: per automation, read or write.\n- **The change**: the lines added, then Add.",
+                           ["p-wi2-dialog"],
+                           "The catalogue of known tools, the deployment files' writer, secret names, per-trigger grants (#1323).",
+                           "One Confirm with the whole change visible is safer than a page per file.", "**Planned (#1323).** Not built. Drawn in the one layout #1352 decided on 9 Dec."),
+    "WorkCredentials": rd("Settings > What jobs hold: the model relay on each host, forge tokens with their scope and end, what each automation's jobs hold, and today's revocations.",
+                          "- **Model keys stay on the hosts**: each relay and its jobs.\n- **Forge tokens**: per attempt, what it may do and when it ends.\n- **What each automation's jobs hold**, **Revoked today**.",
+                          ["p-wcr-relay", "p-wcr-forge", "p-wcr-autos", "p-wcr-log"],
+                          "The host relay, job tokens, forge token issue and revoke records (#1311).",
+                          "A person can see at a glance that no job holds a key longer than it runs.", "**Planned (#1311).** Not built. Drawn in the one layout #1352 decided on 9 Dec."),
+    "WorkOutcomes": rd("System > Runs > Outcomes: what each attempt delivered, from pull request to merge and after, progress toward goals, and what it learned.",
+                       "- **The numbers**: opened, merged, first pass, reverted, time to merge.\n- **Each attempt, to its end**: task, attempt, pull request, checks, review, outcome, cost.\n- **Toward goals**: merged work moves its roadmap item to Done.\n- **What it learned**: a pattern and the change pi proposes, previewed first.",
+                       ["p-wo-numbers", "p-wo-list", "p-wo-goals", "p-wo-learn"],
+                       "Outcome records per attempt (#1308), goals and roadmap items (#1254), the learning loop (#1327).",
+                       "Delivered work is the measure; the loop closes when a lesson becomes a previewed change.", "**Planned (#1308, #1327).** Not built. Drawn in the one layout #1352 decided on 9 Dec."),
+    "WorkGoal": rd("New task, as a goal: the goal in your words, pi's plan as ordered tasks across repositories, an independent review, and what happens.",
+                   "- **The goal** and the roadmap goal it serves.\n- **pi's plan**: each task with its project, automation, limit and what it waits for; untick or Edit any.\n- **Review and what happens**: an independent review on a different model; the first task starts now, the rest when what they need is merged.\n- **Create 4 tasks** opens the issues on each project's forge (a project with no forge keeps its task here).",
+                   ["p-wg-dialog", "p-wg-plan", "p-wg-review"],
+                   "Planning a goal into issues (#1310), each project's forge and automations, independent review on any trigger (#1310).",
+                   "A goal becomes tasks a person can read and change before any exists.", "**Planned (#1310).** Not built. Drawn in the one layout #1352 decided on 9 Dec."),
+}
+
+CARDS3 = [
+    ("WorkShell", 1400, 1440, "The one shell and the parts every page is built from", "The one shell", shell_page),
+    ("WorkRunLive", 1500, 1440, "An attempt while it runs, and the page in its other states", "Attempt gh-8d14, live", runlive_page),
+    ("WorkHost", 1200, 1440, "One machine: what is wrong and the fix, jobs, room, venues, doctor", "build3", host_page),
+    ("WorkAutomationEdit", 1500, 1440, "A new automation from a sentence, and the change before it is saved", "New automation", autoedit_page),
+    ("WorkRoadmap", 1200, 1440, "A project's roadmap: goal, Now Next Later, timeline, how it is kept", "Project api, Roadmap", roadmap_page),
+    ("WorkSignIn", 1000, 1440, "Signing in, access and error pages, remembered browsers", "Sign in", signin_page),
+    ("WorkSecurity", 1300, 1440, "Settings: secrets, access, updates, audit log", "Secrets and access", security_page),
+    ("WorkZeroTouch", 1100, 1440, "Zero touch: how often an attempt needed a person, and the fix", "Zero touch", zerotouch_page),
+    ("WorkKnowledge", 900, 1440, "Project knowledge: standing answers, their sources, proposals", "Project api, Knowledge", knowledge_page),
+    ("WorkViews", 1000, 1440, "A project's own view, its shape, and a view pi proposes", "Exports migration", views_page),
+    ("WorkIntegrations", 900, 1440, "Add a known outside tool in one Confirm", "Add Linear", integrations_page),
+    ("WorkCredentials", 1100, 1440, "What jobs hold: relay, forge tokens, revocations", "What jobs hold", credentials_page),
+    ("WorkOutcomes", 1000, 1440, "Outcomes: what each attempt delivered, goals, what it learned", "Outcomes", outcomes_page),
+    ("WorkGoal", 1000, 1440, "A goal as several tasks: pi's plan, review, what happens", "New task, a goal", goal_page),
+]
+
+if __name__ == "__main__":
+    for name, h, w, subtitle, title, page in CARDS3:
+        out = page()
+        write(name, card_marker(GROUP, h, w, subtitle), title, out, PAGE_CSS + CSS2 + CSS3)
+        readme(name, README3[name])
+    print("work first, the remaining pages, written")

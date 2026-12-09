@@ -41,7 +41,7 @@ def lanebar(counts):
     return f'<div class="lb"><div class="lb__bar" role="img" aria-label="{sum(n for _, n in counts)} tasks by lane">{seg}</div><div class="lb__k">{keys}</div></div>'
 
 
-SYSTEM_TABS = {"Runs": ["Runs", "Outcomes", "Zero touch", "Kept pages"], "Spend": ["Spend", "Budget split", "Capacity", "Breakdown", "Models"]}
+SYSTEM_TABS = {"Runs": ["Runs", "Outcomes", "Zero touch", "Kept pages", "Sandboxes"], "Spend": ["Spend", "Budget split", "Capacity", "Breakdown", "Models"]}
 
 
 def subtabs(names, cur, label):
@@ -133,7 +133,7 @@ def project_page():
   <li>{sm("runs")}<span><b>Exports migration</b><small>a table of the 12 migration tasks, by repository</small></span></li>
   <li>{sm("eye")}<span><b>Retry storm map</b><small>drawn by pi in a sealed frame, from api&#39;s numbers; it cannot fetch or act</small></span></li>
 </ul><div class="tk__acts">{btn("New view", "", "plus")}<span class="tk__note">or ask pi to propose one</span></div>""", id_="p-wp-views")
-    tabs = views(["Overview", "Board", "Roadmap", "Timeline", "Exports migration", "Skills", "Settings"], "Overview", "Project views")
+    tabs = views(["Overview", "Board", "Roadmap", "Timeline", "Exports migration", "Knowledge", "Skills", "Settings"], "Overview", "Project views")
     inner = (head("api", f'{ptag("api")} acme/api and acme/api-docs · 5 tasks · $9.80 of $28.75 this week', end=btn("New task", "primary", "plus", sm=False)) + tabs +
              f'<div class="wf-cols wf-cols--even"><div class="wf-stack">{goal}{board_}{chains_card}{delivered}{views_}</div><div class="wf-stack">{health}{knowledge}{council}</div></div>')
     return wshell("Projects", ["Projects", "api"], inner)
@@ -199,7 +199,7 @@ ai-trigger: allow
     <li>{sm("info")}<span><b>Decide anything</b><small>pi may skip or repeat one; progress stays advisory</small></span></li>
   </ul>
 </aside>"""
-    tabs = views(["Overview", "Board", "Roadmap", "Timeline", "Skills", "Settings"], "Skills", "Project views")
+    tabs = views(["Overview", "Board", "Roadmap", "Timeline", "Knowledge", "Skills", "Settings"], "Skills", "Project views")
     inner = (head("web", f'{ptag("web")} acme/web · 7 skills, 4 declare their steps', end=btn("New task", "primary", "plus", sm=False)) + tabs +
              f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{table}{bad}{where}</div>{side}</div>')
     return wshell("Projects", ["Projects", "web", "Skills"], inner)
@@ -254,7 +254,9 @@ def run_page():
     side = f"""<aside class="wf-card wf-side2" id="p-wr-props" data-panel aria-label="About this attempt">
   {props([("Task", ptag("web") + " web#516"), ("Attempt", "1 of 1 · " + code("gh-4c2e")), ("Started by", '<a class="link" href="#">Fix frontend issues</a>'),
           ("Took", "18m · 52m ago"), ("Cost", "$0.71 of its $2.00 limit"), ("Follow-ups", "none needed: checks passed")])}
-  {fold("Under the hood", props([("Machine", "mini1, local"), ("Model", code("anthropic/claude-sonnet-5-5")), ("Loaded", "2 skills, 1 MCP server"), ("Session", code("pi/issue-516"))]), sub="machine, model, loaded")}
+  {fold("Under the hood", props([("Machine", "mini1, local"), ("Model", code("anthropic/claude-sonnet-5-5")), ("Session", code("pi/issue-516"))]), sub="machine, model, session")}
+  {fold("What it loaded", props([("pi", "1.8.0, image " + code("pi-job 5.6.1")), ("Skills", "frontend-fix, playwright-check, screenshot-diff: from acme/web at 9c1e2f4"),
+                                  ("Extensions", "none"), ("MCP servers", "playwright 1.4.0, pinned"), ("Failed to load", "none")]), sub="from its record (#800)")}
 </aside>"""
     inner = (head("Sort exports by date", f'{mark("ready")} Attempt 1 · completed in 18m · its pull request waits for a merge',
                   end=btn("Open the task", "", "issue") + btn("Run again", "", "rerun")) +
@@ -378,7 +380,7 @@ def models_page():
 
 # ---------------------------------------------------------------- WorkSettings
 def settings_page():
-    nav = ["General", "Notifications", "Integrations", "Connections", "Access", "Secrets", "Updates", "Backup", "Audit log"]
+    nav = ["General", "Notifications", "Integrations", "Connections", "Secrets", "Access", "What jobs hold", "Updates", "Audit log", "Backup"]
     sn = "".join(f'<a href="#"{" aria-current=" + chr(34) + "page" + chr(34) if i == 0 else ""}>{n}</a>' for i, n in enumerate(nav))
 
     def sw(on=True):
@@ -404,7 +406,10 @@ def settings_page():
                  row("GitLab", "acme on gitlab.com, through a token. 1 repository.", btn("Manage", "")) +
                  row("Forgejo, Azure DevOps", "Not connected. Each works as GitHub does.", btn("Connect", "")) +
                  row("Folders", "2 on mini1, with no forge. Their tasks are kept here.", btn("Manage", "")) +
-                 row("Models", "Anthropic and OpenAI keys, checked 14:02.", btn("Manage", "")) + "</ul>", id_="p-wse-connections")
+                 row("Models", "Anthropic and OpenAI keys, checked 14:02.", btn("Manage", "")) +
+                 row("Webhooks", "412 of 412 delivered today, from GitHub and GitLab.", btn("Deliveries", "")) +
+                 row("Reach per machine", "Hosts jobs may reach, by machine; private endpoints by name.", btn("Manage", "")) +
+                 row("MCP servers and pi packages", "2 MCP servers, 3 staged packages, each pinned.", btn("Manage", "")) + "</ul>", id_="p-wse-connections")
     backup = wcard("Backup", f'<p class="wf-say">A backup stops the services while it copies, so it runs on the host: <code class="wf-mono">pi-dispatch backup</code>, which checks what it copied. The last one was checked on 7 Dec.</p>', id_="p-wse-backup")
     inner = (head("Settings", "Everything is set here. No page sends you to a file, a variable or a command, except backup, which says why.") +
              f'<div class="st"><nav class="st__nav" aria-label="Settings">{sn}</nav><div class="wf-stack">{general}{notif}{integ}{conn}{backup}</div></div>')
@@ -425,28 +430,28 @@ ISSUES = [
     (1267, "The four setup cards' own pages", "WorkFirstRun: setup becomes three steps on Home"),
     (1268, "Workflow dispatchers' child jobs and proposals", "WorkAutomations (Learning); child jobs show as tasks"),
     (1271, "Runs: a Kept pages tab", "WorkRuns (its tab)"),
-    (1293, "Manage everything in the browser", "WorkSettings (switches, not variables), WorkFleet (Upgrade)"),
-    (1308, "Run outcomes: pull request, checks, merge, after", "WorkRun (Outcome), WorkRuns, WorkSpend, WorkAutomation, WorkProject"),
-    (1309, "Work items: a board of work in flight, follow-ups", "WorkBoard, WorkHome, WorkTask, WorkAutomation (Follow-ups)"),
-    (1310, "Delivery chain: a goal into issues, a review, the chain", "WorkNewTask (a goal), WorkAutomation (The chain)"),
-    (1311, "Credentials: a model relay, tokens that end with the job", "WorkRun (What the agent could read), WorkAutomation"),
+    (1293, "Manage everything in the browser", "WorkSettings, WorkSecurity (switches, not variables), WorkFleet (Upgrade)"),
+    (1308, "Run outcomes: pull request, checks, merge, after", "WorkOutcomes, WorkRun (Outcome), WorkRuns, WorkSpend, WorkProject"),
+    (1309, "Work items: a board of work in flight, follow-ups", "WorkBoard, WorkHome, WorkTask, WorkShell (lanes), WorkAutomation (Follow-ups)"),
+    (1310, "Delivery chain: a goal into issues, a review, the chain", "WorkGoal, WorkAutomation and WorkAutomationEdit (The chain)"),
+    (1311, "Credentials: a model relay, tokens that end with the job", "WorkCredentials, WorkRun (What the agent could read), WorkAutomation"),
     (1312, "Metrics for outside dashboards", "WorkSpend (For your dashboards)"),
     (1313, "Models compared by delivered work, with advice", "WorkModels"),
-    (1314, "Zero touch: a drafted fix, tried on kept runs", "WorkRuns (Questions runs keep asking)"),
+    (1314, "Zero touch: a drafted fix, tried on kept runs", "WorkZeroTouch, WorkRuns (Questions runs keep asking)"),
     (1315, "Merge grants: risk classes from the changed paths", "WorkAutomation (Merging, by what a change touches)"),
     (1316, "Watch: health targets per project", "WorkProject (Health), WorkProjects"),
-    (1317, "Project knowledge: answers with sources, notes to adopt", "WorkProject (What api knows)"),
+    (1317, "Project knowledge: answers with sources, notes to adopt", "WorkKnowledge, WorkProject (What api knows)"),
     (1318, "Portfolio manager: delivered work and item cost", "WorkSpend (By project)"),
     (1319, "A change that spans repositories, as one piece of work", "WorkBoard (2 parts), WorkProjects"),
     (1320, "Agents other than pi: a guarantee table", "WorkAutomation (What its jobs hold: the agent)"),
     (1321, "Fleet: route by venue and host labels", "WorkFleet (labels), WorkAutomation (Where)"),
     (1322, "Backup and restore as checked commands", "WorkSettings (Backup, and why it is a command)"),
-    (1323, "Integrations in one Confirm", "WorkSettings (Integrations)"),
+    (1323, "Integrations in one Confirm", "WorkIntegrations, WorkSettings (Integrations)"),
     (1324, "Starters: upgrade and roll back", "WorkAutomations (Upgrade)"),
-    (1325, "Show less until it is needed", "Every card: status marks, relative times, ? help, What applies; one layout, so no Simple or Full"),
+    (1325, "Show less until it is needed", "WorkShell (marks, help, rules) and every card; one layout, so no Simple or Full"),
     (1326, "Notifications to a phone", "WorkSettings (Notifications)"),
-    (1327, "Delivered work, the loop", "WorkSpend, WorkRuns, WorkProject, WorkAutomation"),
-    (1328, "Project views: board, table, timeline, matrix", "WorkProject (Views, its tabs)"),
+    (1327, "Delivered work, the loop", "WorkOutcomes (What it learned), WorkSpend, WorkProject"),
+    (1328, "Project views: board, table, timeline, matrix", "WorkViews, WorkProject (Views, its tabs)"),
     (1329, "A custom view an agent draws, sealed", "WorkProject (Retry storm map)"),
     (1336, "Start now for a dated or held job", "WorkBoard (Tidy the site folder), WorkFleet"),
     (1337, "Clear a model's cooldown", "WorkModels (Cooling down)"),
@@ -454,6 +459,17 @@ ISSUES = [
     (1339, "newer-release: what is newer", "WorkFleet (mini2)"),
     (1352, "Work first", "Every card"),
     (1355, "Steps a skill declares in its SKILL.md", "WorkSkills, WorkAutomation (Inside Build), WorkTask, WorkRun, WorkProject"),
+    (1356, "Build 1: the one shell and Home", "WorkShell, WorkHome, WorkMap"),
+    (1357, "Build 2: Tasks, the task page and the council", "WorkBoard, WorkTask, WorkCouncil"),
+    (1358, "Build 3: New task, on any forge or none", "WorkNewTask"),
+    (1359, "Build 4: Automations", "WorkAutomations, WorkAutomation, WorkAutomationEdit, WorkResident, WorkWatchLearn, WorkFlowsMap"),
+    (1360, "Build 5: System &gt; Runs, a live attempt, kept pages and sandboxes", "WorkSystem, WorkRuns, WorkRun, WorkRunLive, WorkKeptPage, WorkSandboxes"),
+    (1361, "Build 6: System &gt; Fleet and Spend", "WorkFleet, WorkHost, WorkSpend, WorkSpendViews, WorkModels"),
+    (1362, "Build 7: Settings, sign-in and error pages", "WorkSettings, WorkSecurity, WorkSignIn"),
+    (1363, "Build 8: Projects, roadmaps and lists", "WorkProjects, WorkProject, WorkRoadmap, WorkLists"),
+    (1364, "Build 9: the Assistant", "WorkAssistant"),
+    (1365, "Build 10: the first run", "WorkFirstRun"),
+    (1366, "Build 11: remove the old layout", "deletes design/legacy"),
 ]
 NO_PAGE = [
     (1250, "Merge grants on GitLab: a live lab", "a forge lab; the Merging card is the same on every forge"),
@@ -807,7 +823,7 @@ README2 = {
 
 **Panels.** `p-wi-on`, `p-wi-off`.
 
-**Fixture note.** The list is the repository's open issues on 9 Dec, 47 of them.
+**Fixture note.** The list is the repository's open issues on 9 Dec, 58 of them, with #1352's build issues.
 """,
 }
 

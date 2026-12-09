@@ -11,7 +11,7 @@ import { askedByOf, askedLine, PAGE_ASK_CHAT_MALFORMED, PAGE_ASK_MALFORMED } fro
 // their build, the values both of its renderers draw a message from, and the conversation a card's ask names.
 
 test("the chat page's rules are the FleetChat card's own, copied intact, and the console's own add none of the card's selectors", () => {
-  const card = readFileSync(new URL("../../design/system/components/FleetChat/preview.html", import.meta.url), "utf8");
+  const card = readFileSync(new URL("../../design/legacy/components/FleetChat/preview.html", import.meta.url), "utf8");
   const rules = CHAT_DESIGN_CSS.split("\n").filter((line) => line.trim() !== "");
   assert.ok(rules.length >= 30, `${rules.length} rules`);
   for (const rule of rules) assert.ok(card.includes(rule), `the card holds: ${rule}`);

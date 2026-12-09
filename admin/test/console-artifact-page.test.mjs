@@ -134,7 +134,7 @@ test("PI_ARTIFACTS_SCRIPTS: 1 beside PI_ARTIFACTS_RENDER_HTML=1, refused alone o
 });
 
 test("the page's rules are the ArtifactPage card's own, copied intact and served on this page alone (issue #1192)", () => {
-  const source = readFileSync(new URL("../../design/system/components/ArtifactPage/preview.html", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../../design/legacy/components/ArtifactPage/preview.html", import.meta.url), "utf8");
   const reference = /<style>([\s\S]*?)<\/style>/.exec(source)?.[1] ?? "";
   for (const rule of ARTIFACT_DESIGN_CSS.trim().split("\n")) assert.ok(reference.includes(rule), `on the card: ${rule}`);
   assert.equal(PAGE_CSS.artifact, ARTIFACT_CSS);

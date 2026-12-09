@@ -7,18 +7,14 @@ from playwright.sync_api import sync_playwright
 
 from paths import COMPONENTS as ROOT
 GROUPS = {
-    "Start here": ["ConceptMap", "Glossary", "SampleStory", "JourneySetup", "JourneyAnswer", "JourneyFailure", "ConsoleMap", "ConsoleNav"],
-    "Work first": ["WorkMap", "WorkIssues", "WorkHome", "WorkBoard", "WorkTask", "WorkNewTask", "WorkAssistant", "WorkProjects", "WorkProject", "WorkSkills", "WorkAutomations", "WorkAutomation", "WorkRuns", "WorkRun", "WorkSystem", "WorkFleet", "WorkSpend", "WorkModels", "WorkSettings", "WorkFirstRun"],
-    "Home": ["OverviewScreen", "OverviewAllClear", "OverviewResidents", "OverviewPins", "SetupScreen", "SetupLogin", "SetupChat", "SetupQuestions", "SetupReady", "RoadmapElsewhere", "FleetChat", "FleetChatSidebar", "FleetChatOverlay", "FleetChatConfirm", "FleetChatEngine", "FleetChatStates"],
-    "Parked": ["ApprovalRequest", "ParkedAnswerer", "ParkedDraftViewer", "ParkedRequests", "RequestAnatomy", "RequestElsewhere", "RequestTool", "RequestStates"],
-    "Runs": ["RunsScreen", "RunLive", "RunEnded", "RunRefused", "RunParked", "RunRecovered", "RunSandboxed", "RunChatStates", "RunViewer", "ForkRun", "RunLoaded", "LoadedStates", "RunWorkspace", "RunWorkspaceStates", "RunMergeGate", "CouncilRun", "RoadmapUpdate", "SandboxesScreen", "SandboxWorkbench", "SandboxTerminal", "SandboxTerminalRun", "SandboxWatch", "SandboxGatewaySignIn", "SandboxGatewayStates", "ZeroTouchScreen", "ZeroTouchViewer", "ArtifactPage", "ArtifactButtonPreview", "ArtifactStates"],
-    "Projects": ["ProjectsScreen", "ProjectsTimeline", "RoadmapLists", "ProjectHome", "RoadmapPage", "RoadmapGantt", "RoadmapSettings", "RoadmapContract", "RoadmapStates", "ProjectCouncil", "ProjectDetail", "ProjectLoads"],
-    "Automation": ["AutomationScreen", "TriggersScreen", "TriggerDetail", "TriggerEnvironment", "TriggerEnvironmentChange", "TriggerEditor", "TriggersViewer", "TriggerMergeGrant", "WatchScreen", "WatchBoard", "DispatchersScreen", "DispatcherScreen", "DispatcherShadow", "DispatcherWorkflow", "ResidentsScreen", "ResidentDetail", "ResidentsViewer", "ResidentsCompact", "ResidentPage", "ResidentPageStates", "ResidentPageFlow", "StarterGallery", "StarterApply"],
-    "Fleet": ["FleetScreen", "FleetPartPaused", "HostDetail", "VenueDetail", "FleetViewer"],
-    "Spend": ["SpendScreen", "SpendBudgetSplit", "SpendCapacity", "SpendBreakdown", "TopologyScreen", "ModelsScreen", "ModelPoolChecks"],
-    "Settings": ["ConfigScreen", "SecretsScreen", "ConnectionsScreen", "UpdatesScreen", "DevicesScreen", "AuditScreen", "SignIn", "AccessStates", "ErrorPage"],
-    "Phone": ["OverviewPhone", "RunsPhone", "ParkedPhone", "SpendPhone", "RunLivePhone", "FleetPhone", "TriggersPhone", "ParkedDraftPhone", "ZeroTouchPhone", "ResidentsPhone", "ParkedRequestsPhone", "RoadmapPhone"],
-    "Components": ["Shell", "Status", "Actions", "CardsAndBanners", "DataTable", "FactsAndLevels", "TimelineAndWaitlists", "Transcript", "FieldsDiffCommand", "ConfirmStates", "LiveStates"],
+    "Start here": ["WorkMap", "WorkShell", "WorkIssues", "ConceptMap", "SampleStory"],
+    "Work": ["WorkHome", "WorkBoard", "WorkTask", "WorkNewTask", "WorkGoal", "WorkAssistant", "WorkFirstRun"],
+    "Projects": ["WorkProjects", "WorkProject", "WorkRoadmap", "WorkLists", "WorkViews", "WorkKnowledge", "WorkSkills", "WorkCouncil"],
+    "Automations": ["WorkAutomations", "WorkAutomation", "WorkAutomationEdit", "WorkResident", "WorkWatchLearn", "WorkFlowsMap"],
+    "System": ["WorkSystem", "WorkRuns", "WorkRun", "WorkRunLive", "WorkOutcomes", "WorkZeroTouch", "WorkKeptPage", "WorkSandboxes", "WorkFleet", "WorkHost", "WorkSpend", "WorkSpendViews", "WorkModels"],
+    "Settings": ["WorkSettings", "WorkSecurity", "WorkCredentials", "WorkIntegrations", "WorkSignIn"],
+    "Sandbox gateway": ["SandboxWorkbench", "SandboxTerminal", "SandboxTerminalRun", "SandboxWatch", "SandboxGatewaySignIn", "SandboxGatewayStates"],
+    "Components": ["Status", "Actions", "CardsAndBanners", "DataTable", "FactsAndLevels", "TimelineAndWaitlists", "Transcript", "FieldsDiffCommand", "ConfirmStates", "LiveStates"],
 }
 WHERE = {n: g for g, ns in GROUPS.items() for n in ns}
 
@@ -27,9 +23,29 @@ WHERE = {n: g for g, ns in GROUPS.items() for n in ns}
 BUILT, PLANNED, PROPOSED, DECIDE = "built", "planned", "proposed", "decide"
 WORD = {BUILT: ("ok", "done", "Built"), PLANNED: ("running", "clock", "Planned"), PROPOSED: ("idle", "edit", "Proposed"),
         DECIDE: ("attention", "attention", "Needs a decision")}
+BUILD_1352 = {  # #1352's build issues, each with the cards it builds
+    1356: ["WorkShell", "WorkHome", "WorkMap"],
+    1357: ["WorkBoard", "WorkTask", "WorkCouncil"],
+    1358: ["WorkNewTask"],
+    1359: ["WorkAutomations", "WorkAutomation", "WorkAutomationEdit", "WorkResident", "WorkWatchLearn", "WorkFlowsMap"],
+    1360: ["WorkSystem", "WorkRuns", "WorkRun", "WorkRunLive", "WorkKeptPage", "WorkSandboxes"],
+    1361: ["WorkFleet", "WorkHost", "WorkSpend", "WorkSpendViews", "WorkModels"],
+    1362: ["WorkSettings", "WorkSecurity", "WorkSignIn"],
+    1363: ["WorkProjects", "WorkProject", "WorkRoadmap", "WorkLists"],
+    1364: ["WorkAssistant"],
+    1365: ["WorkFirstRun"],
+}
 STATUS = {
-    **{n: (PROPOSED, "#1352. A calmer console around tasks: #1309's lanes on a board, one New task button, the assistant beside you, the machinery under System.") for n in ["WorkMap", "WorkIssues", "WorkHome", "WorkBoard", "WorkTask", "WorkNewTask", "WorkAssistant", "WorkProjects", "WorkProject", "WorkAutomations", "WorkAutomation", "WorkRuns", "WorkRun", "WorkSystem", "WorkFleet", "WorkSpend", "WorkModels", "WorkSettings", "WorkFirstRun"]},
-    "WorkSkills": (PROPOSED, "#1355. A skill declares its steps in its SKILL.md; pi-dispatch reads them at the pinned commit and shows them before and during a run. Part of #1352's Work first."),
+    "WorkIssues": (PLANNED, "#1352. Every open issue and the card that draws it, for the one layout the owner decided on 9 Dec."),
+    **{n: (PLANNED, f"#{i}. Its build issue, part of #1352: the one layout the owner decided on 9 Dec. Built from this card, light and dark.") for i, ns in BUILD_1352.items() for n in ns},
+    "WorkSkills": (PLANNED, "#1355. A skill declares its steps in its SKILL.md; pi-dispatch reads them at the pinned commit and shows them before and during a run. Part of #1352."),
+    "WorkZeroTouch": (PLANNED, "#1314. Zero touch, in the one layout of #1352."),
+    "WorkKnowledge": (PLANNED, "#1317. Project knowledge, in the one layout of #1352."),
+    "WorkViews": (PLANNED, "#1328. Project views, in the one layout of #1352."),
+    "WorkIntegrations": (PLANNED, "#1323. An integration in one Confirm, in the one layout of #1352."),
+    "WorkCredentials": (PLANNED, "#1311. What jobs hold, in the one layout of #1352."),
+    "WorkOutcomes": (PLANNED, "#1308. Run outcomes and #1327's delivered work, in the one layout of #1352."),
+    "WorkGoal": (PLANNED, "#1310. A goal as several tasks, in the one layout of #1352."),
     "OverviewScreen": (BUILT, "In main since #745; its Residents card since PR #1174 (#1168)."), "OverviewAllClear": (BUILT, "In main since #745; its Residents card since PR #1174 (#1168)."),
     "OverviewPhone": (BUILT, "In main since #745; its Residents card since PR #1174 (#1168)."),
     "SetupScreen": (BUILT, "Built by PR #784 (#774). Bounded local setup; browser GitHub App creation remains open."),
@@ -178,18 +194,14 @@ with sync_playwright() as p:
 # is derived or pinned): one row per group, its question, its built screens and its others with their issue, from
 # GROUPS, STATUS and each card's <title>. It sits between two markers in design/system/README.md.
 SECTIONS = {
-    "Start here": "How does it fit together, and where does each page live?",
-    "Work first": "What would a calmer console look like? A proposal (#1352)",
-    "Home": "What needs me, what is happening?",
-    "Parked": "What waits for a person?",
-    "Runs": "What ran, what runs?",
-    "Projects": "What does each project work toward?",
-    "Automation": "What starts work on its own?",
-    "Fleet": "Where does work run?",
-    "Spend": "What does it cost?",
-    "Settings": "How is the console set up?",
-    "Phone": "The screens at 390px",
-    "Components": "The parts every screen is built from",
+    "Start here": "How does it fit together, and what is every page built from?",
+    "Work": "What needs me, and how do I add work?",
+    "Projects": "What does each project work toward, and how does it run?",
+    "Automations": "What starts work on its own?",
+    "System": "What ran, where, and what did it cost?",
+    "Settings": "How is the console set up, and who may do what?",
+    "Sandbox gateway": "The separate gateway for a terminal on a kept workspace (#754)",
+    "Components": "The parts in bundle.css every page is built from",
 }
 TABLE_START, TABLE_END = "<!-- groups:start (written by design/tools/fix_markers.py) -->", "<!-- groups:end -->"
 

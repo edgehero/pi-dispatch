@@ -190,7 +190,7 @@ test("each row of that table says what to do on the page its line's own buttons 
   const offered = `up to ${HOSTS_OFFERED} of the hosts that lack it`;
   assert.ok(rows.get("host-differs").todo.includes(offered), offered);
   assert.ok(read("specs/requirements.md").includes(offered), "the requirement");
-  assert.ok(read("design/system/components/LoadedStates/README.md").includes(offered), "the card");
+  assert.ok(read("design/legacy/components/LoadedStates/README.md").includes(offered), "the card");
   assert.deepEqual(loadedVerdict(S.hostDiffers(), HOST_LOADS).fixes.map((fix) => fix.label), ["Open build3", "Open mini1"]);
   // A scheduled run's way to its fix, which is not the trigger's page.
   assert.match(rows.get("no-flow").todo, /a scheduled run keeps no row, so its button opens the Triggers list, under its id/);
@@ -762,16 +762,14 @@ test("docs/console.md's actions table has the card's action, by the button a per
   assert.match(read("admin/src/action-policy.mjs"), /"trigger-environment-edit": rule\("person",/);
 });
 
-test("design/system/README.md lists what a trigger's jobs get among the screens that are built, as its card's status says", () => {
-  const readme = read("design/system/README.md");
-  // The groups table is written by design/tools/fix_markers.py: | Group | Answers | Built | Planned, proposed or waiting |.
-  const cells = (name) => readme.split("\n").find((line) => line.startsWith(`| ${name} |`)).split(" | ");
-  const [, , built, others] = cells("Automation");
-  assert.match(built, /Trigger 3, what its jobs get/);
-  assert.doesNotMatch(others, /what its jobs get/, "the built card is not among the planned ones");
+test("what a trigger's jobs get stays Built, and its old card names the Work first card that replaces it (#1352)", () => {
+  // #1352 decided one layout: the old Automation group left the published design for design/legacy, which names each
+  // old card's replacement. The built card keeps its status until the issue that replaces its page deletes it.
+  assert.match(read("design/legacy/README.md"), /^\| TriggerEnvironment \| WorkAutomation \| what its jobs hold \|$/m);
   const markers = read("design/tools/fix_markers.py");
   assert.match(markers, /\*\*\{n: \(BUILT, "Built by #800, parts 2 and 3: what a trigger's jobs get/);
 });
+
 
 test("docs/console.md's table of who reads what: each row is what the real page draws in that state, in the card's own words", async () => {
   const rows = new Map(tableRows(read("docs/console.md"), "| Who, or which row | What they get | What it says |").map(([who, gets, says]) => [who, { gets, says }]));

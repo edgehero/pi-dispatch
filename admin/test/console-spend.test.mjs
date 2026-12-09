@@ -343,7 +343,7 @@ for (const [cardName, hash] of Object.entries(SPEND_CARD_CSS_HASHES))
   test(`${cardName} local rules are copied exactly and served under Spend scope`, () => {
     const source = readFileSync(
       new URL(
-        `../../design/system/components/${cardName}/preview.html`,
+        `../../design/legacy/components/${cardName}/preview.html`,
         import.meta.url,
       ),
       "utf8",

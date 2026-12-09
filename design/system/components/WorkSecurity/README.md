@@ -1,0 +1,17 @@
+Settings > Secrets, Access, Updates and Audit log: names and states never values, who has which role, what each machine runs, and every write.
+
+**Planned (#1352).** Not built. Decided by the owner on 9 Dec: one layout, so this page replaces the old one where it stands.
+
+**How a person uses it.**
+- **Secrets**: problems first, then each bundle or profile by name, who uses it, when it was last read.
+- **Access**: each person and their role; Invite.
+- **Updates**: pi on each machine; Adopt after a preview. Jobs never update anything.
+- **Audit log**: whether the chain holds, then the latest writes and refusals; Export.
+
+**Panels.** `p-wse-secrets`, `p-wse-access`, `p-wse-updates`, `p-wse-audit`.
+
+**The server provides.** Secret profiles and bundles with their resolvers, roles, pinned versions per host, the hash-chained audit log.
+
+**Why it works this way.** It replaces SecretsScreen, UpdatesScreen and AuditScreen as sections of one Settings page (#1293).
+
+**Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

@@ -8391,7 +8391,7 @@ never writes the flag, so its runner offers the tools as they were.
 
 - **Status**: **IMPLEMENTED** (2026-10-31, issue #772), bounded answer drafting with person-confirmed sending. The
   design is `DES-ANSWERER-REPLIES-THROUGH-THE-PARKED-ANSWER-PLAN`; the cards are
-  `design/system/components/ParkedAnswerer`, with `ParkedDraftViewer` and `ParkedDraftPhone` beside it. Both `classify` and `draft` modes below are supported. A send that no person confirms is not admitted by `CONST-TRIGGER-AUTHOR-GATE`
+  `design/legacy/components/ParkedAnswerer`, with `ParkedDraftViewer` and `ParkedDraftPhone` beside it. Both `classify` and `draft` modes below are supported. A send that no person confirms is not admitted by `CONST-TRIGGER-AUTHOR-GATE`
   as it stands, and is recorded as a question, `OQ-051`, not as a requirement.
 - **Statement**: An operator may write an **answer rule** in the triggers file. When a run of one of its projects parks
   (`REQ-AWAIT-INPUT`), the worker then starts a **draft job**: an ordinary job, through every gate and reserve a job
@@ -9213,7 +9213,7 @@ never writes the flag, so its runner offers the tools as they were.
 
 - **Status**: **BUILT** (2026-10-30, issue #771). The CLI, worker control transport, opener and operator-only console
   implement the acceptance surface below. The design is `DES-SANDBOX-OPENS-IN-THE-OPERATORS-TERMINAL`; the card is
-  `design/system/components/SandboxesScreen`.
+  `design/legacy/components/SandboxesScreen`.
 - **Statement**: An operator shall be able to open, from the console, a kept run's sandbox and a sandbox prepared for
   a repository with no run, **in their own terminal**. The console itself neither starts a container nor opens a
   shell. It hands the command to an opener on the operator's computer, which types the command into a terminal and
@@ -10986,7 +10986,7 @@ says so in its own words.
   and refuse the same calls.
 - **Status**: **PROPOSED, spec only** (2026-11-02, issue #776), LANDED in part above. Nothing else of this entry ships. It specifies the
   acceptance surface for later builds, not a new console tab, trigger kind, configuration key or doctor check.
-  The cards are `design/system/components/DispatchersScreen` and `DispatcherScreen`, both Proposed. The
+  The cards are `design/legacy/components/DispatchersScreen` and `DispatcherScreen`, both Proposed. The
   architecture is `DES-DISPATCHER-ADMISSION`, `DES-DISPATCHER-DECISION-ENGINE`, `DES-DISPATCHER-LLM-ENGINE` and
   `DES-DISPATCHER-TRIGGER-PROPOSALS`.
 - **Purpose**: An operator may declare several dispatchers, each with a purpose, reviewed inputs and a closed
@@ -11124,7 +11124,7 @@ says so in its own words.
   then the console. The constitutional amendments are in `CONST-ISOLATION-CONTAINER-PER-JOB` (the fourth container
   shape), `CONST-BUDGET-BEFORE-TOKENS` (segments and the per-call floor), `CONST-TOKEN-SCOPED-PER-JOB` (one kind of
   credential) and `CONST-EGRESS-POLICY-IN-THE-ARGV` (a resident's host list in its grant file). The cards are
-  `design/system/components/ResidentsScreen`, `ResidentDetail`, `ResidentsViewer` and `ResidentsPhone`, each marked
+  `design/legacy/components/ResidentsScreen`, `ResidentDetail`, `ResidentsViewer` and `ResidentsPhone`, each marked
   Planned since the feed's build (Needs a decision before it). Residuals are `OQ-062`.
 - **Purpose**: let an operator run a **resident service**: a long-running container they reviewed, which pi-dispatch
   starts, bounds, meters, renews credentials for, stops and shows, outside the job slots. What runs inside is the
@@ -11514,7 +11514,7 @@ says so in its own words.
   2026-12-04: its page, `/chat` (the FleetChat, FleetChatConfirm, FleetChatStates and FleetChatEngine cards' ledgers),
   and the chat docked on every page and over it (the FleetChatSidebar and FleetChatOverlay cards). The rest lands in
   its own pull request, amending this entry: a subscription sign-in for its entry. The cards are
-  `design/system/components/FleetChat`, `FleetChatSidebar`, `FleetChatOverlay`, `FleetChatEngine`, `FleetChatConfirm`
+  `design/legacy/components/FleetChat`, `FleetChatSidebar`, `FleetChatOverlay`, `FleetChatEngine`, `FleetChatConfirm`
   and `FleetChatStates`, each Proposed until its part lands.
 - **Purpose**: one chat in the console where an operator talks to pi-dispatch itself: "why did gh-4f21 park?", "pause
   triage until Monday", "what did the residents spend today?". Behind it runs one resident, the fleet chat, which reads

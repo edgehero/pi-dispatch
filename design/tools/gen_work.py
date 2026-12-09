@@ -119,7 +119,7 @@ def head(title, sub="", end=""):
 
 
 def views(names, cur, label="Views"):
-    icons = {"Board": "layers", "List": "runs", "Timeline": "clock", "Roadmap": "flag", "Overview": "home", "Settings": "config"}
+    icons = {"Board": "layers", "List": "runs", "Timeline": "clock", "Roadmap": "flag", "Overview": "home", "Settings": "config", "Skills": "skill", "Knowledge": "info"}
     return f'<nav class="wf-views" aria-label="{label}">' + "".join(
         f'<a href="#"{" aria-current=" + chr(34) + "page" + chr(34) if n == cur else ""}>{ic(icons[n], "ic ic--sm") if n in icons else ""}{n}</a>'
         for n in names) + "</nav>"
@@ -626,6 +626,13 @@ def week_chart(id_="p-wh-week"):
     return wcard("Last 7 days", body, id_=id_, end='<a class="link" href="#">Spend</a>'), heights
 
 
+def pinned(id_="p-wh-pins"):
+    """Kept pages and files pinned to Home by a person, an agent or an always-on automation (8 at most)."""
+    pins = [("decisions.html", "triage keeps it · pinned by ops", "page"), ("screenshot-after.png", "gh-4c2e, web#516 · pinned by pi", "image")]
+    li = "".join(f'<li class="pin pin--{k}"><span class="pin__f" aria-hidden="true"></span><span><b>{n}</b><small>{w}</small></span><a class="link" href="#">Open</a></li>' for n, w, k in pins)
+    return wcard("Pinned", f'<ul class="pins">{li}</ul>', sub="2 of 8", id_=id_, end='<a class="link" href="#">Kept pages</a>')
+
+
 def home_page():
     you = "".join(you_row(t) for t in T["you"])
     work = "".join(work_row(t) for t in T["work"])
@@ -633,7 +640,7 @@ def home_page():
     left = (composer() +
             wcard("Needs you", f'<ul class="wf-rows">{you}</ul>', sub="4, the most urgent first", id_="p-wh-you", end=f'<a class="link" href="#">On the board</a>', help_="Needs you") +
             wcard("pi is working on", f'<ul class="wf-rows">{work}</ul>', sub="3", id_="p-wh-work", end=f'<a class="link" href="#">On the board</a>'))
-    right = suggests() + activity(n=5) + week + coming_up()
+    right = suggests() + pinned() + activity(n=5) + week + coming_up()
     inner = (head("Good afternoon, ops", "pi is working on 3 tasks. 4 need you; the first blocks the billing launch.") + flow_strip() +
              f'<div class="wf-cols"><div class="wf-stack">{left}</div><div class="wf-stack">{right}</div></div>')
     return wshell("Home", ["Home"], inner), heights
@@ -656,6 +663,11 @@ HOME_CSS = """
 .fl__h .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 3px var(--tone-tint); }
 .fl__hm { color: var(--ink-muted); font-size: 12.5px; }
 .fl__h .link { margin-left: auto; }
+.pins { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.pin { display: grid; gap: 6px; padding: 10px; border-radius: 12px; background: var(--surface-2); font-size: 13px; }
+.pin small { display: block; color: var(--ink-muted); font-size: 12px; }
+.pin__f { height: 64px; border-radius: 8px; box-shadow: inset 0 0 0 1.5px var(--line-strong); background: linear-gradient(180deg, transparent 55%, var(--running-tint) 55%); }
+.pin--image .pin__f { background: var(--surface-3); }
 .sgs { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .sg { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; padding: 12px; border-radius: 12px; background: var(--surface-2); }
 .sg > .ic { margin-top: 2px; color: var(--primary); }
@@ -1013,7 +1025,7 @@ def automations_page():
     ask = wcard("Or say it", f"""<p class="wf-say">Tell the assistant what should happen and when. It drafts the automation and shows you the preview.</p>
   <div class="as-in"><textarea rows="2" aria-label="Describe an automation">every monday, update the dependencies in billing</textarea>{btn("Draft", "primary", sm=False)}</div>
   <p class="as-foot">Stop them all at once with Pause everything, in System.</p>""", id_="p-wau-ask")
-    inner = (head("Automations", "What makes pi start on its own, each in one sentence", end=btn("New automation", "primary", "plus", sm=False)) +
+    inner = (head("Automations", "What makes pi start on its own, each in one sentence", end=btn("New automation", "primary", "plus", sm=False)) + views(["All", "Map"], "All", "Automation views") +
              f'<div class="wf-cols"><div class="wf-stack">{lst}</div><div class="wf-stack">{ask}{templates}</div></div>')
     return wshell("Automations", ["Automations"], inner, tab="Home")
 
@@ -1181,13 +1193,16 @@ def map_page():
             ("Done", "merged or closed today; folded")]
     mp = "".join(f'<tr><th scope="row">{a}</th><td>{b}</td></tr>' for a, b in maps)
     lanes_card = wcard("Every state, in six lanes (#1309&#39;s)", f'<table class="wm-tbl"><tbody>{mp}</tbody></table>', id_="p-wm-lanes")
-    nav = [("Home", "Home", "what needs you, what pi is doing, what comes next; machinery moves to System"),
-           ("Parked", "Tasks, Needs you", "the lane, and each task&#39;s own page"),
-           ("Runs", "System > Runs", "and each task&#39;s attempts"),
-           ("Projects", "Projects", "each project&#39;s board, roadmap, timeline, lists, settings"),
-           ("Automation", "Automations", "triggers, watch, dispatchers, residents, answer rules, in sentences; starters are templates"),
-           ("Fleet, Spend, Settings", "System > Fleet, Spend, Settings", "unchanged inside"),
-           ("Fleet chat", "Ask pi (Assistant)", "same powers; every write a preview")]
+    nav = [("Home", "Home", "where the work is, what needs you, what pi suggests: WorkHome"),
+           ("Parked", "Tasks, Needs you", "the lane, and each task&#39;s page: WorkBoard, WorkTask"),
+           ("Runs", "System > Runs", "attempts, a live attempt, outcomes, zero touch: WorkRuns, WorkRunLive, WorkOutcomes, WorkZeroTouch"),
+           ("Projects", "Projects", "overview, roadmap, views, knowledge, skills: WorkProject, WorkRoadmap, WorkViews, WorkKnowledge, WorkSkills"),
+           ("Automation", "Automations", "in sentences, and a new one from a sentence: WorkAutomations, WorkAutomation, WorkAutomationEdit"),
+           ("Fleet", "System > Fleet", "machines, and one in full: WorkFleet, WorkHost"),
+           ("Spend", "System > Spend", "cost and what it delivered, models: WorkSpend, WorkModels"),
+           ("Settings", "System > Settings", "general, secrets, access, what jobs hold, integrations: WorkSettings, WorkSecurity, WorkCredentials, WorkIntegrations"),
+           ("Sign in, errors", "Sign in", "the one page outside the shell; errors keep the sidebar: WorkSignIn"),
+           ("Fleet chat", "Ask pi (Assistant)", "same powers; every write a preview: WorkAssistant")]
     nv = "".join(f'<tr><th scope="row">{a}</th><td><b>{b}</b></td><td>{c}</td></tr>' for a, b, c in nav)
     nav_card = wcard("Where every page goes", f"""<div class="wm-navs">
   <div class="wm-side"><span class="wm-side__h">Work</span><span>{sm("plus")}New task</span><span>{sm("home")}Home</span><span>{sm("issue")}Tasks</span><span>{sm("folder")}Projects</span><span>{sm("bolt")}Automations</span>
@@ -1298,12 +1313,13 @@ README = {
 - **Needs you**, most urgent first. Each row says what pi asks, what it suggests and what the task blocks, with the answer buttons. A setup problem shows here too when it stops a task, with the one way to fix it.
 - **pi is working on**: each task's sentence, its step, its time and its spend against its limit.
 - **pi suggests**: up to 3 changes that would save work, each with the numbers behind it and where it comes from: a drafted answer to what runs keep asking (#1314), an automation in shadow that would have started what you started by hand (#1268), a cheaper model for the same result (#1313). Each opens a preview; Not now hides it for 7 days.
+- **Pinned**: kept pages and files a person, an agent or an always-on automation pinned, 8 at most; Open goes to the page (WorkKeptPage).
 - **What pi did**: today's latest activity in sentences, live.
 - **Last 7 days**: pull requests merged by day, with what each day cost under it, the same days Spend draws.
 - **Coming up**: what is in line and what is next on the roadmaps, and the next goal date.
 - **Shown less until needed** (#1325): one status mark per row, times as "8m ago", Needs you's definition behind its ?.
 
-**Panels.** `p-wh-flow`, `p-wh-new`, `p-wh-you`, `p-wh-work`, `p-wh-suggest`, `p-wh-activity`, `p-wh-week`, `p-wh-next`.
+**Panels.** `p-wh-flow`, `p-wh-new`, `p-wh-you`, `p-wh-work`, `p-wh-suggest`, `p-wh-pins`, `p-wh-activity`, `p-wh-week`, `p-wh-next`.
 
 **The server provides.** #1309's work records and lane counts; each request's fields (#1238); the roadmap's Now and Next; the lifecycle feed for activity, written as sentences; the health summary Fleet already reads; Zero touch's drafts, learning automations' records and the model comparison for suggestions; merged changes and spend by day.
 
