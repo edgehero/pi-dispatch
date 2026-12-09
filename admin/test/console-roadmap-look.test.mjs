@@ -68,6 +68,32 @@ test("one rule for a short reference: the forge when the members share one, the 
   assert.equal(shortRefOf(null, one), "");
 });
 
+test("the lanes: what an item is a part of on the forge and its parts still open, on any forge (#1301)", async () => {
+  const G = (n) => `gitlab:acme/web#${n}`;
+  const roadmap = { version: 1, project: "web", lanes: { now: [G(1)], next: [G(4), G(6)], later: [G(8)], notPlanned: [] }, why: {}, forecast: {}, dependsOn: {} };
+  const gl = (ref, extra = {}) => ({ ...item(ref, extra), member: "gitlab:acme/web" });
+  // #1 holds tasks #4 and #7 (open) and #5 (closed: the read holds it no more); #6's parent is another repository's
+  // issue the read does not hold; #8 holds six open parts, of which four are named.
+  const many = [10, 11, 12, 13, 14, 15];
+  const facts = { at: "2026-10-08T10:00:00.000Z", cut: false, repos: [{ member: "gitlab:acme/web", state: "read", done: "read" }], items: [gl(G(1), { children: [G(4), G(5), G(7)] }), gl(G(4), { parent: G(1) }), gl(G(6), { parent: "gitlab:acme/api#2" }), gl(G(7), { parent: G(1) }), gl(G(8), { children: many.map(G) }), ...many.map((n) => gl(G(n), { parent: G(8) }))], done: [] };
+  const d = data({ members: ["gitlab:acme/web"], roadmap, facts });
+  for (const role of ["operator", "viewer"]) {
+    const html = await page("project-roadmap", "id=web", d, { role });
+    const one = itemOf(html, G(1));
+    assert.match(one, /<li>parts <span class="code" title="gitlab:acme\/web#4">web#4<\/span>, <span class="code" title="gitlab:acme\/web#7">web#7<\/span><\/li>/, `${role}: its open parts, short, whole in their titles`);
+    assert.doesNotMatch(one, /web#5/, "a closed part is not named");
+    assert.doesNotMatch(one, /<li>part of/, "it is a part of nothing");
+    assert.match(itemOf(html, G(4)), /<li>part of <span class="code" title="gitlab:acme\/web#1">web#1<\/span><\/li>/);
+    assert.match(itemOf(html, G(6)), /<li>part of <span class="code">gitlab:acme\/api#2<\/span><\/li>/, "a parent the read does not hold is still named, whole as a reference of no member is");
+    const eight = itemOf(html, G(8));
+    assert.equal((eight.match(/<li>parts ([^<]|<span[^>]*>[^<]*<\/span>)*<\/li>/)?.[0].match(/class="code"/g) ?? []).length, 4, "at most four, as every line");
+    assert.ok(one.indexOf("<li>parts") < (one.indexOf("<li>depends on") === -1 ? Infinity : one.indexOf("<li>depends on")));
+  }
+  // An item with neither draws no such line: the read of #1254's facts with no hierarchy changes nothing.
+  const plain = await page("project-roadmap", "id=web", data());
+  assert.doesNotMatch(plain, /<li>part of|<li>parts /);
+});
+
 test("the lanes: each reference short with the whole one in its title, and every mark in the cards' tone with its glyph and words", async () => {
   const html = await page("project-roadmap", "id=web", data());
   assert.match(html, /<span class="code" title="github:acme\/web#1">web#1<\/span>/);

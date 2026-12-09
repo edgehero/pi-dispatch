@@ -204,8 +204,9 @@ Each item on the lanes says what it is doing now:
   for your review ([What an item waits for](#what-an-item-waits-for)). An operator reads whom for in the flow's words and
   why; a viewer reads "waits for a person".
 
-And by reference: what it **depends on** (the flow's order), what it **blocks** (the forge's links) and what it is
-**needed by**. A project's Overview says the same of its Now.
+And by reference: what it is a **part of** on the forge (a parent issue, a GitLab task's issue, an Azure DevOps parent
+work item) and its **parts** that are still open, what it **depends on** (the flow's order), what it **blocks** (the
+forge's links) and what it is **needed by**. A project's Overview shows the same marks for its Now, without these lines.
 
 The forge's links are each forge's own: GitHub's blocked-by and blocking links and sub-issues, Forgejo's dependencies,
 Azure DevOps' dependency and parent links, and GitLab's blocking links, which GitLab's Free tier does not make (there an
