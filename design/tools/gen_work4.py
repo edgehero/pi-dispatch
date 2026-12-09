@@ -139,7 +139,8 @@ def sandboxes_page():
   <div class="tk__acts">{btn("Prepare", "primary")}<span class="muted">Starts nothing until you open it.</span></div>""", id_="p-wsb-fresh")
     how = wcard("How it opens", f"""{nexts([("terminal", "In your own terminal", "the opener types the command and waits for Enter; the link carries no command or secret"),
                                               ("globe", "In the browser, through the gateway", "after a fresh sign-in; one driver, up to 3 people watching (#754)")])}
-  {code("pi-dispatch sandbox open gh-4c2e")}""", id_="p-wsb-how")
+  <div class="tk__acts">{btn("Open in the browser", "primary", "globe")}{btn("Open in Terminal", "", "terminal")}</div>
+  {fold("Or type it yourself", code("pi-dispatch sandbox open gh-4c2e"), sub="")}""", id_="p-wsb-how")
     open_ = wcard("Open now", nexts([("terminal", "gh-91c3 on build3", "ops, driving, 12m · sam watching")]), id_="p-wsb-open")
     inner = (head("Runs", "Every attempt, what it delivered, and how often it needed a person.") + subtabs(RUNS_TABS_W, "Sandboxes", "Runs views") +
              f'<div class="wf-cols"><div class="wf-stack">{kept}{fresh}</div><div class="wf-stack">{open_}{how}</div></div>')
@@ -308,7 +309,7 @@ README4 = {
                        "Each project's roadmap and forecasts (#1254), work records (#1309), forge dependencies.",
                        "It keeps ProjectsTimeline (the fleet's roadmap timeline) whole.", P4),
     "WorkCouncil": rd("A council's run: the request it judged, what it knew, each member's vote, and the count that decides.",
-                      "- **The request**, as the agent wrote it, and its class.\n- **What it knew**: the project's sources and the decider's notes.\n- **Votes**: model, vote, how sure, enough context, cost; each reason opens.\n- **The count**: each condition, decided by worker code; when one fails, it goes to a person with the council's lean.",
+                      "- **The request**, as the agent wrote it, and its class.\n- **What it knew**: the project's sources and the decider's notes.\n- **Votes**: model, its vote in each round, how sure, enough context, cost; each reason opens; the caps; Decide now.\n- **The count**: each condition, decided by worker code; when one fails, it goes to a person with the council's lean.",
                       ["p-wco-request", "p-wco-knew", "p-wco-votes", "p-wco-count"],
                       "The council run, its members' votes and the count (#1232, #1240, #1242).",
                       "It keeps CouncilRun whole; the project's council settings stay on WorkProject.", P4),

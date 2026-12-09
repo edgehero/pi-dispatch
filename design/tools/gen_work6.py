@@ -1,0 +1,343 @@
+"""Work first (#1352): the eight largest carry-over items, drawn as cards. The owner decided on 9 Dec that they get
+cards before the builds start, that everything is editable in the browser by a person, and that every operation is a
+button with its command folded below as a fallback.
+
+Cards:
+- WorkConfirm: the preview-and-confirm bar, what a paid preview holds, a bulk preview, and every state from asking to
+  done with Undo (ConfirmStates, actions.mjs, confirm-view.mjs).
+- WorkLive: the top line's live states, a panel kept still, reads that fail, transcript states, stream limits, and the
+  person menu (LiveStates, live.mjs, shell.mjs).
+- WorkRunTimeline: Home's run timeline expanded: runs by project or machine, what waits, zoom, history, a run on hover
+  (OverviewScreen's timeline, timeline-client.mjs).
+- WorkRunActions: a run's Steer and Follow up, its inbox, its question, Run again and Fork (RunChatStates, ForkRun,
+  run.mjs).
+- WorkSettingsEdit: every setting as a control, a change with its diff, pause windows and scoped limits as rows to add,
+  change and delete (ConfigScreen, config.mjs).
+- WorkModelsEdit: editing a model role, random pools and their checks, subscription quota, proposals and canaries
+  (ModelsScreen, ModelPoolChecks, models.mjs).
+- WorkResidentEdit: always-on automations: the summary, Needs a look, the entry as a form, Resume and Restart, and
+  every state (ResidentsScreen, ResidentDetail, residents.mjs).
+- WorkSetup: setup as a live checklist with its buttons, model sign-in, a viewer's link and first automations
+  (SetupScreen, SetupLogin, setup.mjs)."""
+from gen_work5 import *
+import gen_overview as ov
+
+P6 = "**Planned (#1352).** Not built. One of the eight largest carry-over items, drawn whole because the owner decided on 9 Dec that they get cards before the builds start. Everything here is a person's, in the browser, with a preview and Confirm; a command is only ever a folded fallback."
+
+
+def cmd(text, label="Or in a terminal"):
+    """Decision 3 (9 Dec): the button is the way; the command is folded below it."""
+    return fold(label, f'<p class="wf-sys__l">{code(text)}</p>', sub="")
+
+
+def tile_row(*tiles):
+    return f'<div class="stts">{"".join(tiles)}</div>'
+
+
+# ---------------------------------------------------------------- WorkConfirm
+def confirm_page():
+    bar = wcard("Retry gh-5d10", nexts([
+        ("rerun", "It goes back to waiting", "and runs again through every check before spend"),
+        ("spend", "Holds 1 job slot and $2.00", "the per-job cap, in each dollar window that applies, until it settles"),
+        ("cancel", "Undo: cancel the new run", "offered on the banner after Confirm"),
+        ("audit", "Audited as job-retry", "with your name"),
+        ("shield", "A person only", "an agent token may preview it, never confirm it")]) +
+        acts(btn("Retry for up to $2.00", "primary", "rerun"), btn("Cancel", "ghost")) + note("The preview holds for 4:52. Confirm is ready one second after the preview opens."),
+        id_="p-wcf-bar", sub="the preview, before anything changes")
+    bulk = wcard("Retry 3 failed jobs on pi-jobs@mini1", wt([("Job", False), ("Attempts", False), ("Task", False), ("Reserve", True)], [
+        [code("gh-f0c2"), "2", "web#491", "$2.00"], [code("gh-9d14"), "2", "web#488", "$2.00"], [code("local-71c0"), "1", "Tidy the site folder", "$0.00, zero-rated"]]) +
+        note("2 more match and are not in this action: at most 100 per action. Together they hold 3 slots and $4.00 in each window that applies.") +
+        acts(btn("Retry 3 for up to $4.00", "primary", "rerun"), btn("Cancel", "ghost")), id_="p-wcf-bulk", sub="each is checked and retried alone")
+    holds = wcard("What a paid preview says it holds", wt([("Case", False), ("The line it shows", False)], [
+        ["A per-job cap", "Holds 1 job slot and $2.00 in each dollar window that applies, until it settles."],
+        ["Zero-rated", "Holds 1 job slot and $0.00: every model it may call is zero-rated."],
+        ["No per-job cap", "Holds 1 job slot. No per-job dollar cap is set, so no window holds anything for it."],
+        ["Unknown", "Reserve not known: the job&#39;s data could not be read."],
+        ["Setting does not parse", "The dollar setting does not parse (2,00), so the worker refuses every job until it is fixed."]]), id_="p-wcf-holds")
+    states = wcard("The bar in every state", tile_row(
+        state_tile(None, "Asking", "The preview is being built. Confirm waits.", ""),
+        state_tile(None, "No change", "The file already says this: maxTurns is 40.", btn("Close", "ghost")),
+        state_tile("fix", "Refused at the preview", "Nothing was changed, and the sentence says what to set: the deployment names no triggers file.", btn("Open Settings", "ghost")),
+        state_tile("fix", "Expired", "A preview holds for 5 minutes. Preview again and confirm the new one.", btn("Preview again", "")),
+        state_tile("fix", "Changed since the preview", "gh-f0c2 failed again since. Nothing was done.", btn("Look again", "")),
+        state_tile("fix", "Another sign-in", "This confirmation belongs to another tab. Preview again here.", btn("Preview again", "")),
+        state_tile("fix", "Did not finish", "Valkey could not be reached, or the audit log could not be written. Nothing was changed.", btn("Try again", "")),
+        state_tile("fix", "2 of 3 done", "local-71c0 was not retried: it is waiting now, not failed. Audit rows 41 to 43.", btn("Reload", "")),
+        state_tile("ready", "Done", "Retried gh-5d10. Audit row 44.", btn("Undo", "ghost", "cancel"))), id_="p-wcf-states")
+    who = wcard("Who may act", nexts([("done", "An agent may act alone", "pause a queue, switch a grant back to shadow: they only narrow"),
+                                      ("shield", "A person confirms", "an agent token may propose it; a person confirms in the console"),
+                                      ("key", "A person only", "money, merging, secrets, egress, deletes: no agent tool reaches them")]) +
+               note("Every action says which of the three it is, and so does its Undo."), id_="p-wcf-who")
+    inner = (head("Fleet", "Every write in the console goes through this bar: a preview of what changes and what it holds, then one Confirm.") +
+             views(FLEET_VIEWS, "Jobs", "Fleet views") +
+             f'<div class="wf-cols"><div class="wf-stack">{bar}{bulk}{holds}</div><div class="wf-stack">{who}</div></div>' + states)
+    return wshell("Fleet", ["System", "Fleet", "Jobs", "Retry gh-5d10"], inner)
+
+
+# ---------------------------------------------------------------- WorkLive
+def live_page():
+    pill = wcard("The top line, live or not", wt([("Pill", False), ("What it means", False), ("What the page does", False)], [
+        [badge("ok", "Live"), "The console streams what changed.", "Panels redraw when what they show changes."],
+        [badge("held", "Reconnecting"), "The stream dropped.", "The page stays as it was and tries again every 2 seconds."],
+        [badge("attention", "Not live"), "The console refused or closed the stream.", "Drawn at 15:39, not live. " + btn("Reload", "ghost", "rerun")],
+        [badge("cancelled", "Signed out"), "Your session ended.", "Every stream stops; sign-in says why."]]) +
+        note("Home, Tasks, a task, Runs, a run and Fleet are live. Spend, Settings and the Audit log are drawn once and say when."), id_="p-wlv-pill")
+    still = wcard("A panel in use is not swapped", say("<b>Updates paused while you edit.</b> Newer data is waiting. It shows when you close the preview or leave the field, so nothing moves under your cursor.", "", None) +
+                  acts(btn("Show it now", "ghost", "rerun")), id_="p-wlv-still")
+    reads = wcard("When a read fails", tile_row(
+        state_tile("fix", "Nothing to show", "Valkey could not be read, so this panel has nothing to show. The next refresh tries again.", ""),
+        state_tile(None, "Shown as last seen", "The machines as they were at 15:37: the registry could not be read.", ""),
+        state_tile(None, "At least", "At least 3 failed today: mini2 could not be read. A count is never shown as complete when it is not.", ""),
+        state_tile("fix", "Valkey does not answer", "Counts show as last seen. Pause everything is still offered: it is the one write that never waits on a read.", btn("Pause everything", "danger", "pause"))),
+        id_="p-wlv-reads")
+    tr = wcard("A transcript, live", tile_row(
+        state_tile(None, "Following", "New entries appear at the bottom as pi writes them.", ""),
+        state_tile(None, "You scrolled up", "12 new entries below. The transcript stopped following.", btn("Jump to newest", "ghost")),
+        state_tile("fix", "Stale", "No update for 4 minutes: the worker may be gone. Fleet shows whether mini1 still beats.", btn("Open Fleet", "ghost"))), id_="p-wlv-transcript")
+    limits = wcard("Stream limits and the end of a session", nexts([
+        ("attention", "Not live: 4 live tabs open", "the most one sign-in may have. Close another tab, then reload. A run page with its transcript counts as two."),
+        ("logout", "Signed out", "your session ended, so the live panels stopped. Going to sign-in, which says why.")]), id_="p-wlv-limits")
+    menu = wcard("The person menu", nexts([("eye", "ops, operator", "signed in 2h ago, this browser remembered"), ("theme", "Theme", "light, dark, or as the system"),
+                                          ("logout", "Sign out", "this browser only; Access signs out the others")]), id_="p-wlv-menu")
+    inner = (head("Home", "How every page says it is live, behind, or could not read something.") +
+             f'<div class="wf-cols"><div class="wf-stack">{pill}{reads}{tr}</div><div class="wf-stack">{still}{limits}{menu}</div></div>')
+    return wshell("Home", ["Home", "Live and outage states"], inner)
+
+
+# ---------------------------------------------------------------- WorkRunTimeline
+def runtimeline_page():
+    tools = (f'<div class="rtl-bar"><div class="seg" role="group" aria-label="Rows"><button aria-pressed="true">Project</button><button aria-pressed="false">Machine</button></div>'
+             f'<div class="seg" role="group" aria-label="Zoom"><button aria-pressed="false">1h</button><button aria-pressed="true">3h</button><button aria-pressed="false">24h</button></div>'
+             f'{btn("Earlier", "ghost", "chev-l")}{btn("Later", "ghost", "chev-r")}{btn("Zoom in", "ghost", "plus")}{btn("Zoom out", "ghost", "minus")}{btn("Now", "", "clock")}{btn("Expand", "ghost", "layers")}</div>')
+    chips = '<div class="rtl-chips">' + "".join(f'<button class="chip" type="button" aria-pressed="{"true" if p == "All" else "false"}">{p} <b>{n}</b></button>' for p, n in [("All", "31"), ("web", "13"), ("api", "4"), ("billing", "12"), ("ops", "2")]) + "</div>"
+    chart = wcard("Runs, 13:15 to 16:45 UTC", tools + chips + ov.timeline(ov.ROWS_PROBLEM) + ov.KEY +
+                  note("Left of now: what ran and runs. Right of now: what is in line, with arrows to what it waits for and gaps for a delay. Drag or scroll to go back in time; Ctrl and the wheel zoom."),
+                  id_="p-wrt-chart", end='<a class="link" href="#">Runs as a list</a>')
+    hover = wcard("A run, on hover or focus", props([("Run", code("gh-b3d7") + " on mini1"), ("Task", '<a class="link" href="#">web#415</a> Finish the browser tests'),
+                                                    ("For", "12m, phase 2 of 4"), ("Spent", "$0.84 so far")]) + acts(btn("Open the run", "", "chev-r")), id_="p-wrt-hover")
+    states = wcard("Around the timeline", tile_row(
+        state_tile(None, "Back in time", "Older and Newer step a window; Return to now comes back. The date and UTC stay in view.", ""),
+        state_tile(None, "A dense project", "Expand shows each run on its own line; Runs as a list shows them as rows.", ""),
+        state_tile("fix", "Could not read a source", "The range is drawn from what could be read, and says which source was missing.", "")), id_="p-wrt-states")
+    inner = (head("Home", "What ran, what runs and what waits, on one timeline.") + chart + f'<div class="wf-cols"><div class="wf-stack">{states}</div><div class="wf-stack">{hover}</div></div>')
+    return wshell("Home", ["Home", "Timeline"], inner)
+
+
+# ---------------------------------------------------------------- WorkRunActions
+def runactions_page():
+    msg = wcard("Message pi", f"""<div class="seg" role="group" aria-label="Kind"><button aria-pressed="true">Steer</button><button aria-pressed="false">Follow up</button></div>
+  <p class="wf-hint">Steer is read after pi&#39;s current tool calls. Follow up is read once pi would otherwise stop. Both spend from this run&#39;s reservation.</p>
+  <div class="wf-box rta-box">Use the cursor helper in src/export/page.ts, not a new one.</div>
+  {acts(btn("Preview the steer", "primary", "steer"))}{cmd("pi-dispatch chat gh-91c3", "Or reply from your own pi")}""", id_="p-wra-chat")
+    inbox = wcard("Inbox", wt([("", False), ("Message", False), ("From", False), ("Size", True), ("State", False), ("", False)], [
+        [mark(None), "Use the cursor helper in src/export/page.ts", "ops", "64 B", "queued", btn("Withdraw", "ghost")],
+        [mark(None), "Keep the old page size as the default", "sam", "41 B", "written", btn("Withdraw", "ghost")],
+        [mark(None), "Run the export tests before you push", "ops", "37 B", "read 14:12", ""]]) +
+        meterrow("Messages", "of 16", 3 / 16, "3", "16") + meterrow("Size", "of 64 KiB", 0.002, "142 B", "64 KiB") +
+        note("Withdraw is sure while a message is queued, and best effort once written: pi may already have read it. A message over 8 KiB is refused with its size."), id_="p-wra-inbox")
+    question = wcard("Its question", props([("Asked", "&#34;Keep page size 100, or make it a setting?&#34;, twice, at 14:02 and 14:20"), ("State", "answered by sam: a setting, default 100; run re-queued as gh-91c3-r1")]) +
+                     acts(btn("Withdraw", "ghost", "cancel")) + note("Withdraw is the only way to stop an answered question&#39;s re-queued run."), id_="p-wra-question")
+    rerun = wcard("Run again", props([("Starts", "a new attempt on api#147 with the automation as it reads now"), ("Run after", '<span class="wf-box wf-box--sm">now</span>'),
+                                      ("Reserves", "up to $2.00, against today&#39;s $25.00 ($15.04 used)"), ("Undo", "cancels the new run")]) +
+                   acts(btn("Run again for up to $2.00", "primary", "rerun")), id_="p-wra-rerun")
+    fork = wcard("Fork", props([("From", '<span class="wf-box wf-box--sm">after turn 14, workspace saved</span>'), ("Model", '<span class="wf-box wf-box--sm">claude-opus-5-5</span>'),
+                                ("Thinking", '<span class="wf-box wf-box--sm">high</span>'), ("Message", '<span class="wf-box wf-box--sm">Try the cursor helper instead</span>'),
+                                ("Kept apart", "a new branch and pull request; the original attempt stays as it is"), ("Reserves", "up to $2.00")]) +
+                 acts(btn("Preview the fork", "primary", "")) + cmd("pi-dispatch fork gh-91c3 --at 14"), id_="p-wra-fork")
+    states = wcard("When these are not offered", tile_row(
+        state_tile(None, "Not steer-armed", "Its automation takes no messages: watch it instead.", ""),
+        state_tile(None, "No session to fork", "Its automation keeps no session, so there is nothing to fork.", ""),
+        state_tile(None, "Session expired", "Saved sessions are kept 14 days.", ""),
+        state_tile(None, "Fork not on this venue", "openshell keeps no session store.", ""),
+        state_tile(None, "Not offered for a re-run", "trigger-skew: the automation changed since this run started.", ""),
+        state_tile(None, "Read-only or a viewer", "The console takes no changes, or the run is shown without chat.", "")), id_="p-wra-states")
+    inner = (head("Cursor pagination", f'{mark(None)} Attempt gh-91c3 on build3 · working 22m · turn 12 of 30', end=btn("Cancel", "ghost", "cancel")) +
+             f'<div class="wf-cols"><div class="wf-stack"><h3 class="wf-h3">While it runs</h3>{msg}{inbox}{question}</div><div class="wf-stack"><h3 class="wf-h3">After it ends</h3>{rerun}{fork}</div></div>' + states)
+    return wshell("Tasks", ["Tasks", "api#147", "Attempt gh-91c3"], inner)
+
+
+# ---------------------------------------------------------------- WorkSettingsEdit
+def settingsedit_page():
+    rows = [["provider", "anthropic", "default", ""], ["model", "claude-sonnet-5-5", "settings", ""], ["maxTurns", "40", "settings", ""],
+            ["maxTokens", "not set", "", ""], ["concurrency", "3 per machine", ".env", ""], ["Dollars a day", "$25.00", "settings", ""],
+            ["Dollars a week", "$120.00", "settings", ""], ["Jobs a day", "not set", "", ""], ["Tokens a day", "not set", "", ""], ["softHoldPct", "80%", "default", ""]]
+    table = wcard("Every setting", wt([("Setting", False), ("Value", False), ("From", False), ("", False)],
+                                      [[code(k), v, s, btn("Change", "ghost", "edit") if v != "not set" else btn("Set", "ghost", "plus")] for k, v, s, _ in rows]) +
+                  note("From says where a value comes from: the default, the deployment&#39;s .env, or the settings the console writes. A change writes only the settings file."),
+                  id_="p-wse2-settings")
+    change = wcard("Change maxTurns", props([("Now", "40"), ("New", '<span class="wf-box wf-box--sm">50</span>'), ("Applies to", "jobs that start after Confirm; running jobs keep 40")]) +
+                   yaml_block('settings.json\n<span class="ae-del">- "maxTurns": 40</span>\n<span class="ae-add">+ "maxTurns": 50</span>', "The change") +
+                   acts(btn("Confirm", "primary", "done"), btn("Cancel", "ghost")) +
+                   say("A key outside the list is refused by name: <b>Unknown key colour.</b> The valid keys are listed under it.", "", None), id_="p-wse2-change")
+    windows = wcard("Pause windows", wt([("Window", False), ("When", False), ("Applies to", False), ("", False)], [
+        ["Quiet hours", "20:00 to 04:00 UTC, weekdays", "acme/web", btn("Change", "ghost", "edit") + btn("Delete", "ghost")],
+        ["Release freeze", "15 Jan, all day", "every project", btn("Change", "ghost", "edit") + btn("Delete", "ghost")]]) + acts(btn("Add a window", "", "plus")), id_="p-wse2-windows")
+    limits = wcard("Scoped limits", wt([("Scope", False), ("Limit", False), ("", False)], [
+        ["project api", "8 GiB, 4 CPUs a job; $6.00 a day", btn("Change", "ghost", "edit") + btn("Delete", "ghost")],
+        ["repository acme/web", "3 at once", btn("Change", "ghost", "edit") + btn("Delete", "ghost")],
+        ["folder …/site", "1 at once, always", ""]]) + acts(btn("Add a limit", "", "plus")), id_="p-wse2-limits")
+    unset = wcard("Not set, and where settings live", nexts([("info", "maxTokens, Jobs a day, Tokens a day", "not set: no limit of that kind applies"),
+                                                          ("folder", "Settings the console writes", "on mini1, next to the triggers file"),
+                                                          ("folder", "The deployment&#39;s .env", "read at start; a change there needs a restart, which the page offers")]), id_="p-wse2-unset")
+    done = wcard("After a change", say("<b>maxTurns is 50.</b> Audit row 112.", "ok") + acts(btn("Undo: back to 40", "ghost", "cancel")), id_="p-wse2-done")
+    inner = (head("Settings", "Every setting is a control. A change shows its diff, then one Confirm, with Undo after.") +
+             f'<div class="st">{setnav("General")}<div class="wf-cols"><div class="wf-stack">{table}{windows}{limits}</div><div class="wf-stack">{change}{done}{unset}</div></div></div>')
+    return wshell("Settings", ["System", "Settings", "General"], inner)
+
+
+# ---------------------------------------------------------------- WorkModelsEdit
+def modelsedit_page():
+    role = wcard("Change the role fix", props([("Model", '<span class="wf-box wf-box--sm">claude-opus-5-5</span>'), ("Falls back to", "claude-sonnet-5-5, then gpt-5.2"),
+                                              ("Used by", "Fix frontend issues, Fix api issues, Fix billing issues"), ("Project override", "docs keeps claude-sonnet-5-5")]) +
+                 yaml_block('triggers.json, roles\n<span class="ae-del">- "fix": "anthropic/claude-sonnet-5-5"</span>\n<span class="ae-add">+ "fix": "anthropic/claude-opus-5-5"</span>', "The change") +
+                 say("<b>1 queued job would be refused:</b> gh-b812, as model-not-allowed on mini2.", "attention", "fix") +
+                 acts(btn("Confirm", "primary", "done"), btn("Cancel", "ghost")) + note("Undo sets the role back to claude-sonnet-5-5."), id_="p-wme-role")
+    pools = wcard("Random pools", wt([("Candidate", False), ("Weight", True), ("Can it run", False), ("How it was checked", False)], [
+        ["anthropic/claude-haiku-5-5", "1", "not checked", "anthropic has no free read"],
+        ["openai/gpt-5.2", "1", "answered one call", "paid check on mini1, 7 Dec, $0.0004"],
+        ["openrouter/deepseek-chat", "1", "cannot run: budget spent, resets 1 Jan", "free key read by doctor, 15:27"]]) +
+        say("<b>openrouter/deepseek-chat cannot run.</b> A run of the triage pool that draws it ends after one call.", "attention", "fix") +
+        acts(btn("Check the pool, up to $0.05", "", "doctor")) + note("A check tells you; it never takes a candidate out. The paid check is a person&#39;s, never an agent token&#39;s."), id_="p-wme-pools", sub="triage")
+    quota = wcard("Subscription quota", meterrow("5 hours", "resets 16:00", 0.62, "62%", "100%") + meterrow("7 days", "resets Mon 00:00", 0.31, "31%", "100%") +
+                  note("Claude, signed in on mini1. Extra usage off. An exhausted window makes jobs on it wait, and says until when."), id_="p-wme-quota")
+    canary = wcard("Proposals and canaries", nexts([("flag", "Doctor proposes claude-opus-5-5 for review", "it read 3 refusals for context length this week"),
+                                                   ("play", "Canary: gpt-5.2 against claude-sonnet-5-5 on fix", "5 kept runs each: 4 against 4 completed, $0.92 against $1.10")]) +
+                   acts(btn("Adopt gpt-5.2 for fix", "", "done"), btn("Run 5 more", "ghost", "play")), id_="p-wme-canary")
+    inner = (head("Models", "Which model does what, edited here: a role, a pool, and what a change would refuse.") + subtabs(SYSTEM_TABS["Spend"], "Models", "Spend views") +
+             f'<div class="wf-cols"><div class="wf-stack">{role}{pools}</div><div class="wf-stack">{quota}{canary}</div></div>')
+    return wshell("Spend", ["System", "Spend", "Models", "Change fix"], inner)
+
+
+# ---------------------------------------------------------------- WorkResidentEdit
+def residentedit_page():
+    summary = stats([("Always on", "3", "on mini1 and mini2"), ("Running", "1", "triage"), ("Settled today", "$4.00", "of $6.00 in day holds"),
+                     ("Reserved on mini2", "1 GiB", "0.5 cores, outside the job slots")], id_="p-wre-summary")
+    look = wcard("Needs a look", nexts([("attention", "labeler: crash loop", "6 failures in 10 minutes, stopped at 15:21"), ("parked", "triage asks 2 questions", "on its page"),
+                                        ("attention", "triage spent its $4.00 day hold", "it runs without its model key until 00:00 UTC"),
+                                        ("attention", "release-notes: its egress grant does not hold", "mini2&#39;s proxy refused api.github.com")]) +
+               acts(btn("Resume labeler", "primary", "play"), btn("Open triage", "ghost", "chev-r")), id_="p-wre-look")
+    form = wcard("Change triage", props([("Does", '<span class="wf-box wf-box--sm">Sorts new api and web issues into labels</span>'), ("Runs on", '<span class="wf-box wf-box--sm">mini2</span>'),
+                                         ("Venue", '<span class="wf-box wf-box--sm">local</span>'), ("Image", code("pi-job 5.6.1") + ", pinned"),
+                                         ("Model and day hold", '<span class="wf-box wf-box--sm">claude-haiku-5-5, $4.00 a day</span>'),
+                                         ("Forge", "acme/api and acme/web: read, label, comment"), ("Secrets", "none"), ("May reach", "api.github.com"),
+                                         ("Its page", '<span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="Page on"></span> on')]) +
+                 yaml_block('residents/triage.json\n<span class="ae-del">- "dayHold": "3.00"</span>\n<span class="ae-add">+ "dayHold": "4.00"</span>', "The change") +
+                 acts(btn("Confirm", "primary", "done"), btn("Delete triage", "danger", "")) +
+                 note("A person only. Widening what it may reach or write shows on its own line. It restarts from the entry as it reads after Confirm."), id_="p-wre-form")
+    resume = wcard("Resume labeler", nexts([("pause", "Stopped by a crash loop", "stored by mini2 at 15:21"), ("rerun", "Starts from its entry as it reads now", "a narrowed entry comes back narrow; restarts count from 0"),
+                                           ("key", "Gets its forge token again", "and calls no model"), ("info", "Clears only this pause", "the fleet and the other automations are unchanged")]) +
+                   acts(btn("Resume labeler", "primary", "play"), btn("Restart", "ghost", "rerun")) + note("Restart does not count toward a crash loop. Audited as resident-resume; Undo pauses it again."), id_="p-wre-resume")
+    every = wcard("Every state", wt([("State", False), ("What it means", False), ("Its one action", False)], [
+        ["Starting", "its lease is held; its container is not up yet", "Pause"], ["Running", "up, and beating where it declares a heartbeat", "Pause"],
+        ["Restarting", "inside its backoff after a crash or a missed beat", "Pause"], ["Paused", "by a person, an exit 2, or the kill switch", "Resume"],
+        ["Crash loop", "one restart more than its window allows", "Resume"], ["Refused", "its entry or host cannot serve it now; it names why", "fix what it names"],
+        ["Stopped", "its worker is stopping, or its entry was removed", "none"], ["Not known", "no word from its worker in the last day", "Open its machine"]]), id_="p-wre-states")
+    inner = (head("Automations", "Always on: the automations that keep running, and their entries as forms.", end=btn("Add an always-on automation", "primary", "plus", sm=False)) +
+             views(AUTO_VIEWS, "All", "Automation views") + summary +
+             f'<div class="wf-cols"><div class="wf-stack">{form}{every}</div><div class="wf-stack">{look}{resume}</div></div>')
+    return wshell("Automations", ["Automations", "Always on", "Change triage"], inner)
+
+
+# ---------------------------------------------------------------- WorkSetup
+def setup_page():
+    steps = [("ready", "Deployment found", "pi-dispatch reads its files on mini1", ""),
+             ("ready", "Queue reachable", "Valkey answers", ""),
+             ("ready", "You are an operator", "signed in on this browser", ""),
+             ("running", "Worker on mini1", "starting: waiting for its first heartbeat, 8s", btn("Stop", "ghost", "pause")),
+             ("fix", "Egress proxy", "not running: every job is refused before it spends", btn("Start the proxy", "primary", "play")),
+             ("ready", "A model", "anthropic key, checked 14:02", btn("Change", "ghost", "edit")),
+             (None, "GitHub", "optional: only forge automations need it", btn("Connect GitHub", "", "git")),
+             (None, "A first automation", "to do", btn("Choose one", "", "plus"))]
+    rows = "".join(f'<li class="su-s">{mark(m) if m in ("ready", "fix") else sm("running" if m == "running" else "clock")}<span><b>{t}</b><small>{d}</small></span><span>{a}</span></li>' for m, t, d, a in steps)
+    check = wcard("Getting ready", f'<ol class="su-list">{rows}</ol>' + note("Judged from each machine&#39;s heartbeat and doctor, live. A step can read Ready, Starting, Check, Not known, stale or timed out."),
+                  id_="p-wsu-list", sub="4 of 8 ready, 1 starting")
+    svc = wcard("Services on mini1", wt([("Service", False), ("State", False), ("", False)], [
+        ["Worker", "starting", btn("Stop", "ghost", "pause") + btn("Restart", "ghost", "rerun")], ["Receiver", "not installed", btn("Install and start", "", "play")],
+        ["Egress proxy", "not running", btn("Start", "", "play")]]) +
+        note("Each previews first: the service unit, jobs in line it would take, schedules it arms, and what starting it could spend.") +
+        acts(btn("Run doctor", "", "doctor")) + cmd("pi-dispatch service install"), id_="p-wsu-services")
+    model = wcard("Sign in to a model", props([("API key", '<span class="wf-box wf-box--sm">Anthropic</span> <span class="wf-box wf-box--sm">sk-…</span>'),
+                                               ("Providers", "Anthropic, OpenAI, OpenRouter, Gemini, DeepSeek"), ("Saved", "write-only on mini1: never shown again, never in a chat")]) +
+                  acts(btn("Check it", "primary", "done"), btn("Sign in with ChatGPT", "", "key"), btn("Claude subscription", "ghost", "key")) +
+                  note("One call checks a key, under a cent. A subscription asks you to check the provider&#39;s terms for your plan first."), id_="p-wsu-model")
+    first = wcard("A first automation", nexts([("flag", "Fix issues labelled pi:fix", "a label on GitHub runs the fix skill"), ("clock", "Tidy a folder every night", "a schedule in a folder; no forge needed"),
+                                              ("comment", "Answer @pi in comments", "a comment phrase runs the fix skill")]) +
+                  acts(btn("Start from scratch", "ghost", "edit")) + note("Each shows the change to the triggers file before anything is saved."), id_="p-wsu-first")
+    viewer = wcard("Add a viewer", props([("Name", '<span class="wf-box wf-box--sm">lee</span>'), ("Their link", "private, works once, for 60 seconds")]) +
+                   acts(btn("Preview", "", "eye")) + note("A viewer sees where work is and what it delivered, not titles or text. Revoke on Access."), id_="p-wsu-viewer")
+    inner = (head("Set up pi-dispatch", "Finish each step here, with a button. The terminal way stays folded under each one.") +
+             f'<div class="wf-cols"><div class="wf-stack">{check}{svc}</div><div class="wf-stack">{model}{first}{viewer}</div></div>')
+    return wshell("Home", ["Home", "Setup"], inner, needs=0, first_run=True)
+
+
+CSS6 = """
+.rtl-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rtl-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.rtl-chips .chip b { margin-left: 4px; }
+.rta-box { min-height: 64px; padding: 10px 12px; }
+.su-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.su-s { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.su-s:last-child { border-bottom: 0; }
+.su-s small { display: block; color: var(--ink-muted); font-size: 12.5px; }
+@media (max-width: 760px) { .su-s { grid-template-columns: 22px minmax(0, 1fr); } .su-s > span:last-child { grid-column: 2; } }
+"""
+
+README6 = {
+    "WorkConfirm": rd("The preview-and-confirm bar every write goes through: what changes, what it holds, who may act, and every state from asking to done with Undo.",
+                      "- **The bar**: what happens, what it holds (a slot, the dollars per window), Undo, the audit name, who may act; Confirm with its expiry.\n- **A bulk preview**: one line per job, what is left out, the total held.\n- **What it holds**, in each case: a cap, zero-rated, no cap, not known, a setting that does not parse.\n- **Every state**: asking, no change, refused at the preview, expired, changed since, another sign-in, did not finish, partly done with Reload, done with Undo.\n- **Who may act**: an agent alone, a person confirms, a person only.",
+                      ["p-wcf-bar", "p-wcf-bulk", "p-wcf-holds", "p-wcf-who", "p-wcf-states"],
+                      "Each action's preview, ticket and audit row (`actions.mjs`, `confirm-view.mjs`), the reserve, the action policy.",
+                      "It keeps ConfirmStates whole, in the shell. Every page's writes use it.", P6),
+    "WorkLive": rd("How every page says it is live, behind or could not read: the top line's pill, a panel kept still, failed reads, a live transcript, stream limits and the person menu.",
+                   "- **The pill**: Live, Reconnecting, Not live with Reload, Signed out; which pages are live and which are drawn once.\n- **A panel in use is not swapped**: newer data waits.\n- **A read that fails**: nothing to show, shown as last seen, at least; Pause everything still offered.\n- **A transcript**: following, scrolled up, stale.\n- **Limits**: live tabs per sign-in; a session that ends.\n- **The person menu**: role, theme, Sign out.",
+                   ["p-wlv-pill", "p-wlv-reads", "p-wlv-transcript", "p-wlv-still", "p-wlv-limits", "p-wlv-menu"],
+                   "The live stream and its limits (`live.mjs`), each panel's last good read, the session.",
+                   "It keeps LiveStates whole, in the shell.", P6),
+    "WorkRunTimeline": rd("Home's run timeline, expanded: runs by project or machine left of now, what waits right of now, zoom and history, and a run on hover.",
+                          "- **The chart**: completed, running, waiting for you, failed, refused, a slot held; in line with arrows and delay gaps.\n- **Controls**: rows by project or machine, 1h, 3h, 24h, earlier, later, zoom, Now, Expand; project chips with counts.\n- **A run on hover or focus**, and Runs as a list.",
+                          ["p-wrt-chart", "p-wrt-hover", "p-wrt-states"],
+                          "Runs and jobs in a window (`timeline-client.mjs`), their states, waits and dependencies.",
+                          "It keeps the Overview's run timeline whole, opened from Home.", P6),
+    "WorkRunActions": rd("A run's actions: Steer and Follow up, its inbox, its question with Withdraw, Run again and Fork, and when each is not offered.",
+                         "- **Message pi**: Steer or Follow up, both from the run's reservation, with a preview.\n- **Inbox**: each message with its state, sender and size; the limits as meters; Withdraw.\n- **Its question**: asked how often, answered by whom; Withdraw.\n- **Run again**: Run after, the reserve against today, Undo.\n- **Fork**: from a saved point, model, thinking, message; a separate branch.\n- **Not offered**: each reason.",
+                         ["p-wra-chat", "p-wra-inbox", "p-wra-question", "p-wra-rerun", "p-wra-fork", "p-wra-states"],
+                         "The run's session and inbox, its question record, the planner's re-run check, saved fork points.",
+                         "It keeps RunChatStates and ForkRun whole on a run's page.", P6),
+    "WorkSettingsEdit": rd("Settings > General as editors: every setting with its source and Change, a change with its diff, pause windows and scoped limits as rows, and Undo.",
+                           "- **Every setting**: its value and where it comes from; Change or Set.\n- **A change**: now and new, what it applies to, the diff, Confirm; a key outside the list is refused by name.\n- **Pause windows** and **scoped limits**: Add, Change, Delete.\n- **Not set**, and where settings live.\n- **After a change**: the audit row and Undo.",
+                           ["p-wse2-settings", "p-wse2-windows", "p-wse2-limits", "p-wse2-change", "p-wse2-done", "p-wse2-unset"],
+                           "The settings overlay, pause windows and scoped limits (`config.mjs`), the closed key list, the audit.",
+                           "It keeps ConfigScreen whole as Settings' editors.", P6),
+    "WorkModelsEdit": rd("Spend > Models as editors: a role with its diff and what it would refuse, random pools and their checks, subscription quota, proposals and canaries.",
+                         "- **Change a role**: the model, fallbacks, who uses it, project overrides; the diff; the queued jobs it would refuse; Undo.\n- **Random pools**: each candidate, its weight and whether it can run; a paid check behind its preview.\n- **Subscription quota**: the 5-hour and 7-day windows.\n- **Proposals and canaries**: Adopt and Run more.",
+                         ["p-wme-role", "p-wme-pools", "p-wme-quota", "p-wme-canary"],
+                         "Roles and pools in the triggers file (`models.mjs`), doctor's key reads, paid checks, quota reads, canaries.",
+                         "It keeps ModelsScreen and ModelPoolChecks whole as Models' editors.", P6),
+    "WorkResidentEdit": rd("Always-on automations as forms: the summary, Needs a look with one action each, the entry as a form with its diff, Resume and Restart, and every state.",
+                           "- **Summary**: how many, where, money against day holds, what they reserve.\n- **Needs a look**: crash loop, questions, a spent hold, an egress grant that does not hold.\n- **The entry as a form**: every field, its page switched on; the diff; Delete. A person only.\n- **Resume** with what it does, and **Restart**.\n- **Every state** with its one action.",
+                           ["p-wre-summary", "p-wre-form", "p-wre-states", "p-wre-look", "p-wre-resume"],
+                           "Resident entries and their states (`residents.mjs`), leases, day holds, the audit.",
+                           "It keeps ResidentsScreen and ResidentDetail whole, with the entry editable as the owner decided on 9 Dec.", P6),
+    "WorkSetup": rd("Setup as a live checklist with a button on every step, the services, model sign-in, a first automation and a viewer's link.",
+                    "- **Getting ready**: eight steps judged live from heartbeat and doctor, each with its button.\n- **Services**: worker, receiver, egress proxy: install, start, stop, restart, each previewed; Run doctor.\n- **Sign in to a model**: a write-only key with a check under a cent, ChatGPT, a Claude subscription.\n- **A first automation** from a recipe, with its diff.\n- **Add a viewer**: a private link for 60 seconds.",
+                    ["p-wsu-list", "p-wsu-services", "p-wsu-model", "p-wsu-first", "p-wsu-viewer"],
+                    "Each host's heartbeat and doctor, service units (`setup-actions.mjs`), provider keys, recipes, viewer links.",
+                    "It keeps SetupScreen and SetupLogin whole; every step is a button, the terminal way folded.", P6),
+}
+
+CARDS6 = [
+    ("WorkConfirm", 1100, 1440, "The preview-and-confirm bar and its states", "Retry gh-5d10", confirm_page),
+    ("WorkLive", 1000, 1440, "Live, reconnecting, not live; failed reads; the person menu", "Live and outage states", live_page),
+    ("WorkRunTimeline", 1000, 1440, "Home's run timeline, expanded", "Timeline", runtimeline_page),
+    ("WorkRunActions", 1200, 1440, "Steer, follow up, inbox, Run again, Fork", "Attempt gh-91c3", runactions_page),
+    ("WorkSettingsEdit", 1200, 1440, "Every setting as a control, pause windows, scoped limits", "Settings, General", settingsedit_page),
+    ("WorkModelsEdit", 1000, 1440, "A model role, random pools, quota, canaries", "Change fix", modelsedit_page),
+    ("WorkResidentEdit", 1200, 1440, "Always-on automations as forms", "Change triage", residentedit_page),
+    ("WorkSetup", 1000, 1440, "Setup as a live checklist with buttons", "Set up pi-dispatch", setup_page),
+]
+
+if __name__ == "__main__":
+    for name, h, w, subtitle, title, page in CARDS6:
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6)
+        readme(name, README6[name])
+    print("work first, the eight carry-over cards, written")

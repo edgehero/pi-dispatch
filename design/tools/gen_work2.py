@@ -411,8 +411,8 @@ def settings_page():
                  row("Webhooks", "412 of 412 delivered today, from GitHub and GitLab.", btn("Deliveries", "")) +
                  row("Reach per machine", "Hosts jobs may reach, by machine; private endpoints by name.", btn("Manage", "")) +
                  row("MCP servers and pi packages", "2 MCP servers, 3 staged packages, each pinned.", btn("Manage", "")) + "</ul>", id_="p-wse-connections")
-    backup = wcard("Backup", f'<p class="wf-say">A backup stops the services while it copies, so it runs on the host: <code class="wf-mono">pi-dispatch backup</code>, which checks what it copied. The last one was checked on 7 Dec.</p>', id_="p-wse-backup")
-    inner = (head("Settings", "Everything is set here. No page sends you to a file, a variable or a command, except backup, which says why.") +
+    backup = wcard("Backup", f'<p class="wf-say">Back up now runs the checked backup on mini1. It stops the services while it copies, and the preview says how long. The last one was checked on 7 Dec.</p><div class="tk__acts">{btn("Back up now", "", "box")}{btn("Restore", "ghost", "rerun")}</div>' + fold("Or in a terminal", '<p class="wf-sys__l"><code class="wf-mono">pi-dispatch backup</code></p>', sub=""), id_="p-wse-backup")
+    inner = (head("Settings", "Everything is set here. No page sends you to a file, a variable or a command.") +
              f'<div class="st"><nav class="st__nav" aria-label="Settings">{sn}</nav><div class="wf-stack">{general}{notif}{integ}{conn}{backup}</div></div>')
     return wshell("Settings", ["System", "Settings"], inner)
 
@@ -448,7 +448,7 @@ ISSUES = [
     (1319, "A change that spans repositories, as one piece of work", "WorkBoard (2 parts), WorkProjects"),
     (1320, "Agents other than pi: a guarantee table", "WorkAutomation (What its jobs hold: the agent)"),
     (1321, "Fleet: route by venue and host labels", "WorkFleet (labels), WorkAutomation (Where)"),
-    (1322, "Backup and restore as checked commands", "WorkSettings (Backup, and why it is a command)"),
+    (1322, "Backup and restore as checked commands", "WorkSettings (Backup now and Restore, the command folded)"),
     (1323, "Integrations in one Confirm", "WorkIntegrations, WorkSettings (Integrations)"),
     (1324, "Starters: upgrade and roll back", "WorkAutomations (Upgrade)"),
     (1325, "Show less until it is needed", "WorkShell (marks, help, rules) and every card; one layout, so no Simple or Full"),
@@ -462,16 +462,16 @@ ISSUES = [
     (1339, "newer-release: what is newer", "WorkFleet (mini2)"),
     (1352, "Work first", "Every card"),
     (1355, "Steps a skill declares in its SKILL.md", "WorkSkills, WorkAutomation (Inside Build), WorkTask, WorkRun, WorkProject"),
-    (1356, "Build 1: the one shell and Home", "WorkShell, WorkHome, WorkMap"),
+    (1356, "Build 1: the one shell and Home", "WorkShell, WorkConfirm, WorkLive, WorkHome, WorkRunTimeline, WorkMap"),
     (1357, "Build 2: Tasks, the task page and the council", "WorkBoard, WorkRequests, WorkTask, WorkCouncil"),
     (1358, "Build 3: New task, on any forge or none", "WorkNewTask"),
-    (1359, "Build 4: Automations", "WorkAutomations, WorkEventCheck, WorkAutomation, WorkAutomationHistory, WorkAutomationEdit, WorkResident, WorkWatchLearn, WorkFlowsMap"),
-    (1360, "Build 5: System &gt; Runs, a live attempt, kept pages and sandboxes", "WorkSystem, WorkRuns, WorkRun, WorkRunLive, WorkKeptPage, WorkSandboxes"),
-    (1361, "Build 6: System &gt; Fleet and Spend", "WorkFleet, WorkJobs, WorkHost, WorkSpend, WorkSpendViews, WorkModels"),
-    (1362, "Build 7: Settings, sign-in and error pages", "WorkSettings, WorkSecurity, WorkSignIn"),
+    (1359, "Build 4: Automations", "WorkAutomations, WorkEventCheck, WorkAutomation, WorkAutomationHistory, WorkAutomationEdit, WorkResident, WorkResidentEdit, WorkWatchLearn, WorkFlowsMap"),
+    (1360, "Build 5: System &gt; Runs, a live attempt, kept pages and sandboxes", "WorkSystem, WorkRuns, WorkRun, WorkRunLive, WorkRunActions, WorkKeptPage, WorkSandboxes"),
+    (1361, "Build 6: System &gt; Fleet and Spend", "WorkFleet, WorkJobs, WorkHost, WorkSpend, WorkSpendViews, WorkModels, WorkModelsEdit"),
+    (1362, "Build 7: Settings, sign-in and error pages", "WorkSettings, WorkSettingsEdit, WorkSecurity, WorkSignIn"),
     (1363, "Build 8: Projects, roadmaps and lists", "WorkProjects, WorkProject, WorkProjectSettings, WorkRoadmap, WorkRoadmapItem, WorkRoadmapRun, WorkTimeline, WorkLists"),
     (1364, "Build 9: the Assistant", "WorkAssistant"),
-    (1365, "Build 10: the first run", "WorkFirstRun"),
+    (1365, "Build 10: the first run", "WorkFirstRun, WorkSetup"),
     (1366, "Build 11: remove the old layout", "deletes design/legacy"),
 ]
 NO_PAGE = [
@@ -662,7 +662,7 @@ README2 = {
 - **How work runs in api**: each automation of the project with its own chain, and how many steps its skill declares in its SKILL.md in acme/api (#1355), or that it declares none.
 - **Delivered, last 30 days** (#1308): merged, first pass, time to merge, cost per merged change, reverted.
 - **Views** (#1328, #1329): the board, a table the project shaped, and a view pi drew in a sealed frame. New view, or ask pi to propose one.
-- **Health** (#1316): each target, its last value, since when it is off, and the issue pi opened for it.
+- **Health** (#1316): each target, its last value, since when it is off, and the issue filed for it; the repair in shadow, which starts nothing.
 - **What api knows** (#1317): standing answers, the ones to re-confirm, and a note pi proposes with its source: Adopt, Edit then adopt, or Dismiss.
 - **Council** (#1242): its mode, toward its bar, what it may decide, decision notes.
 
@@ -682,7 +682,7 @@ README2 = {
 - **Tabs**: Runs, Outcomes (#1308), Zero touch, Kept pages (#1271). Sandboxes shows once one is kept.
 - **Every attempt**: a status mark (#1325), the run, its task by title, what started it, the machine, how long, the cost and a relative time. Filter to what needs you or what failed.
 - **Delivered, last 7 days** (#1308).
-- **Questions runs keep asking** (#1314): the question, how often, pi's drafted instruction, Try it on the kept runs, Adopt.
+- **Questions runs keep asking** (#1314): a group a person named, how often, a sentence drafted by a run for the automation's instructions, Try on kept runs, Add to instructions.
 
 **Panels.** `p-wrs-list`, `p-wrs-delivered`, `p-wrs-asks`.
 
@@ -753,7 +753,7 @@ README2 = {
 **How a person uses it.**
 - **Four numbers**: today, this week, merged this week, and cost per merged change (#1308).
 - **This week, by day**: spend as bars, with the merged count under each day.
-- **By project** (#1318): spend against allocation, merged, cost per merged change, what is left on the roadmap and its measured cost.
+- **By project** (#1318): spend against allocation, merged, cost per merged change, Now and Next on the roadmap, and item cost as median and p80, or not known.
 - **For your dashboards** (#1312): the JSON reads and the metrics file.
 
 **Panels.** `p-wsp-top`, `p-wsp-days`, `p-wsp-projects`, `p-wsp-export`.
@@ -787,10 +787,10 @@ README2 = {
 **How a person uses it.**
 - **Sections** on the left: General, Notifications, Integrations, Connections, Access, Secrets, Updates, Backup, Audit log.
 - **General** (#1325, #1293): the default view, relative times, live transcripts and update looks as switches, never variables.
-- **Notifications** (#1326): what reaches a phone, and a test.
+- **Notifications** (#1326): the hook script each host runs on a failure or when a person is needed, and its last results. pi-dispatch ships no transport.
 - **Integrations** (#1323, #1264): known tools added in one Confirm; OAuth tools through the host's broker.
 - **Connections** (#1265): the GitHub App made in the browser, GitLab through a token, Forgejo and Azure DevOps to connect, and folders with no forge, whose tasks pi-dispatch keeps itself.
-- **Backup** (#1322): the one thing that stays a command, and why.
+- **Backup** (#1322): Back up now and Restore as buttons that run the checked commands on the host; the preview says the services stop while it copies.
 
 **Panels.** `p-wse-general`, `p-wse-notify`, `p-wse-integrations`, `p-wse-connections`, `p-wse-backup`.
 

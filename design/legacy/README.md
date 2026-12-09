@@ -18,7 +18,7 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | ArtifactStates | WorkKeptPage | around a kept page |
 | AuditScreen | WorkSecurity | Audit log |
 | AutomationScreen | WorkAutomations | the whole page |
-| ConfigScreen | WorkSettings | General |
+| ConfigScreen | WorkSettingsEdit | the whole page |
 | ConnectionsScreen | WorkSettings | Connections |
 | ConsoleMap | WorkMap | where every page goes |
 | ConsoleNav | WorkShell | the sidebar |
@@ -39,14 +39,14 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | FleetPhone | none | the phone is not designed now (#1352) |
 | FleetScreen | WorkJobs | jobs, queues, schedules; machines on WorkFleet |
 | FleetViewer | WorkFleet | as a viewer |
-| ForkRun | WorkRunLive | run again |
+| ForkRun | WorkRunActions | Fork |
 | Glossary | WorkMap | Fewer words |
 | HostDetail | WorkHost | the whole page |
 | JourneyAnswer | WorkTask | answering a question |
 | JourneyFailure | WorkRunLive | could not start, and recovering |
 | JourneySetup | WorkFirstRun | three steps |
 | LoadedStates | WorkRun | What it loaded |
-| ModelPoolChecks | WorkModels | cooldowns |
+| ModelPoolChecks | WorkModelsEdit | Random pools |
 | ModelsScreen | WorkModels | the whole page |
 | OverviewAllClear | WorkHome | nothing needs you |
 | OverviewPhone | none | the phone is not designed now (#1352) |
@@ -75,7 +75,7 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | ResidentPageStates | WorkResident | its status line |
 | ResidentsCompact | WorkAutomations | always on |
 | ResidentsPhone | none | the phone is not designed now (#1352) |
-| ResidentsScreen | WorkAutomations | always on |
+| ResidentsScreen | WorkResidentEdit | the summary, Needs a look, Resume, every state |
 | ResidentsViewer | WorkAutomations | as a viewer |
 | RoadmapContract | WorkRoadmapRun | what it read, and the checks |
 | RoadmapElsewhere | WorkHome | Coming up |
@@ -86,7 +86,7 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | RoadmapSettings | WorkRoadmap | how it is kept |
 | RoadmapStates | WorkRoadmapRun | the roadmap in its other states |
 | RoadmapUpdate | WorkRoadmapRun | the whole page |
-| RunChatStates | WorkRunLive | Message pi |
+| RunChatStates | WorkRunActions | Message pi, Inbox, when not offered |
 | RunEnded | WorkRun | the outcome |
 | RunLive | WorkRunLive | the whole page |
 | RunLivePhone | none | the phone is not designed now (#1352) |
@@ -104,10 +104,10 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | SandboxesScreen | WorkSandboxes | the whole page |
 | SecretsScreen | WorkSecurity | Secrets |
 | SetupChat | WorkFirstRun | Ask pi beside the steps |
-| SetupLogin | WorkFirstRun | step 1 |
+| SetupLogin | WorkSetup | Sign in to a model |
 | SetupQuestions | WorkFirstRun | step 2 |
 | SetupReady | WorkFirstRun | step 3 |
-| SetupScreen | WorkFirstRun | the whole page |
+| SetupScreen | WorkSetup | the whole page |
 | Shell | WorkShell | the whole card |
 | SignIn | WorkSignIn | the whole page |
 | SpendBreakdown | WorkSpendViews | Breakdown |

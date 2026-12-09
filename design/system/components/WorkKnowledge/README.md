@@ -5,7 +5,7 @@ Project > Knowledge: standing answers with their sources, the ones to re-confirm
 **How a person uses it.**
 - **Standing answers**: question, answer, source, how often used; a mark when its source changed.
 - **Proposed by pi**: a note from an attempt with its source; Adopt, Edit then adopt, Dismiss.
-- **To re-confirm**: answers whose source changed or that nobody used in 60 days.
+- **To re-confirm**: answers whose source changed or whose review date passed (`reviewAfterDays`); Re-confirm or Edit. A stale answer is held back from drafts and the council.
 
 **Panels.** `p-wk-answers`, `p-wk-proposed`, `p-wk-reconfirm`.
 

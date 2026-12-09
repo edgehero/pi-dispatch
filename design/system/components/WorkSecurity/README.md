@@ -5,7 +5,7 @@ Settings > Secrets, Access, Updates and Audit log: names and states never values
 **How a person uses it.**
 - **Secrets**: problems first, then each bundle or profile by name, who uses it, when it was last read.
 - **Access**: each person and their role; Invite.
-- **Updates**: pi on each machine; Adopt after a preview. Jobs never update anything.
+- **Updates**: pinned against newest, with the bump pull request when checks fail; an extension's canary and Adopt; Update pi on a host as a button. Each after a preview. Jobs never update anything.
 - **Audit log**: whether the chain holds, then the latest writes and refusals; Export.
 
 **Panels.** `p-wse-secrets`, `p-wse-access`, `p-wse-updates`, `p-wse-audit`.

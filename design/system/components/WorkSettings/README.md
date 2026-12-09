@@ -5,10 +5,10 @@ System > Settings: every setting as a control, with notifications, integrations,
 **How a person uses it.**
 - **Sections** on the left: General, Notifications, Integrations, Connections, Access, Secrets, Updates, Backup, Audit log.
 - **General** (#1325, #1293): the default view, relative times, live transcripts and update looks as switches, never variables.
-- **Notifications** (#1326): what reaches a phone, and a test.
+- **Notifications** (#1326): the hook script each host runs on a failure or when a person is needed, and its last results. pi-dispatch ships no transport.
 - **Integrations** (#1323, #1264): known tools added in one Confirm; OAuth tools through the host's broker.
 - **Connections** (#1265): the GitHub App made in the browser, GitLab through a token, Forgejo and Azure DevOps to connect, and folders with no forge, whose tasks pi-dispatch keeps itself.
-- **Backup** (#1322): the one thing that stays a command, and why.
+- **Backup** (#1322): Back up now and Restore as buttons that run the checked commands on the host; the preview says the services stop while it copies.
 
 **Panels.** `p-wse-general`, `p-wse-notify`, `p-wse-integrations`, `p-wse-connections`, `p-wse-backup`.
 
