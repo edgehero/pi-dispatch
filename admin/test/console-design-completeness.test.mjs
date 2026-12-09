@@ -50,6 +50,16 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkAutomations: "Proposed by #1352: automations in sentences; its ledger arrives when it is built.",
   WorkSystem: "Proposed by #1352: the machinery under System; its ledger arrives when it is built.",
   WorkFirstRun: "Proposed by #1352: Home before the first task; its ledger arrives when it is built.",
+  WorkIssues: "Proposed by #1352: every open issue and the card that shows it; its ledger arrives when it is built.",
+  WorkProjects: "Proposed by #1352: Projects as cards; its ledger arrives when it is built.",
+  WorkProject: "Proposed by #1352: a project's Overview; its ledger arrives when it is built.",
+  WorkAutomation: "Proposed by #1352: one automation's page; its ledger arrives when it is built.",
+  WorkRuns: "Proposed by #1352: Runs in the new shell; its ledger arrives when it is built.",
+  WorkRun: "Proposed by #1352: one attempt's page; its ledger arrives when it is built.",
+  WorkFleet: "Proposed by #1352: Fleet in the new shell; its ledger arrives when it is built.",
+  WorkSpend: "Proposed by #1352: Spend in the new shell; its ledger arrives when it is built.",
+  WorkModels: "Proposed by #1352: Models in the new shell; its ledger arrives when it is built.",
+  WorkSettings: "Proposed by #1352: Settings in the new shell; its ledger arrives when it is built.",
   // #1193 built the way in as one Setting up panel on Setup (p-setup-way, in SetupScreen's ledger) that walks these
   // four phases, the questions on each starter's page and in the fleet chat; these separate pages stay proposed.
   SetupLogin: "Proposed by #1193: setup's model login as its own page; built instead as the first phase of Setup's Setting up panel.",

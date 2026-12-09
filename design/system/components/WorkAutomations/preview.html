@@ -1,4 +1,4 @@
-<!-- @dsCard group="Work first" height=1350 width=1440 subtitle="Automations as sentences, grouped by what starts them, with templates" -->
+<!-- @dsCard group="Work first" height=1530 width=1440 subtitle="Automations as sentences, grouped by what starts them, with templates" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -42,6 +42,19 @@
 .wf-pi--sm, .wf-av--sm { width: 22px; height: 22px; font-size: 9.5px; }
 .wf-pi--lg { width: 36px; height: 36px; font-size: 13px; }
 .wf-tabbar { display: none; }
+.wf-viewsw { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px 0 10px; color: var(--ink-faint); font-size: 12px; font-weight: 650; }
+.wf-viewsw .seg button { height: 26px; padding: 0 10px; font-size: 12px; }
+.mk { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; font-size: 11.5px; font-weight: 900; line-height: 1; }
+.mk--ask, .mk--decide { background: var(--parked); color: var(--on-parked); }
+.mk--fix { color: var(--failed); }
+.mk--fix .ic, .mk--ready .ic { width: 16px; height: 16px; }
+.mk--ready { color: var(--ok); }
+.wf-help { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--surface-2); color: var(--ink-muted); font-size: 12px; font-weight: 800; cursor: help; }
+.tk__parts { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.tk__parts li { display: flex; gap: 8px; align-items: baseline; padding: 5px 8px; border-radius: 8px; background: var(--surface-2); font-size: 12.5px; }
+.wf-applied { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 14px; border-radius: 14px; background: var(--running-tint); color: var(--ink); font-size: 13.5px; line-height: 19px; }
+.wf-applied > span { flex: 1 1 220px; }
+.wf-applied .ic { color: var(--running-ink); }
 
 .wf-main { display: grid; gap: 18px; align-content: start; min-width: 0; padding: 18px 28px 40px; }
 .wf-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
@@ -192,8 +205,8 @@
 .wf-row__a { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .wf-row__n { display: grid; justify-items: end; gap: 2px; color: var(--ink-muted); font-size: 12.5px; font-weight: 650; white-space: nowrap; }
 .wf-act { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.wf-act li { display: grid; grid-template-columns: 42px 18px minmax(0, 1fr); gap: 6px; align-items: start; font-size: 13px; line-height: 18px; }
-.wf-act__t { color: var(--ink-faint); font: 600 12px/18px var(--font-mono); }
+.wf-act li { display: grid; grid-template-columns: 58px 18px minmax(0, 1fr); gap: 6px; align-items: start; font-size: 13px; line-height: 18px; }
+.wf-act__t { color: var(--ink-faint); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .wf-act .ic { margin-top: 1px; color: var(--ink-faint); }
 .live--sm { height: 26px; padding: 0 10px; font-size: 12px; background: var(--ok-tint); }
 .wf-next { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
@@ -239,7 +252,8 @@
 .wf-main:has(.wf-scrim) { grid-template-rows: auto auto; }
 .wf-scrim { grid-area: 2 / 1; z-index: 1; display: grid; justify-items: center; align-items: start; padding-top: 24px; }
 .wf-dlg { display: grid; gap: 18px; width: min(920px, 100%); box-sizing: border-box; padding: 24px; border-radius: 22px; background: var(--surface); box-shadow: 0 24px 60px rgba(0,0,0,.18), 0 0 0 1px var(--line); }
-.wf-dlg__h { display: flex; align-items: center; justify-content: space-between; }
+.wf-dlg__h { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.wf-dlg__h .wf-x { margin-left: auto; }
 .wf-dlg__h h2 { font-size: 22px; font-weight: 800; }
 .wf-dlg__cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 18px; }
 .wf-dlg__in, .wf-dlg__draft { display: grid; gap: 12px; align-content: start; min-width: 0; }
@@ -412,11 +426,12 @@
 <nav class="wf-side" aria-label="Console">
   <a class="wf-brand" href="#"><span class="brandpill__m">pi</span>pi-dispatch</a>
   <a class="btn btn--primary wf-new" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"/></svg>New task<kbd>N</kbd></a>
-  <div class="wf-nav"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-issue"/></svg><span>Tasks</span><span class="wf-badge" aria-label="4 need you">4</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg><span>Projects</span></a><div class="wf-projs"><a href="#"><span class="wf-pdot wf-pdot--a" aria-hidden="true"></span>api<small>4</small></a><a href="#"><span class="wf-pdot wf-pdot--w" aria-hidden="true"></span>web<small>6</small></a><a href="#"><span class="wf-pdot wf-pdot--b" aria-hidden="true"></span>billing<small>2</small></a><a href="#"><span class="wf-pdot wf-pdot--d" aria-hidden="true"></span>docs<small>2</small></a></div><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg><span>Automations</span></a></div>
+  <div class="wf-nav"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-issue"/></svg><span>Tasks</span><span class="wf-badge" aria-label="4 need you">4</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg><span>Projects</span></a><div class="wf-projs"><a href="#"><span class="wf-pdot wf-pdot--a" aria-hidden="true"></span>api<small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--w" aria-hidden="true"></span>web<small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--b" aria-hidden="true"></span>billing<small>2</small></a><a href="#"><span class="wf-pdot wf-pdot--d" aria-hidden="true"></span>docs<small>1</small></a><a href="#"><span class="wf-pdot wf-pdot--o" aria-hidden="true"></span>ops<small>1</small></a></div><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg><span>Automations</span></a></div>
   <div class="wf-navh"><span>System</span><a class="wf-health tone-attention" href="#"><span class="dot"></span>1 problem</a></div>
   <div class="wf-nav wf-nav--sys"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-runs"/></svg><span>Runs</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg><span>Fleet</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-spend"/></svg><span>Spend</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-config"/></svg><span>Settings</span></a></div>
   <div class="wf-foot">
     <a class="wf-ask" href="#"><svg class="ic" aria-hidden="true"><use href="#i-comment"/></svg><span>Ask pi</span><kbd>⌘K</kbd></a>
+    <div class="wf-viewsw"><span>View</span><div class="seg" role="group" aria-label="View"><button aria-pressed="true">Simple</button><button aria-pressed="false">Full</button></div></div>
     <span class="wf-me"><span class="wf-av" aria-label="op">op</span><span><b>ops</b><small>Operator</small></span></span>
   </div>
 </nav>
@@ -431,7 +446,7 @@
   <div><h1>Automations</h1><p class="wf-sub">What makes pi start on its own, each in one sentence</p></div>
   <div class="wf-head__end"><a class="btn btn--primary" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"/></svg>New automation</a></div>
 </div><div class="wf-cols"><div class="wf-stack"><section class="wf-card" id="p-wau-list" data-panel>
-  <div class="wf-card__h"><h2>Your automations</h2><span class="wf-card__sub">9 · each says when pi starts, and what it does</span><span class="wf-card__end"><div class="seg" role="group" aria-label="Project"><button aria-pressed="true">All</button><button aria-pressed="false">api</button><button aria-pressed="false">web</button><button aria-pressed="false">billing</button><button aria-pressed="false">ops</button></div></span></div>
+  <div class="wf-card__h"><h2>Your automations</h2><span class="wf-card__sub">11 · each says when pi starts, and what it does</span><span class="wf-card__end"><div class="seg" role="group" aria-label="Project"><button aria-pressed="true">All</button><button aria-pressed="false">api</button><button aria-pressed="false">web</button><button aria-pressed="false">billing</button><button aria-pressed="false">ops</button></div></span></div>
   <div class="wf-autog"><h3 class="wf-h3">When something happens on the forge</h3><ul class="wf-autos"><li class="wf-auto">
   <span class="wf-auto__i"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-bolt"/></svg></span>
   <div class="wf-auto__m"><div class="tk__top"><b>Fix frontend issues</b><span class="wf-ptag wf-ptag--w">web</span></div><p>When an issue in <b>web</b> gets the label <code class='wf-mono'>pi:frontend</code>, pi fixes it and opens a pull request.</p></div>
@@ -442,6 +457,16 @@
   <div class="wf-auto__m"><div class="tk__top"><b>Triage new api issues</b><span class="wf-ptag wf-ptag--a">api</span></div><p>When an issue in <b>api</b> gets the label <code class='wf-mono'>pi:triage</code>, pi sorts it, and asks when it is unsure.</p></div>
   <span class="wf-auto__s">11 this week · $1.20</span>
   <span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="Triage new api issues on"></span>
+</li><li class="wf-auto">
+  <span class="wf-auto__i"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-bolt"/></svg></span>
+  <div class="wf-auto__m"><div class="tk__top"><b>Fix api issues</b><span class="wf-ptag wf-ptag--a">api</span></div><p>When an issue in <b>api</b> gets the label <code class='wf-mono'>pi:fix</code>, pi fixes it and opens a pull request.</p></div>
+  <span class="wf-auto__s">9 tasks this week · $6.30</span>
+  <span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="Fix api issues on"></span>
+</li><li class="wf-auto">
+  <span class="wf-auto__i"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-bolt"/></svg></span>
+  <div class="wf-auto__m"><div class="tk__top"><b>Fix billing issues</b><span class="wf-ptag wf-ptag--b">billing</span></div><p>When an issue in <b>billing</b> gets the label <code class='wf-mono'>pi:fix</code>, pi fixes it and opens a pull request.</p></div>
+  <span class="wf-auto__s">4 tasks this week · $5.80</span>
+  <span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="Fix billing issues on"></span>
 </li><li class="wf-auto">
   <span class="wf-auto__i"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-comment"/></svg></span>
   <div class="wf-auto__m"><div class="tk__top"><b>Answer @pi in comments</b><span class="wf-ptag wf-ptag--w">web</span></div><p>When someone writes <b>@pi</b> in a comment, pi does what it asks, in the same session.</p></div>
@@ -464,7 +489,7 @@
   <span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="Weekly report on"></span>
 </li></ul></div><div class="wf-autog"><h3 class="wf-h3">Always on</h3><ul class="wf-autos"><li class="wf-auto">
   <span class="wf-auto__i"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-beat"/></svg></span>
-  <div class="wf-auto__m"><div class="tk__top"><b>triage</b><span class="wf-ptag wf-ptag--a">api</span></div><p><b>Always on:</b> sorts new api issues into the labels they need next.</p></div>
+  <div class="wf-auto__m"><div class="tk__top"><b>triage</b><span class="wf-ptag wf-ptag--a">api</span></div><p><b>Always on:</b> sorts new api issues into the labels they need next. <a class='link' href='#'>Message it</a></p></div>
   <span class="wf-auto__s">running 47m · $0.41 today</span>
   <span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="triage on"></span>
 </li></ul></div><div class="wf-autog"><h3 class="wf-h3">Learning: they record, start nothing</h3><ul class="wf-autos"><li class="wf-auto">
@@ -485,7 +510,7 @@
   <p class="as-foot">Stop them all at once with Pause everything, in System.</p>
 </section><section class="wf-card" id="p-wau-templates" data-panel>
   <div class="wf-card__h"><h2>Start from a template</h2><span class="wf-card__sub">the starters, applied with your own models</span></div>
-  <div class="wf-tpls"><a class="wf-tpl" href="#"><span class="wf-tpl__i"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg></span><b>Fix issues with a label</b><small>Label an issue, pi fixes it and opens a pull request.</small><span class="wf-tpl__c">$1 to $3 a task</span></a><a class="wf-tpl" href="#"><span class="wf-tpl__i"><svg class="ic" aria-hidden="true"><use href="#i-pr"/></svg></span><b>Review every pull request</b><small>pi reads each change and leaves a review.</small><span class="wf-tpl__c">under $1 a review</span></a><a class="wf-tpl" href="#"><span class="wf-tpl__i"><svg class="ic" aria-hidden="true"><use href="#i-issue"/></svg></span><b>Triage new issues</b><small>pi sorts new issues and asks when it is unsure.</small><span class="wf-tpl__c">under $1 an issue</span></a><a class="wf-tpl" href="#"><span class="wf-tpl__i"><svg class="ic" aria-hidden="true"><use href="#i-rerun"/></svg></span><b>Keep dependencies fresh</b><small>Each week, one pull request with the updates.</small><span class="wf-tpl__c">about $3 a week</span></a><a class="wf-tpl" href="#"><span class="wf-tpl__i"><svg class="ic" aria-hidden="true"><use href="#i-edit"/></svg></span><b>Keep the docs true</b><small>After each merge, pi checks the docs and opens a fix.</small><span class="wf-tpl__c">$1 to $3 a merge</span></a><a class="wf-tpl" href="#"><span class="wf-tpl__i"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg></span><b>A weekly report</b><small>Each Monday, what merged, what waits, what it cost.</small><span class="wf-tpl__c">under $1 a week</span></a></div>
+  <div class="wf-applied"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-layers"/></svg><span><b>Development, light</b> is applied. This release changes its fix flow.</span><a class="btn btn--sm" href="#">See the change</a><a class="btn btn--sm btn--primary" href="#">Upgrade</a></div><div class="wf-tpls"><a class="wf-tpl" href="#"><span class="wf-tpl__i"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg></span><b>Fix issues with a label</b><small>Label an issue, pi fixes it and opens a pull request.</small><span class="wf-tpl__c">$1 to $3 a task</span></a><a class="wf-tpl" href="#"><span class="wf-tpl__i"><svg class="ic" aria-hidden="true"><use href="#i-pr"/></svg></span><b>Review every pull request</b><small>pi reads each change and leaves a review.</small><span class="wf-tpl__c">under $1 a review</span></a><a class="wf-tpl" href="#"><span class="wf-tpl__i"><svg class="ic" aria-hidden="true"><use href="#i-issue"/></svg></span><b>Triage new issues</b><small>pi sorts new issues and asks when it is unsure.</small><span class="wf-tpl__c">under $1 an issue</span></a><a class="wf-tpl" href="#"><span class="wf-tpl__i"><svg class="ic" aria-hidden="true"><use href="#i-rerun"/></svg></span><b>Keep dependencies fresh</b><small>Each week, one pull request with the updates.</small><span class="wf-tpl__c">about $3 a week</span></a><a class="wf-tpl" href="#"><span class="wf-tpl__i"><svg class="ic" aria-hidden="true"><use href="#i-edit"/></svg></span><b>Keep the docs true</b><small>After each merge, pi checks the docs and opens a fix.</small><span class="wf-tpl__c">$1 to $3 a merge</span></a><a class="wf-tpl" href="#"><span class="wf-tpl__i"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg></span><b>A weekly report</b><small>Each Monday, what merged, what waits, what it cost.</small><span class="wf-tpl__c">under $1 a week</span></a></div>
 </section></div></div>
 </main>
 

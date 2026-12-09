@@ -42,6 +42,19 @@
 .wf-pi--sm, .wf-av--sm { width: 22px; height: 22px; font-size: 9.5px; }
 .wf-pi--lg { width: 36px; height: 36px; font-size: 13px; }
 .wf-tabbar { display: none; }
+.wf-viewsw { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px 0 10px; color: var(--ink-faint); font-size: 12px; font-weight: 650; }
+.wf-viewsw .seg button { height: 26px; padding: 0 10px; font-size: 12px; }
+.mk { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; font-size: 11.5px; font-weight: 900; line-height: 1; }
+.mk--ask, .mk--decide { background: var(--parked); color: var(--on-parked); }
+.mk--fix { color: var(--failed); }
+.mk--fix .ic, .mk--ready .ic { width: 16px; height: 16px; }
+.mk--ready { color: var(--ok); }
+.wf-help { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--surface-2); color: var(--ink-muted); font-size: 12px; font-weight: 800; cursor: help; }
+.tk__parts { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.tk__parts li { display: flex; gap: 8px; align-items: baseline; padding: 5px 8px; border-radius: 8px; background: var(--surface-2); font-size: 12.5px; }
+.wf-applied { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 14px; border-radius: 14px; background: var(--running-tint); color: var(--ink); font-size: 13.5px; line-height: 19px; }
+.wf-applied > span { flex: 1 1 220px; }
+.wf-applied .ic { color: var(--running-ink); }
 
 .wf-main { display: grid; gap: 18px; align-content: start; min-width: 0; padding: 18px 28px 40px; }
 .wf-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
@@ -192,8 +205,8 @@
 .wf-row__a { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .wf-row__n { display: grid; justify-items: end; gap: 2px; color: var(--ink-muted); font-size: 12.5px; font-weight: 650; white-space: nowrap; }
 .wf-act { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.wf-act li { display: grid; grid-template-columns: 42px 18px minmax(0, 1fr); gap: 6px; align-items: start; font-size: 13px; line-height: 18px; }
-.wf-act__t { color: var(--ink-faint); font: 600 12px/18px var(--font-mono); }
+.wf-act li { display: grid; grid-template-columns: 58px 18px minmax(0, 1fr); gap: 6px; align-items: start; font-size: 13px; line-height: 18px; }
+.wf-act__t { color: var(--ink-faint); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .wf-act .ic { margin-top: 1px; color: var(--ink-faint); }
 .live--sm { height: 26px; padding: 0 10px; font-size: 12px; background: var(--ok-tint); }
 .wf-next { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
@@ -239,7 +252,8 @@
 .wf-main:has(.wf-scrim) { grid-template-rows: auto auto; }
 .wf-scrim { grid-area: 2 / 1; z-index: 1; display: grid; justify-items: center; align-items: start; padding-top: 24px; }
 .wf-dlg { display: grid; gap: 18px; width: min(920px, 100%); box-sizing: border-box; padding: 24px; border-radius: 22px; background: var(--surface); box-shadow: 0 24px 60px rgba(0,0,0,.18), 0 0 0 1px var(--line); }
-.wf-dlg__h { display: flex; align-items: center; justify-content: space-between; }
+.wf-dlg__h { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.wf-dlg__h .wf-x { margin-left: auto; }
 .wf-dlg__h h2 { font-size: 22px; font-weight: 800; }
 .wf-dlg__cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 18px; }
 .wf-dlg__in, .wf-dlg__draft { display: grid; gap: 12px; align-content: start; min-width: 0; }
@@ -412,11 +426,12 @@
 <nav class="wf-side" aria-label="Console">
   <a class="wf-brand" href="#"><span class="brandpill__m">pi</span>pi-dispatch</a>
   <a class="btn btn--primary wf-new" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"/></svg>New task<kbd>N</kbd></a>
-  <div class="wf-nav"><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-issue"/></svg><span>Tasks</span><span class="wf-badge" aria-label="4 need you">4</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg><span>Projects</span></a><div class="wf-projs"><a href="#"><span class="wf-pdot wf-pdot--a" aria-hidden="true"></span>api<small>4</small></a><a href="#"><span class="wf-pdot wf-pdot--w" aria-hidden="true"></span>web<small>6</small></a><a href="#"><span class="wf-pdot wf-pdot--b" aria-hidden="true"></span>billing<small>2</small></a><a href="#"><span class="wf-pdot wf-pdot--d" aria-hidden="true"></span>docs<small>2</small></a></div><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg><span>Automations</span></a></div>
+  <div class="wf-nav"><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-issue"/></svg><span>Tasks</span><span class="wf-badge" aria-label="4 need you">4</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg><span>Projects</span></a><div class="wf-projs"><a href="#"><span class="wf-pdot wf-pdot--a" aria-hidden="true"></span>api<small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--w" aria-hidden="true"></span>web<small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--b" aria-hidden="true"></span>billing<small>2</small></a><a href="#"><span class="wf-pdot wf-pdot--d" aria-hidden="true"></span>docs<small>1</small></a><a href="#"><span class="wf-pdot wf-pdot--o" aria-hidden="true"></span>ops<small>1</small></a></div><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg><span>Automations</span></a></div>
   <div class="wf-navh"><span>System</span><a class="wf-health tone-attention" href="#"><span class="dot"></span>1 problem</a></div>
   <div class="wf-nav wf-nav--sys"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-runs"/></svg><span>Runs</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg><span>Fleet</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-spend"/></svg><span>Spend</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-config"/></svg><span>Settings</span></a></div>
   <div class="wf-foot">
     <a class="wf-ask" href="#"><svg class="ic" aria-hidden="true"><use href="#i-comment"/></svg><span>Ask pi</span><kbd>⌘K</kbd></a>
+    <div class="wf-viewsw"><span>View</span><div class="seg" role="group" aria-label="View"><button aria-pressed="true">Simple</button><button aria-pressed="false">Full</button></div></div>
     <span class="wf-me"><span class="wf-av" aria-label="op">op</span><span><b>ops</b><small>Operator</small></span></span>
   </div>
 </nav>
@@ -440,27 +455,27 @@
   </div>
   <div class="wf-chips" aria-label="Start from"><a class="wf-chip" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-failed"/></svg>Fix a bug</a><a class="wf-chip" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg>Add tests</a><a class="wf-chip" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg>Update dependencies</a><a class="wf-chip" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pr"/></svg>Review a pull request</a><a class="wf-chip" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-edit"/></svg>Write docs</a></div>
 </section><div class="wf-tiles" id="p-wh-counts" data-panel><a class="wf-tile tone-parked" href="#"><span class="wf-tile__l">Needs you</span><b>4</b><small>the first blocks the launch path</small></a><a class="wf-tile tone-running" href="#"><span class="wf-tile__l">Working</span><b>3</b><small>one fixes its own checks</small></a><a class="wf-tile tone-attention" href="#"><span class="wf-tile__l">In review</span><b>3</b><small>1 ready to merge</small></a><a class="wf-tile tone-ok" href="#"><span class="wf-tile__l">Done today</span><b>6</b><small>$2.10 spent on them</small></a></div><section class="wf-card" id="p-wh-you" data-panel>
-  <div class="wf-card__h"><h2>Needs you</h2><span class="wf-card__sub">4, the most urgent first</span><span class="wf-card__end"><a class="link" href="#">On the board</a></span></div>
+  <div class="wf-card__h"><h2>Needs you</h2><button class="wf-help" type="button" aria-label="What Needs you means" title="What Needs you means">?</button><span class="wf-card__sub">4, the most urgent first</span><span class="wf-card__end"><a class="link" href="#">On the board</a></span></div>
   <ul class="wf-rows"><li class="wf-row wf-row--you">
-  <div class="wf-row__m"><div class="tk__top"><span class="wf-ptag wf-ptag--a">api</span><span class="tk__ref">api#131</span><span class="tk__prio tk__prio--blocking">blocking</span></div>
+  <div class="wf-row__m"><div class="tk__top"><span class="mk mk--ask" role="img" aria-label="Asks you" title="Asks you">?</span><span class="wf-ptag wf-ptag--a">api</span><span class="tk__ref">api#131</span><span class="tk__prio tk__prio--blocking">blocking</span></div>
     <b class="wf-row__t">Export limit: per API key or per account?</b>
     <p class="tk__ask"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg><span>Per API key, or per account? The issue mentions both.</span></p>
     <p class="wf-row__why"><span class="wf-row__sug">pi suggests <b>Per API key</b> (likely)</span><span>blocks api#140 and the launch path</span></p></div>
   <div class="wf-row__a"><a class="btn btn--sm btn--answer" href="#">Per API key</a><a class="btn btn--sm" href="#">Per account</a></div>
 </li><li class="wf-row wf-row--you">
-  <div class="wf-row__m"><div class="tk__top"><span class="wf-ptag wf-ptag--w">web</span><span class="tk__ref">web#415</span><span class="tk__prio tk__prio--high">high</span></div>
+  <div class="wf-row__m"><div class="tk__top"><span class="mk mk--decide" role="img" aria-label="Yours to decide" title="Yours to decide">!</span><span class="wf-ptag wf-ptag--w">web</span><span class="tk__ref">web#415</span><span class="tk__prio tk__prio--high">high</span></div>
     <b class="wf-row__t">Finish the browser tests</b>
     <p class="tk__ask"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg><span>Raise this task's limit from $5.00 to $8.00 to finish 14 flaky tests?</span></p>
     <p class="wf-row__why"><span class="wf-row__sug">pi suggests <b>Approve</b> (sure)</span><span>blocks web#433</span></p></div>
   <div class="wf-row__a"><a class="btn btn--sm btn--answer" href="#">Approve $8.00</a><a class="btn btn--sm" href="#">Decline</a></div>
 </li><li class="wf-row wf-row--you">
-  <div class="wf-row__m"><div class="tk__top"><span class="wf-ptag wf-ptag--d">docs</span><span class="tk__ref">docs#88</span></div>
+  <div class="wf-row__m"><div class="tk__top"><span class="mk mk--ask" role="img" aria-label="Asks you" title="Asks you">?</span><span class="wf-ptag wf-ptag--d">docs</span><span class="tk__ref">docs#88</span></div>
     <b class="wf-row__t">Move the changelog</b>
     <p class="tk__ask"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg><span>Which site should host the changelog, docs or the main site?</span></p>
     <p class="wf-row__why"><span>pi could not tell from the issue</span></p></div>
   <div class="wf-row__a"><a class="btn btn--sm btn--answer" href="#">Answer</a></div>
 </li><li class="wf-row wf-row--you">
-  <div class="wf-row__m"><div class="tk__top"><span class="wf-ptag wf-ptag--b">billing</span><span class="tk__ref">billing#260</span></div>
+  <div class="wf-row__m"><div class="tk__top"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span><span class="wf-ptag wf-ptag--b">billing</span><span class="tk__ref">billing#260</span></div>
     <b class="wf-row__t">Round refunds to the cent</b>
     <p class="tk__ask"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-refused"/></svg><span>Could not start: build3's network proxy is down.</span></p>
     <p class="wf-row__why"><span>a setup problem, not the task</span></p></div>
@@ -489,7 +504,7 @@
 </li></ul>
 </section></div><div class="wf-stack"><section class="wf-card" id="p-wh-activity" data-panel>
   <div class="wf-card__h"><h2>What pi did</h2><span class="wf-card__sub">today, newest first</span><span class="wf-card__end"><span class="live live--sm" role="status"><span class="dot"></span>Live</span></span></div>
-  <ol class="wf-act"><li><span class="wf-act__t">15:31</span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pr"/></svg><span>pi opened <b>PR #529</b> for web#521, Empty state when an export is empty</span></li><li><span class="wf-act__t">15:24</span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><span>sam approved <b>PR #523</b>: web#516 is ready to merge</span></li><li><span class="wf-act__t">15:20</span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg><span>pi asked about <b>docs#88</b>: it could not tell which site</span></li><li><span class="wf-act__t">15:13</span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg><span>pi asked about <b>api#131</b>; the council split, so it came to you</span></li><li><span class="wf-act__t">15:09</span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-failed"/></svg><span>2 checks failed on <b>PR #167</b>; pi is fixing them, try 1 of 3</span></li><li><span class="wf-act__t">14:58</span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-running"/></svg><span>pi started <b>web#520</b> from the label sam added</span></li><li><span class="wf-act__t">14:52</span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-refused"/></svg><span><b>billing#260</b> could not start: build3&#39;s network proxy is down</span></li></ol><a class="link" href="#">All activity</a>
+  <ol class="wf-act"><li><span class="wf-act__t">8m ago</span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pr"/></svg><span>pi opened <b>PR #529</b> for web#521, Empty state when an export is empty</span></li><li><span class="wf-act__t">15m ago</span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><span>sam approved <b>PR #523</b>: web#516 is ready to merge</span></li><li><span class="wf-act__t">19m ago</span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg><span>pi asked about <b>docs#88</b>: it could not tell which site</span></li><li><span class="wf-act__t">26m ago</span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg><span>pi asked about <b>api#131</b>; the council split, so it came to you</span></li><li><span class="wf-act__t">30m ago</span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-failed"/></svg><span>2 checks failed on <b>PR #167</b>; pi is fixing them, try 1 of 3</span></li><li><span class="wf-act__t">41m ago</span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-running"/></svg><span>pi started <b>web#520</b> from the label sam added</span></li><li><span class="wf-act__t">47m ago</span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-refused"/></svg><span><b>billing#260</b> could not start: build3&#39;s network proxy is down</span></li></ol><a class="link" href="#">All activity</a>
 </section><section class="wf-card" id="p-wh-next" data-panel>
   <div class="wf-card__h"><h2>Coming up</h2><span class="wf-card__sub">from your roadmaps</span><span class="wf-card__end"><a class="link" href="#">Timeline</a></span></div>
   <ul class="wf-next"><li><span class="wf-ptag wf-ptag--a">api</span><span><b>Retry exports on HTTP 429</b><small>api#163 · in line: waits for a free machine</small></span></li><li><span class="wf-ptag wf-ptag--a">api</span><span><b>Cursor pagination for /exports</b><small>api#147 · next on api&#39;s roadmap</small></span></li><li><span class="wf-ptag wf-ptag--w">web</span><span><b>Empty states for exports</b><small>web#441 · next on web&#39;s roadmap</small></span></li></ul>

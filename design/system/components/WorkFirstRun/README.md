@@ -3,7 +3,7 @@ Home before the first task: three steps to a first finished task, how a task mov
 **Proposed (#1352).** Not built. It builds on #1309 (work records and lanes), #1294 (a new issue from a board) and #1292 (the fleet chat across the console).
 
 **How a person uses it.**
-- **Three steps**: connect a repository (done), choose what pi may do on its own (one starter), give pi its first task.
+- **Three steps**: connect a repository (done, with the GitHub App made in the browser, #1265), choose what pi may do on its own (one starter), give pi its first task. These steps replace the four setup pages (#1267).
 - **How a task moves**: the six lanes, one line each.
 - **Rather talk it through?** The assistant suggests what pi should do from how the person works.
 

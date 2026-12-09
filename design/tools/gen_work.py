@@ -33,7 +33,24 @@ def readme(name, text_):
 # ---------------------------------------------------------------- the shell: a sidebar, as project tools have
 WORK_NAV = [("home", "Home"), ("issue", "Tasks"), ("folder", "Projects"), ("bolt", "Automations")]
 SYSTEM_NAV = [("runs", "Runs"), ("fleet", "Fleet"), ("spend", "Spend"), ("config", "Settings")]
-SIDEBAR_PROJECTS = [("api", "a", 4), ("web", "w", 6), ("billing", "b", 2), ("docs", "d", 2)]
+SIDEBAR_PROJECTS = [("api", "a", 5), ("web", "w", 5), ("billing", "b", 2), ("docs", "d", 1), ("ops", "o", 1)]
+
+
+MARKS = {  # #1325's status slot: one mark, its shape alone says the state; the word is its name and tooltip
+    "ask": ("?", "Asks you"), "decide": ("!", "Yours to decide"), "fix": (None, "Needs a fix"), "ready": (None, "Ready"),
+}
+
+
+def mark(kind=None):
+    if not kind:
+        return '<span class="mk" aria-hidden="true"></span>'
+    glyph, word = MARKS[kind]
+    inner = glyph if glyph else ic({"fix": "attention", "ready": "done"}[kind], "ic ic--sm")
+    return f'<span class="mk mk--{kind}" role="img" aria-label="{word}" title="{word}">{inner}</span>'
+
+
+def helpbtn(what):
+    return f'<button class="wf-help" type="button" aria-label="What {what} means" title="What {what} means">?</button>'
 
 
 def pi_avatar(size=""):
@@ -68,6 +85,7 @@ def sidebar(active, needs=4, health=HEALTH, first_run=False):
   <div class="wf-nav wf-nav--sys">{system}</div>
   <div class="wf-foot">
     <a class="wf-ask" href="#">{ic("comment")}<span>Ask pi</span><kbd>⌘K</kbd></a>
+    <div class="wf-viewsw"><span>View</span><div class="seg" role="group" aria-label="View"><button aria-pressed="true">Simple</button><button aria-pressed="false">Full</button></div></div>
     <span class="wf-me">{person("op")}<span><b>ops</b><small>Operator</small></span></span>
   </div>
 </nav>"""
@@ -104,7 +122,7 @@ def head(title, sub="", end=""):
 def views(names, cur, label="Views"):
     icons = {"Board": "layers", "List": "runs", "Timeline": "clock", "Roadmap": "flag", "Overview": "home", "Settings": "config"}
     return f'<nav class="wf-views" aria-label="{label}">' + "".join(
-        f'<a href="#"{" aria-current=" + chr(34) + "page" + chr(34) if n == cur else ""}>{ic(icons.get(n, "layers"), "ic ic--sm")}{n}</a>'
+        f'<a href="#"{" aria-current=" + chr(34) + "page" + chr(34) if n == cur else ""}>{ic(icons[n], "ic ic--sm") if n in icons else ""}{n}</a>'
         for n in names) + "</nav>"
 
 
@@ -122,10 +140,10 @@ def wshell(active, crumbs, inner, aside="", needs=4, health=HEALTH, first_run=Fa
 </div>"""
 
 
-def wcard(title, body, end="", sub="", id_="", cls=""):
+def wcard(title, body, end="", sub="", id_="", cls="", help_=""):
     i = f' id="{id_}" data-panel' if id_ else ""
     return f"""<section class="wf-card{(' ' + cls) if cls else ''}"{i}>
-  <div class="wf-card__h"><h2>{title}</h2>{f'<span class="wf-card__sub">{sub}</span>' if sub else ''}{f'<span class="wf-card__end">{end}</span>' if end else ''}</div>
+  <div class="wf-card__h"><h2>{title}</h2>{helpbtn(help_) if help_ else ''}{f'<span class="wf-card__sub">{sub}</span>' if sub else ''}{f'<span class="wf-card__end">{end}</span>' if end else ''}</div>
   {body}
 </section>"""
 
@@ -145,7 +163,7 @@ T = {
     "line": [
         dict(ref="api#163", p="api", title="Retry exports on HTTP 429", say="Waits for a free machine", meta=["4m in line"], crit=True),
         dict(ref="web#433", p="web", title="New checkout tests", say="Starts after web#415, which needs you", meta=["1h in line"], icon="chain"),
-        dict(ref="local:site", p="ops", title="Tidy the site folder", say="Starts at 03:00 UTC, every night", meta=["scheduled"], icon="clock"),
+        dict(ref="local:site", p="ops", title="Tidy the site folder", say="Dated: starts at 03:00 UTC", meta=["scheduled"], icon="clock", act="Start now"),
     ],
     "work": [
         dict(ref="web#520", p="web", title="Date format for exports", say="Changing the date formatter", step=(3, 5), meta=["14m", "$0.38 of $2.00"], run="gh-8d14"),
@@ -154,17 +172,19 @@ T = {
     ],
     "you": [
         dict(ref="api#131", p="api", title="Export limit: per API key or per account?", ask="Per API key, or per account? The issue mentions both.",
-             suggest="Per API key", sure="likely", why="blocks api#140 and the launch path", prio="blocking", btns=["Per API key", "Per account"], run="gh-2f6a", crit=True),
+             suggest="Per API key", sure="likely", why="blocks api#140 and the launch path", prio="blocking", btns=["Per API key", "Per account"], run="gh-2f6a", crit=True, mk="ask"),
         dict(ref="web#415", p="web", title="Finish the browser tests", ask="Raise this task's limit from $5.00 to $8.00 to finish 14 flaky tests?",
-             suggest="Approve", sure="sure", why="blocks web#433", prio="high", btns=["Approve $8.00", "Decline"], run="gh-7b21"),
+             suggest="Approve", sure="sure", why="blocks web#433", prio="high", btns=["Approve $8.00", "Decline"], run="gh-7b21", mk="decide"),
         dict(ref="docs#88", p="docs", title="Move the changelog", ask="Which site should host the changelog, docs or the main site?",
-             suggest=None, why="pi could not tell from the issue", prio="normal", btns=["Answer"], run="gh-c52a"),
+             suggest=None, why="pi could not tell from the issue", prio="normal", btns=["Answer"], run="gh-c52a", mk="ask"),
         dict(ref="billing#260", p="billing", title="Round refunds to the cent", ask="Could not start: build3's network proxy is down.",
-             suggest=None, why="a setup problem, not the task", prio="normal", btns=["Open build3"], run="gh-e9a0", setup=True),
+             suggest=None, why="a setup problem, not the task", prio="normal", btns=["Open build3"], run="gh-e9a0", setup=True, mk="fix"),
     ],
     "review": [
         dict(ref="api#158", p="api", title="Rotate the staging key", say="PR #162 · 9 of 9 checks passed · waits for a review", meta=["3h"], who="lee"),
         dict(ref="web#521", p="web", title="Empty state when an export is empty", say="PR #529 · checks running, 4 of 9 done", meta=["18m"]),
+        dict(ref="2 parts", p="api", title="Export filters, in the API and the page", set=[("api#168", "PR #172 · ready"), ("web#527", "PR #531 · checks running")],
+             say="Merged together: api first, then web", meta=["1h", "$1.94"]),
     ],
     "merge": [
         dict(ref="web#516", p="web", title="Sort exports by date", say="PR #523 · approved by sam · checks passed", meta=["52m", "$0.71"], merge=True),
@@ -184,7 +204,8 @@ def ptag(p):
 def task_card(t, lane, open_=False, compact=False):
     """One task on the board: project and reference, title, one sentence, and its numbers."""
     tone = {"line": "idle", "work": "running", "you": "parked", "review": "attention", "merge": "ok", "done": "ok"}[lane]
-    top = f'<div class="tk__top">{ptag(t["p"])}<span class="tk__ref">{t["ref"]}</span>'
+    mk = t.get("mk") or ("ready" if lane in ("merge", "done") else None)
+    top = f'<div class="tk__top">{mark(mk)}{ptag(t["p"])}<span class="tk__ref">{t["ref"]}</span>'
     if t.get("crit"):
         top += f'<span class="tk__flag" title="On the launch path">{sm("flag")}launch</span>'
     if t.get("prio") in ("blocking", "high"):
@@ -208,6 +229,10 @@ def task_card(t, lane, open_=False, compact=False):
             n, of = t["step"]
             label = t.get("steplabel", "step")
             body += f'<div class="tk__prog">{pbar(n / of, "running", label=f"{label} {n} of {of}", h=6)}<small>{label} {n} of {of}</small></div>'
+        if t.get("set"):
+            body += '<ul class="tk__parts">' + "".join(f'<li><span class="tk__ref">{r}</span><span>{w}</span></li>' for r, w in t["set"]) + "</ul>"
+        if t.get("act") and not compact:
+            body += f'<div class="tk__acts">{btn(t["act"], "", "play")}<span class="tk__note">skips the date, not the limits</span></div>'
         if t.get("merge") and not compact:
             body += f'<div class="tk__acts">{btn("Merge", "primary", "pr")}<span class="tk__note">merging is yours</span></div>'
     meta = t.get("meta", [])
@@ -331,6 +356,19 @@ CSS = """
 .wf-pi--sm, .wf-av--sm { width: 22px; height: 22px; font-size: 9.5px; }
 .wf-pi--lg { width: 36px; height: 36px; font-size: 13px; }
 .wf-tabbar { display: none; }
+.wf-viewsw { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px 0 10px; color: var(--ink-faint); font-size: 12px; font-weight: 650; }
+.wf-viewsw .seg button { height: 26px; padding: 0 10px; font-size: 12px; }
+.mk { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; font-size: 11.5px; font-weight: 900; line-height: 1; }
+.mk--ask, .mk--decide { background: var(--parked); color: var(--on-parked); }
+.mk--fix { color: var(--failed); }
+.mk--fix .ic, .mk--ready .ic { width: 16px; height: 16px; }
+.mk--ready { color: var(--ok); }
+.wf-help { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--surface-2); color: var(--ink-muted); font-size: 12px; font-weight: 800; cursor: help; }
+.tk__parts { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.tk__parts li { display: flex; gap: 8px; align-items: baseline; padding: 5px 8px; border-radius: 8px; background: var(--surface-2); font-size: 12.5px; }
+.wf-applied { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 14px; border-radius: 14px; background: var(--running-tint); color: var(--ink); font-size: 13.5px; line-height: 19px; }
+.wf-applied > span { flex: 1 1 220px; }
+.wf-applied .ic { color: var(--running-ink); }
 
 .wf-main { display: grid; gap: 18px; align-content: start; min-width: 0; padding: 18px 28px 40px; }
 .wf-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
@@ -481,7 +519,7 @@ def you_row(t, full=True):
     prio = f'<span class="tk__prio tk__prio--{t["prio"]}">{t["prio"]}</span>' if t.get("prio") in ("blocking", "high") else ""
     lead = "refused" if t.get("setup") else "parked"
     return f"""<li class="wf-row wf-row--you">
-  <div class="wf-row__m"><div class="tk__top">{ptag(t["p"])}<span class="tk__ref">{t["ref"]}</span>{prio}</div>
+  <div class="wf-row__m"><div class="tk__top">{mark(t.get("mk"))}{ptag(t["p"])}<span class="tk__ref">{t["ref"]}</span>{prio}</div>
     <b class="wf-row__t">{t["title"]}</b>
     <p class="tk__ask">{sm(lead)}<span>{t["ask"]}</span></p>
     <p class="wf-row__why">{sug}<span>{t["why"]}</span></p></div>
@@ -502,13 +540,13 @@ def work_row(t):
 
 
 ACTIVITY = [
-    ("15:31", "pr", "pi opened <b>PR #529</b> for web#521, Empty state when an export is empty"),
-    ("15:24", "done", "sam approved <b>PR #523</b>: web#516 is ready to merge"),
-    ("15:20", "parked", "pi asked about <b>docs#88</b>: it could not tell which site"),
-    ("15:13", "parked", "pi asked about <b>api#131</b>; the council split, so it came to you"),
-    ("15:09", "failed", "2 checks failed on <b>PR #167</b>; pi is fixing them, try 1 of 3"),
-    ("14:58", "running", "pi started <b>web#520</b> from the label sam added"),
-    ("14:52", "refused", "<b>billing#260</b> could not start: build3&#39;s network proxy is down"),
+    ("8m ago", "pr", "pi opened <b>PR #529</b> for web#521, Empty state when an export is empty"),
+    ("15m ago", "done", "sam approved <b>PR #523</b>: web#516 is ready to merge"),
+    ("19m ago", "parked", "pi asked about <b>docs#88</b>: it could not tell which site"),
+    ("26m ago", "parked", "pi asked about <b>api#131</b>; the council split, so it came to you"),
+    ("30m ago", "failed", "2 checks failed on <b>PR #167</b>; pi is fixing them, try 1 of 3"),
+    ("41m ago", "running", "pi started <b>web#520</b> from the label sam added"),
+    ("47m ago", "refused", "<b>billing#260</b> could not start: build3&#39;s network proxy is down"),
 ]
 
 
@@ -539,7 +577,7 @@ def home_page():
     you = "".join(you_row(t) for t in T["you"])
     work = "".join(work_row(t) for t in T["work"])
     left = (composer() + tiles() +
-            wcard("Needs you", f'<ul class="wf-rows">{you}</ul>', sub="4, the most urgent first", id_="p-wh-you", end=f'<a class="link" href="#">On the board</a>') +
+            wcard("Needs you", f'<ul class="wf-rows">{you}</ul>', sub="4, the most urgent first", id_="p-wh-you", end=f'<a class="link" href="#">On the board</a>', help_="Needs you") +
             wcard("pi is working on", f'<ul class="wf-rows">{work}</ul>', sub="3", id_="p-wh-work", end=f'<a class="link" href="#">On the board</a>'))
     right = activity() + coming_up() + system_card()
     inner = (head("Good afternoon, ops", "pi is working on 3 tasks. 4 need you; the first blocks the billing launch.") +
@@ -579,8 +617,8 @@ HOME_CSS = """
 .wf-row__a { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .wf-row__n { display: grid; justify-items: end; gap: 2px; color: var(--ink-muted); font-size: 12.5px; font-weight: 650; white-space: nowrap; }
 .wf-act { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.wf-act li { display: grid; grid-template-columns: 42px 18px minmax(0, 1fr); gap: 6px; align-items: start; font-size: 13px; line-height: 18px; }
-.wf-act__t { color: var(--ink-faint); font: 600 12px/18px var(--font-mono); }
+.wf-act li { display: grid; grid-template-columns: 58px 18px minmax(0, 1fr); gap: 6px; align-items: start; font-size: 13px; line-height: 18px; }
+.wf-act__t { color: var(--ink-faint); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .wf-act .ic { margin-top: 1px; color: var(--ink-faint); }
 .live--sm { height: 26px; padding: 0 10px; font-size: 12px; background: var(--ok-tint); }
 .wf-next { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
@@ -604,7 +642,7 @@ HOME_CSS = """
 
 # ---------------------------------------------------------------- WorkBoard
 def board_page():
-    inner = (head("Tasks", "Everything pi works on, across 4 projects, by where it stands",
+    inner = (head("Tasks", "Everything pi works on, across 5 projects, by where it stands",
                   end=btn("Filter", "", "eye") + btn("New task", "primary", "plus", sm=False)) + toolbar() + board(open_ref="web#520"))
     return wshell("Tasks", ["Tasks", "Board"], inner, aside=task_panel(), tab="Tasks")
 
@@ -684,7 +722,7 @@ def newtask_page():
              ("pr", "Its pull request lands in <b>In review</b>. Merging stays yours.")]
     nxt = "".join(f'<li><span class="wf-n">{i + 1}</span>{sm(g)}<span>{s}</span></li>' for i, (g, s) in enumerate(steps))
     dialog = f"""<div class="wf-dlg" role="dialog" aria-modal="true" aria-labelledby="wf-dlg-t" id="p-wn-dialog" data-panel>
-  <div class="wf-dlg__h"><h2 id="wf-dlg-t">New task</h2><button class="roundbtn wf-x" type="button" aria-label="Close">{ic("failed", "ic ic--sm")}</button></div>
+  <div class="wf-dlg__h"><h2 id="wf-dlg-t">New task</h2><div class="seg" role="group" aria-label="What to add"><button aria-pressed="true">One task</button><button aria-pressed="false">A goal, as several tasks</button></div><button class="roundbtn wf-x" type="button" aria-label="Close">{ic("failed", "ic ic--sm")}</button></div>
   <div class="wf-dlg__cols">
     <section class="wf-dlg__in" aria-label="Your words">
       <h3 class="wf-h3">1 · In your words</h3>
@@ -709,7 +747,7 @@ def newtask_page():
     {btn("Cancel", "ghost")}{btn("Only open the issue", "")}{btn("Create task", "primary", "plus", sm=False)}
   </div>
 </div>"""
-    under = (head("Tasks", "Everything pi works on, across 4 projects, by where it stands", end=btn("New task", "primary", "plus", sm=False)) +
+    under = (head("Tasks", "Everything pi works on, across 5 projects, by where it stands", end=btn("New task", "primary", "plus", sm=False)) +
              toolbar() + board(id_="p-wn-board"))
     inner = f'<div class="wf-under" aria-hidden="true">{under}</div><div class="wf-scrim">{dialog}</div>'
     return wshell("Tasks", ["Tasks", "New task"], inner, tab="New")
@@ -720,7 +758,8 @@ NEW_CSS = """
 .wf-main:has(.wf-scrim) { grid-template-rows: auto auto; }
 .wf-scrim { grid-area: 2 / 1; z-index: 1; display: grid; justify-items: center; align-items: start; padding-top: 24px; }
 .wf-dlg { display: grid; gap: 18px; width: min(920px, 100%); box-sizing: border-box; padding: 24px; border-radius: 22px; background: var(--surface); box-shadow: 0 24px 60px rgba(0,0,0,.18), 0 0 0 1px var(--line); }
-.wf-dlg__h { display: flex; align-items: center; justify-content: space-between; }
+.wf-dlg__h { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.wf-dlg__h .wf-x { margin-left: auto; }
 .wf-dlg__h h2 { font-size: 22px; font-weight: 800; }
 .wf-dlg__cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 18px; }
 .wf-dlg__in, .wf-dlg__draft { display: grid; gap: 12px; align-content: start; min-width: 0; }
@@ -784,7 +823,7 @@ def assistant_panel():
 
 
 def assistant_page():
-    inner = (head("Tasks", "Everything pi works on, across 4 projects, by where it stands", end=btn("New task", "primary", "plus", sm=False)) +
+    inner = (head("Tasks", "Everything pi works on, across 5 projects, by where it stands", end=btn("New task", "primary", "plus", sm=False)) +
              toolbar() + board(id_="p-wa-board"))
     return wshell("Tasks", ["Tasks", "Board"], inner, aside=assistant_panel(), tab="Ask pi")
 
@@ -823,11 +862,13 @@ AS_CSS = """
 AUTOS_W = [
     ("forge", "bolt", "Fix frontend issues", "web", "When an issue in <b>web</b> gets the label <code class='wf-mono'>pi:frontend</code>, pi fixes it and opens a pull request.", "6 tasks this week · $4.10", "on"),
     ("forge", "bolt", "Triage new api issues", "api", "When an issue in <b>api</b> gets the label <code class='wf-mono'>pi:triage</code>, pi sorts it, and asks when it is unsure.", "11 this week · $1.20", "on"),
+    ("forge", "bolt", "Fix api issues", "api", "When an issue in <b>api</b> gets the label <code class='wf-mono'>pi:fix</code>, pi fixes it and opens a pull request.", "9 tasks this week · $6.30", "on"),
+    ("forge", "bolt", "Fix billing issues", "billing", "When an issue in <b>billing</b> gets the label <code class='wf-mono'>pi:fix</code>, pi fixes it and opens a pull request.", "4 tasks this week · $5.80", "on"),
     ("forge", "comment", "Answer @pi in comments", "web", "When someone writes <b>@pi</b> in a comment, pi does what it asks, in the same session.", "4 this week · $0.90", "on"),
     ("forge", "pr", "Review merge requests", "billing", "When a merge request opens or changes in <b>billing-ui</b>, pi reviews it.", "3 this week · $0.60", "on"),
     ("time", "clock", "Tidy the site folder", "ops", "<b>Every night at 03:00 UTC</b>, pi tidies the site folder on mini1.", "7 this week · $0.35", "on"),
     ("time", "clock", "Weekly report", "ops", "<b>Every Monday at 06:00 UTC</b>, pi writes the week&#39;s report in the pm folder.", "1 this week · $0.40", "on"),
-    ("always", "beat", "triage", "api", "<b>Always on:</b> sorts new api issues into the labels they need next.", "running 47m · $0.41 today", "on"),
+    ("always", "beat", "triage", "api", "<b>Always on:</b> sorts new api issues into the labels they need next. <a class='link' href='#'>Message it</a>", "running 47m · $0.41 today", "on"),
     ("plan", "flag", "web roadmap", "web", "When a <b>Now</b> slot on web&#39;s roadmap frees, pi would start the next item. It starts nothing yet.", "would have started 2", "shadow"),
     ("plan", "fleet", "api council", "api", "Before a question reaches you, <b>3 models</b> vote. Today they would have settled 1 of 2.", "9 of 10 toward its bar", "shadow"),
 ]
@@ -850,7 +891,7 @@ def automations_page():
     for k, title in KINDS:
         rows = "".join(auto_row(*a) for a in AUTOS_W if a[0] == k)
         groups += f'<div class="wf-autog"><h3 class="wf-h3">{title}</h3><ul class="wf-autos">{rows}</ul></div>'
-    lst = wcard("Your automations", groups, sub="9 · each says when pi starts, and what it does", id_="p-wau-list",
+    lst = wcard("Your automations", groups, sub=f"{len(AUTOS_W)} · each says when pi starts, and what it does", id_="p-wau-list",
                 end='<div class="seg" role="group" aria-label="Project"><button aria-pressed="true">All</button><button aria-pressed="false">api</button><button aria-pressed="false">web</button><button aria-pressed="false">billing</button><button aria-pressed="false">ops</button></div>')
     tpl = [("bolt", "Fix issues with a label", "Label an issue, pi fixes it and opens a pull request.", "$1 to $3 a task"),
            ("pr", "Review every pull request", "pi reads each change and leaves a review.", "under $1 a review"),
@@ -859,7 +900,9 @@ def automations_page():
            ("edit", "Keep the docs true", "After each merge, pi checks the docs and opens a fix.", "$1 to $3 a merge"),
            ("clock", "A weekly report", "Each Monday, what merged, what waits, what it cost.", "under $1 a week")]
     tp = "".join(f'<a class="wf-tpl" href="#"><span class="wf-tpl__i">{ic(i)}</span><b>{t}</b><small>{d}</small><span class="wf-tpl__c">{c}</span></a>' for i, t, d, c in tpl)
-    templates = wcard("Start from a template", f'<div class="wf-tpls">{tp}</div>', sub="the starters, applied with your own models", id_="p-wau-templates")
+    applied = (f'<div class="wf-applied">{sm("layers")}<span><b>Development, light</b> is applied. This release changes its fix flow.</span>'
+               f'{btn("See the change", "")}{btn("Upgrade", "primary")}</div>')
+    templates = wcard("Start from a template", f'{applied}<div class="wf-tpls">{tp}</div>', sub="the starters, applied with your own models", id_="p-wau-templates")
     ask = wcard("Or say it", f"""<p class="wf-say">Tell the assistant what should happen and when. It drafts the automation and shows you the preview.</p>
   <div class="as-in"><textarea rows="2" aria-label="Describe an automation">every monday, update the dependencies in billing</textarea>{btn("Draft", "primary", sm=False)}</div>
   <p class="as-foot">Stop them all at once with Pause everything, in System.</p>""", id_="p-wau-ask")
@@ -960,7 +1003,7 @@ def firstrun_page():
     st = "".join(f"""<label class="wf-opt{' wf-opt--on' if on else ''}"><input type="radio" name="fr-start"{' checked' if on else ''}><span class="wf-tpl__i">{ic(i)}</span>
   <span><b>{t}</b><small>{d}</small></span></label>""" for i, t, d, on in starters)
     steps = f"""<ol class="wf-setup">
-  <li class="wf-setup__s wf-setup__s--done"><span class="wf-setup__n">{sm("done")}</span><div><b>Connect a repository</b><p>acme/web, through your GitHub App. Models: your Anthropic key, checked 14:02.</p></div></li>
+  <li class="wf-setup__s wf-setup__s--done"><span class="wf-setup__n">{sm("done")}</span><div><b>Connect a repository</b><p>acme/web, through the GitHub App you created here in your browser. Models: your Anthropic key, checked 14:02.</p></div></li>
   <li class="wf-setup__s wf-setup__s--now"><span class="wf-setup__n">2</span><div><b>Choose what pi may do on its own</b><p>Pick one; you can add more later under Automations. Each says what it costs.</p>
     <div class="wf-opts" role="radiogroup" aria-label="What pi may do">{st}</div>
     <div class="wf-setup__a">{btn("Turn it on", "primary", "done", sm=False)}<span class="muted">Shows a preview first. Limit $5.00 a day until you change it.</span></div></div></li>
@@ -1062,8 +1105,13 @@ def map_page():
              ("Automations in sentences", "When this happens in that project, pi does this")]
     rl = "".join(f'<li><span class="wf-n">{i + 1}</span><span><b>{a}</b><small>{b}</small></span></li>' for i, (a, b) in enumerate(rules))
     rules_card = wcard("Six rules", f'<ol class="wm-rules">{rl}</ol>', id_="p-wm-rules")
+    mk = "".join(f'<li>{mark(k)}<span><b>{MARKS[k][1]}</b><small>{d}</small></span></li>' for k, d in [
+        ("ask", "a question pi or a resident asked"), ("decide", "an approval, or a choice between named options"),
+        ("fix", "could not start, failed for good, or its follow-ups stopped"), ("ready", "done, or ready to merge, with nothing waiting on a person")])
+    marks_card = wcard("One status mark per row (#1325)", f'<ul class="wm-rules">{mk}<li>{mark()}<span><b>No mark</b><small>running or in line: nothing to do</small></span></li></ul>'
+                       '<p class="wf-sys__l">The shape says it alone; the word is its name and tooltip. Times read &#34;8m ago&#34;. Simple view folds what is not used yet.</p>', id_="p-wm-marks")
     inner = (head("Work first", "A calmer console: tasks on a board, one button to add one, the assistant beside you, the machinery one click away") +
-             f'<div class="wf-cols wf-cols--map"><div class="wf-stack">{loop}{lanes_card}{nav_card}</div><div class="wf-stack">{why_card}{rules_card}{words_card}</div></div>')
+             f'<div class="wf-cols wf-cols--map"><div class="wf-stack">{loop}{lanes_card}{nav_card}</div><div class="wf-stack">{why_card}{rules_card}{marks_card}{words_card}</div></div>')
     return wshell("Home", ["Start here", "Work first"], inner)
 
 
@@ -1123,7 +1171,9 @@ README = {
 - **Six rules** the other Work first cards follow.
 - **Fewer words.** Today's word, the word a person sees first, and where the exact word stays.
 
-**Panels.** `p-wm-loop`, `p-wm-lanes`, `p-wm-nav`, `p-wm-why`, `p-wm-rules`, `p-wm-words`.
+- **One status mark per row** (#1325): asks you, yours to decide, needs a fix, ready, or none.
+
+**Panels.** `p-wm-loop`, `p-wm-lanes`, `p-wm-nav`, `p-wm-why`, `p-wm-rules`, `p-wm-marks`, `p-wm-words`.
 
 **Why it works this way.** Project tools are calm because they have one object, a board, one button and a details panel. pi-dispatch has the facts for all four. It shows them as machinery first. Work first shows the work first and keeps every fact one click away.
 
@@ -1142,6 +1192,7 @@ README = {
 - **What pi did**: today's activity in sentences, live.
 - **Coming up**: what is in line and what is next on the roadmaps, and the next goal date.
 - **System**: one line of health, today's spend, and how busy the machines are. Open System for the rest.
+- **Shown less until needed** (#1325): one status mark per row, times as "8m ago", Needs you's definition behind its ?, and a Simple or Full view in the sidebar.
 
 **Panels.** `p-wh-new`, `p-wh-counts`, `p-wh-you`, `p-wh-work`, `p-wh-activity`, `p-wh-next`, `p-wh-system`.
 
@@ -1163,6 +1214,9 @@ README = {
 - **A card** shows the project, the reference, the title, one sentence of what happens now, a step bar while pi works, its time in the lane and its spend. Needs you cards carry the question and the answer buttons. Ready to merge offers Merge: merging is a person's.
 - **The panel** opens a task beside the board: what pi does now, its facts, the steps of its plan, Message pi, Pause and Cancel, its story, and Under the hood (run, machine, model, session) folded.
 - **New task** is at the head of the page and at the foot of In line.
+- **Start now** on a dated task in line (#1336): it skips the date, not the limits.
+- **A change in two repositories** is one card with its parts (#1319), merged together in order.
+- **Status marks** (#1325) start every card: ? asks you, ! yours to decide, a triangle needs a fix, a check is ready.
 
 **Panels.** `p-wb-board`, `p-wb-panel`.
 
@@ -1197,6 +1251,7 @@ README = {
 {P}
 
 **How a person uses it.**
+- **One task, or a goal** (#1310): a goal becomes several ordered issues, each read and confirmed before any is made.
 - **In your words.** Write what should happen and pick the project.
 - **pi's draft.** A title, the repository, which automation picks it up (its label and flow), its limit, and when it is done. Edit the draft before you create it.
 - **What happens.** pi-dispatch opens the issue with the label, the automation picks it up, the task shows under Working, and its pull request lands in In review.
@@ -1238,7 +1293,8 @@ README = {
 - **Your automations**, grouped: when something happens on the forge, on a schedule, always on, and learning (shadow: they record what they would start and start nothing).
 - Each row says **when** and **what pi does** in one sentence, how many tasks it started this week and what they cost, and a switch.
 - **Or say it**: describe one to the assistant.
-- **Start from a template**: the starters, each with what it costs.
+- **Start from a template**: the starters, each with what it costs. An applied starter that this release changes says so, with See the change and Upgrade (#1324).
+- **Always on** rows can be messaged from their page (#1266).
 
 **Panels.** `p-wau-list`, `p-wau-ask`, `p-wau-templates`.
 
@@ -1272,7 +1328,7 @@ README = {
 {P}
 
 **How a person uses it.**
-- **Three steps**: connect a repository (done), choose what pi may do on its own (one starter), give pi its first task.
+- **Three steps**: connect a repository (done, with the GitHub App made in the browser, #1265), choose what pi may do on its own (one starter), give pi its first task. These steps replace the four setup pages (#1267).
 - **How a task moves**: the six lanes, one line each.
 - **Rather talk it through?** The assistant suggests what pi should do from how the person works.
 

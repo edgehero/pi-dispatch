@@ -3,6 +3,7 @@ New task: a sentence in your words, pi's draft of the issue, and what happens wh
 **Proposed (#1352).** Not built. It builds on #1309 (work records and lanes), #1294 (a new issue from a board) and #1292 (the fleet chat across the console).
 
 **How a person uses it.**
+- **One task, or a goal** (#1310): a goal becomes several ordered issues, each read and confirmed before any is made.
 - **In your words.** Write what should happen and pick the project.
 - **pi's draft.** A title, the repository, which automation picks it up (its label and flow), its limit, and when it is done. Edit the draft before you create it.
 - **What happens.** pi-dispatch opens the issue with the label, the automation picks it up, the task shows under Working, and its pull request lands in In review.

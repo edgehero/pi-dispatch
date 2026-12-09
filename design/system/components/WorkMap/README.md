@@ -10,7 +10,9 @@ The redesign on one page: why Home overwhelms, the loop a task follows, the six 
 - **Six rules** the other Work first cards follow.
 - **Fewer words.** Today's word, the word a person sees first, and where the exact word stays.
 
-**Panels.** `p-wm-loop`, `p-wm-lanes`, `p-wm-nav`, `p-wm-why`, `p-wm-rules`, `p-wm-words`.
+- **One status mark per row** (#1325): asks you, yours to decide, needs a fix, ready, or none.
+
+**Panels.** `p-wm-loop`, `p-wm-lanes`, `p-wm-nav`, `p-wm-why`, `p-wm-rules`, `p-wm-marks`, `p-wm-words`.
 
 **Why it works this way.** Project tools are calm because they have one object, a board, one button and a details panel. pi-dispatch has the facts for all four. It shows them as machinery first. Work first shows the work first and keeps every fact one click away.
 

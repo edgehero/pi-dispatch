@@ -11,6 +11,7 @@ Home: what needs you, what pi is doing, what comes next, and one line of health.
 - **What pi did**: today's activity in sentences, live.
 - **Coming up**: what is in line and what is next on the roadmaps, and the next goal date.
 - **System**: one line of health, today's spend, and how busy the machines are. Open System for the rest.
+- **Shown less until needed** (#1325): one status mark per row, times as "8m ago", Needs you's definition behind its ?, and a Simple or Full view in the sidebar.
 
 **Panels.** `p-wh-new`, `p-wh-counts`, `p-wh-you`, `p-wh-work`, `p-wh-activity`, `p-wh-next`, `p-wh-system`.
 
