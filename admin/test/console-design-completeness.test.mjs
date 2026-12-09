@@ -41,6 +41,15 @@ const OUTSIDE_LEDGERS = Object.freeze({
   ProjectCouncil: "Planned by #1242: a project's council, its mandate and decision notes, and switching it to decide; its ledger arrives when it is built.",
   RequestTool: "Built by #1238: the contract of request_approval and await_human_input, checked by image/runner/test/request-fields.test.mjs and worker/test/request-contract.test.mjs; not a console route.",
   RequestStates: "Planned by #1239: every state a request can be in; its ledger arrives when it is built.",
+  WorkMap: "Proposed by #1352: the redesign on one page; its ledger arrives when it is built.",
+  WorkHome: "Proposed by #1352: Home around tasks; its ledger arrives when it is built.",
+  WorkBoard: "Proposed by #1352: Tasks as a board with a side panel; its ledger arrives when it is built.",
+  WorkTask: "Proposed by #1352: a task's page while it needs you; its ledger arrives when it is built.",
+  WorkNewTask: "Proposed by #1352: the New task dialog; its ledger arrives when it is built.",
+  WorkAssistant: "Proposed by #1352: the assistant beside the board; its ledger arrives when it is built.",
+  WorkAutomations: "Proposed by #1352: automations in sentences; its ledger arrives when it is built.",
+  WorkSystem: "Proposed by #1352: the machinery under System; its ledger arrives when it is built.",
+  WorkFirstRun: "Proposed by #1352: Home before the first task; its ledger arrives when it is built.",
   // #1193 built the way in as one Setting up panel on Setup (p-setup-way, in SetupScreen's ledger) that walks these
   // four phases, the questions on each starter's page and in the fleet chat; these separate pages stay proposed.
   SetupLogin: "Proposed by #1193: setup's model login as its own page; built instead as the first phase of Setup's Setting up panel.",

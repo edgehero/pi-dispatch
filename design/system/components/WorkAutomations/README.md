@@ -1,0 +1,17 @@
+Automations: what makes pi start on its own, each as one sentence, grouped by what starts it, with templates to add one.
+
+**Proposed (#1352).** Not built. It builds on #1309 (work records and lanes), #1294 (a new issue from a board) and #1292 (the fleet chat across the console).
+
+**How a person uses it.**
+- **Your automations**, grouped: when something happens on the forge, on a schedule, always on, and learning (shadow: they record what they would start and start nothing).
+- Each row says **when** and **what pi does** in one sentence, how many tasks it started this week and what they cost, and a switch.
+- **Or say it**: describe one to the assistant.
+- **Start from a template**: the starters, each with what it costs.
+
+**Panels.** `p-wau-list`, `p-wau-ask`, `p-wau-templates`.
+
+**The server provides.** Every trigger, watch rule, dispatcher, resident, roadmap drive and council (Automation's All today), with each one's starts and spend this week; the starters.
+
+**Why it works this way.** Triggers, residents, watch rules and dispatchers are kinds of the same thing to a person: a reason pi starts. Their own pages keep their exact words.
+
+**Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

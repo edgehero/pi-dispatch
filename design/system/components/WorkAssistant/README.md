@@ -1,0 +1,16 @@
+The assistant beside the board: it says what is going on, and turns a sentence into an automation, shown as a preview.
+
+**Proposed (#1352).** Not built. It builds on #1309 (work records and lanes), #1294 (a new issue from a board) and #1292 (the fleet chat across the console). The assistant is the fleet chat (#1191, #1292), renamed.
+
+**How a person uses it.**
+- **What is going on?** pi answers in two sentences, lists the tasks that need the person, and offers the next action.
+- **Every Monday, update the dependencies in billing.** pi drafts an automation: when, where, what pi does, its limit, its first run and what it writes. **Confirm** writes it; **Change** edits it.
+- **Try** suggests questions. The foot says each change is a preview first.
+
+**Panels.** `p-wa-board`, `p-wa-chat`, `p-wa-preview`.
+
+**The server provides.** What the fleet chat reads today (#1292): every section, the page in view, and the console's actions it writes through, each with its preview.
+
+**Why it works this way.** A person who does not know where something lives can say it. The preview teaches where it lives.
+
+**Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data. Trigger 13 is sample data.
