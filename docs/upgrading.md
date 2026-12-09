@@ -350,6 +350,37 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
+## 5.6.1: central lists, the fleet chat across the console, roadmap boards you edit, and every wait explained
+
+5.6.1 ships everything since 5.6.0. No triggers file, projects file, job data or run record version moves. This time
+the job image does not go first: upgrade every worker and every console (together, or the workers first), then move
+the jobs and the residents to the 5.6.1 job image, then reinstall every receiver and the poller.
+
+- **Workers and consoles first, the job image with them or after.** The job image's closed list of job tools gains
+  `roadmap_move`, `roadmap_pin` and `roadmap_drive` (#1286), and its roadmap tools take a central list. A worker of
+  5.6.0 cannot read the record of a run of this image that armed a roadmap tool, and refuses a roadmap edit that names
+  a list. Build each resident's image again from it once the workers run 5.6.1.
+- **The console and the worker move together.** Central lists, adding and making a roadmap's items (#1294), the fleet
+  chat's answer cards and writes (#1292), the explained waits (#1298, #1340) and the project ids the console's own pages
+  take (#1285) each need both of this release.
+- **Reinstall every receiver after the workers.** Its dependency range moves to `^5.6.1`.
+- **Run `pi-dispatch doctor` before you upgrade a worker.** A trigger whose `run.excludeExtensionTools` names
+  `roadmap_move`, `roadmap_pin` or `roadmap_drive` is refused when a worker of 5.6.1 loads the triggers file (#1286).
+- **A central list gives its projects' jobs the roadmap tools.** A job or a resident of a project that a central list
+  names is offered the roadmap tools, and may edit that list, even when the project's own roadmap is off or in advise
+  mode. There is no switch to turn this off yet: name a project in a list only where its jobs may edit the list.
+- **Making an issue from the Roadmap tab on GitHub needs Issues write** for the repository on the jobs' GitHub App
+  (#1294); GitLab and Forgejo use the jobs' token. Azure DevOps has no make yet.
+- **The fleet chat answers only on a card you confirm.** In the agent policy `parked-answer` and `question-answer` move
+  from `person` to `chat-card`: still refused to every tool and agent token, and sent only by the person, from the card
+  (#1292).
+- **Back up the central lists.** `roadmap-lists` and `roadmap-list:*` in Valkey are declared by a person and kept
+  nowhere else ([backup.md](backup.md)).
+- **A used-up subscription is counted under Needs you from when it was first found used up** (#1340). Only a worker of
+  5.6.1 publishes that time, so until every worker runs 5.6.1 such a subscription is not shown there.
+
+Each part's stored-state changes and mixed-version notes are in [5.6.1](#561) below.
+
 ## 5.6.0: roadmaps per project, merge grants, the console in eight sections, starters and the fleet chat
 
 5.6.0 ships everything since 5.5.2. The triggers file moves to version 17, job data to version 18 and the projects file
@@ -560,7 +591,9 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
-### Unreleased: the fleet chat answers on a card you confirm, and makes the console's writes (#1292)
+### 5.6.1
+
+#### The fleet chat answers on a card you confirm, and makes the console's writes (#1292)
 
 The [fleet chat](fleet-chat.md#answering-for-you) may draft an answer to a parked question, or a decision on an
 approval, as a card that only the person confirms, in their own session, and makes the console's trigger, pause window,
@@ -575,7 +608,7 @@ through the same `parked-answer` and `question-answer` actions, into the same jo
 | Audit log | An answer confirmed on a card is the person's row with `asked: "fleet-chat:<conv>"`, a field the log already has. |
 | Triggers file, job data, run records | Nothing changes, and no version moves. |
 
-### Unreleased: the fleet chat reads every section of the console (#1292)
+#### The fleet chat reads every section of the console (#1292)
 
 The [fleet chat](fleet-chat.md#what-it-reads) reads Parked, Projects, every roadmap and central list, Automation, Spend
 and Fleet, each through the section's own page for the asking person's role, and the page a message is about. **The
@@ -589,7 +622,7 @@ the image takes up to 96; the chat has 39 now).
 | Agent projection | A parked row's `request.priority` (one of four closed words the run record already keeps) now reaches an agent's copy. |
 | Triggers file, job data, run records | Nothing changes, and no version moves. |
 
-### Unreleased: central lists, the console half
+#### Central lists, the console half
 
 The console's Lists tab (Projects, Lists, `/projects/lists`) declares, draws and moves the
 [central lists](roadmaps.md#central-lists), and the Projects section's Timeline draws each list as a header row of its
@@ -604,7 +637,7 @@ worker never reads, as the backend half says. The job image and the receiver hav
 | Mixed versions | A console of an earlier release has no Lists tab and draws no list on its Timeline; the lists stay in Valkey as they are. |
 | Files, job data, run records | Nothing changes. |
 
-### Unreleased: the fleet chat apart from the resident lists, its state in its header, and its answers in markdown (#1292)
+#### The fleet chat apart from the resident lists, its state in its header, and its answers in markdown (#1292)
 
 The [fleet chat](fleet-chat.md) is no longer drawn or counted in any list of residents (Overview's Residents card,
 Automation's Residents tab and its summary, Automation's All); its state and today's spend are in the chat's header and
@@ -620,13 +653,13 @@ any worker reads the same keys it read.
 | Kept conversations | Nothing to move: a kept message is read as it was, and its line feeds, which reached the page as spaces before, now reach it as line breaks. |
 | Triggers file, job data, run records | Nothing changes, and no version moves. |
 
-### Unreleased: central lists, the backend half
+#### Central lists, the backend half
 
 A central list is a roadmap that is no one project's, across up to 10 projects ([central lists](roadmaps.md#central-lists)).
 A person declares, changes and deletes one through the console's `list-add`, `list-edit` and `list-delete`; people and
 operators' agents move and pin its items (`list-move`, `list-pin`, `list-unpin`); jobs and residents of its projects
 edit it through `roadmap_move`'s and `roadmap_pin`'s `list` argument and a resident's `"list"`. The Lists tab and the
-fleet Timeline's list rows are the console half (above); the fleet chat's list tools are not in this release. **Release the worker before the job
+fleet Timeline's list rows are the console half (above); the fleet chat reads the lists and moves and pins their items (#1292, above), and declares, changes or deletes none. **Release the worker before the job
 image, or with it; release the console and the worker together** for the actions. The receiver has no change.
 
 | Stored state | What changes and how to move it |
@@ -639,7 +672,7 @@ image, or with it; release the console and the worker together** for the actions
 | Mixed versions | **Worker first, or with the job image**: a worker of an earlier release refuses a whole edit holding `list`, and never sets `PI_ROADMAP_LISTS`, so a job image of this release under it offers no `list`; a job image of an earlier release under this worker ignores the flag and refuses a `list` argument, so its jobs edit their project's roadmap as before (a job of a listed project whose own roadmap is off or in advise mode is now offered the roadmap tools, which answer off or advise for its own project and offer no list). A resident's `roadmap.json` holding `"list"` is refused whole by an earlier worker. **The console and the worker together**: a console of an earlier release has no list actions; a console of this release beside an earlier worker declares lists that worker never reads, so its jobs and residents are offered no list. |
 | Triggers file, job data, run records | Nothing changes, and no version moves. |
 
-### Unreleased: when a subscription was first found used up, and waits said right (#1340)
+#### When a subscription was first found used up, and waits said right (#1340)
 
 A subscription used up with no known reset now records when it was first found so, and the console counts it under
 Needs you once it has been so for six hours with no retest or trial under way, never from how long a job has waited. The console also names a
@@ -653,7 +686,7 @@ Release the worker and the console together. The job image and the receiver have
 | Mixed versions | A worker of an earlier release reads a row with `since` as before and drops it on its next write; the next write by this release starts it again from that row's observation, so the six hours can restart once. A console of this release over a worker of an earlier release, which publishes no `exhaustedSince`, never counts a used-up subscription as one only you can clear (it says nothing rather than guess). A console of an earlier release ignores the new fields. |
 | Files, job data, run records | Nothing changes. |
 
-### Unreleased: a pool's and a role's other models pick up the slack (#1298)
+#### A pool's and a role's other models pick up the slack (#1298)
 
 A random pool's job whose drawn model became limited before its run started draws again among the pool's other models
 of the same billing, and a role's limited candidate gives way to the next one of its kind
@@ -666,7 +699,7 @@ at. Release the worker and the console together. The job image and the receiver 
 | Mixed versions | A worker of an earlier release keeps a drawn model and waits on it, and takes a role's first held candidate whatever its limits, as before. A console of an earlier release never asks for `strategy` or `models`. |
 | Files, job data, run records | Nothing changes: the run record's `roleChoice` names the candidate a role took, as before. |
 
-### Unreleased: a wait's record names what blocks it (#1298)
+#### A wait's record names what blocks it (#1298)
 
 The record the worker writes for a job it puts back in line (`defer:job:<id>`) names what holds the job beside the
 reason, a changed pause windows file wakes the jobs a window held, and three waits are said as they are. Release the worker and the console together. The job image and the receiver have no change.
@@ -677,7 +710,7 @@ reason, a changed pause windows file wakes the jobs a window held, and three wai
 | Mixed versions | A console of an earlier release asks for the fields it knows by name, so it never reads the new ones, and shows the two new reasons as "Recorded reason: ..., no explanation yet", which is true. A console of this release over a worker of an earlier release reads no blocker fields and says what it said before. A worker of an earlier release does not wake held jobs when its pause windows file changes, so a deleted window keeps them waiting to its old end on that worker. |
 | Files, job data, run records | Nothing changes. |
 
-### Unreleased: a project whose id one of the console's own pages takes (#1285)
+#### A project whose id one of the console's own pages takes (#1285)
 
 The console makes no new project of the id `timeline` or `lists` (the Projects section's Timeline and its Lists)
 and says why; a project a file already names with one keeps working, doctor warns about it, and its Overview opens
@@ -688,7 +721,7 @@ at `/projects/<id>/overview`, an address every project's Overview now answers on
 | Projects file | Nothing to move. A file that names such a project loads as before; to give it the plain address, move it to another id (its runs, scoped limits and roadmap name the old one). |
 | Mixed versions | The console and the worker may ship apart: an older console links such a project's Overview to the Timeline as before, and an older doctor says nothing of it. |
 
-### Unreleased: the roadmap's item reads measured on GitHub, GitLab and Forgejo (#1274)
+#### The roadmap's item reads measured on GitHub, GitLab and Forgejo (#1274)
 
 The roadmap's item reads were measured against live forges. One reader changes: a Forgejo repository with
 dependencies switched off now reads whole (each read of it said cut before, so the cadence never kept its facts).
@@ -699,7 +732,7 @@ dependencies switched off now reads whole (each read of it said cut before, so t
 | Forge reads | Forgejo: one more request a repository a read, `GET /repos/{owner}/{repo}`, with the token it already reads with. |
 | Mixed versions | Worker only. An earlier worker keeps reading as before. |
 
-### Unreleased: adding a roadmap's items on its board, and making new ones (#1294)
+#### Adding a roadmap's items on its board, and making new ones (#1294)
 
 On a project's Roadmap tab an operator adds an item by its reference or its address on the forge (the Add box), adds
 an open item no lane holds (Not on the roadmap), or makes a new issue and adds it (Make a new item), each with an Undo;
@@ -717,7 +750,7 @@ write, which the App must grant; with a PAT or the gh CLI that token as it is), 
 | Mixed versions | A worker of an earlier release takes no ask: it never reads `roadmap:<p>:asks`, so an add of an item outside the last read, and every make, waits and then says "no host took it" after 15 minutes, and nothing is made or placed; an add of an item the last read holds works, since the console places it alone. A console of an earlier release has no Add box or Make, draws a row with `ask` as a move from no lane, and never shows the asks; the key goes 30 minutes after its last write. |
 | Projects file, triggers file, job data, run records | Nothing changes, and no version moves. |
 
-### Unreleased: moving a roadmap's items on its board, with an Undo (#1294)
+#### Moving a roadmap's items on its board, with an Undo (#1294)
 
 On a project's Roadmap tab an operator drags items between lanes and within one (several at once), or uses each item's
 Move menu, and each move applies at once with an Undo; a Gantt row is dragged within its lane; the fleet chat's
@@ -732,7 +765,7 @@ planner (`roadmap-person.mjs`, built into the console's bundle), and the receive
 | Mixed versions | The console carries the worker's planner in its own build, so the fields it sends (`refs`, `position`, `above`, `below`, `places`, a `lane` of null) are always read by the planner they were made for; no running worker plans a console's move. A console of an earlier release refuses each of those fields by name (it takes `project`, `ref` and `lane` only), so its page has no drag and its Undo stays a sentence. A worker of an earlier release reads what the new console writes as it reads any roadmap: the order within a lane is kept, an item an Undo took off the lanes is one no lane holds, judged as any new item is (the flow may add it to Later, alone where `add-later` allows it), and a several-item row is drawn by an earlier console as its first item's move. |
 | Projects file, triggers file, job data, run records | Nothing changes, and no version moves. |
 
-### Unreleased: a roadmap's marks in the cards' tones, short references and room on its tab (#1289, #1291)
+#### A roadmap's marks in the cards' tones, short references and room on its tab (#1289, #1291)
 
 The Roadmap tab, a project's Overview and the Projects section's Timeline draw a roadmap's marks in the tones the
 design cards give them (blocked yellow, an open pull request and done green, pinned grey), with a legend under the
@@ -745,7 +778,7 @@ receiver and the job image have no change.
 |---|---|
 | Everything | Nothing: no file, key, job data or run record changes, and no version moves. A console of an earlier release draws the tab as before. |
 
-### Unreleased: what waits for a person and what was done, on a roadmap's Timeline (#1254)
+#### What waits for a person and what was done, on a roadmap's Timeline (#1254)
 
 A resident's open question that names an item parks that item on its roadmap (for an operator); a roadmap update may
 say what each item waits for (`waitsFor`), drawn as parked from that day; and each read of a project's items reads
@@ -760,7 +793,7 @@ Release the worker and the console together. The job image and the receiver have
 | Mixed versions | A worker of an earlier release refuses an update holding `waitsFor` whole, as `plan-invalid` (`plan`, `unknown-key`), and applies nothing of it: a flow writes waits only when its snapshot holds the key, which only this release's worker writes. A worker of an earlier release writes the facts without `entered` or `done`: while it serves a roadmap's trigger the Done fold says what was done is not known, and an item's entry starts again when this release next writes the facts. A worker or console of an earlier release keeps a roadmap's waits on a person's move (it copies the roadmap) and drops them when it applies an update or a proposal. A console of an earlier release draws none of it. |
 | Projects file, triggers file, job data, run records | Nothing changes: `waitsFor` is the outbox file's and Valkey's, neither of which a version number covers, so no version moves. |
 
-### Unreleased: the roadmap's job tools in the closed lists (#1286)
+#### The roadmap's job tools in the closed lists (#1286)
 
 `roadmap_move`, `roadmap_pin` and `roadmap_drive` join the closed list of tools pi-dispatch gives a job, in the job image,
 the worker and the console's build. A run page then names them as the job's own, and `run.excludeExtensionTools: ["roadmap_move"]` is
