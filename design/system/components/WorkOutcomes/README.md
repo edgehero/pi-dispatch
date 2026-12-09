@@ -1,14 +1,16 @@
-System > Runs > Outcomes: what each attempt delivered, from pull request to merge and after, progress toward goals, and what it learned.
+System > Runs > Outcomes: what each attempt delivered, from pull request to merge and after, by project, repository, automation, skill or model, progress toward goals, and what it learned.
 
 **Planned (#1308, #1327).** Not built. Drawn in the one layout #1352 decided on 9 Dec.
 
 **How a person uses it.**
-- **The numbers**: opened, merged, first pass, reverted, time to merge.
+- **Window and by**: 7, 30 or 90 days; by project, repository, automation, skill or model (#1308).
+- **The numbers**, as #1308 counts them: opened; merged, closed unmerged, still open; merge share; first pass; time to merge; cost a merged pull request; merged with no touch; completed with no change; reverted and checks failed after the merge. The covered interval is named; a partial number is never zero. Viewers see every number.
+- **By project**: the same numbers per row.
 - **Each attempt, to its end**: task, attempt, pull request, checks, review, outcome, cost.
 - **Toward goals**: merged work moves its roadmap item to Done.
 - **What it learned**: a pattern and the change pi proposes, previewed first.
 
-**Panels.** `p-wo-numbers`, `p-wo-list`, `p-wo-goals`, `p-wo-learn`.
+**Panels.** `p-wo-numbers`, `p-wo-by`, `p-wo-list`, `p-wo-goals`, `p-wo-learn`.
 
 **The server provides.** Outcome records per attempt (#1308), goals and roadmap items (#1254), the learning loop (#1327).
 

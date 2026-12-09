@@ -9,7 +9,7 @@ from paths import COMPONENTS as ROOT
 GROUPS = {
     "Start here": ["WorkMap", "WorkShell", "WorkIssues", "ConceptMap", "SampleStory"],
     "Work": ["WorkHome", "WorkBoard", "WorkTask", "WorkNewTask", "WorkGoal", "WorkAssistant", "WorkFirstRun"],
-    "Projects": ["WorkProjects", "WorkProject", "WorkRoadmap", "WorkLists", "WorkViews", "WorkKnowledge", "WorkSkills", "WorkCouncil"],
+    "Projects": ["WorkProjects", "WorkProject", "WorkRoadmap", "WorkRoadmapRun", "WorkTimeline", "WorkLists", "WorkViews", "WorkKnowledge", "WorkSkills", "WorkCouncil"],
     "Automations": ["WorkAutomations", "WorkAutomation", "WorkAutomationEdit", "WorkResident", "WorkWatchLearn", "WorkFlowsMap"],
     "System": ["WorkSystem", "WorkRuns", "WorkRun", "WorkRunLive", "WorkOutcomes", "WorkZeroTouch", "WorkKeptPage", "WorkSandboxes", "WorkFleet", "WorkHost", "WorkSpend", "WorkSpendViews", "WorkModels"],
     "Settings": ["WorkSettings", "WorkSecurity", "WorkCredentials", "WorkIntegrations", "WorkSignIn"],
@@ -31,7 +31,7 @@ BUILD_1352 = {  # #1352's build issues, each with the cards it builds
     1360: ["WorkSystem", "WorkRuns", "WorkRun", "WorkRunLive", "WorkKeptPage", "WorkSandboxes"],
     1361: ["WorkFleet", "WorkHost", "WorkSpend", "WorkSpendViews", "WorkModels"],
     1362: ["WorkSettings", "WorkSecurity", "WorkSignIn"],
-    1363: ["WorkProjects", "WorkProject", "WorkRoadmap", "WorkLists"],
+    1363: ["WorkProjects", "WorkProject", "WorkRoadmap", "WorkRoadmapRun", "WorkTimeline", "WorkLists"],
     1364: ["WorkAssistant"],
     1365: ["WorkFirstRun"],
 }

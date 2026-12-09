@@ -5,7 +5,7 @@ Home: what needs you, what pi is doing, what comes next, and one line of health.
 **How a person uses it.**
 - **The greeting** says the state in one sentence: 3 tasks moving, 4 need you, the first blocks the launch.
 - **What should pi do next?** Write a task in a sentence and press Draft the task. pi drafts the issue in the New task dialog (WorkNewTask). The chips start from a common kind of task.
-- **Where the work is**: the six lanes as one strip, joined left to right, each with its count and a line on it. Needs you is shaded: it is the one a person moves. Each opens the board filtered to it. Under it, one line of health: the problem, if any, how busy the machines are and today's spend.
+- **Where the work is**: the six lanes as one strip, joined left to right, each with its count, a line on it and up to three references (#1309). Needs you is shaded: it is the one a person moves. Each opens the board filtered to it. Under it, one line of health: the problem, if any, how busy the machines are and today's spend.
 - **Needs you**, most urgent first. Each row says what pi asks, what it suggests and what the task blocks, with the answer buttons. A setup problem shows here too when it stops a task, with the one way to fix it.
 - **pi is working on**: each task's sentence, its step, its time and its spend against its limit.
 - **pi suggests**: up to 3 changes that would save work, each with the numbers behind it and where it comes from: a drafted answer to what runs keep asking (#1314), an automation in shadow that would have started what you started by hand (#1268), a cheaper model for the same result (#1313). Each opens a preview; Not now hides it for 7 days.

@@ -1,4 +1,4 @@
-<!-- @dsCard group="Work" height=2440 width=1440 subtitle="Home: where the work is, what needs you, what pi suggests, the last 7 days" -->
+<!-- @dsCard group="Work" height=2490 width=1440 subtitle="Home: where the work is, what needs you, what pi suggests, the last 7 days" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -179,6 +179,9 @@
 .fl__l { display: flex; gap: 6px; align-items: center; color: var(--tone-ink); font-size: 13px; font-weight: 750; }
 .fl__s b { font-size: 32px; line-height: 38px; font-weight: 800; letter-spacing: -.02em; }
 .fl__s small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.fl__refs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.fl__refs i { font-style: normal; font-family: var(--font-mono); font-size: 11.5px; padding: 1px 6px; border-radius: 6px; background: var(--surface-2); color: var(--ink-muted); }
+.fl__s--you .fl__refs i { background: var(--surface); }
 .fl__t { position: absolute; left: 0; right: 0; bottom: 6px; height: 6px; background: var(--tone); }
 .fl__s:first-child .fl__t { border-radius: 4px 0 0 4px; }
 .fl__s:last-child .fl__t { border-radius: 0 4px 4px 0; }
@@ -272,6 +275,14 @@
   .wf-compose__row .btn { margin-left: 0; }
 }
 
+.stts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.stts--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stt { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; padding: 12px; border-radius: 12px; background: var(--surface-2); }
+.stt b { font-size: 14px; }
+.stt p { margin: 2px 0 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.stt .tk__acts { margin-top: 8px; }
+@media (max-width: 1180px) { .stts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .stts, .stts--2 { grid-template-columns: minmax(0, 1fr); } }
 .wf-cols--task { grid-template-columns: minmax(0, 1fr) 360px; }
 .wf-side2 { gap: 14px; }
 .wf-q { font-size: 20px; line-height: 28px; font-weight: 750; letter-spacing: -.01em; }
@@ -492,7 +503,7 @@
   
 </div><section class="wf-card fl" id="p-wh-flow" data-panel aria-label="Where the work is">
   <div class="wf-card__h"><h2>Where the work is</h2><span class="wf-card__sub">14 tasks in 5 projects, left to right</span><span class="wf-card__end"><a class="link" href="#">Open the board</a></span></div>
-  <div class="fl__row"><a class="fl__s tone-idle" href="#"><span class="fl__l"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-hourglass"/></svg>In line</span><b>3</b><small>the longest waits 1h</small><span class="fl__t" aria-hidden="true"></span></a><a class="fl__s tone-running" href="#"><span class="fl__l"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-running"/></svg>Working</span><b>3</b><small>one fixes its own checks</small><span class="fl__t" aria-hidden="true"></span></a><a class="fl__s tone-parked fl__s--you" href="#"><span class="fl__l"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg>Needs you</span><b>4</b><small>the first blocks the launch</small><span class="fl__t" aria-hidden="true"></span></a><a class="fl__s tone-attention" href="#"><span class="fl__l"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pr"/></svg>In review</span><b>3</b><small>checks or a review pending</small><span class="fl__t" aria-hidden="true"></span></a><a class="fl__s tone-ok" href="#"><span class="fl__l"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg>Ready to merge</span><b>1</b><small>merging is yours</small><span class="fl__t" aria-hidden="true"></span></a><a class="fl__s tone-ok" href="#"><span class="fl__l"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg>Done</span><b>6</b><small>today, $2.10 spent on them</small><span class="fl__t" aria-hidden="true"></span></a></div>
+  <div class="fl__row"><a class="fl__s tone-idle" href="#"><span class="fl__l"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-hourglass"/></svg>In line</span><b>3</b><small>the longest waits 1h</small><span class="fl__refs"><i>api#163</i><i>web#433</i><i>local:site</i></span><span class="fl__t" aria-hidden="true"></span></a><a class="fl__s tone-running" href="#"><span class="fl__l"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-running"/></svg>Working</span><b>3</b><small>one fixes its own checks</small><span class="fl__refs"><i>web#520</i><i>billing#261</i><i>api#165</i></span><span class="fl__t" aria-hidden="true"></span></a><a class="fl__s tone-parked fl__s--you" href="#"><span class="fl__l"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg>Needs you</span><b>4</b><small>the first blocks the launch</small><span class="fl__refs"><i>api#131</i><i>web#415</i><i>docs#88</i></span><span class="fl__t" aria-hidden="true"></span></a><a class="fl__s tone-attention" href="#"><span class="fl__l"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pr"/></svg>In review</span><b>3</b><small>checks or a review pending</small><span class="fl__refs"><i>api#158</i><i>web#521</i><i>2 parts</i></span><span class="fl__t" aria-hidden="true"></span></a><a class="fl__s tone-ok" href="#"><span class="fl__l"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg>Ready to merge</span><b>1</b><small>merging is yours</small><span class="fl__refs"><i>web#516</i></span><span class="fl__t" aria-hidden="true"></span></a><a class="fl__s tone-ok" href="#"><span class="fl__l"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg>Done</span><b>6</b><small>today, $2.10 spent on them</small><span class="fl__refs"><i>api#157</i><i>web#512</i></span><span class="fl__t" aria-hidden="true"></span></a></div>
   <p class="fl__h tone-attention"><span class="dot"></span><span><b>1 problem:</b> build3&#39;s network proxy is down, so billing#260 could not start.</span><span class="fl__hm">3 machines · 5 of 9 slots busy · $15.04 of $25.00 today</span><a class="link" href="#">System</a></p>
 </section><div class="wf-cols"><div class="wf-stack"><section class="wf-compose wf-compose--big" id="p-wh-new" data-panel>
   <label class="wf-compose__l" for="p-wh-new-t"><span class="wf-pi" aria-label="pi">pi</span><span>What should pi do next?</span></label>

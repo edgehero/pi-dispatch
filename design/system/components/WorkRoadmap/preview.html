@@ -1,4 +1,4 @@
-<!-- @dsCard group="Projects" height=1180 width=1440 subtitle="A project&#x27;s roadmap: goal, Now Next Later, timeline, how it is kept" -->
+<!-- @dsCard group="Projects" height=1220 width=1440 subtitle="A project&#x27;s roadmap: goal, Now Next Later, timeline, how it is kept" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -179,6 +179,9 @@
 .fl__l { display: flex; gap: 6px; align-items: center; color: var(--tone-ink); font-size: 13px; font-weight: 750; }
 .fl__s b { font-size: 32px; line-height: 38px; font-weight: 800; letter-spacing: -.02em; }
 .fl__s small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.fl__refs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.fl__refs i { font-style: normal; font-family: var(--font-mono); font-size: 11.5px; padding: 1px 6px; border-radius: 6px; background: var(--surface-2); color: var(--ink-muted); }
+.fl__s--you .fl__refs i { background: var(--surface); }
 .fl__t { position: absolute; left: 0; right: 0; bottom: 6px; height: 6px; background: var(--tone); }
 .fl__s:first-child .fl__t { border-radius: 4px 0 0 4px; }
 .fl__s:last-child .fl__t { border-radius: 0 4px 4px 0; }
@@ -272,6 +275,14 @@
   .wf-compose__row .btn { margin-left: 0; }
 }
 
+.stts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.stts--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stt { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; padding: 12px; border-radius: 12px; background: var(--surface-2); }
+.stt b { font-size: 14px; }
+.stt p { margin: 2px 0 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.stt .tk__acts { margin-top: 8px; }
+@media (max-width: 1180px) { .stts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .stts, .stts--2 { grid-template-columns: minmax(0, 1fr); } }
 .wf-cols--task { grid-template-columns: minmax(0, 1fr) 360px; }
 .wf-side2 { gap: 14px; }
 .wf-q { font-size: 20px; line-height: 28px; font-weight: 750; letter-spacing: -.01em; }
@@ -591,18 +602,15 @@
   .setr { flex-wrap: wrap; }
 }
 
-.stts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.stts--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.stt { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; padding: 12px; border-radius: 12px; background: var(--surface-2); }
-.stt b { font-size: 14px; }
-.stt p { margin: 2px 0 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
-.stt .tk__acts { margin-top: 8px; }
 .lvs { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .lv { display: grid; grid-template-columns: 44px 18px minmax(0, 1fr); gap: 8px; align-items: start; padding: 7px 8px; border-radius: 10px; font-size: 13.5px; line-height: 19px; }
 .lv__t { color: var(--ink-faint); font-size: 12px; font-variant-numeric: tabular-nums; }
 .lv .ic { margin-top: 2px; color: var(--ink-muted); }
 .lv--now { background: var(--running-tint); }
 .pb19 { width: 19%; } .pb62 { width: 62%; }
+.oc-ctl { display: flex; gap: 10px; flex-wrap: wrap; }
+.oc-ctl .seg { flex-wrap: wrap; height: auto; }
+.oc-cover { margin: -6px 0 0; }
 .sh-lanes li .ic { color: var(--tone-ink); }
 .sh-tasks { display: grid; gap: 10px; }
 .sh-rules { display: grid; gap: 8px; margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 19px; }
@@ -631,6 +639,9 @@
 .gt--d { left: 4%; width: 18%; background: var(--attention); }
 .gt--e { left: 30%; width: 22%; background: var(--line-strong); }
 .gt--f { left: 48%; width: 34%; background: var(--line-strong); }
+.gt--blocked { background: repeating-linear-gradient(135deg, var(--line-strong) 0 4px, transparent 4px 8px); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.gt__dep { position: absolute; left: calc(100% + 0px); top: 0; transform: translateX(-100%); color: var(--ink-faint); font-size: 11px; line-height: 16px; white-space: nowrap; }
+.gt { position: relative; }
 .si { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 32px; align-items: start; max-width: 1240px; margin: 0 auto; padding: 48px 32px; box-sizing: border-box; min-height: 100vh; background: var(--canvas); }
 .si__card { display: grid; gap: 14px; padding: 28px; border-radius: 22px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
 .si__card h1 { margin: 0; font-size: 22px; font-weight: 800; }
@@ -695,7 +706,7 @@
   <div class="rms"><section class="rm"><h3 class="wf-h3">Now</h3><ul><li><span class="tk__ref">api#147</span><b>Cursor pagination</b><span class="badge tone-running"><svg class="ic" aria-hidden="true"><use href="#i-running"/></svg>Working</span></li><li><span class="tk__ref">api#131</span><b>Export limit: per key or per account?</b><span class="badge tone-parked"><svg class="ic" aria-hidden="true"><use href="#i-parked"/></svg>Needs you</span></li><li><span class="tk__ref">api#160</span><b>Export filters, in the API</b><span class="badge tone-attention"><svg class="ic" aria-hidden="true"><use href="#i-attention"/></svg>In review</span></li></ul></section><section class="rm"><h3 class="wf-h3">Next</h3><ul><li><span class="tk__ref">api#163</span><b>Retry exports on HTTP 429</b><span class="badge tone-idle"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg>In line</span></li><li><span class="tk__ref">api#170</span><b>Refund events in exports</b><span class="badge tone-idle"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg>Not started</span></li></ul></section><section class="rm"><h3 class="wf-h3">Later</h3><ul><li><span class="tk__ref">api#175</span><b>A read-only GraphQL API</b><span class="badge tone-idle"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg>Not started</span></li><li><span class="tk__ref">api#180</span><b>Export the audit log</b><span class="badge tone-idle"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg>Not started</span></li></ul></section></div>
 </section><section class="wf-card" id="p-wrm-timeline" data-panel>
   <div class="wf-card__h"><h2>Timeline</h2><span class="wf-card__end"><div class="seg" role="group" aria-label="Range"><button aria-pressed="false">2 weeks</button><button aria-pressed="true">To the goal</button></div></span></div>
-  <div class="gt"><div class="gt__h"><span></span><span class="gt__ax"><i>9 Dec</i><i>16 Dec</i><i>23 Dec</i><i>30 Dec</i><i>6 Jan</i><i>15 Jan</i></span></div><ul><li><span class="tk__ref">api#147</span><span class="gt__track"><span class="gt__bar gt--a"></span></span></li><li><span class="tk__ref">api#131</span><span class="gt__track"><span class="gt__bar gt--b"></span></span></li><li><span class="tk__ref">api#140</span><span class="gt__track"><span class="gt__bar gt--c"></span></span></li><li><span class="tk__ref">api#160</span><span class="gt__track"><span class="gt__bar gt--d"></span></span></li><li><span class="tk__ref">api#163</span><span class="gt__track"><span class="gt__bar gt--e"></span></span></li><li><span class="tk__ref">api#170</span><span class="gt__track"><span class="gt__bar gt--f"></span></span></li></ul></div><p class="wf-sys__l">Forecasts from the last 30 days of each kind of task. api#140 starts after api#131 is answered.</p>
+  <div class="gt"><div class="gt__h"><span></span><span class="gt__ax"><i>9 Dec</i><i>16 Dec</i><i>23 Dec</i><i>30 Dec</i><i>6 Jan</i><i>15 Jan</i></span></div><ul><li><span class="tk__ref">api#147</span><span class="gt__track"><span class="gt__bar gt--a"></span></span></li><li><span class="tk__ref">api#131</span><span class="gt__track"><span class="gt__bar gt--b"></span><small class=gt__dep>parked: stalls until answered</small></span></li><li><span class="tk__ref">api#140</span><span class="gt__track"><span class="gt__bar gt--c gt--blocked"></span><small class=gt__dep>after api#131, from the forge</small></span></li><li><span class="tk__ref">api#160</span><span class="gt__track"><span class="gt__bar gt--d"></span></span></li><li><span class="tk__ref">api#163</span><span class="gt__track"><span class="gt__bar gt--e"></span><small class=gt__dep>after api#147, from the flow</small></span></li><li><span class="tk__ref">api#170</span><span class="gt__track"><span class="gt__bar gt--f"></span></span></li></ul><span class="gt__goal" aria-hidden="true"></span></div><p class="wf-sys__l">Forecasts from the last 30 days of each kind of task. Hatched is blocked; a dependency from the forge is solid, one the flow inferred is dashed. The path to 15 Jan runs through api#131 and api#140, with 9 days of slack. Waiting on api: billing#261 and web#527.</p>
 </section></div><div class="wf-stack"><section class="wf-card" id="p-wrm-waiting" data-panel>
   <div class="wf-card__h"><h2>Waiting for you</h2></div>
   <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg><span><b>Answer api#131</b><small>per API key or per account; it blocks the launch path</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-shield"/></svg><span><b>Approve moving api#170 into Now</b><small>the roadmap may move items into Next alone, not into Now</small></span></li></ul>
@@ -703,8 +714,8 @@
   <div class="wf-card__h"><h2>What changed this morning, and why</h2></div>
   <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flag"/></svg><span><b>api#163 moved to Next</b><small>api#147 frees its slot by Friday; undo</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flag"/></svg><span><b>api#170 added to Next</b><small>billing#261 needs refund events; undo</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"/></svg><span><b>api#175 stays in Later</b><small>no goal needs it before 15 Jan</small></span></li></ul>
 </section><section class="wf-card" id="p-wrm-keep" data-panel>
-  <div class="wf-card__h"><h2>How this roadmap is kept</h2><span class="wf-card__end"><a class="link" href="#">Change</a></span></div>
-  <dl class="wf-props"><div><dt>Mode</dt><dd>pi keeps it; you approve moves into Now</dd></div><div><dt>May change alone</dt><dd>Next and Later, with a reason each</dd></div><div><dt>Runs</dt><dd>every day at 06:00, and 15m after a task changes lane</dd></div><div><dt>Mirror</dt><dd>the GitHub project &#34;api roadmap&#34;</dd></div></dl>
+  <div class="wf-card__h"><h2>How this roadmap is kept</h2><span class="wf-card__end"><a class="link" href="#">Last update</a></span></div>
+  <div class="seg" role="group" aria-label="Mode"><button aria-pressed="false">Off</button><button aria-pressed="false">Advise</button><button aria-pressed="true">Keep</button><button aria-pressed="false">Drive</button></div><dl class="wf-props"><div><dt>Keep</dt><dd>pi orders Next and Later, with a reason each; moves into Now wait for you</dd></div><div><dt>Limits</dt><dd>at most 3 moves an update, $0.40 an update</dd></div><div><dt>Runs</dt><dd>every day at 06:00, and 15m after a task changes lane</dd></div><div><dt>Mirror</dt><dd>the GitHub project &#34;api roadmap&#34;, written after each update</dd></div></dl><p class="wf-say"><span><b>Drive, in shadow:</b> it would have started api#163 on 3 Dec and api#170 on 5 Dec; you started both the same day.</span></p>
 </section></div></div>
 </main>
 

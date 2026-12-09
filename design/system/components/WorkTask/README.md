@@ -10,7 +10,9 @@ One task's page while it needs you: the question, what it blocks, pi's suggestio
 - **What the issue says**, **What pi checked** and **Links** are folded.
 - **Story** lists what happened, in order. The side lists the task's facts, its attempts, and Under the hood.
 
-**Panels.** `p-wt-ask`, `p-wt-story`, `p-wt-props`.
+- **This page in its other states** (#1309 parts 3 and 4): follow-ups stopped, with Try once more and Stop following; following up; in shadow; a conflict while it waits; its issue closed while pi works, with Cancel; dropped at pickup because its issue closed, free.
+
+**Panels.** `p-wt-ask`, `p-wt-story`, `p-wt-props`, `p-wt-states`.
 
 **The server provides.** The request's fields and the council's outcome (#1238, #1240), the work record, and the run's facts. Agent text is shown to operators only, inside a frame that says pi wrote it.
 

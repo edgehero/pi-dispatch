@@ -64,6 +64,8 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkFlowsMap: "Planned by #1359, part of #1352: the flows map, kept whole; its ledger arrives when it is built.",
   WorkSandboxes: "Planned by #1360, part of #1352: Sandboxes, kept whole; its ledger arrives when it is built.",
   WorkLists: "Planned by #1363, part of #1352: lists across projects, kept whole; its ledger arrives when it is built.",
+  WorkRoadmapRun: "Planned by #1363, part of #1352: an update of a roadmap, kept whole; its ledger arrives when it is built.",
+  WorkTimeline: "Planned by #1363, part of #1352: every project on one timeline, kept whole; its ledger arrives when it is built.",
   WorkCouncil: "Planned by #1357, part of #1352: a council's run, kept whole; its ledger arrives when it is built.",
   WorkHome: "Planned by #1356, part of #1352: Home around tasks; its ledger arrives when it is built.",
   WorkBoard: "Planned by #1357, part of #1352: Tasks as a board with a side panel; its ledger arrives when it is built.",

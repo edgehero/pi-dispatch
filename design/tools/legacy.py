@@ -35,14 +35,14 @@ REPLACED_BY = {
     "RunChatStates": ("WorkRunLive", "Message pi"), "RunViewer": ("WorkRunLive", "as a viewer"), "ForkRun": ("WorkRunLive", "run again"),
     "RunLoaded": ("WorkRun", "What it loaded"), "LoadedStates": ("WorkRun", "What it loaded"), "RunWorkspace": ("WorkRunLive", "ended, workspace kept"),
     "RunWorkspaceStates": ("WorkRunLive", "ended, workspace kept"), "RunMergeGate": ("WorkRunLive", "at the merge gate"), "CouncilRun": ("WorkCouncil", "the whole page"),
-    "RoadmapUpdate": ("WorkRoadmap", "what changed this morning"), "SandboxesScreen": ("WorkSandboxes", "the whole page"), "ZeroTouchScreen": ("WorkZeroTouch", "the whole page"),
+    "RoadmapUpdate": ("WorkRoadmapRun", "the whole page"), "SandboxesScreen": ("WorkSandboxes", "the whole page"), "ZeroTouchScreen": ("WorkZeroTouch", "the whole page"),
     "ZeroTouchViewer": ("WorkZeroTouch", "as a viewer"), "ArtifactPage": ("WorkKeptPage", "the whole page"), "ArtifactButtonPreview": ("WorkKeptPage", "a button's ask"),
     "ArtifactStates": ("WorkKeptPage", "around a kept page"),
     # Projects
-    "ProjectsScreen": ("WorkProjects", "the whole page"), "ProjectsTimeline": ("WorkLists", "Timeline, across projects"), "RoadmapLists": ("WorkLists", "the whole page"),
+    "ProjectsScreen": ("WorkProjects", "the whole page"), "ProjectsTimeline": ("WorkTimeline", "the whole page"), "RoadmapLists": ("WorkLists", "the whole page"),
     "ProjectHome": ("WorkProject", "the whole page"), "ProjectDetail": ("WorkProject", "Settings"), "ProjectLoads": ("WorkRun", "What it loaded"),
     "RoadmapPage": ("WorkRoadmap", "the whole page"), "RoadmapGantt": ("WorkRoadmap", "the timeline"), "RoadmapSettings": ("WorkRoadmap", "how it is kept"),
-    "RoadmapStates": ("WorkRoadmap", "lane badges"), "RoadmapContract": ("WorkRoadmap", "how it is kept"), "ProjectCouncil": ("WorkProject", "Council"),
+    "RoadmapStates": ("WorkRoadmapRun", "the roadmap in its other states"), "RoadmapContract": ("WorkRoadmapRun", "what it read, and the checks"), "ProjectCouncil": ("WorkProject", "Council"),
     # Automation
     "AutomationScreen": ("WorkAutomations", "the whole page"), "TriggersScreen": ("WorkAutomations", "on the forge"), "TriggersViewer": ("WorkAutomations", "as a viewer"),
     "TriggerDetail": ("WorkAutomation", "the whole page"), "TriggerEnvironment": ("WorkAutomation", "what its jobs hold"),

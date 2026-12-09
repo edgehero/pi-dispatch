@@ -185,7 +185,55 @@ def council_page():
     return wshell("Projects", ["Projects", "api", "Council", "api#131"], inner)
 
 
+# ---------------------------------------------------------------- WorkRoadmapRun (#1254)
+def roadmaprun_page():
+    read = wcard("What it read", nexts([("folder", "api&#39;s goals and the roadmap as it stood", "8 items, 1 goal, read at 06:00"), ("issue", "14 tasks and their lanes", "from work records (#1309)"),
+                                         ("git", "Dependencies from the forge", "2, from issue links"), ("info", "What it may change alone", "Next and Later; at most 3 moves")]), id_="p-wru-read")
+    changes = wcard("Each change, its reason and result", wt([("", False), ("Change", False), ("Why", False), ("Result", False)], [
+        [mark(None), "api#163 to Next", "api#147 frees its slot by Friday", badge("ok", "Applied")],
+        [mark(None), "api#170 to Next", "billing#261 needs refund events", badge("ok", "Applied")],
+        [mark("decide"), "api#170 into Now", "it is on the launch path", badge("approval", "Waits for you")],
+        [mark("fix"), "api#175 out of Later", "no goal needs it", badge("refused", "Refused: a 4th move")]]), id_="p-wru-changes")
+    judge = wcard("The checks", nexts([("done", "Every item exists and is open", "worker code, not a model"), ("done", "Inside its limits", "3 moves, $0.31 of $0.40"),
+                                       ("done", "Nothing moved into Now without a person", ""), ("done", "The forge mirror written", "the GitHub project, 06:02")]), id_="p-wru-judge")
+    tiles = "".join([
+        state_tile(None, "No roadmap yet", "Add a goal and pi drafts Now, Next and Later for you to check.", btn("Add a goal", "primary")),
+        state_tile(None, "Off", "Nothing is ordered for you. The board still shows what runs.", ""),
+        state_tile(None, "Advise", "pi proposes moves; each waits for you.", ""),
+        state_tile("fix", "An update failed", "06:00&#39;s update could not read the forge. The roadmap stays as it was.", btn("Update now", "", "rerun")),
+        state_tile("fix", "The mirror is behind", "The GitHub project was changed by hand since 06:02. pi does not overwrite it.", '<a class="link" href="#">See the difference</a>'),
+        state_tile(None, "Read-only console", "Moves and settings need a writable host. The page says which file.", ""),
+    ])
+    states = wcard("The roadmap in its other states", f'<div class="stts">{tiles}</div>', id_="p-wru-states")
+    inner = (head("An update of api&#39;s roadmap", f'{ptag("api")} 06:00 today · 2 moves applied, 1 waits for you, 1 refused · $0.31', end=btn("Open the roadmap", "", "flag")) +
+             f'<div class="wf-cols"><div class="wf-stack">{changes}{read}</div><div class="wf-stack">{judge}</div></div>' + states)
+    return wshell("Projects", ["Projects", "api", "Roadmap", "06:00 update"], inner)
+
+
+# ---------------------------------------------------------------- WorkTimeline (#1254)
+TL = [("api", [("api#147", "a", ""), ("api#131", "b", "parked"), ("api#140", "c gt--blocked", "")]),
+      ("web", [("web#520", "a", ""), ("web#527", "e gt--blocked", "after api#160")]),
+      ("billing", [("billing#261", "d", "launch"), ("billing#270", "f", "after api#170")]),
+      ("docs", [("docs#91", "e", "after api#160, web#527")])]
+
+
+def timeline_page():
+    rows = ""
+    for p, items in TL:
+        rows += f'<li class="tl__p">{ptag(p)}</li>' + "".join(f'<li><span class="tk__ref">{r}</span><span class="gt__track"><span class="gt__bar gt--{c}"></span>{f"<small class=gt__dep>{d}</small>" if d else ""}</span></li>' for r, c, d in items)
+    chart = wcard("Every project, to the billing launch", f'<div class="gt"><div class="gt__h"><span></span><span class="gt__ax"><i>9 Dec</i><i>16 Dec</i><i>23 Dec</i><i>30 Dec</i><i>6 Jan</i><i>15 Jan</i></span></div><ul>{rows}</ul></div>'
+                  '<p class="wf-sys__l">Dependencies across projects from the forge (solid) and the roadmaps (dashed). A parked task stalls everything after it until it is answered; blocked ones are hatched.</p>',
+                  id_="p-wtl-chart", end='<div class="seg" role="group" aria-label="Range"><button aria-pressed="false">2 weeks</button><button aria-pressed="true">To the goal</button></div>')
+    parked = wcard("Parked, and what each holds up", nexts([("parked", "api#131: per key or per account?", "holds up api#140, billing#270, and 9 days of slack")]), id_="p-wtl-parked")
+    blocked = wcard("Blocked", nexts([("attention", "api#140", "after api#131"), ("attention", "web#527", "after api#160, in review")]), id_="p-wtl-blocked")
+    path = wcard("The path to the billing launch", say("<b>9 days of slack.</b> api#131, then api#140, then billing#270.", "", None), id_="p-wtl-path")
+    inner = (head("Projects", "Every project on one timeline: what waits on what, across projects.") + views(["Projects", "Lists", "Timeline"], "Timeline", "Projects views") +
+             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{chart}</div><div class="wf-stack">{path}{parked}{blocked}</div></div>')
+    return wshell("Projects", ["Projects", "Timeline"], inner)
+
+
 CSS4 = """
+.tl__p { padding-top: 6px; }
 .kp { gap: 10px; }
 .kp__strip { display: flex; gap: 8px; align-items: flex-start; margin: 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .kp__frame { display: grid; gap: 12px; padding: 16px; border-radius: 12px; box-shadow: inset 0 0 0 2px var(--line-strong); background: var(--canvas); }
@@ -256,6 +304,16 @@ README4 = {
                     ["p-wl-lists", "p-wl-board", "p-wl-changed", "p-wl-who"],
                     "Central lists and their moves (#1332, #1346), projects.json.",
                     "It keeps RoadmapLists whole: a roadmap that is no one project's.", P4),
+    "WorkRoadmapRun": rd("An update of a project's roadmap: what the flow read, each change with its reason and result, the checks worker code made, and the roadmap in its other states.",
+                         "- **Each change**: applied, waiting for you, or refused, with its reason.\n- **What it read**: goals, the roadmap, tasks and lanes, dependencies, what it may change alone.\n- **The checks**: made by worker code, never a model: items exist, inside limits, nothing into Now without a person, the mirror written.\n- **Other states**: no roadmap yet, off, advise, an update failed, the mirror behind, read-only.",
+                         ["p-wru-read", "p-wru-changes", "p-wru-judge", "p-wru-states"],
+                         "The roadmap flow's snapshot, plan and outcome (#1254), work records (#1309), the forge mirror.",
+                         "It keeps RoadmapUpdate, RoadmapContract and RoadmapStates whole.", P4),
+    "WorkTimeline": rd("Projects > Timeline: every project on one timeline, dependencies across projects, what is parked and what it holds up, what is blocked, and the path to a goal with its slack.",
+                       "- **The chart**: each project's tasks with forecasts; dependencies from the forge solid, from the roadmaps dashed; blocked hatched; parked stalls what follows.\n- **The path** to the goal and its slack, **Parked** with what each holds up, **Blocked** with what it waits for.",
+                       ["p-wtl-chart", "p-wtl-path", "p-wtl-parked", "p-wtl-blocked"],
+                       "Each project's roadmap and forecasts (#1254), work records (#1309), forge dependencies.",
+                       "It keeps ProjectsTimeline (the fleet's roadmap timeline) whole.", P4),
     "WorkCouncil": rd("A council's run: the request it judged, what it knew, each member's vote, and the count that decides.",
                       "- **The request**, as the agent wrote it, and its class.\n- **What it knew**: the project's sources and the decider's notes.\n- **Votes**: model, vote, how sure, enough context, cost; each reason opens.\n- **The count**: each condition, decided by worker code; when one fails, it goes to a person with the council's lean.",
                       ["p-wco-request", "p-wco-knew", "p-wco-votes", "p-wco-count"],
@@ -271,6 +329,8 @@ CARDS4 = [
     ("WorkFlowsMap", 900, 1440, "Which automation starts which skill, and what nothing reaches", "Map", flowsmap_page),
     ("WorkSandboxes", 1000, 1440, "Sandboxes: kept workspaces, a fresh one, how it opens", "Sandboxes", sandboxes_page),
     ("WorkLists", 1000, 1440, "Lists that span projects", "Lists", lists_page),
+    ("WorkRoadmapRun", 1100, 1440, "An update of a roadmap: what it read, each change, the checks, its states", "An update of api's roadmap", roadmaprun_page),
+    ("WorkTimeline", 900, 1440, "Every project on one timeline, to a goal", "Timeline", timeline_page),
     ("WorkCouncil", 1000, 1440, "A council's run: votes and the count", "Council on api#131", council_page),
 ]
 

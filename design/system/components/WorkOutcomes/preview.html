@@ -1,4 +1,4 @@
-<!-- @dsCard group="System" height=970 width=1440 subtitle="Outcomes: what each attempt delivered, goals, what it learned" -->
+<!-- @dsCard group="System" height=1490 width=1440 subtitle="Outcomes: what each attempt delivered, goals, what it learned" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -179,6 +179,9 @@
 .fl__l { display: flex; gap: 6px; align-items: center; color: var(--tone-ink); font-size: 13px; font-weight: 750; }
 .fl__s b { font-size: 32px; line-height: 38px; font-weight: 800; letter-spacing: -.02em; }
 .fl__s small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.fl__refs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.fl__refs i { font-style: normal; font-family: var(--font-mono); font-size: 11.5px; padding: 1px 6px; border-radius: 6px; background: var(--surface-2); color: var(--ink-muted); }
+.fl__s--you .fl__refs i { background: var(--surface); }
 .fl__t { position: absolute; left: 0; right: 0; bottom: 6px; height: 6px; background: var(--tone); }
 .fl__s:first-child .fl__t { border-radius: 4px 0 0 4px; }
 .fl__s:last-child .fl__t { border-radius: 0 4px 4px 0; }
@@ -272,6 +275,14 @@
   .wf-compose__row .btn { margin-left: 0; }
 }
 
+.stts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.stts--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stt { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; padding: 12px; border-radius: 12px; background: var(--surface-2); }
+.stt b { font-size: 14px; }
+.stt p { margin: 2px 0 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.stt .tk__acts { margin-top: 8px; }
+@media (max-width: 1180px) { .stts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .stts, .stts--2 { grid-template-columns: minmax(0, 1fr); } }
 .wf-cols--task { grid-template-columns: minmax(0, 1fr) 360px; }
 .wf-side2 { gap: 14px; }
 .wf-q { font-size: 20px; line-height: 28px; font-weight: 750; letter-spacing: -.01em; }
@@ -591,18 +602,15 @@
   .setr { flex-wrap: wrap; }
 }
 
-.stts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.stts--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.stt { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; padding: 12px; border-radius: 12px; background: var(--surface-2); }
-.stt b { font-size: 14px; }
-.stt p { margin: 2px 0 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
-.stt .tk__acts { margin-top: 8px; }
 .lvs { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .lv { display: grid; grid-template-columns: 44px 18px minmax(0, 1fr); gap: 8px; align-items: start; padding: 7px 8px; border-radius: 10px; font-size: 13.5px; line-height: 19px; }
 .lv__t { color: var(--ink-faint); font-size: 12px; font-variant-numeric: tabular-nums; }
 .lv .ic { margin-top: 2px; color: var(--ink-muted); }
 .lv--now { background: var(--running-tint); }
 .pb19 { width: 19%; } .pb62 { width: 62%; }
+.oc-ctl { display: flex; gap: 10px; flex-wrap: wrap; }
+.oc-ctl .seg { flex-wrap: wrap; height: auto; }
+.oc-cover { margin: -6px 0 0; }
 .sh-lanes li .ic { color: var(--tone-ink); }
 .sh-tasks { display: grid; gap: 10px; }
 .sh-rules { display: grid; gap: 8px; margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 19px; }
@@ -631,6 +639,9 @@
 .gt--d { left: 4%; width: 18%; background: var(--attention); }
 .gt--e { left: 30%; width: 22%; background: var(--line-strong); }
 .gt--f { left: 48%; width: 34%; background: var(--line-strong); }
+.gt--blocked { background: repeating-linear-gradient(135deg, var(--line-strong) 0 4px, transparent 4px 8px); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.gt__dep { position: absolute; left: calc(100% + 0px); top: 0; transform: translateX(-100%); color: var(--ink-faint); font-size: 11px; line-height: 16px; white-space: nowrap; }
+.gt { position: relative; }
 .si { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 32px; align-items: start; max-width: 1240px; margin: 0 auto; padding: 48px 32px; box-sizing: border-box; min-height: 100vh; background: var(--canvas); }
 .si__card { display: grid; gap: 14px; padding: 28px; border-radius: 22px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
 .si__card h1 { margin: 0; font-size: 22px; font-weight: 800; }
@@ -686,10 +697,13 @@
 <div class="wf-head">
   <div><h1>Runs</h1><p class="wf-sub">Every attempt, what it delivered, and how often it needed a person.</p></div>
   
-</div><nav class="wf-views" aria-label="Runs views"><a href="#">Runs</a><a href="#" aria-current="page">Outcomes</a><a href="#">Zero touch</a><a href="#">Kept pages</a><a href="#">Sandboxes</a></nav><div class="wf-stats" id="p-wo-numbers" data-panel><div class="wf-stat"><span>Pull requests</span><b>31</b><small>opened, 7 days</small></div><div class="wf-stat tone-ok"><span>Merged</span><b>24</b><small>of 27 closed</small></div><div class="wf-stat"><span>First pass</span><b>19</b><small>of 24, no follow-up</small></div><div class="wf-stat tone-attention"><span>Reverted</span><b>1</b><small>api#152, a migration</small></div><div class="wf-stat"><span>Time to merge</span><b>3h</b><small>median</small></div></div><section class="wf-card" id="p-wo-list" data-panel>
+</div><nav class="wf-views" aria-label="Runs views"><a href="#">Runs</a><a href="#" aria-current="page">Outcomes</a><a href="#">Zero touch</a><a href="#">Kept pages</a><a href="#">Sandboxes</a></nav><div class="oc-ctl"><div class="seg" role="group" aria-label="Window"><button aria-pressed="true">7 days</button><button aria-pressed="false">30 days</button><button aria-pressed="false">90 days</button></div><div class="seg" role="group" aria-label="By"><button aria-pressed="true">Project</button><button aria-pressed="false">Repository</button><button aria-pressed="false">Automation</button><button aria-pressed="false">Skill</button><button aria-pressed="false">Model</button></div></div><div class="wf-stats" id="p-wo-numbers" data-panel><div class="wf-stat"><span>Pull requests opened</span><b>31</b></div><div class="wf-stat"><span>Merged</span><b>24</b><small>3 closed unmerged, 4 open</small></div><div class="wf-stat tone-ok"><span>Merge share</span><b>89%</b><small>24 of 27 decided</small></div><div class="wf-stat"><span>First pass</span><b>79%</b><small>19 of 24 merged</small></div><div class="wf-stat"><span>Time to merge</span><b>3h</b><small>median</small></div><div class="wf-stat"><span>Cost a merged PR</span><b>$1.31</b><small>every run that names it</small></div></div><div class="wf-stats"><div class="wf-stat"><span>Merged with no touch</span><b>17</b><small>of 24: no person in any of its runs</small></div><div class="wf-stat"><span>Completed with no change</span><b>6</b><small>4 from triage, as expected</small></div><div class="wf-stat tone-attention"><span>Reverted</span><b>1</b><small>api#152</small></div><div class="wf-stat"><span>Checks failed after merge</span><b>0</b><small>on main</small></div></div><p class="wf-sys__l oc-cover">Covers 2 Dec 14:00 to 9 Dec 14:00. 2 pull requests have runs past retention, so their numbers are partial, never zero. Viewers see every number: the records hold no text.</p><section class="wf-card" id="p-wo-list" data-panel>
   <div class="wf-card__h"><h2>Each attempt, to its end</h2></div>
-  <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col"></th><th scope="col">Task</th><th scope="col">Attempt</th><th scope="col">Pull request</th><th scope="col">Checks</th><th scope="col">Review</th><th scope="col">Outcome</th><th scope="col" class=num>Cost</th></tr></thead><tbody><tr><td><span class="mk" aria-hidden="true"></span></td><td><a class="link" href="#">web#516</a> Sort exports by date</td><td><span class="code">gh-4c2e</span></td><td>#523</td><td>3 of 3</td><td>approved</td><td><span class="badge tone-ok"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg>Merged</span></td><td class=num>$1.04</td></tr><tr><td><span class="mk mk--ready" role="img" aria-label="Ready" title="Ready"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg></span></td><td><a class="link" href="#">api#160</a> Export filters</td><td><span class="code">gh-5e7a</span></td><td>#168</td><td>3 of 3</td><td>approved</td><td><span class="badge tone-ok"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg>Ready to merge</span></td><td class=num>$1.90</td></tr><tr><td><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span></td><td><a class="link" href="#">api#152</a> Index for exports</td><td><span class="code">gh-91aa</span></td><td>#159</td><td>3 of 3</td><td>approved</td><td><span class="badge tone-failed"><svg class="ic" aria-hidden="true"><use href="#i-failed"/></svg>Reverted</span></td><td class=num>$0.80</td></tr><tr><td><span class="mk" aria-hidden="true"></span></td><td><a class="link" href="#">docs#86</a> Export guide</td><td><span class="code">gh-a2d8</span></td><td>#40</td><td>1 of 1</td><td>none needed</td><td><span class="badge tone-ok"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg>Merged</span></td><td class=num>$0.22</td></tr></tbody></table></div>
-</section><div class="wf-cols"><div class="wf-stack"><section class="wf-card" id="p-wo-goals" data-panel>
+  <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col"></th><th scope="col">Task</th><th scope="col">Attempt</th><th scope="col">Pull request</th><th scope="col">Checks</th><th scope="col">Review</th><th scope="col">Delivery</th><th scope="col">After the merge</th><th scope="col" class=num>Cost</th></tr></thead><tbody><tr><td><span class="mk" aria-hidden="true"></span></td><td><a class="link" href="#">web#516</a> Sort exports by date</td><td><span class="code">gh-4c2e</span></td><td>#523</td><td>3 of 3 passed at the head</td><td>approved</td><td><span class="badge tone-ok"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg>Merged</span></td><td>stable in 6 days</td><td class=num>$1.04</td></tr><tr><td><span class="mk mk--ready" role="img" aria-label="Ready" title="Ready"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg></span></td><td><a class="link" href="#">api#160</a> Export filters</td><td><span class="code">gh-5e7a</span></td><td>#168</td><td>3 of 3 passed at the head</td><td>approved</td><td><span class="badge tone-ok"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg>Ready to merge</span></td><td></td><td class=num>$1.90</td></tr><tr><td><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span></td><td><a class="link" href="#">api#152</a> Index for exports</td><td><span class="code">gh-91aa</span></td><td>#159</td><td>3 of 3 passed at the head</td><td>approved</td><td><span class="badge tone-failed"><svg class="ic" aria-hidden="true"><use href="#i-failed"/></svg>Merged</span></td><td>reverted 7 Dec</td><td class=num>$0.80</td></tr><tr><td><span class="mk" aria-hidden="true"></span></td><td><a class="link" href="#">web#521</a> Empty state for exports</td><td><span class="code">gh-a40b</span></td><td>#529</td><td>not read yet</td><td>none yet</td><td><span class="badge tone-attention"><svg class="ic" aria-hidden="true"><use href="#i-attention"/></svg>Open</span></td><td></td><td class=num>$0.55</td></tr><tr><td><span class="mk" aria-hidden="true"></span></td><td><a class="link" href="#">docs#86</a> Export guide</td><td><span class="code">gh-a2d8</span></td><td>#40</td><td>could not be read</td><td>none needed</td><td><span class="badge tone-ok"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg>Merged</span></td><td>stable</td><td class=num>$0.22</td></tr></tbody></table></div><p class="wf-sys__l">&#34;Passed at the head&#34;, never &#34;verified&#34;: the tests are the repository&#39;s. Stable is 7 days after the merge with no revert and no failed checks on the merge commit.</p>
+</section><div class="wf-cols"><div class="wf-stack"><section class="wf-card" id="p-wo-by" data-panel>
+  <div class="wf-card__h"><h2>By project</h2></div>
+  <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Project</th><th scope="col" class=num>Opened</th><th scope="col" class=num>Merged</th><th scope="col" class=num>Merge share</th><th scope="col" class=num>First pass</th><th scope="col" class=num>To merge</th><th scope="col" class=num>Cost a merged PR</th></tr></thead><tbody><tr><td><span class="wf-ptag wf-ptag--a">api</span></td><td class=num>11</td><td class=num>8</td><td class=num>89%</td><td class=num>75%</td><td class=num>4h</td><td class=num>$1.20</td></tr><tr><td><span class="wf-ptag wf-ptag--w">web</span></td><td class=num>12</td><td class=num>10</td><td class=num>91%</td><td class=num>80%</td><td class=num>2h</td><td class=num>$1.10</td></tr><tr><td><span class="wf-ptag wf-ptag--b">billing</span></td><td class=num>5</td><td class=num>3</td><td class=num>75%</td><td class=num>67%</td><td class=num>6h</td><td class=num>$2.40</td></tr><tr><td><span class="wf-ptag wf-ptag--d">docs</span></td><td class=num>3</td><td class=num>3</td><td class=num>100%</td><td class=num>100%</td><td class=num>1h</td><td class=num>$0.22</td></tr><tr><td><span class="wf-ptag wf-ptag--o">ops</span></td><td class=num>0</td><td class=num>0</td><td class=num>none</td><td class=num>none</td><td class=num></td><td class=num></td></tr></tbody></table></div>
+</section><section class="wf-card" id="p-wo-goals" data-panel>
   <div class="wf-card__h"><h2>Toward goals</h2></div>
   <div class="pbar" role="img" aria-label="64% of the launch merged"><span class="pbar__f pb62"></span></div>
   <p class="wf-sys__l"><b>Billing launch, 15 Jan</b>: 14 of 22 tasks merged. A merged task moves its roadmap item to Done by itself.</p>

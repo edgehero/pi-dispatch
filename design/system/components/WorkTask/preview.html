@@ -1,4 +1,4 @@
-<!-- @dsCard group="Work" height=1260 width=1440 subtitle="A task that needs you: the question, pi&#x27;s suggestion, the choices and its story" -->
+<!-- @dsCard group="Work" height=1620 width=1440 subtitle="A task that needs you: the question, pi&#x27;s suggestion, the choices and its story" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -179,6 +179,9 @@
 .fl__l { display: flex; gap: 6px; align-items: center; color: var(--tone-ink); font-size: 13px; font-weight: 750; }
 .fl__s b { font-size: 32px; line-height: 38px; font-weight: 800; letter-spacing: -.02em; }
 .fl__s small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.fl__refs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.fl__refs i { font-style: normal; font-family: var(--font-mono); font-size: 11.5px; padding: 1px 6px; border-radius: 6px; background: var(--surface-2); color: var(--ink-muted); }
+.fl__s--you .fl__refs i { background: var(--surface); }
 .fl__t { position: absolute; left: 0; right: 0; bottom: 6px; height: 6px; background: var(--tone); }
 .fl__s:first-child .fl__t { border-radius: 4px 0 0 4px; }
 .fl__s:last-child .fl__t { border-radius: 0 4px 4px 0; }
@@ -272,6 +275,14 @@
   .wf-compose__row .btn { margin-left: 0; }
 }
 
+.stts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.stts--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stt { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; padding: 12px; border-radius: 12px; background: var(--surface-2); }
+.stt b { font-size: 14px; }
+.stt p { margin: 2px 0 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.stt .tk__acts { margin-top: 8px; }
+@media (max-width: 1180px) { .stts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .stts, .stts--2 { grid-template-columns: minmax(0, 1fr); } }
 .wf-cols--task { grid-template-columns: minmax(0, 1fr) 360px; }
 .wf-side2 { gap: 14px; }
 .wf-q { font-size: 20px; line-height: 28px; font-weight: 750; letter-spacing: -.01em; }
@@ -512,7 +523,10 @@
   <h3 class="wf-h3">Attempts</h3>
   <ul class="wf-att"><li><span class="code">gh-2f6a</span><span>asked you</span><span class="muted">15:02</span></li></ul>
   <details class="wf-fold"><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg><b>Under the hood</b><span>run, machine, model</span></summary><div class="wf-fold__b"><dl class="wf-props"><div><dt>Run</dt><dd><span class="code">gh-2f6a</span> · attempt 1</dd></div><div><dt>Machine</dt><dd>mini1, local</dd></div><div><dt>Model</dt><dd><span class="code">anthropic/claude-sonnet-5-5</span></dd></div><div><dt>Council run</dt><dd><span class="code">gh-c41e</span></dd></div></dl></div></details>
-</aside></div>
+</aside></div><section class="wf-card" id="p-wt-states" data-panel>
+  <div class="wf-card__h"><h2>This page in its other states</h2></div>
+  <div class="stts"><article class="stt"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span><div><b>Follow-ups stopped</b><p>api#165&#39;s pull request #167 failed the same 2 checks after 3 tries. pi stops and hands it to you.</p><div class="tk__acts"><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg>Try once more</a><a class="btn btn--sm btn--ghost" href="#">Stop following</a></div></div></article><article class="stt"><span class="mk" aria-hidden="true"></span><div><b>Following up</b><p>Checks failed at 4f2a1c0: pi fixes them in the same session, try 1 of 3, within the task&#39;s limit.</p></div></article><article class="stt"><span class="mk" aria-hidden="true"></span><div><b>In shadow</b><p>Would ask the job to fix 2 failed checks. Nothing is sent until follow-ups are on for its automation.</p><div class="tk__acts"><a class="link" href="#">Turn on</a></div></div></article><article class="stt"><span class="mk mk--ask" role="img" aria-label="Asks you" title="Asks you">?</span><div><b>A conflict while it waits</b><p>Its pull request no longer merges into main. Answer the question first; then pi resolves it.</p></div></article><article class="stt"><span class="mk mk--decide" role="img" aria-label="Yours to decide" title="Yours to decide">!</span><div><b>Its issue closed while pi works</b><p>The attempt keeps running unless you cancel it.</p><div class="tk__acts"><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-cancel"/></svg>Cancel the attempt</a></div></div></article><article class="stt"><span class="mk" aria-hidden="true"></span><div><b>Its issue closed before it started</b><p>The waiting attempt was dropped at pickup. Nothing was spent.</p></div></article></div><p class="wf-sys__l">Follow-ups go back to the job that made the change, on its own pull request, at most 3 times, never for the same failures twice (#1309).</p>
+</section>
 </main>
 
 <nav class="wf-tabbar" aria-label="Console, on a phone"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></a><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-issue"/></svg><span>Tasks</span></a><a href="#" class="wf-tab-new"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg><span>New</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-comment"/></svg><span>Ask pi</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg><span>System</span></a></nav>

@@ -41,10 +41,6 @@ def yaml_block(text, label):
     return f'<pre class="sk-yaml" aria-label="{label}"><code>{text}</code></pre>'
 
 
-def state_tile(m, title, text, act=""):
-    return f"""<article class="stt">{mark(m)}<div><b>{title}</b><p>{text}</p>{f'<div class="tk__acts">{act}</div>' if act else ''}</div></article>"""
-
-
 # ---------------------------------------------------------------- WorkShell
 def shell_page():
     side = wcard("The sidebar", nexts([
@@ -202,14 +198,17 @@ def roadmap_page():
                                                                   ("info", "api#175 stays in Later", "no goal needs it before 15 Jan")]), id_="p-wrm-changed")
     wait = wcard("Waiting for you", nexts([("parked", "Answer api#131", "per API key or per account; it blocks the launch path"),
                                             ("shield", "Approve moving api#170 into Now", "the roadmap may move items into Next alone, not into Now")]), id_="p-wrm-waiting")
-    rows = "".join(f'<li><span class="tk__ref">{r}</span><span class="gt__track"><span class="gt__bar gt--{c}"></span></span></li>'
-                   for r, c in [("api#147", "a"), ("api#131", "b"), ("api#140", "c"), ("api#160", "d"), ("api#163", "e"), ("api#170", "f")])
-    tl = wcard("Timeline", f'<div class="gt"><div class="gt__h"><span></span><span class="gt__ax"><i>9 Dec</i><i>16 Dec</i><i>23 Dec</i><i>30 Dec</i><i>6 Jan</i><i>15 Jan</i></span></div><ul>{rows}</ul></div>'
-               '<p class="wf-sys__l">Forecasts from the last 30 days of each kind of task. api#140 starts after api#131 is answered.</p>', id_="p-wrm-timeline",
+    rows = "".join(f'<li><span class="tk__ref">{r}</span><span class="gt__track"><span class="gt__bar gt--{c}"></span>{f"<small class=gt__dep>{d}</small>" if d else ""}</span></li>'
+                   for r, c, d in [("api#147", "a", ""), ("api#131", "b", "parked: stalls until answered"), ("api#140", "c gt--blocked", "after api#131, from the forge"),
+                                   ("api#160", "d", ""), ("api#163", "e", "after api#147, from the flow"), ("api#170", "f", "")])
+    tl = wcard("Timeline", f'<div class="gt"><div class="gt__h"><span></span><span class="gt__ax"><i>9 Dec</i><i>16 Dec</i><i>23 Dec</i><i>30 Dec</i><i>6 Jan</i><i>15 Jan</i></span></div><ul>{rows}</ul><span class="gt__goal" aria-hidden="true"></span></div>'
+               '<p class="wf-sys__l">Forecasts from the last 30 days of each kind of task. Hatched is blocked; a dependency from the forge is solid, one the flow inferred is dashed. The path to 15 Jan runs through api#131 and api#140, with 9 days of slack. Waiting on api: billing#261 and web#527.</p>', id_="p-wrm-timeline",
                end='<div class="seg" role="group" aria-label="Range"><button aria-pressed="false">2 weeks</button><button aria-pressed="true">To the goal</button></div>')
-    keep = wcard("How this roadmap is kept", props([("Mode", "pi keeps it; you approve moves into Now"), ("May change alone", "Next and Later, with a reason each"),
-                                                     ("Runs", "every day at 06:00, and 15m after a task changes lane"), ("Mirror", "the GitHub project &#34;api roadmap&#34;")]), id_="p-wrm-keep",
-                 end='<a class="link" href="#">Change</a>')
+    keep = wcard("How this roadmap is kept", '<div class="seg" role="group" aria-label="Mode"><button aria-pressed="false">Off</button><button aria-pressed="false">Advise</button><button aria-pressed="true">Keep</button><button aria-pressed="false">Drive</button></div>' +
+                 props([("Keep", "pi orders Next and Later, with a reason each; moves into Now wait for you"), ("Limits", "at most 3 moves an update, $0.40 an update"),
+                        ("Runs", "every day at 06:00, and 15m after a task changes lane"), ("Mirror", "the GitHub project &#34;api roadmap&#34;, written after each update")]) +
+                 say("<b>Drive, in shadow:</b> it would have started api#163 on 3 Dec and api#170 on 5 Dec; you started both the same day.", "", None), id_="p-wrm-keep",
+                 end='<a class="link" href="#">Last update</a>')
     tabs = views(PROJECT_VIEWS, "Roadmap", "Project views")
     inner = (head("api", f'{ptag("api")} acme/api, acme/api-docs · the roadmap', end=btn("Update now", "", "rerun")) + tabs +
              f'<div class="wf-cols"><div class="wf-stack">{goal}{lanes}{tl}</div><div class="wf-stack">{wait}{changed}{keep}</div></div>')
@@ -395,21 +394,30 @@ def credentials_page():
 
 # ---------------------------------------------------------------- WorkOutcomes (#1308, #1327)
 def outcomes_page():
-    nums = stats([("Pull requests", "31", "opened, 7 days"), ("Merged", "24", "of 27 closed", "ok"), ("First pass", "19", "of 24, no follow-up"),
-                  ("Reverted", "1", "api#152, a migration", "attention"), ("Time to merge", "3h", "median")], id_="p-wo-numbers")
-    rows = [[mark(None), '<a class="link" href="#">web#516</a> Sort exports by date', code("gh-4c2e"), "#523", "3 of 3", "approved", badge("ok", "Merged"), "$1.04"],
-            [mark("ready"), '<a class="link" href="#">api#160</a> Export filters', code("gh-5e7a"), "#168", "3 of 3", "approved", badge("ok", "Ready to merge"), "$1.90"],
-            [mark("fix"), '<a class="link" href="#">api#152</a> Index for exports', code("gh-91aa"), "#159", "3 of 3", "approved", badge("failed", "Reverted"), "$0.80"],
-            [mark(None), '<a class="link" href="#">docs#86</a> Export guide', code("gh-a2d8"), "#40", "1 of 1", "none needed", badge("ok", "Merged"), "$0.22"]]
-    lst = wcard("Each attempt, to its end", wt([("", False), ("Task", False), ("Attempt", False), ("Pull request", False), ("Checks", False), ("Review", False), ("Outcome", False), ("Cost", True)], rows),
-                id_="p-wo-list")
+    ctl = ('<div class="oc-ctl"><div class="seg" role="group" aria-label="Window"><button aria-pressed="true">7 days</button><button aria-pressed="false">30 days</button><button aria-pressed="false">90 days</button></div>'
+           '<div class="seg" role="group" aria-label="By"><button aria-pressed="true">Project</button><button aria-pressed="false">Repository</button><button aria-pressed="false">Automation</button><button aria-pressed="false">Skill</button><button aria-pressed="false">Model</button></div></div>')
+    nums = stats([("Pull requests opened", "31", ""), ("Merged", "24", "3 closed unmerged, 4 open"), ("Merge share", "89%", "24 of 27 decided", "ok"),
+                  ("First pass", "79%", "19 of 24 merged"), ("Time to merge", "3h", "median"), ("Cost a merged PR", "$1.31", "every run that names it")], id_="p-wo-numbers")
+    nums2 = stats([("Merged with no touch", "17", "of 24: no person in any of its runs"), ("Completed with no change", "6", "4 from triage, as expected"),
+                   ("Reverted", "1", "api#152", "attention"), ("Checks failed after merge", "0", "on main")])
+    cover = '<p class="wf-sys__l oc-cover">Covers 2 Dec 14:00 to 9 Dec 14:00. 2 pull requests have runs past retention, so their numbers are partial, never zero. Viewers see every number: the records hold no text.</p>'
+    by = wcard("By project", wt([("Project", False), ("Opened", True), ("Merged", True), ("Merge share", True), ("First pass", True), ("To merge", True), ("Cost a merged PR", True)], [
+        [ptag("api"), "11", "8", "89%", "75%", "4h", "$1.20"], [ptag("web"), "12", "10", "91%", "80%", "2h", "$1.10"], [ptag("billing"), "5", "3", "75%", "67%", "6h", "$2.40"],
+        [ptag("docs"), "3", "3", "100%", "100%", "1h", "$0.22"], [ptag("ops"), "0", "0", "none", "none", "", ""]]), id_="p-wo-by")
+    rows = [[mark(None), '<a class="link" href="#">web#516</a> Sort exports by date', code("gh-4c2e"), "#523", "3 of 3 passed at the head", "approved", badge("ok", "Merged"), "stable in 6 days", "$1.04"],
+            [mark("ready"), '<a class="link" href="#">api#160</a> Export filters', code("gh-5e7a"), "#168", "3 of 3 passed at the head", "approved", badge("ok", "Ready to merge"), "", "$1.90"],
+            [mark("fix"), '<a class="link" href="#">api#152</a> Index for exports', code("gh-91aa"), "#159", "3 of 3 passed at the head", "approved", badge("failed", "Merged"), "reverted 7 Dec", "$0.80"],
+            [mark(None), '<a class="link" href="#">web#521</a> Empty state for exports', code("gh-a40b"), "#529", "not read yet", "none yet", badge("attention", "Open"), "", "$0.55"],
+            [mark(None), '<a class="link" href="#">docs#86</a> Export guide', code("gh-a2d8"), "#40", "could not be read", "none needed", badge("ok", "Merged"), "stable", "$0.22"]]
+    lst = wcard("Each attempt, to its end", wt([("", False), ("Task", False), ("Attempt", False), ("Pull request", False), ("Checks", False), ("Review", False), ("Delivery", False), ("After the merge", False), ("Cost", True)], rows) +
+                '<p class="wf-sys__l">&#34;Passed at the head&#34;, never &#34;verified&#34;: the tests are the repository&#39;s. Stable is 7 days after the merge with no revert and no failed checks on the merge commit.</p>', id_="p-wo-list")
     goals = wcard("Toward goals", f"""<div class="pbar" role="img" aria-label="64% of the launch merged"><span class="pbar__f pb62"></span></div>
   <p class="wf-sys__l"><b>Billing launch, 15 Jan</b>: 14 of 22 tasks merged. A merged task moves its roadmap item to Done by itself.</p>""", id_="p-wo-goals")
     learn = wcard("What it learned", f"""{say("Pull requests from Fix api issues that touched <code class='wf-mono'>db/migrations</code> were reverted twice this month.", "", "decide")}
   <p class="wf-sys__l">pi proposes: changes under db/migrations need a person&#39;s review before the merge gate. It applies to Fix api issues only.</p>
   <div class="tk__acts">{btn("Preview the change", "primary")}{btn("Not now", "ghost")}</div>""", id_="p-wo-learn")
-    inner = (head("Runs", "Every attempt, what it delivered, and how often it needed a person.") + subtabs(RUNS_TABS_W, "Outcomes", "Runs views") + nums + lst +
-             f'<div class="wf-cols"><div class="wf-stack">{goals}</div><div class="wf-stack">{learn}</div></div>')
+    inner = (head("Runs", "Every attempt, what it delivered, and how often it needed a person.") + subtabs(RUNS_TABS_W, "Outcomes", "Runs views") + ctl + nums + nums2 + cover + lst +
+             f'<div class="wf-cols"><div class="wf-stack">{by}{goals}</div><div class="wf-stack">{learn}</div></div>')
     return wshell("Runs", ["System", "Runs", "Outcomes"], inner)
 
 
@@ -448,18 +456,14 @@ def goal_page():
 
 
 CSS3 = """
-.stts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.stts--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.stt { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; padding: 12px; border-radius: 12px; background: var(--surface-2); }
-.stt b { font-size: 14px; }
-.stt p { margin: 2px 0 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
-.stt .tk__acts { margin-top: 8px; }
 .lvs { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .lv { display: grid; grid-template-columns: 44px 18px minmax(0, 1fr); gap: 8px; align-items: start; padding: 7px 8px; border-radius: 10px; font-size: 13.5px; line-height: 19px; }
 .lv__t { color: var(--ink-faint); font-size: 12px; font-variant-numeric: tabular-nums; }
 .lv .ic { margin-top: 2px; color: var(--ink-muted); }
 .lv--now { background: var(--running-tint); }
 .pb19 { width: 19%; } .pb62 { width: 62%; }
+.oc-ctl { display: flex; gap: 10px; flex-wrap: wrap; }\n.oc-ctl .seg { flex-wrap: wrap; height: auto; }
+.oc-cover { margin: -6px 0 0; }
 .sh-lanes li .ic { color: var(--tone-ink); }
 .sh-tasks { display: grid; gap: 10px; }
 .sh-rules { display: grid; gap: 8px; margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 19px; }
@@ -488,6 +492,9 @@ CSS3 = """
 .gt--d { left: 4%; width: 18%; background: var(--attention); }
 .gt--e { left: 30%; width: 22%; background: var(--line-strong); }
 .gt--f { left: 48%; width: 34%; background: var(--line-strong); }
+.gt--blocked { background: repeating-linear-gradient(135deg, var(--line-strong) 0 4px, transparent 4px 8px); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.gt__dep { position: absolute; left: calc(100% + 0px); top: 0; transform: translateX(-100%); color: var(--ink-faint); font-size: 11px; line-height: 16px; white-space: nowrap; }
+.gt { position: relative; }
 .si { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 32px; align-items: start; max-width: 1240px; margin: 0 auto; padding: 48px 32px; box-sizing: border-box; min-height: 100vh; background: var(--canvas); }
 .si__card { display: grid; gap: 14px; padding: 28px; border-radius: 22px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
 .si__card h1 { margin: 0; font-size: 22px; font-weight: 800; }
@@ -552,7 +559,7 @@ README3 = {
                              "The trigger kinds and each forge's words, the skills a repository declares (#1355), the trigger file writer with its refusals, the audit log.",
                              "It replaces TriggerEditor, TriggerEnvironmentChange and TriggerMergeGrant with one page that starts from a sentence and ends with the exact change."),
     "WorkRoadmap": rd("A project's roadmap: the goal and its path, Now, Next and Later, the timeline to the goal, what changed this morning and why, what waits for you, and how it is kept.",
-                      "- **Goal**: how much is merged, the slack, what is on its path.\n- **Now, Next, Later**: each task with its lane badge.\n- **Timeline**: forecasts to the goal date; 2 weeks or to the goal.\n- **Waiting for you** and **What changed this morning**, each move with its reason and Undo.\n- **How this roadmap is kept**: mode, what it may change alone, when it runs, its forge mirror.",
+                      "- **Goal**: how much is merged, the slack, what is on its path.\n- **Now, Next, Later**: each task with its lane badge.\n- **Timeline**: forecasts to the goal date, dependencies (solid from the forge, dashed from the flow), blocked hatched, parked stalled, the path and its slack, and other projects that wait on this one; 2 weeks or to the goal.\n- **Waiting for you** and **What changed this morning**, each move with its reason and Undo.\n- **How this roadmap is kept**: the mode (off, advise, keep, drive), what it may change alone, its limits, when it runs, its forge mirror, and drive's shadow record. Last update opens WorkRoadmapRun.",
                       ["p-wrm-goal", "p-wrm-lanes", "p-wrm-timeline", "p-wrm-waiting", "p-wrm-changed", "p-wrm-keep"],
                       "The roadmap flow's items, goals and moves (#1254), work records (#1309), forecasts from outcomes (#1308).",
                       "It replaces RoadmapPage, RoadmapGantt, RoadmapSettings, RoadmapStates and RoadmapLists with one project tab."),
@@ -591,9 +598,9 @@ README3 = {
                           ["p-wcr-relay", "p-wcr-forge", "p-wcr-autos", "p-wcr-log"],
                           "The host relay, job tokens, forge token issue and revoke records (#1311).",
                           "A person can see at a glance that no job holds a key longer than it runs.", "**Planned (#1311).** Not built. Drawn in the one layout #1352 decided on 9 Dec."),
-    "WorkOutcomes": rd("System > Runs > Outcomes: what each attempt delivered, from pull request to merge and after, progress toward goals, and what it learned.",
-                       "- **The numbers**: opened, merged, first pass, reverted, time to merge.\n- **Each attempt, to its end**: task, attempt, pull request, checks, review, outcome, cost.\n- **Toward goals**: merged work moves its roadmap item to Done.\n- **What it learned**: a pattern and the change pi proposes, previewed first.",
-                       ["p-wo-numbers", "p-wo-list", "p-wo-goals", "p-wo-learn"],
+    "WorkOutcomes": rd("System > Runs > Outcomes: what each attempt delivered, from pull request to merge and after, by project, repository, automation, skill or model, progress toward goals, and what it learned.",
+                       "- **Window and by**: 7, 30 or 90 days; by project, repository, automation, skill or model (#1308).\n- **The numbers**, as #1308 counts them: opened; merged, closed unmerged, still open; merge share; first pass; time to merge; cost a merged pull request; merged with no touch; completed with no change; reverted and checks failed after the merge. The covered interval is named; a partial number is never zero. Viewers see every number.\n- **By project**: the same numbers per row.\n- **Each attempt, to its end**: task, attempt, pull request, checks, review, outcome, cost.\n- **Toward goals**: merged work moves its roadmap item to Done.\n- **What it learned**: a pattern and the change pi proposes, previewed first.",
+                       ["p-wo-numbers", "p-wo-by", "p-wo-list", "p-wo-goals", "p-wo-learn"],
                        "Outcome records per attempt (#1308), goals and roadmap items (#1254), the learning loop (#1327).",
                        "Delivered work is the measure; the loop closes when a lesson becomes a previewed change.", "**Planned (#1308, #1327).** Not built. Drawn in the one layout #1352 decided on 9 Dec."),
     "WorkGoal": rd("New task, as a goal: the goal in your words, pi's plan as ordered tasks across repositories, an independent review, and what happens.",

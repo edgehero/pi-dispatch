@@ -64,7 +64,7 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | ProjectHome | WorkProject | the whole page |
 | ProjectLoads | WorkRun | What it loaded |
 | ProjectsScreen | WorkProjects | the whole page |
-| ProjectsTimeline | WorkLists | Timeline, across projects |
+| ProjectsTimeline | WorkTimeline | the whole page |
 | RequestAnatomy | WorkTask | the question in full |
 | RequestElsewhere | WorkHome | Needs you |
 | RequestStates | WorkTask | its states |
@@ -77,15 +77,15 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | ResidentsPhone | none | the phone is not designed now (#1352) |
 | ResidentsScreen | WorkAutomations | always on |
 | ResidentsViewer | WorkAutomations | as a viewer |
-| RoadmapContract | WorkRoadmap | how it is kept |
+| RoadmapContract | WorkRoadmapRun | what it read, and the checks |
 | RoadmapElsewhere | WorkHome | Coming up |
 | RoadmapGantt | WorkRoadmap | the timeline |
 | RoadmapLists | WorkLists | the whole page |
 | RoadmapPage | WorkRoadmap | the whole page |
 | RoadmapPhone | none | the phone is not designed now (#1352) |
 | RoadmapSettings | WorkRoadmap | how it is kept |
-| RoadmapStates | WorkRoadmap | lane badges |
-| RoadmapUpdate | WorkRoadmap | what changed this morning |
+| RoadmapStates | WorkRoadmapRun | the roadmap in its other states |
+| RoadmapUpdate | WorkRoadmapRun | the whole page |
 | RunChatStates | WorkRunLive | Message pi |
 | RunEnded | WorkRun | the outcome |
 | RunLive | WorkRunLive | the whole page |
