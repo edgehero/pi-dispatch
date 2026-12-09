@@ -1308,3 +1308,28 @@ test("readWaiting: a dated hold names where its date came from, from the hold re
   assert.equal(by["gh-dated"].bucket, "check");
   assert.equal(by["gh-said"].held.from, "comment");
 });
+
+test("issue #1340 (#1297 end to end): from the queue's own lists, the chat's waiting read and the Overview's In line give the same total, reason, longest wait and cron schedules", async () => {
+  const { waitingForAgent } = await import("../src/tool-reads.mjs");
+  const { waitContextOf } = await import("../src/console/wait-words.mjs");
+  const { overviewWaiting } = await import("../src/console/panels/overview.mjs");
+  const v = fakeValkey();
+  const M = 60_000;
+  const longest = (8 * 60 + 24) * M;
+  // Eight jobs held on their wait check, the oldest queued 8h 24m ago, and eight cron schedules' next runs.
+  for (let i = 0; i < 8; i++) addJob(v, "pi-jobs", `gh-h${i}`, { dueAt: AT + 5 * M, fields: { timestamp: String(AT - longest + i * M) }, record: rec("wait-hold") });
+  for (let i = 0; i < 8; i++) {
+    const next = AT + 3_600_000 + i;
+    v.zadd("bull:pi-jobs:repeat", `sync-${i}`, next);
+    addJob(v, "pi-jobs", `repeat:sync-${i}:${next}`, { dueAt: next, fields: { name: "local", rjk: `sync-${i}`, timestamp: String(AT - 60_000) } });
+  }
+  const waiting = await readWaiting(v.redis, { queues: [fakeQueue("pi-jobs")], now: () => AT });
+  const chat = waitingForAgent(waiting, waitContextOf({ waiting }, "agent", AT));
+  assert.deepEqual(chat.inLine, { total: 8, byBucket: [{ bucket: "check", words: "Time or check", count: 8 }], oldestQueuedAt: AT - longest, longestMs: longest });
+  assert.equal(chat.scheduled, 8, "a cron schedule's next run waits for its time and is not in line");
+  assert.ok(chat.jobs.every((j) => j.queuedAt !== null && j.says.startsWith("Held on its wait check")));
+  const card = String(overviewWaiting({ role: "operator", now: AT, data: { snapshot: { waiting } } }));
+  assert.match(card, /<p class="kpi"><b>8<\/b><span>jobs waiting to start<\/span><\/p>/);
+  assert.match(card, /<span>Time or check<\/span><span class="end"><b>8<\/b><\/span>/);
+  assert.match(card, /longest 8h 24m/);
+});

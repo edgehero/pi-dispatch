@@ -1261,12 +1261,14 @@ test("All clear says what waits: eight held on a time or a check for 8h 24m read
 
 test("Needs you: a used-up subscription past its retest, a sign-in to renew, a wait check that keeps failing; never a wait that clears itself", () => {
   const subWait = (id, { why = "subscription-quota", age = 7 * H } = {}) => row({ jobId: `gh-${id}-${age}`, bucket: "check", why, known: true, connection: id, queuedAt: NOW - age });
-  const used = { state: "exhausted", until: null, trialAvailable: false, retestAt: NOW + 2 * H };
+  // Issue #1340: judged by how long the subscription has been used up (`exhaustedSince`), never by the job's age.
+  const used = { state: "exhausted", until: null, trialAvailable: false, retestAt: NOW + 2 * H, exhaustedSince: NOW - 7 * H };
   const conns = [
     { id: "chatgpt-main", state: "connected", quota: used },
     // The same connection published by a second host: one need, not two.
     { id: "chatgpt-main", state: "connected", quota: used },
-    { id: "chatgpt-fresh", state: "connected", quota: used },
+    // Refused an hour ago: no retest has run yet, however long the job has waited.
+    { id: "chatgpt-fresh", state: "connected", quota: { ...used, exhaustedSince: NOW - H } },
     { id: "claude-trial", state: "connected", quota: { ...used, trialAvailable: true, retestAt: null } },
     { id: "claude-team", state: "connected", quota: { ...used, until: NOW + 2 * H } },
     { id: "claude-max", state: "reauth-required", quota: { state: "available" } },
@@ -1275,14 +1277,14 @@ test("Needs you: a used-up subscription past its retest, a sign-in to renew, a w
   const unclear = (streak, trigger) => row({ jobId: `gh-u${streak}`, bucket: "check", why: "wait-unclear", known: true, streak, trigger });
   const rows = [
     subWait("chatgpt-main"), subWait("chatgpt-main"),
-    subWait("chatgpt-fresh", { age: H }),
+    subWait("chatgpt-fresh", { age: 9 * H }),
     subWait("claude-trial"), subWait("claude-team"),
     subWait("claude-max", { why: "subscription-auth", age: M }), subWait("claude-unsure", { why: "subscription-auth", age: M }),
     unclear(3, 4), unclear(2, 5),
   ];
   const s = snapshot({ ...CALM, waiting: waitingOf(rows), subscriptionAuth: { state: "ready", connections: conns } });
   const out = draw(overviewNeeds, s);
-  assert.match(out, /<b class="code" title="chatgpt-main">chatgpt-main<\/b><span>used up, past its retest; 2 jobs wait<\/span>/, "waited past the six-hour retest, no reset known, no trial granted");
+  assert.match(out, /<b class="code" title="chatgpt-main">chatgpt-main<\/b><span>used up, past its retest; 2 jobs wait<\/span>/, "used up past the six-hour retest, no reset known, no trial granted");
   assert.equal((out.match(/title="chatgpt-main"/g) ?? []).length, 1, "one need for a connection two hosts publish");
   assert.match(out, /<b class="code" title="claude-max">claude-max<\/b><span>needs signing in again; 1 job waits<\/span>/);
   assert.match(out, /<b class="code" title="claude-unsure">claude-unsure<\/b><span>needs signing in again; 1 job waits<\/span>/, "an uncertain renewal needs a person too");
@@ -1304,4 +1306,12 @@ test("All clear is never said over a waiting list read only in part, nor over a 
   const sub = [row({ jobId: "gh-s", bucket: "check", why: "subscription-auth", known: true, connection: "claude-max" })];
   assert.ok(!String(overviewHeadline(viewOf(snapshot({ ...CALM, waiting: waitingOf(sub), subscriptionAuth: { state: "unavailable", connections: [] } })))).startsWith("All clear"), "a sign-in to renew may be among them");
   assert.ok(String(overviewHeadline(viewOf(snapshot({ ...CALM, waiting: waitingOf(one), subscriptionAuth: { state: "unavailable", connections: [] } })))).startsWith("All clear"), "no job waits on a subscription: its state changes nothing");
+  // Issue #1340: a status read in part holds a wait's connection only where its owner's row is there.
+  const partial = (connections) => String(overviewHeadline(viewOf(snapshot({ ...CALM, waiting: waitingOf(sub), subscriptionAuth: { state: "partial", partial: true, connections } }))));
+  assert.ok(!partial([]).startsWith("All clear"), "the owning host's status is missing: a sign-in to renew may be among them");
+  assert.ok(!partial([{ id: "claude-max", state: "other-host" }]).startsWith("All clear"), "only another host's view of the connection");
+  assert.ok(partial([{ id: "claude-max", state: "connected" }, { id: "other", state: "other-host" }]).startsWith("All clear"), "its owner's row was read: what it says stands");
+  const older = [row({ jobId: "gh-o", bucket: "check", why: "subscription-quota", known: true })];
+  assert.ok(!String(overviewHeadline(viewOf(snapshot({ ...CALM, waiting: waitingOf(older), subscriptionAuth: { state: "partial", partial: true, connections: [{ id: "x", state: "connected" }] } })))).startsWith("All clear"), "an older worker's wait names no connection: over a partial read it is not known");
+  assert.ok(String(overviewHeadline(viewOf(snapshot({ ...CALM, waiting: waitingOf(older), subscriptionAuth: { state: "ready", partial: false, connections: [] } })))).startsWith("All clear"), "a whole read that holds no such connection is a whole read");
 });
