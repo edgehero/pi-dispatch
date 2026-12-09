@@ -641,8 +641,8 @@ image, or with it; release the console and the worker together** for the actions
 
 ### Unreleased: when a subscription was first found used up, and waits said right (#1340)
 
-A subscription used up with no known reset now records when it was first found so, and the console counts "used up,
-past its retest" under Needs you from that, never from how long a job has waited. The console also names a
+A subscription used up with no known reset now records when it was first found so, and the console counts it under
+Needs you once it has been so for six hours with no retest or trial under way, never from how long a job has waited. The console also names a
 subscription wait's subscription before its model (a sign-in only you can renew no longer reads as renewing itself),
 holds All clear back over a subscription status read in part, and the fleet chat can say how long jobs have waited.
 Release the worker and the console together. The job image and the receiver have no change.

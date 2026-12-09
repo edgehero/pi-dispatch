@@ -372,16 +372,17 @@ const NEEDS_READS = Object.freeze([
  * Whether the subscriptions' state was read for every job waiting on a subscription (issue #1340), which Needs you
  * needs before it says nothing is to fix: a status that failed (`unavailable`) holds none, and one read in part
  * (`partial`: a host's status missing, or a connection seen only from another host) holds a wait's connection only where
- * its owner's row is there. A wait from an older worker names no connection, so over a partial read it is not known.
- * A snapshot with no status field at all (a caller that holds none) is not a failed read.
+ * its owner's row is there. A snapshot with no status field at all (a caller that holds none) is not a failed read.
  */
 export function subscriptionsReadFor(s, waiting) {
   const state = s?.subscriptionAuth?.state;
-  const rows = waiting === null ? [] : waiting.rows.filter((r) => typeof r?.why === "string" && r.why.startsWith("subscription-"));
+  // Only a wait that names its connection can be judged by any read (`waitNeedsPerson`): one for the subscription's host
+  // (`subscription-owner`) or from an older worker names none, so no status could change what is said of it.
+  const rows = waiting === null ? [] : waiting.rows.filter((r) => typeof r?.why === "string" && r.why.startsWith("subscription-") && typeof r.connection === "string");
   if (rows.length === 0 || (state !== "unavailable" && state !== "partial")) return true;
   if (state === "unavailable") return false;
   const connections = Array.isArray(s.subscriptionAuth.connections) ? s.subscriptionAuth.connections : [];
-  return rows.every((r) => typeof r.connection === "string" && connections.some((c) => c?.id === r.connection && c.state !== "other-host"));
+  return rows.every((r) => connections.some((c) => c?.id === r.connection && c.state !== "other-host"));
 }
 
 /**
@@ -646,7 +647,7 @@ export const overviewNeeds = overviewPanel("Needs you", (s, view) => {
       rows.push({ pill: ui.rowPill({ icon: "clock", status: "attention", items: [html`<b>${name}</b>`, `answers its wait check unreadably; ${jobs}`], action: { label: "Open", href: page ?? "#wl-check" } }), tagless: false });
       continue;
     }
-    const words = w.kind === "subscription-used" ? `used up, past its retest; ${jobs}` : `needs signing in again; ${jobs}`;
+    const words = w.kind === "subscription-used" ? `used up six hours or more, no reset known; ${jobs}` : `needs signing in again; ${jobs}`;
     const page = hrefTo(view, "connections");
     rows.push({ pill: ui.rowPill({ icon: "attention", status: "attention", items: [html`<b class="code" title="${w.id}">${w.id}</b>`, words], action: page === null ? null : { label: "Open", href: `${page}#p-subscription-auth` } }), tagless: false });
   }

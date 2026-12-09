@@ -6265,6 +6265,13 @@ export function createFleetReader(
     // queue's counts, the run history and the schedulers besides, and a timeout around it stops the wait for them and not the reads,
     // so each preview of a slow Valkey left one running. This shares the snapshot's window and its one read (`waitingOf`), and a read
     // that failed answers `{ unreachable: true }`, which `readTriggerSkew` calls incomplete: never an empty line.
+    // Issue #1340: the subscriptions' published state for the fleet's hosts, as the snapshot reads it, for a queued job's
+    // run page whose wait names a subscription (that page reads the waiting jobs alone, no snapshot). A read that fails
+    // is `{ state: "unavailable" }`, as the snapshot's.
+    async subscriptionAuth() {
+      const { view } = await fleetRead();
+      return readSubscriptionStatus(redis, view.hosts.map((h) => h.name)).catch(() => ({ state: "unavailable", partial: true, connections: [] }));
+    },
     async waiting() {
       const { queues, view } = await fleetRead();
       const projects = readProjects({ projectsPath: paths.projectsFile });

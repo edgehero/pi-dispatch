@@ -410,3 +410,28 @@ test("issue #1340: a row with a known reset carries no since, and exhaustedSince
 	assert.equal(stored(redis).windows[0].since, undefined);
 	assert.equal((await store.read(identity())).exhaustedSince, null);
 });
+
+test("issue #1340: since starts anew over a row whose reset passed before the new refusal, and the tied-observation branch keeps it", async () => {
+	const { store, redis, setTime } = fixture();
+	// A refusal with a reset, then, 30 hours on and past that reset, one with none: a new exhaustion, not the old one.
+	await store.record(identity(), refusal(NOW, { resetAt: NOW + HOUR }));
+	setTime(NOW + 30 * HOUR);
+	await store.record(identity(), refusal(NOW + 30 * HOUR));
+	assert.equal((await store.read(identity())).exhaustedSince, NOW + 30 * HOUR);
+	// Over a row still exhausted with its reset ahead, the exhaustion goes on: since keeps its first observation.
+	const ongoing = fixture();
+	await ongoing.store.record(identity(), refusal(NOW, { resetAt: NOW + 48 * HOUR }));
+	ongoing.setTime(NOW + 30 * HOUR);
+	await ongoing.store.record(identity(), refusal(NOW + 30 * HOUR));
+	assert.equal((await ongoing.store.read(identity())).exhaustedSince, NOW);
+	// Same-millisecond evidence (the tied branch): a usage read's five-hour row exhausted with a reset at T0, a refusal at
+	// T1 that leaves that row as it was, then a read tied at T1 that drops its reset: the same exhaustion, since T0.
+	const claudeOne = identity({ connectionId: "claude-one", bucket: "anthropic:subscription" });
+	const tied = makeSubscriptionQuotaStore({ redis: fakeRedis(), now: () => NOW + 10 * 60_000 });
+	const usage = (at, fiveHour) => normalizeClaudeQuota({ five_hour: fiveHour, seven_day: { utilization: 10 }, extra_usage: { is_enabled: false } }, { observedAt: at });
+	assert.equal((await tied.record(claudeOne, usage(NOW, { utilization: 100, resets_at: new Date(NOW + HOUR).toISOString() }))).ok, true);
+	assert.equal((await tied.record(claudeOne, refusal(NOW + 10 * 60_000))).ok, true);
+	assert.equal((await tied.record(claudeOne, usage(NOW + 10 * 60_000, { utilization: 100 }))).ok, true, "a tied read that drops a reset is newer evidence");
+	assert.equal((await tied.read(claudeOne)).exhaustedSince, NOW, "the five-hour row was exhausted since its own first observation");
+	assert.equal(redis.writes.length > 0, true);
+});

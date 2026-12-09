@@ -57,7 +57,12 @@ export function waitingForAgent(read, ctx = {}) {
     inLine: rows === null ? null : { total: rows.length, byBucket, oldestQueuedAt, longestMs },
     scheduled: Array.isArray(read?.scheduled) ? read.scheduled.length : null,
     // Issue #1298: each job's own words (wait-words.mjs, by kind: never an operator's words), beside the tokens it had.
-    jobs: rows === null ? null : rows.map((r) => ({ jobId: id(r.jobId), queue: id(r.queue), reason: agentReasonToken(r.why), due: n(r.dueAt), bucket: id(r.bucket), known: r.known === true, holder: id(r.holder), state: id(r.state), ...waitForAgent(r, ctx), ...(Array.isArray(r.models) ? { strategy: id(r.strategy), models: r.models.map((m) => ({ model: id(m.ref), blocker: id(m.blocker), freeAt: n(m.freeAt) })) } : {}) })) };
+    jobs: rows === null ? null : rows.map((r) => {
+      const words = waitForAgent(r, ctx);
+      // Issue #1340: a model a sign-in only a person can renew holds has no time it frees up, as the job has none.
+      const byPerson = (m) => words?.needsPerson === "subscription-sign-in" && m.blocker === "subscription-auth";
+      return { jobId: id(r.jobId), queue: id(r.queue), reason: agentReasonToken(r.why), due: n(r.dueAt), bucket: id(r.bucket), known: r.known === true, holder: id(r.holder), state: id(r.state), ...words, ...(Array.isArray(r.models) ? { strategy: id(r.strategy), models: r.models.map((m) => ({ model: id(m.ref), blocker: id(m.blocker), freeAt: byPerson(m) ? null : n(m.freeAt) })) } : {}) };
+    }) };
 }
 
 /**
