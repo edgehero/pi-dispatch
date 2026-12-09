@@ -3,7 +3,7 @@ export function triggerWhoMayFire(trigger) {
   const on = trigger.on ?? trigger;
   const forge = trigger.run?.kind === "local" ? on.forge : trigger.run?.kind ?? trigger.forge;
   const kind = on.type;
-  if (kind === "cron") return "This deployment's scheduler starts it on its schedule; an operator may fire it by hand.";
+  if (kind === "cron") return "This deployment's scheduler starts it on its schedule; an operator may start it now with Fire now on its page.";
   if (forge === "gitlab") return "The actor must be a GitLab project member with Developer access (30) or higher, including inherited membership.";
   if (forge === "forgejo") return "The actor must have Forgejo repository owner, admin or write permission.";
   if (forge === "azure") return "The actor must be an Azure DevOps project member admitted by the receiver's membership check.";

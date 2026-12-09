@@ -539,6 +539,14 @@ ticket the preview handed out, which works once, for your session, for 5 minutes
 file changed after the preview (the panel, another browser, a hand edit), or a job is no longer as the preview showed
 it, the confirm is refused and nothing is written. Preview again. [Actions](#actions) lists every write.
 
+**Buttons, not commands** (issue #1293). The rule: a page does not send you to a file, an environment variable or a
+host command for something the console can do. A setting is a control with its preview, Confirm, audit row and Undo, and
+an operation is a button. Where a page also shows the command for that operation, it is folded below the button under
+**Or on the host**, closed, for a host the console cannot reach. The pages that still point at a file or a command are
+listed in `admin/test/fixtures/console-host-pointers.json`, each with the pull request of that issue's round that removes
+it, and a test fails when a page says a new one. What stays on the host for good: signing in before a session exists,
+the read-only switch, a console that cannot read Valkey, host setup that needs root, and the 421 page's tunnel.
+
 **The preview bar.** A preview opens in one bar right after the card whose button you pressed, never inside a table.
 On the overview a button in the row of four cards at the top (Needs you, In line, Running, Spend today) opens it under
 the whole row, never between two of its cards; in the columns under the row it opens right after its card. Wherever it
@@ -567,7 +575,7 @@ and what you can do instead: for a deleted line, copy it from this preview, sinc
 deleted trigger that names secrets, its secret references come from your own copy of the file, since the preview does
 not show them); for a retry, the job keeps the attempts it made, so the console does not take it out of its queue, but
 Cancel stops it once it runs; for Resume fleet on a fleet where more than one queue but not all of them were paused,
-pause those again by hand, one at a time, since no single write pauses only them (the line names them, and never offers
+pause those again, each with its own Pause, since no single write pauses only them (the line names them, and never offers
 Pause fleet, which would stop the hosts you had left running; when none was paused it says "No queue of the fleet was
 paused, so there is nothing to pause again.", and when the fleet did not answer the preview or could not be read, it
 says which queues were paused is not known; when the preview could not read every queue (the look for the queues did not
@@ -3232,10 +3240,10 @@ its runs or its jobs in line. Where the file gives the row but does not load, it
 When the page could not read the deployment, it is drawn from the triggers file and offers no change: no Edit, Delete or Fire
 now, and no form on [what its jobs get](#what-a-triggers-jobs-get). The page cannot show what a change would meet (the hosts that
 read the file, what runs, what waits), so it offers none. It says why in the words of the cause: "Valkey could not be read, so this
-page offers no change. The triggers file can still be changed by hand. Reload to try again."; "Valkey answered this page's read
-with an error, so ..." where it did; and "This page could not read the deployment in time, so it offers no change. ..." where
-Valkey answered too late for the page. The rule is the page's alone: the console's routes answer as before, and the file can
-still be changed by hand. An operator still reads the instructions and the task, which the
+page offers no change. What a change to the triggers file would meet is not known: the hosts that read it, what runs and what
+waits. Reload to try again."; "Valkey answered this page's read with an error, so ..." where it did; and "This page could not
+read the deployment in time, so it offers no change. ..." where Valkey answered too late for the page. The rule is the page's
+alone: the console's routes answer as before. An operator still reads the instructions and the task, which the
 page takes from the file, and the image, extensions and MCP rows say the hosts could not be read rather than that no host says.
 Add a trigger, Triggers (which then has no Add a trigger button), [a project's page](#one-project) and Models follow the same
 rule, as Configuration and Secrets do by showing their files read-only; so do the standing answer form on Parked and the
@@ -3261,7 +3269,7 @@ Every edit previews a diff before confirmation, with where it is written, when i
 ticket and Undo. Refused fields keep their input and show the reason beside the field. A read-only console
 says forms are off. A trigger's Edit form takes its venue (`backend`), `maxTurns` and the progress, statusComment, steer
 and recover flags; cron does not offer statusComment or recover. Its flow, model, cap, servers and tools are on
-[What its jobs get](#what-a-triggers-jobs-get). The rest are edits to the file, and What it runs lists them as By hand.
+[What its jobs get](#what-a-triggers-jobs-get). The rest have no form yet, and What it runs lists them under Read only here.
 
 ### What a trigger's jobs get
 
@@ -3391,7 +3399,7 @@ page says, which also names the model, the amount or the row:
 | `On every host this trigger's jobs would be refused as mcp-excluded` | The exclusions leave a server it names no way in, however a host routes it. | Remove the server from `run.mcp`, or keep a tool that reaches it out of `run.excludeTools`. |
 | `No live host holds` | A name this change adds to `run.excludeExtensions` that every live host answered for, and none holds as a staged package or an overlay extension, as its last doctor run published it. Leaving it out would keep nothing out, while the file reads as though it did. Where a host cannot say, this warns instead (below). An Undo that would write such a name back says to edit it by hand. | Check the name, or run `pi-dispatch doctor` on the host that has it. |
 | `The deployment's settings file could not be read, or is invalid`, `PI_ALLOWED_MODELS is invalid`, `The deployment's job cap could not be read`, `The trigger's project or role policy could not be read` | Something the judgement of a model or a cap needs could not be read, so it could not be judged. An edit that does not need it is not refused for it. | Correct what it names. |
-| `this form cannot set` | The Add form's pasted JSON named a field that a new trigger gets on its own page once it exists, or in the file: its job cap, its allowed models or fallbacks, its servers, its removed tools, its staged packages, or the extensions and extension tools it leaves out. This card is not that form: the sentence is here because it sends a person to this card. | Leave that field out and add the trigger, then set it on that trigger's page or by hand in the triggers file. |
+| `this form cannot set` | The Add form's pasted JSON named a field that a new trigger gets on its own page once it exists: its job cap, its allowed models or fallbacks, its servers, its removed tools, its staged packages, or the extensions and extension tools it leaves out. This card is not that form: the sentence is here because it sends a person to this card. | Leave that field out and add the trigger, then set it on that trigger's page, never by a tool. |
 
 **What it warns of.** What depends on the host (its overlay, its `.env`, its allowlist and its endpoints), and what stops a job only if
 it makes that call. Another host may run the job, and a refusal at pickup is free and names its reason, so the preview says so, in the

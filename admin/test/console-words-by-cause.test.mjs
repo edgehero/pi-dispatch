@@ -84,7 +84,7 @@ test("the five banners say the cause: the silent words byte for byte, an error's
   // Late, and a fault; a prefix takes the lead in lower case, Valkey's name kept.
   assert.equal(unreadText(view({ kind: "late" }), { prefix: "Next fire and stall count not known: " }), "Next fire and stall count not known: this page could not read the deployment in time.");
   assert.equal(unreadText(view({ kind: "fault" }), { prefix: "Not known: " }), `Not known: this console failed while it read the deployment. ${UNREAD_FAULT_TEXT}`);
-  assert.equal(noChangeText(view({ kind: "late" }), "projects file"), "This page could not read the deployment in time, so it offers no change. The projects file can still be changed by hand. Reload to try again.");
+  assert.equal(noChangeText(view({ kind: "late" }), "projects file"), "This page could not read the deployment in time, so it offers no change. What a change to the projects file would meet is not known: the hosts that read it, what runs and what waits. Reload to try again.");
   // Each page draws its banner in the cause's words: the overview, Fleet, Configuration, Secrets and Triggers.
   const failure = { kind: "error", code: "WRONGTYPE" };
   for (const [page, says] of [["overview", "so this panel has nothing to show"], ["fleet", ""], ["config", "so this shows what the file holds and offers no change"], ["secrets", "so this shows what the settings overlay"], ["triggers", "Not known: Valkey answered this page's read with WRONGTYPE, so no next fire can be shown"]]) {

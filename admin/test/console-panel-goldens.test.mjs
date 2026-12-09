@@ -137,7 +137,7 @@ test("the confirm states: the slot open right after the wrapper of the card that
   // queue's Pause names it in the summary, the Undo and the Confirm label.
   const { host, peer } = LONG_NAMES;
   for (const [state, shows] of [
-    ["confirm-preview-long-names", [`(pi-jobs@${host}, pi-jobs@${peer}): each reserves`, `Pause queues pi-jobs@${host}, pi-jobs@${peer} again by hand, one at a time`]],
+    ["confirm-preview-long-names", [`(pi-jobs@${host}, pi-jobs@${peer}): each reserves`, `Pause queues pi-jobs@${host}, pi-jobs@${peer} again, each with its own Pause`]],
     ["confirm-preview-long-queue", [`Pause queue pi-jobs@${peer}: nothing new starts there`, `<b>Resume queue pi-jobs@${peer}</b>`, `data-confirm>Pause queue pi-jobs@${peer}</button>`]],
   ]) {
     const page = pages[`${state}.operator`];

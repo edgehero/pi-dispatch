@@ -1297,7 +1297,7 @@ watch's can set its own limits, in whole minutes:
 A value that is not a whole number in range, a near miss of a name (`idleTimeout`, `max_minutes`), or one of these
 names under `on` is refused when the file loads. A file that uses one is stamped version 3, which an older release
 refuses, so move every host first ([upgrading](upgrading.md)). Like `maxCostUsd`, a job that arrived without a limit its
-trigger sets is refused as `trigger-skew`, and no AI tool sets them: the console shows them under By hand.
+trigger sets is refused as `trigger-skew`, and no AI tool sets them: the console shows them under Read only here.
 
 ## Auxiliary models for panels
 

@@ -856,7 +856,7 @@ export const deploymentUnread = (view) => view?.data?.readFailed === true && (vi
  * (`canAct`), on a page that read the deployment. A page that could not read it offers no change: its forms were
  * drawn from the files alone, and it cannot show what a change would meet (the hosts that read the file, what runs,
  * what waits). Configuration and Secrets drew none in that state; a trigger's page, Add a trigger, a project and
- * Models did. The page says so (`noChangeText`), and the file can still be changed by hand. The rule is the page's
+ * Models did. The page says so (`noChangeText`). The rule is the page's
  * alone: the routes answer as they did, and most of their previews need no Valkey at all.
  *
  * NEVER the kill switch. Pausing and resuming the fleet are what an operator reaches for when the deployment cannot
@@ -952,12 +952,13 @@ export const RELOAD_TEXT = "Reload to try again.";
 
 /**
  * Said on a page whose forms are left out because it could not read the deployment (`changesOffered`), where each
- * form or group of forms would be: why, in the words of the cause, and the file those forms write, which can still be
- * changed by hand.
+ * form or group of forms would be: why, in the words of the cause, and what a change to the file those forms write would
+ * meet that is not known. It also said the file "can still be changed by hand", which sent a person to the file (issue
+ * #1293): a page never does.
  */
 export function noChangeText(view, file = "triggers file") {
   const why = deploymentUnreadWhy(view) ?? "silent";
-  return unreadText(view, { then: `so ${why === "late" ? "it" : "this page"} offers no change`, more: `The ${file} can still be changed by hand.`, retry: RELOAD_TEXT });
+  return unreadText(view, { then: `so ${why === "late" ? "it" : "this page"} offers no change`, more: `What a change to the ${file} would meet is not known: the hosts that read it, what runs and what waits.`, retry: RELOAD_TEXT });
 }
 
 /** The sentence that sends an operator to /setup's doctor on this console's own host (issue #849). */

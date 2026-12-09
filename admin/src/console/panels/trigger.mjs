@@ -196,7 +196,8 @@ export function triggerRuns(v) {
 }
 /**
  * The fields of a trigger's `run`, in three groups, and each key has one editor: `CARD_FIELDS` on What its jobs get (`p-trigger-gets`),
- * `EDIT_FIELDS` on the Edit form (`p-trigger-edit`), and `HAND_FIELDS` in the file alone. A new trigger has no card yet, so the add form
+ * `EDIT_FIELDS` on the Edit form (`p-trigger-edit`), and `HAND_FIELDS` in the file alone, under Read only here (issue #1293: it said
+ * "By hand", which sent a person to the file; a later pull request of that round edits them on the page). A new trigger has no card yet, so the add form
  * keeps its flow and its model (`ADD_FIELDS`). `trigger-edit` still takes those keys: `dispatch_trigger_edit` keeps its scope, and only
  * this page's form narrows. REJECTED: leaving them on both forms, where two previews of one key can each pass with the other's words stale.
  */
@@ -265,7 +266,7 @@ export function triggerRun(v) {
           (k) => (t.type !== "cron" && t.runKind !== "local") || !["statusComment", "recover"].includes(k),
         ).map((k) => fieldRow(v, t, k)),
       )}
-      <h3>By hand</h3>
+      <h3>Read only here</h3>
       ${facts(HAND_FIELDS.filter((k) => (k !== "secretFiles" || t.secretFiles > 0) && (k !== "mayMerge" || t.mayMerge === true) && k !== "mergeGrant" && (k !== "worker" || t.worker) && (k !== "privateEndpoints" || Array.isArray(t.privateEndpoints)) && (k !== "auxiliaryModels" || Array.isArray(t.auxiliaryModels))).map((k) => fieldRow(v, t, k)))}
       <h3>Its runs' sandbox</h3>${t.retainSandbox === false ? facts([["Sandbox", "not kept after a run"]]) : null}
       ${hostRows.length ? facts(hostRows.map((h) => [h.name, `${h.backend ?? "venue not published"}${h.deploymentDefault ? " (that host's deployment default)" : " (trigger override)"}; ${h.blessed === null ? "blessing not published" : h.blessed ? "blessed" : "not blessed"}${h.capabilityUnknown ? "; required profile capabilities not published" : ""}${h.backend && BACKENDS[h.backend] ? `; ${Object.entries(BACKENDS[h.backend].serves).map(([key, value]) => `${key}: ${value === "image" ? "with the image" : value}`).join(", ")}` : ""}`])) : html`<p>No live host blessing facts are available.</p>`}

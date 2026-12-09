@@ -398,7 +398,7 @@ const REFUSAL_TODO = Object.freeze({
   "On every host this trigger's jobs would be refused as mcp-excluded": { says: /Remove the server from `run\.mcp`, or keep a tool that reaches it out of `run\.excludeTools`/, shared: true },
   "No live host holds": { says: /Check the name, or run `?pi-dispatch doctor`? on the host that has it/, shared: true },
   "The deployment's settings file could not be read, or is invalid": { says: /Correct what it names/ },
-  "this form cannot set": { says: /on that trigger's page or by hand in the triggers file/, shared: true },
+  "this form cannot set": { says: /on that trigger's page, never by a tool/, shared: true },
 });
 const WARNING_TODO = Object.freeze({
   "is a model this deployment does not know": { says: /Choose one from the catalog, or declare it in the overlay's `?models\.json`?/, shared: true },
