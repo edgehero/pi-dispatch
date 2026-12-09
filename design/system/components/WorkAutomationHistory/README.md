@@ -1,9 +1,9 @@
-An automation's History tab: Fire now, the last 24 hours and its last runs, jobs in line, merging per class with Stop all merging, what its jobs get on each machine, other kinds' schedules, and Delete.
+An automation's History tab: how to start it, the last 24 hours and its last runs, jobs in line, merging per class with Stop all merging, what its jobs get on each machine, other kinds' schedules, and Delete.
 
 **Planned (#1352).** Not built. A page the old layout or the built console has, drawn whole in the one layout after the gap audit of 9 Dec: the owner decided that no feature is removed.
 
 **How a person uses it.**
-- **Fire now**: an issue, Run after, the reserve; one preview, one Confirm.
+- **Start it on an issue**: a label automation starts when its label is added; New task. Fire now, with Run after and its reserve, is on a schedule.
 - **Its runs**: the last 24 hours in numbers and the last 5, each with its outcome.
 - **Merging**: per class, its mode and its shadow; Turn shadow off when the bar is met, Back to shadow; Stop all merging for every grant.
 - **What its jobs get**: per machine, from doctor: image, extensions, MCP servers, models, tools removed; Before you change it names the queued jobs a change would refuse.

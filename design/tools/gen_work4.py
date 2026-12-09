@@ -80,8 +80,8 @@ def watchlearn_page():
   <p class="wf-sys__l">The board stores data, never a query. Adopting runs nothing.</p>""", id_="p-wwl-board")
     learn = wcard("infra-dispatch, learning", f"""{stats([("Events read", "1,240", "24 hours"), ("Would have started", "3", "in shadow"), ("Proposals", "2", "wait for you", "parked")])}
   <h4 class="wf-h4">What it may do</h4>
-  {nexts([("eye", "Read", "reviewed inputs and default-branch changes"), ("bolt", "Start", "only triage-incident and db-health, read-only, under its own day cap"), ("flag", "Propose", "a new or tuned watch, for a person to apply")])}
-  <h4 class="wf-h4">Proposals</h4>
+  {nexts([("eye", "Read", "reviewed inputs and default-branch changes"), ("bolt", "Start", "only triage-incident and db-health, read-only, under its own day cap"), ("flag", "Propose", "a new or tuned watch, for a person to apply, once OQ-057 is decided")])}
+  <h4 class="wf-h4">Proposals, once OQ-057 is decided</h4>
   {nexts([("flag", "Watch db-health every 10m, not hourly", "it would have caught 2 slow-query incidents earlier"), ("flag", "Raise shop-5xx&#39;s threshold to 2%", "4 findings ignored this week below it")])}
   <div class="tk__acts">{btn("Preview the first", "primary")}{btn("Dismiss", "ghost")}</div>""", id_="p-wwl-learn")
     inner = (head("Automations", "A watch, and an automation that learns in shadow.") +
@@ -140,7 +140,7 @@ def sandboxes_page():
     how = wcard("How it opens", f"""{nexts([("terminal", "In your own terminal", "the opener types the command and waits for Enter; the link carries no command or secret"),
                                               ("globe", "In the browser, through the gateway", "after a fresh sign-in; one driver, up to 3 people watching (#754)")])}
   <div class="tk__acts">{btn("Open in the browser", "primary", "globe")}{btn("Open in Terminal", "", "terminal")}</div>
-  {fold("Or type it yourself", code("pi-dispatch sandbox open gh-4c2e"), sub="")}""", id_="p-wsb-how")
+  {fold("Or type it yourself", code("pi-dispatch sandbox gh-4c2e"), sub="")}""", id_="p-wsb-how")
     open_ = wcard("Open now", nexts([("terminal", "gh-91c3 on build3", "ops, driving, 12m · sam watching")]), id_="p-wsb-open")
     inner = (head("Runs", "Every attempt, what it delivered, and how often it needed a person.") + subtabs(RUNS_TABS_W, "Sandboxes", "Runs views") +
              f'<div class="wf-cols"><div class="wf-stack">{kept}{fresh}</div><div class="wf-stack">{open_}{how}</div></div>')
@@ -196,13 +196,13 @@ def roadmaprun_page():
         [mark("decide"), "api#170 into Now", "it is on the launch path", badge("approval", "Waits for you")],
         [mark("fix"), "api#175 out of Later", "no goal needs it", badge("refused", "Refused: a 4th move")]]), id_="p-wru-changes")
     judge = wcard("The checks", nexts([("done", "Every item exists and is open", "worker code, not a model"), ("done", "Inside its limits", "3 moves, $0.31 of $0.40"),
-                                       ("done", "Nothing moved into Now without a person", ""), ("done", "The forge mirror written", "the GitHub project, 06:02")]), id_="p-wru-judge")
+                                       ("done", "Nothing moved into Now without a person", ""), ("info", "The pinned issue", "the flow reported it wrote it at 06:02; pi-dispatch does not read it back")]), id_="p-wru-judge")
     tiles = "".join([
         state_tile(None, "No roadmap yet", "Add a goal and pi drafts Now, Next and Later for you to check.", btn("Add a goal", "primary")),
         state_tile(None, "Off", "Nothing is ordered for you. The board still shows what runs.", ""),
         state_tile(None, "Advise", "pi proposes moves; each waits for you.", ""),
         state_tile("fix", "An update failed", "06:00&#39;s update could not read the forge. The roadmap stays as it was.", btn("Update now", "", "rerun")),
-        state_tile("fix", "The mirror is behind", "The GitHub project was changed by hand since 06:02. pi does not overwrite it.", '<a class="link" href="#">See the difference</a>'),
+        state_tile("fix", "The pinned issue was not written", "The flow reported it could not write it. The roadmap here is unchanged.", '<a class="link" href="#">Open the update</a>'),
         state_tile(None, "Read-only console", "Moves and settings need a writable host. The page says which file.", ""),
     ])
     states = wcard("The roadmap in its other states", f'<div class="stts">{tiles}</div>', id_="p-wru-states")
@@ -299,9 +299,9 @@ README4 = {
                     "Central lists and their moves (#1332, #1346), projects.json.",
                     "It keeps RoadmapLists whole: a roadmap that is no one project's.", P4),
     "WorkRoadmapRun": rd("An update of a project's roadmap: what the flow read, each change with its reason and result, the checks worker code made, and the roadmap in its other states.",
-                         "- **Each change**: applied, waiting for you, or refused, with its reason.\n- **What it read**: goals, the roadmap, tasks and lanes, dependencies, what it may change alone.\n- **The checks**: made by worker code, never a model: items exist, inside limits, nothing into Now without a person, the mirror written.\n- **Other states**: no roadmap yet, off, advise, an update failed, the mirror behind, read-only.",
+                         "- **Each change**: applied, waiting for you, or refused, with its reason.\n- **What it read**: goals, the roadmap, tasks and lanes, dependencies, what it may change alone.\n- **The checks**: made by worker code, never a model: items exist, inside limits, nothing into Now without a person; the pinned issue as the flow reports it.\n- **Other states**: no roadmap yet, off, advise, an update failed, the pinned issue not written, read-only.",
                          ["p-wru-read", "p-wru-changes", "p-wru-judge", "p-wru-states"],
-                         "The roadmap flow's snapshot, plan and outcome (#1254), work records (#1309), the forge mirror.",
+                         "The roadmap flow's snapshot, plan and outcome (#1254), work records (#1309), the pinned issue as the flow reports it.",
                          "It keeps RoadmapUpdate, RoadmapContract and RoadmapStates whole.", P4),
     "WorkTimeline": rd("Projects > Timeline: every project on one timeline, dependencies across projects, what is parked and what it holds up, what is blocked, and the path to a goal with its slack.",
                        "- **The chart**: each project's tasks with forecasts; dependencies from the forge solid, from the roadmaps dashed; blocked hatched; parked stalls what follows.\n- **The path** to the goal and its slack, **Parked** with what each holds up, **Blocked** with what it waits for.",

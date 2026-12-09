@@ -2,7 +2,7 @@
 
 The owner decided on 9 Dec (#1352) that no feature is removed. Each item below exists today in an old card, the built console or an open issue, and its Work card draws it only in a line or not at all. The build issue that replaces the page builds it in the layout of its Work card and ticks it; an item under Feature issues is built and ticked by that issue.
 
-The eight largest items got their own cards on 9 Dec and left this list: WorkConfirm, WorkLive, WorkRunTimeline, WorkRunActions, WorkSettingsEdit, WorkModelsEdit, WorkResidentEdit and WorkSetup.
+The eight largest items got their own cards on 9 Dec and left this list: WorkConfirm, WorkLive, WorkRunTimeline, WorkRunActions, WorkSettingsEdit, WorkModelsEdit, WorkResidentEdit and WorkSetup. A second audit the same day checked hosts, every action, every command, the docs and recent pull requests; WorkHostAdd, WorkHostSettings, WorkHostRetire, WorkUpgrade and WorkConnectionsEdit draw the largest of those, and the rest is below.
 
 ## #1356: Shell, Home and the map
 
@@ -20,6 +20,7 @@ The eight largest items got their own cards on 9 Dec and left this list: WorkCon
 - [ ] **Old addresses.** WorkMap: no old-to-new address table and no rule that every old address redirects. Source: ConsoleMap.
 - [ ] **Every page in Where every page goes.** WorkMap: add Jobs, Venues, Budget split, Capacity, Breakdown, Flows map, Check an event, Always on, Watch and learning, Starters, Sandboxes, Kept pages, Timeline, Lists, Council, a project's Settings, Connections, Updates, Audit log, Remembered browsers and Setup. Source: ConsoleMap.
 - [ ] **Glossary.** WorkMap: Fewer words maps 7 words with no definitions, no grouping and no planned or proposed marks. Source: Glossary.
+- [ ] **Waits only a person can clear.** WorkHome: Needs you rows for a used-up subscription past its retest, a sign-in to renew, and a wait check unreadable three times, each with how many jobs wait and a link; the All clear headline says what still waits ("8 wait on a time or a check, the longest 8h 24m"). Source: PR #1306, PR #1345.
 
 ## #1357: Tasks, Needs you and the council
 
@@ -37,10 +38,14 @@ The eight largest items got their own cards on 9 Dec and left this list: WorkCon
 - [ ] **The count and what it knew.** WorkCouncil: the count lacks "not flagged" and "not on the floor". What it knew lacks earlier decisions and the person's earlier choices. Source: CouncilRun.
 - [ ] **What a council records.** WorkCouncil: draw What a council can record with its outcome and reason words (thin context among them), a flagged member, and the job's facts: read-only, no forge token. Source: CouncilRun, #1240.
 - [ ] **Council as a viewer.** WorkCouncil: votes shown as choice keys. Source: CouncilRun.
+- [ ] **Roadmap requests in Needs you.** WorkRequests, WorkHome: the projects whose roadmap waits for a person, with the request and Decide. Source: PR #1277.
+- [ ] **Answered through the fleet chat.** WorkTask: an answer sent through the fleet chat says so, to operators only. Source: PR #1343.
+- [ ] **Waits a person can clear, listed.** WorkRequests: the same subscription, sign-in and unreadable-check waits as Home, as rows. Source: PR #1306, PR #1345.
 
 ## #1358: New task
 
 No report found a gap on WorkNewTask.
+- [ ] **Run options.** WorkNewTask: the draft offers the model, turn limit, image and skill for this one task, and running on a folder with uncommitted work. Source: `pi-dispatch run <folder>` with --provider, --model, --max-turns, --image, --force; `/dispatch run`.
 
 ## #1359: Automations
 
@@ -70,6 +75,15 @@ No report found a gap on WorkNewTask.
 - [ ] **Dispatcher journal and engine.** WorkWatchLearn: draw the per-event feed (input, Jev questions, answers, probabilities, cost, the one action) with proof words (answered with response id, or uncertain); decisions and dollars against day caps, with events capped before any call; the decision model and thresholds; the Engine panel (Jev service or LLM flow, uptime); jobs started with outcomes and refusals; Pause and Resume; the shadow banner and links to the other dispatchers. Source: DispatcherScreen, DispatcherShadow, `panels/dispatchers.mjs` p-de-*.
 - [ ] **Workflow mode.** WorkWatchLearn: missing entirely. Draw the workflows list, steps as fresh jobs, waits and wake conditions, totals against limits (steps, age, spend, wakes, checkpoint size), waiting events, the checkpoint's provenance (never its text), previewed Pause, Resume and Cancel, and the 7 workflow states. Source: DispatcherWorkflow, `panels/dispatchers.mjs` (workflow-pause, workflow-resume, workflow-cancel).
 - [ ] **Flows map detail.** WorkFlowsMap: draw observed chain wires (count, last), mention wires and the cron re-arm loop; risk badges (unread, injected ai-trigger, PR spend loop) and the chainable ring; the side card for a selected chip (schedule, next fire, last outcome, can chain, chains to, loops); the spent one-shot; unverified and not-at-HEAD drawn; Map and List view, zoom, pan and keyboard; the key; Not on the map counts; the banner for a missing or invalid triggers file; the full-paths opt-in. Source: TopologyScreen.
+- [ ] **A model a sign-in does not offer.** WorkAutomationEdit, WorkResidentEdit, WorkModelsEdit: the preview says the ChatGPT sign-in does not offer the chosen model, and the run's refusal names it. Source: PR #1272.
+- [ ] **Check a whole triggers file.** WorkAutomations: paste or upload a triggers file (from git, or edited by hand) and check it before it replaces the live one; writes nothing. Source: `pi-dispatch triggers check`.
+- [ ] **Its log.** WorkResident: the end of the current log and each segment's log (up to 16 MiB), operators only. Source: `pi-dispatch resident logs`, docs/residents.md.
+- [ ] **The fleet chat acted.** WorkResident: a pause made by the fleet chat says so ("the fleet chat's pause, for rob"). Source: PR #1272, PR #1343.
+- [ ] **Learning and watch as forms.** WorkAutomationEdit, WorkWatchLearn: New automation gains the learning kind; add or change a dispatcher, a watch source and a pull source. Source: docs/dispatchers.md, docs/watch.md.
+- [ ] **A finding's issue.** WorkWatchLearn: the issue a finding keeps, its updated count and severity, closing after quiet (closeAfter), and reopening. Source: docs/watch.md.
+- [ ] **Schedules held by a disagreement.** WorkJobs, WorkAutomation: when machines have different triggers files or time zones every schedule install stops (cron_divergence_refused); name the machine that differs and offer Copy the triggers file. Source: docs/multi-host.md trap 2, worker/src/cron.mjs.
+- [ ] **A schedule no machine serves.** WorkJobs, WorkAutomation: a schedule whose folder is on no live machine never fires; say so. Source: docs/multi-host.md, specs/requirements.md.
+- [ ] **Start now on another machine's schedule.** WorkJobs: Start now on a schedule another machine serves goes to that machine's worker, and says so. Source: admin/src/trigger-fire.mjs, #1293.
 
 ## #1360: System, runs and run pages
 
@@ -105,6 +119,11 @@ No report found a gap on WorkNewTask.
 - [ ] **Causes.** WorkZeroTouch: What needed a person, as stacked bars of six causes across the fleet, each linked to its fix. Source: `panels/zero-touch.mjs` p-zt-causes, ZeroTouchScreen.
 - [ ] **Grouping and settling.** WorkZeroTouch: the paid grouping job, Name this group, fixed groups listed with "none since", the triggers.json diff behind Add to instructions, Preview settling for unfinished accounting, the touched-runs list, and partial-coverage notes. Source: `panels/zero-touch.mjs` p-zt-questions (zero-touch-group, zero-touch-name, zero-touch-settle), ZeroTouchScreen.
 - [ ] **Zero touch as a viewer.** WorkZeroTouch: no question groups, no person on a fix, no instruction text, the Sandboxes tab hidden. Source: ZeroTouchViewer.
+- [ ] **A job still in line.** WorkRunLive, WorkTask: the run page of a queued job says what holds it and what a person can do. Source: PR #1305.
+- [ ] **Model roles row.** WorkRun: the job's model and billing class, the candidate each role took, and the roles left out. Source: PR #1272.
+- [ ] **Raw log.** WorkRun, under Under the hood: the run's captured log, operators only, never sent to a model. Source: `/dispatch logs <jobId>`.
+- [ ] **Limits it ran under.** WorkRun: the three limits with their basis, the last step and last activity, and whether the 70% cost, turn and time warnings went out. Source: docs/job-limits.md, REQ-JOB-ACTIVITY-LIMITS.
+- [ ] **Publish a port.** WorkSandboxes: open a kept workspace with a port published to 127.0.0.1 (refused while egress is on), to reach a dev server from your browser. Source: `pi-dispatch sandbox <id> --publish`, docs/sandbox.md.
 
 ## #1361: Fleet, jobs, spend and models
 
@@ -116,7 +135,7 @@ No report found a gap on WorkNewTask.
 - [ ] **Held and delayed detail.** WorkJobs: draw the worker label (`after … + ci-green`), time waited and checks used of 96, Edit for a held job's time or check, retry backoff as "attempt 2 of 3 in 4m", the delayed split into cron, held and other, and the folded list of deferrals. Source: FleetScreen, FleetPartPaused, OverviewScreen.
 - [ ] **Queue errors and resume previews.** WorkJobs: queue error rows, and the paid Resume of one queue or of everything, whose preview says how many jobs wait and why no single reserve applies. Source: `panels/fleet.mjs` p-queues, p-fleetbar, FleetScreen, FleetPartPaused.
 - [ ] **More fleet states.** WorkJobs: a pause that did not reach every queue, an unreadable host registry, a held set too large to read, and, with two Valkeys, "pause reaches both" and the refused resume with its command. Source: FleetPartPaused.
-- [ ] **Job rows and action previews.** WorkHost: no Cancel on its job rows, and the Pause, Drain and Run the doctor previews are not drawn. Source: HostDetail, FleetScreen.
+- [ ] **Job rows and action previews.** WorkHost: no Cancel on its job rows, and the Pause its own queue and Run the doctor previews are not drawn. Source: HostDetail, FleetScreen.
 - [ ] **Consumers and heartbeat.** WorkHost: each queue consumer (responding, stopped, stalled, unknown) with last fetch and last job, heartbeat age with "late" past 1 minute, routes, and the rule that a fresh heartbeat cannot override a stopped consumer. Source: `panels/host.mjs` p-hostjobs, FleetScreen, HostDetail.
 - [ ] **Registry row.** WorkHost: start, pid, concurrency, image digest, time zone, queues, venues and floor, the secret profiles that route jobs here, the fleet fingerprints, the last beat, expiry and clock skew. Source: `panels/host.mjs` p-hostrow, HostDetail.
 - [ ] **Doctor in full.** WorkHost: the stale-result warning, the 33 section chips, each check's fix and command, and the other states (replaced by a hand run, more than 8, all passing, unreadable, never published with "run pi-dispatch doctor"). Source: FleetScreen, HostDetail.
@@ -134,6 +153,15 @@ No report found a gap on WorkNewTask.
 - [ ] **Capacity per host.** WorkSpendViews: the hourly chart per host (bar, peak tick, slot line, hatched no data); average and peak slots, how often full, promised memory and CPU, CPU used, wait, projects by run time; the "Jobs only" banner; truncated history; Coverage counts; other states. Source: SpendCapacity.
 - [ ] **Breakdown in full.** WorkSpendViews: only the top row per dimension. Draw the four numbers; daily spend with money marks and the cumulative line; daily by flow (top four, one scale); full tables by trigger, repository (no-project bucket, last folder) and model; plan rows with the dashed API-rate bar and plan verdicts; the provenance line (unmetered, unledgered, drifted rates, truncated ledgers); the money classes named (plan:id, $0 unrated, a dash for unknown, ~~ seeded); the Last folder or Full paths switch; the viewer rule; other states. Source: SpendBreakdown.
 - [ ] **Models in use.** WorkModels: per model the provider, failover price status, dollar windows, model-window spend, cap and state (a trigger-policy refusal among them). Source: ModelsScreen.
+- [ ] **Model and subscription waits.** WorkFleet, WorkJobs, WorkModels: a model wait naming each candidate tried, what holds it and when it frees; a role or pool giving way to the next model of the same billing class; the wait words for a paused dispatcher, a chained child and a recovery retry. Source: PR #1302, PR #1304, PR #1305.
+- [ ] **Machine list states and filters.** WorkFleet: late beat, row not read, read in part ("at least N beating"), no machine registered, consumer failed, shared jobs only, own queue paused; filters by label, venue, state and version. Source: admin/src/console/panels/fleet.mjs.
+- [ ] **A worker with no name.** WorkFleet, WorkHost: doctor warns routing is off and a recovery can land on a machine without its checkpoint; offer to set the name. Source: worker/src/doctor.mjs.
+- [ ] **Description is a new field.** WorkHostSettings draws a machine's description; the registry has none yet, so it is added. Source: worker/src/host-registry.mjs.
+- [ ] **The console's own machine.** WorkHost, WorkSetup: the console service (state, version, restart), its --host-setup grant, the folder it reads, and a console on a machine with no worker. Source: docs/service.md, docs/console.md.
+- [ ] **Window counter repair.** WorkSystem, WorkSpend: when doctor reports dollars.window-reset (a flushed Valkey reopens a cap), a button restores the counter instead of a valkey-cli command. Source: docs/costs.md.
+- [ ] **Subscription plans.** WorkSpendViews (Breakdown): a form for subscriptions.json: price, counterfactual model, quota windows, plans only being considered. Source: docs/costs.md.
+- [ ] **Portfolio manager setup.** WorkSpendViews (Budget split): set it up (folder, floor, priorities, report channel) and turn it off (stop the manager, stop every plan, remove the split). Source: docs/portfolio-manager.md.
+- [ ] **Model lifecycle checks.** WorkModelsEdit: a form for model-proposals.json (providers to check, notice days, replacements) and declared cheaper routes. Source: docs/model-proposals.md.
 
 ## #1362: Settings, security and sign-in
 
@@ -155,6 +183,12 @@ No report found a gap on WorkNewTask.
 - [ ] **Restart banner.** WorkSignIn: the banner on every page for every role, with the .env-missing and Valkey-refused cases. Source: AccessStates.
 - [ ] **Error pages.** WorkSignIn: a 404 naming the requested id with the search pre-filled; the short-link 404 (`/run/acme/web/999` searches acme/web#999, two forges with the same path open the search); the short-link 503 "cannot tell whether it has a run"; 421 with the refused Host and the SSH tunnel command; 400 naming the field. Source: ErrorPage.
 - [ ] **Remembered browsers.** WorkSignIn: the one-time Remember this browser or Not now after a token sign-in (never for an agent token or a viewer invitation); the remembered-when column; a viewer sees only their own browsers; the Sign everyone out preview (sessions end, browsers forgotten, unopened links stop, tokens keep working). Source: DevicesScreen, `panels/devices.mjs`.
+- [ ] **Agent run grants.** WorkSecurity: PI_DISPATCH_RUN_ROOTS, PI_DISPATCH_RUN_PER_HOUR and PI_DISPATCH_AGENT_WRITES; the docs keep them in the process environment only, so the owner decides before a control is drawn. Source: docs/console.md Delegated agent control.
+- [ ] **Global persona, skills and providers.** WorkSettings, WorkSkills: show and edit the global persona, the global skills and the custom providers in the overlay models.json. Source: docs/global-pi-overlay.md.
+- [ ] **Wait profiles.** WorkSettingsEdit: declare PI_WAIT_PROFILES; it needs a roots variable first, as secret resolvers have, so the .env editor must not just write it. Source: docs/wait-for.md.
+- [ ] **Folders on every machine.** WorkSettings (Connections): folders on each machine, and adding one that machine's worker checks. Source: docs/multi-host.md.
+- [ ] **Look for updates now.** WorkSecurity (Updates): Look now, beside the daily look. Source: `pi-dispatch updates look`.
+- [ ] **Secrets on each machine.** WorkSecurity (Secrets): resolve each bundle on a machine and show the names it gives, never values. Source: `pi-dispatch doctor --secrets`.
 
 ## #1363: Projects, roadmap, timeline and lists
 
@@ -178,6 +212,11 @@ No report found a gap on WorkNewTask.
 - [ ] **Timeline controls.** WorkTimeline: the project filter and Only what is blocked or parked; central lists' header rows with their table; Parked with Decide, the on-goal-path flag and most-impact-first order; Blocked for how long; goal diamonds. Source: ProjectsTimeline.
 - [ ] **List management.** WorkLists: the Add a list form (id, name, up to 10 projects, goals, Now limit, the move-and-pin switch) with its preview; About this list with Change the list and Delete the list; Not on the list with Add to Now, Next or Later; Pin and Unpin with Confirm, and the preview when a move passes the Now limit; item marks (PR, pinned, blocked on the forge); the No list yet state; `?id=` addressing. Source: RoadmapLists, `panels/lists.mjs`, `panels/roadmap.mjs` (roadmap-pin, roadmap-unpin).
 - [ ] **Agent tokens on lists.** WorkLists: an agent reads a list by id and reference only, with no name or goals. Source: RoadmapLists.
+- [ ] **Adding and making items.** WorkRoadmapItem, WorkRoadmap: being added, being made, made with Undo (the issue stays open), no machine took it, not known whether it was made, which repository for a bare #n, and the refusal on Azure DevOps. Source: PR #1330.
+- [ ] **Who put it there.** WorkRoadmap: lane marks for put here by an agent, a job or a resident; pinned by you; blocked; the open pull request chip. Source: PR #1281, PR #1282, PR #1303.
+- [ ] **Why drive started nothing.** WorkRoadmap: Now empty, Now full, nothing to start, no trigger, queue unread, nothing a person put in Now. Source: PR #1279, PR #1281.
+- [ ] **Keep as is, lanes or timeline, drive off.** WorkRoadmap, WorkRoadmapRun: Keep as is on a waiting request or a whole proposal (roadmap-dismiss); which view the tab opens on (roadmap-view); turning one project's drive off (roadmap-drive-off). Source: admin/src/action-policy.mjs.
+- [ ] **Project name.** WorkProjectSettings: set or clear a project's display name. Source: docs/projects.md.
 
 ## #1364: The assistant
 
@@ -187,7 +226,9 @@ No report found a gap on WorkNewTask.
 - [ ] **Modes and conversations.** WorkAssistant: only the side panel is drawn. Draw the full page; the ⌘K overlay (page dimmed, Escape closes); the Sidebar, Overlay and Page switch; the closed rail with its count of waiting approvals; open or closed remembered per person; the conversation list; the removable "About: <page>" context that moves with the page; the This conversation panel (spent, tool calls, write mode and since when, what it did alone). Source: `panels/chat.mjs` p-chat-list, p-chat-about, FleetChat, FleetChatSidebar, FleetChatOverlay.
 - [ ] **As an always-on automation.** WorkAssistant: the status line (state, model, where its login came from, today's spend against its day hold); its states (fleet paused, day hold spent, stopped, starting, entry refused, no model login yet, login expired); switching it on (choose the model, $2 day hold); the line under Settings that links its resident page. Source: `panels/chat.mjs` p-chat-resident, fleet-chat-declare, FleetChatStates.
 - [ ] **Its rules and engine.** WorkAssistant: What it never does; who may chat (a viewer reads "for operators", an agent token is refused); the console-side credential rules; the engine's five layers, each tool with its approval, pinned versions, libraries checked, readable by viewers. Source: FleetChatStates, FleetChatEngine.
-- [ ] **Roadmaps and requests in the chat.** WorkAssistant: reading a roadmap and moving, pinning, unpinning or applying it (never turning drive on), and reading a request and its council when asked why a task waits. Source: RoadmapElsewhere, RequestElsewhere.
+- [ ] **Roadmaps and requests in the chat.** WorkAssistant: reading a roadmap and moving, pinning, unpinning or applying it, turning drive on when its bar is met (the chat's dispatch_roadmap_drive_on runs without asking then), and reading a request and its council when asked why a task waits. Source: RoadmapElsewhere, RequestElsewhere.
+- [ ] **A proposal card for every chat tool.** WorkAssistant: trigger_edit, trigger_delete, trigger_fire, starter_undo; resume, cancel, merge_stop; pause_add, pause_edit, pause_delete, limit_add, limit_delete; project_add, project_edit, project_delete; resident_add, resident_edit, resident_delete, resident_resume, resident_restart; artifact_pin, artifact_unpin; roadmap_add, roadmap_make, roadmap_dismiss, roadmap_view, roadmap_drive_on, roadmap_drive_off, roadmap_drive_stop; list_move, list_pin, list_unpin. Source: admin/src/chat-service.mjs.
+- [ ] **The same powers as the console.** WorkAssistant, WorkMap: nine tools exist only in the operator's pi extension (dispatch_set, dispatch_run, dispatch_rerun, dispatch_retry_failed, dispatch_remove_failed, dispatch_wait_cancel, dispatch_envelope_set, dispatch_priorities_set, dispatch_allocation_revert). The chat gains them as proposals a person confirms, as the owner decided on 9 Dec. Source: admin/src/index.ts.
 
 ## #1365: First run
 
@@ -196,6 +237,8 @@ No report found a gap on WorkNewTask.
 - [ ] **Ready.** WorkFirstRun: the ready list; the one terminal step, why it needs a terminal and what runs until then (`setup github --no-webhook`); What happens next with the starters' next fires and how to start a run now; a message that looks like a key held back as Not sent. Source: `panels/setup.mjs` p-setup-ready, SetupReady, #1267.
 - [ ] **Who sees setup.** WorkFirstRun: the viewer, agent and read-only operator rules. Source: SetupScreen.
 - [ ] **Setup journey.** WorkFirstRun: the journey strip (its steps, and who moves each on) is gone. Source: JourneySetup.
+- [ ] **More services.** WorkSetup: Valkey, the network keeper, the console service, the GitHub poller and the watch collector as rows; Uninstall; the unit preview. Source: worker/src/setup-actions.mjs, `pi-dispatch service uninstall`, `pi-dispatch-receiver poll` and `watch`.
+- [ ] **No host setup, and refusals.** WorkSetup: a console started without --host-setup (service buttons and browser sign-in off, and why the browser cannot turn them on), a stale setup lock, Windows or system units, and the refusals unsafe-entry, foreign-service, manager-unavailable and unsafe-dependencies; root steps such as loginctl enable-linger shown as steps on the host. Source: worker/src/setup-contract.mjs, docs/console.md, #1354.
 
 ## Feature issues
 
@@ -206,6 +249,15 @@ No report found a gap on WorkNewTask.
 ### #1242: council settings
 
 - [ ] **Mandate changes from the chat.** WorkAssistant: a chat card where narrowing the council's mandate applies at once with Undo and widening waits for a Confirm. Source: #1242.
+- [ ] **Council off for one automation.** WorkAutomationEdit: the switch that turns the project's council off for this automation's runs. Source: #1242.
+
+### #1250: merge grants on GitLab
+
+- [ ] **Merging refused on GitLab until its lab.** WorkAutomationHistory: Turn shadow off is refused on GitLab until the lab passes, and the card says so. Source: #1250, PR #1255.
+
+### #1253: merge grants on Azure DevOps
+
+- [ ] **Merging on Azure DevOps.** WorkAutomationHistory: refused until the lab passes; once allowed, Azure grants work only on scheduled runs. Source: #1253, PR #1261.
 
 ### #1263: a desk's read-only forge view
 
@@ -234,10 +286,11 @@ No report found a gap on WorkNewTask.
 ### #1293: everything in the browser
 
 - [ ] **Host controls.** WorkHost: an egress switch, a concurrency field with its fix button, workspace retention with idle minutes, an overlay-extensions switch, the opener setting, leftover containers with Remove and Remove all, and Resume when two Valkeys disagree. Source: #1293.
-- [ ] **Browser terminal.** WorkHost, WorkRunLive, WorkSandboxes: a per-host browser-terminal switch. `pi-dispatch attach` and `sandbox open` are drawn as the way in; fold the ssh line as a fallback only. Source: #1293.
+- [ ] **Browser terminal.** WorkHost, WorkRunLive, WorkSandboxes: a per-host browser-terminal switch, and the ssh line folded as a fallback only. Source: #1293.
 - [ ] **Secret values and bindings.** WorkSecurity, WorkIntegrations, WorkProjectSettings: a write-only secret value form, and binding a bundle on the project page. Source: #1293.
 - [ ] **General and connections controls.** WorkSettings: a Run progress switch; kept-page switches (render HTML, scripts behind a danger confirm, max files); editable .env declarations with what each does; Generate secret for the receiver; Import pi packages. Source: #1293.
 - [ ] **Triggers-file fields.** WorkAutomationEdit, WorkModels, WorkWatchLearn, WorkTask, WorkSpendViews, WorkProjectSettings: image and skills-folder fields, pool weights, watch-rule add, change and delete, the person-only answer-rule form, Re-base, and the project-limits form behind Change. Source: #1293.
+- [ ] **Buttons that act on another machine.** WorkHost, WorkHostSettings, WorkFleet: today the console runs host actions on its own machine only; a request the worker carries out needs REQ-OPERATOR-CONSOLE-SCREENS (g10) amended. Source: docs/multi-host.md, docs/console.md, REQ (g10).
 
 ### #1308: run outcomes
 
@@ -252,6 +305,7 @@ No report found a gap on WorkNewTask.
 
 - [ ] **Review findings.** WorkRun, WorkBoard: the reviewer's findings (up to 10, key plus one line) on the attempt and the card, a reject sending a `review` follow-up, and the same keys twice going to a person. Source: #1310.
 - [ ] **Plan details.** WorkGoal, WorkRoadmap: each task's issue body to read before Create, Now and Next placement under the Now limit, the plan record (open, done, closed) with Close plan, Keep the goal moving, and a "from a plan" mark on the roadmap. Source: #1310.
+- [ ] **A stage that is not set.** WorkAutomation: a chain stage that is not set is muted, with the field that would set it. Source: #1310.
 
 ### #1311: credentials
 
@@ -260,7 +314,7 @@ No report found a gap on WorkNewTask.
 
 ### #1312: metrics for outside dashboards
 
-- [ ] **Dashboards export.** WorkSpend: one sentence and Copy the address. Draw the routes and ranges, the viewer's copy, the metric list, the evidence-complete rule, and the command and timer that write the file. Source: #1312.
+- [ ] **Dashboards export.** WorkSpend: one sentence and Copy the address. Draw the routes and ranges, the viewer's copy, the metric list, the evidence-complete rule, and the metrics file switch's states (written, last written, could not write). Source: #1312.
 
 ### #1313: compare models
 
@@ -271,22 +325,28 @@ No report found a gap on WorkNewTask.
 
 - [ ] **Worse and unknown verdicts.** WorkZeroTouch: verdicts stop at no change. Draw worse and unknown, with Undo on worse showing both rates and spans. Source: #1314.
 - [ ] **Draft preview and unusable drafts.** WorkZeroTouch, WorkRuns: the paid draft preview (model, cap, inputs) before it runs, and the states where a draft is not usable. Source: #1314.
+- [ ] **Question capture settings.** WorkZeroTouch: a form for the zeroTouch section: capture on or off, the classifier model, its cap, its confidence and its own keys. Source: docs/zero-touch.md, docs/triggers.md.
 
 ### #1315: merge grants
 
 - [ ] **Merge bar.** WorkAutomationHistory: the `bar-not-met` refusal saying how far, Back to shadow per class for an agent token too, and agreement read back at a day and at a week. Source: #1315.
 - [ ] **Reviewer's person verdict.** WorkRun: the reviewer's `person` verdict with its reason, `review-skipped-low` and `class-person` on an attempt. Source: #1315.
+- [ ] **The deployment's merge floor.** WorkSettingsEdit, WorkAutomationHistory: show and add to mergeFloor, the add-only list of up to 64 paths every grant leaves to a person. Source: #1315.
+- [ ] **Step back after a revert.** WorkAutomationHistory: when a grant's merge is reverted or its merge commit's checks fail, the Merging card says so and offers Back to shadow for that class. Source: #1315 piece 5.
 
 ### #1316: health targets
 
 - [ ] **Unknown measurements and probes.** WorkProject, WorkProjectSettings: `unknown` with its reason word (forge-unreadable, probe-timeout, probe-invalid, probe-unknown) and since when; the probe target (such as coverage); viewers see probe names, no paths. Source: #1316.
 - [ ] **Repair record and Home line.** WorkProject, WorkHome: the repair shadow record (last 10, how many matched), and a Home line when a target is off. Source: #1316.
+- [ ] **Targets as a form.** WorkProjectSettings, WorkHost: Change targets opens the four measures, max or min, the interval, issue mode with closeAfter, and declaring a probe script on a machine. Source: #1316, #1293.
+- [ ] **Repair opt-in.** WorkAutomationEdit: mark an automation as a target's repair (run.healthRepair). Source: #1316.
 
 ### #1317: project knowledge
 
 - [ ] **Adoption details.** WorkKnowledge: when, by whom and from which run an answer was adopted; up to 4 file sources with sha; Adopt's preview (editable text, sources filled, `adopted.from` set to the run, Confirm) and its audit. Source: #1317.
 - [ ] **Knowledge line on a run.** WorkRun, WorkRunLive: a Knowledge line under What it loaded: answers given, left out as stale, did not fit. Source: #1317.
 - [ ] **Roles, opt-ins and notes.** WorkKnowledge, WorkAutomationEdit: counts only for viewers and agent tokens; `run.knowledge` and `run.proposeNotes` on the automation; the council's decision notes inside Knowledge; proposal expiry (30 days, 100 open). Source: #1317.
+- [ ] **Add an answer.** WorkKnowledge: the form behind Add an answer: the answer, its source files and its review age (reviewAfterDays). Source: #1317, #1293.
 
 ### #1318: portfolio manager
 
@@ -309,6 +369,7 @@ No report found a gap on WorkNewTask.
 ### #1322: backup and restore
 
 - [ ] **Backup card.** WorkSettings: "checked on 7 Dec" has no source the console reads. Say what `restore --check` does and lists instead. Source: #1322.
+- [ ] **Backup and restore previews.** WorkSettings: Back up now lists running jobs with a wait or drain choice, an include-sessions tick, which entries are secret and stay encrypted, and that each machine backs up its own files (full on the Valkey machine); Restore refuses a backup from a newer release. Source: #1322.
 
 ### #1323: integrations
 
@@ -334,12 +395,14 @@ No report found a gap on WorkNewTask.
 - [ ] **Timeline and matrix.** WorkViews: a timeline and a matrix view drawn with the kit, and the status slot on view rows. Source: #1328.
 - [ ] **Default and authorship.** WorkViews: an agent-made mark on the author line, choosing another default, and "the default cannot be deleted". Source: #1328.
 - [ ] **Proposed views list.** WorkViews: one proposal is drawn. Draw the list, from `view_propose`, an agent token, a resident or a fleet-chat card. Source: #1328.
+- [ ] **Views from a repository.** WorkViews: views kept in a repository (.pi/views/) with the commit they came from; a resident's blocks drawn inside a frame saying they are its own words. Source: #1328, #1329.
 
 ### #1329: custom views
 
 - [ ] **Custom view tab.** WorkProject: a custom view as its own tab, with the console's header outside the frame ("Custom view: drawn by <author>, numbers from pi-dispatch at <time>"), the visible border, Back to the default view, and the page-set height (80 to 2,000 px). Source: #1329.
 - [ ] **Gates.** WorkProject, WorkViews: the project's `customViews` switch, and the state with the two host settings off (says how to turn scripts on, draws nothing). Source: #1329.
 - [ ] **Adoption and counts.** WorkViews: adopting a resident's page or a run's kept file as a view, with the real snapshot shown before Adopt and the lookalike-button lint (Approve, Confirm, Merge, Allow) in the preview; open counts per custom view. Source: #1329.
+- [ ] **A machine opts out of snapshots.** WorkHostSettings: a machine turns off custom view snapshots, which are on by default. Source: #1329, owner 9 Dec.
 
 ### #1336: Start now on a held job
 

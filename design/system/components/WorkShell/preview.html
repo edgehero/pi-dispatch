@@ -1,4 +1,4 @@
-<!-- @dsCard group="Start here" height=1980 width=1440 subtitle="The one shell and the parts every page is built from" -->
+<!-- @dsCard group="Start here" height=2000 width=1440 subtitle="The one shell and the parts every page is built from" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -749,7 +749,7 @@
 </section><section class="wf-card" id="p-wsh-actions" data-panel>
   <div class="wf-card__h"><h2>Actions</h2></div>
   <div class="tk__acts"><a class="btn btn--primary" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"/></svg>Create task</a><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-steer"/></svg>Message pi</a><a class="btn btn--sm btn--ghost" href="#">Not now</a><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-cancel"/></svg>Cancel the attempt</a></div>
-  <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-bolt"/></svg><span><b>One primary action a page</b><small>the thing a person came to do</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-shield"/></svg><span><b>A change shows its preview first</b><small>then Confirm; Cancel, Merge, Drain and every write too</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"/></svg><span><b>Words, not codes</b><small>a reason sentence and its next step, never raw JSON</small></span></li></ul>
+  <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-bolt"/></svg><span><b>One primary action a page</b><small>the thing a person came to do</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-shield"/></svg><span><b>A change shows its preview first</b><small>then Confirm; Cancel, Retry, Pause and every write too</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"/></svg><span><b>Words, not codes</b><small>a reason sentence and its next step, never raw JSON</small></span></li></ul>
 </section><section class="wf-card" id="p-wsh-facts" data-panel>
   <div class="wf-card__h"><h2>Facts, steps and folds</h2></div>
   <dl class="wf-props"><div><dt>Project</dt><dd><span class="wf-ptag wf-ptag--w">web</span> acme/web</dd></div><div><dt>Started by</dt><dd><a class="link" href="#">Fix frontend issues</a></dd></div><div><dt>Spent</dt><dd>$0.38 of its $2.00 limit</dd></div></dl><ol class="wf-steps"><li class="wf-step wf-step--done"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><span>Read the issue and the code</span></li><li class="wf-step wf-step--done"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><span>Reproduce it in a browser</span></li><li class="wf-step wf-step--now"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-running"/></svg><span>Change the code</span></li><li class="wf-step wf-step--next"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-minus"/></svg><span>Run the browser tests</span></li><li class="wf-step wf-step--next"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-minus"/></svg><span>Open the pull request</span></li></ol><details class="wf-fold"><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg><b>Under the hood</b><span>machine, model</span></summary><div class="wf-fold__b"><dl class="wf-props"><div><dt>Machine</dt><dd>mini1, local</dd></div><div><dt>Model</dt><dd><span class="code">anthropic/claude-sonnet-5-5</span></dd></div></dl></div></details>
@@ -767,7 +767,7 @@
   <ol class="sh-rules">
   <li><b>The card is the contract.</b> Same order, words, marks and states. Where an issue and its card disagree, ask; do not pick.</li>
   <li><b>Only <code class="wf-mono">components/bundle.css</code> and this kit.</b> No inline styles, no new colours, no one-off sizes.</li>
-  <li><b>Every page in this shell</b>, the sign-in page excepted. Error pages keep the sidebar.</li>
+  <li><b>Every page in this shell</b>, the sign-in page excepted. A 404 keeps the sidebar; 421, 500 and 503 show no navigation.</li>
   <li><b>Light and dark</b> both, from the same tokens. 1440 first; the phone is not required now.</li>
   <li><b>Times relative</b> (&#34;8m ago&#34;) for 7 days, the exact time on hover. Help behind a ?, never a paragraph on the page.</li>
   <li><b>Done means it looks like its card</b>: screenshots at 1440, light and dark, beside the card in the pull request.</li>

@@ -241,7 +241,7 @@ def run_page():
     outcome = wcard("Outcome", f"""{props([("Change", "pushed, 3 files · head 3f2a1c9"), ("Pull request", '<a class="link" href="#">#523</a> open, not a draft'),
                                               ("Checks", mark("ready") + " 9 of 9 passed at the head"), ("Review", "approved by sam"),
                                               ("Delivery", "waits for a person to merge"), ("First pass", "yes, so far")])}
-  <div class="tk__acts">{btn("Merge #523", "primary", "pr")}<span class="tk__note">merging is yours: this automation holds no merge grant</span></div>""", id_="p-wr-outcome")
+  <div class="tk__acts">{btn("Merge #523 on GitHub", "primary", "pr")}<span class="tk__note">merging is yours, on the forge: this automation holds no merge grant</span></div>""", id_="p-wr-outcome")
     notes = ["the exports table and its query", "exports came back in insertion order", "sorted by created date, newest first",
              "214 passed", "#523, with 2 screenshots"]
     did = steps_list([f'{n}<small class="wf-stepnote">{x}</small>' for n, x in zip(STEPS_WEB, notes)], 5)
@@ -329,10 +329,10 @@ def fleet_page():
              ("chain", "New checkout tests", "web", "Starts after web#415, which needs you.", btn("Open web#415", "ghost", "chev-r")),
              ("fit", "Rebuild the usage index", "billing", "Needs 6 cores and 12 GiB. build3&#39;s slots are 4 cores and 8 GiB, and no other host fits.", btn("Open build3", "ghost", "chev-r")),
              ("rerun", "Paginate the audit export", "api", "Queued by pi-dispatch 5.6.1; mini2 runs 5.6.0.", btn("Upgrade mini2", "", "rerun")),
-             ("hourglass", "Retry exports on HTTP 429", "api", "Waits for a free machine with the node label.", "")]
+             ("hourglass", "Retry exports on HTTP 429", "api", "Queued on mini1, chosen for the label node when it was queued. It waits for mini1 even while mini2 is free.", "")]
     wl = "".join(f'<li class="wl2">{sm(i)}<span><span class="setr__t"><b>{t}</b>{ptag(p)}</span><small>{w}</small></span><span>{a}</span></li>' for i, t, p, w, a in waits)
     line_ = wcard("In line, and what would start each", f'<ul class="wl2s">{wl}</ul>', sub="5", id_="p-wf-line")
-    inner = (head("Fleet", "The machines pi runs on, and what waits for one", end=btn("Pause everything", "danger", "pause", sm=False)) +
+    inner = (head("Fleet", "The machines pi runs on, and what waits for one", end=btn("Add a machine", "", "plus") + btn("Upgrade", "ghost", "rerun") + btn("Pause everything", "danger", "pause", sm=False)) +
              views(["Machines", "Jobs", "Venues"], "Machines", "Fleet views") + grid + line_)
     return wshell("Fleet", ["System", "Fleet"], inner)
 
@@ -353,7 +353,7 @@ def spend_page():
             [ptag("ops"), "$0.75", "$5.00", "not known", "not known", "no roadmap", "not known"]]
     proj = wcard("By project", wt([("Project", 0), ("This week", 1), ("Allocation", 1), ("Merged, 30 days", 1), ("Per merged change", 1), ("On the roadmap", 0), ("Its cost, measured", 0)], rows),
                  sub="what the budget split saw", id_="p-wsp-projects", end='<a class="link" href="#">Budget split</a>')
-    dash = wcard("For your dashboards", f'<p class="wf-say">Spend and Zero touch as JSON, read with a signed-in session; no route takes a bearer token. A CLI command on a timer writes one Prometheus text file.</p><div class="tk__acts">{btn("Copy the address", "", "plug")}<a class="link" href="#">What it holds</a></div>',
+    dash = wcard("For your dashboards", f'<p class="wf-say">Spend and Zero touch as JSON, read with a signed-in session; no route takes a bearer token. The metrics file for Prometheus is written on mini1 every minute while this is on (#1312).</p><div class="tk__acts"><span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="Write the metrics file"></span>{btn("Copy the address", "", "plug")}<a class="link" href="#">What it holds</a></div>',
                  id_="p-wsp-export")
     inner = (head("Spend", "What pi cost, and what it delivered for it") + subtabs(SYSTEM_TABS["Spend"], "Spend", "Spend views") + top +
              f'<div class="wf-cols"><div class="wf-stack">{chart}</div><div class="wf-stack">{dash}</div></div>' + proj)
@@ -397,7 +397,7 @@ def settings_page():
                       ["build3", code("/opt/pi/notify.sh"), code("/opt/pi/notify.sh"), "question, exit 0, 14:02"],
                       ["mini1", code("/opt/pi/notify.sh"), code("/opt/pi/notify.sh"), "approval, exit 0, 13:40"],
                       ["mini2", "not set", "not set", "none"]]) +
-                  '<p class="wf-sys__l">It gets ids and closed words only (job, event, cue, host, priority), never question text. 10 seconds, then it is stopped. The last 20 results per host open under each row.</p>', id_="p-wse-notify", end=btn("Change", "", "edit"))
+                  '<p class="wf-sys__l">On a failure, PI_ON_FAILURE gets the job, outcome, reason and host; when a person is needed (#1326), PI_ON_NEEDS_PERSON gets the job, event, cue, host and priority. Never question text. 10 seconds, then it is stopped. The last 20 results per host open under each row.</p>', id_="p-wse-notify", end=btn("Change", "", "edit"))
     ints = [("Sentry", "connected", "reads errors and releases; writes nothing", True), ("Linear", "", "reads and writes issues, as two names", False),
             ("Grafana", "", "reads dashboards, alert rules and queries", False), ("HubSpot", "", "signs in with OAuth; the host holds the grant, a job gets a short token", False)]
     it = "".join(f'<li class="setr"><span><span class="setr__t"><b>{n}</b>{f"<span class=" + chr(34) + "badge tone-ok" + chr(34) + ">" + s + "</span>" if s else ""}</span><small>{d}</small></span>{btn("Manage" if on else "Add", "" if on else "primary")}</li>' for n, s, d, on in ints)
@@ -411,7 +411,7 @@ def settings_page():
                  row("Webhooks", "412 of 412 delivered today, from GitHub and GitLab.", btn("Deliveries", "")) +
                  row("Reach per machine", "Hosts jobs may reach, by machine; private endpoints by name.", btn("Manage", "")) +
                  row("MCP servers and pi packages", "2 MCP servers, 3 staged packages, each pinned.", btn("Manage", "")) + "</ul>", id_="p-wse-connections")
-    backup = wcard("Backup", f'<p class="wf-say">Back up now runs the checked backup on mini1. It stops the services while it copies, and the preview says how long. The last one was checked on 7 Dec.</p><div class="tk__acts">{btn("Back up now", "", "box")}{btn("Restore", "ghost", "rerun")}</div>' + fold("Or in a terminal", '<p class="wf-sys__l"><code class="wf-mono">pi-dispatch backup</code></p>', sub=""), id_="p-wse-backup")
+    backup = wcard("Backup", f'<p class="wf-say">Back up now runs the checked backup on mini1. It stops the services while it copies, and the preview says how long. The last one was checked on 7 Dec.</p><div class="tk__acts">{btn("Back up now", "", "box")}{btn("Restore", "ghost", "rerun")}</div>' + fold("Or in a terminal", '<p class="wf-sys__l"><code class="wf-mono">pi-dispatch backup &lt;folder&gt;</code>, planned by #1322</p>', sub=""), id_="p-wse-backup")
     inner = (head("Settings", "Everything is set here. No page sends you to a file, a variable or a command.") +
              f'<div class="st"><nav class="st__nav" aria-label="Settings">{sn}</nav><div class="wf-stack">{general}{notif}{integ}{conn}{backup}</div></div>')
     return wshell("Settings", ["System", "Settings"], inner)
@@ -467,8 +467,8 @@ ISSUES = [
     (1358, "Build 3: New task, on any forge or none", "WorkNewTask"),
     (1359, "Build 4: Automations", "WorkAutomations, WorkEventCheck, WorkAutomation, WorkAutomationHistory, WorkAutomationEdit, WorkResident, WorkResidentEdit, WorkWatchLearn, WorkFlowsMap"),
     (1360, "Build 5: System &gt; Runs, a live attempt, kept pages and sandboxes", "WorkSystem, WorkRuns, WorkRun, WorkRunLive, WorkRunActions, WorkKeptPage, WorkSandboxes"),
-    (1361, "Build 6: System &gt; Fleet and Spend", "WorkFleet, WorkJobs, WorkHost, WorkSpend, WorkSpendViews, WorkModels, WorkModelsEdit"),
-    (1362, "Build 7: Settings, sign-in and error pages", "WorkSettings, WorkSettingsEdit, WorkSecurity, WorkSignIn"),
+    (1361, "Build 6: System &gt; Fleet and Spend", "WorkFleet, WorkJobs, WorkHost, WorkHostSettings, WorkHostAdd, WorkHostRetire, WorkUpgrade, WorkSpend, WorkSpendViews, WorkModels, WorkModelsEdit"),
+    (1362, "Build 7: Settings, sign-in and error pages", "WorkSettings, WorkSettingsEdit, WorkConnectionsEdit, WorkSecurity, WorkSignIn"),
     (1363, "Build 8: Projects, roadmaps and lists", "WorkProjects, WorkProject, WorkProjectSettings, WorkRoadmap, WorkRoadmapItem, WorkRoadmapRun, WorkTimeline, WorkLists"),
     (1364, "Build 9: the Assistant", "WorkAssistant"),
     (1365, "Build 10: the first run", "WorkFirstRun, WorkSetup"),

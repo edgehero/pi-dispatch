@@ -233,7 +233,7 @@ def task_card(t, lane, open_=False, compact=False):
         if t.get("act") and not compact:
             body += f'<div class="tk__acts">{btn(t["act"], "", "play")}<span class="tk__note">skips the date, not the limits</span></div>'
         if t.get("merge") and not compact:
-            body += f'<div class="tk__acts">{btn("Merge", "primary", "pr")}<span class="tk__note">merging is yours</span></div>'
+            body += f'<div class="tk__acts">{btn("Merge on GitHub", "primary", "pr")}<span class="tk__note">merging is yours, on the forge</span></div>'
     meta = t.get("meta", [])
     if meta and not compact:
         body += '<div class="tk__meta">' + "".join(f"<span>{x}</span>" for x in meta) + "</div>"
@@ -312,7 +312,7 @@ def task_panel():
   <h3 class="wf-h3">What pi is doing</h3>
   <p class="wf-hint">The steps web&#39;s frontend-fix skill declares in its SKILL.md, at 9c1e2f4 (#1355). pi says which one it is on. Another repository&#39;s skill declares its own.</p>
   {steps}
-  <div class="wf-panel__acts">{btn("Message pi", "", "steer")}{btn("Pause", "", "pause")}{btn("Cancel", "danger", "cancel")}</div>
+  <div class="wf-panel__acts">{btn("Message pi", "", "steer")}{btn("Cancel", "danger", "cancel")}</div>
   <h3 class="wf-h3">Story</h3>
   <ol class="wf-story">
     <li><span>14:58</span><span>pi started, from the label <b>pi:frontend</b> sam added</span></li>
@@ -1021,7 +1021,7 @@ AUTOS_W = [
     ("plan", "flag", "web roadmap", "web", "When a <b>Now</b> slot on web&#39;s roadmap frees, pi would start the next item. It starts nothing yet.", "would have started 2", "shadow"),
     ("plan", "fleet", "api council", "api", "Before a question reaches you, <b>3 models</b> vote. Today they would have settled 1 of 2.", "9 of 10 toward its bar", "shadow"),
 ]
-KINDS = [("forge", "When something happens on the forge"), ("time", "On a schedule"), ("always", "Always on"), ("plan", "Learning: they record, start nothing")]
+KINDS = [("forge", "When something happens on the forge"), ("time", "On a schedule"), ("always", "Always on"), ("plan", "Learning: in shadow they record; a workflow runs each step as a job")]
 
 
 def auto_row(k, icon, name, p, sentence, stat, state):
@@ -1110,7 +1110,7 @@ def system_page():
     qcard = wcard("In line", f'<ul class="wf-next">{lq}</ul><p class="wf-sys__l">The longest has waited 1h. Each says why on its card.</p>', sub="3 tasks", id_="p-ws-line")
     spend = wcard("Limits", f"""{meterrow("Today", "of $25.00", 0.6, "$15.04", "$25.00")}
   {meterrow("This week", "of $120.00", 0.41, "$49.20", "$120.00")}
-  <p class="wf-sys__l">New work waits when a limit reaches 80%. <a class="link" href="#">Spend</a></p>""", id_="p-ws-limits")
+  <p class="wf-sys__l">At 80% of a job-count window, new starts are refused: the soft hold. Dollar caps refuse at the cap. <a class="link" href="#">Spend</a></p>""", id_="p-ws-limits")
     stop = wcard("Pause everything", f"""<p class="wf-say">Nothing new starts, on any machine or from any automation. Running jobs keep running; delayed and held jobs wait. Always-on automations stop too: triage&#39;s forge token is withdrawn first.</p>
   <p class="wf-sys__l">The preview names every queue it pauses and what it leaves out. Undo is Resume.</p>
   <div>{btn("Pause everything", "danger", "pause", sm=False)}</div>""", id_="p-ws-pause")
@@ -1232,7 +1232,7 @@ def map_page():
            ("Fleet", "System > Fleet", "machines, and one in full: WorkFleet, WorkHost"),
            ("Spend", "System > Spend", "cost and what it delivered, models: WorkSpend, WorkModels"),
            ("Settings", "System > Settings", "general, secrets, access, what jobs hold, integrations: WorkSettings, WorkSecurity, WorkCredentials, WorkIntegrations"),
-           ("Sign in, errors", "Sign in", "the one page outside the shell; errors keep the sidebar: WorkSignIn"),
+           ("Sign in, errors", "Sign in", "the one page outside the shell; a 404 keeps the sidebar: WorkSignIn"),
            ("Fleet chat", "Ask pi (Assistant)", "same powers; every write a preview: WorkAssistant")]
     nv = "".join(f'<tr><th scope="row">{a}</th><td><b>{b}</b></td><td>{c}</td></tr>' for a, b, c in nav)
     nav_card = wcard("Where every page goes", f"""<div class="wm-navs">
@@ -1368,7 +1368,7 @@ README = {
 - **Views**: Board, List and Timeline (the roadmap's Gantt). Filters: project, and who works on it (pi or people).
 - **Lanes**: In line, Working, Needs you, In review, Ready to merge, and Done folded. Each lane says in a line what it means.
 - **A card** shows the project, the reference, the title, one sentence of what happens now, a step bar while pi works, its time in the lane and its spend. Needs you cards carry the question and the answer buttons. Ready to merge offers Merge: merging is a person's.
-- **The panel** opens a task beside the board: what pi does now, its facts, the steps its skill declares in its SKILL.md (#1355) with the one pi is on, Message pi, Pause and Cancel, its story, and Under the hood (run, machine, model, session) folded.
+- **The panel** opens a task beside the board: what pi does now, its facts, the steps its skill declares in its SKILL.md (#1355) with the one pi is on, Message pi and Cancel, its story, and Under the hood (run, machine, model, session) folded.
 - **New task** is at the head of the page and at the foot of In line.
 - **Start now** on a dated task in line (#1336): it skips the date, not the limits.
 - **A change in two repositories** is one card with its parts (#1319), merged together in order.
@@ -1449,7 +1449,7 @@ README = {
 {P}
 
 **How a person uses it.**
-- **Your automations**, grouped: when something happens on the forge, on a schedule, always on, and learning (shadow: they record what they would start and start nothing).
+- **Your automations**, grouped: when something happens on the forge, on a schedule, always on, and learning (in shadow they record what they would start; a workflow dispatcher runs each step as a job).
 - Each row says **when** and **what pi does** in one sentence, how many tasks it started this week and what they cost, and a switch.
 - **Or say it**: describe one to the assistant.
 - **Start from a template**: the starters, each with what it costs. An applied starter that this release changes says so, with See the change and Upgrade (#1324).
