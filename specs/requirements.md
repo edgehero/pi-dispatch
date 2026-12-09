@@ -11205,7 +11205,7 @@ says so in its own words.
   | Fair worker and scoped resource use | Reservations leave the host budget before jobs are admitted; no job slot and no folder lock; an overlapping job folder is refused; a hard `--cpus` per resident | `REQ-HOST-BUDGET`, `DES-HOST-BUDGET`, `REQ-SCOPED-LIMITS` |
   | Credential expiry, rotation, revocation and custody on every venue | One kind of credential; provider keys resolved at each container start; a writer's token from the operator's own App, at most 65 minutes ahead, renewed through the drop, withdrawn (`forge: null`) and revoked before the stop; `local` and `podman` only, OpenShell refused | `CONST-TOKEN-SCOPED-PER-JOB`, `INT-CREDENTIAL-DROP`, `INT-RESIDENTS-BLOCK` |
   | Event and intent replay semantics | pi-dispatch replays nothing: the feed is a file read after a cursor the resident keeps in its own folder, a restart re-sends no call, and what a re-read line means is the operator's code's to decide | `INT-JOB-LIFECYCLE-FEED`, `INT-RESIDENT-RUNTIME-CONTRACT` |
-  | What may cross trust populations | Nothing beyond one population: the feed copy is filtered to the entry's `reads`, residue crosses authors only inside it, and an exchange directory joins exactly two declared residents | `CONST-ISOLATION-CONTAINER-PER-JOB`, `INT-JOB-LIFECYCLE-FEED`, `OQ-062` |
+  | What may cross trust populations | Nothing beyond one population: the feed copy is filtered to the entry's `reads`, residue crosses authors only inside it, and an exchange directory joins exactly two declared residents, as (AMENDED 2026-12-09, #1266) a declared message pair does, its messages carried by their workers and each pair named by both entries | `CONST-ISOLATION-CONTAINER-PER-JOB`, `INT-JOB-LIFECYCLE-FEED`, `REQ-RESIDENT-MESSAGES`, `OQ-062` |
 
 - **Acceptance for the builds**: behavioural obligations for later tests, not claims of coverage in this spec-only
   issue. AMENDED 2026-11-29 (#1136), the supervisor's build: met with injected runtimes and live Valkey (no real docker
@@ -11350,6 +11350,87 @@ says so in its own words.
   `REQ-SCOPED-LIMITS`, `REQ-EGRESS-ALLOWLIST`, `REQ-MULTI-HOST-COORDINATION`, `REQ-DURABLE-RUN-HISTORY`,
   `REQ-DISPATCHERS`, `DES-RESIDENT-SUPERVISOR`, `INT-RESIDENTS-BLOCK`, `INT-RESIDENT-RUNTIME-CONTRACT`,
   `INT-JOB-LIFECYCLE-FEED`, `OQ-056`, `OQ-062`.
+
+## REQ-RESIDENT-MESSAGES
+
+- **Status**: **PROPOSED, its ground LANDED 2026-12-09** (#1266): the entry's `messages` field, its pair rule and its
+  stamp (`INT-RESIDENTS-BLOCK`), the message store as a library (`INT-RESIDENT-MESSAGES-KEY`), the audit rows' shape
+  (`INT-RUN-HISTORY-FILE-CONTRACT`), and the refusal every worker of this release gives such an entry at its start
+  (`messages-not-built`). The delivery and the outbox, then the console's panel and actions, amend this entry as they
+  land. Its constitutional terms are `CONST-ISOLATION-CONTAINER-PER-JOB`'s, AMENDED and approved by the owner on
+  2026-12-09.
+- **What a person may do**: send a message to one resident whose entry says `messages.people: true`, from that
+  resident's console page, and read its thread there (the messages to and from it, newest first); withdraw a person's
+  message while it is queued or delivered, as any person at the console may withdraw a message from a running job's
+  inbox (`steer-withdraw`, `REQ-STEER-RUNNING-JOB`), not only its sender, and be told when it was already delivered,
+  since the resident may have read it. There is no confirm per message.
+- **What a declared resident may do**: send a message to another resident when both entries declare the pair (`B` in
+  `A`'s `messages.to` exactly when `A` is in `B`'s `messages.from`), on the same worker or another, through their
+  workers and Valkey, with no confirm per message; and answer, once, a message addressed to it, back to its sender, a
+  person or a resident (a resident only while both entries still name the pair). A message to a resident is delivered
+  only while both entries still name the pair; one its pair stopped naming before its delivery is refused
+  `not-declared` and never delivered. It sends and answers through a reserved `/pages/outbox.json` its worker reads every 5-second
+  tick behind its lease. A message reaches it only as a read-only file its worker writes into `/inbox/messages`, never
+  on its stdin and never as a turn the harness drives.
+- **What a desk may do**: what any resident with `messages` may; reading an item's text is `REQ-RESIDENT-FORGE-READ`'s.
+- **Caps**: 16 messages from people open (queued or delivered) per resident, from all people together; 8 KiB of text
+  after the steer inbox's scrub, refused past it and never cut; 30 messages an hour per sending resident and 10 per
+  pair, in UTC clock hours, a reply to a resident and every refused attempt counted with them, an attempt past the
+  sender's hour refused and kept nowhere (its word for the caller's audit row); one reply per message; a thread keeps
+  its newest 200, and beside them every message still owed a delivery and every person's message still open; a
+  person's message still open 7 days after it was sent reads as expired; a message is kept 35 days from its last write.
+- **Person-only**: only a person declares `messages`, in the triggers file or on their own console form. The fleet chat
+  may not propose it on a resident's entry, at any spelling (`RESIDENT_PERSON_ONLY_FIELDS`), and a person's message
+  comes from a person's console session only: never an agent token and never the fleet chat (the console's policy,
+  with its panel).
+- **Audit**: each message its worker sends, answers, delivers or refuses is a row of the resident audit file on that
+  worker's host (`message-sent`, `message-replied`, `message-delivered`, `message-refused`) naming the peer, the
+  message's id and its text's digest, never its text; a person's push and withdraw are the console's audit log's.
+- **What fails loudly**: a pair one side names refuses the whole triggers file, naming the pair; so does `messages`
+  without `pages` or on the fleet chat. A worker that does not deliver messages refuses the resident's start
+  (`messages-not-built`), never a run that waits for messages nobody carries. Every write the store refuses answers a
+  closed word, and a resident's send or answer refused past its lease is kept on its own thread as `refused`, with the
+  word, so it is shown and audited.
+- **Never**: a message on a resident's stdin, a TTY or an inbound port; text between two residents whose entries do not
+  both name the pair; a credential in a message's path.
+- **Acceptance (its ground)**: `worker/test/residents.test.mjs` (the field, the pair both ways and across workers,
+  `pages`, the fleet chat, the stamp, the digest unchanged without it and with `people: false`, `messages-not-built`),
+  `worker/test/start-wiring.test.mjs` (the start refusal as wired), `worker/test/resident-messages.test.mjs` and
+  `worker/test/resident-messages.integration.test.mjs` (every closed word, 16 open from people, 8 KiB refused and not
+  cut, a stale fence, one reply per message, the rates per sender and per pair in an injected hour for a send and an
+  answer, refusals counted and none kept past the hour, the trim to 200 that keeps every message still owed, a pair no
+  longer declared refused at delivery and at an answer, both threads' counters, expiry at 7 days on an injected clock
+  and the cap freed by it, withdraw saying it was delivered, an id never taken twice, the keys' lives),
+  `worker/test/resident-records.test.mjs` (the audit rows read back) and `admin/test/console-actions.test.mjs` (the
+  fleet chat's proposal refused).
+- **Traces to**: `CONST-ISOLATION-CONTAINER-PER-JOB`, `REQ-RESIDENT-SERVICES`, `REQ-FLEET-CHAT`,
+  `DES-RESIDENT-MESSAGES-VIA-THE-WORKER`, `INT-RESIDENT-MESSAGES-KEY`, `INT-RESIDENTS-BLOCK`,
+  `INT-RUN-HISTORY-FILE-CONTRACT`, `OQ-062`.
+
+## REQ-RESIDENT-FORGE-READ
+
+- **Status**: **PROPOSED, its ground LANDED 2026-12-09** (#1263, with #1266): the entry's `forgeRead` field and its
+  stamp (`INT-RESIDENTS-BLOCK`), the hourly key (`INT-RESIDENT-MESSAGES-KEY`), the audit rows' shape, and the refusal
+  every worker of this release gives such an entry at its start (`forge-read-not-built`). The read itself amends this
+  entry when it lands.
+- **What a desk may do**: a resident that holds no forge token, a starter's desk among them, may ask its worker for the
+  text of an issue or a pull request in a repository its entry's `reads.repos` names. The worker reads it with its own
+  forge credential and writes it read-only into `/inbox/items`; no forge token enters the container. The text is the
+  item as it is at the read, not as it was at the event that named it.
+- **What it needs**: `forgeRead: true`, `pages` and a non-empty `reads.repos`. A writer (`forge`) reads with its own
+  token and takes none; neither does the fleet chat.
+- **Caps**: the items its worker reads for it are counted per UTC hour (`resident:reads:<name>:<hour>`), against a bound
+  the read's build sets; only repositories `reads.repos` names.
+- **Person-only**: only a person declares `forgeRead`; the fleet chat may not propose it on a resident's entry.
+- **Audit**: `item-read` and `item-read-refused` rows of the resident audit file on its worker's host, naming the
+  item's reference, never its text.
+- **What fails loudly**: the loader's refusals above; and a worker that does not read items refuses the resident's start
+  (`forge-read-not-built`).
+- **Acceptance (its ground)**: `worker/test/residents.test.mjs` (the field, its needs, a writer and the fleet chat
+  refused, the stamp, the digest unchanged with `false`, `forge-read-not-built`), `worker/test/resident-records.test.mjs`
+  (`item-read` rows), `admin/test/console-actions.test.mjs` (the fleet chat's proposal refused).
+- **Traces to**: `CONST-ISOLATION-CONTAINER-PER-JOB`, `CONST-TOKEN-SCOPED-PER-JOB`, `REQ-RESIDENT-SERVICES`,
+  `REQ-STARTERS`, `DES-RESIDENT-FORGE-READ-ON-THE-HOST`, `INT-RESIDENTS-BLOCK`, `OQ-062`.
 
 ## REQ-STARTERS
 
@@ -11876,6 +11957,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-09 (#1266, #1263: the entry fields and the message store) | **NEW `REQ-RESIDENT-MESSAGES`** (PROPOSED, its ground LANDED): what a person, a declared resident and a desk may do (a person's message withdrawn by any person, as a steer message is; a message to a resident delivered and answered only while both entries still name the pair), the caps (16 open from people, all together, 8 KiB refused and never cut, 30 an hour per sender and 10 per pair in UTC clock hours with a reply to a resident and every refused attempt counted and none kept past the hour, one reply per message, 200 per thread beside every message still owed, 7 days to expiry, 35 days kept), person-only (the fleet chat proposes no pair; no agent token and not the fleet chat sends a person's message), the audit rows (never the text), and what fails loudly (a one-sided pair, `messages` without `pages` or on the fleet chat, `messages-not-built`, a refused write's closed word and its record). **NEW `REQ-RESIDENT-FORGE-READ`** (PROPOSED, its ground LANDED): a resident with no forge token asks its worker for an item's text in its `reads.repos`, written into `/inbox/items`, the item as it is at the read; `forgeRead` needs `pages` and `reads.repos`, a writer and the fleet chat take none; person-only; `item-read` rows; `forge-read-not-built`. **`REQ-RESIDENT-SERVICES` AMENDED**: its trust row adds the declared message pair beside the exchange. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE` (a resident's questions and their answers are untouched; messages live in their own subfolder of `/inbox`, which the questions pass never removes, and their own store, never the question record), `REQ-FLEET-CHAT` (the fleet chat keeps no messages and takes neither field). **Code evidence**: worker/src/residents.mjs -> messagesOf, checkMessages, residentStartRefusal, RESIDENT_REFUSAL_REASONS; worker/src/resident-messages.mjs -> makeResidentMessages; worker/src/resident-records.mjs -> RESIDENT_AUDIT_EVENTS, makeResidentAudit; admin/src/resident-plans.mjs -> RESIDENT_PERSON_ONLY_FIELDS. |
 | 2026-12-09 (#1293, PR 1, the design, the fold and the guard) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet "buttons, not commands", citing the owner's decisions of 2026-12-09 (everything editable in the browser by a person only, a widening on its own line, no agent tool; every fix and operation a button with its command folded below it; controls on today's pages now; every worker takes host requests, Valkey write access the boundary, `PI_HOST_REQUESTS=0` the opt-out; a secret for another host sealed to its key), PR 1's acceptance (`console-host-pointers.test.mjs` over every golden, its list with a reason and an `until` per page) and the words PR 1 changes where a form or a button already does the job. **`REQ-CONSOLE-SECURITY` AMENDED**, NEW top bullet "host requests and sealed values": a person's action alone; the `never` and `local` keys; secrets write-only and sealed for another host; no command, path or token in a request; residuals in `OQ-063`. AMENDED in place where a bullet quoted the console's words: `REQ-OPERATOR-CONSOLE-SCREENS`' no-change sentence (#988), its trigger page fields and private endpoints row under Read only here (By hand), and `REQ-OPERATOR-CONSOLE-ACTIONS`' resume Undo (each queue's own Pause). **UNCHANGED, checked**: `REQ-BROWSER-FIRST-RUN-SETUP` (its grant and its child are as they were; the other hosts' transport is `INT-HOST-REQUESTS`'s, built from PR 3). |
 | 2026-12-09 (#1292, part 2, the writes) | **`REQ-FLEET-CHAT` AMENDED**, citing the owner's decision of 2026-12-07 ("yes, the fleet chat may answer a parked question, and decide an approval, after the person confirms it"): NEW bullet "It answers a parked question or decides an approval on a card the person confirms, and makes the console's writes" (`dispatch_answer` drafts a card from the item as the operator's Parked page reads it, judged against its choices and what it takes; the card kept with its exact body and digest; previewed only from its own ask with that body; one confirm per card, taken before the audit row, given back by a write refused before it was sent; recorded as the person's through the fleet chat on the audit page, the run page and a resident's page; the console's writes for triggers, pause windows, limits, projects, pins and a central list's items, each by its action's policy; a list's declaration a person's, described with its page; 57 tools); "What it never does" now says it never sends an answer or decides an approval without the person's confirm; the reads bullet's "the next change" says it landed. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: a fourth agent mark, `chat-card`, for `parked-answer` and `question-answer`, `person` on every surface but the person's own preview and the fleet chat's card. **`REQ-QUESTION-LIFECYCLE` AMENDED** and **`REQ-RESIDENT-SERVICES` AMENDED**, one clause each: the fleet chat may draft a question's answer as a card the person confirms; no tool applies one. UNCHANGED, checked: `CONST-TRIGGER-AUTHOR-GATE` (an answer still enters only through an operator's confirm of a previewed change with a single-use ticket bound to their session, and the audit row names the person), `OQ-051` (still open: no answer is sent without a person's confirm), `REQ-PARKED-ANSWERER` (drafts stay a person's to send). |
 | 2026-12-09 (#1292, part 2, the reads) | **`REQ-FLEET-CHAT` AMENDED**, NEW bullet "It reads every section of the console": six broad reads, each the section's own page read for the asking person's role (kept with the turn): `dispatch_parked`, `dispatch_projects`, `dispatch_automation` (with `section`), `dispatch_spend` (with `range`), `dispatch_fleet` and `dispatch_page` (the page in view, or `path`), and `dispatch_roadmap` with no project (every roadmap and every central list, or one `list`); an agent's session reads the agent's copy, a viewer its facts and a person's names, an operator also the operator-only text (a resident's words, a choice's label, what a held job waits on, what a request blocks), marked as outside text; the page in view always marked; every read's answer through the token redactor, each text redacted before it is cut; each new read held to 192 KiB, cut and said, and to one 10 s deadline per call inside the worker's 15 s client bound, its independent reads together and what it did not read said. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-ACTIONS` (no action and no policy row: every new tool is a read), `REQ-CONSOLE-SECURITY` (the routes, roles and tokens are as they were: the fleet chat's session still reaches its two routes alone, and a read gives the chat no more than the asking person's own page gives them), `REQ-AWAIT-INPUT` and `REQ-APPROVAL-GATES` (a request's fields are read, never changed; the run record keeps only the priority and counts it kept). **Code evidence**: admin/src/chat-reads.mjs -> readDeadline, CHAT_READ_DEADLINE_MS, parkedForChat, holdsUpOf, blockRefOf, projectsForChat, roadmapsForChat, automationForChat, spendForChat, fleetForChat, pageForChat, pageTextOf, finishAnswer, fitAnswer, redactDeep; admin/src/chat-service.mjs -> CHAT_TOOLS, FLEET_CHAT_INSTRUCTIONS, startTurn, tool; admin/src/read-model.mjs -> readParkedRuns, requestBlocks; admin/src/project-view.mjs -> sharedProjectReads; admin/src/agent-read.mjs -> STRINGS (`priority`); admin/src/console/chat-api.mjs -> postChat. |

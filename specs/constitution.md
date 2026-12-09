@@ -60,11 +60,23 @@ passing, on the record — issue #80.)
 
 ## CONST-ISOLATION-CONTAINER-PER-JOB
 
+- **AMENDED 2026-12-09 (#1266, #1263), approved by the owner on 2026-12-09**: the resident shape's terms, in six
+  places: the mounts term of the bullet below, and four terms and the "Given a resident" clause further down. Nothing
+  to steer it but checked files: a person's message, a declared resident's message and an item's text reach a resident
+  only as read-only files its own worker writes into its `/inbox` after checking them, never as a turn the harness
+  drives. One trust population: a declared message pair, both entries naming each other, is a second way text crosses
+  populations, beside an exchange, and is reviewed in the file as an exchange is. One kind of credential: a model side's
+  message reaches a writer only as a file its operator code reads. The mounts name what the code mounts (`/pages`,
+  `/inbox`, `/starter`, the model side's `models.json`, a subscribed model side's credential drop and its adapters'
+  staged folders), two of them shared and read-only, holding no secret. Until the delivery is built a worker refuses
+  such an entry at its start (`messages-not-built`, `forge-read-not-built`), so nothing this admits runs yet.
+
 - **AMENDED 2026-11-29 (#1136), LANDED 2026-11-30 (#1136)**: a FOURTH container shape, the resident service
   (`REQ-RESIDENT-SERVICES`), is admitted by one sentence in the Statement, argued below in its own Why paragraph and
   asserted in its own Acceptance clause. It fails all four of the carve-out's tests, so it is an amendment of the
   Statement, not a carve-out. Its terms: one trust population (what its entry's `reads` lists), one kind of credential
-  (a model key, a forge write credential, or neither, never both), mounts that are all per resident and none host-wide,
+  (a model key, a forge write credential, or neither, never both), mounts that are all per resident and none host-wide
+  (AMENDED 2026-12-09, #1266: but for two shared read-only folders that hold no secret, named below),
   its own `--internal` network with the proxy, CONNECT to port 443 of its own hosts plus the private endpoints its entry
   grants (AMENDED 2026-12-05, #1219: and the declared model endpoints its listed models dial, as a job reaches a local
   model server), nothing to steer it, and the job's isolation flags. Every restart is a fresh container, and no job ever runs
@@ -269,20 +281,41 @@ passing, on the record — issue #80.)
     crosses authors inside that population: what one issue author's text left in its `/state` folder is the next
     author's starting condition. That is the whole concession, and it is exactly the per-session reuse the paragraph on
     per-job containers refuses for jobs. It is bounded to one population, which the operator chose and reviewed.
+    AMENDED 2026-12-09 (#1266): a declared message pair, each entry naming the other in `messages`, is the second way
+    text crosses populations, beside an exchange, and like an exchange it is reviewed in the file: neither entry alone
+    opens it, and the loader refuses a pair one side names.
   - **One kind of credential.** A model key, or a forge write credential, or neither, never both; an entry declaring
     both is refused at load (`INT-RESIDENTS-BLOCK`). A controller that needs both is two residents, joined by an
     exchange directory both entries declare, so text a model read never reaches a process that holds a write token
-    except as data that operator code chooses to act on.
-  - **Mounts, all per resident, none host-wide**: `/state` read-write (its folder), `/run/pi-dispatch/heartbeat`
-    read-write, `/feed` read-only (its own filtered copy of the feed), `/exchange/out` read-write and `/exchange/in`
-    read-only (only with a declared exchange), and, on the writer side only, `/run/pi-dispatch/credentials` and
-    `/run/secrets` read-only. No run-record directory, jobs, sessions or logs directory, overlay or workspace of a job.
+    except as data that operator code chooses to act on. AMENDED 2026-12-09 (#1266): or joined by a declared message
+    pair, on the same terms: a message from a model side reaches a writer side only as a file its operator code reads.
+    A writer holds no model key.
+  - **Mounts, per resident but for two shared read-only folders that hold no secret, none host-wide** (AMENDED
+    2026-12-09, #1266, naming what is mounted since #1136, #1162, #1166, #1193 and #1218): `/state` read-write (its
+    folder), `/run/pi-dispatch/heartbeat` read-write, `/feed` read-only (its own filtered copy of the feed),
+    `/exchange/out` read-write and `/exchange/in` read-only (only with a declared exchange),
+    `/run/pi-dispatch/credentials` read-only, its own credential drop, on the writer side (its renewed token) and on a
+    model side on a subscription (the subscription's renewed values), and, on the writer side only, `/run/secrets`
+    read-only. On the model side, the worker's copy of the overlay's `models.json` (its listed providers only, without
+    any key) read-only at `/opt/pi-global/models.json`; for an entry with `pages`, `/pages` read-write and `/inbox`
+    read-only, each its own folder under `<residentsDir>/<name>/`, which only its worker writes into `/inbox`. Two
+    read-only mounts are shared rather than per resident, and neither holds a secret: for a starter's desk, `/starter`,
+    that starter's `desk/` folder, the instructions a person applied, which the starter's other desks read too; and for
+    a model side on a Claude subscription, each adapter's own staged package folder from the global overlay's
+    `packages/`, at the path its connection names under `/opt/pi-global/packages`, the adapter's code, the same folder
+    for every resident on that connection (the subscription's values stay in the host's auth store and reach the
+    container only through its drop and its environment). No run-record directory, jobs, sessions or logs directory,
+    whole overlay or workspace of a job.
   - **Network.** Its own `--internal` network, `pi-resident-<name>-net`, whose only other member is the allowlist
     proxy, and a CONNECT tunnel to port 443 of its own entry's hosts only, plus the private endpoints its entry grants,
     deliberately narrower than a job's (`REQ-EGRESS-ALLOWLIST`). Its host list reaches the proxy through the grant file
     (`CONST-EGRESS-POLICY-IN-THE-ARGV`, AMENDED for it).
-  - **Nothing to steer it.** No published port (`-p`), no TTY (`-t`), no `docker exec`, no steering, no `docker.sock`
-    and no host shell. stdin carries only the exit key and then closes, as for a job.
+  - **Nothing to steer it but checked files** (AMENDED 2026-12-09, #1266, #1263). No published port (`-p`), no TTY
+    (`-t`), no `docker exec`, no `docker.sock` and no host shell. A person's message, another declared resident's
+    message and an item's text, like a person's answer to its own question (#1166), reach a resident only as read-only
+    files its own worker writes into its `/inbox` after checking them, never as a turn the harness drives. Its stdin
+    carries only the exit key and then closes, as for a job, but for the fleet chat's, which then carries its signed
+    frames (#1191, which this clause missed until now).
   - **Flags.** The job's isolation flags (`ISOLATION_FLAGS`) by construction, its own name prefix outside every reaper's
     namespace, and a read-only root with a tmpfs `/tmp`.
 
@@ -427,9 +460,11 @@ passing, on the record — issue #80.)
   2026-11-30 for both credential sides by the same files: a writer's drop and file secrets read-only, its token bare, and
   `residentEnv` refusing a forge token beside a provider key or a model list), which is not a
   job and is asserted separately: its argv carries every member of `ISOLATION_FLAGS`, `--read-only` and a tmpfs `/tmp`,
-  and no `-p`, `-t` or `--privileged`; its mounts are exactly the per-resident list above, each its own (its entry's
-  `folder`, or a directory under `<residentsDir>/<name>/`) or an exchange directory that both partner entries declare,
-  none host-wide (no run-record, jobs, sessions or logs directory and no third resident's folder); its name is
+  and no `-p`, `-t` or `--privileged`; its mounts are exactly the list above, each its own (its entry's `folder`, or a
+  directory under `<residentsDir>/<name>/`) or an exchange directory that both partner entries declare (AMENDED
+  2026-12-09, #1266: or one of the two shared read-only folders that hold no secret, a desk's starter folder and a
+  subscription adapter's staged package folder), none host-wide (no run-record, jobs, sessions or logs directory, no
+  whole overlay and no third resident's folder); its name is
   `pi-resident-<name>` and its entry's name contains no `pi-`, so no reaper's substring filter for `pi-job-` or
   `pi-sandbox-` returns it; its network is its own `--internal` one whose only other member is the proxy, which admits
   from it only a CONNECT to port 443 of a host its entry lists, a private endpoint its entry grants, or (AMENDED
@@ -1925,6 +1960,7 @@ passing, on the record — issue #80.)
 
 | Date | Change |
 |---|---|
+| 2026-12-09 (#1266, #1263: the entry fields and the message store) | **`CONST-ISOLATION-CONTAINER-PER-JOB` AMENDED, approved by the owner on 2026-12-09**: a dated bullet and six places. "Nothing to steer it" becomes "Nothing to steer it but checked files": no published port, TTY, exec, `docker.sock` or host shell; a person's message, another declared resident's message and an item's text, like a person's answer to its own question since #1166, reach a resident only as read-only files its own worker writes into its `/inbox` after checking them, never as a turn the harness drives; its stdin carries only the exit key, but for the fleet chat's signed frames, which the clause had missed since #1191. "One trust population": a declared message pair (both entries naming each other) is the second way text crosses populations, beside an exchange, reviewed in the file as an exchange is. "One kind of credential": the two sides may also be joined by a declared pair, on an exchange's terms: a message from a model side reaches a writer side only as a file its operator code reads, and a writer holds no model key. CORRECTED, the mounts term, in the #1136 bullet, the Statement's list and the "Given a resident" clause: the list names what the code mounts since #1136, #1162, #1166, #1193 and #1218 (the model side's `models.json` read-only, `/pages` read-write and `/inbox` read-only for an entry with `pages`, the credential drop on a subscribed model side too, where it said the writer side only), and two shared read-only folders that hold no secret, a desk's `/starter` and a Claude subscription adapter's staged package folder, where it said every mount is per resident. Nothing it admits runs yet: a worker refuses such an entry at its start (`messages-not-built`, `forge-read-not-built`) until the delivery and the item read are built. **UNCHANGED, checked**: `CONST-ISSUE-TEXT-IS-DATA` (a message and an item's text are input to a resident's operator code, read from a file; pi-dispatch hands no resident a prompt), `CONST-TOKEN-SCOPED-PER-JOB` (no forge read token enters a container: the read is the worker's, with its own credential, and a writer takes no `forgeRead`), `CONST-BUDGET-BEFORE-TOKENS` (the store spends nothing, and the new refusals are free and come before a segment's reserve), `CONST-EGRESS-POLICY-IN-THE-ARGV` (a message goes through the worker and Valkey; no resident's egress widens). **Code evidence**: worker/src/residents.mjs -> validateResidents, checkMessages, residentStartRefusal, residentPaths, residentsBlockVersion; worker/src/resident-container.mjs -> RESIDENT_MOUNTS, buildResidentRunArgs, makeResidentRunner (`credentials` for `writer \|\| snapshots.length > 0`, `starter`, `adapters`); worker/src/resident-supervisor.mjs -> leaseSubscription (the adapters' host folders); worker/src/start.mjs -> adapterHostRoot. |
 | 2026-12-09 (#1293, PR 1, the design, the fold and the guard) | No article changed. **`CONST-TRIGGER-AUTHOR-GATE` UNCHANGED, checked**: every change the round adds is a person's, through a form, after a preview and a Confirm, with a widening on its own line, and no model tool reaches one; the queue that carries a request to another host arms no trigger. **`CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked**: a host request never enters the paid job processor, takes no run slot and reserves nothing. **`CONST-ISOLATION-CONTAINER-PER-JOB` UNCHANGED, checked**: a request carries no command, executable, argument vector or path, and a key that bounds what a host runs or mounts is never edited from another host. |
 | 2026-12-08 (#1294, adding and making on the board) | UNCHANGED, checked: `CONST-ISSUE-TEXT-IS-DATA` (an item read alone is read for its facts, with no title, author or body asked for; a new issue's title and description are the person's own words, written on the forge by the worker and kept in the ask only until it settles or expires, never in the facts, the log or the audit file, never drawn on the page, and never handed to a flow), `CONST-TRIGGER-AUTHOR-GATE` (an add or a made issue placed in Now is the person's, or the operator's agent's, as a move is, under the roadmap drive exception as it stands; making an issue queues no job, and its policy is `confirm`), `CONST-MERGE-NEVER-AUTOMATIC` (the maker calls only each forge's create-an-issue endpoint; nothing comments, approves or merges), `CONST-BUDGET-BEFORE-TOKENS` (an item outside the last read is read alone by the host, never through Update now, a paid run). |
 | 2026-12-08 (#1294, moving on the board) | UNCHANGED, checked: `CONST-TRIGGER-AUTHOR-GATE` (a roadmap move on the board queues no job; the page still redeems a single-use ticket bound to the operator's session for each move and each Undo, and a move into Now is a person's as before, with the roadmap drive exception as it is), `CONST-ISSUE-TEXT-IS-DATA` (the board and the fleet chat's move carry references and lanes only), `CONST-PI-VERSION-PINNED` (SortableJS, a browser package of the console's own bundle, is pinned exactly as the timeline's are). |

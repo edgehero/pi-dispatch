@@ -23092,6 +23092,75 @@ read the row as invalid).
 - **Image capability `desk`**: the preflight requires it for a resident whose command is `/desk`; `verify-image.sh` proves
   offline a metered and priced turn, and a cap of 0 and an unlisted model each refused before a request.
 
+## DES-RESIDENT-MESSAGES-VIA-THE-WORKER
+
+- **Status**: **PROPOSED, its ground LANDED 2026-12-09** (#1266): the entry's `messages` field and its pair rule, the
+  message store as a library (`INT-RESIDENT-MESSAGES-KEY`) and the audit rows' shape. The delivery and the outbox, then
+  the console's panel, build the rest of this entry; until then a worker refuses such a resident's start
+  (`messages-not-built`). `REQ-RESIDENT-MESSAGES` says what it is for.
+- **The decision**: every message goes through the workers and Valkey. A person's message is the console's write into
+  the store. The recipient's worker, holding its lease, writes each queued message into the resident's
+  `/inbox/messages` as a read-only file (numbered by its own counter, `messages.seq`, written under a temporary name and
+  renamed, as an answer's file is), and only then marks it delivered, behind the lease. A resident sends and answers
+  through a reserved `/pages/outbox.json` its worker reads every 5-second tick behind the lease, each entry settled once
+  (`resident:outbox:<name>`). The worker reads the pair from the triggers file at each send, each answer to a resident
+  and each delivery of a resident's message, and hands the store its reading (`declared`), so a narrowed entry stops the
+  pair at once: a message it left queued is refused `not-declared` rather than delivered, and an undeclared send is
+  still a record and an audit row rather than a file nobody sees.
+- **Why the worker**: a pair may run on two hosts, and only Valkey is common to both; every message becomes a record
+  the console can show and an audit row on the host that carried it; the worker scrubs and bounds the text before any
+  file exists; and the resident's lease fences each write, so a holder that lost its lease delivers nothing twice.
+- **Inside the store**: one script per write, the question store's fence rule (`fenceOf`, the lease's value compared in
+  the same script as the write), a closed word for every answer. Expiry is read at 7 days, never written, so no host
+  has to sweep for a message to expire. A thread keeps its newest 200, but never trims a message still owed (one
+  queued for delivery, on its recipient's thread and its sender's, or a person's message still open), so a trim never
+  loses what a resident is owed; a record trimmed off its last thread goes with it, so a resident's share of Valkey is
+  bounded by its threads and what it is still owed. A refused attempt lands on its sender's thread only and counts
+  toward its sender's hour, and one past that hour is answered with its word and kept nowhere, so refusals fill no
+  thread faster than sends (a plain newest-200 trim let a resident's own refusals push a person's message and a
+  queued one off its thread and out of Valkey). A reply to a resident counts toward the hourly caps, since one reply per
+  message alone would let two residents answer each other's answers without end; a reply to a person is delivered as it
+  is written, since the console shows it and nothing carries it further, and its `to` is the person's own shape, so the
+  thread reads without a second lookup. The store reads no triggers file: the console imports it too, and the pair is
+  the caller's reading.
+- **Rejected**:
+  - **An exchange directory between the two**: it joins two residents of one worker only (it is a mount), nothing
+    crossing it is bounded or audited, and pi-dispatch never reads it, so it can neither check nor record what crosses.
+  - **Stdin frames, as the fleet chat has**: a live channel into every resident's process for its whole life, a frame
+    writer per resident in its worker, and a message lost with its container. The fleet chat keeps its frames because
+    its turns are a conversation a person waits on.
+  - **A direct channel from the console to the container** (a published port, a socket): an inbound path into a
+    resident, which `CONST-ISOLATION-CONTAINER-PER-JOB` refuses, and one a console on another host could not reach.
+  - **Message files at the top of `/inbox`**: the questions pass removes every file there named as an answer is
+    (`<seq:06d>-<id>.json`) that answers none of the resident's questions, so a message file there would vanish on the
+    next pass. Messages and items land in subfolders, with a counter of their own.
+- **Traces to**: `REQ-RESIDENT-MESSAGES`, `CONST-ISOLATION-CONTAINER-PER-JOB`, `DES-RESIDENT-SUPERVISOR`,
+  `INT-RESIDENT-MESSAGES-KEY`, `INT-RESIDENTS-BLOCK`, `INT-RESIDENT-RUNTIME-CONTRACT`, `OQ-062`.
+
+## DES-RESIDENT-FORGE-READ-ON-THE-HOST
+
+- **Status**: **PROPOSED, its ground LANDED 2026-12-09** (#1263, with #1266): the entry's `forgeRead` field, the hourly
+  key (`resident:reads:<name>:<hour>`) and the audit rows' shape. The read itself builds the rest; until then a worker
+  refuses such a resident's start (`forge-read-not-built`). `REQ-RESIDENT-FORGE-READ` says what it is for.
+- **The decision**: the worker reads an item's text on the host, with its own forge credential, only from a repository
+  the entry's `reads.repos` names, and writes it into the resident's `/inbox/items` as a read-only file. The container
+  holds no forge token; each read is counted per hour and audited (`item-read`, `item-read-refused`) with the item's
+  reference, never its text.
+- **Why on the host**: a desk is a model side, and one kind of credential (`CONST-TOKEN-SCOPED-PER-JOB`,
+  `CONST-ISOLATION-CONTAINER-PER-JOB`) keeps a forge credential out of a container that holds a model key. The worker
+  already reads those repositories' events for the resident's feed, so the read adds no repository to what it reaches.
+- **Rejected**:
+  - **A forge read token in the container**: a second kind of credential beside a model key, which the either/or rule
+    refuses; and GitLab, Forgejo and Azure DevOps tokens cannot be narrowed to read, so a read token there would be a
+    write token.
+  - **The item's text in the feed**: the feed carries ids and closed codes only, never forge text
+    (`INT-JOB-LIFECYCLE-FEED`), and a text for every event would be read whether or not anyone asked.
+  - **`forgeRead` on a writer**: a writer reads with its own token, and the worker's read is for a resident that holds
+    none.
+- **Residual**: the text is the item as it is at the read, not as it was at the event that named it (`OQ-062`).
+- **Traces to**: `REQ-RESIDENT-FORGE-READ`, `CONST-TOKEN-SCOPED-PER-JOB`, `DES-DESK-RESIDENT`, `INT-RESIDENTS-BLOCK`,
+  `INT-RESIDENT-MESSAGES-KEY`, `OQ-062`.
+
 ## DES-FLEET-CHAT
 
 - **Status**: LANDED in part (2026-12-04, #1191): the runner's side, the worker's, the console's chat API and its page.
@@ -24634,3 +24703,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-09 (#1334) | **`DES-OPERATOR-CONSOLE` AMENDED**, "Two checks hold the look": the width check's failing report leads with what failed and ends with the summary line too, and the check exits once its output is handed on (`exitWhenDrained`, `DRAIN_MS`, `firstExit`), because `process.exit` dropped the report's tail, the lines naming the failing page, whenever the reader was behind (measured on Linux and macOS). A clean report is unchanged. No product behaviour changes; **no `REQ-`, `INT-` or `CONST-` entry changes, checked.** **Code evidence**: .github/scripts/console-width-check.mjs -> summarize, exitWhenDrained, firstExit; worker/test/console-width-check.test.mjs. |
 | 2026-12-09 (#1346, a list kept from its projects' jobs and residents) | **`DES-ROADMAPS` AMENDED**: NEW "A list kept from its projects' jobs and residents: a switch on the list, stored only when off, and a rewrite that keeps what it does not know": why the switch is on the list and not a project (the grant is made there, the console alone writes it, a project's `roadmap` key would make an older worker refuse projects.json), why it is stored only when false, why its refusal is a word of its own and stays though the worker no longer offers the list, why people, operators' agents and the fleet chat are not held, why the job image is unchanged, and why a rewrite keeps the stored keys it does not know while a read answers only the known ones (rejected: a looser `listDeclarationOf`, a declaration version). **UNCHANGED, checked**: `DES-STORE-VERSION-WHEN-NEEDED` (no store version moves: a list's declaration is no versioned store, and the field is stored only when off), `DES-OPERATOR-CONSOLE` (the checkbox is the Parked answer form's pattern, its rules confined to the Lists page by `pageCss`). |
 | 2026-12-09 (#1293, PR 1, the design, the fold and the guard) | **NEW `DES-BROWSER-MANAGED-DEPLOYMENT`** (ADOPTED, built across the round's eleven serial pull requests), citing the owner's decisions of 2026-12-09: one host-request contract on two transports (the setup child on the console's own host, `pi-host-requests@<host>` on any other, modelled on the sandbox control queue), the operations each with the pull request that builds it, settings that stay in files, the registry of keys (`remote`, `local`, `never`), the worker restarting itself, sealed secrets, what stays outside the browser (section D), the fold and the guard, and what was rejected. **`DES-OPERATOR-CONSOLE` AMENDED** in place: the no-change sentence (#988) no longer says the file can be changed by hand. **UNCHANGED, checked**: `DES-HOST-REGISTRY` (no durable setting moves into Valkey; deleting the queue's keys loses only requests in flight, so its falsification test holds), `DES-BROWSER-FIRST-RUN-SETUP` (its grant and child as they are). **Code evidence**: admin/src/console/kit.mjs -> fallback, FALLBACK_SUMMARY; admin/test/console-host-pointers.test.mjs; design/system/components/bundle.css -> .fallback. |
+| 2026-12-09 (#1266, #1263: the entry fields and the message store) | **NEW `DES-RESIDENT-MESSAGES-VIA-THE-WORKER`** (PROPOSED, its ground LANDED): every message through the workers and Valkey, delivered by the recipient's worker as a read-only file in `/inbox/messages` behind its lease, sent and answered through a reserved `/pages/outbox.json` read each tick, the pair read by the worker at each send, each answer to a resident and each delivery of a resident's message, so a narrowed entry stops the pair at once; why the worker (two hosts, a record and an audit row for each, the text checked before a file exists, the lease's fence); inside the store (one fenced script per write, expiry read and never written, the trim that deletes, refused attempts on the sender's thread and counted toward its hour, none kept past it, a trim that never takes a message still owed, a reply to a resident counted in the caps, a reply to a person delivered at once in the person's shape, no file read). Rejected: an exchange directory (one worker, nothing audited, never read by pi-dispatch), stdin frames as the fleet chat has (a live channel for every resident), a direct console-to-container channel (an inbound path), message files at the top of `/inbox` (the questions pass removes them). **NEW `DES-RESIDENT-FORGE-READ-ON-THE-HOST`** (PROPOSED, its ground LANDED): the worker reads an item's text with its own credential from `reads.repos` only and writes it into `/inbox/items`, counted and audited. Rejected: a forge read token in the container (a second credential; GitLab, Forgejo and Azure DevOps tokens cannot be narrowed to read), the item's text in the feed, `forgeRead` on a writer. **UNCHANGED, checked**: `DES-RESIDENT-SUPERVISOR` (no supervisor seam changes; the start refusal is `residentStartRefusal`'s, as `credentials-not-built` was), `DES-DESK-RESIDENT`, `DES-FLEET-CHAT` (the fleet chat takes neither field and keeps its frames), `DES-STEER-VIA-READONLY-INBOX-MOUNT`. **Code evidence**: worker/src/resident-messages.mjs -> makeResidentMessages; worker/src/residents.mjs -> checkMessages, residentStartRefusal, residentPaths. |

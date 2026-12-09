@@ -169,6 +169,10 @@ const FIXED_STORES = new Map([
 	["console-devices/", [["worker/src/console-devices.mjs", 'CONSOLE_DEVICES_DIRNAME = "console-devices"']]],
 	// Issue #1166: a resident's answers counter beside its inbox, which must never go back.
 	["inbox.seq", [["worker/src/residents.mjs", 'inboxSeq: join(dir, "inbox.seq")']]],
+	// Issue #1266: its messages' counter beside it, and the two folders under its inbox its messages and items land in.
+	["messages.seq", [["worker/src/residents.mjs", 'messagesSeq: join(dir, "messages.seq")']]],
+	["inbox/messages", [["worker/src/residents.mjs", 'messages: join(dir, "inbox", "messages")']]],
+	["inbox/items", [["worker/src/residents.mjs", 'items: join(dir, "inbox", "items")']]],
 ]);
 
 test("every store with a fixed name is pinned to its source and named on the backup page", () => {
@@ -219,6 +223,12 @@ const KEY_FAMILIES = new Map([
 	["chat:answered:*", [["admin/src/chat-service.mjs", 'CHAT_ANSWERED_PREFIX = "chat:answered:"']]],
 	// Issue #1164: a resident's living page, read again from its /pages folder once a minute.
 	["resident:page:*", [["worker/src/resident-state.mjs", 'RESIDENT_PAGE_PREFIX = "resident:page:"']]],
+	// Issue #1266: a resident's messages, their threads, counters and hourly caps, its outbox's settlements, and (#1263)
+	// the items its worker read for it each hour.
+	["resident:msg:*", [["worker/src/resident-messages.mjs", 'RESIDENT_MESSAGE_PREFIX = "resident:msg:"']]],
+	["resident:msgs:*", [["worker/src/resident-messages.mjs", 'RESIDENT_MESSAGES_ORDER_PREFIX = "resident:msgs:order:"'], ["worker/src/resident-messages.mjs", 'RESIDENT_MESSAGES_VERSION_PREFIX = "resident:msgs:v:"'], ["worker/src/resident-messages.mjs", 'RESIDENT_MESSAGES_RATE_PREFIX = "resident:msgs:rate:"']]],
+	["resident:outbox:*", [["worker/src/resident-messages.mjs", 'RESIDENT_OUTBOX_PREFIX = "resident:outbox:"']]],
+	["resident:reads:*", [["worker/src/resident-messages.mjs", 'RESIDENT_READS_PREFIX = "resident:reads:"']]],
 	["run:approval:*", [["worker/src/approval-state.mjs", '"run:approval:"']]],
 	["run:question:*", [["worker/src/question-record.mjs", '"run:question:"']]],
 	["run:checkpoint:*", [["worker/src/run-checkpoint.mjs", '"run:checkpoint:"']]],

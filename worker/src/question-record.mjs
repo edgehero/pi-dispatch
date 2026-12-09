@@ -678,8 +678,11 @@ export function residentQuestionWordsOf(record) {
 	};
 }
 
-/** A lease's fence as the store takes it, `{ key, value }` (the resident lease's `key` and `value()`), or null. */
-function fenceOf(fence) {
+/**
+ * A lease's fence as the store takes it, `{ key, value }` (the resident lease's `key` and `value()`), or null. Exported
+ * for the resident message store (issue #1266), which takes its fences by the same rule.
+ */
+export function fenceOf(fence) {
 	return fence && typeof fence.key === "string" && fence.key !== "" && fence.key.length <= 200 && typeof fence.value === "string" && fence.value !== "" && fence.value.length <= 200 ? { key: fence.key, value: fence.value } : null;
 }
 

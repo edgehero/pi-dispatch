@@ -147,6 +147,8 @@ export const RESIDENT_REFUSAL_FIX = Object.freeze({
   "auth-mixed-billing": "Its models and its subscription connection do not fit together: check the connection policy and the entry's models",
   "auth-credit-cap-required": "Its connection has paid extra usage: lower dayHoldUsd to its credit, or turn extra usage off",
   "subscription-extra-usage": "Its connection has paid extra usage: lower dayHoldUsd to its credit, or turn extra usage off",
+  "messages-not-built": "Its worker does not deliver messages yet: take messages out of its entry, or run it on a worker that does",
+  "forge-read-not-built": "Its worker does not read items for it yet: take forgeRead out of its entry, or run it on a worker that does",
 });
 
 /** A refused resident's sentence for a viewer, who reads no reason code: what holds it, and that its worker tries again. */

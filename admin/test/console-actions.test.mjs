@@ -7358,6 +7358,31 @@ test("a fleet chat proposal of a resident's entry sets no person-only field, at 
   for (const command of ["/fleet-chat", "/desk ../etc", "/desk x; rm -rf /", "desk x"]) assert.match(residentProposalRefusal({ command }) ?? "", /desk's command/, command);
 });
 
+test("issue #1266: a fleet chat proposal never declares a message pair or an item read, at any spelling or depth, while a person's own form may", async (t) => {
+  for (const body of [{ messages: { people: true } }, { messages: { to: ["labeler"] } }, { Messages: {} }, { forgeRead: true }, { forge_read: false }, { pages: { messages: {} } }]) {
+    assert.match(residentProposalRefusal({ name: "d", command: "/desk triage", ...body }) ?? "", /the fleet chat cannot set .* on a resident: only a person can/, JSON.stringify(body));
+  }
+  assert.ok(RESIDENT_ENTRY_FIELDS.includes("messages") && RESIDENT_ENTRY_FIELDS.includes("forgeRead"), "a person's form carries them, and a delete's Undo keeps them");
+  const { dir, paths } = deployment();
+  t.after(() => rmSync(`${dir}.residents`, { recursive: true, force: true }));
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ version: 17, triggers: [], residents: {} }, null, 2)}\n`);
+  const digest = `ghcr.io/edgehero/pi-job@sha256:${"e".repeat(64)}`;
+  const actions = createResidentEntryActions({ paths, now: () => T0, readHosts: async () => ({ hosts: [{ name: "mini1", imageRepoDigests: [digest] }] }), workerName: "mini1" });
+  const body = { name: "sorter", purpose: "sorts", command: "/desk triage", starter: "dev-team", models: ["anthropic/claude-haiku-5-5"], dayHoldUsd: "0.30", pages: {}, messages: { people: true } };
+  const asked = await actions.preview("resident-add", body, { surface: "console", role: "operator", asked: { chat: "c1" } });
+  assert.equal(asked.status, 403);
+  assert.match(asked.refusal, /the fleet chat cannot set messages on a resident/);
+  const { messages: _messages, ...noMessages } = body;
+  const read = await actions.preview("resident-add", { ...noMessages, forgeRead: true }, { surface: "console", role: "operator", asked: { chat: "c1" } });
+  assert.equal(read.status, 403);
+  assert.match(read.refusal, /the fleet chat cannot set forgeRead on a resident/);
+  const { starter: _starter, ...noStarter } = body;
+  const own = await actions.preview("resident-add", { ...noStarter, command: "/triage --since 1h" }, { surface: "console", role: "operator", asked: null });
+  assert.equal(own.refusal, undefined, own.refusal);
+  assert.equal(own.payload.entry.messages.people, true, "a person's own form declares it, the file stamped as the loader asks");
+  assert.match(own.afterText, /"messages"/);
+});
+
 test("issue #1254: the Roadmap tab's default view, set by a person or an operator's agent at once, and an address that names a view still wins", async () => {
   const { paths } = deployment();
   const roadmap = { version: 1, project: "web", lanes: { now: [], next: [], later: [], notPlanned: [] }, why: {}, forecast: {}, dependsOn: {} };

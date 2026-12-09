@@ -41,7 +41,7 @@ import { WORKER_NAME_RE } from "./worker-name.mjs";
 export { RESIDENT_NAME_RE, residentContainerName, residentNameProblem, residentNetworkName };
 
 /** Every field an entry may carry. Strict: any other key refuses the file, so a misspelt field never reads as set. */
-export const RESIDENT_FIELDS = Object.freeze(["purpose", "image", "command", "folder", "worker", "venue", "memory", "cpus", "egress", "privateEndpoints", "reads", "heartbeat", "restart", "exchange", "models", "secrets", "secretsProfile", "dayHoldUsd", "forge", "secretFiles", "project", "pages", "console", "starter"]);
+export const RESIDENT_FIELDS = Object.freeze(["purpose", "image", "command", "folder", "worker", "venue", "memory", "cpus", "egress", "privateEndpoints", "reads", "heartbeat", "restart", "exchange", "models", "secrets", "secretsProfile", "dayHoldUsd", "forge", "secretFiles", "project", "pages", "console", "starter", "messages", "forgeRead"]);
 /**
  * `console` (issue #1191): `true` makes the entry the fleet chat, a model-side resident with a console side its worker
  * holds for it (a `fleet-chat` console token, never inside the container). Its command is `/fleet-chat`, built into the
@@ -102,6 +102,16 @@ export const RESIDENT_FORGE_HOST = "github.com";
 /** Issue #1193: a starter's name, as `starter-format.mjs` spells it, and a desk's command. */
 export const RESIDENT_STARTER_RE = /^[a-z][a-z0-9-]{1,23}$/;
 export const RESIDENT_DESK_COMMAND_RE = /^\/desk [a-z][a-z0-9-]{0,63}( every=[1-9][0-9]{0,3})?$/;
+
+/**
+ * Issue #1266: `messages`, who may message the resident and whom it may message, `{ people?, to?, from? }`, strict.
+ * `people: true` lets a person message it from its console page; `to` and `from` each name 1 to
+ * `RESIDENT_MESSAGES_PEERS_MAX` other residents of the block. A pair is declared only when BOTH entries name it (`B` in
+ * `A.to` exactly when `A` in `B.from`, `checkMessages`), as an exchange is, so neither side alone opens a channel into
+ * the other's population. The messages themselves are the worker's (resident-messages.mjs), never a mount the two share.
+ */
+export const RESIDENT_MESSAGES_FIELDS = Object.freeze(["people", "to", "from"]);
+export const RESIDENT_MESSAGES_PEERS_MAX = 8;
 
 /**
  * The closed reasons a resident is `refused` for before a start. This module decides the first group; the supervisor
@@ -201,6 +211,10 @@ export const RESIDENT_REFUSAL_REASONS = Object.freeze([
 	"auth-mixed-billing",
 	"auth-credit-cap-required",
 	"subscription-extra-usage",
+	// Issue #1266: an entry with `messages`, or (issue #1263) `forgeRead`, on a worker that does not deliver them yet: a
+	// loud refusal rather than a resident that runs with a channel its entry promises and nobody carries.
+	"messages-not-built",
+	"forge-read-not-built",
 ]);
 
 /**
@@ -270,6 +284,7 @@ export function validateResidents(raw, path) {
 		Object.defineProperty(out, name, { value: normalizeEntry(name, raw[name], path), enumerable: true });
 	}
 	for (const name of Object.keys(out)) checkExchange(name, out, path);
+	for (const name of Object.keys(out)) checkMessages(name, out, path);
 	// Issue #1191: one fleet chat per deployment, so one entry with the console side per file.
 	const chats = Object.keys(out).filter((name) => out[name].console === true);
 	if (chats.length > 1) throw configError(`triggers file: residents ${chats.map((n) => JSON.stringify(n)).join(" and ")} both have console: true, and a deployment has one fleet chat: ${path}`);
@@ -373,6 +388,22 @@ function normalizeEntry(name, entry, path) {
 		const at = egress.findIndex(isBuiltinProviderHost);
 		if (at >= 0) throw refuse(`egress[${at}] names a host where a builtin provider's models are served, and a writer holds no model key: a writer that reaches a provider would hold both halves the either/or rule keeps apart`);
 	}
+	// Issue #1266: who may message it. A message reaches a resident only as a file its worker writes under `/inbox`, and
+	// it answers through a file in `/pages`, so the entry needs `pages`, the field both mounts come with. The fleet chat
+	// answers people in the console's own chat, never on a resident's thread.
+	const messages = messagesOf(entry.messages, name, refuse);
+	if (messages !== null && consoleSide) throw refuse("console cannot be combined with messages: the fleet chat answers people in the console's own chat");
+	if (messages !== null && pages === null) throw refuse("messages needs pages: a message reaches a resident as a file under its /inbox, and it answers through /pages, both mounted only for an entry with pages");
+	// Issue #1263: a desk asks its worker for an item's text. The read is the worker's, with its own forge credential, so
+	// the entry names no token; what it may read is what its feed reads (`reads.repos`), and the text lands in /inbox.
+	if (entry.forgeRead !== undefined && typeof entry.forgeRead !== "boolean") throw refuse("forgeRead must be true, or left out");
+	const forgeRead = entry.forgeRead === true;
+	if (forgeRead) {
+		if (consoleSide) throw refuse("console cannot be combined with forgeRead: the fleet chat reads the console, not a forge");
+		if (forge !== null) throw refuse("forge cannot be combined with forgeRead: a writer reads its forge with its own token, and the worker's read is for a resident that holds none");
+		if (pages === null) throw refuse("forgeRead needs pages: an item's text reaches a resident as a file under its /inbox, mounted only for an entry with pages");
+		if (reads.repos.length === 0) throw refuse("forgeRead reads items of the repositories reads.repos names, and this entry names none");
+	}
 
 	return Object.freeze({
 		name,
@@ -408,7 +439,31 @@ function normalizeEntry(name, entry, path) {
 		...(consoleSide ? { console: true } : {}),
 		// Issue #1193: likewise only on a starter's desk.
 		...(starter !== null ? { starter } : {}),
+		// Issue #1266 and #1263: likewise only where set, so no entry without them restarts at the upgrade, and neither
+		// does one that writes `people: false` or `forgeRead: false`, which say what absent says.
+		...(messages !== null ? { messages } : {}),
+		...(forgeRead ? { forgeRead: true } : {}),
 	});
+}
+
+/**
+ * `messages` (issue #1266): `{ people?, to?, from? }`, strict, naming at least one of them. Normalized with only what it
+ * grants: `people: true` (a `false` is dropped, as absent), and `to` and `from` where listed. Null where it grants
+ * nothing, so `{ "people": false }` is the entry without `messages` and its digest does not move. Each list holds 1 to
+ * `RESIDENT_MESSAGES_PEERS_MAX` distinct resident names, never the entry's own; whether each names an entry of the block
+ * that names this one back is `checkMessages`'s, once every entry is judged.
+ */
+function messagesOf(value, name, refuse) {
+	if (value === undefined) return null;
+	if (!isPlainObject(value)) throw refuse("messages must be { people?, to?, from? }");
+	for (const key of Object.keys(value)) if (!RESIDENT_MESSAGES_FIELDS.includes(key)) throw refuse(`messages.${key} is not a field (messages holds people, to and from)`);
+	if (Object.keys(value).length === 0) throw refuse("messages names nothing; leave it out for none");
+	if (value.people !== undefined && typeof value.people !== "boolean") throw refuse("messages.people must be true or false");
+	const peers = (field) => (value[field] === undefined ? null : listOf(value[field], `messages.${field}`, refuse, { max: RESIDENT_MESSAGES_PEERS_MAX, what: "resident names", check: (peer) => (residentNameProblem(peer) !== null ? "must name another resident of this block" : peer === name ? "names this resident itself" : null) }));
+	const to = peers("to");
+	const from = peers("from");
+	const out = { ...(value.people === true ? { people: true } : {}), ...(to !== null ? { to } : {}), ...(from !== null ? { from } : {}) };
+	return Object.keys(out).length === 0 ? null : Object.freeze(out);
 }
 
 /**
@@ -540,6 +595,24 @@ function checkExchange(name, residents, path) {
 }
 
 /**
+ * The message pairs (issue #1266): every name in `to` and `from` is an entry of the block, and each pair is declared by
+ * both sides, `B` in this entry's `to` exactly when this entry is in `B`'s `from` (and `from` likewise), the refusal
+ * naming the one-sided pair. Over the whole block, not one worker's residents as an exchange is: a message goes through
+ * the workers and Valkey, never a folder two containers share, so the partner may run on another host.
+ */
+function checkMessages(name, residents, path) {
+	const mine = residents[name].messages;
+	if (!mine) return;
+	const refuse = (message) => configError(`resident ${JSON.stringify(name)}: ${message}: ${path}`);
+	for (const [field, back] of [["to", "from"], ["from", "to"]]) {
+		for (const peer of mine[field] ?? []) {
+			if (!Object.hasOwn(residents, peer)) throw refuse(`messages.${field} names ${JSON.stringify(peer)}, which no entry of the block is`);
+			if (!(residents[peer].messages?.[back] ?? []).includes(name)) throw refuse(`messages.${field} names ${JSON.stringify(peer)}, whose messages.${back} does not name ${JSON.stringify(name)}: a message pair is declared by both entries, ${field === "to" ? `${JSON.stringify(name)} to ${JSON.stringify(peer)}` : `${JSON.stringify(peer)} to ${JSON.stringify(name)}`}`);
+		}
+	}
+}
+
+/**
  * Whether a top-level key is a near miss of `residents` (`INT-TRIGGERS-FILE-CONTRACT`): every case and separator variant
  * of `resident`, `residents`, `residentService` and `residentServices`, and a key outside plain ASCII whose letters are
  * one of those in order, which can be drawn exactly like it (the `secretBundles` rule). The caller skips the exact
@@ -561,7 +634,7 @@ export function isResidentsNearMiss(key) {
 /**
  * The triggers file version a RAW `residents` block needs beyond its row's 14 (`TRIGGERS_BLOCK_VALUE_VERSIONS.residents`
  * in triggers.mjs): 15 when any entry lists more than four models (issue #1163) or holds `pages` (issue #1162), which a
- * loader of issue #1136 refuses as broken, else 1. Read off the value as written, before it is judged, so a malformed block answers 1 and is refused
+ * loader of issue #1136 refuses as broken, 16 for `console`, 17 for `starter` and 18 for `messages` or `forgeRead`, else 1. Read off the value as written, before it is judged, so a malformed block answers 1 and is refused
  * by the loader for what it is.
  */
 export function residentsBlockVersion(block) {
@@ -570,6 +643,9 @@ export function residentsBlockVersion(block) {
 	// Issue #1162: an entry with `pages`, a field a loader of issue #1136 refuses by name, needs 15 for the same reason.
 	// Issue #1191: an entry with `console`, a field a loader of 15 refuses by name, needs 16.
 	// Issue #1193: an entry with `starter`, a field a loader of 16 refuses by name, needs 17.
+	// Issue #1266 and #1263: an entry with `messages` or `forgeRead`, fields a loader of 17 refuses by name, needs 18,
+	// even one written `false`: that loader refuses the key, whatever it holds.
+	if (entries.some((entry) => Object.hasOwn(entry, "messages") || Object.hasOwn(entry, "forgeRead"))) return 18;
 	if (entries.some((entry) => Object.hasOwn(entry, "starter"))) return 17;
 	if (entries.some((entry) => Object.hasOwn(entry, "console"))) return 16;
 	return entries.some((entry) => (Array.isArray(entry.models) && entry.models.length > RESIDENT_MODELS_MAX_V14) || Object.hasOwn(entry, "pages")) ? 15 : 1;
@@ -611,13 +687,20 @@ export function residentEntryDigest(entry) {
  *   maxMemMiB, maxCpuCenti  `PI_RESIDENT_MAX_MEMORY` and `PI_RESIDENT_MAX_CPUS`, as integers
  *   projects          the project ids the projects file lists, or null when there is none
  *   starterDesk       `(name) => boolean`, whether that starter's desk/ folder is a folder on this host (issue #1193)
+ *   messagesBuilt     whether this build delivers a resident's messages (issue #1266): false until it does, so an entry
+ *                     with `messages` is refused `messages-not-built`
+ *   forgeReadBuilt    likewise for an item's text a desk asks its worker for (issue #1263): `forge-read-not-built`
  */
-export function residentStartRefusal(entry, { credentialsBuilt = false, modelSideBuilt = false, allowlist = [], providerHosts = [], privateEndpoints = [], modelDials = [], dayCapMicros = null, maxMemMiB, maxCpuCenti, projects = null, starterDesk = null } = {}) {
+export function residentStartRefusal(entry, { credentialsBuilt = false, modelSideBuilt = false, messagesBuilt = false, forgeReadBuilt = false, allowlist = [], providerHosts = [], privateEndpoints = [], modelDials = [], dayCapMicros = null, maxMemMiB, maxCpuCenti, projects = null, starterDesk = null } = {}) {
 	if (!credentialsBuilt) {
 		const fields = modelSideBuilt === true ? ["forge", "secretFiles"] : ["models", "secrets", "secretsProfile", "dayHoldUsd", "forge", "secretFiles"];
 		const declared = fields.find((field) => entry[field] !== null && entry[field] !== undefined);
 		if (declared !== undefined) return { reason: "credentials-not-built", field: declared };
 	}
+	// Issue #1266 and #1263, the `credentialsBuilt` precedent: the entry loads, and a worker that carries no messages or
+	// item reads yet refuses it loudly at each start, never a resident that runs while nobody delivers what it waits for.
+	if (!messagesBuilt && entry.messages) return { reason: "messages-not-built", field: "messages" };
+	if (!forgeReadBuilt && entry.forgeRead === true) return { reason: "forge-read-not-built", field: "forgeRead" };
 	if (entry.egress.some((host) => allowlistEntryFor(allowlist, host) === null)) return { reason: "egress-host-not-allowed", field: "egress" };
 	if (entry.side === "writer" && entry.egress.some((host) => providerHosts.map((h) => String(h).toLowerCase()).includes(host))) return { reason: "egress-provider-host", field: "egress" };
 	if (entry.privateEndpoints.some((id) => !privateEndpoints.includes(id))) return { reason: "private-endpoint-unknown", field: "privateEndpoints" };
@@ -710,7 +793,11 @@ export const RESIDENT_HEARTBEAT_CONTAINER_PATH = `${RESIDENT_HEARTBEAT_MOUNT}/${
  * read-write at `/pages` for an entry with `pages`, made by the worker and kept across restarts), and `inbox` (issue
  * #1166: the answers to its page's questions, mounted read-only at `/inbox` for an entry with `pages.questions`, written
  * only by the worker and kept across restarts) beside its counter file `inboxSeq`, which numbers the answers and is never
- * mounted. Built from a name that passes the name rule only, so a path is never built from a key the loader did not
+ * mounted. Issue #1266: `messages` and `items`, the folders under `inbox` its messages and the items it read land in, and
+ * `messagesSeq`, the counter that numbers them, beside `inboxSeq` and never mounted either. Subfolders, never files at
+ * the top of `/inbox`: the questions pass removes every file there named as an answer is (`<seq:06d>-<id>.json`, the
+ * job inbox's rule a message's file would take too) that answers none of the resident's questions.
+ * Built from a name that passes the name rule only, so a path is never built from a key the loader did not
  * admit; anything else throws.
  */
 export function residentPaths(residentsDir, name) {
@@ -718,5 +805,5 @@ export function residentPaths(residentsDir, name) {
 	if (residentNameProblem(name) !== null) throw new TypeError("residentPaths: not a resident name");
 	const dir = join(residentsDir, name);
 	const heartbeat = join(dir, "heartbeat");
-	return Object.freeze({ dir, heartbeat, beat: join(heartbeat, RESIDENT_HEARTBEAT_FILE), feed: join(dir, "feed"), credentials: join(dir, "credentials"), secretFiles: join(dir, "secret-files"), pages: join(dir, "pages"), inbox: join(dir, "inbox"), inboxSeq: join(dir, "inbox.seq") });
+	return Object.freeze({ dir, heartbeat, beat: join(heartbeat, RESIDENT_HEARTBEAT_FILE), feed: join(dir, "feed"), credentials: join(dir, "credentials"), secretFiles: join(dir, "secret-files"), pages: join(dir, "pages"), inbox: join(dir, "inbox"), inboxSeq: join(dir, "inbox.seq"), messages: join(dir, "inbox", "messages"), items: join(dir, "inbox", "items"), messagesSeq: join(dir, "messages.seq") });
 }

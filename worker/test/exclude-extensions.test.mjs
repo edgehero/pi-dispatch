@@ -156,7 +156,7 @@ test("no key the loader or a worker reads is a near miss of an exclusion's: ever
 });
 
 test("each field needs file version 2 by itself: an older loader would drop it, so one written by hand with no stamp refuses, and the writer stamps it", () => {
-	assert.equal(TRIGGERS_FILE_VERSION, 17, "a cron run on a repository (issue #834) and a model role listing candidates (issue #1193) need 17, a resident entry with console 16, a resident entry listing more than four models 15, the residents block 14, a fresh-mode question trigger 13, a random pool's weights and a declared key on an answer rule or zeroTouch 12; these two still need 2 by themselves");
+	assert.equal(TRIGGERS_FILE_VERSION, 18, "a resident entry with messages or forgeRead (issues #1266, #1263) needs 18, a cron run on a repository (issue #834) and a model role listing candidates (issue #1193) need 17, a resident entry with console 16, a resident entry listing more than four models 15, the residents block 14, a fresh-mode question trigger 13, a random pool's weights and a declared key on an answer rule or zeroTouch 12; these two still need 2 by themselves");
 	assert.deepEqual(TRIGGER_RUN_FIELD_VERSIONS, { excludeExtensions: 2, excludeExtensionTools: 2, idleTimeoutMinutes: 3, stallTimeoutMinutes: 3, maxMinutes: 3, mayMerge: 4, worker: 5, modelSelection: 6, privateEndpoints: 7, secretFiles: 8, auxiliaryModels: 9, maxSubscriptionUsd: 11 });
 	for (const field of ["excludeExtensions", "excludeExtensionTools"]) {
 		const entry = KINDS[1][1]({ [field]: ["x"] });

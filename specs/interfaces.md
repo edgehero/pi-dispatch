@@ -2398,7 +2398,9 @@ refactor apart.
   then. A resident's line, whichever way it is written, is followed by the process's exit, not by waiting for its
   timers: the resident's code holds a heartbeat timer, which would otherwise keep a container that already wrote its
   line running.
-- **Mounts**, all per resident and none host-wide (`CONST-ISOLATION-CONTAINER-PER-JOB`). `<residentsDir>` is
+- **Mounts**, all per resident and none host-wide, but for two shared read-only folders that hold no secret, a desk's
+  `/starter` and a subscription adapter's staged package folder (AMENDED 2026-12-09, #1266,
+  `CONST-ISOLATION-CONTAINER-PER-JOB`). `<residentsDir>` is
   `PI_RESIDENTS_DIR`, a host folder the worker owns, with one 0700 folder per resident, in which the resident itself
   can write only its heartbeat folder:
 
@@ -2412,7 +2414,7 @@ refactor apart.
   | `/run/pi-dispatch/credentials` | read-only | writer side only: the credential drop (`INT-CREDENTIAL-DROP`) |
   | `/run/secrets` | read-only | writer side only: its granted file secrets (issue #919's per-container directory) |
   | `/pages` | read-write | AMENDED 2026-12-01 (#1162), an entry with `pages` only: `<residentsDir>/<name>/pages`, the pages outlet, made by the worker at each start (0700) and never removed at a stop, relabelled as the worker's own folders are; the worker reads it (`INT-ARTIFACTS-STORE-CONTRACT`, "A resident's pages") and the runner counts it among `RESIDENT_MOUNT_ROOTS`, so no configuration is read from under it |
-  | `/inbox` | read-only | AMENDED 2026-12-03 (#1192): every entry with `pages`, for its pins' answer (`pins.json`, "Its pins" below). AMENDED 2026-12-01 (#1166), an entry with `pages.questions` only: `<residentsDir>/<name>/inbox`, the answers a person gave its page's questions, made by the worker at each start (0700) and never removed at a stop, relabelled as the worker's own folders are, written only by the worker (`INT-STEER-INBOX-CONTRACT`, "A resident's answers") with its counter `inbox.seq` beside it, never mounted; the runner counts it among `RESIDENT_MOUNT_ROOTS`, and `PI_STEER` stays refused, so the job inbox's reader never reads it |
+  | `/inbox` | read-only | AMENDED 2026-12-03 (#1192): every entry with `pages`, for its pins' answer (`pins.json`, "Its pins" below). AMENDED 2026-12-01 (#1166), an entry with `pages.questions` only: `<residentsDir>/<name>/inbox`, the answers a person gave its page's questions, made by the worker at each start (0700) and never removed at a stop, relabelled as the worker's own folders are, written only by the worker (`INT-STEER-INBOX-CONTRACT`, "A resident's answers") with its counter `inbox.seq` beside it, never mounted; the runner counts it among `RESIDENT_MOUNT_ROOTS`, and `PI_STEER` stays refused, so the job inbox's reader never reads it. AMENDED 2026-12-09 (#1266, #1263): its messages land in the subfolder `inbox/messages` and the items its worker read for it in `inbox/items` (`residentPaths`' `messages` and `items`), numbered by `messages.seq` beside `inbox.seq`, never mounted; subfolders, since the questions pass removes every file at the top named as an answer is that answers none of its questions. Nothing writes them yet (`messages-not-built`, `forge-read-not-built`) |
   | `/opt/pi-global/models.json` | read-only | model side only, when there is one: `<residentsDir>/<name>/models.json`, the worker's copy of the overlay's `models.json` with the listed models' providers, definitions and overrides and no `apiKey`, rebuilt at each start (a job reads its custom models at this path from the overlay folder the worker mounts) |
 - **Its living page (AMENDED 2026-12-01, #1164)**: `page.json` in `/pages` (`RESIDENT_PAGE_FILE`) is never kept as a file;
   the worker reads it beside the other pages, whatever the file limits say, by the same rules (a plain file, never
@@ -2522,6 +2524,7 @@ refactor apart.
   | `resident:segments:<name>` | a list of the newest 20 segment summaries: number, start, end, reason, reservation, settlement and its basis | the supervisor when a segment closes, the next holder for a crashed one | 35 days | yes | no: the records on the resident's host keep the same facts |
   | `resident:budget-days:<name>` | a set of UTC days (`YYYY-MM-DD`) whose ledger hash still holds a `held` hold | added at a segment's reserve, removed once that day holds none | 35 days | ordered by the lease and the ledger's own compare-and-set | yes: the boot settlement walks it |
   | `resident:budget:<name>:<YYYY-MM-DD>` | the run budget ledger's hash (`INT-RUN-BUDGET-LEDGER`), plus `c<seq>`, what a settled hold settled at, and `spent`, the seq of a segment that ended on a spent hold, which keeps every later reserve of that day keyless | the supervisor through `makeRunBudgetLedger` under the `resident:budget:` prefix | 35 days | the ledger's compare-and-set on each hold | yes, as `run:budget:*` is |
+  | `resident:msg:<id>`, `resident:msgs:order:<name>`, `resident:msgs:v:<name>`, `resident:msgs:rate:<name>:<hour>`, `resident:msgs:rate:<from>:<to>:<hour>`, `resident:outbox:<name>`, `resident:reads:<name>:<hour>` (#1266, #1263) | a resident's messages, its thread, its counter, the hourly counts, its outbox's settlements and its item reads: `INT-RESIDENT-MESSAGES-KEY` | the store's scripts: a person's push and withdraw from the console, the rest by the worker | 35 days from the last write for a record, a thread and its counter; 2 hours for an hour's counts; 7 days for the outbox's | the worker's writes, behind the recipient's, the replier's or the sender's lease | `INT-RESIDENT-MESSAGES-KEY` says which |
 
   docs/backup.md names these key families when the supervisor's PR ships them.
 - **Traces to**: `REQ-RESIDENT-SERVICES`, `DES-RESIDENT-SUPERVISOR`, `CONST-ISOLATION-CONTAINER-PER-JOB`,
@@ -2531,6 +2534,94 @@ refactor apart.
 - **Its roadmap (AMENDED 2026-12-07, #1254)**: an entry with `project` and `pages` asks its project's roadmap changes in
   `/pages/roadmap.json` and reads where the roadmap stands, and what became of its ask, in `/inbox/roadmap.json`
   (`INT-ROADMAP-EDIT`). Both names are reserved.
+
+## INT-RESIDENT-MESSAGES-KEY
+
+- **Status**: **LANDED as a library** (2026-12-09, #1266): `worker/src/resident-messages.mjs`, exported as
+  `@edgehero/pi-dispatch/resident-messages` (`makeResidentMessages`). No caller writes it yet: a resident whose entry has
+  `messages` is refused `messages-not-built` (`INT-RESIDENTS-BLOCK`). The worker's delivery and outbox, and the console's
+  panel, amend this entry as they land (`REQ-RESIDENT-MESSAGES`, `DES-RESIDENT-MESSAGES-VIA-THE-WORKER`).
+- **Keys** (a name by the resident name rule, an id 32 lower-case hex, an hour `YYYYMMDDHH` in UTC from the injected
+  clock):
+
+  | Key | Holds | Life |
+  |---|---|---|
+  | `resident:msg:<id>` | one record, JSON (below) | 35 days (`RESIDENT_MESSAGE_TTL_MS`) from its last write |
+  | `resident:msgs:order:<name>` | a sorted set, id to the record's `at`: the resident's thread, every record of which it is the recipient or the sending resident; trimmed to the newest 200 (`RESIDENT_MESSAGES_KEPT`) | 35 days, renewed on each write |
+  | `resident:msgs:v:<name>` | a counter raised by every write that touches the thread (a record added, or a record on it changing state), so a reader reads the thread again only when it moved | 35 days, renewed on each write |
+  | `resident:msgs:rate:<name>:<hour>` | the resident's messages to residents that UTC hour, a send's and a reply's, and every refused attempt of its own that was kept | 2 hours |
+  | `resident:msgs:rate:<from>:<to>:<hour>` | the pair's | 2 hours |
+  | `resident:outbox:<name>` | a hash, outbox entry id to what its worker settled the entry as (JSON), so an entry read again is never sent twice; defined here for the outbox's build | 7 days (`RESIDENT_OUTBOX_TTL_MS`) |
+  | `resident:reads:<name>:<hour>` | a counter of the items its worker read for it that hour; defined here for the item read's build (`REQ-RESIDENT-FORGE-READ`) | 2 hours |
+
+  The spellings follow the resident keys' convention (`resident:<family>:<name>`); the three thread families share the
+  prefix `resident:msgs:`, apart from the record's `resident:msg:`. A thread's keys and a stored
+  record's other keys are built inside the script from the prefixes, as the question store's are, since they are known
+  only once the record is read.
+- **The record**, `{ v: 1, id, to, from, replyTo, at, state, reason?, text, digest, seq?, deliveredAt?, answeredAt?,
+  answerId?, host? }`:
+
+  | Field | Rule |
+  |---|---|
+  | `v` | 1 (`RESIDENT_MESSAGE_VERSION`); a reader shows a higher one as newer, never as broken, and no script rewrites it |
+  | `id` | 32 lower-case hex, 16 random bytes |
+  | `to` | a resident's name; on a resident's reply to a person's message, `{ kind: "person", by }`, the shape of that message's `from`, so a thread reads every record as from and to without looking another up |
+  | `from` | `{ kind: "person", by }`, `by` the console session's name (`TOKEN_NAME_RE`, never an email), or `{ kind: "resident", name }` |
+  | `replyTo` | the id it answers, or null |
+  | `at` | when it was written, ms, the injected clock's |
+  | `state` | `queued`, `delivered`, `answered`, `withdrawn`, `refused` or `expired` (`RESIDENT_MESSAGE_STATES`; `expired` is read, never stored, below) |
+  | `reason` | a refused record's word, one of `RESIDENT_MESSAGE_RECORD_REASONS` |
+  | `text` | scrubbed by the steer inbox's rule (`scrubSteerText`) and at most 8 KiB in UTF-8 after it; past it refused, never cut; an unpaired surrogate refused; `""` on a record refused for its text |
+  | `digest` | the sha256 of `text`, hex |
+  | `seq` | the number of the inbox file its delivery wrote |
+  | `deliveredAt`, `answeredAt`, `answerId` | when it was delivered and answered, and the answer's id |
+  | `host` | the worker that wrote its last state; absent where the console did (a push, a withdraw) |
+
+- **The writes**: one script for every write, by its op, answering a closed word: one of `RESIDENT_MESSAGE_RESULTS`
+  (`queued`, `withdrawn`, `delivered`, `answered`, `recorded`) when it wrote, else one of `RESIDENT_MESSAGE_REFUSALS`
+  (`invalid`, `text-empty`, `text-too-long`, `text-invalid`, `messages-full`, `unknown`, `not-person`, `not-open`,
+  `not-queued`, `expired`, `not-addressed`, `already-answered`, `not-declared`, `rate`, `fenced`, `state-invalid`,
+  `newer`). The module answers `{ ok, result, record }`, `{ refused, record? }` or `{ error }`, a Valkey fault's code
+  only, never a key or a value. A new record never takes an id already kept (`invalid`).
+
+  | Op | Who, behind what | Does | Refuses |
+  |---|---|---|---|
+  | `push` | a person, from the console, unfenced | a new record `queued` to `to`, on its thread | `invalid`; the text's three words; `unknown` (a `replyTo` not on `to`'s thread); `messages-full` (16 from people, all together, already `queued` or `delivered` and not expired for `to`, `RESIDENT_MESSAGES_PEOPLE_OPEN_MAX`) |
+  | `withdraw` | any person at the console, unfenced, as the steer inbox's `withdrawSteer` (the console's `steer-withdraw`, policy `person`) takes no sender either | a person's `queued` or `delivered` message `withdrawn`, answering also whether it had been delivered | `unknown`, `not-person`, `expired`, `not-open` |
+  | `deliver` | the recipient's worker, behind the recipient's lease | `queued` to `delivered`, with `deliveredAt`, the inbox file's `seq` and `host`; the same `seq` again answers `delivered` and writes nothing. A resident's message needs `declared`, the caller's reading of the file now (both entries still name the pair): without it the record becomes `refused`, reason `not-declared`, leaves the recipient's thread for its sender's alone, and is never delivered | `fenced`, `unknown`, `not-addressed`, `expired`, `not-queued`, `not-declared` (that record answered with it) |
+  | `reply` | the replier's worker, behind the replier's lease | a new record to the original's sender, `queued` for a resident (and only with `declared`, as `deliver`) and `delivered` at once for a person (the console shows it; nothing carries it further); the original `answered` with `answerId` | `fenced`, `invalid`, `unknown`, `not-addressed`; and, refused attempts as below: the text's words, `already-answered` (one reply per message), `expired`, `not-open` (withdrawn, refused), `not-declared`, `rate` |
+  | `send` | the sender's worker, behind the sender's lease | a new record `queued` to another resident, on both threads | `fenced`, `invalid`; and, refused attempts as below: the text's words, `not-declared` (the caller's reading of the file: both entries name the pair; the store reads no file, and a resident never declares itself), `rate` (30 an hour per sender, `RESIDENT_MESSAGES_SENDER_HOUR_MAX`, and 10 per pair, `RESIDENT_MESSAGES_PAIR_HOUR_MAX`) |
+  | `refuse` | the sender's worker, behind the sender's lease | an outbox entry it refused, `refused` with its `reason` on the sender's thread, where it names a recipient: `to`, or `replyTo` a message addressed to the sender (whose sender it then names); counted toward the sender's hour | `fenced`, `invalid`, `unknown` (no recipient named), `rate` (the sender past its hour: kept nowhere) |
+
+  A lease's fence is `{ key, value }`, the resident lease's `key` and `value()` (`fenceOf`, the question store's rule);
+  the store takes it only for the resident whose write it is (`residentLeaseKey(name)`), and the script compares the
+  lease's value before anything else, so a holder that lost its lease writes nothing however late its write arrives. A
+  reply to a resident counts toward the same hourly caps as a send; the hours are UTC clock hours. **A refused
+  attempt** of a send or a reply counts toward its sender's hour (`resident:msgs:rate:<name>:<hour>`) and is kept as a
+  `refused` record on its sender's thread only, never its recipient's, answered `{ refused: <word>, record }`; once the
+  sender is past its hour's 30, an attempt is refused and kept nowhere, answered `{ refused: <word> }` with no record,
+  and its worker audits it from that word (`message-refused`, `reason` the word). So refusals fill a thread no faster
+  than sends do, and a resident that is refused fills no other's thread.
+- **Expiry is read**: a person's message still `queued` or `delivered` 7 days (`RESIDENT_MESSAGE_EXPIRY_MS`) after its
+  `at` reads as `expired` (`residentMessageExpired`, `residentMessageView`) in every reader and every script, judged
+  against the injected clock; its stored state stays. No sweep writes it, so no host has to run one for a message to
+  expire, and a script that meets one refuses it (`expired`).
+- **The trim**: each write that adds an id to a thread trims that thread toward its newest 200, oldest first, but never
+  takes a message still owed: one `queued` for delivery (on its recipient's thread and its sender's) and a person's
+  message still open (`queued` or `delivered`, not expired), so a thread holds more than 200 only while that many are
+  owed. An id trimmed off whose record is on no other thread is deleted with it, so what a resident keeps is bounded by
+  its threads and what it is owed, not by 35 days of what it was sent. A record this build cannot read keeps its id and
+  its life; an id whose record is gone is trimmed. What a trim does take is a resident's message already delivered and
+  every closed record: past the newest 200 its record may go, and an answer to it is then refused `unknown` (`OQ-062`).
+  Every write that touches a thread renews the thread's life and its counter's.
+- **The reads**: `read(id)`; `thread(name, { limit, now })`, newest first by `at`, 1 to 200, each as read at `now`,
+  with how many it could not read; `openFromPeople(name)`, the messages from people still open, oldest first;
+  `queued(name)`, the messages to it still `queued`, oldest first; `version(name)`, the thread's counter.
+- **What it never holds**: a credential, a path, or anything but the text a person or a resident wrote and the words
+  above. The text is in no log and no run record; the audit rows carry its digest (`INT-RUN-HISTORY-FILE-CONTRACT`).
+- **Traces to**: `REQ-RESIDENT-MESSAGES`, `REQ-RESIDENT-FORGE-READ`, `DES-RESIDENT-MESSAGES-VIA-THE-WORKER`,
+  `INT-RESIDENTS-BLOCK`, `INT-RESIDENT-RUNTIME-CONTRACT`, `INT-STEER-INBOX-CONTRACT`, `OQ-062`.
+
 ## INT-FLEET-CHAT-CHANNEL
 
 - **Status**: LANDED (2026-12-04, #1191): the runner's side, and the worker's (`worker/src/fleet-chat-channel.mjs`, which
@@ -6055,6 +6146,13 @@ does not resume, and `run.mayMerge` as on any cron entry.
 trigger takes a task), so a file holding one is stamped 17 and `TRIGGERS_FILE_VERSION` is 17; a file without one keeps its
 version. Its jobs carry `cron: true` (`JOB_DATA_FIELD_VERSIONS.cron`, 16, so `JOB_DATA_VERSION` is 16).
 
+**Version 18 (AMENDED 2026-12-09, #1266, #1263).** `TRIGGERS_FILE_VERSION` is 18: a resident entry with `messages` or
+`forgeRead` (`INT-RESIDENTS-BLOCK`), fields a loader of 17 refuses by name, so the whole file as broken. The block's value
+rule (`TRIGGERS_BLOCK_VALUE_VERSIONS.residents`, `residentsBlockVersion`) answers 18 for an entry holding either key,
+whatever it holds (`false` included, since that loader refuses the key itself); stamped, an older worker holds every
+job (`newer_release_hold`), an older receiver keeps its last good file, and an older console writes nothing. A block
+without either keeps the version it has.
+
 **Version 17, shared (AMENDED 2026-12-05, #1193).** `TRIGGERS_FILE_VERSION` is 17 for #834's cron run on a repository and for these, unreleased together. A model role listing `candidates`
 (`DES-MODEL-ROLES`) needs it (`TRIGGERS_BLOCK_VALUE_VERSIONS.modelRoles`): a loader before it refuses such a role, so the
 whole file, as broken; stamped, it holds every job instead (`newer_release_hold`). A role map without candidates keeps
@@ -7937,6 +8035,15 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
 
 ## INT-RESIDENTS-BLOCK
 
+- **`messages` and `forgeRead` (AMENDED 2026-12-09, #1266, #1263)**: two optional fields, in the table below. `messages`
+  declares who may message the resident and whom it may; a pair holds only where both entries name it (`checkMessages`,
+  over the whole block, the partner on any worker); it needs `pages` and is refused on the fleet chat. `forgeRead`
+  lets the worker read an item's text for it from a repository in its `reads.repos`; it needs `pages` and `reads.repos`
+  and is refused on a writer and on the fleet chat. Each stamps the file 18 (below). Neither is delivered yet: a worker
+  refuses the start as `messages-not-built` or `forge-read-not-built` (`residentStartRefusal`'s `messagesBuilt` and
+  `forgeReadBuilt`, both false in this release, the `credentialsBuilt` precedent), the first of that function's
+  refusals after `credentials-not-built`. Only a person declares either: a fleet chat proposal setting one is refused
+  (`RESIDENT_PERSON_ONLY_FIELDS`, `admin/src/resident-plans.mjs`).
 - **`starter` (AMENDED 2026-12-05, #1193)**: a starter's name, with a `/desk <skill>` command and models (each needs the
   other); the worker mounts `<deployment>/starters/<starter>/desk` read-only at `/starter` and refuses the start as
   `starter-missing` while that is not a real folder on its host. An entry with it needs file version 17.
@@ -7983,6 +8090,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   | `project` | Optional, a project id (`INT-PROJECTS-FILE-CONTRACT`) |
   | `pages` | Optional (2026-12-01, #1162), `{maxFiles?, maxFileMb?, questions?}`, strict, 1 to 200 and 1 to 1024, `{}` for the host's limits: mounts the pages outlet at `/pages` (`INT-RESIDENT-RUNTIME-CONTRACT`); the normalized entry carries it only when set, so an entry without it keeps its digest; an entry with it stamps the file 15 (below). AMENDED 2026-12-01 (#1166): `questions`, `true` or `false`, kept in the normalized entry only as `true` (so `false` keeps the digest): the page may ask questions, answered into a read-only `/inbox` (`INT-RESIDENT-RUNTIME-CONTRACT`, "Its questions"); under `pages`, so it needs no stamp of its own |
   | `console` | Optional (2026-12-04, #1191), `true` or left out: the fleet chat (`REQ-FLEET-CHAT`), a model side whose worker holds a console side for it (`INT-FLEET-CHAT-RELAY`). It needs `models` and `dayHoldUsd`, its `command` is `/fleet-chat` (built into the job image, capability `fleetChat`), and it is refused beside `exchange` or `pages`; one entry per file has it. The normalized entry carries it only as `true`, so no other entry's digest moves; an entry with it stamps the file 16 |
+  | `messages` | Optional (2026-12-09, #1266), `{people?, to?, from?}`, strict, at least one of them (`REQ-RESIDENT-MESSAGES`): `people` `true` or `false`; `to` and `from` each 1 to 8 (`RESIDENT_MESSAGES_PEERS_MAX`) distinct resident names of this block, never the entry's own. `B` in `A`'s `to` exactly when `A` is in `B`'s `from`, the refusal naming the one-sided pair. It needs `pages` and is refused beside `console`. Normalized with only what it grants: `people: false` is dropped, and a `messages` that grants nothing leaves the entry without the field, so neither moves the digest; an entry with the key stamps the file 18 |
+  | `forgeRead` | Optional (2026-12-09, #1263), `true` or left out, `false` dropped as absent (`REQ-RESIDENT-FORGE-READ`): its worker may read an item's text for it from a repository its `reads.repos` names. It needs `pages` and a non-empty `reads.repos`, and is refused beside `forge` (a writer reads with its own token) and beside `console`; an entry with the key stamps the file 18 |
 
   The caps on `egress` and `privateEndpoints` keep a resident's grant file inside the grant helper's 16-line read
   (`DES-PRIVATE-ENDPOINT-GRANTS`).
@@ -7992,7 +8101,11 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `secretsProfile` without `models`; `secretFiles` without `forge`; `dayHoldUsd` without `models`, or `models` without
   `dayHoldUsd`; an exchange that is not symmetric, names itself, names an entry on another worker or names no entry;
   a writer whose `egress` names a host of a built-in provider; and (#1191) `console` that is not `true`, `console`
-  without `models`, with another command than `/fleet-chat`, beside `exchange` or `pages`, or on two entries.
+  without `models`, with another command than `/fleet-chat`, beside `exchange` or `pages`, or on two entries; and
+  (#1266, #1263) `messages` outside its shape, without `pages` or beside `console`, a name in its `to` or `from` that is
+  no entry of the block, the entry's own, or not named back by that entry's `from` or `to` (a one-sided pair, both names
+  in the refusal), and `forgeRead` that is not a boolean, without `pages` or `reads.repos`, or beside `forge` or
+  `console`.
 - **Refused before a start** (the worker, with the filesystem and the deployment in hand; shown as `refused` with the
   reason): an image without the capabilities above (`image-capability`); a model the built-in catalog or the operator's
   overlay does not know (`checkModelsKnown`); a classifier outside the question-grouping model's rule
@@ -8035,7 +8148,9 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   would cover more dollar windows than its record carries (`RUN_BUDGET_MAX_KEYS`, `INT-RUN-BUDGET-LEDGER`) refuses as
   `dollar-windows-too-many`, nothing reserved; a resident's own windows come to at most 27 of the 60 (three windows of
   the deployment's, the folder row's and the project row's ledgers and of six model rows), held by a test, so only a
-  ledger kind added later without raising the bound meets it. docs/reasons.md
+  ledger kind added later without raising the bound meets it. AMENDED 2026-12-09 (#1266, #1263): an entry with
+  `messages` refuses as `messages-not-built`, and one with `forgeRead: true` as `forge-read-not-built`, on a worker that
+  does not carry them, which in this release is every worker. docs/reasons.md
   lists each one with what to do; a refused start is asked again after 5 s, doubling to at most a minute.
 - **The version, and what it costs.** The block is the first row of `TRIGGERS_BLOCK_VERSIONS`, `{ residents: 14 }`
   (`INT-TRIGGERS-FILE-CONTRACT`). **Why**: an older worker IGNORES an unknown top-level block; after a rollback it
@@ -8051,7 +8166,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   worker holds every job, an older receiver keeps its last good file on a reload and refuses to boot on a restart, an
   older console writes nothing, so every worker, then every receiver, then the console, and only then a fifth model.
   AMENDED 2026-12-01 (#1162): an entry with `pages`, a field that loader refuses by name, stamps 15 by the same rule
-  and costs the same.
+  and costs the same. AMENDED 2026-12-09 (#1266, #1263): an entry with `messages` or `forgeRead`, keys a loader of 17
+  refuses by name, stamps 18 by the same rule, `false` included, and costs the same, in the same order.
 - **Who may change it**: only a person widens an entry, by editing the reviewed file. No console form, model-callable
   tool or worker path writes the block, and every path that rewrites the file carries it through by value: both
   writers in `worker/src/triggers-file.mjs` (`writeTriggers`, and `disarmTrigger`, the worker's one-shot disarm) and
@@ -8613,6 +8729,16 @@ supervisor's own `exit-2` and `crash-loop` stops, with the kind. Built (2026-11-
 a writer's drop took and a `withdrawal` row per withdrawal, its `reason` `revoked`, `rejected`, `revoke-failed` or `token-unknown`,
 both with the segment and the lease's generation where known, never a token; the segment reasons gain
 `credential-expired` (a writer whose token ran out unrenewed); and a model-side record's `hold` is the segment's.
+AMENDED 2026-12-09 (#1266, #1263): the audit file's events gain `message-sent`, `message-replied`, `message-delivered`
+and `message-refused` (a message its worker sent, answered, delivered into `/inbox/messages`, or refused, `reason` the
+message store's word, `INT-RESIDENT-MESSAGES-KEY`) and `item-read` and `item-read-refused` (an item's text its worker
+read for it), and a row gains four optional fields: `peer` (the other resident's name, or a person's console session
+name, `kind` saying which: `resident` or `person`), `message` (the message's 32-hex id), `digest` (its text's sha256)
+and `item` (the item's reference, `<forge>:<owner>/<name>#<n>`, or `!<n>` for a pull request where the forge numbers
+them apart), never a message's or an item's text. The writer and the reader judge a row by one rule
+(`auditFieldsProblem`), so a row written reads back, and a field outside it, or any other field, drops the line as
+before; a reader of an earlier release drops these rows, as it drops any event it does not know. Nothing writes them
+yet: the delivery and the item read write them when they land.
 
 **Questions (#917).** Two conditional keys, after `approval`, and absent on every run that touched no question:
 `question: { id, generation, role, mode, cue }` (the record's 64-hex id, never its model-chosen key; `role` `ask`,
@@ -20282,3 +20408,4 @@ is said before a run draws it.
 | 2026-12-09 (#1335) | **`INT-WAIT-PROFILES-CONTRACT` AMENDED**: an answer the gate cannot read (neither `go`, `hold` nor `refuse`, which the shipped checker never gives) counts on the same consecutive fault count as a check that could not tell and is tested after the check against `PI_WAIT_MAX_FAULTS`, `PI_WAIT_MAX_CHECKS` and `PI_WAIT_MAX_MS`, ending as `wait-unanswerable` with a sentence saying the answer could not be read; its deferral is clamped to what is left of the maximum wait like a hold's. Before, it counted the fault and was asked again at every backoff with no bound. **`INT-DEFER-REASON-KEY` AMENDED**: the `wait-unclear` row says the bound. **`INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked**: the reason is the existing `wait-unanswerable`, so the enum and the record shape stay. **`INT-RUNNER-EXIT-CODE-PROTOCOL` UNCHANGED, checked**: no exit code changes meaning. Code evidence: worker/src/index.mjs -> makeProcessor (the polled arm, `expiredAfterCheck` and `nextWakeMs` shared by the hold and the unreadable answer). |
 | 2026-12-09 (#1346, a list kept from its projects' jobs and residents) | **`INT-ROADMAP-STATE` AMENDED**: a declaration's `projectEdits`, a boolean stored only when `false` (true and absent one value, so a declaration written before it is unchanged), a reader answering it only for a stored `false` and never a key it does not know; a write of a declaration again keeping every top-level key it does not know (the drop replaces only `projects` and `dropped`; `list-edit` adds the stored keys it does not know, `laterListFieldsOf`); `list-added` and `list-changed` rows' `config` holding it; an agent's copy carrying `projectEdits: false`, a closed boolean; the forms' checkbox. **`INT-ROADMAP-EDIT` AMENDED**: NEW "A list kept from its projects' jobs and residents": no lanes, no `list` argument, null for a project whose own roadmap is off or advise that no other list grants (`makeRoadmapEditOf`), the refusal `no-project-edits` after `not-listed` and again after a stale write's read, people, operators' agents and the fleet chat not held, the job image unchanged, mixed versions. **`INT-CONTAINER-JOB-INPUTS` AMENDED** (both bullets that arm a job for a list): a list that is off counts as none, and `PI_ROADMAP_LISTS` and the lanes file keep their shapes. **UNCHANGED, checked**: `INT-RESIDENT-RUNTIME-CONTRACT` (the answer's shape is unchanged; its results may carry the new word), `INT-PROJECTS-FILE-CONTRACT` (no key in a project's `roadmap`, so no `PROJECTS_FIELD_VERSIONS` row), `INT-CONSOLE-AUDIT-LOG` (no new action or outcome). |
 | 2026-12-09 (#1293, PR 1, the design, the fold and the guard) | **NEW `INT-HOST-REQUESTS`** (ADOPTED, built from PR 3 of the round): one request and result contract on two transports, its closed operations and fields, plan then apply bound to the plan's digest, the queue's slots, lifetime, retention and consumer, an older worker that never answers, and its authority (write access to Valkey, never a model tool). **NEW `INT-HOST-SEAL-KEY`** (ADOPTED, built by PR 5): a worker's X25519 key at 0600 and its published half, sealing with an ephemeral key, HKDF-SHA256 and AES-256-GCM bound to the request's id, host, key and operation, and ciphertext alone in Valkey. **`INT-CONSOLE-SETUP-HOST` AMENDED**, its Authority: the same contract travels to another host through `INT-HOST-REQUESTS`, every worker consuming it unless `PI_HOST_REQUESTS=0`; the child's own grant is unchanged, a `local` key is the child's alone, and neither transport is a model tool. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED** in place: the activity limits show under Read only here (By hand). **UNCHANGED, checked**: `INT-HOST-REGISTRY-CONTRACT` (`restartNeeded`, `sealKey` and `sealKeyId` join the row with PR 3 and PR 5, each amending it then), `INT-SANDBOX-CONTROL-CONTRACT` (the model, not changed). |
+| 2026-12-09 (#1266, #1263: the entry fields and the message store) | **NEW `INT-RESIDENT-MESSAGES-KEY`**, LANDED as a library with no caller: the keys (`resident:msg:<id>`, `resident:msgs:order:<name>`, `resident:msgs:v:<name>`, `resident:msgs:rate:<name>:<hour>` and `<from>:<to>:<hour>`, `resident:outbox:<name>`, `resident:reads:<name>:<hour>`) and their lives (35 days from the last write, 2 hours, 7 days), the record and its fields (`to` a resident, or on a reply to a person the person's own shape), the six writes as one script answering closed words, behind the recipient's, the replier's or the sender's lease where a resident writes, `deliver` and `reply` taking the caller's `declared` for a resident's message, `withdraw` any person's as `withdrawSteer` is, a new record never on a kept id, the caps (16 open from people, all together, 8 KiB refused and never cut, 30 an hour per sender and 10 per pair in UTC clock hours with a reply to a resident and every kept refusal counted, a refusal past the hour kept nowhere and answered with its word alone, one reply per message, 200 per thread beside every message still owed), expiry read at 7 days and never written, the trim that never takes a message still owed and deletes a record on no thread, every write renewing the threads it touches, and the reads. **`INT-RESIDENTS-BLOCK` AMENDED**: a dated bullet and the fields `messages` (strict, at least one of `people`, `to` and `from`, 1 to 8 other residents of the block, a pair named by both entries over the whole block, needs `pages`, refused beside `console`, normalized with what it grants) and `forgeRead` (`true` or left out, needs `pages` and `reads.repos`, refused beside `forge` and `console`); their refusals at load and at a start (`messages-not-built`, `forge-read-not-built`); version 18. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: version 18, the residents value rule answering it for either key, `false` included. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**, its resident part: six audit events and the fields `peer`, `message`, `digest` and `item`, never a text, written and read by one rule. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: the `/inbox` row names `inbox/messages`, `inbox/items` and `messages.seq`, and the keys table points at the new entry. **UNCHANGED, checked**: `INT-STEER-INBOX-CONTRACT` (a resident's answers and their file are as they were; the messages' files land in their own subfolder), `INT-CONSOLE-AUDIT-LOG` (no console action is added yet), `INT-QUESTION-STATE-CONTRACT`. **Code evidence**: worker/src/resident-messages.mjs -> makeResidentMessages, residentMessageOf, residentMessageText, residentMessageExpired, RESIDENT_MESSAGE_RESULTS, RESIDENT_MESSAGE_REFUSALS; worker/src/residents.mjs -> RESIDENT_FIELDS, messagesOf, checkMessages, residentsBlockVersion, residentStartRefusal, residentPaths; worker/src/triggers.mjs -> TRIGGERS_FILE_VERSION; worker/src/resident-records.mjs -> RESIDENT_AUDIT_EVENTS, makeResidentAudit, auditFieldsProblem; worker/src/question-record.mjs -> fenceOf; worker/package.json (the export). |

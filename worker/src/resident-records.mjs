@@ -12,11 +12,12 @@
  *   `<logs>/residents/<name>.s<n>.log`   the segment's stdout, beside its record (the container runner writes it,
  *                                        size-capped; `residentLogPath` is where).
  *   `<logs>/residents/audit/YYYY-MM.jsonl`  one line per start, stop, pause, resume, `egress-reattached`, renewal and
- *                                        withdrawal (UTC month), appended with the `a` flag at 0600 as the allocation
- *                                        audit is (`makeAllocationAudit`).
+ *                                        withdrawal (UTC month), and since issue #1266 per message its worker sent,
+ *                                        answered, delivered or refused and item it read, appended with the `a` flag at
+ *                                        0600 as the allocation audit is (`makeAllocationAudit`).
  *
- * Fields are ids, times, counts and closed words only: a record and an audit row never hold a path, a value or text a
- * resident wrote. Both are reaped on `PI_LOG_RETENTION_DAYS` (`makeResidentRecordsReaper`, `makeResidentAuditReaper`).
+ * Fields are ids, digests, times, counts and closed words only: a record and an audit row never hold a path, a value or
+ * text a resident or a person wrote. Both are reaped on `PI_LOG_RETENTION_DAYS` (`makeResidentRecordsReaper`, `makeResidentAuditReaper`).
  */
 
 import * as nodeFs from "node:fs";
@@ -47,10 +48,15 @@ export const RESIDENT_HOLD_STATES = Object.freeze(["held", "settled", "released"
  * The audit file's events. `egress-lost` (issue #1152): a running resident's 30-second check found its grant not holding
  * (`reason` the check's word, `kind` `blocked` or `failed` where the proxy stayed on its network), written when that fact
  * begins or changes; `egress-reattached` when a later check wrote the grant again. `restart` (issue #1191): the CLI's
- * ask of a restart, `by` its person; the stop it causes is the supervisor's own `stop` row, reason `restart-asked`. A
- * reader from before an event drops its row.
+ * ask of a restart, `by` its person; the stop it causes is the supervisor's own `stop` row, reason `restart-asked`.
+ * Issue #1266: a message its worker carried, `message-sent` (its outbox sent one to another resident),
+ * `message-replied` (it answered one), `message-delivered` (one reached its `/inbox`) and `message-refused` (an outbox
+ * entry or a message refused, `reason` the store's word), each with `peer` (the other resident's name, or a person's
+ * console session name, `kind` saying which: `resident` or `person`), `message` (the id) and `digest` (the text's
+ * sha256), never the text. Issue #1263: `item-read` and `item-read-refused`, an item's text its worker read for it,
+ * with `item` (its reference). A reader from before an event drops its row.
  */
-export const RESIDENT_AUDIT_EVENTS = Object.freeze(["start", "stop", "pause", "resume", "restart", "egress-reattached", "egress-lost", "renewal", "withdrawal"]);
+export const RESIDENT_AUDIT_EVENTS = Object.freeze(["start", "stop", "pause", "resume", "restart", "egress-reattached", "egress-lost", "renewal", "withdrawal", "message-sent", "message-replied", "message-delivered", "message-refused", "item-read", "item-read-refused"]);
 /** The most credential names one record lists (a provider's variables, or the forge profile's name). */
 const CREDENTIALS_MAX = 16;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
@@ -58,6 +64,12 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DIGEST_IMAGE = /^[^\s"\\\x00-\x1f\x7f]{1,512}@sha256:[0-9a-f]{64}$/;
 const CREDENTIAL_NAME = /^[A-Za-z0-9._-]{1,64}$/;
 const WORD = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** A message's peer (issue #1266): a resident's name or a console session's (`TOKEN_NAME_RE`'s charset, which holds both). */
+const PEER = /^[a-z0-9][a-z0-9._-]{0,31}$/;
+const MESSAGE_ID = /^[0-9a-f]{32}$/;
+const DIGEST = /^[0-9a-f]{64}$/;
+/** An item as a page or a roadmap names it (issue #1263): `<forge>:<owner>/<name>` then `#<n>`, or `!<n>` for a pull request. */
+const ITEM = /^[a-z]{2,16}:[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+[#!][1-9][0-9]{0,9}$/;
 const RECORD_RE = /^([a-z][a-z0-9-]{0,22}[a-z0-9])\.s([1-9][0-9]{0,15})\.(json|log)$/;
 const MONTH_FILE = /^\d{4}-\d{2}\.jsonl$/;
 const DAY_MS = 86_400_000;
@@ -262,28 +274,54 @@ export function makeResidentRecords({ logsDir, host, fs = nodeFs, now = () => Da
  * row cannot be written, and never a stop.
  *
  * A row is `{ at, host, event, name }` plus, where they apply, `by` (who: a worker name, `cli@<host>`, a console actor's
- * name), `kind` (a pause's kind), `segment`, `reason` (a closed word) and `generation` (the lease's). Any other field, or
- * a value outside its rule, is a TypeError: the file holds ids and closed words only.
+ * name), `kind` (a pause's kind; on a message's row, issue #1266, whether `peer` is a `resident` or a `person`),
+ * `segment`, `reason` (a closed word), `generation` (the lease's), and since issue #1266 `peer` (a resident's name or a
+ * console session's), `message` (a message's 32-hex id), `digest` (its text's sha256) and `item` (an item's reference).
+ * Any other field, or a value outside its rule, is a TypeError: the file holds ids and closed words only, never a
+ * message's text or an item's.
  */
 export function makeResidentAudit({ logsDir, host, fs = nodeFs, now = () => Date.now() }) {
 	if (typeof host !== "string" || !WORKER_NAME_RE.test(host)) throw new TypeError("makeResidentAudit: host must be a worker name");
 	const dir = residentAuditDir(logsDir);
 	return {
 		dir,
-		append({ event, name, by, kind, segment, reason, generation, ...rest }) {
-			if (Object.keys(rest).length > 0) throw new TypeError(`an audit row holds no ${Object.keys(rest).join(", ")}`);
+		append({ event, name, ...fields }) {
+			const unknown = Object.keys(fields).filter((key) => !AUDIT_OPTIONAL_FIELDS.includes(key));
+			if (unknown.length > 0) throw new TypeError(`an audit row holds no ${unknown.join(", ")}`);
 			if (!RESIDENT_AUDIT_EVENTS.includes(event)) throw new TypeError("event must be one of RESIDENT_AUDIT_EVENTS");
 			if (residentNameProblem(name) !== null) throw new TypeError("not a resident name");
-			if (by !== undefined && (typeof by !== "string" || by === "" || by.length > 128 || /[\u0000-\u001f\u007f-\u009f]/.test(by))) throw new TypeError("by must be a short name");
-			for (const [field, value] of [["kind", kind], ["reason", reason]]) if (value !== undefined && (typeof value !== "string" || value.length > 64 || !WORD.test(value))) throw new TypeError(`${field} must be a closed word`);
-			for (const [field, value] of [["segment", segment], ["generation", generation]]) if (value !== undefined && (!Number.isSafeInteger(value) || value < 1)) throw new TypeError(`${field} must be a whole number from 1`);
+			const problem = auditFieldsProblem(fields);
+			if (problem !== null) throw new TypeError(problem);
 			const at = iso(now());
-			const row = { at, host, event, name, ...(by !== undefined ? { by } : {}), ...(kind !== undefined ? { kind } : {}), ...(segment !== undefined ? { segment } : {}), ...(reason !== undefined ? { reason } : {}), ...(generation !== undefined ? { generation } : {}) };
+			const row = { at, host, event, name, ...auditFieldsOf(fields) };
 			fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
 			fs.appendFileSync(join(dir, `${at.slice(0, 7)}.jsonl`), `${JSON.stringify(row)}\n`, { flag: "a", mode: 0o600 });
 			return row;
 		},
 	};
+}
+
+/** The fields a row may carry beside `at`, `host`, `event` and `name`, in the order a row writes them. */
+const AUDIT_OPTIONAL_FIELDS = Object.freeze(["by", "kind", "segment", "reason", "generation", "peer", "message", "digest", "item"]);
+
+/**
+ * Why a row's optional fields break `makeResidentAudit`'s rules, as a sentence, or null: the ONE rule the writer throws by
+ * and the reader drops a line by, so a row written is a row read back.
+ */
+function auditFieldsProblem({ by, kind, segment, reason, generation, peer, message, digest, item }) {
+	if (by !== undefined && (typeof by !== "string" || by === "" || by.length > 128 || /[\u0000-\u001f\u007f-\u009f]/.test(by))) return "by must be a short name";
+	for (const [field, value] of [["kind", kind], ["reason", reason]]) if (value !== undefined && (typeof value !== "string" || value.length > 64 || !WORD.test(value))) return `${field} must be a closed word`;
+	for (const [field, value] of [["segment", segment], ["generation", generation]]) if (value !== undefined && (!Number.isSafeInteger(value) || value < 1)) return `${field} must be a whole number from 1`;
+	if (peer !== undefined && (typeof peer !== "string" || !PEER.test(peer))) return "peer must be a resident's name or a console session's";
+	if (message !== undefined && (typeof message !== "string" || !MESSAGE_ID.test(message))) return "message must be a message id, 32 lower-case hex";
+	if (digest !== undefined && (typeof digest !== "string" || !DIGEST.test(digest))) return "digest must be a sha256, 64 lower-case hex";
+	if (item !== undefined && (typeof item !== "string" || !ITEM.test(item))) return "item must be an item's reference, <forge>:<owner>/<name>#<n>";
+	return null;
+}
+
+/** The optional fields a row carries, each only where set, in `AUDIT_OPTIONAL_FIELDS`' order. */
+function auditFieldsOf(fields) {
+	return Object.fromEntries(AUDIT_OPTIONAL_FIELDS.filter((key) => fields[key] !== undefined).map((key) => [key, fields[key]]));
 }
 
 /** How many audit rows `readResidentAuditRows` answers at most, and how much of each month's file's end it reads. */
@@ -299,12 +337,10 @@ function auditRowOf(text) {
 		return null;
 	}
 	if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
-	const { at, host, event, name, by, kind, segment, reason, generation, ...rest } = raw;
-	if (Object.keys(rest).length > 0 || typeof at !== "string" || !ISO.test(at) || typeof host !== "string" || !WORKER_NAME_RE.test(host) || !RESIDENT_AUDIT_EVENTS.includes(event) || residentNameProblem(name) !== null) return null;
-	if (by !== undefined && (typeof by !== "string" || by === "" || by.length > 128 || /[\u0000-\u001f\u007f-\u009f]/.test(by))) return null;
-	for (const value of [kind, reason]) if (value !== undefined && (typeof value !== "string" || value.length > 64 || !WORD.test(value))) return null;
-	for (const value of [segment, generation]) if (value !== undefined && (!Number.isSafeInteger(value) || value < 1)) return null;
-	return { at, host, event, name, ...(by !== undefined ? { by } : {}), ...(kind !== undefined ? { kind } : {}), ...(segment !== undefined ? { segment } : {}), ...(reason !== undefined ? { reason } : {}), ...(generation !== undefined ? { generation } : {}) };
+	const { at, host, event, name, ...fields } = raw;
+	if (Object.keys(fields).some((key) => !AUDIT_OPTIONAL_FIELDS.includes(key)) || typeof at !== "string" || !ISO.test(at) || typeof host !== "string" || !WORKER_NAME_RE.test(host) || !RESIDENT_AUDIT_EVENTS.includes(event) || residentNameProblem(name) !== null) return null;
+	if (auditFieldsProblem(fields) !== null) return null;
+	return { at, host, event, name, ...auditFieldsOf(fields) };
 }
 
 /**

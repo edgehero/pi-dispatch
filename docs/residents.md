@@ -32,15 +32,17 @@ root and a memory-backed `/tmp`. Its mounts are its own, none host-wide:
 | `/feed` | read-only | its copy of the job lifecycle feed, only the lines its `reads` names |
 | `/exchange/out`, `/exchange/in` | read-write, read-only | with an `exchange` only: its directory and its partner's |
 | `/opt/pi-global/models.json` | read-only | model side, when the overlay defines a listed model's provider: the worker's copy of those providers' definitions, without any `apiKey`, made again at each start |
-| `/run/pi-dispatch/credentials` | read-only | writer side: the drop its renewed token arrives in |
+| `/run/pi-dispatch/credentials` | read-only | writer side, and a model side on a subscription: the drop its renewed token or the subscription's renewed values arrive in |
 | `/run/secrets` | read-only | writer side, with `secretFiles` only: its file secrets |
 | `/pages` | read-write | with `pages` only: the files it shows a person ([its pages](#its-pages)), kept across restarts |
-| `/inbox` | read-only | with `pages.questions` only: the answers a person gave its page's questions ([its questions](#its-questions)), kept across restarts |
+| `/inbox` | read-only | with `pages`: the answers a person gave its page's questions ([its questions](#its-questions)), its pins' and its roadmap's answers, and later its messages and items in `/inbox/messages` and `/inbox/items` ([its messages](#its-messages)), kept across restarts |
 | `/starter` | read-only | a starter's desk only: the starter's `desk/` folder, its instructions ([starters](starters.md#its-desk)) |
 
 There is no workspace, no `/job`, no overlay, no run record, no logs folder and no daemon socket. Nothing steers it but
-answers to its own questions, when its entry says so: no published port, no terminal, no exec. Its standard input
-carries only the exit key, then closes, as a job's does.
+read-only files its own worker writes into `/inbox` after checking them: answers to its own questions, and the
+messages and items its entry allows ([its messages](#its-messages)). There is no published port, no terminal and no
+exec. Its standard input carries only the exit key, then closes, as a job's does; the
+[fleet chat](fleet-chat.md)'s stays open for its signed frames.
 
 It reaches the network only through the egress proxy, and from its own network the proxy admits a CONNECT to port 443
 of a host its entry lists, the private endpoints it names, and the declared model endpoints its listed models dial (a
@@ -90,7 +92,8 @@ resident until a person resumes it.
 ## The entry
 
 Residents live in the `residents` block of `triggers.json`, keyed by name. The block needs file version 14, and 15
-when an entry lists more than four models or has `pages` ([triggers](triggers.md#residents)).
+when an entry lists more than four models or has `pages`, 16 with `console`, 17 with `starter` and 18 with `messages`
+or `forgeRead` ([triggers](triggers.md#residents)).
 
 ```json
 {
@@ -121,6 +124,9 @@ when an entry lists more than four models or has `pages` ([triggers](triggers.md
   `<forge>:<owner>/<name>`, and local folders (a job in that folder or below it). A forge trigger has no id, so follow
   its jobs by their repository. Without `reads` the copy stays empty.
 - `exchange` joins two residents of one worker: each names the other, with `out` and `in` swapped.
+- `messages` says who may message it: a person from its console page (`"people": true`), and other residents (`to`
+  and `from`), each pair named by both entries. `forgeRead` lets it ask its worker for the text of an item in a
+  repository its `reads` names. Both need `pages`, and neither is delivered yet ([its messages](#its-messages)).
 - `starter` names the applied starter a desk belongs to, and goes with a `/desk <skill>` command and models: each needs
   the other. The worker mounts that starter's `desk/` folder read-only at `/starter`, and refuses the desk as
   `starter-missing` while the folder is not on its host. An entry with `starter` needs file version 17
@@ -131,7 +137,8 @@ when an entry lists more than four models or has `pages` ([triggers](triggers.md
   worker published for its job image, that worker, venue `local`, a folder beside the deployment folder (never inside
   it), and the listed models' provider hosts as `egress`. The fleet chat may only propose an add, an edit or a delete,
   as a card you confirm in your own session; it sets no image, egress, secrets, forge credential, folder, worker,
-  venue, console flag, exchange, private endpoints or file secrets, gives only a starter's `/desk <skill>` command, and
+  venue, console flag, exchange, private endpoints, file secrets, `messages` or `forgeRead`, gives only a starter's
+  `/desk <skill>` command, and
   never changes its own entry. A kept page never asks for any of these. No tool or worker writes the block otherwise,
   and every other writer of the file keeps it as it is. A changed entry restarts the resident from the new entry at once.
 
@@ -589,6 +596,53 @@ answers still waiting. To move the resident to another worker, move its own `fol
 given go with it and the numbers go on: a counter left behind starts again at 1 on the new host, and a resident whose
 `/state` keeps the highest number it acted on would skip every new answer numbered at or below it.
 
+## Its messages
+
+A person can message a resident from its console page, and two residents can message each other, when the entries say
+so (issue #1266):
+
+```json
+"triage":  { "pages": {}, "messages": { "people": true, "to": ["labeler"] } },
+"labeler": { "pages": {}, "messages": { "from": ["triage"] } }
+```
+
+- `people: true` lets a person message it. `false` is the same as leaving it out.
+- `to` names the residents it may message, `from` the residents that may message it: 1 to 8 names of this block, never
+  its own. A pair holds only when both entries name it: `labeler` in `triage`'s `to` exactly when `triage` is in
+  `labeler`'s `from`. A pair named by one side refuses the whole file, and the refusal names the pair. The two may run
+  on different workers: a message goes through their workers and Valkey, never through a folder they share.
+- It needs `pages`, and the [fleet chat](fleet-chat.md) takes none.
+- An entry with `messages` needs file version 18, and adding or changing it restarts the resident from the new entry.
+
+Its worker will write each message it may read into `/inbox/messages`, as a read-only file numbered by a counter beside
+the folder (`messages.seq`, never mounted), and keep each one as a record in Valkey for 35 days, with an audit row on
+its host for each one sent, answered, delivered or refused (never the text). A resident takes at most 16 open
+messages from people at once, all people together, each at most 8 KiB, and one still open 7 days after it was sent
+expires. A resident may send 30 messages an hour, 10 of them to one other resident, its answers to residents and its
+refused attempts counted with them, in UTC clock hours (from 10:00 to 11:00, say); past that it is refused until the
+next hour. It answers each message once. A pair either entry stops naming carries nothing more: a message it left
+waiting is refused, never delivered.
+
+**Not delivered yet.** This release loads the field and keeps the store, but its worker does not deliver messages: it
+refuses to start a resident whose entry has `messages`, as `messages-not-built`. Take the field out to run it.
+
+### An item's text
+
+A resident that holds no forge token, a starter's desk among them, can ask its worker for the text of an issue or pull
+request (issue #1263):
+
+```json
+"triage": { "pages": {}, "reads": { "repos": ["github:acme/app"] }, "forgeRead": true }
+```
+
+`forgeRead` is `true`, or left out (`false` is the same). It needs `pages` and a repository in `reads.repos`, and only
+those repositories are read. A writer (`forge`) reads with its own token and takes none, and so does the fleet chat. The
+worker reads with its own credential and will write the text into `/inbox/items`, so no forge token is in the
+container. An entry with it needs file version 18.
+
+**Not read yet.** This release's worker refuses to start a resident whose entry has `forgeRead: true`, as
+`forge-read-not-built`.
+
 ## Before a start
 
 Each start is judged again. A refused resident shows `refused` with one of these reasons and waits (5 seconds, then
@@ -630,6 +684,8 @@ console says the same of a refused resident, on its card and its page, to an ope
 | `auth-policy-invalid`, `auth-model-unverified`, `auth-capability-unsupported`, `auth-endpoint-unsupported`, `auth-venue-unsupported`, `auth-route-unbounded`, `auth-mixed-billing` | Its models and its subscription connection do not fit together: check the connection policy and the entry's models |
 | `auth-model-not-offered` | It names a model its ChatGPT sign-in does not offer: change its entry's models to ones the sign-in offers (doctor lists them) |
 | `auth-credit-cap-required`, `subscription-extra-usage` | Its connection has paid extra usage: lower `dayHoldUsd` to its credit, or turn extra usage off |
+| `messages-not-built` | Its worker does not deliver messages yet: take `messages` out of its entry, or run it on a worker that does |
+| `forge-read-not-built` | Its worker does not read items for it yet: take `forgeRead` out of its entry, or run it on a worker that does |
 
 A job whose folder is, holds or lies inside a resident's folder or exchange directory is refused before anything is
 spent (`resident-folder`). Residents never take the folder lock.
