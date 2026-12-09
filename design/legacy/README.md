@@ -19,7 +19,7 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | AuditScreen | WorkSecurity | Audit log |
 | AutomationScreen | WorkAutomations | the whole page |
 | ConfigScreen | WorkSettingsEdit | the whole page |
-| ConnectionsScreen | WorkSettings | Connections |
+| ConnectionsScreen | WorkConnectionsEdit | the whole page |
 | ConsoleMap | WorkMap | where every page goes |
 | ConsoleNav | WorkShell | the sidebar |
 | CouncilRun | WorkCouncil | the whole page |

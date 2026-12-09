@@ -6,7 +6,7 @@ Tasks: one board of every task across the projects, in #1309's lanes, with one t
 - **Views**: Board, List and Timeline (the roadmap's Gantt). Filters: project, and who works on it (pi or people).
 - **Lanes**: In line, Working, Needs you, In review, Ready to merge, and Done folded. Each lane says in a line what it means.
 - **A card** shows the project, the reference, the title, one sentence of what happens now, a step bar while pi works, its time in the lane and its spend. Needs you cards carry the question and the answer buttons. Ready to merge offers Merge: merging is a person's.
-- **The panel** opens a task beside the board: what pi does now, its facts, the steps its skill declares in its SKILL.md (#1355) with the one pi is on, Message pi, Pause and Cancel, its story, and Under the hood (run, machine, model, session) folded.
+- **The panel** opens a task beside the board: what pi does now, its facts, the steps its skill declares in its SKILL.md (#1355) with the one pi is on, Message pi and Cancel, its story, and Under the hood (run, machine, model, session) folded.
 - **New task** is at the head of the page and at the foot of In line.
 - **Start now** on a dated task in line (#1336): it skips the date, not the limits.
 - **A change in two repositories** is one card with its parts (#1319), merged together in order.

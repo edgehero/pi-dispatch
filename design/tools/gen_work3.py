@@ -118,7 +118,7 @@ def shell_page():
     task = task_card(T["you"][0], "you") + task_card(T["work"][0], "work")
     task_card_ = wcard("A task card", f'<div class="sh-tasks">{task}</div><p class="wf-sys__l">Project, reference, title, one sentence of what happens now, its step, time and spend. Needs you cards carry the answer.</p>', id_="p-wsh-task")
     acts = wcard("Actions", f"""<div class="tk__acts">{btn("Create task", "primary", "plus", sm=False)}{btn("Message pi", "", "steer")}{btn("Not now", "ghost")}{btn("Cancel the attempt", "", "cancel")}</div>
-  {nexts([("bolt", "One primary action a page", "the thing a person came to do"), ("shield", "A change shows its preview first", "then Confirm; Cancel, Merge, Drain and every write too"),
+  {nexts([("bolt", "One primary action a page", "the thing a person came to do"), ("shield", "A change shows its preview first", "then Confirm; Cancel, Retry, Pause and every write too"),
           ("info", "Words, not codes", "a reason sentence and its next step, never raw JSON")])}""", id_="p-wsh-actions")
     facts = wcard("Facts, steps and folds", props([("Project", ptag("web") + " acme/web"), ("Started by", '<a class="link" href="#">Fix frontend issues</a>'), ("Spent", "$0.38 of its $2.00 limit")]) +
                   steps_list(STEPS_WEB, 2) + fold("Under the hood", props([("Machine", "mini1, local"), ("Model", code("anthropic/claude-sonnet-5-5"))]), sub="machine, model"),
@@ -126,7 +126,7 @@ def shell_page():
     rules = wcard("Rules for building a page", f"""<ol class="sh-rules">
   <li><b>The card is the contract.</b> Same order, words, marks and states. Where an issue and its card disagree, ask; do not pick.</li>
   <li><b>Only <code class="wf-mono">components/bundle.css</code> and this kit.</b> No inline styles, no new colours, no one-off sizes.</li>
-  <li><b>Every page in this shell</b>, the sign-in page excepted. Error pages keep the sidebar.</li>
+  <li><b>Every page in this shell</b>, the sign-in page excepted. A 404 keeps the sidebar; 421, 500 and 503 show no navigation.</li>
   <li><b>Light and dark</b> both, from the same tokens. 1440 first; the phone is not required now.</li>
   <li><b>Times relative</b> (&#34;8m ago&#34;) for 7 days, the exact time on hover. Help behind a ?, never a paragraph on the page.</li>
   <li><b>Done means it looks like its card</b>: screenshots at 1440, light and dark, beside the card in the pull request.</li>
@@ -156,7 +156,7 @@ def runlive_page():
           ("Machine", "mini1, local · 2 of 4 slots busy"), ("Model", code("claude-sonnet-5-5")), ("Started", "14m ago"), ("Spent", "$0.38 of its $2.00 limit")])}
   <div class="pbar" role="img" aria-label="19% of the limit"><span class="pbar__f pb19"></span></div>
   <div class="tk__acts">{btn("Open a terminal", "", "terminal")}<span class="muted">operators; attaches to this attempt on mini1</span></div>
-  {fold("Or in your own terminal", code("pi-dispatch attach gh-8d14"), sub="")}
+  {fold("Or follow it from your own pi", code("pi-dispatch chat gh-8d14"), sub="")}
   {fold("Under the hood", props([("Session", code("pi/issue-520")), ("Loaded", "2 skills, 1 MCP server"), ("Image", code("pi-job 5.6.1"))]), sub="session, loaded")}
 </aside>"""
     tiles = "".join([
@@ -165,38 +165,38 @@ def runlive_page():
         state_tile(None, "Recovering", "mini2 restarted mid-run. Attempt 2 goes on from checkpoint 3 of 4; nothing is spent twice.", '<a class="link" href="#">Both attempts</a>'),
         state_tile(None, "In a sandbox", "It ran in OpenShell on mini2. The cost is a floor until the sandbox reports its last tokens.", ""),
         state_tile("ready", "Ended, workspace kept", "Its workspace stays until 18:00. Open a shell on it in your own terminal.", btn("Open a shell", "", "terminal")),
-        state_tile("ready", "At the merge gate", "Checks at 4f2a1c0: 3 of 3 passed, review approved. Merging is yours.", btn("Merge", "primary") + btn("Run again", "ghost", "rerun")),
+        state_tile("ready", "At the merge gate", "Checks at 4f2a1c0: 3 of 3 passed, review approved. Merging is yours.", btn("Merge on GitHub", "primary", "pr") + btn("Run again", "ghost", "rerun")),
     ])
     states = wcard("This page in its other states", f'<div class="stts">{tiles}</div><p class="wf-sys__l">Same page, same place: the state leads in one sentence with its one action; the rest stays where it is above.</p>', id_="p-wrl-states")
     inner = (head("Date format for exports", f'<span class="tk__ref">web#520</span> attempt gh-8d14 · {badge("running", "Working")} · Change the code, step 3 of 5',
-                  end=btn("Pause", "", "pause") + btn("Cancel", "ghost", "cancel")) +
+                  end=btn("Cancel", "ghost", "cancel")) +
              f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{prog}{live}{steer}</div>{side}</div>' + states)
     return wshell("Runs", ["System", "Runs", "gh-8d14"], inner)
 
 
 # ---------------------------------------------------------------- WorkHost
 def host_page():
-    state = wcard("Now", say("<b>Its network proxy has been down since 14:02.</b> Jobs that need the network wait here; billing#260 could not start.", "attention", "fix") +
+    state = wcard("Now", say("<b>Its network proxy has been down since 14:02.</b> Jobs that need the network are refused before they spend, and not retried: billing#260 was refused.", "attention", "fix") +
                   f"""<div class="tk__acts">{btn("Start the proxy", "primary", "play")}{btn("Check again", "", "doctor")}<a class="link" href="#">What the doctor saw</a></div>
-  <p class="wf-sys__l">billing#260 starts by itself once the proxy answers.</p>
-  {fold("Or on build3 itself", f'<p class="wf-sys__l">{code("sudo systemctl restart pi-egress")}</p>', sub="")}""", id_="p-who-now")
+  <p class="wf-sys__l">Start the proxy goes to build3&#39;s worker as a request: sent, taken, done, or refused with its reason (#1293). Once it answers, Run again on billing#260.</p>
+  {fold("Or on build3 itself", f'<p class="wf-sys__l">{code("systemctl --user restart pi-dispatch-egress-proxy.service")} A restart cuts the tunnels of running jobs.</p>', sub="")}""", id_="p-who-now")
     jobs = wcard("Jobs on build3", wt([("", False), ("Task", False), ("Attempt", False), ("State", False), ("For", True)], [
         [mark(None), '<a class="link" href="#">api#147</a> Cursor pagination', code("gh-91c3"), badge("running", "Working"), "22m"],
-        [mark("fix"), '<a class="link" href="#">billing#260</a> Round refunds to the cent', code("gh-e9a0"), badge("attention", "Waits for the network"), "12m"],
+        [mark("fix"), '<a class="link" href="#">billing#260</a> Round refunds to the cent', code("gh-e9a0"), badge("refused", "Refused: proxy down"), "12m"],
         [mark(None), '<a class="link" href="#">api#163</a> Retry exports on HTTP 429', "", badge("held", "In line"), "4m"]]), id_="p-who-jobs")
-    slots = wcard("Room", stats([("Slots", "1 of 3", "busy; 1 held for billing#260"), ("Memory", "9 GiB", "of 24"), ("Disk", "212 GiB", "free of 1 TB")]), id_="p-who-room")
+    slots = wcard("Room", stats([("Slots", "1 of 3", "busy; 1 held for billing#260"), ("Memory", "9 GiB", "promised of a 24 GiB budget"), ("CPU", "5 cores", "promised of 12")]), id_="p-who-room")
     venues = wcard("Where jobs run here", wt([("Venue", False), ("Declares", False), ("Serves", False), ("Checked", False)], [
         ["<b>podman</b>, rootless", "no host network, a fresh container a job", "forge jobs", "2m ago"],
         ["<b>local</b>", "the host itself", "nothing: off on build3", ""],
         ["<b>openshell</b>", "a sandbox with its own policy", "not installed here; on mini2", ""]]) +
                     '<p class="wf-sys__l">What a venue declares is checked, not promised. Compare all venues under Fleet.</p>', id_="p-who-venues")
-    week = wcard("Last 7 days", stats([("Attempts", "61", ""), ("Failed", "3", "2 on the proxy today", "attention"), ("Up", "99.2%", ""), ("Wait for a slot", "40s", "median")]), id_="p-who-week")
+    week = wcard("Last 7 days", stats([("Attempts", "61", ""), ("Failed", "3", "2 on the proxy today", "attention"), ("Refused here", "2", "the proxy, today"), ("Wait for a slot", "40s", "median")]), id_="p-who-week")
     labels = wcard("Labels and versions", props([("Labels", '<span class="lbl">arch:amd64</span> <span class="lbl">big-disk</span> <a class="link" href="#">Edit</a>'),
                                                  ("pi-dispatch", "5.6.1"), ("pi", "1.8.0, pinned"), ("Job image", code("pi-job 5.6.1"))]), id_="p-who-labels")
-    doc = wcard("Doctor", f'<ul class="wf-next">{"".join(f"<li>{mark(m)}<span><b>{t}</b><small>{d}</small></span></li>" for m, t, d in [("fix", "Network proxy", "no answer on 127.0.0.1:3128 since 14:02"), (None, "podman", "5.2, rootless, ok"), (None, "Disk", "21% used"), (None, "Clock", "in sync")])}</ul>',
+    doc = wcard("Doctor", f'<ul class="wf-next">{"".join(f"<li>{mark(m)}<span><b>{t}</b><small>{d}</small></span></li>" for m, t, d in [("fix", "Network proxy", "no answer on 127.0.0.1:3128 since 14:02"), (None, "podman", "5.2, rootless, ok"), (None, "Time zone", "Europe/Amsterdam, as the others"), (None, "Clock", "in sync")])}</ul>',
                 sub="ran 2m ago", id_="p-who-doctor")
     inner = (head("build3", "Linux build box, 12 cores, 24 GiB · podman · pi-dispatch 5.6.1",
-                  end=btn("Run the doctor", "", "doctor") + btn("Pause", "", "pause") + btn("Drain", "ghost")) +
+                  end=btn("Run the doctor", "", "doctor") + btn("Pause its own queue", "", "pause")) + views(["Overview", "Settings"], "Overview", "Machine views") +
              f'<div class="wf-cols"><div class="wf-stack">{state}{jobs}{venues}</div><div class="wf-stack">{slots}{week}{labels}{doc}</div></div>')
     return wshell("Fleet", ["System", "Fleet", "build3"], inner)
 
@@ -216,21 +216,18 @@ def autoedit_page():
                                      ("Review", "house-review, a different model", True), ("Repair", "fix failed checks itself, in shadow first", True), ("Land", "a person merges", True)])
     chain_card = wcard("Its chain (#1310)", f'<ul class="ae-sts">{chain}</ul>', id_="p-wae-chain")
     get = wcard("What its jobs get", props([("Secrets", "the bundle " + code("billing-test") + ": 3 names"), ("May reach", code("api.stripe.com") + ", read"), ("Tools", "none beyond the skill&#39;s")]) +
-                say("<b>The Stripe write key is refused here.</b> What a job may write is set in the host&#39;s files; an operator with access to build3 can change it.", "", "fix"), id_="p-wae-get")
-    diff = """<span class="ae-add">+ {
-+   "name": "Fix billing issues",
-+   "on": { "issues": { "label": "pi:fix" } },
-+   "repo": "acme/billing",
-+   "run": { "flow": "fix", "model": "claude-sonnet-5-5",
-+            "fallback": "claude-haiku-5-5", "labels": ["arch:amd64"],
-+            "limit": 2.00, "parallel": 3, "secrets": "billing-test" },
-+   "review": { "flow": "house-review" },
-+   "repair": "shadow"
-+ }</span>"""
+                say("<b>No write key for Stripe.</b> The bundle billing-test holds read keys only. A person adds a write key to it on Secrets, after a preview.", "", "fix"), id_="p-wae-get")
+    diff = """<span class="ae-add">+ { "on": { "type": "label", "any": ["pi:fix"] },
++   "run": { "kind": "github", "flow": "fix",
++            "provider": "anthropic", "model": "claude-sonnet-5-5",
++            "fallbackModels": ["anthropic/claude-haiku-5-5"],
++            "maxCostUsd": "2.00", "secretBundle": "billing-test" } }</span>
+The review (#1310), follow-ups (#1309) and machine labels (#1321)
+add their fields when those issues land."""
     preview = f"""<aside class="wf-card wf-side2" id="p-wae-preview" data-panel aria-label="The change">
   <div class="wf-panel__top"><b>The change</b><span class="muted">triggers.json on mini1</span></div>
   {yaml_block(diff, "Lines added to triggers.json")}
-  {nexts([("plus", "1 automation added", "in billing; nothing else changes"), ("refused", "1 field refused", "the Stripe write key, above"), ("audit", "Saved with your name", "in the audit log")])}
+  {nexts([("plus", "1 automation added", "in billing; nothing else changes"), ("info", "Writes to Stripe: none", "the bundle holds read keys only"), ("audit", "Saved with your name", "in the audit log")])}
   <div class="tk__acts">{btn("Cancel", "ghost")}{btn("Save automation", "primary", "done", sm=False)}</div>
 </aside>"""
     inner = (head("New automation", "Say it in a sentence; pi fills the fields; you see the change before it is saved.") +
@@ -262,7 +259,7 @@ def roadmap_page():
                id_="p-wrm-timeline", end='<div class="seg" role="group" aria-label="Range"><button aria-pressed="false">2 weeks</button><button aria-pressed="true">To the goal</button></div>')
     keep = wcard("How this roadmap is kept", '<div class="seg" role="group" aria-label="Mode"><button aria-pressed="false">Off</button><button aria-pressed="false">Advise</button><button aria-pressed="true">Keep</button><button aria-pressed="false">Drive</button></div>' +
                  props([("Keep", "pi orders Next and Later, with a reason each; moves into Now wait for you"), ("Limits", "at most 3 moves an update, $0.40 an update"),
-                        ("Runs", "every day at 06:00, and 15m after a task changes lane"), ("Mirror", "the GitHub project &#34;api roadmap&#34;, written after each update")]) +
+                        ("Runs", "every day at 06:00, and 15 minutes after a failed or parked run, or an item closed or merged on the forge"), ("Pinned issue", "one issue the flow writes after each update; pi-dispatch records what the flow says and never reads it back")]) +
                  say("<b>Drive, in shadow:</b> it would have started api#163 on 3 Dec and api#170 on 5 Dec; you started both the same day.", "", None), id_="p-wrm-keep",
                  end='<a class="link" href="#">Last update</a>')
     tabs = views(PROJECT_VIEWS, "Roadmap", "Project views")
@@ -282,17 +279,17 @@ def signin_page():
   <div class="si__code" aria-label="Sign-in code">{"".join('<span class="si__d"></span>' for _ in range(6))}</div>
   {fold("Paste a console token", '<input class="wf-box si__in" aria-label="Console token" value="">', sub="")}
   <label class="wf-check"><input type="checkbox" checked> Remember this browser</label>
-  <p class="wf-hint">No code yet? Run {code("pi-dispatch login")} on the host.</p>
+  <p class="wf-hint">No code yet? Run {code("pi-dispatch console")} on the host.</p>
 </section>"""
     tiles = "".join([
         state_tile("ready", "A one-time link", "Opened from the terminal: you are signed in once, and the link is spent.", ""),
         state_tile(None, "As a viewer", "You see where work is and what it delivered, not titles or text, and nothing changes. Ask an operator for more.", ""),
         state_tile("fix", "Read-only console", "The host&#39;s files are read-only, so nothing can be saved. The page says which file and who can change it.", ""),
-        state_tile(None, "Restart needed", "A setting changed that the console reads at start. The worker on mini1 restarts it; running jobs keep running.", btn("Restart the console", "")),
+        state_tile(None, "Restart needed", "A setting changed that the console reads at start. The worker on mini1 restarts it (#1293); running jobs keep running.", btn("Restart the console", "")),
         state_tile("fix", "This page does not exist", "404, in the shell with the sidebar: the link is old or mistyped. Go to Home or search.", btn("Home", "")),
-        state_tile("fix", "The host does not answer", "503: mini1 is down or restarting. The page tries again every 10s.", ""),
+        state_tile("fix", "503", "The console cannot use its tokens file. No navigation: the page says what to fix on mini1.", ""),
     ])
-    states = wcard("Access and error pages", f'<div class="stts stts--2">{tiles}</div><p class="wf-sys__l">Error pages keep the sidebar and say in one sentence what went wrong and how to get back, never raw JSON.</p>', id_="p-wsi-states")
+    states = wcard("Access and error pages", f'<div class="stts stts--2">{tiles}</div><p class="wf-sys__l">404 keeps the sidebar; 421, 500 and 503 show no navigation. Each says in one sentence what went wrong and how to get back, never raw JSON.</p>', id_="p-wsi-states")
     browsers = wcard("Remembered browsers", wt([("Browser", False), ("Person", False), ("Last seen", False), ("", False)], [
         ["Firefox on a Mac, this browser", "ops", "now", ""], ["Chrome on Windows", "sam", "2h ago", btn("Forget", "ghost")], ["Safari on an iPad", "ops", "6 Dec", btn("Forget", "ghost")]]) +
         f'<div class="tk__acts">{btn("Sign everyone out", "", "logout")}<span class="muted">Shows who is signed out first.</span></div>', id_="p-wsi-browsers")
@@ -312,20 +309,22 @@ def security_page():
                         [mark(None), code("web-e2e"), "a bundle of 2 names", "Fix frontend issues", "12m ago"],
                         [mark(None), code("anthropic"), "a model key", "the relay on each host, never a job", "1m ago"],
                         [mark(None), code("stripe-live"), "a profile", "no automation: refused to jobs", "never"]]), id_="p-wse-secrets")
-    access = wcard("Access", wt([("Person", False), ("Role", False), ("Signed in", False)], [
-        [person("op") + " ops", "operator", "now"], [person("sa") + " sam", "operator", "2h ago"], [person("le") + " lee", "viewer", "yesterday"]]) +
-        '<p class="wf-sys__l">An operator changes things; a viewer sees where work is and what it delivered, not titles or text.</p>', id_="p-wse-access",
-        end=btn("Invite", "", "plus"))
+    access = wcard("Access", wt([("Who", False), ("Role", False), ("Last used", False), ("", False)], [
+        [person("op") + " ops", "operator", "now", ""], [person("sa") + " sam", "operator", "2h ago", btn("Rotate", "ghost", "rerun") + btn("Revoke", "ghost", "cancel")],
+        [person("le") + " lee", "viewer", "yesterday", btn("Revoke", "ghost", "cancel")],
+        [code("ci-agent"), "agent", "14:12, 3 writes today", btn("Rotate", "ghost", "rerun") + btn("Revoke", "ghost", "cancel")]]) +
+        '<p class="wf-sys__l">An operator changes things; a viewer sees where work is and what it delivered, not titles or text; an agent token acts only where the action rules let it. Rotate gives a new secret; Revoke ends access at once and signs out its browsers.</p>', id_="p-wse-access",
+        end=btn("Add a token", "", "plus"))
     updates = wcard("Updates", say("<b>pi 1.9.0 is out, and pi-dispatch&#39;s checks on it fail.</b> Jobs stay on 1.8.0 until the bump is green and released.", "attention", "fix") +
         wt([("What jobs run", False), ("Pinned", False), ("Newest", False), ("", False)], [
         ["pi, in every job", "1.8.0", "1.9.0", '<a class="link" href="#">The bump pull request</a>'],
-        ["pi-lint extension", "1.4.2", "1.4.3", "canary passed, gh-c0a7, $0.19 " + btn("Adopt", "")],
+        ["pi-lint extension", "1.4.2", "1.4.3", "canary completed, read the run: gh-c0a7, $0.19 " + btn("Adopt", "")],
         ["pi-test-runner extension", "0.9.0", "0.10.0", btn("Run a canary", "", "play")],
         ["pi on mini2, the host&#39;s own", "1.7.2", "1.8.0", btn("Update pi on mini2", "", "rerun")]]) +
         '<p class="wf-sys__l">Adopt shows each host&#39;s change, with Undo; an offline host adopts when it returns. pi on each host: mini2 has 1.7.2; Update pi on mini2 runs the update there, after a preview. Jobs never update anything.</p>', id_="p-wse-updates")
-    audit = wcard("Audit log", say("The chain holds: 4,812 rows, each signed by the one before.", "ok") +
+    audit = wcard("Audit log", say("The chain holds: 4,812 rows, each holding the hash of the one before. An edit shows; it is not prevented.", "ok") +
                   wt([("When", False), ("Who", False), ("What", False)], [
-                      ["14:20", "ops", "saved the automation Fix billing issues"], ["14:05", "worker on build3", "refused: billing#260 asked for stripe-live"],
+                      ["14:20", "ops", "saved the automation Fix billing issues"], ["14:05", "ops", "paused pi-jobs@mini2"],
                       ["13:58", "sam", "signed in from Chrome on Windows"], ["13:40", "ops", "adopted pi 1.8.0 on build3"]]), id_="p-wse-audit",
                   end='<a class="link" href="#">Export</a>')
     inner = (head("Settings", "Secrets, who has access, what is updated, and every write.") +
@@ -601,7 +600,7 @@ README3 = {
                       "The run record and its progress (#644, #1355), the live transcript the run page reads today, steering, the attach command, the recovery track, the sandbox's cost floor, the kept workspace and the merge gate (#834).",
                       "It replaces RunLive and the Run* state cards with one page whose top line changes with the state, so a person learns one page."),
     "WorkHost": rd("One machine in full: what is wrong now and how to fix it, its jobs, its room, where jobs run on it, its week, labels, versions and the doctor.",
-                   "- **Now** leads: the problem in a sentence, the fix as numbered steps, Check again.\n- **Jobs on build3**: what runs, waits and why.\n- **Room**: slots, memory, disk. **Where jobs run here**: each venue, what it declares and serves, when it was checked.\n- **Last 7 days**, **Labels and versions** (#1321), **Doctor**.\n- **Pause**, **Drain** and **Run the doctor**, each with a preview.",
+                   "- **Now** leads: the problem in a sentence, the fix as a button the machine's worker carries out (#1293), Check again; the command folded.\n- **Jobs on build3**: what runs, waits and why.\n- **Room**: slots, memory and CPU promised against the machine's budget. **Where jobs run here**: each venue, what it declares and serves, when it was checked.\n- **Last 7 days**, **Labels and versions** (#1321), **Doctor**.\n- **Pause its own queue** (shared jobs still come), **Run the doctor**, each with a preview; the **Settings** tab is WorkHostSettings.",
                    ["p-who-now", "p-who-jobs", "p-who-room", "p-who-venues", "p-who-week", "p-who-labels", "p-who-doctor"],
                    "The host registry row, its queue consumers, slots and budget, venues and their checks, the doctor's results, labels (#1321).",
                    "It replaces HostDetail and VenueDetail: a person opens a machine because something is wrong, so the fix comes first."),
@@ -611,7 +610,7 @@ README3 = {
                              "The trigger kinds and each forge's words, the skills a repository declares (#1355), the trigger file writer with its refusals, the audit log.",
                              "It replaces TriggerEditor, TriggerEnvironmentChange and TriggerMergeGrant with one page that starts from a sentence and ends with the exact change."),
     "WorkRoadmap": rd("A project's roadmap: the goal and its path, Now, Next and Later, the timeline to the goal, what changed this morning and why, what waits for you, and how it is kept.",
-                      "- **Goal**: how much is merged, the slack, what is on its path.\n- **Now, Next, Later**: each task with its lane badge.\n- **Timeline**: forecasts to the goal date, dependencies (solid from the forge, dashed from the flow), blocked hatched, parked stalled, the path and its slack, and other projects that wait on this one; 2 weeks or to the goal.\n- **Waiting for you** and **What changed this morning**, each move with its reason and Undo.\n- **How this roadmap is kept**: the mode (off, advise, keep, drive), what it may change alone, its limits, when it runs, its forge mirror, and drive's shadow record. Last update opens WorkRoadmapRun.",
+                      "- **Goal**: how much is merged, the slack, what is on its path.\n- **Now, Next, Later**: each task with its lane badge.\n- **Timeline**: forecasts to the goal date, dependencies (solid from the forge, dashed from the flow), blocked hatched, parked stalled, the path and its slack, and other projects that wait on this one; 2 weeks or to the goal.\n- **Waiting for you** and **What changed this morning**, each move with its reason and Undo.\n- **How this roadmap is kept**: the mode (off, advise, keep, drive), what it may change alone, its limits, when it runs, its pinned issue, and drive's shadow record. Last update opens WorkRoadmapRun.",
                       ["p-wrm-goal", "p-wrm-lanes", "p-wrm-timeline", "p-wrm-waiting", "p-wrm-changed", "p-wrm-keep"],
                       "The roadmap flow's items, goals and moves (#1254), work records (#1309), forecasts from outcomes (#1308).",
                       "It replaces RoadmapPage, RoadmapGantt, RoadmapSettings, RoadmapStates and RoadmapLists with one project tab."),
@@ -621,7 +620,7 @@ README3 = {
                      "The sign-in routes, the device code, the token check, remembered devices, roles.",
                      "It replaces SignIn, AccessStates, ErrorPage and DevicesScreen. The sign-in page is the one page outside the shell."),
     "WorkSecurity": rd("Settings > Secrets, Access, Updates and Audit log: names and states never values, who has which role, what each machine runs, and every write.",
-                       "- **Secrets**: problems first, then each bundle or profile by name, who uses it, when it was last read.\n- **Access**: each person and their role; Invite.\n- **Updates**: pinned against newest, with the bump pull request when checks fail; an extension's canary and Adopt; Update pi on a host as a button. Each after a preview. Jobs never update anything.\n- **Audit log**: whether the chain holds, then the latest writes and refusals; Export.",
+                       "- **Secrets**: problems first, then each bundle or profile by name, who uses it, when it was last read.\n- **Access**: each token with its role (operator, viewer, agent) and last use; Add a token, Rotate, Revoke.\n- **Updates**: pinned against newest, with the bump pull request when checks fail; an extension's canary and Adopt; Update pi on a host as a button. Each after a preview. Jobs never update anything.\n- **Audit log**: whether the chain holds, then the latest writes and refusals; Export.",
                        ["p-wse-secrets", "p-wse-access", "p-wse-updates", "p-wse-audit"],
                        "Secret profiles and bundles with their resolvers, roles, pinned versions per host, the hash-chained audit log.",
                        "It replaces SecretsScreen, UpdatesScreen and AuditScreen as sections of one Settings page (#1293)."),

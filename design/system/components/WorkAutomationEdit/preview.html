@@ -758,20 +758,17 @@
   <ul class="ae-sts"><li class="ae-st ae-st--off"><span class="wf-sw" role="switch" aria-checked="false"></span><span><b>Plan</b><small>split a big issue into tasks first</small></span></li><li class="ae-st"><span class="wf-sw wf-sw--on" role="switch" aria-checked="true"></span><span><b>Build</b><small>the fix skill</small></span></li><li class="ae-st"><span class="wf-sw wf-sw--on" role="switch" aria-checked="true"></span><span><b>Checks</b><small>the repository&#39;s CI must pass</small></span></li><li class="ae-st"><span class="wf-sw wf-sw--on" role="switch" aria-checked="true"></span><span><b>Review</b><small>house-review, a different model</small></span></li><li class="ae-st"><span class="wf-sw wf-sw--on" role="switch" aria-checked="true"></span><span><b>Repair</b><small>fix failed checks itself, in shadow first</small></span></li><li class="ae-st"><span class="wf-sw wf-sw--on" role="switch" aria-checked="true"></span><span><b>Land</b><small>a person merges</small></span></li></ul>
 </section><section class="wf-card" id="p-wae-get" data-panel>
   <div class="wf-card__h"><h2>What its jobs get</h2></div>
-  <dl class="wf-props"><div><dt>Secrets</dt><dd>the bundle <span class="code">billing-test</span>: 3 names</dd></div><div><dt>May reach</dt><dd><span class="code">api.stripe.com</span>, read</dd></div><div><dt>Tools</dt><dd>none beyond the skill&#39;s</dd></div></dl><p class="wf-say"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span> <span><b>The Stripe write key is refused here.</b> What a job may write is set in the host&#39;s files; an operator with access to build3 can change it.</span></p>
+  <dl class="wf-props"><div><dt>Secrets</dt><dd>the bundle <span class="code">billing-test</span>: 3 names</dd></div><div><dt>May reach</dt><dd><span class="code">api.stripe.com</span>, read</dd></div><div><dt>Tools</dt><dd>none beyond the skill&#39;s</dd></div></dl><p class="wf-say"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span> <span><b>No write key for Stripe.</b> The bundle billing-test holds read keys only. A person adds a write key to it on Secrets, after a preview.</span></p>
 </section></div><aside class="wf-card wf-side2" id="p-wae-preview" data-panel aria-label="The change">
   <div class="wf-panel__top"><b>The change</b><span class="muted">triggers.json on mini1</span></div>
-  <pre class="sk-yaml" aria-label="Lines added to triggers.json"><code><span class="ae-add">+ {
-+   "name": "Fix billing issues",
-+   "on": { "issues": { "label": "pi:fix" } },
-+   "repo": "acme/billing",
-+   "run": { "flow": "fix", "model": "claude-sonnet-5-5",
-+            "fallback": "claude-haiku-5-5", "labels": ["arch:amd64"],
-+            "limit": 2.00, "parallel": 3, "secrets": "billing-test" },
-+   "review": { "flow": "house-review" },
-+   "repair": "shadow"
-+ }</span></code></pre>
-  <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"/></svg><span><b>1 automation added</b><small>in billing; nothing else changes</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-refused"/></svg><span><b>1 field refused</b><small>the Stripe write key, above</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-audit"/></svg><span><b>Saved with your name</b><small>in the audit log</small></span></li></ul>
+  <pre class="sk-yaml" aria-label="Lines added to triggers.json"><code><span class="ae-add">+ { "on": { "type": "label", "any": ["pi:fix"] },
++   "run": { "kind": "github", "flow": "fix",
++            "provider": "anthropic", "model": "claude-sonnet-5-5",
++            "fallbackModels": ["anthropic/claude-haiku-5-5"],
++            "maxCostUsd": "2.00", "secretBundle": "billing-test" } }</span>
+The review (#1310), follow-ups (#1309) and machine labels (#1321)
+add their fields when those issues land.</code></pre>
+  <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"/></svg><span><b>1 automation added</b><small>in billing; nothing else changes</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"/></svg><span><b>Writes to Stripe: none</b><small>the bundle holds read keys only</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-audit"/></svg><span><b>Saved with your name</b><small>in the audit log</small></span></li></ul>
   <div class="tk__acts"><a class="btn btn--sm btn--ghost" href="#">Cancel</a><a class="btn btn--primary" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg>Save automation</a></div>
 </aside></div>
 </main>
