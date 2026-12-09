@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PAUSE_RELEASE_AGAIN_MS, PAUSE_RELEASE_MAX, releasePausedJobs } from "../src/pause-release.mjs";
+import { PAUSE_RELEASE_AGAIN_MS, PAUSE_RELEASE_MAX, releaseCooldownJobs, releasePausedJobs } from "../src/pause-release.mjs";
 import { reloadPauseWindows } from "../src/start.mjs";
 
 // Issue #1298: a pause window a person edits or deletes lets the jobs it held go at once. When the worker reloads a pause
@@ -130,4 +130,33 @@ test("against a real queue: a job held by a pause window is promoted to the wait
 		await queue.close();
 		await redis.quit().catch(() => {});
 	}
+});
+
+// Issue #1337: a cooldown a person cleared wakes the jobs whose record names that model held by its cooldown.
+test("a cleared cooldown promotes the jobs whose models name that model cooling down, whatever their reason, and no other", async () => {
+	const queue = fakeQueue("pi-jobs", { a: { state: "delayed" }, b: { state: "delayed" }, c: { state: "delayed" }, d: { state: "delayed" }, e: { state: "delayed" } });
+	const delayed = ["a", "b", "c", "d", "e"];
+	const dueOf = (id) => DUE + delayed.indexOf(id) * 60_000;
+	const models = {
+		a: "openai/gpt-a|cooldown|1800000100000",
+		b: "openai/gpt-a|window|1800000100000;anthropic/claude-b|cooldown|-",
+		c: "anthropic/claude-b|cooldown|-;openai/gpt-a|cooldown|1800000100000",
+		d: "openai/gpt-a|cooldown|-",
+		e: "not a model list",
+	};
+	const whys = { a: "model-cooldown", b: "model-window", c: "model-cooldown", d: "model-cooldown", e: "model-cooldown" };
+	const redis = {
+		zrevrange: async (key, start, stop) => [...delayed].reverse().slice(start, stop + 1).flatMap((id) => [id, String(dueOf(id) * 4096)]),
+		hmget: async (key, ...fields) => {
+			assert.deepEqual(fields, ["why", "at", "until", "models"]);
+			const id = key.replace(/^defer:job:/, "");
+			// `d`'s record is from an earlier wait: its until is an hour off its due, so it is not this one.
+			const until = dueOf(id) + (id === "d" ? 3_600_000 : 0);
+			return [whys[id], String(until - 1000), String(until), models[id]];
+		},
+	};
+	const result = await releaseCooldownJobs({ queues: [queue], redis, ref: "openai/gpt-a" });
+	assert.deepEqual(queue.promoted.sort(), ["a", "c"], "b's gpt-a waits on its window, d's record is stale, e's list is no list");
+	assert.deepEqual(result, { promoted: 2, looked: 5, cut: false });
+	assert.deepEqual(await releaseCooldownJobs({ queues: [queue], redis, ref: "" }), { promoted: 0, looked: 0, cut: false });
 });

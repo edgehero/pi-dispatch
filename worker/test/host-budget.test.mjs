@@ -14,6 +14,7 @@ import {
 	hostBudgetSettings,
 	largestFit,
 	makeHostBudget,
+	misfitOf,
 	neverFits,
 	parseCpuMax,
 	parseMemoryMax,
@@ -1130,4 +1131,21 @@ test("issue #1136: residentReservationsOf sums the sizes of the residents assign
 	assert.deepEqual(budgetLessReservations({ memMiB: 8192, cpuCenti: 400 }, { memMiB: 1024, cpuCenti: 50 }), { memMiB: 7168, cpuCenti: 350 });
 	assert.deepEqual(budgetLessReservations({ memMiB: null, cpuCenti: Infinity }, { memMiB: 1024, cpuCenti: 50 }), { memMiB: null, cpuCenti: Infinity }, "unknown stays unknown, off stays off");
 	assert.deepEqual(budgetLessReservations({ memMiB: 512, cpuCenti: 25 }, { memMiB: 1024, cpuCenti: 50 }), { memMiB: 0, cpuCenti: 0 }, "never below 0");
+});
+
+test("misfitOf: the dimension that does not fit and its limit, from the same judgement as neverFits (#1338)", () => {
+	const budget = { memMiB: 16384, cpuCenti: 400 };
+	// Larger than the budget: memory before CPU, as admission judges them, and the budget itself as the limit.
+	assert.deepEqual(misfitOf({ memMiB: 20480, cpuCenti: 800 }, budget), { fitBy: "host", fit: "memory", fitLimit: 16384 });
+	assert.deepEqual(misfitOf({ memMiB: 8192, cpuCenti: 500 }, budget), { fitBy: "host", fit: "cpu", fitLimit: 400 });
+	// Within the budget, past its project's share: the share's part of it, rounded down.
+	assert.deepEqual(misfitOf({ memMiB: 12288, cpuCenti: 200 }, budget, 50), { fitBy: "share", fit: "memory", fitLimit: 8192 });
+	assert.deepEqual(misfitOf({ memMiB: 4096, cpuCenti: 300 }, budget, 33), { fitBy: "share", fit: "cpu", fitLimit: 132 });
+	// A size that fits, an off budget and an unknown one: nothing to say, exactly where neverFits refuses nothing.
+	assert.equal(misfitOf({ memMiB: 8192, cpuCenti: 200 }, budget, 50), null);
+	assert.equal(misfitOf({ memMiB: 1e6, cpuCenti: 1e4 }, { memMiB: Infinity, cpuCenti: Infinity }), null);
+	assert.equal(misfitOf({ memMiB: 1e6, cpuCenti: 1e4 }, { memMiB: null, cpuCenti: null }), null);
+	for (const [size, share] of [[{ memMiB: 20480, cpuCenti: 100 }, null], [{ memMiB: 100, cpuCenti: 900 }, null], [{ memMiB: 9000, cpuCenti: 100 }, 50], [{ memMiB: 100, cpuCenti: 300 }, 50]]) {
+		assert.equal(misfitOf(size, budget, share)?.fitBy ?? null, neverFits(size, budget, share), JSON.stringify(size));
+	}
 });

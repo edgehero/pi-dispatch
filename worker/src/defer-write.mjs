@@ -102,11 +102,13 @@ function failureOf(outcome) {
  * Build the writer for one processor. `redis` is the processor's client; `DelayedError` is BullMQ's class (required:
  * a stand-in would pass BullMQ's name test and fail the processor's `instanceof`, so a deferral would read as a
  * failure there); `hostName` is this worker's declared name, recorded as the record's host when it passes the host
- * rule; `now` is the processor's clock, the one every gate's due time is computed from.
+ * rule; `release` is the pi-dispatch release this worker runs, recorded on a `newer-release` record alone (issue #1339);
+ * `now` is the processor's clock, the one every gate's due time is computed from.
  *
  * Returns:
  *   - `writeReason(job, { why, untilMs, atMs, project, holder, endpoint, budgetWhy, attempt, attempts, resetAt, scope,
- *     limit, window, connection, streak, dispatcher, strategy, models })`: the record's
+ *     limit, window, connection, streak, dispatcher, strategy, models, memMiB, cpuCenti, fit, fitBy, fitLimit, newer,
+ *     declared, reads })`: the record's
  *     write, bounded. `atMs` is the record's `at`, by default the clock when the write is built; a caller that measured
  *     `untilMs` from its own reading passes that reading, so the two are exactly the delay apart. Resolves `{ n }` once
  *     the MULTI was sent (it landed, or may still land: see the header) and null when nothing was sent: a client with
@@ -125,7 +127,7 @@ function failureOf(outcome) {
  * `deferred` line there, the job's id, the instant it was moved to, the reason and the job's trigger and target. One
  * chokepoint, so no gate can defer a job the feed does not hear of. The feed never throws.
  */
-export function makeDeferTo({ redis, DelayedError, now = () => Date.now(), hostName = "", log = () => {}, nonce = () => randomBytes(8).toString("hex"), timeoutMs = DEFER_WRITE_TIMEOUT_MS, feed = null } = {}) {
+export function makeDeferTo({ redis, DelayedError, now = () => Date.now(), hostName = "", release = null, log = () => {}, nonce = () => randomBytes(8).toString("hex"), timeoutMs = DEFER_WRITE_TIMEOUT_MS, feed = null } = {}) {
 	if (typeof DelayedError !== "function") throw new TypeError("makeDeferTo needs BullMQ's DelayedError class, the one the processor's catch recognises a deferral by");
 	let failing = false;
 	const said = (why) => (typeof why === "string" && DEFER_WHY_RE.test(why) ? why : null);
@@ -150,7 +152,7 @@ export function makeDeferTo({ redis, DelayedError, now = () => Date.now(), hostN
 		say("defer_reason_restored", { why: said(why) });
 	};
 
-	const writeReason = async (job, { why, untilMs, atMs, project = null, holder, endpoint, budgetWhy, attempt, attempts, resetAt, scope, limit, window, connection, streak, dispatcher, strategy, models } = {}) => {
+	const writeReason = async (job, { why, untilMs, atMs, project = null, holder, endpoint, budgetWhy, attempt, attempts, resetAt, scope, limit, window, connection, streak, dispatcher, strategy, models, memMiB, cpuCenti, fit, fitBy, fitLimit, newer, declared, reads } = {}) => {
 		if (typeof redis?.multi !== "function") return null;
 		if (typeof job?.id !== "string" || job.id === "") return null;
 		let sent;
@@ -162,7 +164,9 @@ export function makeDeferTo({ redis, DelayedError, now = () => Date.now(), hostN
 			// Whole milliseconds: the record's rule takes integers, and a gate's arithmetic (a jittered delay, a keeper's
 			// wait) need not produce one.
 			const until = Number.isFinite(untilMs) ? Math.floor(untilMs) : null;
-			const args = deferHsetArgs({ why, at, until, project, host: hostName, holder, endpoint, budgetWhy, trigger: job.data?.trigger?.matched?.index, attempt, attempts, n, resetAt, scope, limit, window, connection, streak, dispatcher, strategy, models });
+			// Issue #1339: a newer-release wait names the release this host runs, so a page can say what is newer than it.
+			const ownRelease = why === "newer-release" ? release : null;
+			const args = deferHsetArgs({ why, at, until, project, host: hostName, holder, endpoint, budgetWhy, trigger: job.data?.trigger?.matched?.index, attempt, attempts, n, resetAt, scope, limit, window, connection, streak, dispatcher, strategy, models, memMiB, cpuCenti, fit, fitBy, fitLimit, newer, declared, reads, release: ownRelease });
 			const key = deferKey(job.id);
 			const ttl = Math.ceil(deferTtlMs(until ?? at, at));
 			sent = redis.multi().del(key).hset(key, ...args).pexpire(key, ttl).exec();

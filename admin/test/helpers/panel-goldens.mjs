@@ -163,6 +163,8 @@ const FAILED_JOBS = Object.freeze([
 const JOB_DATA = new Map([
   ["gh-5d10", { provider: "anthropic", model: "claude-sonnet-5-5" }],
   ["gh-7c21", { provider: "anthropic", model: "claude-sonnet-5-5" }],
+  // Issue #1336: the held job Start now's preview reserves for.
+  ["gh-77c2", { provider: "anthropic", model: "claude-sonnet-5-5" }],
 ]);
 
 /** `planCancelQueued`'s plan for a job that never started, waiting behind build3's busy slot. */
@@ -633,6 +635,8 @@ const WAITING_BY_BUCKET = Object.freeze({
   slot: [
     waitRow({ jobId: "gh-c9e1", bucket: "slot", why: "host-slot", known: true, project: "billing", projectFrom: "record", host: "build3", queuedAt: NOW - 3 * MIN }),
     waitRow({ jobId: "gh-c9e2", bucket: "slot", why: "scope-repo", known: true, project: "web", projectFrom: "record", host: "mini1", queuedAt: NOW - 2 * MIN }),
+    // Issue #1338: a size no slot on build3 takes, with the numbers the worker recorded.
+    waitRow({ jobId: "gh-c9e3", bucket: "slot", why: "size-never-fits", known: true, project: "billing", projectFrom: "record", host: "build3", memMiB: 8192, cpuCenti: 200, fit: "memory", fitBy: "host", fitLimit: 4096, queuedAt: NOW - MIN }),
   ],
   run: [
     waitRow({ jobId: "gh-d4f0", bucket: "run", why: "chained", known: true, project: "web", projectFrom: "record", host: "mini1", holder: "gh-b3d7", queuedAt: NOW - 6 * MIN }),
@@ -640,6 +644,10 @@ const WAITING_BY_BUCKET = Object.freeze({
   ],
   check: [
     waitRow({ jobId: "gh-77c1", bucket: "check", why: "wait-after", known: true, project: "web", projectFrom: "record", host: "mini1", trigger: 2, dueAt: Date.UTC(2026, 9, 9, 7), untilAt: Date.UTC(2026, 9, 9, 7), queuedAt: NOW - (2 * HOUR + 14 * MIN), held: { since: NOW - (2 * HOUR + 14 * MIN), label: "after 2026-10-09T07:00Z + ci-green", checks: 3, after: Date.UTC(2026, 9, 9, 7), answers: [{ profile: "ci-green", answer: "hold", at: NOW - 4 * MIN }] } }),
+    // Issues #1336 and #1337: a job held on its check and a dated one, each with Start now; a model wait with Clear cooldown.
+    waitRow({ jobId: "gh-77c2", bucket: "check", why: "wait-hold", known: true, project: "web", projectFrom: "record", host: "mini1", trigger: 2, dueAt: NOW + 4 * MIN, untilAt: NOW + 4 * MIN, queuedAt: NOW - 50 * MIN, held: { since: NOW - 50 * MIN, label: "ci-green", checks: 5, after: null, answers: [{ profile: "ci-green", answer: "hold", at: NOW - MIN }] } }),
+    waitRow({ jobId: "gh-77c3", bucket: "check", why: "deferred-start", known: true, project: "api", projectFrom: "record", host: "mini2", dueAt: Date.UTC(2026, 9, 12), untilAt: Date.UTC(2026, 9, 12), queuedAt: NOW - 3 * HOUR, held: { since: NOW - 3 * HOUR, label: "", checks: 0, after: Date.UTC(2026, 9, 12), from: "label", answers: [] } }),
+    waitRow({ jobId: "gh-77c4", bucket: "check", why: "model-cooldown", known: true, project: "billing", projectFrom: "record", host: "build3", trigger: 0, dueAt: NOW + MIN, untilAt: NOW + MIN, queuedAt: NOW - 9 * MIN, strategy: "failover", models: [{ ref: "anthropic/claude-sonnet-5-5", blocker: "cooldown", freeAt: NOW + 25 * MIN }, { ref: "openai/gpt-5.6-luna", blocker: "window", freeAt: at(18, 0) }] }),
   ],
   retry: [
     waitRow({ jobId: "gh-71b2", bucket: "retry", why: "retry", known: true, project: "api", projectFrom: "record", host: "mini1", attempt: 2, attempts: 3, attemptsMade: 1, dueAt: NOW + 4 * MIN, untilAt: NOW + 4 * MIN, queuedAt: NOW - 21 * MIN }),
@@ -650,6 +658,8 @@ const WAITING_BY_BUCKET = Object.freeze({
   ],
   ready: [
     waitRow({ jobId: "gh-bb02", bucket: "ready", why: "podman-restart", known: true, project: "billing", projectFrom: "record", host: "build3", dueAt: NOW + 20_000, untilAt: NOW + 20_000, queuedAt: NOW - 4 * MIN }),
+    // Issue #1339: queued by a newer pi-dispatch, with what is newer and the release build3 runs.
+    waitRow({ jobId: "gh-bb03", bucket: "ready", why: "newer-release", known: true, project: "web", projectFrom: "record", host: "build3", newer: "job-data", declared: 19, reads: 18, release: "5.6.1", dueAt: NOW + 8 * MIN, untilAt: NOW + 8 * MIN, queuedAt: NOW - 2 * MIN }),
   ],
   paused: [
     waitRow({ jobId: "gh-cc03", bucket: "paused", state: "paused", queue: "pi-jobs@mini2", project: "api", projectFrom: "deid", dueAt: null, recordedAt: null, queuedAt: NOW - 12 * MIN }),
@@ -1065,6 +1075,13 @@ const RUN_CARD_STATES = {
   // Issue #1233: which candidate each model role took on the host that ran it, for an operator and a viewer alike.
   "run-role-choice.operator": () => runCard({ rec: record({ jobId: "gh-pulse", provider: "openai", model: "gpt-5.6-luna", modelRole: "strong", roleChoice: { main: "openai/gpt-5.6-luna", cls: "subscription", chosen: { strong: "openai/gpt-5.6-luna", cheap: "ollama/qwen3:8b" }, omitted: ["explorer"] } }) }),
   "run-role-choice.viewer": () => runCard({ role: "viewer", rec: record({ jobId: "gh-pulse", provider: "openai", model: "gpt-5.6-luna", modelRole: "strong", roleChoice: { main: "openai/gpt-5.6-luna", cls: "subscription", chosen: { strong: "openai/gpt-5.6-luna", cheap: "ollama/qwen3:8b" }, omitted: ["explorer"] } }) }),
+  // Issue #1336: a job held on its wait check, on its own page: why it waits, and Start now for an operator; a viewer reads
+  // where an operator does it. Then a run a person started now, which says so, and who to an operator.
+  "run-queued-held.operator": () => runCard({ id: "gh-77c2", rec: null, chat: { state: "finished", mode: "none", jobState: "delayed" }, waiting: waitingOf([WAITING_BY_BUCKET.check[1], WAITING_BY_BUCKET.check[3]]) }),
+  "run-queued-held.viewer": () => runCard({ role: "viewer", id: "gh-77c2", rec: null, chat: { state: "finished", mode: "none", jobState: "delayed" }, waiting: waitingOf([WAITING_BY_BUCKET.check[1]]) }),
+  "run-queued-cooling.operator": () => runCard({ id: "gh-77c4", rec: null, chat: { state: "finished", mode: "none", jobState: "delayed" }, waiting: waitingOf([WAITING_BY_BUCKET.check[3]]) }),
+  "run-started-now.operator": () => runCard({ rec: record({ jobId: "gh-pulse", startedNow: { skipped: "check", by: "alice" } }) }),
+  "run-started-now.viewer": () => runCard({ role: "viewer", rec: record({ jobId: "gh-pulse", startedNow: { skipped: "date", by: "alice" } }) }),
   "run-failed-no-reason.operator": () => runCard({ rec: record({ jobId: "gh-pulse", outcome: "failed", reason: null }) }),
   "run-failed-no-reason.viewer": () => runCard({ role: "viewer", rec: record({ jobId: "gh-pulse", outcome: "failed", reason: null }) }),
   "run-unknown-reason.viewer": () => runCard({ role: "viewer", rec: record({ jobId: "gh-pulse", outcome: "failed", reason: "future-refusal" }) }),
@@ -1268,6 +1285,17 @@ const DRAW = {
   "confirm-preview-cancel-queued.operator": async () => {
     const answer = await actionWorld({ rm: { planCancelQueued: async ({ jobId }) => ({ plan: QUEUED_PLAN(jobId) }) } }).preview("cancel-queued", { jobId: "gh-q9a1", queue: "pi-jobs@build3" });
     return openSlotAfter(await fleetLive(), "p-queues", { inner: answerHtml(answer, 200, "cancel-queued") });
+  },
+  // Issue #1336: a job held on its wait check, started now: what is skipped and what still applies, paid.
+  "confirm-preview-start-now.operator": async () => {
+    const plan = { jobId: "gh-77c2", queue: "pi-jobs", why: "wait-hold", skip: "check", recordedAt: NOW, untilAt: NOW + 4 * MIN, target: "acme/web#88", profiles: ["ci-green"], afterAhead: false, waiting: WAITING_BY_BUCKET.check[1] };
+    const answer = await actionWorld({ rm: { planStartNow: async () => ({ plan }) } }).preview("start-now", { jobId: "gh-77c2", queue: "pi-jobs" });
+    return openSlotAfter(await waitlist("check"), "p-waitlists", { inner: answerHtml(answer, 200, "start-now") });
+  },
+  // Issue #1337: a model's cooldown cleared from Models: its end and the jobs that wait on it.
+  "confirm-preview-cooldown-clear.operator": async () => {
+    const answer = await actionWorld({ rm: { planCooldownClear: async ({ model }) => ({ plan: { model, kind: "rate-limited", until: NOW + 25 * MIN } }) }, fleet: { snapshot: async () => ({ waiting: waitingOf(WAITING_BY_BUCKET.check) }) } }).preview("cooldown-clear", { model: "anthropic/claude-sonnet-5-5" });
+    return openSlotAfter(await waitlist("check"), "p-waitlists", { inner: answerHtml(answer, 200, "cooldown-clear") });
   },
   // The same cancel, confirmed after the job started: refused, nothing changed, and a way to look again.
   "confirm-refused-started.operator": async () => {

@@ -1378,7 +1378,21 @@ export function recordedMainCredential(value) {
 	return { source: "run-secret", ...(typeof value.variable === "string" && PROVIDER_KEY_VARIABLES.has(value.variable) ? { variable: value.variable } : {}) };
 }
 
-export function buildRecord({ job, result, error, startedAt, endedAt, host = null, defaultBackend = null, project = null, size = null, capacity = null, earlier = null, maxTurns = null, limits = null, touchTracking = false }) {
+/** A console token name, as `startedNow.by` holds it (`console-tokens.mjs`' `TOKEN_NAME_RE`, copied: this module stays light). */
+const STARTED_NOW_BY_RE = /^[a-z0-9][a-z0-9._-]{0,31}$/;
+
+/**
+ * Issue #1336: what a person's Start now skipped for this run, `{ skipped, by }` (`skipped` `date` or `check`, `by` the
+ * console token name that asked), or null for anything else. Absent from every run nobody started now.
+ */
+export function recordedStartedNow(value) {
+	if (value === null || typeof value !== "object") return null;
+	if (value.skipped !== "date" && value.skipped !== "check") return null;
+	if (typeof value.by !== "string" || !STARTED_NOW_BY_RE.test(value.by)) return null;
+	return { skipped: value.skipped, by: value.by };
+}
+
+export function buildRecord({ job, result, error, startedAt, endedAt, host = null, defaultBackend = null, project = null, size = null, capacity = null, earlier = null, maxTurns = null, limits = null, touchTracking = false, startedNow = null }) {
 	const data = job.data ?? {};
 	const fork = recordedFork(data.fork, sourceModel(result, error));
 	const kind = data.kind ?? job.name;
@@ -1460,6 +1474,9 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		// Issue #1254: a run drive's real starts queued says so, with its project and the roadmap it started from. Absent on
 		// every other run, so their records are what they were.
 		...(data.startedBy === "roadmap-drive" && typeof data.roadmapDrive?.project === "string" && { startedBy: "roadmap-drive", roadmapDrive: { project: data.roadmapDrive.project, roadmap: typeof data.roadmapDrive.roadmap === "string" ? data.roadmapDrive.roadmap : null } }),
+		// Issue #1336: a person started this held job now, skipping its date or its wait check, and who. Absent on every
+		// other run, so their records are what they were.
+		...(recordedStartedNow(startedNow) ? { startedNow: recordedStartedNow(startedNow) } : {}),
 		// Replica telemetry (INT-RUN-HISTORY-FILE-CONTRACT, REQ-REPLICA-RUNS): additive and nullable, explicit
 		// literals beside the chain fields they mirror, no spread. Both come from this job's own `job.data`
 		// and both are INTEGERS -- which is why they can be here at all: the record is PII-free by

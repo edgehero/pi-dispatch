@@ -8685,6 +8685,13 @@ validator rather than a second copy of it.
 
 ## INT-RUN-HISTORY-FILE-CONTRACT
 
+**Started now (AMENDED 2026-12-09, #1336).** A run a person started now from the console (`INT-WAIT-PROFILES-CONTRACT`'s
+`wait:start:<id>`) carries `startedNow: { skipped, by }`: `skipped` `date` (a dated request's date) or `check` (its wait
+check), `by` the console token's name that confirmed it (`TOKEN_NAME_RE`, the name a console answer's trail comment
+already shows), rebuilt by `recordedStartedNow`. Conditional: every other record is byte for byte what it was, and no
+version moves (an older reader ignores the key). The run page says "A person started it now, skipping its date (or its
+wait check)", with who for an operator.
+
 **Request facts (AMENDED 2026-12-06, #1238).** A run that parked with a request carrying fields
 (`INT-REQUEST-FIELDS-CONTRACT`) gains `request: { priority, blocks, choices, details, links }`, rebuilt by
 `requestRecordOf`: the priority a closed word, each count an integer within the contract's bounds, of what the worker
@@ -13632,6 +13639,18 @@ that only the jobs of the triggers naming them may reach through the egress prox
 
 ## INT-WAIT-PROFILES-CONTRACT
 
+- **A person's Start now (AMENDED 2026-12-09, #1336).** One more `wait:` key, the one the console WRITES:
+  `wait:start:<jobId>` STRING `<skip> <atMs> <by>` (`startNowValue`, worker/src/wait-state.mjs, the one spelling),
+  `skip` `date` or `check` (`START_NOW_SKIPS`), `atMs` the console's clock, `by` the confirming console token's name
+  (`TOKEN_NAME_RE`), PX `START_NOW_TTL_MS` (a day). The console writes it only after re-reading the job delayed with the
+  wait its preview read, then promotes the job; a promote BullMQ refuses takes it back by a compare-and-delete on the
+  value it wrote. The worker's wait gate reads it once per pickup (`startNowOf`, a GET; a fault reads as none) and never
+  deletes it: `date` lets the dated gate treat a `deferredStart` job's date as come, `check` skips the polled tier as if
+  every profile had answered go and clears as satisfied. Every free refusal of this gate still runs first, and a mark
+  whose `skip` does not match what the job waits on changes nothing. A worker older than this key never reads it, so
+  a promoted job holds to its date or asks its check again, as before. The run record names what was skipped
+  (`INT-RUN-HISTORY-FILE-CONTRACT`, `startedNow`).
+
 - **Status**: LANDED in full, including the running of a check. What remains deferred is stated where it
   belongs rather than here: declaring a profile from the panel (there is no overlay half, and the Why below
   says why there cannot be one), and letting a check return a reason string worth showing on a held row.
@@ -16183,7 +16202,9 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     `cancel-held`, `fleet-pause`, `fleet-resume` and `run-enqueue`; and the console's own `queue-pause`,
     `queue-resume`, `failed-retry`, `failed-remove`, `failed-retry-all`, `failed-remove-all`, `held-cancel-all`,
     `run-rerun`, `trigger-fire`, `parked-answer`, (issue #646) `steer-withdraw` and (issue #737, PR 3a) `cancel-queued`, a job that
-    never started taken out of its queue, `target` its job id; and `steer` (issue #646), which the console and
+    never started taken out of its queue, `target` its job id; (issues #1336, #1337, AMENDED 2026-12-09) `start-now`, a
+    held or dated job started now, `target` its job id, and `cooldown-clear`, `target` the model's reference; and
+    `steer` (issue #646), which the console and
     the panel (the TUI's `t` and `T`) both write. The list is descriptive: the writer enforces the charset, not the list, and
     the console's configuration actions write the kind of their action's own name, plus `pause-windows-set` for the
     whole-list replace. `trigger-environment-edit` (issue #800, AMENDED 2026-11-04) writes `trigger-edit`: the same write
@@ -18024,6 +18045,18 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
                 `window`, `endpoint`, `subscription-quota`, `subscription-reserve`, `subscription-auth`,
                 `subscription-owner`, `other-class`, `unavailable`), `freeAt` an epoch ms or `-` where nothing says
                 when; the whole field is dropped when any entry fails its rule, and a reader gets `[{ ref, blocker, freeAt }]`
+    memMiB      optional, on `size-never-fits`: the job's memory in MiB, 1 to 16777216
+    cpuCenti    optional, on `size-never-fits`: the job's CPUs in hundredths, 1 to 102400
+    fit         optional, on `size-never-fits`: the dimension that does not fit, `memory` or `cpu` (`DEFER_FIT_DIMS`)
+    fitBy       optional, on `size-never-fits`: what it does not fit, `host` (the host's job budget) or `share` (its
+                project's `hostShare` of it) (`DEFER_FIT_BY`)
+    fitLimit    optional, on `size-never-fits`: that limit in the dimension's unit (MiB, or hundredths of a CPU), 0 to 16777216
+    newer       optional, on `newer-release`: what a newer pi-dispatch wrote (`DEFER_NEWER_KINDS`): `job-data`,
+                `triggers`, `settings`, `pause-windows`, `question`, `checkpoint`, `run-record`, `model-policy` or
+                `local-event`
+    declared    optional, on `newer-release`: the store version that thing declares, where the gate knows it, 1 to 10000
+    reads       optional, on `newer-release`: the highest version of that store this host reads, 1 to 10000
+    release     optional, on `newer-release`: the pi-dispatch release this host runs (`DEFER_RELEASE_RE`)
     n           the writer's nonce, 16 hex characters; never returned by a reader
 ```
 
@@ -18037,6 +18070,20 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   job is no longer in the file. A model or subscription wait names every model it looked at (`models`): a random
   pool's walk and a fallback list's each candidate in their order, a fixed model or a role's candidate the one model,
   so a page can say "gpt-a until 11:40, claude-b cooling down until 09:12" rather than the first blocker's word.
+
+- **A size that fits no slot, and what is newer (AMENDED 2026-12-09, #1338, #1339).** Nine more blocker fields, each
+  bounded and judged by the leaf's rule on the way in and out, and absent from an older worker's record, which then reads
+  as it did ("Its size fits no slot on {host}", "Queued or configured by a newer pi-dispatch"). `size-never-fits` names
+  the job's size (`memMiB`, `cpuCenti`) and the first dimension that does not fit (`fit`, memory before CPU, the
+  admission's order) with its limit (`fitLimit`) and what that limit is (`fitBy`: the host's job budget, or its
+  project's `hostShare` percent of it, rounded down), from `misfitOf` (`worker/src/host-budget.mjs`), the same judgement
+  as `neverFits`. `newer-release` names what is newer (`newer`, from the store each gate's `newer_release_hold` line
+  names, `NEWER_KINDS_BY_WHAT` in `worker/src/index.mjs`), the version it declares and the version this host reads
+  where the gate knows both (`declared`, `reads`: today the job's data version, `jobDataNewer`), and the release this
+  host runs (`release`, the worker package's own version, written by `makeDeferTo` on this reason alone). No release
+  number of the writer is recorded: no store carries one, and a release number says nothing about which fields a file
+  uses (`DES-STORE-VERSION-WHEN-NEEDED`), so a console says "version not known" rather than guess one. Every number is
+  an integer and every word from a closed list, never a path or an operator's words.
 
 - **Who writes it.** Every gate of `makeProcessor` that puts a job back on the delayed set goes through ONE function,
   `deferTo(job, token, untilMs, why, extra)`: it writes the record, then calls `job.moveToDelayed(untilMs, token)`,
@@ -18573,6 +18620,11 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
 
 **Worker → Valkey → workers and doctor (#716).** Storage is owned by `worker/src/model-failover.mjs`; the attempt key's name and life by `worker/src/model-attempts.mjs` (#812).
 
+- **A person clears one (AMENDED 2026-12-09, #1337).** The operator console's `cooldown-clear` is the one writer
+  besides the worker: it GETs the key, refuses one that is gone, past or another end than its preview read, and
+  deletes it by a compare-and-delete on the value it read (`EVAL`), never a plain `DEL`. It then promotes the delayed
+  jobs whose `INT-DEFER-REASON-KEY` record names that model as `cooldown` in `models` (`releaseCooldownJobs`). The
+  key's format, its TTL rules and every reader are unchanged; a key that is gone is no cooldown to every release.
 - `dispatch:model-cooldown:<sha256(exact provider/model)>` holds JSON `{ kind, until }`. `kind` is a closed provider-failure token except `context-overflow`; `until` is a nonnegative safe-integer epoch millisecond instant no later than 253402300799999. A missing/expired key means no cooldown. Malformed state throws as infrastructure for pickup; doctor publishes an unreadable warning.
 - A reset is capped to `MODEL_COOLDOWN_MAX_MS` (six hours); no reset uses six hours for quota, `MODEL_RECHECK_MS` (60 seconds) for rate limit/overload. A past reset gives a minimum one-second TTL. An atomic Lua update keeps the later existing reset rather than shortening it. The TTL expires the observation. Model identity is hashed in the key and never taken from provider error text.
 - `dispatch:model-attempt:<sha256(queueName:jobId)>` holds JSON `{ ref, safe, failure, modelWhy? }`. `ref` is a validated exact provider/model; `modelWhy`, when present, is the closed selection token; `safe` is boolean; `failure` is null or the closed signed failure object. The id is the processor's, the job's queue name and job id (`modelAttemptIdOf`). Retained keys are small worker-owned retry-safety state whose life follows the job's (#812): no expiry while the queue may still retry the job; `MODEL_ATTEMPT_FINISHED_TTL_MS` (`FORGE_JOB_RETENTION_MS` plus one day, 32 days, `worker/src/retention.mjs`) set by `PEXPIRE` when the queue says the job finished, which is the worker's `completed` event or `failed` with `finishedOn` set (`PEXPIRE` on an absent key creates nothing); deleted, bounded and best-effort, when `pi-dispatch cancel`, the console's cancel or the host-lost sweep removes the job; its expiry taken off again by `PERSIST` (`keepModelAttempt`, bounded and best-effort) when the console retries a failed job (`job.retry("failed")`, `admin/src/job-actions.mjs`), once BullMQ has put the job back, so the retried job keeps it however long it waits before its next selection. A retry's write is a plain `SET`, which clears the expiry too. A console retry of a failed job that BullMQ removed late, past the key's expiry, or one whose `PERSIST` failed and that waits past it, finds no key and is refused `model-failover-no-candidate`, before anything is spent. The expiry follows the queue's own word, never a run record written before the queue acknowledges completion; an expiry that fails is logged `model_attempt_finish_failed` and leaves the key without one. Written unsafe before spawn, then updated only from verified matching exit-1 metadata. Missing state on retry refuses unless a trusted previous run record proves the container never started; no transcript or queued field supplies that proof. This is worker state, not queued attacker input or a transcript inference.
@@ -20430,3 +20482,4 @@ is said before a run draws it.
 | 2026-12-09 (#1293, PR 1, the design, the fold and the guard) | **NEW `INT-HOST-REQUESTS`** (ADOPTED, built from PR 3 of the round): one request and result contract on two transports, its closed operations and fields, plan then apply bound to the plan's digest, the queue's slots, lifetime, retention and consumer, an older worker that never answers, and its authority (write access to Valkey, never a model tool). **NEW `INT-HOST-SEAL-KEY`** (ADOPTED, built by PR 5): a worker's X25519 key at 0600 and its published half, sealing with an ephemeral key, HKDF-SHA256 and AES-256-GCM bound to the request's id, host, key and operation, and ciphertext alone in Valkey. **`INT-CONSOLE-SETUP-HOST` AMENDED**, its Authority: the same contract travels to another host through `INT-HOST-REQUESTS`, every worker consuming it unless `PI_HOST_REQUESTS=0`; the child's own grant is unchanged, a `local` key is the child's alone, and neither transport is a model tool. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED** in place: the activity limits show under Read only here (By hand). **UNCHANGED, checked**: `INT-HOST-REGISTRY-CONTRACT` (`restartNeeded`, `sealKey` and `sealKeyId` join the row with PR 3 and PR 5, each amending it then), `INT-SANDBOX-CONTROL-CONTRACT` (the model, not changed). |
 | 2026-12-09 (#1266, #1263: the entry fields and the message store) | **NEW `INT-RESIDENT-MESSAGES-KEY`**, LANDED as a library with no caller: the keys (`resident:msg:<id>`, `resident:msgs:order:<name>`, `resident:msgs:v:<name>`, `resident:msgs:rate:<name>:<hour>` and `<from>:<to>:<hour>`, `resident:outbox:<name>`, `resident:reads:<name>:<hour>`) and their lives (35 days from the last write, 2 hours, 7 days), the record and its fields (`to` a resident, or on a reply to a person the person's own shape), the six writes as one script answering closed words, behind the recipient's, the replier's or the sender's lease where a resident writes, `deliver` and `reply` taking the caller's `declared` for a resident's message, `withdraw` any person's as `withdrawSteer` is, a new record never on a kept id, the caps (16 open from people, all together, 8 KiB refused and never cut, 30 an hour per sender and 10 per pair in UTC clock hours with a reply to a resident and every kept refusal counted, a refusal past the hour kept nowhere and answered with its word alone, one reply per message, 200 per thread beside every message still owed), expiry read at 7 days and never written, the trim that never takes a message still owed and deletes a record on no thread, every write renewing the threads it touches, and the reads. **`INT-RESIDENTS-BLOCK` AMENDED**: a dated bullet and the fields `messages` (strict, at least one of `people`, `to` and `from`, 1 to 8 other residents of the block, a pair named by both entries over the whole block, needs `pages`, refused beside `console`, normalized with what it grants) and `forgeRead` (`true` or left out, needs `pages` and `reads.repos`, refused beside `forge` and `console`); their refusals at load and at a start (`messages-not-built`, `forge-read-not-built`); version 18. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: version 18, the residents value rule answering it for either key, `false` included. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**, its resident part: six audit events and the fields `peer`, `message`, `digest` and `item`, never a text, written and read by one rule. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: the `/inbox` row names `inbox/messages`, `inbox/items` and `messages.seq`, and the keys table points at the new entry. **UNCHANGED, checked**: `INT-STEER-INBOX-CONTRACT` (a resident's answers and their file are as they were; the messages' files land in their own subfolder), `INT-CONSOLE-AUDIT-LOG` (no console action is added yet), `INT-QUESTION-STATE-CONTRACT`. **Code evidence**: worker/src/resident-messages.mjs -> makeResidentMessages, residentMessageOf, residentMessageText, residentMessageExpired, RESIDENT_MESSAGE_RESULTS, RESIDENT_MESSAGE_REFUSALS; worker/src/residents.mjs -> RESIDENT_FIELDS, messagesOf, checkMessages, residentsBlockVersion, residentStartRefusal, residentPaths; worker/src/triggers.mjs -> TRIGGERS_FILE_VERSION; worker/src/resident-records.mjs -> RESIDENT_AUDIT_EVENTS, makeResidentAudit, auditFieldsProblem; worker/src/question-record.mjs -> fenceOf; worker/package.json (the export). |
 | 2026-12-09 (#1301, a GitLab task's parent) | **`INT-ROADMAP-ITEMS` AMENDED**: GitLab's open read and its one-item read read each issue's parent and children through GitLab's work items API (`HIERARCHY_QUERY`, one GraphQL query a repository for the issues whose links are read, the same token in the same header), so a GitLab task names its parent and an issue its tasks, as GitHub's sub-issues do; an epic is not kept; a failed hierarchy read leaves the items without one and the read cut, and a GitLab whose schema has no such field reads none and is not cut. MEASURED on GitLab CE 19.6.2 (Free) with the jobs' `read_api` token: a task's parent in its own project and in another, a moved task, an issue's tasks open and closed, a parent the token cannot see read as none, query complexity 136 of 250. **UNCHANGED, checked**: the item's shape (`parent` and `children` were there for every forge), `ROADMAP_LINKS_MAX`, `ROADMAP_LINK_READS_MAX`, `INT-ROADMAP-STATE` (the facts already kept both), `INT-ROADMAP-CONTRACT` (the snapshot already carried both), the token the read mints. **Code evidence**: worker/src/roadmap-items-gitlab.mjs -> makeGitLabRoadmapRequest, HIERARCHY_QUERY, gitlabRoadmapReader, gitlabRoadmapItemReader; worker/src/start.mjs -> forgeRoadmapRequest; worker/test/fixtures/roadmap-lab/gitlab-hierarchy.json. |
+| 2026-12-09 (#1336, #1337, #1338, #1339) | **`INT-DEFER-REASON-KEY` AMENDED**: nine optional fields in the fields block and NEW bullet "A size that fits no slot, and what is newer": `memMiB`, `cpuCenti`, `fit`, `fitBy`, `fitLimit` on `size-never-fits` (from `misfitOf`), `newer`, `declared`, `reads`, `release` on `newer-release`, each bounded and absent from an older worker's record. **`INT-WAIT-PROFILES-CONTRACT` AMENDED**: the console's `wait:start:<jobId>` (Start now), its value, its day-long TTL, read and never taken by the wait gate. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: a run started now carries `startedNow` (what it skipped, and who); every other record unchanged. **`INT-MODEL-COOLDOWN-KEY` AMENDED**: the console's compare-and-delete of one cooldown and the wake of the jobs it held; format and TTL rules unchanged. **`INT-CONSOLE-STATE-API` AMENDED**: the write kinds `start-now` and `cooldown-clear`. |

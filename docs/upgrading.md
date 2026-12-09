@@ -626,6 +626,21 @@ the worker together.** The job image and the receiver have no change.
 | Mixed versions | **The console and the worker go together.** A console of an earlier release keeps only the declaration fields it knows when it writes one again: its `list-edit`, and the drop it stores when a project left `projects.json`, take the switch off the declaration with no word, so the list's projects' jobs and residents get its tools again. A worker of an earlier release ignores the switch: it keeps offering the list to those jobs and residents, and applies their moves and pins. From this release a console's `list-edit` and the drop it stores keep every declaration field they do not know, so a field a later release adds is not lost that way. The Undo of a `list-delete` declares the list again from the fields this console knows. |
 | Files, job data, run records | Nothing changes, and no version moves. |
 
+### Unreleased: Start now, Clear cooldown, and waits that say their numbers (#1336, #1337, #1338, #1339)
+
+A person can start a job held on its date or its wait check now, and clear a model's cooldown, from the console; a job
+too big for its host and one waiting for its host's upgrade say their numbers and what is newer. **Release the console
+and the worker together** for Start now: an older worker does not read its mark. The job image and the receiver have no
+change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | One new key, `wait:start:<jobId>` (`<date or check> <ms> <console name>`, a day), written by the console's Start now and read by the worker's wait gate, never deleted by it. `defer:job:<id>` may hold nine more fields (`memMiB`, `cpuCenti`, `fit`, `fitBy`, `fitLimit` on `size-never-fits`; `newer`, `declared`, `reads`, `release` on `newer-release`), each bounded and absent from an older worker's record. Clear cooldown deletes a `dispatch:model-cooldown:<digest>` key, which the worker sets again on the model's next failure. Nothing to move. |
+| Run records | A run a person started now carries `startedNow: { skipped, by }` (`date` or `check`, and the console name). Absent on every other run; no version moves. |
+| Console audit log | Two new write kinds, `start-now` and `cooldown-clear`. |
+| Mixed versions | A worker of an earlier release never reads the Start now mark: it holds the job to its date, or asks its check again, as before, and the job is not run wrong; start it again once that host runs this release. A console of an earlier release reads the new record fields as absent and says the sentence alone. A cleared cooldown is the key gone, which every release reads as no cooldown. |
+| Files, job data | Nothing changes, and no version moves. |
+
 ### 5.6.1
 
 #### The fleet chat answers on a card you confirm, and makes the console's writes (#1292)

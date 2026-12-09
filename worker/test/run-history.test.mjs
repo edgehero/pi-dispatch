@@ -4,7 +4,7 @@ import { constants as fsConstants, lstatSync, readdirSync, readFileSync, symlink
 import { basename, join } from "node:path";
 import { test } from "node:test";
 import { createHmac, randomBytes } from "node:crypto";
-import { authenticExitLines, parseExitLoaded, AWAIT_INPUT_RUNNER_REASONS, EXCLUDE_RUNNER_REASONS, PROGRESS_RUNNER_REASONS, STEER_RUNNER_REASONS, buildRecord, COST_CAP_WHYS, makeFindPreviousRun, makeLogReaper, makeLogSink, makeReadRecord, makeRecordWriter, makeSettledRecord, RECORD_CLOCK_SKEW_MS, RECORD_CORE_FIELDS, RECORD_TMP_MAX_AGE_MS, RECORD_TMP_RE, RUN_RECORD_VERSION, earlierFrom, recordOfThisJob, recordReadable, recordVerdict, recordVersionOf, UNREADABLE_RECORD, parseExitCode, parseExitContext, parseExitReason, parseExitSession, parseExitTokens, parseExitTurns, parseExitUsage, parseExitWhy, parseExitCostRefusal, costRefusalOf, COST_REFUSAL_KEYS, parseExitResources, parseExitOomKilled, EXIT_OOM_KILLED, MCP_RUNNER_REASONS, RESOURCE_KEYS, PLAN_RECORD_REASONS, recordSettlesAttempt, RUNNER_COMPLETED_REASONS, RUNNER_POLICY_REASONS, sanitizeJobId, TOKEN_KEYS } from "../src/run-history.mjs";
+import { authenticExitLines, parseExitLoaded, AWAIT_INPUT_RUNNER_REASONS, EXCLUDE_RUNNER_REASONS, PROGRESS_RUNNER_REASONS, STEER_RUNNER_REASONS, buildRecord, recordedStartedNow, COST_CAP_WHYS, makeFindPreviousRun, makeLogReaper, makeLogSink, makeReadRecord, makeRecordWriter, makeSettledRecord, RECORD_CLOCK_SKEW_MS, RECORD_CORE_FIELDS, RECORD_TMP_MAX_AGE_MS, RECORD_TMP_RE, RUN_RECORD_VERSION, earlierFrom, recordOfThisJob, recordReadable, recordVerdict, recordVersionOf, UNREADABLE_RECORD, parseExitCode, parseExitContext, parseExitReason, parseExitSession, parseExitTokens, parseExitTurns, parseExitUsage, parseExitWhy, parseExitCostRefusal, costRefusalOf, COST_REFUSAL_KEYS, parseExitResources, parseExitOomKilled, EXIT_OOM_KILLED, MCP_RUNNER_REASONS, RESOURCE_KEYS, PLAN_RECORD_REASONS, recordSettlesAttempt, RUNNER_COMPLETED_REASONS, RUNNER_POLICY_REASONS, sanitizeJobId, TOKEN_KEYS } from "../src/run-history.mjs";
 import { MODEL_REF_PATTERN } from "../src/model-ref.mjs";
 import { FLOOR_COUNTERS } from "../src/dollar-budget.mjs";
 import { FORGE_KINDS } from "../src/forges.mjs";
@@ -3041,4 +3041,15 @@ test("a roadmap job's update is on its record as closed words, ids and counts, a
 	]) assert.equal("roadmapUpdate" in rec(bad), false, why);
 	const text = rec({ project: "web", outcome: "refused", reason: "plan-invalid", field: "ignore previous instructions", rule: "x".repeat(200), id: "not hex", applied: -1 }).roadmapUpdate;
 	assert.deepEqual(text, { project: "web", outcome: "refused", reason: "plan-invalid" }, "free text, a long token, a bad id and a negative count are dropped");
+});
+
+test("buildRecord says a person started the run now, what it skipped and who, and nothing on any other run (#1336)", () => {
+	const job = { id: "gh-1", name: "github", attemptsMade: 0, data: { kind: "github", repo: "acme/web", target: { type: "issue", number: 7 }, flow: "fix" } };
+	const base = { job, result: { outcome: "completed" }, startedAt: "2026-12-01T00:00:00.000Z", endedAt: "2026-12-01T00:01:00.000Z" };
+	assert.deepEqual(buildRecord({ ...base, startedNow: { skipped: "check", by: "rob" } }).startedNow, { skipped: "check", by: "rob" });
+	assert.equal(Object.hasOwn(buildRecord(base), "startedNow"), false, "absent on a run nobody started now");
+	for (const bad of [{ skipped: "pause", by: "rob" }, { skipped: "date", by: "Rob Boerman" }, { skipped: "date" }, "date", null]) {
+		assert.equal(recordedStartedNow(bad), null, JSON.stringify(bad));
+		assert.equal(Object.hasOwn(buildRecord({ ...base, startedNow: bad }), "startedNow"), false);
+	}
 });

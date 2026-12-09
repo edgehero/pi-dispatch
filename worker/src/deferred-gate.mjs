@@ -236,10 +236,13 @@ export const CRON_ENQUEUE_FIELDS = Object.freeze(["enqueueNonce", "modelSelectio
  *   waitState, deps, deferTo, said  the processor's seams (`said.comment` is this attempt's counted adapter);
  *   end(reason, logEvent, fields, sentence)  the wait gate's refusal (records, comments, releases the waitFor lease);
  *   maxMs()                         PI_DEFERRED_START_MAX_MS;
- *   supersedeRecheckMs              the lease re-check cadence.
+ *   supersedeRecheckMs              the lease re-check cadence;
+ *   startedNow                      a person's Start now that skips the date (issue #1336): the gate treats the date as
+ *                                   come, so the job takes the wake's path at once (the lease, the one fresh read of its
+ *                                   item, its labels, the joined check), and every refusal still applies.
  */
 export async function deferredStartGate(ctx) {
-	const { job, token, nowMs, project, holdUntil, waitState, deps, deferTo, end, maxMs, supersedeRecheckMs } = ctx;
+	const { job, token, nowMs, project, holdUntil, waitState, deps, deferTo, end, maxMs, supersedeRecheckMs, startedNow = false } = ctx;
 	let dated = deferredStartOf(job.data);
 	if (dated === null || dated.read !== undefined) return null;
 	const key = deferredLeaseKey(job);
@@ -293,7 +296,9 @@ export async function deferredStartGate(ctx) {
 	const held = (await waitState.heldForMs(job.id)) !== null;
 	// Still before the date: strict for the date itself (a dated request never starts before it, so a pickup a few
 	// milliseconds early defers to the instant), the wait gate's one-second tolerance for the trigger's own `after`.
-	const beforeDate = (atMs) => atMs > nowMs || (holdUntil ?? 0) > nowMs + 1000;
+	// Issue #1336: a person's Start now is the date come, as if the clock had reached it. The trigger's own `after` is not
+	// the date's: past this gate its tier holds the job as it always did (`wait-after`).
+	const beforeDate = (atMs) => !startedNow && (atMs > nowMs || (holdUntil ?? 0) > nowMs + 1000);
 	// A first pickup before the date holds; nothing to read yet.
 	if (!held && beforeDate(dated.at)) return await holdUntilDate(dated.at, { first: true });
 	// A held job picked up before its date reads its item only when something woke it to (`noteWake`: a wake notice, a

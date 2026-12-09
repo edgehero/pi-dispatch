@@ -422,6 +422,7 @@
         "panels/run-sandbox-private-endpoints",
         "panels/run-sandbox-replica",
         "panels/run-sandbox-swept",
+        "panels/run-started-now",
         "panels/run-unknown-reason",
         "panels/run-workspace-awaiting",
         "panels/run-workspace-expired",
@@ -516,6 +517,7 @@
         "panels/run-sandbox-private-endpoints",
         "panels/run-sandbox-replica",
         "panels/run-sandbox-swept",
+        "panels/run-started-now",
         "panels/run-unknown-reason",
         "panels/run-workspace-awaiting",
         "panels/run-workspace-expired",
@@ -1266,7 +1268,8 @@
         "panels/run-question-open",
         "panels/run-role-choice",
         "panels/run-sandbox-kept",
-        "panels/run-sandbox-private-endpoints"
+        "panels/run-sandbox-private-endpoints",
+        "panels/run-started-now"
       ]
     },
     {

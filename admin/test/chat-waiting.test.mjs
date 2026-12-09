@@ -31,7 +31,8 @@ test("dispatch_waiting reads what the Overview's In line reads: the same total, 
 	for (const job of read.jobs) {
 		assert.equal(job.says, "Held on its wait check; asks again at 2026-12-08 06:13 UTC");
 		assert.equal(job.selfClears, true);
-		assert.deepEqual(job.canDo, [{ label: "Edit its trigger", page: "/automation/triggers/3" }]);
+		// Issue #1336: Start now is a person's, on the job's own page, which the agent names; the trigger's page after it.
+		assert.deepEqual(job.canDo, [{ label: "Start it now", page: `/run?id=${job.jobId ?? "gh-h0"}` }, { label: "Edit its trigger", page: "/automation/triggers/3" }]);
 		assert.equal(job.holds, null, "an agent reads no trigger id where a person would");
 	}
 	// The card draws the same total from the same rows.

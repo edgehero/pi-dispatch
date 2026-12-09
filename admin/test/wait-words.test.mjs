@@ -4,7 +4,8 @@ import { DEFER_WHYS } from "@edgehero/pi-dispatch/defer-reasons";
 import { hash16 } from "@edgehero/pi-dispatch/fleet-lease";
 import { parsePauseWindows, pauseWindowDigest } from "@edgehero/pi-dispatch/pause-windows";
 import { PAGES } from "../src/console/pages.mjs";
-import { WAIT_MODELS_SHOWN, WAIT_REASONS, explainWait, leversHtml, partsText, topReasons, waitContextOf, waitLinksOf, waitMoreHtml, waitNeedsPerson, waitWhy } from "../src/console/wait-words.mjs";
+import { START_NOW_WHYS, WAIT_MODELS_SHOWN, WAIT_REASONS, explainWait, leversHtml, partsText, topReasons, waitActionsOf, waitContextOf, waitForAgent, waitLinksOf, waitMoreHtml, waitNeedsPerson, waitWhy } from "../src/console/wait-words.mjs";
+import { START_NOW_SKIP_OF } from "../src/job-actions.mjs";
 import { PAGE_PATHS } from "../src/console/addresses.mjs";
 import { waitingSentence } from "../src/console/panels/overview.mjs";
 import { waitingLine } from "../src/console/actions.mjs";
@@ -262,4 +263,48 @@ test("a queued job's run page reads the subscriptions' state when its wait names
 	// A read that fails says the connection by its id, never a state it did not read.
 	const failed = await loadPageData("run", { id: "gh-q2" }, { fleet: { waiting: async () => waiting, subscriptionAuth: async () => { throw new Error("down"); } }, runById: async () => ({ missing: true }) });
 	assert.equal(failed.waitingSubscriptions.state, "unavailable");
+});
+
+// ── Issues #1338, #1339, #1336, #1337 ────────────────────────────────────────────────────────────────────────────────
+
+test("a size that fits no slot says the job's size and the host's limit it does not fit, with the levers that exist (#1338)", () => {
+	const host = explainWait(row({ why: "size-never-fits", host: "build3", memMiB: 8192, cpuCenti: 200, fit: "memory", fitBy: "host", fitLimit: 4096 }), { role: "operator" });
+	assert.equal(partsText(host.blocker), "Needs 8 GiB of memory; build3's job budget gives at most 4 GiB");
+	assert.deepEqual(host.levers.map((l) => [l.label, l.page, l.anchor ?? null]), [["Open build3", "host", null], ["Change its project's size", "config", "cf-scoped-limits"], ["See the other hosts", "fleet", null]]);
+	const share = explainWait(row({ why: "size-never-fits", host: "build3", memMiB: 2048, cpuCenti: 150, fit: "cpu", fitBy: "share", fitLimit: 100 }));
+	assert.equal(partsText(share.blocker), "Needs 1.5 CPUs; its project's share of build3 gives at most 1 CPU");
+	assert.equal(share.levers[1].label, "Change its project's size or share");
+	assert.equal(partsText(explainWait(row({ why: "size-never-fits", memMiB: 1536, cpuCenti: 100, fit: "memory", fitBy: "host", fitLimit: 1024 })).blocker), "Needs 1536 MiB of memory; this host's job budget gives at most 1 GiB");
+	// An older worker's record names none of the numbers: today's sentence alone, nothing guessed.
+	const older = explainWait(row({ why: "size-never-fits", host: "build3" }));
+	assert.equal(older.blocker, null);
+	assert.equal(partsText(older.why), "Its size fits no slot on build3; another host may take it");
+	assert.equal(explainWait(row({ why: "size-never-fits", memMiB: 8192, cpuCenti: 200, fit: "disk", fitBy: "host", fitLimit: 1 })).blocker, null);
+});
+
+test("newer-release says what is newer, its versions where known, and the release the host runs; the host page is the lever (#1339)", () => {
+	const job = explainWait(row({ why: "newer-release", bucket: "ready", host: "build3", newer: "job-data", declared: 19, reads: 18, release: "5.6.0" }));
+	assert.equal(partsText(job.blocker), "Its job data was written by a newer pi-dispatch (version 19; this host reads up to 18). build3 runs pi-dispatch 5.6.0");
+	assert.deepEqual(job.levers.map((l) => l.page), ["host", "updates"], "the host's page, never a command on this page");
+	assert.equal(job.levers.some((l) => l.kind === "cli"), false);
+	const settings = explainWait(row({ why: "newer-release", bucket: "ready", newer: "settings", release: "5.6.0" }));
+	assert.equal(partsText(settings.blocker), "The settings overlay was written by a newer pi-dispatch, version not known. This host runs pi-dispatch 5.6.0");
+	// An older worker's record names no kind: the host alone, as before.
+	assert.equal(partsText(explainWait(row({ why: "newer-release", bucket: "ready", host: "build3" })).blocker), "Host build3");
+	assert.equal(partsText(explainWait(row({ why: "newer-release", bucket: "ready", host: "build3", newer: "x" })).blocker), "Host build3");
+});
+
+test("Start now and Clear cooldown are the row's own levers where its wait takes them, and an agent is given the page (#1336, #1337)", () => {
+	assert.deepEqual({ ...START_NOW_WHYS }, { ...START_NOW_SKIP_OF }, "the pages offer exactly what the planner takes");
+	for (const why of Object.keys(START_NOW_WHYS)) {
+		const r = row({ why, bucket: DEFER_WHYS[why].bucket, trigger: 1 });
+		assert.deepEqual(waitActionsOf(r), [{ action: "start-now", label: "Start now", fields: [["jobId", "gh-1"], ["queue", "pi-jobs"]] }], why);
+		assert.ok(explainWait(r).levers.some((l) => l.page === "run" && l.query?.id === "gh-1" && l.label === "Start it now"), why);
+		assert.deepEqual(waitForAgent(r).canDo.find((d) => d.label === "Start it now"), { label: "Start it now", page: `${PAGE_PATHS.run}?id=gh-1` }, `${why}: the agent names the page`);
+	}
+	for (const r of [row({ why: "wait-hold", bucket: "due" }), row({ why: "wait-hold", known: false }), row({ why: "wait-hold", state: "waiting" }), row({ why: "wait-after", bucket: "check" }), row({ why: "host-slot" })]) assert.deepEqual(waitActionsOf(r), [], JSON.stringify(r));
+	const cooling = row({ why: "model-cooldown", bucket: "check", models: [{ ref: "openai/gpt-a", blocker: "window", freeAt: null }, { ref: "anthropic/claude-b", blocker: "cooldown", freeAt: NOW + 60_000 }, { ref: "openai/gpt-c", blocker: "cooldown", freeAt: null }] });
+	assert.deepEqual(waitActionsOf(cooling), [{ action: "cooldown-clear", label: "Clear cooldown", fields: [["model", "anthropic/claude-b"]] }], "the first cooling model, in the order the wait looked");
+	assert.ok(explainWait(cooling).levers.some((l) => l.page === "models" && l.anchor === "p-cooldowns"));
+	assert.equal(waitForAgent(cooling).canDo.some((d) => d.page.endsWith("#p-cooldowns")), true);
 });

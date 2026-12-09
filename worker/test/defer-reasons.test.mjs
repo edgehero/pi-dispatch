@@ -5,7 +5,7 @@ import * as bullmqInternals from "../src/bullmq-internals.mjs";
 import { AUTH_ID_RE } from "../src/auth-store.mjs";
 import { DISPATCHER_ID_RE } from "../src/dispatcher-contract.mjs";
 import { splitModelEntry } from "../src/model-ref.mjs";
-import { DEFER_BLOCKER_FIELDS, DEFER_MODEL_BLOCKERS, DEFER_MODEL_REF_RE, DEFER_MODEL_STRATEGIES, DEFER_MODELS_MAX, DEFER_CONNECTION_RE, DEFER_DIGEST_RE, DEFER_DISPATCHER_RE, DEFER_BUCKETS, DEFER_BUCKET_WORDS, DEFER_DUE_SENTENCE, DEFER_ENDPOINT_RE, DEFER_FIELDS, DEFER_HOST_RE, DEFER_ID_RE, DEFER_KEY, DEFER_N_RE, DEFER_PROJECT_RE, DEFER_TIME_MAX_MS, DEFER_TTL_SLACK_MS, DEFER_WHYS, DEFER_WHY_RE, DELAYED_SCORE_SHIFT, deferHsetArgs, deferKey, deferTtlMs, dueOfScore, isSchedulerNext, parseDefer } from "../src/defer-reasons.mjs";
+import { DEFER_BLOCKER_FIELDS, DEFER_CPU_CENTI_MAX, DEFER_FIT_BY, DEFER_FIT_DIMS, DEFER_MEM_MIB_MAX, DEFER_NEWER_KINDS, DEFER_RELEASE_RE, DEFER_STORE_VERSION_MAX, DEFER_MODEL_BLOCKERS, DEFER_MODEL_REF_RE, DEFER_MODEL_STRATEGIES, DEFER_MODELS_MAX, DEFER_CONNECTION_RE, DEFER_DIGEST_RE, DEFER_DISPATCHER_RE, DEFER_BUCKETS, DEFER_BUCKET_WORDS, DEFER_DUE_SENTENCE, DEFER_ENDPOINT_RE, DEFER_FIELDS, DEFER_HOST_RE, DEFER_ID_RE, DEFER_KEY, DEFER_N_RE, DEFER_PROJECT_RE, DEFER_TIME_MAX_MS, DEFER_TTL_SLACK_MS, DEFER_WHYS, DEFER_WHY_RE, DELAYED_SCORE_SHIFT, deferHsetArgs, deferKey, deferTtlMs, dueOfScore, isSchedulerNext, parseDefer } from "../src/defer-reasons.mjs";
 import { MODEL_ENDPOINT_ID_RE } from "../src/model-endpoints.mjs";
 import { PROJECT_ID_RE } from "../src/project-id.mjs";
 import { WORKER_NAME_RE } from "../src/worker-name.mjs";
@@ -295,7 +295,7 @@ test("the blocker fields' rules are the owners' rules: a connection id is AUTH_I
 	assert.equal(DEFER_CONNECTION_RE.source, AUTH_ID_RE.source);
 	assert.equal(DEFER_DISPATCHER_RE.source, DISPATCHER_ID_RE.source);
 	assert.equal(DEFER_DIGEST_RE.source, "^[0-9a-f]{16}$");
-	assert.deepEqual([...DEFER_BLOCKER_FIELDS], ["scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models"]);
+	assert.deepEqual([...DEFER_BLOCKER_FIELDS], ["scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release"]);
 	for (const field of DEFER_BLOCKER_FIELDS) assert.ok(DEFER_FIELDS.includes(field), `${field} is a record field`);
 	assert.ok(Object.isFrozen(DEFER_BLOCKER_FIELDS));
 });
@@ -352,4 +352,49 @@ test("the record's model reference rule takes what splitModelEntry takes, and ne
 		assert.equal(DEFER_MODEL_REF_RE.test(ref), splitModelEntry(ref) !== null, ref);
 	}
 	for (const ref of ["openai/a|b", "openai/a;b", "openai", "/m", "openai/", "o p/m"]) assert.equal(DEFER_MODEL_REF_RE.test(ref), false, ref);
+});
+
+// ── Issues #1338 and #1339: a size that fits no slot, and what is newer ──────────────────────────────────────────────
+
+/** A record's HSET arguments as an object. */
+const written = (args) => Object.fromEntries(Array.from({ length: args.length / 2 }, (_, i) => [args[i * 2], args[i * 2 + 1]]));
+
+test("a size-never-fits record carries the job's size and what it does not fit, read back as integers and words (#1338)", () => {
+	const args = deferHsetArgs({ ...GOOD, why: "size-never-fits", memMiB: 8192, cpuCenti: 200, fit: "memory", fitBy: "host", fitLimit: 4096 });
+	const fields = written(args);
+	assert.deepEqual([fields.memMiB, fields.cpuCenti, fields.fit, fields.fitBy, fields.fitLimit], ["8192", "200", "memory", "host", "4096"]);
+	assert.equal(args.at(-2), "n", "the nonce is still written last");
+	const parsed = parseDefer(reply(fields));
+	assert.deepEqual([parsed.memMiB, parsed.cpuCenti, parsed.fit, parsed.fitBy, parsed.fitLimit], [8192, 200, "memory", "host", 4096]);
+	assert.deepEqual([...DEFER_FIT_DIMS], ["memory", "cpu"]);
+	assert.deepEqual([...DEFER_FIT_BY], ["host", "share"]);
+	// A share rounded down to nothing is a limit of 0, which a record may say.
+	assert.equal(parseDefer(reply({ ...fields, fitLimit: "0" })).fitLimit, 0);
+});
+
+test("each size field outside its rule is left out on the way in and absent on the way out (#1338)", () => {
+	const hostile = { memMiB: String(DEFER_MEM_MIB_MAX + 1), cpuCenti: "0", fit: "disk", fitBy: "/srv", fitLimit: "-1" };
+	const args = deferHsetArgs({ ...GOOD, why: "size-never-fits", ...hostile });
+	for (const field of Object.keys(hostile)) assert.equal(args.includes(field), false, `${field} ${hostile[field]} is not written`);
+	const parsed = parseDefer(reply({ ...GOOD, why: "size-never-fits", ...hostile }));
+	for (const field of Object.keys(hostile)) assert.equal(Object.hasOwn(parsed, field), false, `${field} is not read`);
+	assert.equal(parseDefer(reply({ ...GOOD, cpuCenti: String(DEFER_CPU_CENTI_MAX) })).cpuCenti, DEFER_CPU_CENTI_MAX);
+	assert.equal(parseDefer(reply({ ...GOOD, memMiB: String(DEFER_MEM_MIB_MAX) })).memMiB, DEFER_MEM_MIB_MAX);
+	// An older worker's record names none of them: it reads exactly as it did, so a console keeps today's sentence.
+	const older = parseDefer(reply({ ...GOOD, why: "size-never-fits" }));
+	for (const field of ["memMiB", "cpuCenti", "fit", "fitBy", "fitLimit"]) assert.equal(Object.hasOwn(older, field), false);
+});
+
+test("a newer-release record names what is newer, its versions and this host's release, each by its rule (#1339)", () => {
+	const fields = written(deferHsetArgs({ ...GOOD, why: "newer-release", newer: "job-data", declared: 19, reads: 18, release: "5.6.1" }));
+	const parsed = parseDefer(reply(fields));
+	assert.deepEqual([parsed.newer, parsed.declared, parsed.reads, parsed.release], ["job-data", 19, 18, "5.6.1"]);
+	assert.deepEqual([...DEFER_NEWER_KINDS], ["job-data", "triggers", "settings", "pause-windows", "question", "checkpoint", "run-record", "model-policy", "local-event"]);
+	for (const release of ["5.6.0", "10.0.12", "5.7.0-rc.1"]) assert.ok(DEFER_RELEASE_RE.test(release), release);
+	const hostile = { newer: "the triggers file", declared: String(DEFER_STORE_VERSION_MAX + 1), reads: "0", release: "5.6.0; rm -rf /" };
+	const args = deferHsetArgs({ ...GOOD, why: "newer-release", ...hostile });
+	for (const field of Object.keys(hostile)) assert.equal(args.includes(field), false, `${field} is not written`);
+	const read = parseDefer(reply({ ...GOOD, why: "newer-release", ...hostile }));
+	for (const field of Object.keys(hostile)) assert.equal(Object.hasOwn(read, field), false, `${field} is not read`);
+	for (const release of ["v5.6.0", "5.6", "5.6.0-", `5.6.0-${"x".repeat(33)}`]) assert.equal(DEFER_RELEASE_RE.test(release), false, release);
 });

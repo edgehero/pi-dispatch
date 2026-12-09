@@ -52,7 +52,7 @@ const update = process.env.UPDATE_CONSOLE_FIXTURES === "1";
 const rendered = renderPanelStates();
 
 test("the panel goldens are the states the cards name, by name: the ledgers and the width check read them so", () => {
-  const confirm = ["previewing", "preview", "preview-paid", "preview-danger", "unchanged", "bulk-preview", "bulk-results", "refused-preview", "refused-confirm", "preview-long-line", "preview-long-names", "preview-long-queue", "refused-partial", "refused-person", "preview-cancel-queued", "refused-started", "done", "done-rerun", "done-no-undo"].map((s) => `confirm-${s}.operator`);
+  const confirm = ["previewing", "preview", "preview-paid", "preview-danger", "unchanged", "bulk-preview", "bulk-results", "refused-preview", "refused-confirm", "preview-long-line", "preview-long-names", "preview-long-queue", "refused-partial", "refused-person", "preview-cancel-queued", "preview-start-now", "preview-cooldown-clear", "refused-started", "done", "done-rerun", "done-no-undo"].map((s) => `confirm-${s}.operator`);
   const live = ["reconnecting", "not-live", "signed-out", "stale", "kept-still"].map((s) => `live-${s}.operator`);
   const signIn = [...ENDED_REASONS.map((r) => `login-ended-${r}.anonymous`), ...["wrong", "code", "rate", "tokens", "audit", "other"].map((k) => `login-refused-${k}.anonymous`), "login-unreachable.anonymous", "login-lan.anonymous"];
   // The link page: its two states the script switches to, then each notice it can show (signin.mjs LINK_NOTICES).
@@ -273,7 +273,8 @@ test("the overview's states: all clear, the first run for each role, each kind o
   // Each waitlist state holds its kind of wait alone, under the bucket's title, with the row's one action.
   // What each kind of wait's rows offer, by bucket; the buckets themselves are the leaf's (DEFER_BUCKETS), so one it gains
   // fails here by name until its actions are written down.
-  const actions = { slot: ["Open build3", "Cancel"], run: ["Chain"], check: ["Edit"], retry: [], pause: ["Cancel"], ready: ["Cancel"], paused: ["Cancel"], due: ["Cancel", "Edit"], unknown: ["Cancel"], none: ["Cancel"] };
+  // Issues #1336 and #1337: a held or dated job's Start now, and a cooling model's Clear cooldown, in the check bucket.
+  const actions = { slot: ["Open build3", "Cancel"], run: ["Chain"], check: ["Edit", "Start now", "Clear cooldown"], retry: [], pause: ["Cancel"], ready: ["Cancel"], paused: ["Cancel"], due: ["Cancel", "Edit"], unknown: ["Cancel"], none: ["Cancel"] };
   for (const b of DEFER_BUCKETS) {
     assert.ok(Object.hasOwn(actions, b), `the waitlist state of bucket ${b} has its actions written down here`);
     const list = panelOf(pages[`waitlist-${b}.operator`], "p-waitlists");

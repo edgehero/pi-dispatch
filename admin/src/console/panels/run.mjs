@@ -62,7 +62,7 @@ import { STEER_MAX_MESSAGES, STEER_TOTAL_MAX_BYTES } from "@edgehero/pi-dispatch
 import { changesOffered, plural, SEC, MIN, cell, ageText, timeHtml, msOf, usdText, count, RUN_ID_RE, runLink, targetLink, canAct, actForm, area, table, runCost, costText, capMicrosOf, staleText, outcomeText, bannerCut, parkedAnswerForm, HOSTS_UNREAD, hostsUnread, registryReadInPart, hostPartCase, rowLastSeen, SHELLS_SHOWN, shellsShort } from "./common.mjs";
 import { windowFloor } from "./runs.mjs";
 import { PAGE_PATHS, hrefOf } from "../addresses.mjs";
-import { explainWait, leversHtml, partsHtml as waitPartsHtml, waitContextOf, waitLinksOf } from "../wait-words.mjs";
+import { explainWait, leversHtml, partsHtml as waitPartsHtml, waitActionsOf, waitContextOf, waitLinksOf } from "../wait-words.mjs";
 
 const titled = (title, body) => ui.card({ title, body });
 const facts = (pairs) => ui.facts(pairs.filter(([, value]) => value !== null && value !== undefined));
@@ -227,8 +227,25 @@ function queuedWaitHtml(view) {
   // Issue #1340: with the subscriptions' state and the clock, so a sign-in only a person can renew is said as one.
   const ex = row === null ? null : explainWait(row, waitContextOf({ subscriptionAuth: view.data?.waitingSubscriptions }, view.role === "operator" ? "operator" : "viewer", Number.isFinite(view.now) ? view.now : null));
   if (ex === null) return null;
-  const levers = leversHtml(ex.levers, { href: (name, query) => ui.pageHref(WAIT_LINKS, name, query), operator: view.role === "operator" });
-  return html`<p>Why it waits: ${waitPartsHtml(ex.why)}${ex.blocker === null ? null : html`. ${waitPartsHtml(ex.blocker)}`}.</p>${levers === null ? null : html`<p>${view.role === "operator" ? "What you can do" : "Where an operator changes it"}: ${levers}</p>`}`;
+  // Issues #1336 and #1337: this page is where Start now is drawn, so its own link is not said; an operator gets the
+  // row's Start now and Clear cooldown as buttons, and their links are then not said twice.
+  const buttons = canAct(view) ? waitActionsOf(row) : [];
+  const drawn = (l) => (l.page === "run" && l.query?.id === jobId) || (l.page === "models" && l.anchor === "p-cooldowns" && buttons.some((b) => b.action === "cooldown-clear"));
+  const levers = leversHtml(ex.levers.filter((l) => !drawn(l)), { href: (name, query) => ui.pageHref(WAIT_LINKS, name, query), operator: view.role === "operator" });
+  const forms = buttons.length === 0 ? null : html`<p>${buttons.map((b) => ui.actForm({ action: b.action, hidden: b.fields, label: b.label, kind: ["sm", b.action === "start-now" ? "paid" : "ghost"] }))}</p>`;
+  return html`<p>Why it waits: ${waitPartsHtml(ex.why)}${ex.blocker === null ? null : html`. ${waitPartsHtml(ex.blocker)}`}.</p>${levers === null ? null : html`<p>${view.role === "operator" ? "What you can do" : "Where an operator changes it"}: ${levers}</p>`}${forms}`;
+}
+
+/**
+ * Issue #1336: a run a person started now says so, and what it skipped; an operator reads who (the audit log's row names
+ * them too). Null for every other record.
+ */
+export function startedNowHtml(r, view) {
+  const s = r?.startedNow;
+  if (s === null || typeof s !== "object" || (s.skipped !== "date" && s.skipped !== "check")) return null;
+  const what = s.skipped === "date" ? "its date" : "its wait check";
+  const who = view?.role === "operator" && typeof s.by === "string" && /^[a-z0-9][a-z0-9._-]{0,31}$/.test(s.by) ? html`, as <span class="code">${s.by}</span>` : null;
+  return html`<p>A person started it now, skipping ${what}${who}.</p>`;
 }
 
 /**
@@ -283,7 +300,7 @@ export function runOutcome(view) {
   const here = typeof view.data?.selfHost === "string" && view.data.selfHost !== "" && r.host === view.data.selfHost;
   const reasonFix = token && here && canAct(view) && Object.hasOwn(REASON_FIXES, token) ? REASON_FIXES[token] : null;
   const actions = view.role !== "operator" ? null : recovering ? recoveryActions : html`${lacked ? lacked.fixes.map((fix) => fixButton(fix, { repositoryHref: forgeBaseLinkOf(r, view.env) })) : null}${reasonFix ? ui.btn({ href: reasonFix.href, label: reasonFix.label, kind: "sm", icon: reasonFix.icon }) : null}${refusedBeforeStart(r) ? ui.btn({ href: "/fleet", label: "Open Fleet", kind: "primary", icon: "fleet" }) : href ? ui.outLink({ href, label: "Open target on the forge", btn: "primary" }) : null}${r.outcome === "completed" && !["awaiting-input", "awaiting-approval"].includes(token) ? ui.btn({ href: "#p-workspace", label: "Try it in its workspace", kind: "sm", icon: "terminal" }) : null}${rerunLine(r, view)}${fixLink}`;
-  return ui.banner({ block: true, status: recovering ? "running" : note !== null ? "attention" : w.status, title: `${word}${refusedBeforeStart(r) ? "" : duration}`, body: html`${lacked === null || token ? html`<p>${reason}</p>` : null}${lacked === null ? null : lacked.sentences.map((sentence) => html`<p>${sentence}</p>`)}${next}${(view.data?.children?.length ?? 0) > 0 || r.chainRefused > 0 ? html`<p>${queuedText(view.data)}${r.chainRefused > 0 ? `, and ${r.chainRefused} more requests were refused: a job may queue at most ${view.data?.chainMaxPerJob ?? CHAIN_MAX_PER_JOB_DEFAULT}` : ""}. ${view.data?.children?.map((child) => runLink(child.jobId))}</p>` : null}${refusedBeforeStart(r) ? html`<p>Nothing was spent.</p>` : href ? html`<p>Merges are never automatic: a person merges the pull request on the forge.</p>` : null}`, actions });
+  return ui.banner({ block: true, status: recovering ? "running" : note !== null ? "attention" : w.status, title: `${word}${refusedBeforeStart(r) ? "" : duration}`, body: html`${startedNowHtml(r, view)}${lacked === null || token ? html`<p>${reason}</p>` : null}${lacked === null ? null : lacked.sentences.map((sentence) => html`<p>${sentence}</p>`)}${next}${(view.data?.children?.length ?? 0) > 0 || r.chainRefused > 0 ? html`<p>${queuedText(view.data)}${r.chainRefused > 0 ? `, and ${r.chainRefused} more requests were refused: a job may queue at most ${view.data?.chainMaxPerJob ?? CHAIN_MAX_PER_JOB_DEFAULT}` : ""}. ${view.data?.children?.map((child) => runLink(child.jobId))}</p>` : null}${refusedBeforeStart(r) ? html`<p>Nothing was spent.</p>` : href ? html`<p>Merges are never automatic: a person merges the pull request on the forge.</p>` : null}`, actions });
 }
 
 /**

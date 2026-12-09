@@ -28,7 +28,7 @@ import {
   killSwitchUnreadForms, pausedStateUnknown,
   NO_BEAT_READ, registryPartText, registryReadInPart, rowLastSeen,
   SCHEDULES_PART_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, hostQueuesUnasked, schedulesCount, schedulesShort, unaskedQueuesText, waitBucketOf, waitingFloor, waitingPausedUnread } from "./common.mjs";
-import { waitContextOf, waitLinksOf, waitMoreHtml } from "../wait-words.mjs";
+import { waitActionsOf, waitContextOf, waitLinksOf, waitMoreHtml } from "../wait-words.mjs";
 import { PAGE_PATHS } from "../addresses.mjs";
 import {
   waitingSentence,
@@ -96,14 +96,16 @@ const act = (view, action, label, hidden = [], { small = true } = {}) =>
         label,
         hidden,
         kind: [
-          action.startsWith("retry") || action.endsWith("resume")
+          action.startsWith("retry") || action.endsWith("resume") || action === "start-now"
             ? "paid"
-            : "danger",
+            : action === "cooldown-clear"
+              ? "ghost"
+              : "danger",
           ...(small ? ["sm"] : []),
         ],
         icon: action.endsWith("pause")
           ? "pause"
-          : action.endsWith("resume")
+          : action.endsWith("resume") || action === "start-now"
             ? "play"
             : action.startsWith("retry")
               ? "rerun"
@@ -401,6 +403,9 @@ export const fleetHeld = wrap(
 /** Every page's address, for a wait's levers where the view carries no page table. */
 const FLEET_WAIT_LINKS = waitLinksOf(PAGE_PATHS);
 
+/** Whether a lever link says what the row's own button does (Start now's run page, Clear cooldown's Models panel). */
+const leverLinked = (r, l) => waitActionsOf(r).some((a) => (a.action === "start-now" && l.page === "run" && l.query?.id === r.jobId) || (a.action === "cooldown-clear" && l.page === "models" && l.anchor === "p-cooldowns"));
+
 export const fleetDelayed = wrap("Delayed", (s, v) => {
   const w = s.waiting;
   if (!w || w.unreachable || !Array.isArray(w.rows))
@@ -432,16 +437,21 @@ export const fleetDelayed = wrap("Delayed", (s, v) => {
               project(r.project),
               runLink(r.jobId),
               // Issue #1298: what holds it and what a person can do, the overview's words (wait-words.mjs).
-              html`${waitingSentence(r)}${waitMoreHtml(r, { ctx: waitContextOf(s, v.role === "operator" ? "operator" : "viewer"), href: (name, query) => ui.pageHref(v.pages ?? FLEET_WAIT_LINKS, name, query), operator: v.role === "operator", drop: (l) => l.page === "fleet" })}${
+              html`${waitingSentence(r)}${waitMoreHtml(r, { ctx: waitContextOf(s, v.role === "operator" ? "operator" : "viewer"), href: (name, query) => ui.pageHref(v.pages ?? FLEET_WAIT_LINKS, name, query), operator: v.role === "operator", drop: (l) => l.page === "fleet" || (canAct(v) && leverLinked(r, l)) })}${
                 r.why === "host-budget" && r.host
                   ? html`<p> ${linkHost(r.host)}: host budget (${r.budgetWhy ?? "dimension not recorded"}). Asks again about every 9 seconds and keeps its place. </p>`
                   : null
               }`,
               ...(canAct(v)
                 ? [
-                    cancellable(r)
-                      ? jobAct(v, "cancel-queued", "Cancel", r)
-                      : "Already started or scheduled",
+                    // Issues #1336 and #1337: Start now and Clear cooldown beside Cancel, where the row's wait takes them.
+                    html`${waitActionsOf(r).map((l) => act(v, l.action, l.label, l.fields))}${
+                      cancellable(r)
+                        ? jobAct(v, "cancel-queued", "Cancel", r)
+                        : waitActionsOf(r).length > 0
+                          ? null
+                          : "Already started or scheduled"
+                    }`,
                   ]
                 : []),
             ]),

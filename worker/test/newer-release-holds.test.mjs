@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { makeInFlight, rowScopeFor } from "../src/scoped-limits.mjs";
 import { deferFieldsOf, withDeferRecords } from "./helpers/defer-redis.mjs";
+import { DEFER_NEWER_KINDS } from "../src/defer-reasons.mjs";
 
 // The newer-release waits through the processor (issue #761): a settings overlay, a pause windows file or a triggers
 // file written by a newer pi-dispatch DEFERS the job (`newer-release`), never refuses it, and nothing is settled,
@@ -59,6 +60,7 @@ function harness({ settings = SETTINGS, pauseWindowsNewer = () => false, trigger
 			return [];
 		},
 		now: () => NOW,
+		release: "5.6.1",
 		recordRun: () => {
 			seen.records++;
 		},
@@ -123,6 +125,9 @@ test("a settings overlay a newer pi-dispatch wrote defers EVERY kind of job at t
 		await assert.rejects(() => processor(job, "the-token", new AbortController().signal), deferred, label);
 		assert.deepEqual(moves, [{ ts: NOW + mod.NEWER_RELEASE_RECHECK_MS, tok: "the-token" }], label);
 		assert.equal(deferFieldsOf(redis, "gh-761")?.why, "newer-release", `${label}: the reason the console shows`);
+		// Issue #1339: what is newer, and the release this host runs, so a page can say which.
+		assert.equal(deferFieldsOf(redis, "gh-761")?.newer, "settings", `${label}: the settings overlay is what is newer`);
+		assert.equal(deferFieldsOf(redis, "gh-761")?.release, "5.6.1", `${label}: this host's release`);
 		assert.deepEqual(runtimes, [], `${label}: no runtime resolved, no sandbox boundary read`);
 		assert.deepEqual(seen.calls, ["getSettings"], `${label}: the head's read and nothing after it: no projects or pause read, nothing minted, cloned, run, posted or settled`);
 		assertNothingSpent(seen, label);
@@ -291,4 +296,38 @@ test("a watch runtime that met a newer read before taking the finding defers the
 		assert.equal(seen.records, 0, "no record: the finding was not taken and the job is not over");
 		assert.deepEqual(seen.logs.filter(([event]) => event === "newer_release_hold").map(([, fields]) => fields.what), [what]);
 	}
+});
+
+// Issue #1339: every store a gate names in its newer_release_hold line, or hands NewerReleaseHold, has its kind, so a
+// newer-release record always says what is newer. A source scan of the two files that defer on it: a literal `what`
+// missing from the table would record no kind, and the console would say less than the log does.
+test("every store a newer-release gate names has its kind in NEWER_KINDS_BY_WHAT (#1339)", { skip }, async () => {
+	const { readFileSync } = await import("node:fs");
+	const said = new Set();
+	for (const file of ["../src/index.mjs", "../src/processor.mjs"]) {
+		const text = readFileSync(new URL(file, import.meta.url), "utf8");
+		for (const m of text.matchAll(/newer_release_hold", \{ jobId: job\.id, what: "([^"]+)"/g)) said.add(m[1]);
+		for (const m of text.matchAll(/new NewerReleaseHold\("([^"]+)"\)/g)) said.add(m[1]);
+		for (const m of text.matchAll(/newerModelState = "([^"]+)"/g)) said.add(m[1]);
+		for (const m of text.matchAll(/return \{ newer: "([^"]+)" \}/g)) said.add(m[1]);
+	}
+	for (const file of ["answerer-runtime", "dispatcher-runtime", "dispatcher-workflow-runtime", "model-pool-check-runtime", "question-group-runtime", "watch-runtime", "merge-review"]) {
+		const text = readFileSync(new URL(`../src/${file}.mjs`, import.meta.url), "utf8");
+		for (const m of text.matchAll(/return \{ newer: "([^"]+)" \}/g)) said.add(m[1]);
+	}
+	assert.ok(said.size >= 8, `the scan finds the stores (${[...said].join(", ")})`);
+	for (const what of said) assert.ok(Object.hasOwn(mod.NEWER_KINDS_BY_WHAT, what), `${what} has a kind`);
+	for (const kind of Object.values(mod.NEWER_KINDS_BY_WHAT)) assert.ok(DEFER_NEWER_KINDS.includes(kind), `${kind} is a record word`);
+	assert.deepEqual(mod.newerOf("the settings file"), { newer: "settings" });
+	assert.deepEqual(mod.newerOf("something else"), {});
+	assert.deepEqual(mod.jobDataVersions({ version: 19 }), { declared: 19, reads: JOB_DATA_VERSION });
+	assert.deepEqual(mod.jobDataVersions({ version: null }), { reads: JOB_DATA_VERSION });
+});
+
+test("a job queued by a newer pi-dispatch records its data version and the one this host reads (#1339)", { skip }, async () => {
+	const { processor, redis } = harness();
+	const { job } = spyJob({ ...LOCAL, dataVersion: 999 });
+	await assert.rejects(() => processor(job, "tok", new AbortController().signal), deferred);
+	const fields = deferFieldsOf(redis, "gh-761");
+	assert.deepEqual([fields.why, fields.newer, fields.declared, fields.reads, fields.release], ["newer-release", "job-data", "999", String(JOB_DATA_VERSION), "5.6.1"]);
 });

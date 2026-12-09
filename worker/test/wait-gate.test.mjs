@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { makeInFlight } from "../src/scoped-limits.mjs";
 import { makeCheckWaitSkew } from "../src/triggers-file.mjs";
 import { WAIT_AFTER_MAX_DEFAULT_MS } from "../src/wait-for.mjs";
-import { WAIT_ANSWERS, WAIT_ANSWER_PREFIX, WAIT_PROFILE_FIELD_RE, answerOf, makeWaitState } from "../src/wait-state.mjs";
+import { START_NOW_TTL_MS, WAIT_ANSWERS, WAIT_ANSWER_PREFIX, WAIT_PROFILE_FIELD_RE, answerOf, makeWaitState, parseStartNow, startNowKey, startNowValue } from "../src/wait-state.mjs";
 import { deferRecordOf, withDeferRecords } from "./helpers/defer-redis.mjs";
 
 // index.mjs imports bullmq; skip below the node floor / without deps, hard-fail in CI (mirrors pause-gate).
@@ -1328,4 +1328,59 @@ test("a hold records the job's own `after` instant, never the lease horizon, on 
 		await state.hold(id, { dedupId: "d", untilMs: NOW, afterMs });
 		assert.equal(await redis.hget(`wait:job:${id}`, "after"), null, String(afterMs));
 	}
+});
+
+// ── Issue #1336: Start now ───────────────────────────────────────────────────────────────────────────────────────────
+
+test("the Start now mark: one writer's spelling, read back by its rules, anything else no mark (#1336)", () => {
+	assert.equal(startNowKey("gh-1"), "wait:start:gh-1");
+	assert.equal(startNowValue({ skip: "check", atMs: NOW, by: "rob" }), `check ${NOW} rob`);
+	assert.deepEqual(parseStartNow(`date ${NOW} ops.team-a`), { skip: "date", atMs: NOW, by: "ops.team-a" });
+	for (const bad of [{ skip: "pause", atMs: NOW, by: "rob" }, { skip: "date", atMs: -1, by: "rob" }, { skip: "date", atMs: NOW, by: "Rob" }, { skip: "date", atMs: NOW, by: "a b" }]) assert.equal(startNowValue(bad), null, JSON.stringify(bad));
+	for (const bad of [null, "", "date", `date ${NOW}`, `skip ${NOW} rob`, `date ${NOW} rob extra`, `date 1.5 rob`]) assert.equal(parseStartNow(bad), null, String(bad));
+	assert.equal(START_NOW_TTL_MS, 24 * 3600 * 1000);
+});
+
+test("a person's Start now skips the wait check: no check runs, the job runs, it clears as satisfied, and the record says who (#1336)", { skip }, async () => {
+	let asked = 0;
+	const { processor, seen, redis, state } = tier2({ redis: withDeferRecords(fakeRedis()), deps: { checkWait: async () => (asked++, NOT_YET) } });
+	const { job } = spyJob(forge([{ profile: "jira" }]));
+	await assert.rejects(() => processor(job, "tok", new AbortController().signal), (e) => e.name === "DelayedError");
+	assert.equal(deferRecordOf(redis, "gh-1").why, "wait-hold", "held on its check first");
+	redis.store.set(startNowKey("gh-1"), startNowValue({ skip: "check", atMs: NOW, by: "rob" }));
+	assert.equal(asked, 1);
+	const result = await processor(job, "tok", new AbortController().signal);
+	assert.equal(result.outcome, "completed");
+	assert.equal(seen.containerCalls, 1);
+	assert.equal(asked, 1, "no check ran");
+	assert.equal(await state.satisfiedBy("acme/web#7:deploy#0"), "gh-1", "cleared as if every profile said go: a sibling held on this target finds it satisfied");
+	assert.equal(await state.heldForMs("gh-1"), null, "its hold is released");
+	assert.deepEqual(seen.records.at(-1).startedNow, { skipped: "check", by: "rob" });
+	assert.ok(seen.logs.some((l) => l.e === "wait_started_now" && l.f.skipped === "check" && l.f.profiles === 1));
+});
+
+test("Start now skips the check and nothing before it: an undeclared profile is still refused, a date mark skips no check (#1336)", { skip }, async () => {
+	const refused = tier2({ deps: { waitProfileDeclared: () => false } });
+	refused.redis.store.set(startNowKey("gh-1"), startNowValue({ skip: "check", atMs: NOW, by: "rob" }));
+	const { job } = spyJob(forge([{ profile: "jira" }]));
+	const result = await refused.processor(job, "tok", new AbortController().signal);
+	assert.equal(result.reason, "wait-profile-unknown");
+	assert.deepEqual(refused.seen.records.at(-1).startedNow, undefined, "nothing was skipped: the refusal came first");
+	assert.equal(refused.seen.containerCalls, 0);
+
+	const dateOnly = tier2({ deps: { checkWait: async () => NOT_YET } });
+	dateOnly.redis.store.set(startNowKey("gh-1"), startNowValue({ skip: "date", atMs: NOW, by: "rob" }));
+	const second = spyJob(forge([{ profile: "jira" }]));
+	await assert.rejects(() => dateOnly.processor(second.job, "tok", new AbortController().signal), (e) => e.name === "DelayedError");
+	assert.equal(dateOnly.seen.containerCalls, 0, "a job with no date holds on its check as before");
+});
+
+test("a Valkey that cannot read the mark leaves the job waiting as it would have: the safe side of a skip (#1336)", { skip }, async () => {
+	const redis = fakeRedis();
+	const get = redis.get;
+	redis.get = async (k) => (k.startsWith("wait:start:") ? Promise.reject(new Error("down")) : get(k));
+	const { processor, seen } = tier2({ redis, deps: { checkWait: async () => NOT_YET } });
+	const { job } = spyJob(forge([{ profile: "jira" }]));
+	await assert.rejects(() => processor(job, "tok", new AbortController().signal), (e) => e.name === "DelayedError");
+	assert.equal(seen.containerCalls, 0);
 });
