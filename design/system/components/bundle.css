@@ -363,6 +363,14 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 .cmd code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; }
 .cmd .btn { font-family: var(--font-sans); }
 
+/* ============ a host command folded below its button (#1293) ============ */
+.fallback { margin-top: var(--space-2); border-radius: var(--radius-md); background: var(--surface-2); }
+.fallback summary { display: flex; align-items: center; gap: 8px; padding: var(--space-2) var(--space-3); cursor: pointer; list-style: none; color: var(--ink-muted); font-size: 13px; font-weight: 600; }
+.fallback summary::-webkit-details-marker { display: none; }
+.fallback[open] summary .ic { transform: rotate(90deg); }
+.fallback__b { display: grid; gap: 8px; padding: 0 var(--space-3) var(--space-3); }
+.fallback .cmd { background: var(--surface); }
+
 /* ============ diff preview and confirm bar ============ */
 .diff { border-radius: var(--radius-md); background: var(--surface-2); font-family: var(--font-mono); font-size: 12.5px; line-height: 20px; overflow-x: auto; }
 .diff__h { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--line); font-family: var(--font-sans); font-size: 12px; font-weight: 650; color: var(--ink-muted); }
