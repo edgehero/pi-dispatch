@@ -112,7 +112,8 @@ Two consequences worth internalising before you design anything:
   card to *Built* in `STATUS` (`design/tools/fix_markers.py`) in the same pull request.
 - **One layout (#1352).** `design/system` holds only the one layout the owner decided on 9 Dec. The old layout's cards
   wait in `design/legacy` only while the built console's tests read them; never build from one. The issue that
-  replaces a page deletes its old cards and ledgers (`design/legacy/README.md` names them) and keeps every feature.
+  replaces a page deletes its old cards and ledgers (`design/legacy/README.md` names them) and keeps every feature:
+  it builds and ticks its section of `design/legacy/CARRYOVER.md`.
 - **Frontend is part of done.** A page is done when it looks like its card in light and dark: same panels, order,
   words, marks and states, from `bundle.css` and the shell's parts only, no inline styles. The pull request shows
   screenshots at 1440 beside the card's and adds the card's ledger. Data, routes or tests alone do not close a page's

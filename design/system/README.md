@@ -58,7 +58,8 @@ A page is done when it looks like its card. A change that only adds data, or dra
 4. **Light and dark** from the same tokens. 1440 first; the phone is not required now.
 5. **Proof in the pull request**: screenshots of the built page at 1440, light and dark, beside the card's, under `launch/evidence/issue-<n>/`.
 6. **A ledger** (`admin/test/fixtures/console-ledger/<Card>.json`) for the new card, its disposition removed from `OUTSIDE_LEDGERS`, and the card's status moved to Built in `design/tools/fix_markers.py`.
-7. **The old page goes**: its route redirects to the new one, and its old cards and ledgers in `design/legacy` are deleted in the same pull request (`design/legacy/README.md` names which).
+7. **No feature lost**: `design/legacy/CARRYOVER.md` lists, per build issue, what the old cards, the built console or an open issue have that the cards draw only in a line or not at all. The build issue builds each item in its card's layout and ticks it.
+8. **The old page goes**: its route redirects to the new one, and its old cards and ledgers in `design/legacy` are deleted in the same pull request (`design/legacy/README.md` names which).
 
 ## Sandbox gateway
 
