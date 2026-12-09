@@ -62,7 +62,7 @@ import { STEER_MAX_MESSAGES, STEER_TOTAL_MAX_BYTES } from "@edgehero/pi-dispatch
 import { changesOffered, plural, SEC, MIN, cell, ageText, timeHtml, msOf, usdText, count, RUN_ID_RE, runLink, targetLink, canAct, actForm, area, table, runCost, costText, capMicrosOf, staleText, outcomeText, bannerCut, parkedAnswerForm, HOSTS_UNREAD, hostsUnread, registryReadInPart, hostPartCase, rowLastSeen, SHELLS_SHOWN, shellsShort } from "./common.mjs";
 import { windowFloor } from "./runs.mjs";
 import { PAGE_PATHS, hrefOf } from "../addresses.mjs";
-import { explainWait, leversHtml, partsHtml as waitPartsHtml, waitLinksOf } from "../wait-words.mjs";
+import { explainWait, leversHtml, partsHtml as waitPartsHtml, waitContextOf, waitLinksOf } from "../wait-words.mjs";
 
 const titled = (title, body) => ui.card({ title, body });
 const facts = (pairs) => ui.facts(pairs.filter(([, value]) => value !== null && value !== undefined));
@@ -224,7 +224,8 @@ function queuedWaitHtml(view) {
   const jobId = typeof view.query?.id === "string" ? view.query.id : null;
   const rows = Array.isArray(view.data?.waiting?.rows) ? view.data.waiting.rows : [];
   const row = jobId === null ? null : rows.find((x) => x?.jobId === jobId) ?? null;
-  const ex = row === null ? null : explainWait(row, { role: view.role === "operator" ? "operator" : "viewer" });
+  // Issue #1340: with the subscriptions' state and the clock, so a sign-in only a person can renew is said as one.
+  const ex = row === null ? null : explainWait(row, waitContextOf({ subscriptionAuth: view.data?.waitingSubscriptions }, view.role === "operator" ? "operator" : "viewer", Number.isFinite(view.now) ? view.now : null));
   if (ex === null) return null;
   const levers = leversHtml(ex.levers, { href: (name, query) => ui.pageHref(WAIT_LINKS, name, query), operator: view.role === "operator" });
   return html`<p>Why it waits: ${waitPartsHtml(ex.why)}${ex.blocker === null ? null : html`. ${waitPartsHtml(ex.blocker)}`}.</p>${levers === null ? null : html`<p>${view.role === "operator" ? "What you can do" : "Where an operator changes it"}: ${levers}</p>`}`;

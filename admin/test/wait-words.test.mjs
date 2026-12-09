@@ -222,3 +222,44 @@ test("a wait the console cannot explain is not said to clear by itself, and the 
 	assert.deepEqual(agent.canDo.map((c) => c.label), ["Resume the dispatcher"]);
 	assert.deepEqual(explainWait(paused, { role: "viewer" }).levers[0].query, { id: "triage-b" }, "a person's link still opens that dispatcher");
 });
+
+test("a retest or a person's trial claimed since restarts the six hours, so a retest under way is never one that failed; one that met the limit again drops its trial", () => {
+	const quota = row({ why: "subscription-quota", bucket: "check", connection: "chatgpt" });
+	const ctx = (q) => ({ now: NOW, connections: [{ id: "chatgpt", state: "connected", quota: { state: "exhausted", until: null, trialAvailable: false, ...q } }] });
+	const H = 3_600_000;
+	assert.equal(waitNeedsPerson(quota, ctx({ exhaustedSince: NOW - 6 * H - 5 * 60_000, trialClaimedAt: NOW - 5 * 60_000 })), null, "the retest claimed five minutes ago is still running");
+	assert.equal(waitNeedsPerson(quota, ctx({ exhaustedSince: NOW - 13 * H, trialClaimedAt: NOW - 7 * H })), "subscription-used", "a retest that ended with no answer six hours ago, and none since");
+	assert.equal(waitNeedsPerson(quota, ctx({ exhaustedSince: NOW - 7 * H, trialClaimedAt: null })), "subscription-used", "a retest that met the limit again dropped its trial");
+	assert.equal(waitNeedsPerson(quota, ctx({ exhaustedSince: NOW - 7 * H, trialClaimedAt: NOW + H })), null, "a claim in the future is no proof");
+	assert.equal(explainWait(quota, ctx({ exhaustedSince: NOW - 7 * H })).short, "on a subscription used up six hours or more");
+});
+
+test("the chat's model times: a model a sign-in only a person can renew holds has no time it frees up", async () => {
+	const { waitingForAgent } = await import("../src/tool-reads.mjs");
+	const models = [{ ref: "anthropic/claude-opus-5-5", blocker: "subscription-auth", freeAt: NOW + 240_000 }, { ref: "openai/gpt-5.5", blocker: "cooldown", freeAt: NOW + 600_000 }];
+	const auth = row({ why: "subscription-auth", bucket: "check", connection: "claude-max", strategy: "random", models });
+	const read = (state) => waitingForAgent({ at: NOW, rows: [auth], truncated: false }, { now: NOW, role: "agent", connections: [{ id: "claude-max", state }] }).jobs[0].models.map((m) => m.freeAt);
+	assert.deepEqual(read("reauth-required"), [null, NOW + 600_000]);
+	assert.deepEqual(read("connected"), [NOW + 240_000, NOW + 600_000], "a sign-in renewing itself keeps its time");
+});
+
+test("a queued job's run page reads the subscriptions' state when its wait names a connection, and says a sign-in to renew as one", async () => {
+	const { loadPageData } = await import("../src/console/pages.mjs");
+	const { runOutcome } = await import("../src/console/panels/run.mjs");
+	const models = [{ ref: "anthropic/claude-opus-5-5", blocker: "subscription-auth", freeAt: NOW + 240_000 }, { ref: "openai/gpt-5.5", blocker: "cooldown", freeAt: NOW + 600_000 }];
+	const waiting = { rows: [row({ jobId: "gh-q2", why: "subscription-auth", bucket: "check", connection: "claude-max", strategy: "random", models })], truncated: false };
+	const status = { state: "ready", partial: false, connections: [{ id: "claude-max", state: "reauth-required" }] };
+	let asked = 0;
+	const fleet = { waiting: async () => waiting, subscriptionAuth: async () => (asked++, status) };
+	const data = await loadPageData("run", { id: "gh-q2" }, { fleet, runById: async () => ({ missing: true }) });
+	assert.deepEqual([asked, data.waitingSubscriptions], [1, status]);
+	const out = String(runOutcome({ role: "operator", now: NOW, query: { id: "gh-q2" }, data }));
+	assert.match(out, /Subscription <span class="code">claude-max<\/span>, which needs signing in again; its pool: /);
+	assert.ok(!out.includes("renewing"), out);
+	// A wait that names no subscription asks nothing more.
+	const other = { rows: [row({ jobId: "gh-q3", why: "host-slot" })], truncated: false };
+	await loadPageData("run", { id: "gh-q3" }, { fleet: { waiting: async () => other, subscriptionAuth: async () => assert.fail("not asked") }, runById: async () => ({ missing: true }) });
+	// A read that fails says the connection by its id, never a state it did not read.
+	const failed = await loadPageData("run", { id: "gh-q2" }, { fleet: { waiting: async () => waiting, subscriptionAuth: async () => { throw new Error("down"); } }, runById: async () => ({ missing: true }) });
+	assert.equal(failed.waitingSubscriptions.state, "unavailable");
+});

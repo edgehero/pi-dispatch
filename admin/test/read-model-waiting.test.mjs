@@ -1327,7 +1327,8 @@ test("issue #1340 (#1297 end to end): from the queue's own lists, the chat's wai
   const chat = waitingForAgent(waiting, waitContextOf({ waiting }, "agent", AT));
   assert.deepEqual(chat.inLine, { total: 8, byBucket: [{ bucket: "check", words: "Time or check", count: 8 }], oldestQueuedAt: AT - longest, longestMs: longest });
   assert.equal(chat.scheduled, 8, "a cron schedule's next run waits for its time and is not in line");
-  assert.ok(chat.jobs.every((j) => j.queuedAt !== null && j.says.startsWith("Held on its wait check")));
+  assert.deepEqual(chat.jobs.map((j) => j.queuedAt), waiting.rows.map((r) => r.queuedAt));
+  assert.ok(chat.jobs.every((j) => Number.isSafeInteger(j.queuedAt) && j.says.startsWith("Held on its wait check")));
   const card = String(overviewWaiting({ role: "operator", now: AT, data: { snapshot: { waiting } } }));
   assert.match(card, /<p class="kpi"><b>8<\/b><span>jobs waiting to start<\/span><\/p>/);
   assert.match(card, /<span>Time or check<\/span><span class="end"><b>8<\/b><\/span>/);

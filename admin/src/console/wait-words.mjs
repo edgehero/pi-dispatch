@@ -353,7 +353,7 @@ export const WAIT_RETEST_MS = 6 * 3_600_000;
 export const WAIT_UNCLEAR_NEEDS_STREAK = 3;
 
 /** The phrase In line counts a person-only wait under. */
-const PERSON_SHORT = Object.freeze({ "subscription-sign-in": "on a sign-in a person must renew", "subscription-used": "on a subscription used up past its retest", "wait-unclear": "on a wait check that keeps failing" });
+const PERSON_SHORT = Object.freeze({ "subscription-sign-in": "on a sign-in a person must renew", "subscription-used": "on a subscription used up six hours or more", "wait-unclear": "on a wait check that keeps failing" });
 
 /**
  * Issue #1298 (the owner's decision of 8 Dec): whether a waiting row is one only a person can clear, and which kind, else
@@ -361,8 +361,8 @@ const PERSON_SHORT = Object.freeze({ "subscription-sign-in": "on a sign-in a per
  *   - `subscription-sign-in`: its subscription's sign-in must be renewed by a person (`reauth-required`) or its renewal is
  *     uncertain (`refresh-uncertain`);
  *   - `subscription-used`: its subscription is used up with no known reset and no trial a person has granted, and has
- *     been so for the automatic retest's six hours or longer (the status's `exhaustedSince`, issue #1340), so the retest
- *     did not clear it;
+ *     been so for the automatic retest's six hours or longer (the status's `exhaustedSince`, issue #1340) with no trial
+ *     claimed in them, so its retest, where it has one, did not clear it;
  *   - `wait-unclear`: its wait check answered unreadably `WAIT_UNCLEAR_NEEDS_STREAK` times in a row.
  * `ctx` is `waitContextOf`'s (the connections and the clock); without them nothing is judged person-only.
  */
@@ -375,9 +375,13 @@ export function waitNeedsPerson(row, ctx = {}) {
 	const q = c.quota ?? null;
 	// Issue #1340: judged by how long the SUBSCRIPTION has been used up (`exhaustedSince`, kept across a retest that met
 	// the limit again), never by the job's age: a job queued for hours meets a subscription refused a minute ago. A worker
-	// that publishes no `exhaustedSince` (an older one) says nothing here, so nothing is claimed.
+	// that publishes no `exhaustedSince` (an older one) says nothing here, so nothing is claimed. And counted from a trial
+	// claimed since (`trialClaimedAt`: a retest, or a person's trial, whose job may still be running, or ended without
+	// an answer and is tried again six hours after its claim), so a retest under way is never called one that failed; a
+	// retest that met the limit again drops its trial, and then the exhaustion's own start counts.
 	const since = Number.isSafeInteger(q?.exhaustedSince) ? q.exhaustedSince : null;
-	const usedPastRetest = Number.isFinite(ctx?.now) && since !== null && since <= ctx.now && ctx.now - since >= WAIT_RETEST_MS;
+	const from = since === null ? null : Math.max(since, Number.isSafeInteger(q?.trialClaimedAt) ? q.trialClaimedAt : since);
+	const usedPastRetest = Number.isFinite(ctx?.now) && from !== null && from <= ctx.now && ctx.now - from >= WAIT_RETEST_MS;
 	return row.why === "subscription-quota" && q?.state === "exhausted" && !Number.isSafeInteger(q.until) && q.trialAvailable !== true && usedPastRetest ? "subscription-used" : null;
 }
 

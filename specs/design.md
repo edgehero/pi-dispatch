@@ -20730,20 +20730,27 @@ file is the last problem, after every one the card orders. No golden draws it: t
   subscription held on every such wait, and the model's words ("sign-in renewing until ...") read a sign-in only a
   person can renew as one renewing itself; a pool's or a list's other models follow, the one its sign-in holds said to
   need renewing, with no time; (2) a block only a person lifts (`needsPerson`) has no `freeAt`, since a look-again time
-  is not when it lifts; (3) "used up past its retest" is judged by how long the SUBSCRIPTION has been used up (the
-  status's `exhaustedSince`, `INT-SUBSCRIPTION-QUOTA-KEY`), never by the job's age, which counted a job queued for
-  hours against a subscription refused a minute ago, and missed a retest that had already failed on a newer job; over a
-  worker that publishes no `exhaustedSince` nothing is claimed; (4) Needs you's subscriptions read is whole for a
-  waiting job only where its connection's owner row was read (a `partial` status, a host's status missing, held All
-  clear back only when it failed outright); (5) a wait the console cannot explain (a reason it does not know, none
+  is not when it lifts; (3) a used-up subscription is a person's to clear by how long the SUBSCRIPTION has been used up
+  (the status's `exhaustedSince`, `INT-SUBSCRIPTION-QUOTA-KEY`) or since a trial was claimed (`trialClaimedAt`: a retest
+  whose job may still run, or one that ended with no answer and is tried again six hours on), whichever is later, never
+  by the job's age, which counted a job queued for hours against a subscription refused a minute ago and missed a retest
+  that had already failed on a newer job; over a worker that publishes no `exhaustedSince` nothing is claimed; the words
+  are "used up six hours or more", true where no automatic retest applies (a usage read's exhaustion); (4) Needs you's
+  subscriptions read is whole for a waiting job only where its connection's owner row was read (a `partial` status, a
+  host's status missing, held All clear back only when it failed outright), and a wait that names no connection (one
+  for the subscription's host, or an older worker's) does not count, since no read could judge it; a queued job's run
+  page reads the subscriptions' state when its wait names a connection (`fleet.subscriptionAuth`), so it says what
+  Waitlists says; (5) a wait the console cannot explain (a reason it does not know, none
   recorded, a pause flag not read) has `selfClears` null, not true; (6) a dispatcher's id is an operator's name, as a
   trigger's is: a viewer and an agent read "Its dispatcher", a person's link still opens that dispatcher, an agent's
   the list; (7) a connection's owner row is read before another host's view of it. The agent read gains each job's
   `queuedAt` and In line's `oldestQueuedAt` and `longestMs` (measured at the read's own instant), so the chat can say
-  the longest wait the card says. **Code evidence**: admin/src/console/wait-words.mjs -> blockerOf, modelsParts,
-  explainWait, waitNeedsPerson, connectionOf, BUCKET_REASONS, waitForAgent; admin/src/console/panels/overview.mjs ->
-  subscriptionsReadFor; admin/src/tool-reads.mjs -> waitingForAgent; worker/src/subscription-quota.mjs -> withSince,
-  sinceKept, exhaustedSinceOf.
+  the longest wait the card says, and a model a sign-in only a person can renew holds has no `freeAt` there either.
+  **Code evidence**: admin/src/console/wait-words.mjs -> blockerOf, modelsParts, explainWait, waitNeedsPerson,
+  connectionOf, BUCKET_REASONS, waitForAgent; admin/src/console/panels/overview.mjs -> subscriptionsReadFor;
+  admin/src/console/panels/run.mjs -> queuedWaitHtml; admin/src/console/pages.mjs (`waitingSubscriptions`);
+  admin/src/read-model.mjs -> createFleetReader (`subscriptionAuth`); admin/src/tool-reads.mjs -> waitingForAgent;
+  worker/src/subscription-quota.mjs -> withSince, sinceKept, exhaustedSinceOf.
 
 - **One set of words for a wait, on every page (AMENDED 2026-12-08, #1298).** `explainWait`
   (`admin/src/console/wait-words.mjs`) turns a waiting row and what the page already read (the scoped limits, the parsed

@@ -1600,6 +1600,16 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
         } catch {
           data.waiting = null;
         }
+        // Issue #1340: a wait on a subscription is said by its connection's state (a sign-in only a person can renew, a
+        // subscription used up for six hours), so its page reads the subscriptions' state too, and only then.
+        const row = Array.isArray(data.waiting?.rows) ? data.waiting.rows.find((r) => r?.jobId === q.id) : null;
+        if (typeof row?.connection === "string" && typeof row.why === "string" && row.why.startsWith("subscription-") && typeof deps.fleet?.subscriptionAuth === "function") {
+          try {
+            data.waitingSubscriptions = await asked(() => deps.fleet.subscriptionAuth());
+          } catch {
+            data.waitingSubscriptions = { state: "unavailable", partial: true, connections: [] };
+          }
+        }
       }
     }
   };
@@ -2083,7 +2093,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // places from it read two keys it was never handed as two reads that failed: an agent's unknown run id answered
   // 503 where an operator's answers 404.
   if (name === "run") data.runPlaces = runPlaces(runPlacesOf(data));
-  return who?.role === "agent" ? { ...agentReadProjection(data), ...(name === "run" ? { runPlaces: data.runPlaces } : {}), ...(name === "host" && typeof data.hostName === "string" ? { hostName: data.hostName } : {}), ...(name === "setup" ? { setup: setupFacts(data.setup, { role: "agent" }) } : {}), ...(name === "models" ? { models: modelsForAgent(data.models) } : {}), ...(name === "connections" ? { connections: null, subscriptionAuth: subscriptionAuthForAgent(data.connections?.subscriptionAuth) } : {}), ...(name === "secrets" ? { secrets: agentSecretsOf(data.secrets) } : {}) } : data;
+  return who?.role === "agent" ? { ...agentReadProjection(data), ...(name === "run" ? { runPlaces: data.runPlaces, waitingSubscriptions: undefined } : {}), ...(name === "host" && typeof data.hostName === "string" ? { hostName: data.hostName } : {}), ...(name === "setup" ? { setup: setupFacts(data.setup, { role: "agent" }) } : {}), ...(name === "models" ? { models: modelsForAgent(data.models) } : {}), ...(name === "connections" ? { connections: null, subscriptionAuth: subscriptionAuthForAgent(data.connections?.subscriptionAuth) } : {}), ...(name === "secrets" ? { secrets: agentSecretsOf(data.secrets) } : {}) } : data;
 }
 
 /**
