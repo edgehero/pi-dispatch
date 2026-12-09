@@ -209,9 +209,10 @@ And by reference: what it **depends on** (the flow's order), what it **blocks** 
 
 The forge's links are each forge's own: GitHub's blocked-by and blocking links and sub-issues, Forgejo's dependencies,
 Azure DevOps' dependency and parent links, and GitLab's blocking links, which GitLab's Free tier does not make (there an
-item carries none, and a `relates to` link is no dependency). A Forgejo repository with dependencies switched off reads
-what each item blocks and nothing it depends on. A GitLab task, an issue's child item, is an item of its own, without
-its parent.
+item carries none, and a `relates to` link is no dependency), and its tasks. A Forgejo repository with dependencies
+switched off reads what each item blocks and nothing it depends on. A GitLab task, an issue's child item, is an item of
+its own that names its parent issue, and the issue lists its tasks, read with the same token through GitLab's work
+items API. A parent the host's GitLab account cannot see is not named.
 
 ### The Timeline
 

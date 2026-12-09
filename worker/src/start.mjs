@@ -97,7 +97,7 @@ import { makeCollectPlan } from "./outbox-plan.mjs";
 import { makePortfolioSnapshot } from "./portfolio-snapshot.mjs";
 import { ROADMAP_READ_MS, memberRepo, readersOverOneRequest, readRoadmapItem, readRoadmapItems } from "./roadmap-items.mjs";
 import { githubRoadmapDoneReader, githubRoadmapItemReader, githubRoadmapMaker, githubRoadmapReader } from "./roadmap-items-github.mjs";
-import { gitlabRoadmapDoneReader, gitlabRoadmapItemReader, gitlabRoadmapMaker, gitlabRoadmapReader } from "./roadmap-items-gitlab.mjs";
+import { gitlabRoadmapDoneReader, gitlabRoadmapItemReader, gitlabRoadmapMaker, gitlabRoadmapReader, makeGitLabRoadmapRequest } from "./roadmap-items-gitlab.mjs";
 import { forgejoRoadmapDoneReader, forgejoRoadmapItemReader, forgejoRoadmapMaker, forgejoRoadmapReader } from "./roadmap-items-forgejo.mjs";
 import { azureRoadmapDoneReader, azureRoadmapItemReader, azureRoadmapReader } from "./roadmap-items-azure.mjs";
 import { ROADMAP_MAKE_GITHUB_PERMISSIONS, makeRoadmapAskTaker, makeRoadmapAsks } from "./roadmap-asks.mjs";
@@ -2707,7 +2707,8 @@ export async function startWorker(
 		}
 		const token = await auth.mintToken({ kind, repo });
 		if (kind === "forgejo") return makeForgejoRequest({ apiUrl: config.forgejo.apiUrl, token, timeoutMs: ROADMAP_READ_MS });
-		if (kind === "gitlab") return makeGitLabRequest({ apiUrl: config.gitlab.apiUrl, token, timeoutMs: ROADMAP_READ_MS });
+		// GitLab's with its GraphQL beside it, for an issue's parent and children (issue #1301).
+		if (kind === "gitlab") return makeGitLabRoadmapRequest({ apiUrl: config.gitlab.apiUrl, token, timeoutMs: ROADMAP_READ_MS });
 		return makeAzureRequest({ orgUrl: config.azure.orgUrl, token, timeoutMs: ROADMAP_READ_MS });
 	};
 	const ROADMAP_READERS = { github: githubRoadmapReader, forgejo: forgejoRoadmapReader, gitlab: gitlabRoadmapReader, azure: azureRoadmapReader };
