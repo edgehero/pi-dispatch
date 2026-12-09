@@ -874,6 +874,10 @@ test("the budget's two deferrals record their reasons: the budget's verdict, and
 	await assert.rejects(() => nf.processor(shared.job, "tok", signal()), (e) => e.name === "DelayedError");
 	const n = deferRecordOf(big, "big-shared");
 	assert.deepEqual([n.why, n.bucket, n.until, n.host, n.project], ["size-never-fits", "slot", NOW + NEVER_FITS_RECHECK_MS, "mini1", "shop"]);
+	// Issue #1338: the job's size and what it does not fit, the host's budget in that dimension.
+	const budgetMem = small.current().memMiB;
+	assert.deepEqual([n.memMiB, n.cpuCenti, n.fit, n.fitBy, n.fitLimit], [40960, 200, "memory", "host", budgetMem]);
+	assert.ok(budgetMem < 40960, "the budget is the limit the size passes");
 	// The refusal on the host's own queue is no deferral, and records no reason.
 	await nf.processor(localJob("big-own", "/srv/shop", HOST_QUEUE).job, "tok", signal());
 	assert.equal(deferRecordOf(big, "big-own"), null);

@@ -28,7 +28,7 @@ import { closeInbox, markState, readInbox, registerLive } from "@edgehero/pi-dis
 import { requestSandboxEnd } from "@edgehero/pi-dispatch/sandbox-sessions";
 import { ENVELOPE_EXPECTED_LINES, PACKAGE_MOVED_SENTENCE, PACKAGE_NOT_TAKEN_SENTENCE, UPDATES_UNREAD_SENTENCE } from "../src/console/actions.mjs";
 import { switchPartialWords, actionNamed, agentFailure, AGENT_QUEUES_SHORT, AGENT_QUEUES_SHORT_LASTING, agentShortWord, AGENT_REFUSED, AGENT_UNCONFIRMED, PAUSE_SNAPSHOT_TIMEOUT_MS, START_USED } from "../src/console/actions.mjs";
-import { ACTIONS, SUPERSEDED_UNREAD_SENTENCE, supersededLeftOut, CONFIG_FIX_ACTIONS, atIndex, AUDIT_FAILED, BULK_MAX, CANCEL_TIMEOUT_SENTENCE, capturingAudit, confirmAction, DIFF_LINES_MAX, diffHtmlOf, dryRunFs, lineDiff, PREVIEW_AGAIN, previewAction, previewPaid, reserveText, queueErroredRefusal, queueUnreadRefusal, RESUME_WAITING_UNKNOWN, resumeManyUndo, SNAPSHOT_TIMEOUT_MS, SNAPSHOT_TIMEOUT_SENTENCE, SNAPSHOT_UNREAD_SENTENCE, SWITCH_ERRORED_LINE, SWITCH_QUEUES_NAMED, SWITCH_SILENT_LINE, SWITCH_SHORT_LINES, SWITCH_UNREAD_LINES, switchReadLine, textHtml, TRIGGER_FORM, UNDO_SENTENCES, VALKEY_UNREACHABLE, waitingLine } from "../src/console/actions.mjs";
+import { ACTIONS, SUPERSEDED_UNREAD_SENTENCE, supersededLeftOut, CONFIG_FIX_ACTIONS, atIndex, AUDIT_FAILED, BULK_MAX, CANCEL_TIMEOUT_SENTENCE, capturingAudit, confirmAction, DIFF_LINES_MAX, diffHtmlOf, dryRunFs, lineDiff, PREVIEW_AGAIN, previewAction, previewPaid, reserveText, queueErroredRefusal, queueUnreadRefusal, RESUME_WAITING_UNKNOWN, resumeManyUndo, SNAPSHOT_TIMEOUT_MS, SNAPSHOT_TIMEOUT_SENTENCE, SNAPSHOT_UNREAD_SENTENCE, SWITCH_ERRORED_LINE, SWITCH_QUEUES_NAMED, SWITCH_SILENT_LINE, SWITCH_SHORT_LINES, SWITCH_UNREAD_LINES, switchReadLine, textHtml, TRIGGER_FORM, UNDO_SENTENCES, VALKEY_UNREACHABLE, waitingLine, START_NOW_STILL_LINE, START_NOW_OLDER_LINE, COOLDOWN_CLEAR_LINE } from "../src/console/actions.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { makeConfirmTickets } from "../src/console/confirm.mjs";
 import { CONFIRM_SLOT_ID, doneBannerHtml, PARTIAL_NOTE } from "../src/console/confirm-view.mjs";
@@ -361,6 +361,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "cancel-held": "cancel-held",
     "cancel-all-held": "held-cancel-all",
     "cancel-queued": "cancel-queued",
+    "start-now": "start-now",
+    "cooldown-clear": "cooldown-clear",
     "retry-failed": "failed-retry",
     "remove-failed": "failed-remove",
     "retry-all-failed": "failed-retry-all",
@@ -410,7 +412,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "board-freeze": "board-freeze", "board-unfreeze": "board-unfreeze", "board-clear": "board-clear", "board-revert": "board-revert", "board-adopt": "board-adopt",
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "model-pool-check", "package-canary", "parked-answer", "question-answer", "queue-resume", "rerun", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "steer", "trigger-fire", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "model-pool-check", "package-canary", "parked-answer", "question-answer", "queue-resume", "rerun", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "steer", "trigger-fire", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -426,7 +428,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "starter-apply": [...STARTER_APPLY_FIELDS], "starter-undo": [...STARTER_UNDO_FIELDS],
     "trigger-environment-edit": ["index", "pageDigest", "flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "models", "fallbackModels", "modelSelection", "mcp", "packages", "excludeTools", "excludeExtensions", "excludeExtensionTools", "keyOrder"],
     "sandbox-prepare": ["repo", "index", "ref", "host", "pin"], "sandbox-pin": ["host", "id"], "sandbox-end": ["host", "id", "nonce", "containerId"], "device-remove": ["id"], "sessions-end-all": [], "sandbox-host-set": ["host", "target", "deployment", "nodePath", "cliPath", "shell"],
-    "cancel-active": ["jobId"], "cancel-held": ["jobId"], "cancel-all-held": [], "cancel-queued": ["jobId", "queue"],
+    "cancel-active": ["jobId"], "cancel-held": ["jobId"], "cancel-all-held": [], "cancel-queued": ["jobId", "queue"], "start-now": ["jobId", "queue"], "cooldown-clear": ["model"],
     "retry-failed": ["jobId", "queue"], "remove-failed": ["jobId", "queue"], "retry-all-failed": ["queue", "repo"], "remove-all-failed": ["queue", "repo"],
     "run-fork": ["jobId", "entry", "position", "point", "provider", "model", "thinking", "message"],
     "trigger-fire": ["index", "after"],
@@ -455,7 +457,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "board-freeze": ["rule", "expectedVersion"], "board-unfreeze": ["rule", "expectedVersion"], "board-clear": ["rule", "expectedVersion"], "board-revert": ["rule", "expectedVersion", "version"], "board-adopt": ["rule", "expectedVersion", "proposalId"],
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
-  assert.equal(ACTIONS.length, 107 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 109 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -489,6 +491,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     cancelled: "A cancelled run stays cancelled; re-run it from its run page (a re-run is paid).",
     held: "The job leaves its queue; a redelivery of the same event queues it again.",
     cancelledQueued: "The job leaves its queue before it starts; a redelivery of the same event, or its trigger's next fire, queues it again.",
+    startedNow: "A start cannot be taken back; cancel the job from its run page before a worker takes it, or stop its run once it has started.",
+    cooldownCleared: "The cooldown is not set back; the model's next failure sets a new one as usual.",
     removed: "The queue's copy is gone; the run records its attempts wrote stay.",
     answer: "The answer is queued, and the worker posts it once the job passes its checks.",
     residentAnswer: "The resident's own worker writes the answer into its /inbox, while it runs or at its next start; no run starts, so there is nothing to cancel.",
@@ -600,6 +604,9 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["retry-failed", { payload: { jobId: "gh-5d10" }, reserve: { unknown: true } }, twice(U.retried), null, "Retry (reserve unknown)", "Retried failed job gh-5d10"],
     ["retry-failed", { payload: { jobId: "gh-5d10" }, reserve: uncapped }, twice(U.retried), null, "Retry, 1 job slot", "Retried failed job gh-5d10"],
     ["cancel-queued", { payload: { jobId: "gh-q1", queue: "pi-jobs" } }, twice(U.cancelledQueued), null, "Cancel the queued job", "Cancelled queued job gh-q1"],
+    ["start-now", { payload: { jobId: "gh-s1", queue: "pi-jobs" }, reserve: r(1_500_000) }, twice(U.startedNow), null, "Start now for up to $1.50", "Asked held job gh-s1 to start now"],
+    ["start-now", { payload: { jobId: "gh-s1", queue: "pi-jobs" }, reserve: { unknown: true } }, twice(U.startedNow), null, "Start now (reserve unknown)", "Asked held job gh-s1 to start now"],
+    ["cooldown-clear", { payload: { model: "openai/gpt-a" } }, twice(U.cooldownCleared), null, "Clear the cooldown", "Cleared the cooldown of openai/gpt-a"],
     ["remove-failed", { payload: { jobId: "gh-5d10" } }, twice(U.removed), null, "Remove the job", "Removed failed job gh-5d10"],
     ["retry-all-failed", bulk([r(1_500_000), r(1_500_000)], { queue: "pi-jobs" }), twice(U.retried), null, "Retry 2 for up to $3.00", "Retried 2 failed jobs in pi-jobs", { done: 2, count: 2 }],
     ["retry-all-failed", bulk([r(1_500_000), { unknown: true }], { repo: "acme/web" }), twice(U.retried), null, "Retry 2, at least $1.50", "Retried failed jobs for acme/web: 1 of 2 done", { done: 1, count: 2 }],
@@ -2381,6 +2388,110 @@ test("cancel-queued: the preview says why the job waits, red with no undo; the c
   // A held job's removal says so.
   removed = { ok: true, jobId: "gh-q1", queue: "pi-jobs@build3", held: true };
   assert.equal((await c.both("cancel-queued", { jobId: "gh-q1" })).confirm.json().held, true);
+});
+
+// ── Issues #1336 and #1337: Start now and Clear cooldown ─────────────────────────────────────────────────────────────
+
+/** `planStartNow`'s plan for job `jobId`, held on `why`. */
+const startPlan = (jobId, why = "wait-hold", over = {}) => ({ plan: { jobId, queue: "pi-jobs@build3", why, skip: why === "deferred-start" ? "date" : "check", recordedAt: T0 - 1000, untilAt: UNTIL, target: "acme/web#4", profiles: why === "deferred-start" ? [] : ["deploy-green"], afterAhead: false, waiting: waitingRow(jobId, { why, bucket: "check", trigger: 0 }), ...over } });
+
+test("start-now: the preview says what is skipped and what still applies, paid; the confirm holds the job to the preview, names who, and writes one start-now row", async () => {
+  const { paths } = deployment();
+  const plans = [];
+  const starts = [];
+  let plan = startPlan("gh-s1");
+  let started = { ok: true, jobId: "gh-s1", queue: "pi-jobs@build3", skip: "check" };
+  const rm = { ...RM, planStartNow: async (args) => (plans.push(args), plan), startNowJob: async (args) => (starts.push(args), started) };
+  const c = await start({ paths, a: { rm, readJobsData: async () => new Map() } });
+  const p = await c.act("start-now", { jobId: "gh-s1" });
+  assert.equal(p.status, 200, p.text);
+  const pj = p.json();
+  assert.deepEqual([plans[0].url, plans[0].jobId, plans[0].queue], [paths.valkeyUrl, "gh-s1", null]);
+  assert.deepEqual([pj.kind, pj.paid, pj.danger, pj.confirmLabel, pj.undo], ["start-now", true, false, "Start now (reserve unknown)", UNDO_SENTENCES.startedNow]);
+  assert.deepEqual(pj.summary, [
+    "Start held job gh-s1 (acme/web#4) now",
+    "Held on its wait check; asks again at 2026-10-15 12:12 UTC",
+    "Skips its wait check (deploy-green), as if it had answered go; another delivery for the same item then finds it already cleared.",
+    START_NOW_STILL_LINE,
+    START_NOW_OLDER_LINE,
+  ]);
+  // A dated job: its date is what is skipped, and its trigger's own check still applies after it.
+  plan = startPlan("gh-s2", "deferred-start", { profiles: ["deploy-green"], afterAhead: true });
+  const dated = (await c.act("start-now", { jobId: "gh-s2", queue: "pi-jobs@build3" })).json();
+  assert.equal(plans.at(-1).queue, "pi-jobs@build3");
+  assert.deepEqual(dated.summary.slice(1, 4), [
+    "Dated: starts after 2026-10-15 12:12 UTC",
+    "Skips its date. Its item is read once more, as at its date: a date label taken off or an item that is gone still ends the request.",
+    "Its trigger's own wait still applies after the date: its trigger's own time and its wait check (deploy-green).",
+  ]);
+  // The confirm: the funnel gets the preview's expect and the person's name; the row says who and what.
+  plan = startPlan("gh-s1");
+  const ok = await c.both("start-now", { jobId: "gh-s1" });
+  assert.equal(ok.confirm.status, 200, ok.confirm.text);
+  assert.deepEqual([starts.at(-1).jobId, starts.at(-1).by, starts.at(-1).expect], ["gh-s1", "alice", { queue: "pi-jobs@build3", why: "wait-hold", recordedAt: T0 - 1000 }]);
+  const done = ok.confirm.json();
+  assert.deepEqual([done.ok, done.jobId, done.queue, done.skip], [true, "gh-s1", "pi-jobs@build3", "check"]);
+  assert.deepEqual([done.change.summary, done.change.inverse, done.change.kind], ["Asked held job gh-s1 to start now", null, "start-now"]);
+  const row = lastWrite(c);
+  assert.deepEqual([row.kind, row.target, row.outcome], ["start-now", "gh-s1", "ok"]);
+  assert.ok(JSON.stringify(row).includes("alice"), "the audit row names who started it");
+  // The job moved since the preview: the funnel's sentence, 409, and a failed row.
+  started = { invalid: "it changed since the preview: its wait is not the one the preview read; preview again; nothing was changed (job gh-s1)" };
+  const moved = await c.both("start-now", { jobId: "gh-s1" });
+  assert.equal(moved.confirm.status, 409);
+  assert.equal(moved.confirm.json().error, started.invalid);
+  const rows = c.audit.rows.filter((r) => r.kind === "start-now" && r.action === "write");
+  assert.deepEqual([rows[0].outcome, rows.at(-1).outcome, rows.at(-1).reason], ["ok", "failed", started.invalid]);
+  // A person's alone: a viewer and an agent are refused, and so is a read-only console.
+  assert.equal((await c.act("start-now", { jobId: "gh-s1" }, await c.cookieFor(VIEW_TOKEN))).status, 403);
+  assert.equal((await c.act("start-now", { jobId: "gh-s1" }, await c.cookieFor(AGENT_TOKEN))).status, 403, "an agent names the page; it does not start a job");
+  const ro = await start({ paths, a: { rm }, readOnly: true });
+  assert.equal((await ro.act("start-now", { jobId: "gh-s1" })).status, 403);
+  // The planner's refusals are kept, a Valkey that did not answer said in fixed words.
+  plan = { refusal: "it is active now, not held on the delayed set, so there is nothing to start now; nothing was changed (job gh-s1)", status: 409 };
+  assert.deepEqual([(await c.act("start-now", { jobId: "gh-s1" })).status, (await c.act("start-now", { jobId: "gh-s1" })).json().error], [409, plan.refusal]);
+  plan = { unreachable: "connect ECONNREFUSED 10.9.8.7:6379" };
+  const down = await c.act("start-now", { jobId: "gh-s1" });
+  assert.deepEqual([down.status, down.json().error], [503, "the held job could not be read (is Valkey reachable?); nothing was changed"]);
+  assert.ok(!down.text.includes("10.9.8.7"));
+});
+
+test("cooldown-clear: the preview names the model, when its cooldown would end and how many jobs wait on it; the confirm clears it once, a person's alone", async () => {
+  const { paths } = deployment();
+  const cleared = [];
+  let plan = { plan: { model: "openai/gpt-a", kind: "rate-limited", until: UNTIL } };
+  let result = { ok: true, model: "openai/gpt-a", woken: 2 };
+  const rm = { ...RM, planCooldownClear: async () => plan, clearModelCooldown: async (args) => (cleared.push(args), result) };
+  const cooling = (jobId, ref = "openai/gpt-a") => waitingRow(jobId, { why: "model-cooldown", bucket: "check", models: [{ ref, blocker: "cooldown", freeAt: UNTIL }] });
+  let waiting = { rows: [cooling("gh-c1"), cooling("gh-c2"), cooling("gh-c3", "anthropic/claude-b"), waitingRow("gh-x")] };
+  const fleet = { snapshot: async (opts) => (opts?.waiting ? { waiting } : {}) };
+  const c = await start({ paths, a: { rm, fleet } });
+  const p = await c.act("cooldown-clear", { model: "openai/gpt-a" });
+  assert.equal(p.status, 200, p.text);
+  const pj = p.json();
+  assert.deepEqual([pj.kind, pj.paid, pj.danger, pj.confirmLabel, pj.undo], ["cooldown-clear", false, false, "Clear the cooldown", UNDO_SENTENCES.cooldownCleared]);
+  assert.deepEqual(pj.summary, ["Clear the cooldown of openai/gpt-a", "Its cooldown would end at 2026-10-15 12:12 UTC.", "2 jobs wait on it.", COOLDOWN_CLEAR_LINE]);
+  assert.ok(pj.html.includes('Its cooldown would end at <time datetime="2026-10-15T12:12:00.000Z">'), pj.html);
+  waiting = { rows: [cooling("gh-c1")], truncated: true };
+  assert.equal((await c.act("cooldown-clear", { model: "openai/gpt-a" })).json().summary[2], "At least 1 job waits on it (the waiting read was cut).");
+  waiting = { unreachable: true };
+  assert.equal((await c.act("cooldown-clear", { model: "openai/gpt-a" })).json().summary[2], "How many jobs wait on it could not be read.");
+  const ok = await c.both("cooldown-clear", { model: "openai/gpt-a" });
+  assert.equal(ok.confirm.status, 200, ok.confirm.text);
+  assert.deepEqual([cleared.at(-1).model, cleared.at(-1).expect], ["openai/gpt-a", { until: UNTIL }]);
+  assert.deepEqual([ok.confirm.json().model, ok.confirm.json().woken, ok.confirm.json().change.summary], ["openai/gpt-a", 2, "Cleared the cooldown of openai/gpt-a"]);
+  const row = lastWrite(c);
+  assert.deepEqual([row.kind, row.target, row.outcome], ["cooldown-clear", "openai/gpt-a", "ok"]);
+  // A newer failure set a new cooldown since the preview: refused, a failed row.
+  result = { invalid: "openai/gpt-a failed again since the preview and has a new cooldown; preview again; nothing was changed" };
+  const again = await c.both("cooldown-clear", { model: "openai/gpt-a" });
+  assert.deepEqual([again.confirm.status, again.confirm.json().error], [409, result.invalid]);
+  plan = { refusal: "openai/gpt-a is not cooling down; nothing to clear", status: 409 };
+  assert.equal((await c.act("cooldown-clear", { model: "openai/gpt-a" })).status, 409);
+  assert.equal((await c.act("cooldown-clear", { model: "openai/gpt-a" }, await c.cookieFor(AGENT_TOKEN))).status, 403, "a person's alone");
+  assert.equal((await c.act("cooldown-clear", { model: "openai/gpt-a" }, await c.cookieFor(VIEW_TOKEN))).status, 403);
+  const ro = await start({ paths, a: { rm, fleet }, readOnly: true });
+  assert.equal((await ro.act("cooldown-clear", { model: "openai/gpt-a" })).status, 403);
 });
 
 test("cancel-queued refusals: the planner's sentence as it is, a Valkey that did not answer in fixed words, and a job that started since the preview refused at the confirm with a failed row", async () => {

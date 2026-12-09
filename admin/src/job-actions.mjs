@@ -52,7 +52,11 @@ import { parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
 import { removeQueuedJob } from "@edgehero/pi-dispatch/cancel-state";
 import { identityForModelSelection, keepModelSelection } from "@edgehero/pi-dispatch/model-selection-state";
 import { keepModelAttempt, modelAttemptIdOf } from "@edgehero/pi-dispatch/model-attempts";
-import { jobKey } from "@edgehero/pi-dispatch/wait-state";
+import { jobKey, START_NOW_TTL_MS, startNowKey, startNowValue } from "@edgehero/pi-dispatch/wait-state";
+import { afterMs, waitProfileNames } from "@edgehero/pi-dispatch/wait-for";
+import { DEFER_MODEL_REF_RE } from "@edgehero/pi-dispatch/defer-reasons";
+import { modelCooldownKey } from "@edgehero/pi-dispatch/model-cooldowns";
+import { releaseCooldownJobs } from "@edgehero/pi-dispatch/pause-release";
 import { MANUAL_JOB_PREFIX, QUEUE_KEY, SCHEDULER_ID_RE, SCHEDULER_JOB_PREFIX, cronRunOf, isSchedulerNext, queueKeyOf } from "@edgehero/pi-dispatch/bullmq-internals";
 import { scrubControls } from "./panel.mjs";
 import { activeJobOfRun, makeLocalRunIndex, PENDING_SCAN_BUDGET, QUEUE_CLOSE_TIMEOUT_MS, readFleetQueues, readPendingAnswer, readRunById, readWaitingRow, RUN_RECORD_UNREAD, targetKeyOf, WAITING_STATES } from "./read-model.mjs";
@@ -1509,6 +1513,267 @@ export async function cancelQueuedJob({ url, jobId, expect, redisFn = makeRedisC
   } finally {
     release();
     check.then(release, release);
+  }
+}
+
+// ── Start now (issue #1336) ─────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The reasons Start now lifts, with what it skips: a dated request's date, or its wait check. The console's own table
+ * (`START_NOW_WHYS`, wait-words.mjs) is held equal to this one by a test; this is the planner's, so a page cannot offer
+ * what the planner refuses or the other way round.
+ */
+export const START_NOW_SKIP_OF = Object.freeze({ "deferred-start": "date", "wait-hold": "check", "wait-throttled": "check", "wait-unclear": "check" });
+
+/** The words a Start now preview or confirm refuses with, the job named last (`jobLast`), each saying nothing changed. */
+export function startNowRefusal(kind, { jobId, state, why } = {}) {
+  const words = {
+    notHeld: `it is ${state ?? "in an unknown state"} now, not held on the delayed set, so there is nothing to start now; nothing was changed`,
+    unread: "its wait could not be read, so what Start now would skip is not known; nothing was changed",
+    due: "it is past its due and waits only for a free worker, so Start now has nothing to skip; nothing was changed",
+    reason: `it waits for something Start now does not lift (${why ?? "no reason recorded"}): only a dated request's date or a wait check can be skipped; nothing was changed`,
+    changed: "it changed since the preview: its wait is not the one the preview read; preview again; nothing was changed",
+    moved: "it moved since the preview: a worker took it or it is no longer held; nothing was changed",
+  }[kind];
+  return jobLast(words, jobId);
+}
+
+/**
+ * Plan a Start now (issue #1336): free and writes nothing. One fleet discovery and one `getJob` per queue asked (the
+ * preview's `queue` first), the job's state, and its waiting row (`readWaitingRow`, the worker's record for its present
+ * wait). A job that is not delayed, past its due, or held for a reason Start now does not lift is refused. The job's
+ * `.data` is read inside this function for its wait profiles' names, its trigger's own `after` and its target alone,
+ * and never leaves it but as those.
+ *
+ * Returns `{ plan: { jobId, queue, why, skip, recordedAt, untilAt, target, profiles, afterAhead, waiting } }`, `{ refusal,
+ * status }` or `{ unreachable }` past `timeoutMs`.
+ */
+export async function planStartNow({ url, jobId, queue = null, projects = null, triggers = null, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, timeoutMs = 2500, now = Date.now } = {}) {
+  if (typeof jobId !== "string" || !JOB_ID_RE.test(jobId)) return { refusal: "a job id is letters, digits and . _ : -, at most 200 characters", status: 400 };
+  if (queue !== null && (typeof queue !== "string" || queue === "")) return { refusal: "queue must be a queue name", status: 400 };
+  let fleet = null;
+  let redis = null;
+  const release = releaseOf(() => fleet, () => redis);
+  const work = (async () => {
+    fleet = await openFleet({ url, redisFn, queueFn, parseConnectionFn, timeoutMs, readOnly: true });
+    const found = await fleet.find(jobId, queue);
+    if (!found) return { refusal: `${notInFleet(jobId, fleet)}; nothing was changed`, status: 404 };
+    redis = boundedClient(redisFn, url);
+    const state = await found.job.getState().catch(() => "unknown");
+    if (state !== "delayed") return { refusal: startNowRefusal("notHeld", { jobId, state }), status: 409 };
+    const read = await readWaitingRow(redis, { q: fleet.queueOf(found.queue), jobId, state, now, timeoutMs, projects, triggers });
+    if (read?.unreachable) return { unreachable: "the job's wait could not be read" };
+    const row = read?.row ?? null;
+    const refused = startNowRowRefusal(jobId, row);
+    if (refused !== null) return { refusal: refused, status: 409 };
+    const data = found.job.data;
+    return {
+      plan: {
+        jobId,
+        queue: found.queue,
+        why: row.why,
+        skip: START_NOW_SKIP_OF[row.why],
+        recordedAt: row.recordedAt,
+        untilAt: row.untilAt,
+        target: targetOf(data),
+        profiles: waitProfileNames(data ?? {}),
+        // Whether the trigger's own `after` is still ahead: past the date, it holds the job until then.
+        afterAhead: (afterMs(data ?? {}) ?? 0) > now(),
+        waiting: row,
+      },
+    };
+  })();
+  try {
+    return await within(work, timeoutMs, () => ({ unreachable: "timed out reaching the queue" }));
+  } catch (err) {
+    return { unreachable: err?.message ?? String(err) };
+  } finally {
+    release();
+    work.then(release, release);
+  }
+}
+
+/** Why a waiting row is no Start now, in `startNowRefusal`'s words, or null when it is one. */
+function startNowRowRefusal(jobId, row) {
+  if (row === null || typeof row !== "object") return startNowRefusal("unread", { jobId });
+  if (row.bucket === "due") return startNowRefusal("due", { jobId });
+  if (row.known !== true || !Object.hasOwn(START_NOW_SKIP_OF, row.why) || !Number.isSafeInteger(row.recordedAt)) return startNowRefusal("reason", { jobId, why: typeof row.why === "string" ? row.why : null });
+  return null;
+}
+
+/** The `expect` a Start now confirm must carry (the plan's queue, reason and the record's instant), or the refusal. */
+function startNowExpectProblem(expect) {
+  if (expect === null || typeof expect !== "object") return "the preview's queue, reason and record instant are required";
+  if (typeof expect.queue !== "string" || expect.queue === "") return "expect.queue must be the preview's queue";
+  if (!Object.hasOwn(START_NOW_SKIP_OF, expect.why)) return "expect.why must be a reason Start now lifts";
+  if (!Number.isSafeInteger(expect.recordedAt) || expect.recordedAt < 0) return "expect.recordedAt must be the record's instant";
+  return null;
+}
+
+/**
+ * Start a held job now (issue #1336), after the preview `planStartNow` made. `expect` is the plan's `{ queue, why,
+ * recordedAt }`; `by` the console token name that confirms. Re-finds the job on the preview's queue and refuses, in
+ * `startNowRefusal`'s words, one that is no longer delayed or whose wait is not the one the preview read (another
+ * reason, or another deferral: a new record has a new `at`). Then two writes:
+ *   1. the mark, `wait:start:<id>` (`startNowValue`: what it skips, when, and who), with its TTL, which the worker's wait
+ *      gate honours at the job's next pickup (wait-state.mjs);
+ *   2. the promote, BullMQ's own (`Job.promote`, one script that moves the job only while it is in the delayed set), so
+ *      the next pickup is now.
+ * A promote that fails means the job moved since the re-check (a worker took it, or it was woken and deferred again):
+ * the mark is taken back by a compare-and-delete on its own value and the answer says the job moved. A promote that
+ * succeeds is the whole change; the mark that rides with it is honoured by any worker that knows it, and a worker older
+ * than it holds the job to its date or asks its check again, as it did before (its next pickup is now either way).
+ *
+ * Returns `{ ok: true, jobId, queue, skip }`, `{ invalid }`, `{ invalid, partial: true }` (the mark was written and the
+ * promote's outcome is not known) or `{ unreachable }` (nothing was written).
+ */
+export async function startNowJob({ url, jobId, expect, by, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, timeoutMs = 2500, now = Date.now } = {}) {
+  if (typeof jobId !== "string" || !JOB_ID_RE.test(jobId)) return { invalid: "a job id is letters, digits and . _ : -, at most 200 characters" };
+  const problem = startNowExpectProblem(expect);
+  if (problem) return { invalid: problem };
+  const skip = START_NOW_SKIP_OF[expect.why];
+  const value = startNowValue({ skip, atMs: now(), by });
+  if (value === null) return { invalid: "Start now needs the console name of the person who asks; nothing was changed" };
+  let fleet = null;
+  let redis = null;
+  const release = releaseOf(() => fleet, () => redis);
+  const check = (async () => {
+    fleet = await openFleet({ url, redisFn, queueFn, parseConnectionFn, timeoutMs });
+    const found = await fleet.find(jobId, expect.queue);
+    if (!found || found.queue !== expect.queue) return { invalid: startNowRefusal("moved", { jobId }) };
+    const state = await found.job.getState().catch(() => "unknown");
+    if (state !== "delayed") return { invalid: startNowRefusal("moved", { jobId }) };
+    redis = boundedClient(redisFn, url);
+    const read = await readWaitingRow(redis, { q: fleet.queueOf(found.queue), jobId, state, now, timeoutMs });
+    if (read?.unreachable) return { unreachable: "the job's wait could not be read again" };
+    const row = read?.row ?? null;
+    if (startNowRowRefusal(jobId, row) !== null || row.why !== expect.why || row.recordedAt !== expect.recordedAt) return { invalid: startNowRefusal("changed", { jobId }) };
+    return { found };
+  })();
+  try {
+    const checked = await within(check, timeoutMs, () => ({ unreachable: "timed out reaching the queue" }));
+    if (!checked.found) return checked;
+    const key = startNowKey(jobId);
+    try {
+      await within(Promise.resolve().then(() => redis.set(key, value, "PX", START_NOW_TTL_MS)), timeoutMs, () => Promise.reject(new Error("timed out")));
+    } catch {
+      // A SET the bound cut may still land, and then the job starts at its next pickup at its own time, skipping the wait
+      // a person asked to skip: said so, never "nothing was changed".
+      return { invalid: jobLast("the start may or may not have been written (Valkey did not answer in time); if it was, the job skips its wait at its next pickup, at its own time; look at the fleet", jobId), partial: true };
+    }
+    try {
+      await within(Promise.resolve().then(() => checked.found.job.promote()), timeoutMs, () => Promise.reject(Object.assign(new Error("timed out"), { unanswered: true })));
+    } catch (err) {
+      if (err?.unanswered === true) return { invalid: jobLast("the start was written and its promote was asked for and not answered within the bound; it starts at its next pickup, now or at its own time; look at the fleet", jobId), partial: true };
+      // BullMQ refused the promote (the job is no longer delayed): take the mark back, only if it is still ours.
+      await within(Promise.resolve().then(() => redis.eval(START_NOW_CAD_LUA, 1, key, value)), timeoutMs, () => null).catch(() => null);
+      return { invalid: startNowRefusal("moved", { jobId }) };
+    }
+    return { ok: true, jobId, queue: checked.found.queue, skip };
+  } catch (err) {
+    return { unreachable: err?.message ?? String(err) };
+  } finally {
+    release();
+    check.then(release, release);
+  }
+}
+
+/** Delete a key only while it still holds the value this writer wrote (Start now's mark, a cooldown read at preview). */
+const START_NOW_CAD_LUA = "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return -1 end";
+
+// ── Clear a model's cooldown (issue #1337) ───────────────────────────────────────────────────────────────────────────
+
+/** The cooldown row as the failover writes it, `{ kind, until }`, from the key's raw value, or null for anything else. */
+function cooldownRowOf(raw) {
+  if (typeof raw !== "string" || raw.length > 4096) return null;
+  let row;
+  try {
+    row = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (row === null || typeof row !== "object" || typeof row.kind !== "string" || !Number.isSafeInteger(row.until) || row.until < 0) return null;
+  return { kind: row.kind, until: row.until };
+}
+
+/**
+ * Plan clearing one model's cooldown (issue #1337): free and writes nothing. One GET of the model's cooldown key
+ * (`modelCooldownKey`, the failover's). Returns `{ plan: { model, kind, until } }`, `{ refusal, status }` (a reference
+ * that is not one, a model not cooling down, a cooldown whose row this console cannot read) or `{ unreachable }`.
+ */
+export async function planCooldownClear({ url, model, redisFn = makeRedisClient, timeoutMs = 2500, now = Date.now } = {}) {
+  if (typeof model !== "string" || !DEFER_MODEL_REF_RE.test(model)) return { refusal: "model must be a model reference, provider/model", status: 400 };
+  let redis = null;
+  const release = releaseOf(() => null, () => redis);
+  const work = (async () => {
+    redis = boundedClient(redisFn, url);
+    const raw = await redis.get(modelCooldownKey(model));
+    if (raw === null || raw === undefined) return { refusal: `${model} is not cooling down; nothing to clear`, status: 409 };
+    const row = cooldownRowOf(raw);
+    if (row === null) return { refusal: `${model}'s cooldown is not one this console can read; nothing was changed`, status: 409 };
+    if (row.until <= now()) return { refusal: `${model}'s cooldown has ended; nothing to clear`, status: 409 };
+    return { plan: { model, kind: row.kind, until: row.until } };
+  })();
+  try {
+    return await within(work, timeoutMs, () => ({ unreachable: "timed out reaching Valkey" }));
+  } catch (err) {
+    return { unreachable: err?.message ?? String(err) };
+  } finally {
+    release();
+    work.then(release, release);
+  }
+}
+
+/**
+ * Clear one model's cooldown (issue #1337), after `planCooldownClear`. `expect` is the plan's `{ until }`. Reads the key
+ * again and refuses a cooldown that ended or was cleared since, or one a newer failure set again (another `until`); then
+ * deletes it by a compare-and-delete on the value it read, so a failure that sets a new cooldown in between keeps it.
+ * Then the jobs waiting on it are woken: every delayed job of the fleet's queues whose record names this model held by
+ * its cooldown is promoted (`releaseCooldownJobs`, the pause windows' release), bounded by `timeoutMs` and failing open,
+ * since each also asks again at its own next look, within a minute. The worker's next failure on the model sets a new
+ * cooldown as usual.
+ *
+ * Returns `{ ok: true, model, woken }` (`woken` the jobs promoted, or null when the wake did not answer in time),
+ * `{ invalid }` or `{ unreachable }` (nothing was deleted).
+ */
+export async function clearModelCooldown({ url, model, expect, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, timeoutMs = 2500, now = Date.now, release: releaseFn = releaseCooldownJobs } = {}) {
+  if (typeof model !== "string" || !DEFER_MODEL_REF_RE.test(model)) return { invalid: "model must be a model reference, provider/model" };
+  if (expect === null || typeof expect !== "object" || !Number.isSafeInteger(expect.until)) return { invalid: "the preview's cooldown end is required" };
+  let fleet = null;
+  let redis = null;
+  const release = releaseOf(() => fleet, () => redis);
+  const key = modelCooldownKey(model);
+  // Whether the delete was sent: past that, a bound that fires cannot say it did not land.
+  let sent = false;
+  const unknown = () => ({ invalid: `${model}'s cooldown may or may not have been cleared (Valkey did not answer in time); look at Models`, partial: true });
+  try {
+    const deleted = await within((async () => {
+      redis = boundedClient(redisFn, url);
+      const raw = await redis.get(key);
+      const row = cooldownRowOf(raw);
+      if (raw === null || raw === undefined || row === null || row.until <= now()) return { invalid: `${model}'s cooldown ended or was cleared since the preview; nothing to clear` };
+      if (row.until !== expect.until) return { invalid: `${model} failed again since the preview and has a new cooldown; preview again; nothing was changed` };
+      let gone;
+      sent = true;
+      try {
+        gone = await redis.eval(START_NOW_CAD_LUA, 1, key, raw);
+      } catch {
+        // The delete was sent and not answered: it may have landed.
+        return unknown();
+      }
+      if (Number(gone) !== 1) return { invalid: `${model}'s cooldown changed while it was being cleared; preview again; nothing was changed` };
+      return { ok: true };
+    })(), timeoutMs, () => (sent ? unknown() : { unreachable: "timed out reaching Valkey" }));
+    if (!deleted.ok) return deleted;
+    const woke = await within((async () => {
+      fleet = await openFleet({ url, redisFn, queueFn, parseConnectionFn, timeoutMs });
+      return await releaseFn({ queues: fleet.names.map((name) => fleet.queueOf(name)), redis, ref: model });
+    })(), timeoutMs, () => null).catch(() => null);
+    return { ok: true, model, woken: Number.isSafeInteger(woke?.promoted) ? woke.promoted : null };
+  } catch (err) {
+    return sent ? unknown() : { unreachable: err?.message ?? String(err) };
+  } finally {
+    release();
   }
 }
 

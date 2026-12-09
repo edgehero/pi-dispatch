@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { DEFERRED_START_INVALID_COMMENT, deferredStartWakeData } from "../src/deferred-start.mjs";
 import { DATED_JOINED_ACTIVE_MAX, DEFERRED_START_REASONS, deferredLeaseKey, liveUndatedJob } from "../src/deferred-gate.mjs";
 import { jobDataNewer, withJobDataVersion } from "../src/job-data-version.mjs";
-import { datedLeaseKey, itemIndexKey, jobKey, makeWaitState } from "../src/wait-state.mjs";
+import { datedLeaseKey, itemIndexKey, jobKey, makeWaitState, startNowKey, startNowValue } from "../src/wait-state.mjs";
 import { deferRecordOf, withDeferRecords } from "./helpers/defer-redis.mjs";
 
 // index.mjs imports bullmq; skip below the node floor / without deps, hard-fail in CI (mirrors wait-gate).
@@ -605,4 +605,46 @@ test("a first hold that lands after its item's wake notice (answered first, noth
 	const fresh = spyJob(labelJob(dated()), { id: "gh-fresh", deduplicationId: `acme/web#7:fix:after:${DEC1}`, timestamp: NOW + 60_000 });
 	await assert.rejects(() => run(harness({ redis, now: () => NOW + 61_000 }).processor, fresh.job), isDelayed);
 	assert.deepEqual(fresh.moves.map((m) => m.ts), [DEC1]);
+});
+
+// ── Issue #1336: Start now ───────────────────────────────────────────────────────────────────────────────────────────
+
+test("a person's Start now skips the date: the next pickup reads the item and runs, and the record names who (#1336)", { skip }, async () => {
+	const redis = fakeRedis();
+	const { job, moves } = spyJob(labelJob(dated()));
+	const { processor, seen } = harness({ redis, deps: { readItem: async () => (seen.reads++, { labels: ["pi-fix", DATE_LABEL], title: "new title", body: "new body" }) } });
+	await assert.rejects(() => run(processor, job), isDelayed);
+	assert.equal(moves.at(-1).ts, DEC1, "held to its date first");
+	// The console's mark: the date is skipped, and the job promoted (here: picked again at once, well before the date).
+	redis.store.set(startNowKey("gh-1"), startNowValue({ skip: "date", atMs: NOW, by: "rob" }));
+	const result = await run(processor, job);
+	assert.equal(result.outcome, "completed");
+	assert.equal(seen.containerCalls, 1);
+	assert.equal(seen.reads, 1, "the date's own read of the item still happens: its labels and title decide as at the date");
+	assert.equal(seen.prepared.at(-1).target.title, "new title");
+	assert.deepEqual(seen.records.at(-1).startedNow, { skipped: "date", by: "rob" });
+	assert.ok(seen.logs.some((l) => l.e === "wait_started_now" && l.f.skipped === "date"));
+	assert.equal(redis.store.has(startNowKey("gh-1")), true, "read, never taken: a later pickup still skips it until it expires");
+});
+
+test("Start now skips only the date: the item's own answer still ends the request, and a check mark skips no date (#1336)", { skip }, async () => {
+	const redis = fakeRedis();
+	const { job } = spyJob(labelJob(dated()));
+	const { processor, seen } = harness({ redis, deps: { readItem: async () => ({ labels: ["pi-fix"], title: "t", body: "b" }) } });
+	await assert.rejects(() => run(processor, job), isDelayed);
+	redis.store.set(startNowKey("gh-1"), startNowValue({ skip: "date", atMs: NOW, by: "rob" }));
+	const ended = await run(processor, job);
+	assert.equal(ended.reason, "deferred-start-cancelled", "its date label came off: the request is gone, a person's start included");
+	assert.equal(seen.containerCalls, 0);
+
+	const other = fakeRedis();
+	const second = spyJob(labelJob(dated()), { id: "gh-2" });
+	// Its item would let it run if read: a mark for the check must not read it before its date.
+	const h = harness({ redis: other, deps: { readItem: async () => (h.seen.reads++, { labels: ["pi-fix", DATE_LABEL], title: "t", body: "b" }) } });
+	await assert.rejects(() => run(h.processor, second.job), isDelayed);
+	other.store.set(startNowKey("gh-2"), startNowValue({ skip: "check", atMs: NOW, by: "rob" }));
+	await assert.rejects(() => run(h.processor, second.job), isDelayed, "a mark for the check is no start for a date");
+	assert.ok(second.moves.at(-1).ts >= DEC1, "back to its date, unread");
+	assert.equal(h.seen.reads, 0);
+	assert.equal(h.seen.containerCalls, 0);
 });

@@ -20837,6 +20837,46 @@ file is the last problem, after every one the card orders. No golden draws it: t
 
 ## DES-WAITING-REASONS
 
+- **The lever table gains a person's two actions, and two waits say their numbers (AMENDED 2026-12-09, #1336, #1337,
+  #1338, #1339).** `WAIT_REASONS` (admin/src/console/wait-words.mjs) now says, beside each reason's pages and commands,
+  which waits a person can lift on the row itself (`waitActionsOf`): **Start now** on `deferred-start`, `wait-hold`,
+  `wait-throttled` and `wait-unclear` (`START_NOW_WHYS`, held equal to the planner's `START_NOW_SKIP_OF` by a test),
+  and **Clear cooldown** on any wait whose `models` names a model held by its cooldown (the first, in the order the wait
+  looked). Each page draws them as buttons for an operator who may act (Waitlists, Fleet's Delayed, the queued job's run
+  page, Models' Cooling down) and drops the link that would say the same; a viewer and an agent get the page where a
+  person does it (`Start it now`: the job's run page; `Clear a cooldown`: Models' `p-cooldowns`), since both actions are
+  `person`. `size-never-fits` says the job's size and what it does not fit ("Needs 8 GiB of memory; build3's job budget
+  gives at most 4 GiB", or its project's share), with its host, its project's size (and share) and the other hosts as
+  levers; `newer-release` says what is newer, the version it declares and the one the host reads where known, else
+  "version not known", and the release the host runs, with the host's page as the lever (an Upgrade button is a later
+  issue's; no command is printed on the page). A record without the new fields (an older worker's) keeps the sentence
+  alone.
+  - **How Start now reaches the worker.** The console cannot change what a delayed job waits for (it reads no job's
+    data and writes none), so it leaves a mark the worker's wait gate reads, `wait:start:<id>` (`INT-WAIT-PROFILES-
+    CONTRACT`: `<skip> <ms> <by>`, a day), and promotes the job (BullMQ's own `promote`, one script that moves it only
+    while it is delayed). The confirm reads the job's state and its wait record again first, and refuses a job no longer
+    delayed or whose record's reason or `at` moved; a promote that fails takes the mark back by a compare-and-delete on
+    its own value. At pickup the gate reads the mark once (never takes it, so a pickup a later gate defers still skips
+    the same wait when it comes back): `date` makes the dated gate treat the date as come (the wake's path: the lease,
+    the one fresh read of the item, its labels, the joined check), `check` skips the polled tier as if every profile had
+    answered go (so it clears as satisfied); every free refusal before them and every gate after them applies. The run
+    record carries `startedNow` (`INT-RUN-HISTORY-FILE-CONTRACT`), the audit row who. A fault reading the mark answers
+    none, the safe side of a skip. Mixed versions: a worker older than the mark never reads it, so a promoted job holds
+    to its date again (an early pickup goes back to its date unread, the dated gate's rule) or asks its check again, and
+    is never run wrong; the preview says so.
+  - **REJECTED**: writing the skip into the job's data (a console write into stored job data, and a field an older
+    worker would read as absent anyway); a mark the gate takes at its first read (a job a busy slot defers after it
+    started would hold again); promoting without a mark (an early pickup of a dated job goes back to its date, and a
+    held one asks its check again: nothing would start); giving the agent the action (both lift a wait a person chose).
+  **Code evidence**: admin/src/console/wait-words.mjs -> START_NOW_WHYS, waitActionsOf, misfitParts, newerParts,
+  WAIT_REASONS; admin/src/job-actions.mjs -> START_NOW_SKIP_OF, planStartNow, startNowJob, startNowRefusal;
+  admin/src/console/actions.mjs (`start-now`, `startNowLines`); admin/src/console/panels/overview.mjs -> waitAction,
+  rowLever; admin/src/console/panels/fleet.mjs (`fleetDelayed`); admin/src/console/panels/run.mjs -> queuedWaitHtml,
+  startedNowHtml; worker/src/wait-state.mjs -> startNowKey, startNowValue, parseStartNow, startNowOf;
+  worker/src/deferred-gate.mjs (`startedNow`); worker/src/index.mjs (the wait gate's `startNow`, `skipCheck`);
+  worker/src/run-history.mjs -> recordedStartedNow; worker/src/host-budget.mjs -> misfitOf; worker/src/index.mjs ->
+  NEWER_KINDS_BY_WHAT, newerOf, jobDataVersions; worker/src/defer-write.mjs (`release`).
+
 - **What #1298 said wrong, corrected (AMENDED 2026-12-09, #1340).** Found on main after the four PRs merged:
   (1) a subscription wait names its subscription and its state before its models, since #1304 writes the model its
   subscription held on every such wait, and the model's words ("sign-in renewing until ...") read a sign-in only a
@@ -21041,6 +21081,7 @@ file is the last problem, after every one the card orders. No golden draws it: t
     total into the retry record (`attempts`).
   - ***The host budget's dimension in the record.*** The gate judges memory, CPU and the job count in one expression,
     and its verdict names none of them, so the record carries the verdict's word (`budgetWhy`) and no dimension.
+    (A size that can never fit is judged apart, by `misfitOf`, and since #1338 its record names its dimension and limit.)
   - ***A plain `DEL` when the move rejects.*** It could remove the record another worker wrote for a later deferral of
     the same job id; the compare-and-delete on the nonce removes only this writer's.
   - ***An unbounded write.*** The worker's client queues commands during an outage rather than rejecting them, so the
@@ -21679,6 +21720,21 @@ A new versioned CAS record, `INT-MODEL-SELECTION-STATE`, binds queue, occurrence
 - **Retry safety**: a queue attempt is pessimistically marked unsafe before container spawn. Only verified matching exit-1 metadata may replace it with a safe marker. Root tool execution, secondary/child calls, unknown meter coverage, a missing exit line or a crash keep cross-model replay disabled. The failure can still cool its model for other jobs. A safe retry excludes its previous failed model even if the global cooldown expired during backoff. The unsafe marker never expires while a queued retry can still exist. Its life follows the job's (#812), the rule approval requests keep: no expiry while the queue may still retry the job, 32 days once the queue says the job finished (a day past the longest age the queue keeps a finished job for, so a console retry still finds it), and deleted when a cancel or the host-lost sweep removes the job; a console retry takes the expiry off again (a bounded, best-effort `PERSIST` once BullMQ has put the job back), so the retried job keeps its evidence however long it waits before its next selection, and a retry's write keeps none. Residuals, stated: a crash between the queue's acknowledgement and the listener, an expiry or a delete that fails, or a retried job that finishes before the console's `PERSIST` lands, leaves that one key without expiry; a console retry of a failed job that BullMQ removed late, past its key's expiry, or one whose `PERSIST` failed and that waits past it, finds the key gone and is refused `model-failover-no-candidate`, free. Existing queue attempts/backoff are not increased. Recovery restores its checkpoint provider/model before model gates and leases; it never chooses a fallback.
 - **Classification**: classify only the terminal failure after pi's own retries. Known quota/spend codes win over retry hints; a 429 with a usable reset is rate limited; one without it is quota exhausted. Overload/5xx and context overflow have distinct closed kinds. Parameter and authentication errors do not authorize switching, and neither does a request that got no HTTP answer: since pi 1.5.2 a connection failure's message carries its deepest cause (pi-ai `withCauseDetail`), which behind the egress proxy names the proxy's own CONNECT status (undici's `Proxy response (503) !== 200 when HTTP Tunneling`), so the classifier cuts that text on every api, and on an api whose fetch it observes a fetch that threw records no answer, which classifies as nothing (as pi 1.5.0's bare `Connection error.` did). Residual, older than pi 1.5.2: Bedrock's client goes through `https-proxy-agent`, which hands a refused CONNECT's answer to the SDK as the server's, so pi records the proxy's status in `bedrock_response_failure` and a proxy 5xx there still reads as overloaded; the classifier sees no header that would tell the two apart. Request-scoped transport observation preserves existing fetch/hooks; a provider path without verified reset visibility uses the documented no-reset policy. No global fetch interception is installed for this feature.
 - **Cooldown**: shared per exact provider/model; reset-derived TTL bounded to six hours, default six hours for quota and 60 seconds for rate limit/overload without a usable reset. Context overflow is job-specific and sets no global cooldown; only a known larger context candidate qualifies. Atomic updates cannot shorten another observation's later reset. All temporarily blocked candidates defer free for a bounded recheck; permanently invalid candidates return an actionable refusal. A window-room read is advisory: the later atomic reservation remains authoritative and can refuse after a concurrent pickup takes the room.
+- **A person clears a cooldown (AMENDED 2026-12-09, #1337).** A cooldown is the worker's own word on a provider's
+  refusal, and a person may know better (an outage that ended, a key that was fixed). The console's `cooldown-clear`
+  deletes one model's key (`INT-MODEL-COOLDOWN-KEY`) only while it holds the value the preview read, by a
+  compare-and-delete: an end that moved (a newer failure, or another person's clear) refuses the confirm, so a clear
+  never removes a cooldown nobody saw. It then promotes every delayed job whose wait record names that model held by its
+  cooldown (`releaseCooldownJobs`, worker/src/pause-release.mjs, the pause windows' release with another match),
+  bounded and failing open: each asks for its model again through the same gates, and a job another candidate still
+  holds is deferred again. Nothing else changes: the next failure sets a new cooldown as usual, and every release reads
+  a key that is gone as no cooldown, so a mixed fleet needs nothing. REJECTED: a worker that watches the key (no worker
+  watches any cooldown today, a wake a minute away is already the model wait's own recheck, and the console that made
+  the change already knows which jobs it held); shortening the key's TTL instead of deleting it (it would leave a
+  cooldown the Models page still lists, with an end nobody chose).
+  **Code evidence**: admin/src/job-actions.mjs -> planCooldownClear, clearModelCooldown, cooldownRowOf;
+  admin/src/console/actions.mjs (`cooldown-clear`, `cooldownWaitingLine`); admin/src/console/panels/models.mjs ->
+  modelsCooldowns; worker/src/pause-release.mjs -> releaseCooldownJobs, releaseDeferredJobs.
 - **Wait evidence (2026-11-22, #1008)**: when every candidate of a fallback list is blocked, the wait keeps the first
   blocker's reason and its one-minute recheck, and carries the earliest reset a subscription wait knows among the blocked
   candidates (an exhausted window's, or the quota reserve's holding windows') as the defer record's `resetAt`, the random
@@ -24715,3 +24771,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-09 (#1293, PR 1, the design, the fold and the guard) | **NEW `DES-BROWSER-MANAGED-DEPLOYMENT`** (ADOPTED, built across the round's eleven serial pull requests), citing the owner's decisions of 2026-12-09: one host-request contract on two transports (the setup child on the console's own host, `pi-host-requests@<host>` on any other, modelled on the sandbox control queue), the operations each with the pull request that builds it, settings that stay in files, the registry of keys (`remote`, `local`, `never`), the worker restarting itself, sealed secrets, what stays outside the browser (section D), the fold and the guard, and what was rejected. **`DES-OPERATOR-CONSOLE` AMENDED** in place: the no-change sentence (#988) no longer says the file can be changed by hand. **UNCHANGED, checked**: `DES-HOST-REGISTRY` (no durable setting moves into Valkey; deleting the queue's keys loses only requests in flight, so its falsification test holds), `DES-BROWSER-FIRST-RUN-SETUP` (its grant and child as they are). **Code evidence**: admin/src/console/kit.mjs -> fallback, FALLBACK_SUMMARY; admin/test/console-host-pointers.test.mjs; design/system/components/bundle.css -> .fallback. |
 | 2026-12-09 (#1266, #1263: the entry fields and the message store) | **NEW `DES-RESIDENT-MESSAGES-VIA-THE-WORKER`** (PROPOSED, its ground LANDED): every message through the workers and Valkey, delivered by the recipient's worker as a read-only file in `/inbox/messages` behind its lease, sent and answered through a reserved `/pages/outbox.json` read each tick, the pair read by the worker at each send, each answer to a resident and each delivery of a resident's message, so a narrowed entry stops the pair at once; why the worker (two hosts, a record and an audit row for each, the text checked before a file exists, the lease's fence); inside the store (one fenced script per write, expiry read and never written, the trim that deletes, refused attempts on the sender's thread and counted toward its hour, none kept past it, a trim that never takes a message still owed, a reply to a resident counted in the caps, a reply to a person delivered at once in the person's shape, no file read). Rejected: an exchange directory (one worker, nothing audited, never read by pi-dispatch), stdin frames as the fleet chat has (a live channel for every resident), a direct console-to-container channel (an inbound path), message files at the top of `/inbox` (the questions pass removes them). **NEW `DES-RESIDENT-FORGE-READ-ON-THE-HOST`** (PROPOSED, its ground LANDED): the worker reads an item's text with its own credential from `reads.repos` only and writes it into `/inbox/items`, counted and audited. Rejected: a forge read token in the container (a second credential; GitLab, Forgejo and Azure DevOps tokens cannot be narrowed to read), the item's text in the feed, `forgeRead` on a writer. **UNCHANGED, checked**: `DES-RESIDENT-SUPERVISOR` (no supervisor seam changes; the start refusal is `residentStartRefusal`'s, as `credentials-not-built` was), `DES-DESK-RESIDENT`, `DES-FLEET-CHAT` (the fleet chat takes neither field and keeps its frames), `DES-STEER-VIA-READONLY-INBOX-MOUNT`. **Code evidence**: worker/src/resident-messages.mjs -> makeResidentMessages; worker/src/residents.mjs -> checkMessages, residentStartRefusal, residentPaths. |
 | 2026-12-09 (#1301, what an item is a part of) | **`DES-ROADMAPS` AMENDED**: NEW dated bullet "What an item is a part of, on the lanes": a lane item says `part of` its forge parent (named wherever it is) and its `parts` the read holds open, before what it depends on, at most four, on every forge; the Overview's Now unchanged; REJECTED a part as a Gantt arrow (a part is no dependency) and a parts count. GitLab's parents and children are read since #1301 (`INT-ROADMAP-ITEMS`). **Code evidence**: admin/src/console/panels/roadmap.mjs -> roadmapModel, dependencyHtml. |
+| 2026-12-09 (#1336, #1337, #1338, #1339) | **`DES-WAITING-REASONS` AMENDED**, NEW first bullet: the lever table's two actions a person takes on the row (Start now, Clear cooldown, `waitActionsOf`), drawn as buttons for an operator and named as pages for a viewer and an agent; how Start now reaches the worker (a day-long mark the wait gate reads and never takes, plus BullMQ's promote; the confirm's re-read and the compare-and-delete), its mixed-version behaviour, and four rejected ways; a size that fits no slot and a newer release said with their numbers. The Rejected note on the host budget's dimension says the never-fits record now names one. **`DES-MODEL-FAILOVER` AMENDED**, NEW bullet "A person clears a cooldown": the compare-and-delete, the wake through the pause windows' release, and why no worker watches the key. Every other bullet UNCHANGED, checked. |

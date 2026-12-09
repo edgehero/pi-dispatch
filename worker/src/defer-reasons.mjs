@@ -104,7 +104,7 @@ export const DEFER_WHYS = Object.freeze({
 });
 
 /** The hash's fields, in the order a reader's HMGET asks for them. `n` is the writer's own nonce, never shown. */
-export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "host", "holder", "endpoint", "budgetWhy", "trigger", "attempt", "attempts", "resetAt", "scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "n"]);
+export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "host", "holder", "endpoint", "budgetWhy", "trigger", "attempt", "attempts", "resetAt", "scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "n"]);
 
 /**
  * What blocks the job, beside its reason (issue #1298), so a page can name the blocker and what changes it. A reader
@@ -125,8 +125,43 @@ export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "hos
  *   - `models`: on a model or subscription wait, each model it looked at, in the order it looked, with what held it and
  *     when that frees up (`DEFER_MODEL_BLOCKERS`), at most `DEFER_MODELS_MAX`: `ref|blocker|freeAt` joined by `;`,
  *     `freeAt` an epoch ms or `-` where nothing says when. A reader gets them as `[{ ref, blocker, freeAt }]`.
+ * Issue #1338, on `size-never-fits`, the numbers a person needs to make the job fit:
+ *   - `memMiB` and `cpuCenti`: the job's size, its memory in MiB and its CPUs in hundredths;
+ *   - `fit`: the dimension that does not fit (`DEFER_FIT_DIMS`), `fitBy` what it does not fit (`DEFER_FIT_BY`: the host's
+ *     whole job budget, or its project's `hostShare` of it) and `fitLimit` that limit in the dimension's own unit.
+ * Issue #1339, on `newer-release`, what is newer than this host:
+ *   - `newer`: the kind of thing a newer pi-dispatch wrote (`DEFER_NEWER_KINDS`): the job's data, the triggers file, the
+ *     settings overlay, the pause windows file, a question record, a run's checkpoint, the previous attempt's run record,
+ *     the random model policy or a local event's authority;
+ *   - `declared` and `reads`: the version that thing declares and the highest this host reads, where the gate knows them
+ *     (the job's data version, today), so a person can tell an upgrade from a mistaken newer writer;
+ *   - `release`: the pi-dispatch release this host runs.
  */
-export const DEFER_BLOCKER_FIELDS = Object.freeze(["scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models"]);
+export const DEFER_BLOCKER_FIELDS = Object.freeze(["scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release"]);
+
+/** The dimension of a job's size that does not fit (issue #1338). */
+export const DEFER_FIT_DIMS = Object.freeze(["memory", "cpu"]);
+
+/** What a size does not fit (issue #1338): the host's whole job budget, or its project's `hostShare` of it. */
+export const DEFER_FIT_BY = Object.freeze(["host", "share"]);
+
+/** The largest memory a record names, in MiB (16 TiB), and the most CPUs, in hundredths (1024 CPUs). */
+export const DEFER_MEM_MIB_MAX = 16_777_216;
+export const DEFER_CPU_CENTI_MAX = 102_400;
+
+/**
+ * What a newer pi-dispatch wrote that holds a job (issue #1339), one word per store a gate defers on: the job's own data,
+ * the triggers file (read by every free gate, the approval and question checks included), the settings overlay, the
+ * pause windows file, a question record, a run's checkpoint or a model binding kept with it, the previous attempt's run
+ * record, the random model policy, and a local event's generation authority.
+ */
+export const DEFER_NEWER_KINDS = Object.freeze(["job-data", "triggers", "settings", "pause-windows", "question", "checkpoint", "run-record", "model-policy", "local-event"]);
+
+/** The highest store version a record names: far past any store's today. */
+export const DEFER_STORE_VERSION_MAX = 10_000;
+
+/** A pi-dispatch release as a record names it: `major.minor.patch`, with an optional prerelease tag. */
+export const DEFER_RELEASE_RE = /^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}(?:-[0-9A-Za-z.]{1,32})?$/;
 
 /** How a job's model is chosen, as a model wait's record says it (issue #1298). */
 export const DEFER_MODEL_STRATEGIES = Object.freeze(["fixed", "role", "failover", "random"]);
@@ -240,6 +275,15 @@ const FIELD_RULES = Object.freeze({
 	dispatcher: (v) => textOf(v, DEFER_DISPATCHER_RE),
 	strategy: (v) => (typeof v === "string" && DEFER_MODEL_STRATEGIES.includes(v) ? v : null),
 	models: (v) => modelsText(v),
+	memMiB: (v) => intIn(v, 1, DEFER_MEM_MIB_MAX),
+	cpuCenti: (v) => intIn(v, 1, DEFER_CPU_CENTI_MAX),
+	fit: (v) => (typeof v === "string" && DEFER_FIT_DIMS.includes(v) ? v : null),
+	fitBy: (v) => (typeof v === "string" && DEFER_FIT_BY.includes(v) ? v : null),
+	fitLimit: (v) => intIn(v, 0, DEFER_MEM_MIB_MAX),
+	newer: (v) => (typeof v === "string" && DEFER_NEWER_KINDS.includes(v) ? v : null),
+	declared: (v) => intIn(v, 1, DEFER_STORE_VERSION_MAX),
+	reads: (v) => intIn(v, 1, DEFER_STORE_VERSION_MAX),
+	release: (v) => textOf(v, DEFER_RELEASE_RE),
 });
 
 /** One model's state, judged: `{ ref, blocker, freeAt }` or null. */

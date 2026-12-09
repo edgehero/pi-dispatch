@@ -1,7 +1,7 @@
 import { historyFrame } from "../history-view.mjs";
 import { libraryTimelineHtml } from "../timeline-view.mjs";
 import { timelineSeed } from "../timeline-data.mjs";
-import { explainWait, partsHtml as waitPartsHtml, topReasons, waitContextOf, waitMoreHtml, waitNeedsPerson, waitWhy } from "../wait-words.mjs";
+import { explainWait, partsHtml as waitPartsHtml, topReasons, waitActionsOf, waitContextOf, waitMoreHtml, waitNeedsPerson, waitWhy } from "../wait-words.mjs";
 /**
  * The overview screen's panels (issue #737: the OverviewScreen, OverviewAllClear, OverviewPhone, SetupScreen,
  * TimelineAndWaitlists, Status and CardsAndBanners cards), re-exported by `../panels.mjs`. The rules every panel keeps
@@ -1166,6 +1166,12 @@ function schedulerTriggerOf(s, jobId) {
   return Number.isSafeInteger(t?.index) ? t.index : null;
 }
 
+/** The row's own lever (issue #1336, #1337), the first `waitActionsOf` names, or null. */
+const rowLever = (row) => waitActionsOf(row)[0] ?? null;
+
+/** A lever as its button: Start now is paid (it may start a run that spends), Clear cooldown is not. */
+const leverForm = (lever) => ui.actForm({ action: lever.action, hidden: lever.fields, label: lever.label, kind: ["sm", lever.action === "start-now" ? "paid" : "ghost"] });
+
 /**
  * A waiting row's one action, an operator's (see the panel's docblock), or null. A scheduler's next run (in line once it
  * is overdue) is one the queue refuses to remove, so it gets no Cancel but its cron trigger's Edit, as a held check's
@@ -1183,6 +1189,10 @@ function waitAction(row, view, orphans, s) {
     return ui.btn({ kind: ["sm", "ghost"], label: host === null ? "Open Fleet" : `Open ${row.host}`, href: host ?? hrefTo(view, "fleet") });
   }
   if (row.bucket === "run" && runHref(view, row.holder) !== null) return ui.btn({ kind: ["sm", "ghost"], label: "Chain", href: runHref(view, row.holder) });
+  // Issues #1336 and #1337: a held or dated job's Start now, a cooling model's Clear cooldown; its trigger's Edit is then
+  // one of the row's links.
+  const lever = rowLever(row);
+  if (lever) return leverForm(lever);
   if (row.bucket === "check" && Number.isSafeInteger(row.trigger)) return editTrigger(view, row.trigger);
   if (cancellable(row)) return ui.actForm({ action: "cancel-queued", hidden: [["jobId", String(row.jobId)], ["queue", row.queue]], label: "Cancel", kind: ["sm", "danger"] });
   return null;
@@ -1214,7 +1224,11 @@ function waitMore(row, view, operator, s) {
   // A lever the row's own button already is (Chain to the run, Edit to the trigger, Open to the host) is not said twice;
   // a reader who may not act sees no button, so every link stays.
   const act = canAct(view);
-  const drop = (l) => act && ((l.page === "run" && row.bucket === "run") || (l.page === "trigger" && (row.bucket === "check" || row.schedulerNext === true)) || (l.page === "host" && heldSlot(row, orphansByHost(s))));
+  // Issues #1336 and #1337: the row's Start now or Clear cooldown is its button, so the link to where a person does it is
+  // not said again, and its trigger's Edit is a link.
+  const lever = act ? rowLever(row) : null;
+  const leverLink = (l) => (lever?.action === "start-now" && l.page === "run" && row.bucket !== "run") || (lever?.action === "cooldown-clear" && l.page === "models" && l.anchor === "p-cooldowns");
+  const drop = (l) => act && ((l.page === "run" && row.bucket === "run") || (l.page === "trigger" && ((row.bucket === "check" && lever === null) || row.schedulerNext === true)) || (l.page === "host" && heldSlot(row, orphansByHost(s))) || leverLink(l));
   return waitMoreHtml(row, { ctx: waitContextOf(s, operator ? "operator" : "viewer", view.now), href: (name, query) => hrefTo(view, name, query), operator, drop });
 }
 

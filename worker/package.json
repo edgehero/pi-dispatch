@@ -226,6 +226,7 @@
     "./scheduler-stall-guard": "./src/scheduler-stall-guard.mjs",
     "./watch-closer": "./src/watch-closer.mjs",
     "./defer-reasons": "./src/defer-reasons.mjs",
+    "./pause-release": "./src/pause-release.mjs",
     "./bullmq-internals": "./src/bullmq-internals.mjs",
     "./lifecycle-feed": "./src/lifecycle-feed.mjs",
     "./resident-view": "./src/resident-view.mjs",

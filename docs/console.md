@@ -1639,10 +1639,22 @@ For an operator on a console that takes changes, a line has at most one action:
 - **Edit**, on a cron trigger's next run that is overdue, while the triggers file holds that trigger: a link to the
   configuration page, where it is. It gets no Cancel, since the queue refuses to remove a trigger's next run.
 - **Chain**, on a job waiting for another run: a link to that run's page.
+- **Start now**, on a dated request waiting for its date, or a job held on its wait check, waiting for a check slot, or
+  whose check answers in a way the worker cannot read ([Starting a held job now](#starting-a-held-job-now)). Its
+  trigger's Edit is then a link in the line.
+- **Clear cooldown**, on a job waiting on models of which one is cooling down: the first such model, in the order the
+  wait looked at them ([Clearing a model's cooldown](#clearing-a-models-cooldown)).
 - **Edit**, on a job held on a check whose record names its trigger: a link to the configuration page, where the
   triggers are.
 - **Cancel**, otherwise, on a job that never started ([Cancelling a queued job](#cancelling-a-queued-job)). A job
   waiting to retry has made an attempt, so it gets none.
+
+A job too big for its host says its numbers where its worker recorded them: "Needs 8 GiB of memory; build3's job
+budget gives at most 4 GiB", or "its project's share of build3" where the project's `hostShare` is the limit, with
+links to its host, to its project's size (and share) under Settings, and to the other hosts. A job waiting for its
+host's upgrade says what is newer: "Its job data was written by a newer pi-dispatch (version 19; this host reads up to
+18). build3 runs pi-dispatch 5.6.0", or "version not known" for a file whose version the worker did not read, with a
+link to the host's page. A worker older than these records says the sentence alone, as before.
 
 When no job waits for a slot, another run, or a time or a check, the card says so in one line, but only when it read
 every waiting job. When the read stopped short, one line says the counts are a floor, for both roles: "Only the first
@@ -2663,6 +2675,42 @@ can occur after this write, so the console, panel and CLI disclose that cancella
 signals cleared. Check trigger and run status before retrying. A repeated cancel cannot clear later new events;
 those remain eligible. If the generation instead reports `queue-job-missing`, follow the
 [blocked local event recovery procedure](triggers.md#recovering-a-blocked-local-event) while the queue is paused.
+
+### Starting a held job now
+
+A job waiting for its [date](wait-for.md#dated-requests) ("Dated: starts after <time>"), held on its
+[wait check](wait-for.md), waiting for a check slot, or whose check keeps answering in a way the worker cannot read has
+a **Start now** button for an operator, on its Waitlists line, on Fleet's Delayed card and on its own run page. The
+preview says why it waits, what Start now skips (its date; or its wait check and its profiles, as if they had answered
+yes) and what still applies: host slots, scoped limits, the budget and the model limits, checked at its pickup as for
+any job. For a dated request it says too that its item is read once more, as at its date (a date label taken off or an
+item that is gone still ends the request), and whether its trigger's own time or check still applies after the date.
+Confirm is paid, since the run may spend, with its reserve where the job's data can be read.
+
+The confirm reads the job again and refuses, with nothing changed, if it is no longer waiting on the delayed set or its
+wait is not the one the preview read. Then it writes a short-lived mark the worker reads at its next pickup (it lasts a
+day, so a job that then waits for a slot still skips the same wait when it comes back) and moves the job to be picked up
+now. The worker takes it as if its date had come or its check had answered yes, and the run's record says a person
+started it now and what it skipped; the run page shows that line, and an operator reads who. The audit log's line has
+the kind `start-now` and names who. A worker older than this console's release does not know the mark: it holds the
+job to its date, or asks its check again, as before, so the job never runs wrong; start it again once that host is
+upgraded. A start cannot be taken back: cancel the job from its run page before a worker takes it, or stop its run.
+
+Start now is a person's (agent policy `person`): an agent's `dispatch_waiting` names the job's run page as where a
+person starts it.
+
+### Clearing a model's cooldown
+
+A model a provider refused is put in a cooldown, and jobs that need it wait (`model-cooldown`, see
+[model failover](model-failover.md)). When you know the provider is back (an outage that ended, a key that was fixed),
+**Clear cooldown** on Models' Cooling down card, or on a job waiting on it, ends it. The preview names the model, when
+its cooldown would have ended and how many jobs the waiting read finds held by it (a floor when that read was cut). The
+confirm refuses, with nothing changed, a cooldown that ended or was cleared since the preview, or one a newer failure
+set again; then it deletes the cooldown, only while it is the one the preview read, and moves every job held by it to
+be picked up now, each of which asks for its model again (a job another model still holds waits again as it did). Each
+such job also asks again within a minute by itself. The next failure of that model sets a new cooldown as usual. The
+audit log's line has the kind `cooldown-clear` and names the model. It is a person's (agent policy `person`); an agent
+names Models' Cooling down card.
 
 ### Steering a running job
 

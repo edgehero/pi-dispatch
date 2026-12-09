@@ -19,7 +19,7 @@
  * therefore runs the release a second time, `PAUSE_RELEASE_AGAIN_MS` later (start.mjs), past the record write's bound.
  */
 import { QUEUE_KEY, queueKeyOf } from "./bullmq-internals.mjs";
-import { deferKey, dueOfScore, parseDefer, recordMatchesDue } from "./defer-reasons.mjs";
+import { DEFER_FIELDS, deferKey, dueOfScore, parseDefer, recordMatchesDue } from "./defer-reasons.mjs";
 
 /** The most delayed jobs one release looks at per queue. */
 export const PAUSE_RELEASE_MAX = 5000;
@@ -36,6 +36,28 @@ export const PAUSE_RELEASE_AGAIN_MS = 5_000;
  * with the same fields. Never throws.
  */
 export async function releasePausedJobs({ queues, redis, log = () => {}, max = PAUSE_RELEASE_MAX } = {}) {
+	return await releaseDeferredJobs({ queues, redis, max, fields: ["why", "at", "until"], matches: (record) => record.why === "pause-window", log, event: "pause_windows_released" });
+}
+
+/**
+ * Issue #1337: promote every delayed job of `queues` whose record names model `ref` held by its cooldown (`models`, a
+ * model wait's `ref|cooldown|freeAt`), whatever its reason: a person cleared that cooldown, so each asks for its model
+ * again now, and one another model still holds is deferred again under the reason it had. Called by the operator
+ * console right after it deleted the cooldown's key, since no worker watches that key; the reads, the bound and the
+ * failing open are `releasePausedJobs`', and a job any worker release picks up is judged by the model gates as they
+ * are, so an older worker runs it as it would at its own wake. Logs nothing (`log` is the caller's). Never throws.
+ */
+export async function releaseCooldownJobs({ queues, redis, ref, max = PAUSE_RELEASE_MAX } = {}) {
+	if (typeof ref !== "string" || ref === "") return { promoted: 0, looked: 0, cut: false };
+	return await releaseDeferredJobs({ queues, redis, max, fields: ["why", "at", "until", "models"], matches: (record) => Array.isArray(record.models) && record.models.some((m) => m.ref === ref && m.blocker === "cooldown") });
+}
+
+/**
+ * The one release: every delayed job of `queues` (at most `max` a queue, the latest due first) whose record, read by
+ * `fields` (names of `DEFER_FIELDS`) and judged by `parseDefer`, describes its present wait (`recordMatchesDue`) and
+ * `matches(record)`, is promoted. `{ promoted, looked, cut }`, logged as `event` when one is named. Never throws.
+ */
+async function releaseDeferredJobs({ queues, redis, fields, matches, log = () => {}, event = null, max = PAUSE_RELEASE_MAX }) {
 	let promoted = 0;
 	let looked = 0;
 	let cut = false;
@@ -57,11 +79,11 @@ export async function releasePausedJobs({ queues, redis, log = () => {}, max = P
 			entries.length = max;
 		}
 		looked += entries.length;
-		// `why`, `at` and `until`, in the leaf's field order, so `parseDefer` judges them as every reader does.
-		const records = await Promise.all(entries.map(({ id }) => Promise.resolve().then(() => redis.hmget(deferKey(id), "why", "at", "until")).catch(() => null)));
+		// The fields asked for, put back in the leaf's field order, so `parseDefer` judges them as every reader does.
+		const records = await Promise.all(entries.map(({ id }) => Promise.resolve().then(() => redis.hmget(deferKey(id), ...fields)).catch(() => null)));
 		for (const [i, { id, due }] of entries.entries()) {
-			const record = Array.isArray(records[i]) ? parseDefer(records[i]) : null;
-			if (record?.why !== "pause-window" || due === null || !recordMatchesDue(record, due)) continue;
+			const record = Array.isArray(records[i]) ? parseDefer(DEFER_FIELDS.map((field) => (fields.includes(field) ? records[i][fields.indexOf(field)] ?? null : null))) : null;
+			if (record === null || due === null || !recordMatchesDue(record, due) || !matches(record)) continue;
 			try {
 				const job = await queue.getJob(id);
 				if (!job || (await job.getState()) !== "delayed") continue;
@@ -72,9 +94,9 @@ export async function releasePausedJobs({ queues, redis, log = () => {}, max = P
 			}
 		}
 	}
-	const fields = { promoted, looked, ...(cut ? { cut: true } : {}) };
+	const said = { promoted, looked, ...(cut ? { cut: true } : {}) };
 	try {
-		log("pause_windows_released", fields);
+		if (event !== null) log(event, said);
 	} catch {
 		// The line is lost; the release stands.
 	}

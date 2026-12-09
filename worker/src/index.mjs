@@ -35,13 +35,14 @@ import { dollarWindowCaps, valkeyEndpointTag } from "./dollar-budget.mjs";
 import { concurrencyFor, dollarCapsFor, makeInFlight, modelDollarRows, projectDollarCapsFor, projectRowFor, rowScopeFor, scopedLedgers } from "./scoped-limits.mjs";
 import { memberScopeOf, projectOf } from "./projects.mjs";
 import { resolveJobSize } from "./job-size.mjs";
-import { BUDGET_RECHECK_MS, HOST_BUDGET_TICK_MS, NEVER_FITS_RECHECK_MS, makeHostBudget } from "./host-budget.mjs";
+import { BUDGET_RECHECK_MS, HOST_BUDGET_TICK_MS, NEVER_FITS_RECHECK_MS, makeHostBudget, misfitOf } from "./host-budget.mjs";
 import { governedDollars } from "./allocation.mjs";
 import { WAIT_AFTER_MAX_DEFAULT_MS, WAIT_INTERVAL_FLOOR_MS, afterMs, unreadableConditions, waitArmed, waitBackoffMs, waitLabel, waitProfileNames } from "./wait-for.mjs";
 import { answerOf, makeWaitState } from "./wait-state.mjs";
 import { makeDeferTo } from "./defer-write.mjs";
 import { lifecycleAdmittedFields, lifecycleJobFields, workerAdmits } from "./lifecycle-feed.mjs";
-import { jobDataNewer } from "./job-data-version.mjs";
+import { JOB_DATA_VERSION, jobDataNewer } from "./job-data-version.mjs";
+import { PACKAGE_VERSION } from "./egress-conf-copy.mjs";
 import { releaseSemanticWindow } from "./queue.mjs";
 import { shouldReleaseSemanticWindow } from "./semantic-window-policy.mjs";
 import { runIdOf } from "./recovery-queue.mjs";
@@ -146,6 +147,34 @@ export const makeWaitEpisodes = () => ({ waits: new Map(), scopeBusy: new Map() 
 // end that wait but an upgrade or a rollback of the file, so it asks rarely: ten minutes keeps a fleet mid-upgrade
 // from spinning on jobs it cannot run, and an upgraded worker picks the job up on its next look.
 export const NEWER_RELEASE_RECHECK_MS = 600_000;
+
+/**
+ * Issue #1339: what a newer pi-dispatch wrote, as the newer-release record names it (`DEFER_NEWER_KINDS`), from the words
+ * each gate's `newer_release_hold` line already says (`what`). One table, so the record and the log cannot name two
+ * different stores. A `what` not in it records no kind: the console then says the job waits for an upgrade without
+ * naming what is newer, as it did before. A test holds every `what` a gate says to a row here.
+ */
+export const NEWER_KINDS_BY_WHAT = Object.freeze({
+	"job data": "job-data",
+	"the triggers file": "triggers",
+	"the settings file": "settings",
+	"the pause windows file": "pause-windows",
+	"a question record or the triggers file": "question",
+	"the run's checkpoint": "checkpoint",
+	"the checkpoint model binding": "checkpoint",
+	"the continuation model binding": "checkpoint",
+	"the previous attempt's run record": "run-record",
+	"the random model policy": "model-policy",
+});
+
+/** The newer-release record's `newer` field for a gate's `what`, or nothing for a `what` the table does not name. */
+export const newerOf = (what) => (typeof what === "string" && Object.hasOwn(NEWER_KINDS_BY_WHAT, what) ? { newer: NEWER_KINDS_BY_WHAT[what] } : {});
+
+/**
+ * The versions a newer job's data record names (issue #1339): the `dataVersion` it declares and the highest this build
+ * reads, from `jobDataNewer`'s answer; nothing about the declared one for a malformed version (`{ version: null }`).
+ */
+export const jobDataVersions = (newer) => ({ ...(Number.isSafeInteger(newer?.version) ? { declared: newer.version } : {}), reads: JOB_DATA_VERSION });
 
 // The endpoint-busy re-check (issue #503): a job whose model server has every slot held re-tests on a fixed
 // cadence, for the scope re-check's reason (a held slot has no natural "until"). Its own value rather than a
@@ -389,7 +418,7 @@ function makeBeforePickupRecorder({ projects, settleSteerBeforePickup, recordRun
 	};
 }
 
-export function makeProcessor({ cancelJob, stopContainer, containerName = (job) => jobContainerName(job.id), redis, getSettings, readModelRoles = () => ({}), hostBudget = null, abortGraceMs = ABORT_GRACE_MS, applyConcurrency = () => {}, pauseUntil = () => null, pauseHold = null, pauseWindowsNewer = () => false, triggersNewer = () => false, scopedLimits = () => [], projects = () => [], jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), hostBound = null, checkLease = null, scopeLease = null, endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels = () => null, endpointSetFor = mainModelEndpoints, deps, recordRun = () => {}, settledRecord = null, previousRecord = null, timeoutMs = JOB_TIMEOUT_MS, jobLimits = () => ({}), claimRefreshMs = CLAIM_REFRESH_MS, minuteMs = 60_000, cancelPollMs = 2_000, cancelStopBoundMs = CANCEL_STOP_BOUND_MS, shuttingDown = () => false, hostName = "", multiHost = false, now = () => Date.now(), waitState = makeWaitState({ redis, now }), afterMaxMs = () => WAIT_AFTER_MAX_DEFAULT_MS, deferredStartMaxMs = () => DEFERRED_START_MAX_DEFAULT_MS, checkSlots = makeInFlight(), checkSlotCount = () => 1, checkTimeoutMs = () => 10_000, concurrencyNow = () => 3, intervalMs = () => WAIT_INTERVAL_FLOOR_MS * 2, maxWaitMs = () => 24 * 3600 * 1000, maxChecks = () => 96, maxFaults = () => 5, random = Math.random, cpus = availableParallelism, runningJobs = makeRunningJobs(), valkeyTag = null, waitEpisodes = makeWaitEpisodes() }) {
+export function makeProcessor({ cancelJob, stopContainer, containerName = (job) => jobContainerName(job.id), redis, getSettings, readModelRoles = () => ({}), hostBudget = null, abortGraceMs = ABORT_GRACE_MS, applyConcurrency = () => {}, pauseUntil = () => null, pauseHold = null, pauseWindowsNewer = () => false, triggersNewer = () => false, scopedLimits = () => [], projects = () => [], jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), hostBound = null, checkLease = null, scopeLease = null, endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels = () => null, endpointSetFor = mainModelEndpoints, deps, recordRun = () => {}, settledRecord = null, previousRecord = null, timeoutMs = JOB_TIMEOUT_MS, jobLimits = () => ({}), claimRefreshMs = CLAIM_REFRESH_MS, minuteMs = 60_000, cancelPollMs = 2_000, cancelStopBoundMs = CANCEL_STOP_BOUND_MS, shuttingDown = () => false, hostName = "", multiHost = false, now = () => Date.now(), waitState = makeWaitState({ redis, now }), afterMaxMs = () => WAIT_AFTER_MAX_DEFAULT_MS, deferredStartMaxMs = () => DEFERRED_START_MAX_DEFAULT_MS, checkSlots = makeInFlight(), checkSlotCount = () => 1, checkTimeoutMs = () => 10_000, concurrencyNow = () => 3, intervalMs = () => WAIT_INTERVAL_FLOOR_MS * 2, maxWaitMs = () => 24 * 3600 * 1000, maxChecks = () => 96, maxFaults = () => 5, random = Math.random, cpus = availableParallelism, runningJobs = makeRunningJobs(), valkeyTag = null, waitEpisodes = makeWaitEpisodes(), release = PACKAGE_VERSION }) {
 	// The lost-lock gate's rejection lines, said ONCE per job id, stall count and attempt. The gate runs before every
 	// deferral (pause window, wait, scope or endpoint busy), and BullMQ never resets a job's stall count, so a stalled
 	// scheduled job whose record is refused meets the gate again on every deferred pickup: a 30-minute scope-busy hold
@@ -518,7 +547,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 	// The job lifecycle feed (issue #1136, `lifecycle-feed.mjs`), when the wiring hands one in: `deferTo` writes every
 	// deferral's line, the pickup below the first-pickup `admitted` and every attempt's `started`. It never throws.
 	const lifecycleFeed = deps?.lifecycleFeed ?? null;
-	const { deferTo, noteRetry } = makeDeferTo({ redis, DelayedError, now, hostName, log: (event, fields) => deps?.log?.(event, fields), feed: lifecycleFeed });
+	const { deferTo, noteRetry } = makeDeferTo({ redis, DelayedError, now, hostName, release, log: (event, fields) => deps?.log?.(event, fields), feed: lifecycleFeed });
 	// Issue #1298: the pause gate's judgement with the window that decides it (`pauseHoldOf`, pause-windows.mjs). A wiring
 	// that hands only `pauseUntil` (a bare test, an older caller) still pauses, and its records name no window.
 	const pauseHoldNow = typeof pauseHold === "function"
@@ -593,7 +622,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			let admission;
 			try { admission = await deps.localEventRuntime.check(job); }
 			catch { throw new InfraRetry("local event authority could not be read", { reason: "container-never-started" }); }
-			if (admission.newer) await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", {});
+			if (admission.newer) await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { newer: "local-event" });
 			if (admission.untilMs) await deferTo(job, token, admission.untilMs, "local-event-debounce", {});
 			if (!admission.ok) return recordBeforePickup(job, admission);
 		}
@@ -774,7 +803,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// upgrade or a readable file instead, right before the pause gate and so before every hold and spend.
 		if (pauseWindowsNewer() === true) {
 			deps?.log?.("newer_release_hold", { jobId: job.id, what: "the pause windows file", delayMs: NEWER_RELEASE_RECHECK_MS });
-			await deferTo(job, token, nowMs + NEWER_RELEASE_RECHECK_MS, "newer-release", { project });
+			await deferTo(job, token, nowMs + NEWER_RELEASE_RECHECK_MS, "newer-release", { project, ...newerOf("the pause windows file") });
 		}
 		const held = pauseHoldNow(job.data, nowMs);
 		// Issue #1298: the record names the window, and a change of the file wakes the job (`releasePausedJobs`, start.mjs).
@@ -830,7 +859,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					return result;
 				}
 				deps?.log?.("job_size_never_fits_here_deferred", { jobId: job.id, project, misfit, delayMs: NEVER_FITS_RECHECK_MS, ...sizeFields });
-				await deferTo(job, token, nowMs + NEVER_FITS_RECHECK_MS, "size-never-fits", { project });
+				// Issue #1338: the record says the job's size and what it does not fit, so a page can say "needs 8 GiB of memory;
+				// this host's job budget is 4 GiB" and point at the size, the share or another host.
+				await deferTo(job, token, nowMs + NEVER_FITS_RECHECK_MS, "size-never-fits", { project, memMiB: size.memMiB, cpuCenti: size.cpuCenti, ...(misfitOf(size, budgetNow, share) ?? {}) });
 			}
 		}
 
@@ -871,6 +902,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			}
 		}
 
+		// Issue #1336: what a person's Start now skipped on this pickup (`{ skipped, by }`), for the run record, or null.
+		let startedNow = null;
 		if (waitArmed(job.data)) {
 			// The supersede identity: the queue's semantic key PLUS the trigger that produced this job.
 			// The semantic key alone is `repo<sep>number:flow`, which two DIFFERENT triggers on one target and
@@ -890,9 +923,15 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				if (sentence && said.comment) await Promise.resolve(said.comment(job.data, sentence)).catch(() => {});
 				const result = { outcome: "policy", reason, exitCode: null, turns: null, tokens: null, budgetReserved: false };
 				await settleSteer({ result });
-				recordRun({ job, result, startedAt: at, endedAt: new Date().toISOString(), earlier });
+				recordRun({ job, result, startedAt: at, endedAt: new Date().toISOString(), earlier, ...(startedNow ? { startedNow } : {}) });
 				return result;
 			};
+
+			// Issue #1336: a person's Start now (`wait:start:<id>`, the console's): the date, or the wait check, this pickup
+			// treats as cleared. Read once, here, and never taken (wait-state.mjs). Every free refusal below still applies, and
+			// so does every gate after this one (slots, limits, the budget, the models). Optional-called: an injected wait
+			// state written before it existed reads none.
+			const startNow = (await waitState.startNowOf?.(job.id)) ?? null;
 
 			// EVERY condition must be one this worker understands, checked before anything else. The loader
 			// refuses an unknown condition, but the loader is a DIFFERENT PROCESS: `job.data.waitFor` arrives
@@ -949,7 +988,12 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// its holds. It holds until the later of its date and the trigger's `after`, each held to its own ceiling, reads
 			// the item again when it wakes, and returns here only once the job may go on (or with the result it ended with).
 			// The trigger's tiers below then run as they always have: a past `after` falls through, a profile is checked.
-			const dated = await deferredStartGate({ job, token, nowMs, project, holdUntil, waitState, deps, deferTo, end: refuseWait, maxMs: deferredStartMaxMs, supersedeRecheckMs: SUPERSEDE_RECHECK_MS, target: targetFor(job.data?.kind, job.data), label: waitLabel(job.data), queueName: QUEUE });
+			const skipDate = startNow?.skip === "date" && job.data?.deferredStart !== undefined && job.data?.deferredStart !== null;
+			if (skipDate) {
+				startedNow = { skipped: "date", by: startNow.by };
+				deps?.log?.("wait_started_now", { jobId: job.id, skipped: "date" });
+			}
+			const dated = await deferredStartGate({ job, token, nowMs, project, holdUntil, waitState, deps, deferTo, end: refuseWait, maxMs: deferredStartMaxMs, supersedeRecheckMs: SUPERSEDE_RECHECK_MS, target: targetFor(job.data?.kind, job.data), label: waitLabel(job.data), queueName: QUEUE, startedNow: skipDate });
 			if (dated !== null) return dated;
 
 			// The pause gate's boundary guard, for its reason: a tick landing on the instant must run rather
@@ -978,9 +1022,17 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				await deferTo(job, token, holdUntil, "wait-after", { project });
 			}
 
+			// Issue #1336: a person's Start now that skips the check. The job goes on as if every profile had answered go, and
+			// clears as such below (a sibling held on this target then finds it satisfied), without running a check.
+			const skipCheck = profiles.length > 0 && startNow?.skip === "check";
+			if (skipCheck) {
+				startedNow = { skipped: "check", by: startNow.by };
+				deps?.log?.("wait_started_now", { jobId: job.id, skipped: "check", profiles: profiles.length });
+			}
+
 			// TIER 2: the polled conditions. Last, because it is the only part of this gate that spawns a
 			// process -- the free refusals above it are free, and the free hold above it is free.
-			if (profiles.length > 0) {
+			if (profiles.length > 0 && !skipCheck) {
 				const held = (await waitState.heldForMs(job.id)) ?? 0;
 				const counted = await waitState.counters(job.id);
 
@@ -1341,7 +1393,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// the container add why the wall clock stayed and what the backstop saw. Null, like `capacity`, before admission.
 		let jobLimitsNow = null;
 		let limitsRecord = null;
-		const recordAfterGate = (args) => recordRun({ ...args, project, size, capacity, earlier, maxTurns: pickupMaxTurns, limits: limitsRecord });
+		const recordAfterGate = (args) => recordRun({ ...args, project, size, capacity, earlier, maxTurns: pickupMaxTurns, limits: limitsRecord, ...(startedNow ? { startedNow } : {}) });
 
 		// The MATCHED ROW's scope keys both the in-process slot and the fleet lease (issue #498), the same string
 		// `budgetCapsFor` hashes below and the boot sweeper hashes from the file: a qualified `github:acme/web` row holds
@@ -1493,7 +1545,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		if (!settingsThrew && settings?.invalid && settings.newer === true) {
 			await releaseAllHolds();
 			deps?.log?.("newer_release_hold", { jobId: job.id, what: "the settings file", delayMs: NEWER_RELEASE_RECHECK_MS });
-			await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { project });
+			await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { project, ...newerOf("the settings file") });
 		}
 
 		// Failover selection precedes endpoint leases and every paid gate. Capture failures here and report them
@@ -1722,7 +1774,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			await releaseAllHolds();
 			if (priorRecordNewer) {
 				deps?.log?.("newer_release_hold", { jobId: job.id, what: newerModelState, delayMs: NEWER_RELEASE_RECHECK_MS });
-				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { project });
+				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { project, ...newerOf(newerModelState) });
 			}
 			// Issue #1298: a selection walk names every candidate it looked at; a subscription check on one model names that one.
 			const named = selectionWait.models ? { strategy: selectionWait.strategy, models: selectionWait.models } : modelWaitOf(selectedEffective ?? job.data, selectionWait.wait, selectionWait.resetAt ?? selectionWait.status?.until, chosenModel);
@@ -2771,7 +2823,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// posted: the job waits for a worker that reads the file. The log names the store, never the error's words.
 			if (error?.newerRelease === true) {
 				deps?.log?.("newer_release_hold", { jobId: job.id, what: typeof error.what === "string" ? error.what : null, delayMs: NEWER_RELEASE_RECHECK_MS });
-				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { project });
+				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { project, ...newerOf(typeof error.what === "string" ? error.what : null) });
 			}
 			// Issue #476: a job whose egress preflight found the rootless network keeper running on its own bridge but younger
 			// than the minimum age is HELD until it is old enough (one `moveToDelayed`, no attempt), the move the hold above
@@ -2874,7 +2926,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// trigger, and its record would be built from data this build cannot read. Nothing is spent, recorded or posted.
 		if (jobDataNewer(job.data)) {
 			deps?.log?.("newer_release_hold", { jobId: job.id, what: "job data", delayMs: NEWER_RELEASE_RECHECK_MS });
-			await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", {});
+			await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { newer: "job-data", ...jobDataVersions(jobDataNewer(job.data)) });
 		}
 		// Issue #761: the triggers file on disk was written by a newer pi-dispatch (start.mjs's reload refused it and keeps
 		// the last good schedules). ONE gate for every job, right after the job data's and before every branch below,
@@ -2885,7 +2937,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// here too, so no schedule the newer file changed runs as it was. Free, before anything is read, held or spent.
 		if (triggersNewer() === true) {
 			deps?.log?.("newer_release_hold", { jobId: job.id, what: "the triggers file", delayMs: NEWER_RELEASE_RECHECK_MS });
-			await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", {});
+			await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { ...newerOf("the triggers file") });
 		}
 		// Issue #761: the settings file was written by a newer pi-dispatch. Asked HERE, with the same `getSettings` the
 		// pickup reads, because several refusals run before the pickup's own read (the question grouping's, the never-fits
@@ -2897,7 +2949,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		try { headSettings = await getSettings(); } catch {}
 		if (headSettings?.invalid && headSettings.newer === true) {
 			deps?.log?.("newer_release_hold", { jobId: job.id, what: "the settings file", delayMs: NEWER_RELEASE_RECHECK_MS });
-			await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", {});
+			await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { ...newerOf("the settings file") });
 		}
 		// Issue #932: a notice that the semantic window dropped a request against a job that had already ended. It is never
 		// run, so it is answered before every gate that could hold it (a pause window, a full scope, a wait): one fixed
@@ -2941,7 +2993,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			} catch (error) {
 				if (error?.newer === true) {
 					deps?.log?.("newer_release_hold", { jobId: job.id, what: "the triggers file", delayMs: NEWER_RELEASE_RECHECK_MS });
-					await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", {});
+					await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { ...newerOf("the triggers file") });
 				}
 				// The last attempt records `unknown` rather than leaving a `waiting` nothing will finish; an earlier one retries.
 				const attempts = Number.isSafeInteger(job.opts?.attempts) ? job.opts.attempts : 1;
@@ -2963,7 +3015,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// reload said so) and answered before writing anything: the job waits as at the head, without using an attempt.
 			if (typeof resolved.newer === "string") {
 				deps?.log?.("newer_release_hold", { jobId: job.id, what: resolved.newer, delayMs: NEWER_RELEASE_RECHECK_MS });
-				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", {});
+				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { ...newerOf(resolved.newer) });
 			}
 			if (resolved.result) {
 				await recordWatchOutcome({ job, result: resolved.result, startedAt: new Date(now()).toISOString(), endedAt: new Date(now()).toISOString() });
@@ -2978,7 +3030,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// the head's checks) and answered before setting any status: the job waits as at the head, never refused.
 			if (typeof resolved.newer === "string") {
 				deps?.log?.("newer_release_hold", { jobId: job.id, what: resolved.newer, delayMs: NEWER_RELEASE_RECHECK_MS });
-				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", {});
+				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { ...newerOf(resolved.newer) });
 			}
 			if (resolved.result) {
 				await recordWatchOutcome({ job, result: resolved.result, startedAt: new Date(now()).toISOString(), endedAt: new Date(now()).toISOString() });
@@ -2993,7 +3045,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			const resolved = await deps.modelPoolCheckRuntime.resolve(job.data, job.id);
 			if (typeof resolved.newer === "string") {
 				deps?.log?.("newer_release_hold", { jobId: job.id, what: resolved.newer, delayMs: NEWER_RELEASE_RECHECK_MS });
-				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", {});
+				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { ...newerOf(resolved.newer) });
 			}
 			if (resolved.result) {
 				await recordWatchOutcome({ job, result: resolved.result, startedAt: new Date(now()).toISOString(), endedAt: new Date(now()).toISOString() });
@@ -3007,12 +3059,12 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			if (!deps.dispatcherRuntime) return { outcome: "policy", reason: "dispatcher-unavailable", budgetReserved: false };
 			if (pauseWindowsNewer() === true) {
 				deps?.log?.("newer_release_hold", { jobId: job.id, what: "the pause windows file", delayMs: NEWER_RELEASE_RECHECK_MS });
-				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", {});
+				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { ...newerOf("the pause windows file") });
 			}
 			const resolved = await deps.dispatcherRuntime.resolve(job.data, job.id);
 			if (typeof resolved.newer === "string") {
 				deps?.log?.("newer_release_hold", { jobId: job.id, what: resolved.newer, delayMs: NEWER_RELEASE_RECHECK_MS });
-				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", {});
+				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { ...newerOf(resolved.newer) });
 			}
 			if (resolved.deferUntil) await deferTo(job, token, resolved.deferUntil, "pause-window");
 			if (resolved.result) {
@@ -3028,7 +3080,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			const resolved = await deps.mergeReview.resolve(job.data, job.id);
 			if (typeof resolved.newer === "string") {
 				deps?.log?.("newer_release_hold", { jobId: job.id, what: resolved.newer, delayMs: NEWER_RELEASE_RECHECK_MS });
-				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", {});
+				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { ...newerOf(resolved.newer) });
 			}
 			if (resolved.result) return recordBeforePickup(job, resolved.result);
 			job.data = resolved.data;
@@ -3039,12 +3091,12 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			if (!deps.workflowRuntime) return { outcome: "policy", reason: "dispatcher-unavailable", budgetReserved: false };
 			if (pauseWindowsNewer() === true) {
 				deps?.log?.("newer_release_hold", { jobId: job.id, what: "the pause windows file", delayMs: NEWER_RELEASE_RECHECK_MS });
-				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", {});
+				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { ...newerOf("the pause windows file") });
 			}
 			const resolved = await deps.workflowRuntime.resolve(job.data, job.id);
 			if (typeof resolved.newer === "string") {
 				deps?.log?.("newer_release_hold", { jobId: job.id, what: resolved.newer, delayMs: NEWER_RELEASE_RECHECK_MS });
-				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", {});
+				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { ...newerOf(resolved.newer) });
 			}
 			// Issue #1298: the workflow's own dispatcher paused by a person is its own reason, never a pause window.
 			if (resolved.deferUntil && resolved.why === "dispatcher-paused") await deferTo(job, token, resolved.deferUntil, "dispatcher-paused", { dispatcher: resolved.dispatcher });
@@ -3063,14 +3115,14 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// this host's upgrade first, before anything is taken, as every other job does at the pause gate.
 			if (pauseWindowsNewer() === true) {
 				deps?.log?.("newer_release_hold", { jobId: job.id, what: "the pause windows file", delayMs: NEWER_RELEASE_RECHECK_MS });
-				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", {});
+				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { ...newerOf("the pause windows file") });
 			}
 			const resolved = await deps.watchRuntime.resolve(job.data, job.id);
 			// Issue #761: the runtime read the triggers file or the settings a newer pi-dispatch wrote (a write that landed
 			// before the watcher's reload said so), and answered BEFORE taking the finding: the job waits as at the head.
 			if (typeof resolved.newer === "string") {
 				deps?.log?.("newer_release_hold", { jobId: job.id, what: resolved.newer, delayMs: NEWER_RELEASE_RECHECK_MS });
-				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", {});
+				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { ...newerOf(resolved.newer) });
 			}
 			if (resolved.deferUntil) await deferTo(job, token, resolved.deferUntil, "pause-window");
 			if (resolved.result) {

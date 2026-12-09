@@ -1460,6 +1460,48 @@ export function waitingLine(row) {
 /** What a queued job's cancel does, the preview's last line. */
 const CANCEL_QUEUED_LINE = "It is removed from its queue before it starts; the run records of other jobs are not touched.";
 
+/** Issue #1336: what still applies to a job started now, every time. */
+export const START_NOW_STILL_LINE = "Still applies: host slots, scoped limits, the budget and the model limits, checked at its pickup as for any job.";
+/** Issue #1336: what a host that does not know Start now does with the job. */
+export const START_NOW_OLDER_LINE = "A host older than this console's release does not know Start now: there the job holds to its date, or asks its check again.";
+
+/**
+ * Issue #1336: a Start now preview's lines, from `planStartNow`'s plan: what is skipped (the date, or the wait check and
+ * its profiles), what of the trigger's own wait still applies after a date, what still applies to every job, and what an
+ * older host does. Profile names are an operator's words; Start now is a person's at the console.
+ */
+export function startNowLines(p) {
+  const profiles = Array.isArray(p?.profiles) ? p.profiles.filter((x) => typeof x === "string") : [];
+  const named = profiles.length > 0 ? ` (${profiles.join(", ")})` : "";
+  const lines = [];
+  if (p?.skip === "date") {
+    lines.push("Skips its date. Its item is read once more, as at its date: a date label taken off or an item that is gone still ends the request.");
+    const after = p.afterAhead === true ? "its trigger's own time" : null;
+    const check = profiles.length > 0 ? `its wait check${named}` : null;
+    if (after || check) lines.push(`Its trigger's own wait still applies after the date: ${[after, check].filter(Boolean).join(" and ")}.`);
+  } else {
+    lines.push(`Skips its wait check${named}, as if it had answered go; another delivery for the same item then finds it already cleared.`);
+  }
+  lines.push(START_NOW_STILL_LINE, START_NOW_OLDER_LINE);
+  return lines;
+}
+
+/** Issue #1337: what clearing a cooldown does, the preview's last line. */
+export const COOLDOWN_CLEAR_LINE = "The jobs waiting on it ask for it again now; its next failure sets a new cooldown as usual.";
+
+/**
+ * Issue #1337: how many jobs the fleet's waiting read finds held by `model`'s cooldown (a model wait's `models` naming it
+ * `cooldown`), as a preview line: a floor where the read was cut, and said as not known where it could not be read.
+ */
+async function cooldownWaitingLine(ctx, model) {
+  const s = await snapshotOf(ctx, { waiting: true });
+  const w = s.snapshot?.waiting;
+  if (!w || w.unreachable || !Array.isArray(w.rows)) return "How many jobs wait on it could not be read.";
+  const n = w.rows.filter((r) => Array.isArray(r?.models) && r.models.some((m) => m?.ref === model && m.blocker === "cooldown")).length;
+  const floor = w.truncated === true || Number(w.queuesCut ?? 0) > 0;
+  return `${floor ? "At least " : ""}${plural(n, "job waits", "jobs wait")} on it${floor ? " (the waiting read was cut)" : ""}.`;
+}
+
 /**
  * One job's bulk result as the response and the audit carry it: the id, ok, and the refusal's sentence, with `partial`
  * kept where the funnel's answer had it (part of that job's change may have been made), so the bar never says "not
@@ -1598,6 +1640,72 @@ const jobActions = [
     async apply(entry, ctx) {
       const res = await ctx.a.rm.cancelQueuedJob({ url: ctx.a.paths.valkeyUrl, jobId: entry.payload.jobId, expect: entry.expect });
       return funnelResult(res, { jobId: entry.payload.jobId, queue: typeof res?.queue === "string" ? res.queue : entry.payload.queue, held: res?.held === true });
+    },
+  },
+  {
+    // Issue #1336: a person starts a job held on its date or its wait check now. The preview says what is skipped and
+    // what still applies; the confirm re-reads the job's wait and refuses one that moved or changed since, writes the
+    // mark the worker's wait gate honours (`wait:start:<id>`, naming who) and promotes the job (`startNowJob`).
+    name: "start-now",
+    kind: "start-now",
+    paid: true,
+    bulk: false,
+    needs: JOB_NEEDS,
+    async preview(body, ctx) {
+      const jobId = jobIdOf(body);
+      const queue = str(body, "queue", { max: 200 });
+      const res = await ctx.a.rm.planStartNow({ url: ctx.a.paths.valkeyUrl, jobId, queue: queue ?? null, now: ctx.now });
+      if (res?.unreachable !== undefined) return { refusal: "the held job could not be read (is Valkey reachable?); nothing was changed", status: 503 };
+      if (typeof res?.refusal === "string") return { refusal: res.refusal, ...(Number.isSafeInteger(res.status) ? { status: res.status } : {}) };
+      const p = res?.plan;
+      if (!p || typeof p.queue !== "string") return { refusal: "the change could not be planned" };
+      const why = waitingLine(p.waiting);
+      const lines = startNowLines(p);
+      const reserve = (await retryReserves(ctx, [{ jobId, queue: p.queue }])).get(jobId) ?? null;
+      return {
+        target: jobId,
+        payload: { jobId, queue: p.queue },
+        // What the confirm holds the job to: where it was found, and the wait its record described then.
+        expect: { queue: p.queue, why: p.why, recordedAt: p.recordedAt },
+        reserve,
+        summary: [`Start held job ${jobId}${p.target ? ` (${p.target})` : ""} now`, ...(why ? [why.text] : []), ...lines],
+        barLines: [...(why ? [why.bar] : []), ...lines],
+      };
+    },
+    async apply(entry, ctx) {
+      const res = await ctx.a.rm.startNowJob({ url: ctx.a.paths.valkeyUrl, jobId: entry.payload.jobId, expect: entry.expect, by: ctx.session?.name, now: ctx.now });
+      return funnelResult(res, { jobId: entry.payload.jobId, queue: typeof res?.queue === "string" ? res.queue : entry.payload.queue, ...(typeof res?.skip === "string" ? { skip: res.skip } : {}) });
+    },
+  },
+  {
+    // Issue #1337: a person clears one model's cooldown, from Models or a job waiting on it. The preview names the model,
+    // when its cooldown would have ended and how many jobs the waiting read finds held by it; the confirm deletes the key
+    // only while it is the cooldown the preview read, then wakes those jobs (`clearModelCooldown`).
+    name: "cooldown-clear",
+    kind: "cooldown-clear",
+    paid: false,
+    bulk: false,
+    needs: [...JOB_NEEDS, "fleet"],
+    async preview(body, ctx) {
+      const model = str(body, "model", { required: true, max: 200 });
+      const res = await ctx.a.rm.planCooldownClear({ url: ctx.a.paths.valkeyUrl, model, now: ctx.now });
+      if (res?.unreachable !== undefined) return { refusal: "the model's cooldown could not be read (is Valkey reachable?); nothing was changed", status: 503 };
+      if (typeof res?.refusal === "string") return { refusal: res.refusal, ...(Number.isSafeInteger(res.status) ? { status: res.status } : {}) };
+      const p = res?.plan;
+      if (!p || !Number.isSafeInteger(p.until)) return { refusal: "the change could not be planned" };
+      const waiting = await cooldownWaitingLine(ctx, p.model);
+      const ends = { text: `Its cooldown would end at ${utcText(p.until)}.`, bar: html`Its cooldown would end at ${timeHtml(p.until)}.` };
+      return {
+        target: p.model,
+        payload: { model: p.model },
+        expect: { until: p.until },
+        summary: [`Clear the cooldown of ${p.model}`, ends.text, waiting, COOLDOWN_CLEAR_LINE],
+        barLines: [ends.bar, waiting, COOLDOWN_CLEAR_LINE],
+      };
+    },
+    async apply(entry, ctx) {
+      const res = await ctx.a.rm.clearModelCooldown({ url: ctx.a.paths.valkeyUrl, model: entry.payload.model, expect: entry.expect, now: ctx.now });
+      return funnelResult(res, { model: entry.payload.model, ...(Number.isSafeInteger(res?.woken) ? { woken: res.woken } : {}) });
     },
   },
   failedOne({ name: "retry-failed", kind: "failed-retry", verb: "Retry", fn: "retryFailedJob" }),
@@ -2394,6 +2502,8 @@ export const UNDO_SENTENCES = Object.freeze({
   cancelled: "A cancelled run stays cancelled; re-run it from its run page (a re-run is paid).",
   held: "The job leaves its queue; a redelivery of the same event queues it again.",
   cancelledQueued: "The job leaves its queue before it starts; a redelivery of the same event, or its trigger's next fire, queues it again.",
+  startedNow: "A start cannot be taken back; cancel the job from its run page before a worker takes it, or stop its run once it has started.",
+  cooldownCleared: "The cooldown is not set back; the model's next failure sets a new one as usual.",
   removed: "The queue's copy is gone; the run records its attempts wrote stay.",
   answer: "The answer is queued, and the worker posts it once the job passes its checks.",
   residentAnswer: "The resident's own worker writes the answer into its /inbox, while it runs or at its next start; no run starts, so there is nothing to cancel.",
@@ -2793,6 +2903,10 @@ const WRITE_RULES = {
   "cancel-held": { fields: ["jobId"], danger: true, undo: say(UNDO_SENTENCES.held), inverse: none, confirmLabel: () => "Cancel the held job", done: (out) => `Cancelled held job ${out.payload.jobId}` },
   "cancel-all-held": { fields: [], danger: true, undo: say(UNDO_SENTENCES.held), inverse: none, confirmLabel: (out) => `Cancel ${plural(out.targets?.length ?? 0, "held job")}`, done: bulkDone("Cancelled", "held job") },
   "cancel-queued": { fields: ["jobId", "queue"], danger: true, undo: say(UNDO_SENTENCES.cancelledQueued), inverse: none, confirmLabel: () => "Cancel the queued job", done: (out) => `Cancelled queued job ${out.payload.jobId}` },
+  // Issues #1336 and #1337: a person's lever on a wait. Neither has an inverse: a start that ran cannot be unrun, and a
+  // cooldown the worker set comes back only from the model's next failure.
+  "start-now": { fields: ["jobId", "queue"], danger: false, undo: say(UNDO_SENTENCES.startedNow), inverse: none, confirmLabel: (out) => paidLabel("Start now", out.reserve), done: (out) => `Asked held job ${out.payload.jobId} to start now` },
+  "cooldown-clear": { fields: ["model"], danger: false, undo: say(UNDO_SENTENCES.cooldownCleared), inverse: none, confirmLabel: () => "Clear the cooldown", done: (out) => `Cleared the cooldown of ${out.payload.model}` },
   "retry-failed": { fields: ["jobId", "queue"], danger: false, undo: say(UNDO_SENTENCES.retried), inverse: none, confirmLabel: (out) => paidLabel("Retry", out.reserve), done: (out) => `Retried failed job ${out.payload.jobId}` },
   "remove-failed": { fields: ["jobId", "queue"], danger: true, undo: say(UNDO_SENTENCES.removed), inverse: none, confirmLabel: () => "Remove the job", done: (out) => `Removed failed job ${out.payload.jobId}` },
   "retry-all-failed": { fields: ["queue", "repo"], danger: false, undo: say(UNDO_SENTENCES.retried), inverse: none, confirmLabel: (out) => bulkPaidLabel("Retry", out), done: bulkDone("Retried", "failed job") },

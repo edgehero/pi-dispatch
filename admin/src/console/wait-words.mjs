@@ -191,6 +191,53 @@ function modelsLead(strategy) {
 	return strategy === "random" ? "Its pool: " : strategy === "failover" ? "Its models in order: " : strategy === "role" ? "Its role's model: " : "Its model: ";
 }
 
+/** Memory in MiB as a person reads it: whole GiB where it is one, else MiB (issue #1338). */
+const memWords = (mib) => (mib % 1024 === 0 ? `${mib / 1024} GiB` : `${mib} MiB`);
+/** CPUs in hundredths as a person reads them: "2 CPUs", "1.5 CPUs", "1 CPU". */
+const cpuWords = (centi) => `${centi / 100} ${centi === 100 ? "CPU" : "CPUs"}`;
+
+/**
+ * Issue #1338: a size that fits no slot, said with its numbers: what the job needs in the dimension that does not fit and
+ * the host's limit for it, its whole job budget or its project's share of it. Null for a record without them (an older
+ * worker's), which keeps the sentence alone.
+ */
+function misfitParts(row) {
+	if (!Number.isSafeInteger(row.memMiB) || !Number.isSafeInteger(row.cpuCenti) || !Number.isSafeInteger(row.fitLimit)) return null;
+	if (row.fit !== "memory" && row.fit !== "cpu") return null;
+	const words = row.fit === "memory" ? memWords : cpuWords;
+	const need = row.fit === "memory" ? `${memWords(row.memMiB)} of memory` : cpuWords(row.cpuCenti);
+	const host = nameOf(row.host);
+	const where = row.fitBy === "share" ? (host === null ? "its project's share of this host" : `its project's share of ${host}`) : row.fitBy === "host" ? (host === null ? "this host's job budget" : `${host}'s job budget`) : null;
+	if (where === null) return null;
+	return [t(`Needs ${need}; ${where} gives at most ${words(row.fitLimit)}`)];
+}
+
+/** What a newer pi-dispatch wrote, by the record's `newer` word (issue #1339). */
+const NEWER_WORDS = Object.freeze({
+	"job-data": "Its job data",
+	triggers: "The triggers file",
+	settings: "The settings overlay",
+	"pause-windows": "The pause windows file",
+	question: "A question record or the triggers file",
+	checkpoint: "Its run's checkpoint",
+	"run-record": "Its previous attempt's run record",
+	"model-policy": "The random model policy",
+	"local-event": "Its local event's record",
+});
+
+/**
+ * Issue #1339: what is newer than the host, said with what the record knows: the kind, the version it declares and the
+ * one the host reads where the gate knew them ("version not known" where it did not), and the release the host runs.
+ * Null for a record that names no kind (an older worker's), which keeps the host alone.
+ */
+function newerParts(row) {
+	if (typeof row.newer !== "string" || !Object.hasOwn(NEWER_WORDS, row.newer)) return null;
+	const host = nameOf(row.host);
+	const versions = Number.isSafeInteger(row.declared) && Number.isSafeInteger(row.reads) ? ` (version ${row.declared}; this host reads up to ${row.reads})` : ", version not known";
+	const release = nameOf(row.release) === null ? null : t(`. ${host === null ? "This host" : host} runs pi-dispatch ${row.release}`);
+	return [t(`${NEWER_WORDS[row.newer]} was written by a newer pi-dispatch${versions}`), ...(release ? [release] : [])];
+}
+
 /** A host budget's verdict word in plain words. */
 const BUDGET_WORDS = Object.freeze({ memory: "memory", cpu: "CPU", count: "the number of jobs", share: "its project's share", "running-here": "jobs already running here", unseeded: "a budget not read yet", budget: "the budget" });
 
@@ -235,7 +282,9 @@ function blockerOf(row, ctx) {
 	// dispatcher (as a trigger's opens it by index), an agent's opens the list.
 	if (why === "dispatcher-paused" && nameOf(row.dispatcher) !== null) return sees(ctx) ? [t("Dispatcher "), code(row.dispatcher), t(", paused by a person")] : [t("Its dispatcher, paused by a person")];
 	if (why === "host-budget" && Object.hasOwn(BUDGET_WORDS, row.budgetWhy ?? "")) return [t(`Short of ${BUDGET_WORDS[row.budgetWhy]}`)];
-	if (why === "newer-release" && nameOf(row.host) !== null) return [t("Host "), code(row.host)];
+	// Issues #1338 and #1339: the numbers a size needs, and what is newer, where the record names them.
+	if (why === "size-never-fits") return misfitParts(row);
+	if (why === "newer-release") return newerParts(row) ?? (nameOf(row.host) !== null ? [t("Host "), code(row.host)] : null);
 	if (why === "wait-supersede" && nameOf(row.holder) !== null) return [t("Run "), code(row.holder)];
 	if (why === "wait-unclear" && Number.isSafeInteger(row.streak)) return [t(`Its wait check answered unreadably ${row.streak} ${row.streak === 1 ? "time" : "times"} in a row`)];
 	if ((why === "wait-hold" || why === "wait-after" || why === "wait-unclear" || why === "wait-throttled" || why === "wait-aborted") && triggerOf(row, ctx) !== null && sees(ctx)) {
@@ -274,6 +323,10 @@ const holderRun = (row) => (nameOf(row.holder) !== null ? [page("Open the run it
 const limits = page("Change the limit", "config", null, "cf-scoped-limits");
 const pauseWindows = page("Edit the pause windows", "config", null, "cf-pause-windows");
 const models = page("See the models", "models", null, "p-model-pools");
+/** Issue #1337: where a person clears a model's cooldown. */
+const cooldowns = page("Clear a cooldown", "models", null, "p-cooldowns");
+/** Issue #1336: where a person starts a held job now: its own run page, which draws the button. */
+const startNowPage = (row) => (typeof row.jobId === "string" && row.jobId !== "" ? [page("Start it now", "run", { id: row.jobId })] : []);
 const subscriptions = page("See the subscription", "connections", null, "p-subscription-auth");
 
 /**
@@ -288,7 +341,8 @@ export const WAIT_REASONS = Object.freeze({
 	canary: { short: "behind the model canary", selfClears: true, levers: () => [] },
 	"pause-window": { short: "in a pause window", selfClears: true, levers: () => [pauseWindows] },
 	"dispatcher-paused": { short: "on a paused dispatcher", selfClears: false, levers: (row, ctx) => [page("Resume the dispatcher", "dispatchers", nameOf(row.dispatcher) === null || ctx?.role === "agent" ? null : { id: row.dispatcher })] },
-	"size-never-fits": { short: "too big for this host", selfClears: false, levers: (row) => [...hostPage(row), limits] },
+	// Issue #1338: the project's size and its share of the host are both its row in the scoped limits; another host is Fleet.
+	"size-never-fits": { short: "too big for this host", selfClears: false, levers: (row) => [...hostPage(row), page(row.fitBy === "share" ? "Change its project's size or share" : "Change its project's size", "config", null, "cf-scoped-limits"), page("See the other hosts", "fleet")] },
 	"host-slot": { short: "waiting for a job slot", selfClears: true, levers: (row) => [...hostPage(row), page("Change the slots", "config", null, "cf-settings")] },
 	"scope-folder": { short: "on a busy folder", selfClears: true, levers: (row) => (typeof row.scope === "string" ? [limits] : []) },
 	"schedule-busy": { short: "behind their schedule's previous run", selfClears: true, levers: editTrigger },
@@ -300,7 +354,7 @@ export const WAIT_REASONS = Object.freeze({
 	"subscription-owner": { short: "waiting for their subscription's host", selfClears: false, levers: () => [subscriptions] },
 	"subscription-auth": { short: "on a sign-in that is renewing", selfClears: true, levers: () => [subscriptions] },
 	"subscription-reserve": { short: "on a subscription at its reserve", selfClears: true, levers: (row) => [subscriptions, ...editTrigger(row)] },
-	"model-cooldown": { short: "on models cooling down", selfClears: true, levers: (row) => [models, ...editTrigger(row)] },
+	"model-cooldown": { short: "on models cooling down", selfClears: true, levers: (row) => [models, cooldowns, ...editTrigger(row)] },
 	"model-window": { short: "on a model's full dollar window", selfClears: true, levers: (row) => [limits, models, ...editTrigger(row)] },
 	"model-selection": { short: "choosing a model", selfClears: true, levers: () => [] },
 	"host-budget": { short: "on a full host budget", selfClears: true, levers: (row) => [...hostPage(row), limits] },
@@ -310,12 +364,12 @@ export const WAIT_REASONS = Object.freeze({
 	"recovery-wait": { short: "recovering a run still running", selfClears: true, levers: holderRun },
 	"recovery-retry": { short: "recovering a run, asking again", selfClears: true, levers: holderRun },
 	"wait-after": { short: "held until a time", selfClears: true, levers: editTrigger },
-	"wait-hold": { short: "held on a wait check", selfClears: true, levers: editTrigger },
-	"wait-throttled": { short: "waiting for a check slot", selfClears: true, levers: () => [] },
+	"wait-hold": { short: "held on a wait check", selfClears: true, levers: (row) => [...startNowPage(row), ...editTrigger(row)] },
+	"wait-throttled": { short: "waiting for a check slot", selfClears: true, levers: startNowPage },
 	"wait-supersede": { short: "behind another delivery", selfClears: true, levers: holderRun },
 	"wait-aborted": { short: "with a stopped wait check", selfClears: true, levers: () => [] },
-	"wait-unclear": { short: "on an unreadable wait check", selfClears: false, levers: editTrigger },
-	"deferred-start": { short: "dated", selfClears: true, levers: () => [] },
+	"wait-unclear": { short: "on an unreadable wait check", selfClears: false, levers: (row) => [...startNowPage(row), ...editTrigger(row)] },
+	"deferred-start": { short: "dated", selfClears: true, levers: startNowPage },
 	"deferred-start-reread": { short: "dated, their item unread", selfClears: true, levers: () => [] },
 	"podman-restart": { short: "waiting for Podman to restart", selfClears: true, levers: hostPage },
 	"netns-keeper": { short: "waiting for the network keeper", selfClears: true, levers: hostPage },
@@ -481,4 +535,29 @@ export function waitForAgent(row, ctx = {}) {
 	});
 	// Issue #1340: when it was queued, so the chat can say how long it has waited, as the card does.
 	return { says: partsText(ex.why), holds: ex.blocker === null ? null : partsText(ex.blocker), queuedAt: instantOf(row.queuedAt), freeAt: ex.freeAt, nextLookAt: ex.nextLookAt, selfClears: ex.selfClears, ...(ex.needsPerson ? { needsPerson: ex.needsPerson } : {}), canDo };
+}
+
+// ── The levers a person works on the row itself ──────────────────────────────────────────────────────────────────────
+
+/**
+ * Issue #1336: the reasons Start now lifts, with what it skips: a dated request's date, or the wait check (held on it,
+ * waiting for a check slot, or answering unreadably). One table, read by the pages that draw the button and by the
+ * planner, which refuses any other reason.
+ */
+export const START_NOW_WHYS = Object.freeze({ "deferred-start": "date", "wait-hold": "check", "wait-throttled": "check", "wait-unclear": "check" });
+
+/**
+ * The actions a person may take on a waiting row itself, beside the pages its levers link (issues #1336, #1337), as
+ * `{ action, label, fields }` for a page to draw as a button where the reader may act: Start now for a row delayed on a
+ * reason Start now lifts, and Clear cooldown for a row whose record names a model held by its cooldown (the first one,
+ * in the order the wait looked at them: the model the job would take first). Pure; a row past its due (`due`) or one
+ * whose reason this console does not know gets none, since what it waits on is no longer what its record says.
+ */
+export function waitActionsOf(row) {
+	if (row === null || typeof row !== "object" || row.bucket === "due" || row.known !== true || typeof row.jobId !== "string") return [];
+	const out = [];
+	if (row.state === "delayed" && Object.hasOwn(START_NOW_WHYS, row.why) && typeof row.queue === "string") out.push({ action: "start-now", label: "Start now", fields: [["jobId", row.jobId], ["queue", row.queue]] });
+	const cooling = Array.isArray(row.models) ? row.models.find((m) => m?.blocker === "cooldown" && typeof m.ref === "string") : null;
+	if (cooling) out.push({ action: "cooldown-clear", label: "Clear cooldown", fields: [["model", cooling.ref]] });
+	return out;
 }

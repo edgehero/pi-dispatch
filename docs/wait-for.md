@@ -268,6 +268,12 @@ started, which takes a held one too and whose preview says why the job waits
 ([Cancelling a queued job](console.md#cancelling-a-queued-job)). `pi-dispatch cancel` and the console's queued-job
 cancel also delete the job's defer record (trap 4); the other doors leave it to expire on its own, unread.
 
+To run a held or dated job now instead, the console's **Start now** on its line, on Fleet or on its run page skips its
+date, or its wait check as if it had answered yes, at its next pickup; host slots, limits, the budget and the model
+limits still apply, and the run's record says a person started it now
+([Starting a held job now](console.md#starting-a-held-job-now)). A host older than the console's release holds the job
+to its date or asks its check again, as before.
+
 Whichever door: nothing else prunes the delayed set, and a cancelled job is gone rather than deferred. The hold goes
 first, so if the job's own removal then fails (most often a worker took it in that moment), the job is left without
 its hold, and every door says so rather than that nothing happened: `pi-dispatch cancel` says to run it again, and the

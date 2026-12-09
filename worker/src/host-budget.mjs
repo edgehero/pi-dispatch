@@ -352,6 +352,22 @@ export function neverFits(size, budget, share = null) {
 	return null;
 }
 
+/**
+ * What a size that can never start here does not fit (PURE, issue #1338), or null when `neverFits` says it can: `{ fitBy,
+ * fit, fitLimit }`, `fitBy` `neverFits`' verdict (`host` or `share`), `fit` the first dimension that does not fit
+ * (`memory` before `cpu`, `admit`'s order) and `fitLimit` that dimension's limit in its own unit (MiB, or hundredths of a
+ * CPU): the budget for `host`, its `share` percent rounded down for `share`. The numbers a person needs to make the job
+ * fit, so a waiting job's record can say them.
+ */
+export function misfitOf(size, budget, share = null) {
+	const fitBy = neverFits(size, budget, share);
+	if (fitBy === null) return null;
+	const ok = fitBy === "host" ? (x, whole) => fits(x, whole) : (x, whole) => withinShare(x, whole, share);
+	const fit = ok(size.memMiB, budget.memMiB) ? "cpu" : "memory";
+	const whole = fit === "memory" ? budget.memMiB : budget.cpuCenti;
+	return { fitBy, fit, fitLimit: fitBy === "host" ? whole : Math.floor((share * whole) / 100) };
+}
+
 /** A budget as the registry row carries it (INT-HOST-REGISTRY-CONTRACT): an integer as text, `off`, or "" for unknown. */
 export function budgetField(value) {
 	return value === Infinity ? "off" : Number.isSafeInteger(value) ? String(value) : "";

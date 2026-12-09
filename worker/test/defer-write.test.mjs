@@ -363,3 +363,21 @@ test("BY SHAPE: every reason in the table is written by a site, and every site w
 	// The four infrastructure retries note their backoff right before their throw.
 	assert.equal([...index.matchAll(/await noteRetry\(job, \{ project \}\);\n\t+throw (?:loop|error);/g)].length, 4);
 });
+
+test("the release this host runs is written on a newer-release record alone, beside what is newer (#1339)", { skip }, async () => {
+	const redis = withDeferRecords({});
+	const d = make({ redis, now: () => NOW, hostName: "build3", release: "5.6.1", nonce: () => N1 });
+	const newer = spyJob({ id: "gh-newer" });
+	await assert.rejects(() => d.deferTo(newer.job, "t", NOW + 600_000, "newer-release", { newer: "job-data", declared: 19, reads: 18 }), (e) => e instanceof bullmq.DelayedError);
+	const fields = deferFieldsOf(redis, "gh-newer");
+	assert.deepEqual([fields.newer, fields.declared, fields.reads, fields.release], ["job-data", "19", "18", "5.6.1"]);
+	// Any other reason, even one handed a release by mistake, records none: the field describes a newer-release wait.
+	const other = spyJob({ id: "gh-slot" });
+	await assert.rejects(() => d.deferTo(other.job, "t", NOW + 5_000, "host-slot", { release: "9.9.9" }), (e) => e instanceof bullmq.DelayedError);
+	assert.equal(Object.hasOwn(deferFieldsOf(redis, "gh-slot"), "release"), false);
+	// A size that fits no slot carries its numbers through the writer.
+	const big = spyJob({ id: "gh-big" });
+	await assert.rejects(() => d.deferTo(big.job, "t", NOW + 60_000, "size-never-fits", { memMiB: 8192, cpuCenti: 200, fit: "memory", fitBy: "share", fitLimit: 2048 }), (e) => e instanceof bullmq.DelayedError);
+	const sized = deferFieldsOf(redis, "gh-big");
+	assert.deepEqual([sized.memMiB, sized.cpuCenti, sized.fit, sized.fitBy, sized.fitLimit], ["8192", "200", "memory", "share", "2048"]);
+});

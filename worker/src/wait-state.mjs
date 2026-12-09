@@ -55,6 +55,14 @@
  *   wait:item:<item>          HASH { <jobId>: `<queueName> <key>` } -- the per-item index of held dated jobs, so a wake
  *                             notice (a label removed) finds them, on whichever queue holds each, without a scan. TTL
  *                             the longest hold it lists; every reader treats a member as a hint and asks the job itself
+ *
+ * Start now (issue #1336) adds one more, written by the operator console and read by the wait gate:
+ *   wait:start:<jobId>        STRING `<skip> <atMs> <by>` -- a person asked this held job to start now: `skip` is what the
+ *                             gate treats as cleared (`date`, a dated request's date; `check`, its wait check), `by` the
+ *                             console token name that asked. TTL `START_NOW_TTL_MS`. The gate READS it and never deletes
+ *                             it, so a pickup a later gate defers (a busy folder, a full budget) still skips the same
+ *                             wait when it comes back; it expires on its own. A worker older than this key never reads
+ *                             it: the job then holds to its date, or asks its check again, as before.
  */
 
 /** Slack added to every lease so a hold that wakes exactly on time never races its own key's expiry. */
@@ -89,6 +97,33 @@ export const datedLeaseKey = (key) => `wait:dated:${key}`;
 export const itemIndexKey = (item) => `wait:item:${item}`;
 export const endedKey = (itemFlow) => `wait:ended:${itemFlow}`;
 export const wokeKey = (item) => `wait:woke:${item}`;
+/** Issue #1336: a person's Start now for a held job, read by the wait gate (see the header). */
+export const startNowKey = (jobId) => `wait:start:${jobId}`;
+/** What Start now can skip: a dated request's date, or the job's wait check. */
+export const START_NOW_SKIPS = Object.freeze(["date", "check"]);
+/**
+ * How long a Start now is honoured: a day, past any wait for a free slot a healthy fleet has, so a job that waits for a
+ * slot or a budget after it started still skips its date or check when it comes back to the wait gate. A job that comes
+ * back later than that holds again, and the console shows it held, with Start now on its row again.
+ */
+export const START_NOW_TTL_MS = 24 * 3600 * 1000;
+/** A console token name, as the mark names who asked (`console-tokens.mjs`' name rule). */
+const START_NOW_BY_RE = /^[a-z0-9][a-z0-9._-]{0,31}$/;
+
+/** The mark's value for `{ skip, atMs, by }`, or null for anything outside its rules (the one writer's spelling). */
+export function startNowValue({ skip, atMs, by } = {}) {
+	if (!START_NOW_SKIPS.includes(skip) || !Number.isSafeInteger(atMs) || atMs < 0 || typeof by !== "string" || !START_NOW_BY_RE.test(by)) return null;
+	return `${skip} ${atMs} ${by}`;
+}
+
+/** A mark read back, `{ skip, atMs, by }`, or null for anything `startNowValue` does not write. */
+export function parseStartNow(value) {
+	const m = typeof value === "string" ? /^(date|check) (\d{1,16}) ([a-z0-9][a-z0-9._-]{0,31})$/.exec(value) : null;
+	if (!m) return null;
+	const atMs = Number(m[2]);
+	return Number.isSafeInteger(atMs) ? { skip: m[1], atMs, by: m[3] } : null;
+}
+
 /** How long an ended hold's moment is remembered: the longest an earlier gate (a pause window aside) defers a re-fire. */
 export const DATED_ENDED_MS = 3600 * 1000;
 
@@ -607,6 +642,19 @@ export function makeWaitState({ redis, now = () => Date.now(), counterTtlMs = 25
 				await redis.pexpire(jobKey(jobId), counterTtlMs);
 			} catch {
 				// Fail open: a lost answer costs a console its detail, never the gate its decision.
+			}
+		},
+
+		/**
+		 * A person's Start now for this job (issue #1336, `wait:start:<id>`), `{ skip, atMs, by }`, or null: none, one this
+		 * build does not read, or a read that failed. Read, never taken: see the header. A fault answers null, so the job
+		 * waits as it would have, the safe side of a wait a person asked to skip.
+		 */
+		async startNowOf(jobId) {
+			try {
+				return parseStartNow(await redis.get(startNowKey(jobId)));
+			} catch {
+				return null;
 			}
 		},
 
