@@ -5,7 +5,7 @@ System > Spend: what pi cost and what it delivered for it, by day and by project
 **How a person uses it.**
 - **Four numbers**: today, this week, merged this week, and cost per merged change (#1308).
 - **This week, by day**: spend as bars, with the merged count under each day.
-- **By project** (#1318): spend against allocation, merged, cost per merged change, what is left on the roadmap and its measured cost.
+- **By project** (#1318): spend against allocation, merged, cost per merged change, Now and Next on the roadmap, and item cost as median and p80, or not known.
 - **For your dashboards** (#1312): the JSON reads and the metrics file.
 
 **Panels.** `p-wsp-top`, `p-wsp-days`, `p-wsp-projects`, `p-wsp-export`.

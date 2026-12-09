@@ -9,7 +9,7 @@ One project's Overview: the goal and its path, the board in short, what was deli
 - **How work runs in api**: each automation of the project with its own chain, and how many steps its skill declares in its SKILL.md in acme/api (#1355), or that it declares none.
 - **Delivered, last 30 days** (#1308): merged, first pass, time to merge, cost per merged change, reverted.
 - **Views** (#1328, #1329): the board, a table the project shaped, and a view pi drew in a sealed frame. New view, or ask pi to propose one.
-- **Health** (#1316): each target, its last value, since when it is off, and the issue pi opened for it.
+- **Health** (#1316): each target, its last value, since when it is off, and the issue filed for it; the repair in shadow, which starts nothing.
 - **What api knows** (#1317): standing answers, the ones to re-confirm, and a note pi proposes with its source: Adopt, Edit then adopt, or Dismiss.
 - **Council** (#1242): its mode, toward its bar, what it may decide, decision notes.
 

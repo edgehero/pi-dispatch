@@ -155,7 +155,8 @@ def runlive_page():
   {props([("Task", '<a class="link" href="#">web#520</a> Date format for exports'), ("Started by", '<a class="link" href="#">Fix frontend issues</a>'),
           ("Machine", "mini1, local · 2 of 4 slots busy"), ("Model", code("claude-sonnet-5-5")), ("Started", "14m ago"), ("Spent", "$0.38 of its $2.00 limit")])}
   <div class="pbar" role="img" aria-label="19% of the limit"><span class="pbar__f pb19"></span></div>
-  {fold("Open a terminal", '<p class="wf-sys__l">Operators only. It attaches to this attempt&#39;s session on mini1.</p>' + code("pi-dispatch attach gh-8d14"), sub="operators")}
+  <div class="tk__acts">{btn("Open a terminal", "", "terminal")}<span class="muted">operators; attaches to this attempt on mini1</span></div>
+  {fold("Or in your own terminal", code("pi-dispatch attach gh-8d14"), sub="")}
   {fold("Under the hood", props([("Session", code("pi/issue-520")), ("Loaded", "2 skills, 1 MCP server"), ("Image", code("pi-job 5.6.1"))]), sub="session, loaded")}
 </aside>"""
     tiles = "".join([
@@ -319,8 +320,9 @@ def security_page():
         wt([("What jobs run", False), ("Pinned", False), ("Newest", False), ("", False)], [
         ["pi, in every job", "1.8.0", "1.9.0", '<a class="link" href="#">The bump pull request</a>'],
         ["pi-lint extension", "1.4.2", "1.4.3", "canary passed, gh-c0a7, $0.19 " + btn("Adopt", "")],
-        ["pi-test-runner extension", "0.9.0", "0.10.0", btn("Run a canary", "", "play")]]) +
-        '<p class="wf-sys__l">Adopt shows each host&#39;s change, with Undo; an offline host adopts when it returns. pi on a host is the operator&#39;s own: mini2 has 1.7.2, updated there with pi update --all. Jobs never update anything.</p>', id_="p-wse-updates")
+        ["pi-test-runner extension", "0.9.0", "0.10.0", btn("Run a canary", "", "play")],
+        ["pi on mini2, the host&#39;s own", "1.7.2", "1.8.0", btn("Update pi on mini2", "", "rerun")]]) +
+        '<p class="wf-sys__l">Adopt shows each host&#39;s change, with Undo; an offline host adopts when it returns. pi on each host: mini2 has 1.7.2; Update pi on mini2 runs the update there, after a preview. Jobs never update anything.</p>', id_="p-wse-updates")
     audit = wcard("Audit log", say("The chain holds: 4,812 rows, each signed by the one before.", "ok") +
                   wt([("When", False), ("Who", False), ("What", False)], [
                       ["14:20", "ops", "saved the automation Fix billing issues"], ["14:05", "worker on build3", "refused: billing#260 asked for stripe-live"],
@@ -619,32 +621,32 @@ README3 = {
                      "The sign-in routes, the device code, the token check, remembered devices, roles.",
                      "It replaces SignIn, AccessStates, ErrorPage and DevicesScreen. The sign-in page is the one page outside the shell."),
     "WorkSecurity": rd("Settings > Secrets, Access, Updates and Audit log: names and states never values, who has which role, what each machine runs, and every write.",
-                       "- **Secrets**: problems first, then each bundle or profile by name, who uses it, when it was last read.\n- **Access**: each person and their role; Invite.\n- **Updates**: pi on each machine; Adopt after a preview. Jobs never update anything.\n- **Audit log**: whether the chain holds, then the latest writes and refusals; Export.",
+                       "- **Secrets**: problems first, then each bundle or profile by name, who uses it, when it was last read.\n- **Access**: each person and their role; Invite.\n- **Updates**: pinned against newest, with the bump pull request when checks fail; an extension's canary and Adopt; Update pi on a host as a button. Each after a preview. Jobs never update anything.\n- **Audit log**: whether the chain holds, then the latest writes and refusals; Export.",
                        ["p-wse-secrets", "p-wse-access", "p-wse-updates", "p-wse-audit"],
                        "Secret profiles and bundles with their resolvers, roles, pinned versions per host, the hash-chained audit log.",
                        "It replaces SecretsScreen, UpdatesScreen and AuditScreen as sections of one Settings page (#1293)."),
     "WorkZeroTouch": rd("System > Runs > Zero touch: how often an attempt needed a person, where, and the fix for a question runs keep asking.",
-                        "- **The numbers**: touches per 10 attempts and the trend, attempts with no person, questions, approvals.\n- **A question runs keep asking**: pi's drafted standing answer with its source, tried on the kept attempts; Adopt, Edit then adopt, Dismiss.\n- **By project**, **Fixes that worked**, **What counts as a touch**.",
+                        "- **The numbers**: touches per 10 attempts and the trend, attempts with no person, questions, approvals.\n- **A question runs keep asking**: a group a person named, never the question text; a sentence drafted by a run for the automation's instructions, with the room left and its replay on kept runs; Add to instructions, Edit first, Try on kept runs.\n- **Fixes and how they do**: each fix's verdict (helping, observing, no change, worse, unknown); Undo on no change or worse.\n- **By project**, **What counts as a touch**.",
                         ["p-wzt-numbers", "p-wzt-asks", "p-wzt-projects", "p-wzt-fixed", "p-wzt-rules"],
-                        "Zero touch's counts and question groups, a drafted fix, its trial on kept attempts (#1314), standing answers (#1317).",
+                        "Zero touch's counts and named question groups, a drafted fix and its replay on kept runs, verdicts (#1314).",
                         "A number to drive to zero, and the one action that lowers it, on one page.", "**Planned (#1314).** Not built. Drawn in the one layout #1352 decided on 9 Dec."),
     "WorkKnowledge": rd("Project > Knowledge: standing answers with their sources, the ones to re-confirm, and notes pi proposes from an attempt.",
-                        "- **Standing answers**: question, answer, source, how often used; a mark when its source changed.\n- **Proposed by pi**: a note from an attempt with its source; Adopt, Edit then adopt, Dismiss.\n- **To re-confirm**: answers whose source changed or that nobody used in 60 days.",
+                        "- **Standing answers**: question, answer, source, how often used; a mark when its source changed.\n- **Proposed by pi**: a note from an attempt with its source; Adopt, Edit then adopt, Dismiss.\n- **To re-confirm**: answers whose source changed or whose review date passed (`reviewAfterDays`); Re-confirm or Edit. A stale answer is held back from drafts and the council.",
                         ["p-wk-answers", "p-wk-proposed", "p-wk-reconfirm"],
                         "Standing answers and their sources at the default branch, proposals from attempts, use counts (#1317).",
                         "Answers that name their source can go stale visibly, so jobs are never told something the repository no longer says.", "**Planned (#1317).** Not built. Drawn in the one layout #1352 decided on 9 Dec."),
-    "WorkViews": rd("Project > a view it made: a table drawn from pi-dispatch's records, its shape, and a view pi proposes in a sealed frame.",
-                    "- **The view**: here a table of the tasks labelled migration:exports.\n- **Shape**: board, table, timeline or matrix; rows, columns, grouping, who sees it; Save view.\n- **pi proposes a view**: drawn in a sealed frame (#1329); Keep it or Dismiss.",
+    "WorkViews": rd("Project > a view it made: a table drawn from pi-dispatch's records, its shape on declared fields, and a view pi proposes as a spec the console draws.",
+                    "- **The view**: here a table of the tasks from the automation migrate-exports; who made it; Back to the default view.\n- **Shape**: board, table, timeline, matrix or counts; its source, a filter on fields the source declares, columns, sort, limit, who sees it; Save view. A label or milestone is refused at save.\n- **pi proposes a view**: a spec only, drawn with the console's kit, no agent markup; Adopt or Dismiss.",
                     ["p-wv-view", "p-wv-shape", "p-wv-proposed"],
-                    "Work records, lanes and outcomes (#1309, #1308); saved view definitions (#1328); the sealed frame (#1329).",
+                    "Work records, lanes and outcomes (#1309, #1308); view specs and their closed fields, proposals (#1328).",
                     "A project shapes its own view from data pi-dispatch already holds, without an outside query.", "**Planned (#1328).** Not built. Drawn in the one layout #1352 decided on 9 Dec."),
-    "WorkIntegrations": rd("Settings > Integrations > Add Linear: a known outside tool in one Confirm: what it does, its pinned tools, the one host it may reach, its two key names, and who may use it.",
-                           "- **What it adds**: the MCP server pinned, the host, the key names. Values never pass through the page.\n- **Who may use it**: per automation, read or write.\n- **The change**: the lines added, then Add.",
+    "WorkIntegrations": rd("Settings > Integrations > Add Linear: a known outside tool in one Confirm: what it reads and writes, its two server names, the egress it widens, the tokens to make and where to bind them.",
+                           "- **What it adds**: what it reads and writes; `linear` reads, `linear-write` also writes; no package is installed.\n- **Tokens**: a read token and a write token, and where to bind each. Values never pass through the page.\n- **The change**: two entries in mcp.integrations.json and the egress line, a widening for every host; no automation uses it until turned on on its page; Undo.",
                            ["p-wi2-dialog"],
-                           "The catalogue of known tools, the deployment files' writer, secret names, per-trigger grants (#1323).",
+                           "The catalogue of known tools, the console's own overlay file, the egress allowlist, secret names (#1323).",
                            "One Confirm with the whole change visible is safer than a page per file.", "**Planned (#1323).** Not built. Drawn in the one layout #1352 decided on 9 Dec."),
     "WorkCredentials": rd("Settings > What jobs hold: the model relay on each host, forge tokens with their scope and end, what each automation's jobs hold, and today's revocations.",
-                          "- **Model keys stay on the hosts**: each relay and its jobs.\n- **Forge tokens**: per attempt, what it may do and when it ends.\n- **What each automation's jobs hold**, **Revoked today**.",
+                          "- **Model keys stay on the hosts**: each relay and its jobs; a subscription's lease; a provider the relay does not serve.\n- **Forge tokens**: per attempt, what it may do and when it ends; tokens that cannot be revoked say so.\n- **What each automation's jobs hold**, **Revoked today**.",
                           ["p-wcr-relay", "p-wcr-forge", "p-wcr-autos", "p-wcr-log"],
                           "The host relay, job tokens, forge token issue and revoke records (#1311).",
                           "A person can see at a glance that no job holds a key longer than it runs.", "**Planned (#1311).** Not built. Drawn in the one layout #1352 decided on 9 Dec."),

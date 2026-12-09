@@ -5,7 +5,7 @@ A council's run: the request it judged, what it knew, each member's vote, and th
 **How a person uses it.**
 - **The request**, as the agent wrote it, and its class.
 - **What it knew**: the project's sources and the decider's notes.
-- **Votes**: model, vote, how sure, enough context, cost; each reason opens.
+- **Votes**: model, its vote in each round, how sure, enough context, cost; each reason opens; the caps; Decide now.
 - **The count**: each condition, decided by worker code; when one fails, it goes to a person with the council's lean.
 
 **Panels.** `p-wco-request`, `p-wco-knew`, `p-wco-votes`, `p-wco-count`.

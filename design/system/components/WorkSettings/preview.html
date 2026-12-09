@@ -1,4 +1,4 @@
-<!-- @dsCard group="Settings" height=2000 width=1440 subtitle="Settings: every setting a control, notifications, integrations" -->
+<!-- @dsCard group="Settings" height=2090 width=1440 subtitle="Settings: every setting a control, notifications, integrations" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -635,7 +635,7 @@
   <a class="btn btn--sm wf-askbtn" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-comment"/></svg>Ask pi</a>
 </div>
 <div class="wf-head">
-  <div><h1>Settings</h1><p class="wf-sub">Everything is set here. No page sends you to a file, a variable or a command, except backup, which says why.</p></div>
+  <div><h1>Settings</h1><p class="wf-sub">Everything is set here. No page sends you to a file, a variable or a command.</p></div>
   
 </div><div class="st"><nav class="st__nav" aria-label="Settings"><a href="#" aria-current="page">General</a><a href="#">Notifications</a><a href="#">Integrations</a><a href="#">Connections</a><a href="#">Secrets</a><a href="#">Access</a><a href="#">What jobs hold</a><a href="#">Updates</a><a href="#">Audit log</a><a href="#">Backup</a></nav><div class="wf-stack"><section class="wf-card" id="p-wse-general" data-panel>
   <div class="wf-card__h"><h2>General</h2></div>
@@ -651,7 +651,7 @@
   <ul class="setl"><li class="setr"><span><b>GitHub</b><small>The App acme-pi, created here in your browser. 3 repositories.</small></span><a class="btn btn--sm" href="#">Manage</a></li><li class="setr"><span><b>GitLab</b><small>acme on gitlab.com, through a token. 1 repository.</small></span><a class="btn btn--sm" href="#">Manage</a></li><li class="setr"><span><b>Forgejo, Azure DevOps</b><small>Not connected. Each works as GitHub does.</small></span><a class="btn btn--sm" href="#">Connect</a></li><li class="setr"><span><b>Folders</b><small>2 on mini1, with no forge. Their tasks are kept here.</small></span><a class="btn btn--sm" href="#">Manage</a></li><li class="setr"><span><b>Models</b><small>Anthropic and OpenAI keys, checked 14:02.</small></span><a class="btn btn--sm" href="#">Manage</a></li><li class="setr"><span><b>Webhooks</b><small>412 of 412 delivered today, from GitHub and GitLab.</small></span><a class="btn btn--sm" href="#">Deliveries</a></li><li class="setr"><span><b>Reach per machine</b><small>Hosts jobs may reach, by machine; private endpoints by name.</small></span><a class="btn btn--sm" href="#">Manage</a></li><li class="setr"><span><b>MCP servers and pi packages</b><small>2 MCP servers, 3 staged packages, each pinned.</small></span><a class="btn btn--sm" href="#">Manage</a></li></ul>
 </section><section class="wf-card" id="p-wse-backup" data-panel>
   <div class="wf-card__h"><h2>Backup</h2></div>
-  <p class="wf-say">A backup stops the services while it copies, so it runs on the host: <code class="wf-mono">pi-dispatch backup</code>, which checks what it copied. The last one was checked on 7 Dec.</p>
+  <p class="wf-say">Back up now runs the checked backup on mini1. It stops the services while it copies, and the preview says how long. The last one was checked on 7 Dec.</p><div class="tk__acts"><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-box"/></svg>Back up now</a><a class="btn btn--sm btn--ghost" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg>Restore</a></div><details class="wf-fold"><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg><b>Or in a terminal</b></summary><div class="wf-fold__b"><p class="wf-sys__l"><code class="wf-mono">pi-dispatch backup</code></p></div></details>
 </section></div></div>
 </main>
 

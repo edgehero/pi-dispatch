@@ -20,7 +20,7 @@ REPLACED_BY = {
     "JourneyFailure": ("WorkRunLive", "could not start, and recovering"), "ConsoleMap": ("WorkMap", "where every page goes"), "ConsoleNav": ("WorkShell", "the sidebar"),
     # Home
     "OverviewScreen": ("WorkHome", "the whole page"), "OverviewAllClear": ("WorkHome", "nothing needs you"), "OverviewResidents": ("WorkHome", "always-on automations in What pi did"),
-    "OverviewPins": ("WorkHome", "Pinned"), "SetupScreen": ("WorkFirstRun", "the whole page"), "SetupLogin": ("WorkFirstRun", "step 1"),
+    "OverviewPins": ("WorkHome", "Pinned"), "SetupScreen": ("WorkSetup", "the whole page"), "SetupLogin": ("WorkSetup", "Sign in to a model"),
     "SetupChat": ("WorkFirstRun", "Ask pi beside the steps"), "SetupQuestions": ("WorkFirstRun", "step 2"), "SetupReady": ("WorkFirstRun", "step 3"),
     "RoadmapElsewhere": ("WorkHome", "Coming up"), "FleetChat": ("WorkAssistant", "the whole page"), "FleetChatSidebar": ("WorkAssistant", "the panel beside a page"),
     "FleetChatOverlay": ("WorkAssistant", "Ask pi, ⌘K"), "FleetChatConfirm": ("WorkAssistant", "a write's preview and Confirm"),
@@ -32,7 +32,7 @@ REPLACED_BY = {
     # Runs
     "RunsScreen": ("WorkRuns", "the whole page"), "RunLive": ("WorkRunLive", "the whole page"), "RunEnded": ("WorkRun", "the outcome"), "RunRefused": ("WorkRunLive", "could not start"),
     "RunParked": ("WorkRunLive", "needs you"), "RunRecovered": ("WorkRunLive", "recovering"), "RunSandboxed": ("WorkRunLive", "in a sandbox"),
-    "RunChatStates": ("WorkRunLive", "Message pi"), "RunViewer": ("WorkRunLive", "as a viewer"), "ForkRun": ("WorkRunLive", "run again"),
+    "RunChatStates": ("WorkRunActions", "Message pi, Inbox, when not offered"), "RunViewer": ("WorkRunLive", "as a viewer"), "ForkRun": ("WorkRunActions", "Fork"),
     "RunLoaded": ("WorkRun", "What it loaded"), "LoadedStates": ("WorkRun", "What it loaded"), "RunWorkspace": ("WorkRunLive", "ended, workspace kept"),
     "RunWorkspaceStates": ("WorkRunLive", "ended, workspace kept"), "RunMergeGate": ("WorkRunLive", "at the merge gate"), "CouncilRun": ("WorkCouncil", "the whole page"),
     "RoadmapUpdate": ("WorkRoadmapRun", "the whole page"), "SandboxesScreen": ("WorkSandboxes", "the whole page"), "ZeroTouchScreen": ("WorkZeroTouch", "the whole page"),
@@ -49,7 +49,7 @@ REPLACED_BY = {
     "TriggerEnvironmentChange": ("WorkAutomationEdit", "the change and what it refuses"), "TriggerEditor": ("WorkAutomationEdit", "the whole page"),
     "TriggerMergeGrant": ("WorkAutomationHistory", "Merging, by what a change touches"), "WatchScreen": ("WorkWatchLearn", "a watch"), "WatchBoard": ("WorkWatchLearn", "findings and its board"),
     "DispatchersScreen": ("WorkWatchLearn", "a learning automation"), "DispatcherScreen": ("WorkWatchLearn", "a learning automation"), "DispatcherShadow": ("WorkWatchLearn", "in shadow"),
-    "DispatcherWorkflow": ("WorkWatchLearn", "what it may start"), "ResidentsScreen": ("WorkAutomations", "always on"), "ResidentsViewer": ("WorkAutomations", "as a viewer"),
+    "DispatcherWorkflow": ("WorkWatchLearn", "what it may start"), "ResidentsScreen": ("WorkResidentEdit", "the summary, Needs a look, Resume, every state"), "ResidentsViewer": ("WorkAutomations", "as a viewer"),
     "ResidentsCompact": ("WorkAutomations", "always on"), "ResidentDetail": ("WorkResident", "the whole page"), "ResidentPage": ("WorkResident", "its page"),
     "ResidentPageStates": ("WorkResident", "its status line"), "ResidentPageFlow": ("WorkResident", "its page and inbox"), "StarterGallery": ("WorkAutomations", "templates"),
     "StarterApply": ("WorkAutomationEdit", "from a template"),
@@ -59,9 +59,9 @@ REPLACED_BY = {
     # Spend
     "SpendScreen": ("WorkSpend", "the whole page"), "SpendBudgetSplit": ("WorkSpendViews", "Budget split"), "SpendCapacity": ("WorkSpendViews", "Capacity"),
     "SpendBreakdown": ("WorkSpendViews", "Breakdown"), "TopologyScreen": ("WorkFlowsMap", "the whole page"), "ModelsScreen": ("WorkModels", "the whole page"),
-    "ModelPoolChecks": ("WorkModels", "cooldowns"),
+    "ModelPoolChecks": ("WorkModelsEdit", "Random pools"),
     # Settings
-    "ConfigScreen": ("WorkSettings", "General"), "ConnectionsScreen": ("WorkSettings", "Connections"), "SecretsScreen": ("WorkSecurity", "Secrets"),
+    "ConfigScreen": ("WorkSettingsEdit", "the whole page"), "ConnectionsScreen": ("WorkSettings", "Connections"), "SecretsScreen": ("WorkSecurity", "Secrets"),
     "UpdatesScreen": ("WorkSecurity", "Updates"), "AuditScreen": ("WorkSecurity", "Audit log"), "DevicesScreen": ("WorkSignIn", "Remembered browsers"),
     "SignIn": ("WorkSignIn", "the whole page"), "AccessStates": ("WorkSignIn", "access pages"), "ErrorPage": ("WorkSignIn", "error pages"),
     # Phone: the owner set the phone aside on 9 Dec

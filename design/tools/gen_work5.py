@@ -180,10 +180,19 @@ def projectsettings_page():
         acts(btn("Preview changes", "", "eye"), btn("Let the council decide", "", "")), id_="p-wps-council")
     loads = wcard("What its runs load", wt([("", False), ("build3", False), ("mini1", False)], [
         ["AGENTS.md and docs/", "at each run&#39;s base", "the same"], ["Skills", "frontend-fix, triage", "the same"], ["Extensions", "pi-lint 1.4.2", "pi-lint 1.4.1: differs"]]), id_="p-wps-loads")
+    opts = [("The model relay (#1311)", "a job holds a job token, never the key; counts first on each host", True),
+            ("Follow-ups (#1309)", "pi fixes its own failed checks and conflicts, up to 3 tries", True),
+            ("Draft a fix (#1314)", "a run drafts a sentence for an automation&#39;s instructions; a person adds it", True),
+            ("Custom views get a snapshot (#1329)", "a view an agent drew receives api&#39;s numbers in its sealed frame", True),
+            ("An agent may switch merging back to shadow (#1315)", "it only narrows; a person turns shadow off", False)]
+    rows_ = "".join(f'<li class="setr"><span><b>{a}</b><small>{b}</small></span><span class="wf-sw{" wf-sw--on" if on else ""}" role="switch" aria-checked="{"true" if on else "false"}"></span></li>' for a, b, on in opts)
+    defaults = wcard("Defaults this project opts out of", f'<ul class="setl">{rows_}</ul>' +
+                     note("On for every project unless it opts out here, as the owner decided on 9 Dec. Turning one off applies at once; turning it back on needs Confirm. api opted out of the last one on 3 Dec."),
+                     id_="p-wps-defaults")
     delete = wcard("Delete api", say("Refused while the scoped limit, the secret bundle api-test or an envelope floor names it. Remove those first.", "attention", "fix") +
                    acts(btn("Delete", "danger", "")), id_="p-wps-delete")
     inner = (head("api", f'{ptag("api")} acme/api, acme/api-docs · its settings') + views(PROJECT_VIEWS, "Settings", "Project views") +
-             f'<div class="wf-cols"><div class="wf-stack">{council}{health}{size}{loads}</div><div class="wf-stack">{members}{alloc}{limits}{bundle}{delete}</div></div>')
+             f'<div class="wf-cols"><div class="wf-stack">{council}{health}{size}{loads}</div><div class="wf-stack">{defaults}{members}{alloc}{limits}{bundle}{delete}</div></div>')
     return wshell("Projects", ["Projects", "api", "Settings"], inner)
 
 
@@ -278,8 +287,8 @@ README5 = {
                          "The triggers file and the gates as they are now, the limits and windows, without a delivery.",
                          "It keeps TriggersScreen's Which rule would run whole, with #1325's What it would meet.", P5),
     "WorkProjectSettings": rd("A project's Settings tab: its council, health targets, job size, what its runs load, members, share of the budget, limits, secrets and Delete.",
-                              "- **Council** (#1242): mode, members, quorum, rounds, caps, which automations use it; what it may decide as switches, the floor locked; Preview changes; Let the council decide.\n- **Health targets** (#1316): each target, its limit and now; Change targets.\n- **Job size**: given against used, a suggestion, Preview this size.\n- **What its runs load**, per machine, where machines differ.\n- **Members**, **Share of the budget**, **Limits**, **Secrets**, and **Delete** with what refuses it.",
-                              ["p-wps-council", "p-wps-health", "p-wps-size", "p-wps-loads", "p-wps-members", "p-wps-alloc", "p-wps-limits", "p-wps-bundle", "p-wps-delete"],
+                              "- **Council** (#1242): mode, members, quorum, rounds, caps, which automations use it; what it may decide as switches, the floor locked; Preview changes; Let the council decide.\n- **Defaults this project opts out of**: the relay, follow-ups, Draft a fix, the custom view snapshot, an agent switching merging back to shadow; on unless the project turns one off.\n- **Health targets** (#1316): each target, its limit and now; Change targets.\n- **Job size**: given against used, a suggestion, Preview this size.\n- **What its runs load**, per machine, where machines differ.\n- **Members**, **Share of the budget**, **Limits**, **Secrets**, and **Delete** with what refuses it.",
+                              ["p-wps-council", "p-wps-defaults", "p-wps-health", "p-wps-size", "p-wps-loads", "p-wps-members", "p-wps-alloc", "p-wps-limits", "p-wps-bundle", "p-wps-delete"],
                               "projects.json, the scoped limits, the allocation plan, the secret bundle, council settings, health targets, each host's loads.",
                               "It keeps ProjectDetail, ProjectCouncil and ProjectLoads whole as a project's Settings.", P5),
     "WorkRoadmapItem": rd("One roadmap item: its lane and why, Move and Pin, its parent and parts, what it waits on and holds up, what it may cost, its history, and work not on the roadmap.",
