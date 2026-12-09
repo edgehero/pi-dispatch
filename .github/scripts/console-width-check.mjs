@@ -300,6 +300,8 @@ export const BROWSER_LANES = 3;
 export const PROGRESS_MS = 60_000;
 /** The share of `RUN_MS` above which a run that finished still warns: the next slow runner would not finish. */
 export const BUDGET_WARN = 0.7;
+/** The longest the run waits, on its way out, for what it printed to reach the reader (`exitWhenDrained`). */
+export const DRAIN_MS = 10_000;
 
 const USAGE = `usage: node .github/scripts/console-width-check.mjs [--require] [--shots <dir>]
        node .github/scripts/console-width-check.mjs --verify-zip <file> [--platform ${CFT_PLATFORMS.join("|")}]
@@ -1494,16 +1496,24 @@ export function controlVerdict(control) {
  * pass every page with the CSS-alone rule never held), `controls` (each negative control's `{ name, what, width, got,
  * want, notes }`, `got` null when it did not run; an empty list is a problem too), `pending` (the ratchet), `pages`
  * (every page name loaded). Returns `{ lines, failedRuns, failures, code }`; nothing here prints.
+ *
+ * A failing report LEADS with what failed (issue #1334): each failed run's `FAIL` line, its `::error::` lines and its
+ * notes, then every other problem's `::error::` line, then the summary line, and only after them the `ok` list, which
+ * ends with the summary line again. The report runs to thousands of lines and the step's log has lost its tail, at a
+ * different line each attempt, so the lines that name the failing page must never be the ones at the end. A clean
+ * report is the `ok` list and the summary, in the order it always had.
  */
 export function summarize({ setup = [], product, pin, ci, results, shell = [], controls = [], pending = WIDTH_PENDING, pages, seconds = "?" }) {
+	// `lines` is the ok list and its notes; `failed` what failed, printed first.
 	const lines = [];
+	const failed = [];
 	const failures = [...setup];
 	if (!shell.some((r) => String(r?.run?.doc?.id ?? "").endsWith(NO_SCRIPT_SUFFIX))) failures.push("the run without page scripts never ran, so nothing held More's list under its button by CSS alone");
 	for (const control of controls.length === 0 ? [null] : controls) {
 		const checked = controlVerdict(control);
 		if (checked.ok) lines.push(`ok    ${control.name} at ${control.width} px failed as it was built to (${control.want.length} problem${control.want.length === 1 ? "" : "s"})`);
 		failures.push(...checked.problems);
-		for (const note of control?.notes ?? []) lines.push(`      note: ${control.name}: ${note}`);
+		for (const note of control?.notes ?? []) (checked.ok ? lines : failed).push(`      note: ${control.name}: ${note}`);
 	}
 	const version = versionCheck({ product, pin, ci });
 	if (version.failure) failures.push(version.failure);
@@ -1522,10 +1532,10 @@ export function summarize({ setup = [], product, pin, ci, results, shell = [], c
 			lines.push(`ok    ${head}${r.width && !r.width.ok ? `, ${r.width.scrollWidth} px wide (WIDTH_PENDING)` : ""}`);
 		} else {
 			failedRuns++;
-			lines.push(`FAIL  ${head}`);
-			for (const line of out) lines.push(`::error::${head}: ${line}`);
+			failed.push(`FAIL  ${head}`);
+			for (const line of out) failed.push(`::error::${head}: ${line}`);
 		}
-		for (const note of r.notes) lines.push(`      note: ${note}`);
+		for (const note of r.notes) (out.length === 0 ? lines : failed).push(`      note: ${note}`);
 	}
 	// The shell sweep, one line per page and context: its widths when every one held, else each failing width's lines.
 	const byDoc = new Map();
@@ -1535,17 +1545,19 @@ export function summarize({ setup = [], product, pin, ci, results, shell = [], c
 		const head = `shell ${doc.path} (page ${doc.page}, ${doc.role})`;
 		const failing = runs.filter((r) => r.failures.length > 0);
 		failedRuns += failing.length;
+		const into = failing.length === 0 ? lines : failed;
 		if (failing.length === 0) lines.push(`ok    ${head} at ${runs.map((r) => r.run.width).join(", ")} px`);
 		else {
-			lines.push(`FAIL  ${head} at ${failing.map((r) => r.run.width).join(", ")} px`);
-			for (const r of failing) for (const line of r.failures) lines.push(`::error::${head} at ${r.run.width} px: ${line}`);
+			failed.push(`FAIL  ${head} at ${failing.map((r) => r.run.width).join(", ")} px`);
+			for (const r of failing) for (const line of r.failures) failed.push(`::error::${head} at ${r.run.width} px: ${line}`);
 		}
-		for (const r of runs) for (const note of r.notes) lines.push(`      note: ${r.run.width} px: ${note}`);
+		for (const r of runs) for (const note of r.notes) into.push(`      note: ${r.run.width} px: ${note}`);
 	}
 	for (const note of ratchet.notes) lines.push(`note: ${note}`);
-	for (const failure of failures) lines.push(`::error::${failure}`);
-	lines.push(`${results.length} runs over ${new Set(results.map((r) => r.run.doc.id)).size} pages and ${shell.length} shell runs over ${byDoc.size} pages, ${failedRuns} failed, ${failures.length} other problems, in ${seconds} s`);
-	return { lines, failedRuns, failures, code: failedRuns > 0 || failures.length > 0 ? 1 : 0 };
+	for (const failure of failures) failed.push(`::error::${failure}`);
+	const summary = `${results.length} runs over ${new Set(results.map((r) => r.run.doc.id)).size} pages and ${shell.length} shell runs over ${byDoc.size} pages, ${failedRuns} failed, ${failures.length} other problems, in ${seconds} s`;
+	const code = failedRuns > 0 || failures.length > 0 ? 1 : 0;
+	return { lines: code === 0 ? [...lines, summary] : [...failed, summary, ...lines, summary], failedRuns, failures, code };
 }
 
 // ---- the page side ----------------------------------------------------------------------------------------------
@@ -2548,6 +2560,42 @@ export async function runCheck(opts, { find, modules, fixtures = FIXTURES, check
 	return s.code;
 }
 
+/**
+ * Exit with `code` once everything already written to `streams` has been handed on (issue #1334). `process.exit` does
+ * not wait for writes still queued for a pipe: with the reader behind, a report of 7,500 lines kept only what fit in
+ * the pipe's buffer, about 700 lines, on Linux and on macOS alike, and the lost tail was exactly the part naming the
+ * failing page. An empty write's callback runs after every write queued before it, so one per stream is the drain.
+ * Bounded by `boundMs`: a reader that never reads must not hold the step open until its timeout instead of failing it.
+ * Setting `process.exitCode` and returning instead would wait for every handle a lane may have left open, with no bound.
+ */
+export async function exitWhenDrained(code, { streams = [process.stdout, process.stderr], exit = (c) => process.exit(c), boundMs = DRAIN_MS } = {}) {
+	let timer = null;
+	const drained = Promise.all(streams.map((stream) => new Promise((resolve) => {
+		try {
+			stream.write("", () => resolve());
+		} catch {
+			resolve(); // a stream already closed has nothing left to hand on
+		}
+	})));
+	await Promise.race([drained, new Promise((resolve) => (timer = setTimeout(resolve, boundMs)))]);
+	clearTimeout(timer);
+	exit(code);
+}
+
+/**
+ * A way out where the first call decides the code, and every later one waits on it: once the deadline has cut the run
+ * and asked for 1, a lane that ends while the output drains and lets `main` return 0 must not turn a run that never
+ * finished into a pass. `exitWith` is `exitWhenDrained` but in a test.
+ */
+export function firstExit(exitWith = exitWhenDrained) {
+	let finishing = null;
+	return (code) => (finishing ??= exitWith(code));
+}
+const finish = firstExit();
+// Set when the run's deadline cuts it. The lanes it kills may make `main` throw while the output drains, and that throw
+// is the cut's echo, not a second problem: it would add a second `::error::` annotation to the one that says why.
+let cut = false;
+
 async function main(opts) {
 	const started = Date.now();
 	const modules = await loadModules();
@@ -2579,6 +2627,8 @@ async function main(opts) {
 		work = mkdtempSync(join(tmpdir(), "pi-dispatch-width-"));
 		process.on("exit", cleanup);
 		for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]]) {
+			// Not drained: a stop is prompt by request, and a drain's bound is longer than the runner's 7.5 s between its
+			// SIGINT and its SIGTERM.
 			process.on(signal, () => {
 				console.error(`console-width-check: ${signal}, stopping`);
 				cleanup();
@@ -2590,8 +2640,9 @@ async function main(opts) {
 		deadline = setTimeout(() => {
 			for (const [lane, timing] of [...timings].sort((a, b) => a[0] - b[0])) console.log(`[lane ${lane}] ${timing.cut()}`);
 			console.error(`::error::the console width check did not finish within ${RUN_MS / 60_000} minutes`);
+			cut = true;
 			cleanup();
-			process.exit(1);
+			void finish(1);
 		}, RUN_MS);
 		return checkPages({ ...args, shots: opts.shots, sandbox: !ci, work, children, log: (line) => console.log(line), onOpen: (browser) => browsers.add(browser), onTiming: (lane, timing) => timings.set(lane, timing) });
 	};
@@ -2620,20 +2671,20 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
 	const opts = parseArgs(process.argv.slice(2));
 	if (opts.help) {
 		console.log(USAGE);
-		process.exit(0);
-	}
-	if (opts.error) {
+		await finish(0);
+	} else if (opts.error) {
 		console.error(`console-width-check: ${opts.error}\n${USAGE}`);
-		process.exit(2);
-	}
-	try {
-		if (opts.verifyZip) await verifyZipMain(opts);
-		else if (opts.checkPin) checkPinMain(opts);
-		process.exit(opts.verifyZip || opts.checkPin ? 0 : await main(opts));
-	} catch (err) {
-		// Lanes that refused arrive together (`checkPages`): their sentences are the message, and a stack adds nothing.
-		const refused = err instanceof Refusal || (err instanceof AggregateError && err.errors.every((e) => e instanceof Refusal));
-		console.error(`::error::console-width-check: ${refused ? err.message : (err?.stack ?? err)}`);
-		process.exit(1);
+		await finish(2);
+	} else {
+		try {
+			if (opts.verifyZip) await verifyZipMain(opts);
+			else if (opts.checkPin) checkPinMain(opts);
+			await finish(opts.verifyZip || opts.checkPin ? 0 : await main(opts));
+		} catch (err) {
+			// Lanes that refused arrive together (`checkPages`): their sentences are the message, and a stack adds nothing.
+			const refused = err instanceof Refusal || (err instanceof AggregateError && err.errors.every((e) => e instanceof Refusal));
+			if (!cut) console.error(`::error::console-width-check: ${refused ? err.message : (err?.stack ?? err)}`);
+			await finish(1);
+		}
 	}
 }
