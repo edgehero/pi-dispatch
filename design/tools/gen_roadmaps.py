@@ -730,9 +730,9 @@ def list_lanes_card(id_="p-list-lanes"):
 
 def list_about_card(id_="p-list-about"):
     body = facts([("Id", code("launch")), ("Projects", "".join(tag(p) for p in ["web", "api", "billing"])), ("Now limit", "4"),
-                  ("Goals", f'<span class="rq-text">{L_GOALS}</span>')], 1)
+                  ("Goals", f'<span class="rq-text">{L_GOALS}</span>'), ("Its projects&#39; jobs and residents", "may move and pin its items")], 1)
     edit = (f'<details class="rq-acc rm-np"><summary>{sm("chev")}<span class="rq-acc__t">Change the list</span>'
-            f'<span class="rq-acc__m">its name, projects, goals and Now limit</span></summary><div class="rq-acc__b"></div></details>')
+            f'<span class="rq-acc__m">its name, projects, goals, Now limit and its projects&#39; jobs</span></summary><div class="rq-acc__b"></div></details>')
     return card("About this list", f'{body}{edit}<div class="rq-act rq-gap">{btn("Delete the list", "danger", "trash")}</div>'
                 '<p class="rq-note">Deleting it takes its lanes, pins and log with it; the roadmap&#39;s audit file keeps what it was. No project&#39;s roadmap changes.</p>', id_=id_)
 
@@ -1036,12 +1036,12 @@ README = {
 {BUILT_LISTS}
 
 **How a person uses it.**
-- **Lists**: every declared list with its name, its id, its projects and its Now limit, and a note where a project left it. Choosing one draws it whole below; the address names it (`?id=launch`), else the first. **Add a list** previews and confirms a new one: an id, a name, up to 10 projects projects.json names, and its goals and Now limit if wanted.
+- **Lists**: every declared list with its name, its id, its projects and its Now limit, and a note where a project left it. Choosing one draws it whole below; the address names it (`?id=launch`), else the first. **Add a list** previews and confirms a new one: an id, a name, up to 10 projects projects.json names, its goals and Now limit if wanted, and whether its projects' jobs and residents may move and pin its items (ticked unless you untick it; a list that is off is noted on its row).
 - **The lanes**: Now, Next, Later and, folded, Not planned, as a project's Roadmap tab draws its own, each item by its project and its short reference, with its marks (a pull request, pinned by you, blocked on the forge). No title: a list's items are its projects' facts, which hold no issue text.
 - **Moving**: drag an item to another lane or to a place in its own, or use its Move menu (the way on a phone, where there is no drag). Each move applies at once, with a line above the lanes that says it and its Undo; a move past the Now limit shows its preview first. Pin and Unpin preview and confirm.
 - **Not on the list**: the open items of its projects that no lane holds, each with Add to Now, Next or Later. A new list starts empty, so its items come from here.
 - **A project that left**: when projects.json no longer names one of its projects, the list leaves it out and says so until the list is next changed.
-- **About this list**: its id, projects, Now limit and goals. **Change the list** previews and confirms a new name, projects, goals or limit; **Delete the list** takes its lanes, pins and log with it.
+- **About this list**: its id, projects, Now limit, goals and whether its projects' jobs and residents may move and pin its items. **Change the list** previews and confirms a new name, projects, goals, limit or that switch; **Delete the list** takes its lanes, pins and log with it.
 - **What changed**: the list's own log, newest first: who moved what.
 - **No list yet** says what a list is and how to declare one. **As a viewer**, the same lanes and none of the controls.
 
@@ -1055,6 +1055,7 @@ README = {
 - A list is declared in Valkey, never in projects.json, whose writer would wipe a key it does not know.
 - The board is a project's board: the same moves, the same rules (open items only, pins hold, the Now limit) and the same Undo, so a list asks for nothing new.
 - A list's Now starts nothing: drive stays per project, so an item is started only from its project's Now.
+- Its projects' jobs and residents may be kept from a list (#1346) while people, operators' agents and the fleet chat still move its items: a list can show several projects' work in one place without those projects' agents reordering it.
 
 **Fixture note.** web, api, billing and docs come from the fixture. The lists, their items, goals and every time are sample data.
 """,

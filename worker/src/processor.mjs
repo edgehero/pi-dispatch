@@ -896,8 +896,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		checkRoadmapFlag = async () => null,
 		collectRoadmap = async () => null,
 		// Issue #1254, edits by jobs: where the roadmap of a project whose jobs may change it stands (roadmap-edit.mjs
-		// `roadmapLanesOf`, with the central lists that name the project), as `({ project, own }) => lanes | null`, null
-		// where its roadmap is off or in advise mode and no central list names it, and the applier of the moves a completed
+		// `roadmapLanesOf`, with the central lists that name the project and let its jobs edit them), as `({ project, own })
+		// => lanes | null`, null where its roadmap is off or in advise mode and no such list names it (`makeRoadmapEditOf`;
+		// a list whose declaration says `projectEdits: false` grants nothing, issue #1346), and the applier of the moves a completed
 		// job asked, a list's among them (`makeEditsWithLists`). Unwired, no job is offered the roadmap tools.
 		roadmapEditOf = async () => null,
 		applyRoadmapEdit = async () => null,
@@ -2819,8 +2820,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				const lanes = await roadmapEditOf({ project: pickupProject, own: ownRoadmapPrefix });
 				if (lanes) {
 					writeFileSync(join(prepared.jobDir, ROADMAP_LANES_FILE), `${JSON.stringify(lanes)}\n`, { mode: 0o644 });
-					// A central list that names the project stands in the same file (`lists`), and its `list` argument is offered
-					// (PI_ROADMAP_LISTS) only then.
+					// A central list that names the project, and lets its projects' jobs edit it, stands in the same file
+					// (`lists`), and the `list` argument is offered (PI_ROADMAP_LISTS) only then: a list whose declaration says
+					// `projectEdits: false` is never in it (issue #1346).
 					containerJob = { ...containerJob, roadmapEdit: true, ...(Array.isArray(lanes.lists) && lanes.lists.length > 0 && { roadmapLists: true }) };
 					roadmapEditProject = pickupProject;
 				}

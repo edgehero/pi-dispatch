@@ -1,7 +1,7 @@
 {
   "card": "RoadmapLists",
   "pr": 1332,
-  "words": "b60adab2b802acef58d306d51c35bbb0ab0f65fff108c94ee75526e1c8279487",
+  "words": "e9d4f0d45f3973e0b256f8fad2fa4d69a1e00383944ebe882cdb2467c7f0f624",
   "elements": [
     {
       "el": "p-lists",
@@ -108,8 +108,22 @@
       ],
       "shows": [
         "Add a list",
-        "data-action=\"list-add\""
+        "data-action=\"list-add\"",
+        "name=\"projectEdits\""
       ]
+    },
+    {
+      "el": "A list that is off is noted on its row",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-lists",
+      "source": "admin/src/console/panels/lists.mjs#listsIndex",
+      "holds": "LIST_PROJECT_EDITS_OFF_NOTE",
+      "golden": [
+        "panels/lists-project-edits-off.operator"
+      ],
+      "shows": "its projects&#39; jobs and residents may not move its items",
+      "reason": "issue #1346 adds the switch after the card's pull request; the card names it in its README, and its sample lists are both on"
     },
     {
       "el": "The lanes: Now, Next, Later and, folded, Not planned",
@@ -184,7 +198,8 @@
       "shows": [
         "Change the list",
         "Delete the list",
-        "data-action=\"list-edit\""
+        "data-action=\"list-edit\"",
+        "<dt>Its projects&#39; jobs and residents</dt>"
       ]
     },
     {

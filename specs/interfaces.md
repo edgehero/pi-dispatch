@@ -1809,7 +1809,9 @@ refactor apart.
   list"). A name of its own, never a new value of an existing flag: a worker of an earlier release refuses a whole edit
   holding `list` and never sets it, so a runner of this release under that worker offers no `list`, and an older runner
   ignores it. Reserved from `run.secrets` and `PI_FORWARD_ENV`, refused for a resident, and non-secret (it rides
-  openshell's `--env`). The worker ships before the job image, or with it.
+  openshell's `--env`). The worker ships before the job image, or with it. (AMENDED 2026-12-09, issue #1346) A list
+  whose declaration says `projectEdits: false` counts as none here: it is not in `lists`, and the flag is set only where
+  another list is left (`INT-ROADMAP-EDIT` "A list kept from its projects' jobs and residents").
 
 - **AMENDED 2026-12-06 (#1254)**: `/job/roadmap.json`, a confirmed roadmap job's snapshot, `0444` beside `event.json` on the
   read-only `/job` mount (`INT-ROADMAP-CONTRACT`). Built before anything of the job is written; absent on every other
@@ -2316,7 +2318,8 @@ refactor apart.
   `roadmap_pin`, `roadmap_drive` and the notPlanned lane too, a separate name since an older runner parses
   `PI_ROADMAP_EDIT` strictly; `/job/roadmap-lanes.json` says where its project's roadmap stands. Both are set only for a
   forge job of a project whose roadmap is in keep or drive mode (`INT-ROADMAP-EDIT`), or, since central lists
-  (AMENDED 2026-12-08), of a project a central list names, beside `PI_ROADMAP_LISTS`.
+  (AMENDED 2026-12-08), of a project a central list names, beside `PI_ROADMAP_LISTS`; since issue #1346 (AMENDED
+  2026-12-09), a list whose declaration says `projectEdits: false` is not such a list.
 ## INT-RESIDENT-RUNTIME-CONTRACT
 
 - **`PI_RESIDENT_QUESTIONS` and `/desk` (AMENDED 2026-12-05, #1193)**: `PI_RESIDENT_QUESTIONS=1` (or unset; anything else
@@ -12880,6 +12883,11 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   - `roadmap-list:<l>:config`, the declaration, JSON `{ id, name, projects, goals?, nowLimit?, dropped? }` (`name` one
     line of at most 80 characters, `projects` 1 to 10 project ids at a declaration and 0 to 10 once some went, `goals`
     at most 600 characters with new lines, `nowLimit` 1 to 20, `dropped` the newest 10 `{ project, at }` notes);
+    (AMENDED 2026-12-09, issue #1346) `{ id, name, projects, goals?, nowLimit?, projectEdits?, dropped? }`,
+    `projectEdits` whether the list's projects' jobs and residents may move and pin its items (`INT-ROADMAP-EDIT` "A
+    central list"): a boolean, stored only when `false`, so true and absent are one value and a declaration written
+    before it is unchanged and reads as on; a reader answers `projectEdits: false` for a stored `false` alone, and never
+    a key it does not know;
   - `roadmap-lists`, the set of every declared list's id, at most 50;
   - `roadmap-list:<l>` (`{ id, roadmap, at, writer }`, the roadmap `{ version: 1, list, lanes: { now, next, later,
     notPlanned }, why, forecast, dependsOn }`), `roadmap-list:<l>:id`, `roadmap-list:<l>:pins`, `roadmap-list:<l>:log`
@@ -12900,7 +12908,13 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   list's next read with a note: a confirm's read writes it (an audit row, then a set only while the config is the
   text it read; `list-edit`'s confirm writes the declaration without it), while a preview, like a worker's read,
   leaves it out and writes nothing (a preview writes nothing, `REQ-OPERATOR-CONSOLE-ACTIONS`). A projects.json that could not be read drops
-  nothing. **Items**: each listed project's open items as `personItems` takes them from its `roadmap:<p>:items` and
+  nothing. **A field it does not know (AMENDED 2026-12-09, issue #1346)**: a write of a declaration again keeps every
+  top-level key of the stored text the writer does not know. The drop writes the stored object with only `projects` and
+  `dropped` replaced (what the read answers is still the known fields alone), and `list-edit` writes the checked
+  declaration followed by every stored key that is neither a field it knows nor `dropped` (`laterListFieldsOf`), read
+  from the text its confirm compares against. A console of an earlier release wrote the known fields alone, so its
+  `list-edit` and its drop take `projectEdits` off a declaration; `list-add` and `list-edit` with `projectEdits` are
+  `list-added` and `list-changed` rows whose `config` holds it. **Items**: each listed project's open items as `personItems` takes them from its `roadmap:<p>:items` and
   its roadmap, each once; no forge read. **A person's change**: `list-move`, `list-pin`, `list-unpin` as `roadmap-move`,
   `roadmap-pin`, `roadmap-unpin` (refs, a place, `places` for the Undo, each pin with its item), planned by
   `roadmap-person.mjs` against the list's items with the list's Now limit, writer `{ kind: "person" | "agent", by }`.
@@ -12915,7 +12929,10 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   `list-move` with `{ list, lane, ref | refs, above | below }`. An agent token's copy of the page's data
   (`agentLists`, `agentListBoard`) holds each list's id, projects, Now limit, the notes of projects that went, its lanes,
   pins and log by reference and its open items' facts with their project, `goals: ""` where it has some, and never its
-  name, its goals or the declaration's stored text.
+  name, its goals or the declaration's stored text. (AMENDED 2026-12-09, issue #1346) An agent's copy of a declaration
+  carries `projectEdits: false` where it is off, a closed boolean, and nothing else of the switch. The Add and Change
+  forms send `projectEdits` always (a hidden `false` before a checkbox that sends `true`); the list's row and About this
+  list say when it is off.
 
 ## INT-ROADMAP-EDIT
 
@@ -13002,6 +13019,20 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   **Mixed versions**: a worker of an earlier release refuses a whole edit holding `list` ("a move holds item, lane,
   position and why only") and never sets `PI_ROADMAP_LISTS`, so a runner of this release under it offers no `list`; an
   older runner ignores the flag, refuses a `list` argument as unknown, and its job asks nothing of a list.
+- **A list kept from its projects' jobs and residents (AMENDED 2026-12-09, issue #1346)**: a list whose declaration
+  says `projectEdits: false` (`INT-ROADMAP-STATE` "Central lists") grants its projects' jobs and residents nothing. The
+  worker leaves it out of what it offers (`makeRoadmapEditOf`): no entry in `lists` of `/job/roadmap-lanes.json` or of a
+  resident's `/inbox/roadmap.json`, and `PI_ROADMAP_LISTS` only where another list is left; a project whose own roadmap
+  is off or in advise mode that no other list grants gets null, so its job is offered no roadmap tool and its resident's
+  answer has no lanes. `makeRoadmapListEdits` refuses every operation on such a list, a move and a pin alike, with
+  `no-project-edits`, after `not-listed` (so a writer of no listed project is still told that), and judges it again on
+  the read a stale write takes. A job that names such a list by its id, a job armed before the switch went off, and a
+  resident's `"list"` naming it are each refused so. People (`list-move`, `list-pin`, `list-unpin` on the Lists tab),
+  operators' agents and the fleet chat write through the console's actions, never through this applier, and are not
+  held. The job image is unchanged: `roadmap_move` and `roadmap_pin` check their arguments and answer what was asked;
+  the worker judges when the run completes. **Mixed versions**: a worker of an earlier release reads a list whose
+  switch is off as on and keeps offering it; a console of an earlier release takes the switch off when it writes the
+  declaration again (`list-edit`, a stored drop). The console and the worker go together.
 
 
 ## INT-ROADMAP-DRIVE
@@ -20175,3 +20206,4 @@ is said before a run draws it.
 | 2026-12-09 (#1292, part 2, the reads) | **`INT-CONSOLE-CHAT-API` AMENDED**: `chat:turn:<turn>` keeps the person's `role` and the message's `about` path; the tools `dispatch_parked`, `dispatch_projects`, `dispatch_automation` (`section`, `dispatcher`), `dispatch_spend` (`range`), `dispatch_fleet` and `dispatch_page` (`path`) read, and `dispatch_roadmap` takes no `project` or a `list`; each read is handed `who`, the turn's role, person and page, and reads the section's own page for that role; `dispatch_page`'s answer and refusals; every read's answer redacted, the new ones held to 192 KiB and said when cut, and to one 10 s deadline per call (`who.deadline`), a part not read by then `{ unread: "deadline" }`. **UNCHANGED, checked**: `INT-FLEET-CHAT-RELAY` and `INT-FLEET-CHAT-CHANNEL` (the call and its answer travel as before; an answer stays under the runner's record bound and the worker's client bound), `INT-CONSOLE-TOKENS-FILE-CONTRACT` (the fleet chat's session and routes are as they were), `INT-QUESTION-STATE-CONTRACT` and `INT-APPROVAL-STATE-CONTRACT` (a request's `blocks` is read, by an operator's read alone, never written), `INT-RUN-HISTORY-FILE-CONTRACT` (a parked row carries the record's `request` as the record keeps it). **Code evidence**: admin/src/chat-reads.mjs -> parkedForChat, projectsForChat, roadmapsForChat, automationForChat, spendForChat, fleetForChat, pageForChat, chatPageOf, pageTextOf, finishAnswer, CHAT_READ_MAX_BYTES; admin/src/chat-service.mjs -> CHAT_TOOLS, startTurn, tool; admin/src/console/chat-api.mjs -> postChat; admin/src/read-model.mjs -> requestBlocks, readParkedRuns; admin/src/console/cli.mjs -> the chat's deps (`pages`, `pageDeps`). |
 | 2026-12-09 (#1292, part 2, the writes) | **`INT-CONSOLE-CHAT-API` AMENDED**, citing the owner's decision of 2026-12-07: the tools add `dispatch_trigger_add`, `_edit`, `_delete`, `dispatch_pause_add`, `_edit`, `_delete`, `dispatch_limit_add`, `_edit`, `_delete`, `dispatch_project_add`, `_edit`, `_delete`, `dispatch_artifact_pin`, `_unpin`, `dispatch_list_move`, `_pin`, `_unpin` and `dispatch_answer` (57 in all; a string input's schema `maxLength` honoured up to 16 KiB); NEW "An answer card": `dispatch_answer`'s input, the item read through the Parked page's own load, the draft's rules, each body's shape, the proposal's `answer` field, the card's ask header, the preview's refusals and statuses, the ticket's binding, the confirm's set-if-absent claim and its give-back, the audit row's `asked`; NEW keys `chat:card:<person>:<conv>:<call>` and `chat:answered:run:<job id>`, `chat:answered:question:<record id>`. `dispatch_parked`'s items carry `questionId`. UNCHANGED, checked: the routes, their roles and bodies, `INT-FLEET-CHAT-RELAY` (a tool call and its answer travel as before), `INT-CONSOLE-AUDIT-LOG` (the row's fields are the ones it has). |
 | 2026-12-09 (#1335) | **`INT-WAIT-PROFILES-CONTRACT` AMENDED**: an answer the gate cannot read (neither `go`, `hold` nor `refuse`, which the shipped checker never gives) counts on the same consecutive fault count as a check that could not tell and is tested after the check against `PI_WAIT_MAX_FAULTS`, `PI_WAIT_MAX_CHECKS` and `PI_WAIT_MAX_MS`, ending as `wait-unanswerable` with a sentence saying the answer could not be read; its deferral is clamped to what is left of the maximum wait like a hold's. Before, it counted the fault and was asked again at every backoff with no bound. **`INT-DEFER-REASON-KEY` AMENDED**: the `wait-unclear` row says the bound. **`INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked**: the reason is the existing `wait-unanswerable`, so the enum and the record shape stay. **`INT-RUNNER-EXIT-CODE-PROTOCOL` UNCHANGED, checked**: no exit code changes meaning. Code evidence: worker/src/index.mjs -> makeProcessor (the polled arm, `expiredAfterCheck` and `nextWakeMs` shared by the hold and the unreadable answer). |
+| 2026-12-09 (#1346, a list kept from its projects' jobs and residents) | **`INT-ROADMAP-STATE` AMENDED**: a declaration's `projectEdits`, a boolean stored only when `false` (true and absent one value, so a declaration written before it is unchanged), a reader answering it only for a stored `false` and never a key it does not know; a write of a declaration again keeping every top-level key it does not know (the drop replaces only `projects` and `dropped`; `list-edit` adds the stored keys it does not know, `laterListFieldsOf`); `list-added` and `list-changed` rows' `config` holding it; an agent's copy carrying `projectEdits: false`, a closed boolean; the forms' checkbox. **`INT-ROADMAP-EDIT` AMENDED**: NEW "A list kept from its projects' jobs and residents": no lanes, no `list` argument, null for a project whose own roadmap is off or advise that no other list grants (`makeRoadmapEditOf`), the refusal `no-project-edits` after `not-listed` and again after a stale write's read, people, operators' agents and the fleet chat not held, the job image unchanged, mixed versions. **`INT-CONTAINER-JOB-INPUTS` AMENDED** (both bullets that arm a job for a list): a list that is off counts as none, and `PI_ROADMAP_LISTS` and the lanes file keep their shapes. **UNCHANGED, checked**: `INT-RESIDENT-RUNTIME-CONTRACT` (the answer's shape is unchanged; its results may carry the new word), `INT-PROJECTS-FILE-CONTRACT` (no key in a project's `roadmap`, so no `PROJECTS_FIELD_VERSIONS` row), `INT-CONSOLE-AUDIT-LOG` (no new action or outcome). |

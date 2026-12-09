@@ -11588,7 +11588,9 @@ since every value in it is the console's and the person's.
   roadmap that is no one project's, declared in Valkey by a person through the console's actions, its items the open
   items of up to 10 projects, moved and pinned by people, agents, and jobs and residents of its projects under a
   project's rules. LANDED (central lists, AMENDED 2026-12-08, the console half): the Lists tab, its board moved as a
-  project's, and each list a header row on the fleet's Timeline; the fleet chat's list tools come later.
+  project's, and each list a header row on the fleet's Timeline; the fleet chat's list tools come later. LANDED (a list
+  kept from its projects' jobs and residents, AMENDED 2026-12-09, issue #1346): a list's declaration may say that its
+  projects' jobs and residents may not move or pin its items, set on the Lists tab's forms.
   LANDED (drive's real starts, AMENDED 2026-12-07, with `CONST-TRIGGER-AUTHOR-GATE`'s roadmap drive exception): a
   person switches them on once the shadow record meets its bar, and drive starts the drive trigger's job for the item
   it would start, every check held again before each start. The rest
@@ -11793,6 +11795,22 @@ since every value in it is the console's and the person's.
   its own under the projects, its items of Now, Next and Later as their projects' bars (the same dates and marks), in
   the list's order, with the arrows between the list's own items, and a table that names each and says which has no
   bar (not on its project's Now, Next or Later).
+- **Acceptance (a list kept from its projects' jobs and residents, AMENDED 2026-12-09, issue #1346)**: a list's
+  declaration holds `projectEdits`, whether its projects' jobs and residents may move and pin its items: on by default
+  (a list declared before it reads as on, its stored text unchanged), stored only when off. The Lists tab's Add a list
+  and Change the list forms set it with one checkbox ("Its projects' jobs and residents may move and pin its items",
+  ticked by default, holding what the list says on Change), through `list-add` and `list-edit` (a person's alone, as
+  every declaration is); the preview names it (a declaration that is off, and a change either way, in one line), and
+  the audit rows are `list-added` and `list-changed` with the declaration holding it. `list-edit` without it keeps it as
+  it is. With it off: a job of a listed project gets neither the list's lanes nor its `list` argument; a project whose
+  own roadmap is off or in advise mode, and that no other list grants, is offered no roadmap tool at all; a move or a pin
+  naming the list, a resident's `"list"` among them, is refused with the closed word `no-project-edits`. People on the
+  Lists tab, operators' agents and the fleet chat still move and pin its items (`list-move`, `list-pin`,
+  `list-unpin`). About this list says which it is to every role, the list's row notes it when off, and an agent's copy
+  carries `projectEdits: false`. A declaration written again after a project left `projects.json` keeps the switch and
+  every field this release does not know, and so does a `list-edit`. The console and the worker go together: an
+  earlier console takes the switch off when it writes the declaration again, and an earlier worker ignores it
+  (`docs/upgrading.md`).
 - **Constitution**: `CONST-ISSUE-TEXT-IS-DATA` UNCHANGED, checked: the host hands the flow references and links, the
   flow reads issue text with its own token as data, and nothing the flow writes is shown as a fact beyond its own
   bounded one-line reasons. `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked: every refusal of a roadmap job is at
@@ -12397,3 +12415,4 @@ since every value in it is the console's and the person's.
 | 2026-12-09 (#1340, what #1298 said wrong) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, (a1): the subscriptions' state read in part holds a waiting job's connection only where its owner's row is there, and a wait that names no connection does not count; **CORRECTED**, (a2): a used-up subscription is a person's to clear once it has been used up, with no reset and no trial, for the retest's six hours, counted from the status's `exhaustedSince` or a trial claimed since, whichever is later, never from a job's age, and over a worker that publishes none it is not counted; In line and Needs you say "used up six hours or more", true where no automatic retest applies too. **`REQ-FLEET-CHAT` UNCHANGED, checked**: `dispatch_waiting` gains the longest wait and each job's queued instant, which the requirement's "the page's numbers" already asks for. **Code evidence**: admin/src/console/wait-words.mjs -> waitNeedsPerson; admin/src/console/panels/overview.mjs -> subscriptionsReadFor; admin/src/tool-reads.mjs -> waitingForAgent. |
 | 2026-12-07 (#1254, what waits for a person and what was done) | **`REQ-ROADMAPS` AMENDED**: its status and a new acceptance: a resident's open question that names an item parks it for an operator; the flow's update may say what an item waits for (`waitsFor`), an earlier worker refusing it whole; what waits is drawn parked from the day it began, taking no Now slot, and what is after it says so; the Timeline's Done (14 days) group and the lanes' Done, bounded at 50, a not-planned close told apart. The owner's question of 7 Dec. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (a resident's item, a wait's label and its why stay an operator's; what was done is references, closed words and times), `REQ-RESIDENT-SERVICES` (a question's words and its answering are as they were). |
 | 2026-12-08 (#1254, done reads to the window's edge) | **`REQ-ROADMAPS` AMENDED**: the acceptance's closed items come from bounded pages of each forge list, a list in the order of last change read until it leaves the window (at most three pages) and Azure's pull requests asked for the window, so a pull request merged this week is never lost behind an old one changed today. **UNCHANGED, checked**: the rest of the acceptance. |
+| 2026-12-09 (#1346, a list kept from its projects' jobs and residents) | **`REQ-ROADMAPS` AMENDED**: Status and NEW "Acceptance (a list kept from its projects' jobs and residents)": a declaration's `projectEdits`, on by default and stored only when off, set by the Lists tab's checkbox through `list-add` and `list-edit` (left out on an edit, kept), named in the preview and held by the `list-added` and `list-changed` rows; off, no lanes and no `list` argument for its projects' jobs, no roadmap tool for a project whose own roadmap is off or advise that no other list grants, and `no-project-edits` for a move or a pin naming it, a resident's among them; people, operators' agents and the fleet chat not held; a declaration written again keeps the switch and every field it does not know; the console and the worker together. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (the switch is a person's, through `list-add` and `list-edit`, policy `person`, with the CSRF guard, the person header, the single-use ticket and the audit; a viewer, an agent's token and a read-only console draw no checkbox; an agent's copy gains one closed boolean), `REQ-OPERATOR-CONSOLE-ACTIONS` (no new action, and no destructive one), `REQ-FLEET-CHAT` (its list tools move and pin, and never declare a list). |

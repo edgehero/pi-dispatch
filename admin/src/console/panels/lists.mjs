@@ -14,6 +14,11 @@
  * console that takes changes; a viewer and a read-only console get the same lanes and none of them. A phone gets each
  * item's Move menu and no drag, as on a project's board (script.mjs loads the drag above 760 px alone).
  *
+ * WHO MOVES ITS ITEMS (issue #1346). People, operators' agents and the fleet chat always do; its projects' jobs and
+ * residents do unless its declaration says `projectEdits: false`. The Add and Change forms hold that as one checkbox (a
+ * hidden false before it, so a form always sends the switch, as the goals' hidden field does), About this list says it,
+ * and the list's row notes it when off.
+ *
  * WRITES. Declaring, changing and deleting a list (`list-add`, `list-edit`, `list-delete`) preview and confirm in the
  * slot as every action does. A move on the board (a drop, a Move menu's button, an Add to a lane under Not on the list)
  * is the project board's: `list-move` previewed and confirmed by the page at once, the board drawn again in place
@@ -42,6 +47,10 @@ export const LISTS_EMPTY_WORDS = Object.freeze({
 export const LIST_GOALS_HIDDEN = "This list has goals; they are shown to operators.";
 /** The line under the lanes: what a list's Now does and does not start. */
 export const LIST_NO_DRIVE = "A list's lanes are its own: no project's roadmap changes, and a list's Now starts nothing (drive starts from a project's Now).";
+/** Issue #1346: the forms' checkbox for `projectEdits`, its hint, and the note on a list's row when it is off. */
+export const LIST_PROJECT_EDITS_LABEL = "Its projects' jobs and residents may move and pin its items";
+export const LIST_PROJECT_EDITS_HINT = "People, operators' agents and the fleet chat always can.";
+export const LIST_PROJECT_EDITS_OFF_NOTE = "its projects' jobs and residents may not move its items";
 
 const laneLabel = (lane) => ROADMAP_LANE_LABELS[lane] ?? (lane === null || lane === undefined ? "no lane" : String(lane));
 const isoDay = (at) => (typeof at === "string" && /^\d{4}-\d{2}-\d{2}/.test(at) ? at.slice(0, 10) : "an unknown day");
@@ -118,19 +127,30 @@ export function listsIndex(view) {
     if (row.list?.corrupt) return html`<li class="rowpill ls-row">${ui.chip("does not decode", { status: "attention" })}<a class="link code" href="${href}"${here ? html` aria-current="page"` : null}>${row.id}</a><span class="muted">its stored declaration does not decode</span></li>`;
     const l = row.list;
     const projects = Array.isArray(l?.projects) ? l.projects : [];
-    return html`<li class="rowpill ls-row"><a class="link ls-name" href="${href}"${here ? html` aria-current="page"` : null}>${nameOf(l, row.id)}</a>${nameOf(l, row.id) === row.id ? null : html`<span class="code muted">${row.id}</span>`}<span class="ls-projects">${projects.length === 0 ? html`<span class="muted">no project left</span>` : projects.map((p) => ui.ptag(p))}</span><span class="muted">${Number.isSafeInteger(l?.nowLimit) ? `Now limit ${l.nowLimit}` : "no Now limit"}</span>${Array.isArray(l?.dropped) && l.dropped.length > 0 ? ui.chip(`${l.dropped.length === 1 ? `${l.dropped[0].project} left` : `${l.dropped.length} projects left`}`, { status: "attention" }) : null}</li>`;
+    return html`<li class="rowpill ls-row"><a class="link ls-name" href="${href}"${here ? html` aria-current="page"` : null}>${nameOf(l, row.id)}</a>${nameOf(l, row.id) === row.id ? null : html`<span class="code muted">${row.id}</span>`}<span class="ls-projects">${projects.length === 0 ? html`<span class="muted">no project left</span>` : projects.map((p) => ui.ptag(p))}</span><span class="muted">${Number.isSafeInteger(l?.nowLimit) ? `Now limit ${l.nowLimit}` : "no Now limit"}</span>${l?.projectEdits === false ? html`<span class="muted ls-note">${LIST_PROJECT_EDITS_OFF_NOTE}</span>` : null}${Array.isArray(l?.dropped) && l.dropped.length > 0 ? ui.chip(`${l.dropped.length === 1 ? `${l.dropped[0].project} left` : `${l.dropped.length} projects left`}`, { status: "attention" }) : null}</li>`;
   });
   return ui.card({ title: "Lists", sub: `${m.lists.length} list${m.lists.length === 1 ? "" : "s"}`, body: html`<ul class="rows ls-rows">${rows}</ul>${add}` });
 }
 
 /**
+ * The `projectEdits` checkbox of the Add and Change forms, checked where its projects' jobs and residents may move and
+ * pin the list's items. The hidden false before it is what an unticked box sends (a ticked one sends true after it, which
+ * the form's reader keeps, as the last control of a name wins), so a form always says the switch; the label wraps on a
+ * phone, which a row's label (nowrap) would not.
+ */
+function projectEditsBox(on) {
+  return html`<input type="hidden" name="projectEdits" value="false" data-type="json"><div class="ls-switch"><label class="ls-check"><input type="checkbox" name="projectEdits"${on ? html` checked` : null}><span>${LIST_PROJECT_EDITS_LABEL}</span></label><p class="muted">${LIST_PROJECT_EDITS_HINT}</p></div>`;
+}
+
+/**
  * Add a list, folded: an id, a name, its projects (ids, separated by commas or spaces; the ones projects.json names are
- * listed), and its goals and Now limit if wanted, previewed and confirmed as every action is (`list-add`).
+ * listed), its goals and Now limit if wanted, and whether its projects' jobs and residents may move and pin its items
+ * (ticked), previewed and confirmed as every action is (`list-add`).
  */
 function addHtml(m) {
   const named = (m.projects ?? []).map((p) => p?.id).filter((id) => typeof id === "string");
   const hint = named.length === 0 ? `1 to ${ROADMAP_LIST_PROJECTS_MAX} project ids, separated by commas.` : `1 to ${ROADMAP_LIST_PROJECTS_MAX} of ${named.slice(0, 20).join(", ")}${named.length > 20 ? ` and ${named.length - 20} more` : ""}, separated by commas.`;
-  return html`<details class="rm-lane rm-lane--fold ls-add"><summary><h3 class="rm-lane__t">Add a list</h3></summary><form class="act config-form ls-form" data-action="list-add" autocomplete="off">${ui.field({ label: "Id", id: "ls-add-id", control: ui.input({ id: "ls-add-id", name: "id", code: true, placeholder: "launch", autocomplete: "off", spellcheck: false }), hint: "Lowercase letters, digits and dashes, as a project id; it names the list in its address." })}${ui.field({ label: "Name", id: "ls-add-name", control: ui.input({ id: "ls-add-name", name: "name", placeholder: "Launch" }), hint: `One line, up to ${ROADMAP_LIST_NAME_MAX} characters.` })}${ui.field({ label: "Projects", id: "ls-add-projects", control: ui.input({ id: "ls-add-projects", name: "projects", code: true, placeholder: "web, api, billing", autocomplete: "off", spellcheck: false }), hint })}${ui.field({ label: "Goals", id: "ls-add-goals", control: ui.textarea({ id: "ls-add-goals", name: "goals", value: "", rows: 3, maxlength: ROADMAP_GOALS_MAX }), hint: `Optional, up to ${ROADMAP_GOALS_MAX} characters, shown to operators.` })}${ui.field({ label: "Now limit", id: "ls-add-now", control: ui.input({ id: "ls-add-now", name: "nowLimit", type: "number", placeholder: "none" }), hint: `Optional, 1 to ${ROADMAP_LIST_NOW_LIMIT_MAX}.` })}<p class="muted">Its items are the open items of these projects as their last reads hold them, and it starts with empty lanes. It is kept in Valkey, never in projects.json.</p>${ui.btn({ type: "submit", kind: ["sm"], label: "Preview" })}</form></details>`;
+  return html`<details class="rm-lane rm-lane--fold ls-add"><summary><h3 class="rm-lane__t">Add a list</h3></summary><form class="act config-form ls-form" data-action="list-add" autocomplete="off">${ui.field({ label: "Id", id: "ls-add-id", control: ui.input({ id: "ls-add-id", name: "id", code: true, placeholder: "launch", autocomplete: "off", spellcheck: false }), hint: "Lowercase letters, digits and dashes, as a project id; it names the list in its address." })}${ui.field({ label: "Name", id: "ls-add-name", control: ui.input({ id: "ls-add-name", name: "name", placeholder: "Launch" }), hint: `One line, up to ${ROADMAP_LIST_NAME_MAX} characters.` })}${ui.field({ label: "Projects", id: "ls-add-projects", control: ui.input({ id: "ls-add-projects", name: "projects", code: true, placeholder: "web, api, billing", autocomplete: "off", spellcheck: false }), hint })}${ui.field({ label: "Goals", id: "ls-add-goals", control: ui.textarea({ id: "ls-add-goals", name: "goals", value: "", rows: 3, maxlength: ROADMAP_GOALS_MAX }), hint: `Optional, up to ${ROADMAP_GOALS_MAX} characters, shown to operators.` })}${ui.field({ label: "Now limit", id: "ls-add-now", control: ui.input({ id: "ls-add-now", name: "nowLimit", type: "number", placeholder: "none" }), hint: `Optional, 1 to ${ROADMAP_LIST_NOW_LIMIT_MAX}.` })}${projectEditsBox(true)}<p class="muted">Its items are the open items of these projects as their last reads hold them, and it starts with empty lanes. It is kept in Valkey, never in projects.json.</p>${ui.btn({ type: "submit", kind: ["sm"], label: "Preview" })}</form></details>`;
 }
 
 /** A reference as the lanes draw it: short by the list's repositories, whole in its title. */
@@ -221,7 +241,8 @@ export function listLanes(view) {
 }
 
 /**
- * `p-list-about`: what the list says (its id, its projects, its Now limit and its goals), and an operator's Change and
+ * `p-list-about`: what the list says (its id, its projects, its Now limit, its goals and whether its projects' jobs and
+ * residents may move its items), and an operator's Change and
  * Delete. Change is a form whose fields hold what the list says now, so what it previews is what the list will say: a
  * goals or a Now limit emptied takes it off (an empty field sends `""` through the hidden field before it, which
  * `list-edit` reads as "none"), and a name or projects left empty keep theirs.
@@ -240,10 +261,11 @@ export function listAbout(view) {
     ["Projects", l.projects.length === 0 ? html`<span class="muted">none left</span>` : html`${l.projects.map((p) => html`<a class="ls-ptag" href="${hrefOf("project-roadmap", { id: p })}">${ui.ptag(p)}</a>`)}`],
     ["Now limit", Number.isSafeInteger(l.nowLimit) ? String(l.nowLimit) : "none"],
     ["Goals", goals],
+    ["Its projects' jobs and residents", l.projectEdits === false ? html`<span class="muted">may not move or pin its items; people, operators' agents and the fleet chat still may</span>` : "may move and pin its items"],
   ], { cols: 1 });
   if (!m.act) return ui.card({ title: "About this list", body: facts });
   const value = (v) => (v === null || v === undefined ? "" : String(v));
-  const form = html`<details class="rm-lane rm-lane--fold ls-edit"><summary><h3 class="rm-lane__t">Change the list</h3></summary><form class="act config-form ls-form" data-action="list-edit" autocomplete="off"><input type="hidden" name="id" value="${m.id}">${ui.field({ label: "Name", id: "ls-edit-name", control: ui.input({ id: "ls-edit-name", name: "name", value: l.name ?? "" }), hint: `One line, up to ${ROADMAP_LIST_NAME_MAX} characters.` })}${ui.field({ label: "Projects", id: "ls-edit-projects", control: ui.input({ id: "ls-edit-projects", name: "projects", value: l.projects.join(", "), code: true, autocomplete: "off", spellcheck: false }), hint: `1 to ${ROADMAP_LIST_PROJECTS_MAX} project ids, separated by commas.` })}<input type="hidden" name="goals" value="&quot;&quot;" data-type="json">${ui.field({ label: "Goals", id: "ls-edit-goals", control: ui.textarea({ id: "ls-edit-goals", name: "goals", value: l.goals ?? "", rows: 3, maxlength: ROADMAP_GOALS_MAX }), hint: "Empty takes them off." })}<input type="hidden" name="nowLimit" value="&quot;&quot;" data-type="json">${ui.field({ label: "Now limit", id: "ls-edit-now", control: ui.input({ id: "ls-edit-now", name: "nowLimit", type: "number", value: value(l.nowLimit) }), hint: `1 to ${ROADMAP_LIST_NOW_LIMIT_MAX}; empty takes it off.` })}${ui.btn({ type: "submit", kind: ["sm"], label: "Preview" })}</form></details>`;
+  const form = html`<details class="rm-lane rm-lane--fold ls-edit"><summary><h3 class="rm-lane__t">Change the list</h3></summary><form class="act config-form ls-form" data-action="list-edit" autocomplete="off"><input type="hidden" name="id" value="${m.id}">${ui.field({ label: "Name", id: "ls-edit-name", control: ui.input({ id: "ls-edit-name", name: "name", value: l.name ?? "" }), hint: `One line, up to ${ROADMAP_LIST_NAME_MAX} characters.` })}${ui.field({ label: "Projects", id: "ls-edit-projects", control: ui.input({ id: "ls-edit-projects", name: "projects", value: l.projects.join(", "), code: true, autocomplete: "off", spellcheck: false }), hint: `1 to ${ROADMAP_LIST_PROJECTS_MAX} project ids, separated by commas.` })}<input type="hidden" name="goals" value="&quot;&quot;" data-type="json">${ui.field({ label: "Goals", id: "ls-edit-goals", control: ui.textarea({ id: "ls-edit-goals", name: "goals", value: l.goals ?? "", rows: 3, maxlength: ROADMAP_GOALS_MAX }), hint: "Empty takes them off." })}<input type="hidden" name="nowLimit" value="&quot;&quot;" data-type="json">${ui.field({ label: "Now limit", id: "ls-edit-now", control: ui.input({ id: "ls-edit-now", name: "nowLimit", type: "number", value: value(l.nowLimit) }), hint: `1 to ${ROADMAP_LIST_NOW_LIMIT_MAX}; empty takes it off.` })}${projectEditsBox(l.projectEdits !== false)}${ui.btn({ type: "submit", kind: ["sm"], label: "Preview" })}</form></details>`;
   const remove = ui.actForm({ action: "list-delete", hidden: [["id", m.id]], label: "Delete the list", kind: ["sm", "danger"] });
   return ui.card({ title: "About this list", body: html`${facts}${form}<div class="rm-acts">${remove}</div><p class="muted">Deleting it takes its lanes, pins and log with it; the roadmap's audit file keeps what it was. No project's roadmap changes.</p>` });
 }

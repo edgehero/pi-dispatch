@@ -23,12 +23,14 @@ const SNAPSHOT = Object.freeze({
 });
 export const LAUNCH = Object.freeze({ id: "launch", name: "Launch week", projects: ["web", "api"], goals: "Ship exports before the launch on 15 Jan.\nSecurity fixes first.", nowLimit: 2, dropped: [{ project: "docs", at: "2026-10-07T09:00:00.000Z" }] });
 const SECURITY = Object.freeze({ id: "security", name: "Security fixes", projects: ["api"] });
+/** Issue #1346: Launch with its switch off, so its projects' jobs and residents may not move or pin its items. */
+export const LAUNCH_OFF = Object.freeze({ ...LAUNCH, projectEdits: false });
 
-/** The board's read of list `launch` with `lanes`, as `deps.roadmap.lists.read` answers it. */
-function boardRead(lanes = LISTS_BOARD_LANES) {
+/** The board's read of list `launch` (`list`, else as declared) with `lanes`, as `deps.roadmap.lists.read` answers it. */
+function boardRead(lanes = LISTS_BOARD_LANES, list = LAUNCH) {
   return {
-    list: LAUNCH,
-    text: JSON.stringify(LAUNCH),
+    list,
+    text: JSON.stringify(list),
     current: { id: ID, at: "2026-10-08T14:00:00.000Z", roadmap: { version: 1, list: "launch", lanes, why: {}, forecast: {}, dependsOn: {} }, placed: null },
     pins: { [A(3)]: "next" },
     facts: { cut: false, repos: [], items: [item(W(12), "web"), item(A(3), "api", { blockedBy: [W(12)] }), item(W(15), "web", { kind: "pr", closes: [W(9)] }), item(W(21), "web"), item(A(4), "api"), item(W(30), "web", { draft: true }), item(A(31), "api")] },
@@ -68,6 +70,9 @@ export const LISTS_DRAW = Object.freeze({
   "lists-unread.operator": () => draw({ data: { snapshot: SNAPSHOT, now: LISTS_NOW, centralLists: { unreadable: "timeout" } } }),
   // An address that names no declared list.
   "lists-unknown.operator": () => draw({ data: listsData({ board: { list: null }, id: "gone" }), query: "id=gone" }),
+  // Issue #1346: a list whose projects' jobs and residents may not move or pin its items: noted on its row, said in About
+  // this list, and the Change form's box unticked.
+  "lists-project-edits-off.operator": () => draw({ data: listsData({ lists: [{ id: "launch", list: LAUNCH_OFF }, { id: "security", list: SECURITY }], board: boardRead(LISTS_BOARD_LANES, LAUNCH_OFF) }) }),
 });
 
 export const LISTS_PANEL_STATES = Object.freeze(Object.keys(LISTS_DRAW));

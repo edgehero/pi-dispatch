@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { runJob } from "../src/processor.mjs";
 import { ROADMAP_EDITS_PER_HOUR, ROADMAP_EDIT_REFUSALS, ROADMAP_LANES_FILE, ROADMAP_MOVE_TOOL, ROADMAP_PIN_TOOL, editMovesOf, editsByList, makeEditsWithLists, makeRoadmapListEdits, makeRoadmapMoves, roadmapLanesOf } from "../src/roadmap-edit.mjs";
-import { ROADMAP_LIST_ID_RE, ROADMAP_LIST_PROJECTS_MAX, emptyListRoadmap, isListId, listDeclarationOf, listLanesOf, listOpenItems, makeRoadmapLists, readListBoard, storedListOf } from "../src/roadmap-lists.mjs";
+import { ROADMAP_LIST_FIELDS, ROADMAP_LIST_ID_RE, ROADMAP_LIST_PROJECTS_MAX, emptyListRoadmap, isListId, laterListFieldsOf, listDeclarationOf, listLanesOf, listOpenItems, makeRoadmapLists, readListBoard, storedListOf } from "../src/roadmap-lists.mjs";
 import { ROADMAP_LISTS_KEY, makeRoadmapListStore, roadmapKeys, roadmapListKeys } from "../src/roadmap-store.mjs";
 import { emptyRoadmap } from "../src/roadmap-plan.mjs";
 import { RESIDENT_ROADMAP_FILE, makeResidentRoadmapSync, readResidentRoadmapFile } from "../src/resident-roadmap.mjs";
@@ -51,6 +51,59 @@ test("a list's declaration: an id of the project id's rule, a name, 1 to 10 know
 	assert.equal(RUNNER_LIST_ID_RE.source, ROADMAP_LIST_ID_RE.source);
 	assert.equal(isListId("launch-2"), true);
 	assert.equal(isListId("x".repeat(33)), false);
+});
+
+test("a list's projectEdits switch (#1346): a boolean, stored only when false, read as off only for a stored false", () => {
+	const known = ["web", "api"];
+	const base = { id: "launch", name: "Launch", projects: ["web"] };
+	assert.deepEqual(ROADMAP_LIST_FIELDS, ["id", "name", "projects", "goals", "nowLimit", "projectEdits"]);
+	assert.deepEqual(listDeclarationOf({ ...base, projectEdits: false }, { projectIds: known }).list, { ...base, projectEdits: false });
+	// True and absent are one value: neither is stored, so a list declared before the switch keeps its exact text.
+	assert.deepEqual(listDeclarationOf({ ...base, projectEdits: true }, { projectIds: known }).list, base);
+	assert.deepEqual(listDeclarationOf(base, { projectIds: known }).list, base);
+	assert.equal(JSON.stringify(listDeclarationOf({ ...base, goals: "g", nowLimit: 2, projectEdits: true }).list), JSON.stringify({ ...base, goals: "g", nowLimit: 2 }));
+	for (const bad of ["false", 0, 1, null, "no", {}, []]) assert.match(listDeclarationOf({ ...base, projectEdits: bad }).refusal ?? "", /projectEdits, when given, is true or false/, JSON.stringify(bad));
+	assert.match(listDeclarationOf({ ...base, edits: false }).refusal, /nowLimit and projectEdits only, not "edits"/);
+	// Stored: only a stored false is off; true, absent and anything else read as on, and nothing unknown is answered.
+	const stored = (extra) => storedListOf(JSON.stringify({ ...base, ...extra }));
+	assert.deepEqual(stored({ projectEdits: false }), { ...base, projectEdits: false });
+	for (const v of [true, "false", 0, null]) assert.deepEqual(stored({ projectEdits: v }), base, JSON.stringify(v));
+	assert.deepEqual(stored({ owner: "ops", projectEdits: false, dropped: [{ project: "api", at: "2026-12-08T10:00:00.000Z" }] }), { ...base, projectEdits: false, dropped: [{ project: "api", at: "2026-12-08T10:00:00.000Z" }] }, "a later release's field is never answered");
+	// What a rewrite carries: every top-level key this release does not know, as stored, never a known field or the notes.
+	assert.deepEqual(laterListFieldsOf(JSON.stringify({ ...base, projectEdits: false, owner: { team: "ops" }, dropped: [], color: "blue" })), { owner: { team: "ops" }, color: "blue" });
+	for (const text of [null, "", "{nope", "[1]", JSON.stringify(base)]) assert.deepEqual(laterListFieldsOf(text), {}, String(text));
+});
+
+test("a declaration with its switch off is written and audited with it: list-added and list-changed rows hold projectEdits false (#1346)", async () => {
+	const rows = [];
+	const sets = [];
+	const redis = { eval: async (script, n, ...rest) => (sets.push(rest), 1) };
+	const lists = makeRoadmapLists({ redis, audit: { append: (r) => rows.push(r) }, host: "console", now: () => T0 });
+	const off = listDeclarationOf({ id: "launch", name: "Launch", projects: ["web"], projectEdits: false }).list;
+	assert.equal((await lists.add(off, { by: "ops" })).outcome, "added");
+	assert.equal((await lists.edit("launch", { ...off, name: "Go" }, { expected: JSON.stringify(off), by: "ops" })).outcome, "changed");
+	assert.deepEqual(rows.map((r) => [r.outcome, r.config.projectEdits]), [["list-added", false], ["list-changed", false]]);
+	assert.equal(JSON.parse(sets[0].at(-2)).projectEdits, false, "the declaration's text holds it");
+	assert.equal(JSON.parse(sets[1].at(-1)).projectEdits, false);
+});
+
+test("a drop the console keeps rewrites the stored text whole: the switch and a field this release does not know survive, and the read answers the known fields alone (#1346)", async () => {
+	const rows = [];
+	let stored = JSON.stringify({ id: "launch", name: "Launch", projects: ["web", "api"], projectEdits: false, owner: { team: "ops" }, nowLimit: 2 });
+	const redis = { get: async () => stored, eval: async (script, n, key, was, next) => (was === stored ? ((stored = next), 1) : 0) };
+	const console = makeRoadmapLists({ redis, audit: { append: (r) => rows.push(r) }, host: "console", keepDrops: true, now: () => T0 });
+	const got = await console.readWithText("launch", { projectIds: ["web"] });
+	const dropped = [{ project: "api", at: "2026-12-08T10:00:00.000Z" }];
+	assert.deepEqual(JSON.parse(stored), { id: "launch", name: "Launch", projects: ["web"], projectEdits: false, owner: { team: "ops" }, nowLimit: 2, dropped }, "every stored key, only projects and dropped replaced");
+	assert.equal(got.text, stored, "the text an edit then compares against is the one written");
+	assert.deepEqual(got.list, { id: "launch", name: "Launch", projects: ["web"], nowLimit: 2, projectEdits: false, dropped }, "the answer is the known fields alone");
+	assert.equal("owner" in got.list, false);
+	assert.deepEqual(rows.map((r) => r.outcome), ["list-dropped"]);
+	// A second drop keeps the notes it found, newest first, and still every key.
+	const again = await console.readWithText("launch", { projectIds: [] });
+	assert.deepEqual(JSON.parse(stored).owner, { team: "ops" });
+	assert.deepEqual(again.list.dropped.map((d) => d.project), ["web", "api"]);
+	assert.equal(JSON.parse(stored).projectEdits, false);
 });
 
 test("a list's keys never meet a project's, another list's, or the lists' index, whatever the ids", () => {
@@ -183,6 +236,57 @@ test("a list's edit on a roadmap that moved is judged again once; still stale, n
 	assert.equal(state.written.length, 2);
 	const again = world({ writes: [{ outcome: "stale" }, { outcome: "busy" }] });
 	assert.equal((await again.apply({ list: "launch", project: "web", writer: job, moves: [{ item: W(1), lane: "now", position: null }] })).outcome, "busy");
+});
+
+test("a list whose declaration says projectEdits false refuses its projects' jobs and residents, a move and a pin alike, with no-project-edits (#1346)", async () => {
+	const OFF = { ...LAUNCH, projectEdits: false };
+	assert.ok(ROADMAP_EDIT_REFUSALS.includes("no-project-edits"));
+	const { state, apply } = world({ lists: { launch: OFF } });
+	const asked = [{ item: W(1), lane: "now", position: null }, { item: P(1), lane: "next", position: null }, { item: W(2), pin: true }];
+	for (const writer of [job, { kind: "resident", name: "keeper" }]) {
+		const out = await apply({ list: "launch", project: "web", writer, moves: asked });
+		assert.equal(out.outcome, "refused", writer.kind);
+		assert.deepEqual(out.results.map((r) => [r.item, r.list, r.outcome, r.reason]), [[W(1), "launch", "refused", "no-project-edits"], [P(1), "launch", "refused", "no-project-edits"], [W(2), "launch", "refused", "no-project-edits"]]);
+	}
+	assert.deepEqual([state.written.length, state.pinned.length, state.counts.size], [0, 0, 0], "nothing written, pinned or counted toward the hour");
+	// A writer of no listed project is still told it is not listed: who may edit comes before what the list allows.
+	assert.deepEqual((await apply({ list: "launch", project: "billing", writer: job, moves: [{ item: W(1), lane: "now", position: null }] })).results.map((r) => r.reason), ["not-listed"]);
+	// On (absent, or true as a page sends it before it is stored), unchanged: the same ask applies.
+	const on = world();
+	assert.equal((await on.apply({ list: "launch", project: "web", writer: job, moves: asked })).outcome, "applied");
+	assert.equal(on.state.written.length, 1);
+});
+
+test("the switch going off between a list edit's read and its write: the read a stale write takes refuses with no-project-edits (#1346)", async () => {
+	// The first read finds the switch on; the write finds the roadmap moved; the read it then takes finds the switch off.
+	const reads = [LAUNCH, { ...LAUNCH, projectEdits: false }];
+	const written = [];
+	const lists = { readWithText: async () => { const list = reads.length > 1 ? reads.shift() : reads[0]; return { list, text: JSON.stringify(list) }; } };
+	const listStore = { current: async () => null, pins: async () => ({}), write: async (id, w) => (written.push({ id, ...w }), { outcome: "stale" }) };
+	const store = { items: async (p) => ({ web: factsOf("github:acme/web", W(1)), api: factsOf("github:acme/api", P(1)) })[p] ?? null, current: async () => null };
+	const redis = { incr: async () => 1, pexpire: async () => 1 };
+	const raced = makeRoadmapListEdits({ lists, listStore, store, redis, now: () => T0, wait: async () => {} });
+	const out = await raced({ list: "launch", project: "web", writer: job, moves: [{ item: W(1), lane: "now", position: null }] });
+	assert.deepEqual([out.outcome, out.results.map((r) => r.reason)], ["refused", ["no-project-edits"]]);
+	assert.equal(written.length, 1, "the one write that found the roadmap moved, and none after the switch went off");
+});
+
+test("a resident's \"list\" naming a list whose switch is off is refused, said in its inbox; the project's own moves still apply (#1346)", async () => {
+	const pages = tempDir("pi-roadmap-lists-off-pages-");
+	const inbox = tempDir("pi-roadmap-lists-off-inbox-");
+	writeFileSync(join(pages, RESIDENT_ROADMAP_FILE), JSON.stringify({ version: 1, moves: [{ item: W(2), lane: "now" }, { item: W(2), lane: "now", list: "launch" }, { item: W(3), pin: true, list: "launch" }] }));
+	const { apply, state } = world({ lists: { launch: { ...LAUNCH, projectEdits: false } } });
+	const sync = makeResidentRoadmapSync({
+		applyRoadmapEdit: makeEditsWithLists({ applyRoadmapEdit: async ({ moves }) => ({ outcome: "applied", id: "p1", results: moves.map((m) => ({ item: m.item, lane: m.lane, outcome: "applied" })) }), applyListEdit: apply }),
+		readLanes: async () => ({ version: 1, project: "web", lanes: { now: [], next: [], later: [] }, pins: {}, nowLimit: 2, movesPerUpdate: 3, own: null }),
+		now: () => T0,
+	});
+	await sync.sync({ name: "keeper", project: "web", file: readResidentRoadmapFile(pages), inbox });
+	const answer = JSON.parse(readFileSync(join(inbox, RESIDENT_ROADMAP_FILE), "utf8"));
+	assert.equal(answer.outcome, "applied", "the project's own part applied");
+	assert.deepEqual(answer.results.map((r) => [r.item, r.list ?? null, r.outcome, r.reason ?? null]), [[W(2), null, "applied", null], [W(2), "launch", "refused", "no-project-edits"], [W(3), "launch", "refused", "no-project-edits"]]);
+	assert.equal("lists" in answer, false, "no lanes of the list in its answer");
+	assert.equal(state.written.length, 0);
 });
 
 test("a list's items are its projects' open items as their own last reads hold them, once, each its project's", () => {

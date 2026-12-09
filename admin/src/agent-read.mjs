@@ -132,8 +132,9 @@ export function agentRoadmap(value) {
 }
 
 /**
- * A central list's declaration as an agent reads it: its id, its projects, its Now limit and the notes of projects that
- * went, by id and time. Never its name or its goals, a person's own words, as a project's goals never reach an agent
+ * A central list's declaration as an agent reads it: its id, its projects, its Now limit, `projectEdits: false` where its
+ * projects' jobs and residents may not move or pin its items (a closed boolean, issue #1346), and the notes of projects
+ * that went, by id and time. Never its name or its goals, a person's own words, as a project's goals never reach an agent
  * (`agentRoadmapSettings`); `goals: ""` says it has some, as a proposal's goals do. A page drawn from it names the
  * list by its id.
  */
@@ -142,7 +143,7 @@ function agentListOf(list) {
   if (list.corrupt) return { corrupt: true };
   const ids = (l) => (Array.isArray(l) ? l.filter((p) => typeof p === "string" && ID.test(p)).slice(0, 10) : []);
   const dropped = (Array.isArray(list.dropped) ? list.dropped : []).filter((d) => typeof d?.project === "string" && ID.test(d.project) && time(d.at) !== null).slice(0, 10).map((d) => ({ project: d.project, at: d.at }));
-  return { id: typeof list.id === "string" && ID.test(list.id) ? list.id : null, name: null, projects: ids(list.projects), ...(typeof list.goals === "string" && { goals: "" }), nowLimit: count(list.nowLimit), ...(dropped.length > 0 && { dropped }) };
+  return { id: typeof list.id === "string" && ID.test(list.id) ? list.id : null, name: null, projects: ids(list.projects), ...(typeof list.goals === "string" && { goals: "" }), nowLimit: count(list.nowLimit), ...(list.projectEdits === false && { projectEdits: false }), ...(dropped.length > 0 && { dropped }) };
 }
 
 /** The central lists a page read (`centralLists`): each list's declaration as `agentListOf` keeps it, and its lanes by reference. */

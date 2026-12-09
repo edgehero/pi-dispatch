@@ -20,7 +20,8 @@ import { makeRedisClient, parseConnection } from "@edgehero/pi-dispatch/connecti
 import { DEFER_BUCKET_WORDS, DEFER_TIME_MAX_MS, DEFER_WHYS } from "@edgehero/pi-dispatch/defer-reasons";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { roadmapId } from "@edgehero/pi-dispatch/roadmap-plan";
-import { emptyListRoadmap } from "@edgehero/pi-dispatch/roadmap-lists";
+import { emptyListRoadmap, storedListOf } from "@edgehero/pi-dispatch/roadmap-lists";
+import { LIST_PROJECT_EDITS_GO_OFF, LIST_PROJECT_EDITS_GO_ON, LIST_PROJECT_EDITS_OFF } from "../src/console/list-actions.mjs";
 import { enqueueForgeJob, forgeDeliveryJobId, makeQueue } from "@edgehero/pi-dispatch/queue";
 import { buildRecord, makeRecordWriter, sanitizeJobId } from "@edgehero/pi-dispatch/run-history";
 import { closeInbox, markState, readInbox, registerLive } from "@edgehero/pi-dispatch/steer-inbox";
@@ -442,7 +443,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "merge-gate-stop": [], "merge-gate-resume": [],
     "roadmap-update-now": ["project"], "roadmap-move": ["project", "ref", "refs", "lane", "position", "above", "below", "places"], "roadmap-add": ["project", "item", "repository", "lane", "position", "above", "below"], "roadmap-make": ["project", "repository", "title", "body", "lane", "position"], "roadmap-pin": ["project", "ref"], "roadmap-unpin": ["project", "ref"], "roadmap-apply": ["project", "request"], "roadmap-dismiss": ["project", "request"], "roadmap-view": ["project", "view"], "roadmap-drive-on": ["project"], "roadmap-drive-off": ["project"], "roadmap-drive-stop": ["project"], "roadmap-drive-resume": ["project"],
     "roadmap-settings": ["project", "mode", "goals", "clearGoals", "nowLimit", "movesPerUpdate", "hour", "alone", "aloneSet", "alone-reorder", "alone-next-later", "alone-add-later"],
-    "list-add": ["id", "name", "projects", "goals", "nowLimit"], "list-edit": ["id", "name", "projects", "goals", "nowLimit"], "list-delete": ["id"], "list-move": ["list", "ref", "refs", "lane", "position", "above", "below", "places"], "list-pin": ["list", "ref"], "list-unpin": ["list", "ref"],
+    "list-add": ["id", "name", "projects", "goals", "nowLimit", "projectEdits"], "list-edit": ["id", "name", "projects", "goals", "nowLimit", "projectEdits"], "list-delete": ["id"], "list-move": ["list", "ref", "refs", "lane", "position", "above", "below", "places"], "list-pin": ["list", "ref"], "list-unpin": ["list", "ref"],
     "pause-windows": ["windows"], "trigger-add": ["trigger"], "trigger-edit": ["index", "flow", "backend", "provider", "model", "maxTurns", "progress", "statusComment", "recover", "steer"], "trigger-delete": ["index"],
     "setting-set": ["key", "value"], "setting-unset": ["key"],
     "secret-profile-add": ["name", "path"], "secret-profile-remove": ["name"], "secret-bundle-add": ["name", "path", "format"], "secret-bundle-remove": ["name"],
@@ -548,7 +549,11 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["roadmap-unpin", { payload: { project: "api", ref: "github:acme/api#12", lane: "now" } }, twice("Pin github:acme/api#12 again"), { action: "roadmap-pin", body: { project: "api", ref: "github:acme/api#12" } }, "Take the pin off", "Took the pin off github:acme/api#12"],
     // Central lists: a declaration's add, change and delete, a person's; a list's moves and pins as a project's roadmap's.
     ["list-add", { payload: { list: { id: "launch", name: "Launch", projects: ["web", "api"] } } }, twice("Delete the list launch again"), { action: "list-delete", body: { id: "launch" } }, "Declare the list", "Declared the list Launch (launch)"],
-    ["list-edit", { payload: { id: "launch", list: { id: "launch", name: "Go", projects: ["web"] }, before: { id: "launch", name: "Launch", projects: ["web", "api"], nowLimit: 2 } } }, twice("Change the list launch back to what it said"), { action: "list-edit", body: { id: "launch", name: "Launch", projects: ["web", "api"], goals: "", nowLimit: 2 } }, "Change the list", "Changed the list Go (launch)"],
+    ["list-edit", { payload: { id: "launch", list: { id: "launch", name: "Go", projects: ["web"] }, before: { id: "launch", name: "Launch", projects: ["web", "api"], nowLimit: 2 } } }, twice("Change the list launch back to what it said"), { action: "list-edit", body: { id: "launch", name: "Launch", projects: ["web", "api"], goals: "", nowLimit: 2, projectEdits: true } }, "Change the list", "Changed the list Go (launch)"],
+    // Issue #1346: a change's Undo names the switch either way (a body without it keeps the switch as it is then); a
+    // delete's Undo declares it again off only when it was off.
+    ["list-edit", { payload: { id: "launch", list: { id: "launch", name: "Launch", projects: ["web"] }, before: { id: "launch", name: "Launch", projects: ["web"], projectEdits: false } } }, twice("Change the list launch back to what it said"), { action: "list-edit", body: { id: "launch", name: "Launch", projects: ["web"], goals: "", nowLimit: "", projectEdits: false } }, "Change the list", "Changed the list Launch (launch)"],
+    ["list-delete", { payload: { id: "launch", before: { id: "launch", name: "Launch", projects: ["web"], projectEdits: false } } }, twice("Declare the list launch again; its lanes, pins and log do not come back"), { action: "list-add", body: { id: "launch", name: "Launch", projects: ["web"], projectEdits: false } }, "Delete the list launch", "Deleted the list launch"],
     ["list-delete", { payload: { id: "launch", before: { id: "launch", name: "Launch", projects: ["web"], goals: "Ship" } } }, twice("Declare the list launch again; its lanes, pins and log do not come back"), { action: "list-add", body: { id: "launch", name: "Launch", projects: ["web"], goals: "Ship" } }, "Delete the list launch", "Deleted the list launch"],
     ["list-move", { payload: { list: "launch", changes: [{ ref: "github:acme/api#12", from: "next", fromAt: 2, to: "now", toAt: 1 }] } }, twice("Move github:acme/api#12 back to Next, where it was"), { action: "list-move", body: { list: "launch", ref: "github:acme/api#12", lane: "next", position: 2 } }, "Move", "Moved github:acme/api#12 to Now"],
     ["list-move", { payload: { list: "launch", changes: [{ ref: "github:acme/api#12", from: null, fromAt: null, to: "later", toAt: 3 }, { ref: "github:acme/web#3", from: "now", fromAt: 1, to: "later", toAt: 4 }] } }, twice("Put the 2 items back where they were"), { action: "list-move", body: { list: "launch", places: [{ ref: "github:acme/api#12", lane: null }, { ref: "github:acme/web#3", lane: "now", position: 1 }] } }, "Move", "Moved 2 items to Later"],
@@ -6428,11 +6433,12 @@ function listsFake(state) {
   const text = (id) => (state.lists[id] ? JSON.stringify(state.lists[id]) : null);
   return {
     ids: async () => (state.down ? { unreadable: "error" } : { ids: Object.keys(state.lists) }),
-    declaration: async (id) => (state.down ? { unreadable: "error" } : { list: state.lists[id] ? structuredClone(state.lists[id]) : null, text: text(id) }),
+    // The list as the worker's reader answers it (known fields alone), beside the stored text an edit compares against.
+    declaration: async (id) => (state.down ? { unreadable: "error" } : { list: state.lists[id] ? storedListOf(text(id)) : null, text: text(id) }),
     read: async (id) => {
       if (state.down) return { unreadable: "error" };
       if (!state.lists[id]) return { list: null };
-      return structuredClone({ list: state.lists[id], text: text(id), current: state.records[id] ?? { id: null, roadmap: emptyListRoadmap(id), placed: null }, pins: state.pins[id] ?? {}, facts: state.facts, log: [] });
+      return structuredClone({ list: storedListOf(text(id)), text: text(id), current: state.records[id] ?? { id: null, roadmap: emptyListRoadmap(id), placed: null }, pins: state.pins[id] ?? {}, facts: state.facts, log: [] });
     },
     add: async (list, by, role) => (state.lists[list.id] ? { outcome: "taken" } : ((state.lists[list.id] = list), state.by.push(`add:${by}:${role}`), { outcome: "added" })),
     edit: async (id, list, expected, by) => (text(id) !== expected ? { outcome: "stale" } : ((state.lists[id] = list), state.by.push(`edit:${by}`), { outcome: "changed" })),
@@ -6481,7 +6487,7 @@ test("central lists: a person declares, changes and deletes a list; a person or 
   assert.equal(edited.confirm.status, 200, edited.confirm.text);
   assert.deepEqual(state.lists.launch.projects, ["web", "api", "billing"]);
   assert.equal(state.lists.launch.nowLimit, undefined, "an empty Now limit takes it off");
-  assert.deepEqual(edited.confirm.json().change.inverse, { action: "list-edit", body: { id: "launch", name: "Launch", projects: ["web", "api"], goals: "", nowLimit: 1 } });
+  assert.deepEqual(edited.confirm.json().change.inverse, { action: "list-edit", body: { id: "launch", name: "Launch", projects: ["web", "api"], goals: "", nowLimit: 1, projectEdits: true } });
   state.lists.launch = { id: "launch", name: "Launch", projects: ["web", "api"], nowLimit: 1 };
   // Moves: an agent too, open items of its projects only, the list's Now limit said, a move that moved since refused.
   const agentMove = await agentBoth("list-move", { list: "launch", ref: W(1), lane: "now" });
@@ -6520,6 +6526,68 @@ test("central lists: a person declares, changes and deletes a list; a person or 
   assert.deepEqual(deleted.json().change.inverse, { action: "list-add", body: { id: "launch", name: "Launch", projects: ["web", "api"], nowLimit: 1 } });
   state.down = true;
   assert.equal((await c.act("list-move", { list: "launch", ref: W(1), lane: "now" })).status, 503, "an unanswered read is never no list");
+});
+
+test("issue #1346: a list's projectEdits switch is a person's, set by list-add and list-edit, named in the preview and the audit; a person's and an agent's moves still apply on a list whose switch is off", async () => {
+  const { paths } = deployment();
+  writeFileSync(paths.projectsFile, JSON.stringify({ version: 1, projects: [{ id: "web", members: ["github:acme/web"] }, { id: "api", members: ["github:acme/api"] }] }));
+  const W = (n) => `github:acme/web#${n}`;
+  const state = { lists: {}, records: {}, pins: {}, by: [], down: false, facts: { cut: false, repos: [], items: [W(1), W(2)].map((ref) => ({ ref, kind: "issue", project: "web" })) } };
+  const c = await start({ paths, a: { roadmap: { ...roadmapFake({ current: null, proposal: null, pins: {}, log: [], facts: null }), lists: listsFake(state) } } });
+  // Declared off: stored as false, named in the preview, and the console's audit row holds the declaration with it.
+  const add = await c.both("list-add", { id: "launch", name: "Launch", projects: ["web", "api"], projectEdits: false });
+  assert.equal(add.confirm.status, 200, add.confirm.text);
+  assert.ok(add.preview.summary.includes(LIST_PROJECT_EDITS_OFF), add.preview.summary.join(" | "));
+  assert.deepEqual(state.lists.launch, { id: "launch", name: "Launch", projects: ["web", "api"], projectEdits: false });
+  assert.equal(lastWrite(c).kind, "list-add");
+  assert.deepEqual(add.confirm.json().change.inverse, { action: "list-delete", body: { id: "launch" } });
+  // Declared on (true as a form sends it, or left out): nothing stored, nothing said.
+  const on = await c.both("list-add", { id: "q1", name: "Q1", projects: ["web"], projectEdits: true });
+  assert.deepEqual(state.lists.q1, { id: "q1", name: "Q1", projects: ["web"] });
+  assert.ok(!on.preview.summary.some((l) => /jobs and residents/.test(l)));
+  assert.match((await c.act("list-add", { id: "q2", name: "Q2", projects: ["web"], projectEdits: "no" })).json().error, /projectEdits, when given, is true or false: [^;]*; nothing was added/);
+  // A change that leaves the switch out keeps it, off stays off; one that names it says so in one line.
+  const renamed = await c.both("list-edit", { id: "launch", name: "Launch week" });
+  assert.equal(renamed.confirm.status, 200, renamed.confirm.text);
+  assert.equal(state.lists.launch.projectEdits, false, "left out, the switch stays off");
+  assert.ok(!renamed.preview.summary.some((l) => /jobs and residents/.test(l)));
+  assert.match((await c.act("list-edit", { id: "launch", name: "Launch week", projectEdits: false })).text, /already says that/);
+  const turnedOn = await c.both("list-edit", { id: "launch", projectEdits: true });
+  assert.ok(turnedOn.preview.summary.includes(LIST_PROJECT_EDITS_GO_ON), turnedOn.preview.summary.join(" | "));
+  assert.deepEqual(state.lists.launch, { id: "launch", name: "Launch week", projects: ["web", "api"] }, "on is stored as nothing");
+  assert.deepEqual(turnedOn.confirm.json().change.inverse, { action: "list-edit", body: { id: "launch", name: "Launch week", projects: ["web", "api"], goals: "", nowLimit: "", projectEdits: false } }, "its Undo turns it off again");
+  const turnedOff = await c.both("list-edit", { id: "launch", projectEdits: false });
+  assert.ok(turnedOff.preview.summary.includes(LIST_PROJECT_EDITS_GO_OFF));
+  assert.equal(lastWrite(c).kind, "list-edit");
+  assert.equal(state.lists.launch.projectEdits, false);
+  // People and operators' agents still move and pin the items of a list whose switch is off: it holds jobs and residents alone.
+  const moved = await c.both("list-move", { list: "launch", ref: W(1), lane: "now" });
+  assert.equal(moved.confirm.status, 200, moved.confirm.text);
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  const agentMove = await c.act("list-move", { list: "launch", ref: W(2), lane: "next" }, agent);
+  assert.equal(agentMove.status, 200, agentMove.text);
+  assert.equal((await c.confirm("list-move", agentMove.json().ticket, agent)).status, 200);
+  assert.deepEqual([state.records.launch.roadmap.lanes.now, state.records.launch.roadmap.lanes.next], [[W(1)], [W(2)]]);
+  const pinned = await c.both("list-pin", { list: "launch", ref: W(1) });
+  assert.equal(pinned.confirm.status, 200, pinned.confirm.text);
+  assert.deepEqual(state.pins.launch, { [W(1)]: "now" });
+});
+
+test("issue #1346: list-edit writes back every field of the stored declaration this console does not know, and the switch with it", async () => {
+  const { paths } = deployment();
+  writeFileSync(paths.projectsFile, JSON.stringify({ version: 1, projects: [{ id: "web", members: ["github:acme/web"] }, { id: "api", members: ["github:acme/api"] }] }));
+  // A later release's console declared it with a field this one does not know.
+  const state = { lists: { launch: { id: "launch", name: "Launch", projects: ["web"], projectEdits: false, owner: { team: "ops" }, dropped: [{ project: "docs", at: "2026-12-08T10:00:00.000Z" }] } }, records: {}, pins: {}, by: [], down: false, facts: { cut: false, repos: [], items: [] } };
+  const c = await start({ paths, a: { roadmap: { ...roadmapFake({ current: null, proposal: null, pins: {}, log: [], facts: null }), lists: listsFake(state) } } });
+  const edited = await c.both("list-edit", { id: "launch", projects: ["web", "api"] });
+  assert.equal(edited.confirm.status, 200, edited.confirm.text);
+  assert.deepEqual(state.lists.launch, { id: "launch", name: "Launch", projects: ["web", "api"], projectEdits: false, owner: { team: "ops" } }, "the unknown field kept, the switch kept, the notes cleared");
+  assert.ok(!edited.preview.summary.some((l) => /owner/.test(l)), "never said: it is not this console's to read");
+  // The Undo is a change too, and keeps the field again.
+  const back = edited.confirm.json().change.inverse;
+  assert.deepEqual(back, { action: "list-edit", body: { id: "launch", name: "Launch", projects: ["web"], goals: "", nowLimit: "", projectEdits: false } });
+  assert.equal((await c.both("list-edit", back.body)).confirm.status, 200);
+  assert.deepEqual(state.lists.launch.owner, { team: "ops" });
 });
 
 test("issue #1254: a person, or an operator's agent, moves, pins, applies and keeps as is through the real pipeline, each judged against the roadmap as it is", async () => {
