@@ -89,7 +89,8 @@ import { cmd } from "./kit.mjs";
 import { WATCH_ID_RE, WATCH_RULE_ID_RE } from "./watch.mjs";
 import { PAUSED_UNKNOWN_TEXT, timeHtml, utcText } from "./panels/common.mjs";
 import { FLASH_MAX_BYTES } from "./sessions.mjs";
-import { actionAgentPolicy, authorizeTransition, evaluateActionPolicy } from "../action-policy.mjs";
+import { actionAgentPolicy, authorizeTransition, evaluateActionPolicy, PERSON_MODES } from "../action-policy.mjs";
+import { answerCardDigest } from "../chat-card.mjs";
 export { evaluateActionPolicy } from "../action-policy.mjs";
 import { checkAgentRerun, paidStartEnvironment } from "../agent-starts.mjs";
 import { ANSWERER_ACTIONS, ANSWERER_WRITE_RULES } from "./answerer-actions.mjs";
@@ -147,7 +148,20 @@ const BODY_KEYS_MAX = 64;
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
 const digestOf = (text) => (text === null || text === undefined ? null : sha256(text));
 const codeOf = (e) => (typeof e?.code === "string" && /^[A-Z0-9_]{1,40}$/.test(e.code) ? e.code : "error");
-const AGENT_POLICY_TITLES = Object.freeze({ unattended: "Agent may act alone", confirm: "Person confirms for an agent", person: "Person only" });
+const AGENT_POLICY_TITLES = Object.freeze({ unattended: "Agent may act alone", confirm: "Person confirms for an agent", "chat-card": "Person only, or on the fleet chat's card", person: "Person only" });
+
+/**
+ * Issue #1292 (the owner's decision, 2026-12-07): the refusals of an answer card's preview and confirm. An answer the
+ * fleet chat drafted is previewed only from its own card (`chat=<conv>&card=<call>`), only with the exact body the card
+ * binds, and sent once; no other ask reaches a `chat-card` action, and a card asks for nothing else.
+ */
+export const CHAT_CARD_REFUSALS = Object.freeze({
+  needsCard: "an answer through the fleet chat is previewed from its own card, which names the answer; nothing was previewed",
+  answersOnly: "a fleet chat answer card asks for an answer or a decision alone; nothing was previewed",
+  gone: "the fleet chat drafted no such answer card in your conversation; nothing was previewed",
+  sent: "this card's answer was already sent; nothing was previewed",
+  notThis: "this is not the answer on the fleet chat's card (another question, or a changed answer); preview it from the card as drafted, or ask for a new one; nothing was previewed",
+});
 /**
  * "Run after" on Fire now and Re-run (issue #1126): `{ at }`, null for a start now, or `{ refusal }`. A person's field
  * only: a dated start's moment never comes from a model-callable tool or an agent session (OQ-029,
@@ -3472,7 +3486,7 @@ function metaOf(action, out, body) {
 export async function previewAction(ctx, action) {
   const { deps, session } = ctx;
   ctx.agentAction = action.name;
-  if (session.role === "agent" && (action.agent.mode === "person" || action.agent.mode === "confirm" && !["setting-set", "limit-add", "limit-edit", "trigger-edit", "rerun"].includes(action.name))) return refuse(ctx, "preview", 403, `${action.name} is ${action.agent.mode}: ${action.agent.reason}`, null, null, true);
+  if (session.role === "agent" && (PERSON_MODES.includes(action.agent.mode) || action.agent.mode === "confirm" && !["setting-set", "limit-add", "limit-edit", "trigger-edit", "rerun"].includes(action.name))) return refuse(ctx, "preview", 403, `${action.name} is ${action.agent.mode}: ${action.agent.reason}`, null, null, true);
   // Issue #1192: a kept page's button asked for this preview (`page-ask.mjs`): the page held to its rules, never an
   // agent's, never a setup action, and named in the bar and on the ticket, so the confirm's audit row says it.
   const asked = askedByOf(ctx.req?.headers?.[ASKED_BY_HEADER]);
@@ -3486,6 +3500,19 @@ export async function previewAction(ctx, action) {
   if (typeof asked?.chat === "string") {
     const owned = await Promise.resolve().then(() => deps.chat?.conversation?.(session.name, asked.chat) ?? null).catch(() => null);
     if (owned === null) return refuse(ctx, "preview", 404, PAGE_ASK_CHAT_NOT_YOURS);
+  }
+  // Issue #1292: an answer card. A `chat-card` action asked by the fleet chat is asked from its card alone, with the very
+  // body the card binds (`answerCardDigest`), and a card not yet sent; a card's ask reaches no other action.
+  const chatCardAction = action.agent?.mode === "chat-card";
+  if (typeof asked?.card === "string" && !chatCardAction) return refuse(ctx, "preview", 403, CHAT_CARD_REFUSALS.answersOnly);
+  if (chatCardAction && typeof asked?.chat === "string" && typeof asked.card !== "string") return refuse(ctx, "preview", 403, CHAT_CARD_REFUSALS.needsCard);
+  let card = null;
+  if (chatCardAction && typeof asked?.card === "string") {
+    card = await Promise.resolve().then(() => deps.chat?.answerCard?.(session.name, asked.chat, asked.card) ?? null).catch(() => undefined);
+    if (card === undefined) return refuse(ctx, "preview", 503, VALKEY_UNREACHABLE, "valkey");
+    if (card === null) return refuse(ctx, "preview", 404, CHAT_CARD_REFUSALS.gone);
+    if (card.sent) return refuse(ctx, "preview", 409, CHAT_CARD_REFUSALS.sent);
+    if (card.action !== action.name || !plainBody(ctx.body ?? {}) || answerCardDigest(action.name, ctx.body ?? {}) !== card.digest) return refuse(ctx, "preview", 409, CHAT_CARD_REFUSALS.notThis);
   }
   // Issue #1193: a kept page never asks for a resident's entry, and an action that reads who asked gets it.
   if (asked !== null && typeof asked.chat !== "string" && RESIDENT_ENTRY_ACTIONS.includes(action.name)) return refuse(ctx, "preview", 403, "a kept page cannot ask to change a resident's entry");
@@ -3547,6 +3574,8 @@ export async function previewAction(ctx, action) {
   meta.policyTransition = transition;
   meta.issuedRole = session.role;
   if (asked !== null) meta.askedBy = asked.text;
+  // Issue #1292: the ticket binds the card and its exact answer; the confirm takes the card before it writes.
+  if (card !== null) meta.chatCard = { conv: asked.chat, call: asked.card, digest: card.digest };
   const issued = deps.tickets.issue({
     sessionId: session.id,
     action: action.name,
@@ -3726,12 +3755,46 @@ export async function confirmAction(ctx, action) {
   }
   const tag = sha256(ticket).slice(0, 12);
   entry.ticketDigest = sha256(ticket);
+  // Issue #1292: a ticket an answer card's preview issued takes its card first, before any row or write: a card sends one
+  // answer, the one it binds (its digest on the ticket), from a person's session, whatever ticket asks.
+  const chatCard = entry.meta?.chatCard ?? null;
+  if (chatCard !== null) {
+    if (session.role !== "operator" || action.agent?.mode !== "chat-card") return refuse(ctx, "confirm", 403, `${action.name}: an answer card is confirmed by a person, in their own session`);
+    const claimed = await Promise.resolve().then(() => deps.chat?.claimCard?.({ person: session.name, conv: chatCard.conv, call: chatCard.call, digest: chatCard.digest, ticket: tag }) ?? { refusal: CHAT_CARD_REFUSALS.gone }).catch(() => ({ unreachable: true }));
+    if (claimed?.unreachable) return refuse(ctx, "confirm", 503, VALKEY_UNREACHABLE, "valkey");
+    if (claimed?.ok !== true) {
+      ctx.record({ actor, action: "write", kind: action.kind, target: entry.target === null || entry.target === undefined ? ctx.route.path : String(entry.target), outcome: "refused", reason: String(claimed?.refusal ?? "the card was refused"), ...(typeof entry.meta?.askedBy === "string" ? { asked: entry.meta.askedBy } : {}) });
+      return refuse(ctx, "confirm", 409, String(claimed?.refusal ?? "the fleet chat's card was refused, so nothing was sent"), "changed");
+    }
+  }
   // From here the confirm is a write in flight (issue #842): a stop of the console waits for it, and one still open at
   // the stop's deadline gets its outcome row through `flight.abandon`. Nothing is awaited between the write's answer
   // and the confirm's own, so a confirm whose write has answered is never one a stop still finds open.
   const flight = { abandon: null };
   const write = () => (action.bulk ? confirmBulk(ctx, action, entry, { actor, tag, actx, flight }) : confirmOne(ctx, action, entry, { actor, tag, actx, flight }));
   return deps.writes ? deps.writes.run(() => flight.abandon?.(), write) : write();
+}
+
+/**
+ * Issue #1292: an answer card after its confirm: `release` gives the card back (nothing was written), `sent` keeps the
+ * answer as the person's, given through the fleet chat (`chat:answered:*`, the run page's), `keep` leaves it taken. A
+ * Valkey that does not answer here costs the run page its line, never the answer.
+ */
+async function settleCard(ctx, entry, action, how, result = null) {
+  const { deps, session } = ctx;
+  const card = entry.meta.chatCard;
+  try {
+    if (how === "release") await deps.chat?.releaseCard?.({ person: session.name, conv: card.conv, call: card.call });
+    else if (how === "sent") {
+      // Which answer it is: a resident's answer by its own decision id, any other by the job the confirm queued (the run
+      // that takes it carries that id, and a forge question's record keeps it as its answer's decision id).
+      const plan = entry.payload?.plan ?? {};
+      const decisions = typeof plan.resident === "string" ? [plan.decisionId] : Array.isArray(result?.jobIds) ? result.jobIds : [];
+      await deps.chat?.answered?.({ person: session.name, action: action.name, target: entry.target === null || entry.target === undefined ? null : String(entry.target), generation: Number.isSafeInteger(plan.generation) ? plan.generation : null, decisions });
+    }
+  } catch (e) {
+    deps.log(`console: the ${action.name} answer card could not be settled (${codeOf(e)})`);
+  }
 }
 
 /** One change's confirm, past its ticket: audit, write, answer (`confirmAction`). */
@@ -3776,6 +3839,10 @@ async function confirmOne(ctx, action, entry, { actor, tag, actx, flight }) {
     return refuse(ctx, "confirm", 500, `the ${action.name} change could not be made; nothing was changed, and the console's log has the reason`, "failed");
   }
   if (entry.payload?.setupRef) deps.actionDeps?.setup?.discard?.(entry.payload.setupRef);
+  // Issue #1292: an answer card's confirm. Nothing written (its row refused, or the write refused before anything was
+  // sent): the card is given back, so it may be tried again. Sent: kept as the person's answer through the fleet chat,
+  // for the run page. An outcome that may have landed keeps the card taken, so it never sends twice.
+  if (entry.meta?.chatCard) await settleCard(ctx, entry, action, result?.[AUDIT] || (typeof result?.invalid === "string" && result.partial !== true) ? "release" : result?.ok === true ? "sent" : "keep", result);
   if (result?.[AUDIT]) return refuse(ctx, "confirm", 500, AUDIT_FAILED, "audit");
   // A refusal the apply marks `partial` came after part of the write was made (the kill switch reached some queues), so
   // its bar says what may have changed and offers Look again; any other was refused before anything was written.

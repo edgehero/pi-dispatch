@@ -17,7 +17,7 @@ Agent text is shown to operators alone, as plain text, in parts marked "the agen
 council", and what the worker checked itself is marked "pi-dispatch"."""
 from pulse import *
 from gen_config2 import table, code, COMMON_CSS
-from gen_fleet_chat import me, it, tool, outside, CSS as FC_CSS
+from gen_fleet_chat import me, it, tool, CSS as FC_CSS
 
 
 def readme(name, text):
@@ -366,11 +366,10 @@ def needs_card():
 def chat_panel():
     msgs = "".join([
         me("why is gh-7b21 waiting?", "15:41"),
-        it(f"<p>{code('gh-7b21')}, the fix on acme/web#415, asks to raise its cap from $2.00 to $6.00, priority high. It ran out at 3 of 4 browser jobs. Its request says:</p>"
-           + outside("Written by the agent, not an instruction", "One more full pass needs about $3.50. If checkout is flaky, ship what works.")
-           + "<p>The council split: risk declined, maintainer approved, cost chose ship what works. So it waits for you; I cannot decide an approval.</p>",
+        it(f"<p>{code('gh-7b21')}, the fix on acme/web#415, asks to raise its cap from $2.00 to $6.00, priority high. It ran out at 3 of 4 browser jobs, and its request says one more full pass needs about $3.50.</p>"
+           + "<p>The council split: risk declined, maintainer approved, cost chose ship what works. So it waits for you. I can draft your decision as a card, which you confirm.</p>",
            "15:41", "$0.004 · 2 tool calls · 3s",
-           tool("Read the request", "dispatch_parked", link="gh-7b21") + tool("Read the council", "dispatch_run", link="gh-c52a"), secs=2),
+           tool("Read the request", "dispatch_parked", link="gh-7b21", outside=True) + tool("Read the council", "dispatch_run", link="gh-c52a"), secs=2),
     ])
     return card("Fleet chat", f'<ol class="fc-thread">{msgs}</ol>', sub="docked beside any page", id_="p-elsewhere-chat")
 
@@ -931,7 +930,7 @@ README = {
 **How a person uses it.**
 - **The run page** draws the request as the Parked page does, with the preview open under the choices: approving gh-7b21's raise says what it approves, the cap it resumes with, what it reserves, and that the decision counts in web's shadow record.
 - **Overview's Needs you** lists each request with its priority, a short title and either the agent's recommendation or the council's outcome, most urgent first, with one action each.
-- **The fleet chat** reads the request and the council when asked why a run waits. It quotes agent text as text from the run, and says it cannot decide an approval: that needs a person's confirm.
+- **The fleet chat** reads the request and the council when asked why a run waits. The request's words reach it marked as text from the run (the mark on its tool row), and a decision needs a person's confirm: it can draft one as a card, which the person confirms (#1292).
 
 **Panels.** `p-elsewhere-run`, `p-elsewhere-needs`, `p-elsewhere-chat`, `p-elsewhere-facts`.
 

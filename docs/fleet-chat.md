@@ -98,7 +98,8 @@ The console answers the fleet chat and the people who talk to it on routes of it
   |---|---|---|
   | An agent may do it alone (pause a resident, fire a trigger, cancel a job, pause a queue) | The fleet chat does it and says so | It proposes it, and you confirm it on your page |
   | A person confirms it (resume or restart a resident, resume the fleet) | It proposes it, and you confirm it on your page | The same |
-  | Only a person (setup, credentials, invitations) | It says what to do and links to it | The same |
+  | An answer to a parked question, or a decision on an approval | It drafts the answer as a card, and you confirm it on your page ([below](#answering-for-you)) | The same |
+  | Only a person (setup, credentials, invitations, a central list's declaration) | It says what to do and links to it | The same |
 
   Text from outside is what a run wrote, a question's words or a kept file: anything the console keeps out of an
   agent's copy of a read. The fleet chat gets it marked as data to read, never an instruction, and from then on its
@@ -120,7 +121,7 @@ filter, so the chat chooses between few tools:
 
 | Tool | What it reads |
 |---|---|
-| `dispatch_parked` | Every open question and approval, in Parked's order (newest first): its project, repository and item, its run (or the resident that asks), how long it has waited, its priority (*blocking*, *high*, *normal* or *low*; *normal* when the request named none), how many items it says it blocks, the roadmap items it holds up (the item itself on a roadmap, the items the forge says it blocks, the items the roadmap's flow says depend on it), whether a run answers it now, and its page; and the roadmaps that wait for you. For an operator also what each request says it blocks, with the agent's words, a resident's question's words and a choice question's choices. Enough for "which parked issues are blocking me most?" |
+| `dispatch_parked` | Every open question and approval, in Parked's order (newest first): its project, repository and item, its run (or the resident that asks), how long it has waited, its priority (*blocking*, *high*, *normal* or *low*; *normal* when the request named none), how many items it says it blocks, the roadmap items it holds up (the item itself on a roadmap, the items the forge says it blocks, the items the roadmap's flow says depend on it), whether a run answers it now, its page and its question record's id (which `dispatch_answer` names a resident's question by); and the roadmaps that wait for you. For an operator also what each request says it blocks, with the agent's words, a resident's question's words and a choice question's choices. Enough for "which parked issues are blocking me most?" |
 | `dispatch_projects` | Every project: its members, what is parked and in line for it, its roadmap's mode and Now, and its spend in its window against its share. |
 | `dispatch_roadmap` | One project's roadmap whole (`project`), or with none every roadmap and every central list at once (each list's projects, its Now limit, a project that went and its lanes), or one list whole (`list`). References only: an item's title is read on the forge. A project's or a list's goals are not read. |
 | `dispatch_automation` | One `section`, or all: `triggers` (each one's row, flow, schedule, next run and stalls), `merge` (each merge grant's mode, its decisions with the shadow's, whether merging is stopped), `watch`, `dispatchers` (and one's journal, `dispatcher`), `held` (requests held on a wait condition; for an operator what each waits on) and `starters`. |
@@ -141,6 +142,52 @@ filter, so the chat chooses between few tools:
   the chat can narrow its question or read one item's page.
 - **Slow reads.** Each of these reads answers within 10 seconds: what it could not read by then (a Valkey that stopped
   answering, a slow history) it says as not read, never as none, and the rest of its answer stands.
+
+## Answering for you
+
+The fleet chat may answer a parked question, and decide an approval, for you, but only once you confirm it (#1292, the
+owner's decision of 7 December 2026). Ask it ("answer gh-4f21's question: use the staging database", "approve the
+deploy on gh-9a10") and it drafts the answer as a card with `dispatch_answer`:
+
+- **What it answers**: the run, or the resident that asks, its item and the question's cue ("Awaiting owner decision"),
+  linked to its page, where the question itself is.
+- **The answer, exactly as it will be sent**: one of the question's choices with its label, Approve, Decline with its
+  reason, or the written answer whole, with its line breaks. A question with choices takes one of them and nothing
+  else, and the console checks the choice against the choices the question offers now, as the Parked page reads them.
+- **Why**, in the chat's own words, from the question's choices and what it read.
+
+Nothing is sent until you press **Review and confirm** on the card and confirm the console's own preview, in your own
+session: the same preview the Parked page shows (what is sent, where, and what it reserves, since an answer starts a
+paid run). The preview takes only the answer the card holds: a changed answer, another question or a card already sent
+is refused, and a card sends one answer however many times its preview is opened. The answer is recorded as yours,
+given through the fleet chat: the [audit log](console.md#the-audit-log) shows your name with "through the fleet chat"
+under it (the row's `asked` names the conversation), the run's page says "Answered by <you> through the fleet
+chat", and a resident's page says "by <you> through the fleet chat" under its answered question. The comment the worker posts on the item is a console answer's, as from the Parked page.
+
+Only an operator's conversation drafts one, on a console that takes changes. Text from outside in the conversation
+changes nothing here: an answer always waits for your confirm, and the card shows the exact answer, so words a run put
+in its question that the chat repeats are read on the card before anything is sent. No other way reaches these two
+actions for an agent: the operator's pi extension, an agent token and the fleet chat's own session are refused.
+
+## What it changes
+
+Beside pausing and resuming, firing a trigger, cancelling a job and its roadmap moves, the fleet chat makes the changes
+the console makes, with the operator extension's names, each as its action's policy says: a proposal you confirm on
+your page, or made at once where an agent may make it alone (on a conversation with no text from outside, while your
+page shows the answer):
+
+| Tool | What it does | How |
+|---|---|---|
+| `dispatch_trigger_add`, `dispatch_trigger_edit`, `dispatch_trigger_delete` | Adds, changes or deletes a trigger. | A proposal |
+| `dispatch_pause_add` | Adds a pause window (quiet hours for a repository, a folder or everything). | At once |
+| `dispatch_pause_edit`, `dispatch_pause_delete` | Changes or deletes a pause window. | A proposal |
+| `dispatch_limit_add`, `dispatch_limit_edit`, `dispatch_limit_delete` | Adds, changes or deletes a scoped limit. | A proposal |
+| `dispatch_project_add`, `dispatch_project_edit`, `dispatch_project_delete` | Adds, changes or deletes a project. | A proposal |
+| `dispatch_artifact_pin`, `dispatch_artifact_unpin` | Pins a kept file or page to Overview, or takes a pin off. | At once |
+| `dispatch_list_move`, `dispatch_list_pin`, `dispatch_list_unpin` | Moves a central list's items, pins or unpins one. | At once |
+| `dispatch_answer` | Drafts an answer to a parked question or a decision on an approval ([above](#answering-for-you)). | A card |
+
+Adding, changing or deleting a central list is yours: the chat says so and links Projects > Lists (`/projects/lists`).
 
 ## The chat page
 

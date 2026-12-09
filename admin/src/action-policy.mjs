@@ -5,7 +5,16 @@
 import { SETUP_ACTION_NAMES } from "./setup-actions.mjs";
 import { parseUsdMicros } from "@edgehero/pi-dispatch/money";
 const rule = (mode, reason, ...tools) => Object.freeze({ mode, reason, tools: Object.freeze(tools) });
-export const AGENT_MODES = Object.freeze(["unattended", "confirm", "person"]);
+/**
+ * Issue #1292 (the owner's decision, 2026-12-07): `chat-card` is a person's action that the fleet chat may also draft as
+ * a card, which the person confirms through the console's own preview in their own session. Every other surface treats
+ * it as `person`: no tool (the operator's pi extension, interactive or not), no agent token and no kept page's ask for
+ * another action reaches it. Plain `confirm` would have opened it to every interactive tool surface, which the owner did
+ * not allow.
+ */
+export const AGENT_MODES = Object.freeze(["unattended", "confirm", "chat-card", "person"]);
+/** The modes no tool and no agent ever applies: a person's, at the console. */
+export const PERSON_MODES = Object.freeze(["person", "chat-card"]);
 export const ACTION_AGENT_POLICIES = Object.freeze({
   ...Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, rule("person", "Host services, credentials and viewer invitations require the operator at the console.")])),
   "setting-set": rule("confirm", "Only a decrease of a cap explicitly present in the settings file is unattended.", "dispatch_set"),
@@ -112,8 +121,10 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "secret-profile-remove": rule("person", "Resolver declarations belong to the operator."),
   "secret-bundle-add": rule("person", "Bundle declarations grant credentials and host execution."),
   "secret-bundle-remove": rule("person", "Bundle declarations belong to the operator."),
-  "parked-answer": rule("person", "Only a person sends an answer or decides an approval."),
-  "question-answer": rule("person", "Only a person answers a question a skill asked; no tool can."),
+  // Issue #1292 (the owner's decision, 2026-12-07): the fleet chat may draft an answer or a decision as a card, sent only
+  // once the person confirms it in their own session, recorded as theirs, given through the fleet chat.
+  "parked-answer": rule("chat-card", "Only a person sends an answer or decides an approval: at the console, or on the fleet chat's card, which they confirm in their own session.", "dispatch_answer"),
+  "question-answer": rule("chat-card", "Only a person answers a question a skill asked: at the console, or on the fleet chat's card, which they confirm in their own session; no other tool can.", "dispatch_answer"),
   "question-withdraw": rule("person", "Only a person says an item no longer needs a question; no tool can."),
   "standing-answer-add": rule("person", "Only a person adopts standing guidance."),
   "answer-draft-drop": rule("person", "Draft decisions belong to the person answering."),
@@ -207,7 +218,9 @@ export function authorizeTransition({ actor, action, transition = {}, surface = 
   const policy = evaluateAgentAction(typeof action === "string" ? action : action?.name, transition);
   const name = typeof action === "string" ? action : action?.name;
   const denied = (reason = policy.reason) => ({ ok: false, policy, refusal: `${name} is ${policy.mode}: ${reason}` });
-  if (surface === "tool" && policy.mode === "person") return denied();
+  // A person's action, and one the fleet chat may only draft as a card, is never a tool's, an interactive operator's
+  // included: the card is confirmed through the console's own preview (surface "api") in the person's session.
+  if (surface === "tool" && PERSON_MODES.includes(policy.mode)) return denied();
   if (actor?.role === "operator" && (surface !== "tool" || interactive)) return { ok: true, policy };
   if (actor?.role !== "agent") return denied("This action requires an operator or a delegated agent.");
   if (surface === "tool" && !granted) return denied("Headless writes require PI_DISPATCH_AGENT_WRITES=1 in the pi process's own environment.");

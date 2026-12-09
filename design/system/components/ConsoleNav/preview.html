@@ -412,6 +412,8 @@ details.c2-more > div { padding: 0 14px 14px; display: grid; gap: var(--space-3)
 .fc-card__h .ic { margin-top: 2px; flex: none; }
 .fc-card__s { font-size: 13px; line-height: 19px; color: var(--ink-muted); }
 .fc-card__a { display: flex; flex-wrap: wrap; gap: 8px; }
+.fc-answer { margin: 0; padding: 8px 12px; border-left: 3px solid var(--attention-ink); border-radius: 0 var(--radius-md) var(--radius-md) 0; background: var(--surface-2); font-size: 13.5px; line-height: 20px; color: var(--ink); }
+.fc-said { white-space: pre-wrap; overflow-wrap: anywhere; }
 .fc-compose { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--line); }
 .fc-compose textarea { width: 100%; min-width: 0; resize: vertical; }
 .fc-compose .fc-note { grid-column: 1 / -1; margin-top: 0; }
@@ -440,6 +442,11 @@ details.c2-more > div { padding: 0 14px 14px; display: grid; gap: var(--space-3)
 .fc-engine .code { white-space: normal; overflow-wrap: anywhere; }
 .fc-engine > span { flex: 1; min-width: 0; }
 .fc-ul { display: grid; gap: 4px; padding-left: 18px; list-style: disc; }
+.fc-ol { display: grid; gap: 4px; padding-left: 22px; list-style: decimal; }
+.fc-pre { max-width: 100%; margin: 0; padding: 10px 12px; border-radius: var(--radius-md); background: var(--surface-2); font-family: var(--font-mono); font-size: 12.5px; line-height: 18px; white-space: pre; overflow-x: auto; }
+.fc-tool__out { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: var(--radius-pill); box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 11.5px; font-weight: 650; color: var(--ink-muted); }
+.fc-state { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; line-height: 18px; color: var(--ink-muted); }
+.fc-state b { color: var(--ink); font-weight: 650; }
 .fc-open--on { background: var(--ink); color: var(--surface); }
 .fc-ovk { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
 .fc-drawer__h { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }

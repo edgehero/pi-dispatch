@@ -539,7 +539,8 @@ asks again as a new question within the hour, while the resident runs.
 
 **Answered in the console.** The question shows on the Parked page, counts in Overview's Needs you, and the Residents
 tab's Needs a look names the resident. An operator answers it with the same action as a skill's question,
-`question-answer`: a person only, never a tool, audited. It starts no run and spends nothing, so its confirm is not a
+`question-answer`: a person only, never a tool, audited (the [fleet chat](fleet-chat.md#answering-for-you) may draft
+one as a card, which the person confirms). It starts no run and spends nothing, so its confirm is not a
 paid one. On the Parked page and on its page, an operator reads each question's words whole while they fit the panel's
 share (about 30 questions of 1,200 characters each); past it they are cut at 300 characters with **Read all of it on its
 page**, which opens its page with that question drawn whole. The question cannot be withdrawn from the console: it goes

@@ -1,7 +1,7 @@
 {
   "card": "FleetChatStates",
   "pr": 1191,
-  "words": "3e4955fcf6afc3589a8f1026d62ef42b99b08a06a1290dca9368a4c7ee47dbaa",
+  "words": "1dd25d850e765ae7a3af1d2641751fe561565857b3df81d72106f48dc3c4a8fb",
   "elements": [
     {"el":"The fleet chat as a resident with the console side, its states, what it never does, and who may chat.","kind":"readme","status":"new","panel":"p-chat-resident","source":"admin/src/console/panels/chat.mjs#chatResident","holds":"run as the resident","golden":["panels/chat.operator"],"shows":"An AI SDK HarnessAgent with pi under it, run as the resident"},
     {"el":"**As a resident.** Its chip as on its resident page (no resident list draws it: Overview, Automation and Projects leave it out), then one line each: what it runs on, the console side, what it never holds, its models and day hold, what it reaches, who holds it, and where conversations are kept.","kind":"readme","status":"new","panel":"p-chat-resident","source":"admin/src/console/panels/chat.mjs#chatResident","holds":"ui.chip","golden":["panels/chat.operator"],"shows":"Running","reason":"Its state, resident, host, model and day hold; what it never holds and reaches are docs/fleet-chat.md's. Issue #1292: the lists leave it out through residents.mjs listedResidentsOf (panels/residents-fleet-chat.operator)."},

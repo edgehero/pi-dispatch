@@ -164,6 +164,9 @@ function countText(kind, n, alone) {
  */
 export const AUDIT_OUTCOME_UNKNOWN_TEXT = "No outcome follows this write on its ticket: whatever made it stopped before it said, so the change may or may not have been made. Look at what it changes.";
 
+/** Under who made a write the fleet chat asked for, on its card in their conversation (issue #1292). */
+export const AUDIT_THROUGH_CHAT = "through the fleet chat";
+
 /** One table row of the log (`kit.tbl`'s `{ cells, mark, id }`). */
 function rowOf({ entry, pos, state, outcome = null }, chain, used) {
   const id = rowId(entry, pos, state, used);
@@ -180,7 +183,10 @@ function rowOf({ entry, pos, state, outcome = null }, chain, used) {
   const none = state === "damaged" ? NONE_ON_TINT : NONE;
   const actor = entry.actor && typeof entry.actor === "object" ? entry.actor : null;
   const driver = auditDriver(entry);
-  const who = actor ? html`<span class="au-who">${actor.name ?? "-"}<small>${actor.role ?? "-"}</small>${driver ? html`<small>driver: ${driver.name}</small>` : null}</span>` : none;
+  // Issue #1292: a person's write the fleet chat asked for (an answer card, a proposal's card), `asked` naming its
+  // conversation, is the person's, given through the fleet chat: said under who made it.
+  const through = typeof entry.asked === "string" && entry.asked.startsWith("fleet-chat:") && actor?.name !== "fleet-chat" ? html`<small>${AUDIT_THROUGH_CHAT}</small>` : null;
+  const who = actor ? html`<span class="au-who">${actor.name ?? "-"}<small>${actor.role ?? "-"}</small>${driver ? html`<small>driver: ${driver.name}</small>` : null}${through}</span>` : none;
   // The cells beside the reason are bounded (`page-css.mjs` `AUDIT_LAYOUT`): a long name, write kind or target wraps
   // inside its own width instead of taking the reason's.
   const action = html`<span class="code">${entry.action ?? "-"}</span>${typeof entry.kind === "string" ? html`<span class="reason au-kind">${entry.kind}</span>` : null}`;

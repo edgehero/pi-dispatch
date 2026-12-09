@@ -24,6 +24,7 @@
  * HOW BIG. Every answer is held to `CHAT_READ_MAX_BYTES` (`fitAnswer`): its longest lists are cut first, then its longest
  * text, and the answer says it was cut and how to narrow it. The page text is cut at `CHAT_PAGE_TEXT_MAX` characters.
  */
+import { parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
 import { makeRedactor } from "@edgehero/pi-dispatch/redact-secrets";
 import { REQUEST_DEFAULT_PRIORITY, REQUEST_PRIORITIES } from "@edgehero/pi-dispatch/request-contract";
 import { agentListBoard, agentLists, agentReadProjection, agentRoadmap, agentRoadmapSettings } from "./agent-read.mjs";
@@ -304,6 +305,8 @@ export async function parkedForChat(_input, d, who) {
       kind,
       run,
       resident,
+      // Issue #1292: the question record's id, which `dispatch_answer` names a resident's question by.
+      ...(/^[a-f0-9]{64}$/.test(q?.id ?? "") ? { questionId: q.id } : {}),
       project: project(p.project),
       forge,
       repository,
@@ -333,6 +336,67 @@ export async function parkedForChat(_input, d, who) {
     ...(roadmaps.unread ? { holdsUpUnread: roadmaps.unread } : {}),
     page: "/parked",
   };
+}
+
+/**
+ * Issue #1292 (the owner's decision, 2026-12-07): the open question or approval an answer card names, read as the
+ * operator's own Parked page reads it (its load for the turn's person, never a read of its own): `{ target }`, or
+ * `{ refusal }` in words the fleet chat can say. `jobId` names a parked run, `questionId` a question record (a resident's,
+ * a fresh one's, or a parked run's own). The target says which action answers it (`parked-answer` for a parked run in a
+ * saved conversation, `question-answer` for a record answered on itself) with the fields that name it, what it takes
+ * (`takes`: `decision` for approve or decline, `choice`, or `text`), and the choices it offers now, keys and labels as the
+ * page draws its buttons. Only an operator's turn drafts one: a viewer's page draws no answer form, and reads no choice.
+ */
+export async function answerTargetForChat(input, d, who) {
+  if (!operator(who)) return { refusal: "only an operator answers a parked question or decides an approval, and the person in this conversation is not one" };
+  const jobId = typeof input?.jobId === "string" && input.jobId !== "" ? input.jobId : null;
+  const questionId = typeof input?.questionId === "string" && input.questionId !== "" ? input.questionId : null;
+  if ((jobId === null) === (questionId === null)) return { refusal: "name the parked item by jobId (a parked run, as dispatch_parked's run) or by questionId (as dispatch_parked's questionId), not both" };
+  if (questionId !== null && !/^[a-f0-9]{64}$/.test(questionId)) return { refusal: "questionId is a question record's id, 64 hex characters, as dispatch_parked names it" };
+  const data = await pageData(d, "parked", {}, who);
+  if (data === null) return { refusal: noPages.unavailable };
+  if (unreadOf(data)) return { refusal: "Parked could not be read just now, so no answer was drafted; try again" };
+  const s = data.snapshot ?? null;
+  if (s === null || (typeof s.parkedUnreachable === "string" && s.parkedUnreachable !== "")) return { refusal: "the parked runs could not be read just now, so no answer was drafted; try again" };
+  const rows = list(s.parked).filter((p) => p && p.answered !== true);
+  const row = rows.find((p) => (jobId !== null ? typeof p.resident !== "string" && p.jobId === jobId : p.question?.id === questionId)) ?? null;
+  if (row === null) return { refusal: `no open question or approval on Parked has that ${jobId !== null ? "run" : "question"}: read dispatch_parked again` };
+  const q = row.question ?? null;
+  const resident = typeof row.resident === "string" ? id(row.resident) : null;
+  const kind = resident !== null ? "resident" : row.reason === "awaiting-approval" ? "approval" : "question";
+  const page = resident !== null ? `/automation/residents/${encodeURIComponent(resident)}` : `/run?id=${encodeURIComponent(row.jobId)}`;
+  const where = { kind, run: resident === null ? id(row.jobId) : null, resident, item: resident === null ? id(row.target) : null, cue: line(q?.cueWords, 120) ?? id(q?.cue ?? null), page };
+  const labelled = (read) => (Array.isArray(read) ? read.filter((c) => typeof c?.key === "string" && /^[a-z0-9][a-z0-9-]{0,23}$/.test(c.key)).map((c) => ({ key: c.key, label: typeof c.label === "string" && c.label.trim() !== "" ? c.label : null })) : []);
+  const questionChoices = () => {
+    const read = data.questionChoices?.choices;
+    const got = read !== null && typeof read === "object" && Object.hasOwn(read, q.id) ? labelled(read[q.id]) : [];
+    return got.length > 0 ? got : Array.isArray(q.choiceKeys) ? labelled(q.choiceKeys.map((key) => ({ key }))) : [];
+  };
+  // A record answered on itself: a resident's question, or a fresh-mode one (issue #917), of the generation read now.
+  if (resident !== null || q?.mode === "fresh") {
+    if (q?.state !== "open" || !/^[a-f0-9]{64}$/.test(q.id ?? "") || !Number.isSafeInteger(q.generation)) return { refusal: "this question is not open, or its record could not be read, so no answer was drafted" };
+    const takes = q.options === "approve-decline" ? "decision" : q.options === "choice" ? "choice" : "text";
+    const choices = takes === "choice" ? questionChoices() : [];
+    if (takes === "choice" && choices.length === 0) return { refusal: "this question's choices could not be read, so no answer was drafted; try again" };
+    return { target: { ...where, action: "question-answer", names: { questionId: q.id, generation: q.generation }, takes, choices, approval: false } };
+  }
+  // A parked run in a saved conversation: answered through its run, where the page would draw its form.
+  const verdict = parkedVerdictOf(row.pendingScan);
+  if (verdict.answeringJobId !== null && verdict.answeringJobId !== undefined) return { refusal: `a run takes its answer already (${verdict.answeringJobId}), so no answer was drafted` };
+  if (verdict.mode !== "reply") return { refusal: `this run cannot take an answer here now: ${verdict.says ?? "its state is not known"}` };
+  const checks = data.parkedChecks;
+  const check = checks !== null && typeof checks === "object" && Object.hasOwn(checks, row.jobId) ? checks[row.jobId] : null;
+  if (typeof check?.refusal === "string") return { refusal: `this run cannot be answered from the console: ${check.refusal}` };
+  if (kind === "approval") {
+    const read = data.approvalChoices?.choices;
+    const requestId = row.approval?.requestId ?? null;
+    const choices = read !== null && typeof read === "object" && typeof requestId === "string" && Object.hasOwn(read, requestId) ? labelled(read[requestId]) : [];
+    return { target: { ...where, action: "parked-answer", names: { jobId: row.jobId }, takes: "decision", choices, approval: true } };
+  }
+  const chooses = q?.options === "choice" && q.state === "open";
+  const choices = chooses ? questionChoices() : [];
+  if (chooses && choices.length === 0) return { refusal: "this question's choices could not be read, so no answer was drafted; try again" };
+  return { target: { ...where, action: "parked-answer", names: { jobId: row.jobId }, takes: chooses ? "choice" : "text", choices, approval: false } };
 }
 
 /** An operator's extras on one parked item: what it blocks with the agent's words, a resident's words, the choices. */

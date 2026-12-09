@@ -113,11 +113,15 @@ test("the run page's Question card: the outcome stays the run's own, the card sa
   assert.equal(String(runQuestion({ ...view("viewer", open), data: { run: { record: run("gh-plain") } } })), "", "a run that touched no question draws no card");
 });
 
-test("only a person answers or withdraws a question: both actions are person-only, and no agent tool reaches either", () => {
-  for (const name of ["question-answer", "question-withdraw"]) {
-    assert.equal(actionAgentPolicy(name).mode, "person", name);
-    assert.deepEqual([...actionAgentPolicy(name).tools], [], `${name}: no tool entry point`);
-  }
+test("only a person answers or withdraws a question: withdraw is person-only; an answer is chat-card, which the fleet chat only drafts and no tool applies", async () => {
+  assert.equal(actionAgentPolicy("question-withdraw").mode, "person");
+  assert.deepEqual([...actionAgentPolicy("question-withdraw").tools], [], "question-withdraw: no tool entry point");
+  // Issue #1292 (the owner's decision, 2026-12-07): the fleet chat drafts an answer as a card the person confirms in their
+  // own session; its tool names the action, and every tool surface refuses it (agent-policy.test.mjs proves each).
+  assert.equal(actionAgentPolicy("question-answer").mode, "chat-card");
+  assert.deepEqual([...actionAgentPolicy("question-answer").tools], ["dispatch_answer"]);
+  const { authorizeTransition } = await import("../src/action-policy.mjs");
+  for (const actor of [{ role: "agent" }, { role: "operator" }]) assert.equal(authorizeTransition({ actor, action: "question-answer", surface: "tool", granted: true, interactive: true }).ok, false, actor.role);
 });
 
 test("readOpenQuestions reads the index and the named records, publicly, and says when the store did not answer", async () => {

@@ -255,24 +255,62 @@ MARKS = [
      f"{line('ok', 'done', 'Paused triage at 15:40 UTC.')} Done by the fleet chat, in a conversation no outside text had entered. Audited with your message."),
     ("attention", "attention", "A person confirms", "resume labeler", "resident-resume",
      f"{line('attention', 'attention', 'Waits for your confirm.')} The console&#39;s own preview opens in the chat as an approval, for you to confirm in your session."),
-    ("idle", "info", "A person only", "answer gh-2f6a: per API key", "parked-answer",
-     f"{line('idle', 'info', 'Only a person can answer a parked question.')} It describes the question and links to Parked; it sends nothing."),
+    ("attention", "attention", "A person confirms, on its card", "answer gh-2f6a: per API key", "parked-answer",
+     f"{line('attention', 'attention', 'Waits for your confirm on its card.')} It drafts the answer as a card; nothing is sent until you confirm the console&#39;s preview in your session."),
+    ("idle", "info", "A person only", "add a central list for Q1", "list-add",
+     f"{line('idle', 'info', 'Only a person declares a central list.')} It describes it and links Projects, Lists; it sends nothing."),
 ]
+
+# Issue #1292 (the owner's decision, 2026-12-07): an answer to a parked question, or a decision on an approval, drafted as
+# a card the person confirms in their own session. The card shows the exact answer it will send, read from what the
+# console keeps for it, whole; the console's own preview opens after it, and takes only that answer.
+ANSWER_LINE = "An answer for you to confirm"
+REVIEW = '<div class="fc-card__a"><button class="btn btn--confirm btn--sm" type="button">Review and confirm</button></div>'
+SENT = "Confirmed in your session: sent as your answer, through the fleet chat."
+CHANGED = ("this is not the answer on the fleet chat&#39;s card (another question, or a changed answer); preview it from the card "
+           "as drafted, or ask for a new one; nothing was previewed")
+
+
+def answer_card(what, said, why, end):
+    """One answer card: what it answers, the answer as it will be sent, the fleet chat's reason, then Review or what came of it."""
+    return (f'<div class="fc-card"><p class="fc-appr__h">{ANSWER_LINE}</p><p class="fc-card__h"><span>{what}</span></p>'
+            f'<div class="fc-msg">{said}</div><p class="fc-card__s"><b>Why:</b> {why}</p>{end}</div>')
+
+
+def answer_cards():
+    run = '<a class="link code" href="#">gh-2f6a</a>'
+    choice = answer_card(f"Question of run {run} on acme/api#131: Awaiting owner decision",
+                         '<p class="fc-card__h">Choose &ldquo;Per API key&rdquo; (per-key)</p>',
+                         "The issue&#39;s thread says the export limit was meant for each key; the question offers per-key and per-account.", REVIEW)
+    text = answer_card('Question from resident <a class="link code" href="#">triage</a>',
+                       '<blockquote class="fc-answer fc-said">Label it bug and needs-repro.\nThe reporter gave no steps, so ask for them\nbefore anyone picks it up.</blockquote>',
+                       "Its question asks how to label an issue with no steps; the triage rules say needs-repro.", REVIEW)
+    sent = answer_card(f"Question of run {run} on acme/api#131: Awaiting owner decision",
+                       '<p class="fc-card__h">Choose &ldquo;Per API key&rdquo; (per-key)</p>',
+                       "The issue&#39;s thread says the export limit was meant for each key.", f'<p class="fc-card__s">{SENT}</p>')
+    changed = answer_card(f"Approval of run {run} on acme/api#131",
+                          '<p class="fc-card__h">Approve</p>', "The deploy it asks for is the one you asked about.",
+                          REVIEW + banner("failed", "refused", "The change was refused", CHANGED + ".", small=True))
+    note = f'<p class="fc-note">You confirmed the choice per-key for run gh-2f6a, sent as your answer through the fleet chat.</p>'
+    return (f'<div class="cols fc-two"><div class="stack">{choice}{text}</div>'
+            f'<div class="stack">{sent}{note}{changed}</div></div>')
 
 
 def confirm_page():
     rows = [[(f"<b>{m}</b>", "fc-mname"), (f"&ldquo;{E(said)}&rdquo;", ""), (code(act), ""), (what, "")] for _, _, m, said, act, what in MARKS]
     marks = card("Each write follows its mark", table([("Mark", ""), ("You say", ""), ("Action", ""), ("The chat", "")], rows,
-                                                      caption="The three marks in a chat", stack=True)
+                                                      caption="The four marks in a chat", stack=True)
                  + '<p class="fc-note fc-pad">After outside text enters a conversation, the first row waits for your confirm too.</p>',
-                 flush=True, sub="the console&#39;s marks (#766), unchanged", id_="p-chat-marks")
+                 flush=True, sub="the console&#39;s marks (#766), with the answer card (#1292)", id_="p-chat-marks")
+    answers = card("An answer, on its card", answer_cards(), sub="drafted by the fleet chat, sent only once you confirm", id_="p-chat-answer")
     pv = card("The approval, in the chat", RESUME, sub="paid preview, your session", id_="p-chat-confirm")
     audit = table([("At", ""), ("Action", ""), ("Who", ""), ("Asked through", ""), ("Result", "")],
                   [[("15:36 UTC", "when"), (code("resident-resume"), ""), ("ops", ""), ("fleet chat, message at 15:35", ""), (line("ok", "done", "applied"), "")],
+                   [("15:37 UTC", "when"), (code("parked-answer"), ""), ("ops, through the fleet chat", ""), ("fleet chat, its answer card", ""), (line("ok", "done", "applied"), "")],
                    [("15:40 UTC", "when"), (code("resident-pause"), ""), ("fleet chat", ""), ("ops&#39; message at 15:40", ""), (line("ok", "done", "applied"), "")]],
                   caption="Audit rows", stack=True)
     au = card("What the audit keeps", audit, flush=True, sub="both names, every time", id_="p-chat-audit")
-    inner = f'<div class="cols fc-two"><div class="stack">{pv}</div><div class="stack">{au}</div></div>' + marks
+    inner = f'<div class="cols fc-two"><div class="stack">{pv}</div><div class="stack">{au}</div></div>' + answers + marks
     return with_chat_button(shell("", inner, "Fleet chat: confirm", sub="What the fleet chat may do alone, what waits for you, and what only you may do.", back="Fleet chat"))
 
 
@@ -305,7 +343,7 @@ STATES = [
 ]
 
 NEVER = ["Receive a key or a token: the console holds back a message that looks like one.", "Confirm a write that needs a person&#39;s confirm.", "Read or write a secret&#39;s value or a resolver, or read a provider key.",
-         "Answer a parked question or a resident&#39;s question in a person&#39;s name.", "Raise a cap or the envelope.",
+         "Send an answer to a parked question or a resident&#39;s question without your confirm on its card.", "Raise a cap or the envelope.",
          "Comment, push or merge on a forge.", "Be reached with a viewer&#39;s or an agent&#39;s token.",
          "Act with no person in the chat."]
 
@@ -417,6 +455,8 @@ CSS = COMMON_CSS + """
 .fc-card__h .ic { margin-top: 2px; flex: none; }
 .fc-card__s { font-size: 13px; line-height: 19px; color: var(--ink-muted); }
 .fc-card__a { display: flex; flex-wrap: wrap; gap: 8px; }
+.fc-answer { margin: 0; padding: 8px 12px; border-left: 3px solid var(--attention-ink); border-radius: 0 var(--radius-md) var(--radius-md) 0; background: var(--surface-2); font-size: 13.5px; line-height: 20px; color: var(--ink); }
+.fc-said { white-space: pre-wrap; overflow-wrap: anywhere; }
 .fc-compose { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--line); }
 .fc-compose textarea { width: 100%; min-width: 0; resize: vertical; }
 .fc-compose .fc-note { grid-column: 1 / -1; margin-top: 0; }
@@ -638,18 +678,24 @@ README = {
 
 **Fixture note.** The versions are the current npm releases on 2 Dec 2026; the harness packages are experimental. The tool list is an example, not the whole set.
 """,
-"FleetChatConfirm": f"""What the fleet chat may do alone, what waits for a person, and what only a person may do: the console's marks (#766), unchanged.
+"FleetChatConfirm": f"""What the fleet chat may do alone, what waits for a person, and what only a person may do: the console's marks (#766), and since #1292 an answer drafted as a card.
 
 **How a person uses it.**
 - **The approval, in the chat.** The same paid preview as Resume on labeler's own page, inline in the conversation, with one line on top: asked by the fleet chat, for your message at 15:35. Confirm resumes labeler; Cancel sends nothing. The ticket is the person's, in their session; the fleet chat never holds it.
-- **What the audit keeps.** Every write names both: the person and the fleet chat. A write the person confirmed is theirs, asked through the fleet chat; one the chat did alone is the fleet chat's, with the message that asked for it.
+- **What the audit keeps.** Every write names both: the person and the fleet chat. A write the person confirmed is theirs, asked through the fleet chat; one the chat did alone is the fleet chat's, with the message that asked for it. An answer confirmed on its card reads "through the fleet chat" under the person's name.
+- **An answer, on its card** (#1292, the owner's decision of 7 Dec 2026). The fleet chat drafts an answer to a parked question, or a decision on an approval, as a card; nothing is sent until the person confirms it.
+  - *A choice question*: what it answers (the run, its item and the question's cue, linked), the choice with its label, and why; a question with choices takes one of them and nothing else.
+  - *A written answer*: the text whole, with its line breaks, quoted as it will be sent.
+  - *Sent*: the card says it was confirmed and sent as the person's answer, through the fleet chat, and its note stays in the conversation.
+  - *Changed*: a preview asked with another answer than the card's, or for another question, is refused, and nothing was previewed.
 - **Each write follows its mark.**
   - *An agent may do it alone* (`resident-pause`): the chat does it and says so, while no outside text has entered the conversation.
   - *A person confirms* (`resident-resume`): the console's own preview inline, confirmed in the person's own session.
-  - *A person only* (`parked-answer`): it describes the question and links to Parked; it sends nothing.
+  - *A person confirms, on its card* (`parked-answer`): it drafts the answer as a card; nothing is sent until the person confirms the console's preview in their session.
+  - *A person only* (`list-add`): it describes it and links Projects, Lists; it sends nothing.
 - After outside text enters a conversation, the first kind waits for a confirm too.
 
-**Panels.** `p-chat-confirm`, `p-chat-audit`, `p-chat-marks`.
+**Panels.** `p-chat-confirm`, `p-chat-audit`, `p-chat-answer`, `p-chat-marks`.
 
 **The server provides.** Each action's mark from the action policy, the preview and its 5-minute ticket for the signed-in person, and audit rows with the person and the fleet chat.
 
@@ -661,7 +707,7 @@ README = {
 
 {ASSUMED}
 
-**Fixture note.** labeler's pause, entry digest, forge profile and crash loop are the fixture's. The 15:36 and 15:40 audit rows and pausing triage are sample data.
+**Fixture note.** labeler's pause, entry digest, forge profile and crash loop are the fixture's, and so is gh-2f6a on acme/api#131. The 15:36, 15:37 and 15:40 audit rows, pausing triage, the answers, their reasons and triage's question are sample data.
 """,
 "FleetChatStates": f"""The fleet chat as a resident with the console side, its states, what it never does, and who may chat.
 
@@ -695,7 +741,7 @@ if __name__ == "__main__":
           "Overview, under the fleet chat", overlay_page(), CSS + OVERVIEW_LOCAL_CSS)
     write("FleetChatEngine", card_marker("Fleet", 1300, 1440, "How the fleet chat is built: the AI SDK on top, the pi harness underneath, the console's tools and marks in between"),
           "Fleet chat: how it works", engine_page(), CSS)
-    write("FleetChatConfirm", card_marker("Fleet", 1200, 1440, "The console's marks in a chat: done alone, waits for your confirm, or a person only; the preview and its audit rows"),
+    write("FleetChatConfirm", card_marker("Fleet", 1200, 1440, "The console's marks in a chat: done alone, waits for your confirm, an answer on its card, or a person only; the preview and its audit rows"),
           "Fleet chat: confirm", confirm_page(), CSS)
     write("FleetChatStates", card_marker("Fleet", 1500, 1440, "The fleet chat as a resident running the AI SDK with pi, its states, what it never does, and who may chat"),
           "Fleet chat: states", states_page(), CSS)

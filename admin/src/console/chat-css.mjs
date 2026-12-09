@@ -32,6 +32,8 @@ export const CHAT_DESIGN_CSS = `
 .fc-card__h .ic { margin-top: 2px; flex: none; }
 .fc-card__s { font-size: 13px; line-height: 19px; color: var(--ink-muted); }
 .fc-card__a { display: flex; flex-wrap: wrap; gap: 8px; }
+.fc-answer { margin: 0; padding: 8px 12px; border-left: 3px solid var(--attention-ink); border-radius: 0 var(--radius-md) var(--radius-md) 0; background: var(--surface-2); font-size: 13.5px; line-height: 20px; color: var(--ink); }
+.fc-said { white-space: pre-wrap; overflow-wrap: anywhere; }
 .fc-compose { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--line); }
 .fc-compose textarea { width: 100%; min-width: 0; resize: vertical; }
 .fc-compose .fc-note { grid-column: 1 / -1; margin-top: 0; }
@@ -62,9 +64,11 @@ export const CHAT_DESIGN_CSS = `
 .fc-state b { color: var(--ink); font-weight: 650; }
 `;
 
-/** The console's own, beside the card's, for the chat wherever it is drawn: a message keeps its line breaks. */
+/**
+ * The console's own, beside the card's, for the chat wherever it is drawn. Issue #1292: a message's line breaks
+ * (`.fc-said`) and an answer card's quote (`.fc-answer`) are the FleetChat cards' own rules now, copied above.
+ */
 export const CHAT_TEXT_CSS = `
-.fc-said { white-space: pre-wrap; overflow-wrap: anywhere; }
 .fc-chat .banner { margin-bottom: var(--space-4); }
 .fc-chat [data-chat-status] { margin-top: 8px; }
 `;

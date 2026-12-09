@@ -26,7 +26,10 @@
  *     after an answer that leaves none, back after one that brings two, and shown on the closed rail with its words;
  *   - the dock's answer (issue #1292) draws its markdown as elements of the allowlist (a list, bold, inline code, a
  *     console link), every injection beside it stays text and runs nothing, a tool row whose answer held outside text
- *     carries the mark and no box is drawn, and the header says the state the dock read.
+ *     carries the mark and no box is drawn, and the header says the state the dock read;
+ *   - an answer card (issue #1292) shows the exact answer its body binds, whole and as text, its injection running
+ *     nothing; Review asks `parked-answer`'s preview with `chat=<conv>&card=<call>` and that very body, nothing is sent
+ *     before Confirm, and Confirm's answer tells the card, which posts its note.
  */
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
@@ -47,6 +50,8 @@ const CONV = "c9e1d2c3b4a5f6e7d8c9";
 // Issue #1292: the fleet chat's markdown, drawn as elements, beside injections that must stay text.
 const MARKDOWN = "Two runs park.\n- **gh-2f6a** waits on [Parked](/parked)\n- `labeler` is paused\n\n<img src=x onerror=\"window.__pwned=1\"> [x](javascript:window.__pwned=2) [y](//evil.example) **open";
 const TURN = "t0a1b2c3d4e5f6a7b8c9";
+// Issue #1292: the body an answer card binds, whole: what the console's preview is asked with, and what the card shows.
+const ANSWER_BODY = { jobId: "gh-4f21", text: "Use the staging database.\n<img src=x onerror=\"window.__pwned=4\"> then run the migrations." };
 const ANSWER = [
 	{ type: "data-turn", data: { turn: TURN, conv: CONV }, transient: true },
 	{ type: "data-queued", data: { ahead: 1 }, transient: true },
@@ -58,6 +63,9 @@ const ANSWER = [
 	{ type: "text-end", id: "x1" },
 	{ type: "tool-input-available", toolCallId: "call_1", toolName: "dispatch_resident_resume", input: { name: "labeler" } },
 	{ type: "tool-output-available", toolCallId: "call_1", output: { kind: "proposal", action: "resident-resume", body: { name: "labeler" }, why: "this action needs the person's confirm" } },
+	// Issue #1292: an answer card, its text with a line break and an injection the run put in its question.
+	{ type: "tool-input-available", toolCallId: "call_2|fc_9", toolName: "dispatch_answer", input: { jobId: "gh-4f21", text: "x", why: "y" } },
+	{ type: "tool-output-available", toolCallId: "call_2|fc_9", output: { kind: "proposal", action: "parked-answer", body: ANSWER_BODY, why: "an answer is sent only once the person confirms it on its card, in their own session", answer: { kind: "question", run: "gh-4f21", resident: null, item: "acme/web#12", cue: "Awaiting input", page: "/run?id=gh-4f21", said: { text: "the card's own words, never drawn" }, why: "the thread names staging" } } },
 	{ type: "finish-step" },
 	{ type: "finish" },
 ];
@@ -153,6 +161,11 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 				return json(200, { ticket: "tk-1", action: "resident-resume", html: String(previewBarHtml({ title: "Resume resident labeler", lines: ["Asked by the fleet chat, in your conversation."], expiresAt: Date.now() + 300_000, now: Date.now(), confirmLabel: "Confirm" })) });
 			}
 			if (url.pathname === "/api/act/resident-resume/confirm" && req.method === "POST") return json(200, { ok: true, html: "<p>Resumed.</p>" });
+			// Issue #1292: an answer card's preview and its confirm, the console's own.
+			if (url.pathname === "/api/act/parked-answer/preview" && req.method === "POST") {
+				return json(200, { ticket: "tk-2", action: "parked-answer", html: String(previewBarHtml({ title: "Answer parked run gh-4f21", lines: ["Drafted by the fleet chat, on its card in your conversation."], expiresAt: Date.now() + 300_000, now: Date.now(), confirmLabel: "Answer" })) });
+			}
+			if (url.pathname === "/api/act/parked-answer/confirm" && req.method === "POST") return json(200, { ok: true, html: "<p>Answered.</p>" });
 			res.writeHead(404);
 			res.end();
 		});
@@ -210,6 +223,28 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		await new Promise((resolve) => setTimeout(resolve, 300));
 		const note = server.requests.find((r) => r.path === "/api/chat/note");
 		assert.deepEqual(JSON.parse(note?.body ?? "null"), { conv: CONV, key: "m1:call_1", text: "You confirmed resident-resume labeler." }, "the card posts its note, naming the card");
+		// Issue #1292: the answer card shows the exact answer its body binds, whole and as text; Review asks the console's
+		// preview with the card's own ask and that very body, and Confirm tells the card, which posts its note.
+		const card = await evaluate(`(() => { const c = document.querySelector("#p-chat [data-chat-answer]"); return c && { asked: c.getAttribute("data-asked-by"), said: c.querySelector(".fc-answer").innerText, images: c.querySelectorAll("img").length, link: c.querySelector("a.link")?.getAttribute("href") ?? null, words: c.innerText, pwned: window.__pwned ?? null }; })()`);
+		assert.ok(card, "the answer card is drawn");
+		assert.equal(card.asked, `chat=${CONV}&card=${encodeURIComponent("call_2|fc_9")}`, "the card names its conversation and its call");
+		assert.equal(card.said, ANSWER_BODY.text, "the whole answer, with its line break, as text");
+		assert.deepEqual([card.images, card.pwned, card.link], [0, null, "/run?id=gh-4f21"], `nothing ran: ${JSON.stringify(card)}`);
+		assert.ok(!card.words.includes("the card's own words"), "the answer is read from the body, never the card's words");
+		assert.ok(card.words.includes("Why: the thread names staging"), card.words);
+		await evaluate(`document.querySelector("#p-chat [data-chat-answer] [data-chat-review]").click()`);
+		await until(`!!document.querySelector("[data-confirm]") && !document.querySelector("[data-confirm]").disabled`, "the answer's Confirm armed");
+		const answerPreview = server.requests.find((r) => r.path === "/api/act/parked-answer/preview");
+		assert.equal(answerPreview?.asked, `chat=${CONV}&card=${encodeURIComponent("call_2|fc_9")}`, "the preview is asked with the card's own ask");
+		assert.deepEqual(JSON.parse(answerPreview?.body ?? "null"), ANSWER_BODY, "the preview is asked with the bound answer, whole");
+		assert.equal(server.requests.filter((r) => r.path === "/api/act/parked-answer/confirm").length, 0, "nothing is sent before Confirm");
+		await evaluate(`document.querySelector("[data-confirm]").click()`);
+		await until(`(document.querySelector("#p-chat [data-chat-answer] [data-chat-confirmed]") || {}).textContent === "Confirmed in your session: sent as your answer, through the fleet chat."`, "the answer card told");
+		const answerConfirm = server.requests.filter((r) => r.path === "/api/act/parked-answer/confirm");
+		assert.deepEqual(answerConfirm.map((r) => JSON.parse(r.body)), [{ ticket: "tk-2" }], "one confirm, with the preview's ticket alone");
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		const answerNote = server.requests.filter((r) => r.path === "/api/chat/note")[1];
+		assert.deepEqual(JSON.parse(answerNote?.body ?? "null"), { conv: CONV, key: "m1:call_2|fc_9", text: "You confirmed your written answer for run gh-4f21, sent as your answer through the fleet chat." }, "the answer card posts its note");
 		// A refused message: it leaves the log, and the page says why.
 		await evaluate(`(() => { const box = document.querySelector("#p-chat textarea"); box.value = "ghp_abcdefghijklmnop1234"; document.querySelector("[data-chat-form]").requestSubmit(); })()`);
 		await until(`!document.querySelector("[data-chat-status]").hidden`, "the refusal said");

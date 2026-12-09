@@ -539,6 +539,33 @@ export function runInbox(view) {
 /** What each run state is called in the Chat panel's status line (`RUN_STATES`, chat-mode.mjs). */
 const CHAT_STATE_WORD = Object.freeze({ active: "running", queued: "queued", parked: "parked, waiting for an answer", answered: "answered by a later run", finished: "finished", unknown: "unknown" });
 
+/**
+ * Issue #1292 (the owner's decision, 2026-12-07): the line that says an answer was the person's, given through the fleet
+ * chat (`chat:answered:*`, which the console keeps when an answer card is confirmed), or null. An operator's page alone
+ * reads it (`chatAnsweredRead`), as only an operator answers.
+ */
+export const CHAT_ANSWERED_WORDS = "through the fleet chat";
+/**
+ * Whether `given` (`chat:answered:*`) is this run's answer now: a parked run's, where the run that takes or took its answer
+ * (`chat.answeringJobId`, else `chat.newer.jobId`) is the job the confirm queued; a question's, where its record is answered
+ * at the generation the card answered, by that answer's decision id. Anything else (asked again since, answered on Parked
+ * or the forge after, a read that could not say) draws no line.
+ */
+export function chatAnsweredNow(given, { chat = null, question = null } = {}) {
+  if (given === null || typeof given !== "object" || !Array.isArray(given.decisions)) return false;
+  if (question !== null) return Boolean(question.answer) && ["answered", "claimed"].includes(question.state) && Number.isSafeInteger(given.generation) && question.generation === given.generation && typeof question.answer.decisionId === "string" && given.decisions.includes(question.answer.decisionId);
+  const took = typeof chat?.answeringJobId === "string" ? chat.answeringJobId : typeof chat?.newer?.jobId === "string" ? chat.newer.jobId : null;
+  return took !== null && given.decisions.includes(took);
+}
+function chatAnsweredLine(view, given, which) {
+  // An operator's alone (issue #1292, the review): a live page's shared load reads it for its operator, and a viewer
+  // drawn from that load reads no person's name.
+  if (view?.role !== "operator") return null;
+  if (given === null || typeof given !== "object" || typeof given.by !== "string" || !Number.isFinite(given.at)) return null;
+  if (!chatAnsweredNow(given, which === "question" ? { question: view.data?.question?.question ?? null } : { chat: view.data?.chat ?? null })) return null;
+  return html`<p class="note">Answered by <b>${given.by}</b> ${CHAT_ANSWERED_WORDS}, ${timeHtml(given.at)}: the fleet chat drafted it, and ${given.by} confirmed it on its card.</p>`;
+}
+
 /** The Chat panel's line for a run that cannot chat because another job holds it: a link to that job, or null. */
 function chatHeldBy(chat) {
   if (typeof chat.answeringJobId === "string" && RUN_ID_RE.test(chat.answeringJobId)) return html`<p class="note">The run taking the answer is ${runLink(chat.answeringJobId)}.</p>`;
@@ -575,7 +602,7 @@ export function runChat(view) {
   if (chat.unreachable) return titled(title, html`<p class="warn">The queue could not be read (is Valkey reachable?), so whether this run can chat is unknown. The next refresh tries again.</p>`);
   const jobId = typeof view.query?.id === "string" && RUN_ID_RE.test(view.query.id) ? view.query.id : null;
   const answering = chat.state === "answered" && typeof chat.answeringJobId === "string";
-  const status = html`<p>This run is ${answering ? "being answered" : Object.hasOwn(CHAT_STATE_WORD, chat.state) ? CHAT_STATE_WORD[chat.state] : "unknown"}.</p>`;
+  const status = html`<p>This run is ${answering ? "being answered" : Object.hasOwn(CHAT_STATE_WORD, chat.state) ? CHAT_STATE_WORD[chat.state] : "unknown"}.</p>${chatAnsweredLine(view, view.data?.chatAnswered?.run, "run")}`;
   if (!record && view.data?.run?.missing !== true && chat.state === "unknown") return titled(title, html`<p>The run's chat state is unknown while its record could not be read.</p>`);
   if (view.role !== "operator") return titled(title, html`${status}<p class="note">Chat is for operators; a viewer sees the run's status only.</p>`);
   if (chat.mode !== "live" && chat.mode !== "reply" && chat.mode !== "fork") return titled(title, html`${status}<p class="note">${typeof chat.says === "string" ? chat.says : "This run has no chat."}</p>${chatHeldBy(chat)}`);
@@ -677,7 +704,7 @@ export function runQuestion(view) {
   // Answered and not yet claimed: Withdraw is how an operator stops the new run its answer queued. A cancelled job does
   // not hold, since the sweep queues it again until the question is withdrawn or ends.
   const stop = state === "answered" && canAct(view) && typeof q?.id === "string" && Number.isSafeInteger(q?.generation) ? html`<p class="card__sub">${QUESTION_ANSWERED_STOP}</p>${ui.questionWithdrawForm({ questionId: q.id, generation: q.generation })}` : null;
-  return titled("Question", html`${stateLine}${asks}${role}${where}${text}${choices}${stop}`);
+  return titled("Question", html`${stateLine}${chatAnsweredLine(view, view.data?.chatAnswered?.question, "question")}${asks}${role}${where}${text}${choices}${stop}`);
 }
 
 /**

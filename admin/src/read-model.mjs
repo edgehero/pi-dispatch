@@ -7050,7 +7050,10 @@ export function createFleetReader(
         if (!got?.ok) return { unreachable: true };
         if (got.newer) return { newer: true };
         if (!got.record) return { question: null };
-        const view = questionViewOf(publicQuestion(got.record));
+        const base = questionViewOf(publicQuestion(got.record));
+        // Issue #1292: an operator's read names the answer by its decision id, which the run page matches against the
+        // answer a person confirmed on the fleet chat's card (`chat:answered:*`); no other read does.
+        const view = withText && base.answer && typeof got.record.answer?.decisionId === "string" ? { ...base, answer: { ...base.answer, decisionId: got.record.answer.decisionId } } : base;
         const choices = withText ? questionChoicesOf(got.record) : null;
         // Issue #1166: a resident's question has no item or flow; no run record names one, and this read never makes one up.
         if (got.record.mode === "page") return { question: { ...view, kind: null, target: null, flow: null, ...(withText && typeof got.record.text === "string" ? { text: got.record.text } : {}), ...(choices !== null ? { choices } : {}) } };

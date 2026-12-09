@@ -16013,6 +16013,14 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   every host and would hand it every unattended action, where the worker already reads its `/pages` and writes its
   `/inbox` (REJECTED). REJECTED too: a pin per person (the owner chose one row for everyone), and a ninth that pushes
   out the oldest (a pin nobody chose to remove would vanish).
+  AMENDED 2026-12-09 (#1292, the owner's decision of 2026-12-07), an answer card's ask: the fleet chat's card for an
+  answer names its conversation and its tool call (`chat=<conv>&card=<call>`), and `parked-answer` and
+  `question-answer` (mode `chat-card`) are previewed from the fleet chat only with it: the preview reads the card the
+  chat service kept under that call and takes only the body whose digest is the card's, its ticket's `meta.chatCard`
+  binds the card, and the confirm takes the card set-if-absent before its `ok` row (a write refused before anything was
+  sent gives it back; one that may have landed keeps it). A card's ask reaches no other action, and neither action takes
+  the fleet chat's plain `chat=<conv>` ask. The audit row is the person's (`actor`), the conversation its `asked`, and the
+  audit page says "through the fleet chat" under the person's name. A kept page's ask for an answer is as it was.
 
 - **AMENDED 2026-11-21 (#1000), the triggers that bring their own provider key.** The Provider API keys card's badge
   and source sentence are the deployment's own sources, while since #967 a trigger's `run.secrets` may carry its
@@ -23070,6 +23078,33 @@ read the row as invalid).
   history). Rejected: one read tool per panel (the 96-tool cap, and choice); handing a page's data as JSON (its
   size, and what it holds); a viewer's or an agent's read through the operator's (a viewer would read an operator's
   words); trusting field names alone to keep a key out (every string goes through the token redactor too).
+- **Its answer card and its writes** (ADDED 2026-12-09, #1292 part 2, the writes; the owner's decision of 2026-12-07:
+  the chat may answer a parked question, and decide an approval, after the person confirms it). An answer is drafted as
+  a card the CONSOLE keeps (`chat:card:<person>:<conv>:<call>`: the action, the exact body, its digest), from the item
+  as the person's own Parked page reads it, so the choices a card may offer are the ones that page draws buttons for;
+  the preview of a card's ask takes only that body (`answerCardDigest`, a leaf, `admin/src/chat-card.mjs`, beside the
+  chat service and the console's actions), its ticket carries the digest, and the confirm takes the card set-if-absent
+  before its audit row. Why the console's copy and not the conversation's: the card in the conversation is what the
+  fleet chat streamed back, so a body judged against it would let a fleet chat that read hostile text preview another
+  answer than it drafted, or a card's words differ from its body; the form cards' rule (#1235) is the same. Why the
+  card is taken at the confirm and not only the ticket spent: a ticket is single use, but two previews of one card are
+  two tickets, and an answer sent twice is a second paid run or a second reply on the item. Why the card draws the
+  answer from its body: the body is what the console's preview plans and sends, so the words a person reads on the card
+  are the words sent, whole, as text (an injection in a run's question that the chat repeats is read on the card before
+  anything is sent, and again in the preview's diff). Why a mode of its own (`chat-card`): plain `confirm` would let
+  every interactive tool surface send an answer (the operator's pi extension, which confirms in its own dialog), where
+  the owner allowed the card alone; so `authorizeTransition` treats it as `person` on every surface, and
+  `executeToolAction` refuses it before anything is read. Why the run page and a resident's page read `chat:answered:*` and the worker
+  changes nothing: the job's data and the worker's trail comment stay as a person's answer from the console (the
+  owner's "recorded as the person's"), and "through the fleet chat" is the console's own fact, kept when the confirm
+  lands. The writes the console already has are the operator extension's tools by name and shape, judged on their bare
+  mark: a `confirm` action is always a proposal, even where its evidence would let an agent token make it alone (a cap
+  decrease), since judging that needs the preview the person's card then makes anyway. Rejected: plain `confirm` for an
+  answer (above); the AI SDK's tool approval (an approved answer would be sent from the resident, not the person's
+  session); a card bound by the ticket alone (two tickets, two answers); the run page reading the audit log (a scan of
+  the month's file on every operator's load of a parked run, and an answer past the read's 500 rows would vanish); a
+  `via` field in the job's data (a worker change and a stored-state change the owner did not ask for); a tool for each
+  of a list's declarations (they are a person's, and the chat links Projects > Lists).
 - **Apart from the resident lists, its state in its header** (ADDED 2026-12-09, #1292, the owner's decision of 7 Dec).
   The fleet chat is the console's own helper, so every list and count of residents reads one helper beside
   `residentsOf`, `listedResidentsOf`, which leaves out the row its entry marks (`console: true`, carried to every role's
@@ -24426,3 +24461,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-08 (central lists, the console half) | **`DES-ROADMAPS` AMENDED**: NEW "Central lists on the page: one list drawn whole, a project's board, its projects' bars": why one list's board per page and not every list's (the board's script, its line and its Undo stay the project's, keyed by `list`), why the page reads with `keep: false` (a GET writes nothing), short references by the list's repositories and no title, who reads the name and the goals, the prefilled edit form, and why the Timeline draws a list's items as their projects' bars with arrows between the list's own items rather than a schedule of the list's own. **UNCHANGED, checked**: `DES-OPERATOR-CONSOLE` (the page uses the kit and the Pulse stylesheet; its own rules are confined to its body by `pageCss`). |
 | 2026-12-09 (#1292, parts 1 and 3) | **`DES-FLEET-CHAT` AMENDED**, two NEW bullets. "Apart from the resident lists, its state in its header": one helper (`listedResidentsOf`) for every list and count, the `fleetChat` mark on every role's row, the header's state from the existing `fleetChatState` read with the rail's count within 250 ms and drawn again by the bundle, a viewer's words, the ledger's spend where it does not run, the Settings line. Rejected: a filter per list; leaving it out of the snapshot; the page's snapshot; a read of its own; the bundle's read alone. "Its answers in a safe markdown subset; outside text a mark": a pure parser of a closed subset, both renderers from its tree with no markup, an allowlist of eight elements, console-path links checked twice, only the fleet chat's own words parsed, line feeds kept by the scrub, the outside mark on the tool's row. Rejected: a markdown library with a sanitizer; plain-text instructions; drawing the outside text; links off the console. **UNCHANGED, checked**: `DES-RESIDENT-SUPERVISOR` (the worker supervises the fleet chat as before), `DES-OPERATOR-CONSOLE` (the visual system: the new rules are the FleetChat cards', pasted into `chat-css.mjs`). **Code evidence**: admin/src/console/panels/residents.mjs -> listedResidentsOf; admin/src/console/chat-parts.mjs -> chatStateLine; admin/src/console/chat-api.mjs -> chatStateOf; admin/src/console/server.mjs (the page draw's reads); admin/src/console/chat-client.mjs -> setDockState, messageNode; admin/src/console/chat-markdown.mjs -> parseChatMarkdown, consolePath; admin/src/console/chat-markdown-dom.mjs -> markdownNodes; admin/src/chat-scrub.mjs -> scrubDeep. |
 | 2026-12-09 (#1292, part 2, the reads) | **`DES-FLEET-CHAT` AMENDED**, NEW bullet "Its reads of the console: one per section, through the section's own page": the page's own read for the person's role kept with the turn, facts picked by name and through each model-facing copy, an operator's extras under private fields; why the page's read, one read per section, the page in view as text marked as outside, a tool rather than the person's message, `dispatch_roadmap` over a `dispatch_lists`, a bound that cuts rather than refuses, and one deadline per call inside the worker's client bound, the projects sharing one read of the history. Rejected: a tool per panel, a page's data as JSON, a viewer's read through an operator's, field names alone against a key. **UNCHANGED, checked**: `DES-ADMIN-VIA-PI-EXTENSION` (the operator's own extension and its model-callable tools are as they were), `DES-OPERATOR-CONSOLE` (no page, panel or route changes; the pages' reads and renderers are called as they are). **Code evidence**: admin/src/chat-reads.mjs; admin/src/chat-service.mjs -> CHAT_TOOLS, tool; admin/src/console/cli.mjs -> the chat's deps. |
+| 2026-12-09 (#1292, part 2, the writes) | **`DES-FLEET-CHAT` AMENDED**, NEW bullet "Its answer card and its writes", citing the owner's decision of 2026-12-07: the card the console keeps (its action, exact body and digest) from the item as the person's Parked page reads it, previewed only with that body, taken set-if-absent at the confirm; why the console's copy and not the conversation's, why the card is taken and not only the ticket spent, why the card draws the answer from its body, why a mode of its own (`chat-card`) and not plain `confirm`, why the run page reads `chat:answered:*` with no worker change, and why the console's writes are judged on their bare mark; rejected alternatives named. **`DES-OPERATOR-CONSOLE` AMENDED**, the kept page's ask paragraph: an answer card's ask (`chat=<conv>&card=<call>`), the card-bound preview and ticket, the confirm's claim, the audit row and the audit page's words. The FleetChatConfirm card gains "An answer, on its card" (a choice, a written answer, a sent card, a changed one refused) and a fourth mark, FleetChatStates' "never" line and RequestElsewhere's chat panel follow the decision, and the console copies the cards' `.fc-answer` and `.fc-said` rules intact. UNCHANGED, checked: the kept page's ask for any action, the proposal card's ask for every other action, `DES-ADMIN-VIA-PI-EXTENSION` (no tool is registered and the extension's tools are unchanged). |

@@ -322,8 +322,8 @@ const lastWrite = (c) => c.audit.rows.filter((r) => r.action === "write").at(-1)
 const esc = (s) => String(html`${s}`);
 /** Check the policy disclosure separately, then retain the confirm bar's exact shape assertions. */
 function confirmHtml(preview) {
-  assert.ok(["unattended", "confirm", "person"].includes(preview.agent?.mode));
-  const titles = { unattended: "Agent may act alone", confirm: "Person confirms for an agent", person: "Person only" };
+  assert.ok(["unattended", "confirm", "chat-card", "person"].includes(preview.agent?.mode));
+  const titles = { unattended: "Agent may act alone", confirm: "Person confirms for an agent", "chat-card": "Person only, or on the fleet chat's card", person: "Person only" };
   const prefix = `<p class="agent-policy"><b>${titles[preview.agent.mode]}:</b> ${esc(preview.agent.reason)}</p>`;
   assert.ok(preview.html.startsWith(prefix), "the displayed policy and reason are exactly the evaluated transition");
   return preview.html.slice(prefix.length);
@@ -6086,7 +6086,8 @@ test("agent HTTP sessions narrow explicit caps and cannot use the resulting Undo
   for (const [name, body] of [["setting-set", { key: "maxTurns", value: "21" }], ["setting-set", { key: "maxTokens", value: "100" }], ["setting-unset", { key: "maxTurns" }], ["trigger-add", {}], ["fleet-resume", {}], ["retry-failed", { jobId: "gh-old" }], ["parked-answer", { jobId: "gh-old", text: ANSWER }], ["standing-answer-add", { title: "x", text: ANSWER, projects: ["web"], repo: "github:acme/web" }]]) {
     const res = await c.act(name, body, agent);
     assert.equal(res.status, 403, `${name}: ${res.text}`);
-    assert.match(res.json().error, new RegExp(`^${name} is (?:confirm|person):`));
+    // Issue #1292: an answer is `chat-card` (the owner's decision, 2026-12-07), still refused to an agent's session.
+    assert.match(res.json().error, new RegExp(`^${name} is (?:confirm|person|chat-card):`));
     assert.equal(res.json().ticket, undefined);
   }
   assert.equal(read(paths.settingsFile), before);

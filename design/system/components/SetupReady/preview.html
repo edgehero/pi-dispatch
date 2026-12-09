@@ -1,4 +1,4 @@
-<!-- @dsCard group="Home" height=1130 width=1440 subtitle="After setup: what is ready, the one terminal step left and why, and the fleet chat docked beside it" -->
+<!-- @dsCard group="Home" height=1140 width=1440 subtitle="After setup: what is ready, the one terminal step left and why, and the fleet chat docked beside it" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -124,6 +124,8 @@ details.c2-more > div { padding: 0 14px 14px; display: grid; gap: var(--space-3)
 .fc-card__h .ic { margin-top: 2px; flex: none; }
 .fc-card__s { font-size: 13px; line-height: 19px; color: var(--ink-muted); }
 .fc-card__a { display: flex; flex-wrap: wrap; gap: 8px; }
+.fc-answer { margin: 0; padding: 8px 12px; border-left: 3px solid var(--attention-ink); border-radius: 0 var(--radius-md) var(--radius-md) 0; background: var(--surface-2); font-size: 13.5px; line-height: 20px; color: var(--ink); }
+.fc-said { white-space: pre-wrap; overflow-wrap: anywhere; }
 .fc-compose { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--line); }
 .fc-compose textarea { width: 100%; min-width: 0; resize: vertical; }
 .fc-compose .fc-note { grid-column: 1 / -1; margin-top: 0; }
@@ -152,6 +154,11 @@ details.c2-more > div { padding: 0 14px 14px; display: grid; gap: var(--space-3)
 .fc-engine .code { white-space: normal; overflow-wrap: anywhere; }
 .fc-engine > span { flex: 1; min-width: 0; }
 .fc-ul { display: grid; gap: 4px; padding-left: 18px; list-style: disc; }
+.fc-ol { display: grid; gap: 4px; padding-left: 22px; list-style: decimal; }
+.fc-pre { max-width: 100%; margin: 0; padding: 10px 12px; border-radius: var(--radius-md); background: var(--surface-2); font-family: var(--font-mono); font-size: 12.5px; line-height: 18px; white-space: pre; overflow-x: auto; }
+.fc-tool__out { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: var(--radius-pill); box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 11.5px; font-weight: 650; color: var(--ink-muted); }
+.fc-state { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; line-height: 18px; color: var(--ink-muted); }
+.fc-state b { color: var(--ink); font-weight: 650; }
 .fc-open--on { background: var(--ink); color: var(--surface); }
 .fc-ovk { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
 .fc-drawer__h { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
@@ -328,7 +335,7 @@ details.c2-more > div { padding: 0 14px 14px; display: grid; gap: var(--space-3)
   <div class="card__head"><h2>What happens next</h2></div>
   <ul class="st-next"><li>Tonight at 03:00 UTC: the first tidy.</li><li>Monday 06:00 UTC: the first weekly notes, as a draft.</li><li>Once GitHub events are on, label an issue <span class="code">pi:fix</span> or <span class="code">pi:draft</span> to start one.</li></ul>
 </section></div></div><aside class="fc-side" aria-label="Fleet chat" id="p-setup-chat" data-panel>
-  <div class="fc-drawer__h"><b>Fleet chat</b><span class="card__sub">the setup conversation, beside every page</span><span class="fc-drawer__a"><span class="seg fc-modes" role="group" aria-label="Show the chat as"><button type="button" aria-pressed="true">Sidebar</button><button type="button" aria-pressed="false">Overlay</button><button type="button" aria-pressed="false">Page</button></span><button class="roundbtn roundbtn--sm" type="button" aria-label="Close"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-failed"/></svg></button></span></div>
+  <div class="fc-drawer__h"><b>Fleet chat</b><span class="card__sub">the setup conversation, beside every page</span><span class="fc-drawer__a"><span class="seg fc-modes" role="group" aria-label="Show the chat as"><button type="button" aria-pressed="true">Sidebar</button><button type="button" aria-pressed="false">Overlay</button><button type="button" aria-pressed="false">Page</button></span><button class="roundbtn roundbtn--sm" type="button" aria-label="Close"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-failed"/></svg></button></span></div><p class="fc-state"><span class="dot tone-running"></span><span><b>Running</b>, today $0.42 of its $3.00 day hold</span></p>
   <ol class="fc-thread fc-scroll"><li class="fc-msg fc-msg--me"><p class="fc-who">ops <span>15:12 UTC</span></p><div class="fc-bubble">what does the drafts resident do?</div></li><li class="fc-msg"><p class="fc-who"><span class="fc-av"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-box"/></svg></span>fleet chat <span>15:12 UTC</span></p><ul class="fc-tools"><li class="fc-tool tone-ok"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><span class="fc-tool__w">Read resident drafts</span><span class="code fc-arg">dispatch_residents</span><a class="link" href="#">drafts</a></li></ul><div class=fc-text><p>It keeps the marketing drafts waiting on its page, and asks you before any is final. It sends nothing.</p></div><p class="fc-spent">$0.002 · 1 tool call</p></li><li class="fc-msg fc-msg--me"><p class="fc-who">ops <span>15:13 UTC</span></p><div class="fc-bubble">set up sales too</div></li><li class="fc-msg"><p class="fc-who"><span class="fc-av"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-box"/></svg></span>fleet chat <span>15:13 UTC</span></p><ul class="fc-tools"><li class="fc-tool tone-attention"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-hourglass"/></svg><span class="fc-tool__w">Preview Apply Sales</span><span class="code fc-arg">starter_apply</span></li></ul><div class=fc-text><p>Sales uses the same two roles, so nothing new to choose.</p></div><span class="st-chip"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-spend"/></svg>Waiting for your approval: Apply Sales</span><p class="fc-spent">$0.002 · 1 tool call</p></li><li class="fc-msg fc-msg--me"><p class="fc-who">ops <span>15:14 UTC</span></p><div class="fc-bubble fc-bubble--held"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-shield"/></svg><span><b>Not sent.</b> It looked like a key, so the console did not send it. Use the key form on Connections.</span></div></li></ol>
   <form class="fc-compose" aria-label="Write to the fleet chat">
   <div class="fc-compose__box"><span class="fc-ctx"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-runs"/></svg>About: <b class="code">Setup</b><button class="fc-ctx__x" type="button" aria-label="Remove"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-failed"/></svg></button></span><label class="sr" for="fc-in">Message</label><textarea id="fc-in" class="input" rows="2" placeholder="Ask about the fleet, or what to set up"></textarea></div>

@@ -5,7 +5,7 @@ The same request on the run page, on Overview's Needs you and in the fleet chat 
 **How a person uses it.**
 - **The run page** draws the request as the Parked page does, with the preview open under the choices: approving gh-7b21's raise says what it approves, the cap it resumes with, what it reserves, and that the decision counts in web's shadow record.
 - **Overview's Needs you** lists each request with its priority, a short title and either the agent's recommendation or the council's outcome, most urgent first, with one action each.
-- **The fleet chat** reads the request and the council when asked why a run waits. It quotes agent text as text from the run, and says it cannot decide an approval: that needs a person's confirm.
+- **The fleet chat** reads the request and the council when asked why a run waits. The request's words reach it marked as text from the run (the mark on its tool row), and a decision needs a person's confirm: it can draft one as a card, which the person confirms (#1292).
 
 **Panels.** `p-elsewhere-run`, `p-elsewhere-needs`, `p-elsewhere-chat`, `p-elsewhere-facts`.
 
