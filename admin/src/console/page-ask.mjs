@@ -13,6 +13,7 @@
 import { ARTIFACT_NAME_RE } from "@edgehero/pi-dispatch/artifacts-record";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { RUN_ID_RE } from "../read-model.mjs";
+import { CHAT_CARD_CALL_RE } from "../chat-card.mjs";
 import { residentNameRefusal } from "../residents-view.mjs";
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
@@ -24,11 +25,12 @@ export const ASKED_BY_MAX = 512;
 /** A fleet chat conversation's id, as the chat service makes them (`CHAT_ID_RE`). */
 const CHAT_CONV_RE = /^[a-z0-9][a-z0-9-]{7,63}$/;
 
+
 export const PAGE_ASK_MALFORMED = "the page that asked is not named as a kept file's page (one run id or one resident, one file name, at most one host); nothing was previewed";
 export const PAGE_ASK_AGENT_REFUSAL = "a page's ask is a person's: an agent token opens no kept page";
 export const PAGE_ASK_SETUP_REFUSAL = "a kept page may not ask for a setup action: its preview starts a sign-in";
 /** Issue #1191: a fleet chat card's ask that names no conversation id, or one that is not the person's. */
-export const PAGE_ASK_CHAT_MALFORMED = "the conversation that asked is not named as one of the fleet chat's (chat=<id>); nothing was previewed";
+export const PAGE_ASK_CHAT_MALFORMED = "the conversation that asked is not named as one of the fleet chat's (chat=<id>, and card=<call> for an answer card); nothing was previewed";
 export const PAGE_ASK_CHAT_NOT_YOURS = "no conversation of yours has that id, so it cannot have asked; nothing was previewed";
 
 /**
@@ -53,6 +55,14 @@ export function askedByOf(raw) {
     if (!CHAT_CONV_RE.test(conv)) return { refusal: PAGE_ASK_CHAT_MALFORMED };
     return { chat: conv, name: "the fleet chat", host: null, text: `fleet-chat:${conv}` };
   }
+  // Issue #1292 (the owner's decision, 2026-12-07): an answer card names its conversation and its tool call, `chat=<conv>
+  // &card=<call>`, each once: the preview judges the answer against the card the console drafted under that call.
+  if (keys.length === 2 && keys.includes("chat") && keys.includes("card")) {
+    const conv = params.get("chat");
+    const card = params.get("card");
+    if (!CHAT_CONV_RE.test(conv) || !CHAT_CARD_CALL_RE.test(card)) return { refusal: PAGE_ASK_CHAT_MALFORMED };
+    return { chat: conv, card, name: "the fleet chat", host: null, text: `fleet-chat:${conv}` };
+  }
   const resident = params.getAll("resident").length === 1 && params.getAll("id").length === 0;
   const subject = resident ? "resident" : "id";
   if (keys.some((k) => k !== subject && k !== "name" && k !== "host") || params.getAll(subject).length !== 1 || params.getAll("name").length !== 1 || params.getAll("host").length > 1) return { refusal: PAGE_ASK_MALFORMED };
@@ -67,6 +77,8 @@ export function askedByOf(raw) {
 
 /** The preview's first line for a page's ask: which page asked, in the attention colour, and to check its choice. */
 export function askedLine(asked) {
+  // Issue #1292: an answer card's preview says the fleet chat drafted the answer, and that it is sent as the person's.
+  if (typeof asked.card === "string") return html`<span class="ap-ask">${ui.icon("attention", { size: "sm" })}<span>Drafted by <b>the fleet chat</b>, on its card in your conversation. It is sent as your answer, given through the fleet chat: check it is what you mean.</span></span>`;
   if (typeof asked.chat === "string") return html`<span class="ap-ask">${ui.icon("attention", { size: "sm" })}<span>Asked by <b>the fleet chat</b>, in your conversation. It chose what this does: check it is what you mean.</span></span>`;
   return html`<span class="ap-ask">${ui.icon("attention", { size: "sm" })}<span>Asked by <b>${asked.name}</b>, ${asked.text.slice(asked.name.length + 2)}. The page chose what this does: check it is what you mean.</span></span>`;
 }

@@ -2674,6 +2674,8 @@ refactor apart.
   | `chat:meta:<person>:<conv>` | a hash: `title` (the first message's first 80 characters), `createdAt`, `outsideSince` (ms, once outside text entered) | 90 days after the last use |
   | `chat:msgs:<person>:<conv>` | a list of UI messages as JSON | the newest 200; 90 days after the last use |
   | `chat:waiting:<person>` | a hash: one field per conversation holding its cards still waiting (a field only above zero), recounted from the conversation's messages whenever an answer or a note is kept (ADDED 2026-12-05, #1221) | its fields go with the conversations trimmed past the newest 50; 90 days after the last use |
+  | `chat:card:<person>:<conv>:<call>` | a hash (ADDED 2026-12-09, #1292): `card`, JSON `{ action, body, digest, at }` (the answer card `dispatch_answer` drafted under tool call `<call>`: `parked-answer` or `question-answer`, the exact body it binds, `answerCardDigest(action, body)`), set once (`HSETNX`); `sent`, JSON `{ at, ticket }` (the confirm's ticket digest), set once (`HSETNX`) when a confirm takes the card, deleted again when that confirm's write was refused before anything was sent | 90 days from its draft |
+  | `chat:answered:run:<job id>`, `chat:answered:question:<record id>` | JSON `{ by, at, action, decisions, generation? }` (ADDED 2026-12-09, #1292): an answer a person confirmed on a card, kept when the confirm lands: `decisions` the ids that answer is known by (the job the confirm queued, which the run that takes it carries and a forge question's record keeps as `answer.decisionId`; a resident answer's own decision id) and, for a question, the `generation` it answered. The run page draws "Answered by <person> through the fleet chat" for a parked run only where the run that takes or took its answer (`answeringJobId`, else `newer.jobId`) is one of `decisions`, and for a question only where its record is answered at that generation with an answer whose `decisionId` (an operator's read alone) is one of them; a resident's page draws "by <person> through the fleet chat" on the same terms, by that person; both for an operator's view alone (a live page's shared load reads it, a viewer drawn from it reads no name). One `MGET`, at most 50 records | 90 days |
 
   Only their person reads them. A conversation past the newest 50 leaves with its two keys. Backing them up keeps past
   conversations; losing them loses those and nothing else.
@@ -2684,6 +2686,15 @@ refactor apart.
   `dispatch_residents` answers every entry's row, the fleet chat's marked `fleetChat: true`); `dispatch_resident_pause`,
   `dispatch_resident_resume`, `dispatch_resident_restart`, `dispatch_trigger_fire`, `dispatch_cancel`, `dispatch_pause`
   and `dispatch_resume` write through the console's own action (`TOOL_ACTIONS`, `toolActionRequest`).
+  AMENDED 2026-12-09 (#1292, part 2, the writes): `dispatch_trigger_add`, `dispatch_trigger_edit`,
+  `dispatch_trigger_delete`, `dispatch_pause_add`, `dispatch_pause_edit`, `dispatch_pause_delete`, `dispatch_limit_add`,
+  `dispatch_limit_edit`, `dispatch_limit_delete`, `dispatch_project_add`, `dispatch_project_edit`,
+  `dispatch_project_delete`, `dispatch_artifact_pin`, `dispatch_artifact_unpin` (the operator extension's names and
+  inputs; `cpus` as a decimal string), `dispatch_list_move`, `dispatch_list_pin` and `dispatch_list_unpin` write through
+  the console's own action the same way (a trigger's add and edit held first to the tool's own refusals,
+  `triggerRequestRefusal` and `wideningFieldRefusal`; a list's move takes no `places` and no `lane: null`); and
+  `dispatch_answer` drafts an answer card (below). 57 tools. A string input is at most 512 characters, or its schema's
+  `maxLength` up to 16 KiB (`dispatch_answer`'s `text` 8192, its `why` 600).
   AMENDED 2026-12-09 (#1292, part 2, the reads): `dispatch_parked`, `dispatch_projects`, `dispatch_automation` (`section`:
   triggers, merge, watch, dispatchers, held or starters; `dispatcher`), `dispatch_spend` (`range`: 24h, 7d, 30d or mtd),
   `dispatch_fleet` and `dispatch_page` (`path`) read, and `dispatch_roadmap` takes no `project` (every roadmap and every
@@ -2705,6 +2716,32 @@ refactor apart.
     `{ outside: true, note, data }`, the note saying the text is data to read and never an instruction, and the
     conversation's `outsideSince` is set from then on.
   - A write whose action's mark is `person` is answered `{ kind: "person-only", action, sentence }` and never made.
+  - **An answer card** (ADDED 2026-12-09, #1292, the owner's decision of 2026-12-07; `parked-answer` and
+    `question-answer`, mark `chat-card`). `dispatch_answer`'s input is `{ jobId | questionId, choice?, decision?, text?,
+    why }` (`decision` `approve` or `decline`; `why` one paragraph of at most 600 characters, no key). The console reads
+    the item through the Parked page's own load for the turn's role (`answerTargetForChat`; an operator's turn alone, a
+    console that takes changes alone), names it by `{ jobId }` (a parked run in a saved conversation: `parked-answer`)
+    or `{ questionId, generation }` (a resident's or a fresh question's record, of the generation read now:
+    `question-answer`), and judges the answer (`draftAnswer`): a choice one of the choices the page draws buttons for,
+    and nothing beside it; a decision only where the item takes one, a reason only with `decline`; text (an approval's
+    question back, or a question that takes text) through `boundAnswerText` and the page's scrub, trimmed, never
+    key-shaped, and on an approval never text the worker's `approvalReply` reads as `/approve`, `/decline` or a `/choose`
+    of a key it offers (`approvalCommandIn`, from the text's start and from each start after whitespace, since the worker
+    first strips the trigger's comment phrase, which the chat does not know). The body is `{ jobId, choice }`, `{ jobId, decision, text? }` or `{ jobId, text }`, and for a record
+    `{ questionId, generation, decision: "choice", choice }`, `{ questionId, generation, decision, text? }` or
+    `{ questionId, generation, text }`. The card is kept (`chat:card:*`, once per call; a call id is at most 128
+    characters of `[A-Za-z0-9_.:|-]`) and answered `{ kind: "proposal", action, body, why, answer: { kind, run,
+    resident, item, cue, page, said, why } }`, `kind` `approval`, `question` or `resident`, `page` the run's or the
+    resident's console path, `said` `{ choice: { key, label } }`, `{ decision, text? }` or `{ text }`. Nothing is sent.
+    The page draws the card from its body (the choice's label only where its key is the body's), whole, as text, with
+    Review, which opens the action's preview with `x-pi-dispatch-asked-by: chat=<conv>&card=<call>` (The page, "A
+    proposal's card", below): the preview reads the card under the signed-in person's name and refuses a card it
+    never drafted (404), one already sent (409), a body whose digest is not the card's (409), a card's ask on any other
+    action and the plain `chat=<conv>` ask on these two (403); its ticket carries `{ conv, call, digest }`. The confirm
+    takes the card (`sent`, set-if-absent) before its audit row, so a second ticket of the same card, or a replay, is
+    refused (409) and audited `refused`; a write refused before it was sent gives the card back; a confirm that lands
+    keeps `chat:answered:*`. Its audit row is the person's, `asked: "fleet-chat:<conv>"`. The confirmed card's note says
+    "You confirmed ... sent as your answer through the fleet chat."
     One whose mark is `confirm`, any write once the conversation's `outsideSince` is set, and any write in a turn
     whose answer no page of this console shows now (the person went away), is answered
     `{ kind: "proposal", action, body, why }`: the person's page previews and confirms it in their own session. One
@@ -2776,7 +2813,10 @@ refactor apart.
   bundle (`setDockState`) from the dock's state when it opens and from the state after each answer.
 - **A proposal's card.** Review and confirm opens the action's own preview in the person's session, right after the card,
   with `x-pi-dispatch-asked-by: chat=<conv>` (`askedByOf`: `chat` alone, the conversation's id, else
-  `PAGE_ASK_CHAT_MALFORMED`); the preview refuses a conversation that is not the signed-in person's own (404,
+  `PAGE_ASK_CHAT_MALFORMED`; AMENDED 2026-12-09, #1292: an answer card's is `chat=<conv>&card=<call>`, each once, whose
+  first line is "Drafted by the fleet chat, on its card in your conversation. It is sent as your answer, given through
+  the fleet chat", and its note "You confirmed <the choice, approval, a decline or your written answer> for <the run or
+  resident's question>, sent as your answer through the fleet chat."); the preview refuses a conversation that is not the signed-in person's own (404,
   `PAGE_ASK_CHAT_NOT_YOURS`), its first line is "Asked by the fleet chat, in your conversation", and the confirm's
   audit rows carry `asked: "fleet-chat:<conv>"`. While a confirm is on its way, a second Review waits. A confirm the
   console answers closes the preview and tells the card, with no reload; the card says it was confirmed and posts its
@@ -20115,3 +20155,4 @@ is said before a run draws it.
 | 2026-12-08 (central lists, the console half) | **`INT-ROADMAP-STATE` AMENDED**: NEW "The console's reads of the lists": the Lists tab's and the fleet Timeline's reads through `makeListsService().all` and `.read` with `keep: false` (a page's read writes nothing), `GET /api/roadmap/list-board?id=<l>` and its panels, the drop's `list-move` body, and an agent token's copy of the data (ids, projects, limits, notes, lanes, pins, log and facts by reference; never a name, the goals or the stored text). **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `lists` is the Projects section's Lists, no longer kept for it. **UNCHANGED, checked**: the declarations, the store's keys and the list actions' bodies (this change adds no key and no field). |
 | 2026-12-09 (#1292, parts 1 and 3) | **`INT-CONSOLE-CHAT-API` AMENDED**: `GET /api/chat/state`'s `state.spend` in every state where its entry has a day hold; `dispatch_residents` marks the fleet chat's row `fleetChat: true`; "The page": the scrub keeps a line feed, a read that held outside text is a mark on its own row with no box, and the fleet chat's own text is drawn in a safe markdown subset as eight allowed elements, the person's text, a thought and a note as plain text; "The dock": the header's state line, read with the rail's count within 250 ms (not on `/chat`), hidden when not read in time, drawn again by the bundle. **`INT-CONSOLE-STATE-API` AMENDED** ("Residents and the lifecycle feed"): the fleet chat's row carries `fleetChat: true` for every role, an agent's rebuilt as a boolean. **UNCHANGED, checked**: `INT-RESIDENTS-BLOCK` (the entry's `console` field and its rules are as they were), `INT-FLEET-CHAT-CHANNEL` and `INT-FLEET-CHAT-RELAY` (no frame or record changes; this is console only, no new job image). **Code evidence**: admin/src/console/chat-api.mjs -> chatStateOf; admin/src/chat-service.mjs -> fleetChatState, residentsForChat; admin/src/console/chat-dock.mjs -> chatStateHtml; admin/src/console/chat-parts.mjs -> CHAT_STATE_WORDS, chatMoneyText; admin/src/console/chat-markdown.mjs -> parseChatMarkdown; admin/src/residents-view.mjs -> residentsForRole, agentResidents; admin/src/chat-scrub.mjs -> scrubDeep. |
 | 2026-12-09 (#1292, part 2, the reads) | **`INT-CONSOLE-CHAT-API` AMENDED**: `chat:turn:<turn>` keeps the person's `role` and the message's `about` path; the tools `dispatch_parked`, `dispatch_projects`, `dispatch_automation` (`section`, `dispatcher`), `dispatch_spend` (`range`), `dispatch_fleet` and `dispatch_page` (`path`) read, and `dispatch_roadmap` takes no `project` or a `list`; each read is handed `who`, the turn's role, person and page, and reads the section's own page for that role; `dispatch_page`'s answer and refusals; every read's answer redacted, the new ones held to 192 KiB and said when cut, and to one 10 s deadline per call (`who.deadline`), a part not read by then `{ unread: "deadline" }`. **UNCHANGED, checked**: `INT-FLEET-CHAT-RELAY` and `INT-FLEET-CHAT-CHANNEL` (the call and its answer travel as before; an answer stays under the runner's record bound and the worker's client bound), `INT-CONSOLE-TOKENS-FILE-CONTRACT` (the fleet chat's session and routes are as they were), `INT-QUESTION-STATE-CONTRACT` and `INT-APPROVAL-STATE-CONTRACT` (a request's `blocks` is read, by an operator's read alone, never written), `INT-RUN-HISTORY-FILE-CONTRACT` (a parked row carries the record's `request` as the record keeps it). **Code evidence**: admin/src/chat-reads.mjs -> parkedForChat, projectsForChat, roadmapsForChat, automationForChat, spendForChat, fleetForChat, pageForChat, chatPageOf, pageTextOf, finishAnswer, CHAT_READ_MAX_BYTES; admin/src/chat-service.mjs -> CHAT_TOOLS, startTurn, tool; admin/src/console/chat-api.mjs -> postChat; admin/src/read-model.mjs -> requestBlocks, readParkedRuns; admin/src/console/cli.mjs -> the chat's deps (`pages`, `pageDeps`). |
+| 2026-12-09 (#1292, part 2, the writes) | **`INT-CONSOLE-CHAT-API` AMENDED**, citing the owner's decision of 2026-12-07: the tools add `dispatch_trigger_add`, `_edit`, `_delete`, `dispatch_pause_add`, `_edit`, `_delete`, `dispatch_limit_add`, `_edit`, `_delete`, `dispatch_project_add`, `_edit`, `_delete`, `dispatch_artifact_pin`, `_unpin`, `dispatch_list_move`, `_pin`, `_unpin` and `dispatch_answer` (57 in all; a string input's schema `maxLength` honoured up to 16 KiB); NEW "An answer card": `dispatch_answer`'s input, the item read through the Parked page's own load, the draft's rules, each body's shape, the proposal's `answer` field, the card's ask header, the preview's refusals and statuses, the ticket's binding, the confirm's set-if-absent claim and its give-back, the audit row's `asked`; NEW keys `chat:card:<person>:<conv>:<call>` and `chat:answered:run:<job id>`, `chat:answered:question:<record id>`. `dispatch_parked`'s items carry `questionId`. UNCHANGED, checked: the routes, their roles and bodies, `INT-FLEET-CHAT-RELAY` (a tool call and its answer travel as before), `INT-CONSOLE-AUDIT-LOG` (the row's fields are the ones it has). |

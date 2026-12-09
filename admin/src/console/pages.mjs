@@ -1889,6 +1889,16 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       }
     }
   };
+  // Issue #1292: whether this run's answer, or its question's, was sent through the fleet chat (`chat:answered:*`, one
+  // MGET of the chat service's), for a parked run or a run that asked; null where neither, a failed or late read alike.
+  // An operator's load alone: who answered is the audit log's, an operator's to read.
+  const chatAnsweredRead = async () => {
+    const record = data.run?.record;
+    if (name !== "run" || !record || typeof deps.fleetChat?.answeredThrough !== "function" || !(who?.role === "operator" || (who?.live === true && who?.role === undefined))) return;
+    const question = questionRecordOf(record.question)?.id ?? null;
+    if (!["awaiting-input", "awaiting-approval"].includes(record.reason) && question === null) return;
+    data.chatAnswered = await askedOr(() => Promise.resolve().then(() => deps.fleetChat.answeredThrough({ run: q.id, question })).catch(() => null), null);
+  };
   // Issue #834: a GitHub run's merge gate decision, when its trigger held a grant; null for every other run.
   const mergeGateRead = async () => {
     if (name === "run" && data.run?.record?.kind === "github" && deps.mergeGate) data.mergeGate = await askedOr(() => deps.mergeGate.decision(q.id), { unread: true });
@@ -1896,7 +1906,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   const recordReads = async () => {
     await runRead();
     await together([
-      childrenRead, progressRead, questionRead, workspaceRead, refusedSnapshotRead, refusedWindowRead, runActionsRead, artifactsRead, toolLogRead, mergeGateRead, approvalChoicesRead,
+      childrenRead, progressRead, questionRead, workspaceRead, refusedSnapshotRead, refusedWindowRead, runActionsRead, artifactsRead, toolLogRead, mergeGateRead, approvalChoicesRead, chatAnsweredRead,
       async () => {
         await together([runChatRead, relatedRead]);
         // The live facts of a run with no record look the job up by its id, as the chat facts just did (issue #988):
@@ -2055,6 +2065,13 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       view: read.unreadable || read.absent ? null : residentPageView(read, { role, reads: data.residentLocal?.reads ?? null, runExists: (id) => exists.has(id) }),
       questions: read.page ? residentPageQuestionsView(read.page, records, { role, name: q.name }) : [],
     };
+    // Issue #1292: which of its answered questions were answered through the fleet chat (`chat:answered:question:*`, one
+    // MGET of the chat service's), for the line that says who answered: an operator's load alone, as that line is.
+    const answered = residentOperator ? data.residentLiving.questions.filter((x) => x?.answer && /^[a-f0-9]{64}$/.test(x.id ?? "")).map((x) => x.id) : [];
+    if (answered.length > 0 && typeof deps.fleetChat?.answeredThrough === "function") {
+      const got = await askedOr(() => Promise.resolve().then(() => deps.fleetChat.answeredThrough({ questions: answered })).catch(() => null), null);
+      if (got?.questions && typeof got.questions === "object") data.residentLiving.answeredThrough = got.questions;
+    }
   };
   await together([
     watchRead, dispatchersRead, answererRead, agentWritesRead, gatewayRead, sandboxesRead, sandboxRunRead, hostLoadsRead, zeroTouchRead, snapshotReads,

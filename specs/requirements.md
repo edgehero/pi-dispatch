@@ -4757,6 +4757,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 - **The host checks a role edit reaches (2026-12-01, #1155)**: each live host now publishes its job image's capability tokens and the providers it holds a credential for (`INT-HOST-REGISTRY-CONTRACT`), and the preview asks a job that passes the role step under both maps what the edit adds of the worker's image capability gates and its credential gate (`DES-MODEL-ROLES`), of each live host that may take it: the host whose own queue it waits in, or every live host for the shared queue. A host that would refuse it names it in the same sentence by the worker's reason and that host: `job-image-model-roles-unsupported (on <host>)` where a scope's first role gives its jobs the map's aliases and the host's image predates model roles, `job-image-load-exclusions-unsupported (on <host>)` for such a job with `run.excludeTools` on an image without load exclusions, `provider-unconfigured (on <host>)` where a role moves to a provider the host holds no credential for, and the other image reasons the table gives; three hosts by name, joined by "and", and the rest counted, inside the job's own parentheses so that the jobs stay apart. The earliest refusal in the worker's order is the one named (the image's before the model gates', the credential gate's last). A job whose run secrets declare the new provider's key is not asked of the hosts' keys, and a job every host that may take it passes, or that a host refused before the edit, is not named. A host whose row says nothing of a fact (a worker from before the fields), a job on another venue or an image of its own, a registry not read or read in part, and a host binding a provider to a subscription where that changes the answer, leave such a job unjudged, so the line is incomplete. The incomplete sentence then also names the host reasons the edit can cause: `job-image-model-failover-unsupported`, `job-image-subscription-auth-unsupported`, `job-image-subscription-roles-unsupported` and `provider-unconfigured` for a removal, and `job-image-model-policy-unsupported`, `job-image-model-roles-unsupported` and `job-image-load-exclusions-unsupported` besides them for a set. The hosts are read once per preview, inside the line's bound, and nothing is written.
 
+- **AMENDED 2026-12-09 (#1292, the owner's decision of 2026-12-07)**: a fourth mark, `chat-card`, for `parked-answer`
+  and `question-answer` alone: a person's action the fleet chat may draft as a card, which the person confirms through
+  the console's preview in their own session (`REQ-FLEET-CHAT`). Every other surface treats it as `person`: no tool,
+  interactive or not, no agent token, and no ask but the card's (a card asks for nothing else).
 - **AMENDED 2026-10-31 (#766, #772)**: Every action declares one explicit `agent` mark (`unattended`, `confirm`, `person`) with a reason. Both tools and HTTP use its planner and apply path. Conditional unattended authority is derived from validated before/after file bytes, never request claims: explicit cap decreases only; same-scope limit decreases; restrictive limit adds without size/minJobs; true-to-false execution flags; pause, cancel, failed removal and envelope-bounded priorities. Inherited/unset/raised caps, scope/size/minimum changes, retries and resumes require a person. Undo passes the same checks and cannot raise a lowered cap. Tools always ask with a UI; headless tools additionally require `PI_DISPATCH_AGENT_WRITES=1` captured from their own process. Tool actors remain `agent` even when a person confirms; intervention origin separately counts that human confirmation. Agent-only cancellation uses separate request/ack keys and never records a human touch. New person-only actions adopt standing answers or drop a draft; the parked-answer ticket binds optional draft run/digest and revalidates it before sending. Standing adoption has its own preview/Confirm and can fail independently after an answer was queued.
 
 - **Extension (#770)**: Issue #770 adds the Zero touch console-only grouping, human-name, instruction-append and safe-Undo actions, plus explicitly source-linked ordinary configuration writes; all use the existing guards and preview/Confirm funnel. See `REQ-ZERO-TOUCH-RATE` and `INT-ZERO-TOUCH-FIXES`.
@@ -8314,7 +8318,9 @@ never writes the flag, so its runner offers the tools as they were.
   `answer.decisionId`, found by its decision key on the forge path) queues the same continuation again and ends the
   same way, never as a paid run. From the console, the Parked page's answer form and
   approve or decline forms (person-only, `question-answer`), and `pi-dispatch chat` through the run API's `question`
-  fact; no agent tool can answer or withdraw.
+  fact; no agent tool can answer or withdraw. AMENDED 2026-12-09 (#1292, the owner's decision of 2026-12-07): the fleet
+  chat may draft an answer as a card the person confirms in their own session (`question-answer`'s mode `chat-card`,
+  `REQ-FLEET-CHAT`); no tool applies one.
 - **The continuation**: at its pickup the worker checks the record's state, generation and continuation id, checks the
   live trigger (the same entry, flow, type, forge and mode, else `question-policy-changed`, the record withdrawn and one
   fixed comment), claims the record, and only then passes every normal gate.
@@ -11267,7 +11273,8 @@ says so in its own words.
   one question store (`REQ-QUESTION-LIFECYCLE`), written behind the resident's lease: a page read again changes nothing, a
   changed block asks again with a new generation, a block that leaves the page ends its question, and a block whose
   record's life ended while it stayed on the page asks again within the hour. A person shall
-  answer it in the console through `question-answer` alone (an operator, never a tool, audited), which starts no run and
+  answer it in the console through `question-answer` alone (an operator, never a tool, audited; since #1292 also on the
+  fleet chat's card, which the operator confirms in their own session), which starts no run and
   spends nothing; it shows on Parked, in Needs you and in the Residents tab's Needs a look. The resident's lease holder
   shall write each answer into `/inbox` as a file of `INT-STEER-INBOX-CONTRACT`'s resident answer variant, once, before
   it marks the record delivered, every tick while the resident runs and before each start, so a stopped resident's
@@ -11313,6 +11320,50 @@ says so in its own words.
 
 ## REQ-FLEET-CHAT
 
+- **It answers a parked question or decides an approval on a card the person confirms, and makes the console's writes
+  (LANDED 2026-12-09, #1292 part 2, the writes; the owner's decision of 2026-12-07: "yes, the fleet chat may answer a
+  parked question, and decide an approval, after the person confirms it")**: `dispatch_answer` drafts an answer as a
+  card: the item (`jobId`, or `questionId` as `dispatch_parked` now names each record), one of a `choice`, a `decision`
+  (approve, or decline with an optional reason) or `text`, and `why`. The console reads the item as the person's own
+  Parked page reads it (its load for the turn's role; only an operator's turn drafts one) and judges the answer against
+  it: a question with choices takes one of the choices it offers now and nothing else, a question that takes a decision
+  takes approve or decline, an approval may also be answered with a question back (which approves nothing), any other
+  takes text alone, bounded and scrubbed as every console answer is (`boundAnswerText`, 8 KiB) and never key-shaped (and
+  on an approval never text the worker reads as `/approve`, `/decline` or `/choose`, its own parser's rule). It
+  keeps the card, once per tool call, with the exact body it binds and that body's digest (`chat:card:*`), and answers a
+  proposal with the card's words. Nothing is sent until the person presses Review on the card and confirms the
+  console's own preview in their own session: that preview is opened only with the card's ask (`chat=<conv>&card=<call>`)
+  and only with the very body the card binds (a changed answer, another question, a field more, or a card already sent
+  is refused before anything is planned); its ticket carries the card and its digest, and the confirm takes the card
+  (set-if-absent) before its audit row, so one card sends one answer whatever tickets are opened or replayed, and a
+  write refused before anything was sent gives the card back. The two actions get a policy mode of their own,
+  `chat-card`, not plain `confirm`, which would have opened them to every interactive tool surface: the person at the
+  console and the person confirming the card apply it, and every other surface refuses it as person-only (the
+  operator's pi extension, interactive or not, before anything is read; an agent token's preview and confirm; a viewer;
+  the fleet chat's own session). The answer is recorded as the person's, given through the fleet chat: its audit row
+  names the person as actor and the conversation as `asked`, the audit page says "through the fleet chat" under the
+  person's name, and the run page (console only, no worker change) says "Answered by <person> through the fleet chat"
+  from `chat:answered:*`, which the confirm keeps with which answer it is (the job it queued, a resident answer's decision
+  id, a question's generation), as a resident's page says it after who answered its question: each for an operator alone,
+  and only while that same answer is the one the run or the record holds. Outside text in the conversation still makes every write wait, and
+  an answer always does: the card shows the exact answer it binds, read from its body (the text whole, with its line
+  breaks; a choice with its label; the decision), and the console's preview shows it again. The writes the console
+  already has, with the operator extension's names and shapes, each judged by its action's policy (a proposal the
+  person confirms, or made at once where an agent may make it alone on a clean, watched conversation):
+  `dispatch_trigger_add`, `_edit` and `_delete` (the tool's own refusals first, as the extension's), `dispatch_pause_add`,
+  `_edit` and `_delete` (pause windows; the fleet's, a queue's and a resident's pauses were already the chat's; no
+  trigger has a pause of its own), `dispatch_limit_add`, `_edit` and `_delete`, `dispatch_project_add`, `_edit` and
+  `_delete`, `dispatch_artifact_pin` and `_unpin`, and a central list's items, `dispatch_list_move`, `_pin` and `_unpin`
+  (the agent tools `list-move`, `list-pin` and `list-unpin` already named, unattended). A list's declaration
+  (`list-add`, `list-edit`, `list-delete`) stays a person's: the chat describes it and links Projects > Lists. 57 tools,
+  under the job image's 96. Acceptance: `admin/test/chat-answer-card.test.mjs` (the draft's rules, the card's digest and
+  ask, the target read as the operator's page, the card drawn from its body, the audit page and the run page, and on a
+  live Valkey the whole path: a draft sends nothing, every refused preview, one confirm and no second, a refused write
+  giving the card back, outside text), the panel goldens `chat-answer` (operator, viewer), `chat-answer-refused` and
+  `resident-page-answered-chat`, the FleetChatConfirm card's "An answer, on its card" and its ledger, `admin/test/agent-policy.test.mjs` (the mode, and every other surface refusing
+  it), `admin/test/chat-service.test.mjs` (each new write through its action's policy, its body one the console's
+  preview takes) and `.github/scripts/console-chat-browser.mjs` (an answer card confirmed under the real CSP, posting
+  the bound answer with the card's ask).
 - **It reads every section of the console (LANDED 2026-12-09, #1292 part 2, the reads)**: asked "which parked issues
   are blocking me most now?", the chat answered that its tools did not show parked questions. It now reads each section
   through one broad read with a filter, never one per panel (the job image takes at most 96 tools; the chat has 39), each
@@ -11356,7 +11407,7 @@ says so in its own words.
   once; Parked's roadmaps and an operator's reads; the Fleet page and the audit log; every project's spend, which share
   one read of the run history, `sharedProjectReads`), and a part not read by then is said, `{ unread: "deadline" }`,
   never waited for and never a failed call. An answer that cannot be finished is the tool's error answer. All read-only: no action, no policy row. Writes,
-  and answering a parked question after the person's confirm (the owner's decision of 2026-12-07), are the next change.
+  and answering a parked question after the person's confirm (the owner's decision of 2026-12-07), landed next (above).
   Acceptance: `admin/test/chat-reads.test.mjs` (each read against the viewer's and the operator's own page, the agent's
   copy, the outside mark, planted tokens, the bound, the page in view's refusals, and through the chat service on a live
   Valkey).
@@ -11462,7 +11513,9 @@ says so in its own words.
   adding, changing or deleting a resident's entry, as a card the person confirms, never its own entry and never a field
   that widens what a resident reaches or runs); the fleet switch stops it.
 - **What it never does**: confirm a write that needs a person's confirm; read or write a secret's value or a resolver,
-  or read a provider key; answer a parked question or a resident's question in a person's name; raise a cap or the
+  or read a provider key; send an answer to a parked question or a resident's question, or decide an approval, without
+  the person's confirm (AMENDED 2026-12-09, #1292, the owner's decision of 2026-12-07: it drafts one as a card, which the
+  person confirms in their own session, recorded as theirs, given through the fleet chat); raise a cap or the
   envelope; comment, push or merge on a forge (`CONST-MERGE-NEVER-AUTOMATIC`); hold a console token, a forge token or a
   key that jobs use inside its container. AMENDED 2026-12-08 (#1294): it never writes on a forge but for one proposal,
   a new roadmap item (`dispatch_roadmap_make`), made only after the person confirms its card ("a proposal the person
@@ -11747,6 +11800,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-09 (#1292, part 2, the writes) | **`REQ-FLEET-CHAT` AMENDED**, citing the owner's decision of 2026-12-07 ("yes, the fleet chat may answer a parked question, and decide an approval, after the person confirms it"): NEW bullet "It answers a parked question or decides an approval on a card the person confirms, and makes the console's writes" (`dispatch_answer` drafts a card from the item as the operator's Parked page reads it, judged against its choices and what it takes; the card kept with its exact body and digest; previewed only from its own ask with that body; one confirm per card, taken before the audit row, given back by a write refused before it was sent; recorded as the person's through the fleet chat on the audit page, the run page and a resident's page; the console's writes for triggers, pause windows, limits, projects, pins and a central list's items, each by its action's policy; a list's declaration a person's, described with its page; 57 tools); "What it never does" now says it never sends an answer or decides an approval without the person's confirm; the reads bullet's "the next change" says it landed. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: a fourth agent mark, `chat-card`, for `parked-answer` and `question-answer`, `person` on every surface but the person's own preview and the fleet chat's card. **`REQ-QUESTION-LIFECYCLE` AMENDED** and **`REQ-RESIDENT-SERVICES` AMENDED**, one clause each: the fleet chat may draft a question's answer as a card the person confirms; no tool applies one. UNCHANGED, checked: `CONST-TRIGGER-AUTHOR-GATE` (an answer still enters only through an operator's confirm of a previewed change with a single-use ticket bound to their session, and the audit row names the person), `OQ-051` (still open: no answer is sent without a person's confirm), `REQ-PARKED-ANSWERER` (drafts stay a person's to send). |
 | 2026-12-09 (#1292, part 2, the reads) | **`REQ-FLEET-CHAT` AMENDED**, NEW bullet "It reads every section of the console": six broad reads, each the section's own page read for the asking person's role (kept with the turn): `dispatch_parked`, `dispatch_projects`, `dispatch_automation` (with `section`), `dispatch_spend` (with `range`), `dispatch_fleet` and `dispatch_page` (the page in view, or `path`), and `dispatch_roadmap` with no project (every roadmap and every central list, or one `list`); an agent's session reads the agent's copy, a viewer its facts and a person's names, an operator also the operator-only text (a resident's words, a choice's label, what a held job waits on, what a request blocks), marked as outside text; the page in view always marked; every read's answer through the token redactor, each text redacted before it is cut; each new read held to 192 KiB, cut and said, and to one 10 s deadline per call inside the worker's 15 s client bound, its independent reads together and what it did not read said. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-ACTIONS` (no action and no policy row: every new tool is a read), `REQ-CONSOLE-SECURITY` (the routes, roles and tokens are as they were: the fleet chat's session still reaches its two routes alone, and a read gives the chat no more than the asking person's own page gives them), `REQ-AWAIT-INPUT` and `REQ-APPROVAL-GATES` (a request's fields are read, never changed; the run record keeps only the priority and counts it kept). **Code evidence**: admin/src/chat-reads.mjs -> readDeadline, CHAT_READ_DEADLINE_MS, parkedForChat, holdsUpOf, blockRefOf, projectsForChat, roadmapsForChat, automationForChat, spendForChat, fleetForChat, pageForChat, pageTextOf, finishAnswer, fitAnswer, redactDeep; admin/src/chat-service.mjs -> CHAT_TOOLS, FLEET_CHAT_INSTRUCTIONS, startTurn, tool; admin/src/read-model.mjs -> readParkedRuns, requestBlocks; admin/src/project-view.mjs -> sharedProjectReads; admin/src/agent-read.mjs -> STRINGS (`priority`); admin/src/console/chat-api.mjs -> postChat. |
 | 2026-12-09 (#1292, parts 1 and 3) | **`REQ-FLEET-CHAT` AMENDED**, NEW bullet "Apart from the resident lists, its state where people meet it, and its answers in a safe markdown subset" (the owner's decision of 2026-12-07 for part 1): no resident list or count draws the fleet chat; it stays in `dispatch_residents` (marked `fleetChat: true`), on its host's page and on its own page, each marked; its state (running, paused, stopped and the rest, today's spend, its day hold) in the chat's header, read with the rail's count, and on one line under Settings linking its resident page; its answers in a safe markdown subset (bold, lists, inline code, fenced code, console-path links) drawn from one pure parser by both renderers without markup; line feeds kept on the way to a page; outside text a mark on its tool's row, never an empty box. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet at its head, "the fleet chat apart": the lists and counts that leave it out through one helper, a block of the chat alone, the reservation note, the marks where it is still shown, and the Settings line. **UNCHANGED, checked**: `REQ-RESIDENT-SERVICES` (the fleet chat is still a resident to its worker, its supervisor, its lease, its kill switch and its page), `REQ-OPERATOR-CONSOLE-ACTIONS` (no action changes; the chat's writes are part 2), `REQ-CONSOLE-SECURITY` (no route, role or write changes; the header's state is a viewer's words, and the markdown makes no element outside its allowlist and no link off the console). **Code evidence**: admin/src/console/panels/residents.mjs -> listedResidentsOf, isFleetChat, hostFleetChatNote, fleetChatSettingsLine; admin/src/residents-view.mjs -> residentEntryFacts, residentsForRole, agentResidents, residentsNeedingAPerson; admin/src/console/panels/overview.mjs -> RESIDENT_NEED_ROWS; admin/src/console/panels/automation.mjs -> automationRows; admin/src/chat-service.mjs -> residentsForChat, fleetChatState; admin/src/console/chat-parts.mjs -> CHAT_STATE_WORDS, chatStateLine, chatMoneyText; admin/src/console/chat-dock.mjs -> chatStateHtml; admin/src/console/chat-api.mjs -> chatStateOf; admin/src/console/chat-markdown.mjs -> parseChatMarkdown, consolePath; admin/src/console/chat-markdown-dom.mjs -> markdownNodes; admin/src/console/panels/chat.mjs -> answerHtml, messageHtml; admin/src/chat-scrub.mjs -> scrubDeep. |
 | 2026-12-08 (central lists, the console half) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: NEW dated bullet, Projects > Lists (`/projects/lists`, viewer, not live) beside All projects and Timeline: every list, the one `?id=` names drawn whole, a page whose read writes nothing; each list a header row on the Timeline. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: NEW dated bullet and the Statement's exception widened: a person's `list-move` on a list's board applies at once as a project board's move does (drop, Move menu, Not on the list), drawn again from `GET /api/roadmap/list-board`, with its Undo, the slot first past the list's Now limit; a list's declarations and pins still preview in the slot. **`REQ-ROADMAPS` AMENDED**: Status and NEW "Acceptance (central lists, the console half)": the Lists tab, who sees what, the empty state, a GET that writes nothing, and the Timeline's list rows. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (every list action keeps the CSRF guard, the person header, the single-use ticket and the audit; a viewer, an agent's token and a read-only console draw no form, no Move menu and no board script; goals stay an operator's; an agent's copy holds no list name or goals); the fleet chat's list tools are not in this change. |

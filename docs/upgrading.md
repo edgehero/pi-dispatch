@@ -560,6 +560,21 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: the fleet chat answers on a card you confirm, and makes the console's writes (#1292)
+
+The [fleet chat](fleet-chat.md#answering-for-you) may draft an answer to a parked question, or a decision on an
+approval, as a card that only the person confirms, in their own session, and makes the console's trigger, pause window,
+limit, project, pin and central list item writes ([what it changes](fleet-chat.md#what-it-changes)). **The console
+only**: the job image, the worker and the receiver have no change (57 tools, under the image's 96), and an answer goes
+through the same `parked-answer` and `question-answer` actions, into the same job data, as one from Parked.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW `chat:card:<person>:<conv>:<call>` (an answer card the console drafted, the exact answer it binds and whether it was sent, kept 90 days) and `chat:answered:run:<job id>`, `chat:answered:question:<record id>` (who answered through the fleet chat, for the run page and a resident's page, kept 90 days). An earlier console neither writes nor reads them; one rolled back leaves them to expire. Nothing to move. |
+| Agent policy | `parked-answer` and `question-answer` change from `person` to `chat-card`: still refused to every tool and agent token, previewed from the fleet chat only from the card. |
+| Audit log | An answer confirmed on a card is the person's row with `asked: "fleet-chat:<conv>"`, a field the log already has. |
+| Triggers file, job data, run records | Nothing changes, and no version moves. |
+
 ### Unreleased: the fleet chat reads every section of the console (#1292)
 
 The [fleet chat](fleet-chat.md#what-it-reads) reads Parked, Projects, every roadmap and central list, Automation, Spend

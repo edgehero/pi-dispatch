@@ -19,7 +19,7 @@ import { SPEND_DRAW } from "./spend-goldens.mjs";
 import { FLEET_DRAW } from "./fleet-goldens.mjs";
 import { OVERVIEW_PINS, RESIDENTS_DRAW } from "./residents-goldens.mjs";
 import { ARTIFACT_DRAW } from "./artifact-goldens.mjs";
-import { CHAT_CONV, CHAT_DRAW, chatService } from "./chat-goldens.mjs";
+import { CHAT_ANSWER_CONV, CHAT_CONV, CHAT_DRAW, chatService } from "./chat-goldens.mjs";
 import { MARKS_DRAW } from "./marks-goldens.mjs";
 import { ROADMAP_DRAW } from "./roadmap-goldens.mjs";
 import { LISTS_DRAW } from "./list-goldens.mjs";
@@ -1171,6 +1171,21 @@ const DRAW = {
     const empty = String(confirmSlotHtml({ open: true, inner: html`` }));
     const slot = `${empty.slice(0, -"</div>".length)}${answerHtml(answer, 200, "the fleet chat's ask")}</div>`;
     return once(out, '<p class="fc-card__s" data-chat-confirmed hidden></p></div>', `<p class="fc-card__s" data-chat-confirmed hidden></p></div>${slot}`, "the card, which the slot goes after");
+  },
+  // Issue #1292: Review and confirm on the approval's answer card, asked with another answer than the card binds: the
+  // console's preview refuses it (a changed answer), and nothing was previewed. The slot after that card.
+  "chat-answer-refused.operator": async () => {
+    const answer = await actionWorld({ chat: chatService() }).preview("parked-answer", { jobId: "gh-2f6a", decision: "decline" }, { "x-pi-dispatch-asked-by": `chat=${CHAT_ANSWER_CONV.id}&card=call_3` });
+    const page = String(await CHAT_DRAW["chat-answer.operator"]());
+    const out = once(page, String(confirmSlotHtml()), "", "the shell's closed slot");
+    const empty = String(confirmSlotHtml({ open: true, inner: html`` }));
+    const slot = `${empty.slice(0, -"</div>".length)}${answerHtml(answer, 409, "a changed answer")}</div>`;
+    const at = out.indexOf('data-chat-key="a1:call_3"');
+    assert.ok(at > 0, "the approval's card");
+    const end = '<p class="fc-card__s" data-chat-confirmed hidden></p></div>';
+    const close = out.indexOf(end, at);
+    assert.ok(close > at, "the approval card's end");
+    return `${out.slice(0, close + end.length)}${slot}${out.slice(close + end.length)}`;
   },
   ...MARKS_DRAW,
   ...ROADMAP_DRAW,

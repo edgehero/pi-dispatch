@@ -233,7 +233,7 @@ const living = (head = LIVE_HEAD, records = OPEN_RECORDS) => async () => ({ read
 /** The snapshot's read with triage's page head on its row (`readResidents`' `page`). */
 const withPage = (read, page = LIVE_HEAD, over = {}) => Object.freeze({ ...read, residents: read.residents.map((r) => (r.name === "triage" ? { ...r, page, ...over } : r)) });
 
-async function draw(page, { role = "operator", name = "triage", read = RESIDENTS_READ, selfHost = "build3", file = RESIDENTS_FILE, fleet = null, snap = null, over = {}, egressLost = false, livingPage = null, kept = null, pins = null } = {}) {
+async function draw(page, { role = "operator", name = "triage", read = RESIDENTS_READ, selfHost = "build3", file = RESIDENTS_FILE, fleet = null, snap = null, over = {}, egressLost = false, livingPage = null, kept = null, pins = null, fleetChat = null } = {}) {
   const w = world(file, { egressLost, kept });
   const residents = await readResidentsView({ triggersPath: w.triggersPath, redis: {}, now: NOW, read: async () => read });
   const snapshot = snap ?? FLEET_CARD_SNAPSHOT({ residents, hostBudgets: FLEET_CARD_SNAPSHOT().hostBudgets.map((h) => (h.name === "build3" ? { ...h, residentMemMiB: "1536", residentCpuCenti: "75", residentCount: "2" } : h)), ...over });
@@ -247,6 +247,8 @@ async function draw(page, { role = "operator", name = "triage", read = RESIDENTS
     hostCapacity: async () => null,
     // Issue #1192: the pins as the worker's reader answers them, where a drawing names some.
     ...(pins === null ? {} : { pins: { read: async () => pins } }),
+    // Issue #1292: the console's chat service, which says which answers were given through the fleet chat.
+    ...(fleetChat === null ? {} : { fleetChat }),
   };
   const data = await loadPageData(page, parsed.query, deps, { role });
   const result = await renderPage(page, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data, readOnly: false, theme: null, maxStreams: 4 });
@@ -394,6 +396,8 @@ export const RESIDENTS_DRAW = Object.freeze({
   "resident-page.viewer": () => draw("resident", { role: "viewer", file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(), kept: 10 }),
   // One answered and in its /inbox, one answered and waiting for triage: who answered what, and when.
   "resident-page-answered.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, ANSWERED_RECORDS), kept: 10 }),
+  // Issue #1292: the same, the approved one confirmed by ops on the fleet chat's answer card, which its line says.
+  "resident-page-answered-chat.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, ANSWERED_RECORDS), kept: 10, fleetChat: { answeredThrough: async ({ questions = [] } = {}) => ({ run: null, question: null, questions: Object.fromEntries(questions.filter((id) => id === residentQuestionId("triage", REPRO.key)).map((id) => [id, { by: "ops", at: NOW - 2 * MIN, decisions: ["c-2"], generation: 1 }])) }) } }),
   // Paused by a person: its page as of the stop, its answer waiting for it to start.
   "resident-page-stopped.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(PAUSED_READ), livingPage: living(LIVE_HEAD, ANSWERED_RECORDS), kept: 10 }),
   // A newer page refused for its size: the reason, and the last good page.
@@ -423,3 +427,13 @@ export const RESIDENTS_DRAW = Object.freeze({
 
 /** The states' names, in the order `panel-goldens.mjs` draws them. */
 export const RESIDENTS_PANEL_STATES = Object.freeze(Object.keys(RESIDENTS_DRAW));
+
+/**
+ * Issue #1292: triage's page with its two answered questions, where the chat service says `given` (record id to
+ * `chat:answered`'s value) of them: for the test that the words follow that answer alone, never a later one's.
+ */
+export function residentPageAnsweredThrough(given) {
+  return draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, ANSWERED_RECORDS), kept: 10, fleetChat: { answeredThrough: async ({ questions = [] } = {}) => ({ run: null, question: null, questions: Object.fromEntries(questions.filter((id) => Object.hasOwn(given, id)).map((id) => [id, given[id]])) }) } });
+}
+/** The record id of triage's approved question, `needs-repro` (its answer's decision id `c-2`, generation 1). */
+export const RESIDENT_REPRO_ID = residentQuestionId("triage", REPRO.key);

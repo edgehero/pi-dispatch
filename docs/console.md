@@ -683,7 +683,9 @@ before there is a log to write to.
 
 **Writes from the fleet chat are in the same log (#1191).** A change the [fleet chat](fleet-chat.md) makes on its own
 is written with the actor `fleet-chat` (role `agent`), the conversation that asked in `asked` (`fleet-chat:<conv>`) and
-the person whose message asked in `for`. A change it proposed and you confirmed is yours, as any confirm is.
+the person whose message asked in `for`. A change it proposed and you confirmed is yours, as any confirm is, with the
+conversation in `asked`, and the audit page says "through the fleet chat" under your name; an answer you confirmed on
+its card (#1292) is one of these ([fleet chat](fleet-chat.md#answering-for-you)).
 
 **Every write has its outcome on its ticket (2026-11-25, #1072).** The `ok` line a write starts with is written
 before the change, so it says the change was asked for. A change that was refused or failed is followed by a `failed`
@@ -2384,6 +2386,7 @@ an issue on the forge, so it previews and confirms as every action does.
 | Fleet | Pause, Resume | The whole fleet, as `p` and `r` do in the panel, or one queue. A fleet resume is refused while the console's environment and the deployment's `.env` name different Valkeys, as in the panel and the tools. A queue's preview waits for the fleet at most 10 seconds, then says it did not answer and that nothing was changed; a fleet resume's preview then leaves out how many jobs wait to start, and says whether the fleet did not answer in time or could not be read. A preview reads at most 200 of the fleet's queues and names at most 20 in a line, then says how many more; when it could not read them all it says so, its counts are "at least", and its Undo is by hand. A queue whose read Valkey answers with an error (its meta key holding a string, say) is named rather than failing the preview for the whole fleet: that queue's own preview refuses with its name and Valkey's error code ("pi-jobs@hostb could not be read: Valkey answered its read with an error (WRONGTYPE), ..."), another queue's goes on, and the fleet's pause and resume list it as "Not read, so not in these counts", the resume's count then "at least" and its Undo by hand. The pause and resume themselves still reach every queue. When some of the host registry's rows were not read in time, the console says the registry was read in part, adds the hosts it did read (and their queues) to those it last read, so a fleet pause or resume reaches them, and that pause or resume says the list of queues may be short. |
 | Fleet | Retry all, Remove all, Cancel all held | The bulk actions (below). |
 | Parked | Answer | Sends your answer to a run that is waiting on an issue, where the console has checked it can build the answer ([below](#answering-a-parked-run)). Costs money. |
+| The fleet chat | Review and confirm, on an answer card | The fleet chat's draft of an answer to a parked question, or a decision on an approval (`parked-answer`, `question-answer`): the same preview as on Parked, of exactly the answer the card shows, which only you confirm, in your session; recorded as yours, given through the fleet chat ([fleet chat](fleet-chat.md#answering-for-you)). A card sends one answer. |
 | Parked | Answer a question, Withdraw the question | Answers a question a skill asked without a saved conversation, or withdraws any open question ([below](#answering-a-question-a-skill-asked)). An answer costs money: it starts the asking flow's new run. An answer to a question a resident asked costs nothing and starts no run, and that question has no Withdraw. |
 | Run | Re-run | Runs the same thing again ([below](#re-running-a-run)). Costs money. Its banner's Undo cancels the new run before it starts. |
 | After a re-run | Cancel a queued job | Takes the job the re-run queued out of its queue before it starts ([below](#cancelling-a-queued-job)). |
@@ -2437,7 +2440,8 @@ record: a later run on the item does not clear it, and a record the console coul
 an operator answers a fresh-mode question there (an answer box, Preview approval and Preview decline for one that
 takes a decision, or a button per choice for a choice question, each showing its label), through a preview that shows
 the cap of the run the answer starts, and can withdraw any open question; both are recorded in the audit log, and no
-agent tool can do either. A resume-mode choice question's buttons answer its parked run with the key and its label. A
+agent tool can do either. The fleet chat may draft an answer as a card, which you confirm in that same preview
+([fleet chat](fleet-chat.md#answering-for-you)); no tool sends one. A resume-mode choice question's buttons answer its parked run with the key and its label. A
 viewer sees the cue's words and no label. A question asked again since the page was drawn refuses the answer, so reload
 and answer it as it stands. The run page of the run that asked keeps its own outcome and shows a Question card: the
 record's state, how often it was asked, the item, and for an operator the private copy of the question the skill handed
@@ -3717,7 +3721,9 @@ pi-dispatch-console token add --name automation --role agent
 
 An agent reads a redacted viewer copy: typed counts and reason tokens, without job/operator prose, variable names,
 resolver paths or private answer data. It uses the same preview and single-use Confirm tickets as an operator.
-Every action shows one policy and its reason: unattended, person-confirmed, or person-only. A cap decrease is
+Every action shows one policy and its reason: unattended, person-confirmed, or person-only. An answer to a parked
+question or a decision on an approval is person-only too, with one way in beside the person's own forms: the fleet
+chat's card, which the person confirms (#1292); no agent token or tool reaches it. A cap decrease is
 unattended only when the file explicitly sets the old cap. Raising, unsetting or inheriting one requires a person.
 Undo is checked again; it cannot raise a cap an agent just lowered. Revocation ends sessions on their next request.
 

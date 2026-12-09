@@ -528,3 +528,64 @@ test("issue #1254: the chat reads a roadmap by reference (no reason, no goals, n
   for (const name of ["dispatch_roadmap_add", "dispatch_roadmap_make"]) assert.equal(CHAT_TOOLS.find((tool) => tool.name === name)?.kind, "write");
   unwatch();
 });
+
+// Issue #1292: the writes the console already has, as the operator extension names and shapes them, each judged by its
+// action's policy: a proposal the person confirms, or made at once where an agent may make it alone; and every
+// proposal's body is one the console's own preview takes (only its action's fields), so the card previews what it says.
+test("issue #1292: trigger, pause window, limit, project, pin and central list writes, each through its action's policy and the console's preview", { skip }, async () => {
+  const { actionNamed } = await import("../src/console/actions.mjs");
+  const { ACTION_AGENT_POLICIES } = await import("../src/action-policy.mjs");
+  const { chat, executed } = await service();
+  const who = person();
+  const t = await chat.startTurn({ person: who, text: "tidy up the automation" });
+  turns.push(t.turn);
+  const unwatch = chat.watch(t.turn);
+  const R = "github:acme/web#12";
+  const cases = [
+    ["dispatch_trigger_add", { kind: "label", labels: ["pi"], flow: "triage" }, "trigger-add", "proposal", { trigger: { kind: "label", labels: ["pi"], flow: "triage" } }],
+    ["dispatch_trigger_edit", { index: 0, flow: "review" }, "trigger-edit", "proposal", { index: 0, flow: "review" }],
+    ["dispatch_trigger_delete", { index: 0 }, "trigger-delete", "proposal", { index: 0 }],
+    ["dispatch_pause_add", { scope: "*", from: "22:00", to: "06:00" }, "pause-window-add", "done"],
+    ["dispatch_pause_edit", { index: 0, to: "07:00" }, "pause-window-edit", "proposal", { index: 0, to: "07:00" }],
+    ["dispatch_pause_delete", { index: 0 }, "pause-window-delete", "proposal", { index: 0 }],
+    ["dispatch_limit_add", { scope: "project:web", dayUsd: "2.50" }, "limit-add", "proposal", { limit: { scope: "project:web", dayUsd: "2.50" } }],
+    ["dispatch_limit_edit", { index: 0, day: 3 }, "limit-edit", "proposal", { index: 0, limit: { day: 3 } }],
+    ["dispatch_limit_delete", { index: 0 }, "limit-delete", "proposal", { index: 0 }],
+    ["dispatch_project_add", { id: "api", members: ["github:acme/api"] }, "project-add", "proposal", { id: "api", members: ["github:acme/api"] }],
+    ["dispatch_project_edit", { id: "web", name: "The web app" }, "project-edit", "proposal", { id: "web", name: "The web app" }],
+    ["dispatch_project_delete", { id: "web" }, "project-delete", "proposal", { id: "web" }],
+    ["dispatch_artifact_pin", { id: "gh-1", name: "report.html" }, "artifact-pin", "done"],
+    ["dispatch_artifact_unpin", { pin: "run|mini1|gh-1|report.html" }, "artifact-unpin", "done"],
+    ["dispatch_list_move", { list: "q1", ref: R, lane: "now", position: 1 }, "list-move", "done"],
+    ["dispatch_list_pin", { list: "q1", ref: R }, "list-pin", "done"],
+    ["dispatch_list_unpin", { list: "q1", ref: R }, "list-unpin", "done"],
+  ];
+  for (const [name, input, action, kind, body] of cases) {
+    assert.ok(CHAT_TOOLS.some((tool) => tool.name === name && tool.kind === "write"), name);
+    assert.equal(TOOL_ACTIONS[name], action, name);
+    assert.equal(ACTION_AGENT_POLICIES[action].mode, kind === "done" ? "unattended" : "confirm", `${name}: its action's own policy`);
+    const before = executed.length;
+    const got = await chat.tool({ turn: t.turn, call: `c-${name}`, tool: name, input });
+    assert.equal(got.ok, true, `${name}: ${JSON.stringify(got)}`);
+    assert.deepEqual([got.value.kind, got.value.action], [kind, action], name);
+    if (kind === "proposal") {
+      assert.deepEqual(got.value.body, body, name);
+      assert.equal(executed.length, before, `${name}: a proposal writes nothing`);
+      for (const key of Object.keys(got.value.body)) assert.ok(actionNamed(action).fields.includes(key), `${name}: the console's ${action} preview takes ${key}`);
+    } else {
+      assert.equal(executed.length, before + 1, `${name}: made at once, through the console's action`);
+      assert.deepEqual(executed.at(-1).slice(0, 2), [name, input]);
+      assert.deepEqual([executed.at(-1)[3].granted, executed.at(-1)[3].actor.role, executed.at(-1)[3].forPerson], [true, "agent", who]);
+    }
+  }
+  // The tool's own refusals come first: a field no tool sends, a merge permission, a list's Undo, a list's declaration.
+  assert.match((await chat.tool({ turn: t.turn, call: "x1", tool: "dispatch_trigger_add", input: { kind: "label", labels: ["pi"], flow: "triage", folder: "/srv/x" } })).error, /does not take folder for a label trigger/);
+  assert.match((await chat.tool({ turn: t.turn, call: "x2", tool: "dispatch_trigger_add", input: { kind: "nope", flow: "triage" } })).error, /unknown trigger kind/);
+  assert.match((await chat.tool({ turn: t.turn, call: "x3", tool: "dispatch_list_move", input: { list: "q1", ref: R, lane: "now", places: [] } })).error, /places is not one of this tool's inputs/);
+  for (const name of ["dispatch_list_add", "dispatch_list_edit", "dispatch_list_delete"]) assert.match((await chat.tool({ turn: t.turn, call: `x-${name}`, tool: name, input: {} })).error, /not one of the fleet chat's tools/, name);
+  assert.match(FLEET_CHAT_INSTRUCTIONS, /Adding, changing or deleting a central list is the person's: describe it and link Projects > Lists \(\/projects\/lists\)/);
+  // The image takes at most 96 tools.
+  assert.ok(CHAT_TOOLS.length <= 96, String(CHAT_TOOLS.length));
+  assert.equal(CHAT_TOOLS.length, 57);
+  unwatch();
+});

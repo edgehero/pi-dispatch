@@ -165,7 +165,8 @@ and choices, where its entry says `"pages": {"questions": true}`. Its question i
 same places with the same fixed words: on the Parked page as a card that names the resident (linked to its page), in
 Needs you, and in the Residents tab's Needs a look. What differs:
 
-- **Answered in the console only**, with the same action, `question-answer`, by an operator, never a tool. It starts no
+- **Answered in the console only**, with the same action, `question-answer`, by an operator, never a tool (the
+  [fleet chat](fleet-chat.md#answering-for-you) may draft an answer as a card, which the operator confirms). It starts no
   run and spends nothing: the preview says so, its confirm is not a paid one, and its button reads Send the answer. An
   operator reads the question's words on its Parked card, where a skill's question sends them to its run page.
 - **No item, no comment, no run.** Nothing is posted anywhere and no flow continues: the answer reaches the resident as

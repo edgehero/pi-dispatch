@@ -8,7 +8,7 @@ import * as plans from "./write-plans.mjs";
 import { agentReadProjection } from "./agent-read.mjs";
 import { actionNamed, agentShortWord } from "./console/actions.mjs";
 import { switchAnsweredSentence, switchShortCauseSentence } from "./words.mjs";
-import { authorizeTransition } from "./action-policy.mjs";
+import { ACTION_AGENT_POLICIES, authorizeTransition, PERSON_MODES } from "./action-policy.mjs";
 import { agentActor, panelAudit, auditedWrite, AUDIT_REFUSAL } from "./audited-write.mjs";
 import { readJobsData } from "./console/job-data.mjs";
 import { operatorLifecycleFeed } from "./console/lifecycle-api.mjs";
@@ -39,6 +39,12 @@ export const TOOL_ACTIONS = Object.freeze({
   // Issue #1294: an item added by its reference or address at once; a new one made on the forge as a proposal.
   dispatch_roadmap_add: "roadmap-add", dispatch_roadmap_make: "roadmap-make",
   dispatch_roadmap_move: "roadmap-move", dispatch_roadmap_pin: "roadmap-pin", dispatch_roadmap_unpin: "roadmap-unpin", dispatch_roadmap_apply: "roadmap-apply", dispatch_roadmap_dismiss: "roadmap-dismiss", dispatch_roadmap_view: "roadmap-view", dispatch_roadmap_drive_on: "roadmap-drive-on", dispatch_roadmap_drive_off: "roadmap-drive-off", dispatch_roadmap_drive_stop: "roadmap-drive-stop",
+  // Issue #1292: a central list's items moved, pinned or unpinned, as a project's roadmap's are (the fleet chat's tools).
+  dispatch_list_move: "list-move", dispatch_list_pin: "list-pin", dispatch_list_unpin: "list-unpin",
+  // Issue #1292 (the owner's decision, 2026-12-07): the fleet chat's answer card, `parked-answer` or, for a question
+  // record, `question-answer`. Policy `chat-card`: no tool applies it (`executeToolAction` refuses it first); the fleet
+  // chat only drafts the card, which the person confirms in their own session (`chat-service.mjs`).
+  dispatch_answer: "parked-answer",
 });
 
 /**
@@ -107,12 +113,20 @@ export async function toolActionRequest(name, params = {}, { fleet } = {}) {
   // Issue #1294: putting moved items back (`places`) is the board's Undo, made from a move the console itself confirmed; a
   // model names its items, a lane and where in it, and an item off the lanes is no lane a tool moves to.
   if (name === "dispatch_roadmap_move" && (params.places !== undefined || params.lane === null)) throw publicToolRefusal("dispatch_roadmap_move takes ref or refs, a lane of now, next, later or notPlanned, and position, above or below; putting items back is the Roadmap tab's Undo. Nothing was moved");
+  // Issue #1292: a central list's move, on the same terms: putting items back is the Lists tab's Undo, a person's.
+  if (name === "dispatch_list_move" && (params.places !== undefined || params.lane === null)) throw publicToolRefusal("dispatch_list_move takes ref or refs, a lane of now, next, later or notPlanned, and position, above or below; putting items back is the Lists tab's Undo. Nothing was moved");
   let body = { ...params };
   if (name === "dispatch_set" && (params.value === undefined || typeof params.value === "string" && params.value.trim() === "")) action = "setting-unset";
   if (action === "setting-unset") delete body.value;
   if (name === "dispatch_trigger_add") body = { trigger: { ...params } };
   if (["dispatch_limit_add", "dispatch_limit_edit"].includes(name)) { const { index, ...limit } = params; body = { ...(index !== undefined ? { index } : {}), limit }; }
   if (name === "dispatch_envelope_set") body = { envelope: { ...params } };
+  // Issue #1292: the answer card's own words (`why`) are the card's, never the action's; a question record's id makes it
+  // `question-answer`.
+  if (name === "dispatch_answer") {
+    delete body.why;
+    if (params.questionId !== undefined) action = "question-answer";
+  }
   if (name === "dispatch_pause" || name === "dispatch_resume") action = params.queue ? (name === "dispatch_pause" ? "queue-pause" : "queue-resume") : action;
   if (name === "dispatch_retry_failed" || name === "dispatch_remove_failed") action = params.all === true ? (name === "dispatch_retry_failed" ? "retry-all-failed" : "remove-all-failed") : action;
   if (name === "dispatch_cancel") {
@@ -216,6 +230,15 @@ export async function executeToolAction(name, params, rawCtx, { paths, env, gran
   const actor = injectedActor ?? agentActor();
   const session = { name: actor.name, role: interactive ? "operator" : "agent" };
   const audit = injectedAudit ?? panelAudit(paths.logsDir);
+  // Issue #1292: an action of a person's (`person`, `chat-card`) is refused before anything is read or planned, on every
+  // tool surface, an interactive operator's included: the fleet chat's answer card is confirmed in the console alone.
+  const declared = TOOL_ACTIONS[name] ? ACTION_AGENT_POLICIES[TOOL_ACTIONS[name]] : null;
+  if (declared && PERSON_MODES.includes(declared.mode)) {
+    const refusal = `${TOOL_ACTIONS[name]} is ${declared.mode}: ${declared.reason}`;
+    try { audit.append({ actor, action: "write", kind: TOOL_ACTIONS[name], target: "tool", outcome: "refused", reason: refusal, ...rowWho }); }
+    catch { throw publicToolRefusal(AUDIT_REFUSAL); }
+    throw publicToolRefusal(refusal);
+  }
   if (!interactive && !granted) {
     const refusal = "Headless writes require PI_DISPATCH_AGENT_WRITES=1 in the pi process's own environment.";
     try { audit.append({ actor, action: "write", kind: TOOL_ACTIONS[name] ?? "tool-refused", target: "tool", outcome: "refused", reason: refusal }); }

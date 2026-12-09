@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ACTIONS } from "../src/console/actions.mjs";
-import { ACTION_AGENT_POLICIES, actionAgentPolicy, authorizeTransition, evaluateAgentAction } from "../src/action-policy.mjs";
+import { ACTION_AGENT_POLICIES, AGENT_MODES, PERSON_MODES, actionAgentPolicy, authorizeTransition, evaluateAgentAction } from "../src/action-policy.mjs";
+import { executeToolAction, TOOL_ACTIONS, toolActionRequest } from "../src/tool-actions.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { paidStartEnvironment } from "../src/agent-starts.mjs";
 
@@ -64,7 +65,7 @@ test("agent API and headless tools share refusal semantics; persona cannot grant
   assert.equal(authorizeTransition({ actor: agent, action: "fleet-pause", surface: "tool", granted: true }).ok, true);
   assert.equal(authorizeTransition({ actor: { role: "viewer" }, action: "fleet-pause" }).ok, false);
   assert.equal(authorizeTransition({ actor: { role: "operator" }, action: "fleet-resume", surface: "tool", interactive: true }).ok, true);
-  assert.equal(authorizeTransition({ actor: { role: "operator" }, action: "parked-answer", surface: "tool", interactive: true }).ok, false);
+  assert.equal(authorizeTransition({ actor: { role: "operator" }, action: "parked-answer", surface: "tool", interactive: true }).ok, false, "an answer is never a tool's, an interactive operator's included");
   assert.equal(authorizeTransition({ actor: agent, action: "setting-set", transition: { before: { dailyCap: 3 }, after: { dailyCap: 4 } } }).ok, false, "Undo of lowering is a raise");
 });
 
@@ -104,4 +105,47 @@ test("central lists: a list's declaration is a person's; its items' moves, pins 
     assert.equal(authorizeTransition({ actor: agent, action: name, surface: "tool", granted: true }).ok, false, `${name}: a tool is refused`);
   }
   for (const name of ["list-move", "list-pin", "list-unpin"]) assert.equal(authorizeTransition({ actor: agent, action: name, surface: "api" }).ok, true, `${name}: an agent token applies it`);
+});
+
+// Issue #1292 (the owner's decision, 2026-12-07): "parked-answer and question-answer move from person to a confirmed
+// proposal" that the fleet chat drafts as a card. A mode of their own, `chat-card`, not plain `confirm`, which would open
+// them to every interactive tool surface: the person at the console, and the person confirming the card in their own
+// session (the console's API surface, an operator's session), apply it; every other surface refuses it as person-only.
+test("parked-answer and question-answer are chat-card: a person's, at the console or on the fleet chat's card; every other surface refuses them (#1292)", async () => {
+  assert.deepEqual(AGENT_MODES, ["unattended", "confirm", "chat-card", "person"]);
+  assert.deepEqual(PERSON_MODES, ["person", "chat-card"]);
+  for (const name of ["parked-answer", "question-answer"]) {
+    const rule = actionAgentPolicy(name);
+    assert.deepEqual([rule.mode, rule.tools], ["chat-card", ["dispatch_answer"]], name);
+    assert.match(rule.reason, /fleet chat's card/, name);
+    // The person, at the console or confirming the card: an operator's own session on the API surface.
+    assert.equal(authorizeTransition({ actor: { role: "operator" }, action: name, surface: "api" }).ok, true, `${name}: an operator's session`);
+    // Every other surface: the operator's pi extension, interactive or headless and granted; an agent token on the API or
+    // as a tool, whatever its grant or persona; a viewer; the fleet chat's own session.
+    for (const [who, surface, extra] of [[{ role: "operator" }, "tool", { interactive: true }], [{ role: "operator" }, "tool", { granted: true }], [agent, "api", {}], [agent, "tool", { granted: true }], [agent, "tool", { granted: true, interactive: true }], [{ role: "viewer" }, "api", {}], [{ role: "fleet-chat", name: "fleet-chat" }, "api", {}], [{ role: "fleet-chat", name: "fleet-chat" }, "tool", { granted: true }]]) {
+      const got = authorizeTransition({ actor: who, action: name, surface, ...extra, transition: { persona: { approved: true }, safe: true } });
+      assert.equal(got.ok, false, `${name}: ${who.role} on ${surface} ${JSON.stringify(extra)}`);
+    }
+  }
+  // Only these two are chat-card: no other action moved, and a person-only action stays one on every surface.
+  assert.deepEqual(Object.entries(ACTION_AGENT_POLICIES).filter(([, r]) => r.mode === "chat-card").map(([n]) => n).sort(), ["parked-answer", "question-answer"]);
+  assert.equal(authorizeTransition({ actor: { role: "operator" }, action: "question-withdraw", surface: "tool", interactive: true }).ok, false);
+  // The fleet chat's card tool names the action; a question record's id makes it question-answer, and its reason is
+  // the card's alone, never the action's.
+  assert.equal(TOOL_ACTIONS.dispatch_answer, "parked-answer");
+  assert.deepEqual(await toolActionRequest("dispatch_answer", { jobId: "gh-1", text: "use main", why: "the issue says main" }), { action: "parked-answer", body: { jobId: "gh-1", text: "use main" } });
+  assert.deepEqual(await toolActionRequest("dispatch_answer", { questionId: "a".repeat(64), choice: "b", why: "x" }), { action: "question-answer", body: { questionId: "a".repeat(64), choice: "b" } });
+});
+
+test("the operator's pi extension path refuses an answer before anything is read or planned, interactive or granted (#1292)", async () => {
+  for (const [ctx, granted] of [[{ hasUI: true, ui: { confirm: async () => true } }, false], [{ hasUI: false }, true]]) {
+    const rows = [];
+    let looked = 0;
+    const opts = { paths: { logsDir: "/nonexistent", triggersPath: "/nonexistent/t.json", valkeyUrl: "redis://127.0.0.1:1/0" }, env: {}, grantsEnv: {}, granted, audit: { append: (row) => rows.push(row) }, fleet: { snapshot: async () => ({}) }, actionLookup: () => { looked += 1; return null; }, residents: { dispose() {} }, pins: { dispose() {} } };
+    for (const params of [{ jobId: "gh-1", text: "approve it", why: "x" }, { questionId: "a".repeat(64), decision: "approve", why: "x" }]) {
+      await assert.rejects(executeToolAction("dispatch_answer", params, ctx, opts), /parked-answer is chat-card/);
+    }
+    assert.equal(looked, 0, "refused before the action is looked up, previewed or judged");
+    assert.deepEqual(rows.map((r) => [r.action, r.kind, r.outcome]), [["write", "parked-answer", "refused"], ["write", "parked-answer", "refused"]]);
+  }
 });

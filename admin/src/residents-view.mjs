@@ -580,7 +580,7 @@ export function residentPageQuestionsView(page, records, { role, name } = {}) {
     const viewer = { ...base, cue: q.cue, cueWords: questionCueWords(q.cue), options: q.options, stateText, askedAt: current?.askedAt ?? null, answeredAt: answer?.at ?? null, deliveredAt: Number.isSafeInteger(answer?.delivered?.at) ? answer.delivered.at : null };
     if (role !== "operator") return viewer;
     const words = current ? residentQuestionWordsOf(record) : null;
-    return { ...viewer, key: q.key, question: q.question, item: q.item ?? null, choices: Array.isArray(q.choices) ? q.choices.map((c) => ({ ...c })) : null, answer: words?.answer ? { by: words.answer.by, at: words.answer.at, decision: words.answer.decision, choice: words.answer.choice, text: words.answer.text } : null };
+    return { ...viewer, key: q.key, question: q.question, item: q.item ?? null, choices: Array.isArray(q.choices) ? q.choices.map((c) => ({ ...c })) : null, answer: words?.answer ? { by: words.answer.by, at: words.answer.at, decision: words.answer.decision, choice: words.answer.choice, text: words.answer.text, decisionId: typeof answer?.decisionId === "string" ? answer.decisionId : null } : null };
   });
 }
 

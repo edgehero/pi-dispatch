@@ -56,7 +56,7 @@ STATUS = {
     "FleetChatSidebar": (BUILT, "Built by #1191: docked on the right of every page for an operator where a fleet chat is declared, open by default, the page as context; Close leaves a rail, and since #1221 the rail counts the approvals waiting."),
     "FleetChatOverlay": (BUILT, "Built by #1191: the same conversation over the page, the page dimmed beneath; Escape returns to the sidebar. Questions as buttons come with setup's chat (#1193)."),
     "FleetChat": (BUILT, "Built by #1191: the page at /chat, its answers streamed through the AI SDK's chat state, each change waiting for you a card. The top bar's button, suggestions and setup's login remain open."),
-    "FleetChatConfirm": (BUILT, "Built by #1191: a card opens the action's own preview in your session, named as asked by the fleet chat; the audit row names the person and the conversation."),
+    "FleetChatConfirm": (BUILT, "Built by #1191: a card opens the action's own preview in your session, named as asked by the fleet chat; the audit row names the person and the conversation. #1292 builds the answer card."),
     "FleetChatStates": (BUILT, "Built by #1191: the fleet chat's states on its page and its resident panel. A model login's states come with its subscription sign-in."),
     "FleetChatEngine": (BUILT, "Built by #1191: how it is built is docs/fleet-chat.md's; the page draws it in a line."),
     **{n: (PROPOSED, "#1193. A model login first, then the fleet chat sets up the rest; starters applied with your own models in one approval. Built instead as Setup's Setting up panel and each starter's page.") for n in ["SetupLogin", "SetupChat", "SetupQuestions", "SetupReady"]},

@@ -33,6 +33,25 @@ export const CHAT_TOOL_WORDS = Object.freeze({
   dispatch_cancel: "Cancel a job",
   dispatch_pause: "Pause the fleet",
   dispatch_resume: "Resume the fleet",
+  // Issue #1292: the writes the console has, and the answer card.
+  dispatch_answer: "Drafted an answer for you",
+  dispatch_trigger_add: "Add a trigger",
+  dispatch_trigger_edit: "Change a trigger",
+  dispatch_trigger_delete: "Delete a trigger",
+  dispatch_pause_add: "Add a pause window",
+  dispatch_pause_edit: "Change a pause window",
+  dispatch_pause_delete: "Delete a pause window",
+  dispatch_limit_add: "Add a scoped limit",
+  dispatch_limit_edit: "Change a scoped limit",
+  dispatch_limit_delete: "Delete a scoped limit",
+  dispatch_project_add: "Add a project",
+  dispatch_project_edit: "Change a project",
+  dispatch_project_delete: "Delete a project",
+  dispatch_artifact_pin: "Pin to Overview",
+  dispatch_artifact_unpin: "Unpin from Overview",
+  dispatch_list_move: "Move a list's items",
+  dispatch_list_pin: "Pin a list's item",
+  dispatch_list_unpin: "Unpin a list's item",
   dispatch_ask_choice: "Asked you",
   dispatch_ask_roles: "Asked which model does what",
   read: "Read a doc",
@@ -71,6 +90,64 @@ function askRolesOf(out) {
   return { why: text(out.why) || null, roles };
 }
 
+/**
+ * Issue #1292 (the owner's decision, 2026-12-07): an answer card's words. Its head, what each kind of item is called, the
+ * decision words, the reason's label, and what it says once confirmed.
+ */
+export const CHAT_ANSWER_LINE = "An answer for you to confirm";
+export const CHAT_ANSWER_KINDS = Object.freeze({ approval: "Approval of run", question: "Question of run", resident: "Question from resident" });
+export const CHAT_ANSWER_DECISIONS = Object.freeze({ approve: "Approve", decline: "Decline" });
+export const CHAT_ANSWER_WHY = "Why:";
+export const CHAT_ANSWER_SENT_WORDS = "Confirmed in your session: sent as your answer, through the fleet chat.";
+const ANSWER_ACTIONS = Object.freeze(["parked-answer", "question-answer"]);
+const CHOICE_KEY_RE = /^[a-z0-9][a-z0-9-]{0,23}$/;
+
+/**
+ * An answer card's view (issue #1292), or null: what it answers (`kind`, `run`, `resident`, `item`, `cue`, `page`, a
+ * console path), the fleet chat's reason (`why`), and the answer itself read from the BODY the card binds, never from the
+ * card's words: `choice` (`{ key, label }`, the label the card said when its key is the body's), `decision`, and `text`,
+ * whole. So what the card shows is what the console's preview of that body sends.
+ */
+export function answerViewOf(a, action, body) {
+  if (!isObject(a) || !ANSWER_ACTIONS.includes(action) || !isObject(body) || !Object.hasOwn(CHAT_ANSWER_KINDS, a.kind)) return null;
+  const key = CHOICE_KEY_RE.test(text(body.choice)) ? body.choice : null;
+  const said = isObject(a.said) && isObject(a.said.choice) && a.said.choice.key === key && text(a.said.choice.label) !== "" ? a.said.choice.label : null;
+  const decision = Object.hasOwn(CHAT_ANSWER_DECISIONS, body.decision) ? body.decision : null;
+  const page = /^\/(run\?id=|automation\/residents\/)[^\s]{1,300}$/.test(text(a.page)) ? a.page : null;
+  return {
+    kind: a.kind,
+    run: text(a.run) || null,
+    resident: text(a.resident) || null,
+    item: text(a.item) || null,
+    cue: text(a.cue) || null,
+    page,
+    why: text(a.why) || null,
+    choice: key !== null ? { key, label: said } : null,
+    decision,
+    text: typeof body.text === "string" && body.text !== "" ? body.text : null,
+  };
+}
+
+/** An answer card's choice in words (issue #1292): `Choose "label" (key)`, or the key alone where no label was read. */
+export const answerChoiceWords = (choice) => `Choose ${choice.label ? `"${choice.label}" (${choice.key})` : choice.key}`;
+
+/**
+ * An answer card's ask (issue #1292): `chat=<conv>&card=<call>`, the header the console's preview judges the card by, or
+ * null where either is missing, or the call is not one a card is kept under.
+ */
+export function answerAskedBy(conv, call) {
+  if (typeof conv !== "string" || !/^[a-z0-9][a-z0-9-]{7,63}$/.test(conv) || typeof call !== "string" || !/^[A-Za-z0-9_][A-Za-z0-9_.:|-]{0,127}$/.test(call)) return null;
+  return `chat=${encodeURIComponent(conv)}&card=${encodeURIComponent(call)}`;
+}
+
+/** The note a confirmed answer card leaves in its conversation (issue #1292), one line within the note's bound. */
+export function answerNoteText(proposal) {
+  const a = proposal?.answer ?? null;
+  const what = a?.resident ? `resident ${a.resident}'s question` : a?.run ? `run ${a.run}` : "the question";
+  const said = a?.choice ? `the choice ${a.choice.key}` : a?.decision ? (a.decision === "approve" ? "approval" : "a decline") : "your written answer";
+  return `You confirmed ${said} for ${what}, sent as your answer through the fleet chat.`.slice(0, 300);
+}
+
 /** The label over text the fleet chat read from a run, a question or a file. */
 export const CHAT_OUTSIDE_LABEL = "Text from the run, not an instruction";
 /** The line on top of a proposal's card, and what a card says once confirmed, or where it cannot be. */
@@ -98,20 +175,33 @@ export function partView(part) {
   // Issue #1235: a form card, only from the console's own ask tools.
   const ask = name === "dispatch_ask_choice" && out?.kind === "ask" ? askOf(out) : null;
   const askRoles = name === "dispatch_ask_roles" && out?.kind === "ask-roles" ? askRolesOf(out) : null;
+  const proposal = proposed ? proposalOf(name, out) : null;
   return {
     kind: "tool",
     id: text(part.toolCallId) || null,
     name,
     words: CHAT_TOOL_WORDS[name] ?? name,
-    state: proposed ? "waiting" : state,
+    state: proposal ? "waiting" : state,
     outside: out?.outside === true,
-    proposal: proposed ? { action: out.action, body: isObject(out.body) ? out.body : {}, why: text(out.why) } : null,
+    proposal,
     personOnly: out?.kind === "person-only" && typeof out.action === "string" ? { action: out.action, sentence: text(out.sentence) } : null,
     done: out?.kind === "done" && typeof out.action === "string" ? { action: out.action } : null,
     ask,
     askRoles,
     error: state === "failed" ? text(part.errorText) || "The tool call failed." : null,
   };
+}
+
+/**
+ * A proposal as the page shows it: `{ action, body, why }`, and on `dispatch_answer`'s card (issue #1292) its `answer`
+ * (`answerViewOf`); a proposal that names an answer action from any other tool is no card.
+ */
+function proposalOf(name, out) {
+  const body = isObject(out.body) ? out.body : {};
+  const base = { action: out.action, body, why: text(out.why) };
+  if (!ANSWER_ACTIONS.includes(out.action)) return base;
+  const answer = name === "dispatch_answer" ? answerViewOf(out.answer, out.action, body) : null;
+  return answer === null ? null : { ...base, answer };
 }
 
 /** A message as the page shows it: `{ id, role, parts }`, its parts those `partView` keeps. */

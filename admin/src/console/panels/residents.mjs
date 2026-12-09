@@ -893,6 +893,9 @@ function answerWords(q) {
   return a.text ?? "";
 }
 
+/** Issue #1292: after who answered a resident's question, where they confirmed it on the fleet chat's card. */
+export const RESIDENT_ANSWERED_THROUGH_CHAT = "through the fleet chat";
+
 /**
  * One question of the page (issue #1166): its cue's fixed words, what it is about, the question (an operator's), its
  * state, who answered what and when (an operator's), and the answer forms while it is open on a console that takes
@@ -910,8 +913,14 @@ function pageQuestion(q, view, i, wholeWords = false) {
   const text = operator && typeof q.question === "string" ? html`<p class="lp-q__t">${shown.text}${whole}</p>` : null;
   const said = `${q.stateText.charAt(0).toUpperCase()}${q.stateText.slice(1)}`;
   // Who answered what and when, an operator's; anyone else reads when, beside the state's own words.
+  // Issue #1292: an answer a person confirmed on the fleet chat's card says so (`chat:answered:question:<id>`, by them).
+  const given = view.data?.residentLiving?.answeredThrough;
+  // Only for that answer: by its decision id and the generation it answered, so a question asked again and answered on
+  // Parked, by anyone, draws no such words (issue #1292, the review).
+  const mine = given !== null && typeof given === "object" && Object.hasOwn(given, q.id ?? "") ? given[q.id] : null;
+  const through = operator && q.answer && mine?.by === q.answer.by && Number.isSafeInteger(mine?.generation) && mine.generation === q.generation && typeof q.answer.decisionId === "string" && Array.isArray(mine.decisions) && mine.decisions.includes(q.answer.decisionId) ? html` ${RESIDENT_ANSWERED_THROUGH_CHAT}` : null;
   const state = operator && q.answer
-    ? html`<p class="lp-q__s">${said}: <b>${answerWords(q)}</b>, by ${q.answer.by ?? "a person"}${Number.isFinite(q.answer.at) ? html` at ${timeHtml(q.answer.at)}` : null}.</p>`
+    ? html`<p class="lp-q__s">${said}: <b>${answerWords(q)}</b>, by ${q.answer.by ?? "a person"}${through}${Number.isFinite(q.answer.at) ? html` at ${timeHtml(q.answer.at)}` : null}.</p>`
     : html`<p class="lp-q__s">${said}${!operator && Number.isFinite(q.answeredAt) ? html`, answered at ${timeHtml(q.answeredAt)}` : null}.</p>`;
   const forms = canAct(view) && q.state === "open" && Number.isSafeInteger(q.generation) ? ui.questionAnswerForms({ questionId: q.id, generation: q.generation, options: q.options, ...(q.options === "choice" ? { choices: list(q.choices).map((c) => ({ key: c.key, label: c.label })) } : {}), id: `lp-question-${i + 1}`, hint: "Nothing is sent until you confirm. The answer starts no run and spends nothing." }) : null;
   const cls = `lp-q${q.state === "open" ? "" : " lp-q--done"}`;

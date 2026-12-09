@@ -14,7 +14,7 @@
 // First: zod is told it may not compile, before the AI SDK builds a schema as it loads (`chat-zod.mjs`).
 import "./chat-zod.mjs";
 import { AbstractChat, DefaultChatTransport } from "ai";
-import { CHAT_ASKED_LINE, CHAT_ASK_CLOSED_WORDS, CHAT_ASK_ROLES_QUESTION, CHAT_CONFIRMED_WORDS, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD, askStates, cardKey, chatStateLine, confirmedKeys, messageView, proposalLine, waitingWords } from "./chat-parts.mjs";
+import { CHAT_ANSWER_DECISIONS, CHAT_ANSWER_KINDS, CHAT_ANSWER_LINE, CHAT_ANSWER_SENT_WORDS, CHAT_ANSWER_WHY, CHAT_ASKED_LINE, CHAT_ASK_CLOSED_WORDS, CHAT_ASK_ROLES_QUESTION, CHAT_CONFIRMED_WORDS, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD, answerAskedBy, answerChoiceWords, answerNoteText, askStates, cardKey, chatStateLine, confirmedKeys, messageView, proposalLine, waitingWords } from "./chat-parts.mjs";
 import { answerNodes } from "./chat-markdown-dom.mjs";
 
 /** The SDK's chat state, kept as plain arrays, which tells the page to draw again on every change. */
@@ -115,7 +115,8 @@ export function messageNode(message, { conv, confirmed = new Set(), canConfirm =
       if (part.error) node.append(el("p", "fc-note", part.error));
       if (part.personOnly) node.append(el("p", "fc-note", part.personOnly.sentence));
       if (part.done) node.append(el("p", "fc-note", `Done: ${part.done.action}`));
-      if (part.proposal) node.append(cardNode(part.proposal, { conv, key: cardKey(view.id, part), confirmed, canConfirm, onConfirmed, post }));
+      if (part.proposal?.answer) node.append(answerCardNode(part.proposal, { conv, call: part.id, key: cardKey(view.id, part), confirmed, canConfirm, onConfirmed, post }));
+      else if (part.proposal) node.append(cardNode(part.proposal, { conv, key: cardKey(view.id, part), confirmed, canConfirm, onConfirmed, post }));
       else if (part.ask || part.askRoles) node.append(askCardNode(part, asks.get(part.id) ?? { state: "closed" }, { canConfirm, onAnswer }));
     }
   }
@@ -222,6 +223,73 @@ function cardNode(proposal, { conv, key, confirmed, canConfirm, onConfirmed, pos
     said.hidden = false;
     said.textContent = CHAT_CONFIRMED_WORDS;
     if (conv) void Promise.resolve(post("/api/chat/note", { conv, key, text: `You confirmed ${proposal.action} ${proposalLine(proposal.body)}.` })).then((got) => setDockWaiting(got?.body?.waiting));
+    onConfirmed(key);
+  });
+  return card;
+}
+
+/**
+ * Issue #1292 (the owner's decision, 2026-12-07): an answer card, as `panels/chat.mjs` `answerCardHtml` draws it: what
+ * it answers, the answer itself whole (from the body the card binds: a choice with its label, a decision, the text with
+ * its line breaks), the fleet chat's reason, and Review, which opens the console's own preview of that body with the
+ * card's ask (`chat=<conv>&card=<call>`), so the console judges it against the card it drafted. Every string as text.
+ */
+function answerCardNode(proposal, { conv, call, key, confirmed, canConfirm, onConfirmed, post }) {
+  const a = proposal.answer;
+  const card = el("div", "fc-card");
+  card.setAttribute("data-chat-ask", "");
+  card.setAttribute("data-chat-answer", "");
+  card.setAttribute("data-chat-key", key);
+  const asked = answerAskedBy(conv, call);
+  if (asked) card.setAttribute("data-asked-by", asked);
+  const head = el("p", "fc-card__h");
+  const what = el("span");
+  what.append(document.createTextNode(`${CHAT_ANSWER_KINDS[a.kind]} `));
+  const name = a.resident ?? a.run ?? "";
+  if (a.page) {
+    const link = el("a", "link code", name);
+    link.setAttribute("href", a.page);
+    what.append(link);
+  } else what.append(el("span", "code", name));
+  if (a.item) what.append(document.createTextNode(` on ${a.item}`));
+  if (a.cue) what.append(document.createTextNode(`: ${a.cue}`));
+  head.append(what);
+  card.append(el("p", "fc-appr__h", CHAT_ANSWER_LINE), head);
+  const said = el("div", "fc-msg");
+  said.setAttribute("data-chat-answer-said", "");
+  if (a.choice) said.append(el("p", "fc-card__h", answerChoiceWords(a.choice)));
+  if (a.decision) said.append(el("p", "fc-card__h", CHAT_ANSWER_DECISIONS[a.decision]));
+  if (a.text) said.append(el("blockquote", "fc-answer fc-said", a.text));
+  card.append(said);
+  if (a.why) {
+    const why = el("p", "fc-card__s");
+    why.append(el("b", null, CHAT_ANSWER_WHY), document.createTextNode(` ${a.why}`));
+    card.append(why);
+  }
+  const done = el("p", "fc-card__s");
+  done.setAttribute("data-chat-confirmed", "");
+  if (confirmed.has(key) || !canConfirm || !asked) {
+    done.textContent = confirmed.has(key) ? CHAT_ANSWER_SENT_WORDS : CHAT_READ_ONLY_CARD;
+    card.append(done);
+    return card;
+  }
+  const actions = el("div", "fc-card__a");
+  const review = el("button", "btn btn--confirm btn--sm", "Review and confirm");
+  review.type = "button";
+  review.setAttribute("data-chat-review", "");
+  actions.append(review);
+  done.hidden = true;
+  card.append(actions, done);
+  review.addEventListener("click", () => {
+    if (typeof window.piDispatchAsk === "function") window.piDispatchAsk(card, proposal.action, proposal.body);
+  });
+  card.addEventListener("pi-dispatch-confirmed", () => {
+    if (confirmed.has(key)) return;
+    confirmed.add(key);
+    actions.hidden = true;
+    done.hidden = false;
+    done.textContent = CHAT_ANSWER_SENT_WORDS;
+    if (conv) void Promise.resolve(post("/api/chat/note", { conv, key, text: answerNoteText(proposal) })).then((got) => setDockWaiting(got?.body?.waiting));
     onConfirmed(key);
   });
   return card;

@@ -214,6 +214,9 @@ const KEY_FAMILIES = new Map([
 	["chat:waiting:*", [["admin/src/chat-service.mjs", 'CHAT_WAITING_PREFIX = "chat:waiting:"']]],
 	// Issue #1235: each form card the console made, which a person's answer is judged against.
 	["chat:ask:*", [["admin/src/chat-service.mjs", 'CHAT_ASK_PREFIX = "chat:ask:"']]],
+	// Issue #1292: each answer card the console drafted, and who answered through the fleet chat (the run page's).
+	["chat:card:*", [["admin/src/chat-service.mjs", 'CHAT_CARD_PREFIX = "chat:card:"']]],
+	["chat:answered:*", [["admin/src/chat-service.mjs", 'CHAT_ANSWERED_PREFIX = "chat:answered:"']]],
 	// Issue #1164: a resident's living page, read again from its /pages folder once a minute.
 	["resident:page:*", [["worker/src/resident-state.mjs", 'RESIDENT_PAGE_PREFIX = "resident:page:"']]],
 	["run:approval:*", [["worker/src/approval-state.mjs", '"run:approval:"']]],
