@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { DESK_EVERY_DEFAULT, assertMeteredRuntime, createDeskCommand, deskPrompt, fallbackPage, openPiDurable, pageFromAnswer, parseDeskArgs, readDeskSkill, readFeedSince, readInboxAnswers, summarizeFeed } from "../src/desk.mjs";
+import { DESK_EVERY_DEFAULT, DESK_MESSAGES_MAX, DESK_REPLIES_MAX, assertMeteredRuntime, createDeskCommand, deskPrompt, fallbackPage, openPiDurable, pageFromAnswer, parseDeskArgs, readDeskSkill, readFeedSince, readInboxAnswers, readInboxMessages, repliesFromAnswer, summarizeFeed } from "../src/desk.mjs";
+import { residentMessageFile } from "../../../worker/src/resident-message-flow.mjs";
 import { deskCycle } from "./fixtures/desk-smoke.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -122,6 +123,102 @@ test("the /desk command: one turn per cycle under the cycle's id, the page writt
 	const refused = createDeskCommand({ modelRuntime: "rt", meter: { covers: () => false }, model: "a/b", dirs, openDurable });
 	refused.factories[0].factory({ registerCommand: (name, spec) => { handler = spec.handler; } });
 	await assert.rejects(handler("board"), /desk-unmetered|meter/);
+});
+
+/** A message file as the worker writes it, into `<inbox>/messages`. */
+const deliver = (inbox, seq, id, over = {}) => {
+	fs.mkdirSync(join(inbox, "messages"), { recursive: true });
+	fs.writeFileSync(join(inbox, "messages", `${String(seq).padStart(6, "0")}-${id}.json`), residentMessageFile({ v: 1, id, to: "desk", from: { kind: "person", by: "ops" }, replyTo: null, at: NOW, state: "delivered", text: `RAW words of ${id.slice(0, 4)}`, digest: "0".repeat(64), ...over }).text);
+};
+
+test("a desk's messages (#1266): new ones read once by file, their framed text in the prompt below the facts and never as raw JSON, and replies taken from the answer, at most three, each to a message its folder holds", () => {
+	const inbox = tempDir("desk-messages-");
+	const [a, b, c, d] = ["a1", "b2", "c3", "d4"].map((p) => p.repeat(16));
+	deliver(inbox, 1, a);
+	deliver(inbox, 2, b, { from: { kind: "resident", name: "labeler" }, replyTo: "e".repeat(32) });
+	const first = readInboxMessages(inbox, []);
+	assert.deepEqual(first.messages.map((m) => m.id), [a, b]);
+	assert.deepEqual(readInboxMessages(inbox, first.seen).messages, [], "a message is read once");
+	assert.deepEqual([...first.held], [a, b]);
+	const prompt = deskPrompt({ summary: summarizeFeed([], NOW), lines: [], answers: [], questions: false, messages: first.messages });
+	assert.ok(prompt.indexOf("New feed lines") < prompt.indexOf("Messages sent to you"), "below its facts");
+	for (const m of first.messages) assert.ok(prompt.includes(`Message id ${m.id}:\n${m.framed}`), "each under its id, framed whole");
+	assert.match(prompt, /"replies": \[\{"to": "<message id>", "text": "\.\.\."\}\]/);
+	assert.doesNotMatch(prompt, /"framed"|"text":"RAW/, "never the file's JSON");
+	assert.doesNotMatch(deskPrompt({ summary: summarizeFeed([], NOW), lines: [], answers: [], questions: false }), /replies/, "a desk without messages is offered no replies");
+	deliver(inbox, 3, c);
+	deliver(inbox, 4, d);
+	const held = readInboxMessages(inbox, []).held;
+	const answer = JSON.stringify({ summary: "x", blocks: [], replies: [{ to: a, text: "one" }, { to: a, text: "again" }, { to: "f".repeat(32), text: "not held" }, { to: b, text: "" }, { to: b, text: "two" }, { to: c, text: "three" }, { to: d, text: "four" }] });
+	assert.deepEqual(repliesFromAnswer(answer, held), [{ to: a, text: "one" }, { to: b, text: "two" }, { to: c, text: "three" }], `at most ${DESK_REPLIES_MAX}, one per message, each to one it holds`);
+	for (const bad of [null, "no json", JSON.stringify({ replies: "x" }), JSON.stringify({ replies: [{ to: 1, text: "x" }] })]) assert.deepEqual(repliesFromAnswer(bad, held), [], String(bad));
+});
+
+test("a desk's backlog (#1266): more new messages than one prompt carries are shown oldest first, only those marked seen, and the rest carried to the next cycle, none lost", () => {
+	const inbox = tempDir("desk-backlog-");
+	const id = (i) => i.toString(16).padStart(32, "0");
+	for (let i = 1; i <= DESK_MESSAGES_MAX + 3; i++) deliver(inbox, i, id(i));
+	const first = readInboxMessages(inbox, []);
+	assert.deepEqual(first.messages.map((m) => m.id), Array.from({ length: DESK_MESSAGES_MAX }, (_, i) => id(i + 1)), "the oldest first");
+	assert.equal(first.waiting, 3);
+	assert.equal(first.seen.length, DESK_MESSAGES_MAX, "only what was shown is seen");
+	const prompt = deskPrompt({ summary: summarizeFeed([], NOW), lines: [], answers: [], questions: false, messages: first.messages, waiting: first.waiting });
+	assert.match(prompt, new RegExp(`\\(${DESK_MESSAGES_MAX}, oldest first; 3 more wait for the next cycle\\)`));
+	assert.equal((prompt.match(/^Message id /gm) ?? []).length, DESK_MESSAGES_MAX);
+	const second = readInboxMessages(inbox, first.seen);
+	assert.deepEqual(second.messages.map((m) => m.id), [id(DESK_MESSAGES_MAX + 1), id(DESK_MESSAGES_MAX + 2), id(DESK_MESSAGES_MAX + 3)], "the rest at the next cycle");
+	assert.equal(second.waiting, 0);
+	assert.deepEqual(readInboxMessages(inbox, second.seen).messages, []);
+	// What the folder no longer holds (answered, withdrawn) leaves the seen list, so it is bounded by the folder.
+	fs.rmSync(join(inbox, "messages", `000001-${id(1)}.json`));
+	assert.equal(readInboxMessages(inbox, second.seen).seen.length, DESK_MESSAGES_MAX + 2);
+});
+
+test("the /desk command with messages (#1266): its replies written into /pages/outbox.json through the tools' writer, three at most, and a new message wakes it before its every minutes run out", async () => {
+	const root = tempDir("desk-messages-command-");
+	const dirs = { skillRoot: join(root, "starter"), stateDir: join(root, "state"), feedDir: join(root, "feed"), pagesDir: join(root, "pages"), inboxDir: join(root, "inbox") };
+	for (const dir of Object.values(dirs)) fs.mkdirSync(dir, { recursive: true });
+	fs.mkdirSync(join(dirs.skillRoot, "board"));
+	fs.writeFileSync(join(dirs.skillRoot, "board", "SKILL.md"), "# Board\n");
+	const ids = ["a1", "b2", "c3", "d4"].map((p) => p.repeat(16));
+	ids.forEach((id, i) => deliver(dirs.inboxDir, i + 1, id));
+	const turns = [];
+	const replyAll = JSON.stringify({ summary: "Answered.", blocks: [{ type: "text", text: "ok" }], replies: ids.map((id) => ({ to: id, text: `re ${id.slice(0, 2)}` })) });
+	const replyNew = JSON.stringify({ summary: "Answered.", blocks: [{ type: "text", text: "ok" }], replies: [{ to: "e5".repeat(16), text: "re e5" }] });
+	const openDurable = async () => ({ turn: async (content, requestId) => { turns.push({ requestId, content }); return { text: turns.length === 1 ? replyAll : replyNew, status: "done" }; }, close: async () => {} });
+	let clock = NOW;
+	let waits = 0;
+	let handler = null;
+	// The wait between cycles: on its second poll a new message arrives, which must end the wait long before ten minutes.
+	const wait = async (ms) => {
+		clock += ms;
+		waits += 1;
+		if (waits === 2) deliver(dirs.inboxDir, 5, "e5".repeat(16));
+	};
+	const wired = createDeskCommand({ modelRuntime: "rt", meter: { covers: (r) => r === "rt" }, model: "openrouter/qwen/qwen3-coder", messages: true, dirs, now: () => clock, openDurable, wait, stopped: () => turns.length >= 2 && waits >= 2 });
+	wired.factories[0].factory({ registerCommand: (name, spec) => { handler = spec.handler; } });
+	await handler("board every=10");
+	assert.equal(turns.length, 2);
+	assert.ok(ids.every((id) => turns[0].content.includes(`Message id ${id}:`)), "the four new ones in the first prompt");
+	assert.ok(turns[1].content.includes(`Message id ${"e5".repeat(16)}:`) && !turns[1].content.includes(`Message id ${ids[0]}:`), "the second carries only the new one");
+	assert.equal(waits, 2, "woken by the new message at the second poll, not after ten minutes of polls");
+	const outbox = JSON.parse(fs.readFileSync(join(dirs.pagesDir, "outbox.json"), "utf8"));
+	assert.deepEqual(outbox.out.slice(0, 3), ids.slice(0, 3).map((id, i) => ({ id: `desk-0-${i}`, reply: id, text: `re ${id.slice(0, 2)}` })), "three at most from the first cycle, each under an id of its cycle");
+	assert.deepEqual(outbox.out.slice(3).map((e) => e.id), ["desk-1-0"], "and the second cycle's reply to the one it saw");
+	assert.deepEqual(JSON.parse(fs.readFileSync(join(dirs.stateDir, "desk.json"), "utf8")).seenMessages.length, 4, "kept with the first cycle's state; the second was stopped before it saved its own");
+	// Without PI_RESIDENT_MESSAGES the desk reads no message and writes no outbox.
+	const plainRoot = tempDir("desk-no-messages-");
+	const plainDirs = Object.fromEntries(Object.entries(dirs).map(([k, v]) => [k, v.replace(root, plainRoot)]));
+	for (const dir of Object.values(plainDirs)) fs.mkdirSync(dir, { recursive: true });
+	fs.mkdirSync(join(plainDirs.skillRoot, "board"));
+	fs.writeFileSync(join(plainDirs.skillRoot, "board", "SKILL.md"), "# Board\n");
+	deliver(plainDirs.inboxDir, 1, ids[0]);
+	const plainTurns = [];
+	const plain = createDeskCommand({ modelRuntime: "rt", meter: { covers: (r) => r === "rt" }, model: "openrouter/qwen/qwen3-coder", dirs: plainDirs, now: () => clock, openDurable: async () => ({ turn: async (content) => { plainTurns.push(content); return { text: replyAll, status: "done" }; }, close: async () => {} }), wait: async (ms) => { clock += ms; }, stopped: () => plainTurns.length >= 1 });
+	plain.factories[0].factory({ registerCommand: (name, spec) => { handler = spec.handler; } });
+	await handler("board every=10");
+	assert.doesNotMatch(plainTurns[0], /Message id/);
+	assert.equal(fs.existsSync(join(plainDirs.pagesDir, "outbox.json")), false);
 });
 
 test("pi-durable as pinned: a turn kept over SQLite is rejoined after a reopen under the same id without a second call, and each answer starts the context afresh", async () => {

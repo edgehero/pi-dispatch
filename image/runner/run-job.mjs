@@ -41,6 +41,7 @@ import { promptAdditionsOf } from "./src/prompt-additions.mjs";
 import { buildLoadedResourceLoader, buildRoleChildResourceLoader, GLOBAL_PI_DIR, JOB_PI_DIR, TRIGGER_SKILLS_DIR, WORKSPACE } from "./src/loader.mjs";
 import { createSkillsUsed } from "./src/skills-used.mjs";
 import { createResidentPins } from "./src/resident-pins.mjs";
+import { createResidentMessages } from "./src/resident-messages.mjs";
 import { createFleetChatCommand, FLEET_CHAT_COMMAND, FLEET_CHAT_ENV, FLEET_CHAT_STATE_DIR, readFleetChatMode } from "./src/fleet-chat.mjs";
 import { createDeskCommand } from "./src/desk.mjs";
 import { assertOutsideResidentMounts, createKeylessRefusals, createResidentBackstop, hideSessionModelChoice, readResidentMode, residentExitFields, RESIDENT_KEYLESS_ENV, RESIDENT_SEGMENT_BACKSTOP } from "./src/resident.mjs";
@@ -688,6 +689,8 @@ async function main() {
 	const skillsUsed = resident === null ? createSkillsUsed({ cwd: WORKSPACE }) : null;
 	// Issue #1192: a resident's own pin tools, where its entry has pages (the folder is mounted; src/resident-pins.mjs).
 	const residentPins = resident !== null ? createResidentPins() : null;
+	// Issue #1266: its message tools, where its worker says its entry declares messages (src/resident-messages.mjs).
+	const residentMessages = resident !== null && resident.messages === true ? createResidentMessages() : null;
 	// Issue #1191: the fleet chat's command, built in, on the frame channel, signed with the segment's key. Its harness reads
 	// a copy of the models.json the runner does (the overlay copy a resident is handed, else the image's), and its keys from
 	// this process's environment, so its calls meet the meter, the guard and the model list installed above. It beats the
@@ -714,11 +717,13 @@ async function main() {
 				meter: usageMeter,
 				model: cfg.provider !== null ? `${cfg.provider}/${cfg.model}` : undefined,
 				questions: resident.questions === true,
+				// Issue #1266: its messages, framed by its worker, in its prompt, and its replies into its outbox.
+				messages: resident.messages === true,
 				beatPath: resident.heartbeat,
 				log,
 			})
 		: null;
-	const extensionFactories = [...(jobMcp?.factories ?? []), ...(awaitInput?.factories ?? []), ...(requestApproval?.factories ?? []), ...(reportProgress?.factories ?? []), ...(roadmapMove?.factories ?? []), ...(mergeVerdict?.factories ?? []), ...(roleSubagents?.factories ?? []), ...(inbox ? [inbox.factory] : []), ...(costWarnings.armed() ? [costWarnings.factory] : []), ...(skillsUsed?.factories ?? []), ...(residentPins?.factories ?? []), ...(fleetChat?.factories ?? []), ...(desk?.factories ?? [])];
+	const extensionFactories = [...(jobMcp?.factories ?? []), ...(awaitInput?.factories ?? []), ...(requestApproval?.factories ?? []), ...(reportProgress?.factories ?? []), ...(roadmapMove?.factories ?? []), ...(mergeVerdict?.factories ?? []), ...(roleSubagents?.factories ?? []), ...(inbox ? [inbox.factory] : []), ...(costWarnings.armed() ? [costWarnings.factory] : []), ...(skillsUsed?.factories ?? []), ...(residentPins?.factories ?? []), ...(residentMessages?.factories ?? []), ...(fleetChat?.factories ?? []), ...(desk?.factories ?? [])];
 	const watchTools = watchReadOnly ? createWatchTools({ config: watchToolsConfig, runtime: modelRuntime }) : null;
 	const dispatcherWait = workflowInput ? createDispatcherWait({ workflow: workflowInput, outboxDir: LAYOUT.outbox }) : null;
 	const answerTools = answerDraftInput ? createAnswerDraftTools({ input: answerDraftInput, runtime: modelRuntime }) : null;

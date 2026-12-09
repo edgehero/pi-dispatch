@@ -152,6 +152,8 @@ import { makeResidentPagesReaper, makeResidentPagesRuntime } from "./resident-pa
 import { makeResidentPinsSync } from "./resident-pins.mjs";
 import { makeResidentRoadmapSync } from "./resident-roadmap.mjs";
 import { makeResidentQuestions } from "./resident-questions.mjs";
+import { makeResidentMessageFlow } from "./resident-message-flow.mjs";
+import { makeResidentMessages } from "./resident-messages.mjs";
 import { artifactsComment } from "./artifacts-comment.mjs";
 import { endedReceipt, terminalReceipt } from "./terminal-receipt.mjs";
 import { makeSessionStore } from "./session-store.mjs";
@@ -3985,6 +3987,9 @@ export async function startWorker(
 		const refusal = residentStartRefusal(entry, {
 			credentialsBuilt: true,
 			modelSideBuilt: true,
+			// Issue #1266: this worker delivers a resident's messages and reads its outbox (resident-message-flow.mjs). The
+			// seam stays, so a build without them refuses such an entry loudly rather than run it with nobody carrying them.
+			messagesBuilt: true,
 			allowlist: readEgressAllowlist(),
 			providerHosts: [],
 			privateEndpoints: (privateEndpoints.current ?? []).map((e) => e.id),
@@ -4158,6 +4163,9 @@ export async function startWorker(
 		} : null,
 		pages: residentPages,
 		questions: residentQuestions,
+		// Issue #1266: a resident's messages, delivered into its /inbox/messages and sent from its /pages/outbox.json through
+		// the one message store, each behind its own lease and audited on this host.
+		messages: typeof config.residentsDir === "string" && config.residentsDir !== "" ? makeResidentMessageFlow({ store: makeResidentMessages({ redis, now }), residentsDir: config.residentsDir, audit: residentAudit, host: config.workerName, now, log }) : null,
 		// Issue #1192: a resident's own pins, from its pins file, into `artifact:pins`, its answer into its /inbox.
 		pins: makeResidentPinsSync({ redis, now, log }),
 		roadmap: makeResidentRoadmapSync({ applyRoadmapEdit, redis, readLanes: (project) => roadmapEditOf({ project, own: null }), now, log }),

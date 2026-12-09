@@ -100,6 +100,18 @@ test("a pause row, a status row and a segment summary are held to their shapes, 
 	for (const [over, why] of [[{ reason: "lease-lost" }, /reason/], [{ basis: "metered" }, /basis/], [{ segment: 0 }, /segment/], [{ stoppedAt: null }, /stoppedAt/], [{ settledMicros: -1 }, /micro-dollars/]]) assert.throws(() => residentSegmentSummary(summary(over)), why, JSON.stringify(over));
 });
 
+test("a status row's messages (#1266): { people } only while the entry declares them, read back as written, absent otherwise, an inner key it does not know dropped and a wrong value refused", () => {
+	assert.deepEqual(residentStatusRow(status({ messages: { people: true } })).messages, { people: true });
+	assert.deepEqual(residentStatusRow(status({ messages: { people: false } })).messages, { people: false }, "a pair alone: this worker still delivers");
+	assert.equal("messages" in residentStatusRow(status()), false, "a worker that delivers none says nothing, the shape an older reader wrote");
+	assert.equal("messages" in residentStatusRow(status({ messages: null })), false);
+	assert.deepEqual(residentStatusRow(status({ messages: { people: true, items: true } })).messages, { people: true }, "a later key inside it is dropped, never refused");
+	for (const messages of [{ people: "yes" }, {}, true, []]) assert.throws(() => residentStatusRow(status({ messages })), /messages must be/, JSON.stringify(messages));
+	const row = residentStatusRow(status({ messages: { people: true } }));
+	assert.deepEqual(parseResidentStatus(JSON.stringify(row)), row);
+	assert.equal(row.v, 1, "an older reader builds the row from what it knows and drops it, so v stays 1");
+});
+
 test("a status row's egress fact: lost since its first instant, why, and the detach that left the proxy on the network, or none; a row an older worker wrote reads as none (#1152)", () => {
 	const lost = { at: "2026-11-29T12:00:30.000Z", why: "grant-unreadable", detach: "blocked" };
 	assert.deepEqual(residentStatusRow(status({ egress: { lost } })).egress, { lost });

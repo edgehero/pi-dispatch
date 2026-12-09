@@ -11410,9 +11410,12 @@ says so in its own words.
 
 - **Status**: **PROPOSED, its ground LANDED 2026-12-09** (#1266): the entry's `messages` field, its pair rule and its
   stamp (`INT-RESIDENTS-BLOCK`), the message store as a library (`INT-RESIDENT-MESSAGES-KEY`), the audit rows' shape
-  (`INT-RUN-HISTORY-FILE-CONTRACT`), and the refusal every worker of this release gives such an entry at its start
-  (`messages-not-built`). The delivery and the outbox, then the console's panel and actions, amend this entry as they
-  land. Its constitutional terms are `CONST-ISOLATION-CONTAINER-PER-JOB`'s, AMENDED and approved by the owner on
+  (`INT-RUN-HISTORY-FILE-CONTRACT`), and the refusal a worker that does not deliver them gives such an entry at its
+  start (`messages-not-built`). **The delivery and the outbox LANDED 2026-12-10** (#1266): a worker of that release
+  starts such an entry, delivers its messages into `/inbox/messages`, sends and answers from its `/pages/outbox.json`,
+  and its runner gives it `messages_read`, `message_reply` and `message_send` and a desk its replies, on an image that
+  declares `residentMessages` (`INT-RESIDENT-RUNTIME-CONTRACT`, "Its messages"). The console's panel and actions amend
+  this entry as they land. Its constitutional terms are `CONST-ISOLATION-CONTAINER-PER-JOB`'s, AMENDED and approved by the owner on
   2026-12-09.
 - **What a person may do**: send a message to one resident whose entry says `messages.people: true`, from that
   resident's console page, and read its thread there (the messages to and from it, newest first); withdraw a person's
@@ -11422,7 +11425,8 @@ says so in its own words.
 - **What a declared resident may do**: send a message to another resident when both entries declare the pair (`B` in
   `A`'s `messages.to` exactly when `A` is in `B`'s `messages.from`), on the same worker or another, through their
   workers and Valkey, with no confirm per message; and answer, once, a message addressed to it, back to its sender, a
-  person or a resident (a resident only while both entries still name the pair). A message to a resident is delivered
+  person or a resident (a resident only while both entries still name the pair the original came by: an answer travels
+  back on its original's pair, so a one-way pair carries its recipient's answers, judged the same on both workers). A message to a resident is delivered
   only while both entries still name the pair; one its pair stopped naming before its delivery is refused
   `not-declared` and never delivered. It sends and answers through a reserved `/pages/outbox.json` its worker reads every 5-second
   tick behind its lease. A message reaches it only as a read-only file its worker writes into `/inbox/messages`, never
@@ -11457,7 +11461,18 @@ says so in its own words.
   longer declared refused at delivery and at an answer, both threads' counters, expiry at 7 days on an injected clock
   and the cap freed by it, withdraw saying it was delivered, an id never taken twice, the keys' lives),
   `worker/test/resident-records.test.mjs` (the audit rows read back) and `admin/test/console-actions.test.mjs` (the
-  fleet chat's proposal refused).
+  fleet chat's proposal refused). **The delivery and the outbox (2026-12-10)**: `worker/test/resident-message-flow
+  .integration.test.mjs` (a file of the contract's shape, 0444, framed, numbered and claimed after it is written,
+  audited with its digest; the lease asked before each file; no resend after a restart; a withdrawn or answered
+  message's file removed; a person's way and a pair no longer declared refused at delivery; an outbox read only when it
+  moved, its entries settled once and never sent twice by a new process, `read` refused `not-built` and an unknown
+  shape `outbox-invalid` while the rest are sent, a link, 48 KiB and a broken file refused whole, a secret value taken
+  out of a reply, the answer file written, the settlements pruned), `worker/test/resident-message-flow.test.mjs`,
+  `worker/test/resident-supervisor.test.mjs` (forced before a start, every running tick, the outbox once more at a
+  stop, the status's `messages`), `worker/test/resident-questions.test.mjs` (a message's file survives the questions
+  pass), `worker/test/image-preflight.test.mjs` (`residentMessages` required, an older image refused),
+  `image/runner/test/resident-messages.test.mjs` and `image/runner/test/desk.test.mjs` (the tools, the framed text
+  only, the desk's replies, at most three, and its wake).
 - **Traces to**: `CONST-ISOLATION-CONTAINER-PER-JOB`, `REQ-RESIDENT-SERVICES`, `REQ-FLEET-CHAT`,
   `DES-RESIDENT-MESSAGES-VIA-THE-WORKER`, `INT-RESIDENT-MESSAGES-KEY`, `INT-RESIDENTS-BLOCK`,
   `INT-RUN-HISTORY-FILE-CONTRACT`, `OQ-062`.
@@ -12013,6 +12028,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-10 (#1266: the messages delivered, sent and answered) | **`REQ-RESIDENT-MESSAGES` AMENDED**: an answer to a resident travels on its original's pair, judged the same on both workers; its delivery and outbox LANDED (a worker of this release starts an entry with `messages`, delivers into `/inbox/messages`, sends and answers from `/pages/outbox.json`; the runner's three tools and the desk's replies; the image capability `residentMessages`), and its acceptance gains the tests that hold them. **UNCHANGED, checked**: `REQ-RESIDENT-FORGE-READ` (still refused, `forge-read-not-built`; an outbox `read` entry is refused `not-built`), `REQ-QUESTION-LIFECYCLE` (the questions pass removes only top-level files, held by a test), `REQ-RESIDENT-SERVICES` (its trust row already names the declared pair), `REQ-FLEET-CHAT` (it takes no messages). **Code evidence**: worker/src/resident-message-flow.mjs -> makeResidentMessageFlow; worker/src/start.mjs (messagesBuilt); image/runner/src/resident-messages.mjs -> createResidentMessages. |
 | 2026-12-10 (#1293, PR 3, host requests) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet "a host's operations are buttons": the four person-only actions `host-doctor`, `host-restart` (drained by a deadline, or now as a danger confirm), `receiver-restart` (a danger confirm) and `egress-start`, their previews the host's own plan in words with the ticket binding its digest, their terminal Undo, the buttons on today's pages each with its command folded, the "runs with older settings" mark and line, and the asked-and-not-yet lines; the (g10) sub-bullet AMENDED: "Run doctor from Set up" gave way to a Run doctor button on every host; the list of destructive actions names `receiver-restart`, and `host-restart` where its preview is a restart now. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (each operation a person's alone, nothing of a plan's private fields on a read path, `PI_HOST_REQUESTS` never set from a browser; `PI_SERVICE_MANAGED` is a unit's marker, never a deployment key), `REQ-BROWSER-FIRST-RUN-SETUP` (the setup child as it is). **Code evidence**: admin/src/console/host-actions.mjs -> HOST_ACTIONS, HOST_WRITE_RULES, planLines, hostReasonWords; admin/src/action-policy.mjs; admin/src/console/actions.mjs -> PAGE_UNASKABLE, metaOf; admin/src/console/panels/common.mjs -> hostOperation, hostAskBlocked, doctorAskedLine, restartNeededMark; admin/src/console/panels/host.mjs -> hostOperations, hostDoctor; admin/src/console/panels/fleet.mjs; admin/src/console/panels/run.mjs; admin/src/console/panels/overview.mjs; admin/src/console/panels/setup.mjs; admin/src/console/panels/connections.mjs; admin/test/console-actions.test.mjs. |
 | 2026-12-09 (#1336, #1337, a person's levers on a wait) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: two NEW bullets at its top. `start-now` starts a job held on its date or its wait check (`deferred-start`, `wait-hold`, `wait-throttled`, `wait-unclear`) at its next pickup, from Waitlists, Fleet's Delayed card and its run page: a paid preview of what is skipped and what still applies, a confirm that refuses a job whose wait moved, the run record's `startedNow` and an audit row naming who; an older worker holds the job as before. `cooldown-clear` clears one model's cooldown from Models or a waiting job: a preview of the model, its end and the jobs held by it, a compare-and-delete confirm and the jobs woken. Both agent policy `person`. |
 | 2026-12-09 (#1301, what an item is a part of) | **`REQ-ROADMAPS` AMENDED**: "Acceptance (what holds an item, and the Gantt)": each item on the Roadmap tab says what it is a part of on the forge and its parts still open, on every forge, a GitLab task's parent issue too (read through GitLab's work items API since #1301, `INT-ROADMAP-ITEMS`). |

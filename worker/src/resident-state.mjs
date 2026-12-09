@@ -381,8 +381,13 @@ export async function takeResidentRestart(lease, name, raw) {
  *                   `v` stays 1. A row an older worker wrote has none. `since` is checked; any other key inside it is
  *                   dropped, never refused, so a later release that adds one leaves this reader the time and the rest
  *                   of the row, not a row it reads as no status.
+ *   messages        absent, or `{ people }` (issue #1266): the entry declares `messages` and this worker delivers them,
+ *                   `people` whether a person may send it one. Top-level and only where declared, so a row of a worker
+ *                   that delivers none says nothing and a reader takes its absence as no delivery; an older reader
+ *                   builds the row from the fields it knows and drops it, so `v` stays 1. `people` is checked; any other
+ *                   key inside it is dropped, never refused.
  */
-export function residentStatusRow({ state, reason = null, host, at, segment = null, heartbeatAgeMs = null, restarts = 0, spend = null, credentials = [], exchange = null, egress = null, egressUnread = null, login = null }) {
+export function residentStatusRow({ state, reason = null, host, at, segment = null, heartbeatAgeMs = null, restarts = 0, spend = null, credentials = [], exchange = null, egress = null, egressUnread = null, login = null, messages = undefined }) {
 	if (!RESIDENT_STATES.includes(state)) throw new TypeError("state must be one of RESIDENT_STATES");
 	// Issue #1153: the supervisor's own word for a slot whose lease another holds, which writes no status.
 	if (state === "elsewhere") throw new TypeError("a status row never says elsewhere: a worker without the lease writes none");
@@ -404,7 +409,8 @@ export function residentStatusRow({ state, reason = null, host, at, segment = nu
 	if (login !== null && (!isPlainObject(login) || Object.keys(login).some((k) => k !== "providers" && k !== "notional") || !Array.isArray(login.providers) || login.providers.length < 1 || login.providers.length > 4 || login.providers.some((p) => typeof p !== "string" || !WORD.test(p)) || typeof login.notional !== "boolean")) {
 		throw new TypeError("login must be { providers, notional } or null");
 	}
-	return { v: 1, state, reason, host, at, segment: segment === null ? null : { number: segment.number, startedAt: segment.startedAt }, heartbeatAgeMs, restarts, spend: spend === null ? null : { todayMicros: spend.todayMicros, holdMicros: spend.holdMicros }, credentials: [...credentials], exchange, egress: egress === null ? null : { lost: { at: lost.at, why: lost.why, ...(lost.detach !== undefined ? { detach: lost.detach } : {}) } }, egressUnread: egressUnread === null ? null : { since: egressUnread.since } , ...(login !== null ? { login: { providers: [...login.providers], notional: login.notional } } : {}) };
+	if (messages !== undefined && messages !== null && (!isPlainObject(messages) || typeof messages.people !== "boolean")) throw new TypeError("messages must be { people } or absent");
+	return { v: 1, state, reason, host, at, segment: segment === null ? null : { number: segment.number, startedAt: segment.startedAt }, heartbeatAgeMs, restarts, spend: spend === null ? null : { todayMicros: spend.todayMicros, holdMicros: spend.holdMicros }, credentials: [...credentials], exchange, egress: egress === null ? null : { lost: { at: lost.at, why: lost.why, ...(lost.detach !== undefined ? { detach: lost.detach } : {}) } }, egressUnread: egressUnread === null ? null : { since: egressUnread.since } , ...(login !== null ? { login: { providers: [...login.providers], notional: login.notional } } : {}), ...(isPlainObject(messages) ? { messages: { people: messages.people } } : {}) };
 }
 
 /**

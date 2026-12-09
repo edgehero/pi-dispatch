@@ -91,6 +91,15 @@
  * a stopped resident's answer waits for its next start. An entry that stops asking, or goes, has its open and answered
  * records withdrawn (`questions.withdrawAll`, cause `policy`), once per slot, before its page is deleted.
  *
+ * MESSAGES (issue #1266, an entry with `messages`, `messages`): every tick while the container runs, and right before
+ * each start, the messages to it are judged against the triggers file as it reads now and delivered into its
+ * `/inbox/messages` behind the lease (`messages.deliver`, resident-message-flow.mjs), so a stopped resident's message
+ * waits for its next start; an entry that no longer declares the way one came has it refused there, never delivered, and
+ * an entry that dropped `messages` has what waited for it refused at its next start. Every tick while it runs, its
+ * `/pages/outbox.json` is read when it moved (`messages.outbox`), with the secret values its container holds so what it
+ * sends is cleaned of them, and once more at each segment end after the halt, behind the lease, so an entry written in
+ * its last seconds is still sent or refused. Its status says `messages: { people }` while its entry declares them.
+ *
  * THE BOOT SWEEP (`sweepVenue`), from the first tick, before any lease is taken, whether or not this worker serves a
  * resident: every container and network in the resident namespace on each venue (anchored, so no `pi-job-` or
  * `pi-sandbox-` name). A container lives on ONE host's runtime, so a name whose lease another process on THIS host holds
@@ -306,13 +315,15 @@ export function makeResidentEntriesReader({ triggersPath, fs = nodeFs, log = () 
  *                 its container runs, its console token withdrawn at the head of every stop of the fleet chat's own slot
  *   questions     `makeResidentQuestions`'s (`sync`, `deliver`, `withdrawAll`), or null: an entry's inbox folder is made and
  *                 mounted either way, and its page's questions are kept and answered only with it (issue #1166)
+ *   messages      `makeResidentMessageFlow`'s (`deliver`, `outbox`, `forget`), or null: a resident's messages, delivered into
+ *                 its `/inbox/messages` and sent from its `/pages/outbox.json` only with it (issue #1266)
  *   residentsDir  `PI_RESIDENTS_DIR`; `maxTurns` the turns bound a resident's container gets
  *   now, timers, fs, log  seams; `monotonic` the clock the duplicate-name note times a holder by (issue #1153), never
  *                 stepped as the wall clock may be
  *
  * Returns `{ boot, tick, stop, snapshot, reservations }`.
  */
-export function makeResidentSupervisor({ entries, workerName, host = workerName, venues = {}, leaseFor, readLease = async () => null, state, hostBudget = () => null, egress, records, audit, feedFilter = null, isPaused, preStart = async () => null, withdraw = null, spend = null, models = null, credentials = null, subscriptions = null, pages = null, questions = null, pins = null, roadmap = null, chat = null, residentsDir, maxTurns, now = () => Date.now(), monotonic = () => performance.now(), timers = { setInterval, clearInterval }, fs = nodeFs, log = () => {} }) {
+export function makeResidentSupervisor({ entries, workerName, host = workerName, venues = {}, leaseFor, readLease = async () => null, state, hostBudget = () => null, egress, records, audit, feedFilter = null, isPaused, preStart = async () => null, withdraw = null, spend = null, models = null, credentials = null, subscriptions = null, pages = null, questions = null, messages = null, pins = null, roadmap = null, chat = null, residentsDir, maxTurns, now = () => Date.now(), monotonic = () => performance.now(), timers = { setInterval, clearInterval }, fs = nodeFs, log = () => {} }) {
 	const entriesNow = typeof entries === "function" ? entries : () => entries ?? {};
 	/**
 	 * The withdrawal that leads every stop: the caller's, else the credentials seam's for the slot's name, with the
@@ -355,9 +366,11 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 	 * provider keys and the writer's tokens and file secrets). Behind the fence, so a holder that lost its lease keeps
 	 * nothing; and never a throw, so a pass that fails never stops a step or a stop.
 	 */
+	/** The secret values a run's container holds: its provider keys and session logins, and a writer's tokens and file secrets. */
+	const secretValuesOf = (slot, run) => [...(run?.secretValues ?? []), ...(credentials?.secretValues?.(slot.name) ?? [])];
 	const readPages = async (slot, entry, run) => {
 		if (pages === null || !entry?.pages || !held(slot)) return;
-		const secretValues = [...(run?.secretValues ?? []), ...(credentials?.secretValues?.(slot.name) ?? [])];
+		const secretValues = secretValuesOf(slot, run);
 		let got = null;
 		try {
 			got = pages.read(entry, { secretValues });
@@ -452,6 +465,53 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		}
 	};
 	/**
+	 * Issue #1266: the messages to this resident, judged against the block as it reads now and delivered into its
+	 * `/inbox/messages` behind the fence (`messages.deliver`, which asks `held` again before each file). An entry without
+	 * `messages` is asked only when forced (right before a start), so what waited for it when it dropped them is refused
+	 * once and nothing is read every tick for a resident that never had any. Never a throw.
+	 */
+	const deliverMessages = async (slot, { force = false } = {}) => {
+		if (messages === null || !held(slot) || (!slot.entry?.messages && !force)) return;
+		try {
+			const out = await messages.deliver({ name: slot.name, block: entriesNow(), lease: slot.lease, held: () => held(slot), force });
+			// Said once per run of the same failure, as a page that cannot be read is: the next tick tries again anyway.
+			const failed = out?.failed ? (typeof out.failed === "string" ? out.failed : "partial") : null;
+			if (failed !== null && slot.messagesFailed !== failed) log("resident_messages_failed", { name: slot.name, code: failed });
+			slot.messagesFailed = failed;
+		} catch (err) {
+			log("resident_messages_failed", { name: slot.name, code: codeOf(err), error: classOf(err) });
+		}
+	};
+	/**
+	 * Issue #1266: its `/pages/outbox.json`, sent and answered behind the fence, with the secret values its container
+	 * holds (`messages.outbox`, which reads the file only when it moved). For an entry with `messages` alone. Never a throw.
+	 */
+	const readOutbox = async (slot, run, { force = false } = {}) => {
+		if (messages === null || !slot.entry?.messages || !held(slot)) return;
+		try {
+			const out = await messages.outbox({ name: slot.name, block: entriesNow(), lease: slot.lease, held: () => held(slot), secretValues: secretValuesOf(slot, run), force });
+			const failed = out?.failed ? (typeof out.failed === "string" ? out.failed : "partial") : null;
+			if (failed !== null && slot.outboxFailed !== failed) log("resident_outbox_failed", { name: slot.name, code: failed });
+			slot.outboxFailed = failed;
+		} catch (err) {
+			log("resident_outbox_failed", { name: slot.name, code: codeOf(err), error: classOf(err) });
+		}
+	};
+	/**
+	 * Issue #1266: an entry that no longer declares `messages`, or went: its outbox's settlements dropped behind the
+	 * fence (`messages.clearOutbox`), once per slot until it declares them again, since no outbox of its is read now and
+	 * a settlement has no time to live of its own. Never a throw.
+	 */
+	const clearOutbox = async (slot) => {
+		if (messages === null || typeof messages.clearOutbox !== "function" || !held(slot)) return;
+		try {
+			const out = await messages.clearOutbox({ name: slot.name, lease: slot.lease });
+			if (out?.ok) slot.outboxCleared = true;
+		} catch (err) {
+			log("resident_outbox_failed", { name: slot.name, code: codeOf(err), error: classOf(err) });
+		}
+	};
+	/**
 	 * Issue #1166: the entry stopped asking questions, or went: its open and answered records withdrawn behind the fence
 	 * (`questions.withdrawAll`, cause `policy`), once per slot until it asks again. Never a throw.
 	 */
@@ -496,7 +556,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 	const slotFor = (name) => {
 		let slot = slots.get(name);
 		if (!slot) {
-			slot = { name, entry: null, digest: null, lease: null, leaseLost: false, orphanChecked: false, walked: false, state: "stopped", reason: null, fitted: false, elsewhereHere: false, noteSeen: null, run: null, restarts: [], backoffMs: 0, refusalBackoffMs: 0, notBefore: 0, egressCheckedAt: 0, pagesReadAt: 0, pagePublished: null, pageCleared: false, pageUnread: null, questionsSynced: null, questionsSyncedAt: 0, questionsWithdrawn: false, heartbeatAgeMs: null, pendingPause: null, pauseFresh: false, busy: null, guarding: null, fencing: null, holdSpentDay: null, today: null };
+			slot = { name, entry: null, digest: null, lease: null, leaseLost: false, orphanChecked: false, walked: false, state: "stopped", reason: null, fitted: false, elsewhereHere: false, noteSeen: null, run: null, restarts: [], backoffMs: 0, refusalBackoffMs: 0, notBefore: 0, egressCheckedAt: 0, pagesReadAt: 0, pagePublished: null, pageCleared: false, pageUnread: null, questionsSynced: null, questionsSyncedAt: 0, questionsWithdrawn: false, messagesFailed: null, outboxFailed: null, outboxCleared: false, heartbeatAgeMs: null, pendingPause: null, pauseFresh: false, busy: null, guarding: null, fencing: null, holdSpentDay: null, today: null };
 			slots.set(name, slot);
 		}
 		return slot;
@@ -622,6 +682,9 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		if (!held(slot)) return fenceOnce(slot);
 		// Issue #1162: once more at the segment's end, with its writer gone, before its secrets are forgotten.
 		await readPages(slot, slot.entry, run);
+		// Issue #1266: and its outbox, whatever its file's facts say, so an entry written in its last seconds is still sent
+		// or refused.
+		await readOutbox(slot, run, { force: true });
 		removeCredentials(slot.name);
 		await egress.close(run.venue, slot.name);
 		await closeSegment(slot, run, reason, result);
@@ -758,6 +821,9 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			// Nor its questions (issue #1166): the next read syncs them again, and a policy withdraw is asked again.
 			slot.questionsSynced = null;
 			slot.questionsWithdrawn = false;
+			// Nor its messages (issue #1266): its thread and its outbox are read again whole, and settlements cleared again.
+			messages?.forget?.(slot.name);
+			slot.outboxCleared = false;
 			return true;
 		}
 		if (answer.unreadable) set(slot, "refused", "lease-unreadable");
@@ -1007,6 +1073,9 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		// before anything that reserves; a refused start later leaves them there for the next. Read whole, whatever the
 		// resident's `v` says (`force`).
 		await deliverAnswers(slot, { force: true });
+		// Issue #1266: likewise its messages, judged against the file as it reads now (one whose way is no longer declared
+		// is refused here), read whole.
+		await deliverMessages(slot, { force: true });
 		// The model side: keys, models file and the reservation, before anything is made for the container.
 		if (!held(slot)) return;
 		let money = entry.side === "model" ? await prepareMoney(slot, entry, t) : null;
@@ -1326,6 +1395,9 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			if (slot.run !== null) await stopRun(slot, "entry-removed");
 			if (!slot.questionsWithdrawn && !movedAway(slot.name)) await withdrawQuestions(slot);
 			await clearPage(slot);
+			// Issue #1266: removed, its outbox's settlements go too; moved, they stay for the worker that runs it now.
+			if (!movedAway(slot.name)) await clearOutbox(slot);
+			messages?.forget?.(slot.name);
 			await release(slot);
 			slots.delete(slot.name);
 			refreshBudget();
@@ -1356,6 +1428,9 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			slot.questionsWithdrawn = false;
 			slot.questionsSynced = null;
 		}
+		// Issue #1266: an entry without `messages` reads no outbox; settlements an earlier entry or holder left go, once.
+		if (!entry.messages && !slot.outboxCleared) await clearOutbox(slot);
+		else if (entry.messages) slot.outboxCleared = false;
 		// Issue #1164: an entry without `pages` has no page; one left by an earlier entry or holder is deleted, once.
 		if (!entry.pages && !slot.pageCleared) await clearPage(slot);
 		else if (entry.pages) slot.pageCleared = false;
@@ -1439,6 +1514,9 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 					}
 					// Issue #1166: every tick, the answers a person gave since, into its /inbox.
 					await deliverAnswers(slot);
+					// Issue #1266: and its messages, then what its outbox asks.
+					await deliverMessages(slot);
+					await readOutbox(slot, run);
 					if (held(slot)) feedFilter?.sync(entry);
 					if (slot.run === run) set(slot, "running", run.keyless ? "hold-spent" : null);
 				}
@@ -1514,6 +1592,9 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			egressUnread: run?.egressUnread ?? null,
 			// Issue #1218: the running segment's subscription login, where it has one.
 			login: run?.login ?? null,
+			// Issue #1266: while its entry declares messages, whether people may send them: a console reads its presence as
+			// this worker delivering them. Absent otherwise.
+			...(slot.entry?.messages ? { messages: { people: slot.entry.messages.people === true } } : {}),
 		});
 		if (!out.ok && out.fenced) slot.leaseLost = true;
 	};

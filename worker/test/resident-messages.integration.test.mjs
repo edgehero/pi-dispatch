@@ -10,11 +10,13 @@ import {
 	RESIDENT_MESSAGES_KEPT,
 	RESIDENT_MESSAGES_PEOPLE_OPEN_MAX,
 	RESIDENT_MESSAGES_RATE_TTL_MS,
+	RESIDENT_MESSAGES_READ_MAX,
 	makeResidentMessages,
 	residentMessageKey,
 	residentMessagesOrderKey,
 	residentMessagesRateKey,
 	residentMessagesVersionKey,
+	residentOutboxKey,
 } from "../src/resident-messages.mjs";
 
 // The resident message store (issue #1266, INT-RESIDENT-MESSAGES-KEY) against a real Valkey, where its one script runs:
@@ -79,7 +81,7 @@ test.after(async () => {
 	for (const n of names) {
 		const thread = await redis.zrange(residentMessagesOrderKey(n), 0, -1);
 		for (const id of thread) ids.add(id);
-		await redis.del(residentMessagesOrderKey(n), residentMessagesVersionKey(n), residentLeaseKey(n), residentGenKey(n));
+		await redis.del(residentMessagesOrderKey(n), residentMessagesVersionKey(n), residentOutboxKey(n), residentLeaseKey(n), residentGenKey(n));
 		let cursor = "0";
 		do {
 			const [next, found] = await redis.scan(cursor, "MATCH", `resident:msgs:rate:${n}:*`, "COUNT", 500);
@@ -119,7 +121,7 @@ test("push: a person's message queued, refused for its text (8 KiB, never cut), 
 	assert.equal((await s.push({ to: a, by: "ops", text: "room again" })).result, "queued");
 	// A delivered one may have been read: withdraw says so.
 	const l = await lease(a);
-	assert.equal((await s.deliver({ name: a, id: first.record.id, seq: 1, host: "mini2", fence: fence(l) })).result, "delivered");
+	assert.equal((await s.deliver({ name: a, id: first.record.id, seq: 1, host: "mini2", declared: true, fence: fence(l) })).result, "delivered");
 	const late = await s.withdraw({ id: first.record.id });
 	assert.deepEqual([late.result, late.delivered], ["withdrawn", true]);
 	assert.equal(late.record.host, undefined, "the console wrote its last state, so no worker is named");
@@ -134,7 +136,7 @@ test("expiry at 7 days, read from an injected clock: a person's open message rea
 	const l = await lease(a);
 	const queued = await s.push({ to: a, by: "ops", text: "queued and never delivered" });
 	const delivered = await s.push({ to: a, by: "ops", text: "delivered and never answered" });
-	await s.deliver({ name: a, id: delivered.record.id, seq: 1, host: "mini2", fence: fence(l) });
+	await s.deliver({ name: a, id: delivered.record.id, seq: 1, host: "mini2", declared: true, fence: fence(l) });
 	const just = queued.record.at + RESIDENT_MESSAGE_EXPIRY_MS - 1;
 	assert.equal((await s.thread(a, { now: just })).records.filter((r) => r.state === "expired").length, 0, "a millisecond before its 7 days");
 	clock.set(queued.record.at + RESIDENT_MESSAGE_EXPIRY_MS + 5000);
@@ -143,7 +145,7 @@ test("expiry at 7 days, read from an injected clock: a person's open message rea
 	assert.equal((await s.read(queued.record.id)).record.state, "queued");
 	assert.deepEqual((await s.openFromPeople(a)).records, [], "and neither counts as open");
 	assert.deepEqual((await s.queued(a)).records, []);
-	assert.deepEqual(await s.deliver({ name: a, id: queued.record.id, seq: 2, host: "mini2", fence: fence(l) }), { refused: "expired" });
+	assert.deepEqual(await s.deliver({ name: a, id: queued.record.id, seq: 2, host: "mini2", declared: true, fence: fence(l) }), { refused: "expired" });
 	assert.deepEqual(await s.withdraw({ id: delivered.record.id }), { refused: "expired" });
 	const answered = await s.reply({ name: a, replyTo: delivered.record.id, text: "too late", host: "mini2", fence: fence(l) });
 	assert.equal(answered.refused, "expired");
@@ -170,13 +172,13 @@ test("deliver and reply behind the recipient's and the replier's leases: a stale
 	assert.equal(await version(a), before, "nothing was written");
 	assert.equal((await s.read(id)).record.state, "queued");
 	// Delivered, and again with its seq after a crash (nothing written), never under another seq.
-	const delivered = await s.deliver({ name: a, id, seq: 7, host: "mini2", fence: fence(la) });
+	const delivered = await s.deliver({ name: a, id, seq: 7, host: "mini2", declared: true, fence: fence(la) });
 	assert.equal(delivered.result, "delivered");
 	assert.deepEqual([delivered.record.state, delivered.record.seq, delivered.record.host, typeof delivered.record.deliveredAt], ["delivered", 7, "mini2", "number"]);
 	const v = await version(a);
-	assert.equal((await s.deliver({ name: a, id, seq: 7, host: "mini2", fence: fence(la) })).result, "delivered");
+	assert.equal((await s.deliver({ name: a, id, seq: 7, host: "mini2", declared: true, fence: fence(la) })).result, "delivered");
 	assert.equal(await version(a), v, "the same delivery again writes nothing");
-	assert.deepEqual(await s.deliver({ name: a, id, seq: 8, host: "mini2", fence: fence(la) }), { refused: "not-queued" });
+	assert.deepEqual(await s.deliver({ name: a, id, seq: 8, host: "mini2", declared: true, fence: fence(la) }), { refused: "not-queued" });
 	assert.deepEqual(await s.deliver({ name: b, id, seq: 1, host: "mini3", fence: fence(lb) }), { refused: "not-addressed" });
 	assert.deepEqual(await s.deliver({ name: a, id: "d".repeat(32), seq: 1, host: "mini2", fence: fence(la) }), { refused: "unknown" });
 	for (const bad of [{ seq: 0 }, { seq: 1_000_000 }, { host: "a:b" }, { id: "x" }]) assert.deepEqual(await s.deliver({ name: a, id, seq: 1, host: "mini2", fence: fence(la), ...bad }), { refused: "invalid" }, JSON.stringify(bad));
@@ -239,9 +241,9 @@ test("send: a declared pair on both threads with both counters raised, 30 an hou
 	for (let i = 0; i < 9; i++) assert.equal((await s.send({ from: a, to: d, text: `d${i}`, declared: true, host: "mini2", fence: fence(la) })).result, "queued");
 	assert.equal(await redis.get(residentMessagesRateKey(a, null, clock.now())), "30");
 	const threadBefore = await redis.zcard(residentMessagesOrderKey(a));
-	assert.deepEqual(await s.send({ from: a, to: e, text: "e0", declared: true, host: "mini2", fence: fence(la) }), { refused: "rate" }, "past its hour: refused, and kept nowhere");
-	assert.deepEqual(await s.send({ from: a, to: e, text: "psst", declared: false, host: "mini2", fence: fence(la) }), { refused: "not-declared" }, "a refusal past its hour is its word alone, for the caller's audit");
-	assert.deepEqual(await s.send({ from: a, to: e, text: "", declared: true, host: "mini2", fence: fence(la) }), { refused: "text-empty" });
+	assert.deepEqual(await s.send({ from: a, to: e, text: "e0", declared: true, host: "mini2", fence: fence(la) }), { refused: "rate", over: true }, "past its hour: refused, kept nowhere, and said to be past it");
+	assert.deepEqual(await s.send({ from: a, to: e, text: "psst", declared: false, host: "mini2", fence: fence(la) }), { refused: "not-declared", over: true }, "a refusal past its hour is its word alone, said to be past it");
+	assert.deepEqual(await s.send({ from: a, to: e, text: "", declared: true, host: "mini2", fence: fence(la) }), { refused: "text-empty", over: true });
 	assert.equal(await redis.zcard(residentMessagesOrderKey(a)), threadBefore, "so refusals fill a thread no faster than sends");
 	assert.equal(await redis.get(residentMessagesRateKey(a, null, clock.now())), "30");
 	// The next UTC hour opens new counters.
@@ -263,9 +265,9 @@ test("send: a declared pair on both threads with both counters raised, 30 an hou
 	assert.deepEqual(await s.refuse({ from: a, replyTo: "b".repeat(32), reason: "outbox-invalid", host: "mini2", fence: fence(la) }), { refused: "unknown" });
 	assert.deepEqual(await s.refuse({ from: a, replyTo: sent.record.id, reason: "outbox-invalid", host: "mini2", fence: fence(la) }), { refused: "unknown" }, "a message a sent is not one it answers");
 	for (const bad of [{ reason: "fenced" }, { reason: "made-up" }, { to: null, replyTo: null }]) assert.deepEqual(await s.refuse({ from: a, to: b, reason: "outbox-invalid", host: "mini2", fence: fence(la), ...bad }), { refused: "invalid" }, JSON.stringify(bad));
-	assert.equal(await redis.get(residentMessagesRateKey(a, null, clock.now())), "4", "two sends and two recorded refusals this hour");
+	assert.equal(await redis.get(residentMessagesRateKey(a, null, clock.now())), "6", "two sends, two recorded refusals and (issue #1266) two refusals that named nobody, each counted as a kept one is");
 	for (let i = 0; i < 26; i++) await s.refuse({ from: a, to: b, reason: "outbox-invalid", host: "mini2", fence: fence(la) });
-	assert.deepEqual(await s.refuse({ from: a, to: b, reason: "outbox-invalid", host: "mini2", fence: fence(la) }), { refused: "rate" }, "and past the hour a refused entry is kept nowhere either");
+	assert.deepEqual(await s.refuse({ from: a, to: b, reason: "outbox-invalid", host: "mini2", fence: fence(la) }), { refused: "rate", over: true }, "and past the hour a refused entry is kept nowhere either");
 	assert.equal((await s.thread(b)).records.some((r) => r.state === "refused"), false, "no refused attempt ever reaches the recipient's thread");
 });
 
@@ -295,8 +297,17 @@ test("a pair no longer declared carries nothing more: deliver refuses what it le
 	assert.equal((await s.read(second.record.id)).record.state, "delivered", "a refused answer answers nothing");
 	assert.equal((await s.reply({ name: b, replyTo: second.record.id, text: "ack", declared: true, host: "mini3", fence: fence(lb) })).result, "answered");
 	const asked = await s.push({ to: b, by: "ops", text: "status?" });
-	assert.equal((await s.deliver({ name: b, id: asked.record.id, seq: 3, host: "mini3", fence: fence(lb) })).result, "delivered", "a person's message needs no pair");
-	assert.equal((await s.reply({ name: b, replyTo: asked.record.id, text: "fine", host: "mini3", fence: fence(lb) })).result, "answered");
+	assert.equal((await s.deliver({ name: b, id: asked.record.id, seq: 3, host: "mini3", declared: true, fence: fence(lb) })).result, "delivered", "a person's message needs no pair, only its own way in");
+	assert.equal((await s.reply({ name: b, replyTo: asked.record.id, text: "fine", host: "mini3", fence: fence(lb) })).result, "answered", "and an answer to a person needs nothing declared");
+	// Issue #1266: an entry that no longer says messages.people (the delivery's reading, `declared`) refuses a person's
+	// message it left queued, kept on the recipient's thread, where a person reads it, never delivered.
+	const vb = await version(b);
+	const late = await s.push({ to: b, by: "ann", text: "anyone?" });
+	const shut = await s.deliver({ name: b, id: late.record.id, seq: 4, host: "mini3", fence: fence(lb) });
+	assert.deepEqual([shut.refused, shut.record.state, shut.record.reason, shut.record.seq], ["not-declared", "refused", "not-declared", undefined]);
+	assert.ok((await s.thread(b)).records.some((r) => r.id === late.record.id && r.state === "refused"), "on the recipient's thread");
+	assert.ok((await version(b)) > vb + 1, "which is told");
+	assert.deepEqual((await s.openFromPeople(b)).records.map((r) => r.id), [], "and it holds no place among the open ones");
 });
 
 test("an answer past the hourly caps is refused: kept while its sender is inside its hour, its word alone past it (live Valkey)", { skip, timeout: 30_000 }, async () => {
@@ -315,7 +326,7 @@ test("an answer past the hourly caps is refused: kept while its sender is inside
 	for (let i = 0; i < 10; i++) await s.send({ from: b, to: c, text: `c${i}`, declared: true, host: "mini3", fence: fence(lb) });
 	for (let i = 0; i < 9; i++) await s.send({ from: b, to: d, text: `d${i}`, declared: true, host: "mini3", fence: fence(lb) });
 	assert.equal(await redis.get(residentMessagesRateKey(b, null, clock.now())), "30");
-	assert.deepEqual(await s.reply({ name: b, replyTo: m2.record.id, text: "seen", declared: true, host: "mini3", fence: fence(lb) }), { refused: "rate" });
+	assert.deepEqual(await s.reply({ name: b, replyTo: m2.record.id, text: "seen", declared: true, host: "mini3", fence: fence(lb) }), { refused: "rate", over: true });
 	clock.set(Date.parse("2026-12-09T11:00:00.000Z"));
 	assert.equal((await s.reply({ name: b, replyTo: m2.record.id, text: "seen", declared: true, host: "mini3", fence: fence(lb) })).result, "answered", "the next hour takes it");
 });
@@ -432,6 +443,82 @@ test("a record this build cannot read: newer is shown as newer, and anything els
 	assert.deepEqual(await s.deliver({ name: a, id: broken, seq: 1, host: "mini2", fence: fence(la) }), { refused: "state-invalid" });
 	assert.deepEqual(await s.read(broken), { refused: "state-invalid" });
 	assert.equal(await redis.get(residentMessageKey(broken)), "{not json", "left as it was");
+});
+
+test("the outbox's settlement (#1266): written by the same script as the send, the answer or the refusal, an entry settled once answering settled and writing nothing, settle alone for an entry naming nobody, and prune to what the file lists (live Valkey)", { skip, timeout: 30_000 }, async () => {
+	const { s, name, lease, fence, version } = await world();
+	const a = name();
+	const b = name();
+	const la = await lease(a);
+	const lb = await lease(b, "mini3");
+	const sent = await s.send({ from: a, to: b, text: "hello", declared: true, host: "mini2", fence: fence(la), outbox: "hi-1" });
+	assert.equal(sent.result, "queued");
+	assert.deepEqual((await s.outboxSettlements(a)).settlements, { "hi-1": { state: "sent", message: sent.record.id } });
+	assert.equal(await redis.pttl(residentOutboxKey(a)), -1, "no time to live: a settlement lasts while the outbox may list its id");
+	// Read again (a crash before its answer file, a new holder): settled, so nothing more is written, whatever it says now.
+	const v = await version(b);
+	assert.deepEqual(await s.send({ from: a, to: b, text: "hello", declared: true, host: "mini2", fence: fence(la), outbox: "hi-1" }), { refused: "settled", settlement: { state: "sent", message: sent.record.id } });
+	assert.deepEqual(await s.send({ from: a, to: b, text: "other words", declared: false, host: "mini2", fence: fence(la), outbox: "hi-1" }), { refused: "settled", settlement: { state: "sent", message: sent.record.id } });
+	assert.equal(await version(b), v, "nothing was written");
+	assert.equal((await s.queued(b)).records.length, 1, "one message, never two");
+	// A refused attempt is settled with its word and, where kept, its record.
+	const undeclared = await s.send({ from: a, to: b, text: "no pair", declared: false, host: "mini2", fence: fence(la), outbox: "hi-2" });
+	assert.deepEqual((await s.outboxSettlements(a)).settlements["hi-2"], { state: "refused", message: undeclared.record.id, reason: "not-declared" });
+	// The answer, behind the replier's lease, settled in the replier's hash; an unknown original settled with no record.
+	const delivered = await s.deliver({ name: b, id: sent.record.id, seq: 1, host: "mini3", declared: true, fence: fence(lb) });
+	assert.equal(delivered.result, "delivered");
+	const answered = await s.reply({ name: b, replyTo: sent.record.id, text: "hi back", declared: true, host: "mini3", fence: fence(lb), outbox: "r1" });
+	assert.equal(answered.result, "answered");
+	assert.deepEqual(await s.reply({ name: b, replyTo: "c".repeat(32), text: "who?", declared: true, host: "mini3", fence: fence(lb), outbox: "r2" }), { refused: "unknown" });
+	assert.deepEqual((await s.outboxSettlements(b)).settlements, { r1: { state: "sent", message: answered.record.id }, r2: { state: "refused", reason: "unknown" } });
+	assert.deepEqual((await s.reply({ name: b, replyTo: sent.record.id, text: "again", declared: true, host: "mini3", fence: fence(lb), outbox: "r1" })).refused, "settled");
+	// A refusal its worker records: settled with the outbox's own word, and one naming nobody settled alone.
+	const recorded = await s.refuse({ from: a, to: b, reason: "outbox-invalid", text: "", host: "mini2", fence: fence(la), outbox: "bad-1" });
+	assert.equal(recorded.result, "recorded");
+	assert.deepEqual(await s.refuse({ from: a, replyTo: "d".repeat(32), reason: "outbox-invalid", host: "mini2", fence: fence(la), outbox: "bad-2" }), { refused: "unknown" });
+	assert.deepEqual(await s.settleOutbox({ name: a, outbox: "read-1", reason: "not-built", fence: fence(la) }), { ok: true, settlement: { state: "refused", reason: "not-built" } });
+	assert.deepEqual(await s.settleOutbox({ name: a, outbox: "read-1", reason: "not-built", fence: fence(la) }), { refused: "settled", settlement: { state: "refused", reason: "not-built" } });
+	assert.deepEqual(await s.settleOutbox({ name: a, outbox: "read-2", reason: "not-built", fence: fence(lb) }), { refused: "fenced" }, "behind its own lease");
+	const settledA = (await s.outboxSettlements(a)).settlements;
+	assert.deepEqual(Object.keys(settledA).sort(), ["bad-1", "bad-2", "hi-1", "hi-2", "read-1"]);
+	assert.deepEqual([settledA["bad-1"], settledA["bad-2"]], [{ state: "refused", message: recorded.record.id, reason: "outbox-invalid" }, { state: "refused", reason: "outbox-invalid" }]);
+	// Pruned to the ids the file still lists: an id it dropped is never read again.
+	assert.deepEqual(await s.pruneOutbox({ name: a, keep: ["hi-2", "read-1"], fence: fence(la) }), { ok: true, pruned: 3 });
+	assert.deepEqual(Object.keys((await s.outboxSettlements(a)).settlements).sort(), ["hi-2", "read-1"]);
+	assert.deepEqual(await s.pruneOutbox({ name: a, keep: [], fence: { key: la.key, value: "stale" } }), { refused: "fenced" });
+	assert.deepEqual(await s.pruneOutbox({ name: a, keep: ["Bad Id"], fence: fence(la) }), { refused: "invalid" });
+	assert.deepEqual(await s.send({ from: a, to: b, text: "x", declared: true, host: "mini2", fence: fence(la), outbox: "x".repeat(41) }), { refused: "invalid" });
+	// Past the sender's hour, an attempt kept nowhere is still settled, with its word alone.
+	const counted = Number(await redis.get(residentMessagesRateKey(a, null, sent.record.at)));
+	for (let i = counted; i < 30; i++) await s.refuse({ from: a, to: b, reason: "outbox-invalid", host: "mini2", fence: fence(la) });
+	assert.deepEqual(await s.send({ from: a, to: b, text: "over", declared: true, host: "mini2", fence: fence(la), outbox: "late" }), { refused: "rate", over: true });
+	assert.deepEqual((await s.outboxSettlements(a)).settlements.late, { state: "refused", reason: "rate" });
+	// A refusal that keeps no record counts toward the hour as a kept one does, and past it says so: settled all the same.
+	assert.deepEqual(await s.settleOutbox({ name: a, outbox: "read-9", reason: "not-built", fence: fence(la) }), { ok: true, settlement: { state: "refused", reason: "not-built" }, over: true });
+	assert.deepEqual(await s.reply({ name: a, replyTo: "9".repeat(32), text: "who?", declared: true, host: "mini2", fence: fence(la), outbox: "r-9" }), { refused: "unknown", over: true });
+	assert.deepEqual((await s.outboxSettlements(a)).settlements["r-9"], { state: "refused", reason: "unknown" });
+});
+
+test("addressed (#1266): every record on a thread addressed to it, oldest first, as read at the clock, and whether the read took the whole thread (live Valkey)", { skip, timeout: 30_000 }, async () => {
+	const { s, clock, name, lease, fence } = await world();
+	const a = name();
+	const b = name();
+	const la = await lease(a);
+	const lb = await lease(b, "mini3");
+	const fromPerson = await s.push({ to: a, by: "ops", text: "one" });
+	const fromB = await s.send({ from: b, to: a, text: "two", declared: true, host: "mini3", fence: fence(lb) });
+	await s.send({ from: a, to: b, text: "mine, to b", declared: true, host: "mini2", fence: fence(la) });
+	const read = await s.addressed(a);
+	assert.deepEqual([read.ok, read.complete, read.unreadable], [true, true, 0]);
+	assert.deepEqual(read.records.map((r) => r.id), [fromPerson.record.id, fromB.record.id], "only what is addressed to it");
+	clock.set(fromPerson.record.at + RESIDENT_MESSAGE_EXPIRY_MS);
+	assert.deepEqual((await s.addressed(a)).records.map((r) => r.state), ["expired", "queued"], "as read at the clock");
+	// A thread longer than the read: not complete.
+	const many = Array.from({ length: RESIDENT_MESSAGES_READ_MAX + 1 }, (_, i) => [String(i), `${String(i).padStart(32, "0")}`]).flat();
+	await redis.zadd(residentMessagesOrderKey(b), ...many);
+	const long = await s.addressed(b);
+	assert.deepEqual([long.ok, long.complete], [true, false]);
+	assert.deepEqual(await s.addressed("Bad"), { refused: "invalid" });
 });
 
 test("every closed word was answered by some write above (live Valkey)", { skip }, () => {

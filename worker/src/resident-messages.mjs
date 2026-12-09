@@ -2,8 +2,8 @@
  * A resident's messages (issue #1266, `INT-RESIDENT-MESSAGES-KEY`, `DES-RESIDENT-MESSAGES-VIA-THE-WORKER`): the store a
  * person's message to a resident, a resident's message to another and a reply go through, in Valkey, so a pair works
  * across workers and every message is a record its worker can audit. A library: the supervisor's delivery and outbox
- * and the console's panel are its callers, and none is wired yet (a resident whose entry has `messages` is refused
- * `messages-not-built`). Exported as `@edgehero/pi-dispatch/resident-messages`.
+ * (resident-message-flow.mjs) and the console's panel are its callers. Exported as
+ * `@edgehero/pi-dispatch/resident-messages`.
  *
  * KEYS (a name by the resident name rule, an id 32 lower-case hex, an hour `YYYYMMDDHH` in UTC):
  *   resident:msg:<id>                            one record, JSON, `RESIDENT_MESSAGE_TTL_MS` (35 days) from its last write
@@ -15,8 +15,11 @@
  *                                                reads the records again only when it moved; 35 days from its last write
  *   resident:msgs:rate:<name>:<hour>             the resident's messages to other residents that hour, 2 hours
  *   resident:msgs:rate:<from>:<to>:<hour>        the pair's, 2 hours
- *   resident:outbox:<name>                       a hash, outbox entry id -> what its worker settled it as (JSON), so an
- *                                                entry read again is never sent twice; 7 days (the outbox's, defined here)
+ *   resident:outbox:<name>                       a hash, outbox entry id -> what its worker settled it as (JSON,
+ *                                                `{ state, message?, reason? }`), so an entry read again is never sent
+ *                                                twice; written in the same script as the send, reply or refusal it
+ *                                                settles, pruned to the ids its outbox still lists;
+ *                                                no time to live (at most 16 ids), gone with its last id
  *   resident:reads:<name>:<hour>                 the items its worker read for it that hour (the item read's), 2 hours
  *
  * THE RECORD, `{ v: 1, id, to, from, replyTo, at, state, reason?, text, digest, seq?, deliveredAt?, answeredAt?,
@@ -41,8 +44,9 @@
  *   withdraw    a person's `queued` or `delivered` message, `withdrawn`, by any person at the console, as the steer
  *               inbox's withdraw is; says whether it had been delivered, since a delivered one may have been read
  *   deliver     `queued` to `delivered`, with `deliveredAt` and the inbox file's `seq`; the same `seq` again answers
- *               `delivered` and writes nothing (a delivery retried after a crash). A resident's message goes only where
- *               the caller says both entries still name the pair (`declared`); else it is refused `not-declared`
+ *               `delivered` and writes nothing (a delivery retried after a crash). A message goes only where the caller
+ *               says the way it came is still declared (`declared`): for a resident's, both entries still name the pair;
+ *               for a person's, the recipient's entry still says `messages.people`. Else it is refused `not-declared`
  *   reply       one answer to a message addressed to the replier, `queued` for a resident (its worker delivers it, and
  *               only where the pair is still declared) and `delivered` for a person (the console shows it; nothing
  *               carries it further), the original `answered`
@@ -50,11 +54,27 @@
  *               (`rate`), and only where the caller says both entries declare the pair (`not-declared`)
  *   refuse      an outbox entry its worker refused, recorded where it names a recipient (`to`, or `replyTo` a message
  *               addressed to the sender)
+ *   settle      an outbox entry its worker refused that names no recipient at all: its settlement alone
+ *   prune       the outbox's settlements of the ids its file no longer lists
+ *
+ * THE OUTBOX'S SETTLEMENT (issue #1266). `send`, `reply` and `refuse` take the outbox entry's own id (`outbox`, the
+ * resident's, `RESIDENT_OUTBOX_ID_RE`) and settle it in `resident:outbox:<sender>` in the same script as the write, on
+ * every answer past the fence: `{ state: "sent", message }` for a message written, `{ state: "refused", message?,
+ * reason }` for one refused (`message` where the attempt was kept). An entry already settled answers `settled` with its
+ * settlement and writes nothing. In one script, so a worker that dies between the write and the settlement cannot
+ * exist: an outbox read again by the next holder never sends an entry twice. A settlement is kept while its entry is in
+ * the outbox; once the file no longer lists it, `prune` drops it, so the hash holds what one file can list and no more.
+ * It has no time to live: an outbox may list an entry for as long as its resident is quiet, a week or a month, and a
+ * settlement that lapsed under it would let the next read send the entry again. Its worker prunes it empty (the key
+ * then goes) when the outbox file is gone, when the entry no longer declares `messages`, and when the entry is removed.
+ * A refusal that keeps no record (no recipient could be named, `settle`, or none could be read) counts toward the
+ * sender's hour as a kept refusal does; a refusal past that hour is answered with `over: true`, so its worker writes one
+ * row for the hour rather than one for each.
  *
  * A reply to a resident counts toward the same hourly caps as a send: two residents that answer each other's answers
  * stop at the pair's cap, where one reply per message alone would let them go on. A refused attempt is on its sender's
  * thread only, never its recipient's, and counts toward its sender's hour as a send does; once the sender is past its
- * hour's count an attempt is refused and kept nowhere, its word the caller's to audit. So refusals fill a thread no
+ * hour's count an attempt is refused and kept nowhere, answered with its word and `over: true`. So refusals fill a thread no
  * faster than sends do. A new record never takes an id already kept (`invalid`).
  *
  * EXPIRY IS READ, NOT WRITTEN. A person's message still `queued` or `delivered` 7 days after its `at` reads as `expired`
@@ -109,14 +129,23 @@ export const RESIDENT_MESSAGES_PAIR_HOUR_MAX = 10;
 /** An hour's counters outlive their hour by one, so a write at its last instant still finds its count. */
 export const RESIDENT_MESSAGES_RATE_TTL_MS = 2 * HOUR_MS;
 export const RESIDENT_READS_TTL_MS = 2 * HOUR_MS;
-/** How long an outbox entry's settlement is kept: longer than any resident leaves an entry in its outbox. */
-export const RESIDENT_OUTBOX_TTL_MS = 7 * DAY_MS;
+/** An outbox entry's own id, the resident's (issue #1266): 1 to 40 of `[a-z0-9_-]`. */
+export const RESIDENT_OUTBOX_ID_RE = /^[a-z0-9_-]{1,40}$/;
+/** The most entries one outbox file may list, and so the most settlements its hash keeps after a prune. */
+export const RESIDENT_OUTBOX_ENTRIES_MAX = 16;
+/** How many ids of a thread one `addressed` read takes, oldest first: past it the read says it is not complete. */
+export const RESIDENT_MESSAGES_READ_MAX = 2 * RESIDENT_MESSAGES_KEPT;
 
 export const RESIDENT_MESSAGE_STATES = Object.freeze(["queued", "delivered", "answered", "withdrawn", "refused", "expired"]);
 /** The words a write answers when it wrote what it was asked to. */
 export const RESIDENT_MESSAGE_RESULTS = Object.freeze(["queued", "withdrawn", "delivered", "answered", "recorded"]);
-/** The words a write answers when it did not; a resident's send or reply may have recorded the attempt (its `record`). */
-export const RESIDENT_MESSAGE_REFUSALS = Object.freeze(["invalid", "text-empty", "text-too-long", "text-invalid", "messages-full", "unknown", "not-person", "not-open", "not-queued", "expired", "not-addressed", "already-answered", "not-declared", "rate", "fenced", "state-invalid", "newer"]);
+/**
+ * The words a write answers when it did not; a resident's send or reply may have recorded the attempt (its `record`).
+ * `settled` (issue #1266): the outbox entry it was asked for is settled already, and its settlement is the answer.
+ */
+export const RESIDENT_MESSAGE_REFUSALS = Object.freeze(["invalid", "text-empty", "text-too-long", "text-invalid", "messages-full", "unknown", "not-person", "not-open", "not-queued", "expired", "not-addressed", "already-answered", "not-declared", "rate", "fenced", "state-invalid", "newer", "settled"]);
+/** An outbox entry's two settled states: a message written (`sent`), or the entry refused. */
+export const RESIDENT_OUTBOX_STATES = Object.freeze(["sent", "refused"]);
 /** The words a `refused` record may carry as its `reason`: an outbox entry's own, and every refusal a send or reply records. */
 export const RESIDENT_MESSAGE_RECORD_REASONS = Object.freeze(["outbox-invalid", "text-empty", "text-too-long", "text-invalid", "unknown", "not-addressed", "not-open", "expired", "already-answered", "not-declared", "rate"]);
 
@@ -201,6 +230,25 @@ export function residentMessageOf(raw) {
 	return out;
 }
 
+const WORD_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/**
+ * An outbox entry's settlement read back (a JSON string or its object): `{ state, message?, reason? }`, `state` one of
+ * `RESIDENT_OUTBOX_STATES`, `message` a record's id, `reason` a closed word; null for anything else.
+ */
+export function residentOutboxSettlementOf(raw) {
+	let s;
+	try {
+		s = typeof raw === "string" ? JSON.parse(raw) : raw;
+	} catch {
+		return null;
+	}
+	if (!isPlain(s) || !RESIDENT_OUTBOX_STATES.includes(s.state)) return null;
+	if (s.message !== undefined && (typeof s.message !== "string" || !ID_RE.test(s.message))) return null;
+	if (s.reason !== undefined && (typeof s.reason !== "string" || s.reason.length > 64 || !WORD_RE.test(s.reason))) return null;
+	if (s.state === "refused" && s.reason === undefined) return null;
+	return { state: s.state, ...(s.message !== undefined ? { message: s.message } : {}), ...(s.reason !== undefined ? { reason: s.reason } : {}) };
+}
+
 /** A text as a message carries it: `{ text }` scrubbed and within the bound, or `{ refusal }`, never cut. */
 export function residentMessageText(raw) {
 	if (typeof raw !== "string" || malformed(raw)) return { refusal: "text-invalid" };
@@ -218,9 +266,31 @@ const SCRIPT = `local op = ARGV[1]; local now = tonumber(ARGV[2]); local p = cjs
 local MSG = ARGV[4]; local ORDER = ARGV[5]; local V = ARGV[6]; local RATE = ARGV[7]
 local ttl = tonumber(ARGV[8]); local kept = tonumber(ARGV[9]); local expiry = tonumber(ARGV[10])
 local peopleMax = tonumber(ARGV[11]); local senderMax = tonumber(ARGV[12]); local pairMax = tonumber(ARGV[13]); local rateTtl = tonumber(ARGV[14])
-local fenced = op == 'deliver' or op == 'reply' or op == 'send' or op == 'refuse'
+local OUTBOX = ARGV[15]
+local fenced = op == 'deliver' or op == 'reply' or op == 'send' or op == 'refuse' or op == 'settle' or op == 'prune'
 -- The fence first: a holder that lost its lease writes nothing, however late its write arrives.
 if fenced and (type(p.lease) ~= 'string' or redis.call('GET', KEYS[2]) ~= p.lease) then return {'fenced'} end
+-- An outbox entry's settlement (issue #1266), written by the script that writes what it caused, so no crash falls
+-- between the two. The sender is the writing resident: a send's and a refusal's record's, a reply's replier.
+local outboxOf = nil
+if type(p.outbox) == 'string' then
+ if op == 'send' or op == 'refuse' then outboxOf = p.record.from.name elseif op == 'reply' or op == 'settle' then outboxOf = p.name end
+end
+local function settle(state, id, reason)
+ if outboxOf == nil then return end
+ local s = {state = state}
+ if id then s.message = id end
+ if reason then s.reason = reason end
+ -- No time to live: a settlement lasts while its outbox may still list the id, which prune bounds (at most 16), so a
+ -- quiet resident's last entries are never sent again by a worker that reads them after a week. Persisted, in case a
+ -- life was set on the key by any earlier write.
+ redis.call('HSET', OUTBOX .. outboxOf, p.outbox, cjson.encode(s)); redis.call('PERSIST', OUTBOX .. outboxOf)
+end
+-- An entry settled already writes nothing more: its settlement is the answer.
+if outboxOf ~= nil then
+ local s = redis.call('HGET', OUTBOX .. outboxOf, p.outbox)
+ if s then return {'settled', s} end
+end
 local function decode(raw)
  if not raw then return nil, nil end
  local valid, r = pcall(cjson.decode, raw)
@@ -293,12 +363,23 @@ local function pairOver(from, to) return (tonumber(redis.call('GET', pairKey(fro
 -- A resident's attempt refused: kept on its sender's thread as refused, counted toward its sender's hour, so refusals
 -- fill no thread faster than sends do. Once the sender is past its hour's count the attempt is not kept: its word alone
 -- answers, for the caller's audit row.
+-- Past its hour, the answer says so ('over' third), so its worker writes no audit row for each such refusal.
 local function refused(r, why)
- if senderOver(r.from.name) then return {why} end
+ if senderOver(r.from.name) then settle('refused', nil, why); return {why, '', 'over'} end
  count(senderKey(r.from.name))
  r.state = 'refused'; r.reason = why
  save(r); index(r)
+ settle('refused', r.id, why)
  return {why, cjson.encode(r)}
+end
+-- An outbox refusal that keeps no record (no recipient could be named, or none could be read), settled with its reason:
+-- counted toward its sender's hour as a kept refusal is, so refused entries fill neither a thread nor its worker's audit
+-- faster than sends do; past the hour it is still settled, answered with 'over' and counted no more.
+local function alone(sender, reason, word)
+ settle('refused', nil, reason)
+ if senderOver(sender) then return {word, '', 'over'} end
+ count(senderKey(sender))
+ return {word}
 end
 -- Who a reply or a refused reply goes back to: the original's sender, a resident by name, a person in its own shape.
 local function senderOf(orig)
@@ -343,13 +424,19 @@ if op == 'deliver' then
  if expired(r) then return {'expired'} end
  if r.state == 'delivered' and r.seq == p.seq then return {'delivered', cjson.encode(r)} end
  if r.state ~= 'queued' then return {'not-queued'} end
- -- A pair either entry no longer names carries nothing more: what it left queued is refused, never delivered, and
- -- leaves the recipient's thread for its sender's alone.
- if r.from.kind == 'resident' and p.declared ~= true then
+ -- A way in no longer declared carries nothing more: what it left queued is refused, never delivered. A pair either
+ -- entry no longer names: the record leaves the recipient's thread for its sender's alone. An entry that no longer says
+ -- messages.people (issue #1266, the delivery's own reading): a person's record stays on the recipient's thread, the one
+ -- a person reads, refused.
+ if p.declared ~= true then
   r.state = 'refused'; r.reason = 'not-declared'; r.host = p.host
   save(r)
-  redis.call('ZREM', ORDER .. r.to, r.id)
-  touch(r.to); touch(r.from.name)
+  if r.from.kind == 'resident' then
+   redis.call('ZREM', ORDER .. r.to, r.id)
+   touch(r.to); touch(r.from.name)
+  else
+   touch(r.to)
+  end
   return {'not-declared', cjson.encode(r)}
  end
  r.state = 'delivered'; r.deliveredAt = now; r.seq = p.seq; r.host = p.host
@@ -359,9 +446,10 @@ end
 
 if op == 'reply' then
  local orig, bad = decode(redis.call('GET', KEYS[1]))
+ -- A record this build cannot read settles nothing: a later build may read it, and the entry is asked again then.
  if bad then return {bad} end
- if not orig then return {'unknown'} end
- if orig.to ~= p.name then return {'not-addressed'} end
+ if not orig then return alone(p.name, 'unknown', 'unknown') end
+ if orig.to ~= p.name then return alone(p.name, 'not-addressed', 'not-addressed') end
  local r = p.record
  r.to = senderOf(orig)
  if type(p.refuse) == 'string' then return refused(r, p.refuse) end
@@ -380,6 +468,7 @@ if op == 'reply' then
  save(r); index(r)
  orig.state = 'answered'; orig.answeredAt = now; orig.answerId = r.id; orig.host = p.host
  save(orig); touchAll(orig)
+ settle('sent', r.id, nil)
  return {'answered', cjson.encode(r), cjson.encode(orig)}
 end
 
@@ -390,6 +479,7 @@ if op == 'send' then
  if senderOver(r.from.name) or pairOver(r.from.name, r.to) then return refused(r, 'rate') end
  count(senderKey(r.from.name)); count(pairKey(r.from.name, r.to))
  save(r); index(r)
+ settle('sent', r.id, nil)
  return {'queued', cjson.encode(r)}
 end
 
@@ -398,14 +488,33 @@ if op == 'refuse' then
  if type(r.to) ~= 'string' then
   local orig = nil
   if type(r.replyTo) == 'string' then orig = decode(redis.call('GET', MSG .. r.replyTo)) end
-  if not orig or orig.to ~= r.from.name then return {'unknown'} end
+  if not orig or orig.to ~= r.from.name then return alone(r.from.name, r.reason, 'unknown') end
   r.to = senderOf(orig)
  end
  -- Kept and counted as any refused attempt is; past the sender's hour, answered rate and not kept.
- if senderOver(r.from.name) then return {'rate'} end
+ if senderOver(r.from.name) then settle('refused', nil, r.reason); return {'rate', '', 'over'} end
  count(senderKey(r.from.name))
  save(r); index(r)
+ settle('refused', r.id, r.reason)
  return {'recorded', cjson.encode(r)}
+end
+
+-- Issue #1266: an outbox entry refused before any recipient could be named (its kind not built here, its shape): its
+-- settlement alone, so the next read of the same file skips it. Checked above: one settled already answered settled.
+if op == 'settle' then
+ local out = alone(p.name, p.reason, 'recorded')
+ return out
+end
+
+-- Issue #1266: the settlements of the ids the outbox no longer lists, dropped, so the hash holds one file's worth.
+if op == 'prune' then
+ local keep = {}
+ for _, id in ipairs(p.keep) do keep[id] = true end
+ local dropped = 0
+ for _, id in ipairs(redis.call('HKEYS', OUTBOX .. p.name)) do
+  if not keep[id] then redis.call('HDEL', OUTBOX .. p.name, id); dropped = dropped + 1 end
+ end
+ return {'recorded', tostring(dropped)}
 end
 return {'invalid'}`;
 
@@ -432,13 +541,19 @@ export function makeResidentMessages({ redis, now = () => Date.now(), newId = ()
 			return { error: codeOf(error) };
 		}
 	};
-	const run = (op, keys, payload, at) => redis.eval(SCRIPT, keys.length, ...keys, op, String(at), JSON.stringify(payload), RESIDENT_MESSAGE_PREFIX, RESIDENT_MESSAGES_ORDER_PREFIX, RESIDENT_MESSAGES_VERSION_PREFIX, RESIDENT_MESSAGES_RATE_PREFIX, String(RESIDENT_MESSAGE_TTL_MS), String(RESIDENT_MESSAGES_KEPT), String(RESIDENT_MESSAGE_EXPIRY_MS), String(RESIDENT_MESSAGES_PEOPLE_OPEN_MAX), String(RESIDENT_MESSAGES_SENDER_HOUR_MAX), String(RESIDENT_MESSAGES_PAIR_HOUR_MAX), String(RESIDENT_MESSAGES_RATE_TTL_MS));
+	const run = (op, keys, payload, at) => redis.eval(SCRIPT, keys.length, ...keys, op, String(at), JSON.stringify(payload), RESIDENT_MESSAGE_PREFIX, RESIDENT_MESSAGES_ORDER_PREFIX, RESIDENT_MESSAGES_VERSION_PREFIX, RESIDENT_MESSAGES_RATE_PREFIX, String(RESIDENT_MESSAGE_TTL_MS), String(RESIDENT_MESSAGES_KEPT), String(RESIDENT_MESSAGE_EXPIRY_MS), String(RESIDENT_MESSAGES_PEOPLE_OPEN_MAX), String(RESIDENT_MESSAGES_SENDER_HOUR_MAX), String(RESIDENT_MESSAGES_PAIR_HOUR_MAX), String(RESIDENT_MESSAGES_RATE_TTL_MS), RESIDENT_OUTBOX_PREFIX);
 	/** The script's reply as an answer: a closed word, then the record it wrote or refused, then what the op adds. */
 	const answer = (reply) => {
 		const word = Array.isArray(reply) ? reply[0] : null;
+		// Issue #1266: an outbox entry settled already; its settlement is the answer, and nothing was written.
+		if (word === "settled") {
+			const settlement = residentOutboxSettlementOf(reply[1]);
+			return settlement === null ? { error: "state-invalid" } : { refused: "settled", settlement };
+		}
 		const record = Array.isArray(reply) && typeof reply[1] === "string" ? residentMessageOf(reply[1]) : null;
 		if (RESIDENT_MESSAGE_RESULTS.includes(word)) return record && !record.newer ? { ok: true, result: word, record } : { refused: "state-invalid" };
-		if (RESIDENT_MESSAGE_REFUSALS.includes(word)) return record && !record.newer ? { refused: word, record } : { refused: word };
+		// Issue #1266: 'over', a refusal past its sender's hour, kept nowhere and audited by no row of its own.
+		if (RESIDENT_MESSAGE_REFUSALS.includes(word)) return record && !record.newer ? { refused: word, record } : { refused: word, ...(Array.isArray(reply) && reply[2] === "over" ? { over: true } : {}) };
 		return { error: "state-invalid" };
 	};
 	/** A resident's lease, `{ key, value }`, when `fence` is that resident's own, else null. */
@@ -447,6 +562,8 @@ export function makeResidentMessages({ redis, now = () => Date.now(), newId = ()
 		return f !== null && f.key === residentLeaseKey(name) ? f : null;
 	};
 	const hostOk = (host) => typeof host === "string" && WORKER_NAME_RE.test(host);
+	/** An outbox entry's id where one is given (issue #1266), or null for a write no outbox asked for. */
+	const outboxOk = (outbox) => outbox === null || (typeof outbox === "string" && RESIDENT_OUTBOX_ID_RE.test(outbox));
 	/** A resident's new record, from its fields: the text judged, and kept only where it passed. */
 	const residentRecord = ({ id, to, from, replyTo, at, text, host }) => {
 		const judged = residentMessageText(text);
@@ -494,9 +611,10 @@ export function makeResidentMessages({ redis, now = () => Date.now(), newId = ()
 		}),
 
 		/**
-		 * A queued message to `name` delivered as its inbox file `seq`, behind `name`'s lease, by its worker `host`. A
-		 * resident's message needs `declared`, the caller's reading of the triggers file now (both entries still name the
-		 * pair): without it the message is refused `not-declared`, kept on its sender's thread alone, and never delivered.
+		 * A queued message to `name` delivered as its inbox file `seq`, behind `name`'s lease, by its worker `host`. It needs
+		 * `declared`, the caller's reading of the triggers file now: for a resident's message, both entries still name the
+		 * pair; for a person's (issue #1266), `name`'s entry still says `messages.people`. Without it the message is refused
+		 * `not-declared` and never delivered: a resident's is kept on its sender's thread alone, a person's on `name`'s.
 		 */
 		deliver: ({ name, id, seq, host, declared = false, fence = null } = {}) => safe(async () => {
 			if (residentNameProblem(name) !== null || typeof id !== "string" || !ID_RE.test(id) || !Number.isSafeInteger(seq) || seq < 1 || seq > SEQ_MAX || !hostOk(host)) return { refused: "invalid" };
@@ -513,15 +631,15 @@ export function makeResidentMessages({ redis, now = () => Date.now(), newId = ()
 		 * already answered, no longer open, expired, an undeclared pair, the hourly caps) is recorded on `name`'s thread and
 		 * answered with that record, while `name` is inside its hour's count; past it, with its word alone.
 		 */
-		reply: ({ name, replyTo, text, host, declared = false, fence = null } = {}) => safe(async () => {
-			if (residentNameProblem(name) !== null || typeof replyTo !== "string" || !ID_RE.test(replyTo) || !hostOk(host)) return { refused: "invalid" };
+		reply: ({ name, replyTo, text, host, declared = false, fence = null, outbox = null } = {}) => safe(async () => {
+			if (residentNameProblem(name) !== null || typeof replyTo !== "string" || !ID_RE.test(replyTo) || !hostOk(host) || !outboxOk(outbox)) return { refused: "invalid" };
 			const lease = leaseOf(name, fence);
 			if (lease === null) return { refused: "fenced" };
 			const at = clock();
 			const id = freshId();
 			if (at === null || id === null) return { refused: "invalid" };
 			const { judged, record } = residentRecord({ id, to: null, from: name, replyTo, at, text, host });
-			const reply = await run("reply", [residentMessageKey(replyTo), lease.key], { lease: lease.value, name, record, refuse: judged.refusal ?? null, host, declared: declared === true, hour: residentMessagesHour(at) }, at);
+			const reply = await run("reply", [residentMessageKey(replyTo), lease.key], { lease: lease.value, name, record, refuse: judged.refusal ?? null, host, declared: declared === true, hour: residentMessagesHour(at), ...(outbox !== null ? { outbox } : {}) }, at);
 			const out = answer(reply);
 			if (!out.ok) return out;
 			const original = residentMessageOf(reply[2]);
@@ -533,10 +651,11 @@ export function makeResidentMessages({ redis, now = () => Date.now(), newId = ()
 		 * file, both entries naming the pair; this store reads no file. A refusal past the fence (its text, an undeclared
 		 * pair, the hourly caps) counts toward `from`'s hour and is recorded on `from`'s thread and answered with that
 		 * record; once `from` is past its hour's count, it is answered with its word alone and kept nowhere, so the caller
-		 * audits it from the word.
+		 * audits it from the word. `outbox` (issue #1266), the outbox entry's own id, is settled in the same script; one
+		 * settled already answers `{ refused: "settled", settlement }` and writes nothing. `reply` and `refuse` take it too.
 		 */
-		send: ({ from, to, text, declared = false, host, fence = null } = {}) => safe(async () => {
-			if (residentNameProblem(from) !== null || residentNameProblem(to) !== null || !hostOk(host)) return { refused: "invalid" };
+		send: ({ from, to, text, declared = false, host, fence = null, outbox = null } = {}) => safe(async () => {
+			if (residentNameProblem(from) !== null || residentNameProblem(to) !== null || !hostOk(host) || !outboxOk(outbox)) return { refused: "invalid" };
 			const lease = leaseOf(from, fence);
 			if (lease === null) return { refused: "fenced" };
 			const at = clock();
@@ -544,7 +663,7 @@ export function makeResidentMessages({ redis, now = () => Date.now(), newId = ()
 			if (at === null || id === null) return { refused: "invalid" };
 			const { judged, record } = residentRecord({ id, to, from, replyTo: null, at, text, host });
 			// A resident never declares itself: the loader refuses its own name in `to` and `from`.
-			return answer(await run("send", [residentMessageKey(id), lease.key], { lease: lease.value, record, declared: declared === true && from !== to, refuse: judged.refusal ?? null, hour: residentMessagesHour(at) }, at));
+			return answer(await run("send", [residentMessageKey(id), lease.key], { lease: lease.value, record, declared: declared === true && from !== to, refuse: judged.refusal ?? null, hour: residentMessagesHour(at), ...(outbox !== null ? { outbox } : {}) }, at));
 		}),
 
 		/**
@@ -554,15 +673,59 @@ export function makeResidentMessages({ redis, now = () => Date.now(), newId = ()
 		 * refused send is. `{ ok, result: "recorded", record }`, `{ refused: "unknown" }` where no recipient could be named,
 		 * or `{ refused: "rate" }`, kept nowhere, once `from` is past its hour's count.
 		 */
-		refuse: ({ from, to = null, replyTo = null, reason, text = "", host, fence = null } = {}) => safe(async () => {
-			if (residentNameProblem(from) !== null || !(to === null || residentNameProblem(to) === null) || !(replyTo === null || (typeof replyTo === "string" && ID_RE.test(replyTo))) || (to === null && replyTo === null) || !RESIDENT_MESSAGE_RECORD_REASONS.includes(reason) || !hostOk(host)) return { refused: "invalid" };
+		refuse: ({ from, to = null, replyTo = null, reason, text = "", host, fence = null, outbox = null } = {}) => safe(async () => {
+			if (residentNameProblem(from) !== null || !(to === null || residentNameProblem(to) === null) || !(replyTo === null || (typeof replyTo === "string" && ID_RE.test(replyTo))) || (to === null && replyTo === null) || !RESIDENT_MESSAGE_RECORD_REASONS.includes(reason) || !hostOk(host) || !outboxOk(outbox)) return { refused: "invalid" };
 			const lease = leaseOf(from, fence);
 			if (lease === null) return { refused: "fenced" };
 			const at = clock();
 			const id = freshId();
 			if (at === null || id === null) return { refused: "invalid" };
 			const { record } = residentRecord({ id, to, from, replyTo, at, text, host });
-			return answer(await run("refuse", [residentMessageKey(id), lease.key], { lease: lease.value, record: { ...record, state: "refused", reason }, hour: residentMessagesHour(at) }, at));
+			return answer(await run("refuse", [residentMessageKey(id), lease.key], { lease: lease.value, record: { ...record, state: "refused", reason }, hour: residentMessagesHour(at), ...(outbox !== null ? { outbox } : {}) }, at));
+		}),
+
+		/**
+		 * Issue #1266: an outbox entry of `name`'s refused for `reason` (a closed word) before any recipient could be named
+		 * (a kind this worker does not build, a shape that names nobody), settled alone behind `name`'s lease, so the next
+		 * read of the same file skips it. `{ ok: true, settlement }`, or `{ refused: "settled", settlement }` for one
+		 * settled already.
+		 */
+		settleOutbox: ({ name, outbox, reason, fence = null } = {}) => safe(async () => {
+			if (residentNameProblem(name) !== null || typeof outbox !== "string" || !RESIDENT_OUTBOX_ID_RE.test(outbox) || typeof reason !== "string" || reason.length > 64 || !WORD_RE.test(reason)) return { refused: "invalid" };
+			const lease = leaseOf(name, fence);
+			if (lease === null) return { refused: "fenced" };
+			const at = clock();
+			if (at === null) return { refused: "invalid" };
+			const reply = await run("settle", [residentOutboxKey(name), lease.key], { lease: lease.value, name, outbox, reason, hour: residentMessagesHour(at) }, at);
+			if (Array.isArray(reply) && reply[0] === "recorded") return { ok: true, settlement: { state: "refused", reason }, ...(reply[2] === "over" ? { over: true } : {}) };
+			return answer(reply);
+		}),
+
+		/**
+		 * Issue #1266: `name`'s settlements of every id but `keep` (the ids its outbox lists now) dropped, behind its lease:
+		 * an id the file no longer lists is never read again, so its settlement has nothing left to guard. `{ ok, pruned }`.
+		 */
+		pruneOutbox: ({ name, keep = [], fence = null } = {}) => safe(async () => {
+			if (residentNameProblem(name) !== null || !Array.isArray(keep) || keep.length > RESIDENT_OUTBOX_ENTRIES_MAX || keep.some((id) => typeof id !== "string" || !RESIDENT_OUTBOX_ID_RE.test(id))) return { refused: "invalid" };
+			const lease = leaseOf(name, fence);
+			if (lease === null) return { refused: "fenced" };
+			const at = clock();
+			if (at === null) return { refused: "invalid" };
+			const reply = await run("prune", [residentOutboxKey(name), lease.key], { lease: lease.value, name, keep }, at);
+			if (Array.isArray(reply) && reply[0] === "recorded") return { ok: true, pruned: Number(reply[1]) || 0 };
+			return answer(reply);
+		}),
+
+		/** Issue #1266: `name`'s outbox settlements, `{ ok, settlements }`, id -> settlement; one that does not read is left out. */
+		outboxSettlements: (name) => safe(async () => {
+			if (residentNameProblem(name) !== null) return { refused: "invalid" };
+			const raw = (await redis.hgetall(residentOutboxKey(name))) ?? {};
+			const settlements = {};
+			for (const [id, value] of Object.entries(raw)) {
+				const settlement = RESIDENT_OUTBOX_ID_RE.test(id) ? residentOutboxSettlementOf(value) : null;
+				if (settlement !== null) settlements[id] = settlement;
+			}
+			return { ok: true, settlements };
 		}),
 
 		/** One record by its id: `{ ok, record }`, `record` null where there is none, or `{ refused: "newer" }`. */
@@ -592,6 +755,23 @@ export function makeResidentMessages({ redis, now = () => Date.now(), newId = ()
 			if (residentNameProblem(name) !== null || when === null) return { refused: "invalid" };
 			const { list, unreadable } = await records(await threadIds(name, false, RESIDENT_MESSAGES_KEPT));
 			return { ok: true, records: list.filter((r) => r.from.kind === "person" && r.to === name && (r.state === "queued" || r.state === "delivered") && !residentMessageExpired(r, when)), unreadable };
+		}),
+
+		/**
+		 * Issue #1266: every record on `name`'s thread addressed to it, oldest first, as read at `now`, at most
+		 * `RESIDENT_MESSAGES_READ_MAX`: `{ ok, records, unreadable, complete }`, `complete` false where the thread held more,
+		 * so a caller that removes what no record owns removes nothing after such a read.
+		 */
+		addressed: (name, { now: at } = {}) => safe(async () => {
+			const when = readAt(at);
+			if (residentNameProblem(name) !== null || when === null) return { refused: "invalid" };
+			const raw = await redis.zrange(residentMessagesOrderKey(name), 0, RESIDENT_MESSAGES_READ_MAX);
+			const complete = raw.length <= RESIDENT_MESSAGES_READ_MAX;
+			const taken = raw.slice(0, RESIDENT_MESSAGES_READ_MAX);
+			const ids = taken.filter((id) => ID_RE.test(id));
+			const { list, unreadable } = await records(ids);
+			// A member that is no id is a record this read could not name: counted, so nothing is removed on its account.
+			return { ok: true, records: list.filter((r) => r.to === name).map((r) => residentMessageView(r, when)), unreadable: unreadable + taken.length - ids.length, complete };
 		}),
 
 		/** The messages to `name` still `queued` at `now`, oldest first: what its worker delivers next. */

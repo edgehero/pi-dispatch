@@ -37,7 +37,7 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import * as nodeFs from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { ANSWER_TEXT_MAX_BYTES, scrubAnswerText } from "./console-answer.mjs";
 import { residentQuestionId } from "./question-record.mjs";
 import { residentPaths } from "./residents.mjs";
@@ -55,8 +55,69 @@ export const RESIDENT_ANSWER_FILE_RE = /^(\d{6})-([0-9a-f]{32})\.json$/;
 export const RESIDENT_ANSWER_FILE_VERSION = 1;
 export const RESIDENT_ANSWER_SEQ_MAX = 999_999;
 const COUNTER_RE = /^(\d{1,6})\n?$/;
-/** The counter's temporary name beside it (`nextSeq`), as a crash between its write and its rename leaves it. */
-const COUNTER_LEFTOVER_RE = /^\.inbox\.seq\.[0-9a-f]{12}$/;
+/**
+ * A counter's temporary name beside it (`residentInboxNextSeq`), as a crash between its write and its rename leaves it:
+ * `.<counter's name>.<12 hex>`, `.inbox.seq.<hex>` for the answers' and (issue #1266) `.messages.seq.<hex>` for the
+ * messages'.
+ */
+export function residentCounterLeftoverRe(counterPath) {
+	return new RegExp(`^\\.${basename(counterPath).replace(/[.]/g, "\\.")}\\.[0-9a-f]{12}$`);
+}
+
+/**
+ * The next sequence of a resident's inbox folder: one past the larger of its counter (`counterPath`, beside the folder,
+ * never mounted) and every file's (`files`, id -> `{ seq }`), written to the counter (a temporary name, then a rename)
+ * before any file takes it, so no number is ever used twice, a removed file's included. A counter that is not one stops
+ * delivery (a person looks): guessing from the files alone could use a removed file's number again. Shared by the
+ * answers (`inbox.seq`) and, since issue #1266, the messages (`messages.seq`).
+ */
+export function residentInboxNextSeq(counterPath, files, { fs = nodeFs } = {}) {
+	let counted = 0;
+	try {
+		const raw = fs.readFileSync(counterPath, "utf8");
+		const m = COUNTER_RE.exec(raw);
+		if (!m) throw Object.assign(new Error("the inbox counter is not a number"), { code: "counter-invalid" });
+		counted = Number(m[1]);
+	} catch (error) {
+		if (error?.code !== "ENOENT") throw error;
+	}
+	const seq = Math.max(counted, ...[...files.values()].map((f) => f.seq)) + 1;
+	if (seq > RESIDENT_ANSWER_SEQ_MAX) throw Object.assign(new Error("the inbox counter is full"), { code: "counter-full" });
+	const tmp = join(dirname(counterPath), `.${basename(counterPath)}.${randomBytes(6).toString("hex")}`);
+	try {
+		fs.writeFileSync(tmp, `${seq}\n`, { mode: 0o600, flag: "wx" });
+		fs.renameSync(tmp, counterPath);
+	} catch (error) {
+		try {
+			fs.rmSync(tmp, { force: true });
+		} catch {
+			// what is left is a counter leftover, which the next process's first pass removes
+		}
+		throw error;
+	}
+	return seq;
+}
+
+/**
+ * Write one file into a resident's read-only inbox folder `dir` as `name`: a temporary name with a leading dot and a
+ * `.tmp` end, mode 0444, then renamed into place, so the resident never reads half of one. Shared by the answers and,
+ * since issue #1266, the messages.
+ */
+export function writeResidentInboxFile(dir, name, text, { fs = nodeFs } = {}) {
+	const tmp = join(dir, `.${randomBytes(6).toString("hex")}.tmp`);
+	try {
+		fs.writeFileSync(tmp, text, { mode: 0o444, flag: "wx" });
+		fs.chmodSync(tmp, 0o444);
+		fs.renameSync(tmp, join(dir, name));
+	} catch (error) {
+		try {
+			fs.rmSync(tmp, { force: true });
+		} catch {
+			// what is left has a leading dot and a .tmp end, and the next pass removes it
+		}
+		throw error;
+	}
+}
 const codeOf = (error) => (typeof error?.code === "string" && /^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(error.code) ? error.code : "error");
 
 /**
@@ -139,37 +200,8 @@ export function makeResidentQuestions({ store, residentsDir, onAsked = () => {},
 		}
 		return { files, leftovers };
 	};
-	/**
-	 * The next sequence: one past the larger of the counter and every file's, written to the counter (a temporary name,
-	 * then a rename) before any file takes it. A counter that is not one stops delivery (a person looks): guessing from the
-	 * files alone could use a removed file's number again.
-	 */
-	const nextSeq = (paths, files) => {
-		let counted = 0;
-		try {
-			const raw = fs.readFileSync(paths.inboxSeq, "utf8");
-			const m = COUNTER_RE.exec(raw);
-			if (!m) throw Object.assign(new Error("the answer counter is not a number"), { code: "counter-invalid" });
-			counted = Number(m[1]);
-		} catch (error) {
-			if (error?.code !== "ENOENT") throw error;
-		}
-		const seq = Math.max(counted, ...[...files.values()].map((f) => f.seq)) + 1;
-		if (seq > RESIDENT_ANSWER_SEQ_MAX) throw Object.assign(new Error("the answer counter is full"), { code: "counter-full" });
-		const tmp = join(paths.dir, `.inbox.seq.${randomBytes(6).toString("hex")}`);
-		try {
-			fs.writeFileSync(tmp, `${seq}\n`, { mode: 0o600, flag: "wx" });
-			fs.renameSync(tmp, paths.inboxSeq);
-		} catch (error) {
-			try {
-				fs.rmSync(tmp, { force: true });
-			} catch {
-				// what is left is a counter leftover, which the next process's first pass removes
-			}
-			throw error;
-		}
-		return seq;
-	};
+	/** The next sequence of the answers' folder (`residentInboxNextSeq` over `inbox.seq`). */
+	const nextSeq = (paths, files) => residentInboxNextSeq(paths.inboxSeq, files, { fs });
 	/** The residents whose counter leftovers this process removed. */
 	const counterSwept = new Set();
 	/** Name -> `{ version, at }`: the resident's `v` before this process's last full delivery pass, and when it ran. */
@@ -188,25 +220,12 @@ export function makeResidentQuestions({ store, residentsDir, onAsked = () => {},
 			return;
 		}
 		let all = true;
-		for (const leftover of names) if (COUNTER_LEFTOVER_RE.test(leftover) && !removeQuietly(join(paths.dir, leftover))) all = false;
+		const leftoverRe = residentCounterLeftoverRe(paths.inboxSeq);
+		for (const leftover of names) if (leftoverRe.test(leftover) && !removeQuietly(join(paths.dir, leftover))) all = false;
 		if (all) counterSwept.add(name);
 	};
-	/** Write one answer's file: a temporary name with a leading dot, mode 0444, then renamed into place. */
-	const writeAnswer = (paths, name, text) => {
-		const tmp = join(paths.inbox, `.${randomBytes(6).toString("hex")}.tmp`);
-		try {
-			fs.writeFileSync(tmp, text, { mode: 0o444, flag: "wx" });
-			fs.chmodSync(tmp, 0o444);
-			fs.renameSync(tmp, join(paths.inbox, name));
-		} catch (error) {
-			try {
-				fs.rmSync(tmp, { force: true });
-			} catch {
-				// what is left has a leading dot and a .tmp end, and the next pass removes it
-			}
-			throw error;
-		}
-	};
+	/** Write one answer's file (`writeResidentInboxFile`). */
+	const writeAnswer = (paths, name, text) => writeResidentInboxFile(paths.inbox, name, text, { fs });
 	const removeQuietly = (path) => {
 		try {
 			fs.rmSync(path, { force: true });
