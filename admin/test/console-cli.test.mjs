@@ -1657,7 +1657,10 @@ test("a page load's deadline reaches each view's own reads through the console's
   // Updates: the wait for the fleet's run records ends with the deadline (the read goes on, cached, for the next
   // load), and so does the Valkey part of the facts; what is left is the files' answer.
   own.length = 0;
-  const facts = await deps.updates({ within });
+  // Both waits end on the console's own timers, which are unref'd so its reads never hold its process open. With
+  // serve already stopped nothing else here keeps the event loop running until they fire, so the test holds it.
+  const hold = setInterval(() => {}, 1_000);
+  const facts = await deps.updates({ within }).finally(() => clearInterval(hold));
   assert.deepEqual(facts, { from: "files" });
   assert.deepEqual(own, [Infinity, UPDATES_FACTS_TIMEOUT_MS], "what is left of the deadline, then the facts' own end or less");
   assert.deepEqual(seen.updates.map((args) => [args.recordsPartial, args.records]), [[true, []], [true, []]], "the read with Valkey, cut, then the one without");
