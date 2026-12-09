@@ -476,6 +476,19 @@
 .ch > span { margin-top: 4px; color: var(--ink); font-weight: 650; }
 .ch--off { background: transparent; border: 1.5px dashed var(--line-strong); }
 .ch--off .ic { color: var(--ink-faint); }
+.ins { display: grid; gap: 10px; padding: 14px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px var(--running); }
+.ins__h { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ins__h .ic { color: var(--running-ink); }
+.ins__h .link { margin-left: auto; }
+.ins__s { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ins__s li { display: flex; gap: 8px; align-items: flex-start; padding: 10px; border-radius: 12px; background: var(--running-tint); font-size: 13px; line-height: 18px; }
+.cr { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.cr li { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
+.cr__n { display: grid; font-size: 13.5px; }
+.cr__n small { color: var(--ink-muted); font-size: 12px; }
+.cr__p { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.cr__p span { padding: 4px 10px; border-radius: var(--radius-pill); background: var(--surface); font-size: 12.5px; }
+.cr__a { color: var(--ink-faint); font-style: normal; }
 .mcs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .mc { display: grid; gap: 10px; align-content: start; padding: 18px; border-radius: var(--radius-lg); background: var(--surface); }
 .mc__h { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 17px; }
@@ -507,10 +520,11 @@
 .setr__t { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 @media (max-width: 1180px) {
   .wf-cols--even, .pcs, .mcs { grid-template-columns: minmax(0, 1fr); }
-  .chs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .chs, .ins__s { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
-  .minis, .chs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .minis, .chs, .ins__s { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cr li { grid-template-columns: minmax(0, 1fr); }
   .st { grid-template-columns: minmax(0, 1fr); }
   .st__nav { display: flex; overflow-x: auto; }
   .wl2 { grid-template-columns: 18px minmax(0, 1fr); }

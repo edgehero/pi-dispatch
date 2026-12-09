@@ -6,13 +6,14 @@ One project's Overview: the goal and its path, the board in short, what was deli
 - **Tabs**: Overview, Board, Roadmap, Timeline, a view the project made (Exports migration), Settings.
 - **Goal**: how much of it is done and how much slack is left, and what is on its path.
 - **Board**: the tasks by lane, the first ones in each.
+- **How work runs in api**: each automation of the project with its own chain, and the skills in acme/api that do the steps inside a job.
 - **Delivered, last 30 days** (#1308): merged, first pass, time to merge, cost per merged change, reverted.
 - **Views** (#1328, #1329): the board, a table the project shaped, and a view pi drew in a sealed frame. New view, or ask pi to propose one.
 - **Health** (#1316): each target, its last value, since when it is off, and the issue pi opened for it.
 - **What api knows** (#1317): standing answers, the ones to re-confirm, and a note pi proposes with its source: Adopt, Edit then adopt, or Dismiss.
 - **Council** (#1242): its mode, toward its bar, what it may decide, decision notes.
 
-**Panels.** `p-wp-goal`, `p-wp-board`, `p-wp-delivered`, `p-wp-views`, `p-wp-health`, `p-wp-knowledge`, `p-wp-council`.
+**Panels.** `p-wp-goal`, `p-wp-board`, `p-wp-chains`, `p-wp-delivered`, `p-wp-views`, `p-wp-health`, `p-wp-knowledge`, `p-wp-council`.
 
 **The server provides.** The roadmap's goal and path (#1254), work records (#1309), outcomes (#1308), health targets (#1316), standing answers and proposals (#1317), the council (#1242), project views (#1328, #1329).
 

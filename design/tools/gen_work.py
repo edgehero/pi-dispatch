@@ -306,6 +306,7 @@ def task_panel():
   {props([("Status", badge("running", "Working")), ("Project", ptag("web") + " acme/web"), ("Who", pi_avatar("sm") + " pi, flow fix"),
           ("Started by", '<a class="link" href="#">Fix frontend issues</a>'), ("Spent", "$0.38 of its $2.00 limit"), ("On the roadmap", "Now, in web")])}
   <h3 class="wf-h3">What pi is doing</h3>
+  <p class="wf-hint">The steps of web&#39;s frontend-fix skill, as pi reports them. Another project&#39;s skill has other steps.</p>
   {steps}
   <div class="wf-panel__acts">{btn("Message pi", "", "steer")}{btn("Pause", "", "pause")}{btn("Cancel", "danger", "cancel")}</div>
   <h3 class="wf-h3">Story</h3>
@@ -1212,7 +1213,7 @@ README = {
 - **Views**: Board, List and Timeline (the roadmap's Gantt). Filters: project, and who works on it (pi or people).
 - **Lanes**: In line, Working, Needs you, In review, Ready to merge, and Done folded. Each lane says in a line what it means.
 - **A card** shows the project, the reference, the title, one sentence of what happens now, a step bar while pi works, its time in the lane and its spend. Needs you cards carry the question and the answer buttons. Ready to merge offers Merge: merging is a person's.
-- **The panel** opens a task beside the board: what pi does now, its facts, the steps of its plan, Message pi, Pause and Cancel, its story, and Under the hood (run, machine, model, session) folded.
+- **The panel** opens a task beside the board: what pi does now, its facts, the steps of the project's skill as pi reports them, Message pi, Pause and Cancel, its story, and Under the hood (run, machine, model, session) folded.
 - **New task** is at the head of the page and at the foot of In line.
 - **Start now** on a dated task in line (#1336): it skips the date, not the limits.
 - **A change in two repositories** is one card with its parts (#1319), merged together in order.

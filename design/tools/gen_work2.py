@@ -120,6 +120,13 @@ def project_page():
     <div class="tk__acts">{btn("Adopt", "primary", "done")}{btn("Edit, then adopt", "")}{btn("Dismiss", "ghost")}</div></div>""", id_="p-wp-knowledge", end='<a class="link" href="#">All 14</a>')
     council = wcard("Council", f"""{props([("Mode", "shadow: 9 of 10 toward its bar"), ("May decide", "convention, how-to"), ("Today", "1 it would have settled, 1 it split on"), ("Decision notes", "3, written by you")])}""",
                     id_="p-wp-council", end=btn("Settings", "ghost", "config"))
+    chains = [("Fix api issues", "label pi:fix", ["api&#39;s fix skill: reproduce, fix, test", "checks", "review", "a person merges"]),
+              ("Triage new api issues", "label pi:triage", ["api&#39;s triage skill: read, label, ask when unsure"]),
+              ("api council", "a question pi parks", ["3 models vote", "you, when they split"]),
+              ("api roadmap", "daily, and 15m after an event", ["updates Now and Next"])]
+    cr = "".join(f'<li><span class="cr__n"><b>{n}</b><small>{w}</small></span><span class="cr__p">' + '<i class="cr__a" aria-hidden="true">→</i>'.join(f'<span>{x}</span>' for x in st) + "</span></li>" for n, w, st in chains)
+    chains_card = wcard("How work runs in api", f'<ul class="cr">{cr}</ul><p class="wf-sys__l">Each automation has its own chain. The steps inside a job come from the skills in acme/api (<code class="wf-mono">.pi/skills</code>); pi-dispatch runs the boxes around them.</p>',
+                        id_="p-wp-chains", end='<a class="link" href="#">Automations</a>')
     views_ = wcard("Views", f"""<ul class="vw">
   <li>{sm("layers")}<span><b>Board</b><small>the default: tasks by lane</small></span></li>
   <li>{sm("runs")}<span><b>Exports migration</b><small>a table of the 12 migration tasks, by repository</small></span></li>
@@ -127,7 +134,7 @@ def project_page():
 </ul><div class="tk__acts">{btn("New view", "", "plus")}<span class="tk__note">or ask pi to propose one</span></div>""", id_="p-wp-views")
     tabs = views(["Overview", "Board", "Roadmap", "Timeline", "Exports migration", "Settings"], "Overview", "Project views")
     inner = (head("api", f'{ptag("api")} acme/api and acme/api-docs · 5 tasks · $9.80 of $28.75 this week', end=btn("New task", "primary", "plus", sm=False)) + tabs +
-             f'<div class="wf-cols wf-cols--even"><div class="wf-stack">{goal}{board_}{delivered}{views_}</div><div class="wf-stack">{health}{knowledge}{council}</div></div>')
+             f'<div class="wf-cols wf-cols--even"><div class="wf-stack">{goal}{board_}{chains_card}{delivered}{views_}</div><div class="wf-stack">{health}{knowledge}{council}</div></div>')
     return wshell("Projects", ["Projects", "api"], inner)
 
 
@@ -170,7 +177,7 @@ def run_page():
   <div class="tk__acts">{btn("Merge #523", "primary", "pr")}<span class="tk__note">merging is yours: this automation holds no merge grant</span></div>""", id_="p-wr-outcome")
     did = steps_list(["Read the issue and the exports table", "Wrote a failing test: exports were in insertion order",
                       "Sorted by created date, newest first", "Ran the tests: 214 passed", "Opened pull request #523"], 5)
-    what = wcard("What pi did", did + fold("Transcript", "<p>46 entries: 19 tool calls, 4 files read, 3 changed.</p>", sub="46 entries") , id_="p-wr-did")
+    what = wcard("What pi did", '<p class="wf-sys__l">The steps of web&#39;s frontend-fix skill, as pi reported them.</p>' + did + fold("Transcript", "<p>46 entries: 19 tool calls, 4 files read, 3 changed.</p>", sub="46 entries") , id_="p-wr-did")
     could = wcard("What the agent could read", f"""<ul class="wf-next">
   <li>{sm("key")}<span><b>Your model key: no</b><small>it held a job token that worked only through this host&#39;s relay, and died with the job</small></span></li>
   <li>{sm("git")}<span><b>A forge token for acme/web</b><small>one repository, one hour, revoked when the job ended</small></span></li>
@@ -189,14 +196,22 @@ def run_page():
 
 # ---------------------------------------------------------------- WorkAutomation (one automation)
 def automation_page():
-    stages = [("flag", "Plan", "set: the label, added by a person or the assistant", "41 tasks", True),
-              ("bolt", "Build", "flow frontend-fix, $2.00 a run", "41 started · 2 went to you", True),
+    stages = [("flag", "Plan", "the label pi:frontend, added by a person or the assistant", "41 tasks", True),
+              ("bolt", "Build", "one job running web&#39;s frontend-fix skill, $2.00 a run", "41 started · 2 went to you", True),
               ("done", "Checks", "the repository&#39;s own", "36 passed first time", True),
               ("eye", "Review", "an independent reviewer, $0.50 a review", "35 reviewed · 1 sent to you", True),
               ("rerun", "Repair", "follow-ups: shadow, at most 3", "would have sent 3", False),
               ("pr", "Land", "a person merges; merge grant in shadow", "33 merged", True)]
     ch = "".join(f'<li class="ch{"" if on else " ch--off"}">{sm(i)}<b>{n}</b><small>{d}</small><span>{c}</span></li>' for i, n, d, c, on in stages)
-    chain = wcard("The chain", f'<ol class="chs">{ch}</ol><p class="wf-sys__l">Last 30 days. Each step is its own job; a person is asked only where a step stops.</p>', id_="p-wa1-chain")
+    skill = ["Reproduce it in a browser test", "Fix it", "Run the unit and browser tests", "Screenshot before and after", "Open a pull request"]
+    sk = "".join(f'<li><span class="wf-n">{i + 1}</span>{t}</li>' for i, t in enumerate(skill))
+    inside = f"""<div class="ins">
+  <div class="ins__h">{sm("skill")}<b>Inside Build: web&#39;s frontend-fix skill</b><a class="link" href="#">Change it in acme/web</a></div>
+  <ol class="ins__s">{sk}</ol>
+  <p class="wf-sys__l"><code class="wf-mono">.pi/skills/frontend-fix</code> on acme/web&#39;s main, at 9c1e2f4. It calls 2 more skills, playwright-check and screenshot-diff. These steps are the repository&#39;s, not pi-dispatch&#39;s: a task&#39;s panel shows them as pi reports them.</p>
+</div>"""
+    chain = wcard("Its chain", f'<ol class="chs">{ch}</ol>{inside}<p class="wf-sys__l">Last 30 days. The boxes are set on this page; Repair is dashed because it is in shadow. Other automations run other chains: see each project&#39;s page.</p>',
+                  sub="set on this automation", id_="p-wa1-chain")
     applies = [("Job limit", "$2.00 a run, 60 turns", "this automation"), ("Deployment", "$15.04 of $25.00 today", "Spend"),
                ("Project web", "3 at a time, $30.00 a week", "Projects > web"), ("Models", "claude-sonnet-5-5, then claude-haiku-5-5", "Models"),
                ("When", "any time; quiet 22:00 to 06:00 UTC", "this automation"), ("Who must agree", "merging is a person&#39;s", "Merging, below"),
@@ -460,6 +475,19 @@ CSS2 = """
 .ch > span { margin-top: 4px; color: var(--ink); font-weight: 650; }
 .ch--off { background: transparent; border: 1.5px dashed var(--line-strong); }
 .ch--off .ic { color: var(--ink-faint); }
+.ins { display: grid; gap: 10px; padding: 14px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px var(--running); }
+.ins__h { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ins__h .ic { color: var(--running-ink); }
+.ins__h .link { margin-left: auto; }
+.ins__s { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ins__s li { display: flex; gap: 8px; align-items: flex-start; padding: 10px; border-radius: 12px; background: var(--running-tint); font-size: 13px; line-height: 18px; }
+.cr { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.cr li { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
+.cr__n { display: grid; font-size: 13.5px; }
+.cr__n small { color: var(--ink-muted); font-size: 12px; }
+.cr__p { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.cr__p span { padding: 4px 10px; border-radius: var(--radius-pill); background: var(--surface); font-size: 12.5px; }
+.cr__a { color: var(--ink-faint); font-style: normal; }
 .mcs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .mc { display: grid; gap: 10px; align-content: start; padding: 18px; border-radius: var(--radius-lg); background: var(--surface); }
 .mc__h { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 17px; }
@@ -491,10 +519,11 @@ CSS2 = """
 .setr__t { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 @media (max-width: 1180px) {
   .wf-cols--even, .pcs, .mcs { grid-template-columns: minmax(0, 1fr); }
-  .chs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .chs, .ins__s { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
-  .minis, .chs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .minis, .chs, .ins__s { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cr li { grid-template-columns: minmax(0, 1fr); }
   .st { grid-template-columns: minmax(0, 1fr); }
   .st__nav { display: flex; overflow-x: auto; }
   .wl2 { grid-template-columns: 18px minmax(0, 1fr); }
@@ -531,13 +560,14 @@ README2 = {
 - **Tabs**: Overview, Board, Roadmap, Timeline, a view the project made (Exports migration), Settings.
 - **Goal**: how much of it is done and how much slack is left, and what is on its path.
 - **Board**: the tasks by lane, the first ones in each.
+- **How work runs in api**: each automation of the project with its own chain, and the skills in acme/api that do the steps inside a job.
 - **Delivered, last 30 days** (#1308): merged, first pass, time to merge, cost per merged change, reverted.
 - **Views** (#1328, #1329): the board, a table the project shaped, and a view pi drew in a sealed frame. New view, or ask pi to propose one.
 - **Health** (#1316): each target, its last value, since when it is off, and the issue pi opened for it.
 - **What api knows** (#1317): standing answers, the ones to re-confirm, and a note pi proposes with its source: Adopt, Edit then adopt, or Dismiss.
 - **Council** (#1242): its mode, toward its bar, what it may decide, decision notes.
 
-**Panels.** `p-wp-goal`, `p-wp-board`, `p-wp-delivered`, `p-wp-views`, `p-wp-health`, `p-wp-knowledge`, `p-wp-council`.
+**Panels.** `p-wp-goal`, `p-wp-board`, `p-wp-chains`, `p-wp-delivered`, `p-wp-views`, `p-wp-health`, `p-wp-knowledge`, `p-wp-council`.
 
 **The server provides.** The roadmap's goal and path (#1254), work records (#1309), outcomes (#1308), health targets (#1316), standing answers and proposals (#1317), the council (#1242), project views (#1328, #1329).
 
@@ -569,7 +599,7 @@ README2 = {
 
 **How a person uses it.**
 - **Outcome** (#1308): the change, the pull request, checks at the head, review, delivery and first pass, each with "not read yet" where that is the truth. Merge is a person's.
-- **What pi did**: its steps in words, and the transcript folded.
+- **What pi did**: the steps of the skill it ran, as pi reported them, and the transcript folded.
 - **What the agent could read** (#1311): the model key's custody, the forge token's scope and end, other secrets.
 - **The side**: the task, the attempt, what started it, time and cost, and follow-ups (#1309). Under the hood folds the machine, model, what it loaded and its session.
 
@@ -586,7 +616,8 @@ README2 = {
 {P2}
 
 **How a person uses it.**
-- **The chain** (#1310): plan, build, checks, review, repair, land. Each step says how it is set and, over 30 days, how many passed it and how many went to a person. An unset step is dashed.
+- **Its chain** (#1310): the boxes this automation sets (here plan, build, checks, review, repair, land), each with how it is set and, over 30 days, how many passed it and how many went to a person. A step in shadow or unset is dashed. Another automation has another chain.
+- **Inside Build**: the steps of the skill it runs, from the repository (`.pi/skills/frontend-fix` on acme/web's main) and the skills it calls. They are the repository's, not pi-dispatch's; Change it in acme/web opens the skill there.
 - **What applies to its jobs** (#1325): every bound in the order pi-dispatch checks it, each linked to where it is changed. The first that would hold a job now is marked; here none.
 - **Merging, by what a change touches** (#1315): risk classes from the changed paths, each with its shadow record.
 - **Delivered** (#1308), **Follow-ups** in shadow (#1309), **What its jobs hold** (#1311) and the agent with its guarantees (#1320).

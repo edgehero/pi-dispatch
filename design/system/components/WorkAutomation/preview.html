@@ -1,4 +1,4 @@
-<!-- @dsCard group="Work first" height=1220 width=1440 subtitle="One automation: its chain, what applies, merging by risk, delivered" -->
+<!-- @dsCard group="Work first" height=1470 width=1440 subtitle="One automation: its chain, what applies, merging by risk, delivered" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -476,6 +476,19 @@
 .ch > span { margin-top: 4px; color: var(--ink); font-weight: 650; }
 .ch--off { background: transparent; border: 1.5px dashed var(--line-strong); }
 .ch--off .ic { color: var(--ink-faint); }
+.ins { display: grid; gap: 10px; padding: 14px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px var(--running); }
+.ins__h { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ins__h .ic { color: var(--running-ink); }
+.ins__h .link { margin-left: auto; }
+.ins__s { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ins__s li { display: flex; gap: 8px; align-items: flex-start; padding: 10px; border-radius: 12px; background: var(--running-tint); font-size: 13px; line-height: 18px; }
+.cr { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.cr li { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
+.cr__n { display: grid; font-size: 13.5px; }
+.cr__n small { color: var(--ink-muted); font-size: 12px; }
+.cr__p { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.cr__p span { padding: 4px 10px; border-radius: var(--radius-pill); background: var(--surface); font-size: 12.5px; }
+.cr__a { color: var(--ink-faint); font-style: normal; }
 .mcs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .mc { display: grid; gap: 10px; align-content: start; padding: 18px; border-radius: var(--radius-lg); background: var(--surface); }
 .mc__h { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 17px; }
@@ -507,10 +520,11 @@
 .setr__t { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 @media (max-width: 1180px) {
   .wf-cols--even, .pcs, .mcs { grid-template-columns: minmax(0, 1fr); }
-  .chs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .chs, .ins__s { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
-  .minis, .chs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .minis, .chs, .ins__s { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cr li { grid-template-columns: minmax(0, 1fr); }
   .st { grid-template-columns: minmax(0, 1fr); }
   .st__nav { display: flex; overflow-x: auto; }
   .wl2 { grid-template-columns: 18px minmax(0, 1fr); }
@@ -555,8 +569,12 @@
   <div><h1>Fix frontend issues</h1><p class="wf-sub">When an issue in <b>web</b> gets the label <code class="wf-mono">pi:frontend</code>, pi fixes it and opens a pull request.</p></div>
   <div class="wf-head__end"><span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="On"></span><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-edit"/></svg>Edit</a></div>
 </div><nav class="wf-views" aria-label="Automation views"><a href="#" aria-current="page"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-home"/></svg>Overview</a><a href="#">Tasks</a><a href="#">Edit</a><a href="#">History</a></nav><div class="wf-cols"><div class="wf-stack"><section class="wf-card" id="p-wa1-chain" data-panel>
-  <div class="wf-card__h"><h2>The chain</h2></div>
-  <ol class="chs"><li class="ch"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flag"/></svg><b>Plan</b><small>set: the label, added by a person or the assistant</small><span>41 tasks</span></li><li class="ch"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-bolt"/></svg><b>Build</b><small>flow frontend-fix, $2.00 a run</small><span>41 started · 2 went to you</span></li><li class="ch"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><b>Checks</b><small>the repository&#39;s own</small><span>36 passed first time</span></li><li class="ch"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-eye"/></svg><b>Review</b><small>an independent reviewer, $0.50 a review</small><span>35 reviewed · 1 sent to you</span></li><li class="ch ch--off"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg><b>Repair</b><small>follow-ups: shadow, at most 3</small><span>would have sent 3</span></li><li class="ch"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pr"/></svg><b>Land</b><small>a person merges; merge grant in shadow</small><span>33 merged</span></li></ol><p class="wf-sys__l">Last 30 days. Each step is its own job; a person is asked only where a step stops.</p>
+  <div class="wf-card__h"><h2>Its chain</h2><span class="wf-card__sub">set on this automation</span></div>
+  <ol class="chs"><li class="ch"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flag"/></svg><b>Plan</b><small>the label pi:frontend, added by a person or the assistant</small><span>41 tasks</span></li><li class="ch"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-bolt"/></svg><b>Build</b><small>one job running web&#39;s frontend-fix skill, $2.00 a run</small><span>41 started · 2 went to you</span></li><li class="ch"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><b>Checks</b><small>the repository&#39;s own</small><span>36 passed first time</span></li><li class="ch"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-eye"/></svg><b>Review</b><small>an independent reviewer, $0.50 a review</small><span>35 reviewed · 1 sent to you</span></li><li class="ch ch--off"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg><b>Repair</b><small>follow-ups: shadow, at most 3</small><span>would have sent 3</span></li><li class="ch"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pr"/></svg><b>Land</b><small>a person merges; merge grant in shadow</small><span>33 merged</span></li></ol><div class="ins">
+  <div class="ins__h"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-skill"/></svg><b>Inside Build: web&#39;s frontend-fix skill</b><a class="link" href="#">Change it in acme/web</a></div>
+  <ol class="ins__s"><li><span class="wf-n">1</span>Reproduce it in a browser test</li><li><span class="wf-n">2</span>Fix it</li><li><span class="wf-n">3</span>Run the unit and browser tests</li><li><span class="wf-n">4</span>Screenshot before and after</li><li><span class="wf-n">5</span>Open a pull request</li></ol>
+  <p class="wf-sys__l"><code class="wf-mono">.pi/skills/frontend-fix</code> on acme/web&#39;s main, at 9c1e2f4. It calls 2 more skills, playwright-check and screenshot-diff. These steps are the repository&#39;s, not pi-dispatch&#39;s: a task&#39;s panel shows them as pi reports them.</p>
+</div><p class="wf-sys__l">Last 30 days. The boxes are set on this page; Repair is dashed because it is in shadow. Other automations run other chains: see each project&#39;s page.</p>
 </section><section class="wf-card" id="p-wa1-applies" data-panel>
   <div class="wf-card__h"><h2>What applies to its jobs</h2><button class="wf-help" type="button" aria-label="What What applies means" title="What What applies means">?</button></div>
   <div class="wt-wrap"><table class="wt wt--rows"><tbody><tr><th scope="row">Job limit</th><td>$2.00 a run, 60 turns</td><td><a class="link" href="#">this automation</a></td></tr><tr><th scope="row">Deployment</th><td>$15.04 of $25.00 today</td><td><a class="link" href="#">Spend</a></td></tr><tr><th scope="row">Project web</th><td>3 at a time, $30.00 a week</td><td><a class="link" href="#">Projects > web</a></td></tr><tr><th scope="row">Models</th><td>claude-sonnet-5-5, then claude-haiku-5-5</td><td><a class="link" href="#">Models</a></td></tr><tr><th scope="row">When</th><td>any time; quiet 22:00 to 06:00 UTC</td><td><a class="link" href="#">this automation</a></td></tr><tr><th scope="row">Who must agree</th><td>merging is a person&#39;s</td><td><a class="link" href="#">Merging, below</a></td></tr><tr><th scope="row">Where</th><td>mini1, mini2: hosts with the node label</td><td><a class="link" href="#">Fleet</a></td></tr></tbody></table></div><p class="wf-sys__l">In the order pi-dispatch checks them. None would hold a job now. Nothing here can never take effect.</p>
