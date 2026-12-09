@@ -1,0 +1,334 @@
+"""Work first (#1352): the features the old layout had that the other Work first cards only named. The owner, 9 Dec:
+no feature is removed. Each card keeps one feature whole, in the one layout.
+
+Cards:
+- WorkKeptPage: a kept page or file open in the shell, its sealed frame, its buttons' preview, pinning (ArtifactPage,
+  ArtifactStates, ArtifactButtonPreview, and a run's kept files).
+- WorkResident: an always-on automation's own page: its status line, its living page, questions waiting on you, what
+  it gets, its spend (ResidentPage, ResidentDetail).
+- WorkWatchLearn: a watch's findings and board, and a learning automation's proposals (WatchBoard, Dispatcher*).
+- WorkSpendViews: Budget split, Capacity and Breakdown (SpendBudgetSplit, SpendCapacity, SpendBreakdown).
+- WorkFlowsMap: which automation starts which skill, what calls what, what nothing reaches (TopologyScreen).
+- WorkSandboxes: kept workspaces, a fresh one, the terminal handoff and the gateway (SandboxesScreen).
+- WorkLists: lists that span projects (RoadmapLists, #1346).
+- WorkCouncil: a council's run: the request, what it knew, votes, the count (CouncilRun, ProjectCouncil)."""
+from gen_work3 import *
+
+
+# ---------------------------------------------------------------- WorkKeptPage
+def keptpage_page():
+    frame = f"""<section class="wf-card kp" id="p-wkp-page" data-panel aria-label="decisions.html">
+  <p class="kp__strip">{sm("shield")}<span>Sealed: its scripts run with no cookie, no console and nothing loaded or sent by address. <b>2 messages</b> it sent had no shape the console takes, and were dropped.</span></p>
+  <div class="kp__frame" role="img" aria-label="The page: triage's decisions this week, a bar chart and a table">
+    <div class="kp__h"><b>Triage decisions, this week</b><span class="kp__tabs"><i class="on">By day</i><i>By label</i></span></div>
+    <div class="kp__bars">{"".join(f'<span class="kp__b kp--{i}"></span>' for i in range(7))}</div>
+    <div class="kp__rows"><span>api#171 · labelled pi:fix</span><span>web#529 · asked a person</span><span>docs#92 · closed as a duplicate</span></div>
+    <div class="kp__btns"><span class="kp__btn">Open attempt gh-03a9</span><span class="kp__btn kp__btn--on">Queue a fix</span></div>
+  </div>
+</section>"""
+    ask = wcard("The page asks: Queue a fix", f"""{say("<b>decisions.html asks</b> to answer triage&#39;s question with &#34;fix&#34;. Check it is the answer you mean.", "attention", "decide")}
+  {props([("The question", "api#171: fix it now, or wait for the refactor?"), ("The answer", "fix"), ("Goes to", "triage&#39;s inbox, read-only; audited with the page that asked")])}
+  <div class="tk__acts">{btn("Cancel", "ghost")}{btn("Confirm", "primary", "done")}<span class="muted">Confirm is ready a second after this opens, and only with the pointer off the page.</span></div>""", id_="p-wkp-ask")
+    side = f"""<aside class="wf-card wf-side2" id="p-wkp-side" data-panel aria-label="About this page">
+  {props([("Whose", '<a class="link" href="#">triage</a>, always on'), ("Kept on", "mini2"), ("Updated", "6m ago, 41 KB"), ("Pinned", "to Home, by ops")])}
+  <div class="tk__acts">{btn("Unpin from Home", "", "pie")}{btn("Download", "ghost")}</div>
+  <h3 class="wf-h3">Kept with it</h3>
+  {nexts([("eye", "screenshot-before.png", "gh-4c2e, web#516 · Open · Pin"), ("eye", "screenshot-after.png", "gh-4c2e, web#516 · Open · Pin"), ("box", "export-sample.csv", "gh-91c3 · Download"), ("clock", "report-1-dec.html", "no longer kept: its host&#39;s retention ended it")])}
+</aside>"""
+    tiles = "".join([
+        state_tile(None, "Pin", "A preview first: every console shows it to everyone until unpinned. 8 pins at most.", ""),
+        state_tile(None, "As a viewer", "The same button shows what the page asks for, with no Confirm.", ""),
+        state_tile(None, "Scripts off", "The page as text, with its links. A setting under Settings > General.", ""),
+        state_tile("fix", "No longer kept", "The host&#39;s retention removed the file. The pin says so until someone unpins it.", ""),
+        state_tile("fix", "Host not answering", "mini2 does not answer. The frame says so; nothing else on the page waits.", ""),
+        state_tile(None, "A message dropped", "A message of no known shape is counted on the strip, never acted on.", ""),
+    ])
+    states = wcard("Around a kept page", f'<div class="stts">{tiles}</div>', id_="p-wkp-states")
+    inner = (head("decisions.html", 'A page triage keeps · <a class="link" href="#">Back to triage</a>', end=btn("Open alone", "", "eye")) +
+             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{frame}{ask}</div>{side}</div>' + states)
+    return wshell("Runs", ["System", "Runs", "Kept pages", "decisions.html"], inner)
+
+
+# ---------------------------------------------------------------- WorkResident
+def resident_page():
+    status = say("<b>Live</b> · beat 40s ago · 0 restarts today · $0.84 of its $3.00 day · its own segment on mini2", "ok")
+    page = wcard("Its page", f"""<p class="wf-say"><b>12 issues triaged today.</b> <span class="muted">2 wait on you.</span></p>
+  {stats([("Triaged", "12", "today"), ("Labelled pi:fix", "5", ""), ("Asked a person", "2", "", "parked")])}
+  <h4 class="wf-h4">Waiting on you</h4>
+  <ul class="wf-rows"><li class="rs-q">{mark("ask")}<div><b>api#171: fix it now, or wait for the refactor?</b><small>about the export queue · asked 20m ago</small>
+    <div class="tk__acts">{btn("Fix now", "primary")}{btn("Wait", "")}</div></div></li>
+    <li class="rs-q">{mark("ask")}<div><b>web#529: a bug or a feature request?</b><small>asked 1h ago</small><div class="tk__acts">{btn("Bug", "")}{btn("Feature", "")}</div></div></li></ul>
+  <p class="wf-sys__l">Drawn from the page triage writes. An answer goes to its read-only inbox, as a message reaches a job.</p>""", id_="p-wrs2-page")
+    pages = wcard("Pages it keeps", nexts([("eye", "decisions.html", "updated 6m ago · pinned to Home"), ("eye", "weekly.html", "updated Monday")]), id_="p-wrs2-pages")
+    feed = wcard("What it did", nexts([("issue", "Labelled api#171 pi:fix", "4m ago"), ("comment", "Asked about web#529", "1h ago"), ("done", "Closed docs#92 as a duplicate of docs#80", "2h ago")]), id_="p-wrs2-feed")
+    gets = wcard("What it gets", props([("Model", code("claude-haiku-5-5") + " through the relay"), ("Forge", "acme/api, acme/web: read, label, comment"), ("Memory", "1 GiB, outside the job slots"), ("Its entry", code("residents/triage.json") + ", read-only here")]), id_="p-wrs2-gets")
+    spend = wcard("Spend", stats([("Today", "$0.84", "of $3.00"), ("This week", "$4.10", "")]) + '<p class="wf-sys__l">In segments: one per restart, so a crash loop shows as many short ones.</p>', id_="p-wrs2-spend")
+    inner = (head("triage", "Always on: sorts new issues in api and web, and asks when it is unsure.", end=btn("Pause", "", "pause") + btn("More", "ghost", "more")) + status +
+             f'<div class="wf-cols"><div class="wf-stack">{page}{feed}</div><div class="wf-stack">{pages}{gets}{spend}</div></div>')
+    return wshell("Automations", ["Automations", "triage"], inner)
+
+
+# ---------------------------------------------------------------- WorkWatchLearn
+def watchlearn_page():
+    find = wcard("shop-5xx: findings", wt([("", False), ("When", False), ("Finding", False), ("Decision", False), ("Result", False)], [
+        [mark(None), "14:10", "5xx rate 4.2% on /checkout for 6 minutes", "open an issue (0.71)", '<a class="link" href="#">shop#88</a>'],
+        [mark(None), "09:02", "5xx rate 1.1% after the deploy", "ignore (0.93)", "none"],
+        [mark(None), "yesterday", "timeouts to the payment provider", "start triage-incident (0.64)", code("wf-3c1a")]]) +
+        '<p class="wf-sys__l">Open a finding for its source, the rule checks, each option with its probability, and the job or issue it led to.</p>', id_="p-wwl-findings")
+    board = wcard("Its board", f"""{say("A job proposed 2 blocks: a line of 5xx by route, and a note. Only an operator adopts them.")}
+  <div class="tk__acts">{btn("Preview adoption", "primary")}{btn("Freeze the board", "")}</div>
+  <p class="wf-sys__l">The board stores data, never a query. Adopting runs nothing.</p>""", id_="p-wwl-board")
+    learn = wcard("infra-dispatch, learning", f"""{stats([("Events read", "1,240", "24 hours"), ("Would have started", "3", "in shadow"), ("Proposals", "2", "wait for you", "parked")])}
+  <h4 class="wf-h4">What it may do</h4>
+  {nexts([("eye", "Read", "reviewed inputs and default-branch changes"), ("bolt", "Start", "only triage-incident and db-health, read-only, under its own day cap"), ("flag", "Propose", "a new or tuned watch, for a person to apply")])}
+  <h4 class="wf-h4">Proposals</h4>
+  {nexts([("flag", "Watch db-health every 10m, not hourly", "it would have caught 2 slow-query incidents earlier"), ("flag", "Raise shop-5xx&#39;s threshold to 2%", "4 findings ignored this week below it")])}
+  <div class="tk__acts">{btn("Preview the first", "primary")}{btn("Dismiss", "ghost")}</div>""", id_="p-wwl-learn")
+    inner = (head("Automations", "A watch, and an automation that learns in shadow.") +
+             f'<div class="wf-cols"><div class="wf-stack">{find}{board}</div><div class="wf-stack">{learn}</div></div>')
+    return wshell("Automations", ["Automations", "Watch and learning"], inner)
+
+
+# ---------------------------------------------------------------- WorkSpendViews
+def spendviews_page():
+    split = wcard("Budget split", f"""{stats([("Envelope", "$120.00", "a week, delegation on"), ("Allocated", "$110.00", "$10.00 left"), ("Spent", "$66.60", "this week"), ("Plan", "3 days", "left in force")])}
+  {wt([("Project", False), ("Allocated", True), ("Spent", True), ("Floor", True), ("", False)], [
+        [ptag("api"), "$40.00", "$18.20", "$10.00", ""], [ptag("web"), "$35.00", "$24.10", "$10.00", ""], [ptag("billing"), "$25.00", "$21.40", "$8.00", ""],
+        [ptag("docs"), "$5.00", "$2.15", "$1.00", ""], [ptag("ops"), "$5.00", "$0.75", "", ""]])}
+  <p class="wf-sys__l">Plan 7, written by the budget automation on Monday, until Sunday; the 25% step did not clamp it. Every host has the same envelope.</p>
+  <div class="tk__acts">{btn("Set priorities", "primary")}<a class="link" href="#">History</a></div>""", id_="p-wsv-split")
+    caps = wcard("Capacity", f"""{stats([("Busy", "41%", "of slot time"), ("Peak", "9 of 9", "Tue 14:00"), ("Wait for a slot", "40s", "median; p95 6m"), ("Memory promised", "18 GiB", "at the busiest hour")])}
+  {wt([("Machine", False), ("Busy", True), ("Idle", True), ("No data", True)], [["build3", "52%", "44%", "4%"], ["mini1", "38%", "62%", ""], ["mini2", "33%", "60%", "7%"]])}
+  <p class="wf-sys__l">Always-on automations reserve their memory before any job is admitted: triage takes 1 GiB on mini2.</p>""", id_="p-wsv-capacity",
+                 end='<div class="seg" role="group" aria-label="Window"><button aria-pressed="false">24h</button><button aria-pressed="true">7 days</button><button aria-pressed="false">30 days</button></div>')
+    brk = wcard("Breakdown", f"""{wt([("By", False), ("Top", False), ("Spent", True)], [
+        ["Automation", "Fix frontend issues", "$18.40"], ["Repository", "acme/web", "$24.10"], ["Model", "claude-sonnet-5-5", "$51.30"], ["Skill", "frontend-fix", "$17.90"]])}
+  <p class="wf-sys__l">Solid is metered, ~ estimated, ≥ a floor where a run could not be priced. Chained, manual and unattributed runs have their own rows.</p>""", id_="p-wsv-breakdown")
+    inner = (head("Spend", "How the week&#39;s money is split, how busy the machines are, and where it went.") + subtabs(SYSTEM_TABS["Spend"], "Budget split", "Spend views") +
+             f'<div class="wf-cols"><div class="wf-stack">{split}</div><div class="wf-stack">{caps}{brk}</div></div>')
+    return wshell("Spend", ["System", "Spend", "Budget split"], inner)
+
+
+# ---------------------------------------------------------------- WorkFlowsMap
+def flowsmap_page():
+    def col(title, items):
+        return f'<div class="fm__c"><h3 class="wf-h3">{title}</h3>' + "".join(items) + "</div>"
+    trig = [f'<span class="fm__t">{sm(g)}{n}<small>{x}</small></span>' for g, n, x in
+            [("tag", "label pi:frontend", "41 runs · $18.40"), ("tag", "label pi:fix", "9 runs · $6.30"), ("clock", "every night 03:00", "7 runs"), ("comment", "@pi in a comment", "4 runs"), ("tag", "label pi:docs", "0 runs")]]
+    flows = [f'<span class="fm__f{(" fm__f--" + k) if k else ""}">{n}<small>{x}</small></span>' for n, x, k in
+             [("frontend-fix", "5 steps declared, at main", ""), ("fix", "3 steps declared, at main", ""), ("tidy", "at HEAD in the site folder", ""), ("answer", "no steps declared", ""), ("docs-fix", "missing on main", "bad")]]
+    calls = [f'<span class="fm__f">{n}<small>{x}</small></span>' for n, x in [("playwright-check", "uses, step 4"), ("screenshot-diff", "uses, step 5"), ("house-review", "review, from a package")]]
+    mp = f'<div class="fm">{col("Automations", trig)}<span class="fm__arrow">{sm("chev-r")}</span>{col("Skills", flows)}<span class="fm__arrow">{sm("chev-r")}</span>{col("What they call", calls)}</div>'
+    card = wcard("acme/web, acme/api and the site folder", mp + '<p class="wf-sys__l">A call is a step&#39;s declared <code class="wf-mono">uses</code> (#1355), not a guess from the text. Select a skill to light its automations and calls.</p>', id_="p-wfm-map")
+    find = wcard("What the map finds", nexts([("attention", "label pi:docs starts docs-fix, which is missing on main", "nothing it starts can run; add the skill or remove the label"),
+                                               ("info", "lint-fix is reached by nothing", "a skill no automation starts and no step calls"),
+                                               ("info", "answer declares no steps", "its runs show the phases pi names")]), id_="p-wfm-find")
+    inner = (head("Automations", "Which automation starts which skill, what each calls, and what nothing reaches.") + views(["All", "Map", "Check an event"], "Map", "Automation views") +
+             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{card}</div><div class="wf-stack">{find}</div></div>')
+    return wshell("Automations", ["Automations", "Map"], inner)
+
+
+# ---------------------------------------------------------------- WorkSandboxes
+def sandboxes_page():
+    kept = wcard("Kept workspaces", wt([("Attempt", False), ("Task", False), ("Machine", False), ("Kept until", False), ("", False)], [
+        [code("gh-4c2e"), "web#516 Sort exports by date", "mini1, local", "18:00", btn("Open in Terminal", "", "terminal")],
+        [code("gh-91c3"), "api#147 Cursor pagination", "build3, podman", "tomorrow 09:00 · pinned", btn("Open in Terminal", "", "terminal")],
+        [code("gh-e9a0"), "billing#260 Round refunds", "build3, podman", "never started", ""]]) +
+        '<p class="wf-sys__l">Each shows its image, read-only inputs, machine and deadline when opened. Pin keeps it; End removes it, both after a preview.</p>', id_="p-wsb-kept")
+    fresh = wcard("A fresh one, without an attempt", f"""{props([("Repository", "acme/web at main"), ("Machine", "mini1, local"), ("Image", code("pi-job 5.6.1"))])}
+  <div class="tk__acts">{btn("Prepare", "primary")}<span class="muted">Starts nothing until you open it.</span></div>""", id_="p-wsb-fresh")
+    how = wcard("How it opens", f"""{nexts([("terminal", "In your own terminal", "the opener types the command and waits for Enter; the link carries no command or secret"),
+                                              ("globe", "In the browser, through the gateway", "after a fresh sign-in; one driver, up to 3 people watching (#754)")])}
+  {code("pi-dispatch sandbox open gh-4c2e")}""", id_="p-wsb-how")
+    open_ = wcard("Open now", nexts([("terminal", "gh-91c3 on build3", "ops, driving, 12m · sam watching")]), id_="p-wsb-open")
+    inner = (head("Runs", "Every attempt, what it delivered, and how often it needed a person.") + subtabs(RUNS_TABS_W, "Sandboxes", "Runs views") +
+             f'<div class="wf-cols"><div class="wf-stack">{kept}{fresh}</div><div class="wf-stack">{open_}{how}</div></div>')
+    return wshell("Runs", ["System", "Runs", "Sandboxes"], inner)
+
+
+# ---------------------------------------------------------------- WorkLists
+LIST = {"Now": [("api", "api#131", "you"), ("web", "web#527", ""), ("billing", "billing#261", "")], "Next": [("api", "api#170", ""), ("web", "web#540", "")],
+        "Later": [("billing", "billing#270", "")], "Not planned": [("docs", "docs#95", "")]}
+
+
+def lists_page():
+    lists = wcard("Lists", wt([("List", False), ("Projects", False), ("Now", True), ("", False)], [
+        ["<b>Launch</b> " + code("launch"), ptag("api") + " " + ptag("web") + " " + ptag("billing"), "3 of 4", ""],
+        ["<b>Q1 reliability</b> " + code("q1-rel"), ptag("api") + " " + ptag("ops"), "1 of 3", "ops left it on 2 Dec"]]), id_="p-wl-lists", end=btn("Add a list", "", "plus"))
+    cols = ""
+    for lane, items in LIST.items():
+        it = "".join(f'<li>{ptag(p)}<span class="tk__ref">{r}</span>{mark("ask") if m == "you" else ""}<button class="roundbtn wl-move" type="button" aria-label="Move {r}">{ic("more", "ic ic--sm")}</button></li>' for p, r, m in items)
+        cols += f'<section class="rm"><h3 class="wf-h3">{lane}</h3><ul>{it}</ul></section>'
+    board = wcard("Launch", f'<div class="rms rms--4">{cols}</div><p class="wf-sys__l">Items by project and reference only: a list holds its projects&#39; facts, no issue text. Drag, or use Move; each move says itself with Undo.</p>',
+                  sub="api, web, billing · Now limit 4", id_="p-wl-board")
+    changed = wcard("What changed", nexts([("flag", "billing#261 into Now", "by the billing roadmap automation, 08:10 · undo"), ("flag", "web#540 into Next", "by sam, yesterday")]), id_="p-wl-changed")
+    who = wcard("Who may move its items", say("Its projects&#39; jobs and always-on automations may move and pin items (#1346). A person&#39;s move wins for 7 days.") +
+                f'<div class="tk__acts">{btn("Change", "")}</div>', id_="p-wl-who")
+    inner = (head("Projects", "Lists that span projects: a roadmap that is no one project&#39;s.") + views(["Projects", "Lists", "Timeline"], "Lists", "Projects views") +
+             f'<div class="wf-cols"><div class="wf-stack">{board}{lists}</div><div class="wf-stack">{changed}{who}</div></div>')
+    return wshell("Projects", ["Projects", "Lists", "Launch"], inner)
+
+
+# ---------------------------------------------------------------- WorkCouncil
+def council_page():
+    req = wcard("The request it judged", say("<b>api#131: export limit per API key, or per account?</b> The issue mentions both. Classed as a product decision.", "", "ask"), id_="p-wco-request")
+    knew = wcard("What it knew", nexts([("folder", "About api", "docs/limits.md at 4b7d0e2, 2 standing answers, the issue by sam"), ("eye", "About who decides", "ops&#39;s decision notes: &#34;limits follow the key, not the account&#34; (Nov)")]), id_="p-wco-knew")
+    votes = wcard("Votes", wt([("Member", False), ("Round 1", False), ("Round 2", False), ("Sure", False), ("Enough context", False), ("Cost", True)], [
+        ["claude-sonnet-5-5", "per API key", "per API key", "likely", "yes", "$0.04"], ["gpt-5.2", "per account", "per API key", "likely", "yes", "$0.05"], ["claude-haiku-5-5", "per account", "per account", "unsure", "no", "$0.01"]]) +
+        '<p class="wf-sys__l">Round 2 shows each member the others&#39; reasons. Each reason opens under its vote. Caps: $0.25 reserved, $2.00 a day for api, 3 minutes.</p>', id_="p-wco-votes", end=btn("Decide now", "", "steer"))
+    count = wcard("The count", nexts([("done", "Every member answered, inside its caps", ""), ("refused", "Not all agree", "2 for per API key, 1 for per account"),
+                                     ("refused", "One lacked context", "claude-haiku-5-5"), ("done", "Inside the mandate", "product decisions in api")]) +
+                  say("<b>So it goes to you</b>, with the council&#39;s lean: per API key.", "parked", "ask") +
+                  '<p class="wf-sys__l">Worker code counts, never a model.</p>', id_="p-wco-count")
+    inner = (head("Council on api#131", f'{ptag("api")} 3 members · 2 rounds · $0.10 · went to a person', end=btn("Answer api#131", "primary", sm=False)) +
+             f'<div class="wf-cols"><div class="wf-stack">{req}{votes}</div><div class="wf-stack">{count}{knew}</div></div>')
+    return wshell("Projects", ["Projects", "api", "Council", "api#131"], inner)
+
+
+# ---------------------------------------------------------------- WorkRoadmapRun (#1254)
+def roadmaprun_page():
+    read = wcard("What it read", nexts([("folder", "api&#39;s goals and the roadmap as it stood", "8 items, 1 goal, read at 06:00"), ("issue", "14 tasks and their lanes", "from work records (#1309)"),
+                                         ("git", "Dependencies from the forge", "2, from issue links"), ("info", "What it may change alone", "Next and Later; at most 3 moves")]), id_="p-wru-read")
+    changes = wcard("Each change, its reason and result", wt([("", False), ("Change", False), ("Why", False), ("Result", False)], [
+        [mark(None), "api#163 to Next", "api#147 frees its slot by Friday", badge("ok", "Applied")],
+        [mark(None), "api#170 to Next", "billing#261 needs refund events", badge("ok", "Applied")],
+        [mark("decide"), "api#170 into Now", "it is on the launch path", badge("approval", "Waits for you")],
+        [mark("fix"), "api#175 out of Later", "no goal needs it", badge("refused", "Refused: a 4th move")]]), id_="p-wru-changes")
+    judge = wcard("The checks", nexts([("done", "Every item exists and is open", "worker code, not a model"), ("done", "Inside its limits", "3 moves, $0.31 of $0.40"),
+                                       ("done", "Nothing moved into Now without a person", ""), ("done", "The forge mirror written", "the GitHub project, 06:02")]), id_="p-wru-judge")
+    tiles = "".join([
+        state_tile(None, "No roadmap yet", "Add a goal and pi drafts Now, Next and Later for you to check.", btn("Add a goal", "primary")),
+        state_tile(None, "Off", "Nothing is ordered for you. The board still shows what runs.", ""),
+        state_tile(None, "Advise", "pi proposes moves; each waits for you.", ""),
+        state_tile("fix", "An update failed", "06:00&#39;s update could not read the forge. The roadmap stays as it was.", btn("Update now", "", "rerun")),
+        state_tile("fix", "The mirror is behind", "The GitHub project was changed by hand since 06:02. pi does not overwrite it.", '<a class="link" href="#">See the difference</a>'),
+        state_tile(None, "Read-only console", "Moves and settings need a writable host. The page says which file.", ""),
+    ])
+    states = wcard("The roadmap in its other states", f'<div class="stts">{tiles}</div>', id_="p-wru-states")
+    inner = (head("An update of api&#39;s roadmap", f'{ptag("api")} 06:00 today · 2 moves applied, 1 waits for you, 1 refused · $0.31', end=btn("Open the roadmap", "", "flag")) +
+             f'<div class="wf-cols"><div class="wf-stack">{changes}{read}</div><div class="wf-stack">{judge}</div></div>' + states)
+    return wshell("Projects", ["Projects", "api", "Roadmap", "06:00 update"], inner)
+
+
+# ---------------------------------------------------------------- WorkTimeline (#1254)
+def timeline_page():
+    chart = wcard("Every project, to the billing launch", work_gantt(WORK_FLEET_ROWS, "wtl-gt", "Every project to the billing launch") +
+                  '<p class="wf-sys__l">A parked task stalls everything after it until it is answered: its arrows turn amber. A central list&#39;s items are drawn again under the list, with the arrows between them.</p>',
+                  id_="p-wtl-chart", end='<div class="seg" role="group" aria-label="Range"><button aria-pressed="false">2 weeks</button><button aria-pressed="true">To the goal</button></div>')
+    parked = wcard("Needs you, and what each holds up", nexts([("parked", "api#131: per key or per account?", "holds up api#140, billing#270 and the launch path"),
+                                                               ("parked", "web#415: raise its limit to $8.00?", "holds up web#433"), ("parked", "docs#88: which site hosts the changelog?", "holds up nothing")]), id_="p-wtl-parked")
+    blocked = wcard("Blocked", nexts([("attention", "api#140", "by api#131, waiting 9 days"), ("attention", "web#433", "by web#415, waiting 8 days")]), id_="p-wtl-blocked")
+    path = wcard("The path to the billing launch", say("<b>7 days of slack.</b> api#131 (needs you), api#140, billing#270, then the launch on 15 Jan.", "", None), id_="p-wtl-path")
+    inner = (head("Projects", "Every project on one timeline: what waits on what, across projects.") + views(["Projects", "Lists", "Timeline"], "Timeline", "Projects views") +
+             chart + f'<div class="tl-row3">{path}{parked}{blocked}</div>')
+    return wshell("Projects", ["Projects", "Timeline"], inner)
+
+
+CSS4 = """
+.tl-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: start; }
+@media (max-width: 1180px) { .tl-row3 { grid-template-columns: minmax(0, 1fr); } }
+.kp { gap: 10px; }
+.kp__strip { display: flex; gap: 8px; align-items: flex-start; margin: 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.kp__frame { display: grid; gap: 12px; padding: 16px; border-radius: 12px; box-shadow: inset 0 0 0 2px var(--line-strong); background: var(--canvas); }
+.kp__h { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.kp__tabs { display: flex; gap: 6px; font-size: 12.5px; }
+.kp__tabs i { font-style: normal; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); }
+.kp__tabs i.on { background: var(--ink); color: var(--surface); }
+.kp__bars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; align-items: end; height: 90px; }
+.kp__b { border-radius: 4px 4px 0 0; background: var(--running); }
+.kp--0 { height: 40%; } .kp--1 { height: 20%; } .kp--2 { height: 55%; } .kp--3 { height: 70%; } .kp--4 { height: 90%; } .kp--5 { height: 60%; } .kp--6 { height: 75%; }
+.kp__rows { display: grid; gap: 4px; font-size: 13px; }
+.kp__rows span { padding: 6px 8px; border-radius: 8px; background: var(--surface-2); }
+.kp__btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.kp__btn { padding: 6px 12px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 13px; }
+.kp__btn--on { box-shadow: inset 0 0 0 2px var(--attention); }
+.rs-q { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; }
+.rs-q small { display: block; color: var(--ink-muted); font-size: 12px; }
+.rms--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.rm li .wl-move { margin-left: auto; width: 26px; height: 26px; }
+.rms--4 .rm li { display: flex; gap: 6px; align-items: center; justify-items: initial; }
+.fm { display: grid; grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr) 20px minmax(0, 1fr); gap: 8px; align-items: start; }
+.fm__c { display: grid; gap: 8px; }
+.fm__arrow { align-self: center; color: var(--ink-faint); }
+.fm__t, .fm__f { display: grid; gap: 2px; padding: 8px 10px; font-size: 13px; font-weight: 650; }
+.fm__t { grid-template-columns: auto minmax(0, 1fr); column-gap: 6px; border-radius: 999px; background: var(--surface-2); }
+.fm__t small { grid-column: 2; }
+.fm__f { border-radius: 12px; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+.fm__f--bad { box-shadow: inset 0 0 0 1.5px var(--failed); color: var(--failed-ink); }
+.fm__t small, .fm__f small { color: var(--ink-muted); font-size: 11.5px; font-weight: 500; }
+@media (max-width: 1180px) { .rms--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fm { grid-template-columns: minmax(0, 1fr); } .fm__arrow { display: none; } }
+@media (max-width: 760px) { .rms--4 { grid-template-columns: minmax(0, 1fr); } }
+"""
+
+P4 = "**Planned (#1352).** Not built. A feature of the old layout kept whole in the one layout: the owner decided on 9 Dec that no feature is removed."
+README4 = {
+    "WorkKeptPage": rd("A kept page open in the shell: the sealed frame and its strip, a button's ask with its own preview, pinning, the files kept with it, and every state around a kept page.",
+                       "- **The strip**: what the frame allows in one line, and how many messages it dropped.\n- **The page** runs its own scripts, sealed; the console draws nothing inside it.\n- **A button asks**: the console opens that action's own preview, naming the page that asked; Confirm is ready a second later, with the pointer off the page.\n- **The side**: whose it is, its host, when it was updated, Pin or Unpin to Home, Download, and the files kept with it (a run's files, #920).\n- **Around a kept page**: pin, viewer, scripts off, no longer kept, host not answering, a message dropped.",
+                       ["p-wkp-page", "p-wkp-ask", "p-wkp-side", "p-wkp-states"],
+                       "The kept file from its host through the sealed frame route, pins (8 at most), the closed message shapes, the action previews and their tickets, the audit.",
+                       "It keeps ArtifactPage, ArtifactStates and ArtifactButtonPreview whole: the page never confirms; a person does, in the console's own preview.", P4),
+    "WorkResident": rd("An always-on automation's own page: its status line, the page it writes with questions waiting on you, the pages it keeps, what it did, what it gets and its spend.",
+                       "- **Status line**: live or not, its beat, restarts, today's money, its segment; one more sentence when its state holds it (a crash loop, a refusal, a pause).\n- **Its page**: drawn from the file it writes: its summary, numbers and Waiting on you, one form per answer; an answer goes to its read-only inbox.\n- **Pages it keeps**, **What it did**, **What it gets**, **Spend** in segments.\n- **Pause** needs no Confirm; **Resume** does.",
+                       ["p-wrs2-page", "p-wrs2-pages", "p-wrs2-feed", "p-wrs2-gets", "p-wrs2-spend"],
+                       "The resident's state and beat, its page.json and pages (#1162, #1164), its questions and inbox (#1166), segments and spend, its entry.",
+                       "It keeps ResidentPage and ResidentDetail whole, as an automation of the kind Always on.", P4),
+    "WorkWatchLearn": rd("A watch's findings and its board, and a learning automation in shadow with what it may do and its proposals.",
+                         "- **Findings**: each with its decision, probability and result; open one for its source and checks.\n- **Its board**: blocks a job proposed; only an operator adopts, freezes or restores, after a preview. Adopting runs nothing.\n- **A learning automation**: what it read, what it would have started, what it may read, start and propose; its proposals, each previewed before it applies.",
+                         ["p-wwl-findings", "p-wwl-board", "p-wwl-learn"],
+                         "Watch findings and the board's versions (#735, #743), the dispatcher's record, boundary and proposals (#776).",
+                         "It keeps WatchBoard and the Dispatcher cards whole, as automations of the kinds Watch and Learning.", P4),
+    "WorkSpendViews": rd("Spend's Budget split, Capacity and Breakdown views.",
+                         "- **Budget split**: the envelope, what is allocated and spent, the plan in force; per project its allocation, spend and floor; Set priorities and History.\n- **Capacity**: busy, peak, wait for a slot, memory promised, per machine, by window; memory always-on automations reserve.\n- **Breakdown**: by automation, repository, model and skill, with metered, estimated and floor marks.",
+                         ["p-wsv-split", "p-wsv-capacity", "p-wsv-breakdown"],
+                         "The allocation envelope and plans, capacity per host, the spend ledger by flow, trigger, repository and model.",
+                         "It keeps SpendBudgetSplit, SpendCapacity and SpendBreakdown whole as Spend's views.", P4),
+    "WorkFlowsMap": rd("Automations > Map: which automation starts which skill, what each skill calls, and what nothing reaches.",
+                       "- **The map**: automations, then skills (declared steps, or missing, unverified, not at HEAD), then what they call. Select one to light its wires.\n- **What the map finds**: an automation that starts a missing skill, a skill nothing reaches, a skill with no steps.",
+                       ["p-wfm-map", "p-wfm-find"],
+                       "Triggers and their runs and spend, the skills at each repository's default branch or a folder's HEAD, declared uses (#1355).",
+                       "It keeps TopologyScreen (the Flows map) whole, with declared calls in place of guesses.", P4),
+    "WorkSandboxes": rd("System > Runs > Sandboxes: kept workspaces, a fresh one, shells open now and how one opens.",
+                        "- **Kept workspaces**: attempt, task, machine, until when; Open in Terminal, Pin, End, each after a preview.\n- **A fresh one** without an attempt.\n- **Open now**: who drives, who watches.\n- **How it opens**: the opener in your own terminal, or the gateway in the browser after a fresh sign-in (#754).",
+                        ["p-wsb-kept", "p-wsb-fresh", "p-wsb-open", "p-wsb-how"],
+                        "Kept workspaces and their deadlines, preparation, the opener links, the gateway's attachments (#771, #754, #792).",
+                        "It keeps SandboxesScreen whole, as a Runs view for operators.", P4),
+    "WorkLists": rd("Projects > Lists: lists that span projects, the chosen list's lanes, what changed and who may move its items.",
+                    "- **Lists**: each with its projects and Now limit; Add a list after a preview.\n- **The chosen list**: Now, Next, Later, Not planned; items by project and reference only; drag or Move, each with Undo.\n- **What changed**, and **who may move its items**: its projects' jobs and always-on automations (#1346).",
+                    ["p-wl-lists", "p-wl-board", "p-wl-changed", "p-wl-who"],
+                    "Central lists and their moves (#1332, #1346), projects.json.",
+                    "It keeps RoadmapLists whole: a roadmap that is no one project's.", P4),
+    "WorkRoadmapRun": rd("An update of a project's roadmap: what the flow read, each change with its reason and result, the checks worker code made, and the roadmap in its other states.",
+                         "- **Each change**: applied, waiting for you, or refused, with its reason.\n- **What it read**: goals, the roadmap, tasks and lanes, dependencies, what it may change alone.\n- **The checks**: made by worker code, never a model: items exist, inside limits, nothing into Now without a person, the mirror written.\n- **Other states**: no roadmap yet, off, advise, an update failed, the mirror behind, read-only.",
+                         ["p-wru-read", "p-wru-changes", "p-wru-judge", "p-wru-states"],
+                         "The roadmap flow's snapshot, plan and outcome (#1254), work records (#1309), the forge mirror.",
+                         "It keeps RoadmapUpdate, RoadmapContract and RoadmapStates whole.", P4),
+    "WorkTimeline": rd("Projects > Timeline: every project on one timeline, dependencies across projects, what is parked and what it holds up, what is blocked, and the path to a goal with its slack.",
+                       "- **The chart**: each project's tasks with forecasts; dependencies from the forge solid, from the roadmaps dashed; blocked hatched; parked stalls what follows.\n- **The path** to the goal and its slack, **Parked** with what each holds up, **Blocked** with what it waits for.",
+                       ["p-wtl-chart", "p-wtl-path", "p-wtl-parked", "p-wtl-blocked"],
+                       "Each project's roadmap and forecasts (#1254), work records (#1309), forge dependencies.",
+                       "It keeps ProjectsTimeline (the fleet's roadmap timeline) whole.", P4),
+    "WorkCouncil": rd("A council's run: the request it judged, what it knew, each member's vote, and the count that decides.",
+                      "- **The request**, as the agent wrote it, and its class.\n- **What it knew**: the project's sources and the decider's notes.\n- **Votes**: model, vote, how sure, enough context, cost; each reason opens.\n- **The count**: each condition, decided by worker code; when one fails, it goes to a person with the council's lean.",
+                      ["p-wco-request", "p-wco-knew", "p-wco-votes", "p-wco-count"],
+                      "The council run, its members' votes and the count (#1232, #1240, #1242).",
+                      "It keeps CouncilRun whole; the project's council settings stay on WorkProject.", P4),
+}
+
+CARDS4 = [
+    ("WorkKeptPage", 1500, 1440, "A kept page open: its sealed frame, a button's ask, pinning, kept files", "decisions.html", keptpage_page),
+    ("WorkResident", 1100, 1440, "An always-on automation's own page", "triage", resident_page),
+    ("WorkWatchLearn", 1000, 1440, "A watch's findings and board, and a learning automation", "Watch and learning", watchlearn_page),
+    ("WorkSpendViews", 1100, 1440, "Spend: Budget split, Capacity, Breakdown", "Budget split", spendviews_page),
+    ("WorkFlowsMap", 900, 1440, "Which automation starts which skill, and what nothing reaches", "Map", flowsmap_page),
+    ("WorkSandboxes", 1000, 1440, "Sandboxes: kept workspaces, a fresh one, how it opens", "Sandboxes", sandboxes_page),
+    ("WorkLists", 1000, 1440, "Lists that span projects", "Lists", lists_page),
+    ("WorkRoadmapRun", 1100, 1440, "An update of a roadmap: what it read, each change, the checks, its states", "An update of api's roadmap", roadmaprun_page),
+    ("WorkTimeline", 900, 1440, "Every project on one timeline, to a goal", "Timeline", timeline_page),
+    ("WorkCouncil", 1000, 1440, "A council's run: votes and the count", "Council on api#131", council_page),
+]
+
+if __name__ == "__main__":
+    for name, h, w, subtitle, title, page in CARDS4:
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4)
+        readme(name, README4[name])
+    print("work first, the kept features, written")

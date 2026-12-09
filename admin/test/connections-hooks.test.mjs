@@ -12,7 +12,7 @@ const history = (runs) => ({ hosts: [{ name: "mini1", runs }], partial: false, m
 const reads = { environment: () => ({ env: {} }), endpoints: () => [], allowlist: () => [] };
 
 test("the published hook reference retains the complete last-run and detail-count cells", () => {
-  const reference = readFileSync(new URL("../../design/system/components/ConnectionsScreen/preview.html", import.meta.url), "utf8");
+  const reference = readFileSync(new URL("../../design/legacy/components/ConnectionsScreen/preview.html", import.meta.url), "utf8");
   const doc = parseDocument(reference);
   const table = doc.querySelector("#p-notify table");
   assert.ok(table);

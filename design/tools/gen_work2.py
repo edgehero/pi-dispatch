@@ -41,7 +41,7 @@ def lanebar(counts):
     return f'<div class="lb"><div class="lb__bar" role="img" aria-label="{sum(n for _, n in counts)} tasks by lane">{seg}</div><div class="lb__k">{keys}</div></div>'
 
 
-SYSTEM_TABS = {"Runs": ["Runs", "Outcomes", "Zero touch", "Kept pages"], "Spend": ["Spend", "Budget split", "Capacity", "Breakdown", "Models"]}
+SYSTEM_TABS = {"Runs": ["Runs", "Outcomes", "Zero touch", "Kept pages", "Sandboxes"], "Spend": ["Spend", "Budget split", "Capacity", "Breakdown", "Models"]}
 
 
 def subtabs(names, cur, label):
@@ -109,10 +109,10 @@ def project_page():
                                                          ("To merge", "5h", "median"), ("Per merged change", "$1.40", "all its runs"), ("Reverted", "0", "")]),
                       id_="p-wp-delivered")
     health = wcard("Health", f"""<ul class="hl">
-  <li class="tone-attention"><span class="dot"></span><span><b>CI on main is red for 6h</b><small>target: at most 4h · since 09:10 · pi opened api#171 and is on it</small></span></li>
+  <li class="tone-attention"><span class="dot"></span><span><b>CI on main is red for 6h</b><small>target: at most 4h · since 09:10 · filed as api#171, waiting for a person to start a repair</small></span></li>
   <li class="tone-ok"><span class="dot"></span><span><b>No open security issues</b><small>target: 0 · checked 12m ago</small></span></li>
   <li class="tone-ok"><span class="dot"></span><span><b>Oldest open bug: 9 days</b><small>target: at most 14 · checked 12m ago</small></span></li>
-</ul><p class="wf-sys__l">Measured without a model, every 30 minutes.</p>""", id_="p-wp-health", end=btn("Targets", "ghost", "config"))
+</ul><p class="wf-sys__l">Measured without a model, every 30 minutes. Repair, in shadow: Fix api issues would have started api#171 at 09:12. The shadow starts nothing.</p>""", id_="p-wp-health", end=btn("Targets", "ghost", "config"))
     knowledge = wcard("What api knows", f"""<p class="wf-say"><b>14 standing answers</b> that jobs and the council read. 2 need a re-confirm: their source file changed.</p>
   <div class="kn"><span class="kn__h">{pi_avatar("sm")}<b>pi proposes a note</b><small>from gh-a90d, 2h ago</small></span>
     <p>Run the export tests with <code class="wf-mono">EXPORT_FAKE=1</code>; the real exporter needs the staging key.</p>
@@ -133,7 +133,7 @@ def project_page():
   <li>{sm("runs")}<span><b>Exports migration</b><small>a table of the 12 migration tasks, by repository</small></span></li>
   <li>{sm("eye")}<span><b>Retry storm map</b><small>drawn by pi in a sealed frame, from api&#39;s numbers; it cannot fetch or act</small></span></li>
 </ul><div class="tk__acts">{btn("New view", "", "plus")}<span class="tk__note">or ask pi to propose one</span></div>""", id_="p-wp-views")
-    tabs = views(["Overview", "Board", "Roadmap", "Timeline", "Exports migration", "Skills", "Settings"], "Overview", "Project views")
+    tabs = views(["Overview", "Board", "Roadmap", "Timeline", "Exports migration", "Knowledge", "Skills", "Settings"], "Overview", "Project views")
     inner = (head("api", f'{ptag("api")} acme/api and acme/api-docs · 5 tasks · $9.80 of $28.75 this week', end=btn("New task", "primary", "plus", sm=False)) + tabs +
              f'<div class="wf-cols wf-cols--even"><div class="wf-stack">{goal}{board_}{chains_card}{delivered}{views_}</div><div class="wf-stack">{health}{knowledge}{council}</div></div>')
     return wshell("Projects", ["Projects", "api"], inner)
@@ -199,7 +199,7 @@ ai-trigger: allow
     <li>{sm("info")}<span><b>Decide anything</b><small>pi may skip or repeat one; progress stays advisory</small></span></li>
   </ul>
 </aside>"""
-    tabs = views(["Overview", "Board", "Roadmap", "Timeline", "Skills", "Settings"], "Skills", "Project views")
+    tabs = views(["Overview", "Board", "Roadmap", "Timeline", "Knowledge", "Skills", "Settings"], "Skills", "Project views")
     inner = (head("web", f'{ptag("web")} acme/web · 7 skills, 4 declare their steps', end=btn("New task", "primary", "plus", sm=False)) + tabs +
              f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{table}{bad}{where}</div>{side}</div>')
     return wshell("Projects", ["Projects", "web", "Skills"], inner)
@@ -225,11 +225,11 @@ def runs_page():
                   end='<div class="seg" role="group" aria-label="Show"><button aria-pressed="true">All</button><button aria-pressed="false">Needs you</button><button aria-pressed="false">Failed</button></div>')
     delivered = wcard("Delivered, last 7 days", stats([("Pull requests", "31", "opened"), ("Merged", "24", "of 27 closed"), ("First pass", "19", "of 24"),
                                                       ("Per merged change", "$1.31", "")]) + '<a class="link" href="#">Outcomes</a>', id_="p-wrs-delivered")
-    asks = wcard("Questions runs keep asking", f"""<div class="kn"><span class="kn__h"><b>&#34;Which command runs the export tests?&#34;</b><small>asked 6 times in api this week</small></span>
-  <span class="kn__h">{pi_avatar("sm")}<b>pi drafted an instruction</b></span>
+    asks = wcard("Questions runs keep asking", f"""<div class="kn"><span class="kn__h"><b>Export tests command</b><small>a group sam named · 6 runs in api this week</small></span>
+  <span class="kn__h">{pi_avatar("sm")}<b>Drafted by run gh-d3a1, for Fix api issues&#39; instructions</b></span>
   <p>Run the export tests with <code class="wf-mono">npm run test:exports</code> from the repository root.</p>
-  <div class="tk__acts">{btn("Try it on the 6 runs", "", "play")}{btn("Adopt", "primary", "done")}</div>
-  <span class="kn__s">Trying replays the kept runs with it; nothing changes until you adopt it.</span></div>""", id_="p-wrs-asks", end='<a class="link" href="#">Zero touch</a>')
+  <div class="tk__acts">{btn("Try on 5 kept runs", "", "play")}{btn("Add to instructions", "primary", "done")}</div>
+  <span class="kn__s">Groups show a name, counts and run links, never the question text. Read a question on its run.</span></div>""", id_="p-wrs-asks", end='<a class="link" href="#">Zero touch</a>')
     inner = (head("Runs", "Every attempt pi made, on every task. Open a task to see its attempts in its story.") +
              subtabs(SYSTEM_TABS["Runs"], "Runs", "Runs views") +
              f'<div class="wf-cols"><div class="wf-stack">{table}</div><div class="wf-stack">{delivered}{asks}</div></div>')
@@ -254,7 +254,9 @@ def run_page():
     side = f"""<aside class="wf-card wf-side2" id="p-wr-props" data-panel aria-label="About this attempt">
   {props([("Task", ptag("web") + " web#516"), ("Attempt", "1 of 1 · " + code("gh-4c2e")), ("Started by", '<a class="link" href="#">Fix frontend issues</a>'),
           ("Took", "18m · 52m ago"), ("Cost", "$0.71 of its $2.00 limit"), ("Follow-ups", "none needed: checks passed")])}
-  {fold("Under the hood", props([("Machine", "mini1, local"), ("Model", code("anthropic/claude-sonnet-5-5")), ("Loaded", "2 skills, 1 MCP server"), ("Session", code("pi/issue-516"))]), sub="machine, model, loaded")}
+  {fold("Under the hood", props([("Machine", "mini1, local"), ("Model", code("anthropic/claude-sonnet-5-5")), ("Session", code("pi/issue-516"))]), sub="machine, model, session")}
+  {fold("What it loaded", props([("pi", "1.8.0, image " + code("pi-job 5.6.1")), ("Skills", "frontend-fix, playwright-check, screenshot-diff: from acme/web at 9c1e2f4"),
+                                  ("Extensions", "none"), ("MCP servers", "playwright 1.4.0, pinned"), ("Failed to load", "none")]), sub="from its record (#800)")}
 </aside>"""
     inner = (head("Sort exports by date", f'{mark("ready")} Attempt 1 · completed in 18m · its pull request waits for a merge',
                   end=btn("Open the task", "", "issue") + btn("Run again", "", "rerun")) +
@@ -331,7 +333,7 @@ def fleet_page():
     wl = "".join(f'<li class="wl2">{sm(i)}<span><span class="setr__t"><b>{t}</b>{ptag(p)}</span><small>{w}</small></span><span>{a}</span></li>' for i, t, p, w, a in waits)
     line_ = wcard("In line, and what would start each", f'<ul class="wl2s">{wl}</ul>', sub="5", id_="p-wf-line")
     inner = (head("Fleet", "The machines pi runs on, and what waits for one", end=btn("Pause everything", "danger", "pause", sm=False)) +
-             views(["Machines", "Venues"], "Machines", "Fleet views") + grid + line_)
+             views(["Machines", "Jobs", "Venues"], "Machines", "Fleet views") + grid + line_)
     return wshell("Fleet", ["System", "Fleet"], inner)
 
 
@@ -346,12 +348,12 @@ def spend_page():
                    for i, (d, v, m) in enumerate(DAYS))
     heights = "".join(f'.sb__b--{i}{{height:{max(4, round(v / mx * 120))}px}}' for i, (_, v, _) in enumerate(DAYS))
     chart = wcard("This week, by day", f'<ol class="sb" aria-label="Spend and merged changes by day">{bars}</ol>', id_="p-wsp-days")
-    rows = [[ptag("api"), "$9.80", "$28.75", "23", "$1.40", "5 left", "about $7"], [ptag("web"), "$12.40", "$30.00", "31", "$1.12", "4 left", "about $5"],
-            [ptag("billing"), "$14.10", "$35.00", "9", "$2.05", "2 left", "about $4"], [ptag("docs"), "$1.90", "$8.00", "6", "$0.48", "2 left", "about $1"],
-            [ptag("ops"), "$0.75", "$5.00", "none", "folders", "none", ""]]
+    rows = [[ptag("api"), "$9.80", "$28.75", "23", "$1.40", "3 now, 5 next", "$0.61 median, $1.40 p80"], [ptag("web"), "$12.40", "$30.00", "31", "$1.12", "2 now, 4 next", "$0.52 median, $0.98 p80"],
+            [ptag("billing"), "$14.10", "$35.00", "9", "$2.05", "2 now, 2 next", "$1.90 median, $3.10 p80, partial"], [ptag("docs"), "$1.90", "$8.00", "6", "$0.48", "1 now, 1 next", "not known: 3 items"],
+            [ptag("ops"), "$0.75", "$5.00", "not known", "not known", "no roadmap", "not known"]]
     proj = wcard("By project", wt([("Project", 0), ("This week", 1), ("Allocation", 1), ("Merged, 30 days", 1), ("Per merged change", 1), ("On the roadmap", 0), ("Its cost, measured", 0)], rows),
                  sub="what the budget split saw", id_="p-wsp-projects", end='<a class="link" href="#">Budget split</a>')
-    dash = wcard("For your dashboards", f'<p class="wf-say">Spend and Zero touch as JSON, read with a console token. pi-dispatch also writes one Prometheus text file.</p><div class="tk__acts">{btn("Copy the address", "", "plug")}<a class="link" href="#">What it holds</a></div>',
+    dash = wcard("For your dashboards", f'<p class="wf-say">Spend and Zero touch as JSON, read with a signed-in session; no route takes a bearer token. A CLI command on a timer writes one Prometheus text file.</p><div class="tk__acts">{btn("Copy the address", "", "plug")}<a class="link" href="#">What it holds</a></div>',
                  id_="p-wsp-export")
     inner = (head("Spend", "What pi cost, and what it delivered for it") + subtabs(SYSTEM_TABS["Spend"], "Spend", "Spend views") + top +
              f'<div class="wf-cols"><div class="wf-stack">{chart}</div><div class="wf-stack">{dash}</div></div>' + proj)
@@ -378,7 +380,7 @@ def models_page():
 
 # ---------------------------------------------------------------- WorkSettings
 def settings_page():
-    nav = ["General", "Notifications", "Integrations", "Connections", "Access", "Secrets", "Updates", "Backup", "Audit log"]
+    nav = ["General", "Notifications", "Integrations", "Connections", "Secrets", "Access", "What jobs hold", "Updates", "Audit log", "Backup"]
     sn = "".join(f'<a href="#"{" aria-current=" + chr(34) + "page" + chr(34) if i == 0 else ""}>{n}</a>' for i, n in enumerate(nav))
 
     def sw(on=True):
@@ -390,11 +392,12 @@ def settings_page():
                     row("Times", "&#34;8m ago&#34; for the last 7 days, the date before that; the exact time on hover.", '<div class="seg" role="group" aria-label="Times"><button aria-pressed="true">Relative</button><button aria-pressed="false">Exact</button></div>') +
                     row("Live transcripts", "Show what pi writes while it works. Keeps about 2 MB a run in Valkey.", sw()) +
                     row("Look for updates daily", "mini1 looks, and says what a new release changes.", sw()) + "</ul>", id_="p-wse-general")
-    notif = wcard("Notifications", '<ul class="setl">' +
-                  row("Tell my phone", "Through ntfy, topic acme-pi-ops. Only what needs a person.", sw()) +
-                  row("Questions and approvals", "As soon as a task needs you.", sw()) +
-                  row("Failures", "A task that could not start or stopped with an error.", sw()) +
-                  row("Finished work", "Off: the board says it.", sw(False)) + "</ul>" + f'<div class="tk__acts">{btn("Send a test", "", "bell")}</div>', id_="p-wse-notify")
+    notif = wcard("Notifications", '<p class="wf-say">pi-dispatch ships no transport. Each host runs a script you choose, for example the ntfy or Pushover recipe, when a job fails or needs a person. Finished work never sends.</p>' +
+                  wt([("Host", False), ("On a failure", False), ("When it needs a person", False), ("Last result", False)], [
+                      ["build3", code("/opt/pi/notify.sh"), code("/opt/pi/notify.sh"), "question, exit 0, 14:02"],
+                      ["mini1", code("/opt/pi/notify.sh"), code("/opt/pi/notify.sh"), "approval, exit 0, 13:40"],
+                      ["mini2", "not set", "not set", "none"]]) +
+                  '<p class="wf-sys__l">It gets ids and closed words only (job, event, cue, host, priority), never question text. 10 seconds, then it is stopped. The last 20 results per host open under each row.</p>', id_="p-wse-notify", end=btn("Change", "", "edit"))
     ints = [("Sentry", "connected", "reads errors and releases; writes nothing", True), ("Linear", "", "reads and writes issues, as two names", False),
             ("Grafana", "", "reads dashboards, alert rules and queries", False), ("HubSpot", "", "signs in with OAuth; the host holds the grant, a job gets a short token", False)]
     it = "".join(f'<li class="setr"><span><span class="setr__t"><b>{n}</b>{f"<span class=" + chr(34) + "badge tone-ok" + chr(34) + ">" + s + "</span>" if s else ""}</span><small>{d}</small></span>{btn("Manage" if on else "Add", "" if on else "primary")}</li>' for n, s, d, on in ints)
@@ -404,7 +407,10 @@ def settings_page():
                  row("GitLab", "acme on gitlab.com, through a token. 1 repository.", btn("Manage", "")) +
                  row("Forgejo, Azure DevOps", "Not connected. Each works as GitHub does.", btn("Connect", "")) +
                  row("Folders", "2 on mini1, with no forge. Their tasks are kept here.", btn("Manage", "")) +
-                 row("Models", "Anthropic and OpenAI keys, checked 14:02.", btn("Manage", "")) + "</ul>", id_="p-wse-connections")
+                 row("Models", "Anthropic and OpenAI keys, checked 14:02.", btn("Manage", "")) +
+                 row("Webhooks", "412 of 412 delivered today, from GitHub and GitLab.", btn("Deliveries", "")) +
+                 row("Reach per machine", "Hosts jobs may reach, by machine; private endpoints by name.", btn("Manage", "")) +
+                 row("MCP servers and pi packages", "2 MCP servers, 3 staged packages, each pinned.", btn("Manage", "")) + "</ul>", id_="p-wse-connections")
     backup = wcard("Backup", f'<p class="wf-say">A backup stops the services while it copies, so it runs on the host: <code class="wf-mono">pi-dispatch backup</code>, which checks what it copied. The last one was checked on 7 Dec.</p>', id_="p-wse-backup")
     inner = (head("Settings", "Everything is set here. No page sends you to a file, a variable or a command, except backup, which says why.") +
              f'<div class="st"><nav class="st__nav" aria-label="Settings">{sn}</nav><div class="wf-stack">{general}{notif}{integ}{conn}{backup}</div></div>')
@@ -414,10 +420,10 @@ def settings_page():
 # ---------------------------------------------------------------- WorkIssues
 ISSUES = [
     (1232, "Requests that say what they block and recommend, a council first", "WorkTask, WorkHome, WorkBoard"),
-    (1239, "Show the whole request to the person who decides", "WorkTask"),
-    (1240, "A project council: advise and shadow", "WorkTask (the council split), WorkProject"),
+    (1239, "Show the whole request to the person who decides", "WorkTask, WorkRequests"),
+    (1240, "A project council: advise and shadow", "WorkTask (the council split), WorkRequests, WorkCouncil, WorkProject"),
     (1241, "Council decide mode after a proven shadow", "WorkProject (9 of 10 toward its bar), WorkAutomations"),
-    (1242, "Council settings per project, with decision notes", "WorkProject"),
+    (1242, "Council settings per project, with decision notes", "WorkProjectSettings (Council), WorkProject"),
     (1263, "A starter's desk reads issue text, read only", "WorkAutomations: an always-on row opens its page, kept as it is"),
     (1264, "OAuth-only MCP servers through a broker on the host", "WorkSettings (Integrations: HubSpot)"),
     (1265, "Create the GitHub App from the browser", "WorkFirstRun, WorkSettings (Connections)"),
@@ -425,28 +431,30 @@ ISSUES = [
     (1267, "The four setup cards' own pages", "WorkFirstRun: setup becomes three steps on Home"),
     (1268, "Workflow dispatchers' child jobs and proposals", "WorkAutomations (Learning); child jobs show as tasks"),
     (1271, "Runs: a Kept pages tab", "WorkRuns (its tab)"),
-    (1293, "Manage everything in the browser", "WorkSettings (switches, not variables), WorkFleet (Upgrade)"),
-    (1308, "Run outcomes: pull request, checks, merge, after", "WorkRun (Outcome), WorkRuns, WorkSpend, WorkAutomation, WorkProject"),
-    (1309, "Work items: a board of work in flight, follow-ups", "WorkBoard, WorkHome, WorkTask, WorkAutomation (Follow-ups)"),
-    (1310, "Delivery chain: a goal into issues, a review, the chain", "WorkNewTask (a goal), WorkAutomation (The chain)"),
-    (1311, "Credentials: a model relay, tokens that end with the job", "WorkRun (What the agent could read), WorkAutomation"),
+    (1274, "Roadmap item reads: measure each forge", "WorkRoadmapItem (Its parent and parts: what each forge gives)"),
+    (1293, "Manage everything in the browser", "WorkSettings, WorkSecurity (switches, not variables), WorkFleet (Upgrade)"),
+    (1301, "Roadmap: a GitLab task's parent", "WorkRoadmapItem (Its parent and parts)"),
+    (1308, "Run outcomes: pull request, checks, merge, after", "WorkOutcomes, WorkRun (Outcome), WorkRuns, WorkSpend, WorkProject"),
+    (1309, "Work items: a board of work in flight, follow-ups", "WorkBoard, WorkHome, WorkTask, WorkShell (lanes), WorkAutomation (Follow-ups)"),
+    (1310, "Delivery chain: a goal into issues, a review, the chain", "WorkGoal, WorkAutomation and WorkAutomationEdit (The chain)"),
+    (1311, "Credentials: a model relay, tokens that end with the job", "WorkCredentials, WorkRun (What the agent could read), WorkAutomation"),
     (1312, "Metrics for outside dashboards", "WorkSpend (For your dashboards)"),
     (1313, "Models compared by delivered work, with advice", "WorkModels"),
-    (1314, "Zero touch: a drafted fix, tried on kept runs", "WorkRuns (Questions runs keep asking)"),
+    (1314, "Zero touch: a drafted fix, tried on kept runs", "WorkZeroTouch, WorkRuns (Questions runs keep asking)"),
     (1315, "Merge grants: risk classes from the changed paths", "WorkAutomation (Merging, by what a change touches)"),
-    (1316, "Watch: health targets per project", "WorkProject (Health), WorkProjects"),
-    (1317, "Project knowledge: answers with sources, notes to adopt", "WorkProject (What api knows)"),
+    (1316, "Watch: health targets per project", "WorkProject (Health), WorkProjectSettings (Health targets), WorkProjects"),
+    (1317, "Project knowledge: answers with sources, notes to adopt", "WorkKnowledge, WorkProject (What api knows)"),
     (1318, "Portfolio manager: delivered work and item cost", "WorkSpend (By project)"),
     (1319, "A change that spans repositories, as one piece of work", "WorkBoard (2 parts), WorkProjects"),
     (1320, "Agents other than pi: a guarantee table", "WorkAutomation (What its jobs hold: the agent)"),
     (1321, "Fleet: route by venue and host labels", "WorkFleet (labels), WorkAutomation (Where)"),
     (1322, "Backup and restore as checked commands", "WorkSettings (Backup, and why it is a command)"),
-    (1323, "Integrations in one Confirm", "WorkSettings (Integrations)"),
+    (1323, "Integrations in one Confirm", "WorkIntegrations, WorkSettings (Integrations)"),
     (1324, "Starters: upgrade and roll back", "WorkAutomations (Upgrade)"),
-    (1325, "Show less until it is needed", "Every card: status marks, relative times, ? help, What applies; one layout, so no Simple or Full"),
+    (1325, "Show less until it is needed", "WorkShell (marks, help, rules) and every card; one layout, so no Simple or Full"),
     (1326, "Notifications to a phone", "WorkSettings (Notifications)"),
-    (1327, "Delivered work, the loop", "WorkSpend, WorkRuns, WorkProject, WorkAutomation"),
-    (1328, "Project views: board, table, timeline, matrix", "WorkProject (Views, its tabs)"),
+    (1327, "Delivered work, the loop", "WorkOutcomes (What it learned), WorkSpend, WorkProject"),
+    (1328, "Project views: board, table, timeline, matrix", "WorkViews, WorkProject (Views, its tabs)"),
     (1329, "A custom view an agent draws, sealed", "WorkProject (Retry storm map)"),
     (1336, "Start now for a dated or held job", "WorkBoard (Tidy the site folder), WorkFleet"),
     (1337, "Clear a model's cooldown", "WorkModels (Cooling down)"),
@@ -454,12 +462,21 @@ ISSUES = [
     (1339, "newer-release: what is newer", "WorkFleet (mini2)"),
     (1352, "Work first", "Every card"),
     (1355, "Steps a skill declares in its SKILL.md", "WorkSkills, WorkAutomation (Inside Build), WorkTask, WorkRun, WorkProject"),
+    (1356, "Build 1: the one shell and Home", "WorkShell, WorkHome, WorkMap"),
+    (1357, "Build 2: Tasks, the task page and the council", "WorkBoard, WorkRequests, WorkTask, WorkCouncil"),
+    (1358, "Build 3: New task, on any forge or none", "WorkNewTask"),
+    (1359, "Build 4: Automations", "WorkAutomations, WorkEventCheck, WorkAutomation, WorkAutomationHistory, WorkAutomationEdit, WorkResident, WorkWatchLearn, WorkFlowsMap"),
+    (1360, "Build 5: System &gt; Runs, a live attempt, kept pages and sandboxes", "WorkSystem, WorkRuns, WorkRun, WorkRunLive, WorkKeptPage, WorkSandboxes"),
+    (1361, "Build 6: System &gt; Fleet and Spend", "WorkFleet, WorkJobs, WorkHost, WorkSpend, WorkSpendViews, WorkModels"),
+    (1362, "Build 7: Settings, sign-in and error pages", "WorkSettings, WorkSecurity, WorkSignIn"),
+    (1363, "Build 8: Projects, roadmaps and lists", "WorkProjects, WorkProject, WorkProjectSettings, WorkRoadmap, WorkRoadmapItem, WorkRoadmapRun, WorkTimeline, WorkLists"),
+    (1364, "Build 9: the Assistant", "WorkAssistant"),
+    (1365, "Build 10: the first run", "WorkFirstRun"),
+    (1366, "Build 11: remove the old layout", "deletes design/legacy"),
 ]
 NO_PAGE = [
     (1250, "Merge grants on GitLab: a live lab", "a forge lab; the Merging card is the same on every forge"),
     (1253, "Merge grants on Azure DevOps: a live lab", "the same"),
-    (1274, "Roadmap item reads: measure each forge", "measures reads the Roadmap and Timeline views already draw"),
-    (1301, "Roadmap: a GitLab task's parent", "the same"),
     (1350, "CI: run the long checks on a release", "CI only"),
     (1354, "By hand install on Debian 13", "the installer"),
 ]
@@ -807,7 +824,7 @@ README2 = {
 
 **Panels.** `p-wi-on`, `p-wi-off`.
 
-**Fixture note.** The list is the repository's open issues on 9 Dec, 47 of them.
+**Fixture note.** The list is the repository's open issues on 9 Dec, 58 of them, with #1352's build issues.
 """,
 }
 

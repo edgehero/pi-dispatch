@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PAGES, panelIds } from "../src/console/pages.mjs";
 import { cardPreviewPanels, cardReadmePanels } from "./helpers/card-structure.mjs";
@@ -41,26 +41,56 @@ const OUTSIDE_LEDGERS = Object.freeze({
   ProjectCouncil: "Planned by #1242: a project's council, its mandate and decision notes, and switching it to decide; its ledger arrives when it is built.",
   RequestTool: "Built by #1238: the contract of request_approval and await_human_input, checked by image/runner/test/request-fields.test.mjs and worker/test/request-contract.test.mjs; not a console route.",
   RequestStates: "Planned by #1239: every state a request can be in; its ledger arrives when it is built.",
-  WorkMap: "Proposed by #1352: the redesign on one page; its ledger arrives when it is built.",
-  WorkSkills: "Proposed by #1355: a project's skills and the steps each declares; its ledger arrives when it is built.",
-  WorkHome: "Proposed by #1352: Home around tasks; its ledger arrives when it is built.",
-  WorkBoard: "Proposed by #1352: Tasks as a board with a side panel; its ledger arrives when it is built.",
-  WorkTask: "Proposed by #1352: a task's page while it needs you; its ledger arrives when it is built.",
-  WorkNewTask: "Proposed by #1352: the New task dialog; its ledger arrives when it is built.",
-  WorkAssistant: "Proposed by #1352: the assistant beside the board; its ledger arrives when it is built.",
-  WorkAutomations: "Proposed by #1352: automations in sentences; its ledger arrives when it is built.",
-  WorkSystem: "Proposed by #1352: the machinery under System; its ledger arrives when it is built.",
-  WorkFirstRun: "Proposed by #1352: Home before the first task; its ledger arrives when it is built.",
-  WorkIssues: "Proposed by #1352: every open issue and the card that shows it; its ledger arrives when it is built.",
-  WorkProjects: "Proposed by #1352: Projects as cards; its ledger arrives when it is built.",
-  WorkProject: "Proposed by #1352: a project's Overview; its ledger arrives when it is built.",
-  WorkAutomation: "Proposed by #1352: one automation's page; its ledger arrives when it is built.",
-  WorkRuns: "Proposed by #1352: Runs in the new shell; its ledger arrives when it is built.",
-  WorkRun: "Proposed by #1352: one attempt's page; its ledger arrives when it is built.",
-  WorkFleet: "Proposed by #1352: Fleet in the new shell; its ledger arrives when it is built.",
-  WorkSpend: "Proposed by #1352: Spend in the new shell; its ledger arrives when it is built.",
-  WorkModels: "Proposed by #1352: Models in the new shell; its ledger arrives when it is built.",
-  WorkSettings: "Proposed by #1352: Settings in the new shell; its ledger arrives when it is built.",
+  WorkMap: "Planned by #1356, part of #1352: the redesign on one page; its ledger arrives when it is built.",
+  WorkSkills: "Planned by #1355: a project's skills and the steps each declares; its ledger arrives when it is built.",
+  WorkShell: "Planned by #1356, part of #1352: the one shell and the parts every page is built from; its ledger arrives when it is built.",
+  WorkRunLive: "Planned by #1360, part of #1352: an attempt while it runs, and its other states; its ledger arrives when it is built.",
+  WorkHost: "Planned by #1361, part of #1352: one machine in full; its ledger arrives when it is built.",
+  WorkAutomationEdit: "Planned by #1359, part of #1352: a new automation from a sentence; its ledger arrives when it is built.",
+  WorkRoadmap: "Planned by #1363, part of #1352: a project's roadmap; its ledger arrives when it is built.",
+  WorkSignIn: "Planned by #1362, part of #1352: sign in, access and error pages; its ledger arrives when it is built.",
+  WorkSecurity: "Planned by #1362, part of #1352: secrets, access, updates and the audit log; its ledger arrives when it is built.",
+  WorkZeroTouch: "Planned by #1314: zero touch in the one layout; its ledger arrives when it is built.",
+  WorkKnowledge: "Planned by #1317: project knowledge in the one layout; its ledger arrives when it is built.",
+  WorkViews: "Planned by #1328: a project's own views in the one layout; its ledger arrives when it is built.",
+  WorkIntegrations: "Planned by #1323: an integration in one Confirm; its ledger arrives when it is built.",
+  WorkCredentials: "Planned by #1311: what jobs hold; its ledger arrives when it is built.",
+  WorkOutcomes: "Planned by #1308: outcomes and #1327's delivered work; its ledger arrives when it is built.",
+  WorkGoal: "Planned by #1310: a goal as several tasks; its ledger arrives when it is built.",
+  WorkKeptPage: "Planned by #1360, part of #1352: a kept page in the one layout, kept whole; its ledger arrives when it is built.",
+  WorkResident: "Planned by #1359, part of #1352: an always-on automation's page, kept whole; its ledger arrives when it is built.",
+  WorkWatchLearn: "Planned by #1359, part of #1352: a watch and a learning automation, kept whole; its ledger arrives when it is built.",
+  WorkSpendViews: "Planned by #1361, part of #1352: Spend's views, kept whole; its ledger arrives when it is built.",
+  WorkFlowsMap: "Planned by #1359, part of #1352: the flows map, kept whole; its ledger arrives when it is built.",
+  WorkSandboxes: "Planned by #1360, part of #1352: Sandboxes, kept whole; its ledger arrives when it is built.",
+  WorkLists: "Planned by #1363, part of #1352: lists across projects, kept whole; its ledger arrives when it is built.",
+  WorkRoadmapRun: "Planned by #1363, part of #1352: an update of a roadmap, kept whole; its ledger arrives when it is built.",
+  WorkTimeline: "Planned by #1363, part of #1352: every project on one timeline, kept whole; its ledger arrives when it is built.",
+  WorkCouncil: "Planned by #1357, part of #1352: a council's run, kept whole; its ledger arrives when it is built.",
+  WorkJobs: "Planned by #1361, part of #1352: Fleet's jobs, queues and schedules, kept whole; its ledger arrives when it is built.",
+  WorkAutomationHistory: "Planned by #1359, part of #1352: an automation's History, kept whole; its ledger arrives when it is built.",
+  WorkEventCheck: "Planned by #1359, part of #1352: which automation an event would start, kept whole; its ledger arrives when it is built.",
+  WorkProjectSettings: "Planned by #1363, part of #1352: a project's Settings with its council, kept whole; its ledger arrives when it is built.",
+  WorkRoadmapItem: "Planned by #1363, part of #1352: one roadmap item, its parent and parts; its ledger arrives when it is built.",
+  WorkRequests: "Planned by #1357, part of #1352: Needs you, the council's lists and every request state; its ledger arrives when it is built.",
+  WorkHome: "Planned by #1356, part of #1352: Home around tasks; its ledger arrives when it is built.",
+  WorkBoard: "Planned by #1357, part of #1352: Tasks as a board with a side panel; its ledger arrives when it is built.",
+  WorkTask: "Planned by #1357, part of #1352: a task's page while it needs you; its ledger arrives when it is built.",
+  WorkNewTask: "Planned by #1358, part of #1352: the New task dialog; its ledger arrives when it is built.",
+  WorkAssistant: "Planned by #1364, part of #1352: the assistant beside the board; its ledger arrives when it is built.",
+  WorkAutomations: "Planned by #1359, part of #1352: automations in sentences; its ledger arrives when it is built.",
+  WorkSystem: "Planned by #1360, part of #1352: the machinery under System; its ledger arrives when it is built.",
+  WorkFirstRun: "Planned by #1365, part of #1352: Home before the first task; its ledger arrives when it is built.",
+  WorkIssues: "Planned by #1352: every open issue and the card that shows it; its ledger arrives when it is built.",
+  WorkProjects: "Planned by #1363, part of #1352: Projects as cards; its ledger arrives when it is built.",
+  WorkProject: "Planned by #1363, part of #1352: a project's Overview; its ledger arrives when it is built.",
+  WorkAutomation: "Planned by #1359, part of #1352: one automation's page; its ledger arrives when it is built.",
+  WorkRuns: "Planned by #1360, part of #1352: Runs in the new shell; its ledger arrives when it is built.",
+  WorkRun: "Planned by #1360, part of #1352: one attempt's page; its ledger arrives when it is built.",
+  WorkFleet: "Planned by #1361, part of #1352: Fleet in the new shell; its ledger arrives when it is built.",
+  WorkSpend: "Planned by #1361, part of #1352: Spend in the new shell; its ledger arrives when it is built.",
+  WorkModels: "Planned by #1361, part of #1352: Models in the new shell; its ledger arrives when it is built.",
+  WorkSettings: "Planned by #1362, part of #1352: Settings in the new shell; its ledger arrives when it is built.",
   // #1193 built the way in as one Setting up panel on Setup (p-setup-way, in SetupScreen's ledger) that walks these
   // four phases, the questions on each starter's page and in the fleet chat; these separate pages stay proposed.
   SetupLogin: "Proposed by #1193: setup's model login as its own page; built instead as the first phase of Setup's Setting up panel.",
@@ -78,6 +108,11 @@ function assertDispositionOwner(card, disposition, preview) {
 }
 
 const COMPONENTS = new URL("../../design/system/components/", import.meta.url);
+// #1352: one layout, no legacy. The old layout's cards wait in design/legacy, unpublished, until the issue that replaces
+// their page deletes them with their ledgers; until then the built console's ledgers still read them there.
+const LEGACY = new URL("../../design/legacy/components/", import.meta.url);
+const folderOf = (card) => (existsSync(new URL(`${card}/`, COMPONENTS)) ? COMPONENTS : LEGACY);
+const dirs = (root) => readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
 const LEDGERS = new URL("./fixtures/console-ledger/", import.meta.url);
 const CARDS = Object.freeze({
   ModelsScreen: { page: "models", path: "/spend/models" },
@@ -92,23 +127,39 @@ const CARDS = Object.freeze({
 });
 
 test("every published design card has a checked ledger or an explicit issue/family/guide disposition", () => {
-  const cards = readdirSync(COMPONENTS, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+  const cards = [...dirs(COMPONENTS), ...dirs(LEGACY)].sort();
   const ledgerCards = readdirSync(LEDGERS).filter((name) => name.endsWith(".json")).map((name) => name.slice(0, -5));
   for (const card of Object.keys(OUTSIDE_LEDGERS)) {
     assert.match(OUTSIDE_LEDGERS[card], /#\d+|artifact|guide|storyboard|deployment.s story/, `${card}: its owning issue or guide purpose is explicit`);
     assert.ok(!ledgerCards.includes(card), `${card}: remove the exclusion when its ledger arrives`);
     // The ribbon's first issue owns the future screen; older worker prerequisites can follow it. A new owning
     // issue must update this disposition even when the directory inventory itself has not changed.
-    const preview = readFileSync(new URL(`${card}/preview.html`, COMPONENTS), "utf8");
+    const preview = readFileSync(new URL(`${card}/preview.html`, folderOf(card)), "utf8");
     assertDispositionOwner(card, OUTSIDE_LEDGERS[card], preview);
   }
   assert.deepEqual([...ledgerCards, ...Object.keys(OUTSIDE_LEDGERS)].sort(), cards,
     "a new or removed card needs its own ledger or an explicitly reviewed disposition; no published card is forgotten");
 });
 
+test("the published design holds no legacy: no old bar, and every old card names the card that replaces it", () => {
+  const published = dirs(COMPONENTS);
+  const legacy = dirs(LEGACY);
+  const table = readFileSync(new URL("../README.md", LEGACY), "utf8");
+  for (const card of published) {
+    assert.ok(!legacy.includes(card), `${card}: published and in design/legacy at once`);
+    const preview = readFileSync(new URL(`${card}/preview.html`, COMPONENTS), "utf8");
+    assert.doesNotMatch(preview, /class="(?:pillnav|topbar)"/, `${card}: draws the old pill bar; #1352 decided one layout`);
+  }
+  for (const card of legacy) {
+    const row = table.match(new RegExp(`^\\| ${card} \\| (\\w+) \\|`, "m"));
+    assert.ok(row, `${card}: design/legacy/README.md names what replaces it`);
+    assert.ok(row[1] === "none" || published.includes(row[1]), `${card}: its replacement ${row[1]} is a published card`);
+  }
+});
+
 test("a future-card owner cannot drift to a prerequisite or disappear while the card inventory stays the same", () => {
   for (const [card, prerequisite] of [["DispatcherScreen", "#735"]]) {
-    const preview = readFileSync(new URL(`${card}/preview.html`, COMPONENTS), "utf8");
+    const preview = readFileSync(new URL(`${card}/preview.html`, folderOf(card)), "utf8");
     assertDispositionOwner(card, OUTSIDE_LEDGERS[card], preview);
     assert.ok(OUTSIDE_LEDGERS[card].includes(prerequisite), "the prerequisite is a real counterexample to a substring check");
     for (const note of [`${prerequisite}, replacing the screen's issue`, "No owning issue yet."]) {

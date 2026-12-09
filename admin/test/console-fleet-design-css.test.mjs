@@ -26,7 +26,7 @@ for (const [card, css, page] of [
   ["OverviewResidents", OVERVIEW_RESIDENTS_CSS, "overview"],
 ]) {
   test(`${card}: the page includes its published card rules, confined to its own page`, () => {
-    const source = readFileSync(new URL(`../../design/system/components/${card}/preview.html`, import.meta.url), "utf8");
+    const source = readFileSync(new URL(`../../design/legacy/components/${card}/preview.html`, import.meta.url), "utf8");
     const reference = /<style>([\s\S]*?)<\/style>/.exec(source)?.[1].trim();
     assert.ok(reference, `${card} has its page-local stylesheet`);
     assert.ok(css.includes(reference), `${card}'s local rules are pasted intact, rather than replaced with generic tables`);

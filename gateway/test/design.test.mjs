@@ -98,7 +98,9 @@ test("the workbench stylesheet is pasted from the published generated reference"
 test("every card this pull request built still says Built, with its issue, on the card itself", () => {
 	// put_ribbon once skipped a card without a skip link, silently: three built cards lost their status that way.
 	for (const [card, issue] of [["SandboxWorkbench", "#754"], ["SandboxTerminal", "#754"], ["SandboxGatewaySignIn", "#754"], ["SandboxGatewayStates", "#754"], ["SandboxTerminalRun", "#793"], ["SandboxWatch", "#792"], ["RunWorkspace", "#793"], ["RunWorkspaceStates", "#793"]]) {
-		const preview = readFileSync(new URL(`../../design/system/components/${card}/preview.html`, import.meta.url), "utf8");
+		// #1352: an old-layout card waits in design/legacy until the issue that replaces its page deletes it.
+		const folder = existsSync(new URL(`../../design/system/components/${card}/`, import.meta.url)) ? "system" : "legacy";
+		const preview = readFileSync(new URL(`../../design/${folder}/components/${card}/preview.html`, import.meta.url), "utf8");
 		assert.match(preview, /aria-label="Design status: Built"/, `${card} shows its status`);
 		assert.match(preview.match(/<span class="ds-status__n">([^<]*)<\/span>/)?.[1] ?? "", new RegExp(issue), `${card} names ${issue}`);
 	}

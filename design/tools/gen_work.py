@@ -119,7 +119,7 @@ def head(title, sub="", end=""):
 
 
 def views(names, cur, label="Views"):
-    icons = {"Board": "layers", "List": "runs", "Timeline": "clock", "Roadmap": "flag", "Overview": "home", "Settings": "config"}
+    icons = {"Board": "layers", "List": "runs", "Timeline": "clock", "Roadmap": "flag", "Overview": "home", "Settings": "config", "Skills": "skill", "Knowledge": "info"}
     return f'<nav class="wf-views" aria-label="{label}">' + "".join(
         f'<a href="#"{" aria-current=" + chr(34) + "page" + chr(34) if n == cur else ""}>{ic(icons[n], "ic ic--sm") if n in icons else ""}{n}</a>'
         for n in names) + "</nav>"
@@ -585,7 +585,8 @@ def flow_strip(id_="p-wh-flow"):
     for k, num, line in data:
         n, t, g = lane[k]
         cur = " fl__s--you" if k == "you" else ""
-        cells.append(f'<a class="fl__s tone-{t}{cur}" href="#"><span class="fl__l">{sm(g)}{n}</span><b>{num}</b><small>{line}</small><span class="fl__t" aria-hidden="true"></span></a>')
+        refs = "".join(f'<i>{x["ref"]}</i>' for x in T[k][:3])
+        cells.append(f'<a class="fl__s tone-{t}{cur}" href="#"><span class="fl__l">{sm(g)}{n}</span><b>{num}</b><small>{line}</small><span class="fl__refs">{refs}</span><span class="fl__t" aria-hidden="true"></span></a>')
     return f"""<section class="wf-card fl" id="{id_}" data-panel aria-label="Where the work is">
   <div class="wf-card__h"><h2>Where the work is</h2><span class="wf-card__sub">14 tasks in 5 projects, left to right</span><span class="wf-card__end"><a class="link" href="#">Open the board</a></span></div>
   <div class="fl__row">{"".join(cells)}</div>
@@ -626,6 +627,13 @@ def week_chart(id_="p-wh-week"):
     return wcard("Last 7 days", body, id_=id_, end='<a class="link" href="#">Spend</a>'), heights
 
 
+def pinned(id_="p-wh-pins"):
+    """Kept pages and files pinned to Home by a person, an agent or an always-on automation (8 at most)."""
+    pins = [("decisions.html", "triage keeps it · pinned by ops", "page"), ("screenshot-after.png", "gh-4c2e, web#516 · pinned by pi", "image")]
+    li = "".join(f'<li class="pin pin--{k}"><span class="pin__f" aria-hidden="true"></span><span><b>{n}</b><small>{w}</small></span><a class="link" href="#">Open</a></li>' for n, w, k in pins)
+    return wcard("Pinned", f'<ul class="pins">{li}</ul>', sub="2 of 8", id_=id_, end='<a class="link" href="#">Kept pages</a>')
+
+
 def home_page():
     you = "".join(you_row(t) for t in T["you"])
     work = "".join(work_row(t) for t in T["work"])
@@ -633,7 +641,7 @@ def home_page():
     left = (composer() +
             wcard("Needs you", f'<ul class="wf-rows">{you}</ul>', sub="4, the most urgent first", id_="p-wh-you", end=f'<a class="link" href="#">On the board</a>', help_="Needs you") +
             wcard("pi is working on", f'<ul class="wf-rows">{work}</ul>', sub="3", id_="p-wh-work", end=f'<a class="link" href="#">On the board</a>'))
-    right = suggests() + activity(n=5) + week + coming_up()
+    right = suggests() + pinned() + activity(n=5) + week + coming_up()
     inner = (head("Good afternoon, ops", "pi is working on 3 tasks. 4 need you; the first blocks the billing launch.") + flow_strip() +
              f'<div class="wf-cols"><div class="wf-stack">{left}</div><div class="wf-stack">{right}</div></div>')
     return wshell("Home", ["Home"], inner), heights
@@ -647,6 +655,9 @@ HOME_CSS = """
 .fl__l { display: flex; gap: 6px; align-items: center; color: var(--tone-ink); font-size: 13px; font-weight: 750; }
 .fl__s b { font-size: 32px; line-height: 38px; font-weight: 800; letter-spacing: -.02em; }
 .fl__s small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.fl__refs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.fl__refs i { font-style: normal; font-family: var(--font-mono); font-size: 11.5px; padding: 1px 6px; border-radius: 6px; background: var(--surface-2); color: var(--ink-muted); }
+.fl__s--you .fl__refs i { background: var(--surface); }
 .fl__t { position: absolute; left: 0; right: 0; bottom: 6px; height: 6px; background: var(--tone); }
 .fl__s:first-child .fl__t { border-radius: 4px 0 0 4px; }
 .fl__s:last-child .fl__t { border-radius: 0 4px 4px 0; }
@@ -656,6 +667,11 @@ HOME_CSS = """
 .fl__h .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 3px var(--tone-tint); }
 .fl__hm { color: var(--ink-muted); font-size: 12.5px; }
 .fl__h .link { margin-left: auto; }
+.pins { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.pin { display: grid; gap: 6px; padding: 10px; border-radius: 12px; background: var(--surface-2); font-size: 13px; }
+.pin small { display: block; color: var(--ink-muted); font-size: 12px; }
+.pin__f { height: 64px; border-radius: 8px; box-shadow: inset 0 0 0 1.5px var(--line-strong); background: linear-gradient(180deg, transparent 55%, var(--running-tint) 55%); }
+.pin--image .pin__f { background: var(--surface-3); }
 .sgs { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .sg { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; padding: 12px; border-radius: 12px; background: var(--surface-2); }
 .sg > .ic { margin-top: 2px; color: var(--primary); }
@@ -740,7 +756,7 @@ HOME_CSS = """
 # ---------------------------------------------------------------- WorkBoard
 def board_page():
     inner = (head("Tasks", "Everything pi works on, across 5 projects, by where it stands",
-                  end=btn("Filter", "", "eye") + btn("New task", "primary", "plus", sm=False)) + toolbar() + board(open_ref="web#520"))
+                  end=btn("Filter", "", "eye") + btn("New task", "primary", "plus", sm=False)) + views(["Board", "Needs you"], "Board", "Tasks views") + toolbar() + board(open_ref="web#520"))
     return wshell("Tasks", ["Tasks", "Board"], inner, aside=task_panel(), tab="Tasks")
 
 
@@ -778,11 +794,37 @@ def task_page():
 </aside>"""
     inner = (head(t["title"], f'{ptag("api")} <span class="tk__ref">api#131</span> · opened by lee · pi has been on it 26m',
                   end=btn("Open on GitHub", "ghost", "globe") + btn("Message pi", "", "steer")) +
-             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{ask}{story_card}</div>{side}</div>')
+             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{ask}{story_card}</div>{side}</div>' + task_states())
     return wshell("Tasks", ["Tasks", "api#131"], inner, tab="Tasks")
 
 
+def state_tile(m, title, text, act=""):
+    return f"""<article class="stt">{mark(m)}<div><b>{title}</b><p>{text}</p>{f'<div class="tk__acts">{act}</div>' if act else ''}</div></article>"""
+
+
+def task_states(id_="p-wt-states"):
+    """#1309 parts 3 and 4 on a task's page: follow-ups and a closed item, each leading with one sentence and one action."""
+    tiles = "".join([
+        state_tile("fix", "Follow-ups stopped", "api#165&#39;s pull request #167 failed the same 2 checks after 3 tries. pi stops and hands it to you.",
+                   btn("Try once more", "", "rerun") + btn("Stop following", "ghost")),
+        state_tile(None, "Following up", "Checks failed at 4f2a1c0: pi fixes them in the same session, try 1 of 3, within the task&#39;s limit.", ""),
+        state_tile(None, "In shadow", "Would ask the job to fix 2 failed checks. Nothing is sent until follow-ups are on for its automation.", '<a class="link" href="#">Turn on</a>'),
+        state_tile("ask", "A conflict while it waits", "Its pull request no longer merges into main. Answer the question first; then pi resolves it.", ""),
+        state_tile(None, "Its issue closed while pi works", "The attempt keeps running unless you cancel it.", btn("Cancel the attempt", "", "cancel")),
+        state_tile(None, "Its issue closed before it started", "The waiting attempt was dropped at pickup. Nothing was spent.", ""),
+    ])
+    return wcard("This page in its other states", f'<div class="stts">{tiles}</div><p class="wf-sys__l">Follow-ups go back to the job that made the change, on its own pull request, at most 3 times, never for the same failures twice (#1309).</p>', id_=id_)
+
+
 TASK_CSS = """
+.stts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.stts--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stt { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; padding: 12px; border-radius: 12px; background: var(--surface-2); }
+.stt b { font-size: 14px; }
+.stt p { margin: 2px 0 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.stt .tk__acts { margin-top: 8px; }
+@media (max-width: 1180px) { .stts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .stts, .stts--2 { grid-template-columns: minmax(0, 1fr); } }
 .wf-cols--task { grid-template-columns: minmax(0, 1fr) 360px; }
 .wf-side2 { gap: 14px; }
 .wf-q { font-size: 20px; line-height: 28px; font-weight: 750; letter-spacing: -.01em; }
@@ -1013,7 +1055,7 @@ def automations_page():
     ask = wcard("Or say it", f"""<p class="wf-say">Tell the assistant what should happen and when. It drafts the automation and shows you the preview.</p>
   <div class="as-in"><textarea rows="2" aria-label="Describe an automation">every monday, update the dependencies in billing</textarea>{btn("Draft", "primary", sm=False)}</div>
   <p class="as-foot">Stop them all at once with Pause everything, in System.</p>""", id_="p-wau-ask")
-    inner = (head("Automations", "What makes pi start on its own, each in one sentence", end=btn("New automation", "primary", "plus", sm=False)) +
+    inner = (head("Automations", "What makes pi start on its own, each in one sentence", end=btn("New automation", "primary", "plus", sm=False)) + views(["All", "Map", "Check an event"], "All", "Automation views") +
              f'<div class="wf-cols"><div class="wf-stack">{lst}</div><div class="wf-stack">{ask}{templates}</div></div>')
     return wshell("Automations", ["Automations"], inner, tab="Home")
 
@@ -1069,7 +1111,8 @@ def system_page():
     spend = wcard("Limits", f"""{meterrow("Today", "of $25.00", 0.6, "$15.04", "$25.00")}
   {meterrow("This week", "of $120.00", 0.41, "$49.20", "$120.00")}
   <p class="wf-sys__l">New work waits when a limit reaches 80%. <a class="link" href="#">Spend</a></p>""", id_="p-ws-limits")
-    stop = wcard("Pause everything", f"""<p class="wf-say">Nothing new starts, on any machine or from any automation. Tasks already running finish. Resume starts it all again.</p>
+    stop = wcard("Pause everything", f"""<p class="wf-say">Nothing new starts, on any machine or from any automation. Running jobs keep running; delayed and held jobs wait. Always-on automations stop too: triage&#39;s forge token is withdrawn first.</p>
+  <p class="wf-sys__l">The preview names every queue it pauses and what it leaves out. Undo is Resume.</p>
   <div>{btn("Pause everything", "danger", "pause", sm=False)}</div>""", id_="p-ws-pause")
     links = "".join(f'<a class="wf-tpl" href="#"><span class="wf-tpl__i">{ic(i)}</span><b>{t}</b><small>{d}</small></a>' for i, t, d in [
         ("runs", "Runs", "every attempt, with its transcript"), ("fleet", "Fleet", "machines, queues and their health"),
@@ -1181,13 +1224,16 @@ def map_page():
             ("Done", "merged or closed today; folded")]
     mp = "".join(f'<tr><th scope="row">{a}</th><td>{b}</td></tr>' for a, b in maps)
     lanes_card = wcard("Every state, in six lanes (#1309&#39;s)", f'<table class="wm-tbl"><tbody>{mp}</tbody></table>', id_="p-wm-lanes")
-    nav = [("Home", "Home", "what needs you, what pi is doing, what comes next; machinery moves to System"),
-           ("Parked", "Tasks, Needs you", "the lane, and each task&#39;s own page"),
-           ("Runs", "System > Runs", "and each task&#39;s attempts"),
-           ("Projects", "Projects", "each project&#39;s board, roadmap, timeline, lists, settings"),
-           ("Automation", "Automations", "triggers, watch, dispatchers, residents, answer rules, in sentences; starters are templates"),
-           ("Fleet, Spend, Settings", "System > Fleet, Spend, Settings", "unchanged inside"),
-           ("Fleet chat", "Ask pi (Assistant)", "same powers; every write a preview")]
+    nav = [("Home", "Home", "where the work is, what needs you, what pi suggests: WorkHome"),
+           ("Parked", "Tasks, Needs you", "the lane, and each task&#39;s page: WorkBoard, WorkTask"),
+           ("Runs", "System > Runs", "attempts, a live attempt, outcomes, zero touch: WorkRuns, WorkRunLive, WorkOutcomes, WorkZeroTouch"),
+           ("Projects", "Projects", "overview, roadmap, views, knowledge, skills: WorkProject, WorkRoadmap, WorkViews, WorkKnowledge, WorkSkills"),
+           ("Automation", "Automations", "in sentences, and a new one from a sentence: WorkAutomations, WorkAutomation, WorkAutomationEdit"),
+           ("Fleet", "System > Fleet", "machines, and one in full: WorkFleet, WorkHost"),
+           ("Spend", "System > Spend", "cost and what it delivered, models: WorkSpend, WorkModels"),
+           ("Settings", "System > Settings", "general, secrets, access, what jobs hold, integrations: WorkSettings, WorkSecurity, WorkCredentials, WorkIntegrations"),
+           ("Sign in, errors", "Sign in", "the one page outside the shell; errors keep the sidebar: WorkSignIn"),
+           ("Fleet chat", "Ask pi (Assistant)", "same powers; every write a preview: WorkAssistant")]
     nv = "".join(f'<tr><th scope="row">{a}</th><td><b>{b}</b></td><td>{c}</td></tr>' for a, b, c in nav)
     nav_card = wcard("Where every page goes", f"""<div class="wm-navs">
   <div class="wm-side"><span class="wm-side__h">Work</span><span>{sm("plus")}New task</span><span>{sm("home")}Home</span><span>{sm("issue")}Tasks</span><span>{sm("folder")}Projects</span><span>{sm("bolt")}Automations</span>
@@ -1214,7 +1260,7 @@ def map_page():
     rl = "".join(f'<li><span class="wf-n">{i + 1}</span><span><b>{a}</b><small>{b}</small></span></li>' for i, (a, b) in enumerate(rules))
     rules_card = wcard("Six rules", f'<ol class="wm-rules">{rl}</ol>', id_="p-wm-rules")
     mk = "".join(f'<li>{mark(k)}<span><b>{MARKS[k][1]}</b><small>{d}</small></span></li>' for k, d in [
-        ("ask", "a question pi or a resident asked"), ("decide", "an approval, or a choice between named options"),
+        ("ask", "a question pi or a resident asked"), ("decide", "an approval gate, or an approve-or-decline question"),
         ("fix", "could not start, failed for good, or its follow-ups stopped"), ("ready", "done, or ready to merge, with nothing waiting on a person")])
     marks_card = wcard("One status mark per row (#1325)", f'<ul class="wm-rules">{mk}<li>{mark()}<span><b>No mark</b><small>running or in line: nothing to do</small></span></li></ul>'
                        '<p class="wf-sys__l">The shape says it alone; the word is its name and tooltip. Times read &#34;8m ago&#34;.</p>', id_="p-wm-marks")
@@ -1294,16 +1340,17 @@ README = {
 **How a person uses it.**
 - **The greeting** says the state in one sentence: 3 tasks moving, 4 need you, the first blocks the launch.
 - **What should pi do next?** Write a task in a sentence and press Draft the task. pi drafts the issue in the New task dialog (WorkNewTask). The chips start from a common kind of task.
-- **Where the work is**: the six lanes as one strip, joined left to right, each with its count and a line on it. Needs you is shaded: it is the one a person moves. Each opens the board filtered to it. Under it, one line of health: the problem, if any, how busy the machines are and today's spend.
+- **Where the work is**: the six lanes as one strip, joined left to right, each with its count, a line on it and up to three references (#1309). Needs you is shaded: it is the one a person moves. Each opens the board filtered to it. Under it, one line of health: the problem, if any, how busy the machines are and today's spend.
 - **Needs you**, most urgent first. Each row says what pi asks, what it suggests and what the task blocks, with the answer buttons. A setup problem shows here too when it stops a task, with the one way to fix it.
 - **pi is working on**: each task's sentence, its step, its time and its spend against its limit.
 - **pi suggests**: up to 3 changes that would save work, each with the numbers behind it and where it comes from: a drafted answer to what runs keep asking (#1314), an automation in shadow that would have started what you started by hand (#1268), a cheaper model for the same result (#1313). Each opens a preview; Not now hides it for 7 days.
+- **Pinned**: kept pages and files a person, an agent or an always-on automation pinned, 8 at most; Open goes to the page (WorkKeptPage).
 - **What pi did**: today's latest activity in sentences, live.
 - **Last 7 days**: pull requests merged by day, with what each day cost under it, the same days Spend draws.
 - **Coming up**: what is in line and what is next on the roadmaps, and the next goal date.
 - **Shown less until needed** (#1325): one status mark per row, times as "8m ago", Needs you's definition behind its ?.
 
-**Panels.** `p-wh-flow`, `p-wh-new`, `p-wh-you`, `p-wh-work`, `p-wh-suggest`, `p-wh-activity`, `p-wh-week`, `p-wh-next`.
+**Panels.** `p-wh-flow`, `p-wh-new`, `p-wh-you`, `p-wh-work`, `p-wh-suggest`, `p-wh-pins`, `p-wh-activity`, `p-wh-week`, `p-wh-next`.
 
 **The server provides.** #1309's work records and lane counts; each request's fields (#1238); the roadmap's Now and Next; the lifecycle feed for activity, written as sentences; the health summary Fleet already reads; Zero touch's drafts, learning automations' records and the model comparison for suggestions; merged changes and spend by day.
 
@@ -1347,7 +1394,9 @@ README = {
 - **What the issue says**, **What pi checked** and **Links** are folded.
 - **Story** lists what happened, in order. The side lists the task's facts, its attempts, and Under the hood.
 
-**Panels.** `p-wt-ask`, `p-wt-story`, `p-wt-props`.
+- **This page in its other states** (#1309 parts 3 and 4): follow-ups stopped, with Try once more and Stop following; following up; in shadow; a conflict while it waits; its issue closed while pi works, with Cancel; dropped at pickup because its issue closed, free.
+
+**Panels.** `p-wt-ask`, `p-wt-story`, `p-wt-props`, `p-wt-states`.
 
 **The server provides.** The request's fields and the council's outcome (#1238, #1240), the work record, and the run's facts. Agent text is shown to operators only, inside a frame that says pi wrote it.
 

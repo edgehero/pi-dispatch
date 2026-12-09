@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 /** Minimal structural reader for our rendered HTML fixtures, with no browser or network dependency. */
 const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr", "use"]);
@@ -41,13 +41,18 @@ export function cardText(markup) {
 // went on passing when its card moved (the ParkedPhone ledger listed question text for days after #769 dropped it).
 
 const COMPONENTS = new URL("../../../design/system/components/", import.meta.url);
+// The old layout's cards (#1352: one layout, no legacy) sit in design/legacy until the issue that replaces their page
+// deletes them; the built console's ledgers read them from there meanwhile.
+const LEGACY = new URL("../../../design/legacy/components/", import.meta.url);
+/** The folder that holds `card`: the published design, or the old layout's while its page is still built. */
+export const cardFolder = (card) => (existsSync(new URL(`${card}/`, COMPONENTS)) ? COMPONENTS : LEGACY);
 const SPOT_PANEL = /(?:^|[^a-z0-9-])((?:p|cf)-[a-z0-9]+(?:-[a-z0-9]+)*)(?![a-z0-9-])/g;
 
 /** A card's preview, as committed. */
-export const cardPreview = (card) => readFileSync(new URL(`${card}/preview.html`, COMPONENTS), "utf8");
+export const cardPreview = (card) => readFileSync(new URL(`${card}/preview.html`, cardFolder(card)), "utf8");
 
 /** A card's README, as committed. */
-export const cardReadme = (card) => readFileSync(new URL(`${card}/README.md`, COMPONENTS), "utf8");
+export const cardReadme = (card) => readFileSync(new URL(`${card}/README.md`, cardFolder(card)), "utf8");
 
 /** The panels a card's README lists: the ids in its `**Panels.**` line or `## Panels` section, in order. Empty when it lists none. */
 export function cardReadmePanels(card) {

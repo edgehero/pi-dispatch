@@ -443,7 +443,7 @@ test("the fields a flow row's basis covers are spelled one way, from FLOW_INPUT_
 	const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8").replace(/\s+/g, " ");
 	const spec = read("specs/interfaces.md");
 	const section = spec.slice(spec.indexOf("**What a host's jobs can load** (issue #800"), spec.indexOf("- **Acceptance**", spec.indexOf("**What a host's jobs can load** (issue #800")));
-	for (const [where, text, times] of [["INT-DOCTOR-RESULTS-KEY's basis", section, 1], ["docs/console.md", read("docs/console.md"), 2], ["the TriggerEnvironment card's README", read("design/system/components/TriggerEnvironment/README.md"), 1]]) {
+	for (const [where, text, times] of [["INT-DOCTOR-RESULTS-KEY's basis", section, 1], ["docs/console.md", read("docs/console.md"), 2], ["the TriggerEnvironment card's README", read("design/legacy/components/TriggerEnvironment/README.md"), 1]]) {
 		assert.equal(text.split(list).length - 1, times, `${where} lists the fields ${times} time(s), as derived`);
 	}
 });

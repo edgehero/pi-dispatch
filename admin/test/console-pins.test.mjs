@@ -61,7 +61,7 @@ test("an agent's copy: each pin's id, place, kind and the role that pinned it, n
 
 test("the pins are read where they are drawn, and the row's rules are the OverviewPins card's own (#1192)", () => {
   for (const page of ["overview", "run", "resident", "artifact"]) assert.ok(PAGE_READS[page].includes("pins"), page);
-  const source = readFileSync(new URL("../../design/system/components/OverviewPins/preview.html", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../../design/legacy/components/OverviewPins/preview.html", import.meta.url), "utf8");
   const reference = /<style>([\s\S]*?)<\/style>/.exec(source)?.[1] ?? "";
   for (const rule of PINS_DESIGN_CSS.trim().split("\n")) assert.ok(reference.includes(rule), `on the card: ${rule}`);
   assert.ok(PAGE_CSS.overview.includes(PINS_CSS));

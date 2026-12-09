@@ -1,11 +1,10 @@
-The pi-dispatch console in the Pulse style. Bold numbers come first, then pill navigation and filters, rounded cards, and a timeline where each project is a row and waiting jobs sit after the now line, next to what they wait for. A person opens the console to do one of seven things, in this order of urgency:
-1. Answer a parked run or an approval.
-2. Recover a run that failed or was refused.
-3. See what is in line and why.
-4. Watch what is running.
-5. Know what starts work: the triggers.
-6. Check the fleet.
-7. Check spend.
+The pi-dispatch console in one layout, decided by the owner on 9 Dec (#1352): a sidebar, one New task button, every piece of work as a task in six lanes, the Assistant beside you, and the machinery under System. A person opens the console to do one of five things, in this order:
+
+1. Answer what needs them: a question, an approval, a merge.
+2. Add a task in a sentence, or a goal as several tasks.
+3. See where the work is and what pi is doing.
+4. Let work start on its own: automations.
+5. Check the machinery when something is wrong: runs, machines, spend, settings.
 
 Every page leads with whichever applies, offers one clear action for it, and folds away what is fine.
 
@@ -17,25 +16,21 @@ Every screen card opens with a dashed **design status** ribbon. It is a note on 
 - **Proposed**: drawn so it can be discussed, with its issue if there is one. Nothing is decided.
 - **Needs a decision**: it reverses or extends a recorded decision, and waits for that issue first.
 
-A card shows the screen as it would be built. Every card draws the bar and section tabs #1257 decided on 6 Dec, Built cards too; the console moves to them in #1259, and until then each Built card's ledger names where its frame is ahead of the console. Why it works the way it does is in the card's README, under *Why it works this way*, not in the screen. Component cards carry no ribbon: they are the kit, built in #740. Neither do the *Start here* cards, which are guides.
+A card shows the page as it will be built, in the one layout. There is no legacy in this design: the old layout's cards (the pill bar of #1257 and its pages) are in `design/legacy`, each with the card that replaces it, and none is published. They stay there only while the built console's tests read them; each build issue of #1352 deletes the old cards of the page it replaces. Why a page works the way it does is in its card's README, under *Why it works this way*, not in the page. Component cards carry no ribbon.
 
-Start with **Start here**: the concept map shows how the pieces connect, the glossary gives every word the cards use, the journeys walk through three tasks screen by screen, and the sample story is the one deployment every card draws.
+Start with **Start here**: the map shows the loop, the lanes and where every page went; the shell card holds the parts and the rules for building a page; the concept map shows how the services connect; the sample story is the one deployment every card draws.
 
 <!-- groups:start (written by design/tools/fix_markers.py) -->
 | Group | Answers | Built | Planned, proposed or waiting on a decision |
 |---|---|---|---|
-| Start here | How does it fit together, and where does each page live? | How pi-dispatch fits together; Words used in these designs; The sample deployment; Set up a new deployment; A run asks a question; A run is refused or goes wrong; The console, reorganised; Every section and its tabs | none |
-| Work first | What would a calmer console look like? A proposal (#1352) | none yet | Work first (#1352); Every open issue (#1352); Home, work first (#1352); Tasks (#1352); Task api#131 (#1352); New task (#1352); Ask pi (#1352); Projects (#1352); Project api (#1352); Project web, Skills (#1355); Automations (#1352); Fix frontend issues (#1352); Runs (#1352); Attempt gh-4c2e (#1352); System (#1352); Fleet (#1352); Spend (#1352); Models (#1352); Settings (#1352); Welcome (#1352) |
-| Home | What needs me, what is happening? | Overview; Overview, all clear; Overview, residents; Overview with pins; Set up pi-dispatch; Roadmaps elsewhere; Fleet chat; Overview, with the fleet chat; Overview, under the fleet chat; Fleet chat: confirm; Fleet chat: how it works; Fleet chat: states | Set up pi-dispatch (#1193); Set up pi-dispatch, with the fleet chat (#1193); Set up without the chat (#1193); pi-dispatch is ready (#1193) |
-| Parked | What waits for a person? | Parked, approvals; Parked, with an answer rule; Parked, as a viewer; How an agent writes a request | Parked, requests (#1239); A request, every part open (#1239); Run gh-7b21, its request (#1239); Request states (#1239) |
-| Runs | What ran, what runs? | Runs; Run gh-b3d7, live; Run gh-9575, completed; Run gh-e9a0, refused; Run gh-2f6a, awaiting input; Run gh-5d10-r2, recovering; Run billing-sweep, sandboxed; Chat and inbox states; Run gh-b3d7, as a viewer; Fork gh-9575; Run gh-9575, what it loaded; What each run loaded; Run gh-9575, its workspace; The workspace, run by run; Run gh-d0c5, merge gate; Sandboxes; Sandbox workspace; Sandbox terminal; Sandbox terminal for gh-9575; Watching gh-9575; Sign in again; Sandbox terminal states; Zero touch; Zero touch, as a viewer; decisions.html; decisions.html asks; Kept pages: states | Run gh-c41e, a council (#1240); Run gh-r7a1, a roadmap update (#1254) |
-| Projects | What does each project work toward? | Projects; Projects, timeline; Projects, lists; Project api; Project api, roadmap; Project api, roadmap timeline; Project api, roadmap settings; Roadmap states; billing; billing, what its runs load | How a roadmap flow works (#1254); Project api, council (#1242) |
-| Automation | What starts work on its own? | Automation; Triggers; Trigger 3; Trigger 3, what its jobs get; Trigger 3, the change; Add a trigger; Triggers, as a viewer; Trigger 8, merge grant; Watch; shop-5xx watch board; infra-dispatch, shadow mode; release-watch: wf-3c1a; Residents; triage; Residents, as a viewer; Residents, calmer; triage, its page; A resident’s page, in each state; Starters; Apply Marketing | Dispatchers (#776); infra-dispatch (#776); How a resident’s page fits (#1164) |
-| Fleet | Where does work run? | Fleet; Fleet, part paused; Host: build3; Venue: openshell; Fleet, as a viewer | none |
-| Spend | What does it cost? | Spend; Budget split; Capacity; Spend breakdown; Flows map; Models; Models, pool checks | none |
-| Settings | How is the console set up? | Configuration; Secrets; Connections; Updates; Remembered browsers; Audit log; Sign in; Access states; Page not found | none |
-| Phone | The screens at 390px | Overview on a phone; Runs on a phone; Parked on a phone; Spend on a phone; Run gh-b3d7, live, on a phone; Fleet on a phone; Triggers on a phone; Parked on a phone, with a draft; Zero touch on a phone; Residents on a phone; Project api, roadmap on a phone | Parked on a phone, requests (#1239) |
-| Components | The parts every screen is built from | Shell; Status; Actions and confirm; Cards, banners and empty states; Data table; Facts and levels; Timeline and waitlists; Transcript; Fields, diff and command; Confirm states; Live states | none |
+| Start here | How does it fit together, and what is every page built from? | How pi-dispatch fits together; The sample deployment | Work first (#1356); The one shell (#1356); Every open issue (#1352) |
+| Work | What needs me, and how do I add work? | none yet | Home, work first (#1356); Tasks (#1357); Needs you (#1357); Task api#131 (#1357); New task (#1358); New task, a goal (#1310); Ask pi (#1364); Welcome (#1365) |
+| Projects | What does each project work toward, and how does it run? | none yet | Projects (#1363); Project api (#1363); Project api, Roadmap (#1363); api#163 on the roadmap (#1363); An update of api’s roadmap (#1363); Timeline (#1363); Lists (#1363); Exports migration (#1328); Project api, Knowledge (#1317); Project web, Skills (#1355); Council on api#131 (#1357); api, Settings (#1363) |
+| Automations | What starts work on its own? | none yet | Automations (#1359); Check an event (#1359); Fix frontend issues (#1359); Fix frontend issues, History (#1359); New automation (#1359); triage (#1359); Watch and learning (#1359); Map (#1359) |
+| System | What ran, where, and what did it cost? | none yet | System (#1360); Runs (#1360); Attempt gh-4c2e (#1360); Attempt gh-8d14, live (#1360); Outcomes (#1308); Zero touch (#1314); decisions.html (#1360); Sandboxes (#1360); Fleet (#1361); Jobs (#1361); build3 (#1361); Spend (#1361); Budget split (#1361); Models (#1361) |
+| Settings | How is the console set up, and who may do what? | none yet | Settings (#1362); Secrets and access (#1362); What jobs hold (#1311); Add Linear (#1323); Sign in (#1362) |
+| Sandbox gateway | The separate gateway for a terminal on a kept workspace (#754) | Sandbox workspace; Sandbox terminal; Sandbox terminal for gh-9575; Watching gh-9575; Sign in again; Sandbox terminal states | none |
+| Components | The parts in bundle.css every page is built from | Status; Actions and confirm; Cards, banners and empty states; Data table; Facts and levels; Timeline and waitlists; Transcript; Fields, diff and command; Confirm states; Live states | none |
 <!-- groups:end -->
 
 Each screen is built only from `components/bundle.css`, the page kit's helpers and a small page style. Its README says how a person uses it, which panels it has, what the server provides, what a viewer sees, and which data is sample.
@@ -44,151 +39,47 @@ Each screen is built only from `components/bundle.css`, the page kit's helpers a
 
 | A person wants to | They see first | The one action |
 |---|---|---|
-| Answer a parked run | The question, its project and target, how long it has waited | **Answer**, then Confirm |
-| Decide an approval | The action, its arguments, the risk, who asked | **Approve**, or **Decline** with a reason |
-| Recover a failed run | "Failed:" sentence plus the next step | **Re-run** (paid, previews the cost) |
-| Understand a refusal | "Refused:" sentence plus the rule that said no; "Nothing was spent" | **Open Fleet** or **Open run** |
-| See why work is waiting | In line by reason: a free slot, another run, a time or check, retry backoff | **Free slot**, **Edit**, **Cancel** |
-| Watch a run | Phases with item ticks, the running tool and its timer, the live transcript | **Steer** or **Follow up** |
-| Know what starts work | Each rule as a sentence: the event and who may cause it, the flow it runs, what it adds (costs more, reaches, writes, asks, narrows), its last run and next fire | **Check** an event against the rules, **Add a trigger** |
-| Fix the fleet | The host, what is wrong, how stale the doctor result is, the fix | **Open Fleet**, **Pause** |
-| Check spend | Today against its cap, the soft hold, cost by flow, model and project | **Spend**, the what-if |
-| Look inside a run's workspace | What opens, where, and until when it is kept | **Open in Terminal** (or copy the command) |
-| Make a project zero touch | Its touch rate against the goal, the causes, the questions it keeps asking | **Add to the trigger's instructions** or **Save as a standing answer** |
-| Use a drafted answer | The draft on the run page, the sources it cites, why it may draft | **Preview answer**, then Confirm, as for any answer |
-| Keep a resident healthy | Its state, its heartbeat's age, its restarts in the window, and its spend against its day hold | **Pause**, or **Resume** with Confirm (paid: it admits from the entry as it reads now) |
+| Answer what pi asks | The question on Home's Needs you, pi's suggestion, what it blocks | **The answer**, then Confirm |
+| Decide an approval or a merge | What it costs or changes, and what it blocks | **Approve**, **Merge**, or **Decline** |
+| Add a task | New task: a sentence, pi's draft, where it will be kept | **Create task** |
+| Turn a goal into tasks | pi's plan as ordered tasks across repositories | **Create 4 tasks** |
+| See where the work is | Home's strip of six lanes, then Tasks | Open a lane |
+| Follow one task | Its page: now, its steps, its story | **Message pi** |
+| Let work start on its own | New automation from a sentence, and the change | **Save automation** |
+| Fix what stops work | The problem in one sentence on Needs you, with its fix | The fix, e.g. **Check again** on a machine |
 
-## Coverage of the console in the repo
+## Building a page from its card
 
-Every page, panel, state and write of the console has a place here.
+A page is done when it looks like its card. A change that only adds data, or draws the page in another style, does not close its issue.
 
-| In the repo | Where it is designed |
+1. **The card is the contract**: the same panels in the same order, the same words, marks and states. Where the issue and the card disagree, ask in the issue; do not pick.
+2. **Only `components/bundle.css` and the shell's parts** (WorkShell). No inline styles, no new colours, no one-off sizes. A part a card needs that bundle.css lacks moves into bundle.css first, and the console pastes it.
+3. **Every page in the one shell**, sign-in excepted. Error pages keep the sidebar.
+4. **Light and dark** from the same tokens. 1440 first; the phone is not required now.
+5. **Proof in the pull request**: screenshots of the built page at 1440, light and dark, beside the card's, under `launch/evidence/issue-<n>/`.
+6. **A ledger** (`admin/test/fixtures/console-ledger/<Card>.json`) for the new card, its disposition removed from `OUTSIDE_LEDGERS`, and the card's status moved to Built in `design/tools/fix_markers.py`.
+7. **No feature lost**: `design/legacy/CARRYOVER.md` lists, per build issue, what the old cards, the built console or an open issue have that the cards draw only in a line or not at all. The build issue builds each item in its card's layout and ticks it.
+8. **The old page goes**: its route redirects to the new one, and its old cards and ledgers in `design/legacy` are deleted in the same pull request (`design/legacy/README.md` names which).
+
+## Sandbox gateway
+
+The gateway is a separate app (#754), not a page of the console, so its cards keep their own group. In the one layout, Sandboxes and Zero touch are tabs of System > Runs (WorkRunLive, WorkZeroTouch).
+
+| Route | Cards |
 |---|---|
-| `/`: fleet state, spend against caps, hosts online, parked, failures in 24 hours, active jobs | Overview, Overview all clear, Overview on a phone |
-| First run: no worker, no egress proxy, no provider key, no triggers, `/dispatch setup`, `pi-dispatch setup github` | First run setup, every step from the browser |
-| `/runs`: filters, outcome words, reason sentences, "no explanation yet", mirror and 2,000-run notes, pager | Runs, Runs on a phone |
-| `/run`: outcome, progress and phases, live transcript, chat, inbox, steer and follow-up, re-run with its reserve, sandbox command | Run live, Run ended, Run refused, Run parked, Run chat states, Run workspace and The workspace run by run (proposed) |
-| `/run`: what the run loaded, from its record: pi and its image, the model, extensions, skills and where each came from, MCP servers, tools, and what failed to load (#800) | Run loaded, Loaded states |
-| `/run`: the files a forge job kept in `/artifacts`, served to an operator or a viewer, what was not kept and why, expired and kept-elsewhere states (#920) | Run ended |
-| `/run` for durable runs: continues as, recovery facts, checkpoints, replayed, interrupted and not started calls, earlier attempts, replicas, stalled re-pick | Run recovered |
-| `/run` on OpenShell: sandbox policy, rule hosts, secret bundle variables, shadowed names, bundle skipped, cost floor and settled basis, per-model usage, resources, chain | Run in a sandbox |
-| `/run` for a viewer: numbers, tool names, and what the run loaded (package names, versions and the image), with the operator-only sentences held back | Run as a viewer, Access states |
-| `/parked`: waiting, being answered, unknown, the answer and its reserve | Run parked, Parked on a phone, Approval request, Parked with an answer rule |
 | `/runs/sandboxes` (#771, #754): operator-only kept workspaces and live shells, native terminal handoff, fresh preparation, pin and End with preview/Confirm, Fleet target settings, and separately enrolled browser attachment | Sandboxes |
 | Separate gateway `/s/<intent>` and console `/sandbox/gateway/authorize` (#754): fresh same-session sign-in, existing-container attachment, phone/no-script fallback and exceptional states | Sandbox terminal, Sandbox gateway sign-in, Sandbox gateway states, Sandbox terminal for a run (proposed) |
-| `pi-dispatch sandbox`: kept runs and their deadline, `--list`, `--pin`, the `--publish` refusal, one sandbox per run, venues that cannot reopen | Sandboxes |
 | `/runs/zero-touch` (#770, #753): ended workload records, fleet-wide human causes, deduplicated sent-draft source runs, partial windows, private question groups and cause-linked fixes | Zero touch, Zero touch as a viewer, Zero touch on a phone |
-| `/insights`: windows, tiles, budget and soft hold, job sizes, what-if | Spend |
-| `/insights`: envelope, plan, allocation against spend, floors, history and revert, priorities, refusal counts | Budget split |
-| `/insights`: capacity per host, busy, idle and no data, peak and slots, waits, coverage | Capacity |
-| `/insights`: daily and cumulative spend, by flow, trigger, repository and model, plan verdicts, money legend, provenance, what-if answers | Breakdown |
-| `/insights`: topology of triggers, flows, groups, wires, flags and the legend | Flows map |
-| `/fleet`: kill switch, queues, active, held, failed, schedules, hosts, doctor, venues | Fleet |
-| `/fleet`: partly paused, two Valkeys that disagree, resume and its reserve, bulk retry and remove, cancel every held job, the delayed split | Fleet part paused |
-| Host registry row, host budget, waiters, orphans, the doctor result in full | Host detail |
-| The 14 venue properties, serves, custody, floors, OpenShell engine, mode and gateway | Venue detail |
-| `/config`: settings, triggers, pause windows, scoped limits, projects, MCP servers, packages | Configuration |
-| Every trigger rule: kind, selectors, forge, flow, options, last run, next fire, one-shot state, pause windows | Triggers |
-| A trigger's fields, trust model, cron health, one-shots, edit and delete | Trigger detail |
-| What a trigger's jobs get on each host (model, flow and skills, extensions, MCP servers, tools), changed in place with one preview and Confirm (#800) | Trigger environment, Trigger environment change |
-| `trigger-add` for all five kinds, with the fields only the file can set | Add a trigger |
-| Secret profiles and bundles, resolver roots, add and remove | Secrets |
-| Forges, egress per host, model endpoints, provider keys by name, notifications, MCP, staged packages | Connections |
-| Pinned pi, staged extensions and each host's pi: what is newer, its checks, a canary and Adopt | Updates |
-| Projects: members, spend, limits, allocation, size suggestions with the exact call | Project detail |
-| Projects: what their runs load, and where runs differ by host (#800) | Project loads |
-| `/audit`: rows, roles, digests, reserve, bulk count, damaged rows | Audit |
-| `/login`, `/login/code`, session ends, roles, read-only console | Sign-in, Access states |
-| HTML error pages: 404, 421 | Error |
-| Every write: preview, reserve sentences, ticket expiry, refusals, bulk results, audit row, undo | Actions and confirm, Confirm states |
-| Live updates: the live pill, panels kept still while in use, read failures, stale data, the transcript stream, stream limits | Live states |
-| `/fleet/residents` and `/fleet/resident` (#1136): each resident's state, segment, heartbeat, restarts, spend or credential and partner; what needs a look; its segments and how each settled; its lifecycle feed copy and audit rows on its own host; its entry as read-only text; pause, and resume with Confirm; a crash-looping resident in Overview's needs you, the reservation on Fleet and Host detail, the kill switch covering residents, and their share of memory on Spend capacity | Residents, Resident detail, Residents as a viewer, Residents on a phone, Overview, Fleet, Host detail, Capacity |
-| A resident's living page: what it did and what it asks, answered into its inbox; a Residents card on Overview (proposed, #1160) | Resident page, Resident page states, Residents calmer, Overview residents, How a resident's page fits |
-
-What this design asks the repo for, because the repo cannot do it yet:
-- why a session ended on `/login` (#711);
-- setup from the browser after one command (`up --console`): a supervisor limited to starting, stopping and restarting pi-dispatch's own services, doctor runs, write-only `.env` fields for a closed list of key names, viewer tokens, and GitHub's app-manifest flow;
-- tabs and sub-routes for the Spend views;
-- a list view of the flows map;
-- "Fire now" for a cron trigger in the console (today: `pi-dispatch run --trigger`);
-- a read-only check that matches a described event against the triggers file, as the receiver would;
-- Jev or another decision model as a `decide` tool in watch jobs, and in shadow at the gate, its record shown beside what happened (#743);
-- board proposals from watch jobs that a person adopts as reviewed config, drawn by the console's own blocks, never agent HTML (#743);
-- per-run spend rate and cap projection, context use and mid-run proposals, so long jobs read the same as short ones;
-- dispatchers: a trigger whose job reads git changes and infra streams and may only start listed jobs and propose triggers, with wider outbox chaining than today (other folders and repositories, more than 2 requests) and a Jev loop engine that runs like the GitHub poller;
-- Triggers as a page of its own, with Watch as its second tab;
-- delivery health for webhooks, which the receiver does not publish;
-- what a trigger's jobs get, resolved per host, and a person-only edit of it from the trigger page, with `run.excludeExtensions` and `run.excludeExtensionTools` (#800);
-- a resident's living page: `page.json` in the `/pages` folder of #1162, checked and published to every console (#1164); a `choice` answer option (#1165); its questions in the question store, answered into a read-only `/inbox` as a steer message reaches a job (#1166); calmer Residents pages (#1167); a Residents card on Overview (#1168). Tracking: #1160;
 
 The original #753 proposals are implemented by #770 (Zero touch), #771 (native sandbox handoff and preparation) and #772 (cited answer drafts a person sends). Their integration counts a confirmed draft, including an edited one, once on its source workload run in the selected covered interval. Unsent drafts and helper runs add none.
 
 #754 resolves `OQ-050` by admitting a separate gateway, off by default and enrolled by hand, with its own hostname and tab. It attaches only to an existing registered shell after the same operator signs in again. The console keeps its current CSP and gains no PTY or WebSocket. The gateway's maintained xterm and community Dockview assets stay on its own origin. Four drive or watch tabs share one original operator session; layout changes keep the same DOM and socket, and reload never restores a connection. Its generated-style allowance is explained and pinned to those releases; no browser library or runtime credential enters the console.
 
-## Sample data
-
-- Every card draws one deployment: Thursday 8 October 2026 at 15:39 UTC, three hosts, five projects, seven triggers. `tools/fixture.py` holds it, and the *sample deployment* card draws it.
-- `tools/check_fixture.py` reads every built card and names any run drawn with another target, host or venue than the fixture's, or a venue its host does not run. Run it after the generators; it is 0 today.
-- GitLab merge requests are written project!iid, as the run record writes them. build3 runs podman only; mini2 runs local, openshell and openshell-bind.
-
-## Projects
-
-- Every run, waiting job and needs-you row shows its project as a `ptag`: the name written out ("web", "api", "billing", "ops"). Colour stays reserved for status.
-- Timelines group rows by project by default, with the repositories under the name; Host is the other grouping.
-- The project filter is a row of chips with run counts.
-
-## Waiting
-
-- *In line* means a job that has not started. Every waiting job says what it waits for, in one of these reasons:
-  - **a free slot**: names the host, and what holds the slot if something does;
-  - **another run to finish**: a chained job, named after its parent;
-  - **a time or a check**: a held job, such as "after 07:00 UTC, then CI green";
-  - **retry backoff**: the attempt and when it is due;
-  - **a pause window** or **the soft hold on a cap**, when one applies.
-- On a timeline, waiting jobs sit right of the now line as dashed pills on the row of what blocks them:
-  - an arrow means "after this run" or "needs this slot";
-  - a dotted gap means a delay.
-- The Waitlists card counts them by reason and by queue (the shared `pi-jobs`, then each host's queue).
-- Parked runs and approvals are not in line. They wait for a person, so they live in *Needs you* and on the Parked page. On a timeline they show as a violet dotted "waiting for you" tail.
-
-## Zero touch and sandboxes
-
-- Runs has *All runs*, *Zero touch* and the operator-only *Sandboxes* tabs.
-- **Zero touch.** A project's touch rate is the share of its ended runs that needed a person:
-  - a person answered a question, decided an approval, re-ran after a failure or a refusal, changed config because of a refusal, steered, or cancelled;
-  - a run counts once, however often a person stepped in;
-  - merging a pull request is always the person's and never counts, and neither does reading a run or starting one by label.
-- The goal is under 5%, drawn as a tick on every meter. A rate above it says *Above goal*, and 30% or more says *High*, so the word carries it and not only the colour.
-- Each cause links to the fix that removes it: a sentence in a trigger's instructions, a standing answer, or a config fix. *Fixes that worked* shows the before and after, so the person sees which fixes paid off.
-- A parked question, and a draft, are the run's own text, so they show on the run page and nowhere else, as the shipped Parked page already does. Zero touch groups questions by meaning, a person names each group, and the page links to the runs.
-- **Answer rules.** When a run of a listed project parks, a draft job classifies the question and drafts an answer from cited sources, only in the categories the person allowed. The person sends it through the usual preview and Confirm, edits it, or answers otherwise. Product decisions, security, money, scope and approvals are never drafted.
-- A draft the person sends is still a touch, shown apart as a quicker one. Nothing answers a run without a person: the repo's constitution has no door for that, so it is an open question (`OQ-051`), not a design.
-- **Sandboxes.** Open a run's kept workspace, or prepare a fresh one with no run, in the person's own terminal. The command is always there to copy. An enrolled separate gateway can attach to an already-open shell in its own browser tab after fresh operator sign-in, with one writing driver and at most three consented read-only watches per sandbox incarnation. It never starts a container. Phone, no-script and unavailable-browser states retain the native route.
-- **A run's workspace on its page** (#793). One line and one button on each run page: where the workspace is kept, who has a shell open in it, and the one thing to do (*Try it before you merge*, *Reproduce it*, *Look before you answer*, *Prepare from this run*, or steer a running run). *Found something?* opens the trigger chooser and a fork with a message, preserving each preview and confirmation. A historical trigger index never silently selects a current rule. Preparation starts from verified repository facts and HEAD, with an explicit compatible trigger and host choice. Each gateway terminal shows its own run context and returns through the console's Strict-cookie bridge. Missing or unreadable run facts use a generic shell label. Nothing starts a shell from the browser (#793). **Observer mode** (#792): the person typing can let other operators watch, read only; a persistent roster lists every watcher with Remove, including watchers of inactive tabs. Watches retain the driver's cell dimensions and scroll inside the terminal at smaller desktop widths. A watch has no input, activity or PTY-resize transport.
-
-## Triggers
-
-- A trigger reads as a rule: **when** something happens (the event first, then who may cause it and where), it **runs** a flow (a dark pill, with the model and venue under it).
-- Chips say what a rule adds, each with a glyph and a word: *costs more*, *reaches* and *writes* in yellow, *asks* in violet, *narrows* in blue, and *spent* in grey for a one-shot that fired.
-- The forge rules that surprise people get a "good to know" line under the rule:
-  - GitHub fires a label rule again on a re-label or a reopen;
-  - a comment can pick another rule's flow;
-  - on GitLab, adding a label is an update.
-- Every rule has one number, the same in the list, the editor, previews and the audit log.
-- Triggers is its own page in the nav, with three tabs: Rules, Watch and Dispatchers. Watch rules and dispatchers are triggers too.
-- Many dispatchers can run at once, each with its own purpose, inputs, list and caps. The Dispatchers tab leads with each one's purpose, shows one lane per dispatcher for today, a table of which dispatcher reads which input, and the rules that bound them as a group.
-- A dispatcher is proposed in #776, specs only. It has two powers: start a listed local read-only job, and propose a trigger that a person adopts. A deterministic service starts fresh Jev decision containers, each seeing only its current event's structured fields, or ordinary LLM jobs of at most 30 minutes. Resident decision loops for dispatchers and forge starts are rejected; a resident service for an operator's own code is a separate kind (#1136). New input adapters and long runs remain proposed or deferred. No hand-written switch enables adoption without a person.
-- A watch rule has a board page:
-  - the chain from stream to rules to job to outcome, so every finding says why;
-  - a log of every query and decision, kept as records so long runs keep their start;
-  - a board that jobs propose changes to and a person adopts. Only adopted blocks carry over, and agent text never does.
-  - Decision models such as Jev act inside the read-only job and run in shadow at the gate until their record earns more. They show the state they saw, the question and options, and the probabilities, because they give no reasons.
-
 ## Voice
 
 - Write status first and detail after, in plain, quiet sentences. A page headline is a count of what needs the person, or "All clear".
 - Every outcome says what happened, why, and what to do. Use the shared prefixes: "Refused:", "Failed:", "Stopped:", "Not run:", "Failed before it started:". An unknown reason shows raw, followed by "no explanation yet".
-- Use the shared words: completed, refused, failed, awaiting input, cancelled; venue (local, podman, openshell, openshell-bind); enforced, asserted, absent; spend; held; parked; steer; follow-up.
+- Use the shared words: completed, refused, failed, awaiting input, cancelled; venue (local, podman, openshell, openshell-bind); enforced, asserted, absent; spend; held; steer; follow-up. A person reads the six lanes first (In line, Working, Needs you, In review, Ready to merge, Done); the exact word stays one click away (WorkMap, Fewer words).
 - Use sentence case everywhere. No all-caps labels, no exclamation marks, no emoji.
 - A button names its act ("Answer", "Re-run", "Free slot", "Pause fleet"). The confirm step repeats it with the object and any cost: "Re-run for up to $2.00", "Pause the fleet".
 - Numbers:
@@ -203,7 +94,7 @@ The original #753 proposals are implemented by #770 (Zero touch), #771 (native s
 
 - **Grounds:** `canvas` for the page, `surface` for cards, `surface-2` for rows and insets inside a card, and `surface-3` for secondary pills and completed timeline pills. Cards are flat.
 - **Ink:** `ink`, `ink-muted` and `ink-faint`. Use `ink-faint` only for axes and hints.
-- **Primary:** `primary` with `on-primary`: the one solid action per card, the active nav pill and the selected filter. A black pill in light, a white pill in dark.
+- **Primary:** `primary` with `on-primary`: the one solid action per card, the current sidebar item and the selected filter. A black pill in light, a white pill in dark.
 - **Status:** each status has four tokens. The mark is `<status>`. Text and glyphs use `<status>-ink`. The pastel ground is `<status>-tint`. Text on a solid fill is `on-<status>`. Apply them with a tone class.
 
 | Status | Glyph | Means |
@@ -250,7 +141,7 @@ The original #753 proposals are implemented by #770 (Zero touch), #771 (native s
 
 | Component | Classes |
 |---|---|
-| Shell | `page`, `top`, `brandpill`, `pillnav`, `roundbtn`, `live` (`--retry`, `--off`), `who`, `titlebar`, `back` |
+| Shell | `page`, `top`, `brandpill`, `pillnav`, `roundbtn`, `live` (`--retry`, `--off`), `who`, `titlebar`, `back`: the old bar's, until #1356 moves the sidebar shell (WorkShell) in and #1366 removes them |
 | Filters | `fpill` (`--on`), `projseg`, `search`, `filterbar` (`--collapsible`, `__toggle`) |
 | Card | `card` (`--flush`, `--tint`, `--ring`), `card__head`, `card__sub`, `cards-2/3/4`, `cols`, `stack` |
 | Big numbers | `kpi`, `bigpair`, `big`, `tri`, `rows`, `rowpill` |

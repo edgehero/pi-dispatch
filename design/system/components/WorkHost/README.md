@@ -1,0 +1,18 @@
+One machine in full: what is wrong now and how to fix it, its jobs, its room, where jobs run on it, its week, labels, versions and the doctor.
+
+**Planned (#1352).** Not built. Decided by the owner on 9 Dec: one layout, so this page replaces the old one where it stands.
+
+**How a person uses it.**
+- **Now** leads: the problem in a sentence, the fix as numbered steps, Check again.
+- **Jobs on build3**: what runs, waits and why.
+- **Room**: slots, memory, disk. **Where jobs run here**: each venue, what it declares and serves, when it was checked.
+- **Last 7 days**, **Labels and versions** (#1321), **Doctor**.
+- **Pause**, **Drain** and **Run the doctor**, each with a preview.
+
+**Panels.** `p-who-now`, `p-who-jobs`, `p-who-room`, `p-who-venues`, `p-who-week`, `p-who-labels`, `p-who-doctor`.
+
+**The server provides.** The host registry row, its queue consumers, slots and budget, venues and their checks, the doctor's results, labels (#1321).
+
+**Why it works this way.** It replaces HostDetail and VenueDetail: a person opens a machine because something is wrong, so the fix comes first.
+
+**Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.
