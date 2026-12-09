@@ -518,6 +518,13 @@ incident cause remains unproven. See `DES-CONSUMER-LIVENESS` and its recorded ex
   here; a write made in place and read half done is refused once and taken at the next read, and an event judged in
   between is judged on the last good copy, so a label event whose rule only the new text holds is dropped as
   `no-allowlisted-label` and not judged again.
+- **Holds, 2026-12-09 (issue #1293), unchanged.** Managing the whole deployment from the browser
+  (`DES-BROWSER-MANAGED-DEPLOYMENT`) moves no setting into Valkey. A host's `.env` and `settings.json` stay files that
+  host's worker writes (`updateEnvFile`), as the triggers file stays the console's write target, and a change to them
+  reaches a running service by the same reads and restarts as a change made on the host. The `pi-host-requests@<host>`
+  queue carries only requests that expire in 2 minutes and that no boot reconcile reads, so each setting still has one
+  source of truth, its file, and the failure this entry refuses (a live toggle and a file that disagree) has no new
+  place to happen.
 - **Blocks**: Nothing. Shipped.
 
 ## OQ-009 — Chaining from a GitHub-job parent (and cross-folder chaining) is deferred
@@ -3058,6 +3065,35 @@ adversarial passes did.
   `CONST-BUDGET-BEFORE-TOKENS`, `CONST-TOKEN-SCOPED-PER-JOB`, `CONST-TRIGGER-AUTHOR-GATE`, `INT-JOB-LIFECYCLE-FEED`,
   `OQ-003`, `OQ-037`, `OQ-056`.
 
+## OQ-063: A writer of Valkey and the host requests
+
+- **Status**: **OPEN** (2026-12-09, issue #1293), accepted for now by the owner's decision of that day: write access to
+  Valkey is the trust boundary for host requests (`DES-BROWSER-MANAGED-DEPLOYMENT`). Nothing of it is built yet; the
+  residuals below are those of `INT-HOST-REQUESTS` (PR 3 onward) and `INT-HOST-SEAL-KEY` (PR 5) as designed.
+- **Question**: should a host act only on a request a console it knows signed, and seal only to a key the console has
+  reason to trust, rather than on whatever a writer of Valkey puts in its queue and its registry row?
+- **Why it matters**: every worker acts on a well-formed request it finds in its own `pi-host-requests@<host>` queue,
+  and the console seals a secret value to whatever public key the host's registry row publishes. So whoever can write
+  Valkey (a leaked `VALKEY_PASSWORD`, a compromised host of the same fleet, anything else that reaches it with a write)
+  can:
+  - **ask any host for any operation of the closed list**: restart a worker or the receiver, set or unset a `remote`
+    env key, remove a leftover, update pi, start an upgrade or a backup. It is bounded by the list and its fields, the
+    registry of keys (a `local` or `never` key is refused on the queue), the host's own plan and checks, and
+    `PI_HOST_REQUESTS=0` on a host that opts out. The console's audit log records only what a console asked, so such a
+    request has no audit row, and a host's result names no person;
+  - **swap a host's published seal key** and read every secret value the console seals to that host until the row is
+    refreshed: a value sealed for one request, host, key and operation, but to the writer's key.
+
+  Neither reaches the setup child, a model, or a key the registry classes `local` or `never`.
+- **What would close it**: requests signed with a console key the hosts pin. An Ed25519 key made when the console is set
+  up, its public half written into each host's own `.env` by that host's `up` or by `INT-CONSOLE-SETUP-HOST`'s child,
+  never through the queue; a host refuses an unsigned request, one signed by another key, and a replayed id. And a seal
+  key the console pins per host (on first sight, or from that host's own signed answer), so a key swapped in the
+  registry is refused rather than sealed to. Measured by planting a request and a key on a live Valkey and seeing both
+  refused. A decision that accepts the residual instead says so here and in `REQ-CONSOLE-SECURITY`.
+- **Traces**: `DES-BROWSER-MANAGED-DEPLOYMENT`, `INT-HOST-REQUESTS`, `INT-HOST-SEAL-KEY`, `INT-CONSOLE-SETUP-HOST`,
+  `INT-HOST-REGISTRY-CONTRACT`, `REQ-CONSOLE-SECURITY`, `DES-HOST-REGISTRY`, `OQ-008`.
+
 ## Revision History
 
 | Date | Change |
@@ -3231,3 +3267,4 @@ adversarial passes did.
 | 2026-11-29 (#1136) | The job lifecycle feed's build. **`OQ-062` CORRECTED**, the feeds-per-host bullet, status unchanged: a compose receiver without the documented override writes none of its lines to the host's feed, since they land in its own container's home when its `.env` names no `PI_LOGS_DIR` and fail with `lifecycle_feed_unwritable` when it names a host path the container cannot write (it said such a receiver "writes no lines"); a job removed from a console on another host has its removal's lines on that host's feed. **UNCHANGED, checked**: `OQ-056` (no resident reads the feed yet), `OQ-003`. **Code evidence**: receiver/src/start.mjs -> startReceiver; worker/src/config.mjs -> logsDirPath; admin/src/console/lifecycle-api.mjs -> operatorLifecycleFeed. |
 | 2026-11-29 (#1136) | The resident supervisor's build. **`OQ-062` AMENDED**, status OPEN: its Status says what the supervisor's build landed (residents that hold no credential) and what waits for the spend and credentials build. CORRECTED, the crashed-worker row: the boot sweep lists every resident container and network before any lease, whether or not an entry still names the worker, leaves a name whose lease another process on the same host holds, and stops every other one, recording its segment crashed (its settlement waits for spend), where it said the sweep left nothing unsupervised and settled at the reservation. NEW rows, each measured (where, and what) or unmeasured: the lease against the stop (bounded by the 5-second fence grace, measured once at 16 s); the grant helper's load (unmeasured; it now answers every job request); the rule order and squid's syntax (measured on Docker 27.5); Podman's log options and slice (unmeasured; Docker's slice measured); the proxy re-attach (measured on Docker, the Quadlet restart unmeasured); the worker's stop against several residents (one measured at 0.4 s); a helper error or timeout reading as not a resident (fails open to the job allowlist, bounded by it); the reload gap between a render and squid's reload; the twin exception of the boot sweep. The other rows UNCHANGED, checked. **Code evidence**: worker/src/resident-supervisor.mjs -> makeResidentSupervisor (sweepVenue, sweepName, clearOrphan, selfFence), RESIDENT_FENCE_GRACE_S; worker/src/resident-egress.mjs -> makeResidentEgress (ready, reattach), residentProbeAddress; worker/src/private-endpoints.mjs -> RESIDENT_INCLUDE_LINES; worker/src/resident-lease.mjs -> RESIDENT_SELF_FENCE_MS, RESIDENT_LEASE_TTL_MS. |
 | 2026-11-30 (#1136) | The spend and credentials build. **`OQ-062` AMENDED**, status OPEN: its Status says the spend and credentials build is LANDED. AMENDED rows, each now about built code: the key in the container (resolved at each start, a bare `-e NAME`, the cap the segment's reservation, settled by `residentSettlement`; the residual unchanged) and subscriptions (an OAuth variable is never a resident's key: `provider-unconfigured`). NEW rows: what this build measured (the guard's per-call bound for chat and for `classify` on drex max and its refusal before send, through the real runner and pi 1.7.0 against a loopback stub; a spent hold ending the segment; the settlement and the day's ledger against live Valkey with an injected day rollover; the withdrawal ahead of every stop through an injected transport) and what it did not (a real GitHub token's revocation with itself, a provider's real 401 for which the stub stands in, and the image check's resident case in a built image); a crashed worker's first token, never on disk, so not revoked; a revocation past its 2 s wait, cut by a worker that exits first; a renewable resolver that reads pi-dispatch's App key from disk itself. CORRECTED: the key row, for code that calls the provider outside the meter or forges a line the provider account's limit is the only bound (the cap bounds the meter's own calls), and a listed provider with no declared key takes the worker's own key; the lease row, the renew and the fence on their own timer, never waiting for a step; the measured row, the image check on Docker 27.5 in a dind, real provider 401s settled by the rule and GitHub's answers to fake tokens' revocations; the not-measured row, a real token's revocation and the keyless rest of a spent day on a runtime. The other rows UNCHANGED, checked. **Code evidence**: worker/src/resident-credentials.mjs -> makeResidentCredentials (withdraw, prepare, arm), renewableResolverEnv, revokeInstallationToken, RESIDENT_REVOKE_BOUND_MS; worker/src/secret-profiles.mjs -> judgeRenewableAnswer, parseRenewableProfiles; worker/src/resident-segments.mjs -> residentSettlement, makeResidentSegments; worker/src/resident-models.mjs -> resolveResidentModelKeys; worker/src/resident-supervisor.mjs -> makeResidentSupervisor (guardAll); image/runner/src/resident.mjs -> residentExitFields, createKeylessRefusals. |
+| 2026-12-09 (#1293, PR 1, the design, the fold and the guard) | **NEW `OQ-063`** (OPEN, accepted for now by the owner's decision of 2026-12-09 that write access to Valkey is the boundary): a writer of Valkey can ask any host for any operation of the closed list, and swap a host's published seal key to read what the console seals to it; closed by requests signed with a console key the hosts pin and a seal key the console pins. Numbered after #1136's `OQ-062`. **`OQ-008` NOTE**, holds unchanged: no setting moves into Valkey, each host's `.env` and `settings.json` stay files its worker writes, and the queue carries only requests that expire. **UNCHANGED, checked**: `OQ-054` (still OPEN; the round's PR 9 closes it on the local child alone). |
