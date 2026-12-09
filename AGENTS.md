@@ -123,9 +123,22 @@ Two consequences worth internalising before you design anything:
   (canary)`. The sixth is `the rootless podman venue holds its declarations` from `podman-conformance.yml`
   (issue #432; it ran advisory under #354 until it had passed on every PR of a round). `enforce_admins` is
   **on**, so a red build is unmergeable by the owner too.
+  - **The long ones run on a release, not on every pull request** (the owner's decision of 2026-12-09, to stop
+    spending runners). `pinned assumptions still hold`, `the job image holds its contract`, `the rootless podman
+    venue holds its declarations` and the advisory openshell lane run on a pull request that moves the root or a
+    published workspace's version (the release pull request), on the pi bump and any pull request that moves a pi
+    pin, on one that changes anything under `.github/`, on the weekly schedule and on a manual run (`gh workflow run
+    "pi upgrade check" --ref <branch>`, likewise `"podman conformance"` and `"openshell conformance"`). On every
+    other pull request they report **skipped**, which counts as passed, and a merge to main runs none of them. Each
+    workflow's `scope` job runs `.github/scripts/long-checks.mjs` on the pull request's own change, and a long job
+    skips only on that job's explicit `false`, so a scope job that fails runs them. What they would have caught
+    shows on the release pull request: fix it there, before the release merges. `npm test` before every commit is
+    unchanged. `release.yml` installs and runs the whole suite only when it publishes or releases a package, and
+    the job and receiver images build only for a release, `latest` moving only with the version tag.
   - Both workflows' **`pull_request` triggers are deliberately unfiltered**. A required check that never
     reports blocks a merge forever, and the old path filter meant a docs-only PR reported nothing at all.
-    Do not add `paths:` to either. The `push:` filters are unaffected and stay.
+    Do not add `paths:` to either; a long job is skipped by its `if:` instead, which reports. Since 2026-12-09
+    `podman-conformance.yml` has no `push:` trigger, and a merge's run of `pi-upgrade-check.yml` skips the long jobs.
   - A job's `name:` IS its required context string: renaming either workflow's job renames the check, and
     the branch protection must be updated in the same breath or every PR waits forever on the old name.
   - `the openshell venue holds its declarations` (`openshell-conformance.yml`, issue #683) reports on every PR and is

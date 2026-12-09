@@ -3,7 +3,8 @@
  * (ghcr.io/edgehero/pi-job) and receiver-image.yml (ghcr.io/edgehero/pi-dispatch-receiver) both call it, each
  * passing its own `IMAGE`.
  *
- * `latest` and the sha tag move on every image push; the version tag is the one operators pin, and docs promise
+ * `latest` moves only together with the version tag (since 2026-12-09, so it is always the newest release); the
+ * sha tag moves on every build. The version tag is the one operators pin, and docs promise
  * it never moves once a release cut it. Before this script, every image/** merge re-pushed the unchanged root
  * version, so unreleased contents overwrote the released tag (it happened on the #291 merge). Issue #341.
  *
@@ -25,9 +26,8 @@
  * checks the registry anyway and WARNS when the released tag is missing. The fix is a manual dispatch with
  * `push_version_tag` on the release tag itself (`gh workflow run <workflow> --ref v<version> -f
  * push_version_tag=true`): a dispatch asking for the version tag is refused unless the commit it builds IS the
- * one `v<version>` names, so recovery cannot publish unreleased main under a released version, and that dispatch
- * does not move `latest` (the workflows gate it). `gh run rerun` of the lost run is NOT the fix: it would move
- * `latest` back to the release commit.
+ * one `v<version>` names, so recovery cannot publish unreleased main under a released version; `latest` moves
+ * with the version tag, as it would have on the lost run.
  */
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";

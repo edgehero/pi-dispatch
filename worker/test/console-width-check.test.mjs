@@ -1871,7 +1871,9 @@ test("the workflow: the width step is in the required contract-tests job, after 
 	assert.ok(job.some(line => line.includes(`${RUN_MS / 60_000} minutes a run`)), "workflow comment matches the script deadline");
 	assert.deepEqual(width.keys, ["name", "if", "timeout-minutes", "run"], "nothing else on the step: no env (a CONSOLE_WIDTH_PIN there would check CI against another pin) and no continue-on-error (a red that blocks nothing)");
 	assert.ok(!job.some((line) => /^\s*continue-on-error:/.test(line)), "no step of the required job, nor the job, may go red without failing it");
-	assert.ok(!job.some((line) => /^ {4}if:/.test(line)), "the required job has no job-level `if:`: a skipped required job reports as passed");
+	// A skipped required job reports as passed, so the job's one `if:` is the scope job's word (long-checks.mjs, the owner's
+	// decision of 2026-12-09): it runs unless that job answered "false", and a failed scope job runs it.
+	assert.deepEqual(job.filter((line) => /^ {4}if:/.test(line)), ["    if: ${{ !cancelled() && needs.scope.outputs.long != 'false' }}"], "the required job's only job-level `if:` is the scope's");
 	assert.doesNotMatch(WORKFLOW, /CONSOLE_WIDTH_PIN/, "the pin file's override is the worker test's alone");
 	const cmds = width.run.split("\n").filter((line) => line.trim() !== "" && !line.trim().startsWith("#"));
 	const where = (re) => cmds.findIndex((line) => re.test(line));

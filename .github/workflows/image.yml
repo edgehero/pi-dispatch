@@ -13,8 +13,14 @@
 # Tags: `latest`, the git `sha`, and the PRODUCT version from the root package.json (so a release cuts a
 # tag that never moves, and a deployment can pin `ghcr.io/edgehero/pi-job:<version>` instead of tracking latest).
 # The version tag is published only by a push that CHANGED the root version (or a dispatch that asks for it)
-# and only while that tag is not on the registry yet: .github/scripts/image-version-tag.mjs, issue #341. Every
-# other image push moves `latest` and the sha tag and leaves a released version tag where the release put it.
+# and only while that tag is not on the registry yet: .github/scripts/image-version-tag.mjs, issue #341; a released
+# version tag stays where its release put it.
+#
+# RELEASES ONLY since 2026-12-09 (the owner's decision, with the long checks moving to the release pull request):
+# `latest` moves only together with the version tag, so it is always the newest release, never unreleased main.
+# A push builds nothing unless it moved the root version; a manual dispatch builds the sha tag alone, or, with
+# push_version_tag on the release tag, the version tag and `latest`. Only a release pull request ran the long
+# checks (the image contract among them), so only its merge may publish.
 
 name: image
 
@@ -22,8 +28,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "image/**"
-      - "package.json" # the ROOT one: a product version bump republishes under its own tag
+      - "package.json" # the ROOT one: only a release (a version bump) publishes this image
       - ".github/workflows/image.yml"
       - ".github/scripts/image-version-tag.mjs"
   # Manual re-run (available once this file is on the default branch). The version tag moves only if asked.
@@ -76,16 +81,18 @@ jobs:
         run: node .github/scripts/image-version-tag.mjs
 
       - name: Tags + labels
+        if: steps.vtag.outputs.push == 'true' || github.event_name == 'workflow_dispatch'
         id: meta
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.IMAGE }}
           tags: |
-            type=raw,value=latest,enable=${{ !(github.event_name == 'workflow_dispatch' && inputs.push_version_tag) }}
+            type=raw,value=latest,enable=${{ steps.vtag.outputs.push == 'true' }}
             type=raw,value=${{ steps.v.outputs.version }},enable=${{ steps.vtag.outputs.push == 'true' }}
             type=sha
 
       - name: Build + push (amd64 + arm64)
+        if: steps.vtag.outputs.push == 'true' || github.event_name == 'workflow_dispatch'
         uses: docker/build-push-action@v6
         with:
           context: . # repo root — the Dockerfile copies image/runner + guardrails from here

@@ -55,3 +55,38 @@ test("the suite's run 399 days ahead is in the image job, with the contract job'
 	assert.ok(install >= 0 && image.steps.indexOf(shifted) > install, "after the image job's own install");
 	assert.equal(image["timeout-minutes"], 45, "the image job is bounded well inside Actions' own cap");
 });
+
+// Since 2026-12-09 (the owner's decision, to stop spending runners on every merge) a push that ships nothing skips the
+// install and the suite. The four gates therefore run first, and the install and the suite wait for any one of them.
+test("release.yml asks every gate before the install, and installs and tests whenever any gate says yes", async () => {
+	const steps = workflow("release.yml").jobs?.release?.steps ?? [];
+	const at = (name) => steps.findIndex((step) => typeof step?.name === "string" && step.name.startsWith(name));
+	const gates = ["worker", "receiver", "admin", "gateway"].map((w) => at(`${w}: resolve version + decide publish/release`));
+	const ships = at("Does this push publish or release anything?");
+	const install = at("Install");
+	const suite = at("Test everything being shipped");
+	const publishes = ["worker", "receiver", "admin", "gateway"].map((w) => at(`${w}: publish to npm`));
+	assert.ok(gates.every((g) => g >= 0) && Math.max(...gates) < ships, "every gate before the decision");
+	assert.ok(ships < install && install < suite && suite < Math.min(...publishes), "the decision, then the install and the suite, then the first publish");
+	assert.deepEqual(publishes, [...publishes].sort((a, b) => a - b), "publish order is worker, receiver, admin, gateway");
+	for (const i of [install, suite]) assert.equal(steps[i].if, "steps.ships.outputs.any == 'true'", steps[i].name);
+	for (const w of ["worker", "receiver", "admin", "gateway"]) {
+		for (const out of ["publish", "release"]) assert.ok(steps[ships].env.GATES.includes(`\${{ steps.${w}.outputs.${out} }}`), `${w} ${out} is asked`);
+	}
+	// The decision's shell, run on what the gates can answer.
+	const { spawnSync } = await import("node:child_process");
+	const { mkdtempSync, rmSync } = await import("node:fs");
+	const { tmpdir } = await import("node:os");
+	const dir = mkdtempSync(join(tmpdir(), "release-ships-"));
+	try {
+		for (const [gates, any] of [["no no no no no no no no", "false"], ["no yes no no no no no no", "true"], ["no no no no no no yes no", "true"], ["yes yes yes yes no no no no", "true"], ["       ", "false"], ["no no no no no no no yesterday", "false"]]) {
+			const out = join(dir, "out");
+			const result = spawnSync("bash", ["-e", "-c", steps[ships].run], { encoding: "utf8", env: { ...process.env, GATES: gates, GITHUB_OUTPUT: out } });
+			assert.equal(result.status, 0, result.stderr);
+			assert.equal(readFileSync(out, "utf8"), `any=${any}\n`, gates);
+			rmSync(out);
+		}
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});

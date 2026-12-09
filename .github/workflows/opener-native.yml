@@ -1,7 +1,16 @@
 name: opener native handoff
 
 on:
+  # Advisory, never required, so a pull request may skip it: it runs three runners (Linux, macOS, Windows) and only the
+  # opener's own files can move its result (the owner's decision of 2026-12-09, to stop spending runners on every
+  # pull request). Keep this list equal to the push list below.
   pull_request:
+    paths:
+      - "worker/src/opener-*.mjs"
+      - "worker/src/sandbox-hosts.mjs"
+      - "admin/src/console/sandbox-links.mjs"
+      - ".github/scripts/opener-native-smoke.mjs"
+      - ".github/workflows/opener-native.yml"
   push:
     branches: [main]
     paths:
