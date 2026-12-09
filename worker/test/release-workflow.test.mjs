@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
+import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #813: release.yml's suite ran with no Valkey and none of the REQUIRE flags, so every integration test skipped
 // there, and from 2026-10-17 a test that booted the worker anyway hung the step until Actions' six-hour cap cancelled
@@ -75,18 +76,13 @@ test("release.yml asks every gate before the install, and installs and tests whe
 	}
 	// The decision's shell, run on what the gates can answer.
 	const { spawnSync } = await import("node:child_process");
-	const { mkdtempSync, rmSync } = await import("node:fs");
-	const { tmpdir } = await import("node:os");
-	const dir = mkdtempSync(join(tmpdir(), "release-ships-"));
-	try {
-		for (const [gates, any] of [["no no no no no no no no", "false"], ["no yes no no no no no no", "true"], ["no no no no no no yes no", "true"], ["yes yes yes yes no no no no", "true"], ["       ", "false"], ["no no no no no no no yesterday", "false"]]) {
-			const out = join(dir, "out");
-			const result = spawnSync("bash", ["-e", "-c", steps[ships].run], { encoding: "utf8", env: { ...process.env, GATES: gates, GITHUB_OUTPUT: out } });
-			assert.equal(result.status, 0, result.stderr);
-			assert.equal(readFileSync(out, "utf8"), `any=${any}\n`, gates);
-			rmSync(out);
-		}
-	} finally {
-		rmSync(dir, { recursive: true, force: true });
+	const { rmSync } = await import("node:fs");
+	const dir = tempDir("release-ships-");
+	for (const [gates, any] of [["no no no no no no no no", "false"], ["no yes no no no no no no", "true"], ["no no no no no no yes no", "true"], ["yes yes yes yes no no no no", "true"], ["       ", "false"], ["no no no no no no no yesterday", "false"]]) {
+		const out = join(dir, "out");
+		const result = spawnSync("bash", ["-e", "-c", steps[ships].run], { encoding: "utf8", env: { ...process.env, GATES: gates, GITHUB_OUTPUT: out } });
+		assert.equal(result.status, 0, result.stderr);
+		assert.equal(readFileSync(out, "utf8"), `any=${any}\n`, gates);
+		rmSync(out);
 	}
 });
