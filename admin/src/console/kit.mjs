@@ -842,6 +842,25 @@ export function cmd(argv, { host = null } = {}) {
   return given(host) ? html`${box}<p class="card__sub">${host}</p>` : box;
 }
 
+/** The one summary of `fallback`'s fold, which `console-host-pointers.test.mjs` reads a fold by. */
+export const FALLBACK_SUMMARY = "Or on the host";
+
+/**
+ * A host command kept as a fallback below the button for the same operation (issue #1293, the owner's decision of
+ * 2026-12-09: "buttons, not commands"): bundle.css's `.fallback` fold, closed, its summary always `FALLBACK_SUMMARY`,
+ * holding only copy boxes (`cmd`), so the button stays the way in and the command waits for a host the console cannot
+ * reach. `commands` is a list of argument lists, each a copy box; `host` is the line under the last one, as `cmd` takes
+ * it. A page draws one only beside its button: `console-host-pointers.test.mjs` lets a command line through only inside
+ * a closed fold of this class, and flags every other one. REJECTED: a fold drawn open, or a summary of the page's own
+ * words, where the command reads as the way in again; and taking markup, where prose would ride in the fold unseen by
+ * that test.
+ */
+export function fallback(commands, { host = null } = {}) {
+  if (!Array.isArray(commands) || commands.length === 0 || !commands.every((c) => Array.isArray(c))) throw new TypeError("kit.fallback: a fallback is a non-empty list of argument lists");
+  const boxes = commands.map((argv, i) => cmd(argv, i === commands.length - 1 ? { host } : {}));
+  return html`<details class="fallback"><summary>${icon("chev-r", { size: "sm" })}${FALLBACK_SUMMARY}</summary><div class="fallback__b">${boxes}</div></details>`;
+}
+
 // ---- navigation and actions -------------------------------------------------------------------------------------------------
 
 /** Tabs between views or sections: links in a named `nav`, the current one `aria-current="page"`, each with an optional icon and count. */

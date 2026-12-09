@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "90ab98a7ca39ce040bf54b9d09da5ed87e17adefabed5e766d9f116b6b6ae0eb";
+export const PULSE_CSS_SHA256 = "7713f077d254d094acd52636cf4376791ef163cb82bcdb684bbb078aa49ecad1";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -378,6 +378,14 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 .cmd { min-width: 0; max-width: 100%; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 4px 4px 14px; border-radius: var(--radius-md); background: var(--surface-2); font-family: var(--font-mono); font-size: 13px; }
 .cmd code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; }
 .cmd .btn { font-family: var(--font-sans); }
+
+/* ============ a host command folded below its button (#1293) ============ */
+.fallback { margin-top: var(--space-2); border-radius: var(--radius-md); background: var(--surface-2); }
+.fallback summary { display: flex; align-items: center; gap: 8px; padding: var(--space-2) var(--space-3); cursor: pointer; list-style: none; color: var(--ink-muted); font-size: 13px; font-weight: 600; }
+.fallback summary::-webkit-details-marker { display: none; }
+.fallback[open] summary .ic { transform: rotate(90deg); }
+.fallback__b { display: grid; gap: 8px; padding: 0 var(--space-3) var(--space-3); }
+.fallback .cmd { background: var(--surface); }
 
 /* ============ diff preview and confirm bar ============ */
 .diff { border-radius: var(--radius-md); background: var(--surface-2); font-family: var(--font-mono); font-size: 12.5px; line-height: 20px; overflow-x: auto; }

@@ -589,6 +589,20 @@ test("cmd: each copied line, run by a real sh, bash and zsh, starts exactly its 
   }
 });
 
+test("fallback: copy boxes in bundle.css's closed fold under one summary, the host line under the last box, and nothing but argument lists", () => {
+  // No card draws this fold yet (issue #1293): its look is bundle.css's `.fallback`, after WorkShell's "steps and
+  // folds" (a chevron that turns, the muted summary, the body on the fold's own ground), and its boxes are `cmd`'s.
+  const box = (line) => `<div class="cmd"><code>${line.split(" ").map((w) => `<span>${w}</span>`).join(" ")}</code><button class="btn btn--sm" type="button" data-copy hidden>Copy</button></div>`;
+  const fold = (inner) => `<details class="fallback"><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"></use></svg>Or on the host</summary><div class="fallback__b">${inner}</div></details>`;
+  assert.equal(ui.FALLBACK_SUMMARY, "Or on the host");
+  assert.equal(out(ui.fallback([["pi-dispatch", "doctor"]])), fold(box("pi-dispatch doctor")));
+  assert.equal(out(ui.fallback([["pi-dispatch", "doctor"], ["pi-dispatch", "sandbox", "--list"]], { host: "Run on build3." })), fold(`${box("pi-dispatch doctor")}${box("pi-dispatch sandbox --list")}<p class="card__sub">Run on build3.</p>`));
+  // Never open, and never markup of its own: the guard lets a command through only in a closed fold of this class.
+  assert.doesNotMatch(out(ui.fallback([["pi-dispatch", "doctor"]], { host: HOSTILE })), /<details[^>]*\sopen\b|<script>/);
+  for (const bad of [[], ["pi-dispatch", "doctor"], [["pi-dispatch"], "doctor"], null, html`<div class="cmd"></div>`]) assert.throws(() => ui.fallback(bad), TypeError, JSON.stringify(bad));
+  assert.throws(() => ui.fallback([[]]), TypeError, "an empty argument list is `cmd`'s refusal");
+});
+
 test("outLink: a link out of the console, rel and target stamped as the page rule reads them; userinfo, another scheme and any spelling the browser rewrites refused", () => {
   assert.equal(out(ui.outLink({ href: "https://github.com/acme/web/issues/415", label: "acme/web#415" })), `<a class="link" href="https://github.com/acme/web/issues/415" rel="noreferrer noopener" target="_blank">acme/web#415</a>`);
   assert.equal(out(ui.outLink({ href: "http://gitlab.internal:8080/g/p/-/issues/3", label: "g/p#3", code: true })), `<a class="link code" href="http://gitlab.internal:8080/g/p/-/issues/3" rel="noreferrer noopener" target="_blank">g/p#3</a>`);
