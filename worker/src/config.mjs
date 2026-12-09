@@ -497,6 +497,18 @@ export function lifecycleFeedEnabled(env) {
 }
 
 /**
+ * Does this worker answer the console's host requests (issue #1293, `INT-HOST-REQUESTS`)? ON by default; a host opts out
+ * with `PI_HOST_REQUESTS=0` in its own `.env`, a key no browser path sets. Strict, for `lifecycleFeedEnabled`'s reason:
+ * any value but unset, empty, "1" or "0" refuses to boot, so `false` is never read as on.
+ */
+export function hostRequestsEnabled(env) {
+	const raw = env.PI_HOST_REQUESTS;
+	if (raw === undefined || raw === "" || raw === "1") return true;
+	if (raw === "0") return false;
+	throw configError(`invalid PI_HOST_REQUESTS: ${JSON.stringify(raw)} (want "0" to take no host requests from the console, or leave it unset to take them)`);
+}
+
+/**
  * Parse the worker's config from `env` (default process.env). Every MONEY default is conservative:
  * spend controls (`PI_DAILY_CAP`, `PI_MAX_TURNS`) exist to bound money, so they default low, and a
  * cap of 0 would fail closed (budget.mjs refuses every job) rather than mean "unlimited". The optional
@@ -631,6 +643,7 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 		liveTranscripts: liveTranscriptsEnabled(env), // issue #643: the live transcript stream, ON unless PI_LIVE_TRANSCRIPTS=0
 		runProgress: runProgressEnabled(env), // issue #644: run progress (key, record field, status comment), ON unless PI_RUN_PROGRESS=0
 		lifecycleFeed: lifecycleFeedEnabled(env), // issue #1136: the job lifecycle feed in the logs folder, ON unless PI_LIFECYCLE_FEED=0
+		hostRequests: hostRequestsEnabled(env), // issue #1293: answer the console's host requests, ON unless PI_HOST_REQUESTS=0
 		logRetentionDays,
 		// Issue #761: the console audit trail's own retention (`console-audit/` month files), so that shortening the run
 		// history for privacy does not shorten the security trail with it. Unset or empty INHERITS `logRetentionDays`,

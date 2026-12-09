@@ -166,6 +166,21 @@ const WORKER_DESCRIPTION = "Description=pi-dispatch worker (drains the job queue
 const WORKER_VALKEY_COMMENT = "# Valkey must be reachable (on this host, `pi-dispatch up` in the deployment folder starts it), but it is a separate\n# unit/container -- not ordered here since it may be remote.\n";
 // The template's ordering line, which an openshell render on Podman alone rewrites without docker.service (issue #707).
 const WORKER_AFTER = "After=network-online.target docker.service";
+/**
+ * Issue #1293: the lines the worker's unit gained so the worker may restart itself when a person asks from the console
+ * (`PI_SERVICE_MANAGED=1`, and why exit 75 restarts it). Spelled once, for the pin table and for `withoutManagedMarker`,
+ * which lets a unit rendered before them still count as setup's own.
+ */
+export const WORKER_MANAGED_LINES = "# Says a service manager runs this worker, so it may restart itself when a person asks from the console (issue #1293):\n# it exits 75 and this unit starts it again. A worker started by hand has no manager to do that, so it refuses. Set\n# here, never in .env.\nEnvironment=PI_SERVICE_MANAGED=1\n";
+export const WORKER_RESTART_EXIT_LINES = "# Exit 75 is EXIT_WORKER_RESTART (worker/src/exit-code.mjs): the worker restarting itself because a person asked from\n# the console. It is not 0, so Restart=on-failure starts it again, and it is not the 2 below.\n";
+/** The same marker in the EnvironmentVariables dict `renderPlist` injects into the worker's LaunchAgent. */
+export const PLIST_MANAGED_ENTRY = "\t\t<!-- issue #1293: a service manager runs this worker, so it may restart itself (exit 75, which KeepAlive restarts) -->\n\t\t<key>PI_SERVICE_MANAGED</key>\n\t\t<string>1</string>";
+/** The plist template's header lines on the same restart, which the release before them did not have. */
+export const PLIST_RESTART_NOTE = " A person's Restart from the console (issue #1293) makes\n  the worker exit 75 (EXIT_WORKER_RESTART), which is not a clean exit, so KeepAlive starts it again.\n  `pi-dispatch service` puts PI_SERVICE_MANAGED=1 in the EnvironmentVariables dict it adds (a path and a\n  marker, never a credential), which says a manager runs the worker; without it the worker refuses that restart.";
+/** A unit as the release before the marker rendered it: today's render with the marker's lines taken out. */
+export function withoutManagedMarker(text) {
+	return String(text).replace(WORKER_MANAGED_LINES, "").replace(WORKER_RESTART_EXIT_LINES, "").replace(`\n${PLIST_MANAGED_ENTRY}`, "").replace(PLIST_RESTART_NOTE, "");
+}
 export const TEMPLATE_PINS = {
 	"worker.service": [
 		"ExecStart=/usr/bin/node worker/src/cli.mjs worker", // the WHOLE line → `<execPath> <cliPath> worker` (cli.mjs sits beside this module in src/ in both layouts)
@@ -177,6 +192,8 @@ export const TEMPLATE_PINS = {
 		"Description=pi-dispatch worker (drains the job queue on the host; launches job containers via docker)", // → names rootless podman on a podman deployment (issue #430)
 		"# Valkey must be reachable (on this host, `pi-dispatch up` in the deployment folder starts it), but it is a separate\n# unit/container -- not ordered here since it may be remote.\n", // → says it IS ordered, when the Quadlet Valkey is installed
 		"After=network-online.target docker.service", // → without docker.service on an openshell deployment whose engine is podman and that blesses no `local` (issue #707); the openshell gateway's Wants=/After= go at the \nWants= anchor above
+		WORKER_MANAGED_LINES, // issue #1293: byte for byte, so `withoutManagedMarker` finds it (a unit from before it is still setup's own)
+		WORKER_RESTART_EXIT_LINES,
 		// Byte-for-byte survivors — semantics the render must not lose:
 		"RestartPreventExitStatus=2", // EXIT_POLICY is never restarted (a retry loop is a bill)
 		"StartLimitIntervalSec=60",
@@ -221,6 +238,7 @@ export const TEMPLATE_PINS = {
 		"<string>/opt/pi-dispatch/logs/worker.err.log</string>",
 		"<key>SuccessfulExit</key>", // the KeepAlive shape the wrapper's exit-2 conversion pairs with
 		"<integer>30</integer>", // ExitTimeOut — room for the SIGTERM drain
+		PLIST_RESTART_NOTE, // issue #1293: byte for byte, so `withoutManagedMarker` finds it (a plist from before it is still setup's own)
 	],
 	// Windows is command-driven, not file-rendered: install SPAWNS nssmSequence() below instead of
 	// copying the .cmd. These pins hold the worked example to the same values the sequence uses, so
@@ -696,8 +714,10 @@ async function setupServicePlan(ctx, operation) {
 			if (st && (st.isSymbolicLink() || !st.isFile() || st.uid !== ctx.euid || (st.mode & 0o022))) return no("foreign-service");
 			before = ctx.fs.readFileSync(paths.installPath, "utf8");
 		} catch { return no("foreign-service"); }
-		// A hand-edited unit can launch anything this account can launch; it is not a setup-owned service.
-		if (before !== text) return no("foreign-service");
+		// A hand-edited unit can launch anything this account can launch; it is not a setup-owned service. Issue #1293: one
+		// rendered before the worker's PI_SERVICE_MANAGED marker (and the plist header's lines on it, which the receiver's and
+		// the console's plists share) differs by those alone and is still setup's own.
+		if (before !== text && before !== withoutManagedMarker(text)) return no("foreign-service");
 	}
 	if (operation === "install" && before !== null) return no("service-exists");
 	if (operation !== "install" && before === null) return no("missing-service");
@@ -1101,6 +1121,8 @@ function renderPlist(ctx, { pathDirs = [] } = {}) {
 		// this before its load; PI_ENV_SETUP below still runs when configured.
 		envEntries.push("\t\t<key>PI_WRAPPER_NO_DOTENV</key>", "\t\t<string>1</string>");
 	}
+	// Issue #1293: a service manager runs this worker, so it may restart itself when a person asks (exit 75 restarts it).
+	if (ctx.which === "worker") envEntries.push(PLIST_MANAGED_ENTRY);
 	if (ctx.envSetup) {
 		// launchd has no EnvironmentFile and no shell in front of ProgramArguments, so the seam is a
 		// VARIABLE the wrapper reads rather than a composed command line: nothing here has to be quoted
@@ -1136,6 +1158,9 @@ function nssmSequence(ctx) {
 	const service = `pi-dispatch-${ctx.which}`;
 	const logDir = `${ctx.deployDir}\\logs`;
 	const execArgv = execArgvFor(ctx);
+	// One property, several NAME=VALUE words: the env-setup seam, the console's no-dotenv switch (issue #708), and the
+	// worker's service-manager marker (issue #1293: it may restart itself, exit 75, which `AppExit Default Restart` restarts).
+	const extra = [...(ctx.envSetup ? [`PI_ENV_SETUP=${ctx.envSetup}`] : []), ...(ctx.which === "console" ? ["PI_WRAPPER_NO_DOTENV=1"] : []), ...(ctx.which === "worker" ? ["PI_SERVICE_MANAGED=1"] : [])];
 	return {
 		service,
 		commands: [
@@ -1146,7 +1171,7 @@ function nssmSequence(ctx) {
 			// AppParameters stays byte-identical to the default render.
 			// The console's PI_WRAPPER_NO_DOTENV (issue #708) travels the same way, in the same one property (nssm takes
 			// several NAME=VALUE words there).
-			...(ctx.envSetup || ctx.which === "console" ? [["set", service, "AppEnvironmentExtra", ...(ctx.envSetup ? [`PI_ENV_SETUP=${ctx.envSetup}`] : []), ...(ctx.which === "console" ? ["PI_WRAPPER_NO_DOTENV=1"] : [])]] : []),
+			...(extra.length > 0 ? [["set", service, "AppEnvironmentExtra", ...extra]] : []),
 			["set", service, "AppStdout", `${logDir}\\${ctx.which}.out.log`],
 			["set", service, "AppStderr", `${logDir}\\${ctx.which}.err.log`],
 			["set", service, "AppStopMethodConsole", "15000"],

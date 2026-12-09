@@ -39,11 +39,12 @@ test("doctor publishes unless --no-publish, and --publish beside --no-publish is
 	assert.match(src, /pi-dispatch doctor \[--json\] \[--fix\] \[--live\] \[--openshell\] \[--secrets\] \[--no-publish\]/);
 });
 
-test("--by-worker takes the worker's interval, 1 to 168 hours, and anything else is refused before doctor runs (#712)", async () => {
-	for (const bad of ["--by-worker=0", "--by-worker=169", "--by-worker=999", "--by-worker=x", "--by-worker"]) {
+test("--by-worker takes the worker's interval, 0 to 168 hours, and anything else is refused before doctor runs (#712, #1293)", async () => {
+	// 0 is a worker with no schedule running doctor because a person asked (issue #1293): taken, never refused.
+	for (const bad of ["--by-worker=-1", "--by-worker=169", "--by-worker=999", "--by-worker=x", "--by-worker"]) {
 		const errs = [];
 		assert.equal(await main(["doctor", "--publish", bad], env, { writeErr: (s) => errs.push(s) }), 2, bad);
-		assert.match(errs.join(""), /--by-worker takes the worker's doctor interval in hours, 1 to 168/);
+		assert.match(errs.join(""), /--by-worker takes the worker's doctor interval in hours, 0 to 168/);
 	}
 });
 

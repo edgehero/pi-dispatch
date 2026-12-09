@@ -203,16 +203,17 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 		// `--by-worker=<hours>` is the worker's own spawn saying so (doctor-spawner.mjs), with the interval it runs at, so
 		// the record names who ran it and carries the real interval. Not in the usage: an operator has no reason to type it,
 		// and one who does only mislabels their own run.
-		// Held to the worker's own range (1 to DOCTOR_INTERVAL_MAX_HOURS: a worker at 0 spawns no doctor at all), refused
-		// otherwise, as a mistyped flag is.
+		// Held to the worker's own range (0 to DOCTOR_INTERVAL_MAX_HOURS), refused otherwise, as a mistyped flag is. 0 is a
+		// worker with no schedule that ran it because a person asked (issue #1293, the host request `doctor`): the record
+		// then says the worker ran it, with no interval to call it stale by.
 		const byWorkerFlag = flags.find((f) => f.startsWith("--by-worker"));
 		let publishBy = null;
 		if (byWorkerFlag !== undefined) {
 			const { DOCTOR_INTERVAL_MAX_HOURS } = await import("./doctor-spawner.mjs");
 			const m = /^--by-worker=(\d{1,3})$/.exec(byWorkerFlag);
 			const hours = m ? Number(m[1]) : NaN;
-			if (!(hours >= 1 && hours <= DOCTOR_INTERVAL_MAX_HOURS)) {
-				writeErr(`pi-dispatch doctor: --by-worker takes the worker's doctor interval in hours, 1 to ${DOCTOR_INTERVAL_MAX_HOURS}\n`);
+			if (!(hours >= 0 && hours <= DOCTOR_INTERVAL_MAX_HOURS)) {
+				writeErr(`pi-dispatch doctor: --by-worker takes the worker's doctor interval in hours, 0 to ${DOCTOR_INTERVAL_MAX_HOURS}\n`);
 				return 2;
 			}
 			publishBy = { worker: true, every: hours };

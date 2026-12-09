@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { decideRetry, EXIT_COMPLETED, EXIT_INFRA, EXIT_POLICY } from "../src/exit-code.mjs";
+import { decideRetry, EXIT_COMPLETED, EXIT_INFRA, EXIT_POLICY, EXIT_WORKER_RESTART } from "../src/exit-code.mjs";
 
 // INT-RUNNER-EXIT-CODE-PROTOCOL / CONST-RETRY-INFRA-ONLY. The whole point: only infra retries.
 
@@ -63,4 +63,26 @@ test("both wrappers convert EXIT_POLICY to a clean exit, keyed on the constant's
 	// the last line rather than a convenience.
 	assert.match(repoFile("deploy/worker-env-wrapper.sh"), new RegExp(`\\[ "\\$rc" -eq ${EXIT_POLICY} \\]`), "the sh wrapper keys on EXIT_POLICY");
 	assert.match(repoFile("deploy/worker-env-wrapper.cmd"), new RegExp(`if "%RC%"=="${EXIT_POLICY}"`), "the cmd wrapper keys on EXIT_POLICY");
+});
+
+// Issue #1293: the worker's own exit when a person asked it to restart. Every shipped unit must start it again, so it is
+// none of the codes a unit or a wrapper keeps stopped, and the worker's unit says a manager runs it.
+test("EXIT_WORKER_RESTART is restarted by every shipped unit: not 0, not EXIT_POLICY, never kept stopped by a unit or a wrapper", () => {
+	assert.equal(EXIT_WORKER_RESTART, 75);
+	assert.notEqual(EXIT_WORKER_RESTART, EXIT_POLICY);
+	assert.notEqual(EXIT_WORKER_RESTART, EXIT_COMPLETED);
+	const unit = repoFile("deploy/worker.service");
+	assert.match(unit, /^Restart=on-failure$/m, "systemd restarts a non-zero exit");
+	assert.doesNotMatch(unit, new RegExp(`^RestartPreventExitStatus=.*\\b${EXIT_WORKER_RESTART}\\b`, "m"));
+	assert.match(unit, /^Environment=PI_SERVICE_MANAGED=1$/m, "the worker's unit says a manager runs it");
+	assert.match(repoFile("deploy/com.pi-dispatch.worker.plist"), /<key>SuccessfulExit<\/key>\s*<false\/>/, "launchd relaunches any exit that is not clean");
+	const nssm = repoFile("deploy/nssm-install.cmd");
+	assert.match(nssm, /^nssm set %SERVICE% AppExit Default Restart$/m);
+	assert.doesNotMatch(nssm, new RegExp(`AppExit ${EXIT_WORKER_RESTART} `));
+	assert.match(nssm, /^nssm set %SERVICE% AppEnvironmentExtra PI_SERVICE_MANAGED=1$/m);
+	// The wrappers turn exit 2 alone into a clean stop; 75 passes through to the manager.
+	assert.doesNotMatch(repoFile("deploy/worker-env-wrapper.sh"), new RegExp(`-eq ${EXIT_WORKER_RESTART}\\b`));
+	assert.doesNotMatch(repoFile("deploy/worker-env-wrapper.cmd"), new RegExp(`"${EXIT_WORKER_RESTART}"`));
+	// A container exiting 75 is still an unknown code to the runner protocol, an infra retry: this is the process's own.
+	assert.equal(decideRetry(EXIT_WORKER_RESTART).retry, true);
 });

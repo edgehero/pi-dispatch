@@ -49,9 +49,15 @@ Type=simple
 User=pi
 WorkingDirectory=/opt/pi-dispatch
 EnvironmentFile=/opt/pi-dispatch/.env
+# Says a service manager runs this worker, so it may restart itself when a person asks from the console (issue #1293):
+# it exits 75 and this unit starts it again. A worker started by hand has no manager to do that, so it refuses. Set
+# here, never in .env.
+Environment=PI_SERVICE_MANAGED=1
 ExecStart=/usr/bin/node worker/src/cli.mjs worker
 Restart=on-failure
 RestartSec=5
+# Exit 75 is EXIT_WORKER_RESTART (worker/src/exit-code.mjs): the worker restarting itself because a person asked from
+# the console. It is not 0, so Restart=on-failure starts it again, and it is not the 2 below.
 # Exit 2 is EXIT_POLICY (worker/src/exit-code.mjs): a determinate config/budget refusal, not infra.
 # Never restart it -- retrying pays again for the same broken config. Only infra failures are worth a
 # restart, and Restart=on-failure already covers those.

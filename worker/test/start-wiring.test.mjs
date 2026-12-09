@@ -78,7 +78,14 @@ async function sandboxControlClosers(captured) {
 	const inventories = captured.extraClosers.filter((c) => c !== captured.extraClosers[1] && typeof c.publish === "function");
 	assert.equal(inventories.length, 1, "one durable publisher shares the retained telemetry projection");
 	assert.deepEqual(await inventories[0].publish(), { closed: true }, "shutdown stopped publication, not only its timer");
-	return 2;
+	// Issue #1293: the host request consumer, a separate host-bound control queue too (none where PI_HOST_REQUESTS=0), and
+	// the `.env` watch behind `restartNeeded`, each closed with the worker.
+	const hostRequests = captured.extraClosers.filter((c) => c.name === `pi-host-requests@${captured.name}`);
+	assert.ok(hostRequests.length <= 1, "at most one host request consumer");
+	for (const c of hostRequests) assert.ok(c.closing, "the host request consumer was actually closed");
+	const watches = captured.extraClosers.filter((c) => typeof c?.names === "function" && typeof c?.tick === "function");
+	assert.equal(watches.length, 1, "one watch of the .env for restartNeeded");
+	return 2 + hostRequests.length + watches.length;
 }
 
 function parseLines(chunks) {
@@ -3386,10 +3393,17 @@ test("the default arms the doctor runs daily on the worker's own CLI and registe
 	assert.ok(captured.extraClosers.includes(handles[0]), "the spawner itself is the closer, so a shutdown kills a run in flight");
 	assert.equal(logs.find((l) => l.event === "worker_started").doctorIntervalHours, 24);
 	const off = [];
-	const second = await runStart({ env: { PI_DOCTOR_INTERVAL_HOURS: "0" }, makeDoctorSpawner: (args) => (off.push(args), { start() {}, close: async () => {} }) });
-	assert.equal(off.length, 0, "at 0 the factory is never called: no timer, no closer, no child");
+	const second = await runStart({ env: { PI_DOCTOR_INTERVAL_HOURS: "0", PI_HOST_REQUESTS: "0" }, makeDoctorSpawner: (args) => (off.push(args), { start() {}, close: async () => {} }) });
+	assert.equal(off.length, 0, "at 0, with host requests off, the factory is never called: no timer, no closer, no child");
+	assert.equal(second.captured.extraClosers.filter((c) => c.name === `pi-host-requests@${second.captured.name}`).length, 0, "PI_HOST_REQUESTS=0 starts no consumer");
 	assert.equal(second.captured.extraClosers.length, 10 + await sandboxControlClosers(second.captured), "runtimeQueue + registry + history reader + artifacts channel + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the resident supervisor (issue #1136)");
 	assert.equal(second.logs.find((l) => l.event === "worker_started").doctorIntervalHours, 0);
+	// Issue #1293: at 0 with host requests on, the spawner is built for a person's Run doctor alone: its interval is 0, so
+	// its start arms nothing, and the child is told --by-worker=0.
+	const onDemand = [];
+	await runStart({ env: { PI_DOCTOR_INTERVAL_HOURS: "0" }, makeDoctorSpawner: (args) => (onDemand.push(args), { start() {}, runOnce: async () => {}, isRunning: () => false, close: async () => {} }) });
+	assert.equal(onDemand.length, 1);
+	assert.equal(onDemand[0].intervalMs, 0);
 });
 
 test("issue #1040: the doctor runs' afterKill removes the killed child's CPU-reserve helper with one bounded rm -f through the reserve's runner, where the local venue is in use; the updates children get none", { skip }, async () => {

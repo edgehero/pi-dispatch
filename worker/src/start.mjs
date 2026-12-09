@@ -126,10 +126,19 @@ import { makeResidentEntriesReader, makeResidentSupervisor, residentKillSwitch }
 import { residentFolderRefusal, residentStartRefusal } from "./residents.mjs";
 import { checkSecretFilesPlacement } from "./secret-files-placement.mjs";
 import { startSandboxPrepareWorker } from "./sandbox-prepare-requests.mjs";
+// Issue #1293 (INT-HOST-REQUESTS): the console's host requests, the worker restarting itself, and the settings changed since boot.
+import { startHostRequestsWorker } from "./host-requests.mjs";
+import { egressOps, makeHostOperations, receiverOps } from "./host-operations.mjs";
+import { makeWorkerRestart } from "./worker-restart.mjs";
+import { bootRestartNeeded } from "./restart-needed.mjs";
+import { HOST_REQUESTS_VERSION } from "./setup-contract.mjs";
+import { acquireSetupLock } from "./setup-lock.mjs";
+import { doctorKey, parseDoctorRecord } from "./doctor-results.mjs";
+import * as nodeFs from "node:fs";
 import { makeSandboxInventory } from "./sandbox-inventory.mjs";
 import { makeRetentionSweep, makeSweepFollowUps } from "./retention-sweep.mjs";
 import { FORGE_JOB_RETENTION_S } from "./retention.mjs";
-import { DOCTOR_RETRY_AFTER_KILL_MS, makeDoctorSpawner } from "./doctor-spawner.mjs";
+import { DOCTOR_RETRY_AFTER_KILL_MS, DOCTOR_RUN_TIMEOUT_MS, makeDoctorSpawner } from "./doctor-spawner.mjs";
 import { hostHasPending, publishCanaryFacts, UPDATES_LOOK_EVERY_HOURS } from "./updates.mjs";
 import { makePackageCanaryRuntime } from "./package-canary.mjs";
 
@@ -1067,6 +1076,10 @@ export async function startWorker(
 		makeSandboxReaper: makeSandboxReaperFn = makeSandboxReaper,
 		createSandboxPreparer: createSandboxPreparerFn = createSandboxPreparer,
 		startSandboxPrepareWorker: startSandboxPrepareWorkerFn = startSandboxPrepareWorker,
+		// Issue #1293: the host request consumer and the boot read of the `.env` for `restartNeeded`, seams so a wiring test
+		// sees what each is handed, builds no BullMQ Worker and reads no deployment file.
+		startHostRequestsWorker: startHostRequestsWorkerFn = startHostRequestsWorker,
+		bootRestartNeeded: bootRestartNeededFn = bootRestartNeeded,
 		makeSandboxInventory: makeSandboxInventoryFn = makeSandboxInventory,
 		listSandboxes: listSandboxesFn = listSandboxes,
 		makeSandboxNetworkSweeper: makeSandboxNetworkSweeperFn = makeSandboxNetworkSweeper,
@@ -1201,6 +1214,9 @@ export async function startWorker(
 	} = {},
 ) {
 	const config = loadConfigFn(env);
+	// Issue #1293: this deployment's `.env` as it read when the worker started (`restart-needed.mjs`), read again every
+	// minute for the names `restartNeeded` publishes. The file beside the process, as the service reads it.
+	const restartWatch = await bootRestartNeededFn({ dir: process.cwd() });
 	// Issue #354: whether this deployment blesses the local adapter (its name is `DEFAULT_BACKEND`, the word
 	// `makeLocalBackend` stamps on its bundle). `local` stopped being mandatory in `PI_BACKENDS`, and every read
 	// below that asks THIS HOST'S DOCKER CLI something is a read about that one venue: its endpoint, its daemon's
@@ -3223,6 +3239,13 @@ export async function startWorker(
 		// Issue #1155: the image's capability tokens and the credentialed providers, names only (`hostNamesField`), "" while
 		// unknown. Thunks, so a re-read image or a key added to the environment shows within a beat (a minute for the keys).
 		imageCaps: () => hostNamesField(defaultImageCaps, "capability"),
+		// Issue #1293 (INT-HOST-REQUESTS): the host-request contract version this worker answers, "" where its `.env` sets
+		// PI_HOST_REQUESTS=0; and the NAMES of the `.env` keys changed since it started, "[]" for none, "" while unknown.
+		hostRequests: config.hostRequests ? HOST_REQUESTS_VERSION : "",
+		restartNeeded: () => {
+			const names = restartWatch?.names() ?? null;
+			return names === null ? "" : hostNamesField(names, "envKey");
+		},
 		credProviders: () => (refreshCredProviders(), hostNamesField(credProviders, "provider")),
 		// The host's IANA zone, because a cron PATTERN carries none: `triggers.json` has no `tz` field and
 		// BullMQ hands the pattern to cron-parser with no zone, so it resolves in each worker's LOCAL time.
@@ -4688,12 +4711,54 @@ export async function startWorker(
 	// the live Worker held the loop forever. The catch below covers the REGION, not a list of calls,
 	// so a step added tomorrow is covered the day it is added.
 	try {
+		// Issue #1293: the worker's doctor spawner, built below (with the schedule, or for host requests alone), and read late
+		// by the host request operations.
+		let doctorRuns = null;
 		// Human preparation uses its own bounded control worker, outside the paid processor and its slot ledgers.
 		const prepareSandbox = createSandboxPreparerFn({ config, env, forgeFor, readTriggers: () => readFileSync(onceTriggersFile, "utf8"), projects: () => projects.current, limits: () => scopedLimits.current, now });
 		const sandboxControl = startSandboxPrepareWorkerFn({ connection: valkeyConn(), host: config.workerName, config, prepare: prepareSandbox, now, log, supervisor: worker.consumerSupervisor });
 		// Its close waits for the preparation it is running, which nothing aborts first, so that step gets the longer bound.
 		settleCloseOf(sandboxControl, { closeBoundMs: SANDBOX_CONTROL_CLOSE_BOUND_MS });
 		extraClosers.push(sandboxControl);
+		// Issue #1293 (INT-HOST-REQUESTS): the console's host requests, beside the sandbox control queue and never inside the
+		// paid processor. None where this host's `.env` sets PI_HOST_REQUESTS=0. The doctor spawner is built further down,
+		// so the operations read it late (`doctorRuns`).
+		if (config.hostRequests) {
+			const deployDir = process.cwd();
+			const uid = process.geteuid?.();
+			const setupPlatform = ["linux", "darwin"].includes(process.platform) && !(process.platform === "darwin" && uid === 0);
+			const serviceDeps = { env, cwd: deployDir, platform: process.platform, euid: uid, fs: nodeFs, home: homedir(), moduleDir: dirname(fileURLToPath(import.meta.url)) };
+			const service = () => import("./service.mjs");
+			const egressSetup = () => import("./setup-egress.mjs");
+			const operations = makeHostOperations({
+				host: config.workerName,
+				doctor: () => doctorRuns,
+				doctorBoundMs: DOCTOR_RUN_TIMEOUT_MS,
+				doctorEveryHours: config.doctorIntervalHours,
+				readLastDoctor: async () => {
+					const raw = await Promise.race([redis.get(doctorKey(config.workerName)), new Promise((resolve) => setTimeout(resolve, 2_000, null).unref?.())]);
+					const record = typeof raw === "string" ? parseDoctorRecord(raw) : null;
+					return record ? { at: record.at, byWorker: record.by?.worker === true } : null;
+				},
+				restart: makeWorkerRestart({ supervisor: worker.consumerSupervisor, workers: () => [worker, worker.hostWorker], stop: () => worker.stop(), log }),
+				runningJobs: () => worker.runningJobs?.list?.() ?? [],
+				// env-internal PI_SERVICE_MANAGED: the shipped units set it (systemd Environment=, launchd EnvironmentVariables,
+				// nssm AppEnvironmentExtra) to say a service manager runs this process and starts it again after exit 75; never a
+				// deployment key, so a worker a person started by hand refuses a restart nothing would follow.
+				managed: env.PI_SERVICE_MANAGED === "1",
+				receiver: setupPlatform ? receiverOps({ serviceDeps, planService: async (argv, deps) => (await service()).planServiceSetup(argv, deps), runService: async (argv, deps) => (await service()).runService(argv, deps) }) : null,
+				egress: setupPlatform ? egressOps({ ctx: { dir: deployDir, fs: nodeFs, uid, platform: process.platform, env, serviceDeps }, planEgress: async (ctx) => (await egressSetup()).planSetupEgress(ctx), applyEgress: async (plan, ctx) => (await egressSetup()).applySetupEgress(plan, ctx) }) : null,
+				lock: () => acquireSetupLock(deployDir),
+				now,
+			});
+			const hostRequests = startHostRequestsWorkerFn({ connection: valkeyConn(), host: config.workerName, operations, now, log });
+			settleCloseOf(hostRequests, { closeBoundMs: SANDBOX_CONTROL_CLOSE_BOUND_MS });
+			extraClosers.push(hostRequests);
+		}
+		if (restartWatch) {
+			restartWatch.start();
+			extraClosers.push(restartWatch);
+		}
 		const sandboxInventory = makeSandboxInventoryFn({ redis, host: config.workerName, read: retainedNow, settings: { image: config.jobImage, defaultBackend: config.defaultBackend, backends: config.backends, egress: config.egress, egressProxy: config.egressProxy, sandboxRetentionHours: config.sandboxRetentionHours, sandboxPinDays: config.sandboxPinDays, jobMemory: env.PI_JOB_MEMORY, jobCpus: env.PI_JOB_CPUS }, now, log });
 		sandboxInventory.start();
 		extraClosers.push(sandboxInventory);
@@ -5142,8 +5207,10 @@ export async function startWorker(
 		// the sweep's posture: no timer, no closer, no child is reachable.
 		// Issue #1021: a run killed at its bound is followed by one more, 15 minutes later and doubling, rather than a whole
 		// interval later, so what it left is removed and the host publishes a result on the same day.
-		if (config.doctorIntervalHours > 0) {
-			const doctorRuns = makeDoctorSpawnerFn({
+		// Issue #1293: built too where the schedule is off and host requests are on, for a person's Run doctor alone: its
+		// `start()` arms nothing at an interval of 0 (and the child is told `--by-worker=0`).
+		if (config.doctorIntervalHours > 0 || config.hostRequests) {
+			doctorRuns = makeDoctorSpawnerFn({
 				cliPath: fileURLToPath(new URL("./cli.mjs", import.meta.url)),
 				intervalMs: config.doctorIntervalHours * 3600000,
 				retryAfterKillMs: DOCTOR_RETRY_AFTER_KILL_MS,
