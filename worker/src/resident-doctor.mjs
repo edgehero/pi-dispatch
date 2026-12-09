@@ -82,6 +82,8 @@ const REFUSAL_FIX = Object.freeze({
 	"auth-mixed-billing": "its models and its subscription connection do not fit together: check auth-connections.json and the entry's models",
 	"auth-credit-cap-required": "its connection has paid extra usage: lower `dayHoldUsd` to the connection's credit, or turn extra usage off",
 	"subscription-extra-usage": "its connection has paid extra usage: lower `dayHoldUsd` to the connection's credit, or turn extra usage off",
+	"messages-not-built": "this worker does not deliver a resident's messages yet: take messages out of the entry, or run it on a worker of the release that does",
+	"forge-read-not-built": "this worker does not read an item's text for a resident yet: take forgeRead out of the entry, or run it on a worker of the release that does",
 });
 
 /**

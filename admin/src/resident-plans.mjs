@@ -7,8 +7,9 @@
  * The fleet chat may PROPOSE an add, an edit or a delete (a Confirm card the person confirms in their own session), never
  * make one, and never for its own console entry. A chat-asked preview may set none of the fields that widen what a
  * resident can reach or run (`RESIDENT_PERSON_ONLY_FIELDS`: the image, its egress, secrets, a forge credential, its
- * folder, worker and venue, the console flag, its exchange, private endpoints, file secrets) and only a `/desk <skill>`
- * command: the person's own form may. A kept page asks for none of these actions (`PAGE_ASKABLE_ACTIONS` leaves them out).
+ * folder, worker and venue, the console flag, its exchange, private endpoints, file secrets, its feed, who may message it
+ * and whom it may, and an item read) and only a `/desk <skill>` command: the person's own form may. A kept page asks for
+ * none of these actions (`PAGE_ASKABLE_ACTIONS` leaves them out).
  *
  * Defaults, where a person's form leaves a field out, so setup never asks for a digest or a path:
  *   image   the job image of the console's own host as its worker published it, by registry digest (`imageRepoDigests`,
@@ -30,10 +31,14 @@ import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-
 /** The four actions this service plans. */
 export const RESIDENT_ENTRY_ACTIONS = Object.freeze(["resident-add", "resident-edit", "resident-delete", "fleet-chat-declare"]);
 /** The entry's own fields a form or a proposal may send (the loader judges each), plus the edit's guard. */
-export const RESIDENT_ENTRY_FIELDS = Object.freeze(["name", "purpose", "command", "models", "dayHoldUsd", "reads", "pages", "heartbeat", "restart", "memory", "cpus", "project", "starter", "image", "folder", "worker", "venue", "egress", "secrets", "secretsProfile", "privateEndpoints", "exchange", "forge", "secretFiles", "console", "expectedDigest", "unset"]);
+// Issue #1266: `messages` and `forgeRead` are fields of the entry too, so a person's edit and a delete's Undo carry them
+// through as the file holds them; the loader judges them.
+export const RESIDENT_ENTRY_FIELDS = Object.freeze(["name", "purpose", "command", "models", "dayHoldUsd", "reads", "pages", "heartbeat", "restart", "memory", "cpus", "project", "starter", "image", "folder", "worker", "venue", "egress", "secrets", "secretsProfile", "privateEndpoints", "exchange", "forge", "secretFiles", "console", "messages", "forgeRead", "expectedDigest", "unset"]);
 /** What only a person's own form may set: a chat proposal setting any of them, at any depth, is refused. */
 // `reads` widens which repositories', folders' and triggers' job lines its feed holds; `unset` removes fields (#1226's read).
-export const RESIDENT_PERSON_ONLY_FIELDS = Object.freeze(["image", "egress", "secrets", "secretsProfile", "forge", "folder", "worker", "venue", "console", "exchange", "privateEndpoints", "secretFiles", "reads", "unset"]);
+// `messages` (issue #1266) opens a channel between two residents' populations, or from people, and `forgeRead` (issue
+// #1263) has the worker read a forge for it: each crosses a population as an exchange does.
+export const RESIDENT_PERSON_ONLY_FIELDS = Object.freeze(["image", "egress", "secrets", "secretsProfile", "forge", "folder", "worker", "venue", "console", "exchange", "privateEndpoints", "secretFiles", "reads", "messages", "forgeRead", "unset"]);
 /** The one command a chat proposal may give a resident: a starter's desk (`/desk <skill> [every=<minutes>]`). */
 export const RESIDENT_CHAT_COMMAND_RE = /^\/desk [a-z][a-z0-9-]{0,63}( every=[1-9][0-9]{0,3})?$/;
 const NAME_RE = /^[a-z][a-z0-9-]{0,22}[a-z0-9]$/;

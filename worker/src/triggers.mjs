@@ -369,7 +369,7 @@ function isNonEmptyString(value) {
  * `version`, absent meaning 1, which `writeTriggers` owns and writes only when the content needs more than 1, so every
  * file of today's fields stays byte-identical.
  */
-export const TRIGGERS_FILE_VERSION = 17;
+export const TRIGGERS_FILE_VERSION = 18;
 
 /**
  * Each `run` key whose ABSENCE an older build would misread, with the version that introduced it. The raw `run` keys
@@ -394,7 +394,8 @@ export const TRIGGERS_FILE_VERSION = 17;
  * resident entry listing more than four models (`TRIGGERS_BLOCK_VALUE_VERSIONS.residents`). And version 16 (issue #1191): a
  * resident entry with `console`, the fleet chat (the same rule). And version 17: a cron trigger on a repository (issue
  * #834, `TRIGGER_VALUE_VERSIONS.run`), a model role listing `candidates` (issue #1193,
- * `TRIGGERS_BLOCK_VALUE_VERSIONS.modelRoles`), and the other values issue #1193 adds; neither is released apart.
+ * `TRIGGERS_BLOCK_VALUE_VERSIONS.modelRoles`), and the other values issue #1193 adds; neither is released apart. And
+ * version 18 (issues #1266 and #1263): a resident entry with `messages` or `forgeRead` (the residents rule again).
  */
 export const TRIGGER_RUN_FIELD_VERSIONS = Object.freeze({ excludeExtensions: 2, excludeExtensionTools: 2, idleTimeoutMinutes: 3, stallTimeoutMinutes: 3, maxMinutes: 3, mayMerge: 4, worker: 5, modelSelection: 6, privateEndpoints: 7, secretFiles: 8, auxiliaryModels: 9, maxSubscriptionUsd: 11 });
 
@@ -454,8 +455,9 @@ export const TRIGGERS_BLOCK_VALUE_VERSIONS = Object.freeze({
 	zeroTouch: (block) => declaresKey(block) ? 12 : 1,
 	// Issue #1163: an entry listing more than four models, which a loader of issue #1136 refuses as broken (its count was
 	// four), so the whole file with it; stamped 15, that loader holds and waits for an upgrade instead. Issue #1162: an
-	// entry with `pages`, a field that loader refuses by name, the same way. A block with neither keeps the 14 its row
-	// above gives it.
+	// entry with `pages`, a field that loader refuses by name, the same way. Later fields the same way again: `console`
+	// at 16, `starter` at 17, `messages` and `forgeRead` at 18 (`residentsBlockVersion`). A block with none of them keeps
+	// the 14 its row above gives it.
 	residents: (block) => residentsBlockVersion(block),
 	// Issue #789: a workflow dispatcher, which a loader of #1097 refuses by its mode.
 	dispatchers: (block) => dispatchersBlockVersion(block),

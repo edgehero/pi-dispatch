@@ -592,6 +592,24 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: a resident's messages and item reads, declared and stored, not yet delivered (#1266, #1263)
+
+A resident's entry may say who may message it (`messages`: a person, and the residents it names, each pair named by
+both entries) and that its worker may read an item's text for it (`forgeRead`) ([its messages](residents.md#its-messages)).
+This release loads both fields and adds the store the messages will go through, but delivers nothing yet: a worker of
+this release refuses to start such a resident, as `messages-not-built` or `forge-read-not-built`. **Release the worker
+and the console together.** The job image and the receiver have no change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Triggers file | Version 18: a resident entry with `messages` or `forgeRead`, even written `false`. A worker or a receiver of an earlier release holds every job of such a file (`newer_release_hold`) and keeps its last good copy, and a console of an earlier release refuses to write it, so upgrade every worker and receiver, then the console, before you add either field. A file without them keeps its version. |
+| Valkey keys | New families, which nothing in this release writes yet: `resident:msg:*` (each message, 35 days from its last write), `resident:msgs:*` (each resident's thread of its newest 200, its counter, and the hourly counts), `resident:outbox:*` (7 days) and `resident:reads:*` (2 hours) ([backup](backup.md#what-the-valkey-volume-holds)). Nothing to move. |
+| Resident folders | Under `PI_RESIDENTS_DIR/<name>/`, the messages' counter `messages.seq` and the folders `inbox/messages` and `inbox/items`, which nothing makes yet ([backup](backup.md)). |
+| Resident audit file | New events `message-sent`, `message-replied`, `message-delivered`, `message-refused`, `item-read` and `item-read-refused`, and the fields `peer`, `message`, `digest` and `item`, never a text. Nothing writes them yet; a reader of an earlier release drops such a row, as it drops any it does not know. |
+| Resident words | Two new refusals, `messages-not-built` and `forge-read-not-built`. A console or CLI of an earlier release shows the reason without its sentence. |
+| Console | The fleet chat may not propose either field on a resident, at any spelling, as it may not propose an exchange; a person's own form and a delete's Undo carry them. |
+| Job data, run records | Nothing changes, and no version moves. |
+
 ### Unreleased: a central list may keep its items from its projects' jobs and residents (#1346)
 
 A list's declaration may say that its projects' jobs and residents may not move or pin its items

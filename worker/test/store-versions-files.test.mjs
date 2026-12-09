@@ -192,12 +192,15 @@ const triggersPathWith = (doc) => {
 };
 
 test("triggers: the shipped tables hold the rule, against the run keys and blocks the loader reads", () => {
-	assert.equal(TRIGGERS_FILE_VERSION, 17, "a cron run on a repository (issue #834) and a model role listing candidates (issue #1193) at 17; a resident entry with console (issue #1191) at 16; a resident entry listing more than four models (issue #1163) at 15; the residents block (issue #1136) at 14; a fresh-mode question trigger (issue #917) at 13; a random pool's weights, and a declared key on an answer rule or the zeroTouch block, at 12");
+	assert.equal(TRIGGERS_FILE_VERSION, 18, "a resident entry with messages or forgeRead (issues #1266, #1263) at 18; a cron run on a repository (issue #834) and a model role listing candidates (issue #1193) at 17; a resident entry with console (issue #1191) at 16; a resident entry listing more than four models (issue #1163) at 15; the residents block (issue #1136) at 14; a fresh-mode question trigger (issue #917) at 13; a random pool's weights, and a declared key on an answer rule or the zeroTouch block, at 12");
 	// Issue #1136: the first block row, and the only one: a file holding the block, even an empty one, needs 14. Issue
 	// #1163: its value rule, more than four models in an entry, needs 15.
 	assert.deepEqual({ ...TRIGGERS_BLOCK_VERSIONS }, { residents: 14 });
-	// Issue #1191: and an entry with console, the fleet chat, needs 16, the newest of the block's values.
-	const residentsPool = Math.max(TRIGGERS_BLOCK_VALUE_VERSIONS.residents({ triage: { models: ["a/1", "a/2", "a/3", "a/4", "a/5"] } }), TRIGGERS_BLOCK_VALUE_VERSIONS.residents({ chat: { console: true } }));
+	// Issue #1191: and an entry with console, the fleet chat, needs 16; issue #1193 an entry with starter 17; issues #1266
+	// and #1263 an entry with messages or forgeRead 18, the newest of the block's values and of the file's.
+	const residentsPool = Math.max(TRIGGERS_BLOCK_VALUE_VERSIONS.residents({ triage: { models: ["a/1", "a/2", "a/3", "a/4", "a/5"] } }), TRIGGERS_BLOCK_VALUE_VERSIONS.residents({ chat: { console: true } }), TRIGGERS_BLOCK_VALUE_VERSIONS.residents({ desk: { starter: "dev-team" } }), TRIGGERS_BLOCK_VALUE_VERSIONS.residents({ triage: { messages: { people: true } } }));
+	assert.equal(residentsPool, 18);
+	assert.equal(TRIGGERS_BLOCK_VALUE_VERSIONS.residents({ triage: { forgeRead: false } }), 18, "a loader of 17 refuses the key by name, whatever it holds");
 	// Every `run.<key>` any worker module reads: a lenient superset (comments add names), which is enough to refuse a
 	// table row naming a key nothing reads.
 	const runKeys = new Set();
@@ -212,7 +215,7 @@ test("triggers: the shipped tables hold the rule, against the run keys and block
 	const blocks = [...new Set([...bodyOf(src("triggers.mjs"), "parseTriggersDocument").matchAll(/\bparsed\??\.(\w+)/g)].map((m) => m[1]))].filter((key) => key !== "version");
 	assert.ok(blocks.includes("secretBundles") && blocks.includes("triggers") && blocks.includes("residents"), blocks.join(","));
 	const weightedPool = TRIGGER_RUN_VALUE_VERSIONS.modelSelection({ strategy: "random", candidates: ["openai/a", "openai/b"], weights: { "openai/a": 3 } });
-	// Issue #1193: a model role listing candidates needs 17, the newest of all.
+	// Issue #1193: a model role listing candidates needs 17.
 	const candidateRoles = TRIGGERS_BLOCK_VALUE_VERSIONS.modelRoles({ default: { strong: { candidates: ["anthropic/claude-sonnet-4-5", "openai/gpt-5.1"] }, cheap: "openai/gpt-5-mini" } });
 	assert.equal(candidateRoles, 17);
 	// Issue #789: a workflow dispatcher needs 17 too.
@@ -240,7 +243,6 @@ test("triggers: the shipped tables hold the rule, against the run keys and block
 	assert.equal(TRIGGERS_BLOCK_VALUE_VERSIONS.secretBundles({ lab: { files: ["DEVICE_KEY"] } }), 8);
 	assert.equal(TRIGGERS_BLOCK_VALUE_VERSIONS.secretBundles({ lab: { profile: "lab" } }), 1);
 	// Issue #1163: a fifth model in a resident entry, and four or fewer, which keep the block row's 14.
-	assert.equal(residentsPool, 16);
 	assert.equal(TRIGGERS_BLOCK_VALUE_VERSIONS.residents({ triage: { models: ["a/1", "a/2", "a/3", "a/4", "a/5"] } }), 15);
 	assert.equal(TRIGGERS_BLOCK_VALUE_VERSIONS.residents({ triage: { models: ["a/1", "a/2", "a/3", "a/4"] } }), 1);
 	assert.equal(TRIGGERS_BLOCK_VALUE_VERSIONS.residents({}), 1);

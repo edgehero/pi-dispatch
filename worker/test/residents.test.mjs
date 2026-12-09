@@ -16,6 +16,7 @@ import {
 	residentPaths,
 	residentStartRefusal,
 	RESIDENT_GRANT_ENTRIES_MAX,
+	RESIDENT_MESSAGES_PEERS_MAX,
 	residentsBlockVersion,
 	validateResidents,
 } from "../src/residents.mjs";
@@ -53,7 +54,7 @@ test("a minimal entry normalizes with its defaults, frozen, on no side, and its 
 });
 
 test("the block is stamped 14: a file holding it, even empty, needs version 14, and a file without it keeps its version (#1136)", () => {
-	assert.equal(TRIGGERS_FILE_VERSION, 17, "issue #834: a cron run on a repository, and issue #1193: a model role listing candidates, need 17; issue #1191: an entry with console needs 16; issue #1163: an entry listing more than four models needs 15");
+	assert.equal(TRIGGERS_FILE_VERSION, 18, "issue #1266 and #1263: an entry with messages or forgeRead needs 18; issue #834: a cron run on a repository, and issue #1193: a model role listing candidates, need 17; issue #1191: an entry with console needs 16; issue #1163: an entry listing more than four models needs 15");
 	assert.equal(triggersFileVersionFor({ triggers: [], residents: {} }), 14);
 	assert.equal(triggersFileVersionFor({ triggers: [] }), 1, "no existing file moves");
 	assert.deepEqual(parseTriggersDocument(doc({}), "/t.json").residents, {});
@@ -421,7 +422,7 @@ test("residentFolderRefusal: a folder or exchange directory that is, contains or
 
 test("residentPaths and residentDirectories: the host layout from an admitted name only, and every directory a job may not use (#1136)", () => {
 	const paths = residentPaths("/var/tmp/pi-dispatch-501/residents", "triage");
-	assert.deepEqual({ ...paths }, { dir: "/var/tmp/pi-dispatch-501/residents/triage", heartbeat: "/var/tmp/pi-dispatch-501/residents/triage/heartbeat", beat: "/var/tmp/pi-dispatch-501/residents/triage/heartbeat/beat", feed: "/var/tmp/pi-dispatch-501/residents/triage/feed", credentials: "/var/tmp/pi-dispatch-501/residents/triage/credentials", secretFiles: "/var/tmp/pi-dispatch-501/residents/triage/secret-files", pages: "/var/tmp/pi-dispatch-501/residents/triage/pages", inbox: "/var/tmp/pi-dispatch-501/residents/triage/inbox", inboxSeq: "/var/tmp/pi-dispatch-501/residents/triage/inbox.seq" });
+	assert.deepEqual({ ...paths }, { dir: "/var/tmp/pi-dispatch-501/residents/triage", heartbeat: "/var/tmp/pi-dispatch-501/residents/triage/heartbeat", beat: "/var/tmp/pi-dispatch-501/residents/triage/heartbeat/beat", feed: "/var/tmp/pi-dispatch-501/residents/triage/feed", credentials: "/var/tmp/pi-dispatch-501/residents/triage/credentials", secretFiles: "/var/tmp/pi-dispatch-501/residents/triage/secret-files", pages: "/var/tmp/pi-dispatch-501/residents/triage/pages", inbox: "/var/tmp/pi-dispatch-501/residents/triage/inbox", inboxSeq: "/var/tmp/pi-dispatch-501/residents/triage/inbox.seq", messages: "/var/tmp/pi-dispatch-501/residents/triage/inbox/messages", items: "/var/tmp/pi-dispatch-501/residents/triage/inbox/items", messagesSeq: "/var/tmp/pi-dispatch-501/residents/triage/messages.seq" });
 	for (const name of ["../x", "pi-x", "", null]) assert.throws(() => residentPaths("/r", name), /not a resident name/, String(name));
 	assert.throws(() => residentPaths("", "triage"), /residentsDir is required/);
 	const residents = block({
@@ -486,4 +487,101 @@ test("starter makes the entry a starter's desk: only with a /desk command and mo
 	assert.deepEqual(residentStartRefusal(e, { ...facts, starterDesk: (name) => name !== "dev-team" }), { reason: "starter-missing", field: "starter" });
 	assert.equal(residentStartRefusal(e, { ...facts, starterDesk: (name) => name === "dev-team" }), null);
 	assert.ok(RESIDENT_REFUSAL_REASONS.includes("starter-missing"));
+});
+
+// Issues #1266 and #1263: who may message a resident, and an item's text its worker reads for it. Both load now and are
+// refused at each start until their worker carries them.
+const pair = (aOver = {}, bOver = {}) => ({
+	triage: base({ pages: {}, messages: { to: ["labeler"] }, ...aOver }),
+	labeler: base({ folder: "/srv/labeler", worker: "mini3", pages: {}, messages: { from: ["triage"] }, ...bOver }),
+});
+
+test("messages: strict keys, at least one of people, to and from, each list 1 to 8 distinct other residents, kept only where it grants something (#1266)", () => {
+	assert.deepEqual(one({ pages: {}, messages: { people: true } }).messages, { people: true });
+	assert.ok(Object.isFrozen(one({ pages: {}, messages: { people: true } }).messages));
+	assert.equal(Object.hasOwn(one({ pages: {} }), "messages"), false, "absent, so an entry without it keeps its digest");
+	// people: false says what absent says: dropped from the entry, and with nothing else the whole field goes.
+	assert.equal(Object.hasOwn(one({ pages: {}, messages: { people: false } }), "messages"), false);
+	assert.equal(residentEntryDigest(one({ pages: {}, messages: { people: false } })), residentEntryDigest(one({ pages: {} })), "people: false restarts nobody");
+	assert.notEqual(residentEntryDigest(one({ pages: {}, messages: { people: true } })), residentEntryDigest(one({ pages: {} })), "switching it on restarts the resident from the new entry");
+	const both = block(pair({ messages: { people: false, to: ["labeler"] } }));
+	assert.deepEqual(both.triage.messages, { to: ["labeler"] }, "people: false is dropped beside a list too");
+	assert.equal(residentEntryDigest(both.triage), residentEntryDigest(block(pair()).triage));
+	for (const [messages, pattern] of [
+		[true, /messages must be \{ people\?, to\?, from\? \}/],
+		[[], /messages must be/],
+		[{}, /messages names nothing; leave it out for none/],
+		[{ peopel: true }, /messages\.peopel is not a field \(messages holds people, to and from\)/],
+		[{ people: "yes" }, /messages\.people must be true or false/],
+		[{ to: [] }, /messages\.to must be a non-empty array of resident names/],
+		[{ to: "labeler" }, /messages\.to must be a non-empty array/],
+		[{ from: ["Labeler"] }, /messages\.from\[0\] must name another resident of this block/],
+		[{ to: ["triage"] }, /messages\.to\[0\] names this resident itself/],
+		[{ to: ["a1", "a1"] }, /messages\.to\[1\] repeats an earlier entry/],
+		[{ to: Array.from({ length: RESIDENT_MESSAGES_PEERS_MAX + 1 }, (_, i) => `peer${i}`) }, /messages\.to names 9, more than 8/],
+	]) refusesOne({ pages: {}, messages }, pattern);
+	assert.equal(RESIDENT_MESSAGES_PEERS_MAX, 8);
+});
+
+test("messages needs pages, and the fleet chat takes none; a file holding it needs 18, even written false (#1266)", () => {
+	refusesOne({ messages: { people: true } }, /messages needs pages: a message reaches a resident as a file under its \/inbox/);
+	const chat = base({ command: "/fleet-chat", models: ["anthropic/claude-sonnet-5-5"], secrets: { ANTHROPIC_API_KEY: "op://vault/anthropic" }, dayHoldUsd: "3", console: true });
+	refuses({ chat: { ...chat, messages: { people: true } } }, /console cannot be combined with messages/);
+	assert.equal(residentsBlockVersion({ triage: base({ pages: {}, messages: { people: true } }) }), 18);
+	assert.equal(residentsBlockVersion({ triage: base({ pages: {}, messages: { people: false } }) }), 18, "a loader of 17 refuses the key by name, whatever it holds");
+	assert.equal(triggersFileVersionFor({ triggers: [], residents: pair() }), 18);
+	assert.equal(TRIGGERS_FILE_VERSION, 18);
+	assert.throws(() => parseTriggersDocument(doc(pair(), 17), "/t.json"), /top-level "residents" holds a value that needs triggers file version 18, and the file declares 17/);
+	assert.deepEqual(parseTriggersDocument(doc(pair(), 18), "/t.json").residents.labeler.messages, { from: ["triage"] });
+	// What a loader of issue #1193 meets: a file stamped 18 is newer, so it waits for an upgrade instead of refusing it.
+	assert.throws(() => parseTriggersDocument(doc(pair(), 18), "/t.json", { supported: 17 }), (error) => error.newer === true);
+});
+
+test("a message pair is declared by both entries: B in A's to exactly when A in B's from, over the whole block, the one-sided pair named (#1266)", () => {
+	const ok = block(pair());
+	assert.deepEqual([ok.triage.messages, ok.labeler.messages], [{ to: ["labeler"] }, { from: ["triage"] }]);
+	assert.notEqual(ok.triage.worker, ok.labeler.worker, "the partner may run on another worker: messages go through Valkey");
+	// One-sided, from either end: A's to without B's from, and B's from without A's to.
+	refuses(pair({}, { messages: { people: true } }), /resident "triage": messages\.to names "labeler", whose messages\.from does not name "triage": a message pair is declared by both entries, "triage" to "labeler"/);
+	refuses(pair({ messages: { people: true } }), /resident "labeler": messages\.from names "triage", whose messages\.to does not name "labeler": a message pair is declared by both entries, "triage" to "labeler"/);
+	refuses(pair({}, { messages: undefined }), /messages\.to names "labeler", whose messages\.from does not name "triage"/, "a partner with no messages at all");
+	refuses(pair({}, { messages: { to: ["triage"] } }), /messages\.to names "labeler", whose messages\.from does not name "triage"/, "the partner names the other direction only");
+	refuses({ triage: base({ pages: {}, messages: { to: ["ghost"] } }) }, /messages\.to names "ghost", which no entry of the block is/);
+	// Both directions, each declared by both.
+	const twoWay = block(pair({ messages: { to: ["labeler"], from: ["labeler"] } }, { messages: { to: ["triage"], from: ["triage"] } }));
+	assert.deepEqual(twoWay.labeler.messages, { to: ["triage"], from: ["triage"] });
+});
+
+test("forgeRead: true or left out, kept only as true; it needs pages and reads.repos, and a writer or the fleet chat takes none; the file needs 18 (#1263)", () => {
+	const reads = { repos: ["github:acme/app"] };
+	assert.equal(one({ pages: {}, reads, forgeRead: true }).forgeRead, true);
+	assert.equal(Object.hasOwn(one({ pages: {}, reads }), "forgeRead"), false);
+	assert.equal(Object.hasOwn(one({ pages: {}, reads, forgeRead: false }), "forgeRead"), false);
+	assert.equal(residentEntryDigest(one({ pages: {}, reads, forgeRead: false })), residentEntryDigest(one({ pages: {}, reads })), "false restarts nobody");
+	for (const forgeRead of ["true", 1, null, {}]) refusesOne({ pages: {}, reads, forgeRead }, /forgeRead must be true, or left out/);
+	refusesOne({ reads, forgeRead: true }, /forgeRead needs pages/);
+	refusesOne({ pages: {}, forgeRead: true }, /forgeRead reads items of the repositories reads\.repos names, and this entry names none/);
+	refusesOne({ pages: {}, reads: { triggers: ["nightly"] }, forgeRead: true }, /reads\.repos names, and this entry names none/);
+	refusesOne({ pages: {}, reads, forgeRead: true, forge: { profile: "app", host: "github.com" } }, /forge cannot be combined with forgeRead: a writer reads its forge with its own token/);
+	const chat = base({ command: "/fleet-chat", models: ["anthropic/claude-sonnet-5-5"], secrets: { ANTHROPIC_API_KEY: "op://vault/anthropic" }, dayHoldUsd: "3", console: true, reads, forgeRead: true });
+	refuses({ chat }, /console cannot be combined with forgeRead/);
+	// A model side may read: a desk asks its worker for an item's text.
+	assert.equal(one({ pages: {}, reads, forgeRead: true, models: ["anthropic/claude-haiku-5-5"], dayHoldUsd: "1" }).forgeRead, true);
+	assert.equal(residentsBlockVersion({ triage: base({ pages: {}, reads, forgeRead: true }) }), 18);
+	assert.equal(residentsBlockVersion({ triage: base({ forgeRead: false }) }), 18);
+	assert.throws(() => parseTriggersDocument(doc({ triage: base({ pages: {}, reads, forgeRead: true }) }, 17), "/t.json"), /needs triggers file version 18, and the file declares 17/);
+});
+
+test("residentStartRefusal: an entry with messages or forgeRead is refused messages-not-built or forge-read-not-built until its worker carries them (#1266, #1263)", () => {
+	const facts = { credentialsBuilt: true, modelSideBuilt: true, allowlist: [".github.com"], providerHosts: [], privateEndpoints: [], dayCapMicros: 10_000_000, maxMemMiB: 4096, maxCpuCenti: 200, projects: [] };
+	const messaged = block(pair()).triage;
+	const reader = one({ pages: {}, reads: { repos: ["github:acme/app"] }, forgeRead: true });
+	assert.deepEqual(residentStartRefusal(messaged, facts), { reason: "messages-not-built", field: "messages" });
+	assert.deepEqual(residentStartRefusal(one({ pages: {}, messages: { people: true } }), facts), { reason: "messages-not-built", field: "messages" });
+	assert.deepEqual(residentStartRefusal(reader, facts), { reason: "forge-read-not-built", field: "forgeRead" });
+	assert.equal(residentStartRefusal(one({ pages: {}, messages: { people: false } }), facts), null, "people: false grants nothing, so nothing waits to be built");
+	assert.equal(residentStartRefusal(messaged, { ...facts, messagesBuilt: true }), null);
+	assert.equal(residentStartRefusal(reader, { ...facts, forgeReadBuilt: true }), null);
+	assert.deepEqual(residentStartRefusal(block(pair({ reads: { repos: ["github:acme/app"] }, forgeRead: true })).triage, { ...facts, messagesBuilt: true }), { reason: "forge-read-not-built", field: "forgeRead" }, "each is lifted on its own");
+	for (const reason of ["messages-not-built", "forge-read-not-built"]) assert.ok(RESIDENT_REFUSAL_REASONS.includes(reason), reason);
 });

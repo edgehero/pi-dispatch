@@ -200,3 +200,42 @@ test("the console's read of one resident's audit rows: newest first across this 
 	assert.equal(typeof refused.unreadable, "string");
 	assert.throws(() => readResidentAuditRows(logs, "pi-x", { now: () => dec }), /not a resident name/);
 });
+
+test("issue #1266: a message's and an item read's rows, with peer, message, digest and item and never a text, read back; an unknown field still drops a row", () => {
+	const logs = tempDir("resident-audit-messages-");
+	const at = Date.parse("2026-12-09T10:00:00.000Z");
+	const audit = makeResidentAudit({ logsDir: logs, host: "mini2", now: () => at });
+	const id = "0123456789abcdef0123456789abcdef";
+	const digest = "a".repeat(64);
+	const rows = [
+		{ event: "message-sent", name: "triage", by: "mini2", kind: "resident", peer: "labeler", message: id, digest },
+		{ event: "message-replied", name: "triage", by: "mini2", kind: "person", peer: "ops.rob", message: id, digest },
+		{ event: "message-delivered", name: "triage", by: "mini2", kind: "person", peer: "ops.rob", message: id, digest, segment: 3 },
+		{ event: "message-refused", name: "triage", by: "mini2", kind: "resident", peer: "labeler", message: id, digest, reason: "not-declared" },
+		{ event: "item-read", name: "triage", by: "mini2", item: "github:acme/app#140" },
+		{ event: "item-read-refused", name: "triage", by: "mini2", item: "gitlab:acme/group/app!12", reason: "not-read" },
+	];
+	for (const row of rows) assert.deepEqual(audit.append(row), { at: new Date(at).toISOString(), host: "mini2", ...row });
+	for (const event of ["message-sent", "message-replied", "message-delivered", "message-refused", "item-read", "item-read-refused"]) assert.ok(RESIDENT_AUDIT_EVENTS.includes(event), event);
+	// Written in the one order, `by` to `generation` as before, then peer, message, digest and item.
+	const lines = fs.readFileSync(join(residentAuditDir(logs), "2026-12.jsonl"), "utf8").trim().split("\n");
+	assert.equal(lines[2], `{"at":"2026-12-09T10:00:00.000Z","host":"mini2","event":"message-delivered","name":"triage","by":"mini2","kind":"person","segment":3,"peer":"ops.rob","message":"${id}","digest":"${digest}"}`);
+	const read = readResidentAuditRows(logs, "triage", { now: () => at });
+	assert.deepEqual(read.rows, rows.map((row) => ({ at: new Date(at).toISOString(), host: "mini2", ...row })).reverse(), "every new row reads back, newest first");
+	// Each new field is held to its rule by the writer, which never writes a text.
+	for (const [row, why] of [
+		[{ event: "message-sent", name: "triage", text: "hello" }, /holds no text/],
+		[{ event: "message-sent", name: "triage", peer: "Ops Rob" }, /peer must be/],
+		[{ event: "message-sent", name: "triage", message: "x".repeat(32) }, /message must be a message id/],
+		[{ event: "message-sent", name: "triage", digest: "abc" }, /digest must be a sha256/],
+		[{ event: "item-read", name: "triage", item: "github:acme/app" }, /item must be an item's reference/],
+		[{ event: "item-read", name: "triage", item: "https://github.com/acme/app/issues/1" }, /item must be/],
+	]) assert.throws(() => audit.append(row), why, JSON.stringify(row));
+	// The reader holds a line to the same rules: a field the writer never writes, or a new field outside its rule, drops it.
+	const file = join(residentAuditDir(logs), "2026-12.jsonl");
+	const stamp = new Date(at + 1000).toISOString();
+	fs.appendFileSync(file, `${JSON.stringify({ at: stamp, host: "mini2", event: "message-sent", name: "triage", peer: "labeler", text: "hello" })}\n`);
+	fs.appendFileSync(file, `${JSON.stringify({ at: stamp, host: "mini2", event: "message-sent", name: "triage", digest: "not a digest" })}\n`);
+	fs.appendFileSync(file, `${JSON.stringify({ at: stamp, host: "mini2", event: "item-read", name: "triage", item: "github:acme/app#0" })}\n`);
+	assert.equal(readResidentAuditRows(logs, "triage", { now: () => at }).rows.length, rows.length, "none of the three reads back");
+});

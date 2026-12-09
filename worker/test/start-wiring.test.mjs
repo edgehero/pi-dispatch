@@ -8571,6 +8571,10 @@ test("issue #1136: the resident supervisor is built from the worker's own trigge
 	assert.deepEqual(await args.preStart(withModels), null);
 	assert.deepEqual(await args.preStart({ ...withModels, models: ["radius/pi-decision"] }), { reason: "model-unknown", field: "models" });
 	assert.deepEqual(await args.preStart({ ...args.entries().triage, forge: { profile: "app", host: "github.com" }, side: "writer" }), null, "credentials-not-built is lifted for the writer side");
+	// Issues #1266 and #1263: neither messages nor an item read is carried by this worker yet, so an entry naming either is
+	// refused at its start, loudly, never started with a channel nobody delivers.
+	assert.deepEqual(await args.preStart({ ...args.entries().triage, pages: { maxFiles: null, maxFileMb: null }, messages: { people: true } }), { reason: "messages-not-built", field: "messages" });
+	assert.deepEqual(await args.preStart({ ...args.entries().triage, pages: { maxFiles: null, maxFileMb: null }, forgeRead: true }), { reason: "forge-read-not-built", field: "forgeRead" });
 	assert.equal(typeof args.spend?.open, "function", "the segments are wired");
 	assert.equal(typeof args.models?.prepare, "function", "and the model seam");
 	for (const method of ["prepare", "arm", "withdraw", "remove"]) assert.equal(typeof args.credentials?.[method], "function", `and the writer's credentials seam: ${method}`);
