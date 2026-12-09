@@ -196,6 +196,22 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
 
 ## REQ-UPSTREAM-CONTRACT-TESTS
 
+- **When the long checks run (2026-12-09, the owner's decision, to stop spending runners on every pull request)**:
+  the long jobs (`pinned assumptions still hold (offline, no API key)`, `the job image holds its contract`, `the
+  rootless podman venue holds its declarations` and the advisory `the openshell venue holds its declarations`) run on a
+  pull request that moves the root or a published workspace's version (a release), on the pi bump's pull request and
+  any that moves a pi pin, on one that changes anything under `.github/`, on the weekly schedule and on a manual run.
+  On every other pull request they report skipped, which counts as passed, and a merge to main runs none of them:
+  what they would have found is found, and fixed, on the release pull request. `.github/scripts/long-checks.mjs`
+  decides, from the pull request's own change, in a `scope` job each long job needs; a long job is skipped only on
+  that job's explicit `false`, so a scope job that fails or cannot read the change runs them. Every required context
+  still reports on every pull request (no path filter). Nothing unchecked publishes: `release.yml` installs and runs
+  the whole suite whenever a package is to be published or released (and skips both when none is), and the two
+  images build only for a release, `latest` moving only together with the version tag.
+  - **Acceptance**: an ordinary pull request reports every required context with the long jobs skipped; a pull request
+    that moves a version, the pi bump, a pi pin or a file under `.github/` runs them; a scope job that fails runs them;
+    a merge to main runs no long job and builds no image.
+
 - **Gateway conformance (#754)**: the existing required image and rootless Podman jobs also run the separate
   sandbox gateway's real-browser/live-runtime harness, using an isolated live control store and Chrome installed
   only after exact-pin validation and archive verification. Rootless execution uses the worker account's own
@@ -12395,5 +12411,6 @@ since every value in it is the console's and the person's.
 | 2026-12-08 (#1298, every row explains its wait) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED** (a3) In line: each row's top reasons and its link to its Waitlists group, and the longest wait named; (a6) Waitlists: what holds each job and what a person can do, the run link, group ids, and the rest linked to Fleet. |
 | 2026-12-08 (#1298, #1297, what waits and who must act) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED** (a1) the waiting jobs are a Needs you read and All clear says what still waits; (a2) the waits only a person can clear are to fix. **`REQ-FLEET-CHAT` AMENDED**: `dispatch_waiting`, `STATUS_COUNT_WORDS`, and the instruction never to infer a reason from counts. |
 | 2026-12-09 (#1340, what #1298 said wrong) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, (a1): the subscriptions' state read in part holds a waiting job's connection only where its owner's row is there, and a wait that names no connection does not count; **CORRECTED**, (a2): a used-up subscription is a person's to clear once it has been used up, with no reset and no trial, for the retest's six hours, counted from the status's `exhaustedSince` or a trial claimed since, whichever is later, never from a job's age, and over a worker that publishes none it is not counted; In line and Needs you say "used up six hours or more", true where no automatic retest applies too. **`REQ-FLEET-CHAT` UNCHANGED, checked**: `dispatch_waiting` gains the longest wait and each job's queued instant, which the requirement's "the page's numbers" already asks for. **Code evidence**: admin/src/console/wait-words.mjs -> waitNeedsPerson; admin/src/console/panels/overview.mjs -> subscriptionsReadFor; admin/src/tool-reads.mjs -> waitingForAgent. |
+| 2026-12-09 (long checks only on a release) | **`REQ-UPSTREAM-CONTRACT-TESTS` AMENDED** (the owner's decision, to stop spending runners on every pull request): a new bullet says when the long checks run (a release, the pi bump or a moved pi pin, a change under `.github/`, the weekly schedule, a manual run), that every other pull request reports them skipped and a merge to main runs none, and that `release.yml` tests only what it publishes and the images build only for a release. The image clause's statement (no image publishes on a failed assertion) is UNCHANGED, checked: the images now publish only from a release, whose pull request ran the image contract. |
 | 2026-12-07 (#1254, what waits for a person and what was done) | **`REQ-ROADMAPS` AMENDED**: its status and a new acceptance: a resident's open question that names an item parks it for an operator; the flow's update may say what an item waits for (`waitsFor`), an earlier worker refusing it whole; what waits is drawn parked from the day it began, taking no Now slot, and what is after it says so; the Timeline's Done (14 days) group and the lanes' Done, bounded at 50, a not-planned close told apart. The owner's question of 7 Dec. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (a resident's item, a wait's label and its why stay an operator's; what was done is references, closed words and times), `REQ-RESIDENT-SERVICES` (a question's words and its answering are as they were). |
 | 2026-12-08 (#1254, done reads to the window's edge) | **`REQ-ROADMAPS` AMENDED**: the acceptance's closed items come from bounded pages of each forge list, a list in the order of last change read until it leaves the window (at most three pages) and Azure's pull requests asked for the window, so a pull request merged this week is never lost behind an old one changed today. **UNCHANGED, checked**: the rest of the acceptance. |

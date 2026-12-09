@@ -38,9 +38,10 @@ single re-declared `dev.pi-dispatch.forges` with `azure` appended (see
 
 **Pin the base if you would rather not track `latest`.** Every published build carries the git `sha` as a
 tag, and a release build also carries the **product version** (`ghcr.io/edgehero/pi-job:0.8.0`). Neither
-ever moves, while `latest` follows `main`: the version tag is published only by the push that bumps the
-version (or a manual run that asks for it) and only while that tag is not on the registry yet, so an
-unreleased merge moves `latest` and never a released version. The receiver image is tagged the same way. A
+ever moves. `latest` is the newest release: since 5.6.1 an image is built only by the push that bumps the
+version (or a manual run), and `latest` moves only together with that version tag, which is published only
+while it is not on the registry yet. An unreleased merge publishes nothing, so `latest` never carries code
+no release has checked. The receiver image is tagged the same way. A
 pinned base is the honest choice for a derived image whose layer assumes something about the base; the cost
 is that a pin does not pick up a security rebuild, so bump it deliberately.
 

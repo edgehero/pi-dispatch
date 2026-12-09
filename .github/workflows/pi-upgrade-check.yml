@@ -21,7 +21,8 @@ on:
   # workflow for ("two check runs then share one context name -- a green stand-in that can mask a red real
   # run"), reached through a different door. A PR branch now gets one run, from `pull_request`; main gets
   # one, from here. The cost is that pushing a branch with no PR open runs nothing, which is the intended
-  # trade: checks report when there is something for them to gate.
+  # trade: checks report when there is something for them to gate. A merge's run skips the two long jobs (the
+  # scope job below): they run on the release pull request, which gates what is published.
   push:
     branches: [main]
     paths:
@@ -71,6 +72,11 @@ on:
   # paths-ignore runs whenever ANY changed file falls outside its list, and two check runs then share one
   # context name -- a green stand-in that can mask a red real run. The whole suite is ~90s; buying that
   # back is not worth a mechanism that can hide a failure.
+  #
+  # Every pull request still REPORTS every required context, but the two long jobs (contract-tests and image) run
+  # only on a release, the pi bump and a change to CI: on any other pull request their `if:` skips them, and a
+  # skipped job reports as passed. The scope job below decides, from the pull request's own change, never a path
+  # filter here.
   pull_request:
   schedule:
     # Weekly: pi ships breaking changes between minors and its HEAD moved within 24h of this
@@ -97,6 +103,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Whether this run needs the two LONG jobs below, contract-tests and image (about ninety runner minutes together):
+  # a release, the pi bump, a change to CI, the weekly schedule and a manual run do; every other pull request and every
+  # merge to main does not (the owner's decision of 2026-12-09, to stop spending runners on every pull request).
+  # .github/scripts/long-checks.mjs decides and writes why into the run's summary. Both long jobs are REQUIRED and a
+  # required job skipped by its `if:` reports as passed, so they skip ONLY on this job's explicit "false": a failed run
+  # of this job, or an answer it could not give, runs them.
+  scope:
+    name: which long checks this run needs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      long: ${{ steps.scope.outputs.long }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.19"
+      - name: Decide
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node .github/scripts/long-checks.mjs
+
   version-pin:
     name: pins are exact (CONST-PI-VERSION-PINNED)
     runs-on: ubuntu-latest
@@ -359,6 +388,9 @@ jobs:
 
   contract-tests:
     name: pinned assumptions still hold (offline, no API key)
+    # LONG: runs only when the scope job above says so; skipped, this required check reports as passed.
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.long != 'false' }}
     runs-on: ubuntu-latest
     # Issue #657: a hung test once held this job for five hours, Actions' own cap being six. Main's 2026-10-30
     # run took 42 minutes before #771's additional browser coverage. In #908 every check passed, but the
@@ -630,6 +662,9 @@ jobs:
 
   image:
     name: the job image holds its contract
+    # LONG: runs only when the scope job above says so; skipped, this required check reports as passed.
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.long != 'false' }}
     runs-on: ubuntu-latest
     # The image build, its smokes and the conformance checklist took about 14 minutes on main; the suite's run 399
     # days ahead (moved here from the contract job, issue #1193) adds about 13. Forty-five minutes bounds a hang
@@ -954,7 +989,8 @@ jobs:
       #
       # A STEP IN A REQUIRED JOB, SO IT DECIDES FOR ITSELF WHETHER TO RUN. The job must always report, so it cannot be
       # path-filtered; the smoke depends on a real provider, so a pull request that cannot move its result does not pay
-      # for it. It runs on a push to main, the schedule and a manual run, on the pi bump's own branch, and on a pull
+      # for it. When this job runs at all (the scope job decides, and a merge to main skips it), the smoke runs on the
+      # schedule and a manual run, on the pi bump's own branch, and on a pull
       # request that changes a pi pin site, the lockfile, image/, the smoke itself or this workflow, computed here against the base
       # (fake-key-smoke.mjs's smokeWanted). On pull_request the checkout is the merge commit, so a diff against the
       # base sha is exactly the pull request's change.

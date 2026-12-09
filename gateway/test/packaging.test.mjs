@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { longChecksWanted } from "../../.github/scripts/long-checks.mjs";
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -72,7 +73,10 @@ test("gateway release gating handles existing versions, a real registry 404, inf
 	const workflow = readFileSync(new URL("../../.github/workflows/release.yml", import.meta.url), "utf8");
 	assert.match(workflow, /release:\n(?:[^\n]*\n)*?    if: github\.ref == 'refs\/heads\/main'/);
 	assert.doesNotMatch(workflow, /pull_request(?:_target)?:/);
-	const group = workflow.split('      - name: "gateway: resolve version + decide publish/release"')[1]?.split('      - name: "gateway: publish to npm"')[0];
+	// The gate step alone, up to the blank line that ends it: since 2026-12-09 the four gates run first, together, before
+	// the install and the suite, so the gateway's publish no longer follows its gate.
+	const group = workflow.split('      - name: "gateway: resolve version + decide publish/release"')[1]?.split("\n\n")[0];
+	assert.ok(workflow.indexOf('      - name: "gateway: resolve version + decide publish/release"') < workflow.indexOf("      - name: Install\n"), "every gate runs before the install");
 	const code = group?.split("        run: |\n")[1]?.split("\n").map((line) => line.startsWith("          ") ? line.slice(10) : line).join("\n");
 	assert.ok(code);
 	const work = tempDir("gateway-release-"), bin = join(work, "bin"); mkdirSync(bin);
@@ -110,7 +114,9 @@ test("both required live-runtime lanes verify the pinned browser before extracti
 	for (const [file, title] of steps) {
 		const workflow = readFileSync(new URL(`../../.github/workflows/${file}`, import.meta.url), "utf8");
 		assert.match(workflow, /node \.github\/scripts\/sandbox-gateway-browser\.mjs --tls(?:\n|$)/, `${file}: the required browser run exercises genuine HTTPS`);
-		assert.ok(workflow.includes('      - ".github/scripts/sandbox-gateway-tls-fixture.mjs"'), `${file}: TLS fixture changes also trigger its main-push run`);
+		// A change to the TLS fixture runs this lane on its own pull request: it is under .github/, which long-checks.mjs
+		// counts as a change to CI (a merge to main no longer runs the long lanes, since 2026-12-09).
+		assert.equal(longChecksWanted({ event: "pull_request", headRef: "fix/x", changed: [".github/scripts/sandbox-gateway-tls-fixture.mjs"] }).run, true, `${file}: TLS fixture changes run the lane`);
 		const section = workflow.split(`      - name: "${title}"\n`)[1]?.split("\n      - ")[0];
 		const code = section?.split("        run: |\n")[1]?.split("\n").map((line) => line.startsWith("          ") ? line.slice(10) : line).join("\n");
 		assert.ok(code, file);

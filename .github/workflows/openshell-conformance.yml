@@ -13,19 +13,14 @@
 # gateway setup in CI is new, so a red run here is a finding to read, not a merge blocker. It is promoted to a required
 # check by a later issue once it has passed across a round, as the podman lane was (issue #432). The pull_request
 # trigger is unfiltered for the reason the required lanes' are, so the day it is required nothing has to change here.
+#
+# Since 2026-12-09 (the owner's decision, to stop spending runners on every pull request) this lane runs on a release
+# pull request, the pi bump, a pull request that changes CI, and by hand; on every other pull request it reports
+# skipped, and a merge to main runs nothing here (no push trigger). .github/scripts/long-checks.mjs decides.
 
 name: openshell conformance
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "worker/src/**"
-      - "image/**"
-      - ".github/openshell.json"
-      - ".github/scripts/openshell-conformance.mjs"
-      - ".github/scripts/openshell-bind-conformance.mjs"
-      - ".github/workflows/openshell-conformance.yml"
   pull_request:
   workflow_dispatch:
 
@@ -37,8 +32,31 @@ permissions:
   contents: read
 
 jobs:
+  # Whether this run needs the conformance job below: a release, the pi bump, a change to CI and a manual run do; every
+  # other pull request does not (the owner's decision of 2026-12-09). .github/scripts/long-checks.mjs decides, as in
+  # pi-upgrade-check.yml, and the conformance job skips ONLY on its explicit "false": a skipped job reports as passed.
+  scope:
+    name: which long checks this run needs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      long: ${{ steps.scope.outputs.long }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.19"
+      - name: Decide
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node .github/scripts/long-checks.mjs
+
   conformance:
     name: the openshell venue holds its declarations
+    # LONG: runs only when the scope job above says so; skipped, it reports as passed.
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.long != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:

@@ -17,28 +17,14 @@
 # trigger is UNFILTERED for pi-upgrade-check.yml's reason, and must stay so: a required check that never reports
 # blocks a merge forever.
 # Renaming the job below renames the required context, so a rename must be paired with a branch-protection update.
+#
+# Since 2026-12-09 (the owner's decision, to stop spending runners on every pull request) this lane runs on a release
+# pull request, the pi bump, a pull request that changes CI, and by hand; on every other pull request it reports
+# skipped, and a merge to main runs nothing here (no push trigger). .github/scripts/long-checks.mjs decides.
 
 name: podman conformance
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "worker/src/**"
-      - "gateway/**"
-      - "admin/**"
-      - "image/**"
-      - "deploy/egress-proxy.conf"
-      - "deploy/pi-dispatch-netns-keeper.container"
-      - "deploy/pi-dispatch-netns-keeper.network"
-      - ".github/scripts/podman-conformance.mjs"
-      - ".github/scripts/sandbox-gateway-browser.mjs"
-      - ".github/scripts/sandbox-gateway-tls-fixture.mjs"
-      - ".github/scripts/sandbox-gateway-runtime-smoke.mjs"
-      - ".github/scripts/console-width-check.mjs"
-      - ".github/chrome-for-testing.json"
-      - "launch/chrome-pipe.mjs"
-      - ".github/workflows/podman-conformance.yml"
   pull_request:
   workflow_dispatch:
 
@@ -50,8 +36,31 @@ permissions:
   contents: read
 
 jobs:
+  # Whether this run needs the conformance job below: a release, the pi bump, a change to CI and a manual run do; every
+  # other pull request does not (the owner's decision of 2026-12-09). .github/scripts/long-checks.mjs decides, as in
+  # pi-upgrade-check.yml, and the conformance job skips ONLY on its explicit "false": a skipped job reports as passed.
+  scope:
+    name: which long checks this run needs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      long: ${{ steps.scope.outputs.long }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.19"
+      - name: Decide
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node .github/scripts/long-checks.mjs
+
   conformance:
     name: the rootless podman venue holds its declarations
+    # LONG: runs only when the scope job above says so; skipped, it reports as passed.
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.long != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     services:
