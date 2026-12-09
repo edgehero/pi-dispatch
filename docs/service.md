@@ -83,6 +83,15 @@ From any terminal:
   does not see it. It is not the fleet's pause: while it waits, no host takes a job from the shared queue, and every other host's own queue
   keeps running ([several machines](multi-host.md)). If the wait times out or the restart fails, it names the queues it left paused, and says
   that `pi-dispatch resume` resumes every queue, one you paused before included.
+- **Restart from the console** (issue #1293): a host's page has Restart the worker ([host operations](console.md#host-operations)),
+  once its jobs finish (by a deadline you pick, 1 to 240 minutes) or now. Unlike `service restart --drain` it pauses nothing shared:
+  only this worker stops taking jobs, waits for its own, then exits with code 75, which every shipped unit restarts (systemd's
+  `Restart=on-failure`, launchd's `KeepAlive` with `SuccessfulExit` false, nssm's `AppExit Default Restart`; neither
+  `RestartPreventExitStatus=2` nor the wrappers' conversion of exit 2 touches it). The worker restarts itself only when a service
+  manager runs it: the units `pi-dispatch service install` writes set `PI_SERVICE_MANAGED=1` (systemd's `Environment=`, the
+  LaunchAgent's `EnvironmentVariables`, nssm's `AppEnvironmentExtra`), and a worker without it refuses, since nothing would start it
+  again. A worker installed by an earlier release has no such line: install the service again to have it (Set up's own start, stop
+  and restart keep working on the older unit meanwhile). Set it in the unit, never in `.env`.
 - `pi-dispatch cancel <jobId>` stops one job in any state. A queued or held job is removed. A running job is stopped on whichever host runs
   it, and its run record says `operator-cancel`. If no reachable worker owns the job (its host is down, or its worker is older than this
   command), the command says so and changes nothing. Like `pause`, it reads only `VALKEY_URL`, so a broken forge setting cannot stand
