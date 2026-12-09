@@ -1691,8 +1691,8 @@ no run is recorded and either no host is registered or no trigger exists. The di
 once jobs run. A temporary outage never turns an established deployment into a new one. When this console has host
 setup granted (`--host-setup`), the overview's checklist sends an operator to `/setup` for the steps it can do there
 (the worker service, egress and doctor, a provider key) when the step is about this console's own host, and keeps
-each command behind "In a terminal instead". The Fleet and host pages' Doctor cards add "Run doctor from Set up" for this console's own host;
-the command stays beside it, since the browser's doctor publishes the same checks without its container probes.
+each command behind "In a terminal instead". Every host's Doctor card on Fleet and on its own page has Run doctor, and
+so does each first-run step that names doctor (see [Host operations](#host-operations)).
 
 From an empty folder, one command does all of it (Mac and Linux):
 
@@ -1829,6 +1829,34 @@ viewer and host recovery. Revoke previews the exact created entry and refuses a 
 
 Without JavaScript the checklist, commands, details and recipe navigation remain readable. Mutations stay disabled
 with instructions to use the terminal; no GET request starts a process or changes a file.
+
+### Host operations
+
+A person can ask a host's own worker to do four things from the console, each a preview and a Confirm like any other
+change, each with its audit row:
+
+- **Run doctor**, on every host's Doctor card (Fleet and the host's page), on a refused run's "Why it was refused" and
+  on Set up. The worker runs the full doctor there, as its scheduled run does, stopped at 120 seconds; one at a time.
+  The page says the run was asked until its result is published.
+- **Restart the worker**, on the host's page (Host operations). Once its jobs finish, by a deadline of 1 to 240 minutes
+  (past it, the worker restarts anyway), or now, which interrupts what runs (a durable run recovers on its own). Only
+  that worker stops taking jobs: the shared queue is not paused, so other hosts go on. The preview names the jobs it
+  waits for or interrupts. The page says the restart was asked until the worker's start time changes.
+- **Restart the receiver**, beside Connections' "Live receivers do not serve ... yet", on each live receiver's host.
+- **Start the egress proxy**, on the host's page, and on a run refused because its host's proxy was stopped.
+
+The preview is what the host itself planned: it asks the host for a plan, and Confirm sends the plan's digest back,
+so a host that changed since the preview refuses and nothing is done. A restart cannot be taken back.
+
+When a host's worker runs older settings than its `.env` says, Fleet marks its row and its page names the keys, never
+their values ("Runs with older settings: PI_CONCURRENCY, PI_JOB_IMAGE"), with the restart right below.
+
+Which way a request goes is chosen by what the host can answer: its own worker's request queue when its registry row
+says it takes requests, this console's own host included; on this console's own host, when its worker is stopped or
+from before host requests and the console has host setup granted, the setup child does it; otherwise the page says the
+host's worker takes no requests (naming its version), and folds its command below. A viewer gets no button, and a
+read-only console says why and folds the command. A host opts out in its own `.env` (`PI_HOST_REQUESTS`, see
+[several machines](multi-host.md#host-requests)).
 
 ### Money and times
 

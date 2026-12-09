@@ -633,6 +633,25 @@ in one window, in [the order](upgrading.md#the-order) the upgrade guide gives.
 See also [`scoped-limits.md`](scoped-limits.md), [`wait-for.md`](wait-for.md) and
 [`secrets.md`](secrets.md), each of which has a per-host consequence noted in it.
 
+## Host requests
+
+Each worker takes requests from the console on a queue of its own, `pi-host-requests@<worker name>`: run doctor now,
+restart the worker (once its jobs finish, or now), restart the receiver, start the egress proxy
+([host operations](console.md#host-operations)). The console asks the host for a plan, shows it, and on Confirm sends
+the plan's digest back; the host plans again and refuses if anything changed. A request lives two minutes, at most 32
+wait per host, and each is one line in the worker's log (`host_request`, with who asked; never a value). It never
+enters the paid job processor: no run slot, no reservation, no record. A paused fleet still answers it.
+
+A host opts out with `PI_HOST_REQUESTS=0` in its own `.env`; no browser can change that. Its registry row then says it
+takes no requests, and the console says so where a button would be and folds the command for that host. A worker from
+before host requests reads the same way.
+
+Write access to Valkey is the authority here: whoever can write the deployment's Valkey can ask a host for any of these
+four ([`OQ-063`](../specs/open-questions.md)). Each is bounded by the host's own checks, and none writes a setting.
+
+The registry row also carries `restartNeeded`, the names of the `.env` keys this worker reads differently now from
+when it started (read every minute, file to file, names only), so Fleet can mark a host that still runs older settings.
+
 ## Inspecting a host in the console
 
 Fleet and Overview link each host to `/fleet/host?name=<worker-name>`. Its live page shows the last published
@@ -643,7 +662,8 @@ doctor result; the page says which evidence remains. Unknown and unreadable data
 The additional registry facts are display telemetry: orphan venue/time, a one-minute cached workspace inventory,
 budget provenance and CPU-reserve state. They contain identifiers and fixed words, never workspace paths or issue
 text. Removing them changes reporting, never admission. Cleanup commands must be run on the affected host; the
-console cannot operate another host's runtime. A host-queue pause still leaves shared jobs available to that host.
+console asks a host's worker only for the [host requests](#host-requests) above. A host-queue pause still leaves shared
+jobs available to that host.
 
 ## Receiver observations
 

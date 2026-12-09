@@ -3990,7 +3990,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
     commands in an "In a terminal instead" disclosure, but only for a step this console's own host judged (`step.host`,
     `doctorSelf`), since `/setup` works on that host; the GitHub App step and pi's own `/dispatch setup` keep theirs in
     view. The Fleet and host Doctor cards add "Run doctor from Set up" for this console's own host only, the command kept
-    beside it, since the browser's doctor runs no container probes. The run page adds, for an operator on a console that
+    beside it, since the browser's doctor runs no container probes. AMENDED 2026-12-10 (#1293, PR 3): that link gave way
+    to a Run doctor button on every host's Doctor card and on each first-run step that names doctor, the host request
+    `doctor` (`INT-HOST-REQUESTS`), its command folded below; on this console's own host whose worker cannot answer, the
+    setup child does it. The run page adds, for an operator on a console that
     takes changes, a button to the page whose form fixes a reason (`REASON_FIXES`: an unknown secret profile or bundle
     profile, each held to a catalog token and a page's own panel), only for a run refused on
     this console's own host (`data.selfHost`), beside the catalog's What to do, which stays word for word
@@ -4606,6 +4609,34 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `.github/scripts/console-width-check.mjs --require`.
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
+
+- **AMENDED 2026-12-10 (#1293, PR 3), a host's operations are buttons.** Four actions ask a host's own worker for an
+  operation (`INT-HOST-REQUESTS`), each a person's (`rule("person", ...)`: no tool, no agent token, no fleet chat card,
+  and no kept page may ask for one, `PAGE_UNASKABLE`), audited with its outcome under its own name: `host-doctor` (run
+  doctor on that host now, as its scheduled run does), `host-restart` (restart its worker once its jobs finish, by a
+  deadline of 1 to 240 minutes, or now, a danger confirm), `receiver-restart` (restart its receiver through its service
+  manager, a danger confirm) and `egress-start` (start its stopped egress proxy). Each takes the field `host`, a checked
+  worker name, and `host-restart` its `mode` and `deadlineMin`. The preview is the host's own plan in words: what runs,
+  which jobs a restart waits for or interrupts and for how long each has run, that only that worker stops taking jobs
+  and the shared queue is not paused, the exit code its service manager restarts, and what cannot be undone; the ticket
+  binds the plan's digest and the confirm sends it, refused `plan-stale` where the host's fresh plan differs. Their Undo
+  is terminal: a restart cannot be taken back, doctor changes nothing to put back, and stopping the proxy is left to the
+  host. A host whose worker takes no requests is refused before anything is asked, naming the version its row publishes;
+  on this console's own host under the setup grant the setup child does it instead. The buttons are on today's pages,
+  each with its command folded below by `kit.fallback`: Run doctor on every host's Doctor card on Fleet and the Host
+  page, on a refused run's "Why it was refused", and on each first-run step and Set up page that named doctor; Restart
+  the worker and Start the egress proxy on the Host page's Host operations card; Start the proxy on a run refused for a
+  stopped proxy (`egress-proxy-missing`); Restart the receiver beside Connections' "Live receivers do not serve ... yet".
+  A host whose worker runs older settings than its `.env` says (`restartNeeded`, `INT-HOST-REGISTRY-CONTRACT`) is marked
+  on Fleet's host row, and its Host page says which keys, names only, above its Restart. A doctor run asked from this
+  console and not yet published, and a restart asked whose worker has not come back, are said where they were asked. A
+  viewer gets no button, a read-only console and a page that could not read the deployment say why and fold the command,
+  and a host whose worker takes no requests says so in the button's place. Acceptance: `admin/test/console-actions.test.mjs`
+  (each preview, confirm and audit row; the agent token, the viewer and the read-only console refused before any host is
+  asked; `plan-stale` and `host-takes-no-requests` refused; the setup child's route),
+  `admin/test/host-requests-client.test.mjs`, `worker/test/host-requests.test.mjs`, `worker/test/host-operations.test.mjs`,
+  `worker/test/host-requests.integration.test.mjs`, and the guard, whose two entries that waited for this pull request
+  are gone (`console-host-pointers.json`).
 
 - **AMENDED 2026-12-09 (#1336), Start now for a dated job or a job held on its wait check.** A job delayed on a dated
   request's date (`deferred-start`) or held on its wait check (`wait-hold`, `wait-throttled`, `wait-unclear`) has a
@@ -5248,7 +5279,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     actions (`cancel-active`, `cancel-held`, `cancel-all-held`, `cancel-queued`, `remove-failed`, `remove-all-failed`,
     `fleet-pause`, `queue-pause`, `resident-pause`, `trigger-delete`, `pause-window-delete`, `limit-delete`, `project-delete`,
     `secret-profile-remove`, `secret-bundle-remove`, `board-freeze`, `board-clear`, `board-revert`, `sandbox-end`, `device-remove`, `sessions-end-all`, `setup-worker-stop`, `setup-worker-restart`, `setup-receiver-stop`,
-    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`) and never beside `paid`, and the bar's ring and its Confirm's
+    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `receiver-restart`), and for `host-restart` where its preview
+    is a restart now (issue #1293), and never beside `paid`, and the bar's ring and its Confirm's
     fill follow (paid, danger or plain). `confirmLabel` says what the button does: a paid act's most ("Retry for up to
     $2.00", "Re-run (reserve
     unknown)", "<verb>, 1 job slot" with no dollar cap, and "Answer (zero-rated)" for an act that cannot spend, since
@@ -11981,6 +12013,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-10 (#1293, PR 3, host requests) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet "a host's operations are buttons": the four person-only actions `host-doctor`, `host-restart` (drained by a deadline, or now as a danger confirm), `receiver-restart` (a danger confirm) and `egress-start`, their previews the host's own plan in words with the ticket binding its digest, their terminal Undo, the buttons on today's pages each with its command folded, the "runs with older settings" mark and line, and the asked-and-not-yet lines; the (g10) sub-bullet AMENDED: "Run doctor from Set up" gave way to a Run doctor button on every host; the list of destructive actions names `receiver-restart`, and `host-restart` where its preview is a restart now. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (each operation a person's alone, nothing of a plan's private fields on a read path, `PI_HOST_REQUESTS` never set from a browser; `PI_SERVICE_MANAGED` is a unit's marker, never a deployment key), `REQ-BROWSER-FIRST-RUN-SETUP` (the setup child as it is). **Code evidence**: admin/src/console/host-actions.mjs -> HOST_ACTIONS, HOST_WRITE_RULES, planLines, hostReasonWords; admin/src/action-policy.mjs; admin/src/console/actions.mjs -> PAGE_UNASKABLE, metaOf; admin/src/console/panels/common.mjs -> hostOperation, hostAskBlocked, doctorAskedLine, restartNeededMark; admin/src/console/panels/host.mjs -> hostOperations, hostDoctor; admin/src/console/panels/fleet.mjs; admin/src/console/panels/run.mjs; admin/src/console/panels/overview.mjs; admin/src/console/panels/setup.mjs; admin/src/console/panels/connections.mjs; admin/test/console-actions.test.mjs. |
 | 2026-12-09 (#1336, #1337, a person's levers on a wait) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: two NEW bullets at its top. `start-now` starts a job held on its date or its wait check (`deferred-start`, `wait-hold`, `wait-throttled`, `wait-unclear`) at its next pickup, from Waitlists, Fleet's Delayed card and its run page: a paid preview of what is skipped and what still applies, a confirm that refuses a job whose wait moved, the run record's `startedNow` and an audit row naming who; an older worker holds the job as before. `cooldown-clear` clears one model's cooldown from Models or a waiting job: a preview of the model, its end and the jobs held by it, a compare-and-delete confirm and the jobs woken. Both agent policy `person`. |
 | 2026-12-09 (#1301, what an item is a part of) | **`REQ-ROADMAPS` AMENDED**: "Acceptance (what holds an item, and the Gantt)": each item on the Roadmap tab says what it is a part of on the forge and its parts still open, on every forge, a GitLab task's parent issue too (read through GitLab's work items API since #1301, `INT-ROADMAP-ITEMS`). |
 | 2026-12-09 (#1266, #1263: the entry fields and the message store) | **NEW `REQ-RESIDENT-MESSAGES`** (PROPOSED, its ground LANDED): what a person, a declared resident and a desk may do (a person's message withdrawn by any person, as a steer message is; a message to a resident delivered and answered only while both entries still name the pair), the caps (16 open from people, all together, 8 KiB refused and never cut, 30 an hour per sender and 10 per pair in UTC clock hours with a reply to a resident and every refused attempt counted and none kept past the hour, one reply per message, 200 per thread beside every message still owed, 7 days to expiry, 35 days kept), person-only (the fleet chat proposes no pair; no agent token and not the fleet chat sends a person's message), the audit rows (never the text), and what fails loudly (a one-sided pair, `messages` without `pages` or on the fleet chat, `messages-not-built`, a refused write's closed word and its record). **NEW `REQ-RESIDENT-FORGE-READ`** (PROPOSED, its ground LANDED): a resident with no forge token asks its worker for an item's text in its `reads.repos`, written into `/inbox/items`, the item as it is at the read; `forgeRead` needs `pages` and `reads.repos`, a writer and the fleet chat take none; person-only; `item-read` rows; `forge-read-not-built`. **`REQ-RESIDENT-SERVICES` AMENDED**: its trust row adds the declared message pair beside the exchange. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE` (a resident's questions and their answers are untouched; messages live in their own subfolder of `/inbox`, which the questions pass never removes, and their own store, never the question record), `REQ-FLEET-CHAT` (the fleet chat keeps no messages and takes neither field). **Code evidence**: worker/src/residents.mjs -> messagesOf, checkMessages, residentStartRefusal, RESIDENT_REFUSAL_REASONS; worker/src/resident-messages.mjs -> makeResidentMessages; worker/src/resident-records.mjs -> RESIDENT_AUDIT_EVENTS, makeResidentAudit; admin/src/resident-plans.mjs -> RESIDENT_PERSON_ONLY_FIELDS. |

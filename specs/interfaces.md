@@ -14194,6 +14194,19 @@ workers as unknown. No run-record or job-data version changes.
 
 ## INT-HOST-REGISTRY-CONTRACT
 
+- **`hostRequests` and `restartNeeded` (AMENDED 2026-12-10, #1293, PR 3)**: `hostRequests` is the host-request contract
+  version this worker answers (`HOST_REQUESTS_VERSION`, 1; `INT-HOST-REQUESTS`), "" where its `.env` sets
+  `PI_HOST_REQUESTS=0`; `readLiveHosts` reads it through `parseHostRequests`, an integer of 1 or more, else null, so a
+  worker from before the field reads as one that takes no request. `restartNeeded` is JSON of the sorted NAMES of the
+  `.env` keys whose line differs from the one the worker read when it started (`restart-needed.mjs`): the keys doctor
+  reads as the service's (`SERVICE_ENV_KEYS`) less the receiver's own, and `PI_HOST_REQUESTS`, each of the grammar
+  `[A-Z_][A-Z0-9_]{0,127}` through `hostNamesField(names, "envKey")`, at most `HOST_NAMES_MAX`. The file is read every
+  minute, by the service's own loader with an empty environment, and compared with the boot read file to file, never
+  with the process (a secrets manager's start script can set a key the file does not); a line the loader cannot vouch
+  for differs from one it read. "[]" is none, "" unknown (the file could not be read then or at boot), and a worker
+  before the field is null too. Never a value and never a digest of one: the worker keeps each value's digest in
+  memory alone. Display and transport choice only: no admission reads either, and deleting both changes nothing but
+  the console's buttons and its "runs with older settings" line.
 - **`imageRepoDigests` (AMENDED 2026-12-05, #1193)**: the boot image's registry digests as JSON (at most 4
   `repo@sha256:<64 hex>`, read off the same `docker image inspect` the preflight runs, its fifth field
   `{{json .RepoDigests}}`), "" for none; read back as `[]` for anything else. The console fills a resident's `image`
@@ -16344,7 +16357,13 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   host's `pi-host-requests@<host>` queue (`INT-HOST-REQUESTS`), which every worker consumes unless its own `.env` sets
   `PI_HOST_REQUESTS=0`; write access to Valkey is that transport's authority (the owner's decision, 2026-12-09), and its
   residuals are `OQ-063`. This child's own grant is unchanged: the queue never activates it, and a key the registry
-  classes `local` is written by this child alone. Neither transport is ever a model tool.
+  classes `local` is written by this child alone. Neither transport is ever a model tool. AMENDED 2026-12-10 (#1293, PR
+  3): the console's host operations (`host-doctor`, `host-restart`, `receiver-restart`, `egress-start`) use this child
+  on its own host where that host's worker cannot answer the queue, through `setup-doctor`, `setup-worker-restart`,
+  `setup-receiver-restart` and `setup-egress-start` and their private preview, exposure check and lock as they are; the
+  audit row's kind is the host operation's. A worker that answers the queue takes the operation there instead, the
+  console's own host included. The worker's own receiver restart and proxy start reuse this child's code path in the
+  worker's process (its planners, never its process), under the same setup lock.
 - **Operation set**: version 1 permits install-and-start/start/stop/restart for the deployment's own worker or
   installed receiver user service, start-only of its missing/stopped egress proxy after runtime endpoint-locality
   verification, explicit non-live/non-fixing `setupReadOnly` doctor without probe containers, selected-provider API-key Add and separate Replace, and viewer add/revoke
@@ -16463,9 +16482,58 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
 
 ## INT-HOST-REQUESTS
 
-- **Status**: **ADOPTED** (issue #1293, 2026-12-09), built across that issue's pull requests: PR 3 builds the queue, the
-  consumer and its first operations; each later operation lands with the pull request `DES-BROWSER-MANAGED-DEPLOYMENT`
-  names for it. Nothing of this contract ships with PR 1.
+- **Status**: **IMPLEMENTED for `doctor`, `worker-restart`, `receiver-restart` and `egress-start`** (issue #1293, PR 3,
+  2026-12-10): the queue, the consumer, the four operations, the console's client and its four actions. Every other
+  operation below stays ADOPTED and lands with the pull request `DES-BROWSER-MANAGED-DEPLOYMENT` names for it.
+- **AMENDED 2026-12-10 (#1293, PR 3), the transport is chosen by capability, never by host** (PR 1's text said the child
+  on the console's own host and the queue on every other). `admin/src/host-requests-client.mjs` `askHost` reads the
+  target's registry row first: where it publishes `hostRequests` (`INT-HOST-REGISTRY-CONTRACT`) the request goes on that
+  host's queue, the console's own host included; otherwise, on the console's own host under the `--host-setup` grant,
+  the setup child does it, for an operation the child already has (`HOST_CHILD_OPERATIONS`: `setup-doctor`,
+  `setup-worker-restart`, `setup-receiver-restart`, `setup-egress-start`), through `INT-CONSOLE-SETUP-HOST`'s private
+  preview, grant, exposure check and lock as they are, since a worker that is stopped answers no queue; otherwise a closed
+  refusal, `host-not-live` where no row is read for the host, or `host-takes-no-requests` naming the version the row
+  publishes. A drained restart of a live worker never takes the child (the service manager's restart interrupts what
+  runs, which is not what was previewed). The console says this before anything is asked, never after two minutes.
+- **AMENDED 2026-12-10 (#1293, PR 3), what was built**:
+  - **The vocabulary** is `setup-contract.mjs`'s: `HOST_REQUESTS_VERSION` (1), `HOST_OPERATIONS`, `HOST_PHASES`,
+    `HOST_RESTART_MODES`, `HOST_LIMITS`, `hostInputOf` (each operation's closed input) and `validHostResult` (each
+    operation's plan facts a closed set of names, integers, booleans and closed words). `SETUP_REASONS` gained `expired`,
+    `wrong-host`, `running`, `restarting`, `not-managed`, `requests-full`, `host-takes-no-requests`, `host-not-live` and
+    `host-did-not-answer`; `SETUP_EFFECTS` gained `start-doctor` and `restart-scheduled`. One list for both transports,
+    checked both ways by `worker/test/host-requests.test.mjs`. A request the host cannot read is refused with `op` and
+    `phase` null, `unsupported` or `invalid-request`.
+  - **The queue** (`worker/src/host-requests.mjs`): `hostRequestOf` rebuilds a request at the enqueue and again at the
+    consumer; the slot is `host:req:pending:<host>:<n>`; the job is named `host-request`, attempts 1, and the consumer
+    runs with `maxStalledCount: 0`, so a request that stalled is failed and never run twice. A request stamped more than
+    30 seconds ahead of the host's clock is `expired` too. The consumer is not one of the consumer supervisor's roles
+    (`INT-HOST-REGISTRY-CONTRACT` `consumerHealth` lists `shared`, `host` and `sandbox`, and an older console reads a
+    row with a fourth as unreadable); its connection errors are its one line (`onValkeyError`). Its close joins the
+    worker's closers with the sandbox control queue's longer bound.
+  - **The timings**: the console waits 10 seconds for a plan (then `host-did-not-answer`, refused: a plan changed
+    nothing) and 30 for an apply (then `host-did-not-answer` with state `unknown`: the request may still be taken until
+    it expires), polling the job's state, never a blocking read.
+  - **The four operations** (`worker/src/host-operations.mjs`), each plan a 64-hex digest of what it would do:
+    `doctor` binds the command and its 120-second bound (when the host last published is shown and not bound: a
+    scheduled run finishing between the preview and the confirm changes nothing agreed), and its apply starts the
+    worker's own spawner (`doctor-spawner.mjs`, one at a time: a run going answers `unchanged`/`running`) and answers
+    once the child started; a worker whose schedule is off (`PI_DOCTOR_INTERVAL_HOURS=0`) still builds the spawner for a
+    person's run, which tells the child `--by-worker=0` (the record says the worker ran it, with no interval to call it
+    stale by). `worker-restart` refuses `not-managed` unless the process has `PI_SERVICE_MANAGED=1`; its plan lists the
+    jobs this worker runs (at most 20, the rest counted), the manager and the exit code; a restart now binds which jobs
+    it interrupts, a drained one binds none; its apply answers `applied` with `restart-scheduled` and the restart starts
+    250 ms later (`worker-restart.mjs`). `receiver-restart` is the setup child's receiver path run in the worker
+    (`planServiceSetup(["restart", "--receiver"])`, then `runService` with that plan as `setupExpected`, then a start
+    plan's `active` read back), refused `missing-service` or `missing-receiver` with a plan saying none is installed.
+    `egress-start` is `setup-egress.mjs`'s start-only path with the child's context. The two that change a service take
+    the deployment's setup lock (`setup-lock.mjs`) for their apply. The setup child itself is never started by the queue.
+  - **The restart's exit code** is `EXIT_WORKER_RESTART`, 75 (sysexits' EX_TEMPFAIL), beside `EXIT_POLICY` in
+    `exit-code.mjs`: non-zero, so systemd's `Restart=on-failure`, launchd's `KeepAlive`/`SuccessfulExit=false` and nssm's
+    `AppExit Default Restart` start the worker again, and neither `RestartPreventExitStatus=2` nor the wrappers' exit-2
+    conversion keeps it stopped. The worker's units carry `PI_SERVICE_MANAGED=1`: `Environment=` in `worker.service`,
+    the `EnvironmentVariables` dict `service render` adds to the LaunchAgent, nssm's `AppEnvironmentExtra`. A unit
+    rendered before the marker still counts as setup's own (`service.mjs` `withoutManagedMarker`), so an existing install
+    keeps its Setup actions and refuses only the restart until it is installed again.
 - **What it is**: one request and result contract for a host operation the console asks of a host's worker, carried
   two ways. On the console's own host it is `INT-CONSOLE-SETUP-HOST`'s fixed child, under its grant and bounds. On every
   other host it is a job in that host's control queue, `pi-host-requests@<host>`, whose name a pure helper beside
@@ -16497,7 +16565,11 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   model call. A host with `PI_HOST_REQUESTS=0` starts none. The kill switch pauses the `pi-jobs` queues alone, so a
   paused fleet still answers. A worker from before this contract has no consumer, so its requests wait unanswered: the
   console says the host did not answer in 2 minutes, names the version its registry row publishes, and shows the
-  command in its fold.
+  command in its fold. AMENDED 2026-12-10 (#1293, PR 3): the console reads the row first, so such a host is refused
+  `host-takes-no-requests` before anything is asked, its version named; a page draws that line and the folded command in
+  place of the button. A worker that publishes the contract and does not answer is `host-did-not-answer` after 10
+  seconds for a plan and 30 for an apply. Each request is one log line, `host_request` with its id, operation, phase,
+  who asked and its closed state and reason; never a value.
 - **The result**: `{ version, id, op, phase, state, reason, digest?, effects?, plan? }`, the states and the reasons the
   child's (`SETUP_STATES`, `SETUP_REASONS`) with the new operations' reasons added to the same closed lists. Never a raw
   stdout or stderr, a value, a path or an error's text: a refusal is a closed reason the console words.
@@ -20483,3 +20555,4 @@ is said before a run draws it.
 | 2026-12-09 (#1266, #1263: the entry fields and the message store) | **NEW `INT-RESIDENT-MESSAGES-KEY`**, LANDED as a library with no caller: the keys (`resident:msg:<id>`, `resident:msgs:order:<name>`, `resident:msgs:v:<name>`, `resident:msgs:rate:<name>:<hour>` and `<from>:<to>:<hour>`, `resident:outbox:<name>`, `resident:reads:<name>:<hour>`) and their lives (35 days from the last write, 2 hours, 7 days), the record and its fields (`to` a resident, or on a reply to a person the person's own shape), the six writes as one script answering closed words, behind the recipient's, the replier's or the sender's lease where a resident writes, `deliver` and `reply` taking the caller's `declared` for a resident's message, `withdraw` any person's as `withdrawSteer` is, a new record never on a kept id, the caps (16 open from people, all together, 8 KiB refused and never cut, 30 an hour per sender and 10 per pair in UTC clock hours with a reply to a resident and every kept refusal counted, a refusal past the hour kept nowhere and answered with its word alone, one reply per message, 200 per thread beside every message still owed), expiry read at 7 days and never written, the trim that never takes a message still owed and deletes a record on no thread, every write renewing the threads it touches, and the reads. **`INT-RESIDENTS-BLOCK` AMENDED**: a dated bullet and the fields `messages` (strict, at least one of `people`, `to` and `from`, 1 to 8 other residents of the block, a pair named by both entries over the whole block, needs `pages`, refused beside `console`, normalized with what it grants) and `forgeRead` (`true` or left out, needs `pages` and `reads.repos`, refused beside `forge` and `console`); their refusals at load and at a start (`messages-not-built`, `forge-read-not-built`); version 18. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: version 18, the residents value rule answering it for either key, `false` included. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**, its resident part: six audit events and the fields `peer`, `message`, `digest` and `item`, never a text, written and read by one rule. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: the `/inbox` row names `inbox/messages`, `inbox/items` and `messages.seq`, and the keys table points at the new entry. **UNCHANGED, checked**: `INT-STEER-INBOX-CONTRACT` (a resident's answers and their file are as they were; the messages' files land in their own subfolder), `INT-CONSOLE-AUDIT-LOG` (no console action is added yet), `INT-QUESTION-STATE-CONTRACT`. **Code evidence**: worker/src/resident-messages.mjs -> makeResidentMessages, residentMessageOf, residentMessageText, residentMessageExpired, RESIDENT_MESSAGE_RESULTS, RESIDENT_MESSAGE_REFUSALS; worker/src/residents.mjs -> RESIDENT_FIELDS, messagesOf, checkMessages, residentsBlockVersion, residentStartRefusal, residentPaths; worker/src/triggers.mjs -> TRIGGERS_FILE_VERSION; worker/src/resident-records.mjs -> RESIDENT_AUDIT_EVENTS, makeResidentAudit, auditFieldsProblem; worker/src/question-record.mjs -> fenceOf; worker/package.json (the export). |
 | 2026-12-09 (#1301, a GitLab task's parent) | **`INT-ROADMAP-ITEMS` AMENDED**: GitLab's open read and its one-item read read each issue's parent and children through GitLab's work items API (`HIERARCHY_QUERY`, one GraphQL query a repository for the issues whose links are read, the same token in the same header), so a GitLab task names its parent and an issue its tasks, as GitHub's sub-issues do; an epic is not kept; a failed hierarchy read leaves the items without one and the read cut, and a GitLab whose schema has no such field reads none and is not cut. MEASURED on GitLab CE 19.6.2 (Free) with the jobs' `read_api` token: a task's parent in its own project and in another, a moved task, an issue's tasks open and closed, a parent the token cannot see read as none, query complexity 136 of 250. **UNCHANGED, checked**: the item's shape (`parent` and `children` were there for every forge), `ROADMAP_LINKS_MAX`, `ROADMAP_LINK_READS_MAX`, `INT-ROADMAP-STATE` (the facts already kept both), `INT-ROADMAP-CONTRACT` (the snapshot already carried both), the token the read mints. **Code evidence**: worker/src/roadmap-items-gitlab.mjs -> makeGitLabRoadmapRequest, HIERARCHY_QUERY, gitlabRoadmapReader, gitlabRoadmapItemReader; worker/src/start.mjs -> forgeRoadmapRequest; worker/test/fixtures/roadmap-lab/gitlab-hierarchy.json. |
 | 2026-12-09 (#1336, #1337, #1338, #1339) | **`INT-DEFER-REASON-KEY` AMENDED**: nine optional fields in the fields block and NEW bullet "A size that fits no slot, and what is newer": `memMiB`, `cpuCenti`, `fit`, `fitBy`, `fitLimit` on `size-never-fits` (from `misfitOf`), `newer`, `declared`, `reads`, `release` on `newer-release`, each bounded and absent from an older worker's record. **`INT-WAIT-PROFILES-CONTRACT` AMENDED**: the console's `wait:start:<jobId>` (Start now), its value, its day-long TTL, read and never taken by the wait gate. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: a run started now carries `startedNow` (what it skipped, and who); every other record unchanged. **`INT-MODEL-COOLDOWN-KEY` AMENDED**: the console's compare-and-delete of one cooldown and the wake of the jobs it held; format and TTL rules unchanged. **`INT-CONSOLE-STATE-API` AMENDED**: the write kinds `start-now` and `cooldown-clear`. |
+| 2026-12-10 (#1293, PR 3, host requests) | **`INT-HOST-REQUESTS` IMPLEMENTED for `doctor`, `worker-restart`, `receiver-restart` and `egress-start`**, the rest ADOPTED as before. AMENDED: the transport is chosen by capability, never by host (the queue where the row publishes `hostRequests`, the console's own host included; the setup child on the console's own host under the grant where its worker cannot answer, for an operation it has, never a drained restart of a live worker; else `host-not-live` or `host-takes-no-requests` before anything is asked); what was built (the vocabulary and its new reasons and effects, one list checked both ways; the job's name, one attempt, `maxStalledCount: 0`, a request from the future expired, the consumer outside the supervisor's roles; the 10 and 30 second waits; each operation's plan and what its digest binds; doctor's spawner built for a person's run where the schedule is off, `--by-worker=0`; the setup lock; the restart's exit code 75 and the units' `PI_SERVICE_MANAGED=1`, a unit rendered before it still setup's own); the consumer bullet: the console refuses an older worker before it asks, and one log line per request. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: NEW `hostRequests` (the version a worker answers, null for none) and `restartNeeded` (the sorted names of the `.env` keys changed since boot, file to file, names only, `[]` none, `""` and null unknown). **`INT-CONSOLE-SETUP-HOST` AMENDED**, its Authority bullet: the host operations use the child on its own host where its worker cannot answer, and the worker reuses its receiver and proxy planners in its own process under the same lock, never its process. **UNCHANGED, checked**: `INT-HOST-SEAL-KEY` (PR 5), `INT-SANDBOX-CONTROL-CONTRACT` (its queue as it is; the host request queue is a second of its shape), `INT-CONSOLE-AUDIT-LOG` (four new kinds through the existing funnel, no new field), `INT-RUNNER-EXIT-CODE-PROTOCOL` (75 is the worker process's own exit; a container exiting 75 is still an unknown code and retried). **Code evidence**: worker/src/setup-contract.mjs -> HOST_REQUESTS_VERSION, HOST_OPERATIONS, HOST_LIMITS, HOST_CHILD_OPERATIONS, hostInputOf, validHostResult, SETUP_REASONS, SETUP_EFFECTS; worker/src/host-requests.mjs; worker/src/host-operations.mjs; worker/src/worker-restart.mjs; worker/src/restart-needed.mjs; worker/src/worker-name.mjs -> hostRequestsQueueName; worker/src/host-registry.mjs -> parseHostRequests, readLiveHosts; worker/src/exit-code.mjs -> EXIT_WORKER_RESTART; worker/src/config.mjs -> hostRequestsEnabled; worker/src/doctor-spawner.mjs -> isRunning; worker/src/cli.mjs (`--by-worker=0`); worker/src/service.mjs -> WORKER_MANAGED_LINES, PLIST_MANAGED_ENTRY, withoutManagedMarker, nssmSequence; worker/src/start.mjs; deploy/worker.service; deploy/nssm-install.cmd; deploy/com.pi-dispatch.worker.plist; admin/src/host-requests-client.mjs -> hostTransport, makeHostRequestsClient; admin/src/read-model.mjs -> hostRequestsQueue, hostRowOf. |
