@@ -1111,6 +1111,40 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					await deferTo(job, token, nowMs + THROTTLE_FLOOR_MS, "wait-aborted", { project });
 				}
 
+				// What every check that did not say go is held to (issue #1335): the hold below, and an answer this gate cannot
+				// read further down. One definition, so the two cannot drift apart again.
+				//
+				// BOTH terminal bounds are tested AFTER the check and never before it, so a condition that
+				// cleared on the deciding wake runs instead of being recorded as never having cleared.
+				// Without that ordering the backoff's own quantisation makes "cleared at t+1s, declared
+				// never-cleared at t+900s" a structural lie in the durable record and in a public comment.
+				//
+				// The count bound reads `checks + 1` because this wake's check has just run: the job gets
+				// exactly `maxChecks` checks, the last of which is the deciding one. Putting it before the
+				// check instead -- so the act of testing the bound could not exceed it -- was the obvious
+				// spelling, and it silently made this whole guarantee untrue at every shipped default,
+				// because the count bound is the one that fires first there.
+				const expiredAfterCheck = async () => {
+					if (counted.checks + 1 >= maxChecks()) {
+						return await refuseWait("wait-expired", "wait_expired", { reason: "max-checks", checks: counted.checks + 1, profile: checked, heldForMs: held }, `Gave up waiting on \`${checked}\` after ${counted.checks + 1} checks. Not run.`);
+					}
+					if (held >= maxWaitMs()) {
+						return await refuseWait("wait-expired", "wait_expired", { reason: "max-wait", profile: checked, heldForMs: held }, `Gave up waiting on \`${checked}\`. Not run.`);
+					}
+					return null;
+				};
+				// Clamped to what is LEFT of the budget, never just the cadence. Without this an hourly
+				// interval under a fifteen-minute maximum holds for the full hour -- 400% of the bound the
+				// operator configured -- because the ceiling is only tested when a wake arrives, and the
+				// cadence decides when that is. The two knobs are independent `positiveInt`s and nothing
+				// cross-validates them, so the clamp is what makes the smaller one actually bind.
+				const nextWakeMs = () => {
+					const base = waitBackoffMs(intervalMs(), held);
+					const jittered = base + Math.floor(base * 0.1 * random());
+					const remaining = Math.max(0, maxWaitMs() - held);
+					return Math.max(1000, Math.min(jittered, remaining));
+				};
+
 				if (verdict?.verdict === "hold") {
 					const fault = verdict.fault === true;
 					await waitState.noteCheck(job.id, { fault });
@@ -1122,33 +1156,10 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					if (faults >= maxFaults()) {
 						return await refuseWait("wait-unanswerable", "wait_unanswerable", { profile: checked, faults }, `The check \`${checked}\` could not answer ${faults} times in a row. Not run.`);
 					}
+					const expired = await expiredAfterCheck();
+					if (expired) return expired;
 
-					// BOTH terminal bounds are tested AFTER the check and never before it, so a condition that
-					// cleared on the deciding wake runs instead of being recorded as never having cleared.
-					// Without that ordering the backoff's own quantisation makes "cleared at t+1s, declared
-					// never-cleared at t+900s" a structural lie in the durable record and in a public comment.
-					//
-					// The count bound reads `checks + 1` because this wake's check has just run: the job gets
-					// exactly `maxChecks` checks, the last of which is the deciding one. Putting it before the
-					// check instead -- so the act of testing the bound could not exceed it -- was the obvious
-					// spelling, and it silently made this whole guarantee untrue at every shipped default,
-					// because the count bound is the one that fires first there.
-					if (counted.checks + 1 >= maxChecks()) {
-						return await refuseWait("wait-expired", "wait_expired", { reason: "max-checks", checks: counted.checks + 1, profile: checked, heldForMs: held }, `Gave up waiting on \`${checked}\` after ${counted.checks + 1} checks. Not run.`);
-					}
-					if (held >= maxWaitMs()) {
-						return await refuseWait("wait-expired", "wait_expired", { reason: "max-wait", profile: checked, heldForMs: held }, `Gave up waiting on \`${checked}\`. Not run.`);
-					}
-
-					// Clamped to what is LEFT of the budget, never just the cadence. Without this an hourly
-					// interval under a fifteen-minute maximum holds for the full hour -- 400% of the bound the
-					// operator configured -- because the ceiling is only tested when a wake arrives, and the
-					// cadence decides when that is. The two knobs are independent `positiveInt`s and nothing
-					// cross-validates them, so the clamp is what makes the smaller one actually bind.
-					const base = waitBackoffMs(intervalMs(), held);
-					const jittered = base + Math.floor(base * 0.1 * random());
-					const remaining = Math.max(0, maxWaitMs() - held);
-					const delay = Math.max(1000, Math.min(jittered, remaining));
+					const delay = nextWakeMs();
 					await waitState.hold(job.id, { dedupId, target: targetFor(job.data?.kind, job.data), label: waitLabel(job.data), untilMs: nowMs + delay, afterMs: holdUntil });
 					deps?.log?.("wait_deferred", { jobId: job.id, profile: checked, fault, heldForMs: held, delayMs: delay });
 					await deferTo(job, token, nowMs + delay, "wait-hold", { project });
@@ -1166,8 +1177,18 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					// Issue #1298: how many checks in a row answered so (`faults`, a consecutive count), so a page can say when a
 					// check keeps failing to answer, which only a person can fix.
 					const streak = await waitState.noteCheck(job.id, { fault: true });
-					const base = waitBackoffMs(intervalMs(), held);
-					await deferTo(job, token, nowMs + base + Math.floor(base * 0.1 * random()), "wait-unclear", { project, streak });
+					// Issue #1335: held to the hold's three bounds, or a check that keeps answering what this gate cannot read would
+					// be asked again at every backoff without end. It is a broken check as surely as one that could not tell, so it
+					// counts on the same consecutive `faults` and refuses with the same reason, in a sentence that says what it did.
+					// The time bound stays quiet for a job that never held, since `held` reads the `since` only `hold` writes; the
+					// fault bound, then the count bound, is what ends that one.
+					const faults = counted.faults + 1;
+					if (faults >= maxFaults()) {
+						return await refuseWait("wait-unanswerable", "wait_unanswerable", { profile: checked, faults, unreadable: true }, `The check \`${checked}\` gave an answer this worker cannot read ${faults} times in a row. Not run.`);
+					}
+					const expired = await expiredAfterCheck();
+					if (expired) return expired;
+					await deferTo(job, token, nowMs + nextWakeMs(), "wait-unclear", { project, streak });
 				}
 
 				// Every profile answered go. Record the last check so the count bound sees it.
