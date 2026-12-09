@@ -3,7 +3,7 @@ export const SETUP_VERSION = 1;
 export const SETUP_LIMITS = Object.freeze({ inputBytes: 64 * 1024, outputBytes: 256 * 1024, keyBytes: 4096, serviceMs: 60_000, doctorMs: 120_000, killGraceMs: 2000, readinessMs: 90_000 });
 export const SETUP_OPERATIONS = Object.freeze(["setup-worker-install", "setup-worker-start", "setup-worker-stop", "setup-worker-restart", "setup-receiver-install", "setup-receiver-start", "setup-receiver-stop", "setup-receiver-restart", "setup-egress-start", "setup-doctor", "setup-provider-key", "setup-provider-key-replace"]);
 export const SETUP_STATES = Object.freeze(["planned", "unchanged", "applied", "refused", "partial", "unknown"]);
-export const SETUP_REASONS = Object.freeze(["ready", "invalid-request", "unsupported", "unavailable", "unsafe-deployment", "unsafe-entry", "foreign-service", "missing-service", "missing-receiver", "service-exists", "manager-unavailable", "unsafe-dependencies", "plan-stale", "setup-busy", "process-failed", "process-timeout", "readback-unavailable", "already-running", "egress-off", "gateway-egress", "remote-runtime", "unsafe-proxy", "proxy-refresh-required", "provider-unsupported", "provider-host-auth", "provider-shadowed", "provider-managed", "key-present", "key-missing", "key-invalid", "env-unsafe", "doctor-incomplete", "doctor-published", "expired", "wrong-host", "running", "restarting", "not-managed", "requests-full", "host-takes-no-requests", "host-not-live", "host-did-not-answer"]);
+export const SETUP_REASONS = Object.freeze(["ready", "invalid-request", "unsupported", "unavailable", "unsafe-deployment", "unsafe-entry", "foreign-service", "missing-service", "missing-receiver", "service-exists", "manager-unavailable", "unsafe-dependencies", "plan-stale", "setup-busy", "process-failed", "process-timeout", "readback-unavailable", "already-running", "egress-off", "gateway-egress", "remote-runtime", "unsafe-proxy", "proxy-refresh-required", "provider-unsupported", "provider-host-auth", "provider-shadowed", "provider-managed", "key-present", "key-missing", "key-invalid", "env-unsafe", "doctor-incomplete", "doctor-published", "expired", "wrong-host", "running", "restarting", "not-managed", "requests-full", "host-takes-no-requests", "host-not-live", "host-did-not-answer", "registry-unread"]);
 export const SETUP_EFFECTS = Object.freeze(["write-worker-unit", "write-receiver-unit", "start-worker", "start-receiver", "stop-worker", "stop-receiver", "restart-worker", "restart-receiver", "write-stack-files", "start-valkey", "start-proxy", "start-keeper", "write-provider-key", "publish-doctor", "start-doctor", "restart-scheduled"]);
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const keys = (value, allowed) => object(value) && Object.keys(value).every((key) => allowed.includes(key));
@@ -49,8 +49,8 @@ export { validSetupRequest as validateSetupRequest, validSetupResult as validate
  * transports. The reasons this contract added: `expired` (a request older than its two minutes), `wrong-host` (a request
  * on another host's queue), `running` (a doctor run already going), `restarting` (a restart already under way),
  * `not-managed` (no service manager would start the worker again), `requests-full` (32 pending), and the console's own
- * three, said before anything is asked or once it stops waiting: `host-takes-no-requests`, `host-not-live` and
- * `host-did-not-answer`. Effects: `start-doctor` and `restart-scheduled`.
+ * four, said before anything is asked or once it stops waiting: `host-takes-no-requests`, `host-not-live`,
+ * `host-did-not-answer` and `registry-unread` (the host's row was not read, which is not a row that is absent). Effects: `start-doctor` and `restart-scheduled`.
  */
 export const HOST_REQUESTS_VERSION = 1;
 export const HOST_OPERATIONS = Object.freeze(["doctor", "worker-restart", "receiver-restart", "egress-start"]);
@@ -99,11 +99,12 @@ function hostPlanOk(op, plan) {
  * `op` and `phase` are null only on the refusal of a request the host could not read.
  */
 export function validHostResult(value) {
-	if (!keys(value, ["version", "id", "op", "phase", "state", "reason", "digest", "effects", "plan"]) || value.version !== HOST_REQUESTS_VERSION || !/^[a-f0-9]{32}$/.test(value.id ?? "") || !SETUP_STATES.includes(value.state) || !SETUP_REASONS.includes(value.reason)) return false;
+	if (!keys(value, ["version", "id", "op", "phase", "state", "reason", "digest", "effects", "plan"]) || value.version !== HOST_REQUESTS_VERSION || typeof value.id !== "string" || !/^[a-f0-9]{32}$/.test(value.id) || !SETUP_STATES.includes(value.state) || !SETUP_REASONS.includes(value.reason)) return false;
 	// A request the host could not read names no operation or phase back: a refusal, `unsupported` or `invalid-request`, alone.
 	if ((value.op !== null && !HOST_OPERATIONS.includes(value.op)) || (value.phase !== null && !HOST_PHASES.includes(value.phase))) return false;
 	if ((value.op === null || value.phase === null) && (value.state !== "refused" || !["unsupported", "invalid-request"].includes(value.reason) || value.digest !== undefined || value.plan !== undefined || value.effects !== undefined)) return false;
-	if (value.digest !== undefined && !/^[a-f0-9]{64}$/.test(value.digest)) return false;
+	// A string alone: `RegExp.test` coerces, so a one-element array passed as a digest (security review of #1293).
+	if (value.digest !== undefined && (typeof value.digest !== "string" || !/^[a-f0-9]{64}$/.test(value.digest))) return false;
 	if (value.effects !== undefined && !(Array.isArray(value.effects) && value.effects.length <= SETUP_EFFECTS.length && new Set(value.effects).size === value.effects.length && value.effects.every((e) => SETUP_EFFECTS.includes(e)))) return false;
 	if (value.plan !== undefined && !hostPlanOk(value.op, value.plan)) return false;
 	if (value.state === "planned") return value.phase === "plan" && value.digest !== undefined && value.plan !== undefined;

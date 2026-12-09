@@ -34,6 +34,7 @@ export function hostReasonWords(reason, { host = "the host", version = null } = 
   const own = {
     "host-takes-no-requests": `${host}'s worker${version ? ` (version ${version})` : ""} takes no requests from the console: it is from before them, or its own settings turn them off. Nothing was asked.`,
     "host-not-live": `No worker on ${host} is running now, so nothing there can answer. Nothing was asked.`,
+    "registry-unread": `${host}'s registry row could not be read just now, so whether its worker can answer is not known. Nothing was asked; try again.`,
     "host-did-not-answer": `${host}'s worker did not answer in time. Nothing was changed by this preview; the request expires on its own in two minutes.`,
     expired: `The request waited too long before ${host}'s worker took it, so it did nothing. Preview it again.`,
     "wrong-host": `The request reached another host's worker, which did nothing. Preview it again.`,

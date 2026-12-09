@@ -13,11 +13,19 @@
  * caller (`underWay()`). A SIGTERM meanwhile takes over as it always does.
  */
 import { EXIT_WORKER_RESTART } from "./exit-code.mjs";
+import { CONSUMER_SHUTDOWN_MS } from "./consumer-supervision.mjs";
 
 /** How long after the answer the restart begins: the request's result is written first (the consumer's close waits for it too). */
 export const RESTART_START_DELAY_MS = 250;
 
-export function makeWorkerRestart({ supervisor, workers = () => [], stop, exit = (code) => process.exit(code), log = () => {}, now = Date.now, setTimeoutFn = setTimeout, clearTimeoutFn = clearTimeout, startDelayMs = RESTART_START_DELAY_MS } = {}) {
+/**
+ * The most the stop may take before the worker exits 75 anyway (security review of #1293): a close or a job's Valkey
+ * write that never settles, a stalled Valkey being a likely reason to restart, held the worker paused and "restarting"
+ * for good. The bound a consumer failure's stop has (`CONSUMER_SHUTDOWN_MS`, 30 s), and the units' `TimeoutStopSec`.
+ */
+export const RESTART_STOP_BOUND_MS = CONSUMER_SHUTDOWN_MS;
+
+export function makeWorkerRestart({ supervisor, workers = () => [], stop, exit = (code) => process.exit(code), log = () => {}, now = Date.now, setTimeoutFn = setTimeout, clearTimeoutFn = clearTimeout, startDelayMs = RESTART_START_DELAY_MS, stopBoundMs = RESTART_STOP_BOUND_MS } = {}) {
 	let underWay = null;
 	const sleep = (ms) => {
 		let timer;
@@ -37,7 +45,11 @@ export function makeWorkerRestart({ supervisor, workers = () => [], stop, exit =
 			deadline.cancel();
 		}
 		log("worker_restarting", { mode, drained, waitedMs: Number(now()) - startedAt, exitCode: EXIT_WORKER_RESTART });
-		try { await stop(); } catch { /* the exit below is what a restart owes, whatever a closer did */ }
+		// The stop, raced against its bound: the exit below is what a restart owes, whatever a closer did or did not do.
+		const bound = sleep(Math.max(0, stopBoundMs));
+		const ended = await Promise.race([Promise.resolve().then(stop).then(() => "stopped", () => "stopped"), bound.done.then(() => "bound")]);
+		bound.cancel();
+		log("worker_restart_exit", { endedBy: ended, exitCode: EXIT_WORKER_RESTART });
 		exit(EXIT_WORKER_RESTART);
 	}
 
