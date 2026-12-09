@@ -1,0 +1,623 @@
+{
+ "forge": "GitLab CE 19.6.2 (Free)",
+ "measured": "2026-12-09",
+ "repository": "root/tasks",
+ "reader": "pibot, read_api token (the jobs' read token), a Reporter of root/tasks and root/web, no member of root/secret",
+ "note": "Issue #1301: the open read of root/tasks and three issues read alone, as makeGitLabRoadmapRequest sent them and the lab answered: the REST lists and links (each issue trimmed to the fields the readers read, and its title, which no reader keeps) and the hierarchy query's answers as they came. #1 holds task #4 (open) and #5 (closed); task #6 moved from #1 to #2; task #7's parent is root/web#2, another project's issue; task #8's parent is an issue of a project the reader is no member of. The query is the one sent: a changed HIERARCHY_QUERY is measured again before this file is.",
+ "complexity": {
+  "score": 136,
+  "limit": 250
+ },
+ "query": "query($path: ID!, $iids: [String!]) {\n  project(fullPath: $path) {\n    workItems(iids: $iids, first: 100) {\n      nodes {\n        iid\n        widgets {\n          ... on WorkItemWidgetHierarchy {\n            parent { reference(full: true) workItemType { name } }\n            children(first: 20) { nodes { reference(full: true) workItemType { name } } }\n          }\n        }\n      }\n    }\n  }\n}",
+ "calls": [
+  {
+   "method": "GET",
+   "path": "/projects/root%2Ftasks/issues?state=opened&order_by=updated_at&sort=desc&per_page=100&page=1",
+   "status": 200,
+   "body": [
+    {
+     "iid": 8,
+     "issue_type": "task",
+     "state": "opened",
+     "title": "Task whose parent pibot cannot see",
+     "updated_at": "2026-12-09T22:21:58.443Z",
+     "author": {
+      "username": "root"
+     }
+    },
+    {
+     "iid": 7,
+     "issue_type": "task",
+     "state": "opened",
+     "title": "Task in tasks, parent in web",
+     "updated_at": "2026-12-09T22:21:13.016Z",
+     "author": {
+      "username": "root"
+     }
+    },
+    {
+     "iid": 6,
+     "issue_type": "task",
+     "state": "opened",
+     "title": "Pick the export icon",
+     "updated_at": "2026-12-09T22:21:12.831Z",
+     "author": {
+      "username": "root"
+     }
+    },
+    {
+     "iid": 4,
+     "issue_type": "task",
+     "state": "opened",
+     "title": "Write the export doc",
+     "updated_at": "2026-12-09T22:21:12.082Z",
+     "author": {
+      "username": "root"
+     }
+    },
+    {
+     "iid": 3,
+     "issue_type": "issue",
+     "state": "opened",
+     "title": "Unrelated issue",
+     "updated_at": "2026-12-09T22:21:11.672Z",
+     "author": {
+      "username": "root"
+     }
+    },
+    {
+     "iid": 2,
+     "issue_type": "issue",
+     "state": "opened",
+     "title": "Polish the export",
+     "updated_at": "2026-12-09T22:21:11.557Z",
+     "author": {
+      "username": "root"
+     }
+    },
+    {
+     "iid": 1,
+     "issue_type": "issue",
+     "state": "opened",
+     "title": "Ship the export",
+     "updated_at": "2026-12-09T22:21:11.304Z",
+     "author": {
+      "username": "root"
+     }
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/projects/root%2Ftasks/merge_requests?state=opened&order_by=updated_at&sort=desc&per_page=100&page=1",
+   "status": 200,
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/projects/root%2Ftasks/issues/8/links",
+   "status": 200,
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/projects/root%2Ftasks/issues/2/links",
+   "status": 200,
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/projects/root%2Ftasks/issues/1/links",
+   "status": 200,
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/projects/root%2Ftasks/issues/7/links",
+   "status": 200,
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/projects/root%2Ftasks/issues/3/links",
+   "status": 200,
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/projects/root%2Ftasks/issues/6/links",
+   "status": 200,
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/projects/root%2Ftasks/issues/4/links",
+   "status": 200,
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/graphql",
+   "variables": {
+    "path": "root/tasks",
+    "iids": [
+     "8",
+     "7",
+     "6",
+     "4",
+     "3",
+     "2",
+     "1"
+    ]
+   },
+   "status": 200,
+   "body": {
+    "data": {
+     "project": {
+      "workItems": {
+       "nodes": [
+        {
+         "iid": "8",
+         "widgets": [
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {
+           "parent": null,
+           "children": {
+            "nodes": []
+           }
+          },
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {}
+         ]
+        },
+        {
+         "iid": "7",
+         "widgets": [
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {
+           "parent": {
+            "reference": "root/web#2",
+            "workItemType": {
+             "name": "Issue"
+            }
+           },
+           "children": {
+            "nodes": []
+           }
+          },
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {}
+         ]
+        },
+        {
+         "iid": "6",
+         "widgets": [
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {
+           "parent": {
+            "reference": "root/tasks#2",
+            "workItemType": {
+             "name": "Issue"
+            }
+           },
+           "children": {
+            "nodes": []
+           }
+          },
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {}
+         ]
+        },
+        {
+         "iid": "4",
+         "widgets": [
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {
+           "parent": {
+            "reference": "root/tasks#1",
+            "workItemType": {
+             "name": "Issue"
+            }
+           },
+           "children": {
+            "nodes": []
+           }
+          },
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {}
+         ]
+        },
+        {
+         "iid": "3",
+         "widgets": [
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {
+           "parent": null,
+           "children": {
+            "nodes": []
+           }
+          },
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {}
+         ]
+        },
+        {
+         "iid": "2",
+         "widgets": [
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {
+           "parent": null,
+           "children": {
+            "nodes": [
+             {
+              "reference": "root/tasks#6",
+              "workItemType": {
+               "name": "Task"
+              }
+             }
+            ]
+           }
+          },
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {}
+         ]
+        },
+        {
+         "iid": "1",
+         "widgets": [
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {
+           "parent": null,
+           "children": {
+            "nodes": [
+             {
+              "reference": "root/tasks#4",
+              "workItemType": {
+               "name": "Task"
+              }
+             },
+             {
+              "reference": "root/tasks#5",
+              "workItemType": {
+               "name": "Task"
+              }
+             }
+            ]
+           }
+          },
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {}
+         ]
+        }
+       ]
+      }
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/projects/root%2Ftasks/issues/4",
+   "status": 200,
+   "body": {
+    "iid": 4,
+    "issue_type": "task",
+    "state": "opened",
+    "title": "Write the export doc",
+    "updated_at": "2026-12-09T22:21:12.082Z",
+    "author": {
+     "username": "root"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/projects/root%2Ftasks/issues/4/links",
+   "status": 200,
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/graphql",
+   "variables": {
+    "path": "root/tasks",
+    "iids": [
+     "4"
+    ]
+   },
+   "status": 200,
+   "body": {
+    "data": {
+     "project": {
+      "workItems": {
+       "nodes": [
+        {
+         "iid": "4",
+         "widgets": [
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {
+           "parent": {
+            "reference": "root/tasks#1",
+            "workItemType": {
+             "name": "Issue"
+            }
+           },
+           "children": {
+            "nodes": []
+           }
+          },
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {}
+         ]
+        }
+       ]
+      }
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/projects/root%2Ftasks/issues/1",
+   "status": 200,
+   "body": {
+    "iid": 1,
+    "issue_type": "issue",
+    "state": "opened",
+    "title": "Ship the export",
+    "updated_at": "2026-12-09T22:21:11.304Z",
+    "author": {
+     "username": "root"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/projects/root%2Ftasks/issues/1/links",
+   "status": 200,
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/graphql",
+   "variables": {
+    "path": "root/tasks",
+    "iids": [
+     "1"
+    ]
+   },
+   "status": 200,
+   "body": {
+    "data": {
+     "project": {
+      "workItems": {
+       "nodes": [
+        {
+         "iid": "1",
+         "widgets": [
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {
+           "parent": null,
+           "children": {
+            "nodes": [
+             {
+              "reference": "root/tasks#4",
+              "workItemType": {
+               "name": "Task"
+              }
+             },
+             {
+              "reference": "root/tasks#5",
+              "workItemType": {
+               "name": "Task"
+              }
+             }
+            ]
+           }
+          },
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {}
+         ]
+        }
+       ]
+      }
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/projects/root%2Ftasks/issues/8",
+   "status": 200,
+   "body": {
+    "iid": 8,
+    "issue_type": "task",
+    "state": "opened",
+    "title": "Task whose parent pibot cannot see",
+    "updated_at": "2026-12-09T22:21:58.443Z",
+    "author": {
+     "username": "root"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/projects/root%2Ftasks/issues/8/links",
+   "status": 200,
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/graphql",
+   "variables": {
+    "path": "root/tasks",
+    "iids": [
+     "8"
+    ]
+   },
+   "status": 200,
+   "body": {
+    "data": {
+     "project": {
+      "workItems": {
+       "nodes": [
+        {
+         "iid": "8",
+         "widgets": [
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {
+           "parent": null,
+           "children": {
+            "nodes": []
+           }
+          },
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {}
+         ]
+        }
+       ]
+      }
+     }
+    }
+   }
+  }
+ ]
+}

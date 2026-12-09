@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { ROADMAP_LINKS_MAX, closesOfBranch, itemRef, memberRepo, readRoadmapItems } from "../src/roadmap-items.mjs";
 import { ISSUES_QUERY, PULLS_QUERY, githubRoadmapReader } from "../src/roadmap-items-github.mjs";
-import { gitlabRoadmapReader } from "../src/roadmap-items-gitlab.mjs";
+import { HIERARCHY_QUERY, gitlabRoadmapItemReader, gitlabRoadmapReader, makeGitLabRoadmapRequest } from "../src/roadmap-items-gitlab.mjs";
 import { forgejoRoadmapReader } from "../src/roadmap-items-forgejo.mjs";
 import { azureRoadmapReader } from "../src/roadmap-items-azure.mjs";
 
@@ -247,12 +248,129 @@ test("Forgejo: a repository whose dependencies are switched off reads its blocks
   assert.equal(unknown.cut, true, "a repository read that fails changes nothing");
 });
 
-test("GitLab: a task (an issue's child item) is listed among the issues and read as an item of its own, with no parent (measured on 19.6.2)", async () => {
-  const listed = [
-    { iid: 6, issue_type: "task", title: "Write the rate limit doc", updated_at: "2026-12-08T08:02:40Z", author: { username: "root" } },
-    { iid: 5, issue_type: "issue", title: "Export progress bar", updated_at: "2026-12-08T08:02:31Z", author: { username: "root" } },
-  ];
-  const got = await gitlabRoadmapReader({ request: async (m, path) => (path.includes("/issues?state=opened") ? listed : []) })("root/web", { limit: 10 });
-  assert.deepEqual(got.items.filter((i) => i.kind === "issue").map((i) => i.number), [6, 5]);
-  assert.equal(got.items[0].parent ?? null, null, "GitLab's REST answer names no parent, so none is read");
+// Issue #1301: a GitLab task's parent and an issue's tasks, read through the work items API. The lab's answers
+// (fixtures/roadmap-lab/gitlab-hierarchy.json, GitLab CE 19.6.2 Free, the jobs' read_api token) replayed through the
+// real readers; the ways a hierarchy read fails are faked beside them.
+const gitlabLab = JSON.parse(readFileSync(new URL("./fixtures/roadmap-lab/gitlab-hierarchy.json", import.meta.url), "utf8"));
+
+/** A `makeGitLabRoadmapRequest` that answers each recorded call, REST by method and path, GraphQL by its variables. */
+function replayGitLab(calls) {
+  const sent = [];
+  const request = async (method, path) => {
+    const call = calls.find((c) => c.method === method && c.path === path);
+    if (!call) throw Object.assign(new Error(`no recorded answer for ${method} ${path}`), { status: 599 });
+    sent.push(path);
+    return call.body;
+  };
+  request.graphql = async (query, variables) => {
+    assert.equal(query, gitlabLab.query, "the query the lab answered");
+    const call = calls.find((c) => c.path === "/api/graphql" && JSON.stringify(c.variables) === JSON.stringify(variables));
+    if (!call) throw Object.assign(new Error(`no recorded answer for ${JSON.stringify(variables)}`), { status: 599 });
+    sent.push(variables);
+    return call.body;
+  };
+  return { request, sent };
+}
+
+test("GitLab: a task names its parent and an issue its tasks, read through the work items API (#1301, measured on 19.6.2)", async () => {
+  assert.equal(HIERARCHY_QUERY, gitlabLab.query, "the query sent is the one measured: change it and measure again");
+  assert.ok(gitlabLab.complexity.score < gitlabLab.complexity.limit, "inside GitLab's query complexity limit");
+  const { request, sent } = replayGitLab(gitlabLab.calls);
+  const got = await readRoadmapItems({ members: ["gitlab:root/tasks"], readerFor: () => gitlabRoadmapReader({ request }), now });
+  const of = Object.fromEntries(got.items.map((i) => [i.ref, [i.parent, i.children]]));
+  assert.deepEqual(of, {
+    "gitlab:root/tasks#8": [null, []],
+    "gitlab:root/tasks#7": ["gitlab:root/web#2", []],
+    "gitlab:root/tasks#6": ["gitlab:root/tasks#2", []],
+    "gitlab:root/tasks#4": ["gitlab:root/tasks#1", []],
+    "gitlab:root/tasks#3": [null, []],
+    "gitlab:root/tasks#2": [null, ["gitlab:root/tasks#6"]],
+    "gitlab:root/tasks#1": [null, ["gitlab:root/tasks#4", "gitlab:root/tasks#5"]],
+  }, "a task's parent in its own project or another's, a moved task under its new parent, an issue's tasks open and closed, and a parent the reader cannot see read as none");
+  assert.equal(got.cut, false);
+  assert.deepEqual(sent.filter((s) => typeof s === "object"), [{ path: "root/tasks", iids: ["8", "7", "6", "4", "3", "2", "1"] }], "one query for the repository, the issues whose links are read");
+  // Read alone, as the list reads it.
+  const one = async (n) => (await gitlabRoadmapItemReader({ request })("root/tasks", { number: n, pull: false })).item;
+  assert.deepEqual([(await one(4)).parent, (await one(4)).children], [{ path: "root/tasks", number: 1 }, []]);
+  assert.deepEqual((await one(1)).children, [{ path: "root/tasks", number: 4 }, { path: "root/tasks", number: 5 }]);
+  assert.equal((await one(8)).parent, null);
+});
+
+test("GitLab: a hierarchy read that fails leaves the items without one and the read cut; a GitLab with no such field is not cut", async () => {
+  const issues = [{ iid: 2, issue_type: "issue", title: "a" }, { iid: 1, issue_type: "task", title: "b" }];
+  const rest = async (m, path) => (path.includes("/issues?state=opened") && path.endsWith("page=1") ? issues : []);
+  const withGraphql = (graphql) => Object.assign(async (...a) => rest(...a), { graphql });
+  const read = (graphql) => gitlabRoadmapReader({ request: withGraphql(graphql) })("acme/web", { limit: 10 });
+  const family = (got) => got.items.map((i) => [i.number, i.parent, i.children]);
+  const none = [[2, null, []], [1, null, []]];
+  const answered = { data: { project: { workItems: { nodes: [
+    { iid: "1", widgets: [{}, { parent: { reference: "acme/web#2", workItemType: { name: "Issue" } }, children: { nodes: [] } }] },
+    { iid: "2", widgets: [{ parent: { reference: "acme&3", workItemType: { name: "Epic" } }, children: { nodes: [{ reference: "acme/web#1", workItemType: { name: "Task" } }, { reference: "acme/web#9", workItemType: { name: "Epic" } }] } }] },
+  ] } } } };
+  const ok = await read(async () => answered);
+  assert.deepEqual(family(ok), [[2, null, [{ path: "acme/web", number: 1 }]], [1, { path: "acme/web", number: 2 }, []]], "an epic (a group's item, paid tiers) is no project's item and is not kept");
+  assert.equal(ok.cut, false);
+  for (const [why, graphql] of [
+    ["a call that throws", async () => { throw status(502); }],
+    ["errors and no data", async () => ({ errors: [{ message: "Internal server error" }] })],
+    ["data beside another error", async () => ({ ...answered, errors: [{ message: "Timeout on hierarchy", extensions: { code: "timeout" } }] })],
+    ["no project", async () => ({ data: { project: null } })],
+    ["no answer", async () => null],
+  ]) {
+    const got = await read(graphql);
+    assert.deepEqual(family(got), none, why);
+    assert.equal(got.cut, true, `${why}: cut, as a failed link read is`);
+  }
+  // As 19.6.2 answers an unknown field: a GitLab without the work items API, read as before and never cut for it.
+  const old = await read(async () => ({ errors: [{ message: "Field 'workItems' doesn't exist on type 'Project'", extensions: { code: "undefinedField", typeName: "Project", fieldName: "workItems" } }] }));
+  assert.deepEqual([family(old), old.cut], [none, false]);
+  // A request with no GraphQL (another caller's) asks nothing more and is not cut.
+  const plain = await gitlabRoadmapReader({ request: rest })("acme/web", { limit: 10 });
+  assert.deepEqual([family(plain), plain.cut], [none, false]);
+  // No issue read: nothing asked.
+  let asked = 0;
+  await gitlabRoadmapReader({ request: Object.assign(async () => [], { graphql: async () => { asked += 1; return answered; } }) })("acme/web", { limit: 10 });
+  assert.equal(asked, 0);
+  // One item read alone whose hierarchy read fails is still read, with none.
+  const single = Object.assign(async (m, path) => (path.endsWith("/links") ? [] : { iid: 1, state: "opened", updated_at: "2026-12-08T00:00:00Z" }), { graphql: async () => { throw status(500); } });
+  assert.deepEqual((await gitlabRoadmapItemReader({ request: single })("acme/web", { number: 1, pull: false })).item.parent, null);
+});
+
+test("GitLab: the hierarchy query uses every variable it declares and reads the issues whose links are read, at most a page", async () => {
+  const declared = [...HIERARCHY_QUERY.matchAll(/\$(\w+):/g)].map((m) => m[1]);
+  assert.deepEqual(declared, ["path", "iids"]);
+  for (const name of declared) assert.ok(HIERARCHY_QUERY.split(`$${name}:`).join("").includes(`$${name}`), `$${name} is used`);
+  assert.match(HIERARCHY_QUERY, /workItems\(iids: \$iids, first: 100\)/);
+  assert.match(HIERARCHY_QUERY, /children\(first: 20\)/);
+  const issues = Array.from({ length: 5 }, (_, i) => ({ iid: 5 - i, issue_type: "issue" }));
+  const sent = [];
+  const request = Object.assign(async (m, path) => (path.includes("/issues?state=opened") && path.endsWith("page=1") ? issues : []), { graphql: async (q, v) => (sent.push(v), { data: { project: { workItems: { nodes: [] } } } }) });
+  const got = await gitlabRoadmapReader({ request, linkReads: 3 })("acme/sub/web", { limit: 10 });
+  assert.deepEqual(sent, [{ path: "acme/sub/web", iids: ["5", "4", "3"] }], "the project by its whole path, the newest issues up to the link reads' bound");
+  assert.equal(got.cut, true, "past that bound the read is cut already, by the links");
+});
+
+test("GitLab: the roadmap's request posts GraphQL to the same GitLab with the same token header, bounded, no redirects, and start.mjs reads through it", async () => {
+  const seen = [];
+  const fetchFn = async (url, init) => {
+    seen.push({ url, method: init.method, headers: init.headers, redirect: init.redirect, signal: init.signal instanceof AbortSignal, body: init.body === undefined ? undefined : JSON.parse(init.body) });
+    if (url.includes("/refused")) return new Response("{\"message\":\"secret detail\"}", { status: 401 });
+    if (url.endsWith("/api/graphql")) return new Response(JSON.stringify({ data: { ok: true } }), { status: 200 });
+    return new Response("[]", { status: 200 });
+  };
+  const request = makeGitLabRoadmapRequest({ apiUrl: "https://gl.example/", token: "tok", fetchFn, timeoutMs: 1000 });
+  assert.deepEqual(await request("GET", "/projects/1/issues?x=1"), []);
+  assert.deepEqual(await request.graphql("query { x }", { a: 1 }), { data: { ok: true } });
+  assert.deepEqual(seen.map((s) => [s.method, s.url]), [["GET", "https://gl.example/api/v4/projects/1/issues?x=1"], ["POST", "https://gl.example/api/graphql"]]);
+  assert.equal(seen[1].headers["PRIVATE-TOKEN"], "tok");
+  assert.equal(seen[1].redirect, "error");
+  assert.equal(seen[1].signal, true);
+  assert.deepEqual(seen[1].body, { query: "query { x }", variables: { a: 1 } });
+  const refused = makeGitLabRoadmapRequest({ apiUrl: "https://gl.example/refused", token: "tok", fetchFn });
+  await assert.rejects(refused.graphql("query { x }", {}), (e) => e.status === 401 && !String(e.message).includes("secret"));
+  // The open, the done and the one-item reads of start.mjs take this request; the maker keeps the plain one.
+  const src = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
+  const forge = src.slice(src.indexOf("const forgeRoadmapRequest = async"), src.indexOf("const ROADMAP_READERS ="));
+  assert.match(forge, /if \(kind === "gitlab"\) return makeGitLabRoadmapRequest\(\{ apiUrl: config\.gitlab\.apiUrl, token, timeoutMs: ROADMAP_READ_MS \}\);/);
+  assert.match(src, /const readRoadmapItemNow = [^\n]*forgeRoadmapRequest\(kind, repo\)/);
 });

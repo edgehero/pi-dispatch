@@ -99,5 +99,5 @@ test("BY SHAPE: the roadmap's GitHub reads are each bounded, as the other forges
   assert.ok(at > 0, "the roadmap's request builder is found");
   const body = src.slice(at, src.indexOf("\n\t};", at));
   assert.match(body, /if \(kind === "github"\) \{[\s\S]*signal: AbortSignal\.timeout\(ROADMAP_READ_MS\)/);
-  for (const make of ["makeForgejoRequest", "makeGitLabRequest", "makeAzureRequest"]) assert.match(body, new RegExp(`${make}\\(\\{[^}]*timeoutMs: ROADMAP_READ_MS`), make);
+  for (const make of ["makeForgejoRequest", "makeGitLabRoadmapRequest", "makeAzureRequest"]) assert.match(body, new RegExp(`${make}\\(\\{[^}]*timeoutMs: ROADMAP_READ_MS`), make);
 });
