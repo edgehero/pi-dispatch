@@ -219,3 +219,57 @@ test("restartNeeded: file to file, names only, unknown where either read failed"
 	assert.equal(watch.names(), null, "a file that could not be read is unknown, never none");
 	assert.equal(changedKeys(null, {}), null);
 });
+
+// ---- security review of #1293 ------------------------------------------------------------------------------------------------
+
+test("a restart whose stop never settles still exits 75 at its bound, and says which ended it", async () => {
+	const run = async (stop) => {
+		const lines = [];
+		let exitCode = null;
+		const timers = [];
+		const setTimeoutFn = (fn, ms) => { const t = { fn, ms, done: false }; timers.push(t); return t; };
+		const clearTimeoutFn = (t) => { if (t) t.done = true; };
+		const restart = makeWorkerRestart({ supervisor: { stop() {} }, workers: () => [], stop, exit: (code) => { exitCode = code; }, log: (event, data) => lines.push([event, data]), setTimeoutFn, clearTimeoutFn, startDelayMs: 0, stopBoundMs: 30_000 });
+		restart.schedule({ mode: "now" });
+		const fire = async (ms) => { for (const t of timers.filter((x) => !x.done && x.ms === ms)) { t.done = true; t.fn(); } for (let i = 0; i < 20; i++) await Promise.resolve(); };
+		await fire(0);
+		return { lines, exitCode: () => exitCode, fire, restart };
+	};
+	const hung = await run(() => new Promise(() => {}));
+	assert.equal(hung.exitCode(), null, "it waits for the stop first");
+	await hung.fire(30_000);
+	assert.equal(hung.exitCode(), EXIT_WORKER_RESTART, "the bound ends a stop that never settles");
+	assert.deepEqual(hung.lines.at(-1), ["worker_restart_exit", { endedBy: "bound", exitCode: EXIT_WORKER_RESTART }]);
+	const clean = await run(async () => {});
+	assert.equal(clean.exitCode(), EXIT_WORKER_RESTART);
+	assert.deepEqual(clean.lines.at(-1), ["worker_restart_exit", { endedBy: "stopped", exitCode: EXIT_WORKER_RESTART }]);
+	const thrown = await run(async () => { throw new Error("close failed"); });
+	assert.equal(thrown.exitCode(), EXIT_WORKER_RESTART, "a stop that throws still exits 75");
+});
+
+test("the restart plan counts every running job, publishes an id unsafe to show as its digest, and binds them all", async () => {
+	const w = restartWorld({ jobs: [{ id: "gh-1", at: instant - 60_000 }, { id: "weird id; rm -rf /", at: instant - 30_000 }, { at: instant - 1_000 }] });
+	const plan = await w.ops.plan("worker-restart", { mode: "now" });
+	assert.equal(plan.plan.jobs.length + plan.plan.jobsMore, 3, "every job the worker runs is counted");
+	const ids = plan.plan.jobs.map((j) => j.id);
+	assert.equal(ids[0], "gh-1", "oldest first");
+	assert.match(ids[1], /^sha256:[0-9a-f]{16}$/, "an id unsafe to show is published as its digest");
+	assert.equal(ids[2], "unnamed-3", "a pickup with no id is still counted");
+	assert.ok(!JSON.stringify(plan.plan).includes("rm -rf"), "and never itself");
+	assert.equal(valid("worker-restart", "plan", plan), true);
+	w.setJobs([{ id: "gh-1", at: instant - 60_000 }, { id: "weird id; rm -rf / 2", at: instant - 30_000 }, { at: instant - 1_000 }]);
+	assert.equal((await w.ops.apply("worker-restart", { mode: "now" }, plan.digest)).reason, "plan-stale", "a job off the charset is bound too");
+});
+
+test("the restart plan binds this process's boot: a preview from before a restart, or a second apply after one, is refused plan-stale", async () => {
+	const before = makeHostOperations({ host: "worker-a", managed: true, platform: "linux", restart: { underWay: () => false, schedule: () => true }, runningJobs: () => [], now: () => instant });
+	const after = makeHostOperations({ host: "worker-a", managed: true, platform: "linux", restart: { underWay: () => false, schedule: () => true }, runningJobs: () => [], now: () => instant });
+	for (const input of [{ mode: "now" }, { mode: "drained", deadlineMin: 5 }]) {
+		const old = await before.plan("worker-restart", input);
+		assert.notEqual(old.digest, (await after.plan("worker-restart", input)).digest, `${input.mode}: two boots, two digests`);
+		assert.deepEqual(await after.apply("worker-restart", input, old.digest), { state: "refused", reason: "plan-stale" }, `${input.mode}: the fresh worker is not restarted again`);
+		assert.equal((await before.apply("worker-restart", input, old.digest)).state, "applied");
+	}
+	const pinned = (bootId) => makeHostOperations({ host: "worker-a", managed: true, platform: "linux", restart: { underWay: () => false, schedule: () => true }, bootId });
+	assert.equal((await pinned("x").plan("worker-restart", { mode: "now" })).digest, (await pinned("x").plan("worker-restart", { mode: "now" })).digest, "one boot, one digest");
+});

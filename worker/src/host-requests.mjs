@@ -31,6 +31,11 @@ export { hostRequestsQueueName } from "./worker-name.mjs";
 const REQUEST_OP_TIMEOUT_MS = 3_000;
 const HEX32 = /^[a-f0-9]{32}$/;
 const HEX64 = /^[a-f0-9]{64}$/;
+/**
+ * A pattern test that takes a string alone: `RegExp.test` coerces, so `["<32 hex>"]` passed as an id and rode into the
+ * log line and the result (security review of #1293). Every field of a request or a result is tested through this.
+ */
+const is = (re, v) => typeof v === "string" && re.test(v);
 const object = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 /** One pending slot's key; the family `host:*` already names (`docs/backup.md`), a request's claim and nothing else. */
@@ -49,8 +54,8 @@ export function makeHostRequestsQueue(connection, { host, metaWrite = true } = {
 export function hostRequestOf(raw) {
 	if (!object(raw) || raw.version !== HOST_REQUESTS_VERSION) return { refused: "unsupported" };
 	if (!HOST_OPERATIONS.includes(raw.op)) return { refused: "unsupported" };
-	if (!HEX32.test(raw.id ?? "") || !WORKER_NAME_RE.test(raw.host ?? "") || !TOKEN_NAME_RE.test(raw.by ?? "") || !HOST_PHASES.includes(raw.phase)) return { refused: "invalid-request" };
-	if (raw.phase === "apply" ? !HEX64.test(raw.expected ?? "") : raw.expected !== undefined) return { refused: "invalid-request" };
+	if (!is(HEX32, raw.id) || !is(WORKER_NAME_RE, raw.host) || !is(TOKEN_NAME_RE, raw.by) || !HOST_PHASES.includes(raw.phase)) return { refused: "invalid-request" };
+	if (raw.phase === "apply" ? !is(HEX64, raw.expected) : raw.expected !== undefined) return { refused: "invalid-request" };
 	const input = hostInputOf(raw.op, raw.input);
 	if (input === null) return { refused: "invalid-request" };
 	return { request: { version: HOST_REQUESTS_VERSION, id: raw.id, host: raw.host, by: raw.by, op: raw.op, phase: raw.phase, ...(raw.phase === "apply" ? { expected: raw.expected } : {}), input } };
@@ -67,7 +72,7 @@ function bounded(promise, timeoutMs = REQUEST_OP_TIMEOUT_MS) {
 
 /** Release a request's own claim: only while the slot still names this request (the holder), never another's. */
 async function releaseSlot(redis, data) {
-	if (!Number.isInteger(data?.slot) || data.slot < 0 || data.slot >= HOST_LIMITS.pendingMax || !WORKER_NAME_RE.test(data?.host ?? "") || !HEX32.test(data?.id ?? "")) return;
+	if (!Number.isInteger(data?.slot) || data.slot < 0 || data.slot >= HOST_LIMITS.pendingMax || !is(WORKER_NAME_RE, data?.host) || !is(HEX32, data?.id)) return;
 	await bounded(redis.eval(RELEASE_IF_MINE, 1, hostRequestSlotKey(data.host, data.slot), data.id)).catch(() => {});
 }
 
@@ -113,7 +118,7 @@ export async function enqueueHostRequest(queue, raw, { now = Date.now, random = 
  * not read). `unreachable` where Valkey did not answer the read.
  */
 export async function readHostRequest(queue, id) {
-	if (!HEX32.test(id ?? "")) return { id, state: "unknown" };
+	if (!is(HEX32, id)) return { id: null, state: "unknown" };
 	try {
 		const job = await bounded(queue.getJob(id));
 		if (!job) return { id, state: "unknown", gone: true };
@@ -162,7 +167,7 @@ export function startHostRequestsWorker({ connection, host, operations, now = Da
 	const worker = new WorkerClass(name, async (job) => {
 		const data = job.data;
 		const parsed = hostRequestOf(data);
-		const id = HEX32.test(data?.id ?? "") ? data.id : HEX32.test(job.id ?? "") ? job.id : "0".repeat(32);
+		const id = is(HEX32, data?.id) ? data.id : is(HEX32, job.id) ? job.id : "0".repeat(32);
 		const known = parsed.request ?? null;
 		const answer = (state, reason, extra = {}) => ({ version: HOST_REQUESTS_VERSION, id, op: known?.op ?? (HOST_OPERATIONS.includes(data?.op) ? data.op : null), phase: known?.phase ?? (HOST_PHASES.includes(data?.phase) ? data.phase : null), state, reason, ...extra });
 		let result;
@@ -186,7 +191,7 @@ export function startHostRequestsWorker({ connection, host, operations, now = Da
 		} finally {
 			await releaseSlot(redis, data);
 		}
-		log("host_request", { id, op: result.op, phase: result.phase, by: known?.by ?? null, state: result.state, reason: result.reason });
+		log("host_request", { id, op: result.op, phase: result.phase, by: known ? known.by : null, state: result.state, reason: result.reason });
 		return result;
 	}, { lockDuration: 30_000, ...workerOptions, connection, concurrency: 1, maxStalledCount: 0 });
 	onValkeyError(worker, "host request worker");

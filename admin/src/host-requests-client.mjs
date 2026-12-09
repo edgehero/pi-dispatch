@@ -30,10 +30,25 @@ export const HOST_ASKS_KEEP_MS = 10 * 60_000;
 export const HOST_ASKS_MAX = 32;
 
 /**
- * Which way a request goes: `{ transport: "queue" }`, `{ transport: "child", operation }`, or `{ refused, version? }`.
- * `row` is the host's registry row (`readLiveHosts`), null where none was read.
+ * A registry read (`readHosts`) as one host's row: `{ row }` (null where the registry holds none for it: its worker is not
+ * running), `{ unread: true }` where the read was not whole and does not hold it (its row may be there and was not
+ * read, which is not a row that is absent), or `{ unreachable: true }`.
  */
-export function hostTransport({ host, op, input = {}, row, selfHost = null, childGranted = false, childOperations = [] }) {
+export function rowOfRead(read, host) {
+  if (!read || read.unreachable || !Array.isArray(read.hosts)) return { unreachable: true };
+  const row = read.hosts.find((h) => h?.name === host) ?? null;
+  if (row) return { row };
+  return read.incomplete || (Array.isArray(read.unreadHosts) && read.unreadHosts.includes(host)) ? { unread: true } : { row: null };
+}
+
+/**
+ * Which way a request goes: `{ transport: "queue" }`, `{ transport: "child", operation }`, or `{ refused, version? }`.
+ * `row` is the host's registry row (`readLiveHosts`), null where the registry holds none; `rowUnread` says the read did
+ * not reach it, which refuses every operation (`registry-unread`) and never falls to the setup child: a stopped worker is
+ * what lets the child serve, and an unread row says nothing of that (security review of #1293).
+ */
+export function hostTransport({ host, op, input = {}, row, rowUnread = false, selfHost = null, childGranted = false, childOperations = [] }) {
+  if (rowUnread === true) return { refused: "registry-unread" };
   if (row && Number.isSafeInteger(row.hostRequests) && row.hostRequests >= 1) return { transport: "queue" };
   const operation = HOST_CHILD_OPERATIONS[op] ?? null;
   const drainedOnLive = op === "worker-restart" && input?.mode === "drained" && row;
@@ -52,17 +67,17 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
   /** Where a request for `host` would go now, read fresh (the registry row and the grant), before anything is asked. */
   async function route({ host, op, input }) {
     const read = await readRow(host);
-    if (read?.unreachable) return { refused: "unavailable" };
+    if (!read || read.unreachable) return { refused: "unavailable" };
     let self = null;
     try { self = selfHost(); } catch { self = null; }
     let granted = false;
     try { granted = child?.granted?.() === true; } catch { granted = false; }
-    return { ...hostTransport({ host, op, input, row: read?.row ?? null, selfHost: self, childGranted: granted, childOperations: child?.operations?.() ?? [] }), row: read?.row ?? null };
+    return { ...hostTransport({ host, op, input, row: read.row ?? null, rowUnread: read.unread === true, selfHost: self, childGranted: granted, childOperations: child?.operations?.() ?? [] }), row: read.row ?? null };
   }
 
   async function askHost({ host, op, phase, input = {}, expected, by }) {
     const refused = (reason, extra = {}) => ({ state: "refused", reason, ...extra });
-    if (!WORKER_NAME_RE.test(host ?? "") || !HOST_OPERATIONS.includes(op) || !HOST_PHASES.includes(phase) || hostInputOf(op, input) === null) return refused("invalid-request");
+    if (typeof host !== "string" || !WORKER_NAME_RE.test(host) || !HOST_OPERATIONS.includes(op) || !HOST_PHASES.includes(phase) || hostInputOf(op, input) === null) return refused("invalid-request");
     const way = await route({ host, op, input });
     if (way.refused) return refused(way.refused, way.version !== undefined ? { version: way.version } : {});
     if (way.transport === "child") return { transport: "child", operation: way.operation };
@@ -89,7 +104,7 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
     route,
     /** A request the setup child applied for this host (the child transport), remembered as the queue's are. */
     note({ host, op }) {
-      if (!WORKER_NAME_RE.test(host ?? "") || !HOST_OPERATIONS.includes(op)) return;
+      if (typeof host !== "string" || !WORKER_NAME_RE.test(host) || !HOST_OPERATIONS.includes(op)) return;
       asks.push({ host, op, at: Number(now()) });
       prune();
     },

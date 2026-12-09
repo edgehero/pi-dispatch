@@ -222,3 +222,22 @@ test("PI_HOST_REQUESTS: on unless 0, and any other value refuses to boot", () =>
 	assert.equal(hostRequestsEnabled({ PI_HOST_REQUESTS: "0" }), false);
 	for (const bad of ["false", "off", "no", " 0"]) assert.throws(() => hostRequestsEnabled({ PI_HOST_REQUESTS: bad }), /invalid PI_HOST_REQUESTS/);
 });
+
+// Security review of #1293: `RegExp.test` coerces, so a one-element array passed as a string field.
+test("a field of a request or a result is a string before any pattern is asked of it: a one-element array is refused", async () => {
+	for (const patch of [{ id: [hex(1)] }, { host: [["worker-a"]] }, { by: ["alice"] }, { phase: "apply", expected: ["b".repeat(64)] }]) {
+		assert.equal(hostRequestOf({ ...request(1), ...patch }).refused, "invalid-request", JSON.stringify(patch));
+	}
+	const plan = { boundSec: 120, running: false, lastAt: null, lastByWorker: null, everyHours: null };
+	assert.equal(validHostResult({ version: 1, id: [hex(1)], op: "doctor", phase: "plan", state: "planned", reason: "ready", digest: "c".repeat(64), plan }), false);
+	assert.equal(validHostResult({ version: 1, id: hex(1), op: "doctor", phase: "plan", state: "planned", reason: "ready", digest: ["c".repeat(64)], plan }), false);
+	assert.equal((await readHostRequest(queueFake(), [hex(1)])).state, "unknown");
+	assert.equal((await enqueueHostRequest(queueFake(), { ...request(2), by: ["alice"] }, { now: () => instant })).refused, "invalid-request");
+	// The consumer: an array never rides into the log line or the answer.
+	const w = consumerWorld();
+	const got = await w.worker.handler({ id: hex(3), data: { ...request(3), id: [hex(3)], by: ["alice"], requestedAt: instant, slot: 0 } });
+	assert.equal(got.id, hex(3), "the job's own id, a string");
+	assert.equal(got.reason, "invalid-request");
+	assert.deepEqual(w.lines.map(([, d]) => [typeof d.id, d.by]), [["string", null]]);
+	assert.equal(w.calls.length, 0);
+});

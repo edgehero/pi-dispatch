@@ -927,10 +927,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // says it answers, else on this console's own host the setup child above for what it supports, else a closed refusal.
     const hostRequests = m.hostRequestsClient?.makeHostRequestsClient({
       queueFor: (host) => fleet.hostRequestsQueue(host),
-      readRow: async (host) => {
-        const read = await m.readModel.readHosts({ url: side.paths.valkeyUrl, now, prune: false });
-        return read?.unreachable ? { unreachable: true } : { row: (read?.hosts ?? []).find((h) => h?.name === host) ?? null };
-      },
+      // A read that was not whole and does not hold the host is unread, never absent (`rowOfRead`).
+      readRow: async (host) => m.hostRequestsClient.rowOfRead(await m.readModel.readHosts({ url: side.paths.valkeyUrl, now, prune: false }), host),
       selfHost: () => m.readModel.doctorSelfName?.(side.env) ?? null,
       child: setup ? { granted: () => setup.granted?.() === true, operations: () => setupOperations } : null,
       now,

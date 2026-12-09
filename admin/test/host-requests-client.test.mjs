@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { parseConnection, makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { hostRequestSlotKey, startHostRequestsWorker } from "@edgehero/pi-dispatch/host-requests";
 import { HOST_LIMITS } from "@edgehero/pi-dispatch/setup-contract";
-import { hostTransport, makeHostRequestsClient, makeHostRequestsQueue } from "../src/host-requests-client.mjs";
+import { hostTransport, makeHostRequestsClient, makeHostRequestsQueue, rowOfRead } from "../src/host-requests-client.mjs";
 
 // Issue #1293 (INT-HOST-REQUESTS): the console's side. The transport is chosen by capability, and a request asked
 // through the queue is answered by the host's own consumer (a real Valkey in the CI posture).
@@ -80,4 +80,25 @@ test("a request asked through the queue is answered by the host's own consumer, 
   const silentApply = makeHostRequestsClient({ queueFor, readRow: async () => ({ row: { name: quiet, hostRequests: 1 } }), applyWaitMs: 300, pollMs: 50 });
   const unknown = await silentApply.askHost({ host: quiet, op: "doctor", phase: "apply", expected: digest, by: "alice" });
   assert.deepEqual([unknown.state, unknown.reason], ["unknown", "host-did-not-answer"], "an apply nobody answered may still be taken until it expires");
+});
+
+// Security review of #1293: a registry read that is not whole is no proof a host's worker is stopped, so it never lets the
+// console's own host fall to the setup child (whose restart interrupts what a drained one waits for).
+test("a row the registry read did not reach is unread, never absent: every operation is refused registry-unread, never the child", async () => {
+  assert.deepEqual(rowOfRead({ hosts: [{ name: "mini1", hostRequests: 1 }] }, "mini1"), { row: { name: "mini1", hostRequests: 1 } });
+  assert.deepEqual(rowOfRead({ hosts: [] }, "mini1"), { row: null }, "a whole read without it: its worker is not running");
+  assert.deepEqual(rowOfRead({ hosts: [], incomplete: "1 of 2 host rows not read", unreadHosts: ["mini1"] }, "mini1"), { unread: true });
+  assert.deepEqual(rowOfRead({ hosts: [], incomplete: "1 of 2 host rows not read" }, "mini1"), { unread: true }, "a read that names none it missed");
+  assert.deepEqual(rowOfRead({ hosts: [{ name: "mini1", hostRequests: 1 }], incomplete: "x", unreadHosts: ["mini2"] }, "mini1"), { row: { name: "mini1", hostRequests: 1 } });
+  assert.deepEqual(rowOfRead({ unreachable: "down" }, "mini1"), { unreachable: true });
+  assert.deepEqual(rowOfRead(null, "mini1"), { unreachable: true });
+  const child = { selfHost: "mini1", childGranted: true, childOperations: ["setup-doctor", "setup-worker-restart", "setup-receiver-restart", "setup-egress-start"] };
+  for (const [op, input] of [["doctor", {}], ["worker-restart", { mode: "drained", deadlineMin: 5 }], ["worker-restart", { mode: "now" }], ["receiver-restart", {}], ["egress-start", {}]]) {
+    assert.deepEqual(hostTransport({ host: "mini1", op, input, row: null, rowUnread: true, ...child }), { refused: "registry-unread" }, `${op}: never the child`);
+  }
+  const asked = [];
+  const client = makeHostRequestsClient({ queueFor: (h) => { asked.push(h); throw new Error("no queue"); }, readRow: async () => ({ unread: true }), selfHost: () => "mini1", child: { granted: () => true, operations: () => child.childOperations } });
+  assert.deepEqual(await client.askHost({ host: "mini1", op: "worker-restart", phase: "plan", input: { mode: "drained", deadlineMin: 5 }, by: "alice" }), { state: "refused", reason: "registry-unread" });
+  assert.deepEqual(asked, []);
+  assert.equal((await client.askHost({ host: ["mini1"], op: "doctor", phase: "plan", by: "alice" })).reason, "invalid-request", "a host is a string");
 });

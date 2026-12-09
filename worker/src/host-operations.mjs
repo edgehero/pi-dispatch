@@ -19,9 +19,10 @@
  * The two that change the host's services take the deployment's setup lock (`setup-lock.mjs`), so they and the console's
  * own setup child never act at once.
  */
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { HOST_LIMITS, HOST_OPERATIONS } from "./setup-contract.mjs";
 import { EXIT_WORKER_RESTART } from "./exit-code.mjs";
+import { publishedJobId } from "./live-jobs.mjs";
 
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const refused = (reason, extra = {}) => ({ state: "refused", reason, ...extra });
@@ -48,6 +49,10 @@ export function makeHostOperations({
 	egress = null,
 	// `() => { release() } | { refusal }`: the deployment's setup lock, for the two that change a service.
 	lock = () => ({ release() {} }),
+	// This process's boot identity, made once per worker process (one `makeHostOperations` per boot), bound into the
+	// restart plan's digest: a preview taken before a restart, or another person's apply still queued behind one, is
+	// refused `plan-stale` by the fresh worker rather than restarting it again (security review of #1293).
+	bootId = randomBytes(16).toString("hex"),
 	now = Date.now,
 } = {}) {
 	const manager = managed ? managerOf(platform) : null;
@@ -65,11 +70,17 @@ export function makeHostOperations({
 
 	function restartPlan(input) {
 		const at = Number(now());
-		const rows = (runningJobs() ?? []).filter((j) => typeof j?.id === "string" && /^[A-Za-z0-9._:-]{1,128}$/.test(j.id)).map((j) => ({ id: j.id, ageSec: Number.isSafeInteger(j.at) ? Math.max(0, Math.floor((at - j.at) / 1000)) : 0 })).sort((a, b) => b.ageSec - a.ageSec || a.id.localeCompare(b.id));
-		const jobs = rows.slice(0, HOST_LIMITS.jobsListed);
+		// EVERY running job counts (security review of #1293: one whose id is off the list's charset was neither listed,
+		// counted nor bound, so a preview could say nothing is interrupted while it was). Its id is published as the
+		// registry row publishes one (`publishedJobId`: itself where safe to show, else its digest), and the digest binds
+		// the ids themselves; an entry with no id at all is still counted, by its pickup.
+		const all = (runningJobs() ?? []).filter((j) => j !== null && typeof j === "object");
+		const rows = all.map((j, i) => ({ id: publishedJobId(j.id) ?? `unnamed-${i + 1}`, raw: typeof j.id === "string" ? j.id : null, ageSec: Number.isSafeInteger(j.at) ? Math.max(0, Math.floor((at - j.at) / 1000)) : 0 })).sort((a, b) => b.ageSec - a.ageSec || a.id.localeCompare(b.id));
+		const jobs = rows.slice(0, HOST_LIMITS.jobsListed).map(({ id, ageSec }) => ({ id, ageSec }));
 		const plan = { mode: input.mode, deadlineMin: input.mode === "drained" ? input.deadlineMin : null, managed: managed === true, manager, jobs, jobsMore: rows.length - jobs.length, underWay: restart?.underWay?.() === true, exitCode: EXIT_WORKER_RESTART };
 		// A restart now interrupts what runs, so its digest binds which jobs those are; a drained one waits for whatever runs.
-		const digest = hash({ op: "worker-restart", host, mode: plan.mode, deadlineMin: plan.deadlineMin, managed: plan.managed, manager, exitCode: EXIT_WORKER_RESTART, ...(plan.mode === "now" ? { jobs: rows.map((j) => j.id).sort() } : {}) });
+		// Both bind this process's boot identity, so only the process the person previewed is restarted.
+		const digest = hash({ op: "worker-restart", host, bootId, mode: plan.mode, deadlineMin: plan.deadlineMin, managed: plan.managed, manager, exitCode: EXIT_WORKER_RESTART, ...(plan.mode === "now" ? { jobs: rows.map((j) => j.raw ?? j.id).sort(), count: rows.length } : {}) });
 		return { plan, digest };
 	}
 
