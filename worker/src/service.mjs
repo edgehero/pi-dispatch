@@ -59,7 +59,7 @@ import { sharedShellIgnored } from "./deployment-venue.mjs";
 import { egressArmed, egressProxyName } from "./egress.mjs";
 import { ENV_WRITER_FS, updateEnvFile } from "./env-file.mjs";
 import { operatorCount, readTokensFile, tokensFilePath } from "./console-tokens.mjs";
-import { resolveSetupWorkerEntry, setupCachePath } from "./setup-host-entry.mjs";
+import { looseSetupAdvice, resolveSetupWorkerEntry, setupCachePath } from "./setup-host-entry.mjs";
 import { cliDeploymentEnv, deploymentServiceEnv } from "./service-env.mjs";
 import * as nodeFs from "node:fs";
 import { MODEL_ENDPOINTS_INCLUDE_NAME } from "./model-endpoints.mjs";
@@ -604,7 +604,12 @@ export async function runService(argv = [], deps = {}) {
 		if (resolved.error) return fail(err, resolved.error);
 		ctx.envSetup = resolved.path;
 	}
-	if (ctx.hostSetup && (!(deps.setupEntry ?? resolveSetupWorkerEntry)().entry || setupCachePath(ctx.consoleEntry))) return fail(err, "--host-setup needs durable installed worker and console entries, never npm execution-cache paths");
+	if (ctx.hostSetup) {
+		const worker = (deps.setupEntry ?? resolveSetupWorkerEntry)();
+		// A mode npm gave everything under a umask of 002 is named as that (issue #1354), not as a cache it never came from.
+		if (!worker.entry && worker.loose && !setupCachePath(ctx.consoleEntry)) return fail(err, `--host-setup needs a worker entry only this account can change: ${looseSetupAdvice(worker.loose, (() => { try { return ctx.realpath(ctx.deployDir); } catch { return ctx.deployDir; } })())}`);
+		if (!worker.entry || setupCachePath(ctx.consoleEntry)) return fail(err, "--host-setup needs durable installed worker and console entries, never npm execution-cache paths");
+	}
 
 	if (deps.setupPlan === true) return setupServicePlan(ctx, cmd);
 	if (deps.setupExpected !== undefined) {

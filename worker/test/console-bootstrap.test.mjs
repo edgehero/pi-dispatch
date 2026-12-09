@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { boundedCommand, ensureConsoleShortcut, flagValue, MANAGER_PROBE_MAX_BUFFER, runConsoleUp, upArgvOf, verifyConsolePeer } from "../src/console-bootstrap.mjs";
+import { resolveSetupWorkerEntry } from "../src/setup-host-entry.mjs";
 import { runUp } from "../src/up.mjs";
 import { readTokensFile, addToken } from "../src/console-tokens.mjs";
 
@@ -86,6 +87,34 @@ test("cache/version/platform/manager/token refusals happen before an up mutation
 		assert.equal(calls.some((argv) => argv[0] === "up"), false, mode);
 		assert.equal(fs.existsSync(join(cwd, ".env")), false, mode);
 	}
+});
+
+test("a deployment npm left group-writable is named with what to run, not as an npm cache, before any change (#1354)", async () => {
+	const { deps, calls, lines, cwd } = harness();
+	// The worker as By hand installs it under a umask of 002: npm writes with no mode of its own, so the umask decides.
+	const root = join(cwd, "node_modules", "@edgehero", "pi-dispatch");
+	const entry = join(root, "src", "cli.mjs");
+	const before = process.umask(0o002);
+	try {
+		fs.mkdirSync(join(root, "src"), { recursive: true });
+		fs.writeFileSync(join(root, "package.json"), JSON.stringify({ name: "@edgehero/pi-dispatch", version: "4.3.1" }));
+		fs.writeFileSync(entry, "");
+	} finally { process.umask(before); }
+	deps.resolveSetupEntry = () => resolveSetupWorkerEntry({ entry });
+	assert.equal(await runConsoleUp(["--console", "--yes"], deps), 2);
+	assert.deepEqual(calls, []);
+	assert.equal(fs.existsSync(join(cwd, ".env")), false);
+	const said = lines.join("");
+	assert.ok(said.startsWith(`up --console: ${entry} can be written by its group or others (mode 664)`), said);
+	assert.ok(said.includes(`Run chmod -R go-w ${cwd}, and umask 022 before any later npm install here, then run this again.`), said);
+	assert.equal(said.includes("npm execution cache"), false);
+	// The admin package the same way, once the worker is tight: named too, with the same advice.
+	lines.length = 0;
+	deps.resolveSetupEntry = () => ({ entry, version: "4.3.1" });
+	fs.chmodSync(join(cwd, "admin", "dist"), 0o775);
+	assert.equal(await runConsoleUp(["--console", "--yes"], deps), 2);
+	assert.equal(lines.join(""), `up --console: ${join(cwd, "admin", "dist")} can be written by its group or others (mode 775), so another account could change what a service runs. npm installs that way under a umask of 002, which Debian and Ubuntu give a user with a group of their own. Run chmod -R go-w ${cwd}, and umask 022 before any later npm install here, then run this again.\n`);
+	assert.deepEqual(calls, []);
 });
 
 test("ambiguous operator selection and decline preserve existing state", async () => {

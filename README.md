@@ -84,6 +84,7 @@ opens your browser on the checklist, already signed in.
 **By hand**, install into a folder that will stay there:
 
 ```bash
+umask 022    # Debian and Ubuntu give 002, and setup refuses files your group could change
 mkdir my-dispatch && cd my-dispatch && npm init -y
 npm install --save-exact @edgehero/pi-dispatch@5.6.1 @edgehero/pi-dispatch-admin@5.6.1 @earendil-works/pi-coding-agent@1.8.0 --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund
 ./node_modules/.bin/pi-dispatch up --console
@@ -610,7 +611,7 @@ beside what already runs on that machine ([`docs/sizing.md`](docs/sizing.md)).
 ## Set up a host
 
 A machine that runs jobs for good, rather than while you watch. As an ordinary account, not root, with Docker or rootless Podman and Node
-22.19 or newer installed, install into a folder that stays ([step 2 of Install](#install-in-four-steps)), then:
+22.19 or newer installed, install into a folder that stays ([step 2 of Install](#install-in-four-steps)), under `umask 022` as shown there, then:
 
 ```bash
 ./node_modules/.bin/pi-dispatch up --console     # lists each action and asks first: job image, Valkey, egress proxy, config, the console's service

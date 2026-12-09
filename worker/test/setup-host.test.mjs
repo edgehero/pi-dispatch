@@ -206,6 +206,39 @@ test("the durable entry resolver accepts the worker artifact and refuses disposa
 	assert.equal(resolveSetupWorkerEntry({ entry }).refusal, "unsafe-entry");
 });
 
+/** A package tree made the way npm extracts one: folders and files with no mode of their own, so the umask decides (issue #1354). */
+function installUnderUmask(root, umask) {
+	const before = process.umask(umask);
+	try {
+		fs.mkdirSync(join(root, "src"), { recursive: true });
+		fs.writeFileSync(join(root, "package.json"), JSON.stringify({ name: "@edgehero/pi-dispatch", version: "5.6.1" }));
+		fs.writeFileSync(join(root, "src", "cli.mjs"), "");
+	} finally { process.umask(before); }
+	return join(root, "src", "cli.mjs");
+}
+
+test("a worker npm installed under a umask of 002 is refused for its mode, and the refusal names the path and mode (#1354)", () => {
+	const base = fs.realpathSync(tempDir("setup-entry-umask-"));
+	const deployment = join(base, "my-dispatch");
+	fs.mkdirSync(deployment, { mode: 0o700 });
+	const entry = installUnderUmask(join(deployment, "node_modules", "@edgehero", "pi-dispatch"), 0o002);
+	const got = resolveSetupWorkerEntry({ entry });
+	assert.equal(got.refusal, "unsafe-entry");
+	assert.deepEqual(got.loose, { path: entry, mode: fs.statSync(entry).mode & 0o7777 });
+	assert.ok(got.loose.mode & 0o020, "the umask left it group-writable");
+	// What the refusal tells the person to run: every folder and file in the deployment loses its group and other write bits.
+	const tighten = (path) => { fs.chmodSync(path, fs.statSync(path).mode & ~0o022 & 0o7777); if (fs.statSync(path).isDirectory()) for (const name of fs.readdirSync(path)) tighten(join(path, name)); };
+	tighten(deployment);
+	assert.deepEqual(resolveSetupWorkerEntry({ entry }), { entry, version: "5.6.1" });
+	// Only the metadata loose: named, since it is what refused.
+	const metadata = join(deployment, "node_modules", "@edgehero", "pi-dispatch", "package.json");
+	fs.chmodSync(metadata, 0o664);
+	assert.deepEqual(resolveSetupWorkerEntry({ entry }).loose, { path: metadata, mode: 0o664 });
+	// From a cache the cache is the answer, whatever its modes.
+	const cached = installUnderUmask(join(base, "_npx", "123", "node_modules", "@edgehero", "pi-dispatch"), 0o002);
+	assert.deepEqual(resolveSetupWorkerEntry({ entry: cached }), { refusal: "unsafe-entry" });
+});
+
 test("selected-provider Add preserves every other key and the effective default; previews cannot retarget a shared slot", async () => {
 	const deps = await pinnedProviders(host("PI_PROVIDER=anthropic\nANTHROPIC_API_KEY=existing-anthropic\nPI_SETTINGS_FILE=settings.json\nUNRELATED=preserve\n"));
 	const path = join(deps.cwd, ".env");
