@@ -1008,7 +1008,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       // Issue #849: the remembered browsers, for their page. The listing carries each record's hash for the actions; the page needs none of them.
       devices: devices ? () => { const listed = devices.list(); return listed.problem ? listed : { ...listed, devices: listed.devices.map(({ hash, ...rest }) => rest) }; } : null,
       connections: (snapshot, { within, files = null } = {}) => m.connectionsView.readConnections({ snapshot, files, env: shellEnv, deploymentDir: config.dir, paths: side.paths, fs, now: now(), redis, platform: io.platform ?? process.platform, uid, within }),
-      projectView: (id, snapshot, { within } = {}) => m.projectView.readProjectView({ id, snapshot, paths: side.paths, env: side.env, deploymentDir: config.dir, pricing, fleet, fs, now: now(), platform: io.platform ?? process.platform, uid, within }),
+      // Issue #1292: `reads`, the reads several projects share (`sharedProjectReads`), handed on by the fleet chat's Projects read.
+      projectView: (id, snapshot, { within, reads } = {}) => m.projectView.readProjectView({ id, snapshot, paths: side.paths, env: side.env, deploymentDir: config.dir, pricing, fleet, fs, now: now(), platform: io.platform ?? process.platform, uid, within, ...(reads ? { reads } : {}) }),
       triggerCheck: (input) => m.triggerCheck.checkTriggerEvent({ input, triggersPath: side.paths.triggersPath, fs }),
       triggerList: async (snapshot, { within } = {}) => {
         const [history, zones] = await Promise.all([
@@ -1168,7 +1169,9 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       setup,
     };
     // Issue #1191: the console's side of the fleet chat, for its routes and its page: none without a Valkey client.
-    const chat = redis ? makeChatService({ redis, fleetChat: () => fleetChatState({ residents: actionDeps.residents, now: now() }), deps: { rm: m.readModel, paths: side.paths, env: side.env, residents: actionDeps.residents, pins: actionDeps.pins, lifecycleFeed: actionDeps.lifecycleFeed, audit, fleet, readOnly: () => Boolean(config.readOnly), starters: actionDeps.starters, heldModels: async () => (await import("../held-models.mjs")).readHeldModels({ deploymentDir: config.dir, env: shellEnv, paths: side.paths, fs }) }, skill: () => readOperateSkill({ fs }), now, log }) : null;
+    // Issue #1292: with the pages' own reads and renderers (`pages`, `pageDeps`), so its section reads and the page in view
+    // read what each page reads for the person's role, never a read of their own.
+    const chat = redis ? makeChatService({ redis, fleetChat: () => fleetChatState({ residents: actionDeps.residents, now: now() }), deps: { rm: m.readModel, paths: side.paths, env: side.env, residents: actionDeps.residents, pins: actionDeps.pins, lifecycleFeed: actionDeps.lifecycleFeed, audit, fleet, readOnly: () => Boolean(config.readOnly), starters: actionDeps.starters, heldModels: async () => (await import("../held-models.mjs")).readHeldModels({ deploymentDir: config.dir, env: shellEnv, paths: side.paths, fs }), pages: m.pages, pageDeps }, skill: () => readOperateSkill({ fs }), now, log }) : null;
     pageDeps.fleetChat = chat;
     // Issue #1193: a subscription's sign-in from the browser, on a console with host setup, by the worker's own entry.
     const setupLogins = setupEnabled ? (await import("../setup-login.mjs")).makeSetupLogins({ cliPath: setupEntry.entry, deployment: config.dir, env: shellEnv }) : null;

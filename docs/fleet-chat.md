@@ -112,6 +112,36 @@ The console answers the fleet chat and the people who talk to it on routes of it
   one queue: a call that names neither pauses nothing. On a small local model, asking "is the fleet paused?" once
   became a call to pause it.
 
+## What it reads
+
+The fleet chat reads every section of the console (#1292), each through that section's own page as it reads for you: an
+operator's chat reads what an operator's page shows, and nothing a page would not show you. One read per section, with a
+filter, so the chat chooses between few tools:
+
+| Tool | What it reads |
+|---|---|
+| `dispatch_parked` | Every open question and approval, in Parked's order (newest first): its project, repository and item, its run (or the resident that asks), how long it has waited, its priority (*blocking*, *high*, *normal* or *low*; *normal* when the request named none), how many items it says it blocks, the roadmap items it holds up (the item itself on a roadmap, the items the forge says it blocks, the items the roadmap's flow says depend on it), whether a run answers it now, and its page; and the roadmaps that wait for you. For an operator also what each request says it blocks, with the agent's words, a resident's question's words and a choice question's choices. Enough for "which parked issues are blocking me most?" |
+| `dispatch_projects` | Every project: its members, what is parked and in line for it, its roadmap's mode and Now, and its spend in its window against its share. |
+| `dispatch_roadmap` | One project's roadmap whole (`project`), or with none every roadmap and every central list at once (each list's projects, its Now limit, a project that went and its lanes), or one list whole (`list`). References only: an item's title is read on the forge. A project's or a list's goals are not read. |
+| `dispatch_automation` | One `section`, or all: `triggers` (each one's row, flow, schedule, next run and stalls), `merge` (each merge grant's mode, its decisions with the shadow's, whether merging is stopped), `watch`, `dispatchers` (and one's journal, `dispatcher`), `held` (requests held on a wait condition; for an operator what each waits on) and `starters`. |
+| `dispatch_spend` | Today's use against the budget and each cap, the budget split inside the envelope, capacity, and the `range`'s breakdown by flow, model and project. |
+| `dispatch_fleet` | The hosts (version, beat, slots, budget, venues, kept sandboxes), each host's failing and warning doctor checks, the queues and workers, and for an operator the audit log's 20 newest rows. |
+| `dispatch_page` | The page your message is about, or another by its address (`path`): what that page shows you, as plain text, each console link with its address. |
+
+- **The page you are on.** A message sent from the dock says the page it is about (*About: Parked inbox*); the chat
+  reads that page with `dispatch_page`, so "this" means the page. An address the console does not know, a page your
+  role does not open (an operator's page for a viewer), and a run, project or resident the console does not have read
+  nothing and say why.
+- **Text from outside.** A page's text, a resident's question's words, a choice's label and what a request says it
+  blocks were written by a run, an agent or a page: they reach the chat marked as data to read, and the conversation's
+  changes wait for your confirm from then on, as with any other read that holds them.
+- **No key.** Every answer goes through the worker's token redactor, so a token someone put in a trigger, a project's
+  name, a resident's entry or a question reaches the chat as `[redacted]`.
+- **Big answers** are cut to what one tool's answer may hold (192 KiB): the longest lists first, said in the answer, so
+  the chat can narrow its question or read one item's page.
+- **Slow reads.** Each of these reads answers within 10 seconds: what it could not read by then (a Valkey that stopped
+  answering, a slow history) it says as not read, never as none, and the rest of its answer stands.
+
 ## The chat page
 
 Open `/chat` on the console (operators only). On the left are your conversations, newest first, and New conversation;
