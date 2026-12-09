@@ -209,7 +209,7 @@ No report found a gap on WorkNewTask.
 
 ### #1263: a desk's read-only forge view
 
-- [ ] **Issue text through the worker.** WorkResident: issue text fetched through the worker and marked as text from outside. What it gets lists forge read, label, comment instead. Source: #1263.
+- [ ] **Issue text through the worker.** WorkResident: issue text fetched through the worker and marked as text from outside. What it gets lists Forge read, and no forge write for a model side. Source: #1263.
 
 ### #1264: OAuth-only MCP servers
 

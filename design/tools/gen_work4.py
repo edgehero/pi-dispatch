@@ -4,8 +4,8 @@ no feature is removed. Each card keeps one feature whole, in the one layout.
 Cards:
 - WorkKeptPage: a kept page or file open in the shell, its sealed frame, its buttons' preview, pinning (ArtifactPage,
   ArtifactStates, ArtifactButtonPreview, and a run's kept files).
-- WorkResident: an always-on automation's own page: its status line, its living page, questions waiting on you, what
-  it gets, its spend (ResidentPage, ResidentDetail).
+- WorkResident: an always-on automation's own page: its status line, its living page, questions waiting on you, its
+  messages (#1266), what it gets incl. forge read (#1263), its spend (ResidentPage, ResidentDetail).
 - WorkWatchLearn: a watch's findings and board, and a learning automation's proposals (WatchBoard, Dispatcher*).
 - WorkSpendViews: Budget split, Capacity and Breakdown (SpendBudgetSplit, SpendCapacity, SpendBreakdown).
 - WorkFlowsMap: which automation starts which skill, what calls what, what nothing reaches (TopologyScreen).
@@ -60,11 +60,36 @@ def resident_page():
     <li class="rs-q">{mark("ask")}<div><b>web#529: a bug or a feature request?</b><small>asked 1h ago</small><div class="tk__acts">{btn("Bug", "")}{btn("Feature", "")}</div></div></li></ul>
   <p class="wf-sys__l">Drawn from the page triage writes. An answer goes to its read-only inbox, as a message reaches a job.</p>""", id_="p-wrs2-page")
     pages = wcard("Pages it keeps", nexts([("eye", "decisions.html", "updated 6m ago · pinned to Home"), ("eye", "weekly.html", "updated Monday")]), id_="p-wrs2-pages")
-    feed = wcard("What it did", nexts([("issue", "Labelled api#171 pi:fix", "4m ago"), ("comment", "Asked about web#529", "1h ago"), ("done", "Closed docs#92 as a duplicate of docs#80", "2h ago")]), id_="p-wrs2-feed")
-    gets = wcard("What it gets", props([("Model", code("claude-haiku-5-5") + " through the relay"), ("Forge", "acme/api, acme/web: read, label, comment"), ("Memory", "1 GiB, outside the job slots"), ("Its entry", code("residents/triage.json") + ", read-only here")]), id_="p-wrs2-gets")
+    feed = wcard("What it did", nexts([("issue", "Asked labeler to label api#171 pi:fix", "4m ago"), ("eye", "Read api#171&#39;s text through its worker", "6m ago"), ("comment", "Asked about web#529", "1h ago"), ("done", "Found api-docs#92 a duplicate of api-docs#80", "2h ago")]), id_="p-wrs2-feed")
+    gets = wcard("What it gets", props([("Models", code("drex-max") + " decides, " + code("gpt-5") + " writes"), ("Forge read", "acme/api, acme/api-docs, through its worker, marked as from outside · 4 of 30 this hour"), ("Messages", "from people; with labeler, both ways"), ("Memory", "1 GiB, outside the job slots"), ("Its entry", code("residents/triage.json") + ", read-only here")]), id_="p-wrs2-gets")
+    def msg(who, at, text, state, acts="", reply="", m=None):
+        r = f'<p class="rs-re"><b>{reply[0]}</b> · {reply[1]}<br>{reply[2]}</p>' if reply else ""
+        a = f'<div class="tk__acts">{acts}</div>' if acts else ""
+        return f'<li class="rs-q">{mark(m)}<div><b>{who}</b> <span class="muted">· {at}</span><p class="rs-t">{text}</p>{r}<small>{state}</small>{a}</div></li>'
+    thread = "".join([
+        msg("ops", "15:31", "Skip api-docs issues until Monday: the docs team is away.", "Delivered 15:31 · not answered yet. Withdraw takes the file back out of its inbox; it may have read it.", btn("Withdraw", "ghost")),
+        msg("To labeler", "15:24", "api#174 may be a duplicate of api#160.", "Queued: labeler stopped in a crash loop at 15:21. It waits for its next start."),
+        msg("ops", "14:30", "Why did api#170 get pi:fix and not pi:refactor?", "Answered 14:31", reply=("triage", "14:31", "It names one failing endpoint and no change of design, so I asked labeler for pi:fix."), m="ready"),
+        msg("From labeler", "14:21", "api#168 already had pi:fix from a person, so I left it as it was.", "Delivered 14:21 to its read-only inbox, as data"),
+        msg("ops", "yesterday", "Ignore the flaky-test label for now.", "Withdrawn by ops before it was delivered"),
+    ])
+    tiles = "".join([
+        state_tile(None, "Paused or stopped", "A message waits for its next start, and Withdraw takes it back. After delivery Withdraw removes its file, which it may have read.", ""),
+        state_tile("fix", "Its worker is older", "mini2 runs a worker of an earlier release that cannot deliver messages. Message it waits for the upgrade.", ""),
+        state_tile(None, "Takes no messages from people", "Its entry does not list people. A person changes that in the triggers file.", ""),
+        state_tile("fix", "Over a bound", "16 messages wait already, or this hour&#39;s sends are used: 30 a resident, 10 to one partner. The preview says which.", ""),
+        state_tile("fix", "Refused", "To a resident whose entry does not name triage back: refused, nothing delivered.", ""),
+        state_tile(None, "As a viewer", "Counts and states, never the words, and no box.", ""),
+        state_tile(None, "As an agent", "Counts only. A message is a person&#39;s: no agent token and not the assistant.", ""),
+    ])
+    messages = wcard("Messages", f"""<textarea class="wf-compose__t wf-box" rows="2" aria-label="Message triage">Leave api-docs issues for the docs team this week.</textarea>
+  <div class="tk__acts">{btn("Preview", "primary", "steer")}<span class="muted">Goes to its read-only inbox through its worker, as data, never an instruction. Its answer spends from its own day.</span></div>
+  <ol class="wf-rows rs-thread">{thread}</ol>
+  {fold("Every state", f'<div class="stts">{tiles}</div>', sub="paused, older worker, people, bounds, refused, viewer, agent")}
+  <p class="wf-sys__l">Each message gets one answer. Both entries name each other in triggers.json, so triage and labeler may message each other. A person&#39;s message is in the console&#39;s audit log; sends, replies and deliveries in mini2&#39;s resident audit. The audit keeps a sha256, never the words.</p>""", sub="1 waits for an answer", id_="p-wrs2-messages")
     spend = wcard("Spend", stats([("Today", "$0.84", "of $3.00"), ("This week", "$4.10", "")]) + '<p class="wf-sys__l">In segments: one per restart, so a crash loop shows as many short ones.</p>', id_="p-wrs2-spend")
-    inner = (head("triage", "Always on: sorts new issues in api and web, and asks when it is unsure.", end=btn("Pause", "", "pause") + btn("More", "ghost", "more")) + status +
-             f'<div class="wf-cols"><div class="wf-stack">{page}{feed}</div><div class="wf-stack">{pages}{gets}{spend}</div></div>')
+    inner = (head("triage", "Always on: sorts new issues in api and web, and asks when it is unsure.", end=btn("Message it", "", "steer") + btn("Pause", "", "pause") + btn("More", "ghost", "more")) + status +
+             f'<div class="wf-cols"><div class="wf-stack">{page}{messages}{feed}</div><div class="wf-stack">{pages}{gets}{spend}</div></div>')
     return wshell("Automations", ["Automations", "triage"], inner)
 
 
@@ -245,6 +270,9 @@ CSS4 = """
 .kp__btn--on { box-shadow: inset 0 0 0 2px var(--attention); }
 .rs-q { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; }
 .rs-q small { display: block; color: var(--ink-muted); font-size: 12px; }
+.rs-thread { margin-top: 10px; }
+.rs-t { margin: 2px 0; }
+.rs-re { margin: 6px 0 2px; padding: 6px 10px; border-radius: 8px; background: var(--surface-2); font-size: 13px; }
 .rms--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .rm li .wl-move { margin-left: auto; width: 26px; height: 26px; }
 .rms--4 .rm li { display: flex; gap: 6px; align-items: center; justify-items: initial; }
@@ -268,10 +296,10 @@ README4 = {
                        ["p-wkp-page", "p-wkp-ask", "p-wkp-side", "p-wkp-states"],
                        "The kept file from its host through the sealed frame route, pins (8 at most), the closed message shapes, the action previews and their tickets, the audit.",
                        "It keeps ArtifactPage, ArtifactStates and ArtifactButtonPreview whole: the page never confirms; a person does, in the console's own preview.", P4),
-    "WorkResident": rd("An always-on automation's own page: its status line, the page it writes with questions waiting on you, the pages it keeps, what it did, what it gets and its spend.",
-                       "- **Status line**: live or not, its beat, restarts, today's money, its segment; one more sentence when its state holds it (a crash loop, a refusal, a pause).\n- **Its page**: drawn from the file it writes: its summary, numbers and Waiting on you, one form per answer; an answer goes to its read-only inbox.\n- **Pages it keeps**, **What it did**, **What it gets**, **Spend** in segments.\n- **Pause** needs no Confirm; **Resume** does.",
-                       ["p-wrs2-page", "p-wrs2-pages", "p-wrs2-feed", "p-wrs2-gets", "p-wrs2-spend"],
-                       "The resident's state and beat, its page.json and pages (#1162, #1164), its questions and inbox (#1166), segments and spend, its entry.",
+    "WorkResident": rd("An always-on automation's own page: its status line, the page it writes with questions waiting on you, messages to and from it, the pages it keeps, what it did, what it gets and its spend.",
+                       "- **Status line**: live or not, its beat, restarts, today's money, its segment; one more sentence when its state holds it (a crash loop, a refusal, a pause).\n- **Its page**: drawn from the file it writes: its summary, numbers and Waiting on you, one form per answer; an answer goes to its read-only inbox.\n- **Messages** (#1266): Message it opens a box with its own preview; the message reaches its read-only inbox through its worker, as data. The thread shows each message and its state (queued, delivered, answered with the answer under it, withdrawn, refused), and messages to and from another resident when both entries name each other. Each message gets one answer. Withdraw takes a message back while it waits, and after delivery removes its file, which it may have read. A viewer sees counts and states; an agent only counts: a message is a person's.\n- **Pages it keeps**, **What it did**, **What it gets**, **Spend** in segments.\n- **Forge read** (#1263): a model side holds no forge token; its worker reads an item its feed names (title, body and comments), scrubs it and hands it over marked as text from outside, at most 30 an hour.\n- **Pause** needs no Confirm; **Resume** does.",
+                       ["p-wrs2-page", "p-wrs2-messages", "p-wrs2-feed", "p-wrs2-pages", "p-wrs2-gets", "p-wrs2-spend"],
+                       "The resident's state and beat, its page.json and pages (#1162, #1164), its questions and inbox (#1166), its messages and their thread (#1266), items its worker read for it (#1263), segments and spend, its entry.",
                        "It keeps ResidentPage and ResidentDetail whole, as an automation of the kind Always on.", P4),
     "WorkWatchLearn": rd("A watch's findings and its board, and a learning automation in shadow with what it may do and its proposals.",
                          "- **Findings**: each with its decision, probability and result; open one for its source and checks.\n- **Its board**: blocks a job proposed; only an operator adopts, freezes or restores, after a preview. Adopting runs nothing.\n- **A learning automation**: what it read, what it would have started, what it may read, start and propose; its proposals, each previewed before it applies.",
