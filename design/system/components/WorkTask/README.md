@@ -1,0 +1,19 @@
+One task's page while it needs you: the question, what it blocks, pi's suggestion and the council's vote, the choices with their effects, and the task's story.
+
+**Proposed (#1352).** Not built. It builds on #1309 (work records and lanes), #1294 (a new issue from a board) and #1292 (the fleet chat across the console). The request's fields are #1238's; the council is #1240's.
+
+**How a person uses it.**
+- **pi asks** in one sentence, with what the question blocks and the goal it is on the path of.
+- **pi suggests** a choice, how sure it is and what would change its mind.
+- **The choices** each say what they change. The suggested one is marked. Send answer continues the run where it stopped.
+- **The council** says why it came to a person: it split.
+- **What the issue says**, **What pi checked** and **Links** are folded.
+- **Story** lists what happened, in order. The side lists the task's facts, its attempts, and Under the hood.
+
+**Panels.** `p-wt-ask`, `p-wt-story`, `p-wt-props`.
+
+**The server provides.** The request's fields and the council's outcome (#1238, #1240), the work record, and the run's facts. Agent text is shown to operators only, inside a frame that says pi wrote it.
+
+**Why it works this way.** A person answers better with the effect of each choice and what is at stake in front of them, on one page with the task it belongs to.
+
+**Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

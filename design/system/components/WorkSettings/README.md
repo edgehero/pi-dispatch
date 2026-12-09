@@ -1,0 +1,17 @@
+System > Settings: every setting as a control, with notifications, integrations, connections and backup.
+
+**Proposed (#1352).** Not built. It draws this page in the Work first shell, with what the open issues named below add to it.
+
+**How a person uses it.**
+- **Sections** on the left: General, Notifications, Integrations, Connections, Access, Secrets, Updates, Backup, Audit log.
+- **General** (#1325, #1293): the default view, relative times, live transcripts and update looks as switches, never variables.
+- **Notifications** (#1326): what reaches a phone, and a test.
+- **Integrations** (#1323, #1264): known tools added in one Confirm; OAuth tools through the host's broker.
+- **Connections** (#1265): the GitHub App made in the browser, GitLab through a token, Forgejo and Azure DevOps to connect, and folders with no forge, whose tasks pi-dispatch keeps itself.
+- **Backup** (#1322): the one thing that stays a command, and why.
+
+**Panels.** `p-wse-general`, `p-wse-notify`, `p-wse-integrations`, `p-wse-connections`, `p-wse-backup`.
+
+**The server provides.** The settings the console writes with its usual preview, Confirm, audit row and undo.
+
+**Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.
