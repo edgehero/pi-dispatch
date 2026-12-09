@@ -166,7 +166,7 @@ def skills_page():
   <div class="tk__acts">{btn("Open line 9 in acme/web", "", "git")}</div>""", id_="p-wsk-bad")
     where = wcard("Where declared steps show", f"""<ul class="wf-next">
   <li>{sm("bolt")}<span><b>An automation&#39;s chain</b><small>Build opens to its steps, before any run</small></span></li>
-  <li>{sm("issue")}<span><b>A task</b><small>&#34;Step 3 of 5: Change the code&#34;; viewers see the numbers only</small></span></li>
+  <li>{sm("issue")}<span><b>A task</b><small>&#34;Step 3 of 5: Change the code&#34;, to viewers too</small></span></li>
   <li>{sm("runs")}<span><b>A run</b><small>done, now and not reached, against the list it pinned</small></span></li>
   <li>{sm("chain")}<span><b>The Flows map</b><small>a step&#39;s uses is a declared edge, not a guess from the text</small></span></li>
 </ul>""", id_="p-wsk-where")
