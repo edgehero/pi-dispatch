@@ -13,6 +13,64 @@ Cards:
 - WorkZeroTouch (#1314), WorkKnowledge (#1317), WorkViews (#1328), WorkIntegrations (#1323), WorkCredentials (#1311),
   WorkOutcomes (#1308, #1327), WorkGoal (#1310): the open epics, each on its own page."""
 from gen_work2 import *
+import datetime as _dt
+import gen_roadmaps as _rm
+from gen_roadmaps import gantt, R, G, GT_LEGEND, GT_CSS
+
+_rm.TODAY = _dt.date(2026, 12, 9)  # the Work first story reads on 9 Dec
+
+# The roadmap timelines draw what waits on what (#1254): solid arrows are dependencies from the forge, dashed ones the
+# roadmap flow inferred, amber ones leave something stuck; the path to a goal date is outlined.
+WORK_API_ROWS = [
+    G("Now"),
+    R("api#131", "Export limit: per key or account?", "parked", "30 Nov", None, note="needs you: gh-2f6a asks", stall="12 Dec", crit=True),
+    R("api#147", "Cursor pagination", "now", "4 Dec", "12 Dec", note="running gh-91c3"),
+    R("api#160", "Export filters, in the API", "now", "3 Dec", "10 Dec", note="PR #168, ready to merge"),
+    G("Next"),
+    R("api#140", "Rate limit docs page", "blocked", "12 Dec", "17 Dec", deps=["api#131"], note="blocked by api#131", crit=True),
+    R("api#163", "Retry exports on HTTP 429", "plan", "12 Dec", "16 Dec", flow_deps=["api#147"], note="after api#147"),
+    R("api#170", "Refund events in exports", "plan", "16 Dec", "21 Dec"),
+    G("Later"),
+    R("api#175", "A read-only GraphQL API", "later", "4 Jan", "15 Jan"),
+    R("api#180", "Export the audit log", "later", "6 Jan", "12 Jan"),
+    G("Other projects that wait on api"),
+    R("web#527", "Filter controls for exports", "ghost", "10 Dec", "15 Dec", deps=["api#160"], note="web's forecast"),
+    R("billing#270", "Exports page for the launch", "ghost", "21 Dec", "8 Jan", deps=["api#140", "api#163"], note="billing's forecast", crit=True),
+    R("Launch", "Billing launch, from your goals", "milestone", "15 Jan", deps=["billing#270"], note="15 Jan: 7 days of slack", crit=True),
+    G("Done (14 days)"),
+    R("api#157", "Bump the SDK pin", "fin", "2 Dec", "5 Dec", note="\u2713 merged 5 Dec"),
+    R("api#152", "Index for exports", "fin", "30 Nov", "3 Dec", note="\u2713 merged 3 Dec, reverted 7 Dec"),
+]
+WORK_FLEET_ROWS = [
+    G("api"),
+    R("api#131", "Export limit: per key or account?", "parked", "30 Nov", None, note="needs you", stall="12 Dec", crit=True),
+    R("api#147", "Cursor pagination", "now", "4 Dec", "12 Dec", note="running gh-91c3"),
+    R("api#160", "Export filters, in the API", "now", "3 Dec", "10 Dec", note="PR #168"),
+    R("api#140", "Rate limit docs page", "blocked", "12 Dec", "17 Dec", deps=["api#131"], note="blocked by api#131", crit=True),
+    R("api#163", "Retry exports on HTTP 429", "plan", "12 Dec", "16 Dec", flow_deps=["api#147"]),
+    G("web"),
+    R("web#415", "Finish the browser tests", "parked", "1 Dec", None, note="needs you: a limit raise", stall="11 Dec"),
+    R("web#520", "Date format for exports", "now", "5 Dec", "10 Dec", note="running gh-8d14"),
+    R("web#433", "New checkout tests", "blocked", "11 Dec", "15 Dec", deps=["web#415"], note="blocked by web#415"),
+    R("web#527", "Filter controls for exports", "plan", "10 Dec", "15 Dec", deps=["api#160"]),
+    G("billing"),
+    R("billing#261", "Usage metering for exports", "now", "2 Dec", "11 Dec", note="running gh-3c90", crit=True),
+    R("billing#270", "Exports page for the launch", "plan", "21 Dec", "8 Jan", deps=["api#140", "api#163"], crit=True),
+    R("Launch", "Billing launch", "milestone", "15 Jan", deps=["billing#261", "billing#270"], note="15 Jan: 7 days of slack", crit=True),
+    G("docs"),
+    R("docs#88", "Move the changelog", "parked", "4 Dec", None, note="needs you", stall="10 Dec"),
+    R("docs#91", "Document export filters", "plan", "15 Dec", "17 Dec", deps=["api#160", "web#527"]),
+    G("Launch", "list"),
+    R("api#140", "Rate limit docs page", "blocked", "12 Dec", "17 Dec", note="api, Now on the list", key="L:api#140"),
+    R("billing#270", "Exports page for the launch", "plan", "21 Dec", "8 Jan", deps=["L:api#140"], note="billing, Next on the list", key="L:billing#270"),
+    G("Done (14 days)"),
+    R("web#516", "Sort exports by date", "fin", "1 Dec", "8 Dec", note="\u2713 merged 8 Dec"),
+    R("api#157", "Bump the SDK pin", "fin", "2 Dec", "5 Dec", note="\u2713 merged 5 Dec"),
+]
+
+
+def work_gantt(rows, gid, caption):
+    return gantt(rows, gid, caption, label_w=250, day_w=13, title_len=24) + GT_LEGEND
 
 RUNS_TABS_W = SYSTEM_TABS["Runs"]
 PROJECT_VIEWS = ["Overview", "Board", "Roadmap", "Timeline", "Exports migration", "Knowledge", "Skills", "Settings"]
@@ -187,7 +245,7 @@ RM = {"Now": [("api#147", "Cursor pagination", "running", "Working"), ("api#131"
 
 def roadmap_page():
     goal = wcard("Goal: the billing launch, 15 Jan", f"""<div class="pbar" role="img" aria-label="62% done"><span class="pbar__f pb62"></span></div>
-  <p class="wf-sys__l">14 of 22 tasks merged; 9 days of slack. On its path: api#131 (needs you), then api#140.</p>""", id_="p-wrm-goal", end='<a class="link" href="#">Edit goals</a>')
+  <p class="wf-sys__l">14 of 22 tasks merged; 7 days of slack. On its path: api#131 (needs you), api#140, then billing#270.</p>""", id_="p-wrm-goal", end='<a class="link" href="#">Edit goals</a>')
     cols = ""
     for lane, items in RM.items():
         it = "".join(f'<li><span class="tk__ref">{r}</span><b>{t}</b>{badge({"running": "running", "parked": "awaiting", "attention": "attention", "idle": "held"}[tone], w)}</li>' for r, t, tone, w in items)
@@ -198,12 +256,9 @@ def roadmap_page():
                                                                   ("info", "api#175 stays in Later", "no goal needs it before 15 Jan")]), id_="p-wrm-changed")
     wait = wcard("Waiting for you", nexts([("parked", "Answer api#131", "per API key or per account; it blocks the launch path"),
                                             ("shield", "Approve moving api#170 into Now", "the roadmap may move items into Next alone, not into Now")]), id_="p-wrm-waiting")
-    rows = "".join(f'<li><span class="tk__ref">{r}</span><span class="gt__track"><span class="gt__bar gt--{c}"></span>{f"<small class=gt__dep>{d}</small>" if d else ""}</span></li>'
-                   for r, c, d in [("api#147", "a", ""), ("api#131", "b", "parked: stalls until answered"), ("api#140", "c gt--blocked", "after api#131, from the forge"),
-                                   ("api#160", "d", ""), ("api#163", "e", "after api#147, from the flow"), ("api#170", "f", "")])
-    tl = wcard("Timeline", f'<div class="gt"><div class="gt__h"><span></span><span class="gt__ax"><i>9 Dec</i><i>16 Dec</i><i>23 Dec</i><i>30 Dec</i><i>6 Jan</i><i>15 Jan</i></span></div><ul>{rows}</ul><span class="gt__goal" aria-hidden="true"></span></div>'
-               '<p class="wf-sys__l">Forecasts from the last 30 days of each kind of task. Hatched is blocked; a dependency from the forge is solid, one the flow inferred is dashed. The path to 15 Jan runs through api#131 and api#140, with 9 days of slack. Waiting on api: billing#261 and web#527.</p>', id_="p-wrm-timeline",
-               end='<div class="seg" role="group" aria-label="Range"><button aria-pressed="false">2 weeks</button><button aria-pressed="true">To the goal</button></div>')
+    tl = wcard("Timeline: what waits on what", work_gantt(WORK_API_ROWS, "wrm-gt", "api's roadmap to the billing launch") +
+               '<p class="wf-sys__l">Forecasts from the last 30 days of each kind of task. The path to 15 Jan runs api#131 (needs you), api#140, billing#270; answering api#131 frees it.</p>',
+               id_="p-wrm-timeline", end='<div class="seg" role="group" aria-label="Range"><button aria-pressed="false">2 weeks</button><button aria-pressed="true">To the goal</button></div>')
     keep = wcard("How this roadmap is kept", '<div class="seg" role="group" aria-label="Mode"><button aria-pressed="false">Off</button><button aria-pressed="false">Advise</button><button aria-pressed="true">Keep</button><button aria-pressed="false">Drive</button></div>' +
                  props([("Keep", "pi orders Next and Later, with a reason each; moves into Now wait for you"), ("Limits", "at most 3 moves an update, $0.40 an update"),
                         ("Runs", "every day at 06:00, and 15m after a task changes lane"), ("Mirror", "the GitHub project &#34;api roadmap&#34;, written after each update")]) +
@@ -211,7 +266,7 @@ def roadmap_page():
                  end='<a class="link" href="#">Last update</a>')
     tabs = views(PROJECT_VIEWS, "Roadmap", "Project views")
     inner = (head("api", f'{ptag("api")} acme/api, acme/api-docs · the roadmap', end=btn("Update now", "", "rerun")) + tabs +
-             f'<div class="wf-cols"><div class="wf-stack">{goal}{lanes}{tl}</div><div class="wf-stack">{wait}{changed}{keep}</div></div>')
+             f'<div class="wf-cols"><div class="wf-stack">{goal}{lanes}</div><div class="wf-stack">{wait}{changed}{keep}</div></div>' + tl)
     return wshell("Projects", ["Projects", "api", "Roadmap"], inner)
 
 
@@ -455,7 +510,8 @@ def goal_page():
     return wshell("Tasks", ["Tasks", "New task", "A goal"], inner, tab="New")
 
 
-CSS3 = """
+CSS3 = GT_CSS + """
+.rm-legend { display: flex; gap: 6px 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-muted); }
 .lvs { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .lv { display: grid; grid-template-columns: 44px 18px minmax(0, 1fr); gap: 8px; align-items: start; padding: 7px 8px; border-radius: 10px; font-size: 13.5px; line-height: 19px; }
 .lv__t { color: var(--ink-faint); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -479,22 +535,6 @@ CSS3 = """
 .rm { display: grid; gap: 8px; align-content: start; padding: 12px; border-radius: 12px; background: var(--surface-2); }
 .rm ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .rm li { display: grid; gap: 4px; justify-items: start; padding: 10px; border-radius: 10px; background: var(--surface); font-size: 13px; }
-.gt { display: grid; gap: 6px; }
-.gt__h, .gt li { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 10px; align-items: center; }
-.gt ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.gt__ax { display: flex; justify-content: space-between; color: var(--ink-faint); font-size: 11.5px; }
-.gt__ax i { font-style: normal; }
-.gt__track { position: relative; height: 16px; border-radius: 4px; background: var(--surface-2); }
-.gt__bar { position: absolute; top: 3px; height: 10px; border-radius: 4px; }
-.gt--a { left: 0; width: 28%; background: var(--running); }
-.gt--b { left: 0; width: 12%; background: var(--parked); }
-.gt--c { left: 14%; width: 30%; background: var(--line-strong); }
-.gt--d { left: 4%; width: 18%; background: var(--attention); }
-.gt--e { left: 30%; width: 22%; background: var(--line-strong); }
-.gt--f { left: 48%; width: 34%; background: var(--line-strong); }
-.gt--blocked { background: repeating-linear-gradient(135deg, var(--line-strong) 0 4px, transparent 4px 8px); box-shadow: inset 0 0 0 1px var(--line-strong); }
-.gt__dep { position: absolute; left: calc(100% + 0px); top: 0; transform: translateX(-100%); color: var(--ink-faint); font-size: 11px; line-height: 16px; white-space: nowrap; }
-.gt { position: relative; }
 .si { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 32px; align-items: start; max-width: 1240px; margin: 0 auto; padding: 48px 32px; box-sizing: border-box; min-height: 100vh; background: var(--canvas); }
 .si__card { display: grid; gap: 14px; padding: 28px; border-radius: 22px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
 .si__card h1 { margin: 0; font-size: 22px; font-weight: 800; }

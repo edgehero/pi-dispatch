@@ -1,4 +1,4 @@
-<!-- @dsCard group="Projects" height=860 width=1440 subtitle="Every project on one timeline, to a goal" -->
+<!-- @dsCard group="Projects" height=1510 width=1440 subtitle="Every project on one timeline, to a goal" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -602,6 +602,68 @@
   .setr { flex-wrap: wrap; }
 }
 
+.gt-wrap { overflow-x: auto; margin: 4px 0 10px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
+.gt-wrap:focus-visible { outline: 2px solid var(--focus, var(--running)); outline-offset: 2px; }
+.gt { display: block; font-size: 12px; }
+.gt-band { fill: var(--surface-2); }
+.gt-band--list { fill: var(--running-tint); }
+.gt-kind { fill: var(--ink-muted); font-size: 11px; font-weight: 600; }
+.gt-grp { fill: var(--ink); font-size: 12.5px; font-weight: 700; }
+.gt-grid { stroke: var(--line); stroke-width: 1; }
+.gt-wk { fill: var(--ink-muted); font-size: 11.5px; font-weight: 600; }
+.gt-today { stroke: var(--failed); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.gt-today-l { fill: var(--failed-ink); font-size: 11px; font-weight: 700; }
+.gt-ref { fill: var(--link, var(--running-ink)); font-family: var(--font-mono); font-size: 11.5px; font-weight: 700; }
+.gt-ttl { fill: var(--ink); font-size: 12px; }
+.gt-note { fill: var(--ink-muted); font-size: 11px; font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.gt-ttl--ms { font-weight: 700; }
+.gt-note--parked { fill: var(--parked-ink); }
+.gt-note--blocked { fill: var(--attention-ink); }
+.gt-note--now { fill: var(--running-ink); }
+.gt-note--ms { fill: var(--ink); font-weight: 700; }
+.gt-b { stroke-width: 1.5; }
+.gt-b--done { fill: var(--ok); stroke: var(--ok); }
+.gt-b--now { fill: var(--running); stroke: var(--running); }
+.gt-b--plan { fill: var(--running-tint); stroke: var(--running); stroke-dasharray: 4 3; }
+.gt-b--later { fill: var(--surface-2); stroke: var(--ink-faint); stroke-dasharray: 4 3; }
+.gt-b--ghost { fill: none; stroke: var(--ink-muted); stroke-dasharray: 2 3; }
+.gt-b--parked { fill: var(--parked); stroke: var(--parked); }
+.gt-b--stall { fill: var(--parked-tint); stroke: var(--parked); stroke-dasharray: 3 3; }
+.gt-b--blocked { stroke: var(--attention); }
+.gt-b--fin { fill: var(--ok); stroke: var(--ok); }
+.gt-b--np { fill: var(--surface-2); stroke: var(--ink-faint); stroke-dasharray: 1.5 2.5; }
+.gt-note--fin { fill: var(--ok-ink); }
+.gt-hatch-bg { fill: var(--attention-tint); }
+.gt-hatch { stroke: var(--attention); stroke-width: 2; }
+.gt-b--crit { stroke: var(--ink); stroke-width: 2; stroke-dasharray: none; }
+.gt-ms { fill: var(--ink); }
+.gt-dep { fill: none; stroke: var(--ink-muted); stroke-width: 1.5; stroke-linejoin: round; }
+.gt-dep--flow { stroke-dasharray: 4 3; }
+.gt-dep--stuck { stroke: var(--attention); stroke-width: 2; }
+.gt-dep--crit { stroke: var(--ink); stroke-width: 2; }
+.gt-arr { fill: var(--ink-muted); }
+.gt-arr--stuck { fill: var(--attention); }
+.gt-legend { margin: 6px 0 4px; }
+.gt-k { display: inline-block; width: 18px; height: 10px; border-radius: 3px; border: 1.5px solid transparent; vertical-align: -1px; }
+.gt-k--done { background: var(--ok); }
+.gt-k--now { background: var(--running); }
+.gt-k--parked { background: var(--parked); }
+.gt-k--stall { background: var(--parked-tint); border: 1.5px dashed var(--parked); }
+.gt-k--blocked { background: repeating-linear-gradient(45deg, var(--attention) 0 2px, var(--attention-tint) 2px 5px); border-color: var(--attention); }
+.gt-k--plan { background: var(--running-tint); border: 1.5px dashed var(--running); }
+.gt-k--crit { background: var(--surface); border: 2.5px solid var(--ink); }
+.gt-k--dep { height: 0; border-radius: 0; border: 0; border-top: 2px solid var(--ink-muted); width: 20px; vertical-align: 3px; }
+.gt-k--flow { height: 0; border-radius: 0; border: 0; border-top: 2px dashed var(--ink-muted); width: 20px; vertical-align: 3px; }
+.gt-k--ms { width: 10px; height: 10px; background: var(--ink); transform: rotate(45deg); border-radius: 1px; }
+.gt-k--np { background: var(--surface-2); border: 1.5px dotted var(--ink-faint); }
+.gt-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); align-items: start; margin-top: var(--space-4); }
+.gt-path { display: grid; gap: 6px; margin-bottom: 12px; counter-reset: none; list-style: none; }
+.gt-path li { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 8px 12px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 13px; }
+.gt-path li span { color: var(--ink-muted); }
+.gt-only { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+@media (max-width: 1100px) { .gt-row3 { grid-template-columns: minmax(0, 1fr); } }
+
+.rm-legend { display: flex; gap: 6px 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-muted); }
 .lvs { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .lv { display: grid; grid-template-columns: 44px 18px minmax(0, 1fr); gap: 8px; align-items: start; padding: 7px 8px; border-radius: 10px; font-size: 13.5px; line-height: 19px; }
 .lv__t { color: var(--ink-faint); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -609,6 +671,7 @@
 .lv--now { background: var(--running-tint); }
 .pb19 { width: 19%; } .pb62 { width: 62%; }
 .oc-ctl { display: flex; gap: 10px; flex-wrap: wrap; }
+.oc-ctl .seg { flex-wrap: wrap; height: auto; }
 .oc-cover { margin: -6px 0 0; }
 .sh-lanes li .ic { color: var(--tone-ink); }
 .sh-tasks { display: grid; gap: 10px; }
@@ -625,22 +688,6 @@
 .rm { display: grid; gap: 8px; align-content: start; padding: 12px; border-radius: 12px; background: var(--surface-2); }
 .rm ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .rm li { display: grid; gap: 4px; justify-items: start; padding: 10px; border-radius: 10px; background: var(--surface); font-size: 13px; }
-.gt { display: grid; gap: 6px; }
-.gt__h, .gt li { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 10px; align-items: center; }
-.gt ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.gt__ax { display: flex; justify-content: space-between; color: var(--ink-faint); font-size: 11.5px; }
-.gt__ax i { font-style: normal; }
-.gt__track { position: relative; height: 16px; border-radius: 4px; background: var(--surface-2); }
-.gt__bar { position: absolute; top: 3px; height: 10px; border-radius: 4px; }
-.gt--a { left: 0; width: 28%; background: var(--running); }
-.gt--b { left: 0; width: 12%; background: var(--parked); }
-.gt--c { left: 14%; width: 30%; background: var(--line-strong); }
-.gt--d { left: 4%; width: 18%; background: var(--attention); }
-.gt--e { left: 30%; width: 22%; background: var(--line-strong); }
-.gt--f { left: 48%; width: 34%; background: var(--line-strong); }
-.gt--blocked { background: repeating-linear-gradient(135deg, var(--line-strong) 0 4px, transparent 4px 8px); box-shadow: inset 0 0 0 1px var(--line-strong); }
-.gt__dep { position: absolute; left: calc(100% + 0px); top: 0; transform: translateX(-100%); color: var(--ink-faint); font-size: 11px; line-height: 16px; white-space: nowrap; }
-.gt { position: relative; }
 .si { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 32px; align-items: start; max-width: 1240px; margin: 0 auto; padding: 48px 32px; box-sizing: border-box; min-height: 100vh; background: var(--canvas); }
 .si__card { display: grid; gap: 14px; padding: 28px; border-radius: 22px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
 .si__card h1 { margin: 0; font-size: 22px; font-weight: 800; }
@@ -661,7 +708,8 @@
 @media (max-width: 1180px) { .stts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rms { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) { .stts, .stts--2 { grid-template-columns: minmax(0, 1fr); } .si { grid-template-columns: minmax(0, 1fr); padding: 24px 16px; } }
 
-.tl__p { padding-top: 6px; }
+.tl-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: start; }
+@media (max-width: 1180px) { .tl-row3 { grid-template-columns: minmax(0, 1fr); } }
 .kp { gap: 10px; }
 .kp__strip { display: flex; gap: 8px; align-items: flex-start; margin: 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .kp__frame { display: grid; gap: 12px; padding: 16px; border-radius: 12px; box-shadow: inset 0 0 0 2px var(--line-strong); background: var(--canvas); }
@@ -729,19 +777,19 @@
 <div class="wf-head">
   <div><h1>Projects</h1><p class="wf-sub">Every project on one timeline: what waits on what, across projects.</p></div>
   
-</div><nav class="wf-views" aria-label="Projects views"><a href="#">Projects</a><a href="#">Lists</a><a href="#" aria-current="page"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Timeline</a></nav><div class="wf-cols wf-cols--task"><div class="wf-stack"><section class="wf-card" id="p-wtl-chart" data-panel>
+</div><nav class="wf-views" aria-label="Projects views"><a href="#">Projects</a><a href="#">Lists</a><a href="#" aria-current="page"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Timeline</a></nav><section class="wf-card" id="p-wtl-chart" data-panel>
   <div class="wf-card__h"><h2>Every project, to the billing launch</h2><span class="wf-card__end"><div class="seg" role="group" aria-label="Range"><button aria-pressed="false">2 weeks</button><button aria-pressed="true">To the goal</button></div></span></div>
-  <div class="gt"><div class="gt__h"><span></span><span class="gt__ax"><i>9 Dec</i><i>16 Dec</i><i>23 Dec</i><i>30 Dec</i><i>6 Jan</i><i>15 Jan</i></span></div><ul><li class="tl__p"><span class="wf-ptag wf-ptag--a">api</span></li><li><span class="tk__ref">api#147</span><span class="gt__track"><span class="gt__bar gt--a"></span></span></li><li><span class="tk__ref">api#131</span><span class="gt__track"><span class="gt__bar gt--b"></span><small class=gt__dep>parked</small></span></li><li><span class="tk__ref">api#140</span><span class="gt__track"><span class="gt__bar gt--c gt--blocked"></span></span></li><li class="tl__p"><span class="wf-ptag wf-ptag--w">web</span></li><li><span class="tk__ref">web#520</span><span class="gt__track"><span class="gt__bar gt--a"></span></span></li><li><span class="tk__ref">web#527</span><span class="gt__track"><span class="gt__bar gt--e gt--blocked"></span><small class=gt__dep>after api#160</small></span></li><li class="tl__p"><span class="wf-ptag wf-ptag--b">billing</span></li><li><span class="tk__ref">billing#261</span><span class="gt__track"><span class="gt__bar gt--d"></span><small class=gt__dep>launch</small></span></li><li><span class="tk__ref">billing#270</span><span class="gt__track"><span class="gt__bar gt--f"></span><small class=gt__dep>after api#170</small></span></li><li class="tl__p"><span class="wf-ptag wf-ptag--d">docs</span></li><li><span class="tk__ref">docs#91</span><span class="gt__track"><span class="gt__bar gt--e"></span><small class=gt__dep>after api#160, web#527</small></span></li></ul></div><p class="wf-sys__l">Dependencies across projects from the forge (solid) and the roadmaps (dashed). A parked task stalls everything after it until it is answered; blocked ones are hatched.</p>
-</section></div><div class="wf-stack"><section class="wf-card" id="p-wtl-path" data-panel>
+  <div class="gt-wrap" tabindex="0" aria-label="Every project to the billing launch, scrolls sideways"><svg class="gt" id="wtl-gt" viewBox="0 0 1077 752" width="1077" height="752" role="img" aria-labelledby="wtl-gt-t"><title id="wtl-gt-t">Every project to the billing launch</title><defs><pattern id="wtl-gt-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="gt-hatch-bg" width="6" height="6"/><line class="gt-hatch" x1="0" y1="0" x2="0" y2="6"/></pattern><marker id="wtl-gt-arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="gt-arr" d="M0,0 L8,4 L0,8 z"/></marker><marker id="wtl-gt-arr2" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="gt-arr gt-arr--stuck" d="M0,0 L8,4 L0,8 z"/></marker></defs><rect class="gt-band" x="0" y="36" width="1077" height="28"/><text class="gt-grp" x="10" y="54">api</text><rect class="gt-band" x="0" y="214" width="1077" height="28"/><text class="gt-grp" x="10" y="232">web</text><rect class="gt-band" x="0" y="362" width="1077" height="28"/><text class="gt-grp" x="10" y="380">billing</text><rect class="gt-band" x="0" y="480" width="1077" height="28"/><text class="gt-grp" x="10" y="498">docs</text><rect class="gt-band gt-band--list" x="0" y="568" width="1077" height="28"/><text class="gt-grp" x="10" y="586">Launch</text><text class="gt-kind" x="64" y="586">list</text><rect class="gt-band" x="0" y="656" width="1077" height="28"/><text class="gt-grp" x="10" y="674">Done (14 days)</text><line class="gt-grid" x1="250" y1="30" x2="250" y2="752"/><text class="gt-wk" x="256" y="22">30 Nov</text><line class="gt-grid" x1="341" y1="30" x2="341" y2="752"/><text class="gt-wk" x="347" y="22">7 Dec</text><line class="gt-grid" x1="432" y1="30" x2="432" y2="752"/><text class="gt-wk" x="438" y="22">14 Dec</text><line class="gt-grid" x1="523" y1="30" x2="523" y2="752"/><text class="gt-wk" x="529" y="22">21 Dec</text><line class="gt-grid" x1="614" y1="30" x2="614" y2="752"/><text class="gt-wk" x="620" y="22">28 Dec</text><line class="gt-grid" x1="705" y1="30" x2="705" y2="752"/><text class="gt-wk" x="711" y="22">4 Jan</text><line class="gt-grid" x1="796" y1="30" x2="796" y2="752"/><text class="gt-wk" x="802" y="22">11 Jan</text><line class="gt-grid" x1="887" y1="30" x2="887" y2="752"/><text class="gt-wk" x="893" y="22">18 Jan</text><line class="gt-grid" x1="978" y1="30" x2="978" y2="752"/><text class="gt-wk" x="984" y="22">25 Jan</text><line class="gt-grid" x1="1069" y1="30" x2="1069" y2="752"/><line class="gt-today" x1="367" y1="26" x2="367" y2="752"/><text class="gt-today-l" x="371" y="35">today</text><path class="gt-dep gt-dep--stuck gt-dep--crit" d="M406,79 H412 V169 H405" marker-end="url(#wtl-gt-arr2)"/><path class="gt-dep gt-dep--flow" d="M406,109 H412 V199 H405" marker-end="url(#wtl-gt-arr)"/><path class="gt-dep gt-dep--stuck" d="M393,257 H399 V317 H392" marker-end="url(#wtl-gt-arr2)"/><path class="gt-dep" d="M380,139 H386 V347 H379" marker-end="url(#wtl-gt-arr)"/><path class="gt-dep gt-dep--stuck gt-dep--crit" d="M471,169 H512 V435 H522" marker-end="url(#wtl-gt-arr2)"/><path class="gt-dep" d="M458,199 H512 V435 H522" marker-end="url(#wtl-gt-arr)"/><path class="gt-dep gt-dep--crit" d="M393,405 H831 V465 H841" marker-end="url(#wtl-gt-arr)"/><path class="gt-dep gt-dep--crit" d="M757,435 H831 V465 H841" marker-end="url(#wtl-gt-arr)"/><path class="gt-dep" d="M380,139 H434 V553 H444" marker-end="url(#wtl-gt-arr)"/><path class="gt-dep" d="M445,347 H451 V553 H444" marker-end="url(#wtl-gt-arr)"/><path class="gt-dep gt-dep--stuck" d="M471,611 H512 V641 H522" marker-end="url(#wtl-gt-arr2)"/><text class="gt-ref" x="10" y="83">api#131</text><text class="gt-ttl" x="71" y="83">Export limit: per key o…</text><rect class="gt-b gt-b--parked gt-b--crit" x="250" y="71" width="117" height="16" rx="4"/><rect class="gt-b gt-b--stall" x="367" y="71" width="39" height="16" rx="4"/><text class="gt-note gt-note--parked" x="412" y="83">needs you</text><text class="gt-ref" x="10" y="113">api#147</text><text class="gt-ttl" x="71" y="113">Cursor pagination</text><rect class="gt-b gt-b--now" x="302" y="101" width="65" height="16" rx="4"/><rect class="gt-b gt-b--plan" x="367" y="101" width="39" height="16" rx="4"/><text class="gt-note gt-note--now" x="412" y="113">running gh-91c3</text><text class="gt-ref" x="10" y="143">api#160</text><text class="gt-ttl" x="71" y="143">Export filters, in the…</text><rect class="gt-b gt-b--now" x="289" y="131" width="78" height="16" rx="4"/><rect class="gt-b gt-b--plan" x="367" y="131" width="13" height="16" rx="4"/><text class="gt-note gt-note--now" x="386" y="143">PR #168</text><text class="gt-ref" x="10" y="173">api#140</text><text class="gt-ttl" x="71" y="173">Rate limit docs page</text><rect class="gt-b gt-b--blocked gt-b--crit" x="406" y="161" width="65" height="16" rx="4" fill="url(#wtl-gt-hatch)"/><text class="gt-note gt-note--blocked" x="477" y="173">blocked by api#131</text><text class="gt-ref" x="10" y="203">api#163</text><text class="gt-ttl" x="71" y="203">Retry exports on HTTP 4…</text><rect class="gt-b gt-b--plan" x="406" y="191" width="52" height="16" rx="4"/><text class="gt-ref" x="10" y="261">web#415</text><text class="gt-ttl" x="71" y="261">Finish the browser tests</text><rect class="gt-b gt-b--parked" x="263" y="249" width="104" height="16" rx="4"/><rect class="gt-b gt-b--stall" x="367" y="249" width="26" height="16" rx="4"/><text class="gt-note gt-note--parked" x="399" y="261">needs you: a limit raise</text><text class="gt-ref" x="10" y="291">web#520</text><text class="gt-ttl" x="71" y="291">Date format for exports</text><rect class="gt-b gt-b--now" x="315" y="279" width="52" height="16" rx="4"/><rect class="gt-b gt-b--plan" x="367" y="279" width="13" height="16" rx="4"/><text class="gt-note gt-note--now" x="386" y="291">running gh-8d14</text><text class="gt-ref" x="10" y="321">web#433</text><text class="gt-ttl" x="71" y="321">New checkout tests</text><rect class="gt-b gt-b--blocked" x="393" y="309" width="52" height="16" rx="4" fill="url(#wtl-gt-hatch)"/><text class="gt-note gt-note--blocked" x="451" y="321">blocked by web#415</text><text class="gt-ref" x="10" y="351">web#527</text><text class="gt-ttl" x="71" y="351">Filter controls for exp…</text><rect class="gt-b gt-b--plan" x="380" y="339" width="65" height="16" rx="4"/><text class="gt-ref" x="10" y="409">billing#261</text><text class="gt-ttl" x="102" y="409">Usage metering for expo…</text><rect class="gt-b gt-b--now gt-b--crit" x="276" y="397" width="91" height="16" rx="4"/><rect class="gt-b gt-b--plan gt-b--crit" x="367" y="397" width="26" height="16" rx="4"/><text class="gt-note gt-note--now" x="399" y="409">running gh-3c90</text><text class="gt-ref" x="10" y="439">billing#270</text><text class="gt-ttl" x="102" y="439">Exports page for the la…</text><rect class="gt-b gt-b--plan gt-b--crit" x="523" y="427" width="234" height="16" rx="4"/><text class="gt-ttl gt-ttl--ms" x="10" y="469">Billing launch</text><path class="gt-ms" d="M848,457.0 L856,465.0 L848,473.0 L840,465.0 z"/><text class="gt-note gt-note--ms" x="862" y="469">15 Jan: 7 days of slack</text><text class="gt-ref" x="10" y="527">docs#88</text><text class="gt-ttl" x="71" y="527">Move the changelog</text><rect class="gt-b gt-b--parked" x="302" y="515" width="65" height="16" rx="4"/><rect class="gt-b gt-b--stall" x="367" y="515" width="13" height="16" rx="4"/><text class="gt-note gt-note--parked" x="386" y="527">needs you</text><text class="gt-ref" x="10" y="557">docs#91</text><text class="gt-ttl" x="71" y="557">Document export filters</text><rect class="gt-b gt-b--plan" x="445" y="545" width="26" height="16" rx="4"/><text class="gt-ref" x="10" y="615">api#140</text><text class="gt-ttl" x="71" y="615">Rate limit docs page</text><rect class="gt-b gt-b--blocked" x="406" y="603" width="65" height="16" rx="4" fill="url(#wtl-gt-hatch)"/><text class="gt-note gt-note--blocked" x="477" y="615">api, Now on the list</text><text class="gt-ref" x="10" y="645">billing#270</text><text class="gt-ttl" x="102" y="645">Exports page for the la…</text><rect class="gt-b gt-b--plan" x="523" y="633" width="234" height="16" rx="4"/><text class="gt-note gt-note--plan" x="763" y="645">billing, Next on the list</text><text class="gt-ref" x="10" y="703">web#516</text><text class="gt-ttl" x="71" y="703">Sort exports by date</text><rect class="gt-b gt-b--fin" x="263" y="691" width="91" height="16" rx="4"/><text class="gt-note gt-note--fin" x="360" y="703">✓ merged 8 Dec</text><text class="gt-ref" x="10" y="733">api#157</text><text class="gt-ttl" x="71" y="733">Bump the SDK pin</text><rect class="gt-b gt-b--fin" x="276" y="721" width="39" height="16" rx="4"/><text class="gt-note gt-note--fin" x="321" y="733">✓ merged 5 Dec</text></svg></div><p class="rm-legend gt-legend"><span><i class="gt-k gt-k--done"></i>done</span><span><i class="gt-k gt-k--now"></i>running</span><span><i class="gt-k gt-k--parked"></i>parked: waits for a person</span><span><i class="gt-k gt-k--stall"></i>stalled until answered</span><span><i class="gt-k gt-k--blocked"></i>blocked by a parked item</span><span><i class="gt-k gt-k--plan"></i>forecast</span><span><i class="gt-k gt-k--crit"></i>on the path to a goal date</span><span><i class="gt-k gt-k--dep"></i>depends on (forge)</span><span><i class="gt-k gt-k--flow"></i>depends on (the flow)</span><span><i class="gt-k gt-k--ms"></i>goal date</span><span><i class="gt-k gt-k--np"></i>closed: not planned</span></p><p class="wf-sys__l">A parked task stalls everything after it until it is answered: its arrows turn amber. A central list&#39;s items are drawn again under the list, with the arrows between them.</p>
+</section><div class="tl-row3"><section class="wf-card" id="p-wtl-path" data-panel>
   <div class="wf-card__h"><h2>The path to the billing launch</h2></div>
-  <p class="wf-say"><span><b>9 days of slack.</b> api#131, then api#140, then billing#270.</span></p>
+  <p class="wf-say"><span><b>7 days of slack.</b> api#131 (needs you), api#140, billing#270, then the launch on 15 Jan.</span></p>
 </section><section class="wf-card" id="p-wtl-parked" data-panel>
-  <div class="wf-card__h"><h2>Parked, and what each holds up</h2></div>
-  <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg><span><b>api#131: per key or per account?</b><small>holds up api#140, billing#270, and 9 days of slack</small></span></li></ul>
+  <div class="wf-card__h"><h2>Needs you, and what each holds up</h2></div>
+  <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg><span><b>api#131: per key or per account?</b><small>holds up api#140, billing#270 and the launch path</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg><span><b>web#415: raise its limit to $8.00?</b><small>holds up web#433</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg><span><b>docs#88: which site hosts the changelog?</b><small>holds up nothing</small></span></li></ul>
 </section><section class="wf-card" id="p-wtl-blocked" data-panel>
   <div class="wf-card__h"><h2>Blocked</h2></div>
-  <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg><span><b>api#140</b><small>after api#131</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg><span><b>web#527</b><small>after api#160, in review</small></span></li></ul>
-</section></div></div>
+  <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg><span><b>api#140</b><small>by api#131, waiting 9 days</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg><span><b>web#433</b><small>by web#415, waiting 8 days</small></span></li></ul>
+</section></div>
 </main>
 
 <nav class="wf-tabbar" aria-label="Console, on a phone"><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-issue"/></svg><span>Tasks</span></a><a href="#" class="wf-tab-new"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg><span>New</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-comment"/></svg><span>Ask pi</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg><span>System</span></a></nav>

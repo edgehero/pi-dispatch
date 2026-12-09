@@ -211,29 +211,22 @@ def roadmaprun_page():
 
 
 # ---------------------------------------------------------------- WorkTimeline (#1254)
-TL = [("api", [("api#147", "a", ""), ("api#131", "b", "parked"), ("api#140", "c gt--blocked", "")]),
-      ("web", [("web#520", "a", ""), ("web#527", "e gt--blocked", "after api#160")]),
-      ("billing", [("billing#261", "d", "launch"), ("billing#270", "f", "after api#170")]),
-      ("docs", [("docs#91", "e", "after api#160, web#527")])]
-
-
 def timeline_page():
-    rows = ""
-    for p, items in TL:
-        rows += f'<li class="tl__p">{ptag(p)}</li>' + "".join(f'<li><span class="tk__ref">{r}</span><span class="gt__track"><span class="gt__bar gt--{c}"></span>{f"<small class=gt__dep>{d}</small>" if d else ""}</span></li>' for r, c, d in items)
-    chart = wcard("Every project, to the billing launch", f'<div class="gt"><div class="gt__h"><span></span><span class="gt__ax"><i>9 Dec</i><i>16 Dec</i><i>23 Dec</i><i>30 Dec</i><i>6 Jan</i><i>15 Jan</i></span></div><ul>{rows}</ul></div>'
-                  '<p class="wf-sys__l">Dependencies across projects from the forge (solid) and the roadmaps (dashed). A parked task stalls everything after it until it is answered; blocked ones are hatched.</p>',
+    chart = wcard("Every project, to the billing launch", work_gantt(WORK_FLEET_ROWS, "wtl-gt", "Every project to the billing launch") +
+                  '<p class="wf-sys__l">A parked task stalls everything after it until it is answered: its arrows turn amber. A central list&#39;s items are drawn again under the list, with the arrows between them.</p>',
                   id_="p-wtl-chart", end='<div class="seg" role="group" aria-label="Range"><button aria-pressed="false">2 weeks</button><button aria-pressed="true">To the goal</button></div>')
-    parked = wcard("Parked, and what each holds up", nexts([("parked", "api#131: per key or per account?", "holds up api#140, billing#270, and 9 days of slack")]), id_="p-wtl-parked")
-    blocked = wcard("Blocked", nexts([("attention", "api#140", "after api#131"), ("attention", "web#527", "after api#160, in review")]), id_="p-wtl-blocked")
-    path = wcard("The path to the billing launch", say("<b>9 days of slack.</b> api#131, then api#140, then billing#270.", "", None), id_="p-wtl-path")
+    parked = wcard("Needs you, and what each holds up", nexts([("parked", "api#131: per key or per account?", "holds up api#140, billing#270 and the launch path"),
+                                                               ("parked", "web#415: raise its limit to $8.00?", "holds up web#433"), ("parked", "docs#88: which site hosts the changelog?", "holds up nothing")]), id_="p-wtl-parked")
+    blocked = wcard("Blocked", nexts([("attention", "api#140", "by api#131, waiting 9 days"), ("attention", "web#433", "by web#415, waiting 8 days")]), id_="p-wtl-blocked")
+    path = wcard("The path to the billing launch", say("<b>7 days of slack.</b> api#131 (needs you), api#140, billing#270, then the launch on 15 Jan.", "", None), id_="p-wtl-path")
     inner = (head("Projects", "Every project on one timeline: what waits on what, across projects.") + views(["Projects", "Lists", "Timeline"], "Timeline", "Projects views") +
-             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{chart}</div><div class="wf-stack">{path}{parked}{blocked}</div></div>')
+             chart + f'<div class="tl-row3">{path}{parked}{blocked}</div>')
     return wshell("Projects", ["Projects", "Timeline"], inner)
 
 
 CSS4 = """
-.tl__p { padding-top: 6px; }
+.tl-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: start; }
+@media (max-width: 1180px) { .tl-row3 { grid-template-columns: minmax(0, 1fr); } }
 .kp { gap: 10px; }
 .kp__strip { display: flex; gap: 8px; align-items: flex-start; margin: 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .kp__frame { display: grid; gap: 12px; padding: 16px; border-radius: 12px; box-shadow: inset 0 0 0 2px var(--line-strong); background: var(--canvas); }
