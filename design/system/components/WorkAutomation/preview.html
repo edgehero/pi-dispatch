@@ -1,4 +1,4 @@
-<!-- @dsCard group="Work first" height=1470 width=1440 subtitle="One automation: its chain, what applies, merging by risk, delivered" -->
+<!-- @dsCard group="Work first" height=1500 width=1440 subtitle="One automation: its chain, what applies, merging by risk, delivered" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -42,8 +42,6 @@
 .wf-pi--sm, .wf-av--sm { width: 22px; height: 22px; font-size: 9.5px; }
 .wf-pi--lg { width: 36px; height: 36px; font-size: 13px; }
 .wf-tabbar { display: none; }
-.wf-viewsw { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px 0 10px; color: var(--ink-faint); font-size: 12px; font-weight: 650; }
-.wf-viewsw .seg button { height: 26px; padding: 0 10px; font-size: 12px; }
 .mk { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; font-size: 11.5px; font-weight: 900; line-height: 1; }
 .mk--ask, .mk--decide { background: var(--parked); color: var(--on-parked); }
 .mk--fix { color: var(--failed); }
@@ -174,6 +172,39 @@
   .wf-tab-new .ic { width: 34px; height: 34px; padding: 8px; border-radius: 50%; background: var(--primary); color: var(--on-primary); }
 }
 
+.fl { gap: 14px; }
+.fl__row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; }
+.fl__s { position: relative; display: grid; gap: 2px; align-content: start; padding: 12px 14px 22px; border-radius: 12px; color: var(--ink); text-decoration: none; }
+.fl__s--you { background: var(--parked-tint); }
+.fl__l { display: flex; gap: 6px; align-items: center; color: var(--tone-ink); font-size: 13px; font-weight: 750; }
+.fl__s b { font-size: 32px; line-height: 38px; font-weight: 800; letter-spacing: -.02em; }
+.fl__s small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.fl__t { position: absolute; left: 0; right: 0; bottom: 6px; height: 6px; background: var(--tone); }
+.fl__s:first-child .fl__t { border-radius: 4px 0 0 4px; }
+.fl__s:last-child .fl__t { border-radius: 0 4px 4px 0; }
+.fl__t::before { content: ""; position: absolute; left: 0; top: 50%; width: 12px; height: 12px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 3px var(--surface); transform: translate(-1px, -50%); }
+.fl__s:first-child .fl__t::before { transform: translate(0, -50%); }
+.fl__h { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; margin: 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13.5px; line-height: 19px; }
+.fl__h .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 3px var(--tone-tint); }
+.fl__hm { color: var(--ink-muted); font-size: 12.5px; }
+.fl__h .link { margin-left: auto; }
+.sgs { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.sg { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; padding: 12px; border-radius: 12px; background: var(--surface-2); }
+.sg > .ic { margin-top: 2px; color: var(--primary); }
+.sg__m { display: grid; gap: 4px; min-width: 0; }
+.sg__m b { font-size: 14px; }
+.sg__m p { margin: 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.sg__m small { color: var(--ink-faint); font-size: 12px; }
+.sg .tk__acts { margin-top: 4px; }
+.wf-card__h h2 .wf-pi { margin-right: 8px; vertical-align: 2px; }
+.wk__tot { display: flex; gap: 6px 16px; flex-wrap: wrap; margin: 0; color: var(--ink-muted); font-size: 13px; }
+.wk__tot b { color: var(--ink); font-size: 18px; font-weight: 800; }
+.wk { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; align-items: end; margin: 0; padding: 0; list-style: none; }
+.wk li { display: grid; justify-items: center; gap: 3px; }
+.wk__v { min-height: 16px; color: var(--ink); font-size: 12px; font-weight: 750; }
+.wk__b { width: 70%; max-width: 32px; border-radius: 4px 4px 0 0; background: var(--ok); }
+.wk small { padding-top: 4px; color: var(--ink-muted); font-size: 12px; font-weight: 650; }
+.wk__s { color: var(--ink-faint); font-size: 11.5px; }
 .wf-cols { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; align-items: start; }
 .wf-stack { display: grid; gap: 18px; align-content: start; min-width: 0; }
 .wf-compose { display: grid; gap: 10px; padding: 16px 18px; border-radius: var(--radius-lg); background: var(--surface); box-shadow: 0 0 0 1.5px var(--line-strong); }
@@ -212,6 +243,7 @@
 .wf-next { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .wf-next li { display: flex; gap: 10px; align-items: flex-start; }
 .wf-next li > span { display: grid; gap: 1px; font-size: 13.5px; }
+.wf-next .wf-ptag { flex: none; white-space: nowrap; }
 .wf-next small { color: var(--ink-muted); font-size: 12px; }
 .wf-goal { display: flex; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--attention-tint); color: var(--attention-ink); font-size: 13px; line-height: 18px; }
 .wf-goal .ic { flex: none; margin-top: 2px; }
@@ -219,8 +251,10 @@
 .wf-sys .dot { flex: none; width: 9px; height: 9px; margin-top: 5px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 3px var(--tone-tint); }
 .wf-sys__l { color: var(--ink-muted); font-size: 12.5px; }
 @media (max-width: 1180px) { .wf-cols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1180px) { .fl__row { grid-template-columns: repeat(3, minmax(0, 1fr)); } .fl__s:nth-child(3) .fl__t { border-radius: 0 4px 4px 0; } .fl__s:nth-child(4) .fl__t { border-radius: 4px 0 0 4px; } }
 @media (max-width: 760px) {
   .wf-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fl__row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .wf-row { grid-template-columns: minmax(0, 1fr); }
   .wf-row__a, .wf-row__n { justify-content: flex-start; justify-items: start; }
   .wf-compose__row .btn { margin-left: 0; }
@@ -409,6 +443,19 @@
   .wm-tbl tbody th { width: auto; }
 }
 
+.sk-sel td { background: var(--running-tint); }
+.wt b.wf-mono { white-space: nowrap; }
+.sk-one .wf-props { grid-template-columns: minmax(0, 1fr); }
+.sk-none { color: var(--ink-faint); }
+.sk-bad { color: var(--failed-ink); font-weight: 650; }
+.sk-yaml { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); font: 500 12px/18px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-muted); }
+.sk-hl { display: block; margin: 0 -14px; padding: 0 14px; background: var(--running-tint); color: var(--ink); box-shadow: inset 3px 0 0 var(--running); }
+.ins__t { display: grid; gap: 3px; min-width: 0; }
+.ins__t code { color: var(--running-ink); font-size: 11.5px; }
+.ins__t small { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.ins__t small code { color: var(--ink); font-size: 11.5px; }
+.wf-stepnote { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.cr__s { display: inline-flex; gap: 5px; align-items: center; margin-left: 6px; color: var(--ink-muted); font-size: 12px; }
 .wf-cols--even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 #p-wm2-roles .wf-props { grid-template-columns: minmax(0, 1fr); }
 .wf-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
@@ -554,7 +601,6 @@
   <div class="wf-nav wf-nav--sys"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-runs"/></svg><span>Runs</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg><span>Fleet</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-spend"/></svg><span>Spend</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-config"/></svg><span>Settings</span></a></div>
   <div class="wf-foot">
     <a class="wf-ask" href="#"><svg class="ic" aria-hidden="true"><use href="#i-comment"/></svg><span>Ask pi</span><kbd>⌘K</kbd></a>
-    <div class="wf-viewsw"><span>View</span><div class="seg" role="group" aria-label="View"><button aria-pressed="true">Simple</button><button aria-pressed="false">Full</button></div></div>
     <span class="wf-me"><span class="wf-av" aria-label="op">op</span><span><b>ops</b><small>Operator</small></span></span>
   </div>
 </nav>
@@ -569,12 +615,12 @@
   <div><h1>Fix frontend issues</h1><p class="wf-sub">When an issue in <b>web</b> gets the label <code class="wf-mono">pi:frontend</code>, pi fixes it and opens a pull request.</p></div>
   <div class="wf-head__end"><span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="On"></span><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-edit"/></svg>Edit</a></div>
 </div><nav class="wf-views" aria-label="Automation views"><a href="#" aria-current="page"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-home"/></svg>Overview</a><a href="#">Tasks</a><a href="#">Edit</a><a href="#">History</a></nav><div class="wf-cols"><div class="wf-stack"><section class="wf-card" id="p-wa1-chain" data-panel>
-  <div class="wf-card__h"><h2>Its chain</h2><span class="wf-card__sub">set on this automation</span></div>
-  <ol class="chs"><li class="ch"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flag"/></svg><b>Plan</b><small>the label pi:frontend, added by a person or the assistant</small><span>41 tasks</span></li><li class="ch"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-bolt"/></svg><b>Build</b><small>one job running web&#39;s frontend-fix skill, $2.00 a run</small><span>41 started · 2 went to you</span></li><li class="ch"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><b>Checks</b><small>the repository&#39;s own</small><span>36 passed first time</span></li><li class="ch"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-eye"/></svg><b>Review</b><small>an independent reviewer, $0.50 a review</small><span>35 reviewed · 1 sent to you</span></li><li class="ch ch--off"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg><b>Repair</b><small>follow-ups: shadow, at most 3</small><span>would have sent 3</span></li><li class="ch"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pr"/></svg><b>Land</b><small>a person merges; merge grant in shadow</small><span>33 merged</span></li></ol><div class="ins">
-  <div class="ins__h"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-skill"/></svg><b>Inside Build: web&#39;s frontend-fix skill</b><a class="link" href="#">Change it in acme/web</a></div>
-  <ol class="ins__s"><li><span class="wf-n">1</span>Reproduce it in a browser test</li><li><span class="wf-n">2</span>Fix it</li><li><span class="wf-n">3</span>Run the unit and browser tests</li><li><span class="wf-n">4</span>Screenshot before and after</li><li><span class="wf-n">5</span>Open a pull request</li></ol>
-  <p class="wf-sys__l"><code class="wf-mono">.pi/skills/frontend-fix</code> on acme/web&#39;s main, at 9c1e2f4. It calls 2 more skills, playwright-check and screenshot-diff. These steps are the repository&#39;s, not pi-dispatch&#39;s: a task&#39;s panel shows them as pi reports them.</p>
-</div><p class="wf-sys__l">Last 30 days. The boxes are set on this page; Repair is dashed because it is in shadow. Other automations run other chains: see each project&#39;s page.</p>
+  <div class="wf-card__h"><h2>Its chain</h2><span class="wf-card__sub">boxes set here, steps from the repository</span></div>
+  <ol class="chs"><li class="ch"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flag"/></svg><b>Plan</b><small>the label pi:frontend, added by a person or the assistant</small><span>41 tasks</span></li><li class="ch"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-bolt"/></svg><b>Build</b><small>one job: web&#39;s frontend-fix skill, 5 steps, $2.00 a run</small><span>41 started · 2 went to you</span></li><li class="ch"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><b>Checks</b><small>the repository&#39;s own</small><span>36 passed first time</span></li><li class="ch"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-eye"/></svg><b>Review</b><small>an independent reviewer, $0.50 a review</small><span>35 reviewed · 1 sent to you</span></li><li class="ch ch--off"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg><b>Repair</b><small>follow-ups: shadow, at most 3</small><span>would have sent 3</span></li><li class="ch"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pr"/></svg><b>Land</b><small>a person merges; merge grant in shadow</small><span>33 merged</span></li></ol><div class="ins">
+  <div class="ins__h"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-skill"/></svg><b>Inside Build: the 5 steps frontend-fix declares</b><a class="link" href="#">Skills in web</a></div>
+  <ol class="ins__s"><li><span class="wf-n">1</span><span class="ins__t"><span>Read the issue and the code</span><code class="wf-mono">read</code></span></li><li><span class="wf-n">2</span><span class="ins__t"><span>Reproduce it in a browser</span><code class="wf-mono">reproduce</code></span></li><li><span class="wf-n">3</span><span class="ins__t"><span>Change the code</span><code class="wf-mono">fix</code></span></li><li><span class="wf-n">4</span><span class="ins__t"><span>Run the browser tests</span><code class="wf-mono">check</code><small>calls <code class="wf-mono">playwright-check</code></small></span></li><li><span class="wf-n">5</span><span class="ins__t"><span>Open the pull request</span><code class="wf-mono">open-pr</code><small>calls <code class="wf-mono">screenshot-diff</code></small></span></li></ol>
+  <p class="wf-sys__l">From <code class="wf-mono">steps:</code> in <code class="wf-mono">.pi/skills/frontend-fix/SKILL.md</code>, acme/web&#39;s main at 9c1e2f4 (#1355). Each job reads them at the commit it pins, before pi runs. They are labels: they add no tool, stage or permission.</p>
+</div><p class="wf-sys__l">Last 30 days. The boxes are this automation&#39;s fields; Repair is dashed because it is in shadow. The steps are the repository&#39;s. Another automation, repository or folder has its own.</p>
 </section><section class="wf-card" id="p-wa1-applies" data-panel>
   <div class="wf-card__h"><h2>What applies to its jobs</h2><button class="wf-help" type="button" aria-label="What What applies means" title="What What applies means">?</button></div>
   <div class="wt-wrap"><table class="wt wt--rows"><tbody><tr><th scope="row">Job limit</th><td>$2.00 a run, 60 turns</td><td><a class="link" href="#">this automation</a></td></tr><tr><th scope="row">Deployment</th><td>$15.04 of $25.00 today</td><td><a class="link" href="#">Spend</a></td></tr><tr><th scope="row">Project web</th><td>3 at a time, $30.00 a week</td><td><a class="link" href="#">Projects > web</a></td></tr><tr><th scope="row">Models</th><td>claude-sonnet-5-5, then claude-haiku-5-5</td><td><a class="link" href="#">Models</a></td></tr><tr><th scope="row">When</th><td>any time; quiet 22:00 to 06:00 UTC</td><td><a class="link" href="#">this automation</a></td></tr><tr><th scope="row">Who must agree</th><td>merging is a person&#39;s</td><td><a class="link" href="#">Merging, below</a></td></tr><tr><th scope="row">Where</th><td>mini1, mini2: hosts with the node label</td><td><a class="link" href="#">Fleet</a></td></tr></tbody></table></div><p class="wf-sys__l">In the order pi-dispatch checks them. None would hold a job now. Nothing here can never take effect.</p>

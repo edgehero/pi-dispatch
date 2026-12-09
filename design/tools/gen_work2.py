@@ -120,22 +120,89 @@ def project_page():
     <div class="tk__acts">{btn("Adopt", "primary", "done")}{btn("Edit, then adopt", "")}{btn("Dismiss", "ghost")}</div></div>""", id_="p-wp-knowledge", end='<a class="link" href="#">All 14</a>')
     council = wcard("Council", f"""{props([("Mode", "shadow: 9 of 10 toward its bar"), ("May decide", "convention, how-to"), ("Today", "1 it would have settled, 1 it split on"), ("Decision notes", "3, written by you")])}""",
                     id_="p-wp-council", end=btn("Settings", "ghost", "config"))
-    chains = [("Fix api issues", "label pi:fix", ["api&#39;s fix skill: reproduce, fix, test", "checks", "review", "a person merges"]),
-              ("Triage new api issues", "label pi:triage", ["api&#39;s triage skill: read, label, ask when unsure"]),
-              ("api council", "a question pi parks", ["3 models vote", "you, when they split"]),
-              ("api roadmap", "daily, and 15m after an event", ["updates Now and Next"])]
-    cr = "".join(f'<li><span class="cr__n"><b>{n}</b><small>{w}</small></span><span class="cr__p">' + '<i class="cr__a" aria-hidden="true">→</i>'.join(f'<span>{x}</span>' for x in st) + "</span></li>" for n, w, st in chains)
-    chains_card = wcard("How work runs in api", f'<ul class="cr">{cr}</ul><p class="wf-sys__l">Each automation has its own chain. The steps inside a job come from the skills in acme/api (<code class="wf-mono">.pi/skills</code>); pi-dispatch runs the boxes around them.</p>',
-                        id_="p-wp-chains", end='<a class="link" href="#">Automations</a>')
+    chains = [("Fix api issues", "label pi:fix", ["fix: 3 steps", "checks", "review", "a person merges"], "fix declares 3 steps: reproduce, fix, test"),
+              ("Triage new api issues", "label pi:triage", ["triage"], "triage declares no steps: its runs show the phases pi names"),
+              ("api council", "a question pi parks", ["3 models vote", "you, when they split"], ""),
+              ("api roadmap", "daily, and 15m after an event", ["updates Now and Next"], "")]
+    cr = "".join(f'<li><span class="cr__n"><b>{n}</b><small>{w}</small></span><span class="cr__p">' + '<i class="cr__a" aria-hidden="true">→</i>'.join(f'<span>{x}</span>' for x in st) +
+                 (f'<small class="cr__s">{sm("skill")}{src}</small>' if src else "") + "</span></li>" for n, w, st, src in chains)
+    chains_card = wcard("How work runs in api", f'<ul class="cr">{cr}</ul><p class="wf-sys__l">The boxes are each automation&#39;s own fields. The steps inside a job are declared by its skill&#39;s SKILL.md in acme/api (#1355); another repository or folder declares others.</p>',
+                        id_="p-wp-chains", end='<a class="link" href="#">Skills</a>')
     views_ = wcard("Views", f"""<ul class="vw">
   <li>{sm("layers")}<span><b>Board</b><small>the default: tasks by lane</small></span></li>
   <li>{sm("runs")}<span><b>Exports migration</b><small>a table of the 12 migration tasks, by repository</small></span></li>
   <li>{sm("eye")}<span><b>Retry storm map</b><small>drawn by pi in a sealed frame, from api&#39;s numbers; it cannot fetch or act</small></span></li>
 </ul><div class="tk__acts">{btn("New view", "", "plus")}<span class="tk__note">or ask pi to propose one</span></div>""", id_="p-wp-views")
-    tabs = views(["Overview", "Board", "Roadmap", "Timeline", "Exports migration", "Settings"], "Overview", "Project views")
+    tabs = views(["Overview", "Board", "Roadmap", "Timeline", "Exports migration", "Skills", "Settings"], "Overview", "Project views")
     inner = (head("api", f'{ptag("api")} acme/api and acme/api-docs · 5 tasks · $9.80 of $28.75 this week', end=btn("New task", "primary", "plus", sm=False)) + tabs +
              f'<div class="wf-cols wf-cols--even"><div class="wf-stack">{goal}{board_}{chains_card}{delivered}{views_}</div><div class="wf-stack">{health}{knowledge}{council}</div></div>')
     return wshell("Projects", ["Projects", "api"], inner)
+
+
+# ---------------------------------------------------------------- WorkSkills (a project's Skills view, #1355)
+SKILLS_W = [
+    # mark, name, steps, calls, started by, where it lives, selected
+    ("", "frontend-fix", "5 declared", "playwright-check, screenshot-diff", "Fix frontend issues", "acme/web", True),
+    ("", "playwright-check", "3 declared", "", "frontend-fix, step 4", "acme/web", False),
+    ("", "screenshot-diff", "none declared", "", "frontend-fix, step 5", "acme/web", False),
+    ("fix", "triage", "unreadable, line 9", "", "Triage new web issues", "acme/web", False),
+    ("", "release-notes", "4 declared", "", "nothing starts it", "acme/web", False),
+    ("", "house-review", "2 declared", "", "review on Fix frontend issues", "package @acme/pi-house-skills 1.4.2", False),
+    ("", "lint-fix", "none declared", "", "Nightly lint, on a schedule", "the overlay on mini1 and mini2", False),
+]
+
+
+def skills_page():
+    rows = []
+    for m, n, st, calls, by, where, sel in SKILLS_W:
+        stc = "sk-none" if st.startswith("none") else ("sk-bad" if st.startswith("unreadable") else "")
+        rows.append(f'<tr{" class=" + chr(34) + "sk-sel" + chr(34) if sel else ""}><td>{mark(m or None)}</td><td><b class="wf-mono">{n}</b></td>'
+                    f'<td><span class="{stc}">{st}</span></td><td>{calls}</td><td>{by}</td><td>{where}</td></tr>')
+    table = wcard("Skills pi can run in web", f"""<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col"></th><th scope="col">Skill</th><th scope="col">Steps</th><th scope="col">Calls</th><th scope="col">Started by</th><th scope="col">Where it lives</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>
+  <p class="wf-sys__l">Read where a job loads them: the repository at its default branch, a folder at its HEAD, a trigger&#39;s skills folder, the overlay, staged packages.</p>""",
+                  sub="acme/web main at 9c1e2f4 · read 12m ago", id_="p-wsk-list")
+    bad = wcard("triage: steps unreadable", f"""<p class="wf-say">{mark("fix")} <span>Line 9 of <code class="wf-mono">.pi/skills/triage/SKILL.md</code>: a step has <code class="wf-mono">name</code> but no <code class="wf-mono">id</code>.</span></p>
+  <p class="wf-sys__l">Until it is fixed in acme/web, runs of Triage new web issues show the phases pi names, as a skill with no steps does. Nothing else changes: the skill still runs.</p>
+  <div class="tk__acts">{btn("Open line 9 in acme/web", "", "git")}</div>""", id_="p-wsk-bad")
+    where = wcard("Where declared steps show", f"""<ul class="wf-next">
+  <li>{sm("bolt")}<span><b>An automation&#39;s chain</b><small>Build opens to its steps, before any run</small></span></li>
+  <li>{sm("issue")}<span><b>A task</b><small>&#34;Step 3 of 5: Change the code&#34;; viewers see the numbers only</small></span></li>
+  <li>{sm("runs")}<span><b>A run</b><small>done, now and not reached, against the list it pinned</small></span></li>
+  <li>{sm("chain")}<span><b>The Flows map</b><small>a step&#39;s uses is a declared edge, not a guess from the text</small></span></li>
+</ul>""", id_="p-wsk-where")
+    yaml = """<pre class="sk-yaml" aria-label="The frontmatter of frontend-fix's SKILL.md"><code>---
+name: frontend-fix
+description: Fix a frontend bug and open a pull request.
+ai-trigger: allow
+<span class="sk-hl">steps:
+  - id: read
+    name: Read the issue and the code
+  - id: reproduce
+    name: Reproduce it in a browser
+  - id: fix
+    name: Change the code
+  - id: check
+    name: Run the browser tests
+    uses: playwright-check
+  - id: open-pr
+    name: Open the pull request
+    uses: screenshot-diff</span>---</code></pre>"""
+    side = f"""<aside class="wf-card wf-side2" id="p-wsk-skill" data-panel aria-label="Skill frontend-fix">
+  <div class="wf-panel__top"><b class="wf-mono">frontend-fix</b><a class="btn btn--sm btn--ghost" href="#">Open in acme/web{sm("chev-r")}</a></div>
+  <div class="sk-one">{props([("File", code(".pi/skills/frontend-fix/SKILL.md")), ("Commit", "9c1e2f4 on main, by sam, 3 days ago"), ("AI may start it", "yes, " + code("ai-trigger: allow")), ("Started by", '<a class="link" href="#">Fix frontend issues</a>')])}</div>
+  {yaml}
+  <p class="wf-hint">At most 12 steps. An <code class="wf-mono">id</code> is a-z, 0-9 and dashes, up to 32; a name up to 64 characters; <code class="wf-mono">uses</code> names a skill.</p>
+  <h3 class="wf-h3">What steps cannot do</h3>
+  <ul class="wf-next">
+    <li>{sm("shield")}<span><b>Change what a job may do</b><small>they add no tool, stage, permission or gate</small></span></li>
+    <li>{sm("git")}<span><b>Change during a run</b><small>read at the commit the job pins, before pi runs</small></span></li>
+    <li>{sm("info")}<span><b>Decide anything</b><small>pi may skip or repeat one; progress stays advisory</small></span></li>
+  </ul>
+</aside>"""
+    tabs = views(["Overview", "Board", "Roadmap", "Timeline", "Skills", "Settings"], "Skills", "Project views")
+    inner = (head("web", f'{ptag("web")} acme/web · 7 skills, 4 declare their steps', end=btn("New task", "primary", "plus", sm=False)) + tabs +
+             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{table}{bad}{where}</div>{side}</div>')
+    return wshell("Projects", ["Projects", "web", "Skills"], inner)
 
 
 # ---------------------------------------------------------------- WorkRuns
@@ -175,9 +242,10 @@ def run_page():
                                               ("Checks", mark("ready") + " 9 of 9 passed at the head"), ("Review", "approved by sam"),
                                               ("Delivery", "waits for a person to merge"), ("First pass", "yes, so far")])}
   <div class="tk__acts">{btn("Merge #523", "primary", "pr")}<span class="tk__note">merging is yours: this automation holds no merge grant</span></div>""", id_="p-wr-outcome")
-    did = steps_list(["Read the issue and the exports table", "Wrote a failing test: exports were in insertion order",
-                      "Sorted by created date, newest first", "Ran the tests: 214 passed", "Opened pull request #523"], 5)
-    what = wcard("What pi did", '<p class="wf-sys__l">The steps of web&#39;s frontend-fix skill, as pi reported them.</p>' + did + fold("Transcript", "<p>46 entries: 19 tool calls, 4 files read, 3 changed.</p>", sub="46 entries") , id_="p-wr-did")
+    notes = ["the exports table and its query", "exports came back in insertion order", "sorted by created date, newest first",
+             "214 passed", "#523, with 2 screenshots"]
+    did = steps_list([f'{n}<small class="wf-stepnote">{x}</small>' for n, x in zip(STEPS_WEB, notes)], 5)
+    what = wcard("What pi did", '<p class="wf-sys__l">The 5 steps frontend-fix declares at 9c1e2f4, the commit this run pinned (#1355). Under each, pi&#39;s note.</p>' + did + fold("Transcript", "<p>46 entries: 19 tool calls, 4 files read, 3 changed.</p>", sub="46 entries") , id_="p-wr-did")
     could = wcard("What the agent could read", f"""<ul class="wf-next">
   <li>{sm("key")}<span><b>Your model key: no</b><small>it held a job token that worked only through this host&#39;s relay, and died with the job</small></span></li>
   <li>{sm("git")}<span><b>A forge token for acme/web</b><small>one repository, one hour, revoked when the job ended</small></span></li>
@@ -197,21 +265,21 @@ def run_page():
 # ---------------------------------------------------------------- WorkAutomation (one automation)
 def automation_page():
     stages = [("flag", "Plan", "the label pi:frontend, added by a person or the assistant", "41 tasks", True),
-              ("bolt", "Build", "one job running web&#39;s frontend-fix skill, $2.00 a run", "41 started · 2 went to you", True),
+              ("bolt", "Build", "one job: web&#39;s frontend-fix skill, 5 steps, $2.00 a run", "41 started · 2 went to you", True),
               ("done", "Checks", "the repository&#39;s own", "36 passed first time", True),
               ("eye", "Review", "an independent reviewer, $0.50 a review", "35 reviewed · 1 sent to you", True),
               ("rerun", "Repair", "follow-ups: shadow, at most 3", "would have sent 3", False),
               ("pr", "Land", "a person merges; merge grant in shadow", "33 merged", True)]
     ch = "".join(f'<li class="ch{"" if on else " ch--off"}">{sm(i)}<b>{n}</b><small>{d}</small><span>{c}</span></li>' for i, n, d, c, on in stages)
-    skill = ["Reproduce it in a browser test", "Fix it", "Run the unit and browser tests", "Screenshot before and after", "Open a pull request"]
-    sk = "".join(f'<li><span class="wf-n">{i + 1}</span>{t}</li>' for i, t in enumerate(skill))
+    sk = "".join(f'<li><span class="wf-n">{i + 1}</span><span class="ins__t"><span>{n}</span><code class="wf-mono">{k}</code>'
+                 + (f'<small>calls <code class="wf-mono">{u}</code></small>' if u else "") + '</span></li>' for i, (k, n, u) in enumerate(STEPS_WEB_DECL))
     inside = f"""<div class="ins">
-  <div class="ins__h">{sm("skill")}<b>Inside Build: web&#39;s frontend-fix skill</b><a class="link" href="#">Change it in acme/web</a></div>
+  <div class="ins__h">{sm("skill")}<b>Inside Build: the 5 steps frontend-fix declares</b><a class="link" href="#">Skills in web</a></div>
   <ol class="ins__s">{sk}</ol>
-  <p class="wf-sys__l"><code class="wf-mono">.pi/skills/frontend-fix</code> on acme/web&#39;s main, at 9c1e2f4. It calls 2 more skills, playwright-check and screenshot-diff. These steps are the repository&#39;s, not pi-dispatch&#39;s: a task&#39;s panel shows them as pi reports them.</p>
+  <p class="wf-sys__l">From <code class="wf-mono">steps:</code> in <code class="wf-mono">.pi/skills/frontend-fix/SKILL.md</code>, acme/web&#39;s main at 9c1e2f4 (#1355). Each job reads them at the commit it pins, before pi runs. They are labels: they add no tool, stage or permission.</p>
 </div>"""
-    chain = wcard("Its chain", f'<ol class="chs">{ch}</ol>{inside}<p class="wf-sys__l">Last 30 days. The boxes are set on this page; Repair is dashed because it is in shadow. Other automations run other chains: see each project&#39;s page.</p>',
-                  sub="set on this automation", id_="p-wa1-chain")
+    chain = wcard("Its chain", f'<ol class="chs">{ch}</ol>{inside}<p class="wf-sys__l">Last 30 days. The boxes are this automation&#39;s fields; Repair is dashed because it is in shadow. The steps are the repository&#39;s. Another automation, repository or folder has its own.</p>',
+                  sub="boxes set here, steps from the repository", id_="p-wa1-chain")
     applies = [("Job limit", "$2.00 a run, 60 turns", "this automation"), ("Deployment", "$15.04 of $25.00 today", "Spend"),
                ("Project web", "3 at a time, $30.00 a week", "Projects > web"), ("Models", "claude-sonnet-5-5, then claude-haiku-5-5", "Models"),
                ("When", "any time; quiet 22:00 to 06:00 UTC", "this automation"), ("Who must agree", "merging is a person&#39;s", "Merging, below"),
@@ -268,11 +336,10 @@ def fleet_page():
 
 
 # ---------------------------------------------------------------- WorkSpend
-DAYS = [("Fri", 9.1, 3), ("Sat", 2.2, 0), ("Sun", 1.4, 1), ("Mon", 12.8, 5), ("Tue", 14.2, 6), ("Wed", 11.9, 4), ("Thu", 15.0, 5)]
 
 
 def spend_page():
-    top = stats([("Today", "$15.04", "of $25.00", ""), ("This week", "$49.20", "of $120.00", ""), ("Merged this week", "24", "pull requests", "ok"),
+    top = stats([("Today", "$15.04", "of $25.00", ""), ("Last 7 days", f"${sum(v for _, v, _ in DAYS):.2f}", "of $120.00 a week", ""), ("Merged, 7 days", str(sum(m for _, _, m in DAYS)), "pull requests", "ok"),
                  ("Per merged change", "$1.31", "every run on it", "")], id_="p-wsp-top")
     mx = max(d[1] for d in DAYS)
     bars = "".join(f'<li><span class="sb__v">${v:.2f}</span><span class="sb__b sb__b--{i}"></span><small>{d}</small><span class="sb__m">{m} merged</span></li>'
@@ -320,7 +387,6 @@ def settings_page():
     def row(t, d, ctl):
         return f'<li class="setr"><span><b>{t}</b><small>{d}</small></span>{ctl}</li>'
     general = wcard("General", '<ul class="setl">' +
-                    row("View", "Simple folds what this deployment does not use yet; Full shows every page.", '<div class="seg" role="group" aria-label="Default view"><button aria-pressed="true">Simple</button><button aria-pressed="false">Full</button></div>') +
                     row("Times", "&#34;8m ago&#34; for the last 7 days, the date before that; the exact time on hover.", '<div class="seg" role="group" aria-label="Times"><button aria-pressed="true">Relative</button><button aria-pressed="false">Exact</button></div>') +
                     row("Live transcripts", "Show what pi writes while it works. Keeps about 2 MB a run in Valkey.", sw()) +
                     row("Look for updates daily", "mini1 looks, and says what a new release changes.", sw()) + "</ul>", id_="p-wse-general")
@@ -375,7 +441,7 @@ ISSUES = [
     (1322, "Backup and restore as checked commands", "WorkSettings (Backup, and why it is a command)"),
     (1323, "Integrations in one Confirm", "WorkSettings (Integrations)"),
     (1324, "Starters: upgrade and roll back", "WorkAutomations (Upgrade)"),
-    (1325, "Show less until it is needed", "Every card: status marks, relative times, ? help, Simple and Full, What applies"),
+    (1325, "Show less until it is needed", "Every card: status marks, relative times, ? help, What applies; one layout, so no Simple or Full"),
     (1326, "Notifications to a phone", "WorkSettings (Notifications)"),
     (1327, "Delivered work, the loop", "WorkSpend, WorkRuns, WorkProject, WorkAutomation"),
     (1328, "Project views: board, table, timeline, matrix", "WorkProject (Views, its tabs)"),
@@ -385,6 +451,7 @@ ISSUES = [
     (1338, "size-never-fits: the size and the limit", "WorkFleet (In line)"),
     (1339, "newer-release: what is newer", "WorkFleet (mini2)"),
     (1352, "Work first", "Every card"),
+    (1355, "Steps a skill declares in its SKILL.md", "WorkSkills, WorkAutomation (Inside Build), WorkTask, WorkRun, WorkProject"),
 ]
 NO_PAGE = [
     (1250, "Merge grants on GitLab: a live lab", "a forge lab; the Merging card is the same on every forge"),
@@ -403,11 +470,24 @@ def issues_page():
     rows2 = "".join(f'<tr><td class="num"><a class="link" href="#">#{n}</a></td><td>{t}</td><td>{w}</td></tr>' for n, t, w in NO_PAGE)
     off = wcard("No page to change", f'<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col" class="num">Issue</th><th scope="col">What it is</th><th scope="col">Why no card</th></tr></thead><tbody>{rows2}</tbody></table></div>',
                 sub=str(len(NO_PAGE)), id_="p-wi-off")
-    inner = head("Every open issue, and where it shows", "Read on 9 Dec: 46 open issues. Each Work first card draws what these issues add to its page.") + on + off
+    inner = head("Every open issue, and where it shows", f"Read on 9 Dec: {len(ISSUES) + len(NO_PAGE)} open issues. Each Work first card draws what these issues add to its page.") + on + off
     return wshell("Home", ["Start here", "Every open issue"], inner)
 
 
 CSS2 = """
+.sk-sel td { background: var(--running-tint); }
+.wt b.wf-mono { white-space: nowrap; }
+.sk-one .wf-props { grid-template-columns: minmax(0, 1fr); }
+.sk-none { color: var(--ink-faint); }
+.sk-bad { color: var(--failed-ink); font-weight: 650; }
+.sk-yaml { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); font: 500 12px/18px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-muted); }
+.sk-hl { display: block; margin: 0 -14px; padding: 0 14px; background: var(--running-tint); color: var(--ink); box-shadow: inset 3px 0 0 var(--running); }
+.ins__t { display: grid; gap: 3px; min-width: 0; }
+.ins__t code { color: var(--running-ink); font-size: 11.5px; }
+.ins__t small { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.ins__t small code { color: var(--ink); font-size: 11.5px; }
+.wf-stepnote { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.cr__s { display: inline-flex; gap: 5px; align-items: center; margin-left: 6px; color: var(--ink-muted); font-size: 12px; }
 .wf-cols--even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 #p-wm2-roles .wf-props { grid-template-columns: minmax(0, 1fr); }
 .wf-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
@@ -557,10 +637,10 @@ README2 = {
 {P2}
 
 **How a person uses it.**
-- **Tabs**: Overview, Board, Roadmap, Timeline, a view the project made (Exports migration), Settings.
+- **Tabs**: Overview, Board, Roadmap, Timeline, a view the project made (Exports migration), Skills (WorkSkills), Settings.
 - **Goal**: how much of it is done and how much slack is left, and what is on its path.
 - **Board**: the tasks by lane, the first ones in each.
-- **How work runs in api**: each automation of the project with its own chain, and the skills in acme/api that do the steps inside a job.
+- **How work runs in api**: each automation of the project with its own chain, and how many steps its skill declares in its SKILL.md in acme/api (#1355), or that it declares none.
 - **Delivered, last 30 days** (#1308): merged, first pass, time to merge, cost per merged change, reverted.
 - **Views** (#1328, #1329): the board, a table the project shaped, and a view pi drew in a sealed frame. New view, or ask pi to propose one.
 - **Health** (#1316): each target, its last value, since when it is off, and the issue pi opened for it.
@@ -580,7 +660,7 @@ README2 = {
 {P2}
 
 **How a person uses it.**
-- **Tabs**: Runs, Outcomes (#1308), Zero touch, Kept pages (#1271). Simple view folds Sandboxes until one is kept (#1325).
+- **Tabs**: Runs, Outcomes (#1308), Zero touch, Kept pages (#1271). Sandboxes shows once one is kept.
 - **Every attempt**: a status mark (#1325), the run, its task by title, what started it, the machine, how long, the cost and a relative time. Filter to what needs you or what failed.
 - **Delivered, last 7 days** (#1308).
 - **Questions runs keep asking** (#1314): the question, how often, pi's drafted instruction, Try it on the kept runs, Adopt.
@@ -599,7 +679,7 @@ README2 = {
 
 **How a person uses it.**
 - **Outcome** (#1308): the change, the pull request, checks at the head, review, delivery and first pass, each with "not read yet" where that is the truth. Merge is a person's.
-- **What pi did**: the steps of the skill it ran, as pi reported them, and the transcript folded.
+- **What pi did**: the steps the skill declares at the commit this run pinned (#1355), each with pi's note, and the transcript folded.
 - **What the agent could read** (#1311): the model key's custody, the forge token's scope and end, other secrets.
 - **The side**: the task, the attempt, what started it, time and cost, and follow-ups (#1309). Under the hood folds the machine, model, what it loaded and its session.
 
@@ -617,7 +697,7 @@ README2 = {
 
 **How a person uses it.**
 - **Its chain** (#1310): the boxes this automation sets (here plan, build, checks, review, repair, land), each with how it is set and, over 30 days, how many passed it and how many went to a person. A step in shadow or unset is dashed. Another automation has another chain.
-- **Inside Build**: the steps of the skill it runs, from the repository (`.pi/skills/frontend-fix` on acme/web's main) and the skills it calls. They are the repository's, not pi-dispatch's; Change it in acme/web opens the skill there.
+- **Inside Build** (#1355): the steps frontend-fix declares under `steps:` in its SKILL.md on acme/web's main, each with its id and the skill it calls. They are the repository's, read at the commit each job pins; Skills in web opens the project's Skills view.
 - **What applies to its jobs** (#1325): every bound in the order pi-dispatch checks it, each linked to where it is changed. The first that would hold a job now is marked; here none.
 - **Merging, by what a change touches** (#1315): risk classes from the changed paths, each with its shadow record.
 - **Delivered** (#1308), **Follow-ups** in shadow (#1309), **What its jobs hold** (#1311) and the agent with its guarantees (#1320).
@@ -699,6 +779,24 @@ README2 = {
 
 {FIX}
 """,
+"WorkSkills": f"""A project's Skills view: every skill pi can run there, the steps each declares, what it calls, what starts it and where it lives, and one skill's SKILL.md.
+
+**Proposed (#1355).** Not built. A skill declares its steps in its SKILL.md frontmatter, beside `ai-trigger`. pi-dispatch reads them where a job loads the skill, at the commit it pins, and shows them before a run and as the run goes.
+
+**How a person uses it.**
+- **Skills pi can run in web**: each skill on the default branch, plus the ones a trigger's skills folder, the overlay or a staged package add, with its steps (declared, none, or unreadable with the line), the skills it calls and what starts it.
+- **One skill** (the side panel): its file, the commit, whether AI may start it, and its frontmatter with `steps:` marked. The bounds under it.
+- **Unreadable steps** name the line and the fault. The skill still runs; its runs show the phases pi names, as a skill with no steps does.
+- **Where declared steps show**: an automation's chain, a task's "step 3 of 5", a run's progress, the Flows map.
+
+**Panels.** `p-wsk-list`, `p-wsk-bad`, `p-wsk-where`, `p-wsk-skill`.
+
+**The server provides.** The flow gate's read of `.pi/skills/*/SKILL.md` at the pinned commit (`worker/src/flow-gate.mjs`), with a strict parser for `steps:` (no YAML library); a folder's committed skills at HEAD; the skills a trigger's `run.skillsDir`, the overlay and staged packages add (doctor already reports them); which triggers name each flow.
+
+**Why it works this way.** The steps differ per repository and folder because each has its own skills. Declaring them in the skill keeps them where the skill goes, in every tier, and changes them in the same commit as the instructions. A separate file would miss the overlay and packages, and could drift.
+
+{FIX}
+""",
 "WorkIssues": f"""Every open issue on 9 Dec, and the Work first card that draws what it adds, or why no card does.
 
 {P2}
@@ -707,13 +805,14 @@ README2 = {
 
 **Panels.** `p-wi-on`, `p-wi-off`.
 
-**Fixture note.** The list is the repository's open issues on 9 Dec, 46 of them.
+**Fixture note.** The list is the repository's open issues on 9 Dec, 47 of them.
 """,
 }
 
 CARDS2 = [
     ("WorkProjects", 1100, 1440, "Projects as cards: goal, lanes, delivered, spend, health", "Projects", projects_page),
     ("WorkProject", 1500, 1440, "A project's Overview: goal, board, delivered, health, knowledge, council, views", "Project api", project_page),
+    ("WorkSkills", 1200, 1440, "A project's skills and the steps each declares in its SKILL.md", "Project web, Skills", skills_page),
     ("WorkRuns", 1000, 1440, "Runs: every attempt with a status mark, delivered work, a drafted fix", "Runs", runs_page),
     ("WorkRun", 1200, 1440, "One attempt: outcome, what pi did, what the agent could read", "Attempt gh-4c2e", run_page),
     ("WorkAutomation", 1400, 1440, "One automation: its chain, what applies, merging by risk, delivered", "Fix frontend issues", automation_page),

@@ -3,10 +3,10 @@ One project's Overview: the goal and its path, the board in short, what was deli
 **Proposed (#1352).** Not built. It draws this page in the Work first shell, with what the open issues named below add to it.
 
 **How a person uses it.**
-- **Tabs**: Overview, Board, Roadmap, Timeline, a view the project made (Exports migration), Settings.
+- **Tabs**: Overview, Board, Roadmap, Timeline, a view the project made (Exports migration), Skills (WorkSkills), Settings.
 - **Goal**: how much of it is done and how much slack is left, and what is on its path.
 - **Board**: the tasks by lane, the first ones in each.
-- **How work runs in api**: each automation of the project with its own chain, and the skills in acme/api that do the steps inside a job.
+- **How work runs in api**: each automation of the project with its own chain, and how many steps its skill declares in its SKILL.md in acme/api (#1355), or that it declares none.
 - **Delivered, last 30 days** (#1308): merged, first pass, time to merge, cost per merged change, reverted.
 - **Views** (#1328, #1329): the board, a table the project shaped, and a view pi drew in a sealed frame. New view, or ask pi to propose one.
 - **Health** (#1316): each target, its last value, since when it is off, and the issue pi opened for it.

@@ -5,7 +5,7 @@ The redesign on one page: why Home overwhelms, the loop a task follows, the six 
 **How a person uses it.**
 - **The loop.** Four ways in (New task, Ask pi, a forge label, an automation), then the six lanes in order.
 - **Every state, in six lanes.** Each state the worker knows today, and the lane it shows in.
-- **Where every page goes.** The sidebar, and today's sections beside their new place.
+- **Where every page goes.** The sidebar, and today's sections beside their new place. One layout: each page is replaced where it stands, with no old view and no Simple or Full switch.
 - **What people said.** Five reasons Home overwhelms, counted on the OverviewScreen card.
 - **Six rules** the other Work first cards follow.
 - **Fewer words.** Today's word, the word a person sees first, and where the exact word stays.

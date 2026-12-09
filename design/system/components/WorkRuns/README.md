@@ -3,7 +3,7 @@ System > Runs: every attempt with one status mark, what was delivered, and the q
 **Proposed (#1352).** Not built. It draws this page in the Work first shell, with what the open issues named below add to it.
 
 **How a person uses it.**
-- **Tabs**: Runs, Outcomes (#1308), Zero touch, Kept pages (#1271). Simple view folds Sandboxes until one is kept (#1325).
+- **Tabs**: Runs, Outcomes (#1308), Zero touch, Kept pages (#1271). Sandboxes shows once one is kept.
 - **Every attempt**: a status mark (#1325), the run, its task by title, what started it, the machine, how long, the cost and a relative time. Filter to what needs you or what failed.
 - **Delivered, last 7 days** (#1308).
 - **Questions runs keep asking** (#1314): the question, how often, pi's drafted instruction, Try it on the kept runs, Adopt.

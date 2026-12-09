@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 from paths import COMPONENTS as ROOT
 GROUPS = {
     "Start here": ["ConceptMap", "Glossary", "SampleStory", "JourneySetup", "JourneyAnswer", "JourneyFailure", "ConsoleMap", "ConsoleNav"],
-    "Work first": ["WorkMap", "WorkIssues", "WorkHome", "WorkBoard", "WorkTask", "WorkNewTask", "WorkAssistant", "WorkProjects", "WorkProject", "WorkAutomations", "WorkAutomation", "WorkRuns", "WorkRun", "WorkSystem", "WorkFleet", "WorkSpend", "WorkModels", "WorkSettings", "WorkFirstRun"],
+    "Work first": ["WorkMap", "WorkIssues", "WorkHome", "WorkBoard", "WorkTask", "WorkNewTask", "WorkAssistant", "WorkProjects", "WorkProject", "WorkSkills", "WorkAutomations", "WorkAutomation", "WorkRuns", "WorkRun", "WorkSystem", "WorkFleet", "WorkSpend", "WorkModels", "WorkSettings", "WorkFirstRun"],
     "Home": ["OverviewScreen", "OverviewAllClear", "OverviewResidents", "OverviewPins", "SetupScreen", "SetupLogin", "SetupChat", "SetupQuestions", "SetupReady", "RoadmapElsewhere", "FleetChat", "FleetChatSidebar", "FleetChatOverlay", "FleetChatConfirm", "FleetChatEngine", "FleetChatStates"],
     "Parked": ["ApprovalRequest", "ParkedAnswerer", "ParkedDraftViewer", "ParkedRequests", "RequestAnatomy", "RequestElsewhere", "RequestTool", "RequestStates"],
     "Runs": ["RunsScreen", "RunLive", "RunEnded", "RunRefused", "RunParked", "RunRecovered", "RunSandboxed", "RunChatStates", "RunViewer", "ForkRun", "RunLoaded", "LoadedStates", "RunWorkspace", "RunWorkspaceStates", "RunMergeGate", "CouncilRun", "RoadmapUpdate", "SandboxesScreen", "SandboxWorkbench", "SandboxTerminal", "SandboxTerminalRun", "SandboxWatch", "SandboxGatewaySignIn", "SandboxGatewayStates", "ZeroTouchScreen", "ZeroTouchViewer", "ArtifactPage", "ArtifactButtonPreview", "ArtifactStates"],
@@ -29,6 +29,7 @@ WORD = {BUILT: ("ok", "done", "Built"), PLANNED: ("running", "clock", "Planned")
         DECIDE: ("attention", "attention", "Needs a decision")}
 STATUS = {
     **{n: (PROPOSED, "#1352. A calmer console around tasks: #1309's lanes on a board, one New task button, the assistant beside you, the machinery under System.") for n in ["WorkMap", "WorkIssues", "WorkHome", "WorkBoard", "WorkTask", "WorkNewTask", "WorkAssistant", "WorkProjects", "WorkProject", "WorkAutomations", "WorkAutomation", "WorkRuns", "WorkRun", "WorkSystem", "WorkFleet", "WorkSpend", "WorkModels", "WorkSettings", "WorkFirstRun"]},
+    "WorkSkills": (PROPOSED, "#1355. A skill declares its steps in its SKILL.md; pi-dispatch reads them at the pinned commit and shows them before and during a run. Part of #1352's Work first."),
     "OverviewScreen": (BUILT, "In main since #745; its Residents card since PR #1174 (#1168)."), "OverviewAllClear": (BUILT, "In main since #745; its Residents card since PR #1174 (#1168)."),
     "OverviewPhone": (BUILT, "In main since #745; its Residents card since PR #1174 (#1168)."),
     "SetupScreen": (BUILT, "Built by PR #784 (#774). Bounded local setup; browser GitHub App creation remains open."),

@@ -4,7 +4,7 @@ One automation: its sentence and switch, its chain, what applies to its jobs, me
 
 **How a person uses it.**
 - **Its chain** (#1310): the boxes this automation sets (here plan, build, checks, review, repair, land), each with how it is set and, over 30 days, how many passed it and how many went to a person. A step in shadow or unset is dashed. Another automation has another chain.
-- **Inside Build**: the steps of the skill it runs, from the repository (`.pi/skills/frontend-fix` on acme/web's main) and the skills it calls. They are the repository's, not pi-dispatch's; Change it in acme/web opens the skill there.
+- **Inside Build** (#1355): the steps frontend-fix declares under `steps:` in its SKILL.md on acme/web's main, each with its id and the skill it calls. They are the repository's, read at the commit each job pins; Skills in web opens the project's Skills view.
 - **What applies to its jobs** (#1325): every bound in the order pi-dispatch checks it, each linked to where it is changed. The first that would hold a job now is marked; here none.
 - **Merging, by what a change touches** (#1315): risk classes from the changed paths, each with its shadow record.
 - **Delivered** (#1308), **Follow-ups** in shadow (#1309), **What its jobs hold** (#1311) and the agent with its guarantees (#1320).

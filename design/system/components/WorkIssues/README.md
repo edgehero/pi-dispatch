@@ -6,4 +6,4 @@ Every open issue on 9 Dec, and the Work first card that draws what it adds, or w
 
 **Panels.** `p-wi-on`, `p-wi-off`.
 
-**Fixture note.** The list is the repository's open issues on 9 Dec, 46 of them.
+**Fixture note.** The list is the repository's open issues on 9 Dec, 47 of them.

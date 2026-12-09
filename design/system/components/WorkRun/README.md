@@ -4,7 +4,7 @@ One attempt on a task: its outcome, what pi did, what the agent could read, and 
 
 **How a person uses it.**
 - **Outcome** (#1308): the change, the pull request, checks at the head, review, delivery and first pass, each with "not read yet" where that is the truth. Merge is a person's.
-- **What pi did**: the steps of the skill it ran, as pi reported them, and the transcript folded.
+- **What pi did**: the steps the skill declares at the commit this run pinned (#1355), each with pi's note, and the transcript folded.
 - **What the agent could read** (#1311): the model key's custody, the forge token's scope and end, other secrets.
 - **The side**: the task, the attempt, what started it, time and cost, and follow-ups (#1309). Under the hood folds the machine, model, what it loaded and its session.
 

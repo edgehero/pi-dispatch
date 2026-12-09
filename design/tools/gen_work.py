@@ -85,7 +85,6 @@ def sidebar(active, needs=4, health=HEALTH, first_run=False):
   <div class="wf-nav wf-nav--sys">{system}</div>
   <div class="wf-foot">
     <a class="wf-ask" href="#">{ic("comment")}<span>Ask pi</span><kbd>⌘K</kbd></a>
-    <div class="wf-viewsw"><span>View</span><div class="seg" role="group" aria-label="View"><button aria-pressed="true">Simple</button><button aria-pressed="false">Full</button></div></div>
     <span class="wf-me">{person("op")}<span><b>ops</b><small>Operator</small></span></span>
   </div>
 </nav>"""
@@ -276,6 +275,12 @@ def toolbar(new=True):
 
 
 # ---------------------------------------------------------------- the task panel (right side), as Stride and Linear have
+# The steps acme/web's frontend-fix skill declares in its SKILL.md frontmatter (#1355): id, name, the skill a step calls
+STEPS_WEB_DECL = [("read", "Read the issue and the code", ""), ("reproduce", "Reproduce it in a browser", ""), ("fix", "Change the code", ""),
+                  ("check", "Run the browser tests", "playwright-check"), ("open-pr", "Open the pull request", "screenshot-diff")]
+STEPS_WEB = [n for _, n, _ in STEPS_WEB_DECL]
+
+
 def steps_list(steps, now):
     out = []
     for i, s in enumerate(steps):
@@ -295,18 +300,17 @@ def fold(title, body, open_=False, sub=""):
 
 
 def task_panel():
-    steps = steps_list(["Read the issue and the code", "Reproduce it with a failing test", "Change the date formatter",
-                        "Run the tests", "Open a pull request"], 2)
+    steps = steps_list(STEPS_WEB, 2)
     hood = props([("Run", code("gh-8d14") + " · attempt 1"), ("Machine", "mini1, local · 2 of 4 slots busy"),
                   ("Model", code("anthropic/claude-sonnet-5-5")), ("Session", code("pi/issue-520"))])
     return f"""<aside class="wf-panel" id="p-wb-panel" data-panel aria-label="Task web#520">
   <div class="wf-panel__top"><span class="tk__ref">web#520</span><a class="btn btn--sm btn--ghost" href="#">Open page{sm("chev-r")}</a><button class="roundbtn wf-x" type="button" aria-label="Close">{ic("failed", "ic ic--sm")}</button></div>
   <h2 class="wf-panel__t">Date format for exports</h2>
-  <p class="wf-now tone-running">{sm("running")}<span><b>Changing the date formatter</b> · step 3 of 5 · 14m</span></p>
+  <p class="wf-now tone-running">{sm("running")}<span><b>Change the code</b> · step 3 of 5 · 14m</span></p>
   {props([("Status", badge("running", "Working")), ("Project", ptag("web") + " acme/web"), ("Who", pi_avatar("sm") + " pi, flow fix"),
           ("Started by", '<a class="link" href="#">Fix frontend issues</a>'), ("Spent", "$0.38 of its $2.00 limit"), ("On the roadmap", "Now, in web")])}
   <h3 class="wf-h3">What pi is doing</h3>
-  <p class="wf-hint">The steps of web&#39;s frontend-fix skill, as pi reports them. Another project&#39;s skill has other steps.</p>
+  <p class="wf-hint">The steps web&#39;s frontend-fix skill declares in its SKILL.md, at 9c1e2f4 (#1355). pi says which one it is on. Another repository&#39;s skill declares its own.</p>
   {steps}
   <div class="wf-panel__acts">{btn("Message pi", "", "steer")}{btn("Pause", "", "pause")}{btn("Cancel", "danger", "cancel")}</div>
   <h3 class="wf-h3">Story</h3>
@@ -357,8 +361,6 @@ CSS = """
 .wf-pi--sm, .wf-av--sm { width: 22px; height: 22px; font-size: 9.5px; }
 .wf-pi--lg { width: 36px; height: 36px; font-size: 13px; }
 .wf-tabbar { display: none; }
-.wf-viewsw { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px 0 10px; color: var(--ink-faint); font-size: 12px; font-weight: 650; }
-.wf-viewsw .seg button { height: 26px; padding: 0 10px; font-size: 12px; }
 .mk { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; font-size: 11.5px; font-weight: 900; line-height: 1; }
 .mk--ask, .mk--decide { background: var(--parked); color: var(--on-parked); }
 .mk--fix { color: var(--failed); }
@@ -574,19 +576,103 @@ def system_card(id_="p-wh-system"):
 
 
 # ---------------------------------------------------------------- WorkHome
+def flow_strip(id_="p-wh-flow"):
+    """The six lanes as one connected strip, left to right: where every task is now, and one line of health under it."""
+    data = [("line", "3", "the longest waits 1h"), ("work", "3", "one fixes its own checks"), ("you", "4", "the first blocks the launch"),
+            ("review", "3", "checks or a review pending"), ("merge", "1", "merging is yours"), ("done", str(DONE_TODAY), "today, $2.10 spent on them")]
+    lane = {k: (n, t, g) for k, n, t, g, _ in LANES}
+    cells = []
+    for k, num, line in data:
+        n, t, g = lane[k]
+        cur = " fl__s--you" if k == "you" else ""
+        cells.append(f'<a class="fl__s tone-{t}{cur}" href="#"><span class="fl__l">{sm(g)}{n}</span><b>{num}</b><small>{line}</small><span class="fl__t" aria-hidden="true"></span></a>')
+    return f"""<section class="wf-card fl" id="{id_}" data-panel aria-label="Where the work is">
+  <div class="wf-card__h"><h2>Where the work is</h2><span class="wf-card__sub">14 tasks in 5 projects, left to right</span><span class="wf-card__end"><a class="link" href="#">Open the board</a></span></div>
+  <div class="fl__row">{"".join(cells)}</div>
+  <p class="fl__h tone-attention"><span class="dot"></span><span><b>1 problem:</b> build3&#39;s network proxy is down, so billing#260 could not start.</span><span class="fl__hm">3 machines · 5 of 9 slots busy · $15.04 of $25.00 today</span><a class="link" href="#">System</a></p>
+</section>"""
+
+
+# The last 7 days: day, spent, pull requests merged. Home's chart and the Spend page draw the same days.
+DAYS = [("Fri", 9.1, 3), ("Sat", 2.2, 0), ("Sun", 1.4, 1), ("Mon", 12.8, 5), ("Tue", 14.2, 6), ("Wed", 11.9, 4), ("Thu", 15.0, 5)]
+
+SUGGEST = [
+    ("comment", "Answer what runs keep asking", "&#34;Which command runs the export tests?&#34; came up 6 times in api this week. pi drafted the instruction.",
+     "Zero touch", "Try it on the 6 runs"),
+    ("flag", "Let web&#39;s roadmap start its next items", "In shadow it would have started the 2 items you started by hand this week, in the same order.",
+     "web roadmap, in shadow", "Turn it on"),
+    ("spend", "Docs fixes on the cheap model", "claude-haiku-5-5 merges 88% of its runs at $0.21 a change. Docs fixes run on claude-sonnet-5-5 at $1.10.",
+     "Models", "Compare"),
+]
+
+
+def suggests(id_="p-wh-suggest"):
+    li = "".join(f"""<li class="sg">{sm(i)}<div class="sg__m"><b>{t}</b><p>{w}</p><small>from {src}</small>
+    <div class="tk__acts">{btn(a, "", "")}{btn("Not now", "ghost")}</div></div></li>""" for i, t, w, src, a in SUGGEST)
+    return wcard(f'{pi_avatar("sm")}pi suggests', f'<ul class="sgs">{li}</ul><p class="wf-sys__l">From the last 7 days. Each opens a preview; nothing changes until you confirm it.</p>',
+                 sub="3", id_=id_)
+
+
+def week_chart(id_="p-wh-week"):
+    mx = max(m for _, _, m in DAYS)
+    last = len(DAYS) - 1
+    bars = "".join(f'<li title="{d}: {m} merged, ${v:.2f} spent"><span class="wk__v">{m if (m == mx or i == last) else ""}</span><span class="wk__b wk__b--{i}"></span>'
+                   f'<small>{d}</small><span class="wk__s">${v:.0f}</span></li>' for i, (d, v, m) in enumerate(DAYS))
+    merged, spent = sum(m for _, _, m in DAYS), sum(v for _, v, _ in DAYS)
+    body = f"""<p class="wk__tot"><span><b>{merged}</b> merged</span><span><b>${spent:.2f}</b> spent</span><span><b>19</b> on pi&#39;s first push</span></p>
+  <ol class="wk" aria-label="Pull requests merged by day, with what each day cost">{bars}</ol>
+  <p class="wf-sys__l">Bars: pull requests merged. Under each day: what pi spent that day.</p>"""
+    heights = "".join(f".wk__b--{i}{{height:{max(4, round(m / mx * 96))}px}}" for i, (_, _, m) in enumerate(DAYS))
+    return wcard("Last 7 days", body, id_=id_, end='<a class="link" href="#">Spend</a>'), heights
+
+
 def home_page():
     you = "".join(you_row(t) for t in T["you"])
     work = "".join(work_row(t) for t in T["work"])
-    left = (composer() + tiles() +
+    week, heights = week_chart()
+    left = (composer() +
             wcard("Needs you", f'<ul class="wf-rows">{you}</ul>', sub="4, the most urgent first", id_="p-wh-you", end=f'<a class="link" href="#">On the board</a>', help_="Needs you") +
             wcard("pi is working on", f'<ul class="wf-rows">{work}</ul>', sub="3", id_="p-wh-work", end=f'<a class="link" href="#">On the board</a>'))
-    right = activity() + coming_up() + system_card()
-    inner = (head("Good afternoon, ops", "pi is working on 3 tasks. 4 need you; the first blocks the billing launch.") +
+    right = suggests() + activity(n=5) + week + coming_up()
+    inner = (head("Good afternoon, ops", "pi is working on 3 tasks. 4 need you; the first blocks the billing launch.") + flow_strip() +
              f'<div class="wf-cols"><div class="wf-stack">{left}</div><div class="wf-stack">{right}</div></div>')
-    return wshell("Home", ["Home"], inner)
+    return wshell("Home", ["Home"], inner), heights
 
 
 HOME_CSS = """
+.fl { gap: 14px; }
+.fl__row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; }
+.fl__s { position: relative; display: grid; gap: 2px; align-content: start; padding: 12px 14px 22px; border-radius: 12px; color: var(--ink); text-decoration: none; }
+.fl__s--you { background: var(--parked-tint); }
+.fl__l { display: flex; gap: 6px; align-items: center; color: var(--tone-ink); font-size: 13px; font-weight: 750; }
+.fl__s b { font-size: 32px; line-height: 38px; font-weight: 800; letter-spacing: -.02em; }
+.fl__s small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.fl__t { position: absolute; left: 0; right: 0; bottom: 6px; height: 6px; background: var(--tone); }
+.fl__s:first-child .fl__t { border-radius: 4px 0 0 4px; }
+.fl__s:last-child .fl__t { border-radius: 0 4px 4px 0; }
+.fl__t::before { content: ""; position: absolute; left: 0; top: 50%; width: 12px; height: 12px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 3px var(--surface); transform: translate(-1px, -50%); }
+.fl__s:first-child .fl__t::before { transform: translate(0, -50%); }
+.fl__h { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; margin: 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13.5px; line-height: 19px; }
+.fl__h .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 3px var(--tone-tint); }
+.fl__hm { color: var(--ink-muted); font-size: 12.5px; }
+.fl__h .link { margin-left: auto; }
+.sgs { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.sg { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; padding: 12px; border-radius: 12px; background: var(--surface-2); }
+.sg > .ic { margin-top: 2px; color: var(--primary); }
+.sg__m { display: grid; gap: 4px; min-width: 0; }
+.sg__m b { font-size: 14px; }
+.sg__m p { margin: 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.sg__m small { color: var(--ink-faint); font-size: 12px; }
+.sg .tk__acts { margin-top: 4px; }
+.wf-card__h h2 .wf-pi { margin-right: 8px; vertical-align: 2px; }
+.wk__tot { display: flex; gap: 6px 16px; flex-wrap: wrap; margin: 0; color: var(--ink-muted); font-size: 13px; }
+.wk__tot b { color: var(--ink); font-size: 18px; font-weight: 800; }
+.wk { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; align-items: end; margin: 0; padding: 0; list-style: none; }
+.wk li { display: grid; justify-items: center; gap: 3px; }
+.wk__v { min-height: 16px; color: var(--ink); font-size: 12px; font-weight: 750; }
+.wk__b { width: 70%; max-width: 32px; border-radius: 4px 4px 0 0; background: var(--ok); }
+.wk small { padding-top: 4px; color: var(--ink-muted); font-size: 12px; font-weight: 650; }
+.wk__s { color: var(--ink-faint); font-size: 11.5px; }
 .wf-cols { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; align-items: start; }
 .wf-stack { display: grid; gap: 18px; align-content: start; min-width: 0; }
 .wf-compose { display: grid; gap: 10px; padding: 16px 18px; border-radius: var(--radius-lg); background: var(--surface); box-shadow: 0 0 0 1.5px var(--line-strong); }
@@ -625,6 +711,7 @@ HOME_CSS = """
 .wf-next { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .wf-next li { display: flex; gap: 10px; align-items: flex-start; }
 .wf-next li > span { display: grid; gap: 1px; font-size: 13.5px; }
+.wf-next .wf-ptag { flex: none; white-space: nowrap; }
 .wf-next small { color: var(--ink-muted); font-size: 12px; }
 .wf-goal { display: flex; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--attention-tint); color: var(--attention-ink); font-size: 13px; line-height: 18px; }
 .wf-goal .ic { flex: none; margin-top: 2px; }
@@ -632,8 +719,10 @@ HOME_CSS = """
 .wf-sys .dot { flex: none; width: 9px; height: 9px; margin-top: 5px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 3px var(--tone-tint); }
 .wf-sys__l { color: var(--ink-muted); font-size: 12.5px; }
 @media (max-width: 1180px) { .wf-cols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1180px) { .fl__row { grid-template-columns: repeat(3, minmax(0, 1fr)); } .fl__s:nth-child(3) .fl__t { border-radius: 0 4px 4px 0; } .fl__s:nth-child(4) .fl__t { border-radius: 4px 0 0 4px; } }
 @media (max-width: 760px) {
   .wf-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fl__row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .wf-row { grid-template-columns: minmax(0, 1fr); }
   .wf-row__a, .wf-row__n { justify-content: flex-start; justify-items: start; }
   .wf-compose__row .btn { margin-left: 0; }
@@ -1087,7 +1176,8 @@ def map_page():
   <div class="wm-side"><span class="wm-side__h">Work</span><span>{sm("plus")}New task</span><span>{sm("home")}Home</span><span>{sm("issue")}Tasks</span><span>{sm("folder")}Projects</span><span>{sm("bolt")}Automations</span>
     <span class="wm-side__h">System</span><span>{sm("runs")}Runs</span><span>{sm("fleet")}Fleet</span><span>{sm("spend")}Spend</span><span>{sm("config")}Settings</span><span class="wm-side__h"></span><span>{sm("comment")}Ask pi</span></div>
   <table class="wm-tbl wm-tbl--3"><thead><tr><th scope="col">Today</th><th scope="col">Work first</th><th scope="col">What it holds</th></tr></thead><tbody>{nv}</tbody></table>
-</div>""", id_="p-wm-nav")
+</div>
+<p class="wf-say"><b>One layout.</b> Each page is replaced where it stands. There is no old view and no Simple or Full switch to go back to.</p>""", id_="p-wm-nav")
     words = [("run, job", "an attempt on a task", "Runs; a task&#39;s attempts; Under the hood"),
              ("parked, awaiting input", "Needs you", "the request itself"),
              ("trigger, resident, watch rule, dispatcher", "automation, with its kind in small type", "an automation&#39;s page"),
@@ -1110,7 +1200,7 @@ def map_page():
         ("ask", "a question pi or a resident asked"), ("decide", "an approval, or a choice between named options"),
         ("fix", "could not start, failed for good, or its follow-ups stopped"), ("ready", "done, or ready to merge, with nothing waiting on a person")])
     marks_card = wcard("One status mark per row (#1325)", f'<ul class="wm-rules">{mk}<li>{mark()}<span><b>No mark</b><small>running or in line: nothing to do</small></span></li></ul>'
-                       '<p class="wf-sys__l">The shape says it alone; the word is its name and tooltip. Times read &#34;8m ago&#34;. Simple view folds what is not used yet.</p>', id_="p-wm-marks")
+                       '<p class="wf-sys__l">The shape says it alone; the word is its name and tooltip. Times read &#34;8m ago&#34;.</p>', id_="p-wm-marks")
     inner = (head("Work first", "A calmer console: tasks on a board, one button to add one, the assistant beside you, the machinery one click away") +
              f'<div class="wf-cols wf-cols--map"><div class="wf-stack">{loop}{lanes_card}{nav_card}</div><div class="wf-stack">{why_card}{rules_card}{marks_card}{words_card}</div></div>')
     return wshell("Home", ["Start here", "Work first"], inner)
@@ -1167,7 +1257,7 @@ README = {
 **How a person uses it.**
 - **The loop.** Four ways in (New task, Ask pi, a forge label, an automation), then the six lanes in order.
 - **Every state, in six lanes.** Each state the worker knows today, and the lane it shows in.
-- **Where every page goes.** The sidebar, and today's sections beside their new place.
+- **Where every page goes.** The sidebar, and today's sections beside their new place. One layout: each page is replaced where it stands, with no old view and no Simple or Full switch.
 - **What people said.** Five reasons Home overwhelms, counted on the OverviewScreen card.
 - **Six rules** the other Work first cards follow.
 - **Fewer words.** Today's word, the word a person sees first, and where the exact word stays.
@@ -1187,20 +1277,21 @@ README = {
 **How a person uses it.**
 - **The greeting** says the state in one sentence: 3 tasks moving, 4 need you, the first blocks the launch.
 - **What should pi do next?** Write a task in a sentence and press Draft the task. pi drafts the issue in the New task dialog (WorkNewTask). The chips start from a common kind of task.
-- **Four numbers**: Needs you, Working, In review (with Ready to merge), Done today. Each opens the board filtered to it.
+- **Where the work is**: the six lanes as one strip, joined left to right, each with its count and a line on it. Needs you is shaded: it is the one a person moves. Each opens the board filtered to it. Under it, one line of health: the problem, if any, how busy the machines are and today's spend.
 - **Needs you**, most urgent first. Each row says what pi asks, what it suggests and what the task blocks, with the answer buttons. A setup problem shows here too when it stops a task, with the one way to fix it.
 - **pi is working on**: each task's sentence, its step, its time and its spend against its limit.
-- **What pi did**: today's activity in sentences, live.
+- **pi suggests**: up to 3 changes that would save work, each with the numbers behind it and where it comes from: a drafted answer to what runs keep asking (#1314), an automation in shadow that would have started what you started by hand (#1268), a cheaper model for the same result (#1313). Each opens a preview; Not now hides it for 7 days.
+- **What pi did**: today's latest activity in sentences, live.
+- **Last 7 days**: pull requests merged by day, with what each day cost under it, the same days Spend draws.
 - **Coming up**: what is in line and what is next on the roadmaps, and the next goal date.
-- **System**: one line of health, today's spend, and how busy the machines are. Open System for the rest.
-- **Shown less until needed** (#1325): one status mark per row, times as "8m ago", Needs you's definition behind its ?, and a Simple or Full view in the sidebar.
+- **Shown less until needed** (#1325): one status mark per row, times as "8m ago", Needs you's definition behind its ?.
 
-**Panels.** `p-wh-new`, `p-wh-counts`, `p-wh-you`, `p-wh-work`, `p-wh-activity`, `p-wh-next`, `p-wh-system`.
+**Panels.** `p-wh-flow`, `p-wh-new`, `p-wh-you`, `p-wh-work`, `p-wh-suggest`, `p-wh-activity`, `p-wh-week`, `p-wh-next`.
 
-**The server provides.** #1309's work records and lane counts; each request's fields (#1238); the roadmap's Now and Next; the lifecycle feed for activity, written as sentences; the health summary Fleet already reads.
+**The server provides.** #1309's work records and lane counts; each request's fields (#1238); the roadmap's Now and Next; the lifecycle feed for activity, written as sentences; the health summary Fleet already reads; Zero touch's drafts, learning automations' records and the model comparison for suggestions; merged changes and spend by day.
 
 **Why it works this way.**
-- A person opens Home to know if they are needed. Needs you comes first, then what pi does, and machinery only as one line.
+- A person opens Home to know what the system is doing and if they are needed. The strip answers the first at a glance, as a dashboard's KPI row does; Needs you and pi suggests answer the second.
 - The composer makes the first action obvious. The forge label still works for people who live on the forge.
 
 {FIX}
@@ -1213,7 +1304,7 @@ README = {
 - **Views**: Board, List and Timeline (the roadmap's Gantt). Filters: project, and who works on it (pi or people).
 - **Lanes**: In line, Working, Needs you, In review, Ready to merge, and Done folded. Each lane says in a line what it means.
 - **A card** shows the project, the reference, the title, one sentence of what happens now, a step bar while pi works, its time in the lane and its spend. Needs you cards carry the question and the answer buttons. Ready to merge offers Merge: merging is a person's.
-- **The panel** opens a task beside the board: what pi does now, its facts, the steps of the project's skill as pi reports them, Message pi, Pause and Cancel, its story, and Under the hood (run, machine, model, session) folded.
+- **The panel** opens a task beside the board: what pi does now, its facts, the steps its skill declares in its SKILL.md (#1355) with the one pi is on, Message pi, Pause and Cancel, its story, and Under the hood (run, machine, model, session) folded.
 - **New task** is at the head of the page and at the foot of In line.
 - **Start now** on a dated task in line (#1336): it skips the date, not the limits.
 - **A change in two repositories** is one card with its parts (#1319), merged together in order.
@@ -1347,7 +1438,7 @@ PAGE_CSS = CSS + HOME_CSS + TASK_CSS + NEW_CSS + AS_CSS + AUTO_CSS + SYS_CSS + F
 
 CARDS = [
     ("WorkMap", 1900, 1440, "The redesign on one page: why, the loop, the lanes, where pages go, fewer words", "Work first", map_page),
-    ("WorkHome", 1700, 1440, "Home: what needs you, what pi is doing, what comes next, one line of health", "Home, work first", home_page),
+    ("WorkHome", 2100, 1440, "Home: where the work is, what needs you, what pi suggests, the last 7 days", "Home, work first", home_page),
     ("WorkBoard", 1300, 1440, "Tasks as a board across projects, one task open in the side panel", "Tasks", board_page),
     ("WorkTask", 1500, 1440, "A task that needs you: the question, pi's suggestion, the choices and its story", "Task api#131", task_page),
     ("WorkNewTask", 1100, 1440, "New task: your words, pi's draft, and what happens when you create it", "New task", newtask_page),
@@ -1359,6 +1450,9 @@ CARDS = [
 
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS:
-        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS)
+        out, extra = page(), ""
+        if isinstance(out, tuple):
+            out, extra = out
+        write(name, card_marker(GROUP, h, w, subtitle), title, out, PAGE_CSS + extra)
         readme(name, README[name])
     print("work first cards written")

@@ -5,20 +5,21 @@ Home: what needs you, what pi is doing, what comes next, and one line of health.
 **How a person uses it.**
 - **The greeting** says the state in one sentence: 3 tasks moving, 4 need you, the first blocks the launch.
 - **What should pi do next?** Write a task in a sentence and press Draft the task. pi drafts the issue in the New task dialog (WorkNewTask). The chips start from a common kind of task.
-- **Four numbers**: Needs you, Working, In review (with Ready to merge), Done today. Each opens the board filtered to it.
+- **Where the work is**: the six lanes as one strip, joined left to right, each with its count and a line on it. Needs you is shaded: it is the one a person moves. Each opens the board filtered to it. Under it, one line of health: the problem, if any, how busy the machines are and today's spend.
 - **Needs you**, most urgent first. Each row says what pi asks, what it suggests and what the task blocks, with the answer buttons. A setup problem shows here too when it stops a task, with the one way to fix it.
 - **pi is working on**: each task's sentence, its step, its time and its spend against its limit.
-- **What pi did**: today's activity in sentences, live.
+- **pi suggests**: up to 3 changes that would save work, each with the numbers behind it and where it comes from: a drafted answer to what runs keep asking (#1314), an automation in shadow that would have started what you started by hand (#1268), a cheaper model for the same result (#1313). Each opens a preview; Not now hides it for 7 days.
+- **What pi did**: today's latest activity in sentences, live.
+- **Last 7 days**: pull requests merged by day, with what each day cost under it, the same days Spend draws.
 - **Coming up**: what is in line and what is next on the roadmaps, and the next goal date.
-- **System**: one line of health, today's spend, and how busy the machines are. Open System for the rest.
-- **Shown less until needed** (#1325): one status mark per row, times as "8m ago", Needs you's definition behind its ?, and a Simple or Full view in the sidebar.
+- **Shown less until needed** (#1325): one status mark per row, times as "8m ago", Needs you's definition behind its ?.
 
-**Panels.** `p-wh-new`, `p-wh-counts`, `p-wh-you`, `p-wh-work`, `p-wh-activity`, `p-wh-next`, `p-wh-system`.
+**Panels.** `p-wh-flow`, `p-wh-new`, `p-wh-you`, `p-wh-work`, `p-wh-suggest`, `p-wh-activity`, `p-wh-week`, `p-wh-next`.
 
-**The server provides.** #1309's work records and lane counts; each request's fields (#1238); the roadmap's Now and Next; the lifecycle feed for activity, written as sentences; the health summary Fleet already reads.
+**The server provides.** #1309's work records and lane counts; each request's fields (#1238); the roadmap's Now and Next; the lifecycle feed for activity, written as sentences; the health summary Fleet already reads; Zero touch's drafts, learning automations' records and the model comparison for suggestions; merged changes and spend by day.
 
 **Why it works this way.**
-- A person opens Home to know if they are needed. Needs you comes first, then what pi does, and machinery only as one line.
+- A person opens Home to know what the system is doing and if they are needed. The strip answers the first at a glance, as a dashboard's KPI row does; Needs you and pi suggests answer the second.
 - The composer makes the first action obvious. The forge label still works for people who live on the forge.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

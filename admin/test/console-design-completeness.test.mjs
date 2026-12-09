@@ -42,6 +42,7 @@ const OUTSIDE_LEDGERS = Object.freeze({
   RequestTool: "Built by #1238: the contract of request_approval and await_human_input, checked by image/runner/test/request-fields.test.mjs and worker/test/request-contract.test.mjs; not a console route.",
   RequestStates: "Planned by #1239: every state a request can be in; its ledger arrives when it is built.",
   WorkMap: "Proposed by #1352: the redesign on one page; its ledger arrives when it is built.",
+  WorkSkills: "Proposed by #1355: a project's skills and the steps each declares; its ledger arrives when it is built.",
   WorkHome: "Proposed by #1352: Home around tasks; its ledger arrives when it is built.",
   WorkBoard: "Proposed by #1352: Tasks as a board with a side panel; its ledger arrives when it is built.",
   WorkTask: "Proposed by #1352: a task's page while it needs you; its ledger arrives when it is built.",
