@@ -2,7 +2,7 @@
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { actForm, field } from "./config-ui.mjs";
-import { ageText, canAct } from "./common.mjs";
+import { ageText, canAct, hostOperation } from "./common.mjs";
 import { setupState, SETUP_STATES, SETUP_PROGRESS_STATES, SETUP_PROGRESS_STAGES, SETUP_REASON_TEXT } from "../../setup-view.mjs";
 import { firstRunCommandHint } from "../../doctor-view.mjs";
 import { TRIGGER_RECIPES } from "../../trigger-recipes.mjs";
@@ -29,11 +29,21 @@ function action(view, state, name, label) {
 }
 function terminal(view, step) {
   if (view.role !== "operator") return null;
-  const commands = [...(step.commands ?? [])];
-  if (step.id === "provider" && commands.length === 0) commands.push(["pi-dispatch", "doctor"]);
+  // Issue #1293: doctor is a button below the steps (`doctorAction`), its command folded there, so no step lists it.
+  const commands = (step.commands ?? []).filter((argv) => !(argv.length === 2 && argv[0] === "pi-dispatch" && argv[1] === "doctor"));
   if (step.id === "trigger") commands.push(["/dispatch"]);
   if (!commands.length) return null;
   return html`<details class="su-term"><summary>${ui.icon("terminal", { size: "sm" })}In a terminal instead</summary>${step.id === "trigger" ? html`<p class="su-small">In the operator panel, press a to add a trigger through the dialogs.</p>` : null}${commands.map(argv => html`${ui.cmd(argv)}${firstRunCommandHint(argv) ? html`<p class="su-small">${parts(firstRunCommandHint(argv))}</p>` : null}`)}</details>`;
+}
+/**
+ * Issue #1293: Run doctor on this console's own host. Under the setup grant, the setup child's doctor (`setup-doctor`);
+ * otherwise the host request (`host-doctor`) to the worker this deployment names (`doctorSelf`), which runs the full doctor.
+ * Its command folds below either, and a read-only console says why it offers none.
+ */
+function doctorAction(view, state) {
+  if (allowed(view, state, "setup-doctor")) return html`${actForm("setup-doctor", { label: "Preview running doctor" })}${ui.fallback([["pi-dispatch", "doctor"]])}`;
+  const self = view.data?.snapshot?.doctorSelf;
+  return hostOperation(view, { action: "host-doctor", host: typeof self === "string" && self !== "" ? self : null, label: "Preview running doctor", icon: "rerun", argv: ["pi-dispatch", "doctor"], cls: "su-small" });
 }
 function recipes(view) {
   if (view.role !== "operator" || view.readOnly) return html`<p class="su-small">An operator can add a first trigger in the trigger editor.</p>`;
@@ -63,7 +73,7 @@ export function setupMain(view) {
   const operationNotes = otherProgress.length ? html`<ol class="su-prog2" aria-label="Setup operation results" aria-live="polite">${otherProgress.map(item => html`<li>${ui.icon(item.state === "starting" ? "hourglass" : item.state === "applied" ? "done" : "attention", { size: "sm" })}<span>${item.step === "doctor" ? "Doctor" : "Host operation"}: ${SETUP_PROGRESS_STATES[item.state][1]}. ${item.stage ? SETUP_PROGRESS_STAGES[item.stage] : null}${item.reason ? ` ${SETUP_REASON_TEXT[item.reason]}` : null}</span></li>`)}</ol>` : null;
   const doctorUnread = !view.data?.snapshot || Boolean(view.data.snapshot.doctor?.unreachable);
   const from = state.doctor ? `from doctor on ${state.doctor.host}, ${ageText(state.doctor.ageMs)} ago` : doctorUnread ? "the doctor results could not be read" : "waiting for a published doctor result";
-  return ui.card({ title: "Getting ready", sub: from, body: html`<div class="su-prog"><p><b class="su-big">${state.ready}</b> of ${state.total} ready${starting ? ` · ${starting} starting` : null}${state.unknown > 0 ? ` · ${state.unknown} not known` : null}</p>${bar}<p class="muted">This page updates from published facts. Starting a process alone never makes a step Ready.</p></div>${view.role === "operator" && !view.readOnly && !state.facts.enabled ? ui.banner({ status: "attention", title: "Use the terminal on the deployment host", body: state.facts.reason, sm: true }) : null}${view.readOnly ? html`<p class="su-small">This console is read-only. Use the terminal alternatives to change the deployment.</p>` : null}<ol class="su-steps">${state.steps.map((step, index) => step.state === "ready" ? null : stepHtml(view, state, step, index))}</ol>${operationNotes}<div class="su-act">${action(view, state, "setup-doctor", "Preview running doctor")}</div>` });
+  return ui.card({ title: "Getting ready", sub: from, body: html`<div class="su-prog"><p><b class="su-big">${state.ready}</b> of ${state.total} ready${starting ? ` · ${starting} starting` : null}${state.unknown > 0 ? ` · ${state.unknown} not known` : null}</p>${bar}<p class="muted">This page updates from published facts. Starting a process alone never makes a step Ready.</p></div>${view.role === "operator" && !view.readOnly && !state.facts.enabled ? ui.banner({ status: "attention", title: "Use the terminal on the deployment host", body: state.facts.reason, sm: true }) : null}${view.readOnly ? html`<p class="su-small">This console is read-only. Use the terminal alternatives to change the deployment.</p>` : null}<ol class="su-steps">${state.steps.map((step, index) => step.state === "ready" ? null : stepHtml(view, state, step, index))}</ol>${operationNotes}<div class="su-act">${doctorAction(view, state)}</div>` });
 }
 export function setupReady(view) {
   const state = stateOf(view);

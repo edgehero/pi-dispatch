@@ -126,7 +126,9 @@ export async function loadModules() {
     import("./actions.mjs"),
   ]);
   const deviceTrust = await import("./device-trust.mjs");
-  return { deviceTrust, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, setupActions, setupHostClient, consoleActions };
+  // Issue #1293: the console's side of host requests (INT-HOST-REQUESTS).
+  const hostRequestsClient = await import("../host-requests-client.mjs");
+  return { deviceTrust, hostRequestsClient, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, setupActions, setupHostClient, consoleActions };
 }
 
 /** How long one insights assembly is reused per window: it walks every run record, far too much for each request. */
@@ -854,7 +856,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       if (read.unreadable || read.untrusted) throw new Error("the deployment's .env cannot be read");
       return { env: read.env, unread: [...read.unread.map((row) => row.key), ...read.hazardSkipped], hazardLine: read.shellRunsLine ?? (read.hazardSkipped.length > 0 ? read.hazard?.line ?? null : null) };
     };
-    fleet = m.readModel.createFleetReader(side.paths, { dollarEnvFn: () => side.env, nowFn: now, fs, readOnly: true, activeLimit: CONSOLE_ACTIVE_LIMIT, killSwitchPlanFn, ownQueueNamesFn, ...(m.sandboxData?.SANDBOX_READ_DEPS ?? {}), sandboxRetentionFn: m.sandboxVerdict?.sandboxRetentionOf ?? null, allowedModelsFn: () => m.readModel.workerAllowedModelsOf?.(readHostEnv) });
+    fleet = m.readModel.createFleetReader(side.paths, { dollarEnvFn: () => side.env, nowFn: now, fs, readOnly: true, activeLimit: CONSOLE_ACTIVE_LIMIT, killSwitchPlanFn, ownQueueNamesFn, ...(m.sandboxData?.SANDBOX_READ_DEPS ?? {}), makeHostRequestsQueueFn: m.hostRequestsClient?.makeHostRequestsQueue ?? null, sandboxRetentionFn: m.sandboxVerdict?.sandboxRetentionOf ?? null, allowedModelsFn: () => m.readModel.workerAllowedModelsOf?.(readHostEnv) });
     // Issue #845: what this console read at start and keeps for its life (its settings and the read side's, `layered` and
     // `side` above) against what the same reads give now, the databases its two held clients were refused, and whether
     // either declined a changed password. Every page
@@ -909,16 +911,30 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       } catch { /* unknown provider metadata leaves the key form unavailable; the terminal can repair it */ }
     }
     const gatewayOnly = typeof setupBackends === "string" && setupBackends.split(",").every(name => ["openshell", "openshell-bind"].includes(name.trim()));
+    const setupOperations = m.setupActions?.SETUP_ACTION_NAMES.filter(name => !gatewayOnly || name !== "setup-egress-start") ?? [];
     setup = m.setupActions?.makeSetupActions({
       broker: setupBroker, enabled: setupEnabled, reason: setupReason, tokensPath: config.tokensPath, deployment: config.dir,
       provider: setupProvider, sessions, readTokens, now, fs,
-      operations: m.setupActions?.SETUP_ACTION_NAMES.filter(name => !gatewayOnly || name !== "setup-egress-start"),
+      operations: setupOperations,
       readExposure: makeSetupExposureReader({
         initial: side,
         keys: [...(m.readModel.PANEL_SERVICE_KEYS ?? []), ...RESERVE_ENV_KEYS],
         readSide: () => readSideOf({ m, env: {}, dir: config.dir, fs, platform: io.platform ?? process.platform, uid }),
         readExposure: () => m.consoleActions.readSetupExposure({ a: actionDeps, fs, now }),
       }),
+    }) ?? null;
+    // Issue #1293 (INT-HOST-REQUESTS): a host's operations asked of its worker, by capability: its queue where its registry row
+    // says it answers, else on this console's own host the setup child above for what it supports, else a closed refusal.
+    const hostRequests = m.hostRequestsClient?.makeHostRequestsClient({
+      queueFor: (host) => fleet.hostRequestsQueue(host),
+      readRow: async (host) => {
+        const read = await m.readModel.readHosts({ url: side.paths.valkeyUrl, now, prune: false });
+        return read?.unreachable ? { unreachable: true } : { row: (read?.hosts ?? []).find((h) => h?.name === host) ?? null };
+      },
+      selfHost: () => m.readModel.doctorSelfName?.(side.env) ?? null,
+      child: setup ? { granted: () => setup.granted?.() === true, operations: () => setupOperations } : null,
+      now,
+      ...(random ? { random } : {}),
     }) ?? null;
     // A read that failed is kept the reader's short floor, never the whole window (issue #1073, `FAILED_READ_KEEP_MS`):
     // this host's scan that could not list the run files, a side of the fleet's records not read (a mirror cut at its
@@ -979,6 +995,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       modelsView,
       // Issue #849: the grant alone, for the overview, fleet and host pages (`data.setupGranted`), without the provider and allowlist reads `setup` makes.
       setupGranted: () => setup?.granted?.() === true,
+      // Issue #1293: the host requests this console saw applied in the last ten minutes, for a page's "asked" line.
+      hostAsks: () => hostRequests?.recent?.() ?? [],
       // Issue #1192: the pins, for Overview's Pinned row and a file's Pin or Pinned, over the console's held client.
       pins: makePinsService({ redis, now }),
       // Issue #1192: how this console opens a kept HTML page, for the `/runs/kept` page's strip (the routes read the config).
@@ -1167,6 +1185,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // Issue #1008: the hosts' published subscription status, so a reserve estimate can say a job on subscriptions alone holds nothing.
     readSubscriptionStatus: () => m.readModel.readSubscriptionStatusOf({ url: side.paths.valkeyUrl, now }),
       setup,
+      // Issue #1293: the host operations (host-actions.mjs).
+      hostRequests,
     };
     // Issue #1191: the console's side of the fleet chat, for its routes and its page: none without a Valkey client.
     // Issue #1292: with the pages' own reads and renderers (`pages`, `pageDeps`), so its section reads and the page in view

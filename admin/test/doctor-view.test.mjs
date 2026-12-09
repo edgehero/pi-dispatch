@@ -82,7 +82,7 @@ test("the console's Doctor panel: per host its age, counts and problems with fix
   assert.match(out, /Doctor ran 3d 0h ago/);
   assert.match(out, /Worker 4\.3\.0/);
   assert.match(hostText("build3"), /0 failing 0 warnings? 30 passing/, "the passing host has its own count strip");
-  assert.match(hostText("build3"), /run by hand \(uid 0\)/);
+  assert.match(hostText("build3"), /run on the host by uid 0/);
   assert.match(out, /It replaced the worker's own run/);
   assert.match(out, /uid 1001/);
   assert.match(hostText("build3"), /Older than two of this host's doctor runs \(every 24h\)/);
@@ -171,7 +171,7 @@ test("the HOSTS view: each host's doctor age and counts, its problems with fixes
   assert.match(text, /⚠ another account also listens on <path> → stop it/);
   assert.ok(text.indexOf("✗ triggers file") < text.indexOf("⚠ another account"), "failing first");
   assert.match(text, /quiet .*doctor: nothing published by this host yet/);
-  assert.match(text, /build3 {2}no live row doctor 3d ago, run by hand \(uid 0\): 0 failing, 0 warnings, 30 passing · stale \(runs every 24h\) · replaced the worker's run/, "a host with a result and no live row is still drawn");
+  assert.match(text, /build3 {2}no live row doctor 3d ago, run on the host by uid 0: 0 failing, 0 warnings, 30 passing · stale \(runs every 24h\) · replaced the worker's run/, "a host with a result and no live row is still drawn");
   assert.match(text, /odd {2}no live row doctor: its published result cannot be read/);
   await comp.dispose();
 });

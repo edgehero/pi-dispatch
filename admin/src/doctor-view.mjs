@@ -94,7 +94,7 @@ export function doctorQuote(snapshot, id) {
 /** Who ran a result, in words: the worker, or an operator's account (with its uid where the platform has one). */
 export function doctorByText(row) {
   if (row?.by?.worker === true) return "run by the worker";
-  return Number.isSafeInteger(row?.by?.uid) ? `run by hand (uid ${row.by.uid})` : "run by hand";
+  return Number.isSafeInteger(row?.by?.uid) ? `run on the host by uid ${row.by.uid}` : "run on the host";
 }
 
 // ---- the first run (issue #737) ----------------------------------------------------------------------------------------

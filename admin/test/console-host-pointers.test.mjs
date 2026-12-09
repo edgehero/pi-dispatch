@@ -39,7 +39,9 @@ const FIXTURES = fileURLToPath(new URL("./fixtures/console/", import.meta.url));
 const LIST = fileURLToPath(new URL("./fixtures/console-host-pointers.json", import.meta.url));
 
 /** Each `until` an entry may name: section D, or the pull request of issue #1293's round that removes it. */
-const UNTIL = Object.freeze(["D", "PR 3 doctor", "PR 4 settings", "PR 5 secrets", "PR 6 host ops", "PR 7 triggers file", "PR 8 upgrade", "PR 9 setup", "PR 11 backup"]);
+// PR 3 (the host requests doctor, worker-restart, receiver-restart and egress-start) removed every entry it answered, so
+// it is no longer a word an entry may name.
+const UNTIL = Object.freeze(["D", "PR 4 settings", "PR 5 secrets", "PR 6 host ops", "PR 7 triggers file", "PR 8 upgrade", "PR 9 setup", "PR 11 backup"]);
 const KINDS = Object.freeze(["env", "by-hand", "triggers-file", "dotenv", "command"]);
 const SNIPPET_MAX = 160;
 

@@ -65,5 +65,5 @@ export {
 } from "./panels/config.mjs";
 export { auditLog } from "./panels/audit.mjs";
 
-export { hostState, hostJobs, hostSandboxes, hostBudget, hostCapacity, hostRow, hostDoctor } from "./panels/host.mjs";
+export { hostState, hostJobs, hostSandboxes, hostBudget, hostCapacity, hostRow, hostOperations, hostDoctor } from "./panels/host.mjs";
 export { venueSummary, venueServes, venueHosts, venueProperties, venueFix, venueCompare } from "./panels/venue.mjs";

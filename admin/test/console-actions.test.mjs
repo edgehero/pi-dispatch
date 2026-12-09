@@ -347,6 +347,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     ...Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name])),
     "sandbox-prepare": "sandbox-prepare", "sandbox-pin": "sandbox-pin", "sandbox-end": "sandbox-end", "sandbox-host-set": "sandbox-host-set",
     "device-remove": "device-remove", "sessions-end-all": "sessions-end-all",
+    "host-doctor": "host-doctor", "host-restart": "host-restart", "receiver-restart": "receiver-restart", "egress-start": "egress-start",
     "cancel-active": "cancel-active",
     "run-enqueue": "run-enqueue",
     "standing-answer-add": "standing-answer-add", "answer-draft-drop": "answer-draft-drop",
@@ -428,6 +429,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "starter-apply": [...STARTER_APPLY_FIELDS], "starter-undo": [...STARTER_UNDO_FIELDS],
     "trigger-environment-edit": ["index", "pageDigest", "flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "models", "fallbackModels", "modelSelection", "mcp", "packages", "excludeTools", "excludeExtensions", "excludeExtensionTools", "keyOrder"],
     "sandbox-prepare": ["repo", "index", "ref", "host", "pin"], "sandbox-pin": ["host", "id"], "sandbox-end": ["host", "id", "nonce", "containerId"], "device-remove": ["id"], "sessions-end-all": [], "sandbox-host-set": ["host", "target", "deployment", "nodePath", "cliPath", "shell"],
+    "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"],
     "cancel-active": ["jobId"], "cancel-held": ["jobId"], "cancel-all-held": [], "cancel-queued": ["jobId", "queue"], "start-now": ["jobId", "queue"], "cooldown-clear": ["model"],
     "retry-failed": ["jobId", "queue"], "remove-failed": ["jobId", "queue"], "retry-all-failed": ["queue", "repo"], "remove-all-failed": ["queue", "repo"],
     "run-fork": ["jobId", "entry", "position", "point", "provider", "model", "thinking", "message"],
@@ -457,7 +459,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "board-freeze": ["rule", "expectedVersion"], "board-unfreeze": ["rule", "expectedVersion"], "board-clear": ["rule", "expectedVersion"], "board-revert": ["rule", "expectedVersion", "version"], "board-adopt": ["rule", "expectedVersion", "proposalId"],
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
-  assert.equal(ACTIONS.length, 109 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 113 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -469,7 +471,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-delete", "queue-pause", "remove-all-failed", "remove-failed", "resident-pause", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-delete", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-pause", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^[A-Z][^]*\.$/, `${k}: a sentence`);
 });
@@ -582,6 +584,12 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["standing-answer-add", {}, twice("Remove the standing answer by hand from triggers.json after reviewing any draft that cited it."), null, "Adopt standing answer", "Adopted the standing answer"],
     ["answer-draft-drop", {}, twice("Write your own answer on the run page. Dropping a draft never changes the parked question."), null, "Drop draft", "Dropped the draft; the question still waits for you"],
     ["sandbox-prepare", { payload: { params: { host: "mini1" } } }, twice("The host sweeps the prepared clone when its retention window ends. No shell starts until you open it."), null, "Prepare sandbox", "Requested sandbox preparation on mini1"],
+    // Issue #1293: a host's operations; a restart cannot be taken back, and doctor changes nothing to put back.
+    ["host-doctor", { target: "mini1" }, twice("Doctor changes nothing on the host, so there is nothing to put back; a later run replaces its result."), null, "Run doctor", "Started doctor on mini1; its result shows here when it publishes"],
+    ["host-restart", { target: "mini1", danger: false }, twice("A restart cannot be taken back. Jobs it interrupted are not started again by this console; a durable run recovers on its own."), null, "Restart when its jobs finish", "Asked mini1's worker to restart; Fleet shows it back when its start time changes"],
+    ["host-restart", { target: "mini1", danger: true }, twice("A restart cannot be taken back. Jobs it interrupted are not started again by this console; a durable run recovers on its own."), null, "Restart now", "Asked mini1's worker to restart; Fleet shows it back when its start time changes"],
+    ["receiver-restart", { target: "mini1" }, twice("A restart cannot be taken back."), null, "Restart the receiver", "Restarted the receiver on mini1"],
+    ["egress-start", { target: "mini1" }, twice("Stopping the proxy is left to the host: this page cannot tell that no job still needs it."), null, "Start the proxy", "Started the egress proxy on mini1"],
     ["sandbox-pin", { payload: { params: { id: "gh-1" } } }, twice("The workspace is swept after its host's pin window. Restore an earlier deadline only from that host."), null, "Pin workspace", "Requested a pin for gh-1"],
     ["sandbox-end", { payload: { params: { id: "gh-1" } } }, twice("Open a new shell from the kept workspace; the ended shell's processes cannot be restored."), null, "End this shell", "Ended the shell for gh-1"],
     ["device-remove", { payload: { id: "0123456789ab", name: "rob", label: "Chrome on macOS" } }, twice("That browser signs in again with a token or a link, and can ask to be remembered again."), null, "Stop remembering it", "Stopped remembering Chrome on macOS for rob"],
@@ -7269,6 +7277,164 @@ test("dispatcher-pause and dispatcher-resume over their routes: a person's previ
   assert.equal((await c.act("dispatcher-pause", { id: "infra-dispatch" }, agent)).status, 403);
   assert.equal((await c.act("dispatcher-resume", { id: "infra-dispatch" }, agent)).status, 403);
   assert.equal(pause, null);
+});
+
+// ---- host operations (issue #1293, INT-HOST-REQUESTS) ------------------------------------------------------------------
+
+const HOST_DIGEST = "4f".repeat(32);
+const HOST_PLANS = Object.freeze({
+  doctor: { boundSec: 120, running: false, lastAt: T0 - 3_600_000, lastByWorker: true, everyHours: 24 },
+  "worker-restart": (input) => ({ mode: input.mode, deadlineMin: input.mode === "drained" ? input.deadlineMin : null, managed: true, manager: "systemd", jobs: [{ id: "gh-1", ageSec: 90 }], jobsMore: 0, underWay: false, exitCode: 75 }),
+  "receiver-restart": { installed: true, running: true, manager: "launchd" },
+  "egress-start": { running: false, engine: "docker", effects: ["start-proxy"] },
+});
+/** A host request client as `host-requests-client.mjs` answers, the host's plans canned; `answer` overrides one phase. */
+function hostRequestsFake({ answer = {}, digest = HOST_DIGEST } = {}) {
+  const asked = [];
+  const notes = [];
+  return {
+    asked, notes,
+    note: (n) => notes.push(n),
+    recent: () => [],
+    async askHost(req) {
+      asked.push(structuredClone(req));
+      const own = answer[`${req.op}:${req.phase}`] ?? answer[req.phase];
+      if (own) return typeof own === "function" ? own(req) : own;
+      if (req.phase === "plan") {
+        const plan = HOST_PLANS[req.op];
+        return { version: 1, id: "a".repeat(32), op: req.op, phase: "plan", state: "planned", reason: "ready", digest, plan: typeof plan === "function" ? plan(req.input) : plan, transport: "queue" };
+      }
+      return req.expected === digest ? { version: 1, id: "b".repeat(32), op: req.op, phase: "apply", state: "applied", reason: "ready", effects: ["start-doctor"], transport: "queue" } : { state: "refused", reason: "plan-stale" };
+    },
+  };
+}
+
+test("host operations over their routes: the host's plan in words, the ticket binding its digest, the apply sending it, an audit row each (#1293)", async () => {
+  const { paths } = deployment();
+  const hostRequests = hostRequestsFake();
+  const c = await start({ paths, a: { hostRequests } });
+  const doctor = await c.both("host-doctor", { host: "mini1" });
+  assert.equal(doctor.preview.agent.mode, "person");
+  assert.equal(doctor.preview.danger, false);
+  assert.equal(doctor.preview.summary[0], "Run doctor on mini1 now");
+  assert.ok(doctor.preview.summary.includes("mini1's worker runs the full doctor there, as its own scheduled run does, and stops it at 120 seconds if it has not finished. Doctor changes nothing on the host; its result replaces the one this page shows."));
+  assert.ok(doctor.preview.summary.includes("Its last result was published 1h 0m ago, by the worker."), doctor.preview.summary.join(" | "));
+  assert.equal(doctor.preview.beforeDigest, HOST_DIGEST, "the ticket binds the host's plan digest");
+  assert.equal(doctor.confirm.status, 200, doctor.confirm.text);
+  assert.deepEqual(hostRequests.asked.map(({ op, phase, host, expected, by }) => [op, phase, host, expected ?? null, by]), [["doctor", "plan", "mini1", null, "alice"], ["doctor", "apply", "mini1", HOST_DIGEST, "alice"]]);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome, lastWrite(c).beforeDigest], ["host-doctor", "mini1", "ok", HOST_DIGEST]);
+
+  const drained = await c.both("host-restart", { host: "mini1", mode: "drained", deadlineMin: "45" });
+  assert.equal(drained.preview.danger, false, "a drained restart waits for the jobs it runs");
+  assert.deepEqual(drained.preview.summary.slice(0, 2), ["Restart the worker on mini1 once its jobs finish", "It stops taking jobs now and waits up to 45 minutes for the 1 job it runs: gh-1 (1m). Past 45 minutes it restarts anyway, and what still runs is interrupted."]);
+  assert.ok(drained.preview.summary.includes("Only this worker stops taking jobs: the shared queue is not paused, so other hosts go on taking them."));
+  assert.ok(drained.preview.summary.includes("It then exits 75, and its systemd user service starts it again; this page sees it back when its start time changes."));
+  assert.ok(drained.preview.summary.includes("A restart cannot be taken back, and money already spent stays spent."));
+  assert.equal(drained.preview.confirmLabel, "Restart when its jobs finish");
+  assert.match(drained.preview.html, /No undo: A restart cannot be taken back/);
+  assert.equal(drained.confirm.status, 200, drained.confirm.text);
+  assert.deepEqual(hostRequests.asked.at(-1).input, { mode: "drained", deadlineMin: 45 });
+  assert.equal(lastWrite(c).kind, "host-restart");
+
+  const now = await c.act("host-restart", { host: "mini1", mode: "now" });
+  assert.equal(now.status, 200, now.text);
+  assert.equal(now.json().danger, true, "a restart now interrupts what runs: a danger confirm");
+  assert.equal(now.json().confirmLabel, "Restart now");
+  assert.equal(now.json().summary[1], "It interrupts the 1 job it runs, as a stop does: gh-1 (1m). A durable run recovers on its own; any other ends, and may need a re-run.");
+
+  const receiver = await c.both("receiver-restart", { host: "mini1" });
+  assert.equal(receiver.preview.danger, true);
+  assert.deepEqual(receiver.preview.summary.slice(0, 2), ["Restart the receiver on mini1", "Its LaunchAgent restarts it. It is running now; a webhook that arrives while it starts is answered 503 for a few seconds."]);
+  assert.equal(receiver.confirm.status, 200, receiver.confirm.text);
+  assert.equal(lastWrite(c).kind, "receiver-restart");
+
+  const proxy = await c.both("egress-start", { host: "mini1" });
+  assert.deepEqual(proxy.preview.summary, ["Start the egress proxy on mini1", "mini1's worker starts its stopped proxy (docker) after checking it is this deployment's and local to the host. Jobs behind the egress policy can reach their providers again."]);
+  assert.equal(proxy.confirm.status, 200, proxy.confirm.text);
+  assert.equal(lastWrite(c).kind, "egress-start");
+
+  for (const bad of [{ host: "a:b" }, { host: "mini1", mode: "later" }, { host: "mini1", mode: "drained", deadlineMin: 241 }, { host: "mini1", mode: "drained", deadlineMin: "soon" }]) assert.equal((await c.act("host-restart", bad)).status, 400, JSON.stringify(bad));
+  assert.equal((await c.act("host-doctor", { host: "mini1", command: "rm" })).status, 400, "a field the action does not take");
+});
+
+test("host operations refuse: a host that takes no requests, a stale plan at the confirm, a worker no manager runs, and nothing is applied (#1293)", async () => {
+  const { paths } = deployment();
+  const older = hostRequestsFake({ answer: { plan: { state: "refused", reason: "host-takes-no-requests", version: "5.6.1" } } });
+  const c = await start({ paths, a: { hostRequests: older } });
+  const refused = await c.act("host-doctor", { host: "mini2" });
+  assert.equal(refused.status, 409);
+  assert.equal(refused.json().error, "mini2's worker (version 5.6.1) takes no requests from the console: it is from before them, or its own settings turn them off. Nothing was asked.");
+  assert.deepEqual(older.asked.map((r) => r.phase), ["plan"], "nothing applied");
+
+  const unmanaged = hostRequestsFake({ answer: { "worker-restart:plan": { state: "refused", reason: "not-managed" } } });
+  const u = await start({ paths, a: { hostRequests: unmanaged } });
+  assert.match((await u.act("host-restart", { host: "mini1", mode: "now" })).json().error, /^No service manager runs mini1's worker, so nothing would start it again after it stops/);
+
+  const silent = hostRequestsFake({ answer: { plan: { state: "refused", reason: "host-did-not-answer" } } });
+  const q = await start({ paths, a: { hostRequests: silent } });
+  const late = await q.act("egress-start", { host: "mini1" });
+  assert.equal(late.status, 504);
+  assert.match(late.json().error, /did not answer in time/);
+
+  // The host's plan changed between the preview and the confirm: the host refuses plan-stale, and the row says failed.
+  let digest = HOST_DIGEST;
+  const moving = hostRequestsFake({ answer: { apply: (req) => (req.expected === digest ? { state: "applied", reason: "ready" } : { state: "refused", reason: "plan-stale" }) } });
+  const m = await start({ paths, a: { hostRequests: moving } });
+  const preview = await m.act("receiver-restart", { host: "mini1" });
+  digest = "e".repeat(64);
+  const confirm = await m.confirm("receiver-restart", preview.json().ticket);
+  assert.equal(confirm.status, 409);
+  assert.match(confirm.json().error, /^mini1 changed since the preview, so nothing was done\. Preview it again\./);
+  assert.deepEqual([lastWrite(m).kind, lastWrite(m).outcome], ["receiver-restart", "failed"]);
+  // An apply the host did not answer may still be taken: said so, never "nothing was changed".
+  const quiet = hostRequestsFake({ answer: { apply: { state: "unknown", reason: "host-did-not-answer" } } });
+  const z = await start({ paths, a: { hostRequests: quiet } });
+  const zc = await z.both("host-doctor", { host: "mini1" });
+  assert.equal(zc.confirm.status, 409);
+  assert.match(zc.confirm.json().error, /whether it acted is not known/);
+});
+
+test("host operations are a person's: an agent token, a viewer and a read-only console are refused before any host is asked; a kept page cannot ask (#1293)", async () => {
+  const { paths } = deployment();
+  const hostRequests = hostRequestsFake();
+  const c = await start({ paths, a: { hostRequests } });
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  const viewer = await c.cookieFor(VIEW_TOKEN);
+  for (const [name, body] of [["host-doctor", { host: "mini1" }], ["host-restart", { host: "mini1", mode: "now" }], ["receiver-restart", { host: "mini1" }], ["egress-start", { host: "mini1" }]]) {
+    assert.equal((await c.act(name, body, agent)).status, 403, `${name}: an agent token`);
+    assert.equal((await c.act(name, body, viewer)).status, 403, `${name}: a viewer`);
+  }
+  assert.deepEqual(hostRequests.asked, [], "no host was asked");
+  const ro = await start({ paths, a: { hostRequests }, readOnly: true });
+  assert.equal((await ro.act("host-doctor", { host: "mini1" })).status, 403, "a read-only console");
+  assert.deepEqual(hostRequests.asked, []);
+  for (const name of ["host-doctor", "host-restart", "receiver-restart", "egress-start"]) {
+    assert.equal(actionNamed(name).agent.mode, "person");
+    assert.deepEqual(actionNamed(name).agent.tools, [], `${name}: no tool reaches it`);
+  }
+  const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
+  for (const name of ["host-doctor", "host-restart", "receiver-restart", "egress-start"]) assert.ok(!PAGE_ASKABLE_ACTIONS.includes(name), `${name}: a page a job wrote never asks a host`);
+});
+
+test("on this console's own host, where its worker cannot answer, the setup child does it under its grant (#1293)", async () => {
+  const { paths } = deployment();
+  const hostRequests = hostRequestsFake({ answer: { plan: { transport: "child", operation: "setup-doctor" } } });
+  const calls = [];
+  const setup = {
+    preview: async (action, body, { session }) => { calls.push(["preview", action, session.role]); return { target: "doctor", payload: { setupRef: "r".repeat(32) }, ttlMs: 60_000, expiresAt: T0 + 60_000, summary: ["Run non-live doctor and publish its sanitized checks", "On mini1, as account pi, through launchd."] }; },
+    apply: async (action, entry) => { calls.push(["apply", action, entry.payload.setupRef]); return { ok: true, state: "applied", setup: { step: "doctor", stage: "complete", reason: "doctor-published" } }; },
+    discard: () => {},
+  };
+  const c = await start({ paths, a: { hostRequests, setup } });
+  const both = await c.both("host-doctor", { host: "mini1" });
+  assert.deepEqual(both.preview.summary.slice(0, 2), ["Run non-live doctor and publish its sanitized checks", "mini1's worker cannot take a request now, so this console's setup child does it here, as Set up does."]);
+  assert.equal(both.confirm.status, 200, both.confirm.text);
+  assert.deepEqual(calls, [["preview", "setup-doctor", "operator"], ["apply", "setup-doctor", "r".repeat(32)]]);
+  assert.deepEqual(hostRequests.notes, [{ host: "mini1", op: "doctor" }]);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["host-doctor", "mini1", "ok"]);
+  // Without the setup grant wired, a child route has nothing to go to.
+  const bare = await start({ paths, a: { hostRequests } });
+  assert.equal((await bare.act("host-doctor", { host: "mini1" })).status, 409);
 });
 
 test("workflow-pause, workflow-resume and workflow-cancel over their routes: a person's, each one compare-and-set; a changed step refuses a resume, a raised bound does not; an agent is refused (#789)", async () => {

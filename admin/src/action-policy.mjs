@@ -135,6 +135,12 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "steer": rule("person", "A message into a running agent must come from a person."),
   "steer-withdraw": rule("person", "A person owns the message being withdrawn."),
   "run-fork": rule("person", "A fork needs the operator's terminal."),
+  // Issue #1293 (INT-HOST-REQUESTS): an operation a host's worker carries out, a person's alone (no tool, no agent token,
+  // no fleet chat card), the owner's decision of 2026-12-09.
+  "host-doctor": rule("person", "Running doctor on a host is asked by a person, from its page."),
+  "host-restart": rule("person", "Restarting a host's worker can interrupt its jobs; only a person asks for it."),
+  "receiver-restart": rule("person", "Restarting a host's receiver is a person's decision."),
+  "egress-start": rule("person", "Starting a host's egress proxy is a person's decision."),
   "sandbox-prepare": rule("person", "Sandbox preparation is an attended operator action."),
   "sandbox-pin": rule("person", "Workspace retention belongs to the operator."),
   "sandbox-end": rule("person", "A sandbox shell belongs to its operator."),

@@ -60,7 +60,7 @@ import { docsHref, queueErrorsOf } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { TIMELINE_DEFAULTS, TIMELINE_ROWS, TIMELINE_WAIT_WORDS, TIMELINE_ZOOMS, timelineHtml, timelineLegend, timelineModel } from "../timeline.mjs";
-import { NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, NO_BEAT_READ, PAUSED_UNKNOWN_BUCKET, PAUSED_UNKNOWN_TEXT, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, waitBucketOf, waitingFloor, waitingPausedUnread, RUN_ID_RE, ageText, beatAgeOf, beatFresh, canAct, count, hostsUnread, killSwitchUnreadForms, pausedStateUnknown, unaskedQueuesText, moneyHtml, overlayRefused, shownPath, timeHtml, usdText, workersOnline } from "./common.mjs";
+import { NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, NO_BEAT_READ, PAUSED_UNKNOWN_BUCKET, PAUSED_UNKNOWN_TEXT, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, waitBucketOf, waitingFloor, waitingPausedUnread, RUN_ID_RE, ageText, beatAgeOf, beatFresh, canAct, count, hostsUnread, killSwitchUnreadForms, pausedStateUnknown, unaskedQueuesText, moneyHtml, overlayRefused, shownPath, timeHtml, usdText, workersOnline, hostOperation } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 
 // ---- the sentences -----------------------------------------------------------------------------------------------------
@@ -1545,12 +1545,18 @@ function stepHtml(st, i, view) {
     const hint = firstRunCommandHint(argv);
     return hint === null ? null : html`<p class="su-alt">${partsHtml(hint)}</p>`;
   };
-  const terminal = operator ? st.commands.map((argv, k) => html`${k === 1 && st.id === "worker" ? html`<p class="su-alt">Or run it yourself in a terminal:</p>` : null}${ui.cmd([...argv])}${hintOf(argv)}`) : null;
-  // Where the browser can do the step, the browser is offered first and the terminal is kept, folded, for whoever prefers it.
+  // Issue #1293: doctor is a button, Run doctor on the host the line is about (the step's, else this console's own), the
+  // host's worker running it, its command folded below; the other commands as before.
+  const isDoctor = (argv) => argv.length === 2 && argv[0] === "pi-dispatch" && argv[1] === "doctor";
   const self = view.data?.snapshot?.doctorSelf;
+  const doctorHost = typeof st.host === "string" && st.host !== "" ? st.host : typeof self === "string" && self !== "" ? self : null;
+  const doctor = operator && st.commands.some(isDoctor) ? hostOperation(view, { action: "host-doctor", host: doctorHost, label: doctorHost ? `Run doctor on ${doctorHost}` : "Run doctor", icon: "rerun", argv: [...FIRST_RUN_COMMANDS.doctor], cls: "su-alt" }) : null;
+  const commands = st.commands.filter((argv) => !isDoctor(argv));
+  const terminal = operator && commands.length > 0 ? commands.map((argv, k) => html`${k === 1 && st.id === "worker" ? html`<p class="su-alt">Or run it yourself in a terminal:</p>` : null}${ui.cmd([...argv])}${hintOf(argv)}`) : null;
+  // Where the browser can do the step, the browser is offered first and the terminal is kept, folded, for whoever prefers it.
   const ownHost = st.host === undefined || (typeof self === "string" && self !== "" && st.host === self);
   const viaSetup = operator && canAct(view) && view.data?.setupGranted === true && SETUP_DOES_STEPS.includes(st.id) && st.state !== "ready" && st.commands.length > 0 && ownHost;
-  const cmds = viaSetup ? html`<p class="su-alt"><a class="link" href="/setup">${SETUP_DOES_TEXT}</a></p><details class="su-term"><summary>In a terminal instead</summary>${terminal}</details>` : terminal;
+  const cmds = viaSetup ? html`<p class="su-alt"><a class="link" href="/setup">${SETUP_DOES_TEXT}</a></p>${terminal === null ? null : html`<details class="su-term"><summary>In a terminal instead</summary>${terminal}</details>`}${doctor}` : html`${terminal}${doctor}`;
   const href = docsHref("docs/triggers.md");
   const add = st.id === "trigger" && st.state !== "ready" && canAct(view) ? html`<div class="su-act">${ui.btn({ kind: "primary", label: "Add a trigger", icon: "plus", href: hrefTo(view, "trigger-add", null, "config") })}${href === null ? null : ui.outLink({ href, label: "What triggers can do", btn: "ghost" })}</div>` : null;
   return html`<li class="${st.state === "ready" ? "su-step su-step--done" : "su-step"}">${ui.tile(word.status, { icon: stepIcon(st) })}<div class="su-step__b"><p class="su-step__t"><span class="su-n">${count(i + 1)}</span>${st.title}${ui.chip(word.word, { status: word.status })}</p><p class="su-step__s">${partsHtml(st.sentence)}</p>${cmds}${add}</div></li>`;

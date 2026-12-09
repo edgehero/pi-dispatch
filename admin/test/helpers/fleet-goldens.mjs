@@ -19,6 +19,8 @@ const host = (over = {}) => ({
   cpuReserve: [{ venue: "podman", status: "held", wantCenti: 1200, quotaCenti: 1200 }],
   backends: parseHostBackends("blessed=podman,openshell,openshell-bind;floor=nonRoot:enforced;os=podman:local"),
   sandboxes: [{ id: "gh-9575", v: "podman", until: NOW + 6 * HOUR, pin: false }, { id: "gh-pinned", v: "local", until: NOW - HOUR, pin: true }, { id: "gh-no-shell", v: "openshell", until: NOW + HOUR, pin: false }], sandboxesMore: 0, sandboxRetentionHours: 24,
+  // Issue #1293: a worker of this release answers host requests and runs the settings its `.env` says.
+  hostRequests: 1, restartNeeded: [],
   ...over,
 });
 const wait = (over = {}) => ({ jobId: "gh-budget", queue: "pi-jobs@build3", state: "delayed", bucket: "slot", why: "host-budget", known: true, project: "web", host: "build3", size: { memMiB: 4096, cpuCenti: 200 }, budgetWhy: "memory", queuedAt: NOW - 9 * MIN, dueAt: NOW + 9000, untilAt: NOW + 9000, recordedAt: NOW, attemptsMade: 0, stalled: 0, held: null, ...over });
@@ -41,10 +43,10 @@ export const FLEET_CARD_SNAPSHOT = snapshot;
 
 const capacity = () => ({ window: { fromMs: NOW - 7 * 24 * HOUR, toMs: NOW, bucketMs: HOUR }, truncated: false, coverage: ["History from the fleet run mirror"], hosts: [{ name: "build3", slots: 3, fromMs: NOW - 6 * 24 * HOUR, truncated: false, facts: { busy: "64%", idle: "36%", missing: "14%", avg: "1.4", peak: 3, slots: 3, full: "21%", wait: "p50 9s, p95 1m (12 runs)", memory: "memory 60% of the 24 GiB budget", cpu: "CPU 58% of the 12 core budget", cpuUsed: "42% of the host's 13 CPUs", projects: ["web 32h", "billing 14h"] }, caveats: ["1 orphaned container counted as busy"], notes: "Jobs only, not a machine utilization measurement", buckets: Array.from({ length: 168 }, (_, i) => ({ fromMs: NOW - (168 - i) * HOUR, coveredMs: i < 24 ? 0 : HOUR, busyMs: i < 24 ? 0 : 35 * MIN, fullMs: i % 9 ? 0 : 10 * MIN, peak: i < 24 ? 0 : 1 + i % 3, avgMilli: i < 24 ? 0 : 500 + i % 4 * 500 })) }] });
 
-async function draw(page, { role = "operator", name = "build3", snap = snapshot(), plan = null, history = [], readOnly = false, cap = capacity(), fleet = null } = {}) {
+async function draw(page, { role = "operator", name = "build3", snap = snapshot(), plan = null, history = [], readOnly = false, cap = capacity(), fleet = null, asks = [] } = {}) {
   const parsed = parsePageQuery(page, page === "fleet" ? "" : new URLSearchParams({ name }));
   assert.ok(parsed.query, parsed.refusal);
-  const data = await loadPageData(page, parsed.query, { now: () => NOW, fleet: fleet ?? { snapshot: async () => snap, runsPage: async () => ({ runs: history, mirror: "ok", next: null }), parkedCount: async () => 0 }, killSwitchPlan: () => plan, hostCapacity: async () => cap });
+  const data = await loadPageData(page, parsed.query, { now: () => NOW, fleet: fleet ?? { snapshot: async () => snap, runsPage: async () => ({ runs: history, mirror: "ok", next: null }), parkedCount: async () => 0 }, killSwitchPlan: () => plan, hostCapacity: async () => cap, hostAsks: () => asks });
   const result = await renderPage(page, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data, readOnly, theme: null, maxStreams: 4 });
   assert.equal(result.status, 200, `${page}/${name}`);
   return String(result.html);
@@ -70,6 +72,17 @@ const states = {
   "fleet-truncated.operator": () => draw("fleet", { snap: snapshot({ waiting: waiting([wait()], { truncated: true }), held: { ...snapshot().held, more: 14 }, failed: { ...snapshot().failed, more: 8 } }) }),
   "fleet-all-reasons.operator": () => draw("fleet", { snap: snapshot({ waiting: waiting(Object.entries(DEFER_WHYS).map(([why, spec], i) => wait({ jobId: `gh-wait-${i}`, why, bucket: spec.bucket, budgetWhy: "memory" }))) }) }),
   "fleet-no-progress.operator": () => draw("fleet", { snap: snapshot({ active: snapshot().active.map((j) => ({ ...j, progress: { absent: true } })) }) }),
+  // Issue #1293: a host whose worker runs older settings than its `.env` says (names only), on Fleet and on its page; a
+  // doctor run asked from the console whose result is not published yet; a restart asked that the worker has not come
+  // back from; and a worker from before host requests, whose buttons give way to a line and the folded command.
+  "fleet-restart-needed.operator": () => draw("fleet", { snap: snapshot({ hostBudgets: [host({ restartNeeded: ["PI_CONCURRENCY", "PI_JOB_IMAGE"] }), ...snapshot().hostBudgets.slice(1)] }) }),
+  "host-restart-needed.operator": () => draw("host", { snap: snapshot({ hostBudgets: [host({ restartNeeded: ["PI_CONCURRENCY", "PI_JOB_IMAGE"] })] }) }),
+  "host-restart-needed.viewer": () => draw("host", { role: "viewer", snap: snapshot({ hostBudgets: [host({ restartNeeded: ["PI_CONCURRENCY", "PI_JOB_IMAGE"] })] }) }),
+  "host-doctor-pending.operator": () => draw("host", { asks: [{ host: "build3", op: "doctor", at: NOW - 20_000 }] }),
+  "fleet-doctor-pending.operator": () => draw("fleet", { asks: [{ host: "mini2", op: "doctor", at: NOW - 20_000 }] }),
+  "host-restart-asked.operator": () => draw("host", { asks: [{ host: "build3", op: "worker-restart", at: NOW - 40_000, startedAt: NOW - 5 * HOUR }] }),
+  "host-no-requests.operator": () => draw("host", { snap: snapshot({ hostBudgets: [host({ hostRequests: null, version: "4.3.1" })] }) }),
+  "fleet-no-requests.operator": () => draw("fleet", { snap: snapshot({ hostBudgets: snapshot().hostBudgets.map((h) => ({ ...h, hostRequests: null })) }) }),
   "host-fresh.operator": () => draw("host"),
   "host-consumer-failed.operator": () => draw("host", { snap: snapshot({ hostBudgets: [host({ consumerHealth: { state: "failed", rows: [{ role: "host", verdict: "failed", lastFetchAt: NOW - MIN, lastTakenAt: NOW - HOUR }] } })] }) }),
   "host-consumer-idle.viewer": () => draw("host", { role: "viewer", snap: snapshot({ hostBudgets: [host({ consumerHealth: { state: "healthy", rows: [{ role: "shared", verdict: "idle", lastFetchAt: NOW - 5000, lastTakenAt: null }] } })] }) }),

@@ -3,7 +3,7 @@ import { RECEIVER_FORGES, RECEIVER_OUTCOMES, receiverForgeFacts } from "@edgeher
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { table } from "./config-ui.mjs";
-import { ageText, timeHtml, utcText } from "./common.mjs";
+import { ageText, hostOperation, timeHtml, utcText } from "./common.mjs";
 import { docsHref } from "../../words.mjs";
 import { hookRunsView } from "@edgehero/pi-dispatch/hook-runs";
 import { hrefOf } from "../addresses.mjs";
@@ -121,7 +121,17 @@ export const RESEND_ADVICE = Object.freeze({
 /** Said where live receivers serve other forges but not an armed one (issue #879): they armed what they saw at their start. */
 export const RESTART_TO_SERVE = "The forge is armed, and the receivers reporting started before it was: a receiver arms a forge when it starts, and answers its deliveries 404 until then. Restart the receiver service to take its webhooks.";
 
-function receiverWarnings(v) {
+/**
+ * Issue #1293: Restart the receiver on each live receiver's host, where a forge was armed after they started: the host's
+ * own worker restarts it through its service manager (the host request `receiver-restart`). A receiver names itself by
+ * the worker name rule, so its host is a worker's.
+ */
+function receiverRestarts(view, hosts) {
+  if (view?.role !== "operator") return null;
+  return html`<div class="su-act">${hosts.map((h) => hostOperation(view, { action: "receiver-restart", host: h.name, label: `Restart the receiver on ${h.name}`, icon: "rerun", argv: ["pi-dispatch", "service", "restart", "--receiver"], cls: "muted" }))}</div>`;
+}
+
+function receiverWarnings(v, view = null) {
   const read = v.receiver;
   const hosts = (read?.hosts ?? []).filter((h) => !h.unreadable);
   const banners = [];
@@ -131,7 +141,7 @@ function receiverWarnings(v) {
       // Issue #879: live receivers that serve other forges but not this one started before it was armed, since a receiver
       // arms a forge only when it starts (a GitHub rule added to a running receiver is reloaded and answered 404). Their
       // service is up, so "check the receiver service" pointed at the wrong cause; a restart is the fix.
-      if (hosts.length > 0) banners.push(ui.banner({ status: "attention", title: `Live receivers do not serve ${forge.name} yet`, body: RESTART_TO_SERVE, sm: true }));
+      if (hosts.length > 0) banners.push(html`${ui.banner({ status: "attention", title: `Live receivers do not serve ${forge.name} yet`, body: RESTART_TO_SERVE, sm: true })}${receiverRestarts(view, hosts)}`);
       else banners.push(ui.banner({ status: "attention", title: `No live receiver reported for ${forge.name}`, body: "The forge is armed. Check the receiver service on its host; an absent observation does not prove the service stopped.", sm: true }));
     }
     for (const forge of RECEIVER_FORGES) {
@@ -171,7 +181,7 @@ export function connectionsForges(view) {
   return card(view, "Forges", (v) => {
     const read = v.receiver;
     const hosts = read?.hosts ?? [];
-    return html`${receiverWarnings(v)}<div class="cn-receivers">${hosts.map((host) => host.unreadable ? html`<p>${hostLink(host.name)}: ${state("receiver observation unreadable", "attention", "info")}</p>` : html`<section aria-label="${`Receiver on ${host.name}`}"><h3>Receiver on ${hostLink(host.name)}</h3><p>Port ${host.port} · ${host.bind === "all" ? "all interfaces" : host.bind === "loopback" ? "loopback" : "specific address"} · beat ${ageText(host.ageMs)} ago · version ${host.version}. Observed ${timeHtml(host.at)}. Receiver started ${timeHtml(host.startedAt)}; counts since then within 24 UTC hours.</p>${RECEIVER_FORGES.filter((forge) => {
+    return html`${receiverWarnings(v, view)}<div class="cn-receivers">${hosts.map((host) => host.unreadable ? html`<p>${hostLink(host.name)}: ${state("receiver observation unreadable", "attention", "info")}</p>` : html`<section aria-label="${`Receiver on ${host.name}`}"><h3>Receiver on ${hostLink(host.name)}</h3><p>Port ${host.port} · ${host.bind === "all" ? "all interfaces" : host.bind === "loopback" ? "loopback" : "specific address"} · beat ${ageText(host.ageMs)} ago · version ${host.version}. Observed ${timeHtml(host.at)}. Receiver started ${timeHtml(host.startedAt)}; counts since then within 24 UTC hours.</p>${RECEIVER_FORGES.filter((forge) => {
       const facts = receiverForgeFacts(host, forge, v.now);
       // Last-event times outlive the count window, including for a route this process never served.
       return host.forges.includes(forge) || facts.lastTaken !== null || facts.lastRefused !== null || Object.values(facts.counts).some((n) => n > 0);
