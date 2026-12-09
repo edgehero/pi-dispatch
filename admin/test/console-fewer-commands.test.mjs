@@ -4,7 +4,6 @@ import { NOW } from "../../launch/fixture-deployment.mjs";
 import { REASONS } from "@edgehero/pi-dispatch/reason-catalog";
 import { PAGES, loadPageData, panelIds, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { SETUP_DOES_STEPS, SETUP_DOES_TEXT } from "../src/console/panels/overview.mjs";
-import { DOCTOR_FROM_SETUP, doctorFromSetup } from "../src/console/panels/common.mjs";
 import { hostDoctor } from "../src/console/panels/host.mjs";
 import { fleetDoctor } from "../src/console/panels/fleet.mjs";
 import { REASON_FIXES, runOutcome } from "../src/console/panels/run.mjs";
@@ -39,7 +38,11 @@ test("with the host-setup grant, an operator's checklist sends the steps /setup 
     assert.ok(mine, st.id);
     if (viaSetup.includes(st)) {
       assert.match(mine, new RegExp(`<a class="link" href="/setup">${SETUP_DOES_TEXT}</a>`), `${st.id}: sent to /setup`);
-      assert.match(mine, /<details class="su-term"><summary>In a terminal instead<\/summary>/, `${st.id}: the command kept`);
+      // Issue #1293: doctor is a button of its own with its command in the closed fallback fold; any other command stays
+      // in the step's own fold.
+      const others = st.commands.filter((argv) => argv.join(" ") !== "pi-dispatch doctor");
+      if (others.length > 0) assert.match(mine, /<details class="su-term"><summary>In a terminal instead<\/summary>/, `${st.id}: the command kept`);
+      if (others.length < st.commands.length) assert.match(mine, /<details class="fallback"><summary>[^]*?Or on the host<\/summary>[^]*?<span>pi-dispatch<\/span> <span>doctor<\/span>/, `${st.id}: doctor's command folded below its button`);
       for (const argv of st.commands) assert.ok(mine.includes(argv[0]), `${st.id}: ${argv.join(" ")} still there`);
     } else {
       assert.doesNotMatch(mine, /In a terminal instead/, `${st.id}: /setup cannot do it, so its command stays in view`);
@@ -54,17 +57,22 @@ test("without the grant, read-only or as a viewer, the checklist is what it was"
   }
 });
 
-test("the doctor on /setup is offered for this console's own host only, to an operator, where the grant is on", () => {
-  const view = (fields = {}) => ({ role: "operator", readOnly: false, data: { setupGranted: true, snapshot: { doctorSelf: "mini1" } }, ...fields });
-  assert.match(String(doctorFromSetup(view(), "mini1")), new RegExp(`href="/setup">Run doctor from Set up</a>, ${DOCTOR_FROM_SETUP}`));
-  assert.equal(doctorFromSetup(view(), "mini2"), null, "another host's doctor runs on that host");
-  assert.equal(doctorFromSetup(view({ role: "viewer" }), "mini1"), null);
-  assert.equal(doctorFromSetup(view({ readOnly: true }), "mini1"), null);
-  assert.equal(doctorFromSetup(view({ data: { setupGranted: false, snapshot: { doctorSelf: "mini1" } } }), "mini1"), null);
-  assert.equal(doctorFromSetup(view({ data: { setupGranted: true, snapshot: {} } }), "mini1"), null, "a host with no name of its own is none");
-  const host = String(hostDoctor({ ...view(), query: { name: "mini1" } }));
-  assert.match(host, /Run doctor from Set up/);
-  assert.match(host, /<span>pi-dispatch<\/span> <span>doctor<\/span>/, "the command stays beside it: the browser's doctor runs no container probes");
+// Issue #1293: "Run doctor from Set up" on this console's own host gave way to a Run doctor button on every host, the
+// host request `doctor`; the command folds below it.
+const DOCTOR_FORM = (name) => new RegExp(`<form class="act" data-action="host-doctor" autocomplete="off"><input type="hidden" name="host" value="${name}">`);
+const DOCTOR_FOLDED = /<details class="fallback"><summary>[^]*?Or on the host<\/summary><div class="fallback__b"><div class="cmd"><code><span>pi-dispatch<\/span> <span>doctor<\/span>/;
+
+test("the Doctor card's Run doctor is an operator's on a console that acts, its command folded; a viewer and a read-only console get no button", () => {
+  const view = (fields = {}) => ({ role: "operator", readOnly: false, query: { name: "mini1" }, data: { setupGranted: true, snapshot: { doctorSelf: "mini1" } }, ...fields });
+  const host = String(hostDoctor(view()));
+  assert.match(host, DOCTOR_FORM("mini1"));
+  assert.match(host, DOCTOR_FOLDED);
+  assert.doesNotMatch(host, /Run doctor from Set up/);
+  assert.doesNotMatch(String(hostDoctor(view({ role: "viewer" }))), /data-action="host-doctor"|<span>doctor<\/span>/);
+  const ro = String(hostDoctor(view({ readOnly: true })));
+  assert.doesNotMatch(ro, /data-action="host-doctor"/);
+  assert.match(ro, /This console is read-only, so it asks no host for this\./);
+  assert.match(ro, DOCTOR_FOLDED, "a person on that host still has the command");
 });
 
 test("every reason the run page links is a catalog token, and every link is a page's own panel", () => {
@@ -122,22 +130,23 @@ test("each first-run step another host's doctor judged carries that host, on eve
   assert.deepEqual([worker.state, worker.host], ["check", "build3"], "a stale worker");
 });
 
-test("the Fleet card offers doctor from Set up on this console's own host's row only, and keeps every row's command", () => {
+test("the Fleet card offers Run doctor on every row whose worker can be asked, each command folded; an older worker's row says why it has none", () => {
   const row = (name) => ({ name, ageMs: 1000, counts: { fail: 1, warn: 0, ok: 0 }, checks: [{ id: "node.1", level: "fail", label: "x" }] });
-  const html = String(fleetDoctor({ role: "operator", readOnly: false, data: { setupGranted: true, snapshot: { doctorSelf: "mini1", doctor: { hosts: [row("mini1"), row("mini2")], more: 0 }, hostBudgets: [] } } }));
+  const hostRow = (name, hostRequests) => ({ name, hostRequests, version: "5.6.1" });
+  const html = String(fleetDoctor({ role: "operator", readOnly: false, data: { setupGranted: true, snapshot: { doctorSelf: "mini1", doctor: { hosts: [row("mini1"), row("mini2"), row("old")], more: 0 }, hostBudgets: [hostRow("mini1", null), hostRow("mini2", 1), hostRow("old", null)] } } }));
   const blocks = html.split('<div class="fl-doc">').slice(1);
-  const mine = blocks.find((b) => b.includes(">mini1<"));
-  const other = blocks.find((b) => b.includes(">mini2<"));
-  assert.match(mine, /Run doctor from Set up/);
-  assert.match(mine, /<span>pi-dispatch<\/span> <span>doctor<\/span>/, "the command stays beside the link");
-  assert.doesNotMatch(other, /Run doctor from Set up/);
-  assert.match(other, /<span>pi-dispatch<\/span> <span>doctor<\/span>/);
+  const block = (name) => blocks.find((b) => b.includes(`>${name}<`));
+  assert.match(block("mini1"), DOCTOR_FORM("mini1"), "this console's own host, whose worker takes no request, under the grant: the setup child does it");
+  assert.match(block("mini2"), DOCTOR_FORM("mini2"), "a worker that takes requests");
+  assert.doesNotMatch(block("old"), /data-action="host-doctor"/);
+  assert.match(block("old"), /old&#39;s worker \(version 5\.6\.1\) takes no requests from the console, so this is done on the host\./);
+  for (const name of ["mini1", "mini2", "old"]) assert.match(block(name), DOCTOR_FOLDED, `${name}: the command folded`);
 });
 
-test("the host page offers doctor from Set up only when it is this console's own host", () => {
+test("the host page offers Run doctor for any host, and the preview asks the host", () => {
   const view = (name) => ({ role: "operator", readOnly: false, query: { name }, data: { setupGranted: true, snapshot: { doctorSelf: "mini1" } } });
-  assert.match(String(hostDoctor(view("mini1"))), /Run doctor from Set up/);
-  assert.doesNotMatch(String(hostDoctor(view("mini2"))), /Run doctor from Set up/);
+  assert.match(String(hostDoctor(view("mini1"))), DOCTOR_FORM("mini1"));
+  assert.match(String(hostDoctor(view("mini2"))), DOCTOR_FORM("mini2"));
 });
 
 test("the overview, Fleet and host pages read the grant, and the run page its host, from the deps serve gives them", async () => {

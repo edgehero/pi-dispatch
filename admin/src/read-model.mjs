@@ -89,7 +89,7 @@ import { JOB_FIELD, META_FIELD, QUEUE_KEY, SCHEDULER_ID_MAX, SCHEDULER_ID_RE, SC
 import { parseSubscriptions, SUBSCRIPTIONS_VERSION } from "@edgehero/pi-dispatch/subscriptions";
 import { parseConnection, makeRedisClient, onValkeyError, killSwitchValkeyUrls, passwordDeclinedOf, refusedDatabaseOf, replyErrorCode, urlShown, useValkeyContext, valkeyContextFromKeys, VALKEY_COMMAND_TIMEOUT_MS, VALKEY_CONTEXT_KEYS, replyErrorClass, REPLY_CODES_BY_CLASS, REPLY_CODES_OF_CREDENTIALS } from "@edgehero/pi-dispatch/connection";
 import { pointerState } from "./deployment-pointer.mjs";
-import { HOST_SET, UNREAD_HOSTS_MAX, hostErrorsShown, hostKey, readLiveHosts } from "@edgehero/pi-dispatch/host-registry";
+import { HOST_SET, UNREAD_HOSTS_MAX, hostErrorsShown, hostKey, parseHostNames, parseHostRequests, readLiveHosts } from "@edgehero/pi-dispatch/host-registry";
 import { readDoctorResults } from "@edgehero/pi-dispatch/doctor-results";
 import { CAPACITY_WINDOWS, computeCapacity } from "@edgehero/pi-dispatch/capacity";
 import { readCapacityRecords } from "@edgehero/pi-dispatch/capacity-records";
@@ -5207,6 +5207,10 @@ function hostRowOf(h) {
     ...Object.fromEntries(["version", "startedAt", "pid", "image", "imageDigest", "piVersion", "tz", "fpCron", "fpUsd", "fpProjects", "fpEnvelope", "budgetSeed"].map((key) => [key, typeof h?.[key] === "string" || Number.isSafeInteger(h?.[key]) ? h[key] : null])),
     // Issue #1193: the job image's registry digests, which the console fills a resident's `image` with.
     imageRepoDigests: Array.isArray(h?.imageRepoDigests) ? h.imageRepoDigests.filter((d) => typeof d === "string").slice(0, 4) : [],
+    // Issue #1293: the host-request version its worker answers (null for none: an older worker, or PI_HOST_REQUESTS=0), and
+    // the names of the `.env` keys changed since it started (null where unknown), through the worker's own allowlists.
+    hostRequests: parseHostRequests(h?.hostRequests),
+    restartNeeded: Array.isArray(h?.restartNeeded) ? parseHostNames(JSON.stringify(h.restartNeeded), "envKey") : parseHostNames(h?.restartNeeded, "envKey"),
     sandboxes: parseSandboxes(h?.sandboxes),
     sandboxesMore: parseJobsMore(h?.sandboxesMore),
     sandboxRetentionHours: parseJobsMore(h?.sandboxRetentionHours),
@@ -5401,6 +5405,8 @@ export function createFleetReader(
     makeSandboxPrepareQueueFn = null,
     enqueueSandboxPreparationFn = null,
     readSandboxPreparationFn = null,
+    // Issue #1293: each host's request queue (`pi-host-requests@<host>`, INT-HOST-REQUESTS), a seam as the sandbox one is.
+    makeHostRequestsQueueFn = null,
     // Issue #842: one queue's pause or resume as a step, and a queue's close, each with its own end. Seams, so a test
     // with a queue that never answers does not wait out the real bounds.
     switchStepTimeoutMs = SWITCH_STEP_TIMEOUT_MS,
@@ -5460,6 +5466,7 @@ export function createFleetReader(
   // Without a listener ioredis prints a stack trace per reconnect attempt for as long as an outage lasts. Not a silent one:
   // a password that changed under this client refuses it alone, and this line is then the only place that says why.
   if (redis) onValkeyError(redis, "fleet reads", undefined, { quietly: true });
+  const hostRequestQueues = new Map();
   const sandboxQueues = new Map();
   const sandboxQueue = (host) => {
     if (typeof host !== "string" || !WORKER_NAME_RE.test(host)) throw new Error("a sandbox request needs a worker name");
@@ -7509,6 +7516,13 @@ export function createFleetReader(
       const result = await tracked.run(() => enqueueSandboxPreparationFn(tracked.queue, request, { now: nowFn }));
       return result?.state === "unknown" ? { ...result, asked: tracked.wrote } : result;
     },
+    /** Issue #1293: a host's request queue, held for the reader's life and rebuilt where it ended, as a sandbox queue is. */
+    hostRequestsQueue(host) {
+      if (!makeHostRequestsQueueFn) throw new Error("host requests are not wired in this reader");
+      if (typeof host !== "string" || !WORKER_NAME_RE.test(host)) throw new Error("a host request needs a worker name");
+      hostRequestQueues.set(host, stillOpen(hostRequestQueues.get(host), () => makeHostRequestsQueueFn(consoleQueueConnection(paths.valkeyUrl, parseConnectionFn), { host, metaWrite })));
+      return hostRequestQueues.get(host);
+    },
     async sandboxPreparationStatus(host, id) { return readSandboxPreparationFn ? readSandboxPreparationFn(sandboxQueue(host), id) : { id, host, state: "unknown" }; },
     // `timeoutMs: null` (issue #843): this client's command bound decides alone. The module's own 2 s timer fired first and
     // rejected with an error that could not say whether the request's SET had reached Valkey, so a request that landed
@@ -7546,7 +7560,7 @@ export function createFleetReader(
         Promise.resolve()
           .then(() => archive.close())
           .catch(() => {}),
-        ...[...sandboxQueues.values(), ...pool.values()].map((q) => closeWithin(q, closeTimeoutMs)),
+        ...[...sandboxQueues.values(), ...hostRequestQueues.values(), ...pool.values()].map((q) => closeWithin(q, closeTimeoutMs)),
       ]);
     },
   };

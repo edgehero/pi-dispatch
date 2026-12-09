@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { randomBytes } from "node:crypto";
+import { parseConnection, makeRedisClient } from "@edgehero/pi-dispatch/connection";
+import { hostRequestSlotKey, startHostRequestsWorker } from "@edgehero/pi-dispatch/host-requests";
+import { HOST_LIMITS } from "@edgehero/pi-dispatch/setup-contract";
+import { hostTransport, makeHostRequestsClient, makeHostRequestsQueue } from "../src/host-requests-client.mjs";
+
+// Issue #1293 (INT-HOST-REQUESTS): the console's side. The transport is chosen by capability, and a request asked
+// through the queue is answered by the host's own consumer (a real Valkey in the CI posture).
+
+const VALKEY = process.env.VALKEY_TEST_URL;
+if (!VALKEY && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS) throw new Error("host-requests-client.test REQUIRES VALKEY_TEST_URL when PI_DISPATCH_REQUIRE_WORKER_TESTS is set");
+const live = { skip: VALKEY ? false : "needs VALKEY_TEST_URL (CI sets it)", timeout: 60_000 };
+
+test("the transport is chosen by capability: the queue where the row answers, the setup child on this console's own host for what only it reaches, else a closed refusal", () => {
+  const child = { selfHost: "mini1", childGranted: true, childOperations: ["setup-doctor", "setup-worker-restart", "setup-receiver-restart", "setup-egress-start"] };
+  assert.deepEqual(hostTransport({ host: "mini2", op: "doctor", row: { hostRequests: 1 }, ...child }), { transport: "queue" });
+  assert.deepEqual(hostTransport({ host: "mini1", op: "doctor", row: { hostRequests: 1 }, ...child }), { transport: "queue" }, "its own host too, where its worker answers");
+  assert.deepEqual(hostTransport({ host: "mini1", op: "doctor", row: null, ...child }), { transport: "child", operation: "setup-doctor" }, "a stopped worker answers no queue: the child");
+  assert.deepEqual(hostTransport({ host: "mini1", op: "egress-start", row: { hostRequests: null, version: "5.6.1" }, ...child }), { transport: "child", operation: "setup-egress-start" });
+  assert.deepEqual(hostTransport({ host: "mini1", op: "worker-restart", input: { mode: "now" }, row: { hostRequests: null }, ...child }), { transport: "child", operation: "setup-worker-restart" });
+  assert.deepEqual(hostTransport({ host: "mini1", op: "worker-restart", input: { mode: "drained", deadlineMin: 5 }, row: { hostRequests: null, version: "5.6.1" }, ...child }), { refused: "host-takes-no-requests", version: "5.6.1" }, "the child cannot drain a live worker, so it is not asked to do another thing");
+  assert.deepEqual(hostTransport({ host: "mini1", op: "doctor", row: null, ...child, childGranted: false }), { refused: "host-not-live" });
+  assert.deepEqual(hostTransport({ host: "mini1", op: "egress-start", row: null, ...child, childOperations: ["setup-doctor"] }), { refused: "host-not-live" }, "an operation the child is not offered here");
+  assert.deepEqual(hostTransport({ host: "mini2", op: "doctor", row: { hostRequests: null, version: "5.6.1" }, ...child }), { refused: "host-takes-no-requests", version: "5.6.1" }, "another host never gets the child");
+  assert.deepEqual(hostTransport({ host: "mini2", op: "doctor", row: { hostRequests: null, version: "a b; c" }, ...child }), { refused: "host-takes-no-requests", version: null }, "a version off its charset is not repeated");
+});
+
+test("askHost refuses before asking: a bad host, op, phase or input, a host that takes no requests, and a registry nobody could read", async () => {
+  const asked = [];
+  const client = (row, extra = {}) => makeHostRequestsClient({ queueFor: (h) => { asked.push(h); throw new Error("no queue should be built"); }, readRow: async () => row, ...extra });
+  const c = client({ row: { name: "mini2", hostRequests: null, version: "5.6.1" } });
+  for (const bad of [{ host: "a:b" }, { op: "exec" }, { phase: "status" }, { op: "worker-restart", input: { mode: "drained" } }]) assert.equal((await c.askHost({ host: "mini2", op: "doctor", phase: "plan", by: "alice", ...bad })).reason, "invalid-request", JSON.stringify(bad));
+  assert.deepEqual(await c.askHost({ host: "mini2", op: "doctor", phase: "plan", by: "alice" }), { state: "refused", reason: "host-takes-no-requests", version: "5.6.1" });
+  assert.deepEqual(await client({ row: null }).askHost({ host: "mini2", op: "doctor", phase: "plan", by: "alice" }), { state: "refused", reason: "host-not-live" });
+  assert.deepEqual(await client({ unreachable: true }).askHost({ host: "mini2", op: "doctor", phase: "plan", by: "alice" }), { state: "refused", reason: "unavailable" });
+  assert.deepEqual(asked, [], "nothing was put on any queue");
+  const own = client({ row: null }, { selfHost: () => "mini1", child: { granted: () => true, operations: () => ["setup-doctor"] } });
+  assert.deepEqual(await own.askHost({ host: "mini1", op: "doctor", phase: "plan", by: "alice" }), { transport: "child", operation: "setup-doctor" });
+});
+
+test("a request asked through the queue is answered by the host's own consumer, plan then apply, and an applied one is remembered for the pages", live, async (t) => {
+  const host = `console-req-${randomBytes(6).toString("hex")}`;
+  const connection = parseConnection(VALKEY);
+  const queues = new Map();
+  const queueFor = (h) => { if (!queues.has(h)) queues.set(h, makeHostRequestsQueue(connection, { host: h })); return queues.get(h); };
+  const redis = makeRedisClient(VALKEY);
+  let runs = 0;
+  let running = false;
+  const digest = "d".repeat(64);
+  const worker = startHostRequestsWorker({ connection, host, operations: {
+    plan: async (op) => ({ state: "planned", reason: "ready", digest, plan: { boundSec: 120, running, lastAt: null, lastByWorker: null, everyHours: 24 } }),
+    apply: async (op, input, expected) => { if (expected !== digest) return { state: "refused", reason: "plan-stale" }; if (running) return { state: "unchanged", reason: "running" }; runs++; running = true; return { state: "applied", reason: "ready", effects: ["start-doctor"] }; },
+  } });
+  t.after(async () => {
+    await worker.close(true).catch(() => {});
+    for (const q of queues.values()) { await q.obliterate({ force: true }).catch(() => {}); await q.close().catch(() => {}); }
+    for (let i = 0; i < HOST_LIMITS.pendingMax; i++) await redis.del(hostRequestSlotKey(host, i));
+    redis.disconnect();
+  });
+  let clock = Date.now();
+  const client = makeHostRequestsClient({ queueFor, readRow: async (h) => ({ row: h === host ? { name: host, hostRequests: 1, startedAt: "1" } : null }), now: () => clock, pollMs: 50 });
+  const plan = await client.askHost({ host, op: "doctor", phase: "plan", by: "alice" });
+  assert.deepEqual([plan.state, plan.digest, plan.transport], ["planned", digest, "queue"]);
+  assert.equal(runs, 0);
+  const stale = await client.askHost({ host, op: "doctor", phase: "apply", expected: "0".repeat(64), by: "alice" });
+  assert.deepEqual([stale.state, stale.reason], ["refused", "plan-stale"]);
+  const applied = await client.askHost({ host, op: "doctor", phase: "apply", expected: plan.digest, by: "alice" });
+  assert.deepEqual([applied.state, applied.effects], ["applied", ["start-doctor"]]);
+  assert.equal(runs, 1);
+  assert.deepEqual(client.recent().map(({ host: h, op }) => [h, op]), [[host, "doctor"]]);
+  clock += 11 * 60_000;
+  assert.deepEqual(client.recent(), [], "remembered ten minutes");
+  // A host whose consumer does not answer: the plan stops waiting and changed nothing.
+  const quiet = `${host}-quiet`;
+  const silent = makeHostRequestsClient({ queueFor, readRow: async () => ({ row: { name: quiet, hostRequests: 1 } }), planWaitMs: 300, pollMs: 50 });
+  t.after(async () => { for (let i = 0; i < 2; i++) await redis.del(hostRequestSlotKey(quiet, i)).catch(() => {}); });
+  assert.deepEqual(await silent.askHost({ host: quiet, op: "doctor", phase: "plan", by: "alice" }), { state: "refused", reason: "host-did-not-answer" });
+  const silentApply = makeHostRequestsClient({ queueFor, readRow: async () => ({ row: { name: quiet, hostRequests: 1 } }), applyWaitMs: 300, pollMs: 50 });
+  const unknown = await silentApply.askHost({ host: quiet, op: "doctor", phase: "apply", expected: digest, by: "alice" });
+  assert.deepEqual([unknown.state, unknown.reason], ["unknown", "host-did-not-answer"], "an apply nobody answered may still be taken until it expires");
+});

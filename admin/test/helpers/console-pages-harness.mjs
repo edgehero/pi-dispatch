@@ -538,7 +538,7 @@ async function renderInChild() {
       },
     });
     // As serve builds it (`cli.mjs`); the overview's load asks it for the waiting jobs (issue #737, `PAGE_READS`).
-    reader = RM.createFleetReader(fleetPaths, { makeQueueFn: queueFn, dollarEnvFn: () => ({}), nowFn: () => NOW, readLiveHostsFn: (redis, opts) => W.hostRegistry.readLiveHosts(atBeat(redis), opts) });
+    reader = RM.createFleetReader(fleetPaths, { makeQueueFn: queueFn, dollarEnvFn: () => ({ PI_WORKER_NAME: LOCAL_HOST }), nowFn: () => NOW, readLiveHostsFn: (redis, opts) => W.hostRegistry.readLiveHosts(atBeat(redis), opts) });
     const deps = {
       // Issue #849: the remembered browsers as `serve` lists them for the page (no hashes), from the DevicesScreen card's fixture.
       devices: () => ({ devices: DEVICES_FIXTURE, unreadable: 0, unreadableIds: [] }),

@@ -4069,22 +4069,26 @@ test("a tracked queue counts AT ITS CLIENT what any object asks of Valkey under 
   }
 });
 
-test("createFleetReader builds every queue it holds on the console's bounded connection: the shared one, a host's, a sandbox request's (#842)", async () => {
+test("createFleetReader builds every queue it holds on the console's bounded connection: the shared one, a host's, a sandbox request's, a host request's (#842, #1293)", async () => {
   const { mk } = switchQueues();
   const conns = [];
   const reader = endingReader(mk, [{ name: "hostb", routes: true }], {
     parseConnectionFn: (url, options) => (conns.push([url, options]), {}),
     makeSandboxPrepareQueueFn: (conn, opts) => mk(conn, { name: `sandbox@${opts.host}` }),
     enqueueSandboxPreparationFn: async () => ({ ok: true }),
+    makeHostRequestsQueueFn: (conn, opts) => mk(conn, { name: `pi-host-requests@${opts.host}` }),
   });
   await reader.snapshot();
   await reader.sandboxPrepare({ host: "hostb" });
-  assert.deepEqual(conns, Array(3).fill(["redis://unused", { failFast: true, commandTimeoutMs: 5000 }]));
+  const asked = reader.hostRequestsQueue("hostb");
+  assert.equal(reader.hostRequestsQueue("hostb"), asked, "one queue per host, held");
+  assert.throws(() => reader.hostRequestsQueue("a:b"), /worker name/);
+  assert.deepEqual(conns, Array(4).fill(["redis://unused", { failFast: true, commandTimeoutMs: 5000 }]));
   // And no queue of the reader is built any other way: a second spelling would be a queue without the bound.
   const source = readFileSync(fileURLToPath(new URL("../src/read-model.mjs", import.meta.url)), "utf8");
   const body = source.slice(source.indexOf("export function createFleetReader("), source.indexOf("// The console's page readers (issue #641)"));
   assert.ok(body.length > 10_000);
-  assert.equal(body.match(/consoleQueueConnection\(paths\.valkeyUrl, parseConnectionFn\)/g).length, 3);
+  assert.equal(body.match(/consoleQueueConnection\(paths\.valkeyUrl, parseConnectionFn\)/g).length, 4);
   assert.equal(/parseConnectionFn\(/.test(body.replaceAll("consoleQueueConnection(paths.valkeyUrl, parseConnectionFn)", "")), false);
   await reader.dispose();
 });

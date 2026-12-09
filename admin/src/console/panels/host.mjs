@@ -26,7 +26,10 @@ import {
   ageText,
   beatAgeOf,
   canAct,
-  doctorFromSetup,
+  doctorAskedLine,
+  hostAskOf,
+  hostOperation,
+  restartNeededOf,
   hostHistoryUnread,
   HOSTS_UNREAD_TEXT,
   hostsUnread,
@@ -744,6 +747,34 @@ export const hostDoctor = (v) => {
   return ui.card({
     title: "Doctor",
     sub: "visible to viewers; paths and secrets redacted at the source",
-    body: html`${state}${sections}${problemsHtml}${v.role === "operator" ? html`${doctorFromSetup(v, v.query?.name)}${ui.cmd(["pi-dispatch", "doctor"], { host: label(v) })}` : html`<p>Run doctor on this host to inspect its checks.</p>`}`,
+    body: html`${state}${sections}${problemsHtml}${v.role === "operator" ? html`${doctorAskedLine(v, v.query?.name, d && !d.unreadable ? d.at : null)}${hostOperation(v, { action: "host-doctor", host: v.query?.name, label: "Run doctor", icon: "rerun", argv: ["pi-dispatch", "doctor"], cls: "hd-p" })}` : html`<p>Run doctor on this host to inspect its checks.</p>`}`,
+  });
+};
+
+/**
+ * Issue #1293 (`INT-HOST-REQUESTS`): what a person can ask this host's worker to do from here, each a preview and a
+ * Confirm the host itself plans: restart the worker (once its jobs finish, by a deadline, or now), and start its egress
+ * proxy. The settings line first, where the worker runs older settings than its `.env` says (`restartNeeded`: names
+ * only, never a value), with the restart it needs right below. A restart this console saw asked and the worker has not
+ * come back from (its start time unchanged) is said too.
+ */
+export const RESTART_DEADLINE_DEFAULT_MIN = 30;
+export const hostOperations = (v) => {
+  const h = hostOf(v);
+  const name = v.query?.name;
+  if (!h || typeof name !== "string") return null;
+  const names = restartNeededOf(h);
+  const older = names.length > 0 ? html`<p class="hd-p tinted tone-attention">${ui.icon("attention", { size: "sm" })}<span>Runs with older settings: ${names.join(", ")}. The worker reads them when it starts, so a restart puts the file's in place.</span></p>` : null;
+  const asked = hostAskOf(v, name, "worker-restart");
+  const back = asked && Number.isSafeInteger(asked.startedAt) && Number(h.startedAt) !== asked.startedAt;
+  const restarting = asked && !back ? html`<p class="hd-p" role="status">${ui.icon("hourglass", { size: "sm" })} A restart was asked at ${timeHtml(asked.at)}; the worker has not come back yet.</p>` : null;
+  if (v.role !== "operator") return older ? ui.card({ title: "Host operations", sub: "what a person can ask this host's worker to do", body: older }) : null;
+  const fields = html`${ui.field({ label: "When", id: "host-restart-mode", control: ui.select({ id: "host-restart-mode", name: "mode", options: [{ value: "drained", label: "Once its jobs finish" }, { value: "now", label: "Now, interrupting its jobs" }], value: "drained" }) })}${ui.field({ label: "Wait at most (minutes)", id: "host-restart-deadline", hint: "1 to 240. Past it the worker restarts anyway. Ignored for Now.", control: ui.input({ id: "host-restart-deadline", name: "deadlineMin", type: "number", value: String(RESTART_DEADLINE_DEFAULT_MIN), describedBy: "host-restart-deadline-hint" }) })}`;
+  const restart = hostOperation(v, { action: "host-restart", host: name, label: "Preview the restart", icon: "rerun", argv: ["pi-dispatch", "service", "restart"], fields, cls: "hd-p" });
+  const proxy = hostOperation(v, { action: "egress-start", host: name, label: "Start the egress proxy", icon: "running", argv: ["pi-dispatch", "up"], cls: "hd-p" });
+  return ui.card({
+    title: "Host operations",
+    sub: "what a person can ask this host's worker to do",
+    body: html`${older}${restarting}<p class="sect-h">Restart the worker</p><p class="hd-p muted">It stops taking jobs here alone; other hosts go on. Its service manager starts it again.</p>${restart}<p class="sect-h">Egress proxy</p><p class="hd-p muted">Where the proxy is stopped, the worker starts it after checking it is this deployment's.</p>${proxy}`,
   });
 };

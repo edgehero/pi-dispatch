@@ -961,19 +961,73 @@ export function noChangeText(view, file = "triggers file") {
   return unreadText(view, { then: `so ${why === "late" ? "it" : "this page"} offers no change`, more: `What a change to the ${file} would meet is not known: the hosts that read it, what runs and what waits.`, retry: RELOAD_TEXT });
 }
 
-/** The sentence that sends an operator to /setup's doctor on this console's own host (issue #849). */
-export const DOCTOR_FROM_SETUP = "here in the browser, without its container probes; the command below also runs those.";
+// ---- host operations (issue #1293, INT-HOST-REQUESTS) ----------------------------------------------------------------------
+
+/** The host-request version a host's row says its worker answers (an integer of 1 or more), or null. */
+const hostRequestsOf = (row) => (Number.isSafeInteger(row?.hostRequests) && row.hostRequests >= 1 ? row.hostRequests : null);
+/** A host's registry row in the page's snapshot, or null. */
+export const hostRowOf = (view, host) => (Array.isArray(view?.data?.snapshot?.hostBudgets) ? view.data.snapshot.hostBudgets.find((h) => h?.name === host) ?? null : null);
 
 /**
- * A link to /setup's doctor, for an operator where the host-setup grant is on (`data.setupGranted`) and only for this console's own host (`doctorSelf`):
- * the browser's doctor runs where the console runs, and publishes the same checks without the probe containers, so the command stays beside it. Null elsewhere.
+ * Why a host operation's button is not drawn for `host`, or null where it is: the row says the host's worker answers no
+ * request (from before them, or its own `.env` turns them off) and this console cannot reach it another way (its own
+ * host, under the setup grant). A host with no row read, or none at all, keeps its button: the preview asks, and says
+ * what it found.
  */
-export function doctorFromSetup(view, hostName) {
-  if (!canAct(view) || view.data?.setupGranted !== true) return null;
-  const self = view.data?.snapshot?.doctorSelf;
-  if (typeof self !== "string" || self === "" || hostName !== self) return null;
-  return html`<p class="fl-doc__p"><a class="link" href="/setup">Run doctor from Set up</a>, ${DOCTOR_FROM_SETUP}</p>`;
+export function hostAskBlocked(view, host) {
+  const row = hostRowOf(view, host);
+  // A row with no `hostRequests` key at all was not read through this release's reader (`hostRowOf` in read-model.mjs
+  // always sets it, null for none): not known, so the preview asks.
+  if (!row || row.notRead === true || row.hostRequests === undefined || hostRequestsOf(row) !== null) return null;
+  if (view?.data?.setupGranted === true && view?.data?.snapshot?.doctorSelf === host) return null;
+  return `${host}'s worker${typeof row.version === "string" && row.version !== "" ? ` (version ${row.version})` : ""} takes no requests from the console, so this is done on the host.`;
 }
+
+/**
+ * Issue #1293: a host operation's button (`host-doctor`, `host-restart`, `receiver-restart`, `egress-start`) for `host`,
+ * with the host command it stands for folded below it (`kit.fallback`, "Or on the host"). A viewer gets neither. A
+ * read-only console, and a host whose worker takes no requests, say why in a line and fold the command the same way, so
+ * a person on that host still has it. The preview asks the host itself.
+ */
+export function hostOperation(view, { action, host, label, argv, icon = null, fields = null, hidden = [], kind = ["sm"], cls = "fl-doc__p" }) {
+  if (view?.role !== "operator") return null;
+  const fold = Array.isArray(argv) ? ui.fallback([argv], { host: typeof host === "string" && host !== "" ? `On ${host}.` : null }) : null;
+  if (typeof host !== "string" || host === "") return html`<p class="${cls}">The host is not known here, so this is done on the host.</p>${fold}`;
+  if (view.readOnly) return html`<p class="${cls}">This console is read-only, so it asks no host for this.</p>${fold}`;
+  // A page that could not read the deployment asks no host either (issue #988's rule): the request travels through the
+  // same Valkey, and nothing here says whether the host is there to answer.
+  if (deploymentUnread(view)) return html`<p class="${cls}">The deployment could not be read, so this page asks no host for this. Reload to try again.</p>${fold}`;
+  const blocked = hostAskBlocked(view, host);
+  if (blocked !== null) return html`<p class="${cls}">${blocked}</p>${fold}`;
+  return html`${ui.actForm({ action, hidden: [["host", host], ...hidden], label, kind, icon, fields })}${fold}`;
+}
+
+/** The newest host request this console saw `host` apply for `op` (`data.hostAsks`), or null. */
+export function hostAskOf(view, host, op) {
+  const asks = Array.isArray(view?.data?.hostAsks) ? view.data.hostAsks : [];
+  return asks.filter((a) => a?.host === host && a?.op === op && Number.isSafeInteger(a.at)).at(-1) ?? null;
+}
+
+/** A doctor run asked of `host` whose result is not published yet (`resultAt`, the newest result's time, or null), as a line. */
+export function doctorAskedLine(view, host, resultAt) {
+  const ask = hostAskOf(view, host, "doctor");
+  if (!ask || (Number.isSafeInteger(resultAt) && resultAt >= ask.at)) return null;
+  return html`<p class="fl-doc__p" role="status">${ui.icon("hourglass", { size: "sm" })} Doctor was asked to run at ${timeHtml(ask.at)}; its result shows here when it publishes.</p>`;
+}
+
+/** The names of the `.env` keys a host's worker reads differently from its file now (`restartNeeded`), or []. */
+export const restartNeededOf = (row) => (Array.isArray(row?.restartNeeded) ? row.restartNeeded.filter((k) => typeof k === "string" && /^[A-Z_][A-Z0-9_]{0,127}$/.test(k)) : []);
+
+/** Fleet's mark on a host row whose worker runs older settings, linking to its page's Restart. */
+export function restartNeededMark(row) {
+  const names = restartNeededOf(row);
+  if (names.length === 0) return null;
+  return html`<span class="tinted tone-attention">${ui.icon("attention", { size: "sm" })}Runs with older settings: ${names.join(", ")}. <a class="link" href="${hrefOf("host", { name: row.name })}#p-hostops">Restart</a></span>`;
+}
+
+// Issue #1293: "Run doctor from Set up" (issue #849), the link to /setup's doctor on this console's own host, gave way to a
+// Run doctor button on every host (`hostOperation`): the host request takes it on that host's worker, or on this
+// console's own host whose worker cannot answer, the setup child does it.
 
 /**
  * One action's form: hidden fields (`[name, value, type?]`), the visible controls, the submit button, and the

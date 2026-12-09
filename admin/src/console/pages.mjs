@@ -104,7 +104,7 @@ import {
   fleetHosts,
   fleetDoctor,
   fleetBar, fleetDelayed,
-  hostState, hostJobs, hostSandboxes, hostBudget, hostCapacity, hostRow, hostDoctor,
+  hostState, hostJobs, hostSandboxes, hostBudget, hostCapacity, hostRow, hostOperations, hostDoctor,
   venueSummary, venueServes, venueHosts, venueProperties, venueFix, venueCompare,
   fleetQueues,
   fleetSchedulers,
@@ -307,7 +307,7 @@ const PAGE_PANELS = Object.freeze({
   // page first (issue #1164, #1166), what it gets one line per kind, its pages (issue #1162), and the rest folded.
   residents: [["p-rs-tabs", residentsTabs], ["p-rs-viewer", residentsViewer], ["p-rs-summary", residentsSummary], ["p-rs-needs", residentsNeeds], ["p-rs-list", residentsList], ["p-rs-states", residentsStates]],
   resident: [["p-rd-tabs", residentTabs], ["p-lp-status", residentStatus], ["p-lp-page", residentLivingPage], ["p-lp-segments", residentSegments], ["p-lp-gets", residentGets], ["p-lp-pages", residentPagesCard], ["p-lp-more", residentMore]],
-  host: [["p-hoststate", hostState], ["p-hostjobs", hostJobs], ["p-hostsandboxes", hostSandboxes], ["p-hostbudget", hostBudget], ["p-hostcap", hostCapacity], ["p-hostrow", hostRow], ["p-hostdoctor", hostDoctor]],
+  host: [["p-hoststate", hostState], ["p-hostjobs", hostJobs], ["p-hostsandboxes", hostSandboxes], ["p-hostbudget", hostBudget], ["p-hostcap", hostCapacity], ["p-hostrow", hostRow], ["p-hostops", hostOperations], ["p-hostdoctor", hostDoctor]],
   venue: [["p-venue", venueSummary], ["p-venue-serves", venueServes], ["p-venue-hosts", venueHosts], ["p-venue-props", venueProperties], ["p-venue-fix", venueFix], ["p-venue-compare", venueCompare]],
   config: [["cf-navigation", configNavigation], ["cf-settings", configSettings], ["cf-triggers", configTriggers], ["cf-pause-windows", configPauseWindows], ["cf-scoped-limits", configScopedLimits], ["cf-projects", configProjects], ["cf-files", configFiles], ["cf-unset", configUnset], ["cf-mcp-servers", configMcp], ["cf-packages", configPackages], ["cf-secret-profiles", configSecretProfiles], ["cf-secret-bundles", configSecretBundles]],
   trigger: [["p-trigger-on", triggerOn], ["p-trigger-runs", triggerRuns], ["p-trigger-gets", triggerGets], ["p-trigger-gets-how", triggerGetsHow], ["p-trigger-run", triggerRun], ["p-trigger-edit", triggerEdit], ["p-trigger-trust", triggerTrust], ["p-trigger-merge", triggerMergeGrant], ["p-trigger-kinds", triggerKinds], ["p-trigger-change", triggerChange]],
@@ -399,7 +399,7 @@ const PAGE_LAYOUT = Object.freeze({
   // cards, never between Needs a look and the card it resumes.
   residents: [{ cls: "stack", items: ["p-rs-tabs", "p-rs-viewer", "p-rs-summary"] }, { cls: "stack", slotAfter: true, items: ["p-rs-needs", "p-rs-list"] }, { cls: "stack", items: ["p-rs-states"] }],
   resident: [{ cls: "stack", items: ["p-rd-tabs", "p-lp-status"] }, { cls: "cols", items: [{ cls: "stack", items: ["p-lp-page", "p-lp-segments"] }, { cls: "stack", items: ["p-lp-gets", "p-lp-pages", "p-lp-more"] }] }],
-  host: [{ cls: "stack", items: ["p-hoststate"] }, { cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-hostjobs", "p-hostsandboxes", "p-hostbudget", "p-hostcap"] }, { cls: "stack", items: ["p-hostrow", "p-hostdoctor"] }] }],
+  host: [{ cls: "stack", items: ["p-hoststate"] }, { cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-hostjobs", "p-hostsandboxes", "p-hostbudget", "p-hostcap"] }, { cls: "stack", items: ["p-hostrow", "p-hostops", "p-hostdoctor"] }] }],
   venue: [{ cls: "cols", items: [{ cls: "stack", items: ["p-venue-props"] }, { cls: "stack", items: ["p-venue", "p-venue-serves", "p-venue-hosts", "p-venue-fix"] }] }, { cls: "stack", items: ["p-venue-compare"] }],
   run: [{ cls: "stack", items: ["p-viewer"] }, { cls: "cols", items: [{ cls: "stack run-main", items: ["p-outcome", "p-question", "p-workspace", "p-run", "p-loaded", "p-artifacts", "p-run-merge", "p-progress", "p-recovery", "p-transcript", "p-record", "p-rest", "p-sandbox", "p-secrets", "p-actions", "p-why", "p-host"] }, { cls: "stack run-side", items: ["p-chat", "p-answer-draft", "p-terminal", "p-inbox", "p-cost", "p-models", "p-resources", "p-session", "p-chain", "p-tail"] }] }],
   overview: Object.freeze([
@@ -1263,6 +1263,11 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   if (["overview", "fleet", "host"].includes(name) && typeof deps.setupGranted === "function") {
     try { data.setupGranted = deps.setupGranted() === true; }
     catch { data.setupGranted = false; }
+  }
+  // Issue #1293: the host requests this console saw a host apply lately, for the fleet and host pages' "asked" lines.
+  if (["fleet", "host"].includes(name) && typeof deps.hostAsks === "function") {
+    try { data.hostAsks = deps.hostAsks(); }
+    catch { data.hostAsks = []; }
   }
   // The run page's fix button is for a run refused on this console's own host (issue #849): what the console fixes, it fixes here.
   if (name === "run" && typeof deps.selfHost === "function") {
