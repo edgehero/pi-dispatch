@@ -46,9 +46,15 @@ export function waitingForAgent(read, ctx = {}) {
   // Issue #1297: In line as the Overview's card counts it (the same rows, the same buckets), so the chat's numbers are the
   // page's; and a cron schedule's next run, which waits for its time and is not in line, counted apart.
   const byBucket = rows === null ? null : WAIT_BUCKETS.map((b) => ({ bucket: b, words: WAIT_BUCKET_WORDS[b].short, count: rows.filter((r) => waitBucketOf(r) === b).length })).filter((b) => b.count > 0);
+  // Issue #1340: the longest wait, as the card's chip counts it (the oldest row's queued instant), measured at the read's
+  // own instant (`at`, else the caller's clock), so the chat can say "the longest 8h 24m" too; over a read that is not
+  // complete it is a floor, as the card says.
+  const oldestQueuedAt = rows === null ? null : rows.reduce((a, r) => (Number.isSafeInteger(r?.queuedAt) && (a === null || r.queuedAt < a) ? r.queuedAt : a), null);
+  const clock = Number.isSafeInteger(read?.at) ? read.at : ctx?.now;
+  const longestMs = oldestQueuedAt !== null && Number.isFinite(clock) && clock >= oldestQueuedAt ? clock - oldestQueuedAt : null;
   return { unavailable: rows === null, more, queuesCut,
     complete: rows !== null && read.truncated === false && (more ?? 0) === 0 && (queuesCut ?? 0) === 0 && read.queuesShort !== true,
-    inLine: rows === null ? null : { total: rows.length, byBucket },
+    inLine: rows === null ? null : { total: rows.length, byBucket, oldestQueuedAt, longestMs },
     scheduled: Array.isArray(read?.scheduled) ? read.scheduled.length : null,
     // Issue #1298: each job's own words (wait-words.mjs, by kind: never an operator's words), beside the tokens it had.
     jobs: rows === null ? null : rows.map((r) => ({ jobId: id(r.jobId), queue: id(r.queue), reason: agentReasonToken(r.why), due: n(r.dueAt), bucket: id(r.bucket), known: r.known === true, holder: id(r.holder), state: id(r.state), ...waitForAgent(r, ctx), ...(Array.isArray(r.models) ? { strategy: id(r.strategy), models: r.models.map((m) => ({ model: id(m.ref), blocker: id(m.blocker), freeAt: n(m.freeAt) })) } : {}) })) };

@@ -19,7 +19,8 @@ const tool = (name) => CHAT_TOOLS.find((t) => t.name === name);
 test("dispatch_waiting reads what the Overview's In line reads: the same total, the same reason, cron schedules apart", async () => {
 	const fleet = { snapshot: async (opts) => (assert.deepEqual(opts, { waiting: true }), { waiting, queue: {}, triggers: { triggers: [{ index: 2, id: "after-ci", type: "label" }] } }), dispose: async () => assert.fail("a provided reader is the caller's to dispose") };
 	const read = await tool("dispatch_waiting").read({}, { paths: { valkeyUrl: "redis://unused" }, env: {}, fleet });
-	assert.deepEqual(read.inLine, { total: 8, byBucket: [{ bucket: "check", words: "Time or check", count: 8 }] });
+	// Issue #1340: the longest wait too, as the card's chip counts it (the oldest queued instant against the clock).
+	assert.deepEqual(read.inLine, { total: 8, byBucket: [{ bucket: "check", words: "Time or check", count: 8 }], oldestQueuedAt: NOW - (8 * 60 + 24) * M, longestMs: (8 * 60 + 24) * M });
 	// The same counting as the card's: a paused-flag-unread row lands in the card's own bucket, never its raw one.
 	const mixed = await tool("dispatch_waiting").read({}, { paths: { valkeyUrl: "redis://unused" }, env: {}, fleet: { snapshot: async () => ({ waiting: { ...waiting, rows: [...held, unsure] }, queue: {} }) } });
 	assert.deepEqual(mixed.inLine.byBucket.map((b) => [b.bucket, b.count]), [["check", 8], ["slot-or-pause", 1]]);

@@ -369,6 +369,22 @@ const NEEDS_READS = Object.freeze([
 ]);
 
 /**
+ * Whether the subscriptions' state was read for every job waiting on a subscription (issue #1340), which Needs you
+ * needs before it says nothing is to fix: a status that failed (`unavailable`) holds none, and one read in part
+ * (`partial`: a host's status missing, or a connection seen only from another host) holds a wait's connection only where
+ * its owner's row is there. A wait from an older worker names no connection, so over a partial read it is not known.
+ * A snapshot with no status field at all (a caller that holds none) is not a failed read.
+ */
+export function subscriptionsReadFor(s, waiting) {
+  const state = s?.subscriptionAuth?.state;
+  const rows = waiting === null ? [] : waiting.rows.filter((r) => typeof r?.why === "string" && r.why.startsWith("subscription-"));
+  if (rows.length === 0 || (state !== "unavailable" && state !== "partial")) return true;
+  if (state === "unavailable") return false;
+  const connections = Array.isArray(s.subscriptionAuth.connections) ? s.subscriptionAuth.connections : [];
+  return rows.every((r) => typeof r.connection === "string" && connections.some((c) => c?.id === r.connection && c.state !== "other-host"));
+}
+
+/**
  * Issue #1298 (the owner's decision of 8 Dec): the waits only a person can clear (`waitNeedsPerson`, wait-words.mjs, the
  * one rule In line's words and the chat use too), one need per subscription connection or trigger with how many jobs
  * wait on it: `subscription-used`, `subscription-sign-in` (with the connection's `state`) and `wait-unclear`. A
@@ -449,7 +465,7 @@ function needsOf(s, { now = null } = {}) {
   // or whose set of queues may be short, may hide the very wait a person must clear.
   const waitingNow = waitingOf(s);
   const waitingRead = waitingNow !== null && (waitingFloor(waitingNow)?.failedText ?? null) === null;
-  const subscriptionsRead = !(s?.subscriptionAuth?.state === "unavailable" && waitingNow !== null && waitingNow.rows.some((r) => typeof r?.why === "string" && r.why.startsWith("subscription-")));
+  const subscriptionsRead = subscriptionsReadFor(s, waitingNow);
   const unread = NEEDS_READS.map(([key]) => key).filter((key) => !{ parked: parkedRead, failed: failedRead, doctor: doctorRead, registry: registryRead, residents: residentsRead, waiting: waitingRead, subscriptions: subscriptionsRead }[key]);
   // Issue #1136: a resident stopped in a crash loop, refused, or stopped after an exit 2 needs a person too; issue
   // #1157: and one whose egress grant is lost, or unconfirmed for longer than `RESIDENT_EGRESS_UNREAD_NEED_MS`, while

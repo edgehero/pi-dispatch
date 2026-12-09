@@ -18,9 +18,10 @@ saying what to do.
   meter: it is counted and priced against the resident's day hold, and a cap or a model its entry does not list stops it
   before the provider is asked.
 - **What waits, and why.** Asked what waits or why, it reads `dispatch_waiting`, the Overview's own waiting read: In
-  line's total and each reason's count (the numbers on the card), the cron schedules' next runs counted apart, and for
-  each job what it waits for, what holds it, when that frees up, whether it clears by itself (and when only you can
-  clear it) and the console pages where it is changed. `dispatch_status` says beside its counts what each one is, and the chat is told never to
+  line's total and each reason's count and its longest wait (the numbers on the card), the cron schedules' next runs
+  counted apart, and for each job what it waits for, what holds it, when it was queued, when that frees up, whether it
+  clears by itself (when only you can clear it, or that the console does not know) and the console pages where it is
+  changed. `dispatch_status` says beside its counts what each one is, and the chat is told never to
   guess a reason from them.
 - **What it may use.** The tools the console offers it, and pi's reads (`read`, `grep`, `glob`, `ls`) of the docs and
   skills it was given. Never a write, an edit or a shell: its files are an emulated shell over an in-memory folder,

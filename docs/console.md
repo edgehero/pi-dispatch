@@ -1313,8 +1313,9 @@ Four cards come first, in a row:
 - **Needs you**: how many questions (parked runs nobody has answered) and how many things to fix (failed jobs the
   queue still keeps, and hosts in the registry whose last doctor run has a failing check; a host gone from the
   registry is not counted, since its doctor result outlives it by days; and the waits only you can clear: a
-  subscription used up with no known reset and no trial granted that a job has waited on longer than its six-hour
-  retest, a subscription whose sign-in must be renewed (or whose renewal is uncertain), and a wait check that answered
+  subscription used up with no known reset and no trial granted for six hours or more, so its automatic retest did not
+  clear it (counted from when it was first found used up, which the worker publishes from this release on; over an
+  older worker it is not shown), a subscription whose sign-in must be renewed (or whose renewal is uncertain), and a wait check that answered
   unreadably three times in a row, each with how many jobs wait on it and a link to where it is changed; a wait that
   clears by itself stays under In line), then up to four of them, each with its
   project (where a run record the console read names one; a line says so once when a row has none) and id and one way

@@ -20725,6 +20725,26 @@ file is the last problem, after every one the card orders. No golden draws it: t
 
 ## DES-WAITING-REASONS
 
+- **What #1298 said wrong, corrected (AMENDED 2026-12-09, #1340).** Found on main after the four PRs merged:
+  (1) a subscription wait names its subscription and its state before its models, since #1304 writes the model its
+  subscription held on every such wait, and the model's words ("sign-in renewing until ...") read a sign-in only a
+  person can renew as one renewing itself; a pool's or a list's other models follow, the one its sign-in holds said to
+  need renewing, with no time; (2) a block only a person lifts (`needsPerson`) has no `freeAt`, since a look-again time
+  is not when it lifts; (3) "used up past its retest" is judged by how long the SUBSCRIPTION has been used up (the
+  status's `exhaustedSince`, `INT-SUBSCRIPTION-QUOTA-KEY`), never by the job's age, which counted a job queued for
+  hours against a subscription refused a minute ago, and missed a retest that had already failed on a newer job; over a
+  worker that publishes no `exhaustedSince` nothing is claimed; (4) Needs you's subscriptions read is whole for a
+  waiting job only where its connection's owner row was read (a `partial` status, a host's status missing, held All
+  clear back only when it failed outright); (5) a wait the console cannot explain (a reason it does not know, none
+  recorded, a pause flag not read) has `selfClears` null, not true; (6) a dispatcher's id is an operator's name, as a
+  trigger's is: a viewer and an agent read "Its dispatcher", a person's link still opens that dispatcher, an agent's
+  the list; (7) a connection's owner row is read before another host's view of it. The agent read gains each job's
+  `queuedAt` and In line's `oldestQueuedAt` and `longestMs` (measured at the read's own instant), so the chat can say
+  the longest wait the card says. **Code evidence**: admin/src/console/wait-words.mjs -> blockerOf, modelsParts,
+  explainWait, waitNeedsPerson, connectionOf, BUCKET_REASONS, waitForAgent; admin/src/console/panels/overview.mjs ->
+  subscriptionsReadFor; admin/src/tool-reads.mjs -> waitingForAgent; worker/src/subscription-quota.mjs -> withSince,
+  sinceKept, exhaustedSinceOf.
+
 - **One set of words for a wait, on every page (AMENDED 2026-12-08, #1298).** `explainWait`
   (`admin/src/console/wait-words.mjs`) turns a waiting row and what the page already read (the scoped limits, the parsed
   pause windows, the subscription connections, the triggers, the reader's role) into parts, never html: the worker's
@@ -24452,6 +24472,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-08 (#1298, the pool picks up the slack) | **`DES-MODEL-FAILOVER` AMENDED**: a never-armed random choice whose drawn model is limited moves to another candidate of its billing class (a zero-rated model its own class), and what stays rejected. **`DES-MODEL-ROLES` AMENDED**: a limited candidate gives way to the next one of exactly its class; continuations and recoveries keep their model. |
 | 2026-12-08 (#1298, one set of words for a wait) | **`DES-WAITING-REASONS` AMENDED**: `explainWait`, one table of words for every page, the preview and the chat; references resolved against the page's own copy of each file; names for operators, kinds for viewers and agents. |
 | 2026-12-08 (#1298, #1297, dispatch_waiting in the page's words) | **`DES-ADMIN-VIA-PI-EXTENSION` AMENDED**: `dispatch_waiting`, for pi and the fleet chat, carries the Overview's In line counts and each job's words by kind, and why counts were rejected. |
+| 2026-12-09 (#1340, what #1298 said wrong) | **`DES-WAITING-REASONS` AMENDED**: a dated bullet, "What #1298 said wrong, corrected": a subscription wait names its subscription and state before its models; a person-only block has no `freeAt`; used up past its retest counted from `exhaustedSince`; the subscriptions read whole for a wait only with its owner's row; unknown waits `selfClears` null; a dispatcher's id an operator's name; the owner's row before another host's; the agent read's `queuedAt`, `oldestQueuedAt` and `longestMs`. **Code evidence**: admin/src/console/wait-words.mjs; admin/src/console/panels/overview.mjs -> subscriptionsReadFor; admin/src/tool-reads.mjs -> waitingForAgent. |
 | 2026-12-08 (#1285) | **`DES-ROADMAPS` AMENDED** (the fleet's timeline) and **`DES-OPERATOR-CONSOLE` AMENDED** (one table of addresses): a project's Overview also answers at `/projects/:id/overview` (`PROJECT_HOME_ALIAS`), written by `hrefOf` for an id in `RESERVED_PROJECT_IDS`, each of a page's patterns its own route; doctor warns about a project of such an id. |
 | 2026-12-08 (#1289, #1291, the tab's look) | **`DES-ROADMAPS` AMENDED**: NEW "The tab's look follows the cards, one rule for a short reference": why blocked is the attention tone and a pin the idle one, done bars solid in the ok tone with a legend, the short reference made by the server and handed to the chart in its seed (the chart's own rule rejected, and the card's owner-keeping form), the board across the page's width with equal lanes, and Move folded in a `<details>`. **UNCHANGED, checked**: "The timeline is the console's own timeline library" (the same bundle and mount; its seed still holds no reason for a viewer), `DES-OPERATOR-CONSOLE`'s visual system (no token or icon changes: the pr, chain, flag and done glyphs were in the sprite; the timeline bundle is rebuilt, since the chart takes its labels from the seed). |
 | 2026-12-08 (#1294, moving on the board) | **`DES-ROADMAPS` AMENDED**: NEW "Moving on the board: SortableJS, a place named by a neighbour, applied at once": SortableJS 1.15.7 measured under the CSP and vendored as `/static/board.js` with `forceFallback`, the candidates rejected, the Move menu for a keyboard and a phone, a drop named by the item it stands above or below (never a count of what is drawn), the owner's decision of 7 Dec to apply a board move at once with the slot only for `overNow`, the board drawn again from its own panels, the Undo by place (`places`, all taken out first) and `lane: null`, and the Gantt's reorder within a lane with what was measured across lanes (drawn under its own heading). |

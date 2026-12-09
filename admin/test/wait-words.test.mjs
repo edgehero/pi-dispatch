@@ -4,7 +4,7 @@ import { DEFER_WHYS } from "@edgehero/pi-dispatch/defer-reasons";
 import { hash16 } from "@edgehero/pi-dispatch/fleet-lease";
 import { parsePauseWindows, pauseWindowDigest } from "@edgehero/pi-dispatch/pause-windows";
 import { PAGES } from "../src/console/pages.mjs";
-import { WAIT_MODELS_SHOWN, WAIT_REASONS, explainWait, leversHtml, partsText, topReasons, waitContextOf, waitLinksOf, waitMoreHtml, waitWhy } from "../src/console/wait-words.mjs";
+import { WAIT_MODELS_SHOWN, WAIT_REASONS, explainWait, leversHtml, partsText, topReasons, waitContextOf, waitLinksOf, waitMoreHtml, waitNeedsPerson, waitWhy } from "../src/console/wait-words.mjs";
 import { PAGE_PATHS } from "../src/console/addresses.mjs";
 import { waitingSentence } from "../src/console/panels/overview.mjs";
 import { waitingLine } from "../src/console/actions.mjs";
@@ -65,7 +65,9 @@ test("a model wait names every model it tried, what held each and until when, an
 		{ ref: "openrouter/x", blocker: "other-class", freeAt: null },
 	];
 	const ex = explainWait(row({ why: "subscription-quota", bucket: "check", strategy: "random", models, connection: "chatgpt-main", trigger: 4 }), {});
-	assert.equal(partsText(ex.blocker), "Its pool: openai/gpt-5.5 subscription used up until 2026-12-08 10:00 UTC; anthropic/claude-opus-5-5 cooling down until 2026-12-08 09:10 UTC; openrouter/x another billing kind, never moved to");
+	// Issue #1340: a subscription wait names its subscription first; a pool's other models follow.
+	assert.equal(partsText(ex.blocker), "Subscription chatgpt-main; its pool: openai/gpt-5.5 subscription used up until 2026-12-08 10:00 UTC; anthropic/claude-opus-5-5 cooling down until 2026-12-08 09:10 UTC; openrouter/x another billing kind, never moved to");
+	assert.equal(partsText(explainWait(row({ why: "model-cooldown", bucket: "check", strategy: "random", models }), {}).blocker).startsWith("Its pool: openai/gpt-5.5"), true, "a model wait still leads with its models");
 	assert.equal(ex.freeAt, NOW + 600_000, "the earliest of the models that can free up, never another class's");
 	assert.ok(ex.levers.some((l) => l.kind === "cli" && l.command === "pi-dispatch auth trial chatgpt-main"));
 	const many = Array.from({ length: WAIT_MODELS_SHOWN + 2 }, (_, i) => ({ ref: `openai/m${i}`, blocker: "cooldown", freeAt: null }));
@@ -78,7 +80,9 @@ test("a blocker the sentence already names is not said twice, and a job past its
 	assert.equal(partsText(explainWait(row({ why: "host-budget", host: "mini1", budgetWhy: "memory" }), {}).blocker), "Short of memory");
 	assert.equal(explainWait(row({ why: "scope-repo", bucket: "due", scope: "0123456789abcdef" }), {}).blocker, null);
 	assert.equal(partsText(explainWait(row({ why: "wait-unclear", bucket: "check", streak: 3 }), {}).blocker), "Its wait check answered unreadably 3 times in a row");
-	assert.equal(partsText(explainWait(row({ why: "dispatcher-paused", bucket: "pause", dispatcher: "triage" }), {}).blocker), "Dispatcher triage, paused by a person");
+	// Issue #1340: a dispatcher's id is an operator's name, as a trigger's is.
+	assert.equal(partsText(explainWait(row({ why: "dispatcher-paused", bucket: "pause", dispatcher: "triage" }), { role: "operator" }).blocker), "Dispatcher triage, paused by a person");
+	assert.equal(partsText(explainWait(row({ why: "dispatcher-paused", bucket: "pause", dispatcher: "triage" }), {}).blocker), "Its dispatcher, paused by a person");
 	const c = explainWait(row({ why: "subscription-auth", bucket: "check", connection: "claude-max" }), { connections: [{ id: "claude-max", state: "reauth-required" }] });
 	assert.equal(partsText(c.blocker), "Subscription claude-max, which needs signing in again");
 });
@@ -150,9 +154,17 @@ test("one person-only rule for Needs you, In line and the chat: a sign-in a pers
 	assert.equal(waitNeedsPerson(auth, ctx), "subscription-sign-in");
 	assert.deepEqual([explainWait(auth, ctx).selfClears, explainWait(auth, ctx).short], [false, "on a sign-in a person must renew"]);
 	assert.deepEqual([waitForAgent(auth, ctx).selfClears, waitForAgent(auth, ctx).needsPerson], [false, "subscription-sign-in"], "the chat says what Needs you says");
-	assert.equal(waitNeedsPerson(row({ why: "subscription-quota", bucket: "check", connection: "chatgpt", queuedAt: NOW - WAIT_RETEST_MS + 60_000 }), ctx), null, "the automatic retest is still ahead");
-	assert.equal(waitNeedsPerson(row({ why: "subscription-quota", bucket: "check", connection: "chatgpt", queuedAt: NOW - WAIT_RETEST_MS }), ctx), "subscription-used");
-	assert.equal(waitNeedsPerson(row({ why: "subscription-quota", bucket: "check", connection: "chatgpt", queuedAt: NOW - WAIT_RETEST_MS }), { connections: ctx.connections }), null, "no clock, no judgement");
+	// Issue #1340: judged by how long the subscription has been used up (`exhaustedSince`), never by the job's age.
+	const used = (since) => ({ ...ctx, connections: [ctx.connections[0], { id: "chatgpt", state: "connected", quota: { state: "exhausted", until: null, exhaustedSince: since } }] });
+	const quota = (queuedAt) => row({ why: "subscription-quota", bucket: "check", connection: "chatgpt", queuedAt });
+	assert.equal(waitNeedsPerson(quota(NOW - 60_000), used(NOW - WAIT_RETEST_MS + 60_000)), null, "the automatic retest is still ahead");
+	assert.equal(waitNeedsPerson(quota(NOW - 60_000), used(NOW - WAIT_RETEST_MS)), "subscription-used", "a job queued a minute ago on a subscription used up six hours");
+	assert.equal(waitNeedsPerson(quota(NOW - 7 * 3_600_000), used(NOW - 60_000)), null, "a job queued 7 hours ago meets a subscription refused a minute ago: no retest has run");
+	assert.equal(waitNeedsPerson(quota(NOW - 5 * 3_600_000), used(NOW - 9 * 3_600_000)), "subscription-used", "a retest that failed 3 hours ago, a job queued 5 hours ago");
+	assert.equal(waitNeedsPerson(quota(NOW - 7 * 3_600_000), ctx), null, "an older worker publishes no exhaustedSince: nothing is claimed");
+	assert.equal(waitNeedsPerson(quota(NOW), used(NOW - WAIT_RETEST_MS)), "subscription-used");
+	assert.equal(waitNeedsPerson(quota(NOW), { connections: used(NOW - WAIT_RETEST_MS).connections }), null, "no clock, no judgement");
+	assert.equal(waitNeedsPerson(quota(NOW), used(NOW + 60_000)), null, "a since in the future is no proof");
 });
 
 test("an agent is given pages, never a command that names a subscription, so the chat's answer is no outside text", async () => {
@@ -164,4 +176,49 @@ test("an agent is given pages, never a command that names a subscription, so the
 	assert.ok(agent.canDo.length > 0 && agent.canDo.every((c) => typeof c.page === "string" && !("command" in c)));
 	assert.ok(!JSON.stringify(agent).includes("chatgpt-main"), "no connection id reaches the agent");
 	assert.equal(holdsOutsideText(waitingForAgent({ rows: [quota], truncated: false }, {})), false, "the conversation stays clean");
+});
+
+// ── Issue #1340: found on main after #1298 ──────────────────────────────────────────────────────────────────────────
+
+test("a subscription wait the worker wrote with its model names the subscription and its state first: a sign-in a person must renew never reads as renewing itself, and has no time it frees up", async () => {
+	const { waitForAgent } = await import("../src/console/wait-words.mjs");
+	const ctx = { now: NOW, role: "operator", connections: [{ id: "claude-max", state: "reauth-required" }] };
+	// What #1304's worker writes on every subscription wait (`modelWaitOf`): the one model its subscription held.
+	const auth = row({ why: "subscription-auth", bucket: "check", connection: "claude-max", strategy: "fixed", models: [{ ref: "anthropic/claude-opus-5-5", blocker: "subscription-auth", freeAt: NOW + 240_000 }], untilAt: NOW + 240_000 });
+	const ex = explainWait(auth, ctx);
+	assert.equal(partsText(ex.blocker), "Subscription claude-max, which needs signing in again");
+	assert.equal(ex.freeAt, null, "a look-again time is not when a block only a person lifts lifts");
+	assert.equal(ex.nextLookAt, NOW + 240_000);
+	const agent = waitForAgent(auth, ctx);
+	assert.deepEqual([agent.holds, agent.freeAt, agent.needsPerson], ["A subscription, which needs signing in again", null, "subscription-sign-in"]);
+	// A pool's other models follow, and the one its sign-in holds is not said to be renewing.
+	const pool = { ...auth, strategy: "random", models: [...auth.models, { ref: "anthropic/claude-sonnet-5-5", blocker: "cooldown", freeAt: NOW + 600_000 }] };
+	assert.equal(partsText(explainWait(pool, ctx).blocker), "Subscription claude-max, which needs signing in again; its pool: anthropic/claude-opus-5-5 its sign-in must be renewed; anthropic/claude-sonnet-5-5 cooling down until 2026-12-08 09:10 UTC");
+	// A sign-in that renews itself keeps its time.
+	const renewing = { ...ctx, connections: [{ id: "claude-max", state: "connected" }] };
+	assert.deepEqual([partsText(explainWait(auth, renewing).blocker), explainWait(auth, renewing).freeAt, explainWait(auth, renewing).selfClears], ["Subscription claude-max", NOW + 240_000, true]);
+});
+
+test("a connection's owner row is read before another host's view of it", () => {
+	const quota = { state: "exhausted", until: null, exhaustedSince: NOW - 7 * 3_600_000 };
+	const sub = row({ why: "subscription-quota", bucket: "check", connection: "chatgpt" });
+	const ctx = (connections) => ({ now: NOW, connections });
+	assert.equal(waitNeedsPerson(sub, ctx([{ id: "chatgpt", state: "other-host", quota: { state: "available" } }, { id: "chatgpt", state: "connected", quota }])), "subscription-used");
+	assert.equal(waitNeedsPerson(sub, ctx([{ id: "chatgpt", state: "connected", quota }, { id: "chatgpt", state: "other-host" }])), "subscription-used");
+	assert.equal(waitNeedsPerson(row({ why: "subscription-auth", bucket: "check", connection: "chatgpt" }), ctx([{ id: "chatgpt", state: "other-host" }, { id: "chatgpt", state: "reauth-required" }])), "subscription-sign-in");
+});
+
+test("a wait the console cannot explain is not said to clear by itself, and the agent reads when each job was queued and no dispatcher id", async () => {
+	const { waitForAgent } = await import("../src/console/wait-words.mjs");
+	for (const r of [row({ why: "brand-new-reason", known: false, bucket: "unknown" }), row({ why: null, known: false, bucket: "none" }), row({ why: null, known: false, bucket: "unknown", pausedUnknown: true })]) {
+		assert.equal(explainWait(r, {}).selfClears, null, JSON.stringify(r));
+		assert.equal(waitForAgent(r, {}).selfClears, null);
+	}
+	assert.equal(explainWait(row({ why: "retry", bucket: "retry" }), {}).selfClears, true);
+	assert.equal(waitForAgent(row({ why: "retry", bucket: "retry", queuedAt: NOW - 3_600_000 }), {}).queuedAt, NOW - 3_600_000);
+	const paused = row({ why: "dispatcher-paused", bucket: "pause", dispatcher: "triage-b" });
+	const agent = waitForAgent(paused, {});
+	assert.ok(!JSON.stringify(agent).includes("triage-b"), JSON.stringify(agent));
+	assert.deepEqual(agent.canDo.map((c) => c.label), ["Resume the dispatcher"]);
+	assert.deepEqual(explainWait(paused, { role: "viewer" }).levers[0].query, { id: "triage-b" }, "a person's link still opens that dispatcher");
 });

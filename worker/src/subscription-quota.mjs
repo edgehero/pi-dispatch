@@ -181,6 +181,24 @@ function heldTrialRefusal(state, status, usedBy) {
 	return null;
 }
 function emptyState(identity) { return { version: 0, identity, source: null, observedAt: null, windows: [], extraUsage: emptyExtra(), trial: null, probeRequired: false, invalidatedAt: null }; }
+/**
+ * Issue #1340: when an exhaustion with no reset began (`since`), on its row only. A stored value that is not an instant,
+ * or is after the row's own observation, is dropped rather than refused, and the row's observation stands for it: a
+ * state an older build wrote has none, and one it rewrites loses it.
+ */
+function sinceKept(row, stored) {
+	return row.state === "exhausted" && row.resetAt === null && instant(stored?.since) && stored.since <= stored.observedAt ? { since: stored.since } : {};
+}
+/**
+ * The row `record` stores for new evidence (issue #1340): an exhausted row with no reset keeps the `since` of the row it
+ * replaces while that row was still exhausted at the new observation (a retest that met the limit again re-latches the
+ * same exhaustion), else starts it at the new observation; any other row carries none.
+ */
+function withSince(next, old, observedAt) {
+	if (next.state !== "exhausted" || next.resetAt !== null) return next;
+	const ongoing = old?.state === "exhausted" && (old.resetAt === null || old.resetAt > observedAt);
+	return { ...next, since: ongoing ? old.since ?? old.observedAt : observedAt };
+}
 function parseState(raw, identity) {
 	if (raw === null || raw === undefined) return emptyState(identity);
 	const value = boundedObject(raw);
@@ -192,18 +210,23 @@ function parseState(raw, identity) {
 		// Stored rows retain their individual observation times when a later partial read omits them.
 		const windows = clean.windows.map((row, index) => {
 			if (!instant(value.windows[index].observedAt) || value.windows[index].observedAt > value.observedAt) throw new Error();
-			return { ...row, observedAt: value.windows[index].observedAt };
+			return { ...row, observedAt: value.windows[index].observedAt, ...sinceKept(row, value.windows[index]) };
 		});
 		const trial = trialOf(value.trial);
 		if (value.probeRequired !== undefined && typeof value.probeRequired !== "boolean" || value.probeRequired === true && !instant(value.invalidatedAt)) throw new Error();
 		return { version: value.version, identity: bound, source: value.source, observedAt: value.observedAt, windows, extraUsage: clean.extraUsage, trial, probeRequired: value.probeRequired === true, invalidatedAt: value.probeRequired === true ? value.invalidatedAt : null };
 	} catch { throw quotaError("subscription-store-invalid"); }
 }
+/** Issue #1340: since when the connection has been exhausted with no reset (its earliest such row's `since`, else that row's observation), or null. */
+function exhaustedSinceOf(blocked) {
+	const open = blocked.filter(value => value.resetAt === null);
+	return open.length ? Math.min(...open.map(value => value.since ?? value.observedAt)) : null;
+}
 function bindingValid(state, identity) { return identity.generation > state.identity.generation || identity.generation === state.identity.generation && identity.owner === state.identity.owner; }
 function statusOf(state, identity, at) {
 	const windows = state.windows.map(value => ({ ...value, fresh: !state.probeRequired && at - value.observedAt <= SUBSCRIPTION_QUOTA_LIMITS.freshMs && value.observedAt <= at, state: value.state === "exhausted" && (value.resetAt === null || value.resetAt > at) ? "exhausted" : !state.probeRequired && value.state === "available" && value.observedAt <= at && at - value.observedAt <= SUBSCRIPTION_QUOTA_LIMITS.freshMs && (value.resetAt === null || value.resetAt > at) ? "available" : "unknown" }));
 	const blocked = windows.filter(value => value.state === "exhausted");
-	return { connectionId: identity.connectionId, accountDigest: identity.accountDigest, bucket: identity.bucket, generation: state.identity.generation, version: state.version, observedAt: state.observedAt, source: state.source, fresh: !state.probeRequired && state.observedAt !== null && at - state.observedAt <= SUBSCRIPTION_QUOTA_LIMITS.freshMs, bindingValid: bindingValid(state, identity), state: blocked.length ? "exhausted" : windows.length && windows.every(value => value.state === "available") ? "available" : "unknown", until: blocked.length && blocked.every(value => value.resetAt !== null) ? Math.max(...blocked.map(value => value.resetAt)) : null, blockedUnknownReset: blocked.some(value => value.resetAt === null), trialAvailable: state.trial !== null && state.trial.usedBy === null, trialClaimedAt: state.trial?.claimedAt ?? null, retestAt: retestAtOf(state, blocked), probeRequired: state.probeRequired, invalidatedAt: state.invalidatedAt, windows, extraUsage: state.probeRequired ? emptyExtra() : state.extraUsage };
+	return { connectionId: identity.connectionId, accountDigest: identity.accountDigest, bucket: identity.bucket, generation: state.identity.generation, version: state.version, observedAt: state.observedAt, source: state.source, fresh: !state.probeRequired && state.observedAt !== null && at - state.observedAt <= SUBSCRIPTION_QUOTA_LIMITS.freshMs, bindingValid: bindingValid(state, identity), state: blocked.length ? "exhausted" : windows.length && windows.every(value => value.state === "available") ? "available" : "unknown", until: blocked.length && blocked.every(value => value.resetAt !== null) ? Math.max(...blocked.map(value => value.resetAt)) : null, blockedUnknownReset: blocked.some(value => value.resetAt === null), exhaustedSince: exhaustedSinceOf(blocked), trialAvailable: state.trial !== null && state.trial.usedBy === null, trialClaimedAt: state.trial?.claimedAt ?? null, retestAt: retestAtOf(state, blocked), probeRequired: state.probeRequired, invalidatedAt: state.invalidatedAt, windows, extraUsage: state.probeRequired ? emptyExtra() : state.extraUsage };
 }
 // Reviewed provider evidence: Fable has a separate weekly allowance; other models remain usable.
 // https://support.claude.com/en/articles/15424964-claude-fable-models-on-your-plan
@@ -279,11 +302,11 @@ export function makeSubscriptionQuotaStore({ redis, now = Date.now } = {}) {
 					const old = rows.get(row.id);
 					if (tied && !clearsProbe && row.state !== "exhausted") continue;
 					if (tied && !clearsProbe && old?.state === "exhausted") {
-						rows.set(row.id, { ...row, resetAt: old.resetAt === null || row.resetAt === null ? null : Math.max(old.resetAt, row.resetAt), observedAt: incoming.observedAt });
+						rows.set(row.id, withSince({ ...row, resetAt: old.resetAt === null || row.resetAt === null ? null : Math.max(old.resetAt, row.resetAt), observedAt: incoming.observedAt }, old, incoming.observedAt));
 						continue;
 					}
 					if (row.state === "unknown" && old?.state === "exhausted") continue;
-					rows.set(row.id, { ...row, observedAt: incoming.observedAt });
+					rows.set(row.id, withSince({ ...row, observedAt: incoming.observedAt }, old, incoming.observedAt));
 				}
 				if (rows.size > SUBSCRIPTION_QUOTA_LIMITS.windows) throw quotaError("subscription-store-capacity");
 				return { ok: true, next: { ...state, source: incoming.source, observedAt: incoming.observedAt, windows: [...rows.values()], extraUsage: incoming.source === "provider-error" ? state.extraUsage : incoming.extraUsage, trial: null, ...(clearsProbe ? { probeRequired: false, invalidatedAt: null } : {}) } };

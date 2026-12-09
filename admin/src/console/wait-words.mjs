@@ -148,11 +148,14 @@ function windowOf(row, ctx) {
 	return windows.find((w) => pauseWindowDigest(w) === row.window) ?? null;
 }
 
-/** The subscription connection a record names, from the snapshot's subscription status, or null. */
+/**
+ * The subscription connection a record names, from the snapshot's subscription status, or null: its owner's row before
+ * a row another host published of it (`other-host`, issue #1340), whose state and quota are that host's view.
+ */
 function connectionOf(row, ctx) {
 	if (typeof row.connection !== "string") return null;
 	const rows = Array.isArray(ctx?.connections) ? ctx.connections : [];
-	return rows.find((c) => c?.id === row.connection) ?? null;
+	return rows.find((c) => c?.id === row.connection && c.state !== "other-host") ?? rows.find((c) => c?.id === row.connection) ?? null;
 }
 
 /** The trigger a record names by its index in the triggers file, or null. */
@@ -165,17 +168,27 @@ function triggerOf(row, ctx) {
 /** Whether the reader may see an operator's names (a limit's scope, a window's scope, a trigger's id). */
 const sees = (ctx) => ctx?.role === "operator";
 
-/** The models a model or subscription wait looked at, each with what held it and until when, at most `WAIT_MODELS_SHOWN`. */
-function modelsParts(models) {
+/**
+ * The models a model or subscription wait looked at, each with what held it and until when, at most `WAIT_MODELS_SHOWN`.
+ * `signInByPerson`: the wait's connection needs a person to sign in again (issue #1340), so a model its sign-in holds is
+ * not said to be renewing, and has no time it frees up.
+ */
+function modelsParts(models, { signInByPerson = false } = {}) {
 	const shown = models.slice(0, WAIT_MODELS_SHOWN);
 	const parts = [];
 	shown.forEach((m, i) => {
 		if (i > 0) parts.push(t("; "));
-		parts.push(code(m.ref), t(` ${MODEL_LIMIT_WORDS[m.blocker] ?? m.blocker}`));
-		if (m.freeAt !== null && m.blocker !== "other-class" && m.blocker !== "unavailable") parts.push(t(" until "), time(m.freeAt));
+		const byPerson = signInByPerson && m.blocker === "subscription-auth";
+		parts.push(code(m.ref), t(` ${byPerson ? "its sign-in must be renewed" : MODEL_LIMIT_WORDS[m.blocker] ?? m.blocker}`));
+		if (m.freeAt !== null && !byPerson && m.blocker !== "other-class" && m.blocker !== "unavailable") parts.push(t(" until "), time(m.freeAt));
 	});
 	if (models.length > shown.length) parts.push(t(`; and ${models.length - shown.length} more`));
 	return parts;
+}
+
+/** How a wait's models are introduced, by how they were chosen. */
+function modelsLead(strategy) {
+	return strategy === "random" ? "Its pool: " : strategy === "failover" ? "Its models in order: " : strategy === "role" ? "Its role's model: " : "Its model: ";
 }
 
 /** A host budget's verdict word in plain words. */
@@ -189,10 +202,19 @@ const BUDGET_WORDS = Object.freeze({ memory: "memory", cpu: "CPU", count: "the n
 function blockerOf(row, ctx) {
 	const why = row.why;
 	if (row.bucket === "due") return null;
-	if (Array.isArray(row.models) && row.models.length > 0) {
-		const lead = row.strategy === "random" ? "Its pool: " : row.strategy === "failover" ? "Its models in order: " : row.strategy === "role" ? "Its role's model: " : "Its model: ";
-		return [t(lead), ...modelsParts(row.models)];
+	// Issue #1340: a subscription wait names its subscription first, and its state, since #1304 writes the models it held
+	// on every such wait too: a sign-in only a person can renew must never read as one renewing itself. A pool's or a
+	// list's other models follow, where there are others.
+	if ((why === "subscription-quota" || why === "subscription-reserve" || why === "subscription-auth") && typeof row.connection === "string") {
+		const c = connectionOf(row, ctx);
+		const signInByPerson = c?.state === "reauth-required" || c?.state === "refresh-uncertain";
+		const state = c?.state === "reauth-required" ? ", which needs signing in again" : c?.state === "refresh-uncertain" ? ", whose renewal is uncertain" : "";
+		// An agent reads the kind; a person the connection's id, as Connections names it.
+		const head = ctx?.role === "agent" ? [t(`A subscription${state}`)] : [t("Subscription "), code(row.connection), t(state)];
+		const others = Array.isArray(row.models) && row.models.length > 1 ? [t(`; ${modelsLead(row.strategy).toLowerCase()}`), ...modelsParts(row.models, { signInByPerson })] : [];
+		return [...head, ...others];
 	}
+	if (Array.isArray(row.models) && row.models.length > 0) return [t(modelsLead(row.strategy)), ...modelsParts(row.models)];
 	if (why === "scope-repo" || why === "scope-folder" || why === "scope-project" || (why === "chained" && typeof row.scope === "string")) {
 		if (typeof row.scope !== "string") return why === "scope-folder" ? [t("Its folder is busy with another run")] : null;
 		const limit = limitRowOf(row, ctx);
@@ -209,13 +231,9 @@ function blockerOf(row, ctx) {
 		if (w === null) return [t("A pause window no longer in this console's copy of the file")];
 		return sees(ctx) ? [t("The pause window "), code(w.scope), t(` ${w.from} to ${w.to} ${w.tz ?? "UTC"}`)] : [t("A pause window over its repository or folder")];
 	}
-	if (why === "dispatcher-paused" && nameOf(row.dispatcher) !== null) return [t("Dispatcher "), code(row.dispatcher), t(", paused by a person")];
-	if ((why === "subscription-quota" || why === "subscription-reserve" || why === "subscription-auth") && typeof row.connection === "string") {
-		const c = connectionOf(row, ctx);
-		const state = c?.state === "reauth-required" ? ", which needs signing in again" : c?.state === "refresh-uncertain" ? ", whose renewal is uncertain" : "";
-		// An agent reads the kind; a person the connection's id, as Connections names it.
-		return ctx?.role === "agent" ? [t(`A subscription${state}`)] : [t("Subscription "), code(row.connection), t(state)];
-	}
+	// Issue #1340: a dispatcher's id is an operator's name, as a trigger's is (`sees`); a person's link still opens that
+	// dispatcher (as a trigger's opens it by index), an agent's opens the list.
+	if (why === "dispatcher-paused" && nameOf(row.dispatcher) !== null) return sees(ctx) ? [t("Dispatcher "), code(row.dispatcher), t(", paused by a person")] : [t("Its dispatcher, paused by a person")];
 	if (why === "host-budget" && Object.hasOwn(BUDGET_WORDS, row.budgetWhy ?? "")) return [t(`Short of ${BUDGET_WORDS[row.budgetWhy]}`)];
 	if (why === "newer-release" && nameOf(row.host) !== null) return [t("Host "), code(row.host)];
 	if (why === "wait-supersede" && nameOf(row.holder) !== null) return [t("Run "), code(row.holder)];
@@ -269,7 +287,7 @@ export const WAIT_REASONS = Object.freeze({
 	"workspace-orphan": { short: "waiting for an old container to let go of its folder", selfClears: true, levers: hostPage },
 	canary: { short: "behind the model canary", selfClears: true, levers: () => [] },
 	"pause-window": { short: "in a pause window", selfClears: true, levers: () => [pauseWindows] },
-	"dispatcher-paused": { short: "on a paused dispatcher", selfClears: false, levers: (row) => [page("Resume the dispatcher", "dispatchers", nameOf(row.dispatcher) === null ? null : { id: row.dispatcher })] },
+	"dispatcher-paused": { short: "on a paused dispatcher", selfClears: false, levers: (row, ctx) => [page("Resume the dispatcher", "dispatchers", nameOf(row.dispatcher) === null || ctx?.role === "agent" ? null : { id: row.dispatcher })] },
 	"size-never-fits": { short: "too big for this host", selfClears: false, levers: (row) => [...hostPage(row), limits] },
 	"host-slot": { short: "waiting for a job slot", selfClears: true, levers: (row) => [...hostPage(row), page("Change the slots", "config", null, "cf-settings")] },
 	"scope-folder": { short: "on a busy folder", selfClears: true, levers: (row) => (typeof row.scope === "string" ? [limits] : []) },
@@ -305,15 +323,19 @@ export const WAIT_REASONS = Object.freeze({
 	retry: { short: "in retry backoff", selfClears: true, levers: () => [] },
 });
 
-/** The reader's own buckets, for rows with no recorded reason (`readWaiting`'s `slot`, `paused`, `due`, `unknown`, `none`). */
+/**
+ * The reader's own buckets, for rows with no recorded reason (`readWaiting`'s `slot`, `paused`, `due`, `unknown`, `none`).
+ * `selfClears` is null where the console does not know (issue #1340): a reason it cannot read, none recorded, or a pause
+ * flag it could not read.
+ */
 const BUCKET_REASONS = Object.freeze({
 	slot: { short: "waiting for a free slot", selfClears: true, levers: () => [page("Open Fleet", "fleet")] },
 	paused: { short: "in a paused queue", selfClears: false, levers: () => [page("Resume it on Fleet", "fleet")] },
 	due: { short: "due and not taken", selfClears: false, levers: () => [page("Open Fleet", "fleet")] },
-	unknown: { short: "for a reason this console does not know", selfClears: true, levers: () => [] },
+	unknown: { short: "for a reason this console does not know", selfClears: null, levers: () => [] },
 	// A row whose queue's paused flag was not read (issue #1036): no reason is unknown, the flag is.
-	"slot-or-pause": { short: "on a queue whose pause could not be read", selfClears: true, levers: () => [page("Open Fleet", "fleet")] },
-	none: { short: "with no reason recorded", selfClears: true, levers: () => [] },
+	"slot-or-pause": { short: "on a queue whose pause could not be read", selfClears: null, levers: () => [page("Open Fleet", "fleet")] },
+	none: { short: "with no reason recorded", selfClears: null, levers: () => [] },
 });
 
 /** A row's entry: its recorded reason's, else its bucket's. */
@@ -338,8 +360,9 @@ const PERSON_SHORT = Object.freeze({ "subscription-sign-in": "on a sign-in a per
  * null. ONE rule for Needs you, In line's words and the chat:
  *   - `subscription-sign-in`: its subscription's sign-in must be renewed by a person (`reauth-required`) or its renewal is
  *     uncertain (`refresh-uncertain`);
- *   - `subscription-used`: its subscription is used up with no known reset and no trial a person has granted, and the job
- *     has waited on it longer than the automatic retest's six hours, so the retest did not clear it;
+ *   - `subscription-used`: its subscription is used up with no known reset and no trial a person has granted, and has
+ *     been so for the automatic retest's six hours or longer (the status's `exhaustedSince`, issue #1340), so the retest
+ *     did not clear it;
  *   - `wait-unclear`: its wait check answered unreadably `WAIT_UNCLEAR_NEEDS_STREAK` times in a row.
  * `ctx` is `waitContextOf`'s (the connections and the clock); without them nothing is judged person-only.
  */
@@ -350,8 +373,12 @@ export function waitNeedsPerson(row, ctx = {}) {
 	if (c === null) return null;
 	if (c.state === "reauth-required" || c.state === "refresh-uncertain") return "subscription-sign-in";
 	const q = c.quota ?? null;
-	const waitedPastRetest = Number.isFinite(ctx?.now) && Number.isSafeInteger(row.queuedAt) && ctx.now - row.queuedAt >= WAIT_RETEST_MS;
-	return row.why === "subscription-quota" && q?.state === "exhausted" && !Number.isSafeInteger(q.until) && q.trialAvailable !== true && waitedPastRetest ? "subscription-used" : null;
+	// Issue #1340: judged by how long the SUBSCRIPTION has been used up (`exhaustedSince`, kept across a retest that met
+	// the limit again), never by the job's age: a job queued for hours meets a subscription refused a minute ago. A worker
+	// that publishes no `exhaustedSince` (an older one) says nothing here, so nothing is claimed.
+	const since = Number.isSafeInteger(q?.exhaustedSince) ? q.exhaustedSince : null;
+	const usedPastRetest = Number.isFinite(ctx?.now) && since !== null && since <= ctx.now && ctx.now - since >= WAIT_RETEST_MS;
+	return row.why === "subscription-quota" && q?.state === "exhausted" && !Number.isSafeInteger(q.until) && q.trialAvailable !== true && usedPastRetest ? "subscription-used" : null;
 }
 
 /**
@@ -369,10 +396,11 @@ export function explainWait(row, ctx = {}) {
 	return {
 		why: waitWhy(row),
 		blocker: blockerOf(row, ctx),
-		freeAt: freeAtOf(row),
+		// Issue #1340: a block only a person lifts has no time it lifts.
+		freeAt: person === null ? freeAtOf(row) : null,
 		nextLookAt: instantOf(row.untilAt) ?? instantOf(row.dueAt),
-		levers: entry.levers(row),
-		selfClears: entry.selfClears && person === null,
+		levers: entry.levers(row, ctx),
+		selfClears: person !== null ? false : entry.selfClears,
 		short: person === null ? entry.short : PERSON_SHORT[person],
 		...(person === null ? {} : { needsPerson: person }),
 	};
@@ -447,5 +475,6 @@ export function waitForAgent(row, ctx = {}) {
 		const base = pageHref(AGENT_LINKS, l.page, l.query ?? null);
 		return typeof base === "string" ? [{ label: l.label, page: l.anchor ? `${base}#${l.anchor}` : base }] : [];
 	});
-	return { says: partsText(ex.why), holds: ex.blocker === null ? null : partsText(ex.blocker), freeAt: ex.freeAt, nextLookAt: ex.nextLookAt, selfClears: ex.selfClears, ...(ex.needsPerson ? { needsPerson: ex.needsPerson } : {}), canDo };
+	// Issue #1340: when it was queued, so the chat can say how long it has waited, as the card does.
+	return { says: partsText(ex.why), holds: ex.blocker === null ? null : partsText(ex.blocker), queuedAt: instantOf(row.queuedAt), freeAt: ex.freeAt, nextLookAt: ex.nextLookAt, selfClears: ex.selfClears, ...(ex.needsPerson ? { needsPerson: ex.needsPerson } : {}), canDo };
 }

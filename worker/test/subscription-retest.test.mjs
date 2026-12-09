@@ -368,3 +368,45 @@ test("a settlement needs the snapshot's binding to still hold", async () => {
 	assert.deepEqual(await world.runtime.settleTrial(JOB, exit(2, []), world.prepared.snapshots, { attemptId: "a:1:0" }), []);
 	assert.equal((await world.status()).trialClaimedAt, NOW + 6 * HOUR);
 });
+
+test("issue #1340: exhaustedSince is when the unknown-reset exhaustion began, kept across a retest that met the limit again; a cleared refusal ends it, and a state with no or a bad since reads its row's observation", async () => {
+	const { store, redis, setTime } = fixture();
+	await store.record(identity(), refusal());
+	assert.equal((await store.read(identity())).exhaustedSince, NOW);
+	assert.equal(stored(redis).windows[0].since, NOW);
+	setTime(NOW + 6 * HOUR);
+	await store.admit(identity(), { attemptId: "run:1" });
+	setTime(NOW + 6 * HOUR + 60_000);
+	await store.record(identity(), refusal(NOW + 6 * HOUR + 60_000));
+	const relatched = await store.read(identity());
+	assert.deepEqual([relatched.exhaustedSince, relatched.retestAt], [NOW, NOW + 12 * HOUR + 60_000], "the retest moves on; when the exhaustion began does not");
+	// A state an older build wrote carries no since: its row's own observation stands for it, never a guess further back.
+	const before = stored(redis);
+	rewrite(redis, (state) => ({ ...state, windows: state.windows.map(({ since, ...row }) => row) }));
+	assert.equal((await store.read(identity())).exhaustedSince, NOW + 6 * HOUR + 60_000);
+	rewrite(redis, (state) => ({ ...state, windows: state.windows.map((row) => ({ ...row, since: row.observedAt + 1 })) }));
+	assert.equal((await store.read(identity())).exhaustedSince, NOW + 6 * HOUR + 60_000, "a since after its row's observation is dropped, not refused");
+	rewrite(redis, (state) => ({ ...state, windows: state.windows.map((row) => ({ ...row, since: "yesterday" })) }));
+	assert.equal((await store.read(identity())).state, "exhausted", "a malformed since never makes the state unreadable");
+	// A re-latch over a row with no since starts from that row's observation.
+	setTime(NOW + 13 * HOUR);
+	await store.record(identity(), refusal(NOW + 13 * HOUR));
+	assert.equal((await store.read(identity())).exhaustedSince, NOW + 6 * HOUR + 60_000);
+	// A retest the provider answered clears the refusal, and with it when it began; the next refusal starts anew.
+	redis.rows.set(subscriptionQuotaKey(identity()), JSON.stringify(before));
+	setTime(NOW + 12 * HOUR + 60_000);
+	await store.admit(identity(), { attemptId: "run:2" });
+	setTime(NOW + 12 * HOUR + 61_000);
+	const cleared = await store.clearTrialEvidence(identity(), { attemptId: "run:2", observedAt: NOW + 12 * HOUR + 61_000 });
+	assert.equal(cleared.status.exhaustedSince, null);
+	setTime(NOW + 20 * HOUR);
+	await store.record(identity(), refusal(NOW + 20 * HOUR));
+	assert.equal((await store.read(identity())).exhaustedSince, NOW + 20 * HOUR);
+});
+
+test("issue #1340: a row with a known reset carries no since, and exhaustedSince is null when nothing is exhausted with no reset", async () => {
+	const { store, redis } = fixture();
+	await store.record(identity(), refusal(NOW, { resetAt: NOW + 7 * 86_400_000 }));
+	assert.equal(stored(redis).windows[0].since, undefined);
+	assert.equal((await store.read(identity())).exhaustedSince, null);
+});

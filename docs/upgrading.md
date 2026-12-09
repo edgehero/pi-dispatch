@@ -639,6 +639,20 @@ image, or with it; release the console and the worker together** for the actions
 | Mixed versions | **Worker first, or with the job image**: a worker of an earlier release refuses a whole edit holding `list`, and never sets `PI_ROADMAP_LISTS`, so a job image of this release under it offers no `list`; a job image of an earlier release under this worker ignores the flag and refuses a `list` argument, so its jobs edit their project's roadmap as before (a job of a listed project whose own roadmap is off or in advise mode is now offered the roadmap tools, which answer off or advise for its own project and offer no list). A resident's `roadmap.json` holding `"list"` is refused whole by an earlier worker. **The console and the worker together**: a console of an earlier release has no list actions; a console of this release beside an earlier worker declares lists that worker never reads, so its jobs and residents are offered no list. |
 | Triggers file, job data, run records | Nothing changes, and no version moves. |
 
+### Unreleased: when a subscription was first found used up, and waits said right (#1340)
+
+A subscription used up with no known reset now records when it was first found so, and the console counts "used up,
+past its retest" under Needs you from that, never from how long a job has waited. The console also names a
+subscription wait's subscription before its model (a sign-in only you can renew no longer reads as renewing itself),
+holds All clear back over a subscription status read in part, and the fleet chat can say how long jobs have waited.
+Release the worker and the console together. The job image and the receiver have no change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | No new key. In `dispatch:subscription-quota:<digest>` a window row exhausted with no reset may carry `since`, and the published status (`dispatch:subscription-status:<host>`) carries `exhaustedSince`. Nothing is rewritten: a stored row without `since` reads its own observation instead. |
+| Mixed versions | A worker of an earlier release reads a row with `since` as before and drops it on its next write; the next write by this release starts it again from that row's observation, so the six hours can restart once. A console of this release over a worker of an earlier release, which publishes no `exhaustedSince`, never counts a used-up subscription as one only you can clear (it says nothing rather than guess). A console of an earlier release ignores the new fields. |
+| Files, job data, run records | Nothing changes. |
+
 ### Unreleased: a pool's and a role's other models pick up the slack (#1298)
 
 A random pool's job whose drawn model became limited before its run started draws again among the pool's other models
