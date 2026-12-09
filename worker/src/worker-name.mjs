@@ -29,3 +29,9 @@ export function sandboxPrepareQueueName(host) {
 	if (!WORKER_NAME_RE.test(host ?? "")) throw new Error("sandbox control queue requires a checked host");
 	return `pi-sandbox-prepare@${host}`;
 }
+
+/** Issue #1293 (`INT-HOST-REQUESTS`): a host's request queue, host-bound as the sandbox control queue, from a checked name. */
+export function hostRequestsQueueName(host) {
+	if (!WORKER_NAME_RE.test(host ?? "")) throw new Error("host request queue requires a checked host");
+	return `pi-host-requests@${host}`;
+}

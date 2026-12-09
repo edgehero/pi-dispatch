@@ -1,0 +1,194 @@
+/**
+ * Host requests (issue #1293, `INT-HOST-REQUESTS`): the console asks a host's own worker for a host operation through a
+ * host-bound control queue, `pi-host-requests@<host>`, built as the sandbox control queue is (`sandbox-prepare-requests.mjs`,
+ * `INT-SANDBOX-CONTROL-CONTRACT`) and never the paid processor: no run slot, no reservation, no run record, no status
+ * comment, no model call, and no `pi-jobs` discovery (the name does not start with `pi-jobs`).
+ *
+ *   - Each request is rebuilt field by field from the closed vocabulary (`setup-contract.mjs`: `HOST_OPERATIONS`, each
+ *     operation's input), at the enqueue and again at the consumer, so no request carries a command, an executable, an
+ *     argument vector, a path, an environment or a token.
+ *   - 32 pending slots per host, each `SET host:req:pending:<host>:<n> <id> NX PX 120000`, released only by their holder.
+ *   - `jobId` is the request's id (32 hex); attempts one, since a host operation is never retried behind a person's back;
+ *     results in the job's return value, kept 7 days and 1,000 jobs.
+ *   - A request lives two minutes: the consumer refuses an older one as `expired`, and the console stops waiting sooner.
+ *   - The consumer runs at concurrency one, and logs one line per request (its operation, phase, id and who asked; never
+ *     a value). A host whose own `.env` sets `PI_HOST_REQUESTS=0` starts none.
+ *
+ * Authority is write access to Valkey (the owner's decision, 2026-12-09); what a writer of Valkey can still ask is
+ * `OQ-063`.
+ */
+import { Worker } from "bullmq";
+import { randomBytes } from "node:crypto";
+import { makeQueue } from "./queue.mjs";
+import { assertJudgedConnection, onValkeyError } from "./connection.mjs";
+import { TOKEN_NAME_RE } from "./console-tokens.mjs";
+import { WORKER_NAME_RE, hostRequestsQueueName } from "./worker-name.mjs";
+import { RELEASE_IF_MINE } from "./fleet-lease.mjs";
+import { HOST_LIMITS, HOST_OPERATIONS, HOST_PHASES, HOST_REQUESTS_VERSION, hostInputOf, validHostResult } from "./setup-contract.mjs";
+
+export { hostRequestsQueueName } from "./worker-name.mjs";
+
+const REQUEST_OP_TIMEOUT_MS = 3_000;
+const HEX32 = /^[a-f0-9]{32}$/;
+const HEX64 = /^[a-f0-9]{64}$/;
+const object = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+/** One pending slot's key; the family `host:*` already names (`docs/backup.md`), a request's claim and nothing else. */
+export const hostRequestSlotKey = (host, slot) => `host:req:pending:${host}:${slot}`;
+
+/** `metaWrite` is `makeQueue`'s (issue #1036): false for a reader that writes nothing by building its queues. */
+export function makeHostRequestsQueue(connection, { host, metaWrite = true } = {}) {
+	return makeQueue(connection, { name: hostRequestsQueueName(host), metaWrite });
+}
+
+/**
+ * A request rebuilt from its closed fields, `{ request }`, or `{ refused }` with a closed reason: an unknown version or
+ * operation is `unsupported`, anything else that does not hold to the contract `invalid-request`. A plan carries no
+ * `expected`; an apply carries the plan's 64-hex digest.
+ */
+export function hostRequestOf(raw) {
+	if (!object(raw) || raw.version !== HOST_REQUESTS_VERSION) return { refused: "unsupported" };
+	if (!HOST_OPERATIONS.includes(raw.op)) return { refused: "unsupported" };
+	if (!HEX32.test(raw.id ?? "") || !WORKER_NAME_RE.test(raw.host ?? "") || !TOKEN_NAME_RE.test(raw.by ?? "") || !HOST_PHASES.includes(raw.phase)) return { refused: "invalid-request" };
+	if (raw.phase === "apply" ? !HEX64.test(raw.expected ?? "") : raw.expected !== undefined) return { refused: "invalid-request" };
+	const input = hostInputOf(raw.op, raw.input);
+	if (input === null) return { refused: "invalid-request" };
+	return { request: { version: HOST_REQUESTS_VERSION, id: raw.id, host: raw.host, by: raw.by, op: raw.op, phase: raw.phase, ...(raw.phase === "apply" ? { expected: raw.expected } : {}), input } };
+}
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+function bounded(promise, timeoutMs = REQUEST_OP_TIMEOUT_MS) {
+	return new Promise((resolve, reject) => {
+		const timer = setTimeout(() => reject(new Error("host request did not answer")), timeoutMs);
+		Promise.resolve(promise).then((r) => { clearTimeout(timer); resolve(r); }, (e) => { clearTimeout(timer); reject(e); });
+	});
+}
+
+/** Release a request's own claim: only while the slot still names this request (the holder), never another's. */
+async function releaseSlot(redis, data) {
+	if (!Number.isInteger(data?.slot) || data.slot < 0 || data.slot >= HOST_LIMITS.pendingMax || !WORKER_NAME_RE.test(data?.host ?? "") || !HEX32.test(data?.id ?? "")) return;
+	await bounded(redis.eval(RELEASE_IF_MINE, 1, hostRequestSlotKey(data.host, data.slot), data.id)).catch(() => {});
+}
+
+/**
+ * Put a request on its host's queue: `{ id, state: "pending" }`, `{ refused }` (nothing was asked: a request that does not
+ * hold to the contract, another host's queue, a used id, or 32 requests already pending), or `{ id, state: "unknown" }`
+ * where Valkey did not confirm it (the request may still land, and expires with its slot).
+ */
+export async function enqueueHostRequest(queue, raw, { now = Date.now, random = randomBytes } = {}) {
+	const parsed = hostRequestOf({ ...raw, version: raw?.version ?? HOST_REQUESTS_VERSION, id: raw?.id ?? random(16).toString("hex") });
+	if (parsed.refused) return { refused: parsed.refused };
+	const request = parsed.request;
+	if (queue?.name !== hostRequestsQueueName(request.host)) return { refused: "wrong-host" };
+	let redis;
+	let slot = null;
+	try {
+		if (await bounded(queue.getJob(request.id))) return { refused: "invalid-request" };
+		redis = await bounded(queue.client);
+		for (let i = 0; i < HOST_LIMITS.pendingMax; i++) {
+			const taken = await bounded(redis.set(hostRequestSlotKey(request.host, i), request.id, "PX", HOST_LIMITS.requestTtlMs, "NX"));
+			if (taken === "OK") { slot = i; break; }
+		}
+		if (slot === null) return { refused: "requests-full" };
+		const stored = { ...request, requestedAt: Number(now()), slot };
+		const keep = { age: HOST_LIMITS.resultAgeSeconds, count: HOST_LIMITS.resultCount };
+		await bounded(queue.add("host-request", stored, { jobId: request.id, attempts: 1, removeOnComplete: keep, removeOnFail: keep }));
+		const saved = await bounded(queue.getJob(request.id));
+		const back = saved ? hostRequestOf(saved.data) : null;
+		if (!back?.request || !same(back.request, request) || saved.data.slot !== slot) {
+			await releaseSlot(redis, stored);
+			return { refused: "invalid-request" };
+		}
+		return { id: request.id, state: "pending" };
+	} catch {
+		// A timed-out add can still land on reconnect. Its claim is kept until it expires; the id says which to look for.
+		return { id: request.id, state: "unknown" };
+	}
+}
+
+/**
+ * Where a request is: `pending` (waiting for its host), `active` (its host is answering), `done` with the host's result
+ * read back through `validHostResult`, `failed` (the consumer threw), or `unknown` (no such job, or an answer that does
+ * not read). `unreachable` where Valkey did not answer the read.
+ */
+export async function readHostRequest(queue, id) {
+	if (!HEX32.test(id ?? "")) return { id, state: "unknown" };
+	try {
+		const job = await bounded(queue.getJob(id));
+		if (!job) return { id, state: "unknown", gone: true };
+		const parsed = hostRequestOf(job.data);
+		if (parsed.refused || job.id !== id) return { id, state: "unknown" };
+		const raw = await bounded(job.getState());
+		if (raw === "completed") {
+			const result = job.returnvalue;
+			if (!validHostResult(result) || result.id !== id || (result.op !== null && result.op !== parsed.request.op)) return { id, state: "unknown" };
+			return { id, state: "done", result };
+		}
+		if (raw === "failed") return { id, state: "failed" };
+		if (raw === "active") return { id, state: "active" };
+		return { id, state: ["waiting", "prioritized", "delayed", "paused", "waiting-children"].includes(raw) ? "pending" : "unknown" };
+	} catch {
+		return { id, state: "unknown", unreachable: true };
+	}
+}
+
+/**
+ * Wait for a request's answer, up to `timeoutMs`: the host's result, or `{ state: "timeout", last }` with where the
+ * request last was. Polled, so nothing holds a blocking connection for a person's preview.
+ */
+export async function waitHostRequest(queue, id, { timeoutMs, pollMs = 200, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+	const until = Number(now()) + timeoutMs;
+	let last = { id, state: "unknown" };
+	for (;;) {
+		last = await readHostRequest(queue, id);
+		if (last.state === "done" || last.state === "failed") return last;
+		if (Number(now()) >= until) return { id, state: "timeout", last: last.state };
+		await sleep(Math.min(pollMs, Math.max(1, until - Number(now()))));
+	}
+}
+
+/**
+ * The consumer on this host's queue, at concurrency one, beside the job processor and never inside it. `operations` is
+ * `{ plan(op, input), apply(op, input, expected) }` (`host-operations.mjs`), each answering `{ state, reason, digest?,
+ * effects?, plan? }`. A request for another host is refused `wrong-host`, one older than two minutes (or stamped more than
+ * 30 seconds ahead of this host's clock) `expired`, an unknown version or operation `unsupported`; every answer is one
+ * log line. A slot is released by its holder once the request is answered.
+ */
+export function startHostRequestsWorker({ connection, host, operations, now = Date.now, Worker: WorkerClass = Worker, workerOptions = {}, log = () => {} } = {}) {
+	assertJudgedConnection(connection);
+	if (!operations || typeof operations.plan !== "function" || typeof operations.apply !== "function") throw new Error("the host request worker needs its operations");
+	const name = hostRequestsQueueName(host);
+	const worker = new WorkerClass(name, async (job) => {
+		const data = job.data;
+		const parsed = hostRequestOf(data);
+		const id = HEX32.test(data?.id ?? "") ? data.id : HEX32.test(job.id ?? "") ? job.id : "0".repeat(32);
+		const known = parsed.request ?? null;
+		const answer = (state, reason, extra = {}) => ({ version: HOST_REQUESTS_VERSION, id, op: known?.op ?? (HOST_OPERATIONS.includes(data?.op) ? data.op : null), phase: known?.phase ?? (HOST_PHASES.includes(data?.phase) ? data.phase : null), state, reason, ...extra });
+		let result;
+		const redis = await worker.client;
+		try {
+			if (parsed.refused) result = answer("refused", parsed.refused);
+			else if (known.host !== host) result = answer("refused", "wrong-host");
+			else if (!Number.isSafeInteger(data.requestedAt) || Number(now()) < data.requestedAt - HOST_LIMITS.aheadMs || Number(now()) - data.requestedAt > HOST_LIMITS.requestTtlMs) result = answer("refused", "expired");
+			else {
+				let got;
+				try {
+					got = known.phase === "plan" ? await operations.plan(known.op, known.input) : await operations.apply(known.op, known.input, known.expected);
+				} catch {
+					got = { state: known.phase === "apply" ? "unknown" : "refused", reason: "unavailable" };
+				}
+				const extra = { ...(got?.digest ? { digest: got.digest } : {}), ...(Array.isArray(got?.effects) ? { effects: got.effects } : {}), ...(got?.plan ? { plan: got.plan } : {}) };
+				result = answer(got?.state ?? "unknown", got?.reason ?? "unavailable", extra);
+				// An answer this contract does not hold to is no answer: said as unknown, never passed on.
+				if (!validHostResult(result)) result = answer(known.phase === "apply" ? "unknown" : "refused", "unavailable");
+			}
+		} finally {
+			await releaseSlot(redis, data);
+		}
+		log("host_request", { id, op: result.op, phase: result.phase, by: known?.by ?? null, state: result.state, reason: result.reason });
+		return result;
+	}, { lockDuration: 30_000, ...workerOptions, connection, concurrency: 1, maxStalledCount: 0 });
+	onValkeyError(worker, "host request worker");
+	return worker;
+}

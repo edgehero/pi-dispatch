@@ -8,6 +8,14 @@
 export const EXIT_COMPLETED = 0; // agent ran, INCLUDING "I cannot fix this" -- a determinate success
 export const EXIT_INFRA = 1; // container died, network, provider 5xx/429 -- the only retryable class
 export const EXIT_POLICY = 2; // budget/turn cap/config -- a determinate refusal, never retried
+/**
+ * The WORKER PROCESS's own exit when a person asked it to restart (issue #1293, `INT-HOST-REQUESTS` `worker-restart`),
+ * never a container's: a container exiting 75 is still an unknown code here and infra-retries (`decideRetry`). 75 is
+ * sysexits' EX_TEMPFAIL, "try again". Chosen so every shipped unit starts the worker again: it is non-zero, so systemd's
+ * `Restart=on-failure` and launchd's `KeepAlive`/`SuccessfulExit=false` restart it, nssm's `AppExit Default Restart`
+ * does, and it is neither `RestartPreventExitStatus=2` nor the exit 2 `worker-env-wrapper.sh` turns into a clean stop.
+ */
+export const EXIT_WORKER_RESTART = 75;
 
 /**
  * "Not yet, ask again later" (issue #230). Emitted by the WAIT PARTICIPANT ONLY.

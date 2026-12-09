@@ -27,7 +27,10 @@
   stays stopped. KeepAlive cannot exclude a single exit code the way systemd's
   RestartPreventExitStatus=2 and nssm's `AppExit 2 Exit` do, so the wrapper converts EXIT_POLICY
   (exit 2, a determinate config/budget refusal) into a clean exit 0: a policy refusal stays stopped
-  instead of relaunch-looping against a paid provider.
+  instead of relaunch-looping against a paid provider. A person's Restart from the console (issue #1293) makes
+  the worker exit 75 (EXIT_WORKER_RESTART), which is not a clean exit, so KeepAlive starts it again.
+  `pi-dispatch service` puts PI_SERVICE_MANAGED=1 in the EnvironmentVariables dict it adds (a path and a
+  marker, never a credential), which says a manager runs the worker; without it the worker refuses that restart.
 
   Per-host PLACEHOLDERS: replace /opt/pi-dispatch (the deployment folder, used in ProgramArguments and
   WorkingDirectory; the folder that holds your `.env`) and /opt/pi-dispatch/logs (StandardOutPath,

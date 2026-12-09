@@ -256,6 +256,12 @@ export function makeDoctorSpawner({
 	return {
 		runOnce,
 
+		/**
+		 * Whether a run is in flight (issue #1293): a person's host request to run doctor now answers that one is already
+		 * running rather than start a second, and `runOnce` spawns before its first await, so this is true right after it.
+		 */
+		isRunning: () => running !== null,
+
 		start() {
 			if (closed || timer || bootTimer) return; // a second start would leak the first timers
 			// A non-positive interval arms NOTHING, the sweep's guard; the caller already gates on the knob being > 0.

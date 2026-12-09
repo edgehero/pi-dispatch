@@ -34,6 +34,9 @@
  * integers only, built and read back by `live-jobs.mjs`, whose header argues each field against this rule. The reader
  * below parses it through that module's allowlist, so a row's `jobs` is an array (or null), never the raw string.
  *
+ * `restartNeeded` (issue #1293) is a third such list, of `.env` key names (`restart-needed.mjs`), and `hostRequests` an
+ * integer, the host-request contract version the worker answers (`host-requests.mjs`), "" where it answers none.
+ *
  * `imageCaps` and `credProviders` (issue #1155) carry a list too, built by `hostNamesField` and read back by
  * `parseHostNames`: JSON of names, sorted, each of one grammar and at most `HOST_NAMES_MAX` of them. `imageCaps` is the
  * capability tokens of this host's job image as its preflight last read them, `credProviders` the providers it holds a
@@ -57,7 +60,16 @@ import { WORKER_NAME_RE } from "./worker-name.mjs";
  * spells one, and a provider id as a job names one (`providerIdProblem`, model-ref.mjs). Copied rather than imported, as
  * `replyCode` below is, to keep this module's two leaves.
  */
-const HOST_NAME_GRAMMAR = Object.freeze({ capability: /^[A-Za-z][A-Za-z0-9]{0,63}$/, provider: /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/ });
+const HOST_NAME_GRAMMAR = Object.freeze({ capability: /^[A-Za-z][A-Za-z0-9]{0,63}$/, provider: /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/, envKey: /^[A-Z_][A-Z0-9_]{0,127}$/ });
+
+/**
+ * Issue #1293 (`INT-HOST-REQUESTS`): the host-request contract version a row says its worker answers, an integer of at
+ * least 1, or null for a worker that answers none (from before the field, or one whose `.env` sets `PI_HOST_REQUESTS=0`).
+ */
+export function parseHostRequests(raw) {
+	const n = typeof raw === "number" ? raw : typeof raw === "string" && /^[1-9][0-9]{0,2}$/.test(raw) ? Number(raw) : NaN;
+	return Number.isSafeInteger(n) && n >= 1 && n <= 999 ? n : null;
+}
 
 /** How many names one list carries. A longer list is published as unknown, never cut: a name cut off reads as one the host lacks. */
 export const HOST_NAMES_MAX = 256;
@@ -468,6 +480,10 @@ export async function readLiveHosts(redis, { now = () => Date.now(), timeoutMs =
 				credProviders: parseHostNames(row.credProviders, "provider"),
 				// Issue #1193: what a resident's entry can pin this host's job image by, [] for none or a worker before it.
 				imageRepoDigests: parseRepoDigests(row.imageRepoDigests),
+				// Issue #1293: the host-request version its worker answers (null for none), and the names of the `.env` keys
+				// changed since it started (`[]` for none, null where unknown or from a worker before the field).
+				hostRequests: parseHostRequests(row.hostRequests),
+				restartNeeded: parseHostNames(row.restartNeeded, "envKey"),
 				// Derived rather than stored, so the panel can say "stale 2m" about a row that still lives.
 				// A row whose clock is AHEAD of ours reads as 0 rather than negative: the difference is the
 				// skew between two machines, which is its own signal and not this field's to report (`skewMs` is).

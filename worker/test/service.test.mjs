@@ -709,6 +709,8 @@ test("install win32: drives the nssm-install.cmd sequence — package wrapper + 
 	assert.deepEqual(argvs.slice(1), [
 		["install", "pi-dispatch-worker", WRAPPER_CMD, "/fake/node/bin/node", CLI_PATH, "worker"],
 		["set", "pi-dispatch-worker", "AppDirectory", DEPLOY_AT],
+		// Issue #1293: a service manager runs this worker, so it may restart itself when a person asks (exit 75).
+		["set", "pi-dispatch-worker", "AppEnvironmentExtra", "PI_SERVICE_MANAGED=1"],
 		["set", "pi-dispatch-worker", "AppStdout", `${DEPLOY_AT}\\logs\\worker.out.log`],
 		["set", "pi-dispatch-worker", "AppStderr", `${DEPLOY_AT}\\logs\\worker.err.log`],
 		["set", "pi-dispatch-worker", "AppStopMethodConsole", "15000"],

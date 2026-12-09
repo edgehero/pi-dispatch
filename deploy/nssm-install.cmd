@@ -60,6 +60,10 @@ REM ...but exit 2 is EXIT_POLICY: a determinate config/budget refusal, never ret
 REM (mirrors RestartPreventExitStatus=2 in deploy/worker.service).
 nssm set %SERVICE% AppExit 2 Exit
 
+REM Issue #1293: says a service manager runs this worker, so it may restart itself when a person asks from the
+REM console. It exits 75 (EXIT_WORKER_RESTART), which `AppExit Default Restart` above restarts. Not a credential.
+nssm set %SERVICE% AppEnvironmentExtra PI_SERVICE_MANAGED=1
+
 echo Installed service "%SERVICE%". Start it with:  nssm start %SERVICE%
 
 endlocal

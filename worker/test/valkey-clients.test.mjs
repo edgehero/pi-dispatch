@@ -47,7 +47,7 @@ function stripComments(text) {
 const LIB = (name) => new RegExp(`["'\`]${name}(?:/[^"'\`]*)?["'\`]`);
 const RULES = [
 	{ what: "the ioredis driver", re: LIB("ioredis"), allowed: ["worker/src/connection.mjs"] },
-	{ what: "the bullmq library", re: LIB("bullmq"), allowed: ["worker/src/queue.mjs", "worker/src/index.mjs", "worker/src/sandbox-prepare-requests.mjs"] },
+	{ what: "the bullmq library", re: LIB("bullmq"), allowed: ["worker/src/queue.mjs", "worker/src/index.mjs", "worker/src/sandbox-prepare-requests.mjs", "worker/src/host-requests.mjs"] },
 	// The two that load pi's own packages (undici, pi-coding-agent's keys) by pi's install path; neither names a Valkey library.
 	{ what: "createRequire", re: /\bcreateRequire\b/, allowed: ["admin/src/keys.mjs", "image/runner/src/env-proxy.mjs", "image/runner/src/loader.mjs"] },
 	{ what: "a computed dynamic import", re: /\bimport\(\s*(?:[^"'`\s)]|`[^`]*\$\{)/, allowed: ["image/runner/src/env-proxy.mjs", "image/runner/src/usage-meter.mjs", "image/runner/src/outcome.mjs", "image/runner/src/child-preload.mjs", "image/runner/src/child-meter.ts", "image/runner/src/child-route.mjs", "image/runner/src/model-runtime.mjs", "worker/src/doctor.mjs", "worker/src/pi-model-loader.mjs"] },
@@ -94,6 +94,11 @@ test("no file constructs a Valkey client except through connection.mjs' judged c
 	assert.match(control, /assertJudgedConnection\(connection\);[\s\S]*?const worker = new WorkerClass\(/);
 	assert.match(control, /const worker = new WorkerClass\([\s\S]*?\}\);\s*onValkeyError\(worker, /);
 	assert.equal((control.match(/new WorkerClass\(/g) ?? []).length, 1);
+	// Issue #1293: the host request consumer is a fourth, built the same way and held to the same three checks.
+	const hostRequests = at("worker/src/host-requests.mjs");
+	assert.match(hostRequests, /assertJudgedConnection\(connection\);[\s\S]*?const worker = new WorkerClass\(/);
+	assert.match(hostRequests, /const worker = new WorkerClass\([\s\S]*?\}\);\s*onValkeyError\(worker, /);
+	assert.equal((hostRequests.match(/new WorkerClass\(/g) ?? []).length, 1);
 	// And connection.mjs' own client is built from parseConnection's options, never from a bare URL.
 	// A client with a command bound is the same client with one method more, on the same options.
 	assert.match(at("worker/src/connection.mjs"), /const options = \{ \.\.\.parseConnection\(url,/);

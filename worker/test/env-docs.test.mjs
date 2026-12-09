@@ -616,7 +616,8 @@ test("no assignment in .env.example carries an inline comment, live or commented
 	// PI_ARTIFACTS_SCRIPTS adds its switch for running such a page's own scripts inside the console, sealed (#1192).
 	// PI_MERGE_GATE adds the merge gate's switch (#834).
 	// FORGEJO_MERGE_TOKEN adds Forgejo's merge identity (#1231).
-	assert.equal(scanned, 165, "the scan must actually reach every assignment in the file");
+	// PI_HOST_REQUESTS adds a host's opt-out from the console's host requests (#1293).
+	assert.equal(scanned, 166, "the scan must actually reach every assignment in the file");
 	assert.match("  PI_X=1 # c", /^\s*(# )?([A-Z_][A-Z0-9_]*)=(.*)$/, "and the shape it scans for is the shape the file uses, indented or not");
 
 	// systemd drops an `export` line entirely (measured: "Ignoring invalid environment assignment"), and a BOM
