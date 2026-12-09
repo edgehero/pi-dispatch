@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { runInNewContext } from "node:vm";
 import { frozenDateSource } from "../../launch/chrome-pipe.mjs";
 import {
@@ -12,6 +12,7 @@ import {
 	CONTROL_PATH,
 	CONTROL_WIDTH,
 	DESKTOP,
+	DRAIN_MS,
 	EMULATION_PROBE,
 	FIXTURES,
 	FOCUS_RING,
@@ -57,7 +58,9 @@ import {
 	controlVerdict,
 	describe,
 	emulationProblems,
+	exitWhenDrained,
 	findChrome,
+	firstExit,
 	goldenName,
 	goldenProblems,
 	goldenUrl,
@@ -1486,6 +1489,105 @@ test("the summary: any failed run, a setup problem or the wrong Chrome in CI mak
 	assert.equal(pending.code, 0, "a WIDTH_PENDING page's width failure is tolerated");
 	assert.ok(pending.lines.includes("ok    overview.operator.html (page overview, operator, light), 400 px wide (WIDTH_PENDING)"));
 	assert.equal(summarize({ ...base, pending: ["overview"] }).code, 1, "and once it fits, the ratchet fails the run");
+});
+
+test("a failing report leads with what failed, and ends with the summary as well (issue #1334)", () => {
+	// The step's log has lost the report's tail at a different line each attempt; the lines naming the failing page must
+	// come before the thousands of ok lines, never after them.
+	const pin = { version: "155.0.8059.39" };
+	const control = { name: "the negative control", what: "a bar", width: 1024, got: ["a 60 px overlap"], want: ["a 60 px overlap"], notes: [] };
+	const phone = { name: "the phone's negative control", what: "a phone's bar", width: 375, got: ["a jump", "a shut More"], want: ["a jump", "a shut More"], notes: [] };
+	const pages = ["overview", "runs", "fleet", "spend"];
+	// A negative control that failed takes its notes up with it; one that held leaves its notes in the ok list.
+	const blind = summarize({ product: "HeadlessChrome/155.0.8059.39", pin, ci: true, results: pages.map((page) => goldenResult(page)), shell: [...SHELL_WIDTHS.map((w) => shellResult("overview", w)), noScriptResult()], controls: [{ ...control, got: [], notes: ["page error: boom"] }, { ...phone, notes: ["a slow frame"] }], pages, seconds: "1.0" });
+	const first = blind.lines.indexOf(blind.lines.at(-1));
+	assert.ok(blind.lines.indexOf("      note: the negative control: page error: boom") < first, blind.lines.slice(0, first + 1).join("\n"));
+	assert.ok(blind.lines.indexOf("      note: the phone's negative control: a slow frame") > first);
+	const results = pages.map((page) => (page === "fleet" ? goldenResult(page, { failures: ["CSP violation: img-src refused x"], notes: ["page error: boom"] }) : goldenResult(page)));
+	const shell = [...SHELL_WIDTHS.map((w) => shellResult("overview", w, w === 1024 ? ["a 9 px overlap"] : [])), noScriptResult()];
+	const s = summarize({ product: "HeadlessChrome/155.0.8059.39", pin, ci: true, results, shell, controls: [control, phone], pages, seconds: "1.0", setup: ["no golden audit.viewer.html for the page audit"] });
+	assert.equal(s.code, 1);
+	const summary = `4 runs over 4 pages and ${SHELL_WIDTHS.length + 1} shell runs over 2 pages, 2 failed, 1 other problems, in 1.0 s`;
+	assert.deepEqual(s.lines.slice(0, 7), [
+		"FAIL  fleet.operator.html (page fleet, operator, light)",
+		"::error::fleet.operator.html (page fleet, operator, light): CSP violation: img-src refused x",
+		"      note: page error: boom",
+		"FAIL  shell /shell/operator/overview (page overview, operator) at 1024 px",
+		"::error::shell /shell/operator/overview (page overview, operator) at 1024 px: a 9 px overlap",
+		"::error::no golden audit.viewer.html for the page audit",
+		summary,
+	]);
+	assert.equal(s.lines.at(-1), summary, "and the summary closes the report too");
+	const rest = s.lines.slice(7, -1);
+	assert.ok(rest.length > 0 && rest.every((line) => line.startsWith("ok    ")), rest.join("\n"));
+	assert.equal(s.lines.filter((line) => line.startsWith("::error::")).length, 3, "each failure once: a repeated ::error:: line is a repeated annotation");
+});
+
+test("the exit waits for what was printed to reach a reader that is behind (issue #1334)", { timeout: 60_000 }, async () => {
+	// Measured: 7,500 lines then `process.exit(1)` into a pipe whose reader starts a second late kept about 700 lines, on
+	// Linux and on macOS. The child prints the report, says so on stderr, and exits through `exitWhenDrained`; this side
+	// lets the pipe fill and reads only after that, so a plain exit would have dropped the last line before it was read.
+	const script = pathToFileURL(join(fileURLToPath(new URL("../../", import.meta.url)), ".github/scripts/console-width-check.mjs")).href;
+	const child = spawn(process.execPath, ["--input-type=module", "-e", `
+		const { exitWhenDrained } = await import(${JSON.stringify(script)});
+		for (let i = 0; i < 7500; i++) console.log("ok    panels/page-" + String(i).padStart(5, "0") + ".operator.html (page fleet, operator, light)");
+		console.log("the last line");
+		process.stderr.write("printed\\n");
+		await exitWhenDrained(1);
+	`], { stdio: ["ignore", "pipe", "pipe"] });
+	// Every listener before anything is awaited: a child that exits early may close before a later one is attached, and
+	// a wait nothing can end cancels every test after this one instead of failing this one.
+	const closed = new Promise((resolve) => child.on("close", resolve));
+	child.stdout.pause();
+	const out = [];
+	child.stdout.on("data", (chunk) => out.push(chunk));
+	let err = "";
+	const printed = new Promise((resolve) => child.stderr.on("data", (chunk) => ((err += chunk), err.includes("printed\n") && resolve())));
+	await Promise.race([printed, closed]);
+	await new Promise((resolve) => setTimeout(resolve, 300)); // a plain exit is long done by now
+	child.stdout.resume();
+	const code = await closed;
+	const lines = Buffer.concat(out).toString("utf8").trimEnd().split("\n");
+	assert.equal(code, 1, err);
+	assert.equal(lines.length, 7501, `${lines.length} lines arrived; the last: ${lines.at(-1)}`);
+	assert.equal(lines.at(-1), "the last line");
+});
+
+test("the drain is bounded, and the exit waits for it", async () => {
+	// A stream that hands on its writes: the exit comes after the callback, never before.
+	let handOn = null;
+	const codes = [];
+	const done = exitWhenDrained(1, { streams: [{ write: (_chunk, cb) => ((handOn = cb), true) }], exit: (c) => codes.push(c), boundMs: 60_000 });
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.deepEqual(codes, [], "not before the stream has handed on what it holds");
+	handOn();
+	await done;
+	assert.deepEqual(codes, [1]);
+	// A reader that never reads: the exit still comes, at the bound, with the code asked for.
+	// Raced against a timer of this test's own, so a drain with no bound fails here rather than leaving a wait nothing
+	// can end, which would cancel every test after this one.
+	const stuck = [];
+	let unbounded = null;
+	await Promise.race([
+		exitWhenDrained(2, { streams: [{ write: () => false }], exit: (c) => stuck.push(c), boundMs: 50 }),
+		new Promise((_resolve, reject) => (unbounded = setTimeout(() => reject(new Error("the drain waited past its bound")), 5_000))),
+	]).finally(() => clearTimeout(unbounded));
+	assert.deepEqual(stuck, [2]);
+	// A stream that is already closed has nothing to hand on.
+	const closed = [];
+	await exitWhenDrained(0, { streams: [{ write: () => { throw new Error("write after end"); } }], exit: (c) => closed.push(c), boundMs: 60_000 });
+	assert.deepEqual(closed, [0]);
+	assert.equal(DRAIN_MS, 10_000);
+});
+
+test("the first way out decides the code: a run the deadline cut never exits 0 while its output drains", async () => {
+	const asked = [];
+	const finish = firstExit(async (code) => asked.push(code));
+	const first = finish(1); // the deadline
+	const second = finish(0); // `main` returning after a lane ended during the drain
+	assert.equal(second, first, "the later call waits on the first one's exit");
+	await first;
+	assert.deepEqual(asked, [1]);
 });
 
 // The repository's modules, loaded once and on first use (no top-level await: temp-dir.mjs says why): the glue below
