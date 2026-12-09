@@ -1,4 +1,4 @@
-<!-- @dsCard group="Work first" height=1710 width=1440 subtitle="Settings: every setting a control, notifications, integrations" -->
+<!-- @dsCard group="Work first" height=1840 width=1440 subtitle="Settings: every setting a control, notifications, integrations" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -218,6 +218,13 @@
 .wf-compose__hint code, .wf-mono { font: 600 12px var(--font-mono); }
 .wf-pick { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: var(--radius-pill); background: var(--surface-2); font-size: 13px; color: var(--ink-muted); }
 .wf-pick b { color: var(--ink); }
+.wf-kept { display: grid; gap: 8px; padding: 12px 14px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); }
+.wf-kept .wf-h4 { margin: 0; }
+.wf-kept ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.wf-kept li { display: flex; gap: 8px; align-items: center; padding: 5px 8px; border-radius: 10px; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.wf-kept li .ic { flex: none; }
+.wf-kept li b { margin-right: 6px; color: var(--ink); }
+.wf-kept--on { background: var(--surface-2); }
 .wf-chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .wf-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: var(--radius-pill); background: var(--surface-2); color: var(--ink-muted); font-size: 12.5px; font-weight: 650; text-decoration: none; }
 .wf-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
@@ -625,7 +632,7 @@
   <p class="wf-say">Known outside tools, added in one Confirm: the tool, the address it may reach, and its read and write keys as two names.</p><ul class="setl"><li class="setr"><span><span class="setr__t"><b>Sentry</b><span class="badge tone-ok">connected</span></span><small>reads errors and releases; writes nothing</small></span><a class="btn btn--sm" href="#">Manage</a></li><li class="setr"><span><span class="setr__t"><b>Linear</b></span><small>reads and writes issues, as two names</small></span><a class="btn btn--sm btn--primary" href="#">Add</a></li><li class="setr"><span><span class="setr__t"><b>Grafana</b></span><small>reads dashboards, alert rules and queries</small></span><a class="btn btn--sm btn--primary" href="#">Add</a></li><li class="setr"><span><span class="setr__t"><b>HubSpot</b></span><small>signs in with OAuth; the host holds the grant, a job gets a short token</small></span><a class="btn btn--sm btn--primary" href="#">Add</a></li></ul>
 </section><section class="wf-card" id="p-wse-connections" data-panel>
   <div class="wf-card__h"><h2>Connections</h2></div>
-  <ul class="setl"><li class="setr"><span><b>GitHub</b><small>The App acme-pi, created here in your browser. 3 repositories.</small></span><a class="btn btn--sm" href="#">Manage</a></li><li class="setr"><span><b>GitLab</b><small>acme on gitlab.com, through a token. 1 repository.</small></span><a class="btn btn--sm" href="#">Manage</a></li><li class="setr"><span><b>Models</b><small>Anthropic and OpenAI keys, checked 14:02.</small></span><a class="btn btn--sm" href="#">Manage</a></li></ul>
+  <ul class="setl"><li class="setr"><span><b>GitHub</b><small>The App acme-pi, created here in your browser. 3 repositories.</small></span><a class="btn btn--sm" href="#">Manage</a></li><li class="setr"><span><b>GitLab</b><small>acme on gitlab.com, through a token. 1 repository.</small></span><a class="btn btn--sm" href="#">Manage</a></li><li class="setr"><span><b>Forgejo, Azure DevOps</b><small>Not connected. Each works as GitHub does.</small></span><a class="btn btn--sm" href="#">Connect</a></li><li class="setr"><span><b>Folders</b><small>2 on mini1, with no forge. Their tasks are kept here.</small></span><a class="btn btn--sm" href="#">Manage</a></li><li class="setr"><span><b>Models</b><small>Anthropic and OpenAI keys, checked 14:02.</small></span><a class="btn btn--sm" href="#">Manage</a></li></ul>
 </section><section class="wf-card" id="p-wse-backup" data-panel>
   <div class="wf-card__h"><h2>Backup</h2></div>
   <p class="wf-say">A backup stops the services while it copies, so it runs on the host: <code class="wf-mono">pi-dispatch backup</code>, which checks what it copied. The last one was checked on 7 Dec.</p>

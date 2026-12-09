@@ -686,6 +686,13 @@ HOME_CSS = """
 .wf-compose__hint code, .wf-mono { font: 600 12px var(--font-mono); }
 .wf-pick { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: var(--radius-pill); background: var(--surface-2); font-size: 13px; color: var(--ink-muted); }
 .wf-pick b { color: var(--ink); }
+.wf-kept { display: grid; gap: 8px; padding: 12px 14px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); }
+.wf-kept .wf-h4 { margin: 0; }
+.wf-kept ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.wf-kept li { display: flex; gap: 8px; align-items: center; padding: 5px 8px; border-radius: 10px; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.wf-kept li .ic { flex: none; }
+.wf-kept li b { margin-right: 6px; color: var(--ink); }
+.wf-kept--on { background: var(--surface-2); }
 .wf-chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .wf-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: var(--radius-pill); background: var(--surface-2); color: var(--ink-muted); font-size: 12.5px; font-weight: 650; text-decoration: none; }
 .wf-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
@@ -803,6 +810,7 @@ TASK_CSS = """
 # ---------------------------------------------------------------- WorkNewTask
 def newtask_page():
     draft = props([("Title", "<b>Export button: show it is busy, and ignore a second click</b>"), ("Project", ptag("web") + " acme/web"),
+                   ("Kept as", "an issue on GitHub, in acme/web"),
                    ("Picked up by", '<a class="link" href="#">Fix frontend issues</a>: label <code class="wf-mono">pi:frontend</code>, flow frontend-fix'),
                    ("Limit", "$2.00 a run; today has $9.96 left")])
     done_when = '<ul class="wf-dw"><li>The button shows a spinner while an export runs.</li><li>A second click does nothing until the export ends.</li><li>A test covers both.</li></ul>'
@@ -818,6 +826,15 @@ def newtask_page():
       <h3 class="wf-h3">1 · In your words</h3>
       <textarea class="wf-compose__t wf-box" rows="5" aria-label="The task">The export button can be clicked twice while an export runs. Show that it is busy and ignore the second click.</textarea>
       <span class="wf-pick">{ic("folder", "ic ic--sm")}Project <b>web</b>{ic("chev", "ic ic--sm")}</span>
+      <div class="wf-kept" id="p-wn-kept" data-panel aria-label="Where the task is kept">
+        <h4 class="wf-h4">Where the task is kept follows its project</h4>
+        <ul>
+          <li class="wf-kept--on">{sm("git")}<span><b>web</b> an issue on GitHub</span></li>
+          <li>{sm("git")}<span><b>billing-ui</b> an issue on GitLab</span></li>
+          <li>{sm("folder")}<span><b>ops</b> kept here as ops-15, run in its folder on mini1</span></li>
+        </ul>
+        <p class="wf-hint">Forgejo and Azure DevOps work as GitHub does. Without a forge, the change waits in In review and applying it to the folder is yours.</p>
+      </div>
       <p class="wf-hint">pi reads only what you write here and acme/web&#39;s code. It drafts; you decide.</p>
     </section>
     <section class="wf-dlg__draft" id="p-wn-draft" data-panel aria-label="pi's draft">
@@ -1093,7 +1110,7 @@ def firstrun_page():
     st = "".join(f"""<label class="wf-opt{' wf-opt--on' if on else ''}"><input type="radio" name="fr-start"{' checked' if on else ''}><span class="wf-tpl__i">{ic(i)}</span>
   <span><b>{t}</b><small>{d}</small></span></label>""" for i, t, d, on in starters)
     steps = f"""<ol class="wf-setup">
-  <li class="wf-setup__s wf-setup__s--done"><span class="wf-setup__n">{sm("done")}</span><div><b>Connect a repository</b><p>acme/web, through the GitHub App you created here in your browser. Models: your Anthropic key, checked 14:02.</p></div></li>
+  <li class="wf-setup__s wf-setup__s--done"><span class="wf-setup__n">{sm("done")}</span><div><b>Connect where the work lives</b><p>acme/web on GitHub, through the GitHub App you created here in your browser. GitLab, Forgejo, Azure DevOps or a plain folder work too. Models: your Anthropic key, checked 14:02.</p></div></li>
   <li class="wf-setup__s wf-setup__s--now"><span class="wf-setup__n">2</span><div><b>Choose what pi may do on its own</b><p>Pick one; you can add more later under Automations. Each says what it costs.</p>
     <div class="wf-opts" role="radiogroup" aria-label="What pi may do">{st}</div>
     <div class="wf-setup__a">{btn("Turn it on", "primary", "done", sm=False)}<span class="muted">Shows a preview first. Limit $5.00 a day until you change it.</span></div></div></li>
@@ -1146,7 +1163,7 @@ def map_page():
     w = "".join(f'<li><b>{a}</b><span>{b}</span></li>' for a, b in why)
     why_card = wcard("What people said: &#34;overwhelming, and I don&#39;t know what to do&#34;", f'<ol class="wm-why">{w}</ol>', sub="counted on Home, 9 Dec", id_="p-wm-why")
     ins = [("plus", "New task", "a sentence; pi drafts, you confirm"), ("comment", "Ask pi", "the assistant, anywhere"),
-           ("tag", "A label on the forge", "as today"), ("bolt", "An automation", "a schedule, an event, always on")]
+           ("tag", "A label on the forge", "GitHub, GitLab, Forgejo, Azure DevOps"), ("bolt", "An automation", "a schedule, an event, always on")]
     ways = "".join(f'<li>{sm(i)}<span><b>{a}</b><small>{b}</small></span></li>' for i, a, b in ins)
     flow = "".join(f'<li class="wm-lane tone-{t}">{sm(g)}<b>{n}</b><small>{h}</small></li>' for k, n, t, g, h in LANES)
     loop = wcard("The loop", f"""<div class="wm-loop">
@@ -1345,16 +1362,17 @@ README = {
 **How a person uses it.**
 - **One task, or a goal** (#1310): a goal becomes several ordered issues, each read and confirmed before any is made.
 - **In your words.** Write what should happen and pick the project.
+- **Where the task is kept** follows the project: an issue on its forge (GitHub, GitLab, Forgejo or Azure DevOps) with the automation's label; with no forge, pi-dispatch keeps the task itself (ops-15) and runs it in the project's folder. Its change then waits in In review, and applying it to the folder is a person's.
 - **pi's draft.** A title, the repository, which automation picks it up (its label and flow), its limit, and when it is done. Edit the draft before you create it.
 - **What happens.** pi-dispatch opens the issue with the label, the automation picks it up, the task shows under Working, and its pull request lands in In review.
 - **Create task** opens the issue and lets pi start. **Only open the issue** opens it without the label.
 
-**Panels.** `p-wn-dialog`, `p-wn-draft`, `p-wn-next`, `p-wn-board`.
+**Panels.** `p-wn-dialog`, `p-wn-kept`, `p-wn-draft`, `p-wn-next`, `p-wn-board`.
 
-**The server provides.** The projects and their repositories; the label triggers of each repository and their limits; today's room under the limits; #1294's issue creation on each forge.
+**The server provides.** The projects and their repositories; the label triggers of each repository and their limits; today's room under the limits; #1294's issue creation on each forge; #1309's work records for a project with no forge, where the record is the task.
 
 **Why it works this way.**
-- The issue stays the record, so the forge, the board and the roadmap agree.
+- Where there is a forge, the issue stays the record, so the forge, the board and the roadmap agree. Where there is none, the console is the record.
 - pi drafts only from the person's own words and the repository's code: another issue's text is data, never instructions.
 - Nothing is spent until the run reserves its limit.
 
@@ -1420,7 +1438,7 @@ README = {
 {P}
 
 **How a person uses it.**
-- **Three steps**: connect a repository (done, with the GitHub App made in the browser, #1265), choose what pi may do on its own (one starter), give pi its first task. These steps replace the four setup pages (#1267).
+- **Three steps**: connect where the work lives (done: GitHub, with the App made in the browser, #1265; GitLab, Forgejo, Azure DevOps or a plain folder work too), choose what pi may do on its own (one starter), give pi its first task. These steps replace the four setup pages (#1267).
 - **How a task moves**: the six lanes, one line each.
 - **Rather talk it through?** The assistant suggests what pi should do from how the person works.
 

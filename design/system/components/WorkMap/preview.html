@@ -218,6 +218,13 @@
 .wf-compose__hint code, .wf-mono { font: 600 12px var(--font-mono); }
 .wf-pick { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: var(--radius-pill); background: var(--surface-2); font-size: 13px; color: var(--ink-muted); }
 .wf-pick b { color: var(--ink); }
+.wf-kept { display: grid; gap: 8px; padding: 12px 14px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); }
+.wf-kept .wf-h4 { margin: 0; }
+.wf-kept ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.wf-kept li { display: flex; gap: 8px; align-items: center; padding: 5px 8px; border-radius: 10px; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.wf-kept li .ic { flex: none; }
+.wf-kept li b { margin-right: 6px; color: var(--ink); }
+.wf-kept--on { background: var(--surface-2); }
 .wf-chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .wf-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: var(--radius-pill); background: var(--surface-2); color: var(--ink-muted); font-size: 12.5px; font-weight: 650; text-decoration: none; }
 .wf-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
@@ -481,7 +488,7 @@
 </div><div class="wf-cols wf-cols--map"><div class="wf-stack"><section class="wf-card" id="p-wm-loop" data-panel>
   <div class="wf-card__h"><h2>The loop</h2></div>
   <div class="wm-loop">
-  <ul class="wm-ins" aria-label="Ways in"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"/></svg><span><b>New task</b><small>a sentence; pi drafts, you confirm</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-comment"/></svg><span><b>Ask pi</b><small>the assistant, anywhere</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-tag"/></svg><span><b>A label on the forge</b><small>as today</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-bolt"/></svg><span><b>An automation</b><small>a schedule, an event, always on</small></span></li></ul>
+  <ul class="wm-ins" aria-label="Ways in"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"/></svg><span><b>New task</b><small>a sentence; pi drafts, you confirm</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-comment"/></svg><span><b>Ask pi</b><small>the assistant, anywhere</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-tag"/></svg><span><b>A label on the forge</b><small>GitHub, GitLab, Forgejo, Azure DevOps</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-bolt"/></svg><span><b>An automation</b><small>a schedule, an event, always on</small></span></li></ul>
   <span class="wm-arrow" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#i-chev-r"/></svg></span>
   <ol class="wm-flow" aria-label="Lanes, in order"><li class="wm-lane tone-idle"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-hourglass"/></svg><b>In line</b><small>Started, waiting its turn</small></li><li class="wm-lane tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-running"/></svg><b>Working</b><small>pi is on it</small></li><li class="wm-lane tone-parked"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg><b>Needs you</b><small>Only a person can move these</small></li><li class="wm-lane tone-attention"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pr"/></svg><b>In review</b><small>A pull request is open</small></li><li class="wm-lane tone-ok"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><b>Ready to merge</b><small>Checks passed and approved</small></li><li class="wm-lane tone-ok"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><b>Done</b><small>Merged or closed today</small></li></ol>
 </div>

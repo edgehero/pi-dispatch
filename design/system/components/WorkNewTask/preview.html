@@ -1,4 +1,4 @@
-<!-- @dsCard group="Work first" height=940 width=1440 subtitle="New task: your words, pi&#x27;s draft, and what happens when you create it" -->
+<!-- @dsCard group="Work first" height=1000 width=1440 subtitle="New task: your words, pi&#x27;s draft, and what happens when you create it" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -218,6 +218,13 @@
 .wf-compose__hint code, .wf-mono { font: 600 12px var(--font-mono); }
 .wf-pick { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: var(--radius-pill); background: var(--surface-2); font-size: 13px; color: var(--ink-muted); }
 .wf-pick b { color: var(--ink); }
+.wf-kept { display: grid; gap: 8px; padding: 12px 14px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); }
+.wf-kept .wf-h4 { margin: 0; }
+.wf-kept ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.wf-kept li { display: flex; gap: 8px; align-items: center; padding: 5px 8px; border-radius: 10px; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.wf-kept li .ic { flex: none; }
+.wf-kept li b { margin-right: 6px; color: var(--ink); }
+.wf-kept--on { background: var(--surface-2); }
 .wf-chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .wf-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: var(--radius-pill); background: var(--surface-2); color: var(--ink-muted); font-size: 12.5px; font-weight: 650; text-decoration: none; }
 .wf-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
@@ -512,11 +519,20 @@
       <h3 class="wf-h3">1 · In your words</h3>
       <textarea class="wf-compose__t wf-box" rows="5" aria-label="The task">The export button can be clicked twice while an export runs. Show that it is busy and ignore the second click.</textarea>
       <span class="wf-pick"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-folder"/></svg>Project <b>web</b><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev"/></svg></span>
+      <div class="wf-kept" id="p-wn-kept" data-panel aria-label="Where the task is kept">
+        <h4 class="wf-h4">Where the task is kept follows its project</h4>
+        <ul>
+          <li class="wf-kept--on"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-git"/></svg><span><b>web</b> an issue on GitHub</span></li>
+          <li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-git"/></svg><span><b>billing-ui</b> an issue on GitLab</span></li>
+          <li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-folder"/></svg><span><b>ops</b> kept here as ops-15, run in its folder on mini1</span></li>
+        </ul>
+        <p class="wf-hint">Forgejo and Azure DevOps work as GitHub does. Without a forge, the change waits in In review and applying it to the folder is yours.</p>
+      </div>
       <p class="wf-hint">pi reads only what you write here and acme/web&#39;s code. It drafts; you decide.</p>
     </section>
     <section class="wf-dlg__draft" id="p-wn-draft" data-panel aria-label="pi's draft">
       <h3 class="wf-h3">2 · pi&#39;s draft <span class="wf-pi wf-pi--sm" aria-label="pi">pi</span></h3>
-      <dl class="wf-props"><div><dt>Title</dt><dd><b>Export button: show it is busy, and ignore a second click</b></dd></div><div><dt>Project</dt><dd><span class="wf-ptag wf-ptag--w">web</span> acme/web</dd></div><div><dt>Picked up by</dt><dd><a class="link" href="#">Fix frontend issues</a>: label <code class="wf-mono">pi:frontend</code>, flow frontend-fix</dd></div><div><dt>Limit</dt><dd>$2.00 a run; today has $9.96 left</dd></div></dl>
+      <dl class="wf-props"><div><dt>Title</dt><dd><b>Export button: show it is busy, and ignore a second click</b></dd></div><div><dt>Project</dt><dd><span class="wf-ptag wf-ptag--w">web</span> acme/web</dd></div><div><dt>Kept as</dt><dd>an issue on GitHub, in acme/web</dd></div><div><dt>Picked up by</dt><dd><a class="link" href="#">Fix frontend issues</a>: label <code class="wf-mono">pi:frontend</code>, flow frontend-fix</dd></div><div><dt>Limit</dt><dd>$2.00 a run; today has $9.96 left</dd></div></dl>
       <div><h4 class="wf-h4">Done when</h4><ul class="wf-dw"><li>The button shows a spinner while an export runs.</li><li>A second click does nothing until the export ends.</li><li>A test covers both.</li></ul></div>
       <a class="link" href="#">Edit the draft</a>
     </section>

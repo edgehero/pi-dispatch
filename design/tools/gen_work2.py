@@ -402,6 +402,8 @@ def settings_page():
     conn = wcard("Connections", '<ul class="setl">' +
                  row("GitHub", "The App acme-pi, created here in your browser. 3 repositories.", btn("Manage", "")) +
                  row("GitLab", "acme on gitlab.com, through a token. 1 repository.", btn("Manage", "")) +
+                 row("Forgejo, Azure DevOps", "Not connected. Each works as GitHub does.", btn("Connect", "")) +
+                 row("Folders", "2 on mini1, with no forge. Their tasks are kept here.", btn("Manage", "")) +
                  row("Models", "Anthropic and OpenAI keys, checked 14:02.", btn("Manage", "")) + "</ul>", id_="p-wse-connections")
     backup = wcard("Backup", f'<p class="wf-say">A backup stops the services while it copies, so it runs on the host: <code class="wf-mono">pi-dispatch backup</code>, which checks what it copied. The last one was checked on 7 Dec.</p>', id_="p-wse-backup")
     inner = (head("Settings", "Everything is set here. No page sends you to a file, a variable or a command, except backup, which says why.") +
@@ -770,7 +772,7 @@ README2 = {
 - **General** (#1325, #1293): the default view, relative times, live transcripts and update looks as switches, never variables.
 - **Notifications** (#1326): what reaches a phone, and a test.
 - **Integrations** (#1323, #1264): known tools added in one Confirm; OAuth tools through the host's broker.
-- **Connections** (#1265): the GitHub App made in the browser.
+- **Connections** (#1265): the GitHub App made in the browser, GitLab through a token, Forgejo and Azure DevOps to connect, and folders with no forge, whose tasks pi-dispatch keeps itself.
 - **Backup** (#1322): the one thing that stays a command, and why.
 
 **Panels.** `p-wse-general`, `p-wse-notify`, `p-wse-integrations`, `p-wse-connections`, `p-wse-backup`.

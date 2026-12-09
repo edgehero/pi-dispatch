@@ -218,6 +218,13 @@
 .wf-compose__hint code, .wf-mono { font: 600 12px var(--font-mono); }
 .wf-pick { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: var(--radius-pill); background: var(--surface-2); font-size: 13px; color: var(--ink-muted); }
 .wf-pick b { color: var(--ink); }
+.wf-kept { display: grid; gap: 8px; padding: 12px 14px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); }
+.wf-kept .wf-h4 { margin: 0; }
+.wf-kept ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.wf-kept li { display: flex; gap: 8px; align-items: center; padding: 5px 8px; border-radius: 10px; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.wf-kept li .ic { flex: none; }
+.wf-kept li b { margin-right: 6px; color: var(--ink); }
+.wf-kept--on { background: var(--surface-2); }
 .wf-chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .wf-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: var(--radius-pill); background: var(--surface-2); color: var(--ink-muted); font-size: 12.5px; font-weight: 650; text-decoration: none; }
 .wf-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
@@ -481,7 +488,7 @@
 </div><div class="wf-cols"><div class="wf-stack"><section class="wf-card" id="p-wfr-steps" data-panel>
   <div class="wf-card__h"><h2>Three steps to your first finished task</h2><span class="wf-card__sub">1 of 3 done</span></div>
   <ol class="wf-setup">
-  <li class="wf-setup__s wf-setup__s--done"><span class="wf-setup__n"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg></span><div><b>Connect a repository</b><p>acme/web, through the GitHub App you created here in your browser. Models: your Anthropic key, checked 14:02.</p></div></li>
+  <li class="wf-setup__s wf-setup__s--done"><span class="wf-setup__n"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg></span><div><b>Connect where the work lives</b><p>acme/web on GitHub, through the GitHub App you created here in your browser. GitLab, Forgejo, Azure DevOps or a plain folder work too. Models: your Anthropic key, checked 14:02.</p></div></li>
   <li class="wf-setup__s wf-setup__s--now"><span class="wf-setup__n">2</span><div><b>Choose what pi may do on its own</b><p>Pick one; you can add more later under Automations. Each says what it costs.</p>
     <div class="wf-opts" role="radiogroup" aria-label="What pi may do"><label class="wf-opt wf-opt--on"><input type="radio" name="fr-start" checked><span class="wf-tpl__i"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg></span>
   <span><b>Fix issues with a label</b><small>Label an issue <code class='wf-mono'>pi:fix</code>; pi fixes it and opens a pull request.</small></span></label><label class="wf-opt"><input type="radio" name="fr-start"><span class="wf-tpl__i"><svg class="ic" aria-hidden="true"><use href="#i-issue"/></svg></span>
