@@ -34,21 +34,27 @@ export const RESIDENT_PINS_REFUSED = `pins.json must be {"version": 1, "pins": [
 const codeOf = (error) => (typeof error?.code === "string" && /^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(error.code) ? error.code : "error");
 
 /**
- * The names `pins.json` in `dir` lists: `{ absent }`, `{ wanted }`, `{ refused }` (not one), `{ changing }` (written while
- * read: the next pass reads it) or `{ unreadable }`. Opened without following a link, held to the checked file.
+ * One reserved file at the top of a resident's `/pages` (`file` in `dir`), read as the worker reads every file a resident
+ * writes while it runs: `lstat`ed, never through a link, opened `O_NOFOLLOW`, the open file held to the checked one
+ * (a regular file, the same inode and size) and still the same size and time after the read. Shared by the pins file,
+ * and since issue #1266 by the outbox (resident-message-flow.mjs), so the two are read by one rule.
+ *
+ * Answers `{ absent }`, `{ refused: "link" | "not-a-file" | "too-big" | "not-utf8" }` (a file that is not one, past
+ * `maxBytes` unread), `{ changing }` (written while read: the next pass reads it), `{ unreadable: code }`, or `{ text,
+ * source }`, `source` the file's `{ ino, size, mtimeMs }`, by which a caller tells a file it read already.
  */
-export function readResidentPinsFile(dir, { fs = nodeFs } = {}) {
-	const path = join(dir, RESIDENT_PINS_FILE);
+export function readResidentReservedFile(dir, file, { maxBytes, fs = nodeFs } = {}) {
+	const path = join(dir, file);
 	let st;
 	try {
 		st = fs.lstatSync(path);
 	} catch (error) {
 		return error?.code === "ENOENT" ? { absent: true } : { unreadable: codeOf(error) };
 	}
-	if (!st.isFile() || st.isSymbolicLink()) return { refused: RESIDENT_PINS_REFUSED };
-	if (st.size > RESIDENT_PINS_MAX_BYTES) return { refused: RESIDENT_PINS_REFUSED };
+	if (st.isSymbolicLink()) return { refused: "link" };
+	if (!st.isFile()) return { refused: "not-a-file" };
+	if (st.size > maxBytes) return { refused: "too-big" };
 	let fd = null;
-	let text;
 	try {
 		fd = fs.openSync(path, nodeFs.constants.O_RDONLY | nodeFs.constants.O_NOFOLLOW | (nodeFs.constants.O_NONBLOCK ?? 0));
 		const open = fs.fstatSync(fd);
@@ -60,15 +66,33 @@ export function readResidentPinsFile(dir, { fs = nodeFs } = {}) {
 			if (n === 0) break;
 			read += n;
 		}
-		if (read !== bytes.length) return { changing: true };
-		text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+		const after = fs.fstatSync(fd);
+		if (read !== bytes.length || after.size !== st.size || after.mtimeMs !== st.mtimeMs) return { changing: true };
+		let text;
+		try {
+			text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+		} catch {
+			return { refused: "not-utf8" };
+		}
+		return { text, source: { ino: st.ino, size: st.size, mtimeMs: st.mtimeMs } };
 	} catch (error) {
-		return error instanceof TypeError ? { refused: RESIDENT_PINS_REFUSED } : { unreadable: codeOf(error) };
+		// A link swapped in after the check fails the open with ELOOP: a file that is not one, never a fault of the host.
+		return error?.code === "ELOOP" ? { refused: "link" } : { unreadable: codeOf(error) };
 	} finally {
 		if (fd !== null) try { fs.closeSync(fd); } catch { /* closed */ }
 	}
+}
+
+/**
+ * The names `pins.json` in `dir` lists: `{ absent }`, `{ wanted }`, `{ refused }` (not one), `{ changing }` (written while
+ * read: the next pass reads it) or `{ unreadable }`. Read by `readResidentReservedFile`'s rule.
+ */
+export function readResidentPinsFile(dir, { fs = nodeFs } = {}) {
+	const got = readResidentReservedFile(dir, RESIDENT_PINS_FILE, { maxBytes: RESIDENT_PINS_MAX_BYTES, fs });
+	if (got.absent || got.changing || got.unreadable) return got;
+	if (got.refused) return { refused: RESIDENT_PINS_REFUSED };
 	let raw;
-	try { raw = JSON.parse(text); } catch { return { refused: RESIDENT_PINS_REFUSED }; }
+	try { raw = JSON.parse(got.text); } catch { return { refused: RESIDENT_PINS_REFUSED }; }
 	if (raw === null || typeof raw !== "object" || Array.isArray(raw) || Object.keys(raw).sort().join(",") !== "pins,version" || raw.version !== RESIDENT_PINS_VERSION || !Array.isArray(raw.pins)) return { refused: RESIDENT_PINS_REFUSED };
 	const names = raw.pins;
 	if (names.length > ARTIFACT_PINS_MAX || names.some((n) => typeof n !== "string" || !ARTIFACT_NAME_RE.test(n) || n === RESIDENT_PINS_FILE || n === "page.json") || new Set(names).size !== names.length) return { refused: RESIDENT_PINS_REFUSED };

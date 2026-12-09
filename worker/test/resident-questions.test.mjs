@@ -158,6 +158,20 @@ test("an answer reaches the /inbox once: a file of the contract's shape, mode 04
 	assert.deepEqual(w.read(w.files()[1]).content.answer, { text: "Its token ran out." });
 });
 
+test("the questions pass removes only top-level files named as an answer is: a message in inbox/messages and the outbox's answer in inbox/outbox.json survive it (#1266)", { skip }, async () => {
+	const w = await world();
+	await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(ROUTE) });
+	const messages = join(w.inbox, "messages");
+	fs.mkdirSync(messages, { recursive: true });
+	const message = `000001-${"c".repeat(32)}.json`;
+	fs.writeFileSync(join(messages, message), "{}", { mode: 0o444 });
+	fs.writeFileSync(join(w.inbox, "outbox.json"), "{}", { mode: 0o444 });
+	fs.writeFileSync(join(w.inbox, `000009-${"d".repeat(32)}.json`), "{}");
+	assert.equal((await w.questions.deliver({ name: w.name, lease: w.lease, force: true })).removed, 1, "a stray answer at the top goes");
+	assert.deepEqual(fs.readdirSync(messages), [message], "a message's file, a folder below, stays");
+	assert.ok(fs.existsSync(join(w.inbox, "outbox.json")), "and the outbox's answer, a name no answer takes");
+});
+
 test("a crash between the file and the claim, or a claim the lease refused: the file found by its id counts as written and only the claim runs, so the same host never writes it twice; a lost lease never delivers; a counter that is not one stops delivery (#1166)", { skip }, async () => {
 	const w = await world();
 	await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(ROUTE, WHY) });

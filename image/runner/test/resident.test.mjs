@@ -25,10 +25,13 @@ const policy = (error) => error?.piDispatchExit === EXIT_POLICY;
 test("PI_RESIDENT unset or empty is a job, 1 is a resident, and anything else is refused", () => {
 	assert.equal(readResidentMode({}), null);
 	assert.equal(readResidentMode({ PI_RESIDENT: "" }), null);
-	assert.deepEqual(readResidentMode(RESIDENT), { name: "triage", heartbeat: "/run/pi-dispatch/heartbeat/beat", segmentEndMs: 1767225600000, keyless: false, questions: false });
+	assert.deepEqual(readResidentMode(RESIDENT), { name: "triage", heartbeat: "/run/pi-dispatch/heartbeat/beat", segmentEndMs: 1767225600000, keyless: false, questions: false, messages: false });
 	// Issue #1193: whether its page may ask questions, for a starter's desk.
 	assert.equal(readResidentMode({ ...RESIDENT, PI_RESIDENT_QUESTIONS: "1" }).questions, true);
 	for (const bad of ["", "0", "true"]) assert.throws(() => readResidentMode({ ...RESIDENT, PI_RESIDENT_QUESTIONS: bad }), policy, JSON.stringify(bad));
+	// Issue #1266: whether its entry declares messages, for its message tools and its desk.
+	assert.equal(readResidentMode({ ...RESIDENT, PI_RESIDENT_MESSAGES: "1" }).messages, true);
+	for (const bad of ["", "0", "true"]) assert.throws(() => readResidentMode({ ...RESIDENT, PI_RESIDENT_MESSAGES: bad }), policy, JSON.stringify(bad));
 	for (const bad of ["0", "true", "yes", " 1", "1 "]) assert.throws(() => readResidentMode({ ...RESIDENT, PI_RESIDENT: bad }), policy, JSON.stringify(bad));
 });
 

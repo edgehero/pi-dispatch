@@ -23158,6 +23158,16 @@ read the row as invalid).
   page may ask, three at most), replaces `/pages/page.json` whole. A turn refused or unanswered writes the feed's own
   numbers instead, and so does the keyless rest of a spent day, which opens no model. It then waits `every` minutes, or
   until an answer arrives. Its state (cycle, cursor, answers read) is `/state/desk/desk.json`; it beats every 15 seconds.
+- **Its messages (AMENDED 2026-12-10, #1266)**: where `PI_RESIDENT_MESSAGES=1`, a cycle also reads the messages new in
+  `/inbox/messages` and puts each one's `framed` text, under its id, below the facts in its prompt, never the file's
+  JSON or its raw text; its answer may carry `replies: [{ to, text }]` beside the page, at most 3 a cycle, one per
+  message, each to a message its folder holds, which it writes into `/pages/outbox.json` through the message tools'
+  one writer (`appendOutbox`) under an id of its cycle (`desk-<cycle>-<n>`), so a cycle a restart runs again lists none
+  twice. A new message ends its wait as a new answer does. Its registry stays empty: replies are its only way out, and
+  the worker judges each (`DES-RESIDENT-MESSAGES-VIA-THE-WORKER`). Rejected: a `message_reply` tool in its registry (a
+  tool loop per cycle, and a turn's cost no longer one call), and raw message JSON in the prompt (the frame is what
+  says a message carries no authority). A cycle carries at most 10 new messages, the oldest unseen first; only those
+  are marked seen, and a message still unseen starts the next cycle at its next poll, so a backlog is never dropped.
 - **pi-durable** (the owner's 5 Dec decision, reversing the 2026-10-12 decline for this use alone): the turn is a pi-durable
   conversation over SQLite in `/state/desk`, submitted under the cycle's `requestId`, so a restart rejoins a kept turn and
   never asks twice; the context is reset after each answer, so a desk's cost does not grow with its age. pi-durable reaches
@@ -23171,9 +23181,9 @@ read the row as invalid).
 ## DES-RESIDENT-MESSAGES-VIA-THE-WORKER
 
 - **Status**: **PROPOSED, its ground LANDED 2026-12-09** (#1266): the entry's `messages` field and its pair rule, the
-  message store as a library (`INT-RESIDENT-MESSAGES-KEY`) and the audit rows' shape. The delivery and the outbox, then
-  the console's panel, build the rest of this entry; until then a worker refuses such a resident's start
-  (`messages-not-built`). `REQ-RESIDENT-MESSAGES` says what it is for.
+  message store as a library (`INT-RESIDENT-MESSAGES-KEY`) and the audit rows' shape. **The delivery and the outbox
+  LANDED 2026-12-10** (#1266, "As built" below), with the runner's tools and the desk's replies; the console's panel
+  builds the rest. `REQ-RESIDENT-MESSAGES` says what it is for.
 - **The decision**: every message goes through the workers and Valkey. A person's message is the console's write into
   the store. The recipient's worker, holding its lease, writes each queued message into the resident's
   `/inbox/messages` as a read-only file (numbered by its own counter, `messages.seq`, written under a temporary name and
@@ -23199,6 +23209,42 @@ read the row as invalid).
   is written, since the console shows it and nothing carries it further, and its `to` is the person's own shape, so the
   thread reads without a second lookup. The store reads no triggers file: the console imports it too, and the pair is
   the caller's reading.
+- **As built (2026-12-10, #1266)**: `worker/src/resident-message-flow.mjs`, asked by the supervisor where it asks a
+  resident's questions: the delivery forced before each start and every tick while it runs, the outbox every tick while
+  it runs and once more at a segment's end after the halt (an entry written in its last seconds is still sent).
+  - **The delivery** judges each queued message again against the triggers file as the worker reads it now, the
+    person's way (`messages.people`) as well as the pair, so an entry that drops either has what waited refused
+    `not-declared` at its next pass, never kept queued for a week; it writes the file before it claims it, as an
+    answer's file is, and reads the thread whole only when its counter moved, what it judges by changed, five minutes
+    passed or a start forces it. A file stays only while its message is delivered and open: answered, withdrawn,
+    expired or refused, it goes at the next complete pass. The file carries `framed`, the worker's frame of the text,
+    built by the steer frame's words (`frameResidentMessage`), so no runner can hand a model the text unframed by
+    mistake.
+  - **The outbox** is read on the 5-second tick rather than with the pages' minute, so an answer a person waits for
+    leaves within seconds; when the file's inode, size or time moved, so a quiet resident costs a stat, and whole at
+    least once a minute and at a segment's end whatever they say, since a rewrite in place can keep all three. It
+    counts as read only once its answer is written, so an answer write that failed is tried again on the next tick
+    (the resident's next write waits on the answer to drop what was settled). One file that is not one is refused
+    whole, but an entry is judged on its own: a resident that writes one entry a later release understands (`read`)
+    still sends the rest. Each entry is settled in the same script as the message it causes (`outbox`), and the
+    settlements are pruned to the ids the file lists, so the hash holds one file's worth; for that reason it needs no
+    time to live, and has none: it is cleared when the file goes, when the entry drops `messages`, and when it is
+    removed. Refusals are audited as the store bounds them: one row each inside the sender's hour, one summary row past
+    it.
+  - **A reply travels on its original's pair**, judged by the same rule on the replier's worker (at the outbox) and on
+    the recipient's (at delivery), each on its own file: the pair from the original's sender to the replier, both
+    entries naming it. So a one-way pair carries its recipient's answers back, and an answer is never accepted on one
+    worker and refused on the other.
+  - **Rejected**: a time to live on the settlements (seven days was tried: a quiet resident's outbox still listed its
+    last entries when they lapsed, and the next worker to read it sent them again); judging an answer on the pair from
+    the replier (a one-way pair accepted the answer at the outbox and refused it at delivery, so it was lost); settling
+    an entry after its write, in a second call (a worker that died between the two sent the
+    entry again on its next read; the one script makes that impossible); keeping settlements for their 7 days without
+    a prune (a resident rewriting its outbox every tick would grow the hash without bound); refusing the whole outbox
+    for one unknown entry (an image of a later release would have every message of the file refused on an older
+    worker); keeping a delivered message's file after its answer (the folder would only grow, and a desk would read
+    what it answered as new); reading the outbox with the pages' minute (an answer would wait up to a minute for no
+    reason the file's own check does not already serve).
 - **Rejected**:
   - **An exchange directory between the two**: it joins two residents of one worker only (it is a mount), nothing
     crossing it is bounded or audited, and pi-dispatch never reads it, so it can neither check nor record what crosses.
@@ -24793,3 +24839,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-09 (#1301, what an item is a part of) | **`DES-ROADMAPS` AMENDED**: NEW dated bullet "What an item is a part of, on the lanes": a lane item says `part of` its forge parent (named wherever it is) and its `parts` the read holds open, before what it depends on, at most four, on every forge; the Overview's Now unchanged; REJECTED a part as a Gantt arrow (a part is no dependency) and a parts count. GitLab's parents and children are read since #1301 (`INT-ROADMAP-ITEMS`). **Code evidence**: admin/src/console/panels/roadmap.mjs -> roadmapModel, dependencyHtml. |
 | 2026-12-09 (#1336, #1337, #1338, #1339) | **`DES-WAITING-REASONS` AMENDED**, NEW first bullet: the lever table's two actions a person takes on the row (Start now, Clear cooldown, `waitActionsOf`), drawn as buttons for an operator and named as pages for a viewer and an agent; how Start now reaches the worker (a day-long mark the wait gate reads and never takes, plus BullMQ's promote; the confirm's re-read and the compare-and-delete), its mixed-version behaviour, and four rejected ways; a size that fits no slot and a newer release said with their numbers. The Rejected note on the host budget's dimension says the never-fits record now names one. **`DES-MODEL-FAILOVER` AMENDED**, NEW bullet "A person clears a cooldown": the compare-and-delete, the wake through the pause windows' release, and why no worker watches the key. Every other bullet UNCHANGED, checked. |
 | 2026-12-10 (#1293, PR 3, host requests) | **`DES-BROWSER-MANAGED-DEPLOYMENT` AMENDED**, as built: "The worker restarts itself" gains how (the consumer supervisor's local stop, BullMQ's `whenCurrentJobsFinished(false)` raced against the deadline, `stop()`, exit 75 after the answer is written; REJECTED the Worker's own waiting `pause()`, which the supervisor read as a failed consumer), the marker in each unit and a unit rendered before it still setup's own, and the keys `restartNeeded` reads; NEW "The transport is chosen by capability" (the queue where the row says the worker answers, the console's own host included; the child only on the console's own host where its worker cannot answer; the worker reusing the child's planners, never its process). **UNCHANGED, checked**: `DES-HOST-REGISTRY` (both row fields display and transport choice only, so deleting `host:*` still changes no decision), `DES-OPERATOR-CONSOLE`, `DES-BROWSER-FIRST-RUN-SETUP`. **Code evidence**: worker/src/worker-restart.mjs -> makeWorkerRestart; worker/src/consumer-supervision.mjs (unchanged, its `stop`); worker/src/restart-needed.mjs -> bootRestartNeeded; worker/src/service.mjs -> withoutManagedMarker; admin/src/host-requests-client.mjs -> hostTransport. |
+| 2026-12-10 (#1266: the messages delivered, sent and answered) | **`DES-RESIDENT-MESSAGES-VIA-THE-WORKER` AMENDED**: the delivery and the outbox LANDED, "As built": where the supervisor asks them, the delivery's judgment of a person's way and a pair against the file now, a reply travelling on its original's pair at both ends, the outbox read whole at least once a minute and always at a segment's end and counted read only once answered, settlements with no time to live, refusals audited as the store bounds them, the file before the claim, the read only when the thread moved, what the folder keeps, the frame the worker writes into the file, the outbox on the tick and only when the file moved, a file refused whole and an entry judged on its own, the settlement in the same script and its prune. Rejected: a time to live on the settlements (it lapsed under a quiet outbox, and the entries were sent again), an answer judged on the pair from the replier (lost in a one-way pair), a settlement in a second call, settlements kept without a prune, the whole outbox refused for one unknown entry, a delivered message's file kept past its answer, the outbox read with the pages' minute. **`DES-DESK-RESIDENT` AMENDED**: a dated bullet "Its messages": the framed messages in its prompt below its facts, 10 a cycle oldest first with the rest carried, up to 3 replies a cycle written through the tools' one writer under ids of the cycle, a new message ending its wait; rejected a reply tool in its registry and raw message JSON in its prompt. **UNCHANGED, checked**: `DES-RESIDENT-SUPERVISOR` (the messages seam joins the questions' at the same places: before a start, every running tick, the stop after the halt; no state, fence or order of its own moves), `DES-STEER-VIA-READONLY-INBOX-MOUNT` (a job's steer inbox is as it was), `DES-RESIDENT-FORGE-READ-ON-THE-HOST` (its read is still refused, `forge-read-not-built`, and an outbox `read` entry `not-built`), `DES-FLEET-CHAT` (it takes no messages). **Code evidence**: worker/src/resident-message-flow.mjs -> makeResidentMessageFlow; worker/src/resident-messages.mjs -> the outbox settlement in its script, settleOutbox, pruneOutbox; worker/src/resident-supervisor.mjs -> deliverMessages, readOutbox; image/runner/src/desk.mjs -> readInboxMessages, repliesFromAnswer; image/runner/src/resident-messages.mjs -> appendOutbox. |

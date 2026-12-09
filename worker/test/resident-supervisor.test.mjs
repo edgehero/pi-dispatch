@@ -38,7 +38,7 @@ function fakeHandle() {
  * Everything the supervisor asks, as fakes writing one ordered log. `pauses` and `kill` are mutable: the test changes
  * them between ticks. `leaseHeld` false makes the lease answer `elsewhere`; `fenceAfter` makes `heldFor` false.
  */
-function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), budgetFits = true, money = false, credentials = null, pages = false, questions = false, chat = false, subscriptions = null } = {}) {
+function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), budgetFits = true, money = false, credentials = null, pages = false, questions = false, messages = false, chat = false, subscriptions = null } = {}) {
 	const calls = [];
 	const h = { calls, residentsDir, t: T0, entries, kill: false, killThrows: false, pauses: {}, pausesUnreadable: false, leaseHeld: true, heldFor: true, renewLost: false, auditFails: false, handles: [], preStart: null, statusWrites: [], auditRows: [], logs: [], reattachAnswer: null, holder: null, notes: [], noteFails: false, segments: 0, reserved: null, openRecords: {}, runArgs: [], recordFields: [], closeFields: [], pushed: [], seq: 0, keyStart: 0, remaining: 1_500_000, openAnswer: null, prepareAnswer: null, walkAnswer: null, settleAnswer: null, pageWrites: [], pageRefusals: [], restarts: {}, restartsUnreadable: false, takeFenced: false };
 	const lease = {
@@ -256,6 +256,22 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 				calls.push(["q-withdraw-all", name, l === lease]);
 				return { withdrawn: 0, failed: 0 };
 			},
+		} } : {}),
+		// Issue #1266: the messages seam, logging each call with the lease it was handed and what it was handed with it.
+		...(messages ? { messages: {
+			async deliver({ name, block: b, lease: l, held, force }) {
+				calls.push(["m-deliver", name, l === lease, held(), force === true, b?.[name]?.messages ?? null]);
+				return h.messagesAnswer ?? { delivered: 0, refused: 0, removed: 0, failed: 0 };
+			},
+			async outbox({ name, block: b, lease: l, held, secretValues, force }) {
+				calls.push(["m-outbox", name, l === lease, held(), secretValues, Boolean(b?.[name]), force === true]);
+				return { sent: 0, refused: 0, failed: 0 };
+			},
+			async clearOutbox({ name, lease: l }) {
+				calls.push(["m-clear-outbox", name, l === lease]);
+				return { ok: true };
+			},
+			forget: (name) => calls.push(["m-forget", name]),
 		} } : {}),
 		residentsDir,
 		maxTurns: 30,
@@ -554,6 +570,77 @@ test("questions: the inbox is made at the start; the answers are delivered befor
 	const resumed = h.names(from);
 	assert.ok(resumed.indexOf("q-deliver") !== -1 && resumed.indexOf("q-deliver") < resumed.indexOf("run"), "delivered as it starts again");
 	assert.deepEqual(of("q-withdraw-all"), [], "an entry that asks keeps its questions");
+});
+
+test("messages: delivered right before each start, after the answers, and every running tick, then the outbox read; the outbox read once more at the segment end, after the halt and before the egress close, with the secret values its container held; the status says messages while the entry declares them (#1266)", async () => {
+	const pair = { people: true, to: ["labeler"], from: ["labeler"] };
+	const entries = () => block({ heartbeat: false, pages: { questions: true }, messages: pair, models: ["openrouter/nace-ai/drex-max", "anthropic/claude-sonnet-5-5"], dayHoldUsd: "4", secrets: { OPENROUTER_API_KEY: "op://vault/openrouter" } }, { labeler: { purpose: "label", image: IMAGE, command: "/label", folder: "/srv/labeler", worker: "mini3", venue: "local", pages: {}, messages: { to: ["triage"], from: ["triage"] } } });
+	const h = harness({ entries: entries(), pages: true, questions: true, messages: true, money: true });
+	const of = (kind, from = 0) => h.calls.slice(from).filter((c) => c[0] === kind);
+	await h.sup.boot();
+	const names = h.names();
+	assert.ok(names.indexOf("q-deliver") < names.indexOf("m-deliver") && names.indexOf("m-deliver") < names.indexOf("run"), "what waited is in its /inbox before the container starts, the answers first");
+	assert.ok(names.indexOf("m-deliver") < names.indexOf("spend-open"), "free, so before anything reserves");
+	assert.deepEqual(of("m-deliver")[0], ["m-deliver", "triage", true, true, true, h.entries.triage.messages], "forced, behind this resident's lease, judged against the whole block");
+	assert.deepEqual(of("m-outbox"), [], "no outbox before its container runs");
+	assert.deepEqual(h.statusWrites.at(-1).messages, { people: true }, "its status says this worker delivers its messages");
+	let from = h.calls.length;
+	h.t += RESIDENT_TICK_MS;
+	await h.sup.tick();
+	const tick = h.names(from);
+	assert.ok(tick.indexOf("m-deliver") !== -1 && tick.indexOf("m-deliver") < tick.indexOf("m-outbox"), "every tick: its messages, then its outbox");
+	assert.deepEqual(of("m-deliver", from)[0].slice(4, 5), [false], "not forced while it runs");
+	const outbox = of("m-outbox", from)[0];
+	assert.deepEqual([outbox[2], outbox[3], outbox[5], outbox[6]], [true, true, true, false], "a tick's read trusts the file's facts");
+	assert.deepEqual(outbox[4], ["sk-test-start-1"], "the secret values its container holds, so what it sends is cleaned of them");
+	// A stop (a person's pause): the outbox once more after the halt, before the grant goes.
+	h.pauses = { triage: { by: "rob", at: new Date(h.t).toISOString(), kind: "person" } };
+	from = h.calls.length;
+	h.t += RESIDENT_TICK_MS;
+	await h.sup.tick();
+	const stop = h.names(from);
+	assert.ok(stop.indexOf("stop") < stop.lastIndexOf("m-outbox") && stop.lastIndexOf("m-outbox") < stop.indexOf("egress-close"), stop.join(","));
+	assert.deepEqual(of("m-outbox", from).at(-1)[4], ["sk-test-start-1"], "with the stopped container's secret values");
+	assert.equal(of("m-outbox", from).at(-1)[6], true, "and forced: read whatever the file's facts say");
+	assert.deepEqual(of("m-clear-outbox"), [], "an entry with messages keeps its settlements");
+	from = h.calls.length;
+	h.t += RESIDENT_TICK_MS;
+	await h.sup.tick();
+	assert.deepEqual([...of("m-deliver", from), ...of("m-outbox", from)], [], "nothing is read or written while it is stopped");
+	// Moved off messages: the status says nothing of them, and a new start refuses what waited (forced), with no outbox.
+	h.pauses = {};
+	h.entries = block({ heartbeat: false, pages: { questions: true } });
+	from = h.calls.length;
+	h.t += RESIDENT_TICK_MS;
+	await h.sup.tick();
+	assert.deepEqual(of("m-deliver", from).map((c) => [c[4], c[5]]), [[true, null]], "forced once at its start, judged with no messages declared");
+	h.t += RESIDENT_TICK_MS;
+	await h.sup.tick();
+	assert.deepEqual([...of("m-deliver", from).slice(1), ...of("m-outbox", from)], [], "and never every tick for an entry without them");
+	assert.deepEqual(of("m-clear-outbox", from), [["m-clear-outbox", "triage", true]], "its settlements cleared once, behind its lease");
+	assert.equal(h.statusWrites.at(-1).messages, undefined);
+	assert.equal(residentStatusRow(h.statusWrites.at(-1)).messages, undefined, "a row without them carries no messages key");
+});
+
+test("messages: a new lease forgets what the flow remembered, and a removed entry too (#1266)", async () => {
+	const h = harness({ entries: block({ heartbeat: false, pages: {}, messages: { people: true } }), pages: true, messages: true });
+	await h.sup.boot();
+	assert.deepEqual(h.calls.filter((c) => c[0] === "m-forget"), [["m-forget", "triage"]], "taken: read again whole");
+	h.entries = validateResidents({}, "triggers.json");
+	h.t += RESIDENT_TICK_MS;
+	await h.sup.tick();
+	assert.deepEqual(h.calls.filter((c) => c[0] === "m-forget").length, 2, "removed: forgotten before its lease goes");
+	assert.deepEqual(h.calls.filter((c) => c[0] === "m-clear-outbox"), [["m-clear-outbox", "triage", true]], "and its settlements cleared, behind its lease");
+});
+
+test("messages: an entry moved to another worker keeps its outbox's settlements for the worker that runs it now (#1266)", async () => {
+	const h = harness({ entries: block({ heartbeat: false, pages: {}, messages: { people: true } }), pages: true, messages: true });
+	await h.sup.boot();
+	h.entries = block({ heartbeat: false, pages: {}, messages: { people: true }, worker: "mini3" });
+	h.t += RESIDENT_TICK_MS;
+	await h.sup.tick();
+	assert.deepEqual(h.calls.filter((c) => c[0] === "m-clear-outbox"), []);
+	assert.ok(h.calls.some((c) => c[0] === "lease-release"), "its lease given up all the same");
 });
 
 test("questions: an entry that stops asking withdraws them once behind the lease, its page then refusing a question block; one that asks again syncs again; a removed entry withdraws them before its page and its lease go; without questions nothing is synced or delivered (#1166)", async () => {

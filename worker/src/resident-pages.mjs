@@ -20,7 +20,8 @@
  * values its container was handed: its provider keys, a writer's tokens and file secrets); a binary file that holds one
  * literally is dropped (`secret`). The limits are the smaller of the entry's `pages` and this host's artifacts settings
  * (`residentPagesLimits`), the total being `PI_ARTIFACTS_MAX_RUN_MB`; `PI_ARTIFACTS_MAX_FILES=0` keeps no file at all.
- * `page.json` is reserved (`RESIDENT_PAGE_FILE`): never kept as a file, since it is the resident's living page (#1164).
+ * `page.json` is reserved (`RESIDENT_PAGE_FILE`): never kept as a file, since it is the resident's living page (#1164);
+ * so are `pins.json` (#1192), `roadmap.json` (#1254) and `outbox.json` (#1266), each a resident's ask of its worker.
  *
  * THE STORE keeps the latest copy of every name the folder holds, and a name the resident no longer keeps for
  * `PI_ARTIFACTS_RETENTION_DAYS` after it left (0 keeps it), within the count and total: what the folder holds first, then
@@ -38,6 +39,7 @@ import { join } from "node:path";
 import { ARTIFACT_NAME_RE, ARTIFACTS_FILES_DIR, ARTIFACTS_MANIFEST, ARTIFACTS_MANIFEST_MAX_BYTES, RESIDENT_PAGE_FILE, RESIDENT_PAGES_MANIFEST_VERSION, RESIDENT_PAGES_STORE, residentPagesDirOf, residentPagesManifestOf } from "./artifacts-record.mjs";
 import { artifactTypeOf } from "./artifacts.mjs";
 import { RESIDENT_PAGE_MAX_BYTES, residentPageMaxBytes } from "./resident-page.mjs";
+import { RESIDENT_OUTBOX_FILE } from "./resident-message-flow.mjs";
 import { RESIDENT_PINS_FILE, readResidentPinsFile } from "./resident-pins.mjs";
 import { RESIDENT_ROADMAP_FILE, readResidentRoadmapFile } from "./resident-roadmap.mjs";
 import { makeRedactor } from "./redact-secrets.mjs";
@@ -189,9 +191,9 @@ export function keepResidentPages({ dir, artifactsDir, name, limits, secretValue
 			total += entry.size;
 		};
 		for (const file of maxFiles === 0 ? [] : [...names].sort()) {
-			// A temporary name (written, then renamed into place), the living page, its pins (issue #1192) and its roadmap ask
-			// (issue #1254) are never this pass's files.
-			if (file.startsWith(".") || file === RESIDENT_PAGE_FILE || file === RESIDENT_PINS_FILE || file === RESIDENT_ROADMAP_FILE) continue;
+			// A temporary name (written, then renamed into place), the living page, its pins (issue #1192), its roadmap ask
+			// (issue #1254) and its outbox (issue #1266) are never this pass's files.
+			if (file.startsWith(".") || file === RESIDENT_PAGE_FILE || file === RESIDENT_PINS_FILE || file === RESIDENT_ROADMAP_FILE || file === RESIDENT_OUTBOX_FILE) continue;
 			if (!ARTIFACT_NAME_RE.test(file)) { drop("name"); continue; }
 			held.add(file);
 			if (secrets.some((s) => file.includes(s.toString()))) { drop("secret"); continue; }

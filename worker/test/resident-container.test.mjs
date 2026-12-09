@@ -300,6 +300,23 @@ test("the inbox: an entry with pages gets its own folder read-only at /inbox (it
 	assert.throws(() => buildResidentRunArgs(spec({ mounts: { ...spec().mounts, inbox: "rel/inbox" } })), /refusing inbox/);
 });
 
+test("an entry that declares messages runs with PI_RESIDENT_MESSAGES=1 and its inbox mounted read-only, where its messages land in inbox/messages; its counter is never mounted (#1266)", () => {
+	const dir = tempDir("resident-runner-messages-");
+	const base = { purpose: "p", image: IMAGE, command: "/triage", folder: "/srv/triage", worker: "mini2", venue: "local", heartbeat: false, pages: {} };
+	const seen = [];
+	const runner = makeResidentRunner({ venue: "local", bin: "docker", spawnFn: (bin, args) => (seen.push(args), fakeChild()), logsDir: join(dir, "logs"), residentsDir: join(dir, "residents"), options: async () => ({}), hostEnv: {} });
+	const run = (entry) => runner.run({ entry, segment: seen.length + 1, segmentEndMs: SEGMENT_END, maxTurns: 30, options: { user: null, relabel: false, cgroupParent: RESIDENT_CGROUP_PARENT } }).kill();
+	run(validateResidents({ triage: { ...base, messages: { people: true } } }, "t.json").triage);
+	run(validateResidents({ triage: { ...base, messages: { people: false } } }, "t.json").triage);
+	const envOf = (args) => args.flatMap((a, i) => (args[i - 1] === "-e" ? [a] : []));
+	// Passed as PI_RESIDENT_QUESTIONS is, by name, its value "1" from the client's environment.
+	assert.ok(envOf(seen[0]).some((e) => e === "PI_RESIDENT_MESSAGES" || e === "PI_RESIDENT_MESSAGES=1"), envOf(seen[0]).join(" "));
+	assert.ok(!envOf(seen[1]).some((e) => e.startsWith("PI_RESIDENT_MESSAGES")), "people: false grants nothing, so the entry has no messages");
+	const inbox = join(dir, "residents", "triage", "inbox");
+	assert.ok(mountsOf(seen[0]).includes(`${inbox}:/inbox:ro`));
+	assert.ok(!mountsOf(seen[0]).some((m) => m.includes("messages.seq")), "the counter beside the inbox is never mounted");
+});
+
 test("every mount a resident's container gets but its models file is one the runner reads no configuration from: the worker's mounts and the runner's roots agree (#1162)", () => {
 	for (const [field, path] of Object.entries(RESIDENT_MOUNTS)) {
 		if (field === "models") continue;
@@ -352,6 +369,10 @@ test("the fleet chat's container: stdin-frames and PI_FLEET_CHAT in its env, its
 	assert.equal(env().PI_FLEET_CHAT, undefined, "only the fleet chat's");
 	assert.equal(residentEnv({ name: "triage", command: "/desk board", heartbeat: { missedAfterSeconds: 60 }, segmentEndMs: SEGMENT_END, maxTurns: 30, questions: true }).PI_RESIDENT_QUESTIONS, "1", "a page that may ask (#1193)");
 	assert.equal(env().PI_RESIDENT_QUESTIONS, undefined);
+	// Issue #1266: an entry that declares messages tells its runner so, and one without says nothing.
+	assert.equal(residentEnv({ name: "triage", command: "/desk board", heartbeat: { missedAfterSeconds: 60 }, segmentEndMs: SEGMENT_END, maxTurns: 30, messages: true }).PI_RESIDENT_MESSAGES, "1");
+	assert.equal(env().PI_RESIDENT_MESSAGES, undefined);
+	assert.throws(() => residentEnv({ name: "triage", command: "/desk board", heartbeat: { missedAfterSeconds: 60 }, segmentEndMs: SEGMENT_END, maxTurns: 30, messages: "yes" }), /messages says/);
 	assert.throws(() => env({ fleetChat: true }), /fleetChat is a model side running \/fleet-chat/);
 	assert.throws(() => env({ command: "/fleet-chat", fleetChat: true }), /fleetChat is a model side/, "no models, no fleet chat");
 	const dir = tempDir("resident-chat-");

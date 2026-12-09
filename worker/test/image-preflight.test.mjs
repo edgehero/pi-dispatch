@@ -621,7 +621,7 @@ test("a resident start (issue #1136) needs resident and exitAuth, a writer's als
 	// A job never carries `resident`, so an image without the token runs every job as before, a command job included.
 	const old = makeImagePreflight({ image: "pi-job:v", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label(base.join(","))) });
 	for (const job of [{ kind: "github" }, { kind: "local", command: "serve" }, { kind: "github", forge: { profile: "p" } }]) assert.equal((await old(job)).ok, true, JSON.stringify(job));
-	assert.match(row.comment("img", "declares: commands"), /takes `resident` and `exitAuth`, `credentialRefresh` for a resident that holds a forge credential \(with `secretFiles` for its file secrets\), `fleetChat` for the fleet chat, `desk` for a starter's desk, and `residentSubscription` with `subscriptionLease` and `credentialRefresh` for one on a subscription/);
+	assert.match(row.comment("img", "declares: commands"), /takes `resident` and `exitAuth`, `credentialRefresh` for a resident that holds a forge credential \(with `secretFiles` for its file secrets\), `fleetChat` for the fleet chat, `desk` for a starter's desk, `residentMessages` for one that declares messages, and `residentSubscription` with `subscriptionLease` and `credentialRefresh` for one on a subscription/);
 	// Issue #1218: a model side on a subscription (the worker's own `subscribed`) needs the runner that reads its lease.
 	const subscribed = { image: "lab-resident@sha256:abc", resident: { name: "fleet-chat", side: "model", models: ["anthropic/claude-sonnet-5-5"], subscribed: true } };
 	const noSub = makeImagePreflight({ image: "pi-job:v", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label([...base, "resident", "exitAuth", "credentialRefresh"].join(","))) });
@@ -635,6 +635,15 @@ test("a resident start (issue #1136) needs resident and exitAuth, a writer's als
 	const withDesk = makeImagePreflight({ image: "pi-job:v", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label([...base, "resident", "exitAuth", "desk"].join(","))) });
 	assert.equal((await withDesk(deskJob)).ok, true);
 	assert.equal((await noSub({ ...subscribed, resident: { ...subscribed.resident, subscribed: undefined } })).ok, true, "a resident on a key needs none of it");
+	// Issue #1266: an entry that declares messages needs the runner that reads PI_RESIDENT_MESSAGES and offers the message
+	// tools; an older image is refused before its container starts, image-capability, and one without messages needs none.
+	const messagesJob = { image: "lab-resident@sha256:abc", resident: { name: "triage", side: "model", command: "/desk triage-board", models: ["anthropic/claude-haiku-5-5"], pages: { maxFiles: null, maxFileMb: null }, messages: { people: true } } };
+	assert.deepEqual(row.alsoFor(messagesJob), ["desk", "residentMessages"]);
+	assert.deepEqual(row.alsoFor({ resident: { side: "model", messages: { to: ["labeler"] } } }), ["residentMessages"], "a pair alone needs it too");
+	assert.deepEqual(await withDesk(messagesJob), { residentUnsupported: "lab-resident@sha256:abc", declared: [...base, "resident", "exitAuth", "desk"] }, "an image of the release before refuses it");
+	const withMessages = makeImagePreflight({ image: "pi-job:v", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label([...base, "resident", "exitAuth", "desk", "residentMessages"].join(","))) });
+	assert.equal((await withMessages(messagesJob)).ok, true);
+	assert.equal((await withDesk({ ...messagesJob, resident: { ...messagesJob.resident, messages: undefined } })).ok, true, "an entry without messages needs none of it");
 });
 
 test("issue #789 (#1226's read): a workflow step needs dispatcherWorkflow with watch and exitAuth, refused before spend without any of them", async () => {

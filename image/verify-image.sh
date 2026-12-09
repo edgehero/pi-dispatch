@@ -1046,6 +1046,17 @@ IWHANG
 				[ "$dk_code" = 0 ] && echo "$dk_out" | grep -q '^desk capability holds$' \
 					|| fail "the image declares 'desk' but its offline desk proof failed (exit $dk_code): $dk_out"
 				;;
+			residentMessages)
+				# Issue #1266. The claim is that a resident's runner reads PI_RESIDENT_MESSAGES, offers messages_read,
+				# message_reply and message_send, hands a model a message's framed text and never its raw text, keeps
+				# /pages/outbox.json whole by a rename, drops what its worker's answer settled, and writes a desk's replies
+				# through the same writer. Proved offline with the baked runner's own modules; the worker's files are written
+				# by the proof as the worker writes them.
+				rm_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/resident-messages-smoke.mjs 2>&1) && rm_code=0 || rm_code=$?
+				[ "$rm_code" = 0 ] && echo "$rm_out" | grep -q '^resident messages capability holds$' \
+					|| fail "the image declares 'residentMessages' but its offline message tools proof failed (exit $rm_code): $rm_out"
+				;;
 			dispatcherWorkflow)
 				# Issue #789. The claim is that a workflow dispatcher's step offers dispatcher_wait, armed only from the host's
 				# reviewed waits on /job beside the read-only marker: it holds a call to those waits, writes the accepted call as

@@ -35,7 +35,7 @@ root and a memory-backed `/tmp`. Its mounts are its own, none host-wide:
 | `/run/pi-dispatch/credentials` | read-only | writer side, and a model side on a subscription: the drop its renewed token or the subscription's renewed values arrive in |
 | `/run/secrets` | read-only | writer side, with `secretFiles` only: its file secrets |
 | `/pages` | read-write | with `pages` only: the files it shows a person ([its pages](#its-pages)), kept across restarts |
-| `/inbox` | read-only | with `pages`: the answers a person gave its page's questions ([its questions](#its-questions)), its pins' and its roadmap's answers, and later its messages and items in `/inbox/messages` and `/inbox/items` ([its messages](#its-messages)), kept across restarts |
+| `/inbox` | read-only | with `pages`: the answers a person gave its page's questions ([its questions](#its-questions)), its pins', its roadmap's and its outbox's answers, its messages in `/inbox/messages` ([its messages](#its-messages)), and later the items it asked for in `/inbox/items`, kept across restarts |
 | `/starter` | read-only | a starter's desk only: the starter's `desk/` folder, its instructions ([starters](starters.md#its-desk)) |
 
 There is no workspace, no `/job`, no overlay, no run record, no logs folder and no daemon socket. Nothing steers it but
@@ -126,7 +126,8 @@ or `forgeRead` ([triggers](triggers.md#residents)).
 - `exchange` joins two residents of one worker: each names the other, with `out` and `in` swapped.
 - `messages` says who may message it: a person from its console page (`"people": true`), and other residents (`to`
   and `from`), each pair named by both entries. `forgeRead` lets it ask its worker for the text of an item in a
-  repository its `reads` names. Both need `pages`, and neither is delivered yet ([its messages](#its-messages)).
+  repository its `reads` names. Both need `pages`; this release delivers messages, and not yet an item's text
+  ([its messages](#its-messages)).
 - `starter` names the applied starter a desk belongs to, and goes with a `/desk <skill>` command and models: each needs
   the other. The worker mounts that starter's `desk/` folder read-only at `/starter`, and refuses the desk as
   `starter-missing` while the folder is not on its host. An entry with `starter` needs file version 17
@@ -614,17 +615,79 @@ so (issue #1266):
 - It needs `pages`, and the [fleet chat](fleet-chat.md) takes none.
 - An entry with `messages` needs file version 18, and adding or changing it restarts the resident from the new entry.
 
-Its worker will write each message it may read into `/inbox/messages`, as a read-only file numbered by a counter beside
-the folder (`messages.seq`, never mounted), and keep each one as a record in Valkey for 35 days, with an audit row on
-its host for each one sent, answered, delivered or refused (never the text). A resident takes at most 16 open
-messages from people at once, all people together, each at most 8 KiB, and one still open 7 days after it was sent
-expires. A resident may send 30 messages an hour, 10 of them to one other resident, its answers to residents and its
-refused attempts counted with them, in UTC clock hours (from 10:00 to 11:00, say); past that it is refused until the
-next hour. It answers each message once. A pair either entry stops naming carries nothing more: a message it left
-waiting is refused, never delivered.
+Its worker keeps each message as a record in Valkey for 35 days, with an audit row on its host for each one sent,
+answered, delivered or refused (its digest, never the text). A resident takes at most 16 open messages from people at
+once, all people together, each at most 8 KiB, and one still open 7 days after it was sent expires. A resident may send
+30 messages an hour, 10 of them to one other resident, its answers to residents and its refused attempts counted with
+them, in UTC clock hours (from 10:00 to 11:00, say); past that it is refused until the next hour. It answers each
+message once.
 
-**Not delivered yet.** This release loads the field and keeps the store, but its worker does not deliver messages: it
-refuses to start a resident whose entry has `messages`, as `messages-not-built`. Take the field out to run it.
+**How a message reaches it.** Every 5 seconds while it runs, and right before each start, its worker writes each
+message waiting for it into `/inbox/messages` as a read-only file, `<number>-<id>.json`, numbered by a counter beside
+the folder (`<PI_RESIDENTS_DIR>/<name>/messages.seq`, never mounted), and only then marks it delivered. A stopped
+resident's messages wait for its next start. The file:
+
+```json
+{ "v": 1, "id": "4f2a...", "kind": "message", "from": { "kind": "person", "by": "ops" },
+  "at": "2026-12-09T10:00:00.000Z", "replyTo": null, "text": "Please look at #12 first.", "framed": "## A message ..." }
+```
+
+`from` is a person (`by`, their console session's name) or a resident (`name`); `replyTo` the id of its own message
+this one answers. `framed` is the text as its worker framed it for a model: who sent it, that it is data and carries no
+authority, and the text fenced. Hand a model `framed`, never `text` alone. The worker judges each message again against
+its triggers file as it reads now: a person's needs `people: true`, a resident's the pair from its sender named by both
+entries, and a resident's answer the pair its original came by (below). One whose way is no longer declared (a pair
+either entry stopped naming, or `people` taken out) is refused, never delivered, and the person or the sender sees it
+refused. The folder holds the messages still open for it, one file each: a file goes once its message is answered,
+withdrawn by a person (it may have read it by then), or expired.
+
+**How it sends and answers.** Through a reserved file of its own `/pages`, `outbox.json`, never kept as a page, which
+its worker reads every 5 seconds while it runs (when the file moved, and at least once a minute whatever its time says)
+and once more when it stops:
+
+```json
+{ "version": 1, "out": [
+  { "id": "r-1", "reply": "4f2a...", "text": "On it." },
+  { "id": "s-1", "to": "labeler", "text": "Please relabel acme/web#12." } ] }
+```
+
+At most 16 entries and 48 KiB, each `id` its own (1 to 40 of `a-z`, `0-9`, `_` and `-`), so the same file read again
+sends nothing twice. `reply` answers a message to it, back to its sender; an answer travels back on the pair its
+original came by, so in the one-way pair above (`triage` to `labeler`) `labeler` can answer `triage`'s messages but not
+start one, and each worker judges it the same way on its own file. `to` sends to
+another resident (only where both entries name the pair from this one). Write it whole, by a rename. A
+file that is not one (a link, past 48 KiB, not JSON, more than 16 entries) is refused whole; an entry is judged on its
+own: one of no known shape is refused `outbox-invalid`, and `read` (an item's text, below) is refused `not-built` by
+this release, while the others go on. Refused entries count toward its hour as its messages do; past the hour each is
+still answered, and the audit file gets one row for the hour rather than one each. Its text is cleaned of the secret
+values its container holds before it is kept. The worker writes what became of each entry into the read-only
+`/inbox/outbox.json` (a write that fails is tried again 5 seconds later):
+
+```json
+{ "version": 1, "at": "2026-12-09T10:00:05.000Z", "out": [
+  { "id": "r-1", "state": "sent", "message": "9c1e..." },
+  { "id": "s-1", "state": "refused", "reason": "not-declared" } ] }
+```
+
+Drop an entry from `outbox.json` once its answer lists it, sent or refused: the outbox holds 16. The worker remembers an
+entry's id for as long as the outbox lists it, however long the resident stays quiet, so the same file never sends twice;
+an id the outbox no longer lists is forgotten, so writing it again later sends it again. Its memory goes with the
+outbox file, and when the entry drops `messages` or is removed.
+
+**Its tools.** Its runner gives a resident whose entry has `messages` three tools: `messages_read` (the messages it has
+not read yet, oldest first, 20 a call, each one's framed text, id, sender and what it answers; the ids of those it read
+before; and the worker's last answer to its outbox), `message_reply` (`message`,
+`text`) and `message_send` (`to`, `text`). Each writes one entry into `outbox.json` the way above, and drops what the
+worker's answer says is settled. They judge nothing the worker does not: who may message whom and the hour's limits
+are the worker's.
+
+**A starter's desk.** A desk can call no tool. Each cycle it reads its new messages too, the oldest first and 10 at
+most (the rest start the next cycle at once), puts each one's framed text in its model's prompt below its facts, and its model may answer with up to 3 replies (`"replies": [{ "to": <message id>,
+"text" }]` beside its page), which the desk writes into `outbox.json` itself. A new message wakes it, as a new answer
+does.
+
+To move a resident with messages to another worker, move `inbox/messages` and `messages.seq` with `inbox/` and
+`inbox.seq` (above), so the numbers go on. A message already delivered is never written again, on that host or another.
 
 ### An item's text
 
@@ -916,3 +979,7 @@ configuration from under `/pages` or `/inbox`; one built earlier still runs with
 
 Questions on a living page (`pages.questions`) need the worker, the console and the job image of this release together:
 an earlier console does not show a resident's question at all, so release them before an entry asks one.
+
+Messages (`messages`) need the worker and the job image of this release together: rebuild each resident's image from
+this release's job image (it declares `residentMessages`) before its entry declares them, or its start is refused
+`image-capability` ([upgrading](upgrading.md)).

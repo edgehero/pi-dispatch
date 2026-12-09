@@ -687,8 +687,9 @@ export function residentEntryDigest(entry) {
  *   maxMemMiB, maxCpuCenti  `PI_RESIDENT_MAX_MEMORY` and `PI_RESIDENT_MAX_CPUS`, as integers
  *   projects          the project ids the projects file lists, or null when there is none
  *   starterDesk       `(name) => boolean`, whether that starter's desk/ folder is a folder on this host (issue #1193)
- *   messagesBuilt     whether this build delivers a resident's messages (issue #1266): false until it does, so an entry
- *                     with `messages` is refused `messages-not-built`
+ *   messagesBuilt     whether this build delivers a resident's messages (issue #1266): false by default, so a caller
+ *                     that does not say so refuses an entry with `messages` (`messages-not-built`); start.mjs says true
+ *                     since the delivery and the outbox landed (resident-message-flow.mjs)
  *   forgeReadBuilt    likewise for an item's text a desk asks its worker for (issue #1263): `forge-read-not-built`
  */
 export function residentStartRefusal(entry, { credentialsBuilt = false, modelSideBuilt = false, messagesBuilt = false, forgeReadBuilt = false, allowlist = [], providerHosts = [], privateEndpoints = [], modelDials = [], dayCapMicros = null, maxMemMiB, maxCpuCenti, projects = null, starterDesk = null } = {}) {
