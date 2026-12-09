@@ -5908,7 +5908,7 @@ test("doctor: a project whose id one of the console's own pages takes is a WARNI
 	assert.deepEqual(reserved(await collectChecks(imgEnv({ PI_TRIGGERS_FILE: join(dir, "triggers.json"), PI_PROJECTS_FILE: projectsPath }), seams())), []);
 	writeFileSync(projectsPath, "{broken");
 	assert.deepEqual(reserved(await collectChecks(imgEnv({ PI_TRIGGERS_FILE: join(dir, "triggers.json"), PI_PROJECTS_FILE: projectsPath }), seams())), []);
-	assert.deepEqual(projectIdChecks([{ id: "lists" }]).map((c) => c.label), [`project id "lists" is kept for the Projects section's Lists tab (/projects/lists): the console opens this project's Overview at /projects/lists/overview`]);
+	assert.deepEqual(projectIdChecks([{ id: "lists" }]).map((c) => c.label), [`project id "lists" is the address of the Projects section's Lists tab (/projects/lists): the console opens this project's Overview at /projects/lists/overview`]);
 });
 
 test("doctor: the dead-scope advisory stays SILENT when the triggers facts are unreadable -- zeroed counts make no claims", async () => {

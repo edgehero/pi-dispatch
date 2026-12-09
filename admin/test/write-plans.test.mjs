@@ -643,7 +643,7 @@ test("every refusal sentence in write-plans.mjs is asserted word for word, and a
       ["no such project, thrown", thrown(() => plans.currentProject(alloc, "nope")), "no project with id \"nope\" (dispatch_projects lists them)"],
       ["project add refused", plans.planProjectAdd({ params: { id: "BAD", members: ["github:acme/web"] }, paths, env }).refusal, { prefix: "rejected: " }],
       ["project id timeline", plans.planProjectAdd({ params: { id: "timeline", members: ["github:acme/web"] }, paths, env }).refusal, "timeline is the address of the Projects section's Timeline tab (/projects/timeline); give the project another id"],
-      ["project id lists", plans.planProjectAdd({ params: { id: "lists", members: ["github:acme/web"] }, paths, env }).refusal, "lists is kept for the Projects section's Lists tab (/projects/lists); give the project another id"],
+      ["project id lists", plans.planProjectAdd({ params: { id: "lists", members: ["github:acme/web"] }, paths, env }).refusal, "lists is the address of the Projects section's Lists tab (/projects/lists); give the project another id"],
       ["nothing to change", plans.planEnvelope({ params: {}, paths, env }).refusal, "nothing to change: name at least one of window, totalUsd, floorsUsd, defaultWeights, enabled, writers, maxStepPct, minIntervalHours, maxPlanDays"],
       ["envelope refused", plans.planEnvelope({ params: { totalUsd: "x" }, paths: alloc, env: {} }).refusal, { prefix: "rejected: " }],
       ["envelope unchanged", plans.planEnvelope({ params: { totalUsd: "100" }, paths: alloc, env: {} }).unchanged, "no change: the envelope already says this"],

@@ -251,7 +251,7 @@ test("a starter named as one of the console's own pages makes no project of that
   // The writer every project change goes through refuses an id it would add, and keeps one the file names already.
   const d = deployment({ projects: [{ id: "timeline", members: ["/srv/a"] }] });
   const add = planProjectsWrite({ projectsPath: d.paths.projectsFile, mutate: (list) => [...list, { id: "lists", name: null, members: ["/srv/b"] }] });
-  assert.equal(add.invalid, "lists is kept for the Projects section's Lists tab (/projects/lists); give the project another id");
+  assert.equal(add.invalid, "lists is the address of the Projects section's Lists tab (/projects/lists); give the project another id");
   const edit = planProjectsWrite({ projectsPath: d.paths.projectsFile, mutate: (list) => list.map((p) => ({ ...p, name: "Kept" })) });
   assert.equal(edit.invalid, undefined, "an edit of a project already named so applies");
 });
