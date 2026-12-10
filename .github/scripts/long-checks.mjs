@@ -1,8 +1,9 @@
 /**
  * Whether a run needs the LONG checks: `pinned assumptions still hold (offline, no API key)` and `the job image holds
- * its contract` (pi-upgrade-check.yml), `the rootless podman venue holds its declarations` (podman-conformance.yml) and
- * `the openshell venue holds its declarations` (openshell-conformance.yml). Together they take about two runner hours,
- * so they run where their verdict is acted on, not on every pull request:
+ * its contract` (pi-upgrade-check.yml), `the rootless podman venue holds its declarations` (podman-conformance.yml),
+ * `the openshell venue holds its declarations` (openshell-conformance.yml) and `durable runs come back once after a
+ * crash` (crash-drill.yml, issue #1322, not required). Together they take about two runner hours, so they run where
+ * their verdict is acted on, not on every pull request:
  *
  *   - a release: a pull request that moves the root version or a published workspace's version;
  *   - the pi bump's pull request, or any pull request that moves one of pi's pins (pi-bump.mjs's table);

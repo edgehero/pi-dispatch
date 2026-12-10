@@ -242,3 +242,15 @@ before writing its own), its `startedAt` is empty rather than the time the queue
 
 On the console, the page of an attempt that was continued shows that attempt's own progress and a link to the
 recovery job ("This run continues as ..."); the recovery's page shows the run's live progress.
+
+## How it is checked
+
+Besides the unit tests, a CI job crashes real runs on purpose: `.github/workflows/crash-drill.yml` starts a Valkey, a
+Forgejo, a worker and the job image built from the commit, with a stand-in model the drill serves itself (no provider is
+called and no money moves), and queues one `recover` job for each of four scenarios. It kills the worker with SIGKILL
+after the first checkpoint and starts it again, kills the job's container, lets a job stop on its turn budget (exit 2),
+and pauses Valkey for 30 seconds. It then checks that each lost run continues once and completes, that the lost
+attempt's dollar hold is settled once and charged once at its floor (by the recovery when the worker died, by the
+worker itself when only the container did), that no `Failed:` comment is posted, that the policy stop is never
+continued, and that the paused Valkey does not run the job twice and the worker then takes the next one. It runs on release pull requests, the pi bump, changes to CI, weekly and by hand
+(`gh workflow run "crash drill"`), and it is not a required check yet.

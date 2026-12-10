@@ -1,0 +1,95 @@
+# The crash drill (issue #1322, part 3; REQ-RUN-RECOVERY): durable runs against a real Valkey, a real worker, a real
+# Forgejo and the real job image, with a stand-in model the script serves itself, so no provider is called and no money
+# moves (it is priced at a token price on purpose, so that each run holds a dollar hold the drill can watch settle).
+#
+# `.github/scripts/crash-drill.mjs` queues one `run.recover` job per scenario, the way the receiver queues one, and checks
+# what the processor's fakes in worker/test/processor-durable.test.mjs only claim:
+#   - the worker SIGKILLed after the job's first live checkpoint, then started again: the lost attempt's record says
+#     `recovery-enqueued`, the recovery completes, no second one, the lost hold is settled once (`settled-crashed`, by the
+#     recovery's `settleCrashed`) and charged once at its floor, no failure comment;
+#   - the job's container killed mid-run (`docker kill`): one recovery, the same checks, the lost hold settled at the
+#     floor by the worker that saw its container die (`settled`);
+#   - the job exiting 2 (its turn budget, a policy stop): no recovery (CONST-RETRY-INFRA-ONLY);
+#   - Valkey paused for 30 seconds mid-run: the job is not run twice, the worker says what it could not reach, and it
+#     takes and ends the next job.
+#
+# A LONG check, NOT REQUIRED: the owner decided on 2026-12-09 that it is required only after 20 green runs on main, as
+# the Podman conformance lane was (issue #432). The pull_request trigger is unfiltered for the reason the required
+# lanes' are, so the day it is required nothing has to change here. It runs on a release pull request, the pi bump, a
+# pull request that changes CI, the weekly schedule and by hand; on every other pull request it reports skipped, and a
+# merge to main runs nothing here (no push trigger). .github/scripts/long-checks.mjs decides.
+
+name: crash drill
+
+on:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    # Mondays, an hour before pi-upgrade-check.yml's weekly run, so the two do not queue for the same runners.
+    - cron: "0 5 * * 1"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Whether this run needs the drill below: a release, the pi bump, a change to CI, the schedule and a manual run do;
+  # every other pull request does not (the owner's decision of 2026-12-09). .github/scripts/long-checks.mjs decides, as in
+  # pi-upgrade-check.yml, and the drill skips ONLY on its explicit "false": a skipped job reports as passed.
+  scope:
+    name: which long checks this run needs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      long: ${{ steps.scope.outputs.long }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.19"
+      - name: Decide
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node .github/scripts/long-checks.mjs
+
+  drill:
+    name: durable runs come back once after a crash
+    # LONG: runs only when the scope job above says so; skipped, it reports as passed.
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.long != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Build the job image
+        run: docker build -f image/Dockerfile -t pi-job:ci .
+
+      - name: The four scenarios
+        env:
+          PI_JOB_IMAGE: pi-job:ci
+          DRILL_DIR: ${{ runner.temp }}/crash-drill
+        run: node .github/scripts/crash-drill.mjs
+
+      # What the worker and the stand-in said, and each scenario's verdict (results.json), for a red run to be read.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crash-drill
+          path: |
+            ${{ runner.temp }}/crash-drill/worker.log
+            ${{ runner.temp }}/crash-drill/standin.jsonl
+            ${{ runner.temp }}/crash-drill/results.json
+            ${{ runner.temp }}/crash-drill/state/logs
+          if-no-files-found: ignore
+          retention-days: 7

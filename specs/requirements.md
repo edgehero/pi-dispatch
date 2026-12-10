@@ -8395,6 +8395,28 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 
 ## REQ-RUN-RECOVERY
 
+- **AMENDED 2026-12-10 (#1322, part 3): the crash drill.** A CI job (`.github/workflows/crash-drill.yml`, running
+  `.github/scripts/crash-drill.mjs` on a Linux runner) checks this entry against real parts: a worker process, a
+  Valkey container, a Forgejo container, the job image built from the commit and a stand-in model the script serves
+  itself, keyless as a declared model endpoint, so no provider is called and no money moves
+  (`CONST-BUDGET-BEFORE-TOKENS`). The issue asked for a zero-rated stand-in, but a zero-rated job reserves no dollar
+  hold (issue #503, `reserveVerdict`), which would leave the hold checks below nothing to check, so the stand-in is
+  priced at a hundredth of a cent per million tokens under a month window, and each run holds its $1 per-job cap in
+  the drill's own Valkey. Each scenario queues one `run.recover` job the way the receiver does (its loader,
+  `filterForgejo`, `enqueueForgeJob`). Killed with SIGKILL after the job's first live checkpoint (taken while its
+  container still runs) and started again, the worker leaves a lost attempt recorded `recovery-enqueued`, the recovery
+  `.r1` completes, there is no `.r2`, the run's ledger holds the lost attempt's hold `settled-crashed` and the
+  recovery's `held` while the recovery runs, the month window holds the lost hold's floor exactly once, and no
+  `Failed:` comment is posted; a `docker kill` of the job's container gives the same, except that the worker which saw
+  its container die settles the lost hold itself at the floor (`settled`), so the recovery's `settleCrashed` finds
+  nothing left; a job that
+  exits 2 on its turn budget is never recovered (`CONST-RETRY-INFRA-ONLY`); Valkey paused for 30 seconds mid-run leaves
+  one run, completed, no recovery, one first model call, a worker log that names what it could not reach, and a worker
+  that takes and ends the next job (paused before the run's first checkpoint, the queue fails the job on its lost lock,
+  `maxStalledCount: 0`, and no recovery has a checkpoint to start from, so the run's own container finishes it). It is a
+  long check (`.github/scripts/long-checks.mjs`: a release, the pi bump, a change to CI, the weekly schedule, by hand)
+  and not a required one: the owner decided on 2026-12-09 that it becomes required after 20 green runs on main, as the
+  Podman conformance lane did (#432).
 - **Statement**: A forge trigger may set `run.recover: true`. A run of such a trigger that is lost to infrastructure
   part way, because its worker died (the queue fails the job on its stall) or because its container ended on an
   infrastructure exit, shall then continue from its last checkpoint instead of failing or starting over: the same
