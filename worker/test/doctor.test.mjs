@@ -13860,6 +13860,8 @@ test("BY SHAPE: every function of doctor.mjs that opens a Valkey client is the d
 		defaultReadSubscriptionQuota: "readSubscriptionQuota",
 		// Issue #1136: the residents' status read.
 		defaultReadResidents: "readResidents",
+		// Issue #1394: the named locks' read.
+		defaultReadNamedLocks: "readNamedLocks",
 	};
 	// Each call of what makes a client or dials the Valkey's address, by the top-level function it is written in.
 	const opens = new Set();

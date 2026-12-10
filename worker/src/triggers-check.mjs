@@ -113,6 +113,8 @@ const DEPLOYMENT = "a setting of this deployment, whatever the file says";
  *    where a pull source is known (in this file, or, when it does not parse, in the current one).
  *  - `refusals`: `[{ readers, reason }]`, each naming the readers that refuse and the loader's own reason.
  *  - `notes`: what is true and refuses nothing, and what could not be judged.
+ *  - `locks` (issue #1394): `[{ name, triggers: [{ index, type }] }]`, each named lock with the triggers that name it, by
+ *    name; empty when the file names none, absent when it does not parse.
  *  - `ok`: no refusal.
  */
 export function checkTriggersText(text, path, { env = process.env, existsSync = fsExistsSync, cwd = process.cwd(), now = Date.now, currentCollects = false } = {}) {
@@ -125,6 +127,15 @@ export function checkTriggersText(text, path, { env = process.env, existsSync = 
 		const readers = TRIGGERS_READERS.filter((r) => (r === "worker" ? workerReads : r === "watch collector" ? currentCollects : true));
 		return { ok: false, counts: null, readers, refusals: [{ readers, reason: error?.message ?? String(error) }], notes };
 	}
+	// Issue #1394: each named lock, with the triggers that name it, in name order.
+	const lockMap = new Map();
+	document.triggers.forEach((t, index) => {
+		for (const name of Array.isArray(t.run?.locks) ? t.run.locks : []) {
+			if (!lockMap.has(name)) lockMap.set(name, []);
+			lockMap.get(name).push({ index, type: t.on?.type ?? null });
+		}
+	});
+	const locks = [...lockMap].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([name, triggers]) => ({ name, triggers }));
 	const counts = { triggers: document.triggers.length, cron: 0, forge: 0, watch: 0 };
 	for (const { on } of document.triggers) {
 		if (on.type === "cron") counts.cron++;
@@ -184,7 +195,7 @@ export function checkTriggersText(text, path, { env = process.env, existsSync = 
 	// The receiver's alone (issue #994): the poller and the watch collector load the file without the rule.
 	for (const missing of watchSecretsMissing(sources, env)) refusals.push({ readers: ["receiver"], reason: `watch source "${missing.source}" needs its signing secret ${missing.secretEnv}, which is unset or blank here` });
 	judgeServeSecret({ document, env, collects, refusals });
-	return { ok: refusals.length === 0, counts, readers, refusals, notes };
+	return { ok: refusals.length === 0, counts, readers, refusals, notes, locks };
 }
 
 /**
