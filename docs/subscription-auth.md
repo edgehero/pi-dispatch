@@ -101,7 +101,8 @@ prints the record's reading if that one is fresh, with `reason` `subscription-st
 a provider's refusal, when it answers unavailable.
 
 Login follows the selected adapter's browser authorization. The browser console does not receive credentials
-or perform renewal. Logout disconnects future snapshots and prints `logout.remoteRevocationConfirmed` separately. A false value means remote revocation is unconfirmed, including when an adapter was removed or changed.
+or perform renewal; its buttons ask the owner host's worker for each of these ([Signing in from the
+browser](#signing-in-from-the-browser)). Logout disconnects future snapshots and prints `logout.remoteRevocationConfirmed` separately. A false value means remote revocation is unconfirmed, including when an adapter was removed or changed.
 Already running jobs may receive renewed access snapshots for the same connection. A logout or a changed binding
 stops further renewal, so such a job ends as `credential-expired` before its last published lease ends.
 
@@ -133,10 +134,37 @@ deferral handles quota or owner state that changed during selected preparation.
 
 ## Signing in from the browser
 
-On a console with host setup (`pi-dispatch service install --console --host-setup`), an operator can sign a
-connection in from Connections, for a connection whose owner host is the console's own (#1193). **Sign in here** starts
+Each connection on Connections' Subscription authentication card has its own buttons, run by the worker of the host that
+owns it (its `ownerHost`, where its credentials are kept), whichever host the console runs on (#1293). Each is a preview
+and a Confirm, a person's alone (never an agent token, a viewer, the fleet chat or a page a job wrote), audited under its
+own name with the host and the connection:
+
+- **Sign in** starts `pi-dispatch auth login <connection> --frames` on the owner host, as that host's worker's own child:
+  the same login as at a terminal there, writing the same auth store. Once you confirm, the connection's box follows the
+  sign-in (the steps below), and a reload picks it up again. One sign-in runs at a time on a host; it ends when it
+  finishes, at five minutes, or when you press Cancel.
+- **Sign out** removes the connection's credentials from the owner host's store and asks the provider to revoke them
+  where it can, behind a danger confirm: jobs that need it wait until it is signed in again.
+- **Read usage** (where the adapter reads usage) asks the provider for the connection's usage now and records it, and the
+  answer says each window's percent used and reset; Models shows the same once the host next publishes its status.
+- **Authorize one quota trial** (where the quota is exhausted with an unknown reset and no trial waits) is
+  `pi-dispatch auth trial` on the owner host.
+
+The commands stay folded below the buttons ("Or on the host"), for a host the console cannot ask. A host whose worker
+takes no requests from the console (from before them, or `PI_HOST_REQUESTS=0` in its own `.env`) gets the commands with
+its version named. A host whose worker publishes no seal key gets no Sign in: what the provider asks travels to the host
+sealed, and only its key opens it.
+
+What you answer (a code, the address the browser ended on, a choice) may carry an authorization code, so the console
+never keeps it: it is sealed to the owner host's key and bound to that sign-in and that question, sent once, opened only
+on that host and written to its login, and never in Valkey, the audit log, a log line or an answer. The sign-in's steps are
+published for the page under `host:login:<host>:<session>` (the provider's link, a code, the question, how it ended), and
+gone two minutes after it ends. Only the person who started a sign-in can read, answer or cancel it.
+
+On a console with host setup (`pi-dispatch service install --console --host-setup`) whose own host's worker takes no
+requests, a connection that host owns keeps the console's own browser sign-in (#1193). **Sign in here** starts
 `pi-dispatch auth login <connection> --frames` on that host, the same login as at a terminal, which writes the same auth
-store. The page shows what the login says, one step at a time:
+store. Either way, the page shows what the login says, one step at a time:
 
 - a link to the provider's sign-in page, relayed only for `auth.openai.com`, `claude.ai` and `console.anthropic.com`;
 - a code to type there, where the provider gives one;
@@ -145,8 +173,9 @@ store. The page shows what the login says, one step at a time:
 - how it ended: the connection's state, or a closed failure code.
 
 The console never sees a token: the login runs on the host, and the page holds a link, a code and the answer you typed.
-One sign-in runs at a time on a console, it is yours alone, it ends after 10 minutes, and Cancel ends it. It is audited
-as a `write` of kind `subscription-login` naming the connection, never what was typed. Signing in again logs the
+**Sign in here** runs one sign-in at a time on a console, yours alone, for at most 10 minutes, and Cancel ends it. It is
+audited as a `write` of kind `subscription-login` naming the connection, never what was typed (a sign-in on its owner
+host's worker: `host-auth-login`, and `host-auth-login-answer` and `host-auth-login-cancel` for each answer and cancel). Signing in again logs the
 connection out until the new sign-in finishes. The fleet chat never signs anything in: a sign-in is yours.
 
 ## Admission and renewal

@@ -592,6 +592,23 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: a subscription signed in, signed out, read and trialled on its own host from the console (#1293)
+
+A person signs a subscription connection in or out, reads its usage and authorizes a quota trial from Connections and
+Models, each done by the worker of the host that owns the connection; what the provider asks during a sign-in is
+answered on the page and sent to that host sealed to its key ([signing in from the
+browser](subscription-auth.md#signing-in-from-the-browser)). **Release the worker and the console together**: a worker of
+an earlier release answers these requests `unsupported`, and a console of an earlier release offers none of them. The
+job image and the receiver have no change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW `host:login:<host>:<session>`, a sign-in under way and its steps for the page (never an answer), gone two minutes after it ends ([backup](backup.md)). A sealed answer's request is removed as it ends and its answer kept two minutes at `host:req:result:<host>:<id>`, as a secret's is. Nothing to move. |
+| Subscription store and quota keys | Written by the same code `pi-dispatch auth` runs on the host; nothing changes in their shape. |
+| Console audit log | Six new write kinds: `host-auth-login`, `host-auth-logout`, `host-auth-usage`, `host-auth-trial`, `host-auth-login-answer` and `host-auth-login-cancel`, never an answer. |
+| Mixed versions | A worker of an earlier release has no `auth-*` operation and answers `unsupported`; the console says so and keeps the command folded. A worker that publishes no seal key gets no Sign in. On the console's own host whose worker takes no requests, its browser sign-in (#1193) works as before. |
+| Job data, run records | Nothing changes, and no version moves. |
+
 ### Unreleased: a host's secrets set from the console, sealed to its key, and a project's bundle on its page (#1293)
 
 A person sets a secret of any host's `.env` (a forge token, a webhook secret, a provider's API key) from Connections,
