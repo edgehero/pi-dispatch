@@ -1192,7 +1192,12 @@ test("first run: the progress, each step's tile, word and sentence, and an opera
   assert.match(out, /<span class="su-n">4<\/span>Start a worker<span class="chip tone-failed">Not yet<\/span>/);
   assert.match(out, /<span class="su-n">6<\/span>Provider key<span class="chip tone-attention">Check<\/span>/);
   assert.match(out, /<span class="su-n">8<\/span>Forge credentials<span class="chip tone-idle">Optional<\/span>/);
-  assert.match(out, /<p class="su-alt">Or run it yourself in a terminal:<\/p>/);
+  // Issue #1293: every command folds below the step's way in ("Or on the host"): Access for the viewer's invitation, a
+  // host's own button where one can ask it, and a line that says why where none can.
+  assert.match(out, /<p class="su-alt"><a class="link" href="\/settings\/access#p-dev-invite">Invite a viewer on Access<\/a><\/p><details class="fallback">/);
+  assert.match(out, /<p class="su-alt">This console has no host setup grant, so this step is done on the host\.<\/p><details class="fallback">/);
+  assert.match(out, /<form class="act" data-action="egress-start" autocomplete="off"><input type="hidden" name="host" value="build3">/);
+  assert.ok(!/<div class="cmd">/.test(out.replace(/<details class="fallback">[^]*?<\/details>/g, "")), "no copy line outside a fold");
   for (const argv of [FIRST_RUN_COMMANDS.token, FIRST_RUN_COMMANDS.service, FIRST_RUN_COMMANDS.worker, FIRST_RUN_COMMANDS.up, FIRST_RUN_COMMANDS.doctor]) assert.ok(out.includes(`<span>${argv[1]}</span>`), argv.join(" "));
   assert.ok(out.includes("<span>&#39;&lt;receiver URL&gt;&#39;</span>") || out.includes("<span>'&lt;receiver URL&gt;'</span>"), "the webhook URL is a quoted placeholder");
   assert.match(out, /<div class="su-act"><a class="btn btn--primary" href="\/settings"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"><\/use><\/svg>Add a trigger<\/a><a class="btn btn--ghost" href="https:\/\/github\.com\/edgehero\/pi-dispatch\/blob\/main\/docs\/triggers\.md" rel="noreferrer noopener" target="_blank">What triggers can do<\/a><\/div>/);
@@ -1214,7 +1219,7 @@ test("first run for a viewer: the same steps and states, without a command or th
 
 test("first run: Do it from pi, and the overview's panels as they will read, in the panels' own words", () => {
   const pi = draw(overviewSetupPi, fresh());
-  assert.match(pi, /<h2>Do it from pi<\/h2><\/div><p class="muted su-p">The guided setup in pi walks through every step and asks before each one\. It never asks for the provider key\.<\/p><div class="cmd"><code><span>\/dispatch<\/span> <span>setup<\/span><\/code>/);
+  assert.match(pi, /<h2>Do it from pi<\/h2><\/div><p class="muted su-p">The guided setup in pi walks through every step and asks before each one\. It never asks for the provider key\.<\/p><details class="fallback"><summary>[^]*?Or on the host<\/summary><div class="fallback__b"><div class="cmd"><code><span>\/dispatch<\/span> <span>setup<\/span><\/code>/);
   const empty = draw(overviewSetupEmpty, fresh({ waiting: waitingOf([]) }));
   assert.match(empty, /<h2>The Overview, once it runs<\/h2><span class="card__sub">each panel says what it is waiting for<\/span>/);
   for (const [title, words] of [["Needs you", NEEDS_EMPTY.title], ["In line", WAITING_EMPTY.title], ["Running", RUNNING_EMPTY.title], ["Spend today", SPEND_EMPTY.title], ["Hosts", HOSTS_EMPTY.title]]) assert.ok(empty.includes(`<b>${title}</b> ${words}</p>`), title);
@@ -1227,10 +1232,11 @@ test("first run: Do it from pi, and the overview's panels as they will read, in 
   assert.ok(cut.includes(`<b>In line</b> ${WAITING_CUT_TEXT}</p>`) && !cut.includes("or more"), "a cut read that found none: not known, never 0 or more");
 });
 
-test("first run: a command with a placeholder carries the sentence that fills it, for an operator", () => {
+test("first run: a command with a placeholder carries the sentence that fills it, for an operator, in its fold", () => {
   const out = draw(overviewSetup, fresh());
-  assert.ok(out.includes("<p class=\"su-alt\">Put the public URL of this deployment&#39;s pi-dispatch-receiver, where GitHub delivers events, in place of <span class=\"code\">&lt;receiver URL&gt;</span>; without a receiver, pass <span class=\"code\">--no-webhook</span> instead of <span class=\"code\">--webhook-url</span> and its URL.</p>"));
-  assert.ok(out.includes("<p class=\"su-alt\">Put a name for whoever will hold the token in place of <span class=\"code\">&lt;name&gt;</span>; the command prints the token once.</p>"));
+  // Issue #1293: the fold's own line under the command, in plain words.
+  assert.ok(out.includes("<p class=\"card__sub\">Put the public URL of this deployment&#39;s pi-dispatch-receiver, where GitHub delivers events, in place of &lt;receiver URL&gt;; without a receiver, pass --no-webhook instead of --webhook-url and its URL.</p></div></details>"));
+  assert.ok(out.includes("<p class=\"card__sub\">Put a name for whoever will hold the token in place of &lt;name&gt;; the command prints the token once.</p></div></details>"));
   assert.ok(!draw(overviewSetup, fresh(), { role: "viewer" }).includes("in place of"), "a viewer reads no command, nor its hint");
 });
 

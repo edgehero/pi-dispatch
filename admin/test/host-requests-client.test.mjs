@@ -222,3 +222,33 @@ test("a sign-in: the queue alone, every step, and only to a host with a seal key
   const down = makeHostRequestsClient({ queueFor: () => ({ client: Promise.reject(new Error("down")) }), readRow: async () => ({ row }) });
   assert.deepEqual(await down.readLogin("mini2", session), { unreachable: true });
 });
+
+test("a sealer in place of a value (#1265): called with the request's own binding, its answer sent only where it holds the seal's shape and the row's key id", async () => {
+  const { loadHostSealKey, openSealed, sealForHost } = await import("@edgehero/pi-dispatch/host-seal");
+  const { tempDir } = await import("./helpers/temp-dir.mjs");
+  const key = loadHostSealKey({ dir: tempDir("seal-sealer-") }).key;
+  const row = { name: "mini2", hostRequests: 1, sealKey: key.sealKey, sealKeyId: key.keyId };
+  const secret = { key: "GITHUB_APP_PRIVATE_KEY", mode: "add", restart: "later" };
+  const sent = [];
+  const queue = { name: "pi-host-requests@mini2", client: Promise.resolve({ set: async () => "OK", eval: async () => 1 }), getJob: async (id) => sent.find((j) => j.id === id) ?? null, add: async (_n, data, opts) => { const job = { id: opts.jobId, data: structuredClone(data), opts, getState: async () => "waiting", remove: async () => {} }; sent.push(job); return job; } };
+  let clock = 7;
+  const client = makeHostRequestsClient({ queueFor: () => queue, readRow: async () => ({ row }), now: () => clock, applyWaitMs: 1, pollMs: 1, sleep: async () => { clock += 5; } });
+  const ask = (seal) => client.askHost({ host: "mini2", op: "env-set", phase: "apply", input: secret, expected: "e".repeat(64), by: "alice", secret: { keyId: key.keyId, seal } });
+  const calls = [];
+  const real = async (args) => { calls.push(structuredClone(args)); return sealForHost({ sealKey: args.sealKey, sealKeyId: args.sealKeyId, binding: args.binding, value: "-----BEGIN RSA PRIVATE KEY-----\\nabc\\n-----END RSA PRIVATE KEY-----" }); };
+  // A sealer that answers anything but a sealed value for the row's key sends nothing.
+  assert.deepEqual(await ask(async () => ({ v: 1 })), { state: "refused", reason: "process-failed" });
+  assert.deepEqual(await ask(async (args) => ({ ...(await real(args)), keyId: "fedcba9876543210" })), { state: "refused", reason: "process-failed" }, "another key id");
+  assert.deepEqual(await ask(async () => { throw new Error("child gone"); }), { state: "refused", reason: "no-seal-key" });
+  assert.equal(sent.length, 0, "nothing reached the queue");
+  calls.length = 0;
+  const got = await ask(real);
+  assert.equal(got.state, "unknown", "the host does not answer in this test; what matters is what was sent");
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].binding, { id: sent[0].id, host: "mini2", key: "GITHUB_APP_PRIVATE_KEY", op: "env-set", requestedAt: sent[0].data.requestedAt }, "the binding is the request's own");
+  assert.deepEqual([calls[0].sealKey, calls[0].sealKeyId], [key.sealKey, key.keyId], "sealed to the key the row publishes");
+  assert.match(openSealed({ sealed: sent[0].data.input.sealed, hostKey: key, binding: calls[0].binding }).value.toString("utf8"), /^-----BEGIN RSA PRIVATE KEY-----/);
+  // A value and a sealer are one or the other; neither on a plan.
+  assert.deepEqual(await client.askHost({ host: "mini2", op: "env-set", phase: "plan", input: secret, by: "alice", secret: { keyId: key.keyId, seal: real } }), { state: "refused", reason: "invalid-request" });
+  assert.deepEqual(await client.askHost({ host: "mini2", op: "env-set", phase: "apply", input: secret, expected: "e".repeat(64), by: "alice", secret: { keyId: key.keyId } }), { state: "refused", reason: "invalid-request" });
+});

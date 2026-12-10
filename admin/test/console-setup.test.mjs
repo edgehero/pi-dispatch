@@ -48,7 +48,7 @@ test("setup role/read-only projections withhold mutation fields, names and endpo
   }
   const ro = await draw({ readOnly: true });
   assert.doesNotMatch(ro.page, /data-action="setup-|type="password"/);
-  assert.match(ro.page, /In a terminal instead/);
+  assert.match(ro.page, /Or on the host/);
   assert.match(ro.page, /read-only/);
 });
 
@@ -56,7 +56,7 @@ test("the lack of host authority keeps terminal recovery without inventing avail
   const got = await draw({ setup: { ...facts(), enabled: false, reason: "unsafe-entry" } });
   assert.doesNotMatch(got.page, /data-action="setup-/);
   assert.ok(got.page.includes(SETUP_REASON_TEXT["unsafe-entry"]));
-  assert.match(got.page, /In a terminal instead/);
+  assert.match(got.page, /Or on the host/);
   assert.equal(setupFacts({ ...facts(), actions: ["arbitrary-shell"], progress: [{ step: "worker", state: "starting", stage: "secret-output", reason: "secret-output", text: "private" }] }, { role: "operator" }).progress[0].stage, null);
   assert.doesNotMatch(JSON.stringify(setupFacts({ ...facts(), reason: "secret-output", actions: ["arbitrary-shell"], progress: [{ step: "worker", state: "starting", stage: "secret-output", text: "private" }] }, { role: "operator" })), /secret-output|private|arbitrary-shell/);
 });

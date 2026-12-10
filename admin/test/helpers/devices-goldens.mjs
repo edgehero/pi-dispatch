@@ -5,9 +5,9 @@ import { DEVICES_FIXTURE } from "./devices-fixture.mjs";
 // The DevicesScreen's goldens (issue #849): the page through the real loader and renderer over a store listing as `serve` hands it to pages (no hashes).
 const LISTED = { devices: DEVICES_FIXTURE, unreadable: 0, unreadableIds: [] };
 
-async function draw({ role = "operator", readOnly = false, remembered = "3f9a1c0b7d2e", listed = LISTED, offer = false } = {}) {
+async function draw({ role = "operator", readOnly = false, remembered = "3f9a1c0b7d2e", listed = LISTED, offer = false, granted = false } = {}) {
   const parsed = parsePageQuery("devices", "");
-  const deps = { now: () => NOW, fleet: { snapshot: async () => ({}), parkedCount: async () => 0 }, devices: listed === null ? null : () => listed };
+  const deps = { now: () => NOW, fleet: { snapshot: async () => ({}), parkedCount: async () => 0 }, devices: listed === null ? null : () => listed, setupGranted: () => granted };
   const data = await loadPageData("devices", parsed.query, deps, { role, readOnly });
   const name = role === "operator" ? "ops" : role === "viewer" ? "watcher" : "bot";
   const out = await renderPage("devices", { data, query: parsed.query, session: { role, name, remembered: role === "agent" ? null : remembered }, readOnly, offer });
@@ -25,5 +25,7 @@ export const DEVICES_DRAW = Object.freeze({
   "devices-unreadable-record.operator": () => draw({ listed: { ...LISTED, unreadable: 1, unreadableIds: ["0d4c2b1a9e8f"] } }),
   "devices-store-unusable.operator": () => draw({ remembered: null, listed: { problem: "the remembered-device folder /deployment/console-devices is open to other accounts (mode 0755); remove it" } }),
   "devices-readonly.operator": () => draw({ readOnly: true }),
+  // Issue #1293: a viewer's invitation, made on Access under the host setup grant.
+  "devices-invite.operator": () => draw({ granted: true }),
 });
 export const DEVICES_PANEL_STATES = Object.freeze(Object.keys(DEVICES_DRAW));

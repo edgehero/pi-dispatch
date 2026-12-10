@@ -51,7 +51,7 @@ import { explainWait, partsHtml as waitPartsHtml, topReasons, waitActionsOf, wai
  */
 import { DEFER_PROJECT_RE, DEFER_TIME_MAX_MS } from "@edgehero/pi-dispatch/defer-reasons";
 import { HOST_SKEW_CLAIM_MS } from "@edgehero/pi-dispatch/host-registry";
-import { FIRST_RUN_COMMANDS, FIRST_RUN_STATES, doctorHostsOf, doctorProblems, doctorStale, firstRunCommandHint, firstRunState } from "../../doctor-view.mjs";
+import { FIRST_RUN_COMMANDS, FIRST_RUN_STATES, doctorHostsOf, doctorProblems, doctorStale, firstRunCommandHint, firstRunState, stepSentenceText } from "../../doctor-view.mjs";
 import { usd2 } from "../../panel.mjs";
 import { forgeLinkOf, OPEN_QUESTIONS_MAX, OPEN_RESIDENT_QUESTIONS_MAX } from "../../read-model.mjs";
 import { residentsNeedingAPerson } from "../../residents-view.mjs";
@@ -1527,11 +1527,12 @@ function progressBar(steps) {
 }
 
 /**
- * The first-run steps /setup does in the browser when the host-setup grant is on (issue #849): the worker service, the egress stack and doctor, and a
- * provider key, each on this console's own host only, so a step another host's doctor judged keeps its command. The forge's GitHub App is not one
- * (`OQ-054`), `/dispatch setup` is pi's, and the viewer token step is never left to do for an operator (`firstRunState`), so those keep their commands.
+ * The first-run steps /setup does in the browser when the host-setup grant is on (issue #849): the worker service, the egress stack and doctor, a
+ * provider key, and (issue #1265, closing `OQ-054`) the forge's GitHub App, each on this console's own host only. Every command a step names folds
+ * below its way in (issue #1293, `kit.fallback`): a link to /setup, a host's own button, Access for a viewer's invitation, or the line that says why
+ * the browser cannot do it here.
  */
-export const SETUP_DOES_STEPS = Object.freeze(["worker", "egress", "provider"]);
+export const SETUP_DOES_STEPS = Object.freeze(["worker", "egress", "provider", "forge"]);
 
 /** The line a granted step shows in place of its commands, which move into a disclosure beside it. */
 export const SETUP_DOES_TEXT = "Do this on Set up, here in the browser.";
@@ -1540,11 +1541,7 @@ export const SETUP_DOES_TEXT = "Do this on Set up, here in the browser.";
 function stepHtml(st, i, view) {
   const word = FIRST_RUN_STATES[st.state];
   const operator = view.role === "operator";
-  // A command with a placeholder in it carries the sentence that says what to put there (`firstRunCommandHint`).
-  const hintOf = (argv) => {
-    const hint = firstRunCommandHint(argv);
-    return hint === null ? null : html`<p class="su-alt">${partsHtml(hint)}</p>`;
-  };
+
   // Issue #1293: doctor is a button, Run doctor on the host the line is about (the step's, else this console's own), the
   // host's worker running it, its command folded below; the other commands as before.
   const isDoctor = (argv) => argv.length === 2 && argv[0] === "pi-dispatch" && argv[1] === "doctor";
@@ -1552,11 +1549,21 @@ function stepHtml(st, i, view) {
   const doctorHost = typeof st.host === "string" && st.host !== "" ? st.host : typeof self === "string" && self !== "" ? self : null;
   const doctor = operator && st.commands.some(isDoctor) ? hostOperation(view, { action: "host-doctor", host: doctorHost, label: doctorHost ? `Run doctor on ${doctorHost}` : "Run doctor", icon: "rerun", argv: [...FIRST_RUN_COMMANDS.doctor], cls: "su-alt" }) : null;
   const commands = st.commands.filter((argv) => !isDoctor(argv));
-  const terminal = operator && commands.length > 0 ? commands.map((argv, k) => html`${k === 1 && st.id === "worker" ? html`<p class="su-alt">Or run it yourself in a terminal:</p>` : null}${ui.cmd([...argv])}${hintOf(argv)}`) : null;
-  // Where the browser can do the step, the browser is offered first and the terminal is kept, folded, for whoever prefers it.
+  // Issue #1293: every command folds below the step's way in (`kit.fallback`), never the way in itself.
+  // A command with a placeholder in it says what to put there (`firstRunCommandHint`), as the fold's own line under it.
+  const hint = commands.map((argv) => firstRunCommandHint(argv)).find((h) => h !== null) ?? null;
+  const fold = operator && commands.length > 0 ? ui.fallback(commands.map((argv) => [...argv]), { host: hint === null ? null : stepSentenceText(hint) }) : null;
   const ownHost = st.host === undefined || (typeof self === "string" && self !== "" && st.host === self);
   const viaSetup = operator && canAct(view) && view.data?.setupGranted === true && SETUP_DOES_STEPS.includes(st.id) && st.state !== "ready" && st.commands.length > 0 && ownHost;
-  const cmds = viaSetup ? html`<p class="su-alt"><a class="link" href="/setup">${SETUP_DOES_TEXT}</a></p>${terminal === null ? null : html`<details class="su-term"><summary>In a terminal instead</summary>${terminal}</details>`}${doctor}` : html`${terminal}${doctor}`;
+  let way = null;
+  if (viaSetup) way = html`<p class="su-alt"><a class="link" href="${st.id === "forge" ? "/setup#p-setup-github" : "/setup"}">${SETUP_DOES_TEXT}</a></p>${fold}`;
+  else if (operator && commands.length > 0) {
+    if (st.id === "token") way = html`<p class="su-alt"><a class="link" href="${hrefOf("devices")}#p-dev-invite">Invite a viewer on Access</a></p>${fold}`;
+    // A proxy that is down on a host whose worker runs (its doctor said so): that worker starts it, asked from here.
+    else if (st.id === "egress" && typeof st.host === "string" && st.host !== "") way = hostOperation(view, { action: "egress-start", host: st.host, label: `Start the egress proxy on ${st.host}`, icon: "running", argv: [...commands[0]], cls: "su-alt" });
+    else way = html`<p class="su-alt">${!canAct(view) ? "This console is read-only, so it does no step on a host." : view.data?.setupGranted === true ? "That host is not this console's, so this step is done there." : "This console has no host setup grant, so this step is done on the host."}</p>${fold}`;
+  }
+  const cmds = html`${way}${doctor}`;
   const href = docsHref("docs/triggers.md");
   const add = st.id === "trigger" && st.state !== "ready" && canAct(view) ? html`<div class="su-act">${ui.btn({ kind: "primary", label: "Add a trigger", icon: "plus", href: hrefTo(view, "trigger-add", null, "config") })}${href === null ? null : ui.outLink({ href, label: "What triggers can do", btn: "ghost" })}</div>` : null;
   return html`<li class="${st.state === "ready" ? "su-step su-step--done" : "su-step"}">${ui.tile(word.status, { icon: stepIcon(st) })}<div class="su-step__b"><p class="su-step__t"><span class="su-n">${count(i + 1)}</span>${st.title}${ui.chip(word.word, { status: word.status })}</p><p class="su-step__s">${partsHtml(st.sentence)}</p>${cmds}${add}</div></li>`;
@@ -1577,7 +1584,8 @@ export function overviewSetup(view) {
 /** "Do it from pi": the guided setup, `/dispatch setup`, its command an operator's. */
 export function overviewSetupPi(view) {
   if (!setupOf(view).applies) return html``;
-  return ui.card({ title: "Do it from pi", body: html`<p class="muted su-p">The guided setup in pi walks through every step and asks before each one. It never asks for the provider key.</p>${view.role === "operator" ? ui.cmd([...FIRST_RUN_COMMANDS.pi]) : null}` });
+  // Issue #1293: pi's guided setup runs in pi on the host, so its command folds as every host command does.
+  return ui.card({ title: "Do it from pi", body: html`<p class="muted su-p">The guided setup in pi walks through every step and asks before each one. It never asks for the provider key.</p>${view.role === "operator" ? ui.fallback([[...FIRST_RUN_COMMANDS.pi]]) : null}` });
 }
 
 /**

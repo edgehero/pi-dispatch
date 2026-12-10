@@ -38,15 +38,17 @@ test("with the host-setup grant, an operator's checklist sends the steps /setup 
     const mine = drawn.find((d) => d.includes(st.title));
     assert.ok(mine, st.id);
     if (viaSetup.includes(st)) {
-      assert.match(mine, new RegExp(`<a class="link" href="/setup">${SETUP_DOES_TEXT}</a>`), `${st.id}: sent to /setup`);
-      // Issue #1293: doctor is a button of its own with its command in the closed fallback fold; any other command stays
-      // in the step's own fold.
+      assert.match(mine, new RegExp(`<a class="link" href="/setup(?:#p-setup-github)?">${SETUP_DOES_TEXT}</a>`), `${st.id}: sent to /setup`);
+      // Issue #1293: doctor is a button of its own with its command in the closed fallback fold; any other command folds
+      // below the link the same way ("Or on the host").
       const others = st.commands.filter((argv) => argv.join(" ") !== "pi-dispatch doctor");
-      if (others.length > 0) assert.match(mine, /<details class="su-term"><summary>In a terminal instead<\/summary>/, `${st.id}: the command kept`);
+      if (others.length > 0) assert.match(mine, /<details class="fallback"><summary>[^]*?Or on the host<\/summary>/, `${st.id}: the command kept, folded`);
       if (others.length < st.commands.length) assert.match(mine, /<details class="fallback"><summary>[^]*?Or on the host<\/summary>[^]*?<span>pi-dispatch<\/span> <span>doctor<\/span>/, `${st.id}: doctor's command folded below its button`);
       for (const argv of st.commands) assert.ok(mine.includes(argv[0]), `${st.id}: ${argv.join(" ")} still there`);
     } else {
-      assert.doesNotMatch(mine, /In a terminal instead/, `${st.id}: /setup cannot do it, so its command stays in view`);
+      assert.doesNotMatch(mine, new RegExp(SETUP_DOES_TEXT), `${st.id}: /setup does not do it`);
+      // Issue #1293: its command folds below the way the step is done (Access for a viewer's invitation), never in view.
+      assert.match(mine, /<details class="fallback"><summary>[^]*?Or on the host<\/summary>/, `${st.id}: its command folded`);
     }
   }
 });
@@ -115,8 +117,9 @@ test("a step another host's doctor judged keeps its command in view, since /setu
 
 // The spec audit's round 1 (issue #849, part 6).
 
-test("SETUP_DOES_STEPS is exactly the steps /setup does: never the GitHub App, pi's own setup, or the viewer token", () => {
-  assert.deepEqual([...SETUP_DOES_STEPS], ["worker", "egress", "provider"]);
+// Issue #1265: the GitHub App is made on /setup now (OQ-054 resolved); a viewer's invitation is made on Access.
+test("SETUP_DOES_STEPS is exactly the steps /setup does: the GitHub App among them, never pi's own setup or the viewer token", () => {
+  assert.deepEqual([...SETUP_DOES_STEPS], ["worker", "egress", "provider", "forge"]);
 });
 
 test("each first-run step another host's doctor judged carries that host, on every branch that can", () => {

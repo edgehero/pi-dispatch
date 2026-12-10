@@ -1,7 +1,7 @@
 import { providerInventoryView } from "./provider-inventory.mjs";
 /** #774: safe setup facts and evidence-derived progress. No host execution belongs in this reader. */
 import { firstRunState, FIRST_RUN_STATES, doctorHostsOf, doctorStale } from "./doctor-view.mjs";
-import { SETUP_OPERATIONS, SETUP_REASONS } from "@edgehero/pi-dispatch/setup-contract";
+import { GITHUB_APP_REASONS, GITHUB_APP_SHAPES, GITHUB_APP_STEPS, SETUP_OPERATIONS, SETUP_REASONS, githubAppName } from "@edgehero/pi-dispatch/setup-contract";
 
 export const SETUP_ACTIONS = Object.freeze([...SETUP_OPERATIONS, "setup-viewer-add", "setup-viewer-revoke"]);
 export const SETUP_PROGRESS_STATES = Object.freeze({
@@ -43,7 +43,31 @@ export function setupFacts(raw, { role = "viewer" } = {}) {
     providerKey: role === "operator" && /^[A-Z][A-Z0-9_]{0,79}$/.test(raw?.providerKey ?? "") ? raw.providerKey : null,
     allowlistCount: Number.isSafeInteger(raw?.allowlistCount) && raw.allowlistCount >= 0 ? raw.allowlistCount : null,
     progress, providerKeys: providerInventoryView(raw?.providerKeys),
+    githubApp: githubAppFacts(raw?.githubApp, { role }),
   };
+}
+
+/**
+ * Issue #1265: the GitHub App's setup as a page may show it, rebuilt field by field: whether this console can run one
+ * (`available`), and the one running or ended in the last ten minutes (`flow`): its step, shape, name, who started it,
+ * the App's id, slug and owner once GitHub created it, the listener's port (a paste is judged against it), the refusals
+ * its listener said, and how it ended. Never its form's address, which only the confirm's own answer carries. A viewer
+ * reads the step and the App alone; an agent nothing.
+ */
+export function githubAppFacts(raw, { role = "viewer" } = {}) {
+  if (role !== "operator" && role !== "viewer") return { available: false, flow: null };
+  const available = role === "operator" && raw?.available === true;
+  const f = raw?.flow;
+  const login = (v) => v === null || (typeof v === "string" && /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(v));
+  const time = (v) => v === null || (Number.isSafeInteger(v) && v >= 0);
+  const app = f?.app === null || f?.app === undefined ? null : Number.isSafeInteger(f.app.id) && f.app.id > 0 && typeof f.app.slug === "string" && /^[a-z0-9][a-z0-9-]{0,63}$/.test(f.app.slug) && login(f.app.owner ?? null) ? { id: f.app.id, slug: f.app.slug, owner: f.app.owner ?? null } : undefined;
+  const ok = f && typeof f.id === "string" && /^[a-f0-9]{32}$/.test(f.id) && typeof f.running === "boolean" && GITHUB_APP_STEPS.includes(f.step) && GITHUB_APP_SHAPES.includes(f.shape)
+    && typeof f.name === "string" && githubAppName(f.name) === f.name && login(f.org ?? null) && typeof f.person === "string" && /^[a-z0-9][a-z0-9._-]{0,31}$/.test(f.person)
+    && app !== undefined && (f.port === null || (Number.isSafeInteger(f.port) && f.port > 0 && f.port <= 65_535)) && Array.isArray(f.refusals) && f.refusals.every((r) => GITHUB_APP_REASONS.includes(r))
+    && (f.ended === null || GITHUB_APP_REASONS.includes(f.ended)) && time(f.startedAt) && time(f.endedAt ?? null);
+  if (!ok) return { available, flow: null };
+  const shared = { running: f.running, step: f.step, shape: f.shape, name: f.name, app };
+  return { available, flow: role === "operator" ? { ...shared, id: f.id, org: f.org ?? null, person: f.person, port: f.port, refusals: f.refusals.slice(-8), ended: f.ended, startedAt: f.startedAt, endedAt: f.endedAt ?? null } : shared };
 }
 
 /** A direct setup page survives the overview's first-run predicate and refuses to promote uncertain observations. */

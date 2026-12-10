@@ -1740,7 +1740,7 @@ export function createConsoleServer({
 }) {
   const limits = { ...SERVER_LIMITS, streamsTotal: STREAMS_TOTAL_MAX, streamsOperatorReserve: STREAMS_OPERATOR_RESERVE, ...limitsOverride };
   const refusalRows = makeLoginLimiter({ now, perMinute: REFUSAL_ROWS_PER_MINUTE, burst: 2 * REFUSAL_ROWS_PER_MINUTE });
-  const deps = { devices, config, fs, now, random, audit, sessions, cookies, tickets, limiter, log, readTokens, findToken, findWorkerToken, chat, setupLogins, keptTokens, consumeLoginCode, writePauseWindows, actionDeps, refusalRows, quieted: { count: 0 }, pages, pageDeps, hub, stateOf, errorPage, limits, streams: { open: 0 }, gateway, consoleOrigin, restartNotice, approvals, writes };
+  const deps = { devices, config, fs, now, random, audit, sessions, cookies, tickets, limiter, log, readTokens, findToken, findWorkerToken, chat, setupLogins, keptTokens, consumeLoginCode, writePauseWindows, actionDeps, refusalRows, quieted: { count: 0 }, pages, pageDeps, hub, stateOf, errorPage, limits, streams: { open: 0 }, gateway, consoleOrigin, restartNotice, approvals, writes, arrivedOverLan };
   // `connectionsCheckingInterval` makes the two timeouts bite within a second of expiring rather than within node's
   // default 30: a client holding connections open without sending holds a slot of `maxConnections` only that long.
   const serverOptions = { headersTimeout: limits.headersTimeout, requestTimeout: limits.requestTimeout, connectionsCheckingInterval: limits.connectionsCheckingInterval };
@@ -1754,7 +1754,7 @@ export function createConsoleServer({
     });
   };
   const server = createServer(serverOptions, handle);
-  server.once("close", () => { actionDeps?.setup?.close?.(); tickets?.close?.(); gateway?.close?.(); });
+  server.once("close", () => { actionDeps?.setup?.close?.(); actionDeps?.githubAppRelay?.close?.(); tickets?.close?.(); gateway?.close?.(); });
   server.maxConnections = limits.maxConnections;
   // Issue #882: a second listener for the local network (lan.mjs, `PI_CONSOLE_LAN`), the same console behind it: the same routes, guards,
   // sessions and limits. What differs is told by the connection a request came in on, which this listener marks (`arrivedOverLan`),

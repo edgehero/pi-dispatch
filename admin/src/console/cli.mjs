@@ -134,7 +134,10 @@ export async function loadModules() {
   // Issue #1293 (PR 6b): a subscription connection's sign-in on the host that owns it, and the seal key pins on disk.
   const hostAuth = await import("./host-auth.mjs");
   const sealPins = await import("../seal-pins.mjs");
-  return { deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
+  // Issue #1265: the GitHub App made from the browser (setup-github-app.mjs, github-app-actions.mjs).
+  const githubApps = await import("../setup-github-app.mjs");
+  const githubAppActions = await import("./github-app-actions.mjs");
+  return { deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
 }
 
 /** How long one insights assembly is reused per window: it walks every run record, far too much for each request. */
@@ -795,6 +798,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
   // Issue #882: the opt-in listener on the local network, the port it bound, and the child that announces its name.
   let lanServer = null;
   let lanBound = null;
+  // Issue #1265: the LAN address the second listener answers on, for the GitHub App's form there.
+  let lanAddressBound = null;
   let announcer = null;
   let restart = null;
   // Issue #842: the confirms in flight, which a stop waits for before it closes what they write through.
@@ -960,6 +965,16 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       now,
       ...(random ? { random } : {}),
     }) ?? null;
+    // The session is still the operator it was: the setup grant's own check, without the grant.
+    const operatorStill = (session) => {
+      try {
+        const file = readTokens()?.file;
+        const current = file && sessions?.peek?.(session.id, file);
+        return current?.role === "operator" && current.name === session.name;
+      } catch { return false; }
+    };
+    // Issue #1265: the GitHub App's setup child, on a console with the host setup grant alone (the worker's checked entry).
+    const githubAppRelay = setupEnabled && m.githubApps ? m.githubApps.makeSetupGithubApps({ cliPath: setupEntry.entry, deployment: config.dir, env: shellEnv, now, isAuthorized: operatorStill }) : null;
     // A read that failed is kept the reader's short floor, never the whole window (issue #1073, `FAILED_READ_KEEP_MS`):
     // this host's scan that could not list the run files, a side of the fleet's records not read (a mirror cut at its
     // bound is no failure, and is kept), and the hosts' doctor runs not read.
@@ -1032,6 +1047,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       residentLocal: (name, { operator = false, now: at = now() } = {}) => readResidentLocal({ name, triggersPath: side.paths.triggersPath, logsDir: config.logsDir, residentsDir: residentsDirPath(side.env), artifactsDir: side.paths.artifactsDir ?? null, selfHost: m.readModel.doctorSelfName?.(side.env) ?? null, operator, fs, now: at }),
       setup: async ({ role, snapshot, within } = {}) => {
         const state = setup?.state(role ?? "operator", snapshot) ?? { enabled: false, reason: "host-setup-disabled", actions: [], providerKey: null, progress: [], allowlistCount: null };
+        // Issue #1265: the GitHub App's setup as every operator may read it (never its form's door), and whether one can start.
+        state.githubApp = { available: githubAppRelay?.available?.() === true, flow: githubAppRelay?.view?.() ?? null };
         // Connections owns the allowlist reader; setup copies only its count, never a sample or secret.
         if (typeof m.connectionsView?.readConnections === "function") {
           try {
@@ -1237,6 +1254,18 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       // Issue #1293 (PR 6b): a subscription connection's sign-in, sign-out, usage and trial on the host that owns it, and
       // which person started which sign-in session. Its seal key pins are the secrets' own, one per host for this process.
       hostAuth: hostRequests && m.hostAuth ? m.hostAuth.makeHostAuth({ hostRequests, now, pins: sealPins }) : null,
+      // Issue #1265 (closes OQ-054): the GitHub App made from the browser, through `setup github --frames` on this host
+      // under the setup grant, its key sealed to another host's key by the child that holds it (never by this process).
+      githubAppRelay,
+      githubApp: m.githubAppActions?.makeGithubAppActions({
+        apps: githubAppRelay, hostRequests, privateInputs, now, isAuthorized: operatorStill,
+        readOnly: () => Boolean(config.readOnly),
+        selfHost: () => m.readModel.doctorSelfName?.(side.env) ?? null,
+        // The console's own address on its local network, where it listens there: the form is served there too.
+        lanAddress: () => lanAddressBound,
+        // The seal key pins on disk, the secrets' and the sign-ins' own (`seal-pins.mjs`).
+        pins: sealPins,
+      }) ?? null,
       // Issue #1293 (PR 4): this console's own restart, where a service manager runs it (`PI_SERVICE_MANAGED=1`, set by
       // the shipped units): the serve below stops as a signal stops it and exits 75, which the unit restarts.
       consoleRestart,
@@ -1343,6 +1372,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
           if (ok) {
             lanServer = candidate;
             lanBound = at;
+            lanAddressBound = address;
             break;
           }
         }

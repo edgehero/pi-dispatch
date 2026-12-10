@@ -1550,6 +1550,24 @@ ${FIT_JS}
     slotDisable("[data-cancel]", false);
     return true;
   }
+  // Issue #1265: Create on GitHub's answer carries the address of GitHub's form, served by the setup on the host, for this
+  // person alone: a link in the slot that opens it in a new tab (the person's click, so no popup is blocked), with no
+  // referrer and no opener. Never a navigation of this page, never stored, and only an address of the setup's own shape
+  // (its pattern spells the scheme's slashes as a class: it is a shape to hold an address to, never an address asked).
+  function showGithubAppForm(app) {
+    if (setupPrivateEnded || signingOut || !app || typeof app.open !== "string" || !(new RegExp("^http:[/][/](?:127[.]0[.]0[.]1|[0-9]{1,3}(?:[.][0-9]{1,3}){3}):[0-9]{1,5}/start/[A-Za-z0-9_-]{43}$")).test(app.open)) return false;
+    slotSays("The setup runs on the host and waits for GitHub. Open GitHub's form, create the App there, then come back to this page: the next step shows here.");
+    var message = inSlot("[data-slot-message]");
+    if (!message || typeof document.createElement !== "function") return false;
+    var p = document.createElement("p");
+    p.setAttribute("data-github-app-open", "");
+    var a = document.createElement("a");
+    a.className = "btn btn--primary btn--sm"; a.setAttribute("href", app.open); a.setAttribute("target", "_blank"); a.setAttribute("rel", "noopener noreferrer"); a.textContent = "Open GitHub's form";
+    p.appendChild(a);
+    message.after(p);
+    slotDisable("[data-cancel]", false);
+    return true;
+  }
   if (typeof window !== "undefined" && window && typeof window.addEventListener === "function") {
     window.addEventListener("pagehide", endSetupPrivate);
     // Issue #1188: the live stream goes with the page. A page the browser keeps for back and forward kept a stream request
@@ -1943,6 +1961,11 @@ ${FIT_JS}
         }
         // A usage read says the windows it read here; the page shows them too once the host publishes its status.
         if (slotAction === "host-auth-usage" && typeof b.usageLine === "string") { slotSays(b.usageLine); slotDisable("[data-cancel]", false); return; }
+        // Issue #1265: the setup started on the host; its form opens from a link here, which a reload would lose.
+        if (slotAction === "github-app-create" && b.githubApp) {
+          if (!showGithubAppForm(b.githubApp)) slotSays("The setup started on the host, but the address of GitHub's form could not be shown here safely. Stop the setup on this page and start it again.");
+          return;
+        }
         // Issue #1293 (PR 5): a generated webhook secret its host could not set at the forge, shown once, never reloaded away.
         if (slotAction === "host-webhook-secret" && b.secretShown) {
           if (!showSecretOnce(b.secretShown, null)) slotSays("The secret was written on its host, but it could not be shown here safely. Generate another through Replace; it was not kept.");

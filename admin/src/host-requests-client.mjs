@@ -32,7 +32,7 @@ import { randomBytes } from "node:crypto";
 import { HOST_CHILD_OPERATIONS, HOST_LIMITS, HOST_OPERATIONS, HOST_PHASES, hostInputOf } from "@edgehero/pi-dispatch/setup-contract";
 import { enqueueHostRequest, waitHostRequest } from "@edgehero/pi-dispatch/host-requests";
 import { envKeyOf } from "@edgehero/pi-dispatch/env-registry";
-import { sealForHost } from "@edgehero/pi-dispatch/host-seal";
+import { sealForHost, sealedShape } from "@edgehero/pi-dispatch/host-seal";
 import { hostLoginKey, loginSealKey, parseLoginRecord } from "@edgehero/pi-dispatch/host-auth";
 
 /** Whether a host operation is a secret's set (`mode` Add or Replace), whose value travels sealed and only by the queue. */
@@ -132,7 +132,9 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
     const keyed = sealing || op === "auth-login";
     if (typeof host !== "string" || !WORKER_NAME_RE.test(host) || !HOST_OPERATIONS.includes(op) || !HOST_PHASES.includes(phase) || hostInputOf(op, input) === null || input?.sealed !== undefined) { secret?.value?.fill?.(0); return refused("invalid-request"); }
     // A sealed value rides its apply alone, and only for a secret's set or a sign-in's answer.
-    if ((secret !== null) !== (sealing && phase === "apply") || (secret !== null && (!Buffer.isBuffer(secret.value) || typeof secret.keyId !== "string"))) { secret?.value?.fill?.(0); return refused("invalid-request"); }
+    // Issue #1265: or a sealer in its place (`seal`), for a value this process never holds: the GitHub App's key, which
+    // the setup child that holds it seals to the binding this function makes, so only ciphertext comes back here.
+    if ((secret !== null) !== (sealing && phase === "apply") || (secret !== null && ((!Buffer.isBuffer(secret.value) && typeof secret.seal !== "function") || typeof secret.keyId !== "string"))) { secret?.value?.fill?.(0); return refused("invalid-request"); }
     let way;
     try {
       way = await route({ host, op, input });
@@ -150,15 +152,18 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
     if (secret !== null) {
       // Sealed to the key the row publishes now, which must be the one the preview named: a key that changed between the
       // two is never sealed to behind the person's back.
-      if (way.row?.sealKeyId !== secret.keyId) { secret.value.fill(0); return refused("seal-key-changed"); }
+      if (way.row?.sealKeyId !== secret.keyId) { secret.value?.fill(0); return refused("seal-key-changed"); }
       let sealed;
+      const binding = { id, host, key: sealKeyOf(op, input), op, requestedAt };
       try {
-        sealed = sealForHost({ sealKey: way.row.sealKey, sealKeyId: way.row.sealKeyId, binding: { id, host, key: sealKeyOf(op, input), op, requestedAt }, value: secret.value });
+        sealed = typeof secret.seal === "function" ? await secret.seal({ sealKey: way.row.sealKey, sealKeyId: way.row.sealKeyId, binding }) : sealForHost({ sealKey: way.row.sealKey, sealKeyId: way.row.sealKeyId, binding, value: secret.value });
       } catch {
         return refused("no-seal-key");
       } finally {
-        secret.value.fill(0);
+        secret.value?.fill(0);
       }
+      // A sealer's answer is held to the seal's shape and its key id: nothing else is sent as a sealed value.
+      if (!sealedShape(sealed) || sealed.keyId !== way.row.sealKeyId) return refused("process-failed");
       sendInput = { ...sendInput, sealed };
     }
     const sent = await enqueueHostRequest(queue, { id, host, by, op, phase, input: sendInput, ...(phase === "apply" ? { expected } : {}) }, { now: secret !== null ? () => requestedAt : now });

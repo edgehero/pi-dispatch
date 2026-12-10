@@ -18,6 +18,7 @@ import { CLIENT_STATES, LEDGER_CARDS, T } from "./helpers/client-states.mjs";
 import { GETS_ENTRY, triggerGetsPage } from "./helpers/trigger-gets-goldens.mjs";
 import { Event, fakeTimers, parseDocument, runConsoleScript, shown, trapGlobalFetch } from "./helpers/script-dom.mjs";
 import { planTriggerAdd } from "../src/write-plans.mjs";
+import { DEVICES_DRAW } from "./helpers/devices-goldens.mjs";
 import { SAYS_NOTHING_CHANGED, refusalLine } from "../src/words.mjs";
 
 // Issue #737, PR 2: the browser script in every state a card names, run over the server's OWN markup (the shell, the
@@ -2410,10 +2411,14 @@ stateTest("Replace key requires fresh input after Preview again and proactively 
   assert.equal(slotOf(expiry).querySelector("[data-confirm]").disabled, true);
 });
 
+// Issue #1293: a viewer's invitation is made on Access, which is not a live page: the marker drives the shared
+// stream-end cleanup over its real markup, as Connections' provider keys do.
+const bootAccess = async () => boot((await DEVICES_DRAW["devices-invite.operator"]()).replace(/(<body\b[^>]*)(>)/, '$1 data-live="devices"$2'), { url: "/settings/access", timers: fakeTimers(NOW) });
+
 stateTest("viewer invitation stays in the initiating slot, disappears on expiry or session end, and rejects external addresses", async () => {
   const href = `/login/code#${"v".repeat(43)}&next=/setup`;
   for (const ending of ["expiry", "session", "close", "revoke"]) {
-    const w = await bootSetup();
+    const w = await bootAccess();
     await setupPreview(w, "setup-viewer-add");
     slotOf(w).querySelector("[data-confirm]").click();
     await w.fetch.open("/api/act/setup-viewer-add/confirm").answer(200, { ok: true, invitation: { href, expiresAt: NOW + 60000 }, viewer: { name: "guest", identity: "a".repeat(32) } });
@@ -2435,12 +2440,37 @@ stateTest("viewer invitation stays in the initiating slot, disappears on expiry 
     }
     assert.equal(w.document.body.textContent.includes(href), false, ending);
   }
-  const w = await bootSetup();
+  const w = await bootAccess();
   await setupPreview(w, "setup-viewer-add");
   slotOf(w).querySelector("[data-confirm]").click();
   await w.fetch.open("/api/act/setup-viewer-add/confirm").answer(200, { ok: true, invitation: { href: `https://foreign.invalid${href}` } });
   assert.equal(w.document.querySelector("[data-setup-invitation]"), null);
   assert.equal(w.document.body.textContent.includes("foreign.invalid"), false);
+});
+
+// Issue #1265: Create on GitHub's answer carries the address of GitHub's form, for the confirming person alone.
+stateTest("Create on GitHub: the form's address becomes a link in the slot that opens a new tab, with no opener or referrer; any other address shows none", async () => {
+  const open = `http://127.0.0.1:41234/start/${"D".repeat(43)}`;
+  const w = await boot(await setupGolden({ state: "github-none" }), { url: "/setup", timers: fakeTimers(NOW) });
+  w.submit(formOf(w, "github-app-create"));
+  await w.fetch.open("/api/act/github-app-create/preview").answer(200, { ok: true, ticket: "gh-ticket", action: "github-app-create", html: bar({ title: "Create the GitHub App" }) });
+  slotOf(w).querySelector("[data-confirm]").click();
+  await w.fetch.open("/api/act/github-app-create/confirm").answer(200, { ok: true, state: "applied", githubApp: { id: "c".repeat(32), open, expiresAt: NOW + 600000 } });
+  const link = w.document.querySelector("[data-github-app-open] a");
+  assert.ok(link, "the link is in the slot");
+  assert.equal(link.getAttribute("href"), open);
+  assert.equal(link.getAttribute("target"), "_blank");
+  assert.equal(link.getAttribute("rel"), "noopener noreferrer");
+  assert.equal(text(link), "Open GitHub's form");
+  assert.equal(w.location.reloads, 0, "a reload would lose the only copy of the address");
+  for (const bad of ["https://evil.example/start/x", `http://127.0.0.1:41234/start/${"D".repeat(42)}`, `javascript:alert(1)//http://127.0.0.1:1/start/${"D".repeat(43)}`]) {
+    const v = await boot(await setupGolden({ state: "github-none" }), { url: "/setup", timers: fakeTimers(NOW) });
+    v.submit(formOf(v, "github-app-create"));
+    await v.fetch.open("/api/act/github-app-create/preview").answer(200, { ok: true, ticket: "gh-ticket", action: "github-app-create", html: bar({ title: "Create the GitHub App" }) });
+    slotOf(v).querySelector("[data-confirm]").click();
+    await v.fetch.open("/api/act/github-app-create/confirm").answer(200, { ok: true, state: "applied", githubApp: { id: "c".repeat(32), open: bad, expiresAt: NOW + 600000 } });
+    assert.equal(v.document.querySelector("[data-github-app-open]"), null, bad);
+  }
 });
 
 // Issue #1293 (PR 5, INT-HOST-SEAL-KEY): a host's secret on Connections, write-only, as a provider key is.

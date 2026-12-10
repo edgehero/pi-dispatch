@@ -9,6 +9,18 @@ export function setupFixture() {
 export function setupAvailable() {
   return { enabled: true, actions: [...SETUP_ACTIONS], providerKey: "ANTHROPIC_API_KEY", allowlistCount: 12, progress: [] };
 }
+/**
+ * Issue #1265: the GitHub App's setup as the console reads it (`setup-github-app.mjs` `view`), by its step: the page draws
+ * the step and its next button, and the share list over the snapshot's host rows (one with a seal key, one without).
+ */
+const GITHUB_APP = Object.freeze({ id: "c".repeat(32), running: true, step: "waiting", shape: "webhook", name: "pi-dispatch-build3", org: null, person: "ops", app: null, port: 41234, refusals: [], ended: null, startedAt: SETUP_AT - 90_000, endedAt: null });
+const GITHUB_CREATED = Object.freeze({ id: 4242, slug: "pi-dispatch-build3", owner: "edgehero" });
+export function githubAppFlow(step) {
+  if (step === "waiting") return { ...GITHUB_APP, refusals: ["state-mismatch"] };
+  if (step === "ended") return { ...GITHUB_APP, running: false, step: "ended", app: GITHUB_CREATED, ended: "callback-timeout", endedAt: SETUP_AT - 30_000 };
+  return { ...GITHUB_APP, step, app: GITHUB_CREATED };
+}
+
 export async function setupGolden({ role = "operator", readOnly = false, state = "starting" } = {}) {
   // `unreadable`: a snapshot that is null and no file views; `no-snapshot`: one that rejects, over a reader that still has the files.
   const snapshot = ["unreadable", "no-snapshot"].includes(state) ? null : setupFixture();
@@ -16,6 +28,11 @@ export async function setupGolden({ role = "operator", readOnly = false, state =
   if (["starting", "timeout", "unknown"].includes(state)) facts.progress = [{ step: "worker", state: state === "timeout" ? "timeout" : state, stage: state === "starting" ? "waiting-heartbeat" : "complete", atMs: SETUP_AT - 8000, ...(state === "unknown" ? { reason: "readback-unavailable" } : {}) }];
   if (state === "no-grant") { facts.enabled = false; facts.reason = "unsafe-entry"; }
   if (state === "partial-doctor") { snapshot.doctor.partial = true; snapshot.doctor.hosts[0].checks.forEach(check => { check.level = "ok"; }); }
+  if (state.startsWith("github-")) {
+    facts.githubApp = { available: true, flow: state === "github-none" ? null : githubAppFlow(state.slice("github-".length)) };
+    snapshot.doctorSelf = "build3";
+    snapshot.hostBudgets = [{ name: "build3", ttlAgeMs: 1000, hostRequests: 1, sealKeyId: "0123456789abcdef" }, { name: "mini2", ttlAgeMs: 1000, hostRequests: 1, sealKeyId: "fedcba9876543210" }, { name: "old1", ttlAgeMs: 1000, hostRequests: 1, sealKeyId: null }];
+  }
   if (state === "ready") {
     snapshot.hostBudgets = [{ name: "build3", ttlAgeMs: 1000 }];
     snapshot.triggers.triggers = [{ type: "cron" }];
@@ -35,5 +52,12 @@ export const SETUP_DRAW = Object.freeze({
   "setup-no-snapshot.operator": () => setupGolden({ state: "no-snapshot" }),
   "setup-readonly.operator": () => setupGolden({ readOnly: true }),
   "setup-ready.operator": () => setupGolden({ state: "ready" }),
+  // Issue #1265: the GitHub App made on this page, by its step.
+  "setup-github.operator": () => setupGolden({ state: "github-none" }),
+  "setup-github-waiting.operator": () => setupGolden({ state: "github-waiting" }),
+  "setup-github-waiting.viewer": () => setupGolden({ role: "viewer", state: "github-waiting" }),
+  "setup-github-created.operator": () => setupGolden({ state: "github-created" }),
+  "setup-github-written.operator": () => setupGolden({ state: "github-written" }),
+  "setup-github-ended.operator": () => setupGolden({ state: "github-ended" }),
 });
 export const SETUP_PANEL_STATES = Object.freeze(Object.keys(SETUP_DRAW));
