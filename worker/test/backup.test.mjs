@@ -633,7 +633,9 @@ test("every closed reason the commands write is one BACKUP_SAFETY_REASONS lists,
 	// A state word (`refused`, `failed`, `completed`) beside a reason is not one.
 	// Issue #1293 (PR 11): the console's run records every refusal's reason, so the older refusals' own reasons
 	// (`BACKUP_ENDING_REASONS`, the record's closed list) are written too.
-	for (const r of written) if (!["usage", "doctor-failed", "refused", "failed", "completed"].includes(r)) assert.ok(BACKUP_SAFETY_REASONS.includes(r) || BACKUP_ENDING_REASONS.includes(r), r);
+	for (const r of written) if (!["usage", "doctor-failed", "refused", "failed", "completed"].includes(r)) assert.ok(BACKUP_ENDING_REASONS.includes(r), r);
+	// And every safety reason is one the console's run record takes and says (`BACKUP_ENDING_REASONS`, its words).
+	for (const r of BACKUP_SAFETY_REASONS) assert.ok(BACKUP_ENDING_REASONS.includes(r), r);
 	for (const r of ["folder-exists", "folder-unsafe", "entry-unsafe", "manifest-changed", "entry-changed", "key-path-refused", "tokens-unreadable", "interrupted"]) assert.ok(written.has(r), `${r} is written somewhere`);
 });
 

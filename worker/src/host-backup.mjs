@@ -422,7 +422,9 @@ export async function cleanupDetached({ record, cwd, env, uid = process.geteuid?
 }
 
 /** The check's refusals as the host request's closed reasons (`SETUP_REASONS`). */
-const CHECK_REASONS = Object.freeze({ "env-unsafe": "env-unsafe", "valkey-unknown": "valkey-unknown", "valkey-absent": "valkey-absent", "backup-newer": "backup-newer", "backup-unreadable": "backup-unreadable", "backup-unsafe": "backup-unreadable", "checksum-mismatch": "checksum-mismatch", "writer-system-unit": "writer-system-unit", "writer-unknown": "writer-unknown", "folder-in-store": "folder-in-store", "setup-busy": "setup-busy" });
+const CHECK_REASONS = Object.freeze({ "env-unsafe": "env-unsafe", "valkey-unknown": "valkey-unknown", "valkey-absent": "valkey-absent", "backup-newer": "backup-newer", "backup-unreadable": "backup-unreadable", "backup-unsafe": "backup-unreadable", "checksum-mismatch": "checksum-mismatch", "writer-system-unit": "writer-system-unit", "writer-unknown": "writer-unknown", "folder-in-store": "folder-in-store", "setup-busy": "setup-busy",
+	// PR 10's own safety refusals a check meets: the folder not this account's own is this module's own refusal.
+	"folder-unsafe": "backup-dir-unsafe", "entry-unsafe": "entry-unsafe", "key-path-refused": "key-path-refused", "tokens-unreadable": "tokens-unreadable", "manifest-changed": "manifest-changed" });
 export const checkReasonOf = (reason) => CHECK_REASONS[reason] ?? "unavailable";
 
 export function makeHostBackup({
@@ -513,8 +515,8 @@ export function makeHostBackup({
 		} else {
 			// The manifest the person confirms: the run is bound to it (`--expect-manifest`), so a check that names none is no plan.
 			if (typeof line.manifestSha256 !== "string" || !/^[a-f0-9]{64}$/.test(line.manifestSha256)) return refused("process-failed");
-			// The console's sign-in tokens that stay revoked. A command from before the list names none (until PR 10's tip).
-			const revoked = line.revoked === undefined ? [] : line.revoked;
+			// The console's sign-in tokens that stay revoked: a check that names no list is no plan (`backupPlanOk` below).
+			const revoked = line.revoked;
 			plan = { backup: input.backup, at: line.at, release: line.release ?? null, from: line.from ?? null, sameHost: line.sameHost === true, scope: line.scope, entries: line.entries, bytes: line.bytes, secret: line.secret, withSessions: line.withSessions === true, volume: line.volume === true, valkey: line.valkey ?? null, oneShots: line.oneShots, oneShotsMore: line.oneShotsMore, windows: line.windows, held: line.held, heldMore: line.heldMore, newer: line.newer, notes: line.notes, revoked, revokedMore: line.revokedMore ?? 0, ...common };
 			bound = { backup: input.backup, manifest: line.manifestSha256, at: plan.at, release: plan.release, scope: plan.scope, volume: plan.volume, valkey: plan.valkey, writers: plan.writers, oneShots: plan.oneShots, oneShotsMore: plan.oneShotsMore, windows: plan.windows, held: plan.held, heldMore: plan.heldMore, revoked: plan.revoked, revokedMore: plan.revokedMore };
 		}

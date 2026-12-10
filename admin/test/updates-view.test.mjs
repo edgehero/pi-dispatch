@@ -424,4 +424,7 @@ test("a run's ending in words: a changed manifest, a target folder that was ther
 	assert.equal(lastRunText(last({ reason: "manifest-changed" }), NOW), "The last restore, of 2026-12-01T080000Z, was refused 1m ago: the backup's manifest changed after the preview, so nothing was put back: preview it again. Nothing changed.");
 	assert.equal(lastRunText(last({ op: "backup", reason: "folder-exists" }), NOW), "The last backup, 2026-12-01T080000Z, was refused 1m ago: its folder was there already, so nothing was written into it. Nothing changed.");
 	assert.match(lastRunText(last({ state: "unknown", reason: "interrupted", endedAt: null }), NOW), /or it ran past its deadline, before it said how it ended/);
+	// One the command itself stopped (a signal, its deadline) started everything again, and says so.
+	assert.equal(lastRunText(last({ op: "backup", state: "failed", reason: "interrupted" }), NOW), "The last backup, 2026-12-01T080000Z, failed 1m ago: it was stopped (a signal or its deadline) and started everything it had stopped again.");
+	assert.match(lastRunText(last({ reason: "entry-changed" }), NOW), /a file of the backup changed after it was checked, so nothing more was put back/);
 });

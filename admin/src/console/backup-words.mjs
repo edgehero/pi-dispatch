@@ -50,6 +50,12 @@ export const BACKUP_ENDING_WORDS = Object.freeze({
   // The security review of PR 11: a target folder that is there already, and a manifest that changed since the preview.
   "folder-exists": "its folder was there already, so nothing was written into it",
   "manifest-changed": "the backup's manifest changed after the preview, so nothing was put back: preview it again",
+  // PR 10's other safety refusals.
+  "folder-unsafe": "its folder, or one above it, is not this account's own",
+  "entry-unsafe": "a file of the backup is a link, not a plain file, or another account's",
+  "entry-changed": "a file of the backup changed after it was checked, so nothing more was put back: restore again from a backup you trust",
+  "key-path-refused": "the backup would put a forge key where no .env names a key path",
+  "tokens-unreadable": "the console's tokens file could not be read, so which tokens were revoked since could not be told",
 });
 if (Object.keys(BACKUP_ENDING_WORDS).sort().join() !== [...BACKUP_ENDING_REASONS].sort().join()) throw new Error("a backup's ending has no sentence");
 const STATE_WORDS = Object.freeze({ starting: "is starting", running: "is running", completed: "completed", refused: "was refused", failed: "failed", unknown: "ended in a way not known" });
@@ -85,7 +91,8 @@ export function lastRunText(last, now) {
   if (!last) return null;
   const what = last.op === "restore" ? `The last restore${last.backup ? `, of ${last.backup},` : ""}` : `The last backup${last.backup ? `, ${last.backup},` : ""}`;
   const how = STATE_WORDS[last.state] ?? "ended";
-  const why = last.reason ? `: ${BACKUP_ENDING_WORDS[last.reason] ?? "for a reason not known here"}` : "";
+  // An interruption the command itself recorded started everything it had stopped again; one judged from outside did not say.
+  const why = last.reason === "interrupted" && last.state !== "unknown" ? ": it was stopped (a signal or its deadline) and started everything it had stopped again" : last.reason ? `: ${BACKUP_ENDING_WORDS[last.reason] ?? "for a reason not known here"}` : "";
   const when = Number.isFinite(last.endedAt) ? ` ${ageText(Math.max(0, now - last.endedAt))} ago` : Number.isFinite(last.at) ? `, asked ${ageText(Math.max(0, now - last.at))} ago` : "";
   const stopped = Number.isSafeInteger(last.stoppedSec) ? ` The services were stopped for ${plural(last.stoppedSec, "second")}.` : "";
   const count = last.op === "backup" && last.state === "completed" && Number.isSafeInteger(last.entries) ? ` It holds ${plural(last.entries, "entry", "entries")}.` : "";
