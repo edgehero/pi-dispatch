@@ -21,6 +21,18 @@
  *                     receiver is restarted at once either way, through the receiver path above.
  *   overlay-set       one `KNOWN_KEYS` setting of this host's settings.json, which the worker reads at each job's start:
  *   overlay-unset     no restart.
+ *   leftover-remove   (issue #1293 PR 6) one leftover job container by its name, or all of them: what this host's
+ *                     runtimes list in the job namespace (`pi-job-`, the boot reaper's own judgement of "ours", so never a
+ *                     sandbox's `pi-sandbox-` or a resident's `pi-resident-`) that no running job of this worker holds.
+ *                     The apply plans again (`plan-stale` on any difference), asks once more right before each removal
+ *                     whether a job took the name since, and removes it through its venue's own gone-check with `force`
+ *                     (`containerGone`, the host budget's sweep for a killed client's container), each with its outcome.
+ *                     The budget's sweep then gives the room back, as it does for any container that goes.
+ *   import-pi         (issue #1293 PR 6) `pi-dispatch import-pi --with-packages` into the overlay this host's `.env`
+ *                     names, as the worker's own bounded child (`doctor-spawner.mjs`'s idiom, one at a time). Its plan
+ *                     surveys the host's pi setup (counts and names alone, never a file's text) and its digest binds
+ *                     that survey, so a setup that changed since the preview is `plan-stale`; the apply answers once the
+ *                     child has started.
  *
  * A secret's `env-set` (issue #1293 PR 5, `INT-HOST-SEAL-KEY`) is Add (its slot empty) or Replace (its slot set). Its
  * plan reads the slot and never a value, and binds the file, the mode and the restart; its apply alone carries the value,
@@ -35,7 +47,7 @@
  * own setup child never act at once.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { HOST_ENV_OPERATIONS, HOST_LIMITS, HOST_OPERATIONS, HOST_OVERLAY_OPERATIONS, HOST_SECRET_MODES } from "./setup-contract.mjs";
+import { HOST_ENV_OPERATIONS, HOST_LIMITS, HOST_OPERATIONS, HOST_OVERLAY_OPERATIONS, HOST_SECRET_MODES, leftoverName } from "./setup-contract.mjs";
 import { envDigestInputs, envFacts, planEnvChange, planOverlayChange, writeEnvChange, writeOverlayChange } from "./host-env-ops.mjs";
 import { EXIT_WORKER_RESTART } from "./exit-code.mjs";
 import { publishedJobId } from "./live-jobs.mjs";
@@ -78,6 +90,15 @@ export function makeHostOperations({
 	// setHookSecret(value) }`, null where this host holds no App.
 	seal = null,
 	githubApp = null,
+	// Issue #1293 (PR 6): this host's leftover job containers, `{ list(), held(), remove(name, venue) }`: `list()` answers
+	// `{ rows: [{ name, venue }], unread: [venue] }` (a venue that could not be listed named, never read as empty),
+	// `held()` the container names a running job of this worker holds now, and `remove` its venue's answer, true (gone),
+	// false (still there) or null (not known). Null where this worker removes none (`unsupported`).
+	leftovers = null,
+	// Issue #1293 (PR 6): the import of this host's pi setup, `{ survey(), spawner, overlayDir, boundMs }`: `survey()`
+	// answers the plan's facts or `{ refusal }`, `spawner` the bounded child (`{ isRunning(), runOnce() }`), `overlayDir`
+	// the folder `PI_GLOBAL_PI_DIR` names (null: `no-overlay-dir`). Null where this worker imports nothing.
+	importPi = null,
 	now = Date.now,
 } = {}) {
 	const manager = managed ? managerOf(platform) : null;
@@ -193,13 +214,107 @@ export function makeHostOperations({
 		return { planned, plan, digest: hash({ op, host, key: planned.key, path: planned.path, text: planned.read.text === null ? null : hash(planned.read.text), after: planned.after }) };
 	}
 
-	const planOf = { doctor: async () => doctorPlan(), "worker-restart": async (input) => restartPlan(input), "receiver-restart": receiverPlan, "egress-start": egressPlan, "env-set": (input) => envPlan("env-set", input), "env-unset": (input) => envPlan("env-unset", input), "overlay-set": (input) => overlayPlan("overlay-set", input), "overlay-unset": (input) => overlayPlan("overlay-unset", input) };
+	/**
+	 * The leftovers this host's runtimes list now and no running job holds: one by name (`input.name`) or all of them, at
+	 * most `HOST_LIMITS.leftoversMax`, sorted by name. A name not listed is `leftover-gone` (nothing to do), or not known
+	 * where a venue could not be listed; one a running job holds is `leftover-held`. The digest binds exactly the
+	 * containers the apply would remove, with their venues.
+	 */
+	async function leftoverPlan(input) {
+		if (!leftovers) return refused("unsupported");
+		let listed;
+		try {
+			listed = await leftovers.list();
+		} catch {
+			return refused("unavailable");
+		}
+		const unread = [...new Set((Array.isArray(listed?.unread) ? listed.unread : []).filter((v) => typeof v === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(v)))].sort().slice(0, HOST_LIMITS.venuesMax);
+		const seen = new Map();
+		for (const row of Array.isArray(listed?.rows) ? listed.rows : []) {
+			// The job namespace, anchored (`leftoverName`): a name that only contains the prefix is never ours.
+			if (leftoverName(row?.name) && typeof row?.venue === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(row.venue) && !seen.has(row.name)) seen.set(row.name, { name: row.name, venue: row.venue });
+		}
+		const holding = heldNow();
+		if (holding === null) return refused("unavailable");
+		const all = [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
+		const free = all.filter((r) => !holding.has(r.name));
+		const held = all.length - free.length;
+		if (input.name !== undefined) {
+			const row = seen.get(input.name) ?? null;
+			const plan = { scope: "one", leftovers: row && !holding.has(row.name) ? [row] : [], more: 0, held: row && holding.has(row.name) ? 1 : 0, unread };
+			if (row && holding.has(row.name)) return refused("leftover-held", { plan });
+			if (!row) return unread.length > 0 ? refused("unavailable", { plan }) : { state: "unchanged", reason: "leftover-gone", plan };
+			return { plan, targets: [row], digest: hash({ op: "leftover-remove", host, targets: [[row.name, row.venue]] }) };
+		}
+		const targets = free.slice(0, HOST_LIMITS.leftoversMax);
+		const plan = { scope: "all", leftovers: targets, more: free.length - targets.length, held, unread };
+		if (targets.length === 0) return unread.length > 0 ? refused("unavailable", { plan }) : { state: "unchanged", reason: "leftover-gone", plan };
+		return { plan, targets, digest: hash({ op: "leftover-remove", host, targets: targets.map((r) => [r.name, r.venue]) }) };
+	}
+
+	/** The names a running job holds now, a Set, or null where that could not be read (nothing is removed then). */
+	function heldNow() {
+		try {
+			const names = leftovers.held();
+			return names instanceof Set ? names : Array.isArray(names) ? new Set(names) : null;
+		} catch {
+			return null;
+		}
+	}
+
+	/** What the import would stage: the host's pi setup surveyed, bound into the digest with the command and its bound. */
+	async function importPlan() {
+		if (!importPi) return refused("unsupported");
+		if (typeof importPi.overlayDir !== "string" || importPi.overlayDir === "") return refused("no-overlay-dir");
+		let facts;
+		try {
+			facts = await importPi.survey();
+		} catch {
+			return refused("unavailable");
+		}
+		if (!facts || typeof facts !== "object") return refused("unavailable");
+		if (facts.refusal) return refused(facts.refusal);
+		const boundMs = Number.isSafeInteger(importPi.boundMs) && importPi.boundMs > 0 ? importPi.boundMs : HOST_LIMITS.importBoundMs;
+		const plan = { boundSec: Math.round(boundMs / 1000), running: importPi.spawner?.isRunning?.() === true, models: facts.models === true, skills: facts.skills, append: facts.append === true, mcp: facts.mcp === true, extensions: facts.extensions, extensionsMore: facts.extensionsMore, blocked: facts.blocked, disabled: facts.disabled, packages: facts.packages, packagesMore: facts.packagesMore };
+		const { running: _running, ...seen } = plan;
+		return { plan, digest: hash({ op: "import-pi", host, args: ["import-pi", "--with-packages", "--to", importPi.overlayDir], boundMs, seen }) };
+	}
+
+	const planOf = { doctor: async () => doctorPlan(), "worker-restart": async (input) => restartPlan(input), "receiver-restart": receiverPlan, "egress-start": egressPlan, "env-set": (input) => envPlan("env-set", input), "env-unset": (input) => envPlan("env-unset", input), "overlay-set": (input) => overlayPlan("overlay-set", input), "overlay-unset": (input) => overlayPlan("overlay-unset", input), "leftover-remove": leftoverPlan, "import-pi": async () => importPlan() };
+
+	/**
+	 * Remove exactly the planned leftovers, in turn. Right before each, whether a running job took the name since the plan
+	 * (a pickup's gate holds the name from its admission, so a retry of that job id is never removed under it); then the
+	 * venue's own removal by its exact name. Each answers its outcome: `removed` (the runtime lists it no more), `held`
+	 * (a job took it: left alone), `running` (the venue would not remove it) or `unknown` (the runtime did not answer).
+	 */
+	async function removeLeftovers(got) {
+		const rows = [];
+		for (const row of got.targets) {
+			const holding = heldNow();
+			if (holding === null) { rows.push({ ...row, outcome: "unknown" }); continue; }
+			if (holding.has(row.name)) { rows.push({ ...row, outcome: "held" }); continue; }
+			let gone = null;
+			try {
+				gone = await leftovers.remove(row.name, row.venue);
+			} catch {
+				gone = null;
+			}
+			rows.push({ ...row, outcome: gone === true ? "removed" : gone === false ? "running" : "unknown" });
+		}
+		const removed = rows.filter((r) => r.outcome === "removed").length;
+		const plan = { ...got.plan, leftovers: rows };
+		if (removed === rows.length) return { state: "applied", reason: "ready", effects: ["remove-leftover"], plan };
+		const reason = rows.some((r) => r.outcome === "held") ? "leftover-held" : rows.some((r) => r.outcome === "unknown") ? "unavailable" : "process-failed";
+		return { state: removed > 0 ? "partial" : "refused", reason, effects: removed > 0 ? ["remove-leftover"] : [], plan };
+	}
 
 	return {
 		async plan(op, input) {
 			if (!HOST_OPERATIONS.includes(op)) return refused("unsupported");
 			const got = await planOf[op](input);
 			if (got.state === "refused" || got.state === "unchanged") return got;
+			if (op === "import-pi" && got.plan.running) return { state: "unchanged", reason: "running", plan: got.plan };
 			if (op === "worker-restart" && !got.plan.managed) return refused("not-managed", { plan: got.plan });
 			if (op === "worker-restart" && got.plan.underWay) return { state: "unchanged", reason: "restarting", plan: got.plan };
 			return { state: "planned", reason: "ready", digest: got.digest, plan: got.plan };
@@ -214,6 +329,7 @@ export function makeHostOperations({
 				const got = await planOf[op](input);
 				if (got.state === "refused") return got;
 				if (got.state === "unchanged" && (HOST_ENV_OPERATIONS.includes(op) || HOST_OVERLAY_OPERATIONS.includes(op))) return { state: "unchanged", reason: "ready" };
+				if (got.state === "unchanged" && op === "leftover-remove") return { state: "unchanged", reason: got.reason, plan: got.plan };
 				if (op === "worker-restart") {
 					if (!got.plan.managed) return refused("not-managed", { plan: got.plan });
 					if (got.plan.underWay) return { state: "unchanged", reason: "restarting" };
@@ -223,6 +339,13 @@ export function makeHostOperations({
 					if (got.spawner.isRunning()) return { state: "unchanged", reason: "running" };
 					void Promise.resolve(got.spawner.runOnce()).catch(() => {});
 					return got.spawner.isRunning() ? { state: "applied", reason: "ready", effects: ["start-doctor"] } : refused("process-failed");
+				}
+				if (op === "leftover-remove") return await removeLeftovers(got);
+				if (op === "import-pi") {
+					const spawner = importPi.spawner;
+					if (!spawner || spawner.isRunning()) return { state: "unchanged", reason: "running" };
+					void Promise.resolve(spawner.runOnce()).catch(() => {});
+					return spawner.isRunning() ? { state: "applied", reason: "ready", effects: ["start-import"] } : refused("process-failed");
 				}
 				if (op === "worker-restart") {
 					// Scheduled, never run here: the answer goes back first, and the restart takes its own time after it.

@@ -163,7 +163,7 @@ const SEAL_KEY = await (async () => {
 	return { privateKey, publicRaw, sealKey: publicRaw.toString("base64url"), keyId: createHash("sha256").update(publicRaw).digest("hex").slice(0, 16) };
 })();
 
-async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorSpawner, makeAuth, makeHost, makeGitLabAuth, makeGitLabHost, makeReaper, makeLogSink, makeRecordWriter, makeLogReaper, makeSandboxReaper, makeSandboxNetworkSweeper, makeRetentionSweep, makeSweepFollowUps, makeRunContainer, makeHostRegistry, makeScopeClaimSweeper, makeClaimSweeper, makeBackendRegistry, extraBackends, order, stops, now, authResolveTimeoutMs, resolveDockerEndpoint, readDaemonFacts, jobUserIdentity, bootImage, observationFs, loadConfig, readPodmanInfo, makePodmanReaper, makePodmanBackend, readOpenshellVersions, makeOpenshellReaper, makeOpenshellBackend, listRunningSandboxes, ensureJobsDir, ensureUnderAccountRoot, ensureSandboxDir, judgeValkey, readPodmanService, sleep, watchFs, watchScopedLimits, watchProjects, readMirroredRecord, readCgroupFile, readProgressKey, makeCpuReserve, execDockerBounded, listJobContainers, workerHostBudget, workerRunningJobs, makePrepareWorkspace, makeLiveTranscriptOpener, makeStatusCommenter, makeRunMirror, makePortfolioSnapshot, finishModelAttempt, serveHistory, serveArtifacts, keepServing, makeLifecycleFeed, makeLifecycleFeedReaper, startLocalEventReconciler, makeResidentSupervisor, makeResidentReapers, makeResidentRunner, makeImagePreflight, makeResidentForgeReader, residentForgeFetch, durable = {} } = {}) {
+async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorSpawner, makeAuth, makeHost, makeGitLabAuth, makeGitLabHost, makeReaper, makeLogSink, makeRecordWriter, makeLogReaper, makeSandboxReaper, makeSandboxNetworkSweeper, makeRetentionSweep, makeSweepFollowUps, makeRunContainer, makeHostRegistry, makeScopeClaimSweeper, makeClaimSweeper, makeBackendRegistry, extraBackends, order, stops, now, authResolveTimeoutMs, resolveDockerEndpoint, readDaemonFacts, jobUserIdentity, bootImage, observationFs, loadConfig, readPodmanInfo, makePodmanReaper, makePodmanBackend, readOpenshellVersions, makeOpenshellReaper, makeOpenshellBackend, listRunningSandboxes, ensureJobsDir, ensureUnderAccountRoot, ensureSandboxDir, judgeValkey, readPodmanService, sleep, watchFs, watchScopedLimits, watchProjects, readMirroredRecord, readCgroupFile, readProgressKey, makeCpuReserve, execDockerBounded, listJobContainers, workerHostBudget, workerRunningJobs, makePrepareWorkspace, makeLiveTranscriptOpener, makeStatusCommenter, makeRunMirror, makePortfolioSnapshot, finishModelAttempt, serveHistory, serveArtifacts, keepServing, makeLifecycleFeed, makeLifecycleFeedReaper, startLocalEventReconciler, makeResidentSupervisor, makeResidentReapers, makeResidentRunner, makeImagePreflight, startHostRequestsWorker, makeResidentForgeReader, residentForgeFetch, durable = {} } = {}) {
 	// Every real socket in this helper must use the injected test service, including callers that only override other settings.
 	env = { VALKEY_URL, ...env };
 	const secretsResolverCalls = [];
@@ -410,6 +410,7 @@ async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorS
 			// Issue #712: never a real doctor child under test. A spawner that starts nothing unless a test hands its own.
 			makeUpdatesRunner: makeUpdatesRunner ?? (() => ({ start() {}, runOnce: async () => {}, close: async () => {} })),
 			makeDoctorSpawner: makeDoctorSpawner ?? (() => ({ start() {}, runOnce: async () => {}, close: async () => {} })),
+			...(startHostRequestsWorker ? { startHostRequestsWorker } : {}),
 			...(makeHostRegistry ? { makeHostRegistry } : {}),
 			...(makeScopeClaimSweeper ? { makeScopeClaimSweeper } : {}),
 			...(makeClaimSweeper ? { makeClaimSweeper } : {}),
@@ -3416,6 +3417,37 @@ test("the default arms the doctor runs daily on the worker's own CLI and registe
 	await runStart({ env: { PI_DOCTOR_INTERVAL_HOURS: "0" }, makeDoctorSpawner: (args) => (onDemand.push(args), { start() {}, runOnce: async () => {}, isRunning: () => false, close: async () => {} }) });
 	assert.equal(onDemand.length, 1);
 	assert.equal(onDemand[0].intervalMs, 0);
+});
+
+test("issue #1293 PR 6: with an overlay folder, a person's import of the host's pi setup is the worker's own bounded child, on no schedule, and closed with the worker", { skip }, async () => {
+	const overlay = tempDir("pi-global-");
+	const made = [];
+	const { captured } = await runStart({ env: { PI_GLOBAL_PI_DIR: overlay }, makeDoctorSpawner: (args) => { const handle = { args, start() {}, runOnce: async () => {}, isRunning: () => false, close: async () => {} }; made.push(handle); return handle; } });
+	const imports = made.filter((h) => h.args.args?.[0] === "import-pi");
+	assert.equal(imports.length, 1);
+	assert.deepEqual(imports[0].args.args, ["import-pi", "--with-packages", "--to", overlay], "into the overlay the host's .env names, never a folder a request chose");
+	assert.equal(imports[0].args.intervalMs, 0, "never on a schedule");
+	assert.equal(imports[0].args.timeoutMs, 600_000, "bounded");
+	assert.ok(captured.extraClosers.includes(imports[0]), "a shutdown kills an import in flight");
+	const none = [];
+	await runStart({ makeDoctorSpawner: (args) => (none.push(args), { start() {}, runOnce: async () => {}, isRunning: () => false, close: async () => {} }) });
+	assert.equal(none.filter((a) => a.args?.[0] === "import-pi").length, 0, "no overlay folder, no import child");
+});
+
+test("issue #1293 PR 6: a leftover is what the venue lists in the job namespace that no running pickup and no live budget hold carries; an orphan's is not held", { skip }, async () => {
+	const { startHostRequestsWorker: real } = await import("../src/host-requests.mjs");
+	let operations = null;
+	await runStart({
+		workerRunningJobs: { list: () => [{ id: "gh-live", at: 1 }] },
+		workerHostBudget: { snapshot: () => ({ waiters: 0 }), current: () => ({ memMiB: null, cpuCenti: null }), entries: () => [{ id: "gh-admitted", name: "pi-job-gh-admitted", orphan: null }, { id: "gh-orphan", name: "pi-job-gh-orphan", orphan: { name: "pi-job-gh-orphan", venue: { backend: "local" }, since: 1 } }] },
+		listJobContainers: () => async () => [{ name: "pi-job-gh-live" }, { name: "pi-job-gh-admitted" }, { name: "pi-job-gh-orphan" }, { name: "pi-job-old" }],
+		startHostRequestsWorker: (args) => ((operations = args.operations), real(args)),
+	});
+	const plan = await operations.plan("leftover-remove", { all: true });
+	assert.equal(plan.state, "planned");
+	assert.deepEqual(plan.plan.leftovers, [{ name: "pi-job-gh-orphan", venue: "local" }, { name: "pi-job-old", venue: "local" }], "a running pickup's container and an admitted job's never; a job's orphaned hold and an old leftover are");
+	assert.equal(plan.plan.held, 2);
+	assert.equal((await operations.plan("leftover-remove", { name: "pi-job-gh-live" })).reason, "leftover-held");
 });
 
 test("issue #1040: the doctor runs' afterKill removes the killed child's CPU-reserve helper with one bounded rm -f through the reserve's runner, where the local venue is in use; the updates children get none", { skip }, async () => {

@@ -273,3 +273,145 @@ test("the restart plan binds this process's boot: a preview from before a restar
 	const pinned = (bootId) => makeHostOperations({ host: "worker-a", managed: true, platform: "linux", restart: { underWay: () => false, schedule: () => true }, bootId });
 	assert.equal((await pinned("x").plan("worker-restart", { mode: "now" })).digest, (await pinned("x").plan("worker-restart", { mode: "now" })).digest, "one boot, one digest");
 });
+
+// ---- leftover-remove and import-pi (issue #1293 PR 6) ---------------------------------------------------------------------
+
+/**
+ * A host's runtimes as the leftover operation sees them: `rows` the job containers each venue lists, `held` the names a
+ * running job holds now (changeable between the plan and the apply), `removes` every removal asked, and `answers` a
+ * venue's answer per name (true by default: gone).
+ */
+function leftoverWorld({ rows = [{ name: "pi-job-gh-1", venue: "local" }, { name: "pi-job-gh-2", venue: "podman" }], held = [], unread = [], answers = {} } = {}) {
+	const removes = [];
+	const state = { rows, held: new Set(held), unread, throwList: false };
+	const leftovers = {
+		async list() {
+			if (state.throwList) throw new Error("down");
+			return { rows: state.rows, unread: state.unread };
+		},
+		held: () => state.held,
+		async remove(name, venue) {
+			removes.push([name, venue]);
+			return Object.hasOwn(answers, name) ? answers[name] : true;
+		},
+	};
+	return { ops: makeHostOperations({ host: "worker-a", leftovers }), removes, state };
+}
+
+test("leftover-remove: the plan lists what the runtimes report in the job namespace and no running job holds; the apply removes exactly those, each with its outcome", async () => {
+	const w = leftoverWorld({ rows: [{ name: "pi-job-gh-2", venue: "podman" }, { name: "pi-job-gh-1", venue: "local" }, { name: "pi-job-live", venue: "local" }, { name: "my-pi-job-notes", venue: "local" }, { name: "pi-sandbox-gh-1", venue: "local" }, { name: "pi-resident-web", venue: "local" }], held: ["pi-job-live"] });
+	const plan = await w.ops.plan("leftover-remove", { all: true });
+	assert.equal(plan.state, "planned");
+	assert.deepEqual(plan.plan, { scope: "all", leftovers: [{ name: "pi-job-gh-1", venue: "local" }, { name: "pi-job-gh-2", venue: "podman" }], more: 0, held: 1, unread: [] }, "sorted, the held one counted and never listed, a name only containing the prefix, a sandbox and a resident never ours");
+	assert.equal(valid("leftover-remove", "plan", plan), true);
+	assert.deepEqual(w.removes, [], "a plan removes nothing");
+	assert.deepEqual(await w.ops.apply("leftover-remove", { all: true }, "c".repeat(64)), { state: "refused", reason: "plan-stale" });
+	assert.deepEqual(w.removes, [], "a stale apply removes nothing");
+	const applied = await w.ops.apply("leftover-remove", { all: true }, plan.digest);
+	assert.equal(applied.state, "applied");
+	assert.deepEqual(applied.effects, ["remove-leftover"]);
+	assert.deepEqual(applied.plan.leftovers, [{ name: "pi-job-gh-1", venue: "local", outcome: "removed" }, { name: "pi-job-gh-2", venue: "podman", outcome: "removed" }]);
+	assert.equal(valid("leftover-remove", "apply", applied), true);
+	assert.deepEqual(w.removes, [["pi-job-gh-1", "local"], ["pi-job-gh-2", "podman"]], "exactly the planned ones, on their own venues");
+	assert.ok(!w.removes.some(([n]) => n === "pi-job-live"), "a container a running job holds is never removed");
+});
+
+test("leftover-remove: one by name; a held one refused, a gone one unchanged, a new leftover since the preview stale; nothing outside the namespace is asked", async () => {
+	const w = leftoverWorld({ held: ["pi-job-gh-2"] });
+	const one = await w.ops.plan("leftover-remove", { name: "pi-job-gh-1" });
+	assert.deepEqual([one.state, one.plan.scope, one.plan.leftovers], ["planned", "one", [{ name: "pi-job-gh-1", venue: "local" }]]);
+	const held = await w.ops.plan("leftover-remove", { name: "pi-job-gh-2" });
+	assert.deepEqual([held.state, held.reason, held.plan.held], ["refused", "leftover-held", 1]);
+	assert.equal(valid("leftover-remove", "plan", held), true);
+	const gone = await w.ops.plan("leftover-remove", { name: "pi-job-elsewhere" });
+	assert.deepEqual([gone.state, gone.reason], ["unchanged", "leftover-gone"]);
+	assert.deepEqual(await w.ops.apply("leftover-remove", { name: "pi-job-gh-2" }, held.digest ?? "d".repeat(64)), held, "the apply of a held one refuses as its plan does");
+	assert.deepEqual(w.removes, []);
+	// The input is the closed vocabulary's: a name outside the job namespace never reaches the operation.
+	const { hostInputOf } = await import("../src/setup-contract.mjs");
+	for (const bad of [{ name: "pi-sandbox-x" }, { name: "my-pi-job-x" }, { name: "pi-job-x; rm -rf /" }, { name: "pi-job-" }, { all: false }, { all: true, name: "pi-job-x" }, {}, { name: ["pi-job-x"] }]) assert.equal(hostInputOf("leftover-remove", bad), null, JSON.stringify(bad));
+	assert.deepEqual(hostInputOf("leftover-remove", { name: "pi-job-repeat_a_1" }), { name: "pi-job-repeat_a_1" });
+	// A leftover that appeared since the preview changes what Remove all would remove: stale, nothing removed.
+	const all = await w.ops.plan("leftover-remove", { all: true });
+	w.state.rows = [...w.state.rows, { name: "pi-job-gh-3", venue: "local" }];
+	assert.deepEqual(await w.ops.apply("leftover-remove", { all: true }, all.digest), { state: "refused", reason: "plan-stale" });
+	assert.deepEqual(w.removes, []);
+});
+
+test("leftover-remove: a job that takes a name between the plan and the apply keeps it; a venue that would not remove one, or did not answer, is said per container", async () => {
+	const rows = [{ name: "pi-job-a", venue: "local" }, { name: "pi-job-b", venue: "openshell" }, { name: "pi-job-c", venue: "local" }];
+	const removes = [];
+	// The gate admits a retry of job `a` after the plan the apply takes again: its container name is held from then on, and
+	// the apply asks again right before each removal.
+	let asked = 0;
+	const held = () => (++asked <= 2 ? new Set() : new Set(["pi-job-a"]));
+	const ops = makeHostOperations({ host: "worker-a", leftovers: { list: async () => ({ rows, unread: [] }), held, remove: async (name, venue) => { removes.push([name, venue]); return name === "pi-job-b" ? false : name === "pi-job-c" ? null : true; } } });
+	const plan = await ops.plan("leftover-remove", { all: true });
+	const applied = await ops.apply("leftover-remove", { all: true }, plan.digest);
+	assert.deepEqual(applied.plan.leftovers.map((l) => [l.name, l.outcome]), [["pi-job-a", "held"], ["pi-job-b", "running"], ["pi-job-c", "unknown"]]);
+	assert.deepEqual([applied.state, applied.reason, applied.effects], ["refused", "leftover-held", []]);
+	assert.ok(!removes.some(([n]) => n === "pi-job-a"), "the name a job took since the plan is never removed");
+	assert.deepEqual(removes, [["pi-job-b", "openshell"], ["pi-job-c", "local"]]);
+	assert.equal(valid("leftover-remove", "apply", applied), true);
+	// Some removed and some not: partial, with the effect.
+	const mixed = makeHostOperations({ host: "worker-a", leftovers: { list: async () => ({ rows, unread: [] }), held: () => new Set(), remove: async (name) => name !== "pi-job-b" } });
+	const got = await mixed.apply("leftover-remove", { all: true }, (await mixed.plan("leftover-remove", { all: true })).digest);
+	assert.deepEqual([got.state, got.reason, got.effects], ["partial", "process-failed", ["remove-leftover"]]);
+});
+
+test("leftover-remove: a venue that cannot be listed is named and never read as empty; no held names known, nothing planned; no seam, unsupported", async () => {
+	const w = leftoverWorld({ rows: [{ name: "pi-job-a", venue: "local" }], unread: ["podman"] });
+	const plan = await w.ops.plan("leftover-remove", { all: true });
+	assert.deepEqual(plan.plan.unread, ["podman"]);
+	assert.equal(plan.state, "planned");
+	assert.deepEqual((await w.ops.plan("leftover-remove", { name: "pi-job-elsewhere" })).reason, "unavailable", "not listed on a venue that could not be listed is not known, never gone");
+	const blind = leftoverWorld({ rows: [], unread: ["local"] });
+	assert.equal((await blind.ops.plan("leftover-remove", { all: true })).reason, "unavailable");
+	w.state.throwList = true;
+	assert.equal((await w.ops.plan("leftover-remove", { all: true })).reason, "unavailable");
+	const noHeld = makeHostOperations({ host: "worker-a", leftovers: { list: async () => ({ rows: [{ name: "pi-job-a", venue: "local" }], unread: [] }), held: () => { throw new Error("x"); }, remove: async () => true } });
+	assert.equal((await noHeld.plan("leftover-remove", { all: true })).reason, "unavailable", "what the running jobs hold must be known before anything is planned");
+	assert.equal((await makeHostOperations({ host: "worker-a" }).plan("leftover-remove", { all: true })).reason, "unsupported");
+	// At most 32 per request, sorted; the rest counted for another Remove all.
+	const many = leftoverWorld({ rows: Array.from({ length: 40 }, (_, i) => ({ name: `pi-job-${String(i).padStart(2, "0")}`, venue: "local" })) });
+	const capped = await many.ops.plan("leftover-remove", { all: true });
+	assert.deepEqual([capped.plan.leftovers.length, capped.plan.more, capped.plan.leftovers[0].name], [32, 8, "pi-job-00"]);
+	assert.equal(valid("leftover-remove", "plan", capped), true);
+});
+
+function importWorld({ overlayDir = "/srv/deploy/pi-global", facts = { models: true, skills: 2, append: true, mcp: false, extensions: ["lint"], extensionsMore: 0, blocked: 1, disabled: 0, packages: ["pi-web"], packagesMore: 0 } } = {}) {
+	const spawner = spawnerFake();
+	const state = { facts };
+	const ops = makeHostOperations({ host: "worker-a", importPi: { overlayDir, boundMs: 600_000, spawner, survey: () => state.facts } });
+	return { ops, spawner, state };
+}
+
+test("import-pi: the plan says what it would stage, names and counts; the apply starts the bounded child once, and a setup that changed since the preview is stale", async () => {
+	const w = importWorld();
+	const plan = await w.ops.plan("import-pi", {});
+	assert.equal(plan.state, "planned");
+	assert.deepEqual(plan.plan, { boundSec: 600, running: false, models: true, skills: 2, append: true, mcp: false, extensions: ["lint"], extensionsMore: 0, blocked: 1, disabled: 0, packages: ["pi-web"], packagesMore: 0 });
+	assert.equal(valid("import-pi", "plan", plan), true);
+	assert.equal(w.spawner.runs, 0, "a plan starts nothing");
+	w.state.facts = { ...w.state.facts, extensions: ["lint", "new-one"] };
+	assert.deepEqual(await w.ops.apply("import-pi", {}, plan.digest), { state: "refused", reason: "plan-stale" }, "an extension added since the preview: nothing is imported the person did not see");
+	assert.equal(w.spawner.runs, 0);
+	const fresh = await w.ops.plan("import-pi", {});
+	assert.deepEqual(await w.ops.apply("import-pi", {}, fresh.digest), { state: "applied", reason: "ready", effects: ["start-import"] });
+	assert.equal(w.spawner.runs, 1);
+	assert.deepEqual(await w.ops.apply("import-pi", {}, fresh.digest), { state: "unchanged", reason: "running" }, "one at a time");
+	assert.equal((await w.ops.plan("import-pi", {})).reason, "running");
+	assert.equal(w.spawner.runs, 1);
+});
+
+test("import-pi refuses before anything runs: no overlay folder, no pi setup, a literal key; a survey outside the contract is never passed on", async () => {
+	assert.equal((await importWorld({ overlayDir: null }).ops.plan("import-pi", {})).reason, "no-overlay-dir");
+	assert.equal((await importWorld({ facts: { refusal: "no-pi-setup" } }).ops.plan("import-pi", {})).reason, "no-pi-setup");
+	const secret = importWorld({ facts: { refusal: "pi-literal-secret" } });
+	assert.equal((await secret.ops.apply("import-pi", {}, "e".repeat(64))).reason, "pi-literal-secret");
+	assert.equal(secret.spawner.runs, 0);
+	assert.equal((await makeHostOperations({ host: "worker-a" }).plan("import-pi", {})).reason, "unsupported");
+	// A name that is a path or a file's text fails the contract, so the consumer says unavailable rather than pass it on.
+	const leaky = await importWorld({ facts: { models: true, skills: 0, append: false, mcp: false, extensions: ["../../etc/passwd"], extensionsMore: 0, blocked: 0, disabled: 0, packages: [], packagesMore: 0 } }).ops.plan("import-pi", {});
+	assert.equal(valid("import-pi", "plan", leaky), false);
+});

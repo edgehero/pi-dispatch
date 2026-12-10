@@ -31,7 +31,7 @@ import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { FROM_HOST, PACKAGES_SUBDIR, mergeHostPackages, parsePackagesFile } from "./packages.mjs";
 import { newStagingDir, preparePackage, pruneStagedTrees, stagedTreeName, withStageLock, writeStageManifest } from "./package-stage.mjs";
-import { agentDirFrom, readHostPi } from "./host-pi.mjs";
+import { AGENT_SETTINGS_FILE, agentDirFrom, hostExtensionState, parseHostSettings, parsePackageSource, readHostPi } from "./host-pi.mjs";
 import { ENTRY_NAME_RE, copyDirContents, copySkillTree } from "./copy-tree.mjs";
 import { MCP_CONFIG_FILE_NAME, MCP_CONFIG_MAX_BYTES, mcpServerWhere, overlayMcpText, parseOverlayMcp } from "./mcp-config.mjs";
 
@@ -93,6 +93,59 @@ export function findLiteralSecret(models) {
 		}
 	}
 	return null;
+}
+
+/**
+ * What `import-pi --with-packages` would stage from `from`, for a person's preview (issue #1293 PR 6, the host request
+ * `import-pi`): counts and names alone, never a file's text. The same gates the import applies, in its order: no pi
+ * setup at all (`no-pi-setup`), and a models.json that embeds a literal key (`pi-literal-secret`), which the import
+ * refuses before it writes anything. Then a valid models.json, the skill folders, the persona, mcp.json, the extensions
+ * it copies by name (the admin extension refused, one turned off in pi's own settings left behind, a link or an odd name
+ * skipped, `copyExtensions`' rules), and the packages pi's own settings install from npm with the ones
+ * `pi-packages.json` declares (names; the versions are read at the import, from what the host runs). Each list at most
+ * `listed` names, the rest counted. Reads only; never spawns a package manager, so it answers within a plan's wait.
+ */
+export function surveyImportPi({ from, packagesFile = null, fs = { existsSync, readFileSync, readdirSync, lstatSync, statSync }, listed = 20 } = {}) {
+	if (typeof from !== "string" || from === "" || !fs.existsSync(from)) return { refusal: "no-pi-setup" };
+	let models = false;
+	const modelsSrc = join(from, "models.json");
+	if (fs.existsSync(modelsSrc)) {
+		let parsed = null;
+		try { parsed = JSON.parse(fs.readFileSync(modelsSrc, "utf8")); } catch { parsed = null; }
+		if (parsed && findLiteralSecret(parsed)) return { refusal: "pi-literal-secret" };
+		models = parsed !== null;
+	}
+	const entries = (dir) => {
+		try { return fs.existsSync(dir) ? fs.readdirSync(dir) : []; } catch { return []; }
+	};
+	const kind = (path) => {
+		try { return fs.lstatSync(path); } catch { return null; }
+	};
+	const skills = entries(join(from, "skills")).filter((name) => ENTRY_NAME_RE.test(name) && kind(join(from, "skills", name))?.isDirectory?.() === true).length;
+	let settings = { packages: [], patterns: [] };
+	try { if (fs.existsSync(join(from, AGENT_SETTINGS_FILE))) settings = parseHostSettings(fs.readFileSync(join(from, AGENT_SETTINGS_FILE), "utf8")); } catch { /* the import reads it the same way: absent */ }
+	const { disabled: off } = hostExtensionState({ fs, agentDir: from, patterns: settings.patterns ?? [] });
+	const extensions = [];
+	let blocked = 0, disabled = 0;
+	for (const name of entries(join(from, "extensions"))) {
+		if (ADMIN_RE.test(name)) { blocked += 1; continue; }
+		if (!ENTRY_NAME_RE.test(name) || name.length > 128) continue;
+		if (off.has(name)) { disabled += 1; continue; }
+		if (kind(join(from, "extensions", name))?.isSymbolicLink?.() === true) continue;
+		extensions.push(name);
+	}
+	extensions.sort();
+	const npmName = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/;
+	const packages = new Set();
+	for (const source of Array.isArray(settings.packages) ? settings.packages : []) {
+		const parsed = parsePackageSource(typeof source === "string" ? source : source?.source);
+		if (parsed.kind === "npm" && typeof parsed.name === "string" && parsed.name.length <= 214 && npmName.test(parsed.name) && !ADMIN_RE.test(parsed.name)) packages.add(parsed.name);
+	}
+	if (typeof packagesFile === "string" && fs.existsSync(packagesFile)) {
+		try { for (const entry of parsePackagesFile(fs.readFileSync(packagesFile, "utf8"), packagesFile)) packages.add(entry.name); } catch { /* the import says it refuses the file; the preview lists what it can read */ }
+	}
+	const pkgs = [...packages].sort();
+	return { models, skills, append: fs.existsSync(join(from, "APPEND_SYSTEM.md")), mcp: fs.existsSync(join(from, MCP_CONFIG_FILE_NAME)), extensions: extensions.slice(0, listed), extensionsMore: Math.max(0, extensions.length - listed), blocked, disabled, packages: pkgs.slice(0, listed), packagesMore: Math.max(0, pkgs.length - listed) };
 }
 
 export async function runImportPi(argv = [], deps = {}) {
