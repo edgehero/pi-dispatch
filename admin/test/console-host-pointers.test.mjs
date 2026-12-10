@@ -46,8 +46,10 @@ const LIST = fileURLToPath(new URL("./fixtures/console-host-pointers.json", impo
 // folded below their buttons) removed every entry it answered, PR 6b's sign-in half (a subscription signed in, out, read
 // and trialled on its own host) removed its seven `pi-dispatch auth` entries, and the sandbox gateway's per-host switch
 // (one of the two PR 4 had by mistake) waits for PR 6b's terminal half.
-// PR 7 (the triggers file's person-only forms and the budget split's Re-base) removed every entry it answered too.
-const UNTIL = Object.freeze(["D", "PR 6b sign-in and terminal", "PR 8 upgrade", "PR 9 setup", "PR 11 backup"]);
+// PR 7 (the triggers file's person-only forms and the budget split's Re-base) removed every entry it answered too, and
+// so did PR 9 (issue #1265: the GitHub App made on Set up, each setup step a button with its command folded below, and
+// a viewer's invitation made on Access).
+const UNTIL = Object.freeze(["D", "PR 6b sign-in and terminal", "PR 8 upgrade", "PR 11 backup"]);
 const KINDS = Object.freeze(["env", "by-hand", "triggers-file", "dotenv", "command"]);
 const SNIPPET_MAX = 160;
 
