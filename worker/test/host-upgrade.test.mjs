@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { compareRelease, installedIntegrityMatches, looseFact, makeHostUpgrade, makeNpmRunner, npmEnvOf, readDeploymentInstall, readUpgradeRecord, registryArg, upgradeInstallArgs, UPGRADE_RECORD_FILE } from "../src/host-upgrade.mjs";
-import { makeHostOperations } from "../src/host-operations.mjs";
+import { makeHostOperations, untilUpgradeDone } from "../src/host-operations.mjs";
 import { hostInputOf, UPGRADE_LIMITS, validHostResult } from "../src/setup-contract.mjs";
 
 // Issue #1293, PR 8 (INT-HOST-REQUESTS `upgrade`): the host's side of Upgrade, with npm, the trust check, the restarts
@@ -523,4 +523,48 @@ test("no two host changes at once: an env write meets the setup lock the upgrade
 	const busy = makeHostOperations({ host: "build3", restart: { underWay: () => false, schedule: () => true }, managed: true, platform: "linux", now: () => instant, importPi: { overlayDir: "/srv/overlay", spawner: imports, survey: async () => ({}) }, upgrade: (shared) => makeHostUpgrade({ ...shared, host: "build3", deployDir: deployment().dir, ownEntry: dep.entry, npm, platform: "linux" }) });
 	assert.deepEqual(await busy.plan("upgrade", { version: "5.7.0" }), { state: "refused", reason: "running" });
 	assert.deepEqual(await busy.apply("upgrade", { version: "5.7.0" }, "a".repeat(64)), { state: "refused", reason: "running" });
+});
+
+test("issue #1293 PR 6c: a pi update and a canary wait for an upgrade, and an upgrade for either; a stopping worker waits for an install, bounded, and never signals its npm", async () => {
+	const dep = deployment();
+	const fake = npmFake({ dir: dep.dir, published: RELEASES });
+	let release = null;
+	const npm = async (args, opts) => (args.includes("--package-lock-only") ? new Promise((resolve) => { release = () => resolve(fake.run(args, opts)); }) : fake.run(args, opts));
+	let holder = false;
+	const lock = () => (holder ? { refusal: "setup-busy" } : (holder = true, { release() { holder = false; } }));
+	const state = { updating: false, canary: false, started: [] };
+	const piUpdate = { boundMs: 600_000, survey: async () => ({ path: "/home/pi/.local/bin/pi", installed: "1.7.0", tested: "1.8.0", newest: null, checks: null, lookAt: null }), running: () => state.updating, last: () => null, start: (a, rel) => { state.started.push("pi-update"); rel(); return true; } };
+	const canary = { survey: async () => ({ capMicros: 1_000_000, sources: 1, shareMicros: 1_000_000 }), running: () => state.canary, last: () => null, start: () => { state.started.push("canary"); return true; } };
+	const canaryInput = { role: "editor", model: "anthropic/claude-sonnet-4-5", flow: "edit", count: 1, capUsd: "1" };
+	const ops = makeHostOperations({
+		host: "build3", restart: { underWay: () => false, schedule: () => true }, managed: true, platform: "linux", now: () => instant, lock, piUpdate, canary,
+		upgrade: (shared) => makeHostUpgrade({ ...shared, host: "build3", deployDir: dep.dir, ownEntry: dep.entry, npm, platform: "linux", checkEntry: () => ({ entry: "x" }), trustedFile: (p) => p }),
+	});
+	const piPlan = await ops.plan("pi-update", {});
+	const canaryPlan = await ops.plan("canary", canaryInput);
+	assert.deepEqual([piPlan.state, canaryPlan.state], ["planned", "planned"]);
+	const up = await ops.plan("upgrade", { version: "5.7.0" });
+	assert.equal((await ops.apply("upgrade", { version: "5.7.0" }, up.digest)).state, "applied");
+	for (let i = 0; i < 50 && release === null; i++) await new Promise((r) => setImmediate(r));
+	assert.equal(ops.upgrading(), true, "installing");
+	for (const [op, input, plan] of [["pi-update", {}, piPlan], ["canary", canaryInput, canaryPlan]]) {
+		assert.deepEqual(await ops.plan(op, input), { state: "refused", reason: "upgrading" }, `${op}: its plan`);
+		assert.deepEqual(await ops.apply(op, input, plan.digest), { state: "refused", reason: "upgrading" }, `${op}: its apply`);
+	}
+	assert.deepEqual(state.started, [], "nothing started under npm");
+	assert.equal(valid("plan", { state: "refused", reason: "upgrading" }), true);
+	// The stop's wait: an install still going past the wait is left to its manager (false); one that ends within it ends whole.
+	assert.equal(await untilUpgradeDone(ops, 30, { pollMs: 5 }), false, "a bounded wait");
+	const waiting = untilUpgradeDone(ops, 60_000, { pollMs: 5 });
+	release();
+	assert.equal(await waiting, true, "the install ended within the wait");
+	assert.equal(holder, false, "and its lock was given back");
+	// A pi update or a canary running: no upgrade starts under it, in its plan or its apply.
+	for (const key of ["updating", "canary"]) {
+		state.updating = key === "updating";
+		state.canary = key === "canary";
+		assert.deepEqual(await ops.plan("upgrade", { version: "5.7.0" }), { state: "refused", reason: "running" }, `${key}: its plan`);
+		assert.deepEqual(await ops.apply("upgrade", { version: "5.7.0" }, "a".repeat(64)), { state: "refused", reason: "running" }, `${key}: its apply`);
+	}
+	assert.equal(await untilUpgradeDone({ upgrading: () => false }, 0), true, "no upgrade, no wait");
 });

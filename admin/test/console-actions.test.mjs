@@ -7758,7 +7758,12 @@ test("host-upgrade refuses: going back outside Undo, an Undo that is not a going
   const importDuring = await (await start({ paths, a: { hostRequests: upgradeFake({ "import-pi:plan": { state: "refused", reason: "upgrading" } }) } })).act("host-import-pi", { host: "mini1" });
   assert.equal(importDuring.json().error, "An upgrade is going on mini1, and the import runs the code it is replacing, so nothing was asked. Preview it again once the upgrade is done.");
   const upgradeDuring = await (await start({ paths, a: { hostRequests: upgradeFake({ "upgrade:plan": { state: "refused", reason: "running" } }) } })).act("host-upgrade", { host: "mini1", version: "5.7.0" });
-  assert.equal(upgradeDuring.json().error, "An import of mini1's pi setup is running, and an upgrade would replace the code it runs, so nothing was asked. Preview it again once the import is done.");
+  // Issue #1293 (PR 6c): an upgrade waits on an import, a pi update or a canary alike, and says all three.
+  assert.equal(upgradeDuring.json().error, "An import of mini1's pi setup, an update of its pi or a model canary is running there, and an upgrade would replace the code it runs or end it with its restart, so nothing was asked. Preview it again once it is done.");
+  const canaryDuring = await (await start({ paths, a: { hostRequests: upgradeFake({ "canary:plan": { state: "refused", reason: "upgrading" } }) } })).act("host-canary", { host: "mini1", role: "editor", model: "anthropic/claude-sonnet-4-5", flow: "edit", count: "1", capUsd: "1" });
+  assert.equal(canaryDuring.json().error, "An upgrade is going on mini1: a canary runs the code it is replacing and its restart would end the canary, so nothing was asked. Preview it again once the upgrade is done.");
+  const piDuring = await (await start({ paths, a: { hostRequests: upgradeFake({ "pi-update:plan": { state: "refused", reason: "upgrading" } }) } })).act("host-pi-update", { host: "mini1" });
+  assert.equal(piDuring.json().error, "An upgrade is going on mini1 and holds its deployment's setup, so no pi update was started beside it. Preview it again once the upgrade is done.");
   const noLock = await (await start({ paths, a: { hostRequests: upgradeFake({ "upgrade:plan": { state: "refused", reason: "no-lockfile" } }) } })).act("host-upgrade", { host: "mini1", version: "5.7.0" });
   assert.equal(noLock.json().error, "mini1's deployment folder keeps no package-lock.json, or its npm is set to write none, so what npm would install cannot be checked against this preview before anything is installed. Nothing was changed.");
   // How the last one ended is said as what is in the folder now.

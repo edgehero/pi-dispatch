@@ -86,8 +86,9 @@ async function sandboxControlClosers(captured) {
 	const watches = captured.extraClosers.filter((c) => typeof c?.names === "function" && typeof c?.tick === "function");
 	assert.equal(watches.length, 1, "one watch of the .env for restartNeeded");
 	// Issue #1293 (PR 6c): with the consumer, a person's pi update and model canary, each the worker's bounded child behind
-	// a spawner of its own that joins shutdown (it ends its child gracefully), built only where requests are taken.
-	return 2 + hostRequests.length * 3 + watches.length;
+	// a spawner of its own that joins shutdown (it ends its child gracefully), and the stop's bounded wait for an upgrade's
+	// install in flight, built only where requests are taken.
+	return 2 + hostRequests.length * 4 + watches.length;
 }
 
 function parseLines(chunks) {
