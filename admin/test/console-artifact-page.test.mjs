@@ -112,8 +112,8 @@ test("drawn: the console's header, Back to whose it is, the strip and a frame sa
 
 test("the strip says what this console's two settings allow, in their own words (issue #1192)", () => {
   assert.match(String(artifactStrip({ renderHtml: true, scripts: true })), /Runs sealed: no cookie, no console, nothing loaded or sent by address\..*own scripts run here, in a frame with no origin of its own/);
-  assert.match(String(artifactStrip({ renderHtml: true, scripts: false })), /Drawn as a page with no scripts, forms or loads\..*PI_ARTIFACTS_SCRIPTS=1/);
-  assert.match(String(artifactStrip({ renderHtml: false, scripts: false })), /Shown as its text\..*PI_ARTIFACTS_RENDER_HTML=1/);
+  assert.match(String(artifactStrip({ renderHtml: true, scripts: false })), /Drawn as a page with no scripts, forms or loads\..*Turning on a kept page's scripts, on Settings/);
+  assert.match(String(artifactStrip({ renderHtml: false, scripts: false })), /Shown as its text\..*Turning on kept HTML pages as pages, on Settings/);
   assert.match(String(artifactStrip(undefined)), /Shown as its text\./, "settings that were not read are the default");
 });
 

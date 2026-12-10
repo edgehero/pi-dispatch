@@ -1,7 +1,7 @@
 /** Person-only browser setup. Private plans and keys never enter generic tickets, flash, or live snapshots (#774). */
 import * as nodeFs from "node:fs";
 import { randomBytes } from "node:crypto";
-import { SETUP_OPERATIONS, SETUP_REASONS, SETUP_LIMITS } from "@edgehero/pi-dispatch/setup-contract";
+import { SETUP_ENV_OPERATIONS, SETUP_OPERATIONS, SETUP_REASONS, SETUP_LIMITS } from "@edgehero/pi-dispatch/setup-contract";
 import { addToken, revokeToken, readTokensSnapshot, TOKEN_NAME_RE, tokenNames } from "@edgehero/pi-dispatch/console-tokens";
 import { loginCodesDir, mintLoginCode } from "./console/login-codes.mjs";
 import { apiKeyVariable, nonApiKeyKind, needsHostAuthentication } from "@edgehero/pi-dispatch/provider-key";
@@ -9,7 +9,13 @@ import { acquireSetupLock, setupDeploymentIdentity } from "@edgehero/pi-dispatch
 import { PROVIDER_KEY_NAMES } from "./provider-key-names.mjs";
 import { providerKeyOrder } from "./provider-inventory.mjs";
 
-export const SETUP_ACTION_NAMES = Object.freeze([...SETUP_OPERATIONS, "setup-viewer-add", "setup-viewer-revoke"]);
+// Issue #1293 (PR 4): the child's two `.env` operations are no Set up action of their own: the console reaches them only
+// through a host's settings actions (`host-env-set`, `host-env-unset`), for a key the registry classes `local`.
+export const SETUP_ACTION_NAMES = Object.freeze([...SETUP_OPERATIONS.filter((name) => !SETUP_ENV_OPERATIONS.includes(name)), "setup-viewer-add", "setup-viewer-revoke"]);
+/** Every operation this module asks the child for: the Set up actions and the `.env` operations behind host settings. */
+export const SETUP_CHILD_NAMES = Object.freeze([...SETUP_ACTION_NAMES, ...SETUP_ENV_OPERATIONS]);
+const isSetupEnvAction = (action) => SETUP_ENV_OPERATIONS.includes(action);
+const ENV_KEY_NAME = /^[A-Z_][A-Z0-9_]{0,127}$/;
 export const SETUP_PRIVATE_TTL_MS = 60_000;
 export const SETUP_PRIVATE_MAX = 32;
 const STARTS_WORKER = new Set(["setup-worker-install", "setup-worker-start", "setup-worker-restart"]);
@@ -24,7 +30,7 @@ const fallbackLine = plan => {
   const others = Object.keys(PROVIDER_KEY_NAMES).filter(provider => !plan.aliases.includes(provider) && PROVIDER_KEY_NAMES[provider].includes(plan.fallbackKey)).sort();
   return `Future ${plan.provider} jobs use ${plan.key} instead of ${plan.fallbackKey}, which pi reads only while ${plan.key} is unset. The write leaves ${plan.fallbackKey} in place${others.length ? `, since pi can still read it for ${others.join(", ")}` : ""}.`;
 };
-const EFFECT_WORDS = Object.freeze({ "write-worker-unit": "Write the worker user service", "write-receiver-unit": "Write the receiver user service", "start-worker": "Start the worker", "start-receiver": "Start the receiver", "stop-worker": "Stop the worker", "stop-receiver": "Stop the receiver", "restart-worker": "Restart the worker", "restart-receiver": "Restart the receiver", "write-stack-files": "Write the deployment's runtime stack files", "start-valkey": "Start the deployment's Valkey", "start-proxy": "Start the deployment's egress proxy", "start-keeper": "Start the rootless network keeper", "write-provider-key": "Write the provider API key once", "publish-doctor": "Run non-live doctor and publish its sanitized checks" });
+const EFFECT_WORDS = Object.freeze({ "write-worker-unit": "Write the worker user service", "write-receiver-unit": "Write the receiver user service", "start-worker": "Start the worker", "start-receiver": "Start the receiver", "stop-worker": "Stop the worker", "stop-receiver": "Stop the receiver", "restart-worker": "Restart the worker", "restart-receiver": "Restart the receiver", "write-stack-files": "Write the deployment's runtime stack files", "start-valkey": "Start the deployment's Valkey", "start-proxy": "Start the deployment's egress proxy", "start-keeper": "Start the rootless network keeper", "write-provider-key": "Write the provider API key once", "publish-doctor": "Run non-live doctor and publish its sanitized checks", "write-env": "Write the key in the deployment's .env" });
 export const SETUP_REASON_WORDS = Object.freeze(Object.fromEntries(SETUP_REASONS.map(reason => [reason, {
   "setup-busy": "Another setup operation holds the deployment lock. Wait for it. After a crash, inspect its PID and external effects on the host; remove .pi-dispatch-setup.lock only when no setup operation remains.",
   "provider-shadowed": "Another credential source takes precedence; use the host's terminal to review it.",
@@ -41,7 +47,7 @@ export const SETUP_REASON_WORDS = Object.freeze(Object.fromEntries(SETUP_REASONS
 const problem = (refusal, status = 409) => ({ refusal, status });
 const invalid = (text, partial = false) => ({ invalid: text, ...(partial ? { partial: true } : {}) });
 const configurationDrift = exposure => exposure?.reason === "configuration-drift" ? "The deployment configuration changed or conflicts with this console environment. Review the shell/deployment overrides and restart the console before previewing again. Nothing was started." : null;
-const stepOf = action => action.startsWith("setup-worker-") ? "worker" : action.startsWith("setup-receiver-") ? "forge" : action === "setup-egress-start" ? "egress" : isSetupKeyAction(action) ? "provider" : action === "setup-doctor" ? "doctor" : "token";
+const stepOf = action => isSetupEnvAction(action) ? "env" : action.startsWith("setup-worker-") ? "worker" : action.startsWith("setup-receiver-") ? "forge" : action === "setup-egress-start" ? "egress" : isSetupKeyAction(action) ? "provider" : action === "setup-doctor" ? "doctor" : "token";
 const safeId = value => typeof value === "string" && /^[0-9a-f]{32}$/.test(value);
 
 /** All dependencies are explicit; production supplies the fixed worker child and the real session/token readers. */
@@ -117,7 +123,7 @@ export function makeSetupActions({ broker, enabled = false, reason = null, opera
   }
   async function preview(action, body, { session, signal } = {}) {
     if (!authorized(session)) return problem(reason ?? "Local host setup is unavailable for this sign-in. Use the terminal commands.", 403);
-    if (!SETUP_ACTION_NAMES.includes(action)) return problem("Unknown setup action.", 400);
+    if (!SETUP_CHILD_NAMES.includes(action)) return problem("Unknown setup action.", 400);
     if (!operations.includes(action)) return problem("This operation is unavailable for the local deployment. Use its applicable terminal instructions.", 403);
     if (signal?.aborted) return problem("The setup preview was disconnected. Enter its inputs again.");
     if (action === "setup-viewer-add" || action === "setup-viewer-revoke") {
@@ -134,6 +140,12 @@ export function makeSetupActions({ broker, enabled = false, reason = null, opera
         if (!identity || !before.file.tokens.some(t => t.name === name && t.role === "viewer" && t.sha256 === identity.sha256 && t.createdAt === identity.createdAt)) return problem("The created viewer entry is no longer available for this Undo. Use the host token commands to review it.");
       }
       return { ...hold(action, session, { name, before, identity }), summary: [action === "setup-viewer-add" ? `Add viewer ${name}` : `Revoke viewer ${name}`, action === "setup-viewer-add" ? "Create a viewer entry and a one-use link valid for 60 seconds. It grants a session, not a retained token; another person needs a tunnel to this console. The host can issue another link later." : "End this viewer's sessions on their next request. A replaced entry will never be revoked by this Undo."] };
+    }
+    // Issue #1293: a `local` key's change, its name and value checked again by the child, which plans it.
+    let envInput = null;
+    if (isSetupEnvAction(action)) {
+      if (typeof body.key !== "string" || !ENV_KEY_NAME.test(body.key) || (action === "setup-env-set") !== (typeof body.value === "string")) return problem("The key or its value does not hold to the host settings contract; nothing was changed.", 400);
+      envInput = { key: body.key, ...(action === "setup-env-set" ? { value: body.value } : {}) };
     }
     let value, selectedProvider, keyHold = null, keepKey = false;
     if (isSetupKeyAction(action)) {
@@ -159,7 +171,7 @@ export function makeSetupActions({ broker, enabled = false, reason = null, opera
         if (exposure?.complete !== true || !Number.isSafeInteger(exposure.at) || !Array.isArray(exposure.lines)) return problem(configurationDrift(exposure) ?? "Current queue and cron exposure could not be read completely. Nothing was started; check Valkey and preview again.");
       }
       let got;
-      try { got = await broker?.preview(action, isSetupKeyAction(action) ? { provider: selectedProvider } : {}, keyHold ? { signal: held.get(keyHold.payload.setupRef).controller.signal, isAuthorized: () => authorized(session) } : {}); }
+      try { got = await broker?.preview(action, isSetupKeyAction(action) ? { provider: selectedProvider } : envInput ?? {}, keyHold ? { signal: held.get(keyHold.payload.setupRef).controller.signal, isAuthorized: () => authorized(session) } : {}); }
       catch {
         if (keyHold && !held.has(keyHold.payload.setupRef)) return problem("The private key input expired or its sign-in ended while planning. Enter it again.");
         return problem("The local setup planner could not be reached. Use its terminal command.", 503);
@@ -167,7 +179,8 @@ export function makeSetupActions({ broker, enabled = false, reason = null, opera
       if (!authorized(session)) return problem("The setup sign-in ended while planning. Nothing was changed.", 403);
       if (keyHold && (!held.has(keyHold.payload.setupRef) || keyHold.expiresAt <= now())) return problem("The private key input expired or was cancelled while planning. Enter it again.");
       if (!got || got.state === "refused" || !got.plan && got.state !== "unchanged") return problem(SETUP_REASON_WORDS[got?.reason] ?? "The local setup planner could not return a valid plan.");
-      if (got.state === "unchanged") return { unchanged: SETUP_REASON_WORDS[got.reason] ?? "No host change is needed." };
+      if (got.state === "unchanged") return { unchanged: SETUP_REASON_WORDS[got.reason] ?? "No host change is needed.", ...(envInput ? { envPlan: got.plan } : {}) };
+      if (envInput && (got.plan.component !== "env" || got.plan.key !== envInput.key || (got.plan.after.value ?? undefined) !== envInput.value)) return problem("The key or value the host planned is not the one asked for. Nothing was changed.");
       if (isSetupKeyAction(action)) {
         const canonical = canonicalKey(got.plan.provider);
         const aliases = aliasesFor(canonical);
@@ -190,7 +203,7 @@ export function makeSetupActions({ broker, enabled = false, reason = null, opera
       const ttlMs = stored.expiresAt - now();
       if (ttlMs <= 0) return problem("The private setup preview expired while planning. Enter its inputs again.");
       keepKey = true;
-      return { ...stored, ttlMs, summary };
+      return { ...stored, ttlMs, summary, ...(envInput ? { envPlan: got.plan } : {}) };
     } finally {
       if (keyHold && !keepKey) keyHold.onDiscard();
     }
@@ -234,7 +247,7 @@ export function makeSetupActions({ broker, enabled = false, reason = null, opera
         if (privateEntry.exposure?.identity && exposure.identity !== privateEntry.exposure.identity) return invalid("Queue or cron exposure changed after preview. Nothing was started; preview it again.");
       }
       if (!authorized(session)) return invalid("The setup sign-in ended before dispatch. Nothing was started.");
-      const input = isSetupKeyAction(action) ? { provider: privateEntry.plan.provider, key: privateEntry.plan.key, value: privateEntry.value.toString("utf8") } : {};
+      const input = isSetupKeyAction(action) ? { provider: privateEntry.plan.provider, key: privateEntry.plan.key, value: privateEntry.value.toString("utf8") } : isSetupEnvAction(action) ? { key: privateEntry.plan.key, ...(action === "setup-env-set" ? { value: privateEntry.plan.after.value } : {}) } : {};
       const step = stepOf(action);
       const update = (state, stage, reason = null) => progress.set(step, { id: ref, step, state, stage, atMs: now(), ...(reason ? { reason } : {}), host: privateEntry.plan.workerName ?? privateEntry.plan.host });
       update("starting", "dispatched");

@@ -476,7 +476,7 @@ export function runProgress(view) {
     // Issue #712: a record that names its live skip says it; one on a venue that does not always stream adds that cause.
     if (body === null && names === null) {
       const cause = liveAbsentCause(record);
-      const why = cause?.skipped ? `it had no live transcript to read it from: ${cause.skipped}` : cause?.venue ? `an older worker, PI_RUN_PROGRESS=0, ${VENUE_MAY_NOT_STREAM}` : "an older worker, or PI_RUN_PROGRESS=0";
+      const why = cause?.skipped ? `it had no live transcript to read it from: ${cause.skipped}` : cause?.venue ? `an older worker, run progress off on its host, ${VENUE_MAY_NOT_STREAM}` : "an older worker, or run progress off on its host";
       return titled(title, html`<p class="note">This run's record holds no progress (${why}).</p>`);
     }
     return titled(title, html`${body ?? html`<p class="note">This run's record holds no progress.</p>`}${names}`);

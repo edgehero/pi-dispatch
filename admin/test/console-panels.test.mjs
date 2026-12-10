@@ -986,7 +986,7 @@ test("the run page's Progress panel (issue #644): a finished run shows its recor
   assert.match(String(runProgress(view("operator", { run: { record: { jobId: "gh-1" } }, progress: { absent: true } }))), /record holds no progress/);
   assert.match(String(runProgress(view("operator", { run: { missing: true }, progress: { unreachable: "x" } }))), /could not be read/);
   assert.match(String(runProgress(view("operator", { run: { missing: true }, progress: { invalid: "x" } }))), /not one this console reads/);
-  assert.match(String(runProgress(view("viewer", { run: { missing: true }, progress: { absent: true }, transcript: { exists: true } }))), /No live progress: not published \(PI_RUN_PROGRESS=0\)/);
+  assert.match(String(runProgress(view("viewer", { run: { missing: true }, progress: { absent: true }, transcript: { exists: true } }))), /No live progress: not published \(run progress is off on its host\)/);
   // Issue #710: no record and nothing running (a queued job, or no run at all): the outcome banner says it, this draws nothing.
   assert.equal(String(runProgress(view("viewer", { run: { missing: true }, progress: { absent: true } }))), "");
 });

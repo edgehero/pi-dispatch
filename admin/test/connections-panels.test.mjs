@@ -59,7 +59,9 @@ test("GitHub polled by GITHUB_INGEST=poll reads as polled, keeps its auth, polli
     const github = row(draw("connectionsForges", facts), "github");
     marked(github, "polled", glyph, tone);
     const text = cardText(github);
-    assert.match(text, /GITHUB_INGEST=poll/);
+    // Issue #1293 (PR 4): said as the poller, its switch being the row's own control in the environment card.
+    assert.match(text, /by the poller/);
+    assert.ok(!/GITHUB_INGEST=poll/.test(text), "no NAME=value");
     assert.match(text, /No webhook: serve mounts no GitHub route, so path \/ answers 404/);
     assert.match(text, /write access/, "the poller runs the same gate, so who may fire still applies");
     assert.doesNotMatch(text, /not configured|No activation setting/, "polled on purpose is not unconfigured");

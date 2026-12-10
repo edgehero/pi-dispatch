@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { addToken, readTokensFile, rotateToken, revokeToken, endAllSessions } from "@edgehero/pi-dispatch/console-tokens";
 import { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
 import { tempDir } from "./helpers/temp-dir.mjs";
-import { makeSetupActions, SETUP_ACTION_NAMES, isSetupKeyAction } from "../src/setup-actions.mjs";
+import { makeSetupActions, SETUP_ACTION_NAMES, SETUP_CHILD_NAMES, isSetupKeyAction } from "../src/setup-actions.mjs";
 import { PROVIDER_KEY_NAMES } from "../src/provider-key-names.mjs";
 import { apiKeyVariable } from "@edgehero/pi-dispatch/provider-key";
 import { actionNamed, previewAction, confirmAction, cancelAction, readSetupExposure } from "../src/console/actions.mjs";
@@ -62,8 +62,12 @@ function fixture(t, options = {}) {
 }
 
 test("setup registrations and policy cover every worker operation plus the two private viewer operations", () => {
-  assert.deepEqual(SETUP_ACTION_NAMES, [...SETUP_OPERATIONS, "setup-viewer-add", "setup-viewer-revoke"]);
+  // Issue #1293 (PR 4): the child's two .env operations are no Set up action: a host's settings actions reach them.
+  const envOps = ["setup-env-set", "setup-env-unset"];
+  assert.deepEqual(SETUP_ACTION_NAMES, [...SETUP_OPERATIONS.filter((name) => !envOps.includes(name)), "setup-viewer-add", "setup-viewer-revoke"]);
+  assert.deepEqual(SETUP_CHILD_NAMES, [...SETUP_ACTION_NAMES, ...envOps]);
   for (const name of SETUP_ACTION_NAMES) assert.equal(actionNamed(name).agent.mode, "person", name);
+  for (const name of envOps) assert.equal(actionNamed(name), null, `${name} is no console action of its own`);
 });
 
 test("confirmed API key reaches only its host writer; ordinary tickets, previews, flash and audit hold neither value nor input digest", async t => {

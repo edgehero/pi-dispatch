@@ -538,8 +538,11 @@ test("the restart banner on every page for every role, under the read-only banne
   for (const name of Object.keys(PAGES)) {
     for (const role of ROLES) {
       const { html } = await draw(name, { role, restart: notice });
-      assert.equal(count(html, banner), 1, `${name}.${role}`);
-      assert.ok(html.indexOf(banner) > html.indexOf("<h1") && (html.search(/<section id="(?:p-|cf-)/) === -1 || html.indexOf(banner) < html.search(/<section id="(?:p-|cf-)/)), `${name}.${role}: under the title bar, above the panels`);
+      // Issue #1293 (PR 4): an operator's banner ends with its restart act (console-host-settings.test.mjs holds it), so
+      // the banner is found by its title and sentence.
+      const head = banner.slice(0, -"</div></div>".length);
+      assert.equal(count(html, head), 1, `${name}.${role}`);
+      assert.ok(html.indexOf(head) > html.indexOf("<h1") && (html.search(/<section id="(?:p-|cf-)/) === -1 || html.indexOf(head) < html.search(/<section id="(?:p-|cf-)/)), `${name}.${role}: under the title bar, above the panels`);
       assert.equal(count((await draw(name, { role, restart: null })).html, RESTART_TITLE), 0, `${name}.${role}: none without a notice`);
     }
   }

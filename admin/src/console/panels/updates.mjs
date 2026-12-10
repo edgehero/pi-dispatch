@@ -4,7 +4,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { canaryTriggersFor } from "../../updates-view.mjs";
 import { actForm } from "./config-ui.mjs";
-import { ageText, timeHtml } from "./common.mjs";
+import { ageText, hostSettingForm, timeHtml } from "./common.mjs";
 
 const data = (view) => view.data?.updates ?? null;
 const operator = (view) => view.role === "operator" && !view.readOnly;
@@ -35,7 +35,8 @@ if (Object.keys(CANNOT_ADOPT_WORDS).sort().join() !== [...CANNOT_ADOPT_REASONS].
 
 /** The line for a row a look cannot speak for. It says which kind of not knowing this is, because each has a different next step, and a stale look's next step is on the page's one banner. */
 const notKnownLine = (state, view) => {
-	if (state === "not-looking") return line("idle", "minus", html`Not looking. <span class="code">PI_UPDATES_LOOK=1</span> on a worker host turns on a daily look.`);
+	// Issue #1293 (PR 4): the daily look is a switch per host under How it keeps up, never a line in a file.
+	if (state === "not-looking") return line("idle", "minus", "Not looking. No host looks for updates daily; turn it on for a host under How it keeps up.");
 	if (state === "stale") return line("attention", "attention", "Not known: the last look is too old to go by.");
 	if (data(view)?.state === "unknown") return line("attention", "attention", "Not known: Valkey did not answer.");
 	return line("attention", "attention", "Not known: the registry could not be read on the last look. It tries again on the next.");
@@ -145,7 +146,7 @@ export function updatesProblems(view) {
 	if (!v) return ui.banner({ status: "attention", title: "Update facts unavailable", body: "The console could not read this page's sources. Reload to try again." });
 	const shown = [];
 	if (v.state === "unknown") shown.push(ui.banner({ status: "attention", title: "What is newer is not known", body: "Valkey did not answer, so this page cannot say what the hosts last saw, and offers no canary. Reload to try again." }));
-	if (v.state === "stale") shown.push(ui.banner({ status: "attention", title: "The last look is too old to go by", body: `No host has looked in ${ageText(nowOf(view) - v.at)}, so what is newest may have moved, and this page offers no canary until one has. Check that a worker with PI_UPDATES_LOOK=1 is running.` }));
+	if (v.state === "stale") shown.push(ui.banner({ status: "attention", title: "The last look is too old to go by", body: `No host has looked in ${ageText(nowOf(view) - v.at)}, so what is newest may have moved, and this page offers no canary until one has. Check that the host that looks is running, or turn the daily look on for another host under How it keeps up.` }));
 	if (v.stagedUnreadable) shown.push(ui.banner({ status: "attention", title: "The staged extensions could not be read", body: "This host's list of staged extensions cannot be read, so they are not shown here. Run pi-dispatch doctor on this host to see why." }));
 	// Only beside a row it could be wrong about: a package with a canary on record, or nothing newer, is not in doubt.
 	if (v.recordsPartial && v.packages.some((p) => p.state === "newer")) shown.push(ui.banner({ status: "attention", title: "Some recent runs could not be read", body: "A canary that finished may read as not tried here, and cannot be adopted until its run can be read. Reload to try again, or run another canary." }));
@@ -197,11 +198,15 @@ export function updatesHosts(view) {
 export function updatesHow(view) {
 	const v = data(view);
 	if (!v) return ui.card({ title: "How it keeps up", body: unreadable() });
-	const looks = v.state === "not-looking" ? "off, until PI_UPDATES_LOOK=1 is set" : v.state === "unknown" ? "unknown" : v.state === "stale" ? `late: the last was ${ageText(nowOf(view) - v.at)} ago` : "daily";
+	const looks = v.state === "not-looking" ? "off: no host looks" : v.state === "unknown" ? "unknown" : v.state === "stale" ? `late: the last was ${ageText(nowOf(view) - v.at)} ago` : "daily";
 	const first = v.triggers[0];
 	// This row is of the page and not of a package, and a trigger that leaves a package out is no choice for that one (`canaryTriggersFor`), so it says that, and each package's row says which.
 	const runs = first ? `trigger ${first.index + 1}${first.id ? `, ${first.id}` : ""}${first.capUsd !== null ? `, up to its $${first.capUsd.toFixed(2)} cap` : ", up to its cap"}${v.triggers.length > 1 ? `, or ${v.triggers.length - 1} more` : ""}${v.triggers.some((trigger) => trigger.excludes) ? ", unless it leaves that package out" : ""}` : v.triggersTrouble ? CANARY_TRIGGERS_UNREAD[v.triggersTrouble] : "no cron trigger can";
-	return ui.card({ title: "How it keeps up", body: ui.facts([["Looks for updates", looks], ["Last look", Number.isFinite(v.at) ? timeHtml(v.at) : v.state === "unknown" ? "unknown" : "never"], ["A canary runs as", runs], ["Adopting", "always a person, with a preview and Undo"]], { cols: 1 }) });
+	// Issue #1293 (PR 4): which hosts look (those whose look this page read), and the switch that turns a host's look on or off.
+	const lookers = v.hosts.filter((h) => !h.stale).map((h) => h.name);
+	const which = lookers.length > 0 ? lookers.join(", ") : v.state === "unknown" ? "unknown" : "none";
+	const toggle = hostSettingForm(view, { id: "up-look", key: "PI_UPDATES_LOOK", values: [{ value: "1", label: "On" }, { value: "0", label: "Off" }], value: lookers.length > 0 ? "0" : "1", label: "Look for updates daily", cls: "up-look" });
+	return ui.card({ title: "How it keeps up", body: html`${ui.facts([["Looks for updates", looks], ["Which host looks", which], ["Last look", Number.isFinite(v.at) ? timeHtml(v.at) : v.state === "unknown" ? "unknown" : "never"], ["A canary runs as", runs], ["Adopting", "always a person, with a preview and Undo"]], { cols: 1 })}${toggle}` });
 }
 
 export function updatesRecent(view) {

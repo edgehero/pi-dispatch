@@ -37,9 +37,9 @@ export function artifactStrip(settings) {
     return html`<div class="ap-strip">${line("ok", "shield", "Runs sealed: no cookie, no console, nothing loaded or sent by address.")}<span class="muted">An HTML page's own scripts run here, in a frame with no origin of its own, so it can call nothing of the console's in your name. Its buttons can open a run, a resident, a trigger, a host or a console page, or ask for an action, which opens that action's own preview here.</span><span class="ap-st tone-attention" data-artifact-dropped hidden></span></div>`;
   }
   if (settings?.renderHtml === true) {
-    return html`<div class="ap-strip">${line("idle", "info", "Drawn as a page with no scripts, forms or loads.")}<span class="muted">PI_ARTIFACTS_SCRIPTS=1 on this console's host would run an HTML page's own scripts here, sealed.</span></div>`;
+    return html`<div class="ap-strip">${line("idle", "info", "Drawn as a page with no scripts, forms or loads.")}<span class="muted">Turning on a kept page's scripts, on Settings, would run an HTML page's own scripts here, sealed.</span></div>`;
   }
-  return html`<div class="ap-strip">${line("idle", "info", "Shown as its text.")}<span class="muted">PI_ARTIFACTS_RENDER_HTML=1 on this console's host draws an HTML page as a page here.</span></div>`;
+  return html`<div class="ap-strip">${line("idle", "info", "Shown as its text.")}<span class="muted">Turning on kept HTML pages as pages, on Settings, draws an HTML page as a page here.</span></div>`;
 }
 
 /** What a viewer reads when a page's button asks for an action: never sent. */

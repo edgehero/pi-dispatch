@@ -231,7 +231,7 @@ const GOLDEN_SAYS_UNDER_A_LIVE_PILL = new Map([
     "confirm-bulk-preview.operator", "confirm-bulk-results.operator", "confirm-done-no-undo.operator", "confirm-done-rerun.operator", "confirm-done.operator", "confirm-preview-cancel-queued.operator",
     "confirm-preview-danger.operator", "confirm-preview-paid.operator", "confirm-previewing.operator", "confirm-refused-confirm.operator", "confirm-refused-partial.operator", "confirm-refused-person.operator",
     "confirm-refused-started.operator", "confirm-refused-timeout.operator", "live-kept-still.operator", "live-not-live.operator", "live-reconnecting.operator", "live-signed-out.operator", "live-stale.operator",
-    "read-only.operator", "read-only.viewer", "restart-needed.operator", "restart-needed.viewer",
+    "read-only.operator", "read-only.viewer", "restart-needed.operator", "restart-needed.viewer", "restart-needed-managed.operator",
   ].map((name) => [`panels/${name}`, BY_HAND("the waiting jobs of Fleet's snapshot")]),
 ]);
 

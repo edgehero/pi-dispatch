@@ -38,7 +38,7 @@ test("a run record's grant is rebuilt before a page shows it, and says what enfo
 	assert.deepEqual(recordPrivateEndpoints({ privateEndpoints: { ids: ["lab", "bench-device"], basis: "proxy" } }), { ids: ["bench-device", "lab"], basis: "proxy" });
 	for (const bad of [{}, { privateEndpoints: null }, { privateEndpoints: { ids: ["<b>x</b>"], basis: "proxy" } }, { privateEndpoints: { ids: ["a"], basis: "firewall" } }]) assert.equal(recordPrivateEndpoints(bad), null, JSON.stringify(bad));
 	assert.equal(privateEndpointsText({ ids: ["bench-device"], basis: "proxy" }), "bench-device: the egress proxy held the grant for this run's network");
-	assert.match(privateEndpointsText({ ids: ["bench-device"], basis: "unenforced" }), /nothing enforced it: the egress policy was off \(PI_EGRESS=0\)/);
+	assert.match(privateEndpointsText({ ids: ["bench-device"], basis: "unenforced" }), /nothing enforced it: the egress policy was off on its host/);
 	const { PRIVATE_ENDPOINT_BASES } = await import("@edgehero/pi-dispatch/run-history");
 	assert.deepEqual(Object.keys(PRIVATE_ENDPOINT_BASIS_TEXT).sort(), [...PRIVATE_ENDPOINT_BASES].sort(), "one sentence per basis the worker records, held to the worker's own list");
 });

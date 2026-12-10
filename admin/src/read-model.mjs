@@ -10182,14 +10182,15 @@ export function liveAbsentCause(record) {
 export function transcriptAbsentText(record) {
   const cause = liveAbsentCause(record);
   if (cause?.skipped) return `No live transcript: ${cause.skipped}.`;
-  return cause?.venue ? `No live transcript: not published (PI_LIVE_TRANSCRIPTS=0), expired, not started yet, ${VENUE_MAY_NOT_STREAM}.` : "No live transcript: not published (PI_LIVE_TRANSCRIPTS=0), expired, or not started yet.";
+  // Issue #1293 (PR 4): its host's switch is on Settings, so the sentence names the switch, never the variable.
+  return cause?.venue ? `No live transcript: not published (live transcripts are off on its host), expired, not started yet, ${VENUE_MAY_NOT_STREAM}.` : "No live transcript: not published (live transcripts are off on its host), expired, or not started yet.";
 }
 
 /** The live progress' absent sentence, `transcriptAbsentText`'s rule: progress is read off the live transcript. */
 export function progressAbsentText(record) {
   const cause = liveAbsentCause(record);
   if (cause?.skipped) return `No live progress: it is read from the live transcript, and ${cause.skipped}.`;
-  return cause?.venue ? `No live progress: not published (PI_RUN_PROGRESS=0), expired, no step recorded yet, ${VENUE_MAY_NOT_STREAM}.` : "No live progress: not published (PI_RUN_PROGRESS=0), expired, or no step has been recorded yet.";
+  return cause?.venue ? `No live progress: not published (run progress is off on its host), expired, no step recorded yet, ${VENUE_MAY_NOT_STREAM}.` : "No live progress: not published (run progress is off on its host), expired, or no step has been recorded yet.";
 }
 
 /**
@@ -10229,7 +10230,7 @@ export function recordPrivateEndpoints(record) {
 export const PRIVATE_ENDPOINT_BASIS_TEXT = Object.freeze({
   proxy: "the egress proxy held the grant for this run's network",
   openshell: "the venue's own policy held the grant",
-  unenforced: "nothing enforced it: the egress policy was off (PI_EGRESS=0), so every job could reach these",
+  unenforced: "nothing enforced it: the egress policy was off on its host, so every job could reach these",
 });
 
 /** "bench-device, lab: the egress proxy held the grant for this run's network" (a run page's Private endpoints row). */

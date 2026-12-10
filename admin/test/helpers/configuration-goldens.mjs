@@ -96,11 +96,12 @@ export function secretFilesFixture() {
 }
 export const SECRET_FILES_ENV = Object.freeze({ PI_SECRET_PROFILES: "default:/opt/default", PI_SECRET_BUNDLES: "env-bundle:/opt/env-bundle:dotenv", PI_SECRET_RESOLVER_ROOTS: "/srv/resolvers" });
 
-async function draw(page, { role = "operator", readOnly = false, secrets = null, connections = undefined, connectionsRead = null, project = null, projectRead = null, id = "billing", status = 200, fleet = null, secretsFromFiles = false } = {}) {
-  const parsed = parsePageQuery(page, page === "project" ? `id=${id}` : "");
+async function draw(page, { role = "operator", readOnly = false, secrets = null, connections = undefined, connectionsRead = null, project = null, projectRead = null, id = "billing", status = 200, fleet = null, secretsFromFiles = false, query = "" } = {}) {
+  const parsed = parsePageQuery(page, page === "project" ? `id=${id}` : query);
   assert.ok(!parsed.refusal, `${page}: fixture query is valid`);
   const data = await loadPageData(page, parsed.query, {
-    now: () => NOW, env: {}, fleet: fleet ?? { snapshot: async () => ({ parked: [] }), parkedCount: async () => 0 },
+    // Issue #1293 (PR 4): the hosts a settings form names, this console's own (mini1) and one more.
+    now: () => NOW, env: {}, fleet: fleet ?? { snapshot: async () => ({ parked: [], doctorSelf: "mini1", hostBudgets: [{ name: "mini1", hostRequests: 1 }, { name: "mini2", hostRequests: 1 }] }), parkedCount: async () => 0 },
     secretsView: async (snapshot, files) => secretsFromFiles ? secretsView({ snapshot, files, env: SECRET_FILES_ENV, fs: { realpathSync: (path) => path } }) : secrets ?? consoleSecretsFixture(NOW),
     connections: connectionsRead ?? (async () => connections === undefined ? await consoleConnectionsFixture(NOW) : connections),
     setup: () => ({ enabled: true, actions: ["setup-provider-key", "setup-provider-key-replace"] }),
@@ -111,7 +112,7 @@ async function draw(page, { role = "operator", readOnly = false, secrets = null,
   return String(result.html);
 }
 const secret = (options, role = "operator", readOnly = false) => draw("secrets", { secrets: consoleSecretsFixture(NOW, options), role, readOnly });
-const connection = async (options, role = "operator", readOnly = false) => draw("connections", { connections: await consoleConnectionsFixture(NOW, options), role, readOnly });
+const connection = async (options, role = "operator", readOnly = false, query = "") => draw("connections", { connections: await consoleConnectionsFixture(NOW, options), role, readOnly, query });
 const project = (change = () => {}, role = "operator", readOnly = false) => { const value = consoleProjectFixture(NOW); change(value); return draw("project", { project: value, role, readOnly }); };
 
 export const CONFIGURATION_DRAW = Object.freeze({
@@ -166,6 +167,11 @@ export const CONFIGURATION_DRAW = Object.freeze({
   // webhook, and a GITHUB_INGEST every receiver command refuses.
   // A live receiver that started before GitHub was armed: it reports, serves GitLab, and not GitHub.
   "connections-receiver-restart.operator": () => connection({ change: (_, r) => { r.receivers = async () => ({ hosts: [receiverFixture(NOW, { forges: ["gitlab"] })], complete: true, more: 0 }); } }),
+  // Issue #1293 (PR 4): the Deployment environment card for another host: its values are read there in the preview, and a
+  // key only this console's own host may change, a never key and a secret each say why in its row. Read-only, so the
+  // page's other cards draw no command a new golden would add to the host pointers list (they wait for PR 6); the forms
+  // an operator gets on another host are held by console-host-settings.test.mjs.
+  "connections-env-other-host.operator": () => connection({}, "operator", true, "host=mini2"),
   "connections-github-polled.operator": () => connection({ change: (_, r) => { const original = r.environment; r.environment = (o) => { const { WEBHOOK_SECRET: _w, ...env } = original(o).env; return { env: { ...env, GITHUB_INGEST: "poll" } }; }; } }),
   "connections-github-ingest-refused.operator": () => connection({ change: (_, r) => { const original = r.environment; r.environment = (o) => ({ env: { ...original(o).env, GITHUB_INGEST: "pull" } }); } }),
   "connections-endpoint-bounds.operator": () => connection({ change: (_, r) => { r.endpointStatus = async () => ({ state: "reported", partial: false, more: 0, hosts: [

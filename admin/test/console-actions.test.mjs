@@ -348,6 +348,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "sandbox-prepare": "sandbox-prepare", "sandbox-pin": "sandbox-pin", "sandbox-end": "sandbox-end", "sandbox-host-set": "sandbox-host-set",
     "device-remove": "device-remove", "sessions-end-all": "sessions-end-all",
     "host-doctor": "host-doctor", "host-restart": "host-restart", "receiver-restart": "receiver-restart", "egress-start": "egress-start",
+    "host-env-set": "host-env-set", "host-env-unset": "host-env-unset", "host-setting-set": "host-setting-set", "host-setting-unset": "host-setting-unset", "console-restart": "console-restart",
     "cancel-active": "cancel-active",
     "run-enqueue": "run-enqueue",
     "standing-answer-add": "standing-answer-add", "answer-draft-drop": "answer-draft-drop",
@@ -431,6 +432,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "trigger-environment-edit": ["index", "pageDigest", "flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "models", "fallbackModels", "modelSelection", "mcp", "packages", "excludeTools", "excludeExtensions", "excludeExtensionTools", "keyOrder"],
     "sandbox-prepare": ["repo", "index", "ref", "host", "pin"], "sandbox-pin": ["host", "id"], "sandbox-end": ["host", "id", "nonce", "containerId"], "device-remove": ["id"], "sessions-end-all": [], "sandbox-host-set": ["host", "target", "deployment", "nodePath", "cliPath", "shell"],
     "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"],
+    "host-env-set": ["host", "key", "value", "restart"], "host-env-unset": ["host", "key", "restart"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "console-restart": [],
     "cancel-active": ["jobId"], "cancel-held": ["jobId"], "cancel-all-held": [], "cancel-queued": ["jobId", "queue"], "start-now": ["jobId", "queue"], "cooldown-clear": ["model"],
     "retry-failed": ["jobId", "queue"], "remove-failed": ["jobId", "queue"], "retry-all-failed": ["queue", "repo"], "remove-all-failed": ["queue", "repo"],
     "run-fork": ["jobId", "entry", "position", "point", "provider", "model", "thinking", "message"],
@@ -460,7 +462,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "board-freeze": ["rule", "expectedVersion"], "board-unfreeze": ["rule", "expectedVersion"], "board-clear": ["rule", "expectedVersion"], "board-revert": ["rule", "expectedVersion", "version"], "board-adopt": ["rule", "expectedVersion", "proposalId"],
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
-  assert.equal(ACTIONS.length, 115 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 120 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -591,6 +593,13 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["host-restart", { target: "mini1", danger: true }, twice("A restart cannot be taken back. Jobs it interrupted are not started again by this console; a durable run recovers on its own."), null, "Restart now", "Asked mini1's worker to restart; Fleet shows it back when its start time changes"],
     ["receiver-restart", { target: "mini1" }, twice("A restart cannot be taken back."), null, "Restart the receiver", "mini1's service manager restarted the receiver. Connections shows its beat once it is back; one that stops again at boot drops off the list."],
     ["egress-start", { target: "mini1" }, twice("Stopping the proxy is left to the host: this page cannot tell that no job still needs it."), null, "Start the proxy", "Started the egress proxy on mini1"],
+    // Issue #1293 (PR 4): a host's settings: Undo is the inverse write with the value the plan saw, under the same restart.
+    ["host-env-set", { target: "mini1", payload: { host: "mini1", key: "PI_CONCURRENCY", restart: "drained", before: { set: true, value: "3" } } }, twice("Set PI_CONCURRENCY back to 3 on mini1"), { action: "host-env-set", body: { host: "mini1", key: "PI_CONCURRENCY", value: "3", restart: "drained" } }, "Set it", "Set PI_CONCURRENCY on mini1; it applies at the next restart"],
+    ["host-env-set", { target: "mini1", danger: true, payload: { host: "mini1", key: "PI_EGRESS", restart: "later", before: { set: false, value: null } } }, twice("Unset PI_EGRESS again on mini1"), { action: "host-env-unset", body: { host: "mini1", key: "PI_EGRESS", restart: "later" } }, "Confirm the wider setting", "Set PI_EGRESS on mini1; it applies at the next restart"],
+    ["host-env-unset", { target: "mini1", payload: { host: "mini1", key: "PI_UPDATES_LOOK", restart: "now", before: { set: true, value: "1" } } }, twice("Set PI_UPDATES_LOOK back to 1 on mini1"), { action: "host-env-set", body: { host: "mini1", key: "PI_UPDATES_LOOK", value: "1", restart: "now" } }, "Unset it", "Unset PI_UPDATES_LOOK on mini1; it applies at the next restart"],
+    ["host-setting-set", { target: "mini1", payload: { host: "mini1", key: "concurrency", before: { set: false, value: null } } }, twice("Unset concurrency again on mini1"), { action: "host-setting-unset", body: { host: "mini1", key: "concurrency" } }, "Set it", "Set concurrency on mini1; its worker applies it at the next job's start"],
+    ["host-setting-unset", { target: "mini1", payload: { host: "mini1", key: "maxTurns", before: { set: true, value: "20" } } }, twice("Set maxTurns back to 20 on mini1"), { action: "host-setting-set", body: { host: "mini1", key: "maxTurns", value: "20" } }, "Unset it", "Unset maxTurns on mini1; its worker applies it at the next job's start"],
+    ["console-restart", { target: "console" }, twice("A restart cannot be taken back; the console comes back on its own."), null, "Restart the console", "Restarting this console; this page reconnects when it is back"],
     ["sandbox-pin", { payload: { params: { id: "gh-1" } } }, twice("The workspace is swept after its host's pin window. Restore an earlier deadline only from that host."), null, "Pin workspace", "Requested a pin for gh-1"],
     ["sandbox-end", { payload: { params: { id: "gh-1" } } }, twice("Open a new shell from the kept workspace; the ended shell's processes cannot be restored."), null, "End this shell", "Ended the shell for gh-1"],
     ["device-remove", { payload: { id: "0123456789ab", name: "rob", label: "Chrome on macOS" } }, twice("That browser signs in again with a token or a link, and can ask to be remembered again."), null, "Stop remembering it", "Stopped remembering Chrome on macOS for rob"],
@@ -7620,6 +7629,173 @@ test("on this console's own host, where its worker cannot answer, the setup chil
   // Without the setup grant wired, a child route has nothing to go to.
   const bare = await start({ paths, a: { hostRequests } });
   assert.equal((await bare.act("host-doctor", { host: "mini1" })).status, 409);
+});
+
+// ---- a host's settings (issue #1293 PR 4, INT-ENV-REGISTRY) ------------------------------------------------------------------
+
+const envPlan = (input, { before = { set: true, value: "3" }, widens = false, restart = { services: ["worker"], mode: input.restart ?? "drained", deadlineMin: (input.restart ?? "drained") === "drained" ? 30 : null, managed: true, manager: "systemd" }, jobs = [] } = {}) => ({ key: input.key, before, after: input.value === undefined ? { set: false, value: null } : { set: true, value: input.value }, widens, restart, jobs, jobsMore: 0 });
+function settingsFake(planOf, { digest = HOST_DIGEST, effects = ["write-env", "restart-scheduled"] } = {}) {
+  return hostRequestsFake({ digest, answer: {
+    plan: (req) => ({ version: 1, id: "a".repeat(32), op: req.op, phase: "plan", state: "planned", reason: "ready", digest, plan: planOf(req), transport: "queue" }),
+    apply: (req) => (req.expected === digest ? { version: 1, id: "b".repeat(32), op: req.op, phase: "apply", state: "applied", reason: "ready", effects, transport: "queue" } : { state: "refused", reason: "plan-stale" }),
+  } });
+}
+
+test("a host's .env over its routes: the host's plan in words, the value now and after, the restart, the ticket binding its digest, an audit row (#1293 PR 4)", async () => {
+  const { paths } = deployment();
+  const hostRequests = settingsFake((req) => envPlan(req.input));
+  const c = await start({ paths, a: { hostRequests } });
+  const set = await c.both("host-env-set", { host: "mini1", key: "PI_CONCURRENCY", value: "5", restart: "drained" });
+  assert.equal(set.preview.agent.mode, "person");
+  assert.deepEqual(set.preview.summary, ["Set PI_CONCURRENCY on mini1", "How many jobs this host runs at once.", "Now: 3. After this: 5.", "The worker on mini1 stops taking jobs, waits up to 30 minutes for the jobs it runs, then restarts through its systemd user service; past that what still runs is interrupted. Other hosts go on taking jobs."]);
+  assert.equal(set.preview.danger, false);
+  assert.equal(set.preview.beforeDigest, HOST_DIGEST);
+  assert.equal(set.confirm.status, 200, set.confirm.text);
+  assert.deepEqual(hostRequests.asked.map(({ op, phase, input, expected }) => [op, phase, input, expected ?? null]), [["env-set", "plan", { key: "PI_CONCURRENCY", value: "5", restart: "drained" }, null], ["env-set", "apply", { key: "PI_CONCURRENCY", value: "5", restart: "drained" }, HOST_DIGEST]]);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["host-env-set", "mini1", "ok"]);
+  assert.match(set.confirm.text, /Set PI_CONCURRENCY on mini1; the worker restarts once its jobs finish/);
+  // The Undo is the inverse write with the value the plan saw.
+  assert.match(set.preview.html, /Set PI_CONCURRENCY back to 3 on mini1/);
+  const unset = await c.both("host-env-unset", { host: "mini1", key: "PI_UPDATES_LOOK", restart: "later" });
+  assert.equal(unset.preview.summary[0], "Unset PI_UPDATES_LOOK on mini1");
+  assert.equal(unset.confirm.status, 200, unset.confirm.text);
+  assert.deepEqual(hostRequests.asked.at(-1).input, { key: "PI_UPDATES_LOOK", restart: "later" });
+});
+
+test("a change that widens what jobs may do has its own line and a danger confirm; a restart now names what it interrupts (#1293 PR 4)", async () => {
+  const { paths } = deployment();
+  const hostRequests = settingsFake((req) => envPlan(req.input, { before: { set: false, value: null }, widens: req.input.key === "PI_EGRESS", jobs: req.input.restart === "now" ? [{ id: "gh-7", ageSec: 120 }] : [], restart: { services: ["worker"], mode: req.input.restart, deadlineMin: null, managed: true, manager: "launchd" } }));
+  const c = await start({ paths, a: { hostRequests } });
+  const off = await c.act("host-env-set", { host: "mini1", key: "PI_EGRESS", value: "0", restart: "later" });
+  assert.equal(off.status, 200, off.text);
+  assert.equal(off.json().danger, true);
+  assert.ok(off.json().summary.includes("This widens what jobs may do: jobs reach any address, not only the allowlist."), off.json().summary.join(" | "));
+  assert.equal(off.json().confirmLabel, "Confirm the wider setting");
+  const now = await c.act("host-env-set", { host: "mini1", key: "PI_UPDATES_LOOK", value: "1", restart: "now" });
+  assert.equal(now.json().danger, true, "a restart now that interrupts a job");
+  assert.ok(now.json().summary.includes("The worker on mini1 restarts now and interrupts the 1 job it runs: gh-7 (2m). A durable run recovers on its own; any other ends."), now.json().summary.join(" | "));
+});
+
+test("a host's settings refuse before any host is asked: a never key, a secret, a value its reader refuses (never echoed), a bad restart (#1293 PR 4)", async () => {
+  const { paths } = deployment();
+  const hostRequests = settingsFake((req) => envPlan(req.input));
+  const c = await start({ paths, a: { hostRequests } });
+  const never = await c.act("host-env-set", { host: "mini1", key: "PI_CONSOLE_READ_ONLY", value: "0", restart: "later" });
+  assert.equal(never.status, 409);
+  assert.equal(never.json().error, "PI_CONSOLE_READ_ONLY is never changed from a browser: a safety switch a browser must not lift. Nothing was asked.");
+  assert.equal((await c.act("host-env-unset", { host: "mini1", key: "VALKEY_URL", restart: "later" })).status, 409);
+  const secret = await c.act("host-env-set", { host: "mini1", key: "WEBHOOK_SECRET", value: "hunter2hunter2", restart: "later" });
+  assert.equal(secret.status, 409);
+  assert.ok(!secret.text.includes("hunter2"), "a secret is never echoed");
+  const bad = await c.act("host-env-set", { host: "mini1", key: "PI_CONCURRENCY", value: "lots-of-jobs", restart: "later" });
+  assert.equal(bad.status, 400);
+  assert.match(bad.json().error, /^That is not a value PI_CONCURRENCY takes: How many jobs this host runs at once\. The value is not shown back, and nothing was asked\.$/);
+  assert.ok(!bad.text.includes("lots-of-jobs"));
+  assert.equal((await c.act("host-env-set", { host: "mini1", key: "PI_CONCURRENCY", value: "4", restart: "soon" })).status, 400);
+  assert.equal((await c.act("host-env-set", { host: "mini1", key: "NOT_A_KEY", value: "4", restart: "later" })).status, 400);
+  assert.equal((await c.act("host-setting-set", { host: "mini1", key: "secretProfiles", value: "x" })).status, 400, "an operator-only overlay key");
+  assert.deepEqual(hostRequests.asked, [], "no host was asked");
+  // A key only the console's own host may change, asked of another: the client's own refusal, in words.
+  const elsewhere = hostRequestsFake({ answer: { plan: { state: "refused", reason: "key-local" } } });
+  const e = await start({ paths, a: { hostRequests: elsewhere } });
+  const local = await e.act("host-env-set", { host: "mini2", key: "PI_SECRET_RESOLVER_ROOTS", value: "/srv/resolvers", restart: "later" });
+  assert.equal(local.status, 409);
+  assert.match(local.json().error, /^PI_SECRET_RESOLVER_ROOTS is changed only on this console's own host, through its setup child: the bound on which scripts the console may declare/);
+  // A plan the host refuses as stale at the confirm: nothing applied, the row failed.
+  let digest = HOST_DIGEST;
+  const moving = hostRequestsFake({ answer: { plan: (req) => ({ version: 1, id: "a".repeat(32), op: req.op, phase: "plan", state: "planned", reason: "ready", digest: HOST_DIGEST, plan: envPlan(req.input), transport: "queue" }), apply: (req) => (req.expected === digest ? { state: "applied", reason: "ready" } : { state: "refused", reason: "plan-stale" }) } });
+  const m = await start({ paths, a: { hostRequests: moving } });
+  const preview = await m.act("host-env-set", { host: "mini1", key: "PI_CONCURRENCY", value: "4", restart: "later" });
+  digest = "e".repeat(64);
+  const stale = await m.confirm("host-env-set", preview.json().ticket);
+  assert.equal(stale.status, 409);
+  assert.match(stale.json().error, /^mini1 changed since the preview, so nothing was done/);
+  assert.deepEqual([lastWrite(m).kind, lastWrite(m).outcome], ["host-env-set", "failed"]);
+});
+
+test("a host's settings and the console's restart are a person's: an agent token, a viewer and a read-only console are refused, a kept page cannot ask (#1293 PR 4)", async () => {
+  const { paths } = deployment();
+  const hostRequests = settingsFake((req) => envPlan(req.input));
+  const consoleRestart = { managed: () => true, schedule: () => true };
+  const c = await start({ paths, a: { hostRequests, consoleRestart } });
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  const viewer = await c.cookieFor(VIEW_TOKEN);
+  const bodies = [["host-env-set", { host: "mini1", key: "PI_CONCURRENCY", value: "4", restart: "later" }], ["host-env-unset", { host: "mini1", key: "PI_CONCURRENCY", restart: "later" }], ["host-setting-set", { host: "mini1", key: "concurrency", value: "4" }], ["host-setting-unset", { host: "mini1", key: "concurrency" }], ["console-restart", {}]];
+  for (const [name, body] of bodies) {
+    assert.equal((await c.act(name, body, agent)).status, 403, `${name}: an agent token`);
+    assert.equal((await c.act(name, body, viewer)).status, 403, `${name}: a viewer`);
+    assert.equal(actionNamed(name).agent.mode, "person");
+    assert.deepEqual(actionNamed(name).agent.tools, [], `${name}: no tool reaches it`);
+  }
+  assert.deepEqual(hostRequests.asked, []);
+  const ro = await start({ paths, a: { hostRequests, consoleRestart }, readOnly: true });
+  for (const [name, body] of bodies) assert.equal((await ro.act(name, body)).status, 403, `${name}: a read-only console`);
+  const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
+  for (const [name] of bodies) assert.ok(!PAGE_ASKABLE_ACTIONS.includes(name), `${name}: a page a job wrote never asks it`);
+});
+
+test("settings.json on a host: set and unset through its worker, no restart, Undo the inverse (#1293 PR 4)", async () => {
+  const { paths } = deployment();
+  const hostRequests = settingsFake((req) => ({ key: req.input.key, before: { set: true, value: "6" }, after: req.input.value === undefined ? { set: false, value: null } : { set: true, value: req.input.value } }), { effects: ["write-settings"] });
+  const c = await start({ paths, a: { hostRequests } });
+  const lower = await c.both("host-setting-set", { host: "mini1", key: "concurrency", value: "4" });
+  assert.deepEqual(lower.preview.summary, ["Set concurrency on mini1", "Now: 6. After this: 4.", "mini1's worker applies it at the next job's start; nothing restarts."]);
+  assert.equal(lower.preview.danger, false);
+  assert.equal(lower.confirm.status, 200, lower.confirm.text);
+  assert.deepEqual(hostRequests.asked.at(-1), { host: "mini1", op: "overlay-set", phase: "apply", input: { key: "concurrency", value: "4" }, expected: HOST_DIGEST, by: "alice" });
+  const raise = await c.act("host-setting-set", { host: "mini1", key: "concurrency", value: "9" });
+  assert.equal(raise.json().danger, true, "a raised cap widens");
+  assert.ok(raise.json().summary.includes("This widens what jobs may do: a higher cap lets jobs spend more."));
+});
+
+test("a local key on this console's own host goes to the setup child, and a console key restarts the console where a manager runs it (#1293 PR 4)", async () => {
+  const { paths } = deployment();
+  const hostRequests = hostRequestsFake({ answer: { plan: { transport: "child", operation: "setup-env-set" } } });
+  const calls = [];
+  const scheduled = [];
+  const setup = {
+    preview: async (action, body, { session }) => { calls.push(["preview", action, body, session.role]); return { target: "env", payload: { setupRef: "r".repeat(32) }, ttlMs: 60_000, expiresAt: T0 + 60_000, summary: ["Write the key in the deployment's .env"], envPlan: { component: "env", key: body.key, before: { set: false, value: null }, after: { set: true, value: body.value }, widens: body.key === "PI_ARTIFACTS_SCRIPTS" } }; },
+    apply: async (action, entry) => { calls.push(["apply", action, entry.payload.setupRef]); return { ok: true, state: "applied", setup: { step: "env", stage: "complete", reason: "ready" } }; },
+    discard: () => {},
+  };
+  const consoleRestart = { managed: () => true, schedule: () => { scheduled.push("restart"); return true; } };
+  const consoleEnvCheck = (key, value) => (key === "PI_ARTIFACTS_SCRIPTS" && value === "1" && calls.some((c) => c[0] === "refuse") ? "x" : null);
+  const c = await start({ paths, a: { hostRequests, setup, consoleRestart, consoleEnvCheck } });
+  const scripts = await c.both("host-env-set", { host: "mini1", key: "PI_ARTIFACTS_SCRIPTS", value: "1", restart: "now" });
+  assert.equal(scripts.preview.danger, true, "a kept page's scripts widen what jobs may do");
+  assert.deepEqual(scripts.preview.summary, ["Set PI_ARTIFACTS_SCRIPTS on mini1", "Whether a kept page's own scripts run inside the console's sealed frame.", "Now: not set. After this: 1.", "The console restarts itself once this is written, so open pages reconnect after a few seconds.", "This widens what jobs may do: a page a job wrote runs its own scripts in a person's browser."]);
+  assert.equal(scripts.confirm.status, 200, scripts.confirm.text);
+  assert.deepEqual(calls, [["preview", "setup-env-set", { key: "PI_ARTIFACTS_SCRIPTS", value: "1" }, "operator"], ["apply", "setup-env-set", "r".repeat(32)]]);
+  assert.deepEqual(scheduled, ["restart"], "the console restarts itself after the write");
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["host-env-set", "mini1", "ok"]);
+  // Later restarts nothing; an unmanaged console says to restart it on its host.
+  await c.both("host-env-set", { host: "mini1", key: "PI_ARTIFACTS_RENDER_HTML", value: "1", restart: "later" });
+  assert.deepEqual(scheduled, ["restart"]);
+  const u = await start({ paths, a: { hostRequests, setup, consoleRestart: { managed: () => false, schedule: () => assert.fail("never") } } });
+  const unmanaged = await u.act("host-env-set", { host: "mini1", key: "PI_ARTIFACTS_RENDER_HTML", value: "1", restart: "now" });
+  assert.ok(unmanaged.json().summary.includes("The console reads it only when it starts, and no service manager runs it here, so restart it on its host to use it."));
+  // A console key that would keep the console from starting is refused before the child is asked.
+  const refusing = await start({ paths, a: { hostRequests, setup, consoleRestart, consoleEnvCheck: () => "with this console's other settings it would not start" } });
+  const before = calls.length;
+  const blocked = await refusing.act("host-env-set", { host: "mini1", key: "PI_ARTIFACTS_SCRIPTS", value: "1", restart: "now" });
+  assert.equal(blocked.status, 400);
+  assert.match(blocked.json().error, /would not start/);
+  assert.equal(calls.length, before, "the child was not asked");
+});
+
+test("console-restart: a managed console answers, then restarts; one no manager runs refuses (#1293 PR 4)", async () => {
+  const { paths } = deployment();
+  const scheduled = [];
+  const c = await start({ paths, a: { consoleRestart: { managed: () => true, schedule: () => { scheduled.push(1); return true; } } } });
+  const both = await c.both("console-restart", {});
+  assert.equal(both.preview.summary[0], "Restart this console");
+  assert.equal(both.confirm.status, 200, both.confirm.text);
+  assert.deepEqual(scheduled, [1]);
+  assert.equal(lastWrite(c).kind, "console-restart");
+  const u = await start({ paths, a: { consoleRestart: { managed: () => false, schedule: () => assert.fail("never") } } });
+  const refused = await u.act("console-restart", {});
+  assert.equal(refused.status, 409);
+  assert.match(refused.json().error, /^No service manager runs this console/);
 });
 
 test("workflow-pause, workflow-resume and workflow-cancel over their routes: a person's, each one compare-and-set; a changed step refuses a resume, a raised bound does not; an agent is refused (#789)", async () => {

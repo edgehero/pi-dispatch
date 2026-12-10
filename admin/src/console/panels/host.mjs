@@ -29,6 +29,7 @@ import {
   doctorAskedLine,
   hostAskOf,
   hostOperation,
+  hostSettingForm,
   restartNeededOf,
   hostHistoryUnread,
   HOSTS_UNREAD_TEXT,
@@ -775,6 +776,37 @@ export const hostOperations = (v) => {
   return ui.card({
     title: "Host operations",
     sub: "what a person can ask this host's worker to do",
-    body: html`${older}${restarting}<p class="sect-h">Restart the worker</p><p class="hd-p muted">It stops taking jobs here alone; other hosts go on. Its service manager starts it again.</p>${restart}<p class="sect-h">Egress proxy</p><p class="hd-p muted">Where the proxy is stopped, the worker starts it after checking it is this deployment's.</p>${proxy}`,
+    body: html`${older}${restarting}<p class="sect-h">Restart the worker</p><p class="hd-p muted">It stops taking jobs here alone; other hosts go on. Its service manager starts it again.</p>${restart}<p class="sect-h">Egress proxy</p><p class="hd-p muted">Where the proxy is stopped, the worker starts it after checking it is this deployment's.</p>${proxy}${hostSettingsSection(v, h, name)}`,
   });
 };
+
+/**
+ * Issue #1293 (PR 4, `INT-ENV-REGISTRY`): this host's own switches, each a person's preview and Confirm through its
+ * worker: the egress policy (turning it off is its own widening line and a danger confirm), the overlay's extensions
+ * (turning them on likewise), how long a finished run's workspace is kept and a sandbox shell's idle minutes beside it,
+ * and how many jobs run at once (settings.json, read at the next job's start), with doctor's fix as a button where its
+ * published checks say the concurrency is above the host's slot budget.
+ */
+const ON_OFF = Object.freeze([{ value: "1", label: "On" }, { value: "0", label: "Off" }]);
+/** Doctor's check that the concurrency is above the slot budget, as `{ budget }`, or null. */
+export function concurrencyAboveBudget(v, name) {
+  const d = doctorHostsOf(v.data?.snapshot).find((row) => row.name === name);
+  for (const c of Array.isArray(d?.checks) ? d.checks : []) {
+    const m = /\bconcurrency \(?(\d{1,4})\)? is above this host's slot budget(?: of)? \(?(\d{1,4})\)?/i.exec(String(c?.label ?? ""));
+    if (m && Number(m[2]) >= 1) return { concurrency: Number(m[1]), budget: Number(m[2]) };
+  }
+  return null;
+}
+function hostSettingsSection(v, h, name) {
+  const above = concurrencyAboveBudget(v, name);
+  // The overlay takes 1 to 10 (`concurrency`'s rule), so the fix asks for at most that.
+  const fix = above && above.budget < above.concurrency ? html`<p class="hd-p tinted tone-attention">${ui.icon("attention", { size: "sm" })}<span>Doctor says ${above.concurrency} jobs at once is above this host's slot budget of ${above.budget}.</span></p><div class="hd-p">${ui.actForm({ action: "host-setting-set", hidden: [["host", name], ["key", "concurrency"], ["value", String(Math.min(10, above.budget))]], label: `Lower it to ${Math.min(10, above.budget)}`, icon: "edit" })}</div>` : null;
+  const forms = [
+    ["Egress policy", "Every job reaches out only through this host's allowlist proxy. Turning it off lets jobs reach any address, so its preview says so on its own line.", hostSettingForm(v, { id: "ho-egress", key: "PI_EGRESS", host: name, values: ON_OFF, label: "Egress policy" })],
+    ["Overlay extensions", "Whether the overlay's staged extensions load in this host's jobs. Turning them on runs their code inside every job, said on its own line.", hostSettingForm(v, { id: "ho-ext", key: "PI_GLOBAL_ALLOW_EXTENSIONS", host: name, values: ON_OFF, label: "Overlay extensions" })],
+    ["Workspace retention", `How many hours a finished run's workspace is kept to open again: ${h.sandboxRetentionHours === 0 ? "off here" : `${h.sandboxRetentionHours ?? "not published"} now`}; 0 keeps none.`, hostSettingForm(v, { id: "ho-retain", key: "PI_SANDBOX_RETENTION_HOURS", host: name, number: {}, label: "Hours kept" })],
+    ["Sandbox idle minutes", "Minutes before an idle sandbox shell closes itself (30 by default; 0 never). The browser terminal's gateway reads it when it starts.", hostSettingForm(v, { id: "ho-idle", key: "PI_SANDBOX_IDLE_MINUTES", host: name, number: {}, label: "Idle minutes" })],
+    ["Jobs at once", `How many jobs this host runs at once (${h.concurrency ?? "not published"} now), from its settings file: the worker applies it at the next job's start, with no restart.`, hostSettingForm(v, { id: "ho-conc", action: "host-setting-set", key: "concurrency", host: name, number: {}, label: "Jobs at once" })],
+  ];
+  return html`<p class="sect-h">Settings on this host</p>${fix}${forms.map(([title, words, form]) => html`<p class="hd-p"><b>${title}</b> <span class="muted">${words}</span></p>${form}`)}`;
+}

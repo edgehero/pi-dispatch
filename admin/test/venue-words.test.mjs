@@ -61,7 +61,7 @@ test("the sandbox refusal follows serves.sandboxShell for every venue, fits the 
 test("the absent sentences: a named skip is the cause, a venue that does not stream adds its clause, a streaming venue reads as before", () => {
   assert.deepEqual(recordSkips({ liveSkipped: "no-capability", steerSkipped: "venue-copies" }), { liveSkipped: "no-capability", steerSkipped: "venue-copies" });
   assert.deepEqual(recordSkips({ liveSkipped: "<b>", steerSkipped: 1 }), { liveSkipped: null, steerSkipped: null }, "the closed enums only");
-  assert.equal(transcriptAbsentText({ backend: "local" }), "No live transcript: not published (PI_LIVE_TRANSCRIPTS=0), expired, or not started yet.");
+  assert.equal(transcriptAbsentText({ backend: "local" }), "No live transcript: not published (live transcripts are off on its host), expired, or not started yet.");
   assert.equal(transcriptAbsentText({}), transcriptAbsentText({ backend: "local" }), "a record naming no venue is a local run from before attribution");
   assert.equal(transcriptAbsentText({ backend: "openshell", liveSkipped: "no-capability" }), `No live transcript: ${LIVE_SKIPPED_TEXT["no-capability"]}.`);
   assert.match(transcriptAbsentText({ backend: "openshell" }), /or its venue or job image does not stream it\.$/, "an older openshell record");
@@ -100,7 +100,7 @@ test("the console's run page for an openshell run, completed and refused: no san
   assert.match(done, /No live transcript: its venue streams the transcript only from a job image that declares transcriptStderr, and this one does not/);
   // The refused run never reached a container, so it names no skip: the venue's clause is one of the causes.
   const refused = (await pagePanels("run", ctxOf(REFUSED))).map((p) => p.html).join("");
-  assert.match(refused, /This run's record holds no progress \(an older worker, PI_RUN_PROGRESS=0, or its venue or job image does not stream it\)/);
+  assert.match(refused, /This run's record holds no progress \(an older worker, run progress off on its host, or its venue or job image does not stream it\)/);
   assert.match(refused, /<dt>Steering<\/dt><dd>not armed: its trigger sets no run\.steer/);
   assert.match(refused, /<dt>Live transcript<\/dt><dd>No live transcript:/, "every run names its transcript state, including a run without a skip token");
   // A local run keeps the command and the sentences it always had.

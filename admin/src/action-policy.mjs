@@ -145,6 +145,12 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "host-restart": rule("person", "Restarting a host's worker can interrupt its jobs; only a person asks for it."),
   "receiver-restart": rule("person", "Restarting a host's receiver is a person's decision."),
   "egress-start": rule("person", "Starting a host's egress proxy is a person's decision."),
+  // Issue #1293 (PR 4, INT-ENV-REGISTRY): a host's settings and this console's own restart, a person's alone.
+  "host-env-set": rule("person", "A host's .env is changed by a person, after a preview of what it widens and restarts."),
+  "host-env-unset": rule("person", "A host's .env is changed by a person, after a preview of what it widens and restarts."),
+  "host-setting-set": rule("person", "A host's runtime settings are changed by a person."),
+  "host-setting-unset": rule("person", "A host's runtime settings are changed by a person."),
+  "console-restart": rule("person", "Restarting the console ends every open page's stream; only a person asks for it."),
   "sandbox-prepare": rule("person", "Sandbox preparation is an attended operator action."),
   "sandbox-pin": rule("person", "Workspace retention belongs to the operator."),
   "sandbox-end": rule("person", "A sandbox shell belongs to its operator."),
