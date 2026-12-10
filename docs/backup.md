@@ -39,7 +39,8 @@ for you, because getting them wrong is silent.
    Valkey's own image.
 5. **Copies the files**, each with its modification time and its mode kept, and records each one's size and sha256.
    The session store and the workspace checkpoints are left out unless you pass `--with-sessions`: they hold
-   transcripts and whole workspaces, so taking them is a choice you make.
+   transcripts and whole workspaces, so taking them is a choice you make. The egress files rendered from the endpoint
+   files (`model-endpoints.conf` and `egress-private/`) come along, since the proxy does not start without them.
 6. **Writes `manifest.json`** (below), starts everything again in reverse (Valkey, the gateway, the console, the
    receiver, the worker) and prints which entries are secret. Keep those encrypted, and never in a repository.
 
@@ -61,7 +62,7 @@ none. Remove such a folder before trying again.
 | `deployment` | The deployment folder it was taken from |
 | `versions` | The pi-dispatch release that wrote it, the receiver and console releases found beside it, the triggers file's version, and the Valkey image |
 | `entries` | One per file: its store, the path it was copied from, its archive name under `files/<store>/`, size, sha256, mode and modification time. The volume is the entry `valkey.tgz` |
-| `secret` | The archive names of the entries that hold secrets: `.env`, the `*.pem` keys, `console-tokens.json`, `subscription-auth/` and `valkey.env` |
+| `secret` | The archive names of the entries that hold secrets: `.env`, the `*.pem` keys, `host-seal.key`, `console-tokens.json`, `subscription-auth/` and `valkey.env` |
 | `facts` | What `restore --check` judges against later: the deployment's dollar window counters and the held jobs (ids and targets, never a title) as Valkey held them |
 
 `specs/interfaces.md` (`INT-BACKUP-MANIFEST`) has the exact shape.
@@ -85,7 +86,9 @@ puts each file back with its modification time (the `.env` first, so the other p
 everything again in reverse and runs `pi-dispatch doctor`. Its paths are this host's: a backup restores into a clean
 deployment folder as well as into the one it came from. A file whose store this host has no path for (an envelope,
 say, where nothing sets `PI_ENVELOPE_FILE`) is left out and named, and the deployment pointer goes back only into the
-folder the backup came from.
+folder the backup came from. The host's seal key goes back only on the host whose worker name the backup carries
+(`host`): there it keeps the key the console pinned, so no secret has to be sealed again. On another host it is left
+out and named, and that host makes its own at its next start, since two hosts must never hold one key.
 
 A backup with a volume needs this deployment's Valkey on this host to restore it into. On a clean host, run
 `pi-dispatch up` first (it makes an empty one), or pass `--files-only` to put back the files alone.
@@ -125,8 +128,8 @@ spent marks you want to keep, and put back what a reset spend window lost
 | Model endpoints | `./model-endpoints.json` | `PI_MODEL_ENDPOINTS_FILE` | The local or LAN model servers a job may reach, and their slots. `model-endpoints.conf` beside it is rendered from it |
 | Private endpoints | `./private-endpoints.json` | `PI_PRIVATE_ENDPOINTS_FILE` | The hosts on your network that only the jobs of triggers naming them may reach, and their slots. `egress-private/` beside it holds the proxy's rules rendered from it (`private-endpoints.conf`, written again by `pi-dispatch egress render`) and the shipped grant helper (`endpoint-grant`, which `init` writes when it is missing and `up` puts back when it differs). `egress-grants/` is not a store: it holds one grant per running job, written and removed by the worker, so it needs no backup and a restored copy grants nothing a running job does not have |
 | Model proposals | `./model-proposals.json` | (fixed) | The model proposal settings |
-| Host seal key | `./host-seal.key` | (fixed) | This host's private key the console seals secret values to (issue #1293), 0600, made by the worker at its first start. Never copy it to another host. Lost, the next start makes a new one, and the console seals the next value to it, saying on its own line that the host's key changed; nothing sealed to the old one can be opened, which is the point |
-| Upgrade record | `./.pi-dispatch-upgrade.json` | (fixed) | The exact versions the console's last Upgrade of this host replaced and installed (issue #1293), 0600, which its Undo puts back. Lost, the Undo is refused and the next Upgrade writes it again |
+| Host seal key | `./host-seal.key` | (fixed) | This host's private key the console seals secret values to (issue #1293), 0600, made by the worker at its first start. Never copy it to another host. Lost, the next start makes a new one, and the console seals the next value to it, saying on its own line that the host's key changed; nothing sealed to the old one can be opened, which is the point. `pi-dispatch backup` takes it as a secret entry, and `restore` puts it back only on the host whose name the backup carries |
+| Upgrade record | `./.pi-dispatch-upgrade.json` | (fixed) | The exact versions the console's last Upgrade of this host replaced and installed (issue #1293), 0600, which its Undo puts back. Lost, the Undo is refused and the next Upgrade writes it again. `pi-dispatch backup` takes it, so an Undo still works after a restore |
 | Valkey volume record | `./.pi-dispatch-valkey-volume.json` | (fixed) | Which unlabelled `pi-dispatch-valkey-data` volume this folder adopted: its name and creation time, no secret, written by `pi-dispatch up` (or `/dispatch setup`) when it adopted one. Lost, the next `up` asks to adopt the volume again, a question `--yes` does not answer |
 | Credentials | `./.env` | (read by your service manager) | Every secret and every path. Back this up separately and encrypted, and never into a repository. On rootless Podman, `~/.config/pi-dispatch/valkey.env` holds the Valkey's password too, which `pi-dispatch service install` writes again from `.env` |
 | Console tokens | `./console-tokens.json` | `PI_CONSOLE_TOKENS_FILE` | Every console sign-in and agent token. It holds hashes, never a token, so it cannot be rebuilt: lost, every token is minted again |

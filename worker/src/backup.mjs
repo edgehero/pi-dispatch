@@ -40,6 +40,10 @@ import { parseArgs } from "node:util";
 import { artifactsDirPath, checkpointsDirPath, logsDirPath, residentsDirPath, settingsFilePath, workerName } from "./config.mjs";
 import { tokensFilePath } from "./console-tokens.mjs";
 import { DEPLOYMENT_WINDOWS, deploymentWindowsAt, valkeyEndpointTag } from "./dollar-budget.mjs";
+import { PRIVATE_DIR_NAME } from "./egress-proxy-state.mjs";
+import { HOST_SEAL_KEY_FILE } from "./host-seal.mjs";
+import { UPGRADE_RECORD_FILE } from "./host-upgrade.mjs";
+import { MODEL_ENDPOINTS_INCLUDE_NAME } from "./model-endpoints.mjs";
 import { openerDirectory } from "./opener-cli.mjs";
 import { quadletDir, valkeyEnvPath, valkeyTarget } from "./podman-stack.mjs";
 import { cliDeploymentEnv } from "./service-env.mjs";
@@ -66,6 +70,13 @@ const RECORD_TMP_RE = /\.json\.\d+\.[0-9a-f]{12}\.tmp$/;
 /** A session store's directory a sweep already committed to deleting (#924). */
 const RETIRED_RE = /^\.retired-\d+-\d+-\d+$/;
 
+/**
+ * The console's seal key pins beside its tokens file (issue #1293, PR 6b). The console's own module names the file
+ * (`admin/src/seal-pins.mjs`, `SEAL_PINS_FILE`), and the worker never imports the console, so this copy is held to it by
+ * worker/test/backup.test.mjs.
+ */
+export const SEAL_PINS_FILE = "console-seal-pins.json";
+
 const fileOf = (key, name) => ({ env, cwd }) => (env[key] ? resolve(cwd, env[key]) : join(cwd, name));
 const setOnly = (key) => ({ env, cwd }) => (env[key] ? resolve(cwd, env[key]) : null);
 const triggersAt = fileOf("PI_TRIGGERS_FILE", "triggers.json");
@@ -74,7 +85,10 @@ const triggersAt = fileOf("PI_TRIGGERS_FILE", "triggers.json");
  * Every store a backup copies, in docs/backup.md's "What is stateful" order, each with where THIS host keeps it. `kind`
  * is `file`, `dir` (walked) or `files` (a list); `secret` marks a store whose entries must be kept encrypted;
  * `sessions` one copied only with `--with-sessions`; `records` the run history, whose newer files a restore keeps;
- * `skip(rel)` leaves a path (and below it) out; `inPlace` restores only into the folder the backup was taken from.
+ * `skip(rel)` leaves a path (and below it) out; `inPlace` restores only into the folder the backup was taken from;
+ * `sameHost` restores only on the host whose worker name the backup carries: the seal key IS the host to the console
+ * (issue #1293), so a copy on a second host would let either open what is sealed to the other, while the same host
+ * restored keeps its key and the console's pin of it, and no value has to be sealed again.
  * Not here, on purpose (docs/backup.md, "What is deliberately not backed up"): the jobs and sandbox folders, the
  * service manager's logs, console sign-in codes, egress grants, a staged secret file, and `console-devices/`, which a
  * restore would only bring back a removed browser with.
@@ -98,10 +112,17 @@ export const BACKUP_STORES = Object.freeze([
 	{ id: "global-pi", kind: "dir", at: setOnly("PI_GLOBAL_PI_DIR") },
 	{ id: "egress-allowlist", kind: "file", at: ({ cwd }) => join(cwd, "egress-allowlist.conf") },
 	{ id: "model-endpoints", kind: "file", at: fileOf("PI_MODEL_ENDPOINTS_FILE", "model-endpoints.json") },
+	// Rendered from the two files above, but the egress proxy mounts them and squid does not start without them, so a
+	// restore into a clean folder that left them out would need an `egress render` before doctor is green again.
+	{ id: "model-endpoints-rendered", kind: "file", at: ({ cwd }) => join(cwd, MODEL_ENDPOINTS_INCLUDE_NAME) },
 	{ id: "private-endpoints", kind: "file", at: fileOf("PI_PRIVATE_ENDPOINTS_FILE", "private-endpoints.json") },
+	{ id: "egress-private", kind: "dir", at: ({ cwd }) => join(cwd, PRIVATE_DIR_NAME) },
 	{ id: "model-proposals", kind: "file", at: ({ cwd }) => join(cwd, "model-proposals.json") },
+	{ id: "host-seal-key", kind: "file", secret: true, sameHost: true, at: ({ cwd }) => join(cwd, HOST_SEAL_KEY_FILE) },
+	{ id: "upgrade-record", kind: "file", at: ({ cwd }) => join(cwd, UPGRADE_RECORD_FILE) },
 	{ id: "valkey-volume-record", kind: "file", at: ({ cwd }) => join(cwd, ".pi-dispatch-valkey-volume.json") },
 	{ id: "console-tokens", kind: "file", secret: true, at: ({ env, cwd }) => tokensFilePath(env, cwd) },
+	{ id: "seal-pins", kind: "file", at: ({ env, cwd }) => join(dirname(tokensFilePath(env, cwd)), SEAL_PINS_FILE) },
 	{ id: "forge-keys", kind: "files", secret: true, at: forgeKeyPaths },
 	{ id: "sandbox-hosts", kind: "file", at: fileOf("PI_SANDBOX_HOSTS_FILE", "sandbox-hosts.json") },
 	{ id: "sandbox-gateways", kind: "file", at: fileOf("PI_SANDBOX_GATEWAYS_FILE", "sandbox-gateways.json") },
@@ -115,7 +136,11 @@ export const BACKUP_STORES = Object.freeze([
 /** Every key a store's path reads, which the deployment env is resolved for (`cliDeploymentEnv`). */
 export const BACKUP_ENV_KEYS = Object.freeze(["PI_LOGS_DIR", "PI_SETTINGS_FILE", "PI_ARTIFACTS_DIR", "PI_RESIDENTS_DIR", "PI_AUTH_STORE_DIR", "PI_AUTH_CONNECTIONS_FILE", "PI_TRIGGERS_FILE", "PI_PAUSE_WINDOWS_FILE", "PI_SCOPED_LIMITS_FILE", "PI_PROJECTS_FILE", "PI_ENVELOPE_FILE", "PI_SUBSCRIPTIONS_FILE", "PI_PACKAGES_FILE", "PI_GLOBAL_PI_DIR", "PI_MODEL_ENDPOINTS_FILE", "PI_PRIVATE_ENDPOINTS_FILE", "PI_CONSOLE_TOKENS_FILE", "GITHUB_APP_PRIVATE_KEY_PATH", "MERGE_APP_PRIVATE_KEY_PATH", "PI_SANDBOX_HOSTS_FILE", "PI_SANDBOX_GATEWAYS_FILE", "PI_SESSIONS_DIR", "PI_CHECKPOINTS_DIR", "VALKEY_URL", "PI_WORKER_NAME"]);
 
-/** The forge keys: each `*.pem` in the deployment folder, and the two key paths wherever they point. */
+/**
+ * The forge keys: each `*.pem` in the deployment folder (the GitHub App's `github-app-<slug>.pem` and its merge identity
+ * twin `merge-app-<slug>.pem`, as `setup github` and the console's GitHub App write them), and the two key paths wherever
+ * they point. A key held inline in `.env` (`GITHUB_APP_PRIVATE_KEY`, the console's sealed copy) goes with `.env`.
+ */
 function forgeKeyPaths({ env, cwd, fs = nodeFs }) {
 	const found = new Set();
 	try {
@@ -125,11 +150,11 @@ function forgeKeyPaths({ env, cwd, fs = nodeFs }) {
 	return [...found].sort();
 }
 
-/** Each store's path on this host: `{ id, kind, secret, sessions, records, inPlace, path, paths }`. */
+/** Each store's path on this host: `{ id, kind, secret, sessions, records, inPlace, sameHost, path, paths }`. */
 export function resolveStores({ env, cwd, home, fs = nodeFs }) {
 	return BACKUP_STORES.map((s) => {
 		const at = s.at({ env, cwd, home, fs });
-		return { id: s.id, kind: s.kind, secret: s.secret === true, sessions: s.sessions === true, records: s.records === true, inPlace: s.inPlace === true, path: s.kind === "files" ? null : at, paths: s.kind === "files" ? at : null };
+		return { id: s.id, kind: s.kind, secret: s.secret === true, sessions: s.sessions === true, records: s.records === true, inPlace: s.inPlace === true, sameHost: s.sameHost === true, path: s.kind === "files" ? null : at, paths: s.kind === "files" ? at : null };
 	});
 }
 
@@ -1330,6 +1355,10 @@ export async function runRestore(argv = [], deps = {}) {
 					const def = storeDef(e.store);
 					if (def?.inPlace && manifest.deployment !== ctx.cwd) {
 						skipped.push(`${e.name} (it names the folder the backup was taken from)`);
+						continue;
+					}
+					if (def?.sameHost && manifest.host !== workerName(env)) {
+						skipped.push(`${e.name} (it is ${manifest.host ?? "another host"}'s seal key, and this host is ${workerName(env)}: it makes its own at its next start)`);
 						continue;
 					}
 					const to = targetOf(e, manifest, stores, ctx.cwd);

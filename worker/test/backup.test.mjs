@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { BACKUP_FORMAT, MANIFEST_NAME, collectEntries, findValkeyHost, hashFile, oneShotsFiringAgain, ownWriterProcesses, readManifest, resolveStores, runBackup, runRestore, writerProcesses } from "../src/backup.mjs";
+import { BACKUP_FORMAT, BACKUP_STORES, MANIFEST_NAME, SEAL_PINS_FILE, collectEntries, findValkeyHost, hashFile, oneShotsFiringAgain, ownWriterProcesses, readManifest, resolveStores, runBackup, runRestore, writerProcesses } from "../src/backup.mjs";
 import { serviceUnitState } from "../src/service.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -34,9 +34,10 @@ function deployment({ sessions = false } = {}) {
 	return { root, cwd, home, state, env };
 }
 
-function put(path, text, mtimeMs = OLD) {
+function put(path, text, mtimeMs = OLD, mode = null) {
 	mkdirSync(join(path, ".."), { recursive: true });
 	writeFileSync(path, text);
+	if (mode !== null) chmodSync(path, mode);
 	utimesSync(path, mtimeMs / 1000, mtimeMs / 1000);
 }
 
@@ -44,6 +45,16 @@ function put(path, text, mtimeMs = OLD) {
 function seed(d) {
 	put(join(d.cwd, ".env"), "PI_JOB_IMAGE=pi-job:ci\n");
 	put(join(d.cwd, "github-app-test.pem"), "-----BEGIN KEY-----\n");
+	// Issue #1293's stored state: the merge identity's key beside the App's, the host's seal key (0600, as the worker
+	// makes it), the upgrade record an Undo reads, and the console's seal key pins beside its tokens file.
+	put(join(d.cwd, "merge-app-test.pem"), "-----BEGIN MERGE KEY-----\n");
+	put(join(d.cwd, "host-seal.key"), "-----BEGIN PRIVATE KEY-----\nhost-a\n", OLD, 0o600);
+	put(join(d.cwd, ".pi-dispatch-upgrade.json"), '{"v":1,"from":[],"to":[]}\n', OLD, 0o600);
+	put(join(d.cwd, "console-tokens.json"), '{"version":1,"tokens":[]}\n');
+	put(join(d.cwd, SEAL_PINS_FILE), '{"version":1,"pins":{"host-a":{"keyId":"0123456789abcdef","at":1}}}\n');
+	// The egress files rendered from the endpoint files, which the proxy mounts; the grant helper keeps its mode.
+	put(join(d.cwd, "model-endpoints.conf"), "# rendered\n");
+	put(join(d.cwd, "egress-private", "endpoint-grant"), "#!/bin/sh\n", OLD, 0o755);
 	put(join(d.cwd, "triggers.json"), `${JSON.stringify({ triggers: [{ on: { type: "issue", action: ["closed"], number: 40, once: true }, run: { kind: "github", flow: "deploy" } }] })}\n`);
 	put(join(d.state, "settings.json"), '{"dailyCap":5}\n');
 	put(join(d.state, "logs", "job-1.json"), '{"jobId":"job-1","outcome":"completed"}\n', OLD);
@@ -184,14 +195,16 @@ test("a backup stops the writers in order, copies every store with its timestamp
 	assert.equal(manifest.versions.triggersFile, 1);
 	assert.equal(manifest.versions.valkeyImage, "valkey/valkey:8.1");
 	const names = manifest.entries.map((e) => e.name);
-	for (const want of ["files/env/.env", "files/run-history/job-1.json", "files/run-history/job-2.json", "files/run-history/console-audit/2026-11.jsonl", "files/settings/settings.json", "files/triggers/triggers.json", "files/forge-keys/github-app-test.pem", "files/subscription-auth/openai.json", "files/artifacts/job-1/manifest.json", "files/resident-counters/desk/inbox.seq", "valkey.tgz"]) assert.ok(names.includes(want), want);
+	for (const want of ["files/env/.env", "files/run-history/job-1.json", "files/run-history/job-2.json", "files/run-history/console-audit/2026-11.jsonl", "files/settings/settings.json", "files/triggers/triggers.json", "files/forge-keys/github-app-test.pem", "files/forge-keys/merge-app-test.pem", "files/host-seal-key/host-seal.key", "files/upgrade-record/.pi-dispatch-upgrade.json", "files/console-tokens/console-tokens.json", `files/seal-pins/${SEAL_PINS_FILE}`, "files/model-endpoints-rendered/model-endpoints.conf", "files/egress-private/endpoint-grant", "files/subscription-auth/openai.json", "files/artifacts/job-1/manifest.json", "files/resident-counters/desk/inbox.seq", "valkey.tgz"]) assert.ok(names.includes(want), want);
 	// Never a backup source: a record's temp file, the gateway's journal of open attachments, a resident's heartbeat.
 	assert.ok(!names.some((n) => n.includes(".tmp") || n.includes("sandbox-gateway-active") || n.includes("heartbeat")), names.join(" "));
 	for (const e of manifest.entries) assert.deepEqual(hashFile(join(folder, ...e.name.split("/"))), { size: e.size, sha256: e.sha256 }, e.name);
 	const record = manifest.entries.find((e) => e.name === "files/run-history/job-2.json");
 	assert.equal(record.mtimeMs, OLD + 60_000);
 	assert.equal(statSync(join(folder, "files", "run-history", "job-2.json")).mtimeMs, OLD + 60_000);
-	assert.deepEqual(manifest.secret.sort(), ["files/env/.env", "files/forge-keys/github-app-test.pem", "files/subscription-auth/openai.json"]);
+	assert.deepEqual(manifest.secret.sort(), ["files/console-tokens/console-tokens.json", "files/env/.env", "files/forge-keys/github-app-test.pem", "files/forge-keys/merge-app-test.pem", "files/host-seal-key/host-seal.key", "files/subscription-auth/openai.json"]);
+	assert.equal(manifest.entries.find((e) => e.store === "host-seal-key").mode, 0o600);
+	assert.equal(manifest.entries.find((e) => e.store === "egress-private").mode, 0o755);
 	assert.match(printed.out, /SECRET, keep these encrypted and never in a repository: .*files\/env\/\.env/);
 	assert.equal(statSync(folder).mode & 0o777, 0o700);
 });
@@ -219,6 +232,50 @@ test("backup then restore into a clean deployment keeps the run records with the
 	assert.equal(statSync(join(clean.state, "logs", "job-1.json")).mtimeMs, OLD);
 	assert.equal(readFileSync(join(clean.cwd, ".env"), "utf8"), "PI_JOB_IMAGE=pi-job:ci\n");
 	assert.equal(statSync(join(clean.cwd, ".env")).mode & 0o777, statSync(join(d.cwd, ".env")).mode & 0o777);
+});
+
+test("the seal key goes back only on its own host; the upgrade record, the seal pins and the forge keys go back anywhere", async () => {
+	const d = deployment();
+	seed(d);
+	// A key path outside the folder goes back to that path, which the restored .env names.
+	const outside = join(d.root, "keys", "github-app-moved.pem");
+	put(outside, "-----BEGIN MOVED KEY-----\n");
+	d.env.GITHUB_APP_PRIVATE_KEY_PATH = outside;
+	const { code, folder, manifest } = await backedUp(d);
+	assert.equal(code, 0);
+	assert.ok(manifest.secret.includes("files/forge-keys/github-app-moved.pem"), manifest.secret.join(" "));
+	// The same host in a clean folder: its seal key comes back with its bytes and its 0600, so the console's pin holds.
+	const same = deployment();
+	const run = deps(same, []);
+	assert.equal(await runRestore([folder, "--yes"], run.deps), 0, run.printed.err);
+	assert.equal(readFileSync(join(same.cwd, "host-seal.key"), "utf8"), "-----BEGIN PRIVATE KEY-----\nhost-a\n");
+	assert.equal(statSync(join(same.cwd, "host-seal.key")).mode & 0o777, 0o600);
+	assert.equal(readFileSync(join(same.cwd, ".pi-dispatch-upgrade.json"), "utf8"), '{"v":1,"from":[],"to":[]}\n');
+	assert.equal(statSync(join(same.cwd, ".pi-dispatch-upgrade.json")).mode & 0o777, 0o600);
+	assert.match(readFileSync(join(same.cwd, SEAL_PINS_FILE), "utf8"), /0123456789abcdef/);
+	assert.equal(readFileSync(join(same.cwd, "merge-app-test.pem"), "utf8"), "-----BEGIN MERGE KEY-----\n");
+	assert.equal(readFileSync(outside, "utf8"), "-----BEGIN MOVED KEY-----\n");
+	assert.doesNotMatch(run.printed.out, /left out:.*host-seal/);
+	// Another host: its seal key is left out and named, so two hosts never hold one key; the rest goes back.
+	const other = deployment();
+	other.env.PI_WORKER_NAME = "host-b";
+	// The console's state moved with PI_CONSOLE_TOKENS_FILE: the pins follow the tokens file.
+	other.env.PI_CONSOLE_TOKENS_FILE = join(other.root, "console", "tokens.json");
+	const elsewhere = deps(other, []);
+	assert.equal(await runRestore([folder, "--yes"], elsewhere.deps), 0, elsewhere.printed.err);
+	assert.ok(!existsSync(join(other.cwd, "host-seal.key")), "no second host holds host-a's key");
+	assert.match(elsewhere.printed.out, /left out: files\/host-seal-key\/host-seal\.key \(it is host-a's seal key, and this host is host-b: it makes its own at its next start\)/);
+	assert.ok(existsSync(join(other.cwd, ".pi-dispatch-upgrade.json")));
+	assert.match(readFileSync(join(other.root, "console", SEAL_PINS_FILE), "utf8"), /0123456789abcdef/);
+	assert.ok(existsSync(join(other.root, "console", "tokens.json")));
+});
+
+test("the seal pins' file name is the console's own", () => {
+	// The worker never imports the console, so its copy of the name is held to admin/src/seal-pins.mjs here.
+	const source = readFileSync(new URL("../../admin/src/seal-pins.mjs", import.meta.url), "utf8");
+	assert.ok(source.includes(`export const SEAL_PINS_FILE = ${JSON.stringify(SEAL_PINS_FILE)};`));
+	assert.equal(BACKUP_STORES.find((s) => s.id === "seal-pins").secret, undefined, "public key ids, no secret");
+	assert.equal(BACKUP_STORES.find((s) => s.id === "host-seal-key").secret, true);
 });
 
 test("restore --check on a backup taken before a one-shot fired names it, and changes nothing", async () => {
@@ -313,6 +370,15 @@ test("a writer this command may not stop (a system unit) refuses the backup befo
 	assert.match(printed.err, /the console: a system unit runs it \(pi-dispatch-console\.service\).*Nothing was copied/);
 	assert.ok(!existsSync(folder));
 	assert.deepEqual(log, ["stop worker", "stop receiver", "start receiver", "start worker"]);
+	// A service manager that cannot be asked is never taken as stopped: the backup refuses there too.
+	const unread = [];
+	const blind = fakeWriters(unread);
+	blind[1] = { ...blind[1], state: async () => ({ running: null }) };
+	const refused = await backedUp(d, { writers: blind });
+	assert.equal(refused.code, 1);
+	assert.match(refused.printed.err, /whether the receiver runs could not be read from its service manager, so nothing was copied/);
+	assert.ok(!existsSync(refused.folder));
+	assert.deepEqual(unread, ["stop worker", "start worker"]);
 });
 
 test("a manifest naming a path outside its folder is refused", async () => {
@@ -513,4 +579,10 @@ test("serviceUnitState reads systemd's and launchd's answer, and a running syste
 	assert.equal((await serviceUnitState({ which: "console", platform: "darwin", home: d.home, euid: 501, spawn: mac("\tstate = running\n\tpid = 812\n") })).running, true);
 	assert.equal((await serviceUnitState({ which: "console", platform: "darwin", home: d.home, euid: 501, spawn: mac("\tstate = not running\n") })).running, false);
 	assert.equal((await serviceUnitState({ which: "console", platform: "darwin", home: d.home, euid: 501, spawn: mac("", 113) })).running, false);
+	// Windows: nssm installs every service, so no nssm is no service; one nssm knows is read off its status.
+	const none = await serviceUnitState({ which: "worker", platform: "win32", home: d.home, spawn: () => { throw new Error("spawn nssm ENOENT"); } });
+	assert.deepEqual([none.installed, none.running], [false, false]);
+	const win = (stdout) => fakeSpawn((cmd) => (cmd === "nssm" ? { code: 0, stdout } : null));
+	assert.equal((await serviceUnitState({ which: "worker", platform: "win32", home: d.home, spawn: win("SERVICE_RUNNING\r\n") })).running, true);
+	assert.equal((await serviceUnitState({ which: "worker", platform: "win32", home: d.home, spawn: win("SERVICE_STOPPED\r\n") })).running, false);
 });
