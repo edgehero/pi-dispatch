@@ -606,15 +606,17 @@ test("through the chat service: the turn keeps the person's role and the page in
   const oddTurn = await odd.startTurn({ person: who, text: "odd", conv: v.conv });
   turns.push(oddTurn.turn);
   assert.deepEqual(await odd.tool({ turn: oddTurn.turn, call: "c9", tool: "dispatch_odd", input: {} }), { ok: false, error: "the read failed: a value that will not be read" });
-  // The call's deadline is the service's: a read whose roadmaps never answer says so within it.
+  // The call's deadline is the service's: a read whose roadmaps never answer says so within it. The page read under it
+  // gets the deadline less PAGE_VIEW_GRACE_MS and 250 ms, so the deadline leaves it real time: at 300 ms it had 1 ms,
+  // and on a loaded runner the snapshot missed it and the answer read "unread" instead of "deadline".
   const slow = fixture();
   slow.fleet.roadmap.readAll = never;
-  const timedChat = makeChatService({ redis, fleetChat: async () => ({ running: true, state: "running" }), deps: { ...slow, readDeadlineMs: 300 } });
+  const timedChat = makeChatService({ redis, fleetChat: async () => ({ running: true, state: "running" }), deps: { ...slow, readDeadlineMs: 2_000 } });
   const slowTurn = await timedChat.startTurn({ person: who, text: "slow", conv: v.conv });
   turns.push(slowTurn.turn);
   const began = performance.now();
   const answer = await timedChat.tool({ turn: slowTurn.turn, call: "c10", tool: "dispatch_roadmap", input: {} });
-  assert.ok(performance.now() - began < 800);
+  assert.ok(performance.now() - began < 3_000);
   assert.equal(answer.value.roadmapsUnread, CHAT_DEADLINE_UNREAD);
   // A turn kept before the role was stored reads as a viewer.
   await redis.set(`${CHAT_TURN_PREFIX}${o.turn}`, JSON.stringify({ person: who, conv: v.conv, at: NOW }), "PX", 60_000);
