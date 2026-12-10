@@ -356,6 +356,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "host-doctor": "host-doctor", "host-restart": "host-restart", "receiver-restart": "receiver-restart", "egress-start": "egress-start", "host-leftover-remove": "host-leftover-remove", "host-import-pi": "host-import-pi",
     "host-env-set": "host-env-set", "host-env-unset": "host-env-unset", "host-setting-set": "host-setting-set", "host-setting-unset": "host-setting-unset", "console-restart": "console-restart",
     "host-secret-add": "host-secret-add", "host-secret-replace": "host-secret-replace", "host-webhook-secret": "host-webhook-secret", "project-bundle-set": "project-bundle-set", "project-bundle-unset": "project-bundle-unset",
+    "host-auth-login": "host-auth-login", "host-auth-logout": "host-auth-logout", "host-auth-usage": "host-auth-usage", "host-auth-trial": "host-auth-trial",
     "cancel-active": "cancel-active",
     "run-enqueue": "run-enqueue",
     "standing-answer-add": "standing-answer-add", "answer-draft-drop": "answer-draft-drop",
@@ -442,6 +443,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"], "host-leftover-remove": ["host", "name", "all"], "host-import-pi": ["host"],
     "host-env-set": ["host", "key", "value", "restart"], "host-env-unset": ["host", "key", "restart"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "console-restart": [],
     "host-secret-add": ["host", "key", "value", "restart"], "host-secret-replace": ["host", "key", "value", "restart"], "host-webhook-secret": ["host", "key", "mode"], "project-bundle-set": ["project", "bundle", "profile", "ref", "forkReviews"], "project-bundle-unset": ["project"],
+    "host-auth-login": ["host", "connection"], "host-auth-logout": ["host", "connection"], "host-auth-usage": ["host", "connection"], "host-auth-trial": ["host", "connection"],
     "cancel-active": ["jobId"], "cancel-held": ["jobId"], "cancel-all-held": [], "cancel-queued": ["jobId", "queue"], "start-now": ["jobId", "queue"], "cooldown-clear": ["model"],
     "retry-failed": ["jobId", "queue"], "remove-failed": ["jobId", "queue"], "retry-all-failed": ["queue", "repo"], "remove-all-failed": ["queue", "repo"],
     "run-fork": ["jobId", "entry", "position", "point", "provider", "model", "thinking", "message"],
@@ -472,7 +474,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "board-freeze": ["rule", "expectedVersion"], "board-unfreeze": ["rule", "expectedVersion"], "board-clear": ["rule", "expectedVersion"], "board-revert": ["rule", "expectedVersion", "version"], "board-adopt": ["rule", "expectedVersion", "proposalId"],
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
-  assert.equal(ACTIONS.length, 134 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 138 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -484,7 +486,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "host-leftover-remove", "host-secret-replace", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "project-delete", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-pause", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "host-auth-logout", "host-leftover-remove", "host-secret-replace", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "project-delete", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-pause", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^[A-Z][^]*\.$/, `${k}: a sentence`);
 });
@@ -611,6 +613,11 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["host-leftover-remove", { target: "mini1", payload: { input: { all: true } } }, twice("A removed container cannot be brought back; what ran in it ended with it."), null, "Remove them", "Removed the leftovers on mini1; the host budget gives their room back within seconds"],
     ["host-import-pi", { target: "mini1" }, twice("The import replaces the overlay's copy each time; to change what jobs load, change the host's own pi setup and import again."), null, "Import", "Started the import on mini1; its staged packages show on Connections when it finishes"],
     ["fleet-resume-deployment", { target: "fleet" }, twice("Pause the fleet again: a pause reaches both Valkeys"), { action: "fleet-pause", body: {} }, "Resume the deployment's Valkey", "Resumed the deployment's Valkey"],
+    // Issue #1293 (PR 6b): a subscription connection on the host that owns it.
+    ["host-auth-login", { target: "mini2/claude-work", payload: { host: "mini2", connection: "claude-work" } }, twice("A sign-in replaces the connection's credentials on its host; to undo it, sign the connection out."), null, "Start the sign-in", "Started the sign-in of claude-work on mini2; answer what it asks on this page"],
+    ["host-auth-logout", { target: "mini2/claude-work", payload: { host: "mini2", connection: "claude-work" } }, twice("Signing out cannot be taken back; sign the connection in again."), null, "Sign it out", "Signed claude-work out on mini2"],
+    ["host-auth-usage", { target: "mini2/claude-work", payload: { host: "mini2", connection: "claude-work" } }, twice("A usage read changes nothing to take back; a later read replaces it."), null, "Read usage", "Read claude-work's usage on mini2; this page shows the windows mini2 publishes within 15 seconds"],
+    ["host-auth-trial", { target: "mini2/claude-work", payload: { host: "mini2", connection: "claude-work" } }, twice("A trial is used by the next pickup that needs it; one not used yet ends with the next usage read or refusal."), null, "Authorize the trial", "Authorized one quota trial for claude-work on mini2"],
     // Issue #1293 (PR 4): a host's settings: Undo is the inverse write with the value the plan saw, under the same restart.
     ["host-env-set", { target: "mini1", payload: { host: "mini1", key: "PI_CONCURRENCY", restart: "drained", before: { set: true, value: "3" } } }, twice("Set PI_CONCURRENCY back to 3 on mini1"), { action: "host-env-set", body: { host: "mini1", key: "PI_CONCURRENCY", value: "3", restart: "drained" } }, "Set it", "Set PI_CONCURRENCY on mini1; it applies at the next restart"],
     ["host-env-set", { target: "mini1", danger: true, payload: { host: "mini1", key: "PI_EGRESS", restart: "later", before: { set: false, value: null } } }, twice("Unset PI_EGRESS again on mini1"), { action: "host-env-unset", body: { host: "mini1", key: "PI_EGRESS", restart: "later" } }, "Confirm the wider setting", "Set PI_EGRESS on mini1; it applies at the next restart"],
@@ -8893,6 +8900,351 @@ test("issue #1293: no kept page asks for a triggers-file form or the Re-base, an
     assert.ok(!PAGE_ASKABLE_ACTIONS.includes(name), `${name}: a page a job wrote never asks for it`);
     assert.equal(actionNamed(name).agent.mode, "person", name);
   }
+});
+
+// ---- a subscription's sign-in, sign-out, usage and trial on the host that owns it (issue #1293 PR 6b) ----------------------
+
+const AUTH_KEY_ID = "0123456789abcdef";
+const AUTH_SESSION = "5e".repeat(16);
+const AUTH_PLANS = Object.freeze({
+  "auth-login": (input) => (input.step === "start" ? { step: "start", connection: input.connection, provider: "anthropic", state: "reauth-required", boundSec: 300, busy: false } : input.step === "answer" ? { step: "answer", connection: input.connection, session: input.session, ask: input.ask, kind: "text" } : { step: "cancel", connection: input.connection, session: input.session, running: true }),
+  "auth-logout": (input) => ({ connection: input.connection, provider: "anthropic", state: "connected" }),
+  "auth-usage": (input) => ({ connection: input.connection, provider: "anthropic", state: "connected" }),
+  "auth-trial": (input) => ({ connection: input.connection, provider: "anthropic", blocked: true, trialAvailable: false }),
+});
+/**
+ * The host request client with the four auth operations' plans canned, as `host-requests-client.mjs` answers them: a
+ * sign-in's results carry the row's seal key id, its start's apply names the session, a usage read its windows. `secrets`
+ * records what each sealed apply was handed (the plaintext, for the tests' own checks, and its key id).
+ */
+function authFake({ answer = {}, keyId = AUTH_KEY_ID } = {}) {
+  const secrets = [];
+  const records = new Map();
+  const fake = hostRequestsFake({
+    answer: {
+      plan: (req) => (AUTH_PLANS[req.op] ? { version: 1, id: "a".repeat(32), op: req.op, phase: "plan", state: "planned", reason: "ready", digest: HOST_DIGEST, plan: AUTH_PLANS[req.op](req.input), transport: "queue", ...(req.op === "auth-login" ? { sealKeyId: keyId } : {}) } : { state: "refused", reason: "unsupported" }),
+      apply: (req) => {
+        if (req.secret) secrets.push({ text: req.secret.value.toString("utf8"), keyId: req.secret.keyId, input: req.input });
+        if (req.expected !== HOST_DIGEST) return { state: "refused", reason: "plan-stale" };
+        const base = { version: 1, id: "b".repeat(32), op: req.op, phase: "apply", state: "applied", reason: "ready", transport: "queue" };
+        if (req.op === "auth-login") return req.input.step === "start" ? { ...base, effects: ["start-login"], plan: { ...AUTH_PLANS["auth-login"](req.input), session: AUTH_SESSION }, sealKeyId: keyId } : { ...base, effects: [req.input.step === "answer" ? "send-login-answer" : "stop-login"], sealKeyId: keyId };
+        if (req.op === "auth-usage") return { ...base, effects: ["read-usage"], plan: { ...AUTH_PLANS["auth-usage"](req.input), observedAt: T0, quota: "available", windows: [{ window: "five-hour", scope: "account", usedPercent: 42, resetAt: Date.UTC(2026, 11, 10, 18, 0), state: "available" }, { window: "seven-day", scope: "account", usedPercent: null, resetAt: null, state: "unknown" }] } };
+        return { ...base, effects: [req.op === "auth-logout" ? "sign-out" : "grant-trial"] };
+      },
+      ...answer,
+    },
+  });
+  fake.secrets = secrets;
+  fake.readLogin = async (host, session) => (records.has(`${host}/${session}`) ? { record: records.get(`${host}/${session}`) } : { gone: true });
+  fake.records = records;
+  return fake;
+}
+async function authStart({ answer, keyId, ...rest } = {}) {
+  const { paths } = deployment();
+  const hostRequests = authFake({ answer, keyId });
+  const { makeHostAuth } = await import("../src/console/host-auth.mjs");
+  const hostAuth = makeHostAuth({ hostRequests, now: () => T0 });
+  const c = await start({ paths, a: { hostRequests, hostAuth }, ...rest });
+  return { c, hostRequests, hostAuth, paths };
+}
+/** A GET of the console with a session's cookie. */
+function getWith(c, path, cookie = c.op) {
+  return new Promise((resolve, reject) => {
+    const port = c.server.address().port;
+    const req = request({ host: "127.0.0.1", port, method: "GET", path, headers: { host: `127.0.0.1:${port}`, cookie, "sec-fetch-site": "same-origin" }, setHost: false }, (res) => {
+      const chunks = [];
+      res.on("data", (b) => chunks.push(b));
+      res.on("end", () => { const text = Buffer.concat(chunks).toString("utf8"); seen.bodies.push(text); resolve({ status: res.statusCode, text, json: () => JSON.parse(text) }); });
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+test("Sign in, Sign out, Read usage and a quota trial over their routes: the owner host's plan in words, the apply bound to its digest, an audit row naming the host and the connection (#1293 PR 6b)", async () => {
+  const { c, hostRequests, hostAuth } = await authStart();
+  const login = await c.both("host-auth-login", { host: "mini2", connection: "claude-work" });
+  assert.equal(login.preview.agent.mode, "person");
+  assert.equal(login.preview.danger, false);
+  assert.equal(login.preview.summary[0], "Sign in claude-work on mini2");
+  assert.ok(login.preview.summary.includes(`What you paste is sealed to mini2's key ${AUTH_KEY_ID} and opened only there; Valkey holds only the sealed form, and the request is removed once mini2 answers.`), login.preview.summary.join(" | "));
+  assert.ok(login.preview.summary.includes("It stops at 5 minutes if it has not finished, and Cancel ends it sooner."));
+  assert.ok(login.preview.summary.some((l) => l.includes("Anthropic's sign-in page as a link to open in a new tab")));
+  assert.equal(login.preview.confirmLabel, "Start the sign-in");
+  assert.equal(login.preview.beforeDigest, HOST_DIGEST);
+  assert.equal(login.confirm.status, 200, login.confirm.text);
+  assert.equal(login.confirm.json().loginSession, AUTH_SESSION, "the session the page then follows");
+  assert.deepEqual(hostRequests.asked.map(({ op, phase, host, input, expected }) => [op, phase, host, input, expected ?? null]), [["auth-login", "plan", "mini2", { connection: "claude-work", step: "start" }, null], ["auth-login", "apply", "mini2", { connection: "claude-work", step: "start" }, HOST_DIGEST]]);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome, lastWrite(c).beforeDigest], ["host-auth-login", "mini2/claude-work", "ok", HOST_DIGEST]);
+  assert.equal(hostAuth.size(), 1, "the console keeps which person started it");
+
+  const logout = await c.both("host-auth-logout", { host: "mini2", connection: "claude-work" });
+  assert.equal(logout.preview.danger, true, "its jobs wait until it is signed in again");
+  assert.deepEqual(logout.preview.summary.slice(0, 3), ["Sign claude-work out on mini2", "mini2's worker removes its credentials from the host's store and asks Anthropic to revoke them where it can. It is connected now.", "Jobs that need claude-work wait from then on until it is signed in again."]);
+  assert.equal(logout.preview.confirmLabel, "Sign it out");
+  assert.equal(logout.confirm.status, 200, logout.confirm.text);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["host-auth-logout", "mini2/claude-work", "ok"]);
+
+  const usage = await c.both("host-auth-usage", { host: "mini2", connection: "claude-work" });
+  assert.equal(usage.preview.danger, false);
+  assert.ok(usage.preview.summary.includes("It starts no job and spends nothing."));
+  assert.equal(usage.confirm.status, 200, usage.confirm.text);
+  assert.equal(usage.confirm.json().usageLine, "mini2 read claude-work's usage: five-hour window 42% used, resets 2026-12-10 18:00 UTC; seven-day window usage unknown. Its quota is available.");
+
+  const trial = await c.both("host-auth-trial", { host: "mini2", connection: "claude-work" });
+  assert.equal(trial.preview.summary[0], "Authorize one quota trial for claude-work on mini2");
+  assert.equal(trial.confirm.status, 200, trial.confirm.text);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).outcome], ["host-auth-trial", "ok"]);
+  // The body is the closed vocabulary's: a host and a connection, nothing else, refused before any host is asked.
+  const before = hostRequests.asked.length;
+  for (const [name, bad] of [["host-auth-logout", { host: "mini2" }], ["host-auth-logout", { host: "a:b", connection: "c" }], ["host-auth-usage", { host: "mini2", connection: "../x" }], ["host-auth-trial", { host: "mini2", connection: "c", step: "answer" }], ["host-auth-login", { host: "mini2", connection: "c", session: AUTH_SESSION }]]) assert.equal((await c.act(name, bad)).status, 400, `${name} ${JSON.stringify(bad)}`);
+  assert.equal(hostRequests.asked.length, before, "nothing was asked");
+});
+
+test("the auth operations are a person's: an agent token, a viewer and a read-only console are refused before any host is asked; no kept page asks for one; no tool reaches one (#1293 PR 6b)", async () => {
+  const { c, hostRequests } = await authStart();
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  const viewer = await c.cookieFor(VIEW_TOKEN);
+  const names = ["host-auth-login", "host-auth-logout", "host-auth-usage", "host-auth-trial"];
+  for (const name of names) {
+    assert.equal((await c.act(name, { host: "mini2", connection: "claude-work" }, agent)).status, 403, `${name}: an agent token`);
+    assert.equal((await c.act(name, { host: "mini2", connection: "claude-work" }, viewer)).status, 403, `${name}: a viewer`);
+  }
+  // The session's routes too: operator alone, never an agent's or a viewer's.
+  for (const cookie of [agent, viewer]) {
+    assert.equal((await c.post("/api/host/login/answer", { host: "mini2", session: AUTH_SESSION, ask: 1, text: "x" }, { cookie })).status, 403);
+    assert.equal((await c.post("/api/host/login/cancel", { host: "mini2", session: AUTH_SESSION }, { cookie })).status, 403);
+    assert.equal((await getWith(c, `/api/host/login?host=mini2&session=${AUTH_SESSION}`, cookie)).status, 403);
+  }
+  const { c: ro } = await authStart({ readOnly: true });
+  for (const name of names) assert.equal((await ro.act(name, { host: "mini2", connection: "claude-work" })).status, 403, `${name}: a read-only console`);
+  assert.equal((await ro.post("/api/host/login/answer", { host: "mini2", session: AUTH_SESSION, ask: 1, text: "x" }, { cookie: ro.op })).status, 403, "nor an answer on a read-only console");
+  assert.deepEqual(hostRequests.asked, [], "no host was asked");
+  const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
+  for (const name of names) {
+    assert.equal(actionNamed(name).agent.mode, "person");
+    assert.deepEqual(actionNamed(name).agent.tools, [], `${name}: no tool reaches it`);
+    assert.ok(!PAGE_ASKABLE_ACTIONS.includes(name), `${name}: a page a job wrote never asks it`);
+  }
+});
+
+test("an auth operation refuses in words before anything changes: another host's, a host with no seal key or no requests, a sign-in under way, a stale plan at the confirm (#1293 PR 6b)", async () => {
+  const words = async (answer, name = "host-auth-login") => {
+    const { c, hostRequests } = await authStart({ answer });
+    const got = await c.act(name, { host: "mini2", connection: "claude-work" });
+    return { status: got.status, error: got.json().error, asked: hostRequests.asked.map((r) => r.phase) };
+  };
+  const other = await words({ plan: { state: "refused", reason: "auth-other-host" } });
+  assert.deepEqual([other.status, other.asked], [409, ["plan"]]);
+  assert.match(other.error, /^claude-work is owned by another host, so mini2 does not sign it in or out/);
+  assert.match((await words({ plan: { state: "refused", reason: "no-seal-key" } })).error, /^mini2's worker publishes no seal key, so what the provider asks could not be sent to it sealed\./);
+  assert.match((await words({ plan: { state: "refused", reason: "login-busy" } })).error, /^A sign-in is already under way on mini2; it ends when it finishes, when it is cancelled, or at 5 minutes\./);
+  assert.match((await words({ plan: { state: "refused", reason: "host-takes-no-requests", version: "5.6.1" } })).error, /^mini2's worker \(version 5\.6\.1\) takes no requests from the console/);
+  assert.match((await words({ plan: { state: "refused", reason: "auth-usage-unsupported" } }, "host-auth-usage")).error, /adapter reads no usage/);
+  assert.match((await words({ plan: { state: "unchanged", reason: "trial-not-needed" } }, "host-auth-trial")).error ?? "", /^$/);
+  // A sign-in between the preview and the confirm: the host refuses plan-stale, and the row says failed.
+  let digest = HOST_DIGEST;
+  const { c } = await authStart({ answer: { apply: (req) => (req.expected === digest ? { state: "applied", reason: "ready" } : { state: "refused", reason: "plan-stale" }) } });
+  const preview = await c.act("host-auth-logout", { host: "mini2", connection: "claude-work" });
+  digest = "e".repeat(64);
+  const stale = await c.confirm("host-auth-logout", preview.json().ticket);
+  assert.equal(stale.status, 409);
+  assert.match(stale.json().error, /^mini2 changed since the preview, so nothing was done\. Preview it again\./);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).outcome], ["host-auth-logout", "failed"]);
+  // A seal key the console saw before for this host, now another: said on its own line, behind a danger confirm.
+  const pinned = await authStart({ keyId: "fedcba9876543210" });
+  pinned.hostAuth.pin("mini2", AUTH_KEY_ID);
+  const moved = await pinned.c.act("host-auth-login", { host: "mini2", connection: "claude-work" });
+  assert.equal(moved.json().danger, true);
+  assert.ok(moved.json().summary.some((l) => l.startsWith(`mini2's seal key is not the one this console saw`) && l.includes(`(${AUTH_KEY_ID}, now fedcba9876543210)`)), moved.json().summary.join(" | "));
+});
+
+test("a sign-in's session: read by the person who started it alone, its answer sealed to the key it started under and never kept, its cancel audited (#1293 PR 6b)", async () => {
+  const { c, hostRequests } = await authStart();
+  const started = await c.both("host-auth-login", { host: "mini2", connection: "claude-work" });
+  assert.equal(started.confirm.status, 200, started.confirm.text);
+  hostRequests.records.set(`mini2/${AUTH_SESSION}`, { v: 1, host: "mini2", session: AUTH_SESSION, connection: "claude-work", state: "running", frames: [{ t: "link", url: "https://claude.ai/oauth/authorize?x=1" }], ask: { n: 1, t: "ask", kind: "text", hint: "code" }, outcome: null, startedAt: T0, endsAt: T0 + 300_000, endedAt: null });
+  const read = await getWith(c, `/api/host/login?host=mini2&session=${AUTH_SESSION}`);
+  assert.equal(read.status, 200, read.text);
+  assert.deepEqual([read.json().state, read.json().frames, read.json().ask.n], ["running", [{ t: "link", url: "https://claude.ai/oauth/authorize?x=1" }], 1]);
+  // Picked up again after a reload, by the connection.
+  assert.equal((await getWith(c, "/api/host/login?host=mini2&connection=claude-work")).json().session, AUTH_SESSION);
+  assert.equal((await getWith(c, "/api/host/login?host=mini2&connection=other")).json().none, true);
+  // Another operator's session is no one else's: a 404, as an unknown id is.
+  const OP2_TOKEN = `pdc_${"b".repeat(43)}`;
+  c.tokenFile.tokens.push({ name: "bob", role: "operator", sha256: sha256(OP2_TOKEN), createdAt: "2026-10-01T00:00:00.000Z" });
+  const bob = await c.cookieFor(OP2_TOKEN);
+  assert.equal((await getWith(c, `/api/host/login?host=mini2&session=${AUTH_SESSION}`, bob)).status, 404);
+  assert.equal((await c.post("/api/host/login/answer", { host: "mini2", session: AUTH_SESSION, ask: 1, text: "x" }, { cookie: bob })).status, 404);
+  assert.equal((await getWith(c, `/api/host/login?host=mini3&session=${AUTH_SESSION}`)).status, 404, "nor on another host");
+  const PLAINTEXT = "ac-login-canary-91f2#state-x";
+  const from = { bodies: seen.bodies.length, audit: seen.audit.length, logs: seen.logs.length };
+  const asked = hostRequests.asked.length;
+  // A refused answer never echoes it.
+  const bad = await c.post("/api/host/login/answer", { host: "mini2", session: AUTH_SESSION, ask: 1, text: `${PLAINTEXT}\u0007` }, { cookie: c.op });
+  assert.equal(bad.status, 400);
+  assert.equal(hostRequests.asked.length, asked, "nothing was asked");
+  const sent = await c.post("/api/host/login/answer", { host: "mini2", session: AUTH_SESSION, ask: 1, text: `  ${PLAINTEXT}  ` }, { cookie: c.op });
+  assert.equal(sent.status, 200, sent.text);
+  assert.deepEqual(hostRequests.asked.slice(asked).map(({ op, phase, input, expected }) => [op, phase, input, expected ?? null]), [["auth-login", "plan", { connection: "claude-work", step: "answer", session: AUTH_SESSION, ask: 1 }, null], ["auth-login", "apply", { connection: "claude-work", step: "answer", session: AUTH_SESSION, ask: 1 }, HOST_DIGEST]]);
+  assert.deepEqual(hostRequests.secrets.map(({ text, keyId }) => [text, keyId]), [[PLAINTEXT, AUTH_KEY_ID]], "the positive control: the trimmed answer was handed to be sealed, to the key the session started under");
+  assert.ok(!JSON.stringify(hostRequests.asked).includes(PLAINTEXT), "never in a request's own fields");
+  assert.ok(!seen.audit.slice(from.audit).some((r) => r.includes(PLAINTEXT)), "never in an audit row");
+  assert.deepEqual(c.audit.rows.filter((r) => r.kind === "host-auth-login-answer").map((r) => [r.action, r.target, r.outcome]).slice(-2), [["write", "mini2", "ok"], ["write-applied", "mini2", "ok"]]);
+  assert.ok(!seen.bodies.slice(from.bodies).some((b) => b.includes(PLAINTEXT)), "never in an answer");
+  assert.ok(!seen.logs.slice(from.logs).some((l) => String(l).includes(PLAINTEXT)), "never in a log line");
+  assert.ok(!c.sessions.flashes.some((f) => JSON.stringify(f).includes(PLAINTEXT)), "never in the flash");
+  // The key the host publishes changed mid-session: nothing sealed or sent.
+  const { c: k, hostRequests: kh, hostAuth: ka } = await authStart();
+  await k.both("host-auth-login", { host: "mini2", connection: "claude-work" });
+  kh.asked.length = 0;
+  ka.pin("mini2", AUTH_KEY_ID);
+  const changedKey = authFake({ keyId: "fedcba9876543210" });
+  const { makeHostAuth } = await import("../src/console/host-auth.mjs");
+  const swapped = makeHostAuth({ hostRequests: changedKey, now: () => T0 });
+  swapped.started({ person: "alice", host: "mini2", connection: "claude-work", session: AUTH_SESSION, keyId: AUTH_KEY_ID });
+  const refused = await swapped.answer({ person: "alice", host: "mini2", session: AUTH_SESSION, ask: 1, text: PLAINTEXT, by: "alice" });
+  assert.equal(refused.status, 409);
+  assert.match(refused.refusal, /seal key changed during the sign-in, so nothing was sealed or sent/);
+  assert.deepEqual(changedKey.asked.map((r) => r.phase), ["plan"], "no apply");
+  assert.deepEqual(changedKey.secrets, []);
+  // Cancel: a plan, then the apply; audited.
+  const cancelled = await c.post("/api/host/login/cancel", { host: "mini2", session: AUTH_SESSION }, { cookie: c.op });
+  assert.equal(cancelled.status, 200, cancelled.text);
+  assert.deepEqual(hostRequests.asked.slice(-2).map(({ phase, input }) => [phase, input.step]), [["plan", "cancel"], ["apply", "cancel"]]);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target], ["host-auth-login-cancel", "mini2"]);
+});
+
+test("the console keeps a sign-in's owner for the host's bound and its record's keep, at most 32, and a session past them is no one's (#1293 PR 6b)", async () => {
+  const { makeHostAuth, HOST_LOGINS_KEEP_MS, HOST_LOGINS_MAX } = await import("../src/console/host-auth.mjs");
+  assert.equal(HOST_LOGINS_KEEP_MS, 300_000 + 120_000);
+  let t = T0;
+  const records = { readLogin: async () => ({ gone: true }) };
+  const a = makeHostAuth({ hostRequests: records, now: () => t });
+  const id = (n) => n.toString(16).padStart(32, "0");
+  a.started({ person: "alice", host: "mini2", connection: "claude-work", session: id(1), keyId: AUTH_KEY_ID });
+  assert.equal((await a.read({ person: "alice", host: "mini2", session: id(1) })).state, "gone");
+  t += HOST_LOGINS_KEEP_MS;
+  assert.equal((await a.read({ person: "alice", host: "mini2", session: id(1) })).state, "gone", "kept to the end of its keep");
+  t += 1;
+  assert.equal((await a.read({ person: "alice", host: "mini2", session: id(1) })).status, 404, "past it, no one's");
+  for (let n = 0; n < HOST_LOGINS_MAX + 3; n++) a.started({ person: "alice", host: "mini2", connection: "claude-work", session: id(100 + n), keyId: AUTH_KEY_ID });
+  assert.equal(a.size(), HOST_LOGINS_MAX);
+  assert.equal((await a.read({ person: "alice", host: "mini2", session: id(100) })).status, 404, "the oldest goes first");
+  assert.notEqual((await a.read({ person: "alice", host: "mini2", session: id(100 + HOST_LOGINS_MAX + 2) })).status, 404);
+  a.started({ person: "alice", host: "a:b", connection: "c", session: id(9), keyId: null });
+  assert.equal(a.size(), HOST_LOGINS_MAX, "a host that is no worker name is never kept");
+});
+
+test("a sign-in's answer leaves the request's body before anything else reads it (#1293 PR 6b)", async () => {
+  const { postHostLoginAnswer } = await import("../src/console/host-auth.mjs");
+  const handed = [];
+  const body = { host: "mini2", session: AUTH_SESSION, ask: 1, text: "body-canary" };
+  const rows = [];
+  const ctx = {
+    body,
+    session: { name: "alice", role: "operator" },
+    actor: () => ({ name: "alice", role: "operator", session: "s" }),
+    deps: { audit: { append: (r) => (rows.push(r), r) }, actionDeps: { hostAuth: { answer: async (a) => { handed.push(a.text); assert.equal(body.text, undefined, "gone from the body before it is sent"); return { ok: true }; } } } },
+    json: (status, b) => ({ status, b }),
+  };
+  assert.equal((await postHostLoginAnswer(ctx)).status, 200);
+  assert.deepEqual(handed, ["body-canary"]);
+  assert.equal(body.text, undefined);
+  assert.ok(!JSON.stringify(rows).includes("body-canary"));
+});
+
+test("a sign-in end to end through a real Valkey and a real host worker: its frames read back, its answer reaches the host's child and nowhere else, not Valkey, the worker's log, the audit or any answer (#1293 PR 6b)", live, async (t) => {
+  const { paths } = deployment(URL13);
+  const connection = parseConnection(URL13);
+  const redis = makeRedisClient(URL13);
+  await redis.flushdb();
+  const host = `login-e2e-${randomBytes(4).toString("hex")}`;
+  const { loadHostSealKey, hostSealOpener } = await import("@edgehero/pi-dispatch/host-seal");
+  const { makeHostOperations } = await import("@edgehero/pi-dispatch/host-operations");
+  const { makeAuthOperations, makeHostLogins } = await import("@edgehero/pi-dispatch/host-auth");
+  const { startHostRequestsWorker } = await import("@edgehero/pi-dispatch/host-requests");
+  const { makeHostRegistry, readLiveHosts } = await import("@edgehero/pi-dispatch/host-registry");
+  const { makeHostRequestsClient, makeHostRequestsQueue, rowOfRead } = await import("../src/host-requests-client.mjs");
+  const { makeHostAuth } = await import("../src/console/host-auth.mjs");
+  // The host: its deployment folder, its seal key, a stand-in for `pi-dispatch auth login --frames` that speaks the
+  // frames, takes one answer and writes what it got to a file (the positive control), its row and its consumer.
+  const hostDir = nodeFs.realpathSync(tempDir("login-e2e-host-"));
+  const got = join(hostDir, "answer-received");
+  const cli = join(hostDir, "fake-auth-cli.mjs");
+  writeFileSync(cli, [
+    'import { writeFileSync } from "node:fs";',
+    'const out = (f) => process.stdout.write(JSON.stringify(f) + "\\n");',
+    'out({ t: "link", url: "https://claude.ai/oauth/authorize?state=e2e" });',
+    'out({ t: "ask", kind: "text", hint: "code" });',
+    'let buf = "";',
+    'process.stdin.setEncoding("utf8");',
+    'process.stdin.on("data", (c) => { buf += c; const i = buf.indexOf("\\n"); if (i < 0) return; const msg = JSON.parse(buf.slice(0, i)); writeFileSync(process.env.FAKE_ANSWER_FILE, String(msg.answer ?? ""), { mode: 0o600 }); out({ t: "done", state: "connected" }); process.exit(0); });',
+  ].join("\n"));
+  const key = loadHostSealKey({ dir: hostDir }).key;
+  const workerLog = [];
+  const log = (event, fields) => workerLog.push(JSON.stringify({ event, ...fields }));
+  const logins = makeHostLogins({ host, cliPath: cli, cwd: hostDir, env: { ...process.env, FAKE_ANSWER_FILE: got }, publish: (k, v, ttlMs) => redis.set(k, v, "PX", ttlMs), log });
+  const auth = { status: async () => [{ id: "claude-work", provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", ownerHost: host, active: true, state: "reauth-required", generation: 1 }], logout: async () => ({}), usage: async () => ({}), quota: async () => ({}), grantTrial: async () => ({}) };
+  const operations = makeHostOperations({ host, auth: makeAuthOperations({ host, auth, logins, seal: hostSealOpener(key) }) });
+  const consumer = startHostRequestsWorker({ connection, host, operations, log });
+  const registry = makeHostRegistry({ redis, name: host });
+  await registry.start({ hostRequests: 1, sealKey: key.sealKey, sealKeyId: key.keyId });
+  const queues = new Map();
+  const queueFor = (h) => { if (!queues.has(h)) queues.set(h, makeHostRequestsQueue(connection, { host: h })); return queues.get(h); };
+  t.after(async () => {
+    logins.close();
+    await consumer.close(true).catch(() => {});
+    await registry.close().catch(() => {});
+    for (const q of queues.values()) await q.close().catch(() => {});
+    await redis.flushdb().catch(() => {});
+    redis.disconnect();
+  });
+  // The console: its real host request client over the same Valkey, and the real session service.
+  const hostRequests = makeHostRequestsClient({ queueFor, readRow: async (h) => rowOfRead(await readLiveHosts(redis), h), pollMs: 50 });
+  const hostAuth = makeHostAuth({ hostRequests });
+  const c = await start({ paths, a: { hostRequests, hostAuth } });
+  const from = { bodies: seen.bodies.length, audit: seen.audit.length, logs: seen.logs.length };
+  const both = await c.both("host-auth-login", { host, connection: "claude-work" });
+  assert.ok(both.preview.summary.includes(`What you paste is sealed to ${host}'s key ${key.keyId} and opened only there; Valkey holds only the sealed form, and the request is removed once ${host} answers.`), both.preview.summary.join(" | "));
+  assert.equal(both.confirm.status, 200, both.confirm.text);
+  const session = both.confirm.json().loginSession;
+  assert.match(session, /^[a-f0-9]{32}$/);
+  // The frames, read back from the host's record by polling, as the page does.
+  let state = null;
+  for (let i = 0; i < 100; i++) {
+    state = (await getWith(c, `/api/host/login?host=${host}&session=${session}`)).json();
+    if (state.ask) break;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.deepEqual([state.state, state.frames, state.ask?.n, state.ask?.hint], ["running", [{ t: "link", url: "https://claude.ai/oauth/authorize?state=e2e" }], 1, "code"], JSON.stringify(state));
+  const PLAINTEXT = "ac-e2e-login-canary-3c7d";
+  const sent = await c.post("/api/host/login/answer", { host, session, ask: 1, text: PLAINTEXT }, { cookie: c.op });
+  assert.equal(sent.status, 200, sent.text);
+  for (let i = 0; i < 100 && state.state === "running"; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    state = (await getWith(c, `/api/host/login?host=${host}&session=${session}`)).json();
+  }
+  assert.deepEqual([state.state, state.outcome], ["done", { t: "done", state: "connected" }]);
+  // The positive control: the child got the answer, so the searches below would find it wherever it was kept.
+  assert.equal(readFileSync(got, "utf8"), PLAINTEXT);
+  const dump = await keyspaceDump(redis);
+  assert.ok(dump.includes(`host:login:${host}:${session}`) && dump.includes(key.sealKey), "the dump read the keyspace (the session's record and the host's row are there)");
+  assert.ok(dump.includes(`host:req:result:${host}:`), "the sealed answer's request is gone, its answer kept apart");
+  assert.ok(!dump.includes(PLAINTEXT), "Valkey holds no plaintext: not a job's data, a result, the session's record or any key");
+  assert.ok(!dump.includes(Buffer.from(PLAINTEXT).toString("base64")) && !dump.includes(Buffer.from(PLAINTEXT).toString("base64url")), "nor its base64");
+  const ttl = await redis.pttl(`host:login:${host}:${session}`);
+  assert.ok(ttl > 0 && ttl <= 120_000, `an ended session's record goes within two minutes (${ttl})`);
+  const jobs = await queueFor(host).getJobs(["waiting", "active", "completed", "failed", "delayed"]);
+  assert.ok(jobs.every((j) => j.data?.input?.sealed === undefined), "no job that carried a sealed answer is kept");
+  assert.ok(!workerLog.join("\n").includes(PLAINTEXT), "the worker's log lines name no answer");
+  assert.ok(workerLog.some((l) => l.includes('"op":"auth-login"') && l.includes('"phase":"apply"') && l.includes('"state":"applied"')), "the worker logged the requests");
+  assert.ok(!seen.audit.slice(from.audit).some((r) => r.includes(PLAINTEXT)), "no audit row");
+  const auditFile = readdirSync(paths.logsDir, { recursive: true }).map((f) => join(paths.logsDir, String(f))).filter((f) => nodeFs.statSync(f).isFile()).map((f) => readFileSync(f, "utf8")).join("\n");
+  assert.ok(auditFile.length > 0 && !auditFile.includes(PLAINTEXT), "nor the audit log on disk");
+  assert.ok(!seen.bodies.slice(from.bodies).some((b) => b.includes(PLAINTEXT)), "no answer the console sent");
+  assert.ok(!seen.logs.slice(from.logs).some((l) => String(l).includes(PLAINTEXT)), "no console log line");
+  assert.ok(!c.sessions.flashes.some((f) => JSON.stringify(f).includes(PLAINTEXT)), "nor the flash");
 });
 
 test("every action's preview was held to the copy rules: no arrow, no empty item", live, () => {

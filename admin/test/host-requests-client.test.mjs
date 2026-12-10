@@ -172,3 +172,53 @@ test("a secret's set: the queue alone and only to a host with a seal key, never 
   assert.deepEqual(openSealed({ sealed: captured[0].data.input.sealed, hostKey: key, binding: { ...binding, id: "0".repeat(32) } }), { refusal: "seal-invalid" });
   assert.deepEqual(openSealed({ sealed: captured[0].data.input.sealed, hostKey: key, binding: { ...binding, requestedAt: 5 } }), { refusal: "seal-invalid" }, "another stamp");
 });
+
+// Issue #1293 (PR 6b): a sign-in takes the queue alone and only where the row publishes a seal key; its answer is sealed in
+// askHost, bound to the request, the host, the connection, the session and the question's number, and its buffer zeroed.
+test("a sign-in: the queue alone, every step, and only to a host with a seal key; its answer sealed to the session and question it answers", async () => {
+  const child = { selfHost: "mini1", childGranted: true, childOperations: ["setup-doctor"] };
+  const start = { connection: "claude-work", step: "start" };
+  const keyed = { hostRequests: 1, sealKey: "A".repeat(43), sealKeyId: "0123456789abcdef" };
+  assert.deepEqual(hostTransport({ host: "mini1", op: "auth-login", input: start, row: keyed, ...child }), { transport: "queue" }, "this console's own host too");
+  assert.deepEqual(hostTransport({ host: "mini2", op: "auth-login", input: start, row: { hostRequests: 1 }, ...child }), { refused: "no-seal-key" }, "refused before the session starts, not at its first question");
+  assert.deepEqual(hostTransport({ host: "mini1", op: "auth-login", input: start, row: null, ...child }), { refused: "host-not-live" }, "never the child");
+  assert.deepEqual(hostTransport({ host: "mini1", op: "auth-logout", input: { connection: "claude-work" }, row: null, ...child }), { refused: "host-not-live" }, "a sign-out has no child operation");
+  assert.deepEqual(hostTransport({ host: "mini1", op: "auth-usage", input: { connection: "claude-work" }, row: { hostRequests: null, version: "5.6.1" }, ...child }), { refused: "host-takes-no-requests", version: "5.6.1" });
+  const { loadHostSealKey, openSealed } = await import("@edgehero/pi-dispatch/host-seal");
+  const { hostLoginKey, loginSealKey } = await import("@edgehero/pi-dispatch/host-auth");
+  const { tempDir } = await import("./helpers/temp-dir.mjs");
+  const key = loadHostSealKey({ dir: tempDir("seal-login-client-") }).key;
+  const row = { name: "mini2", hostRequests: 1, sealKey: key.sealKey, sealKeyId: key.keyId };
+  const sent = [];
+  const captured = [];
+  const values = new Map();
+  const redis = { set: async () => "OK", eval: async () => 1, get: async (k) => values.get(k) ?? null };
+  const queue = { name: "pi-host-requests@mini2", client: Promise.resolve(redis), getJob: async (id) => sent.find((j) => j.id === id) ?? null, add: async (_n, data, opts) => { const job = { id: opts.jobId, data, opts, getState: async () => "waiting", remove: async () => { sent.splice(sent.indexOf(job), 1); } }; sent.push(job); captured.push(structuredClone({ id: job.id, data })); return job; } };
+  let clock = 0;
+  const client = makeHostRequestsClient({ queueFor: () => queue, readRow: async () => ({ row }), now: () => clock, applyWaitMs: 1, pollMs: 1, sleep: async () => { clock += 5; } });
+  const session = "5e".repeat(16);
+  const answer = { connection: "claude-work", step: "answer", session, ask: 2 };
+  assert.deepEqual(await client.askHost({ host: "mini2", op: "auth-login", phase: "apply", input: start, expected: "e".repeat(64), by: "alice", secret: { value: Buffer.from("x"), keyId: key.keyId } }), { state: "refused", reason: "invalid-request" }, "a start carries no sealed value");
+  assert.deepEqual(await client.askHost({ host: "mini2", op: "auth-login", phase: "apply", input: answer, expected: "e".repeat(64), by: "alice" }), { state: "refused", reason: "invalid-request" }, "an answer's apply carries it sealed");
+  const value = Buffer.from("code-client-canary#state");
+  const got = await client.askHost({ host: "mini2", op: "auth-login", phase: "apply", input: answer, expected: "e".repeat(64), by: "alice", secret: { value, keyId: key.keyId } });
+  assert.deepEqual(got, { state: "unknown", reason: "host-did-not-answer", transport: "queue" });
+  assert.ok(value.every((b) => b === 0), "the answer's buffer is zeroed once sealed");
+  assert.equal(sent.length, 0, "taken off the queue when the console stops waiting");
+  assert.ok(!JSON.stringify(captured[0].data).includes("code-client-canary"));
+  assert.deepEqual(Object.keys(captured[0].data.input).sort(), ["ask", "connection", "sealed", "session", "step"]);
+  const binding = { id: captured[0].id, host: "mini2", key: loginSealKey(answer), op: "auth-login", requestedAt: captured[0].data.requestedAt };
+  assert.equal(openSealed({ sealed: captured[0].data.input.sealed, hostKey: key, binding }).value.toString("utf8"), "code-client-canary#state");
+  for (const other of [{ key: loginSealKey({ ...answer, ask: 1 }) }, { key: loginSealKey({ ...answer, session: "f".repeat(32) }) }, { op: "env-set" }]) assert.deepEqual(openSealed({ sealed: captured[0].data.input.sealed, hostKey: key, binding: { ...binding, ...other } }), { refusal: "seal-invalid" }, JSON.stringify(other));
+  // The session's record, read through the host's queue's client and held to its shape.
+  assert.deepEqual(await client.readLogin("mini2", session), { gone: true });
+  const record = { v: 1, host: "mini2", session, connection: "claude-work", state: "running", frames: [{ t: "link", url: "https://claude.ai/oauth/authorize" }, { t: "code", code: "ABCD-1234" }], ask: { n: 1, kind: "text", hint: "code" }, outcome: null, startedAt: 1, endsAt: 300_001, endedAt: null };
+  values.set(hostLoginKey("mini2", session), JSON.stringify(record));
+  assert.deepEqual((await client.readLogin("mini2", session)).record.ask, { n: 1, t: "ask", kind: "text", hint: "code" });
+  values.set(hostLoginKey("mini2", session), JSON.stringify({ ...record, frames: [{ t: "link", url: "https://evil.example/x" }] }));
+  assert.deepEqual(await client.readLogin("mini2", session), { gone: true }, "a record off its shape is none");
+  values.set(hostLoginKey("mini2", session), JSON.stringify({ ...record, answer: "x", host: "mini3" }));
+  assert.deepEqual(await client.readLogin("mini2", session), { gone: true }, "another host's record");
+  const down = makeHostRequestsClient({ queueFor: () => ({ client: Promise.reject(new Error("down")) }), readRow: async () => ({ row }) });
+  assert.deepEqual(await down.readLogin("mini2", session), { unreachable: true });
+});

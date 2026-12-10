@@ -158,6 +158,12 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "host-leftover-remove": rule("person", "Removing a host's leftover containers cannot be taken back; only a person asks for it."),
   "host-import-pi": rule("person", "Importing a host's pi setup stages code that loads in every job; only a person asks for it."),
   "fleet-resume-deployment": rule("person", "Resuming the deployment's Valkey while this console names another starts spending; only a person decides which."),
+  // Issue #1293 (PR 6b): a subscription connection's sign-in, sign-out, usage read and trial on the host that owns it, a
+  // person's from its page: a sign-in hands a host a provider's credentials, and its answer may carry an authorization code.
+  "host-auth-login": rule("person", "Signing a subscription in on a host is a person's, who answers what the provider asks."),
+  "host-auth-logout": rule("person", "Signing a subscription out stops the jobs that need it; only a person decides it."),
+  "host-auth-usage": rule("person", "Reading a subscription's usage on its host is asked by a person, from its page."),
+  "host-auth-trial": rule("person", "Authorizing a quota trial lets a paid pickup through; only a person grants it."),
   // Issue #1293 (PR 4, INT-ENV-REGISTRY): a host's settings and this console's own restart, a person's alone.
   "host-env-set": rule("person", "A host's .env is changed by a person, after a preview of what it widens and restarts."),
   "host-env-unset": rule("person", "A host's .env is changed by a person, after a preview of what it widens and restarts."),

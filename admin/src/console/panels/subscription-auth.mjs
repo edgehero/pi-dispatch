@@ -2,6 +2,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { SUBSCRIPTION_ADAPTERS, subscriptionAuthView } from "../../subscription-auth-view.mjs";
 import { PROVIDER_AUTH_GUIDES } from "../../provider-help.mjs";
+import { deploymentUnread, hostRowOf } from "./common.mjs";
 
 const STATES = Object.freeze({
   connected: ["ok", "Connected"], disconnected: ["idle", "Disconnected"],
@@ -37,8 +38,9 @@ export const NO_USAGE_READ_TEXT = "This connection reports no usage, so its quot
 
 /**
  * Issue #1193, the SetupLogin card: sign this connection in here, in this browser, where this console has host setup and
- * the connection's owner host is the console's own. The page's script drives it (`/api/setup/login`); without it, the
- * terminal commands below stay.
+ * the connection's owner host is the console's own. The page's script drives it (`/api/setup/login`). Since issue #1293
+ * (PR 6b) it is the way in only where that host's worker takes no requests from the console: one that does signs the
+ * connection in itself, as any other host's does.
  */
 export const BROWSER_LOGIN_WORDS = "Sign it in here: this console starts the login on its own host, shows the provider's page and any code it gives, and asks you what the provider asks. Signing in again logs the connection out until it finishes.";
 function browserLogin(view, row) {
@@ -47,13 +49,65 @@ function browserLogin(view, row) {
   return html`<div class="sa-login" data-login-box data-connection="${row.id}"><p class="sa-note">${BROWSER_LOGIN_WORDS}</p>${ui.btn({ label: `Sign in ${row.id} here`, kind: ["sm", "primary"], type: "button" })}<div class="sa-login__live" data-login-live hidden aria-live="polite"></div></div>`;
 }
 
+/**
+ * Issue #1293 (PR 6b, `INT-HOST-REQUESTS`): what a host's registry row says of its worker's answer to a sign-in, a sign-out,
+ * a usage read and a trial: `ok`, `none` (it takes no requests from the console), `no-seal` (it takes them and publishes no
+ * seal key, so no sign-in's answer could reach it sealed), or `unknown` (no row read through this release's reader: the
+ * button is drawn, and the preview asks the host).
+ */
+function authRowState(view, host) {
+  const r = hostRowOf(view, host);
+  if (!r || r.notRead === true || r.hostRequests === undefined) return "unknown";
+  if (!(Number.isSafeInteger(r.hostRequests) && r.hostRequests >= 1)) return "none";
+  return r.sealKeyId === null ? "no-seal" : "ok";
+}
+const versionOf = (view, host) => { const v = hostRowOf(view, host)?.version; return typeof v === "string" && v !== "" ? ` (version ${v})` : ""; };
+export const AUTH_ACTION_OF = Object.freeze({ login: "host-auth-login", logout: "host-auth-logout", usage: "host-auth-usage", trial: "host-auth-trial" });
+const AUTH_LABELS = Object.freeze({ logout: "Sign out", usage: "Read usage", trial: "Authorize one quota trial" });
+
+/**
+ * A connection's sign-in on the host that owns it: the button, and the box the page's script fills with the session once
+ * it is confirmed (the provider's link to open in a new tab, a code, a paste box for what it asks, Cancel). On the
+ * console's own host whose worker takes no requests, the browser sign-in above; on another host whose worker takes none,
+ * or publishes no seal key, the reason.
+ */
+function signIn(view, row, host) {
+  if (authRowState(view, host) === "no-seal") return html`<p class="sa-note">${host}'s worker publishes no seal key, so no sign-in is started from here: what the provider asks would reach it unsealed. It is from before sealed values, or it refused its key file (its log says host_seal_key_refused).</p>`;
+  return html`<div class="sa-login" data-host-login-box data-host="${host}" data-connection="${row.id}">${ui.actForm({ action: AUTH_ACTION_OF.login, hidden: [["host", host], ["connection", row.id]], label: `Sign in ${row.id}`, kind: ["sm", "primary"] })}<div class="sa-login__live" data-host-login-live hidden aria-live="polite"></div></div>`;
+}
+
+function trialNote(row) {
+  if (!row.quota.blockedUnknownReset) return null;
+  if (row.quota.retestAt) return row.quota.trialAvailable ? "One quota trial is already authorized. It starts no job here; a trial job the provider answers clears the refusal." : "Trial authorizes one fresh, normally budgeted pickup check. It starts no job here; a trial job the provider answers clears the refusal.";
+  return row.quota.trialAvailable ? "One quota trial is already authorized. It does not clear account exhaustion or start a job here." : "Trial authorizes one fresh, normally budgeted pickup check; it does not clear account exhaustion or start a job here.";
+}
+
+/**
+ * Issue #1293 (PR 6b): a connection's operations as buttons, each a person's preview and Confirm that the worker of the host
+ * that owns it carries out (`host-auth.mjs`), with their commands folded below them ("Or on the host"): sign in (on
+ * Connections), sign out (a danger confirm), read usage (where its adapter reads usage) and one quota trial (where its quota
+ * is exhausted with an unknown reset and none waits). `quotaOnly` (Models) offers the last two.
+ */
 function commands(view, row, quotaOnly) {
   if (!allowed(view)) return null;
   const trial = row.quota.blockedUnknownReset && !row.quota.trialAvailable ? ["trial"] : [];
   const usage = readsUsage(row) ? ["usage"] : [];
-  const commands = quotaOnly ? [...usage, ...trial] : ["login", "logout", ...usage, ...trial];
-  if (commands.length === 0) return null;
-  return html`${quotaOnly ? null : browserLogin(view, row)}<div class="sa-commands"><p class="sa-note">Run in a terminal on ${row.ownerHost ?? "the owning host"}${view?.data?.browserLogin ? ", or sign in here above" : ""}. A refresh never runs in this browser. ${row.quota.blockedUnknownReset ? row.quota.retestAt ? row.quota.trialAvailable ? "One quota trial is already authorized. It starts no job here; a trial job the provider answers clears the refusal." : "Trial authorizes one fresh, normally budgeted pickup check. It starts no job here; a trial job the provider answers clears the refusal." : row.quota.trialAvailable ? "One quota trial is already authorized. It does not clear account exhaustion or start a job here." : "Trial authorizes one fresh, normally budgeted pickup check; it does not clear account exhaustion or start a job here." : null}</p>${commands.map(command => html`<div><p class="sa-note">${({ login: "Sign in or reauthenticate", logout: "Disconnect this connection", usage: "Refresh quota observations", trial: "Authorize one quota trial" })[command]}</p>${ui.cmd(["pi-dispatch", "auth", command, row.id])}</div>`)}</div>`;
+  const verbs = quotaOnly ? [...usage, ...trial] : ["login", "logout", ...usage, ...trial];
+  if (verbs.length === 0) return null;
+  const host = typeof row.ownerHost === "string" && row.ownerHost !== "" ? row.ownerHost : null;
+  const fold = ui.fallback(verbs.map((verb) => ["pi-dispatch", "auth", verb, row.id]), { host: host ? `On ${host}.` : null });
+  const note = html`<p class="sa-note">${host ? `${host}'s worker does each of these where the credentials are kept; a refresh never runs in this browser.` : "The host that owns it is not published, so these are done on that host."}${trialNote(row) ? ` ${trialNote(row)}` : null}</p>`;
+  if (host === null) return html`<div class="sa-commands">${note}${fold}</div>`;
+  // A page that could not read the deployment asks no host (issue #988's rule): the request travels through that Valkey.
+  if (deploymentUnread(view)) return html`<div class="sa-commands">${note}<p class="sa-note">The deployment could not be read, so this page asks no host for these. Reload to try again.</p>${fold}</div>`;
+  const state = authRowState(view, host);
+  // The console's own host whose worker takes no requests keeps its browser sign-in; every other operation there, and
+  // every one on another host whose worker takes none, is done on the host, said once.
+  const box = verbs.includes("login") && state !== "ok" && view?.data?.browserLogin?.host === host ? browserLogin(view, row) : null;
+  const rest = box === null ? verbs : verbs.filter((verb) => verb !== "login");
+  if (state === "none") return html`<div class="sa-commands">${note}${box}${rest.length > 0 ? html`<p class="sa-note">${host}'s worker${versionOf(view, host)} takes no requests from the console, so ${rest.length === 1 ? "this is" : "these are"} done on the host.</p>` : null}${fold}</div>`;
+  const controls = rest.map((verb) => (verb === "login" ? signIn(view, row, host) : ui.actForm({ action: AUTH_ACTION_OF[verb], hidden: [["host", host], ["connection", row.id]], label: AUTH_LABELS[verb], kind: ["sm"] })));
+  return html`<div class="sa-commands">${note}${box}${controls}${fold}</div>`;
 }
 
 const partial = data => data.connections.length && data.partial ? ui.banner({ status: "attention", sm: true, title: "Partial subscription observations", body: data.truncated ? "The display limit was reached. Additional connection records are not shown; missing observations are unknown." : "Some host observations are missing or incomplete. Published facts remain visible; missing observations are unknown." }) : null;
@@ -73,7 +127,7 @@ function empty(view) {
 }
 
 export function subscriptionGuides(view) {
-  return html`<div class="pk-help">${Object.entries(PROVIDER_AUTH_GUIDES).map(([provider, guide]) => html`<details class="pk-guide" data-subscription-help="${provider}"><summary>${guide.label}</summary><div class="pk-links">${ui.outLink({ href: guide.docsUrl, label: "Host connection guide", btn: "sm" })}${ui.outLink({ href: guide.officialUrl, label: "Official provider guidance" })}</div><ol>${guide.steps.map(step => html`<li>${step}</li>`)}</ol><p class="pk-note pk-notice">${guide.notice}</p>${allowed(view) && guide.command ? html`<p class="pk-note pk-notice">Replace &lt;connection-id&gt; with the configured connection name before running on its owning host.</p>${ui.cmd(guide.command.split(" "))}` : null}</details>`)}</div>`;
+  return html`<div class="pk-help">${Object.entries(PROVIDER_AUTH_GUIDES).map(([provider, guide]) => html`<details class="pk-guide" data-subscription-help="${provider}"><summary>${guide.label}</summary><div class="pk-links">${ui.outLink({ href: guide.docsUrl, label: "Host connection guide", btn: "sm" })}${ui.outLink({ href: guide.officialUrl, label: "Official provider guidance" })}</div><ol>${guide.steps.map(step => html`<li>${step}</li>`)}</ol><p class="pk-note pk-notice">${guide.notice}</p>${allowed(view) && guide.command ? html`<p class="pk-note pk-notice">Each connection below has its own Sign in, run by the worker of the host that owns it. On that host, the command takes the connection's name.</p>${ui.fallback([guide.command.split(" ")])}` : null}</details>`)}</div>`;
 }
 
 export function connectionsSubscriptionAuth(view) {

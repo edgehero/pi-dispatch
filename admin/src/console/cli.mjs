@@ -131,7 +131,9 @@ export async function loadModules() {
   const hostRequestsClient = await import("../host-requests-client.mjs");
   const privateInputs = await import("../private-inputs.mjs");
   const hostSecrets = await import("./host-secrets.mjs");
-  return { deviceTrust, hostRequestsClient, privateInputs, hostSecrets, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
+  // Issue #1293 (PR 6b): a subscription connection's sign-in on the host that owns it.
+  const hostAuth = await import("./host-auth.mjs");
+  return { deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
 }
 
 /** How long one insights assembly is reused per window: it walks every run record, far too much for each request. */
@@ -1156,6 +1158,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     const mergeGrantMode = m.mergeGrantModePlans?.createMergeGrantModeActions({ paths: side.paths, fs, now });
     // Issue #1293 (PR 7): the triggers file's person-only forms, built here alone, as the merge grant's are.
     const fileForms = m.fileFormPlans?.createFileFormActions({ paths: side.paths, fs, now }) ?? null;
+    // Issue #1293 (PR 5, PR 6b): the seal key id this console saw first per host, shared by a secret's write and a sign-in.
+    const sealPins = new Map();
     actionDeps = {
       // `timeoutMs: null` (issue #843): the client's command bound decides alone, so a write that reached a Valkey which then
       // stopped answering fails with that client's error and its `valkeyMayStillRun`, not with a shorter timer's error that
@@ -1215,7 +1219,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       // held in the one store above for the one session that typed it.
       privateInputs,
       hostSecrets: hostRequests && privateInputs && m.hostSecrets ? m.hostSecrets.makeHostSecrets({
-        hostRequests, privateInputs, now,
+        hostRequests, privateInputs, now, pins: sealPins,
         readOnly: () => Boolean(config.readOnly),
         // The live receivers' published status, for the GitHub App's one webhook secret: null (not known) without Valkey.
         readReceivers: async () => (redis ? (await import("@edgehero/pi-dispatch/receiver-status")).readReceiverStatus(redis, { now, timeoutMs: 2_000 }) : null),
@@ -1228,6 +1232,9 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
           } catch { return false; }
         },
       }) : null,
+      // Issue #1293 (PR 6b): a subscription connection's sign-in, sign-out, usage and trial on the host that owns it, and
+      // which person started which sign-in session. Its seal key pins are the secrets' own, one per host for this process.
+      hostAuth: hostRequests && m.hostAuth ? m.hostAuth.makeHostAuth({ hostRequests, now, pins: sealPins }) : null,
       // Issue #1293 (PR 4): this console's own restart, where a service manager runs it (`PI_SERVICE_MANAGED=1`, set by
       // the shipped units): the serve below stops as a signal stops it and exits 75, which the unit restarts.
       consoleRestart,
