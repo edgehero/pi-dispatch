@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import * as nodeFs from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { test } from "node:test";
-import { BACKUP_FORMAT, BACKUP_STORES, MANIFEST_NAME, SEAL_PINS_FILE, collectEntries, findValkeyHost, hashFile, oneShotsFiringAgain, ownWriterProcesses, readManifest, resolveStores, runBackup, runRestore, writerProcesses } from "../src/backup.mjs";
+import { BACKUP_FORMAT, BACKUP_SAFETY_REASONS, BACKUP_STORES, MANIFEST_NAME, REPORT_DEADLINE_MS, SEAL_PINS_FILE, backupFolderProblem, collectEntries, findValkeyHost, hashFile, oneShotsFiringAgain, ownWriterProcesses, readManifest, resolveStores, runBackup, runRestore, writerProcesses } from "../src/backup.mjs";
 import { serviceUnitState } from "../src/service.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -139,12 +141,18 @@ function fakeLive(log, { jobs = [[]], facts = { valkey: "0123456789abcdef", doll
 	};
 }
 
-/** The deps of one command run: everything injected, its output and its log kept. */
+/** The deps of one command run: everything injected, its output, its log and its context (`run.ctx.ending`) kept. */
 function deps(d, log, over = {}) {
 	const printed = { out: "", err: "" };
-	return {
+	const run = {
 		printed,
-		deps: {
+		ctx: null,
+		// A signal source of the run's own: a test emits SIGTERM on it, never on this process.
+		signals: over.signals ?? new EventEmitter(),
+	};
+	run.deps = {
+			onContext: (c) => (run.ctx = c),
+			signals: run.signals,
 			env: d.env,
 			cwd: d.cwd,
 			home: d.home,
@@ -170,16 +178,16 @@ function deps(d, log, over = {}) {
 			versions: () => ({ "pi-dispatch": "5.6.1", receiver: "5.6.1", console: null }),
 			judgeWindows: async () => [],
 			...over,
-		},
 	};
+	return run;
 }
 
 async function backedUp(d, over = {}) {
-	const log = [];
-	const folder = join(d.root, "backup");
+	const log = over.log ?? [];
+	const folder = over.folder ?? join(d.root, "backup");
 	const run = deps(d, log, over);
 	const code = await runBackup([folder, ...(over.argv ?? [])], run.deps);
-	return { code, folder, log, printed: run.printed, manifest: code === 0 ? JSON.parse(readFileSync(join(folder, MANIFEST_NAME), "utf8")) : null };
+	return { code, folder, log, printed: run.printed, ending: run.ctx?.ending ?? null, manifest: code === 0 ? JSON.parse(readFileSync(join(folder, MANIFEST_NAME), "utf8")) : null };
 }
 
 test("a backup stops the writers in order, copies every store with its timestamps and checksums, and starts all in reverse", async () => {
@@ -237,10 +245,10 @@ test("backup then restore into a clean deployment keeps the run records with the
 test("the seal key goes back only on its own host; the upgrade record, the seal pins and the forge keys go back anywhere", async () => {
 	const d = deployment();
 	seed(d);
-	// A key path outside the folder goes back to that path, which the restored .env names.
+	// A key path outside the folder goes back to that path, which the backup's .env names, as a deployment names it.
 	const outside = join(d.root, "keys", "github-app-moved.pem");
 	put(outside, "-----BEGIN MOVED KEY-----\n");
-	d.env.GITHUB_APP_PRIVATE_KEY_PATH = outside;
+	put(join(d.cwd, ".env"), `PI_JOB_IMAGE=pi-job:ci\nGITHUB_APP_PRIVATE_KEY_PATH=${outside}\n`);
 	const { code, folder, manifest } = await backedUp(d);
 	assert.equal(code, 0);
 	assert.ok(manifest.secret.includes("files/forge-keys/github-app-moved.pem"), manifest.secret.join(" "));
@@ -411,7 +419,8 @@ test("running jobs are listed and, with no terminal to ask, refuse unless --yes 
 	const dl = [];
 	const drained = await backedUp(deployment(), { argv: ["--drain"], writers: fakeWriters(dl), valkeyHost: async () => ({ none: "test" }), live: () => fakeLive(dl, { jobs: [jobs, jobs, []] }) });
 	assert.equal(drained.code, 0, drained.printed.err);
-	assert.deepEqual(dl, ["pause", "stop worker", "stop receiver", "stop console", "stop sandbox-gateway", "start sandbox-gateway", "start console", "start receiver", "start worker", "resume pi-jobs"]);
+	// Valkey first where it was stopped (none here), then the queues the drain paused, then the writers in reverse.
+	assert.deepEqual(dl, ["pause", "stop worker", "stop receiver", "stop console", "stop sandbox-gateway", "resume pi-jobs", "start sandbox-gateway", "start console", "start receiver", "start worker"]);
 	assert.equal(drained.manifest.scope, "files-only");
 });
 
@@ -473,14 +482,32 @@ test("a restore without a terminal or --yes is refused, and one whose volume has
 	assert.ok(!log.some((l) => l.includes("valkey")));
 });
 
-test("a backup goes into a new or empty folder only, never into a store it copies", async () => {
+test("a backup makes its own new folder, 0700, refusing any that exists (an empty one too), and never one inside a store", async () => {
 	const d = deployment();
 	seed(d);
 	const log = [];
 	put(join(d.root, "used", "x"), "x");
-	const busy = deps(d, log);
-	assert.equal(await runBackup([join(d.root, "used")], busy.deps), 1);
-	assert.match(busy.printed.err, /is not empty/);
+	mkdirSync(join(d.root, "empty"));
+	for (const taken of ["used", "empty"]) {
+		const busy = deps(d, log);
+		assert.equal(await runBackup([join(d.root, taken)], busy.deps), 1);
+		assert.match(busy.printed.err, /already exists: a backup makes a new folder of its own \(0700\), even where an empty one is there/);
+		assert.equal(busy.ctx.ending.reason, "folder-exists");
+	}
+	// A folder that appears between the look and the make (another account racing the run) is refused by the make itself,
+	// which is exclusive: the look is only the early word.
+	const raced = join(d.root, "raced");
+	mkdirSync(raced);
+	let looked = false;
+	const racing = { ...nodeFs, lstatSync: (path, ...rest) => (path === raced && !looked ? ((looked = true), nodeFs.lstatSync(join(d.root, "absent-on-purpose"), ...rest)) : nodeFs.lstatSync(path, ...rest)) };
+	const race = deps(d, log, { fs: racing });
+	assert.equal(await runBackup([raced], race.deps), 1);
+	assert.match(race.printed.err, /already exists: a backup makes a new folder of its own\. Nothing was stopped/);
+	assert.equal(race.ctx.ending.reason, "folder-exists");
+	const made = await backedUp(d, { folder: join(d.root, "new", "b1") });
+	assert.equal(made.code, 0, made.printed.err);
+	assert.equal(statSync(made.folder).mode & 0o777, 0o700);
+	assert.deepEqual(made.ending, { state: "completed", reason: null });
 	const inside = deps(d, log);
 	assert.equal(await runBackup([join(d.state, "logs", "backup")], inside.deps), 1);
 	assert.match(inside.printed.err, /overlaps a store it copies: run-history/);
@@ -585,4 +612,353 @@ test("serviceUnitState reads systemd's and launchd's answer, and a running syste
 	const win = (stdout) => fakeSpawn((cmd) => (cmd === "nssm" ? { code: 0, stdout } : null));
 	assert.equal((await serviceUnitState({ which: "worker", platform: "win32", home: d.home, spawn: win("SERVICE_RUNNING\r\n") })).running, true);
 	assert.equal((await serviceUnitState({ which: "worker", platform: "win32", home: d.home, spawn: win("SERVICE_STOPPED\r\n") })).running, false);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The security review of #1293 PR 11 (issue #1322): what a restore trusts, the backup folder, and a run stopped part way.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const sha256Of = (text) => createHash("sha256").update(text).digest("hex");
+/** The same bytes count, other content: only a checksum tells them apart. */
+const sameSize = (text) => text.replace(/[a-z]/, (c) => (c === "z" ? "y" : String.fromCharCode(c.charCodeAt(0) + 1)));
+
+test("every closed reason the commands write is one BACKUP_SAFETY_REASONS lists, and the console's run deadline is 5 h 45 min", () => {
+	assert.equal(REPORT_DEADLINE_MS, 20_700_000);
+	const source = readFileSync(new URL("../src/backup.mjs", import.meta.url), "utf8");
+	// On a line that refuses or names a reason, every double-quoted word that is neither compared with nor a fallback
+	// (`?? "error"`) is a reason or a state: messages are template literals.
+	const lines = source.split("\n").filter((l) => /refuse\(ctx|why = "|reason: "|reason = "/.test(l));
+	const written = new Set(lines.flatMap((l) => [...l.matchAll(/(?<!(?:[=!]==|\?\?) )"([a-z]{3,}(?:-[a-z]+)*)"/g)].map((m) => m[1])));
+	// A state word (`refused`, `failed`, `completed`) beside a reason is not one.
+	for (const r of written) if (!["usage", "doctor-failed", "refused", "failed", "completed"].includes(r)) assert.ok(BACKUP_SAFETY_REASONS.includes(r), r);
+	for (const r of ["folder-exists", "folder-unsafe", "entry-unsafe", "manifest-changed", "entry-changed", "key-path-refused", "tokens-unreadable", "interrupted"]) assert.ok(written.has(r), `${r} is written somewhere`);
+});
+
+test("a source in the backup that is a link, or not a regular file, is refused before anything changes, even with matching bytes", async () => {
+	const d = deployment();
+	seed(d);
+	const { folder } = await backedUp(d);
+	// The very same bytes behind a link: the checksum alone would pass it.
+	const settings = join(folder, "files", "settings", "settings.json");
+	const elsewhere = join(d.root, "elsewhere.json");
+	writeFileSync(elsewhere, readFileSync(settings));
+	nodeFs.rmSync(settings);
+	symlinkSync(elsewhere, settings);
+	for (const argv of [[folder, "--check"], [folder, "--yes"]]) {
+		const log = [];
+		const run = deps(d, log);
+		assert.equal(await runRestore(argv, run.deps), 1);
+		assert.match(run.printed.err, /settings\.json is a symbolic link.*never reads through a link/);
+		assert.deepEqual(run.ctx.ending, { state: "refused", reason: "entry-unsafe" });
+		assert.deepEqual(log, []);
+	}
+	assert.match(readManifest(folder, { own: "5.6.1" }).refused, /is a symbolic link/);
+});
+
+test("a restore re-reads the manifest before its first write: one changed during the drain, or not the expected one, changes nothing", async () => {
+	const d = deployment();
+	seed(d);
+	const { folder } = await backedUp(d);
+	const text = readFileSync(join(folder, MANIFEST_NAME), "utf8");
+	const digest = sha256Of(text);
+	put(join(d.state, "settings.json"), '{"dailyCap":2}\n', NOW);
+	// Swapped while the writers stop (the drain's minutes, in life): refused before the volume or any file is touched.
+	const log = [];
+	const writers = fakeWriters(log);
+	const stop = writers[0].stop;
+	writers[0].stop = async () => {
+		writeFileSync(join(folder, MANIFEST_NAME), `${text} `);
+		return stop();
+	};
+	const swapped = deps(d, log, { writers });
+	assert.equal(await runRestore([folder, "--yes"], swapped.deps), 1);
+	assert.match(swapped.printed.err, /manifest\.json changed since it was checked .*so nothing was put back/);
+	assert.equal(swapped.ctx.ending.reason, "manifest-changed");
+	assert.equal(swapped.ctx.ending.state, "refused");
+	assert.ok(!log.some((l) => l.startsWith("restore valkey")), log.join(", "));
+	assert.ok(log.includes("start worker"), "every writer started again");
+	assert.equal(readFileSync(join(d.state, "settings.json"), "utf8"), '{"dailyCap":2}\n');
+	writeFileSync(join(folder, MANIFEST_NAME), text);
+	// --expect-manifest: the console's digest, checked at once (both runs) and again before the first write.
+	for (const argv of [["--check"], ["--yes"]]) {
+		const wrong = deps(d, []);
+		assert.equal(await runRestore([folder, ...argv, "--expect-manifest", "0".repeat(64)], wrong.deps), 1);
+		assert.match(wrong.printed.err, /is not the manifest expected/);
+		assert.equal(wrong.ctx.ending.reason, "manifest-changed");
+	}
+	const bad = deps(d, []);
+	assert.equal(await runRestore([folder, "--check", "--expect-manifest", "ABC"], bad.deps), 2);
+	const right = deps(d, []);
+	assert.equal(await runRestore([folder, "--yes", "--expect-manifest", digest], right.deps), 0, right.printed.err);
+	assert.equal(readFileSync(join(d.state, "settings.json"), "utf8"), '{"dailyCap":5}\n');
+});
+
+test("each file put back is hashed as it is copied: one changed after the check is never renamed into place, and nothing after it is put back", async () => {
+	const d = deployment();
+	seed(d);
+	const { folder, manifest } = await backedUp(d);
+	put(join(d.state, "settings.json"), '{"dailyCap":2}\n', NOW);
+	// The swap lands after the manifest's second read (Valkey's stop, here), the same size: only the copy's own hash tells.
+	const log = [];
+	const valkey = fakeValkey(log);
+	const stop = valkey.stop;
+	valkey.stop = async () => {
+		const at = join(folder, "files", "settings", "settings.json");
+		writeFileSync(at, sameSize(readFileSync(at, "utf8")));
+		return stop();
+	};
+	const run = deps(d, log, { valkeyHost: async () => valkey });
+	assert.equal(await runRestore([folder, "--yes"], run.deps), 1);
+	assert.match(run.printed.err, /settings\.json is not what the manifest says \(its sha256 differs\) since it was checked, so nothing more was put back \(\d+ file\(s\) were\)/);
+	assert.deepEqual([run.ctx.ending.state, run.ctx.ending.reason], ["failed", "entry-changed"]);
+	assert.equal(readFileSync(join(d.state, "settings.json"), "utf8"), '{"dailyCap":2}\n', "the changed file is not put back");
+	assert.ok(!nodeFs.readdirSync(d.state).some((n) => n.endsWith(".tmp")), "and its temp file is gone");
+	const after = manifest.entries.findIndex((e) => e.store === "settings");
+	assert.ok(after > 0);
+	assert.ok(log.includes("start worker") && !log.includes("doctor"), log.join(", "));
+	// The volume's archive the same way: hashed through the very descriptor tar is then given, so a changed one never reaches
+	// tar, and nothing is put back.
+	const fresh = deployment();
+	seed(fresh);
+	const again = await backedUp(fresh);
+	const vlog = [];
+	const v = fakeValkey(vlog);
+	const vstop = v.stop;
+	v.stop = async () => {
+		writeFileSync(join(again.folder, "valkey.tgz"), sameSize("volume-bytes"));
+		return vstop();
+	};
+	const changed = deps(fresh, vlog, { valkeyHost: async () => v });
+	assert.equal(await runRestore([again.folder, "--yes"], changed.deps), 1);
+	assert.match(changed.printed.err, /valkey\.tgz is not what the manifest says since it was checked, so nothing was put back/);
+	assert.deepEqual([changed.ctx.ending.state, changed.ctx.ending.reason], ["refused", "entry-changed"]);
+	assert.ok(!vlog.some((l) => l.startsWith("restore valkey")), vlog.join(", "));
+	assert.ok(vlog.includes("start valkey") && vlog.includes("start worker"));
+});
+
+test("a forge key goes back only as a *.pem of the folder or where a .env names a key path; any other path in the manifest refuses", async () => {
+	const d = deployment();
+	seed(d);
+	const { folder } = await backedUp(d);
+	const manifest = JSON.parse(readFileSync(join(folder, MANIFEST_NAME), "utf8"));
+	const key = manifest.entries.find((e) => e.name === "files/forge-keys/github-app-test.pem");
+	for (const path of [join(d.root, "home", ".ssh", "authorized_keys"), "/etc/cron.d/x", join(d.cwd, ".env"), join(d.cwd, "sub", "x.pem"), "relative.pem"]) {
+		writeFileSync(join(folder, MANIFEST_NAME), JSON.stringify({ ...manifest, entries: manifest.entries.map((e) => (e === key ? { ...e, path } : e)) }));
+		for (const argv of [["--check"], ["--yes"]]) {
+			const log = [];
+			const run = deps(d, log);
+			assert.equal(await runRestore([folder, ...argv], run.deps), 1, path);
+			assert.match(run.printed.err, /would put forge key\(s\) back where neither its \.env nor this deployment's names a key path/);
+			assert.equal(run.ctx.ending.reason, "key-path-refused");
+			assert.deepEqual(log, [], "refused before anything stops");
+		}
+	}
+	// Named by this deployment's .env, the same path goes back.
+	const named = join(d.root, "keys", "app.pem");
+	writeFileSync(join(folder, MANIFEST_NAME), JSON.stringify({ ...manifest, entries: manifest.entries.map((e) => (e === key ? { ...e, path: named } : e)) }));
+	const run = deps(d, [], { env: { ...d.env, GITHUB_APP_PRIVATE_KEY_PATH: named } });
+	assert.equal(await runRestore([folder, "--yes"], run.deps), 0, run.printed.err);
+	assert.equal(readFileSync(named, "utf8"), "-----BEGIN KEY-----\n");
+});
+
+test("a console token revoked since the backup stays revoked: --check names it by name and role, the restore leaves it out", async () => {
+	const d = deployment();
+	seed(d);
+	const entry = (name, role, n) => ({ name, role, sha256: String(n).repeat(64).slice(0, 64), createdAt: "2026-11-01T00:00:00.000Z" });
+	put(join(d.cwd, "console-tokens.json"), `${JSON.stringify({ version: 1, generation: 1, tokens: [entry("rob", "operator", 1), entry("ci", "agent", 2), entry("old-viewer", "viewer", 3)] })}\n`);
+	const { folder } = await backedUp(d);
+	// Since the backup: old-viewer revoked, ci rotated (a new secret), every session ended once more.
+	put(join(d.cwd, "console-tokens.json"), `${JSON.stringify({ version: 1, generation: 4, tokens: [entry("rob", "operator", 1), entry("ci", "agent", 5)] })}\n`, NOW);
+	const check = deps(d, []);
+	assert.equal(await runRestore([folder, "--check"], check.deps), 0, check.printed.err);
+	assert.match(check.printed.out, /console tokens that STAY REVOKED \(in the backup, revoked or rotated since; not put back\): ci \(agent\); old-viewer \(viewer\)\n/);
+	assert.doesNotMatch(check.printed.out, /2222|3333/, "never a hash");
+	const run = deps(d, []);
+	assert.equal(await runRestore([folder, "--yes"], run.deps), 0, run.printed.err);
+	const back = JSON.parse(readFileSync(join(d.cwd, "console-tokens.json"), "utf8"));
+	assert.deepEqual(back.tokens.map((t) => t.name), ["rob"]);
+	assert.equal(back.generation, 4, "an end of all sessions since the backup stays");
+	// A clean folder has no revocation to keep: the backup's file goes back whole.
+	const clean = deployment();
+	const into = deps(clean, []);
+	assert.equal(await runRestore([folder, "--yes"], into.deps), 0, into.printed.err);
+	assert.equal(JSON.parse(readFileSync(join(clean.cwd, "console-tokens.json"), "utf8")).tokens.length, 3);
+	// A tokens file that cannot be read as one: what was revoked cannot be told, so nothing is restored.
+	put(join(d.cwd, "console-tokens.json"), "{", NOW);
+	const log = [];
+	const unread = deps(d, log);
+	assert.equal(await runRestore([folder, "--yes"], unread.deps), 1);
+	assert.equal(unread.ctx.ending.reason, "tokens-unreadable");
+	assert.deepEqual(log, []);
+});
+
+test("under PI_BACKUP_DIR (or for the console's run, anywhere) the folder and every folder above it must be this account's alone", async () => {
+	const d = deployment();
+	seed(d);
+	const dir = join(d.root, "backups");
+	mkdirSync(dir, { mode: 0o700 });
+	const env = { ...d.env, PI_BACKUP_DIR: dir };
+	const ok = await backedUp(d, { env, folder: join(dir, "b1") });
+	assert.equal(ok.code, 0, ok.printed.err);
+	assert.equal(backupFolderProblem(join(dir, "b1")), null);
+	chmodSync(dir, 0o770);
+	const log = [];
+	const loose = await backedUp(d, { env, folder: join(dir, "b2"), log });
+	assert.equal(loose.code, 1);
+	assert.match(loose.printed.err, /can be changed by another account.*Nothing was stopped/);
+	assert.equal(loose.ending.reason, "folder-unsafe");
+	assert.deepEqual(log, []);
+	assert.ok(!existsSync(join(dir, "b2")), "the folder it made is gone again");
+	const restore = deps(d, [], { env });
+	assert.equal(await runRestore([join(dir, "b1"), "--check"], restore.deps), 1);
+	assert.equal(restore.ctx.ending.reason, "folder-unsafe");
+	// Outside PI_BACKUP_DIR a person's run takes the same folder; the console's run (`strictFolders`) does not.
+	const person = deps(d, []);
+	assert.equal(await runRestore([join(dir, "b1"), "--check"], person.deps), 0, person.printed.err);
+	const consoleRun = deps(d, [], { strictFolders: true });
+	assert.equal(await runRestore([join(dir, "b1"), "--check"], consoleRun.deps), 1);
+	chmodSync(dir, 0o700);
+	// A link as the folder itself is refused too.
+	symlinkSync(join(dir, "b1"), join(d.root, "via-link"));
+	assert.match(backupFolderProblem(join(d.root, "via-link")), /is a symbolic link/);
+});
+
+test("a SIGTERM during the drain resumes the queues the drain paused, stops nothing, removes the folder it made and ends interrupted", async () => {
+	const d = deployment();
+	seed(d);
+	const signals = new EventEmitter();
+	const log = [];
+	const job = [{ id: "77", what: "github, acme/web#3, flow fix" }];
+	let reads = 0;
+	const live = fakeLive(log, { jobs: [job] });
+	const runningJobs = live.runningJobs;
+	live.runningJobs = async () => {
+		reads += 1;
+		if (reads === 3) signals.emit("SIGTERM");
+		return runningJobs();
+	};
+	const run = await backedUp(d, { argv: ["--drain"], signals, log, live: () => live });
+	assert.equal(run.code, 1);
+	assert.match(run.printed.err, /stopped by a SIGTERM before it finished: it was waiting for the running jobs, so nothing was stopped, and the queues it paused were resumed/);
+	assert.deepEqual(log, ["pause", "resume pi-jobs"]);
+	assert.deepEqual(run.ending, { state: "refused", reason: "interrupted", did: { folderRemoved: true, valkeyStarted: false, queuesResumed: 1, servicesStarted: 0 } });
+	assert.ok(!existsSync(run.folder));
+	assert.equal(signals.listenerCount("SIGTERM"), 0, "the handlers are taken away at the end");
+});
+
+test("a SIGTERM during a backup's copy: nothing more is copied, the half-written folder goes, then Valkey, the queues and the writers start again", async () => {
+	const d = deployment();
+	seed(d);
+	const signals = new EventEmitter();
+	const log = [];
+	const folder = join(d.root, "backup");
+	let copies = 0;
+	// The third file copied into the backup raises the signal, as a service manager's stop would mid-copy.
+	const fs = {
+		...nodeFs,
+		openSync: (path, flags, mode) => {
+			if (flags === "wx" && String(path).startsWith(join(folder, "files"))) {
+				copies += 1;
+				if (copies === 3) signals.emit("SIGTERM");
+			}
+			return nodeFs.openSync(path, flags, mode);
+		},
+	};
+	const run = await backedUp(d, { argv: ["--drain"], signals, log, fs, live: () => fakeLive(log) });
+	assert.equal(run.code, 1);
+	assert.equal(copies, 3, "nothing more was copied after the signal");
+	assert.match(run.printed.err, /stopped by a SIGTERM before it finished: everything it stopped was started again\. .* written only in part, was removed/);
+	assert.ok(!existsSync(folder), "no half-written backup is left");
+	assert.deepEqual(log, ["pause", "stop worker", "stop receiver", "stop console", "stop sandbox-gateway", "stop valkey", "start valkey", "resume pi-jobs", "start sandbox-gateway", "start console", "start receiver", "start worker"]);
+	assert.deepEqual(run.ending, { state: "failed", reason: "interrupted", did: { folderRemoved: true, valkeyStarted: true, queuesResumed: 1, servicesStarted: 4 } });
+	assert.equal(signals.listenerCount("SIGTERM") + signals.listenerCount("SIGINT"), 0);
+});
+
+test("a SIGINT during a restore's copy, and the run's own --deadline-ms, stop it the same way: the writers back, doctor not run", async () => {
+	const d = deployment();
+	seed(d);
+	const { folder } = await backedUp(d);
+	const signals = new EventEmitter();
+	const log = [];
+	let puts = 0;
+	const fs = {
+		...nodeFs,
+		openSync: (path, flags, mode) => {
+			if (flags === "wx" && String(path).endsWith(".tmp")) {
+				puts += 1;
+				if (puts === 2) signals.emit("SIGINT");
+			}
+			return nodeFs.openSync(path, flags, mode);
+		},
+	};
+	const run = deps(d, log, { signals, fs });
+	assert.equal(await runRestore([folder, "--yes"], run.deps), 1);
+	assert.equal(puts, 2);
+	assert.match(run.printed.err, /stopped by a SIGINT before it finished, with 2 file\(s\) put back: run the restore again before relying on this host; everything this stopped was started again/);
+	assert.deepEqual([run.ctx.ending.state, run.ctx.ending.reason, run.ctx.ending.did.servicesStarted, run.ctx.ending.did.valkeyStarted], ["failed", "interrupted", 4, true]);
+	assert.ok(!log.includes("doctor"));
+	// The deadline: its timer fires while the writers stop, and the run ends the same way, nothing changed.
+	let fire = null;
+	const writers = fakeWriters([]);
+	const stop = writers[1].stop;
+	writers[1].stop = async () => {
+		fire();
+		return stop();
+	};
+	const late = deps(d, [], { writers, setTimer: (ms, fn) => ((fire = fn), () => {}) });
+	assert.equal(await runRestore([folder, "--yes", "--deadline-ms", "60000"], late.deps), 1);
+	assert.match(late.printed.err, /stopped by its deadline \(--deadline-ms 60000\) before it finished\. Nothing was changed; everything this stopped was started again/);
+	assert.deepEqual([late.ctx.ending.state, late.ctx.ending.reason], ["refused", "interrupted"]);
+	const bad = deps(d, []);
+	assert.equal(await runRestore([folder, "--yes", "--deadline-ms", "0"], bad.deps), 2);
+});
+
+test("a real SIGTERM to the process (the default wiring) during the drain ends the run gracefully: the queues resumed, exit 1, not killed", async () => {
+	const { spawn } = await import("node:child_process");
+	const root = tempDir("pd-backup-signal-");
+	const cwd = join(root, "deploy");
+	mkdirSync(cwd);
+	const script = join(root, "child.mjs");
+	// The child's fakes: a job that never ends (so the drain waits, its real two-second sleeps between reads), and queues
+	// that say when they are paused and resumed. Its signals are this process's own: no `signals` seam is passed.
+	writeFileSync(script, `
+import { runBackup } from ${JSON.stringify(new URL("../src/backup.mjs", import.meta.url).href)};
+const say = (line) => process.stdout.write(line + "\\n");
+const live = {
+	runningJobs: async () => [{ id: "77", what: "a job" }],
+	pause: async () => { say("paused"); return { held: ["pi-jobs"], kept: [] }; },
+	resume: async (names) => say("resumed " + names.join(",")),
+	facts: async () => ({}), heldNow: async () => new Set(), ready: async () => true,
+};
+const code = await runBackup([${JSON.stringify(join(root, "backup"))}, "--drain"], {
+	env: { PI_LOGS_DIR: ${JSON.stringify(join(root, "logs"))}, PI_SETTINGS_FILE: ${JSON.stringify(join(root, "settings.json"))}, PI_WORKER_NAME: "host-a", VALKEY_URL: "redis://127.0.0.1:6532" },
+	cwd: ${JSON.stringify(cwd)}, home: ${JSON.stringify(root)}, platform: "linux", isTTY: false, writers: [],
+	processes: async () => [], processCwd: async () => null, valkeyHost: async () => ({ none: "test" }), live: () => live,
+	versions: () => ({ "pi-dispatch": "5.6.1" }), out: () => {}, err: (s) => process.stderr.write(s),
+});
+say("exit " + code);
+process.exitCode = code;
+`);
+	const child = spawn(process.execPath, [script], { stdio: ["ignore", "pipe", "pipe"] });
+	let out = "";
+	let err = "";
+	child.stdout.on("data", (d) => {
+		out += d;
+		if (out.includes("paused") && !child.signalled) {
+			child.signalled = true;
+			child.kill("SIGTERM");
+		}
+	});
+	child.stderr.on("data", (d) => (err += d));
+	const ended = await new Promise((resolveEnd) => {
+		const timer = setTimeout(() => child.kill("SIGKILL"), 30_000);
+		child.on("close", (code, signal) => {
+			clearTimeout(timer);
+			resolveEnd({ code, signal });
+		});
+	});
+	assert.deepEqual(ended, { code: 1, signal: null }, `${out}\n${err}`);
+	assert.match(out, /paused\nresumed pi-jobs\nexit 1\n/);
+	assert.match(err, /stopping on a SIGTERM/);
+	assert.ok(!existsSync(join(root, "backup")), "the folder it made is gone");
 });
