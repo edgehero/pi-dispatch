@@ -2189,6 +2189,9 @@ export async function checkPageLane({ chrome, docs, shellDocs: sweep = [], contr
 			res.writeHead(200, artifactFrameHeaders({ type: "text/plain", name: "page.txt", length: ARTIFACT_FRAME_TEXT.length })).end(ARTIFACT_FRAME_TEXT);
 		} else if (path === "/api/whoami") {
 			res.writeHead(200, { "content-type": "application/json; charset=utf-8" }).end("{}");
+		} else if (path === "/api/host/login") {
+			// A sign-in box asks, after a reload, for this person's own running session of its connection: none here.
+			res.writeHead(200, { "content-type": "application/json; charset=utf-8" }).end("{}");
 		} else {
 			if (path !== "/favicon.ico") strays.push({ run: current, what: `GET ${path}` });
 			res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }).end("not found");
