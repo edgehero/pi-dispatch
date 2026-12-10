@@ -17,6 +17,8 @@ export const UPDATES_DESIRED = "updates:desired";
 export const updatesLookKey = (host) => `updates:h:${host}`;
 export const updatesAppliedKey = (host) => `updates:applied:${host}`;
 export const updatesCanaryKey = (name, version) => `updates:canary:${name}@${version}`;
+/** Issue #1293 (PR 6c): how the last `pi update --all` a person asked of this host ended, and what it changed. */
+export const updatesPiUpdateKey = (host) => `updates:pi-update:${host}`;
 
 export const UPDATES_LOOK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const UPDATES_CANARY_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -34,6 +36,8 @@ export const PROBE_STATES = Object.freeze(["ok", "drift", "unknown"]);
 export const APPLIED_STATES = Object.freeze(["adopted", "undone", "no-change", "cannot-adopt"]);
 export const CANNOT_ADOPT_REASONS = Object.freeze(["no-overlay", "overlay-read-only", "packages-file-unusable", "adapter", "not-staged-here", "version-not-found", "stage-refused"]);
 export const DESIRED_OPS = Object.freeze(["adopt", "undo"]);
+/** Issue #1293 (PR 6c): how a pi update ended (`PI_UPDATE_ENDINGS` in the host request contract, one list). */
+export const PI_UPDATE_STATES = Object.freeze(["updated", "unchanged", "failed", "timed-out", "stopped"]);
 
 const OP_TIMEOUT_MS = 3_000;
 const object = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
@@ -264,6 +268,42 @@ export async function readCanaryFacts(redis, pkg, at, { strict = false } = {}) {
 		return typeof value === "string" ? parseCanaryFacts(value) : null;
 	} catch (error) {
 		if (strict) throw error;
+		return null;
+	}
+}
+
+/**
+ * Issue #1293 (PR 6c): one host's pi update record, rebuilt: when it ended, how (`PI_UPDATE_STATES`), the version before
+ * and after (null where `pi --version` did not answer). Who asked is the console's audit row. Kept as long as a look is.
+ */
+export function parsePiUpdate(text) {
+	let raw;
+	try { raw = typeof text === "string" ? JSON.parse(text) : text; } catch { return null; }
+	if (!object(raw) || raw.v !== 1 || !WORKER_NAME_RE.test(raw.host ?? "") || !instant(raw.at)) return null;
+	const state = word(raw.state, PI_UPDATE_STATES);
+	if (!state) return null;
+	return { v: 1, host: raw.host, at: raw.at, state, before: version(raw.before), after: version(raw.after) };
+}
+
+export async function publishPiUpdate(redis, record) {
+	const parsed = parsePiUpdate(record);
+	if (!parsed) throw new Error("not a pi update record");
+	await bounded(redis.set(updatesPiUpdateKey(parsed.host), JSON.stringify(parsed), "PX", UPDATES_LOOK_TTL_MS));
+}
+
+/** `{ <host>: record }` for the hosts asked about, or `null` when Valkey could not answer. A host with none is absent. */
+export async function readPiUpdates(redis, hosts) {
+	const names = [...new Set(hosts)].filter((h) => typeof h === "string" && WORKER_NAME_RE.test(h)).slice(0, UPDATES_HOSTS_MAX);
+	if (names.length === 0) return {};
+	try {
+		const values = await bounded(redis.mget(...names.map(updatesPiUpdateKey)));
+		const out = {};
+		names.forEach((host, i) => {
+			const record = typeof values?.[i] === "string" ? parsePiUpdate(values[i]) : null;
+			if (record && record.host === host) out[host] = record;
+		});
+		return out;
+	} catch {
 		return null;
 	}
 }

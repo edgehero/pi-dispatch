@@ -3392,8 +3392,11 @@ test("the default arms the doctor runs daily on the worker's own CLI and registe
 	const starts = [];
 	const handles = [];
 	const spawner = (args) => {
-		constructions.push(args);
 		const handle = { start: () => starts.push(args), runOnce: async () => {}, close: async () => {} };
+		// Issue #1293 PR 6c: a person's pi update and canary are built by the same factory, each naming its own events;
+		// the doctor's names none.
+		if (args.events !== undefined) return handle;
+		constructions.push(args);
 		handles.push(handle);
 		return handle;
 	};
@@ -3416,8 +3419,10 @@ test("the default arms the doctor runs daily on the worker's own CLI and registe
 	// its start arms nothing, and the child is told --by-worker=0.
 	const onDemand = [];
 	await runStart({ env: { PI_DOCTOR_INTERVAL_HOURS: "0" }, makeDoctorSpawner: (args) => (onDemand.push(args), { start() {}, runOnce: async () => {}, isRunning: () => false, close: async () => {} }) });
-	assert.equal(onDemand.length, 1);
-	assert.equal(onDemand[0].intervalMs, 0);
+	// The doctor's own spawner names no events (it keeps doctor's); PR 6c's two children of a person's request name theirs.
+	const doctors = onDemand.filter((a) => a.events === undefined);
+	assert.equal(doctors.length, 1);
+	assert.equal(doctors[0].intervalMs, 0);
 });
 
 test("issue #1293 PR 6: with an overlay folder, a person's import of the host's pi setup is the worker's own bounded child, on no schedule, and closed with the worker", { skip }, async () => {
@@ -3466,6 +3471,32 @@ test("issue #1293 PR 6b: a host with subscription connections signs one in as th
 	assert.equal((await bare.plan("auth-login", { connection: "chatgpt", step: "start" })).reason, "auth-unconfigured");
 });
 
+test("issue #1293 PR 6c: a person's pi update and model canary are the worker's own bounded children, on no schedule, closed with the worker, the canary ended gracefully at its bound too", { skip }, async () => {
+	const { canaryBoundMs } = await import("../src/host-operations.mjs");
+	const made = [];
+	let operations = null;
+	const { startHostRequestsWorker: real } = await import("../src/host-requests.mjs");
+	const { captured } = await runStart({
+		makeDoctorSpawner: (args) => { const handle = { args, start() {}, runOnce: async () => {}, isRunning: () => false, close: async () => {} }; made.push(handle); return handle; },
+		startHostRequestsWorker: (args) => ((operations = args.operations), real(args)),
+	});
+	const updates = made.filter((h) => h.args.events?.finished === "pi_update_finished");
+	const canaries = made.filter((h) => h.args.events?.finished === "canary_finished");
+	assert.deepEqual([updates.length, canaries.length], [1, 1]);
+	assert.deepEqual([updates[0].args.intervalMs, updates[0].args.timeoutMs, updates[0].args.graceAtBound], [0, 600_000, undefined], "never on a schedule, ten minutes at most");
+	assert.deepEqual([canaries[0].args.intervalMs, canaries[0].args.timeoutMs, canaries[0].args.graceAtBound], [0, canaryBoundMs(10), true], "its bound a SIGTERM and a grace, as a stop is");
+	assert.match(canaries[0].args.cliPath, /[\\/]worker[\\/]src[\\/]cli\.mjs$/);
+	assert.ok(captured.extraClosers.includes(updates[0]) && captured.extraClosers.includes(canaries[0]), "a stop ends each gracefully");
+	// The operations answer both: the canary judged before anything runs (no run kept here to replay).
+	const model = (await import("../src/model-catalog.mjs")).builtinChatModels("anthropic").find((m) => new URL(m.baseUrl).hostname === "api.anthropic.com").id;
+	const plan = await operations.plan("canary", { role: "editor", model: `anthropic/${model}`, flow: "edit", count: 1, capUsd: "1" });
+	assert.equal(plan.state, "refused");
+	assert.ok(["canary-venue", "canary-no-sources"].includes(plan.reason), plan.reason);
+	const none = [];
+	await runStart({ env: { PI_HOST_REQUESTS: "0" }, makeDoctorSpawner: (args) => (none.push(args), { start() {}, runOnce: async () => {}, isRunning: () => false, close: async () => {} }) });
+	assert.equal(none.filter((a) => a.events !== undefined).length, 0, "a host that takes no requests starts neither");
+});
+
 test("issue #1293 PR 6: a leftover is what the venue lists in the job namespace that no running pickup and no live budget hold carries; an orphan's is not held", { skip }, async () => {
 	const { startHostRequestsWorker: real } = await import("../src/host-requests.mjs");
 	let operations = null;
@@ -3493,7 +3524,7 @@ test("issue #1040: the doctor runs' afterKill removes the killed child's CPU-res
 	const reserveArgs = [];
 	await runStart({
 		env: { PI_WORKER_NAME: "box-1", PI_UPDATES_LOOK: "1" },
-		makeDoctorSpawner: (args) => (constructions.push(args), { start() {}, runOnce: async () => {}, close: async () => {} }),
+		makeDoctorSpawner: (args) => (args.events === undefined && constructions.push(args), { start() {}, runOnce: async () => {}, close: async () => {} }),
 		makeUpdatesRunner: (args) => (runners.push(args), { start() {}, runOnce: async () => {}, close: async () => {} }),
 		makeCpuReserve: (args) => (reserveArgs.push(args), { sync: async () => true, states: () => states }),
 		execDockerBounded: async (args, opts) => (docker.push({ args, opts }), answer),
@@ -3522,7 +3553,7 @@ test("issue #1049: an unnamed worker's afterKill removes the name its doctor chi
 	const docker = [];
 	let states = [];
 	await runStart({
-		makeDoctorSpawner: (args) => (constructions.push(args), { start() {}, runOnce: async () => {}, close: async () => {} }),
+		makeDoctorSpawner: (args) => (args.events === undefined && constructions.push(args), { start() {}, runOnce: async () => {}, close: async () => {} }),
 		makeCpuReserve: () => ({ sync: async () => true, states: () => states }),
 		execDockerBounded: async (args, opts) => (docker.push({ args, opts }), { code: 0, stdout: "" }),
 	});
@@ -3552,7 +3583,7 @@ test("issue #1049: an unnamed worker's afterKill removes the name its doctor chi
 		env: { PI_BACKENDS: "podman,local" },
 		makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" }), makeHost: () => fakeHost(),
 		readPodmanInfo: PODMAN_INFO(), jobUserIdentity: PODMAN_ID,
-		makeDoctorSpawner: (args) => (mixed.push(args), { start() {}, runOnce: async () => {}, close: async () => {} }),
+		makeDoctorSpawner: (args) => (args.events === undefined && mixed.push(args), { start() {}, runOnce: async () => {}, close: async () => {} }),
 		makeCpuReserve: () => ({ sync: async () => true, states: () => [] }),
 		execDockerBounded: async (args, opts) => (mixedDocker.push({ args, opts }), { code: 0, stdout: "" }),
 	});
@@ -3567,7 +3598,7 @@ test("issue #1049: an unnamed worker's afterKill removes the name its doctor chi
 		jobUserIdentity: PODMAN_ID, observationFs: PODMAN_FILES, readPodmanInfo: PODMAN_INFO(),
 		makePodmanReaper: () => async () => ({ reaped: true }),
 		bootImage: { ok: true, image: "pi-job:ci", imageDigest: "sha256:pod", piVersion: "0.80.7", capabilities: ["anyUid"] },
-		makeDoctorSpawner: (args) => (podmanOnly.push(args), { start() {}, runOnce: async () => {}, close: async () => {} }),
+		makeDoctorSpawner: (args) => (args.events === undefined && podmanOnly.push(args), { start() {}, runOnce: async () => {}, close: async () => {} }),
 		makeCpuReserve: () => ({ sync: async () => true, states: () => [{ venue: "local", method: "helper", status: "held" }] }),
 		execDockerBounded: async (args, opts) => (podmanDocker.push({ args, opts }), { code: 0, stdout: "" }),
 	});

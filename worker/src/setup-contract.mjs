@@ -3,8 +3,8 @@ export const SETUP_VERSION = 1;
 export const SETUP_LIMITS = Object.freeze({ inputBytes: 64 * 1024, outputBytes: 256 * 1024, keyBytes: 4096, serviceMs: 60_000, doctorMs: 120_000, killGraceMs: 2000, readinessMs: 90_000 });
 export const SETUP_OPERATIONS = Object.freeze(["setup-worker-install", "setup-worker-start", "setup-worker-stop", "setup-worker-restart", "setup-receiver-install", "setup-receiver-start", "setup-receiver-stop", "setup-receiver-restart", "setup-egress-start", "setup-doctor", "setup-provider-key", "setup-provider-key-replace", "setup-env-set", "setup-env-unset"]);
 export const SETUP_STATES = Object.freeze(["planned", "unchanged", "applied", "refused", "partial", "unknown"]);
-export const SETUP_REASONS = Object.freeze(["ready", "invalid-request", "unsupported", "unavailable", "unsafe-deployment", "unsafe-entry", "foreign-service", "missing-service", "missing-receiver", "service-exists", "manager-unavailable", "unsafe-dependencies", "plan-stale", "setup-busy", "process-failed", "process-timeout", "readback-unavailable", "already-running", "egress-off", "gateway-egress", "remote-runtime", "unsafe-proxy", "proxy-refresh-required", "provider-unsupported", "provider-host-auth", "provider-shadowed", "provider-managed", "key-present", "key-missing", "key-invalid", "env-unsafe", "doctor-incomplete", "doctor-published", "expired", "wrong-host", "running", "restarting", "not-managed", "requests-full", "host-takes-no-requests", "host-not-live", "host-did-not-answer", "registry-unread", "key-unknown", "key-never", "key-local", "key-secret", "invalid-value", "settings-invalid", "seal-invalid", "key-not-secret", "no-seal-key", "seal-key-changed", "app-hook-failed", "leftover-gone", "leftover-held", "no-pi-setup", "pi-literal-secret", "no-overlay-dir", "auth-unconfigured", "auth-connection-unknown", "auth-other-host", "auth-connection-inactive", "auth-usage-unsupported", "usage-unavailable", "trial-not-needed", "login-busy", "login-gone", "login-not-asking", "worker-stopping", "not-npm-install", "not-published", "not-newer", "foreign-package", "upgrading", "npm-unavailable", "no-lockfile"]);
-export const SETUP_EFFECTS = Object.freeze(["write-worker-unit", "write-receiver-unit", "start-worker", "start-receiver", "stop-worker", "stop-receiver", "restart-worker", "restart-receiver", "write-stack-files", "start-valkey", "start-proxy", "start-keeper", "write-provider-key", "publish-doctor", "start-doctor", "restart-scheduled", "write-env", "write-settings", "set-app-hook", "remove-leftover", "start-import", "start-login", "send-login-answer", "stop-login", "sign-out", "read-usage", "grant-trial", "start-upgrade"]);
+export const SETUP_REASONS = Object.freeze(["ready", "invalid-request", "unsupported", "unavailable", "unsafe-deployment", "unsafe-entry", "foreign-service", "missing-service", "missing-receiver", "service-exists", "manager-unavailable", "unsafe-dependencies", "plan-stale", "setup-busy", "process-failed", "process-timeout", "readback-unavailable", "already-running", "egress-off", "gateway-egress", "remote-runtime", "unsafe-proxy", "proxy-refresh-required", "provider-unsupported", "provider-host-auth", "provider-shadowed", "provider-managed", "key-present", "key-missing", "key-invalid", "env-unsafe", "doctor-incomplete", "doctor-published", "expired", "wrong-host", "running", "restarting", "not-managed", "requests-full", "host-takes-no-requests", "host-not-live", "host-did-not-answer", "registry-unread", "key-unknown", "key-never", "key-local", "key-secret", "invalid-value", "settings-invalid", "seal-invalid", "key-not-secret", "no-seal-key", "seal-key-changed", "app-hook-failed", "leftover-gone", "leftover-held", "no-pi-setup", "pi-literal-secret", "no-overlay-dir", "auth-unconfigured", "auth-connection-unknown", "auth-other-host", "auth-connection-inactive", "auth-usage-unsupported", "usage-unavailable", "trial-not-needed", "login-busy", "login-gone", "login-not-asking", "worker-stopping", "not-npm-install", "not-published", "not-newer", "foreign-package", "upgrading", "npm-unavailable", "no-lockfile", "no-own-pi", "canary-venue", "canary-model", "canary-no-sources", "canary-busy"]);
+export const SETUP_EFFECTS = Object.freeze(["write-worker-unit", "write-receiver-unit", "start-worker", "start-receiver", "stop-worker", "stop-receiver", "restart-worker", "restart-receiver", "write-stack-files", "start-valkey", "start-proxy", "start-keeper", "write-provider-key", "publish-doctor", "start-doctor", "restart-scheduled", "write-env", "write-settings", "set-app-hook", "remove-leftover", "start-import", "start-login", "send-login-answer", "stop-login", "sign-out", "read-usage", "grant-trial", "start-upgrade", "start-pi-update", "start-canary"]);
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const keys = (value, allowed) => object(value) && Object.keys(value).every((key) => allowed.includes(key));
 const short = (value, max = 128) => typeof value === "string" && value.length > 0 && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value);
@@ -67,7 +67,27 @@ export { validSetupRequest as validateSetupRequest, validSetupResult as validate
  * worker installs beside itself and then restarts.
  */
 export const HOST_REQUESTS_VERSION = 1;
-export const HOST_OPERATIONS = Object.freeze(["doctor", "worker-restart", "receiver-restart", "egress-start", "env-set", "env-unset", "overlay-set", "overlay-unset", "leftover-remove", "import-pi", "auth-login", "auth-logout", "auth-usage", "auth-trial", "upgrade"]);
+export const HOST_OPERATIONS = Object.freeze(["doctor", "worker-restart", "receiver-restart", "egress-start", "env-set", "env-unset", "overlay-set", "overlay-unset", "leftover-remove", "import-pi", "auth-login", "auth-logout", "auth-usage", "auth-trial", "upgrade", "pi-update", "canary"]);
+/**
+ * Issue #1293 (PR 6c): updating the host's own pi, and a model canary run by the host's worker.
+ *
+ * `pi-update` takes nothing: its plan says which pi the worker's account runs (`installed`), the version pi-dispatch is
+ * tested with (`tested`), what the host's last updates look found newest (`newest`, `checks` pi-dispatch's own checks on
+ * it, `lookAt`), and how the last update asked here ended (`last`); its apply runs `pi update --all` as the worker's
+ * bounded child under the deployment's setup lock, held until it ends. `no-own-pi`: the account has no pi of its own on
+ * its PATH (pi-dispatch's own copy moves with a release, never by this).
+ *
+ * `canary` takes `{ role, model, flow, count, capUsd }`, `pi-dispatch canary`'s own options: its plan says how many
+ * retained runs this host would replay (`sources`), each one's share of the cap, the bound, and how the last canary
+ * asked here ended; its apply starts the canary as the worker's bounded child, which a worker that stops ends gracefully
+ * (`CHILD_STOP_GRACE_MS`). `canary-venue` (not the local Docker venue alone), `canary-model` (not a pinned first-party
+ * chat model), `canary-no-sources` (no completed run of the flow under the role kept here in seven days),
+ * `canary-busy` (another canary holds the deployment lease now). Effects: `start-pi-update` and `start-canary`.
+ */
+export const PI_UPDATE_ENDINGS = Object.freeze(["updated", "unchanged", "failed", "timed-out", "stopped"]);
+export const CANARY_ENDINGS = Object.freeze(["completed", "partial", "refused", "failed", "timed-out", "stopped"]);
+/** Why a canary that refused ended, from its fixed error line; `other` for a line not in this list. */
+export const CANARY_ENDING_REASONS = Object.freeze(["busy", "jobs-active", "paused", "no-sources", "stopped", "image", "credential", "venue", "source", "other"]);
 /**
  * Issue #1293 (PR 6): a leftover job container's removal, and the import of the host's own pi setup into its overlay.
  * `leftover-remove` names one container (`{ name }`, a `pi-job-` name) or all of them (`{ all: true }`); its plan lists
@@ -117,7 +137,7 @@ export const HOST_RESTART_MODES = Object.freeze(["drained", "now"]);
  * for a plan and thirty for an apply, 32 pending per host, results kept 7 days and 1,000 jobs, a drained restart's
  * deadline 1 to 240 minutes, and a request stamped up to 30 seconds ahead of the host's clock still taken.
  */
-export const HOST_LIMITS = Object.freeze({ requestTtlMs: 120_000, planWaitMs: 10_000, applyWaitMs: 30_000, pendingMax: 32, resultAgeSeconds: 7 * 86_400, resultCount: 1000, deadlineMinMinutes: 1, deadlineMaxMinutes: 240, aheadMs: 30_000, jobsListed: 20, envValueMax: 1024, overlayValueMax: 128, envDrainedMinutes: 30, secretValueMax: 4096, leftoversMax: 32, venuesMax: 8, importNamesListed: 20, importBoundMs: 600_000, loginBoundMs: 300_000, loginKeepMs: 120_000, loginAsksMax: 4, loginAnswerMax: 4096, loginFramesMax: 16, authCallMs: 20_000, usageWindowsMax: 8 });
+export const HOST_LIMITS = Object.freeze({ requestTtlMs: 120_000, planWaitMs: 10_000, applyWaitMs: 30_000, pendingMax: 32, resultAgeSeconds: 7 * 86_400, resultCount: 1000, deadlineMinMinutes: 1, deadlineMaxMinutes: 240, aheadMs: 30_000, jobsListed: 20, envValueMax: 1024, overlayValueMax: 128, envDrainedMinutes: 30, secretValueMax: 4096, leftoversMax: 32, venuesMax: 8, importNamesListed: 20, importBoundMs: 600_000, loginBoundMs: 300_000, loginKeepMs: 120_000, loginAsksMax: 4, loginAnswerMax: 4096, loginFramesMax: 16, authCallMs: 20_000, usageWindowsMax: 8, piUpdateBoundMs: 600_000, canaryCountMax: 10, canaryReplayMs: 30 * 60_000, canaryMarginMs: 10 * 60_000 });
 /**
  * Issue #1293 (PR 5, `INT-HOST-SEAL-KEY`): a secret's `env-set` is Add (the slot empty) or Replace (the slot holds a
  * value), as a provider key's is (`INT-CONSOLE-SETUP-HOST`), and carries its value only at the apply, sealed to the host's
@@ -209,6 +229,17 @@ function authPlanOk(op, plan) {
 	if (op === "auth-trial") return keys(plan, ["connection", "provider", "blocked", "trialAvailable"]) && authProvider(plan.provider) && bool(plan.blocked) && bool(plan.trialAvailable);
 	return false;
 }
+/** Issue #1293 (PR 6c): a release's version, as `pi --version` and the registry write it. */
+const versionText = (v) => typeof v === "string" && v.length <= 64 && /^\d{1,9}\.\d{1,9}\.\d{1,9}(?:-[0-9A-Za-z.-]{1,40})?$/.test(v);
+const orNull = (ok) => (v) => v === null || ok(v);
+/** A canary's options as `pi-dispatch canary` takes them: `MODEL_ROLE_RE`, a `provider/model` ref, `SKILL_NAME_RE`, a count of 1 to 10, a dollar cap. */
+const canaryRole = (v) => typeof v === "string" && /^[a-z][a-z0-9_-]{0,31}$/.test(v) && v !== "inherit";
+const canaryModel = (v) => typeof v === "string" && /^[a-z0-9][a-z0-9._-]{0,63}\/[\x21-\x2e\x30-\x7e]{1,128}$/.test(v);
+const canaryFlow = (v) => typeof v === "string" && /^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/.test(v);
+const usdText = (v) => typeof v === "string" && /^(0|[1-9]\d{0,6})(\.\d{1,6})?$/.test(v) && Number(v) > 0 && Number(v) <= 1_000_000;
+/** The canary's last ending as a plan says it: when, how, why (a closed word, or null), and for which role, model and flow. */
+const canaryLast = (v) => v === null || (keys(v, ["at", "state", "reason", "role", "model", "flow"]) && count(v.at) && CANARY_ENDINGS.includes(v.state) && (v.reason === null || CANARY_ENDING_REASONS.includes(v.reason)) && canaryRole(v.role) && canaryModel(v.model) && canaryFlow(v.flow));
+const piUpdateLast = (v) => v === null || (keys(v, ["at", "state", "before", "after"]) && count(v.at) && PI_UPDATE_ENDINGS.includes(v.state) && orNull(versionText)(v.before) && orNull(versionText)(v.after));
 
 /**
  * A host operation's input, rebuilt from a closed set (null where it is not one): `worker-restart` takes `mode`, and
@@ -242,6 +273,12 @@ export function hostInputOf(op, input) {
 	// Issue #1293 (PR 6b): one connection by its id; a sign-in by its step, its answer sealed at the apply alone.
 	if (op === "auth-login") return loginInputOf(input);
 	if (HOST_AUTH_OPERATIONS.includes(op)) return keys(input, ["connection"]) && connectionName(input.connection) ? { connection: input.connection } : null;
+	// Issue #1293 (PR 6c): a canary's five options, each its own closed shape; nothing else.
+	if (op === "canary") {
+		if (!keys(input, ["role", "model", "flow", "count", "capUsd"]) || !canaryRole(input.role) || !canaryModel(input.model) || !canaryFlow(input.flow) || !usdText(input.capUsd)) return null;
+		if (!Number.isSafeInteger(input.count) || input.count < 1 || input.count > HOST_LIMITS.canaryCountMax) return null;
+		return { role: input.role, model: input.model, flow: input.flow, count: input.count, capUsd: input.capUsd };
+	}
 	return HOST_OPERATIONS.includes(op) && (input === undefined || keys(input, [])) ? {} : null;
 }
 
@@ -275,6 +312,14 @@ function hostPlanOk(op, plan) {
 			&& names(plan.extensions, entryName, HOST_LIMITS.importNamesListed) && count(plan.extensionsMore) && count(plan.blocked) && count(plan.disabled) && names(plan.packages, packageName, HOST_LIMITS.importNamesListed) && count(plan.packagesMore);
 	}
 	if (HOST_AUTH_OPERATIONS.includes(op)) return authPlanOk(op, plan);
+	if (op === "pi-update") {
+		return keys(plan, ["boundSec", "running", "installed", "tested", "newest", "checks", "lookAt", "last"]) && count(plan.boundSec, 3600) && bool(plan.running) && orNull(versionText)(plan.installed) && orNull(versionText)(plan.tested) && orNull(versionText)(plan.newest)
+			&& (plan.checks === null || ["passing", "failing", "pending", "unknown"].includes(plan.checks)) && at(plan.lookAt) && piUpdateLast(plan.last);
+	}
+	if (op === "canary") {
+		return keys(plan, ["role", "model", "flow", "count", "capMicros", "sources", "shareMicros", "boundMin", "running", "last"]) && canaryRole(plan.role) && canaryModel(plan.model) && canaryFlow(plan.flow) && count(plan.count, HOST_LIMITS.canaryCountMax) && plan.count >= 1
+			&& count(plan.capMicros, 1_000_000_000_000) && plan.capMicros > 0 && count(plan.sources, HOST_LIMITS.canaryCountMax) && count(plan.shareMicros, plan.capMicros) && count(plan.boundMin, 24 * 60) && bool(plan.running) && canaryLast(plan.last);
+	}
 	if (op === "egress-start") return keys(plan, ["running", "engine", "effects"]) && bool(plan.running) && ["docker", "podman"].includes(plan.engine) && Array.isArray(plan.effects) && plan.effects.length <= SETUP_EFFECTS.length && plan.effects.every((e) => SETUP_EFFECTS.includes(e));
 	if (op === "upgrade") return upgradePlanOk(plan);
 	return false;
