@@ -43,16 +43,17 @@ export function looseSetupPath(entry, { realpath = realpathSync, stat = statSync
 export const shellWord = (value) => /^[A-Za-z0-9_./+-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
 /**
  * What to run for a `looseSetupPath` answer. Inside the deployment, the whole folder, since npm left all of it that way; a folder above
- * it, that folder alone, since a recursive change there would reach far more than this deployment.
+ * it, that folder alone, since a recursive change there would reach far more than this deployment. `then` is what to do after it
+ * (issue #1371: the console's setup page says to restart the console, which checks the entry when it starts).
  */
-export function looseSetupAdvice({ path, mode }, deployment) {
+export function looseSetupAdvice({ path, mode }, deployment, { then = "run this again" } = {}) {
 	const rel = relative(deployment, path);
 	const inside = rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
 	const above = !inside && !relative(path, deployment).startsWith("..");
 	const what = `${path} can be written by its group or others (mode ${mode.toString(8).padStart(3, "0")}), so another account could change what a service runs`;
-	if (inside) return `${what}. npm installs that way under a umask of 002, which Debian and Ubuntu give a user with a group of their own. Run chmod -R go-w ${shellWord(deployment)}, and umask 022 before any later npm install here, then run this again.`;
-	if (above) return `${what}. Run chmod go-w ${shellWord(path)}, then run this again.`;
-	return `${what}. Run chmod -R go-w on the folder it was installed in, then run this again.`;
+	if (inside) return `${what}. npm installs that way under a umask of 002, which Debian and Ubuntu give a user with a group of their own. Run chmod -R go-w ${shellWord(deployment)}, and umask 022 before any later npm install here, then ${then}.`;
+	if (above) return `${what}. Run chmod go-w ${shellWord(path)}, then ${then}.`;
+	return `${what}. Run chmod -R go-w on the folder it was installed in, then ${then}.`;
 }
 export function resolveSetupWorkerEntry({ entry = fileURLToPath(new URL("./cli.mjs", import.meta.url)), uid = process.geteuid?.(), realpath = realpathSync, readFile = readFileSync, stat = statSync, exists = existsSync } = {}) {
 	// `loose` says when a mode is what refused it; the refusal itself is the same either way.

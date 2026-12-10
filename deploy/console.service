@@ -30,6 +30,10 @@ StartLimitBurst=5
 
 [Service]
 Type=simple
+# Issue #1371: what this service writes (its run history, its settings, an upgrade's npm install) is closed to its
+# group and to others, whatever umask the account's sessions give it: Debian and Ubuntu give a user with a group of
+# their own 002. A unit installed before this line is still setup's own, and doctor says to install it again.
+UMask=0022
 User=pi
 WorkingDirectory=/opt/pi-dispatch
 # Says a service manager runs this console, so it may restart itself when a person asks from its own pages (issue

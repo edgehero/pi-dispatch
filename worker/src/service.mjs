@@ -185,6 +185,35 @@ export const PLIST_CONSOLE_MANAGED_ENTRY = "\t\t<!-- issue #1293: a service mana
 export const PLIST_MANAGED_ENTRY = "\t\t<!-- issue #1293: a service manager runs this worker, so it may restart itself (exit 75, which KeepAlive restarts) -->\n\t\t<key>PI_SERVICE_MANAGED</key>\n\t\t<string>1</string>";
 /** The plist template's header lines on the same restart, which the release before them did not have. */
 export const PLIST_RESTART_NOTE = " A person's Restart from the console (issue #1293) makes\n  the worker exit 75 (EXIT_WORKER_RESTART), which is not a clean exit, so KeepAlive starts it again.\n  `pi-dispatch service` puts PI_SERVICE_MANAGED=1 in the EnvironmentVariables dict it adds (a path and a\n  marker, never a credential), which says a manager runs the worker; without it the worker refuses that restart.";
+/**
+ * Issue #1371: the umask every rendered unit sets, so what a service writes is closed to its group and to others whatever
+ * the account's sessions give it (`pam_umask` with user private groups gives 002 on Debian 13, and a systemd user
+ * manager takes its umask from the same PAM stack). Measured in a Debian lab at 002: the run records and the settings
+ * overlay came out 664, everything written with its own mode as before. systemd's `UMask=` in the three units; launchd's
+ * `Umask` key (decimal) in the plist the three derive from. nssm has no umask: Windows files take their folder's ACL.
+ * Spelled once, for the pin table and for `withoutUmask`, which lets a unit rendered before them still count as setup's own.
+ */
+export const UNIT_UMASK_LINES = "# Issue #1371: what this service writes (its run history, its settings, an upgrade's npm install) is closed to its\n# group and to others, whatever umask the account's sessions give it: Debian and Ubuntu give a user with a group of\n# their own 002. A unit installed before this line is still setup's own, and doctor says to install it again.\nUMask=0022\n";
+export const PLIST_UMASK_ENTRY = "\n\t<!-- issue #1371: umask 022 (18 in decimal) for what the service writes, whatever its login session's umask -->\n\t<key>Umask</key>\n\t<integer>18</integer>\n";
+/** A unit as the release before the umask rendered it: today's render with its lines taken out. */
+export function withoutUmask(text) {
+	return String(text).replace(UNIT_UMASK_LINES, "").replace(PLIST_UMASK_ENTRY, "");
+}
+/**
+ * The renders an installed unit may be and still be setup's own: today's, the one before the umask (issue #1371), and
+ * the one before the managed marker too (issue #1293, PR 3). An older install keeps its Setup actions until it is
+ * installed again; doctor says which units to install again.
+ */
+export function setupOwnRenders(text) {
+	return [text, withoutUmask(text), withoutManagedMarker(withoutUmask(text))];
+}
+/** Whether an installed unit sets the service's umask (systemd `UMask=`, launchd `Umask`); null where none can (nssm). */
+export function unitSetsUmask(text, platform) {
+	if (typeof text !== "string") return null;
+	if (platform === "linux") return /^[ \t]*UMask[ \t]*=/m.test(text);
+	if (platform === "darwin") return /<key>Umask<\/key>/.test(text);
+	return null;
+}
 /** A unit as the release before the marker rendered it: today's render with the marker's lines taken out. */
 export function withoutManagedMarker(text) {
 	return String(text).replace(WORKER_MANAGED_LINES, "").replace(WORKER_RESTART_EXIT_LINES, "").replace(`\n${PLIST_MANAGED_ENTRY}`, "").replace(PLIST_RESTART_NOTE, "").replace(CONSOLE_MANAGED_LINES, "").replace(CONSOLE_RESTART_EXIT_LINES, "").replace(`\n${PLIST_CONSOLE_MANAGED_ENTRY}`, "");
@@ -202,6 +231,7 @@ export const TEMPLATE_PINS = {
 		"After=network-online.target docker.service", // → without docker.service on an openshell deployment whose engine is podman and that blesses no `local` (issue #707); the openshell gateway's Wants=/After= go at the \nWants= anchor above
 		WORKER_MANAGED_LINES, // issue #1293: byte for byte, so `withoutManagedMarker` finds it (a unit from before it is still setup's own)
 		WORKER_RESTART_EXIT_LINES,
+		UNIT_UMASK_LINES, // issue #1371: byte for byte, so `withoutUmask` finds it (a unit from before it is still setup's own)
 		// Byte-for-byte survivors — semantics the render must not lose:
 		"RestartPreventExitStatus=2", // EXIT_POLICY is never restarted (a retry loop is a bill)
 		"StartLimitIntervalSec=60",
@@ -215,6 +245,7 @@ export const TEMPLATE_PINS = {
 		"EnvironmentFile=/opt/pi-dispatch/.env",
 		"\nUser=pi\n",
 		"WantedBy=multi-user.target",
+		UNIT_UMASK_LINES, // issue #1371
 		// Byte-for-byte survivors — semantics the render must not lose, matching worker.service's list
 		// above. Added with #187: the receiver had none of the three, so any config it could not parse
 		// produced an unbounded five-second restart loop, and `service install` rendering them away would
@@ -232,6 +263,7 @@ export const TEMPLATE_PINS = {
 		"WorkingDirectory=/opt/pi-dispatch",
 		"\nUser=pi\n",
 		"WantedBy=multi-user.target",
+		UNIT_UMASK_LINES, // issue #1371
 		"RestartPreventExitStatus=2", // serve's refusals (no operator token, the lock held, an unusable listen) exit 2, and the next start would refuse the same way
 		CONSOLE_MANAGED_LINES, // issue #1293 (PR 4): byte for byte, so `withoutManagedMarker` finds it (a unit from before it is still setup's own)
 		CONSOLE_RESTART_EXIT_LINES,
@@ -249,6 +281,7 @@ export const TEMPLATE_PINS = {
 		"<key>SuccessfulExit</key>", // the KeepAlive shape the wrapper's exit-2 conversion pairs with
 		"<integer>30</integer>", // ExitTimeOut — room for the SIGTERM drain
 		PLIST_RESTART_NOTE, // issue #1293: byte for byte, so `withoutManagedMarker` finds it (a plist from before it is still setup's own)
+		PLIST_UMASK_ENTRY, // issue #1371: byte for byte, so `withoutUmask` finds it
 	],
 	// Windows is command-driven, not file-rendered: install SPAWNS nssmSequence() below instead of
 	// copying the .cmd. These pins hold the worked example to the same values the sequence uses, so
@@ -727,7 +760,8 @@ async function setupServicePlan(ctx, operation) {
 		// A hand-edited unit can launch anything this account can launch; it is not a setup-owned service. Issue #1293: one
 		// rendered before the worker's PI_SERVICE_MANAGED marker (and the plist header's lines on it, which the receiver's and
 		// the console's plists share) differs by those alone and is still setup's own.
-		if (before !== text && before !== withoutManagedMarker(text)) return no("foreign-service");
+		// Issue #1371: one rendered before the umask lines too (`setupOwnRenders`).
+		if (!setupOwnRenders(text).includes(before)) return no("foreign-service");
 	}
 	if (operation === "install" && before !== null) return no("service-exists");
 	if (operation !== "install" && before === null) return no("missing-service");

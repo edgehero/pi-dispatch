@@ -2,6 +2,7 @@ import { providerInventoryView } from "./provider-inventory.mjs";
 /** #774: safe setup facts and evidence-derived progress. No host execution belongs in this reader. */
 import { firstRunState, FIRST_RUN_STATES, doctorHostsOf, doctorStale } from "./doctor-view.mjs";
 import { GITHUB_APP_REASONS, GITHUB_APP_SHAPES, GITHUB_APP_STEPS, SETUP_OPERATIONS, SETUP_REASONS, githubAppName } from "@edgehero/pi-dispatch/setup-contract";
+import { looseSetupAdvice } from "@edgehero/pi-dispatch/setup-host-entry";
 
 export const SETUP_ACTIONS = Object.freeze([...SETUP_OPERATIONS, "setup-viewer-add", "setup-viewer-revoke"]);
 export const SETUP_PROGRESS_STATES = Object.freeze({
@@ -26,6 +27,18 @@ export const SETUP_REASON_TEXT = Object.freeze(Object.fromEntries(SETUP_REASONS.
   "missing-receiver": "Install the receiver package on the host before starting its service.",
 })[reason] ?? `Host setup reports ${reason}. Inspect the host with pi-dispatch doctor before retrying.`])));
 
+/**
+ * Issue #1371: `unsafe-entry` with what the check found loose, in #1354's words (`looseSetupAdvice`): the path, its mode,
+ * why npm leaves it so and what to run on the host, then a console restart, since the console checks the entry when it
+ * starts. Only an operator's, from an absolute path and a mode this console read itself; anything else keeps the
+ * general sentence.
+ */
+const absolute = (value) => typeof value === "string" && value.length > 0 && value.length <= 4096 && /^(?:\/|[A-Za-z]:\\)/.test(value) && !/[\u0000-\u001f\u007f]/.test(value);
+export function unsafeEntryText(loose, deployment) {
+  if (!loose || !absolute(loose.path) || !Number.isSafeInteger(loose.mode) || loose.mode < 0 || loose.mode > 0o7777 || !absolute(deployment)) return SETUP_REASON_TEXT["unsafe-entry"];
+  return `The worker entry is not one only this account can change: ${looseSetupAdvice({ path: loose.path, mode: loose.mode }, deployment, { then: "restart the console, which checks the entry when it starts" })}`;
+}
+
 /** Rebuild known fields, rather than trusting an executor result or copying its diagnostics into a page. */
 export function setupFacts(raw, { role = "viewer" } = {}) {
   const enabled = raw?.enabled === true;
@@ -39,7 +52,7 @@ export function setupFacts(raw, { role = "viewer" } = {}) {
       reason: Object.hasOwn(SETUP_REASON_TEXT, item.reason) ? item.reason : null }];
   });
   return {
-    enabled, reasonCode, reason: enabled ? null : reasonCode === null ? SETUP_UNAVAILABLE : SETUP_REASON_TEXT[reasonCode], actions,
+    enabled, reasonCode, reason: enabled ? null : reasonCode === null ? SETUP_UNAVAILABLE : reasonCode === "unsafe-entry" && role === "operator" && raw?.entryLoose ? unsafeEntryText(raw.entryLoose, raw.deployment) : SETUP_REASON_TEXT[reasonCode], actions,
     providerKey: role === "operator" && /^[A-Z][A-Z0-9_]{0,79}$/.test(raw?.providerKey ?? "") ? raw.providerKey : null,
     allowlistCount: Number.isSafeInteger(raw?.allowlistCount) && raw.allowlistCount >= 0 ? raw.allowlistCount : null,
     progress, providerKeys: providerInventoryView(raw?.providerKeys),

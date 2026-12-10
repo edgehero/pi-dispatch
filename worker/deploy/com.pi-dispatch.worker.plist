@@ -67,6 +67,10 @@
 	<key>RunAtLoad</key>
 	<true/>
 
+	<!-- issue #1371: umask 022 (18 in decimal) for what the service writes, whatever its login session's umask -->
+	<key>Umask</key>
+	<integer>18</integer>
+
 	<key>KeepAlive</key>
 	<dict>
 		<key>SuccessfulExit</key>

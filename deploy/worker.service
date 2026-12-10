@@ -44,6 +44,10 @@ StartLimitBurst=5
 
 [Service]
 Type=simple
+# Issue #1371: what this service writes (its run history, its settings, an upgrade's npm install) is closed to its
+# group and to others, whatever umask the account's sessions give it: Debian and Ubuntu give a user with a group of
+# their own 002. A unit installed before this line is still setup's own, and doctor says to install it again.
+UMask=0022
 # On native Linux a job container runs as this account's uid (issue #341), so a local-folder trigger's folder
 # must be writable by it, and the account must not be root.
 User=pi

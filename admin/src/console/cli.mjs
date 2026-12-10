@@ -944,7 +944,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // sealed secrets, so one key per session and 32 per process hold across both (`INT-CONSOLE-SETUP-HOST`).
     privateInputs = m.privateInputs?.makePrivateInputs({ now }) ?? null;
     setup = m.setupActions?.makeSetupActions({
-      broker: setupBroker, enabled: setupEnabled, reason: setupReason, tokensPath: config.tokensPath, deployment: config.dir,
+      broker: setupBroker, enabled: setupEnabled, reason: setupReason, entryLoose: setupReason === "unsafe-entry" ? setupEntry?.loose ?? null : null, tokensPath: config.tokensPath, deployment: config.dir,
       provider: setupProvider, sessions, readTokens, now, fs, ...(privateInputs ? { privateInputs } : {}),
       operations: setupOperations,
       readExposure: makeSetupExposureReader({

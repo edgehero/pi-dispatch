@@ -8,16 +8,22 @@ import { SETUP_LIMITS, SETUP_VERSION, validSetupRequest, validSetupResult } from
 import { setupDeploymentIdentity } from "@edgehero/pi-dispatch/setup-lock";
 import { resolveSetupWorkerEntry } from "@edgehero/pi-dispatch/setup-host-entry";
 
-/** Resolve from the deployment first; a globally installed console may share its durable worker's module tree. */
+/**
+ * Resolve from the deployment first; a globally installed console may share its durable worker's module tree. A refusal
+ * keeps the first path a check refused for its mode (`loose`, issue #1371), the deployment's before the console's own, so
+ * the setup page can name it as `up --console` does (#1354).
+ */
 export function setupWorkerEntry(deployment, { resolveFrom = () => join(deployment, "node_modules", "@edgehero", "pi-dispatch", "src", "entry.mjs"), resolveOwn = (specifier) => fileURLToPath(import.meta.resolve(specifier)), check = resolveSetupWorkerEntry } = {}) {
+  let loose = null;
   for (const lookup of [resolveFrom, resolveOwn]) {
     try {
       const entry = join(dirname(lookup("@edgehero/pi-dispatch/entry")), "cli.mjs");
       const checked = check({ entry });
       if (!checked.refusal) return checked;
+      loose ??= checked.loose ?? null;
     } catch { /* the next installed tree may contain the worker */ }
   }
-  return { refusal: "unsafe-entry" };
+  return { refusal: "unsafe-entry", ...(loose ? { loose } : {}) };
 }
 
 /** Private identity also detects a replaced entry between previews without publishing source hashes. */
