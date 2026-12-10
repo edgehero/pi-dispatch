@@ -72,7 +72,7 @@ def hostsettings_page():
                   note("A restart cuts the tunnels of running jobs; the preview names them."), id_="p-whs-proxy")
     services = wcard("Services", wt([("Service", False), ("State", False), ("", False)], [
         ["Worker", "running 5.6.1", btn("Restart", "ghost", "rerun") + btn("Stop", "ghost", "pause")], ["Receiver", "not here", ""],
-        ["Network proxy", "down", btn("Start", "", "play")], ["Doctor", "every 24h, last 2m ago", btn("Run now", "ghost", "doctor")]]) +
+        ["Network proxy", "down", btn("Start", "", "play")], ["Leftover containers", "2, from jobs that ended", btn("Remove", "ghost", "cancel")], ["Doctor", "every 24h, last 2m ago", btn("Run now", "ghost", "doctor")]]) +
         acts(btn("The worker&#39;s log", "ghost", "runs")) + note("Uninstall is under Retire."), id_="p-whs-services")
     reqs = wcard("Requests to build3&#39;s worker", f'<ul class="wf-next">{rq(None, ("Start the proxy", "sent 14:20, taken 14:20, running"))}{rq("done", ("Labels: add big-disk", "done 13:02"))}{rq("refused", ("Memory budget 32 GiB", "refused: the machine has 24 GiB"))}{rq("noanswer", ("Pull 5.6.2", "no answer in 60s: is the worker running?"))}</ul>' +
                  note("The console asks; the machine&#39;s own worker does it and reports back. A worker before 5.7 says it cannot take requests."), id_="p-whs-requests")

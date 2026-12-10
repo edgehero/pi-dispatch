@@ -162,6 +162,7 @@ No report found a gap on WorkNewTask.
 - [ ] **Subscription plans.** WorkSpendViews (Breakdown): a form for subscriptions.json: price, counterfactual model, quota windows, plans only being considered. Source: docs/costs.md.
 - [ ] **Portfolio manager setup.** WorkSpendViews (Budget split): set it up (folder, floor, priorities, report channel) and turn it off (stop the manager, stop every plan, remove the split). Source: docs/portfolio-manager.md.
 - [ ] **Model lifecycle checks.** WorkModelsEdit: a form for model-proposals.json (providers to check, notice days, replacements) and declared cheaper routes. Source: docs/model-proposals.md.
+- [ ] **Canary as a button.** WorkModelsEdit draws the canary form; today a canary runs only on the host because a worker restart would cut it off. Build the button once a canary survives a worker restart. Source: docs/canary.md, owner 9 Dec (buttons).
 
 ## #1362: Settings, security and sign-in
 
@@ -183,7 +184,7 @@ No report found a gap on WorkNewTask.
 - [ ] **Restart banner.** WorkSignIn: the banner on every page for every role, with the .env-missing and Valkey-refused cases. Source: AccessStates.
 - [ ] **Error pages.** WorkSignIn: a 404 naming the requested id with the search pre-filled; the short-link 404 (`/run/acme/web/999` searches acme/web#999, two forges with the same path open the search); the short-link 503 "cannot tell whether it has a run"; 421 with the refused Host and the SSH tunnel command; 400 naming the field. Source: ErrorPage.
 - [ ] **Remembered browsers.** WorkSignIn: the one-time Remember this browser or Not now after a token sign-in (never for an agent token or a viewer invitation); the remembered-when column; a viewer sees only their own browsers; the Sign everyone out preview (sessions end, browsers forgotten, unopened links stop, tokens keep working). Source: DevicesScreen, `panels/devices.mjs`.
-- [ ] **Agent run grants.** WorkSecurity: PI_DISPATCH_RUN_ROOTS, PI_DISPATCH_RUN_PER_HOUR and PI_DISPATCH_AGENT_WRITES; the docs keep them in the process environment only, so the owner decides before a control is drawn. Source: docs/console.md Delegated agent control.
+- [ ] **Agent run grants.** WorkSecurity (What agent tokens may do): PI_DISPATCH_RUN_ROOTS, PI_DISPATCH_RUN_PER_HOUR and PI_DISPATCH_AGENT_WRITES become a person's controls (owner, 10 Dec), never an agent token's. The build first amends the requirements that keep them in the process environment. Source: docs/console.md Delegated agent control, specs/requirements.md.
 - [ ] **Global persona, skills and providers.** WorkSettings, WorkSkills: show and edit the global persona, the global skills and the custom providers in the overlay models.json. Source: docs/global-pi-overlay.md.
 - [ ] **Wait profiles.** WorkSettingsEdit: declare PI_WAIT_PROFILES; it needs a roots variable first, as secret resolvers have, so the .env editor must not just write it. Source: docs/wait-for.md.
 - [ ] **Folders on every machine.** WorkSettings (Connections): folders on each machine, and adding one that machine's worker checks. Source: docs/multi-host.md.
@@ -228,7 +229,7 @@ No report found a gap on WorkNewTask.
 - [ ] **Its rules and engine.** WorkAssistant: What it never does; who may chat (a viewer reads "for operators", an agent token is refused); the console-side credential rules; the engine's five layers, each tool with its approval, pinned versions, libraries checked, readable by viewers. Source: FleetChatStates, FleetChatEngine.
 - [ ] **Roadmaps and requests in the chat.** WorkAssistant: reading a roadmap and moving, pinning, unpinning or applying it, turning drive on when its bar is met (the chat's dispatch_roadmap_drive_on runs without asking then), and reading a request and its council when asked why a task waits. Source: RoadmapElsewhere, RequestElsewhere.
 - [ ] **A proposal card for every chat tool.** WorkAssistant: trigger_edit, trigger_delete, trigger_fire, starter_undo; resume, cancel, merge_stop; pause_add, pause_edit, pause_delete, limit_add, limit_delete; project_add, project_edit, project_delete; resident_add, resident_edit, resident_delete, resident_resume, resident_restart; artifact_pin, artifact_unpin; roadmap_add, roadmap_make, roadmap_dismiss, roadmap_view, roadmap_drive_on, roadmap_drive_off, roadmap_drive_stop; list_move, list_pin, list_unpin. Source: admin/src/chat-service.mjs.
-- [ ] **The same powers as the console.** WorkAssistant, WorkMap: nine tools exist only in the operator's pi extension (dispatch_set, dispatch_run, dispatch_rerun, dispatch_retry_failed, dispatch_remove_failed, dispatch_wait_cancel, dispatch_envelope_set, dispatch_priorities_set, dispatch_allocation_revert). The chat gains them as proposals a person confirms, as the owner decided on 9 Dec. Source: admin/src/index.ts.
+- [ ] **The same powers as the console.** WorkAssistant, WorkMap: nine tools exist only in the operator's pi extension (dispatch_set, dispatch_run, dispatch_rerun, dispatch_retry_failed, dispatch_remove_failed, dispatch_wait_cancel, dispatch_envelope_set, dispatch_priorities_set, dispatch_allocation_revert). The chat gains them as proposals a person confirms, as the owner decided on 10 Dec. Source: admin/src/index.ts.
 
 ## #1365: First run
 
@@ -290,7 +291,7 @@ No report found a gap on WorkNewTask.
 - [ ] **Secret values and bindings.** WorkSecurity, WorkIntegrations, WorkProjectSettings: a write-only secret value form, and binding a bundle on the project page. Source: #1293.
 - [ ] **General and connections controls.** WorkSettings: a Run progress switch; kept-page switches (render HTML, scripts behind a danger confirm, max files); editable .env declarations with what each does; Generate secret for the receiver; Import pi packages. Source: #1293.
 - [ ] **Triggers-file fields.** WorkAutomationEdit, WorkModels, WorkWatchLearn, WorkTask, WorkSpendViews, WorkProjectSettings: image and skills-folder fields, pool weights, watch-rule add, change and delete, the person-only answer-rule form, Re-base, and the project-limits form behind Change. Source: #1293.
-- [ ] **Buttons that act on another machine.** WorkHost, WorkHostSettings, WorkFleet: today the console runs host actions on its own machine only; a request the worker carries out needs REQ-OPERATOR-CONSOLE-SCREENS (g10) amended. Source: docs/multi-host.md, docs/console.md, REQ (g10).
+- [ ] **Buttons that act on another machine.** WorkHost, WorkHostSettings, WorkFleet: decided 10 Dec: amend (g10). #1293's host requests already built host-doctor, host-restart, receiver-restart and egress-start; WorkHostSettings' other requests (slots, budget, labels, image pull, proxy rules, leftover containers) follow the same path. Source: docs/multi-host.md, docs/console.md, REQ (g10).
 
 ### #1308: run outcomes
 

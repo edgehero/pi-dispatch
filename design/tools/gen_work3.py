@@ -315,6 +315,11 @@ def security_page():
         [code("ci-agent"), "agent", "14:12, 3 writes today", btn("Rotate", "ghost", "rerun") + btn("Revoke", "ghost", "cancel")]]) +
         '<p class="wf-sys__l">An operator changes things; a viewer sees where work is and what it delivered, not titles or text; an agent token acts only where the action rules let it. Rotate gives a new secret; Revoke ends access at once and signs out its browsers.</p>', id_="p-wse-access",
         end=btn("Add a token", "", "plus"))
+    agents = wcard("What agent tokens may do", wt([("Setting", False), ("Now", False), ("", False)], [
+        ["Folders an agent may run a task in", code("/srv/work") + " " + code("/srv/site"), btn("Change", "ghost", "edit")],
+        ["Tasks an agent may start an hour", "6", btn("Change", "ghost", "edit")],
+        ["Writes from a headless session", "off", btn("Change", "ghost", "edit")]]) +
+        '<p class="wf-sys__l">A person only, with a preview and Confirm; never an agent token. Adding a folder or raising the hourly count shows as a widening on its own line. Owner, 10 Dec.</p>', id_="p-wse-agents")
     updates = wcard("Updates", say("<b>pi 1.9.0 is out, and pi-dispatch&#39;s checks on it fail.</b> Jobs stay on 1.8.0 until the bump is green and released.", "attention", "fix") +
         wt([("What jobs run", False), ("Pinned", False), ("Newest", False), ("", False)], [
         ["pi, in every job", "1.8.0", "1.9.0", '<a class="link" href="#">The bump pull request</a>'],
@@ -328,7 +333,7 @@ def security_page():
                       ["13:58", "sam", "signed in from Chrome on Windows"], ["13:40", "ops", "adopted pi 1.8.0 on build3"]]), id_="p-wse-audit",
                   end='<a class="link" href="#">Export</a>')
     inner = (head("Settings", "Secrets, who has access, what is updated, and every write.") +
-             f'<div class="st">{setnav("Secrets")}<div class="wf-stack">{secrets}{access}{updates}{audit}</div></div>')
+             f'<div class="st">{setnav("Secrets")}<div class="wf-stack">{secrets}{access}{agents}{updates}{audit}</div></div>')
     return wshell("Settings", ["System", "Settings", "Secrets and access"], inner)
 
 
@@ -620,8 +625,8 @@ README3 = {
                      "The sign-in routes, the device code, the token check, remembered devices, roles.",
                      "It replaces SignIn, AccessStates, ErrorPage and DevicesScreen. The sign-in page is the one page outside the shell."),
     "WorkSecurity": rd("Settings > Secrets, Access, Updates and Audit log: names and states never values, who has which role, what each machine runs, and every write.",
-                       "- **Secrets**: problems first, then each bundle or profile by name, who uses it, when it was last read.\n- **Access**: each token with its role (operator, viewer, agent) and last use; Add a token, Rotate, Revoke.\n- **Updates**: pinned against newest, with the bump pull request when checks fail; an extension's canary and Adopt; Update pi on a host as a button. Each after a preview. Jobs never update anything.\n- **Audit log**: whether the chain holds, then the latest writes and refusals; Export.",
-                       ["p-wse-secrets", "p-wse-access", "p-wse-updates", "p-wse-audit"],
+                       "- **Secrets**: problems first, then each bundle or profile by name, who uses it, when it was last read.\n- **Access**: each token with its role (operator, viewer, agent) and last use; Add a token, Rotate, Revoke.\n- **What agent tokens may do**: the folders an agent may run a task in, tasks an hour, writes from a headless session; a person changes them (owner, 10 Dec).\n- **Updates**: pinned against newest, with the bump pull request when checks fail; an extension's canary and Adopt; Update pi on a host as a button. Each after a preview. Jobs never update anything.\n- **Audit log**: whether the chain holds, then the latest writes and refusals; Export.",
+                       ["p-wse-secrets", "p-wse-access", "p-wse-agents", "p-wse-updates", "p-wse-audit"],
                        "Secret profiles and bundles with their resolvers, roles, pinned versions per host, the hash-chained audit log.",
                        "It replaces SecretsScreen, UpdatesScreen and AuditScreen as sections of one Settings page (#1293)."),
     "WorkZeroTouch": rd("System > Runs > Zero touch: how often an attempt needed a person, where, and the fix for a question runs keep asking.",
