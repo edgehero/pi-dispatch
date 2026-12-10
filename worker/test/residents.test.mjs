@@ -477,8 +477,12 @@ test("starter makes the entry a starter's desk: only with a /desk command and mo
 	refuses({ desk: desk({ command: "/triage" }) }, /starter is read by a desk, whose command is \/desk <skill>/);
 	refuses({ desk: desk({ starter: undefined }) }, /a \/desk command reads its skill from a starter's desk\/ folder: name the starter/);
 	refuses({ desk: desk({ models: undefined, secrets: undefined, dayHoldUsd: undefined }) }, /a desk answers with a model/);
-	refuses({ desk: desk({ command: "/desk ../etc" }) }, /starter is read by a desk|name the starter/);
+	refuses({ desk: desk({ command: "/desk ../etc" }) }, /a desk's command is \/desk <skill> \[every=<minutes>\]/);
 	assert.equal(block({ desk: desk({ command: "/desk triage-board every=30" }) }).desk.command, "/desk triage-board every=30");
+	// The runner's bound, not one of its own (the lab: every=5 loaded, then every container exited command-error).
+	for (const every of [1, 5, 9, 1441, 9999]) refuses({ desk: desk({ command: `/desk triage-board every=${every}` }) }, new RegExp(`a desk's every is 10 to 1440 minutes, and every=${every} is outside it`));
+	for (const every of [10, 1440]) assert.equal(block({ desk: desk({ command: `/desk triage-board every=${every}` }) }).desk.command, `/desk triage-board every=${every}`);
+	refuses({ desk: desk({ command: "/desk", starter: "dev-team" }) }, /a desk's command is \/desk <skill>/);
 	assert.equal(residentsBlockVersion({ desk: desk() }), 17);
 	assert.equal(triggersFileVersionFor({ triggers: [], residents: { desk: desk() } }), 17);
 	assert.throws(() => parseTriggersDocument(doc({ desk: desk() }, 16), "/t.json"), /17|newer/, "a file stamped 16 holding it is refused");

@@ -26,6 +26,7 @@ import { builtinModel } from "@edgehero/pi-dispatch/model-catalog";
 import { baseUrlTarget } from "@edgehero/pi-dispatch/model-endpoints";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
+import { deskCommandProblem, isDeskCommand } from "@edgehero/pi-dispatch/starter-format";
 import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 
 /** The four actions this service plans. */
@@ -39,8 +40,6 @@ export const RESIDENT_ENTRY_FIELDS = Object.freeze(["name", "purpose", "command"
 // `messages` (issue #1266) opens a channel between two residents' populations, or from people, and `forgeRead` (issue
 // #1263) has the worker read a forge for it: each crosses a population as an exchange does.
 export const RESIDENT_PERSON_ONLY_FIELDS = Object.freeze(["image", "egress", "secrets", "secretsProfile", "forge", "folder", "worker", "venue", "console", "exchange", "privateEndpoints", "secretFiles", "reads", "messages", "forgeRead", "unset"]);
-/** The one command a chat proposal may give a resident: a starter's desk (`/desk <skill> [every=<minutes>]`). */
-export const RESIDENT_CHAT_COMMAND_RE = /^\/desk [a-z][a-z0-9-]{0,63}( every=[1-9][0-9]{0,3})?$/;
 const NAME_RE = /^[a-z][a-z0-9-]{0,22}[a-z0-9]$/;
 const DIGEST_RE = /^[a-z0-9][a-z0-9._/:-]{0,255}@sha256:[0-9a-f]{64}$/;
 /** The registry the project publishes its job image to: its digest is preferred among a host's. */
@@ -71,7 +70,12 @@ function keysDeep(value, out = []) {
  */
 export function residentProposalRefusal(body) {
   for (const key of keysDeep(body)) if (PERSON_ONLY_FOLDED.has(fold(key))) return `the fleet chat cannot set ${key} on a resident: only a person can, in triggers.json`;
-  if (body?.command !== undefined && !(typeof body.command === "string" && RESIDENT_CHAT_COMMAND_RE.test(body.command))) return "the fleet chat can give a resident only a desk's command (/desk <skill>)";
+  // The one command a chat proposal may give a resident: a starter's desk, by the worker's own rule (`deskCommandProblem`).
+  if (body?.command !== undefined) {
+    if (!isDeskCommand(body.command)) return "the fleet chat can give a resident only a desk's command (/desk <skill>)";
+    const problem = deskCommandProblem(body.command);
+    if (problem !== null) return `the fleet chat can give a resident only a desk's command: ${problem}`;
+  }
   return null;
 }
 

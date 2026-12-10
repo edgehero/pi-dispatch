@@ -35,7 +35,28 @@ const TOP_FIELDS = Object.freeze(["version", "name", "label", "summary", "does",
 const WHERE = Object.freeze(["repo", "folder", "any"]);
 export const STARTER_FORGES = Object.freeze(["github", "gitlab", "forgejo", "azure"]);
 const USD_RE = /^(0|[1-9][0-9]{0,4})(\.[0-9]{1,2})?$/;
-const DESK_COMMAND_RE = /^\/desk [a-z][a-z0-9-]{0,63}( every=[1-9][0-9]{0,3})?$/;
+/**
+ * A desk's command, `/desk <skill>[ every=<minutes>]`, as the job image's runner takes it (`parseDeskArgs`,
+ * image/runner/src/desk.mjs): the skill 1 to 64 of a-z, 0-9 and -, starting with a letter, and `every` 10 to 1440
+ * minutes. The ONE rule the worker judges a desk by, the starter format's and the residents loader's alike (and the
+ * console's for a chat proposal), so an entry that loads is one whose container runs: a desk the runner refuses exits
+ * `command-error` at every start. The worker cannot import the image's runner; `worker/test/starters.test.mjs` pins these
+ * to the runner's own bound and runs both over the same commands.
+ */
+export const DESK_EVERY_MIN = 10;
+export const DESK_EVERY_MAX = 1440;
+const DESK_COMMAND_RE = /^\/desk ([a-z][a-z0-9-]{0,63})(?: every=([1-9][0-9]{0,3}))?$/;
+
+/** Whether `command` is a desk's at all: `/desk`, alone or with arguments, which only the desk's own rule may judge. */
+export const isDeskCommand = (command) => typeof command === "string" && (command === "/desk" || command.startsWith("/desk "));
+
+/** Why `command` is not a desk's command the runner runs, in words naming the rule, or null where it is. */
+export function deskCommandProblem(command) {
+	const m = typeof command === "string" ? DESK_COMMAND_RE.exec(command) : null;
+	if (m === null) return "a desk's command is /desk <skill> [every=<minutes>], the skill 1 to 64 of a-z, 0-9 and -, starting with a letter";
+	if (m[2] !== undefined && (Number(m[2]) < DESK_EVERY_MIN || Number(m[2]) > DESK_EVERY_MAX)) return `a desk's every is ${DESK_EVERY_MIN} to ${DESK_EVERY_MAX} minutes, and every=${m[2]} is outside it`;
+	return null;
+}
 
 const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const fail = (msg) => {
@@ -121,7 +142,8 @@ export function validateStarter(doc) {
 		if (!plain(desk) || Object.keys(desk).some((k) => !["where", "entry"].includes(k)) || !WHERE.includes(desk.where) || !plain(desk.entry)) fail(`resident ${name} is { where, entry }`);
 		const bad = Object.keys(desk.entry).find((k) => !STARTER_RESIDENT_FIELDS.includes(k));
 		if (bad) fail(`resident ${name}: ${bad} is not a field a starter may set`);
-		if (typeof desk.entry.command !== "string" || !DESK_COMMAND_RE.test(desk.entry.command)) fail(`resident ${name}: its command is a desk's (/desk <skill>)`);
+		const commandProblem = deskCommandProblem(desk.entry.command);
+		if (commandProblem !== null) fail(`resident ${name}: ${commandProblem}`);
 		if (!Array.isArray(desk.entry.models) || desk.entry.models.length === 0) fail(`resident ${name}: it lists a role`);
 		for (const m of desk.entry.models) validRole(m, `resident ${name}`);
 		if (typeof desk.entry.dayHoldUsd !== "string" || !USD_RE.test(desk.entry.dayHoldUsd) || Number(desk.entry.dayHoldUsd) > Number(doc.cap.dayUsd)) fail(`resident ${name}: dayHoldUsd is dollars within the cap`);

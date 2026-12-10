@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
-import { STARTER_LIMITS, STARTER_RESIDENT_FIELDS, STARTER_TRIGGER_RUN_FIELDS, builtinStarters, deskNameOf, fillPlaceholders, readStarterFolder, resolveStarter, starterFromFiles, validateStarter } from "../src/starter-format.mjs";
+import { DESK_EVERY_MAX, DESK_EVERY_MIN, STARTER_LIMITS, STARTER_RESIDENT_FIELDS, STARTER_TRIGGER_RUN_FIELDS, builtinStarters, deskCommandProblem, deskNameOf, fillPlaceholders, isDeskCommand, readStarterFolder, resolveStarter, starterFromFiles, validateStarter } from "../src/starter-format.mjs";
 import { parseTriggersDocument, triggersFileVersionFor } from "../src/triggers.mjs";
 
 const NINE = ["dev-light", "dev-team", "docs", "founder-weekly", "maintenance", "marketing", "research", "sales", "support"];
@@ -114,7 +114,9 @@ test("a starter carries instructions, roles and caps, never authority: a command
 test("a starter's desk is a desk: its command is /desk, its models roles, its hold within the cap, and it reads only its own schedules, repository and folder (#1193)", () => {
 	const deskOf = (entry) => minimal({ residents: { board: { where: "repo", entry: { purpose: "p", command: "/desk board", models: ["role:cheap"], dayHoldUsd: "0.2", ...entry } } } });
 	assert.equal(validateStarter(deskOf({ reads: { repos: ["{{forge}}:{{repo}}"] } })).residents.board.where, "repo");
-	assert.throws(() => validateStarter(deskOf({ command: "/fleet-chat" })), /its command is a desk's/);
+	assert.throws(() => validateStarter(deskOf({ command: "/fleet-chat" })), /a desk's command is \/desk <skill>/);
+	assert.throws(() => validateStarter(deskOf({ command: "/desk board every=5" })), /resident board: a desk's every is 10 to 1440 minutes, and every=5 is outside it/);
+	assert.equal(validateStarter(deskOf({ command: "/desk board every=10" })).residents.board.entry.command, "/desk board every=10");
 	assert.throws(() => validateStarter(deskOf({ models: ["openai/gpt-5.5"] })), /a model is a role/);
 	assert.throws(() => validateStarter(deskOf({ dayHoldUsd: "5" })), /within the cap/);
 	for (const field of ["image", "egress", "secrets", "folder", "worker", "venue", "console", "forge", "exchange", "privateEndpoints", "starter", "project"]) assert.throws(() => validateStarter(deskOf({ [field]: "x" })), /is not a field a starter may set/, field);
@@ -182,4 +184,21 @@ test("an outside starter folder is read with an outside source's guards: regular
 	fs.writeFileSync(join(dir, "starter.json"), "{");
 	assert.match(starterFromFiles(readStarterFolder(dir).files).refused, /not JSON/);
 	assert.match(readStarterFolder(join(dir, "missing")).refused, /could not be read/);
+});
+
+test("a desk's command is judged by the runner's own rule: the worker's bound is the runner's, and the two take and refuse the same commands (the lab's /desk decisions every=5 crash-looped)", async () => {
+	const { DESK_EVERY_MAX: RUNNER_MAX, DESK_EVERY_MIN: RUNNER_MIN, parseDeskArgs } = await import("../../image/runner/src/desk.mjs");
+	assert.deepEqual([DESK_EVERY_MIN, DESK_EVERY_MAX], [RUNNER_MIN, RUNNER_MAX], "one bound: the worker cannot import the runner, so this test holds them equal");
+	const runs = (command) => {
+		try {
+			parseDeskArgs(command.slice("/desk ".length));
+			return true;
+		} catch {
+			return false;
+		}
+	};
+	const commands = ["/desk decisions", "/desk decisions every=1", "/desk decisions every=5", "/desk decisions every=9", "/desk decisions every=10", "/desk decisions every=60", "/desk decisions every=1440", "/desk decisions every=1441", "/desk decisions every=9999", "/desk decisions every=0", "/desk decisions every=", "/desk Decisions", "/desk 9lives", "/desk ../etc", "/desk a every=30 x", `/desk ${"a".repeat(64)}`, `/desk ${"a".repeat(65)}`];
+	for (const command of commands) assert.equal(deskCommandProblem(command) === null, runs(command), command);
+	assert.equal(deskCommandProblem("/desk decisions every=5"), "a desk's every is 10 to 1440 minutes, and every=5 is outside it");
+	assert.deepEqual(["/desk", "/desk x", "/desks x", "/triage", null].map(isDeskCommand), [true, true, false, false, false]);
 });
