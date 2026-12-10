@@ -607,16 +607,17 @@ test("a provider pi authenticates without a key variable is told so, not told to
 	);
 });
 
-test("pi 1.9.0's google-ai-ultra, a plan sign-in no subscription connection binds, is refused before spend on every way in", { skip }, async () => {
-	// pi signs in to the Google AI Ultra plan with OAuth and reads no key variable for it, and a subscription connection
-	// binds only the providers auth-policy.mjs names, so no binding covers a job on it: the container env is its only
-	// door, and that door has nothing to carry.
+test("pi 1.9.0's google-ai-ultra, a plan sign-in no job carries yet, is refused before spend on every way in", { skip }, async () => {
+	// pi signs in to the Google AI Ultra plan with OAuth and reads no key variable for it. Since issue #1397 a subscription
+	// connection binds it and signs in on its owner host, but the job path does not carry its token yet: a bound job is
+	// refused by the connection check (auth-connections.test.mjs, `auth-capability-unsupported`), and an unbound one here,
+	// since the container env is its only other door, and that door has nothing to carry.
 	const { SUBSCRIPTION_PROVIDERS, parseAuthConnections } = await import("../src/auth-policy.mjs");
 	assert.deepEqual(providerKeyCandidates("google-ai-ultra"), []);
 	assert.equal(piProviders().includes("google-ai-ultra"), true);
-	assert.equal(SUBSCRIPTION_PROVIDERS.includes("google-ai-ultra"), false);
-	assert.throws(() => parseAuthConnections({ version: 1, connections: [], bindings: { "google-ai-ultra": "ultra" } }), (e) => e.code === "auth-policy-invalid", "a binding for it is refused");
-	assert.throws(() => parseAuthConnections({ version: 1, connections: [{ id: "ultra", provider: "google-ai-ultra", adapter: "openai-chatgpt", ownerHost: "h1" }], bindings: {} }), (e) => e.code === "auth-policy-invalid", "and so is a connection");
+	assert.equal(SUBSCRIPTION_PROVIDERS.includes("google-ai-ultra"), true);
+	assert.throws(() => parseAuthConnections({ version: 1, connections: [], bindings: { "google-ai-ultra": "ultra" } }), (e) => e.code === "auth-policy-invalid", "a binding without its connection is refused");
+	assert.throws(() => parseAuthConnections({ version: 1, connections: [{ id: "ultra", provider: "google-ai-ultra", adapter: "openai-chatgpt", ownerHost: "h1" }], bindings: {} }), (e) => e.code === "auth-adapter-unsupported", "and so is a connection on another provider's adapter");
 	const job = { ...authBase, provider: "google-ai-ultra", model: "gemini-4-hydrogen" };
 	// No pi login fallback: Gemini's own key on the host is not this provider's credential.
 	assert.throws(

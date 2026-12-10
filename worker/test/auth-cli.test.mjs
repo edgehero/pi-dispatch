@@ -71,6 +71,30 @@ test("the OpenAI terminal login prints fixed remote-callback guidance without co
 	assert.equal(opened.length, 2);
 });
 
+test("the Google AI Ultra terminal login prints Google's notice in fixed words before the link, and the loopback guidance after it (#1397)", async () => {
+	const { LOGIN_NOTICES } = await import("../src/auth-login-frames.mjs");
+	const { GOOGLE_AI_ULTRA_LOGIN_INSTRUCTIONS } = await import("../src/oauth-google-ai-ultra.mjs");
+	const { options, output } = fixture();
+	const service = options.configure();
+	const opened = [];
+	service.auth.login = async (_id, { interaction }) => {
+		await interaction.notify({ type: "notice", id: "google-unpaid-services" });
+		await interaction.notify({ type: "notice", id: "a-notice-nobody-reviewed", text: "private-notice-canary" });
+		await interaction.notify({ type: "info", message: "pi's own words, private-info-canary", links: [{ url: "https://evil.example/" }] });
+		await interaction.notify({ type: "auth_url", url: "https://accounts.google.com/o/oauth2/v2/auth?client_id=x&state=s" });
+		await interaction.notify({ type: "progress", message: "Finishing sign-in..." });
+	};
+	assert.equal(await runAuth(["login", "ultra"], { ...options, configure: () => service, interaction: null, openBrowserFn: (url) => opened.push(url) }), 0);
+	const text = output.join("");
+	const notice = LOGIN_NOTICES["google-unpaid-services"];
+	assert.equal(notice.url, "https://ai.google.dev/gemini-api/terms#unpaid-services");
+	const at = text.indexOf(`${notice.text} ${notice.label}: ${notice.url}\n`);
+	assert.ok(at >= 0 && at < text.indexOf("Open the authorization page on this host: https://accounts.google.com/"), "the notice comes first");
+	assert.ok(text.indexOf(GOOGLE_AI_ULTRA_LOGIN_INSTRUCTIONS) > text.indexOf("Open the authorization page"));
+	assert.doesNotMatch(text, /private-notice-canary|private-info-canary|evil\.example|Finishing sign-in/);
+	assert.deepEqual(opened, ["https://accounts.google.com/o/oauth2/v2/auth?client_id=x&state=s"], "only the sign-in link is opened, never the terms");
+});
+
 test("terminal selection accepts native IDs and legacy values, rejecting every unoffered answer", () => {
 	const native = { options: [{ id: "browser", label: "Browser" }, { id: "copy_code", label: "Copy code" }] };
 	assert.equal(authSelectAnswer(native, "1"), "browser");

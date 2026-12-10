@@ -1,6 +1,7 @@
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { SUBSCRIPTION_ADAPTERS, subscriptionAuthView } from "../../subscription-auth-view.mjs";
+import { jobCarriesRoute } from "@edgehero/pi-dispatch/auth-policy";
 import { PROVIDER_AUTH_GUIDES } from "../../provider-help.mjs";
 import { deploymentUnread, hostRowOf } from "./common.mjs";
 
@@ -130,6 +131,13 @@ export function subscriptionGuides(view) {
   return html`<div class="pk-help">${Object.entries(PROVIDER_AUTH_GUIDES).map(([provider, guide]) => html`<details class="pk-guide" data-subscription-help="${provider}"><summary>${guide.label}</summary><div class="pk-links">${ui.outLink({ href: guide.docsUrl, label: "Host connection guide", btn: "sm" })}${ui.outLink({ href: guide.officialUrl, label: "Official provider guidance" })}</div><ol>${guide.steps.map(step => html`<li>${step}</li>`)}</ol><p class="pk-note pk-notice">${guide.notice}</p>${allowed(view) && guide.command ? html`<p class="pk-note pk-notice">Each connection below has its own Sign in, run by the worker of the host that owns it. On that host, the command takes the connection's name.</p>${ui.fallback([guide.command.split(" ")])}` : null}</details>`)}</div>`;
 }
 
+/**
+ * An expired access token's words. Issue #1397: a connection no job can use yet (a Google AI Ultra plan) is renewed only
+ * when a job first needs its token, so an hour after its sign-in its token has expired, as expected, and it is still
+ * signed in; nothing is required of the host.
+ */
+const expiredWords = (row) => (row.provider !== null && !jobCarriesRoute(row.provider) ? " (access token expired, as expected: it is renewed when a job first needs it, and no job can use this connection yet)" : " (access token expired; host refresh required)");
+
 export function connectionsSubscriptionAuth(view) {
   const data = source(view, "connections");
   return ui.card({ title: "Subscription authentication", sub: "host-owned credentials, safe status only", body: html`<p class="pk-intro">Subscription credentials stay on the owning host. Use its supported sign-in flow, separately from API keys.</p>${subscriptionGuides(view)}${partial(data)}<div class="sa-accounts">${data.connections.map(row => {
@@ -138,7 +146,7 @@ export function connectionsSubscriptionAuth(view) {
       ["Provider", `${row.provider ?? "Unknown"}, ${selected(row.active)}`],
       ["Adapter", metadata ? html`${code(row.adapter)}${metadata.community ? " (community)" : " (pi-dispatch built-in)"}` : "Unsupported or unpublished adapter"],
       ["Owner host", owner(row)], ["Compatibility", ui.badge(...COMPATIBILITY[row.compatibility])],
-      ["Access token expiry", html`${utc(row.expiresAt)}${row.expired ? " (access token expired; host refresh required)" : null}`],
+      ["Access token expiry", html`${utc(row.expiresAt)}${row.expired ? expiredWords(row) : null}`],
       ["Last refresh", utc(row.lastRefreshAt)], ["Extra usage", extra(row)], ["Paid overage ceiling", credit(row)],
     ])}<p class="sa-note">Credentials stay on the owning host. Connected describes the credential record, not a successful paid request. ${row.state === "refresh-uncertain" ? "The refresh result could not be durably established. Sign in again on the owning host before retrying." : row.state === "other-host" ? "Only the owning host may refresh or sign in for this connection." : row.state === "adapter-unavailable" ? "Check the selected exact package, staged extension and provider override before signing in." : null}</p>${commands(view, row, false)}</article>`;
   })}${data.connections.length ? null : empty(data)}</div>` });

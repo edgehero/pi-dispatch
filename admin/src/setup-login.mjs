@@ -1,5 +1,5 @@
 /**
- * The console's browser sign-in for a ChatGPT or Claude subscription (issue #1193, the SetupLogin card): the person's page
+ * The console's browser sign-in for a subscription connection (issue #1193, the SetupLogin card): the person's page
  * starts `pi-dispatch auth login <connection> --frames` on this host (the worker's own entry, as host setup runs it), reads
  * its frames and sends their answers. The login runs where `pi-dispatch auth login` runs at a terminal and writes the same
  * auth store; the console relays a link, a code and a question, and never a token.
@@ -11,12 +11,14 @@
  */
 import { spawn as nodeSpawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { LOGIN_LINK_ORIGINS, LOGIN_NOTICES } from "@edgehero/pi-dispatch/auth-login-frames";
 
 export const SETUP_LOGIN_MS = 10 * 60_000;
 export const SETUP_LOGIN_FRAMES_MAX = 32;
 export const SETUP_LOGIN_OUTPUT_MAX = 64 * 1024;
 const CONNECTION_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-const ORIGINS = ["https://auth.openai.com", "https://claude.ai", "https://console.anthropic.com"];
+// The providers' sign-in pages, the worker's own list (issue #1397 added Google's), never a copy that could drift.
+const ORIGINS = LOGIN_LINK_ORIGINS;
 const STATE_RE = /^[a-z][a-z-]{0,40}$/;
 const CODE_RE = /^(?:auth|subscription)-[a-z-]{1,60}$/;
 
@@ -28,6 +30,9 @@ export function setupLoginFrame(frame) {
       return typeof frame.url === "string" && frame.url.length <= 2048 && URL.canParse(frame.url) && ORIGINS.includes(new URL(frame.url).origin) && new URL(frame.url).protocol === "https:" ? { t: "link", url: frame.url } : null;
     case "code":
       return typeof frame.code === "string" && /^[A-Z0-9-]{4,16}$/.test(frame.code) ? { t: "code", code: frame.code } : null;
+    case "notice":
+      // Issue #1397: a notice by its closed id; the page renders that id's fixed words, never text from the child.
+      return typeof frame.id === "string" && Object.hasOwn(LOGIN_NOTICES, frame.id) ? { t: "notice", id: frame.id } : null;
     case "ask":
       if (frame.kind === "select" && Array.isArray(frame.options)) return { t: "ask", kind: "select", options: frame.options.slice(0, 8).filter((o) => Number.isSafeInteger(o?.n) && typeof o?.label === "string").map((o) => ({ n: o.n, label: o.label.slice(0, 60) })) };
       return frame.kind === "text" ? { t: "ask", kind: "text", hint: frame.hint === "callback-url" ? "callback-url" : "code" } : null;

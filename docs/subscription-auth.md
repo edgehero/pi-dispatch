@@ -1,7 +1,8 @@
 # Subscription authentication and quota
 
 An explicit subscription connection lets the worker use OpenAI ChatGPT authentication or a supported Claude
-community OAuth extension. The owning host handles login and renewal. Jobs receive only a short-lived access
+community OAuth extension, and signs in to a Google AI Ultra plan ([below](#google-ai-ultra-plan); jobs use that one
+once the job image supports it). The owning host handles login and renewal. Jobs receive only a short-lived access
 credential that remains valid beyond their deadline; refresh grants stay in a private host store. A job's deadline is
 30 minutes ahead, and the host moves it on while the job runs, for the same connection only
 ([job limits](job-limits.md#credentials-that-expire-while-a-job-runs)).
@@ -166,10 +167,14 @@ requests, a connection that host owns keeps the console's own browser sign-in (#
 `pi-dispatch auth login <connection> --frames` on that host, the same login as at a terminal, which writes the same auth
 store. Either way, the page shows what the login says, one step at a time:
 
-- a link to the provider's sign-in page, relayed only for `auth.openai.com`, `claude.ai` and `console.anthropic.com`;
+- a notice the provider asks to be shown, in fixed words with its link (Google's Unpaid Services terms, before a Google
+  AI Ultra sign-in's link);
+- a link to the provider's sign-in page, relayed only for `auth.openai.com`, `claude.ai`, `console.anthropic.com` and
+  `accounts.google.com`;
 - a code to type there, where the provider gives one;
-- a question, in the console's words: the address the browser ended on (ChatGPT's callback on port 1455 of the host, for
-  a browser on another computer), a code the provider shows (Claude), or a choice;
+- a question, in the console's words: the address the browser ended on (ChatGPT's callback on port 1455 of the host, or
+  a Google AI Ultra sign-in's on a free port of 127.0.0.1, for a browser on another computer), a code the provider shows
+  (Claude), or a choice;
 - how it ended: the connection's state, or a closed failure code.
 
 The console never sees a token: the login runs on the host, and the page holds a link, a code and the answer you typed.
@@ -386,6 +391,103 @@ then stage it and update the connection’s adapter, active root and digest toge
 matches the exact adapter identifier: changing the policy alone requires `pi-dispatch auth login claude-main`
 before jobs can use it. Existing 0.3.6 and secondary receipts remain valid; they do not require restaging
 merely because the worker now supports another profile.
+
+## Google AI Ultra plan
+
+pi 1.9.0 signs in to a Google AI Ultra plan: provider `google-ai-ultra`, four Gemini models (`gemini-4-hydrogen`,
+`gemini-4-neon`, `gemini-4-carbon` and `gemini-3.5-flash-lite`) on one monthly allowance. A connection signs the plan in
+on its owner host, and the host renews its access token there when a job needs it. Jobs use it once the job image
+supports it. Until then a job on a bound
+`google-ai-ultra` is refused before it starts, as `auth-capability-unsupported`, and nothing is spent; `pi-dispatch
+doctor` says so where a trigger names the provider. Upgrade every host and the console before you add the row
+([upgrading](upgrading.md#unreleased-the-google-ai-ultra-plan-as-a-subscription-connection-1397)).
+
+With your own Google client:
+
+```json
+{
+  "version": 1,
+  "connections": [
+    {
+      "id": "ultra-main",
+      "provider": "google-ai-ultra",
+      "adapter": "google-ai-ultra",
+      "ownerHost": "worker-one",
+      "client": { "id": "<your client id>.apps.googleusercontent.com", "secret": "<your client secret>" },
+      "acceptsGoogleUnpaidServicesTerms": true
+    }
+  ],
+  "bindings": { "google-ai-ultra": "ultra-main" }
+}
+```
+
+With pi's client, the row says `"client": "pi"` instead.
+
+### Which client signs in
+
+`client` names the Google OAuth client the sign-in uses. It is required, and there is no default: a row without it, or
+with anything else, refuses the file as `auth-policy-google-client`.
+
+- **Your own** (`{ "id", "secret" }`): an OAuth client of type Desktop app in a Google Cloud project of yours. The id ends
+  in `.apps.googleusercontent.com`; the secret is the one Google shows with it. This is the one to use where you can.
+- **pi's** (`"pi"`): the Desktop client pi itself signs in with. pi says Google approved that client for pi only, and
+  that other apps must register their own. pi-dispatch runs pi, but whether Google accepts pi's client when pi-dispatch
+  signs in is not known, and Google may refuse or end it later
+  ([OQ-064](../specs/open-questions.md#oq-064-what-only-a-live-google-ai-ultra-account-shows)).
+
+A Desktop client's secret is not secret by design (Google treats an installed app's secret as public), but it stays on
+the owner host all the same: it is never in a status, a log line, Valkey or the console. Keep the connections file
+private as for any connection. A grant belongs to the client it was issued to: change `client` on a signed-in connection
+and it reads `reauth-required`, nothing is sent to Google, and someone signs in again. A new secret for the same client
+id keeps the grant.
+
+### Google's Unpaid Services terms
+
+`acceptsGoogleUnpaidServicesTerms: true` is required. Requests on the plan follow Google's
+[Unpaid Services terms](https://ai.google.dev/gemini-api/terms#unpaid-services): Google may log and review prompts and
+responses, and on this plan those are what your jobs send, the code and issues they read included. The field says you
+accept that for this connection. Without it, or with any value but `true`, the file is refused as
+`auth-policy-unpaid-terms`. Every sign-in shows the same notice before Google's link.
+
+A Google row takes no `root`, `digest`, `quotaWindows` or `extraUsageCreditMicros`, and no other row takes `client` or
+`acceptsGoogleUnpaidServicesTerms`. A refused row refuses the whole file, so every binding on that host stops until it is
+fixed: run `pi-dispatch auth status` after you edit the file.
+
+### Signing in
+
+On the owner host, from the deployment directory:
+
+```sh
+./node_modules/.bin/pi-dispatch auth login ultra-main
+```
+
+The command prints Google's notice and the terms' link first, then Google's sign-in link, and opens that in a browser on
+the host. The sign-in comes back to a free port on 127.0.0.1 there (`http://127.0.0.1:<port>/oauth2callback`), a new
+port each time, so no tunnel is set up. With the browser on another computer, the page it ends on does not load: copy
+the whole address from its address bar and paste it into the terminal. From the console, **Sign in** on the
+connection's card does the same on the owner host: the box shows Google's notice and its link, then Google's sign-in
+page, and asks for the address the browser ended on.
+
+The sign-in checks what pi checks: the state, the ID token's issuer, audience, expiry and nonce, and that Google granted
+the plan's scope (`auth-permission-missing` otherwise). It keeps no account name or id.
+
+### The weekly sign-in
+
+Google ends the plan's grant 7 days after the sign-in. Within the week the owner host renews the access token whenever a
+job needs a fresh one, signing every renewal with a key made at sign-in that never leaves the host's store (DPoP). No job
+can use the plan yet, so nothing renews it: an hour after a sign-in the console shows its access token expired, as
+expected, and the connection stays signed in; the token is renewed when a job first needs it. After the week a renewal
+is told the grant ended: the connection reads `reauth-required`, and someone signs in again. A renewal Google refuses as
+`invalid_client` (a wrong or deleted secret of your own client) is `auth-client-invalid`: the connection keeps its grant,
+and the row's `client` is what to fix. A renewal Google refuses for any other reason, or that gets no answer, keeps the
+connection, and the next renewal asks again: Google does not replace the refresh token on a renewal, so none is lost. **Sign out** clears the host's store but does
+not end the grant at Google, which ends at the week's end, or at once from your Google account's third-party access
+page.
+
+The refresh token, its key and the client secret stay in the owner host's private store and connections file; a job
+gets only the access token. What a live account would show and nothing has measured (the exact week, Google's error
+answers, its quota answers, whether pi's client is accepted) is in
+[OQ-064](../specs/open-questions.md#oq-064-what-only-a-live-google-ai-ultra-account-shows).
 
 ## Quota admission
 

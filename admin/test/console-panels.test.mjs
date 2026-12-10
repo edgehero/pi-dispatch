@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { LOGIN_NOTICES } from "@edgehero/pi-dispatch/auth-login-frames";
 import { createHash } from "node:crypto";
 import { parseDocument } from "./helpers/script-dom.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -1648,8 +1649,12 @@ test("the spend screen makes zero external requests: every reference is this con
     assert.deepEqual(page.match(/<link[^>]*>/g), ['<link rel="stylesheet" href="/static/console.css">'], "the one stylesheet, by path");
   }
   assert.ok(!/url\(|@import/.test(CONSOLE_CSS), "the stylesheet loads nothing");
-  // The script's only absolute URL is the SVG namespace the label fitter creates a title in, which is never fetched.
-  assert.deepEqual([...new Set(CONSOLE_SCRIPT.match(/https?:\/\/[^"'\s)]+/g))], ["http://www.w3.org/2000/svg"]);
+  // The script's absolute URLs are the SVG namespace the label fitter creates a title in, which is never fetched, and
+  // (issue #1397) a sign-in notice's fixed link, Google's terms on https://ai.google.dev, which a person opens in a new
+  // tab and the page never asks for.
+  const notices = Object.values(LOGIN_NOTICES).map((notice) => notice.url);
+  assert.deepEqual(notices.map((url) => new URL(url).origin), ["https://ai.google.dev"]);
+  assert.deepEqual([...new Set(CONSOLE_SCRIPT.match(/https?:\/\/[^"'\s)]+/g))].sort(), ["http://www.w3.org/2000/svg", ...notices].sort());
   for (const m of CONSOLE_SCRIPT.matchAll(/(?:fetch|EventSource)\(\s*("[^"]*"|\w+)/g)) assert.ok(/^"\/|^path$/.test(m[1]), `the script asks this console only: ${m[0]}`);
   const csp = SECURITY_HEADERS["content-security-policy"];
   assert.match(csp, /default-src 'none'/);

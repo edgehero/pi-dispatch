@@ -116,6 +116,10 @@ test("every closed refusal reason has a fix; the proxy line says egress-off and 
 	// project's row and the model's row.
 	const [capped] = residentDoctorChecks({ entries: { triage: entries.triage }, workerName: "mini2", read: { residents: [{ name: "triage", paused: null, status: status({ state: "refused", reason: "dollar-cap" }) }], unreadable: null }, egress: null });
 	for (const row of [/PI_DAILY_COST_USD/, /scoped row/, /project's row/, /model's row/]) assert.match(capped.fix, row);
+	// Issue #1397: a resident on a Google AI Ultra plan, which cannot run one yet, is told so; another keeps its words.
+	const capability = (models) => residentDoctorChecks({ entries: { triage: { ...entries.triage, models } }, workerName: "mini2", read: { residents: [{ name: "triage", paused: null, status: status({ state: "refused", reason: "auth-capability-unsupported" }) }], unreadable: null }, egress: null })[0].fix;
+	assert.match(capability(["google-ai-ultra/gemini-4-hydrogen"]), /Google AI Ultra connection, and the plan cannot run a resident yet: take the binding out, or use provider google with a Gemini API key/);
+	assert.equal(capability(["anthropic/claude-opus-5-5"]), "its models and its subscription connection do not fit together: check auth-connections.json and the entry's models");
 	const off = residentDoctorChecks({ entries: { triage: entries.triage }, workerName: "mini2", read: { residents: [], unreadable: null }, egress: { ok: false, reason: "egress-off" } });
 	assert.equal(off.at(-1).label, "Residents: refused while PI_EGRESS=0");
 	const stale = residentDoctorChecks({ entries: { triage: entries.triage }, workerName: "mini2", read: { residents: [], unreadable: null }, egress: { ok: false, reason: "egress-not-ready", why: "include-predates-residents" } });

@@ -36,7 +36,13 @@ import { residentLogPath } from "./resident-records.mjs";
 import { authenticExitLines } from "./run-history.mjs";
 import { createChatFrameWriter, createChatRecordReader } from "./fleet-chat-channel.mjs";
 import { keyFrame } from "./steer-framing.mjs";
-import { SUBSCRIPTION_ROUTE_LIMIT } from "./subscription-routes.mjs";
+import { SUBSCRIPTION_ROUTE_LIMIT, SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "./subscription-routes.mjs";
+/**
+ * The variables a route's token travels in (subscription-routes.mjs `env`). One of pi-dispatch's own (`PI_DISPATCH_...`,
+ * issue #1397, for a provider pi reads no key variable for) is a subscription token's variable too; any other `PI_` name
+ * in a snapshot is refused, as before.
+ */
+const ROUTE_ENV_NAMES = new Set(SUBSCRIPTION_ROUTE_PROVIDERS.map((provider) => subscriptionRoute(provider).env));
 
 /**
  * The parent cgroup every resident runs under (`DES-HOST-BUDGET`): its own slice beside the jobs' `pidispatch.slice`,
@@ -177,7 +183,7 @@ export function residentEnv({ name, command, heartbeat, segmentEndMs, maxTurns, 
 	const subscriptionEnv = {};
 	for (const snapshot of subscriptions) {
 		for (const [key, value] of Object.entries(snapshot.env)) {
-			if (!BARE_ENV_NAME.test(key) || key.startsWith("PI_") || Object.hasOwn(egressEnv ?? {}, key) || typeof value !== "string" || value === "") throw new TypeError("residentEnv: a subscription token is a provider variable with a value");
+			if (!BARE_ENV_NAME.test(key) || (key.startsWith("PI_") && !ROUTE_ENV_NAMES.has(key)) || Object.hasOwn(egressEnv ?? {}, key) || typeof value !== "string" || value === "") throw new TypeError("residentEnv: a subscription token is a provider variable with a value");
 			subscriptionEnv[key] = value;
 		}
 	}

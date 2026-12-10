@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { getBuiltinModels } from "@earendil-works/pi-ai/providers/all";
 import { prepareCommunityAuthAdapter } from "../../worker/src/community-auth-patches.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute, subscriptionTokenShaped } from "../../worker/src/subscription-routes.mjs";
+import { runnerCarriesRoute } from "../../image/runner/src/community-auth-adapter.mjs";
 import { SHAPES as USAGE_LIMIT_SHAPES, USAGE_LIMIT } from "../../image/runner/test/fixtures/chatgpt-usage-limit.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
@@ -20,11 +21,12 @@ const stagedRoot = "/opt/pi-global/packages/auth";
  * route's endpoint and its api's request path), the variable its token travels in, a token of its shape, and the
  * refusal the provider mode answers with: a typed quota code for a route that records one, a plain throttle for a route
  * whose quota is its usage read (`quota.usage`), whose 429 the runner marks. A route whose api or token shape has no
- * entry here stops the script, never smoke-tests as another route.
+ * entry here stops the script, never smoke-tests as another route. Only the routes the runner carries
+ * (`runnerCarriesRoute`, issue #1397): a job on any other is refused before spend, which the runner's own tests hold.
  */
 const API_PATHS = Object.freeze({ "openai-responses": "/responses", "anthropic-messages": "/v1/messages" });
 const SMOKE_TOKENS = Object.freeze({ "not-sk": "fixture.oauth.access", "sk-ant-oat": "sk-ant-oat01-dispatch-fixture" });
-const smokeRoutes = Object.fromEntries(SUBSCRIPTION_ROUTE_PROVIDERS.map((provider) => {
+const smokeRoutes = Object.fromEntries(SUBSCRIPTION_ROUTE_PROVIDERS.filter((provider) => runnerCarriesRoute(subscriptionRoute(provider))).map((provider) => {
 	const route = subscriptionRoute(provider);
 	assert.ok(Object.hasOwn(API_PATHS, route.api), `no smoke request path for ${route.api}`);
 	assert.ok(subscriptionTokenShaped(provider, SMOKE_TOKENS[route.token]), `no smoke token of ${provider}'s shape`);

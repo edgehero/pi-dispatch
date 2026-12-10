@@ -861,10 +861,16 @@ console says the same of a refused resident, on its card and its page, to an ope
 | `auth-adapter-unavailable`, `auth-adapter-conflicting`, `auth-adapter-unapproved`, `auth-adapter-unsupported`, `auth-adapter-disabled` | Its Claude sign-in's reviewed adapter is not staged as its connection names it: run `pi-dispatch import-pi --with-packages` |
 | `auth-store-unavailable`, `auth-usage-unavailable`, `subscription-observation-required` | The subscription's store or usage could not be read; it tries again |
 | `auth-policy-invalid`, `auth-model-unverified`, `auth-capability-unsupported`, `auth-endpoint-unsupported`, `auth-venue-unsupported`, `auth-route-unbounded`, `auth-mixed-billing` | Its models and its subscription connection do not fit together: check the connection policy and the entry's models |
+| `auth-policy-google-client` | The connections file has a Google AI Ultra row without a valid client, which stops every subscription on its host: fix the row's `client` |
+| `auth-policy-unpaid-terms` | The connections file has a Google AI Ultra row that does not accept Google's Unpaid Services terms, which stops every subscription on its host: fix or remove the row |
 | `auth-model-not-offered` | It names a model its ChatGPT sign-in does not offer: change its entry's models to ones the sign-in offers (doctor lists them) |
 | `auth-credit-cap-required`, `subscription-extra-usage` | Its connection has paid extra usage: lower `dayHoldUsd` to its credit, or turn extra usage off |
 | `messages-not-built` | Its worker does not deliver messages yet: take `messages` out of its entry, or run it on a worker that does |
 | `forge-read-not-built` | Its worker does not read items for it yet: take `forgeRead` out of its entry, or run it on a worker that does |
+
+A resident whose models are on a Google AI Ultra connection is refused `auth-capability-unsupported` and told the plan
+cannot run a resident yet: take the binding out, or use provider google with a Gemini API key
+([subscription authentication](subscription-auth.md#google-ai-ultra-plan)).
 
 A job whose folder is, holds or lies inside a resident's folder or exchange directory is refused before anything is
 spent (`resident-folder`). Residents never take the folder lock.

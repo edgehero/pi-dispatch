@@ -49,6 +49,7 @@
     "./github-app-frames": "./src/github-app-frames.mjs",
     "./auth-policy": "./src/auth-policy.mjs",
     "./subscription-routes": "./src/subscription-routes.mjs",
+    "./auth-login-frames": "./src/auth-login-frames.mjs",
     "./setup-host-entry": "./src/setup-host-entry.mjs",
     "./setup-lock": "./src/setup-lock.mjs",
     "./provider-key": "./src/provider-key.mjs",

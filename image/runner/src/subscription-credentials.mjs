@@ -1,5 +1,5 @@
 /** Explicit subscription credentials outrank models.json placeholders and request auth headers. */
-import { validateSubscriptionRequest } from "./community-auth-adapter.mjs";
+import { runnerCarriesRoute, validateSubscriptionRequest } from "./community-auth-adapter.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute, subscriptionTokenShaped } from "./subscription-routes.mjs";
 
 /** Every route's credential and account headers (`authHeaders`), taken off a subscribed call and an override when set. */
@@ -8,8 +8,12 @@ const AUTH_HEADERS = new Set(SUBSCRIPTION_ROUTE_PROVIDERS.flatMap((provider) => 
 export const subscriptionAccess = (provider, env) => env[subscriptionRoute(provider).env];
 /** Every route's key variables: an option env setting one to anything but the access token is an override. */
 const KEY_ENV = new Set(SUBSCRIPTION_ROUTE_PROVIDERS.flatMap((provider) => subscriptionRoute(provider).keyEnv));
-/** The request options every route puts its token in (pi's `apiKey`): one set by a caller to another value is an override. */
-const INJECTED = [...new Set(SUBSCRIPTION_ROUTE_PROVIDERS.map((provider) => subscriptionRoute(provider).inject))];
+/**
+ * The request options every route this runner carries puts its token in (pi's `apiKey`): one set by a caller to another
+ * value is an override. A route it does not carry (issue #1397) never reaches a call, and its `authorization` is a
+ * header, which `AUTH_HEADERS` already takes.
+ */
+const INJECTED = [...new Set(SUBSCRIPTION_ROUTE_PROVIDERS.map((provider) => subscriptionRoute(provider)).filter(runnerCarriesRoute).map((route) => route.inject))];
 export function subscriptionRequestOverrides(options, access) {
 	if (INJECTED.some((name) => options?.[name] !== undefined && options[name] !== access)) return true;
 	if (Object.keys(options?.headers ?? {}).some((name) => AUTH_HEADERS.has(name.toLowerCase()))) return true;
@@ -34,8 +38,12 @@ export const SUBSCRIPTION_STORE_KEY = "pi-dispatch-subscription";
  * `getAuth`/`prepareRequest` below, which put the current token over anything stored; nothing is ever written here.
  */
 export function subscriptionAuthStore(providers) {
-	// The credential type is the route's `store` (issue #1397), read here so a provider with no route throws at once.
-	const held = new Map(providers.map((provider) => [provider, subscriptionRoute(provider).store]));
+	// The credential type is the route's `store` (issue #1397), read here so a provider with no route throws at once, and
+	// one this runner does not carry is refused rather than given a stand-in of the wrong type.
+	const held = new Map(providers.map((provider) => {
+		if (!runnerCarriesRoute(subscriptionRoute(provider))) throw new Error("auth-capability-unsupported");
+		return [provider, subscriptionRoute(provider).store];
+	}));
 	return {
 		async read(providerId) { return held.has(providerId) ? { type: held.get(providerId), key: SUBSCRIPTION_STORE_KEY } : undefined; },
 		async list() { return []; },
@@ -54,6 +62,8 @@ const withoutAuthHeaders = (headers) => Object.fromEntries(Object.entries(header
 const tokenShaped = (provider, token) => typeof token === "string" && token !== "" && !/\s/.test(token) && subscriptionTokenShaped(provider, token);
 
 export function installSubscriptionCredentials({ ModelRuntime, entries, env = process.env, now = Date.now }) {
+	// A route this runner does not carry (issue #1397) is refused before any method is wrapped.
+	for (const row of entries) if (!runnerCarriesRoute(subscriptionRoute(row.provider))) throw new Error("auth-capability-unsupported");
 	const access = new Map(entries.map((row) => [row.provider, subscriptionAccess(row.provider, env)]));
 	const issued = new Map(entries.map((row) => [row.provider, new Map([[access.get(row.provider), { connectionId: row.connectionId, generation: row.generation, token: access.get(row.provider) }]])]));
 	for (const [provider, token] of access) {

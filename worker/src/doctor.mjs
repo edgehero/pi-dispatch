@@ -74,6 +74,7 @@ import { failoverListUsable, modelSelectionShares, modelSelectionWeight, modelSh
 import { notionalConnection } from "./reserve-estimate.mjs";
 import { COMMUNITY_AUTH_ADAPTERS } from "./community-auth-metadata.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "./subscription-routes.mjs";
+import { connectionRowFields, jobCarriesRoute } from "./auth-policy.mjs";
 import { subscriptionCatalogChecks } from "./subscription-catalog-doctor.mjs";
 import { resolveConfiguredModelRuns as resolveDoctorModelRuns, cooldownModelRefs, RADIUS_COST_CAP_LABEL, RADIUS_COST_CAP_FIX } from "./model-observation.mjs";
 import { ignoredOutputCapModels, outputCapView, outputUnboundable } from "./output-cap.mjs";
@@ -7572,7 +7573,8 @@ export async function notionalChatgptChecks(env, { connections } = {}) {
 	const checks = [];
 	for (const row of rows) {
 		const route = SUBSCRIPTION_ROUTE_PROVIDERS.includes(row?.provider) ? subscriptionRoute(row.provider) : null;
-		if (route === null || route.quota.extraUsage || row.state === "other-host" || !notionalConnection(row)) continue;
+		// A row that cannot set a credit (a Google AI Ultra row, issue #1397: the plan sells no extra usage) is told nothing.
+		if (route === null || route.quota.extraUsage || !connectionRowFields(row.provider).includes("extraUsageCreditMicros") || row.state === "other-host" || !notionalConnection(row)) continue;
 		const id = typeof row.id === "string" && WORKER_NAME_RE.test(row.id) ? row.id : "CONNECTION";
 		checks.push({ ok: true, label: `${route.name} connection ${id} sets no extraUsageCreditMicros, so its calls are notional: they leave the job cost cap and every dollar window. If the account has purchased credits, set extraUsageCreditMicros on this connection in the auth connections file to keep its calls counted` });
 	}
@@ -7647,8 +7649,20 @@ export function subscriptionCredentialCheck(provider, row) {
 		"auth-store-permissions": "has unsafe private credential-store permissions",
 		"auth-credential-invalid": "has an invalid stored subscription credential",
 		"auth-policy-invalid": "has an unavailable or invalid connection policy",
+		// Issue #1397: a Google AI Ultra row's own two refusals, each naming its field.
+		"auth-policy-google-client": "has a Google AI Ultra connection whose `client` is missing or malformed",
+		"auth-policy-unpaid-terms": "has a Google AI Ultra connection without `acceptsGoogleUnpaidServicesTerms: true`",
 	};
-	return { ok: false, ...(row.reason === "auth-owner-host" ? { warn: true } : {}), label: `Subscription credential selected (${name}) ${words[row.reason] ?? "has unavailable credential metadata"}`, fix: row.reason === "auth-reauth-required" || row.reason === "auth-refresh-uncertain" ? `run \`pi-dispatch auth login${id}\` on the connection owner host` : "run `pi-dispatch auth status` on the connection owner host and correct its reviewed policy, adapter or private store" };
+	// Issue #1397: a route the job path does not carry yet (a Google AI Ultra plan): its connection is signed in, and since
+	// a renewal runs only when a job needs the token, nothing renews it either. Another route's refusal keeps its words.
+	const plan = row.reason === "auth-capability-unsupported" && SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) && !jobCarriesRoute(provider);
+	const fix = row.reason === "auth-reauth-required" || row.reason === "auth-refresh-uncertain" ? `run \`pi-dispatch auth login${id}\` on the connection owner host`
+		: row.reason === "auth-policy-google-client" ? "set the row's `client` to \"pi\" or to your own Google Desktop client `{ \"id\", \"secret\" }` (docs/subscription-auth.md)"
+		: row.reason === "auth-policy-unpaid-terms" ? "read Google's Unpaid Services terms, then set `acceptsGoogleUnpaidServicesTerms: true` on the row (docs/subscription-auth.md)"
+		: plan ? "take the binding out, or run these jobs on provider `google` with a Gemini API key; jobs use the connection once the job image supports it"
+		: "run `pi-dispatch auth status` on the connection owner host and correct its reviewed policy, adapter or private store";
+	const said = plan ? "is signed in on its owner host, but the plan cannot run jobs yet, so nothing renews its token either: every job on it is refused before it starts" : words[row.reason] ?? "has unavailable credential metadata";
+	return { ok: false, ...(row.reason === "auth-owner-host" ? { warn: true } : {}), label: `Subscription credential selected (${name}) ${said}`, fix };
 }
 
 /**

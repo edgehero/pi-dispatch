@@ -42,8 +42,9 @@ export const BEARER_KEY_RE = /_AUTH_TOKEN$/;
 
 // These browser setup routes require host authentication guidance even when pi exposes
 // a token-shaped environment slot. This policy does not change runtime credential loading.
-// `google-ai-ultra` (pi 1.9.0) is a Google AI Ultra plan sign-in with no key variable at all: no subscription
-// connection binds it, so it is listed here for its guidance, and every job on it is refused before it spends.
+// `google-ai-ultra` (pi 1.9.0) is a Google AI Ultra plan sign-in with no key variable at all. Since issue #1397 a
+// subscription connection can bind it and sign in on its owner host, but no job carries the plan's token yet, so it is
+// listed here for its guidance, and every job on it is refused before it spends, bound or not.
 export const HOST_AUTH_PROVIDERS = Object.freeze(["amazon-bedrock", "github-copilot", "google-ai-ultra", "google-vertex", "openai-codex"]);
 export function needsHostAuthentication(provider) {
 	return HOST_AUTH_PROVIDERS.includes(provider);

@@ -6,6 +6,8 @@ export const SUBSCRIPTION_ADAPTERS = Object.freeze({
   "pi-anthropic-oauth@0.3.6": Object.freeze({ provider: "anthropic", package: "pi-anthropic-oauth", version: "0.3.6", community: true, usage: true }),
   "pi-anthropic-oauth@0.3.11": Object.freeze({ provider: "anthropic", package: "pi-anthropic-oauth", version: "0.3.11", community: true, usage: true }),
   "@gotgenes/pi-anthropic-auth@3.4.3": Object.freeze({ provider: "anthropic", package: "@gotgenes/pi-anthropic-auth", version: "3.4.3", community: true, usage: true }),
+  // Issue #1397: pi's own Google AI Ultra plan sign-in; Google publishes no usage read for the plan.
+  "google-ai-ultra": Object.freeze({ provider: "google-ai-ultra", package: null, version: null, community: false, usage: false }),
 });
 export const SUBSCRIPTION_VIEW_LIMITS = Object.freeze({ windows: 64, connections: 128, freshMs: 300_000, maxInstant: 253_402_300_799_999 });
 const STATES = new Set(["connected", "disconnected", "reauth-required", "refresh-uncertain", "other-host", "adapter-unavailable"]);

@@ -21,6 +21,17 @@ export function validateSubscriptionRequest({ provider, api, baseUrl }, entries,
 	return api === route.api && baseUrl?.replace(/\/$/, "") === route.baseUrl;
 }
 
+/**
+ * Issue #1397: the store and injection modes this runner carries a subscription's token in (subscription-credentials.mjs):
+ * a stand-in under pi's `api_key` credential type and pi's `apiKey` request option. A route of another mode (Google AI
+ * Ultra's `oauth` bearer in an `authorization` header) is not carried yet, and an entry of it is refused below, before
+ * anything loads or spends, as `auth-capability-unsupported`, rather than its token being put where pi would not send
+ * it. The worker refuses such a job first (auth-policy.mjs `JOB_ROUTE_MODES`, held equal to this by a test).
+ */
+export const RUNNER_ROUTE_MODES = Object.freeze({ store: Object.freeze(["api_key"]), inject: Object.freeze(["apiKey"]) });
+/** Whether this runner carries `route`'s token (`RUNNER_ROUTE_MODES`). */
+export const runnerCarriesRoute = (route) => RUNNER_ROUTE_MODES.store.includes(route?.store) && RUNNER_ROUTE_MODES.inject.includes(route?.inject);
+
 /** At most one entry per provider of the route table (the count, then no provider twice), each a provider it holds. */
 export function verifySubscriptionAuthEntries(entries, { now = () => Date.now(), verify = verifyCommunityAuthAdapter } = {}) {
 	if (!Array.isArray(entries) || entries.length > SUBSCRIPTION_ROUTE_LIMIT) throw new Error("auth-snapshot-invalid");
@@ -29,6 +40,7 @@ export function verifySubscriptionAuthEntries(entries, { now = () => Date.now(),
 		if (!row || !SUBSCRIPTION_ROUTE_PROVIDERS.includes(row.provider) || providers.has(row.provider) || !Number.isSafeInteger(row.generation) || row.generation < 0 || typeof row.connectionId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(row.connectionId)) throw new Error("auth-snapshot-invalid");
 		providers.add(row.provider);
 		const route = subscriptionRoute(row.provider);
+		if (!runnerCarriesRoute(route)) throw new Error("auth-capability-unsupported");
 		if (!validateSubscriptionRequest({ provider: row.provider, api: route.api, baseUrl: route.baseUrl }, entries, { now })) throw new Error("auth-snapshot-expired");
 		if (COMMUNITY_AUTH_ADAPTERS[row.adapter]?.provider !== row.provider) throw new Error("auth-adapter-unsupported");
 		// A community adapter's staged content is verified before it loads; a native route has none.

@@ -16,13 +16,18 @@
  * - `company`: the provider that signs a connection in, revokes it and reports its usage, as the console's auth previews
  *   name it.
  * - `env`: the variable the job's access token travels in (auth-connections.mjs `prepareSnapshot`, the credential drop,
- *   the runner's `subscriptionAccess`).
- * - `keyEnv`: the variables pi reads the provider's key from. A request option that sets one of any route's to anything
- *   but the access token is an override (subscription-credentials.mjs `subscriptionRequestOverrides`).
- * - `clearEnv`: `keyEnv` and the variable that points the provider elsewhere, which a second pi runtime in the runner is
- *   built without (`withoutSubscriptionEnv`, issue #1245).
+ *   the runner's `subscriptionAccess`). One of `keyEnv`, or, for a provider pi reads no key variable for, a variable of
+ *   pi-dispatch's own (reserved-env.mjs, so neither `run.secrets` nor `PI_FORWARD_ENV` can set it).
+ * - `keyEnv`: the variables pi reads the provider's key from (none for a plan pi signs in to only). A request option that
+ *   sets one of any route's to anything but the access token is an override (subscription-credentials.mjs
+ *   `subscriptionRequestOverrides`).
+ * - `clearEnv`: `keyEnv`, the variable that points the provider elsewhere and `env`, which a second pi runtime in the
+ *   runner is built without (`withoutSubscriptionEnv`, issue #1245).
  * - `store`: the credential type under which the runner puts the token, or its stand-in, into pi's AuthStorage.
- * - `inject`: the request option the token is put in (pi's `apiKey`, which `getAuth` and `prepareRequest` read).
+ * - `inject`: where the token is put on a call: pi's `apiKey` request option (which `getAuth` and `prepareRequest` read),
+ *   or the `authorization` header as a bearer. The job path carries only the modes the runner implements
+ *   (community-auth-adapter.mjs `RUNNER_ROUTE_MODES`); an entry of another route is refused before spend there, and the
+ *   worker refuses it first (auth-policy.mjs `JOB_ROUTE_MODES`).
  * - `authHeaders`: the request headers that carry the route's credential or pick its account, lower case. The runner
  *   takes every route's off a subscribed call (subscription-credentials.mjs `AUTH_HEADERS`, their union), and a caller
  *   that sets one is an override.
@@ -41,7 +46,8 @@
  * - `quota.extraUsage`: the usage read says whether paid extra usage is on, and admission without a credit needs it
  *   known off. Where it is false, doctor names each connection with no credit (`notionalChatgptChecks`).
  * - `quota.reserve`: the deployment quota reserve (`PI_QUOTA_RESERVE_PERCENT`) holds its jobs.
- * - `quota.normalizer`: which normalizer reads the adapter's usage payload (subscription-quota.mjs).
+ * - `quota.normalizer`: which normalizer reads the adapter's usage payload (subscription-quota.mjs), or null for a route
+ *   whose adapter reads no usage (`usage: false` in community-auth-metadata.mjs).
  * - `quota.events`: a quota code may come as an error event inside a 200 event stream on `api`, which the runner reads.
  * - `refreshFetch`: where the runner swaps in a renewed token at the transport and repeats a 401 once
  *   (subscription-refresh-fetch.mjs), or null: a POST to `path` on `baseUrl`'s origin whose `header` holds `scheme`, a
@@ -93,6 +99,29 @@ export const SUBSCRIPTION_ROUTES = freeze({
 		quota: { usage: true, needsUsage: true, extraUsage: true, reserve: true, normalizer: "claude", events: false },
 		refreshFetch: { path: "/v1/messages", header: "authorization", scheme: "Bearer", unless: ["x-api-key"] },
 	},
+	// Issue #1397: the Google AI Ultra plan (pi 1.9.0), pi's own provider with a sign-in and no key variable. Its owner
+	// host signs in and renews with pi's pinned protocol code (oauth-google-ai-ultra.mjs); a job would get only the access
+	// token, sent as a plain bearer. The runner does not carry `oauth` and `authorization` yet, so every job on it is
+	// refused before spend. Google reports no usage windows and sells no extra usage on the plan.
+	"google-ai-ultra": {
+		provider: "google-ai-ultra",
+		name: "Google AI Ultra",
+		company: "Google",
+		env: "PI_DISPATCH_GOOGLE_AI_ULTRA_TOKEN",
+		keyEnv: [],
+		clearEnv: ["PI_DISPATCH_GOOGLE_AI_ULTRA_TOKEN"],
+		store: "oauth",
+		inject: "authorization",
+		authHeaders: ["authorization"],
+		api: "google-interactions",
+		baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+		token: "google-bearer",
+		native: true,
+		decisions: false,
+		catalog: "google-ai-ultra",
+		quota: { usage: false, needsUsage: false, extraUsage: false, reserve: false, normalizer: null, events: false },
+		refreshFetch: null,
+	},
 });
 
 /**
@@ -119,6 +148,10 @@ export const SUBSCRIPTION_TOKEN_SHAPES = Object.freeze({
 	"not-sk": (token) => !token.startsWith("sk-"),
 	// A Claude OAuth token, which pi's anthropic-messages route tells by this text (`isOAuthToken`).
 	"sk-ant-oat": (token) => token.startsWith("sk-ant-oat"),
+	// A Google OAuth access token (issue #1397): printable ASCII with no space, 20 to 4096 characters, and never a Gemini
+	// API key, which starts `AIza` and would bill the API instead of the plan. Its format is Google's to change (today's
+	// start `ya29.`, which is not required here), so only what a bearer cannot be is refused.
+	"google-bearer": (token) => token.length >= 20 && token.length <= 4096 && /^[\x21-\x7e]+$/.test(token) && !token.startsWith("AIza"),
 });
 
 /** The route of `provider`, or a throw for a provider with none: no caller falls back to another provider's values. */

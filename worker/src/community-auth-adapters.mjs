@@ -4,6 +4,7 @@ import { basename } from "node:path";
 import { isDeterminateFsCode } from "./transient.mjs";
 import { legacyAuthInteraction, loadCommunityAuthHelper, loadNativeAnthropicAuth, verifyNativeAnthropicAuth, readAuthJson, validCommunityCredential } from "./community-auth-helper.mjs";
 import { createOpenAIAuthAdapter, verifyPinnedOpenAIOAuth } from "./oauth-openai.mjs";
+import { createGoogleAiUltraAuthAdapter } from "./oauth-google-ai-ultra.mjs";
 import { COMMUNITY_AUTH_ADAPTERS, verifyCommunityAuthAdapter } from "./community-auth-patches.mjs";
 export { COMMUNITY_AUTH_ADAPTERS, prepareCommunityAuthAdapter, verifyCommunityAuthAdapter, communityPackageDigest } from "./community-auth-patches.mjs";
 
@@ -51,6 +52,9 @@ export function createDefaultAuthAdapters({ now = () => Date.now(), fetch = glob
 		try { verifyPinnedOpenAIOAuth({ readFile: fs.readFileSync }); }
 		catch (error) { throw hostValidationError(error); }
 	} } };
+	// Issue #1397: pi's own Google AI Ultra plan sign-in, its pinned source read through this host's file system, each
+	// connection's client from its policy row.
+	entries["google-ai-ultra"] = createGoogleAiUltraAuthAdapter({ now, fetch, readFile: fs.readFileSync, validationError: hostValidationError });
 	for (const [id, pin] of Object.entries(COMMUNITY_AUTH_ADAPTERS)) {
 		if (!pin.community) continue;
 		const validate = (connection) => {

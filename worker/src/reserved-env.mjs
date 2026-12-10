@@ -138,6 +138,11 @@ export const CONTAINER_ENV_NAMES = new Set([
 	// Issue #796: names a canary's candidate. A trigger setting it would make a run report on a path nobody installed.
 	"PI_PACKAGE_CANARY",
 	"PI_SUBSCRIPTION_AUTH",
+	// Issue #1397: the variable a Google AI Ultra plan's access token travels in (subscription-routes.mjs `env`), since pi
+	// reads no key variable for the plan. Written only from a leased snapshot; a trigger binding it through run.secrets, or
+	// a forwarded host value, would hand the runner a token no connection issued. Held to the route table by
+	// worker/test/subscription-routes.test.mjs, since this module imports nothing.
+	"PI_DISPATCH_GOOGLE_AI_ULTRA_TOKEN",
 	"PLAYWRIGHT_BROWSERS_PATH",
 	"PLAYWRIGHT_MCP_BROWSER",
 	"PLAYWRIGHT_MCP_SANDBOX",

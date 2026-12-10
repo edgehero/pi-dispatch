@@ -157,3 +157,31 @@ test("the guard's copy for a second runtime: refused before the seal, the approv
 		assert.equal(ModelRuntime.create, create, "the guard's uninstall ends a copy left asked for");
 	} finally { guard.uninstall(); }
 });
+
+/**
+ * Issue #1397: the Google AI Ultra route's token is an OAuth bearer in an Authorization header, which this runner does
+ * not carry yet. An entry of it is refused by name before anything loads or spends, never installed as a stand-in or an
+ * `apiKey` pi would not send; the routes the runner carries pass beside it as before.
+ */
+test("an entry whose route this runner does not carry is refused by name, before anything loads or spends (#1397)", async () => {
+	const { RUNNER_ROUTE_MODES, runnerCarriesRoute } = await import("../src/community-auth-adapter.mjs");
+	const { installSubscriptionCredentials, subscriptionAuthStore } = await import("../src/subscription-credentials.mjs");
+	const { subscriptionRoute } = await import("../src/subscription-routes.mjs");
+	const google = () => ({ ...openai(), provider: "google-ai-ultra", adapter: "google-ai-ultra", connectionId: "ultra" });
+	assert.deepEqual(RUNNER_ROUTE_MODES, { store: ["api_key"], inject: ["apiKey"] });
+	assert.equal(runnerCarriesRoute(subscriptionRoute("google-ai-ultra")), false);
+	let verified = 0;
+	for (const entries of [[google()], [openai(), google()], [google(), anthropic()]]) {
+		assert.throws(() => verifySubscriptionAuthEntries(entries, { now, verify() { verified++; } }), /^Error: auth-capability-unsupported$/);
+	}
+	assert.equal(verified, 0, "refused before any adapter content is read");
+	// The same refusal at the two places that would otherwise put its token somewhere: pi's credential store and its calls.
+	assert.throws(() => subscriptionAuthStore(["google-ai-ultra"]), /^Error: auth-capability-unsupported$/);
+	class Runtime { async getAuth() { return null; } async prepareRequest() { return null; } }
+	const original = Runtime.prototype.getAuth;
+	assert.throws(() => installSubscriptionCredentials({ ModelRuntime: Runtime, entries: [google()], env: { PI_DISPATCH_GOOGLE_AI_ULTRA_TOKEN: "ya29.a0-google-access-token-fixture" }, now }), /^Error: auth-capability-unsupported$/);
+	assert.equal(Runtime.prototype.getAuth, original, "nothing was wrapped");
+	// run-job.mjs says it as itself, a refusal before spend.
+	const source = readFileSync(new URL("../run-job.mjs", import.meta.url), "utf8");
+	assert.match(source, /error\?\.message === "auth-capability-unsupported"\) throw configError\("the subscription's provider needs a job image that carries its sign-in \(auth-capability-unsupported\); nothing was spent"\)/);
+});

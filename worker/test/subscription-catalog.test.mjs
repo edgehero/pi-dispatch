@@ -14,9 +14,18 @@ test("the judge: a ChatGPT connection offers its Codex catalog's chat models, a 
 	assert.equal(subscriptionModelOffered("openai-chatgpt", "gpt-5.5"), false);
 	assert.equal(subscriptionModelOffered("openai-chatgpt", ""), false);
 	assert.equal(subscriptionModelOffered("openai-chatgpt", null), false);
-	for (const adapter of Object.keys(COMMUNITY_AUTH_ADAPTERS).filter((a) => a !== "openai-chatgpt")) assert.equal(subscriptionModelOffered(adapter, "claude-sonnet-5-5"), null, adapter);
+	for (const adapter of Object.keys(COMMUNITY_AUTH_ADAPTERS).filter((a) => a !== "openai-chatgpt" && a !== "google-ai-ultra")) assert.equal(subscriptionModelOffered(adapter, "claude-sonnet-5-5"), null, adapter);
 	assert.equal(adapterHasCatalog("pi-anthropic-oauth@0.3.6"), false);
 	assert.equal(adapterHasCatalog("constructor"), false);
+});
+
+test("a Google AI Ultra connection offers the plan's own models, the ones pi lists under google-ai-ultra (#1397)", () => {
+	assert.deepEqual(offeredModels("google-ai-ultra"), ["gemini-3.5-flash-lite", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon"]);
+	for (const id of offeredModels("google-ai-ultra")) assert.equal(subscriptionModelOffered("google-ai-ultra", id), true, id);
+	// The plan's models, not the Gemini API's: a model pi prices under `google` alone is not offered.
+	assert.equal(subscriptionModelOffered("google-ai-ultra", "gemini-2.5-pro"), false);
+	assert.equal(subscriptionModelOffered("google-ai-ultra", "claude-sonnet-5-5"), false);
+	assert.match(offeredModelsText("google-ai-ultra"), /^google-ai-ultra\/gemini-[^,]+(, google-ai-ultra\/gemini-[^,]+)* and google-ai-ultra\/gemini-\S+$/);
 });
 
 test("the offered list is the catalog's ids that pi also knows under the bound provider, and each binds the provider its metadata says (#1252)", () => {

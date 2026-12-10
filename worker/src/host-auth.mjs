@@ -13,7 +13,7 @@
  *                 at a time per host, killed at `HOST_LIMITS.loginBoundMs` (5 minutes) or when the console cancels, its
  *                 process group killed with it, and none once the worker is stopping (`worker-stopping`). The child ends
  *                 itself when its stdin ends (`auth-cli.mjs`), so one whose worker died with it, which nothing else
- *                 would kill where no cgroup holds it (launchd, a terminal), stops at once rather than at its own bound. Its frames (the provider's link, a device code, the open question and
+ *                 would kill where no cgroup holds it (launchd, a terminal), stops at once rather than at its own bound. Its frames (the provider's link, a device code, a notice by its id, the open question and
  *                 how it ended: never an answer) are published at `host:login:<host>:<session>` (`hostLoginKey`), the
  *                 record rewritten at each change with a TTL of the session's time left plus `loginKeepMs` (2 minutes),
  *                 and 2 minutes once it ends, so the console reads them by polling and nothing outlives the session by
@@ -30,7 +30,7 @@
  */
 import { spawn as nodeSpawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { LOGIN_LINK_ORIGINS } from "./auth-login-frames.mjs";
+import { LOGIN_LINK_ORIGINS, LOGIN_NOTICES } from "./auth-login-frames.mjs";
 import { AUTH_STATES, HOST_LIMITS, INSTANT_MAX_MS, connectionName } from "./setup-contract.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "./subscription-routes.mjs";
 
@@ -55,8 +55,9 @@ const instant = (v) => Number.isSafeInteger(v) && v >= 0 && v <= INSTANT_MAX_MS;
 
 /**
  * One frame as the child wrote it, held to its shape again (`auth-login-frames.mjs` writes them; the console reads them
- * back through this too), or null: a link only to a provider's https sign-in page, a device code, a question (a select's
- * numbered options, a text's hint), and how it ended (`done` with the connection's state, `failed` with a closed code).
+ * back through this too), or null: a link only to a provider's https sign-in page, a device code, a notice by its closed
+ * id (issue #1397, `LOGIN_NOTICES`), a question (a select's numbered options, a text's hint), and how it ended (`done`
+ * with the connection's state, `failed` with a closed code).
  */
 export function loginFrameShape(frame) {
 	if (frame === null || typeof frame !== "object" || Array.isArray(frame)) return null;
@@ -68,6 +69,8 @@ export function loginFrameShape(frame) {
 		}
 		case "code":
 			return typeof frame.code === "string" && CODE_RE.test(frame.code) ? { t: "code", code: frame.code } : null;
+		case "notice":
+			return typeof frame.id === "string" && Object.hasOwn(LOGIN_NOTICES, frame.id) ? { t: "notice", id: frame.id } : null;
 		case "ask":
 			if (frame.kind === "select" && Array.isArray(frame.options)) {
 				const options = frame.options.slice(0, 8).filter((o) => Number.isSafeInteger(o?.n) && o.n >= 1 && o.n <= 8 && typeof o?.label === "string" && LABEL_RE.test(o.label)).map((o) => ({ n: o.n, label: o.label }));
@@ -85,8 +88,8 @@ export function loginFrameShape(frame) {
 
 /**
  * A published record read back (the console's read), or null where it is not one, or not the session and host asked
- * for: `{ v, host, session, connection, state, frames, ask, outcome, startedAt, endsAt, endedAt }`, the frames links and
- * codes alone, `ask` the open question with its number, `outcome` the last frame once it ended.
+ * for: `{ v, host, session, connection, state, frames, ask, outcome, startedAt, endsAt, endedAt }`, the frames links,
+ * codes and notices alone, `ask` the open question with its number, `outcome` the last frame once it ended.
  */
 export function parseLoginRecord(raw, { host, session } = {}) {
 	let r;
@@ -95,7 +98,7 @@ export function parseLoginRecord(raw, { host, session } = {}) {
 	if (!["running", "done", "failed"].includes(r.state) || !instant(r.startedAt) || !instant(r.endsAt) || !(r.endedAt === null || instant(r.endedAt))) return null;
 	if (!Array.isArray(r.frames) || r.frames.length > HOST_LIMITS.loginFramesMax) return null;
 	const frames = r.frames.map(loginFrameShape);
-	if (frames.some((f) => f === null || (f.t !== "link" && f.t !== "code"))) return null;
+	if (frames.some((f) => f === null || !["link", "code", "notice"].includes(f.t))) return null;
 	let ask = null;
 	if (r.ask !== null) {
 		const shaped = loginFrameShape({ ...r.ask, t: "ask" });
