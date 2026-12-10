@@ -116,7 +116,10 @@ export function makeHostOperations({
 	now = Date.now,
 } = {}) {
 	const manager = managed ? managerOf(platform) : null;
-	const upgrader = typeof upgrade === "function" ? upgrade({ restart, receiver, runningJobs, managed: managed === true, manager, bootId, now }) : null;
+	// The import of PR 6a runs the worker's own code as a child: an upgrade that replaced it under the child would leave
+	// half of each. So neither starts while the other runs (`importRunning` here, `upgrading` below for the import).
+	const importRunning = () => importPi?.spawner?.isRunning?.() === true;
+	const upgrader = typeof upgrade === "function" ? upgrade({ restart, receiver, runningJobs, managed: managed === true, manager, bootId, now, importRunning }) : null;
 	// Security review of PR 8: an upgrade holds the setup lock, which the worker's restart does not take, and a restart
 	// (exit 75) while npm installs would have the manager stop npm with the unit and leave the lock and a half-moved tree.
 	// So a restart is refused `upgrading` from the apply's answer until the upgrade's own restart is scheduled.
@@ -335,7 +338,7 @@ export function makeHostOperations({
 			if (!HOST_OPERATIONS.includes(op)) return refused("unsupported");
 			if (HOST_AUTH_OPERATIONS.includes(op)) return planOf[op](input);
 			if (op === "upgrade") return upgrader ? upgrader.plan(input) : refused("unsupported");
-			if (op === "worker-restart" && upgrading()) return refused("upgrading");
+			if ((op === "worker-restart" || op === "import-pi") && upgrading()) return refused("upgrading");
 			const got = await planOf[op](input);
 			if (got.state === "refused" || got.state === "unchanged") return got;
 			if (op === "import-pi" && got.plan.running) return { state: "unchanged", reason: "running", plan: got.plan };
@@ -348,7 +351,7 @@ export function makeHostOperations({
 			if (!HOST_OPERATIONS.includes(op)) return refused("unsupported");
 			if (HOST_AUTH_OPERATIONS.includes(op)) return auth ? auth.apply(op, input, expected, meta) : refused("unsupported");
 			if (op === "upgrade") return upgrader ? upgrader.apply(input, expected, { lock }) : refused("unsupported");
-			if (op === "worker-restart" && upgrading()) return refused("upgrading");
+			if ((op === "worker-restart" || op === "import-pi") && upgrading()) return refused("upgrading");
 			const changes = op === "receiver-restart" || op === "egress-start" || HOST_ENV_OPERATIONS.includes(op) || HOST_OVERLAY_OPERATIONS.includes(op);
 			const held = changes ? lock() : null;
 			if (held?.refusal) return refused(held.refusal);

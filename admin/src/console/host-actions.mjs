@@ -48,7 +48,7 @@ export function hostReasonWords(reason, { host = "the host", version = null, op 
     "host-did-not-answer": `${host}'s worker did not answer in time. Nothing was changed by this preview; the request expires on its own in two minutes.`,
     expired: `The request waited too long before ${host}'s worker took it, so it did nothing. Preview it again.`,
     "wrong-host": `The request reached another host's worker, which did nothing. Preview it again.`,
-    running: `A doctor run is already going on ${host}, so none was started; its result shows here when it publishes.`,
+    running: op === "upgrade" ? `An import of ${host}'s pi setup is running, and an upgrade would replace the code it runs, so nothing was asked. Preview it again once the import is done.` : `A doctor run is already going on ${host}, so none was started; its result shows here when it publishes.`,
     restarting: `${host}'s worker is already restarting, so no second restart was asked.`,
     "not-managed": `No service manager runs ${host}'s worker, so nothing would start it again after it stops. Install it as a service on that host first; nothing was changed.`,
     "requests-full": `${host} already has 32 requests waiting. Wait for them to finish, then preview again.`,
@@ -68,7 +68,7 @@ export function hostReasonWords(reason, { host = "the host", version = null, op 
     "foreign-package": `The registry answered with another package or another version than the one asked, so nothing was installed. Check the registry ${host} reads.`,
     "unsafe-deployment": `${host}'s deployment folder can be changed by another account (its mode, or an .npmrc in it that is not its account's alone), so nothing is done there. Nothing was changed.`,
     // An upgrade going holds the host: a second one, and a restart that would stop npm with the worker, are refused.
-    upgrading: op === "upgrade" ? `An upgrade is already going on ${host}, so no second one was asked. Preview again once it is done to see how it ended.` : `An upgrade is going on ${host}, and its worker restarts itself once the upgrade is installed, so no restart was asked now. Preview it again after that if it is still needed.`,
+    upgrading: op === "upgrade" ? `An upgrade is already going on ${host}, so no second one was asked. Preview again once it is done to see how it ended.` : op === "import-pi" ? `An upgrade is going on ${host}, and the import runs the code it is replacing, so nothing was asked. Preview it again once the upgrade is done.` : `An upgrade is going on ${host}, and its worker restarts itself once the upgrade is installed, so no restart was asked now. Preview it again after that if it is still needed.`,
     "no-lockfile": `${host}'s deployment folder keeps no package-lock.json, or its npm is set to write none, so what npm would install cannot be checked against this preview before anything is installed. Nothing was changed.`,
     "npm-unavailable": `No npm of this account's alone sits beside the node that runs ${host}'s worker, so the console cannot upgrade it. Nothing was changed.`,
     unsupported: `${host}'s worker cannot do this operation on its platform. Nothing was changed.`,
