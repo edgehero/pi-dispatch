@@ -348,7 +348,7 @@ export function firstRunState(snapshot, { session = null, deployment = null, fre
   // 6. The provider key: present or not, never its value.
   const provider = doctorRead ? worstCheck(doctorRows, (id) => PROVIDER_ID_RE.test(id)) : null;
   if (provider !== null) {
-    steps.push(step("provider", stateOfLevel(provider.level), doctorSaid(provider, { ok: "found the provider key", notOk: ["Use a configured API key or a bound, host-owned managed subscription. For API-key setup, set the key in the deployment's ", { code: ".env" }, ", then run doctor again."] }), { commands: provider.level === "ok" ? [] : [FIRST_RUN_COMMANDS.doctor] , host: provider.host }));
+    steps.push(step("provider", stateOfLevel(provider.level), doctorSaid(provider, { ok: "found the provider key", notOk: ["Use a configured API key or a bound, host-owned managed subscription. For API-key setup, add the key with the Provider keys form, then run doctor again."] }), { commands: provider.level === "ok" ? [] : [FIRST_RUN_COMMANDS.doctor] , host: provider.host }));
   } else if (newest !== null) {
     const predates = doctorRows.some((r) => (Array.isArray(r.checks) ? r.checks : []).some((c) => typeof c?.id === "string" && PROVIDER_DERIVED_RE.test(c.id)));
     steps.push(step("provider", "check", predates ? ["Doctor on ", { b: newest.host }, " checked the provider but not the key by name: its doctor predates the check."] : ["Doctor on ", { b: newest.host }, " did not judge the provider key."], { commands: [FIRST_RUN_COMMANDS.doctor] , host: newest.host }));

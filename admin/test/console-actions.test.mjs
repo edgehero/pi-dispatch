@@ -43,6 +43,7 @@ import { createConsoleServer } from "../src/console/server.mjs";
 // After the action table, which the host modules' own imports reach back into (issue #1293 PR 5).
 import { makePrivateInputs } from "../src/private-inputs.mjs";
 import { makeHostSecrets } from "../src/console/host-secrets.mjs";
+import { makeGithubAppActions } from "../src/console/github-app-actions.mjs";
 import * as RM from "../src/read-model.mjs";
 import * as WP from "../src/write-plans.mjs";
 import { FIX_STAGE_IN_PART, FIX_STAGE_UNCONFIRMED, SETTLE_IN_PART, SETTLE_NOTHING, UNDO_UNMARKED, causeOf, makeZeroTouchService } from "../src/zero-touch-data.mjs";
@@ -357,6 +358,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "host-env-set": "host-env-set", "host-env-unset": "host-env-unset", "host-setting-set": "host-setting-set", "host-setting-unset": "host-setting-unset", "console-restart": "console-restart",
     "host-secret-add": "host-secret-add", "host-secret-replace": "host-secret-replace", "host-webhook-secret": "host-webhook-secret", "project-bundle-set": "project-bundle-set", "project-bundle-unset": "project-bundle-unset",
     "host-auth-login": "host-auth-login", "host-auth-logout": "host-auth-logout", "host-auth-usage": "host-auth-usage", "host-auth-trial": "host-auth-trial",
+    "github-app-create": "github-app-create", "github-app-callback": "github-app-callback", "github-app-write": "github-app-write", "github-app-installation": "github-app-installation", "github-app-share": "github-app-share", "github-app-end": "github-app-end",
     "cancel-active": "cancel-active",
     "run-enqueue": "run-enqueue",
     "standing-answer-add": "standing-answer-add", "answer-draft-drop": "answer-draft-drop",
@@ -444,6 +446,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "host-env-set": ["host", "key", "value", "restart"], "host-env-unset": ["host", "key", "restart"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "console-restart": [],
     "host-secret-add": ["host", "key", "value", "restart"], "host-secret-replace": ["host", "key", "value", "restart"], "host-webhook-secret": ["host", "key", "mode"], "project-bundle-set": ["project", "bundle", "profile", "ref", "forkReviews"], "project-bundle-unset": ["project"],
     "host-auth-login": ["host", "connection"], "host-auth-logout": ["host", "connection"], "host-auth-usage": ["host", "connection"], "host-auth-trial": ["host", "connection"],
+    "github-app-create": ["shape", "webhookUrl", "org", "name"], "github-app-callback": ["id", "address"], "github-app-write": ["id"], "github-app-installation": ["id", "installation"], "github-app-share": ["id", "host"], "github-app-end": ["id"],
     "cancel-active": ["jobId"], "cancel-held": ["jobId"], "cancel-all-held": [], "cancel-queued": ["jobId", "queue"], "start-now": ["jobId", "queue"], "cooldown-clear": ["model"],
     "retry-failed": ["jobId", "queue"], "remove-failed": ["jobId", "queue"], "retry-all-failed": ["queue", "repo"], "remove-all-failed": ["queue", "repo"],
     "run-fork": ["jobId", "entry", "position", "point", "provider", "model", "thinking", "message"],
@@ -474,7 +477,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "board-freeze": ["rule", "expectedVersion"], "board-unfreeze": ["rule", "expectedVersion"], "board-clear": ["rule", "expectedVersion"], "board-revert": ["rule", "expectedVersion", "version"], "board-adopt": ["rule", "expectedVersion", "proposalId"],
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
-  assert.equal(ACTIONS.length, 138 + SETUP_ACTION_NAMES.length);
+  // Issue #1265: the six steps of the GitHub App's setup, beside PR 6b's sign-in actions.
+  assert.equal(ACTIONS.length, 144 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -631,6 +635,14 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["host-webhook-secret", { target: "mini2", payload: { host: "mini2", key: "WEBHOOK_SECRET", mode: "add", restart: "now", applies: "the receiver restarts", digest: "d".repeat(64), keyId: "0123456789abcdef", appHook: false } }, twice("Generate another through Replace; the forge then needs the new one too."), null, "Generate it", "Generated WEBHOOK_SECRET on mini2; the receiver restarts"],
     ["project-bundle-set", { target: "/srv/triggers.json", payload: { op: "project-bundle-set", project: "shop", id: "shop", entry: { profile: "shop-env", ref: "shop", project: "shop" }, undo: { action: "project-bundle-unset", body: { project: "shop" } } } }, twice("Unbind shop's bundle"), { action: "project-bundle-unset", body: { project: "shop" } }, "Bind the bundle", "Bound shop's secret bundle; its next jobs get it"],
     ["project-bundle-unset", { target: "/srv/triggers.json", payload: { op: "project-bundle-unset", project: "shop", id: "shop", entry: null, undo: null } }, twice("Bind it again on this page: the reference it had is not kept here."), null, "Unbind the bundle", "Unbound shop's secret bundle"],
+    // Issue #1265: the GitHub App's setup: nothing to put back but by a fresh step, each a person's.
+    ["github-app-create", { target: "mini1", payload: { shape: "webhook", webhookUrl: "https://hooks.example.test/", name: "pi-dispatch-mini1" } }, twice("Nothing was written on the host. Stop ends the setup; an App GitHub created stays on GitHub until you delete it on its settings page."), null, "Create on GitHub", "Opened GitHub's form for pi-dispatch-mini1; nothing is written on mini1 until you confirm Write the key"],
+    ["github-app-callback", { target: "mini1", payload: { id: "c".repeat(32), privateRef: "d".repeat(32) } }, twice("GitHub's code is converted once and cannot be handed over again. Stop ends the setup."), null, "Hand it to mini1", "Handed GitHub's answer to mini1"],
+    ["github-app-write", { target: "mini1", payload: { id: "c".repeat(32), digest: "e".repeat(64) } }, twice("No undo here: the key file stays, and the settings it replaced are not kept. Remove the App's lines on the host's page."), null, "Write the key on mini1", "Wrote the App's key on mini1; restart its worker from its page once the App is installed"],
+    ["github-app-installation", { target: "mini1", payload: { id: "c".repeat(32), installation: 987654, digest: "e".repeat(64) } }, twice("Write another installation id from the Set up page."), null, "Write the installation id", "Wrote the installation id 987654 on mini1"],
+    ["github-app-share", { target: "mini2", payload: { id: "c".repeat(32), host: "mini2", mode: "add" } }, twice("No previous key is kept. Send another from the Set up page, or remove it on the host's page."), null, "Copy the key to mini2", "Copied the App's key to mini2, sealed; it reads it when its worker starts"],
+    ["github-app-share", { target: "mini2", payload: { id: "c".repeat(32), host: "mini2", mode: "replace" } }, twice("No previous key is kept. Send another from the Set up page, or remove it on the host's page."), null, "Replace the key on mini2", "Copied the App's key to mini2, sealed; it reads it when its worker starts"],
+    ["github-app-end", { target: "mini1", payload: { id: "c".repeat(32) } }, twice("Start a new setup from Create on GitHub."), null, "Stop the setup", "Stopped the GitHub App setup on mini1"],
     ["sandbox-pin", { payload: { params: { id: "gh-1" } } }, twice("The workspace is swept after its host's pin window. Restore an earlier deadline only from that host."), null, "Pin workspace", "Requested a pin for gh-1"],
     ["sandbox-end", { payload: { params: { id: "gh-1" } } }, twice("Open a new shell from the kept workspace; the ended shell's processes cannot be restored."), null, "End this shell", "Ended the shell for gh-1"],
     ["device-remove", { payload: { id: "0123456789ab", name: "rob", label: "Chrome on macOS" } }, twice("That browser signs in again with a token or a link, and can ask to be remembered again."), null, "Stop remembering it", "Stopped remembering Chrome on macOS for rob"],
@@ -8330,6 +8342,437 @@ test("a secret end to end through a real Valkey and a real host worker: the plai
   assert.ok(!c.sessions.flashes.some((f) => JSON.stringify(f).includes(PLAINTEXT)), "nor the flash");
   assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["host-secret-add", host, "ok"]);
   assert.equal(store.size(), 0);
+});
+
+// ---- issue #1265: the GitHub App made from the browser (closes OQ-054) ---------------------------------------------------
+
+const GH_FLOW = "c".repeat(32);
+const GH_DOOR_TOKEN = "D".repeat(43);
+const GH_DOOR = `http://127.0.0.1:41234/start/${GH_DOOR_TOKEN}`;
+const GH_DIGEST = "9a".repeat(32);
+const GH_PLAN = { pemFile: "github-app-pi-dispatch-mini1.pem", lines: [{ key: "GITHUB_AUTH_SOURCE", before: { set: true, value: "gh" }, after: { set: true, value: "app" } }, { key: "GITHUB_APP_ID", before: { set: false, value: null }, after: { set: true, value: "4242" } }, { key: "GITHUB_APP_PRIVATE_KEY_PATH", before: { set: false, value: null }, after: { set: true, value: "/srv/deploy/github-app-pi-dispatch-mini1.pem" } }], ingest: null, webhookSecret: "write" };
+const GH_CODE = "onetime-c0de-77e1";
+
+/** A relay as `setup-github-app.mjs` makes one, scripted as a child answers: what it was asked, and its answers. */
+function fakeGithubApps({ installations = [{ id: 987654, account: "edgehero" }] } = {}) {
+  const asked = [];
+  let flow = null;
+  let digest = GH_DIGEST;
+  const apps = {
+    asked,
+    staleNext() { digest = "9b".repeat(32); },
+    available: () => true,
+    busy: () => flow?.running === true,
+    holder: () => (flow?.running ? flow.person : null),
+    owns: (o, id) => flow?.running === true && flow.id === id && o?.sessionId === flow.sessionId && o?.person === flow.person,
+    view: () => (flow ? { ...flow, refusals: [...flow.refusals] } : null),
+    async start({ sessionId, person, input }) {
+      asked.push({ start: input, person });
+      flow = { id: GH_FLOW, sessionId, person, running: true, step: "waiting", shape: input.shape, name: input.name, org: input.org ?? null, app: null, port: 41234, refusals: [], ended: null, startedAt: T0, endedAt: null };
+      return { id: GH_FLOW, open: { url: GH_DOOR, port: 41234, expiresAt: T0 + 600_000 } };
+    },
+    async command(owner, id, msg) {
+      asked.push(structuredClone(msg));
+      if (!apps.owns(owner, id)) return { state: "refused", reason: flow && !flow.running ? "session-ended" : "invalid-request" };
+      if (msg.callback !== undefined) {
+        if (new URL(msg.callback).searchParams.get("state") !== "good-state") return { state: "refused", reason: "state-mismatch" };
+        if (flow.app) return { state: "refused", reason: "code-used" };
+        flow.app = { id: 4242, slug: "pi-dispatch-mini1", owner: "edgehero", htmlUrl: "https://github.com/apps/pi-dispatch-mini1" };
+        flow.step = "created";
+        return { state: "applied", reason: "ready", app: flow.app };
+      }
+      if (msg.plan === "write") return flow.app ? { state: "planned", reason: "ready", plan: GH_PLAN, digest } : { state: "refused", reason: "not-created" };
+      if (msg.write) {
+        if (msg.write.expected !== digest) return { state: "refused", reason: "plan-stale" };
+        flow.step = "written";
+        return { state: "applied", reason: "ready" };
+      }
+      if (msg.plan === "installation") return { state: "planned", reason: "ready", plan: { installations, more: 0, current: { set: false, value: null } }, digest };
+      if (msg.installation) {
+        if (msg.installation.expected !== digest) return { state: "refused", reason: "plan-stale" };
+        flow.step = "installed";
+        return { state: "applied", reason: "ready" };
+      }
+      if (msg.seal) return { state: "applied", reason: "ready", sealed: { v: 1, keyId: msg.seal.sealKeyId, epk: "E".repeat(43), nonce: "N".repeat(16), ct: "C".repeat(40) } };
+      return { state: "refused", reason: "invalid-request" };
+    },
+    end(owner, id) {
+      if (!apps.owns(owner, id)) return { state: "refused", reason: "session-ended" };
+      Object.assign(flow, { running: false, step: "ended", ended: "cancelled" });
+      return { state: "applied", reason: "ready" };
+    },
+  };
+  return apps;
+}
+
+async function githubConsole({ paths, readOnly = false, hostRequests = null, apps = fakeGithubApps() } = {}) {
+  const store = makePrivateInputs({ now: () => T0, interval: () => ({ unref() {} }), clearIntervalFn() {} });
+  let c = null;
+  const githubApp = makeGithubAppActions({ apps, hostRequests, privateInputs: store, readOnly: () => readOnly, selfHost: () => "mini1", hostName: () => "mini1", now: () => T0, isAuthorized: (session) => c?.sessions.peek(session.id)?.role === "operator" });
+  c = await start({ paths, a: { githubApp, privateInputs: store, ...(hostRequests ? { hostRequests } : {}) }, readOnly });
+  return { c, apps, store };
+}
+
+/** Each place a token could leak to from the GitHub App's actions: the responses, the audit rows, the log lines and the flash. */
+const ghLeaks = (c, values, from) => values.filter((v) => seen.bodies.slice(from.bodies).some((b) => b.includes(v)) || seen.audit.slice(from.audit).some((r) => r.includes(v)) || seen.logs.slice(from.logs).some((l) => String(l).includes(v)) || c.sessions.flashes.some((f) => JSON.stringify(f).includes(v)));
+const ghMark = () => ({ bodies: seen.bodies.length, audit: seen.audit.length, logs: seen.logs.length });
+
+test("Create on GitHub: a preview that writes nothing, a confirm that starts the setup and answers the form's address to itself alone, audited (#1265)", async () => {
+  const { paths } = deployment();
+  const { c, apps } = await githubConsole({ paths });
+  const from = ghMark();
+  const preview = await c.act("github-app-create", { shape: "webhook", webhookUrl: "https://hooks.example.test/github", org: "acme-co" });
+  assert.equal(preview.status, 200, preview.text);
+  const p = preview.json();
+  assert.equal(p.agent.mode, "person");
+  assert.equal(p.danger, false);
+  assert.equal(p.confirmLabel, "Create on GitHub");
+  assert.deepEqual(p.summary, [
+    "Create the GitHub App pi-dispatch-mini1 on GitHub",
+    "For the organization acme-co.",
+    "It asks for contents write, pull requests write, issues write, metadata read, checks read, statuses read.",
+    "Its events (issues, comments, pull requests and reviews) go to https://hooks.example.test/github.",
+    "This writes nothing on mini1. It opens GitHub's form in a new tab, from mini1's own address; GitHub creates the App only when you press its button there, then sends the browser back to mini1.",
+    "If this browser is not on mini1, GitHub's way back cannot reach mini1: paste the address that tab ends on into this page, and it is handed to mini1.",
+    "The key is written on mini1 only after a second Confirm, Write the key on mini1.",
+  ]);
+  assert.deepEqual(apps.asked, [], "a preview starts nothing");
+  const confirm = await c.confirm("github-app-create", p.ticket);
+  assert.equal(confirm.status, 200, confirm.text);
+  assert.deepEqual(confirm.json().githubApp, { id: GH_FLOW, open: GH_DOOR, expiresAt: T0 + 600_000 });
+  assert.deepEqual(apps.asked, [{ start: { shape: "webhook", webhookUrl: "https://hooks.example.test/github", org: "acme-co", name: "pi-dispatch-mini1" }, person: "alice" }]);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["github-app-create", "mini1", "ok"]);
+  assert.ok(!seen.audit.slice(from.audit).some((r) => r.includes(GH_DOOR_TOKEN)) && !c.sessions.flashes.some((f) => JSON.stringify(f).includes(GH_DOOR_TOKEN)), "the form's door is in the confirm's own answer alone");
+  // One setup at a time, the holder named; a preview made before another setup started is refused at its confirm.
+  assert.equal(apps.asked.length, 1);
+  const busy = await c.act("github-app-create", { shape: "no-webhook" });
+  assert.equal(busy.status, 409);
+  assert.equal(busy.json().error, "A GitHub App setup alice started is under way on mini1: one runs at a time. Wait for it, or ask alice to stop it.");
+});
+
+test("Create on GitHub: a preview made before another setup started is stale at its confirm, and starts nothing (#1265)", async () => {
+  const { paths } = deployment();
+  const { c, apps } = await githubConsole({ paths });
+  const first = await c.act("github-app-create", { shape: "no-webhook" });
+  const second = await c.act("github-app-create", { shape: "merge-identity" });
+  assert.equal((await c.confirm("github-app-create", first.json().ticket)).status, 200);
+  const stale = await c.confirm("github-app-create", second.json().ticket);
+  assert.equal(stale.status, 409);
+  assert.equal(stale.json().error, "A GitHub App setup alice started is under way on mini1: one runs at a time. Wait for it, or ask alice to stop it.");
+  assert.equal(apps.asked.filter((m) => m.start).length, 1, "one setup started");
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).outcome], ["github-app-create", "failed"]);
+});
+
+test("Create on GitHub refuses a shape it cannot take before anything starts, and names the merge identity's App for what it is (#1265)", async () => {
+  const { paths } = deployment();
+  const { c, apps } = await githubConsole({ paths });
+  for (const [body, status] of [[{ shape: "webhook" }, 400], [{ shape: "webhook", webhookUrl: "ftp://x/" }, 400], [{ shape: "no-webhook", webhookUrl: "https://x.test/" }, 400], [{ shape: "app" }, 400], [{ shape: "no-webhook", org: "-bad" }, 400], [{ shape: "no-webhook", name: "x".repeat(65) }, 400]]) {
+    const got = await c.act("github-app-create", body);
+    assert.equal(got.status, status, `${JSON.stringify(body)}: ${got.text}`);
+  }
+  const merge = await c.act("github-app-create", { shape: "merge-identity", name: "Merge Box!" });
+  assert.equal(merge.status, 200, merge.text);
+  assert.equal(merge.json().summary[0], "Create the merge identity's App merge-box on GitHub");
+  assert.ok(merge.json().summary.includes("It asks for contents write, pull requests write, administration read, metadata read."));
+  assert.ok(merge.json().summary.includes("No events and no webhook: it only approves and merges what a merge grant's gate decided, held by the worker alone."));
+  assert.deepEqual(apps.asked, []);
+});
+
+test("the pasted address: judged by its shape before it is held, held privately, handed to the setup once, and never in a response, an audit row, a log or the flash (#1265)", async () => {
+  const { paths } = deployment();
+  const { c, apps, store } = await githubConsole({ paths });
+  await c.confirm("github-app-create", (await c.act("github-app-create", { shape: "no-webhook" })).json().ticket);
+  const from = ghMark();
+  const good = `http://127.0.0.1:41234/callback?code=${GH_CODE}&state=good-state`;
+  // Not the listener's: another host, port, path or scheme. Refused by its shape, never held, never echoed.
+  for (const address of [`http://evil.example/callback?code=${GH_CODE}&state=good-state`, `http://127.0.0.1:41235/callback?code=${GH_CODE}&state=good-state`, `http://127.0.0.1:41234/start?code=${GH_CODE}&state=good-state`, `https://127.0.0.1:41234/callback?code=${GH_CODE}&state=good-state`]) {
+    const got = await c.act("github-app-callback", { id: GH_FLOW, address });
+    assert.equal(got.status, 400, address);
+    assert.match(got.json().error, /^That is not the address of this setup's listener on mini1/);
+  }
+  assert.equal((await c.act("github-app-callback", { id: GH_FLOW, address: "http://127.0.0.1:41234/callback?state=good-state" })).json().error, "The address carries no code from GitHub. Copy the whole address from the tab GitHub sent back, then preview again.");
+  assert.equal(store.size(), 0, "nothing refused is held");
+  // Another setup's state passes the shape, and the setup refuses it at the confirm.
+  const other = await c.act("github-app-callback", { id: GH_FLOW, address: `http://127.0.0.1:41234/callback?code=${GH_CODE}&state=bad-state` });
+  assert.equal(other.status, 200, other.text);
+  assert.equal(store.size(), 1, "held in the one private store");
+  const refused = await c.confirm("github-app-callback", other.json().ticket);
+  assert.equal(refused.status, 409);
+  assert.equal(refused.json().error, "The address belongs to another setup, or to none: its state is not this setup's, so it was refused before GitHub was asked.");
+  assert.equal(store.size(), 0, "redeemed whatever the setup said");
+  const preview = await c.act("github-app-callback", { id: GH_FLOW, address: good });
+  assert.deepEqual(preview.json().summary, ["Hand GitHub's answer to the setup on mini1", "The address you pasted carries GitHub's one-time code. mini1 checks that it is this setup's, then turns the code into the App's credentials, once; they stay in the setup on mini1 until you write them.", "The address is not shown, logged or kept here."]);
+  assert.ok(preview.json().expiresAt - T0 <= 60_000);
+  const confirm = await c.confirm("github-app-callback", preview.json().ticket);
+  assert.equal(confirm.status, 200, confirm.text);
+  assert.deepEqual(confirm.json().app, { id: 4242, slug: "pi-dispatch-mini1", owner: "edgehero" });
+  assert.deepEqual(apps.asked.filter((m) => m.callback !== undefined).map((m) => m.callback), [`http://127.0.0.1:41234/callback?code=${GH_CODE}&state=bad-state`, good], "handed to the setup, once each");
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).outcome], ["github-app-callback", "ok"]);
+  assert.deepEqual(ghLeaks(c, [GH_CODE, "good-state", "bad-state"], from), [], "the code and the state are nowhere the console keeps or answers");
+  // A replay: GitHub came back already, so the next paste is refused before it is held.
+  const replay = await c.act("github-app-callback", { id: GH_FLOW, address: good });
+  assert.equal(replay.status, 409);
+  assert.equal(replay.json().error, "GitHub's code for this setup was already taken, and a code is converted once only. Nothing was done.");
+});
+
+test("a pasted address leaves the body it was posted in before anything else reads it (#1265)", async () => {
+  const body = { id: GH_FLOW, address: "http://127.0.0.1:1/callback?code=x&state=y" };
+  let handed = null;
+  await actionNamed("github-app-callback").preview(body, { a: { githubApp: { preview: async (_n, params) => { handed = { ...params }; return { refusal: "x" }; } } }, session: { id: "s", role: "operator" } });
+  assert.equal(body.address, undefined);
+  assert.equal(handed.address, "http://127.0.0.1:1/callback?code=x&state=y");
+});
+
+test("Write the key, the installation and Stop: each bound to its plan, a stale plan refused, each audited (#1265)", async () => {
+  const { paths } = deployment();
+  const { c, apps } = await githubConsole({ paths });
+  await c.confirm("github-app-create", (await c.act("github-app-create", { shape: "webhook", webhookUrl: "https://hooks.example.test/github" })).json().ticket);
+  assert.equal((await c.act("github-app-write", { id: GH_FLOW })).json().error, "GitHub has not created the App yet: finish its form in the tab it opened, or paste the address it sent you back to.");
+  await c.confirm("github-app-callback", (await c.act("github-app-callback", { id: GH_FLOW, address: `http://127.0.0.1:41234/callback?code=${GH_CODE}&state=good-state` })).json().ticket);
+  const write = await c.act("github-app-write", { id: GH_FLOW });
+  assert.equal(write.status, 200, write.text);
+  const w = write.json();
+  assert.equal(w.confirmLabel, "Write the key on mini1");
+  assert.equal(w.danger, true, "it replaces the GitHub source the host has now");
+  assert.deepEqual(w.summary, [
+    "Write the key of pi-dispatch-mini1 on mini1",
+    "The App's private key goes to github-app-pi-dispatch-mini1.pem in the deployment folder on mini1, readable by its account alone (mode 0600), never over a file there.",
+    "GITHUB_AUTH_SOURCE (the GitHub source): app, now gh.",
+    "GITHUB_APP_ID (the App's id): 4242, not set now.",
+    "GITHUB_APP_PRIVATE_KEY_PATH (the App's key file): /srv/deploy/github-app-pi-dispatch-mini1.pem, not set now.",
+    "WEBHOOK_SECRET: the webhook secret GitHub made for the App, never shown, since none is set now.",
+    "This replaces what GITHUB_AUTH_SOURCE says now, which is not kept for Undo.",
+    "The worker and the receiver on mini1 read these when they start: restart them from mini1's page once the App is installed.",
+  ]);
+  apps.staleNext();
+  const stale = await c.confirm("github-app-write", w.ticket);
+  assert.equal(stale.status, 409);
+  assert.equal(stale.json().error, "The deployment's settings on mini1 changed since the preview, so nothing was written. Preview it again.");
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).outcome], ["github-app-write", "failed"]);
+  const again = await c.both("github-app-write", { id: GH_FLOW });
+  assert.equal(again.confirm.status, 200, again.confirm.text);
+  assert.deepEqual(apps.asked.filter((m) => m.write).map((m) => m.write.expected), [GH_DIGEST, "9b".repeat(32)], "each write bound to its own preview's digest");
+  const inst = await c.both("github-app-installation", { id: GH_FLOW });
+  assert.deepEqual(inst.preview.summary.slice(0, 2), ["Write the installation id 987654 on mini1", "GitHub lists it for edgehero; it becomes GITHUB_APP_INSTALLATION_ID, which the worker mints each job's token for."]);
+  assert.equal(inst.confirm.status, 200, inst.confirm.text);
+  assert.deepEqual(apps.asked.at(-1), { installation: { id: 987654, expected: "9b".repeat(32) } });
+  const stop = await c.both("github-app-end", { id: GH_FLOW });
+  assert.equal(stop.confirm.status, 200, stop.confirm.text);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["github-app-end", "mini1", "ok"]);
+  const late = await c.act("github-app-write", { id: GH_FLOW });
+  assert.equal(late.status, 409);
+  assert.equal(late.json().error, "This GitHub App setup has ended, so nothing was done. Start it again from Create on GitHub.");
+});
+
+test("an installation among several is named by the person, and one GitHub does not list is refused (#1265)", async () => {
+  const { paths } = deployment();
+  const apps = fakeGithubApps({ installations: [{ id: 111, account: "edgehero" }, { id: 222, account: "acme-co" }] });
+  const { c } = await githubConsole({ paths, apps });
+  await c.confirm("github-app-create", (await c.act("github-app-create", { shape: "no-webhook" })).json().ticket);
+  await c.confirm("github-app-callback", (await c.act("github-app-callback", { id: GH_FLOW, address: `http://127.0.0.1:41234/callback?code=${GH_CODE}&state=good-state` })).json().ticket);
+  await c.both("github-app-write", { id: GH_FLOW });
+  const unnamed = await c.act("github-app-installation", { id: GH_FLOW });
+  assert.equal(unnamed.status, 400);
+  assert.match(unnamed.json().error, /^GitHub lists the App on more than one account: 111 \(edgehero\), 222 \(acme-co\)\./);
+  assert.equal((await c.act("github-app-installation", { id: GH_FLOW, installation: "333" })).json().error, "GitHub does not list that installation for the App. Nothing was written.");
+  const named = await c.act("github-app-installation", { id: GH_FLOW, installation: "222" });
+  assert.equal(named.status, 200, named.text);
+  assert.equal(named.json().summary[0], "Write the installation id 222 on mini1");
+});
+
+test("a setup is its own sign-in's: another session of the same person is refused its next step (#1265)", async () => {
+  const { paths } = deployment();
+  const { c } = await githubConsole({ paths });
+  await c.confirm("github-app-create", (await c.act("github-app-create", { shape: "no-webhook" })).json().ticket);
+  const second = await c.cookieFor(OP_TOKEN);
+  for (const [name, body] of [["github-app-callback", { id: GH_FLOW, address: `http://127.0.0.1:41234/callback?code=${GH_CODE}&state=good-state` }], ["github-app-write", { id: GH_FLOW }], ["github-app-end", { id: GH_FLOW }]]) {
+    const got = await c.act(name, body, second);
+    assert.equal(got.status, 403, `${name}: ${got.text}`);
+    assert.equal(got.json().error, "This GitHub App setup was started by alice in another sign-in, and only that sign-in takes its next step. Nothing was changed.");
+  }
+});
+
+test("the GitHub App is a person's: an agent token, a viewer and a read-only console are refused before the setup is asked; no kept page asks it (#1265)", async () => {
+  const { paths } = deployment();
+  const { c, apps } = await githubConsole({ paths });
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  const viewer = await c.cookieFor(VIEW_TOKEN);
+  const bodies = [["github-app-create", { shape: "no-webhook" }], ["github-app-callback", { id: GH_FLOW, address: "http://127.0.0.1:41234/callback?code=c&state=s" }], ["github-app-write", { id: GH_FLOW }], ["github-app-installation", { id: GH_FLOW }], ["github-app-share", { id: GH_FLOW, host: "mini2" }], ["github-app-end", { id: GH_FLOW }]];
+  for (const [name, body] of bodies) {
+    assert.equal((await c.act(name, body, agent)).status, 403, `${name}: an agent token`);
+    assert.equal((await c.act(name, body, viewer)).status, 403, `${name}: a viewer`);
+    assert.equal(actionNamed(name).agent.mode, "person");
+    assert.deepEqual(actionNamed(name).agent.tools, [], `${name}: no tool reaches it`);
+  }
+  assert.deepEqual(apps.asked, []);
+  const ro = await githubConsole({ paths, readOnly: true });
+  for (const [name, body] of bodies) assert.equal((await ro.c.act(name, body)).status, 403, `${name}: a read-only console`);
+  assert.deepEqual(ro.apps.asked, []);
+  const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
+  for (const [name] of bodies) assert.ok(!PAGE_ASKABLE_ACTIONS.includes(name), `${name}: a page a job wrote never asks it`);
+  // A console without the host setup grant says so, for every step.
+  const none = await start({ paths, a: { githubApp: makeGithubAppActions({ apps: null, isAuthorized: () => true, selfHost: () => "mini1" }) } });
+  assert.equal((await none.act("github-app-create", { shape: "no-webhook" })).json().error, "This console has no host setup grant, so it cannot run the GitHub App's setup on its host.");
+});
+
+test("Copy the key to another host: sealed by the setup that holds it, to the key the host's plan named; this console holds and seals nothing (#1265)", async () => {
+  const { paths } = deployment();
+  const hostAsked = [];
+  let slot = false;
+  let sealKeyId = SEAL_KEY_ID;
+  const hostRequests = {
+    async askHost(req) {
+      hostAsked.push({ host: req.host, op: req.op, phase: req.phase, input: structuredClone(req.input), expected: req.expected ?? null, secret: req.secret ? { keyId: req.secret.keyId, value: req.secret.value ?? null, seal: typeof req.secret.seal } : null });
+      if (req.host === "old1") return { state: "refused", reason: "no-seal-key" };
+      if (req.phase === "plan") {
+        if (req.input.mode === "add" && slot) return { state: "refused", reason: "key-present" };
+        return { state: "planned", reason: "ready", digest: HOST_DIGEST, sealKeyId, plan: { key: req.input.key, secret: true, mode: req.input.mode, appHook: false, before: { set: slot, value: null }, after: { set: true, value: null }, widens: false, restart: { services: ["worker"], mode: "later", deadlineMin: null, managed: true, manager: "systemd" }, jobs: [], jobsMore: 0 } };
+      }
+      const sealed = await req.secret.seal({ sealKey: "K".repeat(43), sealKeyId: SEAL_KEY_ID, binding: { id: "e".repeat(32), host: req.host, key: req.input.key, op: req.op, requestedAt: T0 } });
+      hostAsked.at(-1).sealed = sealed;
+      return req.expected === HOST_DIGEST ? { state: "applied", reason: "ready", effects: ["write-env"] } : { state: "refused", reason: "plan-stale" };
+    },
+  };
+  const { c, apps } = await githubConsole({ paths, hostRequests });
+  await c.confirm("github-app-create", (await c.act("github-app-create", { shape: "no-webhook" })).json().ticket);
+  assert.equal((await c.act("github-app-share", { id: GH_FLOW, host: "mini2" })).json().error, "The App's key is not written on mini1 yet: write it first.");
+  await c.confirm("github-app-callback", (await c.act("github-app-callback", { id: GH_FLOW, address: `http://127.0.0.1:41234/callback?code=${GH_CODE}&state=good-state` })).json().ticket);
+  await c.both("github-app-write", { id: GH_FLOW });
+  assert.equal((await c.act("github-app-share", { id: GH_FLOW, host: "mini1" })).json().error, "The App's key is written on mini1 already, by this setup.");
+  const share = await c.both("github-app-share", { id: GH_FLOW, host: "mini2" });
+  assert.equal(share.preview.danger, false);
+  assert.deepEqual(share.preview.summary.slice(0, 3), [
+    "Copy the App's key to mini2",
+    `The setup on mini1, which holds the key, seals it to mini2's key ${SEAL_KEY_ID} when you confirm: this console never holds it, and Valkey holds only the sealed form, removed once mini2 answers.`,
+    "mini2 writes it as GITHUB_APP_PRIVATE_KEY and reads it when its worker starts; nothing restarts now.",
+  ]);
+  assert.equal(share.confirm.status, 200, share.confirm.text);
+  assert.deepEqual(hostAsked.map((a) => [a.host, a.phase, a.input.key, a.input.mode, a.input.restart, a.secret?.value ?? null, a.secret?.seal ?? null]), [["mini2", "plan", "GITHUB_APP_PRIVATE_KEY", "add", "later", null, null], ["mini2", "apply", "GITHUB_APP_PRIVATE_KEY", "add", "later", null, "function"]], "the apply hands a sealer, never a value");
+  assert.deepEqual(apps.asked.at(-1), { seal: { sealKey: "K".repeat(43), sealKeyId: SEAL_KEY_ID, binding: { id: "e".repeat(32), host: "mini2", key: "GITHUB_APP_PRIVATE_KEY", op: "env-set", requestedAt: T0 } } }, "the setup seals for the request the client made");
+  assert.equal(hostAsked.at(-1).sealed.keyId, SEAL_KEY_ID);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["github-app-share", "mini2", "ok"]);
+  // A host that holds a key already: Replace, behind a danger confirm. One with no seal key: its reason, nothing asked further.
+  slot = true;
+  const replace = await c.act("github-app-share", { id: GH_FLOW, host: "mini2" });
+  assert.equal(replace.json().danger, true);
+  assert.equal(replace.json().confirmLabel, "Replace the key on mini2");
+  assert.ok(replace.json().summary.includes("It replaces the App key mini2 holds now, which is not kept."));
+  const old = await c.act("github-app-share", { id: GH_FLOW, host: "old1" });
+  assert.equal(old.status, 409);
+  assert.match(old.json().error, /^old1's worker publishes no seal key/);
+  // The host's seal key is pinned as for any secret: one that changed says so, behind a danger confirm.
+  sealKeyId = "fedcba9876543210";
+  slot = false;
+  const moved = await c.act("github-app-share", { id: GH_FLOW, host: "mini2" });
+  assert.equal(moved.json().danger, true);
+  assert.ok(moved.json().summary.some((l) => l.startsWith("mini2's seal key is not the one this console saw") && l.includes(`(${SEAL_KEY_ID}, now fedcba9876543210)`)), moved.json().summary.join(" | "));
+});
+
+test("the GitHub App end to end through a real setup child, a loopback GitHub, a real Valkey and a real host worker: the key and the webhook secret are written on their hosts and nowhere else (#1265)", live, async (t) => {
+  const { paths } = deployment(URL13);
+  const connection = parseConnection(URL13);
+  const redis = makeRedisClient(URL13);
+  await redis.flushdb();
+  const { createServer } = await import("node:http");
+  const { generateKeyPairSync } = await import("node:crypto");
+  const { privateKey: PEM } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs1", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
+  const HOOK = "whsec-gh-e2e-31c7a0d2b9";
+  const CLIENT = "client-secret-e2e-8812ff";
+  const CODE = "gh-e2e-code-5a90";
+  // GitHub, on loopback: the manifest conversion, once.
+  let conversions = 0;
+  const github = createServer((req, res) => {
+    if (req.method === "POST" && req.url === `/app-manifests/${CODE}/conversions` && conversions === 0) {
+      conversions += 1;
+      res.writeHead(201, { "content-type": "application/json" });
+      return res.end(JSON.stringify({ id: 5150, slug: "pi-dispatch-e2e", owner: { login: "edgehero" }, html_url: "https://github.com/apps/pi-dispatch-e2e", pem: PEM, webhook_secret: HOOK, client_secret: CLIENT }));
+    }
+    res.writeHead(422, { "content-type": "application/json" });
+    res.end("{}");
+  });
+  await new Promise((r) => github.listen(0, "127.0.0.1", r));
+  // This console's own deployment, where the key is written.
+  const consoleDir = nodeFs.realpathSync(tempDir("gh-e2e-console-"));
+  chmodSync(consoleDir, 0o700);
+  writeFileSync(join(consoleDir, ".env"), "GITHUB_AUTH_SOURCE=gh\nWEBHOOK_SECRET=\n", { mode: 0o600 });
+  // The other host: its own folder and .env, its seal key, its registry row and its consumer.
+  const host = `gh-e2e-${randomBytes(4).toString("hex")}`;
+  const { loadHostSealKey, hostSealOpener } = await import("@edgehero/pi-dispatch/host-seal");
+  const { makeHostOperations } = await import("@edgehero/pi-dispatch/host-operations");
+  const { startHostRequestsWorker } = await import("@edgehero/pi-dispatch/host-requests");
+  const { makeHostRegistry, readLiveHosts } = await import("@edgehero/pi-dispatch/host-registry");
+  const { makeHostRequestsClient, makeHostRequestsQueue, rowOfRead } = await import("../src/host-requests-client.mjs");
+  const { makeSetupGithubApps } = await import("../src/setup-github-app.mjs");
+  const hostDir = nodeFs.realpathSync(tempDir("gh-e2e-host-"));
+  writeFileSync(join(hostDir, ".env"), "PI_CONCURRENCY=3\n", { mode: 0o600 });
+  const key = loadHostSealKey({ dir: hostDir }).key;
+  const workerLog = [];
+  const operations = makeHostOperations({ host, managed: true, platform: "linux", restart: { underWay: () => false, schedule: () => true }, runningJobs: () => [], envFile: { dir: hostDir, fs: nodeFs, uid: process.getuid(), platform: "linux", processEnv: {}, bootCheck: () => {} }, seal: hostSealOpener(key) });
+  const consumer = startHostRequestsWorker({ connection, host, operations, log: (event, fields) => workerLog.push(JSON.stringify({ event, ...fields })) });
+  const registry = makeHostRegistry({ redis, name: host });
+  await registry.start({ hostRequests: 1, sealKey: key.sealKey, sealKeyId: key.keyId });
+  const queues = new Map();
+  const queueFor = (h) => { if (!queues.has(h)) queues.set(h, makeHostRequestsQueue(connection, { host: h })); return queues.get(h); };
+  const hostRequests = makeHostRequestsClient({ queueFor, readRow: async (h) => rowOfRead(await readLiveHosts(redis), h), pollMs: 50 });
+  // The real relay, spawning the real frames runner (`helpers/github-app-child.mjs`) with GitHub on loopback.
+  const store = makePrivateInputs({});
+  let c = null;
+  const apps = makeSetupGithubApps({ cliPath: fileURLToPath(new URL("./helpers/github-app-child.mjs", import.meta.url)), deployment: consoleDir, env: { ...process.env, PI_TEST_GITHUB_ROOT: `http://127.0.0.1:${github.address().port}` }, isAuthorized: (s) => c?.sessions.peek(s.id)?.role === "operator" });
+  t.after(async () => {
+    apps.close();
+    store.close();
+    github.close();
+    await consumer.close(true).catch(() => {});
+    await registry.close().catch(() => {});
+    for (const q of queues.values()) await q.close().catch(() => {});
+    await redis.flushdb().catch(() => {});
+    redis.disconnect();
+  });
+  const githubApp = makeGithubAppActions({ apps, hostRequests, privateInputs: store, selfHost: () => "console-host", isAuthorized: (s) => c?.sessions.peek(s.id)?.role === "operator" });
+  c = await start({ paths, a: { githubApp, hostRequests, privateInputs: store } });
+  const from = ghMark();
+  const created = await c.both("github-app-create", { shape: "webhook", webhookUrl: "https://hooks.example.test/github", name: "pi-dispatch-e2e" });
+  assert.equal(created.confirm.status, 200, created.confirm.text);
+  const { id, open } = created.confirm.json().githubApp;
+  const form = await (await fetch(open)).text();
+  const state = /\?state=([A-Za-z0-9_-]{43})"/.exec(form)?.[1];
+  assert.ok(state, "the form posts this setup's state to GitHub");
+  const port = new URL(open).port;
+  // A wrong state first: refused, GitHub not asked. Then GitHub's way back.
+  assert.equal((await fetch(`http://127.0.0.1:${port}/callback?code=${CODE}&state=${"x".repeat(43)}`)).status, 400);
+  assert.equal((await fetch(`http://127.0.0.1:${port}/callback?code=${CODE}&state=${state}`)).status, 200);
+  for (let i = 0; i < 100 && apps.view()?.step !== "created"; i++) await new Promise((r) => setTimeout(r, 20));
+  assert.equal(apps.view().step, "created");
+  assert.deepEqual(apps.view().refusals, ["state-mismatch"]);
+  assert.equal((await fetch(`http://127.0.0.1:${port}/callback?code=${CODE}&state=${state}`)).status, 409, "a replay is refused");
+  assert.equal(conversions, 1, "converted once");
+  const write = await c.both("github-app-write", { id });
+  assert.equal(write.confirm.status, 200, write.confirm.text);
+  const pemPath = join(consoleDir, "github-app-pi-dispatch-e2e.pem");
+  assert.equal(readFileSync(pemPath, "utf8"), PEM);
+  assert.equal(nodeFs.statSync(pemPath).mode & 0o777, 0o600);
+  const consoleEnv = readFileSync(join(consoleDir, ".env"), "utf8");
+  assert.match(consoleEnv, /^GITHUB_APP_ID=5150$/m);
+  assert.match(consoleEnv, new RegExp(`^WEBHOOK_SECRET=${HOOK}$`, "m"));
+  const share = await c.both("github-app-share", { id, host });
+  assert.equal(share.confirm.status, 200, share.confirm.text);
+  const flat = PEM.trim().replace(/\n/g, "\\n");
+  // The positive control: the key reached the other host's file, so the search below would find it wherever it was kept.
+  assert.equal(readFileSync(join(hostDir, ".env"), "utf8"), `PI_CONCURRENCY=3\nGITHUB_APP_PRIVATE_KEY='${flat}'\n`);
+  const stop = await c.both("github-app-end", { id });
+  assert.equal(stop.confirm.status, 200, stop.confirm.text);
+  const pemLine = PEM.split("\n")[3];
+  const dump = await keyspaceDump(redis);
+  assert.ok(dump.includes(`host:h:${host}`) && dump.includes(key.sealKey), "the dump read the keyspace");
+  for (const secret of [pemLine, flat.slice(100, 180), HOOK, CLIENT, CODE, state]) {
+    assert.ok(!dump.includes(secret), "Valkey holds none of it in plaintext");
+    assert.ok(!dump.includes(Buffer.from(secret).toString("base64")), "nor its base64");
+  }
+  assert.ok(!workerLog.join("\n").includes(pemLine) && !workerLog.join("\n").includes(flat.slice(100, 180)), "the host's worker logs no key");
+  assert.deepEqual(ghLeaks(c, [pemLine, flat.slice(100, 180), HOOK, CLIENT, CODE, state], from), [], "no answer, audit row, console log line or flash");
+  const auditFile = readdirSync(paths.logsDir, { recursive: true }).map((f) => join(paths.logsDir, String(f))).filter((f) => nodeFs.statSync(f).isFile()).map((f) => readFileSync(f, "utf8")).join("\n");
+  assert.ok(auditFile.includes("github-app-share") && ![pemLine, HOOK, CODE, state].some((s) => auditFile.includes(s)), "nor the audit log on disk");
+  assert.deepEqual(c.audit.rows.filter((r) => r.action === "write").map((r) => [r.kind, r.outcome]), [["github-app-create", "ok"], ["github-app-write", "ok"], ["github-app-share", "ok"], ["github-app-end", "ok"]]);
 });
 
 test("settings.json on a host: set and unset through its worker, no restart, Undo the inverse (#1293 PR 4)", async () => {

@@ -816,10 +816,10 @@ export const firstRun = (doctor = []) => overviewSnapshot({
 
 /**
  * The SetupScreen card's own moment: no worker registered yet, and build3's doctor two minutes ago found no egress
- * proxy (a failure) and no provider key in the deployment's env (a warning).
+ * proxy (a failure) and no provider key set (a warning, in doctor's own words).
  */
 const SETUP_PARTIAL_DOCTOR = Object.freeze([
-  doctorRow("build3", 2 * MIN, { ok: 30, checks: [{ id: "egress.proxy", level: "fail", label: "the egress proxy is not running" }, { id: "provider.key", level: "warn", label: "no provider key in the deployment's .env" }] }),
+  doctorRow("build3", 2 * MIN, { ok: 30, checks: [{ id: "egress.proxy", level: "fail", label: "the egress proxy is not running" }, { id: "provider.key", level: "warn", label: "Provider key (anthropic: ANTHROPIC_API_KEY) not set" }] }),
 ]);
 
 /**

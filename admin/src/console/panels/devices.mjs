@@ -5,6 +5,8 @@
  */
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
+import { actForm, field } from "./config-ui.mjs";
+import { FIRST_RUN_COMMANDS, firstRunCommandHint, stepSentenceText } from "../../doctor-view.mjs";
 
 const data = (view) => view.data?.devices ?? null;
 const operator = (view) => view.role === "operator" && !view.readOnly;
@@ -21,6 +23,7 @@ export const DEVICES_WORDS = Object.freeze({
   thisInvited: "This browser is not remembered: a sign-in from an invitation cannot be. Ask an operator for a token of your own.",
   none: "No browser is remembered.",
   ends: "A remembered browser also ends when its token is revoked or rotated, its role changes, or everyone is signed out.",
+  invite: "A one-use link, good for 60 seconds, signs someone in to watch: a viewer session, never a token they keep. The other person needs a route or their own tunnel to this console.",
   allBody: "Ends every session now, forgets every remembered browser and stops every sign-in link not opened yet, including viewer invitations. Every token still works. You are signed out too: sign in again with your token, or run `./pi-dispatch console` on the host.",
 });
 
@@ -60,4 +63,18 @@ export function devicesList(view) {
 export function devicesEndAll(view) {
   if (!operator(view)) return html``;
   return ui.card({ title: "Sign everyone out", body: html`<p>${ui.withCode(DEVICES_WORDS.allBody)}</p>${ui.actForm({ action: "sessions-end-all", label: "Sign everyone out", kind: ["sm", "danger"], icon: "logout" })}` });
+}
+
+/**
+ * `p-dev-invite` (issue #1293, table C: "a viewer invitation made on Access"): invite a viewer, an operator's, moved here
+ * from Set up. A one-use link good for 60 seconds that grants a viewer session (`setup-viewer-add`, under the host setup
+ * grant, which writes the tokens file through the setup lock); the token command folds below it, and is all a console
+ * without the grant, or a read-only one, offers, with the reason.
+ */
+export function devicesInvite(view) {
+  if (view.role !== "operator") return html``;
+  const fold = ui.fallback([[...FIRST_RUN_COMMANDS.token]], { host: stepSentenceText(firstRunCommandHint(FIRST_RUN_COMMANDS.token)) });
+  if (view.readOnly) return ui.card({ title: "Invite a viewer", body: html`<p>This console is read-only, so it invites no one.</p>${fold}` });
+  if (view.data?.setupGranted !== true) return ui.card({ title: "Invite a viewer", body: html`<p>This console has no host setup grant, so a viewer's token is made on the host.</p>${fold}` });
+  return ui.card({ title: "Invite a viewer", body: html`<p>${DEVICES_WORDS.invite}</p><div data-setup-private="viewer">${actForm("setup-viewer-add", { label: "Preview inviting a viewer", fields: field("name", "Viewer name", { required: true, max: 32 }) })}</div>${fold}` });
 }
