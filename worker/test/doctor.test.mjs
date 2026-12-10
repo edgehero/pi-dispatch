@@ -1861,27 +1861,28 @@ function setupScript({ mode = 0o755, dirMode = 0o755, name = "setup-env.sh" } = 
 	return path;
 }
 
-const linuxUnit = (deployDir, setup) =>
-	`[Service]\nWorkingDirectory=${deployDir}\nEnvironmentFile=${deployDir}/.env\n` +
+// A unit of this release sets the service's umask (issue #1371); `umask: false` plants one installed before it.
+const linuxUnit = (deployDir, setup, umask = true) =>
+	`[Service]\n${umask ? "UMask=0022\n" : ""}WorkingDirectory=${deployDir}\nEnvironmentFile=${deployDir}/.env\n` +
 	(setup
 		? `ExecStart=/bin/sh -c 'set -a; . "${setup}" || exit 1; set +a; exec "/usr/bin/node" "/opt/x/cli.mjs" "worker"'\n`
 		: `ExecStart=/usr/bin/node /opt/x/cli.mjs worker\n`);
 
-const darwinUnit = (deployDir, setup) =>
-	`<dict>\n\t<key>WorkingDirectory</key>\n\t<string>${deployDir}</string>\n\n\t<key>EnvironmentVariables</key>\n\t<dict>\n` +
+const darwinUnit = (deployDir, setup, umask = true) =>
+	`<dict>\n${umask ? "\t<key>Umask</key>\n\t<integer>18</integer>\n" : ""}\t<key>WorkingDirectory</key>\n\t<string>${deployDir}</string>\n\n\t<key>EnvironmentVariables</key>\n\t<dict>\n` +
 	`\t\t<key>PATH</key>\n\t\t<string>/usr/bin:/bin</string>\n` +
 	(setup ? `\t\t<key>PI_ENV_SETUP</key>\n\t\t<string>${setup}</string>\n` : "") +
 	`\t</dict>\n</dict>\n`;
 
 /** Plant a unit in a temp home, in the location `pi-dispatch service install` writes it to. */
-function installUnit({ platform, home = tempDir("pi-unit-home-"), deployDir, setup, which = "worker" }) {
+function installUnit({ platform, home = tempDir("pi-unit-home-"), deployDir, setup, which = "worker", umask = true }) {
 	const rel =
 		platform === "darwin"
 			? join("Library", "LaunchAgents", `com.pi-dispatch.${which}.plist`)
 			: join(".config", "systemd", "user", `pi-dispatch-${which}.service`);
 	const path = join(home, rel);
 	mkdirSync(dirname(path), { recursive: true });
-	writeFileSync(path, platform === "darwin" ? darwinUnit(deployDir, setup) : linuxUnit(deployDir, setup));
+	writeFileSync(path, platform === "darwin" ? darwinUnit(deployDir, setup, umask) : linuxUnit(deployDir, setup, umask));
 	return { home, path };
 }
 
@@ -1924,6 +1925,31 @@ test("doctor: a launchd plist carries the same seam, read out of its Environment
 	const code = await runDoctor(seamEnv(), seamDeps(out, { cwd: deployDir, home, platform: "darwin" }));
 	assert.equal(code, 0);
 	assert.match(text(), new RegExp(`✓ env-setup script present \\(${rx(setup)}, named by ${rx(path)}\\)`));
+});
+
+test("doctor: a unit of this folder that sets no umask is named with its reinstall; one that sets it, or another folder's, is not (#1371)", async () => {
+	const deployDir = tempDir("pi-deploy-");
+	const home = tempDir("pi-unit-home-");
+	const { path } = installUnit({ platform: "linux", deployDir, home, umask: false });
+	const consoleUnit = join(home, ".config", "systemd", "user", "pi-dispatch-console.service");
+	writeFileSync(consoleUnit, `[Service]\nUMask=0022\nWorkingDirectory=${deployDir}\nExecStart=/usr/bin/node /opt/admin/dist/console.mjs serve --deployment ${deployDir} --host-setup\n`);
+	const { out, text } = capture();
+	assert.equal(await runDoctor(seamEnv(), seamDeps(out, { cwd: deployDir, home, platform: "linux" })), 0, "a warning, never a failure");
+	assert.match(text(), new RegExp(`⚠ the worker's service unit \\(${rx(path)}\\) sets no umask, so under a session umask of 002 the files it writes are writable by its group`));
+	assert.match(text(), /install it again with this release: pi-dispatch service install --force\n/);
+	assert.doesNotMatch(text(), /console's service unit/, "a unit that sets the umask is not named");
+	writeFileSync(consoleUnit, readFileSync(consoleUnit, "utf8").replace("UMask=0022\n", ""));
+	const again = capture();
+	await runDoctor(seamEnv(), seamDeps(again.out, { cwd: deployDir, home, platform: "linux" }));
+	assert.match(again.text(), /pi-dispatch service install --force --console --host-setup/, "the console's reinstall keeps its grant");
+	// A plist is judged by its Umask key; another folder's unit is not this doctor's to name.
+	const mac = installUnit({ platform: "darwin", deployDir, home: tempDir("pi-unit-home-"), umask: false });
+	const m = capture();
+	await runDoctor(seamEnv(), seamDeps(m.out, { cwd: deployDir, home: mac.home, platform: "darwin" }));
+	assert.match(m.text(), /the worker's service unit .* sets no umask/);
+	const other = capture();
+	await runDoctor(seamEnv(), seamDeps(other.out, { cwd: tempDir("pi-other-"), home, platform: "linux" }));
+	assert.doesNotMatch(other.text(), /sets no umask/);
 });
 
 test("doctor: on win32 the seam comes back from `nssm get`, NULs and all", async () => {

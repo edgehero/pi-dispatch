@@ -56,7 +56,7 @@ const safeId = value => typeof value === "string" && /^[0-9a-f]{32}$/.test(value
  * `privateInputs` is the console's one private input store (`private-inputs.mjs`, issue #1293 PR 5), shared with a host's
  * sealed secrets so one key per session and 32 per process hold across both; without one this module keeps its own.
  */
-export function makeSetupActions({ broker, enabled = false, reason = null, operations = SETUP_ACTION_NAMES, deployment, tokensPath, provider = null, readExposure = async () => ({ complete: false }), sessions, readTokens, isAuthorized, now = Date.now, fs = nodeFs, random = randomBytes, mintCode = mintLoginCode, interval = setInterval, clearIntervalFn = clearInterval, ttlMs = SETUP_PRIVATE_TTL_MS, maxPrivate = SETUP_PRIVATE_MAX, privateInputs = null } = {}) {
+export function makeSetupActions({ broker, enabled = false, reason = null, entryLoose = null, operations = SETUP_ACTION_NAMES, deployment, tokensPath, provider = null, readExposure = async () => ({ complete: false }), sessions, readTokens, isAuthorized, now = Date.now, fs = nodeFs, random = randomBytes, mintCode = mintLoginCode, interval = setInterval, clearIntervalFn = clearInterval, ttlMs = SETUP_PRIVATE_TTL_MS, maxPrivate = SETUP_PRIVATE_MAX, privateInputs = null } = {}) {
   const store = privateInputs ?? makePrivateInputs({ now, random, interval, clearIntervalFn, ttlMs, max: maxPrivate });
   const ownStore = privateInputs === null;
   const held = store.held;
@@ -294,7 +294,9 @@ export function makeSetupActions({ broker, enabled = false, reason = null, opera
       else if (now() - entry.atMs >= SETUP_LIMITS.readinessMs) progress.set(step, { ...entry, state: "timeout", stage: "complete", reason: "readback-unavailable" });
     }
     const providerKey = currentProviderKey();
-    return { enabled: granted(), reason: granted() ? null : reason ?? "Host setup is not enabled on this console; use the terminal commands.", actions: granted() && role === "operator" ? SETUP_ACTION_NAMES.filter(name => operations.includes(name)) : [], providerKey: role === "operator" ? providerKey : null, progress: [...progress.values()].map(({ host, ...safe }) => safe), allowlistCount: null };
+    // Issue #1371: an `unsafe-entry` refusal's loose path and mode, and the folder it is judged against, for an operator alone.
+    const loose = !granted() && reason === "unsafe-entry" && role === "operator" && entryLoose ? { entryLoose, deployment } : {};
+    return { enabled: granted(), reason: granted() ? null : reason ?? "Host setup is not enabled on this console; use the terminal commands.", ...loose, actions: granted() && role === "operator" ? SETUP_ACTION_NAMES.filter(name => operations.includes(name)) : [], providerKey: role === "operator" ? providerKey : null, progress: [...progress.values()].map(({ host, ...safe }) => safe), allowlistCount: null };
   }
   // `granted` alone, for a page that only needs to know whether to send a person to /setup (issue #849): the deployment check, without the provider read `state` makes.
   return { preview, apply, state, discard, endSession, granted,

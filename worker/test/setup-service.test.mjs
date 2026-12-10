@@ -129,3 +129,36 @@ test("launchd setup compares the loaded job with its plist and refuses cached fo
 	fs.unlinkSync(p.path);
 	assert.equal((await planServiceSetup(["install"], { ...options, spawn: queries(args => ({ stdout: args[1]?.includes("/com.pi-dispatch.worker") ? loaded() : "" })) })).refusal, "foreign-service");
 });
+
+test("every rendered unit sets umask 022; a unit installed before it, or before the managed marker too, is still setup's own, and doctor's line names it (#1371)", async () => {
+	const { PLIST_UMASK_ENTRY, UNIT_UMASK_LINES, WORKER_MANAGED_LINES, setupOwnRenders, unitSetsUmask, withoutManagedMarker, withoutUmask } = await import("../src/service.mjs");
+	for (const [argv, extra] of [[["render"], {}], [["render", "--receiver"], { resolveReceiver: () => "/opt/receiver/src/start.mjs" }], [["render", "--console"], { resolveConsole: () => "/opt/admin/dist/console.mjs" }]]) {
+		for (const platform of ["linux", "darwin"]) {
+			const { deps } = service();
+			let text = "";
+			assert.equal(await runService(argv, { ...deps, ...extra, platform, euid: 501, out: (t) => { text += t; } }), 0, `${argv.join(" ")} ${platform}`);
+			assert.ok(text.includes(platform === "linux" ? UNIT_UMASK_LINES : PLIST_UMASK_ENTRY), `${argv.join(" ")} on ${platform} sets the umask`);
+			assert.equal(unitSetsUmask(text, platform), true);
+			assert.equal(unitSetsUmask(withoutUmask(text), platform), false);
+		}
+	}
+	assert.match(UNIT_UMASK_LINES, /\nUMask=0022\n$/);
+	assert.match(PLIST_UMASK_ENTRY, /<key>Umask<\/key>\n\t<integer>18<\/integer>\n$/, "launchd reads the integer as decimal: 18 is 022");
+	assert.equal(0o022, 18);
+	assert.equal(unitSetsUmask("x", "win32"), null, "nssm has none");
+	// The planner: today's render, the one before the umask, and the one before the marker too, are setup's own; a unit
+	// holding the umask but not the marker never was a render, and is not.
+	const { deps } = service();
+	const p = await planServiceSetup(["install"], deps);
+	assert.equal(p.refusal, undefined);
+	assert.deepEqual(setupOwnRenders(p.text), [p.text, withoutUmask(p.text), withoutManagedMarker(withoutUmask(p.text))]);
+	fs.mkdirSync(dirname(p.path), { recursive: true });
+	for (const older of [p.text, withoutUmask(p.text), withoutManagedMarker(withoutUmask(p.text))]) {
+		fs.writeFileSync(p.path, older);
+		assert.equal((await planServiceSetup(["start"], deps)).refusal, undefined, "an older render is still setup's own");
+	}
+	fs.writeFileSync(p.path, p.text.replace(WORKER_MANAGED_LINES, ""));
+	assert.equal((await planServiceSetup(["start"], deps)).refusal, "foreign-service", "the umask without the marker was never rendered");
+	fs.writeFileSync(p.path, p.text.replace("UMask=0022", "UMask=0000"));
+	assert.equal((await planServiceSetup(["start"], deps)).refusal, "foreign-service", "a umask edited by hand is not setup's");
+});

@@ -115,7 +115,7 @@ import { checkDisplays, displayTargets } from "./doctor-display.mjs";
 import { COMPOSE_VALKEY_OVERRIDE, VALKEY_PASSWORD_KEY, VALKEY_PASSWORD_HOWTO, VALKEY_PORT_KEY, isLoopbackHost, valkeyContainerOwner, valkeyPasswordProblem, valkeyPortConflict } from "./valkey-auth.mjs";
 import { urlShown, valkeyContextFromResolution, valkeyPasswordFor, valkeyUrlProblem } from "./valkey-endpoint.mjs";
 import { SANDBOX_TOMBSTONE_STUCK_MS, isSandboxTombstone, sandboxTombstoneAge } from "./sandbox-store.mjs";
-import { installedConsoleUnitPath, installedUnitPaths, readUnitSeam, readUnitUser } from "./service.mjs";
+import { installedConsoleUnitPath, installedUnitPaths, readUnitSeam, readUnitUser, unitSetsUmask } from "./service.mjs";
 import { CONTAINER_HOME, SHIPPED_IMAGE_UID, SIZE_LABEL_CPU, SIZE_LABEL_MEM } from "./container-spec.mjs";
 import { DEFAULT_JOB_SIZE, codemodeWorkersOf, cpuCeilingCenti, formatCpus, formatMemory, jobSizeDefaults, resolveJobSize } from "./job-size.mjs";
 import { SUGGEST_WINDOW_DAYS, cpusText, hostCap, refusalWords, sizeRefusal, suggestSize, suggestionCall, suggestionEvidence } from "./size-suggest.mjs";
@@ -2063,6 +2063,7 @@ export async function collectChecks(shellVars, seams) {
 	// deployment's environment come from. [] unless a seam is configured (issue #216).
 	const services = await installedServices(seams);
 	checks.push(...(await envSetupChecks(env, seams, envSetupSources(env, services))));
+	checks.push(...serviceUmaskChecks(services));
 	// Issue #481 (PR #485's final review): WHICH script may supply a value, by one strict rule. A value missing from this
 	// shell and the `.env` is one an --env-setup script may export, invisible to doctor by design (docs/secrets.md), so
 	// its refusal is softened to a ⚠ naming the script, but ONLY where every installed service of this folder that READS
@@ -10171,16 +10172,37 @@ async function installedServices(seams) {
 		for (const { path, which } of installedUnitPaths(platform, home)) {
 			if (!fileExists(path)) continue;
 			let seam;
+			let text;
 			try {
-				seam = readUnitSeam(readFileSync(path, "utf8"), platform);
+				text = readFileSync(path, "utf8");
+				seam = readUnitSeam(text, platform);
 			} catch {
 				continue; // a system-scope unit this user may not read: which deployment it serves is unknowable
 			}
 			if (seam.deployDir !== cwd) continue;
-			found.push({ which, source: path, setup: seam.setup });
+			// Issue #1371: whether the unit sets the service's umask, and whether it is a console granted host setup (the
+			// reinstall's flag), read off the same text.
+			found.push({ which, source: path, setup: seam.setup, umask: unitSetsUmask(text, platform), hostSetup: which === "console" && /(?:^|\s|>)--host-setup(?:\s|<|$)/m.test(text) });
 		}
 	}
 	return found;
+}
+
+/**
+ * Issue #1371: a service unit of this folder installed before the rendered units set the umask (`UMask=0022`, launchd's
+ * `Umask`). It runs with whatever umask the account's sessions give it, 002 on Debian 13 for a user with a group of their
+ * own, where its run records and the settings overlay come out group-writable (measured: 664, the rest written with a
+ * mode of their own). Setup still counts such a unit as its own (`setupOwnRenders`), so this is the one place that says
+ * to install it again. A warning: nothing reads those files by their mode, and the group is the account's own on such a
+ * host. nssm has no umask, so a Windows service is never named.
+ */
+function serviceUmaskChecks(services) {
+	return services.filter((s) => s.umask === false).map((s) => ({
+		ok: false,
+		warn: true,
+		label: `the ${s.which}'s service unit (${s.source}) sets no umask, so under a session umask of 002 the files it writes are writable by its group`,
+		fix: `install it again with this release: pi-dispatch service install --force${s.which === "worker" ? "" : ` --${s.which}`}${s.hostSetup ? " --host-setup" : ""}`,
+	}));
 }
 
 /**
