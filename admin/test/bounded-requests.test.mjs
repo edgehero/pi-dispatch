@@ -640,7 +640,7 @@ test("an envelope write whose digest was sent and not answered says what to do f
   // The instruction first, and the whole sentence inside what an audit row keeps of a reason: it was cut before
   // "set it back by hand". Built with the real key and the real digest of this envelope.
   assert.match(plan.digest, /^[0-9a-f]{16}$/);
-  assert.equal(lost.invalid, `If ${ALLOC_EXPECTED_KEY} holds ${plan.digest}, set it back by hand to the digest doctor prints (docs/allocation.md): Valkey did not confirm that write, and the envelope file was not written`);
+  assert.equal(lost.invalid, `If ${ALLOC_EXPECTED_KEY} holds ${plan.digest}, use Re-base on the budget split (docs/allocation.md): Valkey did not confirm that write, and the envelope file was not written`);
   assert.ok([...lost.invalid].length <= CONSOLE_AUDIT_FIELD_MAX, `${[...lost.invalid].length} code points`);
   assert.doesNotMatch(lost.invalid, /envelope-mismatch|refuse/, "the hosts keep running with only the key moved, so no refusal is promised");
   assert.deepEqual(made[0], { failFast: true, lazyConnect: true, commandTimeoutMs: 5000, disconnectTimeoutMs: 0 }, "the write's client has the command bound");
@@ -946,7 +946,7 @@ test("the envelope's stray digest: with only the key moved every host keeps runn
   const moved = await makeAllocationState({ redis: fake, host: "h2", audit: memoryAudit() }).reconcile({ envelope: next, digest: envelopeDigest(next), now: NOW + 2000 });
   assert.deepEqual([moved.mismatch, moved.state.envelopeDigest, moved.state.writer], [false, envelopeDigest(next), "envelope-change"]);
   // The notice is said of that and of nothing else.
-  assert.equal(expectedOtherText({ expected: "0123abcd", file: "89abcdef" }), "alloc:envelope:expected names envelope 0123abcd, not this host's (89abcdef): an envelope write that did not finish, or one made on another host. A file with that digest re-bases the fleet. If no write is under way, set the key back by hand (docs/allocation.md).");
+  assert.equal(expectedOtherText({ expected: "0123abcd", file: "89abcdef" }), "alloc:envelope:expected names envelope 0123abcd, not this host's (89abcdef): an envelope write that did not finish, or one made on another host. A file with that digest re-bases the fleet. If no write is under way, Re-base on the budget split sets the key back to this host's envelope.");
   for (const [said, facts] of [
     ["the key holds this host's digest", { expected: digest, fileDigest: digest, splitDigest: digest }],
     ["no key", { expected: null, fileDigest: digest, splitDigest: digest }],

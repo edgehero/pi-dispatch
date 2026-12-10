@@ -14,7 +14,6 @@ import { CONFIGURATION_DRAW } from "./configuration-goldens.mjs";
 import { TRIGGER_LIST_DRAW } from "./trigger-list-goldens.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { TRIGGER_DRAW } from "./trigger-goldens.mjs";
 import { SPEND_DRAW } from "./spend-goldens.mjs";
 import { FLEET_DRAW } from "./fleet-goldens.mjs";
 import { OVERVIEW_PINS, RESIDENTS_DRAW } from "./residents-goldens.mjs";
@@ -50,6 +49,12 @@ import * as RM from "../../src/read-model.mjs";
 import * as WP from "../../src/write-plans.mjs";
 import { createTriggerEnvironmentActions } from "../../src/trigger-environment-plans.mjs";
 import { createModelRoleActions } from "../../src/model-role-plans.mjs";
+import { createFileFormActions } from "../../src/file-forms.mjs";
+import { triggersFileText } from "@edgehero/pi-dispatch/triggers-file";
+import { fileFormValueDigest } from "../../src/file-form-fields.mjs";
+import { createResidentEntryActions, residentEntryDigestOf } from "../../src/resident-plans.mjs";
+import { TRIGGER_DRAW, triggerGolden } from "./trigger-goldens.mjs";
+import { renderAnswererState } from "./answerer-goldens.mjs";
 import { triggerEntryDigest } from "../../src/trigger-edit-core.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
@@ -201,7 +206,7 @@ function counter() {
  * held job's cancel canned here): each key it names replaces that function, the real one or the canned one (a queued
  * job's plan and its removal's answer, a re-run's plan and its enqueue).
  */
-function actionWorld({ fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null, pins = null, residents = null, chat = null, hostRequests = null } = {}) {
+function actionWorld({ fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null, pins = null, residents = null, chat = null, hostRequests = null, fileForms = null, residentEntries = null } = {}) {
   let t = NOW;
   const now = () => t;
   const dir = tempDir("panel-goldens-");
@@ -238,7 +243,7 @@ function actionWorld({ fleet: fleetOver = {}, rm: rmOver = {}, updates = null, t
     hub: null,
     // Issue #1191: the console's chat service, which a fleet chat card's ask is held to (the person's own conversation).
     ...(chat ? { chat } : {}),
-    actionDeps: { ...(hostRequests ? { hostRequests } : {}), ...(pins ? { pins } : {}), ...(residents ? { residents } : {}), ...(updates ? { updates } : {}), ...(triggerEnvironment ? { triggerEnvironment } : {}), ...(modelRoles ? { modelRoles } : {}), rm, plans: WP, paths, fleet, env: { PI_MAX_COST_USD: "2" }, readJobsData: async ({ jobs }) => new Map(jobs.filter((j) => JOB_DATA.has(j.jobId)).map((j) => [j.jobId, JOB_DATA.get(j.jobId)])), urlShown: (u) => u, host: "mini1" },
+    actionDeps: { ...(hostRequests ? { hostRequests } : {}), ...(fileForms ? { fileForms } : {}), ...(residentEntries ? { residentEntries } : {}), ...(pins ? { pins } : {}), ...(residents ? { residents } : {}), ...(updates ? { updates } : {}), ...(triggerEnvironment ? { triggerEnvironment } : {}), ...(modelRoles ? { modelRoles } : {}), rm, plans: WP, paths, fleet, env: { PI_MAX_COST_USD: "2" }, readJobsData: async ({ jobs }) => new Map(jobs.filter((j) => JOB_DATA.has(j.jobId)).map((j) => [j.jobId, JOB_DATA.get(j.jobId)])), urlShown: (u) => u, host: "mini1" },
   };
   const ctxOf = (name, step, body) => ({
     deps,
@@ -901,6 +906,67 @@ const TRIGGER_GETS_CONFIRM = Object.freeze({
 });
 export const TRIGGER_GETS_CONFIRM_STATES = Object.freeze(Object.keys(TRIGGER_GETS_CONFIRM));
 
+// ---- Issue #1293 (PR 7): the triggers file's person-only forms, each previewed through the real planner and the real
+// action table against a real triggers file, and the page each form is drawn on ------------------------------------
+const FF_LABEL = Object.freeze({ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", image: "ghcr.io/acme/pi-job:5.5.0" } });
+const FF_SPENT = Object.freeze({ on: { type: "issue", action: ["closed"], number: 42, once: true, disarmed: { at: "2026-10-08T14:00:00.000Z", jobId: "gh-spent" } }, run: { kind: "github", flow: "close" } });
+const FF_RULE = Object.freeze({ on: { type: "watch", id: "checkout-errors", source: "prod-logs", fingerprint: ["service"], window: "10m", cooldown: "1h", maxPerDay: 5 }, run: { kind: "local", mode: "issue", issue: { kind: "github", repo: "acme/shop" } } });
+const FF_SOURCE = Object.freeze({ verify: "hmac-sha256", secretEnv: "WATCH_PROD_LOGS_SECRET" });
+const FF_ANSWER = Object.freeze({ id: "known-conventions", projects: ["web", "api"], categories: ["convention", "how-to", "decided"], confidence: 0.8, mode: "draft", flow: "draft-answer", model: "anthropic/claude-haiku-4-5", decisionModel: "anthropic/claude-haiku-4-5", maxCostUsd: "0.05" });
+const FF_RESIDENT = Object.freeze({ purpose: "Triage", image: `ghcr.io/acme/r@sha256:${"d".repeat(64)}`, command: "/triage", folder: "/srv/triage", worker: "build3", venue: "local", models: ["anthropic/claude-haiku-4-5"], egress: ["api.anthropic.com"], dayHoldUsd: "4.00" });
+function fileFormWorld() {
+  const dir = tempDir("panel-goldens-forms-");
+  const triggersPath = join(dir, "triggers.json");
+  // The writer's own text, so the file carries the version its blocks need.
+  const doc = { triggers: [FF_LABEL, FF_SPENT, FF_RULE], watchSources: { "prod-logs": FF_SOURCE }, answerRules: [FF_ANSWER], residents: { triage: FF_RESIDENT } };
+  nodeFs.writeFileSync(triggersPath, triggersFileText(doc.triggers, doc));
+  const paths = { triggersPath };
+  return actionWorld({ fileForms: createFileFormActions({ paths, now: () => NOW }), residentEntries: createResidentEntryActions({ paths, now: () => NOW }) });
+}
+/** Watch for an operator, with the file's own read of its rules and sources, so each form is drawn. */
+async function watchFormsPage() {
+  const data = { now: NOW, watch: { rules: [{ id: "checkout-errors", source: "prod-logs", maxPerDay: 5, mode: "issue", summary: {} }], findings: [], selectedRule: "checkout-errors", sources: [{ id: "prod-logs", verify: "hmac-sha256", maxPerDay: 1000 }] }, fileForms: { watchRules: [{ id: "checkout-errors", index: 2, entry: FF_RULE, digest: fileFormValueDigest(FF_RULE) }], watchSources: [{ id: "prod-logs", source: FF_SOURCE, digest: fileFormValueDigest(FF_SOURCE) }], answerRules: [] } };
+  return String((await renderPage("watch", { session: OPERATOR, query: {}, data })).html);
+}
+const FILE_FORM_CONFIRM = Object.freeze({
+  "watch-forms.operator": () => watchFormsPage(),
+  // The job image changed on the trigger's page: its own line says what its jobs will run, with their credentials inside.
+  "trigger-image-preview.operator": async () => {
+    const answer = await fileFormWorld().preview("trigger-run-set", { index: 0, pageDigest: triggerEntryDigest(FF_LABEL), key: "image", value: "ghcr.io/acme/pi-job:5.6.0" });
+    const page = String(await triggerGolden({ pageDigest: triggerEntryDigest(FF_LABEL), trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["pi"], image: "ghcr.io/acme/pi-job:5.5.0" } }));
+    return openSlotAfter(page, "p-trigger-run", { inner: answerHtml(answer, 200, "the job image changed") });
+  },
+  // A file refuses an image the loader refuses, in the loader's words, before any ticket.
+  "trigger-image-refused.operator": async () => {
+    const answer = await fileFormWorld().preview("trigger-run-set", { index: 0, pageDigest: triggerEntryDigest(FF_LABEL), key: "image", value: "-pi-job" });
+    const page = String(await triggerGolden({ pageDigest: triggerEntryDigest(FF_LABEL), trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["pi"], image: "ghcr.io/acme/pi-job:5.5.0" } }));
+    return openSlotAfter(page, "p-trigger-run", { inner: answerHtml(answer, 400, "an image the loader refuses") });
+  },
+  "trigger-arm-preview.operator": async () => {
+    const answer = await fileFormWorld().preview("trigger-arm", { index: 1, pageDigest: triggerEntryDigest(FF_SPENT) });
+    return openSlotAfter(String(await TRIGGER_DRAW["trigger-spent.operator"]()), "p-trigger-kinds", { inner: answerHtml(answer, 200, "a spent one-shot armed again") });
+  },
+  "watch-rule-preview.operator": async () => {
+    const answer = await fileFormWorld().preview("watch-rule-set", { id: "disk-full", rule: { on: { ...FF_RULE.on, id: "disk-full", fingerprint: ["host"] }, run: { kind: "local", mode: "issue", issue: { kind: "github", repo: "acme/ops" } } } });
+    return openSlotAfter(await watchFormsPage(), "p-watch", { inner: answerHtml(answer, 200, "a watch rule added") });
+  },
+  "answer-rule-preview.operator": async () => {
+    const answer = await fileFormWorld().preview("answer-rule-set", { id: FF_ANSWER.id, expectedDigest: fileFormValueDigest(FF_ANSWER), rule: { ...FF_ANSWER, maxCostUsd: "0.10" } });
+    return openSlotAfter(await renderAnswererState("rules", "operator", { now: NOW }), "p-questions", { inner: answerHtml(answer, 200, "an answer rule's cap raised") });
+  },
+  "resident-edit-preview.operator": async () => {
+    const answer = await fileFormWorld().preview("resident-edit", { name: "triage", egress: ["api.anthropic.com", "api.github.com"], expectedDigest: residentEntryDigestOf(FF_RESIDENT) });
+    return openSlotAfter(String(await RESIDENTS_DRAW["resident.operator"]()), "p-lp-more", { inner: answerHtml(answer, 200, "a resident's egress widened") });
+  },
+  "spend-rebase-preview.operator": async () => {
+    const file = `89abcdef${"0".repeat(56)}`;
+    const stray = `01234567${"0".repeat(56)}`;
+    const answer = await actionWorld({ rm: { envelopeJobCap: () => null, readEnvelope: () => ({ envelope: { window: "month" }, digest: file, projects: [] }), readAllocations: async () => ({ expected: stray, state: { envelopeDigest: file }, log: [] }) } }).preview("envelope-rebase", {});
+    return openSlotAfter(String(await SPEND_DRAW["spend-split-expected-other.operator"]()), "p-split-states", { inner: answerHtml(answer, 200, "Re-base") });
+  },
+});
+export const FILE_FORM_CONFIRM_STATES = Object.freeze(Object.keys(FILE_FORM_CONFIRM));
+
 /**
  * Issue #1145: the Models page's role edit, through the real planner and the real action table against a real triggers
  * file holding the page's roles, and the real read of the jobs in line over three canned ones: gh-4f21 names the editor
@@ -1140,6 +1206,7 @@ const DRAW = {
   ...TRIGGER_GETS_CONFIRM,
   ...MODELS_DRAW,
   ...MODEL_ROLE_CONFIRM,
+  ...FILE_FORM_CONFIRM,
   ...ZERO_TOUCH_DRAW,
   ...CONFIGURATION_DRAW,
   ...TRIGGER_LIST_DRAW,

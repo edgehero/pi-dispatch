@@ -153,9 +153,10 @@ test("a trigger whose runs keep no sandbox says so on its page, in one line and 
   for (const role of ["operator", "viewer"]) {
     const shown = String(triggerRun(view(flagged, role)));
     assert.match(shown, /Sandbox<\/dt>\s*<dd[^>]*>not kept after a run<\/dd>/, `${role}: the fact line`);
-    assert.match(shown, /keep no workspace, on any outcome, so there is none to reopen: run\.retainSandbox is false, set by hand in the triggers file\./);
+    assert.match(shown, /keep no workspace, on any outcome, so there is none to reopen: run\.retainSandbox is false, which a person changes under Set by a person here\./);
     assert.doesNotMatch(shown, /Workspaces are kept for 24 hours|Reopen a retained workspace/, "and the page does not also say they are kept");
-    assert.doesNotMatch(shown, /name="retainSandbox"/, "no control: it is set by hand");
+    // Issue #1293 (PR 7): a person changes it with Set by a person here's form, which this view (no digest of the entry) does not draw.
+    assert.doesNotMatch(shown, /name="retainSandbox"/, "no control of its own");
   }
   assert.match(String(triggerRun(view(agentReadProjection(flagged), "agent"))), /not kept after a run/, "an agent's page says it as well");
   const kept = String(triggerRun(view(normalizeTriggerForDisplay(entry()))));

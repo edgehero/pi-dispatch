@@ -553,7 +553,7 @@ function normHistoryBehind(v) {
  * `historyBehindText`'s, restated because this module may load neither, and held equal by a test. Exported for the
  * console's split panel, which says them as a state.
  */
-export const splitExpectedOtherText = (e) => `alloc:envelope:expected names envelope ${e.expected}, not this host's (${e.file}): an envelope write that did not finish, or one made on another host. A file with that digest re-bases the fleet. If no write is under way, set the key back by hand (docs/allocation.md).`;
+export const splitExpectedOtherText = (e) => `alloc:envelope:expected names envelope ${e.expected}, not this host's (${e.file}): an envelope write that did not finish, or one made on another host. A file with that digest re-bases the fleet. If no write is under way, Re-base on the budget split sets the key back to this host's envelope.`;
 export const splitHistoryBehindText = (h) => `the applied split (written by ${h.writer} at ${h.at}) has no row in this history: a write whose answer was lost landed, or its row could not be pushed. The allocations file of the host that wrote it may hold the row.`;
 
 /**

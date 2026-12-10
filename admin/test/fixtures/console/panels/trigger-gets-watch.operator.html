@@ -87,10 +87,295 @@ spend.
 <p>
 Jobs in line now:
 none in view.
-</p></div></section><section id="p-trigger-gets" data-panel><div class="card"><div class="card__head"><h2>What its jobs get</h2></div><p class="te-note"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg><span>The rows say what the next job gets, from the triggers file. No run in the available history.</span></p><p class="te-note"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"></use></svg><span>What this card shows of a watch rule is set in the file, so it offers no change.</span></p><div class="te-sec"><p class="te-sec__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-bolt"></use></svg><span>Model<small>what its jobs call</small></span></p><div class="te-sec__v"><p class="te-read">the deployment’s model, anthropic / claude-sonnet-5-5 · any model allowed · no fallback · $1 cap</p><p class="te-last"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg>No run in the available history.</p></div></div><div class="te-sec"><p class="te-sec__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-skill"></use></svg><span>Flow and skills<small>what it is told to do</small></span></p><div class="te-sec__v"><p class="te-read"><span class="code">triage</span></p><p class="te-note"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"></use></svg><span>Skills folder (<span class="code">run.skillsDir</span>): none, a folder on each host, set in the file.</span></p><p class="te-last"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg>No run in the available history.</p></div></div><div class="te-sec"><p class="te-sec__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flows"></use></svg><span>What it can use<small>whichever host runs it</small></span></p><div class="te-sec__v"><p class="te-read">A watch rule’s job loads no staged package, no extension of the overlay’s or the repository’s and no skill of the overlay’s, and reaches no MCP server, on any host. Its tools are read, grep, find and ls, less what the file removes, and the watch’s own.</p><p class="te-last"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg>No run in the available history.</p></div></div><div class="te-sec"><p class="te-sec__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-box"></use></svg><span>Image and secrets<small>set elsewhere</small></span></p><div class="te-sec__v"><p class="te-read"><span class="code">pi-job:4.3.1</span>, as run.image names it, with pi 1.5.0</p><p class="te-read">Secrets: none named on this trigger. <a class="link" href="/settings/secrets">Open Secrets</a></p><p class="te-note"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"></use></svg><span>Set elsewhere: the image in each host’s environment or run.image in the file, secrets on the Secrets page, and the skills folder (run.skillsDir) in the file.</span></p><p class="te-last"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg>No run in the available history.</p></div></div></div></section><section id="p-trigger-run" data-panel><div class="card"><div class="card__head"><h2>What it runs</h2></div><p>The flow, the model and its cap, and what its jobs can use are in What its jobs get.</p><h3>Edit here</h3>
+</p></div></section><section id="p-trigger-gets" data-panel><div class="card"><div class="card__head"><h2>What its jobs get</h2></div><p class="te-note"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg><span>The rows say what the next job gets, from the triggers file. No run in the available history.</span></p><p class="te-note"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"></use></svg><span>What this card shows of a watch rule is changed with the rule itself, on Watch, so it offers no change.</span></p><div class="te-sec"><p class="te-sec__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-bolt"></use></svg><span>Model<small>what its jobs call</small></span></p><div class="te-sec__v"><p class="te-read">the deployment’s model, anthropic / claude-sonnet-5-5 · any model allowed · no fallback · $1 cap</p><p class="te-last"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg>No run in the available history.</p></div></div><div class="te-sec"><p class="te-sec__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-skill"></use></svg><span>Flow and skills<small>what it is told to do</small></span></p><div class="te-sec__v"><p class="te-read"><span class="code">triage</span></p><p class="te-note"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"></use></svg><span>Skills folder (<span class="code">run.skillsDir</span>): none, a folder on each host, changed under Set by a person here.</span></p><p class="te-last"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg>No run in the available history.</p></div></div><div class="te-sec"><p class="te-sec__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flows"></use></svg><span>What it can use<small>whichever host runs it</small></span></p><div class="te-sec__v"><p class="te-read">A watch rule’s job loads no staged package, no extension of the overlay’s or the repository’s and no skill of the overlay’s, and reaches no MCP server, on any host. Its tools are read, grep, find and ls, less what the file removes, and the watch’s own.</p><p class="te-last"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg>No run in the available history.</p></div></div><div class="te-sec"><p class="te-sec__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-box"></use></svg><span>Image and secrets<small>set lower on this page</small></span></p><div class="te-sec__v"><p class="te-read"><span class="code">pi-job:4.3.1</span>, as run.image names it, with pi 1.5.0</p><p class="te-read">Secrets: none named on this trigger. <a class="link" href="/settings/secrets">Open Secrets</a></p><p class="te-note"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"></use></svg><span>Set lower on this page, under Set by a person here: the job image, the secrets and the skills folder (run.skillsDir). Without run.image its jobs run each host’s own job image; the resolvers are on the Secrets page.</span></p><p class="te-last"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg>No run in the available history.</p></div></div></div></section><section id="p-trigger-run" data-panel><div class="card"><div class="card__head"><h2>What it runs</h2></div><p>The flow, the model and its cap, and what its jobs can use are in What its jobs get.</p><h3>Edit here</h3>
 <dl class="facts"><div class="fact"><dt>run.backend</dt><dd>not set; deployment default: local</dd></div><div class="fact"><dt>run.maxTurns</dt><dd>not set; deployment default: 30</dd></div><div class="fact"><dt>run.progress</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.statusComment</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.steer</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.recover</dt><dd>not set; deployment default: not set</dd></div></dl>
-<h3>Read only here</h3>
+<h3>Set by a person here</h3>
 <dl class="facts"><div class="fact"><dt>run.secrets</dt><dd>0; deployment default: not set</dd></div><div class="fact"><dt>run.secretBundle</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.resume</dt><dd>false; deployment default: not set</dd></div><div class="fact"><dt>run.awaitInput</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.image</dt><dd>pi-job:4.3.1; deployment default: not set</dd></div><div class="fact"><dt>run.waitFor</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.replicas</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.skillsDir</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.instructions</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.task</dt><dd>set (operator only); deployment default: not set</dd></div><div class="fact"><dt>run.kind</dt><dd>local; deployment default: not set</dd></div><div class="fact"><dt>run.folder</dt><dd>.../web; deployment default: not set</dd></div><div class="fact"><dt>run.repository</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.command</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.portfolio</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.roadmap</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.roadmapDrive</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.github</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.secretsProfile</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.gates</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.gateTimeout</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.gateBudgetRaiseUsd</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.idleTimeoutMinutes</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.stallTimeoutMinutes</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.maxMinutes</dt><dd>not set; deployment default: not set</dd></div></dl>
+<p>Each changes after a preview and your Confirm, with an audit row; no tool and no agent can change one. A change that widens what its jobs may do is said on its own line.</p>
+<details class="config-editor">
+<summary>Change the job image</summary>
+<div class="stack"><form
+class="act config-form stack"
+data-action="trigger-run-set"
+
+autocomplete="off"
+>
+<fieldset data-config-controls disabled>
+<input
+type="hidden"
+name="index"
+value="2"
+ data-type="int"
+/><input
+type="hidden"
+name="pageDigest"
+value="9268fd79f38d91932d3b5224dc774663b1ddb9143f2236b9898bdf61adbe3bd6"
+
+/><input
+type="hidden"
+name="key"
+value="image"
+
+/><div class="field">
+<label
+>run.image<input
+class="input"
+name="value"
+type="text"
+value="pi-job:4.3.1"
+
+maxlength="1024"
+autocomplete="off"
+spellcheck="false"
+/></label
+><p class="field__hint">What its jobs run, with their credentials inside: a name and tag or a digest. Empty uses each host&#39;s own job image.</p>
+<p class="field__err" data-field-error="value" hidden></p>
+</div><button class="btn btn--primary btn--sm" type="submit">Preview the image change</button>
+</fieldset>
+<noscript><p class="muted">Enable JavaScript to preview and confirm a change. Reading and navigation work without it.</p></noscript>
+<p class="field__err" data-form-error hidden role="alert"></p>
+</form></div>
+</details>
+<details class="config-editor">
+<summary>Change the skills folder</summary>
+<div class="stack"><form
+class="act config-form stack"
+data-action="trigger-run-set"
+
+autocomplete="off"
+>
+<fieldset data-config-controls disabled>
+<input
+type="hidden"
+name="index"
+value="2"
+ data-type="int"
+/><input
+type="hidden"
+name="pageDigest"
+value="9268fd79f38d91932d3b5224dc774663b1ddb9143f2236b9898bdf61adbe3bd6"
+
+/><input
+type="hidden"
+name="key"
+value="skillsDir"
+
+/><div class="field">
+<label
+>run.skillsDir<input
+class="input"
+name="value"
+type="text"
+value=""
+
+maxlength="1024"
+autocomplete="off"
+spellcheck="false"
+/></label
+><p class="field__hint">A folder on each host that runs its jobs. Empty uses none.</p>
+<p class="field__err" data-field-error="value" hidden></p>
+</div><button class="btn btn--primary btn--sm" type="submit">Preview the skills folder change</button>
+</fieldset>
+<noscript><p class="muted">Enable JavaScript to preview and confirm a change. Reading and navigation work without it.</p></noscript>
+<p class="field__err" data-form-error hidden role="alert"></p>
+</form></div>
+</details>
+<details class="config-editor">
+<summary>Change another field</summary>
+<div class="stack"><form
+class="act config-form stack"
+data-action="trigger-run-set"
+
+autocomplete="off"
+>
+<fieldset data-config-controls disabled>
+<input
+type="hidden"
+name="index"
+value="2"
+ data-type="int"
+/><input
+type="hidden"
+name="pageDigest"
+value="9268fd79f38d91932d3b5224dc774663b1ddb9143f2236b9898bdf61adbe3bd6"
+
+/><div class="field">
+<label
+>Field<select
+class="select"
+name="key"
+
+
+>
+<option
+value="secrets"
+
+>
+run.secrets
+</option><option
+value="secretFiles"
+
+>
+run.secretFiles
+</option><option
+value="secretsProfile"
+
+>
+run.secretsProfile
+</option><option
+value="secretBundle"
+
+>
+run.secretBundle
+</option><option
+value="resume"
+
+>
+run.resume
+</option><option
+value="awaitInput"
+
+>
+run.awaitInput
+</option><option
+value="waitFor"
+
+>
+run.waitFor
+</option><option
+value="replicas"
+
+>
+run.replicas
+</option><option
+value="instructions"
+
+>
+run.instructions
+</option><option
+value="task"
+
+>
+run.task
+</option><option
+value="folder"
+
+>
+run.folder
+</option><option
+value="repository"
+
+>
+run.repository
+</option><option
+value="command"
+
+>
+run.command
+</option><option
+value="worker"
+
+>
+run.worker
+</option><option
+value="github"
+
+>
+run.github
+</option><option
+value="mayMerge"
+
+>
+run.mayMerge
+</option><option
+value="mergeGrant"
+
+>
+run.mergeGrant
+</option><option
+value="portfolio"
+
+>
+run.portfolio
+</option><option
+value="roadmap"
+
+>
+run.roadmap
+</option><option
+value="roadmapDrive"
+
+>
+run.roadmapDrive
+</option><option
+value="gates"
+
+>
+run.gates
+</option><option
+value="gateTimeout"
+
+>
+run.gateTimeout
+</option><option
+value="gateBudgetRaiseUsd"
+
+>
+run.gateBudgetRaiseUsd
+</option><option
+value="idleTimeoutMinutes"
+
+>
+run.idleTimeoutMinutes
+</option><option
+value="stallTimeoutMinutes"
+
+>
+run.stallTimeoutMinutes
+</option><option
+value="maxMinutes"
+
+>
+run.maxMinutes
+</option><option
+value="privateEndpoints"
+
+>
+run.privateEndpoints
+</option><option
+value="auxiliaryModels"
+
+>
+run.auxiliaryModels
+</option><option
+value="retainSandbox"
+
+>
+run.retainSandbox
+</option>
+</select></label
+>
+<p class="field__err" data-field-error="key" hidden></p>
+</div><div class="field">
+<label
+>Its value, as JSON: a string in quotes, a number, true or false, a list or an object. Empty removes the field.<textarea
+class="textarea"
+name="value"
+rows="3"
+ data-type="json"
+maxlength="16384"
+>
+</textarea
+>
+</label>
+<p class="field__err" data-field-error="value" hidden></p>
+</div><button class="btn btn--primary btn--sm" type="submit">Preview the change</button>
+</fieldset>
+<noscript><p class="muted">Enable JavaScript to preview and confirm a change. Reading and navigation work without it.</p></noscript>
+<p class="field__err" data-form-error hidden role="alert"></p>
+</form></div>
+</details>
+<p class="muted">Its kind (run.kind) stays as it is: it follows what starts this trigger, and a trigger of another kind is a new trigger. Add that one, then delete this one. A merge grant's mode is switched on its own card. Secret references are written here and never shown back.</p>
 <h3>Its runs' sandbox</h3>
 <dl class="facts"><div class="fact"><dt>build3</dt><dd>venue not published (that host&#39;s deployment default); blessing not published</dd></div><div class="fact"><dt>mini1</dt><dd>venue not published (that host&#39;s deployment default); blessing not published</dd></div><div class="fact"><dt>mini2</dt><dd>venue not published (that host&#39;s deployment default); blessing not published</dd></div></dl>
 <p>These live host declarations show published venue choices; a host that does not bless the selected venue refuses it before spend. Hosts missing its required secret or wait profile are excluded where their capability list is published.</p>
@@ -272,7 +557,7 @@ false
 </fieldset>
 <noscript><p class="muted">Enable JavaScript to preview and confirm a change. Reading and navigation work without it.</p></noscript>
 <p class="field__err" data-form-error hidden role="alert"></p>
-</form></div></section></div><div class="stack"><section id="p-trigger-gets-how" data-panel><div class="card"><div class="card__head"><h2>How a change applies</h2></div><ul class="te-list"><li><svg class="ic" aria-hidden="true"><use href="#i-eye"></use></svg><span><b>This card only reads.</b> What this card shows of a watch rule is set in the file, so it offers no change.</span></li><li><svg class="ic" aria-hidden="true"><use href="#i-shield"></use></svg><span><b>A person, at the console.</b> No tool reaches this action; dispatch_trigger_edit keeps today’s scope.</span></li></ul></div></section><section id="p-trigger-trust" data-panel><div class="card"><div class="card__head"><h2>Trust model</h2></div><p>
+</form></div></section></div><div class="stack"><section id="p-trigger-gets-how" data-panel><div class="card"><div class="card__head"><h2>How a change applies</h2></div><ul class="te-list"><li><svg class="ic" aria-hidden="true"><use href="#i-eye"></use></svg><span><b>This card only reads.</b> What this card shows of a watch rule is changed with the rule itself, on Watch, so it offers no change.</span></li><li><svg class="ic" aria-hidden="true"><use href="#i-shield"></use></svg><span><b>A person, at the console.</b> No tool reaches this action; dispatch_trigger_edit keeps today’s scope.</span></li></ul></div></section><section id="p-trigger-trust" data-panel><div class="card"><div class="card__head"><h2>Trust model</h2></div><p>
 The receiver checks the actor&#39;s authority for the configured event. Each forge delivery is checked against its configured authentication, bot-loop guard, sender permissions and duplicate protection, then applicable quiet hours, image, repository protection and spend caps. Cron starts from the deployment schedule instead of a webhook. A comment may select another flow; only one
 comment trigger per forge may be declared.
 </p>

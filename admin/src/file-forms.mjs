@@ -1,0 +1,458 @@
+/**
+ * The triggers file's fields a page used to send a person to the file for (issue #1293, section B, PR 7), each now a
+ * person's form, previewed and confirmed through the console's one pipeline, audited, and written through the file's
+ * one funnel (`writeTriggers`) against the bytes the preview read:
+ *
+ *   trigger-run-set   one key of a trigger's `run` that the trigger page used to list under "Read only here": its job
+ *                     image, its skills folder, its secrets, waits, limits, grants and the rest (`TRIGGER_RUN_PERSON_KEYS`).
+ *                     `value` absent or null removes the key; `keyOrder` (an Undo's) puts the run's keys back in order.
+ *   trigger-arm       a spent one-shot armed again: `on.disarmed` removed, the entry kept at its place, so its raw index,
+ *                     every run record's identity, stays (`INT-TRIGGERS-FILE-CONTRACT`, the sentinel). With `disarmed`,
+ *                     the mark written back: the Undo, a person marking it spent as the contract allows.
+ *   watch-rule-set    a watch rule added, changed or deleted (`rule` null), by its id, on Watch.
+ *   watch-source-set  a watch source added, changed or deleted, by its id, on Watch.
+ *   answer-rule-set   an answer rule (`answerRules`) added, changed or deleted, by its id, on Parked's answerer.
+ *
+ * NO TOOL REACHES THIS MODULE, the owner's decision of 2026-12-09 ("no agent tool gets any of it"): only the console's own
+ * `cli.mjs` builds it and hands it to the actions through `ctx.a.fileForms`, which no tool's context carries, and the
+ * policy of each action is `person` (`action-policy.mjs`). `file-forms-boundary.test.mjs` walks every tool's import graph.
+ *
+ * WHAT A PAGE SAW. A trigger's form carries the digest of the entry its page drew (`pageDigest`), and a rule's or a
+ * source's the digest of the value its page drew (`expectedDigest`), so a file reordered or edited since the page was
+ * drawn is refused rather than changing whatever now sits there; the Confirm's own `expect` covers the minutes between
+ * the preview and the Confirm. A refusal of the loader is said in its own words: every preview dry-runs the funnel.
+ *
+ * ONE CHANGE, ONE WAY BACK. Each Undo is the same action with the old value, previewed the same way, and it writes the
+ * very bytes the file held where the file was in the writer's layout; where it was not, the preview says the first write
+ * puts the whole file in that layout, and the Undo puts the values back. An Undo never carries a secret reference:
+ * changing `run.secrets` or `run.secretFiles` has no Undo button, and says so.
+ */
+import { createHash } from "node:crypto";
+import * as nodeFs from "node:fs";
+import { basename } from "node:path";
+import { ANSWER_ID_RE } from "@edgehero/pi-dispatch/answerer";
+import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
+import { WATCH_ID_RE } from "@edgehero/pi-dispatch/watch-contract";
+import { dryRunFs } from "./console/actions.mjs";
+import { TRIGGER_RUN_PERSON_KEYS, fileFormValueDigest } from "./file-form-fields.mjs";
+import { writeInputs } from "./read-model.mjs";
+import { rowName, triggerEntryDigest } from "./trigger-edit-core.mjs";
+
+/** The five triggers-file actions this module plans. `envelope-rebase` is the sixth of the round's forms, a Valkey write. */
+export { TRIGGER_RUN_PERSON_KEYS, fileFormValueDigest };
+export const FILE_FORM_ACTIONS = Object.freeze(["trigger-run-set", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set"]);
+
+/** The keys whose values are secret references: said by name, never shown, never carried by an Undo. */
+const SECRET_KEYS = Object.freeze(["secrets", "secretFiles"]);
+/** The keys whose values are a person's prose: said by their length, the diff shows them. */
+const PROSE_KEYS = Object.freeze(["instructions", "task"]);
+
+const sha = (text) => createHash("sha256").update(text).digest("hex");
+const DIGEST_RE = /^[0-9a-f]{64}$/;
+const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+const refuse = (refusal, status = 400) => ({ refusal, status });
+const short = (text, max = 120) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+const listed = (names) => (names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+const namesOf = (value) => (plain(value) ? Object.keys(value) : Array.isArray(value) ? value.filter((x) => typeof x === "string") : []);
+const added = (before, after) => namesOf(after).filter((name) => !namesOf(before).includes(name));
+
+/** A run value as a preview line says it: names only for secrets, a length for prose, else its JSON, cut. */
+function said(key, value) {
+  if (value === undefined) return "not set";
+  if (SECRET_KEYS.includes(key)) return namesOf(value).length ? `the names ${listed(namesOf(value))}` : "no names";
+  if (PROSE_KEYS.includes(key)) return typeof value === "string" ? `a text of ${value.length} characters` : short(JSON.stringify(value));
+  return short(typeof value === "string" ? value : JSON.stringify(value));
+}
+
+/** A number of a run key, or null where it is not one. */
+const num = (value) => (typeof value === "number" && Number.isFinite(value) ? value : typeof value === "string" && /^\d+(\.\d+)?$/.test(value.trim()) ? Number(value) : null);
+const grew = (before, after) => (num(after) !== null && (num(before) === null || num(after) > num(before)));
+
+/**
+ * What a change of `run.<key>` lets its jobs do that they could not, on its own line (the owner's decision: a change that
+ * widens what jobs may do, merging, egress, private endpoints, the job image, shows on its own line), or null.
+ */
+const WIDENS = Object.freeze({
+  image: (b, a) => `The job image: what its jobs run, with their credentials inside, is ${a === undefined ? "each host's own job image" : a}${b === undefined ? ", where it was each host's own" : `, where it was ${b}`}.`,
+  command: (b, a) => (a !== undefined ? `What runs: the command ${short(String(a))}, inside its job's container.` : null),
+  folder: (b, a) => (a !== undefined ? `The folder its jobs mount: ${a}.` : null),
+  skillsDir: (b, a) => (a !== undefined ? `The skills its jobs load: the folder ${a} on each host that runs them.` : null),
+  worker: (b, a) => (a !== undefined ? `The host that runs it: ${a}.` : null),
+  mayMerge: (b, a) => (a === true && b !== true ? "Merging: its jobs may merge a pull request through the forge's checks and approvals." : null),
+  mergeGrant: (b, a) => (plain(a) && !same(a, b) ? `Merging: its grant covers ${Array.isArray(a.paths) ? a.paths.join(", ") : "its paths"}, at most ${a.maxFiles ?? "?"} files and ${a.maxLines ?? "?"} lines${a.allowManifests ? ", manifests and lockfiles included" : ""}.` : null),
+  privateEndpoints: (b, a) => (added(b, a).length ? `Private endpoints: its jobs may reach ${listed(added(b, a))}.` : null),
+  secrets: (b, a) => (added(b, a).length ? `Credentials: its jobs get ${listed(added(b, a))}.` : null),
+  secretFiles: (b, a) => (added(b, a).length ? `Credentials: its jobs get the files ${listed(added(b, a))}.` : null),
+  secretsProfile: (b, a) => (!same(a, b) ? `Credentials: its secrets are read by the resolver ${a ?? "named default"}.` : null),
+  secretBundle: (b, a) => (b === false && a !== false ? "Credentials: its jobs get their project's secret bundle." : null),
+  github: (b, a) => (a === true && b !== true ? "A forge token: its jobs get the per-job GitHub token." : null),
+  auxiliaryModels: (b, a) => (added(b, a).length ? `Billing: its jobs may also bill ${listed(added(b, a))}.` : null),
+  replicas: (b, a) => (grew(b ?? 1, a) ? `Spend: each event starts up to ${a} sandboxes.` : null),
+  gateBudgetRaiseUsd: (b, a) => (grew(b, a) ? `Spend: an approval may raise a job's cap by up to $${a}.` : null),
+  maxMinutes: (b, a) => (a === undefined && b !== undefined ? "Time: its jobs run under the deployment's time limit." : grew(b, a) ? `Time: its jobs may run up to ${a} minutes.` : null),
+  roadmapDrive: (b, a) => (a === true && b !== true ? "Starts: its roadmap's drive may start runs with no label." : null),
+});
+
+/** The sentence of a change of `run.<key>`. */
+function changeLine(key, before, after) {
+  if (after === undefined) return `run.${key}: ${said(key, before)} removed.`;
+  if (before === undefined) return `run.${key}: ${said(key, after)}, where this trigger set none.`;
+  return `run.${key}: ${said(key, before)} to ${said(key, after)}.`;
+}
+
+/** A run with `key` set to `value` (undefined removes it), its keys in `order` where one is given. */
+function runWith(run, key, value, order = null) {
+  const next = { ...(plain(run) ? run : {}) };
+  if (value === undefined) delete next[key];
+  else next[key] = value;
+  if (order === null) return next;
+  return Object.fromEntries(order.map((k) => [k, next[k]]));
+}
+
+/** The document with its triggers replaced: `triggers` keeps its place among the top-level keys. */
+const withTriggers = (doc, triggers) => ({ ...doc, triggers });
+
+/**
+ * The planner of each action: from the body and the document as the preview read it, `{ refusal }`, `{ unchanged }` or
+ * `{ row, edit(doc) -> doc, lines, widenings, inverse | null, noUndo? }`. `edit` is pure: it is run on the preview's read,
+ * on the funnel's own read under its lock (which `expect` holds to the same bytes), and on the file as it will be, to say
+ * whether the Undo writes back the very bytes.
+ */
+const PLANNERS = {
+  "trigger-run-set"(body, doc) {
+    const { index, pageDigest, key, keyOrder } = body;
+    if (!Number.isSafeInteger(index) || index < 0) return refuse("index must be a trigger's row in the file, 0 or more");
+    if (typeof pageDigest !== "string" || !DIGEST_RE.test(pageDigest)) return refuse("this form carries no digest of the trigger its page drew; reload the trigger's page and try again");
+    if (!TRIGGER_RUN_PERSON_KEYS.includes(key)) return refuse(`key must be one of ${TRIGGER_RUN_PERSON_KEYS.join(", ")}`);
+    if (keyOrder !== undefined && (!Array.isArray(keyOrder) || keyOrder.some((k) => typeof k !== "string"))) return refuse("keyOrder must be a list of the run's keys");
+    const triggers = Array.isArray(doc.triggers) ? doc.triggers : [];
+    const entry = triggers[index];
+    const row = rowName("trigger", index, "console");
+    if (!plain(entry)) return refuse(`there is no ${row}; nothing was changed`, 404);
+    if (triggerEntryDigest(entry) !== pageDigest) return refuse(`${row} changed since its page was drawn, or the file was reordered; reload the trigger's page and look again. Nothing was changed`, 409);
+    const run = plain(entry.run) ? entry.run : {};
+    const before = run[key];
+    const after = body.value === null ? undefined : body.value;
+    if (typeof after === "string" && after.trim() === "") return refuse(`run.${key} cannot be blank: leave it empty to remove it`);
+    // A grant's mode is switched by its own two actions, each with its own Confirm (merge-grant-on is a danger confirm):
+    // this form writes the grant's other fields, and a new grant starts in shadow.
+    if (key === "mergeGrant" && plain(after) && (after.mode ?? "shadow") !== (plain(before) ? before.mode ?? "shadow" : "shadow")) return refuse(`a merge grant's mode is switched on its card, with Turn shadow off or Back to shadow; write the grant with its mode as it is (${plain(before) ? before.mode ?? "shadow" : "shadow, for a new grant"})`);
+    if (same(before, after) && keyOrder === undefined) return { unchanged: `${row} already says this of run.${key}; nothing was changed` };
+    const order = keyOrder === undefined ? null : keyOrder;
+    if (order !== null) {
+      const keys = Object.keys(runWith(run, key, after));
+      if (order.length !== keys.length || keys.some((k) => !order.includes(k))) return refuse("keyOrder must name each of the run's keys once");
+    }
+    const edit = (d) => {
+      const list = Array.isArray(d.triggers) ? [...d.triggers] : [];
+      list[index] = { ...list[index], run: runWith(list[index]?.run, key, after, order) };
+      return withTriggers(d, list);
+    };
+    const widening = WIDENS[key]?.(before, after) ?? null;
+    // An Undo writes the old value back where it was: a key this change removes comes back in its place (`keyOrder`).
+    const back = SECRET_KEYS.includes(key) ? null : (afterEntry) => ({ index, pageDigest: triggerEntryDigest(afterEntry), key, ...(before === undefined ? {} : { value: before }), ...(before !== undefined && after === undefined ? { keyOrder: Object.keys(run) } : {}) });
+    return {
+      row,
+      title: `Change run.${key} of ${row}`,
+      edit,
+      lines: [changeLine(key, before, after)],
+      widenings: widening === null ? [] : [widening],
+      inverseOf: back === null ? null : (afterDoc) => back(afterDoc.triggers[index]),
+      noUndo: back === null ? `Put run.${key} back with this form: the console keeps no copy of a secret reference, so this change has no Undo` : null,
+      undoWords: `Put run.${key} of ${row} back as it was`,
+      done: `Changed run.${key} of ${row}; no run was started`,
+    };
+  },
+
+  "trigger-arm"(body, doc) {
+    const { index, pageDigest, disarmed } = body;
+    if (!Number.isSafeInteger(index) || index < 0) return refuse("index must be a trigger's row in the file, 0 or more");
+    if (typeof pageDigest !== "string" || !DIGEST_RE.test(pageDigest)) return refuse("this button carries no digest of the trigger its page drew; reload the trigger's page and try again");
+    if (disarmed !== undefined && !(plain(disarmed) && typeof disarmed.at === "string" && Object.keys(disarmed).every((k) => ["at", "jobId"].includes(k)) && (disarmed.jobId === undefined || typeof disarmed.jobId === "string"))) return refuse("disarmed must be a spent mark, { at, jobId }");
+    const triggers = Array.isArray(doc.triggers) ? doc.triggers : [];
+    const entry = triggers[index];
+    const row = rowName("trigger", index, "console");
+    if (!plain(entry)) return refuse(`there is no ${row}; nothing was changed`, 404);
+    if (triggerEntryDigest(entry) !== pageDigest) return refuse(`${row} changed since its page was drawn, or the file was reordered; reload the trigger's page and look again. Nothing was changed`, 409);
+    if (entry.on?.once !== true) return refuse(`${row} is not a one-shot, so it is never spent and has nothing to arm; nothing was changed`, 409);
+    const mark = entry.on.disarmed;
+    if (disarmed === undefined && mark === undefined) return { unchanged: `${row} is armed already; nothing was changed` };
+    if (disarmed !== undefined && mark !== undefined) return { unchanged: `${row} is spent already; nothing was changed` };
+    const edit = (d) => {
+      const list = Array.isArray(d.triggers) ? [...d.triggers] : [];
+      const on = { ...list[index].on };
+      if (disarmed === undefined) delete on.disarmed;
+      else on.disarmed = { ...disarmed };
+      list[index] = { ...list[index], on };
+      return withTriggers(d, list);
+    };
+    const number = Number.isSafeInteger(entry.on.number) ? ` for item #${entry.on.number}` : "";
+    const lines = disarmed === undefined
+      ? [`${row} matches its next event${number} again, once: it stays at its row, so its history keeps its number`, `It was spent by ${typeof mark?.jobId === "string" ? mark.jobId : "a run"}${typeof mark?.at === "string" ? ` at ${mark.at}` : ""}; a run of that job still retrying marks it spent again when it records`]
+      : [`${row} is marked spent: it matches nothing until it is armed again, and keeps its row`];
+    return {
+      row,
+      title: disarmed === undefined ? `Arm ${row} again` : `Mark ${row} spent`,
+      edit,
+      lines,
+      widenings: disarmed === undefined ? ["Starts: its next matching event may start one more paid run."] : [],
+      inverseOf: (afterDoc) => ({ index, pageDigest: triggerEntryDigest(afterDoc.triggers[index]), ...(disarmed === undefined ? { disarmed: { ...mark } } : {}) }),
+      undoWords: disarmed === undefined ? `Mark ${row} spent again` : `Arm ${row} again`,
+      done: disarmed === undefined ? `Armed ${row} again; no run was started` : `Marked ${row} spent`,
+    };
+  },
+
+  "watch-rule-set"(body, doc) {
+    const { id, rule, at, expectedDigest } = body;
+    if (typeof id !== "string" || !WATCH_ID_RE.test(id)) return refuse("id must be a watch rule's id: a letter or digit, then up to 63 of letters, digits, _ and -");
+    const triggers = Array.isArray(doc.triggers) ? doc.triggers : [];
+    const index = triggers.findIndex((t) => t?.on?.type === "watch" && t.on.id === id);
+    const current = index < 0 ? undefined : triggers[index];
+    const next = rule === null ? undefined : rule;
+    const guard = guardOf("watch rule", id, current, expectedDigest, next);
+    if (guard) return guard;
+    if (next !== undefined) {
+      // The watch contract judges the rule inside the funnel's own loader (`normalizeWatchRule`, `normalizeWatchSources`,
+      // watch-contract.mjs), in its own words, and the preview dry-runs that loader. REJECTED: calling the contract here
+      // too, which said the same words for every rule and could never refuse one the loader admits.
+      if (!plain(next) || !plain(next.on) || next.on.type !== "watch" || next.on.id !== id) return refuse(`the rule must be a watch entry whose on.type is watch and on.id is ${id}`);
+    }
+    if (at !== undefined && (!Number.isSafeInteger(at) || at < 0 || at > triggers.length || current !== undefined)) return refuse("at places a new rule at a row of the file, 0 to its length");
+    const place = current !== undefined ? index : at ?? triggers.length;
+    const row = rowName("trigger", place, "console");
+    const edit = (d) => {
+      const list = Array.isArray(d.triggers) ? [...d.triggers] : [];
+      const where = list.findIndex((t) => t?.on?.type === "watch" && t.on.id === id);
+      if (next === undefined) list.splice(where, 1);
+      else if (where >= 0) list[where] = structuredClone(next);
+      else list.splice(place, 0, structuredClone(next));
+      return withTriggers(d, list);
+    };
+    const mode = next?.run?.mode;
+    const cap = next?.run?.maxCostUsd;
+    const queries = plain(next?.run?.queryLogs) ? Object.values(next.run.queryLogs).map((q) => q?.endpoint).filter((e) => typeof e === "string") : [];
+    const before = plain(current?.run?.queryLogs) ? Object.values(current.run.queryLogs).map((q) => q?.endpoint).filter((e) => typeof e === "string") : [];
+    const newQueries = queries.filter((q) => !before.includes(q));
+    return {
+      row,
+      title: next === undefined ? `Delete watch rule ${id}` : current === undefined ? `Add watch rule ${id}` : `Change watch rule ${id}`,
+      edit,
+      lines: next === undefined
+        ? [`Watch rule ${id} (${row}) is removed: its findings are kept, and no new finding of its starts anything`, "The rows after it move up by one, as a deleted trigger's do"]
+        : [current === undefined ? `Watch rule ${id} is added as ${row}, on source ${next.on.source ?? "?"}` : `Watch rule ${id} (${row}) is replaced by the rule as written here`],
+      widenings: [
+        ...(next !== undefined && mode === "investigate" && (current === undefined || current.run?.mode !== "investigate" || !same(current.run?.maxCostUsd, cap)) ? [`Starts: each finding it admits may start a paid investigation, up to $${cap ?? "?"} a job.`] : []),
+        ...(next !== undefined && mode === "issue" && current?.run?.mode !== "issue" ? [`A forge write: each finding it admits may open an issue in ${next.run?.issue?.repo ?? "its repository"}.`] : []),
+        ...(newQueries.length ? [`Egress: its jobs may query ${listed(newQueries)}.`] : []),
+      ],
+      inverseOf: (afterDoc) => {
+        if (next === undefined) return { id, rule: structuredClone(current), at: index };
+        const now = afterDoc.triggers.find((t) => t?.on?.type === "watch" && t.on.id === id);
+        return current === undefined ? { id, rule: null, expectedDigest: fileFormValueDigest(now) } : { id, rule: structuredClone(current), expectedDigest: fileFormValueDigest(now) };
+      },
+      undoWords: next === undefined ? `Add watch rule ${id} back, at its row` : current === undefined ? `Delete watch rule ${id} again` : `Put watch rule ${id} back as it was`,
+      done: next === undefined ? `Deleted watch rule ${id}` : current === undefined ? `Added watch rule ${id}` : `Changed watch rule ${id}`,
+    };
+  },
+
+  "watch-source-set"(body, doc) {
+    const { id, source, expectedDigest } = body;
+    if (typeof id !== "string" || !WATCH_ID_RE.test(id)) return refuse("id must be a watch source's id: a letter or digit, then up to 63 of letters, digits, _ and -");
+    const sources = plain(doc.watchSources) ? doc.watchSources : {};
+    const current = Object.hasOwn(sources, id) ? sources[id] : undefined;
+    const next = source === null ? undefined : source;
+    const guard = guardOf("watch source", id, current, expectedDigest, next);
+    if (guard) return guard;
+    const edit = (d) => {
+      const block = { ...(plain(d.watchSources) ? d.watchSources : {}) };
+      if (next === undefined) delete block[id];
+      else block[id] = structuredClone(next);
+      const out = { ...d, watchSources: block };
+      if (Object.keys(block).length === 0) delete out.watchSources;
+      return out;
+    };
+    return {
+      row: `watch source ${id}`,
+      title: next === undefined ? `Delete watch source ${id}` : current === undefined ? `Add watch source ${id}` : `Change watch source ${id}`,
+      edit,
+      lines: next === undefined ? [`Watch source ${id} is removed: the receiver refuses its deliveries from its next start`] : [`Watch source ${id} checks each delivery's hmac-sha256 signature with the secret named ${next.secretEnv ?? "?"}, from the receiver's next start`],
+      widenings: next !== undefined && (current === undefined || !same(current.pull, next.pull)) && plain(next.pull) ? [`A read: the receiver's host reads ${next.pull.kind === "file" ? `the file ${next.pull.path}` : next.pull.kind === "journald" ? `the journal of ${next.pull.unit}` : `${next.pull.url ?? "a Loki endpoint"}`} for it.`] : [],
+      inverseOf: (afterDoc) => (next === undefined ? { id, source: structuredClone(current) } : current === undefined ? { id, source: null, expectedDigest: fileFormValueDigest(afterDoc.watchSources?.[id]) } : { id, source: structuredClone(current), expectedDigest: fileFormValueDigest(afterDoc.watchSources?.[id]) }),
+      undoWords: next === undefined ? `Add watch source ${id} back` : current === undefined ? `Delete watch source ${id} again` : `Put watch source ${id} back as it was`,
+      done: next === undefined ? `Deleted watch source ${id}` : current === undefined ? `Added watch source ${id}` : `Changed watch source ${id}`,
+    };
+  },
+
+  "answer-rule-set"(body, doc) {
+    const { id, rule, at, expectedDigest } = body;
+    if (typeof id !== "string" || !ANSWER_ID_RE.test(id)) return refuse("id must be an answer rule's id: a lowercase letter, then up to 63 of lowercase letters, digits, _ and -");
+    const rules = Array.isArray(doc.answerRules) ? doc.answerRules : [];
+    const index = rules.findIndex((r) => r?.id === id);
+    const current = index < 0 ? undefined : rules[index];
+    const next = rule === null ? undefined : rule;
+    const guard = guardOf("answer rule", id, current, expectedDigest, next);
+    if (guard) return guard;
+    if (next !== undefined && (!plain(next) || next.id !== id)) return refuse(`the rule must be an object whose id is ${id}`);
+    if (at !== undefined && (!Number.isSafeInteger(at) || at < 0 || at > rules.length || current !== undefined)) return refuse("at places a new rule in the list, 0 to its length");
+    const place = current !== undefined ? index : at ?? rules.length;
+    const edit = (d) => {
+      const list = Array.isArray(d.answerRules) ? [...d.answerRules] : [];
+      const where = list.findIndex((r) => r?.id === id);
+      if (next === undefined) list.splice(where, 1);
+      else if (where >= 0) list[where] = structuredClone(next);
+      else list.splice(place, 0, structuredClone(next));
+      const out = { ...d, answerRules: list };
+      if (list.length === 0) delete out.answerRules;
+      return out;
+    };
+    const projects = Array.isArray(next?.projects) ? next.projects : [];
+    return {
+      row: `answer rule ${id}`,
+      title: next === undefined ? `Delete answer rule ${id}` : current === undefined ? `Add answer rule ${id}` : `Change answer rule ${id}`,
+      edit,
+      lines: next === undefined
+        ? [`Answer rule ${id} is removed: a question that parks from now on waits for a person alone, as with no rule`]
+        : [`Answer rule ${id}: ${next.mode === "classify" ? "classifies" : "drafts an answer to"} the questions of ${listed(projects) || "no project"}; a person still sends every answer, and no tool can set this rule`],
+      widenings: next !== undefined && (current === undefined || !same(current.maxCostUsd, next.maxCostUsd) || added(current.projects, next.projects).length > 0 || current.mode !== next.mode) ? [`Starts: a question that parks in ${listed(projects) || "its projects"} may start a ${next.mode === "classify" ? "classifying" : "drafting"} job, up to $${next.maxCostUsd ?? "?"} each, with ${next.model ?? "its model"}.`] : [],
+      inverseOf: (afterDoc) => {
+        if (next === undefined) return { id, rule: structuredClone(current), at: index };
+        const now = (afterDoc.answerRules ?? []).find((r) => r?.id === id);
+        return current === undefined ? { id, rule: null, expectedDigest: fileFormValueDigest(now) } : { id, rule: structuredClone(current), expectedDigest: fileFormValueDigest(now) };
+      },
+      undoWords: next === undefined ? `Add answer rule ${id} back, in its place` : current === undefined ? `Delete answer rule ${id} again` : `Put answer rule ${id} back as it was`,
+      done: next === undefined ? `Deleted answer rule ${id}` : current === undefined ? `Added answer rule ${id}` : `Changed answer rule ${id}`,
+    };
+  },
+};
+
+/**
+ * What a rule's or a source's form proves it saw: a change or a delete names the digest of the value its page drew, and
+ * an add names none, so a value added, changed or removed since the page was drawn is refused. `{ refusal }`,
+ * `{ unchanged }` or null.
+ */
+function guardOf(what, id, current, expectedDigest, next) {
+  if (expectedDigest !== undefined && (typeof expectedDigest !== "string" || !DIGEST_RE.test(expectedDigest))) return refuse("expectedDigest must be the digest of the value the page drew");
+  if (current === undefined) {
+    if (next === undefined) return { unchanged: `there is no ${what} ${id}; nothing was changed` };
+    if (expectedDigest !== undefined) return refuse(`${what} ${id} is gone since its page was drawn; reload the page and look again. Nothing was changed`, 409);
+    return null;
+  }
+  if (expectedDigest === undefined) return refuse(`a ${what} named ${id} exists already: change it from its own form, which says what it saw. Nothing was changed`, 409);
+  if (fileFormValueDigest(current) !== expectedDigest) return refuse(`${what} ${id} changed since its page was drawn; reload the page and look again. Nothing was changed`, 409);
+  if (next !== undefined && same(current, next)) return { unchanged: `${what} ${id} already says this; nothing was changed` };
+  return null;
+}
+
+/** The body a preview judges: the action's own keys only (the action table has already refused any other). */
+const bodyOf = (body) => (plain(body) ? body : {});
+
+/**
+ * `createFileFormActions({ paths, fs, now, versions })` -> `{ preview(name, body, who), apply(name, entry, who) }`.
+ * `who`: `{ surface, role }`; only a person signed in as an operator, at the console, is answered. `versions` are the
+ * funnel's version rules, injectable for tests.
+ */
+export function createFileFormActions({ paths, fs = nodeFs, now = Date.now, versions = {} } = {}) {
+  /** One read of the file and the action's judgement of it: everything a preview and an apply share. Never writes. */
+  function judge(name, body, who) {
+    if (!Object.hasOwn(PLANNERS, name)) return refuse(`${name} is not one of this console's triggers-file forms`);
+    if (who?.surface !== "console" || who?.role !== "operator") return refuse("only a person signed in as an operator changes this, at the console; no tool and no agent can. Nothing was changed", 403);
+    if (!paths?.triggersPath) return refuse("this console does not name its triggers file; nothing was changed", 409);
+    const expect = writeInputs({ paths: [paths.triggersPath], fs });
+    const beforeText = expect[0]?.text ?? null;
+    let doc;
+    if (beforeText === null) doc = { triggers: [] };
+    else {
+      try {
+        doc = JSON.parse(String(beforeText));
+      } catch {
+        return refuse("the triggers file could not be read, so this could not be judged; nothing is written over a file this page cannot read", 409);
+      }
+      if (!plain(doc)) return refuse("the triggers file does not hold an object, so this could not be judged; nothing was changed", 409);
+    }
+    const plan = PLANNERS[name](bodyOf(body), doc);
+    if (plan.refusal || plan.unchanged) return plan;
+    return { ...plan, doc, expect, beforeText };
+  }
+
+  /** A refusal of the funnel's in words a page may show: the file by its name, never by a path of this host. */
+  const unpathed = (text) => String(text).split(paths.triggersPath).join(basename(paths.triggersPath));
+
+  /** The funnel, with this plan's edit: `mutate` the triggers, `mutateDocument` the rest, both from the funnel's own read. */
+  const write = (plan, expect, onFs) => writeTriggers({
+    triggersPath: paths.triggersPath,
+    mutate: (current) => plan.edit({ triggers: structuredClone(current) }).triggers ?? [],
+    mutateDocument: (d) => plan.edit(d),
+    expect,
+    fs: onFs,
+    now,
+    ...versions,
+  });
+
+  return {
+    preview(name, body, who) {
+      const plan = judge(name, body, who);
+      if (plan.refusal || plan.unchanged) return plan;
+      // The funnel itself against a file system that keeps every write in memory: the bytes the Confirm will write, or the
+      // loader's own refusal in its words.
+      const dry = dryRunFs(fs);
+      let result;
+      try {
+        result = write(plan, plan.expect, dry);
+      } catch (error) {
+        return refuse(`the change could not be checked (${typeof error?.code === "string" ? error.code : "error"}); nothing was changed`, 500);
+      }
+      if (result?.unreadable) return refuse("the triggers file could not be read, so this could not be previewed; nothing was changed", 503);
+      if (result?.invalid) return refuse(`rejected: ${unpathed(result.invalid)}`, result.newer ? 409 : 400);
+      const afterText = dry.files.get(paths.triggersPath);
+      const afterDoc = JSON.parse(afterText);
+      // The Undo, previewed the same way from the file as this write leaves it, and whether it writes back these very bytes.
+      let inverse = plan.inverseOf === null ? null : plan.inverseOf(afterDoc);
+      let comesBack = false;
+      if (inverse !== null) {
+        const back = PLANNERS[name](inverse, afterDoc);
+        if (back.refusal || back.unchanged) inverse = null;
+        else {
+          const restored = back.edit(structuredClone(afterDoc));
+          comesBack = triggersFileText(restored.triggers ?? [], restored, versions) === plan.beforeText;
+        }
+      }
+      const keepsLayout = plan.beforeText === null || `${JSON.stringify(plan.doc, null, 2)}\n` === plan.beforeText;
+      const reach = "on each host whose worker and receiver read this triggers file; a fleet whose hosts keep their own copies needs the change on each";
+      const summary = [
+        plan.title,
+        ...plan.lines,
+        ...plan.widenings.map((line) => `This widens what its jobs may do. ${line}`),
+        `It applies from the next read of the file, ${reach}`,
+        ...(keepsLayout ? [] : ["This file is not in the writer's layout, so this write also rewrites all of it: spacing and line breaks move in lines this change does not touch, as the diff shows. Undo puts the values back, not that layout"]),
+        "Only a person makes this change: no tool and no agent can",
+        `Audited as ${name}`,
+      ];
+      const undo = inverse === null ? plan.noUndo ?? `Change ${plan.row} back with this form: this page would refuse what it said before` : comesBack ? plan.undoWords : `${plan.undoWords}; the file stays in the form the writer gives it`;
+      return {
+        target: paths.triggersPath,
+        payload: { name, body: structuredClone(bodyOf(body)) },
+        expect: plan.expect,
+        beforeText: plan.beforeText ?? "",
+        afterText,
+        plan: { row: plan.row, title: plan.title, undo, inverse: inverse === null ? null : { action: name, body: inverse }, done: plan.done, widenings: plan.widenings },
+        summary,
+        // The file's own digests, for the audit row (INT-CONSOLE-AUDIT-LOG), as a trigger edit's are.
+        beforeDigest: sha(plan.beforeText ?? ""),
+        afterDigest: sha(afterText),
+      };
+    },
+
+    apply(name, entry, who) {
+      if (entry?.payload?.name !== name) return { invalid: "this confirmation holds another change; preview it again" };
+      const plan = judge(name, entry.payload.body, who);
+      if (plan.refusal) return { invalid: plan.refusal };
+      if (plan.unchanged) return { invalid: `${plan.unchanged}: it was changed since this preview, and nothing was written` };
+      // The preview's snapshot: a file that changed between the two is refused by the funnel, not overwritten. A confirm
+      // without one is refused, never written blind.
+      if (!Array.isArray(entry?.expect) || entry.expect.length === 0) return { invalid: "this confirm carries no read of the triggers file; preview it again" };
+      const out = write(plan, entry.expect, fs);
+      return out?.invalid ? { ...out, invalid: unpathed(out.invalid) } : out;
+    },
+  };
+}

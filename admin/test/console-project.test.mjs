@@ -150,7 +150,9 @@ test("memory verdicts use one-decimal GiB without altering worker facts, reasons
   assert.match(markup, /host&#39;s CPU ceiling.*which a job&#39;s cpus do not change/);
   assert.match(markup, /Measured inside the jobs, so advisory/);
   assert.doesNotMatch(markup, /hard limit with no swap|OpenShell creates/);
-  assert.match(markup, /dispatch_limit_edit \{&quot;index&quot;:2,&quot;memory&quot;:&quot;4g&quot;,&quot;cpus&quot;:2\}/);
+  // Issue #1293 (PR 7): the exact call is the form's own limit, never a line to copy.
+  assert.match(markup, /name="limit" value="\{&quot;memory&quot;:&quot;4g&quot;,&quot;cpus&quot;:2\}"|value="\{&quot;memory&quot;:&quot;4g&quot;,&quot;cpus&quot;:2\}"/);
+  assert.doesNotMatch(markup, /dispatch_limit_edit/);
   assert.equal(JSON.stringify(p.sizing), wordsBefore);
   p.sizing.memory.reason = "oom-killed"; p.sizing.memory.suggested = null;
   p.sizing.words.memory = "2 runs ended oom-killed (the largest size killed 8g)";

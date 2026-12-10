@@ -43,7 +43,8 @@ const LIST = fileURLToPath(new URL("./fixtures/console-host-pointers.json", impo
 // secrets: a value sealed to its host, Generate secret, a project's bundle on its page) removed every entry they
 // answered, so none is a word an entry may name; the two PR 4 had by mistake (the sandbox gateway's switch and the
 // opener's install) wait for the browser terminal in PR 6.
-const UNTIL = Object.freeze(["D", "PR 6 host ops", "PR 7 triggers file", "PR 8 upgrade", "PR 9 setup", "PR 11 backup"]);
+// PR 7 (the triggers file's person-only forms and the budget split's Re-base) removed every entry it answered too.
+const UNTIL = Object.freeze(["D", "PR 6 host ops", "PR 8 upgrade", "PR 9 setup", "PR 11 backup"]);
 const KINDS = Object.freeze(["env", "by-hand", "triggers-file", "dotenv", "command"]);
 const SNIPPET_MAX = 160;
 

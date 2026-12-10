@@ -1,0 +1,44 @@
+/**
+ * What the pages and the planner of issue #1293's triggers-file forms (PR 7) share, and nothing that writes: the keys of
+ * a trigger's `run` a person sets on its page, the digest a rule's or a source's form carries of the value its page drew,
+ * and the read of the entries those forms change. The planner (`file-forms.mjs`) is loaded by the console's `cli.mjs`
+ * alone; a panel imports this module instead, so drawing a form never reaches the planner.
+ */
+import { createHash } from "node:crypto";
+import * as nodeFs from "node:fs";
+
+/**
+ * The keys of a trigger's `run` a person sets on its page with `trigger-run-set`: every key the trigger page listed under
+ * "Read only here" but `kind`, and `retainSandbox`. `kind` stays as it is: it follows what starts the trigger, and a
+ * trigger of another kind is a new trigger. The keys of What its jobs get (`CARD_FIELDS`) and of the Edit form keep their
+ * own forms.
+ */
+export const TRIGGER_RUN_PERSON_KEYS = Object.freeze(["image", "skillsDir", "secrets", "secretFiles", "secretsProfile", "secretBundle", "resume", "awaitInput", "waitFor", "replicas", "instructions", "task", "folder", "repository", "command", "worker", "github", "mayMerge", "mergeGrant", "portfolio", "roadmap", "roadmapDrive", "gates", "gateTimeout", "gateBudgetRaiseUsd", "idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes", "privateEndpoints", "auxiliaryModels", "retainSandbox"]);
+
+/** A rule's or a source's digest, as its page draws it into its form: the value as JSON. */
+export const fileFormValueDigest = (value) => createHash("sha256").update(JSON.stringify(value ?? null)).digest("hex");
+
+const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * The watch rules, watch sources and answer rules as the file holds them, each with the digest its form carries, for an
+ * operator's page alone (a rule holds secret names and queries): `{ watchRules, watchSources, answerRules }`, or
+ * `{ unread }` for a file that could not be read. A missing file holds none of them.
+ */
+export function readFileFormEntries({ triggersPath, fs = nodeFs } = {}) {
+  if (typeof triggersPath !== "string" || triggersPath === "") return { unread: "no triggers file is named" };
+  let doc;
+  try {
+    doc = JSON.parse(fs.readFileSync(triggersPath, "utf8"));
+  } catch (error) {
+    if (error?.code === "ENOENT") return { watchRules: [], watchSources: [], answerRules: [] };
+    return { unread: typeof error?.code === "string" ? error.code : "does not parse" };
+  }
+  if (!plain(doc)) return { unread: "does not hold an object" };
+  const triggers = Array.isArray(doc.triggers) ? doc.triggers : [];
+  return {
+    watchRules: triggers.flatMap((entry, index) => (entry?.on?.type === "watch" && typeof entry.on.id === "string" ? [{ id: entry.on.id, index, entry, digest: fileFormValueDigest(entry) }] : [])),
+    watchSources: plain(doc.watchSources) ? Object.entries(doc.watchSources).map(([id, source]) => ({ id, source, digest: fileFormValueDigest(source) })) : [],
+    answerRules: Array.isArray(doc.answerRules) ? doc.answerRules.flatMap((rule) => (typeof rule?.id === "string" ? [{ id: rule.id, rule, digest: fileFormValueDigest(rule) }] : [])) : [],
+  };
+}

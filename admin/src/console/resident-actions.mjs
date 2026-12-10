@@ -279,7 +279,7 @@ export const RESIDENT_ACTIONS = [
           `Resume resident ${name}, from its entry as the triggers file reads now`,
           // The pause's time as the console writes one (date, minute, the zone named), never the stored ISO.
           `It is stopped by a stored pause: ${residentPauseWords(row, wordsFor(ctx))} at ${utcText(Date.parse(row.at))}`,
-          `Admits ${name} from its entry in the triggers file as it reads now (entry ${residentEntryDigest(entry).slice(0, 12)}), so an entry narrowed while it was stopped comes back narrow; its restarts count from 0`,
+          `Admits ${name} from its entry as the file reads now (entry ${residentEntryDigest(entry).slice(0, 12)}), so an entry narrowed while it was stopped comes back narrow; its restarts count from 0`,
           how,
           `Clears only ${name}'s pause, and only if it is still the one shown here; the fleet's queues and the other residents are unchanged`,
           "Audited as resident-resume",
@@ -335,7 +335,7 @@ export const RESIDENT_ACTIONS = [
         payload: { name },
         summary: [
           `Restart resident ${name}: its worker stops it on its next tick, withdrawing any forge credential first (a model key leaves with its container), and starts it again at once`,
-          `Starts it from its entry in the triggers file as it reads now (entry ${residentEntryDigest(entry).slice(0, 12)}), in a new segment; it counts no restart toward a crash loop and starts no backoff`,
+          `Starts it from its entry as the file reads now (entry ${residentEntryDigest(entry).slice(0, 12)}), in a new segment; it counts no restart toward a crash loop and starts no backoff`,
           how,
           `Asked once, for 2 minutes: an ask its worker (${entry.worker}) has not taken by then lapses, and restarts nothing`,
           "Audited as resident-restart",

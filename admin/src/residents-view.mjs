@@ -15,6 +15,7 @@
  * closed words only (`agentResidents`), so a resident's purpose, its entry, its folder and exchange paths and its egress
  * hosts never reach a model.
  */
+import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { builtinClassifier, builtinModel } from "@edgehero/pi-dispatch/model-catalog";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
@@ -856,6 +857,24 @@ const SECRET_SHOWN = "(a secret reference, not shown)";
  * control): its JSON as written, two spaces deep, with every `secrets` and `secretFiles` value replaced by the marker the
  * confirm diff uses. Null where the file's text does not hold it.
  */
+/** A value with its object keys sorted, as `resident-plans.mjs` digests an entry. */
+const canonicalOf = (v) => (Array.isArray(v) ? v.map(canonicalOf) : v !== null && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonicalOf(v[k])])) : v);
+/**
+ * The digest `resident-edit` checks its `expectedDigest` against (`residentEntryDigestOf`, its keys sorted), of the entry as
+ * the file holds it; null where the file or the entry cannot be read. Read here rather than imported from the planner, so a
+ * page never loads the writer.
+ */
+export function residentEntryFormDigest(text, name) {
+  let raw;
+  try {
+    raw = JSON.parse(text)?.residents?.[name];
+  } catch {
+    return null;
+  }
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
+  return createHash("sha256").update(JSON.stringify(canonicalOf(raw))).digest("hex");
+}
+
 export function residentEntryText(text, name) {
   let raw;
   try {
@@ -902,6 +921,9 @@ export function readResidentLocal({ name, triggersPath, logsDir, residentsDir, a
   out.forgeRead = entry.forgeRead === true;
   if (operator) out.reads = { triggers: [...(entry.reads?.triggers ?? [])], repos: [...(entry.reads?.repos ?? [])], folders: [...(entry.reads?.folders ?? [])] };
   if (operator) out.entryText = residentEntryText(block.text, name);
+  // Issue #1293 (PR 7): the digest of the entry as the file holds it, which a person's form on its page carries
+  // (`resident-edit`'s `expectedDigest`), so an entry changed since the page was drawn is refused at the preview.
+  if (operator) out.entryDigest = residentEntryFormDigest(block.text, name);
   if (here) {
     try {
       out.feed = typeof residentsDir === "string" && residentsDir !== "" ? feedRead(residentsDir, name, { limit: 50, fs }) : { lines: null, unreadable: "unset" };

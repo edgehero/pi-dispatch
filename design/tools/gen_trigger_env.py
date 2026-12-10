@@ -168,7 +168,7 @@ def gets_card():
 
     flow = sec("skill", "Flow and skills", "what it is told to do", f"""<div class="field"><label for="te-f">Flow</label><input id="te-f" class="input" value="fix"><p class="field__hint">Pick a skill a job can find, or name one the repository holds.</p></div>
 <p class="te-note">{ic("doctor", "ic ic--sm")}<span><b>Doctor’s answer:</b> build3 and mini1 find fix in no tier a host can see; mini2 has no answer to read. A forge’s repository is not on a host, so for that tier read the last run.</span></p>
-<p class="te-note">{ic("info", "ic ic--sm")}<span>Skills folder (<span class="code">run.skillsDir</span>): none, a folder on each host, set in the file.</span></p>""",
+<p class="te-note">{ic("info", "ic ic--sm")}<span>Skills folder (<span class="code">run.skillsDir</span>): none, a folder on each host, changed under Set by a person here.</span></p>""",
         "Last run on mini1, gh-9575: fix, the flow, from the repository; and 3 more: 2 from the repository, 1 from pi-test-runner.")
 
     ext = sec("layers", "Extensions", "code its jobs load", f"""<div class="te-items">
@@ -200,9 +200,9 @@ def gets_card():
 <p class="te-note">{ic("info", "ic ic--sm")}<span>report_progress comes with run.progress, in the Edit form: no list removes it.</span></p>""",
         "Last run on mini1, gh-9575: 10 active; read, bash, edit and write, 5 from the extensions, and report_progress, the job’s own; none removed.")
 
-    rest = sec("box", "Image and secrets", "set elsewhere", f"""<p class="te-read"><span class="code">pi-job:4.3.1 with pi 1.5.0</span> on mini1, mini2 and build3</p>
+    rest = sec("box", "Image and secrets", "set lower on this page", f"""<p class="te-read"><span class="code">pi-job:4.3.1 with pi 1.5.0</span> on mini1, mini2 and build3</p>
 <p class="te-read">Secrets: none named on this trigger; a job also gets its project’s bundle, if it has one. <a class="link" href="#">Open Secrets</a></p>
-<p class="te-note">{ic("info", "ic ic--sm")}<span>Set elsewhere: the image in each host’s environment or run.image in the file, secrets on the Secrets page, and the skills folder (run.skillsDir) in the file.</span></p>""",
+<p class="te-note">{ic("info", "ic ic--sm")}<span>Set lower on this page, under Set by a person here: the job image, the secrets and the skills folder (run.skillsDir). Without run.image its jobs run each host’s own job image; the resolvers are on the Secrets page.</span></p>""",
         "Last run on mini1, gh-9575: pi 1.5.0 in pi-job:4.3.1; image sha256:7c1e0b4…, as mini1 ran it.")
 
     bar = (f'<div class="te-bar" role="status"><span class="te-bar__t"><b>2 changes, not written yet:</b> linear on, bash off.<small>A Confirm elsewhere on this page reloads it, and drops any change not yet written in What its jobs get.</small></span>'

@@ -121,6 +121,14 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "list-unpin": rule("unattended", "An operator's agent may take a pin off a central list's item as a person does.", "dispatch_list_unpin"),
   "merge-grant-on": rule("person", "Only a person turns a merge grant's shadow off, so the worker merges; no tool can."),
   "merge-grant-shadow": rule("person", "Only a person switches a merge grant's mode; the grant belongs to the reviewed file."),
+  // Issue #1293 (PR 7, the owner's decision of 2026-12-09): every triggers-file field a page sent a person to the file for
+  // is a person's form, after a preview, a Confirm and an audit row; no agent tool gets any of it.
+  "trigger-run-set": rule("person", "A trigger's image, skills folder, secrets, waits, limits and grants are set by a person, on its page; no tool can."),
+  "trigger-arm": rule("person", "Arming a spent one-shot again lets it start another paid run; only a person arms it, on its page."),
+  "watch-rule-set": rule("person", "A watch rule starts jobs from outside events; only a person adds, changes or deletes one, on Watch."),
+  "watch-source-set": rule("person", "A watch source admits deliveries from outside; only a person adds, changes or deletes one, on Watch."),
+  "answer-rule-set": rule("person", "An answer rule is a person's, on Parked; no tool can set this rule."),
+  "envelope-rebase": rule("person", "Which envelope re-bases the fleet's split is a person's to say, on the budget split."),
   "secret-profile-add": rule("person", "Resolver declarations grant host execution."),
   "secret-profile-remove": rule("person", "Resolver declarations belong to the operator."),
   "secret-bundle-add": rule("person", "Bundle declarations grant credentials and host execution."),

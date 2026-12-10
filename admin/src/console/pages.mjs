@@ -47,6 +47,7 @@ import { projectTitle, projectDescription, projectSpend, projectRuns, projectSiz
 import { triggersNavigation, triggersViewer, triggersCount, triggersNext, triggersSpend, triggersFilters, triggersWeek, triggersSchedules, triggersGithub, triggersGitlab, triggersForgejo, triggersAzure, triggersUnknown, triggersCheck, triggerCheckPage, triggersDescription } from "./panels/triggers.mjs";
 import { triggerListOf, TRIGGER_LIST_KINDS } from "../trigger-list.mjs";
 import { loadWatchData, parseWatchQuery, watchPanel, watchBoardPanel } from "./watch.mjs";
+import { readFileFormEntries } from "../file-form-fields.mjs";
 // Issue #1097: the Dispatchers tab of Triggers, one dispatcher's page in shadow mode.
 import { dispatcherAnswered, dispatcherBanner, dispatcherCounts, dispatcherDecisions, dispatcherEvents, dispatcherInputs, dispatcherJournal, dispatcherModel, dispatcherTitleEnd, dispatcherWorkflowCheckpoint, dispatcherWorkflowHow, dispatcherWorkflows, dispatcherWorkflowSteps, dispatcherWorkflowTotals, dispatcherWould } from "./panels/dispatchers.mjs";
 import { readForkPoints } from "../run-fork.mjs";
@@ -1299,6 +1300,12 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
         try { const models = typeof deps.pricedModels === "function" ? deps.pricedModels() : []; data.modelChoices = Array.isArray(models) ? models : []; } catch { data.modelChoices = []; }
       }
     }
+  }
+  // Issue #1293 (PR 7): the watch rules, watch sources and answer rules as the file holds them, with the digest each form
+  // carries, for an operator's form alone: a rule names secrets and queries no other role's page shows. The live hub's
+  // load for an operator's page reads them too (`answererRead`'s rule), so a redraw of Parked keeps its forms.
+  if (["watch", "parked", "answer-rules"].includes(name) && typeof deps.paths?.triggersPath === "string" && (who?.role === "operator" || who?.live === true && who?.role === undefined) && who?.readOnly !== true) {
+    data.fileForms = readFileFormEntries({ triggersPath: deps.paths.triggersPath, fs: deps.fs ?? nodeFs });
   }
   if (name === "fleet") {
     try {

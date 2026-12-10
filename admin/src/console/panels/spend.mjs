@@ -1407,6 +1407,8 @@ export function splitStates(v) {
                           "No split yet: the next pickup can write the neutral split.",
                         ]
                       : null;
+  // Issue #1293 (PR 7): the stray key's notice offers Re-base, a person's, behind its own Confirm (`envelope-rebase`).
+  const rebase = a?.expectedOther && splitChanges(v) && !a?.stateProblem && !a?.mismatch ? ui.actForm({ action: "envelope-rebase", hidden: [], label: "Re-base", kind: ["sm"] }) : null;
   return card(
     "Other states",
     state
@@ -1415,6 +1417,7 @@ export function splitStates(v) {
           title: state[1],
           body: state[2],
           sm: true,
+          ...(rebase && state[2] === splitExpectedOtherText(a.expectedOther) ? { actions: rebase } : {}),
         })
       : ui.collapsed({
           icon: "done",

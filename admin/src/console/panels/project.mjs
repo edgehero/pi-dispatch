@@ -10,7 +10,7 @@ import { newerSkippedSentence } from "../../newer-release.mjs";
 import { noChangeText, canAct, changesOffered, plural, runLink, timeHtml, usdText, moneyHtml, waitingFloor } from "./common.mjs";
 import { LOADED_WORDS } from "../../loaded-words.mjs";
 import { fixButton, loadedFoot, loadedList, stateLine, wordsHtml } from "./loaded-parts.mjs";
-import { actForm, editor, field } from "./config-ui.mjs";
+import { actForm, area, editor, field } from "./config-ui.mjs";
 import { hrefOf } from "../addresses.mjs";
 
 const DAY = 86_400_000;
@@ -172,7 +172,7 @@ export function projectSizing(v) {
   const p = data(v); const s = p.sizing;
   const dim = (label, d, words) => html`<p class="proj-verdict"><b>${label}: ${d?.suggested ? `suggest ${label === "Memory" ? gibText(d.suggested) : formatCpus(d.suggested) + " CPUs"}` : d?.reason === "not-enough-runs" ? "not enough runs" : d?.reason ?? "unknown"}.</b> ${(label === "Memory" ? memoryWords(words) : words) ?? "No suggestion could be read."}</p>`;
   const action = s?.action;
-  return card("Job size", html`${projectSizingChart(p)}${s ? html`${dim("Memory", s.memory, s.words?.memory)}${dim("CPUs", s.cpu, s.words?.cpu)}${[memoryWords(s.words?.memoryHeld), s.words?.memoryFact, s.words?.cpuFact, memoryWords(s.words?.refusal), s.words?.memoryCeiling].filter(Boolean).map(note)}` : note("No size suggestion could be read.")}${p.sizingUnreadable ? note("The measurements or scoped limits could not be read completely.") : null}${p.sizingReadInPart === true ? note(PROJECT_SIZING_PART) : null}${note("Measured inside the jobs, so advisory.")}${s?.call && changesOffered(v) ? html`<p class="proj-sub">The exact call</p><div class="cmd"><code>${s.call}</code><button class="btn btn--sm" type="button" data-copy hidden>Copy</button></div>${action ? note(action.row === null ? `Adds a scoped-limits row for project:${p.id}.` : `Applies to scoped-limits row ${action.row}, project:${p.id}.`) : null}${changesOffered(v) && action ? actForm(action.action, { hidden: [...(action.index === undefined ? [] : [["index", action.index, "int"]]), ["limit", JSON.stringify(action.limit), "json"]], label: "Preview this size" }) : null}` : null}`, "peak memory per run, last 30 days");
+  return card("Job size", html`${projectSizingChart(p)}${s ? html`${dim("Memory", s.memory, s.words?.memory)}${dim("CPUs", s.cpu, s.words?.cpu)}${[memoryWords(s.words?.memoryHeld), s.words?.memoryFact, s.words?.cpuFact, memoryWords(s.words?.refusal), s.words?.memoryCeiling].filter(Boolean).map(note)}` : note("No size suggestion could be read.")}${p.sizingUnreadable ? note("The measurements or scoped limits could not be read completely.") : null}${p.sizingReadInPart === true ? note(PROJECT_SIZING_PART) : null}${note("Measured inside the jobs, so advisory.")}${changesOffered(v) && action ? html`${note(action.row === null ? `Adds a scoped-limits row for project:${p.id}.` : `Applies to scoped-limits row ${action.row}, project:${p.id}.`)}${actForm(action.action, { hidden: [...(action.index === undefined ? [] : [["index", action.index, "int"]]), ["limit", JSON.stringify(action.limit), "json"]], label: "Preview this size" })}` : null}`, "peak memory per run, last 30 days");
 }
 
 export function projectRecent(v) {
@@ -212,7 +212,12 @@ export function projectLimits(v) {
     const fields = Object.entries(words).filter(([key]) => l[key] !== null && l[key] !== undefined).map(([key, render]) => render(l[key]));
     return [`Row ${l.index + 1}`, html`<span class="code">${l.scope}</span>${fields.length ? html`: ${fields.map((value, index) => html`${index ? ", " : null}${value}`)}` : ": no caps or size fields set"}`];
   });
-  return card("Limits", html`${rows.length ? facts(rows) : note("No scoped-limits row names this project.")}${facts([["Jobs a day", p.limits[0]?.day ?? "not set"], ["At once", p.limits[0]?.concurrent ?? "not set; a local folder still runs one job at a time"]])}${p.limitsUnreadable ? note(`The scoped-limits file ${p.limitsFile ?? "could not be read"}.`) : null}<p><a class="link" href="${hrefOf("config")}#cf-scoped-limits">Open scoped limits</a></p>`);
+  // Issue #1293 (PR 7): its limits changed here, through the scoped limits' own actions (`limit-edit`, `limit-add`), each
+  // previewed and confirmed; the page showed a tool call to copy where a form belongs.
+  const forms = changesOffered(v) && !p.limitsUnreadable
+    ? html`${p.limits.map((l) => editor(`Change row ${l.index + 1}`, actForm("limit-edit", { hidden: [["index", l.index, "int"]], fields: area("limit", "Fields to change, as JSON; a field left out keeps its value", { type: "json", rows: 4, value: JSON.stringify(Object.fromEntries(Object.keys(words).filter((key) => l[key] !== null && l[key] !== undefined).map((key) => [key, l[key]])), null, 2) }), label: `Preview the change of row ${l.index + 1}` })))}${editor("Add a limit for this project", actForm("limit-add", { fields: area("limit", "The row, as JSON", { type: "json", rows: 4, required: true, value: JSON.stringify({ scope: `project:${p.id}`, day: 10 }, null, 2) }), label: "Preview the add" }))}`
+    : null;
+  return card("Limits", html`${rows.length ? facts(rows) : note("No scoped-limits row names this project.")}${facts([["Jobs a day", p.limits[0]?.day ?? "not set"], ["At once", p.limits[0]?.concurrent ?? "not set; a local folder still runs one job at a time"]])}${p.limitsUnreadable ? note(`The scoped-limits file ${p.limitsFile ?? "could not be read"}.`) : null}${forms}<p><a class="link" href="${hrefOf("config")}#cf-scoped-limits">Open scoped limits</a></p>`);
 }
 
 export function projectBundle(v) {

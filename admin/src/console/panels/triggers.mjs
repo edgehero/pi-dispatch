@@ -88,7 +88,7 @@ const shortList = (values) =>
 export function triggersDescription(v) {
   return v.role === "viewer"
     ? "What starts a job, in plain words. Rules from the triggers file."
-    : `What starts a job, in plain words. Rules in ${v.data?.configLocations?.triggers ?? "the triggers file"}.`;
+    : `What starts a job, in plain words. Rules from ${v.data?.configLocations?.triggers ?? "the triggers file"}, each changed on its own page.`;
 }
 /** Issue #1259: Triggers is a tab of Automation (#1257), so its row is Automation's, Triggers current (`section-tabs.mjs`). */
 export const triggersNavigation = (v) => automationTabs(v);
@@ -229,7 +229,7 @@ function whenOf(t) {
 }
 function goodToKnow(t) {
   if (t.disarmed)
-    return "This one-shot matches nothing now. Remove on.disarmed in the triggers file to arm it again; keeping the row preserves its history number.";
+    return "This one-shot matches nothing now. Arm it again from its page; it keeps its row, so its history keeps its number.";
   if (t.type === "comment")
     return "A comment can select another declared flow. It still uses this comment rule's options and reviewed constraints.";
   if (t.forge === "github" && t.type === "label")

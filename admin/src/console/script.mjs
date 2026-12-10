@@ -2249,6 +2249,17 @@ ${FIT_JS}
         if (chips[i].hasAttribute("data-gets-weight")) row.weights[value] = Number(chips[i].getAttribute("data-gets-weight"));
       }
     }
+    // Issue #1293 (PR 7): a pool candidate's weight, typed beside it; empty is no weight. A box moved from what the page
+    // drew is a change of the pool, so the pool is sent with the weights of the candidates that stay.
+    var weightBoxes = form.querySelectorAll("[data-gets-weight-for]");
+    for (var w = 0; w < weightBoxes.length; w++) {
+      var pooled = listOf("randomCandidates");
+      var ref = weightBoxes[w].getAttribute("data-gets-weight-for");
+      var typedWeight = weightBoxes[w].value.trim();
+      if (typedWeight === "") delete pooled.weights[ref];
+      else pooled.weights[ref] = Number(typedWeight);
+      if (typedWeight !== weightBoxes[w].defaultValue.trim()) pooled.weightsMoved = true;
+    }
     var adds = form.querySelectorAll("[data-gets-add]");
     for (var j = 0; j < adds.length; j++) {
       var into = listOf(adds[j].getAttribute("data-gets-add"));
@@ -2290,7 +2301,7 @@ ${FIT_JS}
       delete out.randomCandidates;
       if (mode.value === "random") {
         delete out.provider; delete out.model; delete out.fallbackModels;
-        if (wasMode !== "random" || JSON.stringify(pool.was) !== JSON.stringify(pool.now)) {
+        if (wasMode !== "random" || JSON.stringify(pool.was) !== JSON.stringify(pool.now) || pool.weightsMoved === true) {
           out.modelSelection = { strategy: "random", candidates: pool.now };
           // The weights of the candidates that stay, in the pool's order (issue #996). None left is no key at all, since the file refuses an empty map.
           var kept = {};
@@ -2438,6 +2449,15 @@ ${FIT_JS}
     }
     if (structured === "resolver") { delete out.kind; if (form.getAttribute("data-action") === "secret-profile-add") delete out.format; return out; }
     if (structured === "trigger") { if (out.once === false) delete out.once; return { trigger: out }; }
+    // Issue #1293 (PR 7): one field of a resident's entry, its value as JSON; empty removes it (resident-edit's unset).
+    if (structured === "entry-field") {
+      var named = out.field;
+      var valued = out.value;
+      delete out.field; delete out.value;
+      if (typeof named !== "string" || named === "") throw new Error("choose a field");
+      if (valued === undefined) out.unset = [named]; else out[named] = valued;
+      return out;
+    }
     return out;
   }
   document.addEventListener("submit", function (ev) {

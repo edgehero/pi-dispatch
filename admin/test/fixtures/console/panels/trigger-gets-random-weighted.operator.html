@@ -124,9 +124,9 @@ none in view.
 <div class="field"><label for="te-cap">Job cap, in dollars</label><input id="te-cap" class="input" name="maxCostUsd" type="text" value="" maxlength="256" autocomplete="off" spellcheck="false" data-gets-amount data-gets-word="job cap changed"><p class="field__hint">Blank uses the deployment’s $2; a trigger can only lower it.</p></div>
 <div class="field"><label for="te-allowance">Subscription allowance, in dollars</label><input id="te-allowance" class="input" name="maxSubscriptionUsd" type="text" value="" maxlength="256" autocomplete="off" spellcheck="false" data-gets-amount data-gets-word="subscription allowance changed"><p class="field__hint">The list price its subscription calls may use, checked between calls. Blank means no allowance.</p></div>
 <datalist id="te-providers"><option value="anthropic"></option><option value="kimi-coding"></option></datalist><datalist id="te-models"><option value="claude-sonnet-5-5"></option><option value="claude-opus-5-5"></option><option value="claude-haiku-4-5"></option></datalist><datalist id="te-model-refs"><option value="anthropic/claude-sonnet-5-5"></option><option value="anthropic/claude-opus-5-5"></option><option value="anthropic/claude-haiku-4-5"></option></datalist>
-<div data-gets-random><p class="te-sub">Random candidate pool</p><div class="te-chips"><label class="te-chip"><input type="checkbox" checked data-gets-list="randomCandidates" data-gets-value="anthropic/claude-haiku-4-5" data-gets-weight="3" data-gets-on="anthropic/claude-haiku-4-5 back on candidate" data-gets-off="anthropic/claude-haiku-4-5 off candidate"><span>anthropic/claude-haiku-4-5</span></label><label class="te-chip"><input type="checkbox" checked data-gets-list="randomCandidates" data-gets-value="openai/gpt-5" data-gets-on="openai/gpt-5 back on candidate" data-gets-off="openai/gpt-5 off candidate"><span>openai/gpt-5</span></label></div><div class="field"><label for="te-random-add">Add candidates</label><input id="te-random-add" class="input" list="te-model-refs" maxlength="8192" autocomplete="off" spellcheck="false" placeholder="provider/model, separated by spaces" data-gets-add="randomCandidates" data-gets-word="random pool changed"></div><p class="field__hint">Each eligible model&#39;s chance follows the weights set in the triggers file, as a share of the whole pool: anthropic/claude-haiku-4-5 75%, openai/gpt-5 25%. A model that cannot run at pickup leaves that draw, and the others keep their relative shares. A candidate taken off here loses its weight, and one added here weighs 1. The allowed-model list still applies; the deployment's default is not an extra candidate. No model is chosen by this preview.</p></div>
+<div data-gets-random><p class="te-sub">Random candidate pool</p><div class="te-chips"><label class="te-chip"><input type="checkbox" checked data-gets-list="randomCandidates" data-gets-value="anthropic/claude-haiku-4-5" data-gets-weight="3" data-gets-on="anthropic/claude-haiku-4-5 back on candidate" data-gets-off="anthropic/claude-haiku-4-5 off candidate"><span>anthropic/claude-haiku-4-5</span></label><label class="te-chip"><input type="checkbox" checked data-gets-list="randomCandidates" data-gets-value="openai/gpt-5" data-gets-on="openai/gpt-5 back on candidate" data-gets-off="openai/gpt-5 off candidate"><span>openai/gpt-5</span></label></div><div class="te-grid"><div class="field"><label for="te-weight-0">Weight of anthropic/claude-haiku-4-5</label><input id="te-weight-0" class="input" type="number" min="1" max="100" step="1" inputmode="numeric" value="3" placeholder="1" autocomplete="off" data-gets-weight-for="anthropic/claude-haiku-4-5" data-gets-word="pool weights changed"></div><div class="field"><label for="te-weight-1">Weight of openai/gpt-5</label><input id="te-weight-1" class="input" type="number" min="1" max="100" step="1" inputmode="numeric" value="" placeholder="1" autocomplete="off" data-gets-weight-for="openai/gpt-5" data-gets-word="pool weights changed"></div></div><div class="field"><label for="te-random-add">Add candidates</label><input id="te-random-add" class="input" list="te-model-refs" maxlength="8192" autocomplete="off" spellcheck="false" placeholder="provider/model, separated by spaces" data-gets-add="randomCandidates" data-gets-word="random pool changed"></div><p class="field__hint">Each eligible model&#39;s chance follows its weight, beside it, as a share of the whole pool: anthropic/claude-haiku-4-5 75%, openai/gpt-5 25%. A model that cannot run at pickup leaves that draw, and the others keep their relative shares. A candidate taken off here loses its weight, and one with none weighs 1. The allowed-model list still applies; the deployment's default is not an extra candidate. No model is chosen by this preview.</p></div>
 <div><p class="te-sub">Allowed models</p><div class="te-chips"><label class="te-chip"><input type="checkbox" checked data-gets-list="models" data-gets-value="anthropic/claude-haiku-4-5" data-gets-on="anthropic/claude-haiku-4-5 back on the allowed list" data-gets-off="anthropic/claude-haiku-4-5 off the allowed list"><span>anthropic/claude-haiku-4-5</span></label><label class="te-chip"><input type="checkbox" checked data-gets-list="models" data-gets-value="openai/gpt-5" data-gets-on="openai/gpt-5 back on the allowed list" data-gets-off="openai/gpt-5 off the allowed list"><span>openai/gpt-5</span></label></div><div class="field"><label for="te-models-add">Add a model</label><input id="te-models-add" class="input" list="te-model-refs" maxlength="512" autocomplete="off" spellcheck="false" placeholder="provider/model, separated by spaces" data-gets-add="models" data-gets-word="allowed models changed"></div></div>
-<div data-gets-fallback hidden><p class="te-sub">If it is rate limited</p><p class="te-read">No fallback.</p><div class="field"><label for="te-fallbacks-add">Add a fallback</label><input id="te-fallbacks-add" class="input" list="te-model-refs" maxlength="512" autocomplete="off" spellcheck="false" placeholder="provider/model, separated by spaces" data-gets-add="fallbackModels" data-gets-word="fallbacks changed"></div></div><p class="te-last"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg>Last run on mini1, <a class="code" href="/run?id=gh-9575">gh-9575</a>: anthropic / claude-sonnet-5-5; 14 calls.</p></div></div><div class="te-sec"><p class="te-sec__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-skill"></use></svg><span>Flow and skills<small>what it is told to do</small></span></p><div class="te-sec__v"><div class="field"><label for="te-flow">Flow</label><input id="te-flow" class="input" name="flow" type="text" value="fix" maxlength="256" autocomplete="off" spellcheck="false" list="te-flows" data-gets-word="flow changed"><p class="field__hint">Pick a skill a job can find, or name one the repository holds.</p></div><datalist id="te-flows"><option value="fix" label="as the file says"></option><option value="review" label="the overlay"></option><option value="run-tests" label="a staged package"></option></datalist><p class="te-note"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-doctor"></use></svg><span><b>Doctor’s answer:</b> build3 and mini1 find fix in no tier a host can see; mini2 has no answer to read. A forge’s repository is not on a host, so for that tier read the last run.</span></p><p class="te-note"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"></use></svg><span>Skills folder (<span class="code">run.skillsDir</span>): none, a folder on each host, set in the file.</span></p><p class="te-last"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg>Last run on mini1, <a class="code" href="/run?id=gh-9575">gh-9575</a>: <b>fix</b>, the flow, from the repository; and 3 more: 2 from the repository, 1 from pi-test-runner.</p></div></div><div class="te-sec"><p class="te-sec__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-layers"></use></svg><span>Extensions<small>code its jobs load</small></span></p><div class="te-sec__v"><div class="te-items">
+<div data-gets-fallback hidden><p class="te-sub">If it is rate limited</p><p class="te-read">No fallback.</p><div class="field"><label for="te-fallbacks-add">Add a fallback</label><input id="te-fallbacks-add" class="input" list="te-model-refs" maxlength="512" autocomplete="off" spellcheck="false" placeholder="provider/model, separated by spaces" data-gets-add="fallbackModels" data-gets-word="fallbacks changed"></div></div><p class="te-last"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg>Last run on mini1, <a class="code" href="/run?id=gh-9575">gh-9575</a>: anthropic / claude-sonnet-5-5; 14 calls.</p></div></div><div class="te-sec"><p class="te-sec__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-skill"></use></svg><span>Flow and skills<small>what it is told to do</small></span></p><div class="te-sec__v"><div class="field"><label for="te-flow">Flow</label><input id="te-flow" class="input" name="flow" type="text" value="fix" maxlength="256" autocomplete="off" spellcheck="false" list="te-flows" data-gets-word="flow changed"><p class="field__hint">Pick a skill a job can find, or name one the repository holds.</p></div><datalist id="te-flows"><option value="fix" label="as the file says"></option><option value="review" label="the overlay"></option><option value="run-tests" label="a staged package"></option></datalist><p class="te-note"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-doctor"></use></svg><span><b>Doctor’s answer:</b> build3 and mini1 find fix in no tier a host can see; mini2 has no answer to read. A forge’s repository is not on a host, so for that tier read the last run.</span></p><p class="te-note"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"></use></svg><span>Skills folder (<span class="code">run.skillsDir</span>): none, a folder on each host, changed under Set by a person here.</span></p><p class="te-last"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg>Last run on mini1, <a class="code" href="/run?id=gh-9575">gh-9575</a>: <b>fix</b>, the flow, from the repository; and 3 more: 2 from the repository, 1 from pi-test-runner.</p></div></div><div class="te-sec"><p class="te-sec__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-layers"></use></svg><span>Extensions<small>code its jobs load</small></span></p><div class="te-sec__v"><div class="te-items">
 <label class="te-item" data-gets-item><input type="checkbox" checked data-gets-flag="packages" data-gets-on="staged packages on" data-gets-off="staged packages off"><span><b>Staged packages</b><small>Off writes &quot;packages&quot;: false, and none load, nor their tools, skills, prompt templates or themes.</small></span><span class="te-tag"><span class="te-pend" hidden>changed</span></span></label>
 <label class="te-item" data-gets-item><input type="checkbox" checked data-gets-list="excludeExtensions" data-gets-value="pi-lint" data-gets-inverse data-gets-on="pi-lint back on" data-gets-off="pi-lint left out"><span><b>pi-lint 1.4.2</b><small>staged on build3 and mini1, unknown on mini2 · 2 tools, 1 prompt template, as gh-9575 loaded it</small></span><span class="te-tag"><span class="te-pend" hidden>changed</span></span></label><label class="te-item" data-gets-item><input type="checkbox" checked data-gets-list="excludeExtensions" data-gets-value="pi-test-runner" data-gets-inverse data-gets-on="pi-test-runner back on" data-gets-off="pi-test-runner left out"><span><b>pi-test-runner 0.9.0</b><small>staged on build3 and mini1, unknown on mini2 · 3 tools, 1 skill, as gh-9575 loaded it</small></span><span class="te-tag"><span class="te-pend" hidden>changed</span></span></label><label class="te-item" data-gets-item><input type="checkbox" checked data-gets-list="excludeExtensions" data-gets-value="git-guard" data-gets-inverse data-gets-on="git-guard back on" data-gets-off="git-guard left out"><span><b>git-guard</b><small>in the overlay on build3, not on mini1, unknown on mini2 · an overlay entry has no manifest, so what it brings is known once a run has loaded it</small></span><span class="te-tag"><span class="te-pend" hidden>changed</span></span></label>
 <div class="te-item te-item--ro"><span><b>The repository’s own</b><small>.pi/extensions at the base commit, merge-gated. Changed in the repository, not here.</small></span><span class="te-tag"></span></div>
@@ -137,10 +137,295 @@ none in view.
 <div><p class="te-sub">From pi-lint, as gh-9575 loaded it on mini1</p><div class="te-chips"><label class="te-chip"><input type="checkbox" checked data-gets-list="excludeExtensionTools" data-gets-value="lint_file" data-gets-inverse data-gets-on="lint_file on" data-gets-off="lint_file off"><span>lint_file</span></label><label class="te-chip"><input type="checkbox" checked data-gets-list="excludeExtensionTools" data-gets-value="lint_fix" data-gets-inverse data-gets-on="lint_fix on" data-gets-off="lint_fix off"><span>lint_fix</span></label></div></div><div><p class="te-sub">From pi-test-runner, as gh-9575 loaded it on mini1</p><div class="te-chips"><label class="te-chip"><input type="checkbox" checked data-gets-list="excludeExtensionTools" data-gets-value="run_tests" data-gets-inverse data-gets-on="run_tests on" data-gets-off="run_tests off"><span>run_tests</span></label><label class="te-chip"><input type="checkbox" checked data-gets-list="excludeExtensionTools" data-gets-value="test_coverage" data-gets-inverse data-gets-on="test_coverage on" data-gets-off="test_coverage off"><span>test_coverage</span></label><label class="te-chip"><input type="checkbox" checked data-gets-list="excludeExtensionTools" data-gets-value="test_report" data-gets-inverse data-gets-on="test_report on" data-gets-off="test_report off"><span>test_report</span></label></div></div><p class="te-note"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"></use></svg><span>Off removes that tool from these jobs by name, on whichever host brings it. A chip comes from what a run recorded or what the file names, since no host publishes a tool’s name. A repository’s tools stay a count, so they have no chip here.</span></p>
 <p class="te-note"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"></use></svg><span>A server’s tools are offered once this trigger names it: turn it on and confirm first.</span></p>
 
-<p class="te-last"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg>Last run on mini1, <a class="code" href="/run?id=gh-9575">gh-9575</a>: 10 active; read, bash, edit and write, 5 from the extensions, and report_progress, the job’s own; none removed.</p></div></div><div class="te-sec"><p class="te-sec__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-box"></use></svg><span>Image and secrets<small>set elsewhere</small></span></p><div class="te-sec__v"><p class="te-read"><span class="code">pi-job:4.3.1 with pi 1.5.0</span> on build3, mini1 and mini2</p><p class="te-read">Secrets: none named on this trigger; a job also gets its project’s bundle, if it has one. <a class="link" href="/settings/secrets">Open Secrets</a></p><p class="te-note"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"></use></svg><span>Set elsewhere: the image in each host’s environment or run.image in the file, secrets on the Secrets page, and the skills folder (run.skillsDir) in the file.</span></p><p class="te-last"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg>Last run on mini1, <a class="code" href="/run?id=gh-9575">gh-9575</a>: pi 1.5.0 in <span class="code">pi-job:4.3.1</span>; image <span class="code">sha256:7c1e0b4…</span>, as mini1 ran it.</p></div></div><div class="te-bar" role="status" data-gets-bar hidden><span class="te-bar__t"><b data-gets-count data-one="1 change, not written yet:" data-many="{n} changes, not written yet:"></b> <span data-gets-words></span><small>A Confirm elsewhere on this page reloads it, and drops any change not yet written in What its jobs get.</small></span><span class="te-bar__a"><button class="btn btn--primary" type="submit">Preview the change</button><button class="btn" type="reset">Discard</button></span></div></fieldset><noscript><p class="muted">Enable JavaScript to preview and confirm a change. Reading and navigation work without it.</p></noscript></form></div></section><section id="p-trigger-run" data-panel><div class="card"><div class="card__head"><h2>What it runs</h2></div><p>The flow, the model and its cap, the staged packages and each extension, the MCP servers and the tools are in What its jobs get.</p><h3>Edit here</h3>
+<p class="te-last"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg>Last run on mini1, <a class="code" href="/run?id=gh-9575">gh-9575</a>: 10 active; read, bash, edit and write, 5 from the extensions, and report_progress, the job’s own; none removed.</p></div></div><div class="te-sec"><p class="te-sec__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-box"></use></svg><span>Image and secrets<small>set lower on this page</small></span></p><div class="te-sec__v"><p class="te-read"><span class="code">pi-job:4.3.1 with pi 1.5.0</span> on build3, mini1 and mini2</p><p class="te-read">Secrets: none named on this trigger; a job also gets its project’s bundle, if it has one. <a class="link" href="/settings/secrets">Open Secrets</a></p><p class="te-note"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"></use></svg><span>Set lower on this page, under Set by a person here: the job image, the secrets and the skills folder (run.skillsDir). Without run.image its jobs run each host’s own job image; the resolvers are on the Secrets page.</span></p><p class="te-last"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg>Last run on mini1, <a class="code" href="/run?id=gh-9575">gh-9575</a>: pi 1.5.0 in <span class="code">pi-job:4.3.1</span>; image <span class="code">sha256:7c1e0b4…</span>, as mini1 ran it.</p></div></div><div class="te-bar" role="status" data-gets-bar hidden><span class="te-bar__t"><b data-gets-count data-one="1 change, not written yet:" data-many="{n} changes, not written yet:"></b> <span data-gets-words></span><small>A Confirm elsewhere on this page reloads it, and drops any change not yet written in What its jobs get.</small></span><span class="te-bar__a"><button class="btn btn--primary" type="submit">Preview the change</button><button class="btn" type="reset">Discard</button></span></div></fieldset><noscript><p class="muted">Enable JavaScript to preview and confirm a change. Reading and navigation work without it.</p></noscript></form></div></section><section id="p-trigger-run" data-panel><div class="card"><div class="card__head"><h2>What it runs</h2></div><p>The flow, the model and its cap, the staged packages and each extension, the MCP servers and the tools are in What its jobs get.</p><h3>Edit here</h3>
 <dl class="facts"><div class="fact"><dt>run.backend</dt><dd>not set; deployment default: local</dd></div><div class="fact"><dt>run.maxTurns</dt><dd>not set; deployment default: 30</dd></div><div class="fact"><dt>run.progress</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.statusComment</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.steer</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.recover</dt><dd>not set; deployment default: not set</dd></div></dl>
-<h3>Read only here</h3>
+<h3>Set by a person here</h3>
 <dl class="facts"><div class="fact"><dt>run.secrets</dt><dd>0; deployment default: not set</dd></div><div class="fact"><dt>run.secretBundle</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.resume</dt><dd>false; deployment default: not set</dd></div><div class="fact"><dt>run.awaitInput</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.image</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.waitFor</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.replicas</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.skillsDir</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.instructions</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.task</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.kind</dt><dd>github; deployment default: not set</dd></div><div class="fact"><dt>run.folder</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.repository</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.command</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.portfolio</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.roadmap</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.roadmapDrive</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.github</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.secretsProfile</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.gates</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.gateTimeout</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.gateBudgetRaiseUsd</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.idleTimeoutMinutes</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.stallTimeoutMinutes</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.maxMinutes</dt><dd>not set; deployment default: not set</dd></div></dl>
+<p>Each changes after a preview and your Confirm, with an audit row; no tool and no agent can change one. A change that widens what its jobs may do is said on its own line.</p>
+<details class="config-editor">
+<summary>Change the job image</summary>
+<div class="stack"><form
+class="act config-form stack"
+data-action="trigger-run-set"
+
+autocomplete="off"
+>
+<fieldset data-config-controls disabled>
+<input
+type="hidden"
+name="index"
+value="2"
+ data-type="int"
+/><input
+type="hidden"
+name="pageDigest"
+value="e29afeab83d60b7b979f87770a2d2ef509910f6c4fb7431f1f5a94e08637e650"
+
+/><input
+type="hidden"
+name="key"
+value="image"
+
+/><div class="field">
+<label
+>run.image<input
+class="input"
+name="value"
+type="text"
+value=""
+
+maxlength="1024"
+autocomplete="off"
+spellcheck="false"
+/></label
+><p class="field__hint">What its jobs run, with their credentials inside: a name and tag or a digest. Empty uses each host&#39;s own job image.</p>
+<p class="field__err" data-field-error="value" hidden></p>
+</div><button class="btn btn--primary btn--sm" type="submit">Preview the image change</button>
+</fieldset>
+<noscript><p class="muted">Enable JavaScript to preview and confirm a change. Reading and navigation work without it.</p></noscript>
+<p class="field__err" data-form-error hidden role="alert"></p>
+</form></div>
+</details>
+<details class="config-editor">
+<summary>Change the skills folder</summary>
+<div class="stack"><form
+class="act config-form stack"
+data-action="trigger-run-set"
+
+autocomplete="off"
+>
+<fieldset data-config-controls disabled>
+<input
+type="hidden"
+name="index"
+value="2"
+ data-type="int"
+/><input
+type="hidden"
+name="pageDigest"
+value="e29afeab83d60b7b979f87770a2d2ef509910f6c4fb7431f1f5a94e08637e650"
+
+/><input
+type="hidden"
+name="key"
+value="skillsDir"
+
+/><div class="field">
+<label
+>run.skillsDir<input
+class="input"
+name="value"
+type="text"
+value=""
+
+maxlength="1024"
+autocomplete="off"
+spellcheck="false"
+/></label
+><p class="field__hint">A folder on each host that runs its jobs. Empty uses none.</p>
+<p class="field__err" data-field-error="value" hidden></p>
+</div><button class="btn btn--primary btn--sm" type="submit">Preview the skills folder change</button>
+</fieldset>
+<noscript><p class="muted">Enable JavaScript to preview and confirm a change. Reading and navigation work without it.</p></noscript>
+<p class="field__err" data-form-error hidden role="alert"></p>
+</form></div>
+</details>
+<details class="config-editor">
+<summary>Change another field</summary>
+<div class="stack"><form
+class="act config-form stack"
+data-action="trigger-run-set"
+
+autocomplete="off"
+>
+<fieldset data-config-controls disabled>
+<input
+type="hidden"
+name="index"
+value="2"
+ data-type="int"
+/><input
+type="hidden"
+name="pageDigest"
+value="e29afeab83d60b7b979f87770a2d2ef509910f6c4fb7431f1f5a94e08637e650"
+
+/><div class="field">
+<label
+>Field<select
+class="select"
+name="key"
+
+
+>
+<option
+value="secrets"
+
+>
+run.secrets
+</option><option
+value="secretFiles"
+
+>
+run.secretFiles
+</option><option
+value="secretsProfile"
+
+>
+run.secretsProfile
+</option><option
+value="secretBundle"
+
+>
+run.secretBundle
+</option><option
+value="resume"
+
+>
+run.resume
+</option><option
+value="awaitInput"
+
+>
+run.awaitInput
+</option><option
+value="waitFor"
+
+>
+run.waitFor
+</option><option
+value="replicas"
+
+>
+run.replicas
+</option><option
+value="instructions"
+
+>
+run.instructions
+</option><option
+value="task"
+
+>
+run.task
+</option><option
+value="folder"
+
+>
+run.folder
+</option><option
+value="repository"
+
+>
+run.repository
+</option><option
+value="command"
+
+>
+run.command
+</option><option
+value="worker"
+
+>
+run.worker
+</option><option
+value="github"
+
+>
+run.github
+</option><option
+value="mayMerge"
+
+>
+run.mayMerge
+</option><option
+value="mergeGrant"
+
+>
+run.mergeGrant
+</option><option
+value="portfolio"
+
+>
+run.portfolio
+</option><option
+value="roadmap"
+
+>
+run.roadmap
+</option><option
+value="roadmapDrive"
+
+>
+run.roadmapDrive
+</option><option
+value="gates"
+
+>
+run.gates
+</option><option
+value="gateTimeout"
+
+>
+run.gateTimeout
+</option><option
+value="gateBudgetRaiseUsd"
+
+>
+run.gateBudgetRaiseUsd
+</option><option
+value="idleTimeoutMinutes"
+
+>
+run.idleTimeoutMinutes
+</option><option
+value="stallTimeoutMinutes"
+
+>
+run.stallTimeoutMinutes
+</option><option
+value="maxMinutes"
+
+>
+run.maxMinutes
+</option><option
+value="privateEndpoints"
+
+>
+run.privateEndpoints
+</option><option
+value="auxiliaryModels"
+
+>
+run.auxiliaryModels
+</option><option
+value="retainSandbox"
+
+>
+run.retainSandbox
+</option>
+</select></label
+>
+<p class="field__err" data-field-error="key" hidden></p>
+</div><div class="field">
+<label
+>Its value, as JSON: a string in quotes, a number, true or false, a list or an object. Empty removes the field.<textarea
+class="textarea"
+name="value"
+rows="3"
+ data-type="json"
+maxlength="16384"
+>
+</textarea
+>
+</label>
+<p class="field__err" data-field-error="value" hidden></p>
+</div><button class="btn btn--primary btn--sm" type="submit">Preview the change</button>
+</fieldset>
+<noscript><p class="muted">Enable JavaScript to preview and confirm a change. Reading and navigation work without it.</p></noscript>
+<p class="field__err" data-form-error hidden role="alert"></p>
+</form></div>
+</details>
+<p class="muted">Its kind (run.kind) stays as it is: it follows what starts this trigger, and a trigger of another kind is a new trigger. Add that one, then delete this one. A merge grant's mode is switched on its own card. Secret references are written here and never shown back.</p>
 <h3>Its runs' sandbox</h3>
 <dl class="facts"><div class="fact"><dt>build3</dt><dd>venue not published (that host&#39;s deployment default); blessing not published</dd></div><div class="fact"><dt>mini1</dt><dd>venue not published (that host&#39;s deployment default); blessing not published</dd></div><div class="fact"><dt>mini2</dt><dd>venue not published (that host&#39;s deployment default); blessing not published</dd></div></dl>
 <p>These live host declarations show published venue choices; a host that does not bless the selected venue refuses it before spend. Hosts missing its required secret or wait profile are excluded where their capability list is published.</p>

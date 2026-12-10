@@ -3380,7 +3380,14 @@ Every edit previews a diff before confirmation, with where it is written, when i
 ticket and Undo. Refused fields keep their input and show the reason beside the field. A read-only console
 says forms are off. A trigger's Edit form takes its venue (`backend`), `maxTurns` and the progress, statusComment, steer
 and recover flags; cron does not offer statusComment or recover. Its flow, model, cap, servers and tools are on
-[What its jobs get](#what-a-triggers-jobs-get). The rest have no form yet, and What it runs lists them under Read only here.
+[What its jobs get](#what-a-triggers-jobs-get). What it runs lists the rest under Set by a person here (issue #1293): the
+job image and the skills folder each have a box, every other key but `run.kind` is in one more form as JSON, and each is
+`trigger-run-set`, a person's alone, with a widening said on its own line and an Undo ([triggers](triggers.md#editing-and-firing-from-the-console)).
+A spent one-shot has **Arm again** on its Other kinds card (`trigger-arm`). A random pool's weights are typed beside each
+candidate on What its jobs get. Elsewhere, a person changes the role map on Models (`model-role-edit`), a resident's entry
+one field at a time on its page and its pages with one button (`resident-edit`), watch rules and sources on Watch
+(`watch-rule-set`, `watch-source-set`), the answer rules on Parked (`answer-rule-set`, never a tool), a project's limits on
+its page (`limit-edit`, `limit-add`), and the budget split's stray key with **Re-base** (`envelope-rebase`).
 
 ### What a trigger's jobs get
 
@@ -3563,7 +3570,7 @@ this write takes the stamp off." A `"version": 1`, or one the loader cannot read
 | An operator, on a read-only console | The same rows, no control and no digest. | Forms are off on this read-only console. |
 | A viewer | The same rows, no control and no digest: names, versions, counts and states, and each server's key by its name, never a value. | An operator changes these on this page, with one preview and one Confirm. |
 | An agent | No card: its copy of the page's data holds none of it. What it runs lists the same fields as read-only facts, each as its read holds it, and a field its read lacks reads "not in an agent's read". | |
-| A watch rule | Its model, its flow, what it can use and its image, and no form and no pills. Its job loads nothing a host's publication lists, so no host differs over it: no staged package (`packages: false`), no extension of the overlay's or the repository's, no skill of the overlay's, and no MCP server. Its tools are read, grep, find and ls, less what the file removes, and the watch's own. One that only files an issue starts no agent and no container, and says so instead of the rows. | What this card shows of a watch rule is set in the file, so it offers no change. |
+| A watch rule | Its model, its flow, what it can use and its image, and no form and no pills. Its job loads nothing a host's publication lists, so no host differs over it: no staged package (`packages: false`), no extension of the overlay's or the repository's, no skill of the overlay's, and no MCP server. Its tools are read, grep, find and ls, less what the file removes, and the watch's own. One that only files an issue starts no agent and no container, and says so instead of the rows. | What this card shows of a watch rule is changed with the rule itself, on Watch, so it offers no change. |
 | A row the file did not give back | The last read, and no form. | This page could not read this trigger's row from the file, so it shows the last read and offers no change. Reload to try again. |
 | A triggers file a newer release wrote, or one the page cannot read | No card. What starts it says that the file does not load, or that it cannot be read and the error's code. | |
 | A triggers file the worker refuses that the page can still read: a key with no stamp, a row that is no trigger, a value the loader refuses | The card, from what the file holds, with its form, so the row can be fixed here, and every pill `unknown`. Before you change it says the file does not load, by what doctor last published of it or that doctor names why. | The worker refuses this file as it stands, so the rows say what it holds, not what a job gets. |

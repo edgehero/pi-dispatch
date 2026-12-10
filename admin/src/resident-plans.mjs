@@ -69,7 +69,7 @@ function keysDeep(value, out = []) {
  * name included, or a command that is not a desk's. The person's own form is never asked this.
  */
 export function residentProposalRefusal(body) {
-  for (const key of keysDeep(body)) if (PERSON_ONLY_FOLDED.has(fold(key))) return `the fleet chat cannot set ${key} on a resident: only a person can, in triggers.json`;
+  for (const key of keysDeep(body)) if (PERSON_ONLY_FOLDED.has(fold(key))) return `the fleet chat cannot set ${key} on a resident: only a person can, on its page`;
   // The one command a chat proposal may give a resident: a starter's desk, by the worker's own rule (`deskCommandProblem`).
   if (body?.command !== undefined) {
     if (!isDeskCommand(body.command)) return "the fleet chat can give a resident only a desk's command (/desk <skill>)";
@@ -125,6 +125,31 @@ function proposed(raw, { op, name, entry }) {
   else block[name] = structuredClone(entry);
   next.residents = block;
   return next;
+}
+
+const namesOf = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : plain(v) ? Object.keys(v) : []);
+const gained = (before, after) => namesOf(after).filter((x) => !namesOf(before).includes(x));
+/**
+ * What an edit of a resident's entry widens, in words, one line each (issue #1293, the owner's decision: a change that
+ * widens what jobs may do shows on its own line): the image it runs, the hosts it reaches, its credentials, its forge, its
+ * folder, its host and venue, and the people and populations it may hear from.
+ */
+export function residentWidenings(before = {}, after = {}) {
+  const lines = [];
+  const say = (text) => lines.push(`This widens what it may do. ${text}`);
+  const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  if (!same(before.image, after.image)) say(`The image: it runs ${after.image ?? "no image"}, with its credentials inside.`);
+  if (gained(before.egress, after.egress).length) say(`Egress: it may reach ${gained(before.egress, after.egress).join(", ")}.`);
+  if (gained(before.privateEndpoints, after.privateEndpoints).length) say(`Private endpoints: it may reach ${gained(before.privateEndpoints, after.privateEndpoints).join(", ")}.`);
+  for (const key of ["secrets", "secretFiles"]) if (gained(before[key], after[key]).length) say(`Credentials: it gets ${gained(before[key], after[key]).join(", ")}.`);
+  if (!same(before.secretsProfile, after.secretsProfile) && after.secretsProfile !== undefined) say(`Credentials: its secrets are read by the resolver ${after.secretsProfile}.`);
+  if (!same(before.forge, after.forge) && after.forge !== undefined) say("A forge: it gets a forge credential as its entry now names it.");
+  if (!same(before.forgeRead, after.forgeRead) && after.forgeRead !== undefined) say("A forge read: its worker reads a forge for it as its entry now names it.");
+  if (!same(before.folder, after.folder)) say(`Its folder: ${after.folder ?? "none"}.`);
+  if (!same(before.worker, after.worker)) say(`Its host: ${after.worker ?? "none"}.`);
+  if (!same(before.venue, after.venue)) say(`Its venue: ${after.venue ?? "the default"}.`);
+  for (const key of ["exchange", "messages", "reads"]) if (!same(before[key], after[key]) && after[key] !== undefined) say(`What it hears from: its ${key} as the entry now says.`);
+  return lines;
 }
 
 const residentsText = (raw) => `${JSON.stringify({ residents: raw.residents ?? {} }, null, 2)}\n`;
@@ -221,6 +246,8 @@ export function createResidentEntryActions({ paths, fs = nodeFs, now = Date.now,
       op === "fleet-chat-declare" ? "Switch on the fleet chat" : `${word} resident ${name}`,
       op === "resident-delete" ? `Its worker stops it on its next tick; its folder ${block[name]?.folder ?? ""} and its pages stay.` : op === "resident-edit" ? "Its worker restarts it in a new segment, which may spend from its day hold." : `Its worker, ${entry.worker}, starts it on its next tick${entry.dayHoldUsd ? `, holding up to $${entry.dayHoldUsd} of the day` : ""}.`,
       ...(entry?.image ? [`Image ${entry.image.replace(/@sha256:([0-9a-f]{12})[0-9a-f]+$/, "@sha256:$1…")}`] : []),
+      // Issue #1293 (PR 7): what the change lets it reach or run that it could not, each on its own line.
+      ...(op === "resident-edit" ? residentWidenings(block[name], entry) : []),
       ...(chat ? ["Asked by the fleet chat, in your conversation: read every field before you confirm."] : []),
       // Issue #1252: a model this host's ChatGPT sign-in does not offer is said here, before the resident starts and fails.
       ...(op === "resident-delete" || typeof ctx.catalogNotes !== "function" ? [] : ctx.catalogNotes((Array.isArray(entry?.models) ? entry.models : []).map((m) => (typeof m === "string" ? m : m?.ref)))),

@@ -796,12 +796,15 @@ test("a weighted pool's page names each candidate's share of the pool, where a p
   const weighted = textOf(await triggerGetsPage({ entry: { ...GETS_ENTRY, run: WEIGHTED_RUN } }));
   // A viewer reads the summary line, an operator the editor's hint.
   assert.ok(textOf(await triggerGetsPage({ role: "viewer", entry: { ...GETS_ENTRY, run: WEIGHTED_RUN } })).includes("random choice from: anthropic/claude-haiku-4-5 60%, openai/gpt-5 10%, anthropic/claude-sonnet-5-5 30%"));
-  assert.ok(weighted.includes("Each eligible model's chance follows the weights set in the triggers file, as a share of the whole pool: anthropic/claude-haiku-4-5 60%, openai/gpt-5 10%, anthropic/claude-sonnet-5-5 30%. A model that cannot run at pickup leaves that draw, and the others keep their relative shares. A candidate taken off here loses its weight, and one added here weighs 1."));
+  assert.ok(weighted.includes("Each eligible model's chance follows its weight, beside it, as a share of the whole pool: anthropic/claude-haiku-4-5 60%, openai/gpt-5 10%, anthropic/claude-sonnet-5-5 30%. A model that cannot run at pickup leaves that draw, and the others keep their relative shares. A candidate taken off here loses its weight, and one with none weighs 1."));
   assert.ok(!weighted.includes("equal chance"));
   const { weights: _weights, ...unweighted } = WEIGHTED_RUN.modelSelection;
   const plain = await triggerGetsPage({ entry: { ...GETS_ENTRY, run: { ...WEIGHTED_RUN, modelSelection: unweighted } } });
-  assert.ok(textOf(plain).includes("Each eligible model has an equal chance. The allowed-model list still applies"));
-  assert.ok(!plain.includes("data-gets-weight") && !textOf(plain).includes("of the whole pool"), "a pool without weights draws as it always did");
+  assert.ok(textOf(plain).includes("Each eligible model has an equal chance. Give a candidate a weight from 1 to 100 beside it to change its share; one with none weighs 1. The allowed-model list still applies"));
+  // Issue #1293 (PR 7): its weights are typed here, each box empty for a pool without them, so a save that leaves them alone writes none.
+  assert.ok(!plain.includes('data-gets-weight="') && !textOf(plain).includes("of the whole pool"), "a pool without weights carries none");
+  assert.equal([...plain.matchAll(/data-gets-weight-for="[^"]+"/g)].length, 3, "a box beside each candidate");
+  assert.ok(!/value="\d+"[^>]*data-gets-weight-for/.test(plain), "each one empty");
   assert.ok(textOf(await triggerGetsPage({ role: "viewer", entry: { ...GETS_ENTRY, run: { ...WEIGHTED_RUN, modelSelection: unweighted } } })).includes("random choice from: anthropic/claude-haiku-4-5, openai/gpt-5, anthropic/claude-sonnet-5-5 ·"));
 });
 
@@ -823,6 +826,25 @@ test("the browser's pool edit keeps the weights of the candidates that stay, dro
   for (const chip of form2.querySelectorAll('[data-gets-list="randomCandidates"][data-gets-weight]')) chip.checked = false;
   again.submit(form2);
   assert.deepEqual(again.fetch.calls.at(-1).body.modelSelection, { strategy: "random", candidates: ["openai/gpt-5"] });
+});
+
+test("issue #1293: a pool's weights are typed on the trigger's page, sent with the pool, and a box left alone sends nothing", async () => {
+  const w = runConsoleScript(CONSOLE_SCRIPT, await triggerGetsPage({ entry: { ...GETS_ENTRY, run: WEIGHTED_RUN } }));
+  const form = w.document.querySelector('form[data-action="trigger-environment-edit"]');
+  const boxOf = (ref) => [...form.querySelectorAll("[data-gets-weight-for]")].find((box) => box.getAttribute("data-gets-weight-for") === ref);
+  assert.equal(boxOf("anthropic/claude-sonnet-5-5").value, "3", "a weighted candidate's box holds its weight");
+  assert.equal(boxOf("openai/gpt-5").value, "", "one the weights leave out holds none");
+  boxOf("openai/gpt-5").value = "4";
+  boxOf("openai/gpt-5").dispatchEvent(new Event("input", { bubbles: true }));
+  w.submit(form);
+  assert.deepEqual(w.fetch.calls.at(-1).body.modelSelection, { strategy: "random", candidates: ["anthropic/claude-haiku-4-5", "openai/gpt-5", "anthropic/claude-sonnet-5-5"], weights: { "anthropic/claude-haiku-4-5": 6, "openai/gpt-5": 4, "anthropic/claude-sonnet-5-5": 3 } });
+  // A weight emptied is that candidate's weight taken away; every other key the page drew stays out of the body.
+  const again = runConsoleScript(CONSOLE_SCRIPT, await triggerGetsPage({ entry: { ...GETS_ENTRY, run: WEIGHTED_RUN } }));
+  const form2 = again.document.querySelector('form[data-action="trigger-environment-edit"]');
+  const box2 = [...form2.querySelectorAll("[data-gets-weight-for]")].find((box) => box.getAttribute("data-gets-weight-for") === "anthropic/claude-sonnet-5-5");
+  box2.value = "";
+  again.submit(form2);
+  assert.deepEqual(again.fetch.calls.at(-1).body.modelSelection, { strategy: "random", candidates: ["anthropic/claude-haiku-4-5", "openai/gpt-5", "anthropic/claude-sonnet-5-5"], weights: { "anthropic/claude-haiku-4-5": 6 } });
 });
 
 test("agent reads retain only the closed random pool metadata, never host state or response prose", () => {

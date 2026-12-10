@@ -1,0 +1,125 @@
+/**
+ * The forms of issue #1293's section B (PR 7): each field a page used to send a person to the triggers file for, and the
+ * budget split's Re-base, now a person's action in the console's one table (`actions.mjs`), previewed, confirmed with a
+ * single-use ticket, audited under its own name and undone by the inverse write (`DES-BROWSER-MANAGED-DEPLOYMENT`).
+ *
+ *   trigger-run-set   one person-only key of a trigger's `run`, on its page (`file-forms.mjs`)
+ *   trigger-arm       Arm again for a spent one-shot, on its page and from Triggers; with `disarmed`, its Undo
+ *   watch-rule-set    a watch rule added, changed or deleted, on Watch
+ *   watch-source-set  a watch source added, changed or deleted, on Watch
+ *   answer-rule-set   an answer rule added, changed or deleted, on Parked's answerer; never a tool (REQ-PARKED-ANSWERER)
+ *   envelope-rebase   `alloc:envelope:expected` set back to the envelope the fleet runs on, on Spend's budget split
+ *
+ * Every one is a person's (`action-policy.mjs`, policy `person`): no tool, no agent token, no fleet chat card, and no
+ * kept page asks for one (`PAGE_UNASKABLE`). The five file forms are planned by `ctx.a.fileForms`, which the console's
+ * own `cli.mjs` alone builds, so a tool's context lacks it and `needs` refuses there too, behind the policy's refusal.
+ */
+import { diffHtmlOf } from "./confirm-view.mjs";
+
+/** The six actions, by name. */
+export const FILE_FORM_ACTION_NAMES = Object.freeze(["trigger-run-set", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set", "envelope-rebase"]);
+
+/** Each action's fields, the body keys its form and its Undo send. */
+const FIELDS = Object.freeze({
+  "trigger-run-set": ["index", "pageDigest", "key", "value", "keyOrder"],
+  "trigger-arm": ["index", "pageDigest", "disarmed"],
+  "watch-rule-set": ["id", "rule", "at", "expectedDigest"],
+  "watch-source-set": ["id", "source", "expectedDigest"],
+  "answer-rule-set": ["id", "rule", "at", "expectedDigest"],
+});
+
+const who = (ctx) => ({ surface: "console", role: ctx.session?.role });
+const pick = (name, body) => Object.fromEntries(FIELDS[name].map((key) => [key, body?.[key]]).filter(([, value]) => value !== undefined));
+
+const fileActions = Object.keys(FIELDS).map((name) => ({
+  name, kind: name, paid: false, bulk: false, needs: ["fileForms"],
+  async preview(body, ctx) {
+    const out = await ctx.a.fileForms.preview(name, pick(name, body), who(ctx));
+    return out.afterText !== undefined ? { ...out, diff: diffHtmlOf(out.beforeText, out.afterText, { file: out.target }) } : out;
+  },
+  apply(entry, ctx) {
+    return ctx.a.fileForms.apply(name, entry, who(ctx));
+  },
+}));
+
+const DIGEST_RE = /^[0-9a-f]{64}$/;
+const d8 = (digest) => (typeof digest === "string" && digest.length >= 8 ? digest.slice(0, 8) : "?");
+/** How long the Re-base preview's read of the key may take, the envelope form's own bound. */
+const EXPECTED_READ_MS = 2_500;
+/** The key's name as every page says it. */
+const KEY = "alloc:envelope:expected";
+
+/**
+ * Re-base: `alloc:envelope:expected` back to this host's envelope, where the applied split was made for it and the key
+ * names another (`expectedOther`, issue #987: a write that did not finish, or one made on another host). Without `to`,
+ * that is the whole of it. With `to`, the key is set to that digest, the Undo of a Re-base, and the preview says what a
+ * file with it would do. The confirm is a compare-and-set from the digest the preview read (`rebaseExpected`).
+ */
+const rebaseAction = {
+  name: "envelope-rebase", kind: "envelope-rebase", paid: false, bulk: false, needs: ["rm"],
+  async preview(body, ctx) {
+    if (ctx.session?.role !== "operator") return { refusal: "only a person signed in as an operator re-bases the split's key, at the console; nothing was changed", status: 403 };
+    const to = body?.to;
+    if (to !== undefined && (typeof to !== "string" || !DIGEST_RE.test(to))) return { refusal: "to must be an envelope's digest, 64 hex digits" };
+    const { rm, paths, env } = ctx.a;
+    const maxCostMicros = rm.envelopeJobCap({ settingsFile: paths.settingsFile, env, fs: ctx.fs });
+    const read = rm.readEnvelope({ envelopeFile: paths.envelopeFile, projectsPath: paths.projectsFile, scopedLimitsPath: paths.scopedLimitsPath, maxCostMicros, fs: ctx.fs });
+    if (!read?.envelope) return { refusal: "this host has no allocation envelope that loads, so there is no envelope to re-base onto; nothing was changed", status: 409 };
+    let alloc;
+    try {
+      alloc = await rm.readAllocations({ url: paths.valkeyUrl, limit: 1, timeoutMs: EXPECTED_READ_MS, failFast: true });
+    } catch {
+      alloc = { unreachable: true };
+    }
+    if (!alloc || alloc.unreachable !== undefined) return { refusal: "the deployment's Valkey did not answer the read of the split's key, so this could not be previewed; nothing was changed; try again", status: 503, state: "valkey" };
+    const expected = typeof alloc.expected === "string" && alloc.expected !== "" ? alloc.expected : null;
+    const target = to ?? read.digest;
+    if (expected === null) return { unchanged: `${KEY} is empty: the next host to look sets it to the applied split's envelope; nothing was changed` };
+    if (expected === target) return { unchanged: `${KEY} already names envelope ${d8(target)}; nothing was changed` };
+    const split = alloc.state?.envelopeDigest ?? null;
+    if (to === undefined && split !== read.digest) return { refusal: `the applied split was made for envelope ${d8(split)}, not this host's (${d8(read.digest)}), so this host's file is the odd one out and the key is not what to change: change the envelope with its form, or give this host the fleet's envelope; nothing was changed`, status: 409 };
+    const own = target === read.digest;
+    return {
+      target: KEY,
+      payload: { from: expected, to: target },
+      plan: { from: expected, to: target, own },
+      summary: [
+        own ? `Re-base: set ${KEY} back to ${d8(target)}, this host's envelope` : `Set ${KEY} to ${d8(target)}`,
+        `It names ${d8(expected)} now${own ? ", an envelope no host runs: a write that did not finish, or one made on another host" : ""}.`,
+        ...(own
+          ? [`The fleet keeps running on the applied split, which was made for ${d8(read.digest)}; from now on a file with ${d8(expected)} on any host is refused as a change made outside the console, where it would re-base the fleet with no confirm.`]
+          : [`This widens what a file may do: a file with ${d8(target)}, on any host, re-bases the fleet's split with no confirm.`]),
+        "If an envelope write is under way on another host, it is refused as a change made outside the console: finish it with the envelope form there.",
+        "Only a person makes this change: no tool and no agent can",
+        "Audited as envelope-rebase",
+      ],
+    };
+  },
+  async apply(entry, ctx) {
+    const { from, to } = entry.payload ?? {};
+    if (typeof from !== "string" || typeof to !== "string") return { invalid: "this confirmation holds no change of the split's key; preview it again" };
+    return ctx.a.rm.rebaseExpected({ url: ctx.a.paths.valkeyUrl, from, to });
+  },
+};
+
+export const FILE_FORM_ACTIONS = [...fileActions, rebaseAction];
+
+/** The bar's and the banner's words for each, and its Undo: the inverse write the planner built, or none with its reason. */
+const fileRule = (name) => ({
+  fields: FIELDS[name], danger: false,
+  undo: (out) => out.plan.undo,
+  inverse: (out) => out.plan.inverse,
+  confirmLabel: (out) => `Confirm: ${out.plan.title.charAt(0).toLowerCase()}${out.plan.title.slice(1)}`,
+  done: (out) => out.plan.done,
+});
+
+export const FILE_FORM_WRITE_RULES = {
+  ...Object.fromEntries(Object.keys(FIELDS).map((name) => [name, fileRule(name)])),
+  "envelope-rebase": {
+    fields: ["to"], danger: false,
+    undo: (out) => `Set ${KEY} back to ${d8(out.plan.from)}`,
+    inverse: (out) => ({ action: "envelope-rebase", body: { to: out.plan.from } }),
+    confirmLabel: (out) => (out.plan.own ? "Re-base" : `Set the key to ${d8(out.plan.to)}`),
+    done: (out) => `${KEY} names ${d8(out.plan.to)}`,
+  },
+};
