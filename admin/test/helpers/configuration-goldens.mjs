@@ -172,6 +172,9 @@ export const CONFIGURATION_DRAW = Object.freeze({
   // page's other cards draw no command a new golden would add to the host pointers list (they wait for PR 6); the forms
   // an operator gets on another host are held by console-host-settings.test.mjs.
   "connections-env-other-host.operator": () => connection({}, "operator", true, "host=mini2"),
+  // Issue #1293 (PR 5, INT-HOST-SEAL-KEY): the same host for an operator who can write: each secret's write-only form
+  // (Add first, the slot read there), the receivers' Generate one, and the Provider API keys card's form for mini2.
+  "connections-secret-other-host.operator": () => connection({}, "operator", false, "host=mini2"),
   "connections-github-polled.operator": () => connection({ change: (_, r) => { const original = r.environment; r.environment = (o) => { const { WEBHOOK_SECRET: _w, ...env } = original(o).env; return { env: { ...env, GITHUB_INGEST: "poll" } }; }; } }),
   "connections-github-ingest-refused.operator": () => connection({ change: (_, r) => { const original = r.environment; r.environment = (o) => ({ env: { ...original(o).env, GITHUB_INGEST: "pull" } }); } }),
   "connections-endpoint-bounds.operator": () => connection({ change: (_, r) => { r.endpointStatus = async () => ({ state: "reported", partial: false, more: 0, hosts: [
@@ -230,7 +233,9 @@ export const CONFIGURATION_DRAW = Object.freeze({
   }),
   "project-spend-unsplit.operator": () => project((p) => { p.spend.settledMicros = null; p.spend.heldMicros = null; p.spend.heldIncomplete = true; }),
   "project-readonly.operator": () => project(() => {}, "operator", true),
-  "project-bundle-bound.operator": () => project((p) => { p.editRefusal = "Members cannot be edited while secret bundle billing names billing. Change the bundle in triggers.json first."; }),
+  "project-bundle-bound.operator": () => project((p) => { p.editRefusal = "Members cannot be edited while secret bundle billing names billing. Change the bundle in triggers.json first."; p.bundleResolvers = ["billing-env", "shared-env"]; }),
+  // Issue #1293 (PR 5): a project with no bundle, and resolvers declared to bind one to, the form open below the card.
+  "project-bundle-unbound.operator": () => project((p) => { p.bundle = null; p.bundleResolvers = ["billing-env", "shared-env"]; }),
   "project-no-envelope.operator": () => project((p) => { p.spend.envelope = false; p.spend.shareMicros = null; p.allocation.unset = true; p.allocation.shareMicros = null; }),
   "project-no-suggestion.viewer": () => project((p) => { p.sizing = { memory: { reason: "not-enough-runs" }, cpu: { reason: "not-enough-runs" }, words: { memory: "not enough measured runs", cpu: "not enough measured runs" }, call: null, series: [] }; }, "viewer"),
   "project-oom.operator": () => project((p) => { p.sizing.series[9].oom = true; p.sizing.series[9].peakMiB = 8192; }),

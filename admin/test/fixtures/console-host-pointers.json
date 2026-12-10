@@ -179,152 +179,6 @@
       ]
     },
     {
-      "kind": "triggers-file",
-      "snippet": "0 bound in the triggers file Variable names only, from the newest run",
-      "until": "PR 5 secrets",
-      "reason": "The Secret bundles card counts the bindings the triggers file holds; worded again when a project's bundle is bound on its page.",
-      "pages": [
-        "panels/secrets-empty",
-        "secrets"
-      ]
-    },
-    {
-      "kind": "triggers-file",
-      "snippet": "1 bound in the triggers file Variable names only, from the newest run",
-      "until": "PR 5 secrets",
-      "reason": "The Secret bundles card counts the bindings the triggers file holds; worded again when a project's bundle is bound on its page.",
-      "pages": [
-        "panels/secrets-ambiguous-bundle",
-        "panels/secrets-ambiguous-profile",
-        "panels/secrets-empty-roots",
-        "panels/secrets-malformed-bundle",
-        "panels/secrets-malformed-profile",
-        "panels/secrets-missing-bundle",
-        "panels/secrets-missing-profile",
-        "panels/secrets-no-snapshot",
-        "panels/secrets-outside-bundle",
-        "panels/secrets-outside-profile",
-        "panels/secrets-overlay-unread",
-        "panels/secrets-populated",
-        "panels/secrets-readonly",
-        "panels/secrets-unserved"
-      ]
-    },
-    {
-      "kind": "triggers-file",
-      "snippet": "Binding a bundle to a project stays an edit of secretBundles in the triggers file.",
-      "until": "PR 5 secrets",
-      "reason": "A project's bundle is bound on the project's own page.",
-      "pages": [
-        "panels/secrets-ambiguous-bundle",
-        "panels/secrets-ambiguous-profile",
-        "panels/secrets-empty",
-        "panels/secrets-empty-roots",
-        "panels/secrets-malformed-bundle",
-        "panels/secrets-malformed-profile",
-        "panels/secrets-missing-bundle",
-        "panels/secrets-missing-profile",
-        "panels/secrets-no-snapshot",
-        "panels/secrets-outside-bundle",
-        "panels/secrets-outside-profile",
-        "panels/secrets-overlay-unread",
-        "panels/secrets-populated",
-        "panels/secrets-readonly",
-        "panels/secrets-unserved",
-        "secrets"
-      ]
-    },
-    {
-      "kind": "triggers-file",
-      "snippet": "secretBundles in the triggers file binds a project to a bundle resolver.",
-      "until": "PR 5 secrets",
-      "reason": "A project's bundle is bound on the project's own page.",
-      "pages": [
-        "panels/secrets-ambiguous-bundle",
-        "panels/secrets-ambiguous-profile",
-        "panels/secrets-empty",
-        "panels/secrets-empty-roots",
-        "panels/secrets-malformed-bundle",
-        "panels/secrets-malformed-profile",
-        "panels/secrets-missing-bundle",
-        "panels/secrets-missing-profile",
-        "panels/secrets-no-snapshot",
-        "panels/secrets-outside-bundle",
-        "panels/secrets-outside-profile",
-        "panels/secrets-overlay-unread",
-        "panels/secrets-populated",
-        "panels/secrets-readonly",
-        "panels/secrets-unserved",
-        "secrets"
-      ]
-    },
-    {
-      "kind": "dotenv",
-      "snippet": "Correct PI_SECRET_BUNDLES in the deployment's .env and restart the worker.",
-      "until": "PR 5 secrets",
-      "reason": "A malformed declaration is corrected with the host's settings form, and the restart its worker applies.",
-      "pages": [
-        "panels/secrets-malformed-bundle"
-      ]
-    },
-    {
-      "kind": "dotenv",
-      "snippet": "Correct PI_SECRET_PROFILES in the deployment's .env and restart the worker.",
-      "until": "PR 5 secrets",
-      "reason": "A malformed declaration is corrected with the host's settings form, and the restart its worker applies.",
-      "pages": [
-        "panels/secrets-malformed-profile"
-      ]
-    },
-    {
-      "kind": "dotenv",
-      "snippet": "WEBHOOK_SECRET is not set in the deployment's .env.",
-      "until": "PR 5 secrets",
-      "reason": "A Generate secret button for the receiver, its value written only on its host, then the receiver's restart.",
-      "pages": [
-        "connections",
-        "panels/connections-receiver-missing-secret"
-      ]
-    },
-    {
-      "kind": "dotenv",
-      "snippet": "env-bundle (dotenv, PI_SECRET_BUNDLES) in the .env",
-      "until": "PR 5 secrets",
-      "reason": "Where a resolver is declared (the .env or the settings overlay); worded again when the .env's declarations are edited in the browser.",
-      "pages": [
-        "panels/secrets-ambiguous-profile",
-        "panels/secrets-empty-roots",
-        "panels/secrets-malformed-profile",
-        "panels/secrets-missing-profile",
-        "panels/secrets-no-snapshot",
-        "panels/secrets-outside-bundle",
-        "panels/secrets-outside-profile",
-        "panels/secrets-populated",
-        "panels/secrets-readonly",
-        "panels/secrets-unserved"
-      ]
-    },
-    {
-      "kind": "dotenv",
-      "snippet": "in the .env",
-      "until": "PR 5 secrets",
-      "reason": "Where a resolver is declared (the .env or the settings overlay); worded again when the .env's declarations are edited in the browser.",
-      "pages": [
-        "panels/secrets-ambiguous-bundle",
-        "panels/secrets-empty-roots",
-        "panels/secrets-malformed-bundle",
-        "panels/secrets-missing-bundle",
-        "panels/secrets-missing-profile",
-        "panels/secrets-no-snapshot",
-        "panels/secrets-outside-bundle",
-        "panels/secrets-outside-profile",
-        "panels/secrets-overlay-unread",
-        "panels/secrets-populated",
-        "panels/secrets-readonly",
-        "panels/secrets-unserved"
-      ]
-    },
-    {
       "kind": "by-hand",
       "snippet": "It is off by default and enabled by hand per host.",
       "until": "PR 6 host ops",
@@ -388,6 +242,7 @@
       "reason": "Sign in, sign out, usage and trial started from the page and run by the host's worker (auth-login, auth-logout, auth-usage, auth-trial).",
       "pages": [
         "connections",
+        "panels/confirm-secret-shown",
         "panels/connections-endpoint-bounds",
         "panels/connections-endpoints",
         "panels/connections-forge",
@@ -407,6 +262,7 @@
         "panels/connections-receiver-missing-secret",
         "panels/connections-receiver-none",
         "panels/connections-receiver-restart",
+        "panels/connections-secret-other-host",
         "panels/connections-subscription",
         "panels/connections-subscription-conflict",
         "panels/connections-subscription-long",
@@ -596,6 +452,7 @@
       "reason": "An Import button the host's worker runs (import-pi).",
       "pages": [
         "connections",
+        "panels/confirm-secret-shown",
         "panels/connections-endpoint-bounds",
         "panels/connections-endpoints",
         "panels/connections-forge",
@@ -615,6 +472,7 @@
         "panels/connections-receiver-missing-secret",
         "panels/connections-receiver-none",
         "panels/connections-receiver-restart",
+        "panels/connections-secret-other-host",
         "panels/connections-subscription",
         "panels/connections-subscription-conflict",
         "panels/connections-subscription-long",

@@ -33,7 +33,9 @@ import { CRON_ID_MAX } from "@edgehero/pi-dispatch/triggers";
 import { NOW, RESIDENTS } from "../../../launch/fixture-deployment.mjs";
 import { SNAPSHOT_TIMEOUT_SENTENCE, actionNamed, confirmAction, previewAction } from "../../src/console/actions.mjs";
 import { makeConfirmTickets } from "../../src/console/confirm.mjs";
-import { confirmSlotHtml, heldNoteHtml, refusalHtml } from "../../src/console/confirm-view.mjs";
+import { CONFIRM_SLOT_ID, confirmSlotHtml, heldNoteHtml, previewBarHtml, refusalHtml } from "../../src/console/confirm-view.mjs";
+import { CONSOLE_SCRIPT } from "../../src/console/script.mjs";
+import { Event, fakeTimers, runConsoleScript } from "./script-dom.mjs";
 import { originRefusal } from "../../src/console/guards.mjs";
 import { html } from "../../src/console/html.mjs";
 import { loadPageData, pagePanels, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
@@ -1315,6 +1317,22 @@ const DRAW = {
     });
     const answer = await world.both("cancel-queued", { jobId: "gh-q9a1", queue: "pi-jobs@build3" });
     return openSlotAfter(await fleetLive(), "p-queues", { inner: answerHtml(answer, 409, "cancel-queued, started") });
+  },
+  // Issue #1293 (PR 5): Generate secret's answer where the host holds no App to set it in: the value shown once in the
+  // slot, with Copy, as the console's own script draws it (run here over the page, the confirm answered as the server
+  // answers it), right after the Connections problem that asked.
+  "confirm-secret-shown.operator": async () => {
+    const page = await CONFIGURATION_DRAW["connections-receiver-missing-secret.operator"]();
+    const w = runConsoleScript(CONSOLE_SCRIPT, page, { url: "/settings/connections", timers: fakeTimers(NOW) });
+    const form = w.document.querySelector('form[data-action="host-webhook-secret"]');
+    assert.ok(form, "the problem's Generate secret form");
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await w.fetch.open("/api/act/host-webhook-secret/preview").answer(200, { ok: true, ticket: "gen-ticket", html: String(previewBarHtml({ title: "Generate WEBHOOK_SECRET on mini1", lines: ["Now: not set. After this: set; the value is never shown here but once, after you confirm."], undo: "Generate another through Replace; the forge then needs the new one too.", expiresAt: NOW + 300_000, now: NOW, confirmLabel: "Generate it" })) });
+    w.document.getElementById(CONFIRM_SLOT_ID).querySelector("[data-confirm]").click();
+    await w.fetch.open("/api/act/host-webhook-secret/confirm").answer(200, { ok: true, secretShown: { host: "mini1", key: "WEBHOOK_SECRET", forge: "GitHub", value: "5e".repeat(32) } });
+    const slot = w.document.getElementById(CONFIRM_SLOT_ID);
+    assert.ok(slot.querySelector("[data-secret-shown]"), "the script drew the value once");
+    return openSlotAfter(page, "p-connection-problems", { inner: slot.innerHTML });
   },
   // The page after a write: the session's flash, drawn once as the done banner, with its Undo where the write has one.
   "confirm-done.operator": async () => {

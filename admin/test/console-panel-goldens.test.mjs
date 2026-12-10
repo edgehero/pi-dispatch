@@ -52,7 +52,7 @@ const update = process.env.UPDATE_CONSOLE_FIXTURES === "1";
 const rendered = renderPanelStates();
 
 test("the panel goldens are the states the cards name, by name: the ledgers and the width check read them so", () => {
-  const confirm = ["previewing", "preview", "preview-paid", "preview-widening", "preview-danger", "unchanged", "bulk-preview", "bulk-results", "refused-preview", "refused-confirm", "preview-long-line", "preview-long-names", "preview-long-queue", "refused-partial", "refused-person", "preview-cancel-queued", "preview-start-now", "preview-cooldown-clear", "refused-started", "done", "done-rerun", "done-no-undo"].map((s) => `confirm-${s}.operator`);
+  const confirm = ["previewing", "preview", "preview-paid", "preview-widening", "preview-danger", "unchanged", "bulk-preview", "bulk-results", "refused-preview", "refused-confirm", "preview-long-line", "preview-long-names", "preview-long-queue", "refused-partial", "refused-person", "preview-cancel-queued", "preview-start-now", "preview-cooldown-clear", "refused-started", "secret-shown", "done", "done-rerun", "done-no-undo"].map((s) => `confirm-${s}.operator`);
   const live = ["reconnecting", "not-live", "signed-out", "stale", "kept-still"].map((s) => `live-${s}.operator`);
   const signIn = [...ENDED_REASONS.map((r) => `login-ended-${r}.anonymous`), ...["wrong", "code", "rate", "tokens", "audit", "other"].map((k) => `login-refused-${k}.anonymous`), "login-unreachable.anonymous", "login-lan.anonymous"];
   // The link page: its two states the script switches to, then each notice it can show (signin.mjs LINK_NOTICES).
@@ -121,6 +121,8 @@ test("the confirm states: the slot open right after the wrapper of the card that
     "confirm-refused-person": ["p-queues", "This browser is now signed in as someone else"],
     "confirm-preview-cancel-queued": ["p-queues", "build3 has no free job slot"],
     "confirm-refused-started": ["p-queues", "started since the preview; nothing was changed"],
+    // Issue #1293 (PR 5): a generated webhook secret, shown once with Copy, as the script draws it.
+    "confirm-secret-shown": ["p-connection-problems", '<div data-secret-shown="" role="status"><div class="cmd"><code>'],
   };
   for (const [state, [panel, shows]] of Object.entries(want)) {
     const page = pages[`${state}.operator`];
