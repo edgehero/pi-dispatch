@@ -39,7 +39,7 @@ A trigger's page has three editors, and no key has two:
   (`image`) and the skills folder (`skillsDir`) each in a box of its own, and `secrets`, `secretFiles`, `secretsProfile`,
   `secretBundle`, `resume`, `awaitInput`, `waitFor`, `replicas`, `instructions`, `task`, `folder`, `repository`, `command`,
   `worker`, `github`, `mayMerge`, `mergeGrant`, `portfolio`, `roadmap`, `roadmapDrive`, `gates`, `gateTimeout`,
-  `gateBudgetRaiseUsd`, `idleTimeoutMinutes`, `stallTimeoutMinutes`, `maxMinutes`, `privateEndpoints`,
+  `gateBudgetRaiseUsd`, `idleTimeoutMinutes`, `stallTimeoutMinutes`, `maxMinutes`, `privateEndpoints`, `locks`,
   `auxiliaryModels` and `retainSandbox` in one more, its value as JSON (empty removes the key). It is `trigger-run-set`,
   a person's alone: no tool, no agent token and no page a job wrote reaches it. Its preview says a change that widens what
   the jobs may do on a line of its own (the image always, what they run with their credentials inside), the loader's
@@ -556,7 +556,7 @@ a resident entry that lists more than four models, or has `pages`, needs version
 `console` (the [fleet chat](fleet-chat.md)) needs version 16; [a cron trigger on a repository](#a-cron-trigger-on-a-repository),
 a model role that lists `candidates` ([model roles](model-roles.md#candidates-what-each-host-has)), or a resident entry
 with `starter` ([starters](starters.md)), needs version 17; a resident entry with `messages` or `forgeRead`
-([its messages](residents.md#its-messages)) needs version 18. A trigger's own `"starter"` tag, which a starter's Confirm
+([its messages](residents.md#its-messages)) needs version 18; `locks` (named locks) needs version 19. A trigger's own `"starter"` tag, which a starter's Confirm
 writes, needs no version: every loader ignores a trigger's keys other than `on` and `run`, so the tag changes nothing it runs.
 A file without a field or value
 needing a newer version still needs only version 1. A
@@ -673,6 +673,16 @@ how a run is followed or picked up, and that page's Edit form and `dispatch_trig
   its jobs that were already queued (`trigger-skew`), and a local event trigger's (`local-event-trigger-changed`):
   re-run them. A cron run queued before the edit runs without it instead, because the worker builds a cron job from
   the file itself and has nothing to compare. The admin's tools cannot set it.
+
+- `"locks": ["evupilot-test-stack"]` names up to four locks. Every job of every trigger that names the same lock runs
+  one at a time, in any repository and on any host, oldest first: a deploy job and the end-to-end tests that run inside
+  it hold the shared test stack until the job's container is gone. A job that finds the lock held waits, holding no
+  project slot, and the console, `/feed` and `pi-dispatch status` say which job holds it. A name is 1 to 32 of `a` to
+  `z`, `0` to `9` and `-`; nothing else declares it. It makes the file `"version": 19`, so upgrade the worker, the
+  receiver and the console on every host before you name the first lock. It cannot be combined with `replicas`, and a
+  watch rule takes none. The jobs a trigger queues carry the names, and the worker also reads them from this file, so a
+  lock you add reaches the jobs already queued, and a lock you remove still holds them: cancel one, or let it run. A
+  job chained after a run takes no lock, and neither does a fork.
 
 - `"skillsDir"` points at a directory of skills on the worker host. The layout is the same as your own
   `~/.pi/agent/skills`, which uses `<name>/SKILL.md`. They are copied into that trigger's jobs. They are

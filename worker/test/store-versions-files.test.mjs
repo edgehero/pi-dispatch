@@ -192,7 +192,7 @@ const triggersPathWith = (doc) => {
 };
 
 test("triggers: the shipped tables hold the rule, against the run keys and blocks the loader reads", () => {
-	assert.equal(TRIGGERS_FILE_VERSION, 18, "a resident entry with messages or forgeRead (issues #1266, #1263) at 18; a cron run on a repository (issue #834) and a model role listing candidates (issue #1193) at 17; a resident entry with console (issue #1191) at 16; a resident entry listing more than four models (issue #1163) at 15; the residents block (issue #1136) at 14; a fresh-mode question trigger (issue #917) at 13; a random pool's weights, and a declared key on an answer rule or the zeroTouch block, at 12");
+	assert.equal(TRIGGERS_FILE_VERSION, 19, "run.locks (issue #1394) at 19; a resident entry with messages or forgeRead (issues #1266, #1263) at 18; a cron run on a repository (issue #834) and a model role listing candidates (issue #1193) at 17; a resident entry with console (issue #1191) at 16; a resident entry listing more than four models (issue #1163) at 15; the residents block (issue #1136) at 14; a fresh-mode question trigger (issue #917) at 13; a random pool's weights, and a declared key on an answer rule or the zeroTouch block, at 12");
 	// Issue #1136: the first block row, and the only one: a file holding the block, even an empty one, needs 14. Issue
 	// #1163: its value rule, more than four models in an entry, needs 15.
 	assert.deepEqual({ ...TRIGGERS_BLOCK_VERSIONS }, { residents: 14 });

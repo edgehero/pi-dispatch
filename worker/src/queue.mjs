@@ -875,7 +875,7 @@ export async function enqueueLateForgeJob(queue, kind, fields, { dataVersions } 
  * semantic dedup id. Throws on a bad delivery id or console name, and on input a newer release stored with a
  * `dataVersion` above this build's (issue #761; every caller that rebuilds stored input answers with a reply then).
  */
-function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigger, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, privateEndpoints, skillsDir, instructions, mayMerge, mayMergePolicy, resume, awaitInput, questionAnswer, questionContinuation, gates, approvalRequestId, gateTimeout, gateBudgetRaiseUsd, progress, statusComment, recover, steer, fork, forkPolicy, forkReserveMicros, thinkingLevel, parkedReply, replyReceivedAt, console: consoleMeta, secrets, secretFiles, secretsProfile, waitFor, deferredStart, replica, replicas, startedBy, roadmapDrive, dataVersion }, { dataVersions } = {}) {
+function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigger, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, privateEndpoints, locks, skillsDir, instructions, mayMerge, mayMergePolicy, resume, awaitInput, questionAnswer, questionContinuation, gates, approvalRequestId, gateTimeout, gateBudgetRaiseUsd, progress, statusComment, recover, steer, fork, forkPolicy, forkReserveMicros, thinkingLevel, parkedReply, replyReceivedAt, console: consoleMeta, secrets, secretFiles, secretsProfile, waitFor, deferredStart, replica, replicas, startedBy, roadmapDrive, dataVersion }, { dataVersions } = {}) {
 	const jobId = forgeDeliveryJobId(kind, trigger?.deliveryId, replica);
 	// Issue #1254: a job drive's real starts queued, and the roadmap it started from. Both or neither, closed shapes,
 	// never beside a fan-out (the triggers file refuses replicas beside `run.roadmapDrive`). It may carry the drive
@@ -950,6 +950,10 @@ function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigg
 		// Issue #918: the private endpoints this job's trigger grants it, by id, at JOB level for excludeTools' reasons. A
 		// grant, so the worker checks the live trigger again before each attempt and grants only what it still names.
 		...(privateEndpoints !== undefined && { privateEndpoints }),
+		// Issue #1394: the named locks the trigger names, at JOB level for the same reasons. The worker takes the union of
+		// this list and the one its own live triggers file names for the job's trigger, so a host whose file differs holds
+		// the lock all the same; it asks for version 19, so an older worker defers the job rather than run it unlocked.
+		...(locks !== undefined && { locks }),
 		// #501. The trigger's per-job dollar cap, as written. Conditional like `excludeTools`, at JOB level for its
 		// reason, and a narrowing like it: the worker runs the job under the smaller of this and the deployment cap.
 		...(maxCostUsd !== undefined && { maxCostUsd }),

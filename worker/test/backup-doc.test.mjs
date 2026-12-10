@@ -317,6 +317,7 @@ const NOT_A_KEY = new Map([
 	["a:", "a field name prefix inside the wait answer hash, not a key"],
 	["model:", "a scoped-limits row's scope prefix (`model:<provider>/<model>`), not a key"],
 	["project:", "a scoped-limits row's scope prefix (`project:<id>`), not a key"],
+	["lock:", "a named lock's scope prefix (`lock:<name>`, issue #1394), hashed into its claim's `slot:s:` key, not a key"],
 	["builtin:", "pi's own `BUILTIN_PATH_PREFIX`, quoted as a needle in host-pi.mjs: pi's name for a builtin extension, not a key"],
 ]);
 

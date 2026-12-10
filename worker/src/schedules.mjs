@@ -230,7 +230,7 @@ export function cronForgeRunData(run) {
 		provider: run.provider, model: run.model, maxTurns: run.maxTurns,
 		packages: run.packages, image: run.image,
 		...Object.fromEntries([
-			"backend", "excludeTools", "excludeExtensions", "excludeExtensionTools", "mcp", "privateEndpoints", "models", "fallbackModels", "auxiliaryModels", "modelSelection",
+			"backend", "excludeTools", "excludeExtensions", "excludeExtensionTools", "mcp", "privateEndpoints", "locks", "models", "fallbackModels", "auxiliaryModels", "modelSelection",
 			"maxCostUsd", "maxSubscriptionUsd", "idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes", "skillsDir", "secrets", "secretFiles", "secretsProfile", "secretBundle",
 		].filter((key) => run[key] !== undefined).map((key) => [key, run[key]])),
 		...(run.progress === true && { progress: true }),

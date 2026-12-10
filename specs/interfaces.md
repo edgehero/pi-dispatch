@@ -6241,13 +6241,21 @@ A GitLab job names its project by that path, URL-encoded, where a webhook job na
 `azure: { project, repository }` split from it. Its `on.id` matches `CRON_FORGE_ID_RE` (1 to 64 letters, digits, dash and underscore, starting
 and ending with a letter or digit) and shares the cron id namespace with folder entries. It accepts the forge
 execution fields (`run.worker`, models, caps, limits, `run.packages`, `run.image`, `run.backend`, `run.skillsDir`,
-secrets, tool and extension exclusions, `run.mcp`, `run.privateEndpoints`, `run.progress`, `run.steer`) and refuses by
+secrets, tool and extension exclusions, `run.mcp`, `run.privateEndpoints`, `run.locks`, `run.progress`, `run.steer`) and refuses by
 name `run.folder`, `run.github`, `run.command`, `run.portfolio`, `run.resume`, `run.awaitInput`, `run.statusComment`,
 `run.recover`, `run.replicas`, `run.waitFor` and `run.instructions`; approval gates are refused as on any run that
 does not resume, and `run.mayMerge` as on any cron entry.
 `TRIGGER_VALUE_VERSIONS.run` answers 17 for a forge-kind `run` holding both `run.repository` and `run.task` (no event
 trigger takes a task), so a file holding one is stamped 17 and `TRIGGERS_FILE_VERSION` is 17; a file without one keeps its
 version. Its jobs carry `cron: true` (`JOB_DATA_FIELD_VERSIONS.cron`, 16, so `JOB_DATA_VERSION` is 16).
+
+**Version 19 (AMENDED 2026-12-10, #1394).** `TRIGGERS_FILE_VERSION` is 19: `run.locks`
+(`TRIGGER_RUN_FIELD_VERSIONS.locks`, the `run.locks` bullet below), which every older loader drops, running the job beside
+the jobs it was meant to wait for on a clean record. Stamped, an older worker holds every job (`newer_release_hold`), an
+older receiver keeps its last good file, and an older console writes nothing, so every host is upgraded before the first
+lock is named. A file without the field keeps the version it has. The jobs a locked trigger queues carry the list too
+(`JOB_DATA_FIELD_VERSIONS.locks`, 19, so `JOB_DATA_VERSION` is 19): only such a job is stamped 19, so an older worker
+defers it and still runs every other job.
 
 **Version 18 (AMENDED 2026-12-09, #1266, #1263).** `TRIGGERS_FILE_VERSION` is 18: a resident entry with `messages` or
 `forgeRead` (`INT-RESIDENTS-BLOCK`), fields a loader of 17 refuses by name, so the whole file as broken. The block's value
@@ -6783,6 +6791,33 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   the cron entries by `on.id` with its folder, flow, command and task. A one-shot this same queue job spent is read as
   before its disarm. That entry must still name each id the job carries.
   Model-callable tools cannot set it, under its name or a near miss, at any depth (`wideningFieldRefusal`).
+- **`run.locks`** (ADDED 2026-12-10, issue #1394, `REQ-NAMED-LOCKS`): 1 to 4 (`LOCKS_MAX`) distinct lock names, each
+  `LOCK_NAME_RE` (`[a-z0-9-]{1,32}`), on a forge, cron, cron-on-a-repository or local event trigger, never a watch rule
+  (whose run keys are a closed list). Every job of every trigger that names the same lock runs one at a time, whichever
+  repository, item or host it is for, oldest first (`INT-NAMED-LOCK-KEYS`); a lock needs no declaration anywhere else.
+  Anything else is refused: an empty list, a non-array, a malformed or repeated name, more than four, `run.locks` beside
+  `run.replicas` (a replica set races sandboxes on one item, and a lock runs the jobs one at a time). So is a near miss
+  under `run` or `on` (`isLocksNearMiss`: `lock`, `lockName`, `lockNames`, `mutex`, `mutexes` after `mcpKeySkeleton`,
+  and a key outside plain ASCII by `isPrivateEndpointsNearMiss`'s position rule); `on.locks` is not a field.
+  `TRIGGER_RUN_FIELD_VERSIONS.locks` is 19 and `JOB_DATA_FIELD_VERSIONS.locks` is 19. The receiver's filters, the
+  console's job builder (`runFieldsOf`), the cron template (`localRunData`, `cronForgeRunData`) and a roadmap drive's
+  real start (`DRIVE_RUN_FIELDS`) carry it to the job as written, at JOB level, never inside `trigger`; a recovery keeps
+  it, and a chained child never gets it (the outbox lists its fields by hand and leaves it out). The worker takes the
+  UNION of the list a job carries and the one its own LIVE file names for the job's trigger (`makeFindLocks`), so a lock
+  added to the trigger holds a job already queued, a lock removed from it still holds that job, and a host whose
+  triggers file differs or is missing still holds the lock the job was queued with. It is NOT an
+  `AUTHORED_NARROWING_FIELDS` row: a job an older receiver queued without the list takes the live one, so a skew
+  refusal would add nothing. The job's entry is found by the identity every live read shares (`rawEntryOfJob`: a forge
+  job at its matched index through `isForgeTriggerOf`, a local event job by `on.id`, `on.forge`, folder, command and
+  worker, a cron or hand-fired job by its cron id, folder, flow, command and task), on the RAW entries, from the last
+  version of the file that validated. Its answers: no lock; the union, deduplicated and sorted; `invalid` for a carried
+  `locks` that is not a lock list (refused `lock-invalid`); `unreadable` when the file has never been read well in this
+  process (the job waits, `lock-busy`, never runs on a guess). A job whose trigger the file no longer holds as it was
+  takes the list it carries and is never refused for it (the owner's call of 10 Dec, reversing the issue's Q7: such a
+  refusal also met jobs that never match their trigger by identity, an approval reply that resumes another flow among
+  them, as soon as any lock was named); its gap is a lock added to that trigger after it was queued. A job that is
+  no trigger's run (a folder run with no trigger, a merge gate step) takes what it carries. A chained child, a fork and
+  a watch job take no lock whatever they carry (`LOCK_EXEMPT_FIELDS`, Q8: a known gap).
 - **`run.kind` selects the forge; `on.type` is shared.** A label is a label and a comment is a comment on
   any forge, so the trigger types and their `{any, all, none}` predicates are identical. The **action**
   vocabulary is not, and is validated against the vocabulary of whichever forge the entry names:
@@ -12358,7 +12393,11 @@ two Valkey keys that keep it to one per recovery number and bound its wait (issu
     working tree is named that way). A NEAR MISS of it (`Model:`, `models:`, `model :`, any case, spaces before
     the colon) is refused with the exact form named, never read as a repo row that would cap nothing. A near miss
     of `project:` (`Project:`, `projects:`, `project :`) is refused the same way (issue #499 part B); the exact form
-    is a project row (above), and a version 1 file holding one is refused naming version 2. A forge-qualified row (issue #498) needs version 2 as well: every build before it reads
+    is a project row (above), and a version 1 file holding one is refused naming version 2. The `lock:` prefix is
+    RESERVED for named locks (AMENDED 2026-12-10, issue #1394): a row whose scope starts with it, or with a near miss of
+    it (`Lock:`, `locks:`, `lock :`), is refused in every version, naming `run.locks`, since a lock is declared on a
+    trigger and its claim is the slot key `slot:s:<hash16("lock:<name>")>:0` (`INT-NAMED-LOCK-KEYS`), which such a row
+    would share. A forge-qualified row (issue #498) needs version 2 as well: every build before it reads
     `github:acme/web` as a plain repo string no job has, so a version 1 file holding one would carry a cap, a
     concurrency limit and a lease that one build enforces and another silently drops. The writer stamps version 2
     for a qualified row, and an older build refuses the file loudly. A size field (issue #596) needs version 3 for
@@ -21496,3 +21535,4 @@ is said before a run draws it.
 | 2026-12-10 (#1322, #1293 PR 11, after PR 10's command fixes) | **`INT-HOST-REQUESTS` AMENDED**, `backup` and `restore`: the command's safety refusals at a check mapped to the plan's (`entry-unsafe`, `key-path-refused`, `tokens-unreadable`, `manifest-changed`; `folder-unsafe` as `backup-dir-unsafe`), and a restore check line without `revoked` refused. **`INT-BACKUP-MANIFEST` AMENDED**: `--report` strict and on the report's deadline, `paused` written as the drain pauses and resumes, the ending's `did` in `facts`, every safety reason in the record's list, `revoked` in `restore --check --json`, and a restore's doctor after its worker says it is back. **UNCHANGED, checked**: `INT-CONSOLE-TOKENS-FILE-CONTRACT` (read only, names and roles alone leave it). |
 | 2026-12-10 (#1390, pi 1.9.0) | **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**, the provider-refusal row: pi 1.9.0's `google-interactions` (the Google AI Ultra plan) joins the loopback table and the refusals: its 401 and 403 messages (an invalid token, a missing scope, no eligible plan, pi's kill switch) begin with the status, so the bare status shape reads them, and pi-ai's predicate calls none of them transient; its per-minute 429 and its 500 are transient; its monthly allowance 429, a 402 with no eligible plan and a model the plan does not include (a 400, a 429 with a zero quota), which pi calls non-transient, stay `1` as named residuals. No rule moves. **Code evidence**: image/runner/test/pinned-api.test.mjs -> `AUTH_REFUSAL_TABLE`; image/runner/src/outcome.mjs (unchanged). |
 | 2026-12-10 (#1390, pi 1.9.0: the MCP description bound) | **`INT-OVERLAY-MCP-CONFIG` AMENDED**: a server's `description` is at most 250 characters, where it was 300, the most pi shows of it in both prompt sections that list a server (the `mcp_servers` section, which already cut it there at pi 1.8.0 and cuts it shorter when many servers share its 4,096 characters, and since pi 1.9.0 the `codemode` section once the server is connected), so no description has an end pi never shows. An overlay with a longer description refuses that server, as any per-server problem. **Code evidence**: worker/src/mcp-config.mjs -> `MCP_DESCRIPTION_MAX_CHARS`, `parseOverlayMcp`; worker/test/mcp-config.test.mjs (pinned to pi's `MAX_SERVER_DESCRIPTION_CHARS`). |
+| 2026-12-10 (#1394, named locks: the field and the carried list) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: a dated paragraph "Version 19": `TRIGGERS_FILE_VERSION` 19 for `run.locks`, and `JOB_DATA_VERSION` 19 for the list a job carries, only such a job stamped 19; a NEW bullet `run.locks`: 1 to 4 distinct names of `[a-z0-9-]{1,32}` on every trigger kind but a watch rule, its refusals (empty, malformed, repeated, more than four, beside `run.replicas`, a near miss under `run` or `on`), carried at JOB level by every builder (the filters, `runFieldsOf`, the cron template, a drive start) and kept by a recovery, never by a chained child; the worker's union of the carried and the live list (`makeFindLocks`) and its answers, a job whose trigger is no longer as it was taking its carried list; not an `AUTHORED_NARROWING_FIELDS` row; the cron-on-a-repository field list names it. **`INT-SCOPED-LIMITS-FILE-CONTRACT` AMENDED**: the `lock:` prefix and its near misses are reserved and refused in every version. **UNCHANGED, checked**: `INT-CONTAINER-JOB-INPUTS` (`locks` is job level and never inside `trigger`, so it never reaches `/job/event.json`). **Code evidence**: worker/src/named-locks.mjs -> LOCK_NAME_RE, LOCKS_MAX, isLockList, lockUnion, lockHash; worker/src/triggers.mjs -> validateLocks, isLocksNearMiss, TRIGGER_RUN_FIELD_VERSIONS; worker/src/job-data-version.mjs; worker/src/triggers-file.mjs -> makeFindLocks, rawEntryOfJob, LOCK_EXEMPT_FIELDS; worker/src/queue.mjs -> forgeJobOf; worker/src/schedules.mjs -> cronForgeRunData; worker/src/local-job.mjs -> localRunData; worker/src/roadmap-drive-start.mjs; worker/src/scoped-limits.mjs; receiver/src/trigger-groups.mjs; receiver/src/filter*.mjs; admin/src/job-actions.mjs -> runFieldsOf, runFieldsSummary. |
