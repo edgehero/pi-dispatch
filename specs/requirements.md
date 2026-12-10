@@ -4653,6 +4653,30 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
+- **AMENDED 2026-12-10 (#1293, PR 6a), a host's operations are buttons, and their commands fold below them.** Three more
+  person-only actions (no tool, no agent token, no fleet chat card, no kept page, `PAGE_UNASKABLE`), each previewed,
+  confirmed and audited under its own name: `host-leftover-remove` (fields `host`, `name`, `all`) removes one leftover
+  job container by the name its host's runtime lists (`name`, a `pi-job-` name) or every one (`all`), the host's own
+  list of what no running job holds in its preview, each container's runtime named, those a running job holds and a
+  runtime that could not be listed said, behind a danger confirm (a removed container cannot be brought back), its answer
+  each container's outcome; `host-import-pi` (`host`) imports a host's own pi setup into its overlay with its packages
+  staged, the preview naming what it copies and each extension and package it stages, a danger confirm where it stages
+  any (their code loads in every job); `fleet-resume-deployment` (no field), where this console's own environment and the
+  deployment's `.env` name two Valkeys and Resume the fleet refuses, resumes every queue on the `.env`'s alone (the one
+  its workers read) and nothing on the other, paid as a resume is, its preview naming both, its Undo the fleet's Pause
+  (which reaches both). The controls: Remove per leftover and Remove all on a host's page (Sandboxes left on the host),
+  Pin on a kept workspace past its window there, Import pi packages under Connections' Staged pi packages, and Resume
+  the deployment's Valkey in Fleet's refusal. Each command these replace stays folded below its button
+  (`kit.fallback`), and a read-only console says why in the button's place with the command folded; so does the run
+  page's terminal chat below its Chat, a kept workspace's `pi-dispatch sandbox` and `ssh -t` lines below Open in
+  Terminal, the opener's install on a person's own computer below that, Sandboxes' read-only `--new`, and the host
+  page's capacity report below the seven days it draws. A model canary has no button yet: it is long, paid and holds
+  every start, and a worker that stops or restarts would cut a child of its own off mid-run, so Models says so and folds
+  its command (`DES-BROWSER-MANAGED-DEPLOYMENT`). Tests: `admin/test/console-actions.test.mjs` ("Remove a leftover and
+  Remove all over their routes", "a leftover removal refuses", "Import pi packages over its routes", "a leftover's
+  removal, the import and the deployment's resume are a person's", "Resume the deployment's Valkey"),
+  `admin/test/console-fewer-commands.test.mjs`, `admin/test/job-actions.test.mjs`.
+
 - **AMENDED 2026-12-10 (#1293, PR 7), the triggers file's fields are a person's forms.** Every field a page sent a
   person to the triggers file for is a person-only console action (`rule("person", ...)`: no tool, no agent token, no
   fleet chat card, and no kept page asks for one, `PAGE_UNASKABLE`), each previewed with the file's diff, confirmed
@@ -5431,8 +5455,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     actions (`cancel-active`, `cancel-held`, `cancel-all-held`, `cancel-queued`, `remove-failed`, `remove-all-failed`,
     `fleet-pause`, `queue-pause`, `resident-pause`, `trigger-delete`, `pause-window-delete`, `limit-delete`, `project-delete`,
     `secret-profile-remove`, `secret-bundle-remove`, `board-freeze`, `board-clear`, `board-revert`, `sandbox-end`, `device-remove`, `sessions-end-all`, `setup-worker-stop`, `setup-worker-restart`, `setup-receiver-stop`,
-    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `receiver-restart`, `host-secret-replace`, `project-bundle-unset`), and for `host-restart` where its preview
-    is a restart now (issue #1293), and for a preview that says so (a secret's Replace by Generate, a host whose seal key changed, a bundle bound, issue #1293 PR 5), and never beside `paid`, and the bar's ring and its Confirm's
+    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `receiver-restart`, `host-secret-replace`, `project-bundle-unset`, `host-leftover-remove`), and for `host-restart` where its preview
+    is a restart now (issue #1293), and for a preview that says so (a secret's Replace by Generate, a host whose seal key changed, a bundle bound, issue #1293 PR 5; an import that stages extensions or packages, PR 6a), and never beside `paid`, and the bar's ring and its Confirm's
     fill follow (paid, danger or plain). `confirmLabel` says what the button does: a paid act's most ("Retry for up to
     $2.00", "Re-run (reserve
     unknown)", "<verb>, 1 job slot" with no dollar cap, and "Answer (zero-rated)" for an act that cannot spend, since
@@ -12219,6 +12243,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-10 (#1293, PR 6a, the host operations) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet "a host's operations are buttons, and their commands fold below them": the person-only actions `host-leftover-remove` (a danger confirm, each container's outcome), `host-import-pi` (a danger confirm where it stages extensions or packages) and `fleet-resume-deployment` (paid as a resume, the `.env`'s Valkey alone, its Undo the fleet's Pause), their fields and controls (Remove and Remove all and Pin on a host's page, Import pi packages on Connections, Resume the deployment's Valkey on Fleet); the terminal chat, the sandbox and ssh lines, the opener's install, Sandboxes' read-only `--new` and the capacity report each folded below the page's own button or drawing; a model canary with no button yet, its command folded under why. The destructive-actions list gains `host-leftover-remove`, and the preview-says-so clause an import that stages code. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (a person's write through the one pipeline, no new surface), `REQ-OPERATOR-CONSOLE-SCREENS` (no new screen or panel). |
 | 2026-12-10 (#1293, PR 7, the triggers file's forms) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet "the triggers file's fields are a person's forms": six person-only actions (`trigger-run-set`, `trigger-arm`, `watch-rule-set`, `watch-source-set`, `answer-rule-set`, `envelope-rebase`), each with its fields, its widening lines and its refusals, and the existing actions that now take a pool's weights, the role map, a resident's entry and a project's limits on their pages. **`REQ-PARKED-ANSWERER` UNCHANGED, checked**: "no tool can set this rule" stays true, the rule now set by a person's form. **Code evidence**: admin/src/file-forms.mjs -> createFileFormActions; admin/src/console/file-form-actions.mjs -> FILE_FORM_ACTIONS; admin/src/action-policy.mjs; admin/src/read-model.mjs -> rebaseExpected. |
 | 2026-12-10 (#1293, PR 5, the secrets) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet "a secret's value and a project's bundle are forms": the person-only actions `host-secret-add`, `host-secret-replace` (a danger confirm), `host-webhook-secret` and `project-bundle-set`, `project-bundle-unset`, their fields, the value held privately and sealed at the confirm, the key pin's line, the bundle's diff with its reference not shown and its Undo, and the controls on Connections (every secret row on any host, Generate one, the Provider API keys card's host picker, Generate secret on a missing `WEBHOOK_SECRET`) and a project's page. **`REQ-CONSOLE-SECURITY` AMENDED**, NEW top bullet "sealed values as built": the queue alone, the seal bound to the request and sealed only to the key id the preview named, no value in a plan, the apply's job removed as it ends and its answer kept apart, a waiting one withdrawn, the host's `seal-invalid`, the private store's bounds, a generated secret answered once, and the end-to-end leak test. The confirm bar's list of destructive actions (`REQ-OPERATOR-CONSOLE-ACTIONS`) names `host-secret-replace` and `project-bundle-unset`, and a preview that says it is one. **UNCHANGED, checked**: the 2026-12-09 bullet (its promises now met as it said). AMENDED by the security review of the same pull request: Generate secret answers its value once on a partial or unknown answer too, a typed `WEBHOOK_SECRET` sets the App's, and neither is asked where another live receiver serves GitHub's deliveries. |
 | 2026-12-10 (#1293, PR 4, the settings) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet "a host's settings are forms": the person-only actions `host-env-set`, `host-env-unset`, `host-setting-set`, `host-setting-unset` and `console-restart`, their fields, the preview as the host's own plan with a widening's own line and danger confirm, what is refused before any host is asked (a `never` key, a secret, a `local` key elsewhere, a value its reader refuses, never echoed), Undo as the inverse write, and the controls on today's pages. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (a person's act through the one pipeline; secrets write-only; the read-only switch a `never` key), `REQ-BROWSER-FIRST-RUN-SETUP` (Set up's actions as they are; the child's two new operations are no Set up action). |

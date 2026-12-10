@@ -636,8 +636,10 @@ See also [`scoped-limits.md`](scoped-limits.md), [`wait-for.md`](wait-for.md) an
 ## Host requests
 
 Each worker takes requests from the console on a queue of its own, `pi-host-requests@<worker name>`: run doctor now,
-restart the worker (once its jobs finish, or now), restart the receiver, start the egress proxy
-([host operations](console.md#host-operations)), and change one of its settings (below). The console asks the host for a plan, shows it, and on Confirm sends
+restart the worker (once its jobs finish, or now), restart the receiver, start the egress proxy, remove its leftover job
+containers (what its runtimes list in the job namespace that no job of its own holds), import its own pi setup into its
+overlay with its packages staged ([host operations](console.md#host-operations)), and change one of its settings
+(below). The console asks the host for a plan, shows it, and on Confirm sends
 the plan's digest back; the host plans again and refuses if anything changed. A request lives two minutes, at most 32
 wait per host, and each is one line in the worker's log (`host_request`, with who asked; never a value). It never
 enters the paid job processor: no run slot, no reservation, no record. A paused fleet still answers it.
