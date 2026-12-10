@@ -163,7 +163,7 @@ const SEAL_KEY = await (async () => {
 	return { privateKey, publicRaw, sealKey: publicRaw.toString("base64url"), keyId: createHash("sha256").update(publicRaw).digest("hex").slice(0, 16) };
 })();
 
-async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorSpawner, makeAuth, makeHost, makeGitLabAuth, makeGitLabHost, makeReaper, makeLogSink, makeRecordWriter, makeLogReaper, makeSandboxReaper, makeSandboxNetworkSweeper, makeRetentionSweep, makeSweepFollowUps, makeRunContainer, makeHostRegistry, makeScopeClaimSweeper, makeClaimSweeper, makeBackendRegistry, extraBackends, order, stops, now, authResolveTimeoutMs, resolveDockerEndpoint, readDaemonFacts, jobUserIdentity, bootImage, observationFs, loadConfig, readPodmanInfo, makePodmanReaper, makePodmanBackend, readOpenshellVersions, makeOpenshellReaper, makeOpenshellBackend, listRunningSandboxes, ensureJobsDir, ensureUnderAccountRoot, ensureSandboxDir, judgeValkey, readPodmanService, sleep, watchFs, watchScopedLimits, watchProjects, readMirroredRecord, readCgroupFile, readProgressKey, makeCpuReserve, execDockerBounded, listJobContainers, workerHostBudget, workerRunningJobs, makePrepareWorkspace, makeLiveTranscriptOpener, makeStatusCommenter, makeRunMirror, makePortfolioSnapshot, finishModelAttempt, serveHistory, serveArtifacts, keepServing, makeLifecycleFeed, makeLifecycleFeedReaper, startLocalEventReconciler, makeResidentSupervisor, makeResidentReapers, makeResidentRunner, makeImagePreflight, startHostRequestsWorker, makeResidentForgeReader, residentForgeFetch, durable = {} } = {}) {
+async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorSpawner, makeAuth, makeHost, makeGitLabAuth, makeGitLabHost, makeReaper, makeLogSink, makeRecordWriter, makeLogReaper, makeSandboxReaper, makeSandboxNetworkSweeper, makeRetentionSweep, makeSweepFollowUps, makeRunContainer, makeHostRegistry, makeScopeClaimSweeper, makeClaimSweeper, makeBackendRegistry, extraBackends, order, stops, now, authResolveTimeoutMs, resolveDockerEndpoint, readDaemonFacts, jobUserIdentity, bootImage, observationFs, loadConfig, readPodmanInfo, makePodmanReaper, makePodmanBackend, readOpenshellVersions, makeOpenshellReaper, makeOpenshellBackend, listRunningSandboxes, ensureJobsDir, ensureUnderAccountRoot, ensureSandboxDir, judgeValkey, readPodmanService, sleep, watchFs, watchScopedLimits, watchProjects, readMirroredRecord, readCgroupFile, readProgressKey, makeCpuReserve, execDockerBounded, listJobContainers, workerHostBudget, workerRunningJobs, makePrepareWorkspace, makeLiveTranscriptOpener, makeStatusCommenter, makeRunMirror, makePortfolioSnapshot, finishModelAttempt, serveHistory, serveArtifacts, keepServing, makeLifecycleFeed, makeLifecycleFeedReaper, startLocalEventReconciler, makeResidentSupervisor, makeResidentReapers, makeResidentRunner, makeImagePreflight, startHostRequestsWorker, makeHostLogins, makeResidentForgeReader, residentForgeFetch, durable = {} } = {}) {
 	// Every real socket in this helper must use the injected test service, including callers that only override other settings.
 	env = { VALKEY_URL, ...env };
 	const secretsResolverCalls = [];
@@ -411,6 +411,7 @@ async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorS
 			makeUpdatesRunner: makeUpdatesRunner ?? (() => ({ start() {}, runOnce: async () => {}, close: async () => {} })),
 			makeDoctorSpawner: makeDoctorSpawner ?? (() => ({ start() {}, runOnce: async () => {}, close: async () => {} })),
 			...(startHostRequestsWorker ? { startHostRequestsWorker } : {}),
+			...(makeHostLogins ? { makeHostLogins } : {}),
 			...(makeHostRegistry ? { makeHostRegistry } : {}),
 			...(makeScopeClaimSweeper ? { makeScopeClaimSweeper } : {}),
 			...(makeClaimSweeper ? { makeClaimSweeper } : {}),
@@ -3432,6 +3433,37 @@ test("issue #1293 PR 6: with an overlay folder, a person's import of the host's 
 	const none = [];
 	await runStart({ makeDoctorSpawner: (args) => (none.push(args), { start() {}, runOnce: async () => {}, isRunning: () => false, close: async () => {} }) });
 	assert.equal(none.filter((a) => a.args?.[0] === "import-pi").length, 0, "no overlay folder, no import child");
+});
+
+test("issue #1293 PR 6b: a host with subscription connections signs one in as the worker's own bounded child, its frames published, closed with the worker; one with none answers auth-unconfigured", { skip }, async () => {
+	const deployment = tempDir("pi-host-login-boot-");
+	const policyFile = join(deployment, "connections.json");
+	writeFileSync(policyFile, JSON.stringify({ version: 1, connections: [{ id: "chatgpt", provider: "openai", adapter: "openai-chatgpt", ownerHost: "login-worker" }], bindings: { openai: "chatgpt" } }), { mode: 0o600 });
+	const { startHostRequestsWorker: real } = await import("../src/host-requests.mjs");
+	const made = [];
+	let operations = null;
+	const handle = { busy: () => false, closed: 0, close() { handle.closed += 1; }, start: () => ({ refusal: "process-failed" }), openAsk: () => ({ refusal: "login-gone" }), stateOf: () => null, cancel: () => ({ refusal: "login-gone" }), answer: () => ({ refusal: "login-gone" }) };
+	const { captured } = await runStart({
+		env: { PI_WORKER_NAME: "login-worker", PI_AUTH_CONNECTIONS_FILE: policyFile, PI_AUTH_STORE_DIR: join(deployment, "store"), PI_SETTINGS_FILE: join(deployment, "settings.json"), PI_JOBS_DIR: join(deployment, "jobs"), PI_SWEEP_INTERVAL_HOURS: "0" },
+		makeAuth: async () => ({ mintToken: async () => "tok", selfId: 5, source: "gh" }), makeHost: () => fakeHost(),
+		makeHostLogins: (args) => (made.push(args), handle),
+		startHostRequestsWorker: (args) => ((operations = args.operations), real(args)),
+	});
+	assert.equal(made.length, 1);
+	assert.equal(made[0].host, "login-worker");
+	assert.match(made[0].cliPath, /[\\/]worker[\\/]src[\\/]cli\.mjs$/, "the worker's own CLI entry, never a path a request chose");
+	assert.equal(typeof made[0].cwd, "string");
+	assert.equal(typeof made[0].publish, "function");
+	await Promise.all(captured.extraClosers.map((c) => c?.close?.()));
+	assert.ok(handle.closed >= 1, "a shutdown ends a sign-in in flight");
+	const plan = await operations.plan("auth-login", { connection: "chatgpt", step: "start" });
+	assert.ok(!["unsupported", "auth-unconfigured"].includes(plan.reason), JSON.stringify(plan));
+	assert.equal((await operations.plan("auth-usage", { connection: "nope" })).reason, "auth-connection-unknown");
+	const none = [];
+	let bare = null;
+	await runStart({ makeHostLogins: (args) => (none.push(args), handle), startHostRequestsWorker: (args) => ((bare = args.operations), real(args)) });
+	assert.equal(none.length, 0, "no connection, no sign-in session");
+	assert.equal((await bare.plan("auth-login", { connection: "chatgpt", step: "start" })).reason, "auth-unconfigured");
 });
 
 test("issue #1293 PR 6: a leftover is what the venue lists in the job namespace that no running pickup and no live budget hold carries; an orphan's is not held", { skip }, async () => {

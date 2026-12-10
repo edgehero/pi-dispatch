@@ -217,6 +217,7 @@
     "./host-requests": "./src/host-requests.mjs",
     "./host-seal": "./src/host-seal.mjs",
     "./host-operations": "./src/host-operations.mjs",
+    "./host-auth": "./src/host-auth.mjs",
     "./env-registry": "./src/env-registry.mjs",
     "./sandbox-inventory": "./src/sandbox-inventory.mjs",
     "./sandbox-sessions": "./src/sandbox-sessions.mjs",

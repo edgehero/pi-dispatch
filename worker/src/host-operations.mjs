@@ -33,6 +33,10 @@
  *                     surveys the host's pi setup (counts and names alone, never a file's text) and its digest binds
  *                     that survey, so a setup that changed since the preview is `plan-stale`; the apply answers once the
  *                     child has started.
+ *   auth-login        (issue #1293 PR 6b) a subscription connection this host owns: its sign-in as a bounded session of
+ *   auth-logout       the worker's own `auth login --frames` child (start, a sealed answer, cancel), its sign-out, a usage
+ *   auth-usage        read and one quota trial, each `host-auth.mjs`'s plan and apply. The credentials stay in this host's
+ *   auth-trial        auth store; nothing of them is in a plan, a result or a log line.
  *
  * A secret's `env-set` (issue #1293 PR 5, `INT-HOST-SEAL-KEY`) is Add (its slot empty) or Replace (its slot set). Its
  * plan reads the slot and never a value, and binds the file, the mode and the restart; its apply alone carries the value,
@@ -47,7 +51,7 @@
  * own setup child never act at once.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { HOST_ENV_OPERATIONS, HOST_LIMITS, HOST_OPERATIONS, HOST_OVERLAY_OPERATIONS, HOST_SECRET_MODES, leftoverName } from "./setup-contract.mjs";
+import { HOST_AUTH_OPERATIONS, HOST_ENV_OPERATIONS, HOST_LIMITS, HOST_OPERATIONS, HOST_OVERLAY_OPERATIONS, HOST_SECRET_MODES, leftoverName } from "./setup-contract.mjs";
 import { envDigestInputs, envFacts, planEnvChange, planOverlayChange, writeEnvChange, writeOverlayChange } from "./host-env-ops.mjs";
 import { EXIT_WORKER_RESTART } from "./exit-code.mjs";
 import { publishedJobId } from "./live-jobs.mjs";
@@ -99,6 +103,10 @@ export function makeHostOperations({
 	// answers the plan's facts or `{ refusal }`, `spawner` the bounded child (`{ isRunning(), runOnce() }`), `overlayDir`
 	// the folder `PI_GLOBAL_PI_DIR` names (null: `no-overlay-dir`). Null where this worker imports nothing.
 	importPi = null,
+	// Issue #1293 (PR 6b): a subscription connection's sign-in, sign-out, usage read and trial on this host, `{ plan(op,
+	// input), apply(op, input, expected, meta) }` (`host-auth.mjs` `makeAuthOperations`); null where this worker signs no
+	// connection in (each then answers `unsupported`).
+	auth = null,
 	now = Date.now,
 } = {}) {
 	const manager = managed ? managerOf(platform) : null;
@@ -280,7 +288,9 @@ export function makeHostOperations({
 		return { plan, digest: hash({ op: "import-pi", host, args: ["import-pi", "--with-packages", "--to", importPi.overlayDir], boundMs, seen }) };
 	}
 
-	const planOf = { doctor: async () => doctorPlan(), "worker-restart": async (input) => restartPlan(input), "receiver-restart": receiverPlan, "egress-start": egressPlan, "env-set": (input) => envPlan("env-set", input), "env-unset": (input) => envPlan("env-unset", input), "overlay-set": (input) => overlayPlan("overlay-set", input), "overlay-unset": (input) => overlayPlan("overlay-unset", input), "leftover-remove": leftoverPlan, "import-pi": async () => importPlan() };
+	// Issue #1293 (PR 6b): the four auth operations are `host-auth.mjs`'s, plan and apply, its own digest and refusals.
+	const authPlan = (op) => async (input) => (auth ? auth.plan(op, input) : refused("unsupported"));
+	const planOf = { "auth-login": authPlan("auth-login"), "auth-logout": authPlan("auth-logout"), "auth-usage": authPlan("auth-usage"), "auth-trial": authPlan("auth-trial"), doctor: async () => doctorPlan(), "worker-restart": async (input) => restartPlan(input), "receiver-restart": receiverPlan, "egress-start": egressPlan, "env-set": (input) => envPlan("env-set", input), "env-unset": (input) => envPlan("env-unset", input), "overlay-set": (input) => overlayPlan("overlay-set", input), "overlay-unset": (input) => overlayPlan("overlay-unset", input), "leftover-remove": leftoverPlan, "import-pi": async () => importPlan() };
 
 	/**
 	 * Remove exactly the planned leftovers, in turn. Right before each, whether a running job took the name since the plan
@@ -312,6 +322,7 @@ export function makeHostOperations({
 	return {
 		async plan(op, input) {
 			if (!HOST_OPERATIONS.includes(op)) return refused("unsupported");
+			if (HOST_AUTH_OPERATIONS.includes(op)) return planOf[op](input);
 			const got = await planOf[op](input);
 			if (got.state === "refused" || got.state === "unchanged") return got;
 			if (op === "import-pi" && got.plan.running) return { state: "unchanged", reason: "running", plan: got.plan };
@@ -322,6 +333,7 @@ export function makeHostOperations({
 		/** `meta` is the request's own `{ id, host, requestedAt }`, which a sealed value is bound to. */
 		async apply(op, input, expected, meta = {}) {
 			if (!HOST_OPERATIONS.includes(op)) return refused("unsupported");
+			if (HOST_AUTH_OPERATIONS.includes(op)) return auth ? auth.apply(op, input, expected, meta) : refused("unsupported");
 			const changes = op === "receiver-restart" || op === "egress-start" || HOST_ENV_OPERATIONS.includes(op) || HOST_OVERLAY_OPERATIONS.includes(op);
 			const held = changes ? lock() : null;
 			if (held?.refusal) return refused(held.refusal);
