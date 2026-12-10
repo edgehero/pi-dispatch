@@ -85,7 +85,7 @@ import { delimitedList } from "@edgehero/pi-dispatch/config";
 import { html } from "./html.mjs";
 import { ASKED_BY_HEADER, PAGE_ASK_AGENT_REFUSAL, PAGE_ASK_SETUP_REFUSAL, PAGE_ASK_CHAT_NOT_YOURS, askedByOf, askedLine } from "./page-ask.mjs";
 import { triggerWhoMayFire } from "../trigger-policy.mjs";
-import { cmd } from "./kit.mjs";
+import { fallback } from "./kit.mjs";
 import { WATCH_ID_RE, WATCH_RULE_ID_RE } from "./watch.mjs";
 import { PAUSED_UNKNOWN_TEXT, timeHtml, utcText } from "./panels/common.mjs";
 import { FLASH_MAX_BYTES } from "./sessions.mjs";
@@ -2250,8 +2250,21 @@ function residentsLines(ctx, snapshot, { paused, queue = null }) {
 /** The pause preview's line for this host's own queue that no discovery found and so was not read (issue #964). */
 export const SWITCH_OWN_UNREAD = (names) => `Not read, so not in these counts: ${names.join(", ")}, this host's own queue, which the look for queues did not find`;
 
+/**
+ * Issue #1293 (PR 6): the plan of a resume on the deployment's Valkey alone, where this console's own environment and the
+ * deployment's `.env` name two (`killSwitchPlan`'s refusal, which names both): the `.env`'s is the one its workers drain,
+ * so it is the one `pi-dispatch resume --valkey-url <it>` resumes, and nothing is resumed on the other. `{ plan }`, or
+ * `{ refusal }` where they agree now (the fleet's own Resume does it) or the plan names no deployment Valkey.
+ */
+export const DEPLOYMENT_RESUME_AGREES = "This console and the deployment's .env name the same Valkey now, so Resume the fleet resumes it; nothing was changed";
+function deploymentResumePlan(plan) {
+  if (!plan?.refused) return { refusal: DEPLOYMENT_RESUME_AGREES, status: 409 };
+  if (typeof plan.deploymentShown !== "string") return { refusal: String(plan.refused) };
+  return { plan: { deploymentShown: plan.deploymentShown, otherShown: typeof plan.otherShown === "string" ? plan.otherShown : null } };
+}
+
 /** The fleet's pause or resume: the kill switch's decision at the preview, the fleet reader's funnel at the confirm. */
-function fleetSwitch({ name, kind, paused }) {
+function fleetSwitch({ name, kind, paused, deployment = false }) {
   return {
     name,
     kind,
@@ -2260,8 +2273,22 @@ function fleetSwitch({ name, kind, paused }) {
     needs: FLEET_NEEDS,
     async preview(_body, ctx) {
       const decide = ctx.a.killSwitchPlanFn;
-      const plan = typeof decide === "function" ? decide({ paused }) : { urls: [ctx.a.paths?.valkeyUrl].filter(Boolean), disagreement: null };
-      if (plan?.refused) return { refusal: String(plan.refused), ...(Array.isArray(plan.resumeArgv) ? { refusalHtml: html`<p>${String(plan.refused)}</p>${cmd(plan.resumeArgv)}<p>One queue can still be resumed on the Valkey this console read it from.</p>` } : {}) };
+      let plan = typeof decide === "function" ? decide({ paused }) : { urls: [ctx.a.paths?.valkeyUrl].filter(Boolean), disagreement: null };
+      if (deployment) {
+        const only = deploymentResumePlan(plan);
+        if (only.refusal) return only;
+        plan = only.plan;
+        // This preview reads no counts: the fleet reader may read the other Valkey, so its numbers would be of the wrong one.
+        return {
+          target: "fleet",
+          payload: {},
+          count: null,
+          summary: [`Resume every queue on ${plan.deploymentShown}, the Valkey the deployment's .env names: queued jobs start spending again`, `It is the one this deployment's workers read their jobs from.${plan.otherShown ? ` This console's own environment names ${plan.otherShown} (the shell it was started from), which the service does not read; nothing is resumed there.` : ""}`, RESUME_WAITING_UNKNOWN.unread, ...ownQueueProblemLines(ctx)],
+        };
+      }
+      // Issue #1293 (PR 6): a resume the two Valkeys refuse says so, and the page offers the deployment's Valkey's own Resume
+      // with its command folded below it.
+      if (plan?.refused) return { refusal: String(plan.refused), ...(Array.isArray(plan.resumeArgv) ? { refusalHtml: html`<p>${plan.disagreement ? `${String(plan.disagreement).replace(/[.\s]+$/, "")}: a resume would start jobs on only one of them, so it resumes neither.` : String(plan.refused)}</p><p>Resume the deployment's Valkey, on Fleet, resumes the one its workers read and nothing on the other.</p>${fallback([plan.resumeArgv])}` } : {}) };
       const shown = (plan?.urls ?? []).map((u) => (typeof ctx.a.urlShown === "function" ? ctx.a.urlShown(u) : "the deployment's Valkey"));
       let waiting = null;
       // A resume's Undo re-pauses what was paused before it (`resumeBack`): how many queues the switch flips and which of
@@ -2330,12 +2357,16 @@ function fleetSwitch({ name, kind, paused }) {
     recheck(out, _body, ctx) {
       const decide = ctx.a.killSwitchPlanFn;
       const plan = typeof decide === "function" ? decide({ paused }) : null;
+      if (deployment) {
+        const only = deploymentResumePlan(plan);
+        return only.refusal ? { refusal: only.refusal } : out;
+      }
       return plan?.refused ? { refusal: String(plan.refused) } : out;
     },
     async apply(_entry, ctx) {
       let res;
       try {
-        res = paused ? await ctx.a.fleet.pause() : await ctx.a.fleet.resume();
+        res = deployment ? await ctx.a.fleet.resumeDeployment() : paused ? await ctx.a.fleet.pause() : await ctx.a.fleet.resume();
       } catch (e) {
         // The switch goes to every Valkey of the plan (`killSwitchSet`), so a throw can come after one of them took it:
         // what it reached is unknown, never "nothing".
@@ -2476,6 +2507,7 @@ function queueSwitch({ name, kind, paused }) {
 const fleetActions = [
   fleetSwitch({ name: "fleet-pause", kind: "fleet-pause", paused: true }),
   fleetSwitch({ name: "fleet-resume", kind: "fleet-resume", paused: false }),
+  fleetSwitch({ name: "fleet-resume-deployment", kind: "fleet-resume-deployment", paused: false, deployment: true }),
   queueSwitch({ name: "queue-pause", kind: "queue-pause", paused: true }),
   queueSwitch({ name: "queue-resume", kind: "queue-resume", paused: false }),
 ];
@@ -2978,6 +3010,8 @@ const WRITE_RULES = {
   "steer-withdraw": { fields: ["jobId", "id"], danger: false, undo: say(UNDO_SENTENCES.withdrawn), inverse: none, confirmLabel: confirmWord, done: (out) => `Withdrew message ${out.payload.plan.id} from job ${out.payload.plan.jobId}` },
   "fleet-pause": { fields: [], danger: true, undo: say("Resume the fleet"), inverse: () => ({ action: "fleet-resume", body: {} }), confirmLabel: () => "Pause the fleet", done: say("Paused the fleet") },
   "fleet-resume": { fields: [], danger: false, undo: (out) => resumeBack(out).undo, inverse: (out) => resumeBack(out).inverse, confirmLabel: () => "Resume", done: say("Resumed the fleet") },
+  // Issue #1293 (PR 6): a pause reaches both Valkeys, so the fleet's Pause is this one's Undo.
+  "fleet-resume-deployment": { fields: [], danger: false, undo: () => "Pause the fleet again: a pause reaches both Valkeys", inverse: () => ({ action: "fleet-pause", body: {} }), confirmLabel: () => "Resume the deployment's Valkey", done: say("Resumed the deployment's Valkey") },
   "queue-pause": { fields: ["queue"], danger: true, undo: (out) => `Resume queue ${out.payload.queue}`, inverse: (out) => ({ action: "queue-resume", body: { queue: out.payload.queue } }), confirmLabel: (out) => `Pause queue ${out.payload.queue}`, done: (out) => `Paused queue ${out.payload.queue}` },
   "queue-resume": { fields: ["queue"], danger: false, undo: (out) => `Pause queue ${out.payload.queue} again`, inverse: (out) => ({ action: "queue-pause", body: { queue: out.payload.queue } }), confirmLabel: () => "Resume", done: (out) => `Resumed queue ${out.payload.queue}` },
   "pause-windows": { fields: ["windows"], danger: false, undo: (out) => pauseListBack(out).undo, inverse: (out) => pauseListBack(out).inverse, confirmLabel: confirmWord, done: say("Replaced the pause windows") },
@@ -3485,7 +3519,9 @@ export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDEN
 // Issue #1293 (PR 4): nor a host's settings, nor this console's restart.
 // Issue #1293 (PR 5): nor a host's secret, nor a project's bundle: a page a job wrote never asks for a credential's write.
 // Issue #1293 (PR 7): nor a triggers-file form or the Re-base: a page a job wrote never widens what jobs may do.
-export const PAGE_UNASKABLE = Object.freeze(["merge-gate-resume", "roadmap-drive-resume", ...HOST_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES]);
+// Issue #1293 (PR 6): nor a leftover's removal or an import (both host operations, above), nor resuming the deployment's
+// Valkey while this console names another: which Valkey starts spending is a person's decision, never a page's.
+export const PAGE_UNASKABLE = Object.freeze(["merge-gate-resume", "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES]);
 export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name) && !PAGE_UNASKABLE.includes(name)));
 
 /** The action named `name`, or null. */

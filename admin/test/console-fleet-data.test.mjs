@@ -32,7 +32,7 @@ test("Fleet asks for waiting jobs and rechecks the kill-switch plan on every loa
   await loadPageData("fleet", {}, deps);
   assert.deepEqual(reads, [{ waiting: true }, { waiting: true }]);
   assert.equal(plans, 2);
-  assert.deepEqual(a.killSwitch, { disagreement: "Two Valkeys", refused: "Resume neither", resumeCommand: "pi-dispatch resume --valkey-url 'redis://host/0'", resumeArgv: null });
+  assert.deepEqual(a.killSwitch, { disagreement: "Two Valkeys", refused: "Resume neither", resumeCommand: "pi-dispatch resume --valkey-url 'redis://host/0'", resumeArgv: null, deploymentShown: null, otherShown: null });
   assert.ok(!JSON.stringify(a).includes("secret"));
 });
 
@@ -57,6 +57,8 @@ test("the two-Valkey resume command strips userinfo, query and fragment and shel
   const result = killSwitchPlan({ paused: false, stateFn: () => ({ deploymentDir: null, owned: [] }), env: {}, resolveFn: () => ({ urls: ["redis://a/0", "redis://user:secret@b/1?password=hidden#token"], disagreement: "VALKEY_URL differs" }) });
   assert.equal(result.resumeCommand, "pi-dispatch resume --valkey-url 'redis://b/1'");
   assert.match(result.refused, /resumes neither/);
+  // Issue #1293 (PR 6): both named for the console's own resume of the deployment's, as `urlShown` prints them.
+  assert.deepEqual([result.deploymentShown, result.otherShown], ["redis://b/1", "redis://a/0"]);
   assert.ok(!JSON.stringify(result).match(/secret|hidden|token|user:/));
 });
 

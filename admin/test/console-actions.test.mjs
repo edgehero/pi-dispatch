@@ -353,7 +353,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     ...Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name])),
     "sandbox-prepare": "sandbox-prepare", "sandbox-pin": "sandbox-pin", "sandbox-end": "sandbox-end", "sandbox-host-set": "sandbox-host-set",
     "device-remove": "device-remove", "sessions-end-all": "sessions-end-all",
-    "host-doctor": "host-doctor", "host-restart": "host-restart", "receiver-restart": "receiver-restart", "egress-start": "egress-start",
+    "host-doctor": "host-doctor", "host-restart": "host-restart", "receiver-restart": "receiver-restart", "egress-start": "egress-start", "host-leftover-remove": "host-leftover-remove", "host-import-pi": "host-import-pi",
     "host-env-set": "host-env-set", "host-env-unset": "host-env-unset", "host-setting-set": "host-setting-set", "host-setting-unset": "host-setting-unset", "console-restart": "console-restart",
     "host-secret-add": "host-secret-add", "host-secret-replace": "host-secret-replace", "host-webhook-secret": "host-webhook-secret", "project-bundle-set": "project-bundle-set", "project-bundle-unset": "project-bundle-unset",
     "cancel-active": "cancel-active",
@@ -386,7 +386,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     steer: "steer",
     "steer-withdraw": "steer-withdraw",
     "fleet-pause": "fleet-pause",
-    "fleet-resume": "fleet-resume",
+    "fleet-resume": "fleet-resume", "fleet-resume-deployment": "fleet-resume-deployment",
     "queue-pause": "queue-pause",
     "queue-resume": "queue-resume",
     "resident-pause": "resident-pause",
@@ -423,7 +423,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "board-freeze": "board-freeze", "board-unfreeze": "board-unfreeze", "board-clear": "board-clear", "board-revert": "board-revert", "board-adopt": "board-adopt",
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "model-pool-check", "package-canary", "parked-answer", "question-answer", "queue-resume", "rerun", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "steer", "trigger-fire", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "fleet-resume-deployment", "model-pool-check", "package-canary", "parked-answer", "question-answer", "queue-resume", "rerun", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "steer", "trigger-fire", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -439,7 +439,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "starter-apply": [...STARTER_APPLY_FIELDS], "starter-undo": [...STARTER_UNDO_FIELDS],
     "trigger-environment-edit": ["index", "pageDigest", "flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "models", "fallbackModels", "modelSelection", "mcp", "packages", "excludeTools", "excludeExtensions", "excludeExtensionTools", "keyOrder"],
     "sandbox-prepare": ["repo", "index", "ref", "host", "pin"], "sandbox-pin": ["host", "id"], "sandbox-end": ["host", "id", "nonce", "containerId"], "device-remove": ["id"], "sessions-end-all": [], "sandbox-host-set": ["host", "target", "deployment", "nodePath", "cliPath", "shell"],
-    "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"],
+    "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"], "host-leftover-remove": ["host", "name", "all"], "host-import-pi": ["host"],
     "host-env-set": ["host", "key", "value", "restart"], "host-env-unset": ["host", "key", "restart"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "console-restart": [],
     "host-secret-add": ["host", "key", "value", "restart"], "host-secret-replace": ["host", "key", "value", "restart"], "host-webhook-secret": ["host", "key", "mode"], "project-bundle-set": ["project", "bundle", "profile", "ref", "forkReviews"], "project-bundle-unset": ["project"],
     "cancel-active": ["jobId"], "cancel-held": ["jobId"], "cancel-all-held": [], "cancel-queued": ["jobId", "queue"], "start-now": ["jobId", "queue"], "cooldown-clear": ["model"],
@@ -449,7 +449,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "package-canary": ["index", "name", "version"], "package-adopt": ["name", "version"], "package-undo": ["name"],
     rerun: ["jobId", "after"], "parked-answer": ["jobId", "text", "decision", "choice", "draftRunId", "draftDigest"], steer: ["jobId", "mode", "text"], "steer-withdraw": ["jobId", "id"],
     "question-answer": ["questionId", "generation", "text", "decision", "choice"], "question-withdraw": ["questionId", "generation"],
-    "fleet-pause": [], "fleet-resume": [], "queue-pause": ["queue"], "queue-resume": ["queue"],
+    "fleet-pause": [], "fleet-resume": [], "fleet-resume-deployment": [], "queue-pause": ["queue"], "queue-resume": ["queue"],
     "resident-pause": ["name"], "resident-resume": ["name"], "resident-restart": ["name"], "resident-message": ["name", "text"], "resident-message-withdraw": ["name", "id"],
     "artifact-pin": ["id", "resident", "name", "host"], "artifact-unpin": ["pin"],
     "model-pool-check": ["index", "capUsd"],
@@ -472,7 +472,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "board-freeze": ["rule", "expectedVersion"], "board-unfreeze": ["rule", "expectedVersion"], "board-clear": ["rule", "expectedVersion"], "board-revert": ["rule", "expectedVersion", "version"], "board-adopt": ["rule", "expectedVersion", "proposalId"],
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
-  assert.equal(ACTIONS.length, 131 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 134 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -484,7 +484,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "host-secret-replace", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "project-delete", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-pause", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "host-leftover-remove", "host-secret-replace", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "project-delete", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-pause", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^[A-Z][^]*\.$/, `${k}: a sentence`);
 });
@@ -606,6 +606,11 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["host-restart", { target: "mini1", danger: true }, twice("A restart cannot be taken back. Jobs it interrupted are not started again by this console; a durable run recovers on its own."), null, "Restart now", "Asked mini1's worker to restart; Fleet shows it back when its start time changes"],
     ["receiver-restart", { target: "mini1" }, twice("A restart cannot be taken back."), null, "Restart the receiver", "mini1's service manager restarted the receiver. Connections shows its beat once it is back; one that stops again at boot drops off the list."],
     ["egress-start", { target: "mini1" }, twice("Stopping the proxy is left to the host: this page cannot tell that no job still needs it."), null, "Start the proxy", "Started the egress proxy on mini1"],
+    // Issue #1293 (PR 6): a removed container cannot be brought back; an import is replaced by the next; a pause reaches both Valkeys.
+    ["host-leftover-remove", { target: "mini1", payload: { input: { name: "pi-job-gh-1" } } }, twice("A removed container cannot be brought back; what ran in it ended with it."), null, "Remove it", "Removed pi-job-gh-1 on mini1; the host budget gives its room back within seconds"],
+    ["host-leftover-remove", { target: "mini1", payload: { input: { all: true } } }, twice("A removed container cannot be brought back; what ran in it ended with it."), null, "Remove them", "Removed the leftovers on mini1; the host budget gives their room back within seconds"],
+    ["host-import-pi", { target: "mini1" }, twice("The import replaces the overlay's copy each time; to change what jobs load, change the host's own pi setup and import again."), null, "Import", "Started the import on mini1; its staged packages show on Connections when it finishes"],
+    ["fleet-resume-deployment", { target: "fleet" }, twice("Pause the fleet again: a pause reaches both Valkeys"), { action: "fleet-pause", body: {} }, "Resume the deployment's Valkey", "Resumed the deployment's Valkey"],
     // Issue #1293 (PR 4): a host's settings: Undo is the inverse write with the value the plan saw, under the same restart.
     ["host-env-set", { target: "mini1", payload: { host: "mini1", key: "PI_CONCURRENCY", restart: "drained", before: { set: true, value: "3" } } }, twice("Set PI_CONCURRENCY back to 3 on mini1"), { action: "host-env-set", body: { host: "mini1", key: "PI_CONCURRENCY", value: "3", restart: "drained" } }, "Set it", "Set PI_CONCURRENCY on mini1; it applies at the next restart"],
     ["host-env-set", { target: "mini1", danger: true, payload: { host: "mini1", key: "PI_EGRESS", restart: "later", before: { set: false, value: null } } }, twice("Unset PI_EGRESS again on mini1"), { action: "host-env-unset", body: { host: "mini1", key: "PI_EGRESS", restart: "later" } }, "Confirm the wider setting", "Set PI_EGRESS on mini1; it applies at the next restart"],
@@ -7655,6 +7660,176 @@ test("on this console's own host, where its worker cannot answer, the setup chil
   // Without the setup grant wired, a child route has nothing to go to.
   const bare = await start({ paths, a: { hostRequests } });
   assert.equal((await bare.act("host-doctor", { host: "mini1" })).status, 409);
+});
+
+// ---- leftovers, the import and the deployment's resume (issue #1293 PR 6) ---------------------------------------------------
+
+const LEFTOVER_PLAN = Object.freeze({ scope: "all", leftovers: [{ name: "pi-job-gh-1", venue: "local" }, { name: "pi-job-sabc", venue: "openshell" }], more: 0, held: 1, unread: ["podman"] });
+const IMPORT_PLAN = Object.freeze({ boundSec: 600, running: false, models: true, skills: 2, append: true, mcp: true, extensions: ["lint"], extensionsMore: 0, blocked: 1, disabled: 1, packages: ["pi-web"], packagesMore: 2 });
+/** The host request client with PR 6's plans canned; `apply` answers a removal with each container's outcome. */
+function pr6Fake({ answer = {}, plan = {} } = {}) {
+  return hostRequestsFake({
+    answer: {
+      "leftover-remove:plan": (req) => ({ version: 1, id: "a".repeat(32), op: "leftover-remove", phase: "plan", state: "planned", reason: "ready", digest: HOST_DIGEST, plan: req.input.all ? (plan.leftover ?? LEFTOVER_PLAN) : { scope: "one", leftovers: [{ name: req.input.name, venue: "local" }], more: 0, held: 0, unread: [] }, transport: "queue" }),
+      "leftover-remove:apply": (req) => (req.expected === HOST_DIGEST ? { version: 1, id: "b".repeat(32), op: "leftover-remove", phase: "apply", state: "applied", reason: "ready", effects: ["remove-leftover"], plan: { ...(plan.leftover ?? LEFTOVER_PLAN), leftovers: (plan.leftover ?? LEFTOVER_PLAN).leftovers.map((l) => ({ ...l, outcome: "removed" })) }, transport: "queue" } : { state: "refused", reason: "plan-stale" }),
+      "import-pi:plan": { version: 1, id: "a".repeat(32), op: "import-pi", phase: "plan", state: "planned", reason: "ready", digest: HOST_DIGEST, plan: plan.import ?? IMPORT_PLAN, transport: "queue" },
+      ...answer,
+    },
+  });
+}
+
+test("Remove a leftover and Remove all over their routes: the host's own list in words, a danger confirm, the apply bound to its digest, an audit row (#1293 PR 6)", async () => {
+  const { paths } = deployment();
+  const hostRequests = pr6Fake();
+  const c = await start({ paths, a: { hostRequests } });
+  const all = await c.both("host-leftover-remove", { host: "mini1", all: "1" });
+  assert.equal(all.preview.agent.mode, "person");
+  assert.equal(all.preview.danger, true, "a removed container cannot be brought back");
+  assert.equal(all.preview.summary[0], "Remove 2 leftover job containers on mini1");
+  assert.ok(all.preview.summary.includes("mini1's runtime lists them in this deployment's job namespace, and no job running there holds any of them: pi-job-gh-1 (Docker), pi-job-sabc (OpenShell)."), all.preview.summary.join(" | "));
+  assert.ok(all.preview.summary.includes("1 container a running job holds is left alone."));
+  assert.ok(all.preview.summary.includes("The runtime of Podman could not be listed, so a leftover there is not in this list."));
+  assert.equal(all.preview.confirmLabel, "Remove them");
+  assert.equal(all.preview.beforeDigest, HOST_DIGEST);
+  assert.equal(all.confirm.status, 200, all.confirm.text);
+  assert.deepEqual(hostRequests.asked.map(({ op, phase, input, expected }) => [op, phase, input, expected ?? null]), [["leftover-remove", "plan", { all: true }, null], ["leftover-remove", "apply", { all: true }, HOST_DIGEST]]);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome, lastWrite(c).beforeDigest], ["host-leftover-remove", "mini1", "ok", HOST_DIGEST]);
+  const one = await c.both("host-leftover-remove", { host: "mini1", name: "pi-job-gh-1" });
+  assert.equal(one.preview.summary[0], "Remove the leftover pi-job-gh-1 on mini1");
+  assert.equal(one.preview.confirmLabel, "Remove it");
+  assert.equal(one.confirm.status, 200, one.confirm.text);
+  assert.deepEqual(hostRequests.asked.at(-1).input, { name: "pi-job-gh-1" });
+  // The body is the closed vocabulary's: a name outside the job namespace, both or neither, refused before any host is asked.
+  const before = hostRequests.asked.length;
+  for (const bad of [{ host: "mini1" }, { host: "mini1", name: "pi-sandbox-x" }, { host: "mini1", name: "pi-job-x; rm -rf /" }, { host: "mini1", name: "pi-job-x", all: "1" }, { host: "mini1", all: "0" }, { host: "a:b", all: "1" }]) assert.equal((await c.act("host-leftover-remove", bad)).status, 400, JSON.stringify(bad));
+  assert.equal(hostRequests.asked.length, before, "nothing was asked");
+});
+
+test("a leftover removal refuses: held by a running job, already gone, a stale plan at the confirm; and one that removed some says each (#1293 PR 6)", async () => {
+  const { paths } = deployment();
+  const held = pr6Fake({ answer: { "leftover-remove:plan": { state: "refused", reason: "leftover-held", plan: { scope: "one", leftovers: [], more: 0, held: 1, unread: [] } } } });
+  const h = await start({ paths, a: { hostRequests: held } });
+  const refused = await h.act("host-leftover-remove", { host: "mini1", name: "pi-job-live" });
+  assert.equal(refused.status, 409);
+  assert.equal(refused.json().error, "A job running on mini1 holds that container now, so it is not a leftover and was not removed.");
+  assert.deepEqual(held.asked.map((r) => r.phase), ["plan"]);
+  const gone = pr6Fake({ answer: { "leftover-remove:plan": { state: "unchanged", reason: "leftover-gone", plan: { scope: "one", leftovers: [], more: 0, held: 0, unread: [] } } } });
+  const g = await start({ paths, a: { hostRequests: gone } });
+  const nothing = await g.act("host-leftover-remove", { host: "mini1", name: "pi-job-old" });
+  assert.equal(nothing.status, 200);
+  assert.match(nothing.text, /lists no such leftover now, so there is nothing to remove/);
+  assert.deepEqual(gone.asked.map((r) => r.phase), ["plan"]);
+  let digest = HOST_DIGEST;
+  const moving = pr6Fake({ answer: { "leftover-remove:apply": (req) => (req.expected === digest ? { state: "applied", reason: "ready" } : { state: "refused", reason: "plan-stale" }) } });
+  const m = await start({ paths, a: { hostRequests: moving } });
+  const preview = await m.act("host-leftover-remove", { host: "mini1", all: "1" });
+  digest = "e".repeat(64);
+  const stale = await m.confirm("host-leftover-remove", preview.json().ticket);
+  assert.equal(stale.status, 409);
+  assert.match(stale.json().error, /^mini1 changed since the preview, so nothing was done\. Preview it again\./);
+  assert.deepEqual([lastWrite(m).kind, lastWrite(m).outcome], ["host-leftover-remove", "failed"]);
+  const some = pr6Fake({ answer: { "leftover-remove:apply": { version: 1, id: "b".repeat(32), op: "leftover-remove", phase: "apply", state: "partial", reason: "leftover-held", effects: ["remove-leftover"], plan: { ...LEFTOVER_PLAN, leftovers: [{ name: "pi-job-gh-1", venue: "local", outcome: "removed" }, { name: "pi-job-sabc", venue: "openshell", outcome: "held" }] } } } });
+  const p = await start({ paths, a: { hostRequests: some } });
+  const partial = await p.both("host-leftover-remove", { host: "mini1", all: "1" });
+  assert.equal(partial.confirm.status, 409);
+  assert.equal(partial.confirm.json().error, "On mini1: pi-job-gh-1 removed; pi-job-sabc left alone: a job took it since the preview. Look again on its page.");
+});
+
+test("Import pi packages over its routes: what it stages by name and count, a danger confirm where it stages code, the child started, an audit row (#1293 PR 6)", async () => {
+  const { paths } = deployment();
+  const hostRequests = pr6Fake();
+  const c = await start({ paths, a: { hostRequests } });
+  const both = await c.both("host-import-pi", { host: "mini1" });
+  assert.equal(both.preview.agent.mode, "person");
+  assert.equal(both.preview.danger, true, "an extension and packages load in every job: a widening");
+  assert.equal(both.preview.summary[0], "Import pi packages on mini1");
+  assert.ok(both.preview.summary.includes("It copies models.json (definitions only), 2 skills, APPEND_SYSTEM.md, the MCP servers a job may connect."), both.preview.summary.join(" | "));
+  assert.ok(both.preview.summary.includes("Extensions that load in every job from now on: lint. Their code runs against each job's input; vet each one."));
+  assert.ok(both.preview.summary.includes("Packages staged at the version the host runs, loaded in every job but those whose trigger turns packages off: pi-web and 2 more."));
+  assert.ok(both.preview.summary.includes("1 admin extension is never copied: it could start paid jobs from inside one."));
+  assert.ok(both.preview.summary.includes("Its sign-ins, settings and sessions are never copied."));
+  assert.equal(both.preview.confirmLabel, "Import");
+  assert.equal(both.confirm.status, 200, both.confirm.text);
+  assert.deepEqual(hostRequests.asked.map(({ op, phase, expected }) => [op, phase, expected ?? null]), [["import-pi", "plan", null], ["import-pi", "apply", HOST_DIGEST]]);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["host-import-pi", "mini1", "ok"]);
+  // Nothing but models and skills: no code is staged, so no danger confirm.
+  const plain = pr6Fake({ plan: { import: { ...IMPORT_PLAN, extensions: [], packages: [], packagesMore: 0 } } });
+  const q = await start({ paths, a: { hostRequests: plain } });
+  assert.equal((await q.act("host-import-pi", { host: "mini1" })).json().danger, false);
+  // The host's own refusals, in words, nothing asked beyond the plan.
+  for (const [reason, words] of [["no-overlay-dir", /names no global pi overlay folder/], ["pi-literal-secret", /keeps a key written into its models\.json/], ["no-pi-setup", /has no pi setup of its own to import/]]) {
+    const r = pr6Fake({ answer: { "import-pi:plan": { state: "refused", reason } } });
+    const z = await start({ paths, a: { hostRequests: r } });
+    const got = await z.act("host-import-pi", { host: "mini1" });
+    assert.equal(got.status, 409, reason);
+    assert.match(got.json().error, words);
+    assert.deepEqual(r.asked.map((x) => x.phase), ["plan"]);
+  }
+  assert.equal((await c.act("host-import-pi", { host: "mini1", to: "/etc" })).status, 400, "a field the action does not take: never a folder the request chose");
+});
+
+test("a leftover's removal, the import and the deployment's resume are a person's: an agent token, a viewer and a read-only console are refused; a kept page cannot ask (#1293 PR 6)", async () => {
+  const { paths } = deployment();
+  const hostRequests = pr6Fake();
+  const resumes = [];
+  const fleet = { snapshot: async () => ({}), resumeDeployment: async () => (resumes.push(1), { results: [] }) };
+  const killSwitchPlanFn = () => ({ refused: "two", disagreement: "VALKEY_URL differs", deploymentShown: "redis://env/0", otherShown: "redis://shell/0", resumeArgv: ["pi-dispatch", "resume", "--valkey-url", "redis://env/0"] });
+  const c = await start({ paths, a: { hostRequests, fleet, killSwitchPlanFn } });
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  const viewer = await c.cookieFor(VIEW_TOKEN);
+  const bodies = [["host-leftover-remove", { host: "mini1", all: "1" }], ["host-import-pi", { host: "mini1" }], ["fleet-resume-deployment", {}]];
+  for (const [name, body] of bodies) {
+    assert.equal((await c.act(name, body, agent)).status, 403, `${name}: an agent token`);
+    assert.equal((await c.act(name, body, viewer)).status, 403, `${name}: a viewer`);
+  }
+  const ro = await start({ paths, a: { hostRequests, fleet, killSwitchPlanFn }, readOnly: true });
+  for (const [name, body] of bodies) assert.equal((await ro.act(name, body)).status, 403, `${name}: a read-only console`);
+  assert.deepEqual(hostRequests.asked, [], "no host was asked");
+  assert.deepEqual(resumes, [], "no Valkey was resumed");
+  const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
+  for (const [name] of bodies) {
+    assert.equal(actionNamed(name).agent.mode, "person");
+    assert.deepEqual(actionNamed(name).agent.tools, [], `${name}: no tool reaches it`);
+    assert.ok(!PAGE_ASKABLE_ACTIONS.includes(name), `${name}: a page a job wrote never asks it`);
+  }
+});
+
+test("Resume the deployment's Valkey: where the console and the .env name two, it resumes the .env's alone, names both, and refuses once they agree (#1293 PR 6)", async () => {
+  const { paths } = deployment();
+  const calls = [];
+  const fleet = {
+    snapshot: async () => ({}),
+    resume: async () => (calls.push("resume"), { results: [] }),
+    // The reader plans again at the switch, as `resumeDeployment` does: two that agree by then are refused, nothing resumed.
+    resumeDeployment: async () => (agree ? { refused: "the two Valkeys agree now, so the fleet's own resume resumes the deployment's" } : (calls.push("resumeDeployment"), { results: [{ shown: "redis://env/0", res: { ok: true, queues: ["pi-jobs", "pi-jobs@mini1"] } }], disagreement: null })),
+  };
+  let agree = false;
+  const two = { refused: "VALKEY_URL differs: it resumes neither", disagreement: "this shell's VALKEY_URL and the deployment .env's differ", deploymentShown: "redis://env/0", otherShown: "redis://shell/0", resumeArgv: ["pi-dispatch", "resume", "--valkey-url", "redis://env/0"] };
+  const c = await start({ paths, a: { fleet, killSwitchPlanFn: ({ paused }) => (agree || paused ? { urls: ["redis://env/0"], disagreement: null } : two) } });
+  const plain = await c.act("fleet-resume", {});
+  assert.equal(plain.status, 400, "the fleet's own Resume still refuses");
+  assert.match(plain.json().html ?? "", /Resume the deployment&#39;s Valkey|Resume the deployment's Valkey/);
+  assert.match(plain.json().html ?? "", /<details class="fallback">/, "the command folded, never the way in");
+  const both = await c.both("fleet-resume-deployment", {});
+  assert.equal(both.preview.agent.mode, "person");
+  assert.equal(both.preview.summary[0], "Resume every queue on redis://env/0, the Valkey the deployment's .env names: queued jobs start spending again");
+  assert.match(both.preview.summary[1], /This console's own environment names redis:\/\/shell\/0 \(the shell it was started from\), which the service does not read; nothing is resumed there\./);
+  assert.ok(!JSON.stringify(both.preview).includes("secret-pass"), "a Valkey password is never shown");
+  assert.equal(both.confirm.status, 200, both.confirm.text);
+  assert.deepEqual(calls, ["resumeDeployment"], "the deployment's alone, never the plain resume");
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).outcome], ["fleet-resume-deployment", "ok"]);
+  // They agree now: the fleet's own Resume does it, and this one refuses before anything is resumed.
+  agree = true;
+  const refused = await c.act("fleet-resume-deployment", {});
+  assert.equal(refused.status, 409);
+  assert.match(refused.json().error, /name the same Valkey now/);
+  // Agreeing between the preview and the confirm: the reader's own plan at the switch refuses, nothing resumed.
+  agree = false;
+  const preview = await c.act("fleet-resume-deployment", {});
+  agree = true;
+  const late = await c.confirm("fleet-resume-deployment", preview.json().ticket);
+  assert.notEqual(late.status, 200);
+  assert.deepEqual(calls, ["resumeDeployment"]);
 });
 
 // ---- a host's settings (issue #1293 PR 4, INT-ENV-REGISTRY) ------------------------------------------------------------------

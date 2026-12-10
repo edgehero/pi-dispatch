@@ -75,7 +75,8 @@ const recordOf = (view) => view.data?.run?.record ?? null;
  */
 const kindLabel = (kind) => (isForgeKind(kind) ? "Forge" : "Kind");
 const hiddenRecord = (view) => !recordOf(view) || refusedBeforeStart(recordOf(view));
-const command = (jobId, host = null) => ui.cmd(["pi-dispatch", "chat", jobId], { host: host ? `Run it on ${host}, or a host that holds the session store (PI_SESSIONS_DIR).` : "Run it on a host that holds the session store (PI_SESSIONS_DIR)." });
+// Issue #1293 (PR 6): the terminal chat is folded below the page's own Chat, never beside it as a second way in.
+const command = (jobId, host = null) => ui.fallback([["pi-dispatch", "chat", jobId]], { host: host ? `Run it on ${host}, or a host that holds the session store (PI_SESSIONS_DIR).` : "Run it on a host that holds the session store (PI_SESSIONS_DIR)." });
 
 // ---- run detail ------------------------------------------------------------------------------------------------------
 
@@ -666,7 +667,7 @@ export function runChat(view) {
   const kept = sessionSavedOf(record);
   const why = !kept ? record?.session?.reason ? `${nestedText("session.reason", record.session.reason)} There is no saved transcript to fork.` : "This run's trigger keeps no session (no run.resume), so there is no transcript to fork." : sessionKeyOfRecord(record) === null ? "This run's session cannot be found from its record (a pull or merge request's session is keyed by its head branch, which the record does not carry), so a fork would refuse." : null;
   if (why !== null) return titled(title, html`${status}<p class="note">${why}</p>`);
-  return titled(title, html`${status}<p class="note">Continue it in your own pi, as a fork of its session: run this on a host that holds the session store (PI_SESSIONS_DIR). The session's transcript is not redacted and goes to your pi's provider; the run's own transcript is never written.</p>${chat.newer?.jobId ? html`<p class="warn">The session holds a later run's turns too: ${runLink(chat.newer.jobId)} continued it on ${record.target} after this run.</p>` : null}${terminal(jobId)}`);
+  return titled(title, html`${status}<p class="note">Continue it in your own pi, as a fork of its session, on a host that holds the session store (PI_SESSIONS_DIR): its command is below. The session's transcript is not redacted and goes to your pi's provider; the run's own transcript is never written.</p>${chat.newer?.jobId ? html`<p class="warn">The session holds a later run's turns too: ${runLink(chat.newer.jobId)} continued it on ${record.target} after this run.</p>` : null}${terminal(jobId)}`);
 }
 
 /** What a question's record says it is now (issue #917), in fixed words: never model text, never a run's outcome. */
@@ -828,8 +829,9 @@ export function runWorkspace(view) {
   else if (r && ["open", "kept", "unknown"].includes(state.kind) && RUN_ID_RE.test(state.id ?? "")) {
     const verb = state.shell ? "attach" : "open";
     if (!view.readOnly) actions = html`${state.shell ? sandboxBrowserLink(view, state.shell) : null}${typeof state.host === "string" ? sandboxNativeLink({ id: state.id, host: state.host, verb }) : null}`;
-    const copy = typeof state.host === "string" ? sandboxCopy({ id: state.id, host: state.host, verb, config: view.data?.sandboxHosts }) : html`<aside data-sandbox-command>${ui.cmd(["pi-dispatch", "sandbox", state.id], { host: "Run on the host that kept this workspace; its historical host was not recorded." })}</aside>`;
-    more = html`<details class="ws-more"><summary>${view.readOnly || !state.shell ? "Copy the command" : "Copy the command, or end the shell"}</summary><div class="ws-more__b">${copy}${!view.readOnly && state.shell ? ui.actForm({ action: "sandbox-end", hidden: [["host", state.shell.host], ["id", state.shell.id], ["nonce", state.shell.nonce], ["containerId", state.shell.containerId]], label: "Preview End", kind: ["sm", "danger"], icon: "cancel" }) : null}</div></details>`;
+    // Issue #1293 (PR 6): the command folded below Open in Terminal, and End in a fold of its own where a shell is open.
+    const copy = typeof state.host === "string" ? sandboxCopy({ id: state.id, host: state.host, verb, config: view.data?.sandboxHosts }) : html`<aside data-sandbox-command>${ui.fallback([["pi-dispatch", "sandbox", state.id]], { host: "Run on the host that kept this workspace; its historical host was not recorded." })}</aside>`;
+    more = html`${copy}${!view.readOnly && state.shell ? html`<details class="ws-more"><summary>End the shell</summary><div class="ws-more__b">${ui.actForm({ action: "sandbox-end", hidden: [["host", state.shell.host], ["id", state.shell.id], ["nonce", state.shell.nonce], ["containerId", state.shell.containerId]], label: "Preview End", kind: ["sm", "danger"], icon: "cancel" })}</div></details>` : null}`;
   }
   // Who is in it comes first, and what opening it would do depends on who is reading: a watcher never joins, they only see.
   const driver = state.shell ? view.data?.browserGateways?.drivers?.find((s) => s.host === state.shell.host && s.id === state.shell.id && s.containerId === state.shell.containerId && s.nonce === state.shell.nonce) : null;
@@ -1356,7 +1358,7 @@ function failedCallsKept(view) {
 export function runTerminal(view) {
   const chat = view.data?.chat;
   if (view.role !== "operator" || refusedBeforeStart(recordOf(view)) || !["live", "reply"].includes(chat?.mode)) return html``;
-  return titled("Terminal chat", command(view.query.id, recordOf(view)?.host ?? view.data?.activeRun?.host));
+  return titled("Terminal chat", html`<p class="note">This page's Chat is the way in. The same chat from your own terminal pi:</p>${command(view.query.id, recordOf(view)?.host ?? view.data?.activeRun?.host)}`);
 }
 
 export function runActionsPanel(view) {

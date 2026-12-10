@@ -230,9 +230,24 @@ export const fleetBar = (v) => {
           )
         : null
     }${statistic(count("active"), "active")}${statistic(count("delayed"), "delayed")}${statistic(held, "held")}${statistic(count("failed"), "awaiting retry", "failed")}</div><div class="fl-bar__btns">${buttons}</div></div>${s.queue?.fleetDegraded ? ui.banner({ status: "attention", title: registryReadInPart(s) ? "Registry read in part" : "Registry not read", body: hostsUnread(s) ? HOSTS_UNREAD_TEXT : html`${registryReadInPart(s) ? registryPartText(s) : REGISTRY_UNREAD_TEXT} Registry rows last read ${s.hostsReadAt ? timeHtml(s.hostsReadAt) : "at an unknown time"}.`, sm: true }) : null}${!paused.length && online.none ? ui.banner({ status: "attention", title: NO_WORKER_TEXT, sm: true }) : online.staleBeats ? html`<p class="muted">${STALE_BEATS_TEXT}</p>` : null}${mismatch?.disagreement ? ui.banner({ status: "attention", title: "Two Valkeys: this console and the service disagree",
-          block: true, body: html`<p>${mismatch.disagreement}</p><p>A pause reaches both; a resume neither until they agree.</p>`, sm: true }) : null}${mismatch?.refused ? html`<div class="pp-refusal tone-refused" role="region" aria-label="Resume refused"><p class="pp-refusal__h">${ui.icon("refused")}Refused: Resume the fleet</p><p>${mismatch.refused}</p>${v.role === "operator" && Array.isArray(mismatch.resumeArgv) ? ui.cmd(mismatch.resumeArgv) : null}<p><b>Nothing was changed.</b> One queue can still be resumed on the Valkey this console read it from.</p></div>` : mismatch?.disagreement && v.role === "operator" && Array.isArray(mismatch.resumeArgv) ? ui.cmd(mismatch.resumeArgv) : null}<p class="pp-src">${ui.icon("beat", { size: "sm" })}<span>Read ${ageText(Math.max(0, v.now - Number(s.at ?? s.readAt ?? v.now)))} ago from ${v.role === "operator" ? html`<span class="code">${s.valkey ?? "the deployment's Valkey"}</span>` : "the deployment's Valkey"} and ${hostsUnread(s) ? html`no host's registry row: the hosts could not be read` : html`${list(s.hostBudgets).length} hosts' registry rows${hostsAsLastRead(s) ? ` ${HOSTS_AS_LAST_READ}` : ""}`}. Live: this panel redraws when the fleet changes.</span></p></div>`,
+          block: true, body: html`<p>${mismatch.disagreement}</p><p>A pause reaches both; a resume neither until they agree.</p>`, sm: true }) : null}${mismatch?.refused ? html`<div class="pp-refusal tone-refused" role="region" aria-label="Resume refused"><p class="pp-refusal__h">${ui.icon("refused")}Refused: Resume the fleet</p><p>${mismatch.disagreement ? RESUME_NEITHER : mismatch.refused}</p><p><b>Nothing was changed.</b> One queue can still be resumed on the Valkey this console read it from.</p>${deploymentResume(v, mismatch)}</div>` : mismatch?.disagreement ? deploymentResume(v, mismatch) : null}<p class="pp-src">${ui.icon("beat", { size: "sm" })}<span>Read ${ageText(Math.max(0, v.now - Number(s.at ?? s.readAt ?? v.now)))} ago from ${v.role === "operator" ? html`<span class="code">${s.valkey ?? "the deployment's Valkey"}</span>` : "the deployment's Valkey"} and ${hostsUnread(s) ? html`no host's registry row: the hosts could not be read` : html`${list(s.hostBudgets).length} hosts' registry rows${hostsAsLastRead(s) ? ` ${HOSTS_AS_LAST_READ}` : ""}`}. Live: this panel redraws when the fleet changes.</span></p></div>`,
   });
 };
+
+/**
+ * Issue #1293 (PR 6): where this console and the deployment's `.env` name two Valkeys, the deployment's own resume as a
+ * button (`fleet-resume-deployment`): the `.env`'s, the one its workers read, and nothing on the other; its command folded
+ * below it. A read-only console says why in its place, the command folded the same way; a viewer gets neither.
+ */
+/** Why Resume the fleet refuses where two Valkeys disagree, after the banner that names them. */
+export const RESUME_NEITHER = "A resume would start jobs on only one of them, so Resume the fleet resumes neither.";
+function deploymentResume(v, mismatch) {
+  if (v.role !== "operator" || !Array.isArray(mismatch?.resumeArgv)) return null;
+  const which = typeof mismatch.deploymentShown === "string" ? html`<span class="code">${mismatch.deploymentShown}</span>, the one its .env names` : "the Valkey its .env names";
+  const fold = ui.fallback([mismatch.resumeArgv]);
+  if (v.readOnly) return html`<p>This console is read-only, so it resumes no Valkey.</p>${fold}`;
+  return html`<p>The deployment's workers read their jobs from ${which}. Resuming it starts their jobs again and leaves the other as it is.</p>${ui.actForm({ action: "fleet-resume-deployment", label: "Resume the deployment's Valkey", icon: "play", kind: ["sm"] })}${fold}`;
+}
 
 export const fleetQueues = wrap(
   "Queues",

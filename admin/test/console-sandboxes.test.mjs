@@ -63,7 +63,7 @@ test("browser attachment is offered only for the exact live incarnation on an en
   const filled = await SANDBOX_DRAW["sandboxes-browser-enabled.operator"]();
   const document = filled.split('id="p-sb-open" data-panel>')[1].split('</section>')[0];
   assert.match(document, /href="\/sandbox\/gateway\/launch\?host=mini1&amp;id=gh-9575"/);
-  assert.match(document, /Open in browser/); assert.match(document, /pi-dispatch-open:/); assert.match(document, /Copy the command/);
+  assert.match(document, /Open in browser/); assert.match(document, /pi-dispatch-open:/); assert.match(document, /<details class="fallback"><summary>[^]*?Or on the host<\/summary>/, "the command folded below Open in Terminal (issue #1293 PR 6)");
   for (const panel of ["p-sb-run", "p-sb-new", "p-sb-kept"]) assert.doesNotMatch(filled.split(`id="${panel}" data-panel>`)[1].split('</section>')[0], /sandbox\/gateway\/launch/, `${panel}: unopened workspace has no browser attach`);
   for (const state of ["sandboxes-populated.operator", "sandboxes-browser-readonly.operator", "sandboxes-browser-unavailable.operator"]) assert.doesNotMatch(await SANDBOX_DRAW[state](), /href="\/sandbox\/gateway\/launch/);
   const shell = { host: "mini1", id: "gh-9575", containerId: "a".repeat(64), nonce: "b".repeat(32) };
