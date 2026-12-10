@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseConnection } from "../src/connection.mjs";
-import { enqueueHostRequest, hostRequestOf, hostRequestSlotKey, hostRequestsQueueName, readHostRequest, startHostRequestsWorker } from "../src/host-requests.mjs";
+import { enqueueHostRequest, hostRequestOf, hostRequestResultKey, hostRequestSlotKey, hostRequestsQueueName, readHostRequest, startHostRequestsWorker } from "../src/host-requests.mjs";
 import { HOST_CHILD_OPERATIONS, HOST_LIMITS, HOST_OPERATIONS, HOST_OVERLAY_OPERATIONS, HOST_REQUESTS_VERSION, SETUP_EFFECTS, SETUP_OPERATIONS, SETUP_REASONS, hostInputOf, validHostResult } from "../src/setup-contract.mjs";
 import { hostNamesField, parseHostNames, parseHostRequests, readLiveHosts } from "../src/host-registry.mjs";
 import { hostRequestsEnabled } from "../src/config.mjs";
@@ -17,7 +17,7 @@ const request = (n = 0, over = {}) => ({ version: HOST_REQUESTS_VERSION, id: hex
 
 function redisFake() {
 	const values = new Map();
-	return { values, set: async (key, value, ...args) => { if (args.includes("NX") && values.has(key)) return null; values.set(key, value); return "OK"; }, eval: async (_script, _count, key, value) => { if (values.get(key) === value) return Number(values.delete(key)); return 0; } };
+	return { values, get: async (key) => values.get(key) ?? null, set: async (key, value, ...args) => { if (args.includes("NX") && values.has(key)) return null; values.set(key, value); return "OK"; }, eval: async (_script, _count, key, value) => { if (values.get(key) === value) return Number(values.delete(key)); return 0; } };
 }
 
 function queueFake(redis = redisFake(), host = "worker-a") {
@@ -241,4 +241,31 @@ test("a field of a request or a result is a string before any pattern is asked o
 	assert.equal(got.reason, "invalid-request");
 	assert.deepEqual(w.lines.map(([, d]) => [typeof d.id, d.by]), [["string", null]]);
 	assert.equal(w.calls.length, 0);
+});
+
+test("a secret's set carries its sealed value with its apply alone, its job goes as it ends, and its answer is read apart (#1293 PR 5)", async () => {
+	const sealed = { v: 1, keyId: "0123456789abcdef", epk: "A".repeat(43), nonce: "B".repeat(16), ct: "C".repeat(40) };
+	const secret = (n, phase, input) => request(n, { op: "env-set", phase, ...(phase === "apply" ? { expected: "e".repeat(64) } : {}), input });
+	const add = { key: "WEBHOOK_SECRET", mode: "add", restart: "now" };
+	assert.deepEqual(hostRequestOf(secret(1, "plan", add)).request.input, add);
+	assert.equal(hostRequestOf(secret(1, "plan", { ...add, sealed })).refused, "invalid-request", "a plan never carries a value");
+	assert.equal(hostRequestOf(secret(1, "apply", add)).refused, "invalid-request", "a secret's apply carries its sealed value");
+	assert.equal(hostRequestOf(secret(1, "plan", { ...add, appHook: true })).refused, "invalid-request", "the App's webhook secret is asked with the apply alone");
+	assert.deepEqual(hostRequestOf(secret(1, "apply", { ...add, sealed, appHook: true })).request.input, { ...add, sealed, appHook: true });
+	assert.equal(hostRequestOf(secret(1, "apply", { ...add, sealed: { ...sealed, keyId: ["0123456789abcdef"] } })).refused, "invalid-request", "a sealed value's fields are strings");
+	const redis = redisFake();
+	const queue = queueFake(redis);
+	assert.equal((await enqueueHostRequest(queue, secret(2, "plan", add), { now: () => instant })).state, "pending");
+	assert.equal((await enqueueHostRequest(queue, secret(3, "apply", { ...add, sealed }), { now: () => instant })).state, "pending");
+	assert.deepEqual([queue.jobs.get(hex(2)).opts.removeOnComplete, queue.jobs.get(hex(2)).opts.removeOnFail], [{ age: 7 * 86_400, count: 1000 }, { age: 7 * 86_400, count: 1000 }], "a plan's answer is kept as any other");
+	assert.deepEqual([queue.jobs.get(hex(3)).opts.removeOnComplete, queue.jobs.get(hex(3)).opts.removeOnFail], [true, true], "a sealed value's job goes when it completes or fails");
+	// Its answer, once its job is gone, is read from its own key through the same allowlist, for its host and operation.
+	queue.jobs.delete(hex(3));
+	const answer = { version: 1, id: hex(3), op: "env-set", phase: "apply", state: "applied", reason: "ready", effects: ["write-env"] };
+	redis.values.set(hostRequestResultKey("worker-a", hex(3)), JSON.stringify(answer));
+	assert.deepEqual(await readHostRequest(queue, hex(3), { host: "worker-a", op: "env-set" }), { id: hex(3), state: "done", result: answer });
+	assert.deepEqual(await readHostRequest(queue, hex(3), { host: "worker-a", op: "doctor" }), { id: hex(3), state: "unknown", gone: true }, "another operation's answer is no answer");
+	assert.deepEqual(await readHostRequest(queue, hex(3), { host: "worker-b", op: "env-set" }), { id: hex(3), state: "unknown", gone: true }, "another host's queue");
+	redis.values.set(hostRequestResultKey("worker-a", hex(3)), JSON.stringify({ ...answer, plan: { value: "x" } }));
+	assert.deepEqual(await readHostRequest(queue, hex(3), { host: "worker-a", op: "env-set" }), { id: hex(3), state: "unknown", gone: true }, "an answer off the contract");
 });

@@ -155,6 +155,14 @@ const IDLE_PODMAN_SERVICE = async () => ({ read: true, loaded: true, running: fa
 /** A running service's answer for the default test socket, started at `startedAtMs`. */
 const RUNNING_PODMAN_SERVICE = (startedAtMs) => async () => ({ read: true, loaded: true, running: true, startedAtMs, environment: {}, environmentFiles: [], unitPaths: [], modules: [], manager: { read: true, environment: {}, modules: [] }, listen: ["/test.sock"] });
 
+/** One in-memory seal key for every boot this file makes (issue #1293 PR 5): the real loader would write a file in the working folder. */
+const SEAL_KEY = await (async () => {
+	const { generateKeyPairSync, createHash } = await import("node:crypto");
+	const { privateKey, publicKey } = generateKeyPairSync("x25519");
+	const publicRaw = Buffer.from(publicKey.export({ format: "jwk" }).x, "base64url");
+	return { privateKey, publicRaw, sealKey: publicRaw.toString("base64url"), keyId: createHash("sha256").update(publicRaw).digest("hex").slice(0, 16) };
+})();
+
 async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorSpawner, makeAuth, makeHost, makeGitLabAuth, makeGitLabHost, makeReaper, makeLogSink, makeRecordWriter, makeLogReaper, makeSandboxReaper, makeSandboxNetworkSweeper, makeRetentionSweep, makeSweepFollowUps, makeRunContainer, makeHostRegistry, makeScopeClaimSweeper, makeClaimSweeper, makeBackendRegistry, extraBackends, order, stops, now, authResolveTimeoutMs, resolveDockerEndpoint, readDaemonFacts, jobUserIdentity, bootImage, observationFs, loadConfig, readPodmanInfo, makePodmanReaper, makePodmanBackend, readOpenshellVersions, makeOpenshellReaper, makeOpenshellBackend, listRunningSandboxes, ensureJobsDir, ensureUnderAccountRoot, ensureSandboxDir, judgeValkey, readPodmanService, sleep, watchFs, watchScopedLimits, watchProjects, readMirroredRecord, readCgroupFile, readProgressKey, makeCpuReserve, execDockerBounded, listJobContainers, workerHostBudget, workerRunningJobs, makePrepareWorkspace, makeLiveTranscriptOpener, makeStatusCommenter, makeRunMirror, makePortfolioSnapshot, finishModelAttempt, serveHistory, serveArtifacts, keepServing, makeLifecycleFeed, makeLifecycleFeedReaper, startLocalEventReconciler, makeResidentSupervisor, makeResidentReapers, makeResidentRunner, makeImagePreflight, makeResidentForgeReader, residentForgeFetch, durable = {} } = {}) {
 	// Every real socket in this helper must use the injected test service, including callers that only override other settings.
 	env = { VALKEY_URL, ...env };
@@ -310,6 +318,8 @@ async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorS
 				bootLines.push(String(chunk));
 				return true;
 			},
+			// Issue #1293 (PR 5): the seal key is made in memory here, never as a file in the test's working folder.
+			loadHostSealKey: () => ({ key: SEAL_KEY, created: false }),
 			makeAuth: auth,
 			makeHost,
 			createWorkerFn,

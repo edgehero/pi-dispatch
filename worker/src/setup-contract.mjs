@@ -3,8 +3,8 @@ export const SETUP_VERSION = 1;
 export const SETUP_LIMITS = Object.freeze({ inputBytes: 64 * 1024, outputBytes: 256 * 1024, keyBytes: 4096, serviceMs: 60_000, doctorMs: 120_000, killGraceMs: 2000, readinessMs: 90_000 });
 export const SETUP_OPERATIONS = Object.freeze(["setup-worker-install", "setup-worker-start", "setup-worker-stop", "setup-worker-restart", "setup-receiver-install", "setup-receiver-start", "setup-receiver-stop", "setup-receiver-restart", "setup-egress-start", "setup-doctor", "setup-provider-key", "setup-provider-key-replace", "setup-env-set", "setup-env-unset"]);
 export const SETUP_STATES = Object.freeze(["planned", "unchanged", "applied", "refused", "partial", "unknown"]);
-export const SETUP_REASONS = Object.freeze(["ready", "invalid-request", "unsupported", "unavailable", "unsafe-deployment", "unsafe-entry", "foreign-service", "missing-service", "missing-receiver", "service-exists", "manager-unavailable", "unsafe-dependencies", "plan-stale", "setup-busy", "process-failed", "process-timeout", "readback-unavailable", "already-running", "egress-off", "gateway-egress", "remote-runtime", "unsafe-proxy", "proxy-refresh-required", "provider-unsupported", "provider-host-auth", "provider-shadowed", "provider-managed", "key-present", "key-missing", "key-invalid", "env-unsafe", "doctor-incomplete", "doctor-published", "expired", "wrong-host", "running", "restarting", "not-managed", "requests-full", "host-takes-no-requests", "host-not-live", "host-did-not-answer", "registry-unread", "key-unknown", "key-never", "key-local", "key-secret", "invalid-value", "settings-invalid"]);
-export const SETUP_EFFECTS = Object.freeze(["write-worker-unit", "write-receiver-unit", "start-worker", "start-receiver", "stop-worker", "stop-receiver", "restart-worker", "restart-receiver", "write-stack-files", "start-valkey", "start-proxy", "start-keeper", "write-provider-key", "publish-doctor", "start-doctor", "restart-scheduled", "write-env", "write-settings"]);
+export const SETUP_REASONS = Object.freeze(["ready", "invalid-request", "unsupported", "unavailable", "unsafe-deployment", "unsafe-entry", "foreign-service", "missing-service", "missing-receiver", "service-exists", "manager-unavailable", "unsafe-dependencies", "plan-stale", "setup-busy", "process-failed", "process-timeout", "readback-unavailable", "already-running", "egress-off", "gateway-egress", "remote-runtime", "unsafe-proxy", "proxy-refresh-required", "provider-unsupported", "provider-host-auth", "provider-shadowed", "provider-managed", "key-present", "key-missing", "key-invalid", "env-unsafe", "doctor-incomplete", "doctor-published", "expired", "wrong-host", "running", "restarting", "not-managed", "requests-full", "host-takes-no-requests", "host-not-live", "host-did-not-answer", "registry-unread", "key-unknown", "key-never", "key-local", "key-secret", "invalid-value", "settings-invalid", "seal-invalid", "key-not-secret", "no-seal-key", "seal-key-changed", "app-hook-failed"]);
+export const SETUP_EFFECTS = Object.freeze(["write-worker-unit", "write-receiver-unit", "start-worker", "start-receiver", "stop-worker", "stop-receiver", "restart-worker", "restart-receiver", "write-stack-files", "start-valkey", "start-proxy", "start-keeper", "write-provider-key", "publish-doctor", "start-doctor", "restart-scheduled", "write-env", "write-settings", "set-app-hook"]);
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const keys = (value, allowed) => object(value) && Object.keys(value).every((key) => allowed.includes(key));
 const short = (value, max = 128) => typeof value === "string" && value.length > 0 && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value);
@@ -78,7 +78,35 @@ export const HOST_RESTART_MODES = Object.freeze(["drained", "now"]);
  * for a plan and thirty for an apply, 32 pending per host, results kept 7 days and 1,000 jobs, a drained restart's
  * deadline 1 to 240 minutes, and a request stamped up to 30 seconds ahead of the host's clock still taken.
  */
-export const HOST_LIMITS = Object.freeze({ requestTtlMs: 120_000, planWaitMs: 10_000, applyWaitMs: 30_000, pendingMax: 32, resultAgeSeconds: 7 * 86_400, resultCount: 1000, deadlineMinMinutes: 1, deadlineMaxMinutes: 240, aheadMs: 30_000, jobsListed: 20, envValueMax: 1024, overlayValueMax: 128, envDrainedMinutes: 30 });
+export const HOST_LIMITS = Object.freeze({ requestTtlMs: 120_000, planWaitMs: 10_000, applyWaitMs: 30_000, pendingMax: 32, resultAgeSeconds: 7 * 86_400, resultCount: 1000, deadlineMinMinutes: 1, deadlineMaxMinutes: 240, aheadMs: 30_000, jobsListed: 20, envValueMax: 1024, overlayValueMax: 128, envDrainedMinutes: 30, secretValueMax: 4096 });
+/**
+ * Issue #1293 (PR 5, `INT-HOST-SEAL-KEY`): a secret's `env-set` is Add (the slot empty) or Replace (the slot holds a
+ * value), as a provider key's is (`INT-CONSOLE-SETUP-HOST`), and carries its value only at the apply, sealed to the host's
+ * key: `{ v: 1, keyId, epk, nonce, ct }`, never the value. `appHook` (WEBHOOK_SECRET alone) asks the host to set its
+ * GitHub App's webhook secret to the same value. `seal-invalid` (the seal does not open for this request, nothing
+ * written), `key-not-secret` (a sealed value for a key that is no secret), `no-seal-key` (the host's row publishes no
+ * seal key: a worker from before sealed values, or one that refused its key file), `seal-key-changed` (the console's
+ * own: the key a value would be sealed to is not the one the preview named) and `app-hook-failed` (the App's webhook
+ * secret was not set, after the .env was written) join the reasons; `set-app-hook` the effects.
+ */
+export const HOST_SECRET_MODES = Object.freeze(["add", "replace"]);
+export const SEAL_VERSION = 1;
+const B64URL = /^[A-Za-z0-9_-]+$/;
+const b64len = (n) => Math.ceil((n * 4) / 3);
+/**
+ * Whether `v` has a sealed value's shape: exactly `{ v, keyId, epk, nonce, ct }`, version 1, a 16-hex key id, a 32-byte
+ * public key, a 12-byte nonce and a ciphertext of 1 to `secretValueMax` bytes with its 16-byte tag, each a string before
+ * its pattern. The shape alone: only the host's key opens it (`host-seal.mjs`).
+ */
+export function sealedShape(v) {
+	if (v === null || typeof v !== "object" || Array.isArray(v)) return false;
+	const names = Object.keys(v);
+	if (names.length !== 5 || !["v", "keyId", "epk", "nonce", "ct"].every((k) => names.includes(k))) return false;
+	if (v.v !== SEAL_VERSION || typeof v.keyId !== "string" || !/^[a-f0-9]{16}$/.test(v.keyId)) return false;
+	if (typeof v.epk !== "string" || v.epk.length !== b64len(32) || !B64URL.test(v.epk)) return false;
+	if (typeof v.nonce !== "string" || v.nonce.length !== b64len(12) || !B64URL.test(v.nonce)) return false;
+	return typeof v.ct === "string" && B64URL.test(v.ct) && v.ct.length >= b64len(17) && v.ct.length <= b64len(16 + HOST_LIMITS.secretValueMax);
+}
 /** The setup child's operation for a host operation, the transport on the console's own host when its worker cannot answer. */
 export const HOST_CHILD_OPERATIONS = Object.freeze({ doctor: "setup-doctor", "worker-restart": "setup-worker-restart", "receiver-restart": "setup-receiver-restart", "egress-start": "setup-egress-start", "env-set": "setup-env-set", "env-unset": "setup-env-unset" });
 const HOST_MANAGERS = Object.freeze(["systemd", "launchd", "nssm"]);
@@ -91,6 +119,8 @@ const envValueShape = (v, max = HOST_LIMITS.envValueMax) => typeof v === "string
 /** One side of a change: `{ set, value }`, the value null exactly where the key is not set. */
 const envSide = (v, max) => keys(v, ["set", "value"]) && bool(v.set) && (v.set ? envValueShape(v.value, max) : v.value === null);
 const overlayKeyName = (v) => typeof v === "string" && /^[a-z][A-Za-z0-9]{0,31}$/.test(v);
+/** One side of a secret's change: `{ set, value: null }`, never a value. */
+const secretSide = (v) => keys(v, ["set", "value"]) && bool(v.set) && v.value === null;
 
 /**
  * A host operation's input, rebuilt from a closed set (null where it is not one): `worker-restart` takes `mode`, and
@@ -101,6 +131,14 @@ export function hostInputOf(op, input) {
 		if (!keys(input, ["mode", "deadlineMin"]) || !HOST_RESTART_MODES.includes(input.mode)) return null;
 		if (input.mode === "now") return input.deadlineMin === undefined ? { mode: "now" } : null;
 		return count(input.deadlineMin, HOST_LIMITS.deadlineMaxMinutes) && input.deadlineMin >= HOST_LIMITS.deadlineMinMinutes ? { mode: "drained", deadlineMin: input.deadlineMin } : null;
+	}
+	// Issue #1293 (PR 5): a secret's set names its mode and no value; its sealed value rides the apply alone (`hostRequestOf`).
+	if (op === "env-set" && object(input) && input.mode !== undefined) {
+		if (!keys(input, ["key", "mode", "restart", "sealed", "appHook"]) || !envKeyName(input.key) || !HOST_SECRET_MODES.includes(input.mode) || !HOST_ENV_RESTART_MODES.includes(input.restart)) return null;
+		if (input.sealed !== undefined && !sealedShape(input.sealed)) return null;
+		if (input.appHook !== undefined && (typeof input.appHook !== "boolean" || input.key !== "WEBHOOK_SECRET")) return null;
+		const s = input.sealed;
+		return { key: input.key, mode: input.mode, restart: input.restart, ...(s !== undefined ? { sealed: { v: s.v, keyId: s.keyId, epk: s.epk, nonce: s.nonce, ct: s.ct } } : {}), ...(input.appHook !== undefined ? { appHook: input.appHook } : {}) };
 	}
 	if (op === "env-set") return keys(input, ["key", "value", "restart"]) && envKeyName(input.key) && envValueShape(input.value) && HOST_ENV_RESTART_MODES.includes(input.restart) ? { key: input.key, value: input.value, restart: input.restart } : null;
 	if (op === "env-unset") return keys(input, ["key", "restart"]) && envKeyName(input.key) && HOST_ENV_RESTART_MODES.includes(input.restart) ? { key: input.key, restart: input.restart } : null;
@@ -118,7 +156,12 @@ function hostPlanOk(op, plan) {
 	if (op === "receiver-restart") return keys(plan, ["installed", "running", "manager"]) && bool(plan.installed) && bool(plan.running) && (plan.manager === null || HOST_MANAGERS.includes(plan.manager));
 	if (HOST_ENV_OPERATIONS.includes(op)) {
 		const r = plan?.restart;
-		return keys(plan, ["key", "before", "after", "widens", "restart", "jobs", "jobsMore"]) && envKeyName(plan.key) && envSide(plan.before) && envSide(plan.after) && bool(plan.widens)
+		// Issue #1293 (PR 5): a secret's plan says set or not set and never a value, and Add or Replace with the slot it saw.
+		const secret = op === "env-set" && plan?.secret === true;
+		const sides = secret
+			? secretSide(plan.before) && secretSide(plan.after) && plan.after.set === true && HOST_SECRET_MODES.includes(plan.mode) && (plan.mode === "replace") === plan.before.set && bool(plan.appHook)
+			: envSide(plan.before) && envSide(plan.after);
+		return keys(plan, ["key", "before", "after", "widens", "restart", "jobs", "jobsMore", ...(secret ? ["secret", "mode", "appHook"] : [])]) && envKeyName(plan.key) && sides && bool(plan.widens)
 			&& keys(r, ["services", "mode", "deadlineMin", "managed", "manager"]) && Array.isArray(r.services) && r.services.length <= 2 && new Set(r.services).size === r.services.length && r.services.every((s) => s === "worker" || s === "receiver")
 			&& [...HOST_ENV_RESTART_MODES, "live"].includes(r.mode) && (r.mode === "live") === (r.services.length === 0) && (r.deadlineMin === null || count(r.deadlineMin, HOST_LIMITS.deadlineMaxMinutes)) && bool(r.managed) && (r.manager === null || HOST_MANAGERS.includes(r.manager))
 			&& Array.isArray(plan.jobs) && plan.jobs.length <= HOST_LIMITS.jobsListed && plan.jobs.every((j) => keys(j, ["id", "ageSec"]) && typeof j.id === "string" && /^[A-Za-z0-9._:-]{1,128}$/.test(j.id) && count(j.ageSec)) && count(plan.jobsMore);

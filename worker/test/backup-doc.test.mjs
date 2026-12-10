@@ -162,6 +162,8 @@ const FIXED_STORES = new Map([
 	["egress-grants/", [["worker/src/egress-proxy-state.mjs", 'GRANTS_DIR_NAME = "egress-grants"']]],
 	["opener/hosts.json", [["worker/src/opener-cli.mjs", '"pi-dispatch", "opener")'], ["worker/src/opener-cli.mjs", 'join(directory, "hosts.json")']]],
 	["valkey.env", [["worker/src/podman-stack.mjs", '".config", "pi-dispatch", "valkey.env"']]],
+	// Issue #1293 (PR 5): a host's seal key, beside its .env.
+	["host-seal.key", [["worker/src/host-seal.mjs", 'HOST_SEAL_KEY_FILE = "host-seal.key"']]],
 	["packages/.undo", [["worker/src/packages.mjs", 'PACKAGES_SUBDIR = "packages"'], ["worker/src/package-stage.mjs", 'UNDO_DIR = ".undo"']]],
 	["pi-dispatch-valkey-data", [["worker/src/valkey-auth.mjs", 'VALKEY_VOLUME = "pi-dispatch-valkey-data"']]],
 	[".pi-dispatch-valkey-volume.json", [["worker/src/valkey-auth.mjs", 'VALKEY_VOLUME_RECORD = ".pi-dispatch-valkey-volume.json"'], ["worker/src/up.mjs", "join(cwd, VALKEY_VOLUME_RECORD)"], ["admin/src/setup-wizard.ts", "join(dir, VALKEY_VOLUME_RECORD)"]]],

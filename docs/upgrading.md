@@ -592,6 +592,23 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: a host's secrets set from the console, sealed to its key, and a project's bundle on its page (#1293)
+
+A person sets a secret of any host's `.env` (a forge token, a webhook secret, a provider's API key) from Connections,
+write-only, sealed to that host's own key; Generate secret makes a receiver's webhook secret; and a project's secret
+bundle is bound on its page ([a host's secret values](secrets.md#a-hosts-secret-values)). **Release the worker and the
+console together**: a console of this release offers no secret form for a host whose worker publishes no seal key. The
+job image and the receiver have no change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Deployment folder | NEW `host-seal.key` (0600, the worker's account), made by the worker at its first start where it takes host requests ([backup](backup.md)). Nothing to move: deleting it makes a new key at the next start. |
+| Valkey keys | The host's registry row gains `sealKey` and `sealKeyId` (a public key and its id). NEW `host:req:result:<host>:<id>`, a sealed request's answer for two minutes. A worker of an earlier release publishes neither and takes no sealed value; nothing to move. |
+| Triggers file | The console now writes `secretBundles` (a project's binding). Its shape is as before, and no version moves. |
+| Console audit log | Five new write kinds, `host-secret-add`, `host-secret-replace`, `host-webhook-secret`, `project-bundle-set` and `project-bundle-unset`, never a value or a reference. |
+| Mixed versions | A worker of an earlier release reads a sealed request as one it cannot take (`invalid-request`) and writes nothing; the console asks none of it, since its row has no seal key. |
+| Job data, run records | Nothing changes, and no version moves. |
+
 ### Unreleased: a resident's messages, and the item reads its worker makes for it (#1266, #1263)
 
 A resident's entry may say who may message it (`messages`: a person, and the residents it names, each pair named by

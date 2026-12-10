@@ -36,6 +36,9 @@
  *
  * `restartNeeded` (issue #1293) is a third such list, of `.env` key names (`restart-needed.mjs`), and `hostRequests` an
  * integer, the host-request contract version the worker answers (`host-requests.mjs`), "" where it answers none.
+ * `sealKey` and `sealKeyId` (issue #1293 PR 5, `INT-HOST-SEAL-KEY`) are the public half of the host's seal key (base64url
+ * of its 32 raw bytes) and its id (the first 16 hex of their SHA-256), "" where it has none; read back as a pair, both
+ * null unless the id is the key's own.
  *
  * `imageCaps` and `credProviders` (issue #1155) carry a list too, built by `hostNamesField` and read back by
  * `parseHostNames`: JSON of names, sorted, each of one grammar and at most `HOST_NAMES_MAX` of them. `imageCaps` is the
@@ -52,6 +55,7 @@
  * will never remove.
  */
 
+import { createHash } from "node:crypto";
 import { parseJobsMore, parseLiveJobs } from "./live-jobs.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 
@@ -69,6 +73,19 @@ const HOST_NAME_GRAMMAR = Object.freeze({ capability: /^[A-Za-z][A-Za-z0-9]{0,63
 export function parseHostRequests(raw) {
 	const n = typeof raw === "number" ? raw : typeof raw === "string" && /^[1-9][0-9]{0,2}$/.test(raw) ? Number(raw) : NaN;
 	return Number.isSafeInteger(n) && n >= 1 && n <= 999 ? n : null;
+}
+
+/**
+ * Issue #1293 (PR 5): a row's `sealKey` and `sealKeyId` read back, `{ sealKey, sealKeyId }`: both null unless the key is
+ * 32 raw bytes in base64url and the id is the first 16 hex of their SHA-256, so a reader never seals to a key whose
+ * published id is another key's. Here rather than in `host-seal.mjs` to keep this module's graph free of the filesystem.
+ */
+export function parseSealKey(key, id) {
+	const none = { sealKey: null, sealKeyId: null };
+	if (typeof key !== "string" || key.length !== 43 || !/^[A-Za-z0-9_-]+$/.test(key) || typeof id !== "string" || !/^[a-f0-9]{16}$/.test(id)) return none;
+	const raw = Buffer.from(key, "base64url");
+	if (raw.length !== 32 || raw.toString("base64url") !== key) return none;
+	return createHash("sha256").update(raw).digest("hex").slice(0, 16) === id ? { sealKey: key, sealKeyId: id } : none;
 }
 
 /** How many names one list carries. A longer list is published as unknown, never cut: a name cut off reads as one the host lacks. */
@@ -484,6 +501,8 @@ export async function readLiveHosts(redis, { now = () => Date.now(), timeoutMs =
 				// changed since it started (`[]` for none, null where unknown or from a worker before the field).
 				hostRequests: parseHostRequests(row.hostRequests),
 				restartNeeded: parseHostNames(row.restartNeeded, "envKey"),
+				// Issue #1293 (PR 5): the host's seal key and its id, a pair, both null for none or for an id not the key's own.
+				...parseSealKey(row.sealKey, row.sealKeyId),
 				// Derived rather than stored, so the panel can say "stale 2m" about a row that still lives.
 				// A row whose clock is AHEAD of ours reads as 0 rather than negative: the difference is the
 				// skew between two machines, which is its own signal and not this field's to report (`skewMs` is).

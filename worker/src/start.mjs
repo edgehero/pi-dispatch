@@ -128,6 +128,8 @@ import { checkSecretFilesPlacement } from "./secret-files-placement.mjs";
 import { startSandboxPrepareWorker } from "./sandbox-prepare-requests.mjs";
 // Issue #1293 (INT-HOST-REQUESTS): the console's host requests, the worker restarting itself, and the settings changed since boot.
 import { startHostRequestsWorker } from "./host-requests.mjs";
+import { HOST_SEAL_KEY_FILE, hostSealOpener, loadHostSealKey } from "./host-seal.mjs";
+import { makeGithubAppHook } from "./github-app-hook.mjs";
 import { egressOps, makeHostOperations, receiverOps } from "./host-operations.mjs";
 import { makeWorkerRestart } from "./worker-restart.mjs";
 import { bootRestartNeeded } from "./restart-needed.mjs";
@@ -1087,6 +1089,9 @@ export async function startWorker(
 		// sees what each is handed, builds no BullMQ Worker and reads no deployment file.
 		startHostRequestsWorker: startHostRequestsWorkerFn = startHostRequestsWorker,
 		bootRestartNeeded: bootRestartNeededFn = bootRestartNeeded,
+		// Issue #1293 (PR 5, INT-HOST-SEAL-KEY): this host's seal key, made in the deployment folder at the first start, a seam
+		// so a wiring test makes no file in its working folder.
+		loadHostSealKey: loadHostSealKeyFn = loadHostSealKey,
 		makeSandboxInventory: makeSandboxInventoryFn = makeSandboxInventory,
 		listSandboxes: listSandboxesFn = listSandboxes,
 		makeSandboxNetworkSweeper: makeSandboxNetworkSweeperFn = makeSandboxNetworkSweeper,
@@ -1287,6 +1292,14 @@ export async function startWorker(
 	// `openshellUsed` (issue #707, review round 2 of #715): an openshell venue on Podman is the queue's engine where no
 	// `local` or `podman` venue is (`openshellSetupOf`), and the judgement refuses root's listener there as `up` does. Left
 	// out, as it was, the rule saw no openshell venue and the boot took a root-held Valkey `up` had refused.
+	// Issue #1293 (PR 5, INT-HOST-SEAL-KEY): this host's seal key, where it answers host requests: made once in the
+	// deployment folder (an exclusive 0600 create, never through a link), refused and never replaced when its file is a
+	// link or not this account's owner-only file, which costs only the console's sealed values for this host (its row then
+	// publishes no key). The key id is logged so a person can hold the console's to the host's; never the key.
+	const sealLoaded = config.hostRequests ? loadHostSealKeyFn({ dir: process.cwd() }) : null;
+	if (sealLoaded?.key) log("host_seal_key", { keyId: sealLoaded.key.keyId, created: sealLoaded.created === true });
+	else if (sealLoaded?.refusal) log("host_seal_key_refused", { file: HOST_SEAL_KEY_FILE, reason: sealLoaded.refusal });
+	const hostSeal = sealLoaded?.key ? hostSealOpener(sealLoaded.key) : null;
 	const valkey = await judgeValkey({ url: config.valkeyUrl, venues: { localUsed: localBlessed, podmanUsed: podmanBlessed, openshellUsed: openshellBlessed }, env });
 	for (const note of valkey.notes ?? []) log("valkey_note", { note });
 	if (valkey.pinned) log("valkey_pinned", { address: valkey.pinned.address, port: valkey.pinned.port, heldBy: valkey.pinned.heldBy });
@@ -3249,6 +3262,9 @@ export async function startWorker(
 		// Issue #1293 (INT-HOST-REQUESTS): the host-request contract version this worker answers, "" where its `.env` sets
 		// PI_HOST_REQUESTS=0; and the NAMES of the `.env` keys changed since it started, "[]" for none, "" while unknown.
 		hostRequests: config.hostRequests ? HOST_REQUESTS_VERSION : "",
+		// Issue #1293 (PR 5): the public half of this host's seal key and its id, "" for none; never the private key.
+		sealKey: sealLoaded?.key?.sealKey ?? "",
+		sealKeyId: sealLoaded?.key?.keyId ?? "",
 		restartNeeded: () => {
 			const names = restartWatch?.names() ?? null;
 			return names === null ? "" : hostNamesField(names, "envKey");
@@ -4804,6 +4820,9 @@ export async function startWorker(
 				// boot check is this worker's own loadConfig, asked of the environment it would start with.
 				envFile: { dir: deployDir, fs: nodeFs, uid, platform: process.platform, processEnv: env, bootCheck: (next) => loadConfigFn(next) },
 				settingsPath: () => resolvePath(deployDir, config.settingsFile),
+				// Issue #1293 (PR 5, INT-HOST-SEAL-KEY): the seal opener, and this host's GitHub App for its webhook secret.
+				seal: hostSeal,
+				githubApp: config.github?.source === "app" ? makeGithubAppHook({ appId: config.github.appId, privateKey: config.github.privateKey, privateKeyPath: config.github.privateKeyPath, now }) : null,
 				now,
 			});
 			const hostRequests = startHostRequestsWorkerFn({ connection: valkeyConn(), host: config.workerName, operations, now, log });
