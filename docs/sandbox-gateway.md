@@ -11,6 +11,12 @@ isolated by port. Remote origins require HTTPS; the named local development exce
 
 ## Enable it by hand
 
+This stays a step on the host, and the console's Sandboxes and run pages say so. Most settings are a form in the
+console now, but this one cannot be: the gateway needs its own HTTPS address on the host (a hostname apart from the
+console's, a certificate and a TLS front for its listener), which nothing in a browser can make, and its enrollment names
+the addresses this console takes a sign-in from, which no browser request may change. Open in Terminal, with its
+command folded below it, stays the way into a sandbox from every page.
+
 Enrollment is off when `sandbox-gateways.json` is absent. On the console host, write this file in the deployment
 directory, owned by the console account and writable only by that account (mode 0600):
 

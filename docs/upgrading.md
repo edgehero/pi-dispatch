@@ -602,6 +602,24 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: Update pi on a host, Run canary from Models, and a worker's children stopped gracefully (#1293)
+
+A person updates the pi a host's worker account runs as its own from Updates (Update pi on each host), and runs a model
+canary from Models on the host that kept its runs (Run canary, paid); each host's worker runs it after a preview
+([Updates](console.md#updates), [canaries](canary.md#run-canary-from-models)). A worker that stops or restarts now sends
+each child it runs a SIGTERM and waits up to 20 seconds before it kills it, so a canary stops its replay's container and
+gives the deployment lease back first. **Release the worker and the console together**: a worker of an earlier release
+answers both requests as an operation it does not know (`unsupported`), and the console says so; nothing is done. The
+job image and the receiver have no change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW `updates:pi-update:<host>` `{ v, host, at, state, before, after }`, 7 days, written by a host's worker when a person's pi update ends (`INT-UPDATES-KEYS`). Deleting it changes no job; nothing to move. |
+| Deployment folder | Nothing new. A pi update holds the deployment's setup lock (`.pi-dispatch-setup.lock`) while it runs, at most ten minutes; a setup step or an upgrade asked meanwhile is refused as busy. |
+| Console audit log | Two new write kinds, `host-pi-update` and `host-canary` (the canary's audit row carries its reserve, the cap). |
+| Mixed versions | A console of an earlier release offers neither button. A canary run from a terminal on a host of this release stops gracefully on Ctrl-C at any step, as one asked of its worker does. |
+| Job data, run records | Nothing changes, and no version moves; a canary's replays write the run records they always did. |
+
 ### Unreleased: Upgrade a host from the console, and units that set the umask (#1293, #1339, #1371)
 
 A host's worker upgrades its own deployment folder when a person asks from the console, and every unit `service install`

@@ -4375,12 +4375,37 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   a file": a sign-in made the cost of trusting a swapped key after every restart a person's refreshable subscription, so
   first contact now means the first ever, and the console's own state folder, with the remembered devices' checks, is
   where it lives.
+- **A worker's children stop gracefully, pi is updated per host, and a canary is a button** (AMENDED 2026-12-10, PR 6c,
+  the third part of PR 6). A worker that stops or restarts sends each child it runs (doctor, the update look, an import,
+  a pi update, a canary) its process group's SIGTERM, waits up to `CHILD_STOP_GRACE_MS` (20 s) for it to end, and only
+  then kills it, both waits bounded inside the units' 30 s stop; a child with no handler ends at the SIGTERM as before.
+  The canary holds one stop handler from before its lease to the end of its cleanup, so a SIGTERM (or two: systemd
+  signals every process of the unit and the worker signals the group again) stops its replay's container, starts nothing
+  after it, removes its proxy and network and releases the lease (measured with a fake daemon: before, a signal outside a
+  replay, or a second one during its `docker stop`, killed it with the lease held and its resources left). With that, a
+  model canary runs as a host request (`canary`) on the host that kept the runs it replays: Run canary on Models, paid,
+  its preview the reserve (the cap, each replay's share) and that it holds every start on the fleet while it runs, its
+  plan judging first what the canary would refuse for free (the venue, the candidate, the runs kept there, another
+  canary's lease); its bound (30 minutes a replay and ten more) is a SIGTERM and a grace too. Update pi on each host of
+  Updates runs `pi update --all` for the pi the worker's account runs as its own (`pi-update`), never pi-dispatch's
+  copy, as the worker's bounded child under the deployment's setup lock until it ends, so it never runs beside an
+  upgrade; its preview names the installed version, the look's newest with pi-dispatch's checks on it, each staged
+  package's newer version with its canary's verdict, and that no job changes (jobs run the pi of their image); what it
+  changed is published (`updates:pi-update:<host>`) and drawn on the host's row. The browser terminal's per-host switch
+  is NOT built: enabling the gateway needs its own HTTPS origin (a hostname apart from the console's, a certificate, a TLS
+  front) and an enrollment that names the origins this console takes a sign-in from, which `REQ-SANDBOX-BROWSER-GATEWAY`
+  keeps from every browser request, so its sentence moved to section D with why beside it. REJECTED: holding a canary's
+  lease past its worker by a longer lease (the fleet would wait on a dead canary for the length of the lease), killing
+  the canary's container from the worker after the kill (the worker does not know its name, and a second owner of one
+  cleanup is how a removal races a stop), and the setup lock for the canary (it holds the deployment lease, its own
+  exclusion, and changes nothing a setup step reads).
 - **What stays outside the browser, and says why** (issue #1293, section D): signing in before any session exists
   (`./pi-dispatch console`, `pi-dispatch-console link`, the first operator's `token add`); `PI_CONSOLE_READ_ONLY=1`, a
   safety switch a browser must not lift; a console that cannot read Valkey (the 503 page); host setup that needs root
   (Podman's `mounts.conf`, `loginctl enable-linger`, `openshell gateway add` on a venue's page), which doctor names and
-  a person does on the host; the 421 page's `ssh -L` tunnel. Once a person is signed in, devices and tokens are managed
-  on Access.
+  a person does on the host; the 421 page's `ssh -L` tunnel; and (AMENDED 2026-12-10, PR 6c) enabling the sandbox
+  gateway's browser terminal on a host, which needs its own HTTPS origin and an enrollment of the console's sign-in
+  origins. Once a person is signed in, devices and tokens are managed on Access.
 - **The fold** (PR 1, `kit.fallback`): a command is shown only inside a closed fold below the button for the same
   operation, its summary always "Or on the host" (`FALLBACK_SUMMARY`), drawn by bundle.css's `.fallback` after
   WorkShell's folds. PR 1 folds the commands whose button the page already draws: a fresh sandbox's `sandbox --new`
@@ -20991,7 +21016,10 @@ file is the last problem, after every one the card orders. No golden draws it: t
     at once (it lands in the same slow window) and a fixed retry with no doubling (a daemon that stays slow gets one
     more doctor's runtime commands every quarter hour)); a tick while a run
     is in flight starts none; the timers are unref'd and the spawner is an `extraClosers` entry, which kills a run in
-    flight on shutdown. It logs `doctor_published` (`code`, `signal`, `ms`, `published`) or `doctor_spawn_failed`
+    flight on shutdown (AMENDED 2026-12-10, #1293 PR 6c: gracefully, the group's SIGTERM first and the SIGKILL only
+    after `CHILD_STOP_GRACE_MS`, 20 s, for a child that has not ended by then; doctor has no handler, so it ends at the
+    SIGTERM, and its own children may hear the signal first. Its bound keeps the SIGKILL; the canary's, built on the same
+    spawner, does not, `graceAtBound`). It logs `doctor_published` (`code`, `signal`, `ms`, `published`) or `doctor_spawn_failed`
     (`reason`, and for a run killed at its bound `ms` and, where a retry was armed, `retryMs`, its delay), integers and
     names only, and after a run killed at its bound `doctor_helper_not_removed` (`pid`, `reason`) when the rm of that
     run's CPU-reserve helper failed (AMENDED 2026-11-22, #1040).
@@ -25174,3 +25202,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-10 (#1265, #1293 PR 9, the security review) | **`DES-GH-APP-MANIFEST-SETUP` AMENDED**, "From the browser": the form served once and only before an App or a conversion, the loopback listener answering its own name alone, and on a console reached over its LAN listener the create's preview saying what plain HTTP costs there (`OQ-054`'s residuals). Everything else in the entry UNCHANGED, checked. |
 | 2026-12-10 (#1293, PR 8, Upgrade; #1339; #1371) | **`DES-BROWSER-MANAGED-DEPLOYMENT` AMENDED**, NEW bullet "Upgrade, as built": the host's own worker upgrades its folder from a version alone; the record, the answer at once, npm through its own node with no shell under umask 022, the entry check, the receiver by its manager and itself last, drained; going back is Undo's alone and only to the recorded versions, which bounds what a writer of Valkey can ask (`OQ-063`); the console service not restarted, and why; the residuals (a job the old worker runs during the drain may load a module of the new release, as the documented commands' window; a lock a dead worker leaves); six rejected options. **`DES-BROWSER-FIRST-RUN-SETUP` AMENDED** (#1371), "Durable bootstrap": the setup page's `unsafe-entry` sentence names the loose path and mode as `looseSetupAdvice` does, to an operator alone; every rendered unit sets the umask (`UMask=0022`, launchd's `Umask`), an older render still setup's own (`setupOwnRenders`), doctor naming it; what was measured at 002; two rejected options. **`DES-WAITING-REASONS` AMENDED**, NEW top bullet: Upgrade as a `newer-release` row's lever where the host runs an older release than this console and the page may ask it. **UNCHANGED, checked**: `DES-HOST-REGISTRY` (no row field and no durable setting in Valkey; the record is a file in the folder), `DES-STORE-VERSION-WHEN-NEEDED` (no store version moves), `DES-OPERATOR-CONSOLE` (a button and its fold through `hostOperation`, the existing pattern). **Code evidence**: worker/src/host-upgrade.mjs; worker/src/service.mjs -> UNIT_UMASK_LINES, PLIST_UMASK_ENTRY, withoutUmask, setupOwnRenders, unitSetsUmask, TEMPLATE_PINS; worker/src/doctor.mjs -> serviceUmaskChecks, installedServices; deploy/worker.service, deploy/receiver.service, deploy/console.service, deploy/com.pi-dispatch.worker.plist and their worker/deploy mirrors; admin/src/console/host-actions.mjs -> host-upgrade, upgradeLines, upgradeLooseWords, upgradePreview; admin/src/console/wait-words.mjs -> waitActionsOf; admin/src/console/panels/common.mjs -> upgradeOfferOf, upgradeButton, upgradeAskedLine, upgradeLeverCtx, upgradeFold; admin/src/console/panels/fleet.mjs, host.mjs, overview.mjs, run.mjs; admin/src/console/cli.mjs -> consoleOwnVersion, upgradeFacts; admin/src/setup-view.mjs -> unsafeEntryText. |
 | 2026-12-10 (#1293, PR 8, security review) | **`DES-BROWSER-MANAGED-DEPLOYMENT` AMENDED**, "Upgrade, as built": the lockfile resolved and checked against the preview before anything is extracted (the check after the install left foreign code for the next restart), the worker's restart refused while an upgrade installs (it takes no lock and would stop npm with the unit), and a tree left part way finished by an upgrade to the same release. **Code evidence**: worker/src/host-upgrade.mjs; worker/src/host-operations.mjs. |
+| 2026-12-10 (#1293, PR 6c, pi on a host, the canary, the children's stop) | **`DES-BROWSER-MANAGED-DEPLOYMENT` AMENDED**, NEW bullet "A worker's children stop gracefully, pi is updated per host, and a canary is a button": a worker's children get their group's SIGTERM and `CHILD_STOP_GRACE_MS` (20 s) before the SIGKILL; the canary holds one stop handler to the end of its cleanup, with the measurement that made it needed; Run canary on Models as the `canary` host request, paid, previewed with its reserve and its hold on every start; Update pi on each host of Updates as `pi-update`, under the setup lock until it ends, what it changed published; the browser terminal's per-host switch moved to section D with why (its own HTTPS origin, an enrollment of the console's sign-in origins), and the section D bullet AMENDED to name it; with what was rejected. **`DES-DOCTOR-RESULTS-PUBLISHED` AMENDED**: the shutdown ends a run gracefully (SIGTERM, the grace, then SIGKILL); the bound keeps its SIGKILL. **Code evidence**: worker/src/doctor-spawner.mjs -> CHILD_STOP_GRACE_MS, close, graceAtBound; worker/src/canary-runtime.mjs -> CANARY_STOP_SIGNALS; worker/src/pi-update.mjs; worker/src/canary-host.mjs; admin/src/console/host-actions.mjs; admin/src/console/panels/{updates,models,sandboxes}.mjs. |
