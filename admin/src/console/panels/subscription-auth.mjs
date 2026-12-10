@@ -73,7 +73,7 @@ const AUTH_LABELS = Object.freeze({ logout: "Sign out", usage: "Read usage", tri
  */
 function signIn(view, row, host) {
   if (authRowState(view, host) === "no-seal") return html`<p class="sa-note">${host}'s worker publishes no seal key, so no sign-in is started from here: what the provider asks would reach it unsealed. It is from before sealed values, or it refused its key file (its log says host_seal_key_refused).</p>`;
-  return html`<div class="sa-login" data-host-login-box data-host="${host}" data-connection="${row.id}">${ui.actForm({ action: AUTH_ACTION_OF.login, hidden: [["host", host], ["connection", row.id]], label: `Sign in ${row.id}`, kind: ["sm", "primary"] })}<div class="sa-login__live" data-host-login-live hidden aria-live="polite"></div></div>`;
+  return html`<div class="sa-login" data-host-login-box data-host="${host}" data-connection="${row.id}">${ui.actForm({ action: AUTH_ACTION_OF.login, hidden: [["host", host], ["connection", row.id]], label: "Sign in", kind: ["sm", "primary"] })}<div class="sa-login__live" data-host-login-live hidden aria-live="polite"></div></div>`;
 }
 
 function trialNote(row) {
