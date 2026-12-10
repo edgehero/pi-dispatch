@@ -20,6 +20,8 @@ const versions = (from, to) => (to && to !== from ? html`<span class="up-ver">${
 const runLink = (jobId) => (jobId ? html`<a class="link code" href="${`/run?id=${encodeURIComponent(jobId)}`}">${jobId}</a>` : "its run");
 const lineCell = (body) => ({ html: html`<div class="up-line">${body}</div>`, wide: true });
 const actCell = (body) => ({ html: body === null ? null : html`<div class="up-act">${body}</div>`, wide: true });
+// A backup's Restore: its select as wide as its words, and the note on a backup it cannot restore wrapping in its cell.
+const restoreCell = (body) => ({ html: body === null ? null : html`<div class="up-act up-bk">${body}</div>`, wide: true });
 const money = (usd) => (Number.isFinite(usd) ? `$${usd.toFixed(2)}` : null);
 
 /** Why a host cannot adopt, for a person who can do something about it. One sentence for each closed word; a test holds this to the word list. */
@@ -234,8 +236,9 @@ export function updatesRecent(view) {
 
 // ---- Backup (issue #1322, #1293 PR 11) ------------------------------------------------------------------------------------
 
-const JOB_CHOICES = Object.freeze([{ value: "drain", label: "Wait for its running jobs first" }, { value: "interrupt", label: "Interrupt its running jobs" }]);
-const SESSION_CHOICES = Object.freeze([{ value: "0", label: "Leave the sessions and checkpoints out" }, { value: "1", label: "Include the sessions and checkpoints" }]);
+// Short words that fit a select at every width; the preview says the rest (`backupLines`, `restoreLines`).
+const JOB_CHOICES = Object.freeze([{ value: "drain", label: "Wait for them" }, { value: "interrupt", label: "Interrupt them" }]);
+const SESSION_CHOICES = Object.freeze([{ value: "0", label: "Leave out" }, { value: "1", label: "Include" }]);
 const jobsField = (id) => ui.field({ label: "Running jobs", id: `${id}-jobs`, control: ui.select({ id: `${id}-jobs`, name: "jobs", options: JOB_CHOICES, value: "drain" }) });
 
 /**
@@ -255,11 +258,19 @@ function backupNow(view, host, rec, i) {
 /** One backup's Restore: the running jobs' choice, the backup by its id; the commands are folded once under the list. */
 function restoreOne(view, host, b, id) {
 	if (b.newer) return html`<span class="muted">A newer pi-dispatch wrote it: upgrade ${host} first.</span>`;
-	return hostOperation(view, { action: "host-restore", host, label: "Restore", icon: "rerun", hidden: [["backup", b.id]], fields: jobsField(id), kind: ["sm", "ghost"], cls: "up-note" });
+	// Its name says which backup and which host, since a row of Restores reads the same to a screen reader otherwise.
+	const label = html`Restore<span class="sr"> ${b.id} on ${host}</span>`;
+	return hostOperation(view, { action: "host-restore", host, label, icon: "rerun", hidden: [["backup", b.id]], fields: jobsField(id), kind: ["sm", "ghost"], cls: "up-note" });
 }
 
-const SCOPE_WORDS = Object.freeze({ full: "full: files and Valkey", "files-only": "this host's files" });
-const takenText = (b) => `${new Date(b.at).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+const SCOPE_WORDS = Object.freeze({ full: "Files and Valkey", "files-only": "This host's files" });
+/** When a backup was taken: the date and the time each kept whole, so a narrow column breaks only between them. */
+const takenHtml = (b) => {
+	const [day, time] = new Date(b.at).toISOString().slice(0, 16).split("T");
+	return html`<span class="when">${day}</span> <span class="when">${time} UTC</span>`;
+};
+/** What a backup holds, in one cell: its scope, its size, the release that wrote it and where. */
+const holdsText = (b, host) => html`${SCOPE_WORDS[b.scope]}${b.withSessions ? " with the sessions" : ""}, ${String(b.entries)} entries (${sizeText(b.bytes)}), by ${b.release ? html`<span class="id">pi-dispatch ${b.release}</span>` : "a release not known"}${b.from && b.from !== host ? ` on ${b.from}` : ""}`;
 
 /** What a host's row says of its backups: none, how many and the newest, or why it is not known. */
 function backupsSentence(rec, view) {
@@ -296,13 +307,14 @@ export function updatesBackup(view) {
 		return { cells: [what(host, host === own ? "this console's host" : "worker host"), lineCell(html`${published === null ? "not known" : backupsSentence(rec, view)}`), lineCell(html`${last}${asked}`), actCell(backupNow(view, host, rec, i))] };
 	});
 	const hostsTable = ui.tbl({ label: "Backup on each host", heads: ["Host", "Backups", "Last backup or restore", { label: "" }], rows, stack: true, empty: html`<p class="note up-note">No host is known here.</p>` });
-	const lists = hosts.filter((host) => (published?.[host]?.backups ?? []).length > 0).map((host, i) => {
+	// One table of every host's backups, a group row naming whose each run of rows is, so each Restore says its host.
+	const listed = hosts.filter((host) => (published?.[host]?.backups ?? []).length > 0);
+	const brows = listed.flatMap((host, i) => {
 		const rec = published[host];
-		const brows = rec.backups.map((b, j) => ({ cells: [html`<b class="code">${b.id}</b>`, takenText(b), SCOPE_WORDS[b.scope], b.release ? `pi-dispatch ${b.release}${b.from && b.from !== host ? ` on ${b.from}` : ""}` : "not known", `${b.entries} entries, ${sizeText(b.bytes)}${b.withSessions ? ", sessions included" : ""}`, actCell(restoreOne(view, host, b, `up-rs-${i}-${j}`))] }));
-		const more = rec.more > 0 ? html`<p class="note up-note">And ${String(rec.more)} older, past the 20 its worker lists.</p>` : null;
-		return html`${ui.tbl({ label: `Backups on ${host}`, caption: `Backups on ${host}`, heads: ["Backup", "Taken", "Holds", "Written by", "Size", { label: "" }], rows: brows, stack: true })}${more}`;
+		return [{ group: rec.more > 0 ? `${host}'s backups, the newest ${rec.backups.length} of ${rec.backups.length + rec.more}` : `${host}'s backups` }, ...rec.backups.map((b, j) => ({ cells: [html`<b class="code">${b.id}</b>`, takenHtml(b), lineCell(holdsText(b, host)), restoreCell(restoreOne(view, host, b, `up-rs-${i}-${j}`))] }))];
 	});
-	const restoreFold = view.role === "operator" && lists.length > 0 ? ui.fallback([["pi-dispatch", "restore", "<folder>", "--check"], ["pi-dispatch", "restore", "<folder>"]]) : null;
+	const lists = listed.length > 0 ? ui.tbl({ caption: "Backups on each host", heads: ["Backup", "Taken", "Holds", { label: "" }], rows: brows, stack: true }) : null;
+	const restoreFold = view.role === "operator" && listed.length > 0 ? ui.fallback([["pi-dispatch", "restore", "<folder>", "--check"], ["pi-dispatch", "restore", "<folder>"]]) : null;
 	return ui.card({ title: "Backup", sub: "each host's own files, and the Valkey host's full set", flush: true, body: html`${intro}${selfLine}${unread}${hostsTable}${lists}${restoreFold}${backupFolder(view, own)}` });
 }
 
