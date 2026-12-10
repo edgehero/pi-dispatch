@@ -145,11 +145,11 @@ import * as nodeFs from "node:fs";
 import { makeSandboxInventory } from "./sandbox-inventory.mjs";
 import { makeRetentionSweep, makeSweepFollowUps } from "./retention-sweep.mjs";
 import { FORGE_JOB_RETENTION_S } from "./retention.mjs";
-import { DOCTOR_RETRY_AFTER_KILL_MS, DOCTOR_RUN_TIMEOUT_MS, makeDoctorSpawner } from "./doctor-spawner.mjs";
+import { CHILD_STOP_GRACE_MS, DOCTOR_RETRY_AFTER_KILL_MS, DOCTOR_RUN_TIMEOUT_MS, makeDoctorSpawner } from "./doctor-spawner.mjs";
 import { hostHasPending, parseLookRecord, publishCanaryFacts, publishPiUpdate, updatesLookKey, UPDATES_LOOK_EVERY_HOURS } from "./updates.mjs";
 import { makePiUpdate } from "./pi-update.mjs";
 import { makeCanaryRuns } from "./canary-host.mjs";
-import { canaryBoundMs } from "./host-operations.mjs";
+import { canaryBoundMs, untilUpgradeDone } from "./host-operations.mjs";
 import { piAiVersion } from "./pricing.mjs";
 import { makePackageCanaryRuntime } from "./package-canary.mjs";
 
@@ -4925,6 +4925,9 @@ export async function startWorker(
 				canary: makeCanaryRuns({ spawner: canaryRuns, cliPath: cliEntry, config, env, busy: () => canaryBusy(redis), deploymentCapUsd: () => getSettings().maxCostUsd, now, log }),
 				now,
 			});
+			// Issue #1293 (PR 6c): a stop waits, bounded, for an upgrade's install in flight and never signals its npm
+			// (`untilUpgradeDone` says why); the closers run together, so this costs a stop nothing where none installs.
+			extraClosers.push({ close: () => untilUpgradeDone(operations, CHILD_STOP_GRACE_MS) });
 			const hostRequests = startHostRequestsWorkerFn({ connection: valkeyConn(), host: config.workerName, operations, now, log });
 			settleCloseOf(hostRequests, { closeBoundMs: SANDBOX_CONTROL_CLOSE_BOUND_MS });
 			extraClosers.push(hostRequests);

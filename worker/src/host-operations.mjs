@@ -420,6 +420,8 @@ export function makeHostOperations({
 	}
 
 	return {
+		/** Whether an upgrade asked of this process is under way (its install, its checks, its restart's scheduling). */
+		upgrading: () => upgrading(),
 		async plan(op, input) {
 			if (!HOST_OPERATIONS.includes(op)) return refused("unsupported");
 			if (HOST_AUTH_OPERATIONS.includes(op)) return planOf[op](input);
@@ -532,6 +534,28 @@ export function makeHostOperations({
 			}
 		},
 	};
+}
+
+/**
+ * Issue #1293 (PR 6c): a stopping worker and an upgrade's install. The install's npm is no child the spawner ends (it is
+ * PR 8's own runner's, in the worker's process group), and a signal mid-reify leaves a half-moved `node_modules`, so the
+ * stop never signals it: it waits, polling, for the upgrade to be done, up to `ms` (`CHILD_STOP_GRACE_MS`), so an install
+ * that ends within it ends whole, its setup lock released and its record final. Past it the worker goes on stopping, and
+ * what is left is the service manager's (systemd has signalled the unit's every process already; launchd ends the group
+ * once the worker exits), and the upgrade's own record says what to put back. Resolves `true` where the upgrade ended.
+ */
+export function untilUpgradeDone(operations, ms, { pollMs = 200, setTimer = setTimeout } = {}) {
+	return new Promise((resolve) => {
+		const until = Date.now() + Math.max(0, ms);
+		const tick = () => {
+			let busy = false;
+			try { busy = operations?.upgrading?.() === true; } catch { busy = false; }
+			if (!busy) return resolve(true);
+			if (Date.now() >= until) return resolve(false);
+			setTimer(tick, pollMs);
+		};
+		tick();
+	});
 }
 
 /** Issue #1293 (PR 6c): what the update runs, after the pi's own path: pi and every package it has, project files ignored. */
