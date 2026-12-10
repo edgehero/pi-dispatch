@@ -118,6 +118,8 @@ export function hostReasonWords(reason, { host = "the host", version = null, op 
     "writer-system-unit": `A writer on ${host} runs as a system service, which a backup never stops: stop it on the host first. Nothing was changed.`,
     "writer-unknown": `Whether a writer on ${host} runs could not be read from its service manager just now. Nothing was changed; try again.`,
     "folder-in-store": `${host}'s folder for backups lies inside a folder a backup copies, or holds one, so a backup would copy itself. Choose another folder for PI_BACKUP_DIR. Nothing was changed.`,
+    // The security review of PR 11.
+    "backup-dir-unsafe": `${host}'s backup folder is not this account's own: the folder PI_BACKUP_DIR names, or one above it, belongs to another account, can be written by its group or others, or is a link. A backup holds this deployment's secrets and a restore reads its .env back from there, so nothing is backed up into it or restored from it. Choose a folder only this account can change. Nothing was changed.`,
     ...(op === "backup" || op === "restore" ? { "process-failed": `${host}'s check of the ${op} did not answer as it should, so nothing was asked. Its worker's log says more.`, "process-timeout": `${host}'s check of the ${op} did not finish in time, so nothing was asked. Try again.` } : {}),
   };
   return own[reason] ?? SETUP_REASON_WORDS[reason] ?? `${host} answered ${reason}; nothing was changed.`;

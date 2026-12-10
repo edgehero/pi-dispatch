@@ -14,13 +14,15 @@
  * and its counts). Nothing in it is a message, a path or a job id: the command's own words go to its log.
  *
  * Where a run is NOW is judged, never stored twice (`runNow`): a `starting` record whose command never said it began
- * within `BACKUP_LIMITS.startGraceMs` is `unknown`/`not-started`, a `running` one whose process is gone (or that has run
- * past `runMaxMs`) is `unknown`/`interrupted`. A pid the system has reused since keeps a run "running" until `runMaxMs`:
- * the residual, named, since a record never carries more than a pid to tell a process by.
+ * within `BACKUP_LIMITS.startGraceMs` is `unknown`/`not-started`, a `running` one whose process is gone, or that has run
+ * past its deadline (`deadlineMs`, the command's own `--deadline-ms`) and the time its SIGTERM handler is given to start
+ * everything again (`handlerGraceMs`), is `unknown`/`interrupted`. A pid the system has reused since keeps a run
+ * "running" until then: the residual, named, since a record never carries more than a pid to tell a process by.
  *
  * THE KEY, `host:backups:<host>` (`backupsKey`, the `host:*` family `docs/backup.md` already names), published by each
- * host's worker every minute and at its start, living 15 minutes: `{ v: 1, host, at, dir, backups, more, unsafe, last }`,
- * `dir` whether the host's `.env` names `PI_BACKUP_DIR` (never its value: a path), `backups` the newest 20 of the host's
+ * host's worker every minute and at its start, living 15 minutes: `{ v: 1, host, at, dir, dirUnsafe, backups, more, unsafe,
+ * last }`, `dir` whether the host's `.env` names `PI_BACKUP_DIR` (never its value: a path), `dirUnsafe` that it names one
+ * that is not this account's own (nothing listed from it then), `backups` the newest 20 of the host's
  * own list (`host-backup.mjs` `listBackups`), `more` how many past them, `unsafe` how many folders were left out because
  * another account could change them, and `last` the newest run asked here, as `runNow` judges it. Delete the key and
  * nothing behaves differently: the next minute publishes it again from the files.
@@ -100,6 +102,9 @@ export function pidAlive(pid, kill = process.kill.bind(process)) {
 	}
 }
 
+/** Whether a running record is past its deadline and the grace its SIGTERM handler has to start everything again. */
+export const pastDeadline = (record, at) => at - (record.startedAt ?? record.askedAt) > BACKUP_LIMITS.deadlineMs + BACKUP_LIMITS.handlerGraceMs;
+
 /**
  * Where a run is now: the record's own state where it ended, else judged (`starting` past its grace is `not-started`, a
  * `running` one whose process is gone or past its bound is `interrupted`). `{ state, reason }`.
@@ -109,7 +114,7 @@ export function runNow(record, { now = Date.now(), alive = pidAlive } = {}) {
 	const at = Number(now);
 	if (record.state === "starting") return at - record.askedAt > BACKUP_LIMITS.startGraceMs ? { state: "unknown", reason: "not-started" } : { state: "starting", reason: null };
 	if (record.state === "running") {
-		if (!alive(record.pid) || at - (record.startedAt ?? record.askedAt) > BACKUP_LIMITS.runMaxMs) return { state: "unknown", reason: "interrupted" };
+		if (!alive(record.pid) || pastDeadline(record, at)) return { state: "unknown", reason: "interrupted" };
 		return { state: "running", reason: null };
 	}
 	return { state: record.state, reason: record.reason };
@@ -142,10 +147,10 @@ export function parseBackupsRecord(text) {
 		if (text.length > BACKUPS_MAX_BYTES) return null;
 		try { v = JSON.parse(text); } catch { return null; }
 	}
-	if (!only(v, ["v", "host", "at", "dir", "backups", "more", "unsafe", "last"]) || v.v !== 1 || typeof v.host !== "string" || !WORKER_NAME_RE.test(v.host) || !count(v.at) || typeof v.dir !== "boolean") return null;
+	if (!only(v, ["v", "host", "at", "dir", "dirUnsafe", "backups", "more", "unsafe", "last"]) || v.v !== 1 || typeof v.host !== "string" || !WORKER_NAME_RE.test(v.host) || !count(v.at) || typeof v.dir !== "boolean" || (v.dirUnsafe !== undefined && typeof v.dirUnsafe !== "boolean")) return null;
 	if (!Array.isArray(v.backups) || v.backups.length > BACKUP_LIMITS.listed || !v.backups.every(backupRowOk) || new Set(v.backups.map((b) => b.id)).size !== v.backups.length) return null;
 	if (!count(v.more) || !count(v.unsafe) || !backupLastOk(v.last ?? null)) return null;
-	return { v: 1, host: v.host, at: v.at, dir: v.dir, backups: v.backups.map((b) => ({ ...b })), more: v.more, unsafe: v.unsafe, last: v.last ? { ...v.last } : null };
+	return { v: 1, host: v.host, at: v.at, dir: v.dir, dirUnsafe: v.dirUnsafe === true, backups: v.backups.map((b) => ({ ...b })), more: v.more, unsafe: v.unsafe, last: v.last ? { ...v.last } : null };
 }
 
 const bounded = (promise, ms = 3_000) => new Promise((resolve, reject) => {

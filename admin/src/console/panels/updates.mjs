@@ -245,7 +245,7 @@ const jobsField = (id) => ui.field({ label: "Running jobs", id: `${id}-jobs`, co
 function backupNow(view, host, rec, i) {
 	// By the row's place, never its name: two worker names may differ only in a dot or a case, and an id must be unique.
 	const id = `up-bk-${i}`;
-	if (rec?.dir === false) return view.role === "operator" ? ui.fallback([["pi-dispatch", "backup", "<folder>"]], { host: `On ${host}.` }) : null;
+	if (rec?.dir === false || rec?.dirUnsafe === true) return view.role === "operator" ? ui.fallback([["pi-dispatch", "backup", "<folder>"]], { host: `On ${host}.` }) : null;
 	// One going there refuses a second and every other host operation but doctor, so the card says to wait instead.
 	if (rec?.last && (rec.last.state === "starting" || rec.last.state === "running")) return view.role === "operator" ? html`<p class="note up-note">${ui.icon("hourglass", { size: "sm" })} Nothing else is started on ${host} until it ends.</p>` : null;
 	const fields = html`${jobsField(id)}${ui.field({ label: "Sessions", id: `${id}-sessions`, control: ui.select({ id: `${id}-sessions`, name: "sessions", options: SESSION_CHOICES, value: "0" }) })}`;
@@ -265,6 +265,8 @@ const takenText = (b) => `${new Date(b.at).toISOString().slice(0, 16).replace("T
 function backupsSentence(rec, view) {
 	if (rec === undefined) return "Its worker publishes no backups: it is from before Back up now, or it takes no requests.";
 	if (!rec.dir) return "It names no folder for backups, so it keeps none. Its folder is set on the console on that host.";
+	// The security review of PR 11: a folder another account could change is never backed up into or restored from.
+	if (rec.dirUnsafe) return "Its backup folder is not this account's own (another account owns it or can write it, or it is a link), so Back up now and Restore are refused there and nothing in it is listed.";
 	if (rec.backups.length === 0) return `No backup in its folder yet.${rec.unsafe > 0 ? ` ${rec.unsafe} folder${rec.unsafe === 1 ? " another account can change was" : "s another account can change were"} left out.` : ""}`;
 	const newest = rec.backups[0];
 	return `${rec.backups.length + rec.more} backup${rec.backups.length + rec.more === 1 ? "" : "s"}, the newest ${ageText(Math.max(0, nowOf(view) - newest.at))} old.${rec.unsafe > 0 ? ` ${rec.unsafe} left out: another account can change ${rec.unsafe === 1 ? "it" : "them"}.` : ""}`;

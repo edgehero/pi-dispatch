@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, readdirSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { BACKUP_RUN_FILE, lastOfRecord, parseBackupsRecord, parseRunRecord, runGoing, runNow } from "../src/backup-record.mjs";
 import { MANIFEST_NAME, runBackup, runRestore } from "../src/backup.mjs";
-import { backupDirOf, checkArgs, detachedManagerOf, launchDetached, launchdPlist, listBackups, makeHostBackup, newBackupId, readRunRecordFile, runArgs, systemdRunArgs, writeRunRecordFile } from "../src/host-backup.mjs";
+import { backupDirOf, backupDirTrusted, checkArgs, detachedManagerOf, launchDetached, launchdPlist, listBackups, makeHostBackup, newBackupId, readRunRecordFile, runArgs, systemdRunArgs, writeRunRecordFile } from "../src/host-backup.mjs";
 import { makeHostOperations } from "../src/host-operations.mjs";
 import { hostRequestOf } from "../src/host-requests.mjs";
 import { BACKUP_LIMITS, HOST_OPERATIONS, SETUP_EFFECTS, SETUP_REASONS, hostInputOf, validHostResult } from "../src/setup-contract.mjs";
@@ -18,6 +19,9 @@ const NOW = Date.UTC(2026, 11, 10, 9, 30, 0);
 const OLD = Date.UTC(2026, 10, 1, 12, 0, 0);
 const REQ = "a".repeat(32);
 const CLI = "/opt/pd/node_modules/@edgehero/pi-dispatch/src/cli.mjs";
+/** The run's own deadline, as every run's argument vector carries it: 5 hours 45 minutes. */
+const DEADLINE = ["--deadline-ms", "20700000"];
+const SHA = "c".repeat(64);
 const NODE = "/usr/bin/node";
 
 function put(path, text, mtimeMs = OLD, mode = null) {
@@ -122,16 +126,19 @@ test("a request carries no path: a backup's input is the jobs and the sessions, 
 });
 
 test("the detached run's argument vector is fixed and built from the plan alone, no shell", () => {
-	assert.deepEqual(runArgs({ op: "backup", folder: "/b/2026-12-10T093000Z", mode: "drain", sessions: false }), ["backup", "/b/2026-12-10T093000Z", "--drain", "--report"]);
-	assert.deepEqual(runArgs({ op: "backup", folder: "/b/x", mode: "interrupt", sessions: true }), ["backup", "/b/x", "--yes", "--with-sessions", "--report"]);
-	assert.deepEqual(runArgs({ op: "restore", folder: "/b/x", mode: "drain" }), ["restore", "/b/x", "--yes", "--drain", "--report"]);
-	assert.deepEqual(runArgs({ op: "restore", folder: "/b/x", mode: "interrupt" }), ["restore", "/b/x", "--yes", "--report"]);
+	assert.equal(BACKUP_LIMITS.deadlineMs, (5 * 60 + 45) * 60_000, "5 hours 45 minutes");
+	assert.ok(BACKUP_LIMITS.runMaxMs > BACKUP_LIMITS.deadlineMs + BACKUP_LIMITS.handlerGraceMs, "systemd's bound is the last resort, above the deadline and its grace");
+	assert.deepEqual(runArgs({ op: "backup", folder: "/b/2026-12-10T093000Z", mode: "drain", sessions: false }), ["backup", "/b/2026-12-10T093000Z", "--drain", ...DEADLINE, "--report"]);
+	assert.deepEqual(runArgs({ op: "backup", folder: "/b/x", mode: "interrupt", sessions: true }), ["backup", "/b/x", "--yes", "--with-sessions", ...DEADLINE, "--report"]);
+	// A restore is bound to the manifest the person confirmed.
+	assert.deepEqual(runArgs({ op: "restore", folder: "/b/x", mode: "drain", manifest: SHA }), ["restore", "/b/x", "--yes", "--drain", "--expect-manifest", SHA, ...DEADLINE, "--report"]);
+	assert.deepEqual(runArgs({ op: "restore", folder: "/b/x", mode: "interrupt", manifest: SHA }), ["restore", "/b/x", "--yes", "--expect-manifest", SHA, ...DEADLINE, "--report"]);
 	assert.deepEqual(checkArgs({ op: "backup", folder: "/b/x", sessions: true }), ["backup", "/b/x", "--check", "--with-sessions", "--json"]);
 	assert.deepEqual(checkArgs({ op: "restore", folder: "/b/x" }), ["restore", "/b/x", "--check", "--json"]);
 	// systemd: a transient user unit of its own, collected, held at its bound, the run's PATH alone set on it.
 	const sd = systemdRunArgs({ unit: "pi-dispatch-backup-aaaaaaaaaaaa", cwd: "/srv/pd", path: "/usr/bin:/bin", argv: [NODE, CLI, "backup", "/b/x", "--yes", "--report"] });
 	assert.deepEqual(sd.slice(0, 4), ["--user", "--collect", "--quiet", "--unit=pi-dispatch-backup-aaaaaaaaaaaa"]);
-	assert.ok(sd.includes("--working-directory=/srv/pd") && sd.includes("--setenv=PATH=/usr/bin:/bin") && sd.includes(`--property=RuntimeMaxSec=${BACKUP_LIMITS.runMaxMs / 1000}`));
+	assert.ok(sd.includes("--working-directory=/srv/pd") && sd.includes("--setenv=PATH=/usr/bin:/bin") && sd.includes("--property=RuntimeMaxSec=21600") && sd.includes("--property=TimeoutStopSec=300"), "the last resort, and the handler's grace after its SIGTERM");
 	assert.deepEqual(sd.slice(sd.indexOf("--") + 1), [NODE, CLI, "backup", "/b/x", "--yes", "--report"]);
 	assert.equal(sd.filter((a) => a.startsWith("--setenv=")).length, 1, "nothing of the worker's environment but PATH");
 	// launchd: a job of its own that runs once, never kept alive, its arguments escaped as XML.
@@ -139,6 +146,7 @@ test("the detached run's argument vector is fixed and built from the plan alone,
 	assert.match(plist, /<key>RunAtLoad<\/key>\s*<true\/>/);
 	assert.match(plist, /<key>KeepAlive<\/key>\s*<false\/>/);
 	assert.match(plist, /<string>\/b\/a&amp;b&lt;c&gt;<\/string>/);
+	assert.match(plist, /<key>ExitTimeOut<\/key>\s*<integer>300<\/integer>/, "the SIGTERM handler's grace, never the run's bound");
 	assert.doesNotMatch(plist, /\/bin\/sh|-c</, "no shell");
 	assert.match(newBackupId(NOW), /^2026-12-10T093000Z$/);
 	assert.equal(newBackupId(NOW, (id) => id === "2026-12-10T093000Z"), "2026-12-10T093000Z-2");
@@ -210,7 +218,7 @@ test("Back up now: the plan is the command's own check in closed facts, and the 
 	const { unit, argv, manager } = launched[0];
 	assert.equal(manager, "systemd");
 	assert.equal(unit, `pi-dispatch-backup-${REQ.slice(0, 12)}`);
-	assert.deepEqual(argv, [NODE, CLI, "backup", join(d.backups, "2026-12-10T093000Z"), "--drain", "--report"]);
+	assert.deepEqual(argv, [NODE, CLI, "backup", join(d.backups, "2026-12-10T093000Z"), "--drain", ...DEADLINE, "--report"]);
 	// The record is written under the lock, and the lock is given back BEFORE the run starts (which takes it itself).
 	assert.deepEqual(events.filter((e) => e === "lock taken" || e === "lock released" || e.startsWith("launch")), ["lock taken", "lock released", `launch ${unit}`], events.join(" > "));
 	const record = readRunRecordFile({ deployDir: d.cwd });
@@ -225,7 +233,7 @@ test("Back up now: the plan is the command's own check in closed facts, and the 
 	assert.equal((await two.b.apply("backup", { jobs: "interrupt", sessions: true }, p2.digest, { id: REQ })).reason, "plan-stale");
 	jobs = jobs.slice(0, 1);
 	assert.equal((await two.b.apply("backup", { jobs: "interrupt", sessions: true }, p2.digest, { id: REQ })).state, "applied");
-	assert.deepEqual(two.launched[0].argv.slice(2), ["backup", two.launched[0].argv[3], "--yes", "--with-sessions", "--report"]);
+	assert.deepEqual(two.launched[0].argv.slice(2), ["backup", two.launched[0].argv[3], "--yes", "--with-sessions", ...DEADLINE, "--report"]);
 	assert.match(two.launched[0].argv[3], /[/\\]backups[/\\]2026-12-10T093000Z$/);
 });
 
@@ -296,7 +304,9 @@ test("Restore: only a backup of the host's own list, its check's findings in clo
 	assert.equal(done.reason, "plan-stale", "drain and interrupt are two plans");
 	const p2 = await b.plan("restore", { backup: id, jobs: "interrupt" });
 	assert.deepEqual(await b.apply("restore", { backup: id, jobs: "interrupt" }, p2.digest, { id: REQ, by: "alice" }), { state: "applied", reason: "ready", effects: ["start-restore"] });
-	assert.deepEqual(launched[0].argv, [NODE, CLI, "restore", join(d.backups, id), "--yes", "--report"]);
+	// Bound to the manifest the person confirmed: its sha256 as the check read it.
+	const confirmed = createHash("sha256").update(readFileSync(join(d.backups, id, MANIFEST_NAME))).digest("hex");
+	assert.deepEqual(launched[0].argv, [NODE, CLI, "restore", join(d.backups, id), "--yes", "--expect-manifest", confirmed, ...DEADLINE, "--report"]);
 	// A backup a newer release wrote, and one whose files no longer match, are refused at the preview.
 	const e = deployment();
 	const newer = await takeBackup(e);
@@ -360,7 +370,9 @@ test("the run's record: the command writes running then how it ended, and the wo
 	const plan = await b.plan("backup", { jobs: "drain", sessions: false });
 	await b.apply("backup", { jobs: "drain", sessions: false }, plan.digest, { id: REQ, by: "alice" });
 	// The detached run, played here: the command with the argv the worker built, in the deployment folder.
-	const argv = launched[0].argv.slice(2);
+	// The command of PR 10's tip takes `--deadline-ms`; until this branch is rebased onto it, the run here leaves it out.
+	const built = launched[0].argv.slice(2);
+	const argv = built.filter((a, i) => a !== "--deadline-ms" && built[i - 1] !== "--deadline-ms");
 	assert.equal(argv[0], "backup");
 	const seen = [];
 	const writers = cliDeps(d).writers.map((w) => ({ ...w, stop: async () => { seen.push(readRunRecordFile({ deployDir: d.cwd })?.state); return w.stop(); } }));
@@ -446,4 +458,106 @@ test("the command's --check --json and --report: closed facts and reasons, never
 	out = "";
 	assert.equal(await runRestore([join(d.backups, id), "--check", "--json"], cliDeps(d, [], { out: (s) => (out += s), versions: () => ({ "pi-dispatch": "5.0.0" }) })), 1);
 	assert.deepEqual(JSON.parse(out.trim()), { v: 1, ok: false, reason: "backup-newer" });
+});
+
+// ---- The security review of PR 11 -----------------------------------------------------------------------------------------
+
+test("the folder for backups is this account's own, or nothing is backed up into it, restored from it or listed (security review)", async () => {
+	const d = deployment();
+	const uid = process.geteuid();
+	mkdirSync(d.backups, { recursive: true, mode: 0o700 });
+	chmodSync(d.backups, 0o700);
+	assert.equal(backupDirTrusted(d.backups), true, "this account's, closed to group and others");
+	assert.equal(backupDirTrusted(join(d.backups, "not-made-yet")), true, "made by the first backup, under a folder that is");
+	assert.deepEqual(backupDirOf({ deployDir: d.cwd }), { dir: d.backups });
+	// Another account's folder (the account asked about is not this one), a group-writable one, a link, and one under a
+	// group-writable folder are not.
+	assert.equal(backupDirTrusted(d.backups, { uid: uid + 1 }), false, "another account's");
+	chmodSync(d.backups, 0o770);
+	assert.equal(backupDirTrusted(d.backups), false, "its group can write it");
+	assert.equal(backupDirTrusted(join(d.backups, "not-made-yet")), false, "made under a folder its group can write");
+	assert.deepEqual(backupDirOf({ deployDir: d.cwd }), { problem: "backup-dir-unsafe" });
+	chmodSync(d.backups, 0o700);
+	const link = join(d.root, "backups-link");
+	symlinkSync(d.backups, link);
+	assert.equal(backupDirTrusted(link), false, "a link, which could be turned to another folder after the preview");
+	assert.equal(backupDirTrusted(join(link, "x")), false, "a link on the way");
+	assert.equal(backupDirTrusted("relative/path"), false);
+	// A link on the way that this account owns is its own to turn; one another account owns is not (seen through a fs
+	// that reports that link as another account's, which no test could make for real without root).
+	mkdirSync(join(d.backups, "sub"), { mode: 0o700 });
+	assert.equal(backupDirTrusted(join(link, "sub")), true, "a link of this account's on the way");
+	const fs = await import("node:fs");
+	const foreign = { ...fs, lstatSync: (p, ...rest) => { const st = fs.lstatSync(p, ...rest); return p === link ? Object.assign(Object.create(Object.getPrototypeOf(st)), st, { uid: uid + 4242 }) : st; } };
+	assert.equal(backupDirTrusted(join(link, "sub"), { fs: foreign }), false, "another account's link on the way");
+	// Refused in the plan and the apply of both operations, before any check runs, and nothing is listed from it.
+	let checks = 0;
+	const unsafe = hostBackup(d, { backupDir: () => ({ problem: "backup-dir-unsafe" }), check: async () => (checks++, { code: 0, stdout: "", timedOut: false }) });
+	for (const [op, input] of [["backup", { jobs: "drain", sessions: false }], ["restore", { backup: "2026-12-01T080000Z", jobs: "drain" }]]) {
+		assert.deepEqual(await unsafe.b.plan(op, input), { state: "refused", reason: "backup-dir-unsafe" }, op);
+		assert.deepEqual(await unsafe.b.apply(op, input, "d".repeat(64), { id: REQ }), { state: "refused", reason: "backup-dir-unsafe" }, op);
+	}
+	assert.equal(checks, 0);
+	assert.equal(unsafe.launched.length, 0);
+	assert.equal(await unsafe.b.publishNow(), true);
+	const body = parseBackupsRecord(unsafe.published.at(-1));
+	assert.deepEqual([body.dir, body.dirUnsafe, body.backups], [true, true, []], "named as such, nothing listed");
+	// Through the real reader too: the .env names a folder its group can write.
+	chmodSync(d.backups, 0o775);
+	const real = hostBackup(d, { backupDir: undefined });
+	assert.equal((await real.b.plan("backup", { jobs: "drain", sessions: false })).reason, "backup-dir-unsafe");
+});
+
+test("a run is bound to its deadline: the command is told it, and a launchd run past it and its grace is booted out and said interrupted (security review)", async () => {
+	const d = deployment();
+	const ran = [];
+	const run = async (cmd) => (ran.push([cmd.cmd, ...cmd.args]), { code: 0, stdout: "", timedOut: false });
+	const { cleanupDetached } = await import("../src/host-backup.mjs");
+	const record = (startedAt) => ({ v: 1, id: REQ, op: "backup", backup: "2026-12-10T093000Z", by: "alice", askedAt: startedAt - 1000, manager: "launchd", unit: "com.pi-dispatch.backup.aaaaaaaaaaaa", state: "running", reason: null, pid: 4242, startedAt, endedAt: null, stoppedSec: null, facts: {} });
+	const bound = BACKUP_LIMITS.deadlineMs + BACKUP_LIMITS.handlerGraceMs;
+	// Within its deadline and grace, a live run is going: nothing is booted out.
+	writeRunRecordFile({ deployDir: d.cwd, record: record(NOW - bound + 60_000) });
+	writeFileSync(join(d.cwd, ".pi-dispatch-backup-run.plist"), "<plist/>", { mode: 0o600 });
+	const going = hostBackup(d, { alive: () => true, cleanup: (rec) => cleanupDetached({ record: rec, cwd: d.cwd, env: {}, uid: 501, run }) });
+	assert.equal(going.b.running(), true);
+	await going.b.publishNow();
+	assert.deepEqual(ran, []);
+	// Past it, the process still there: the worker's start (its first publish) boots the job out and says it interrupted.
+	writeRunRecordFile({ deployDir: d.cwd, record: record(NOW - bound - 1) });
+	const late = hostBackup(d, { alive: () => true, cleanup: (rec) => cleanupDetached({ record: rec, cwd: d.cwd, env: {}, uid: 501, run }) });
+	assert.equal(late.b.running(), false, "a run past its deadline holds the host no longer");
+	late.b.start();
+	late.b.close();
+	await new Promise((r) => setImmediate(r));
+	await late.b.publishNow();
+	assert.deepEqual(ran[0], ["/bin/launchctl", "bootout", "gui/501/com.pi-dispatch.backup.aaaaaaaaaaaa"]);
+	assert.equal(existsSync(join(d.cwd, ".pi-dispatch-backup-run.plist")), false, "its plist removed");
+	const body = parseBackupsRecord(late.published.at(-1));
+	assert.deepEqual([body.last.state, body.last.reason], ["unknown", "interrupted"]);
+	// The run's own words for a refused target folder and a changed manifest are closed reasons a record carries.
+	for (const reason of ["folder-exists", "manifest-changed", "interrupted"]) assert.equal(parseRunRecord({ ...record(NOW), state: "refused", reason })?.reason, reason, reason);
+});
+
+test("Restore's plan: the manifest it is bound to, and the console's sign-in tokens that stay revoked, from the command's check (security review)", async () => {
+	const d = deployment();
+	const id = await takeBackup(d);
+	const withLine = (edit) => async (args) => {
+		const got = await inProcessCheck(d, [])(args);
+		const line = JSON.parse(got.stdout.trim());
+		return { ...got, stdout: `${JSON.stringify(edit(line))}\n` };
+	};
+	// The command of PR 10's tip lists them; until the rebase, a fake check adds the list to the real check's line.
+	let revoked = [{ name: "alice", role: "operator" }, { name: "ci-bot", role: "agent" }];
+	const h = hostBackup(d, { check: withLine((line) => ({ ...line, revoked, revokedMore: 0 })) });
+	const plan = await h.b.plan("restore", { backup: id, jobs: "drain" });
+	assert.equal(plan.state, "planned", JSON.stringify(plan));
+	assert.deepEqual(plan.plan.revoked, revoked);
+	assert.ok(validHostResult({ version: 1, id: REQ, op: "restore", phase: "plan", ...plan }));
+	// The digest binds the list: one more token revoked since the preview is a stale plan.
+	revoked = [...revoked, { name: "dave", role: "viewer" }];
+	assert.deepEqual(await h.b.apply("restore", { backup: id, jobs: "drain" }, plan.digest, { id: REQ }), { state: "refused", reason: "plan-stale" });
+	// A token off its shape, and a check that names no manifest, are no plan.
+	for (const edit of [(l) => ({ ...l, revoked: [{ name: "Alice <x>", role: "operator" }] }), (l) => ({ ...l, revoked: [{ name: "alice", role: "operator", sha256: "x" }] }), (l) => ({ ...l, manifestSha256: undefined }), (l) => ({ ...l, manifestSha256: "x".repeat(64) })]) {
+		assert.deepEqual(await hostBackup(d, { check: withLine(edit) }).b.plan("restore", { backup: id, jobs: "drain" }), { state: "refused", reason: "process-failed" });
+	}
 });

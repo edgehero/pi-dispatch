@@ -16768,7 +16768,8 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   - **The apply** takes the setup lock, plans again (`plan-stale` on another digest), writes the run's record
     (`starting`), gives the lock back and starts the run where its manager keeps it: `systemd-run --user --collect
     --quiet --unit=pi-dispatch-backup-<12 hex of the request's id> --working-directory=<deployment>
-    --setenv=PATH=<the worker's> --property=RuntimeMaxSec=21600 -- <node> <cli.mjs> <verb> <folder> <flags> --report`,
+    --setenv=PATH=<the worker's> --property=RuntimeMaxSec=21600 --property=TimeoutStopSec=300 -- <node> <cli.mjs> <verb>
+    <folder> <flags> --deadline-ms 20700000 --report`,
     or a launchd job `com.pi-dispatch.backup.<12 hex>` from `<deployment>/.pi-dispatch-backup-run.plist` (0600,
     `RunAtLoad`, `KeepAlive` false, its output in `.pi-dispatch-backup-run.log`) bootstrapped into `gui/<uid>`. The
     flags are `--drain` or `--yes` and `--with-sessions` for a backup, `--yes` and `--drain` for a restore. It answers
@@ -16784,6 +16785,27 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     `valkey-unknown`, `writer-system-unit`, `writer-unknown` and `folder-in-store`, and the effects `start-backup` and
     `start-restore`. The console waits 60 seconds for their plans and 90 for their applies (`BACKUP_LIMITS`). The request
     consumer hands an apply who asked (`by`, a token's name), which the record names.
+  - **AMENDED the same day (the security review of PR 11)**:
+    - **The folder is this account's own.** `PI_BACKUP_DIR` must be a real folder (never a link) that is this account's
+      and closed to its group and others, every folder above it this account's or root's and closed (a sticky one
+      excepted), as the deployment folder must be (`setupDeploymentIdentity`), and no component of the path as written a
+      link another account owns; where it is not made yet, the nearest folder above it must pass (`backupDirTrusted`).
+      Otherwise the plan and the apply of both operations are refused `backup-dir-unsafe` before any check runs, and
+      the published key says `dirUnsafe: true` and lists nothing.
+    - **The run is bound to the confirmed manifest.** A restore's plan needs the check's `manifestSha256` (64 hex: else
+      `process-failed`), its digest binds it, and the run's argument vector carries it, `--expect-manifest <sha256>`:
+      the command reads `manifest.json` again right before its first write and refuses another as `manifest-changed`.
+    - **The run's bound is its deadline.** Every run carries `--deadline-ms 20700000` (5 hours 45 minutes,
+      `BACKUP_LIMITS.deadlineMs`): at it the command starts everything again and records `interrupted`. systemd's
+      `RuntimeMaxSec` (6 hours) stays as the last resort, and `TimeoutStopSec=300` (launchd's `ExitTimeOut` 300) is only
+      the grace its SIGTERM handler gets, never a bound. A reader judges a running record past the deadline and 10
+      minutes (`handlerGraceMs`) `interrupted`; the worker's publish, its first at its start included, boots such a
+      launchd run out and removes its plist.
+    - **A backup's target folder is new**: the command refuses one that is there already, empty or not
+      (`folder-exists`); each Back up now names a new dated id.
+    - **Restore's plan names the console's sign-in tokens that stay revoked**: `revoked` (`[{ name, role }]`, at most 20,
+      a token's name and a role's shape) and `revokedMore`, from the check's line (none where a command from before the
+      list names none), bound by the digest.
 - **AMENDED 2026-12-10 (#1293, PR 6c), `pi-update` and `canary` as built, and a worker's children stopped gracefully**:
   - **A worker's children** (`doctor-spawner.mjs`, which every child of the worker uses: doctor, the update look and
     reconcile, an import, a pi update, a canary) are ended, when the worker stops or restarts, by their process group's
@@ -20715,8 +20737,11 @@ is said before a run draws it.
   `bytes`, `secret`, `restored`, `kept`, `skipped`) and `scope`. The worker writes it `starting` before the run; the
   command, given `--report`, rewrites it `running` with its pid as it begins and with its ending as it ends. Never a
   message, a path or a job's text. A reader judges a `starting` record older than two minutes `unknown`/`not-started`
-  and a `running` one whose pid is gone (or older than six hours) `unknown`/`interrupted` (`runNow`). A file another
+  and a `running` one whose pid is gone (or past its deadline and its handler's grace, `pastDeadline`) `unknown`/`interrupted` (`runNow`). A file another
   account could change is not read.
+- **AMENDED 2026-12-10 (#1322, #1293 PR 11, the security review)**: the record's `reason` gains `folder-exists` and
+  `manifest-changed`, and `interrupted` also names a run past its deadline (`--deadline-ms`); a restore's check line
+  gains `revoked` and `revokedMore`, the console's sign-in tokens the backup holds and the tokens file now lacks.
 - **AMENDED 2026-12-10 (#1322, #1293 PR 11), the checks' `--json`**: `backup <folder> --check [--with-sessions] --json`
   prints one line `{ v, ok, op, scope, valkey, writers, entries, bytes, links, secret, sessions }` and changes nothing;
   `restore <folder> --check --json` one line `{ v, ok, op, manifestSha256, at, release, from, sameHost, scope, entries,
@@ -21438,3 +21463,4 @@ is said before a run draws it.
 | 2026-12-10 (#1322, backup and restore) | **NEW `INT-BACKUP-MANIFEST`** (LANDED): `manifest.json` of a backup folder: `format` 1 (always written, a higher one refused), `at`, `scope` (`full` or `files-only`), `host`, `deployment`, `withSessions`, `versions` (the writer's release, which a restore compares with its own), `stores`, `valkey`, `facts` (the deployment's dollar window counters and the held jobs, for `restore --check`), `entries` (store, path, archive name, size, sha256, mode, modification time) and `secret` (with round #1293's `host-seal.key`); the archive name rule and the rules a restore keeps (the seal key only on the host `host` names). |
 | 2026-12-10 (#1322, the security review of #1293 PR 11) | **`INT-BACKUP-MANIFEST` AMENDED**, NEW bullet of the rules a reader also keeps: sources never a link or another account's; manifest.json's sha256 as `--expect-manifest` names it and read again before the first write; each entry's size and sha256 checked again on the bytes copied; a `forge-keys` path a place to write only as a folder `*.pem` or a key path a `.env` names; a `console-tokens` entry put back without the tokens revoked since, its `generation` the higher. |
 | 2026-12-10 (#1322, #1293 PR 11, Back up now and Restore) | **`INT-HOST-REQUESTS` IMPLEMENTED for `backup` and `restore`**, AMENDED with them as built: inputs with no path (`{ jobs, sessions }`, `{ backup, jobs }` with `BACKUP_ID_RE`), the refusals before anything runs (`backup-running`, `no-detached-run`, `no-backup-dir`, `backup-unknown` among them), the plan as the command's own `--check --json` held to `backupPlanOk`, the digest, the apply (the record written, the lock given back, a transient `systemd-run` unit or a launchd job of its own, the fixed argument vector), the ending published at `host:backups:<host>`, every other operation but doctor refused while one runs, the new reasons and effects, the console's 60 and 90 second waits. **`INT-ENV-REGISTRY` AMENDED**: `PI_BACKUP_DIR`, `local`, read live. **`INT-BACKUP-MANIFEST` AMENDED**: NEW "the run's record" (`.pi-dispatch-backup-run.json`, `parseRunRecord`, `runNow`) and "the checks' `--json`". **UNCHANGED, checked**: `INT-HOST-REQUESTS`' version (1: two operations an older worker answers `unsupported`), `INT-HOST-REGISTRY-CONTRACT` (the list is a key of its own, not a row field), `INT-HOST-SEAL-KEY`, `INT-CONSOLE-AUDIT-LOG` (two new kinds through the existing funnel, `host-backup` and `host-restore`), `INT-RUN-HISTORY-FILE-CONTRACT` (read and copied only). |
+| 2026-12-10 (#1322, #1293 PR 11, the security review) | **`INT-HOST-REQUESTS` AMENDED**, `backup` and `restore`: the folder for backups must be this account's own (`backupDirTrusted`, `setupDeploymentIdentity`; `backup-dir-unsafe`, and the key's `dirUnsafe`), a restore's run bound to the confirmed manifest (`--expect-manifest`, `manifest-changed`), every run bound to its deadline (`--deadline-ms` 5 hours 45 minutes; systemd's `RuntimeMaxSec` the last resort, `TimeoutStopSec` and launchd's `ExitTimeOut` the handler's grace; a launchd run past it booted out and said `interrupted`), a backup's target folder always new (`folder-exists`), and restore's plan naming the sign-in tokens that stay revoked. **`INT-BACKUP-MANIFEST` AMENDED**: the record's new reasons, and the check's `revoked`. **UNCHANGED, checked**: `INT-ENV-REGISTRY` (`PI_BACKUP_DIR` stays `local`), `INT-HOST-SEAL-KEY`. |

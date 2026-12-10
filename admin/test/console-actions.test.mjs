@@ -8093,7 +8093,7 @@ test("Update pi and Run canary are a person's: an agent token, a viewer and a re
 // ---- Back up now and Restore (issue #1322, #1293 PR 11) -------------------------------------------------------------------
 
 const BACKUP_PLAN = Object.freeze({ mode: "drain", sessions: false, scope: "full", valkey: "docker", writers: ["worker", "receiver", "console"], entries: 412, bytes: 3_250_000, secret: ["env", "host-seal-key", "console-tokens"], jobs: [{ id: "gh-1", ageSec: 90 }], jobsMore: 0, drainMin: 10, manager: "systemd", last: { op: "backup", backup: "2026-12-01T080000Z", state: "completed", reason: null, at: T0 - 86_400_000, endedAt: T0 - 86_390_000, stoppedSec: 42, entries: 400 }, backups: 3 });
-const RESTORE_PLAN = Object.freeze({ backup: "2026-12-01T080000Z", at: Date.UTC(2026, 11, 1, 8), release: "5.6.1", from: "mini1", sameHost: true, scope: "full", entries: 400, bytes: 3_000_000, secret: 3, withSessions: false, volume: true, valkey: "docker", oneShots: [{ type: "issue", number: 40, flow: "deploy" }], oneShotsMore: 0, windows: [{ window: "month", shortMicros: 2_500_000 }], held: ["gh-held-1"], heldMore: 0, newer: 7, notes: [], writers: ["worker", "receiver"], jobs: [], jobsMore: 0, mode: "drain", drainMin: 10, manager: "launchd", last: null });
+const RESTORE_PLAN = Object.freeze({ backup: "2026-12-01T080000Z", at: Date.UTC(2026, 11, 1, 8), release: "5.6.1", from: "mini1", sameHost: true, scope: "full", entries: 400, bytes: 3_000_000, secret: 3, withSessions: false, volume: true, valkey: "docker", oneShots: [{ type: "issue", number: 40, flow: "deploy" }], oneShotsMore: 0, windows: [{ window: "month", shortMicros: 2_500_000 }], held: ["gh-held-1"], heldMore: 0, newer: 7, notes: [], revoked: [{ name: "alice", role: "operator" }, { name: "ci-bot", role: "agent" }], revokedMore: 1, writers: ["worker", "receiver"], jobs: [], jobsMore: 0, mode: "drain", drainMin: 10, manager: "launchd", last: null });
 const BACKUP_BODY = Object.freeze({ host: "mini1", jobs: "drain", sessions: "0" });
 const RESTORE_BODY = Object.freeze({ host: "mini1", backup: "2026-12-01T080000Z", jobs: "drain" });
 function pr11Fake({ answer = {}, plan = {}, self = null } = {}) {
@@ -8124,6 +8124,7 @@ test("Back up now over its routes: what stops, the jobs, the size and the secret
   assert.ok(lines.some((l) => /^mini1's worker runs 1 job now: gh-1 \(.*\)\. It waits up to 10 minutes for them first, with the shared queue paused, so no host starts a new job from it until everything has started again; past that it stops nothing and the run is refused\.$/.test(l)), lines.join(" | "));
   assert.ok(lines.includes("It copies 412 files (3.1 MiB) and the volume, each with its time kept and its checksum in the manifest, the sessions and checkpoints left out. The services stay stopped while it copies: the last backup kept them stopped for 42 seconds."), lines.join(" | "));
   assert.ok(lines.includes("Secret, to keep encrypted and never in a repository: the .env, the host's seal key and the console's sign-in tokens."), lines.join(" | "));
+  assert.ok(lines.includes("It stops at its deadline, 5 hours 45 minutes after it starts, and starts everything again if it gets that far."), lines.join(" | "));
   assert.ok(lines.some((l) => l.startsWith("It writes a new folder, named for the time it starts, under the folder mini1's PI_BACKUP_DIR names, beside the 3 backups there.")), lines.join(" | "));
   assert.ok(lines.some((l) => l.startsWith("The last backup, 2026-12-01T080000Z, completed ") && l.includes("The services were stopped for 42 seconds. It holds 400 entries.")), lines.join(" | "));
   assert.equal(both.preview.confirmLabel, "Back up now");
@@ -8145,7 +8146,7 @@ test("Back up now over its routes: what stops, the jobs, the size and the secret
   for (const extra of [{ folder: "/srv/backups" }, { path: "/tmp/x" }, { dir: "/" }]) assert.equal((await c.act("host-backup", { ...BACKUP_BODY, ...extra })).status, 400, `${JSON.stringify(extra)}: never a folder the request chose`);
   assert.equal(hostRequests.asked.length, before, "nothing was asked");
   // What the host refuses, in words, nothing asked beyond the plan; the command stays the fallback where no manager keeps a run.
-  for (const [reason, words] of [["no-backup-dir", /names no folder for its backups \(PI_BACKUP_DIR\)/], ["no-detached-run", /no service manager that can keep a backup running while its worker is stopped/], ["backup-running", /A backup or a restore is running on mini1 now/], ["not-managed", /No service manager runs mini1's worker/], ["upgrading", /An upgrade is going on mini1, so no backup was asked beside it/], ["running", /a backup stops the worker that runs it/], ["writer-system-unit", /runs as a system service, which a backup never stops/], ["process-timeout", /check of the backup did not finish in time/]]) {
+  for (const [reason, words] of [["backup-dir-unsafe", /^mini1's backup folder is not this account's own/], ["no-backup-dir", /names no folder for its backups \(PI_BACKUP_DIR\)/], ["no-detached-run", /no service manager that can keep a backup running while its worker is stopped/], ["backup-running", /A backup or a restore is running on mini1 now/], ["not-managed", /No service manager runs mini1's worker/], ["upgrading", /An upgrade is going on mini1, so no backup was asked beside it/], ["running", /a backup stops the worker that runs it/], ["writer-system-unit", /runs as a system service, which a backup never stops/], ["process-timeout", /check of the backup did not finish in time/]]) {
     const r = pr11Fake({ answer: { "backup:plan": { state: "refused", reason } } });
     const got = await (await start({ paths, a: { hostRequests: r } })).act("host-backup", { ...BACKUP_BODY });
     assert.equal(got.status, 409, reason);
@@ -8179,6 +8180,9 @@ test("Restore over its routes: a danger confirm, restore --check's list in words
   assert.ok(lines.includes("Spend windows that under-count once its counters are back: the month's by at least $2.50. Until each window ends, its cap lets that much more through."), lines.join(" | "));
   assert.ok(lines.includes("Held jobs that come back, held in the backup and not now: gh-held-1."));
   assert.ok(lines.includes("7 run records newer than the backup stay as they are."));
+  // The security review of PR 11: the tokens that stay revoked, the manifest the run is bound to, and its deadline.
+  assert.ok(lines.includes("Console sign-in tokens the backup holds and that were revoked since stay revoked: alice (operator), ci-bot (agent) and 1 more. Whoever held them does not get back in."), lines.join(" | "));
+  assert.ok(lines.includes("The run is bound to this backup's manifest as previewed: if it changes before the restore writes anything, the restore is refused. It stops at its deadline, 5 hours 45 minutes after it starts, and starts everything again if it gets that far."), lines.join(" | "));
   assert.ok(lines.includes("mini1's worker runs no job now."));
   assert.equal(lines.at(-1), "A restore is not taken back from this page: Back up now first to keep what is there now.");
   assert.equal(both.preview.confirmLabel, "Restore");
@@ -8194,7 +8198,7 @@ test("Restore over its routes: a danger confirm, restore --check's list in words
   for (const bad of [{ backup: "../../etc" }, { backup: "/srv/backups/x" }, { backup: "a/b" }, { backup: "" }, { jobs: "now" }]) assert.equal((await c.act("host-restore", { ...RESTORE_BODY, ...bad })).status, 400, JSON.stringify(bad));
   assert.equal((await c.act("host-restore", { ...RESTORE_BODY, folder: "/srv" })).status, 400, "a field the action does not take");
   assert.equal(hostRequests.asked.length, before, "nothing was asked");
-  for (const [reason, words] of [["backup-unknown", /lists no backup of that id now/], ["backup-newer", /A newer pi-dispatch wrote that backup: upgrade mini1 to its release first/], ["checksum-mismatch", /no longer matches its manifest/], ["valkey-absent", /runs no Valkey of this deployment/], ["backup-running", /A backup or a restore is running on mini1 now/]]) {
+  for (const [reason, words] of [["backup-dir-unsafe", /^mini1's backup folder is not this account's own/], ["backup-unknown", /lists no backup of that id now/], ["backup-newer", /A newer pi-dispatch wrote that backup: upgrade mini1 to its release first/], ["checksum-mismatch", /no longer matches its manifest/], ["valkey-absent", /runs no Valkey of this deployment/], ["backup-running", /A backup or a restore is running on mini1 now/]]) {
     const r = pr11Fake({ answer: { "restore:plan": { state: "refused", reason } } });
     const got = await (await start({ paths, a: { hostRequests: r } })).act("host-restore", { ...RESTORE_BODY });
     assert.equal(got.status, 409, reason);

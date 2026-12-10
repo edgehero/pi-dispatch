@@ -12,9 +12,13 @@ and how it ended, and the backups its own folder holds, each with **Restore**. E
 viewer, a read-only console and a page a job wrote never reach them, and each confirm is in the audit log.
 
 - **Where backups go.** Each host writes its backups under the folder its own `PI_BACKUP_DIR` names, each into a new
-  folder named for the time it starts, such as `2026-12-10T093000Z`. The card shows this console's own host's folder
-  with its change form. Another host's folder is changed from the console on that host (the key is never changed from
-  another host's console: a restore reads its `.env` back from there). A host that names none has no Back up now.
+  folder named for the time it starts, such as `2026-12-10T093000Z` (a folder that is there already is never written
+  into). The card shows this console's own host's folder with its change form. Another host's folder is changed from
+  the console on that host (the key is never changed from another host's console: a restore reads its `.env` back from
+  there). A host that names none has no Back up now. The folder must be the service account's own, as the deployment
+  folder must: a real folder (not a link) that only this account can change, inside folders that only it or root can
+  change. On any other, Back up now and Restore are refused there and the card lists nothing from it, since a folder
+  another account could change could hold a planted backup or read the secrets a backup writes.
 - **Back up now** previews what it will do before you confirm: what stops on that host (its worker, receiver, console
   and sandbox gateway; when this console runs there, it says so, since the page then loses its connection until the
   console is back), the jobs that host runs now and your choice to wait for them (up to 10 minutes, with the shared
@@ -23,14 +27,17 @@ viewer, a read-only console and a page a job wrote never reach them, and each co
   and where the folder goes. Leave the sessions and checkpoints out unless you mean to keep them.
 - **Restore** previews `restore --check`'s list: the one-shots that fire again, the spend windows that under-count,
   the held jobs that come back and the run records newer than the backup, which stay. It refuses a backup a newer
-  release wrote and one whose files no longer match their checksums. Back up now first if you want to keep what is
+  release wrote and one whose files no longer match their checksums. It also names the console's sign-in tokens the
+  backup holds and that were revoked since, which stay revoked. The restore is bound to the manifest you previewed: if
+  it changes before the restore writes anything, the restore is refused. Back up now first if you want to keep what is
   there now: a restore is not taken back from the page.
 - **How it runs.** The host's worker starts the command below as a run its service manager keeps apart from the worker
   (a transient systemd user unit, or a launchd job of its own), since the backup stops that very worker. The run
   writes its record in the deployment folder as it goes, and when the worker starts again it publishes the record
   with its list of backups, which the card reads. On Windows, and on a Linux host without `systemd-run`, the console
   starts none, and the command is the way. Only one backup or restore runs on a host at a time, and while it does the
-  host takes no other request but doctor.
+  host takes no other request but doctor. Each run has a deadline of 5 hours 45 minutes: at it the command starts
+  everything again and records the run as interrupted, and the worker removes a run that outlived it.
 
 The commands themselves, folded under each button as the fallback, run on the host in the deployment folder, as the
 account the service runs as:

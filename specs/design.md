@@ -24520,10 +24520,11 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   - **A run the worker does not own.** The command stops the worker that is asked, so the worker cannot run it as its
     child: a child dies with the unit that holds it (systemd stops a unit's whole cgroup, launchd its process group).
     It asks its service manager for a run of its own instead (`worker/src/host-backup.mjs`): `systemd-run --user
-    --collect` makes a transient unit outside the worker's (`RuntimeMaxSec` its six-hour bound, collected once it ends,
-    its output the unit's journal); on macOS a plist written 0600 in the deployment folder (never in `LaunchAgents`, so
-    no login loads it again) is bootstrapped into the account's GUI domain with `RunAtLoad` and no `KeepAlive`, so it
-    runs once, its output to a 0600 log beside it, and the worker boots it out once it has ended. The run's environment
+    --collect` makes a transient unit outside the worker's (collected once it ends, its output the unit's journal); on
+    macOS a plist written 0600 in the deployment folder (never in `LaunchAgents`, so no login loads it again) is
+    bootstrapped into the account's GUI domain with `RunAtLoad` and no `KeepAlive`, so it runs once, its output to a 0600
+    log beside it, and the worker boots it out once it has ended. AMENDED by the security review: the run's bound is
+    its own deadline (below), not the manager's. The run's environment
     is the manager's with the worker's PATH set on it, so the command reads the deployment's `.env` as a person's would.
     Its argument vector is this node, the worker's own `cli.mjs`, the verb, the folder and fixed flags, built from the
     plan and never from a request.
@@ -24544,6 +24545,22 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
     (at worst another setup step takes it first and the run is refused `setup-busy`, which its record says). While a run
     is starting or running, every other host operation but doctor is refused `backup-running`; a backup is refused
     beside an upgrade, an import, a pi update or a canary.
+  - **AMENDED the same day (the security review of PR 11)**:
+    - **The folder for backups is this account's own**, by the deployment folder's own rules (`setupDeploymentIdentity`:
+      this account's, closed, every folder above it this account's or root's and closed), never a link and no link on
+      its path that another account owns. A folder another account could change could hold a planted backup whose
+      `.env` a restore would put back, or read what a backup writes, so both operations are refused there
+      (`backup-dir-unsafe`) and nothing in it is listed.
+    - **The confirmed manifest binds the run**: the preview binds the manifest's sha256, and the run is handed it
+      (`--expect-manifest`); the command reads the manifest again right before its first write and refuses another. A
+      check at the preview alone left the time between the Confirm and the first write open to a swapped manifest.
+    - **The run's bound is the command's own deadline** (`--deadline-ms`, 5 hours 45 minutes), at which it starts
+      everything again and records `interrupted`. launchd bounds no run (`ExitTimeOut` is only how long a SIGTERM waits
+      for a SIGKILL), so the worker boots out a launchd run past its deadline and the handler's grace, at its start and
+      every minute; systemd's `RuntimeMaxSec`, a little above, is the last resort, and both managers give the handler
+      five minutes after a SIGTERM. REJECTED: `ExitTimeOut` as the bound (it bounds nothing while the job runs).
+    - **A backup's target folder is always new** (the command refuses one that is there, empty or not), and **restore's
+      preview names the console's sign-in tokens that stay revoked**, the backup's tokens the tokens file now lacks.
   - **Rejected**: the worker's own child (it dies with the worker it stops); `launchctl submit` (it keeps the job
     alive, so a refused backup would run again and again); a plist in `LaunchAgents` (loaded again at every login);
     `nohup` or a double fork (systemd's stop takes the whole cgroup, and nothing would bound or collect the run); a path
@@ -25342,3 +25359,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-10 (#1322, parts 1 and 2: backup and restore) | **NEW `DES-BACKUP-RESTORE`** (LANDED): one table of stores resolved as the services resolve them, round #1293's seal key, upgrade record and seal key pins among them, and the rendered egress files; the writers stopped through `service stop`, seen stopped through their service manager (`serviceUnitState`) and the process list (`writerProcesses`), started again in reverse whatever happens; running jobs asked about, `--drain` as `service restart --drain` but resuming on its timeout; the volume found only where it is provably this deployment's, streamed through `tar` in a container of the Valkey's own image; the counters and the wait list recorded for `restore --check`, which judges the windows through `doctorDollarWindows`; every check before any change; `.env` first, times from the manifest, newer run records kept, the seal key only on its own host; the manifest's `format` always written. REJECTED: an online copy, `BGSAVE`, the whole home, one host copying another's files, merging spent marks automatically, restoring `console-devices/`. |
 | 2026-12-10 (#1322, the security review of #1293 PR 11) | **`DES-BACKUP-RESTORE` AMENDED**, two NEW bullets: "What a restore trusts" (sources never a link or another account's, manifest.json hashed again before the first write and `--expect-manifest`, each file hashed as it is copied and renamed only when it is the manifest's, the archive through the descriptor tar reads, forge key paths only where a `.env` names them, revoked console tokens kept out; REJECTED: a private copy first, the folder's permissions alone) and "The backup's folder and a run stopped part way" (an exclusive 0700 folder, `PI_BACKUP_DIR` and the console's run held to the deployment folder's rule, a SIGTERM, SIGINT or `--deadline-ms` stopping the copy, removing the half-written folder and starting Valkey, the queues and the writers again, `interrupted`; closed reasons `BACKUP_SAFETY_REASONS`). |
 | 2026-12-10 (#1322, #1293 PR 11, Back up now and Restore) | **`DES-BACKUP-RESTORE` AMENDED**, NEW bullet "the console's Back up now and Restore": a run the worker does not own (a transient `systemd-run --user --collect` unit, or a launchd job from a 0600 plist in the deployment folder, run once), no path travels (a dated folder under the `local` `PI_BACKUP_DIR`, a restore by an id of the host's own list of this account's folders), the preview is the command's own `--check --json` as a bounded child, the record comes back through a 0600 file the worker publishes when it starts again, and never two at once (the setup lock in the command, every other host operation but doctor refused while one runs). REJECTED: the worker's own child, `launchctl submit`, a plist in `LaunchAgents`, `nohup` or a double fork, a path from the request, `PI_BACKUP_DIR` as `remote`, the record in Valkey alone, handing the held lock to the run. **`DES-BROWSER-MANAGED-DEPLOYMENT` AMENDED**, its list of operations: `backup` and `restore` as built (the same plan, apply and digest). **UNCHANGED, checked**: `DES-STORE-VERSION-WHEN-NEEDED` (the record is a new file with its own `v`). |
+| 2026-12-10 (#1322, #1293 PR 11, the security review) | **`DES-BACKUP-RESTORE` AMENDED**, the console's bullet: the folder for backups is this account's own (`backup-dir-unsafe`), the confirmed manifest binds the run (`--expect-manifest`), the run's bound is the command's own deadline (`--deadline-ms`, a launchd run past it booted out; `ExitTimeOut` REJECTED as the bound, systemd's `RuntimeMaxSec` the last resort), a backup's target folder always new, and restore's preview naming the sign-in tokens that stay revoked. The six-hour bound stated before is CORRECTED. **UNCHANGED, checked**: `DES-BROWSER-MANAGED-DEPLOYMENT`. |
