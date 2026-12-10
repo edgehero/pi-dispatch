@@ -3079,9 +3079,11 @@ adversarial passes did.
     comments filter (`activity_filter=only_comments`) is newer than some self-managed instances; on one that ignores it
     the worker skips `system` notes itself and reads at most 3 pages of 100, so a long run of system notes can leave fewer
     than 20. Forgejo's comments route was read as either paged by `Link` or whole, and Azure DevOps's work item comments
-    (`7.1-preview.4`, `order=desc`) and pull request threads by their documented shapes: none was measured against a live
-    forge in this build, only against stubs of the documented answers, and a forge whose answer is not a list answers
-    `unreadable`. Azure DevOps gives its text as HTML, handed on as it is. The text is the forge's own and may hold
+    (`7.1-preview.4`, `order=desc`) and pull request threads by their documented shapes. Only Forgejo was measured
+    against a live forge, 14.0.5 in the end-to-end lab, for issues with at most 15 comments; its pull requests, a list
+    long enough to page and the other three forges were held only to stubs of the documented answers, and a forge whose
+    answer is not a list answers `unreadable`. Azure DevOps gives its text as HTML, handed on as it is. The text is
+    the forge's own and may hold
     anything its writers typed; its frame and fence are the boundary, as for an issue's text in a job. GitLab's notes of a
     merge request and Azure DevOps's threads of a pull request include those on its code; GitHub's conversation does not.
   - **The item file holds the raw fields beside its frame** (2026-12-10, #1263). As a message's file holds `text` beside
@@ -3331,3 +3333,4 @@ adversarial passes did.
 | 2026-12-10 (#1293, PR 3, host requests) | **`OQ-063` AMENDED**, status OPEN: the queue is built with four operations, so its first residual is real for them (a writer of Valkey can ask a host that has not opted out to run doctor, restart its worker or receiver, or start its proxy), each bounded by the host's own plan and checks and a restart by `PI_SERVICE_MANAGED`, none writing a setting or reaching a secret; a forged request's `host_request` log line names whoever it claims. The seal key is not built yet. |
 | 2026-12-10 (#1263: an item's text read for a resident) | **`OQ-062` AMENDED**, status OPEN: the row on GitLab, Forgejo and Azure DevOps tokens gains what was built (the GitHub mint's permissions, a `gh` or personal token as it is); NEW row "What each forge's read leaves out, and what was not measured" (a GitHub pull request's review comments, comments past the newest 20, GitLab's filter on an older instance, the Forgejo and Azure DevOps shapes read from their documentation and held against stubs, never measured live, Azure's HTML). **UNCHANGED, checked**: the row "An item's text is the item as it is now" (as built: a reuse within 10 minutes answers the earlier read's text, which says when it was read). **Amended in review**: the code-anchored comments GitLab and Azure DevOps read; NEW row "The item file holds the raw fields beside its frame". |
 | 2026-12-10 (#1263, the lab: an item's text on a resident's page) | **`OQ-062` AMENDED**, status OPEN: NEW row "An item's text may leave through a resident's own page" (found by the end-to-end lab: what bounds it, the desk prompt's sentence, the page an operator's read, the fleet chat's `dispatch_page` marked as outside text, and a desk's message carrying the same risk, framed at its recipient). |
+| 2026-12-10 (#1263: what the lab measured) | **`OQ-062` CORRECTED**, the row "What each forge's read leaves out, and what was not measured", status unchanged: it said no forge was measured live in this build, and the end-to-end lab read issues on a live Forgejo 14.0.5 (at most 15 comments); it now says so, and that Forgejo's pull requests, a list long enough to page and the other three forges are held only to stubs. **UNCHANGED, checked**: the row's other sentences. |
