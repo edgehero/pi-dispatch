@@ -7,6 +7,7 @@ import { makeHostOperations } from "../src/host-operations.mjs";
 import { runSetupHost } from "../src/setup-host.mjs";
 import { loadConfig } from "../src/config.mjs";
 import { HOST_CHILD_OPERATIONS, HOST_OPERATIONS, SETUP_ENV_OPERATIONS, SETUP_OPERATIONS, hostInputOf, validHostResult, validSetupResult } from "../src/setup-contract.mjs";
+import { hostSealOpener, loadHostSealKey, sealForHost } from "../src/host-seal.mjs";
 
 // Issue #1293 (PR 4, INT-HOST-REQUESTS env-set, env-unset, overlay-set, overlay-unset; INT-ENV-REGISTRY): a host's own
 // `.env` and settings.json, changed through its worker when a person asked, in a real temporary deployment folder.
@@ -195,4 +196,120 @@ test("the setup child changes a local key on the console's own host, and still r
 	const unset = await runSetupHost({ version: 1, id: "a".repeat(32), phase: "plan", operation: "setup-env-unset", input: { key: "PI_ARTIFACTS_SCRIPTS" } }, deps);
 	assert.equal(unset.state, "planned");
 	assert.deepEqual(unset.plan.after, { set: false, value: null });
+});
+
+// ---- a secret's env-set, sealed to this host's key (issue #1293 PR 5, INT-HOST-SEAL-KEY) ------------------------------------
+
+const VALUE = "whsec-canary-0b5e8c1f";
+function sealedHarness({ text = "WEBHOOK_SECRET=\nPI_CONCURRENCY=3\n", app = null, receiverApply = async () => ({ state: "applied", reason: "ready" }) } = {}) {
+	const d = deployment(text);
+	const key = loadHostSealKey({ dir: d.dir }).key;
+	const scheduled = [];
+	const received = [];
+	const receiver = { plan: async () => ({ active: true }), apply: async (p) => (received.push(p), receiverApply(p)) };
+	// One worker process's operations over this folder; `boot(seal)` is the same host started again with another key.
+	const boot = (seal) => makeHostOperations({ host: "worker-a", managed: true, platform: "linux", restart: { underWay: () => false, schedule: (a) => (scheduled.push(a), true) }, receiver, runningJobs: () => [], now: () => instant, bootId: "b".repeat(32), envFile: { dir: d.dir, fs, uid: process.getuid(), platform: "linux", processEnv: {}, bootCheck: (env) => loadConfig(env, { fileExists: () => true }) }, settingsPath: () => d.settingsPath, seal, githubApp: app });
+	const ops = boot(hostSealOpener(key));
+	const sealed = (value = VALUE, over = {}) => sealForHost({ sealKey: key.sealKey, sealKeyId: key.keyId, binding: { id: "c".repeat(32), host: "worker-a", key: "WEBHOOK_SECRET", op: "env-set", ...over }, value });
+	return { ...d, ops, boot, key, sealed, scheduled, received, read: () => fs.readFileSync(d.envPath, "utf8") };
+}
+const META = { id: "c".repeat(32), host: "worker-a" };
+
+test("a secret's plan reads its slot alone, Add or Replace, never a value; the apply opens the seal for its own request and writes it 0600 (#1293 PR 5)", async () => {
+	const h = sealedHarness();
+	const input = { key: "WEBHOOK_SECRET", mode: "add", restart: "now" };
+	const plan = await h.ops.plan("env-set", input);
+	assert.equal(plan.state, "planned", JSON.stringify(plan));
+	assert.deepEqual(plan.plan, { key: "WEBHOOK_SECRET", before: { set: false, value: null }, after: { set: true, value: null }, widens: false, restart: { services: ["receiver"], mode: "now", deadlineMin: null, managed: true, manager: "systemd" }, jobs: [], jobsMore: 0, secret: true, mode: "add", appHook: false });
+	assert.equal(valid("env-set", "plan", plan), true);
+	assert.deepEqual(await h.ops.apply("env-set", input, plan.digest, META), { state: "refused", reason: "invalid-request" }, "an apply of a secret with no sealed value");
+	const applied = await h.ops.apply("env-set", { ...input, sealed: h.sealed() }, plan.digest, META);
+	assert.deepEqual(applied, { state: "applied", reason: "ready", effects: ["write-env", "restart-receiver"] });
+	assert.equal(valid("env-set", "apply", applied), true);
+	assert.equal(h.read(), `WEBHOOK_SECRET=${VALUE}\nPI_CONCURRENCY=3\n`);
+	assert.equal(fs.statSync(h.envPath).mode & 0o777, 0o600);
+	assert.equal(h.received.length, 1, "the receiver restarted at once");
+	for (const got of [plan, applied]) assert.ok(!JSON.stringify(got).includes(VALUE), "never a value in an answer");
+	// Now set: Add refuses, Replace plans with the slot set and its danger, and writes the new value over it.
+	assert.deepEqual(await h.ops.plan("env-set", input), { state: "refused", reason: "key-present" });
+	const replace = await h.ops.plan("env-set", { ...input, mode: "replace" });
+	assert.deepEqual([replace.plan.before, replace.plan.mode], [{ set: true, value: null }, "replace"]);
+	assert.deepEqual(await h.ops.apply("env-set", { ...input, mode: "replace", sealed: h.sealed("whsec-second") }, replace.digest, META), { state: "applied", reason: "ready", effects: ["write-env", "restart-receiver"] });
+	assert.equal(h.read(), "WEBHOOK_SECRET=whsec-second\nPI_CONCURRENCY=3\n");
+	const empty = sealedHarness({ text: "PI_CONCURRENCY=3\n" });
+	assert.deepEqual(await empty.ops.plan("env-set", { ...input, mode: "replace" }), { state: "refused", reason: "key-missing" });
+});
+
+test("a sealed value opens only for its own request, host, key and operation, and only with this host's key: anything else is seal-invalid and nothing is written (#1293 PR 5)", async () => {
+	const h = sealedHarness();
+	const input = { key: "WEBHOOK_SECRET", mode: "add", restart: "now" };
+	const plan = await h.ops.plan("env-set", input);
+	const before = h.read();
+	for (const [what, sealed, meta] of [
+		["another request's id", h.sealed(VALUE, { id: "d".repeat(32) }), META],
+		["another host", h.sealed(VALUE, { host: "worker-b" }), META],
+		["another key", h.sealed(VALUE, { key: "GITLAB_TOKEN" }), META],
+		["another operation", h.sealed(VALUE, { op: "env-unset" }), META],
+		["the request's own id, another meta", h.sealed(), { ...META, id: "e".repeat(32) }],
+	]) {
+		assert.deepEqual(await h.ops.apply("env-set", { ...input, sealed }, plan.digest, meta), { state: "refused", reason: "seal-invalid" }, what);
+		assert.equal(h.read(), before, `${what}: nothing written`);
+	}
+	const flipped = h.sealed();
+	const ct = Buffer.from(flipped.ct, "base64url");
+	ct[0] ^= 1;
+	assert.deepEqual(await h.ops.apply("env-set", { ...input, sealed: { ...flipped, ct: ct.toString("base64url") } }, plan.digest, META), { state: "refused", reason: "seal-invalid" }, "a flipped byte");
+	const other = loadHostSealKey({ dir: deployment().dir }).key;
+	const toOther = sealForHost({ sealKey: other.sealKey, sealKeyId: other.keyId, binding: { id: META.id, host: "worker-a", key: "WEBHOOK_SECRET", op: "env-set" }, value: VALUE });
+	assert.deepEqual(await h.ops.apply("env-set", { ...input, sealed: toOther }, plan.digest, META), { state: "refused", reason: "seal-invalid" }, "another host's key id");
+	assert.equal(h.read(), before);
+	// The key rotated between the plan and the apply (its file deleted, the worker started again): the plan bound the key
+	// id, so even a value sealed to the new key is stale against it.
+	assert.deepEqual(await h.boot(hostSealOpener(other)).apply("env-set", { ...input, sealed: toOther }, plan.digest, META), { state: "refused", reason: "plan-stale" });
+	assert.deepEqual(await h.boot(null).plan("env-set", input), { state: "refused", reason: "no-seal-key" }, "a host that refused its key file takes no secret");
+	assert.equal(h.read(), before);
+});
+
+test("a plain value for a secret key and a sealed one for a key that is none are refused; a provider's API key slot is a secret too (#1293 PR 5)", async () => {
+	const h = sealedHarness({ text: "PI_CONCURRENCY=3\n" });
+	assert.deepEqual(await h.ops.plan("env-set", { key: "WEBHOOK_SECRET", value: "plain", restart: "now" }), { state: "refused", reason: "key-secret" });
+	assert.deepEqual(await h.ops.plan("env-set", { key: "PI_CONCURRENCY", mode: "add", restart: "now" }), { state: "refused", reason: "key-not-secret" });
+	assert.deepEqual(await h.ops.plan("env-set", { key: "VALKEY_PASSWORD", mode: "add", restart: "now" }), { state: "refused", reason: "key-never" });
+	assert.deepEqual(await h.ops.plan("env-set", { key: "OPENAI_API_KEY", value: "sk-plain", restart: "later" }), { state: "refused", reason: "key-unknown" }, "a provider slot never takes a plain value");
+	const slot = await h.ops.plan("env-set", { key: "OPENAI_API_KEY", mode: "add", restart: "later" });
+	assert.equal(slot.state, "planned", JSON.stringify(slot));
+	assert.deepEqual(slot.plan.restart.services, ["worker"]);
+	const sealed = sealForHost({ sealKey: h.key.sealKey, sealKeyId: h.key.keyId, binding: { ...META, key: "OPENAI_API_KEY", op: "env-set" }, value: "sk-sealed-canary" });
+	assert.deepEqual(await h.ops.apply("env-set", { key: "OPENAI_API_KEY", mode: "add", restart: "later", sealed }, slot.digest, META), { state: "applied", reason: "ready", effects: ["write-env"] });
+	assert.match(h.read(), /^OPENAI_API_KEY=sk-sealed-canary$/m);
+	// A value the .env cannot carry is refused at the apply, after the seal opened, and nothing is written.
+	const quoted = sealForHost({ sealKey: h.key.sealKey, sealKeyId: h.key.keyId, binding: { ...META, key: "OPENAI_API_KEY", op: "env-set" }, value: "it's\nbroken" });
+	const replace = await h.ops.plan("env-set", { key: "OPENAI_API_KEY", mode: "replace", restart: "later" });
+	const text = h.read();
+	assert.deepEqual(await h.ops.apply("env-set", { key: "OPENAI_API_KEY", mode: "replace", restart: "later", sealed: quoted }, replace.digest, META), { state: "refused", reason: "invalid-value" });
+	assert.equal(h.read(), text);
+});
+
+test("WEBHOOK_SECRET where this host holds its GitHub App: the App's webhook secret is set to the same value; where GitHub refuses, the answer is partial and the receiver keeps its secret (#1293 PR 5)", async () => {
+	const told = [];
+	let ok = true;
+	const app = { held: () => true, setHookSecret: async (value) => (told.push(value), ok) };
+	const h = sealedHarness({ app });
+	const input = { key: "WEBHOOK_SECRET", mode: "add", restart: "now" };
+	const plan = await h.ops.plan("env-set", input);
+	assert.equal(plan.plan.appHook, true);
+	assert.deepEqual(await h.ops.apply("env-set", { ...input, sealed: h.sealed(), appHook: true }, plan.digest, META), { state: "applied", reason: "ready", effects: ["write-env", "set-app-hook", "restart-receiver"] });
+	assert.deepEqual(told, [VALUE], "the App gets the value written");
+	ok = false;
+	const again = await h.ops.plan("env-set", { ...input, mode: "replace" });
+	const failed = await h.ops.apply("env-set", { ...input, mode: "replace", sealed: h.sealed("whsec-next"), appHook: true }, again.digest, META);
+	assert.deepEqual(failed, { state: "partial", reason: "app-hook-failed", effects: ["write-env"] });
+	assert.equal(valid("env-set", "apply", failed), true);
+	assert.equal(h.received.length, 1, "no restart after GitHub refused: the receiver goes on with the secret GitHub signs with");
+	assert.ok(!JSON.stringify(failed).includes("whsec-next"));
+	// A host that holds no App plans none, and an apply asking for it is refused.
+	const bare = sealedHarness();
+	const p = await bare.ops.plan("env-set", input);
+	assert.equal(p.plan.appHook, false);
+	assert.deepEqual(await bare.ops.apply("env-set", { ...input, sealed: bare.sealed(), appHook: true }, p.digest, META), { state: "refused", reason: "invalid-request" });
 });

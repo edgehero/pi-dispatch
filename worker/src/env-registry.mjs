@@ -11,8 +11,8 @@
  *   restart    the services that read it only when they start, or "live" where its reader reads it at each use.
  *   widens     null, or `{ reason, when(before, after) }`: a change that can widen what jobs may do (egress turned off,
  *              the overlay's extensions turned on, a raised cap) gets its own line and a danger confirm.
- *   secret     write-only: its value is never shown, planned or answered; the console offers no field for it until
- *              sealed values (`INT-HOST-SEAL-KEY`, PR 5 of the round).
+ *   secret     write-only: its value is never shown, planned or answered; it reaches a host only sealed to that host's
+ *              key (`INT-HOST-SEAL-KEY`, PR 5 of the round), as Add or Replace.
  *   class      where it may be edited from: `remote` (any host, through that host's worker), `local` (the console's own
  *              host only, through its setup child: a key that names a path, a script or an image the host would read,
  *              run or mount, or a key only the console reads), or `never` (no browser path, with its reason).
@@ -34,6 +34,8 @@ import { JOB_IDLE_MINUTES_DEFAULT, JOB_IDLE_MINUTES_MAX, JOB_MINUTES_MAX, JOB_ST
 import { WAIT_AFTER_MAX_DEFAULT_MS } from "./wait-for.mjs";
 import { DEFERRED_START_MAX_DEFAULT_MS } from "./deferred-start.mjs";
 import { HOST_LIMITS } from "./setup-contract.mjs";
+import { PROVIDER_KEY_NAMES } from "./provider-key-names.mjs";
+import { apiKeyVariable, needsHostAuthentication } from "./provider-key.mjs";
 
 export const ENV_CLASSES = Object.freeze(["remote", "local", "never"]);
 export const ENV_COMPONENTS = Object.freeze(["worker", "receiver", "console", "gateway", "cli"]);
@@ -302,14 +304,36 @@ export const ENV_NEVER_KEYS = Object.freeze(Object.keys(ENV_REGISTRY).filter((k)
 export const envKeyOf = (name) => (typeof name === "string" && Object.hasOwn(ENV_REGISTRY, name) ? ENV_REGISTRY[name] : null);
 
 /**
+ * Issue #1293 (PR 5): a provider's API key slot pi reads (its canonical variable, `apiKeyVariable` of the generated table,
+ * never an OAuth or bearer slot and never a provider that signs in on its host) as a `remote` secret of the worker, so
+ * the Provider API keys card can set one on any host through a sealed `env-set`. Null for any other name. The registry's
+ * own entry wins where a key is in both (ANTHROPIC_API_KEY).
+ */
+const PROVIDER_SLOTS = (() => {
+	const slots = new Map();
+	for (const provider of Object.keys(PROVIDER_KEY_NAMES).sort()) {
+		if (needsHostAuthentication(provider)) continue;
+		const slot = apiKeyVariable(PROVIDER_KEY_NAMES[provider]);
+		if (typeof slot !== "string" || !/^[A-Z][A-Z0-9_]*$/.test(slot) || Object.hasOwn(ENTRIES, slot)) continue;
+		slots.set(slot, [...(slots.get(slot) ?? []), provider]);
+	}
+	return new Map([...slots].map(([slot, providers]) => [slot, Object.freeze({ ...key(W, `The API key pi reads for ${providers.join(", ")}.`, SECRET), providers: Object.freeze(providers), input: null })]));
+})();
+export const providerSlotOf = (name) => (typeof name === "string" && PROVIDER_SLOTS.has(name) ? PROVIDER_SLOTS.get(name) : null);
+/** A key a sealed value may name: the registry's entry, else a provider's API key slot (`providerSlotOf`), else null. */
+export const envKeyOrSlotOf = (name) => envKeyOf(name) ?? providerSlotOf(name);
+
+/**
  * Why `value` cannot be written to `name`, or null: `"invalid-value"` for one its reader refuses, or that no `.env`
  * line can carry (empty, too long, a control character or a line break), never naming the value. Unset is its own
- * operation, so an empty value is refused here.
+ * operation, so an empty value is refused here. A secret (`secret: true`, a sealed value) may be up to
+ * `HOST_LIMITS.secretValueMax` UTF-8 bytes, a provider key's bound, and may name a provider's slot.
  */
-export function envValueProblem(name, value) {
-	const entry = envKeyOf(name);
+export function envValueProblem(name, value, { secret = false } = {}) {
+	const entry = secret ? envKeyOrSlotOf(name) : envKeyOf(name);
 	if (!entry) return "key-unknown";
-	if (typeof value !== "string" || value === "" || value.trim() !== value || value.length > ENV_VALUE_MAX || /[\u0000-\u001f\u007f]/.test(value)) return "invalid-value";
+	const long = typeof value === "string" && (secret ? Buffer.byteLength(value, "utf8") > HOST_LIMITS.secretValueMax : value.length > ENV_VALUE_MAX);
+	if (typeof value !== "string" || value === "" || value.trim() !== value || long || /[\u0000-\u001f\u007f]/.test(value)) return "invalid-value";
 	try {
 		entry.parse(value, name);
 	} catch {

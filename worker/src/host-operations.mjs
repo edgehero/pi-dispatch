@@ -22,11 +22,20 @@
  *   overlay-set       one `KNOWN_KEYS` setting of this host's settings.json, which the worker reads at each job's start:
  *   overlay-unset     no restart.
  *
+ * A secret's `env-set` (issue #1293 PR 5, `INT-HOST-SEAL-KEY`) is Add (its slot empty) or Replace (its slot set). Its
+ * plan reads the slot and never a value, and binds the file, the mode and the restart; its apply alone carries the value,
+ * sealed to this host's key and bound to the request's id, this host, the key and `env-set`. The apply plans again, opens
+ * the seal (`seal-invalid` and nothing written where it does not open), judges the value as any other, writes it, and
+ * zeroes its buffer. With `appHook` (WEBHOOK_SECRET, where this host holds its GitHub App's credentials) it then sets the
+ * App's webhook secret to the same value before the receiver restarts; where GitHub does not take it the answer is
+ * `partial`/`app-hook-failed` and nothing restarts, so the receiver goes on verifying with the secret GitHub still signs
+ * with. The value is never in a plan, a result, a log line or an error.
+ *
  * The two that change the host's services take the deployment's setup lock (`setup-lock.mjs`), so they and the console's
  * own setup child never act at once.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { HOST_ENV_OPERATIONS, HOST_LIMITS, HOST_OPERATIONS, HOST_OVERLAY_OPERATIONS } from "./setup-contract.mjs";
+import { HOST_ENV_OPERATIONS, HOST_LIMITS, HOST_OPERATIONS, HOST_OVERLAY_OPERATIONS, HOST_SECRET_MODES } from "./setup-contract.mjs";
 import { envDigestInputs, envFacts, planEnvChange, planOverlayChange, writeEnvChange, writeOverlayChange } from "./host-env-ops.mjs";
 import { EXIT_WORKER_RESTART } from "./exit-code.mjs";
 import { publishedJobId } from "./live-jobs.mjs";
@@ -64,6 +73,11 @@ export function makeHostOperations({
 	// `() => path`; null where this worker changes neither (the env operations then answer `unsupported`).
 	envFile = null,
 	settingsPath = null,
+	// Issue #1293 (PR 5, INT-HOST-SEAL-KEY): this host's seal key, `{ keyId, open(sealed, binding) }` (`host-seal.mjs`), null
+	// where it has none (a secret's set then answers `no-seal-key`); and its GitHub App's webhook secret, `{ held(),
+	// setHookSecret(value) }`, null where this host holds no App.
+	seal = null,
+	githubApp = null,
 	now = Date.now,
 } = {}) {
 	const manager = managed ? managerOf(platform) : null;
@@ -119,12 +133,19 @@ export function makeHostOperations({
 	 */
 	async function envPlan(op, input) {
 		if (!envFile) return refused("unsupported");
-		const planned = planEnvChange({ op, key: input.key, value: input.value, ...envFile, origin: "queue" });
+		const secret = op === "env-set" && HOST_SECRET_MODES.includes(input.mode);
+		// A secret's plan reads its slot alone: the value comes sealed with the apply, and is judged there.
+		if (secret && !seal) return refused("no-seal-key");
+		const planned = planEnvChange({ op, key: input.key, value: secret ? null : input.value, ...envFile, origin: "queue", secret });
 		if (planned.refusal) return refused(planned.refusal);
+		if (secret && input.mode === "add" && planned.slotSet) return refused("key-present");
+		if (secret && input.mode === "replace" && !planned.slotSet) return refused("key-missing");
 		const services = planned.entry.restart === "live" ? [] : planned.entry.restart.filter((s) => s === "worker" || s === "receiver");
 		const mode = services.length === 0 ? "live" : input.restart;
 		const worker = services.includes("worker") && (mode === "drained" || mode === "now") ? restartPlan({ mode, deadlineMin: HOST_LIMITS.envDrainedMinutes }) : null;
-		const plan = { ...envFacts(planned), restart: { services, mode, deadlineMin: mode === "drained" && worker ? HOST_LIMITS.envDrainedMinutes : null, managed: managed === true, manager }, jobs: worker && mode === "now" ? worker.plan.jobs : [], jobsMore: worker && mode === "now" ? worker.plan.jobsMore : 0 };
+		// Whether this host would set its GitHub App's webhook secret too: WEBHOOK_SECRET, where it holds the App.
+		const appHook = secret && input.key === "WEBHOOK_SECRET" && githubApp?.held?.() === true;
+		const plan = { ...envFacts(planned), restart: { services, mode, deadlineMin: mode === "drained" && worker ? HOST_LIMITS.envDrainedMinutes : null, managed: managed === true, manager }, jobs: worker && mode === "now" ? worker.plan.jobs : [], jobsMore: worker && mode === "now" ? worker.plan.jobsMore : 0, ...(secret ? { secret: true, mode: input.mode, appHook } : {}) };
 		if (worker && !managed) return refused("not-managed", { plan });
 		let receiverPlanned = null;
 		if (services.includes("receiver") && (mode === "drained" || mode === "now")) {
@@ -134,7 +155,29 @@ export function makeHostOperations({
 			if (receiverPlanned.refusal) return refused(receiverPlanned.refusal, { plan });
 		}
 		if (planned.unchanged) return { state: "unchanged", reason: "ready", plan };
-		return { planned, receiverPlanned, worker, plan, digest: hash({ op, host, ...envDigestInputs(planned), restart: { mode, services, worker: worker?.digest ?? null, receiver: receiverPlanned } }) };
+		return { planned, receiverPlanned, worker, plan, digest: hash({ op, host, ...envDigestInputs(planned), ...(secret ? { mode: input.mode, appHook, keyId: seal.keyId } : {}), restart: { mode, services, worker: worker?.digest ?? null, receiver: receiverPlanned } }) };
+	}
+
+	/**
+	 * A secret's value, opened for this request and judged as any value: `{ planned }` with the value in `planned.after`
+	 * (the caller zeroes `buffer` once written), or `{ refusal }`. The seal opens only for this request's id, this host, the
+	 * key and `env-set`, with this host's key id; the plan taken under the lock must still read the same file.
+	 */
+	function openSecret(got, input, meta) {
+		const opened = seal.open(input.sealed, { id: meta?.id, host: meta?.host, key: input.key, op: "env-set" });
+		if (!opened?.value) return { refusal: "seal-invalid" };
+		let value;
+		try {
+			value = opened.value.toString("utf8");
+		} catch {
+			opened.value.fill(0);
+			return { refusal: "seal-invalid" };
+		}
+		const planned = planEnvChange({ op: "env-set", key: input.key, value, ...envFile, origin: "queue", secret: true });
+		if (planned.refusal) return { refusal: planned.refusal, buffer: opened.value };
+		// The file the value is written over is the one the plan (and its digest) read, or the apply is stale.
+		if (planned.read.digest !== got.planned.read.digest || hash(planned.read.identity) !== hash(got.planned.read.identity)) return { refusal: "plan-stale", buffer: opened.value };
+		return { planned, buffer: opened.value };
 	}
 
 	async function overlayPlan(op, input) {
@@ -157,7 +200,8 @@ export function makeHostOperations({
 			if (op === "worker-restart" && got.plan.underWay) return { state: "unchanged", reason: "restarting", plan: got.plan };
 			return { state: "planned", reason: "ready", digest: got.digest, plan: got.plan };
 		},
-		async apply(op, input, expected) {
+		/** `meta` is the request's own `{ id, host }`, which a sealed value is bound to. */
+		async apply(op, input, expected, meta = {}) {
 			if (!HOST_OPERATIONS.includes(op)) return refused("unsupported");
 			const changes = op === "receiver-restart" || op === "egress-start" || HOST_ENV_OPERATIONS.includes(op) || HOST_OVERLAY_OPERATIONS.includes(op);
 			const held = changes ? lock() : null;
@@ -186,9 +230,34 @@ export function makeHostOperations({
 					return { state: done.state, reason: done.reason, effects: done.state === "applied" ? ["write-settings"] : [] };
 				}
 				if (HOST_ENV_OPERATIONS.includes(op)) {
-					const done = writeEnvChange(got.planned, envFile);
-					if (done.state !== "applied") return { state: done.state, reason: done.reason, effects: [] };
-					const effects = ["write-env"];
+					const secret = got.plan.secret === true;
+					// A secret's apply carries its sealed value; a plain set never does, and `appHook` is asked only where planned.
+					if (secret !== (input.sealed !== undefined) || (input.appHook === true && got.plan.appHook !== true)) return refused("invalid-request");
+					let written = got.planned;
+					let buffer = null;
+					let done;
+					try {
+						if (secret) {
+							const opened = openSecret(got, input, meta);
+							buffer = opened.buffer ?? null;
+							if (opened.refusal) return refused(opened.refusal);
+							written = opened.planned;
+							if (written.unchanged) return { state: "unchanged", reason: "ready" };
+						}
+						done = writeEnvChange(written, envFile);
+						if (done.state !== "applied") return { state: done.state, reason: done.reason, effects: [] };
+						if (secret && input.appHook === true) {
+							// The App's webhook secret, after the file: GitHub signs with it from now on. Where it does not take it, nothing
+							// restarts, so the receiver goes on verifying with the secret GitHub still signs with.
+							let set = false;
+							try { set = (await githubApp.setHookSecret(written.after)) === true; } catch { set = false; }
+							if (!set) return { state: "partial", reason: "app-hook-failed", effects: ["write-env"] };
+						}
+					} finally {
+						buffer?.fill(0);
+						if (secret && written) written.after = null;
+					}
+					const effects = ["write-env", ...(secret && input.appHook === true ? ["set-app-hook"] : [])];
 					// The receiver first, at once: it drains nothing. Then this worker's own restart, scheduled after the answer.
 					if (got.receiverPlanned) {
 						const back = await receiver.apply(got.receiverPlanned);

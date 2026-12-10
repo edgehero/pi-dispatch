@@ -22,6 +22,9 @@ logs/
 run-history/
 /settings.json
 jobs/
+# A host's seal key (issue #1293, INT-HOST-SEAL-KEY): the private half of what the console seals secret values to, made
+# in the deployment folder at the worker's first start. Never commit it.
+host-seal.key
 
 # Persisted agent session transcripts (PI_SESSIONS_DIR, REQ-RESUMABLE-SESSION). Strictly MORE
 # PII-bearing than logs/: a transcript holds the issue text, the file contents the agent read, its

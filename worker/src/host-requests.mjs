@@ -13,6 +13,10 @@
  *   - A request lives two minutes: the consumer refuses an older one as `expired`, and the console stops waiting sooner.
  *   - The consumer runs at concurrency one, and logs one line per request (its operation, phase, id and who asked; never
  *     a value). A host whose own `.env` sets `PI_HOST_REQUESTS=0` starts none.
+ *   - A request that carries a sealed value (issue #1293 PR 5, `INT-HOST-SEAL-KEY`: a secret's `env-set` apply) is removed
+ *     from Valkey when it completes or fails (`removeOnComplete`, `removeOnFail`), so its ciphertext lives only while it
+ *     waits or runs; its answer, which never holds the value, is kept beside it for the request's two minutes
+ *     (`host:req:result:<host>:<id>`), where the console reads it.
  *
  * Authority is write access to Valkey (the owner's decision, 2026-12-09); what a writer of Valkey can still ask is
  * `OQ-063`.
@@ -40,6 +44,10 @@ const object = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 /** One pending slot's key; the family `host:*` already names (`docs/backup.md`), a request's claim and nothing else. */
 export const hostRequestSlotKey = (host, slot) => `host:req:pending:${host}:${slot}`;
+/** A sealed request's answer once its job is gone (issue #1293 PR 5), for the request's two minutes: never a value. */
+export const hostRequestResultKey = (host, id) => `host:req:result:${host}:${id}`;
+/** Whether a request carries a sealed value: its job is removed when it ends, and its answer kept apart. */
+export const carriesSealed = (request) => request?.op === "env-set" && request?.input?.sealed !== undefined;
 
 /** `metaWrite` is `makeQueue`'s (issue #1036): false for a reader that writes nothing by building its queues. */
 export function makeHostRequestsQueue(connection, { host, metaWrite = true } = {}) {
@@ -58,6 +66,9 @@ export function hostRequestOf(raw) {
 	if (raw.phase === "apply" ? !is(HEX64, raw.expected) : raw.expected !== undefined) return { refused: "invalid-request" };
 	const input = hostInputOf(raw.op, raw.input);
 	if (input === null) return { refused: "invalid-request" };
+	// Issue #1293 (PR 5): a secret's set carries its sealed value with the apply alone, and asks for the App's webhook
+	// secret there alone: a plan that carried a value would hold it in Valkey for nothing.
+	if (raw.op === "env-set" && input.mode !== undefined && ((raw.phase === "apply") !== (input.sealed !== undefined) || (input.appHook !== undefined && raw.phase !== "apply"))) return { refused: "invalid-request" };
 	return { request: { version: HOST_REQUESTS_VERSION, id: raw.id, host: raw.host, by: raw.by, op: raw.op, phase: raw.phase, ...(raw.phase === "apply" ? { expected: raw.expected } : {}), input } };
 }
 
@@ -98,10 +109,14 @@ export async function enqueueHostRequest(queue, raw, { now = Date.now, random = 
 		if (slot === null) return { refused: "requests-full" };
 		const stored = { ...request, requestedAt: Number(now()), slot };
 		const keep = { age: HOST_LIMITS.resultAgeSeconds, count: HOST_LIMITS.resultCount };
-		await bounded(queue.add("host-request", stored, { jobId: request.id, attempts: 1, removeOnComplete: keep, removeOnFail: keep }));
+		// A sealed value's job goes when it ends, completed or failed: its ciphertext is never kept past its answer.
+		const sealed = carriesSealed(request);
+		await bounded(queue.add("host-request", stored, { jobId: request.id, attempts: 1, removeOnComplete: sealed ? true : keep, removeOnFail: sealed ? true : keep }));
 		const saved = await bounded(queue.getJob(request.id));
 		const back = saved ? hostRequestOf(saved.data) : null;
 		if (!back?.request || !same(back.request, request) || saved.data.slot !== slot) {
+			// A sealed request read back as another is taken off the queue at once, never left there for its host.
+			if (sealed && saved) await bounded(saved.remove()).catch(() => {});
 			await releaseSlot(redis, stored);
 			return { refused: "invalid-request" };
 		}
@@ -117,11 +132,21 @@ export async function enqueueHostRequest(queue, raw, { now = Date.now, random = 
  * read back through `validHostResult`, `failed` (the consumer threw), or `unknown` (no such job, or an answer that does
  * not read). `unreachable` where Valkey did not answer the read.
  */
-export async function readHostRequest(queue, id) {
+export async function readHostRequest(queue, id, { host = null, op = null } = {}) {
 	if (!is(HEX32, id)) return { id: null, state: "unknown" };
 	try {
 		const job = await bounded(queue.getJob(id));
-		if (!job) return { id, state: "unknown", gone: true };
+		if (!job) {
+			// A sealed request's job is gone once answered: its answer is kept apart, read through the same allowlist.
+			if (is(WORKER_NAME_RE, host) && queue?.name === hostRequestsQueueName(host)) {
+				const redis = await bounded(queue.client);
+				const raw = await bounded(redis.get(hostRequestResultKey(host, id)));
+				let result = null;
+				try { result = typeof raw === "string" && raw.length <= 64 * 1024 ? JSON.parse(raw) : null; } catch { result = null; }
+				if (result !== null && validHostResult(result) && result.id === id && (op === null || result.op === null || result.op === op)) return { id, state: "done", result };
+			}
+			return { id, state: "unknown", gone: true };
+		}
 		const parsed = hostRequestOf(job.data);
 		if (parsed.refused || job.id !== id) return { id, state: "unknown" };
 		const raw = await bounded(job.getState());
@@ -142,11 +167,11 @@ export async function readHostRequest(queue, id) {
  * Wait for a request's answer, up to `timeoutMs`: the host's result, or `{ state: "timeout", last }` with where the
  * request last was. Polled, so nothing holds a blocking connection for a person's preview.
  */
-export async function waitHostRequest(queue, id, { timeoutMs, pollMs = 200, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+export async function waitHostRequest(queue, id, { timeoutMs, pollMs = 200, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), host = null, op = null } = {}) {
 	const until = Number(now()) + timeoutMs;
 	let last = { id, state: "unknown" };
 	for (;;) {
-		last = await readHostRequest(queue, id);
+		last = await readHostRequest(queue, id, { host, op });
 		if (last.state === "done" || last.state === "failed") return last;
 		if (Number(now()) >= until) return { id, state: "timeout", last: last.state };
 		await sleep(Math.min(pollMs, Math.max(1, until - Number(now()))));
@@ -179,7 +204,8 @@ export function startHostRequestsWorker({ connection, host, operations, now = Da
 			else {
 				let got;
 				try {
-					got = known.phase === "plan" ? await operations.plan(known.op, known.input) : await operations.apply(known.op, known.input, known.expected);
+					// The request's own id and host, which a sealed value is bound to (`INT-HOST-SEAL-KEY`).
+					got = known.phase === "plan" ? await operations.plan(known.op, known.input) : await operations.apply(known.op, known.input, known.expected, { id: known.id, host: known.host });
 				} catch {
 					got = { state: known.phase === "apply" ? "unknown" : "refused", reason: "unavailable" };
 				}
@@ -191,6 +217,8 @@ export function startHostRequestsWorker({ connection, host, operations, now = Da
 		} finally {
 			await releaseSlot(redis, data);
 		}
+		// A sealed request's job is removed as it ends, so its answer is kept apart for the console, its two minutes.
+		if (known && carriesSealed(known)) await bounded(redis.set(hostRequestResultKey(known.host, known.id), JSON.stringify(result), "PX", HOST_LIMITS.requestTtlMs)).catch(() => {});
 		log("host_request", { id, op: result.op, phase: result.phase, by: known ? known.by : null, state: result.state, reason: result.reason });
 		return result;
 	}, { lockDuration: 30_000, ...workerOptions, connection, concurrency: 1, maxStalledCount: 0 });

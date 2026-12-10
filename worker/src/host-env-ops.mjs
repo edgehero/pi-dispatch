@@ -5,8 +5,9 @@
  *
  *   the `.env`      through `updateEnvFile` (a 0600 exclusive temp file, O_NOFOLLOW, the judged bytes re-checked before
  *                   the rename, the mode narrowed to the owner), for a key the registry classes `remote`, or `local`
- *                   where the console's own setup child asks (`origin: "child"`); a `never` key and a secret are refused
- *                   here, a secret until sealed values (`INT-HOST-SEAL-KEY`).
+ *                   where the console's own setup child asks (`origin: "child"`); a `never` key is refused here, and a
+ *                   secret unless its value came sealed to this host's key (`secret: true`, `INT-HOST-SEAL-KEY`): a
+ *                   sealed value for a key that is no secret is refused too (`key-not-secret`).
  *   settings.json   through `writeOverlay` (its `KNOWN_KEYS`, its refusal of a file it cannot read, the file it read
  *                   re-checked before the rename), applied by the worker at the next job's start with no restart.
  *
@@ -20,7 +21,7 @@ import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { ENV_VALUE_UNWRITABLE, ENV_WRITER_FS, planEnvEdit, updateEnvFile } from "./env-file.mjs";
 import { deploymentServiceEnv } from "./service-env.mjs";
-import { envChangeWidens, envKeyOf, envValueProblem } from "./env-registry.mjs";
+import { envChangeWidens, envKeyOf, envKeyOrSlotOf, envValueProblem } from "./env-registry.mjs";
 import { privateEnv } from "./setup-host.mjs";
 import { KNOWN_KEYS, readOverlayDocument, validateOverlay, writeOverlay } from "./runtime-settings.mjs";
 
@@ -38,14 +39,18 @@ const shown = (value) => (value === null ? null : String(value));
  * an environment the worker refuses to start on; it is asked of the process's environment with the change and without,
  * so only a refusal the change brings counts.
  */
-export function planEnvChange({ op, key, value, dir, fs = nodeFs, uid = process.geteuid?.(), platform = process.platform, processEnv = {}, bootCheck = null, origin = "queue" }) {
-	const entry = envKeyOf(key);
+export function planEnvChange({ op, key, value, dir, fs = nodeFs, uid = process.geteuid?.(), platform = process.platform, processEnv = {}, bootCheck = null, origin = "queue", secret = false }) {
+	// Issue #1293 (PR 5): a sealed value may name a provider's API key slot too; a plain one only the registry's keys.
+	const entry = secret ? envKeyOrSlotOf(key) : envKeyOf(key);
 	if (!entry) return refused("key-unknown");
 	if (entry.class === "never") return refused("key-never");
 	if (entry.class === "local" && origin !== "child") return refused("key-local");
-	if (entry.secret) return refused("key-secret");
+	if (entry.secret && !secret) return refused("key-secret");
+	if (secret && (!entry.secret || origin !== "queue" || op !== "env-set")) return refused("key-not-secret");
 	const unset = op === "env-unset";
-	if (!unset && envValueProblem(key, value) !== null) return refused("invalid-value");
+	// A secret's plan has no value yet (it comes sealed with the apply alone): its slot is read, and nothing judged of it.
+	const slotOnly = secret && value === null;
+	if (!unset && !slotOnly && envValueProblem(key, value, { secret }) !== null) return refused("invalid-value");
 	const read = privateEnv(dir, { fs, uid });
 	if (read.refusal) return refused("env-unsafe");
 	let declared;
@@ -56,6 +61,8 @@ export function planEnvChange({ op, key, value, dir, fs = nodeFs, uid = process.
 	}
 	if (!declared || declared.untrusted || declared.unreadable || declared.hazardSkipped?.length || declared.unread?.length) return refused("env-unsafe");
 	const before = typeof declared.env?.[key] === "string" ? declared.env[key] : null;
+	// A secret's slot is set where it holds a value (whitespace included), as a provider key's is; nothing of it leaves here.
+	if (slotOnly) return { entry, key, secret: true, slotSet: before !== null && before !== "", before: null, after: null, unset: false, widens: entry.widens !== null, unchanged: false, read };
 	const after = unset ? null : value;
 	// The worker's own boot judgement of the environment it would start with: one the change makes it refuse is refused
 	// here, before anything is written, and one it already refused is not blamed on this change.
@@ -73,6 +80,7 @@ export function planEnvChange({ op, key, value, dir, fs = nodeFs, uid = process.
 		return refused(error?.code === ENV_VALUE_UNWRITABLE ? "invalid-value" : "env-unsafe");
 	}
 	if (edit.error) return refused("env-unsafe");
+	if (secret) return { entry, key, secret: true, slotSet: before !== null && before !== "", before: null, after, unset, widens: entry.widens !== null, unchanged: !edit.changed, read };
 	return { entry, key, before, after, unset, widens: envChangeWidens(key, before, after), unchanged: !edit.changed, read };
 }
 
@@ -103,13 +111,21 @@ export function writeEnvChange(planned, { dir, fs = nodeFs, uid = process.geteui
 	}
 }
 
-/** The env facts a plan shows: the key, its value now and after (null for unset), and whether the change widens. */
+/**
+ * The env facts a plan shows: the key, its value now and after (null for unset), and whether the change widens. A
+ * secret's sides are set or not set alone, never a value (`secretFacts`).
+ */
 export function envFacts(planned) {
+	if (planned.secret === true) return { key: planned.key, before: { set: planned.slotSet === true, value: null }, after: { set: true, value: null }, widens: planned.widens === true };
 	return { key: planned.key, before: { set: planned.before !== null, value: planned.before }, after: { set: planned.after !== null, value: planned.after }, widens: planned.widens === true };
 }
 
-/** What a plan of a `.env` change binds: the file's bytes and identity, the key and the value, never shown. */
+/**
+ * What a plan of a `.env` change binds: the file's bytes and identity, the key and the value, never shown. A secret's
+ * plan has no value to bind (it comes sealed with the apply): the slot it saw set or not, in place of it.
+ */
 export function envDigestInputs(planned) {
+	if (planned.secret === true) return { env: planned.read.digest, identity: planned.read.identity, key: planned.key, secret: true, slotSet: planned.slotSet === true };
 	return { env: planned.read.digest, identity: planned.read.identity, key: planned.key, after: planned.after === null ? null : hash(planned.after), unset: planned.unset };
 }
 
