@@ -8,6 +8,8 @@ import { hostDoctor, hostSandboxes, orphanContainer } from "../src/console/panel
 import { fleetDoctor, fleetBar } from "../src/console/panels/fleet.mjs";
 import { connectionsPackages } from "../src/console/panels/connections.mjs";
 import { REASON_FIXES, runOutcome } from "../src/console/panels/run.mjs";
+import { updatesHosts } from "../src/console/panels/updates.mjs";
+import { modelsProposals } from "../src/console/panels/models.mjs";
 import { firstRunState } from "../src/doctor-view.mjs";
 import { firstRun } from "./helpers/panel-goldens.mjs";
 
@@ -218,4 +220,46 @@ test("where this console and the .env name two Valkeys, Fleet offers Resume the 
   assert.doesNotMatch(ro, /data-action="fleet-resume-deployment"/);
   assert.match(ro, FOLDED("<span>resume</span>"));
   assert.doesNotMatch(String(fleetBar(view({ role: "viewer" }))), /fleet-resume-deployment|<span>resume<\/span>/);
+});
+
+// Issue #1293 (PR 6c): Update pi on a host and Run canary on Models are buttons a host's worker carries out, each command
+// folded below its own.
+
+test("Update pi is a button on each host of Updates' pi on each host, its command folded, and what the last update changed said; a viewer and a read-only console get no button", () => {
+  const hosts = [
+    { name: "mini2", version: "1.7.0", tested: "1.8.0", state: "older", needles: "ok", extension: "ok", at: NOW - 60_000, stale: false, update: { at: NOW - 120_000, state: "updated", before: "1.6.0", after: "1.7.0" } },
+    { name: "bare", version: null, tested: "1.8.0", state: "absent", needles: "unknown", extension: "unknown", at: NOW - 60_000, stale: false, update: null },
+  ];
+  const view = (fields = {}) => ({ role: "operator", readOnly: false, now: NOW, data: { now: NOW, updates: { state: "looking", hosts, moreHosts: 0 }, snapshot: { hostBudgets: [{ name: "mini2", hostRequests: 1 }] } }, ...fields });
+  const html = String(updatesHosts(view()));
+  assert.match(html, /<form class="act" data-action="host-pi-update" autocomplete="off"><input type="hidden" name="host" value="mini2">/);
+  assert.match(html, /Update pi on mini2/);
+  assert.match(html, FOLDED("<span>pi</span> <span>update</span> <span>--all</span>"));
+  assert.doesNotMatch(html, /name="host" value="bare"/, "a host with no pi of its own has nothing to update");
+  assert.match(html, /Updated from 1\.6\.0 to 1\.7\.0, 2m/);
+  assert.doesNotMatch(html, /yours to update/);
+  const ro = String(updatesHosts(view({ readOnly: true })));
+  assert.doesNotMatch(ro, /data-action="host-pi-update"/);
+  assert.match(ro, /This console is read-only, so it asks no host for this\./);
+  assert.match(ro, FOLDED("<span>update</span>"), "a person on that host still has the command");
+  const viewer = String(updatesHosts(view({ role: "viewer" })));
+  assert.doesNotMatch(viewer, /data-action=|<span>update<\/span>/);
+  assert.match(viewer, /Updated from 1\.6\.0 to 1\.7\.0/, "what changed is a fact a viewer reads too");
+});
+
+test("Run canary is a form on each canary of Models, on a host a person picks, with the cap and the runs, its command folded; a viewer and a read-only console get neither", () => {
+  const canary = { id: "c1", role: "editor", candidate: "anthropic/claude-sonnet-4-5", flow: "edit", rows: [], candidateStats: {}, sourceStats: {}, partial: false, scopes: [] };
+  const view = (fields = {}) => ({ role: "operator", readOnly: false, now: NOW, data: { models: { state: "ok", roles: [], models: [], proposals: [], canaries: [canary], coverage: { days: 30, records: 4 } }, snapshot: { doctorSelf: "mini1", hostBudgets: [{ name: "mini1" }, { name: "build3" }] } }, ...fields });
+  const html = String(modelsProposals(view()));
+  assert.match(html, /<form class="act" data-action="host-canary" autocomplete="off"><input type="hidden" name="role" value="editor"><input type="hidden" name="model" value="anthropic\/claude-sonnet-4-5"><input type="hidden" name="flow" value="edit">/);
+  assert.match(html, /<select id="md-run-0-host" class="select" name="host"><option selected>mini1<\/option><option>build3<\/option><\/select>/);
+  assert.match(html, /name="capUsd"/);
+  assert.match(html, /name="count" value="1"/);
+  assert.match(html, FOLDED("<span>canary</span> <span>--role</span> <span>editor</span>"));
+  assert.doesNotMatch(html, /not a button yet/);
+  assert.doesNotMatch(String(modelsProposals(view({ readOnly: true }))), /data-action="host-canary"|<span>canary<\/span>/);
+  assert.doesNotMatch(String(modelsProposals(view({ role: "viewer" }))), /data-action="host-canary"|<span>canary<\/span>/);
+  const lonely = String(modelsProposals(view({ data: { ...view().data, snapshot: { hostBudgets: [] } } })));
+  assert.match(lonely, /No host is known here to run it on\./);
+  assert.match(lonely, FOLDED("<span>canary</span>"));
 });

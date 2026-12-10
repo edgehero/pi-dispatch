@@ -157,6 +157,8 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // and Connections; the two-Valkey resume, a person's from Fleet.
   "host-leftover-remove": rule("person", "Removing a host's leftover containers cannot be taken back; only a person asks for it."),
   "host-import-pi": rule("person", "Importing a host's pi setup stages code that loads in every job; only a person asks for it."),
+  "host-pi-update": rule("person", "Updating a host's own pi installs new code from the registry as that host's account; only a person asks for it."),
+  "host-canary": rule("person", "A model canary is paid and holds every start on the fleet while it runs; only a person starts one."),
   "fleet-resume-deployment": rule("person", "Resuming the deployment's Valkey while this console names another starts spending; only a person decides which."),
   // Issue #1293 (PR 6b): a subscription connection's sign-in, sign-out, usage read and trial on the host that owns it, a
   // person's from its page: a sign-in hands a host a provider's credentials, and its answer may carry an authorization code.

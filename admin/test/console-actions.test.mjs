@@ -354,7 +354,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     ...Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name])),
     "sandbox-prepare": "sandbox-prepare", "sandbox-pin": "sandbox-pin", "sandbox-end": "sandbox-end", "sandbox-host-set": "sandbox-host-set",
     "device-remove": "device-remove", "sessions-end-all": "sessions-end-all",
-    "host-doctor": "host-doctor", "host-restart": "host-restart", "receiver-restart": "receiver-restart", "egress-start": "egress-start", "host-leftover-remove": "host-leftover-remove", "host-import-pi": "host-import-pi", "host-upgrade": "host-upgrade",
+    "host-doctor": "host-doctor", "host-restart": "host-restart", "receiver-restart": "receiver-restart", "egress-start": "egress-start", "host-leftover-remove": "host-leftover-remove", "host-import-pi": "host-import-pi", "host-upgrade": "host-upgrade", "host-pi-update": "host-pi-update", "host-canary": "host-canary",
     "host-env-set": "host-env-set", "host-env-unset": "host-env-unset", "host-setting-set": "host-setting-set", "host-setting-unset": "host-setting-unset", "console-restart": "console-restart",
     "host-secret-add": "host-secret-add", "host-secret-replace": "host-secret-replace", "host-webhook-secret": "host-webhook-secret", "project-bundle-set": "project-bundle-set", "project-bundle-unset": "project-bundle-unset",
     "host-auth-login": "host-auth-login", "host-auth-logout": "host-auth-logout", "host-auth-usage": "host-auth-usage", "host-auth-trial": "host-auth-trial",
@@ -426,7 +426,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "board-freeze": "board-freeze", "board-unfreeze": "board-unfreeze", "board-clear": "board-clear", "board-revert": "board-revert", "board-adopt": "board-adopt",
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "fleet-resume-deployment", "model-pool-check", "package-canary", "parked-answer", "question-answer", "queue-resume", "rerun", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "steer", "trigger-fire", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "fleet-resume-deployment", "host-canary", "model-pool-check", "package-canary", "parked-answer", "question-answer", "queue-resume", "rerun", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "steer", "trigger-fire", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -442,7 +442,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "starter-apply": [...STARTER_APPLY_FIELDS], "starter-undo": [...STARTER_UNDO_FIELDS],
     "trigger-environment-edit": ["index", "pageDigest", "flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "models", "fallbackModels", "modelSelection", "mcp", "packages", "excludeTools", "excludeExtensions", "excludeExtensionTools", "keyOrder"],
     "sandbox-prepare": ["repo", "index", "ref", "host", "pin"], "sandbox-pin": ["host", "id"], "sandbox-end": ["host", "id", "nonce", "containerId"], "device-remove": ["id"], "sessions-end-all": [], "sandbox-host-set": ["host", "target", "deployment", "nodePath", "cliPath", "shell"],
-    "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"], "host-leftover-remove": ["host", "name", "all"], "host-import-pi": ["host"], "host-upgrade": ["host", "version", "undo"],
+    "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"], "host-leftover-remove": ["host", "name", "all"], "host-import-pi": ["host"], "host-upgrade": ["host", "version", "undo"], "host-pi-update": ["host"], "host-canary": ["host", "role", "model", "flow", "count", "capUsd"],
     "host-env-set": ["host", "key", "value", "restart"], "host-env-unset": ["host", "key", "restart"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "console-restart": [],
     "host-secret-add": ["host", "key", "value", "restart"], "host-secret-replace": ["host", "key", "value", "restart"], "host-webhook-secret": ["host", "key", "mode"], "project-bundle-set": ["project", "bundle", "profile", "ref", "forkReviews"], "project-bundle-unset": ["project"],
     "host-auth-login": ["host", "connection"], "host-auth-logout": ["host", "connection"], "host-auth-usage": ["host", "connection"], "host-auth-trial": ["host", "connection"],
@@ -477,8 +477,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "board-freeze": ["rule", "expectedVersion"], "board-unfreeze": ["rule", "expectedVersion"], "board-clear": ["rule", "expectedVersion"], "board-revert": ["rule", "expectedVersion", "version"], "board-adopt": ["rule", "expectedVersion", "proposalId"],
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
-  // Issue #1265: the six steps of the GitHub App's setup, beside PR 6b's sign-in actions, and PR 8's upgrade.
-  assert.equal(ACTIONS.length, 145 + SETUP_ACTION_NAMES.length);
+  // Issue #1265: the six steps of the GitHub App's setup, beside PR 6b's sign-in actions, PR 8's upgrade, and PR 6c's Update pi and Run canary.
+  assert.equal(ACTIONS.length, 147 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -616,6 +616,9 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["host-leftover-remove", { target: "mini1", payload: { input: { name: "pi-job-gh-1" } } }, twice("A removed container cannot be brought back; what ran in it ended with it."), null, "Remove it", "Removed pi-job-gh-1 on mini1; the host budget gives its room back within seconds"],
     ["host-leftover-remove", { target: "mini1", payload: { input: { all: true } } }, twice("A removed container cannot be brought back; what ran in it ended with it."), null, "Remove them", "Removed the leftovers on mini1; the host budget gives their room back within seconds"],
     ["host-import-pi", { target: "mini1" }, twice("The import replaces the overlay's copy each time; to change what jobs load, change the host's own pi setup and import again."), null, "Import", "Started the import on mini1; its staged packages show on Connections when it finishes"],
+    // Issue #1293 (PR 6c): pi keeps no copy of what it replaced; money a canary's replay spent stays spent.
+    ["host-pi-update", { target: "mini1" }, twice("An update is not taken back from this page: pi keeps no copy of the version it replaced."), null, "Update pi", "Started pi update on mini1; Updates shows what changed when it finishes"],
+    ["host-canary", { target: "mini1", reserve: { canary: true, dollarsMicros: 1_500_000, shareMicros: 750_000, runs: 2 } }, twice("Money a replay spent stays spent. The role map is not changed, so there is nothing to put back."), null, "Run the canary for up to $1.50", "Started a canary on mini1; its replays show on Models as each one finishes"],
     ["fleet-resume-deployment", { target: "fleet" }, twice("Pause the fleet again: a pause reaches both Valkeys"), { action: "fleet-pause", body: {} }, "Resume the deployment's Valkey", "Resumed the deployment's Valkey"],
     // Issue #1293 (PR 6b): a subscription connection on the host that owns it.
     ["host-auth-login", { target: "mini2/claude-work", payload: { host: "mini2", connection: "claude-work" } }, twice("A sign-in replaces the connection's credentials on its host; to undo it, sign the connection out."), null, "Start the sign-in", "Started the sign-in of claude-work on mini2; answer what it asks on this page"],
@@ -7942,6 +7945,133 @@ test("a leftover's removal, the import and the deployment's resume are a person'
   for (const [name, body] of bodies) assert.equal((await ro.act(name, body)).status, 403, `${name}: a read-only console`);
   assert.deepEqual(hostRequests.asked, [], "no host was asked");
   assert.deepEqual(resumes, [], "no Valkey was resumed");
+  const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
+  for (const [name] of bodies) {
+    assert.equal(actionNamed(name).agent.mode, "person");
+    assert.deepEqual(actionNamed(name).agent.tools, [], `${name}: no tool reaches it`);
+    assert.ok(!PAGE_ASKABLE_ACTIONS.includes(name), `${name}: a page a job wrote never asks it`);
+  }
+});
+
+// ---- Update pi and Run canary (issue #1293 PR 6c) -----------------------------------------------------------------------------
+
+const PI_UPDATE_PLAN = Object.freeze({ boundSec: 600, running: false, installed: "1.7.0", tested: "1.8.0", newest: "1.8.0", checks: "passing", lookAt: null, last: null });
+const CANARY_PLAN = Object.freeze({ role: "editor", model: "anthropic/claude-sonnet-4-5", flow: "edit", count: 2, capMicros: 1_500_000, sources: 2, shareMicros: 750_000, boundMin: 70, running: false, last: null });
+const CANARY_BODY = Object.freeze({ host: "mini1", role: "editor", model: "anthropic/claude-sonnet-4-5", flow: "edit", count: "2", capUsd: "1.50" });
+function pr6cFake({ answer = {}, plan = {} } = {}) {
+  return hostRequestsFake({
+    answer: {
+      "pi-update:plan": { version: 1, id: "a".repeat(32), op: "pi-update", phase: "plan", state: "planned", reason: "ready", digest: HOST_DIGEST, plan: plan.pi ?? PI_UPDATE_PLAN, transport: "queue" },
+      "canary:plan": { version: 1, id: "a".repeat(32), op: "canary", phase: "plan", state: "planned", reason: "ready", digest: HOST_DIGEST, plan: plan.canary ?? CANARY_PLAN, transport: "queue" },
+      ...answer,
+    },
+  });
+}
+
+test("Update pi over its routes: the host's pi and the look's newest with its checks, the staged packages' canaries, no job changed, the apply bound to its digest, an audit row (#1293 PR 6c)", async () => {
+  const { paths } = deployment();
+  const hostRequests = pr6cFake();
+  const updates = { read: async () => ({ packages: [{ name: "pi-web", version: "1.0.0", newest: "1.1.0", state: "canary-completed" }, { name: "pi-lint", version: "2.0.0", newest: "2.1.0", state: "newer" }, { name: "pi-same", version: "1.0.0", newest: "1.0.0", state: "current" }] }) };
+  const c = await start({ paths, a: { hostRequests, updates } });
+  const both = await c.both("host-pi-update", { host: "mini1" });
+  assert.equal(both.preview.agent.mode, "person");
+  assert.equal(both.preview.paid, false);
+  assert.equal(both.preview.danger, false);
+  assert.equal(both.preview.summary[0], "Update pi on mini1");
+  assert.ok(both.preview.summary.includes("mini1's worker runs pi update --all for the pi its account runs as its own, now 1.7.0: pi and every package it has installed, from the registry, as that account. It stops the update at 10 minutes if it has not finished."), both.preview.summary.join(" | "));
+  assert.ok(both.preview.summary.includes("The newest pi its last look found is 1.8.0, and pi-dispatch's checks on it pass."));
+  assert.ok(both.preview.summary.some((l) => l.startsWith("No job changes: every job runs the pi of its image, never this one, so a running job ends on the pi it started with.")), "running jobs keep their pi until they end");
+  assert.ok(both.preview.summary.includes("Staged packages with a newer version, which the host's own pi may move to: pi-web 1.1.0 (its canary completed), pi-lint 2.1.0 (no canary of it has run)."), both.preview.summary.join(" | "));
+  assert.equal(both.preview.summary.at(-1), "An update is not taken back from this page: pi keeps no copy of the version it replaced.");
+  assert.equal(both.preview.confirmLabel, "Update pi");
+  assert.equal(both.confirm.status, 200, both.confirm.text);
+  assert.deepEqual(hostRequests.asked.map(({ op, phase, input, expected }) => [op, phase, input, expected ?? null]), [["pi-update", "plan", {}, null], ["pi-update", "apply", {}, HOST_DIGEST]]);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome, lastWrite(c).beforeDigest], ["host-pi-update", "mini1", "ok", HOST_DIGEST]);
+  // The host's refusals in words, nothing asked beyond the plan; an update going says so and asks nothing more.
+  for (const [reason, words] of [["no-own-pi", /has no pi of its own on its path/], ["setup-busy", /busy with an upgrade or a setup step/]]) {
+    const r = pr6cFake({ answer: { "pi-update:plan": { state: "refused", reason } } });
+    const got = await (await start({ paths, a: { hostRequests: r } })).act("host-pi-update", { host: "mini1" });
+    assert.equal(got.status, 409, reason);
+    assert.match(got.json().error, words);
+    assert.deepEqual(r.asked.map((x) => x.phase), ["plan"]);
+  }
+  const going = pr6cFake({ answer: { "pi-update:plan": { state: "unchanged", reason: "running", plan: { ...PI_UPDATE_PLAN, running: true } } } });
+  const busy = await (await start({ paths, a: { hostRequests: going } })).act("host-pi-update", { host: "mini1" });
+  assert.match(busy.text, /An update of pi is already going on mini1/);
+  // A plan that moved between the preview and the confirm: nothing started.
+  let digest = HOST_DIGEST;
+  const moving = pr6cFake({ answer: { "pi-update:apply": (req) => (req.expected === digest ? { state: "applied", reason: "ready" } : { state: "refused", reason: "plan-stale" }) } });
+  const m = await start({ paths, a: { hostRequests: moving } });
+  const preview = await m.act("host-pi-update", { host: "mini1" });
+  digest = "e".repeat(64);
+  const stale = await m.confirm("host-pi-update", preview.json().ticket);
+  assert.equal(stale.status, 409);
+  assert.match(stale.json().error, /^mini1 changed since the preview, so nothing was done\./);
+  assert.equal((await c.act("host-pi-update", { host: "mini1", path: "/tmp/evil" })).status, 400, "a field the action does not take: never a pi the request chose");
+});
+
+test("Run canary over its routes: paid, its reserve the cap across its replays, every start on the fleet held while it runs, the apply bound to its digest and options, an audit row (#1293 PR 6c)", async () => {
+  const { paths } = deployment();
+  const hostRequests = pr6cFake();
+  const c = await start({ paths, a: { hostRequests } });
+  const both = await c.both("host-canary", { ...CANARY_BODY });
+  assert.equal(both.preview.agent.mode, "person");
+  assert.equal(both.preview.paid, true, "a canary is paid");
+  assert.equal(both.preview.danger, false);
+  assert.deepEqual(both.preview.reserve, { canary: true, dollarsMicros: 1_500_000, shareMicros: 750_000, runs: 2 });
+  assert.equal(reserveText(both.preview.reserve), "It runs 2 replays, one at a time, each holding 1 job slot and at most $0.75 in each dollar window that applies; together at most $1.50.");
+  assert.equal(both.preview.summary[0], "Run a canary of anthropic/claude-sonnet-4-5 for editor on mini1");
+  assert.ok(both.preview.summary.includes("While it runs it holds every start on the whole fleet (the deployment's canary lease), and it refuses to start while any job runs. It stops at 70 minutes if it has not finished, as each replay stops at 30."), both.preview.summary.join(" | "));
+  assert.ok(both.preview.summary.includes("If its worker stops or restarts, the canary stops its replay's container and gives the lease back before the worker goes."));
+  assert.equal(both.preview.confirmLabel, "Run the canary for up to $1.50");
+  assert.equal(both.confirm.status, 200, both.confirm.text);
+  const input = { role: "editor", model: "anthropic/claude-sonnet-4-5", flow: "edit", count: 2, capUsd: "1.50" };
+  assert.deepEqual(hostRequests.asked.map(({ op, phase, input: i, expected }) => [op, phase, i, expected ?? null]), [["canary", "plan", input, null], ["canary", "apply", input, HOST_DIGEST]]);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome, lastWrite(c).beforeDigest], ["host-canary", "mini1", "ok", HOST_DIGEST]);
+  // The body is the canary's own options: anything else is refused before a host is asked.
+  const before = hostRequests.asked.length;
+  for (const bad of [{ role: "inherit" }, { role: "Editor" }, { model: "anthropic/a/b" }, { model: "no-slash" }, { flow: "../x" }, { count: "11" }, { count: "0" }, { capUsd: "abc" }, { capUsd: "0" }, { capUsd: "1.1234567" }, { host: "a b" }]) {
+    assert.equal((await c.act("host-canary", { ...CANARY_BODY, ...bad })).status, 400, JSON.stringify(bad));
+  }
+  assert.equal((await c.act("host-canary", { ...CANARY_BODY, exec: "rm" })).status, 400, "a field the action does not take");
+  assert.equal(hostRequests.asked.length, before, "nothing was asked");
+  // What the host refuses first, in words; nothing asked beyond the plan.
+  for (const [reason, words] of [["canary-busy", /Another canary holds the deployment's lease now/], ["canary-no-sources", /kept no completed run of this flow under this role/], ["canary-venue", /local Docker venue alone/], ["canary-model", /pinned first-party chat model/]]) {
+    const r = pr6cFake({ answer: { "canary:plan": { state: "refused", reason } } });
+    const got = await (await start({ paths, a: { hostRequests: r } })).act("host-canary", { ...CANARY_BODY });
+    assert.equal(got.status, 409, reason);
+    assert.match(got.json().error, words);
+    assert.deepEqual(r.asked.map((x) => x.phase), ["plan"]);
+  }
+  // The last canary asked there, in closed words.
+  const after = pr6cFake({ plan: { canary: { ...CANARY_PLAN, last: { at: Date.now() - 120_000, state: "refused", reason: "jobs-active", role: "editor", model: "anthropic/claude-sonnet-4-5", flow: "edit" } } } });
+  const lastPreview = await (await start({ paths, a: { hostRequests: after } })).act("host-canary", { ...CANARY_BODY });
+  assert.ok(lastPreview.json().summary.some((l) => /The last canary asked there \(anthropic\/claude-sonnet-4-5 for editor, flow edit\) .* ago refused before it paid: jobs were running\./.test(l)), lastPreview.json().summary.join(" | "));
+  let digest = HOST_DIGEST;
+  const moving = pr6cFake({ answer: { "canary:apply": (req) => (req.expected === digest ? { state: "applied", reason: "ready" } : { state: "refused", reason: "plan-stale" }) } });
+  const m = await start({ paths, a: { hostRequests: moving } });
+  const preview = await m.act("host-canary", { ...CANARY_BODY });
+  digest = "e".repeat(64);
+  const stale = await m.confirm("host-canary", preview.json().ticket);
+  assert.equal(stale.status, 409);
+  assert.match(stale.json().error, /^mini1 changed since the preview, so nothing was done\./);
+  assert.deepEqual([lastWrite(m).kind, lastWrite(m).outcome], ["host-canary", "failed"]);
+});
+
+test("Update pi and Run canary are a person's: an agent token, a viewer and a read-only console are refused; no tool and no kept page reaches them (#1293 PR 6c)", async () => {
+  const { paths } = deployment();
+  const hostRequests = pr6cFake();
+  const c = await start({ paths, a: { hostRequests } });
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  const viewer = await c.cookieFor(VIEW_TOKEN);
+  const bodies = [["host-pi-update", { host: "mini1" }], ["host-canary", { ...CANARY_BODY }]];
+  for (const [name, body] of bodies) {
+    assert.equal((await c.act(name, body, agent)).status, 403, `${name}: an agent token`);
+    assert.equal((await c.act(name, body, viewer)).status, 403, `${name}: a viewer`);
+  }
+  const ro = await start({ paths, a: { hostRequests }, readOnly: true });
+  for (const [name, body] of bodies) assert.equal((await ro.act(name, body)).status, 403, `${name}: a read-only console`);
+  assert.deepEqual(hostRequests.asked, [], "no host was asked");
   const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
   for (const [name] of bodies) {
     assert.equal(actionNamed(name).agent.mode, "person");
