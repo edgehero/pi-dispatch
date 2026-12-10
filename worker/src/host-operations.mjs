@@ -37,6 +37,20 @@
  *   auth-logout       the worker's own `auth login --frames` child (start, a sealed answer, cancel), its sign-out, a usage
  *   auth-usage        read and one quota trial, each `host-auth.mjs`'s plan and apply. The credentials stay in this host's
  *   auth-trial        auth store; nothing of them is in a plan, a result or a log line.
+ *   pi-update         (issue #1293 PR 6c) `pi update --all` for the pi the worker's account runs as its own (on its PATH,
+ *                     never pi-dispatch's copy), as the worker's bounded child: no shell, the small environment a
+ *                     service's npm gets, the account's home as its folder, ten minutes at most, one at a time, under the
+ *                     deployment's setup lock from the apply until the child ends, so it never races an upgrade or a
+ *                     setup step. Its plan says which pi is installed, what the host's last look found newest and
+ *                     pi-dispatch's checks on it, and how the last update ended; its digest binds the pi's path and
+ *                     version, so a pi that changed since the preview is `plan-stale`. The worker reads the version again
+ *                     when the child ends and publishes what changed (`updates:pi-update:<host>`).
+ *   canary            (issue #1293 PR 6c) `pi-dispatch canary` with the person's role, model, flow, count and cap, as the
+ *                     worker's bounded child (30 minutes a replay and ten more); one at a time. Its plan judges what it
+ *                     can before anything is paid: the venue, the model, the retained runs this host would replay and
+ *                     whether another canary holds the deployment lease. A worker that stops or restarts ends it with a
+ *                     SIGTERM and a grace (`CHILD_STOP_GRACE_MS`), in which it stops its replay's container and gives the
+ *                     lease back.
  *
  * A secret's `env-set` (issue #1293 PR 5, `INT-HOST-SEAL-KEY`) is Add (its slot empty) or Replace (its slot set). Its
  * plan reads the slot and never a value, and binds the file, the mode and the restart; its apply alone carries the value,
@@ -113,12 +127,24 @@ export function makeHostOperations({
 	// input), apply(op, input, expected, meta) }` (`host-auth.mjs` `makeAuthOperations`); null where this worker signs no
 	// connection in (each then answers `unsupported`).
 	auth = null,
+	// Issue #1293 (PR 6c): this host's own pi, `{ survey(), start({ path, installed }, release), running(), last(), boundMs }`:
+	// `survey()` answers `{ path, installed, tested, newest, checks, lookAt }` or `{ refusal }`, `start` the bounded child
+	// for that pi (true where it started) handed the setup lock's release for its end (`pi-update.mjs`), `running()` whether one runs, `last()` how the
+	// last one ended or null. Null where this worker updates no pi (`unsupported`).
+	piUpdate = null,
+	// Issue #1293 (PR 6c): the model canary, `{ survey(input), start(input), running(), last(), boundMs(count) }`: `survey`
+	// answers `{ sources, shareMicros }` or `{ refusal }` (`canary-venue`, `canary-model`, `canary-no-sources`,
+	// `canary-busy`), `start` the bounded child (true where it started). Null where this worker runs none (`unsupported`).
+	canary = null,
 	now = Date.now,
 } = {}) {
 	const manager = managed ? managerOf(platform) : null;
 	// The import of PR 6a runs the worker's own code as a child: an upgrade that replaced it under the child would leave
 	// half of each. So neither starts while the other runs (`importRunning` here, `upgrading` below for the import).
-	const importRunning = () => importPi?.spawner?.isRunning?.() === true;
+	// Issue #1293 (PR 6c): the same for a model canary (the worker's own code too, for hours, and an upgrade's restart
+	// would end it) and a pi update (it holds the setup lock the upgrade takes, so the plan says so before the apply
+	// would refuse `setup-busy`): an upgrade is refused `running` while either runs, and each `upgrading` while one installs.
+	const importRunning = () => importPi?.spawner?.isRunning?.() === true || piUpdate?.running?.() === true || canary?.running?.() === true;
 	const upgrader = typeof upgrade === "function" ? upgrade({ restart, receiver, runningJobs, managed: managed === true, manager, bootId, now, importRunning }) : null;
 	// Security review of PR 8: an upgrade holds the setup lock, which the worker's restart does not take, and a restart
 	// (exit 75) while npm installs would have the manager stop npm with the unit and leave the lock and a half-moved tree.
@@ -304,7 +330,44 @@ export function makeHostOperations({
 
 	// Issue #1293 (PR 6b): the four auth operations are `host-auth.mjs`'s, plan and apply, its own digest and refusals.
 	const authPlan = (op) => async (input) => (auth ? auth.plan(op, input) : refused("unsupported"));
-	const planOf = { "auth-login": authPlan("auth-login"), "auth-logout": authPlan("auth-logout"), "auth-usage": authPlan("auth-usage"), "auth-trial": authPlan("auth-trial"), doctor: async () => doctorPlan(), "worker-restart": async (input) => restartPlan(input), "receiver-restart": receiverPlan, "egress-start": egressPlan, "env-set": (input) => envPlan("env-set", input), "env-unset": (input) => envPlan("env-unset", input), "overlay-set": (input) => overlayPlan("overlay-set", input), "overlay-unset": (input) => overlayPlan("overlay-unset", input), "leftover-remove": leftoverPlan, "import-pi": async () => importPlan() };
+	/** What `pi update --all` would update here: the pi this account runs, against the look's newest, bound to its path and version. */
+	async function piUpdatePlan() {
+		if (!piUpdate) return refused("unsupported");
+		let facts;
+		try {
+			facts = await piUpdate.survey();
+		} catch {
+			return refused("unavailable");
+		}
+		if (!facts || typeof facts !== "object") return refused("unavailable");
+		if (facts.refusal) return refused(facts.refusal);
+		if (typeof facts.path !== "string" || facts.path === "") return refused("no-own-pi");
+		const boundMs = Number.isSafeInteger(piUpdate.boundMs) && piUpdate.boundMs > 0 ? piUpdate.boundMs : HOST_LIMITS.piUpdateBoundMs;
+		let last = null;
+		try { last = piUpdate.last?.() ?? null; } catch { last = null; }
+		const plan = { boundSec: Math.round(boundMs / 1000), running: piUpdate.running?.() === true, installed: facts.installed ?? null, tested: facts.tested ?? null, newest: facts.newest ?? null, checks: facts.checks ?? null, lookAt: Number.isSafeInteger(facts.lookAt) ? facts.lookAt : null, last };
+		return { path: facts.path, plan, digest: hash({ op: "pi-update", host, exec: facts.path, args: PI_UPDATE_ARGS, installed: plan.installed, boundMs }) };
+	}
+
+	/** What a canary would replay here, judged before anything is paid; bound to its options and its bound. */
+	async function canaryPlan(input) {
+		if (!canary) return refused("unsupported");
+		let facts;
+		try {
+			facts = await canary.survey(input);
+		} catch {
+			return refused("unavailable");
+		}
+		if (!facts || typeof facts !== "object") return refused("unavailable");
+		if (facts.refusal) return refused(facts.refusal);
+		const boundMs = canaryBoundMs(input.count);
+		let last = null;
+		try { last = canary.last?.() ?? null; } catch { last = null; }
+		const plan = { role: input.role, model: input.model, flow: input.flow, count: input.count, capMicros: facts.capMicros, sources: facts.sources, shareMicros: facts.shareMicros, boundMin: Math.round(boundMs / 60_000), running: canary.running?.() === true, last };
+		return { plan, digest: hash({ op: "canary", host, args: canaryArgs(input), boundMs }) };
+	}
+
+	const planOf = { "auth-login": authPlan("auth-login"), "auth-logout": authPlan("auth-logout"), "auth-usage": authPlan("auth-usage"), "auth-trial": authPlan("auth-trial"), doctor: async () => doctorPlan(), "worker-restart": async (input) => restartPlan(input), "receiver-restart": receiverPlan, "egress-start": egressPlan, "env-set": (input) => envPlan("env-set", input), "env-unset": (input) => envPlan("env-unset", input), "overlay-set": (input) => overlayPlan("overlay-set", input), "overlay-unset": (input) => overlayPlan("overlay-unset", input), "leftover-remove": leftoverPlan, "import-pi": async () => importPlan(), "pi-update": async () => piUpdatePlan(), canary: canaryPlan };
 
 	/**
 	 * Remove exactly the planned leftovers, in turn. Right before each, whether a running job took the name since the plan
@@ -333,15 +396,38 @@ export function makeHostOperations({
 		return { state: removed > 0 ? "partial" : "refused", reason, effects: removed > 0 ? ["remove-leftover"] : [], plan };
 	}
 
+	/**
+	 * The update, under the deployment's setup lock from here until its child ends (an upgrade or a setup step that holds
+	 * it refuses this `setup-busy`, and this holds them off): the plan again, the digest, then the child, handed the
+	 * lock's release. A child that did not start gives the lock back here.
+	 */
+	async function applyPiUpdate(expected) {
+		const held = lock();
+		if (held?.refusal) return refused(held.refusal);
+		let handed = false;
+		try {
+			const got = await piUpdatePlan();
+			if (got.state === "refused") return got;
+			if (got.digest !== expected) return refused("plan-stale");
+			if (piUpdate.running?.() === true) return { state: "unchanged", reason: "running" };
+			let started = false;
+			try { started = piUpdate.start({ path: got.path, installed: got.plan.installed }, () => held?.release?.()) === true; } catch { started = false; }
+			handed = started;
+			return started ? { state: "applied", reason: "ready", effects: ["start-pi-update"] } : refused("process-failed");
+		} finally {
+			if (!handed) held?.release?.();
+		}
+	}
+
 	return {
 		async plan(op, input) {
 			if (!HOST_OPERATIONS.includes(op)) return refused("unsupported");
 			if (HOST_AUTH_OPERATIONS.includes(op)) return planOf[op](input);
 			if (op === "upgrade") return upgrader ? upgrader.plan(input) : refused("unsupported");
-			if ((op === "worker-restart" || op === "import-pi") && upgrading()) return refused("upgrading");
+			if ((op === "worker-restart" || op === "import-pi" || op === "pi-update" || op === "canary") && upgrading()) return refused("upgrading");
 			const got = await planOf[op](input);
 			if (got.state === "refused" || got.state === "unchanged") return got;
-			if (op === "import-pi" && got.plan.running) return { state: "unchanged", reason: "running", plan: got.plan };
+			if ((op === "import-pi" || op === "pi-update" || op === "canary") && got.plan.running) return { state: "unchanged", reason: "running", plan: got.plan };
 			if (op === "worker-restart" && !got.plan.managed) return refused("not-managed", { plan: got.plan });
 			if (op === "worker-restart" && got.plan.underWay) return { state: "unchanged", reason: "restarting", plan: got.plan };
 			return { state: "planned", reason: "ready", digest: got.digest, plan: got.plan };
@@ -351,7 +437,8 @@ export function makeHostOperations({
 			if (!HOST_OPERATIONS.includes(op)) return refused("unsupported");
 			if (HOST_AUTH_OPERATIONS.includes(op)) return auth ? auth.apply(op, input, expected, meta) : refused("unsupported");
 			if (op === "upgrade") return upgrader ? upgrader.apply(input, expected, { lock }) : refused("unsupported");
-			if ((op === "worker-restart" || op === "import-pi") && upgrading()) return refused("upgrading");
+			if ((op === "worker-restart" || op === "import-pi" || op === "pi-update" || op === "canary") && upgrading()) return refused("upgrading");
+			if (op === "pi-update") return applyPiUpdate(expected);
 			const changes = op === "receiver-restart" || op === "egress-start" || HOST_ENV_OPERATIONS.includes(op) || HOST_OVERLAY_OPERATIONS.includes(op);
 			const held = changes ? lock() : null;
 			if (held?.refusal) return refused(held.refusal);
@@ -376,6 +463,12 @@ export function makeHostOperations({
 					if (!spawner || spawner.isRunning()) return { state: "unchanged", reason: "running" };
 					void Promise.resolve(spawner.runOnce()).catch(() => {});
 					return spawner.isRunning() ? { state: "applied", reason: "ready", effects: ["start-import"] } : refused("process-failed");
+				}
+				if (op === "canary") {
+					if (canary.running?.() === true) return { state: "unchanged", reason: "running" };
+					let started = false;
+					try { started = canary.start(input) === true; } catch { started = false; }
+					return started ? { state: "applied", reason: "ready", effects: ["start-canary"] } : refused("process-failed");
 				}
 				if (op === "worker-restart") {
 					// Scheduled, never run here: the answer goes back first, and the restart takes its own time after it.
@@ -439,6 +532,32 @@ export function makeHostOperations({
 			}
 		},
 	};
+}
+
+/** Issue #1293 (PR 6c): what the update runs, after the pi's own path: pi and every package it has, project files ignored. */
+export const PI_UPDATE_ARGS = Object.freeze(["update", "--all", "--no-approve"]);
+
+/** Issue #1293 (PR 6c): `pi-dispatch canary`'s argument vector for a person's options, its report as JSON. */
+export const canaryArgs = (input) => ["canary", "--role", input.role, "--model", input.model, "--flow", input.flow, "--count", String(input.count), "--cap-usd", input.capUsd, "--json"];
+
+/** Issue #1293 (PR 6c): a canary's bound: each replay's own 30 minutes, and ten more for its sources and its cleanup. */
+export const canaryBoundMs = (count) => Math.max(1, Math.min(HOST_LIMITS.canaryCountMax, count)) * HOST_LIMITS.canaryReplayMs + HOST_LIMITS.canaryMarginMs;
+
+/**
+ * Issue #1293 (PR 6c): how a canary child ended, from its exit and its fixed error line (`canary-cli.mjs` writes
+ * `error: <message>`, each a fixed sentence): a closed state and reason, never the line itself.
+ */
+export function canaryEnding({ code, timedOut = false, closed = false, stderr = "" }) {
+	if (closed) return { state: "stopped", reason: null };
+	if (timedOut) return { state: "timed-out", reason: null };
+	if (code === 0) return { state: "completed", reason: null };
+	if (code === 2) return { state: "partial", reason: null };
+	const line = String(stderr ?? "");
+	// A replay that ran and failed is a failure, not a refusal: its run record says why.
+	if (/canary replay failed/.test(line)) return { state: "failed", reason: null };
+	const reasons = [["busy", /another canary owns the deployment admission lease/], ["jobs-active", /refused while jobs are active/], ["paused", /refused while dispatch is paused/], ["no-sources", /no completed jobs of this flow/], ["stopped", /experiment was stopped|lost its admission lease/], ["image", /job image must declare/], ["credential", /provider credential is missing|cannot be reconciled/], ["venue", /requires the local Docker venue|non-root local account|cannot bypass|cannot use declared custom endpoints|bound subscription connection/], ["source", /source (?:sandbox|has|contains|objects|uses|requiring)|selected source|base commit|flow must be present|base instructions/]];
+	const found = reasons.find(([, re]) => re.test(line));
+	return { state: code === 1 ? "refused" : "failed", reason: found ? found[0] : code === 1 ? "other" : null };
 }
 
 /**

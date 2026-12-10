@@ -415,3 +415,113 @@ test("import-pi refuses before anything runs: no overlay folder, no pi setup, a 
 	const leaky = await importWorld({ facts: { models: true, skills: 0, append: false, mcp: false, extensions: ["../../etc/passwd"], extensionsMore: 0, blocked: 0, disabled: 0, packages: [], packagesMore: 0 } }).ops.plan("import-pi", {});
 	assert.equal(valid("import-pi", "plan", leaky), false);
 });
+
+// ---- pi-update and canary (issue #1293 PR 6c) -------------------------------------------------------------------------------
+
+/** The deployment's setup lock as the operations take it: who holds it now, how often it was taken and given back. */
+function lockFake() {
+	const l = { held: false, taken: 0, released: 0, busy: false };
+	l.take = () => {
+		if (l.busy || l.held) return { refusal: "setup-busy" };
+		l.held = true;
+		l.taken++;
+		return { release() { if (l.held) { l.held = false; l.released++; } } };
+	};
+	return l;
+}
+
+function piWorld({ facts = { path: "/home/pi/.local/bin/pi", installed: "1.7.0", tested: "1.8.0", newest: "1.8.0", checks: "passing", lookAt: instant - 3_600_000 }, starts = true } = {}) {
+	const lock = lockFake();
+	const state = { facts, running: false, starts, release: null, started: [] };
+	const piUpdate = {
+		boundMs: 600_000,
+		survey: async () => state.facts,
+		running: () => state.running,
+		last: () => null,
+		start(args, release) {
+			if (!state.starts) return false;
+			state.running = true;
+			state.release = release;
+			state.started.push(args);
+			return true;
+		},
+	};
+	return { ops: makeHostOperations({ host: "worker-a", piUpdate, lock: lock.take }), lock, state, end() { state.running = false; state.release?.(); } };
+}
+
+test("pi-update: the plan says which pi runs, what the look found newest and its checks; the apply starts the child once, under the setup lock until it ends", async () => {
+	const w = piWorld();
+	const plan = await w.ops.plan("pi-update", {});
+	assert.equal(plan.state, "planned");
+	assert.deepEqual(plan.plan, { boundSec: 600, running: false, installed: "1.7.0", tested: "1.8.0", newest: "1.8.0", checks: "passing", lookAt: instant - 3_600_000, last: null });
+	assert.equal(valid("pi-update", "plan", plan), true);
+	assert.equal(w.lock.taken, 0, "a plan takes no lock and starts nothing");
+	assert.deepEqual(await w.ops.apply("pi-update", {}, plan.digest), { state: "applied", reason: "ready", effects: ["start-pi-update"] });
+	assert.deepEqual(w.state.started, [{ path: "/home/pi/.local/bin/pi", installed: "1.7.0" }]);
+	assert.equal(w.lock.held, true, "the lock outlives the answer: held while the child runs");
+	assert.deepEqual(await w.ops.apply("pi-update", {}, plan.digest), { state: "refused", reason: "setup-busy" }, "a second while it runs: the lock says busy");
+	assert.equal((await w.ops.plan("pi-update", {})).reason, "running");
+	w.end();
+	assert.deepEqual([w.lock.held, w.lock.released], [false, 1], "given back when the child ends");
+});
+
+test("pi-update: a pi that changed since the preview is stale, no own pi is refused, a lock held elsewhere is busy, and a child that did not start gives the lock back", async () => {
+	const w = piWorld();
+	const plan = await w.ops.plan("pi-update", {});
+	w.state.facts = { ...w.state.facts, installed: "1.7.1" };
+	assert.deepEqual(await w.ops.apply("pi-update", {}, plan.digest), { state: "refused", reason: "plan-stale" });
+	assert.deepEqual([w.lock.held, w.state.started.length], [false, 0], "nothing started, the lock given back");
+	w.state.facts = { ...w.state.facts, path: "/opt/other/pi" };
+	const moved = await w.ops.plan("pi-update", {});
+	assert.notEqual(moved.digest, plan.digest, "the digest binds the pi's path");
+	assert.equal((await piWorld({ facts: { refusal: "no-own-pi" } }).ops.plan("pi-update", {})).reason, "no-own-pi");
+	const busy = piWorld();
+	busy.lock.busy = true;
+	const p = await busy.ops.plan("pi-update", {});
+	assert.deepEqual(await busy.ops.apply("pi-update", {}, p.digest), { state: "refused", reason: "setup-busy" }, "an upgrade or a setup step holds the lock: no update beside it");
+	const dud = piWorld({ starts: false });
+	const d = await dud.ops.plan("pi-update", {});
+	assert.deepEqual(await dud.ops.apply("pi-update", {}, d.digest), { state: "refused", reason: "process-failed" });
+	assert.deepEqual([dud.lock.held, dud.lock.released], [false, 1]);
+	assert.equal((await makeHostOperations({ host: "worker-a" }).plan("pi-update", {})).reason, "unsupported");
+	// A survey outside the contract (a path where a version goes) is never passed on.
+	const leaky = await piWorld({ facts: { path: "/x/pi", installed: "/etc/passwd", tested: null, newest: null, checks: null, lookAt: null } }).ops.plan("pi-update", {});
+	assert.equal(valid("pi-update", "plan", leaky), false);
+});
+
+const canaryInput = { role: "editor", model: "anthropic/claude-sonnet-4-5", flow: "edit", count: 2, capUsd: "1.5" };
+
+function canaryWorld({ facts = { capMicros: 1_500_000, sources: 2, shareMicros: 750_000 }, starts = true } = {}) {
+	const state = { facts, running: false, starts, started: [] };
+	const canary = { survey: async () => state.facts, running: () => state.running, last: () => null, start(input) { if (!state.starts) return false; state.running = true; state.started.push(input); return true; } };
+	return { ops: makeHostOperations({ host: "worker-a", canary }), state };
+}
+
+test("canary: the plan says what it replays, its share of the cap and its bound; the apply starts the bounded child once, for exactly the options previewed", async () => {
+	const w = canaryWorld();
+	const plan = await w.ops.plan("canary", canaryInput);
+	assert.equal(plan.state, "planned");
+	assert.deepEqual(plan.plan, { role: "editor", model: "anthropic/claude-sonnet-4-5", flow: "edit", count: 2, capMicros: 1_500_000, sources: 2, shareMicros: 750_000, boundMin: 70, running: false, last: null });
+	assert.equal(valid("canary", "plan", plan), true);
+	assert.deepEqual(await w.ops.apply("canary", { ...canaryInput, capUsd: "15" }, plan.digest), { state: "refused", reason: "plan-stale" }, "a cap other than the previewed one is not this preview");
+	assert.deepEqual(w.state.started, []);
+	assert.deepEqual(await w.ops.apply("canary", canaryInput, plan.digest), { state: "applied", reason: "ready", effects: ["start-canary"] });
+	assert.deepEqual(w.state.started, [canaryInput]);
+	assert.deepEqual(await w.ops.apply("canary", canaryInput, plan.digest), { state: "unchanged", reason: "running" }, "one at a time");
+	assert.equal((await w.ops.plan("canary", canaryInput)).reason, "running");
+	const dud = canaryWorld({ starts: false });
+	const d = await dud.ops.plan("canary", canaryInput);
+	assert.deepEqual(await dud.ops.apply("canary", canaryInput, d.digest), { state: "refused", reason: "process-failed" });
+});
+
+test("canary: what it would refuse first is refused before anything runs, at the plan and again at the apply", async () => {
+	for (const reason of ["canary-venue", "canary-model", "canary-no-sources", "canary-busy"]) {
+		const w = canaryWorld();
+		const plan = await w.ops.plan("canary", canaryInput);
+		w.state.facts = { refusal: reason };
+		assert.deepEqual(await w.ops.apply("canary", canaryInput, plan.digest), { state: "refused", reason }, `${reason}: judged again at the apply`);
+		assert.equal((await w.ops.plan("canary", canaryInput)).reason, reason);
+		assert.deepEqual(w.state.started, []);
+	}
+	assert.equal((await makeHostOperations({ host: "worker-a" }).plan("canary", canaryInput)).reason, "unsupported");
+});

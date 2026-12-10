@@ -146,7 +146,11 @@ import { makeSandboxInventory } from "./sandbox-inventory.mjs";
 import { makeRetentionSweep, makeSweepFollowUps } from "./retention-sweep.mjs";
 import { FORGE_JOB_RETENTION_S } from "./retention.mjs";
 import { DOCTOR_RETRY_AFTER_KILL_MS, DOCTOR_RUN_TIMEOUT_MS, makeDoctorSpawner } from "./doctor-spawner.mjs";
-import { hostHasPending, publishCanaryFacts, UPDATES_LOOK_EVERY_HOURS } from "./updates.mjs";
+import { hostHasPending, parseLookRecord, publishCanaryFacts, publishPiUpdate, updatesLookKey, UPDATES_LOOK_EVERY_HOURS } from "./updates.mjs";
+import { makePiUpdate } from "./pi-update.mjs";
+import { makeCanaryRuns } from "./canary-host.mjs";
+import { canaryBoundMs } from "./host-operations.mjs";
+import { piAiVersion } from "./pricing.mjs";
 import { makePackageCanaryRuntime } from "./package-canary.mjs";
 
 /** How often a host asks whether a person wants something of it, and how long applying it may take: several npm installs on a slow link. */
@@ -4789,6 +4793,8 @@ export async function startWorker(
 		// Issue #1293: the worker's doctor spawner, built below (with the schedule, or for host requests alone), and read late
 		// by the host request operations.
 		let doctorRuns = null;
+		// Issue #1293 (PR 6c): the updates look, built further down where the host looks, run once after a person's pi update.
+		let lookRuns = null;
 		// Human preparation uses its own bounded control worker, outside the paid processor and its slot ledgers.
 		const prepareSandbox = createSandboxPreparerFn({ config, env, forgeFor, readTriggers: () => readFileSync(onceTriggersFile, "utf8"), projects: () => projects.current, limits: () => scopedLimits.current, now });
 		const sandboxControl = startSandboxPrepareWorkerFn({ connection: valkeyConn(), host: config.workerName, config, prepare: prepareSandbox, now, log, supervisor: worker.consumerSupervisor });
@@ -4812,6 +4818,18 @@ export async function startWorker(
 				? makeDoctorSpawnerFn({ cliPath: fileURLToPath(new URL("./cli.mjs", import.meta.url)), intervalMs: 0, timeoutMs: HOST_LIMITS.importBoundMs, args: ["import-pi", "--with-packages", "--to", config.globalPiDir], events: { overlapped: "import_pi_overlapped", spawnFailed: "import_pi_failed", finished: "import_pi_finished" }, log })
 				: null;
 			if (importRuns) extraClosers.push(importRuns);
+			// Issue #1293 (PR 6c): a person's `pi update --all` for this account's own pi, and a person's model canary, each the
+			// worker's own bounded child on no schedule, one at a time, closed with the worker: its SIGTERM first, then a grace
+			// (`CHILD_STOP_GRACE_MS`), so a canary stops its replay's container and gives the deployment lease back.
+			const cliEntry = fileURLToPath(new URL("./cli.mjs", import.meta.url));
+			const piUpdateRuns = makeDoctorSpawnerFn({ cliPath: cliEntry, intervalMs: 0, timeoutMs: HOST_LIMITS.piUpdateBoundMs, events: { overlapped: "pi_update_overlapped", spawnFailed: "pi_update_failed", finished: "pi_update_finished" }, log });
+			extraClosers.push(piUpdateRuns);
+			const canaryRuns = makeDoctorSpawnerFn({ cliPath: cliEntry, intervalMs: 0, timeoutMs: canaryBoundMs(HOST_LIMITS.canaryCountMax), graceAtBound: true, events: { overlapped: "canary_overlapped", spawnFailed: "canary_failed", finished: "canary_finished" }, log });
+			extraClosers.push(canaryRuns);
+			const readOwnLook = async () => {
+				const raw = await Promise.race([redis.get(updatesLookKey(config.workerName)), new Promise((resolve) => setTimeout(resolve, 2_000, null).unref?.())]);
+				return typeof raw === "string" ? parseLookRecord(raw) : null;
+			};
 			// Issue #1293 (PR 6): the names a running job of this worker holds now, so no removal ever reaches one: each pickup's
 			// container (and its OpenShell sandbox's name) from the running list, and every live hold of the host budget, which
 			// takes a job's container name at its admission, before the container exists.
@@ -4902,6 +4920,9 @@ export async function startWorker(
 				auth: authOps,
 				// PR 8: Upgrade, with the restart, the receiver's planner and the boot identity the operations hold.
 				upgrade: setupPlatform ? (shared) => wiredHostUpgrade(shared, { host: config.workerName, deployDir, env, service, serviceDeps, home: homedir(), log }) : null,
+				// Issue #1293 (PR 6c): this account's own pi, updated under the setup lock (`lock` above), and the model canary.
+				piUpdate: makePiUpdate({ host: config.workerName, env, spawner: piUpdateRuns, readLook: readOwnLook, tested: piAiVersion(), publish: (record) => publishPiUpdate(redis, record), afterUpdate: () => void lookRuns?.runOnce?.(), now, log }),
+				canary: makeCanaryRuns({ spawner: canaryRuns, cliPath: cliEntry, config, env, busy: () => canaryBusy(redis), deploymentCapUsd: () => getSettings().maxCostUsd, now, log }),
 				now,
 			});
 			const hostRequests = startHostRequestsWorkerFn({ connection: valkeyConn(), host: config.workerName, operations, now, log });
@@ -5400,6 +5421,7 @@ export async function startWorker(
 		const cliPath = fileURLToPath(new URL("./cli.mjs", import.meta.url));
 		if (config.updatesLook) {
 			const look = makeUpdatesRunnerFn({ cliPath, intervalMs: UPDATES_LOOK_EVERY_HOURS * 3600000, log, args: ["updates", "look"], events: { overlapped: "updates_look_overlapped", spawnFailed: "updates_look_failed", finished: "updates_look_finished" } });
+			lookRuns = look;
 			look.start();
 			extraClosers.push(look);
 		}
