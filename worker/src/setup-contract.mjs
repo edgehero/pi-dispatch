@@ -3,8 +3,8 @@ export const SETUP_VERSION = 1;
 export const SETUP_LIMITS = Object.freeze({ inputBytes: 64 * 1024, outputBytes: 256 * 1024, keyBytes: 4096, serviceMs: 60_000, doctorMs: 120_000, killGraceMs: 2000, readinessMs: 90_000 });
 export const SETUP_OPERATIONS = Object.freeze(["setup-worker-install", "setup-worker-start", "setup-worker-stop", "setup-worker-restart", "setup-receiver-install", "setup-receiver-start", "setup-receiver-stop", "setup-receiver-restart", "setup-egress-start", "setup-doctor", "setup-provider-key", "setup-provider-key-replace", "setup-env-set", "setup-env-unset"]);
 export const SETUP_STATES = Object.freeze(["planned", "unchanged", "applied", "refused", "partial", "unknown"]);
-export const SETUP_REASONS = Object.freeze(["ready", "invalid-request", "unsupported", "unavailable", "unsafe-deployment", "unsafe-entry", "foreign-service", "missing-service", "missing-receiver", "service-exists", "manager-unavailable", "unsafe-dependencies", "plan-stale", "setup-busy", "process-failed", "process-timeout", "readback-unavailable", "already-running", "egress-off", "gateway-egress", "remote-runtime", "unsafe-proxy", "proxy-refresh-required", "provider-unsupported", "provider-host-auth", "provider-shadowed", "provider-managed", "key-present", "key-missing", "key-invalid", "env-unsafe", "doctor-incomplete", "doctor-published", "expired", "wrong-host", "running", "restarting", "not-managed", "requests-full", "host-takes-no-requests", "host-not-live", "host-did-not-answer", "registry-unread", "key-unknown", "key-never", "key-local", "key-secret", "invalid-value", "settings-invalid", "seal-invalid", "key-not-secret", "no-seal-key", "seal-key-changed", "app-hook-failed", "leftover-gone", "leftover-held", "no-pi-setup", "pi-literal-secret", "no-overlay-dir", "auth-unconfigured", "auth-connection-unknown", "auth-other-host", "auth-connection-inactive", "auth-usage-unsupported", "usage-unavailable", "trial-not-needed", "login-busy", "login-gone", "login-not-asking", "worker-stopping"]);
-export const SETUP_EFFECTS = Object.freeze(["write-worker-unit", "write-receiver-unit", "start-worker", "start-receiver", "stop-worker", "stop-receiver", "restart-worker", "restart-receiver", "write-stack-files", "start-valkey", "start-proxy", "start-keeper", "write-provider-key", "publish-doctor", "start-doctor", "restart-scheduled", "write-env", "write-settings", "set-app-hook", "remove-leftover", "start-import", "start-login", "send-login-answer", "stop-login", "sign-out", "read-usage", "grant-trial"]);
+export const SETUP_REASONS = Object.freeze(["ready", "invalid-request", "unsupported", "unavailable", "unsafe-deployment", "unsafe-entry", "foreign-service", "missing-service", "missing-receiver", "service-exists", "manager-unavailable", "unsafe-dependencies", "plan-stale", "setup-busy", "process-failed", "process-timeout", "readback-unavailable", "already-running", "egress-off", "gateway-egress", "remote-runtime", "unsafe-proxy", "proxy-refresh-required", "provider-unsupported", "provider-host-auth", "provider-shadowed", "provider-managed", "key-present", "key-missing", "key-invalid", "env-unsafe", "doctor-incomplete", "doctor-published", "expired", "wrong-host", "running", "restarting", "not-managed", "requests-full", "host-takes-no-requests", "host-not-live", "host-did-not-answer", "registry-unread", "key-unknown", "key-never", "key-local", "key-secret", "invalid-value", "settings-invalid", "seal-invalid", "key-not-secret", "no-seal-key", "seal-key-changed", "app-hook-failed", "leftover-gone", "leftover-held", "no-pi-setup", "pi-literal-secret", "no-overlay-dir", "auth-unconfigured", "auth-connection-unknown", "auth-other-host", "auth-connection-inactive", "auth-usage-unsupported", "usage-unavailable", "trial-not-needed", "login-busy", "login-gone", "login-not-asking", "worker-stopping", "not-npm-install", "not-published", "not-newer", "foreign-package", "upgrading", "npm-unavailable"]);
+export const SETUP_EFFECTS = Object.freeze(["write-worker-unit", "write-receiver-unit", "start-worker", "start-receiver", "stop-worker", "stop-receiver", "restart-worker", "restart-receiver", "write-stack-files", "start-valkey", "start-proxy", "start-keeper", "write-provider-key", "publish-doctor", "start-doctor", "restart-scheduled", "write-env", "write-settings", "set-app-hook", "remove-leftover", "start-import", "start-login", "send-login-answer", "stop-login", "sign-out", "read-usage", "grant-trial", "start-upgrade"]);
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const keys = (value, allowed) => object(value) && Object.keys(value).every((key) => allowed.includes(key));
 const short = (value, max = 128) => typeof value === "string" && value.length > 0 && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value);
@@ -61,9 +61,12 @@ export { validSetupRequest as validateSetupRequest, validSetupResult as validate
  * `not-managed` (no service manager would start the worker again), `requests-full` (32 pending), and the console's own
  * four, said before anything is asked or once it stops waiting: `host-takes-no-requests`, `host-not-live`,
  * `host-did-not-answer` and `registry-unread` (the host's row was not read, which is not a row that is absent). Effects: `start-doctor` and `restart-scheduled`.
+ * PR 8 added `upgrade`, its reasons `not-npm-install`, `not-published`, `not-newer`, `foreign-package`, `upgrading` and
+ * `npm-unavailable`, and its effect `start-upgrade` (`host-upgrade.mjs`). It has no setup child operation: only a running
+ * worker installs beside itself and then restarts.
  */
 export const HOST_REQUESTS_VERSION = 1;
-export const HOST_OPERATIONS = Object.freeze(["doctor", "worker-restart", "receiver-restart", "egress-start", "env-set", "env-unset", "overlay-set", "overlay-unset", "leftover-remove", "import-pi", "auth-login", "auth-logout", "auth-usage", "auth-trial"]);
+export const HOST_OPERATIONS = Object.freeze(["doctor", "worker-restart", "receiver-restart", "egress-start", "env-set", "env-unset", "overlay-set", "overlay-unset", "leftover-remove", "import-pi", "auth-login", "auth-logout", "auth-usage", "auth-trial", "upgrade"]);
 /**
  * Issue #1293 (PR 6): a leftover job container's removal, and the import of the host's own pi setup into its overlay.
  * `leftover-remove` names one container (`{ name }`, a `pi-job-` name) or all of them (`{ all: true }`); its plan lists
@@ -211,6 +214,7 @@ function authPlanOk(op, plan) {
  * `deadlineMin` with `drained` alone; every other operation takes none.
  */
 export function hostInputOf(op, input) {
+	if (op === "upgrade") return keys(input, ["version"]) && typeof input.version === "string" && UPGRADE_VERSION_RE.test(input.version) ? { version: input.version } : null;
 	if (op === "worker-restart") {
 		if (!keys(input, ["mode", "deadlineMin"]) || !HOST_RESTART_MODES.includes(input.mode)) return null;
 		if (input.mode === "now") return input.deadlineMin === undefined ? { mode: "now" } : null;
@@ -271,7 +275,44 @@ function hostPlanOk(op, plan) {
 	}
 	if (HOST_AUTH_OPERATIONS.includes(op)) return authPlanOk(op, plan);
 	if (op === "egress-start") return keys(plan, ["running", "engine", "effects"]) && bool(plan.running) && ["docker", "podman"].includes(plan.engine) && Array.isArray(plan.effects) && plan.effects.length <= SETUP_EFFECTS.length && plan.effects.every((e) => SETUP_EFFECTS.includes(e));
+	if (op === "upgrade") return upgradePlanOk(plan);
 	return false;
+}
+
+/**
+ * Issue #1293, PR 8: `upgrade`, the one operation that changes the code a host runs. Its input is `{ version }`, an exact
+ * release (`UPGRADE_VERSION_RE`: no range, no tag, no build metadata), and nothing else: the packages, the pi pin, the
+ * registry and the argument vector are the host's own, read from its deployment folder and the registry, never sent.
+ * `UPGRADE_PACKAGES` are the four packages one release shares a number across (docs/upgrading.md), and
+ * `UPGRADE_PI_PACKAGE` the pi peer the admin needs beside them, moved to the release's own exact pin.
+ */
+export const UPGRADE_VERSION_RE = /^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}(?:-[0-9A-Za-z.]{1,32})?$/;
+export const UPGRADE_PACKAGES = Object.freeze(["@edgehero/pi-dispatch", "@edgehero/pi-dispatch-admin", "@edgehero/pi-dispatch-receiver", "@edgehero/pi-dispatch-sandbox-gateway"]);
+export const UPGRADE_PI_PACKAGE = "@earendil-works/pi-coding-agent";
+/**
+ * The upgrade's bounds: the console waits 30 seconds for its plan (each registry read is one `npm view`, bounded at 20),
+ * the install is bounded at ten minutes (`console-install.mjs`'s `INSTALL_TIMEOUT_MS`), a service restart at a minute,
+ * and the worker's own restart drains for at most 30 minutes before it restarts anyway.
+ */
+export const UPGRADE_LIMITS = Object.freeze({ planWaitMs: 30_000, viewMs: 20_000, installMs: 600_000, restartMs: 60_000, drainMin: 30 });
+/**
+ * A path inside the deployment the entry check refused, as the plan names it: relative, its segments a package path's. No
+ * segment starts with a dot, so `.` and `..` never match and the path cannot leave the folder.
+ */
+const LOOSE_REL_RE = /^(?:[A-Za-z0-9@_+-][A-Za-z0-9@._+-]{0,127})(?:\/[A-Za-z0-9@_+-][A-Za-z0-9@._+-]{0,127}){0,15}$/;
+const version = (v) => typeof v === "string" && UPGRADE_VERSION_RE.test(v);
+function upgradePlanOk(plan) {
+	if (!keys(plan, ["packages", "pi", "undo", "manager", "receiver", "console", "deadlineMin", "jobs", "latest", "last", "loose"])) return false;
+	const names = [...UPGRADE_PACKAGES, UPGRADE_PI_PACKAGE];
+	if (!Array.isArray(plan.packages) || plan.packages.length === 0 || plan.packages.length > names.length || new Set(plan.packages.map((p) => p?.name)).size !== plan.packages.length) return false;
+	if (!plan.packages.every((p) => keys(p, ["name", "from", "to"]) && names.includes(p.name) && version(p.from) && version(p.to)) || !plan.packages.some((p) => p.name === UPGRADE_PACKAGES[0])) return false;
+	if (!(plan.pi === null || version(plan.pi)) || !bool(plan.undo) || !(plan.manager === null || HOST_MANAGERS.includes(plan.manager)) || !["restart", "none", "not-ours"].includes(plan.receiver) || !bool(plan.console)) return false;
+	if (!count(plan.deadlineMin, HOST_LIMITS.deadlineMaxMinutes) || !count(plan.jobs) || !(plan.latest === null || version(plan.latest))) return false;
+	if (plan.last !== null && !(keys(plan.last, ["to", "state", "reason", "at"]) && version(plan.last.to) && SETUP_STATES.includes(plan.last.state) && SETUP_REASONS.includes(plan.last.reason) && count(plan.last.at))) return false;
+	// The first path the entry check found its group or others may write (`looseSetupPath`), as the deployment-relative
+	// path of a package file or folder, or `inside: false` alone for a folder above the deployment, never its host path.
+	if (plan.loose !== null && !(keys(plan.loose, ["inside", "rel", "mode"]) && bool(plan.loose.inside) && count(plan.loose.mode, 0o7777) && (plan.loose.inside ? plan.loose.rel === "" || (typeof plan.loose.rel === "string" && LOOSE_REL_RE.test(plan.loose.rel)) : plan.loose.rel === null))) return false;
+	return true;
 }
 
 /**

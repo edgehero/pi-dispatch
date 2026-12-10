@@ -46,6 +46,9 @@
  * App's webhook secret to the same value before the receiver restarts; where GitHub does not take it the answer is
  * `partial`/`app-hook-failed` and nothing restarts, so the receiver goes on verifying with the secret GitHub still signs
  * with. The value is never in a plan, a result, a log line or an error.
+ *   upgrade           (PR 8) `host-upgrade.mjs`: an npm install of one release's packages in this deployment folder, then
+ *                     the receiver's restart and this worker's own drained restart. It takes the setup lock itself and
+ *                     holds it after its answer, until the install and the restarts it starts are done.
  *
  * The two that change the host's services take the deployment's setup lock (`setup-lock.mjs`), so they and the console's
  * own setup child never act at once.
@@ -81,6 +84,9 @@ export function makeHostOperations({
 	egress = null,
 	// `() => { release() } | { refusal }`: the deployment's setup lock, for the two that change a service.
 	lock = () => ({ release() {} }),
+	// PR 8: `(shared) => { plan(input), apply(input, expected, { lock }) }` (`host-upgrade.mjs` `makeHostUpgrade`), built
+	// once here with the restart, the receiver's planner, the running jobs and the boot identity this module holds.
+	upgrade = null,
 	// This process's boot identity, made once per worker process (one `makeHostOperations` per boot), bound into the
 	// restart plan's digest: a preview taken before a restart, or another person's apply still queued behind one, is
 	// refused `plan-stale` by the fresh worker rather than restarting it again (security review of #1293).
@@ -110,6 +116,7 @@ export function makeHostOperations({
 	now = Date.now,
 } = {}) {
 	const manager = managed ? managerOf(platform) : null;
+	const upgrader = typeof upgrade === "function" ? upgrade({ restart, receiver, runningJobs, managed: managed === true, manager, bootId, now }) : null;
 
 	async function doctorPlan() {
 		const spawner = doctor();
@@ -323,6 +330,7 @@ export function makeHostOperations({
 		async plan(op, input) {
 			if (!HOST_OPERATIONS.includes(op)) return refused("unsupported");
 			if (HOST_AUTH_OPERATIONS.includes(op)) return planOf[op](input);
+			if (op === "upgrade") return upgrader ? upgrader.plan(input) : refused("unsupported");
 			const got = await planOf[op](input);
 			if (got.state === "refused" || got.state === "unchanged") return got;
 			if (op === "import-pi" && got.plan.running) return { state: "unchanged", reason: "running", plan: got.plan };
@@ -334,6 +342,7 @@ export function makeHostOperations({
 		async apply(op, input, expected, meta = {}) {
 			if (!HOST_OPERATIONS.includes(op)) return refused("unsupported");
 			if (HOST_AUTH_OPERATIONS.includes(op)) return auth ? auth.apply(op, input, expected, meta) : refused("unsupported");
+			if (op === "upgrade") return upgrader ? upgrader.apply(input, expected, { lock }) : refused("unsupported");
 			const changes = op === "receiver-restart" || op === "egress-start" || HOST_ENV_OPERATIONS.includes(op) || HOST_OVERLAY_OPERATIONS.includes(op);
 			const held = changes ? lock() : null;
 			if (held?.refusal) return refused(held.refusal);
