@@ -95,8 +95,16 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
         const painted = await evaluate(`(()=>{const style=getComputedStyle(document.body);return{canvas:style.getPropertyValue('--canvas').trim(),fonts:document.fonts.status,font:style.fontFamily,css:[...document.styleSheets].some(sheet=>sheet.href?.endsWith('/static/console.css')&&sheet.cssRules.length>100),segments:document.querySelectorAll('.su-seg').length,forms:document.querySelectorAll('[data-action^="setup-"]').length,labels:[...document.querySelectorAll('.su-step__t')].map(el=>el.innerText),csp:window.__setupCsp};})()`);
         assert.equal(painted.canvas, theme === "light" ? "#edeeec" : "#000000"); assert.equal(painted.fonts, "loaded"); assert.match(painted.font, /system-ui|Arial|Segoe UI/); assert.equal(painted.css, true); assert.equal(painted.segments, 8); assert.deepEqual(painted.csp, []);
         assert.equal(widthVerdict(await evaluate(measureSource(width, EDGE_SLACK)), width).ok, true, `${stage}: complete page content must fit`);
-        if (role !== "operator") { assert.equal(painted.forms, 0); assert.equal(await evaluate("document.querySelectorAll('input[type=password]').length"), 0); }
-        else { assert.ok(painted.forms > 0); assert.ok(painted.labels.some(label => label.includes("worker"))); }
+        if (role !== "operator") { assert.equal(painted.forms, 0); assert.equal(await evaluate("document.querySelectorAll('input[type=password], [data-action^=\"github-app-\"]').length"), 0); }
+        else {
+          assert.ok(painted.forms > 0); assert.ok(painted.labels.some(label => label.includes("worker")));
+          // Issue #1265: the GitHub App's card, its two forms (the jobs' App and the merge identity's) and setup github folded.
+          assert.equal(await evaluate("document.querySelectorAll('#p-setup-github form[data-action=\"github-app-create\"]').length"), 2);
+          assert.equal(await evaluate("[...document.querySelectorAll('#p-setup-github details.fallback code')].some(code=>code.textContent.startsWith('pi-dispatch setup github'))"), true);
+          // Issue #1293: a viewer's invitation moved to Access; Set up links there and draws no form of its own.
+          assert.equal(await evaluate("document.querySelectorAll('[data-action=\"setup-viewer-add\"]').length"), 0);
+          assert.equal(await evaluate("!!document.querySelector('#p-setup-ready a[href=\"/settings/access#p-dev-invite\"]')"), true);
+        }
         paints.push({ role, theme, width, ...painted });
         if ([375, 1024, 1440].includes(width)) await capture(`setup-${role}-${theme}-${width}`);
         await navigate("/settings/connections");
@@ -279,14 +287,25 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
     await click("#confirm-slot [data-confirm]"); await until("document.querySelector('#confirm-slot').hidden || !document.querySelector('#confirm-slot [data-confirm]')");
     assert.equal(fixture.document().triggers[0].run.flow, "review");
     stage = "viewer invitation private result";
-    await navigate("/setup");
-    await click('#p-setup-ready .card > details > summary');
-    await type('[data-action="setup-viewer-add"] input[name=name]', "new-viewer");
+    // Issue #1293: made on Access (`p-dev-invite`), under the same grant and the same private result.
+    await navigate("/settings/access");
+    for (const width of [375, 1440]) {
+      await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: width <= 760 });
+      await navigate("/settings/access");
+      assert.equal(widthVerdict(await evaluate(measureSource(width, EDGE_SLACK)), width).ok, true, `Access with its invitation fits at ${width}`);
+      assert.deepEqual(await evaluate("window.__setupCsp"), [], "Access paints under the production policy");
+      await capture(`access-invite-${width}`);
+    }
+    await until("document.querySelector('#p-dev-invite [data-action=setup-viewer-add] fieldset')&&!document.querySelector('#p-dev-invite [data-action=setup-viewer-add] fieldset').disabled");
+    await type('#p-dev-invite [data-action="setup-viewer-add"] input[name=name]', "new-viewer");
     await click('[data-action="setup-viewer-add"] button[type=submit]'); await until("document.querySelector('#confirm-slot [data-confirm]')&&!document.querySelector('#confirm-slot [data-confirm]').disabled");
     await click("#confirm-slot [data-confirm]"); await until("document.querySelector('[data-setup-invitation]')");
     const href = await evaluate("document.querySelector('[data-setup-invitation] code')?.textContent");
     assert.match(href, /\/login\/code#[A-Za-z0-9_-]{43}&next=\/setup$/);
     await capture("setup-private-viewer-invitation");
+    // The private result is the confirm's answer alone: never in the page the server draws, on Access or Set up.
+    const code = href.split("#")[1].split("&")[0];
+    for (const path of ["/settings/access", "/setup"]) assert.ok(!(await evaluate(`fetch(${JSON.stringify(path)},{credentials:'same-origin'}).then(r=>r.text())`)).includes(code), `${path} never carries the invitation`);
     await click("[data-setup-revoke] button[type=submit]");
     await until("document.querySelector('#confirm-slot [data-confirm]')&&!document.querySelector('#confirm-slot [data-confirm]').disabled");
     assert.equal(await evaluate("document.querySelectorAll('[data-setup-invitation]').length"), 0, "opening Undo disposes the private link");
@@ -298,9 +317,9 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
     await tab.send("Page.navigate", { url: href });
     // This browser is still signed in as the operator, so a spent link says that rather than asking for a new one (#849).
     await until("document.body.innerText.includes('You are already signed in')");
-    await navigate("/setup");
-    await click('#p-setup-ready .card > details > summary');
-    await type('[data-action="setup-viewer-add"] input[name=name]', "next-viewer");
+    await navigate("/settings/access");
+    await until("document.querySelector('#p-dev-invite [data-action=setup-viewer-add] fieldset')&&!document.querySelector('#p-dev-invite [data-action=setup-viewer-add] fieldset').disabled");
+    await type('#p-dev-invite [data-action="setup-viewer-add"] input[name=name]', "next-viewer");
     await click('[data-action="setup-viewer-add"] button[type=submit]');
     await until("document.querySelector('#confirm-slot [data-confirm]')&&!document.querySelector('#confirm-slot [data-confirm]').disabled");
     await click("#confirm-slot [data-confirm]"); await until("document.querySelector('[data-setup-invitation] code')");
@@ -343,8 +362,9 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
       await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: width <= 760 });
       await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
       await navigate("/setup");
-      assert.equal(await evaluate("document.querySelectorAll('[data-action^=setup-]').length"), 0);
+      assert.equal(await evaluate("document.querySelectorAll('[data-action^=setup-], [data-action^=github-app-]').length"), 0);
       assert.match(await evaluate("document.querySelector('#p-setup').innerText"), /read-only/);
+      assert.match(await evaluate("document.querySelector('#p-setup-github').innerText"), /read-only, so it creates no GitHub App/);
       assert.equal(widthVerdict(await evaluate(measureSource(width, EDGE_SLACK)), width).ok, true);
       paints.push({ role: "read-only", theme, width });
       await capture(`setup-readonly-${theme}-${width}`);
@@ -355,7 +375,7 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
       await capture(`provider-keys-readonly-${theme}-${width}`);
     }
     if (shots) writeFileSync(join(shots, "capture-proof.json"), JSON.stringify(paints, null, 2));
-    return { paints: paints.length, startingPaints: 6, effects, interactions: "real host preview/confirm, heartbeat readiness, multi-provider Add/Replace preservation, keyboard selectors, delayed preview cancellation, stale file refusal, recipe save, viewer invitation and fresh revoke, native no-script key guidance and read-only gates", csp: "production header and hostile-inline negative control" };
+    return { paints: paints.length, startingPaints: 6, effects, interactions: "real host preview/confirm, heartbeat readiness, multi-provider Add/Replace preservation, keyboard selectors, delayed preview cancellation, stale file refusal, recipe save, the GitHub App card, viewer invitation on Access and fresh revoke, native no-script key guidance and read-only gates", csp: "production header and hostile-inline negative control" };
   } catch (error) { throw new Error(`Setup browser ${stage}: ${error.message}; exceptions=${JSON.stringify(exceptions)}; requests=${JSON.stringify(fixture?.logs.slice(-8))}`, { cause: error }); }
   finally {
     if (tab) await tab.close().catch(() => {});
