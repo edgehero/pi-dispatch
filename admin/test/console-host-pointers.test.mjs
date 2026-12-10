@@ -41,10 +41,12 @@ const LIST = fileURLToPath(new URL("./fixtures/console-host-pointers.json", impo
 /** Each `until` an entry may name: section D, or the pull request of issue #1293's round that removes it. */
 // PR 3 (the host requests doctor, worker-restart, receiver-restart and egress-start), PR 4 (the settings) and PR 5 (the
 // secrets: a value sealed to its host, Generate secret, a project's bundle on its page) removed every entry they
-// answered, so none is a word an entry may name; the two PR 4 had by mistake (the sandbox gateway's switch and the
-// opener's install) wait for the browser terminal in PR 6.
+// answered, so none is a word an entry may name. PR 6 split in two: PR 6a (the host operations: leftovers removed, pi
+// imported, the deployment's Valkey resumed, capacity, the canary, and the chat, sandbox, pin, ssh and opener commands
+// folded below their buttons) removed every entry it answered, and the subscription sign-in on any host and the
+// sandbox gateway's per-host switch (one of the two PR 4 had by mistake) wait for PR 6b.
 // PR 7 (the triggers file's person-only forms and the budget split's Re-base) removed every entry it answered too.
-const UNTIL = Object.freeze(["D", "PR 6 host ops", "PR 8 upgrade", "PR 9 setup", "PR 11 backup"]);
+const UNTIL = Object.freeze(["D", "PR 6b sign-in and terminal", "PR 8 upgrade", "PR 9 setup", "PR 11 backup"]);
 const KINDS = Object.freeze(["env", "by-hand", "triggers-file", "dotenv", "command"]);
 const SNIPPET_MAX = 160;
 

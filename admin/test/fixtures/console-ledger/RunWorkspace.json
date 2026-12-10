@@ -113,9 +113,11 @@
         "panels/run-workspace-open.operator"
       ],
       "shows": [
-        "Copy the command, or end the shell",
+        "Or on the host",
+        "End the shell",
         "Preview End"
-      ]
+      ],
+      "reason": "Issue #1293 (PR 6a): the command folds below Open in Terminal in the one fallback fold every page uses for a command (Or on the host), never beside it as a second way in, and End keeps a disclosure of its own."
     },
     {
       "el": "Found something: choose a current trigger and fork with a message",
@@ -189,7 +191,8 @@
       "golden": [
         "panels/run-workspace-readonly.operator"
       ],
-      "shows": "Copy the command"
+      "shows": "Or on the host",
+      "reason": "Issue #1293 (PR 6a): the command stays, folded in the one fallback fold every page uses for a command."
     },
     {
       "el": "The run’s facts, Actions and side panels use existing RunEnded renderers",
