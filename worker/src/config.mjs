@@ -59,7 +59,7 @@ export const CHAIN_MAX_PER_JOB_DEFAULT = 2; // INT-OUTBOX-CONTRACT: max request-
 // `isAbsolute` is the PLATFORM's: on Windows it accepts `C:\...` where the posix one would refuse it,
 // and that half is only testable on Windows itself -- the same only-runnable-there caveat this file
 // already records for the drive-letter split below.
-function parseOnFailure(raw) {
+export function parseOnFailure(raw) {
 	if (raw === undefined || raw === "") return null;
 	if (typeof raw !== "string" || !isAbsolute(raw)) {
 		throw configError(`invalid PI_ON_FAILURE: ${JSON.stringify(raw)} (want an absolute path to one executable)`);
@@ -69,7 +69,9 @@ function parseOnFailure(raw) {
 
 // `max` is optional and defaults to no upper bound, which is the convention `optionalBoundedInt` below
 // already documents -- so every existing caller is unchanged by its arrival.
-function boundedInt(env, name, fallback, min, want, max = undefined) {
+// Issue #1293 (PR 4): exported, with the parses below, for the registry of keys (env-registry.mjs), which judges a value
+// the console would write by the parse the worker boots with rather than by a copy of it.
+export function boundedInt(env, name, fallback, min, want, max = undefined) {
 	const raw = env[name];
 	if (raw === undefined || raw === "") {
 		if (fallback !== undefined) return fallback;
@@ -96,7 +98,7 @@ export function nonNegativeInt(env, name, fallback, max = undefined) {
 // one is validated in `[min, max]` (max undefined = no upper bound) and otherwise a config error. Unlike
 // `boundedInt`, absence is a first-class "off", not a fallback default -- used by the optional week/month
 // spend ceilings and the soft-hold band, which default to disabled rather than to a number.
-function optionalBoundedInt(env, name, min, max) {
+export function optionalBoundedInt(env, name, min, max) {
 	const raw = env[name];
 	if (raw === undefined || raw === "") return null;
 	const n = Number.parseInt(raw, 10);
@@ -298,7 +300,7 @@ export function mergeGateSwitch(raw) {
  * of places. Here it only gains the `piDispatchConfig` tag, so a bad value prints as a config error and
  * the worker refuses to boot rather than guessing a security posture.
  */
-function egressEnabled(env) {
+export function egressEnabled(env) {
 	try {
 		return egressArmed(env);
 	} catch (error) {
@@ -316,7 +318,7 @@ function egressEnabled(env) {
  * `POINTER_ENV_ALLOWLIST` is an ALLOWLIST (of the path and URL variables `resolvePaths` reads), so a
  * name absent from it is refused by omission, and a capability grant is never added to it.
  */
-function backendSet(env) {
+export function backendSet(env) {
 	try {
 		return parseBackendList(env.PI_BACKENDS);
 	} catch (error) {
@@ -324,7 +326,7 @@ function backendSet(env) {
 	}
 }
 
-function backendFloorOf(env) {
+export function backendFloorOf(env) {
 	try {
 		return parseBackendFloor(env.PI_BACKEND_FLOOR);
 	} catch (error) {
@@ -799,7 +801,7 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 // An optional dollar amount from env (issue #501): unset or empty is null, anything else must parse as money
 // (`parseUsdMicros`) and is kept as the string the operator wrote. The refusal names the variable, never the
 // value, which is `parseUsdMicros`' own rule.
-function usdSetting(env, name) {
+export function usdSetting(env, name) {
 	const raw = env[name];
 	if (raw === undefined || raw === "") return null;
 	optionalUsdMicros(raw, name);

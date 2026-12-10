@@ -11,7 +11,7 @@ import { apiKeyVariable, needsHostAuthentication, nonApiKeyKind } from "./provid
 import { resolveSetupWorkerEntry } from "./setup-host-entry.mjs";
 import { SETUP_LIMITS, SETUP_VERSION, validSetupRequest } from "./setup-contract.mjs";
 import { acquireSetupLock } from "./setup-lock.mjs";
-import { providerFrom, settingsFilePath, workerName } from "./config.mjs";
+import { loadConfig, providerFrom, settingsFilePath, workerName } from "./config.mjs";
 import { readOverlay } from "./runtime-settings.mjs";
 
 const hash = (value) => createHash("sha256").update(typeof value === "string" || Buffer.isBuffer(value) ? value : JSON.stringify(value)).digest("hex");
@@ -41,8 +41,9 @@ function sourceSnapshot(path, ctx) {
 	finally { if (fd !== undefined) ctx.fs.closeSync(fd); }
 }
 
-/** One judged descriptor, so a FIFO/symlink or another account's file is never a setup input. */
-function privateEnv(dir, { fs, uid }) {
+/** One judged descriptor, so a FIFO/symlink or another account's file is never a setup input. Issue #1293: the host's env
+ * operations read the `.env` they plan and write through this one judge too (`host-env-ops.mjs`). */
+export function privateEnv(dir, { fs, uid }) {
 	const path = join(dir, ".env");
 	let fd;
 	try {
@@ -148,6 +149,14 @@ async function makePlan(request, ctx) {
 		return got.refusal ? got : { ...got, component: "egress", inputs: { ...got.inputs, env: envRead.digest } };
 	}
 	if (request.operation === "setup-doctor") return { component: "doctor", effects: ["publish-doctor"], inputs: { env: envRead.digest } };
+	// Issue #1293 (INT-ENV-REGISTRY): a `local` key on this, the console's own host, which only this child may change
+	// (`origin: "child"`); the worker's own boot judgement of a worker key, the registry's parse of every key.
+	if (request.operation === "setup-env-set" || request.operation === "setup-env-unset") {
+		const { planEnvChange, envDigestInputs } = await import("./host-env-ops.mjs");
+		const planned = planEnvChange({ op: request.operation === "setup-env-set" ? "env-set" : "env-unset", key: request.input?.key, value: request.input?.value, dir: ctx.dir, fs: ctx.fs, uid: ctx.uid, platform: ctx.platform, processEnv: ctx.env, bootCheck: (next) => loadConfig(next), origin: "child" });
+		if (planned.refusal) return planned;
+		return { component: "env", key: planned.key, before: planned.before, after: planned.after, widens: planned.widens, unchanged: planned.unchanged, effects: ["write-env"], inputs: envDigestInputs(planned), envPlanned: planned };
+	}
 	const [, component, operation] = /^setup-(worker|receiver)-(install|start|stop|restart)$/.exec(request.operation) ?? [];
 	if (!component) return failure("invalid-request");
 	const argv = [operation, ...(component === "receiver" ? ["--receiver"] : [])];
@@ -189,7 +198,8 @@ export async function runSetupHost(request, deps = {}) {
 		if (workerRead.untrusted || workerRead.unreadable || workerRead.unread?.length || workerRead.hazardSkipped?.length) return answer("refused", "unsafe-deployment");
 		const registeredName = workerName({ ...env, ...workerRead.env });
 		const digest = hash({ operation: request.operation, entry: entry.entry, uid, dir, registeredName, inputs: plan.inputs });
-		const publicPlan = { digest, component: plan.component, manager: platform === "linux" ? "systemd" : "launchd", host: String((deps.hostname ?? hostname)()).replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 64), workerName: registeredName, account: String(deps.account ?? userInfo().username).replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 64), effects: plan.effects, ...(plan.key ? { key: plan.key, provider: plan.provider, mode: plan.mode, aliases: plan.aliases, source: plan.source, ...(plan.fallbackKey ? { fallbackKey: plan.fallbackKey } : {}) } : {}) };
+		const publicPlan = { digest, component: plan.component, manager: platform === "linux" ? "systemd" : "launchd", host: String((deps.hostname ?? hostname)()).replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 64), workerName: registeredName, account: String(deps.account ?? userInfo().username).replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 64), effects: plan.effects, ...(plan.component === "provider" ? { key: plan.key, provider: plan.provider, mode: plan.mode, aliases: plan.aliases, source: plan.source, ...(plan.fallbackKey ? { fallbackKey: plan.fallbackKey } : {}) } : {}), ...(plan.component === "env" ? { key: plan.key, before: { set: plan.before !== null, value: plan.before }, after: { set: plan.after !== null, value: plan.after }, widens: plan.widens === true } : {}) };
+		if (plan.component === "env" && plan.unchanged && request.phase !== "status") return answer("unchanged", "ready", { plan: publicPlan });
 		if (request.phase === "plan") return answer("planned", "ready", { plan: publicPlan });
 		if (request.phase === "status") return answer(plan.service?.planned.active ? "applied" : "unchanged", "ready", { plan: publicPlan });
 		if (request.expected !== digest) return answer("refused", "plan-stale");
@@ -218,6 +228,11 @@ export async function runSetupHost(request, deps = {}) {
 			try { saved = updateEnvFile(before.path, plan.key, value, { fs: guardedFs, platform, narrow: true, overwrite }); }
 			catch (e) { return answer(e?.code === "SETUP_STALE" ? "refused" : "unknown", e?.code === "SETUP_STALE" ? "plan-stale" : "process-failed"); }
 			return answer(saved.changed ? "applied" : "unchanged", "ready", { effects: saved.changed ? plan.effects : [] });
+		}
+		if (plan.component === "env") {
+			const { writeEnvChange } = await import("./host-env-ops.mjs");
+			const done = writeEnvChange(plan.envPlanned, { dir, fs, uid, platform });
+			return answer(done.state, done.reason, { effects: done.state === "applied" ? plan.effects : [] });
 		}
 		if (plan.component === "doctor") {
 			const doctor = deps.runDoctor ?? (await import("./doctor.mjs")).runDoctor;

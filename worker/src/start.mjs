@@ -50,7 +50,7 @@ import { thinkingLevelAllowed } from "./thinking-level.mjs";
 import { existsSync, readdirSync, readFileSync, statSync, watch } from "node:fs";
 import { lookup as dnsLookup } from "node:dns/promises";
 import { homedir, networkInterfaces, release as osRelease, userInfo } from "node:os";
-import { dirname, basename, join } from "node:path";
+import { dirname, basename, join, resolve as resolvePath } from "node:path";
 import { CONTAINER_GLOBAL_PI_DIR } from "./container-spec.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
 import { configError, ensureJobsDir, ensureResidentsDir, ensureSandboxDir, ensureUnderAccountRoot, loadConfig } from "./config.mjs";
@@ -4800,6 +4800,10 @@ export async function startWorker(
 				receiver: setupPlatform ? receiverOps({ serviceDeps, planService: async (argv, deps) => (await service()).planServiceSetup(argv, deps), runService: async (argv, deps) => (await service()).runService(argv, deps) }) : null,
 				egress: setupPlatform ? egressOps({ ctx: { dir: deployDir, fs: nodeFs, uid, platform: process.platform, env, serviceDeps }, planEgress: async (ctx) => (await egressSetup()).planSetupEgress(ctx), applyEgress: async (plan, ctx) => (await egressSetup()).applySetupEgress(plan, ctx) }) : null,
 				lock: () => acquireSetupLock(deployDir),
+				// Issue #1293 (PR 4, INT-ENV-REGISTRY): this host's `.env` and settings overlay, changed when a person asks. The
+				// boot check is this worker's own loadConfig, asked of the environment it would start with.
+				envFile: { dir: deployDir, fs: nodeFs, uid, platform: process.platform, processEnv: env, bootCheck: (next) => loadConfigFn(next) },
+				settingsPath: () => resolvePath(deployDir, config.settingsFile),
 				now,
 			});
 			const hostRequests = startHostRequestsWorkerFn({ connection: valkeyConn(), host: config.workerName, operations, now, log });

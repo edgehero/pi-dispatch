@@ -173,13 +173,21 @@ const WORKER_AFTER = "After=network-online.target docker.service";
  */
 export const WORKER_MANAGED_LINES = "# Says a service manager runs this worker, so it may restart itself when a person asks from the console (issue #1293):\n# it exits 75 and this unit starts it again. A worker started by hand has no manager to do that, so it refuses. Set\n# here, never in .env.\nEnvironment=PI_SERVICE_MANAGED=1\n";
 export const WORKER_RESTART_EXIT_LINES = "# Exit 75 is EXIT_WORKER_RESTART (worker/src/exit-code.mjs): the worker restarting itself because a person asked from\n# the console. It is not 0, so Restart=on-failure starts it again, and it is not the 2 below.\n";
+/**
+ * Issue #1293 (PR 4): the same marker in the console's unit, so the console may restart itself when a person asks from
+ * its own pages (a console key changed, or the restart banner's button): it exits 75 and the unit starts it again.
+ */
+export const CONSOLE_MANAGED_LINES = "# Says a service manager runs this console, so it may restart itself when a person asks from its own pages (issue\n# #1293): it exits 75 and this unit starts it again. A console started by hand has no manager to do that, so it\n# refuses. Set here, never in .env.\nEnvironment=PI_SERVICE_MANAGED=1\n";
+export const CONSOLE_RESTART_EXIT_LINES = "# Exit 75 is the console restarting itself because a person asked (EXIT_CONSOLE_RESTART, the worker's own code). It\n# is not 0, so Restart=on-failure starts it again, and it is not the 2 below.\n";
+/** The same marker in the console's LaunchAgent, as the worker's. */
+export const PLIST_CONSOLE_MANAGED_ENTRY = "\t\t<!-- issue #1293: a service manager runs this console, so it may restart itself (exit 75, which KeepAlive restarts) -->\n\t\t<key>PI_SERVICE_MANAGED</key>\n\t\t<string>1</string>";
 /** The same marker in the EnvironmentVariables dict `renderPlist` injects into the worker's LaunchAgent. */
 export const PLIST_MANAGED_ENTRY = "\t\t<!-- issue #1293: a service manager runs this worker, so it may restart itself (exit 75, which KeepAlive restarts) -->\n\t\t<key>PI_SERVICE_MANAGED</key>\n\t\t<string>1</string>";
 /** The plist template's header lines on the same restart, which the release before them did not have. */
 export const PLIST_RESTART_NOTE = " A person's Restart from the console (issue #1293) makes\n  the worker exit 75 (EXIT_WORKER_RESTART), which is not a clean exit, so KeepAlive starts it again.\n  `pi-dispatch service` puts PI_SERVICE_MANAGED=1 in the EnvironmentVariables dict it adds (a path and a\n  marker, never a credential), which says a manager runs the worker; without it the worker refuses that restart.";
 /** A unit as the release before the marker rendered it: today's render with the marker's lines taken out. */
 export function withoutManagedMarker(text) {
-	return String(text).replace(WORKER_MANAGED_LINES, "").replace(WORKER_RESTART_EXIT_LINES, "").replace(`\n${PLIST_MANAGED_ENTRY}`, "").replace(PLIST_RESTART_NOTE, "");
+	return String(text).replace(WORKER_MANAGED_LINES, "").replace(WORKER_RESTART_EXIT_LINES, "").replace(`\n${PLIST_MANAGED_ENTRY}`, "").replace(PLIST_RESTART_NOTE, "").replace(CONSOLE_MANAGED_LINES, "").replace(CONSOLE_RESTART_EXIT_LINES, "").replace(`\n${PLIST_CONSOLE_MANAGED_ENTRY}`, "");
 }
 export const TEMPLATE_PINS = {
 	"worker.service": [
@@ -225,6 +233,8 @@ export const TEMPLATE_PINS = {
 		"\nUser=pi\n",
 		"WantedBy=multi-user.target",
 		"RestartPreventExitStatus=2", // serve's refusals (no operator token, the lock held, an unusable listen) exit 2, and the next start would refuse the same way
+		CONSOLE_MANAGED_LINES, // issue #1293 (PR 4): byte for byte, so `withoutManagedMarker` finds it (a unit from before it is still setup's own)
+		CONSOLE_RESTART_EXIT_LINES,
 		"StartLimitIntervalSec=60",
 		"StartLimitBurst=5",
 		"KillSignal=SIGTERM",
@@ -1120,6 +1130,8 @@ function renderPlist(ctx, { pathDirs = [] } = {}) {
 		// environment (every worker secret, each read as this "shell's" and so winning over the file). The wrapper tests
 		// this before its load; PI_ENV_SETUP below still runs when configured.
 		envEntries.push("\t\t<key>PI_WRAPPER_NO_DOTENV</key>", "\t\t<string>1</string>");
+		// Issue #1293 (PR 4): a service manager runs this console, so it may restart itself (exit 75 restarts it).
+		envEntries.push(PLIST_CONSOLE_MANAGED_ENTRY);
 	}
 	// Issue #1293: a service manager runs this worker, so it may restart itself when a person asks (exit 75 restarts it).
 	if (ctx.which === "worker") envEntries.push(PLIST_MANAGED_ENTRY);
@@ -1160,7 +1172,7 @@ function nssmSequence(ctx) {
 	const execArgv = execArgvFor(ctx);
 	// One property, several NAME=VALUE words: the env-setup seam, the console's no-dotenv switch (issue #708), and the
 	// worker's service-manager marker (issue #1293: it may restart itself, exit 75, which `AppExit Default Restart` restarts).
-	const extra = [...(ctx.envSetup ? [`PI_ENV_SETUP=${ctx.envSetup}`] : []), ...(ctx.which === "console" ? ["PI_WRAPPER_NO_DOTENV=1"] : []), ...(ctx.which === "worker" ? ["PI_SERVICE_MANAGED=1"] : [])];
+	const extra = [...(ctx.envSetup ? [`PI_ENV_SETUP=${ctx.envSetup}`] : []), ...(ctx.which === "console" ? ["PI_WRAPPER_NO_DOTENV=1"] : []), ...(ctx.which === "worker" || ctx.which === "console" ? ["PI_SERVICE_MANAGED=1"] : [])];
 	return {
 		service,
 		commands: [

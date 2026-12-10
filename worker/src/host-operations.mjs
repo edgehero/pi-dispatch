@@ -15,12 +15,19 @@
  *   receiver-restart  the setup child's receiver path (`service.mjs` `planServiceSetup`/`runService`), in this process: the
  *                     receiver's user service restarted through its manager, refused where none is installed here.
  *   egress-start      `setup-egress.mjs`'s start-only path, its locality checks included.
+ *   env-set           a `remote` key of this host's `.env` set (`host-env-ops.mjs`, `INT-ENV-REGISTRY`), then the restart
+ *   env-unset         the person chose for the services that read it: `drained` (this worker once its jobs finish, at
+ *                     most 30 minutes), `now`, or `later` (the registry row's `restartNeeded` says it until then). The
+ *                     receiver is restarted at once either way, through the receiver path above.
+ *   overlay-set       one `KNOWN_KEYS` setting of this host's settings.json, which the worker reads at each job's start:
+ *   overlay-unset     no restart.
  *
  * The two that change the host's services take the deployment's setup lock (`setup-lock.mjs`), so they and the console's
  * own setup child never act at once.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { HOST_LIMITS, HOST_OPERATIONS } from "./setup-contract.mjs";
+import { HOST_ENV_OPERATIONS, HOST_LIMITS, HOST_OPERATIONS, HOST_OVERLAY_OPERATIONS } from "./setup-contract.mjs";
+import { envDigestInputs, envFacts, planEnvChange, planOverlayChange, writeEnvChange, writeOverlayChange } from "./host-env-ops.mjs";
 import { EXIT_WORKER_RESTART } from "./exit-code.mjs";
 import { publishedJobId } from "./live-jobs.mjs";
 
@@ -53,6 +60,10 @@ export function makeHostOperations({
 	// restart plan's digest: a preview taken before a restart, or another person's apply still queued behind one, is
 	// refused `plan-stale` by the fresh worker rather than restarting it again (security review of #1293).
 	bootId = randomBytes(16).toString("hex"),
+	// Issue #1293 (PR 4): this host's `.env` and settings overlay, `{ dir, fs, uid, platform, processEnv, bootCheck }` and
+	// `() => path`; null where this worker changes neither (the env operations then answer `unsupported`).
+	envFile = null,
+	settingsPath = null,
 	now = Date.now,
 } = {}) {
 	const manager = managed ? managerOf(platform) : null;
@@ -101,25 +112,60 @@ export function makeHostOperations({
 		return { got, plan: { running: got.egress?.running === true, engine: got.egress?.bin === "podman" ? "podman" : "docker", effects: [...(got.effects ?? [])] }, digest: hash({ op: "egress-start", host, inputs: got.inputs ?? null }) };
 	}
 
-	const planOf = { doctor: async () => doctorPlan(), "worker-restart": async (input) => restartPlan(input), "receiver-restart": receiverPlan, "egress-start": egressPlan };
+	/**
+	 * A `.env` change's plan: the file's change (`planEnvChange`), then the restart it needs. A worker restart drained or
+	 * now is refused `not-managed` where no service manager would start it again, a receiver restart where none is
+	 * installed here; `later` restarts nothing, and a key read live needs none.
+	 */
+	async function envPlan(op, input) {
+		if (!envFile) return refused("unsupported");
+		const planned = planEnvChange({ op, key: input.key, value: input.value, ...envFile, origin: "queue" });
+		if (planned.refusal) return refused(planned.refusal);
+		const services = planned.entry.restart === "live" ? [] : planned.entry.restart.filter((s) => s === "worker" || s === "receiver");
+		const mode = services.length === 0 ? "live" : input.restart;
+		const worker = services.includes("worker") && (mode === "drained" || mode === "now") ? restartPlan({ mode, deadlineMin: HOST_LIMITS.envDrainedMinutes }) : null;
+		const plan = { ...envFacts(planned), restart: { services, mode, deadlineMin: mode === "drained" && worker ? HOST_LIMITS.envDrainedMinutes : null, managed: managed === true, manager }, jobs: worker && mode === "now" ? worker.plan.jobs : [], jobsMore: worker && mode === "now" ? worker.plan.jobsMore : 0 };
+		if (worker && !managed) return refused("not-managed", { plan });
+		let receiverPlanned = null;
+		if (services.includes("receiver") && (mode === "drained" || mode === "now")) {
+			if (!receiver) return refused("unsupported", { plan });
+			receiverPlanned = await receiver.plan();
+			if (!receiverPlanned || typeof receiverPlanned !== "object") return refused("unavailable", { plan });
+			if (receiverPlanned.refusal) return refused(receiverPlanned.refusal, { plan });
+		}
+		if (planned.unchanged) return { state: "unchanged", reason: "ready", plan };
+		return { planned, receiverPlanned, worker, plan, digest: hash({ op, host, ...envDigestInputs(planned), restart: { mode, services, worker: worker?.digest ?? null, receiver: receiverPlanned } }) };
+	}
+
+	async function overlayPlan(op, input) {
+		if (typeof settingsPath !== "function") return refused("unsupported");
+		const planned = planOverlayChange({ op, key: input.key, value: input.value, path: settingsPath(), fs: envFile?.fs });
+		if (planned.refusal) return refused(planned.refusal);
+		const plan = { key: planned.key, before: { set: planned.before !== null, value: planned.before }, after: { set: planned.after !== null, value: planned.after } };
+		if (planned.unchanged) return { state: "unchanged", reason: "ready", plan };
+		return { planned, plan, digest: hash({ op, host, key: planned.key, path: planned.path, text: planned.read.text === null ? null : hash(planned.read.text), after: planned.after }) };
+	}
+
+	const planOf = { doctor: async () => doctorPlan(), "worker-restart": async (input) => restartPlan(input), "receiver-restart": receiverPlan, "egress-start": egressPlan, "env-set": (input) => envPlan("env-set", input), "env-unset": (input) => envPlan("env-unset", input), "overlay-set": (input) => overlayPlan("overlay-set", input), "overlay-unset": (input) => overlayPlan("overlay-unset", input) };
 
 	return {
 		async plan(op, input) {
 			if (!HOST_OPERATIONS.includes(op)) return refused("unsupported");
 			const got = await planOf[op](input);
-			if (got.state === "refused") return got;
+			if (got.state === "refused" || got.state === "unchanged") return got;
 			if (op === "worker-restart" && !got.plan.managed) return refused("not-managed", { plan: got.plan });
 			if (op === "worker-restart" && got.plan.underWay) return { state: "unchanged", reason: "restarting", plan: got.plan };
 			return { state: "planned", reason: "ready", digest: got.digest, plan: got.plan };
 		},
 		async apply(op, input, expected) {
 			if (!HOST_OPERATIONS.includes(op)) return refused("unsupported");
-			const changes = op === "receiver-restart" || op === "egress-start";
+			const changes = op === "receiver-restart" || op === "egress-start" || HOST_ENV_OPERATIONS.includes(op) || HOST_OVERLAY_OPERATIONS.includes(op);
 			const held = changes ? lock() : null;
 			if (held?.refusal) return refused(held.refusal);
 			try {
 				const got = await planOf[op](input);
 				if (got.state === "refused") return got;
+				if (got.state === "unchanged" && (HOST_ENV_OPERATIONS.includes(op) || HOST_OVERLAY_OPERATIONS.includes(op))) return { state: "unchanged", reason: "ready" };
 				if (op === "worker-restart") {
 					if (!got.plan.managed) return refused("not-managed", { plan: got.plan });
 					if (got.plan.underWay) return { state: "unchanged", reason: "restarting" };
@@ -134,6 +180,27 @@ export function makeHostOperations({
 					// Scheduled, never run here: the answer goes back first, and the restart takes its own time after it.
 					const scheduled = restart?.schedule?.({ mode: input.mode, deadlineMs: input.mode === "drained" ? input.deadlineMin * 60_000 : 0 }) === true;
 					return scheduled ? { state: "applied", reason: "ready", effects: ["restart-scheduled"] } : { state: "unchanged", reason: "restarting" };
+				}
+				if (HOST_OVERLAY_OPERATIONS.includes(op)) {
+					const done = writeOverlayChange(got.planned, { fs: envFile?.fs });
+					return { state: done.state, reason: done.reason, effects: done.state === "applied" ? ["write-settings"] : [] };
+				}
+				if (HOST_ENV_OPERATIONS.includes(op)) {
+					const done = writeEnvChange(got.planned, envFile);
+					if (done.state !== "applied") return { state: done.state, reason: done.reason, effects: [] };
+					const effects = ["write-env"];
+					// The receiver first, at once: it drains nothing. Then this worker's own restart, scheduled after the answer.
+					if (got.receiverPlanned) {
+						const back = await receiver.apply(got.receiverPlanned);
+						if (back.state !== "applied") return { state: "partial", reason: back.reason === "ready" ? "process-failed" : back.reason, effects };
+						effects.push("restart-receiver");
+					}
+					if (got.worker) {
+						const mode = got.plan.restart.mode;
+						// A restart already under way reads the new file when it starts, so the change takes effect anyway.
+						if (restart?.schedule?.({ mode, deadlineMs: mode === "drained" ? HOST_LIMITS.envDrainedMinutes * 60_000 : 0 }) === true) effects.push("restart-scheduled");
+					}
+					return { state: "applied", reason: "ready", effects };
 				}
 				if (op === "receiver-restart") {
 					const done = await receiver.apply(got.planned);

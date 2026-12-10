@@ -1,10 +1,10 @@
 /** Data-only wire vocabulary for the explicitly granted local setup child (#774). */
 export const SETUP_VERSION = 1;
 export const SETUP_LIMITS = Object.freeze({ inputBytes: 64 * 1024, outputBytes: 256 * 1024, keyBytes: 4096, serviceMs: 60_000, doctorMs: 120_000, killGraceMs: 2000, readinessMs: 90_000 });
-export const SETUP_OPERATIONS = Object.freeze(["setup-worker-install", "setup-worker-start", "setup-worker-stop", "setup-worker-restart", "setup-receiver-install", "setup-receiver-start", "setup-receiver-stop", "setup-receiver-restart", "setup-egress-start", "setup-doctor", "setup-provider-key", "setup-provider-key-replace"]);
+export const SETUP_OPERATIONS = Object.freeze(["setup-worker-install", "setup-worker-start", "setup-worker-stop", "setup-worker-restart", "setup-receiver-install", "setup-receiver-start", "setup-receiver-stop", "setup-receiver-restart", "setup-egress-start", "setup-doctor", "setup-provider-key", "setup-provider-key-replace", "setup-env-set", "setup-env-unset"]);
 export const SETUP_STATES = Object.freeze(["planned", "unchanged", "applied", "refused", "partial", "unknown"]);
-export const SETUP_REASONS = Object.freeze(["ready", "invalid-request", "unsupported", "unavailable", "unsafe-deployment", "unsafe-entry", "foreign-service", "missing-service", "missing-receiver", "service-exists", "manager-unavailable", "unsafe-dependencies", "plan-stale", "setup-busy", "process-failed", "process-timeout", "readback-unavailable", "already-running", "egress-off", "gateway-egress", "remote-runtime", "unsafe-proxy", "proxy-refresh-required", "provider-unsupported", "provider-host-auth", "provider-shadowed", "provider-managed", "key-present", "key-missing", "key-invalid", "env-unsafe", "doctor-incomplete", "doctor-published", "expired", "wrong-host", "running", "restarting", "not-managed", "requests-full", "host-takes-no-requests", "host-not-live", "host-did-not-answer", "registry-unread"]);
-export const SETUP_EFFECTS = Object.freeze(["write-worker-unit", "write-receiver-unit", "start-worker", "start-receiver", "stop-worker", "stop-receiver", "restart-worker", "restart-receiver", "write-stack-files", "start-valkey", "start-proxy", "start-keeper", "write-provider-key", "publish-doctor", "start-doctor", "restart-scheduled"]);
+export const SETUP_REASONS = Object.freeze(["ready", "invalid-request", "unsupported", "unavailable", "unsafe-deployment", "unsafe-entry", "foreign-service", "missing-service", "missing-receiver", "service-exists", "manager-unavailable", "unsafe-dependencies", "plan-stale", "setup-busy", "process-failed", "process-timeout", "readback-unavailable", "already-running", "egress-off", "gateway-egress", "remote-runtime", "unsafe-proxy", "proxy-refresh-required", "provider-unsupported", "provider-host-auth", "provider-shadowed", "provider-managed", "key-present", "key-missing", "key-invalid", "env-unsafe", "doctor-incomplete", "doctor-published", "expired", "wrong-host", "running", "restarting", "not-managed", "requests-full", "host-takes-no-requests", "host-not-live", "host-did-not-answer", "registry-unread", "key-unknown", "key-never", "key-local", "key-secret", "invalid-value", "settings-invalid"]);
+export const SETUP_EFFECTS = Object.freeze(["write-worker-unit", "write-receiver-unit", "start-worker", "start-receiver", "stop-worker", "stop-receiver", "restart-worker", "restart-receiver", "write-stack-files", "start-valkey", "start-proxy", "start-keeper", "write-provider-key", "publish-doctor", "start-doctor", "restart-scheduled", "write-env", "write-settings"]);
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const keys = (value, allowed) => object(value) && Object.keys(value).every((key) => allowed.includes(key));
 const short = (value, max = 128) => typeof value === "string" && value.length > 0 && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value);
@@ -13,6 +13,13 @@ export function validSetupRequest(value) {
 	if (value.expected !== undefined && !/^[a-f0-9]{64}$/.test(value.expected)) return false;
 	if (value.phase === "apply" && value.expected === undefined) return false;
 	if (value.input !== undefined && (!keys(value.input, ["provider", "key", "value"]) || Object.entries(value.input).some(([key, v]) => typeof v !== "string" || (key !== "value" && !short(v))))) return false;
+	// Issue #1293: a `local` key's change on the console's own host (`INT-ENV-REGISTRY`), its name and, to set it, its value
+	// from the plan on: never a secret (the registry refuses one), so the person sees the value the plan judged.
+	if (SETUP_ENV_OPERATIONS.includes(value.operation)) {
+		const input = value.input ?? {};
+		if (!keys(input, ["key", "value"]) || !envKeyName(input.key) || (value.operation === "setup-env-set") !== (input.value !== undefined) || (input.value !== undefined && !envValueShape(input.value))) return false;
+		return true;
+	}
 	if (!["setup-provider-key", "setup-provider-key-replace"].includes(value.operation) && value.input !== undefined && Object.keys(value.input).length > 0) return false;
 	if (value.phase !== "apply" && value.input?.value !== undefined) return false;
 	return true;
@@ -23,13 +30,16 @@ export function validSetupResult(value) {
 	if (value.effects !== undefined && !effects(value.effects)) return false;
 	if (value.plan !== undefined) {
 		const p = value.plan;
-		if (!keys(p, ["digest", "component", "manager", "host", "workerName", "account", "effects", "key", "provider", "mode", "aliases", "source", "fallbackKey"]) || !/^[a-f0-9]{64}$/.test(p.digest ?? "") || !["worker", "receiver", "egress", "doctor", "provider"].includes(p.component) || !["systemd", "launchd"].includes(p.manager) || !short(p.host, 64) || !short(p.account, 64) || !effects(p.effects)) return false;
+		if (!keys(p, ["digest", "component", "manager", "host", "workerName", "account", "effects", "key", "provider", "mode", "aliases", "source", "fallbackKey", "before", "after", "widens"]) || !/^[a-f0-9]{64}$/.test(p.digest ?? "") || !["worker", "receiver", "egress", "doctor", "provider", "env"].includes(p.component) || !["systemd", "launchd"].includes(p.manager) || !short(p.host, 64) || !short(p.account, 64) || !effects(p.effects)) return false;
 		const component = value.operation.startsWith("setup-provider-key") ? "provider" : value.operation === "setup-doctor" ? "doctor" : value.operation.split("-")[1];
 		if (p.component !== component) return false;
 		if (p.workerName !== undefined && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(p.workerName)) return false;
 		if (p.key !== undefined && !/^[A-Z_][A-Z0-9_]{0,127}$/.test(p.key)) return false;
 		if (p.provider !== undefined && !/^[a-z0-9][a-z0-9._-]{0,127}$/.test(p.provider)) return false;
-		if (p.component === "provider") {
+		if (p.component !== "env" && (p.before !== undefined || p.after !== undefined || p.widens !== undefined)) return false;
+		if (p.component === "env") {
+			if (!envKeyName(p.key) || !envSide(p.before) || !envSide(p.after) || typeof p.widens !== "boolean" || p.provider !== undefined || p.mode !== undefined || p.aliases !== undefined || p.source !== undefined || p.fallbackKey !== undefined) return false;
+		} else if (p.component === "provider") {
 			if (!p.key || !p.provider || p.mode !== (value.operation === "setup-provider-key-replace" ? "replace" : "add") || !["deployment-env", "pi-api-key", "fallback-key", "none"].includes(p.source)) return false;
 			if ((p.mode === "replace") !== (p.source === "deployment-env")) return false;
 			// Issue #1125: `fallback-key` names the variable pi reads in the key's place (a name, never a value); no other source names one.
@@ -53,7 +63,14 @@ export { validSetupRequest as validateSetupRequest, validSetupResult as validate
  * `host-did-not-answer` and `registry-unread` (the host's row was not read, which is not a row that is absent). Effects: `start-doctor` and `restart-scheduled`.
  */
 export const HOST_REQUESTS_VERSION = 1;
-export const HOST_OPERATIONS = Object.freeze(["doctor", "worker-restart", "receiver-restart", "egress-start"]);
+export const HOST_OPERATIONS = Object.freeze(["doctor", "worker-restart", "receiver-restart", "egress-start", "env-set", "env-unset", "overlay-set", "overlay-unset"]);
+/** Issue #1293 (PR 4): the operations that change a host's settings, the `.env` and the settings overlay. */
+export const HOST_ENV_OPERATIONS = Object.freeze(["env-set", "env-unset"]);
+export const HOST_OVERLAY_OPERATIONS = Object.freeze(["overlay-set", "overlay-unset"]);
+/** When a `.env` change takes effect: a restart once the jobs finish (30 minutes at most), now, or later (the person's). */
+export const HOST_ENV_RESTART_MODES = Object.freeze(["drained", "now", "later"]);
+/** The setup child's own `.env` operations, for a `local` key on the console's own host. */
+export const SETUP_ENV_OPERATIONS = Object.freeze(["setup-env-set", "setup-env-unset"]);
 export const HOST_PHASES = Object.freeze(["plan", "apply"]);
 export const HOST_RESTART_MODES = Object.freeze(["drained", "now"]);
 /**
@@ -61,13 +78,19 @@ export const HOST_RESTART_MODES = Object.freeze(["drained", "now"]);
  * for a plan and thirty for an apply, 32 pending per host, results kept 7 days and 1,000 jobs, a drained restart's
  * deadline 1 to 240 minutes, and a request stamped up to 30 seconds ahead of the host's clock still taken.
  */
-export const HOST_LIMITS = Object.freeze({ requestTtlMs: 120_000, planWaitMs: 10_000, applyWaitMs: 30_000, pendingMax: 32, resultAgeSeconds: 7 * 86_400, resultCount: 1000, deadlineMinMinutes: 1, deadlineMaxMinutes: 240, aheadMs: 30_000, jobsListed: 20 });
+export const HOST_LIMITS = Object.freeze({ requestTtlMs: 120_000, planWaitMs: 10_000, applyWaitMs: 30_000, pendingMax: 32, resultAgeSeconds: 7 * 86_400, resultCount: 1000, deadlineMinMinutes: 1, deadlineMaxMinutes: 240, aheadMs: 30_000, jobsListed: 20, envValueMax: 1024, overlayValueMax: 128, envDrainedMinutes: 30 });
 /** The setup child's operation for a host operation, the transport on the console's own host when its worker cannot answer. */
-export const HOST_CHILD_OPERATIONS = Object.freeze({ doctor: "setup-doctor", "worker-restart": "setup-worker-restart", "receiver-restart": "setup-receiver-restart", "egress-start": "setup-egress-start" });
+export const HOST_CHILD_OPERATIONS = Object.freeze({ doctor: "setup-doctor", "worker-restart": "setup-worker-restart", "receiver-restart": "setup-receiver-restart", "egress-start": "setup-egress-start", "env-set": "setup-env-set", "env-unset": "setup-env-unset" });
 const HOST_MANAGERS = Object.freeze(["systemd", "launchd", "nssm"]);
 const count = (v, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(v) && v >= 0 && v <= max;
 const at = (v) => v === null || count(v);
 const bool = (v) => typeof v === "boolean";
+/** A `.env` key's name, and a value a `.env` line carries: one line, no control character, bounded. */
+const envKeyName = (v) => typeof v === "string" && /^[A-Z_][A-Z0-9_]{0,127}$/.test(v);
+const envValueShape = (v, max = HOST_LIMITS.envValueMax) => typeof v === "string" && v.length > 0 && v.length <= max && !/[\u0000-\u001f\u007f]/.test(v);
+/** One side of a change: `{ set, value }`, the value null exactly where the key is not set. */
+const envSide = (v, max) => keys(v, ["set", "value"]) && bool(v.set) && (v.set ? envValueShape(v.value, max) : v.value === null);
+const overlayKeyName = (v) => typeof v === "string" && /^[a-z][A-Za-z0-9]{0,31}$/.test(v);
 
 /**
  * A host operation's input, rebuilt from a closed set (null where it is not one): `worker-restart` takes `mode`, and
@@ -79,6 +102,10 @@ export function hostInputOf(op, input) {
 		if (input.mode === "now") return input.deadlineMin === undefined ? { mode: "now" } : null;
 		return count(input.deadlineMin, HOST_LIMITS.deadlineMaxMinutes) && input.deadlineMin >= HOST_LIMITS.deadlineMinMinutes ? { mode: "drained", deadlineMin: input.deadlineMin } : null;
 	}
+	if (op === "env-set") return keys(input, ["key", "value", "restart"]) && envKeyName(input.key) && envValueShape(input.value) && HOST_ENV_RESTART_MODES.includes(input.restart) ? { key: input.key, value: input.value, restart: input.restart } : null;
+	if (op === "env-unset") return keys(input, ["key", "restart"]) && envKeyName(input.key) && HOST_ENV_RESTART_MODES.includes(input.restart) ? { key: input.key, restart: input.restart } : null;
+	if (op === "overlay-set") return keys(input, ["key", "value"]) && overlayKeyName(input.key) && envValueShape(input.value, HOST_LIMITS.overlayValueMax) ? { key: input.key, value: input.value } : null;
+	if (op === "overlay-unset") return keys(input, ["key"]) && overlayKeyName(input.key) ? { key: input.key } : null;
 	return HOST_OPERATIONS.includes(op) && (input === undefined || keys(input, [])) ? {} : null;
 }
 
@@ -89,6 +116,14 @@ function hostPlanOk(op, plan) {
 		return keys(plan, ["mode", "deadlineMin", "managed", "manager", "jobs", "jobsMore", "underWay", "exitCode"]) && HOST_RESTART_MODES.includes(plan.mode) && (plan.deadlineMin === null || count(plan.deadlineMin, HOST_LIMITS.deadlineMaxMinutes)) && bool(plan.managed) && (plan.manager === null || HOST_MANAGERS.includes(plan.manager)) && Array.isArray(plan.jobs) && plan.jobs.length <= HOST_LIMITS.jobsListed && plan.jobs.every((j) => keys(j, ["id", "ageSec"]) && typeof j.id === "string" && /^[A-Za-z0-9._:-]{1,128}$/.test(j.id) && count(j.ageSec)) && count(plan.jobsMore) && bool(plan.underWay) && count(plan.exitCode, 255);
 	}
 	if (op === "receiver-restart") return keys(plan, ["installed", "running", "manager"]) && bool(plan.installed) && bool(plan.running) && (plan.manager === null || HOST_MANAGERS.includes(plan.manager));
+	if (HOST_ENV_OPERATIONS.includes(op)) {
+		const r = plan?.restart;
+		return keys(plan, ["key", "before", "after", "widens", "restart", "jobs", "jobsMore"]) && envKeyName(plan.key) && envSide(plan.before) && envSide(plan.after) && bool(plan.widens)
+			&& keys(r, ["services", "mode", "deadlineMin", "managed", "manager"]) && Array.isArray(r.services) && r.services.length <= 2 && new Set(r.services).size === r.services.length && r.services.every((s) => s === "worker" || s === "receiver")
+			&& [...HOST_ENV_RESTART_MODES, "live"].includes(r.mode) && (r.mode === "live") === (r.services.length === 0) && (r.deadlineMin === null || count(r.deadlineMin, HOST_LIMITS.deadlineMaxMinutes)) && bool(r.managed) && (r.manager === null || HOST_MANAGERS.includes(r.manager))
+			&& Array.isArray(plan.jobs) && plan.jobs.length <= HOST_LIMITS.jobsListed && plan.jobs.every((j) => keys(j, ["id", "ageSec"]) && typeof j.id === "string" && /^[A-Za-z0-9._:-]{1,128}$/.test(j.id) && count(j.ageSec)) && count(plan.jobsMore);
+	}
+	if (HOST_OVERLAY_OPERATIONS.includes(op)) return keys(plan, ["key", "before", "after"]) && overlayKeyName(plan.key) && envSide(plan.before, HOST_LIMITS.overlayValueMax) && envSide(plan.after, HOST_LIMITS.overlayValueMax);
 	if (op === "egress-start") return keys(plan, ["running", "engine", "effects"]) && bool(plan.running) && ["docker", "podman"].includes(plan.engine) && Array.isArray(plan.effects) && plan.effects.length <= SETUP_EFFECTS.length && plan.effects.every((e) => SETUP_EFFECTS.includes(e));
 	return false;
 }

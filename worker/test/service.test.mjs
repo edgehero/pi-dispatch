@@ -1838,7 +1838,7 @@ test("render win32 --console: the nssm sequence names pi-dispatch-console, passe
 	assert.deepEqual(lines, [
 		`nssm install pi-dispatch-console ${WRAPPER_CMD} /fake/node/bin/node ${CONSOLE_ENTRY} serve --deployment "C:\\pi-deploy"`,
 		'nssm set pi-dispatch-console AppDirectory "C:\\pi-deploy"',
-		"nssm set pi-dispatch-console AppEnvironmentExtra PI_WRAPPER_NO_DOTENV=1",
+		"nssm set pi-dispatch-console AppEnvironmentExtra PI_WRAPPER_NO_DOTENV=1 PI_SERVICE_MANAGED=1",
 		'nssm set pi-dispatch-console AppStdout "C:\\pi-deploy\\logs\\console.out.log"',
 		'nssm set pi-dispatch-console AppStderr "C:\\pi-deploy\\logs\\console.err.log"',
 		"nssm set pi-dispatch-console AppStopMethodConsole 15000",

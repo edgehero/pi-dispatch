@@ -479,6 +479,29 @@ export function setEnvKey(text, key, value, opts) {
 }
 
 /**
+ * Issue #1293 (`INT-HOST-REQUESTS` `env-unset`): every line that sets `key` (outside a multi-line value) becomes a bare
+ * `# KEY=` comment, so the key reads unset to every loader and its value is gone from the file, while the documentation
+ * above it stays where it was. A comment, not a deleted line: `.env.example` keeps each key's line commented under its
+ * text, and a later set fills the same place (`setEnvKey`'s second pass). No set line at all returns the input object.
+ */
+export function unsetEnvKey(text, key) {
+	const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+	const setRe = new RegExp(`^[ \\t]*(?:export[ \\t]+)?${escaped}[ \\t]*=`);
+	const lines = text.split("\n");
+	const insideValue = valueLines(lines);
+	let changed = false;
+	for (let i = 0; i < lines.length; i++) {
+		if (insideValue.all[i]) continue;
+		const crlf = lines[i].endsWith("\r") ? "\r" : "";
+		const line = crlf === "" ? lines[i] : lines[i].slice(0, -1);
+		if (!setRe.test(line)) continue;
+		lines[i] = `# ${key}=${crlf}`;
+		changed = true;
+	}
+	return changed ? lines.join("\n") : text;
+}
+
+/**
  * Why this `.env` content cannot be EDITED without changing bytes nobody meant to change, or `null` (issue #447, gate
  * round 1): a file that is not valid UTF-8 decodes with U+FFFD in place of the bad bytes, and writing it back would
  * replace them. Text (a test's seam) has nothing to lose. Exported so a caller about to edit (the setup wizard) can
@@ -503,6 +526,19 @@ export function envFileEditRefusal(content, path) {
  * never reads as written (on macOS `planEnvEdit` refuses such a file first, and this is the backstop, regression
  * review).
  */
+/** Issue #1293: why `key` would not read unset to the platform's loader in `next`, or null. */
+function unsetReadBack(next, key, platform) {
+	const loader = loaderFor(platform);
+	const where = loaderName(loader);
+	if (loader === "systemd") {
+		const h = envFileLoadHazard(Buffer.from(next, "utf8")) ?? envFileSystemdHazard(next);
+		if (h !== null) return systemdHazardSentence(h);
+		return systemdReading(next, key) === undefined ? null : `after the edit, ${where} would still read ${key}`;
+	}
+	if (loader === "shell") return lastAssignment(next, key, loader) === undefined ? null : `after the edit, ${where} would still assign ${key}`;
+	return cmdReading(next, key).taken === undefined ? null : `after the edit, ${where} would still read ${key}`;
+}
+
 function editedValueRefusal(next, key, value, platform) {
 	const loader = loaderFor(platform);
 	const where = loaderName(loader);
@@ -775,7 +811,7 @@ function keyAlreadySet(text, key, platform) {
  *   a `# KEY=` comment inside a multi-line value, each left the key unset while the writer reported it written.
  *   `verify` lets a caller add its own condition on the new text.
  */
-export function planEnvEdit(raw, path, key, value, { overwrite = false, platform = process.platform, verify } = {}) {
+export function planEnvEdit(raw, path, key, value, { overwrite = false, platform = process.platform, verify, unset = false } = {}) {
 	const refusal = envFileEditRefusal(raw, path);
 	if (refusal !== null) return { error: refusal };
 	const text = typeof raw === "string" ? raw : Buffer.from(raw).toString("utf8");
@@ -805,8 +841,10 @@ export function planEnvEdit(raw, path, key, value, { overwrite = false, platform
 		const internal = envFileWrapperInternal(text, { loader: "shell" });
 		if (internal !== null) return { error: `refusing to edit ${path}: ${wrapperInternalSentence(internal)}. Nothing was written` };
 	}
-	const next = (overwrite ? setEnvKey : setEnvKeyIfEmpty)(text, key, value, { platform });
-	const already = next === text || overwrite ? null : keyAlreadySet(text, key, platform);
+	// Issue #1293: `unset` comments out every line that sets the key (`unsetEnvKey`), judged by the same hazards and the
+	// read-back below, where the key must then read unset to the platform's loader.
+	const next = unset ? unsetEnvKey(text, key) : (overwrite ? setEnvKey : setEnvKeyIfEmpty)(text, key, value, { platform });
+	const already = next === text || overwrite || unset ? null : keyAlreadySet(text, key, platform);
 	// The cmd wrapper's value, where the answer would be "unchanged" or "already set" (issue #470): the line it takes
 	// for the key must hold a value it can be shown to carry, or neither claim is one this command can make.
 	if (loaderFor(platform) === "cmd" && (next === text || already !== null)) {
@@ -828,9 +866,11 @@ export function planEnvEdit(raw, path, key, value, { overwrite = false, platform
 		// "Already set" by a line systemd IGNORES is not set for the service (gate round 4): `export WEBHOOK_SECRET=abc`
 		// is an assignment to a shell and not to systemd's EnvironmentFile=, so up said "left untouched" about a service
 		// with no secret. Said, with the line and the fix, rather than reported as set.
-		const shellOnly = overwrite ? null : setOnlyForAShell(text, key, platform);
+		const shellOnly = overwrite || unset ? null : setOnlyForAShell(text, key, platform);
 		if (shellOnly !== null) return { error: `refusing to edit ${path}: ${shellOnly}` };
 		// And "unchanged" only when the loader READS it so: the scan stops at the first set line, the loader takes the last.
+		// An unset with no line to comment out: the loader must read the key unset, or the file says otherwise somewhere.
+		if (unset) return unsetReadBack(text, key, platform) === null ? { changed: false } : { error: `refusing to edit ${path}: ${unsetReadBack(text, key, platform)}. Nothing was written` };
 		const misread = noOpMisread(text, key, value, overwrite, platform);
 		return misread === null ? { changed: false } : { error: `refusing to edit ${path}: ${misread}. Nothing was written` };
 	}
@@ -839,7 +879,7 @@ export function planEnvEdit(raw, path, key, value, { overwrite = false, platform
 	// stays because the cost of missing a set key is the operator's secret, and a later loosening of a hazard rule must
 	// not reopen that.
 	if (already !== null) return { error: `refusing to edit ${path}: ${already}, and a key that has a value is never overwritten. Nothing was written` };
-	const afterEdit = editedValueRefusal(next, key, value, platform) ?? verify?.(next) ?? null;
+	const afterEdit = (unset ? unsetReadBack(next, key, platform) : editedValueRefusal(next, key, value, platform)) ?? verify?.(next) ?? null;
 	if (afterEdit !== null) return { error: `refusing to edit ${path}: ${afterEdit}. Nothing was written` };
 	// THE FILE ABOUT TO BE WRITTEN is judged as the file read was (third regression review): replacing only the first
 	// physical line of a command that continues leaves its tail as a line of its own, so `PI_BACKENDS=""\"\` above
@@ -1002,9 +1042,9 @@ export function updateEnvFile(path, key, value, deps = {}) {
 	// and the cmd wrapper kept the quotes, making the path the worker loads wrong behind a ✓ on the key
 	// that decides forge auth. A rendering rule that every writer of this file must remember is a rule one
 	// of them will forget.
-	const { fs = ENV_WRITER_FS, overwrite = false, platform = process.platform, narrow = false } = deps;
+	const { fs = ENV_WRITER_FS, overwrite = false, platform = process.platform, narrow = false, unset = false } = deps;
 	// Every refusal is `planEnvEdit`'s (bytes first, never clobber, read back), made before anything is written.
-	const plan = planEnvEdit(fs.readFileSync(path), path, key, value, { overwrite, platform, verify: deps.verify });
+	const plan = planEnvEdit(fs.readFileSync(path), path, key, value, { overwrite, platform, verify: deps.verify, unset });
 	if (plan.error) throw new Error(plan.error);
 	if (!plan.changed) return { changed: false };
 	const { next } = plan;
