@@ -164,7 +164,7 @@ def runlive_page():
         state_tile("ask", "Needs you", "pi asks: &#34;Keep the old date format for API clients?&#34; The question leads the page; the answer box is under it.", btn("Answer", "primary")),
         state_tile(None, "Recovering", "mini2 restarted mid-run. Attempt 2 goes on from checkpoint 3 of 4; nothing is spent twice.", '<a class="link" href="#">Both attempts</a>'),
         state_tile(None, "In a sandbox", "It ran in OpenShell on mini2. The cost is a floor until the sandbox reports its last tokens.", ""),
-        state_tile(None, "Waiting for a lock", "staging-stack is held by gh-9a41, web#540&#39;s deploy, since 09:43. First in line; gives up in 5h 22m. It holds no project slot.", '<a class="link" href="#">Locks</a>'),
+        state_tile(None, "Waiting for a lock", "staging-stack is held by gh-9a41, web#540&#39;s deploy, since 09:43. First in line; gives up in 1h 22m. It holds no project slot.", '<a class="link" href="#">Locks</a>'),
         state_tile("ready", "Ended, workspace kept", "Its workspace stays until 18:00. Open a shell on it in your own terminal.", btn("Open a shell", "", "terminal")),
         state_tile("ready", "At the merge gate", "Class normal. Checks at 4f2a1c0: 3 of 3 passed, review approved. Its grant is in shadow, so merging is yours.", btn("Merge on GitHub", "primary", "pr") + btn("Run again", "ghost", "rerun")),
     ])

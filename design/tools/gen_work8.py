@@ -20,14 +20,14 @@ def locks_page():
         [code("bench-device"), "Bench tests", "free", "0", btn("Open", "ghost", "chev-r")]])
     lst = wcard("Locks", rows + note("A lock runs the jobs of every automation that names it one at a time, in any repository, on any machine."), id_="p-wlk-list", sub="2, from the triggers file")
     line_ = wcard("staging-stack: who waits", wt([("", False), ("Job", False), ("Task", False), ("Waiting", False), ("Gives up", False), ("", False)], [
-        ["1", code("gh-b7c2"), "api#170 Deploy to staging", "38m", "in 5h 22m", btn("Cancel", "ghost", "cancel")],
-        ["2", code("gh-c0d4"), "web#541 Deploy to staging", "12m", "in 5h 48m", btn("Cancel", "ghost", "cancel")]]) +
+        ["1", code("gh-b7c2"), "api#170 Deploy to staging", "38m", "in 1h 22m", btn("Cancel", "ghost", "cancel")],
+        ["2", code("gh-c0d4"), "web#541 Deploy to staging", "12m", "in 1h 48m", btn("Cancel", "ghost", "cancel")]]) +
         note("Oldest first, by when the job was made: a retry from the console keeps its age. A waiting job holds no project slot, so api&#39;s other jobs keep running."),
         id_="p-wlk-line", end=btn("Open the holder", "ghost", "chev-r"))
     held = wcard("Held now", props([("By", code("gh-9a41") + " Deploy web to staging, for web#540"), ("On", "build3, since 09:43"),
                                     ("Covers", "the whole job: the deploy and its end-to-end tests"), ("Claim", "renewed every 5 minutes; lapses 35 minutes after its last renewal")]) +
                  note("Cancel the holder to free the lock now; its claim goes when its container has stopped."), id_="p-wlk-held")
-    how = wcard("How a lock is set", props([("On an automation", "One at a time with: up to 4 lock names, set in its form"), ("Gives up after", "6h, for every lock " + btn("Change", "ghost", "edit")),
+    how = wcard("How a lock is set", props([("On an automation", "One at a time with: up to 4 lock names, set in its form"), ("Gives up after", "2h, the default for every lock " + btn("Change", "ghost", "edit")),
                                            ("Not covered", "jobs a job chains take no lock (known gap)")]) +
                 yaml_block('triggers.json, Deploy web to staging\n<span class="ae-add">+ "locks": ["staging-stack"]</span>', "What the form writes"), id_="p-wlk-how")
     states = wcard("A lock in every state", tile_row(
@@ -35,8 +35,8 @@ def locks_page():
         state_tile(None, "Held", "One job holds it; the others wait oldest first.", ""),
         state_tile("fix", "Its machine stopped", "build3 stopped beating. The lock frees when the container is confirmed gone, or when the claim lapses in 12m.", ""),
         state_tile("fix", "Container not confirmed gone", "A stop did not take, so the lock stays held until mini2 confirms the container is gone.", btn("Open mini2", "ghost")),
-        state_tile("fix", "Gave up waiting", "gh-77e1 waited 6h for staging-stack, held by gh-9a41, and ended: lock-wait-expired. Nothing was spent.", btn("Run again", "ghost", "rerun")),
-        state_tile("fix", "Holder not known", "Valkey could not be read, so jobs that name a lock wait rather than risk two at once.", ""),
+        state_tile("fix", "Gave up waiting", "gh-77e1 waited 2h for staging-stack, held by gh-9a41, and ended: lock-wait-expired. Nothing was spent.", btn("Run again", "ghost", "rerun")),
+        state_tile("fix", "Holder not known", "Valkey could not be read, so jobs that name a lock wait rather than risk two at once (owner, 10 Dec).", ""),
         state_tile(None, "An older worker", "A worker below the triggers file&#39;s version holds every job until it is upgraded.", btn("Upgrade", "ghost", "rerun"))), id_="p-wlk-states")
     inner = (head("Fleet", "Locks: jobs that share a resource, such as one test stack, run one at a time across every machine.") + views(FLEET_VIEWS, "Locks", "Fleet views") +
              f'<div class="wf-cols"><div class="wf-stack">{lst}{line_}</div><div class="wf-stack">{held}{how}</div></div>' + states)
@@ -88,7 +88,7 @@ def merging_page():
 
 README8 = {
     "WorkLocks": rd("System > Fleet > Locks: each named lock, the automations that name it, who holds it, who waits oldest first, how one is set, and every state around a lock.",
-                    "- **Locks**: name, the automations that name it, the holder, how many wait.\n- **Who waits**: oldest first by when the job was made, how long, when it gives up; Cancel. A waiting job holds no project slot.\n- **Held now**: the holder, its machine, what the hold covers, its claim.\n- **How a lock is set**: One at a time with, in an automation's form (`run.locks`, up to 4 names); the wait limit.\n- **Every state**: free, held, its machine stopped, container not confirmed gone, gave up waiting (`lock-wait-expired`), holder not known, an older worker.",
+                    "- **Locks**: name, the automations that name it, the holder, how many wait.\n- **Who waits**: oldest first by when the job was made, how long, when it gives up; Cancel. A waiting job holds no project slot.\n- **Held now**: the holder, its machine, what the hold covers, its claim.\n- **How a lock is set**: One at a time with, in an automation's form (`run.locks`, up to 4 names); the wait limit, 2h by default and changeable in Settings.\n- **Every state**: free, held, its machine stopped, container not confirmed gone, gave up waiting (`lock-wait-expired`), holder not known, an older worker.",
                     ["p-wlk-list", "p-wlk-line", "p-wlk-held", "p-wlk-how", "p-wlk-states"],
                     "`run.locks` on the trigger, the scope gate at pickup with the scope lease (`slot:s:<hash>`), an ordered waiter set per lock, the `lock-busy` deferral with its holder, `lock-wait-expired`.",
                     "A lock is one more hold in the scope gate, so it shows where jobs already show: here, in Held and delayed, on a run that waits, and in an automation's form.", P8L),
