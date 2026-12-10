@@ -270,7 +270,9 @@ const SECTION_D_WORDS = Object.freeze(["PI_CONSOLE_READ_ONLY=1", "It is off by d
 test("section D is what stays outside the browser for good, and every other entry names the pull request that removes it", () => {
   const list = readList();
   const counts = Object.fromEntries(UNTIL.map((u) => [u, list.entries.filter((e) => e.until === u).length]));
-  assert.ok(counts.D > 0 && counts.D < list.entries.length, JSON.stringify(counts));
+  // Since PR 6c moved the gateway's switch to D, every entry left is section D's: the ratchet is at its floor, and a
+  // pull request that adds a pointer names itself here again.
+  assert.ok(counts.D > 0 && counts.D <= list.entries.length, JSON.stringify(counts));
   for (const e of list.entries.filter((x) => x.until === "D" && !SECTION_D_WORDS.includes(x.snippet))) {
     assert.deepEqual(e.pages.filter((p) => !SECTION_D_PAGES.test(p)), [], `${e.kind} | ${e.snippet}: section D holds only its own pages`);
   }
