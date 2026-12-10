@@ -278,8 +278,9 @@ job does (#1218):
   keyless. On a connection with paid extra usage the hold counts against the dollar windows as a key's does, and must
   fit the connection's credit (`auth-credit-cap-required`). Paid extra usage switched on between the check before the
   hold and the lease is caught there: the day is held again through the dollar windows before anything runs. On a
-  Google AI Ultra plan pi prices every call at $0, so the hold bounds none of them yet: the plan's quota and the
-  segment's limits do ([subscription authentication](subscription-auth.md#google-ai-ultra-plan)).
+  Google AI Ultra plan, which pi prices at $0, each call is counted at the Gemini API list price of the same model
+  (#1397), so the hold bounds the plan's calls as it bounds ChatGPT's and Claude's, and the console's Model login row
+  says "counted at the Gemini API list price" ([subscription authentication](subscription-auth.md#google-ai-ultra-plan)).
 - **Its image** declares `residentSubscription` with `subscriptionLease` and `credentialRefresh`, and on a Google AI
   Ultra plan `googleAiUltraAuth` too, or the start is refused (`image-capability`).
 - **Where to see it.** Its page in the console has a **Model login** row under What it gets, and doctor a line: the

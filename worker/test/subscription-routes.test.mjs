@@ -10,6 +10,7 @@ import { NOTIONAL_PROVIDERS } from "../src/run-history.mjs";
 import { PROVIDER_KEY_NAMES } from "../src/provider-key-names.mjs";
 import { residentEnv } from "../src/resident-container.mjs";
 import { SUBSCRIPTION_CATALOG_PROVIDERS, SUBSCRIPTION_CATALOGS } from "../src/subscription-catalog.mjs";
+import { builtinChatModels, builtinModel } from "../src/model-catalog.mjs";
 import { normalizeSubscriptionQuotaError, SUBSCRIPTION_QUOTA_NORMALIZERS } from "../src/subscription-quota.mjs";
 import { installSubscriptionRegistrationGuard, validateSubscriptionRequest, verifySubscriptionAuthEntries } from "../../image/runner/src/community-auth-adapter.mjs";
 import { parseCredentialDrop } from "../../image/runner/src/credential-refresh.mjs";
@@ -51,7 +52,7 @@ test("the table holds exactly the values the two-way branches held before issue 
 			native: true,
 			decisions: false,
 			catalog: "openai-codex",
-			priced: true,
+			notionalTwin: null,
 			quota: { usage: false, needsUsage: false, extraUsage: false, reserve: false, normalizer: "openai", events: true, allowance: null },
 			refreshFetch: null,
 		},
@@ -71,13 +72,13 @@ test("the table holds exactly the values the two-way branches held before issue 
 			native: false,
 			decisions: true,
 			catalog: null,
-			priced: true,
+			notionalTwin: null,
 			quota: { usage: true, needsUsage: true, extraUsage: true, reserve: true, normalizer: "claude", events: false, allowance: null },
 			refreshFetch: { path: "/v1/messages", header: "authorization", scheme: "Bearer", unless: ["x-api-key"] },
 		},
 		// Issue #1397, the owner's decisions of 10 Dec: pi's own provider, its token in a variable of pi-dispatch's own (pi
-		// reads none for the plan), sent as a plain bearer, no decisions, the plan's catalog, priced at $0 by pi (so no
-		// list-price allowance can measure it yet), no usage read.
+		// reads none for the plan), sent as a plain bearer, no decisions, the plan's catalog, priced at $0 by pi and so
+		// counted at its Gemini API twin's list price (`google/<id>`, decision 4), no usage read.
 		"google-ai-ultra": {
 			provider: "google-ai-ultra",
 			name: "Google AI Ultra",
@@ -94,7 +95,7 @@ test("the table holds exactly the values the two-way branches held before issue 
 			native: true,
 			decisions: false,
 			catalog: "google-ai-ultra",
-			priced: false,
+			notionalTwin: "google",
 			quota: { usage: false, needsUsage: false, extraUsage: false, reserve: false, normalizer: null, events: false, allowance: "monthly" },
 			refreshFetch: null,
 		},
@@ -199,6 +200,19 @@ test("the table is held to the sources it restates: adapters, pi's key names, th
 		// The catalog is the one subscription-catalog.mjs gives that provider's adapters.
 		const catalogs = Object.keys(SUBSCRIPTION_CATALOGS).filter((adapter) => SUBSCRIPTION_CATALOG_PROVIDERS[adapter] === route.provider).map((adapter) => SUBSCRIPTION_CATALOGS[adapter]);
 		assert.deepEqual(catalogs, route.catalog === null ? [] : [route.catalog], `${route.provider}: catalog`);
+		// Issue #1397: a twin is a pi provider that holds every model of the route's catalog under the same id, priced. A
+		// route with none is counted at its own models' prices. The runner's pin of each plan model's twin is
+		// image/runner/test/notional-twin.test.mjs.
+		if (route.notionalTwin !== null) {
+			assert.ok(route.catalog !== null && route.notionalTwin !== route.provider, `${route.provider}: a twin is another provider, of a route with a catalog`);
+			const models = builtinChatModels(route.catalog);
+			assert.ok(models.length > 0, `${route.provider}: its catalog has models`);
+			for (const model of models) {
+				assert.ok(["input", "output", "cacheRead", "cacheWrite"].every((field) => model.cost[field] === 0), `${route.provider}/${model.id}: pi prices it at $0, the reason for a twin`);
+				const twin = builtinModel(route.notionalTwin, model.id);
+				assert.ok(twin && twin.cost.input > 0 && twin.cost.output > 0, `${route.provider}/${model.id}: ${route.notionalTwin}/${model.id} is in pi's catalog, priced`);
+			}
+		}
 	}
 	// Every adapter binds a provider the table holds, and every catalog's provider has a route.
 	assert.deepEqual([...new Set(Object.values(COMMUNITY_AUTH_ADAPTERS).map((adapter) => adapter.provider))].sort(), [...SUBSCRIPTION_ROUTE_PROVIDERS].sort());

@@ -20,7 +20,11 @@
  *   OFFLINE_FETCH_PROBES  a JSON object, name to text: whether the request's body holds that text (in its JSON form);
  *   OFFLINE_FETCH_ANSWER  the text a request that is not the parent's first one is answered with;
  *   OFFLINE_FETCH_GOOGLE_REFUSAL  a JSON `{ status, headers, body }` the plan's interactions route answers with instead
- *                         of its text (issue #1397: a refusal of the plan, `body` the text sent as it is).
+ *                         of its text (issue #1397: a refusal of the plan, `body` the text sent as it is);
+ *   OFFLINE_FETCH_GOOGLE_TOOL  a tool the plan's route answers a request that carries no tool result yet with a call of,
+ *                         OFFLINE_FETCH_ARGS (JSON) its arguments, so the session makes a second call (issue #1397);
+ *   OFFLINE_FETCH_GOOGLE_USAGE  a JSON usage block in Google's words (`total_input_tokens`, `total_cached_tokens`,
+ *                         `total_output_tokens`, `total_tokens`) every plan answer reports instead of the default.
  */
 import { appendFileSync } from "node:fs";
 import net from "node:net";
@@ -124,11 +128,22 @@ async function answerGoogle(request) {
 		return new Response(refusal.body, { status: refusal.status, headers: refusal.headers });
 	}
 	const data = (value) => `data: ${JSON.stringify(value)}\n\n`;
+	const usage = process.env.OFFLINE_FETCH_GOOGLE_USAGE ? JSON.parse(process.env.OFFLINE_FETCH_GOOGLE_USAGE) : { total_input_tokens: 10, total_output_tokens: 3, total_tokens: 13 };
+	const tool = process.env.OFFLINE_FETCH_GOOGLE_TOOL ?? "";
+	if (tool !== "" && !(body.input ?? []).some((step) => step?.type === "function_result")) {
+		return stream([
+			data({ event_type: "step.start", index: 0, step: { type: "function_call", id: "call_1", name: tool } }),
+			data({ event_type: "step.delta", index: 0, delta: { type: "arguments_delta", arguments: process.env.OFFLINE_FETCH_ARGS ?? "{}" } }),
+			data({ event_type: "step.stop", index: 0 }),
+			data({ event_type: "interaction.completed", interaction: { id: "interaction-offline-call", status: "requires_action", usage } }),
+			"data: [DONE]\n\n",
+		]);
+	}
 	return stream([
 		data({ event_type: "step.start", index: 0, step: { type: "model_output" } }),
 		data({ event_type: "step.delta", index: 0, delta: { type: "text", text: process.env.OFFLINE_FETCH_ANSWER ?? "child ok" } }),
 		data({ event_type: "step.stop", index: 0 }),
-		data({ event_type: "interaction.completed", interaction: { id: "interaction-offline", status: "completed", usage: { total_input_tokens: 10, total_output_tokens: 3, total_tokens: 13 } } }),
+		data({ event_type: "interaction.completed", interaction: { id: "interaction-offline", status: "completed", usage } }),
 		"data: [DONE]\n\n",
 	]);
 }

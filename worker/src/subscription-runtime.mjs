@@ -148,12 +148,6 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 			const route = subscriptionRoute(ref.provider);
 			if (!route.decisions && [job.watchDecisionModel, job.questionGroupModel, job.answerDecisionModel].some((role) => role?.provider === ref.provider)) return withRoot({ ok: false, managed: true, reason: "auth-capability-unsupported" });
 			if (["openshell", "openshell-bind"].includes(job.backend ?? defaultBackend) || job.canary === true) return withRoot({ ok: false, managed: true, reason: "auth-venue-unsupported" });
-			// Issue #1397: a route pi prices at $0 (`priced` false, the Google AI Ultra plan) leaves the list-price allowance a
-			// trigger asked for with nothing to count, so a job that sets one (`run.maxSubscriptionUsd`, effectiveJobOf's
-			// `maxSubscriptionMicros`, 0 included) is refused before anything is leased: it would run with no bound at all
-			// where its trigger asked for one. A job that sets none runs as any notional job does, bounded by the plan's
-			// quota and its turn and time limits. A resident's day hold is no trigger's ask, so it is not refused here.
-			if (!route.priced && job.maxSubscriptionMicros !== undefined && job.maxSubscriptionMicros !== null) return withRoot({ ok: false, managed: true, reason: "auth-allowance-unmeasured" });
 			if (!route.native) {
 				// Excluded by name too (issue #800): the adapter is a staged package, and left out of PI_PACKAGES it would stop the job at its load, inside a started
 				// container with its budget held. `row.adapter` is the policy's key, `pi-anthropic-oauth@0.3.6`, which the loader refuses as an extension's name; a trigger

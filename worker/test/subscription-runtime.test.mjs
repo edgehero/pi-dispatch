@@ -348,7 +348,7 @@ test("a model a ChatGPT sign-in does not offer is refused before quota, trial or
 	assert.equal((await runtime.check({ provider: "openai", model: "gpt-5.6-luna", models: ["openai/gpt-5.6-luna"], maxCostMicros: 500_000 })).ok, true);
 });
 
-test("a job on a route pi prices at $0 (the Google AI Ultra plan) that sets a subscription allowance is refused before anything is leased, auth-allowance-unmeasured; without one it runs, and a priced route keeps its allowance (#1397)", async () => {
+test("a job on the Google AI Ultra plan that sets a subscription allowance is admitted and leased as a priced route's is: the runner counts its calls at the Gemini API list price (#1397)", async () => {
 	const google = { id: "ultra", connectionId: "ultra", provider: "google-ai-ultra", ownerHost: "owner", adapter: "google-ai-ultra", accountGroup: "opaque-group", generation: 1, quotaWindows: [], bindingSignature: "bound", extraUsageCreditMicros: null };
 	const googleJob = { provider: "google-ai-ultra", model: "gemini-4-hydrogen", models: ["google-ai-ultra/gemini-4-hydrogen"] };
 	const lookup = () => ({ api: "google-interactions", baseUrl: "https://generativelanguage.googleapis.com/v1beta" });
@@ -358,20 +358,20 @@ test("a job on a route pi prices at $0 (the Google AI Ultra plan) that sets a su
 		const quota = { admit: async () => (calls.push("quota"), { ok: true }), read: async () => ({ state: "unknown" }) };
 		return { runtime: makeSubscriptionRuntime({ auth, quota, now: () => instant, lookup }), calls };
 	};
-	for (const allowance of [5_000_000, 0]) {
+	// The allowance a trigger sets, 0 included, and none at all: each is admitted, leased and notional, so the runner
+	// admits the plan's calls without a charge and counts them against the allowance at the twin's price.
+	for (const allowance of [5_000_000, 0, undefined]) {
 		const { runtime, calls } = world();
-		assert.deepEqual(await runtime.check({ ...googleJob, maxSubscriptionMicros: allowance }), { ok: false, managed: true, reason: "auth-allowance-unmeasured" }, String(allowance));
-		assert.deepEqual(await runtime.prepare({ ...googleJob, maxSubscriptionMicros: allowance }, { deadlineAt: instant + 1_800_000 }), { ok: false, managed: true, reason: "auth-allowance-unmeasured" });
-		assert.deepEqual(calls, [], "no quota admission and no lease");
+		const asked = allowance === undefined ? googleJob : { ...googleJob, maxSubscriptionMicros: allowance };
+		assert.equal((await runtime.check(asked)).ok, true, String(allowance));
+		const prepared = await runtime.prepare(asked, { deadlineAt: instant + 1_800_000 });
+		assert.equal(prepared.ok, true, JSON.stringify(prepared));
+		assert.deepEqual(prepared.snapshots.map((snapshot) => [snapshot.provider, snapshot.notional]), [["google-ai-ultra", true]], "a plan with no extra usage is notional");
+		assert.deepEqual(calls, ["quota", "quota", "quota", "lease"], "the check's admission, then the lease's two, as for any notional route");
 	}
-	const { runtime, calls } = world();
-	const prepared = await runtime.prepare(googleJob, { deadlineAt: instant + 1_800_000 });
-	assert.equal(prepared.ok, true, JSON.stringify(prepared));
-	assert.deepEqual(prepared.snapshots.map((snapshot) => [snapshot.provider, snapshot.notional]), [["google-ai-ultra", true]], "a plan with no extra usage is notional");
-	assert.deepEqual(calls, ["quota", "quota", "lease"]);
-	// A resident's request carries its day hold as a cost cap, never a trigger's allowance: it is not refused here.
+	// A resident's request carries its day hold as a cost cap, which its runner also gets as the allowance.
 	assert.equal((await world().runtime.check({ kind: "resident", ...googleJob, maxCostMicros: 2_000_000 })).ok, true);
-	// A priced route keeps the allowance (issue #1008).
+	// A route counted at its own models' prices keeps the allowance (issue #1008).
 	const { runtime: claude } = fixture();
 	assert.equal((await claude.check({ ...job, maxSubscriptionMicros: 5_000_000 })).ok, true);
 });

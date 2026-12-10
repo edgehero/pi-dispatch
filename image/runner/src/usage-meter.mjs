@@ -300,6 +300,14 @@ function foldRow(into, row) {
  * the worker can floor the dollar windows only on the BILLED calls whose cost is unknown: an unknown price on a call
  * that bills nothing leaves the billed cost whole.
  *
+ * A notional call on a route with a twin (issue #1397, NOTIONAL TWINS below: the Google AI Ultra plan, whose models pi
+ * prices at $0) lands in `cost`, on its row and in `costNotional` at its twin's list price, recomputed here from the
+ * tokens it reported with pi's own calculateCost on the twin's pinned table (`priceTwins`, which the installer calls
+ * once it has pinned the table and accepted a compat copy). pi's own total for it (0) is read only as the evidence that pi
+ * settled the call. So its billed part (`cost - costNotional`) stays 0, as for any notional call, while the allowance and
+ * the record count what the work would have cost on the Gemini API. A call the twin cannot price (no table, no twin, a
+ * twin priced at zero throughout, counts that are not numbers) is read as unpriced and unread, never as 0.
+ *
  * `onBrake(reason)` (issue #1136) fires once for every call this meter's judge answers with a hard stop rather than
  * dispatch (`braked`): the refused call itself and every call the brake answers after the stop. A throw from it is
  * swallowed, as `onChange`'s is. A resident's keyless rest of the day counts its refused calls by it; nothing else does.
@@ -417,6 +425,9 @@ export function createUsageMeter({ maxTokens, maxCostMicros = null, allowedModel
 	// and a later pin bump must show as a different stamp on new records, not a silent repricing of
 	// old ones. null = unknown, and the exit line says so rather than inventing one.
 	let piAiVersion = null;
+	// Issue #1397: the pinned price table and pi's calculateCost a twinned call is priced with (`priceTwins`), or null
+	// until the installer hands them over, and then every twinned call is unread.
+	let twins = null;
 	// The children's fold (setChildren), or null until the first one. null keeps the exit line exactly as it was
 	// before issue #500: the three child keys appear only once a fold was handed over.
 	let children = null;
@@ -445,7 +456,8 @@ export function createUsageMeter({ maxTokens, maxCostMicros = null, allowedModel
 		const billed = finite(u.totalTokens);
 		state.total += billed;
 
-		const given = u.cost?.total;
+		// Issue #1397: a notional call on a route with a twin is priced at the twin (twinPrice), never at pi's own total.
+		const given = twinned(ctx) ? twinPrice(u, ctx) : u.cost?.total;
 		const priced = typeof given === "number" && Number.isFinite(given);
 		// Priced at 0 when negative, never unpriced: the call did report a price (see finite()).
 		const price = priced ? Math.max(0, given) : 0;
@@ -520,7 +532,8 @@ export function createUsageMeter({ maxTokens, maxCostMicros = null, allowedModel
 	 * wrappers) is never counted.
 	 */
 	function judgeUsage(message, ctx) {
-		if (ctx.model === undefined || !pricedModel(ctx.model)) return;
+		// Issue #1397: a call priced at its twin is a priced call here too, so zeros from a plan call count as broken usage.
+		if (ctx.model === undefined || !(pricedModel(ctx.model) || (twinned(ctx) && notionalTwinEntry(twins?.prices, ctx.provider, ctx.modelId)))) return;
 		if (typeof ctx.forwarded === "function" && ctx.forwarded()) return;
 		if (!unreportedUsage(message, ctx.model?.api)) return;
 		state.unreported += 1;
@@ -529,6 +542,44 @@ export function createUsageMeter({ maxTokens, maxCostMicros = null, allowedModel
 			state.unreportedNotional += 1;
 			countByKey(unreportedNotionalByKey, ctx);
 		}
+	}
+
+	/** Issue #1397: whether `ctx` is a notional call on a route with a twin (NOTIONAL TWINS), priced at the twin. */
+	function twinned(ctx) {
+		return notionalProviders !== null && notionalProviders.has(ctx.provider) && notionalTwinOf(ctx.provider) !== null;
+	}
+
+	/**
+	 * Issue #1397: the list price of a twinned call (`twinned`) at its twin, in US dollars, recomputed from the tokens `u`
+	 * reports with pi's calculateCost on the twin's pinned table, so the twin's tiers and cache rates apply. undefined, read
+	 * as unpriced and unread, when pi did not settle the call (no `cost.total` that is a number at or above 0, as for every
+	 * notional call), when there is no twin to price it at (notionalTwinEntry, `priceTwins` never called included), when a
+	 * count is not a number at or above 0, or when the function throws or answers anything but such a number.
+	 */
+	function twinPrice(u, ctx) {
+		const reported = u.cost?.total;
+		if (!(typeof reported === "number" && Number.isFinite(reported) && reported >= 0)) return undefined;
+		const entry = notionalTwinEntry(twins?.prices, ctx.provider, ctx.modelId);
+		if (!entry || typeof twins?.calculateCost !== "function") return undefined;
+		const counts = {};
+		for (const field of TWIN_USAGE_COUNTS) {
+			const value = u[field] ?? 0;
+			if (!(typeof value === "number" && Number.isFinite(value) && value >= 0)) return undefined;
+			counts[field] = value;
+		}
+		// The two counts calculateCost reads only when present: an absent one keeps pi's own default for it.
+		for (const field of ["cacheWrite1h", "imageOutput"]) {
+			if (u[field] === undefined) continue;
+			if (!(typeof u[field] === "number" && Number.isFinite(u[field]) && u[field] >= 0)) return undefined;
+			counts[field] = u[field];
+		}
+		let total;
+		try {
+			total = twins.calculateCost({ provider: notionalTwinOf(ctx.provider), id: ctx.modelId, api: entry.api, cost: entry.cost }, { ...counts, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } })?.total;
+		} catch {
+			return undefined;
+		}
+		return typeof total === "number" && Number.isFinite(total) && total >= 0 ? total : undefined;
 	}
 
 	/**
@@ -857,6 +908,16 @@ export function createUsageMeter({ maxTokens, maxCostMicros = null, allowedModel
 		if (typeof version === "string" && version.length > 0) piAiVersion = version;
 	}
 
+	/**
+	 * Issue #1397: the table a twinned call is priced from (pinPriceTable's, pinned at install) and pi's calculateCost from
+	 * the accepted compat copy. Once, by the installer: a second call keeps the first, so nothing loaded later can swap
+	 * the price a call settles at.
+	 */
+	function priceTwins({ prices = null, calculateCost = null } = {}) {
+		if (twins !== null) return;
+		twins = Object.freeze({ prices: prices instanceof Map ? prices : null, calculateCost: typeof calculateCost === "function" ? calculateCost : null });
+	}
+
 	/** A call answered with a hard stop instead of dispatched (judge): said to `onBrake`, never into a provider call. */
 	function braked(reason) {
 		try {
@@ -866,7 +927,7 @@ export function createUsageMeter({ maxTokens, maxCostMicros = null, allowedModel
 		}
 	}
 
-	return { state, cap, costCap, allowed, stop, record, observe, adopt, observeResult, snapshot, usageSnapshot, setPiAiVersion, rows, setChildren, notionalMicros, braked };
+	return { state, cap, costCap, allowed, stop, record, observe, adopt, observeResult, snapshot, usageSnapshot, setPiAiVersion, priceTwins, rows, setChildren, notionalMicros, braked };
 }
 
 
@@ -1046,6 +1107,73 @@ function priceEntry(prices, model) {
 	return prices.get(priceKey(model)) ?? null;
 }
 
+/**
+ * NOTIONAL TWINS (issue #1397; DES-DOLLAR-RESERVE-AND-SETTLE). pi prices the Google AI Ultra plan's four models at $0, so
+ * a plan call's own table would count it as nothing against the job's list-price allowance (`run.maxSubscriptionUsd`), a
+ * resident's day hold and the record's `costNotional`. Its route names a twin (subscription-routes.mjs `notionalTwin`,
+ * `google`), and a NOTIONAL call on it is counted at the twin's list price for the same model id, `google/<id>`, from the
+ * table pinned at install (pinPriceTable), never from the caller's object:
+ *   - before the call, the allowance guard bounds it at the twin's rates (notionalCallBound), and a call that has no
+ *     finite bound there is refused, `why: "unboundable"`;
+ *   - after it, the meter settles it at the twin's price for the tokens it reported (createUsageMeter `priceTwins`).
+ * Only the notional figure moves. The call bills nothing, so it stays out of the cost cap and every dollar window as any
+ * notional call does, and a plan call that is not notional (no proven subscription) is pi's $0 as before.
+ *
+ * notionalTwinEntry answers the pinned entry of `<twin>/<modelId>` whatever its api (the twin's api is not the plan's), or:
+ *   - undefined when `provider` has no twin (any route but the plan's, or no route at all);
+ *   - null when the twin cannot price the call: no table, no such entry or more than one, rates that are not finite
+ *     numbers at or above 0, or rates that are 0 throughout. Such a call cannot be counted, so the allowance refuses it
+ *     and the meter reads its price as unread: never as 0.
+ * image/runner/test/notional-twin.test.mjs holds that each plan model has a priced twin at the pin, so a pi bump that
+ * drops one fails there rather than in a job.
+ */
+export function notionalTwinEntry(prices, provider, modelId) {
+	const twin = notionalTwinOf(provider);
+	if (twin === null) return undefined;
+	if (!(prices instanceof Map) || typeof modelId !== "string" || modelId.length === 0) return null;
+	const prefix = `${twin}\u0000${modelId}\u0000`;
+	const found = [];
+	for (const [key, entry] of prices) if (key.startsWith(prefix)) found.push(entry);
+	return found.length === 1 && twinRatesUsable(found[0]?.cost) ? found[0] : null;
+}
+
+/** The twin `provider`'s route names (subscription-routes.mjs `notionalTwin`), or null: no twin, or no route at all. */
+export function notionalTwinOf(provider) {
+	return typeof provider === "string" && SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) ? subscriptionRoute(provider).notionalTwin : null;
+}
+
+/** The four counts calculateCost always reads (pi-ai models.js), each a number at or above 0 or absent (0). */
+const TWIN_USAGE_COUNTS = Object.freeze(["input", "output", "cacheRead", "cacheWrite"]);
+
+/**
+ * Whether a twin's cost table can price a call: every rate of the base table and of each tier a finite number at or
+ * above 0 (callCostBound's rule), each tier's threshold too, and at least one rate above 0. A table priced at zero
+ * throughout would count every call as nothing, the very hole a twin closes, so it is no twin.
+ */
+function twinRatesUsable(cost) {
+	if (cost === null || typeof cost !== "object") return false;
+	if (cost.tiers !== undefined && !Array.isArray(cost.tiers)) return false;
+	const tiers = cost.tiers ?? [];
+	if (!tiers.every((tier) => tier !== null && typeof tier === "object" && rate(tier.inputTokensAbove))) return false;
+	const tables = [cost, ...tiers];
+	if (!tables.every((table) => TWIN_USAGE_COUNTS.every((field) => rate(table[field])))) return false;
+	if (cost.imageOutput !== undefined && !rate(cost.imageOutput)) return false;
+	return tables.some((table) => TWIN_USAGE_COUNTS.some((field) => table[field] > 0)) || cost.imageOutput > 0;
+}
+
+/**
+ * The bound of a notional call on a route with a twin (issue #1397, NOTIONAL TWINS), in integer micro-dollars:
+ * callCostBound's steps on the call as it is sent (its method, api, context, options and the plan model's own output
+ * limit) at the twin's rates, `twin` being notionalTwinEntry's answer. Infinity where the twin cannot price the call
+ * (`twin` null or undefined) and wherever callCostBound is, a method with no bound (`generateImages`, `streamDeferred`)
+ * included, so the allowance refuses it rather than count it as 0.
+ */
+export function notionalCallBound(method, model, context, options, twin, env = process.env) {
+	if (twin === null || typeof twin !== "object" || method === "generateImages" || method === "streamDeferred") return Infinity;
+	const bound = callCostBound(method, { ...model, cost: twin.cost }, context, options, env);
+	return Number.isFinite(bound) ? bound : Infinity;
+}
+
 /** The verdict for a call the guard judged and let through: dispatch it, and bind it to its settle. */
 const ADMITTED = Symbol("admitted");
 /**
@@ -1209,7 +1337,7 @@ function judge(call) {
 }
 
 /** judge's verdict itself: the stop reason that ends the call, null to dispatch it unjudged, ADMITTED or DEFERRED. */
-function verdictOf({ meter, hardStop, guard, method, model, args, skip, isStopped = null, priced, legacy = false, waitable = false, waiter = null }) {
+function verdictOf({ meter, hardStop, guard, method, model, args, skip, isStopped = null, priced, twin, legacy = false, waitable = false, waiter = null }) {
 	if (!hardStop) return null;
 	if (meter.state.stopReason !== null) return meter.state.stopReason;
 	// A stop from OUTSIDE this process (issue #500: a child reads the parent's STOP file), asked before every
@@ -1222,7 +1350,7 @@ function verdictOf({ meter, hardStop, guard, method, model, args, skip, isStoppe
 		}
 	}
 	if (guard === null || skip) return null;
-	const refused = guard.admit({ method, model, args, ...(priced === undefined ? {} : { priced }), ...(legacy ? { legacy: true } : {}), ...(waitable ? { waitable: true, waiter } : {}) });
+	const refused = guard.admit({ method, model, args, ...(priced === undefined ? {} : { priced }), ...(twin === undefined ? {} : { twin }), ...(legacy ? { legacy: true } : {}), ...(waitable ? { waitable: true, waiter } : {}) });
 	if (refused === null || refused === undefined) return ADMITTED;
 	if (waitable && refused === COST_WAIT) return DEFERRED;
 	meter.stop(refused);
@@ -1287,8 +1415,9 @@ export function wrapModelRuntime({ ModelRuntime, meter, hardStop = null, hardSto
 	// Only streamSimple re-enters with the physical model (trap #4); a virtual model on any other method is judged as
 	// itself: under a cost cap that is an unboundable call, refused, and under a list it is refused unless the list
 	// names the virtual entry itself (pi then fails such an unrouted call without reaching a provider).
-	// The pinned table prices the call (pinPriceTable), whatever instance it was made on, only while a guard judges.
-	const verdictFor = (method, model, args, waiter) => judge({ meter, hardStop, guard, method, model, args, isStopped, skip: method === "streamSimple" && model?.api === VIRTUAL_MODEL_API, priced: guard !== null && hardStop ? priceEntry(prices, model) : undefined, waitable: waitable(), waiter });
+	// The pinned table prices the call (pinPriceTable), whatever instance it was made on, only while a guard judges, and
+	// for a route with a twin (issue #1397) names the twin's entry too (notionalTwinEntry).
+	const verdictFor = (method, model, args, waiter) => judge({ meter, hardStop, guard, method, model, args, isStopped, skip: method === "streamSimple" && model?.api === VIRTUAL_MODEL_API, priced: guard !== null && hardStop ? priceEntry(prices, model) : undefined, twin: guard !== null && hardStop ? notionalTwinEntry(prices, model?.provider, model?.id) : undefined, waitable: waitable(), waiter });
 	// Whether a call made now may wait for room (judge's WAITING): never under an admitted dispatch (HOLDING).
 	const waitable = () => deferred !== null && hardStop !== null && typeof guard?.wait === "function" && holding.getStore() !== true;
 	// The call's arguments as the guard prepared them for an admitted call (the model guard wraps options.onPayload).
@@ -1430,7 +1559,7 @@ export function wrapProviderStreams({ inner, fallbackModels, meter, hardStop, gu
 		const waitable = deferred !== null && hardStop !== null && typeof guard?.wait === "function" && holding.getStore() !== true;
 		const attempt = (waiter) => {
 			// A legacy call is priced from the same pinned table as the runtime half (pinPriceTable).
-			const verdict = judge({ meter, hardStop, guard, method: kind, model, args: [context, given], skip: reentry, isStopped, legacy: true, priced: guard !== null && hardStop ? priceEntry(prices, model) : undefined, waitable, waiter });
+			const verdict = judge({ meter, hardStop, guard, method: kind, model, args: [context, given], skip: reentry, isStopped, legacy: true, priced: guard !== null && hardStop ? priceEntry(prices, model) : undefined, twin: guard !== null && hardStop ? notionalTwinEntry(prices, model?.provider, model?.id) : undefined, waitable, waiter });
 			if (verdict === DEFERRED) return DEFERRED;
 			if (verdict !== null && verdict !== ADMITTED) return hardStop(model, STOP_MESSAGES[verdict]);
 			const prepared = verdict === ADMITTED && typeof guard.prepare === "function" ? guard.prepare({ method: kind, model, args: [context, given], stop: (reason) => meter.stop(reason), stopped: () => stopNow(meter, isStopped) })[1] : given;
@@ -1839,6 +1968,11 @@ export async function installProcessUsageMeter({
 			// piAi stays null on the exit line; the ledger itself is unaffected.
 		}
 	}
+
+	// Issue #1397: what a notional call on a route with a twin is priced with (NOTIONAL TWINS): the table pinned above and
+	// the accepted copy's own calculateCost, the function pi settles every call with, so the twin's tiers and cache rates
+	// are pi's. With no copy, or one without the function, the meter reads such a call as unread, never as 0.
+	meter.priceTwins?.({ prices: pinnedPrices, calculateCost: typeof module?.calculateCost === "function" ? module.calculateCost : null });
 
 	// Armed only when a POLICY exists -- a token cap, a cost cap or a model list -- so a job with none of them
 	// can never have a call stopped. All three, not the token cap alone (issues #501, #502): the cost cap and
@@ -4039,9 +4173,17 @@ export function notionalProviders({ subscriptions = null, subscriptionAdmission 
  * allowance by what those calls cost. A notional call whose cost could not be read (no cost block, a total that is not a
  * finite number at or above 0, a rejected result) leaves the total unknown: `settled()` then reads Infinity and the next
  * notional call is refused, `why: "unreadable"`. A model priced at zero adds 0 and is not bounded, as the cap does not
- * bound it either; an answer whose usage counts are zero with a finite price adds that price. That is the owner's
- * decision for issue #1008: list price is not money, so the allowance is a budget for the work, not a hard ceiling,
- * and a call refused only because others were in flight would stop work the allowance had room for.
+ * bound it either (a route with a twin aside, below); an answer whose usage counts are zero with a finite price adds that
+ * price. That is the owner's decision for issue #1008: list price is not money, so the allowance is a budget for the
+ * work, not a hard ceiling, and a call refused only because others were in flight would stop work the allowance had
+ * room for.
+ *
+ * A ROUTE WITH A TWIN (issue #1397, NOTIONAL TWINS: the Google AI Ultra plan, whose models pi prices at $0). Its calls
+ * would settle at 0 and never reach the allowance, so the meter settles each at its twin's list price, and here a call is
+ * bounded at the twin's rates first (notionalCallBound, on the twin entry the wrapper hands over as `twin`): a call with
+ * no finite bound there (no twin pinned, one priced at zero throughout, an unboundable call) is refused, logged
+ * `why: "unboundable"`, rather than run uncounted. The bound only decides whether the call can be counted at all; as for
+ * every notional call, admission then reads the settled total, the owner's decision for issue #1008 above.
  *
  * NEVER a billed call. `notional` is the very set the cost guard admits without a charge, so a call outside it (an
  * API-key call, a call on a connection with paid extra usage, any call of a child process with no admission of its own)
@@ -4054,7 +4196,7 @@ export function notionalProviders({ subscriptions = null, subscriptionAdmission 
  * A malformed allowance on the queued job reaches the runner as 0 (the worker's fail-closed reading), so its first
  * notional call is refused. With no notional provider the guard refuses nothing.
  */
-export function createAllowanceGuard({ allowanceMicros, notional = null, settled, log = () => {} }) {
+export function createAllowanceGuard({ allowanceMicros, notional = null, settled, log = () => {}, env = process.env }) {
 	if (!Number.isSafeInteger(allowanceMicros) || allowanceMicros < 0) throw new Error(`invalid PI_SUBSCRIPTION_ALLOWANCE_MICROS: ${allowanceMicros}`);
 	if (notional !== null && !(notional instanceof Set)) throw new Error("createAllowanceGuard: notional must be a Set or null");
 	if (typeof settled !== "function") throw new Error("createAllowanceGuard: settled must be a function");
@@ -4066,9 +4208,13 @@ export function createAllowanceGuard({ allowanceMicros, notional = null, settled
 		return SUBSCRIPTION_ALLOWANCE;
 	}
 
-	function admit({ model, priced }) {
+	function admit({ method, model, args, priced, twin }) {
 		if (notional === null || !notional.has(model?.provider)) return null;
 		if (priced !== undefined && !pricedAsPinned(model, priced)) return refuse({ why: "unboundable" });
+		if (notionalTwinOf(model?.provider) !== null) {
+			const [context, options] = args ?? [];
+			if (!Number.isFinite(notionalCallBound(method, model, context, options, twin ?? null, env))) return refuse({ why: "unboundable" });
+		}
 		let spent;
 		try {
 			spent = settled();
@@ -4120,7 +4266,7 @@ export function createPolicyGuard({ maxCostMicros = null, allowedModels = null, 
 	// spend, which only a cap judges. The clock and the timer are its waiters' (issue #985), injected by tests. So does
 	// `bounds` (issue #1136), a resident's: the two bounds its snapshot then carries are the cap's.
 	const cost = maxCostMicros === null ? null : createCostGuard({ capMicros: maxCostMicros, env, log, external, externalInflight, claim, outsideWaiting, onQueue, now, setTimer, clearTimer, notional: proven, bounds });
-	const allowance = allowanceMicros === null ? null : createAllowanceGuard({ allowanceMicros, notional: proven, settled: settledNotional, log });
+	const allowance = allowanceMicros === null ? null : createAllowanceGuard({ allowanceMicros, notional: proven, settled: settledNotional, log, env });
 	const guards = [model, cost, allowance].filter((guard) => guard !== null);
 	if (guards.length === 0) return null;
 	return {

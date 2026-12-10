@@ -29,6 +29,7 @@ import { RESIDENT_EGRESS_UNREAD_TEXT, RESIDENT_READS_HOUR_MAX, RESIDENT_STATES, 
 import { RESIDENT_MESSAGE_TEXT_MAX_BYTES } from "@edgehero/pi-dispatch/resident-messages";
 import { RESIDENT_KEEPING_STATES, RESIDENT_NEED_KINDS, agentResidents, killSwitchOver, residentAsks, residentFilesHost, residentItemLinked, residentLastSaid, residentModelRate, residentNeedKinds, residentPageState, residentPagesView, residentPauseWords, residentsForRole, residentsSwitchNote } from "../../residents-view.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
+import { notionalBasisText } from "../../notional-basis.mjs";
 import { html } from "../html.mjs";
 import { pinControl } from "./pins.mjs";
 import * as ui from "../kit.mjs";
@@ -426,9 +427,13 @@ export function residentsSummary(view) {
 }
 
 /** What a viewer is not shown, said once: the operator's facts, and that a feed line's job folder is named by its last part. */
-/** Issue #1218: the Model login row's words. */
+/**
+ * Issue #1218: the Model login row's words. Issue #1397: a notional session's are its providers' basis
+ * (notional-basis.mjs, `residentNotionalWords`): a Google AI Ultra plan's calls are counted at the Gemini API list price.
+ */
+export const residentNotionalWords = (providers) => `included in the subscription: each call counted at ${notionalBasisText(providers)} against its day hold, never billed; past the hold it waits for midnight`;
 export const RESIDENT_LOGIN_WORDS = Object.freeze({
-  notional: "included in the subscription: each call counted at list price against its day hold, never billed; past the hold it waits for midnight",
+  notional: residentNotionalWords([]),
   paid: "with paid extra usage on its connection: calls past what the subscription includes are billed, within its day hold",
   none: "no subscription sign-in in this segment",
 });
@@ -793,7 +798,7 @@ export function residentGets(view) {
     const keys = operator ? (named.length > 0 ? html`keys by name: ${named.map((c, i) => html`${i ? ", " : null}<span class="code">${c}</span>`)}` : "no key named in its entry") : null;
     rows.push(getsRow("bolt", "Models", m.value, m.more === null && keys === null ? null : html`${m.more}${m.more !== null && keys !== null ? "; " : null}${keys}`));
     // Issue #1218: what its running segment signs in with: a subscription (and whether its calls are billed) or not.
-    if (r.segment) rows.push(getsRow("key", "Model login", r.login ? html`${r.login.providers.map((p, i) => html`${i ? ", " : null}<span class="code">${p}</span>`)} subscription` : "an API key or a local model", r.login ? (r.login.notional ? RESIDENT_LOGIN_WORDS.notional : RESIDENT_LOGIN_WORDS.paid) : RESIDENT_LOGIN_WORDS.none));
+    if (r.segment) rows.push(getsRow("key", "Model login", r.login ? html`${r.login.providers.map((p, i) => html`${i ? ", " : null}<span class="code">${p}</span>`)} subscription` : "an API key or a local model", r.login ? (r.login.notional ? residentNotionalWords(r.login.providers) : RESIDENT_LOGIN_WORDS.paid) : RESIDENT_LOGIN_WORDS.none));
   } else if (r.side === "writer") {
     rows.push(getsRow("key", "Forge", operator && r.forge?.profile ? html`<span class="code">${r.forge.profile}</span> on ${r.forge.host}` : `a write token on ${r.forge?.host ?? "its forge"}`, operator && r.forge?.profile ? "a renewable operator profile, by name" : "no model key"));
   }

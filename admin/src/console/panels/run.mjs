@@ -29,6 +29,7 @@ import { fixButton, loadedFoot, loadedList, stateLine, wordsHtml } from "./loade
  */
 import { providerFailureOf } from "@edgehero/pi-dispatch/model-failover-protocol";
 import { notionalFloorPart, recordNotionalMicros, recordNotionalProviders, refusedBeforeSpend } from "../../costs.mjs";
+import { notionalBasisText } from "../../notional-basis.mjs";
 import { FORK_THINKING_LEVELS } from "../../run-fork.mjs";
 import { forkArchiveFact } from "@edgehero/pi-dispatch/fork-job";
 import { modelIdProblem } from "@edgehero/pi-dispatch/model-ref";
@@ -1082,7 +1083,8 @@ export function capChargeMicros(r) {
  * dollar windows to), and the list price of the subscription calls nobody was billed for, with the providers. And the
  * trigger's list-price allowance (`allowanceMicros`) against that list price, rounded up as the allowance guard reads it,
  * whenever the record carries one. No row for any other record, so a run without a subscription renders as it did.
- * Numbers, fixed words and closed-enum providers only.
+ * The list price is named by its basis (issue #1397, notional-basis.mjs): a Google AI Ultra plan's calls are counted at
+ * the Gemini API list price. Numbers, fixed words and closed-enum providers only.
  */
 export function notionalRows(r) {
   const t = r?.tokens ?? null;
@@ -1090,10 +1092,12 @@ export function notionalRows(r) {
   const split = providers ? recordNotionalMicros(r) : null;
   const allowance = microsOf(t?.allowanceMicros);
   const used = typeof t?.costNotional === "number" && Number.isFinite(t.costNotional) && t.costNotional >= 0 && Number.isSafeInteger(Math.ceil(t.costNotional * 1e6)) ? Math.ceil(t.costNotional * 1e6) : null;
+  // Issue #1397: a plan's calls are counted at their Gemini API twin's list price, and the basis says so.
+  const basis = notionalBasisText(providers ?? []);
   return [
     ["Billed", split ? `${usdText(split.billedMicros)}: the calls the job cap and the dollar windows count` : null],
-    ["Notional", split ? `${usdText(split.notionalMicros)} at list price on ${[...providers].join(" and ")}'s subscription: not billed, so no cap or dollar window counts it` : null],
-    ["Subscription allowance", allowance !== null ? (used !== null ? `${usdText(used)} of ${usdText(allowance)} at list price${allowance > 0 ? ` (${Math.floor((100 * used) / allowance)}%)` : ""}` : `${usdText(allowance)} at list price; what was used is not recorded`) : null],
+    ["Notional", split ? `${usdText(split.notionalMicros)} at ${basis} on ${[...providers].join(" and ")}'s subscription: not billed, so no cap or dollar window counts it` : null],
+    ["Subscription allowance", allowance !== null ? (used !== null ? `${usdText(used)} of ${usdText(allowance)} at ${basis}${allowance > 0 ? ` (${Math.floor((100 * used) / allowance)}%)` : ""}` : `${usdText(allowance)} at ${basis}; what was used is not recorded`) : null],
   ];
 }
 

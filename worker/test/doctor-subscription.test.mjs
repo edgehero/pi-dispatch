@@ -258,23 +258,20 @@ test("doctor warns when a trigger's own run.maxCostUsd bounds nothing on this ho
 	]) assert.equal((await capChecks(run, { row })).some((c) => BOUNDS_NOTHING.test(c.label)), false, why);
 });
 
-test("a Google AI Ultra trigger: run.maxSubscriptionUsd is a failure, since the worker refuses its jobs auth-allowance-unmeasured, and the cap line never offers it (#1397)", () => {
+test("a Google AI Ultra trigger: its run.maxSubscriptionUsd holds the plan's calls at the Gemini API list price, as a ChatGPT or Claude trigger's does, so doctor says what it says for those (#1397)", () => {
 	const ref = { provider: "google-ai-ultra", id: "gemini-4-hydrogen" };
 	const subject = (extra) => ({ label: "label trigger #0", main: ref, list: [ref], auxiliaryModels: [], decisionModel: null, ...extra });
 	const verdictOf = (provider) => (provider === "google-ai-ultra" ? { ok: true, managed: true, extraUsageCreditMicros: null } : { ok: true, managed: false });
-	const [refused] = notionalCapChecks([subject({ allowance: 5_000_000 })], { verdictOf });
-	assert.deepEqual([refused.ok, refused.warn], [false, undefined]);
-	assert.match(refused.label, /^label trigger #0: its run\.maxSubscriptionUsd cannot count a call on google-ai-ultra, whose models pi prices at \$0, so every job of it on that connection is refused auth-allowance-unmeasured before it starts$/);
-	assert.match(refused.fix, /^take run\.maxSubscriptionUsd off the trigger/);
+	// An allowance alone is no finding: it bounds the plan's calls.
+	assert.deepEqual(notionalCapChecks([subject({ allowance: 5_000_000 })], { verdictOf }), []);
+	// A cap of the trigger's own bounds nothing on the plan, and the fix offers the allowance, which now counts its calls.
 	const [capped] = notionalCapChecks([subject({ triggerCap: 2_000_000 })], { verdictOf });
-	assert.equal(capped.warn, true);
-	assert.doesNotMatch(capped.fix, /set run\.maxSubscriptionUsd/, "never advice the worker would refuse");
-	assert.match(capped.fix, /run\.maxSubscriptionUsd cannot count a call on google-ai-ultra/);
-	// Not bound here: nothing said.
-	assert.deepEqual(notionalCapChecks([subject({ allowance: 5_000_000 })], { verdictOf: () => ({ ok: true, managed: false }) }), []);
-	// A priced route keeps its allowance line as before.
-	const claude = { provider: "anthropic", id: "claude-opus-4-5" };
-	assert.deepEqual(notionalCapChecks([subject({ main: claude, list: [claude], allowance: 5_000_000 })], { verdictOf: () => ({ ok: true, managed: true, extraUsageCreditMicros: null }) }), []);
+	assert.deepEqual([capped.ok, capped.warn], [false, true]);
+	assert.match(capped.label, /every model it may call is on a subscription connection without paid extra usage \(google-ai-ultra\)/);
+	assert.match(capped.fix, /^set run\.maxSubscriptionUsd to give its subscription calls a list-price allowance/);
+	const [both] = notionalCapChecks([subject({ triggerCap: 2_000_000, allowance: 5_000_000 })], { verdictOf });
+	assert.match(both.label, /bounded by its \$5\.00 run\.maxSubscriptionUsd at list price/);
+	assert.doesNotMatch(`${both.label} ${both.fix}`, /prices at \$0|cannot count|auth-allowance-unmeasured/);
 });
 
 test("a failed or unreadable subscription check never reads as notional: no false bounds-nothing line (issue #1008)", async () => {

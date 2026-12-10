@@ -443,12 +443,17 @@ through pi's model calls, under the job's model list and its lease. A trigger na
   `auth-model-not-offered`; `pi-dispatch doctor` names each such model where the triggers file names it, with the four
   the connection offers. Setup suggests
   `gemini-4-hydrogen` for the strong role and `gemini-3.5-flash-lite` for the cheap one.
-- **No subscription allowance yet.** pi prices the plan's models at $0, so `run.maxSubscriptionUsd` could count none of
-  its calls. A job whose trigger sets it is refused before it starts, `auth-allowance-unmeasured`, rather than run
-  without the bound it asked for. Without it a job on the plan is bounded by the plan's quota and its turn and time
-  limits (`run.maxTurns`, `run.maxMinutes`), as any notional job is ([below](#the-cost-cap-and-the-dollar-windows)). A
-  resident's `dayHoldUsd` bounds none of the plan's calls either. Pricing the plan's calls at the Gemini API list price
-  of the same model comes in a later release.
+- **The subscription allowance counts the plan at the Gemini API list price** (#1397). pi prices the plan's models at
+  $0, so pi-dispatch counts each plan call at the Gemini API list price of the same model: a call on
+  `google-ai-ultra/gemini-4-hydrogen` costs what `google/gemini-4-hydrogen` would for the tokens it reported, cache
+  reads included, at the prices of the pi release in the image. The plan still bills nothing per call, so the cost cap
+  and the dollar windows count none of it, but `run.maxSubscriptionUsd` holds a plan job as it holds a ChatGPT or
+  Claude one, and a resident's `dayHoldUsd` bounds the plan's calls the same way. A plan model the Gemini API has no
+  priced twin for cannot be counted, so under an allowance its call is refused before it is sent rather than counted
+  as free (none of the four at the pinned pi). Without an allowance a job on the plan is bounded by the plan's quota and
+  its turn and time limits (`run.maxTurns`, `run.maxMinutes`), as any notional job is
+  ([below](#the-cost-cap-and-the-dollar-windows), [costs](costs.md#the-google-ai-ultra-plan-at-the-gemini-api-list-price)).
+  The run page names the basis: "at the Gemini API list price".
 - **No decisions.** A decision role (`models.classify`, a watch, a question group, an answer draft) cannot run on the
   plan, as on ChatGPT.
 - **Egress.** Under an egress policy, `egress-allowlist.conf` needs `generativelanguage.googleapis.com`, the plan's
@@ -679,7 +684,8 @@ and count, and a job can end above it by what they cost. It never counts a call 
 still bounds. Without it a subscription job has no dollar limit; there is no deployment-wide allowance. A job with one
 needs a job image that declares `subscriptionAllowance`, or it is refused before it spends
 (`job-image-subscription-allowance-unsupported`). A subscription call whose cost cannot be read stops the run at the
-next one; a model priced at zero is not bounded by it. It is a budget at list price for each attempt (a recovery or a
+next one; a model priced at zero is not bounded by it. A Google AI Ultra plan call is counted at the Gemini API list
+price of the same model, since pi prices the plan at $0 ([above](#jobs-and-residents-on-the-plan)). It is a budget at list price for each attempt (a recovery or a
 retry starts again at 0, as the cap does), not a share of the account's
 quota: the five-hour and seven-day windows are the account's, shared by every job on it. See
 [triggers.md](triggers.md#a-subscription-allowance-per-job).

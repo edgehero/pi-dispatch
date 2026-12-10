@@ -7058,7 +7058,11 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   Absent, a notional call has no dollar limit; a malformed queued value reads as 0 and refuses the first notional
   call; a notional call whose cost cannot be read (absent, not a finite number, negative) refuses the next; a model
   priced at zero is not bounded by it, as by the cap; it is counted per attempt; a runner that cannot apply it refuses
-  before any call (`cost-cap-unenforceable`). Every cap is unset-means-disabled and the token caps resolve
+  before any call (`cost-cap-unenforceable`). AMENDED 2026-12-10 (#1397, the plan's calls at the Gemini API list price):
+  the list price of a Google AI Ultra plan call, which pi prices at $0, is the Gemini API list price of the same model
+  id (`google/<id>`), so the allowance, a resident's day hold and the run's `costNotional` count the plan's calls as
+  they count ChatGPT's and Claude's; a plan call that price cannot bound is refused before it is sent, never counted
+  as 0. Every cap is unset-means-disabled and the token caps resolve
   `job.data > overlay > env` per job; accounting is always on.
 - **Why**: pi bounds neither tokens nor money; before this, spend was visible only on the provider bill.
   Accounting is the high-value piece — per-job token/cost in the run history is what lets an operator tune the
@@ -7177,7 +7181,11 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   #1008) and notional calls in flight when it is reached, then each finishes and counts, the next notional call is
   refused, the meter stops as `subscription-allowance` and every later call is braked; given a billed call beside it,
   then the allowance never refuses it and the cap still does; given an allowance the runner cannot apply, then it
-  refuses as `cost-cap-unenforceable` before any call.
+  refuses as `cost-cap-unenforceable` before any call. Given a Google AI Ultra plan job with an allowance (#1397), then
+  it is admitted, each plan call settles at the twin's price for its reported tokens (cache and tiers included) with
+  nothing billed, and the call after the one that reaches the allowance is refused; given a plan model with no priced
+  twin, then its call is refused under an allowance and read as unpriced without one
+  (`image/runner/test/notional-twin.test.mjs`, `google-ai-ultra-auth.test.mjs`).
   **Child clauses (issue #500).** Given a parent and a pi child CLI whose tokens together pass `maxTokens`, then a
   `STOP` file appears and the child's next call is braked, and the run exits `2` with `token_budget`; given the
   same under a cost cap, then `cost-cap`; given a pi child spawned with `env: {}` under a cap, on Linux, then
@@ -11360,9 +11368,11 @@ instead of drifting.
   plan's four models runs on the access token alone, on a job image that declares `googleAiUltraAuth` (with
   `subscriptionLease` and `credentialRefresh`; an older image is refused before spend). The runner sends the token as
   the one `Authorization` bearer of each request, refuses a caller's own, stops before the lease's deadline and expiry,
-  and takes mid-run renewals from the credential drop. A model outside the plan is `auth-model-not-offered`, and a job
-  whose trigger sets `run.maxSubscriptionUsd` is `auth-allowance-unmeasured` until the plan's calls are priced at the
-  Gemini API list price, since pi prices them at $0. AMENDED 2026-12-10 (#1397, the quota evidence): a refusal for the
+  and takes mid-run renewals from the credential drop. A model outside the plan is `auth-model-not-offered`. AMENDED
+  2026-12-10 (#1397, the plan's calls at the Gemini API list price): a plan call is counted at the Gemini API list price
+  of the same model id, since pi prices the plan at $0, so a job whose trigger sets `run.maxSubscriptionUsd` is admitted
+  and held to it, and a resident's day hold bounds the plan's calls (`REQ-TOKEN-ACCOUNTING-AND-CAPS`). AMENDED
+  2026-12-10 (#1397, the quota evidence): a refusal for the
   plan's monthly allowance pauses the whole connection with a closed code read from Google's structured answer, never
   from its message, until the reset Google gives, else until one job retests it six hours on; a model outside the plan
   cools that model only, and the connection stays admitted (`DES-MODEL-FAILOVER`).
@@ -13217,3 +13227,4 @@ since every value in it is the console's and the person's.
 | 2026-12-10 (#1397: the Google AI Ultra connection and its sign-in) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW top bullet "The Google AI Ultra plan": a connection naming its client (no default) and accepting Google's Unpaid Services terms, each refused by name; sign-in from the CLI and the console with Google's notice first, weekly sign-in, renewal on the owner host; refresh token, DPoP key and client secret kept there; every job refused before spend until the job image carries the token. Acceptance against stubbed Google, the rest in `OQ-064`. After the security review: the owner host renews the token when a job needs it, which none can yet. |
 | 2026-12-10 (#1397: the job path for the Google AI Ultra plan) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, its Google AI Ultra bullet: a job or a resident on one of the plan's four models runs on the access token alone, on a job image declaring `googleAiUltraAuth` (with `subscriptionLease` and `credentialRefresh`, an older image refused before spend); the token is the one `Authorization` bearer of each request, a caller's own refused, the lease's deadline and expiry kept, renewals from the drop; a model outside the plan is `auth-model-not-offered`, and `run.maxSubscriptionUsd` is `auth-allowance-unmeasured` until the plan is priced at the Gemini API list price. The sentences that no job could use the plan are gone. Acceptance gains the runner's tests on the pinned pi, the preflight and processor gate tests and the allowance refusal. **`REQ-TOKEN-ACCOUNTING-AND-CAPS` UNCHANGED, checked**: a plan call is notional as any subscription call without paid extra usage. |
 | 2026-12-10 (#1397: the Google AI Ultra plan's quota evidence) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, its Google AI Ultra bullet: a monthly allowance refusal pauses the connection with a closed code read from Google's structured answer, never its message, until Google's reset, else a six-hour retest; a model outside the plan cools that model only. Acceptance gains the evidence table on the pinned pi, the real runner to admission, the monthly row's retest and the console. UNCHANGED, checked: `REQ-MODEL-POLICY` (the failover road is the one every quota refusal takes). |
+| 2026-12-10 (#1397: the plan's calls at the Gemini API list price) | **`REQ-TOKEN-ACCOUNTING-AND-CAPS` AMENDED**, clause (d) and its acceptance: the list price of a Google AI Ultra plan call, which pi prices at $0, is the Gemini API list price of the same model id, so the subscription allowance, a resident's day hold and the run's `costNotional` count the plan's calls, and a plan call that price cannot bound is refused before it is sent, never counted as 0; acceptance names the plan job admitted and stopped at its allowance and the call with no priced twin refused. **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, its Google AI Ultra bullet: a job whose trigger sets `run.maxSubscriptionUsd` is admitted and held to it, which replaces `auth-allowance-unmeasured` (the owner's decision 4; the reason never shipped in a release). UNCHANGED, checked: every other clause of both (the cost cap, the dollar windows, the billed counters and the plan's sign-in, job path and quota are as they were). **Code evidence**: image/runner/src/usage-meter.mjs; worker/src/subscription-runtime.mjs; image/runner/test/notional-twin.test.mjs; image/runner/test/google-ai-ultra-auth.test.mjs. |

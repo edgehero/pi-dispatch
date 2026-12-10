@@ -30,6 +30,17 @@ test("the per-call branch: max(C, min(R, C + U + I)), never below the metered co
 	assert.equal(settle({ costUnanswered: 0, unansweredBoundMicros: undefined }).settledMicros, 300);
 });
 
+test("a session on the Google AI Ultra plan settles its day by its calls at the Gemini API list price: the line's cost is the twin's figure, all of it notional, none of it charged (#1397)", () => {
+	// The runner counts a plan call at google/<id>'s price (usage-meter.mjs NOTIONAL TWINS): $0.1365 here, in `cost` and
+	// `costNotional` alike, while the cap charged nothing. The day's ledger moves by the metered cost, so the hold shrinks
+	// by what the work would have cost on the Gemini API, never by pi's $0 for the plan.
+	const plan = { costChargedMicros: 0, cost: 0.1365, costNotional: 0.1365 };
+	assert.deepEqual(settle(plan), { settledMicros: 136_500, basis: "per-call", state: "settled", why: null });
+	assert.equal(residentModelSettlement({ ref: "google-ai-ultra/gemini-4-hydrogen", settledMicros: 136_500, basis: "per-call", tokens: line(plan), usage: { v: 1, truncated: 0, models: [{ provider: "google-ai-ultra", model: "gemini-4-hydrogen", calls: 1, cost: 0.1365 }] } }), 136_500, "its model's window too, were one set");
+	// Before the twin a plan call settled at 0, and the hold bounded none of them.
+	assert.equal(settle({ costChargedMicros: 0, cost: 0, costNotional: 0 }).settledMicros, 0);
+});
+
 test("the reservation branch: no verified line is settled-crashed at R, and so is a line that is not metered or ran under a wider cap (#1136)", () => {
 	const crashed = { settledMicros: R, basis: "reservation", state: "settled-crashed", why: "unverified" };
 	assert.deepEqual(settle({}, false), crashed);

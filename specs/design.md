@@ -7627,6 +7627,40 @@ decision model is still refused under a cap as `unboundable`.
   variable. REJECTED: holding a bound per notional call against the allowance as the cap does, which would stop work
   the allowance had room for over list price nobody pays; and a deployment-wide allowance, which the owner's decision
   leaves out (absent means no limit, the ChatGPT case).
+- **The notional twin** (AMENDED 2026-12-10, #1397: the plan's calls at the Gemini API list price). pi prices the Google
+  AI Ultra plan's four models at $0, so a plan call priced by its own table adds 0 to `costNotional`: the allowance above
+  could never trip on the plan, a resident's day hold (its allowance, `DES-RESIDENT-SUPERVISOR`) would bound none of its
+  calls, and the insights would show the plan's work as free. The owner's decision 4 counts a plan call at the Gemini API
+  list price of the same model id. The route table says so in one field, `notionalTwin` (`"google"` for
+  `google-ai-ultra`, null for the others, `DES-HOST-OWNED-SUBSCRIPTION-AUTH`), and the runner applies it to a NOTIONAL
+  call on that route only (`usage-meter.mjs` NOTIONAL TWINS, `notionalTwinEntry`):
+  - **The twin's rates** are the entry of `google/<the same id>` in the table pinned at install (the bound's first
+    term below), whatever its api, never the caller's model. No such entry, more than one, rates that are not finite
+    numbers at or above 0, or rates that are 0 throughout make no twin.
+  - **Before the call** the allowance guard bounds it at the twin's rates: `callCostBound` on the call as it is sent
+    (the plan model's api, context, options and output limit) with the twin's cost table (`notionalCallBound`). A call
+    with no finite bound there (no twin, a method with no bound) is refused, `why: "unboundable"`, rather than run
+    uncounted. The bound decides only whether the call can be counted; admission still reads the settled total, as for
+    every notional call above.
+  - **After the call** the meter settles it at the twin's price, recomputed from the tokens the call reported (input,
+    output, cache read and cache write, and `cacheWrite1h` and `imageOutput` where present) with pi's own
+    `calculateCost` from the accepted compat copy on the twin's table, so its tiers and cache rates are pi's. pi's own
+    total for the call (0) is read only as the evidence that pi settled it. The figure lands in `cost`, on the call's
+    row and in `costNotional` alike, so the billed part, `cost - costNotional`, stays 0, the dollar windows and the cap
+    count nothing, and `notionalMicros()` (the allowance's and a resident's reading) counts the twin's price. A call the
+    twin cannot price (no twin, no table or function handed over, a count that is not a number at or above 0, no settled
+    usage) is `unpriced` and `unpricedNotional` and makes `notionalMicros()` read Infinity: never counted as 0.
+  - **Only the notional figure moves.** A plan call that is not notional (no proven subscription) is pi's $0, which
+    nobody bills, and a call on `google` with a Gemini API key keeps its own price and is billed. A broken-usage plan
+    call counts `costUnreported` as a priced call does, since the twin prices it.
+  - **Pinned**: `image/runner/test/notional-twin.test.mjs` holds that each plan model has a priced twin in the pinned
+    table and that pi still prices the plan at $0 (a bump that drops a twin, or prices the plan, fails there), and
+    `worker/test/subscription-routes.test.mjs` holds the twin to pi's catalog on the worker side.
+  REJECTED: a hand-written price table for the plan, which would drift from pi's and is the pattern the constitution
+  pins against; pi's own `cost.total` for the call, which is 0; counting a call with no twin as 0, the hole this closes;
+  the twin's own output limit, which is not the plan's (`gemini-4-carbon` answers 65,536 tokens on the plan and 32,768
+  on the Gemini API); and the job path's refusal of a job that set an allowance on the plan, `auth-allowance-unmeasured`,
+  now gone with its reason (it never shipped in a release).
 - **The bound**, every term an upper bound and every pi-ai fact under it pinned by needle in
   `image/runner/test/pinned-api.test.mjs`:
   - **priced from one table pinned at install, never from the caller** (issue #587's review): the bound and pi's own
@@ -22257,7 +22291,9 @@ read the row as invalid).
   shape (`token`), whether pi's own provider carries the subscription (`native`) or a community adapter registers it,
   whether a decision model may run on it (`decisions`), its pi `catalog`, its quota behaviour (`quota`: the usage read a
   throttle re-reads, admission's usage read, paid extra usage, the reserve, the normalizer, codes inside a 200 event
-  stream, and since the plan's quota evidence the period of an allowance all its models share, `allowance`), the headers that carry its credential or pick its account (`authHeaders`, whose union the runner strips from
+  stream, and since the plan's quota evidence the period of an allowance all its models share, `allowance`), since the
+  plan's calls at the Gemini API list price (AMENDED 2026-12-10) the pi provider its notional calls are counted at,
+  `notionalTwin` (`DES-DOLLAR-RESERVE-AND-SETTLE`, "The notional twin"), the headers that carry its credential or pick its account (`authHeaders`, whose union the runner strips from
   a subscribed call), where and how the runner swaps in a renewed token (`refreshFetch`: the path, the header, its
   scheme, and the headers that leave a request as it is), the name doctor gives the subscription (`name`) and the
   company the console's auth previews name (`company`).
@@ -22402,12 +22438,13 @@ read the row as invalid).
       the console's lines). The image needs `googleAiUltraAuth` with `subscriptionLease` and `credentialRefresh`, asked
       by the `subscriptionAuth` row of a job whose routes this host binds to the plan (`subscriptionHeaderTokens`, from
       the host's own `subscriptionProviders`, never queued data) and by a resident's row, before spend. pi prices the
-      plan's models at $0, so a list-price allowance could count none of its calls: a job whose trigger sets
-      `run.maxSubscriptionUsd` is refused `auth-allowance-unmeasured` (the route's `priced: false`) until the plan is
-      priced at the Gemini API list price, and a job without one runs bounded by the plan's quota and its turn and time
-      limits, as any notional job. A resident's day hold is no trigger's ask and is not refused; it bounds none of the
-      plan's calls yet, which the residents doc says. Setup suggests Gemini 4 Hydrogen for `strong` and Gemini 3.5
-      Flash-Lite for `cheap` to a person who holds the plan.
+      plan's models at $0, so a plan call is counted at the Gemini API list price of the same model id (AMENDED
+      2026-12-10, #1397, the plan's calls at the Gemini API list price: the route's `notionalTwin`, `"google"`, which
+      replaced the job path's `priced: false` and its refusal `auth-allowance-unmeasured`; `DES-DOLLAR-RESERVE-AND-SETTLE`,
+      "The notional twin"). A job whose trigger sets `run.maxSubscriptionUsd` is admitted as on any notional route and
+      stopped at that allowance; a job without one runs bounded by the plan's quota and its turn and time limits, as any
+      notional job. A resident's day hold, its allowance, bounds the plan's calls by the same figure. Setup suggests
+      Gemini 4 Hydrogen for `strong` and Gemini 3.5 Flash-Lite for `cheap` to a person who holds the plan.
     - **Its quota (AMENDED 2026-12-10, #1397, the quota evidence).** The plan's four models share one monthly allowance
       and Google reports no usage, so the connection's only quota row is the one a refusal writes:
       `plan_allowance_exhausted` (`DES-MODEL-FAILOVER`, "The Google AI Ultra plan's quota") records an exhausted
@@ -23005,6 +23042,12 @@ read the row as invalid).
   for an entry the worker judges subscribed. Rejected: a key fallback when the subscription waits (the owner's decision);
   holding the hold in the dollar windows for a notional session; mounting the whole overlay. Residual: a mid-segment 429
   records no quota observation (the segment's turns fail with the model's words until its next start reads the window).
+  AMENDED 2026-12-10 (#1397, the plan's calls at the Gemini API list price): on a Google AI Ultra plan, whose models pi
+  prices at $0, the allowance a notional session gets counts each plan call at its Gemini API twin's list price
+  (`DES-DOLLAR-RESERVE-AND-SETTLE`, "The notional twin"), and the line's `cost` carries the same figure, which the
+  segment's settlement reads (`residentSettlement`, the metered cost): the day hold bounds the plan's calls and its
+  ledger moves by them, as for a ChatGPT or Claude session. Before, the plan's calls settled at 0 and the hold bounded
+  none of them.
 - **Status**: **LANDED in part** (2026-11-29, issue #1136), the architecture for `REQ-RESIDENT-SERVICES`. LANDED
   2026-11-29: the supervisor for residents that hold no credential (its states, lease, self-fence, heartbeat, backoff
   and crash loop, exit codes, kill switch, planned midnight end, entry changes, stop order, boot sweep, status and
@@ -25639,3 +25682,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-10 (#1397: the Google AI Ultra connection and its sign-in) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, NEW bullet "The Google AI Ultra connection": a third route and a fourth adapter, `google-ai-ultra`; pi's own protocol code (`google-ai-ultra.js`, `callback-server.js`) pinned by content and evaluated on the owner host with its fetch and clock injected; the DPoP key, refresh token and client secret kept in the owner host's store and policy alone; the client chosen in the row with no default, pi's own carrying the caveat that pi says Google approved it for pi only (`OQ-064`); the terms field and Google's notice as a closed frame before the link; the weekly sign-in and the renewal's closed codes; every job refused as `auth-capability-unsupported` until the job path carries the token. Rejected: an OAuth and DPoP client of our own, pi's module imported as is, a default client or terms field, relaying pi's notice text, keeping the account subject. After the security review: all four of pi's files the sign-in runs pinned and run from the bytes hashed; a renewal's no-answer and unknown failures transient with no uncertain marker (Google does not rotate the refresh token); `invalid_client` as `auth-client-invalid` keeping the grant; a client change on the renewal path keeping it too; a cancel during the code exchange as `auth-login-cancelled`; renewal runs only when a job needs the token, which none can yet, and the console says an expired token is expected. |
 | 2026-12-10 (#1397: the job path for the Google AI Ultra plan) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, the Google AI Ultra bullet: its sub-bullet "Jobs refused until the job path lands" is REPLACED by "The job path": the route stores an `oauth` stand-in (never the token, an `expires` of 9999-12-31 so pi never renews it) because pi 1.9.0's plan provider has no API key handler and an `api_key` stand-in leaves it unconfigured (measured), and only the final options of the `prepareRequest` wrapper get `Authorization: Bearer <token>` because the plan's api sends nothing without that header and pi's session copies `getAuth`'s headers into a call's options, where they are a caller's (measured); the lease's deadline and expiry stay the runner's; the route's `authHeaders` hold Google's API key and billing project headers and the mode lists are (store, inject) pairs, and the token leaves the runner's environment once read (the security review of #1397); children (in-runner ones on the stand-in, a pi child refused before spend, the child meter's wrapper installed for the routes it admits only); the worker's `googleAiUltraAuth` gate, the plan's catalog, the `auth-allowance-unmeasured` refusal (pi prices the plan at $0) and setup's suggestions; five rejected alternatives. The renewal sub-bullet no longer says nothing renews a Google token, and the intro says the job path followed. **`DES-USAGE-METER-VIA-API-PROVIDER-REGISTRY` UNCHANGED, checked**: the plan's api was already priced (`PRICED_APIS`); the guard's `prepare` only stops naming a token option for a header route. **Code evidence**: as the bullet's, the job path's files appended. |
 | 2026-12-10 (#1397: the Google AI Ultra plan's quota evidence) | **`DES-MODEL-FAILOVER` AMENDED**, NEW dated bullet "The Google AI Ultra plan's quota": `google-interactions` joins `FETCH_APIS`, and a plan 429 (a JSON object, an array of statuses or an SSE error frame) and the error event of a 200 stream are read for Google's details alone, never its message: a QuotaFailure limit of 0 cools that model alone; a month, 30-day, week or day quota id with a limit above 0 is the plan's allowance, the closed code `plan_allowance_exhausted` for `google-ai-ultra`, which pauses the whole connection until a `Retry-After` of 300 s to 32 days, else the six-hour retest; a long `Retry-After` alone rate-limits the model for at most six hours; a 401 or 403 is no evidence; never more read than pi reads (its first QuotaFailure, details beside a string message, a stream up to pi's stop), with pi's message-only rules for a model outside the plan the named residual. This closes the residual the pi 1.9.0 row named (#1390: the bare `429` text rule read every plan 429 as a used-up quota with no reset). Three rejected alternatives and the `OQ-064` residual. **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**: the route table's `quota` names `allowance`; NEW sub-bullet "Its quota" under the Google AI Ultra connection (the `monthly` row, its retest and clear, the console's allowance and no placeholder windows). UNCHANGED, checked: the **Classification**, **Cooldown** and **Retry safety** bullets (the allowance and a model outside the plan are `quota-exhausted`, the six-hour model cap holds, a refusal before any tool is replay-safe as any), `DES-STORE-VERSION-WHEN-NEEDED` (the `monthly` window is in no versioned table; only a release that knows the plan reads a plan connection's quota key). **Code evidence**: image/runner/src/provider-failure.mjs -> googleInteractionsEvidence, googleInteractionsFailureFromResponse, planEventError, classifyProviderFailure, installProviderFailureObserver; worker/src/model-failover-protocol.mjs -> PLAN_ALLOWANCE_CODE, providerFailureOf; worker/src/subscription-quota.mjs -> normalizeSubscriptionQuotaError; worker/src/subscription-routes.mjs; admin/src/subscription-auth-view.mjs -> quotaOf; admin/src/console/panels/subscription-auth.mjs -> windowTitle, monitoringFocus. |
+| 2026-12-10 (#1397: the plan's calls at the Gemini API list price) | **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**, NEW bullet "The notional twin" after the subscription allowance: pi prices the Google AI Ultra plan's four models at $0, so the owner's decision 4 counts a plan call at the Gemini API list price of the same model id. The route table's `notionalTwin` (`"google"` for `google-ai-ultra`, null for the others) names the twin; for a NOTIONAL call on that route the allowance guard bounds the call at the twin's rates from the table pinned at install (`notionalCallBound`: the plan model's api, context, options and output limit with `google/<id>`'s cost) and refuses one with no finite bound (`why: "unboundable"`), and the meter settles it at the twin's price recomputed from the reported tokens with pi's own `calculateCost` from the accepted compat copy, so tiers and cache rates are pi's. The figure lands in `cost`, the row and `costNotional` alike, so nothing is billed and the cap and the dollar windows count nothing; a missing twin, one priced at zero throughout, an unreadable count or no settled usage is `unpriced` and unread, never 0. Five rejected alternatives recorded (a hand-written price table, pi's `cost.total`, a missing twin as 0, the twin's own output limit, and the job path's refusal). **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**: the route table bullet names `notionalTwin`; the Google AI Ultra bullet's job path replaces `priced: false` and the refusal `auth-allowance-unmeasured` (never released, gone with its catalog row and its doctor line) with the twin, so a job whose trigger sets `run.maxSubscriptionUsd` on the plan is admitted and stopped at it. **`DES-RESIDENT-SUPERVISOR` AMENDED**, the subscription bullet: a plan session's day hold, its allowance, bounds the plan's calls at the same figure, and its segment settles by the line's cost, which carries it. UNCHANGED, checked: the cost guard's notional admission (a notional call takes no bound, hold or charge there), the allowance's settled-total rule (the twin's bound decides only whether a call can be counted), `PRICED_APIS` and every other route. **Code evidence**: image/runner/src/usage-meter.mjs -> notionalTwinEntry, notionalTwinOf, notionalCallBound, createUsageMeter (`priceTwins`, `twinPrice`), createAllowanceGuard, createPolicyGuard, installProcessUsageMeter; worker/src/subscription-routes.mjs and its runner copy (`notionalTwin`); worker/src/subscription-runtime.mjs; worker/src/doctor.mjs -> notionalCapChecks; worker/src/reason-catalog.mjs; admin/src/notional-basis.mjs; image/runner/test/notional-twin.test.mjs. |
