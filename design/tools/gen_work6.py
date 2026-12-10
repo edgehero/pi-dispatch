@@ -161,7 +161,7 @@ def runactions_page():
 def settingsedit_page():
     rows = [["provider", "anthropic", "default", ""], ["model", "claude-sonnet-5-5", "settings", ""], ["maxTurns", "40", "settings", ""],
             ["maxTokens", "not set", "", ""], ["concurrency", "3 on mini1; build3 has 4", ".env", ""], ["Dollars a day", "$25.00", "settings", ""],
-            ["Dollars a week", "$120.00", "settings", ""], ["Jobs a day", "not set", "", ""], ["Tokens a day", "not set", "", ""], ["softHoldPct", "80%", "default", ""]]
+            ["Dollars a week", "$120.00", "settings", ""], ["Jobs a day", "not set", "", ""], ["Tokens a day", "not set", "", ""], ["softHoldPct", "80%", "default", ""], ["Lock wait at most", "6h", "default", ""]]
     machine = '<div class="seg" role="group" aria-label="Machine"><button aria-pressed="true">mini1</button><button aria-pressed="false">build3</button><button aria-pressed="false">mini2</button></div>'
     table = wcard("Every setting", machine + wt([("Setting", False), ("Value", False), ("From", False), ("", False)],
                                       [[code(k), v, s, btn("Change", "ghost", "edit") if v != "not set" else btn("Set", "ghost", "plus")] for k, v, s, _ in rows]) +
