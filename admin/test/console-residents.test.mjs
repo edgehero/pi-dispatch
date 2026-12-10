@@ -1081,6 +1081,11 @@ test("issue #1167: What it gets says one line per kind: a model's input rate fro
   const op = gets(on, "operator");
   assert.match(op, /keys by name: (OPENROUTER_API_KEY, OPENAI_API_KEY|OPENAI_API_KEY, OPENROUTER_API_KEY)/);
   for (const role of ["viewer", "agent"]) assert.doesNotMatch(gets(on, role), /keys by name|_API_KEY/, `${role}: no key by name`);
+  // An entry that names no key (the lab's local model): said, never "keys by name:" with nothing after it.
+  const keyless = { ...on, rows: on.rows.map((r) => (r.name === "triage" ? { ...r, entry: { ...r.entry, keys: [], secretsProfile: undefined } } : r)) };
+  const bare = gets(keyless, "operator");
+  assert.match(bare, /no key named in its entry/);
+  assert.doesNotMatch(bare, /keys by name/);
   for (const role of ["operator", "viewer", "agent"]) {
     assert.match(gets(on, role), /Pagespage\.json and the pages it keeps in \/pages/, `${role}: an entry with pages`);
     assert.match(gets(await residentsOf_(false), role), /Pagesnone: its entry has no pages/, `${role}: an entry without`);

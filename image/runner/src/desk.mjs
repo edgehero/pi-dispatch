@@ -481,6 +481,9 @@ export function deskPrompt({ summary, lines, answers, questions, messages = null
 		`Block types: numbers {items:[{label,value,tone?}]}, table {title,columns,rows}, list {title,items}, text {text}${questions ? ", question {key,cue,options,question,choices?}" : ""}.`,
 		...(Array.isArray(messages) ? [`replies is optional: at most ${DESK_REPLIES_MAX}, one answer to each message you choose to answer, by its id; your worker sends each back to its sender, if its rules allow. An answer a resident sent to your own message needs no reply: read it, and never list it in replies.`] : []),
 		...(reads ? [`reads is optional: at most ${DESK_READS_MAX} items whose text you need, each a feed line's target as it names it; your worker reads each from its forge (at most 30 an hour, only items your feed named in the last 7 days) and it reaches you on a later cycle, below, marked as text from outside.`] : []),
+		// Issue #1263: a page is the desk's own words, kept in Valkey and drawn on its operator's page as the resident's; an
+		// item's text it was handed must not leave through it. The worker does not check a page for it (OQ-062).
+		...(reads ? ["An item's text is for your decision only: never copy its title, body or comments into your page or your replies. Name the item (its repository and number) and say in your own words what you decided about it."] : []),
 		`Today so far: ${JSON.stringify({ runs: summary.runs, finishedWell: summary.completed, needALook: summary.needsLook, waiting: summary.parked, spent: dollars(summary.spentMicros) })}`,
 		`New feed lines (${facts.length}, oldest first):`,
 		...facts,

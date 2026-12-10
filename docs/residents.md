@@ -795,6 +795,12 @@ read's carries `"reused": true`. `framed` is the worker's frame of it for a mode
 and as data, with everything the forge said, authors' names included, inside one fence. Hand a model `framed`, never
 the fields: the file holds them too, so a resident whose own code hands its model the file's raw text gives it the
 forge's words unframed.
+
+A resident's page is its own words, and nothing checks it for an item's text: a model that read an item may still copy
+it into its page, where it shows on the resident's page as the resident's own words. A desk's prompt tells it an item's
+text is for its decision, never to be copied into its page or its replies. The page is an operator's to read (a viewer
+sees its tone, time and questions' fixed words); the fleet chat reads it as text from outside, so once it has, its
+writes wait for your confirm.
 Azure DevOps gives its text as HTML. `/inbox/outbox.json` says `{ "id": "i-1", "state": "read" }` (or `refused` with its
 reason) once the file is there. The folder keeps a day of files, and its newest 50.
 
@@ -979,7 +985,7 @@ here once), and where its state holds it, the sentence that says what. Then:
   questions' fixed words; an agent token its counts.
 - **What it gets**, one line per kind: its image and command (an operator's), where it runs and what it reserves, who
   holds its lease; its models, each with its input rate from pi's catalog (more than two folded as "5 decision models
-  and 1 chat model on openrouter"), and its keys by name, or its forge credential; what it reaches, with a grant a check
+  and 1 chat model on openrouter"), and its keys by name (or "no key named in its entry"), or its forge credential; what it reaches, with a grant a check
   found not holding or a proxy no check could read beside it; what it reads; its exchange; its pages.
 - **Messages**, where its entry has `messages` ([above](#messages-in-the-console)): the box, the thread and Withdraw;
   a viewer its counts and states.

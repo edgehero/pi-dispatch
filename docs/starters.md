@@ -85,7 +85,9 @@ starter's triggers), writes a page of numbers, a table and a list, and asks at m
 the console. It runs on the `cheap` role and holds a small part of a day ([residents](residents.md)).
 
 A desk sees each run's item number, outcome, reason and cost, not what an issue or a pull request says: a model-side
-resident holds no forge credential. A desk whose starter has no `desk/` folder on its worker's host is refused as
+resident holds no forge credential. A person may give its entry `forgeRead`, and then it may ask its worker for an
+item's text, which it is told to use for its decisions and never to copy into its page
+([an item's text](residents.md#an-items-text)). A desk whose starter has no `desk/` folder on its worker's host is refused as
 `starter-missing`.
 
 ## Undoing one

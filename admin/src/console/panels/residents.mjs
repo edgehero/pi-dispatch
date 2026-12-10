@@ -784,7 +784,10 @@ export function residentGets(view) {
   rows.push(getsRow("box", "Image", image ?? where, html`${image ? html`${where}; ` : null}${operator && local?.command ? html`command <span class="code">${local.command}</span>; ` : null}${lease}${r.elsewhere ? html`. <b>${elsewhereText(r)}</b>` : "."}`));
   if (r.side === "model") {
     const m = modelsLine(r.models);
-    const keys = operator ? html`keys by name: ${list(r.credentials).map((c, i) => html`${i ? ", " : null}<span class="code">${c}</span>`)}` : null;
+    // Its keys by name, from its entry; an entry that names none (a local model, a subscription, or a key its worker holds
+    // for itself) says so rather than "keys by name:" with nothing after it.
+    const named = list(r.credentials);
+    const keys = operator ? (named.length > 0 ? html`keys by name: ${named.map((c, i) => html`${i ? ", " : null}<span class="code">${c}</span>`)}` : "no key named in its entry") : null;
     rows.push(getsRow("bolt", "Models", m.value, m.more === null && keys === null ? null : html`${m.more}${m.more !== null && keys !== null ? "; " : null}${keys}`));
     // Issue #1218: what its running segment signs in with: a subscription (and whether its calls are billed) or not.
     if (r.segment) rows.push(getsRow("key", "Model login", r.login ? html`${r.login.providers.map((p, i) => html`${i ? ", " : null}<span class="code">${p}</span>`)} subscription` : "an API key or a local model", r.login ? (r.login.notional ? RESIDENT_LOGIN_WORDS.notional : RESIDENT_LOGIN_WORDS.paid) : RESIDENT_LOGIN_WORDS.none));
@@ -809,7 +812,8 @@ export function residentGets(view) {
     const repos = list(local.reads?.repos);
     const said = view.data?.residentForgeReads;
     const count = Number.isSafeInteger(said?.count) ? `${said.count} of ${RESIDENT_READS_HOUR_MAX} this hour` : "Not known";
-    const where = operator ? (repos.length ? repos.map((repo) => repo.slice(repo.indexOf(":") + 1)).join(", ") : "its feed's repositories") : "the repositories its feed reads";
+    // The repositories as its entry spells them, `<forge>:<path>`, as the Reads row says them.
+    const where = operator ? (repos.length ? repos.join(", ") : "its feed's repositories") : "the repositories its feed reads";
     rows.push(getsRow("issue", "Forge read", `${where}, through its worker, marked as from outside · ${count}`, html`an issue's or pull request's text its feed names, read with its worker's own credential, at most ${RESIDENT_READS_HOUR_MAX} an hour; it holds no forge token`));
   }
   if (r.exchange) rows.push(getsRow("chain", "Exchange", html`with <a href="${residentHref(r.exchange.with)}" class="code">${r.exchange.with}</a>`, "one folder each way: it writes its own and reads its partner's"));
