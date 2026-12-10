@@ -55,7 +55,8 @@ needs its gateway ID. Saving the API key alone does not supply them. The generic
 withholds special authentication routes even where a host-configured credential is supported by the worker.
 Reviewed OpenAI and Claude managed connections have their own policy and host login requirements.
 
-The worker currently has no main-provider credential route for Amazon Bedrock or legacy `openai-codex`.
+The worker currently has no main-provider credential route for Amazon Bedrock, legacy `openai-codex` or
+`google-ai-ultra`, pi's Google AI Ultra plan sign-in (pi 1.9.0); for Gemini, use provider `google` with a Gemini API key.
 Vertex's host API-key route is distinct from its application-default-credentials route; ADC-only authentication
 is not supported by the worker's credential gate. Keyed custom main providers are also refused. A custom main provider
 can use the explicitly declared [keyless endpoint contract](global-pi-overlay.md); registering a provider only
@@ -138,5 +139,6 @@ For supported host-owned OpenAI ChatGPT and reviewed Claude community connection
 OpenAI API keys and Sign in with ChatGPT are separate authentication and billing choices.
 
 Copilot's runtime credential variable does not mean a general GitHub personal access token is suitable.
-The coverage limits above apply to Amazon Bedrock, Google Vertex, legacy `openai-codex` and custom providers.
+The coverage limits above apply to Amazon Bedrock, Google Vertex, legacy `openai-codex`, `google-ai-ultra` and custom
+providers.
 A canonical variable name is not proof a provider offers manual dashboard key creation.

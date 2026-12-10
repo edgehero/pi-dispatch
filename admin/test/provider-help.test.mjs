@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PROVIDER_KEY_NAMES, providerKeyNames } from "../src/provider-key-names.mjs";
 import { HOST_AUTH_PROVIDERS, needsHostAuthentication } from "@edgehero/pi-dispatch/provider-key";
@@ -44,9 +45,19 @@ test("special-provider guidance matches the actual worker credential boundary an
   }
   assert.ok(providers.get("openai-codex").auth.oauth, "pinned pi has the separate Codex OAuth mode");
   assert.throws(() => resolveProviderCredential({ provider: "openai-codex", hostEnv: { OPENAI_API_KEY: "offline-key" }, authFromPi: false }), error => error.piDispatchConfig === true);
-  for (const provider of ["amazon-bedrock", "openai-codex"]) assert.match(providerHelp(provider).notice, /worker.*does not support/);
+  // pi 1.9.0's Google AI Ultra plan: an OAuth sign-in with no key variable, left out of builtinProviders() because it
+  // needs the app's own Google client, so it is built here with a dummy one, as pi's coding agent builds it.
+  const { googleAiUltraProvider } = await import("@earendil-works/pi-ai/providers/all");
+  const ultra = googleAiUltraProvider({ clientId: "offline-client", clientSecret: "offline-secret" });
+  assert.equal(ultra.id, "google-ai-ultra");
+  assert.ok(ultra.auth.oauth && !ultra.auth.apiKey, "pinned pi signs in to the Google AI Ultra plan with OAuth only");
+  assert.deepEqual(providerKeyNames("google-ai-ultra"), []);
+  assert.throws(() => resolveProviderCredential({ provider: "google-ai-ultra", hostEnv: { GEMINI_API_KEY: "offline-key" }, authFromPi: false }), error => error.piDispatchConfig === true);
+  for (const provider of ["amazon-bedrock", "google-ai-ultra", "openai-codex"]) assert.match(providerHelp(provider).notice, /worker.*does not support/);
   assert.match(providerHelp("amazon-bedrock").steps.join(" "), /Configuring AWS credentials.*does not enable/);
   assert.match(providerHelp("openai-codex").steps.join(" "), /provider openai.*explicit binding.*owning host/);
+  assert.match(providerHelp("google-ai-ultra").steps.join(" "), /provider google with a Gemini API key.*does not enable google-ai-ultra/);
+  assert.equal(providerHelp("google-ai-ultra").kind, "special", "google-ai-ultra is a host-auth provider, never offered the key form");
 
   const vertexKey = providerKeyNames("google-vertex");
   assert.deepEqual(vertexKey, ["GOOGLE_CLOUD_API_KEY"]);
@@ -62,6 +73,18 @@ test("special-provider guidance matches the actual worker credential boundary an
   assert.throws(() => resolveProviderCredential({ provider: "custom-keyed", hostEnv: { CUSTOM_PROVIDER_KEY: "offline-key" }, authFromPi: false, forwardEnv: ["CUSTOM_PROVIDER_KEY"] }), error => error.piDispatchConfig === true);
   assert.match(providerHelp("custom-keyed").notice, /Custom keyed main providers.*not enabled/);
   assert.match(providerHelp("custom-keyed").steps.join(" "), /custom main provider requires.*declared keyless local endpoint/);
+});
+
+test("the special help entries and HOST_AUTH_PROVIDERS name the same providers, both ways", () => {
+  // `kind` comes from HOST_AUTH_PROVIDERS and the words from the `special` table: each list without the other would
+  // offer a key form beside special words, or a special card with the generic key steps.
+  const source = readFileSync(new URL("../src/provider-help.mjs", import.meta.url), "utf8");
+  const table = source.match(/\nconst special = \{\n([\s\S]*?)\n\};\n/)?.[1];
+  assert.ok(table, "the special table moved: re-read how provider-help.mjs names its special entries");
+  const named = [...table.matchAll(/^ {2}"([a-z0-9-]+)": \{/gm)].map((match) => match[1]);
+  assert.deepEqual([...named].sort(), [...HOST_AUTH_PROVIDERS].sort());
+  for (const provider of named) assert.equal(PROVIDER_HELP[provider].kind, "special", provider);
+  for (const provider of HOST_AUTH_PROVIDERS) assert.ok(Object.hasOwn(PROVIDER_HELP, provider), `${provider} is reviewed`);
 });
 
 test("host-auth guides distinguish API keys, official SIWC and Claude Code from pinned community compatibility", async () => {

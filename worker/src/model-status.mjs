@@ -6,7 +6,7 @@ import { outputCapView, outputUnboundable } from "./output-cap.mjs";
 
 // This copy is pinned to the runner's PRICED_APIS by model-failover.test.mjs. The published worker cannot import
 // the image workspace, and a new runner API must not silently become eligible before its free bound is verified.
-export const FAILOVER_PRICED_APIS = Object.freeze(["anthropic-messages", "azure-openai-responses", "bedrock-converse-stream", "cloudflare-workers-ai-system-one", "google-generative-ai", "google-vertex", "mistral-conversations", "openai-codex-responses", "openai-completions", "openai-decisions", "openai-responses", "typesafe-system-one"]);
+export const FAILOVER_PRICED_APIS = Object.freeze(["anthropic-messages", "azure-openai-responses", "bedrock-converse-stream", "cloudflare-workers-ai-system-one", "google-generative-ai", "google-interactions", "google-vertex", "mistral-conversations", "openai-codex-responses", "openai-completions", "openai-decisions", "openai-responses", "typesafe-system-one"]);
 /**
  * Whether the runner's cost bound prices an api, read through the pinned copy above. Every decision feature (a watch
  * rule's `decide`, an answer rule's decision model, the question grouping model) runs under a dollar cap, and inside the

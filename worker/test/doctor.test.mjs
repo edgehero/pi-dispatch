@@ -770,6 +770,14 @@ test("doctor: PI_PROVIDER=gemini says pi has no such provider, and derives the o
 	assert.match(text(), /set PI_PROVIDER=google/, "the suggestion comes from pi's own table");
 });
 
+test("doctor: PI_PROVIDER=google-ai-ultra, pi 1.9.0's Google AI Ultra plan sign-in, fails as a provider with no key variable", { skip: skipNoPi }, async () => {
+	const { out, text } = capture();
+	const code = await runDoctor(provEnv({ PI_PROVIDER: "google-ai-ultra", GEMINI_API_KEY: "g" }), provDeps(out));
+	assert.equal(code, 1, "the worker refuses every job on it before spend, so doctor must not be green");
+	assert.match(text(), /PI_PROVIDER is "google-ai-ultra", which pi authenticates without an API-key variable/);
+	assert.doesNotMatch(text(), /set GEMINI_API_KEY in \.env|not a provider pi has/, "it is pi's provider, and Gemini's key is not its credential");
+});
+
 test("doctor: PI_PROVIDER=azure-openai-responses names pi 1.0.3's rename to azure (issue #587)", { skip: skipNoPi }, async () => {
 	const { out, text } = capture();
 	const code = await runDoctor(provEnv({ PI_PROVIDER: "azure-openai-responses", AZURE_OPENAI_API_KEY: "k" }), provDeps(out));

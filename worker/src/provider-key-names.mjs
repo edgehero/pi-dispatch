@@ -39,6 +39,7 @@ export const PROVIDER_KEY_NAMES = Object.freeze({
   "google": [
     "GEMINI_API_KEY"
   ],
+  "google-ai-ultra": [],
   "google-vertex": [
     "GOOGLE_CLOUD_API_KEY"
   ],

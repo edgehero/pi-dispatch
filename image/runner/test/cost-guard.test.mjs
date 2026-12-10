@@ -170,7 +170,7 @@ test("callCostBound: all-zero rates are 0, an unpriced api or a broken table is 
 	for (const broken of [{ input: 1, output: 2, cacheRead: 0 }, { input: Number.NaN, output: 2, cacheRead: 0, cacheWrite: 0 }, { input: -1, output: 2, cacheRead: 0, cacheWrite: 0 }, { input: 1, output: 2, cacheRead: 0, cacheWrite: 0, tiers: [{ input: 1, output: 2, cacheRead: 0, cacheWrite: 0 }] }]) {
 		assert.equal(callCostBound("streamSimple", { ...FLAT, cost: broken }, inputOf(10_000), {}, NO_ENV), Infinity, JSON.stringify(broken));
 	}
-	assert.equal(PRICED_APIS.length, 12);
+	assert.equal(PRICED_APIS.length, 13);
 	assert.ok(Object.isFrozen(PRICED_APIS));
 });
 

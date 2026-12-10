@@ -9,7 +9,7 @@ import { RESIDENT_REFUSAL_REASONS } from "../src/residents.mjs";
 test("the judge: a ChatGPT connection offers its Codex catalog's chat models, a Claude one is not judged (#1252)", () => {
 	assert.equal(subscriptionModelOffered("openai-chatgpt", "gpt-5.6-luna"), true);
 	assert.equal(subscriptionModelOffered("openai-chatgpt", "gpt-6.2-sol"), true);
-	// Known and priced under openai at pi 1.8.0, and not in the Codex catalog: the #1219 lab's case.
+	// Known and priced under openai at pi 1.9.0, and not in the Codex catalog: the #1219 lab's case.
 	assert.equal(subscriptionModelOffered("openai-chatgpt", "gpt-5.4-mini"), false);
 	assert.equal(subscriptionModelOffered("openai-chatgpt", "gpt-5.5"), false);
 	assert.equal(subscriptionModelOffered("openai-chatgpt", ""), false);

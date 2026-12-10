@@ -1304,7 +1304,7 @@ place of the host's. On a watch rule the API-key variable of its `decide` model'
 as that model's key, and an answer rule's or the `zeroTouch` section's own `secrets` may bind the API-key variable of
 the provider of a model its draft or grouping job runs. Each is still refused here when it is bound in `run.secretFiles` instead, when it is on `PI_FORWARD_ENV`, from a project's
 bundle, on a provider that needs host authentication
-(`amazon-bedrock`, `github-copilot`, `google-vertex`, `openai-codex`), or when the provider is bound to a subscription
+(`amazon-bedrock`, `github-copilot`, `google-ai-ultra`, `google-vertex`, `openai-codex`), or when the provider is bound to a subscription
 on this host (also one bound after the job was picked up). The provider's other variables, such as
 `ANTHROPIC_AUTH_TOKEN` and `ANTHROPIC_OAUTH_TOKEN`, are always refused, and so is every other variable of a watch
 rule's `decide` model's provider, of an answer draft's decision model's and of a grouping job's classifier's. On a host with no credential of its own for that provider, the worker refuses

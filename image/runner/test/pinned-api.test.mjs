@@ -1092,16 +1092,16 @@ const BEDROCK_ERROR_TYPE = (name) => ({ "x-amzn-errortype": `${name}:http://inte
 const bedrockCell = (make, status, name, message, pinned) => ({ ...make(status, JSON.stringify({ message }), JSON_TYPE, BEDROCK_ERROR_TYPE(name)), pinned });
 
 /**
- * The CLOSED expected table, one row per api family of the pinned pi-ai (its KnownApi union is ten chat
- * families, plus the images api named below). A cell that changes class under a pin bump fails with the
- * observed message, which is the evidence needed to decide whether providerAuthRefused's list grows or
- * shrinks. `residual-infra` cells are the accepted residual: the refusal is still retried until attempts
+ * The CLOSED expected table, one row per api family of the pinned pi-ai (its KnownApi union is eleven chat
+ * families since pi 1.9.0 added google-interactions, plus the image apis named below). A cell that changes class
+ * under a pin bump fails with the observed message, which is the evidence needed to decide whether
+ * providerAuthRefused's list grows or shrinks. `residual-infra` cells are the accepted residual: the refusal is still retried until attempts
  * run out, or a must-stay-infra message pi calls non-transient that is not a refusal at all (a Google quota
  * 429, a bad payload). `transient-infra` cells are errors that must never be read as a refusal. A cell
  * with `pinned` also asserts the whole errorMessage, for a family whose rule deliberately reads only a
  * prefix of it.
  *
- * Not driven, on purpose: the image apis (`openrouter-chat-images`, `openrouter-images` and `pi-image` at pi 1.8.0)
+ * Not driven, on purpose: the image apis (`openrouter-chat-images`, `openrouter-images` and `pi-image` since pi 1.8.0)
  * serve generateImages, and the classifier apis serve classify(); neither is a chat stream, so their failures never
  * become the terminal AssistantMessage the runner classifies.
  */
@@ -1133,6 +1133,36 @@ const AUTH_REFUSAL_TABLE = [
 	// Same SDK, same wrap, with an api key and a custom baseUrl. Under ADC the refusal comes from Google's
 	// OAuth token endpoint instead; those shapes are a residual, pinned by the google-vertex ADC tests below.
 	{ api: "google-vertex", provider: "google-vertex", path: "/v1", cases: GOOGLE_ROW_CASES },
+	// pi 1.9.0's Google AI Ultra plan api. No @google/genai: pi-ai reads Google's body itself
+	// (google-interactions-errors.js) and throws `<status> <Google's message> <pi's hint>`, which the bare status shape
+	// reads. It sends nothing without an Authorization header (the plan's sign-in puts one there), so the stub gets a
+	// dummy bearer. Stub-only, like the rest of this table: a shipped worker refuses a google-ai-ultra job before it
+	// spends (no key variable, and no subscription connection binds it), so only an overlay provider on this api gets
+	// here. The 401 body is Google's array of google.rpc.Status. A 401 and both 403s (a token without the plan's scope,
+	// an account with no eligible plan) are refusals: pi's hint asks to sign in again or to upgrade, and the job's next
+	// attempt carries the same token. A per-minute 429 (Google's short default Retry-After) and a 500 are transient to
+	// pi's predicate. The monthly allowance, read off its QuotaFailure, is a quota, not a credential: it stays infra
+	// like Google's quota 429 above, although pi calls it non-transient. pi's other branches, each measured here: the
+	// kill switch (a 403 SERVICE_DISABLED on pi's own project, or "oauth client is not authorized", which pi says the user
+	// cannot fix) reads as a refusal like any 403 pi calls permanent; a 402 (no eligible plan) is not a status the shape
+	// reads, and a model the plan does not include (a 400 "not supported for per-user quota", a 429 whose QuotaFailure
+	// says 0) is not a credential: all three stay infra, residuals that pi calls non-transient.
+	{
+		api: "google-interactions", provider: "google-ai-ultra", path: "/v1beta", options: { headers: { Authorization: "Bearer dummy-token" } },
+		cases: [
+			refusal(401, JSON.stringify([{ error: { code: 401, message: GOOGLE_UNAUTHENTICATED, status: "UNAUTHENTICATED" } }], null, 2)),
+			refusal(403, JSON.stringify({ error: { code: 403, message: "Request had insufficient authentication scopes.", status: "PERMISSION_DENIED", details: [{ "@type": GOOGLE_ERROR_INFO, reason: "ACCESS_TOKEN_SCOPE_INSUFFICIENT", domain: "googleapis.com", metadata: { service: "generativelanguage.googleapis.com" } }] } }, null, 2)),
+			refusal(403, JSON.stringify({ error: { code: 403, message: "The caller does not have permission", status: "PERMISSION_DENIED" } }, null, 2)),
+			transient(429, JSON.stringify({ error: { code: 429, message: "Resource has been exhausted (e.g. check quota).", status: "RESOURCE_EXHAUSTED" } }, null, 2), JSON_TYPE, { "retry-after": "30" }),
+			residual(429, JSON.stringify({ error: { code: 429, message: "You've reached your monthly Google AI Ultra allowance in third-party apps.", status: "RESOURCE_EXHAUSTED", details: [{ "@type": "type.googleapis.com/google.rpc.QuotaFailure", violations: [{ quotaMetric: "generativelanguage.googleapis.com/per_user_quota_requests", quotaId: "PerUserQuotaRequestsPerMonthPerUser", quotaValue: "1000" }] }] } }, null, 2)),
+			transient(500, JSON.stringify({ error: { code: 500, message: "Internal error encountered.", status: "INTERNAL" } }, null, 2), JSON_TYPE),
+			refusal(403, JSON.stringify({ error: { code: 403, message: "Generative Language API has not been used in project 123 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=123 then retry. If you enabled this API recently, wait a few minutes for the action to propagate to our systems and retry.", status: "PERMISSION_DENIED", details: [{ "@type": GOOGLE_ERROR_INFO, reason: "SERVICE_DISABLED", domain: "googleapis.com", metadata: { consumer: "projects/123", service: "generativelanguage.googleapis.com" } }] } }, null, 2)),
+			refusal(403, JSON.stringify({ error: { code: 403, message: "The OAuth client is not authorized to use this API.", status: "PERMISSION_DENIED" } }, null, 2)),
+			residual(402, JSON.stringify({ error: { code: 402, message: "Payment required.", status: "FAILED_PRECONDITION" } }, null, 2)),
+			residual(400, JSON.stringify({ error: { code: 400, message: "Model pinned-probe is not supported for per-user quota.", status: "INVALID_ARGUMENT" } }, null, 2)),
+			residual(429, JSON.stringify({ error: { code: 429, message: "Quota exceeded for metric: generativelanguage.googleapis.com/per_user_quota_requests, limit: 0", status: "RESOURCE_EXHAUSTED", details: [{ "@type": "type.googleapis.com/google.rpc.QuotaFailure", violations: [{ quotaMetric: "generativelanguage.googleapis.com/per_user_quota_requests", quotaId: "PerUserQuotaRequestsPerMinutePerUser", quotaValue: "0" }] }] } }, null, 2)),
+		],
+	},
 	// formatBedrockError names the exception, then AWS's message (0.99.1; the status and a lost body at
 	// 0.80.7), and only the name is read (issues #451, #509). HTTP/1.1 is forced because the stub is
 	// node:http and the SDK defaults to HTTP/2 (where the 0.80.7 lost body serialized differently, M0-d).
@@ -1890,7 +1920,7 @@ test("what else picks the model that answers, as the model guard reads it (issue
 	// returns, so the guard's wrapper sees the final routing fields. A new module without it is a payload the guard
 	// cannot read, and fails here.
 	const hooked = modules.filter((name) => /await options\??\.onPayload\?\.\((?:params|payload|commandInput|body), model\)/.test(readFileSync(join(apiDir, name), "utf8"))).sort();
-	assert.deepEqual(hooked, ["anthropic-messages.js", "azure-openai-responses.js", "bedrock-converse-stream.js", "google-generative-ai.js", "google-vertex.js", "json-request.js", "llama-cpp-classify.js", "mistral-conversations.js", "openai-codex-responses.js", "openai-completions.js", "openai-responses.js", "pi-messages.js"]);
+	assert.deepEqual(hooked, ["anthropic-messages.js", "azure-openai-responses.js", "bedrock-converse-stream.js", "google-generative-ai.js", "google-interactions.js", "google-vertex.js", "json-request.js", "llama-cpp-classify.js", "mistral-conversations.js", "openai-codex-responses.js", "openai-completions.js", "openai-responses.js", "pi-messages.js"]);
 	// pi 1.1.0: the System One classifiers and openai-decisions send through classifier-shared's postClassifierRequest.
 	// pi 1.6.1's pi-decision does too. pi 1.7.0 moved that function's body into json-request's postJsonRequest, the one
 	// place their onPayload is called now: postClassifierRequest only hands its arguments on, and pi 1.7.0's pi-image
@@ -1913,6 +1943,12 @@ test("what else picks the model that answers, as the model guard reads it (issue
 	assert.match(readFileSync(join(piOwnPackageDir("pi-agent-core"), "dist", "agent.js"), "utf8"), /onPayload: this\.onPayload,/, "the agent loop hands its onPayload to each request");
 	// The routing fields PAYLOAD_ROUTING_KEYS compares: `model` everywhere, `modelId` on bedrock, `fallbacks` on anthropic.
 	assert.match(nestedPiAi("api", "bedrock-converse-stream.js"), /modelId: model\.id,/);
+	// pi 1.9.0's google-interactions (the Google AI Ultra plan) names the model in the body's `model` only: its URL is the
+	// base url and a fixed path, so the payload the guard checks is the whole of what picks the model.
+	const interactions = nestedPiAi("api", "google-interactions.js");
+	assert.match(piFunction(interactions, "buildRequest"), /\n {4}return \{\n {8}model: model\.id,\n/, "google-interactions no longer names the model in the body's `model`");
+	assert.equal(interactions.match(/const url = `\$\{model\.baseUrl\.replace\(\/\\\/\+\$\/u, ""\)\}\/interactions:createPerUserQuota`;/g)?.length, 1, "google-interactions' URL moved: check it still names no model");
+	assert.doesNotMatch(interactions, /model\.id\}|\$\{model\.id|encodeURIComponent\(model/, "google-interactions now puts the model id in its URL");
 	assert.match(nestedPiAi("api", "anthropic-messages.js"), /params\.fallbacks = allowedFallbackModels\.map\(\(fallback\) => \(\{ model: fallback\.model \}\)\);/, "pi sends fallback ids only, so the guard pairs them with the model's provider");
 	// Sampling parameters are merged after the request is built, so a `model` key there replaces the requested one.
 	// Since pi 1.0.2 the merged object is resolveSamplingParams' (the model's, the thinking level's, the call's), and
@@ -2019,6 +2055,8 @@ test("issue #985: each priced api module awaits the hook once, and its single se
 		"bedrock-converse-stream.js": { variable: "commandInput", hook: hook("commandInput", "nextCommandInput"), send: /client\.send\(new ConverseStreamCommand\(commandInput\), \{ abortSignal: options\.signal \}\)/, transport: /\.send\(new / },
 		"google-generative-ai.js": { variable: "params", hook: hook("params", "nextParams"), send: /client\.models\.generateContentStream\(params\)/, transport: /\.generateContent(?:Stream)?\(/ },
 		"google-vertex.js": { variable: "params", hook: hook("params", "nextParams"), send: /client\.models\.generateContentStream\(params\)/, transport: /\.generateContent(?:Stream)?\(/ },
+		// pi 1.9.0. Its fetch is inside retryProviderRequest, so a retried attempt sends the same checked body again.
+		"google-interactions.js": { variable: "payload", hook: /const nextPayload = await options\?\.onPayload\?\.\(payload, model\);\s*if \(nextPayload !== undefined\)\s*payload = nextPayload;/, send: /body: JSON\.stringify\(payload\),/, transport: /globalThis\.fetch\)\(/ },
 		"json-request.js": { variable: "payload", hook: /const transformed = await options\.onPayload\?\.\(payload, model\);\s*if \(transformed !== undefined\)\s*payload = transformed;/, send: /body: JSON\.stringify\(payload\),/, transport: /requestFetch\(/ },
 		"mistral-conversations.js": { variable: "payload", hook: hook("payload", "nextPayload"), send: /await requestMistralStream\(model, payload, apiKey, options\)/, transport: /globalThis\.fetch\)\(/ },
 		"openai-codex-responses.js": { variable: "body", hook: hook("body", "nextBody"), send: /const bodyJson = JSON\.stringify\(body\);/, transport: /globalThis\.fetch\)\(/ },
@@ -2049,6 +2087,9 @@ test("issue #985: each priced api module awaits the hook once, and its single se
 			assert.doesNotMatch(between, new RegExp(write), `${name}: ${variable} is changed between the hook and the send`);
 		}
 	}
+	// google-interactions refuses a call with no Authorization header before it builds a body (the plan's sign-in puts the
+	// header there, never an api key), so such a call never reaches the hook: final-payload-cost.test.mjs passes one.
+	assert.match(nestedPiAi("api", "google-interactions.js"), /const hasAuthorization = Object\.keys\(options\?\.headers \?\? \{\}\)\.some\(\(name\) => name\.toLowerCase\(\) === "authorization"\);\s*if \(!hasAuthorization\)\s*throw new Error\(`No credentials for provider: \$\{model\.provider\}`\);\s*const url = [^\n]+\n\s*let payload = buildRequest\(model, context, options\);/, "google-interactions no longer refuses a call without an Authorization header before it builds the body");
 	const mistral = nestedPiAi("api", "mistral-conversations.js");
 	assert.match(piFunction(mistral, "requestMistralStream"), /body: JSON\.stringify\(toMistralWirePayload\(payload\)\),/, "mistral no longer sends the hook's result through toMistralWirePayload");
 	for (const [name, hash] of [
@@ -2097,6 +2138,14 @@ test("issues #1067 and #1059: what the final-payload check reads where pi writes
 	const mistral = piFunction(nestedPiAi("api", "mistral-conversations.js"), "buildChatPayload");
 	assert.match(mistral, /if \(options\?\.maxTokens !== undefined\)\s*payload\.maxTokens = options\.maxTokens;/, "mistral no longer writes its cap as top-level maxTokens");
 	assert.doesNotMatch(mistral, /payload\.max_tokens\b/, "mistral now writes max_tokens itself");
+	// pi 1.9.0's google-interactions writes the caller's cap as `generation_config.max_output_tokens` and nowhere else,
+	// where the final-payload check reads it on that api. pi clamps that cap to the context window only, not to the
+	// model's maximum, so the check must read it rather than fall back to the model's maximum.
+	const interactions = piFunction(nestedPiAi("api", "google-interactions.js"), "buildRequest");
+	assert.match(interactions, /if \(options\?\.maxTokens !== undefined\)\s*generationConfig\.max_output_tokens = options\.maxTokens;/, "google-interactions no longer writes its cap at generation_config.max_output_tokens");
+	assert.match(interactions, /\.\.\.\(Object\.keys\(generationConfig\)\.length > 0 && \{ generation_config: generationConfig \}\),/, "google-interactions no longer sends its config as generation_config");
+	assert.equal(nestedPiAi("api", "google-interactions.js").match(/max_output_tokens|maxOutputTokens|max_tokens/g)?.length, 1, "google-interactions names an output cap in another place");
+	assert.match(nestedPiAi("api", "simple-options.js"), /maxTokens: clampMaxTokensToContext\(model, context, options\?\.maxTokens \?\? model\.maxTokens\),/, "pi's base options no longer clamp the caller's cap to the context window alone");
 });
 
 test("issue #985: a deferred call's placeholder on pi's own AssistantMessageEventStream: push and end resolve result() as makeDeferredStream relies on", { skip }, async () => {

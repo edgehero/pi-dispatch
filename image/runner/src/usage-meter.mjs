@@ -2150,7 +2150,9 @@ export function policyEnforcement(handle) {
  * all (`pi-messages` and the Radius providers report their own cost; images and classifiers have their own
  * modules), so the catalog's table says nothing about what its call costs, and the bound is Infinity. The image apis
  * are left out although pi 1.7.0 prices both through `calculateCost` (issue #1119): their one call, generateImages,
- * is refused under a cap before any bound is asked (createCostGuard's admit).
+ * is refused under a cap before any bound is asked (createCostGuard's admit). pi 1.9.0 adds google-interactions, the
+ * Google AI Ultra plan's api: it prices its usage with calculateCost at the model's table, and the catalog's models
+ * on it are priced 0.
  */
 export const PRICED_APIS = Object.freeze([
 	"anthropic-messages",
@@ -2158,6 +2160,7 @@ export const PRICED_APIS = Object.freeze([
 	"bedrock-converse-stream",
 	"cloudflare-workers-ai-system-one",
 	"google-generative-ai",
+	"google-interactions",
 	"google-vertex",
 	"mistral-conversations",
 	"openai-codex-responses",
@@ -3362,7 +3365,12 @@ export function createCostGuard({ capMicros, env = process.env, log = () => {}, 
 					// (toMistralWirePayload, pinned) renames that key to `max_tokens`, replacing one a hook left there. So a
 					// present `maxTokens` is the cap sent, and a `maxTokens: null` sends none whatever `max_tokens` says.
 					const wireMaxTokens = model?.api === "mistral-conversations" && Object.hasOwn(sent, "maxTokens") ? sent.maxTokens : sent.max_tokens;
-					const caps = [wireMaxTokens, sent.max_completion_tokens, sent.max_output_tokens, sent.config?.maxOutputTokens, sent.inferenceConfig?.maxTokens].filter((value) => value !== undefined && value !== null);
+					// pi 1.9.0's google-interactions sends its cap as `generation_config.max_output_tokens` (buildRequest, pinned).
+					// It is read like every other api's: pi clamps the caller's cap only to the context window
+					// (simple-options.js, buildBaseOptions), so the cap sent can pass the model's maximum, and a bound that fell
+					// back to that maximum would be below it.
+					const interactionsCap = model?.api === "google-interactions" ? sent.generation_config?.max_output_tokens : undefined;
+					const caps = [wireMaxTokens, sent.max_completion_tokens, sent.max_output_tokens, sent.config?.maxOutputTokens, sent.inferenceConfig?.maxTokens, interactionsCap].filter((value) => value !== undefined && value !== null);
 					if (caps.some((value) => typeof value !== "number" || !Number.isFinite(value))) throw new Error("unboundable output cap");
 					// A hook can remove or disable the cap it was given. The caller's options are no longer evidence of
 					// the wire limit. An operator's completions server has no known default, so its missing/zero/negative
@@ -3566,6 +3574,9 @@ function samplingRoutes(model, options) {
  *     server-side prompt) and not `metadata` (a proxy such as LiteLLM can route on its tags);
  *   - `config`: inside google's `config` (google-generative-ai, google-vertex), only its sampling fields and its system
  *     instruction. Never `httpOptions`, and nothing else in it.
+ * pi 1.9.0's google-interactions keeps its system prompt in `system_instruction` and its sampling and cap in
+ * `generation_config`, neither of them here, so a hook under a list that rewrites either on that api is refused
+ * (fails closed). Its `input` is editable, as on openai-responses.
  */
 const PAYLOAD_EDITABLE = Object.freeze({
 	top: Object.freeze(["messages", "input", "contents", "system", "systemInstruction", "instructions", "temperature", "top_p", "top_k", "min_p", "stop", "seed", "presence_penalty", "frequency_penalty", "max_tokens", "max_output_tokens", "max_completion_tokens"]),
