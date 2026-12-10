@@ -59,7 +59,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { preText } from "../transcript.mjs";
 import { STEER_MAX_MESSAGES, STEER_TOTAL_MAX_BYTES } from "@edgehero/pi-dispatch/steer-inbox";
-import { changesOffered, plural, SEC, MIN, cell, ageText, timeHtml, msOf, usdText, count, RUN_ID_RE, runLink, targetLink, canAct, actForm, area, table, runCost, costText, capMicrosOf, staleText, outcomeText, bannerCut, parkedAnswerForm, HOSTS_UNREAD, hostsUnread, registryReadInPart, hostPartCase, rowLastSeen, SHELLS_SHOWN, shellsShort, hostOperation } from "./common.mjs";
+import { changesOffered, plural, SEC, MIN, cell, ageText, timeHtml, msOf, usdText, count, RUN_ID_RE, runLink, targetLink, canAct, actForm, area, table, runCost, costText, capMicrosOf, staleText, outcomeText, bannerCut, parkedAnswerForm, HOSTS_UNREAD, hostsUnread, registryReadInPart, hostPartCase, rowLastSeen, SHELLS_SHOWN, shellsShort, hostOperation, upgradeLeverCtx } from "./common.mjs";
 import { windowFloor } from "./runs.mjs";
 import { PAGE_PATHS, hrefOf } from "../addresses.mjs";
 import { explainWait, leversHtml, partsHtml as waitPartsHtml, waitActionsOf, waitContextOf, waitLinksOf } from "../wait-words.mjs";
@@ -230,7 +230,7 @@ function queuedWaitHtml(view) {
   if (ex === null) return null;
   // Issues #1336 and #1337: this page is where Start now is drawn, so its own link is not said; an operator gets the
   // row's Start now and Clear cooldown as buttons, and their links are then not said twice.
-  const buttons = canAct(view) ? waitActionsOf(row) : [];
+  const buttons = canAct(view) ? waitActionsOf(row, upgradeLeverCtx(view)) : [];
   const drawn = (l) => (l.page === "run" && l.query?.id === jobId) || (l.page === "models" && l.anchor === "p-cooldowns" && buttons.some((b) => b.action === "cooldown-clear"));
   const levers = leversHtml(ex.levers.filter((l) => !drawn(l)), { href: (name, query) => ui.pageHref(WAIT_LINKS, name, query), operator: view.role === "operator" });
   const forms = buttons.length === 0 ? null : html`<p>${buttons.map((b) => ui.actForm({ action: b.action, hidden: b.fields, label: b.label, kind: ["sm", b.action === "start-now" ? "paid" : "ghost"] }))}</p>`;

@@ -11,6 +11,8 @@
  *                     confirm: what ran in it is gone, and it cannot be taken back)
  *   host-import-pi    import the host's own pi setup into its overlay, its packages staged (issue #1293 PR 6; a danger
  *                     confirm where it stages code that loads in every job)
+ *   host-upgrade      (PR 8) upgrade a host's packages to a release, or put back the ones its last upgrade replaced (a
+ *                     danger confirm: it changes the code the host runs); its Undo is the second
  *
  * The preview is the host's own plan in words (what runs, what it interrupts, what it cannot undo), and the ticket binds
  * the plan's digest; the confirm sends the apply with that digest, which the host refuses `plan-stale` when its fresh plan
@@ -19,12 +21,14 @@
  * A viewer, an agent token, the fleet chat, a kept page and a read-only console are refused before anything is asked.
  */
 import { createHash } from "node:crypto";
+import { UPGRADE_VERSION_RE } from "@edgehero/pi-dispatch/setup-contract";
+import { compareVersions } from "@edgehero/pi-dispatch/updates";
 import { SETUP_REASON_WORDS } from "../setup-actions.mjs";
 import { ageText } from "./panels/common.mjs";
 import { plural } from "./confirm-view.mjs";
 
-export const HOST_ACTION_NAMES = Object.freeze(["host-doctor", "host-restart", "receiver-restart", "egress-start", "host-leftover-remove", "host-import-pi"]);
-const OP_OF = Object.freeze({ "host-doctor": "doctor", "host-restart": "worker-restart", "receiver-restart": "receiver-restart", "egress-start": "egress-start", "host-leftover-remove": "leftover-remove", "host-import-pi": "import-pi" });
+export const HOST_ACTION_NAMES = Object.freeze(["host-doctor", "host-restart", "receiver-restart", "egress-start", "host-leftover-remove", "host-import-pi", "host-upgrade"]);
+const OP_OF = Object.freeze({ "host-doctor": "doctor", "host-restart": "worker-restart", "receiver-restart": "receiver-restart", "egress-start": "egress-start", "host-leftover-remove": "leftover-remove", "host-import-pi": "import-pi", "host-upgrade": "upgrade" });
 /** A leftover job container's name, as the host's runtime lists it (`leftoverName` in the worker's contract). */
 const LEFTOVER_NAME_RE = /^pi-job-[A-Za-z0-9._-]{1,121}$/;
 const WORKER_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -57,6 +61,14 @@ export function hostReasonWords(reason, { host = "the host", version = null } = 
     "proxy-refresh-required": `${host}'s egress proxy files are older than its worker and need writing again before it starts. Nothing was started.`,
     unavailable: `${host}'s worker could not make this plan just now. Nothing was changed; try again.`,
     "invalid-request": "The request did not hold to the host request contract, so nothing was asked.",
+    // PR 8, an upgrade's own.
+    "not-npm-install": `${host}'s worker does not run from an npm install in its deployment folder (a git checkout or a linked package), so the console cannot upgrade it: upgrade it the way it was installed. Nothing was changed.`,
+    "not-published": `The registry has no such release of every package ${host} has, so nothing was changed. Check the version.`,
+    "not-newer": `${host} already runs that release or a newer one. Going back is only Undo's, to the exact versions the last upgrade replaced. Nothing was changed.`,
+    "foreign-package": `The registry answered with another package or another version than the one asked, so nothing was installed. Check the registry ${host} reads.`,
+    "unsafe-deployment": `${host}'s deployment folder can be changed by another account (its mode, or an .npmrc in it that is not its account's alone), so nothing is done there. Nothing was changed.`,
+    upgrading: `An upgrade is already going on ${host}, so no second one was asked. Preview again once it is done to see how it ended.`,
+    "npm-unavailable": `No npm of this account's alone sits beside the node that runs ${host}'s worker, so the console cannot upgrade it. Nothing was changed.`,
     unsupported: `${host}'s worker cannot do this operation on its platform. Nothing was changed.`,
     "leftover-gone": `${host}'s runtime lists no such leftover now, so there is nothing to remove: it is gone already, or the host budget gave its room back.`,
     "leftover-held": `A job running on ${host} holds that container now, so it is not a leftover and was not removed.`,
@@ -75,12 +87,20 @@ function requestOf(name, body) {
   const raw = name === "host-restart" ? body.deadlineMin ?? 30 : undefined;
   const leftover = name === "host-leftover-remove" ? body.name : undefined;
   const all = name === "host-leftover-remove" ? body.all : undefined;
+  const version = name === "host-upgrade" ? body.version : undefined;
+  const undo = name === "host-upgrade" ? body.undo : undefined;
   if (typeof host !== "string" || !WORKER_NAME_RE.test(host)) return { refusal: "host must be a worker name; nothing was changed", status: 400 };
   if (name === "host-leftover-remove") {
     // One container by its name, or every one: never both, never neither.
     if (leftover !== undefined && all === undefined) return typeof leftover === "string" && LEFTOVER_NAME_RE.test(leftover) ? { host, input: { name: leftover } } : { refusal: "name must be a leftover job container's name; nothing was changed", status: 400 };
     if (leftover === undefined && (all === true || all === "1" || all === "true")) return { host, input: { all: true } };
     return { refusal: "name one leftover, or all; nothing was changed", status: 400 };
+  }
+  if (name === "host-upgrade") {
+    if (typeof version !== "string" || !UPGRADE_VERSION_RE.test(version)) return { refusal: "the version is one exact release, such as 5.7.0; nothing was changed", status: 400 };
+    // `undo` is Undo's own: its form sends `true`, and nothing else is one.
+    if (undo !== undefined && undo !== true) return { refusal: "undo is only the banner's Undo; nothing was changed", status: 400 };
+    return { host, input: { version }, undo: undo === true };
   }
   if (name !== "host-restart") return { host, input: {} };
   if (mode !== "drained" && mode !== "now") return { refusal: "mode must be drained or now; nothing was changed", status: 400 };
@@ -176,6 +196,101 @@ function importLines(host, plan) {
   ];
 }
 
+// ---- host-upgrade (PR 8) ------------------------------------------------------------------------------------------------
+
+/** Two releases in order: the worker's one rule (`updates.mjs` `compareVersions`). */
+export const compareRelease = compareVersions;
+const isRelease = (v) => typeof v === "string" && UPGRADE_VERSION_RE.test(v);
+const PI_PACKAGE = "@earendil-works/pi-coding-agent";
+const WORKER_PACKAGE = "@edgehero/pi-dispatch";
+const pluralJobs = (n) => plural(n, "job");
+
+/** An entry check's refusal in the #1354 words (`looseSetupAdvice`), with what the plan says is loose and its mode. */
+export function upgradeLooseWords(host, loose) {
+  if (!loose || typeof loose !== "object") return `${host}'s installed pi-dispatch is not one only its account can change, so the console does not upgrade it. Nothing was installed.`;
+  const mode = Number(loose.mode).toString(8).padStart(3, "0");
+  if (loose.inside) {
+    const what = loose.rel ? `In ${host}'s deployment folder, ${loose.rel}` : `${host}'s deployment folder`;
+    return `${what} can be written by its group or others (mode ${mode}), so another account could change what its services run. npm installs that way under a umask of 002, which Debian and Ubuntu give a user with a group of their own. On ${host}, run chmod -R go-w on the deployment folder, and umask 022 before any later npm install there, then preview again. Nothing was installed.`;
+  }
+  return `A folder above ${host}'s deployment folder can be written by its group or others (mode ${mode}), so another account could change what its services run. On ${host}, run chmod go-w on that folder, then preview again. Nothing was installed.`;
+}
+
+/** How an upgrade the host tried last ended, by its closed state and reason. */
+function lastWords(last) {
+  if (!last) return null;
+  const said = last.state === "applied" ? "was installed and the worker asked to restart" : last.reason === "unsafe-entry" ? "was installed, but what it installed is not one only its account can change, so nothing was restarted" : last.reason === "process-timeout" ? "did not finish in ten minutes" : last.state === "refused" ? "failed before anything changed (npm could not install it)" : "failed part way, so some packages may be new and nothing was restarted";
+  return `Its last upgrade, to ${last.to}, ${said}.`;
+}
+
+/**
+ * An upgrade's preview in words: the title, each package from and to, the exact pi the release pins, what the worker
+ * does and what restarts, what is not restarted, the mixed-version rules that apply while the fleet moves (this
+ * console's release against the target, the other hosts, the receivers, the job image), the newest published release
+ * where it is newer still, how the last one ended, and its Undo.
+ */
+export function upgradeLines(host, plan, { to, consoleVersion = null, hosts = null } = {}) {
+  const pkg = plan.packages.map((p) => `${p.name === PI_PACKAGE ? `pi (${p.name})` : p.name} ${p.from} to ${p.to}`);
+  const listed = pkg.length === 1 ? pkg[0] : `${pkg.slice(0, -1).join(", ")} and ${pkg.at(-1)}`;
+  const piLine = plan.pi && !plan.undo ? ` pi-dispatch ${to} pins pi at exactly ${plan.pi}.` : "";
+  const lines = [
+    plan.undo ? `Put ${host} back to ${to}` : `Upgrade ${host} to ${to}`,
+    `${plan.undo ? "It puts back the versions its last upgrade replaced" : "Packages"}: ${listed}.${piLine}`,
+    `${host}'s worker installs exactly these with npm in its deployment folder (exact versions, no install scripts, its files closed to its group and to others), then checks that what its services run belongs to its account alone.`,
+  ];
+  const worker = plan.jobs === 0 ? "then itself: it runs no job now, so it restarts as soon as the install is checked" : `then itself: it stops taking jobs at once and restarts once the ${pluralJobs(plan.jobs)} it runs finish, or after ${plan.deadlineMin} minutes`;
+  lines.push(plan.receiver === "restart" ? `Then it restarts the receiver, ${worker}.` : `Then it restarts ${worker.slice(5)}.`);
+  if (plan.receiver === "not-ours") lines.push(`The receiver service on ${host} is not this deployment's own, so it is not restarted and runs its old code until it is.`);
+  if (plan.console) lines.push(`The console service on ${host} is not restarted by this, so it runs its old release until it is restarted on its own.`);
+  // The mixed-version rules (docs/upgrading.md, "Mixed versions: what is safe"), as they apply to this fleet.
+  if (isRelease(consoleVersion) && compareRelease(consoleVersion, to) < 0) lines.push(`This console runs ${consoleVersion}, older than ${to}: upgrade it too before anyone uses what ${to} adds, since an older console writes files the newer workers read.`);
+  if (isRelease(consoleVersion) && compareRelease(consoleVersion, to) > 0) lines.push(`This console runs ${consoleVersion}, newer than ${to}: a job or a setting only ${consoleVersion} knows still waits on ${host} (newer-release).`);
+  const others = Array.isArray(hosts) ? hosts.filter((h) => h?.name !== host && isRelease(h?.version) && h.version !== to) : [];
+  if (others.length > 0) {
+    const shown = others.slice(0, 5).map((h) => `${h.name} (${h.version})`).join(", ");
+    lines.push(`Other hosts run other releases: ${shown}${others.length > 5 ? ` and ${others.length - 5} more` : ""}. Until each moves, a worker older than ${to} defers what only ${to} writes, and doctor says the versions differ.`);
+  }
+  lines.push(plan.receiver === "restart" ? `Its receiver moves with it. A receiver elsewhere that stays older drops the run fields it does not know, and an upgraded worker refuses such a job before it spends (trigger-skew).` : `A receiver that stays older than the workers drops the run fields it does not know, and an upgraded worker refuses such a job before it spends (trigger-skew): move the receivers in the same window.`);
+  lines.push("The job image is not part of this: the release's image goes first, since a newer worker settles a capped job on an older image at the floor (an overcharge, never an undercharge).");
+  if (isRelease(plan.latest) && compareRelease(plan.latest, to) > 0) lines.push(`${plan.latest} is the newest published release; preview that one from ${host}'s page to go there instead.`);
+  const last = plan.last && plan.last.state !== "applied" ? lastWords(plan.last) : null;
+  if (last) lines.push(last);
+  lines.push(plan.undo ? "Undo is not offered for this: upgrading again is the way forward." : `Undo puts back exactly the versions this replaces (${plan.packages.find((p) => p.name === WORKER_PACKAGE)?.from}). Money already spent stays spent.`);
+  return lines;
+}
+
+/**
+ * The upgrade's preview: the host's plan in words, refused where the host refuses, where a loose entry would make the
+ * install untrustworthy (`unsafe-entry`, said the #1354 way), and where a body asks to go back that is not Undo's, or
+ * Undo's that is not a going back. The ticket binds the plan's digest; the payload carries the worker's from and to,
+ * for the Undo and the done line.
+ */
+async function upgradePreview(req, got, ctx) {
+  const host = req.host;
+  const to = req.input.version;
+  if (got?.state === "unchanged") return { unchanged: hostReasonWords(got.reason, { host }) };
+  if (got?.state === "refused" && got.reason === "unsafe-entry") return { refusal: upgradeLooseWords(host, got.plan?.loose ?? null), status: 409 };
+  if (got?.state === "refused" && got.reason === "unsupported") return { refusal: `${host}'s worker${got.version ? ` (version ${got.version})` : ""} cannot upgrade itself from the console: it is from before Upgrade, or runs on Windows. Nothing was changed.`, status: 409 };
+  if (got?.transport === "child" || got?.state !== "planned" || !got.plan || !got.digest) {
+    return { refusal: hostReasonWords(got?.reason ?? "unavailable", { host, version: got?.version ?? null }), status: got?.reason === "host-did-not-answer" ? 504 : 409 };
+  }
+  // A going back is Undo's alone, and Undo's is a going back alone: the host allows a downgrade only to the versions its
+  // last upgrade replaced, and this console only from the banner's Undo.
+  if (got.plan.undo && !req.undo) return { refusal: `${to} is older than what ${host} runs. Going back is only the Undo of the upgrade that replaced it, from its banner. Nothing was changed.`, status: 409 };
+  if (!got.plan.undo && req.undo) return { refusal: `There is no upgrade of ${host} to put back to ${to}. Nothing was changed.`, status: 409 };
+  let facts = null;
+  try { facts = typeof ctx.a.upgradeFacts === "function" ? await ctx.a.upgradeFacts() : null; } catch { facts = null; }
+  const from = got.plan.packages.find((p) => p.name === WORKER_PACKAGE)?.from ?? null;
+  return {
+    target: host,
+    payload: { transport: "queue", host, op: "upgrade", input: req.input, digest: got.digest, undo: got.plan.undo, from, to },
+    beforeDigest: got.digest,
+    afterDigest: sha({ host, op: "upgrade", input: req.input }),
+    summary: upgradeLines(host, got.plan, { to, consoleVersion: facts?.consoleVersion ?? null, hosts: facts?.hosts ?? null }),
+    danger: true,
+  };
+}
+
 function byOf(ctx) {
   const name = typeof ctx.session?.name === "string" ? ctx.session.name : "";
   return /^[a-z0-9][a-z0-9._-]{0,31}$/.test(name) ? name : "console";
@@ -188,6 +303,7 @@ export const HOST_ACTIONS = HOST_ACTION_NAMES.map((name) => ({
     if (req.refusal) return req;
     const op = OP_OF[name];
     const got = await ctx.a.hostRequests.askHost({ host: req.host, op, phase: "plan", input: req.input, by: byOf(ctx) });
+    if (name === "host-upgrade") return upgradePreview(req, got, ctx);
     if (got?.transport === "child") {
       // This console's own host, whose worker cannot answer a queue: the setup child, its grant and its private preview.
       if (!ctx.a.setup) return { refusal: hostReasonWords("host-takes-no-requests", { host: req.host }), status: 409 };
@@ -241,12 +357,14 @@ function leftoverOutcomes(host, rows) {
   return `On ${host}: ${rows.map((r) => `${r.name} ${OUTCOME_WORDS[r.outcome] ?? "not known"}`).join("; ")}. Look again on its page.`;
 }
 
+const upgradeUndo = (out) => (out?.payload?.undo ? "This is the way back already; upgrading again is the way forward." : `Upgrade ${out?.target ?? "the host"} back to ${out?.payload?.from ?? "the versions it replaced"}`);
 const DOCTOR_UNDO = "Doctor changes nothing on the host, so there is nothing to put back; a later run replaces its result.";
 const RESTART_UNDO = "A restart cannot be taken back. Jobs it interrupted are not started again by this console; a durable run recovers on its own.";
 export const HOST_WRITE_RULES = Object.freeze({
   "host-doctor": { fields: ["host"], danger: false, undo: () => DOCTOR_UNDO, inverse: () => null, confirmLabel: () => "Run doctor", done: (out) => `Started doctor on ${out.target}; its result shows here when it publishes` },
   "host-restart": { fields: ["host", "mode", "deadlineMin"], danger: false, undo: () => RESTART_UNDO, inverse: () => null, confirmLabel: (out) => (out.danger ? "Restart now" : "Restart when its jobs finish"), done: (out) => `Asked ${out.target}'s worker to restart; Fleet shows it back when its start time changes` },
   "receiver-restart": { fields: ["host"], danger: true, undo: () => "A restart cannot be taken back.", inverse: () => null, confirmLabel: () => "Restart the receiver", done: (out) => `${out.target}'s service manager restarted the receiver. Connections shows its beat once it is back; one that stops again at boot drops off the list.` },
+  "host-upgrade": { fields: ["host", "version", "undo"], danger: true, undo: upgradeUndo, inverse: (out) => (out?.payload?.undo || !out?.payload?.from ? null : { action: "host-upgrade", body: { host: out.target, version: out.payload.from, undo: true } }), confirmLabel: (out) => (out?.payload?.undo ? "Put it back" : "Upgrade"), done: (out) => (out?.payload?.undo ? `Asked ${out.target}'s worker to put back ${out.payload.to}: it installs, checks, restarts its receiver and then itself once its jobs finish. Fleet shows ${out.payload.to} when it is back.` : `Asked ${out.target}'s worker to upgrade to ${out?.payload?.to}: it installs, checks, restarts its receiver and then itself once its jobs finish. Fleet shows ${out?.payload?.to} when it is back; if it does not come back, preview the upgrade again to see how it ended.`) },
   "egress-start": { fields: ["host"], danger: false, undo: () => "Stopping the proxy is left to the host: this page cannot tell that no job still needs it.", inverse: () => null, confirmLabel: () => "Start the proxy", done: (out) => `Started the egress proxy on ${out.target}` },
   "host-leftover-remove": { fields: ["host", "name", "all"], danger: true, undo: () => "A removed container cannot be brought back; what ran in it ended with it.", inverse: () => null, confirmLabel: (out) => (out.payload?.input?.all ? "Remove them" : "Remove it"), done: (out) => (out.payload?.input?.all ? `Removed the leftovers on ${out.target}; the host budget gives their room back within seconds` : `Removed ${out.payload?.input?.name ?? "the leftover"} on ${out.target}; the host budget gives its room back within seconds`) },
   "host-import-pi": { fields: ["host"], danger: false, undo: () => "The import replaces the overlay's copy each time; to change what jobs load, change the host's own pi setup and import again.", inverse: () => null, confirmLabel: () => "Import", done: (out) => `Started the import on ${out.target}; its staged packages show on Connections when it finishes` },

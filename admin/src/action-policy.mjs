@@ -184,6 +184,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "github-app-end": rule("person", "A person stops the GitHub App setup they started."),
   "project-bundle-set": rule("person", "Binding a secret bundle hands a project's jobs its secrets; only a person does it."),
   "project-bundle-unset": rule("person", "Unbinding a project's secret bundle is a person's decision."),
+  "host-upgrade": rule("person", "Upgrading a host changes the code it runs; only a person asks for it, after its preview."),
   "sandbox-prepare": rule("person", "Sandbox preparation is an attended operator action."),
   "sandbox-pin": rule("person", "Workspace retention belongs to the operator."),
   "sandbox-end": rule("person", "A sandbox shell belongs to its operator."),

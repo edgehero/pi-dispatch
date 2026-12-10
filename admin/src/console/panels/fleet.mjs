@@ -22,6 +22,7 @@ import {
   doctorAskedLine,
   hostOperation,
   restartNeededMark,
+  upgradeAskedLine, upgradeButton, upgradeLeverCtx, upgradeOfferOf,
   RUN_ID_RE,
   beatAgeOf,
   progressText,
@@ -421,7 +422,7 @@ export const fleetHeld = wrap(
 const FLEET_WAIT_LINKS = waitLinksOf(PAGE_PATHS);
 
 /** Whether a lever link says what the row's own button does (Start now's run page, Clear cooldown's Models panel). */
-const leverLinked = (r, l) => waitActionsOf(r).some((a) => (a.action === "start-now" && l.page === "run" && l.query?.id === r.jobId) || (a.action === "cooldown-clear" && l.page === "models" && l.anchor === "p-cooldowns"));
+const leverLinked = (r, l, ctx = {}) => waitActionsOf(r, ctx).some((a) => (a.action === "start-now" && l.page === "run" && l.query?.id === r.jobId) || (a.action === "cooldown-clear" && l.page === "models" && l.anchor === "p-cooldowns"));
 
 export const fleetDelayed = wrap("Delayed", (s, v) => {
   const w = s.waiting;
@@ -454,7 +455,7 @@ export const fleetDelayed = wrap("Delayed", (s, v) => {
               project(r.project),
               runLink(r.jobId),
               // Issue #1298: what holds it and what a person can do, the overview's words (wait-words.mjs).
-              html`${waitingSentence(r)}${waitMoreHtml(r, { ctx: waitContextOf(s, v.role === "operator" ? "operator" : "viewer"), href: (name, query) => ui.pageHref(v.pages ?? FLEET_WAIT_LINKS, name, query), operator: v.role === "operator", drop: (l) => l.page === "fleet" || (canAct(v) && leverLinked(r, l)) })}${
+              html`${waitingSentence(r)}${waitMoreHtml(r, { ctx: waitContextOf(s, v.role === "operator" ? "operator" : "viewer"), href: (name, query) => ui.pageHref(v.pages ?? FLEET_WAIT_LINKS, name, query), operator: v.role === "operator", drop: (l) => l.page === "fleet" || (canAct(v) && leverLinked(r, l, upgradeLeverCtx(v))) })}${
                 r.why === "host-budget" && r.host
                   ? html`<p> ${linkHost(r.host)}: host budget (${r.budgetWhy ?? "dimension not recorded"}). Asks again about every 9 seconds and keeps its place. </p>`
                   : null
@@ -462,10 +463,10 @@ export const fleetDelayed = wrap("Delayed", (s, v) => {
               ...(canAct(v)
                 ? [
                     // Issues #1336 and #1337: Start now and Clear cooldown beside Cancel, where the row's wait takes them.
-                    html`${waitActionsOf(r).map((l) => act(v, l.action, l.label, l.fields))}${
+                    html`${waitActionsOf(r, upgradeLeverCtx(v)).map((l) => act(v, l.action, l.label, l.fields))}${
                       cancellable(r)
                         ? jobAct(v, "cancel-queued", "Cancel", r)
-                        : waitActionsOf(r).length > 0
+                        : waitActionsOf(r, upgradeLeverCtx(v)).length > 0
                           ? null
                           : "Already started or scheduled"
                     }`,
@@ -506,6 +507,19 @@ const resourceLine = (h, budgetKey, usedKey, label, divisor, units) => {
   return html`<span class="fl-res"><span class="fl-res__l">${label}</span>${used !== null ? ui.meter({ value: used, max: budget, label: `${label}: ${used / divisor} of ${budget / divisor} ${units}`, status: "running", height: 8 }) : html`<span class="faint">use not read</span>`}<span class="fl-res__v">${used === null ? "unknown" : used / divisor} of ${budget / divisor} ${units}</span></span>`;
 };
 
+/**
+ * Issue #1293, PR 8: a host whose worker runs an older release than this console says so, with its Upgrade for an
+ * operator (the commands folded below it), or the line alone for a viewer; an upgrade this console saw asked and not
+ * yet back is said in its place.
+ */
+function hostUpgradeLine(v, h) {
+  const asked = upgradeAskedLine(v, h.name, h, "hostrow__up");
+  if (asked !== null) return asked;
+  const offer = upgradeOfferOf(v, h);
+  if (offer === null) return null;
+  return html`<span class="tinted tone-attention">${ui.icon("attention", { size: "sm" })}Runs pi-dispatch ${offer.from}, older than this console's ${offer.to}.</span>${upgradeButton(v, h.name, offer.to, { cls: "hostrow__up" })}`;
+}
+
 export const fleetHosts = wrap(
   "Hosts",
   (s, v) => {
@@ -530,7 +544,7 @@ export const fleetHosts = wrap(
                 `${name}${h.backends?.default === name ? " (default)" : ""}`,
             )
             .join(", ") || "venues not published"
-        }</span></span>${known ? ui.slots({ run: jobs.length - orphans, hold: orphans, free: Math.max(0, Number(h.concurrency ?? 0) - jobs.length) }) : html`<span class="faint">Free slots not known</span>`}<span class="hostrow__beat${age === null || age > 60000 ? " tone-attention" : ""}">${ui.icon("beat", { size: "sm" })}${ageText(age)}</span><span class="hostrow__p">${queue ? act(v, queue.paused ? "queue-resume" : "queue-pause", queue.paused ? "Resume" : "Pause", [["queue", queue.queue]]) : null}</span><span class="hostrow__x"><span class="${consumerFailed ? "tone-failed" : "faint"}">${consumerHealthText(h.consumerHealth)}</span>${resourceLine(h, "budgetMemMiB", "usedMemMiB", "Memory", 1024, "GiB")}${resourceLine(h, "budgetCpuCenti", "usedCpuCenti", "CPU", 100, "cores")}${hostResidentsLine(h, v)}${restartNeededMark(h)}${!(Number(h.budgetMemMiB) > 0) && !(Number(h.budgetCpuCenti) > 0) ? html`<span class="faint">This host reports no memory or CPU figures</span>` : null}${h.budgetCpuCenti && h.budgetCpuCenti !== "off" && !Number.isFinite(Number(h.budgetCpuCenti)) ? html`<span class="faint">CPU budget unreadable.</span>` : null}<span>Running ${jobs.length ? jobs.map((j, i) => html`${i ? ", " : null}${runLink(j.id)}${j.o ? " (orphaned hold)" : ""}${j.at ? ` ${ageText(v.now - j.at)}` : ""}`) : h.jobsUnreadable || !Array.isArray(h.jobs) ? "job list unreadable" : "none listed"}${h.jobsMore ? `; ${h.jobsMore} more not listed` : ""}</span><span>Routes: ${h.routes === false || h.routes === "false" ? "Shared jobs only" : "Routed and shared jobs"}</span>${age !== null && age > 60000 ? html`<span class="tinted tone-attention">${ui.icon("attention", { size: "sm" })}Heartbeat late: ${ageText(age)} (expected within 1m)</span>` : null}</span></li>`;
+        }</span></span>${known ? ui.slots({ run: jobs.length - orphans, hold: orphans, free: Math.max(0, Number(h.concurrency ?? 0) - jobs.length) }) : html`<span class="faint">Free slots not known</span>`}<span class="hostrow__beat${age === null || age > 60000 ? " tone-attention" : ""}">${ui.icon("beat", { size: "sm" })}${ageText(age)}</span><span class="hostrow__p">${queue ? act(v, queue.paused ? "queue-resume" : "queue-pause", queue.paused ? "Resume" : "Pause", [["queue", queue.queue]]) : null}</span><span class="hostrow__x"><span class="${consumerFailed ? "tone-failed" : "faint"}">${consumerHealthText(h.consumerHealth)}</span>${resourceLine(h, "budgetMemMiB", "usedMemMiB", "Memory", 1024, "GiB")}${resourceLine(h, "budgetCpuCenti", "usedCpuCenti", "CPU", 100, "cores")}${hostResidentsLine(h, v)}${restartNeededMark(h)}${hostUpgradeLine(v, h)}${!(Number(h.budgetMemMiB) > 0) && !(Number(h.budgetCpuCenti) > 0) ? html`<span class="faint">This host reports no memory or CPU figures</span>` : null}${h.budgetCpuCenti && h.budgetCpuCenti !== "off" && !Number.isFinite(Number(h.budgetCpuCenti)) ? html`<span class="faint">CPU budget unreadable.</span>` : null}<span>Running ${jobs.length ? jobs.map((j, i) => html`${i ? ", " : null}${runLink(j.id)}${j.o ? " (orphaned hold)" : ""}${j.at ? ` ${ageText(v.now - j.at)}` : ""}`) : h.jobsUnreadable || !Array.isArray(h.jobs) ? "job list unreadable" : "none listed"}${h.jobsMore ? `; ${h.jobsMore} more not listed` : ""}</span><span>Routes: ${h.routes === false || h.routes === "false" ? "Shared jobs only" : "Routed and shared jobs"}</span>${age !== null && age > 60000 ? html`<span class="tinted tone-attention">${ui.icon("attention", { size: "sm" })}Heartbeat late: ${ageText(age)} (expected within 1m)</span>` : null}</span></li>`;
       },
     )}</ul>${hosts.length || unread ? null : html`<p>${registryReadInPart(s) ? HOSTS_PART_EMPTY_TEXT : s.queue?.fleetDegraded ? HOSTS_LAST_EMPTY_TEXT : "No host is registered."}</p>`}`;
   },

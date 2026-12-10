@@ -294,6 +294,25 @@ test("newer-release says what is newer, its versions where known, and the releas
 	assert.equal(partsText(explainWait(row({ why: "newer-release", bucket: "ready", host: "build3", newer: "x" })).blocker), "Host build3");
 });
 
+test("Upgrade is a newer-release row's own lever where this console's release is newer than its host's and the page may ask it (#1339, #1293 PR 8)", () => {
+	const r = row({ why: "newer-release", bucket: "ready", host: "build3", newer: "job-data", declared: 17, reads: 16, release: "5.6.0" });
+	const ctx = { upgradeTo: "5.7.0", hostVersion: () => null, canAsk: () => true };
+	assert.deepEqual(waitActionsOf(r, ctx), [{ action: "host-upgrade", label: "Upgrade build3 to 5.7.0", fields: [["host", "build3"], ["version", "5.7.0"]] }]);
+	assert.deepEqual(waitActionsOf(r), [], "a page that passes nothing offers nothing");
+	assert.deepEqual(waitActionsOf(r, { ...ctx, upgradeTo: "5.6.0" }), [], "not newer than what the host runs");
+	assert.deepEqual(waitActionsOf(r, { ...ctx, upgradeTo: "5.5.0" }), [], "never a going back");
+	assert.deepEqual(waitActionsOf(r, { ...ctx, canAsk: () => false }), [], "a host the page may not ask (a viewer, a read-only console, a worker that takes no requests)");
+	assert.deepEqual(waitActionsOf(r, { ...ctx, upgradeTo: "latest" }), [], "an exact release only");
+	// A record from before #1339 names no release: the host's registry row says what it runs.
+	const older = row({ why: "newer-release", bucket: "ready", host: "build3" });
+	assert.deepEqual(waitActionsOf(older, { ...ctx, hostVersion: (h) => (h === "build3" ? "5.6.1" : null) }).map((a) => a.label), ["Upgrade build3 to 5.7.0"]);
+	assert.deepEqual(waitActionsOf(older, ctx), [], "neither the record nor the row says what it runs");
+	assert.deepEqual(waitActionsOf(row({ why: "newer-release", bucket: "ready", release: "5.6.0" }), ctx), [], "no host, no button");
+	assert.deepEqual(waitActionsOf({ ...r, bucket: "due" }, ctx), [], "past its due the record says nothing of now");
+	// An agent is never offered the action: its levers are pages.
+	assert.ok(waitForAgent(r).canDo.every((d) => typeof d.page === "string"));
+});
+
 test("Start now and Clear cooldown are the row's own levers where its wait takes them, and an agent is given the page (#1336, #1337)", () => {
 	assert.deepEqual({ ...START_NOW_WHYS }, { ...START_NOW_SKIP_OF }, "the pages offer exactly what the planner takes");
 	for (const why of Object.keys(START_NOW_WHYS)) {
