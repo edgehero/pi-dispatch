@@ -8406,10 +8406,10 @@ function fakeGithubApps({ installations = [{ id: 987654, account: "edgehero" }],
   return apps;
 }
 
-async function githubConsole({ paths, readOnly = false, hostRequests = null, apps = fakeGithubApps() } = {}) {
+async function githubConsole({ paths, readOnly = false, hostRequests = null, apps = fakeGithubApps(), pins = new Map() } = {}) {
   const store = makePrivateInputs({ now: () => T0, interval: () => ({ unref() {} }), clearIntervalFn() {} });
   let c = null;
-  const githubApp = makeGithubAppActions({ apps, hostRequests, privateInputs: store, readOnly: () => readOnly, selfHost: () => "mini1", hostName: () => "mini1", now: () => T0, isAuthorized: (session) => c?.sessions.peek(session.id)?.role === "operator" });
+  const githubApp = makeGithubAppActions({ apps, hostRequests, privateInputs: store, readOnly: () => readOnly, selfHost: () => "mini1", hostName: () => "mini1", now: () => T0, pins, isAuthorized: (session) => c?.sessions.peek(session.id)?.role === "operator" });
   c = await start({ paths, a: { githubApp, privateInputs: store, ...(hostRequests ? { hostRequests } : {}) }, readOnly });
   return { c, apps, store };
 }
@@ -8701,6 +8701,47 @@ test("Copy the key to another host: sealed by the setup that holds it, to the ke
   const moved = await c.act("github-app-share", { id: GH_FLOW, host: "mini2" });
   assert.equal(moved.json().danger, true);
   assert.ok(moved.json().summary.some((l) => l.startsWith("mini2's seal key is not the one this console saw") && l.includes(`(${SEAL_KEY_ID}, now fedcba9876543210)`)), moved.json().summary.join(" | "));
+});
+
+test("Copy the key goes through the seal pins on disk, the secrets' own: a key that changed since a restart says so, the person's confirm re-pins it in the audit row, and an untrusted record pins nothing (#1265)", { skip: process.platform === "win32" }, async () => {
+  const { makeSealPins } = await import("../src/seal-pins.mjs");
+  const path = join(nodeFs.realpathSync(tempDir("gh-pins-")), "console-seal-pins.json");
+  let sealKeyId = SEAL_KEY_ID;
+  const hostRequests = {
+    async askHost(req) {
+      if (req.phase === "plan") return { state: "planned", reason: "ready", digest: HOST_DIGEST, sealKeyId, plan: { key: req.input.key, secret: true, mode: req.input.mode, appHook: false, before: { set: false, value: null }, after: { set: true, value: null }, widens: false, restart: { services: ["worker"], mode: "later", deadlineMin: null, managed: true, manager: "systemd" }, jobs: [], jobsMore: 0 } };
+      await req.secret.seal({ sealKey: "K".repeat(43), sealKeyId: req.secret.keyId, binding: { id: "e".repeat(32), host: req.host, key: req.input.key, op: req.op, requestedAt: T0 } });
+      return { state: "applied", reason: "ready", effects: ["write-env"] };
+    },
+  };
+  const written = async (pins) => {
+    const got = await githubConsole({ paths: deployment().paths, hostRequests, pins });
+    await got.c.confirm("github-app-create", (await got.c.act("github-app-create", { shape: "no-webhook" })).json().ticket);
+    await got.c.confirm("github-app-callback", (await got.c.act("github-app-callback", { id: GH_FLOW, address: `http://127.0.0.1:41234/callback?code=${GH_CODE}&state=good-state` })).json().ticket);
+    await got.c.both("github-app-write", { id: GH_FLOW });
+    return got;
+  };
+  const first = await written(makeSealPins({ path }));
+  const seen = await first.c.act("github-app-share", { id: GH_FLOW, host: "mini2" });
+  assert.equal(seen.json().danger, false, "the first contact ever");
+  assert.equal(JSON.parse(readFileSync(path, "utf8")).pins.mini2.keyId, SEAL_KEY_ID, "pinned on disk");
+  // The restart, and a key that changed meanwhile.
+  sealKeyId = "fedcba9876543210";
+  const second = await written(makeSealPins({ path }));
+  const moved = await second.c.act("github-app-share", { id: GH_FLOW, host: "mini2" });
+  assert.equal(moved.json().danger, true);
+  assert.ok(moved.json().summary.some((l) => l.startsWith("mini2's seal key is not the one this console saw") && l.includes(`(${SEAL_KEY_ID}, now fedcba9876543210)`)), moved.json().summary.join(" | "));
+  const confirmed = await second.c.confirm("github-app-share", moved.json().ticket);
+  assert.equal(confirmed.status, 200, confirmed.text);
+  assert.equal(JSON.parse(readFileSync(path, "utf8")).pins.mini2.keyId, "fedcba9876543210", "the confirm moved the pin");
+  assert.ok(second.c.audit.rows.some((r) => r.kind === "github-app-share" && r.reason === `the seal key pinned for mini2 changed from ${SEAL_KEY_ID} to fedcba9876543210, confirmed by this write`));
+  // A record of pins that cannot be trusted: every share preview says so behind a danger confirm, and nothing is pinned.
+  nodeFs.writeFileSync(path, "not this console's", { mode: 0o600 });
+  const third = await written(makeSealPins({ path }));
+  const unsure = await third.c.act("github-app-share", { id: GH_FLOW, host: "mini3" });
+  assert.equal(unsure.json().danger, true);
+  assert.ok(unsure.json().summary.some((l) => l.includes("so whether mini3's seal key") && l.includes("is the one it saw before is not known")), unsure.json().summary.join(" | "));
+  assert.equal(readFileSync(path, "utf8"), "not this console's", "never written over");
 });
 
 test("the GitHub App end to end through a real setup child, a loopback GitHub, a real Valkey and a real host worker: the key and the webhook secret are written on their hosts and nowhere else (#1265)", live, async (t) => {
