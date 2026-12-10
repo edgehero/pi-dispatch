@@ -41,3 +41,32 @@ test("unsafe deployment roots and nonsticky writable ancestors cannot acquire se
 	assert.equal(acquireSetupLock(dir).refusal, "unsafe-deployment");
 	assert.equal(fs.existsSync(join(dir, ".pi-dispatch-setup.lock")), false);
 });
+
+test("a lock whose holder is gone is said as such for a host request, never removed but by its holder's text (#1322, the PR 11 lab)", async () => {
+	const { acquireSetupLockNamingStale, removeSetupLockIfHolds, setupLockHolder } = await import("../src/setup-lock.mjs");
+	const dir = tempDir("setup-lock-holder-");
+	const path = join(dir, ".pi-dispatch-setup.lock");
+	const dead = `2147483646:${"b".repeat(32)}`;
+	fs.writeFileSync(path, dead, { mode: 0o600 });
+	assert.deepEqual(setupLockHolder(dir), { pid: 2147483646, text: dead });
+	assert.deepEqual(acquireSetupLockNamingStale(dir, { alive: () => false }), { refusal: "setup-lock-stale" });
+	assert.equal(fs.readFileSync(path, "utf8"), dead, "said, never removed");
+	assert.equal(acquireSetupLockNamingStale(dir, { alive: () => true }).refusal, "setup-busy", "a live holder is busy");
+	// Removed only where it still says exactly the holder's text.
+	assert.equal(removeSetupLockIfHolds(dir, `2147483646:${"c".repeat(32)}`), false);
+	assert.equal(fs.existsSync(path), true);
+	assert.equal(removeSetupLockIfHolds(dir, dead), true);
+	assert.equal(fs.existsSync(path), false);
+	// A lock that does not read as `<pid>:<32 hex>`, or one others can read, names no holder.
+	for (const [text, mode] of [["invalid lock", 0o600], [`12:${"a".repeat(31)}`, 0o600], [`12:${"a".repeat(32)}`, 0o644]]) {
+		fs.writeFileSync(path, text, { mode });
+		fs.chmodSync(path, mode);
+		assert.equal(setupLockHolder(dir), null, text);
+		assert.equal(acquireSetupLockNamingStale(dir, { alive: () => false }).refusal, "setup-busy", "no holder named, so busy as before");
+		fs.unlinkSync(path);
+	}
+	// None held: the lock is taken as ever.
+	const held = acquireSetupLockNamingStale(dir);
+	assert.equal(held.refusal, undefined);
+	held.release();
+});

@@ -33,6 +33,8 @@
  */
 import { createHash } from "node:crypto";
 import { UPGRADE_VERSION_RE } from "@edgehero/pi-dispatch/setup-contract";
+import { html } from "./html.mjs";
+import { fallback } from "./kit.mjs";
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { BACKUP_ID_RE } from "@edgehero/pi-dispatch/setup-contract";
@@ -105,6 +107,8 @@ export function hostReasonWords(reason, { host = "the host", version = null, op 
     "canary-no-sources": `${host} kept no completed run of this flow under this role in the last seven days, so a canary there has nothing to replay. Choose the host that ran them, or run the flow with workspaces kept first. Nothing was asked.`,
     "canary-busy": `Another canary holds the deployment's lease now, so a second would wait for nothing. Run this one once it has finished. Nothing was asked.`,
     "setup-busy": `${host}'s deployment is busy with an upgrade or a setup step, so nothing was started beside it. Try again when it has finished.`,
+    // The PR 11 lab: the lock's holder is gone, which no request removes (a backup's own run aside: its worker does).
+    "setup-lock-stale": `${host}'s deployment setup lock is held by a process that is gone, so nothing was started: no upgrade or setup step runs there now. Remove the file .pi-dispatch-setup.lock from its deployment folder on ${host}, then try again.`,
     // Issue #1322 (PR 11): a backup's and a restore's own, the command's check's included.
     "no-backup-dir": `${host} names no folder for its backups (PI_BACKUP_DIR), so there is nowhere to write one. Set it on the Backup card of the console on ${host}, then preview again. Nothing was asked.`,
     "no-detached-run": `${host} has no service manager that can keep a backup running while its worker is stopped (no systemd-run there, or Windows), so the console starts none there. Nothing was asked; the command below runs it on the host.`,
@@ -123,6 +127,15 @@ export function hostReasonWords(reason, { host = "the host", version = null, op 
     ...(op === "backup" || op === "restore" ? { "process-failed": `${host}'s check of the ${op} did not answer as it should, so nothing was asked. Its worker's log says more.`, "process-timeout": `${host}'s check of the ${op} did not finish in time, so nothing was asked. Try again.` } : {}),
   };
   return own[reason] ?? SETUP_REASON_WORDS[reason] ?? `${host} answered ${reason}; nothing was changed.`;
+}
+
+/**
+ * A host's refusal in a preview: its words, and for a lock whose holder is gone (`setup-lock-stale`) the command that
+ * removes it, folded below them as every host command is.
+ */
+function refusalOf(reason, words, status) {
+  if (reason !== "setup-lock-stale") return { refusal: words, status };
+  return { refusal: words, status, refusalHtml: html`<p>${words}</p>${fallback([["rm", ".pi-dispatch-setup.lock"]], { host: "In the deployment folder on that host." })}` };
 }
 
 /** The body's host and the operation's input, or a refusal. */
@@ -354,7 +367,7 @@ async function upgradePreview(req, got, ctx) {
   if (got?.state === "refused" && got.reason === "unsafe-entry") return { refusal: upgradeLooseWords(host, got.plan?.loose ?? null), status: 409 };
   if (got?.state === "refused" && got.reason === "unsupported") return { refusal: `${host}'s worker${got.version ? ` (version ${got.version})` : ""} cannot upgrade itself from the console: it is from before Upgrade, or runs on Windows. Nothing was changed.`, status: 409 };
   if (got?.transport === "child" || got?.state !== "planned" || !got.plan || !got.digest) {
-    return { refusal: hostReasonWords(got?.reason ?? "unavailable", { host, version: got?.version ?? null, op: "upgrade" }), status: got?.reason === "host-did-not-answer" ? 504 : 409 };
+    return refusalOf(got?.reason, hostReasonWords(got?.reason ?? "unavailable", { host, version: got?.version ?? null, op: "upgrade" }), got?.reason === "host-did-not-answer" ? 504 : 409);
   }
   // A going back is Undo's alone, and Undo's is a going back alone: the host allows a downgrade only to the versions its
   // last upgrade replaced, and this console only from the banner's Undo.
@@ -449,7 +462,7 @@ export const HOST_ACTIONS = HOST_ACTION_NAMES.map((name) => ({
     if (got?.state === "unchanged" && got.reason === "running" && RUNNING_WORDS[name]) return { unchanged: RUNNING_WORDS[name](req.host) };
     if (got?.state === "unchanged") return { unchanged: hostReasonWords(got.reason, { host: req.host, op }) };
     if (got?.state !== "planned" || !got.plan || !got.digest) {
-      return { refusal: hostReasonWords(got?.reason ?? "unavailable", { host: req.host, version: got?.version ?? null, op }), status: got?.reason === "host-did-not-answer" ? 504 : 409 };
+      return refusalOf(got?.reason, hostReasonWords(got?.reason ?? "unavailable", { host: req.host, version: got?.version ?? null, op }), got?.reason === "host-did-not-answer" ? 504 : 409);
     }
     if (name === "egress-start" && got.plan.running) return { unchanged: hostReasonWords("already-running", { host: req.host }) };
     if (name === "host-import-pi" && got.plan.running) return { unchanged: `An import is already going on ${req.host}; its staged packages show on Connections when it finishes.` };

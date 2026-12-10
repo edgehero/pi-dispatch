@@ -16806,6 +16806,18 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     - **Restore's plan names the console's sign-in tokens that stay revoked**: `revoked` (`[{ name, role }]`, at most 20,
       a token's name and a role's shape) and `revokedMore`, from the check's line (none where a command from before the
       list names none), bound by the digest.
+  - **AMENDED the same day (the PR 11 lab, on real systemd)**:
+    - **A run that dies with no handler run** (a SIGKILL, a crash, a stop past its grace) is cleaned up by the worker, at
+      its start and every minute, and only there: where the record's pid is dead and the record reads `running` or
+      `interrupted`, it removes the deployment's setup lock that same pid holds (`setupLockHolder`,
+      `removeSetupLockIfHolds`: the file still exactly that holder's text, never a link, never another's), resumes the
+      queues the record's `paused` names that a drain of this host pauses (`pi-jobs` and `pi-jobs@<host>`; a resume that
+      fails is tried again the next minute), and records the run `unknown`/`interrupted`.
+    - **Any other lock whose holder is gone stays for a person**: every host operation that takes the setup lock is
+      refused `setup-lock-stale` there (`acquireSetupLockNamingStale`), and the console names the file and folds `rm
+      .pi-dispatch-setup.lock` below its words.
+    - **A second apply while a run holds the lock** is refused `backup-running` before the lock is asked for, never
+      `setup-busy`.
 - **AMENDED 2026-12-10 (#1293, PR 6c), `pi-update` and `canary` as built, and a worker's children stopped gracefully**:
   - **A worker's children** (`doctor-spawner.mjs`, which every child of the worker uses: doctor, the update look and
     reconcile, an import, a pi update, a canary) are ended, when the worker stops or restarts, by their process group's
@@ -20739,6 +20751,9 @@ is said before a run draws it.
   message, a path or a job's text. A reader judges a `starting` record older than two minutes `unknown`/`not-started`
   and a `running` one whose pid is gone (or past its deadline and its handler's grace, `pastDeadline`) `unknown`/`interrupted` (`runNow`). A file another
   account could change is not read.
+- **AMENDED 2026-12-10 (#1322, #1293 PR 11, the lab)**: the record gains `paused`, the queues a `--drain` paused and has
+  not resumed yet (at most two, `pi-jobs` and `pi-jobs@<host>`, `PAUSED_QUEUE_RE`; `[]` where none), which the worker
+  resumes where the command died with no handler run.
 - **AMENDED 2026-12-10 (#1322, #1293 PR 11, the security review)**: the record's `reason` gains `folder-exists` and
   `manifest-changed`, and `interrupted` also names a run past its deadline (`--deadline-ms`); a restore's check line
   gains `revoked` and `revokedMore`, the console's sign-in tokens the backup holds and the tokens file now lacks.
@@ -21464,3 +21479,4 @@ is said before a run draws it.
 | 2026-12-10 (#1322, the security review of #1293 PR 11) | **`INT-BACKUP-MANIFEST` AMENDED**, NEW bullet of the rules a reader also keeps: sources never a link or another account's; manifest.json's sha256 as `--expect-manifest` names it and read again before the first write; each entry's size and sha256 checked again on the bytes copied; a `forge-keys` path a place to write only as a folder `*.pem` or a key path a `.env` names; a `console-tokens` entry put back without the tokens revoked since, its `generation` the higher. |
 | 2026-12-10 (#1322, #1293 PR 11, Back up now and Restore) | **`INT-HOST-REQUESTS` IMPLEMENTED for `backup` and `restore`**, AMENDED with them as built: inputs with no path (`{ jobs, sessions }`, `{ backup, jobs }` with `BACKUP_ID_RE`), the refusals before anything runs (`backup-running`, `no-detached-run`, `no-backup-dir`, `backup-unknown` among them), the plan as the command's own `--check --json` held to `backupPlanOk`, the digest, the apply (the record written, the lock given back, a transient `systemd-run` unit or a launchd job of its own, the fixed argument vector), the ending published at `host:backups:<host>`, every other operation but doctor refused while one runs, the new reasons and effects, the console's 60 and 90 second waits. **`INT-ENV-REGISTRY` AMENDED**: `PI_BACKUP_DIR`, `local`, read live. **`INT-BACKUP-MANIFEST` AMENDED**: NEW "the run's record" (`.pi-dispatch-backup-run.json`, `parseRunRecord`, `runNow`) and "the checks' `--json`". **UNCHANGED, checked**: `INT-HOST-REQUESTS`' version (1: two operations an older worker answers `unsupported`), `INT-HOST-REGISTRY-CONTRACT` (the list is a key of its own, not a row field), `INT-HOST-SEAL-KEY`, `INT-CONSOLE-AUDIT-LOG` (two new kinds through the existing funnel, `host-backup` and `host-restore`), `INT-RUN-HISTORY-FILE-CONTRACT` (read and copied only). |
 | 2026-12-10 (#1322, #1293 PR 11, the security review) | **`INT-HOST-REQUESTS` AMENDED**, `backup` and `restore`: the folder for backups must be this account's own (`backupDirTrusted`, `setupDeploymentIdentity`; `backup-dir-unsafe`, and the key's `dirUnsafe`), a restore's run bound to the confirmed manifest (`--expect-manifest`, `manifest-changed`), every run bound to its deadline (`--deadline-ms` 5 hours 45 minutes; systemd's `RuntimeMaxSec` the last resort, `TimeoutStopSec` and launchd's `ExitTimeOut` the handler's grace; a launchd run past it booted out and said `interrupted`), a backup's target folder always new (`folder-exists`), and restore's plan naming the sign-in tokens that stay revoked. **`INT-BACKUP-MANIFEST` AMENDED**: the record's new reasons, and the check's `revoked`. **UNCHANGED, checked**: `INT-ENV-REGISTRY` (`PI_BACKUP_DIR` stays `local`), `INT-HOST-SEAL-KEY`. |
+| 2026-12-10 (#1322, #1293 PR 11, the lab on real systemd) | **`INT-HOST-REQUESTS` AMENDED**, `backup` and `restore`: a run that dies with no handler run is cleaned up by the worker only where the record's pid is dead and the record reads running or interrupted (that pid's setup lock removed, its drain's queues resumed, the run said `interrupted`); any other gone holder's lock is refused `setup-lock-stale` for every host operation that takes the lock, the console naming the file to remove; a second apply while a run holds the lock is `backup-running`. **`INT-BACKUP-MANIFEST` AMENDED**: the record's `paused`. **UNCHANGED, checked**: `INT-CONSOLE-SETUP-HOST` (the setup child's own lock refusal stays `setup-busy`). |

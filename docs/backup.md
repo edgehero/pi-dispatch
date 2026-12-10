@@ -37,7 +37,11 @@ viewer, a read-only console and a page a job wrote never reach them, and each co
   with its list of backups, which the card reads. On Windows, and on a Linux host without `systemd-run`, the console
   starts none, and the command is the way. Only one backup or restore runs on a host at a time, and while it does the
   host takes no other request but doctor. Each run has a deadline of 5 hours 45 minutes: at it the command starts
-  everything again and records the run as interrupted, and the worker removes a run that outlived it.
+  everything again and records the run as interrupted, and the worker removes a run that outlived it. A run killed
+  outright (with no chance to start things again) leaves the deployment's setup lock and its paused queues behind; the
+  host's worker clears exactly those, the lock that run's own process held and the queues its record says it paused,
+  and shows the run as interrupted. A setup lock any other process left behind stays: the console then says its holder
+  is gone and shows the command that removes `.pi-dispatch-setup.lock` on that host.
 
 The commands themselves, folded under each button as the fallback, run on the host in the deployment folder, as the
 account the service runs as:

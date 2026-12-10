@@ -8153,6 +8153,14 @@ test("Back up now over its routes: what stops, the jobs, the size and the secret
     assert.match(got.json().error, words, reason);
     assert.deepEqual(r.asked.map((x) => x.phase), ["plan"]);
   }
+  // The PR 11 lab: a setup lock whose holder is gone is said as such, the file named and its removal folded below.
+  const gone = await (await start({ paths, a: { hostRequests: pr11Fake({ answer: { "backup:plan": { state: "refused", reason: "setup-lock-stale" } } }) } })).act("host-backup", { ...BACKUP_BODY });
+  assert.equal(gone.status, 409);
+  assert.match(gone.json().error, /^mini1's deployment setup lock is held by a process that is gone, so nothing was started: no upgrade or setup step runs there now\. Remove the file \.pi-dispatch-setup\.lock from its deployment folder on mini1, then try again\./);
+  assert.match(gone.json().html, /<details class="fallback">[^]*<code><span>rm<\/span> <span>\.pi-dispatch-setup\.lock<\/span><\/code>/);
+  // An apply refused the same way (an upgrade's, a pi update's) names the file in its words.
+  const piStale = await (await start({ paths, a: { hostRequests: pr6cFake({ answer: { "pi-update:plan": { state: "refused", reason: "setup-lock-stale" } } }) } })).act("host-pi-update", { host: "mini1" });
+  assert.match(piStale.json().error, /Remove the file \.pi-dispatch-setup\.lock/);
   // A plan that moved between the preview and the confirm: nothing started.
   let digest = HOST_DIGEST;
   const moving = pr11Fake({ answer: { "backup:apply": (req) => (req.expected === digest ? { state: "applied", reason: "ready" } : { state: "refused", reason: "plan-stale" }) } });
