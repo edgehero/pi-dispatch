@@ -58,6 +58,10 @@ organization if the App is not yours, and a name. Then:
    and hand it over; the host checks it belongs to this setup and finishes the App. The address carries GitHub's
    one-time code: the console keeps it for a minute at most and shows it nowhere. Through a tunnel, GitHub's form opens
    only where the tab can reach the host's port the card names, so forward that port too, or open the page on the host.
+   On a console reached over your local network, the form and that address cross the network unencrypted, as a sign-in
+   there does: anyone who can alter that traffic could take GitHub's code and with it the App's key, and whatever
+   listens on that port of your own machine gets the code. The preview says so; a browser on the host, or an ssh tunnel
+   forwarding both ports, is the safer way. The form opens once: to open it again, stop the setup and start it again.
 3. **Write the key on the host.** Its own preview lists the key file and every line it writes (the webhook secret only
    where none is set), then its own Confirm writes them.
 4. **Install the App on GitHub**, on GitHub's own page, then **read the installation**: the console asks GitHub which

@@ -110,6 +110,10 @@ test("the start: a loopback listener, the form behind its door posting the manif
 		assert.match(html, /action="https:\/\/github\.com\/settings\/apps\/new\?state=/);
 		assert.match(html, new RegExp(`127\\.0\\.0\\.1:${open.port}/callback`), "GitHub comes back to the loopback listener");
 		assert.match(html, /hooks\.example\.test/);
+		const again = await fetch(open.url);
+		assert.equal(again.status, 410, "the form is served once per door");
+		assert.match(await again.text(), /already opened, and it is served once/);
+		assert.ok(!(await fetch(open.url).then((r) => r.text())).includes(state), "the state is never handed out twice");
 		const wrongDoor = await fetch(open.url.replace(/[A-Za-z0-9_-]{43}$/, "A".repeat(43)));
 		assert.equal(wrongDoor.status, 404, "the form only behind its door: the state stays the setup's");
 		assert.equal((await fetch(`http://127.0.0.1:${open.port}/`)).status, 404);
@@ -169,7 +173,9 @@ test("hostile: a missing state, a wrong one and another setup's are refused befo
 		assert.equal(other.status, 400, "a callback for another setup");
 		const twice = await callback(a.open.port, `?code=${CODE}&state=${stateA}&state=${stateA}`);
 		assert.equal(twice.status, 400, "a state given twice is no state");
-		assert.deepEqual(a.frames.filter((f) => f.t === "refused").map((f) => f.reason), ["state-missing", "state-mismatch", "state-mismatch", "state-missing"]);
+		// A callback with no state of this setup's is counted, never said: a page in any browser on this host can make one.
+		assert.deepEqual(a.frames.filter((f) => f.t === "refused"), []);
+		assert.equal(a.s.strays(), 4);
 		assert.equal(github.conversions(), 0, "nothing reached GitHub");
 		assert.equal(a.frames.some((f) => f.t === "created"), false);
 		// The pasted way: B's address handed to A is refused the same way.
@@ -257,12 +263,104 @@ test("hostile: a browser callback with no code is refused, and so is anything th
 		assert.equal(form.status, 200, "the LAN side serves the form");
 		const state = /\?state=([A-Za-z0-9_-]+)"/.exec(await form.text())[1];
 		assert.match(await form.headers.get("content-security-policy"), /form-action https:\/\/github\.com/);
-		const lanBack = await fetch(`http://127.0.0.1:${lanPort}/callback?code=${CODE}&state=${state}`);
-		assert.equal(lanBack.status, 404, "GitHub's way back is never taken on the LAN side");
+		// The LAN side's one use is done: it closed once the form was served.
+		await assert.rejects(fetch(`http://127.0.0.1:${lanPort}/callback?code=${CODE}&state=${state}`), "the LAN side closed after the form");
 		assert.match(await (await fetch(`http://127.0.0.1:${open.port}/callback?state=${state}`)).text(), /carries no code/);
 		assert.deepEqual(frames.filter((f) => f.t === "refused").map((f) => f.reason), ["code-missing"]);
 		assert.equal(github.conversions(), 0);
 		assert.equal((await fetch(`http://127.0.0.1:${open.port}/callback?code=${CODE}&state=${state}`)).status, 200, "the loopback side takes it");
+	} finally {
+		await s.end("cancelled");
+		await github.close();
+	}
+});
+
+test("hostile: the LAN side never takes GitHub's way back, even before its form is opened", async () => {
+	const github = await stubGithub();
+	const real = async (host, handler) => {
+		const { createServer } = await import("node:http");
+		const server = createServer(handler);
+		await new Promise((r) => server.listen(0, "127.0.0.1", r));
+		return { port: server.address().port, close: () => { server.close(); server.closeIdleConnections?.(); } };
+	};
+	const frames = [];
+	const s = makeGithubAppSession({ send: (f) => frames.push(f), dir: deployment(), apiRoot: github.root, fetchFn: loopbackFetch, listen: real });
+	try {
+		await s.start(0, { shape: "no-webhook", name: "pi-dispatch-lan", lan: "192.168.1.20" });
+		const lanPort = Number(new URL(frames[0].open.url).port);
+		assert.equal((await fetch(`http://127.0.0.1:${lanPort}/callback?code=${CODE}&state=x`)).status, 404);
+		assert.equal(github.conversions(), 0);
+	} finally {
+		await s.end("cancelled");
+		await github.close();
+	}
+});
+
+test("hostile: the loopback side answers its own name alone, and junk callbacks fill nothing the person reads", async () => {
+	const github = await stubGithub();
+	const { s, open, frames } = await session({ github });
+	const { request } = await import("node:http");
+	const ask = (path, host) => new Promise((resolve, reject) => {
+		const req = request({ host: "127.0.0.1", port: open.port, path, headers: { host }, setHost: false }, (res) => { res.resume(); res.on("end", () => resolve(res.statusCode)); });
+		req.on("error", reject);
+		req.end();
+	});
+	try {
+		const door = open.url.split("/").at(-1);
+		assert.equal(await ask(`/start/${door}`, `evil.example:${open.port}`), 421, "a name made to point here gets no form");
+		assert.equal(await ask(`/callback?code=${CODE}&state=x`, `evil.example:${open.port}`), 421);
+		assert.equal(await ask(`/callback?code=${CODE}&state=x`, "127.0.0.1"), 421, "nor the address without its port");
+		assert.equal(s.strays(), 0, "refused before it was judged");
+		assert.equal(await ask(`/start/${door}`, `localhost:${open.port}`), 200, "localhost is this host's own name");
+		for (let i = 0; i < 10; i++) assert.equal(await ask(`/callback?state=junk${i}`, `127.0.0.1:${open.port}`), 400);
+		assert.equal(await ask(`/callback?code=..&state=junk`, `127.0.0.1:${open.port}`), 400);
+		assert.deepEqual(frames.filter((f) => f.t === "refused"), [], "no junk takes a place the person's own refusals need");
+		assert.equal(s.strays(), 11);
+		assert.equal(github.conversions(), 0);
+	} finally {
+		await s.end("cancelled");
+		await github.close();
+	}
+});
+
+test("hostile: a code that is no token is refused on the browser's way back as on the pasted one, before GitHub is asked", async () => {
+	const github = await stubGithub();
+	const { s, open, frames, command } = await session({ github });
+	try {
+		const { state } = await formOf(open);
+		for (const code of ["..", ".", "a.b", "a~b", "%2e%2e", "a%2Fb"]) {
+			assert.equal((await callback(open.port, `?code=${code}&state=${state}`)).status, 400, code);
+			assert.equal((await command({ callback: `http://127.0.0.1:${open.port}/callback?code=${code}&state=${state}` })).reason, "code-missing", code);
+		}
+		assert.deepEqual([...new Set(frames.filter((f) => f.t === "refused").map((f) => f.reason))], ["code-missing"], "said: it carried this setup's state");
+		assert.equal(github.conversions(), 0);
+		assert.ok(!github.calls.some((c) => c.path === "/conversions"), "never another endpoint");
+		assert.equal((await callback(open.port, `?code=${CODE}&state=${state}`)).status, 200);
+	} finally {
+		await s.end("cancelled");
+		await github.close();
+	}
+});
+
+test("the form is refused once GitHub created the App, and the LAN side is closed by then", async () => {
+	const github = await stubGithub();
+	const real = async (host, handler) => {
+		const { createServer } = await import("node:http");
+		const server = createServer(handler);
+		await new Promise((r) => server.listen(0, "127.0.0.1", r));
+		return { port: server.address().port, close: () => { server.close(); server.closeIdleConnections?.(); } };
+	};
+	const frames = [];
+	const s = makeGithubAppSession({ send: (f) => frames.push(f), dir: deployment(), apiRoot: github.root, fetchFn: loopbackFetch, listen: real });
+	try {
+		await s.start(0, { shape: "no-webhook", name: "pi-dispatch-lan", lan: "192.168.1.20" });
+		const open = frames[0].open;
+		const door = open.url.split("/").at(-1);
+		const html = await (await fetch(`http://127.0.0.1:${open.port}/start/${door}`)).text();
+		const state = /\?state=([A-Za-z0-9_-]+)"/.exec(html)[1];
+		await assert.rejects(fetch(`http://127.0.0.1:${new URL(open.url).port}/start/${door}`), "served on loopback: the LAN side closed too");
+		assert.equal((await fetch(`http://127.0.0.1:${open.port}/callback?code=${CODE}&state=${state}`)).status, 200);
+		assert.equal((await fetch(`http://127.0.0.1:${open.port}/start/${door}`)).status, 410, "after created");
 	} finally {
 		await s.end("cancelled");
 		await github.close();
@@ -390,6 +488,33 @@ test("write: the key file is made by an exclusive create, so one that appears af
 		assert.equal(frames.find((f) => f.ref === 2).reason, "key-file-exists");
 		assert.equal(fs.readFileSync(join(dir, planned.plan.pemFile), "utf8"), "someone else's key");
 		assert.doesNotMatch(fs.readFileSync(join(dir, ".env"), "utf8"), /GITHUB_APP_ID=4242/, "nothing of the App written");
+	} finally {
+		await s.end("cancelled");
+		await github.close();
+	}
+});
+
+test("write: a .env write that stops part way is partial, and names the lines it wrote, by name alone", async () => {
+	const dir = deployment();
+	const github = await stubGithub();
+	const frames = [];
+	let renames = 0;
+	// The second rename into the .env fails: the source's line landed, the App's id and key path did not.
+	const flaky = { ...fs, renameSync: (from, to) => { if (String(to).endsWith(".env") && ++renames === 2) throw Object.assign(new Error("disk full"), { code: "ENOSPC" }); return fs.renameSync(from, to); } };
+	const s = makeGithubAppSession({ send: (f) => frames.push(JSON.parse(JSON.stringify(f))), dir, fs: flaky, apiRoot: github.root, fetchFn: loopbackFetch });
+	try {
+		await s.start(0, { shape: "webhook", webhookUrl: "https://hooks.example.test/github", name: "pi-dispatch-partial" });
+		const open = frames[0].open;
+		const { state } = await formOf(open);
+		assert.equal((await callback(open.port, `?code=${CODE}&state=${state}`)).status, 200);
+		await s.command({ ref: 1, plan: "write" });
+		const planned = frames.find((f) => f.ref === 1);
+		await s.command({ ref: 2, write: { expected: planned.digest } });
+		const got = frames.find((f) => f.ref === 2);
+		assert.deepEqual([got.state, got.reason, got.written], ["partial", "env-unsafe", ["GITHUB_AUTH_SOURCE"]]);
+		assert.deepEqual(githubAppFrameOf(got), got, "the contract carries the names");
+		assert.match(fs.readFileSync(join(dir, ".env"), "utf8"), /^GITHUB_AUTH_SOURCE=app$/m);
+		assert.equal(githubAppFrameOf({ ...got, written: ["not a name"] }), null);
 	} finally {
 		await s.end("cancelled");
 		await github.close();

@@ -10,13 +10,19 @@
  *   GET /start/<door>   the self-submitting form that posts the manifest to GitHub, `?state=<state>` on its address.
  *                       `door` is 32 random bytes the console hands only to the person who confirmed Create on GitHub:
  *                       without it, any process on this host could read the form, and with it the `state`. Served with
- *                       no referrer (GitHub never sees the door) and a policy that lets the page post to GitHub alone.
+ *                       no referrer (GitHub never sees the door) and a policy that lets the page post to GitHub alone,
+ *                       ONCE, and only while no App was created and no conversion runs; a second ask is told so.
  *   GET /callback       GitHub's way back: `?code=<one-time code>&state=<state>`. The state must be this setup's (a
  *                       constant-time compare); the code is converted ONCE (`POST /app-manifests/{code}/conversions`),
- *                       and every callback after the first is refused as `code-used`, whatever code it carries.
+ *                       and every callback after the first is refused as `code-used`, whatever code it carries. A
+ *                       code or state that is no token is refused first, by the pasted address's own rule.
+ * The loopback side answers a request addressed to `127.0.0.1:<port>` or `localhost:<port>` alone (421 otherwise), and a
+ * callback with no state of this setup's is counted, never said: a page in any browser on this host can make one.
  * Where the console was reached on its local network (`lan`), the form is served on that address too, never the way back:
  * GitHub sends the browser to 127.0.0.1, which on another machine is that machine, and the person pastes the address the
- * browser ends on into the console, which hands it here (`callback`). It is judged as GitHub's own would be.
+ * browser ends on into the console, which hands it here (`callback`). It is judged as GitHub's own would be. The LAN side
+ * closes once the form was served, or once GitHub created the App. Plain HTTP on a network, and whatever listens on the
+ * browser's own 127.0.0.1 port, are the residuals `OQ-054` names; the console's preview says them on a LAN console.
  *
  * NOTHING SECRET LEAVES. The App's private key, its webhook and client secrets, GitHub's code, the `state` and the door
  * never reach a frame, a log or an error; the frames carry the App's id, slug and owner, plans of names and values that
@@ -33,7 +39,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { buildFormPage, buildManifest, mintAppJwt } from "./github-app-setup.mjs";
 import { ENV_WRITER_FS, readEnvAssignments, updateEnvFile } from "./env-file.mjs";
-import { GITHUB_APP_LIMITS, HOST_LIMITS, githubAppKeysOf, githubAppStartOf, githubCallbackOf, sealedShape } from "./setup-contract.mjs";
+import { GITHUB_APP_LIMITS, HOST_LIMITS, githubAppKeysOf, githubAppStartOf, githubCallbackOf, githubCallbackQueryOf, sealedShape } from "./setup-contract.mjs";
 import { acquireSetupLock, setupDeploymentIdentity } from "./setup-lock.mjs";
 import { privateEnv } from "./setup-host.mjs";
 
@@ -54,6 +60,7 @@ const TAB_WORDS = Object.freeze({
 	"conversion-failed": "GitHub did not turn its code into the App's credentials (a code works once, for an hour). Go back to the console and start again.",
 	"conversion-unreachable": "GitHub could not be reached to finish the App. Go back to the console and start again.",
 	"session-ended": "This setup has ended. Go back to the console and start again.",
+	"form-opened": "GitHub's form for this setup was already opened, and it is served once. Go back to the tab it opened, or stop this setup in the console and start it again.",
 });
 const tabPage = (text) => `<!doctype html>\n<meta charset="utf-8">\n<title>pi-dispatch: GitHub App</title>\n<p>${text}</p>\n`;
 
@@ -96,6 +103,13 @@ export function makeGithubAppSession({ send, dir, fs = { ...nodeFs, ...ENV_WRITE
 	let converting = false;
 	let written = false;
 	let refusals = 0;
+	// The form is served once per door, and only while no App was created and no conversion runs (security review of
+	// #1265): a form served again would hand out the state for the whole setup.
+	let formServed = false;
+	let lanServer = null;
+	// Callbacks to the listener that carried no state of this setup's: counted, never said (any page in a browser on this
+	// host can ask the listener for one, and each would take a place the person's own refusals need).
+	let strays = 0;
 	let over = null;
 	const timers = [];
 	const enders = [];
@@ -151,8 +165,20 @@ export function makeGithubAppSession({ send, dir, fs = { ...nodeFs, ...ENV_WRITE
 		const htmlUrl = typeof body.html_url === "string" && body.html_url.startsWith("https://github.com/") && body.html_url.length <= 256 && URL.canParse(body.html_url) ? body.html_url : `https://github.com/apps/${body.slug}`;
 		app = { id: body.id, slug: body.slug, owner, htmlUrl, pem: body.pem, webhookSecret: typeof body.webhook_secret === "string" && body.webhook_secret !== "" ? body.webhook_secret : null };
 		const facts = { id: app.id, slug: app.slug, owner, htmlUrl };
+		closeLan();
 		send({ t: "created", app: facts });
 		return { app: facts };
+	}
+
+	/** The LAN side has one use, the form: it closes once the form was served or GitHub created the App. */
+	function closeLan() {
+		if (lanServer === null) return;
+		try {
+			lanServer.close();
+		} catch {
+			/* already closed */
+		}
+		lanServer = null;
 	}
 
 	function handler(lanSide) {
@@ -168,19 +194,31 @@ export function makeGithubAppSession({ send, dir, fs = { ...nodeFs, ...ENV_WRITE
 				return page(400, tabPage("Not an address this setup answers."));
 			}
 			if (req.method !== "GET") return page(405, tabPage("Not an address this setup answers."));
+			// The loopback side answers its own name alone (security review of #1265): a page another site serves, asking
+			// through a name it made point here, is no browser GitHub sent back.
+			if (!lanSide && ![`127.0.0.1:${port}`, `localhost:${port}`].includes(String(req.headers.host ?? "").toLowerCase())) return page(421, tabPage("Not an address this setup answers."));
 			const parts = url.pathname.split("/");
 			if (parts.length === 3 && parts[1] === "start" && over === null && sameToken(parts[2], door)) {
+				if (formServed || app !== null || converting) return page(410, tabPage(TAB_WORDS["form-opened"]));
+				formServed = true;
 				const postTarget = `${start.org ? `https://github.com/organizations/${encodeURIComponent(start.org)}/settings/apps/new` : "https://github.com/settings/apps/new"}?state=${encodeURIComponent(state)}`;
 				const manifest = buildManifest({ name: start.name, redirectUrl: `http://127.0.0.1:${port}/callback`, webhookUrl: start.shape === "webhook" ? start.webhookUrl : undefined, mergeIdentity: start.shape === "merge-identity" });
-				return page(200, buildFormPage(manifest, postTarget), { "content-security-policy": FORM_POLICY });
+				page(200, buildFormPage(manifest, postTarget), { "content-security-policy": FORM_POLICY });
+				closeLan();
+				return;
 			}
 			// GitHub's way back is on the loopback listener alone: a LAN side never takes a code.
 			if (!lanSide && url.pathname === "/callback") {
-				const codes = url.searchParams.getAll("code");
+				// The pasted address's own rule (`githubCallbackQueryOf`): a code or a state that is no token is refused here
+				// too, before a state is compared or GitHub is asked.
+				const judged = githubCallbackQueryOf(url.searchParams);
+				// Said to the console only for a callback that carries this setup's own state: any other is a stray, counted.
 				const states = url.searchParams.getAll("state");
-				handleCallback({ code: codes.length === 1 ? codes[0] : "", state: states.length === 1 ? states[0] : "" }).then((got) => {
+				const ours = states.length === 1 && sameToken(states[0], state);
+				(judged.refusal ? Promise.resolve({ reason: judged.refusal }) : handleCallback(judged)).then((got) => {
 					if (got.app) return page(200, tabPage(TAB_WORDS.created));
-					if (refusals < limits.refusalsKept && !["conversion-failed", "conversion-unreachable"].includes(got.reason)) {
+					if (!ours) strays += 1;
+					else if (refusals < limits.refusalsKept && !["conversion-failed", "conversion-unreachable"].includes(got.reason)) {
 						refusals += 1;
 						send({ t: "refused", reason: got.reason });
 					}
@@ -244,12 +282,20 @@ export function makeGithubAppSession({ send, dir, fs = { ...nodeFs, ...ENV_WRITE
 				return { state: "refused", reason: "key-file-exists" };
 			}
 			written = true;
+			// Which lines landed, by name, so a write that stopped part way says which it wrote and which it did not.
+			const done = [];
 			try {
-				for (const l of planned.plan.lines) updateEnvFile(join(dir, ".env"), l.key, l.after.value, { fs, narrow: true, overwrite: true });
+				for (const l of planned.plan.lines) {
+					updateEnvFile(join(dir, ".env"), l.key, l.after.value, { fs, narrow: true, overwrite: true });
+					done.push(l.key);
+				}
 				// Never over a secret the `.env` holds: the receiver and the hooks already configured verify with it.
-				if (planned.plan.webhookSecret === "write") updateEnvFile(join(dir, ".env"), "WEBHOOK_SECRET", app.webhookSecret, { fs, narrow: true });
+				if (planned.plan.webhookSecret === "write") {
+					updateEnvFile(join(dir, ".env"), "WEBHOOK_SECRET", app.webhookSecret, { fs, narrow: true });
+					done.push("WEBHOOK_SECRET");
+				}
 			} catch {
-				return { state: "partial", reason: "env-unsafe" };
+				return { state: "partial", reason: "env-unsafe", written: done };
 			}
 			return { state: "applied", reason: "ready" };
 		} finally {
@@ -345,9 +391,9 @@ export function makeGithubAppSession({ send, dir, fs = { ...nodeFs, ...ENV_WRITE
 				port = loop.port;
 				let openUrl = `http://127.0.0.1:${port}/start/${door}`;
 				if (start.lan) {
-					const lan = await listen(start.lan, handler(true));
-					servers.push(lan);
-					openUrl = `http://${start.lan}:${lan.port}/start/${door}`;
+					lanServer = await listen(start.lan, handler(true));
+					servers.push(lanServer);
+					openUrl = `http://${start.lan}:${lanServer.port}/start/${door}`;
 				}
 				const startedAt = Number(now());
 				timers.push(setTimer(() => { if (app === null) finish("callback-timeout"); }, limits.callbackMs));
@@ -379,7 +425,7 @@ export function makeGithubAppSession({ send, dir, fs = { ...nodeFs, ...ENV_WRITE
 			}
 			if (msg.write && typeof msg.write === "object" && typeof msg.write.expected === "string") {
 				const got = await write(msg.write.expected);
-				return answer(ref, got.state, got.reason);
+				return answer(ref, got.state, got.reason, got.written ? { written: got.written } : {});
 			}
 			if (msg.installation && typeof msg.installation === "object" && typeof msg.installation.expected === "string") {
 				const got = await writeInstallation(msg.installation);
@@ -400,8 +446,9 @@ export function makeGithubAppSession({ send, dir, fs = { ...nodeFs, ...ENV_WRITE
 			if (over !== null) resolve(over);
 			else enders.push(resolve);
 		}),
-		/** For a test: the listener's port. */
+		/** For a test: the listener's port, and how many stray callbacks it counted and did not say. */
 		port: () => port,
+		strays: () => strays,
 	};
 }
 
