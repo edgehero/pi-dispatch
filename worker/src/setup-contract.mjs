@@ -3,8 +3,8 @@ export const SETUP_VERSION = 1;
 export const SETUP_LIMITS = Object.freeze({ inputBytes: 64 * 1024, outputBytes: 256 * 1024, keyBytes: 4096, serviceMs: 60_000, doctorMs: 120_000, killGraceMs: 2000, readinessMs: 90_000 });
 export const SETUP_OPERATIONS = Object.freeze(["setup-worker-install", "setup-worker-start", "setup-worker-stop", "setup-worker-restart", "setup-receiver-install", "setup-receiver-start", "setup-receiver-stop", "setup-receiver-restart", "setup-egress-start", "setup-doctor", "setup-provider-key", "setup-provider-key-replace", "setup-env-set", "setup-env-unset"]);
 export const SETUP_STATES = Object.freeze(["planned", "unchanged", "applied", "refused", "partial", "unknown"]);
-export const SETUP_REASONS = Object.freeze(["ready", "invalid-request", "unsupported", "unavailable", "unsafe-deployment", "unsafe-entry", "foreign-service", "missing-service", "missing-receiver", "service-exists", "manager-unavailable", "unsafe-dependencies", "plan-stale", "setup-busy", "process-failed", "process-timeout", "readback-unavailable", "already-running", "egress-off", "gateway-egress", "remote-runtime", "unsafe-proxy", "proxy-refresh-required", "provider-unsupported", "provider-host-auth", "provider-shadowed", "provider-managed", "key-present", "key-missing", "key-invalid", "env-unsafe", "doctor-incomplete", "doctor-published", "expired", "wrong-host", "running", "restarting", "not-managed", "requests-full", "host-takes-no-requests", "host-not-live", "host-did-not-answer", "registry-unread", "key-unknown", "key-never", "key-local", "key-secret", "invalid-value", "settings-invalid", "seal-invalid", "key-not-secret", "no-seal-key", "seal-key-changed", "app-hook-failed", "leftover-gone", "leftover-held", "no-pi-setup", "pi-literal-secret", "no-overlay-dir"]);
-export const SETUP_EFFECTS = Object.freeze(["write-worker-unit", "write-receiver-unit", "start-worker", "start-receiver", "stop-worker", "stop-receiver", "restart-worker", "restart-receiver", "write-stack-files", "start-valkey", "start-proxy", "start-keeper", "write-provider-key", "publish-doctor", "start-doctor", "restart-scheduled", "write-env", "write-settings", "set-app-hook", "remove-leftover", "start-import"]);
+export const SETUP_REASONS = Object.freeze(["ready", "invalid-request", "unsupported", "unavailable", "unsafe-deployment", "unsafe-entry", "foreign-service", "missing-service", "missing-receiver", "service-exists", "manager-unavailable", "unsafe-dependencies", "plan-stale", "setup-busy", "process-failed", "process-timeout", "readback-unavailable", "already-running", "egress-off", "gateway-egress", "remote-runtime", "unsafe-proxy", "proxy-refresh-required", "provider-unsupported", "provider-host-auth", "provider-shadowed", "provider-managed", "key-present", "key-missing", "key-invalid", "env-unsafe", "doctor-incomplete", "doctor-published", "expired", "wrong-host", "running", "restarting", "not-managed", "requests-full", "host-takes-no-requests", "host-not-live", "host-did-not-answer", "registry-unread", "key-unknown", "key-never", "key-local", "key-secret", "invalid-value", "settings-invalid", "seal-invalid", "key-not-secret", "no-seal-key", "seal-key-changed", "app-hook-failed", "leftover-gone", "leftover-held", "no-pi-setup", "pi-literal-secret", "no-overlay-dir", "auth-unconfigured", "auth-connection-unknown", "auth-other-host", "auth-connection-inactive", "auth-usage-unsupported", "usage-unavailable", "trial-not-needed", "login-busy", "login-gone", "login-not-asking"]);
+export const SETUP_EFFECTS = Object.freeze(["write-worker-unit", "write-receiver-unit", "start-worker", "start-receiver", "stop-worker", "stop-receiver", "restart-worker", "restart-receiver", "write-stack-files", "start-valkey", "start-proxy", "start-keeper", "write-provider-key", "publish-doctor", "start-doctor", "restart-scheduled", "write-env", "write-settings", "set-app-hook", "remove-leftover", "start-import", "start-login", "send-login-answer", "stop-login", "sign-out", "read-usage", "grant-trial"]);
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const keys = (value, allowed) => object(value) && Object.keys(value).every((key) => allowed.includes(key));
 const short = (value, max = 128) => typeof value === "string" && value.length > 0 && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value);
@@ -63,7 +63,7 @@ export { validSetupRequest as validateSetupRequest, validSetupResult as validate
  * `host-did-not-answer` and `registry-unread` (the host's row was not read, which is not a row that is absent). Effects: `start-doctor` and `restart-scheduled`.
  */
 export const HOST_REQUESTS_VERSION = 1;
-export const HOST_OPERATIONS = Object.freeze(["doctor", "worker-restart", "receiver-restart", "egress-start", "env-set", "env-unset", "overlay-set", "overlay-unset", "leftover-remove", "import-pi"]);
+export const HOST_OPERATIONS = Object.freeze(["doctor", "worker-restart", "receiver-restart", "egress-start", "env-set", "env-unset", "overlay-set", "overlay-unset", "leftover-remove", "import-pi", "auth-login", "auth-logout", "auth-usage", "auth-trial"]);
 /**
  * Issue #1293 (PR 6): a leftover job container's removal, and the import of the host's own pi setup into its overlay.
  * `leftover-remove` names one container (`{ name }`, a `pi-job-` name) or all of them (`{ all: true }`); its plan lists
@@ -77,6 +77,28 @@ export const HOST_OPERATIONS = Object.freeze(["doctor", "worker-restart", "recei
  * Effects: `remove-leftover` and `start-import`.
  */
 export const LEFTOVER_OUTCOMES = Object.freeze(["removed", "running", "held", "unknown"]);
+/**
+ * Issue #1293 (PR 6b): a subscription connection's sign-in, sign-out, usage read and quota trial, done by the worker of the
+ * host that owns the connection (where its credentials file lives), never copied between hosts. Each names one
+ * connection (`{ connection }`). `auth-login` is a bounded session on the host in three steps, each its own plan and apply:
+ * `start` (the worker's own `auth login <connection> --frames` child, one at a time per host, killed at
+ * `HOST_LIMITS.loginBoundMs`), `answer` (`{ session, ask }`, the person's answer to the session's open question, sealed to
+ * the host's key at the apply alone, as a secret's `env-set` is: it may carry an authorization code) and `cancel`
+ * (`{ session }`). The session's frames (the provider's link, a device code, the question, the outcome; never an answer)
+ * are published at `host:login:<host>:<session>` (`hostLoginKey`, `host-auth.mjs`) for the console to read. Reasons:
+ * `auth-unconfigured` (this host has no subscription connections), `auth-connection-unknown`, `auth-other-host` (another
+ * host owns it), `auth-connection-inactive` (not its provider's selected connection, which a trial needs),
+ * `auth-usage-unsupported`, `usage-unavailable` (the provider's usage read gave nothing just now), `trial-not-needed` (the
+ * quota is not exhausted with an unknown reset, or a trial waits already), `login-busy` (a sign-in is under way on this
+ * host), `login-gone` (no such session runs here now) and `login-not-asking` (the session asks nothing now, or another
+ * question). Effects: `start-login`, `send-login-answer`, `stop-login`, `sign-out`, `read-usage` and `grant-trial`.
+ */
+export const HOST_AUTH_OPERATIONS = Object.freeze(["auth-login", "auth-logout", "auth-usage", "auth-trial"]);
+export const AUTH_LOGIN_STEPS = Object.freeze(["start", "answer", "cancel"]);
+/** A connection's credential state as the host's safe status says it (`auth-connections.mjs` `safe`), `unknown` past it. */
+export const AUTH_STATES = Object.freeze(["connected", "disconnected", "reauth-required", "refresh-uncertain", "adapter-unavailable", "unknown"]);
+/** Whether a request is a sign-in's answer: the one auth request that carries a sealed value, at its apply alone. */
+export const loginAnswerOp = (op, input) => op === "auth-login" && input?.step === "answer";
 /** Issue #1293 (PR 4): the operations that change a host's settings, the `.env` and the settings overlay. */
 export const HOST_ENV_OPERATIONS = Object.freeze(["env-set", "env-unset"]);
 export const HOST_OVERLAY_OPERATIONS = Object.freeze(["overlay-set", "overlay-unset"]);
@@ -91,7 +113,7 @@ export const HOST_RESTART_MODES = Object.freeze(["drained", "now"]);
  * for a plan and thirty for an apply, 32 pending per host, results kept 7 days and 1,000 jobs, a drained restart's
  * deadline 1 to 240 minutes, and a request stamped up to 30 seconds ahead of the host's clock still taken.
  */
-export const HOST_LIMITS = Object.freeze({ requestTtlMs: 120_000, planWaitMs: 10_000, applyWaitMs: 30_000, pendingMax: 32, resultAgeSeconds: 7 * 86_400, resultCount: 1000, deadlineMinMinutes: 1, deadlineMaxMinutes: 240, aheadMs: 30_000, jobsListed: 20, envValueMax: 1024, overlayValueMax: 128, envDrainedMinutes: 30, secretValueMax: 4096, leftoversMax: 32, venuesMax: 8, importNamesListed: 20, importBoundMs: 600_000 });
+export const HOST_LIMITS = Object.freeze({ requestTtlMs: 120_000, planWaitMs: 10_000, applyWaitMs: 30_000, pendingMax: 32, resultAgeSeconds: 7 * 86_400, resultCount: 1000, deadlineMinMinutes: 1, deadlineMaxMinutes: 240, aheadMs: 30_000, jobsListed: 20, envValueMax: 1024, overlayValueMax: 128, envDrainedMinutes: 30, secretValueMax: 4096, leftoversMax: 32, venuesMax: 8, importNamesListed: 20, importBoundMs: 600_000, loginBoundMs: 300_000, loginKeepMs: 120_000, loginAsksMax: 4, loginAnswerMax: 4096, loginFramesMax: 16, authCallMs: 20_000, usageWindowsMax: 8 });
 /**
  * Issue #1293 (PR 5, `INT-HOST-SEAL-KEY`): a secret's `env-set` is Add (the slot empty) or Replace (the slot holds a
  * value), as a provider key's is (`INT-CONSOLE-SETUP-HOST`), and carries its value only at the apply, sealed to the host's
@@ -142,6 +164,45 @@ const venueName = (v) => typeof v === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(
 const entryName = (v) => typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(v);
 const packageName = (v) => typeof v === "string" && v.length <= 214 && /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/.test(v);
 const names = (list, ok, max) => Array.isArray(list) && list.length <= max && new Set(list).size === list.length && list.every(ok);
+/** A subscription connection's id (`INT-AUTH-CONNECTIONS-FILE-CONTRACT`), and a sign-in session's id, 32 hex. */
+export const connectionName = (v) => typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(v);
+const sessionId = (v) => typeof v === "string" && /^[a-f0-9]{32}$/.test(v);
+const authProvider = (v) => v === null || v === "openai" || v === "anthropic";
+const askNumber = (v) => count(v, HOST_LIMITS.loginAsksMax) && v >= 1;
+
+/** A sign-in's input by its step, rebuilt from its closed fields, or null. */
+function loginInputOf(input) {
+	if (!object(input) || !connectionName(input.connection) || !AUTH_LOGIN_STEPS.includes(input.step)) return null;
+	const base = { connection: input.connection, step: input.step };
+	if (input.step === "start") return keys(input, ["connection", "step"]) ? base : null;
+	if (input.step === "cancel") return keys(input, ["connection", "step", "session"]) && sessionId(input.session) ? { ...base, session: input.session } : null;
+	if (!keys(input, ["connection", "step", "session", "ask", "sealed"]) || !sessionId(input.session) || !askNumber(input.ask)) return null;
+	if (input.sealed !== undefined && !sealedShape(input.sealed)) return null;
+	const s = input.sealed;
+	return { ...base, session: input.session, ask: input.ask, ...(s !== undefined ? { sealed: { v: s.v, keyId: s.keyId, epk: s.epk, nonce: s.nonce, ct: s.ct } } : {}) };
+}
+
+/** One usage window as a usage read answers it: closed words, a whole percent, a reset time. */
+const usageWindow = (w) => keys(w, ["window", "scope", "usedPercent", "resetAt", "state"]) && ["five-hour", "seven-day", "other"].includes(w.window) && ["account", "scoped", "unknown"].includes(w.scope) && (w.usedPercent === null || count(w.usedPercent, 10_000)) && at(w.resetAt) && ["available", "exhausted", "unknown"].includes(w.state);
+
+/** What an auth operation's plan says it saw: the connection, its provider and state, and each step's own facts. */
+function authPlanOk(op, plan) {
+	if (!object(plan) || !connectionName(plan.connection)) return false;
+	if (op === "auth-login") {
+		if (plan.step === "start") return keys(plan, ["step", "connection", "provider", "state", "boundSec", "busy", "session"]) && authProvider(plan.provider) && AUTH_STATES.includes(plan.state) && count(plan.boundSec, 3600) && bool(plan.busy) && (plan.session === undefined || sessionId(plan.session));
+		if (plan.step === "answer") return keys(plan, ["step", "connection", "session", "ask", "kind"]) && sessionId(plan.session) && askNumber(plan.ask) && ["text", "select"].includes(plan.kind);
+		if (plan.step === "cancel") return keys(plan, ["step", "connection", "session", "running"]) && sessionId(plan.session) && bool(plan.running);
+		return false;
+	}
+	if (op === "auth-logout") return keys(plan, ["connection", "provider", "state", "revoked"]) && authProvider(plan.provider) && AUTH_STATES.includes(plan.state) && (plan.revoked === undefined || bool(plan.revoked));
+	if (op === "auth-usage") {
+		return keys(plan, ["connection", "provider", "state", "observedAt", "quota", "windows"]) && authProvider(plan.provider) && AUTH_STATES.includes(plan.state)
+			&& (plan.observedAt === undefined || at(plan.observedAt)) && (plan.quota === undefined || ["available", "exhausted", "unknown"].includes(plan.quota))
+			&& (plan.windows === undefined || (Array.isArray(plan.windows) && plan.windows.length <= HOST_LIMITS.usageWindowsMax && plan.windows.every(usageWindow)));
+	}
+	if (op === "auth-trial") return keys(plan, ["connection", "provider", "blocked", "trialAvailable"]) && authProvider(plan.provider) && bool(plan.blocked) && bool(plan.trialAvailable);
+	return false;
+}
 
 /**
  * A host operation's input, rebuilt from a closed set (null where it is not one): `worker-restart` takes `mode`, and
@@ -171,6 +232,9 @@ export function hostInputOf(op, input) {
 		if (Object.hasOwn(input, "name")) return leftoverName(input.name) ? { name: input.name } : null;
 		return input.all === true ? { all: true } : null;
 	}
+	// Issue #1293 (PR 6b): one connection by its id; a sign-in by its step, its answer sealed at the apply alone.
+	if (op === "auth-login") return loginInputOf(input);
+	if (HOST_AUTH_OPERATIONS.includes(op)) return keys(input, ["connection"]) && connectionName(input.connection) ? { connection: input.connection } : null;
 	return HOST_OPERATIONS.includes(op) && (input === undefined || keys(input, [])) ? {} : null;
 }
 
@@ -203,6 +267,7 @@ function hostPlanOk(op, plan) {
 		return keys(plan, ["boundSec", "running", "models", "skills", "append", "mcp", "extensions", "extensionsMore", "blocked", "disabled", "packages", "packagesMore"]) && count(plan.boundSec, 3600) && bool(plan.running) && bool(plan.models) && count(plan.skills) && bool(plan.append) && bool(plan.mcp)
 			&& names(plan.extensions, entryName, HOST_LIMITS.importNamesListed) && count(plan.extensionsMore) && count(plan.blocked) && count(plan.disabled) && names(plan.packages, packageName, HOST_LIMITS.importNamesListed) && count(plan.packagesMore);
 	}
+	if (HOST_AUTH_OPERATIONS.includes(op)) return authPlanOk(op, plan);
 	if (op === "egress-start") return keys(plan, ["running", "engine", "effects"]) && bool(plan.running) && ["docker", "podman"].includes(plan.engine) && Array.isArray(plan.effects) && plan.effects.length <= SETUP_EFFECTS.length && plan.effects.every((e) => SETUP_EFFECTS.includes(e));
 	return false;
 }

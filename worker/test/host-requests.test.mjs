@@ -55,18 +55,21 @@ test("a request is rebuilt field by field from the closed vocabulary; an unknown
 test("the vocabulary is one list, checked both ways: every reason and effect the consumer and its operations name is in the closed lists", () => {
 	const src = (rel) => readFileSync(fileURLToPath(new URL(`../src/${rel}`, import.meta.url)), "utf8");
 	const named = new Set();
-	for (const file of ["host-requests.mjs", "host-operations.mjs", "host-env-ops.mjs"]) {
+	for (const file of ["host-requests.mjs", "host-operations.mjs", "host-env-ops.mjs", "host-auth.mjs"]) {
 		for (const m of src(file).matchAll(/(?:refused\(|reason: |answer\("[a-z]+", )"([a-z-]+)"/g)) named.add(m[1]);
 		for (const m of src(file).matchAll(/refused: "([a-z-]+)"/g)) named.add(m[1]);
 	}
 	assert.ok(named.size >= 10, `the scan finds the names (${[...named].join(", ")})`);
 	for (const reason of named) assert.ok(SETUP_REASONS.includes(reason), `${reason} is a closed reason`);
-	for (const effect of ["start-doctor", "restart-scheduled", "restart-receiver", "start-proxy", "write-env", "write-settings", "remove-leftover", "start-import"]) assert.ok(SETUP_EFFECTS.includes(effect));
+	for (const effect of ["start-doctor", "restart-scheduled", "restart-receiver", "start-proxy", "write-env", "write-settings", "remove-leftover", "start-import", "start-login", "send-login-answer", "stop-login", "sign-out", "read-usage", "grant-trial"]) assert.ok(SETUP_EFFECTS.includes(effect));
+	for (const file of ["host-auth.mjs"]) for (const m of src(file).matchAll(/effects: \["([a-z-]+)"\]/g)) assert.ok(SETUP_EFFECTS.includes(m[1]), `${m[1]} is a closed effect`);
 	// The child's operation for each host operation is one the child knows, and every host operation has one but the
 	// overlay's (issue #1293 PR 4): this console's own settings.json is the console's own `setting-set` to write. Nor the
 	// two of PR 6: a leftover is judged against the jobs a running worker holds (a stopped one holds none, and its next
 	// start's boot reaper removes every leftover), and the import is the running worker's own bounded child.
-	assert.deepEqual(Object.keys(HOST_CHILD_OPERATIONS).sort(), HOST_OPERATIONS.filter((op) => !HOST_OVERLAY_OPERATIONS.includes(op) && !["leftover-remove", "import-pi"].includes(op)).sort());
+	// Nor the four of PR 6b: a connection is signed in, out, read and trialled by the worker of the host that owns it, and
+	// the console's own host keeps its browser sign-in (`setup-login.mjs`) where that worker takes no requests.
+	assert.deepEqual(Object.keys(HOST_CHILD_OPERATIONS).sort(), HOST_OPERATIONS.filter((op) => !HOST_OVERLAY_OPERATIONS.includes(op) && !["leftover-remove", "import-pi", "auth-login", "auth-logout", "auth-usage", "auth-trial"].includes(op)).sort());
 	for (const op of Object.values(HOST_CHILD_OPERATIONS)) assert.ok(SETUP_OPERATIONS.includes(op));
 	// The consumer's switch is the list: the operations module answers each, and nothing else.
 	const ops = src("host-operations.mjs");

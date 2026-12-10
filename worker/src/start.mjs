@@ -4,7 +4,7 @@ import { readLocalWorkspaceIdentity } from "./local-workspace.mjs";
 import { makeHistoryReader, serveHistory } from "./history-reader.mjs";
 import { serveArtifacts } from "./artifacts-channel.mjs";
 import { keepServing } from "./keep-serving.mjs";
-import { subscriptionRoutes } from "./subscription-runtime.mjs";
+import { subscriptionIdentity, subscriptionRoutes } from "./subscription-runtime.mjs";
 import { configuredSubscriptions } from "./subscription-config.mjs";
 import { publishSubscriptionStatus } from "./subscription-status.mjs";
 import { readBusy as canaryBusy } from "./canary-lock.mjs";
@@ -131,6 +131,7 @@ import { startHostRequestsWorker } from "./host-requests.mjs";
 import { HOST_SEAL_KEY_FILE, hostSealOpener, loadHostSealKey } from "./host-seal.mjs";
 import { makeGithubAppHook } from "./github-app-hook.mjs";
 import { egressOps, makeHostOperations, receiverOps } from "./host-operations.mjs";
+import { makeAuthOperations, makeHostLogins } from "./host-auth.mjs";
 import { makeWorkerRestart } from "./worker-restart.mjs";
 import { bootRestartNeeded } from "./restart-needed.mjs";
 import { HOST_LIMITS, HOST_REQUESTS_VERSION } from "./setup-contract.mjs";
@@ -1091,6 +1092,9 @@ export async function startWorker(
 		// Issue #1293: the host request consumer and the boot read of the `.env` for `restartNeeded`, seams so a wiring test
 		// sees what each is handed, builds no BullMQ Worker and reads no deployment file.
 		startHostRequestsWorker: startHostRequestsWorkerFn = startHostRequestsWorker,
+		// Issue #1293 (PR 6b): this host's subscription sign-in sessions, a seam so a wiring test sees what the session is
+		// handed (its CLI entry, folder and publish) and starts no child.
+		makeHostLogins: makeHostLoginsFn = makeHostLogins,
 		bootRestartNeeded: bootRestartNeededFn = bootRestartNeeded,
 		// Issue #1293 (PR 5, INT-HOST-SEAL-KEY): this host's seal key, made in the deployment folder at the first start, a seam
 		// so a wiring test makes no file in its working folder.
@@ -4825,6 +4829,29 @@ export async function startWorker(
 				}
 				return names;
 			};
+			// Issue #1293 (PR 6b): a subscription connection this host owns, signed in, signed out, its usage read and a trial
+			// granted when a person asks. The sign-in is a bounded session of the worker's own `auth login --frames` child, its
+			// frames published under `host:login:<host>:<session>`; the rest are this process's own subscription service, as
+			// the CLI's `auth` runs them. A host that configures no connection answers each `auth-unconfigured`.
+			const hostLogins = subscriptions
+				? makeHostLoginsFn({ host: config.workerName, cliPath: fileURLToPath(new URL("./cli.mjs", import.meta.url)), cwd: deployDir, env, publish: (key, value, ttlMs) => Promise.race([redis.set(key, value, "PX", ttlMs), new Promise((_, reject) => setTimeout(reject, 3_000, new Error("login publish did not answer")).unref?.())]), log })
+				: null;
+			if (hostLogins) extraClosers.push({ close: () => hostLogins.close() });
+			const authOps = makeAuthOperations({
+				host: config.workerName,
+				logins: hostLogins,
+				seal: hostSeal,
+				now,
+				auth: subscriptions
+					? {
+						status: () => subscriptions.auth.status(),
+						logout: (id, opts) => subscriptions.auth.logout(id, opts),
+						usage: (id, opts) => subscriptions.runtime.usage(id, opts),
+						quota: (row) => subscriptions.quota.read(subscriptionIdentity(row)),
+						grantTrial: (row, expectedVersion) => subscriptions.quota.grantOneTrial(subscriptionIdentity(row), { expectedVersion, actorKind: "person" }),
+					}
+					: null,
+			});
 			const operations = makeHostOperations({
 				host: config.workerName,
 				doctor: () => doctorRuns,
@@ -4871,6 +4898,7 @@ export async function startWorker(
 					remove: (name, venue) => backends.containerGone(name, { backend: venue }, { force: true }),
 				},
 				importPi: { overlayDir: config.globalPiDir, boundMs: HOST_LIMITS.importBoundMs, spawner: importRuns, survey: () => surveyImportPi({ from: agentDirFrom(env), packagesFile: env.PI_PACKAGES_FILE || join(deployDir, "pi-packages.json") }) },
+				auth: authOps,
 				now,
 			});
 			const hostRequests = startHostRequestsWorkerFn({ connection: valkeyConn(), host: config.workerName, operations, now, log });

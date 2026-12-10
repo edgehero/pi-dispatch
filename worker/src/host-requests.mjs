@@ -13,7 +13,8 @@
  *   - A request lives two minutes: the consumer refuses an older one as `expired`, and the console stops waiting sooner.
  *   - The consumer runs at concurrency one, and logs one line per request (its operation, phase, id and who asked; never
  *     a value). A host whose own `.env` sets `PI_HOST_REQUESTS=0` starts none.
- *   - A request that carries a sealed value (issue #1293 PR 5, `INT-HOST-SEAL-KEY`: a secret's `env-set` apply) is removed
+ *   - A request that carries a sealed value (issue #1293 PR 5, `INT-HOST-SEAL-KEY`: a secret's `env-set` apply, and since
+ *     PR 6b a sign-in's answer, `auth-login`'s `answer` step) is removed
  *     from Valkey when it completes or fails (`removeOnComplete`, `removeOnFail`), so its ciphertext lives only while it
  *     waits or runs; its answer, which never holds the value, is kept beside it for the request's two minutes
  *     (`host:req:result:<host>:<id>`), where the console reads it.
@@ -28,7 +29,7 @@ import { assertJudgedConnection, onValkeyError } from "./connection.mjs";
 import { TOKEN_NAME_RE } from "./console-tokens.mjs";
 import { WORKER_NAME_RE, hostRequestsQueueName } from "./worker-name.mjs";
 import { RELEASE_IF_MINE } from "./fleet-lease.mjs";
-import { HOST_LIMITS, HOST_OPERATIONS, HOST_PHASES, HOST_REQUESTS_VERSION, hostInputOf, validHostResult } from "./setup-contract.mjs";
+import { HOST_LIMITS, HOST_OPERATIONS, HOST_PHASES, HOST_REQUESTS_VERSION, hostInputOf, loginAnswerOp, validHostResult } from "./setup-contract.mjs";
 
 export { hostRequestsQueueName } from "./worker-name.mjs";
 
@@ -46,8 +47,8 @@ const object = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 export const hostRequestSlotKey = (host, slot) => `host:req:pending:${host}:${slot}`;
 /** A sealed request's answer once its job is gone (issue #1293 PR 5), for the request's two minutes: never a value. */
 export const hostRequestResultKey = (host, id) => `host:req:result:${host}:${id}`;
-/** Whether a request carries a sealed value: its job is removed when it ends, and its answer kept apart. */
-export const carriesSealed = (request) => request?.op === "env-set" && request?.input?.sealed !== undefined;
+/** Whether a request carries a sealed value (a secret's set, a sign-in's answer): its job is removed when it ends, and its answer kept apart. */
+export const carriesSealed = (request) => (request?.op === "env-set" || loginAnswerOp(request?.op, request?.input)) && request?.input?.sealed !== undefined;
 
 /** `metaWrite` is `makeQueue`'s (issue #1036): false for a reader that writes nothing by building its queues. */
 export function makeHostRequestsQueue(connection, { host, metaWrite = true } = {}) {
@@ -69,6 +70,8 @@ export function hostRequestOf(raw) {
 	// Issue #1293 (PR 5): a secret's set carries its sealed value with the apply alone, and asks for the App's webhook
 	// secret there alone: a plan that carried a value would hold it in Valkey for nothing.
 	if (raw.op === "env-set" && input.mode !== undefined && ((raw.phase === "apply") !== (input.sealed !== undefined) || (input.appHook !== undefined && raw.phase !== "apply"))) return { refused: "invalid-request" };
+	// Issue #1293 (PR 6b): a sign-in's answer rides its apply alone, sealed, as a secret's value does.
+	if (loginAnswerOp(raw.op, input) && (raw.phase === "apply") !== (input.sealed !== undefined)) return { refused: "invalid-request" };
 	return { request: { version: HOST_REQUESTS_VERSION, id: raw.id, host: raw.host, by: raw.by, op: raw.op, phase: raw.phase, ...(raw.phase === "apply" ? { expected: raw.expected } : {}), input } };
 }
 
