@@ -206,7 +206,7 @@ def modelsedit_page():
                          ("Runs", '<span class="wf-box wf-box--sm">5 kept runs</span>'), ("Cap", '<span class="wf-box wf-box--sm">$1.00 a run</span>')])
     canary = wcard("Proposals and canaries", canary_form + acts(btn("Run a canary, up to $5.00", "", "play")) + nexts([("flag", "Doctor proposes claude-opus-5-5 for review", "claude-sonnet-5-5 retires on 1 Mar: the provider&#39;s lifecycle data names this replacement"),
                                                    ("play", "Canary: gpt-5.2 against claude-sonnet-5-5 on fix", "5 kept runs each: 4 against 4 completed, $0.92 against $1.10")]) +
-                   acts(btn("Adopt gpt-5.2 for fix", "", "done"), btn("Run 5 more", "ghost", "play")), id_="p-wme-canary")
+                   acts(btn("Adopt gpt-5.2 for fix", "", "done"), btn("Run 5 more", "ghost", "play")) + note("Today a canary runs on the host: it is long, paid and holds every start, and a worker restart would cut it off. These buttons wait for a canary that survives one; until then Models says why and folds the command (docs/canary.md)."), id_="p-wme-canary")
     inner = (head("Models", "Which model does what, edited here: a role, a pool, and what a change would refuse.") + subtabs(SYSTEM_TABS["Spend"], "Models", "Spend views") +
              f'<div class="wf-cols"><div class="wf-stack">{role}{pools}</div><div class="wf-stack">{quota}{canary}</div></div>')
     return wshell("Spend", ["System", "Spend", "Models", "Change fix"], inner)
