@@ -1879,6 +1879,21 @@ change, each with its audit row:
   it is signed in again). Read usage says each window's percent used and reset in its answer. A host whose worker
   publishes no seal key gets no Sign in; on this console's own host whose worker takes no requests, **Sign in here**
   (host setup's browser sign-in) stays.
+- **Upgrade** (issue #1293), on Fleet's row of a host whose worker runs an older release than this console ("Upgrade
+  build3 to 5.7.0"), on the host's page (Host operations, the release filled in with this console's, or one you type),
+  and as the lever of a job that waits for its host's upgrade (`newer-release`) on the overview's Waitlists, Fleet's
+  Delayed and the job's own page. The preview names every package it moves and to which version, the exact pi that
+  release pins, what restarts (the receiver where its service there is this deployment's, then the worker once its jobs
+  finish, or after 30 minutes), what does not (a console service on that host keeps its release until it is restarted
+  on its own), the mixed-version rules that apply while the fleet moves, a newer published release where the registry
+  knows one, and how its last upgrade ended. It is a danger confirm: it changes the code the host runs. The worker
+  installs exactly those versions with npm in its deployment folder, under umask 022 whatever its own, with no install
+  scripts, checks that what npm installed is what the preview named and that what its services run belongs to its account
+  alone, restarts the receiver and then itself. Its
+  Undo upgrades back to the exact versions it replaced, and only Undo goes back. A deployment that is not an npm install
+  (a git checkout or a linked package), a release the registry does not have, or files its group could already change
+  (the umask of 002 Debian and Ubuntu give, issue #1354) are refused, with what to do; nothing is installed. The page
+  says the upgrade was asked until the worker is back on the new release.
 
 The preview is what the host itself planned: it asks the host for a plan, and Confirm sends the plan's digest back,
 so a host that changed since the preview refuses and nothing is done. A restart cannot be taken back.

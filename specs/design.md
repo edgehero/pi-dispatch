@@ -4109,7 +4109,21 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   umask of 002 that Debian and Ubuntu give a user with a group of their own, issue #1354) is refused naming that path, its
   mode and what to run (`chmod -R go-w` on the deployment, then `umask 022` before any later npm install), never as a
   cache; `service install --host-setup` says the same. **REJECTED**: tightening the modes for the person, since this
-  command did not install those files and one its group could write may already have been changed. Packed-artifact verification
+  command did not install those files and one its group could write may already have been changed. AMENDED 2026-12-10
+  (#1371): the setup page says the same where host setup is refused for it (`setupWorkerEntry` keeps the deployment's
+  loose path, `unsafeEntryText` words it with `looseSetupAdvice` and says to restart the console, which checks the entry
+  when it starts), to an operator alone; and every rendered unit sets the umask of what its service writes (`UMask=0022`,
+  launchd's `Umask`), since a systemd user manager takes its umask from the same PAM stack as a login, 002 on Debian 13
+  for a user with a group of their own. An installed unit rendered before the line is still setup's own
+  (`setupOwnRenders`: today's render, the one before the umask, and the one before the managed marker too, never the
+  umask without the marker, which no release rendered), and doctor names it with the command that installs it again.
+  Measured on Debian with the user manager at 002: the run records and the settings overlay came out 664 under a unit
+  without the line and 644 under one with it; everything written with a mode of its own (the folders at 0700, the audit
+  log, its lock, the lifecycle log and the tokens file at 0600, the unit file at 0644) did not move, and nothing that
+  reads those files (the console's pages, doctor, a later write) refused them. **REJECTED**: setting the umask in each
+  process at its start (three programs to change where three units say it once, and a person who wants another umask
+  sets `UMask=` as for any service), and treating an older unit as foreign until it is installed again (every existing
+  install would lose its Setup actions at once). Packed-artifact verification
   must prove package discovery, dependency resolution and executable service paths without workspace symlinks.
   Existing `up` consent/adoption/proxy flags retain their meanings. Bootstrap starts the console, not the worker;
   it checks supported platform, manager, address, token file and deployment identity before changes, preserves
@@ -4381,6 +4395,28 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   so does a listed one no page says any more, so the list only shrinks unless a person writes an entry with its
   reason. The trigger page's heading over the fields it cannot edit said "By hand", then "Read only here", and says "Set
   by a person here" since PR 7 gave each of them a form.
+- **Upgrade, as built** (AMENDED 2026-12-10, PR 8; `INT-HOST-REQUESTS` `upgrade`): the host's own worker upgrades its
+  deployment folder, never the console and never the setup child (a stopped worker's host gets the folded commands).
+  The console sends a version alone; the worker reads what its folder has, asks the registry for each package at that
+  version with `npm view` and for the release's pi pin, and plans what restarts. The apply writes the record Undo reads,
+  answers at once (an install outlasts the console's wait, as a doctor run does), then installs with the npm beside its
+  own node, with no shell and an argument vector built from the plan, under umask 022 around the spawn alone, checks that
+  the lockfile records the integrity the preview bound and the entry its services run as the setup child would, restarts the receiver by its manager, and restarts itself last,
+  drained. Going back is Undo's alone and only to the exact versions the record names, so a writer of Valkey (`OQ-063`)
+  can ask a host to move only to a published release newer than its own, or back to what it ran before. The console
+  service on that host is not restarted by it: a console restart is a request of its own, and the preview says the
+  console keeps its release until then. **Why the order is the receiver, then the worker**: the worker's restart ends
+  the process that is installing, so it goes last; it stops taking jobs at once, so the mixed window is the drain. **The
+  residual**: a job the old worker already runs keeps running for up to the drain's 30 minutes over files the install
+  replaced, so a module it loads only then comes from the new release, the same window the documented `npm install`
+  then `service restart --drain` has; and a worker that dies during the install leaves the setup lock, which says
+  `setup-busy` until a person removes it, as the setup child's does. **REJECTED**: `npm` found on PATH (a unit's PATH is
+  its manager's, and a folder's `node_modules/.bin` on it would pick what runs) or through a shell; npm's output in a
+  result or the log (a registry error can carry a URL with a token); the console naming the packages, the pi version or
+  the registry; the planner's render for the receiver's restart after the install (it compares the unit with templates
+  the install has just replaced, so the old code would call a unit the new release rendered differently foreign); a
+  record of the outcome in the registry row (the next plan says how the last one ended, and the row's `version` says
+  the rest); and allowing a downgrade to any published release (Undo goes back to what ran, never further).
 - **Rejected**: settings in Valkey (two sources of truth, the failure `OQ-008` exists to refuse); a console that writes
   another host's files over the network or by ssh (a second writer beside each host's own, and every host's
   credentials on the console's); one queue for every host (a request is addressed to one host, as a sandbox control
@@ -21024,6 +21060,15 @@ file is the last problem, after every one the card orders. No golden draws it: t
 
 ## DES-WAITING-REASONS
 
+- **A newer-release wait's lever is Upgrade (AMENDED 2026-12-10, #1339, #1293 PR 8).** `waitActionsOf(row, ctx)` adds
+  **Upgrade** for a row held as `newer-release` whose host runs an older release than this console's own (`ctx.upgradeTo`,
+  the admin package's version): the record's `release`, else the host's registry row (`ctx.hostVersion`), and only where
+  the page may ask that host (`ctx.canAsk`: an operator, a console that is not read-only, a deployment read, a worker that
+  takes requests). Its label names the host and the release ("Upgrade build3 to 5.7.0"); its fields are the host and the
+  version, the `host-upgrade` action's. Waitlists draws it as the row's lever, Fleet's Delayed beside Cancel, and the
+  queued job's run page under the wait. A page that passes no `ctx` offers none, a release that is not newer offers none
+  (going back is Undo's), and a viewer and an agent keep the pages (`Open build3`, `See the update`), since the action is
+  a person's. The host page link stays beside it: the button says what the host will run, the page why it waits.
 - **The lever table gains a person's two actions, and two waits say their numbers (AMENDED 2026-12-09, #1336, #1337,
   #1338, #1339).** `WAIT_REASONS` (admin/src/console/wait-words.mjs) now says, beside each reason's pages and commands,
   which waits a person can lift on the row itself (`waitActionsOf`): **Start now** on `deferred-start`, `wait-hold`,
@@ -25123,3 +25168,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-10 (#1293, PR 6b, its security review) | **`DES-BROWSER-MANAGED-DEPLOYMENT` AMENDED**, the sign-in bullet: no sign-in starts once the worker is stopping and the login child ends itself when its stdin ends; the seal key pin is kept on disk beside the tokens file, REVERSING PR 5's rejection of a pin kept in a file, since a sign-in raised what a swapped key after a restart costs. |
 | 2026-12-10 (#1265, #1293 PR 9, the GitHub App from the browser) | **`DES-GH-APP-MANIFEST-SETUP` AMENDED**, NEW bullet "From the browser" (closes `OQ-054`): the same manifest flow as the console's child `setup github --frames`, driven by buttons each behind a preview, a Confirm and an audit row (Create on GitHub writes nothing and opens GitHub's form from the child's loopback listener in a new tab; GitHub's way back reaches the listener, or is pasted from a browser not on the host; Write the key; Install on GitHub's own page; the installation read back and written; Copy the key to another host, sealed by the child that holds it); the merge identity's App the same flow; what it adds to the terminal flow (a random `state` checked in constant time, the form behind a random door, one conversion per setup); `setup github` UNCHANGED, checked (the name rule moved to `setup-contract.mjs`); REJECTED with reasons: a manifest form on the console's origin, a credential-writing GET on the console, `window.open` after the confirm, the callback on the LAN listener, `localhost` as a pasted host, the console reading the key to seal it. **`DES-BROWSER-FIRST-RUN-SETUP` AMENDED**: the GitHub App is made on Set up; NEW bullet "Every step a button, every command folded" (each step a button where the console runs on its host, the command in the closed fold, the reason where there is no button; the overview's forge step sent to Set up, another host's proxy started by its worker, the viewer token step sent to Access; a viewer's invitation made on Access; the bootstrap card's fold; a placeholder's sentence in its fold's own line). **`DES-BROWSER-MANAGED-DEPLOYMENT` AMENDED**, the operations bullet: `github-app` as built is no host operation. **UNCHANGED, checked**: `DES-OPERATOR-CONSOLE` (its CSP, `form-action 'self'` and side-effect-free GETs stand as they were), `DES-FIRST-RUN-SETUP-WIZARD` (the pi setup still runs `setup github` itself), `DES-GH-POLLING-TRANSPORT` (the no-webhook shape writes `GITHUB_INGEST=poll` as before). |
 | 2026-12-10 (#1265, #1293 PR 9, the security review) | **`DES-GH-APP-MANIFEST-SETUP` AMENDED**, "From the browser": the form served once and only before an App or a conversion, the loopback listener answering its own name alone, and on a console reached over its LAN listener the create's preview saying what plain HTTP costs there (`OQ-054`'s residuals). Everything else in the entry UNCHANGED, checked. |
+| 2026-12-10 (#1293, PR 8, Upgrade; #1339; #1371) | **`DES-BROWSER-MANAGED-DEPLOYMENT` AMENDED**, NEW bullet "Upgrade, as built": the host's own worker upgrades its folder from a version alone; the record, the answer at once, npm through its own node with no shell under umask 022, the entry check, the receiver by its manager and itself last, drained; going back is Undo's alone and only to the recorded versions, which bounds what a writer of Valkey can ask (`OQ-063`); the console service not restarted, and why; the residuals (a job the old worker runs during the drain may load a module of the new release, as the documented commands' window; a lock a dead worker leaves); six rejected options. **`DES-BROWSER-FIRST-RUN-SETUP` AMENDED** (#1371), "Durable bootstrap": the setup page's `unsafe-entry` sentence names the loose path and mode as `looseSetupAdvice` does, to an operator alone; every rendered unit sets the umask (`UMask=0022`, launchd's `Umask`), an older render still setup's own (`setupOwnRenders`), doctor naming it; what was measured at 002; two rejected options. **`DES-WAITING-REASONS` AMENDED**, NEW top bullet: Upgrade as a `newer-release` row's lever where the host runs an older release than this console and the page may ask it. **UNCHANGED, checked**: `DES-HOST-REGISTRY` (no row field and no durable setting in Valkey; the record is a file in the folder), `DES-STORE-VERSION-WHEN-NEEDED` (no store version moves), `DES-OPERATOR-CONSOLE` (a button and its fold through `hostOperation`, the existing pattern). **Code evidence**: worker/src/host-upgrade.mjs; worker/src/service.mjs -> UNIT_UMASK_LINES, PLIST_UMASK_ENTRY, withoutUmask, setupOwnRenders, unitSetsUmask, TEMPLATE_PINS; worker/src/doctor.mjs -> serviceUmaskChecks, installedServices; deploy/worker.service, deploy/receiver.service, deploy/console.service, deploy/com.pi-dispatch.worker.plist and their worker/deploy mirrors; admin/src/console/host-actions.mjs -> host-upgrade, upgradeLines, upgradeLooseWords, upgradePreview; admin/src/console/wait-words.mjs -> waitActionsOf; admin/src/console/panels/common.mjs -> upgradeOfferOf, upgradeButton, upgradeAskedLine, upgradeLeverCtx, upgradeFold; admin/src/console/panels/fleet.mjs, host.mjs, overview.mjs, run.mjs; admin/src/console/cli.mjs -> consoleOwnVersion, upgradeFacts; admin/src/setup-view.mjs -> unsafeEntryText. |

@@ -45,6 +45,16 @@ Each guide keeps the notes about its own feature. [The last sections](#notes-kep
 
 ## The order
 
+**From the console** (issue #1293): once every host runs a release that has it, Fleet offers **Upgrade** on the row of
+each host whose worker runs an older release than the console, its page takes any published release, and a job that
+waits for its host's upgrade (`newer-release`) has the same button. The preview names every package and version, the
+exact pi the release pins, what restarts and what does not, and the mixed-version rules below as they apply to your
+fleet. The host's worker then does steps 4 and 5 below for its own host: the `npm install` under `umask 022`, the
+receiver's restart and its own drained restart. Its Undo installs the exact versions it replaced. The job image (step
+3), the console service on that host, every `/dispatch` (step 6) and doctor (step 7) stay yours, in this order, and
+the console upgrades no host whose worker is older than Upgrade: the commands below are the way there, and for a host
+the console cannot reach.
+
 1. **Pause.** `pi-dispatch pause` stops every worker from taking a job. It is stored in the queue, so it holds for the
    whole fleet and across restarts. Deliveries still queue up and wait.
 2. **Wait for the running jobs**, until `pi-dispatch status` shows no active job. Parked, held and recovering runs may
@@ -591,6 +601,20 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 ## What each release changed in stored state
 
 Release numbers come from the git tags.
+
+### Unreleased: Upgrade a host from the console, and units that set the umask (#1293, #1339, #1371)
+
+A host's worker upgrades its own deployment folder when a person asks from the console, and every unit `service install`
+writes sets the umask of what its service writes to 022. **Release the worker and the console together**: a worker of an
+earlier release has no Upgrade, and the console says so. The job image and the receiver have no change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Deployment folder | New file `.pi-dispatch-upgrade.json` (0600), written by the worker before an Upgrade installs anything: the exact versions it replaces and the ones it installs. Only that host's next Upgrade reads it, for its Undo. Nothing to move. |
+| Service units | The worker's, the receiver's and the console's units gain `UMask=0022` (systemd) and the `Umask` key (launchd). A unit installed by an earlier release keeps working and counts as setup's own; doctor names it and the command that installs it again (`pi-dispatch service install --force`, with `--receiver` or `--console`). Until it is installed again, a host whose session umask is 002 writes its run records and the settings overlay group-writable. |
+| Console audit log | A new write kind, `host-upgrade`. |
+| Mixed versions | A worker of an earlier release answers Upgrade `unsupported` (one from before host requests takes no requests at all): the console names its version and folds the commands. Nothing else is written differently. |
+| Valkey keys, job data, run records | Nothing changes, and no version moves. |
 
 ### Unreleased: the GitHub App made from the console, and every setup step a button (#1265, #1293)
 
@@ -2445,6 +2469,8 @@ refusal reasons are described [above](#533-trigger-merge-permission); no existin
   `residents` block, and the job image with the worker.
 - [secrets.md](secrets.md): workers before the receiver and the console, and the
   [floor for `run.secrets`](secrets.md#six-things-worth-knowing-before-you-wire-one).
+- [service.md](service.md#control-the-worker): Upgrade from the console, and the unit an earlier release installed
+  without the umask line, which doctor names until it is installed again.
 - [scoped-limits.md](scoped-limits.md#job-sizes-version-3) and [sizing.md](sizing.md#2-set-a-size-per-project): every
   worker before you write a size.
 - [multi-host.md](multi-host.md#what-the-panel-and-doctor-show-you): mixed releases, `fleet.store-versions`,

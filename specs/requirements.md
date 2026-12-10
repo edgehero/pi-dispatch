@@ -4693,6 +4693,27 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
+- **AMENDED 2026-12-10 (#1293, PR 8; #1339), Upgrade a host from the console.** Another host action, `host-upgrade`, a
+  person's (`rule("person", ...)`, `PAGE_UNASKABLE`), a danger confirm since it changes the code a host runs, audited
+  under its name, takes `host`, `version` (one exact release) and `undo` (`true`, from the banner's Undo alone). Its
+  preview is the host's own plan (`INT-HOST-REQUESTS` `upgrade`): every package it moves with its from and to version,
+  the exact pi the release pins, that the worker installs them with npm in its deployment folder under umask 022 with no
+  install scripts and checks the entry its services run, what restarts (the receiver where its service there is this
+  deployment's, then the worker once its jobs finish or after 30 minutes) and what does not (a console service on that
+  host), the mixed-version rules as they apply (this console's release against the target, the other hosts' releases,
+  the receivers, the job image going first), a newer published release where the registry knows one, how the host's
+  last upgrade ended, and its Undo. It is refused before any apply where a body asks to go back without `undo`, where
+  `undo` asks for an upgrade, and for each host refusal in words: a loose install the #1354 way (the path inside the
+  deployment folder and its mode, what to run on the host), a deployment that is not an npm install, a release the
+  registry lacks, another package's answer, a worker no manager runs, no npm beside its node, and a worker from before
+  Upgrade (its version named). Its Undo is `host-upgrade` back to the versions it replaced, with `undo`; that one has no
+  Undo. The buttons are on today's pages, the commands folded below them (`umask 022`, the `npm install`, the three
+  restarts): Upgrade on Fleet's row of each host whose registry row publishes an older release than this console's own
+  (`Upgrade build3 to 5.7.0`), with the line alone for a viewer; on the Host page's Host operations card, the release
+  filled in with this console's, else typed; and as the lever of a `newer-release` wait (issue #1339) on the overview's
+  Waitlists, Fleet's Delayed and the queued job's run page, where the record's release, else the host's row, is older
+  than this console's. An upgrade asked is said where it was asked until the host's row publishes the new version. A
+  host whose worker takes no requests gets the line and the fold in the button's place.
 - **AMENDED 2026-12-10 (#1265, #1293 PR 9), the GitHub App is made from the browser, and every setup step is a button.**
   Six person-only actions (no tool, no agent token, no fleet chat card, no kept page, `PAGE_UNASKABLE`), each previewed,
   confirmed and audited under its own name, over the GitHub App's setup child on this console's own host under the host
@@ -5535,7 +5556,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     actions (`cancel-active`, `cancel-held`, `cancel-all-held`, `cancel-queued`, `remove-failed`, `remove-all-failed`,
     `fleet-pause`, `queue-pause`, `resident-pause`, `trigger-delete`, `pause-window-delete`, `limit-delete`, `project-delete`,
     `secret-profile-remove`, `secret-bundle-remove`, `board-freeze`, `board-clear`, `board-revert`, `sandbox-end`, `device-remove`, `sessions-end-all`, `setup-worker-stop`, `setup-worker-restart`, `setup-receiver-stop`,
-    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `receiver-restart`, `host-secret-replace`, `project-bundle-unset`, `host-leftover-remove`, `host-auth-logout`), and for `host-restart` where its preview
+    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `receiver-restart`, `host-secret-replace`, `project-bundle-unset`, `host-leftover-remove`, `host-auth-logout`, `host-upgrade`), and for `host-restart` where its preview
     is a restart now (issue #1293), and for a preview that says so (a secret's Replace by Generate, a host whose seal key changed, a bundle bound, issue #1293 PR 5; an import that stages extensions or packages, PR 6a; a sign-in whose host's seal key changed, PR 6b), and never beside `paid`, and the bar's ring and its Confirm's
     fill follow (paid, danger or plain). `confirmLabel` says what the button does: a paid act's most ("Retry for up to
     $2.00", "Re-run (reserve
@@ -10166,6 +10187,15 @@ never writes the flag, so its runner offers the tools as they were.
 
 ## REQ-DEPLOYMENT-BOOTSTRAP
 
+- **AMENDED 2026-12-10 (#1371), the units set the umask.** What a service writes is closed to its group and to others
+  whatever umask the account's sessions give it: every unit `service install` renders sets 022 (systemd's
+  `UMask=0022` in the worker's, the receiver's and the console's units; launchd's `Umask` key, 18 in decimal, in the
+  LaunchAgents; nssm has none, a Windows file taking its folder's permissions). A unit installed before that line is
+  still setup's own, and `doctor` names each such unit of this folder with the command that installs it again. Measured
+  on Debian with the systemd user manager at 002, as Debian 13's `pam_umask` sets it for a user with a group of their
+  own: a unit without the line wrote the run records and the settings overlay at 664, and 644 with it; the folders, the
+  audit log, its lock, the lifecycle log and the tokens file came out with modes of their own (0700 and 0600) either way,
+  and nothing that reads them refused them.
 - **Implemented (#774)**: the `up --console` extension in `DES-BROWSER-FIRST-RUN-SETUP` adds
   early admin/durable-entry preflight, host-only operator bootstrap, the explicitly granted console user service
   and a one-time `/setup` link. Existing create-only scaffolds, per-action consent, empty/unset treatment,
@@ -12323,6 +12353,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-10 (#1293, PR 8, Upgrade; #1339; #1371) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet "Upgrade a host from the console": the person-only danger action `host-upgrade` (`host`, `version`, `undo` from Undo alone), its preview in words (packages from and to, the pi pin, what restarts and what does not, the mixed-version rules, a newer published release, the last outcome, its Undo), its refusals before any apply (going back outside Undo, an Undo that is no going back, each host refusal in words, a loose install the #1354 way), its Undo back to the replaced versions, and its buttons (Fleet's row where the host is older than this console, the Host page, the `newer-release` wait's lever on Waitlists, Fleet and the run page, #1339) with the commands folded; the destructive list gains `host-upgrade`. **`REQ-DEPLOYMENT-BOOTSTRAP` AMENDED**, NEW top bullet "the units set the umask" (#1371): `UMask=0022` and launchd's `Umask`, an older unit still setup's own and named by doctor, nssm none, and what was measured at 002. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (a person's action under the existing guards; no tool, agent token, fleet chat card or kept page reaches it), `REQ-BROWSER-FIRST-RUN-SETUP` (the setup child is not used for an upgrade). |
 | 2026-12-10 (#1265, #1293 PR 9, the security review) | **`REQ-CONSOLE-SECURITY` AMENDED**, its GitHub App bullet: the LAN residuals said where they apply (the create's preview on a console reached over its LAN listener, on its own line behind a danger confirm: plain HTTP for the form and the way back, the code takeable by whoever can alter that traffic and with it the App's key and secrets, whatever listens on the browser machine's own port, and the safer ways), and what the review narrowed (the form once per door and only before an App or a conversion, the LAN side closed once used, the loopback listener answering its own name alone, a stray callback counted and never said, one token rule with no dot). **`REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked**: the six actions and their fields stand; a partial write now names the lines it wrote and those it did not. |
 | 2026-12-10 (#1265, #1293 PR 9, the GitHub App from the browser) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet "the GitHub App is made from the browser, and every setup step is a button": six person-only actions (`github-app-create`, which writes nothing and answers the form's address to its confirm alone; `github-app-callback`, the pasted address as a private input; `github-app-write`, bound to its plan; `github-app-installation`; `github-app-share`, sealed by the child, Replace behind a danger confirm; `github-app-end`), each refused to any sign-in but the one that started the setup; each setup step a button where the console runs on its host with its command folded below, and the reason where none can be; a viewer's invitation made on Access. **`REQ-CONSOLE-SECURITY` AMENDED**, NEW top bullet "the GitHub App without a change to this policy": the CSP, `form-action 'self'` and side-effect-free GETs UNCHANGED, checked (the form is the child's, behind a door, posting to GitHub alone; the way back the child's, its state checked in constant time, its code converted once); the pasted callback a secret, judged by its shape, held privately and dropped, its hostile cases each a closed refusal; the key, the secrets, the code and the state never in the console's process; the end-to-end leak test named. **`REQ-BROWSER-FIRST-RUN-SETUP` UNCHANGED, checked**: its GitHub bullet said terminal-based under `OQ-054`, which `DES-BROWSER-FIRST-RUN-SETUP` now amends; the requirement's steps, roles and bounds hold. **Code evidence**: worker/src/github-app-frames.mjs; worker/src/setup-contract.mjs -> githubAppStartOf, githubCallbackOf, githubAppFrameOf; admin/src/setup-github-app.mjs; admin/src/console/github-app-actions.mjs; admin/src/host-requests-client.mjs (a sealer in place of a value); admin/src/console/panels/setup.mjs -> setupGithubApp; admin/src/console/panels/devices.mjs -> devicesInvite. |
 | 2026-12-10 (#1293, PR 6b, its security review) | **`REQ-CONSOLE-SECURITY` AMENDED**, the PR 6b bullet: the seal key pin is kept on disk beside the console tokens file, so a key swapped across a restart is said behind a danger confirm and only a person's confirm moves the pin, in its audit row. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-ACTIONS` (the same four actions; a sign-in's start refused `worker-stopping` while its host's worker stops is a refusal in words like any other). |

@@ -39,6 +39,7 @@ Both exist because getting them wrong is silent.
 | Private endpoints | `./private-endpoints.json` | `PI_PRIVATE_ENDPOINTS_FILE` | The hosts on your network that only the jobs of triggers naming them may reach, and their slots. `egress-private/` beside it holds the proxy's rules rendered from it (`private-endpoints.conf`, written again by `pi-dispatch egress render`) and the shipped grant helper (`endpoint-grant`, which `init` writes when it is missing and `up` puts back when it differs). `egress-grants/` is not a store: it holds one grant per running job, written and removed by the worker, so it needs no backup and a restored copy grants nothing a running job does not have |
 | Model proposals | `./model-proposals.json` | (fixed) | The model proposal settings |
 | Host seal key | `./host-seal.key` | (fixed) | This host's private key the console seals secret values to (issue #1293), 0600, made by the worker at its first start. Never copy it to another host. Lost, the next start makes a new one, and the console seals the next value to it, saying on its own line that the host's key changed; nothing sealed to the old one can be opened, which is the point |
+| Upgrade record | `./.pi-dispatch-upgrade.json` | (fixed) | The exact versions the console's last Upgrade of this host replaced and installed (issue #1293), 0600, which its Undo puts back. Lost, the Undo is refused and the next Upgrade writes it again |
 | Valkey volume record | `./.pi-dispatch-valkey-volume.json` | (fixed) | Which unlabelled `pi-dispatch-valkey-data` volume this folder adopted: its name and creation time, no secret, written by `pi-dispatch up` (or `/dispatch setup`) when it adopted one. Lost, the next `up` asks to adopt the volume again, a question `--yes` does not answer |
 | Credentials | `./.env` | (read by your service manager) | Every secret and every path. Back this up separately and encrypted, and never into a repository. On rootless Podman, `~/.config/pi-dispatch/valkey.env` holds the Valkey's password too, which `pi-dispatch service install` writes again from `.env` |
 | Console tokens | `./console-tokens.json` | `PI_CONSOLE_TOKENS_FILE` | Every console sign-in and agent token. It holds hashes, never a token, so it cannot be rebuilt: lost, every token is minted again |
@@ -346,12 +347,15 @@ Two more things worth knowing:
 
 ## About permissions
 
-`~/.pi-dispatch` and the run history inside it are created with your default umask, so on a typical
-POSIX host they are readable by other local accounts. That is a large improvement on the old default,
-which was a directory anyone could write to, and the run records are PII free by construction. The raw
-container logs are not: with `PI_CAPTURE_JOB_LOGS=1` that directory holds issue and comment text. If
-that matters on your host, `chmod 700 ~/.pi-dispatch`, the same thing `docs/sessions.md` tells you to do
-for the transcript store.
+`~/.pi-dispatch`, its `logs` folder and the audit log's folder are created at 0700, and the audit log, its lock and
+the lifecycle log at 0600, whatever the umask. The run records and the settings overlay take the service's umask:
+every unit `pi-dispatch service install` writes sets 022 (issue #1371), so they are 644, readable by other local
+accounts but writable by yours alone. A unit installed by an earlier release sets none, and under the umask of 002
+that Debian 13 gives a user with a group of their own (and so the systemd user manager that runs the unit) they come
+out 664, writable by that group too (measured on Debian with the user manager at 002; nothing that reads them refuses
+them for it). Install the unit again, as doctor says, to close that. The run records are PII free by construction. The
+raw container logs are not: with `PI_CAPTURE_JOB_LOGS=1` that directory holds issue and comment text. If that matters
+on your host, `chmod 700 ~/.pi-dispatch`, the same thing `docs/sessions.md` tells you to do for the transcript store.
 
 ## Moving a deployment, or changing where state lives
 
