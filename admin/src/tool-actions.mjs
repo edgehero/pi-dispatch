@@ -99,7 +99,10 @@ async function cancelActionById(fleet, jobId, snapshot) {
  * asking what the reader already knows of its Valkey: a tool builds its reader on each call, so it answers false and
  * the preview reads, stopping at its own registry read when that gets no answer, as a console's does.
  */
-export const TOOL_FLEET_METHODS = Object.freeze(["snapshot", "pause", "resume", "knownSilent", "cancelActive", "pauseQueue", "jobStatus", "supersededOf"]);
+// Issue #1293 (PR 6a): `resumeDeployment` too, the deployment's own resume where two Valkeys disagree: every method an
+// action asks its fleet for is on the adapter, and the action that asks it is a person's (`fleet-resume-deployment`), which
+// no tool runs.
+export const TOOL_FLEET_METHODS = Object.freeze(["snapshot", "pause", "resume", "resumeDeployment", "knownSilent", "cancelActive", "pauseQueue", "jobStatus", "supersededOf"]);
 
 /** The tool's vocabulary is translated once; all validation and writes belong to the action. */
 export async function toolActionRequest(name, params = {}, { fleet } = {}) {

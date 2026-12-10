@@ -392,19 +392,26 @@ test("Model reads distinguish unknown MCP and package sources from successfully 
   assert.equal(empty.packages.unreadable, false);
 });
 
-test("Only a writable operator can copy the package staging command; other roles keep its facts and a sentence", async () => {
+// Issue #1293 (PR 6a): Import pi packages is an operator's button for this console's own host, the command folded below
+// it; a read-only console says why in its place, the command folded the same way; a viewer gets the facts and a sentence.
+test("Import pi packages is a writable operator's button with the staging command folded below it; a read-only console folds the command alone, and a viewer keeps the facts and a sentence", async () => {
   const connections = await readConnections({ now: AT, snapshot: snapshot({ stagedPackages: { packages: ["@acme/review@1.2.3"], stagedAt: "2026-10-29T12:00:00Z" } }), reads: reads() });
-  const rendered = (role, readOnly) => parseDocument(String(page({ title: "Connections", name: "connections", body: connectionsPackages({ data: { connections }, role, readOnly }) })));
+  const data = { connections, snapshot: { doctorSelf: "mini1", hostBudgets: [{ name: "mini1", hostRequests: 1 }] } };
+  const rendered = (role, readOnly) => parseDocument(String(page({ title: "Connections", name: "connections", body: connectionsPackages({ data, role, readOnly }) })));
   const operator = rendered("operator", false);
-  assert.ok(operator.querySelector("[data-copy]"));
+  assert.ok(operator.querySelector('form[data-action="host-import-pi"]'));
+  assert.ok(operator.querySelector("details.fallback:not([open]) [data-copy]"), "the command folded below the button");
   assert.match(operator.textContent, /pi-dispatch import-pi --with-packages/);
-  for (const [role, readOnly] of [["viewer", false], ["operator", true]]) {
-    const page = rendered(role, readOnly);
-    assert.equal(page.querySelector("[data-copy]"), null);
-    assert.match(page.textContent, /@acme\/review@1\.2\.3/);
-    assert.match(page.textContent, /An operator can import and stage the pi packages on the host/);
-    assert.doesNotMatch(page.textContent, /pi-dispatch import-pi --with-packages/);
-  }
+  const readOnly = rendered("operator", true);
+  assert.equal(readOnly.querySelector("form[data-action]"), null);
+  assert.match(readOnly.textContent, /This console is read-only, so it asks no host for this\./);
+  assert.ok(readOnly.querySelector("details.fallback:not([open]) [data-copy]"), "a person on the host still has the command");
+  const viewer = rendered("viewer", false);
+  assert.equal(viewer.querySelector("[data-copy]"), null);
+  assert.equal(viewer.querySelector("form[data-action]"), null);
+  assert.match(viewer.textContent, /@acme\/review@1\.2\.3/);
+  assert.match(viewer.textContent, /An operator imports and stages the host's pi packages from this card\./);
+  assert.doesNotMatch(viewer.textContent, /pi-dispatch import-pi --with-packages/);
 });
 
 test("private subscription locations expose presence only, including in the complete reader and model output", async () => {
