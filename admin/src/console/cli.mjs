@@ -1021,7 +1021,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
         timer.unref?.();
       });
       const reading = m.updatesView.readDeploymentUpdates({
-        redis, now: now(), pinned: m.pricing.piAiVersion?.() ?? null, paths: side.paths, fs,
+        redis, now: now(), pinned: m.pricing.piAiVersion?.() ?? null, paths: side.paths, fs, deploymentDir: config.dir,
         records: history.records, recordsPartial: history.partial,
         audit,
       });

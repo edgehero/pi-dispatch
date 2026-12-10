@@ -222,6 +222,21 @@ async function seedLists(redis, logsDir, NOW_MS) {
   await store.pin("release", gh(38), "next", { by: "alice", now: at(59) });
 }
 
+/**
+ * Issue #1322 (#1293 PR 11): each host's published backups, as its worker publishes them (`backup-record.mjs`): mini1 runs
+ * the deployment's Valkey and holds two full backups, its last one a backup that completed yesterday; build3 keeps its
+ * own files, its last a backup refused because its jobs were still running when the wait ran out; mini2 names no folder.
+ */
+async function seedBackups(redis, NOW_MS) {
+  const { publishBackups } = await import("../../../worker/src/backup-record.mjs");
+  const at = (day, hour) => Date.UTC(2026, 9, day, hour);
+  const row = (id, when, scope, extra = {}) => ({ id, at: when, scope, release: "5.6.1", from: null, entries: 412, bytes: 3_250_000, withSessions: false, newer: false, ...extra });
+  const keep = { ttlMs: 3_600_000 };
+  await publishBackups(redis, { v: 1, host: "mini1", at: NOW_MS, dir: true, backups: [row("2026-10-07T020000Z", at(7, 2), "full", { from: "mini1" }), row("2026-09-30T020000Z", Date.UTC(2026, 8, 30, 2), "full", { from: "mini1", entries: 380, bytes: 2_900_000, release: "5.6.0" })], more: 0, unsafe: 0, last: { op: "backup", backup: "2026-10-07T020000Z", state: "completed", reason: null, at: at(7, 2), endedAt: at(7, 2) + 64_000, stoppedSec: 38, entries: 412 } }, keep);
+  await publishBackups(redis, { v: 1, host: "build3", at: NOW_MS, dir: true, backups: [row("2026-10-01T020000Z", at(1, 2), "files-only", { from: "build3", entries: 96, bytes: 410_000 })], more: 0, unsafe: 0, last: { op: "backup", backup: "2026-10-08T140000Z", state: "refused", reason: "drain-timeout", at: at(8, 14), endedAt: at(8, 14) + 600_000, stoppedSec: null, entries: null } }, keep);
+  await publishBackups(redis, { v: 1, host: "mini2", at: NOW_MS, dir: false, backups: [], more: 0, unsafe: 0, last: null }, keep);
+}
+
 export async function renderStatic() {
   const { parsePageQuery } = await import("../../src/console/pages.mjs");
   const { loginCodePage, loginPage } = await import("../../src/console/shell.mjs");
@@ -467,6 +482,7 @@ async function renderInChild() {
     await seedDeployment({ url, paths, mods: { W, RM, DW, version }, venue: "local" });
     await seedRoadmap(admin, paths.logs, NOW);
     await seedLists(admin, paths.logs, NOW);
+    await seedBackups(admin, NOW);
     // Issue #737: the jobs in line, through BullMQ and the worker's own deferral.
     await seedWaiting({ url, W, NOW });
 
@@ -544,7 +560,8 @@ async function renderInChild() {
       devices: () => ({ devices: DEVICES_FIXTURE, unreadable: 0, unreadableIds: [] }),
       secretsView: (snapshot, files = null) => secretsView({ snapshot, files, env }),
       connections: (snapshot) => readConnections({ snapshot, env, deploymentDir: deployment, paths: fleetPaths, now: NOW, redis: admin }),
-      updates: async () => readUpdates({ redis: admin, staged: readStaged({ globalPiDir: fleetPaths.globalPiDir }), triggersDocument: readTriggersDocument({ triggersPath: fleetPaths.triggersPath }), records: [], audit: [], pinned: pricing.piAiVersion(), now: NOW }),
+      // Issue #1322 (#1293 PR 11): this console's own host's folder for backups, as `readDeploymentUpdates` reads it.
+      updates: async () => ({ backupDir: { value: "/srv/pi-dispatch/backups" }, ...(await readUpdates({ redis: admin, staged: readStaged({ globalPiDir: fleetPaths.globalPiDir }), triggersDocument: readTriggersDocument({ triggersPath: fleetPaths.triggersPath }), records: [], audit: [], pinned: pricing.piAiVersion(), now: NOW })) }),
       projectView: (id, snapshot) => readProjectView({ id, snapshot, env, paths: fleetPaths, now: NOW, fleet: reader, pricing }),
       // Issue #1254: billing's roadmap, from the store seeded above, as serve hands it (`fleet.roadmap`).
       roadmap: reader.roadmap,

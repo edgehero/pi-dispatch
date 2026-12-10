@@ -380,3 +380,35 @@ test("issue #1293 PR 6c: each host's row carries how its last pi update ended, r
 	assert.deepEqual(down.hosts.map((h) => h.update), [null, null]);
 	assert.equal(down.state, "looking", "the look still reads");
 });
+
+test("the Backup card: each host's record read in the same wave, another host's never taken, and a button only where a person may ask (#1322)", async () => {
+	const looks = [{ v: 1, host: "mini1", at: NOW - 60_000, everyHours: 24, pi: {}, hostPi: {}, packages: [] }, { v: 1, host: "mini2", at: NOW - 60_000, everyHours: 24, pi: {}, hostPi: {}, packages: [] }];
+	const record = { v: 1, host: "mini1", at: NOW, dir: true, backups: [{ id: "2026-12-01T080000Z", at: NOW - 86_400_000, scope: "full", release: "5.6.1", from: "mini1", entries: 4, bytes: 2048, withSessions: false, newer: false }], more: 0, unsafe: 0, last: null };
+	const valkey = (backups) => ({
+		smembers: async (key) => (key === "updates:hosts" ? looks.map((l) => l.host) : []),
+		mget: async (...keys) => keys.map((k) => (k.startsWith("updates:h:") ? JSON.stringify(looks.find((l) => `updates:h:${l.host}` === k)) : k.startsWith("host:backups:") ? backups(k) : null)),
+		get: async () => null,
+		hgetall: async () => ({}),
+	});
+	const read = await readUpdates({ redis: valkey((k) => (k === "host:backups:mini1" ? JSON.stringify(record) : k === "host:backups:mini2" ? JSON.stringify({ ...record, host: "elsewhere" }) : null)), staged: { packages: [] }, now: NOW });
+	assert.deepEqual(Object.keys(read.backups), ["mini1"], "a record naming another host is no record of this one");
+	assert.equal(read.backups.mini1.backups[0].id, "2026-12-01T080000Z");
+	const down = await readUpdates({ redis: valkey(() => { throw new Error("no answer"); }), staged: { packages: [] }, now: NOW });
+	assert.equal(down.backups, null, "not answered is not known, never none");
+	assert.equal(down.state, "looking");
+	// The page: a read-only console and a viewer get the facts and no button; an operator gets Back up now and Restore.
+	const facts = { redis: { backups: { mini1: { dir: true, backups: [{ id: "2026-12-01T080000Z", at: NOW - 86_400_000, scope: "full", release: "5.6.1", from: "mini1", entries: 4, bytes: 2048, withSessions: false, newer: false }], last: null } } } };
+	const fleet = { snapshot: async () => ({ parked: [], doctorSelf: "mini1", hostBudgets: [{ name: "mini1", hostRequests: 1 }] }), parkedCount: async () => 0 };
+	const card = (html) => html.slice(html.indexOf('id="p-up-backup"'), html.indexOf("</section>", html.indexOf('id="p-up-backup"')));
+	const operator = card(await updatesPage({ fleet, facts }));
+	assert.match(operator, /<form class="act" data-action="host-backup"/);
+	assert.match(operator, /<form class="act" data-action="host-restore"/);
+	assert.match(operator, /name="backup" value="2026-12-01T080000Z"/, "a backup by its id alone");
+	const viewer = card(await updatesPage({ role: "viewer", fleet, facts }));
+	assert.doesNotMatch(viewer, /data-action="host-/, "a viewer sees the facts alone");
+	assert.match(viewer, /2026-12-01T080000Z/);
+	const readOnly = card(await updatesPage({ readOnly: true, fleet, facts }));
+	assert.doesNotMatch(readOnly, /data-action="host-/);
+	assert.match(readOnly, /This console is read-only, so it asks no host for this\./);
+	assert.match(readOnly, /<details class="fallback">/, "the command stays folded for a person on the host");
+});
