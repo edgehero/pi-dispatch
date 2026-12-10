@@ -27,6 +27,7 @@ import { envKeyOf, envKeyOrSlotOf, envValueProblem } from "@edgehero/pi-dispatch
 import { settingReasonWords } from "./host-settings.mjs";
 import { plural } from "./confirm-view.mjs";
 import { WEBHOOK_SECRET_KEYS, ageText } from "./panels/common.mjs";
+import { confirmPin, firstPin, sealPinLine } from "../seal-pins.mjs";
 
 export const HOST_SECRET_ACTION_NAMES = Object.freeze(["host-secret-add", "host-secret-replace", "host-webhook-secret"]);
 /** The receivers' webhook secrets and the forge each is pasted into (`panels/common.mjs`, a leaf a page reads too). */
@@ -103,7 +104,7 @@ function outcomeWords(got, { host, key, appHook, effects, generated, forge }) {
 /**
  * The service behind the three actions. `hostRequests` is the console's host request client; `privateInputs` the one
  * private input store; `isAuthorized(session)` whether a session is still the signed-in operator it was (asked on every
- * sweep and again at the confirm); `pins` the seal key ids seen per host (this process); `readReceivers()` the live
+ * sweep and again at the confirm); `pins` the seal key ids seen per host (`seal-pins.mjs`, kept on disk); `readReceivers()` the live
  * receivers' published status (`readReceiverStatus`: `{ hosts: [{ name, forges }], complete }`), for the GitHub App's one
  * webhook secret.
  */
@@ -111,16 +112,11 @@ export function makeHostSecrets({ hostRequests, privateInputs, isAuthorized = ()
   const authorized = (session) => {
     try { return session?.role === "operator" && readOnly() !== true && isAuthorized(session) === true; } catch { return false; }
   };
-  /** The pin's line for a key id read now: null where it is the one this console saw (or the first it sees). */
-  function pinLine(host, keyId) {
-    const pinned = pins.get(host);
-    if (!pinned) return null;
-    if (pinned.keyId === keyId) return null;
-    return `${host}'s seal key is not the one this console saw ${ageText(Math.max(0, now() - pinned.at))} ago (${pinned.keyId}, now ${keyId}). A worker whose key file was deleted makes a new one when it starts; if no one did that, someone who can write Valkey may have published their own key and could read what is sealed to it. Confirm only if you know why it changed.`;
-  }
-  function pin(host, keyId) {
-    if (typeof keyId === "string" && /^[a-f0-9]{16}$/.test(keyId)) pins.set(host, { keyId, at: now() });
-  }
+  /**
+   * The pin's line for a key id read now: null where it is the one this console saw (or the first it ever sees). The pins
+   * are kept on disk (`seal-pins.mjs`, issue #1293 PR 6b), so a restart forgets none.
+   */
+  const pinLine = (host, keyId) => sealPinLine(pins, host, keyId, { now, ageText });
 
   /**
    * The live receivers other than `host` that serve GitHub's deliveries, which the App's one webhook secret would also
@@ -193,7 +189,7 @@ export function makeHostSecrets({ hostRequests, privateInputs, isAuthorized = ()
       }
       const keyId = got.sealKeyId;
       const changed = pinLine(req.host, keyId);
-      if (!pins.has(req.host)) pin(req.host, keyId);
+      firstPin(pins, req.host, keyId, { now });
       const webhook = name === "host-webhook-secret";
       const forge = WEBHOOK_SECRET_KEYS[req.key] ?? null;
       const widens = p.widens === true ? req.entry.widens?.reason ?? "it lets jobs do more" : null;
@@ -262,8 +258,9 @@ export function makeHostSecrets({ hostRequests, privateInputs, isAuthorized = ()
       const effects = Array.isArray(got?.effects) ? got.effects : [];
       const forge = appHook ? "GitHub" : WEBHOOK_SECRET_KEYS[p.key] ?? null;
       if (got?.state === "applied" || got?.state === "unchanged") {
-        pin(p.host, keyId);
-        return { ok: true, state: got.state, host: p.host, op: "env-set", effects, ...(generated !== null && !appHook && got.state === "applied" ? { secretShown: { host: p.host, key: p.key, forge, value: generated, written: "yes" } } : {}) };
+        // The person confirmed a write sealed to this key: it is the pin from now on, a change of it said in the audit row.
+        const repinned = confirmPin(pins, p.host, keyId, { now });
+        return { ok: true, state: got.state, host: p.host, op: "env-set", effects, ...(repinned ? { auditNote: repinned } : {}), ...(generated !== null && !appHook && got.state === "applied" ? { secretShown: { host: p.host, key: p.key, forge, value: generated, written: "yes" } } : {}) };
       }
       // Partial or unknown: the host writes the .env first, so the value may be there (partial: it is), and a value made
       // here that nobody saw would leave the forge refusing every delivery. It is shown once on any such answer, with what

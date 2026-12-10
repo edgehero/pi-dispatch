@@ -43,8 +43,9 @@ const LIST = fileURLToPath(new URL("./fixtures/console-host-pointers.json", impo
 // secrets: a value sealed to its host, Generate secret, a project's bundle on its page) removed every entry they
 // answered, so none is a word an entry may name. PR 6 split in two: PR 6a (the host operations: leftovers removed, pi
 // imported, the deployment's Valkey resumed, capacity, the canary, and the chat, sandbox, pin, ssh and opener commands
-// folded below their buttons) removed every entry it answered, and the subscription sign-in on any host and the
-// sandbox gateway's per-host switch (one of the two PR 4 had by mistake) wait for PR 6b.
+// folded below their buttons) removed every entry it answered, PR 6b's sign-in half (a subscription signed in, out, read
+// and trialled on its own host) removed its seven `pi-dispatch auth` entries, and the sandbox gateway's per-host switch
+// (one of the two PR 4 had by mistake) waits for PR 6b's terminal half.
 // PR 7 (the triggers file's person-only forms and the budget split's Re-base) removed every entry it answered too.
 const UNTIL = Object.freeze(["D", "PR 6b sign-in and terminal", "PR 8 upgrade", "PR 9 setup", "PR 11 backup"]);
 const KINDS = Object.freeze(["env", "by-hand", "triggers-file", "dotenv", "command"]);

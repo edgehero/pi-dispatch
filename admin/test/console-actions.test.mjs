@@ -7954,7 +7954,7 @@ const secretPlan = (input, { set = false, appHook = false, services = ["receiver
  */
 /** The live receivers' status as `readReceiverStatus` answers it: by default a whole read where mini2 alone serves GitHub. */
 const RECEIVERS = () => ({ hosts: [{ name: "mini2", forges: ["github"] }, { name: "build3", forges: ["gitlab"] }], complete: true });
-async function secretsConsole({ paths, plan = (req) => secretPlan(req.input), apply = null, readOnly = false, keyId = () => SEAL_KEY_ID, readReceivers = async () => RECEIVERS() }) {
+async function secretsConsole({ paths, plan = (req) => secretPlan(req.input), apply = null, readOnly = false, keyId = () => SEAL_KEY_ID, readReceivers = async () => RECEIVERS(), pins = undefined }) {
   const clock = { t: T0 };
   const store = makePrivateInputs({ now: () => clock.t, interval: () => ({ unref() {} }), clearIntervalFn() {} });
   const asked = [];
@@ -7972,7 +7972,7 @@ async function secretsConsole({ paths, plan = (req) => secretPlan(req.input), ap
     },
   };
   let c = null;
-  const hostSecrets = makeHostSecrets({ hostRequests, privateInputs: store, now: () => clock.t, readOnly: () => readOnly, readReceivers, isAuthorized: (session) => c?.sessions.peek(session.id)?.role === "operator" });
+  const hostSecrets = makeHostSecrets({ hostRequests, privateInputs: store, now: () => clock.t, readOnly: () => readOnly, readReceivers, isAuthorized: (session) => c?.sessions.peek(session.id)?.role === "operator", ...(pins ? { pins } : {}) });
   c = await start({ paths, a: { hostRequests, privateInputs: store, hostSecrets }, readOnly });
   return { c, store, asked, clock, hostSecrets };
 }
@@ -8102,6 +8102,24 @@ test("a host's seal key is pinned: one that changed says so on its own line behi
   id = "1111111111111111";
   const confirm = await c.confirm("host-secret-add", moved.json().ticket);
   assert.equal(confirm.status, 409, confirm.text);
+});
+
+test("a secret's seal key pin survives a console restart, and the person's confirm of a write sealed to a changed key re-pins it in the audit row (security review of #1293 PR 6b)", { skip: process.platform === "win32" }, async () => {
+  const { makeSealPins } = await import("../src/seal-pins.mjs");
+  const path = join(nodeFs.realpathSync(tempDir("secret-pins-")), "console-seal-pins.json");
+  const first = await secretsConsole({ paths: deployment().paths, pins: makeSealPins({ path }) });
+  const seen = await first.c.act("host-secret-add", { host: "mini2", key: "WEBHOOK_SECRET", value: "pin-value", restart: "now" });
+  assert.equal(seen.json().danger, false, "the first contact ever");
+  await first.c.post("/api/act/host-secret-add/cancel", { ticket: seen.json().ticket }, { cookie: first.c.op });
+  // The restart, and a key that changed meanwhile.
+  const second = await secretsConsole({ paths: deployment().paths, keyId: () => "fedcba9876543210", pins: makeSealPins({ path }) });
+  const moved = await second.c.act("host-secret-add", { host: "mini2", key: "WEBHOOK_SECRET", value: "pin-value", restart: "now" });
+  assert.equal(moved.json().danger, true);
+  assert.ok(moved.json().summary.some((l) => l.startsWith("mini2's seal key is not the one this console saw") && l.includes(`(${SEAL_KEY_ID}, now fedcba9876543210)`)), moved.json().summary.join(" | "));
+  const confirmed = await second.c.confirm("host-secret-add", moved.json().ticket);
+  assert.equal(confirmed.status, 200, confirmed.text);
+  assert.equal(JSON.parse(readFileSync(path, "utf8")).pins.mini2.keyId, "fedcba9876543210");
+  assert.ok(second.c.audit.rows.some((r) => r.kind === "host-secret-add" && r.reason === `the seal key pinned for mini2 changed from ${SEAL_KEY_ID} to fedcba9876543210, confirmed by this write`));
 });
 
 test("Generate secret for a receiver: made at the confirm, shown once in its answer where the host holds no App, never in the audit, a log or the flash; set in the App where it does (#1293 PR 5)", async () => {
@@ -9152,6 +9170,45 @@ test("a sign-in's answer leaves the request's body before anything else reads it
   assert.deepEqual(handed, ["body-canary"]);
   assert.equal(body.text, undefined);
   assert.ok(!JSON.stringify(rows).includes("body-canary"));
+});
+
+test("a host's seal key pin survives a console restart: after one, a key that changed shows its danger line, and the person's confirm re-pins it in the audit row (security review of #1293 PR 6b)", { skip: process.platform === "win32" }, async () => {
+  const { makeHostAuth } = await import("../src/console/host-auth.mjs");
+  const { makeSealPins } = await import("../src/seal-pins.mjs");
+  const path = join(nodeFs.realpathSync(tempDir("pins-restart-")), "console-seal-pins.json");
+  const consoleWith = async (keyId) => {
+    const { paths } = deployment();
+    const hostRequests = authFake({ keyId });
+    const hostAuth = makeHostAuth({ hostRequests, now: () => T0, pins: makeSealPins({ path }) });
+    return start({ paths, a: { hostRequests, hostAuth } });
+  };
+  // The first contact ever pins the key in silence.
+  const first = await consoleWith(AUTH_KEY_ID);
+  const seen = await first.act("host-auth-login", { host: "mini2", connection: "claude-work" });
+  assert.equal(seen.json().danger, false);
+  assert.ok(!seen.json().summary.some((l) => l.includes("is not the one this console saw")));
+  assert.equal(JSON.parse(readFileSync(path, "utf8")).pins.mini2.keyId, AUTH_KEY_ID, "kept on disk");
+  // The restart: a new console, and the host's row now publishes another key (a writer of Valkey may have put it there).
+  const second = await consoleWith("fedcba9876543210");
+  const moved = await second.act("host-auth-login", { host: "mini2", connection: "claude-work" });
+  assert.equal(moved.json().danger, true, "behind a danger confirm");
+  assert.ok(moved.json().summary.some((l) => l.startsWith("mini2's seal key is not the one this console saw") && l.includes(`(${AUTH_KEY_ID}, now fedcba9876543210)`)), moved.json().summary.join(" | "));
+  assert.equal(JSON.parse(readFileSync(path, "utf8")).pins.mini2.keyId, AUTH_KEY_ID, "a preview never moves the pin");
+  const confirmed = await second.confirm("host-auth-login", moved.json().ticket);
+  assert.equal(confirmed.status, 200, confirmed.text);
+  assert.equal(JSON.parse(readFileSync(path, "utf8")).pins.mini2.keyId, "fedcba9876543210", "the person's confirm re-pins it");
+  assert.ok(second.audit.rows.some((r) => r.kind === "host-auth-login" && r.reason === `the seal key pinned for mini2 changed from ${AUTH_KEY_ID} to fedcba9876543210, confirmed by this write`), "and its audit row says so");
+  // A third console takes the new key as seen.
+  const third = await consoleWith("fedcba9876543210");
+  assert.equal((await third.act("host-auth-login", { host: "mini2", connection: "claude-work" })).json().danger, false);
+});
+
+test("a usage read whose answer holds a reset time no Date can hold says it as unknown, never a 500 over a read that landed (security review of #1293 PR 6b)", async () => {
+  const far = 9_000_000_000_000_000;
+  const { c } = await authStart({ answer: { "auth-usage:apply": { version: 1, id: "b".repeat(32), op: "auth-usage", phase: "apply", state: "applied", reason: "ready", effects: ["read-usage"], transport: "queue", plan: { connection: "claude-work", provider: "anthropic", state: "connected", observedAt: T0, quota: "available", windows: [{ window: "five-hour", scope: "account", usedPercent: 7, resetAt: far, state: "available" }, { window: "seven-day", scope: "account", usedPercent: Number.MAX_SAFE_INTEGER, resetAt: -1, state: "available" }] } } } });
+  const usage = await c.both("host-auth-usage", { host: "mini2", connection: "claude-work" });
+  assert.equal(usage.confirm.status, 200, usage.confirm.text);
+  assert.equal(usage.confirm.json().usageLine, "mini2 read claude-work's usage: five-hour window 7% used; seven-day window usage unknown. Its quota is available.");
 });
 
 test("a sign-in end to end through a real Valkey and a real host worker: its frames read back, its answer reaches the host's child and nowhere else, not Valkey, the worker's log, the audit or any answer (#1293 PR 6b)", live, async (t) => {

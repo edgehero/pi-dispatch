@@ -46,7 +46,7 @@ export function authValkeyLine(error, { command, url, seen = null, casLost = fal
 	return `${lead} did not answer (${boundedText(seen ?? error?.message)}).${trial} Run \`pi-dispatch auth status\` once it answers: ${valkeyDownHint(url)}`;
 }
 
-export async function runAuth(args, { env = process.env, write = (value) => process.stdout.write(value), writeErr = (value) => process.stderr.write(value), configure = configuredSubscriptions, configFn = loadConfig, redisFn = makeRedisClient, interaction = null, now = Date.now, terminalInput = process.stdin, terminalOutput = process.stdout, createPrompt = createInterface, openBrowserFn = openBrowser } = {}) {
+export async function runAuth(args, { env = process.env, write = (value) => process.stdout.write(value), writeErr = (value) => process.stderr.write(value), configure = configuredSubscriptions, configFn = loadConfig, redisFn = makeRedisClient, interaction = null, now = Date.now, terminalInput = process.stdin, terminalOutput = process.stdout, createPrompt = createInterface, openBrowserFn = openBrowser, exitProcess = (code) => process.exit(code), setTimer = setTimeout } = {}) {
 	const [command = "status", id, ...rest] = args;
 	// Issue #1193: `login CONNECTION --frames`, the console's browser sign-in (auth-login-frames.mjs): its interaction as
 	// one JSON line per frame, its answers from stdin, and its outcome as a last frame.
@@ -56,7 +56,18 @@ export async function runAuth(args, { env = process.env, write = (value) => proc
 		return 2;
 	}
 	const send = (frame) => write(`${JSON.stringify(frame)}\n`);
-	const answers = frames ? lineAnswers(terminalInput) : null;
+	// Issue #1293 (PR 6b): a frames login whose stdin ends has lost whoever started it (a worker or a console that stopped
+	// or died): it is aborted at once, and the process exits 2 seconds on whatever the provider's flow does with the abort,
+	// so an orphan never goes on to finish a sign-in no one is following (a device code, a callback that still lands).
+	// Armed only while the login runs: this login's own end closes the reader, never the input.
+	const orphaned = frames ? new AbortController() : null;
+	let settled = false;
+	const answers = frames ? lineAnswers(terminalInput, { onEnd: () => {
+		if (settled) return;
+		orphaned.abort();
+		const hard = setTimer(() => exitProcess(2), 2000);
+		hard?.unref?.();
+	} }) : null;
 	let redis;
 	let prompt;
 	let config;
@@ -114,7 +125,11 @@ export async function runAuth(args, { env = process.env, write = (value) => proc
 			},
 		};
 		let result;
-		if (command === "login") result = await service.auth.login(id, { interaction, signal: AbortSignal.timeout(10 * 60_000) });
+		if (command === "login" && frames) {
+			const aborted = new Promise((_, reject) => orphaned.signal.addEventListener("abort", () => reject(authError("auth-login-cancelled")), { once: true }));
+			aborted.catch(() => {});
+			result = await Promise.race([service.auth.login(id, { interaction, signal: AbortSignal.any([AbortSignal.timeout(10 * 60_000), orphaned.signal]) }), aborted]);
+		} else if (command === "login") result = await service.auth.login(id, { interaction, signal: AbortSignal.timeout(10 * 60_000) });
 		else if (command === "logout") result = await service.auth.logout(id);
 		else if (command === "usage") result = await service.runtime.usage(id);
 		else if (command === "trial") {
@@ -170,6 +185,7 @@ export async function runAuth(args, { env = process.env, write = (value) => proc
 		writeErr(`Subscription authentication: ${code}. Run auth status on the connection owner host.\n`);
 		return error?.transient === true ? 1 : 2;
 	} finally {
+		settled = true;
 		prompt?.close();
 		answers?.close();
 		// After a Valkey failure QUIT would wait out one more bound on a Valkey that stopped answering, for nothing.

@@ -11,7 +11,9 @@
  *   auth-login    a BOUNDED SESSION, since a sign-in takes minutes and a host request is answered in seconds:
  *     start       the worker's own child, `pi-dispatch auth login <connection> --frames` (`auth-login-frames.mjs`), one
  *                 at a time per host, killed at `HOST_LIMITS.loginBoundMs` (5 minutes) or when the console cancels, its
- *                 process group killed with it. Its frames (the provider's link, a device code, the open question and
+ *                 process group killed with it, and none once the worker is stopping (`worker-stopping`). The child ends
+ *                 itself when its stdin ends (`auth-cli.mjs`), so one whose worker died with it, which nothing else
+ *                 would kill where no cgroup holds it (launchd, a terminal), stops at once rather than at its own bound. Its frames (the provider's link, a device code, the open question and
  *                 how it ended: never an answer) are published at `host:login:<host>:<session>` (`hostLoginKey`), the
  *                 record rewritten at each change with a TTL of the session's time left plus `loginKeepMs` (2 minutes),
  *                 and 2 minutes once it ends, so the console reads them by polling and nothing outlives the session by
@@ -28,7 +30,7 @@
 import { spawn as nodeSpawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { LOGIN_LINK_ORIGINS } from "./auth-login-frames.mjs";
-import { AUTH_STATES, HOST_LIMITS, connectionName } from "./setup-contract.mjs";
+import { AUTH_STATES, HOST_LIMITS, INSTANT_MAX_MS, connectionName } from "./setup-contract.mjs";
 
 /** A sign-in session's published record (the family `host:*` already names, `docs/backup.md`): never an answer. */
 export const hostLoginKey = (host, session) => `host:login:${host}:${session}`;
@@ -46,7 +48,8 @@ const LABEL_RE = /^[^\u0000-\u001f\u007f-\u009f]{1,60}$/;
 const OUTPUT_MAX = 64 * 1024;
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const refused = (reason, extra = {}) => ({ state: "refused", reason, ...extra });
-const instant = (v) => Number.isSafeInteger(v) && v >= 0;
+/** An instant a `Date` can hold: past 8.64e15 ms `toISOString` throws, so a later one is no instant. */
+const instant = (v) => Number.isSafeInteger(v) && v >= 0 && v <= INSTANT_MAX_MS;
 
 /**
  * One frame as the child wrote it, held to its shape again (`auth-login-frames.mjs` writes them; the console reads them
@@ -115,6 +118,9 @@ export function parseLoginRecord(raw, { host, session } = {}) {
  */
 export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath = process.execPath, spawn = nodeSpawn, publish = async () => {}, now = Date.now, random = randomBytes, setTimer = setTimeout, clearTimer = clearTimeout, boundMs = HOST_LIMITS.loginBoundMs, keepMs = HOST_LIMITS.loginKeepMs, killGraceMs = 2000, platform = process.platform, killGroup = (pid, sig) => process.kill(-pid, sig), log = () => {} } = {}) {
 	let current = null;
+	// Set by `close()` (the worker stopping): no sign-in starts after it, since a child started then would outlive the worker
+	// (security review of #1293 PR 6b: a start waiting in its status read while the closers ran spawned after them).
+	let closed = false;
 	const grouped = platform !== "win32";
 
 	function recordOf(s) {
@@ -148,6 +154,7 @@ export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath
 
 	function start(connection) {
 		if (!connectionName(connection)) return { refusal: "invalid-request" };
+		if (closed) return { refusal: "worker-stopping" };
 		if (current?.state === "running") return { refusal: "login-busy" };
 		if (typeof cliPath !== "string" || typeof cwd !== "string") return { refusal: "unsupported" };
 		const id = random(16).toString("hex");
@@ -253,6 +260,7 @@ export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath
 		stateOf: (session) => (current && current.id === session ? { connection: current.connection, running: current.state === "running" } : null),
 		busy: () => current?.state === "running",
 		close() {
+			closed = true;
 			if (current?.state === "running") {
 				finish(current, { t: "failed", code: "auth-login-cancelled" });
 				kill(current);

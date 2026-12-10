@@ -382,3 +382,32 @@ test("a browser sign-in (login --frames): the link and code as frames, a questio
 	assert.ok(LOGIN_ASKS_MAX >= 2);
 	assert.equal(await runAuth(["logout", "claude", "--frames"], { writeErr: () => {} }), 2, "frames are a login's alone");
 });
+
+test("a frames login whose stdin ends (its worker or console gone) is aborted at once and its process exits 2 seconds on, whatever the provider's flow does; its own end arms nothing (security review of #1293 PR 6b)", async () => {
+	const { PassThrough } = await import("node:stream");
+	const config = () => ({ authConnectionsFile: "/p.json", valkeyUrl: "redis://localhost", workerName: "h" });
+	// A provider flow that ignores its signal and never settles: a device code still being polled.
+	const stdin = new PassThrough();
+	const out = [];
+	const exits = [];
+	const timers = [];
+	let signal = null;
+	const run = runAuth(["login", "claude", "--frames"], { write: (v) => out.push(v), writeErr: () => {}, configure: () => ({ auth: { login: (_id, opts) => { signal = opts.signal; return new Promise(() => {}); } } }), configFn: config, redisFn: () => ({ quit: async () => {} }), terminalInput: stdin, exitProcess: (code) => exits.push(code), setTimer: (fn, ms) => { timers.push({ fn, ms }); return { unref() {} }; } });
+	await new Promise((r) => setTimeout(r, 20));
+	stdin.end();
+	assert.equal(await run, 2);
+	assert.deepEqual(JSON.parse(out.join("").trim().split("\n").at(-1)), { t: "failed", code: "auth-login-cancelled" });
+	assert.equal(signal.aborted, true, "the provider's flow is told to stop");
+	assert.deepEqual(timers.map((t) => t.ms), [2000]);
+	assert.deepEqual(exits, [], "not yet");
+	timers[0].fn();
+	assert.deepEqual(exits, [2], "and the process ends whatever its flow left running");
+	// A login that finished closes its own reader: no abort, no exit armed.
+	const done = new PassThrough();
+	const later = [];
+	const ok = await runAuth(["login", "claude", "--frames"], { write: () => {}, writeErr: () => {}, configure: () => ({ auth: { login: async () => ({}) }, runtime: { status: async () => ({ connections: [{ id: "claude", state: "connected" }] }) } }), configFn: config, redisFn: () => ({ quit: async () => {} }), terminalInput: done, exitProcess: (code) => later.push(code), setTimer: (fn, ms) => { later.push(ms); return { unref() {} }; } });
+	assert.equal(ok, 0);
+	done.end();
+	await new Promise((r) => setTimeout(r, 20));
+	assert.deepEqual(later, [], "the input ending after the login is over arms nothing");
+});

@@ -3,7 +3,7 @@ export const SETUP_VERSION = 1;
 export const SETUP_LIMITS = Object.freeze({ inputBytes: 64 * 1024, outputBytes: 256 * 1024, keyBytes: 4096, serviceMs: 60_000, doctorMs: 120_000, killGraceMs: 2000, readinessMs: 90_000 });
 export const SETUP_OPERATIONS = Object.freeze(["setup-worker-install", "setup-worker-start", "setup-worker-stop", "setup-worker-restart", "setup-receiver-install", "setup-receiver-start", "setup-receiver-stop", "setup-receiver-restart", "setup-egress-start", "setup-doctor", "setup-provider-key", "setup-provider-key-replace", "setup-env-set", "setup-env-unset"]);
 export const SETUP_STATES = Object.freeze(["planned", "unchanged", "applied", "refused", "partial", "unknown"]);
-export const SETUP_REASONS = Object.freeze(["ready", "invalid-request", "unsupported", "unavailable", "unsafe-deployment", "unsafe-entry", "foreign-service", "missing-service", "missing-receiver", "service-exists", "manager-unavailable", "unsafe-dependencies", "plan-stale", "setup-busy", "process-failed", "process-timeout", "readback-unavailable", "already-running", "egress-off", "gateway-egress", "remote-runtime", "unsafe-proxy", "proxy-refresh-required", "provider-unsupported", "provider-host-auth", "provider-shadowed", "provider-managed", "key-present", "key-missing", "key-invalid", "env-unsafe", "doctor-incomplete", "doctor-published", "expired", "wrong-host", "running", "restarting", "not-managed", "requests-full", "host-takes-no-requests", "host-not-live", "host-did-not-answer", "registry-unread", "key-unknown", "key-never", "key-local", "key-secret", "invalid-value", "settings-invalid", "seal-invalid", "key-not-secret", "no-seal-key", "seal-key-changed", "app-hook-failed", "leftover-gone", "leftover-held", "no-pi-setup", "pi-literal-secret", "no-overlay-dir", "auth-unconfigured", "auth-connection-unknown", "auth-other-host", "auth-connection-inactive", "auth-usage-unsupported", "usage-unavailable", "trial-not-needed", "login-busy", "login-gone", "login-not-asking"]);
+export const SETUP_REASONS = Object.freeze(["ready", "invalid-request", "unsupported", "unavailable", "unsafe-deployment", "unsafe-entry", "foreign-service", "missing-service", "missing-receiver", "service-exists", "manager-unavailable", "unsafe-dependencies", "plan-stale", "setup-busy", "process-failed", "process-timeout", "readback-unavailable", "already-running", "egress-off", "gateway-egress", "remote-runtime", "unsafe-proxy", "proxy-refresh-required", "provider-unsupported", "provider-host-auth", "provider-shadowed", "provider-managed", "key-present", "key-missing", "key-invalid", "env-unsafe", "doctor-incomplete", "doctor-published", "expired", "wrong-host", "running", "restarting", "not-managed", "requests-full", "host-takes-no-requests", "host-not-live", "host-did-not-answer", "registry-unread", "key-unknown", "key-never", "key-local", "key-secret", "invalid-value", "settings-invalid", "seal-invalid", "key-not-secret", "no-seal-key", "seal-key-changed", "app-hook-failed", "leftover-gone", "leftover-held", "no-pi-setup", "pi-literal-secret", "no-overlay-dir", "auth-unconfigured", "auth-connection-unknown", "auth-other-host", "auth-connection-inactive", "auth-usage-unsupported", "usage-unavailable", "trial-not-needed", "login-busy", "login-gone", "login-not-asking", "worker-stopping"]);
 export const SETUP_EFFECTS = Object.freeze(["write-worker-unit", "write-receiver-unit", "start-worker", "start-receiver", "stop-worker", "stop-receiver", "restart-worker", "restart-receiver", "write-stack-files", "start-valkey", "start-proxy", "start-keeper", "write-provider-key", "publish-doctor", "start-doctor", "restart-scheduled", "write-env", "write-settings", "set-app-hook", "remove-leftover", "start-import", "start-login", "send-login-answer", "stop-login", "sign-out", "read-usage", "grant-trial"]);
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const keys = (value, allowed) => object(value) && Object.keys(value).every((key) => allowed.includes(key));
@@ -90,8 +90,8 @@ export const LEFTOVER_OUTCOMES = Object.freeze(["removed", "running", "held", "u
  * host owns it), `auth-connection-inactive` (not its provider's selected connection, which a trial needs),
  * `auth-usage-unsupported`, `usage-unavailable` (the provider's usage read gave nothing just now), `trial-not-needed` (the
  * quota is not exhausted with an unknown reset, or a trial waits already), `login-busy` (a sign-in is under way on this
- * host), `login-gone` (no such session runs here now) and `login-not-asking` (the session asks nothing now, or another
- * question). Effects: `start-login`, `send-login-answer`, `stop-login`, `sign-out`, `read-usage` and `grant-trial`.
+ * host), `login-gone` (no such session runs here now), `login-not-asking` (the session asks nothing now, or another
+ * question) and `worker-stopping` (the worker is stopping, so no sign-in starts: its child would outlive it). Effects: `start-login`, `send-login-answer`, `stop-login`, `sign-out`, `read-usage` and `grant-trial`.
  */
 export const HOST_AUTH_OPERATIONS = Object.freeze(["auth-login", "auth-logout", "auth-usage", "auth-trial"]);
 export const AUTH_LOGIN_STEPS = Object.freeze(["start", "answer", "cancel"]);
@@ -183,7 +183,9 @@ function loginInputOf(input) {
 }
 
 /** One usage window as a usage read answers it: closed words, a whole percent, a reset time. */
-const usageWindow = (w) => keys(w, ["window", "scope", "usedPercent", "resetAt", "state"]) && ["five-hour", "seven-day", "other"].includes(w.window) && ["account", "scoped", "unknown"].includes(w.scope) && (w.usedPercent === null || count(w.usedPercent, 10_000)) && at(w.resetAt) && ["available", "exhausted", "unknown"].includes(w.state);
+/** The latest instant a `Date` holds (8.64e15 ms): past it `toISOString` throws, so no reset time is ever later. */
+export const INSTANT_MAX_MS = 8_640_000_000_000_000;
+const usageWindow = (w) => keys(w, ["window", "scope", "usedPercent", "resetAt", "state"]) && ["five-hour", "seven-day", "other"].includes(w.window) && ["account", "scoped", "unknown"].includes(w.scope) && (w.usedPercent === null || count(w.usedPercent, 10_000)) && (w.resetAt === null || count(w.resetAt, INSTANT_MAX_MS)) && ["available", "exhausted", "unknown"].includes(w.state);
 
 /** What an auth operation's plan says it saw: the connection, its provider and state, and each step's own facts. */
 function authPlanOk(op, plan) {
@@ -197,7 +199,7 @@ function authPlanOk(op, plan) {
 	if (op === "auth-logout") return keys(plan, ["connection", "provider", "state", "revoked"]) && authProvider(plan.provider) && AUTH_STATES.includes(plan.state) && (plan.revoked === undefined || bool(plan.revoked));
 	if (op === "auth-usage") {
 		return keys(plan, ["connection", "provider", "state", "observedAt", "quota", "windows"]) && authProvider(plan.provider) && AUTH_STATES.includes(plan.state)
-			&& (plan.observedAt === undefined || at(plan.observedAt)) && (plan.quota === undefined || ["available", "exhausted", "unknown"].includes(plan.quota))
+			&& (plan.observedAt === undefined || plan.observedAt === null || count(plan.observedAt, INSTANT_MAX_MS)) && (plan.quota === undefined || ["available", "exhausted", "unknown"].includes(plan.quota))
 			&& (plan.windows === undefined || (Array.isArray(plan.windows) && plan.windows.length <= HOST_LIMITS.usageWindowsMax && plan.windows.every(usageWindow)));
 	}
 	if (op === "auth-trial") return keys(plan, ["connection", "provider", "blocked", "trialAvailable"]) && authProvider(plan.provider) && bool(plan.blocked) && bool(plan.trialAvailable);

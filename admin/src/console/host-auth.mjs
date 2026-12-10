@@ -32,11 +32,12 @@
  * session started (`seal-key-changed` otherwise, nothing sent): a key that changed mid-session is not one the person saw.
  */
 import { createHash } from "node:crypto";
-import { HOST_LIMITS } from "@edgehero/pi-dispatch/setup-contract";
+import { HOST_LIMITS, INSTANT_MAX_MS } from "@edgehero/pi-dispatch/setup-contract";
 import { auditedWrite } from "../audited-write.mjs";
 import { hostReasonWords } from "./host-actions.mjs";
 import { ageText } from "./panels/common.mjs";
 import { plural } from "./confirm-view.mjs";
+import { confirmPin, firstPin, sealPinLine } from "../seal-pins.mjs";
 
 export const HOST_AUTH_ACTION_NAMES = Object.freeze(["host-auth-login", "host-auth-logout", "host-auth-usage", "host-auth-trial"]);
 const OP_OF = Object.freeze({ "host-auth-login": "auth-login", "host-auth-logout": "auth-logout", "host-auth-usage": "auth-usage", "host-auth-trial": "auth-trial" });
@@ -63,6 +64,7 @@ export function authReasonWords(reason, { host = "the host", connection = "this 
     "login-busy": `A sign-in is already under way on ${host}; it ends when it finishes, when it is cancelled, or at ${plural(Math.round(HOST_LIMITS.loginBoundMs / 60_000), "minute")}. Nothing was started.`,
     "login-gone": `That sign-in is no longer running on ${host}: it finished, was cancelled, or reached its bound. Start another if it is still needed.`,
     "login-not-asking": `The sign-in on ${host} is not asking that now, so nothing was sent. Read what it shows and answer the question it asks.`,
+    "worker-stopping": `${host}'s worker is stopping, so no sign-in was started: it would outlive the worker. Start it again once the worker is back.`,
     "no-seal-key": `${host}'s worker publishes no seal key, so what the provider asks could not be sent to it sealed. Nothing was asked: it is from before sealed values, or it refused its key file (its log says host_seal_key_refused).`,
     "seal-invalid": `${host}'s worker could not open the sealed answer for this question, so nothing reached the sign-in. Its key may have changed; start the sign-in again.`,
     "seal-key-changed": `${host}'s seal key changed during the sign-in, so nothing was sealed or sent. Cancel it and start it again, and read the key line.`,
@@ -124,15 +126,19 @@ export function authPlanLines(name, { host, connection, plan, keyId = null }) {
 /** A usage answer's windows in one sentence: each window, its percent used and its reset. */
 export function usageLine(host, connection, plan) {
   const windows = Array.isArray(plan?.windows) ? plan.windows : [];
-  const words = windows.map((w) => `${w.window === "five-hour" ? "five-hour" : w.window === "seven-day" ? "seven-day" : "other"} ${w.scope === "scoped" ? "scoped " : ""}window ${w.usedPercent === null ? "usage unknown" : `${w.usedPercent}% used`}${w.resetAt === null ? "" : `, resets ${new Date(w.resetAt).toISOString().replace("T", " ").slice(0, 16)} UTC`}${w.state === "exhausted" ? " (exhausted)" : ""}`);
+  // A reset time a `Date` cannot hold (past 8.64e15 ms `toISOString` throws) is no reset time: said as unknown, never a 500
+  // over a read that landed (security review of #1293 PR 6b; the host's contract refuses one too, `INSTANT_MAX_MS`).
+  const when = (at) => (Number.isSafeInteger(at) && at >= 0 && at <= INSTANT_MAX_MS ? `, resets ${new Date(at).toISOString().replace("T", " ").slice(0, 16)} UTC` : "");
+  const used = (p) => (Number.isSafeInteger(p) && p >= 0 && p <= 10_000 ? `${p}% used` : "usage unknown");
+  const words = windows.map((w) => `${w.window === "five-hour" ? "five-hour" : w.window === "seven-day" ? "seven-day" : "other"} ${w.scope === "scoped" ? "scoped " : ""}window ${used(w.usedPercent)}${when(w.resetAt)}${w.state === "exhausted" ? " (exhausted)" : ""}`);
   return `${host} read ${connection}'s usage: ${words.length > 0 ? words.join("; ") : "no window was reported"}. ${plan?.quota === "exhausted" ? "Its quota is exhausted." : plan?.quota === "available" ? "Its quota is available." : "Whether its quota is available is not known."}`;
 }
 
 /**
  * The console's side of sign-in sessions: which person started which session on which host (this process, at most 32,
  * each kept the host's bound plus its record's keep), and the session's read, answer and cancel. `hostRequests` is the
- * host request client; `pins` the seal key ids seen per host (shared with `host-secrets.mjs`, so a key changed since
- * either saw it is said on its own line).
+ * host request client; `pins` the seal key ids seen per host (`seal-pins.mjs`, kept on disk and shared with
+ * `host-secrets.mjs`, so a key changed since either saw it, before or after a restart, is said on its own line).
  */
 export function makeHostAuth({ hostRequests, now = Date.now, pins = new Map(), keepMs = HOST_LOGINS_KEEP_MS, max = HOST_LOGINS_MAX } = {}) {
   const sessions = new Map();
@@ -141,15 +147,10 @@ export function makeHostAuth({ hostRequests, now = Date.now, pins = new Map(), k
     for (const [id, s] of sessions) if (at - s.at > keepMs) sessions.delete(id);
     while (sessions.size > max) sessions.delete(sessions.keys().next().value);
   };
-  /** The pin's line for a key id read now, or null where it is the one this console saw (or the first it sees). */
-  function pinLine(host, keyId) {
-    const pinned = pins.get(host);
-    if (!pinned || typeof keyId !== "string" || pinned.keyId === keyId) return null;
-    return `${host}'s seal key is not the one this console saw ${ageText(Math.max(0, Number(now()) - pinned.at))} ago (${pinned.keyId}, now ${keyId}). A worker whose key file was deleted makes a new one when it starts; if no one did that, someone who can write Valkey may have published their own key and could read what is sealed to it. Confirm only if you know why it changed.`;
-  }
-  function pin(host, keyId) {
-    if (typeof keyId === "string" && /^[a-f0-9]{16}$/.test(keyId) && !pins.has(host)) pins.set(host, { keyId, at: Number(now()) });
-  }
+  /** The pin's line for a key id read now, or null where it is the one this console saw (or the first it ever sees). */
+  const pinLine = (host, keyId) => (typeof keyId === "string" ? sealPinLine(pins, host, keyId, { now, ageText }) : null);
+  /** The first contact this console ever has with the host's key pins it; a later one changes it only at a confirm. */
+  const pin = (host, keyId) => firstPin(pins, host, keyId, { now });
   const owned = (person, host, session) => {
     prune();
     const s = typeof session === "string" ? sessions.get(session) : undefined;
@@ -208,6 +209,8 @@ export function makeHostAuth({ hostRequests, now = Date.now, pins = new Map(), k
   return {
     pinLine,
     pin,
+    /** A person confirmed a sign-in sealed to this key: the pin from now on; the audit note where it changed one. */
+    confirmPin: (host, keyId) => confirmPin(pins, host, keyId, { now }),
     /** A session this person's confirm started, kept for its reads and answers. */
     started({ person, host, connection, session, keyId }) {
       if (typeof person !== "string" || !WORKER_NAME_RE.test(host) || !CONNECTION_RE.test(connection) || !SESSION_RE.test(session)) return;
@@ -256,7 +259,9 @@ export const HOST_AUTH_ACTIONS = HOST_AUTH_ACTION_NAMES.map((name) => ({
         if (typeof session !== "string" || !SESSION_RE.test(session)) return { invalid: `${p.host} started the sign-in but did not name it, so this page cannot follow it. Cancel it from ${p.host}'s page by starting again once it ends.`, partial: true };
         // The key the session's answers are sealed to: the one the preview named, which the host's plan bound.
         ctx.a.hostAuth.started({ person: ctx.session?.name, host: p.host, connection: p.connection, session, keyId: p.keyId ?? got.sealKeyId ?? null });
-        return { ok: true, state: "applied", host: p.host, connection: p.connection, loginSession: session };
+        // The person confirmed a sign-in whose answers are sealed to this key, which the host's plan bound: the pin from now on.
+        const repinned = ctx.a.hostAuth.confirmPin(p.host, p.keyId ?? null);
+        return { ok: true, state: "applied", host: p.host, connection: p.connection, loginSession: session, ...(repinned ? { auditNote: repinned } : {}) };
       }
       if (name === "host-auth-usage") return { ok: true, state: "applied", host: p.host, connection: p.connection, usageLine: usageLine(p.host, p.connection, got.plan) };
       return { ok: true, state: "applied", host: p.host, connection: p.connection };

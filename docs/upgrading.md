@@ -605,6 +605,7 @@ job image and the receiver have no change.
 |---|---|
 | Valkey keys | NEW `host:login:<host>:<session>`, a sign-in under way and its steps for the page (never an answer), gone two minutes after it ends ([backup](backup.md)). A sealed answer's request is removed as it ends and its answer kept two minutes at `host:req:result:<host>:<id>`, as a secret's is. Nothing to move. |
 | Subscription store and quota keys | Written by the same code `pi-dispatch auth` runs on the host; nothing changes in their shape. |
+| Console state folder | NEW `console-seal-pins.json` beside the console tokens file (0600): the seal key id the console saw first per host, kept so a restart forgets none ([backup](backup.md)). Made at the first preview that reads a host's key. A console of an earlier release kept the pins in its memory and ignores the file; nothing to move. |
 | Console audit log | Six new write kinds: `host-auth-login`, `host-auth-logout`, `host-auth-usage`, `host-auth-trial`, `host-auth-login-answer` and `host-auth-login-cancel`, never an answer. |
 | Mixed versions | A worker of an earlier release has no `auth-*` operation and answers `unsupported`; the console says so and keeps the command folded. A worker that publishes no seal key gets no Sign in. On the console's own host whose worker takes no requests, its browser sign-in (#1193) works as before. |
 | Job data, run records | Nothing changes, and no version moves. |
