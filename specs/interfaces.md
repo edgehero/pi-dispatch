@@ -16529,7 +16529,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   `setup-receiver-restart` and `setup-egress-start` and their private preview, exposure check and lock as they are; the
   audit row's kind is the host operation's. A worker that answers the queue takes the operation there instead, the
   console's own host included. The worker's own receiver restart and proxy start reuse this child's code path in the
-  worker's process (its planners, never its process), under the same setup lock.
+  worker's process (its planners, never its process), under the same setup lock. AMENDED 2026-12-10 (#1293, PR 4): two operations join the child's vocabulary, `setup-env-set` and `setup-env-unset` (`SETUP_ENV_OPERATIONS`), its input the key and, to set it, the value (never a secret: the registry refuses one, so the value travels from the plan on and the person sees what was judged), its plan component `env` with `key`, `before` and `after` (each `{ set, value }`) and `widens`, its effect `write-env`. The console asks for them only through a host's settings actions, for a key `INT-ENV-REGISTRY` classes `local`, on its own host under this grant; they are no Set up action of their own. The child writes the file and restarts nothing; a console key is applied by the console restarting itself.
 - **Operation set**: version 1 permits install-and-start/start/stop/restart for the deployment's own worker or
   installed receiver user service, start-only of its missing/stopped egress proxy after runtime endpoint-locality
   verification, explicit non-live/non-fixing `setupReadOnly` doctor without probe containers, selected-provider API-key Add and separate Replace, and viewer add/revoke
@@ -16648,9 +16648,8 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
 
 ## INT-HOST-REQUESTS
 
-- **Status**: **IMPLEMENTED for `doctor`, `worker-restart`, `receiver-restart` and `egress-start`** (issue #1293, PR 3,
-  2026-12-10): the queue, the consumer, the four operations, the console's client and its four actions. Every other
-  operation below stays ADOPTED and lands with the pull request `DES-BROWSER-MANAGED-DEPLOYMENT` names for it.
+- **Status**: **IMPLEMENTED for `doctor`, `worker-restart`, `receiver-restart`, `egress-start`, `env-set`, `env-unset`, `overlay-set` and `overlay-unset`** (issue #1293, PR 3, 2026-12-10, and PR 4, the settings, the same day): the queue, the consumer, the operations, the console's client and its actions.
+  A sealed value for `env-set` (PR 5) and every other operation below stay ADOPTED and land with the pull request `DES-BROWSER-MANAGED-DEPLOYMENT` names for it.
 - **AMENDED 2026-12-10 (#1293, PR 3), the transport is chosen by capability, never by host** (PR 1's text said the child
   on the console's own host and the queue on every other). `admin/src/host-requests-client.mjs` `askHost` reads the
   target's registry row first: where it publishes `hostRequests` (`INT-HOST-REGISTRY-CONTRACT`) the request goes on that
@@ -16708,6 +16707,42 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     the `EnvironmentVariables` dict `service render` adds to the LaunchAgent, nssm's `AppEnvironmentExtra`. A unit
     rendered before the marker still counts as setup's own (`service.mjs` `withoutManagedMarker`), so an existing install
     keeps its Setup actions and refuses only the restart until it is installed again.
+- **AMENDED 2026-12-10 (#1293, PR 4), the settings operations as built** (`worker/src/host-env-ops.mjs`,
+  `host-operations.mjs`):
+  - **`env-set` `{ key, value, restart }` and `env-unset` `{ key, restart }`** change one key of the host's own `.env`, for
+    a key `INT-ENV-REGISTRY` classes `remote`. `restart` is `drained` (the worker once its jobs finish, at most 30
+    minutes, `HOST_LIMITS.envDrainedMinutes`), `now`, or `later`; a key read at its next use plans `live`. The host
+    refuses, each a closed reason and never the value: `key-unknown` (not in the registry), `key-never`, `key-local` (a
+    `local` key on the queue: it travels only by the console's own setup child), `key-secret` (a secret, until sealed
+    values in PR 5), `invalid-value` (the registry's parser refuses it, or the worker's own `loadConfig` refuses the
+    environment it would start with while it takes the one it runs with, so a cross-key rule such as a dollar window
+    with no per-job cap is held too), `env-unsafe` (the `.env` is not this account's 0600 file, or a line its loader
+    reads differently), `not-managed` (a worker restart drained or now where no service manager runs it), and the
+    receiver path's own (`missing-service`, `missing-receiver`) for a receiver key restarted now. The same value again
+    answers `unchanged`.
+  - **The plan** is `{ key, before, after, widens, restart, jobs, jobsMore }`: `before` and `after` each `{ set, value }`,
+    the value of a non-secret `remote` key shown so the preview says what it is now and what it becomes (the one value a
+    result carries: a secret never reaches here, and a `local` key that names a path never travels on the queue); `widens`
+    the registry's direction rule; `restart` `{ services, mode, deadlineMin, managed, manager }`, its services the
+    worker and the receiver alone; `jobs` the running jobs a restart now interrupts, as `worker-restart` lists them.
+    Its digest binds the `.env` bytes and identity (never exposed), the key, the new value's hash, and the restart: a
+    restart now binds the jobs it interrupts and the worker's boot as `worker-restart` does, and a receiver restart the
+    receiver plan. The apply takes the setup lock, plans again (`plan-stale` on any difference), writes through
+    `updateEnvFile` with the judged bytes re-checked at the read and again at the rename (a 0600 exclusive temp,
+    O_NOFOLLOW, the mode narrowed to the owner), then restarts the receiver at once (`restart-receiver`) and schedules
+    the worker's own restart (`restart-scheduled`). Effects add `write-env` and `write-settings`. An unset turns every
+    line that sets the key into a bare `# KEY=` comment (`env-file.mjs` `unsetEnvKey`), judged by the same hazards and
+    read back unset by the platform's loader.
+  - **`overlay-set` `{ key, value }` and `overlay-unset` `{ key }`** change one `KNOWN_KEYS` setting of the host's own
+    settings.json (its `PI_SETTINGS_FILE`, resolved in its folder) through `writeOverlay`, the file it read re-checked
+    before the rename; the worker reads it at the next job's start, so nothing restarts. A file the reader refuses is
+    never written over (`settings-invalid`); a value `validateOverlay` refuses is `invalid-value`. The plan is
+    `{ key, before, after }` and its digest binds the file's text. The PR 1 text named `overlay-set` alone; the unset is
+    its pair, as `setting-unset` is `setting-set`'s.
+  - **The transport for a `local` key**: `hostTransport`'s `local` flag (`localKeyOp`, from the registry) sends an
+    `env-set` or `env-unset` of a `local` key to the console's own setup child on its own host under the grant,
+    whatever the row says, and refuses it `key-local` on every other host before anything is asked. The overlay
+    operations have no child operation: the console's own settings.json is its own `setting-set`'s to write.
 - **What it is**: one request and result contract for a host operation the console asks of a host's worker, carried
   two ways. On the console's own host it is `INT-CONSOLE-SETUP-HOST`'s fixed child, under its grant and bounds. On every
   other host it is a job in that host's control queue, `pi-host-requests@<host>`, whose name a pure helper beside
@@ -16774,6 +16809,55 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   seals to it (`OQ-063`).
 - **Traces to**: `DES-BROWSER-MANAGED-DEPLOYMENT`, `INT-HOST-REQUESTS`, `INT-HOST-REGISTRY-CONTRACT`,
   `REQ-CONSOLE-SECURITY`, `OQ-063`.
+
+## INT-ENV-REGISTRY
+
+- **Status**: **IMPLEMENTED** (issue #1293, PR 4, 2026-12-10). `worker/src/env-registry.mjs`, held by
+  `worker/test/env-registry.test.mjs`.
+- **What it is**: one frozen entry per `.env.example` key (`ENV_REGISTRY`, 166 keys), the one table every browser path
+  that changes a host's `.env` reads, both ways against `.env.example`. Each entry: `component` (worker, receiver,
+  console, gateway, cli; a key may serve several); `parse`, the reader's own parse of one value, `loadConfig`'s helpers
+  exported from `config.mjs` rather than copied (the console's own keys: `consoleConfig`'s rules); `exact`, where the
+  service refuses exactly what the parse refuses (a switch the service reads as "1 or anything else" is narrowed to 0 or
+  1, which refuses more and never less); `sentence`, one plain sentence from the key's `.env.example` comment;
+  `restart`, the services that read it only at start, or `live`; `widens`, null or `{ reason, when(before, after) }` in
+  one of four directions (a switch turned off or on, a bound raised or lifted, a list that grows, any value set);
+  `secret` (write-only: never shown, planned or answered); `class` with its `reason`; and `input`, the control a form
+  draws, read off the parser (`switch`, a closed list, `number`, `text`).
+- **The parity** (the test): every value the worker's `loadConfig` refuses naming the key, over a sample a person might
+  type, the registry refuses; an `exact` key refuses nothing more. A rule across keys or files (a dollar window needs a
+  per-job cap; the merge identity needs its installation and key) is the host's plan's own: it asks `loadConfig` of the
+  whole environment the worker would start with (`INT-HOST-REQUESTS`).
+- **The classes** (112 `remote`, 41 `local`, 13 `never`):
+  - `remote`: any host, through that host's worker (`env-set`, `env-unset`). Its restart is the worker's, the
+    receiver's, or none.
+  - `local`: the console's own host only, through its setup child (`setup-env-set`, `setup-env-unset`). A key that
+    names a path the host reads, writes or mounts (every `_FILE`, `_DIR` and `_PATH` key: chosen from another host it
+    could point the service at any file there, and `PI_GLOBAL_PI_DIR` is mounted into every job); a key that names
+    scripts or a program the host runs (`PI_SECRET_PROFILES`, `PI_SECRET_BUNDLES`, `PI_RENEWABLE_PROFILES`,
+    `PI_WAIT_PROFILES`, `PI_ON_FAILURE`); the image every job runs with its credentials inside (`PI_JOB_IMAGE`) and the
+    container every job's traffic goes through (`PI_EGRESS_PROXY`); the registry an update is offered from
+    (`PI_UPDATES_REGISTRY`); the bounds that a bound widened from the surface it bounds would not be
+    (`PI_SECRET_RESOLVER_ROOTS`, `PI_DISPATCH_RUN_ROOTS`); and the keys only the console reads, from its own host's
+    `.env` (`PI_ARTIFACTS_RENDER_HTML`, `PI_ARTIFACTS_SCRIPTS`, `PI_CONSOLE_IDLE_MINUTES`, `PI_CONSOLE_MAX_HOURS`,
+    `PI_CONSOLE_MAX_STREAMS`). A console key's new value is judged with the console's other settings as its next start
+    reads them (`consoleConfig`), so a change that would keep it from starting is refused before the child is asked.
+  - `never`, each with its reason: `PI_CONSOLE_READ_ONLY` (a safety switch a browser must not lift); `VALKEY_URL` and
+    `VALKEY_PASSWORD` (the way to the queue and its key, the trust boundary every request crosses); `PI_VALKEY_PORT` and
+    `PI_VALKEY_SHARED` (where the queue listens, and other accounts reading it, decided on the host); `PI_WORKER_NAME`
+    (the name every host request is addressed by); `PI_HOST_REQUESTS` (the host's own opt-out: a browser that could set
+    it could lift it); `PI_CONSOLE_LISTEN`, `PI_CONSOLE_BIND_PUBLIC`, `PI_CONSOLE_LAN`, `PI_CONSOLE_LAN_PORT` (where
+    the console answers and to whom, decided on the host); `PI_CONSOLE_ALLOWED_HOSTS` (the guard against another site's
+    page reaching the console); `PI_CONSOLE_TOKENS_FILE` (who may sign in).
+- **Widening keys** (their own preview line and a danger confirm): `PI_EGRESS` turned off, `PI_GLOBAL_ALLOW_EXTENSIONS`
+  and `PI_ARTIFACTS_SCRIPTS` turned on, `PI_MERGE_GATE` turned on, `PI_SESSIONS_ALLOW_GH_SOURCE` turned on,
+  `GITHUB_AUTH_SOURCE` to the gh login, a raised or lifted cap (`PI_MAX_TURNS`, `PI_DAILY_CAP`, `PI_WEEKLY_CAP`,
+  `PI_MONTHLY_CAP`, `PI_MAX_TOKENS`, `PI_DAILY_TOKEN_CAP`, the four dollar keys, `PI_CONCURRENCY`, `PI_JOB_MAX_MINUTES`,
+  `PI_DISPATCH_RUN_PER_HOUR`, `PI_CHAIN_DEPTH_MAX`, `PI_CHAIN_MAX_PER_JOB`), a list that grows (`PI_ALLOWED_MODELS`,
+  `PI_FORWARD_ENV`), a lower floor (`PI_BACKEND_FLOOR`), and the merge identity set (`MERGE_APP_ID`,
+  `MERGE_APP_INSTALLATION_ID`, `MERGE_APP_PRIVATE_KEY`, `FORGEJO_MERGE_TOKEN`) or `GITHUB_PAT_VAR` set.
+- **Traces to**: `DES-BROWSER-MANAGED-DEPLOYMENT`, `INT-HOST-REQUESTS`, `INT-CONSOLE-SETUP-HOST`, `INT-HOST-SEAL-KEY`,
+  `REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-CONSOLE-SECURITY`, `REQ-DEPLOYMENT-BOOTSTRAP`.
 
 ## INT-CONSOLE-STATE-API
 
@@ -20744,3 +20828,4 @@ is said before a run draws it.
 | 2026-12-10 (#1263: an item's text read for a resident) | **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: a dated bullet "Its item reads": `PI_RESIDENT_FORGE_READ` (a flag, never a credential, refused beside a writer's token), the outbox `read` entry and its shape, the refusals in order before any forge call (`RESIDENT_READ_REFUSALS`), the ten minutes' reuse, the count, the read outside the tick (one in flight, 4 waiting, 10 seconds), `not-found` and `unreadable`, the taken entry left out of the answer while the outbox is read every tick, the answer's `read` state, the audit rows (`reused`, the summary past the hour, no text anywhere), `item_text` and the desk's reads, the new capability `residentForgeRead`; the "Its messages" bullet's `read` and the answer's states; the `/inbox` row (`inbox/items` written now, its day and its 50). **`INT-STEER-INBOX-CONTRACT` AMENDED**: a sibling "A resident's items" (the subfolder, its writer, the file before the settlement, the body with `framed`, its caps, the reuse's copy, what the folder keeps), and CORRECTED: `messages.seq` is the messages' alone, an item's file takes no number. **`INT-RESIDENT-MESSAGES-KEY` AMENDED**: the writes `read-take` and `read-settle`, the hourly key written (refusals before a forge call counted, 30, never a text), the settlement's state `read`, the console's reader `readResidentReadsThisHour`. **`INT-RESIDENTS-BLOCK` AMENDED**: `forgeReadBuilt` true in this release's worker, `residentForgeRead` in the `image` row, `forge-read-not-built` a worker of the release before's alone. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**, its resident part: all six message and item events written, an item row's `reason` and when it carries no `item`. **UNCHANGED, checked**: `INT-TRIGGERS-FILE-CONTRACT` (version 18 as it was), `INT-JOB-LIFECYCLE-FEED` (the feed is read, never written, by the item read; no line gains a field), `INT-RUNNER-EXIT-CODE-PROTOCOL` (no exit field moves), `INT-CONSOLE-AUDIT-LOG` (no console action), `INT-CONSOLE-STATE-API` (the resident page reads one more key, the hour's count, for its Forge read line; no API field moves). **Amended in review**: `forge-unconfigured` from the sign-in held, the deadline, a reuse's `reused` mark, the file's `commentsLeftOut`, a file written only while its entry is unsettled, and a desk's item wakes bounded by its `every`. **Code evidence**: worker/src/resident-forge-read.mjs -> makeResidentForgeRead, residentReadTarget, residentFeedNames, residentItemFields, residentItemFileOf, residentItemRef, RESIDENT_READ_REFUSALS; worker/src/resident-messages.mjs -> takeRead, settleRead, readResidentReadsThisHour, RESIDENT_READS_HOUR_MAX, RESIDENT_OUTBOX_STATES; worker/src/resident-message-flow.mjs (the `reads` seam, the pending entries); worker/src/steer-framing.mjs -> frameResidentItem; worker/src/resident-container.mjs -> residentEnv; worker/src/image-preflight.mjs -> CAPABILITY_GATES; worker/src/resident-view.mjs (the re-export); worker/src/start.mjs (forgeReadBuilt, the reader seam); image/runner/src/resident-messages.mjs -> item_text, appendOutbox, readItemFile, itemTargetOf; image/runner/src/desk.mjs -> readsFromAnswer, readInboxItems; image/runner/src/resident.mjs -> readResidentMode; image/Dockerfile (the label); image/verify-image.sh (its case). |
 | 2026-12-10 (#1193: a desk's every held to the runner's bound) | **`INT-STARTER-FORMAT` AMENDED**, "A desk": `command`'s minutes are 10 to 1440, the runner's, judged by one rule (`deskCommandProblem`) for the starter format, the residents loader and a fleet chat proposal, and held to the runner's `parseDeskArgs` by a test; any other `/desk` command is refused when the file loads, naming the bound. **UNCHANGED, checked**: `INT-RESIDENTS-BLOCK` (`command` is a string as before; only a desk's is held to the desk's rule), `INT-RESIDENT-RUNTIME-CONTRACT` (the runner's desk arguments are as they were). **Code evidence**: worker/src/starter-format.mjs -> deskCommandProblem; worker/src/residents.mjs; admin/src/resident-plans.mjs -> residentProposalRefusal. |
 | 2026-12-10 (#1266: the key entry's status after the console) | **`INT-RESIDENT-MESSAGES-KEY` CORRECTED**, its Status: it said the console's panel would amend the entry as it landed, and the panel landed with the entry unchanged (its revision row checked it so); the Status now says what the console calls, the store's own `push`, `withdraw`, `thread`, `read` and `openFromPeople`. Nothing else changes. **Code evidence**: admin/src/console/resident-actions.mjs -> RESIDENT_ACTIONS; admin/src/residents-view.mjs -> residentThreadView. |
+| 2026-12-10 (#1293, PR 4, the settings) | **NEW `INT-ENV-REGISTRY`** (IMPLEMENTED): every `.env.example` key classed once (component, the reader's own parse and its parity with `loadConfig`, a sentence, its restart, its widening direction, secret, its control) with the `remote`, `local` and `never` classes and the reason of each `local` and `never` key. **`INT-HOST-REQUESTS` IMPLEMENTED for `env-set`, `env-unset`, `overlay-set` and `overlay-unset`** (the unset of the overlay named as `overlay-set`'s pair): their inputs, plans (a non-secret `remote` key's value now and after, the one value a result carries), refusals (`key-unknown`, `key-never`, `key-local`, `key-secret`, `invalid-value`, `settings-invalid`), the worker's own `loadConfig` asked of the environment it would start with, the restart choice (`drained` at most 30 minutes, `now`, `later`, `live`), what each digest binds, the lock, the guarded write and the bare-comment unset, the effects `write-env` and `write-settings`, and a `local` key's change sent only to the console's own setup child. **`INT-CONSOLE-SETUP-HOST` AMENDED**, its Authority bullet: `setup-env-set` and `setup-env-unset`, for a `local` key on the console's own host, no Set up action of their own. **UNCHANGED, checked**: `INT-HOST-REGISTRY-CONTRACT` (no new field: `restartNeeded` already names what a `later` leaves to do), `INT-HOST-SEAL-KEY` (PR 5), `INT-CONSOLE-AUDIT-LOG` (five new kinds through the existing funnel, `host-env-set`, `host-env-unset`, `host-setting-set`, `host-setting-unset`, `console-restart`, no new field), `INT-CONFIG-OVERLAY-CONTRACT` (its writer and `KNOWN_KEYS` as they are, now also asked by a host's worker). **Code evidence**: worker/src/env-registry.mjs; worker/src/host-env-ops.mjs; worker/src/host-operations.mjs; worker/src/setup-contract.mjs -> HOST_ENV_OPERATIONS, HOST_OVERLAY_OPERATIONS, HOST_ENV_RESTART_MODES, SETUP_ENV_OPERATIONS; worker/src/env-file.mjs -> unsetEnvKey; worker/src/setup-host.mjs; worker/src/config.mjs (exported helpers); admin/src/host-requests-client.mjs -> localKeyOp; admin/src/console/host-settings.mjs. |

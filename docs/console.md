@@ -1858,6 +1858,28 @@ host's worker takes no requests (naming its version), and folds its command belo
 read-only console says why and folds the command. A host opts out in its own `.env` (`PI_HOST_REQUESTS`, see
 [several machines](multi-host.md#host-requests)).
 
+### Settings per host
+
+A host's settings are forms, each a preview the host itself plans, a Confirm, an audit row and an Undo that writes the old
+value back. Where they are:
+
+- **Connections, Deployment environment**: every key of the `.env` with what it does and its value on this console's
+  host; Change (a control that takes only what the key takes, and when to restart: once its jobs finish, now, or later)
+  and Unset. "Settings of" picks another host: its values are read there when a change is previewed. A key only this
+  console's own host may change, one never changed from a browser, and a secret each say why in their row.
+- **Settings, Host switches**: live transcripts and run progress per host, each with what it puts in Valkey; kept files
+  per run; and on this console's own host whether a kept HTML page opens as a page, and whether its own scripts run
+  (a danger confirm).
+- **Updates, How it keeps up**: which hosts look for updates, and the daily look per host.
+- **A host's page, Settings on this host**: the egress policy, the overlay's extensions, workspace retention, a sandbox
+  shell's idle minutes and how many jobs run at once; where doctor says the concurrency is above the host's slot budget,
+  Lower it.
+
+A change that widens what jobs may do (egress off, the overlay's extensions or a kept page's scripts on, a raised cap)
+says so on its own line and is confirmed as a danger. A change to one of this console's own keys needs the console
+restarted: where a service manager runs it, it restarts itself once the change is written, and the restart banner has
+Restart the console; where none does, the banner says to restart it on its host, with the command folded below.
+
 ### Money and times
 
 Money in lists and on the overview's Spend today card is shown in one form, to the cent with thousands commas

@@ -637,7 +637,7 @@ See also [`scoped-limits.md`](scoped-limits.md), [`wait-for.md`](wait-for.md) an
 
 Each worker takes requests from the console on a queue of its own, `pi-host-requests@<worker name>`: run doctor now,
 restart the worker (once its jobs finish, or now), restart the receiver, start the egress proxy
-([host operations](console.md#host-operations)). The console asks the host for a plan, shows it, and on Confirm sends
+([host operations](console.md#host-operations)), and change one of its settings (below). The console asks the host for a plan, shows it, and on Confirm sends
 the plan's digest back; the host plans again and refuses if anything changed. A request lives two minutes, at most 32
 wait per host, and each is one line in the worker's log (`host_request`, with who asked; never a value). It never
 enters the paid job processor: no run slot, no reservation, no record. A paused fleet still answers it.
@@ -646,8 +646,25 @@ A host opts out with `PI_HOST_REQUESTS=0` in its own `.env`; no browser can chan
 takes no requests, and the console says so where a button would be and folds the command for that host. A worker from
 before host requests reads the same way.
 
+### Settings per host from the console
+
+A person changes a host's own settings from the console, and that host's worker writes them, through the same writers a
+person on the host uses ([settings per host](console.md#settings-per-host)):
+
+- one key of its `.env`, then the restart the key needs: the worker once its jobs finish (at most 30 minutes), now, or
+  later, when the host's page then says it runs the old value; the receiver restarts at once;
+- one setting of its `settings.json` (`concurrency`, the caps, the model), read at the next job's start, no restart.
+
+Not every key travels. Each `.env.example` key is classed once (`INT-ENV-REGISTRY` in the specs): a key may be changed
+on any host, or only on the console's own host (a key that names a path, a script, a program or the job image the host
+would read, run or mount, and the keys only the console reads), or never from a browser (the queue's address and
+password, this host's name, the opt-out above, and the keys that decide where the console answers and who signs in). A
+secret's value is never shown or sent; its row stays write-only. A value the host's own services would refuse at start is
+refused before anything is written, and never repeated back.
+
 Write access to Valkey is the authority here: whoever can write the deployment's Valkey can ask a host for any of these
-four ([`OQ-063`](../specs/open-questions.md)). Each is bounded by the host's own checks, and none writes a setting.
+([`OQ-063`](../specs/open-questions.md)). Each is bounded by the host's own checks: a key the registry keeps from
+browsers, or keeps to the console's own host, is refused on the queue whatever asks.
 
 The registry row also carries `restartNeeded`, the names of the `.env` keys this worker reads differently now from
 when it started (read every minute, file to file, names only), so Fleet can mark a host that still runs older settings.
