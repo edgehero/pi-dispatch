@@ -132,17 +132,17 @@ Two consequences worth internalising before you design anything:
   (issue #432; it ran advisory under #354 until it had passed on every PR of a round). `enforce_admins` is
   **on**, so a red build is unmergeable by the owner too.
   - **The long ones run on a release, not on every pull request** (the owner's decision of 2026-12-09, to stop
-    spending runners). `pinned assumptions still hold`, `the job image holds its contract`, `the rootless podman
-    venue holds its declarations` and the advisory openshell lane run on a pull request that moves the root or a
-    published workspace's version (the release pull request), on the pi bump and any pull request that moves a pi
-    pin, on one that changes anything under `.github/`, on the weekly schedule and on a manual run (`gh workflow run
-    "pi upgrade check" --ref <branch>`, likewise `"podman conformance"` and `"openshell conformance"`). On every
-    other pull request they report **skipped**, which counts as passed, and a merge to main runs none of them. Each
-    workflow's `scope` job runs `.github/scripts/long-checks.mjs` on the pull request's own change, and a long job
-    skips only on that job's explicit `false`, so a scope job that fails runs them. What they would have caught
-    shows on the release pull request: fix it there, before the release merges. `npm test` before every commit is
-    unchanged. `release.yml` installs and runs the whole suite only when it publishes or releases a package, and
-    the job and receiver images build only for a release, `latest` moving only with the version tag.
+    spending runners). `pinned assumptions still hold`, `the job image holds its contract`, `the rootless podman venue
+    holds its declarations`, the advisory openshell lane and the advisory crash drill run on a pull request that moves
+    the root or a published workspace's version (the release pull request), on the pi bump and any pull request that
+    moves a pi pin, on one that changes anything under `.github/`, on the weekly schedule and on a manual run (`gh
+    workflow run "pi upgrade check" --ref <branch>`, likewise `"podman conformance"`, `"openshell conformance"` and
+    `"crash drill"`). On every other pull request they report **skipped**, which counts as passed, and a merge to main
+    runs none of them. Each workflow's `scope` job runs `.github/scripts/long-checks.mjs` on the pull request's own
+    change, and a long job skips only on that job's explicit `false`, so a scope job that fails runs them. What they
+    would have caught shows on the release pull request: fix it there, before the release merges. `npm test` before
+    every commit is unchanged. `release.yml` installs and runs the whole suite only when it publishes or releases a
+    package, and the job and receiver images build only for a release, `latest` moving only with the version tag.
   - Both workflows' **`pull_request` triggers are deliberately unfiltered**. A required check that never
     reports blocks a merge forever, and the old path filter meant a docs-only PR reported nothing at all.
     Do not add `paths:` to either; a long job is skipped by its `if:` instead, which reports. Since 2026-12-09
@@ -156,6 +156,11 @@ Two consequences worth internalising before you design anything:
     `.github/openshell.json`) is a 0.1.x vendor release. Read a red run as a finding. It becomes required in a later
     issue once it has passed across a round, as the podman lane did, and its `pull_request` trigger is already
     unfiltered so that change is branch protection alone.
+  - `durable runs come back once after a crash` (`crash-drill.yml`, issue #1322) is **advisory** too: a real worker,
+    Valkey, Forgejo and job image with a stand-in model the script serves itself, killed four ways
+    (`.github/scripts/crash-drill.mjs`).
+    The owner decided on 2026-12-09 that it becomes required after 20 green runs on main, as the podman lane did;
+    its `pull_request` trigger is unfiltered already, so that change is branch protection alone.
   - Three PR-reporting checks are deliberately **not** required. `host-pi mirrors survive latest pi (canary)`
     is green-on-drift by design, so its red means pi failed to install (upstream flake, not a defect);
     `the job's MCP survives latest pi (canary)` is red on drift in a pi release the repository does not run yet,

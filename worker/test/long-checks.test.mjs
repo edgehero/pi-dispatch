@@ -139,6 +139,8 @@ test("every long job waits for its scope job and is skipped only on its word", (
 		["pi-upgrade-check.yml", "image", "the job image holds its contract"],
 		["podman-conformance.yml", "conformance", "the rootless podman venue holds its declarations"],
 		["openshell-conformance.yml", "conformance", "the openshell venue holds its declarations"],
+		// Issue #1322: the crash drill, a long check that is not required (owner, 2026-12-09).
+		["crash-drill.yml", "drill", "durable runs come back once after a crash"],
 	];
 	for (const [file, id, name] of LONG) {
 		const text = workflow(file);
@@ -153,7 +155,10 @@ test("every long job waits for its scope job and is skipped only on its word", (
 		assert.match(text, /^ {2}pull_request:\n/m, `${file}: still reports on every pull request, unfiltered`);
 		assert.doesNotMatch(text.slice(text.indexOf("  pull_request:")), /^ {4}paths(-ignore)?:/m, `${file}: no path filter on pull_request`);
 	}
-	for (const file of ["podman-conformance.yml", "openshell-conformance.yml"]) assert.doesNotMatch(workflow(file), /^ {2}push:/m, `${file}: a merge runs nothing here`);
+	for (const file of ["podman-conformance.yml", "openshell-conformance.yml", "crash-drill.yml"]) assert.doesNotMatch(workflow(file), /^ {2}push:/m, `${file}: a merge runs nothing here`);
+	// The drill also runs weekly and by hand, which long-checks.mjs answers "run" for.
+	assert.match(workflow("crash-drill.yml"), /^ {2}schedule:\n {4}# [^\n]*\n {4}- cron: "[0-9 *]+"\n/m);
+	assert.match(workflow("crash-drill.yml"), /^ {2}workflow_dispatch:\n/m);
 });
 
 test("the native opener smoke runs on a pull request only when the opener's own files change, the same list as a push", () => {
