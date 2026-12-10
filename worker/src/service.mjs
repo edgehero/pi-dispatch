@@ -873,6 +873,56 @@ export function installedConsoleUnitPath({ platform, home, cwd, fileExists = exi
 	return null;
 }
 
+/** The states systemd reports for a unit whose process may still be running: anything but inactive or failed. */
+const SYSTEMD_STOPPED = Object.freeze(["inactive", "failed"]);
+
+/**
+ * Whether one component's service runs on this host (issue #1322, for `backup` and `restore`, which stop the writers
+ * through `service stop` and must then see each one stopped before they copy anything). `which` is a COMPONENTS name.
+ * Resolves `{ which, name, installed, running, system }`:
+ *   - `installed`: the unit this command installs exists (the user scope's file on Linux and macOS; on Windows, nssm
+ *     knows the service);
+ *   - `running`: true while its process may run (systemd's ActiveState anything but inactive or failed; launchd's
+ *     `state = running` or a pid; nssm's SERVICE_RUNNING, _START_PENDING, _STOP_PENDING or _PAUSED), false when it does
+ *     not, null when the service manager could not be asked (never taken as stopped);
+ *   - `system`: on Linux, a system scope unit of that component that runs (`/etc/systemd/system`, the README's
+ *     `worker.service` included for the worker): this tool never runs a root command, so a caller names the `sudo`
+ *     line instead. False elsewhere, and where none runs.
+ */
+export async function serviceUnitState({ which, platform = process.platform, home = homedir(), euid = typeof process.geteuid === "function" ? process.geteuid() : null, spawn = nodeSpawn, fs = SERVICE_FS }) {
+	const ctx = { platform, home, which, scope: "user", spawn };
+	const paths = unitPaths(ctx);
+	const base = { which, name: paths.name, system: false };
+	if (platform === "darwin") {
+		if (!fs.existsSync(paths.installPath)) return { ...base, installed: false, running: false };
+		const res = await runQuery(ctx, "launchctl", ["print", `gui/${euid}/${paths.name}`]);
+		if (res.code === null) return { ...base, installed: true, running: null };
+		if (res.code !== 0) return { ...base, installed: true, running: false };
+		return { ...base, installed: true, running: /^\s*state = running\s*$/m.test(res.stdout) || /^\s*pid = \d+\s*$/m.test(res.stdout) };
+	}
+	if (platform === "linux") {
+		const activeState = async (args, unit) => {
+			const res = await runQuery(ctx, "systemctl", [...args, "show", "--property=ActiveState", unit]);
+			if (res.code !== 0) return null;
+			const state = /^ActiveState=(\S*)$/m.exec(res.stdout)?.[1];
+			return state === undefined ? null : !SYSTEMD_STOPPED.includes(state);
+		};
+		const installed = fs.existsSync(paths.userPath);
+		const running = installed ? await activeState(["--user"], paths.name) : false;
+		const systemUnits = [paths.name, ...(which === "worker" ? ["worker.service"] : [])].filter((u) => fs.existsSync(join("/etc/systemd/system", u)));
+		let system = false;
+		for (const unit of systemUnits) if ((await activeState([], unit)) !== false) system = unit;
+		return { ...base, installed, running, system };
+	}
+	if (platform === "win32") {
+		const res = await runCapture(ctx, "nssm", ["status", paths.name]);
+		if (res.code === null) return { ...base, installed: false, running: null };
+		if (res.code !== 0) return { ...base, installed: false, running: false };
+		return { ...base, installed: true, running: /SERVICE_(RUNNING|START_PENDING|STOP_PENDING|PAUSED|CONTINUE_PENDING|PAUSE_PENDING)/.test(res.output) };
+	}
+	return { ...base, installed: false, running: null };
+}
+
 function readTemplate(ctx, name) {
 	return ctx.fs.readFileSync(join(ctx.templatesDir, name), "utf8");
 }

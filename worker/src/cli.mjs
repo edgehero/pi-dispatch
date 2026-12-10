@@ -106,6 +106,14 @@ const USAGE = `pi-dispatch — run pi coding-agent flows on your own folders
                            run the worker (or --receiver, or --console) as an OS service — the deploy/ templates
                            rendered with this host's real paths, installed user-level;
                            \`service restart --drain\` lets this host's running jobs finish first
+  pi-dispatch backup <folder> [--drain] [--yes] [--with-sessions]
+                           stop the writers, copy the Valkey volume (where this host runs it) and every
+                           stateful file with its timestamps and checksums, start everything again; the
+                           running jobs are listed and asked about first, --drain lets them finish
+  pi-dispatch restore <folder> --check | [--drain] [--yes] [--files-only]
+                           --check changes nothing and says what a restore brings back (one-shots that fire
+                           again, spend windows that under-count, held jobs, newer run records); without it,
+                           put the backup back and run doctor (docs/backup.md)
   pi-dispatch egress render
                            write model-endpoints.conf here from model-endpoints.json (in place), then print
                            the command that reloads the egress proxy; it never reloads the proxy itself
@@ -299,6 +307,12 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 	if (cmd === "service") {
 		const { runService } = await import("./service.mjs");
 		return runService(argv.slice(1), { env });
+	}
+
+	if (cmd === "backup" || cmd === "restore") {
+		// Issue #1322: every stateful path resolved as the services read it, the writers stopped through `service`.
+		const { runBackup, runRestore } = await import("./backup.mjs");
+		return (cmd === "backup" ? runBackup : runRestore)(argv.slice(1), { env, cwd, out: write, err: writeErr });
 	}
 
 	if (cmd === "egress") {

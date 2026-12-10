@@ -1292,6 +1292,61 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   `INT-RUN-HISTORY-FILE-CONTRACT`). Given a record a newer pi-dispatch wrote, then every surface still shows which
   run it was, how it ended and when, and no total reads the rest of it.
 
+## REQ-BACKUP-RESTORE
+
+- **Status**: **LANDED 2026-12-10 (#1322, parts 1 and 2)**: `pi-dispatch backup <folder>`, `pi-dispatch restore
+  <folder> --check` and `pi-dispatch restore <folder>` (`worker/src/backup.mjs`, `DES-BACKUP-RESTORE`, the manifest
+  `INT-BACKUP-MANIFEST`), and the crash drill (`REQ-RUN-RECOVERY`, AMENDED the same day). The owner's decisions of
+  2026-12-09 on the issue's questions, every suggested answer accepted: backup does not wait for running jobs by
+  default, it lists them and asks, and `--drain` waits for them; on a fleet each host backs up its own files, and the
+  host that runs the deployment's Valkey takes the full set; the drill is not a required check at first. The console's
+  Backup button is #1293's, not this entry's.
+- **Statement**: An operator shall back up a deployment's state with one command on each host, and restore it with one
+  command, each command keeping the two rules a hand-made copy breaks in silence (stop the writers outermost first;
+  keep every file's modification time, or the retention sweep brings retired run records back for a second window),
+  and a restore shall say, before it changes anything, what it brings back.
+- **Backup**: resolves every stateful path the way the services do (docs/backup.md, "What is stateful": the run
+  history and the settings overlay as doctor's durable state line resolves them, every other store through its `*_FILE`
+  or `*_DIR` setting, read from the shell and the deployment's `.env` and refused on a disagreement); lists this host's
+  running jobs and asks before it interrupts them (no terminal: refused with the list unless `--drain`, which pauses
+  this host's queues and waits for them as `service restart --drain` does, or `--yes`); stops the writers in the order
+  worker, receiver, console, sandbox gateway through `pi-dispatch service stop` (the gateway through its own unit),
+  sees each one stopped, and refuses to copy while any writer runs, one run by hand included; where this host runs the
+  deployment's Valkey, records the dollar window counters and the wait list, stops Valkey and archives its volume;
+  copies every file with its mode and modification time, the session store and the checkpoints only with
+  `--with-sessions`; writes `manifest.json` last; starts everything again in reverse and names the entries that hold
+  secrets. It spends nothing (`CONST-BUDGET-BEFORE-TOKENS`).
+- **Restore**: refuses, before anything changes, a backup a newer release wrote (its manifest's format or its writer's
+  release above this one) and a manifest whose entries do not match their files' sizes and sha256. `--check` changes
+  nothing and lists the one-shots that fire again (spent now, armed in the backup's `triggers.json`), the deployment
+  dollar windows that under-count once the backup's counters are back (doctor's `dollars.window-reset`, judged on the
+  counters the backup recorded against this host's run records), the held jobs that come back (in the backup's wait
+  list, not held now) and the run records newer than the backup. Without `--check` it asks once (no terminal: `--yes`),
+  stops the writers as a backup does and refuses while any runs, puts the volume back, puts each file back with its
+  modification time (the `.env` first, so the other stores are resolved from it as the services will), keeps every
+  run record newer than the backup as it is, starts everything again in reverse and runs doctor. A backup with a volume
+  needs this deployment's Valkey on this host, or `--files-only`.
+- **Fleet**: each host backs up its own files (`scope: "files-only"`); the host that runs the deployment's Valkey also
+  takes the volume (`scope: "full"`). No host copies another's.
+- **Never**: a copy while a writer runs; a file copied without its modification time; a session transcript or a
+  checkpoint without `--with-sessions`; a restore of a backup a newer release wrote, or of one whose checksums do not
+  match; a root command (a writer a system unit runs is named with its `sudo` line); another deployment's Valkey
+  container or volume stopped or written.
+- **Acceptance**: `worker/test/backup.test.mjs`: a backup of a fixture deployment stops the four writers in order and
+  starts them in reverse, copies every store with its timestamps and leaves out a record's temp file, the gateway's
+  journal and a resident's heartbeat; a backup restored into a clean deployment folder holds the same run records with
+  their original modification times, every manifest checksum matching, and runs doctor; `restore --check` on a backup
+  taken before a one-shot fired names that one-shot and changes nothing; a backup a newer release wrote, and a manifest
+  of a higher format, is refused before any writer stops; a checksum mismatch, of the same size too, is refused; a
+  writer that still runs after its stop, and a worker run by hand, refuse the backup and the restore, copy and change
+  nothing, and start again what was stopped; running jobs with no terminal refuse unless `--yes` or `--drain` (which
+  pauses, waits and resumes); sessions and checkpoints only with `--with-sessions`, each copied once; a newer run record
+  is kept, and `--check` lists it, the held jobs that come back and the windows judged on the recorded counters; the
+  Valkey found only where it is provably this deployment's, and the Podman unit through systemd.
+- **Traces to**: `REQ-DURABLE-RUN-HISTORY`, `REQ-RUN-RECOVERY`, `CONST-BUDGET-BEFORE-TOKENS`, `DES-BACKUP-RESTORE`,
+  `INT-BACKUP-MANIFEST`, `INT-RUN-HISTORY-FILE-CONTRACT` (read and copied only, unchanged), `INT-RUN-BUDGET-LEDGER`
+  (inside the volume, unchanged)
+
 ## REQ-ADMIN-VIA-PI-EXTENSION
 
 - **AMENDED 2026-11-23 (#1035)**: the fleet's pause and resume say WHY their list of queues may be short, in the
@@ -12376,6 +12431,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-10 (#1322, parts 1 and 2: backup, restore and the crash drill) | **NEW `REQ-BACKUP-RESTORE`** (LANDED): `pi-dispatch backup <folder>` resolves every stateful path as the services do, lists the running jobs and asks (no terminal: `--drain` or `--yes`), stops the writers in order through `service stop` and refuses to copy while any runs (one run by hand too), archives the Valkey volume where this host runs it, copies every file with its timestamps and checksums (sessions and checkpoints only with `--with-sessions`), writes `manifest.json` and starts everything in reverse; `restore --check` refuses a newer release's backup and a checksum mismatch before anything changes and lists the one-shots that fire again, the windows that under-count, the held jobs that come back and the newer run records; `restore` puts it back and runs doctor. The owner's decisions of 2026-12-09 (ask, do not wait, by default; each host its own files, the Valkey host the full set; the drill not required at first). **`REQ-RUN-RECOVERY` AMENDED**: NEW top bullet, the crash drill (`.github/workflows/crash-drill.yml`), a long check that is not required. |
 | 2026-12-10 (#1293, PR 6c, pi on a host and the canary) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet "Update pi on a host and Run canary are buttons": the person-only actions `host-pi-update` (its preview the installed and newest versions, the checks, each staged package's canary verdict, no job changed) and `host-canary` (paid, its reserve the cap across its replays, holding every start on the fleet while it runs), each command folded below its button; the browser terminal's per-host switch stays on the host (section D). **`REQ-MODEL-PROPOSALS-AND-CANARY` AMENDED**: Run canary from Models on the host that kept the runs; a canary stops gracefully on SIGTERM or SIGINT, its replay's container stopped and its lease released, and a worker gives it a grace before the kill. **Code evidence**: admin/src/console/host-actions.mjs; admin/src/action-policy.mjs; admin/src/console/actions.mjs -> reserveText; admin/src/console/panels/{updates,models,sandboxes}.mjs; worker/src/canary-runtime.mjs; worker/src/doctor-spawner.mjs. |
 | 2026-12-10 (#1293, PR 8, Upgrade; #1339; #1371) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet "Upgrade a host from the console": the person-only danger action `host-upgrade` (`host`, `version`, `undo` from Undo alone), its preview in words (packages from and to, the pi pin, what restarts and what does not, the mixed-version rules, a newer published release, the last outcome, its Undo), its refusals before any apply (going back outside Undo, an Undo that is no going back, each host refusal in words, a loose install the #1354 way), its Undo back to the replaced versions, and its buttons (Fleet's row where the host is older than this console, the Host page, the `newer-release` wait's lever on Waitlists, Fleet and the run page, #1339) with the commands folded; the destructive list gains `host-upgrade`. **`REQ-DEPLOYMENT-BOOTSTRAP` AMENDED**, NEW top bullet "the units set the umask" (#1371): `UMask=0022` and launchd's `Umask`, an older unit still setup's own and named by doctor, nssm none, and what was measured at 002. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (a person's action under the existing guards; no tool, agent token, fleet chat card or kept page reaches it), `REQ-BROWSER-FIRST-RUN-SETUP` (the setup child is not used for an upgrade). |
 | 2026-12-10 (#1265, #1293 PR 9, the security review) | **`REQ-CONSOLE-SECURITY` AMENDED**, its GitHub App bullet: the LAN residuals said where they apply (the create's preview on a console reached over its LAN listener, on its own line behind a danger confirm: plain HTTP for the form and the way back, the code takeable by whoever can alter that traffic and with it the App's key and secrets, whatever listens on the browser machine's own port, and the safer ways), and what the review narrowed (the form once per door and only before an App or a conversion, the LAN side closed once used, the loopback listener answering its own name alone, a stray callback counted and never said, one token rule with no dot). **`REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked**: the six actions and their fields stand; a partial write now names the lines it wrote and those it did not. |

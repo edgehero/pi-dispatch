@@ -24422,6 +24422,68 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   The Overview's Now keeps its chips alone, as it keeps no dependency line either. Rejected: drawing a part as an arrow
   on the Gantt, which would read as an order the flow must keep, and a part is no dependency; and a parts count beside
   the reference, which says less than the four names.
+## DES-BACKUP-RESTORE
+
+- **Status**: **LANDED 2026-12-10 (#1322, parts 1 and 2)**: `worker/src/backup.mjs` (`runBackup`, `runRestore`,
+  `restoreFindings`), `serviceUnitState` in `worker/src/service.mjs`, wired as `pi-dispatch backup` and `pi-dispatch
+  restore` (`worker/src/cli.mjs`). `REQ-BACKUP-RESTORE` says what it is for; `INT-BACKUP-MANIFEST` is its file.
+- **The decision**: docs/backup.md's six manual steps become two commands that do them in order and check each one,
+  and the steps stay on the page as the way by hand. A backup is a folder: `manifest.json`, `files/<store>/<path>` for
+  every file, and `valkey.tgz` for the volume where this host runs it.
+- **Where each store is**: one table (`BACKUP_STORES`), each store's path resolved by the same function the service
+  resolves it by (`logsDirPath`, `settingsFilePath`, `artifactsDirPath`, `residentsDirPath`, `checkpointsDirPath`,
+  `tokensFilePath`, `openerDirectory`, `valkeyEnvPath`) or by its `*_FILE` or `*_DIR` setting against the deployment
+  folder, from the env every CLI verb reads (`cliDeploymentEnv`: this shell, else the `.env`, a disagreement refused).
+  A directory is walked without following a link, and a directory that is another store's root is that store's, so a
+  session store inside the run history is never copied by the run history's walk. Left out on purpose, besides
+  docs/backup.md's list: a run record's temp file, the gateway's journal of open attachments, a resident's folder
+  except its counters and `inbox/`, `.retired-*` session folders, and `console-devices/`, whose old copy would only
+  bring back a removed browser.
+- **The writers**: stopped in docs/backup.md's order (worker, receiver, console, sandbox gateway) through the code that
+  installed them (`runService stop`, `runService start`), the receiver also as compose's receiver container of this
+  folder, the gateway through its systemd unit. Each is seen stopped by asking its service manager again
+  (`serviceUnitState`: systemd's `ActiveState`, launchd's `state`, nssm's status), polled for up to 60 seconds, since
+  `launchctl kill` returns before the process ends. Then the process list (`ps`) is read for any writer still running
+  (`writerProcesses`), because a worker someone started in a terminal writes records as much as a service does and no
+  service manager knows it. A system scope unit is named with its `sudo` line and refused: this tool never runs a root
+  command. Whatever it stopped, it starts again in reverse, on success and on every refusal after the first stop.
+- **Running jobs**: read from this host's queues (the shared one's active jobs this worker's name processes, and every
+  active job of its own queue), named by id and target, never a title. Asked about, never waited for by default
+  (owner, 2026-12-09); `--drain` pauses the queues, waits until this host runs none, and resumes what it paused once
+  everything has started again, `service restart --drain`'s contract with one difference: a drain that times out
+  resumes the queues it paused, since the backup it was for is not going to happen.
+- **The volume**: found only where it is provably this deployment's, by the rule `up` and doctor use
+  (`valkeyContainerIsOurs`: up's label, compose's working directory, or an unlabelled `pi-dispatch-valkey` publishing
+  this deployment's port), its volume read off the container's own mounts; on the rootless Podman venue, the Quadlet
+  unit, stopped and started through systemd since it runs its container with `--rm`. A `VALKEY_URL` naming another host
+  makes the backup `files-only`. Valkey is stopped (a live `BGSAVE` is not enough with AOF on), no other running
+  container may mount the volume, and the volume is streamed through `tar` in a short-lived container of the Valkey's
+  own image with no network: nothing is pulled, no folder is bind-mounted (so no SELinux relabel and no root-owned
+  file), and the archive is written by this account.
+- **What a later check needs, recorded now**: before Valkey stops, the deployment's day, week and month dollar
+  counters and the wait list (`wait:held`, each hold's target and label) go into the manifest's `facts`. `restore
+  --check` judges them without starting the archived Valkey: the windows through doctor's own `doctorDollarWindows`
+  with its counter read answered from `facts` (an absent key absent, a window that began after the backup absent),
+  against this host's run records; the held jobs against `wait:held` now.
+- **Checks before change**: `restore` reads the manifest, refuses a higher `format` or a writer's release above its
+  own, refuses an archive name outside the folder, and hashes every entry, before it stops anything; a single
+  mismatch, of the same size too, refuses the whole restore.
+- **Putting it back**: the `.env` first, then every other store resolved again from it, so a restore into a clean
+  folder lands where the restored deployment will look. Each file is written beside its target and renamed into place
+  with its mode and modification time from the manifest, never from the copy on disk, so a backup moved by a tool that
+  dropped timestamps still restores them. A run record whose current copy is newer than the backup is kept (records
+  are keyed by job and last write wins). Nothing is deleted. The deployment pointer goes back only into the folder the
+  backup came from, since it names that folder.
+- **The manifest's own `format`**: always written, unlike `DES-STORE-VERSION-WHEN-NEEDED`'s optional `version`: a
+  backup is read by whatever release restores it, often a later one, and the format is what refuses an older reader.
+- **Rejected**: an online copy without stopping (docs/backup.md: a consistent set needs the stop); `BGSAVE` (with AOF
+  on it misses what the AOF holds); archiving the home folder whole (it sweeps transcripts in, which must be a choice);
+  one host copying another's files over the network (owner, 2026-12-09: each host its own); merging the spent marks of
+  `triggers.json` automatically (the check names each one-shot, and a person decides which run is wanted); restoring
+  `console-devices/` (it brings back browsers removed since).
+- **Traces to**: `REQ-BACKUP-RESTORE`, `INT-BACKUP-MANIFEST`, `REQ-DURABLE-RUN-HISTORY`, `INT-RUN-HISTORY-FILE-CONTRACT`,
+  `INT-RUN-BUDGET-LEDGER`, `CONST-BUDGET-BEFORE-TOKENS`
+
 ## Revision History
 
 | Date | Change |
@@ -25208,3 +25270,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-10 (#1293, PR 8, Upgrade; #1339; #1371) | **`DES-BROWSER-MANAGED-DEPLOYMENT` AMENDED**, NEW bullet "Upgrade, as built": the host's own worker upgrades its folder from a version alone; the record, the answer at once, npm through its own node with no shell under umask 022, the entry check, the receiver by its manager and itself last, drained; going back is Undo's alone and only to the recorded versions, which bounds what a writer of Valkey can ask (`OQ-063`); the console service not restarted, and why; the residuals (a job the old worker runs during the drain may load a module of the new release, as the documented commands' window; a lock a dead worker leaves); six rejected options. **`DES-BROWSER-FIRST-RUN-SETUP` AMENDED** (#1371), "Durable bootstrap": the setup page's `unsafe-entry` sentence names the loose path and mode as `looseSetupAdvice` does, to an operator alone; every rendered unit sets the umask (`UMask=0022`, launchd's `Umask`), an older render still setup's own (`setupOwnRenders`), doctor naming it; what was measured at 002; two rejected options. **`DES-WAITING-REASONS` AMENDED**, NEW top bullet: Upgrade as a `newer-release` row's lever where the host runs an older release than this console and the page may ask it. **UNCHANGED, checked**: `DES-HOST-REGISTRY` (no row field and no durable setting in Valkey; the record is a file in the folder), `DES-STORE-VERSION-WHEN-NEEDED` (no store version moves), `DES-OPERATOR-CONSOLE` (a button and its fold through `hostOperation`, the existing pattern). **Code evidence**: worker/src/host-upgrade.mjs; worker/src/service.mjs -> UNIT_UMASK_LINES, PLIST_UMASK_ENTRY, withoutUmask, setupOwnRenders, unitSetsUmask, TEMPLATE_PINS; worker/src/doctor.mjs -> serviceUmaskChecks, installedServices; deploy/worker.service, deploy/receiver.service, deploy/console.service, deploy/com.pi-dispatch.worker.plist and their worker/deploy mirrors; admin/src/console/host-actions.mjs -> host-upgrade, upgradeLines, upgradeLooseWords, upgradePreview; admin/src/console/wait-words.mjs -> waitActionsOf; admin/src/console/panels/common.mjs -> upgradeOfferOf, upgradeButton, upgradeAskedLine, upgradeLeverCtx, upgradeFold; admin/src/console/panels/fleet.mjs, host.mjs, overview.mjs, run.mjs; admin/src/console/cli.mjs -> consoleOwnVersion, upgradeFacts; admin/src/setup-view.mjs -> unsafeEntryText. |
 | 2026-12-10 (#1293, PR 8, security review) | **`DES-BROWSER-MANAGED-DEPLOYMENT` AMENDED**, "Upgrade, as built": the lockfile resolved and checked against the preview before anything is extracted (the check after the install left foreign code for the next restart), the worker's restart refused while an upgrade installs (it takes no lock and would stop npm with the unit), and a tree left part way finished by an upgrade to the same release. **Code evidence**: worker/src/host-upgrade.mjs; worker/src/host-operations.mjs. |
 | 2026-12-10 (#1293, PR 6c, pi on a host, the canary, the children's stop) | **`DES-BROWSER-MANAGED-DEPLOYMENT` AMENDED**, NEW bullet "A worker's children stop gracefully, pi is updated per host, and a canary is a button": a worker's children get their group's SIGTERM and `CHILD_STOP_GRACE_MS` (20 s) before the SIGKILL, PR 6b's sign-in child its cancel line and its 2 s, and PR 8's upgrade install a bounded wait and no signal, an upgrade and a pi update or a canary never at once; the canary holds one stop handler to the end of its cleanup, with the measurement that made it needed; Run canary on Models as the `canary` host request, paid, previewed with its reserve and its hold on every start; Update pi on each host of Updates as `pi-update`, under the setup lock until it ends, what it changed published; the browser terminal's per-host switch moved to section D with why (its own HTTPS origin, an enrollment of the console's sign-in origins), and the section D bullet AMENDED to name it; with what was rejected. **`DES-DOCTOR-RESULTS-PUBLISHED` AMENDED**: the shutdown ends a run gracefully (SIGTERM, the grace, then SIGKILL); the bound keeps its SIGKILL. **Code evidence**: worker/src/doctor-spawner.mjs -> CHILD_STOP_GRACE_MS, close, graceAtBound; worker/src/canary-runtime.mjs -> CANARY_STOP_SIGNALS; worker/src/pi-update.mjs; worker/src/canary-host.mjs; admin/src/console/host-actions.mjs; admin/src/console/panels/{updates,models,sandboxes}.mjs. |
+| 2026-12-10 (#1322, parts 1 and 2: backup and restore) | **NEW `DES-BACKUP-RESTORE`** (LANDED): one table of stores resolved as the services resolve them; the writers stopped through `service stop`, seen stopped through their service manager (`serviceUnitState`) and the process list (`writerProcesses`), started again in reverse whatever happens; running jobs asked about, `--drain` as `service restart --drain` but resuming on its timeout; the volume found only where it is provably this deployment's, streamed through `tar` in a container of the Valkey's own image; the counters and the wait list recorded for `restore --check`, which judges the windows through `doctorDollarWindows`; every check before any change; `.env` first, times from the manifest, newer run records kept; the manifest's `format` always written. REJECTED: an online copy, `BGSAVE`, the whole home, one host copying another's files, merging spent marks automatically, restoring `console-devices/`. |
