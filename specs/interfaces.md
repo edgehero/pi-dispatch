@@ -16735,7 +16735,76 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
 
 - **Status**: **IMPLEMENTED for `doctor`, `worker-restart`, `receiver-restart`, `egress-start`, `env-set` (a sealed secret's included), `env-unset`, `overlay-set`, `overlay-unset`, `leftover-remove`, `import-pi`, `auth-login`, `auth-logout`, `auth-usage` and `auth-trial`** (issue #1293, PR 3, 2026-12-10, PR 4, the settings, PR 5, the secrets, PR 6a, the host operations, and PR 6b, the sign-in on any host, the same day): the queue, the consumer, the operations, the console's client and its actions.
   Every other operation below stays ADOPTED and lands with the pull request `DES-BROWSER-MANAGED-DEPLOYMENT` names for it,
-  but `resume`, which is no host request (AMENDED below).
+  but `resume`, which is no host request (AMENDED below). **`upgrade` IMPLEMENTED** (PR 8, the same day, the bullet below).
+- **AMENDED 2026-12-10 (#1293, PR 8), `upgrade` as built** (`worker/src/host-upgrade.mjs`, wired through
+  `host-operations.mjs`'s `upgrade` hook with the restart, the receiver's planner, the running jobs and the boot identity
+  that module holds):
+  - **Its input** is `{ version }`, one exact release (`UPGRADE_VERSION_RE`: `major.minor.patch`, an optional prerelease,
+    never a range, a tag or build metadata), and nothing else. The packages, the pi pin, the registry and npm's argument
+    vector are the host's own. It travels on the queue alone: the setup child has no such operation
+    (`HOST_CHILD_OPERATIONS` names none), since only a running worker installs beside itself and restarts.
+  - **The plan**, a pure observation, refuses `not-npm-install` where the deployment folder is not an npm install of
+    pi-dispatch (its `package.json` names `@edgehero/pi-dispatch` at no exact version, as a `file:` tarball, a range or a
+    git URL; a package folder is a link or holds another version; or the running worker's `cli.mjs` is not inside the
+    folder's own package, as in a git checkout); `foreign-package` where a package folder, or the registry's answer, is
+    another package's name or version; `not-managed` without `PI_SERVICE_MANAGED=1`; `npm-unavailable` where no `npm`
+    sits beside the node that runs the worker, or its `npm-cli.js` is not its account's or root's alone
+    (`trustedSetupFile`); `unsafe-deployment` where the folder holds an `.npmrc` (which npm reads: a registry, a scope's
+    registry, a token) that is not its account's or root's alone; `not-newer` for a version not newer than the installed
+    worker's, but for Undo's below;
+    `not-published` where `npm view <name>@<version> name version dependencies dist.integrity --json` answers E404 for
+    any package the folder has (each read bounded at 20 seconds, side by side; `unavailable` for any other failure),
+    with `--registry=` from `PI_UPDATES_REGISTRY` where the host's `.env` sets a plain http(s) URL with no credential in
+    it (`unavailable` for any other value); `unsafe-entry` where the entry check refuses (`resolveSetupWorkerEntry` on
+    the folder's worker, `trustedSetupFile` on the admin's `dist/console.mjs` where it is installed), with the first
+    loose path in the plan; `unsupported` on win32. One under way answers `unchanged`/`upgrading`, the worker's own
+    restart under way `unchanged`/`restarting`, before any registry read.
+  - **Its facts**, a closed set (`validHostResult`): `packages` (each of `UPGRADE_PACKAGES` the folder has, and the pi
+    peer `UPGRADE_PI_PACKAGE`, with `from` and `to`), `pi` (the release's exact `@earendil-works/pi-ai` pin, which the
+    pi peer moves to), `undo`, `manager`, `receiver` (`restart` where PR 3's planner finds the receiver's service here
+    this deployment's, `none`, `not-ours`), `console` (a console service of this folder is installed here), `deadlineMin`
+    (30, the drain), `jobs` (the count running), `latest` (the registry's `latest` tag, for the preview's words alone),
+    `last` (how this process's last upgrade ended: `to`, a closed state and reason, `at`) and `loose` (`{ inside, rel,
+    mode }`: a path inside the folder by its relative path, a package path's charset, never `..`; one above it by its
+    mode alone, never a host path). The digest binds the installed and the target packages, each target's
+    `dist.integrity` as the registry gave it, the registry argument, the receiver word, the manager, the drain and this
+    process's boot.
+  - **The apply** takes the setup lock, plans again, refuses `plan-stale` on another digest, writes
+    `.pi-dispatch-upgrade.json` in the folder (0600, created whole and renamed: the versions it replaces and the ones it
+    installs) and answers `applied` with the new effect `start-upgrade`, since an install outlasts the console's 30
+    seconds. After the answer, still holding the lock: `npm install --save-exact --omit=dev --omit=optional
+    --ignore-scripts --no-audit --no-fund --loglevel=error` and exactly the planned `name@version` list (the argument
+    vector built from the plan, `upgradeInstallArgs`), run as `node npm-cli.js` by the node that runs the worker, with no
+    shell, stdin closed and its output never read, in the folder, under this process's umask with 022 added (set just
+    before the spawn and put back after it), with an environment of its own (the home, the locale, the proxies, the CA
+    files and npm's user config file, never a deployment key), bounded at ten minutes (SIGTERM, then SIGKILL two seconds
+    on); the versions read back from the folder (`refused`/`process-failed` where nothing moved, `partial` where some
+    did, `unknown`/`process-timeout` at the bound, nothing restarted); the integrity `package-lock.json` records for each
+    package against the registry's answer the digest bound (`partial`/`foreign-package` where another tarball came in
+    behind the same version, nothing restarted); the entry check again (`partial`/`unsafe-entry`, nothing restarted); the receiver's plain restart (`service restart --receiver`, its manager's stop and start, bounded
+    at a minute: the planner's render would compare the unit with templates the install has just replaced); and last the
+    worker's drained restart (`worker-restart.mjs`, 30 minutes). The console service is not restarted by it: the plan
+    names it, and the console says so. How it ended is this process's `last` and one log line, `host_upgrade` (`to`,
+    `undo`, the closed state and reason).
+  - **Undo**: a version older than the installed worker's is planned only where the record's `to` is exactly what the
+    folder holds and its `from` names that version for the worker; every package then moves to the record's `from`, the
+    pi peer's included, and the plan says `undo: true`. The console asks for one only from the banner's Undo (a body's
+    `undo`, never on the wire). Any other going back is `not-newer`.
+  - **The vocabulary** grew in place: `SETUP_REASONS` gained `not-npm-install`, `not-published`, `not-newer`,
+    `foreign-package`, `upgrading` and `npm-unavailable`; `SETUP_EFFECTS` gained `start-upgrade`; `UPGRADE_LIMITS` holds
+    the console's 30-second plan wait (`planWaitMs`), the 20-second registry read, the ten-minute install, the one-minute
+    restart and the 30-minute drain.
+  - **Measured** in the Debian 12 lab (node 22.19.0 with its own npm, 2026-12-10), this branch's module driven directly
+    against throwaway deployments of 5.6.0 from npm (worker, admin, receiver, pi 1.8.0), from a process at umask 002 as
+    a worker under Debian 13's `pam_umask`: on one installed under 022 the plan to 5.6.1 took 420 ms and read back valid,
+    the apply answered in 367 ms and its continuation ended 1.4 s later with npm's cache warm (and again with the
+    lockfile's integrity check, the worker's `sha512-wY95...` at 5.6.0 as `npm view` gave it), the three packages at
+    5.6.1 and the pi peer at 1.8.0 (both releases pin it), no path under `node_modules` group-writable (755 and 644), the
+    record 0600 and the drained restart asked last; another digest was `plan-stale`, 5.5.2 `not-newer` and 5.6.9
+    `not-published`; Undo went back to 5.6.0 the same way. The same packages installed under 002 left all 20,450 paths
+    under `node_modules` at 775 or 664, and the plan to 5.6.1 was refused `unsafe-entry` naming
+    `node_modules/@edgehero/pi-dispatch/src/cli.mjs` and mode 775; an `npm install` of 5.6.1 run by hand under 002 over a
+    022 install left 625 paths group-writable, and the entry check refused it.
 - **AMENDED 2026-12-10 (#1293, PR 6b), `auth-login`, `auth-logout`, `auth-usage` and `auth-trial` as built**
   (`worker/src/host-auth.mjs`, the console's `admin/src/console/host-auth.mjs`): a subscription connection is signed in,
   signed out, read and trialled by the worker of the host that owns it (its `ownerHost`, where its credentials file
@@ -21163,3 +21232,4 @@ is said before a run draws it.
 | 2026-12-10 (#1265, #1293 PR 9, the GitHub App from the browser) | **`INT-CONSOLE-SETUP-HOST` AMENDED**, NEW bullet "The GitHub App" (closes `OQ-054`): `pi-dispatch setup github --frames`, run by the console under the host setup grant with that exact argv and every input on stdin, a long-lived child that speaks JSON lines both ways (a `ref` per command, one `answer` each, and `created`, `refused` and `ended` frames), held to `setup-contract.mjs`'s `githubAppStartOf`, `githubCallbackOf` and `githubAppFrameOf`; its loopback listener's two paths (the form behind a 32-byte door, posting the manifest with a 32-byte `state` the console never sees, `no-store`, `no-referrer` and a policy that lets it post to GitHub alone; the callback, its state compared in constant time and its code converted once, `state-missing`, `state-mismatch`, `code-missing` and `code-used` for the rest); the form served on the console's LAN address too where the confirm came in there, never the callback; a browser not on the host pastes the address GitHub sent it to, judged by its shape in the console and by its state in the child, held as a private input; what reaches the console (facts, plans of names and values that are no secret, digests, a sealed copy) and what never does (the key, the webhook and client secrets, the code, the state, and the door but in the create's own answer); Write the key under the setup lock, bound to its plan, at 0600 by an exclusive create, `setup github`'s lines; the installation read with the App's JWT; a sealed copy of the key for another host; one setup per console, bound to the confirming session, ended by `end`, stdin's close, that sign-in ending, 10 minutes without an App and 30 in all. **`INT-HOST-REQUESTS` AMENDED**: no new operation; Copy the key is a secret's `env-set`, and `askHost` takes a sealer in place of a value, sending its answer only where it holds `sealedShape` and the row's key id. **`INT-HOST-SEAL-KEY` AMENDED**: a value the console never holds is sealed by the setup child that holds it, to the binding the client made, one line with `\n` for each newline. **UNCHANGED, checked**: the setup child's one-request contract and its operation set (`SETUP_OPERATIONS` gains nothing: the GitHub App is a child of its own), `INT-HOST-REGISTRY-CONTRACT`, `INT-ENV-REGISTRY` (the App's keys keep their classes), `INT-CONSOLE-AUDIT-LOG` (six new kinds in the existing `write` action, the kind charset unchanged). |
 | 2026-12-10 (#1265, #1293 PR 9, the security review) | **`INT-CONSOLE-SETUP-HOST` AMENDED**, "The GitHub App": the form served once per door and only before an App or a conversion (410 for a second ask), the LAN side closed once used, the loopback side answering its own name alone (421), one token rule for the browser's callback and the pasted one (`githubCallbackQueryOf`, no dot), a callback without this setup's state counted and never said, and a partial write's answer naming the lines it wrote (`written`). **UNCHANGED, checked**: `INT-HOST-REQUESTS`, `INT-HOST-SEAL-KEY` (the sealed copy is as it was). |
 | 2026-12-10 (#1265, #1293 PR 9, after PR 6b) | **`INT-HOST-SEAL-KEY` AMENDED**, the issue #1265 bullet: the GitHub App's key copy goes through PR 6b's durable seal pins (`seal-pins.mjs`), the secrets' and the sign-ins' own: a key id that is not the pinned one, or a record that cannot be trusted, said behind a danger confirm; the first contact pins; a confirm moves the pin, in its audit row. |
+| 2026-12-10 (#1293, PR 8, Upgrade; #1339; #1371) | **`INT-HOST-REQUESTS` AMENDED, `upgrade` IMPLEMENTED**: its input `{ version }` alone and the queue alone (no child operation); the plan's refusals (`not-npm-install` for a git checkout, a dev link or a `file:` spec, `foreign-package`, `not-managed`, `npm-unavailable`, `unsafe-deployment` for an `.npmrc` not the account's alone, `not-newer` but for Undo, `not-published` by `npm view` with `PI_UPDATES_REGISTRY`, `unsafe-entry` with the loose path inside the folder or its mode alone above it, `unsupported` on win32) and its closed facts; the digest binding each target's registry integrity and this process's boot; the apply (the setup lock, the record `.pi-dispatch-upgrade.json` written first, `applied`/`start-upgrade` at once, then npm through this node with no shell, an environment of its own and umask 022 around the spawn, bounded at ten minutes, the versions read back, the lockfile's integrity against the plan's, the entry check again, the receiver's plain restart and the worker's drained restart last; the console service not restarted, said); Undo only to the record's exact versions; the new reasons and effect and `UPGRADE_LIMITS`; and what was measured in the lab. **`INT-CONSOLE-SETUP-HOST` AMENDED** in words only: `setupWorkerEntry` keeps the first loose path of its refusal, and the setup page's `unsafe-entry` sentence names it and its mode as `looseSetupAdvice` does, then says to restart the console (#1371). **UNCHANGED, checked**: `INT-HOST-REGISTRY-CONTRACT` (no new field: an upgrade's outcome is said by the next plan and the row's `version`), `INT-CONSOLE-AUDIT-LOG` (one new kind, `host-upgrade`, through the existing funnel), `INT-DEFER-REASON-KEY` (the Upgrade lever is the console's; the record's fields as #1339 built them), `INT-HOST-SEAL-KEY`. **Code evidence**: worker/src/host-upgrade.mjs -> makeHostUpgrade, readDeploymentInstall, readUpgradeRecord, writeUpgradeRecord, registryArg, npmBesideNode, npmEnvOf, makeNpmRunner, upgradeInstallArgs, looseFact, consoleServiceHere, wiredHostUpgrade, installedIntegrityMatches, UPGRADE_RECORD_FILE; worker/src/setup-contract.mjs -> UPGRADE_VERSION_RE, UPGRADE_PACKAGES, UPGRADE_PI_PACKAGE, UPGRADE_LIMITS, hostInputOf, upgradePlanOk, SETUP_REASONS, SETUP_EFFECTS; worker/src/host-operations.mjs -> the upgrade hook; worker/src/start.mjs; worker/src/setup-host-entry.mjs -> looseSetupAdvice's `then`; admin/src/host-requests-client.mjs -> upgradePlanWaitMs; admin/src/setup-host-client.mjs -> setupWorkerEntry; admin/src/setup-view.mjs -> unsafeEntryText. |

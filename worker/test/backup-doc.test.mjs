@@ -166,6 +166,8 @@ const FIXED_STORES = new Map([
 	["host-seal.key", [["worker/src/host-seal.mjs", 'HOST_SEAL_KEY_FILE = "host-seal.key"']]],
 	["packages/.undo", [["worker/src/packages.mjs", 'PACKAGES_SUBDIR = "packages"'], ["worker/src/package-stage.mjs", 'UNDO_DIR = ".undo"']]],
 	["pi-dispatch-valkey-data", [["worker/src/valkey-auth.mjs", 'VALKEY_VOLUME = "pi-dispatch-valkey-data"']]],
+	// Issue #1293, PR 8: the versions an Upgrade replaced, for its Undo.
+	[".pi-dispatch-upgrade.json", [["worker/src/host-upgrade.mjs", 'UPGRADE_RECORD_FILE = ".pi-dispatch-upgrade.json"']]],
 	[".pi-dispatch-valkey-volume.json", [["worker/src/valkey-auth.mjs", 'VALKEY_VOLUME_RECORD = ".pi-dispatch-valkey-volume.json"'], ["worker/src/up.mjs", "join(cwd, VALKEY_VOLUME_RECORD)"], ["admin/src/setup-wizard.ts", "join(dir, VALKEY_VOLUME_RECORD)"]]],
 	["console-login-codes/", [["admin/src/console/login-codes.mjs", 'join(dirname(tokensPath), "console-login-codes")']]],
 	["console-devices/", [["worker/src/console-devices.mjs", 'CONSOLE_DEVICES_DIRNAME = "console-devices"']]],

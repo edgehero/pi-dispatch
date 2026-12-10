@@ -28,6 +28,15 @@ On Windows, `service render` prints the nssm commands it would run, so you can c
 Two limits. On macOS and Windows the service runs only while you are logged in, because Docker Desktop does too. A policy refusal (exit 2)
 never restarts the service, on any OS, so no supervisor keeps retrying against a paid provider.
 
+Every unit `install` writes sets the umask of what its service writes to 022 (issue #1371): systemd's `UMask=0022` in the worker's,
+the receiver's and the console's units, launchd's `Umask` key (18, which is 022 in decimal) in the LaunchAgents. Debian 13 gives a user
+with a group of their own a umask of 002 through `pam_umask`, and a systemd user manager takes its umask from the same PAM stack, so a
+unit without the line writes its run records and the settings overlay group-writable (measured: 664, and 644 with the line; the files
+written with a mode of their own, such as the audit log at 0600, are not affected). A unit installed by an earlier release has no such
+line and still counts as setup's own; `pi-dispatch doctor` names each one with the command that installs it again
+(`pi-dispatch service install --force`, with `--receiver` or `--console` for those). nssm has no umask: a Windows service's files take
+their folder's permissions.
+
 ## Control the worker
 
 From any terminal:
@@ -92,6 +101,10 @@ From any terminal:
   LaunchAgent's `EnvironmentVariables`, nssm's `AppEnvironmentExtra`), and a worker without it refuses, since nothing would start it
   again. A worker installed by an earlier release has no such line: install the service again to have it (Set up's own start, stop
   and restart keep working on the older unit meanwhile). Set it in the unit, never in `.env`.
+- **Upgrade from the console** (issue #1293): a host's page and its Fleet row have Upgrade ([host operations](console.md#host-operations)).
+  The worker installs the release's packages in its deployment folder under umask 022, then restarts the receiver and, last, itself,
+  drained (it stops taking jobs and restarts once its jobs finish, or after 30 minutes), with the same exit 75. A console service on the
+  same host is not restarted by it. The commands it stands for are in [upgrading](upgrading.md#the-order).
 - `pi-dispatch cancel <jobId>` stops one job in any state. A queued or held job is removed. A running job is stopped on whichever host runs
   it, and its run record says `operator-cancel`. If no reachable worker owns the job (its host is down, or its worker is older than this
   command), the command says so and changes nothing. Like `pause`, it reads only `VALKEY_URL`, so a broken forge setting cannot stand
