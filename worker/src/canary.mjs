@@ -4,6 +4,25 @@ import { parseUsdMicros, optionalUsdMicros } from "./money.mjs";
 import { MODEL_ROLE_RE } from "./model-roles.mjs";
 import { SKILL_NAME_RE } from "./flow-gate.mjs";
 import { recordReadable } from "./run-history.mjs";
+import { builtinModel, isBuiltinModel } from "./model-catalog.mjs";
+import { splitModelEntry } from "./model-ref.mjs";
+
+/** The providers a canary's proxy lets a replay reach, each by its one first-party host (`canaryProxyPolicy`). */
+export const CANARY_PROVIDER_HOSTS = Object.freeze({ anthropic: "api.anthropic.com", openai: "api.openai.com" });
+
+/**
+ * Whether a canary can try this candidate at all (issue #1293 PR 6c, the runtime's own rule, asked before anything runs):
+ * a pinned first-party chat model of a provider the canary's proxy reaches, whose endpoint is that provider's own host.
+ */
+export function canaryModelOk(ref) {
+	const split = splitModelEntry(ref);
+	if (!split || !Object.hasOwn(CANARY_PROVIDER_HOSTS, split.provider)) return false;
+	try {
+		return isBuiltinModel(split.provider, split.model, { chatOnly: true }) && new URL(builtinModel(split.provider, split.model).baseUrl).hostname === CANARY_PROVIDER_HOSTS[split.provider];
+	} catch {
+		return false;
+	}
+}
 
 /** A canary pays for fresh isolated runs, never for a modification to the role map. */
 export function canaryOptions({ role, model, flow, count = 3, capUsd }) {
