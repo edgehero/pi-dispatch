@@ -32,7 +32,8 @@ import { forgeLinkOf } from "../../read-model.mjs";
 import { html } from "../html.mjs";
 import { pinControl } from "./pins.mjs";
 import * as ui from "../kit.mjs";
-import { NEXT_REFRESH_TEXT, RESIDENT_WORDS_WHOLE, ageText, canAct, residentQuestionHref, residentWordsOf, residentWordsWhole, timeHtml, unreadText } from "./common.mjs";
+import { NEXT_REFRESH_TEXT, RESIDENT_WORDS_WHOLE, ageText, canAct, changesOffered, residentQuestionHref, residentWordsOf, residentWordsWhole, timeHtml, unreadText } from "./common.mjs";
+import { actForm, area, editor, field } from "./config-ui.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { automationTabs, fleetSectionTabs, sectionTabs } from "./section-tabs.mjs";
 import { chatMoneyText } from "../chat-parts.mjs";
@@ -363,9 +364,9 @@ function noListText(rs, view) {
 /** Valkey did not answer every read: each row it could not read is "Not known", said here once. */
 export const RESIDENTS_UNKNOWN_TEXT = "Valkey did not answer every read of the residents, so what their workers last said is not known for each one marked Not known, and a lease, a pause or a closed segment may be missing from the others. The next refresh tries again.";
 /** No block, or an empty one. */
-export const RESIDENTS_NONE_TEXT = "No residents: the triggers file declares none. A resident is written by hand in its residents block (docs/residents.md); the console shows it and never writes it.";
+export const RESIDENTS_NONE_TEXT = "No residents: the triggers file declares none. A person adds one from a starter, or confirms one the fleet chat proposes, and changes its entry on its own page.";
 /** Issue #1292: a block whose only entry is the fleet chat, which no resident list draws. */
-export const RESIDENTS_ONLY_CHAT_TEXT = "No residents but the fleet chat, the console's own helper: its state is in the chat's header and under Settings. A resident is written by hand in its residents block (docs/residents.md); the console shows it and never writes it.";
+export const RESIDENTS_ONLY_CHAT_TEXT = "No residents but the fleet chat, the console's own helper: its state is in the chat's header and under Settings. A person adds a resident from a starter, or confirms one the fleet chat proposes, and changes its entry on its own page.";
 const noneText = (rs) => (rs?.fleetChat ? RESIDENTS_ONLY_CHAT_TEXT : RESIDENTS_NONE_TEXT);
 
 export const residentsTabs = (view) => automationTabs(view);
@@ -530,7 +531,7 @@ function pageStateText(st, view, { questions = false, away = false } = {}) {
   const updated = typeof st.updatedAt === "string" ? html`updated ${timeOf(st.updatedAt)}` : "its time not known";
   switch (st.state) {
     case "live": return html`Live, ${updated}.`;
-    case "off": return html`Not switched on: its entry has no <span class="code">pages</span>. An operator adds it in the triggers file.`;
+    case "off": return html`Not switched on: its entry has no <span class="code">pages</span>. A person switches them on from its page, under More, Its entry.`;
     case "none": return "Switched on, and no page yet: its worker reads page.json from its /pages folder each minute.";
     case "refused": return html`A newer page was refused (<span class="code">${st.refusal.reason}</span>${typeof st.refusal.at === "string" ? html` at ${timeOf(st.refusal.at)}` : null}). ${typeof st.updatedAt === "string" ? html`Shown: its last good page, ${updated}.` : "It has no good page before it."}`;
     case "stale": return html`Running, and no new page for ${ageText(view.now - Date.parse(st.readAt))}: shown as of ${timeOf(st.readAt)}.`;
@@ -1251,7 +1252,7 @@ export function residentPagesCard(view) {
   const pagesOn = local?.block === "read" && local.known ? local.entryPages !== null : r.pagesOn === true;
   const v = residentPagesView(view.data?.residentPages ?? null, { role: view.role, name: r.name, pagesOn, selfHost: local?.selfHost ?? null });
   const sub = `the files ${r.name} keeps in /pages`;
-  if (v.state === "off") return ui.card({ title, sub, body: html`<p class="note">Not switched on: its entry has no <span class="code">pages</span>.</p>` });
+  if (v.state === "off") return ui.card({ title, sub, body: html`<p class="note">Not switched on: its entry has no <span class="code">pages</span>. A person switches them on below, under More, Its entry.</p>` });
   if (v.state === "files-off") return ui.card({ title, sub, body: html`<p class="note">${PAGES_NONE_KEPT_TEXT}</p>` });
   if (v.state === "none") return ui.card({ title, sub, body: html`<p class="note">None yet: its worker reads /pages each minute and at each segment end.</p>` });
   if (v.state === "unreadable") return ui.card({ title, sub, body: html`<p class="note">Its pages' manifest could not be read.</p>` });
@@ -1320,7 +1321,33 @@ export function residentEntry(view) {
   const local = localOf(view);
   if (view.role !== "operator") return { sub: "for operators", body: html`<p class="note">The entry as the triggers file holds it is for operators.</p>` };
   const text = typeof local?.entryText === "string" ? local.entryText : null;
-  return { sub: "read-only, changed in the triggers file", body: html`${text === null ? html`<p class="note">The entry could not be read from the triggers file.</p>` : html`<pre class="code rd-entry">${linesHtml(text)}</pre>`}<p class="rd-entry-n">${ui.icon("shield", { size: "sm" })}<span><b>Only a person changes this, in the triggers file.</b> The console shows it and has no control to change it, and its own writes to the file carry it through untouched. A change to the entry restarts the resident from it.</span></p>` };
+  return { sub: "changed here, by a person", body: html`${text === null ? html`<p class="note">The entry could not be read from the triggers file.</p>` : html`<pre class="code rd-entry">${linesHtml(text)}</pre>`}<p class="rd-entry-n">${ui.icon("shield", { size: "sm" })}<span><b>${RESIDENT_ENTRY_PERSON_TEXT}</b> ${RESIDENT_ENTRY_HOW_TEXT}</span></p>${residentEntryForms(view, text)}` };
+}
+
+/** Issue #1293 (PR 7): who changes a resident's entry, and where. It said a person changed it in the triggers file. */
+export const RESIDENT_ENTRY_PERSON_TEXT = "Only a person changes this, here.";
+export const RESIDENT_ENTRY_HOW_TEXT = "Each change is previewed, with a line of its own for one that widens what it may reach or run, then confirmed and audited, and its worker restarts it from the new entry. A fleet chat card may propose a change, never one of its image, egress, secrets, forge, folder, worker or venue.";
+/**
+ * The fields of its entry a person's form changes (`resident-edit`, issue #1293 PR 7): every field but its name, the fleet
+ * chat's own `console` flag (setup's) and the starter's mark.
+ */
+export const RESIDENT_FORM_FIELDS = Object.freeze(["purpose", "command", "models", "dayHoldUsd", "image", "egress", "secrets", "secretsProfile", "secretFiles", "forge", "forgeRead", "folder", "worker", "venue", "memory", "cpus", "project", "reads", "pages", "heartbeat", "restart", "privateEndpoints", "exchange", "messages"]);
+/**
+ * A person's forms for its entry: one field at a time, its value as JSON, empty to remove it (`data-structured="entry-field"`,
+ * which `script.mjs` reads into `resident-edit`'s own keys), and pages switched on or off with one button. Each carries the
+ * digest of the entry the page drew. Drawn for an operator on a console that takes changes, where the entry was read.
+ */
+function residentEntryForms(view, text) {
+  const r = residentOf(view);
+  const local = localOf(view);
+  if (!r || text === null || !changesOffered(view) || typeof local?.entryDigest !== "string") return null;
+  const hidden = [["name", r.name], ["expectedDigest", local.entryDigest]];
+  const pagesOn = local.entryPages !== null && local.entryPages !== undefined;
+  const pages = pagesOn
+    ? actForm("resident-edit", { hidden: [...hidden, ["unset", JSON.stringify(["pages"]), "json"]], label: "Preview switching its pages off" })
+    : actForm("resident-edit", { hidden: [...hidden, ["pages", "{}", "json"]], label: "Preview switching its pages on" });
+  const fields = html`${field("field", "Field", { id: `rd-entry-field-${r.name}`, options: RESIDENT_FORM_FIELDS })}${area("value", "Its value, as JSON: a string in quotes, a number, true or false, a list or an object. Empty removes the field.", { type: "json", rows: 3 })}`;
+  return html`<div class="stack rd-entry-forms">${pages}${editor("Change a field of its entry", actForm("resident-edit", { hidden, structured: "entry-field", fields, label: "Preview the change" }))}</div>`;
 }
 
 const AUDIT_ICON = Object.freeze({ start: "play", stop: "cancel", pause: "pause", resume: "play", restart: "rerun", "egress-reattached": "globe", "egress-lost": "globe", renewal: "key", withdrawal: "key" });

@@ -87,21 +87,316 @@ spend.
 <p>
 Jobs in line now:
 none in view.
-</p></div></section><section id="p-trigger-gets" data-panel><div class="card"><div class="card__head"><h2>What its jobs get</h2><span class="card__sub">as a job of trigger 1 would start, from each host’s last doctor run</span></div><div class="te-hosts" role="list" aria-label="Where its jobs run"></div><p class="te-note"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-doctor"></use></svg><span>No live host says it can run this trigger’s jobs.</span></p><p class="te-note"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg><span>The rows say what the next job gets, from the triggers file. No run in the available history.</span></p><p class="te-note tone-attention"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"></use></svg><span>This page could not read this trigger’s row from the file, so it shows the last read and offers no change. Reload to try again.</span></p><div class="te-sec"><p class="te-sec__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-bolt"></use></svg><span>Model<small>what its jobs call</small></span></p><div class="te-sec__v"><p class="te-read">the deployment’s model · any model allowed · no fallback · no cap of its own</p><p class="te-last"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg>No run in the available history.</p></div></div><div class="te-sec"><p class="te-sec__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-skill"></use></svg><span>Flow and skills<small>what it is told to do</small></span></p><div class="te-sec__v"><p class="te-read"><span class="code">close</span></p><p class="te-note"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"></use></svg><span>Skills folder (<span class="code">run.skillsDir</span>): none, a folder on each host, set in the file.</span></p><p class="te-last"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg>No run in the available history.</p></div></div><div class="te-sec"><p class="te-sec__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-layers"></use></svg><span>Extensions<small>code its jobs load</small></span></p><div class="te-sec__v"><div class="te-items">
-<div class="te-item te-item--ro"><span><b>Staged packages: on</b><small>Its jobs load what is staged on the host that runs them.</small></span><span class="te-tag"></span></div>
+</p></div></section><section id="p-trigger-gets" data-panel><div class="card"><div class="card__head"><h2>What its jobs get</h2><span class="card__sub">as a job of trigger 1 would start, from each host’s last doctor run</span></div><div class="te-hosts" role="list" aria-label="Where its jobs run"></div><p class="te-note"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-doctor"></use></svg><span>No live host says it can run this trigger’s jobs.</span></p><p class="te-note"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg><span>The rows say what the next job gets, from the triggers file. No run in the available history.</span></p><form class="act te-form" data-action="trigger-environment-edit" data-structured="trigger-gets" autocomplete="off"><fieldset data-config-controls disabled><input type="hidden" name="index" value="0" data-type="int"><input type="hidden" name="pageDigest" value="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"><div class="te-sec"><p class="te-sec__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-bolt"></use></svg><span>Model<small>what its jobs call</small></span></p><div class="te-sec__v"><div class="field"><label for="te-selection">Model selection</label><select id="te-selection" class="input" data-gets-mode data-gets-was="fixed"><option value="fixed" selected>Fixed model</option><option value="fallback">Ordered fallbacks</option><option value="random">Random model pool</option></select><p class="field__hint">A new run chooses once. Retries keep that model unless an evidenced subscription limit permits another choice.</p></div>
+<div class="te-grid" data-gets-fixed>
+<div class="field"><label for="te-provider">Provider</label><input id="te-provider" class="input" name="provider" type="text" value="" maxlength="256" autocomplete="off" spellcheck="false" list="te-providers" data-gets-word="provider changed"><p class="field__hint">Blank uses the deployment’s provider.</p></div>
+<div class="field"><label for="te-model">Model</label><input id="te-model" class="input" name="model" type="text" value="" maxlength="256" autocomplete="off" spellcheck="false" list="te-models" data-gets-word="model changed"><p class="field__hint">Blank uses the deployment’s model.</p></div>
+</div>
+<div class="field"><label for="te-cap">Job cap, in dollars</label><input id="te-cap" class="input" name="maxCostUsd" type="text" value="" maxlength="256" autocomplete="off" spellcheck="false" data-gets-amount data-gets-word="job cap changed"><p class="field__hint">Blank means no cap of its own.</p></div>
+<div class="field"><label for="te-allowance">Subscription allowance, in dollars</label><input id="te-allowance" class="input" name="maxSubscriptionUsd" type="text" value="" maxlength="256" autocomplete="off" spellcheck="false" data-gets-amount data-gets-word="subscription allowance changed"><p class="field__hint">The list price its subscription calls may use, checked between calls. Blank means no allowance.</p></div>
+<datalist id="te-providers"></datalist><datalist id="te-models"></datalist><datalist id="te-model-refs"></datalist>
+<div data-gets-random hidden><p class="te-sub">Random candidate pool</p><p class="te-read">Add 1 to 16 exact provider/model references.</p><div class="field"><label for="te-random-add">Add candidates</label><input id="te-random-add" class="input" list="te-model-refs" maxlength="8192" autocomplete="off" spellcheck="false" placeholder="provider/model, separated by spaces" data-gets-add="randomCandidates" data-gets-word="random pool changed"></div><p class="field__hint">Each eligible model has an equal chance. Give a candidate a weight from 1 to 100 beside it to change its share; one with none weighs 1. The allowed-model list still applies; the deployment's default is not an extra candidate. No model is chosen by this preview.</p></div>
+<div><p class="te-sub">Allowed models</p><p class="te-read">Any model is allowed.</p><div class="field"><label for="te-models-add">Limit to a list</label><input id="te-models-add" class="input" list="te-model-refs" maxlength="512" autocomplete="off" spellcheck="false" placeholder="provider/model, separated by spaces" data-gets-add="models" data-gets-word="allowed models changed"></div></div>
+<div data-gets-fallback hidden><p class="te-sub">If it is rate limited</p><p class="te-read">No fallback.</p><div class="field"><label for="te-fallbacks-add">Add a fallback</label><input id="te-fallbacks-add" class="input" list="te-model-refs" maxlength="512" autocomplete="off" spellcheck="false" placeholder="provider/model, separated by spaces" data-gets-add="fallbackModels" data-gets-word="fallbacks changed"></div></div><p class="te-last"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg>No run in the available history.</p></div></div><div class="te-sec"><p class="te-sec__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-skill"></use></svg><span>Flow and skills<small>what it is told to do</small></span></p><div class="te-sec__v"><div class="field"><label for="te-flow">Flow</label><input id="te-flow" class="input" name="flow" type="text" value="close" maxlength="256" autocomplete="off" spellcheck="false" list="te-flows" data-gets-word="flow changed"><p class="field__hint">Pick a skill a job can find, or name one the repository holds.</p></div><datalist id="te-flows"><option value="close" label="as the file says"></option><option value="tidy" label="the repository"></option></datalist><p class="te-note"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"></use></svg><span>Skills folder (<span class="code">run.skillsDir</span>): none, a folder on each host, changed under Set by a person here.</span></p><p class="te-last"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg>No run in the available history.</p></div></div><div class="te-sec"><p class="te-sec__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-layers"></use></svg><span>Extensions<small>code its jobs load</small></span></p><div class="te-sec__v"><div class="te-items">
+<label class="te-item" data-gets-item><input type="checkbox" checked data-gets-flag="packages" data-gets-on="staged packages on" data-gets-off="staged packages off"><span><b>Staged packages</b><small>Off writes &quot;packages&quot;: false, and none load, nor their tools, skills, prompt templates or themes.</small></span><span class="te-tag"><span class="te-pend" hidden>changed</span></span></label>
 
 <div class="te-item te-item--ro"><span><b>The repository’s own</b><small>.pi/extensions at the base commit, merge-gated. Changed in the repository, not here.</small></span><span class="te-tag"></span></div>
 </div><p class="te-note">No host’s doctor run can say which extensions it has.</p>
 
-<p class="te-note"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"></use></svg><span>A new extension, or another version, is staged first, for every trigger. <a class="link" href="/settings/updates">Open Updates</a></span></p><p class="te-last"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg>No run in the available history.</p></div></div><div class="te-sec"><p class="te-sec__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plug"></use></svg><span>MCP servers<small>outside systems it reaches</small></span></p><div class="te-sec__v"><div class="te-items"><div class="te-item te-item--ro"><span><b>forge: off</b><small>the job’s own forge, with its own token; in no overlay</small></span><span class="te-tag"></span></div></div><p class="te-note"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"></use></svg><span>A job on a host without a server it names, or with it off, is refused as mcp-server-unknown, before it spends; a host with no overlay or no mcp.json refuses it as mcp-config-invalid. A key a server uses must reach the job, through run.secrets in the file or a host’s PI_FORWARD_ENV, or the job is refused as mcp-secret-unmapped. <a class="link" href="/settings/connections">Open Connections</a></span></p><p class="te-last"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg>No run in the available history.</p></div></div><div class="te-sec"><p class="te-sec__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flows"></use></svg><span>Tools<small>what the agent may use</small></span></p><div class="te-sec__v"><div><p class="te-sub">pi’s own</p><div class="te-chips"><span class="te-chip te-chip--ro">read</span><span class="te-chip te-chip--ro">bash</span><span class="te-chip te-chip--ro">powershell</span><span class="te-chip te-chip--ro">edit</span><span class="te-chip te-chip--ro">write</span><span class="te-chip te-chip--ro">grep</span><span class="te-chip te-chip--ro">find</span><span class="te-chip te-chip--ro">ls</span></div></div>
+<p class="te-note"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"></use></svg><span>Off leaves it out of these jobs by name: a staged package with its tools, skills, prompt templates and themes, an overlay extension before its code runs. A host without that name loads nothing for it. A new extension, or another version, is staged first, for every trigger. <a class="link" href="/settings/updates">Open Updates</a></span></p><p class="te-last"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg>No run in the available history.</p></div></div><div class="te-sec"><p class="te-sec__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plug"></use></svg><span>MCP servers<small>outside systems it reaches</small></span></p><div class="te-sec__v"><div class="te-items"><label class="te-item" data-gets-item><input type="checkbox" data-gets-list="mcp" data-gets-value="forge" data-gets-on="forge on" data-gets-off="forge off"><span><b>forge</b><small>the job’s own forge, with its own token; in no overlay</small></span><span class="te-tag"><span class="te-pend" hidden>changed</span></span></label></div><p class="te-note"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"></use></svg><span>A job on a host without a server it names, or with it off, is refused as mcp-server-unknown, before it spends; a host with no overlay or no mcp.json refuses it as mcp-config-invalid. A key a server uses must reach the job, through run.secrets in the file or a host’s PI_FORWARD_ENV, or the job is refused as mcp-secret-unmapped. <a class="link" href="/settings/connections">Open Connections</a></span></p><p class="te-last"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg>No run in the available history.</p></div></div><div class="te-sec"><p class="te-sec__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flows"></use></svg><span>Tools<small>what the agent may use</small></span></p><div class="te-sec__v"><div><p class="te-sub">pi’s own</p><div class="te-chips"><label class="te-chip"><input type="checkbox" checked data-gets-list="excludeTools" data-gets-value="read" data-gets-inverse data-gets-on="read on" data-gets-off="read off"><span>read</span></label><label class="te-chip"><input type="checkbox" checked data-gets-list="excludeTools" data-gets-value="bash" data-gets-inverse data-gets-on="bash on" data-gets-off="bash off"><span>bash</span></label><label class="te-chip"><input type="checkbox" checked data-gets-list="excludeTools" data-gets-value="powershell" data-gets-inverse data-gets-on="powershell on" data-gets-off="powershell off"><span>powershell</span></label><label class="te-chip"><input type="checkbox" checked data-gets-list="excludeTools" data-gets-value="edit" data-gets-inverse data-gets-on="edit on" data-gets-off="edit off"><span>edit</span></label><label class="te-chip"><input type="checkbox" checked data-gets-list="excludeTools" data-gets-value="write" data-gets-inverse data-gets-on="write on" data-gets-off="write off"><span>write</span></label><label class="te-chip"><input type="checkbox" checked data-gets-list="excludeTools" data-gets-value="grep" data-gets-inverse data-gets-on="grep on" data-gets-off="grep off"><span>grep</span></label><label class="te-chip"><input type="checkbox" checked data-gets-list="excludeTools" data-gets-value="find" data-gets-inverse data-gets-on="find on" data-gets-off="find off"><span>find</span></label><label class="te-chip"><input type="checkbox" checked data-gets-list="excludeTools" data-gets-value="ls" data-gets-inverse data-gets-on="ls on" data-gets-off="ls off"><span>ls</span></label></div></div>
 <p class="te-note"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"></use></svg><span>On means not removed. powershell, grep, find and ls stay off unless an extension turns them on, so a trigger can remove them too.</span></p>
 
+<p class="te-note"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"></use></svg><span>A server’s tools are offered once this trigger names it: turn it on and confirm first.</span></p>
 
-
-<p class="te-last"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg>No run in the available history.</p></div></div><div class="te-sec"><p class="te-sec__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-box"></use></svg><span>Image and secrets<small>set elsewhere</small></span></p><div class="te-sec__v"><p class="te-read">each host’s own PI_JOB_IMAGE; no host says which</p><p class="te-read">Secrets: none named on this trigger; a job also gets its project’s bundle, if it has one. <a class="link" href="/settings/secrets">Open Secrets</a></p><p class="te-note"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"></use></svg><span>Set elsewhere: the image in each host’s environment or run.image in the file, secrets on the Secrets page, and the skills folder (run.skillsDir) in the file.</span></p><p class="te-last"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg>No run in the available history.</p></div></div></div></section><section id="p-trigger-run" data-panel><div class="card"><div class="card__head"><h2>What it runs</h2></div><p>The flow, the model and its cap, the staged packages and each extension, the MCP servers and the tools are in What its jobs get.</p><h3>Edit here</h3>
+<p class="te-last"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg>No run in the available history.</p></div></div><div class="te-sec"><p class="te-sec__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-box"></use></svg><span>Image and secrets<small>set lower on this page</small></span></p><div class="te-sec__v"><p class="te-read">each host’s own PI_JOB_IMAGE; no host says which</p><p class="te-read">Secrets: none named on this trigger; a job also gets its project’s bundle, if it has one. <a class="link" href="/settings/secrets">Open Secrets</a></p><p class="te-note"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"></use></svg><span>Set lower on this page, under Set by a person here: the job image, the secrets and the skills folder (run.skillsDir). Without run.image its jobs run each host’s own job image; the resolvers are on the Secrets page.</span></p><p class="te-last"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg>No run in the available history.</p></div></div><div class="te-bar" role="status" data-gets-bar hidden><span class="te-bar__t"><b data-gets-count data-one="1 change, not written yet:" data-many="{n} changes, not written yet:"></b> <span data-gets-words></span><small>A Confirm elsewhere on this page reloads it, and drops any change not yet written in What its jobs get.</small></span><span class="te-bar__a"><button class="btn btn--primary" type="submit">Preview the change</button><button class="btn" type="reset">Discard</button></span></div></fieldset><noscript><p class="muted">Enable JavaScript to preview and confirm a change. Reading and navigation work without it.</p></noscript></form></div></section><section id="p-trigger-run" data-panel><div class="card"><div class="card__head"><h2>What it runs</h2></div><p>The flow, the model and its cap, the staged packages and each extension, the MCP servers and the tools are in What its jobs get.</p><h3>Edit here</h3>
 <dl class="facts"><div class="fact"><dt>run.backend</dt><dd>not set; deployment default: local</dd></div><div class="fact"><dt>run.maxTurns</dt><dd>not set; deployment default: 30</dd></div><div class="fact"><dt>run.progress</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.statusComment</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.steer</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.recover</dt><dd>not set; deployment default: not set</dd></div></dl>
-<h3>Read only here</h3>
+<h3>Set by a person here</h3>
 <dl class="facts"><div class="fact"><dt>run.secrets</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.secretBundle</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.resume</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.awaitInput</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.image</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.waitFor</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.replicas</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.skillsDir</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.instructions</dt><dd>set (operator only); deployment default: not set</dd></div><div class="fact"><dt>run.task</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.kind</dt><dd>github; deployment default: not set</dd></div><div class="fact"><dt>run.folder</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.repository</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.command</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.portfolio</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.roadmap</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.roadmapDrive</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.github</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.secretsProfile</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.gates</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.gateTimeout</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.gateBudgetRaiseUsd</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.idleTimeoutMinutes</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.stallTimeoutMinutes</dt><dd>not set; deployment default: not set</dd></div><div class="fact"><dt>run.maxMinutes</dt><dd>not set; deployment default: not set</dd></div></dl>
+<p>Each changes after a preview and your Confirm, with an audit row; no tool and no agent can change one. A change that widens what its jobs may do is said on its own line.</p>
+<details class="config-editor">
+<summary>Change the job image</summary>
+<div class="stack"><form
+class="act config-form stack"
+data-action="trigger-run-set"
+
+autocomplete="off"
+>
+<fieldset data-config-controls disabled>
+<input
+type="hidden"
+name="index"
+value="0"
+ data-type="int"
+/><input
+type="hidden"
+name="pageDigest"
+value="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+/><input
+type="hidden"
+name="key"
+value="image"
+
+/><div class="field">
+<label
+>run.image<input
+class="input"
+name="value"
+type="text"
+value=""
+
+maxlength="1024"
+autocomplete="off"
+spellcheck="false"
+/></label
+><p class="field__hint">What its jobs run, with their credentials inside: a name and tag or a digest. Empty uses each host&#39;s own job image.</p>
+<p class="field__err" data-field-error="value" hidden></p>
+</div><button class="btn btn--primary btn--sm" type="submit">Preview the image change</button>
+</fieldset>
+<noscript><p class="muted">Enable JavaScript to preview and confirm a change. Reading and navigation work without it.</p></noscript>
+<p class="field__err" data-form-error hidden role="alert"></p>
+</form></div>
+</details>
+<details class="config-editor">
+<summary>Change the skills folder</summary>
+<div class="stack"><form
+class="act config-form stack"
+data-action="trigger-run-set"
+
+autocomplete="off"
+>
+<fieldset data-config-controls disabled>
+<input
+type="hidden"
+name="index"
+value="0"
+ data-type="int"
+/><input
+type="hidden"
+name="pageDigest"
+value="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+/><input
+type="hidden"
+name="key"
+value="skillsDir"
+
+/><div class="field">
+<label
+>run.skillsDir<input
+class="input"
+name="value"
+type="text"
+value=""
+
+maxlength="1024"
+autocomplete="off"
+spellcheck="false"
+/></label
+><p class="field__hint">A folder on each host that runs its jobs. Empty uses none.</p>
+<p class="field__err" data-field-error="value" hidden></p>
+</div><button class="btn btn--primary btn--sm" type="submit">Preview the skills folder change</button>
+</fieldset>
+<noscript><p class="muted">Enable JavaScript to preview and confirm a change. Reading and navigation work without it.</p></noscript>
+<p class="field__err" data-form-error hidden role="alert"></p>
+</form></div>
+</details>
+<details class="config-editor">
+<summary>Change another field</summary>
+<div class="stack"><form
+class="act config-form stack"
+data-action="trigger-run-set"
+
+autocomplete="off"
+>
+<fieldset data-config-controls disabled>
+<input
+type="hidden"
+name="index"
+value="0"
+ data-type="int"
+/><input
+type="hidden"
+name="pageDigest"
+value="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+/><div class="field">
+<label
+>Field<select
+class="select"
+name="key"
+
+
+>
+<option
+value="secrets"
+
+>
+run.secrets
+</option><option
+value="secretFiles"
+
+>
+run.secretFiles
+</option><option
+value="secretsProfile"
+
+>
+run.secretsProfile
+</option><option
+value="secretBundle"
+
+>
+run.secretBundle
+</option><option
+value="resume"
+
+>
+run.resume
+</option><option
+value="awaitInput"
+
+>
+run.awaitInput
+</option><option
+value="waitFor"
+
+>
+run.waitFor
+</option><option
+value="replicas"
+
+>
+run.replicas
+</option><option
+value="instructions"
+
+>
+run.instructions
+</option><option
+value="task"
+
+>
+run.task
+</option><option
+value="folder"
+
+>
+run.folder
+</option><option
+value="repository"
+
+>
+run.repository
+</option><option
+value="command"
+
+>
+run.command
+</option><option
+value="worker"
+
+>
+run.worker
+</option><option
+value="github"
+
+>
+run.github
+</option><option
+value="mayMerge"
+
+>
+run.mayMerge
+</option><option
+value="mergeGrant"
+
+>
+run.mergeGrant
+</option><option
+value="portfolio"
+
+>
+run.portfolio
+</option><option
+value="roadmap"
+
+>
+run.roadmap
+</option><option
+value="roadmapDrive"
+
+>
+run.roadmapDrive
+</option><option
+value="gates"
+
+>
+run.gates
+</option><option
+value="gateTimeout"
+
+>
+run.gateTimeout
+</option><option
+value="gateBudgetRaiseUsd"
+
+>
+run.gateBudgetRaiseUsd
+</option><option
+value="idleTimeoutMinutes"
+
+>
+run.idleTimeoutMinutes
+</option><option
+value="stallTimeoutMinutes"
+
+>
+run.stallTimeoutMinutes
+</option><option
+value="maxMinutes"
+
+>
+run.maxMinutes
+</option><option
+value="privateEndpoints"
+
+>
+run.privateEndpoints
+</option><option
+value="auxiliaryModels"
+
+>
+run.auxiliaryModels
+</option><option
+value="retainSandbox"
+
+>
+run.retainSandbox
+</option>
+</select></label
+>
+<p class="field__err" data-field-error="key" hidden></p>
+</div><div class="field">
+<label
+>Its value, as JSON: a string in quotes, a number, true or false, a list or an object. Empty removes the field.<textarea
+class="textarea"
+name="value"
+rows="3"
+ data-type="json"
+maxlength="16384"
+>
+</textarea
+>
+</label>
+<p class="field__err" data-field-error="value" hidden></p>
+</div><button class="btn btn--primary btn--sm" type="submit">Preview the change</button>
+</fieldset>
+<noscript><p class="muted">Enable JavaScript to preview and confirm a change. Reading and navigation work without it.</p></noscript>
+<p class="field__err" data-form-error hidden role="alert"></p>
+</form></div>
+</details>
+<p class="muted">Its kind (run.kind) stays as it is: it follows what starts this trigger, and a trigger of another kind is a new trigger. Add that one, then delete this one. A merge grant's mode is switched on its own card. Secret references are written here and never shown back.</p>
 <h3>Its runs' sandbox</h3>
 <p>No live host blessing facts are available.</p>
 <p>These live host declarations show published venue choices; a host that does not bless the selected venue refuses it before spend. Hosts missing its required secret or wait profile are excluded where their capability list is published.</p>
@@ -297,8 +592,29 @@ Nothing merges by itself.
 Keep changes focused.</pre
 >
 </blockquote></div></section><section id="p-trigger-merge" data-panel></section><section id="p-trigger-kinds" data-panel><div class="card"><div class="card__head"><h2>Other kinds</h2></div><p>
-Spent by gh-spent; clear on.disarmed by hand to re-arm it.
-</p></div></section><section id="p-trigger-change" data-panel><div class="card"><div class="card__head"><h2>Before you change it</h2></div><p>
+Spent by gh-spent: it matches nothing until a person arms it again, and keeps its row.
+</p><form
+class="act config-form stack"
+data-action="trigger-arm"
+
+autocomplete="off"
+>
+<fieldset data-config-controls disabled>
+<input
+type="hidden"
+name="index"
+value="0"
+ data-type="int"
+/><input
+type="hidden"
+name="pageDigest"
+value="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+/><button class="btn btn--primary btn--sm" type="submit">Arm again</button>
+</fieldset>
+<noscript><p class="muted">Enable JavaScript to preview and confirm a change. Reading and navigation work without it.</p></noscript>
+<p class="field__err" data-form-error hidden role="alert"></p>
+</form></div></section><section id="p-trigger-change" data-panel><div class="card"><div class="card__head"><h2>Before you change it</h2></div><p>
 A job already in line keeps what it was queued with and runs without a
 change here, unless this trigger has gained a narrowing field the job
 lacks, such as a list of models, a cap or a server: then it is refused.

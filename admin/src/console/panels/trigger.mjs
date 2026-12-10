@@ -18,7 +18,8 @@ import { html as escapedHtml } from "../html.mjs";
 const html = (strings, ...values) => escapedHtml(strings.map(s => s.replace(/[ \t]*\n[ \t]*/g, "\n")), ...values);
 import * as ui from "../kit.mjs";
 import { noChangeText, canAct, changesOffered, shownPath, runLink, moneyHtml, timeHtml, schedulesShort, waitingFloor, utcText } from "./common.mjs";
-import { actForm, field, area, table, facts } from "./config-ui.mjs";
+import { actForm, field, area, table, facts, editor } from "./config-ui.mjs";
+import { TRIGGER_RUN_PERSON_KEYS } from "../../file-form-fields.mjs";
 const card = (title, body) => ui.card({ title, body });
 const detail = (v) => v.data?.triggerDetail ?? {};
 /**
@@ -196,8 +197,8 @@ export function triggerRuns(v) {
 }
 /**
  * The fields of a trigger's `run`, in three groups, and each key has one editor: `CARD_FIELDS` on What its jobs get (`p-trigger-gets`),
- * `EDIT_FIELDS` on the Edit form (`p-trigger-edit`), and `HAND_FIELDS` in the file alone, under Read only here (issue #1293: it said
- * "By hand", which sent a person to the file; a later pull request of that round edits them on the page). A new trigger has no card yet, so the add form
+ * `EDIT_FIELDS` on the Edit form (`p-trigger-edit`), and `HAND_FIELDS` under Set by a person here (issue #1293: it said "By hand", which
+ * sent a person to the file, then "Read only here"; PR 7 gave each but `kind` a person's form, `trigger-run-set`). A new trigger has no card yet, so the add form
  * keeps its flow and its model (`ADD_FIELDS`). `trigger-edit` still takes those keys: `dispatch_trigger_edit` keeps its scope, and only
  * this page's form narrows. REJECTED: leaving them on both forms, where two previews of one key can each pass with the other's words stale.
  */
@@ -246,6 +247,28 @@ export const HAND_FIELDS = Object.freeze([
   // Auxiliary billing is a reviewed file grant, separate from the card's root-model controls.
   "auxiliaryModels",
 ]);
+/** The keys of Set by a person here that the page's own two forms do not hold: the third form's choices. */
+const OTHER_PERSON_KEYS = Object.freeze(TRIGGER_RUN_PERSON_KEYS.filter((k) => k !== "image" && k !== "skillsDir"));
+/** Why `run.kind` has no form, in words. */
+export const KIND_STAYS_TEXT = "Its kind (run.kind) stays as it is: it follows what starts this trigger, and a trigger of another kind is a new trigger. Add that one, then delete this one.";
+/**
+ * The person's forms for Set by a person here (issue #1293, PR 7, `trigger-run-set`): the job image and the skills folder
+ * each in a box of its own, and every other key in one form, its value as JSON. Each carries the digest of the entry the
+ * page drew (`pageDigest`, as the merge grant's switch does), so a file changed since is refused at the preview. Drawn for
+ * an operator on a console that takes changes, on a row the page read whole; a viewer, an agent and a read-only console
+ * see the rows above and no form. Secret references are written here and never drawn back into a box.
+ */
+function personForms(v, t) {
+  const digest = v.data?.triggerGets?.pageDigest;
+  if (!changesOffered(v) || typeof digest !== "string" || !Number.isSafeInteger(v.query?.index)) return html`<p class="muted">${KIND_STAYS_TEXT}</p>`;
+  const hidden = (key) => [["index", v.query.index, "int"], ["pageDigest", digest], ...(key === null ? [] : [["key", key]])];
+  const box = (key, summary, hint) => editor(summary, actForm("trigger-run-set", { hidden: hidden(key), fields: field("value", `run.${key}`, { id: `tr-run-${key}`, value: typeof t[key] === "string" ? t[key] : "", max: 1024, hint }), label: `Preview the ${key === "image" ? "image" : "skills folder"} change` }));
+  return html`<p>Each changes after a preview and your Confirm, with an audit row; no tool and no agent can change one. A change that widens what its jobs may do is said on its own line.</p>
+      ${box("image", "Change the job image", "What its jobs run, with their credentials inside: a name and tag or a digest. Empty uses each host's own job image.")}
+      ${box("skillsDir", "Change the skills folder", "A folder on each host that runs its jobs. Empty uses none.")}
+      ${editor("Change another field", actForm("trigger-run-set", { hidden: hidden(null), fields: html`${field("key", "Field", { id: "tr-run-key", options: OTHER_PERSON_KEYS.map((k) => ({ value: k, label: `run.${k}` })) })}${area("value", "Its value, as JSON: a string in quotes, a number, true or false, a list or an object. Empty removes the field.", { type: "json", rows: 3, max: 16384 })}`, label: "Preview the change" }))}
+      <p class="muted">${KIND_STAYS_TEXT} A merge grant's mode is switched on its own card. Secret references are written here and never shown back.</p>`;
+}
 export function triggerRun(v) {
   const t = trigger(v);
   if (!t) return html``;
@@ -266,8 +289,9 @@ export function triggerRun(v) {
           (k) => (t.type !== "cron" && t.runKind !== "local") || !["statusComment", "recover"].includes(k),
         ).map((k) => fieldRow(v, t, k)),
       )}
-      <h3>Read only here</h3>
+      <h3>Set by a person here</h3>
       ${facts(HAND_FIELDS.filter((k) => (k !== "secretFiles" || t.secretFiles > 0) && (k !== "mayMerge" || t.mayMerge === true) && k !== "mergeGrant" && (k !== "worker" || t.worker) && (k !== "privateEndpoints" || Array.isArray(t.privateEndpoints)) && (k !== "auxiliaryModels" || Array.isArray(t.auxiliaryModels))).map((k) => fieldRow(v, t, k)))}
+      ${personForms(v, t)}
       <h3>Its runs' sandbox</h3>${t.retainSandbox === false ? facts([["Sandbox", "not kept after a run"]]) : null}
       ${hostRows.length ? facts(hostRows.map((h) => [h.name, `${h.backend ?? "venue not published"}${h.deploymentDefault ? " (that host's deployment default)" : " (trigger override)"}; ${h.blessed === null ? "blessing not published" : h.blessed ? "blessed" : "not blessed"}${h.capabilityUnknown ? "; required profile capabilities not published" : ""}${h.backend && BACKENDS[h.backend] ? `; ${Object.entries(BACKENDS[h.backend].serves).map(([key, value]) => `${key}: ${value === "image" ? "with the image" : value}`).join(", ")}` : ""}`])) : html`<p>No live host blessing facts are available.</p>`}
       <p>These live host declarations show published venue choices; a host that does not bless the selected venue refuses it before spend. ${t.runKind === "local" ? "Only the worker named by run.worker may run this local command. Its source forge supplies a wake-up, not a cloned workspace." : t.type === "cron" && t.repository ? "The schedule's owning host runs this cron trigger: the only host, or the one its run.worker names on a fleet. Its job clones the repository like any forge job." : t.type === "cron" ? "The schedule's owning host runs a cron trigger's local folder; the registry alone does not prove which host has that folder." : isAgent(v) ? null : "Hosts missing its required secret or wait profile are excluded where their capability list is published."}</p>
@@ -287,7 +311,7 @@ export function triggerRun(v) {
       )}
       <p>
         ${t.retainSandbox === false
-          ? "This trigger's runs keep no workspace, on any outcome, so there is none to reopen: run.retainSandbox is false, set by hand in the triggers file."
+          ? "This trigger's runs keep no workspace, on any outcome, so there is none to reopen: run.retainSandbox is false, which a person changes under Set by a person here."
           : html`${venue?.serves?.sandboxShell === "yes"
           ? "Reopen a retained workspace with pi-dispatch sandbox <job id>."
           : "This venue has no sandbox shell for reopening a workspace."}
@@ -506,10 +530,12 @@ export function triggerKinds(v) {
       : html`<p>
           ${t.once
             ? t.disarmed
-              ? `Spent by ${t.disarmed.jobId ?? "a run"}; clear on.disarmed by hand to re-arm it.`
+              ? `Spent by ${t.disarmed.jobId ?? "a run"}: it matches nothing until a person arms it again, and keeps its row.`
               : "One-shot armed."
             : "This trigger is not a schedule or a one-shot."}
-        </p>`}`,
+        </p>${t.once && t.disarmed && changesOffered(v) && typeof v.data?.triggerGets?.pageDigest === "string" && Number.isSafeInteger(v.query?.index)
+          ? actForm("trigger-arm", { hidden: [["index", v.query.index, "int"], ["pageDigest", v.data.triggerGets.pageDigest]], label: "Arm again" })
+          : null}`}`,
   );
 }
 /**
@@ -644,9 +670,9 @@ export function triggerAdd(v) {
             run.steer needs steering support; run.recover needs recovery
             support. Cron cannot set statusComment or recover to true.
           </p>
-          <h3>4. Set by hand</h3>
+          <h3>4. Set on its page</h3>
           <p>
-            Adding a trigger never sets the job cap, allowed models, MCP servers, session, image, secrets, waits or replicas; new adds opt out of project secret bundles (run.secretBundle: false). Once it exists, a person changes its job cap, allowed models and MCP servers on its page; change the rest and the bundle opt-out by hand in the triggers file.
+            Adding a trigger never sets the job cap, allowed models, MCP servers, session, image, secrets, waits or replicas; new adds opt out of project secret bundles (run.secretBundle: false). Once it exists, a person changes its job cap, allowed models and MCP servers on its page, and the rest, the bundle opt-out included, under Set by a person here on the same page.
           </p>`,
         label: "Preview the add",
       })}

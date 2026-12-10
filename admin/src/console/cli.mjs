@@ -82,7 +82,7 @@ class Refusal extends Error {}
 
 /** Load the real collaborators. Dynamic so `--help` and the tests never need them; static strings so esbuild inlines them. */
 export async function loadModules() {
-  const [updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, setupActions, setupHostClient, consoleActions] = await Promise.all([
+  const [updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions] = await Promise.all([
     import("../updates-view.mjs"),
     import("@edgehero/pi-dispatch/updates"),
     import("@edgehero/pi-dispatch/console-tokens"),
@@ -121,6 +121,7 @@ export async function loadModules() {
     import("../starter-apply.mjs"),
     import("../trigger-environment-plans.mjs"),
     import("../merge-grant-mode.mjs"),
+    import("../file-forms.mjs"),
     import("../setup-actions.mjs"),
     import("../setup-host-client.mjs"),
     import("./actions.mjs"),
@@ -130,7 +131,7 @@ export async function loadModules() {
   const hostRequestsClient = await import("../host-requests-client.mjs");
   const privateInputs = await import("../private-inputs.mjs");
   const hostSecrets = await import("./host-secrets.mjs");
-  return { deviceTrust, hostRequestsClient, privateInputs, hostSecrets, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, setupActions, setupHostClient, consoleActions };
+  return { deviceTrust, hostRequestsClient, privateInputs, hostSecrets, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
 }
 
 /** How long one insights assembly is reused per window: it walks every run record, far too much for each request. */
@@ -1153,6 +1154,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     });
     // Issue #834: a merge grant's mode, a person's; built here alone, as the trigger environment's actions are.
     const mergeGrantMode = m.mergeGrantModePlans?.createMergeGrantModeActions({ paths: side.paths, fs, now });
+    // Issue #1293 (PR 7): the triggers file's person-only forms, built here alone, as the merge grant's are.
+    const fileForms = m.fileFormPlans?.createFileFormActions({ paths: side.paths, fs, now }) ?? null;
     actionDeps = {
       // `timeoutMs: null` (issue #843): the client's command bound decides alone, so a write that reached a Valkey which then
       // stopped answering fails with that client's error and its `valkeyMayStillRun`, not with a shorter timer's error that
@@ -1168,6 +1171,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     starters: m.starterPlans?.createStarterActions({ paths: side.paths, env: side.env ?? {}, fs, now, readHosts: () => m.readModel.readHosts({ url: side.paths.valkeyUrl, now, prune: false }), workerName: side.env?.PI_WORKER_NAME ?? null }) ?? null,
     triggerEnvironment,
     mergeGrantMode,
+    fileForms,
     watch: fleet.watch,
     // Issue #1097: a dispatcher's pause and resume (dispatcher-actions.mjs).
     dispatchers: fleet.dispatchers,

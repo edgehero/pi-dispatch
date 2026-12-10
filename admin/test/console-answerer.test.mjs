@@ -98,7 +98,8 @@ test("a read-only operator keeps sources and rule facts but has no answer, drop 
   assert.match(page, /example\/drafter/);
   assert.ok(!page.includes("<form"));
   const rules = await renderAnswererState("rules", "operator", { now: AT, readOnly: true });
-  assert.match(rules, /Read only here/);
+  assert.match(rules, /Only a person changes this rule, here/);
+  assert.doesNotMatch(rules, /data-action="answer-rule-set"/, "a read-only console draws no rule form");
   assert.match(rules, /Remove convention/);
   assert.ok(!rules.includes("<form"));
 });

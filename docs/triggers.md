@@ -16,7 +16,7 @@ one entry in `triggers.json`. It says what starts a job and what that job runs.
 ] }
 ```
 
-Watch is the additional collector trigger, configured by hand with `watchSources` and `on.type: "watch"`.
+Watch is the additional collector trigger, configured with `watchSources` and `on.type: "watch"`: in the file, or by a person on the console's Watch page, where each rule and source is added, changed and deleted after a preview and a Confirm.
 Its signed finding schema, limits, read-only investigation and issue modes are described in [Watch findings](watch.md);
 optional shadow/active decisions and board proposals are in [Watch decisions](watch-decisions.md).
 The forge and cron reference below keeps their existing behavior.
@@ -27,7 +27,7 @@ The [Configuration page](console.md#configuration-and-trigger-pages) has Edit an
 a page per trigger and a structured add editor. Human row labels count from 1; tool indexes remain zero-based.
 The add editor and its JSON fallback write the add tool's entry, including `run.secretBundle: false`.
 
-A trigger's page has two editors, and no key has both:
+A trigger's page has three editors, and no key has two:
 
 - **What its jobs get** changes `flow`, `provider`, `model`, `maxCostUsd`, `maxSubscriptionUsd`, `models`, `fallbackModels`, `modelSelection`, `mcp`, `packages`,
   `excludeTools`, `excludeExtensions` and `excludeExtensionTools`, with one preview that says each change in words and one Confirm. Only a person can use this form, and no `dispatch_*` tool
@@ -35,11 +35,22 @@ A trigger's page has two editors, and no key has both:
   ([what a trigger's jobs get](console.md#what-a-triggers-jobs-get)).
 - **Edit** changes the venue (`backend`), `maxTurns`, `progress`, `statusComment`, `steer` and `recover`. Cron cannot enable
   statusComment or recover.
+- **Set by a person here** (under What it runs, issue #1293) changes every other key of `run` but `kind`: the job image
+  (`image`) and the skills folder (`skillsDir`) each in a box of its own, and `secrets`, `secretFiles`, `secretsProfile`,
+  `secretBundle`, `resume`, `awaitInput`, `waitFor`, `replicas`, `instructions`, `task`, `folder`, `repository`, `command`,
+  `worker`, `github`, `mayMerge`, `mergeGrant`, `portfolio`, `roadmap`, `roadmapDrive`, `gates`, `gateTimeout`,
+  `gateBudgetRaiseUsd`, `idleTimeoutMinutes`, `stallTimeoutMinutes`, `maxMinutes`, `privateEndpoints`,
+  `auxiliaryModels` and `retainSandbox` in one more, its value as JSON (empty removes the key). It is `trigger-run-set`,
+  a person's alone: no tool, no agent token and no page a job wrote reaches it. Its preview says a change that widens what
+  the jobs may do on a line of its own (the image always, what they run with their credentials inside), the loader's
+  refusal in its own words, and its Undo puts the key back where it was. A merge grant's mode stays the two buttons on its
+  card. A secret reference is written there and never shown back, so changing `secrets` or `secretFiles` has no Undo.
+  `run.kind` stays as it is: a trigger of another kind is a new trigger, so add that one and delete this one.
 
 `dispatch_trigger_edit` takes flow, venue, provider, model, `maxTurns` and those four flags, behind a confirm, except that a headless
 call with the process's write grant can turn an existing flag off unattended. Omitted fields
 keep their existing values; unrelated hand-written bounds are preserved. Everything else in a trigger, such as `image`, `secrets`
-and `skillsDir`, changes in the file.
+and `skillsDir`, a person changes under Set by a person here, or in the file; no tool reaches those.
 
 **Editing the file stays the same.** Every field can still be written by hand, and the same parser reads the file whoever wrote
 it. An edit of this trigger's entry made after the page drew it refuses the preview, and any edit of the file made after a preview
@@ -508,7 +519,9 @@ Spending is written into the file itself. After the run record exists, the worke
 `"disarmed": { "at": ..., "jobId": ... }` to the entry's `on`. The entry is never deleted, because run
 history refers to triggers by their position in the file. A spent entry still shows in the panel with a
 spent marker while
-matching nothing. Deleting `on.disarmed` re-arms it; nothing else is needed. A one-shot whose
+matching nothing. **Arm again**, on the trigger's page, re-arms it: a person's preview and Confirm that delete
+`on.disarmed` and keep the entry where it is, with an Undo that writes the mark back (deleting the key in the file does the
+same). A run of the job that spent it that is still retrying marks it spent again when it records. A one-shot whose
 run **failed** still counts as fired. The record is the definition, so a failed run spends it too. The
 fix is that same one key deletion.
 For a local event one-shot, an authority refusal whose reason starts with `local-event-` does not spend the

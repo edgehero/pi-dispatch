@@ -151,8 +151,10 @@ export const TRIGGER_DRAW = {
   }),
   // Issue #918: a trigger whose jobs may reach a device: the By hand row, at the end, and nothing else moves.
   "trigger-private-endpoints.operator": () => triggerGolden({ trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["hil"], privateEndpoints: ["bench-device"] } }),
+  // Issue #1293 (PR 7): with the digest of the entry the page drew, so Arm again and Set by a person here's forms are drawn.
   "trigger-spent.operator": () =>
     triggerGolden({
+      pageDigest: "b".repeat(64),
       trigger: {
         type: "issue",
         index: 0,

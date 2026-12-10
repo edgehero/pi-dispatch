@@ -100,6 +100,7 @@ import { POOL_CHECK_ACTIONS, POOL_CHECK_WRITE_RULES } from "./pool-check-actions
 // Issue #1097: a dispatcher's pause and resume, a person's.
 import { DISPATCHER_ACTIONS, DISPATCHER_WRITE_RULES } from "./dispatcher-actions.mjs";
 import { MERGE_GATE_ACTIONS, MERGE_GATE_WRITE_RULES } from "./merge-gate-actions.mjs";
+import { FILE_FORM_ACTIONS, FILE_FORM_ACTION_NAMES, FILE_FORM_WRITE_RULES } from "./file-form-actions.mjs";
 import { ROADMAP_ACTIONS, ROADMAP_WRITE_RULES } from "./roadmap-actions.mjs";
 import { LIST_ACTIONS, LIST_WRITE_RULES } from "./list-actions.mjs";
 import { residentsSwitchLines } from "../residents-view.mjs";
@@ -2783,6 +2784,8 @@ const WRITE_RULES = {
   ...POOL_CHECK_WRITE_RULES,
   ...DISPATCHER_WRITE_RULES,
   ...MERGE_GATE_WRITE_RULES,
+  // Issue #1293 (PR 7): the triggers file's person-only forms and the budget split's Re-base (file-form-actions.mjs).
+  ...FILE_FORM_WRITE_RULES,
   ...ROADMAP_WRITE_RULES,
   // Central lists (list-actions.mjs): their declarations, a person's, and their items' moves and pins.
   ...LIST_WRITE_RULES,
@@ -3464,7 +3467,7 @@ const VALKEY_CONFIG_ACTIONS = Object.freeze(["envelope-set", "priorities-set", "
 /** The configuration actions that can be made because of a refusal (`becauseRun`), whose fix is then tracked: every one that changes a file alone. The page script sends the field for these and no other. */
 export const CONFIG_FIX_ACTIONS = Object.freeze(configActions.map((action) => action.name).filter((name) => !VALKEY_CONFIG_ACTIONS.includes(name)));
 /** Every action the console can take, by name. The routes, the pages' forms and the tests all read this table. */
-export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
+export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...FILE_FORM_ACTIONS, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
 
 /**
  * Issue #1192: the actions a kept page's button may ask the console to preview, every one but a setup action, whose
@@ -3481,7 +3484,8 @@ export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDEN
 // Issue #1293: nor a host operation (a doctor run, a restart, the proxy's start): a page a job wrote never asks a host for one.
 // Issue #1293 (PR 4): nor a host's settings, nor this console's restart.
 // Issue #1293 (PR 5): nor a host's secret, nor a project's bundle: a page a job wrote never asks for a credential's write.
-export const PAGE_UNASKABLE = Object.freeze(["merge-gate-resume", "roadmap-drive-resume", ...HOST_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION]);
+// Issue #1293 (PR 7): nor a triggers-file form or the Re-base: a page a job wrote never widens what jobs may do.
+export const PAGE_UNASKABLE = Object.freeze(["merge-gate-resume", "roadmap-drive-resume", ...HOST_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES]);
 export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name) && !PAGE_UNASKABLE.includes(name)));
 
 /** The action named `name`, or null. */

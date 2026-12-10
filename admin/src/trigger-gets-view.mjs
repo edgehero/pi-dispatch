@@ -68,7 +68,7 @@ export const TRIGGER_GETS_WORDS = Object.freeze({
   serverToolsLater: "A server’s tools are offered once this trigger names it: turn it on and confirm first.",
   lastWay: "Removing every tool that reaches a server refuses its jobs at pickup as mcp-excluded, before they spend. The preview refuses that where the file alone decides it, and warns where this host’s overlay routes it so; another host’s may route it another way.",
   jobTool: "report_progress comes with run.progress, in the Edit form: no list removes it.",
-  elsewhere: "Set elsewhere: the image in each host’s environment or run.image in the file, secrets on the Secrets page, and the skills folder (run.skillsDir) in the file.",
+  elsewhere: "Set lower on this page, under Set by a person here: the job image, the secrets and the skills folder (run.skillsDir). Without run.image its jobs run each host’s own job image; the resolvers are on the Secrets page.",
   noScript: "Enable JavaScript to preview and confirm a change. Reading and navigation work without it.",
   readOnly: "Forms are off on this read-only console.",
   // Issue #988: the same card on a console that takes changes, where the page could not read the deployment. It said
@@ -87,7 +87,7 @@ export const TRIGGER_GETS_WORDS = Object.freeze({
   holdsIssue: "What its jobs get says this rule starts no agent and no container.",
   notLinked: "A change made on this card is not linked to that run’s refusal.",
   unreadRow: "This page could not read this trigger’s row from the file, so it shows the last read and offers no change. Reload to try again.",
-  watch: "What this card shows of a watch rule is set in the file, so it offers no change.",
+  watch: "What this card shows of a watch rule is changed with the rule itself, on Watch, so it offers no change.",
   watchLoads: "A watch rule’s job loads no staged package, no extension of the overlay’s or the repository’s and no skill of the overlay’s, and reaches no MCP server, on any host. Its tools are read, grep, find and ls, less what the file removes, and the watch’s own.",
   watchIssue: "This rule files an issue with no agent and no container, so there is nothing here to read.",
   command: "not a flow, set in the file",

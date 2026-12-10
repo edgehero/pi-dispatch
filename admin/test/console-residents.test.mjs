@@ -1288,3 +1288,30 @@ test("issue #1168: Overview's Residents card is not drawn without a resident or 
   assert.equal((card.match(/<li class="ov-r">/g) ?? []).length, 6);
   assert.match(card, /<p class="card__sub"><a href="\/automation\/residents">\+1 in Residents<\/a><\/p>/);
 });
+
+// Issue #1293 (PR 7): a resident's entry changed on its page, one field at a time, by a person's form whose body the
+// browser packs into `resident-edit`'s own keys: the field named, its value as JSON, and empty to remove it (`unset`).
+test("issue #1293: the resident page's entry form sends one field as resident-edit's own key, or unset for an empty value", async () => {
+  const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
+  const { Event: _Event, runConsoleScript } = await import("./helpers/script-dom.mjs");
+  const { RESIDENTS_DRAW } = await import("./helpers/residents-goldens.mjs");
+  const page = String(await RESIDENTS_DRAW["resident.operator"]());
+  for (const field of ["image", "egress", "secrets", "forge", "folder", "worker", "venue", "pages"]) assert.match(page, new RegExp(`<option\\s+value="${field}"`), `${field} is offered`);
+  const send = (field, value) => {
+    const w = runConsoleScript(CONSOLE_SCRIPT, page);
+    const form = w.document.querySelector('form[data-structured="entry-field"]');
+    // The fake DOM chooses an option by its selected mark, as a person's pick does.
+    for (const option of form.querySelector('[name="field"]').querySelectorAll("option")) option.liveSelected = option.getAttribute("value") === field;
+    form.querySelector('[name="value"]').value = value;
+    w.submit(form);
+    return w.fetch.calls.at(-1);
+  };
+  const set = send("egress", '["api.anthropic.com", "api.github.com"]');
+  assert.match(set.url, /\/api\/act\/resident-edit\/preview$/);
+  assert.deepEqual(Object.keys(set.body).sort(), ["egress", "expectedDigest", "name"]);
+  assert.deepEqual(set.body.egress, ["api.anthropic.com", "api.github.com"]);
+  assert.match(set.body.expectedDigest, /^[0-9a-f]{64}$/);
+  const removed = send("forge", "");
+  assert.deepEqual(removed.body.unset, ["forge"]);
+  assert.equal(Object.hasOwn(removed.body, "forge"), false);
+});

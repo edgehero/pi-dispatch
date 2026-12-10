@@ -2,7 +2,7 @@
 
 A watch turns a collector's structured finding into a bounded read-only investigation or a forge issue. It does not authorize a code change. A person applies the existing fix label with repository write permission before a code-changing job can start.
 
-Write watch sources and rules by hand in `triggers.json`. The console reads them and shows their findings; it does not create or widen a rule from a payload. A [dispatcher](dispatchers.md) can also decide each event a rule admits, in shadow mode, without changing what the rule does. Keep collector credentials on the host. Send matched, aggregated findings rather than streaming raw log lines into an agent.
+A person writes watch sources and rules on the console's Watch page, where each is added, changed or deleted after a preview, a Confirm and an audit row, with an Undo (`watch-rule-set`, `watch-source-set`), or in `triggers.json`. The loader judges each change by the watch contract before the Confirm, a change that lets a rule start a paid investigation, open an issue or query an endpoint is said on a line of its own, and no tool writes either. The console never creates or widens a rule from a payload. A [dispatcher](dispatchers.md) can also decide each event a rule admits, in shadow mode, without changing what the rule does. Keep collector credentials on the host. Send matched, aggregated findings rather than streaming raw log lines into an agent.
 
 ```json
 {

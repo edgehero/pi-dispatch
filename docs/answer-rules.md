@@ -12,7 +12,7 @@ question (`options: "choice"`) asks a person to pick one of its named choices, w
 as `choice-question` before anything is read or reserved, under a `classify` rule as under a `draft` one, and the Parked
 page says so.
 
-Write rules by hand in the deployment’s `triggers.json`. The console shows them read only at `/parked/rules`.
+A person writes rules at `/parked/rules`, where each is added, changed or deleted after a preview, a Confirm and an audit row, with an Undo (`answer-rule-set`), or in the deployment’s `triggers.json`. Each narrowing the page proposes is a form there too.
 No model tool accepts either `answerRules` or `standingAnswers`, including nested or alternate spellings.
 This template uses placeholder model identities; replace both with explicit installed models, including a
 classifier-capable decision model with declared cost, such as `openrouter/typesafe/jev-1.13` or, since pi 1.6.1,

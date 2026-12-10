@@ -724,7 +724,7 @@ export function expectedOther({ expected, fileDigest, splitDigest } = {}) {
 
 /** The stray-key notice in words, the same on every surface. */
 export function expectedOtherText(e) {
-  return `${ALLOC_EXPECTED_KEY} names envelope ${e.expected}, not this host's (${e.file}): an envelope write that did not finish, or one made on another host. A file with that digest re-bases the fleet. If no write is under way, set the key back by hand (docs/allocation.md).`;
+  return `${ALLOC_EXPECTED_KEY} names envelope ${e.expected}, not this host's (${e.file}): an envelope write that did not finish, or one made on another host. A file with that digest re-bases the fleet. If no write is under way, Re-base on the budget split sets the key back to this host's envelope.`;
 }
 
 /**

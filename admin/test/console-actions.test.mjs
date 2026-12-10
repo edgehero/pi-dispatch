@@ -59,6 +59,9 @@ import { RESIDENT_ENTRY_FIELDS, createResidentEntryActions, defaultEgressOf, res
 import { STARTER_APPLY_FIELDS, STARTER_UNDO_FIELDS, createStarterActions } from "../src/starter-apply.mjs";
 import { createTriggerEnvironmentActions } from "../src/trigger-environment-plans.mjs";
 import { createMergeGrantModeActions } from "../src/merge-grant-mode.mjs";
+import { createFileFormActions } from "../src/file-forms.mjs";
+import { fileFormValueDigest } from "../src/file-form-fields.mjs";
+import { triggersFileText } from "@edgehero/pi-dispatch/triggers-file";
 import { triggerEntryDigest } from "../src/trigger-edit-core.mjs";
 
 // The console's action table over HTTP (issue #642, REQ-OPERATOR-CONSOLE-ACTIONS): every action through its GENERATED
@@ -361,6 +364,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "starter-apply": "starter-apply", "starter-undo": "starter-undo",
     "trigger-environment-edit": "trigger-edit",
     "merge-grant-on": "merge-grant-on", "merge-grant-shadow": "merge-grant-shadow",
+    "trigger-run-set": "trigger-run-set", "trigger-arm": "trigger-arm", "watch-rule-set": "watch-rule-set", "watch-source-set": "watch-source-set", "answer-rule-set": "answer-rule-set", "envelope-rebase": "envelope-rebase",
     "merge-gate-stop": "merge-gate-stop", "merge-gate-resume": "merge-gate-resume",
     "roadmap-update-now": "roadmap-update-now", "roadmap-move": "roadmap-move", "roadmap-add": "roadmap-add", "roadmap-make": "roadmap-make", "roadmap-pin": "roadmap-pin", "roadmap-unpin": "roadmap-unpin", "roadmap-apply": "roadmap-apply", "roadmap-dismiss": "roadmap-dismiss", "roadmap-view": "roadmap-view", "roadmap-drive-on": "roadmap-drive-on", "roadmap-drive-off": "roadmap-drive-off", "roadmap-drive-stop": "roadmap-drive-stop", "roadmap-drive-resume": "roadmap-drive-resume", "roadmap-settings": "roadmap-settings",
     "list-add": "list-add", "list-edit": "list-edit", "list-delete": "list-delete", "list-move": "list-move", "list-pin": "list-pin", "list-unpin": "list-unpin",
@@ -451,6 +455,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "model-pool-check": ["index", "capUsd"],
     "dispatcher-pause": ["id"], "dispatcher-resume": ["id"],
     "merge-grant-on": ["index", "pageDigest"], "merge-grant-shadow": ["index", "pageDigest"],
+    "trigger-run-set": ["index", "pageDigest", "key", "value", "keyOrder"], "trigger-arm": ["index", "pageDigest", "disarmed"], "watch-rule-set": ["id", "rule", "at", "expectedDigest"], "watch-source-set": ["id", "source", "expectedDigest"], "answer-rule-set": ["id", "rule", "at", "expectedDigest"], "envelope-rebase": ["to"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
     "roadmap-update-now": ["project"], "roadmap-move": ["project", "ref", "refs", "lane", "position", "above", "below", "places"], "roadmap-add": ["project", "item", "repository", "lane", "position", "above", "below"], "roadmap-make": ["project", "repository", "title", "body", "lane", "position"], "roadmap-pin": ["project", "ref"], "roadmap-unpin": ["project", "ref"], "roadmap-apply": ["project", "request"], "roadmap-dismiss": ["project", "request"], "roadmap-view": ["project", "view"], "roadmap-drive-on": ["project"], "roadmap-drive-off": ["project"], "roadmap-drive-stop": ["project"], "roadmap-drive-resume": ["project"],
@@ -467,7 +472,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "board-freeze": ["rule", "expectedVersion"], "board-unfreeze": ["rule", "expectedVersion"], "board-clear": ["rule", "expectedVersion"], "board-revert": ["rule", "expectedVersion", "version"], "board-adopt": ["rule", "expectedVersion", "proposalId"],
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
-  assert.equal(ACTIONS.length, 125 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 131 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -549,6 +554,9 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["trigger-environment-edit", { plan: { row: "trigger row 3", undo: "Edit trigger row 3 back by hand: the file held run.model as null, which this page cannot write", inverse: null } }, twice("Edit trigger row 3 back by hand: the file held run.model as null, which this page cannot write"), null, "Confirm: change trigger row 3", "Changed trigger row 3 in this host's triggers file; no run was started"],
     ["merge-grant-on", { plan: { row: "trigger row 1", inverseDigest: "d".repeat(64) }, payload: { index: 0, mode: "merge" } }, twice("Back to shadow for trigger row 1; a pull request already merged stays merged"), { action: "merge-grant-shadow", body: { index: 0, pageDigest: "d".repeat(64) } }, "Turn shadow off for trigger row 1", "trigger row 1's merge grant now merges; no run was started"],
     ["merge-grant-shadow", { plan: { row: "trigger row 1", inverseDigest: "e".repeat(64) }, payload: { index: 0, mode: "shadow" } }, twice("Turn shadow off for trigger row 1 again"), { action: "merge-grant-on", body: { index: 0, pageDigest: "e".repeat(64) } }, "Back to shadow for trigger row 1", "trigger row 1's merge grant is back in shadow mode; nothing merges"],
+    // Issue #1293 (PR 7): the triggers file's person-only forms carry their planner's own Undo, and Re-base its key's.
+    ...["trigger-run-set", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set"].map((name) => [name, { plan: { row: "trigger row 2", title: "Change run.image of trigger row 2", undo: "Put run.image of trigger row 2 back as it was", inverse: { action: name, body: name.startsWith("trigger") ? { index: 1, pageDigest: "f".repeat(64) } : { id: "x", expectedDigest: "f".repeat(64) } }, done: "Changed run.image of trigger row 2; no run was started" } }, twice("Put run.image of trigger row 2 back as it was"), { action: name, body: name.startsWith("trigger") ? { index: 1, pageDigest: "f".repeat(64) } : { id: "x", expectedDigest: "f".repeat(64) } }, "Confirm: change run.image of trigger row 2", "Changed run.image of trigger row 2; no run was started"]),
+    ["envelope-rebase", { plan: { from: `0123abcd${"0".repeat(56)}`, to: `89abcdef${"0".repeat(56)}`, own: true } }, twice("Set alloc:envelope:expected back to 0123abcd"), { action: "envelope-rebase", body: { to: `0123abcd${"0".repeat(56)}` } }, "Re-base", "alloc:envelope:expected names 89abcdef"],
     ["merge-gate-stop", {}, twice("Resume merging, a person's alone"), { action: "merge-gate-resume", body: {} }, "Stop all merging", "Stopped all merging, on every worker"],
     ["merge-gate-resume", {}, twice("Stop all merging again"), { action: "merge-gate-stop", body: {} }, "Resume merging", "Resumed merging, on every worker whose own switch allows it"],
     // Issue #1254: a person's changes to a roadmap.
@@ -795,7 +803,7 @@ function goldenForms() {
   for (const f of files) {
     const text = readFileSync(join(root, String(f)), "utf8");
     for (const m of text.matchAll(/<form\b[^>]*\sdata-action="([^"]+)"[^>]*>([^]*?)<\/form>/g)) {
-      forms.push({ structured: /data-structured="(priorities|envelope|trigger|resolver|starter)"/.exec(m[0])?.[1] ?? null, file: String(f), action: m[1], names: [...m[2].matchAll(/<(?:input|select|textarea|button)\b[^>]*\sname="([^"]+)"/g)].map((n) => n[1]) });
+      forms.push({ structured: /data-structured="(priorities|envelope|trigger|resolver|starter|entry-field)"/.exec(m[0])?.[1] ?? null, file: String(f), action: m[1], names: [...m[2].matchAll(/<(?:input|select|textarea|button)\b[^>]*\sname="([^"]+)"/g)].map((n) => n[1]) });
     }
   }
   return forms;
@@ -808,6 +816,13 @@ test("every form a golden draws names a known action and sends only fields that 
     const a = ACTIONS.find((x) => x.name === action);
     assert.ok(a, `${file}: form[data-action="${action}"] is an action`);
     const sent = structured === "starter" ? ["starters", ...names.filter((n) => ["source", "forge", "repo", "folder"].includes(n))] : structured === "trigger" ? ["trigger"] : structured === "priorities" ? ["projects", "validDays"] : structured === "envelope" ? ["envelope"] : structured === "resolver" ? names.filter((n) => n !== "kind" && (action === "secret-bundle-add" || n !== "format")) : names;
+    // Issue #1293 (PR 7): one field of a resident's entry, its name and its value packed into that key (or `unset`).
+    if (structured === "entry-field") {
+      assert.equal(action, "resident-edit", `${file}: the entry's field form is resident-edit's`);
+      for (const name of names) assert.ok(["name", "expectedDigest", "field", "value"].includes(name), `${file}: structured ${name} is packed by bodyOf`);
+      for (const n of ["name", "expectedDigest", "unset"]) assert.ok(a.fields.includes(n), `${file}: ${action} takes ${n}`);
+      continue;
+    }
     if (structured) {
       // Issue #1193: a starter's form packs its name, its parts left out and added, and its cap into one starter.
       if (structured === "starter") {
@@ -3947,7 +3962,7 @@ test("resident-resume over its route: confirm, its preview names the kind and wh
   assert.equal(pj.confirmLabel, `Resume ${w.name}`);
   assert.equal(pj.summary[0], `Resume resident ${w.name}, from its entry as the triggers file reads now`);
   assert.match(pj.summary[1], /^It is stopped by a stored pause: a crash loop: it failed more often than its restart window allows, by build3 at 2026-10-15 12:00 UTC$/);
-  assert.match(pj.summary[2], /as it reads now \(entry [0-9a-f]{12}\), so an entry narrowed while it was stopped comes back narrow/);
+  assert.match(pj.summary[2], /as the file reads now \(entry [0-9a-f]{12}\), so an entry narrowed while it was stopped comes back narrow/);
   assert.equal(pj.summary[3], "It can spend up to $2.00 left today (UTC 2026-10-15) of its $4.00 day hold (settled $1.20, held $0.80)");
   // The pause changed between the preview and the confirm (its worker stopped it again): refused, nothing cleared.
   await setResidentPaused(w.redis, w.name, { by: "build3", kind: "exit-2", now: () => T0 + 60_000 });
@@ -4227,7 +4242,7 @@ test("resident-restart over its route: confirm and paid, its preview says what i
   assert.equal(pj.danger, false);
   assert.equal(pj.confirmLabel, `Restart ${w.name}`);
   assert.equal(pj.summary[0], `Restart resident ${w.name}: its worker stops it on its next tick, withdrawing any forge credential first (a model key leaves with its container), and starts it again at once`);
-  assert.match(pj.summary[1], /^Starts it from its entry in the triggers file as it reads now \(entry [0-9a-f]{12}\), in a new segment; it counts no restart toward a crash loop and starts no backoff$/);
+  assert.match(pj.summary[1], /^Starts it from its entry as the file reads now \(entry [0-9a-f]{12}\), in a new segment; it counts no restart toward a crash loop and starts no backoff$/);
   assert.equal(pj.summary[2], "It can spend up to $2.80 today (UTC 2026-10-15) of its $4.00 day hold, less what its running segment used: that segment's hold of $2.80 settles at its use when it stops (settled so far $1.20)", "never the resume's $0.00: the running hold is released by the stop");
   assert.equal(pj.summary[3], "Asked once, for 2 minutes: an ask its worker (build3) has not taken by then lapses, and restarts nothing");
   const ok = await c.confirm("resident-restart", pj.ticket);
@@ -8493,6 +8508,218 @@ test("issue #1254: drive's real starts: anyone (an agent too) switches them on o
   assert.match(String(unwired?.message ?? unwired), /did not answer the read of this roadmap/);
 });
 
+// ---- Issue #1293 (PR 7): the triggers file's person-only forms --------------------------------------------------------
+// Each through the real pipeline against a real file: the preview writes nothing, the confirm writes exactly the bytes the
+// planner previewed, an audit row under the action's own name, the Undo writes the file back byte for byte; an agent token,
+// a viewer and a read-only console are refused; a file changed since the preview is refused with nothing written; and an
+// invalid field is refused before any ticket.
+const FF_IMAGE = { on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", image: "ghcr.io/acme/pi-job:5.5.0" } };
+const FF_SPENT = { on: { type: "issue", action: ["closed"], number: 42, once: true, disarmed: { at: "2026-10-08T14:00:00.000Z", jobId: "gh-spent" } }, run: { kind: "github", flow: "close" } };
+const FF_RULE = { on: { type: "watch", id: "checkout-errors", source: "prod-logs", fingerprint: ["service"], window: "10m", cooldown: "1h", maxPerDay: 5 }, run: { kind: "local", mode: "issue", issue: { kind: "github", repo: "acme/shop" } } };
+const FF_SOURCE = { verify: "hmac-sha256", secretEnv: "WATCH_PROD_LOGS_SECRET" };
+const FF_ANSWER = { id: "docs", projects: ["web"], categories: ["how-to"], confidence: 0.8, mode: "draft", flow: "answer", model: "anthropic/claude-haiku-4-5", decisionModel: "anthropic/claude-haiku-4-5", maxCostUsd: "0.05" };
+function fileFormDeployment() {
+  const { paths } = deployment();
+  const doc = { triggers: [FF_IMAGE, FF_SPENT, FF_RULE, { on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix" } }], watchSources: { "prod-logs": FF_SOURCE }, answerRules: [FF_ANSWER] };
+  writeFileSync(paths.triggersPath, triggersFileText(doc.triggers, doc));
+  return { paths, fileForms: createFileFormActions({ paths, now: () => T0 }) };
+}
+const OPERATOR_WHO = { surface: "console", role: "operator" };
+/** One action's whole round: the refusals, the preview, the confirm against the planner's own bytes, its audit row and its Undo. */
+async function fileFormRound(name, body, { bad, check = () => {} }) {
+  const { paths, fileForms } = fileFormDeployment();
+  const bytes = read(paths.triggersPath);
+  const c = await start({ paths, a: { fileForms } });
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act(name, body, await c.cookieFor(token))).status, 403, `${name}: ${token === VIEW_TOKEN ? "a viewer" : "an agent token"} is refused`);
+  assert.equal((await (await start({ paths, readOnly: true, a: { fileForms } })).act(name, body)).status, 403, `${name}: a read-only console is refused`);
+  const refused = await c.act(name, bad);
+  assert.equal(refused.status, 400, `${name}: an invalid field is refused: ${refused.text}`);
+  assert.equal(refused.json().ticket, undefined, `${name}: before any ticket`);
+  // The planner's own preview of the same change: the bytes the Confirm must write.
+  const expected = fileForms.preview(name, body, OPERATOR_WHO).afterText;
+  assert.equal(typeof expected, "string", `${name} previews`);
+  // A file changed between the preview and the Confirm: refused, and nothing written over it.
+  const stale = await c.act(name, body);
+  assert.equal(stale.status, 200, stale.text);
+  const moved = bytes.replace('"phrase": "@pi"', '"phrase": "@bot"');
+  assert.notEqual(moved, bytes);
+  writeFileSync(paths.triggersPath, moved);
+  const late = await c.confirm(name, stale.json().ticket);
+  assert.notEqual(late.status, 200, `${name}: a file changed since the preview is refused`);
+  assert.equal(read(paths.triggersPath), moved, `${name}: nothing written over the changed file`);
+  writeFileSync(paths.triggersPath, bytes);
+  const p = await c.act(name, body);
+  assert.equal(p.status, 200, p.text);
+  assert.equal(read(paths.triggersPath), bytes, `${name}: the preview writes nothing`);
+  assert.match(p.json().html, /Person only/);
+  assert.match(p.json().html, /class="diff/, `${name}: the file's diff in the bar`);
+  const done = await c.both(name, body);
+  assert.equal(done.confirm.status, 200, done.confirm.text);
+  assert.equal(read(paths.triggersPath), expected, `${name}: the confirm writes exactly the previewed bytes`);
+  assert.equal(lastWrite(c).kind, name);
+  assert.equal(lastWrite(c).outcome, "ok");
+  check(JSON.parse(read(paths.triggersPath)), done.preview);
+  const change = done.confirm.json().change;
+  assert.equal(change.inverse.action, name, `${name}: its Undo is the same action`);
+  const back = await c.both(change.inverse.action, change.inverse.body);
+  assert.equal(back.confirm.status, 200, back.confirm.text);
+  assert.equal(read(paths.triggersPath), bytes, `${name}: the Undo writes the file back byte for byte`);
+  return { paths, c, fileForms };
+}
+
+test("issue #1293: a trigger's job image set by a person, its widening on a line of its own, an image the file refuses refused before a ticket, and its Undo", async () => {
+  const body = { index: 0, pageDigest: triggerEntryDigest(FF_IMAGE), key: "image", value: "ghcr.io/acme/pi-job:5.6.0" };
+  await fileFormRound("trigger-run-set", body, {
+    bad: { ...body, value: "-pi-job" },
+    check: (doc, preview) => {
+      assert.equal(doc.triggers[0].run.image, "ghcr.io/acme/pi-job:5.6.0");
+      assert.ok(preview.summary.some((line) => /^This widens what its jobs may do\. The job image: what its jobs run, with their credentials inside, is ghcr\.io\/acme\/pi-job:5\.6\.0/.test(line)), "the image is its own line");
+    },
+  });
+  const { paths, fileForms } = fileFormDeployment();
+  const who = OPERATOR_WHO;
+  // A key no form takes, the kind, and a page that drew another entry are each refused, with nothing written.
+  assert.match(fileForms.preview("trigger-run-set", { ...body, key: "kind", value: "gitlab" }, who).refusal, /key must be one of/);
+  assert.equal(fileForms.preview("trigger-run-set", { ...body, pageDigest: "0".repeat(64) }, who).status, 409);
+  assert.equal(fileForms.preview("trigger-run-set", body, { surface: "tool", role: "operator" }).status, 403, "never a tool's");
+  // The skills folder removed, and a removed key put back in its place by the Undo (`keyOrder`).
+  const doc = JSON.parse(read(paths.triggersPath));
+  const removed = fileForms.preview("trigger-run-set", { index: 0, pageDigest: triggerEntryDigest(doc.triggers[0]), key: "image" }, who);
+  assert.deepEqual(removed.plan.inverse.body.keyOrder, ["kind", "flow", "image"]);
+  // A merge grant's mode is never switched here.
+  assert.match(fileForms.preview("trigger-run-set", { index: 0, pageDigest: triggerEntryDigest(doc.triggers[0]), key: "mergeGrant", value: { mode: "merge", from: ["label"], paths: ["docs/**"], maxFiles: 5, maxLines: 100 } }, who).refusal, /mode is switched on its card/);
+  // A secret reference is never carried by an Undo.
+  const secret = fileForms.preview("trigger-run-set", { index: 0, pageDigest: triggerEntryDigest(doc.triggers[0]), key: "secrets", value: { API_KEY: "op://vault/key" } }, who);
+  assert.equal(secret.plan.inverse, null);
+  assert.match(secret.plan.undo, /keeps no copy of a secret reference/);
+  assert.ok(!JSON.stringify(secret.summary).includes("op://"), "a reference is never said");
+});
+
+test("issue #1293: Arm again takes on.disarmed off a spent one-shot at its row, and its Undo marks it spent again", async () => {
+  const body = { index: 1, pageDigest: triggerEntryDigest(FF_SPENT) };
+  const { paths, fileForms } = await fileFormRound("trigger-arm", body, {
+    bad: { ...body, disarmed: { at: 7 } },
+    check: (doc) => {
+      assert.equal(doc.triggers[1].on.disarmed, undefined);
+      assert.equal(doc.triggers[1].on.once, true, "the one-shot stays one");
+      assert.equal(doc.triggers.length, 4, "every row keeps its place");
+    },
+  });
+  // Not a one-shot, and one already armed: nothing to arm.
+  const doc = JSON.parse(read(paths.triggersPath));
+  assert.equal(fileForms.preview("trigger-arm", { index: 0, pageDigest: triggerEntryDigest(doc.triggers[0]) }, OPERATOR_WHO).status, 409);
+  const armed = { ...doc.triggers[1], on: { ...doc.triggers[1].on } };
+  delete armed.on.disarmed;
+  writeFileSync(paths.triggersPath, triggersFileText([doc.triggers[0], armed, ...doc.triggers.slice(2)], doc));
+  assert.match(fileForms.preview("trigger-arm", { index: 1, pageDigest: triggerEntryDigest(armed) }, OPERATOR_WHO).unchanged, /armed already/);
+});
+
+test("issue #1293: a watch rule added, changed and deleted on Watch, judged by the watch contract, each with its Undo", async () => {
+  const added = { on: { ...FF_RULE.on, id: "disk-full" }, run: { kind: "local", mode: "issue", issue: { kind: "github", repo: "acme/ops" } } };
+  await fileFormRound("watch-rule-set", { id: "disk-full", rule: added }, {
+    bad: { id: "disk-full", rule: { ...added, on: { ...added.on, window: "40d" } } },
+    check: (doc, preview) => {
+      assert.equal(doc.triggers.at(-1).on.id, "disk-full");
+      assert.ok(preview.summary.some((line) => /A forge write: each finding it admits may open an issue in acme\/ops/.test(line)));
+    },
+  });
+  const changed = { ...FF_RULE, on: { ...FF_RULE.on, maxPerDay: 9 } };
+  await fileFormRound("watch-rule-set", { id: "checkout-errors", rule: changed, expectedDigest: fileFormValueDigest(FF_RULE) }, { bad: { id: "checkout-errors", rule: { ...changed, on: { ...changed.on, id: "other" } }, expectedDigest: fileFormValueDigest(FF_RULE) }, check: (doc) => assert.equal(doc.triggers[2].on.maxPerDay, 9) });
+  // A delete puts the rule back at its row on Undo, the rows after it back in their places.
+  await fileFormRound("watch-rule-set", { id: "checkout-errors", rule: null, expectedDigest: fileFormValueDigest(FF_RULE) }, { bad: { id: "checkout errors", rule: null }, check: (doc) => assert.equal(doc.triggers.length, 3) });
+  const { fileForms } = fileFormDeployment();
+  assert.match(fileForms.preview("watch-rule-set", { id: "checkout-errors", rule: changed }, OPERATOR_WHO).refusal, /exists already: change it from its own form/, "a rule that exists is changed from its own form");
+  // The watch contract's words, through the loader the preview dry-runs.
+  assert.equal(fileForms.preview("watch-rule-set", { id: "disk-full", rule: { on: { ...FF_RULE.on, id: "disk-full", window: "40d" }, run: FF_RULE.run } }, OPERATOR_WHO).refusal, "rejected: watch: duration exceeds 30 days");
+  assert.equal(fileForms.preview("watch-rule-set", { id: "checkout-errors", rule: changed, expectedDigest: "0".repeat(64) }, OPERATOR_WHO).status, 409, "a rule changed since its page was drawn");
+});
+
+test("issue #1293: a watch source added and deleted on Watch, each with its Undo", async () => {
+  await fileFormRound("watch-source-set", { id: "edge-logs", source: { verify: "hmac-sha256", secretEnv: "WATCH_EDGE_SECRET" } }, { bad: { id: "edge-logs", source: { verify: "none", secretEnv: "WATCH_EDGE_SECRET" } }, check: (doc) => assert.equal(doc.watchSources["edge-logs"].secretEnv, "WATCH_EDGE_SECRET") });
+  const { fileForms } = fileFormDeployment();
+  // A source a rule still names: the loader's refusal, in its words.
+  assert.match(fileForms.preview("watch-source-set", { id: "prod-logs", source: null, expectedDigest: fileFormValueDigest(FF_SOURCE) }, OPERATOR_WHO).refusal, /^rejected: /);
+});
+
+test("issue #1293: an answer rule set by a person on Parked, never a tool, its cap raised on its own line, and its Undo", async () => {
+  const raised = { ...FF_ANSWER, maxCostUsd: "0.10" };
+  await fileFormRound("answer-rule-set", { id: "docs", rule: raised, expectedDigest: fileFormValueDigest(FF_ANSWER) }, {
+    bad: { id: "docs", rule: { ...raised, confidence: 0.2 }, expectedDigest: fileFormValueDigest(FF_ANSWER) },
+    check: (doc, preview) => {
+      assert.equal(doc.answerRules[0].maxCostUsd, "0.10");
+      assert.ok(preview.summary.some((line) => /^This widens what its jobs may do\. Starts: .*up to \$0\.10 each/.test(line)));
+    },
+  });
+  await fileFormRound("answer-rule-set", { id: "docs", rule: null, expectedDigest: fileFormValueDigest(FF_ANSWER) }, { bad: { id: "Docs", rule: null }, check: (doc) => assert.equal(doc.answerRules, undefined) });
+  assert.equal(actionNamed("answer-rule-set").agent.mode, "person");
+  assert.deepEqual([...actionNamed("answer-rule-set").agent.tools], [], "no tool can set this rule");
+});
+
+test("issue #1293: Re-base sets alloc:envelope:expected back to this host's envelope by a compare-and-set, audited, with its Undo; nobody else can", live, async () => {
+  const { paths } = deployment(URL13);
+  const file = `89abcdef${"0".repeat(56)}`;
+  const stray = `01234567${"0".repeat(56)}`;
+  const redis = makeRedisClient(URL13);
+  redis.on("error", () => {});
+  try {
+    await redis.set("alloc:envelope:expected", stray);
+    const rm = { ...RM, envelopeJobCap: () => null, readEnvelope: () => ({ envelope: { window: "month" }, digest: file, projects: [] }), readAllocations: async () => ({ expected: await redis.get("alloc:envelope:expected"), state: { envelopeDigest: file }, log: [] }) };
+    const c = await start({ paths, a: { rm } });
+    for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act("envelope-rebase", {}, await c.cookieFor(token))).status, 403);
+    assert.equal((await (await start({ paths, readOnly: true, a: { rm } })).act("envelope-rebase", {})).status, 403);
+    // The action's own check, behind the pipeline's: a viewer's preview reaches no Valkey.
+    assert.equal((await actionNamed("envelope-rebase").preview({}, { session: { role: "viewer" }, a: { rm: { ...rm, readAllocations: async () => assert.fail("a viewer's preview reads nothing") }, paths, env: {} }, fs: nodeFs })).status, 403);
+    const bad = await c.act("envelope-rebase", { to: "nope" });
+    assert.equal(bad.status, 400);
+    assert.equal(bad.json().ticket, undefined);
+    const p = await c.act("envelope-rebase", {});
+    assert.equal(p.status, 200, p.text);
+    assert.equal(await redis.get("alloc:envelope:expected"), stray, "the preview writes nothing");
+    // The key moved since the preview: the compare-and-set leaves it as it is.
+    await redis.set("alloc:envelope:expected", `fedcba98${"0".repeat(56)}`);
+    assert.notEqual((await c.confirm("envelope-rebase", p.json().ticket)).status, 200);
+    assert.equal(await redis.get("alloc:envelope:expected"), `fedcba98${"0".repeat(56)}`);
+    await redis.set("alloc:envelope:expected", stray);
+    const done = await c.both("envelope-rebase", {});
+    assert.equal(done.confirm.status, 200, done.confirm.text);
+    assert.equal(await redis.get("alloc:envelope:expected"), file);
+    assert.equal(lastWrite(c).kind, "envelope-rebase");
+    const change = done.confirm.json().change;
+    assert.deepEqual(change.inverse, { action: "envelope-rebase", body: { to: stray } });
+    const back = await c.both(change.inverse.action, change.inverse.body);
+    assert.equal(back.confirm.status, 200, back.confirm.text);
+    assert.equal(await redis.get("alloc:envelope:expected"), stray, "the Undo puts the digest back");
+    assert.ok(back.preview.summary.some((line) => /^This widens what a file may do/.test(line)), "a digest no file here has, said");
+  } finally {
+    await redis.del("alloc:envelope:expected");
+    redis.disconnect();
+  }
+});
+
+test("issue #1293: a resident's entry changed on its page says each widening on a line of its own", async () => {
+  const { paths } = deployment();
+  const entry = { purpose: "Triage", image: `ghcr.io/acme/r@sha256:${"d".repeat(64)}`, command: "/triage", folder: "/srv/triage", worker: "build3", venue: "local", models: ["anthropic/claude-haiku-4-5"], egress: ["api.anthropic.com"], dayHoldUsd: "4.00" };
+  const doc = { triggers: [], residents: { triage: entry } };
+  writeFileSync(paths.triggersPath, triggersFileText(doc.triggers, doc));
+  const residents = createResidentEntryActions({ paths, now: () => T0 });
+  const out = await residents.preview("resident-edit", { name: "triage", egress: ["api.anthropic.com", "api.github.com"], privateEndpoints: ["bench"], image: `ghcr.io/acme/r@sha256:${"e".repeat(64)}`, expectedDigest: residentEntryDigestOf(entry) }, { surface: "console", role: "operator" });
+  const widenings = out.summary.filter((line) => line.startsWith("This widens what it may do."));
+  assert.deepEqual(widenings, [`This widens what it may do. The image: it runs ghcr.io/acme/r@sha256:${"e".repeat(64)}, with its credentials inside.`, "This widens what it may do. Egress: it may reach api.github.com.", "This widens what it may do. Private endpoints: it may reach bench."]);
+  // A narrowing says none.
+  const narrow = await residents.preview("resident-edit", { name: "triage", dayHoldUsd: "2.00", expectedDigest: residentEntryDigestOf(entry) }, { surface: "console", role: "operator" });
+  assert.equal(narrow.summary.some((line) => line.startsWith("This widens")), false);
+  // The fleet chat's card is still refused a person-only field, and says where a person sets it.
+  assert.match(residentProposalRefusal({ name: "triage", egress: ["x.example"] }), /only a person can, on its page$/);
+});
+
+test("issue #1293: no kept page asks for a triggers-file form or the Re-base, and every one is a person's", async () => {
+  const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
+  for (const name of ["trigger-run-set", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set", "envelope-rebase"]) {
+    assert.ok(!PAGE_ASKABLE_ACTIONS.includes(name), `${name}: a page a job wrote never asks for it`);
+    assert.equal(actionNamed(name).agent.mode, "person", name);
+  }
+});
+
 test("every action's preview was held to the copy rules: no arrow, no empty item", live, () => {
   assert.deepEqual(ACTIONS.map((a) => a.name).filter((n) => !seen.previewed.has(n)), [], "every action previewed through act()");
 });
@@ -9348,3 +9575,4 @@ test("issue #1254: an agent never keeps new goals as they are for the person: it
   assert.equal((await c.both("roadmap-dismiss", { project: "web" })).confirm.status, 200);
   assert.equal(state.proposal, null, "a person drops it whole");
 });
+

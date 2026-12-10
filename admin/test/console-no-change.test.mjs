@@ -34,7 +34,7 @@ const STARTED = { ...RUN, triggerIndex: 0, triggerType: "label" };
 /** The pages that offer a change to the files, each with the file its sentence names. */
 const CHANGE_PAGES = [["trigger", "index=0", "triggers file"], ["trigger", "index=1", "triggers file"], ["trigger-add", "", "triggers file"], ["triggers", "", "triggers file"], ["project", "id=web", "projects file"], ["models", "", "triggers file"]];
 /** What an operator is offered where every read answers: each page's change forms by their action, and the Add button. */
-const OFFERED = { "trigger?index=0": ["trigger-delete", "trigger-edit", "trigger-environment-edit"], "trigger?index=1": ["trigger-delete", "trigger-edit", "trigger-environment-edit"], "trigger-add?": ["trigger-add", "trigger-add"], "triggers?": [], "project?id=web": ["project-delete", "project-edit"], "models?": ["model-role-edit"] };
+const OFFERED = { "trigger?index=0": ["trigger-delete", "trigger-edit", "trigger-environment-edit", "trigger-run-set", "trigger-run-set", "trigger-run-set"], "trigger?index=1": ["trigger-delete", "trigger-edit", "trigger-environment-edit", "trigger-run-set", "trigger-run-set", "trigger-run-set"], "trigger-add?": ["trigger-add", "trigger-add"], "triggers?": [], "project?id=web": ["limit-add", "project-delete", "project-edit"], "models?": ["model-role-edit"] };
 /** How often a page says it offers no change: once where each form, or group of forms, would have been. */
 const SAID = { trigger: 2, "trigger-add": 1, triggers: 1, project: 2, models: 1 };
 const between = (words, from, to) => { const at = words.indexOf(from); const end = at < 0 ? -1 : words.indexOf(to, at); return at < 0 ? "" : words.slice(at, end < 0 ? at + 600 : end); };

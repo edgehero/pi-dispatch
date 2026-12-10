@@ -2232,6 +2232,34 @@ if ARGV[2] == '' then redis.call('DEL', KEYS[1]) else redis.call('SET', KEYS[1],
 return 1`;
 
 /**
+ * Re-base (issue #1293, `envelope-rebase`): `alloc:envelope:expected` set from `from`, the digest a person's preview read
+ * there, to `to`, by the same compare-and-set as the rollback above, so a key another write moved since the preview is
+ * left as it is. `{ ok }`, `{ invalid }` (`partial` where the command was sent and not answered), or `writeClient`'s
+ * `valkeyNotSent` throw for a connect that got no answer, before anything was sent.
+ */
+export async function rebaseExpected({ url, from, to, redisFn = makeRedisClient, prefix = null, connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS }) {
+  const key = allocKeys(prefix).expected;
+  const redis = await writeClient(url, redisFn, connectTimeoutMs);
+  try {
+    let moved;
+    try {
+      moved = Number(await redis.eval(RESTORE_EXPECTED_SCRIPT, 1, key, from, to));
+    } catch (err) {
+      if (err?.valkeyMayStillRun === true) return { invalid: `Valkey did not answer the change of ${key}, so it may or may not hold ${to.slice(0, 8)} now: reload the budget split before trying again`, partial: true };
+      if (refusedByValkey(err)) return { invalid: `Valkey refused the change of ${key} (${boundedText(err?.message ?? String(err))}); nothing was changed` };
+      throw Object.assign(new Error(boundedText(err?.message ?? String(err))), { valkeyNotSent: true });
+    }
+    return moved === 1 ? { ok: true } : { invalid: `${key} changed since this preview, so it was left as it is; nothing was changed. Reload the budget split and look again` };
+  } finally {
+    try {
+      redis?.disconnect();
+    } catch {
+      // already closed
+    }
+  }
+}
+
+/**
  * A client for an allocation WRITE, connected before the first command: fail-fast (an unreachable Valkey refuses
  * rather than queueing the write behind reconnects) AND connected first, because a fail-fast client has no offline
  * queue, so a command sent before its socket is up fails with "Stream isn't writeable" (measured in the lab against a
@@ -2460,7 +2488,7 @@ export function queueWriteTracking(queue) {
  * moved every host keeps running. What the stray digest does is let a file
  * that has it re-base the fleet with no confirm, which is why it is put back.
  */
-export const envelopeDigestUnconfirmed = (key, digest) => `If ${key} holds ${digest}, set it back by hand to the digest doctor prints (docs/allocation.md): Valkey did not confirm that write, and the envelope file was not written`;
+export const envelopeDigestUnconfirmed = (key, digest) => `If ${key} holds ${digest}, use Re-base on the budget split (docs/allocation.md): Valkey did not confirm that write, and the envelope file was not written`;
 
 /** The fields of an applied state a reader may see. An ALLOWLIST, so a field added later is not shown by accident. */
 const STATE_FIELDS = Object.freeze(["planId", "basis", "writer", "jobId", "triggerId", "appliedAt", "lastPlanAt", "validUntil", "envelopeDigest", "weights", "repoWeights", "allocations", "unallocated", "repos", "clamped"]);

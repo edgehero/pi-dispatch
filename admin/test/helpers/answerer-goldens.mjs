@@ -1,5 +1,6 @@
 /** Synthetic reviewed sources; no deployment text or personal instructions enter screenshots or fixtures. */
 import { answerConfigDigest, answerStandingSource } from "@edgehero/pi-dispatch/answerer";
+import { fileFormValueDigest } from "../../src/file-form-fields.mjs";
 
 export function answererFixture(now) {
   const standing = { id: "test-command", title: "Test command", text: "Run npm test for the complete suite.", projects: ["web"], repo: "github:acme/web" };
@@ -57,6 +58,8 @@ export async function renderAnswererState(state = "populated", role = "operator"
   if (state === "dropped") { model.privateDraft = null; model.rows[0].draftExists = false; model.rows[0].status = "dropped"; }
   if (state === "long-names") parked[1].jobId = answererLongNames(model);
   const data = { now, env: {}, answerer: state === "no-snapshot" && role !== "operator" ? { state: model.state, partial: model.partial, rows: model.rows } : model, snapshot: state === "no-snapshot" ? null : { parked, queue: { counts: {} }, hostBudgets: [] }, parkedChecks: Object.fromEntries(parked.map(p => [p.jobId, { ok: true }])) };
+  // Issue #1293 (PR 7): the file's own read of the rules, which a person's form on the rules page changes.
+  if (role === "operator" && !readOnly && (state === "rules" || state === "empty")) data.fileForms = { watchRules: [], watchSources: [], answerRules: model.rules.map((rule) => ({ id: rule.id, rule, digest: fileFormValueDigest(rule) })) };
   const query = page === "run" ? { id: model.rows[0].runId } : {};
   if (page === "run") Object.assign(data, { run: { record: { jobId: model.rows[0].runId, project: "web", host: "mini2", backend: "local", kind: "github", target: "acme/web#512", reason: "awaiting-input", outcome: "completed", startedAt: new Date(now - 600000).toISOString(), endedAt: new Date(now - 240000).toISOString() } }, chat: { state: "parked", mode: "reply", jobState: "completed" }, chatAnswer: { ok: true }, transcript: { exists: true, ended: true } });
   return String((await renderPage(page, { session: { name: role === "operator" ? "ops" : "watcher", role }, data, query, readOnly })).html);

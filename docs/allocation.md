@@ -250,15 +250,19 @@ it leaves is shown on the Budget split page, under Other states: the key's notic
 digest, the history's until a later change of the split writes its row (below). The page may show a view up to about
 30 seconds old.
 
-**An envelope change.** The confirm says: "If alloc:envelope:expected holds <digest>, set it back by hand to the
-digest doctor prints (docs/allocation.md): Valkey did not confirm that write, and the envelope file was not
-written". If the record landed, the key names an envelope no file has. Nothing refuses jobs for that: a host
+**An envelope change.** The confirm says: "If alloc:envelope:expected holds <digest>, use Re-base on the budget split
+(docs/allocation.md): Valkey did not confirm that write, and the envelope file was not written". If the record landed, the key names an envelope no file has. Nothing refuses jobs for that: a host
 compares its own file with the applied split, and goes by what the key holds only when the two differ (it reads the
 key every time). But a file with that digest,
 on any host, would re-base the fleet with no confirm. The page says "alloc:envelope:expected names envelope
 <digest>, not this host's (<digest>)", and the next preview of an envelope change says what the key holds. Either
 confirm the change again (the preview says "already holds this envelope's digest", and confirming writes the file),
-or put the key back to the digest the fleet runs on, which `pi-dispatch doctor` prints as the applied split's:
+or press **Re-base** under the notice (issue #1293, `envelope-rebase`, a person's alone). Its preview names the digest the
+key holds and this host's, and its Confirm sets the key to this host's envelope only while the key still holds what the
+preview read, so a write that lands meanwhile keeps its own; it refuses where the applied split was made for another
+envelope than this host's, since this host's file is then the odd one out. Its Undo sets the old digest back, which the
+preview says widens what a file may do. On a host whose console is not reachable, the same by hand, with the digest
+`pi-dispatch doctor` prints as the applied split's:
 
 ```sh
 valkey-cli GET alloc:envelope:expected

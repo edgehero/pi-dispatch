@@ -326,7 +326,8 @@ test("issue #865: an OOM read off disk names the CPU count its tools counted at 
   const said = pointer.replace("run's", "run&#39;s");
   assert.ok(markup.includes(said), markup);
   assert.ok(markup.indexOf("Memory: suggest") < markup.indexOf(said), "after the memory verdict");
-  assert.ok(markup.indexOf(said) < markup.indexOf("The exact call"), "and above the call's block, which follows the notes");
+  // Issue #1293 (PR 7): the call is a form now, Preview this size, still below the notes; no tool call to copy.
+  assert.ok(!markup.includes("The exact call") && !markup.includes("dispatch_limit_edit"), "no copy line");
   const refused = { ...res.projects.shop, call: null, words: { ...res.projects.shop.words, memoryFact: "1 of 1 run reached the memory limit while stalled for memory more than 1% of their time", refusal: "memory 6g is above every live host's budget" } };
   const ordered = card(refused);
   const where = ["Memory: suggest", "reached the memory limit", "above every live host", said].map((t) => ordered.indexOf(t));

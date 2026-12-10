@@ -51,7 +51,7 @@ export const CHAT_ALONE_CONV = Object.freeze({
       parts: [
         { type: "tool-dispatch_resident_pause", toolCallId: "call_1", state: "output-available", input: { name: "triage" }, output: { kind: "done", action: "resident-pause", result: { applied: true } } },
         { type: "text", text: "Paused triage: it stays stopped until someone resumes it. Answering its question is yours to do on Parked." },
-        { type: "tool-dispatch_trigger_fire", toolCallId: "call_2", state: "output-error", input: { index: 9 }, errorText: "there is no trigger 9 in the triggers file" },
+        { type: "tool-dispatch_trigger_fire", toolCallId: "call_2", state: "output-error", input: { index: 9 }, errorText: "no trigger at index 9 (have 3)" },
         { type: "tool-dispatch_resident_resume", toolCallId: "call_3", state: "output-available", input: { name: "labeler" }, output: { kind: "proposal", action: "resident-resume", body: { name: "labeler" }, why: "this action needs the person's confirm" } },
       ],
     },

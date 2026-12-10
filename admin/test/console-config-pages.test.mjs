@@ -69,8 +69,9 @@ test("project facts and command guidance distinguish viewer, operator and read-o
     assert.match(page, /No.*|Recent runs/);
   }
   assert.match(operator, /data-action="limit-edit"/);
-  assert.match(operator, /data-copy/);
-  assert.match(operator, /dispatch_limit_edit \{&quot;index&quot;:2,&quot;memory&quot;:&quot;4g&quot;,&quot;cpus&quot;:2\}/);
+  // Issue #1293 (PR 7): its limits are changed here, by forms; no tool call to copy.
+  assert.match(operator, /data-action="limit-add"/);
+  assert.doesNotMatch(operator, /data-copy|dispatch_limit_edit/);
   assert.doesNotMatch(viewer, /data-action=|data-copy|dispatch_limit_edit/);
   assert.doesNotMatch(readonly, /data-action=|data-copy|dispatch_limit_edit/);
 });
