@@ -1902,9 +1902,11 @@ Two more are buttons on other pages and done by the console itself: **Pin** on a
 past its window (Sandboxes' own Pin), and **Resume the deployment's Valkey** on Fleet where this console's own
 environment and the deployment's `.env` name two Valkeys, so Resume the fleet refuses: it resumes every queue on the
 `.env`'s Valkey, the one the workers read, and nothing on the other, as `pi-dispatch resume --valkey-url <it>` does.
-A model canary has no button yet: it is long, paid and holds every start in the fleet, and a worker that stopped or
-restarted would cut a child of its own off mid-run, so Models says so and keeps its command folded
-([`canary.md`](canary.md)).
+Two more are host requests on other pages: **Update pi on** *host* on Updates, for the pi the host's worker account
+runs as its own ([Updates](#updates)), and **Run canary** on Models, a paid model canary on the host that kept the
+runs it replays ([`canary.md`](canary.md#run-canary-from-models)). A worker that stops or restarts gives each child it
+runs a SIGTERM and up to 20 seconds before it kills it, so a canary stops its replay's container and gives the lease
+back first.
 
 Each command these stand for stays folded below its button ("Or on the host"), never beside it as a second way in; so
 does the run page's terminal chat below its Chat, a kept workspace's `pi-dispatch sandbox` and `ssh -t` lines below Open
@@ -2886,7 +2888,9 @@ read the panel says so rather than guess.
 
 **The look is off until you turn it on.** Set `PI_UPDATES_LOOK=1` on a worker host, and it looks a minute after it starts and then once a day: the newest pi and the newest version of each staged extension from the npm registry, and this project's public checks on its bump pull request. It runs on the host and never in a job, changes nothing and spends nothing. It does send your staged package names to the registry, so set `PI_UPDATES_REGISTRY` to a private mirror if those names are private, and `PI_UPDATES_PROXY` to send its requests through a proxy with no direct fallback. A read that fails says **unknown**, never that all is well, and a look older than two days says so.
 
-**pi** arrives in a pi-dispatch release, so its row only tells you where it stands and links to the bump pull request. **pi on each host** is the pi where `/dispatch` runs. That one is yours to update, for example with `pi update --all`, and the page says when it is newer or older than pi-dispatch is tested with.
+**pi** arrives in a pi-dispatch release, so its row only tells you where it stands and links to the bump pull request. **pi on each host** is the pi where `/dispatch` runs, and the page says when it is newer or older than pi-dispatch is tested with.
+
+**Update pi on** *host*, on each host's row, has that host's worker run `pi update --all` for the pi its account runs as its own: pi and every package it has installed. The preview is the host's own: the version installed, the newest its last look found and whether pi-dispatch's checks on it pass, the version pi-dispatch is tested with, and each staged package's newer version with whether its canary completed. No job changes: every job runs the pi of its image, so a running job ends on the pi it started with, and jobs go on loading the staged packages until you adopt a newer one here. It changes the pi that `/dispatch` and a chat start on that host, and what the next Import pi packages copies. The worker runs it as its own child, with no shell, no deployment token in its environment and ten minutes at most, one at a time, under the deployment's setup lock, so it never runs beside an upgrade or a setup step. When it ends, the row says what changed ("Updated from 1.7.0 to 1.8.0"), and a host that looks for updates looks again. A host whose account has no pi of its own (only pi-dispatch's own copy, which moves with a release) is refused. An update is not taken back from the page. The command stays folded below the button.
 
 **Run a canary** tries one exact version of one extension on one paid job. Pick a cron trigger that loads staged packages and does not leave this one out by name; the preview shows the reserve. A package no such trigger can run says so where the button would be. The version replaces the staged copy for that job only, installed under that job's own folder, so a job running beside it never sees it, and it is deleted from a kept workspace. What it does to the trigger's own folder or repository stays done, as with any job of that trigger, and a failed canary cannot be retried: start another from this page. It is refused for free, before anything is spent, if the trigger sets `run.packages: false`, leaves this package out by name (`package-canary-excluded`) or resumes its transcript (its next run would continue the candidate's work), the package is a reviewed subscription adapter, it is not staged on that host, the version does not exist, or the image is too old to report the result.
 
@@ -3981,10 +3985,10 @@ such job: a trigger edit does not move the role map.
 An operator can edit a role in its scope through the existing preview/diff/confirm flow and preview an Undo.
 The confirm names affected trigger rows and says that nothing runs now and recovery keeps its physical model.
 Adopt prefills that same form from a server-checked canary sample and requires choosing the scope. Run more
-says why a canary has no button yet (it is long, paid and holds every start, and a worker that stopped or restarted
-would cut a child of its own off mid-run) and keeps its command folded, to copy and review on the canary host; its
-deployment lease defers every other start. Viewers,
-agents and read-only consoles receive no Edit, Adopt or canary-command controls.
+is a Run canary form (the host that kept the runs, the cap for the whole experiment, and 1 to 10 runs), previewed by
+that host's worker and confirmed as a paid act, its reserve the cap and its deployment lease deferring every other
+start while it runs ([`canary.md`](canary.md#run-canary-from-models)); its command stays folded below it. Viewers,
+agents and read-only consoles receive no Edit, Adopt or Run canary controls.
 
 The host policy's `quotaWindows` preference chooses the Models monitoring focus for five-hour and seven-day account windows. Available or unknown unselected account rows are omitted from that card; known exhausted rows remain visible with a mandatory evidence note and still affect pickup. Scoped and other provider window types remain visible because they are not independently selectable. This display preference cannot disable a provider cooldown.
 

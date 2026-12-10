@@ -80,10 +80,28 @@ run, and averages turns and tokens with their known-value counts. Missing metric
 Incomplete, lower-bound or unmetered costs do not enter exact averages; the known-value counts say what was measured. Completion is not a quality score. The what-if link remains a separate estimate.
 
 Operators can open Adopt to choose a scope and review a role-map edit. Its confirm repeats the bound
-comparison; stale evidence requires reloading. **Run more** is a copyable `pi-dispatch canary` command,
-folded below the reason it is not a button, with an explicit cap placeholder to replace and a bounded count. Run it on
-the host with retained sources, under the supported local-Docker/first-party-provider restrictions above. Its
-deployment lease holds every other start until the canary ends. The console never executes this command: a canary is
-long and paid, and a child of a host's worker is killed at once when that worker stops or restarts, which would leave
-its container running against only its own cap while the fleet starts jobs again beside it. From the host's terminal a
-stop is the canary's own, and it cleans up after itself.
+comparison; stale evidence requires reloading.
+
+## Run canary from Models
+
+Under each comparison, **Run more** has a **Run canary** form: the host that kept the source runs, the cap in dollars
+for the whole experiment, and how many runs (1 to 10). The preview is that host's worker's own plan. Before anything is
+paid it refuses what the canary would refuse first: a deployment that is not the local Docker venue alone under a
+non-root account (or has an envelope, scoped limits, pause windows, a host budget or declared endpoints), a candidate
+that is not a pinned first-party chat model, a host that kept no completed run of that flow under that role in the last
+seven days, and another canary holding the deployment lease. It then names the runs it replays, each replay's share of
+the cap (never past the per-job cap), the bound (30 minutes a replay and ten more), and that it holds every start on
+the fleet while it runs. The confirm is a paid one, "Run the canary for up to $X", and is audited as `host-canary`.
+Only a person can run it: no tool, agent token or kept page can.
+
+The host's worker runs the same `pi-dispatch canary` command as its own child. Its replays show under the comparison
+as each one finishes. A preview on that host says how the last canary there ended, in plain words: completed, some
+replays not completed, refused before it paid (another canary held the lease, jobs were running, the queue was
+paused, the job image lacks what a canary needs, the provider key was missing), a replay failed, or stopped.
+
+If the worker stops or restarts while a canary runs, it sends the canary a SIGTERM and waits up to 20 seconds before it
+kills it. The canary stops its replay's container at the signal, starts no other replay, removes its container, proxy
+and network, and releases the lease, so the fleet does not start jobs beside a replay that is still running. A
+second signal (systemd signals every process of the unit, and the worker signals the canary's group) changes nothing.
+The same holds for a canary run from a terminal and stopped with Ctrl-C, at any step, and for a canary reaching its
+bound. The command stays folded below the form ("Or on the host"), with a cap placeholder to replace.

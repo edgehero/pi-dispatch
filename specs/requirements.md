@@ -4693,6 +4693,20 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
+- **AMENDED 2026-12-10 (#1293, PR 6c), Update pi on a host and Run canary are buttons.** Two more person-only actions (no
+  tool, no agent token, no fleet chat card, no kept page, `PAGE_UNASKABLE`), each previewed by the host's own plan,
+  confirmed and audited under its own name: `host-pi-update` (field `host`) runs `pi update --all` for the pi the
+  host's worker account runs as its own, its preview the installed version, the newest its last look found with
+  pi-dispatch's checks on it, the version pi-dispatch is tested with, each staged package's newer version with its
+  canary's verdict, that no job changes (every job runs the pi of its image, so a running job ends on the pi it started
+  with) and that an update is not taken back from the page; Update pi on each host row of Updates' pi on each host,
+  which also says what the last update changed. `host-canary` (fields `host`, `role`, `model`, `flow`, `count`,
+  `capUsd`) is PAID: its preview names what it replays on that host, its reserve (`reserveText`'s canary words: each
+  replay one job slot and its share, together the cap; the confirm "Run the canary for up to $X"), that it holds every
+  start on the fleet while it runs and refuses to start while a job runs, its bound, and that a worker that stops or
+  restarts ends it gracefully with its lease given back; Run canary under each canary on Models, with a host, the cap and
+  the number of runs. The commands (`pi update --all`, `pi-dispatch canary ...`) fold below their buttons; the browser
+  terminal's per-host switch stays on the host (issue #1293, section D), its sentence followed by why.
 - **AMENDED 2026-12-10 (#1293, PR 8; #1339), Upgrade a host from the console.** Another host action, `host-upgrade`, a
   person's (`rule("person", ...)`, `PAGE_UNASKABLE`), a danger confirm since it changes the code a host runs, audited
   under its name, takes `host`, `version` (one exact release) and `undo` (`true`, from the banner's Undo alone). Its
@@ -11112,6 +11126,15 @@ instead of drifting.
 
 ## REQ-MODEL-PROPOSALS-AND-CANARY
 
+- **AMENDED 2026-12-10 (#1293, PR 6c)**: a person may run a canary from Models (Run canary, `host-canary`) on the host
+  that kept the runs it replays; that host's worker runs the same `pi-dispatch canary` as its bounded child
+  (`INT-HOST-REQUESTS` `canary`), after a plan that refuses for free what the canary would refuse first. A canary stops
+  gracefully on SIGTERM or SIGINT, whenever it lands: its running replay's container is stopped, no replay starts
+  after it, and its container, proxy and network are removed and the deployment lease released before it exits; a
+  worker that stops or restarts gives it `CHILD_STOP_GRACE_MS` for that before the kill. Acceptance:
+  `worker/test/canary.test.mjs` (a signal during a replay and before one), `worker/test/doctor-spawner.test.mjs` (the
+  SIGTERM first, the bounded grace, the SIGKILL after).
+
 - **AMENDED 2026-12-04 (#1108)**: beside the canary, a model pool check (`INT-MODEL-POOL-CHECK-JOB`) answers a narrower
   question: whether a random pool's candidate answers at all, by one short call, not how well it does the work.
 
@@ -12353,6 +12376,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-10 (#1293, PR 6c, pi on a host and the canary) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet "Update pi on a host and Run canary are buttons": the person-only actions `host-pi-update` (its preview the installed and newest versions, the checks, each staged package's canary verdict, no job changed) and `host-canary` (paid, its reserve the cap across its replays, holding every start on the fleet while it runs), each command folded below its button; the browser terminal's per-host switch stays on the host (section D). **`REQ-MODEL-PROPOSALS-AND-CANARY` AMENDED**: Run canary from Models on the host that kept the runs; a canary stops gracefully on SIGTERM or SIGINT, its replay's container stopped and its lease released, and a worker gives it a grace before the kill. **Code evidence**: admin/src/console/host-actions.mjs; admin/src/action-policy.mjs; admin/src/console/actions.mjs -> reserveText; admin/src/console/panels/{updates,models,sandboxes}.mjs; worker/src/canary-runtime.mjs; worker/src/doctor-spawner.mjs. |
 | 2026-12-10 (#1293, PR 8, Upgrade; #1339; #1371) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet "Upgrade a host from the console": the person-only danger action `host-upgrade` (`host`, `version`, `undo` from Undo alone), its preview in words (packages from and to, the pi pin, what restarts and what does not, the mixed-version rules, a newer published release, the last outcome, its Undo), its refusals before any apply (going back outside Undo, an Undo that is no going back, each host refusal in words, a loose install the #1354 way), its Undo back to the replaced versions, and its buttons (Fleet's row where the host is older than this console, the Host page, the `newer-release` wait's lever on Waitlists, Fleet and the run page, #1339) with the commands folded; the destructive list gains `host-upgrade`. **`REQ-DEPLOYMENT-BOOTSTRAP` AMENDED**, NEW top bullet "the units set the umask" (#1371): `UMask=0022` and launchd's `Umask`, an older unit still setup's own and named by doctor, nssm none, and what was measured at 002. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (a person's action under the existing guards; no tool, agent token, fleet chat card or kept page reaches it), `REQ-BROWSER-FIRST-RUN-SETUP` (the setup child is not used for an upgrade). |
 | 2026-12-10 (#1265, #1293 PR 9, the security review) | **`REQ-CONSOLE-SECURITY` AMENDED**, its GitHub App bullet: the LAN residuals said where they apply (the create's preview on a console reached over its LAN listener, on its own line behind a danger confirm: plain HTTP for the form and the way back, the code takeable by whoever can alter that traffic and with it the App's key and secrets, whatever listens on the browser machine's own port, and the safer ways), and what the review narrowed (the form once per door and only before an App or a conversion, the LAN side closed once used, the loopback listener answering its own name alone, a stray callback counted and never said, one token rule with no dot). **`REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked**: the six actions and their fields stand; a partial write now names the lines it wrote and those it did not. |
 | 2026-12-10 (#1265, #1293 PR 9, the GitHub App from the browser) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet "the GitHub App is made from the browser, and every setup step is a button": six person-only actions (`github-app-create`, which writes nothing and answers the form's address to its confirm alone; `github-app-callback`, the pasted address as a private input; `github-app-write`, bound to its plan; `github-app-installation`; `github-app-share`, sealed by the child, Replace behind a danger confirm; `github-app-end`), each refused to any sign-in but the one that started the setup; each setup step a button where the console runs on its host with its command folded below, and the reason where none can be; a viewer's invitation made on Access. **`REQ-CONSOLE-SECURITY` AMENDED**, NEW top bullet "the GitHub App without a change to this policy": the CSP, `form-action 'self'` and side-effect-free GETs UNCHANGED, checked (the form is the child's, behind a door, posting to GitHub alone; the way back the child's, its state checked in constant time, its code converted once); the pasted callback a secret, judged by its shape, held privately and dropped, its hostile cases each a closed refusal; the key, the secrets, the code and the state never in the console's process; the end-to-end leak test named. **`REQ-BROWSER-FIRST-RUN-SETUP` UNCHANGED, checked**: its GitHub bullet said terminal-based under `OQ-054`, which `DES-BROWSER-FIRST-RUN-SETUP` now amends; the requirement's steps, roles and bounds hold. **Code evidence**: worker/src/github-app-frames.mjs; worker/src/setup-contract.mjs -> githubAppStartOf, githubCallbackOf, githubAppFrameOf; admin/src/setup-github-app.mjs; admin/src/console/github-app-actions.mjs; admin/src/host-requests-client.mjs (a sealer in place of a value); admin/src/console/panels/setup.mjs -> setupGithubApp; admin/src/console/panels/devices.mjs -> devicesInvite. |
