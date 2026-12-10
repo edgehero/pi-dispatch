@@ -79,7 +79,8 @@ same `starters/` folder.
 ## Its desk
 
 A starter's desk is a resident whose command is `/desk <skill>`: it reads its instructions from the starter's `desk/`
-folder, which its worker mounts read-only at `/starter`. Each cycle it reads the new lines of its feed (the runs of the
+folder, which its worker mounts read-only at `/starter`. `/desk <skill> every=<minutes>` sets how often it writes its
+page, 10 to 1440 minutes (60 when left out); a starter or an entry that names any other is refused. Each cycle it reads the new lines of its feed (the runs of the
 starter's triggers), writes a page of numbers, a table and a list, and asks at most three questions, which you answer in
 the console. It runs on the `cheap` role and holds a small part of a day ([residents](residents.md)).
 
@@ -141,7 +142,7 @@ else refuses the starter:
   leaves out its id, and runs on the folder (`kind: "local"`, where `folder`) or on the GitHub repository (`kind:
   "{{forge}}"`, `repository`, where `repo`, `forges: ["github"]`); a part that names a forge's action words lists that
   forge in `forges`.
-- **A desk's entry**: `purpose`, `command` (always `/desk <skill>`), `models` (roles), `dayHoldUsd` (within the cap),
+- **A desk's entry**: `purpose`, `command` (`/desk <skill>`, or `/desk <skill> every=<10 to 1440 minutes>`), `models` (roles), `dayHoldUsd` (within the cap),
   `reads` (only `{{starter}}.<part>`, `{{forge}}:{{repo}}` and `{{folder}}`), `pages`, `heartbeat`, `restart`, `memory`
   and `cpus`. The console sets the image, folder, worker, venue and egress.
 - **Placeholders**: `{{forge}}`, `{{repo}}`, `{{folder}}`, `{{skillsDir}}`, `{{starter}}` and `{{project}}`, inside

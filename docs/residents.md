@@ -128,7 +128,9 @@ or `forgeRead` ([triggers](triggers.md#residents)).
   and `from`), each pair named by both entries. `forgeRead` lets it ask its worker for the text of an item in a
   repository its `reads` names. Both need `pages` ([its messages](#its-messages), [an item's text](#an-items-text)).
 - `starter` names the applied starter a desk belongs to, and goes with a `/desk <skill>` command and models: each needs
-  the other. The worker mounts that starter's `desk/` folder read-only at `/starter`, and refuses the desk as
+  the other. A desk's command is `/desk <skill>` or `/desk <skill> every=<minutes>`, the minutes 10 to 1440 (60 when
+  left out); the worker refuses any other `/desk` command when it loads the file, since the job image would refuse it
+  at every start. The worker mounts that starter's `desk/` folder read-only at `/starter`, and refuses the desk as
   `starter-missing` while the folder is not on its host. An entry with `starter` needs file version 17
   ([starters](starters.md)).
 - Only a person widens an entry: by editing the file, or since #1193 by a confirmed console action (`resident-add`,

@@ -37,6 +37,7 @@ import { parseUsdMicros } from "./money.mjs";
 import { privateStoreExposed } from "./private-store-boundary.mjs";
 import { PROJECT_ID_RE } from "./project-id.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
+import { deskCommandProblem, isDeskCommand } from "./starter-format.mjs";
 
 export { RESIDENT_NAME_RE, residentContainerName, residentNameProblem, residentNetworkName };
 
@@ -101,7 +102,6 @@ export const RESIDENT_FORGE_HOST = "github.com";
 
 /** Issue #1193: a starter's name, as `starter-format.mjs` spells it, and a desk's command. */
 export const RESIDENT_STARTER_RE = /^[a-z][a-z0-9-]{1,23}$/;
-export const RESIDENT_DESK_COMMAND_RE = /^\/desk [a-z][a-z0-9-]{0,63}( every=[1-9][0-9]{0,3})?$/;
 
 /**
  * Issue #1266: `messages`, who may message the resident and whom it may message, `{ people?, to?, from? }`, strict.
@@ -362,7 +362,13 @@ function normalizeEntry(name, entry, path) {
 	// /starter, and only a desk's command reads it, so each needs the other.
 	if (entry.starter !== undefined && (typeof entry.starter !== "string" || !RESIDENT_STARTER_RE.test(entry.starter))) throw refuse("starter must name an applied starter (2 to 24 of a-z, 0-9 and -, starting with a letter)");
 	const starter = entry.starter ?? null;
-	const desk = RESIDENT_DESK_COMMAND_RE.test(command);
+	// A desk's command is judged by the one rule the starter format and the runner hold it to (`deskCommandProblem`), so
+	// an entry that loads is one whose container runs: `/desk x every=5` would exit `command-error` at every start.
+	const desk = isDeskCommand(command);
+	if (desk) {
+		const problem = deskCommandProblem(command);
+		if (problem !== null) throw refuse(problem);
+	}
 	if (starter !== null && !desk) throw refuse("starter is read by a desk, whose command is /desk <skill>: a starter's desk/ folder means nothing to another command");
 	if (desk && starter === null) throw refuse("a /desk command reads its skill from a starter's desk/ folder: name the starter");
 	if (desk && models === null) throw refuse("a desk answers with a model: list its models and their dayHoldUsd");

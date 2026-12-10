@@ -7818,6 +7818,9 @@ test("a fleet chat proposal of a resident's entry sets no person-only field, at 
   assert.equal(residentProposalRefusal({ name: "d", command: "/desk triage", models: ["a/b"], dayHoldUsd: "1" }), null);
   for (const body of [{ image: "x@sha256:" }, { reads: { egress: ["evil.example"] } }, { Secrets: {} }, { secrets_profile: "p" }, { folder: "/" }, { console: true }, { forge: {} }, { privateEndpoints: ["nas"] }]) assert.match(residentProposalRefusal(body) ?? "", /cannot set/, JSON.stringify(body));
   for (const command of ["/fleet-chat", "/desk ../etc", "/desk x; rm -rf /", "desk x"]) assert.match(residentProposalRefusal({ command }) ?? "", /desk's command/, command);
+  // The worker's own bound: a desk the runner would refuse at every start is refused here too.
+  assert.match(residentProposalRefusal({ command: "/desk triage every=5" }) ?? "", /a desk's every is 10 to 1440 minutes, and every=5 is outside it/);
+  assert.equal(residentProposalRefusal({ command: "/desk triage every=10" }), null);
 });
 
 test("issue #1266: a fleet chat proposal never declares a message pair or an item read, at any spelling or depth, while a person's own form may", async (t) => {
