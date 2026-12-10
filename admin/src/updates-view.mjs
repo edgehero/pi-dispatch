@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { readLiveHosts } from "@edgehero/pi-dispatch/host-registry";
 import { PACKAGES_SUBDIR, STAGE_MANIFEST, readStageManifest } from "@edgehero/pi-dispatch/packages";
 import { DOCTOR_HOSTS } from "@edgehero/pi-dispatch/doctor-results";
-import { compareVersions, readApplied, readCanaryFacts, readDesired, readLooks, UPDATES_OVERDUE_MS } from "@edgehero/pi-dispatch/updates";
+import { compareVersions, readApplied, readCanaryFacts, readDesired, readLooks, readPiUpdates, UPDATES_OVERDUE_MS } from "@edgehero/pi-dispatch/updates";
 import { parsePackageCanary } from "@edgehero/pi-dispatch/package-canary-record";
 import { isSubscriptionAdapter } from "@edgehero/pi-dispatch/updates-subscription-adapters";
 
@@ -268,7 +268,11 @@ export async function readUpdates({ redis = null, staged, records = [], recordsP
 	const applied = Object.fromEntries(hostNames.map((host, i) => [host, appliedRows[i]]));
 	// In the stage manifest's order, whatever order the reads were answered in.
 	const packages = rows.map(({ pkg, row, look, target }, i) => packageRow({ pkg, look, desired: row, standings: row ? hostStandings({ desired: row, applied, hosts: hostNames, now }) : [], canary: target ? canaryResultOf(records, pkg.name, target) : null, facts: factRows[i] }));
-	const hosts = looks.unreachable ? [] : looks.hosts.map(({ record, stale }) => ({ name: record.host, at: record.at, stale, ...record.hostPi }));
+	// Issue #1293 (PR 6c): how the last pi update a person asked of each host ended, and what it changed; null where that
+	// read did not answer (not "none ran").
+	const lookHosts = looks.unreachable ? [] : looks.hosts.map(({ record }) => record.host);
+	const piUpdates = answering && lookHosts.length > 0 ? await readPiUpdates(redis, lookHosts) : {};
+	const hosts = looks.unreachable ? [] : looks.hosts.map(({ record, stale }) => ({ name: record.host, at: record.at, stale, ...record.hostPi, update: piUpdates === null ? null : piUpdates[record.host] ?? null }));
 	const newestLook = looks.unreachable || looks.hosts.length === 0 ? null : Math.max(...looks.hosts.map((h) => h.record.at));
 	return {
 		state: looks.unreachable ? "unknown" : looks.hosts.length === 0 ? "not-looking" : looks.hosts.every((h) => h.stale) ? "stale" : "looking",

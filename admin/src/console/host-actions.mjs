@@ -13,6 +13,11 @@
  *                     confirm where it stages code that loads in every job)
  *   host-upgrade      (PR 8) upgrade a host's packages to a release, or put back the ones its last upgrade replaced (a
  *                     danger confirm: it changes the code the host runs); its Undo is the second
+ *   host-pi-update    update the pi the host's worker account runs as its own, and its packages (issue #1293 PR 6c), its
+ *                     preview the host's version, the look's newest with pi-dispatch's checks on it, and each staged
+ *                     package's newer version with its canary's verdict
+ *   host-canary       a model canary on the host that kept the runs it replays (issue #1293 PR 6c; paid: its reserve
+ *                     is the cap, and it holds every start on the fleet while it runs)
  *
  * The preview is the host's own plan in words (what runs, what it interrupts, what it cannot undo), and the ticket binds
  * the plan's digest; the confirm sends the apply with that digest, which the host refuses `plan-stale` when its fresh plan
@@ -23,12 +28,19 @@
 import { createHash } from "node:crypto";
 import { UPGRADE_VERSION_RE } from "@edgehero/pi-dispatch/setup-contract";
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
+import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { SETUP_REASON_WORDS } from "../setup-actions.mjs";
 import { ageText } from "./panels/common.mjs";
 import { plural } from "./confirm-view.mjs";
 
-export const HOST_ACTION_NAMES = Object.freeze(["host-doctor", "host-restart", "receiver-restart", "egress-start", "host-leftover-remove", "host-import-pi", "host-upgrade"]);
-const OP_OF = Object.freeze({ "host-doctor": "doctor", "host-restart": "worker-restart", "receiver-restart": "receiver-restart", "egress-start": "egress-start", "host-leftover-remove": "leftover-remove", "host-import-pi": "import-pi", "host-upgrade": "upgrade" });
+export const HOST_ACTION_NAMES = Object.freeze(["host-doctor", "host-restart", "receiver-restart", "egress-start", "host-leftover-remove", "host-import-pi", "host-upgrade", "host-pi-update", "host-canary"]);
+const OP_OF = Object.freeze({ "host-doctor": "doctor", "host-restart": "worker-restart", "receiver-restart": "receiver-restart", "egress-start": "egress-start", "host-leftover-remove": "leftover-remove", "host-import-pi": "import-pi", "host-upgrade": "upgrade", "host-pi-update": "pi-update", "host-canary": "canary" });
+/** Issue #1293 (PR 6c): a canary's options as `pi-dispatch canary` takes them, the host's contract's own shapes. */
+const CANARY_ROLE_RE = /^[a-z][a-z0-9_-]{0,31}$/;
+const CANARY_MODEL_RE = /^[a-z0-9][a-z0-9._-]{0,63}\/[\x21-\x2e\x30-\x7e]{1,128}$/;
+const CANARY_FLOW_RE = /^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/;
+const USD_RE = /^(0|[1-9]\d{0,6})(\.\d{1,6})?$/;
+const usd = (micros) => `$${formatMicros(micros)}`;
 /** A leftover job container's name, as the host's runtime lists it (`leftoverName` in the worker's contract). */
 const LEFTOVER_NAME_RE = /^pi-job-[A-Za-z0-9._-]{1,121}$/;
 const WORKER_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -48,7 +60,8 @@ export function hostReasonWords(reason, { host = "the host", version = null, op 
     "host-did-not-answer": `${host}'s worker did not answer in time. Nothing was changed by this preview; the request expires on its own in two minutes.`,
     expired: `The request waited too long before ${host}'s worker took it, so it did nothing. Preview it again.`,
     "wrong-host": `The request reached another host's worker, which did nothing. Preview it again.`,
-    running: op === "upgrade" ? `An import of ${host}'s pi setup is running, and an upgrade would replace the code it runs, so nothing was asked. Preview it again once the import is done.` : `A doctor run is already going on ${host}, so none was started; its result shows here when it publishes.`,
+    // Issue #1293 (PR 6c): an upgrade waits on an import, a pi update or a canary, each of which it would cut off.
+    running: op === "upgrade" ? `An import of ${host}'s pi setup, an update of its pi or a model canary is running there, and an upgrade would replace the code it runs or end it with its restart, so nothing was asked. Preview it again once it is done.` : `A doctor run is already going on ${host}, so none was started; its result shows here when it publishes.`,
     restarting: `${host}'s worker is already restarting, so no second restart was asked.`,
     "not-managed": `No service manager runs ${host}'s worker, so nothing would start it again after it stops. Install it as a service on that host first; nothing was changed.`,
     "requests-full": `${host} already has 32 requests waiting. Wait for them to finish, then preview again.`,
@@ -68,7 +81,7 @@ export function hostReasonWords(reason, { host = "the host", version = null, op 
     "foreign-package": `The registry answered with another package or another version than the one asked, so nothing was installed. Check the registry ${host} reads.`,
     "unsafe-deployment": `${host}'s deployment folder can be changed by another account (its mode, or an .npmrc in it that is not its account's alone), so nothing is done there. Nothing was changed.`,
     // An upgrade going holds the host: a second one, and a restart that would stop npm with the worker, are refused.
-    upgrading: op === "upgrade" ? `An upgrade is already going on ${host}, so no second one was asked. Preview again once it is done to see how it ended.` : op === "import-pi" ? `An upgrade is going on ${host}, and the import runs the code it is replacing, so nothing was asked. Preview it again once the upgrade is done.` : `An upgrade is going on ${host}, and its worker restarts itself once the upgrade is installed, so no restart was asked now. Preview it again after that if it is still needed.`,
+    upgrading: op === "upgrade" ? `An upgrade is already going on ${host}, so no second one was asked. Preview again once it is done to see how it ended.` : op === "import-pi" ? `An upgrade is going on ${host}, and the import runs the code it is replacing, so nothing was asked. Preview it again once the upgrade is done.` : op === "canary" ? `An upgrade is going on ${host}: a canary runs the code it is replacing and its restart would end the canary, so nothing was asked. Preview it again once the upgrade is done.` : op === "pi-update" ? `An upgrade is going on ${host} and holds its deployment's setup, so no pi update was started beside it. Preview it again once the upgrade is done.` : `An upgrade is going on ${host}, and its worker restarts itself once the upgrade is installed, so no restart was asked now. Preview it again after that if it is still needed.`,
     "no-lockfile": `${host}'s deployment folder keeps no package-lock.json, or its npm is set to write none, so what npm would install cannot be checked against this preview before anything is installed. Nothing was changed.`,
     "npm-unavailable": `No npm of this account's alone sits beside the node that runs ${host}'s worker, so the console cannot upgrade it. Nothing was changed.`,
     unsupported: `${host}'s worker cannot do this operation on its platform. Nothing was changed.`,
@@ -77,6 +90,12 @@ export function hostReasonWords(reason, { host = "the host", version = null, op 
     "no-pi-setup": `${host} has no pi setup of its own to import (its worker's account has no pi folder). Nothing was asked.`,
     "pi-literal-secret": `${host}'s pi setup keeps a key written into its models.json, and the import never copies a key into the overlay every job mounts. Move the key out of models.json on that host first; nothing was imported.`,
     "no-overlay-dir": `${host} names no global pi overlay folder, so an import there would stage nothing any job loads. Nothing was asked.`,
+    "no-own-pi": `${host}'s worker account has no pi of its own on its path, so there is no pi there for this to update. Jobs run the pi of their image, and pi-dispatch's own copy moves with a pi-dispatch release. Nothing was asked.`,
+    "canary-venue": `${host} cannot run a canary: a canary runs on the local Docker venue alone, as an account that is not root, in a deployment with no envelope, scoped limits, pause windows, host budget or declared endpoints. Nothing was asked.`,
+    "canary-model": `A canary tries a pinned first-party chat model of Anthropic or OpenAI only, reached at that provider's own address; this candidate is not one. Nothing was asked.`,
+    "canary-no-sources": `${host} kept no completed run of this flow under this role in the last seven days, so a canary there has nothing to replay. Choose the host that ran them, or run the flow with workspaces kept first. Nothing was asked.`,
+    "canary-busy": `Another canary holds the deployment's lease now, so a second would wait for nothing. Run this one once it has finished. Nothing was asked.`,
+    "setup-busy": `${host}'s deployment is busy with an upgrade or a setup step, so nothing was started beside it. Try again when it has finished.`,
   };
   return own[reason] ?? SETUP_REASON_WORDS[reason] ?? `${host} answered ${reason}; nothing was changed.`;
 }
@@ -91,7 +110,19 @@ function requestOf(name, body) {
   const all = name === "host-leftover-remove" ? body.all : undefined;
   const version = name === "host-upgrade" ? body.version : undefined;
   const undo = name === "host-upgrade" ? body.undo : undefined;
+  const canary = name === "host-canary" ? { role: body.role, model: body.model, flow: body.flow, count: body.count ?? 1, capUsd: body.capUsd } : null;
   if (typeof host !== "string" || !WORKER_NAME_RE.test(host)) return { refusal: "host must be a worker name; nothing was changed", status: 400 };
+  if (canary) {
+    // Issue #1293 (PR 6c): the canary's own options, each its own shape, and the cap a dollar amount the person typed.
+    if (typeof canary.role !== "string" || !CANARY_ROLE_RE.test(canary.role) || canary.role === "inherit") return { refusal: "role must name a configured model role; nothing was changed", status: 400 };
+    if (typeof canary.model !== "string" || !CANARY_MODEL_RE.test(canary.model)) return { refusal: "model must be provider/model; nothing was changed", status: 400 };
+    if (typeof canary.flow !== "string" || !CANARY_FLOW_RE.test(canary.flow)) return { refusal: "flow must name a flow; nothing was changed", status: 400 };
+    const count = typeof canary.count === "number" ? canary.count : typeof canary.count === "string" && /^\d{1,2}$/.test(canary.count.trim()) ? Number(canary.count.trim()) : NaN;
+    if (!Number.isSafeInteger(count) || count < 1 || count > 10) return { refusal: "the number of runs is a whole number from 1 to 10; nothing was changed", status: 400 };
+    const cap = typeof canary.capUsd === "string" ? canary.capUsd.trim().replace(/^\$/, "") : typeof canary.capUsd === "number" && Number.isFinite(canary.capUsd) ? String(canary.capUsd) : "";
+    if (!USD_RE.test(cap) || !(Number(cap) > 0) || Number(cap) > 1_000_000) return { refusal: "the cap is a dollar amount above 0, at most 6 decimals; nothing was changed", status: 400 };
+    return { host, input: { role: canary.role, model: canary.model, flow: canary.flow, count, capUsd: cap } };
+  }
   if (name === "host-leftover-remove") {
     // One container by its name, or every one: never both, never neither.
     if (leftover !== undefined && all === undefined) return typeof leftover === "string" && LEFTOVER_NAME_RE.test(leftover) ? { host, input: { name: leftover } } : { refusal: "name must be a leftover job container's name; nothing was changed", status: 400 };
@@ -153,6 +184,8 @@ export function planLines(name, host, plan, now = Date.now()) {
   }
   if (name === "host-leftover-remove") return leftoverLines(host, plan);
   if (name === "host-import-pi") return importLines(host, plan);
+  if (name === "host-pi-update") return piUpdateLines(host, plan, now);
+  if (name === "host-canary") return canaryLines(host, plan, now);
   const extra = plan.effects.includes("write-stack-files") ? ["It also writes the runtime's stack files the proxy is started from."] : [];
   return [
     `Start the egress proxy on ${host}`,
@@ -304,13 +337,64 @@ async function upgradePreview(req, got, ctx) {
   };
 }
 
+const CHECK_WORDS = Object.freeze({ passing: "pi-dispatch's checks on it pass", failing: "pi-dispatch's checks on it fail: the bump pull request lists what broke", pending: "pi-dispatch's checks on it are still running", unknown: "whether pi-dispatch's checks on it pass is not known" });
+const PI_ENDING_WORDS = Object.freeze({ updated: (l) => `updated pi from ${l.before} to ${l.after}`, unchanged: (l) => `left pi at ${l.after ?? l.before ?? "the same version"}`, failed: () => "failed, and pi stayed as it was", "timed-out": () => "was stopped at its bound", stopped: () => "was stopped when the worker stopped" });
+
+/** A pi update's preview: which pi, what is newer, pi-dispatch's checks on it, and that no job changes. */
+function piUpdateLines(host, plan, now) {
+  const newer = plan.newest !== null && plan.installed !== null && plan.newest !== plan.installed;
+  return [
+    `Update pi on ${host}`,
+    `${host}'s worker runs pi update --all for the pi its account runs as its own${plan.installed ? `, now ${plan.installed}` : " (its version could not be read)"}: pi and every package it has installed, from the registry, as that account. It stops the update at ${plural(Math.round(plan.boundSec / 60), "minute")} if it has not finished.`,
+    plan.newest === null ? "Its last look found no newest version to compare, so what it moves to is not known before it runs." : newer ? `The newest pi its last look found is ${plan.newest}${plan.checks ? `, and ${CHECK_WORDS[plan.checks] ?? CHECK_WORDS.unknown}` : ""}.` : `Its last look found ${plan.newest} newest, which it already runs; packages with a newer version are still updated.`,
+    ...(plan.tested ? [`pi-dispatch is tested with pi ${plan.tested}.`] : []),
+    "No job changes: every job runs the pi of its image, never this one, so a running job ends on the pi it started with. This changes the pi that /dispatch and a chat start on this host, and what the next Import pi packages copies; jobs go on loading the staged packages until a person adopts a newer version on Updates.",
+    ...(plan.last ? [`The last update asked here ${ageText(Math.max(0, now - plan.last.at))} ago ${(PI_ENDING_WORDS[plan.last.state] ?? PI_ENDING_WORDS.failed)(plan.last)}.`] : []),
+    ...(plan.running ? ["An update is going there now: confirming starts no second one."] : []),
+    "An update is not taken back from this page: pi keeps no copy of the version it replaced.",
+  ];
+}
+
+const CANARY_ENDING_WORDS = Object.freeze({ completed: "every replay completed", partial: "some replays did not complete: their runs say why", refused: "refused before it paid", failed: "a replay failed: its run says why", "timed-out": "was stopped at its bound", stopped: "was stopped when the worker stopped, and gave the lease back" });
+const CANARY_REASON_WORDS = Object.freeze({ busy: "another canary held the lease", "jobs-active": "jobs were running", paused: "the queue was paused", "no-sources": "it found no run to replay", stopped: "it was stopped", image: "the job image lacks what a canary needs", credential: "the provider key was missing", venue: "this deployment cannot run one", source: "a kept run could not be replayed", other: "it said why in its log" });
+
+/** A canary's preview: what it replays, what it holds, that it holds every start on the fleet, and how the last one ended. */
+function canaryLines(host, plan, now) {
+  const runs = Math.min(plan.count, plan.sources);
+  const last = plan.last;
+  return [
+    `Run a canary of ${plan.model} for ${plan.role} on ${host}`,
+    `${host}'s worker replays the ${plural(runs, "newest completed run")} of flow ${plan.flow} under role ${plan.role} it kept${plan.sources < plan.count ? ` (it kept ${plan.sources}, fewer than the ${plan.count} asked)` : ""}, each in a fresh workspace with ${plan.model} in that role, one at a time. The role map is not changed.`,
+    `Each replay holds 1 job slot and at most ${usd(plan.shareMicros)}; together at most ${usd(plan.capMicros)}, the cap.`,
+    `While it runs it holds every start on the whole fleet (the deployment's canary lease), and it refuses to start while any job runs. It stops at ${plural(plan.boundMin, "minute")} if it has not finished, as each replay stops at 30.`,
+    "If its worker stops or restarts, the canary stops its replay's container and gives the lease back before the worker goes.",
+    "Its replays show on this page as each one finishes; completion is the recorded outcome, not a judgement of quality.",
+    ...(last ? [`The last canary asked there (${last.model} for ${last.role}, flow ${last.flow}) ${ageText(Math.max(0, now - last.at))} ago ${CANARY_ENDING_WORDS[last.state] ?? "ended"}${last.state === "refused" && last.reason ? `: ${CANARY_REASON_WORDS[last.reason] ?? CANARY_REASON_WORDS.other}` : ""}.`] : []),
+    ...(plan.running ? ["A canary is going there now: confirming starts no second one."] : []),
+  ];
+}
+
+/**
+ * The staged packages a pi update would move on its host, each newer version with its canary's verdict where one ran
+ * (the Updates page's own rows); empty where the page's facts could not be read.
+ */
+async function packageCanaryLines(ctx) {
+  let facts = null;
+  try { facts = await ctx.a.updates?.read?.(); } catch { facts = null; }
+  const rows = Array.isArray(facts?.packages) ? facts.packages.filter((p) => typeof p?.newest === "string" && p.newest !== p.version) : [];
+  if (rows.length === 0) return [];
+  const verdict = (p) => (p.state === "canary-completed" ? "its canary completed" : p.state === "canary-failed" ? "its canary failed" : "no canary of it has run");
+  return [`Staged packages with a newer version, which the host's own pi may move to: ${rows.slice(0, 8).map((p) => `${p.name} ${p.newest} (${verdict(p)})`).join(", ")}${rows.length > 8 ? ` and ${rows.length - 8} more` : ""}.`];
+}
+
 function byOf(ctx) {
   const name = typeof ctx.session?.name === "string" ? ctx.session.name : "";
   return /^[a-z0-9][a-z0-9._-]{0,31}$/.test(name) ? name : "console";
 }
 
 export const HOST_ACTIONS = HOST_ACTION_NAMES.map((name) => ({
-  name, kind: name, paid: false, bulk: false, needs: ["hostRequests"],
+  // Issue #1293 (PR 6c): a canary is paid: the confirm says so and its reserve, and never a danger confirm besides.
+  name, kind: name, paid: name === "host-canary", bulk: false, needs: ["hostRequests"],
   async preview(body, ctx) {
     const req = requestOf(name, body);
     if (req.refusal) return req;
@@ -326,6 +410,7 @@ export const HOST_ACTIONS = HOST_ACTION_NAMES.map((name) => ({
       const title = name === "host-restart" ? `Restart the worker on ${req.host} now` : out.summary?.[0];
       return { ...out, payload: { ...out.payload, transport: "child", operation: got.operation, host: req.host, op }, target: req.host, beforeDigest: sha({ host: req.host, op, child: got.operation }), afterDigest: sha({ host: req.host, op, input: req.input }), danger: name === "host-restart" || name === "receiver-restart", summary: [title, `${req.host}'s worker cannot take a request now, so this console's setup child does it here, as Set up does.`, ...(out.summary ?? []).slice(1)] };
     }
+    if (got?.state === "unchanged" && got.reason === "running" && RUNNING_WORDS[name]) return { unchanged: RUNNING_WORDS[name](req.host) };
     if (got?.state === "unchanged") return { unchanged: hostReasonWords(got.reason, { host: req.host, op }) };
     if (got?.state !== "planned" || !got.plan || !got.digest) {
       return { refusal: hostReasonWords(got?.reason ?? "unavailable", { host: req.host, version: got?.version ?? null, op }), status: got?.reason === "host-did-not-answer" ? 504 : 409 };
@@ -333,7 +418,11 @@ export const HOST_ACTIONS = HOST_ACTION_NAMES.map((name) => ({
     if (name === "egress-start" && got.plan.running) return { unchanged: hostReasonWords("already-running", { host: req.host }) };
     if (name === "host-import-pi" && got.plan.running) return { unchanged: `An import is already going on ${req.host}; its staged packages show on Connections when it finishes.` };
     const summary = planLines(name, req.host, got.plan, typeof ctx.now === "function" ? ctx.now() : Date.now());
+    // Issue #1293 (PR 6c): the staged packages a pi update may move, with their canaries' verdicts, before its last line.
+    if (name === "host-pi-update") summary.splice(summary.length - 1, 0, ...(await packageCanaryLines(ctx)));
     return {
+      // A canary's reserve: the cap across its replays, each holding its share (`reserveText`'s canary words).
+      ...(name === "host-canary" ? { reserve: { canary: true, dollarsMicros: got.plan.capMicros, shareMicros: got.plan.shareMicros, runs: Math.min(got.plan.count, got.plan.sources) } } : {}),
       target: req.host,
       payload: { transport: "queue", host: req.host, op, input: req.input, digest: got.digest },
       beforeDigest: got.digest,
@@ -364,6 +453,12 @@ export const HOST_ACTIONS = HOST_ACTION_NAMES.map((name) => ({
   },
 }));
 
+/** What a run already going says, for the operations a person may start twice. */
+const RUNNING_WORDS = Object.freeze({
+  "host-pi-update": (host) => `An update of pi is already going on ${host}; Updates shows what changed when it finishes.`,
+  "host-canary": (host) => `A canary is already going on ${host}; its replays show on Models as each one finishes.`,
+});
+
 const OUTCOME_WORDS = Object.freeze({ removed: "removed", held: "left alone: a job took it since the preview", running: "not removed: its runtime would not remove it", unknown: "not known: its runtime did not answer" });
 /** What a removal did, per container. */
 function leftoverOutcomes(host, rows) {
@@ -380,5 +475,7 @@ export const HOST_WRITE_RULES = Object.freeze({
   "host-upgrade": { fields: ["host", "version", "undo"], danger: true, undo: upgradeUndo, inverse: (out) => (out?.payload?.undo || !out?.payload?.from ? null : { action: "host-upgrade", body: { host: out.target, version: out.payload.from, undo: true } }), confirmLabel: (out) => (out?.payload?.undo ? "Put it back" : "Upgrade"), done: (out) => (out?.payload?.undo ? `Asked ${out.target}'s worker to put back ${out.payload.to}: it installs, checks, restarts its receiver and then itself once its jobs finish. Fleet shows ${out.payload.to} when it is back.` : `Asked ${out.target}'s worker to upgrade to ${out?.payload?.to}: it installs, checks, restarts its receiver and then itself once its jobs finish. Fleet shows ${out?.payload?.to} when it is back; if it does not come back, preview the upgrade again to see how it ended.`) },
   "egress-start": { fields: ["host"], danger: false, undo: () => "Stopping the proxy is left to the host: this page cannot tell that no job still needs it.", inverse: () => null, confirmLabel: () => "Start the proxy", done: (out) => `Started the egress proxy on ${out.target}` },
   "host-leftover-remove": { fields: ["host", "name", "all"], danger: true, undo: () => "A removed container cannot be brought back; what ran in it ended with it.", inverse: () => null, confirmLabel: (out) => (out.payload?.input?.all ? "Remove them" : "Remove it"), done: (out) => (out.payload?.input?.all ? `Removed the leftovers on ${out.target}; the host budget gives their room back within seconds` : `Removed ${out.payload?.input?.name ?? "the leftover"} on ${out.target}; the host budget gives its room back within seconds`) },
+  "host-pi-update": { fields: ["host"], danger: false, undo: () => "An update is not taken back from this page: pi keeps no copy of the version it replaced.", inverse: () => null, confirmLabel: () => "Update pi", done: (out) => `Started pi update on ${out.target}; Updates shows what changed when it finishes` },
+  "host-canary": { fields: ["host", "role", "model", "flow", "count", "capUsd"], danger: false, undo: () => "Money a replay spent stays spent. The role map is not changed, so there is nothing to put back.", inverse: () => null, confirmLabel: (out) => (Number.isSafeInteger(out.reserve?.dollarsMicros) ? `Run the canary for up to ${usd(out.reserve.dollarsMicros)}` : "Run the canary (reserve unknown)"), done: (out) => `Started a canary on ${out.target}; its replays show on Models as each one finishes` },
   "host-import-pi": { fields: ["host"], danger: false, undo: () => "The import replaces the overlay's copy each time; to change what jobs load, change the host's own pi setup and import again.", inverse: () => null, confirmLabel: () => "Import", done: (out) => `Started the import on ${out.target}; its staged packages show on Connections when it finishes` },
 });

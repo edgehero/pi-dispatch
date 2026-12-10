@@ -12,7 +12,10 @@ export const SANDBOX_WORDS = Object.freeze({
   unavailable: "Sandbox information could not be read. Reload to try again; an unread host is not an empty host.",
   empty: "No kept workspace was published. A worker publishes its retained workspaces while it is running.",
   noShells: "No live sandbox shell was registered. A shell whose terminal stopped answering disappears when its short lease expires. An expired registration is not proof the container stopped; inspect its host if the terminal ended unexpectedly.",
-  browser: "A separate gateway can attach to an already-open sandbox. It is off by default and enabled by hand per host. Open in Terminal and copy-command support remain available.",
+  // Issue #1293 (PR 6c, section D): why no switch here. Enabling the gateway needs its own HTTPS address and certificate
+  // on the host, and its enrollment names the origins this console takes a sign-in from, so no browser may switch it on
+  // (REQ-SANDBOX-BROWSER-GATEWAY).
+  browser: "A separate gateway can attach to an already-open sandbox. It is off by default and enabled by hand per host. Enabling it needs its own HTTPS address and certificate on that host, and changes the addresses this console takes a sign-in from, so no browser can switch it on. Open in Terminal and copy-command support remain available.",
   noScript: "Preparing, pinning, ending a shell and saving terminal targets require JavaScript for Preview and Confirm. Commands remain selectable and the settings form works without JavaScript.",
 });
 const report = (v) => v.data?.sandboxes;

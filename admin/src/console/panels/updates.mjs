@@ -4,7 +4,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { canaryTriggersFor } from "../../updates-view.mjs";
 import { actForm } from "./config-ui.mjs";
-import { ageText, hostSettingForm, timeHtml } from "./common.mjs";
+import { ageText, hostOperation, hostSettingForm, timeHtml } from "./common.mjs";
 
 const data = (view) => view.data?.updates ?? null;
 const operator = (view) => view.role === "operator" && !view.readOnly;
@@ -179,8 +179,18 @@ const HOST_CELLS = Object.freeze({
 });
 export const HOST_STATES_DRAWN = Object.freeze(Object.keys(HOST_CELLS));
 
+/** Issue #1293 (PR 6c): how the last pi update a person asked of a host ended, in the page's words. */
+const PI_UPDATE_WORDS = Object.freeze({
+	updated: (u) => `Updated from ${u.before} to ${u.after}`,
+	unchanged: (u) => `Updated, and pi stayed at ${u.after ?? u.before ?? "its version"}; packages with a newer version moved`,
+	failed: () => "The update failed, and pi stayed as it was",
+	"timed-out": () => "The update was stopped at its ten minutes",
+	stopped: () => "The update was stopped when its worker stopped",
+});
+
 function hostSentence(h, view) {
 	const notes = [];
+	if (h.update && PI_UPDATE_WORDS[h.update.state]) notes.push(`${PI_UPDATE_WORDS[h.update.state](h.update)}, ${ageText(Math.max(0, nowOf(view) - h.update.at))} ago.`);
 	if (h.needles === "drift") notes.push("This pi has changed in a way this pi-dispatch has not been checked against, so copying its packages and settings may miss some. Use the version it is tested with, or a newer pi-dispatch.");
 	if (h.extension === "drift") notes.push("This pi may not load the /dispatch extension. Use the version pi-dispatch is tested with.");
 	if (h.stale) notes.push(`Its last look is ${ageText(nowOf(view) - h.at)} old.`);
@@ -190,9 +200,11 @@ function hostSentence(h, view) {
 export function updatesHosts(view) {
 	const v = data(view);
 	if (!v) return ui.card({ title: "pi on each host", body: unreadable() });
-	const rows = v.hosts.map((h) => ({ cells: [what(h.name, "worker host"), h.version ? versions(h.version) : html`<span class="muted">${h.state === "absent" ? "none" : "unknown"}</span>`, lineCell(hostSentence(h, view))] }));
-	const body = ui.tbl({ label: "pi on each host", heads: ["Host", "pi", { label: "" }], rows, stack: true, empty: html`<p class="note up-note">${v.state === "not-looking" ? "No host has looked yet, so nothing is known about the pi on each host." : "No host's look could be read."}</p>` });
-	return ui.card({ title: "pi on each host", sub: "where /dispatch and the host files run", flush: true, body: html`${body}${v.moreHosts > 0 ? html`<p class="note up-note">And ${String(v.moreHosts)} more hosts, past what this page reads.</p>` : null}<p class="up-foot">${ui.icon("info", { size: "sm" })}<span>Your own pi is yours to update, for example with <span class="code">pi update --all</span>. pi-dispatch reads its version and whether its host files still hold.</span></p>` });
+	// Issue #1293 (PR 6c): Update pi on each host, its worker running it after a preview; the command folded below it.
+	const update = (h) => (h.state === "absent" ? null : hostOperation(view, { action: "host-pi-update", host: h.name, label: `Update pi on ${h.name}`, argv: ["pi", "update", "--all"], icon: "rerun", cls: "up-note" }));
+	const rows = v.hosts.map((h) => ({ cells: [what(h.name, "worker host"), h.version ? versions(h.version) : html`<span class="muted">${h.state === "absent" ? "none" : "unknown"}</span>`, lineCell(hostSentence(h, view)), actCell(update(h))] }));
+	const body = ui.tbl({ label: "pi on each host", heads: ["Host", "pi", { label: "" }, { label: "" }], rows, stack: true, empty: html`<p class="note up-note">${v.state === "not-looking" ? "No host has looked yet, so nothing is known about the pi on each host." : "No host's look could be read."}</p>` });
+	return ui.card({ title: "pi on each host", sub: "where /dispatch and the host files run", flush: true, body: html`${body}${v.moreHosts > 0 ? html`<p class="note up-note">And ${String(v.moreHosts)} more hosts, past what this page reads.</p>` : null}<p class="up-foot">${ui.icon("info", { size: "sm" })}<span>This pi is the host's own: an update moves it and its packages, after a preview, and no job changes, since jobs run the pi of their image. pi-dispatch reads its version and whether its host files still hold.</span></p>` });
 }
 
 export function updatesHow(view) {

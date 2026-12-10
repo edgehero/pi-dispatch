@@ -359,6 +359,8 @@ function readNow(fs, path) {
 /** What a paid action will hold, in words (CONST-BUDGET-BEFORE-TOKENS: the worker reserves at pickup; this says what). */
 export function reserveText(r) {
   if (!r) return null;
+  // Issue #1293 (PR 6c): a model canary's replays, one at a time, each its share; the cap is what they hold together.
+  if (r.canary) return `It runs ${plural(r.runs, "replay")}, one at a time, each holding 1 job slot and at most $${formatMicros(r.shareMicros)} in each dollar window that applies; together at most $${formatMicros(r.dollarsMicros)}.`;
   if (r.bulk) {
     const known = r.slots - r.unknown;
     const dollars = r.dollarsMicros > 0 ? ` and $${formatMicros(r.dollarsMicros)}${r.unknown > 0 ? ` for the ${plural(known, "job whose reserve is", "jobs whose reserve is")} known` : ""} in each dollar window that applies` : "";
