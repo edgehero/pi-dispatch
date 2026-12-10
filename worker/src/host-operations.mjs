@@ -117,6 +117,10 @@ export function makeHostOperations({
 } = {}) {
 	const manager = managed ? managerOf(platform) : null;
 	const upgrader = typeof upgrade === "function" ? upgrade({ restart, receiver, runningJobs, managed: managed === true, manager, bootId, now }) : null;
+	// Security review of PR 8: an upgrade holds the setup lock, which the worker's restart does not take, and a restart
+	// (exit 75) while npm installs would have the manager stop npm with the unit and leave the lock and a half-moved tree.
+	// So a restart is refused `upgrading` from the apply's answer until the upgrade's own restart is scheduled.
+	const upgrading = () => upgrader?.state?.().running != null;
 
 	async function doctorPlan() {
 		const spawner = doctor();
@@ -331,6 +335,7 @@ export function makeHostOperations({
 			if (!HOST_OPERATIONS.includes(op)) return refused("unsupported");
 			if (HOST_AUTH_OPERATIONS.includes(op)) return planOf[op](input);
 			if (op === "upgrade") return upgrader ? upgrader.plan(input) : refused("unsupported");
+			if (op === "worker-restart" && upgrading()) return refused("upgrading");
 			const got = await planOf[op](input);
 			if (got.state === "refused" || got.state === "unchanged") return got;
 			if (op === "import-pi" && got.plan.running) return { state: "unchanged", reason: "running", plan: got.plan };
@@ -343,6 +348,7 @@ export function makeHostOperations({
 			if (!HOST_OPERATIONS.includes(op)) return refused("unsupported");
 			if (HOST_AUTH_OPERATIONS.includes(op)) return auth ? auth.apply(op, input, expected, meta) : refused("unsupported");
 			if (op === "upgrade") return upgrader ? upgrader.apply(input, expected, { lock }) : refused("unsupported");
+			if (op === "worker-restart" && upgrading()) return refused("upgrading");
 			const changes = op === "receiver-restart" || op === "egress-start" || HOST_ENV_OPERATIONS.includes(op) || HOST_OVERLAY_OPERATIONS.includes(op);
 			const held = changes ? lock() : null;
 			if (held?.refusal) return refused(held.refusal);

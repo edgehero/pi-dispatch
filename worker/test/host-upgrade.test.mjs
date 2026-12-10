@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -39,28 +39,32 @@ function deployment({ worker = "5.6.0", admin = "5.6.0", receiver = "5.6.0", pi 
 	if (admin) put("@edgehero/pi-dispatch-admin", admin);
 	if (receiver) put("@edgehero/pi-dispatch-receiver", receiver);
 	if (pi) put("@earendil-works/pi-coding-agent", pi);
+	// The lockfile npm wrote at the install, each package's integrity in it.
+	writeFileSync(join(dir, "package-lock.json"), JSON.stringify({ lockfileVersion: 3, packages: Object.fromEntries(Object.entries(deps).map(([name, version]) => [`node_modules/${name}`, { version, integrity: INTEGRITY(name, version) }])) }));
 	return { dir, entry: join(dir, "node_modules", "@edgehero", "pi-dispatch", "src", "cli.mjs") };
 }
 
-/** Set what node_modules holds now, as an install would leave it, its lockfile naming each one's integrity (`tarball`). */
-function installed(dir, versions, tarball = INTEGRITY) {
+/** As `npm install --package-lock-only` leaves it: package.json and the lockfile name the versions, nothing extracted. */
+function resolvedTo(dir, versions, tarball = INTEGRITY) {
 	const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
-	let lock = { lockfileVersion: 3, packages: {} };
-	try { lock = JSON.parse(readFileSync(join(dir, "package-lock.json"), "utf8")); } catch { /* the first install */ }
+	const lock = JSON.parse(readFileSync(join(dir, "package-lock.json"), "utf8"));
 	for (const [name, version] of Object.entries(versions)) {
-		writeFileSync(join(dir, "node_modules", ...name.split("/"), "package.json"), JSON.stringify({ name, version }));
 		pkg.dependencies[name] = version;
 		lock.packages[`node_modules/${name}`] = { version, integrity: tarball(name, version) };
 	}
 	writeFileSync(join(dir, "package.json"), JSON.stringify(pkg));
 	writeFileSync(join(dir, "package-lock.json"), JSON.stringify(lock));
 }
+/** As the reify leaves it: node_modules holds the versions asked. */
+function installed(dir, versions) {
+	for (const [name, version] of Object.entries(versions)) writeFileSync(join(dir, "node_modules", ...name.split("/"), "package.json"), JSON.stringify({ name, version }));
+}
 
 /**
  * npm as the registry would answer it: `published` maps `name@version` to the worker's pi pin (or null), `latest` the
  * worker's latest tag. Every call's argument vector is kept. An install moves node_modules to what it was asked for.
  */
-function npmFake({ dir, published = {}, latest = "5.7.1", failInstall = false, installTo = null, view = null, tarball = INTEGRITY } = {}) {
+function npmFake({ dir, published = {}, latest = "5.7.1", failInstall = false, failResolve = false, installTo = null, view = null, tarball = INTEGRITY, lockSetting = "true", reifyTarball = null } = {}) {
 	const calls = [];
 	const run = async (args, opts) => {
 		calls.push({ args: [...args], cwd: opts.cwd, timeoutMs: opts.timeoutMs, capture: opts.capture === true });
@@ -73,9 +77,18 @@ function npmFake({ dir, published = {}, latest = "5.7.1", failInstall = false, i
 			const pin = published[key];
 			return { code: 0, stdout: JSON.stringify({ name, version, ...(pin ? { dependencies: { "@earendil-works/pi-ai": pin } } : {}), "dist.integrity": INTEGRITY(name, version) }), timedOut: false };
 		}
-		if (failInstall) return { code: 1, stdout: "", timedOut: false };
+		if (args[0] === "config") return { code: 0, stdout: `${lockSetting}\n`, timedOut: false };
 		const asked = Object.fromEntries(args.filter((a) => /^@[a-z-]+\/[a-z-]+@/.test(a)).map((a) => a.split(/@(?=[^@]*$)/)));
-		installed(dir, installTo ?? asked, tarball);
+		if (args.includes("--package-lock-only")) {
+			resolvedTo(dir, asked, tarball);
+			// An npm that wrote the two files and then failed: they must be put back all the same.
+			if (failResolve) return { code: 1, stdout: "", timedOut: false };
+			return { code: 0, stdout: "", timedOut: false };
+		}
+		if (failInstall) return { code: 1, stdout: "", timedOut: false };
+		// An npm that re-resolved at the reify and wrote another integrity (what the second check is for).
+		if (reifyTarball) resolvedTo(dir, asked, reifyTarball);
+		installed(dir, installTo ?? asked);
 		return { code: 0, stdout: "", timedOut: false };
 	};
 	return { run, calls };
@@ -160,7 +173,8 @@ test("plan: each package of this folder read in the registry by a fixed argv, th
 	});
 	assert.match(got.digest, /^[a-f0-9]{64}$/);
 	assert.equal(valid("plan", got), true);
-	const views = w.npm.calls.map((c) => c.args);
+	assert.deepEqual(w.npm.calls[0].args, ["config", "get", "package-lock"], "first, whether npm writes a lockfile at all");
+	const views = w.npm.calls.slice(1).map((c) => c.args);
 	for (const args of views) {
 		assert.deepEqual(args.slice(0, 1), ["view"]);
 		assert.deepEqual(args.slice(2), ["name", "version", "dependencies", "dist.integrity", "--json", "--registry=https://npm.example.test/"], "a fixed argv, the host's registry last");
@@ -233,9 +247,13 @@ test("apply: plan-stale without the plan's digest; otherwise the record first, a
 	assert.deepEqual([record.v, record.from[0], record.to[0]], [1, { name: "@edgehero/pi-dispatch", version: "5.6.0" }, { name: "@edgehero/pi-dispatch", version: "5.7.0" }]);
 	assert.equal(statSync(join(w.dep.dir, UPGRADE_RECORD_FILE)).mode & 0o777, 0o600);
 	await settled(w);
-	const install = w.npm.calls.find((c) => c.args[0] === "install");
-	assert.deepEqual(install.args, ["install", "--save-exact", "--omit=dev", "--omit=optional", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error", "@edgehero/pi-dispatch@5.7.0", "@edgehero/pi-dispatch-admin@5.7.0", "@edgehero/pi-dispatch-receiver@5.7.0", "@earendil-works/pi-coding-agent@1.8.0"]);
-	assert.deepEqual([install.cwd, install.timeoutMs], [w.dep.dir, 600_000]);
+	// Resolved first (the lockfile alone, nothing extracted), its integrity checked, then reified with the same list.
+	const [resolve, install, ...more] = w.npm.calls.filter((c) => c.args[0] === "install");
+	const list = ["@edgehero/pi-dispatch@5.7.0", "@edgehero/pi-dispatch-admin@5.7.0", "@edgehero/pi-dispatch-receiver@5.7.0", "@earendil-works/pi-coding-agent@1.8.0"];
+	assert.deepEqual(resolve.args, ["install", "--package-lock-only", "--save-exact", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error", ...list]);
+	assert.deepEqual(install.args, ["install", "--save-exact", "--omit=dev", "--omit=optional", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error", ...list]);
+	assert.deepEqual(more, [], "two npm installs, no more");
+	assert.deepEqual([resolve.cwd, resolve.timeoutMs, install.cwd, install.timeoutMs], [w.dep.dir, 600_000, w.dep.dir, 600_000]);
 	const after = w.events.slice(w.events.findIndex((e) => e[0] === "check-entry" && w.npm.calls.indexOf(install) >= 0) + 0);
 	assert.deepEqual(w.events.slice(-3), [["check-entry", join(w.dep.dir, "node_modules", "@edgehero", "pi-dispatch", "src", "cli.mjs")], ["restart-receiver"], ["restart-worker", "drained", 30 * 60_000]], JSON.stringify(after));
 	assert.deepEqual(w.upgrade.state().last, { to: "5.7.0", state: "applied", reason: "ready", at: instant });
@@ -268,22 +286,79 @@ test("apply: npm that fails leaves no restart; a loose install after it is parti
 	const deafUpgrade = makeHostUpgrade({ host: "build3", deployDir: deaf.dep.dir, ownEntry: deaf.dep.entry, npm: deaf.npm.run, managed: true, receiver: { plan: async () => ({ active: true }) }, restartReceiver: async () => 1, restart: { underWay: () => false, schedule: () => true }, checkEntry: () => ({ entry: "x" }), trustedFile: (path) => path, now: () => instant });
 	await deafUpgrade.apply({ version: "5.7.0" }, (await deafUpgrade.plan({ version: "5.7.0" })).digest);
 	for (let i = 0; i < 200 && deafUpgrade.state().running !== null; i++) await new Promise((r) => setImmediate(r));
-	assert.deepEqual([deafUpgrade.state().last.state, deafUpgrade.state().last.reason], ["partial", "process-failed"]);
+	assert.deepEqual([deafUpgrade.state().last.state, deafUpgrade.state().last.reason], ["partial", "manager-unavailable"], "installed, the receiver not restarted: never said as an install that failed");
 });
 
 test("what npm installed is what the preview bound: another tarball behind the version restarts nothing; an .npmrc another account could change refuses the plan", async () => {
 	const swapped = world({ npm: { tarball: (name, version) => (name === "@edgehero/pi-dispatch-admin" ? "sha512-other" : INTEGRITY(name, version)) } });
+	const manifests = () => ["package.json", "package-lock.json"].map((name) => readFileSync(join(swapped.dep.dir, name), "utf8"));
+	const before = manifests();
 	await swapped.upgrade.apply({ version: "5.7.0" }, (await swapped.upgrade.plan({ version: "5.7.0" })).digest, { lock: swapped.lock });
 	await settled(swapped);
-	assert.deepEqual([swapped.upgrade.state().last.state, swapped.upgrade.state().last.reason], ["partial", "foreign-package"]);
-	assert.ok(!swapped.events.some((e) => e[0].startsWith("restart")), "nothing restarts onto a tarball the preview did not bind");
+	assert.deepEqual([swapped.upgrade.state().last.state, swapped.upgrade.state().last.reason], ["refused", "foreign-package"], "checked before anything is extracted");
+	assert.deepEqual(swapped.npm.calls.filter((c) => c.args[0] === "install").map((c) => c.args[1]), ["--package-lock-only"], "the resolve ran, the reify never did");
+	assert.deepEqual(readDeploymentInstall({ deployDir: swapped.dep.dir, ownEntry: swapped.dep.entry }).packages.map((p) => p.version), ["5.6.0", "5.6.0", "5.6.0", "1.7.0"], "node_modules untouched");
+	assert.deepEqual(manifests(), before, "package.json and the lockfile put back byte for byte, so no later install meets the unbound tarball");
+	assert.ok(!swapped.events.some((e) => e[0].startsWith("restart")), "nothing restarts");
+	// The reify's lockfile is checked again: one npm rewrote with another tarball restarts nothing.
+	const rewrote = world({ npm: { reifyTarball: (name, version) => (name === "@edgehero/pi-dispatch" ? "sha512-other" : INTEGRITY(name, version)) } });
+	await rewrote.upgrade.apply({ version: "5.7.0" }, (await rewrote.upgrade.plan({ version: "5.7.0" })).digest, { lock: rewrote.lock });
+	await settled(rewrote);
+	assert.deepEqual([rewrote.upgrade.state().last.state, rewrote.upgrade.state().last.reason], ["partial", "foreign-package"]);
+	assert.ok(!rewrote.events.some((e) => e[0].startsWith("restart")));
+	// A lockfile that resolved another version is not the plan's either.
+	const dep0 = deployment();
+	assert.equal(installedIntegrityMatches({ deployDir: dep0.dir, integrity: {}, packages: [{ name: "@edgehero/pi-dispatch", to: "5.7.0" }] }), false);
+	assert.equal(installedIntegrityMatches({ deployDir: dep0.dir, integrity: { "@edgehero/pi-dispatch": INTEGRITY("@edgehero/pi-dispatch", "5.6.0") }, packages: [{ name: "@edgehero/pi-dispatch", to: "5.6.0" }] }), true);
 	const dep = deployment();
+	unlinkSync(join(dep.dir, "package-lock.json"));
 	assert.equal(installedIntegrityMatches({ deployDir: dep.dir, integrity: { "@edgehero/pi-dispatch": "sha512-x" } }), false, "no lockfile is no match");
+	writeFileSync(join(dep.dir, "package-lock.json"), JSON.stringify({ lockfileVersion: 3, packages: {} }));
 	writeFileSync(join(dep.dir, ".npmrc"), "registry=https://npm.example.test/\n");
 	const looseRc = makeHostUpgrade({ host: "build3", deployDir: dep.dir, ownEntry: dep.entry, managed: true, npm: async () => ({ code: 0, stdout: "", timedOut: false }), trustedFile: (path) => (path.endsWith(".npmrc") ? null : path), checkEntry: () => ({ entry: "x" }) });
 	assert.equal((await looseRc.plan({ version: "5.7.0" })).reason, "unsafe-deployment");
 	const ownRc = world({ dep });
 	assert.equal((await ownRc.upgrade.plan({ version: "5.7.0" })).state, "planned", "the account's own .npmrc is the person's config");
+});
+
+test("a folder npm keeps no lockfile in, or an npm told to write none, is refused before any registry read (security review of PR 8)", async () => {
+	const none = world();
+	unlinkSync(join(none.dep.dir, "package-lock.json"));
+	assert.equal((await none.upgrade.plan({ version: "5.7.0" })).reason, "no-lockfile");
+	assert.equal(none.npm.calls.length, 0, "nothing asked of npm");
+	const off = world({ npm: { lockSetting: "false" } });
+	assert.equal((await off.upgrade.plan({ version: "5.7.0" })).reason, "no-lockfile");
+	assert.deepEqual(off.npm.calls.map((c) => c.args[0]), ["config"]);
+	assert.equal(valid("plan", { state: "refused", reason: "no-lockfile" }), true);
+});
+
+test("the resolve step fails, or the reify fails before anything moved: refused, the folder put back as it was, nothing restarted", async () => {
+	for (const npm of [{ failResolve: true }, { failInstall: true }]) {
+		const w = world({ npm });
+		const before = ["package.json", "package-lock.json"].map((name) => readFileSync(join(w.dep.dir, name), "utf8"));
+		await w.upgrade.apply({ version: "5.7.0" }, (await w.upgrade.plan({ version: "5.7.0" })).digest, { lock: w.lock });
+		await settled(w);
+		assert.deepEqual([w.upgrade.state().last.state, w.upgrade.state().last.reason], ["refused", "process-failed"], JSON.stringify(npm));
+		assert.deepEqual(["package.json", "package-lock.json"].map((name) => readFileSync(join(w.dep.dir, name), "utf8")), before, `${JSON.stringify(npm)}: put back`);
+		assert.equal(readDeploymentInstall({ deployDir: w.dep.dir, ownEntry: w.dep.entry }).refusal, undefined, "the folder reads as an install again");
+		assert.ok(!w.events.some((e) => e[0].startsWith("restart")));
+	}
+});
+
+test("a tree an earlier upgrade left part way is finished forward from the console; one at the release already is not-newer", async () => {
+	const half = deployment({ worker: "5.7.0", pi: "1.8.0" });
+	const w = world({ dep: half });
+	const got = await w.upgrade.plan({ version: "5.7.0" });
+	assert.equal(got.state, "planned", JSON.stringify(got));
+	assert.equal(got.plan.undo, false);
+	assert.deepEqual(got.plan.packages.map((p) => [p.name, p.from, p.to]), [["@edgehero/pi-dispatch", "5.7.0", "5.7.0"], ["@edgehero/pi-dispatch-admin", "5.6.0", "5.7.0"], ["@edgehero/pi-dispatch-receiver", "5.6.0", "5.7.0"], ["@earendil-works/pi-coding-agent", "1.8.0", "1.8.0"]]);
+	await w.upgrade.apply({ version: "5.7.0" }, got.digest, { lock: w.lock });
+	await settled(w);
+	assert.equal(w.upgrade.state().last.state, "applied");
+	assert.deepEqual(readDeploymentInstall({ deployDir: half.dir, ownEntry: half.entry }).packages.map((p) => p.version), ["5.7.0", "5.7.0", "5.7.0", "1.8.0"]);
+	assert.equal((await world({ dep: half }).upgrade.plan({ version: "5.7.0" })).reason, "not-newer", "whole now: nothing to finish");
+	// The pi peer alone off the release's pin is no unfinished tree of pi-dispatch: same version, not newer.
+	assert.equal((await world({ dep: deployment({ worker: "5.7.0", admin: "5.7.0", receiver: "5.7.0", pi: "1.7.0" }) }).upgrade.plan({ version: "5.7.0" })).reason, "not-newer");
 });
 
 test("apply: one at a time, the lock's refusal passed on, and a receiver that is not this deployment's is not restarted", async () => {
@@ -382,4 +457,35 @@ test("host operations hand the upgrade their restart, receiver and boot, and ans
 	const none = makeHostOperations({ host: "build3" });
 	assert.deepEqual(await none.plan("upgrade", { version: "5.7.0" }), { state: "refused", reason: "unsupported" });
 	assert.deepEqual(await none.apply("upgrade", { version: "5.7.0" }, "a".repeat(64)), { state: "refused", reason: "unsupported" });
+});
+
+test("a worker restart is refused upgrading while an upgrade installs, in its plan and its apply, and taken again once the upgrade's own restart is asked (security review of PR 8)", async () => {
+	const dep = deployment();
+	const fake = npmFake({ dir: dep.dir, published: RELEASES });
+	let release = null;
+	// npm's resolve step held until the test lets it go: the upgrade is installing meanwhile.
+	const npm = async (args, opts) => (args.includes("--package-lock-only") ? new Promise((resolve) => { release = () => resolve(fake.run(args, opts)); }) : fake.run(args, opts));
+	const scheduled = [];
+	let underWay = false;
+	const restart = { underWay: () => underWay, schedule: (a) => { scheduled.push(a.mode); underWay = true; return true; } };
+	const ops = makeHostOperations({
+		host: "build3", restart, managed: true, platform: "linux", runningJobs: () => [], now: () => instant,
+		upgrade: (shared) => makeHostUpgrade({ ...shared, host: "build3", deployDir: dep.dir, ownEntry: dep.entry, npm, platform: "linux", receiver: null, checkEntry: () => ({ entry: "x" }), trustedFile: (p) => p }),
+	});
+	const restartPlan = await ops.plan("worker-restart", { mode: "now" });
+	assert.equal(restartPlan.state, "planned", "before the upgrade a restart plans as ever");
+	const up = await ops.plan("upgrade", { version: "5.7.0" });
+	assert.deepEqual(await ops.apply("upgrade", { version: "5.7.0" }, up.digest), { state: "applied", reason: "ready", effects: ["start-upgrade"] });
+	for (let i = 0; i < 50 && release === null; i++) await new Promise((r) => setImmediate(r));
+	assert.equal(typeof release, "function", "npm is resolving");
+	for (const input of [{ mode: "now" }, { mode: "drained", deadlineMin: 5 }]) {
+		assert.deepEqual(await ops.plan("worker-restart", input), { state: "refused", reason: "upgrading" }, `${input.mode}: its plan`);
+		assert.deepEqual(await ops.apply("worker-restart", input, restartPlan.digest), { state: "refused", reason: "upgrading" }, `${input.mode}: its apply`);
+	}
+	assert.deepEqual(scheduled, [], "no restart was scheduled under npm");
+	assert.equal(valid("plan", { state: "refused", reason: "upgrading" }), true);
+	release();
+	for (let i = 0; i < 200 && scheduled.length === 0; i++) await new Promise((r) => setImmediate(r));
+	assert.deepEqual(scheduled, ["drained"], "the upgrade's own drained restart, once installed");
+	assert.equal((await ops.plan("worker-restart", { mode: "now" })).reason, "restarting", "then a restart is under way, as before");
 });

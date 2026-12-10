@@ -7748,6 +7748,21 @@ test("host-upgrade refuses: going back outside Undo, an Undo that is not a going
   assert.equal(older.json().error, "mini1's worker (version 5.6.1) cannot upgrade itself from the console: it is from before Upgrade, or runs on Windows. Nothing was changed.");
   const going = await (await start({ paths, a: { hostRequests: upgradeFake({ "upgrade:plan": { state: "unchanged", reason: "upgrading" } }) } })).act("host-upgrade", { host: "mini1", version: "5.7.0" });
   assert.match(going.json().summary[0], /An upgrade is already going on mini1/);
+  // Security review of PR 8: a restart while an upgrade installs is refused by the host, in words of its own.
+  const restartDuring = await (await start({ paths, a: { hostRequests: upgradeFake({ "worker-restart:plan": { state: "refused", reason: "upgrading" } }) } })).act("host-restart", { host: "mini1", mode: "now" });
+  assert.deepEqual([restartDuring.status, restartDuring.json().error], [409, "An upgrade is going on mini1, and its worker restarts itself once the upgrade is installed, so no restart was asked now. Preview it again after that if it is still needed."]);
+  const noLock = await (await start({ paths, a: { hostRequests: upgradeFake({ "upgrade:plan": { state: "refused", reason: "no-lockfile" } }) } })).act("host-upgrade", { host: "mini1", version: "5.7.0" });
+  assert.equal(noLock.json().error, "mini1's deployment folder keeps no package-lock.json, or its npm is set to write none, so what npm would install cannot be checked against this preview before anything is installed. Nothing was changed.");
+  // How the last one ended is said as what is in the folder now.
+  for (const [last, words] of [
+    [{ state: "refused", reason: "foreign-package" }, "Its last upgrade, to 5.7.0, was not installed: the registry resolved another tarball than this preview bound, so the folder was put back as it was."],
+    [{ state: "partial", reason: "process-failed" }, "Its last upgrade, to 5.7.0, stopped part way: some packages are at the new release and some are not, and nothing was restarted; upgrading to the same release finishes it."],
+    [{ state: "partial", reason: "manager-unavailable" }, "Its last upgrade, to 5.7.0, was installed and the worker asked to restart, but the receiver's service manager did not restart the receiver."],
+  ]) {
+    const withLast = upgradeFake({ "upgrade:plan": () => ({ version: 1, id: "a".repeat(32), op: "upgrade", phase: "plan", state: "planned", reason: "ready", digest: HOST_DIGEST, plan: { ...UPGRADE_PLAN, last: { to: "5.7.0", at: T0, ...last } }, transport: "queue" }) });
+    const said = await (await start({ paths, a: { hostRequests: withLast, upgradeFacts } })).act("host-upgrade", { host: "mini1", version: "5.7.0" });
+    assert.ok(said.json().summary.includes(words), `${JSON.stringify(last)}\n${said.json().summary.join("\n")}`);
+  }
   // The host's plan moved between the preview and the confirm: the apply is refused plan-stale and the row says failed.
   let digest = HOST_DIGEST;
   const moving = upgradeFake({ apply: (req) => (req.expected === digest ? { state: "applied", reason: "ready", effects: ["start-upgrade"] } : { state: "refused", reason: "plan-stale" }) });

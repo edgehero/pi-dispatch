@@ -16758,7 +16758,11 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     it (`unavailable` for any other value); `unsafe-entry` where the entry check refuses (`resolveSetupWorkerEntry` on
     the folder's worker, `trustedSetupFile` on the admin's `dist/console.mjs` where it is installed), with the first
     loose path in the plan; `unsupported` on win32. One under way answers `unchanged`/`upgrading`, the worker's own
-    restart under way `unchanged`/`restarting`, before any registry read.
+    restart under way `unchanged`/`restarting`, before any registry read. AMENDED the same day (security review of
+    PR 8): `no-lockfile` where the folder has no `package-lock.json` or `npm config get package-lock` does not answer
+    `true`, since the apply checks the lockfile before it extracts anything; and a version equal to the installed
+    worker's is planned forward, not refused, where a sibling package is not at it yet (a tree an earlier upgrade left
+    part way), so the console can finish it.
   - **Its facts**, a closed set (`validHostResult`): `packages` (each of `UPGRADE_PACKAGES` the folder has, and the pi
     peer `UPGRADE_PI_PACKAGE`, with `from` and `to`), `pi` (the release's exact `@earendil-works/pi-ai` pin, which the
     pi peer moves to), `undo`, `manager`, `receiver` (`restart` where PR 3's planner finds the receiver's service here
@@ -16772,18 +16776,28 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   - **The apply** takes the setup lock, plans again, refuses `plan-stale` on another digest, writes
     `.pi-dispatch-upgrade.json` in the folder (0600, created whole and renamed: the versions it replaces and the ones it
     installs) and answers `applied` with the new effect `start-upgrade`, since an install outlasts the console's 30
-    seconds. After the answer, still holding the lock: `npm install --save-exact --omit=dev --omit=optional
-    --ignore-scripts --no-audit --no-fund --loglevel=error` and exactly the planned `name@version` list (the argument
-    vector built from the plan, `upgradeInstallArgs`), run as `node npm-cli.js` by the node that runs the worker, with no
+    seconds. After the answer, still holding the lock (AMENDED the same day, security review of PR 8: the integrity is
+    checked before anything is extracted): first `npm install --package-lock-only --save-exact --ignore-scripts
+    --no-audit --no-fund --loglevel=error` and the planned list (`upgradeResolveArgs`), which writes `package.json` and
+    the lockfile alone, and the lockfile must name each planned package at its version with the integrity the digest
+    bound, else both files are put back byte for byte and the answer is `refused`/`foreign-package` with nothing
+    installed (likewise `refused` where the resolve fails, the files put back); then the reify, `npm install --save-exact
+    --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund --loglevel=error` and exactly the planned
+    `name@version` list (the argument vector built from the plan, `upgradeInstallArgs`), which npm reifies from that
+    lockfile, verifying each tarball against its integrity, run as `node npm-cli.js` by the node that runs the worker, with no
     shell, stdin closed and its output never read, in the folder, under this process's umask with 022 added (set just
     before the spawn and put back after it), with an environment of its own (the home, the locale, the proxies, the CA
     files and npm's user config file, never a deployment key), bounded at ten minutes (SIGTERM, then SIGKILL two seconds
-    on); the versions read back from the folder (`refused`/`process-failed` where nothing moved, `partial` where some
-    did, `unknown`/`process-timeout` at the bound, nothing restarted); the integrity `package-lock.json` records for each
-    package against the registry's answer the digest bound (`partial`/`foreign-package` where another tarball came in
-    behind the same version, nothing restarted); the entry check again (`partial`/`unsafe-entry`, nothing restarted); the receiver's plain restart (`service restart --receiver`, its manager's stop and start, bounded
-    at a minute: the planner's render would compare the unit with templates the install has just replaced); and last the
-    worker's drained restart (`worker-restart.mjs`, 30 minutes). The console service is not restarted by it: the plan
+    on); the versions `node_modules` holds then (`refused`/`process-failed` where nothing moved, the two files put back
+    too; `partial` where some did, which an upgrade to the same release finishes; `unknown`/`process-timeout` at the
+    bound; nothing restarted); the lockfile checked again (`partial`/`foreign-package` where the reify rewrote it,
+    nothing restarted); the entry check again (`partial`/`unsafe-entry`, nothing restarted); the receiver's plain restart (`service restart --receiver`, its manager's stop and start, bounded
+    at a minute: the planner's render would compare the unit with templates the install has just replaced; one its
+    manager does not restart ends `partial`/`manager-unavailable`, never as an install that failed); and last the
+    worker's drained restart (`worker-restart.mjs`, 30 minutes). AMENDED the same day (security review of PR 8): from
+    the apply's answer until that restart is asked, a `worker-restart` request is refused `upgrading` in its plan and its
+    apply (`host-operations.mjs` reads the upgrade's state), since the restart takes no setup lock, and its exit 75 would
+    have the manager stop npm with the unit, leaving the lock and a half-moved tree. The console service is not restarted by it: the plan
     names it, and the console says so. How it ended is this process's `last` and one log line, `host_upgrade` (`to`,
     `undo`, the closed state and reason).
   - **Undo**: a version older than the installed worker's is planned only where the record's `to` is exactly what the
@@ -16791,7 +16805,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     pi peer's included, and the plan says `undo: true`. The console asks for one only from the banner's Undo (a body's
     `undo`, never on the wire). Any other going back is `not-newer`.
   - **The vocabulary** grew in place: `SETUP_REASONS` gained `not-npm-install`, `not-published`, `not-newer`,
-    `foreign-package`, `upgrading` and `npm-unavailable`; `SETUP_EFFECTS` gained `start-upgrade`; `UPGRADE_LIMITS` holds
+    `foreign-package`, `upgrading`, `npm-unavailable` and `no-lockfile`; `SETUP_EFFECTS` gained `start-upgrade`; `UPGRADE_LIMITS` holds
     the console's 30-second plan wait (`planWaitMs`), the 20-second registry read, the ten-minute install, the one-minute
     restart and the 30-minute drain.
   - **Measured** in the Debian 12 lab (node 22.19.0 with its own npm, 2026-12-10), this branch's module driven directly
@@ -21233,3 +21247,4 @@ is said before a run draws it.
 | 2026-12-10 (#1265, #1293 PR 9, the security review) | **`INT-CONSOLE-SETUP-HOST` AMENDED**, "The GitHub App": the form served once per door and only before an App or a conversion (410 for a second ask), the LAN side closed once used, the loopback side answering its own name alone (421), one token rule for the browser's callback and the pasted one (`githubCallbackQueryOf`, no dot), a callback without this setup's state counted and never said, and a partial write's answer naming the lines it wrote (`written`). **UNCHANGED, checked**: `INT-HOST-REQUESTS`, `INT-HOST-SEAL-KEY` (the sealed copy is as it was). |
 | 2026-12-10 (#1265, #1293 PR 9, after PR 6b) | **`INT-HOST-SEAL-KEY` AMENDED**, the issue #1265 bullet: the GitHub App's key copy goes through PR 6b's durable seal pins (`seal-pins.mjs`), the secrets' and the sign-ins' own: a key id that is not the pinned one, or a record that cannot be trusted, said behind a danger confirm; the first contact pins; a confirm moves the pin, in its audit row. |
 | 2026-12-10 (#1293, PR 8, Upgrade; #1339; #1371) | **`INT-HOST-REQUESTS` AMENDED, `upgrade` IMPLEMENTED**: its input `{ version }` alone and the queue alone (no child operation); the plan's refusals (`not-npm-install` for a git checkout, a dev link or a `file:` spec, `foreign-package`, `not-managed`, `npm-unavailable`, `unsafe-deployment` for an `.npmrc` not the account's alone, `not-newer` but for Undo, `not-published` by `npm view` with `PI_UPDATES_REGISTRY`, `unsafe-entry` with the loose path inside the folder or its mode alone above it, `unsupported` on win32) and its closed facts; the digest binding each target's registry integrity and this process's boot; the apply (the setup lock, the record `.pi-dispatch-upgrade.json` written first, `applied`/`start-upgrade` at once, then npm through this node with no shell, an environment of its own and umask 022 around the spawn, bounded at ten minutes, the versions read back, the lockfile's integrity against the plan's, the entry check again, the receiver's plain restart and the worker's drained restart last; the console service not restarted, said); Undo only to the record's exact versions; the new reasons and effect and `UPGRADE_LIMITS`; and what was measured in the lab. **`INT-CONSOLE-SETUP-HOST` AMENDED** in words only: `setupWorkerEntry` keeps the first loose path of its refusal, and the setup page's `unsafe-entry` sentence names it and its mode as `looseSetupAdvice` does, then says to restart the console (#1371). **UNCHANGED, checked**: `INT-HOST-REGISTRY-CONTRACT` (no new field: an upgrade's outcome is said by the next plan and the row's `version`), `INT-CONSOLE-AUDIT-LOG` (one new kind, `host-upgrade`, through the existing funnel), `INT-DEFER-REASON-KEY` (the Upgrade lever is the console's; the record's fields as #1339 built them), `INT-HOST-SEAL-KEY`. **Code evidence**: worker/src/host-upgrade.mjs -> makeHostUpgrade, readDeploymentInstall, readUpgradeRecord, writeUpgradeRecord, registryArg, npmBesideNode, npmEnvOf, makeNpmRunner, upgradeInstallArgs, looseFact, consoleServiceHere, wiredHostUpgrade, installedIntegrityMatches, UPGRADE_RECORD_FILE; worker/src/setup-contract.mjs -> UPGRADE_VERSION_RE, UPGRADE_PACKAGES, UPGRADE_PI_PACKAGE, UPGRADE_LIMITS, hostInputOf, upgradePlanOk, SETUP_REASONS, SETUP_EFFECTS; worker/src/host-operations.mjs -> the upgrade hook; worker/src/start.mjs; worker/src/setup-host-entry.mjs -> looseSetupAdvice's `then`; admin/src/host-requests-client.mjs -> upgradePlanWaitMs; admin/src/setup-host-client.mjs -> setupWorkerEntry; admin/src/setup-view.mjs -> unsafeEntryText. |
+| 2026-12-10 (#1293, PR 8, security review) | **`INT-HOST-REQUESTS` AMENDED**, `upgrade`: the apply resolves first (`npm install --package-lock-only`, nothing extracted), checks the lockfile's versions and integrity against what the digest bound, and puts `package.json` and the lockfile back byte for byte where they are not the plan's or the resolve fails (`refused`, nothing installed), then reifies from that lockfile and checks it again; a reify that moved nothing puts the two files back too; the plan refuses `no-lockfile` (no `package-lock.json`, or `package-lock` not `true`); a version equal to the installed worker's is planned forward where a sibling is not at it yet; a receiver its manager did not restart ends `manager-unavailable`; and a `worker-restart` is refused `upgrading` in its plan and apply while an upgrade installs. The lab upgrade 5.6.0 to 5.6.1 and its Undo were run again this way, and a folder whose `.npmrc` says `package-lock=false` was refused `no-lockfile`. **Code evidence**: worker/src/host-upgrade.mjs -> upgradeResolveArgs, installedIntegrityMatches, snapshotManifests, restoreManifests, modulesOf; worker/src/host-operations.mjs -> upgrading; worker/src/setup-contract.mjs -> SETUP_REASONS; admin/src/console/host-actions.mjs -> hostReasonWords, lastWords. |
