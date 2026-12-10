@@ -162,11 +162,12 @@ test("Role separation, trigger/project/run links and bundle facts are server-sid
 
 test("An undeclared profile never claims its resolver is declared in the .env", () => {
   const row = (v) => parseDocument(String(page({ title: "Secrets", name: "secrets", body: secretsProfiles(ctxOf(v)) }))).querySelectorAll("tr").find((r) => r.querySelector(".code")?.textContent === "default");
-  assert.match(row(secretsView(fixture())).textContent, /in the \.env/);
+  // Issue #1293 (PR 5): where it is declared is said by where it is changed, its key on Connections, never "in the .env".
+  assert.match(row(secretsView(fixture())).textContent, /PI_SECRET_PROFILES on Connections/);
   const missing = secretsView(fixture({ PI_SECRET_PROFILES: "" }));
   assert.equal(missing.profiles.find((p) => p.name === "default").source, "undeclared");
   assert.match(row(missing).textContent, /no declaration in view/);
-  assert.doesNotMatch(row(missing).textContent, /in the \.env/);
+  assert.doesNotMatch(row(missing).textContent, /in the \.env|PI_SECRET_PROFILES on Connections/);
 });
 
 test("Verified roots, resolved runs and valid bundle declarations use the card's positive state; unresolved roots stay neutral", () => {

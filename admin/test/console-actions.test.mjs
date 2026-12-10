@@ -2,7 +2,7 @@ import { SETUP_ACTION_NAMES } from "../src/setup-actions.mjs";
 import { makeSandboxService, SANDBOX_END_TIMEOUT, SANDBOX_END_UNCONFIRMED } from "../src/sandbox-data.mjs";
 import { sandboxFixture } from "./helpers/sandbox-goldens.mjs";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import * as nodeFs from "node:fs";
 import { request } from "node:http";
@@ -40,6 +40,9 @@ import { makeLoginLimiter } from "../src/console/guards.mjs";
 import { readJobsData } from "../src/console/job-data.mjs";
 import { fleetActive, fleetFailed, fleetHeld, fleetQueues, configTriggers, parkedQuestions, runSummary, runActionsPanel, runWorkspace } from "../src/console/panels.mjs";
 import { createConsoleServer } from "../src/console/server.mjs";
+// After the action table, which the host modules' own imports reach back into (issue #1293 PR 5).
+import { makePrivateInputs } from "../src/private-inputs.mjs";
+import { makeHostSecrets } from "../src/console/host-secrets.mjs";
 import * as RM from "../src/read-model.mjs";
 import * as WP from "../src/write-plans.mjs";
 import { FIX_STAGE_IN_PART, FIX_STAGE_UNCONFIRMED, SETTLE_IN_PART, SETTLE_NOTHING, UNDO_UNMARKED, causeOf, makeZeroTouchService } from "../src/zero-touch-data.mjs";
@@ -349,6 +352,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "device-remove": "device-remove", "sessions-end-all": "sessions-end-all",
     "host-doctor": "host-doctor", "host-restart": "host-restart", "receiver-restart": "receiver-restart", "egress-start": "egress-start",
     "host-env-set": "host-env-set", "host-env-unset": "host-env-unset", "host-setting-set": "host-setting-set", "host-setting-unset": "host-setting-unset", "console-restart": "console-restart",
+    "host-secret-add": "host-secret-add", "host-secret-replace": "host-secret-replace", "host-webhook-secret": "host-webhook-secret", "project-bundle-set": "project-bundle-set", "project-bundle-unset": "project-bundle-unset",
     "cancel-active": "cancel-active",
     "run-enqueue": "run-enqueue",
     "standing-answer-add": "standing-answer-add", "answer-draft-drop": "answer-draft-drop",
@@ -433,6 +437,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "sandbox-prepare": ["repo", "index", "ref", "host", "pin"], "sandbox-pin": ["host", "id"], "sandbox-end": ["host", "id", "nonce", "containerId"], "device-remove": ["id"], "sessions-end-all": [], "sandbox-host-set": ["host", "target", "deployment", "nodePath", "cliPath", "shell"],
     "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"],
     "host-env-set": ["host", "key", "value", "restart"], "host-env-unset": ["host", "key", "restart"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "console-restart": [],
+    "host-secret-add": ["host", "key", "value", "restart"], "host-secret-replace": ["host", "key", "value", "restart"], "host-webhook-secret": ["host", "key", "mode"], "project-bundle-set": ["project", "bundle", "profile", "ref", "forkReviews"], "project-bundle-unset": ["project"],
     "cancel-active": ["jobId"], "cancel-held": ["jobId"], "cancel-all-held": [], "cancel-queued": ["jobId", "queue"], "start-now": ["jobId", "queue"], "cooldown-clear": ["model"],
     "retry-failed": ["jobId", "queue"], "remove-failed": ["jobId", "queue"], "retry-all-failed": ["queue", "repo"], "remove-all-failed": ["queue", "repo"],
     "run-fork": ["jobId", "entry", "position", "point", "provider", "model", "thinking", "message"],
@@ -462,7 +467,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "board-freeze": ["rule", "expectedVersion"], "board-unfreeze": ["rule", "expectedVersion"], "board-clear": ["rule", "expectedVersion"], "board-revert": ["rule", "expectedVersion", "version"], "board-adopt": ["rule", "expectedVersion", "proposalId"],
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
-  assert.equal(ACTIONS.length, 120 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 125 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -474,7 +479,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-delete", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-pause", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "host-secret-replace", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "project-delete", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-pause", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^[A-Z][^]*\.$/, `${k}: a sentence`);
 });
@@ -600,6 +605,12 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["host-setting-set", { target: "mini1", payload: { host: "mini1", key: "concurrency", before: { set: false, value: null } } }, twice("Unset concurrency again on mini1"), { action: "host-setting-unset", body: { host: "mini1", key: "concurrency" } }, "Set it", "Set concurrency on mini1; its worker applies it at the next job's start"],
     ["host-setting-unset", { target: "mini1", payload: { host: "mini1", key: "maxTurns", before: { set: true, value: "20" } } }, twice("Set maxTurns back to 20 on mini1"), { action: "host-setting-set", body: { host: "mini1", key: "maxTurns", value: "20" } }, "Unset it", "Unset maxTurns on mini1; its worker applies it at the next job's start"],
     ["console-restart", { target: "console" }, twice("A restart cannot be taken back; the console comes back on its own."), null, "Restart the console", "Restarting this console; this page reconnects when it is back"],
+    // Issue #1293 (PR 5): a secret has no Undo (nothing of the old value is kept); a first binding is undone by unbinding.
+    ["host-secret-add", { target: "mini2", payload: { host: "mini2", key: "WEBHOOK_SECRET", mode: "add", restart: "now", applies: "the receiver restarts", privateRef: "a".repeat(32) } }, twice("No previous value is kept, so this is not undone here: set another value through a separately confirmed Replace."), null, "Add the secret", "Added WEBHOOK_SECRET on mini2; the receiver restarts"],
+    ["host-secret-replace", { target: "mini2", payload: { host: "mini2", key: "GITLAB_TOKEN", mode: "replace", restart: "drained", applies: "the receiver restarts and the worker restarts once its jobs finish", privateRef: "b".repeat(32) } }, twice("No previous value is kept, so this is not undone here: set another value through a separately confirmed Replace."), null, "Replace the secret", "Replaced GITLAB_TOKEN on mini2; the receiver restarts and the worker restarts once its jobs finish"],
+    ["host-webhook-secret", { target: "mini2", payload: { host: "mini2", key: "WEBHOOK_SECRET", mode: "add", restart: "now", applies: "the receiver restarts", digest: "d".repeat(64), keyId: "0123456789abcdef", appHook: false } }, twice("Generate another through Replace; the forge then needs the new one too."), null, "Generate it", "Generated WEBHOOK_SECRET on mini2; the receiver restarts"],
+    ["project-bundle-set", { target: "/srv/triggers.json", payload: { op: "project-bundle-set", project: "shop", id: "shop", entry: { profile: "shop-env", ref: "shop", project: "shop" }, undo: { action: "project-bundle-unset", body: { project: "shop" } } } }, twice("Unbind shop's bundle"), { action: "project-bundle-unset", body: { project: "shop" } }, "Bind the bundle", "Bound shop's secret bundle; its next jobs get it"],
+    ["project-bundle-unset", { target: "/srv/triggers.json", payload: { op: "project-bundle-unset", project: "shop", id: "shop", entry: null, undo: null } }, twice("Bind it again on this page: the reference it had is not kept here."), null, "Unbind the bundle", "Unbound shop's secret bundle"],
     ["sandbox-pin", { payload: { params: { id: "gh-1" } } }, twice("The workspace is swept after its host's pin window. Restore an earlier deadline only from that host."), null, "Pin workspace", "Requested a pin for gh-1"],
     ["sandbox-end", { payload: { params: { id: "gh-1" } } }, twice("Open a new shell from the kept workspace; the ended shell's processes cannot be restored."), null, "End this shell", "Ended the shell for gh-1"],
     ["device-remove", { payload: { id: "0123456789ab", name: "rob", label: "Chrome on macOS" } }, twice("That browser signs in again with a token or a link, and can ask to be remembered again."), null, "Stop remembering it", "Stopped remembering Chrome on macOS for rob"],
@@ -7732,6 +7743,302 @@ test("a host's settings and the console's restart are a person's: an agent token
   for (const [name, body] of bodies) assert.equal((await ro.act(name, body)).status, 403, `${name}: a read-only console`);
   const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
   for (const [name] of bodies) assert.ok(!PAGE_ASKABLE_ACTIONS.includes(name), `${name}: a page a job wrote never asks it`);
+});
+
+// ---- a host's secrets and a project's bundle (issue #1293 PR 5, INT-HOST-SEAL-KEY) ---------------------------------------
+
+const SEAL_KEY_ID = "0123456789abcdef";
+const SECRET_CANARY = "s3cret-canary-9f2c7e1d";
+const secretPlan = (input, { set = false, appHook = false, services = ["receiver"] } = {}) => ({ key: input.key, before: { set, value: null }, after: { set: true, value: null }, widens: false, restart: { services, mode: input.restart, deadlineMin: input.restart === "drained" ? 30 : null, managed: true, manager: "systemd" }, jobs: [], jobsMore: 0, secret: true, mode: input.mode, appHook });
+/**
+ * A console whose host secrets run through the real private input store and service, over a host request client that
+ * answers as `host-requests-client.mjs` does: it records what each request carried (the sealed value's plaintext only as
+ * the client would hold it before sealing, to check it is the one typed) and zeroes the buffer as the real client does.
+ */
+async function secretsConsole({ paths, plan = (req) => secretPlan(req.input), apply = null, readOnly = false, keyId = () => SEAL_KEY_ID }) {
+  const clock = { t: T0 };
+  const store = makePrivateInputs({ now: () => clock.t, interval: () => ({ unref() {} }), clearIntervalFn() {} });
+  const asked = [];
+  const hostRequests = {
+    asked, recent: () => [], note() {},
+    async askHost(req) {
+      asked.push({ host: req.host, op: req.op, phase: req.phase, input: structuredClone(req.input), expected: req.expected ?? null, secret: req.secret ? { keyId: req.secret.keyId, value: Buffer.from(req.secret.value).toString("utf8") } : null });
+      req.secret?.value?.fill(0);
+      if (req.phase === "plan") {
+        const got = plan(req);
+        return got?.state ? got : { version: 1, id: "a".repeat(32), op: req.op, phase: "plan", state: "planned", reason: "ready", digest: HOST_DIGEST, plan: got, transport: "queue", sealKeyId: keyId() };
+      }
+      if (apply) return apply(req);
+      return req.expected === HOST_DIGEST && req.secret && req.secret.keyId === keyId() ? { version: 1, id: "b".repeat(32), op: req.op, phase: "apply", state: "applied", reason: "ready", effects: ["write-env", "restart-receiver"], transport: "queue" } : { state: "refused", reason: "plan-stale" };
+    },
+  };
+  let c = null;
+  const hostSecrets = makeHostSecrets({ hostRequests, privateInputs: store, now: () => clock.t, readOnly: () => readOnly, isAuthorized: (session) => c?.sessions.peek(session.id)?.role === "operator" });
+  c = await start({ paths, a: { hostRequests, privateInputs: store, hostSecrets }, readOnly });
+  return { c, store, asked, clock, hostSecrets };
+}
+/** Every place a value could leak to from a confirm: the responses, the audit rows, the console's log lines and the flash. */
+const leaksOf = (c, value) => ({ bodies: seen.bodies.filter((b) => b.includes(value)).length, audit: seen.audit.filter((r) => r.includes(value)).length, logs: seen.logs.filter((l) => String(l).includes(value)).length, flash: c.sessions.flashes.filter((f) => JSON.stringify(f).includes(value)).length });
+
+test("a host's secret over its routes: written once and sealed at the confirm, never in a preview, a ticket, a response, the audit, a log or the flash (#1293 PR 5)", async () => {
+  const { paths } = deployment();
+  const { c, store, asked } = await secretsConsole({ paths });
+  const before = { bodies: seen.bodies.length, audit: seen.audit.length, logs: seen.logs.length };
+  const preview = await c.act("host-secret-add", { host: "mini2", key: "WEBHOOK_SECRET", value: SECRET_CANARY, restart: "now" });
+  assert.equal(preview.status, 200, preview.text);
+  const p = preview.json();
+  assert.equal(p.agent.mode, "person");
+  assert.equal(p.danger, false);
+  assert.equal(p.confirmLabel, "Add the secret");
+  assert.deepEqual(p.summary, [
+    "Add WEBHOOK_SECRET on mini2",
+    "The secret that proves a GitHub delivery came from GitHub.",
+    "Now: not set. After this: set; the value is never shown here.",
+    `The value is sealed to mini2's key ${SEAL_KEY_ID} when you confirm; Valkey holds only the sealed form, and the request is removed once mini2 answers.`,
+    "The receiver on mini2 restarts at once; a webhook that arrives while it starts is answered 503 for a few seconds.",
+  ]);
+  assert.ok(p.expiresAt - T0 <= 60_000, "the private input lives at most 60 seconds, and the ticket with it");
+  assert.equal(store.size(), 1, "held in the one private store");
+  assert.deepEqual(asked, [{ host: "mini2", op: "env-set", phase: "plan", input: { key: "WEBHOOK_SECRET", mode: "add", restart: "now" }, expected: null, secret: null }], "the plan never carries the value");
+  const confirm = await c.confirm("host-secret-add", p.ticket);
+  assert.equal(confirm.status, 200, confirm.text);
+  assert.deepEqual(asked[1], { host: "mini2", op: "env-set", phase: "apply", input: { key: "WEBHOOK_SECRET", mode: "add", restart: "now" }, expected: HOST_DIGEST, secret: { keyId: SEAL_KEY_ID, value: SECRET_CANARY } }, "the apply hands the client the value to seal, with the key id the preview showed");
+  assert.equal(store.size(), 0, "redeemed: nothing is held after the confirm");
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["host-secret-add", "mini2", "ok"]);
+  assert.match(confirm.text, /Added WEBHOOK_SECRET on mini2; the receiver restarts/);
+  // Nowhere a person or a reader of the console's files could see it.
+  assert.ok(!seen.bodies.slice(before.bodies).some((b) => b.includes(SECRET_CANARY)), "no response carries it");
+  assert.ok(!seen.audit.slice(before.audit).some((r) => r.includes(SECRET_CANARY)), "no audit row carries it");
+  assert.ok(!seen.logs.slice(before.logs).some((l) => String(l).includes(SECRET_CANARY)), "no log line carries it");
+  assert.ok(!c.sessions.flashes.some((f) => JSON.stringify(f).includes(SECRET_CANARY)), "the flash does not carry it");
+  // A Replace is its own action behind a danger confirm, and a refused mode is the host's.
+  const replace = await c.act("host-secret-replace", { host: "mini2", key: "GITLAB_TOKEN", value: "glpat-canary", restart: "drained" });
+  assert.equal(replace.status, 200, replace.text);
+  assert.equal(replace.json().danger, true);
+  assert.equal(replace.json().confirmLabel, "Replace the secret");
+  assert.ok(replace.json().summary.includes("The value there now is overwritten and is not kept for Undo."));
+  assert.deepEqual(asked.at(-1).input, { key: "GITLAB_TOKEN", mode: "replace", restart: "drained" });
+});
+
+test("a secret's private input: one per session, at most 60 seconds, gone on cancel, expiry and sign-out, and a refused preview holds nothing (#1293 PR 5)", async () => {
+  const { paths } = deployment();
+  const { c, store, clock } = await secretsConsole({ paths });
+  const first = await c.act("host-secret-add", { host: "mini2", key: "WEBHOOK_SECRET", value: "first-value", restart: "now" });
+  assert.equal(first.status, 200, first.text);
+  const second = await c.act("host-secret-add", { host: "mini2", key: "GITLAB_TOKEN", value: "second-value", restart: "now" });
+  assert.equal(second.status, 409);
+  assert.equal(second.json().error, "A private key preview is already pending. Cancel it before entering another key.");
+  // Cancel releases it, and only its own author may.
+  const cancelled = await c.post("/api/act/host-secret-add/cancel", { ticket: first.json().ticket }, { cookie: c.op });
+  assert.equal(cancelled.status, 200, cancelled.text);
+  assert.equal(store.size(), 0);
+  // Expiry: 60 seconds from receipt, without new traffic; the confirm then sends nothing.
+  const late = await c.act("host-secret-add", { host: "mini2", key: "WEBHOOK_SECRET", value: "late-value", restart: "now" });
+  assert.equal(store.size(), 1);
+  clock.t += 60_001;
+  store.sweep();
+  assert.equal(store.size(), 0, "expired with no new traffic");
+  const expired = await c.confirm("host-secret-add", late.json().ticket);
+  assert.equal(expired.status, 409);
+  assert.match(expired.json().error, /^The value expired or was cancelled\. Enter it and preview again; nothing was sent\./);
+  // A sign-in that ends discards it at the next sweep, with no request of its own (the server's sign-out also calls
+  // the store's endSession, held by the private-inputs test).
+  await c.act("host-secret-add", { host: "mini2", key: "WEBHOOK_SECRET", value: "signed-out-value", restart: "now" });
+  assert.equal(store.size(), 1);
+  c.sessions.destroy(c.op.split("=")[1]);
+  store.sweep();
+  assert.equal(store.size(), 0, "an ended sign-in discards it");
+  // A value refused here holds nothing and is never echoed; a key that is no secret goes to the settings form.
+  const c2 = (await secretsConsole({ paths })).c;
+  for (const [body, status] of [[{ host: "mini2", key: "WEBHOOK_SECRET", value: "it's-quoted", restart: "now" }, 400], [{ host: "mini2", key: "WEBHOOK_SECRET", value: " padded", restart: "now" }, 400], [{ host: "mini2", key: "PI_CONCURRENCY", value: "4", restart: "now" }, 409], [{ host: "mini2", key: "VALKEY_PASSWORD", value: "x", restart: "now" }, 409], [{ host: "mini2", key: "NOT_A_KEY", value: "x", restart: "now" }, 400], [{ host: "a:b", key: "WEBHOOK_SECRET", value: "x", restart: "now" }, 400]]) {
+    const got = await c2.act("host-secret-add", body);
+    assert.equal(got.status, status, `${JSON.stringify(body)}: ${got.text}`);
+    assert.ok(!got.text.includes("it's-quoted") && !got.text.includes(" padded"), "never echoed");
+  }
+});
+
+test("a secret's preview takes the value off the body it was posted in before anything else reads it (#1293 PR 5)", async () => {
+  for (const name of ["host-secret-add", "host-secret-replace"]) {
+    const body = { host: "mini2", key: "WEBHOOK_SECRET", value: "posted-value", restart: "now" };
+    let handed = null;
+    await actionNamed(name).preview(body, { a: { hostSecrets: { preview: async (_n, params) => { handed = { ...params }; return { refusal: "x" }; } } }, session: { id: "s", role: "operator" } });
+    assert.equal(body.value, undefined, `${name}: the posted body no longer holds it`);
+    assert.equal(handed.value, "posted-value", `${name}: the service gets it once`);
+  }
+});
+
+test("a host's secret is a person's: an agent token, a viewer and a read-only console are refused before any host is asked; no kept page asks (#1293 PR 5)", async () => {
+  const { paths } = deployment();
+  const { c, store, asked } = await secretsConsole({ paths });
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  const viewer = await c.cookieFor(VIEW_TOKEN);
+  const bodies = [["host-secret-add", { host: "mini2", key: "WEBHOOK_SECRET", value: "x-value", restart: "now" }], ["host-secret-replace", { host: "mini2", key: "WEBHOOK_SECRET", value: "x-value", restart: "now" }], ["host-webhook-secret", { host: "mini2", key: "WEBHOOK_SECRET", mode: "add" }], ["project-bundle-set", { project: "web", profile: "web-env", ref: "web" }], ["project-bundle-unset", { project: "web" }]];
+  for (const [name, body] of bodies) {
+    assert.equal((await c.act(name, body, agent)).status, 403, `${name}: an agent token`);
+    assert.equal((await c.act(name, body, viewer)).status, 403, `${name}: a viewer`);
+    assert.equal(actionNamed(name).agent.mode, "person");
+    assert.deepEqual(actionNamed(name).agent.tools, [], `${name}: no tool reaches it`);
+  }
+  assert.deepEqual(asked, []);
+  assert.equal(store.size(), 0);
+  const ro = await secretsConsole({ paths, readOnly: true });
+  for (const [name, body] of bodies) assert.equal((await ro.c.act(name, body)).status, 403, `${name}: a read-only console`);
+  assert.deepEqual(ro.asked, []);
+  const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
+  for (const [name] of bodies) assert.ok(!PAGE_ASKABLE_ACTIONS.includes(name), `${name}: a page a job wrote never asks it`);
+});
+
+test("a host's seal key is pinned: one that changed says so on its own line behind a danger confirm, and a value is sealed only to the key its preview showed (#1293 PR 5)", async () => {
+  const { paths } = deployment();
+  let id = SEAL_KEY_ID;
+  const { c } = await secretsConsole({ paths, keyId: () => id });
+  const first = await c.act("host-secret-add", { host: "mini2", key: "WEBHOOK_SECRET", value: "pin-value", restart: "now" });
+  assert.equal(first.json().danger, false);
+  await c.post("/api/act/host-secret-add/cancel", { ticket: first.json().ticket }, { cookie: c.op });
+  id = "fedcba9876543210";
+  const moved = await c.act("host-secret-add", { host: "mini2", key: "WEBHOOK_SECRET", value: "pin-value", restart: "now" });
+  assert.equal(moved.json().danger, true);
+  assert.ok(moved.json().summary.some((l) => l.startsWith(`mini2's seal key is not the one this console saw`) && l.includes(`(${SEAL_KEY_ID}, now fedcba9876543210)`) && l.includes("someone who can write Valkey may have published their own key")), moved.json().summary.join(" | "));
+  // The key changes again before the confirm: the client is handed the preview's key id, which no longer matches.
+  id = "1111111111111111";
+  const confirm = await c.confirm("host-secret-add", moved.json().ticket);
+  assert.equal(confirm.status, 409, confirm.text);
+});
+
+test("Generate secret for a receiver: made at the confirm, shown once in its answer where the host holds no App, never in the audit, a log or the flash; set in the App where it does (#1293 PR 5)", async () => {
+  const { paths } = deployment();
+  let appHook = false;
+  const { c, asked } = await secretsConsole({ paths, plan: (req) => secretPlan(req.input, { appHook: appHook && req.input.key === "WEBHOOK_SECRET" }) });
+  const preview = await c.act("host-webhook-secret", { host: "mini2", key: "WEBHOOK_SECRET", mode: "add" });
+  assert.equal(preview.status, 200, preview.text);
+  assert.ok(preview.json().summary.includes("The console makes 32 random bytes for it when you confirm and shows them once, with Copy: paste them into GitHub's webhook form for this receiver. They are never shown again."), preview.json().summary.join(" | "));
+  const confirm = await c.confirm("host-webhook-secret", preview.json().ticket);
+  assert.equal(confirm.status, 200, confirm.text);
+  const shown = confirm.json().secretShown;
+  assert.match(shown.value, /^[0-9a-f]{64}$/);
+  assert.deepEqual({ host: shown.host, key: shown.key, forge: shown.forge }, { host: "mini2", key: "WEBHOOK_SECRET", forge: "GitHub" });
+  assert.equal(asked.at(-1).secret.value, shown.value, "the value sealed is the value shown");
+  assert.deepEqual(asked.at(-1).input, { key: "WEBHOOK_SECRET", mode: "add", restart: "now" });
+  assert.deepEqual(leaksOf(c, shown.value), { bodies: 1, audit: 0, logs: 0, flash: 0 }, "once, in the confirm's own answer");
+  // With the App held on the host, the host sets it there too and nothing is shown.
+  appHook = true;
+  const app = await c.act("host-webhook-secret", { host: "mini2", key: "WEBHOOK_SECRET", mode: "replace" });
+  assert.equal(app.json().danger, true, "a new secret replaces the old");
+  assert.ok(app.json().summary.includes("mini2 holds this deployment's GitHub App, so it also sets the App's webhook secret to the same value, and GitHub signs with it from then on. The value is never shown."));
+  const set = await c.confirm("host-webhook-secret", app.json().ticket);
+  assert.equal(set.status, 200, set.text);
+  assert.equal(set.json().secretShown, undefined);
+  assert.deepEqual(asked.at(-1).input, { key: "WEBHOOK_SECRET", mode: "replace", restart: "now", appHook: true });
+  assert.deepEqual(leaksOf(c, asked.at(-1).secret.value), { bodies: 0, audit: 0, logs: 0, flash: 0 });
+  // Another forge's secret is shown for its own form; a key that is no receiver's is refused.
+  const gitlab = await c.act("host-webhook-secret", { host: "mini2", key: "GITLAB_WEBHOOK_SECRET", mode: "add" });
+  assert.ok(gitlab.json().summary.some((l) => l.includes("paste them into GitLab's webhook form")));
+  assert.equal((await c.act("host-webhook-secret", { host: "mini2", key: "GITLAB_TOKEN", mode: "add" })).status, 400);
+});
+
+test("a project's secret bundle bound on its page: the triggers file's diff with the reference never shown, a widening line, Undo by unbinding (#1293 PR 5)", async () => {
+  const { paths } = deployment();
+  const c = await start({ paths, a: { env: { PI_SECRET_BUNDLES: "web-env:/srv/resolvers/web.sh:dotenv" } } });
+  const REF = "op://vault/web-bundle-canary";
+  const bind = await c.both("project-bundle-set", { project: "web", profile: "web-env", ref: REF, forkReviews: true });
+  assert.equal(bind.preview.agent.mode, "person");
+  assert.equal(bind.preview.danger, true);
+  assert.ok(bind.preview.summary.includes("This widens what jobs may do: it hands web's jobs the secrets of a bundle."));
+  assert.ok(/&quot;ref&quot;: &quot;\([^)]*not shown\)&quot;/.test(bind.preview.html) && !bind.preview.html.includes(REF), "the diff shows the reference as not shown");
+  assert.match(bind.preview.html, /Unbind web&#39;s bundle|Unbind web's bundle/);
+  assert.equal(bind.confirm.status, 200, bind.confirm.text);
+  const doc = JSON.parse(read(paths.triggersPath));
+  assert.deepEqual(doc.secretBundles, { web: { profile: "web-env", ref: REF, project: "web", forkReviews: true } });
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).outcome], ["project-bundle-set", "ok"]);
+  assert.ok(!seen.audit.some((r) => r.includes(REF)) && !c.sessions.flashes.some((f) => JSON.stringify(f).includes(REF)), "never in the audit or the flash");
+  assert.ok(!seen.bodies.some((b) => b.includes(REF)), "never in a response");
+  // A resolver this host does not declare, and a reference with a leading dash, are refused before anything is written.
+  assert.equal((await c.act("project-bundle-set", { project: "web", profile: "other", ref: "x" })).status, 409);
+  assert.equal((await c.act("project-bundle-set", { project: "web", profile: "web-env", ref: "-x" })).status, 400);
+  assert.equal((await c.act("project-bundle-set", { project: "nope", profile: "web-env", ref: "x" })).status, 404);
+  const unbind = await c.both("project-bundle-unset", { project: "web" });
+  assert.equal(unbind.confirm.status, 200, unbind.confirm.text);
+  assert.equal(JSON.parse(read(paths.triggersPath)).secretBundles, undefined);
+  const again = await c.act("project-bundle-unset", { project: "web" });
+  assert.equal(again.json().unchanged, true);
+});
+
+/** Every key of a Valkey database with what it holds, read by type: the whole keyspace as text, for a value to be looked for. */
+async function keyspaceDump(redis) {
+  const out = [];
+  let cursor = "0";
+  do {
+    const [next, keys] = await redis.scan(cursor, "COUNT", 500);
+    cursor = next;
+    for (const key of keys) {
+      const type = await redis.type(key);
+      const value = type === "string" ? await redis.get(key) : type === "hash" ? await redis.hgetall(key) : type === "list" ? await redis.lrange(key, 0, -1) : type === "set" ? await redis.smembers(key) : type === "zset" ? await redis.zrange(key, 0, -1, "WITHSCORES") : type === "stream" ? await redis.xrange(key, "-", "+") : null;
+      out.push(`${key} ${type} ${JSON.stringify(value)}`);
+    }
+  } while (cursor !== "0");
+  return out.join("\n");
+}
+
+test("a secret end to end through a real Valkey and a real host worker: the plaintext is written to the host's .env and nowhere else, not in Valkey, the worker's log, the audit or any answer (#1293 PR 5)", live, async (t) => {
+  const { paths } = deployment(URL13);
+  const connection = parseConnection(URL13);
+  const redis = makeRedisClient(URL13);
+  await redis.flushdb();
+  const host = `seal-e2e-${randomBytes(4).toString("hex")}`;
+  const { loadHostSealKey, hostSealOpener } = await import("@edgehero/pi-dispatch/host-seal");
+  const { makeHostOperations } = await import("@edgehero/pi-dispatch/host-operations");
+  const { startHostRequestsWorker } = await import("@edgehero/pi-dispatch/host-requests");
+  const { makeHostRegistry, readLiveHosts } = await import("@edgehero/pi-dispatch/host-registry");
+  const { makeHostRequestsClient, makeHostRequestsQueue, rowOfRead } = await import("../src/host-requests-client.mjs");
+  // The host: its own deployment folder and .env, its seal key, its row in the registry, its consumer.
+  const hostDir = nodeFs.realpathSync(tempDir("seal-e2e-host-"));
+  writeFileSync(join(hostDir, ".env"), "WEBHOOK_SECRET=\nPI_CONCURRENCY=3\n", { mode: 0o600 });
+  const key = loadHostSealKey({ dir: hostDir }).key;
+  const workerLog = [];
+  const operations = makeHostOperations({ host, managed: true, platform: "linux", restart: { underWay: () => false, schedule: () => true }, runningJobs: () => [], envFile: { dir: hostDir, fs: nodeFs, uid: process.getuid(), platform: "linux", processEnv: {}, bootCheck: () => {} }, seal: hostSealOpener(key) });
+  const consumer = startHostRequestsWorker({ connection, host, operations, log: (event, fields) => workerLog.push(JSON.stringify({ event, ...fields })) });
+  const registry = makeHostRegistry({ redis, name: host });
+  await registry.start({ hostRequests: 1, sealKey: key.sealKey, sealKeyId: key.keyId });
+  const queues = new Map();
+  const queueFor = (h) => { if (!queues.has(h)) queues.set(h, makeHostRequestsQueue(connection, { host: h })); return queues.get(h); };
+  t.after(async () => {
+    await consumer.close(true).catch(() => {});
+    await registry.close().catch(() => {});
+    for (const q of queues.values()) await q.close().catch(() => {});
+    await redis.flushdb().catch(() => {});
+    redis.disconnect();
+  });
+  // The console: its real host request client over the same Valkey, the real private store and secrets service.
+  const hostRequests = makeHostRequestsClient({ queueFor, readRow: async (h) => rowOfRead(await readLiveHosts(redis), h), pollMs: 50 });
+  const store = makePrivateInputs({});
+  t.after(() => store.close());
+  let c = null;
+  const hostSecrets = makeHostSecrets({ hostRequests, privateInputs: store, isAuthorized: (session) => c?.sessions.peek(session.id)?.role === "operator" });
+  c = await start({ paths, a: { hostRequests, privateInputs: store, hostSecrets } });
+  const PLAINTEXT = "whsec-e2e-canary-5d1f0c2a9b";
+  const from = { bodies: seen.bodies.length, audit: seen.audit.length, logs: seen.logs.length };
+  const both = await c.both("host-secret-add", { host, key: "WEBHOOK_SECRET", value: PLAINTEXT, restart: "later" });
+  assert.equal(both.confirm.status, 200, both.confirm.text);
+  // The positive control: the value reached the host's file, so the search below would find it wherever it was kept.
+  assert.equal(readFileSync(join(hostDir, ".env"), "utf8"), `WEBHOOK_SECRET=${PLAINTEXT}\nPI_CONCURRENCY=3\n`);
+  const dump = await keyspaceDump(redis);
+  assert.ok(dump.includes(`host:h:${host}`) && dump.includes(key.sealKey), "the dump read the keyspace (the host's row and its public key are there)");
+  assert.ok(dump.includes(`host:req:result:${host}:`), "the sealed request's answer is kept apart, its job gone");
+  assert.ok(!dump.includes(PLAINTEXT), "Valkey holds no plaintext: not a job's data, a result, the registry or any key");
+  assert.ok(!dump.includes(Buffer.from(PLAINTEXT).toString("base64")) && !dump.includes(Buffer.from(PLAINTEXT).toString("base64url")), "nor its base64");
+  const jobs = await queueFor(host).getJobs(["waiting", "active", "completed", "failed", "delayed"]);
+  assert.ok(jobs.every((j) => j.data?.input?.sealed === undefined), "no job that carried a sealed value is kept");
+  assert.equal(jobs.filter((j) => j.data?.phase === "apply").length, 0, "the apply's job was removed as it completed");
+  assert.ok(!workerLog.join("\n").includes(PLAINTEXT), "the worker's log lines name no value");
+  assert.ok(workerLog.some((l) => l.includes('"op":"env-set"') && l.includes('"phase":"apply"') && l.includes('"state":"applied"')), "the worker logged the request");
+  assert.ok(!seen.audit.slice(from.audit).some((r) => r.includes(PLAINTEXT)), "no audit row");
+  const auditFile = readdirSync(paths.logsDir, { recursive: true }).map((f) => join(paths.logsDir, String(f))).filter((f) => nodeFs.statSync(f).isFile()).map((f) => readFileSync(f, "utf8")).join("\n");
+  assert.ok(auditFile.length > 0 && !auditFile.includes(PLAINTEXT), "nor the audit log on disk");
+  assert.ok(!seen.bodies.slice(from.bodies).some((b) => b.includes(PLAINTEXT)), "no answer the console sent");
+  assert.ok(!seen.logs.slice(from.logs).some((l) => String(l).includes(PLAINTEXT)), "no console log line");
+  assert.ok(!c.sessions.flashes.some((f) => JSON.stringify(f).includes(PLAINTEXT)), "nor the flash");
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["host-secret-add", host, "ok"]);
+  assert.equal(store.size(), 0);
 });
 
 test("settings.json on a host: set and unset through its worker, no restart, Undo the inverse (#1293 PR 4)", async () => {

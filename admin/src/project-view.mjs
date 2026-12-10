@@ -12,7 +12,7 @@ import { PROJECT_ID_RE } from "@edgehero/pi-dispatch/projects";
 import { deploymentServiceEnv } from "@edgehero/pi-dispatch/service-env";
 import { costsSinceMs, recordInProject, recordInRepo } from "./costs.mjs";
 import { assembleAllocationView, recordSpendOf } from "./insights-assembly.mjs";
-import { readProjects, readScopedLimits, readTriggers, readSettingsView, readSubscriptions, scanRunRecords, readSizeSuggestions, hostBudgetsOf, secretBundlesView, RUN_MIRROR_READ_MS } from "./read-model.mjs";
+import { readProjects, readScopedLimits, readTriggers, readSettingsView, readSubscriptions, scanRunRecords, readSizeSuggestions, hostBudgetsOf, secretBundlesView, envBundleProfiles, overlayBundleProfiles, RUN_MIRROR_READ_MS } from "./read-model.mjs";
 import { recordMatchesTrigger } from "./trigger-match.mjs";
 import { planProjectEdit, planProjectDelete } from "./write-plans.mjs";
 import { outcomeKey, recordReason, reasonWords } from "./words.mjs";
@@ -256,6 +256,8 @@ export async function readProjectView({ id, paths = {}, env = {}, deploymentDir 
   const sizingView = suggestion ? { ...suggestion, action: projectSizeAction(suggestion.call, id), series: Array.isArray(suggestion.series) ? suggestion.series.slice(-50) : [] } : null;
   const bundles = secretBundlesView({ triggers, settings, env, projects: pv, runs: history, fs });
   let bundle = bundles?.bundles?.find((b) => b.project === id) ?? null;
+  // Issue #1293 (PR 5): the bundle resolvers this host declares, by name, for the page's Bind form (never a path).
+  const bundleResolvers = [...new Set([...Object.keys(envBundleProfiles(env.PI_SECRET_BUNDLES).profiles), ...Object.keys(overlayBundleProfiles(settings))])].filter((name) => /^[A-Za-z0-9._-]{1,64}$/.test(name)).sort();
   // A no-op member edit bypasses the bundle guard. Judge an actual valid membership change, never write it.
   const memberSet = new Set((pv.projects ?? []).flatMap((p) => p.members ?? []));
   let probe = `github:pi-dispatch-preflight/${id}`;
@@ -303,7 +305,7 @@ export async function readProjectView({ id, paths = {}, env = {}, deploymentDir 
     recent: recorded.slice(0, 5).map((r) => runView(r, subscriptions, pricing)), totalRuns: recorded.length,
     spend: { window, since, envelope, usedMicros, settledMicros, heldMicros: holds.micros, heldKnownMicros: holds.knownMicros, heldIncomplete: holds.incomplete, heldUnread: registryUnreadable, ...(registryPart ? { heldReadInPart: true } : {}), floor: envelope ? false : historyFloor || historyIncomplete, shareMicros: amount(allocation?.state?.allocations?.[id]), problem: allocation?.problem ? envelopeWords(allocation) : allocation?.unreachable ? "The allocation could not be read from Valkey." : null },
     allocation: { window, shareMicros: amount(allocation?.state?.allocations?.[id]), totalMicros: amount(allocation?.totalMicros), floorMicros: amount(allocation?.floors?.[id]), weight: amount(weights[id]), totalWeight: amount(totalWeight), split: allocation?.state ? { id: allocation.state.planId ?? null, writer: allocation.state.writer ?? null, appliedAt: allocation.state.appliedAt ?? null, validUntil: allocation.state.validUntil ?? null } : null, refused: selected.filter((r) => recordReason(r) === "allocation-cap").length, unset: !envelope, problem: allocation?.problem ? envelopeWords(allocation) : allocation?.unreachable ? "The allocation could not be read." : null },
-    size, sizing: sizingView, sizingUnreadable: (registryUnreadable && !registryPart) || !sizing || Boolean(sizing.unreachable) || !sl || Boolean(sl.invalid || sl.unreadable), ...(registryPart ? { sizingReadInPart: true } : {}), limits: limitRows, limitsUnreadable: !sl || Boolean(sl.invalid || sl.unreadable), ...(!sl || sl.invalid || sl.unreadable ? { limitsFile: fileWordOf(fileCaseOfView(sl, "limits")) } : {}), bundle, bundleKnown,
+    size, sizing: sizingView, sizingUnreadable: (registryUnreadable && !registryPart) || !sizing || Boolean(sizing.unreachable) || !sl || Boolean(sl.invalid || sl.unreadable), ...(registryPart ? { sizingReadInPart: true } : {}), limits: limitRows, limitsUnreadable: !sl || Boolean(sl.invalid || sl.unreadable), ...(!sl || sl.invalid || sl.unreadable ? { limitsFile: fileWordOf(fileCaseOfView(sl, "limits")) } : {}), bundle, bundleKnown, bundleResolvers,
     // Issue #1201: the window's run ids too, newest first, for an operator's page to read which skills they used.
     loads: (() => {
       const inWindow = recorded.filter((r) => instant(r) >= now - LOADS_WINDOW_MS);

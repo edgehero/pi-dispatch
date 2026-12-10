@@ -25,7 +25,9 @@ test("armed but unstartable GitHub leads with a qualified receiver refusal and n
   const facts = await consoleConnectionsFixture(AT, { change: (_, reads) => { reads.environment = () => ({ env: { GITHUB_AUTH_SOURCE: "gh" } }); } });
   assert.equal(facts.problems[0].kind, "receiver");
   const banner = draw("connectionsProblems", facts);
-  assert.match(cardText(banner), /WEBHOOK_SECRET is not set in the deployment's \.env.*unless its service environment sets it/);
+  // Issue #1293 (PR 5): said of this console's host, and fixed by its Generate secret, never by a pointer at the .env.
+  assert.match(cardText(banner), /WEBHOOK_SECRET is not set on this console's host\..*unless its service environment sets it\. Generate secret writes one there and restarts the receiver/);
+  assert.doesNotMatch(cardText(banner), /in the deployment's \.env/);
   assert.doesNotMatch(banner, /\/fleet\/host|\/run\?|name=null/);
   const github = row(draw("connectionsForges", facts), "github");
   marked(github, "armed by trigger 3", "done", "ok");

@@ -510,6 +510,7 @@ function startSession(ctx, entry, file, action, extra = {}, { remember = false, 
   if (presented) {
     deps.sessions.destroy(presented, "elsewhere");
     deps.actionDeps?.setup?.endSession?.(presented);
+    deps.actionDeps?.privateInputs?.endSession?.(presented);
     deps.tickets?.endSession?.(presented);
     res.once("finish", () => deps.hub?.endSession(presented, "elsewhere"));
   }
@@ -846,6 +847,7 @@ async function postLogout(ctx) {
       ctx.record({ actor: { name: ended.name, role: ended.role, session: deps.cookies.sessionDigest(id) }, action: "device-ended", target: deviceIdOf(ended.deviceHash), outcome: done.unerased ? "failed" : "ok", reason: done.unerased ? unerasedReason(done, "the record could not be ended") : "signed out" });
     }
     deps.actionDeps?.setup?.endSession?.(id);
+    deps.actionDeps?.privateInputs?.endSession?.(id);
     deps.tickets?.endSession?.(id);
     // The session's open streams end now, not at the hub's next tick.
     deps.hub?.endSession(id, "elsewhere");
@@ -1236,7 +1238,7 @@ function actionRoutes(actions) {
   return actions.flatMap((a) => [
     { method: "POST", path: `/api/act/${a.name}/preview`, auth: "operator", write: true, action: a.name, handler: (ctx) => previewAction(ctx, a) },
     { method: "POST", path: `/api/act/${a.name}/confirm`, auth: "operator", write: true, action: a.name, handler: (ctx) => confirmAction(ctx, a) },
-    ...(a.name.startsWith("setup-") ? [{ method: "POST", path: `/api/act/${a.name}/cancel`, auth: "operator", write: true, action: a.name, handler: ctx => cancelAction(ctx, a) }] : []),
+    ...(a.name.startsWith("setup-") || a.private === true ? [{ method: "POST", path: `/api/act/${a.name}/cancel`, auth: "operator", write: true, action: a.name, handler: ctx => cancelAction(ctx, a) }] : []),
   ]);
 }
 
@@ -1419,6 +1421,7 @@ function dropDeviceSession(deps, hash, ended, res = null) {
   if (!id) return;
   deps.sessions.destroy(id, null);
   deps.actionDeps?.setup?.endSession?.(id);
+  deps.actionDeps?.privateInputs?.endSession?.(id);
   deps.tickets?.endSession?.(id);
   const word = streamEndOf(ended) ?? "device";
   if (res) res.once("finish", () => deps.hub?.endSession(id, word));
@@ -1479,6 +1482,7 @@ function resolveSession(deps, req, { read: readRoute = true } = {}) {
   // A device's session whose record cannot be read is still held (`get` ended nothing), so its tickets and setup state stay with it: refused here, as above.
   if (deps.sessions.verdict?.(id, read.file)?.unjudged === true) return { session: null, presented: true, ended: null };
   deps.actionDeps?.setup?.endSession?.(id);
+  deps.actionDeps?.privateInputs?.endSession?.(id);
   deps.tickets?.endSession?.(id);
   return { session: null, presented: true, ended: endedReasonOf(deps.sessions.endedOf?.(id) ?? null) };
 }

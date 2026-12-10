@@ -13,6 +13,11 @@
  *     with the version the row publishes where its worker answers none.
  *   - A `.env` change of a key the registry classes `local` (issue #1293 PR 4, `INT-ENV-REGISTRY`) never takes the queue:
  *     the console's own setup child alone, on its own host under the grant, and `key-local` everywhere else.
+ *   - A secret's set (issue #1293 PR 5, `INT-HOST-SEAL-KEY`) takes the queue alone, the console's own host included, and
+ *     only where the row publishes a seal key (`no-seal-key` before anything is asked otherwise). Its value is sealed
+ *     here at the apply, after the request's id is made, to the key the row publishes now, which must be the key id the
+ *     preview named (`seal-key-changed` otherwise, nothing sent); the plaintext never leaves this function, and a request
+ *     still waiting when the console stops waiting is taken off the queue, so its ciphertext does not wait for a host.
  *
  * The plan waits at most 10 seconds for the host's answer and an apply 30 (`HOST_LIMITS`); past that the answer is
  * `host-did-not-answer`, refused for a plan (it changed nothing) and unknown for an apply (the request may still be
@@ -23,6 +28,10 @@ import { randomBytes } from "node:crypto";
 import { HOST_CHILD_OPERATIONS, HOST_LIMITS, HOST_OPERATIONS, HOST_PHASES, hostInputOf } from "@edgehero/pi-dispatch/setup-contract";
 import { enqueueHostRequest, waitHostRequest } from "@edgehero/pi-dispatch/host-requests";
 import { envKeyOf } from "@edgehero/pi-dispatch/env-registry";
+import { sealForHost } from "@edgehero/pi-dispatch/host-seal";
+
+/** Whether a host operation is a secret's set (`mode` Add or Replace), whose value travels sealed and only by the queue. */
+export const secretOp = (op, input) => op === "env-set" && (input?.mode === "add" || input?.mode === "replace");
 
 /** Whether a host operation names a `.env` key only the console's own host may change (`INT-ENV-REGISTRY` `local`). */
 export const localKeyOp = (op, input) => (op === "env-set" || op === "env-unset") && envKeyOf(input?.key)?.class === "local";
@@ -54,6 +63,13 @@ export function rowOfRead(read, host) {
  * what lets the child serve, and an unread row says nothing of that (security review of #1293).
  */
 export function hostTransport({ host, op, input = {}, row, rowUnread = false, selfHost = null, childGranted = false, childOperations = [], local = false }) {
+  // A secret's set: the queue alone, where the row says its worker answers and publishes its seal key; never the child.
+  if (secretOp(op, input)) {
+    if (rowUnread === true) return { refused: "registry-unread" };
+    if (!row) return { refused: "host-not-live" };
+    if (!(Number.isSafeInteger(row.hostRequests) && row.hostRequests >= 1)) return { refused: "host-takes-no-requests", version: typeof row.version === "string" && /^[0-9A-Za-z.+-]{1,32}$/.test(row.version) ? row.version : null };
+    return typeof row.sealKey === "string" && typeof row.sealKeyId === "string" ? { transport: "queue" } : { refused: "no-seal-key" };
+  }
   if (local === true) {
     const child = HOST_CHILD_OPERATIONS[op] ?? null;
     return host === selfHost && childGranted === true && child !== null && childOperations.includes(child) ? { transport: "child", operation: child } : { refused: "key-local" };
@@ -65,6 +81,14 @@ export function hostTransport({ host, op, input = {}, row, rowUnread = false, se
   if (host === selfHost && childGranted === true && operation !== null && childOperations.includes(operation) && !drainedOnLive) return { transport: "child", operation };
   if (!row) return { refused: "host-not-live" };
   return { refused: "host-takes-no-requests", version: typeof row.version === "string" && /^[0-9A-Za-z.+-]{1,32}$/.test(row.version) ? row.version : null };
+}
+
+/** Take a waiting request off its queue, bounded and quiet: a job its host has taken is locked, and stays to end. */
+async function withdraw(queue, id) {
+  try {
+    const job = await Promise.race([queue.getJob(id), new Promise((resolve) => setTimeout(resolve, 3_000, null).unref?.())]);
+    if (job && ["waiting", "prioritized", "delayed", "paused"].includes(await job.getState())) await job.remove();
+  } catch { /* the host refuses it as expired once it takes it, and its job goes as it ends */ }
 }
 
 export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => null, child = null, now = Date.now, random = randomBytes, planWaitMs = HOST_LIMITS.planWaitMs, applyWaitMs = HOST_LIMITS.applyWaitMs, pollMs = 200, sleep } = {}) {
@@ -85,20 +109,52 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
     return { ...hostTransport({ host, op, input, row: read.row ?? null, rowUnread: read.unread === true, selfHost: self, childGranted: granted, childOperations: child?.operations?.() ?? [], local: localKeyOp(op, input) }), row: read.row ?? null };
   }
 
-  async function askHost({ host, op, phase, input = {}, expected, by }) {
+  /**
+   * `secret` (a secret's apply alone): `{ value, keyId }`, the value a Buffer this function seals once the request's id is
+   * made and then zeroes, and the key id the preview named. A plan never carries it; the plaintext never leaves here.
+   */
+  async function askHost({ host, op, phase, input = {}, expected, by, secret = null }) {
     const refused = (reason, extra = {}) => ({ state: "refused", reason, ...extra });
-    if (typeof host !== "string" || !WORKER_NAME_RE.test(host) || !HOST_OPERATIONS.includes(op) || !HOST_PHASES.includes(phase) || hostInputOf(op, input) === null) return refused("invalid-request");
-    const way = await route({ host, op, input });
-    if (way.refused) return refused(way.refused, way.version !== undefined ? { version: way.version } : {});
+    const sealedOp = secretOp(op, input);
+    if (typeof host !== "string" || !WORKER_NAME_RE.test(host) || !HOST_OPERATIONS.includes(op) || !HOST_PHASES.includes(phase) || hostInputOf(op, input) === null || input?.sealed !== undefined) { secret?.value?.fill?.(0); return refused("invalid-request"); }
+    // A secret's value rides its apply alone, and only for a secret's set.
+    if ((secret !== null) !== (sealedOp && phase === "apply") || (secret !== null && (!Buffer.isBuffer(secret.value) || typeof secret.keyId !== "string"))) { secret?.value?.fill?.(0); return refused("invalid-request"); }
+    let way;
+    try {
+      way = await route({ host, op, input });
+    } catch (error) {
+      secret?.value?.fill(0);
+      throw error;
+    }
+    if (way.refused) { secret?.value?.fill(0); return refused(way.refused, way.version !== undefined ? { version: way.version } : {}); }
     if (way.transport === "child") return { transport: "child", operation: way.operation };
     const queue = queueFor(host);
     const id = random(16).toString("hex");
-    const sent = await enqueueHostRequest(queue, { id, host, by, op, phase, input: hostInputOf(op, input), ...(phase === "apply" ? { expected } : {}) }, { now });
+    let sendInput = hostInputOf(op, input);
+    if (secret !== null) {
+      // Sealed to the key the row publishes now, which must be the one the preview named: a key that changed between the
+      // two is never sealed to behind the person's back.
+      if (way.row?.sealKeyId !== secret.keyId) { secret.value.fill(0); return refused("seal-key-changed"); }
+      let sealed;
+      try {
+        sealed = sealForHost({ sealKey: way.row.sealKey, sealKeyId: way.row.sealKeyId, binding: { id, host, key: input.key, op }, value: secret.value });
+      } catch {
+        return refused("no-seal-key");
+      } finally {
+        secret.value.fill(0);
+      }
+      sendInput = { ...sendInput, sealed };
+    }
+    const sent = await enqueueHostRequest(queue, { id, host, by, op, phase, input: sendInput, ...(phase === "apply" ? { expected } : {}) }, { now });
     if (sent.refused) return refused(sent.refused);
     if (sent.state !== "pending") return phase === "apply" ? { state: "unknown", reason: "host-did-not-answer", transport: "queue" } : refused("unavailable");
-    const waited = await waitHostRequest(queue, id, { timeoutMs: phase === "plan" ? planWaitMs : applyWaitMs, pollMs, now, ...(sleep ? { sleep } : {}) });
+    const waited = await waitHostRequest(queue, id, { timeoutMs: phase === "plan" ? planWaitMs : applyWaitMs, pollMs, now, host, op, ...(sleep ? { sleep } : {}) });
+    // A sealed request still waiting is taken off the queue: its ciphertext never waits on for a host that is not there.
+    // One its host already took is never removed here: it ends, and its job with it.
+    if (secret !== null && waited.state === "timeout" && waited.last === "pending") await withdraw(queue, id);
     if (waited.state === "done") {
-      const result = { ...waited.result, transport: "queue" };
+      // A secret's answer names the seal key id the row published when it was asked, for the preview's key line and pin.
+      const result = { ...waited.result, transport: "queue", ...(sealedOp ? { sealKeyId: typeof way.row?.sealKeyId === "string" ? way.row.sealKeyId : null } : {}) };
       if (phase === "apply" && result.state === "applied") {
         asks.push({ host, op, at: Number(now()), ...(op === "worker-restart" ? { startedAt: typeof way.row?.startedAt === "string" || Number.isSafeInteger(way.row?.startedAt) ? Number(way.row.startedAt) : null } : {}) });
         prune();

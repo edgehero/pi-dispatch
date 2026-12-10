@@ -128,7 +128,9 @@ export async function loadModules() {
   const deviceTrust = await import("./device-trust.mjs");
   // Issue #1293: the console's side of host requests (INT-HOST-REQUESTS).
   const hostRequestsClient = await import("../host-requests-client.mjs");
-  return { deviceTrust, hostRequestsClient, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, setupActions, setupHostClient, consoleActions };
+  const privateInputs = await import("../private-inputs.mjs");
+  const hostSecrets = await import("./host-secrets.mjs");
+  return { deviceTrust, hostRequestsClient, privateInputs, hostSecrets, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, setupActions, setupHostClient, consoleActions };
 }
 
 /** How long one insights assembly is reused per window: it walks every run record, far too much for each request. */
@@ -783,6 +785,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
   let fleet = null;
   let hub = null;
   let setup = null;
+  let privateInputs = null;
   let setupBroker = null;
   let gateway = null;
   // Issue #882: the opt-in listener on the local network, the port it bound, and the child that announces its name.
@@ -928,9 +931,12 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     const gatewayOnly = typeof setupBackends === "string" && setupBackends.split(",").every(name => ["openshell", "openshell-bind"].includes(name.trim()));
     // Issue #1293 (PR 4): with the child's two `.env` operations, which a host's settings actions use for a `local` key.
     const setupOperations = (m.setupActions?.SETUP_CHILD_NAMES ?? m.setupActions?.SETUP_ACTION_NAMES ?? []).filter(name => !gatewayOnly || name !== "setup-egress-start");
+    // Issue #1293 (PR 5): the console's one private input store, shared by the setup child's provider keys and a host's
+    // sealed secrets, so one key per session and 32 per process hold across both (`INT-CONSOLE-SETUP-HOST`).
+    privateInputs = m.privateInputs?.makePrivateInputs({ now }) ?? null;
     setup = m.setupActions?.makeSetupActions({
       broker: setupBroker, enabled: setupEnabled, reason: setupReason, tokensPath: config.tokensPath, deployment: config.dir,
-      provider: setupProvider, sessions, readTokens, now, fs,
+      provider: setupProvider, sessions, readTokens, now, fs, ...(privateInputs ? { privateInputs } : {}),
       operations: setupOperations,
       readExposure: makeSetupExposureReader({
         initial: side,
@@ -1201,6 +1207,21 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       setup,
       // Issue #1293: the host operations (host-actions.mjs).
       hostRequests,
+      // Issue #1293 (PR 5, INT-HOST-SEAL-KEY): a host's secret values, sealed to its key at the confirm, their private input
+      // held in the one store above for the one session that typed it.
+      privateInputs,
+      hostSecrets: hostRequests && privateInputs && m.hostSecrets ? m.hostSecrets.makeHostSecrets({
+        hostRequests, privateInputs, now,
+        readOnly: () => Boolean(config.readOnly),
+        // The session is still the operator it was: the setup grant's own check, without the grant.
+        isAuthorized: (session) => {
+          try {
+            const file = readTokens()?.file;
+            const current = file && sessions?.peek?.(session.id, file);
+            return current?.role === "operator" && current.name === session.name;
+          } catch { return false; }
+        },
+      }) : null,
       // Issue #1293 (PR 4): this console's own restart, where a service manager runs it (`PI_SERVICE_MANAGED=1`, set by
       // the shipped units): the serve below stops as a signal stops it and exits 75, which the unit restarts.
       consoleRestart,
@@ -1343,6 +1364,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       }
       restart?.close();
       setup?.close();
+      privateInputs?.close();
       setupBroker?.close();
       await gateway?.close();
       hub?.close();

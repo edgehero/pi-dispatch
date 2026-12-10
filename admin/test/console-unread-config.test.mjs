@@ -61,7 +61,7 @@ test("/settings/secrets with no snapshot draws the declarations from the files a
   assert.ok(words.includes("Run and host facts could not be read."), "under the title");
   assert.ok(words.includes(SECRETS_RUN_UNREAD), "a last resolve and a last received are not known, never none");
   assert.ok(words.includes("the host registry could not be read"), "who serves a profile is not known");
-  assert.ok(words.includes("2 in view") && words.includes("1 bound in the triggers file"), "the files were read: whole counts");
+  assert.ok(words.includes("2 in view") && words.includes("1 bound to a project"), "the files were read: whole counts");
   // No change is offered over the files alone: no Remove and no Declare card.
   assert.ok(!html.includes("secret-profile-remove") && !html.includes("secret-bundle-remove") && !html.includes("secret-profile-add"), "no form");
   assert.equal(data.secrets.problems.some((p) => p.key.startsWith("unserved-")), false, "an unread registry names no unserved profile");
@@ -95,7 +95,7 @@ test("/settings/secrets counts: a triggers file that could not be read is not kn
   };
   for (const [unread, word] of [[{ unreadable: "EACCES" }, "could not be read"], [{ invalid: "triggers file is not valid JSON" }, "does not load"]]) {
     const words = await draw(unread);
-    for (const never of ["0 bound in the triggers file", "0 in view", "No secret profiles are declared", "The triggers file binds no project secret bundle"]) assert.ok(!words.includes(never), `${never}: ${JSON.stringify(unread)}`);
+    for (const never of ["0 bound to a project", "0 in view", "No secret profiles are declared", "No project has a secret bundle"]) assert.ok(!words.includes(never), `${never}: ${JSON.stringify(unread)}`);
     // The same two words as the Triggers card: "could not be read" of a file nobody read, "does not load" of one that was read and is refused.
     assert.ok(words.includes(`not known: the triggers file ${word} Variable names only`), "the bundles' count");
     assert.ok(words.includes(`not known: the triggers file ${word} · names only`) && words.includes(secretsProfilesUnreadText(`the triggers file ${word}`)), "the profiles' count and empty list");
@@ -107,7 +107,7 @@ test("/settings/secrets counts: a triggers file that could not be read is not kn
   }
   for (const read of [{ missing: true }, { triggers: [], secretBundles: [] }]) {
     const words = await draw(read);
-    assert.ok(words.includes("0 bound in the triggers file") && words.includes("The triggers file binds no project secret bundle."), JSON.stringify(read));
+    assert.ok(words.includes("0 bound to a project") && words.includes("No project has a secret bundle."), JSON.stringify(read));
     assert.ok(words.includes("0 in view · names only") && words.includes("No secret profiles are declared or named by the triggers in view."), JSON.stringify(read));
     assert.ok(!words.includes("could not be read") && !words.includes("does not load"), `nothing here failed to read: ${JSON.stringify(read)}`);
     const row = await draw(read, { PI_SECRET_PROFILES: "default:/opt/default", PI_SECRET_BUNDLES: "" });
@@ -123,7 +123,7 @@ test("/settings/secrets counts: a triggers file that could not be read is not kn
   const none = { PI_SECRET_PROFILES: "", PI_SECRET_BUNDLES: "" };
   const refused = await withSettings({ invalid: "settings file is not valid JSON" }, none);
   assert.ok(refused.includes("not known: the settings overlay does not load · names only") && !refused.includes("0 in view"), "no other source: not known");
-  assert.ok(refused.includes("0 bound in the triggers file"), "the bundles are the triggers file's, which was read");
+  assert.ok(refused.includes("0 bound to a project"), "the bundles are the triggers file's, which was read");
   const unreadable = await withSettings({ invalid: "settings file unreadable (EACCES)" }, { ...none, PI_SECRET_PROFILES: "default:/opt/default" });
   assert.ok(unreadable.includes("at least 1 in view · names only") && unreadable.includes("The settings overlay could not be read; its profile declarations are unknown."));
   assert.ok((await withSettings({ overlay: {} }, none)).includes("0 in view · names only"));

@@ -128,3 +128,43 @@ test("every closed reason a host request can answer has its own words, never the
     assert.ok(words.includes("build3"), `${reason}: the words name the host`);
   }
 });
+
+// Issue #1293 (PR 5, INT-HOST-SEAL-KEY): a secret's set takes the queue alone, to a host that publishes a seal key; its
+// value is sealed in askHost to the key id the preview named, after the request's id is made, and the buffer zeroed.
+test("a secret's set: the queue alone and only to a host with a seal key, never the child; its value sealed to the key its preview named", async () => {
+  const child = { selfHost: "mini1", childGranted: true, childOperations: ["setup-env-set", "setup-doctor"] };
+  const secret = { key: "WEBHOOK_SECRET", mode: "add", restart: "now" };
+  const keyed = { hostRequests: 1, sealKey: "A".repeat(43), sealKeyId: "0123456789abcdef" };
+  assert.deepEqual(hostTransport({ host: "mini2", op: "env-set", input: secret, row: keyed, ...child }), { transport: "queue" });
+  assert.deepEqual(hostTransport({ host: "mini1", op: "env-set", input: secret, row: keyed, ...child }), { transport: "queue" }, "this console's own host too");
+  assert.deepEqual(hostTransport({ host: "mini2", op: "env-set", input: secret, row: { hostRequests: 1 }, ...child }), { refused: "no-seal-key" });
+  assert.deepEqual(hostTransport({ host: "mini1", op: "env-set", input: secret, row: null, ...child }), { refused: "host-not-live" }, "a stopped worker's host: never the child");
+  assert.deepEqual(hostTransport({ host: "mini1", op: "env-set", input: secret, row: { hostRequests: null, version: "5.6.1" }, ...child }), { refused: "host-takes-no-requests", version: "5.6.1" });
+  assert.deepEqual(hostTransport({ host: "mini1", op: "env-set", input: secret, row: null, rowUnread: true, ...child }), { refused: "registry-unread" });
+  const { loadHostSealKey, openSealed } = await import("@edgehero/pi-dispatch/host-seal");
+  const { tempDir } = await import("./helpers/temp-dir.mjs");
+  const key = loadHostSealKey({ dir: tempDir("seal-client-") }).key;
+  const row = { name: "mini2", hostRequests: 1, sealKey: key.sealKey, sealKeyId: key.keyId };
+  const sent = [];
+  const captured = [];
+  const queue = { name: "pi-host-requests@mini2", client: Promise.resolve({ set: async () => "OK", eval: async () => 1 }), getJob: async (id) => sent.find((j) => j.id === id) ?? null, add: async (_n, data, opts) => { const job = { id: opts.jobId, data, opts, getState: async () => "waiting", remove: async () => { sent.splice(sent.indexOf(job), 1); } }; sent.push(job); captured.push(structuredClone({ id: job.id, data })); return job; } };
+  let clock = 0;
+  const client = makeHostRequestsClient({ queueFor: () => queue, readRow: async () => ({ row }), now: () => clock, applyWaitMs: 1, pollMs: 1, sleep: async () => { clock += 5; } });
+  const value = Buffer.from("whsec-client-canary");
+  assert.deepEqual(await client.askHost({ host: "mini2", op: "env-set", phase: "plan", input: secret, by: "alice", secret: { value: Buffer.from("x"), keyId: key.keyId } }), { state: "refused", reason: "invalid-request" }, "a plan never carries a value");
+  assert.deepEqual(await client.askHost({ host: "mini2", op: "env-set", phase: "apply", input: { ...secret, sealed: {} }, expected: "e".repeat(64), by: "alice" }), { state: "refused", reason: "invalid-request" }, "a caller never hands a sealed value in");
+  const changed = Buffer.from("whsec-changed");
+  assert.deepEqual(await client.askHost({ host: "mini2", op: "env-set", phase: "apply", input: secret, expected: "e".repeat(64), by: "alice", secret: { value: changed, keyId: "fedcba9876543210" } }), { state: "refused", reason: "seal-key-changed" });
+  assert.ok(changed.every((b) => b === 0), "a value not sent is zeroed too");
+  assert.equal(sent.length, 0, "nothing was put on the queue");
+  const got = await client.askHost({ host: "mini2", op: "env-set", phase: "apply", input: secret, expected: "e".repeat(64), by: "alice", secret: { value, keyId: key.keyId } });
+  assert.deepEqual(got, { state: "unknown", reason: "host-did-not-answer", transport: "queue" });
+  assert.ok(value.every((b) => b === 0), "the plaintext buffer is zeroed once sealed");
+  assert.equal(sent.length, 0, "a sealed request still waiting when the console stops waiting is taken off the queue");
+  // What reached the queue: the sealed form alone, bound to that request's id, which only the host's key opens.
+  assert.equal(captured.length, 1);
+  assert.ok(!JSON.stringify(captured[0].data).includes("whsec-client-canary"));
+  assert.deepEqual(Object.keys(captured[0].data.input).sort(), ["key", "mode", "restart", "sealed"]);
+  assert.equal(openSealed({ sealed: captured[0].data.input.sealed, hostKey: key, binding: { id: captured[0].id, host: "mini2", key: "WEBHOOK_SECRET", op: "env-set" } }).value.toString("utf8"), "whsec-client-canary");
+  assert.deepEqual(openSealed({ sealed: captured[0].data.input.sealed, hostKey: key, binding: { id: "0".repeat(32), host: "mini2", key: "WEBHOOK_SECRET", op: "env-set" } }), { refusal: "seal-invalid" });
+});

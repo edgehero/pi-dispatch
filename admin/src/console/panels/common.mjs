@@ -1046,6 +1046,62 @@ export function hostSettingForm(view, { id, action = "host-env-set", key, host =
   return html`<div class="${cls}">${ui.actForm({ action, hidden: [...(named === null ? [] : [["host", named]]), ["key", key]], label: button, icon: "edit", fields })}</div>`;
 }
 
+/**
+ * Issue #1293 (PR 5, `INT-HOST-SEAL-KEY`): why no secret is sent to `host` from this page, or null where the form is
+ * drawn: the host's row says its worker answers requests and publishes no seal key (from before sealed values, or it
+ * refused its key file). A row not read, or read before this field, keeps the form: the preview asks.
+ */
+export function hostSealBlocked(view, host) {
+  const row = hostRowOf(view, host);
+  if (!row || row.notRead === true || row.hostRequests === undefined) return null;
+  // A secret never takes the setup child, so the console's own host is no exception here.
+  if (hostRequestsOf(row) === null) return `${host}'s worker${typeof row.version === "string" && row.version !== "" ? ` (version ${row.version})` : ""} takes no requests from the console, so no secret is sent to it from here.`;
+  if (row.sealKeyId === undefined) return null;
+  return row.sealKeyId === null ? `${host}'s worker publishes no seal key, so no secret is sent to it from here: it is from before sealed values, or it refused its key file (its log says host_seal_key_refused).` : null;
+}
+
+/** Issue #1293 (PR 5): the receivers' webhook secrets, each with the forge it is pasted into. A leaf, so a page needs no action module. */
+export const WEBHOOK_SECRET_KEYS = Object.freeze({ WEBHOOK_SECRET: "GitHub", GITLAB_WEBHOOK_SECRET: "GitLab", FORGEJO_WEBHOOK_SECRET: "Forgejo", AZURE_WEBHOOK_SECRET: "Azure DevOps" });
+
+/** The restart a secret's write asks for, as a choice (`RESTART_CHOICES`, the settings form's). */
+const SECRET_MODES = Object.freeze([{ value: "add", label: "Add a value (it is not set)" }, { value: "replace", label: "Replace the value (it is set)" }]);
+
+/**
+ * Issue #1293 (PR 5): a secret of a host's `.env` as a write-only form: a password input, Add or Replace (`set`: the
+ * slot read on this console's own host, else null and Add first), and the restart the person picks. The value is posted
+ * to this console, held privately for at most 60 seconds, and sealed to the host's key at the confirm; Replace is its
+ * own action behind a danger confirm (`host-secret-replace`). A viewer gets nothing; a read-only console, a page that
+ * could not read the deployment, and a host that takes no requests or has no seal key each say why in its place.
+ */
+export function hostSecretForm(view, { id, key = null, keys = null, host, set = null, cls = "cn-env-form", button = null }) {
+  if (view?.role !== "operator") return null;
+  if (view.readOnly) return html`<p class="${cls}">This console is read-only, so it sets no host's secrets.</p>`;
+  if (deploymentUnread(view)) return html`<p class="${cls}">The deployment could not be read, so this page sets no host's secrets. Reload to try again.</p>`;
+  if (typeof host !== "string" || host === "") return html`<p class="${cls}">No host is known here to set it on.</p>`;
+  const blocked = hostSealBlocked(view, host);
+  if (blocked !== null) return html`<p class="${cls}">${blocked}</p>`;
+  const mode = set === true ? "replace" : "add";
+  const modeControl = html`<select class="select" id="${id}-mode" data-secret-mode>${SECRET_MODES.map((m) => html`<option value="${m.value}"${m.value === mode ? html` selected` : null}>${m.label}</option>`)}</select>`;
+  const valueControl = html`<input class="input input--code" id="${id}-value" name="value" type="password" maxlength="4096" autocomplete="new-password" spellcheck="false" required>`;
+  const restartField = ui.field({ label: "Then", id: `${id}-restart`, control: ui.select({ id: `${id}-restart`, name: "restart", options: RESTART_CHOICES, value: "drained" }) });
+  const label = button ?? (mode === "replace" ? "Preview replacing it" : "Preview adding it");
+  // `keys` (the Provider API keys card on another host): the slot picked from a list, `{ value, label }`, else `key` fixed.
+  const keyField = Array.isArray(keys) ? ui.field({ label: "Provider", id: `${id}-key`, control: ui.select({ id: `${id}-key`, name: "key", options: keys, value: keys[0]?.value ?? null }) }) : html`<input type="hidden" name="key" value="${key}">`;
+  return html`<div class="${cls}"><form class="act" data-action="host-secret-${mode}" data-secret-form autocomplete="off"><input type="hidden" name="host" value="${host}">${keyField}${ui.field({ label: "Change", id: `${id}-mode`, control: modeControl })}${ui.field({ label: Array.isArray(keys) ? "New API key" : `New value of ${key}`, id: `${id}-value`, control: valueControl, hint: "Write-only: it is never shown back. Sealed to the host's key when you confirm." })}${restartField}<button class="btn btn--sm" type="submit" data-secret-submit>${ui.icon("key", { size: "sm" })}<span data-secret-label>${label}</span></button></form></div>`;
+}
+
+/**
+ * Issue #1293 (PR 5): Generate secret for a receiver's webhook secret on `host` (`host-webhook-secret`): 32 random bytes
+ * the console makes at the confirm, written on the host, then the receiver restarted; with the GitHub App held there the
+ * host sets the App's webhook secret too, else the value is shown once to paste into the forge's webhook form.
+ */
+export function webhookSecretForm(view, { id, key, host, set = null, cls = "cn-env-form", label = "Generate one" }) {
+  if (view?.role !== "operator" || view.readOnly || deploymentUnread(view) || typeof host !== "string" || host === "") return null;
+  if (hostSealBlocked(view, host) !== null) return null;
+  const fields = set === null ? ui.field({ label: "Change", id: `${id}-mode`, control: ui.select({ id: `${id}-mode`, name: "mode", options: SECRET_MODES, value: "add" }) }) : null;
+  return html`<div class="${cls}">${ui.actForm({ action: "host-webhook-secret", hidden: [["host", host], ["key", key], ...(set === null ? [] : [["mode", set ? "replace" : "add"]])], label, icon: "key", fields })}</div>`;
+}
+
 /** The newest host request this console saw `host` apply for `op` (`data.hostAsks`), or null. */
 export function hostAskOf(view, host, op) {
   const asks = Array.isArray(view?.data?.hostAsks) ? view.data.hostAsks : [];
