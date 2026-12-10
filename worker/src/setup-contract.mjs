@@ -3,8 +3,8 @@ export const SETUP_VERSION = 1;
 export const SETUP_LIMITS = Object.freeze({ inputBytes: 64 * 1024, outputBytes: 256 * 1024, keyBytes: 4096, serviceMs: 60_000, doctorMs: 120_000, killGraceMs: 2000, readinessMs: 90_000 });
 export const SETUP_OPERATIONS = Object.freeze(["setup-worker-install", "setup-worker-start", "setup-worker-stop", "setup-worker-restart", "setup-receiver-install", "setup-receiver-start", "setup-receiver-stop", "setup-receiver-restart", "setup-egress-start", "setup-doctor", "setup-provider-key", "setup-provider-key-replace", "setup-env-set", "setup-env-unset"]);
 export const SETUP_STATES = Object.freeze(["planned", "unchanged", "applied", "refused", "partial", "unknown"]);
-export const SETUP_REASONS = Object.freeze(["ready", "invalid-request", "unsupported", "unavailable", "unsafe-deployment", "unsafe-entry", "foreign-service", "missing-service", "missing-receiver", "service-exists", "manager-unavailable", "unsafe-dependencies", "plan-stale", "setup-busy", "process-failed", "process-timeout", "readback-unavailable", "already-running", "egress-off", "gateway-egress", "remote-runtime", "unsafe-proxy", "proxy-refresh-required", "provider-unsupported", "provider-host-auth", "provider-shadowed", "provider-managed", "key-present", "key-missing", "key-invalid", "env-unsafe", "doctor-incomplete", "doctor-published", "expired", "wrong-host", "running", "restarting", "not-managed", "requests-full", "host-takes-no-requests", "host-not-live", "host-did-not-answer", "registry-unread", "key-unknown", "key-never", "key-local", "key-secret", "invalid-value", "settings-invalid", "seal-invalid", "key-not-secret", "no-seal-key", "seal-key-changed", "app-hook-failed"]);
-export const SETUP_EFFECTS = Object.freeze(["write-worker-unit", "write-receiver-unit", "start-worker", "start-receiver", "stop-worker", "stop-receiver", "restart-worker", "restart-receiver", "write-stack-files", "start-valkey", "start-proxy", "start-keeper", "write-provider-key", "publish-doctor", "start-doctor", "restart-scheduled", "write-env", "write-settings", "set-app-hook"]);
+export const SETUP_REASONS = Object.freeze(["ready", "invalid-request", "unsupported", "unavailable", "unsafe-deployment", "unsafe-entry", "foreign-service", "missing-service", "missing-receiver", "service-exists", "manager-unavailable", "unsafe-dependencies", "plan-stale", "setup-busy", "process-failed", "process-timeout", "readback-unavailable", "already-running", "egress-off", "gateway-egress", "remote-runtime", "unsafe-proxy", "proxy-refresh-required", "provider-unsupported", "provider-host-auth", "provider-shadowed", "provider-managed", "key-present", "key-missing", "key-invalid", "env-unsafe", "doctor-incomplete", "doctor-published", "expired", "wrong-host", "running", "restarting", "not-managed", "requests-full", "host-takes-no-requests", "host-not-live", "host-did-not-answer", "registry-unread", "key-unknown", "key-never", "key-local", "key-secret", "invalid-value", "settings-invalid", "seal-invalid", "key-not-secret", "no-seal-key", "seal-key-changed", "app-hook-failed", "leftover-gone", "leftover-held", "no-pi-setup", "pi-literal-secret", "no-overlay-dir"]);
+export const SETUP_EFFECTS = Object.freeze(["write-worker-unit", "write-receiver-unit", "start-worker", "start-receiver", "stop-worker", "stop-receiver", "restart-worker", "restart-receiver", "write-stack-files", "start-valkey", "start-proxy", "start-keeper", "write-provider-key", "publish-doctor", "start-doctor", "restart-scheduled", "write-env", "write-settings", "set-app-hook", "remove-leftover", "start-import"]);
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const keys = (value, allowed) => object(value) && Object.keys(value).every((key) => allowed.includes(key));
 const short = (value, max = 128) => typeof value === "string" && value.length > 0 && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value);
@@ -63,7 +63,20 @@ export { validSetupRequest as validateSetupRequest, validSetupResult as validate
  * `host-did-not-answer` and `registry-unread` (the host's row was not read, which is not a row that is absent). Effects: `start-doctor` and `restart-scheduled`.
  */
 export const HOST_REQUESTS_VERSION = 1;
-export const HOST_OPERATIONS = Object.freeze(["doctor", "worker-restart", "receiver-restart", "egress-start", "env-set", "env-unset", "overlay-set", "overlay-unset"]);
+export const HOST_OPERATIONS = Object.freeze(["doctor", "worker-restart", "receiver-restart", "egress-start", "env-set", "env-unset", "overlay-set", "overlay-unset", "leftover-remove", "import-pi"]);
+/**
+ * Issue #1293 (PR 6): a leftover job container's removal, and the import of the host's own pi setup into its overlay.
+ * `leftover-remove` names one container (`{ name }`, a `pi-job-` name) or all of them (`{ all: true }`); its plan lists
+ * what the host's runtime reports in this deployment's job namespace that no running job holds, at most
+ * `HOST_LIMITS.leftoversMax` of them, each `{ name, venue }`, and its apply removes exactly those, re-checked, each with
+ * its outcome. `import-pi` takes nothing: its plan says what the import would stage (counts and names, never a file's
+ * text), and its apply starts `pi-dispatch import-pi --with-packages` as the worker's bounded child into the overlay its
+ * `.env` names. Reasons: `leftover-gone` (the runtime lists no such leftover now), `leftover-held` (a running job holds
+ * it), `no-pi-setup` (no pi setup on the host to import), `pi-literal-secret` (its models.json embeds a literal key, so
+ * the import refuses), `no-overlay-dir` (the host names no overlay folder, so nothing a job loads would change).
+ * Effects: `remove-leftover` and `start-import`.
+ */
+export const LEFTOVER_OUTCOMES = Object.freeze(["removed", "running", "held", "unknown"]);
 /** Issue #1293 (PR 4): the operations that change a host's settings, the `.env` and the settings overlay. */
 export const HOST_ENV_OPERATIONS = Object.freeze(["env-set", "env-unset"]);
 export const HOST_OVERLAY_OPERATIONS = Object.freeze(["overlay-set", "overlay-unset"]);
@@ -78,7 +91,7 @@ export const HOST_RESTART_MODES = Object.freeze(["drained", "now"]);
  * for a plan and thirty for an apply, 32 pending per host, results kept 7 days and 1,000 jobs, a drained restart's
  * deadline 1 to 240 minutes, and a request stamped up to 30 seconds ahead of the host's clock still taken.
  */
-export const HOST_LIMITS = Object.freeze({ requestTtlMs: 120_000, planWaitMs: 10_000, applyWaitMs: 30_000, pendingMax: 32, resultAgeSeconds: 7 * 86_400, resultCount: 1000, deadlineMinMinutes: 1, deadlineMaxMinutes: 240, aheadMs: 30_000, jobsListed: 20, envValueMax: 1024, overlayValueMax: 128, envDrainedMinutes: 30, secretValueMax: 4096 });
+export const HOST_LIMITS = Object.freeze({ requestTtlMs: 120_000, planWaitMs: 10_000, applyWaitMs: 30_000, pendingMax: 32, resultAgeSeconds: 7 * 86_400, resultCount: 1000, deadlineMinMinutes: 1, deadlineMaxMinutes: 240, aheadMs: 30_000, jobsListed: 20, envValueMax: 1024, overlayValueMax: 128, envDrainedMinutes: 30, secretValueMax: 4096, leftoversMax: 32, venuesMax: 8, importNamesListed: 20, importBoundMs: 600_000 });
 /**
  * Issue #1293 (PR 5, `INT-HOST-SEAL-KEY`): a secret's `env-set` is Add (the slot empty) or Replace (the slot holds a
  * value), as a provider key's is (`INT-CONSOLE-SETUP-HOST`), and carries its value only at the apply, sealed to the host's
@@ -121,6 +134,14 @@ const envSide = (v, max) => keys(v, ["set", "value"]) && bool(v.set) && (v.set ?
 const overlayKeyName = (v) => typeof v === "string" && /^[a-z][A-Za-z0-9]{0,31}$/.test(v);
 /** One side of a secret's change: `{ set, value: null }`, never a value. */
 const secretSide = (v) => keys(v, ["set", "value"]) && bool(v.set) && v.value === null;
+/** A job container's name as the runtimes list it: the job namespace (`JOB_NAME_PREFIX`), then the runtimes' own charset. */
+export const leftoverName = (v) => typeof v === "string" && /^pi-job-[A-Za-z0-9._-]{1,121}$/.test(v);
+/** A venue's name (`PI_BACKENDS`' words). */
+const venueName = (v) => typeof v === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(v);
+/** An entry an import copies by name (`ENTRY_NAME_RE`), and an npm package's name: a name, never a path or a file's text. */
+const entryName = (v) => typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(v);
+const packageName = (v) => typeof v === "string" && v.length <= 214 && /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/.test(v);
+const names = (list, ok, max) => Array.isArray(list) && list.length <= max && new Set(list).size === list.length && list.every(ok);
 
 /**
  * A host operation's input, rebuilt from a closed set (null where it is not one): `worker-restart` takes `mode`, and
@@ -144,6 +165,12 @@ export function hostInputOf(op, input) {
 	if (op === "env-unset") return keys(input, ["key", "restart"]) && envKeyName(input.key) && HOST_ENV_RESTART_MODES.includes(input.restart) ? { key: input.key, restart: input.restart } : null;
 	if (op === "overlay-set") return keys(input, ["key", "value"]) && overlayKeyName(input.key) && envValueShape(input.value, HOST_LIMITS.overlayValueMax) ? { key: input.key, value: input.value } : null;
 	if (op === "overlay-unset") return keys(input, ["key"]) && overlayKeyName(input.key) ? { key: input.key } : null;
+	// Issue #1293 (PR 6): one leftover by its name, or all of them; never both, never neither.
+	if (op === "leftover-remove") {
+		if (!object(input) || Object.keys(input).length !== 1) return null;
+		if (Object.hasOwn(input, "name")) return leftoverName(input.name) ? { name: input.name } : null;
+		return input.all === true ? { all: true } : null;
+	}
 	return HOST_OPERATIONS.includes(op) && (input === undefined || keys(input, [])) ? {} : null;
 }
 
@@ -167,6 +194,15 @@ function hostPlanOk(op, plan) {
 			&& Array.isArray(plan.jobs) && plan.jobs.length <= HOST_LIMITS.jobsListed && plan.jobs.every((j) => keys(j, ["id", "ageSec"]) && typeof j.id === "string" && /^[A-Za-z0-9._:-]{1,128}$/.test(j.id) && count(j.ageSec)) && count(plan.jobsMore);
 	}
 	if (HOST_OVERLAY_OPERATIONS.includes(op)) return keys(plan, ["key", "before", "after"]) && overlayKeyName(plan.key) && envSide(plan.before, HOST_LIMITS.overlayValueMax) && envSide(plan.after, HOST_LIMITS.overlayValueMax);
+	if (op === "leftover-remove") {
+		return keys(plan, ["scope", "leftovers", "more", "held", "unread"]) && ["one", "all"].includes(plan.scope) && Array.isArray(plan.leftovers) && plan.leftovers.length <= HOST_LIMITS.leftoversMax && new Set(plan.leftovers.map((l) => l?.name)).size === plan.leftovers.length
+			&& plan.leftovers.every((l) => keys(l, ["name", "venue", "outcome"]) && leftoverName(l.name) && venueName(l.venue) && (l.outcome === undefined || LEFTOVER_OUTCOMES.includes(l.outcome)))
+			&& count(plan.more) && count(plan.held) && names(plan.unread, venueName, HOST_LIMITS.venuesMax);
+	}
+	if (op === "import-pi") {
+		return keys(plan, ["boundSec", "running", "models", "skills", "append", "mcp", "extensions", "extensionsMore", "blocked", "disabled", "packages", "packagesMore"]) && count(plan.boundSec, 3600) && bool(plan.running) && bool(plan.models) && count(plan.skills) && bool(plan.append) && bool(plan.mcp)
+			&& names(plan.extensions, entryName, HOST_LIMITS.importNamesListed) && count(plan.extensionsMore) && count(plan.blocked) && count(plan.disabled) && names(plan.packages, packageName, HOST_LIMITS.importNamesListed) && count(plan.packagesMore);
+	}
 	if (op === "egress-start") return keys(plan, ["running", "engine", "effects"]) && bool(plan.running) && ["docker", "podman"].includes(plan.engine) && Array.isArray(plan.effects) && plan.effects.length <= SETUP_EFFECTS.length && plan.effects.every((e) => SETUP_EFFECTS.includes(e));
 	return false;
 }

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync, existsSync, readFileSync, readdirSync, statSync, symlinkSync, lstatSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runImportPi, findLiteralSecret } from "../src/import-pi.mjs";
+import { runImportPi, findLiteralSecret, surveyImportPi } from "../src/import-pi.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 function capture() {
@@ -860,4 +860,28 @@ test("import-pi: a write that fails leaves the last good overlay mcp.json and no
 	await assert.rejects(run(hostWithMcp(doc), to, [], capture().out, { fs: failing }), /no/);
 	assert.equal(readFileSync(join(to, "mcp.json"), "utf8"), "last good\n");
 	assert.deepEqual(readdirSync(to).filter((name) => name.endsWith(".tmp")), []);
+});
+
+test("surveyImportPi says what an import would stage for a person's preview: counts and names, never a file's text, and the import's own refusals (#1293 PR 6)", () => {
+	const dir = hostAgent({ withExtensions: true, settings: { packages: ["npm:pi-web@1.2.3", "npm:@acme/pi-tools", "./local-pkg", "npm:pi-dispatch-admin"], extensions: [] } });
+	writeFileSync(join(dir, "mcp.json"), JSON.stringify({ mcpServers: {} }));
+	mkdirSync(join(dir, "skills", "../skills-bad name"), { recursive: true });
+	const packagesFile = join(dir, "pi-packages.json");
+	writeFileSync(packagesFile, JSON.stringify({ packages: [{ name: "pi-extra", version: "2.0.0" }] }));
+	const got = surveyImportPi({ from: dir, packagesFile });
+	assert.deepEqual(got, { models: true, skills: 1, append: true, mcp: true, extensions: ["my-tool"], extensionsMore: 0, blocked: 1, disabled: 0, packages: ["@acme/pi-tools", "pi-extra", "pi-web"], packagesMore: 0 });
+	assert.ok(!JSON.stringify(got).includes("sk-secret") && !JSON.stringify(got).includes("Be terse"), "names and counts alone");
+	// The import's own gates, in its order: nothing there, then a literal key in models.json.
+	assert.deepEqual(surveyImportPi({ from: join(dir, "absent") }), { refusal: "no-pi-setup" });
+	const leaky = hostAgent({ models: JSON.stringify({ providers: { openai: { apiKey: "sk-live-literal" } } }) });
+	assert.deepEqual(surveyImportPi({ from: leaky }), { refusal: "pi-literal-secret" });
+	// An extension the operator turned off in pi's own settings is left behind, counted.
+	const off = hostAgentWithEntries(["live", "retired"], { extensions: ["-extensions/retired/index.js"] });
+	const offGot = surveyImportPi({ from: off });
+	assert.deepEqual([offGot.extensions, offGot.disabled], [["live"], 1]);
+	// At most `listed` names, the rest counted.
+	const many = hostAgent({});
+	for (let i = 0; i < 25; i++) mkdirSync(join(many, "extensions", `ext-${String(i).padStart(2, "0")}`), { recursive: true });
+	const capped = surveyImportPi({ from: many });
+	assert.deepEqual([capped.extensions.length, capped.extensionsMore, capped.extensions[0]], [20, 5, "ext-00"]);
 });

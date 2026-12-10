@@ -133,7 +133,10 @@ import { makeGithubAppHook } from "./github-app-hook.mjs";
 import { egressOps, makeHostOperations, receiverOps } from "./host-operations.mjs";
 import { makeWorkerRestart } from "./worker-restart.mjs";
 import { bootRestartNeeded } from "./restart-needed.mjs";
-import { HOST_REQUESTS_VERSION } from "./setup-contract.mjs";
+import { HOST_LIMITS, HOST_REQUESTS_VERSION } from "./setup-contract.mjs";
+import { jobContainerName, sandboxNameOf } from "./container-names.mjs";
+import { surveyImportPi } from "./import-pi.mjs";
+import { agentDirFrom } from "./host-pi.mjs";
 import { acquireSetupLock } from "./setup-lock.mjs";
 import { doctorKey, parseDoctorRecord } from "./doctor-results.mjs";
 import * as nodeFs from "node:fs";
@@ -4797,6 +4800,31 @@ export async function startWorker(
 			const serviceDeps = { env, cwd: deployDir, platform: process.platform, euid: uid, fs: nodeFs, home: homedir(), moduleDir: dirname(fileURLToPath(import.meta.url)) };
 			const service = () => import("./service.mjs");
 			const egressSetup = () => import("./setup-egress.mjs");
+			// Issue #1293 (PR 6): `pi-dispatch import-pi --with-packages` into this host's overlay, when a person asks, as the
+			// worker's own bounded child (the doctor spawner's idiom: its own loop, its own crash, a kill at the bound). Never on a
+			// schedule (an interval of 0 arms nothing). None where PI_GLOBAL_PI_DIR names no overlay: the plan says so.
+			const importRuns = config.globalPiDir
+				? makeDoctorSpawnerFn({ cliPath: fileURLToPath(new URL("./cli.mjs", import.meta.url)), intervalMs: 0, timeoutMs: HOST_LIMITS.importBoundMs, args: ["import-pi", "--with-packages", "--to", config.globalPiDir], events: { overlapped: "import_pi_overlapped", spawnFailed: "import_pi_failed", finished: "import_pi_finished" }, log })
+				: null;
+			if (importRuns) extraClosers.push(importRuns);
+			// Issue #1293 (PR 6): the names a running job of this worker holds now, so no removal ever reaches one: each pickup's
+			// container (and its OpenShell sandbox's name) from the running list, and every live hold of the host budget, which
+			// takes a job's container name at its admission, before the container exists.
+			const heldNames = () => {
+				const names = new Set();
+				for (const j of worker.runningJobs?.list?.() ?? []) {
+					if (j?.id === undefined || j?.id === null) continue;
+					const name = jobContainerName(j.id);
+					names.add(name);
+					names.add(sandboxNameOf(name));
+				}
+				for (const e of worker.hostBudget?.entries?.() ?? []) {
+					if (e?.orphan || typeof e?.name !== "string") continue;
+					names.add(e.name);
+					names.add(sandboxNameOf(e.name));
+				}
+				return names;
+			};
 			const operations = makeHostOperations({
 				host: config.workerName,
 				doctor: () => doctorRuns,
@@ -4823,6 +4851,26 @@ export async function startWorker(
 				// Issue #1293 (PR 5, INT-HOST-SEAL-KEY): the seal opener, and this host's GitHub App for its webhook secret.
 				seal: hostSeal,
 				githubApp: config.github?.source === "app" ? makeGithubAppHook({ appId: config.github.appId, privateKey: config.github.privateKey, privateKeyPath: config.github.privateKeyPath, now }) : null,
+				// Issue #1293 (PR 6): this host's leftover job containers: each blessed venue's own lister (the boot seed's), a venue
+				// whose binary is absent listing none and one that cannot be listed named; removed through the venue's own
+				// gone-check with `force`, by the exact name the listing gave.
+				leftovers: {
+					async list() {
+						const rows = [];
+						const unread = [];
+						for (const [backend, listFn] of Object.entries(backends.listers()).filter(([b]) => config.backends.includes(b))) {
+							try {
+								for (const c of await listFn()) rows.push({ name: c?.name, venue: backend });
+							} catch (error) {
+								if (error?.code !== "ENOENT") unread.push(backend);
+							}
+						}
+						return { rows, unread };
+					},
+					held: heldNames,
+					remove: (name, venue) => backends.containerGone(name, { backend: venue }, { force: true }),
+				},
+				importPi: { overlayDir: config.globalPiDir, boundMs: HOST_LIMITS.importBoundMs, spawner: importRuns, survey: () => surveyImportPi({ from: agentDirFrom(env), packagesFile: env.PI_PACKAGES_FILE || join(deployDir, "pi-packages.json") }) },
 				now,
 			});
 			const hostRequests = startHostRequestsWorkerFn({ connection: valkeyConn(), host: config.workerName, operations, now, log });
