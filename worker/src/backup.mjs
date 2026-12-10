@@ -86,6 +86,11 @@ const FILES_DIR = "files";
 export const STOP_WAIT_MS = 60_000;
 /** How long Valkey may take to answer again after its start, before the writers are started regardless. */
 export const READY_WAIT_MS = 60_000;
+/**
+ * How long a restore waits for its worker to say it is back (its registry row's `startedAt`, issue #1293 PR 11's lab)
+ * before it runs doctor: doctor ran 40 ms after the worker's start and said no worker reports to Valkey.
+ */
+export const WORKER_BACK_WAIT_MS = 30_000;
 /** `--drain`'s default wait, `service restart --drain`'s. */
 export { DRAIN_TIMEOUT_S };
 /** How many of a long list a line names before it says how many more. */
@@ -785,6 +790,15 @@ export function defaultLive({ env, cwd }) {
 				return false;
 			}
 		},
+		// Issue #1293 (PR 11's lab): when this host's worker last started, as its registry row says (`host:h:<name>`'s
+		// `startedAt`, this host's own clock), or null where the row is not there or does not say.
+		async workerStartedAt(host) {
+			const { hostKey } = await import("./host-registry.mjs");
+			return withClient(async (client) => {
+				const n = Number(await client.hget(hostKey(host), "startedAt"));
+				return Number.isSafeInteger(n) && n > 0 ? n : null;
+			});
+		},
 	};
 }
 
@@ -872,7 +886,9 @@ function makeContext(deps) {
 		// The closed reason of the last step's failure (`because`), and when the first service stopped and everything was
 		// started again, for the report's `stoppedSec`.
 		failReason: null,
-		marks: { stopped: null, back: null },
+		marks: { stopped: null, back: null, restarting: null },
+		// How long a restore waits for its worker's registry row to say it started again before doctor runs.
+		workerBackWaitMs: deps.workerBackWaitMs ?? WORKER_BACK_WAIT_MS,
 		// Why the run is stopping part way (a signal, its deadline), or null; `abort` ends a step that may be ended.
 		stopping: null,
 		abort: new AbortController(),
@@ -955,7 +971,11 @@ function endReport(ctx, facts = {}) {
 	const ending = ctx.ending ?? { state: "failed", reason: "interrupted" };
 	const { stopped, back } = ctx.marks;
 	const stoppedSec = Number.isFinite(stopped) && Number.isFinite(back) && back >= stopped ? Math.round((back - stopped) / 1000) : null;
-	const record = { ...ctx.report, state: ending.state, reason: ending.reason ?? null, endedAt: ctx.now(), stoppedSec, facts };
+	// What the run's own ending did (`ctx.ending.did`: the half-written folder it removed, Valkey, the queues and the
+	// writers it started again), with its counts.
+	const did = ending.did ?? ctx.did ?? null;
+	const didFacts = did ? { folderRemoved: did.folderRemoved === true, valkeyStarted: did.valkeyStarted === true, queuesResumed: Number(did.queuesResumed) || 0, servicesStarted: Number(did.servicesStarted) || 0 } : {};
+	const record = { ...ctx.report, state: ending.state, reason: ending.reason ?? null, endedAt: ctx.now(), stoppedSec, facts: { ...facts, ...didFacts } };
 	try {
 		writeAtomically(join(ctx.cwd, BACKUP_RUN_FILE), runRecordText(record), ctx.fs);
 	} catch (error) {
@@ -989,6 +1009,31 @@ function takeLock(ctx, nothing) {
 	}
 	return held;
 }
+/**
+ * `--report` makes a run the console's (issue #1293 PR 11): every folder it trusts is held to the deployment folder's own
+ * rule (`strictFolders`), and it stops at the console's deadline (`REPORT_DEADLINE_MS`) unless `--deadline-ms` names one.
+ */
+function reportRun(ctx) {
+	ctx.strictFolders = true;
+	ctx.defaultDeadlineMs ??= REPORT_DEADLINE_MS;
+}
+
+/**
+ * The queues a drain paused and has not resumed yet, written into the run's record (`paused`) as they are paused and as
+ * they are resumed, so a run that dies with no handler run leaves the worker the names to resume (`host-backup.mjs`
+ * resumes them only once this process is gone, so the two never resume one twice). A record that cannot be written
+ * changes nothing here.
+ */
+function reportPaused(ctx, paused) {
+	if (!ctx.report) return;
+	ctx.report = { ...ctx.report, paused: [...paused] };
+	try {
+		writeAtomically(join(ctx.cwd, BACKUP_RUN_FILE), runRecordText(ctx.report), ctx.fs);
+	} catch (error) {
+		ctx.err(`error: the run's record could not say which queues it paused (${error?.code ?? error?.message})\n`);
+	}
+}
+
 /** The closed reason of a step's failure, kept beside its words for the refusal that says them. */
 const because = (ctx, reason, message) => {
 	ctx.failReason = reason;
@@ -1173,6 +1218,7 @@ async function drainFirst(ctx, live, seconds) {
 		return null;
 	}
 	ctx.out(`paused ${paused.held.join(" and ") || "nothing (already paused)"}: no new job starts here; waiting for the running ones to finish\n`);
+	if (paused.held.length > 0) reportPaused(ctx, paused.held);
 	const deadline = ctx.now() + seconds * 1000;
 	for (;;) {
 		if (ctx.stopping) {
@@ -1203,6 +1249,7 @@ async function resumeHeld(ctx, live, held) {
 	try {
 		await live.resume(held);
 		ctx.out(`resumed ${held.join(" and ")}\n`);
+		if (ctx.report) reportPaused(ctx, (ctx.report.paused ?? []).filter((q) => !held.includes(q)));
 		return true;
 	} catch (error) {
 		ctx.err(`error: ${held.join(" and ")} STAY PAUSED (${error.message}): run \`pi-dispatch resume\` once Valkey answers\n`);
@@ -1258,6 +1305,7 @@ async function stopWriters(ctx, writers, stopped, nothing = "Nothing was copied"
  */
 async function startAgain(ctx, { valkey, stopped, live, drained }) {
 	let ok = true;
+	ctx.marks.restarting = ctx.now();
 	const did = ctx.did ?? (ctx.did = newDid());
 	if (valkey) {
 		ctx.out(`starting ${valkey.describe}\n`);
@@ -1291,6 +1339,31 @@ async function startAgain(ctx, { valkey, stopped, live, drained }) {
 	}
 	ctx.marks.back = ctx.now();
 	return ok;
+}
+
+/**
+ * Waits, bounded (`workerBackWaitMs`), for the worker this run started again to say so in its registry row (a `startedAt`
+ * at or after the run began starting things again), so the doctor that follows sees it. A Valkey that does not answer,
+ * or a row that never says, ends the wait at its bound with a note; doctor runs either way.
+ */
+async function waitWorkerBack(ctx, live, host) {
+	if (typeof live.workerStartedAt !== "function") return;
+	const since = ctx.marks.restarting ?? ctx.now();
+	const deadline = ctx.now() + ctx.workerBackWaitMs;
+	for (;;) {
+		let at = null;
+		try {
+			at = await live.workerStartedAt(host);
+		} catch {
+			at = null;
+		}
+		if (Number.isSafeInteger(at) && at >= since) return;
+		if (ctx.now() >= deadline) {
+			ctx.out(`note: the worker did not say it started again within ${Math.round(ctx.workerBackWaitMs / 1000)} s, so doctor may not see it yet\n`);
+			return;
+		}
+		await ctx.sleep(ctx.pollMs);
+	}
 }
 
 /** What a run's ending did, for its report: the half-written folder it removed, and what it started and resumed again. */
@@ -1359,6 +1432,7 @@ async function backupCommand(argv, ctx) {
 	if (positionals.length !== 1) return usage(ctx, "backup takes one folder");
 	const timeout = drainTimeoutOf(values);
 	if (timeout.error) return usage(ctx, timeout.error);
+	if (values.report && !values.check) reportRun(ctx);
 	const deadline = deadlineOf(ctx, values);
 	if (deadline.error) return usage(ctx, deadline.error);
 	if (values.json && !values.check) return usage(ctx, "--json goes with --check");
@@ -1714,7 +1788,8 @@ export function tokensRevokedSince({ backupText, currentPath, fs = nodeFs }) {
 		return { refused: String(error?.message ?? error) };
 	}
 	const held = new Set([...now.tokens, ...keptTokens(now)].map((t) => t.sha256));
-	return { revoked: [...then.tokens, ...keptTokens(then)].filter((t) => !held.has(t.sha256)).map((t) => `${t.name} (${t.role})`), current: currentText };
+	const gone = [...then.tokens, ...keptTokens(then)].filter((t) => !held.has(t.sha256));
+	return { revoked: gone.map((t) => `${t.name} (${t.role})`), tokens: gone.map((t) => ({ name: t.name, role: t.role })), current: currentText };
 }
 
 /**
@@ -1782,7 +1857,7 @@ export async function restoreFindings({ folder, manifest, env, cwd, home, live, 
 	const notes = [];
 	// The same findings as closed facts (issue #1293 PR 11, `--json`): one-shot rows, each window and its shortfall, the
 	// held jobs' ids, the count of newer records, and which notes apply.
-	const rows = { oneShots: [], windows: [], held: [], newer: 0, notes: [] };
+	const rows = { oneShots: [], windows: [], held: [], newer: 0, notes: [], revoked: [] };
 	const stores = resolveStores({ env, cwd, home, fs });
 	const pathOf = (id) => stores.find((s) => s.id === id)?.path ?? null;
 	const entryOf = (id) => manifest.entries.find((e) => e.store === id);
@@ -1843,7 +1918,10 @@ export async function restoreFindings({ folder, manifest, env, cwd, home, live, 
 		const backupText = read(join(folder, ...tokensEntry.name.split("/")));
 		const judged = backupText === null ? { refused: "the backup's console tokens file could not be read" } : tokensRevokedSince({ backupText, currentPath: pathOf("console-tokens"), fs });
 		if (judged.refused) tokensProblem = judged.refused;
-		else revoked = judged.revoked;
+		else {
+			revoked = judged.revoked;
+			rows.revoked = judged.tokens ?? [];
+		}
 	}
 	rows.newer = newer.length;
 	return { oneShots, windows, held, newer, revoked, tokensProblem, notes, rows };
@@ -2012,6 +2090,7 @@ async function restoreCommand(argv, ctx, deps) {
 	if (positionals.length !== 1) return usage(ctx, "restore takes one folder");
 	const timeout = drainTimeoutOf(values);
 	if (timeout.error) return usage(ctx, timeout.error);
+	if (values.report) reportRun(ctx);
 	const deadline = deadlineOf(ctx, values);
 	if (deadline.error) return usage(ctx, deadline.error);
 	if (values.check && (values.drain || values.yes || values["files-only"] || values["deadline-ms"] !== undefined || values.report)) return usage(ctx, "--check changes nothing, so it takes no --drain, --yes, --files-only, --deadline-ms or --report");
@@ -2193,6 +2272,7 @@ async function restoreCommand(argv, ctx, deps) {
 			return refuse(ctx, what, reason, wrote ? "failed" : "refused");
 		}
 		ctx.out(`restored ${restored} file(s)${kept > 0 ? `, kept ${kept} run record(s) newer than the backup` : ""}${valkeyStopped ? ` and the ${valkey.volume} volume` : ""}; running doctor\n`);
+		if (stopped.some((w) => w.id === "worker")) await waitWorkerBack(ctx, live, workerName(deploymentOf(ctx).env ?? dep.env));
 		const doctorCode = await ctx.runDoctor(deploymentOf(ctx).env ?? dep.env);
 		ctx.ending = doctorCode === 0 ? { state: "completed", reason: null } : { state: "completed", reason: "doctor-failed" };
 		return doctorCode === 0 ? 0 : 1;
@@ -2215,6 +2295,7 @@ async function restoreCheckFacts({ manifest, sha256, findings, valkey, archive, 
 	const flowOk = (v) => typeof v === "string" && /^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/.test(v);
 	const typeOk = (v) => ["cron", "label", "comment", "pull_request", "issue", "watch"].includes(v);
 	const held = rows.held.map((id) => publishedJobId(String(id))).filter(Boolean);
+	const revokedRows = (rows.revoked ?? []).filter((t) => typeof t?.name === "string" && /^[a-z0-9][a-z0-9._-]{0,31}$/.test(t.name) && typeof t?.role === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(t.role)).map((t) => ({ name: t.name, role: t.role }));
 	const at = Date.parse(manifest.at);
 	return {
 		v: 1,
@@ -2239,6 +2320,9 @@ async function restoreCheckFacts({ manifest, sha256, findings, valkey, archive, 
 		heldMore: Math.max(0, held.length - LISTED),
 		newer: rows.newer,
 		notes: [...new Set(rows.notes)],
+		// The console's sign-in tokens that stay revoked, by name and role (a name off a token's shape is left out).
+		revoked: revokedRows.slice(0, LISTED),
+		revokedMore: Math.max(0, revokedRows.length - LISTED),
 		writers,
 	};
 }

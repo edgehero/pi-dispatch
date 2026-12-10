@@ -41,7 +41,8 @@ viewer, a read-only console and a page a job wrote never reach them, and each co
   outright (with no chance to start things again) leaves the deployment's setup lock and its paused queues behind; the
   host's worker clears exactly those, the lock that run's own process held and the queues its record says it paused,
   and shows the run as interrupted. A setup lock any other process left behind stays: the console then says its holder
-  is gone and shows the command that removes `.pi-dispatch-setup.lock` on that host.
+  is gone and shows the command that removes `.pi-dispatch-setup.lock` on that host. After a restore, doctor runs
+  once the host's worker says it is back (30 seconds at most), so its result sees the worker.
 
 The commands themselves, folded under each button as the fallback, run on the host in the deployment folder, as the
 account the service runs as:

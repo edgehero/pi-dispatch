@@ -52,7 +52,9 @@ const only = (v, allowed) => object(v) && Object.keys(v).every((k) => allowed.in
 const TOKEN_NAME_RE = /^[a-z0-9][a-z0-9._-]{0,31}$/;
 const UNIT_RE = /^[A-Za-z0-9][A-Za-z0-9._@-]{0,127}$/;
 const VERSION_RE = /^\d{1,9}\.\d{1,9}\.\d{1,9}(?:-[0-9A-Za-z.-]{1,40})?$/;
-const FACT_KEYS = Object.freeze(["entries", "bytes", "scope", "secret", "restored", "kept", "skipped"]);
+const FACT_KEYS = Object.freeze(["entries", "bytes", "scope", "secret", "restored", "kept", "skipped", "folderRemoved", "valkeyStarted", "queuesResumed", "servicesStarted"]);
+/** What a run's own ending did (`ctx.ending.did`): two yes-or-no facts among the counts. */
+const FACT_FLAGS = Object.freeze(["folderRemoved", "valkeyStarted"]);
 /** A queue a drain pauses: the shared one, or a host's own (`hostQueueName`). */
 export const PAUSED_QUEUE_RE = /^pi-jobs(?:@[A-Za-z0-9][A-Za-z0-9._-]{0,63})?$/;
 
@@ -63,7 +65,7 @@ function factsOf(v) {
 	const out = {};
 	for (const k of FACT_KEYS) {
 		if (v[k] === undefined) continue;
-		if (k === "scope" ? !["full", "files-only"].includes(v[k]) : !count(v[k])) return null;
+		if (k === "scope" ? !["full", "files-only"].includes(v[k]) : FACT_FLAGS.includes(k) ? typeof v[k] !== "boolean" : !count(v[k])) return null;
 		out[k] = v[k];
 	}
 	return out;

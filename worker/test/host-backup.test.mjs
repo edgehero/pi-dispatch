@@ -370,9 +370,7 @@ test("the run's record: the command writes running then how it ended, and the wo
 	const plan = await b.plan("backup", { jobs: "drain", sessions: false });
 	await b.apply("backup", { jobs: "drain", sessions: false }, plan.digest, { id: REQ, by: "alice" });
 	// The detached run, played here: the command with the argv the worker built, in the deployment folder.
-	// The command of PR 10's tip takes `--deadline-ms`; until this branch is rebased onto it, the run here leaves it out.
-	const built = launched[0].argv.slice(2);
-	const argv = built.filter((a, i) => a !== "--deadline-ms" && built[i - 1] !== "--deadline-ms");
+	const argv = launched[0].argv.slice(2);
 	assert.equal(argv[0], "backup");
 	const seen = [];
 	const writers = cliDeps(d).writers.map((w) => ({ ...w, stop: async () => { seen.push(readRunRecordFile({ deployDir: d.cwd })?.state); return w.stop(); } }));
@@ -546,7 +544,7 @@ test("Restore's plan: the manifest it is bound to, and the console's sign-in tok
 		const line = JSON.parse(got.stdout.trim());
 		return { ...got, stdout: `${JSON.stringify(edit(line))}\n` };
 	};
-	// The command of PR 10's tip lists them; until the rebase, a fake check adds the list to the real check's line.
+	// The real check lists them (below); a check line edited here holds the digest and the shape to them.
 	let revoked = [{ name: "alice", role: "operator" }, { name: "ci-bot", role: "agent" }];
 	const h = hostBackup(d, { check: withLine((line) => ({ ...line, revoked, revokedMore: 0 })) });
 	const plan = await h.b.plan("restore", { backup: id, jobs: "drain" });
@@ -557,7 +555,7 @@ test("Restore's plan: the manifest it is bound to, and the console's sign-in tok
 	revoked = [...revoked, { name: "dave", role: "viewer" }];
 	assert.deepEqual(await h.b.apply("restore", { backup: id, jobs: "drain" }, plan.digest, { id: REQ }), { state: "refused", reason: "plan-stale" });
 	// A token off its shape, and a check that names no manifest, are no plan.
-	for (const edit of [(l) => ({ ...l, revoked: [{ name: "Alice <x>", role: "operator" }] }), (l) => ({ ...l, revoked: [{ name: "alice", role: "operator", sha256: "x" }] }), (l) => ({ ...l, manifestSha256: undefined }), (l) => ({ ...l, manifestSha256: "x".repeat(64) })]) {
+	for (const edit of [(l) => ({ ...l, revoked: [{ name: "Alice <x>", role: "operator" }] }), (l) => ({ ...l, revoked: [{ name: "alice", role: "operator", sha256: "x" }] }), (l) => ({ ...l, manifestSha256: undefined }), (l) => ({ ...l, manifestSha256: "x".repeat(64) }), (l) => ({ ...l, revoked: undefined })]) {
 		assert.deepEqual(await hostBackup(d, { check: withLine(edit) }).b.plan("restore", { backup: id, jobs: "drain" }), { state: "refused", reason: "process-failed" });
 	}
 });
@@ -643,4 +641,84 @@ test("the worker's host operations take the stale-aware lock, and their backup m
 	assert.ok(src.includes("lock: () => acquireSetupLockNamingStale(deployDir),"), "the host operations' lock");
 	assert.doesNotMatch(src, /\bacquireSetupLock\(/, "no bare lock beside it");
 	assert.ok(src.includes("queues: [QUEUE, hostQueueName(config.workerName)],"), "the two queues a drain of this host pauses");
+});
+
+// ---- After PR 10's command fixes: the console's run, end to end ----------------------------------------------------------
+
+test("the console's run is the command's own rules: its deadline the report's, strict folders, the record of what its ending did (after PR 10)", async () => {
+	const { REPORT_DEADLINE_MS } = await import("../src/backup.mjs");
+	assert.equal(BACKUP_LIMITS.deadlineMs, REPORT_DEADLINE_MS, "the worker's deadline is the command's own for a report");
+	assert.ok(BACKUP_LIMITS.runMaxMs > REPORT_DEADLINE_MS, "systemd's bound stays above it");
+	const d = deployment();
+	// A SIGTERM during the drain: the queues it paused are resumed, the folder it made removed, the lock given back, and the
+	// record says interrupted with what the ending did; while it drained, the record named the queues it had paused.
+	const { EventEmitter } = await import("node:events");
+	const signals = new EventEmitter();
+	const lockEvents = [];
+	let calls = 0;
+	const seen = [];
+	const live = {
+		runningJobs: async () => {
+			calls += 1;
+			if (calls === 2) {
+				seen.push(readRunRecordFile({ deployDir: d.cwd })?.paused);
+				signals.emit("SIGTERM");
+			}
+			return [{ id: "gh-1", what: "fix" }];
+		},
+		pause: async () => ({ held: ["pi-jobs", "pi-jobs@host-a"], kept: [] }),
+		resume: async () => {},
+		facts: async () => ({}),
+		heldNow: async () => new Set(),
+		ready: async () => true,
+	};
+	const timers = [];
+	const code = await runBackup([join(d.backups, "2026-12-10T093000Z"), "--drain", "--report"], cliDeps(d, [], { live: () => live, signals, setTimer: (ms) => (timers.push(ms), () => {}), lock: () => (lockEvents.push("taken"), { release: () => lockEvents.push("released") }) }));
+	assert.equal(code, 1);
+	assert.deepEqual(timers, [REPORT_DEADLINE_MS], "a report's run has the console's deadline when none is named");
+	assert.deepEqual(seen, [["pi-jobs", "pi-jobs@host-a"]], "the record named the paused queues while it drained");
+	assert.deepEqual(lockEvents, ["taken", "released"], "the handler's end gives the setup lock back");
+	const record = readRunRecordFile({ deployDir: d.cwd });
+	assert.deepEqual([record.state, record.reason, record.paused], ["refused", "interrupted", []], "resumed by the command itself: nothing left for the worker");
+	assert.equal(record.facts.queuesResumed, 2);
+	assert.equal(record.facts.folderRemoved, true);
+	assert.equal(existsSync(join(d.backups, "2026-12-10T093000Z")), false);
+	// A --report run holds every folder to the deployment folder's rule: one its group can write is refused.
+	chmodSync(d.backups, 0o775);
+	assert.equal(await runBackup([join(d.backups, "2026-12-10T093001Z"), "--yes", "--report"], cliDeps(d)), 1);
+	assert.equal(readRunRecordFile({ deployDir: d.cwd }).reason, "folder-unsafe");
+	chmodSync(d.backups, 0o700);
+});
+
+test("restore --check --json names the sign-in tokens that stay revoked, and a restore's doctor waits for its worker to say it is back (after PR 10)", async () => {
+	const d = deployment();
+	const entry = (name, role, n) => ({ name, role, sha256: String(n).repeat(64).slice(0, 64), createdAt: "2026-11-01T00:00:00.000Z" });
+	put(join(d.cwd, "console-tokens.json"), `${JSON.stringify({ version: 1, generation: 1, tokens: [entry("rob", "operator", 1), entry("old-viewer", "viewer", 3)] })}\n`, OLD, 0o600);
+	const id = await takeBackup(d);
+	put(join(d.cwd, "console-tokens.json"), `${JSON.stringify({ version: 1, generation: 2, tokens: [entry("rob", "operator", 1)] })}\n`, NOW, 0o600);
+	let out = "";
+	assert.equal(await runRestore([join(d.backups, id), "--check", "--json"], cliDeps(d, [], { out: (s) => (out += s) })), 0);
+	const line = JSON.parse(out.trim());
+	assert.deepEqual([line.revoked, line.revokedMore], [[{ name: "old-viewer", role: "viewer" }], 0]);
+	assert.equal(out.includes("3333"), false, "never a token's hash");
+	const plan = await hostBackup(d).b.plan("restore", { backup: id, jobs: "drain" });
+	assert.deepEqual(plan.plan.revoked, [{ name: "old-viewer", role: "viewer" }]);
+	// The command's own safety refusals at the check are the plan's, the folder's as this module's own.
+	for (const [reason, want] of [["tokens-unreadable", "tokens-unreadable"], ["entry-unsafe", "entry-unsafe"], ["key-path-refused", "key-path-refused"], ["manifest-changed", "manifest-changed"], ["folder-unsafe", "backup-dir-unsafe"]]) {
+		const refusing = async () => ({ code: 1, stdout: `${JSON.stringify({ v: 1, ok: false, reason })}\n`, timedOut: false });
+		assert.deepEqual(await hostBackup(d, { check: refusing }).b.plan("restore", { backup: id, jobs: "drain" }), { state: "refused", reason: want }, reason);
+	}
+	// The doctor after a restore waits, bounded, for the worker's registry row to say it started again.
+	let t = NOW;
+	const order = [];
+	let asked = 0;
+	const live = { runningJobs: async () => [], pause: async () => ({ held: [], kept: [] }), resume: async () => {}, facts: async () => ({}), heldNow: async () => new Set(), ready: async () => true, workerStartedAt: async () => (asked++ < 2 ? null : t) };
+	const code = await runRestore([join(d.backups, id), "--yes"], cliDeps(d, [], { live: () => live, now: () => (t += 1000), runDoctor: async () => (order.push(`doctor after ${asked} asks`), 0) }));
+	assert.equal(code, 0);
+	assert.deepEqual(order, ["doctor after 3 asks"]);
+	// One that never says ends the wait at its bound, and doctor runs regardless.
+	const never = { ...live, workerStartedAt: async () => null };
+	const notes = [];
+	assert.equal(await runRestore([join(d.backups, id), "--yes"], cliDeps(d, [], { live: () => never, now: () => (t += 10_000), workerBackWaitMs: 30_000, out: (s) => notes.push(s), runDoctor: async () => 0 })), 0);
+	assert.ok(notes.some((n) => /the worker did not say it started again within 30 s/.test(n)), notes.join(""));
 });

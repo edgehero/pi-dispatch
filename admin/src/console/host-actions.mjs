@@ -108,6 +108,11 @@ export function hostReasonWords(reason, { host = "the host", version = null, op 
     "canary-busy": `Another canary holds the deployment's lease now, so a second would wait for nothing. Run this one once it has finished. Nothing was asked.`,
     "setup-busy": `${host}'s deployment is busy with an upgrade or a setup step, so nothing was started beside it. Try again when it has finished.`,
     // The PR 11 lab: the lock's holder is gone, which no request removes (a backup's own run aside: its worker does).
+    // PR 10's own safety refusals, as a restore's check meets them.
+    "entry-unsafe": `A file of that backup is a link, not a plain file, or another account's, so ${host} does not restore it. Nothing was changed.`,
+    "key-path-refused": `That backup would put a forge key back where neither its .env nor ${host}'s names a key path, so it is not restored. Nothing was changed.`,
+    "tokens-unreadable": `${host}'s console tokens file, or the backup's, could not be read, so which sign-in tokens were revoked since cannot be told and a revoked one must not come back. Nothing was changed.`,
+    "manifest-changed": `That backup's manifest changed while it was being checked, so nothing was restored. Preview it again.`,
     "setup-lock-stale": `${host}'s deployment setup lock is held by a process that is gone, so nothing was started: no upgrade or setup step runs there now. Remove the file .pi-dispatch-setup.lock from its deployment folder on ${host}, then try again.`,
     // Issue #1322 (PR 11): a backup's and a restore's own, the command's check's included.
     "no-backup-dir": `${host} names no folder for its backups (PI_BACKUP_DIR), so there is nowhere to write one. Set it on the Backup card of the console on ${host}, then preview again. Nothing was asked.`,
