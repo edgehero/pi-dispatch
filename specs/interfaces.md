@@ -16667,6 +16667,60 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   tickets/keys/invitation links never enter the snapshot. Operator key-slot metadata follows the same selected
   host-shell keys, deployment-file overrides and settings-overlay precedence as the child, refusing invalid
   sources without spawning a process. `dispatch_setup` remains a read, never a setup executor.
+- **The GitHub App** (AMENDED 2026-12-10, issue #1265, closes `OQ-054`; `DES-GH-APP-MANIFEST-SETUP`): under the same
+  grant, the console runs `pi-dispatch setup github --frames` on its own host, the worker's checked entry with exactly that
+  argv, `shell:false`, the deployment as its cwd, every input on stdin (`admin/src/setup-github-app.mjs`), the way the
+  subscription sign-in runs `auth login --frames`. A long-lived child, unlike the one-request setup child above: it
+  speaks JSON lines both ways, each command with a `ref` and one `answer` frame for it, plus `created`, `refused` and
+  `ended` frames of its own, held to their shape on both sides (`setup-contract.mjs`: `githubAppStartOf`,
+  `githubCallbackOf`, `githubAppFrameOf`, `GITHUB_APP_REASONS`, `GITHUB_APP_LIMITS`; the frames table is that module's).
+  - **The start** `{ shape, webhookUrl?, org?, name, lan? }`: `webhook` (with its receiver's http or https address),
+    `no-webhook` or `merge-identity`; an organization's login; the App's name as `githubAppName` leaves it (the console
+    shows it before the confirm); `lan`, the console's own address on its local network where the confirm came in on its
+    LAN listener (`arrivedOverLan`). The child binds 127.0.0.1 on a port of the kernel's choice (and, with `lan`, the
+    form alone on that address) and answers `open`: `http://<address>:<port>/start/<door>`, `door` 32 random bytes.
+  - **The listener** serves two paths and nothing else. `GET /start/<door>`: `setup github`'s own self-submitting form,
+    posting the manifest to GitHub's form with `?state=<state>` (32 random bytes made by the child, never sent to the
+    console), with `no-store`, `no-referrer` (GitHub never sees the door) and a policy that lets that page post to
+    `https://github.com` alone. Without the door the form is a 404, so no other process on the host reads the state.
+    `GET /callback` on loopback alone: the state compared in constant time; a missing one is `state-missing`, another's
+    (another setup's, or none) `state-mismatch`, a missing code `code-missing`, and once one callback carrying this
+    setup's state has taken the conversion every later one is `code-used`, whatever code it carries. The conversion is
+    `POST /app-manifests/{code}/conversions`, once, bounded at 10 seconds; one GitHub refuses ends the setup
+    (`conversion-failed`, its code spent). The page the browser lands on says what happened in plain words.
+  - **A browser not on the host** (a LAN listener, a tunnel, a proxy): GitHub sends it to 127.0.0.1, which there is the
+    browser's own machine; the person pastes the address the tab ends on into the console (`github-app-callback`), which
+    judges its shape first (`githubCallbackOf`: exactly `http://127.0.0.1:<this setup's port>/callback`, no user,
+    password or fragment, one code and one state, each a short URL-safe token; `localhost` included in what is refused,
+    since GitHub sends the browser to exactly the manifest's address) and then hands it to the child, which judges the
+    state and converts as for the browser's own callback. The address carries a one-time code, so it is a private input
+    (the "Private key state" store above: 60 seconds, one per session, never in a ticket, diff, flash, log or audit row).
+    A tunnel's browser reaches the form only where the listener's port is forwarded too: the confirm's preview says so.
+  - **What reaches the console**: the App's id, slug, owner and page; a write's plan (the key file's name, and each
+    `.env` line's key with its value before and after, none of them a secret; `WEBHOOK_SECRET` as `write`, `kept` or
+    `none`); an installation plan (ids and accounts, the id set now); digests; and a sealed copy of the key. Never the
+    App's key, its webhook or client secret, GitHub's code, the state or (but in the create's own answer) the door.
+  - **Write the key** (`write`, bound to the plan's digest over the `.env`'s bytes and identity, the key file's name and
+    the App's id): under the deployment's setup lock, the key at 0600 by an exclusive create that never follows a link
+    and never writes over a file, then the App's lines through `updateEnvFile` (`setup github`'s: the source, id and key
+    path overwritten, `GITHUB_INGEST` as `setup github` decides it, `WEBHOOK_SECRET` only where none is set). The
+    `.env` is judged by `privateEnv`; a file not private, a key file there or an inline key already set refuses. A
+    failure after the key file is written is `partial`. The merge identity writes `MERGE_APP_ID` and
+    `MERGE_APP_PRIVATE_KEY_PATH` alone (`GITHUB_APP_KEYS`).
+  - **The installation** (`plan: "installation"`, then `installation { id, expected }`): `GET /app/installations` with
+    the App's JWT (`mintAppJwt`), at most 20 listed, the id written only if GitHub lists it (`installation-unknown`),
+    none listed `installations-none`.
+  - **A sealed copy** (`seal { sealKey, sealKeyId, binding }`): only once the key is written here, only as this shape's
+    inline key name (`GITHUB_APP_PRIVATE_KEY` or `MERGE_APP_PRIVATE_KEY`) and only for `env-set`, the PEM flattened to
+    one line (`\n` for each newline, the form `normalizeAppPrivateKey` reads back) and sealed by `sealForHost` to the
+    binding the console's host request client made (`INT-HOST-SEAL-KEY`). The console never holds the key.
+  - **Its life**: one setup per console, bound to the console session that confirmed Create on GitHub (its id and its
+    person; another sign-in's step is refused), ended by `end`, by stdin's close, by that sign-in ending (asked every
+    second), 10 minutes after the start with no App created (`callback-timeout`) and 30 minutes after it in any case
+    (`session-timeout`). Ending closes the listener (a late callback finds no port, a late paste is `session-ended`) and
+    drops what the child held. Output is cut at 64 KiB, and a command unanswered in 30 seconds is `process-failed`,
+    refused for a plan and unknown for a write. A page reads what every operator may (`setup-github-app.mjs` `view`): the
+    step, the shape, the name, who started it, the App's facts, the port and the refusals said, never the door.
 - **Acceptance**: `REQ-BROWSER-FIRST-RUN-SETUP`; tests verify the real packaged child boundary,
   expected-input writer, session isolation, lifecycle limits, counterexamples and meaningful end-to-end effects.
 
@@ -16969,6 +17023,13 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
 - **Authority**: write access to Valkey (the owner's decision, 2026-12-09). The residuals, a Valkey writer asking any
   host for any operation and swapping a host's published seal key, are `OQ-063`. No model tool enqueues a request, reads
   a plan or applies one.
+- **AMENDED 2026-12-10 (issue #1265), the GitHub App's key to another host**: no new operation. The console's Copy the
+  key (`github-app-share`) is a secret's `env-set` of `GITHUB_APP_PRIVATE_KEY` (or `MERGE_APP_PRIVATE_KEY`), Add, or
+  Replace where the slot is set, with the restart `later`; the request, its plan, its digest, its sealed shape and its
+  removal are a secret's, unchanged. Only who seals differs: the client's `askHost` takes a sealer in place of a value
+  (`secret: { keyId, seal }`), calls it with the row's key and the binding it made for the request, and sends what comes
+  back only where it holds `sealedShape` and names the row's key id (`process-failed` otherwise). The sealer is the
+  GitHub App's setup child on the console's own host, which holds the key (`INT-CONSOLE-SETUP-HOST`, "The GitHub App").
 - **Traces to**: `DES-BROWSER-MANAGED-DEPLOYMENT`, `INT-CONSOLE-SETUP-HOST`, `INT-SANDBOX-CONTROL-CONTRACT`,
   `INT-HOST-SEAL-KEY`, `INT-HOST-REGISTRY-CONTRACT`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-CONSOLE-SECURITY`, `OQ-063`.
 
@@ -17051,6 +17112,12 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   be trusted is never used or written over: every preview then says it cannot tell whether the key changed, behind a
   danger confirm, and pins nothing. On Windows, where no owner and mode can be checked, the pins stay in the console's
   memory as before.
+- **AMENDED 2026-12-10 (issue #1265), a value the console never holds**: the GitHub App's private key is sealed by the
+  setup child that holds it, to the binding the console's client made for the request, with the same `sealForHost`; the
+  console checks the shape and the key id of what comes back and sends it, and the pin above applies (the share's
+  preview reads the plan's key id and warns on a change). The PEM rides as one line, each newline written `\n`, which
+  the worker's own reader turns back (`normalizeAppPrivateKey`); an RSA key of 2,048 bits so written is about 1.7 KB,
+  inside the 4,096 bytes a sealed value may hold. UNCHANGED, checked: the file, the row, the binding, opening, removal.
 - **Traces to**: `DES-BROWSER-MANAGED-DEPLOYMENT`, `INT-HOST-REQUESTS`, `INT-HOST-REGISTRY-CONTRACT`,
   `REQ-CONSOLE-SECURITY`, `OQ-063`.
 
@@ -21083,3 +21150,4 @@ is said before a run draws it.
 | 2026-12-10 (#1293, PR 6a, the host operations) | **`INT-HOST-REQUESTS` IMPLEMENTED for `leftover-remove` and `import-pi`**, AMENDED with them as built: `leftover-remove`'s input (`{ name }` or `{ all: true }`, `leftoverName`), its plan (at most 32 `{ name, venue }` in the job namespace no running pickup or live budget hold carries, `more`, `held`, `unread`), its refusals (`leftover-gone`, `leftover-held`, `unavailable`), its digest (the containers it would remove), its apply (planned again, each name asked again, removed through the venue's `containerGone` with `force`, each container's `outcome`); `import-pi` as the worker's bounded child into `PI_GLOBAL_PI_DIR` (10 minutes, one at a time), its plan from `surveyImportPi` (names and counts, never a file's text, no package manager spawned), its refusals (`no-overlay-dir`, `no-pi-setup`, `pi-literal-secret`) and its digest binding the survey; neither a setup child operation; the reasons and effects `remove-leftover`, `start-import`; `resume` no host request (the console resumes the `.env`'s Valkey itself, `fleet-resume-deployment`), and `canary` not built, with why. **UNCHANGED, checked**: `INT-HOST-REGISTRY-CONTRACT` (no new row field), `INT-HOST-SEAL-KEY` (no sealed value in either), `INT-CONSOLE-AUDIT-LOG` (three new kinds through the existing funnel, `host-leftover-remove`, `host-import-pi`, `fleet-resume-deployment`, no new field), `INT-CONSOLE-SETUP-HOST` (no new child operation). **Code evidence**: worker/src/setup-contract.mjs -> HOST_OPERATIONS, LEFTOVER_OUTCOMES, leftoverName, HOST_LIMITS.leftoversMax, HOST_LIMITS.importBoundMs; worker/src/host-operations.mjs (`leftovers`, `importPi`); worker/src/import-pi.mjs -> surveyImportPi; worker/src/start.mjs; admin/src/console/host-actions.mjs; admin/src/read-model.mjs -> killSwitchPlan, resumeDeployment; admin/src/console/actions.mjs -> fleet-resume-deployment. |
 | 2026-12-10 (#1293, PR 6b, the sign-in on any host) | **`INT-HOST-REQUESTS` IMPLEMENTED for `auth-login`, `auth-logout`, `auth-usage` and `auth-trial`**, AMENDED with them as built: the inputs (`{ connection }`, and a sign-in's three steps), the refusals before anything runs, each plan and what its digest binds, the applies (the host's own `auth.logout`, `runtime.usage` and `grantOneTrial`), the sign-in as a bounded session of the worker's own `auth login --frames` child (one per host, killed at 5 minutes, on a cancel after 2 seconds, past 64 KiB or a fifth question, and with the worker), its record at `host:login:<host>:<session>` with its shape and TTLs, the answer sealed at its apply alone and its job removed as it ends, the queue alone and a seal key required for a sign-in, the console's read and session keeping, and the new operations, reasons, effects and limits. **`INT-HOST-SEAL-KEY` AMENDED**: a sign-in's answer is a second sealed value, its binding's key `<connection>/<session>/<ask>` and its operation `auth-login`. **UNCHANGED, checked**: `INT-HOST-REGISTRY-CONTRACT` (no new row field: a worker's `hostRequests` and seal key say what a sign-in needs), `INT-CONSOLE-SETUP-HOST` (no child operation added; the console's own browser sign-in as it is), `INT-AUTH-CONNECTIONS-FILE-CONTRACT`, `INT-SUBSCRIPTION-CREDENTIAL-STORE` and `INT-SUBSCRIPTION-QUOTA-KEY` (written by the same code the CLI runs). **Code evidence**: worker/src/host-auth.mjs -> makeHostLogins, makeAuthOperations, loginFrameShape, parseLoginRecord, hostLoginKey, loginSealKey; worker/src/setup-contract.mjs -> HOST_AUTH_OPERATIONS, AUTH_LOGIN_STEPS, AUTH_STATES, hostInputOf, validHostResult; worker/src/host-requests.mjs -> hostRequestOf, carriesSealed; worker/src/host-operations.mjs; worker/src/start.mjs; admin/src/host-requests-client.mjs -> hostTransport, askHost, readLogin; admin/src/console/host-auth.mjs. |
 | 2026-12-10 (#1293, PR 6b, its security review) | **`INT-HOST-SEAL-KEY` AMENDED**, the console's pin is durable: `console-seal-pins.json` beside the tokens file, its trust checks and its whole-file writes, first contact pins, a changed key said behind a danger confirm and moved only by a person's confirm in its audit row, an untrusted file never used or written over, Windows in memory. **`INT-HOST-REQUESTS` AMENDED**: no sign-in starts once the worker is stopping (`worker-stopping`), a frames login ends itself when its stdin ends, and a usage window's reset time is at most 8.64e15 ms (`INSTANT_MAX_MS`). **Code evidence**: admin/src/seal-pins.mjs -> makeSealPins, readSealPins, sealPinLine, firstPin, confirmPin; worker/src/host-auth.mjs -> makeHostLogins; worker/src/auth-cli.mjs -> runAuth; worker/src/auth-login-frames.mjs -> lineAnswers; worker/src/setup-contract.mjs -> INSTANT_MAX_MS. |
+| 2026-12-10 (#1265, #1293 PR 9, the GitHub App from the browser) | **`INT-CONSOLE-SETUP-HOST` AMENDED**, NEW bullet "The GitHub App" (closes `OQ-054`): `pi-dispatch setup github --frames`, run by the console under the host setup grant with that exact argv and every input on stdin, a long-lived child that speaks JSON lines both ways (a `ref` per command, one `answer` each, and `created`, `refused` and `ended` frames), held to `setup-contract.mjs`'s `githubAppStartOf`, `githubCallbackOf` and `githubAppFrameOf`; its loopback listener's two paths (the form behind a 32-byte door, posting the manifest with a 32-byte `state` the console never sees, `no-store`, `no-referrer` and a policy that lets it post to GitHub alone; the callback, its state compared in constant time and its code converted once, `state-missing`, `state-mismatch`, `code-missing` and `code-used` for the rest); the form served on the console's LAN address too where the confirm came in there, never the callback; a browser not on the host pastes the address GitHub sent it to, judged by its shape in the console and by its state in the child, held as a private input; what reaches the console (facts, plans of names and values that are no secret, digests, a sealed copy) and what never does (the key, the webhook and client secrets, the code, the state, and the door but in the create's own answer); Write the key under the setup lock, bound to its plan, at 0600 by an exclusive create, `setup github`'s lines; the installation read with the App's JWT; a sealed copy of the key for another host; one setup per console, bound to the confirming session, ended by `end`, stdin's close, that sign-in ending, 10 minutes without an App and 30 in all. **`INT-HOST-REQUESTS` AMENDED**: no new operation; Copy the key is a secret's `env-set`, and `askHost` takes a sealer in place of a value, sending its answer only where it holds `sealedShape` and the row's key id. **`INT-HOST-SEAL-KEY` AMENDED**: a value the console never holds is sealed by the setup child that holds it, to the binding the client made, one line with `\n` for each newline. **UNCHANGED, checked**: the setup child's one-request contract and its operation set (`SETUP_OPERATIONS` gains nothing: the GitHub App is a child of its own), `INT-HOST-REGISTRY-CONTRACT`, `INT-ENV-REGISTRY` (the App's keys keep their classes), `INT-CONSOLE-AUDIT-LOG` (six new kinds in the existing `write` action, the kind charset unchanged). |

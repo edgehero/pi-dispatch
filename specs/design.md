@@ -3509,6 +3509,29 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
 - **Gate ladder fit** (`DES-CLI-SURFACE`): operator-typed, and every write individually consented with
   the content shown first; secrets never printed, redacted in every error path. There is deliberately
   no `--yes` here — unlike `up`'s docker actions, these writes carry credentials.
+- **From the browser (AMENDED 2026-12-10, issue #1265, closes `OQ-054`)**: the console runs the same flow on its own
+  host as `setup github --frames`, its child under the host setup grant (`INT-CONSOLE-SETUP-HOST`, "The GitHub App"),
+  and the person drives it with buttons, each behind its preview, its Confirm and its audit row: **Create on GitHub**
+  writes nothing (it starts the child, whose listener serves this entry's own form, and the confirm's answer alone
+  carries the form's address, which the page opens in a new tab), GitHub's way back reaches the listener (or, from a
+  browser not on the host, is pasted into the console and handed over), **Write the key on <host>** writes the key and
+  the `.env` lines this entry's consented block writes, **Install the App on GitHub** opens GitHub's own install page
+  (still a consent screen nobody automates), the installation id is read back with the App's JWT and written behind
+  its own Confirm, and **Copy the key to <host>** sends the key to another host sealed to that host's key
+  (`INT-HOST-SEAL-KEY`), sealed by the child that holds it. The merge identity's App (`--merge-identity`) is the same
+  flow with its own shape. What the browser flow adds to the terminal one: a fresh random `state` on GitHub's form,
+  checked at the way back in constant time (the terminal flow trusts its loopback and its one waiting run), the form
+  behind a random door so no other process on the host reads that state, and one conversion per setup, every later
+  callback refused. `setup github` itself is UNCHANGED, checked: its prompts, its flags and its listener (it shares
+  `buildManifest`, `buildFormPage`, `mintAppJwt` and the name rule, which moved to `setup-contract.mjs` as
+  `githubAppName`). REJECTED: a manifest form served by the console (its `form-action 'self'` would have to admit
+  github.com on a page of its own origin, and a blob or about:blank page inherits that policy); a credential-writing
+  GET on the console (its GETs stay side-effect free; the listener's callback is the child's, on loopback, and converts
+  nothing it may write until the person's second Confirm); `window.open` after the confirm (a popup blocker stops a
+  window opened after an await; the answer is a link the person clicks); the callback on the LAN listener (GitHub's
+  code would cross the network on every setup, where a pasted one crosses it only when the person's browser is
+  elsewhere); `localhost` as a pasted host (GitHub sends the browser to exactly the manifest's `127.0.0.1`); and the
+  console reading the key to seal it (the child that holds it seals it, so the console process never holds it).
 - **Rejected**: shipping a maintainer-registered OAuth client for device flow (inserts a maintainer
   dependency into a self-hosted trust chain); auto-installing the App (the install page is a GitHub
   consent screen — automating a consent screen defeats it); a real host as the `--no-webhook` placeholder
@@ -3525,7 +3548,8 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   doctor deliberately only sniffs and never reads whole; and the boot read as a gate, which would stop a worker over a
   read that failed while its jobs could run.
 - **Traces to**: `DES-CLI-SURFACE`, `REQ-DEPLOYMENT-BOOTSTRAP`, `CONST-TOKEN-SCOPED-PER-JOB`,
-  `REQ-BRANCH-PROTECTION-PRECONDITION`, `SECURITY.md` (auth-source ladder)
+  `REQ-BRANCH-PROTECTION-PRECONDITION`, `SECURITY.md` (auth-source ladder), `INT-CONSOLE-SETUP-HOST`,
+  `REQ-CONSOLE-SECURITY`, `OQ-054` (RESOLVED)
 
 ## DES-LOCAL-EVENT-COALESCING
 
@@ -4106,7 +4130,20 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   narrowing, diff, confirmation and audit perform the save. No GET writes or arms a trigger. Missing folder/skill,
   invalid/repeated recipe and missing forge prerequisites remain visible. GitHub stays optional, showing published
   status, Connections and the complete terminal setup command. Browser App creation remains OPEN in `OQ-054`;
-  forge credential forms or host-login changes are not authorized by the API-key field's exception.
+  forge credential forms or host-login changes are not authorized by the API-key field's exception. AMENDED
+  2026-12-10 (issue #1265, `OQ-054` RESOLVED): the GitHub App is made on this page, through the grant's own child
+  (`DES-GH-APP-MANIFEST-SETUP`, "From the browser"), the terminal command folded below its buttons. That is the App's
+  manifest flow alone: no forge token form and no host login change comes with it.
+- **Every step a button, every command folded (AMENDED 2026-12-10, issue #1293, PR 9)**: where the console runs on the
+  step's host under the grant, each step is a button here and its command waits in the closed fold below it
+  (`kit.fallback`, "Or on the host"); without the grant, read-only or for another host's step, a line says why and
+  the same fold holds the command, so no page offers a command as the way in (the guard,
+  `console-host-pointers.test.mjs`). The overview's checklist sends a step to `/setup` where this page does it (the
+  worker, the egress proxy, a provider key, doctor and now the GitHub App), asks the host's own worker to start a
+  proxy another host's doctor found down, and sends the viewer token step to Access. A viewer's invitation is made on
+  Access (`p-dev-invite`), moved from the Ready panel, under the same grant and private result; the bootstrap card says
+  whether this console runs the steps and folds `up --console`. A command with a placeholder says what to put there in
+  its fold's own line.
 - **Audit and outcomes**: an audit append must succeed before apply; a failed/partial result has its compensating
   row. An intent is not a transaction across the audit, service manager and files. A crash after intent may leave
   an uncertain effect; typed readback, not an `ok` intent or child exit alone, decides what the page says. Never
@@ -4115,9 +4152,10 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
 - **Rejected**: a generic terminal or arbitrary shell runner; host authority inferred from the fleet/pointer;
   broad `up` from a page; forwarding raw child diagnostics; stale doctor interpreted as readiness; invitation
   links in shared panels; keys in ordinary diff/flash state; a stopped-job check presented as an admission fence;
-  service paths into a disposable npm cache; changes to the CSP to get the App manifest through unnoticed.
+  service paths into a disposable npm cache; changes to the CSP to get the App manifest through unnoticed (still
+  rejected: issue #1265 made the App without one).
 - **Traces to**: `REQ-BROWSER-FIRST-RUN-SETUP`, `INT-CONSOLE-SETUP-HOST`, `DES-OPERATOR-CONSOLE`,
-  `DES-FIRST-RUN-SETUP-WIZARD`, `REQ-CONSOLE-SECURITY`, `INT-CONSOLE-TOKENS-FILE-CONTRACT`, `OQ-054`.
+  `DES-FIRST-RUN-SETUP-WIZARD`, `REQ-CONSOLE-SECURITY`, `INT-CONSOLE-TOKENS-FILE-CONTRACT`, `OQ-054` (RESOLVED).
 
 ## DES-BROWSER-MANAGED-DEPLOYMENT
 
@@ -4160,7 +4198,9 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   `receiver-restart` and `egress-start` (PR 3); `env-set`, `env-unset` and `overlay-set` (PR 4); a sealed secret value
   for `env-set` (PR 5); `leftover-remove`, `pi-update`, `import-pi`, `auth-login`, `auth-logout`, `auth-usage`,
   `auth-trial` and the two-Valkey resume (PR 6); `upgrade` (PR 8); `github-app` (PR 9, on the local child alone,
-  closing `OQ-054`); `backup` and `restore` (PR 11). The triggers file's fields with no form yet (PR 7) need no host
+  closing `OQ-054`; AMENDED 2026-12-10, as built: no host operation, the setup's own child `setup github --frames` and
+  six person-only actions, its key to other hosts through a secret's `env-set` sealed by that child); `backup` and
+  `restore` (PR 11). The triggers file's fields with no form yet (PR 7) need no host
   request: the console's planners already write that file. AMENDED 2026-12-10 (PR 7, as built): each is a person-only
   action through the file's one funnel (`trigger-run-set`, `trigger-arm`, `watch-rule-set`, `watch-source-set`,
   `answer-rule-set`, planned by `admin/src/file-forms.mjs`, which the console's `cli.mjs` alone builds), and the budget
@@ -25079,3 +25119,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-10 (#1293, PR 6a, the host operations) | **`DES-BROWSER-MANAGED-DEPLOYMENT` AMENDED**, NEW bullet "Host operations as buttons": PR 6 split into 6a and 6b; a leftover's removal by its host's worker (the job namespace less what running jobs hold, re-checked, each outcome), the import of a host's pi setup as its worker's bounded child, Pin beside a past-window workspace, the deployment's own resume done by the console; the terminal chat, the sandbox and ssh lines, the opener's install, Sandboxes' read-only `--new` and the capacity report folded below the page's own button or drawing; REJECTED the two-Valkey resume as a host request, a canary button now (with why), a leftover judged by the budget's orphans alone, and a removal of a name the request chose. **UNCHANGED, checked**: `DES-HOST-BUDGET` (its sweep gives a removed container's room back as for any that goes), `DES-HOST-REGISTRY` (no new row field), `DES-OPERATOR-CONSOLE` (no new panel; the buttons and folds draw from `bundle.css`'s parts). |
 | 2026-12-10 (#1293, PR 6b, the sign-in on any host) | **`DES-BROWSER-MANAGED-DEPLOYMENT` AMENDED**, NEW bullet "A subscription signed in on any host": the four auth operations done by the connection's owner host, the sign-in as a bounded session of the worker's own `auth login --frames` child with its frames published for the page to poll and each answer a sealed follow-up request bound to the session and the question, the page's controls with the commands folded, the console's own browser sign-in kept where its worker takes no requests, and what was rejected (the console relaying the login, one long request, the answer in plaintext, a session any operator may answer, the CLI's children for the other three). **UNCHANGED, checked**: `DES-HOST-REGISTRY` (no row field added; deleting `host:login:*` loses only the sign-ins in flight, whose children end at their bound), `DES-BROWSER-FIRST-RUN-SETUP` (its grant and child as they are). **Code evidence**: worker/src/host-auth.mjs; admin/src/console/host-auth.mjs; admin/src/console/panels/subscription-auth.mjs -> commands, signIn. |
 | 2026-12-10 (#1293, PR 6b, its security review) | **`DES-BROWSER-MANAGED-DEPLOYMENT` AMENDED**, the sign-in bullet: no sign-in starts once the worker is stopping and the login child ends itself when its stdin ends; the seal key pin is kept on disk beside the tokens file, REVERSING PR 5's rejection of a pin kept in a file, since a sign-in raised what a swapped key after a restart costs. |
+| 2026-12-10 (#1265, #1293 PR 9, the GitHub App from the browser) | **`DES-GH-APP-MANIFEST-SETUP` AMENDED**, NEW bullet "From the browser" (closes `OQ-054`): the same manifest flow as the console's child `setup github --frames`, driven by buttons each behind a preview, a Confirm and an audit row (Create on GitHub writes nothing and opens GitHub's form from the child's loopback listener in a new tab; GitHub's way back reaches the listener, or is pasted from a browser not on the host; Write the key; Install on GitHub's own page; the installation read back and written; Copy the key to another host, sealed by the child that holds it); the merge identity's App the same flow; what it adds to the terminal flow (a random `state` checked in constant time, the form behind a random door, one conversion per setup); `setup github` UNCHANGED, checked (the name rule moved to `setup-contract.mjs`); REJECTED with reasons: a manifest form on the console's origin, a credential-writing GET on the console, `window.open` after the confirm, the callback on the LAN listener, `localhost` as a pasted host, the console reading the key to seal it. **`DES-BROWSER-FIRST-RUN-SETUP` AMENDED**: the GitHub App is made on Set up; NEW bullet "Every step a button, every command folded" (each step a button where the console runs on its host, the command in the closed fold, the reason where there is no button; the overview's forge step sent to Set up, another host's proxy started by its worker, the viewer token step sent to Access; a viewer's invitation made on Access; the bootstrap card's fold; a placeholder's sentence in its fold's own line). **`DES-BROWSER-MANAGED-DEPLOYMENT` AMENDED**, the operations bullet: `github-app` as built is no host operation. **UNCHANGED, checked**: `DES-OPERATOR-CONSOLE` (its CSP, `form-action 'self'` and side-effect-free GETs stand as they were), `DES-FIRST-RUN-SETUP-WIZARD` (the pi setup still runs `setup github` itself), `DES-GH-POLLING-TRANSPORT` (the no-webhook shape writes `GITHUB_INGEST=poll` as before). |

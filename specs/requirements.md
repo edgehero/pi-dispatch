@@ -1814,6 +1814,23 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-CONSOLE-SECURITY
 
+- **AMENDED 2026-12-10 (#1265, #1293 PR 9), the GitHub App without a change to this policy.** The console's own CSP,
+  `form-action 'self'` and side-effect-free GETs are UNCHANGED, checked: GitHub's manifest form is served by the setup
+  child's loopback listener, never by the console, behind a 32-byte door only the confirming person's answer carries,
+  with `no-store`, `no-referrer` and a policy of its own that lets it post to `https://github.com` alone; GitHub's way back
+  reaches that listener, checks a 32-byte `state` the console never holds in constant time and converts the code once.
+  **The pasted callback**: where the person's browser is not on the host, the address it ended on carries GitHub's
+  one-time code, so it is a secret: judged by its shape (exactly `http://127.0.0.1:<that setup's port>/callback`, no
+  user, password or fragment, one code and one state) before it is held, held as a private input (60 seconds, one per
+  session, never in a ticket, diff, flash, live event, cache, log line or audit row, its body field cleared before
+  anything else reads it), handed to the child at the confirm and dropped; a wrong state (another setup's, or none), a
+  replayed code, a setup that ended and an address that is not the listener's are each refused with a closed reason.
+  The App's private key, its webhook and client secrets, the code and the state never reach the console's process: a
+  copy of the key for another host is sealed by the child that holds it (`INT-HOST-SEAL-KEY`). A test drives the real
+  child, a loopback GitHub, a real Valkey and a real host worker and greps the keyspace, the worker's log, the audit
+  rows (and their file), every answer, the console's log and the flash for each of them (`admin/test/console-actions.test.mjs`,
+  "the GitHub App end to end"). On a LAN console the form is served on the LAN address too, and the pasted address
+  crosses the network as a sign-in there does (plain HTTP, said where it applies).
 - **AMENDED 2026-12-10 (#1293, PR 6b), a sign-in's answer travels sealed.** What a person answers a provider's sign-in
   with (a pasted code, the address a browser ended on, a choice) may carry an authorization code, so it is held as a
   secret's value is: taken off the request body before anything else reads it, never in a ticket, a flash, an audit row,
@@ -4669,6 +4686,22 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
+- **AMENDED 2026-12-10 (#1265, #1293 PR 9), the GitHub App is made from the browser, and every setup step is a button.**
+  Six person-only actions (no tool, no agent token, no fleet chat card, no kept page, `PAGE_UNASKABLE`), each previewed,
+  confirmed and audited under its own name, over the GitHub App's setup child on this console's own host under the host
+  setup grant (`INT-CONSOLE-SETUP-HOST`, "The GitHub App"): `github-app-create` (fields `shape`, `webhookUrl`, `org`,
+  `name`) names the App, its owner, its permissions and its events and writes nothing, its confirm "Create on GitHub"
+  answering the address of GitHub's form to that confirm alone, which the page offers as a link to a new tab; one setup
+  runs at a time and a second is refused naming who holds it. `github-app-callback` (`id`, `address`) takes the address a
+  browser not on the host ended on, judged by its shape before it is held as a private input and handed over at the
+  confirm. `github-app-write` (`id`) writes the key and the App's lines on the host, bound to the plan's digest (stale:
+  refused), a danger confirm where it replaces a line that says something else now. `github-app-installation` (`id`,
+  `installation`) writes the installation id GitHub lists, the person naming one where it lists several.
+  `github-app-share` (`id`, `host`) copies the key to another host, sealed by the child, Add or (behind a danger confirm)
+  Replace, the host's seal key pinned as for any secret. `github-app-end` (`id`) stops the setup. Each but the first is
+  refused to any sign-in but the one that started it. The setup page draws the App's panel by its step; each first-run
+  step there is a button where the console runs on its host, with its command in the closed fold below it, and a line
+  that says why where no button can be (no grant, read-only, another host). A viewer's invitation is made on Access.
 - **AMENDED 2026-12-10 (#1293, PR 6b), a subscription is signed in, signed out, read and trialled on the host that owns
   it, from its page.** Four more person-only actions (no tool, no agent token, no fleet chat card, no kept page,
   `PAGE_UNASKABLE`), each with the fields `host` and `connection`, previewed from the owner host's own plan, confirmed and
@@ -12283,6 +12316,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-10 (#1265, #1293 PR 9, the GitHub App from the browser) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet "the GitHub App is made from the browser, and every setup step is a button": six person-only actions (`github-app-create`, which writes nothing and answers the form's address to its confirm alone; `github-app-callback`, the pasted address as a private input; `github-app-write`, bound to its plan; `github-app-installation`; `github-app-share`, sealed by the child, Replace behind a danger confirm; `github-app-end`), each refused to any sign-in but the one that started the setup; each setup step a button where the console runs on its host with its command folded below, and the reason where none can be; a viewer's invitation made on Access. **`REQ-CONSOLE-SECURITY` AMENDED**, NEW top bullet "the GitHub App without a change to this policy": the CSP, `form-action 'self'` and side-effect-free GETs UNCHANGED, checked (the form is the child's, behind a door, posting to GitHub alone; the way back the child's, its state checked in constant time, its code converted once); the pasted callback a secret, judged by its shape, held privately and dropped, its hostile cases each a closed refusal; the key, the secrets, the code and the state never in the console's process; the end-to-end leak test named. **`REQ-BROWSER-FIRST-RUN-SETUP` UNCHANGED, checked**: its GitHub bullet said terminal-based under `OQ-054`, which `DES-BROWSER-FIRST-RUN-SETUP` now amends; the requirement's steps, roles and bounds hold. **Code evidence**: worker/src/github-app-frames.mjs; worker/src/setup-contract.mjs -> githubAppStartOf, githubCallbackOf, githubAppFrameOf; admin/src/setup-github-app.mjs; admin/src/console/github-app-actions.mjs; admin/src/host-requests-client.mjs (a sealer in place of a value); admin/src/console/panels/setup.mjs -> setupGithubApp; admin/src/console/panels/devices.mjs -> devicesInvite. |
 | 2026-12-10 (#1293, PR 6b, its security review) | **`REQ-CONSOLE-SECURITY` AMENDED**, the PR 6b bullet: the seal key pin is kept on disk beside the console tokens file, so a key swapped across a restart is said behind a danger confirm and only a person's confirm moves the pin, in its audit row. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-ACTIONS` (the same four actions; a sign-in's start refused `worker-stopping` while its host's worker stops is a refusal in words like any other). |
 | 2026-12-10 (#1293, PR 6b, the sign-in on any host) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet "a subscription is signed in, signed out, read and trialled on the host that owns it": the person-only actions `host-auth-login`, `host-auth-logout` (a danger confirm), `host-auth-usage` and `host-auth-trial`, their fields and previews, the sign-in session's three routes (the operator who started it alone, each write audited with no answer), and the controls on Connections and Models with every `pi-dispatch auth` command folded; the list of destructive actions names `host-auth-logout`, and a sign-in whose host's seal key changed. **`REQ-CONSOLE-SECURITY` AMENDED**, NEW top bullet "a sign-in's answer travels sealed": held as a secret's value, sealed to the key the session started under, on the `answer` apply alone, never in the session's record, and the end-to-end leak test. **UNCHANGED, checked**: `REQ-BROWSER-FIRST-RUN-SETUP` (the console's own browser sign-in, issue #1193, as it is), `REQ-SUBSCRIPTION-AUTHENTICATION` (the credentials stay on the owner host and the login is the CLI's own `--frames` login). **Code evidence**: admin/src/console/host-auth.mjs -> HOST_AUTH_ACTIONS, HOST_AUTH_WRITE_RULES, makeHostAuth, HOST_LOGIN_ROUTES, authPlanLines, authReasonWords; admin/src/host-requests-client.mjs -> sealedOp, readLogin; admin/src/action-policy.mjs; admin/src/console/actions.mjs -> PAGE_UNASKABLE; admin/src/console/panels/subscription-auth.mjs -> commands, signIn; admin/src/console/script.mjs; worker/src/host-auth.mjs. |
 | 2026-12-10 (#1293, PR 6a, the host operations) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet "a host's operations are buttons, and their commands fold below them": the person-only actions `host-leftover-remove` (a danger confirm, each container's outcome), `host-import-pi` (a danger confirm where it stages extensions or packages) and `fleet-resume-deployment` (paid as a resume, the `.env`'s Valkey alone, its Undo the fleet's Pause), their fields and controls (Remove and Remove all and Pin on a host's page, Import pi packages on Connections, Resume the deployment's Valkey on Fleet); the terminal chat, the sandbox and ssh lines, the opener's install, Sandboxes' read-only `--new` and the capacity report each folded below the page's own button or drawing; a model canary with no button yet, its command folded under why. The destructive-actions list gains `host-leftover-remove`, and the preview-says-so clause an import that stages code. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (a person's write through the one pipeline, no new surface), `REQ-OPERATOR-CONSOLE-SCREENS` (no new screen or panel). |

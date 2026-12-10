@@ -2753,7 +2753,32 @@ adversarial passes did.
 
 ## OQ-054: A GitHub App created from the console
 
-- **Status**: **OPEN** (issue #774, prerequisite specs decision).
+- **Status**: **RESOLVED 2026-12-10** (issue #1265, round #1293 PR 9), opened by issue #774's prerequisite specs. What was
+  built, each part of "What closes it" below in turn:
+  - **Manifest submission**: by the setup child's loopback listener (`setup github --frames`, `INT-CONSOLE-SETUP-HOST`,
+    "The GitHub App"), never by the console: its form behind a 32-byte door only the confirming person's answer carries,
+    served `no-store` and `no-referrer`, under a policy of its own that lets it post to `https://github.com` alone. The
+    console opens it as a link in a new tab, so its own CSP and `form-action 'self'` are UNCHANGED.
+  - **Callback origin and state binding**: GitHub's way back reaches that listener on 127.0.0.1, never the console; a
+    32-byte `state` the child made, the console never holds, compared in constant time. A browser not on the host
+    pastes the address it ended on, judged by its shape (exactly the listener's `/callback`) and then its state.
+  - **Expiring single-use code**: converted once per setup, every later callback refused `code-used`; a conversion
+    GitHub refuses ends the setup; GitHub's way back is waited for 10 minutes and the setup lives 30.
+  - **An explicit confirmed credential write**: Create on GitHub writes nothing; Write the key on the host is its own
+    preview and Confirm, bound to its plan's digest, under the setup lock, at 0600 by an exclusive create; the
+    installation id its own; a copy to another host its own, sealed to that host's key by the child that holds the key.
+  - **Failure recovery**: each refusal a closed reason in words; a key file written whose lines were not is `partial`
+    and said; an App GitHub created whose setup then ended is named, with its deletion on GitHub's own page.
+  - **Secret custody**: the key, the webhook and client secrets, the code and the state stay in the child; only a sealed
+    copy of the key leaves it. The end-to-end test greps the keyspace, the logs, the audit and every answer for them.
+  - **CSP and headers**: none of the console's changed; the form page's own policy is the child's.
+  - **Counterexamples, tested**: a missing state, a wrong one, another setup's, a replayed code, a late callback after
+    the setup ended and a pasted address that is not the listener's (`worker/test/github-app-frames.test.mjs`,
+    `admin/test/console-actions.test.mjs`). `REQ-CONSOLE-SECURITY`, `DES-GH-APP-MANIFEST-SETUP`,
+    `DES-BROWSER-FIRST-RUN-SETUP` and `INT-CONSOLE-SETUP-HOST` changed in the same pull request.
+  - **What stays**: the owner's one check of the real flow against github.com (a throwaway App) waits for the owner, since
+    a test makes no connection off its machine; until then GitHub's echo of `state` on the way back is read from its
+    documentation, not measured. A tunnel's browser reaches the form only where the listener's port is forwarded too.
 - **Question**: can the browser create a GitHub App without weakening the console's origin/CSP and
   side-effect-free GET contracts? `DES-GH-APP-MANIFEST-SETUP` posts a manifest to github.com and receives a GET
   callback whose code conversion writes credentials. The console's unchanged `form-action 'self'` blocks that
@@ -3363,3 +3388,4 @@ adversarial passes did.
 | 2026-12-10 (#1293, PR 4, the settings) | **`OQ-008` AMENDED**, status RESOLVED as before: NEW bullet "Holds, as built": a host's `.env` and settings.json are also written on other hosts, each by that host's own worker through the same writers, one key per request, no copy of the settings in Valkey. **UNCHANGED, checked**: `OQ-063` (the settings operations are more of what a writer of Valkey may ask, its residual as stated: a `never` key and a `local` key are refused on the queue, a secret until sealed values). |
 | 2026-12-10 (#1293, PR 5, the secrets) | **`OQ-063` AMENDED**, status OPEN, its second residual unchanged and now real (a writer of Valkey can publish its own seal key for a host and read what the console then seals to it); what the build does to narrow it: the console pins each host's key id at first sight for its process and warns on a change behind a danger confirm, seals only to the key id the preview showed (`seal-key-changed`), names the key id in the preview while the worker logs its own at start (`host_seal_key`), and the host's plan binds its key id (`plan-stale` across a rotation). What would close it is as before, with a pin that survives a restart. |
 | 2026-12-10 (#1293, PR 6b, the sign-in on any host and its security review) | **`OQ-063` AMENDED**, status OPEN: the console's seal key pin is kept on disk (`console-seal-pins.json` beside the tokens file), so trust on first sight covers only the first contact ever and a changed key after a restart is said behind a danger confirm, re-pinned only by a person's confirm in its audit row; what a sign-in adds (a swapped key would catch a pasted callback address, and a rewritten session record could carry a writer's own sign-in link), and that the pin closes it after the first contact. What would close the rest is as before. |
+| 2026-12-10 (#1265, #1293 PR 9, the GitHub App from the browser) | **`OQ-054` RESOLVED**: the GitHub App is made from the console through the setup child's own loopback listener (the form behind a random door, a random `state` checked in constant time, the code converted once), with no change to the console's CSP or its side-effect-free GETs; a browser not on the host pastes the address it ended on, held as a private input; the key is written after its own Confirm and copied to another host sealed by the child that holds it; the counterexamples tested; what stays (the owner's one check against github.com, and a tunnel's forwarded port) said in its Status. **`OQ-063` UNCHANGED, checked**: the share is a secret's `env-set`, so a writer of Valkey can do no more with it than with any sealed secret; the console pins the host's key id as before. |
