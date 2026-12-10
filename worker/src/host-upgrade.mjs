@@ -311,6 +311,9 @@ export function makeHostUpgrade({
 	// PR 3's `worker-restart.mjs`: `{ underWay(), schedule({ mode, deadlineMs }) }`.
 	restart = null,
 	runningJobs = () => [],
+	// `() => boolean`: the import of this host's pi setup (PR 6a) runs the code an upgrade replaces, so neither runs with
+	// the other; the env and overlay writes of PR 4 take the setup lock this upgrade holds.
+	importRunning = () => false,
 	checkEntry = (entry) => resolveSetupWorkerEntry({ entry }),
 	looseOf = (path) => looseSetupPath(path),
 	trustedFile = (path) => trustedSetupFile(path),
@@ -468,12 +471,14 @@ export function makeHostUpgrade({
 			// One under way is said first, before any registry read: an install going, or the worker's own restart.
 			if (running !== null) return { state: "unchanged", reason: "upgrading" };
 			if (restart?.underWay?.() === true) return { state: "unchanged", reason: "restarting" };
+			if (importRunning() === true) return refused("running");
 			const got = await planOf(input);
 			if (got.state !== "planned") return got;
 			return { state: "planned", reason: "ready", digest: got.digest, plan: got.plan };
 		},
 		async apply(input, expected, { lock = () => ({ release() {} }) } = {}) {
 			if (running !== null) return { state: "unchanged", reason: "upgrading" };
+			if (importRunning() === true) return refused("running");
 			const held = lock();
 			if (held?.refusal) return refused(held.refusal);
 			let handed = false;

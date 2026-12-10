@@ -489,3 +489,38 @@ test("a worker restart is refused upgrading while an upgrade installs, in its pl
 	assert.deepEqual(scheduled, ["drained"], "the upgrade's own drained restart, once installed");
 	assert.equal((await ops.plan("worker-restart", { mode: "now" })).reason, "restarting", "then a restart is under way, as before");
 });
+
+test("no two host changes at once: an env write meets the setup lock the upgrade holds, an import waits for the upgrade, and an upgrade for an import (#1293)", async () => {
+	const dep = deployment();
+	const fake = npmFake({ dir: dep.dir, published: RELEASES });
+	let release = null;
+	const npm = async (args, opts) => (args.includes("--package-lock-only") ? new Promise((resolve) => { release = () => resolve(fake.run(args, opts)); }) : fake.run(args, opts));
+	// The deployment's setup lock as `setup-lock.mjs` holds it: one holder, the next refused setup-busy.
+	let holder = false;
+	const lock = () => (holder ? { refusal: "setup-busy" } : (holder = true, { release() { holder = false; } }));
+	let importing = false;
+	const imports = { isRunning: () => importing, runOnce() { importing = true; return Promise.resolve(); } };
+	const ops = makeHostOperations({
+		host: "build3", restart: { underWay: () => false, schedule: () => true }, managed: true, platform: "linux", now: () => instant, lock,
+		importPi: { overlayDir: "/srv/overlay", boundMs: 60_000, spawner: imports, survey: async () => ({ models: false, skills: 0, append: false, mcp: false, extensions: [], extensionsMore: 0, blocked: 0, disabled: 0, packages: [], packagesMore: 0 }) },
+		upgrade: (shared) => makeHostUpgrade({ ...shared, host: "build3", deployDir: dep.dir, ownEntry: dep.entry, npm, platform: "linux", checkEntry: () => ({ entry: "x" }), trustedFile: (p) => p }),
+	});
+	const importPlan = await ops.plan("import-pi", {});
+	assert.equal(importPlan.state, "planned");
+	const up = await ops.plan("upgrade", { version: "5.7.0" });
+	assert.equal((await ops.apply("upgrade", { version: "5.7.0" }, up.digest)).state, "applied");
+	for (let i = 0; i < 50 && release === null; i++) await new Promise((r) => setImmediate(r));
+	assert.equal(holder, true, "the upgrade holds the setup lock while it installs");
+	assert.deepEqual(await ops.apply("env-set", { key: "PI_CONCURRENCY", value: "4", restart: "later" }, "a".repeat(64)), { state: "refused", reason: "setup-busy" }, "an env write meets the lock");
+	assert.deepEqual(await ops.plan("import-pi", {}), { state: "refused", reason: "upgrading" });
+	assert.deepEqual(await ops.apply("import-pi", {}, importPlan.digest), { state: "refused", reason: "upgrading" });
+	assert.equal(importing, false, "no import started under npm");
+	release();
+	for (let i = 0; i < 200 && holder; i++) await new Promise((r) => setImmediate(r));
+	assert.equal(holder, false, "the lock is given back once the upgrade is done");
+	// An import running: no upgrade starts under it, in its plan or its apply.
+	importing = true;
+	const busy = makeHostOperations({ host: "build3", restart: { underWay: () => false, schedule: () => true }, managed: true, platform: "linux", now: () => instant, importPi: { overlayDir: "/srv/overlay", spawner: imports, survey: async () => ({}) }, upgrade: (shared) => makeHostUpgrade({ ...shared, host: "build3", deployDir: deployment().dir, ownEntry: dep.entry, npm, platform: "linux" }) });
+	assert.deepEqual(await busy.plan("upgrade", { version: "5.7.0" }), { state: "refused", reason: "running" });
+	assert.deepEqual(await busy.apply("upgrade", { version: "5.7.0" }, "a".repeat(64)), { state: "refused", reason: "running" });
+});
