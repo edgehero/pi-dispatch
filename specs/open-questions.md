@@ -3147,6 +3147,16 @@ adversarial passes did.
   id, so an apply that reaches a host with another key is `plan-stale`. A pin that survives the console's restart, and a
   key the host itself vouches for, are what would close it (below). A swapped key also gets no value the person did not
   type or generate in that preview: the plan carries none, and a key sealed to is never one the console made.
+  AMENDED 2026-12-10 (#1293, PR 6b, the security review): the pin survives a restart. It is kept on disk beside the console
+  tokens file (`console-seal-pins.json`, `INT-HOST-SEAL-KEY`), so trust on first sight now covers only the first contact a
+  console EVER has with a host's key: after a restart a swapped key is said on its own line behind a danger confirm, and
+  only a person's confirm moves the pin, in that confirm's audit row. The residual that stays is that first contact, and
+  a person who confirms past the line. A sign-in adds a reason it matters: a swapped key would also catch what a person
+  pastes into a sign-in (a callback address carrying an authorization code), and a writer of Valkey can rewrite the
+  session's record (`host:login:<host>:<session>`) with its own sign-in link on a real provider's origin, so a person who
+  follows it and pastes back hands over a refreshable subscription. The pin closes that after the first contact (the
+  answer is sealed only to the key the session started under, which its preview showed against the pin); a key the host
+  vouches for is still what would close the first contact.
 - **Question**: should a host act only on a request a console it knows signed, and seal only to a key the console has
   reason to trust, rather than on whatever a writer of Valkey puts in its queue and its registry row?
 - **Why it matters**: every worker acts on a well-formed request it finds in its own `pi-host-requests@<host>` queue,
@@ -3352,3 +3362,4 @@ adversarial passes did.
 | 2026-12-10 (#1263: what the lab measured) | **`OQ-062` CORRECTED**, the row "What each forge's read leaves out, and what was not measured", status unchanged: it said no forge was measured live in this build, and the end-to-end lab read issues on a live Forgejo 14.0.5 (at most 15 comments); it now says so, and that Forgejo's pull requests, a list long enough to page and the other three forges are held only to stubs. **UNCHANGED, checked**: the row's other sentences. |
 | 2026-12-10 (#1293, PR 4, the settings) | **`OQ-008` AMENDED**, status RESOLVED as before: NEW bullet "Holds, as built": a host's `.env` and settings.json are also written on other hosts, each by that host's own worker through the same writers, one key per request, no copy of the settings in Valkey. **UNCHANGED, checked**: `OQ-063` (the settings operations are more of what a writer of Valkey may ask, its residual as stated: a `never` key and a `local` key are refused on the queue, a secret until sealed values). |
 | 2026-12-10 (#1293, PR 5, the secrets) | **`OQ-063` AMENDED**, status OPEN, its second residual unchanged and now real (a writer of Valkey can publish its own seal key for a host and read what the console then seals to it); what the build does to narrow it: the console pins each host's key id at first sight for its process and warns on a change behind a danger confirm, seals only to the key id the preview showed (`seal-key-changed`), names the key id in the preview while the worker logs its own at start (`host_seal_key`), and the host's plan binds its key id (`plan-stale` across a rotation). What would close it is as before, with a pin that survives a restart. |
+| 2026-12-10 (#1293, PR 6b, the sign-in on any host and its security review) | **`OQ-063` AMENDED**, status OPEN: the console's seal key pin is kept on disk (`console-seal-pins.json` beside the tokens file), so trust on first sight covers only the first contact ever and a changed key after a restart is said behind a danger confirm, re-pinned only by a person's confirm in its audit row; what a sign-in adds (a swapped key would catch a pasted callback address, and a rewritten session record could carry a writer's own sign-in link), and that the pin closes it after the first contact. What would close the rest is as before. |

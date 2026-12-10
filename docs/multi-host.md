@@ -681,8 +681,10 @@ travels to the host that writes it sealed to that host's own key ([secret values
   sealed form, and the request's job is removed once the host answers. The host's plan never carries the value: it says
   whether the slot is set (Add) or not (Replace), and Replace is its own action behind a danger confirm.
 - Deleting `host-seal.key` and restarting the worker makes a new key: anything sealed to the old one is refused, and the
-  console seals the next value to the new row. The console says on its own line when a host's key is not the one it saw
-  first.
+  console seals the next value to the new row. The console says on its own line, behind a danger confirm, when a host's
+  key is not the one it saw first. It keeps the key ids it has seen in `console-seal-pins.json` beside its tokens file,
+  so a restart forgets none; your confirm of a write sealed to a new key makes that one the key it saw, and its audit row
+  says so.
 
 Write access to Valkey is the authority here: whoever can write the deployment's Valkey can ask a host for any of these
 ([`OQ-063`](../specs/open-questions.md)), and could publish another key for a host and read what the console then seals

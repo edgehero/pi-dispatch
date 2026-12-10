@@ -16708,7 +16708,8 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     write; a usage read is the host's own `runtime.usage` (which records the observation in the quota store) bounded at
     20 seconds, `applied`/`read-usage` with `observedAt`, `quota` (`available`, `exhausted` or `unknown`) and at most 8
     `windows` (`usageWindowsMax`), each `{ window, scope, usedPercent, resetAt, state }` (closed words, a whole percent,
-    a time), refused `auth-usage-unsupported` where the adapter reads none and `usage-unavailable` for any other miss (a
+    a time no later than a `Date` holds, 8.64e15 ms, `INSTANT_MAX_MS`; a later one is no reset time), refused
+    `auth-usage-unsupported` where the adapter reads none and `usage-unavailable` for any other miss (a
     closed word, never the code it carried); a trial is `grantOneTrial` on the version read at the apply, as the CLI
     grants it (`actorKind: "person"`), `applied`/`grant-trial`, a lost compare-and-set `plan-stale`. No setup lock: none
     changes a service, and the consumer runs one request at a time.
@@ -16716,7 +16717,12 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     --frames` (`auth-login-frames.mjs`), in its own folder with its own environment, its stdin and stdout piped, its
     stderr not read, in a process group of its own off Windows; ONE at a time per host (`login-busy`); killed (SIGKILL to
     its group) at `HOST_LIMITS.loginBoundMs` (5 minutes, `auth-login-timeout`), on a cancel 2 seconds after its cancel
-    line (`auth-login-cancelled`), past 64 KiB of output or a fifth question, and with the worker (its closers). Each
+    line (`auth-login-cancelled`), past 64 KiB of output or a fifth question, and with the worker (its closers); once
+    the worker is stopping no sign-in starts (`worker-stopping`, AMENDED by the security review: a start whose plan was
+    read before the closers ran spawned after them, and its child outlived the worker). The child ends itself when its
+    stdin ends (`auth-cli.mjs`): it aborts the login, says `failed`/`auth-login-cancelled`, and exits 2 seconds on
+    whatever the provider's flow does with the abort, so a child whose worker died, which nothing else kills where no
+    cgroup holds it (launchd, a terminal), stops at once rather than at its own 10-minute bound. Each
     stdout line is held to its frame's shape again (`loginFrameShape`): a link only to a provider's https sign-in page
     (`LOGIN_LINK_ORIGINS`), a device code, a question (a select's numbered options, a text's hint), and the last frame,
     `done` with an `AUTH_STATES` word or `failed` with a closed `auth-`/`subscription-` code. Its record is published at
@@ -16745,7 +16751,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   - **The vocabulary** gains the operations `auth-login`, `auth-logout`, `auth-usage` and `auth-trial`
     (`HOST_AUTH_OPERATIONS`), the reasons `auth-unconfigured`, `auth-connection-unknown`, `auth-other-host`,
     `auth-connection-inactive`, `auth-usage-unsupported`, `usage-unavailable`, `trial-not-needed`, `login-busy`,
-    `login-gone` and `login-not-asking`, the effects `start-login`, `send-login-answer`, `stop-login`, `sign-out`,
+    `login-gone`, `login-not-asking` and `worker-stopping`, the effects `start-login`, `send-login-answer`, `stop-login`, `sign-out`,
     `read-usage` and `grant-trial`, and the limits `loginBoundMs`, `loginKeepMs`, `loginAsksMax`, `loginAnswerMax`,
     `loginFramesMax`, `authCallMs` and `usageWindowsMax`.
 - **AMENDED 2026-12-10 (#1293, PR 6a), `leftover-remove` and `import-pi` as built, and `resume` not a host request**:
@@ -17031,7 +17037,20 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   a secret's `env-set`. The console seals it to the key id the host's row published when the session started (`seal-key-changed`
   otherwise, nothing sent); the host opens it only after the answer's plan held, writes it to its sign-in child's stdin
   and nowhere else, and zeroes the buffer. A start's plan digest binds the host's key id, so a key rotated between the
-  preview and the confirm is `plan-stale`. UNCHANGED, checked: the key file, its row fields and the pin.
+  preview and the confirm is `plan-stale`. UNCHANGED, checked: the key file and its row fields.
+- **AMENDED 2026-12-10 (#1293, PR 6b, the security review), the console's pin is durable.** It lived in the console's
+  memory, so after every restart a writer of Valkey who swapped a host's key before the first preview had it pinned in
+  silence. Now `admin/src/seal-pins.mjs` keeps it in `console-seal-pins.json` beside the console tokens file (`{ version:
+  1, pins: { <host>: { keyId, at } } }`, at most 1,024 hosts), read with the remembered-device records' checks (opened
+  `O_NOFOLLOW` and judged by its descriptor's own `fstat`: a regular file, this account's, no group or other bit, one
+  name, at most 64 KiB, exactly that shape) and written whole (an exclusive 0600 temporary, fsync, rename, fsync of the
+  folder), read again before each write so two consoles of one deployment keep each other's pins. The first preview that
+  ever reads a host's key pins it; a later one that reads another says so on its own line behind a danger confirm and
+  pins nothing; a person's confirm of a write sealed to the new key (a secret's, a sign-in's start) moves the pin, and its
+  audit row says `the seal key pinned for <host> changed from <old> to <new>, confirmed by this write`. A file that cannot
+  be trusted is never used or written over: every preview then says it cannot tell whether the key changed, behind a
+  danger confirm, and pins nothing. On Windows, where no owner and mode can be checked, the pins stay in the console's
+  memory as before.
 - **Traces to**: `DES-BROWSER-MANAGED-DEPLOYMENT`, `INT-HOST-REQUESTS`, `INT-HOST-REGISTRY-CONTRACT`,
   `REQ-CONSOLE-SECURITY`, `OQ-063`.
 
@@ -21063,3 +21082,4 @@ is said before a run draws it.
 | 2026-12-10 (#1293, PR 7, the triggers file's forms) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: a spent one-shot is re-armed with Arm again (`trigger-arm`), which takes `on.disarmed` off and keeps the entry at its raw position, its Undo writing the mark back; `run.secretBundle: false`, `run.privateEndpoints` and the other person-only run keys are written in the file or with the trigger page's person-only form (`trigger-run-set`); `answerRules` and `watchSources` are rows a person writes, in the file or with Parked's and Watch's person-only forms, never a tool. The file's shape, its version rules and its two writers are UNCHANGED, checked: every form writes through `writeTriggers` under its lock and `expect`, and the worker's disarm keeps its one key. **`INT-CONSOLE-AUDIT-LOG` UNCHANGED, checked**: six new kinds, each its action's name, inside the charset. **Code evidence**: admin/src/file-forms.mjs -> createFileFormActions; worker/src/triggers-file.mjs -> writeTriggers (unchanged). |
 | 2026-12-10 (#1293, PR 6a, the host operations) | **`INT-HOST-REQUESTS` IMPLEMENTED for `leftover-remove` and `import-pi`**, AMENDED with them as built: `leftover-remove`'s input (`{ name }` or `{ all: true }`, `leftoverName`), its plan (at most 32 `{ name, venue }` in the job namespace no running pickup or live budget hold carries, `more`, `held`, `unread`), its refusals (`leftover-gone`, `leftover-held`, `unavailable`), its digest (the containers it would remove), its apply (planned again, each name asked again, removed through the venue's `containerGone` with `force`, each container's `outcome`); `import-pi` as the worker's bounded child into `PI_GLOBAL_PI_DIR` (10 minutes, one at a time), its plan from `surveyImportPi` (names and counts, never a file's text, no package manager spawned), its refusals (`no-overlay-dir`, `no-pi-setup`, `pi-literal-secret`) and its digest binding the survey; neither a setup child operation; the reasons and effects `remove-leftover`, `start-import`; `resume` no host request (the console resumes the `.env`'s Valkey itself, `fleet-resume-deployment`), and `canary` not built, with why. **UNCHANGED, checked**: `INT-HOST-REGISTRY-CONTRACT` (no new row field), `INT-HOST-SEAL-KEY` (no sealed value in either), `INT-CONSOLE-AUDIT-LOG` (three new kinds through the existing funnel, `host-leftover-remove`, `host-import-pi`, `fleet-resume-deployment`, no new field), `INT-CONSOLE-SETUP-HOST` (no new child operation). **Code evidence**: worker/src/setup-contract.mjs -> HOST_OPERATIONS, LEFTOVER_OUTCOMES, leftoverName, HOST_LIMITS.leftoversMax, HOST_LIMITS.importBoundMs; worker/src/host-operations.mjs (`leftovers`, `importPi`); worker/src/import-pi.mjs -> surveyImportPi; worker/src/start.mjs; admin/src/console/host-actions.mjs; admin/src/read-model.mjs -> killSwitchPlan, resumeDeployment; admin/src/console/actions.mjs -> fleet-resume-deployment. |
 | 2026-12-10 (#1293, PR 6b, the sign-in on any host) | **`INT-HOST-REQUESTS` IMPLEMENTED for `auth-login`, `auth-logout`, `auth-usage` and `auth-trial`**, AMENDED with them as built: the inputs (`{ connection }`, and a sign-in's three steps), the refusals before anything runs, each plan and what its digest binds, the applies (the host's own `auth.logout`, `runtime.usage` and `grantOneTrial`), the sign-in as a bounded session of the worker's own `auth login --frames` child (one per host, killed at 5 minutes, on a cancel after 2 seconds, past 64 KiB or a fifth question, and with the worker), its record at `host:login:<host>:<session>` with its shape and TTLs, the answer sealed at its apply alone and its job removed as it ends, the queue alone and a seal key required for a sign-in, the console's read and session keeping, and the new operations, reasons, effects and limits. **`INT-HOST-SEAL-KEY` AMENDED**: a sign-in's answer is a second sealed value, its binding's key `<connection>/<session>/<ask>` and its operation `auth-login`. **UNCHANGED, checked**: `INT-HOST-REGISTRY-CONTRACT` (no new row field: a worker's `hostRequests` and seal key say what a sign-in needs), `INT-CONSOLE-SETUP-HOST` (no child operation added; the console's own browser sign-in as it is), `INT-AUTH-CONNECTIONS-FILE-CONTRACT`, `INT-SUBSCRIPTION-CREDENTIAL-STORE` and `INT-SUBSCRIPTION-QUOTA-KEY` (written by the same code the CLI runs). **Code evidence**: worker/src/host-auth.mjs -> makeHostLogins, makeAuthOperations, loginFrameShape, parseLoginRecord, hostLoginKey, loginSealKey; worker/src/setup-contract.mjs -> HOST_AUTH_OPERATIONS, AUTH_LOGIN_STEPS, AUTH_STATES, hostInputOf, validHostResult; worker/src/host-requests.mjs -> hostRequestOf, carriesSealed; worker/src/host-operations.mjs; worker/src/start.mjs; admin/src/host-requests-client.mjs -> hostTransport, askHost, readLogin; admin/src/console/host-auth.mjs. |
+| 2026-12-10 (#1293, PR 6b, its security review) | **`INT-HOST-SEAL-KEY` AMENDED**, the console's pin is durable: `console-seal-pins.json` beside the tokens file, its trust checks and its whole-file writes, first contact pins, a changed key said behind a danger confirm and moved only by a person's confirm in its audit row, an untrusted file never used or written over, Windows in memory. **`INT-HOST-REQUESTS` AMENDED**: no sign-in starts once the worker is stopping (`worker-stopping`), a frames login ends itself when its stdin ends, and a usage window's reset time is at most 8.64e15 ms (`INSTANT_MAX_MS`). **Code evidence**: admin/src/seal-pins.mjs -> makeSealPins, readSealPins, sealPinLine, firstPin, confirmPin; worker/src/host-auth.mjs -> makeHostLogins; worker/src/auth-cli.mjs -> runAuth; worker/src/auth-login-frames.mjs -> lineAnswers; worker/src/setup-contract.mjs -> INSTANT_MAX_MS. |

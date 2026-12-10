@@ -13,6 +13,10 @@
  *        {"t":"failed","code"}            the login's closed failure code
  *   in   {"answer":"..."}                 the answer to the open question, at most 4096 characters
  *        {"cancel":true}                   the person cancelled: the login ends as `auth-login-cancelled`
+ *        (the end of stdin)               whoever started it is gone: the login ends as `auth-login-cancelled`, and the
+ *                                         process exits 2 seconds on whether or not the provider's flow honours the abort
+ *                                         (issue #1293 PR 6b: a child that outlived its worker could finish a sign-in no
+ *                                         one was following)
  *
  * At most `LOGIN_ASKS_MAX` questions: a provider that keeps asking ends the login rather than a person typing on.
  */
@@ -45,8 +49,12 @@ export function loginAskOf(question) {
 	return { t: "ask", kind: "text", hint: /callback|redirect|url|address/i.test(String(question?.message ?? "")) ? "callback-url" : "code" };
 }
 
-/** Answers from `input`, one JSON line each: `next()` resolves the next answer, or rejects on a cancel or the end. */
-export function lineAnswers(input) {
+/**
+ * Answers from `input`, one JSON line each: `next()` resolves the next answer, or rejects on a cancel or the end.
+ * `onEnd` is called once when the input itself ends (its writer gone: the worker or console that started this login
+ * stopped or died), never when this reader is closed.
+ */
+export function lineAnswers(input, { onEnd = null } = {}) {
 	const queue = [];
 	const waiting = [];
 	let ended = false;
@@ -56,6 +64,7 @@ export function lineAnswers(input) {
 		else queue.push(item);
 	};
 	const rl = createInterface({ input, crlfDelay: Infinity });
+	if (typeof onEnd === "function") input.once?.("end", () => onEnd());
 	rl.on("line", (line) => {
 		let msg;
 		try {

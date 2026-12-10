@@ -327,3 +327,39 @@ test("auth-logout, auth-usage and auth-trial: request and response on the owner 
 	assert.equal((await makeAuthOperations({ host: "mini2", auth: authFake({ grant: { ok: false, reason: "subscription-stale-state" } }) }).apply("auth-trial", c, trial.digest)).reason, "plan-stale");
 	for (const op of ["auth-logout", "auth-usage", "auth-trial"]) assert.equal((await makeHostOperations({ host: "mini2" }).plan(op, c)).reason, "unsupported");
 });
+
+test("a stopping worker starts no sign-in: close() ends the one running and refuses every start after it, a start still waiting on its plan included (security review of #1293 PR 6b)", async () => {
+	const w = loginsWorld();
+	const a = w.logins.start("claude-work");
+	w.logins.close();
+	await flush();
+	assert.deepEqual(w.kills, [[4242, "SIGKILL"]], "the running child is killed");
+	assert.equal(parseLoginRecord(w.published.at(-1).value, { host: "mini2", session: a.session }).state, "failed");
+	assert.deepEqual(w.logins.start("claude-work"), { refusal: "worker-stopping" });
+	assert.equal(w.spawned.length, 1, "nothing spawned after close");
+	assert.equal(w.logins.busy(), false);
+	// The race the review found: an apply whose plan was read before the closers ran, its start after them.
+	const { opener } = sealWorld();
+	const v = loginsWorld();
+	const ops = makeHostOperations({ host: "mini2", auth: makeAuthOperations({ host: "mini2", auth: authFake(), logins: v.logins, seal: opener }) });
+	const input = { connection: "claude-work", step: "start" };
+	const plan = await ops.plan("auth-login", input);
+	v.logins.close();
+	assert.deepEqual(await ops.apply("auth-login", input, plan.digest), { state: "refused", reason: "worker-stopping" });
+	assert.equal(v.spawned.length, 0);
+	assert.equal(valid("auth-login", "apply", { state: "refused", reason: "worker-stopping" }), true, "a closed reason");
+});
+
+test("a usage window's reset time is one a Date can hold: past 8.64e15 ms it is no reset time, and the contract refuses one (security review of #1293 PR 6b)", async () => {
+	const far = 9_000_000_000_000_000;
+	const auth = authFake({ usage: { kind: "observation", quota: { observedAt: far, state: "available", windows: [{ window: "five-hour", scope: "account", usedPercent: 3, resetAt: far, state: "available" }, { window: "seven-day", scope: "account", usedPercent: 4, resetAt: 8_640_000_000_000_000, state: "available" }] } } });
+	const ops = makeHostOperations({ host: "mini2", auth: makeAuthOperations({ host: "mini2", auth }) });
+	const c = { connection: "claude-work" };
+	const read = await ops.apply("auth-usage", c, (await ops.plan("auth-usage", c)).digest);
+	assert.deepEqual(read.plan.windows.map((w) => w.resetAt), [null, 8_640_000_000_000_000]);
+	assert.equal(read.plan.observedAt, null);
+	assert.equal(valid("auth-usage", "apply", read), true);
+	const forged = { ...read, plan: { ...read.plan, windows: [{ window: "five-hour", scope: "account", usedPercent: 3, resetAt: far, state: "available" }] } };
+	assert.equal(valid("auth-usage", "apply", forged), false, "a reset time no Date holds is off the contract");
+	assert.equal(valid("auth-usage", "apply", { ...read, plan: { ...read.plan, observedAt: far } }), false);
+});

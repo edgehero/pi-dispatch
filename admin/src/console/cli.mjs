@@ -131,9 +131,10 @@ export async function loadModules() {
   const hostRequestsClient = await import("../host-requests-client.mjs");
   const privateInputs = await import("../private-inputs.mjs");
   const hostSecrets = await import("./host-secrets.mjs");
-  // Issue #1293 (PR 6b): a subscription connection's sign-in on the host that owns it.
+  // Issue #1293 (PR 6b): a subscription connection's sign-in on the host that owns it, and the seal key pins on disk.
   const hostAuth = await import("./host-auth.mjs");
-  return { deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
+  const sealPins = await import("../seal-pins.mjs");
+  return { deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
 }
 
 /** How long one insights assembly is reused per window: it walks every run record, far too much for each request. */
@@ -1158,8 +1159,9 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     const mergeGrantMode = m.mergeGrantModePlans?.createMergeGrantModeActions({ paths: side.paths, fs, now });
     // Issue #1293 (PR 7): the triggers file's person-only forms, built here alone, as the merge grant's are.
     const fileForms = m.fileFormPlans?.createFileFormActions({ paths: side.paths, fs, now }) ?? null;
-    // Issue #1293 (PR 5, PR 6b): the seal key id this console saw first per host, shared by a secret's write and a sign-in.
-    const sealPins = new Map();
+    // Issue #1293 (PR 5, PR 6b): the seal key id this console saw first per host, shared by a secret's write and a sign-in,
+    // kept on disk beside the tokens file so a restart forgets none (`seal-pins.mjs`, `INT-HOST-SEAL-KEY`).
+    const sealPins = m.sealPins ? m.sealPins.makeSealPins({ path: m.sealPins.sealPinsPath(tokensReal), fs, uid, platform: io.platform ?? process.platform, ...(random ? { random } : {}), log }) : new Map();
     actionDeps = {
       // `timeoutMs: null` (issue #843): the client's command bound decides alone, so a write that reached a Valkey which then
       // stopped answering fails with that client's error and its `valkeyMayStillRun`, not with a shorter timer's error that

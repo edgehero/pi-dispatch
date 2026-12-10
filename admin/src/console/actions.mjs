@@ -3570,7 +3570,8 @@ export const agentFailure = (result) => (result?.partial === true ? AGENT_UNCONF
  * `note`): today the kill switch over a set of queues that may be short. The sentence for a person, the closed word for
  * an agent; null for any other write.
  */
-const auditNoteOf = (result, role) => (result?.queuesMayBeShort === true && typeof result.note === "string" && result.note !== "" ? (role === "agent" ? agentShortWord(result) : result.note) : null);
+// Issue #1293 (PR 6b): `auditNote`, what a write that landed must say in its audit row alone (a seal key pin it changed).
+const auditNoteOf = (result, role) => (result?.queuesMayBeShort === true && typeof result.note === "string" && result.note !== "" ? (role === "agent" ? agentShortWord(result) : result.note) : typeof result?.auditNote === "string" && result.auditNote !== "" ? result.auditNote : null);
 
 /** A funnel result's failure for its audit row: the refusal, a fixed word for Valkey, or null when it landed. */
 function failureOf(result) {
