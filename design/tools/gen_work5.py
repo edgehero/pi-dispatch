@@ -19,9 +19,9 @@ from gen_work4 import *
 P5 = "**Planned (#1352).** Not built. A page the old layout or the built console has, drawn whole in the one layout after the gap audit of 9 Dec: the owner decided that no feature is removed."
 
 TASKS_VIEWS = ["Board", "Needs you"]
-FLEET_VIEWS = ["Machines", "Jobs", "Venues"]
+FLEET_VIEWS = ["Machines", "Jobs", "Locks", "Venues"]
 AUTO_VIEWS = ["All", "Map", "Check an event"]
-AUTO_TABS = ["Overview", "Tasks", "Edit", "History"]
+AUTO_TABS = ["Overview", "Tasks", "Edit", "Merging", "History"]
 
 
 def acts(*b):
@@ -51,7 +51,8 @@ def jobs_page():
     held = wcard("Held and delayed", wt([("Job", False), ("Task", False), ("Starts when", False), ("", False)], [
         [code("gh-77c1"), '<a class="link" href="#">web#533</a> New checkout tests', "after 07:00 UTC, in 15h · checks on web#415 passed: not yet", btn("Cancel", "ghost", "cancel")],
         [code("cron"), "Tidy the site folder", "dated: 03:00 UTC, in 11h", btn("Start now", "", "play")],
-        [code("gh-5e02"), '<a class="link" href="#">api#163</a> Retry exports on HTTP 429', "a retry, after 14:40 UTC", btn("Cancel", "ghost", "cancel")]]) +
+        [code("gh-5e02"), '<a class="link" href="#">api#163</a> Retry exports on HTTP 429', "a retry, after 14:40 UTC", btn("Cancel", "ghost", "cancel")],
+        [code("gh-b7c2"), '<a class="link" href="#">api#170</a> Deploy to staging', "the lock staging-stack, held by gh-9a41; first in line", btn("Cancel", "ghost", "cancel")]]) +
         acts(btn("Cancel all held", "ghost", "cancel")), id_="p-wj-held", sub="3")
     failed = wcard("Failed", wt([("Job", False), ("Queue", False), ("Attempts", False), ("Why, and what next", False), ("", False)], [
         [code("gh-5d10"), code("pi-jobs"), "3 of 3", "The job image is missing on build3, so the container never started. Pull the image, then retry.", btn("Retry", "", "rerun") + btn("Remove", "ghost")],
@@ -95,12 +96,8 @@ def autohistory_page():
         [mark(None), code("gh-4a7e"), '<a class="link" href="#">web#480</a>', "cancelled before it spent anything", "10:59", "none"]]),
         id_="p-wah-runs", end='<a class="link" href="#">All 9 in Runs</a>')
     line_ = wcard("In line", nexts([("hourglass", "web#541", "waits for a free machine with the label node"), ("clock", "web#533", "after 07:00 UTC, once web#415&#39;s checks pass")]), id_="p-wah-line")
-    merge = wcard("Merging, by what a change touches", wt([("Class", False), ("Mode", False), ("Shadow", False), ("", False)], [
-        ["docs and tests", "merges", "10 of 10 agreed", btn("Back to shadow", "ghost")],
-        ["frontend code", "shadow", "9 of 10 agreed: 1 more to reach the bar", btn("Turn shadow off", "", "") ],
-        ["migrations", "a person, always", "the deployment&#39;s floor", ""]]) +
-        say("Stop all merging pauses every grant on every automation until a person resumes it. It says who stopped it.") +
-        acts(btn("Stop all merging", "danger", "pause")), id_="p-wah-merge")
+    merge = wcard("Merging", nexts([("done", "low merges", "10 of the last 10 agreed"), ("clock", "normal in shadow", "1 more decision to the bar"),
+                                    ("shield", "person is always yours", "with the deployment&#39;s floor")]), id_="p-wah-merge", end='<a class="link" href="#">Merging tab</a>')
     gets = wcard("What its jobs get, on each machine", wt([("", False), ("build3", False), ("mini1", False), ("mini2", False)], [
         ["Image", code("pi-job 5.6.1"), code("pi-job 5.6.1"), code("pi-job 5.6.0")],
         ["Extensions", "pi-lint 1.4.2", "pi-lint 1.4.2", "pi-lint 1.4.2"],
@@ -275,7 +272,7 @@ README5 = {
                    "The queues in Valkey, each job's record and reason, the hosts' slots, the scheduler, the kill switch and its ticket.",
                    "It keeps FleetScreen's jobs, queues, held and failed lists and FleetPartPaused whole, as the Jobs view of Fleet.", P5),
     "WorkAutomationHistory": rd("An automation's History tab: how to start it, the last 24 hours and its last runs, jobs in line, merging per class with Stop all merging, what its jobs get on each machine, other kinds' schedules, and Delete.",
-                                "- **Start it on an issue**: a label automation starts when its label is added; New task. Fire now, with Run after and its reserve, is on a schedule.\n- **Its runs**: the last 24 hours in numbers and the last 5, each with its outcome.\n- **Merging**: per class, its mode and its shadow; Turn shadow off when the bar is met, Back to shadow; Stop all merging for every grant.\n- **What its jobs get**: per machine, from doctor: image, extensions, MCP servers, models, tools removed; Before you change it names the queued jobs a change would refuse.\n- **Other kinds**: a schedule's next fires and stalls, a spent one-shot with Arm again.\n- **Delete**: what it cancels, with Undo.",
+                                "- **Start it on an issue**: a label automation starts when its label is added; New task. Fire now, with Run after and its reserve, is on a schedule.\n- **Its runs**: the last 24 hours in numbers and the last 5, each with its outcome.\n- **Merging**: one line per class, with the Merging tab (WorkMerging) for the rest.\n- **What its jobs get**: per machine, from doctor: image, extensions, MCP servers, models, tools removed; Before you change it names the queued jobs a change would refuse.\n- **Other kinds**: a schedule's next fires and stalls, a spent one-shot with Arm again.\n- **Delete**: what it cancels, with Undo.",
                                 ["p-wah-day", "p-wah-runs", "p-wah-gets", "p-wah-merge", "p-wah-fire", "p-wah-line", "p-wah-other", "p-wah-delete"],
                                 "The trigger's row, its runs and spend, the queue, merge grants and their shadow (#1315), each host's doctor, the scheduler.",
                                 "It keeps TriggerDetail, TriggerMergeGrant and TriggerEnvironment whole as one automation's History.", P5),

@@ -2,7 +2,7 @@
 
 The owner decided on 9 Dec (#1352) that no feature is removed. Each item below exists today in an old card, the built console or an open issue, and its Work card draws it only in a line or not at all. The build issue that replaces the page builds it in the layout of its Work card and ticks it; an item under Feature issues is built and ticked by that issue.
 
-The eight largest items got their own cards on 9 Dec and left this list: WorkConfirm, WorkLive, WorkRunTimeline, WorkRunActions, WorkSettingsEdit, WorkModelsEdit, WorkResidentEdit and WorkSetup. A second audit the same day checked hosts, every action, every command, the docs and recent pull requests; WorkHostAdd, WorkHostSettings, WorkHostRetire, WorkUpgrade and WorkConnectionsEdit draw the largest of those, and the rest is below.
+The eight largest items got their own cards on 9 Dec and left this list: WorkConfirm, WorkLive, WorkRunTimeline, WorkRunActions, WorkSettingsEdit, WorkModelsEdit, WorkResidentEdit and WorkSetup. A second audit the same day checked hosts, every action, every command, the docs and recent pull requests; WorkHostAdd, WorkHostSettings, WorkHostRetire, WorkUpgrade and WorkConnectionsEdit draw the largest of those, and the rest is below. On 10 Dec WorkMerging (#1315) and WorkLocks (#1394) took the merge items.
 
 ## #1356: Shell, Home and the map
 
@@ -252,14 +252,6 @@ No report found a gap on WorkNewTask.
 - [ ] **Mandate changes from the chat.** WorkAssistant: a chat card where narrowing the council's mandate applies at once with Undo and widening waits for a Confirm. Source: #1242.
 - [ ] **Council off for one automation.** WorkAutomationEdit: the switch that turns the project's council off for this automation's runs. Source: #1242.
 
-### #1250: merge grants on GitLab
-
-- [ ] **Merging refused on GitLab until its lab.** WorkAutomationHistory: Turn shadow off is refused on GitLab until the lab passes, and the card says so. Source: #1250, PR #1255.
-
-### #1253: merge grants on Azure DevOps
-
-- [ ] **Merging on Azure DevOps.** WorkAutomationHistory: refused until the lab passes; once allowed, Azure grants work only on scheduled runs. Source: #1253, PR #1261.
-
 ### #1263: a desk's read-only forge view
 
 - [ ] **Issue text through the worker.** WorkResident: issue text fetched through the worker and marked as text from outside. What it gets lists Forge read, and no forge write for a model side. Source: #1263.
@@ -330,10 +322,7 @@ No report found a gap on WorkNewTask.
 
 ### #1315: merge grants
 
-- [ ] **Merge bar.** WorkAutomationHistory: the `bar-not-met` refusal saying how far, Back to shadow per class for an agent token too, and agreement read back at a day and at a week. Source: #1315.
-- [ ] **Reviewer's person verdict.** WorkRun: the reviewer's `person` verdict with its reason, `review-skipped-low` and `class-person` on an attempt. Source: #1315.
-- [ ] **The deployment's merge floor.** WorkSettingsEdit, WorkAutomationHistory: show and add to mergeFloor, the add-only list of up to 64 paths every grant leaves to a person. Source: #1315.
-- [ ] **Step back after a revert.** WorkAutomationHistory: when a grant's merge is reverted or its merge commit's checks fail, the Merging card says so and offers Back to shadow for that class. Source: #1315 piece 5.
+- [ ] **Reviewer's person verdict.** WorkRun: on an attempt's merge gate card, its class, the reviewer's `person` verdict with its reason (operators only), `review-skipped-low` and `class-person`; WorkMerging draws them in its decisions. Source: #1315.
 
 ### #1316: health targets
 

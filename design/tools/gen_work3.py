@@ -164,8 +164,9 @@ def runlive_page():
         state_tile("ask", "Needs you", "pi asks: &#34;Keep the old date format for API clients?&#34; The question leads the page; the answer box is under it.", btn("Answer", "primary")),
         state_tile(None, "Recovering", "mini2 restarted mid-run. Attempt 2 goes on from checkpoint 3 of 4; nothing is spent twice.", '<a class="link" href="#">Both attempts</a>'),
         state_tile(None, "In a sandbox", "It ran in OpenShell on mini2. The cost is a floor until the sandbox reports its last tokens.", ""),
+        state_tile(None, "Waiting for a lock", "staging-stack is held by gh-9a41, web#540&#39;s deploy, since 09:43. First in line; gives up in 5h 22m. It holds no project slot.", '<a class="link" href="#">Locks</a>'),
         state_tile("ready", "Ended, workspace kept", "Its workspace stays until 18:00. Open a shell on it in your own terminal.", btn("Open a shell", "", "terminal")),
-        state_tile("ready", "At the merge gate", "Checks at 4f2a1c0: 3 of 3 passed, review approved. Merging is yours.", btn("Merge on GitHub", "primary", "pr") + btn("Run again", "ghost", "rerun")),
+        state_tile("ready", "At the merge gate", "Class normal. Checks at 4f2a1c0: 3 of 3 passed, review approved. Its grant is in shadow, so merging is yours.", btn("Merge on GitHub", "primary", "pr") + btn("Run again", "ghost", "rerun")),
     ])
     states = wcard("This page in its other states", f'<div class="stts">{tiles}</div><p class="wf-sys__l">Same page, same place: the state leads in one sentence with its one action; the rest stays where it is above.</p>', id_="p-wrl-states")
     inner = (head("Date format for exports", f'<span class="tk__ref">web#520</span> attempt gh-8d14 · {badge("running", "Working")} · Change the code, step 3 of 5',
@@ -210,7 +211,7 @@ def autoedit_page():
                                                 ("Who may start it", "people with write access to acme/billing")]) +
                   '<p class="wf-sys__l">On GitLab the same automation watches merge requests; on Forgejo and Azure DevOps, pull requests. The form uses each forge&#39;s own words.</p>', id_="p-wae-start")
     runs = wcard("Runs", props([("Skill", "fix, from acme/billing, declares 3 steps"), ("Model", code("claude-sonnet-5-5") + ", then " + code("claude-haiku-5-5")),
-                                ("Machines", 'with the label <span class="lbl">arch:amd64</span>'), ("Limit", "$2.00 a run, 3 at a time")]), id_="p-wae-runs")
+                                ("Machines", 'with the label <span class="lbl">arch:amd64</span>'), ("Limit", "$2.00 a run, 3 at a time"), ("One at a time with", "no lock " + btn("Add a lock", "ghost", "plus"))]), id_="p-wae-runs")
     chain = "".join(f'<li class="ae-st{" ae-st--off" if not on else ""}"><span class="wf-sw{" wf-sw--on" if on else ""}" role="switch" aria-checked="{"true" if on else "false"}"></span><span><b>{n}</b><small>{d}</small></span></li>'
                     for n, d, on in [("Plan", "split a big issue into tasks first", False), ("Build", "the fix skill", True), ("Checks", "the repository&#39;s CI must pass", True),
                                      ("Review", "house-review, a different model", True), ("Repair", "fix failed checks itself, in shadow first", True), ("Land", "a person merges", True)])

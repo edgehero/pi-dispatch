@@ -792,7 +792,7 @@
 <div class="wf-head">
   <div><h1>Add a machine</h1><p class="wf-sub">Four steps. Only the second is typed on the new machine, because pi-dispatch is not on it yet.</p></div>
   
-</div><nav class="wf-views" aria-label="Fleet views"><a href="#" aria-current="page">Machines</a><a href="#">Jobs</a><a href="#">Venues</a></nav><div class="wf-cols"><div class="wf-stack"><section class="wf-card" id="p-wha-valkey" data-panel>
+</div><nav class="wf-views" aria-label="Fleet views"><a href="#" aria-current="page">Machines</a><a href="#">Jobs</a><a href="#">Locks</a><a href="#">Venues</a></nav><div class="wf-cols"><div class="wf-stack"><section class="wf-card" id="p-wha-valkey" data-panel>
   <div class="wf-card__h"><h2>1. Let the new machine reach Valkey</h2></div>
   <p class="wf-say"><span>Valkey on mini1 listens on 127.0.0.1 only, and its password goes only over that loopback. A second machine needs an address it can reach.</span></p><dl class="wf-props"><div><dt>Listen on</dt><dd><span class="wf-box wf-box--sm">10.0.0.5:6399</span></dd></div><div><dt>Reach</dt><dd>your machines only: the firewall rule is yours</dd></div></dl><p class="wf-say tone-attention"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span> <span><b>Whoever holds the address with its password can do anything in this fleet.</b> Give it only to machines you trust.</span></p><div class="tk__acts"><a class="btn btn--sm btn--primary" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-eye"/></svg>Preview</a></div>
 </section><section class="wf-card" id="p-wha-install" data-panel>

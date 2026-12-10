@@ -51,6 +51,8 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkSignIn: "Planned by #1362, part of #1352: sign in, access and error pages; its ledger arrives when it is built.",
   WorkSecurity: "Planned by #1362, part of #1352: secrets, access, updates and the audit log; its ledger arrives when it is built.",
   WorkZeroTouch: "Planned by #1314: zero touch in the one layout; its ledger arrives when it is built.",
+  WorkLocks: "Planned by #1394: named locks in the one layout; its ledger arrives when it is built.",
+  WorkMerging: "Planned by #1315: merge grants by risk class in the one layout; its ledger arrives when it is built.",
   WorkKnowledge: "Planned by #1317: project knowledge in the one layout; its ledger arrives when it is built.",
   WorkViews: "Planned by #1328: a project's own views in the one layout; its ledger arrives when it is built.",
   WorkIntegrations: "Planned by #1323: an integration in one Confirm; its ledger arrives when it is built.",

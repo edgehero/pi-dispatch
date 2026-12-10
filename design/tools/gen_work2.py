@@ -290,10 +290,10 @@ def automation_page():
     applies_card = wcard("What applies to its jobs", f'<div class="wt-wrap"><table class="wt wt--rows"><tbody>{ap}</tbody></table></div><p class="wf-sys__l">In the order pi-dispatch checks them. None would hold a job now. Nothing here can never take effect.</p>',
                          id_="p-wa1-applies", help_="What applies")
     merging = wcard("Merging, by what a change touches", f"""<ul class="hl">
-  <li class="tone-ok"><span class="dot"></span><span><b>docs/**</b><small>would merge once checks pass · shadow: 12 of 12 agreed with you</small></span></li>
-  <li class="tone-attention"><span class="dot"></span><span><b>src/**</b><small>needs the reviewer&#39;s approval · shadow: 7 of 8 agreed</small></span></li>
-  <li class="tone-failed"><span class="dot"></span><span><b>src/billing/**</b><small>always a person</small></span></li>
-</ul>""", id_="p-wa1-merge")
+  <li class="tone-ok"><span class="dot"></span><span><b>low: docs/**</b><small>merges once checks pass · 10 of the last 10 agreed</small></span></li>
+  <li class="tone-attention"><span class="dot"></span><span><b>normal: the rest of src/**</b><small>checks and the reviewer&#39;s approval · in shadow, 1 more decision to the bar</small></span></li>
+  <li class="tone-failed"><span class="dot"></span><span><b>person: src/billing/**, src/auth/**</b><small>always a person, with the deployment&#39;s floor</small></span></li>
+</ul>""", id_="p-wa1-merge", end='<a class="link" href="#">Merging tab</a>')
     side = f"""<div class="wf-stack">
   {wcard("Delivered, 30 days", stats([("Tasks", "41"), ("Merged", "33"), ("First pass", "26"), ("Per merged change", "$1.12")]), id_="p-wa1-delivered")}
   {wcard("Follow-ups", f'<p class="wf-say">When a pull request it opened goes red or stops merging, pi could fix it, at most 3 times. <b>In shadow:</b> it would have sent 3 this week.</p><div>{btn("Turn on", "")}</div>', id_="p-wa1-follow")}
@@ -301,7 +301,7 @@ def automation_page():
 </div>"""
     inner = (head("Fix frontend issues", f'When an issue in <b>web</b> gets the label <code class="wf-mono">pi:frontend</code>, pi fixes it and opens a pull request.',
                   end=f'<span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="On"></span>{btn("Edit", "", "edit")}') +
-             views(["Overview", "Tasks", "Edit", "History"], "Overview", "Automation views") +
+             views(["Overview", "Tasks", "Edit", "Merging", "History"], "Overview", "Automation views") +
              f'<div class="wf-cols"><div class="wf-stack">{chain}{applies_card}{merging}</div>{side}</div>')
     return wshell("Automations", ["Automations", "Fix frontend issues"], inner)
 
@@ -333,7 +333,7 @@ def fleet_page():
     wl = "".join(f'<li class="wl2">{sm(i)}<span><span class="setr__t"><b>{t}</b>{ptag(p)}</span><small>{w}</small></span><span>{a}</span></li>' for i, t, p, w, a in waits)
     line_ = wcard("In line, and what would start each", f'<ul class="wl2s">{wl}</ul>', sub="5", id_="p-wf-line")
     inner = (head("Fleet", "The machines pi runs on, and what waits for one", end=btn("Add a machine", "", "plus") + btn("Upgrade", "ghost", "rerun") + btn("Pause everything", "danger", "pause", sm=False)) +
-             views(["Machines", "Jobs", "Venues"], "Machines", "Fleet views") + grid + line_)
+             views(["Machines", "Jobs", "Locks", "Venues"], "Machines", "Fleet views") + grid + line_)
     return wshell("Fleet", ["System", "Fleet"], inner)
 
 
@@ -441,7 +441,7 @@ ISSUES = [
     (1312, "Metrics for outside dashboards", "WorkSpend (For your dashboards)"),
     (1313, "Models compared by delivered work, with advice", "WorkModels"),
     (1314, "Zero touch: a drafted fix, tried on kept runs", "WorkZeroTouch, WorkRuns (Questions runs keep asking)"),
-    (1315, "Merge grants: risk classes from the changed paths", "WorkAutomation (Merging, by what a change touches)"),
+    (1315, "Merge grants: risk classes from the changed paths", "WorkMerging, WorkAutomation (Merging, by what a change touches)"),
     (1316, "Watch: health targets per project", "WorkProject (Health), WorkProjectSettings (Health targets), WorkProjects"),
     (1317, "Project knowledge: answers with sources, notes to adopt", "WorkKnowledge, WorkProject (What api knows)"),
     (1318, "Portfolio manager: delivered work and item cost", "WorkSpend (By project)"),
@@ -473,6 +473,7 @@ ISSUES = [
     (1364, "Build 9: the Assistant", "WorkAssistant"),
     (1365, "Build 10: the first run", "WorkFirstRun, WorkSetup"),
     (1366, "Build 11: remove the old layout", "deletes design/legacy"),
+    (1394, "Named locks: deploy jobs on one test stack never overlap", "WorkLocks, WorkJobs (Held and delayed), WorkRunLive (Waiting for a lock), WorkAutomationEdit (One at a time with)"),
 ]
 NO_PAGE = [
     (1250, "Merge grants on GitLab: a live lab", "a forge lab; the Merging card is the same on every forge"),
