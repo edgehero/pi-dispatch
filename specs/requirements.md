@@ -1814,6 +1814,19 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-CONSOLE-SECURITY
 
+- **AMENDED 2026-12-10 (#1293, PR 6b), a sign-in's answer travels sealed.** What a person answers a provider's sign-in
+  with (a pasted code, the address a browser ended on, a choice) may carry an authorization code, so it is held as a
+  secret's value is: taken off the request body before anything else reads it, never in a ticket, a flash, an audit row,
+  a log line, an error or any answer, refused in fixed words that never echo it, copied into a buffer that is sealed to
+  the owner host's X25519 key (`INT-HOST-SEAL-KEY`, bound to the request, the host, the connection, the session and the
+  question's number, and the request's stamp) and zeroed once sealed, and sealed only to the key id the host published
+  when the session started (`seal-key-changed` otherwise, nothing sent). It rides only the apply of `auth-login`'s
+  `answer` step, whose job is removed as it ends; the host opens it with its own key and writes it to its sign-in
+  child's stdin and nowhere else. The session's published record holds the provider's link, a device code, the question
+  and how it ended, never an answer. A host that publishes no seal key starts no sign-in from the console. A test greps
+  the whole Valkey keyspace, the worker's log lines, the audit rows and their file, every answer and the flash after a real
+  sign-in for the answer (`admin/test/console-actions.test.mjs`, "a sign-in end to end through a real Valkey").
+
 - **AMENDED 2026-12-10 (#1293, PR 5), sealed values as built.** A secret's value travels to any host, the console's own
   included, only on that host's queue, sealed to the X25519 key its registry row publishes (`INT-HOST-SEAL-KEY`): an
   ephemeral key per value, HKDF-SHA256, AES-256-GCM, bound to the request's id, the host, the key, `env-set` and the
@@ -4653,6 +4666,30 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
+- **AMENDED 2026-12-10 (#1293, PR 6b), a subscription is signed in, signed out, read and trialled on the host that owns
+  it, from its page.** Four more person-only actions (no tool, no agent token, no fleet chat card, no kept page,
+  `PAGE_UNASKABLE`), each with the fields `host` and `connection`, previewed from the owner host's own plan, confirmed and
+  audited under its own name with `<host>/<connection>` as the row's target, the host's worker doing each where the
+  connection's credentials are kept (`INT-HOST-REQUESTS`): `host-auth-login` starts a sign-in, its preview saying the
+  connection's state, that signing in again logs it out until it finishes, that the provider's page opens in a new tab and
+  what it asks is answered on this page, the seal key what is pasted is sealed to, and the five-minute bound, its answer
+  the session's id; `host-auth-logout` signs it out behind a danger confirm (its jobs wait until it is signed in again);
+  `host-auth-usage` reads its usage now, the confirm's answer saying each window's percent used and reset; `host-auth-trial`
+  authorizes one quota trial where its quota is exhausted with an unknown reset and none waits. The sign-in session's
+  three routes are the operator who confirmed its start alone (another's session is a 404): `GET /api/host/login`
+  (`host` and `session`, or `host` and `connection` to pick a session up again after a reload) reads its frames, `POST
+  /api/host/login/answer` (`host`, `session`, `ask`, `text`) sends the answer to its open question sealed to the host's key
+  (`REQ-CONSOLE-SECURITY`), and `POST /api/host/login/cancel` ends it, each write audited as `host-auth-login-answer` or
+  `host-auth-login-cancel` with no answer in it. The controls are on Connections' Subscription authentication card, per
+  connection on its owner host (Sign in with the box the page follows the session in: the provider's link, a code, a paste
+  box, Cancel; Sign out; Read usage where its adapter reads usage; Authorize one quota trial where one is needed) and on
+  Models' Subscription quota card (Read usage, the trial), every `pi-dispatch auth` command folded below them
+  (`kit.fallback`). A host whose worker takes no requests says so with its version, and one that publishes no seal key
+  gets no Sign in; on the console's own host whose worker takes none, its browser sign-in (issue #1193) stays the way in.
+  Tests: `admin/test/console-actions.test.mjs` ("Sign in, Sign out, Read usage and a quota trial over their routes", "the
+  auth operations are a person's", "an auth operation refuses in words", "a sign-in's session", "a sign-in end to end
+  through a real Valkey"), `admin/test/console-subscription-auth.test.mjs`, `admin/test/console-client-states.test.mjs`.
+
 - **AMENDED 2026-12-10 (#1293, PR 6a), a host's operations are buttons, and their commands fold below them.** Three more
   person-only actions (no tool, no agent token, no fleet chat card, no kept page, `PAGE_UNASKABLE`), each previewed,
   confirmed and audited under its own name: `host-leftover-remove` (fields `host`, `name`, `all`) removes one leftover
@@ -5455,8 +5492,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     actions (`cancel-active`, `cancel-held`, `cancel-all-held`, `cancel-queued`, `remove-failed`, `remove-all-failed`,
     `fleet-pause`, `queue-pause`, `resident-pause`, `trigger-delete`, `pause-window-delete`, `limit-delete`, `project-delete`,
     `secret-profile-remove`, `secret-bundle-remove`, `board-freeze`, `board-clear`, `board-revert`, `sandbox-end`, `device-remove`, `sessions-end-all`, `setup-worker-stop`, `setup-worker-restart`, `setup-receiver-stop`,
-    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `receiver-restart`, `host-secret-replace`, `project-bundle-unset`, `host-leftover-remove`), and for `host-restart` where its preview
-    is a restart now (issue #1293), and for a preview that says so (a secret's Replace by Generate, a host whose seal key changed, a bundle bound, issue #1293 PR 5; an import that stages extensions or packages, PR 6a), and never beside `paid`, and the bar's ring and its Confirm's
+    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `receiver-restart`, `host-secret-replace`, `project-bundle-unset`, `host-leftover-remove`, `host-auth-logout`), and for `host-restart` where its preview
+    is a restart now (issue #1293), and for a preview that says so (a secret's Replace by Generate, a host whose seal key changed, a bundle bound, issue #1293 PR 5; an import that stages extensions or packages, PR 6a; a sign-in whose host's seal key changed, PR 6b), and never beside `paid`, and the bar's ring and its Confirm's
     fill follow (paid, danger or plain). `confirmLabel` says what the button does: a paid act's most ("Retry for up to
     $2.00", "Re-run (reserve
     unknown)", "<verb>, 1 job slot" with no dollar cap, and "Answer (zero-rated)" for an act that cannot spend, since
@@ -12243,6 +12280,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-10 (#1293, PR 6b, the sign-in on any host) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet "a subscription is signed in, signed out, read and trialled on the host that owns it": the person-only actions `host-auth-login`, `host-auth-logout` (a danger confirm), `host-auth-usage` and `host-auth-trial`, their fields and previews, the sign-in session's three routes (the operator who started it alone, each write audited with no answer), and the controls on Connections and Models with every `pi-dispatch auth` command folded; the list of destructive actions names `host-auth-logout`, and a sign-in whose host's seal key changed. **`REQ-CONSOLE-SECURITY` AMENDED**, NEW top bullet "a sign-in's answer travels sealed": held as a secret's value, sealed to the key the session started under, on the `answer` apply alone, never in the session's record, and the end-to-end leak test. **UNCHANGED, checked**: `REQ-BROWSER-FIRST-RUN-SETUP` (the console's own browser sign-in, issue #1193, as it is), `REQ-SUBSCRIPTION-AUTHENTICATION` (the credentials stay on the owner host and the login is the CLI's own `--frames` login). **Code evidence**: admin/src/console/host-auth.mjs -> HOST_AUTH_ACTIONS, HOST_AUTH_WRITE_RULES, makeHostAuth, HOST_LOGIN_ROUTES, authPlanLines, authReasonWords; admin/src/host-requests-client.mjs -> sealedOp, readLogin; admin/src/action-policy.mjs; admin/src/console/actions.mjs -> PAGE_UNASKABLE; admin/src/console/panels/subscription-auth.mjs -> commands, signIn; admin/src/console/script.mjs; worker/src/host-auth.mjs. |
 | 2026-12-10 (#1293, PR 6a, the host operations) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet "a host's operations are buttons, and their commands fold below them": the person-only actions `host-leftover-remove` (a danger confirm, each container's outcome), `host-import-pi` (a danger confirm where it stages extensions or packages) and `fleet-resume-deployment` (paid as a resume, the `.env`'s Valkey alone, its Undo the fleet's Pause), their fields and controls (Remove and Remove all and Pin on a host's page, Import pi packages on Connections, Resume the deployment's Valkey on Fleet); the terminal chat, the sandbox and ssh lines, the opener's install, Sandboxes' read-only `--new` and the capacity report each folded below the page's own button or drawing; a model canary with no button yet, its command folded under why. The destructive-actions list gains `host-leftover-remove`, and the preview-says-so clause an import that stages code. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (a person's write through the one pipeline, no new surface), `REQ-OPERATOR-CONSOLE-SCREENS` (no new screen or panel). |
 | 2026-12-10 (#1293, PR 7, the triggers file's forms) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet "the triggers file's fields are a person's forms": six person-only actions (`trigger-run-set`, `trigger-arm`, `watch-rule-set`, `watch-source-set`, `answer-rule-set`, `envelope-rebase`), each with its fields, its widening lines and its refusals, and the existing actions that now take a pool's weights, the role map, a resident's entry and a project's limits on their pages. **`REQ-PARKED-ANSWERER` UNCHANGED, checked**: "no tool can set this rule" stays true, the rule now set by a person's form. **Code evidence**: admin/src/file-forms.mjs -> createFileFormActions; admin/src/console/file-form-actions.mjs -> FILE_FORM_ACTIONS; admin/src/action-policy.mjs; admin/src/read-model.mjs -> rebaseExpected. |
 | 2026-12-10 (#1293, PR 5, the secrets) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet "a secret's value and a project's bundle are forms": the person-only actions `host-secret-add`, `host-secret-replace` (a danger confirm), `host-webhook-secret` and `project-bundle-set`, `project-bundle-unset`, their fields, the value held privately and sealed at the confirm, the key pin's line, the bundle's diff with its reference not shown and its Undo, and the controls on Connections (every secret row on any host, Generate one, the Provider API keys card's host picker, Generate secret on a missing `WEBHOOK_SECRET`) and a project's page. **`REQ-CONSOLE-SECURITY` AMENDED**, NEW top bullet "sealed values as built": the queue alone, the seal bound to the request and sealed only to the key id the preview named, no value in a plan, the apply's job removed as it ends and its answer kept apart, a waiting one withdrawn, the host's `seal-invalid`, the private store's bounds, a generated secret answered once, and the end-to-end leak test. The confirm bar's list of destructive actions (`REQ-OPERATOR-CONSOLE-ACTIONS`) names `host-secret-replace` and `project-bundle-unset`, and a preview that says it is one. **UNCHANGED, checked**: the 2026-12-09 bullet (its promises now met as it said). AMENDED by the security review of the same pull request: Generate secret answers its value once on a partial or unknown answer too, a typed `WEBHOOK_SECRET` sets the App's, and neither is asked where another live receiver serves GitHub's deliveries. |

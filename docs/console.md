@@ -1834,7 +1834,7 @@ with instructions to use the terminal; no GET request starts a process or change
 
 ### Host operations
 
-A person can ask a host's own worker to do six things from the console, each a preview and a Confirm like any other
+A person can ask a host's own worker to do these things from the console, each a preview and a Confirm like any other
 change, each with its audit row:
 
 - **Run doctor**, on every host's Doctor card (Fleet and the host's page), on a refused run's "Why it was refused" and
@@ -1859,6 +1859,17 @@ change, each with its audit row:
   package it stages (a danger confirm where it stages any, since their code loads in every job), and refuses a host with
   no overlay folder, no pi setup, or a key written into its models.json. The card says an import was asked until what
   it staged shows.
+- **Sign in**, **Sign out**, **Read usage** and **Authorize one quota trial** for a subscription connection, on
+  Connections' Subscription authentication card (Read usage and the trial on Models' Subscription quota card too), done
+  by the worker of the host that owns the connection, where its credentials are kept
+  ([signing in from the browser](subscription-auth.md#signing-in-from-the-browser)). Sign in starts that host's own
+  `auth login` for at most five minutes, one at a time on a host; the connection's box then shows the provider's page as
+  a link to open in a new tab, a code to type there, and a box for what it asks (a code, or the whole address the browser
+  ended on), which the console sends to the host sealed to its key and keeps nowhere; Cancel ends it, and a reload picks
+  it up again. Only the person who started a sign-in sees or answers it. Sign out is a danger confirm (its jobs wait until
+  it is signed in again). Read usage says each window's percent used and reset in its answer. A host whose worker
+  publishes no seal key gets no Sign in; on this console's own host whose worker takes no requests, **Sign in here**
+  (host setup's browser sign-in) stays.
 
 The preview is what the host itself planned: it asks the host for a plan, and Confirm sends the plan's digest back,
 so a host that changed since the preview refuses and nothing is done. A restart cannot be taken back.

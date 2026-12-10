@@ -16672,9 +16672,82 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
 
 ## INT-HOST-REQUESTS
 
-- **Status**: **IMPLEMENTED for `doctor`, `worker-restart`, `receiver-restart`, `egress-start`, `env-set` (a sealed secret's included), `env-unset`, `overlay-set`, `overlay-unset`, `leftover-remove` and `import-pi`** (issue #1293, PR 3, 2026-12-10, PR 4, the settings, PR 5, the secrets, and PR 6a, the host operations, the same day): the queue, the consumer, the operations, the console's client and its actions.
+- **Status**: **IMPLEMENTED for `doctor`, `worker-restart`, `receiver-restart`, `egress-start`, `env-set` (a sealed secret's included), `env-unset`, `overlay-set`, `overlay-unset`, `leftover-remove`, `import-pi`, `auth-login`, `auth-logout`, `auth-usage` and `auth-trial`** (issue #1293, PR 3, 2026-12-10, PR 4, the settings, PR 5, the secrets, PR 6a, the host operations, and PR 6b, the sign-in on any host, the same day): the queue, the consumer, the operations, the console's client and its actions.
   Every other operation below stays ADOPTED and lands with the pull request `DES-BROWSER-MANAGED-DEPLOYMENT` names for it,
   but `resume`, which is no host request (AMENDED below).
+- **AMENDED 2026-12-10 (#1293, PR 6b), `auth-login`, `auth-logout`, `auth-usage` and `auth-trial` as built**
+  (`worker/src/host-auth.mjs`, the console's `admin/src/console/host-auth.mjs`): a subscription connection is signed in,
+  signed out, read and trialled by the worker of the host that owns it (its `ownerHost`, where its credentials file
+  lives), and its credentials are never copied between hosts or put in Valkey.
+  - **The inputs**: `auth-logout`, `auth-usage` and `auth-trial` take `{ connection }` (a connection id,
+    `connectionName`). `auth-login` takes a step: `{ connection, step: "start" }`, `{ connection, step: "answer",
+    session, ask, sealed? }` (`session` 32 hex, `ask` the question's number, 1 to `HOST_LIMITS.loginAsksMax`, 4, the
+    CLI's own `LOGIN_ASKS_MAX`; `sealed` exactly at the apply, `hostRequestOf`) or `{ connection, step: "cancel",
+    session }` (`AUTH_LOGIN_STEPS`).
+  - **The refusals before anything runs** (each plan): `auth-unconfigured` (the host's `.env` names no subscription
+    policy), `auth-connection-unknown` (its policy names no such connection), `auth-other-host` (another host owns it:
+    signed in only where its credentials live), `no-seal-key` (a sign-in's start or answer on a host with no seal key:
+    what the provider asks could not be answered sealed), `login-busy` (a sign-in is under way on this host),
+    `login-gone` (the session named is not this host's current one, or another connection's), `login-not-asking` (it
+    asks nothing now, or another question), `auth-connection-inactive` (a trial for a connection that is not its
+    provider's selected one), `trial-not-needed` (`unchanged`: the quota is not exhausted with an unknown reset, or a
+    trial waits already), and `unavailable` (the host's own status read failed or took past `authCallMs`, 20 seconds).
+  - **The plans**: a start's `{ step, connection, provider, state, boundSec, busy }` (`provider` `openai`, `anthropic` or
+    null, `state` a closed `AUTH_STATES` word, `boundSec` 300), its digest binding the connection's id, provider, adapter
+    and owner, the command and its bound, and the host's seal key id (a key rotated between the preview and the confirm
+    is `plan-stale`); an answer's `{ step, connection, session, ask, kind }` (`text` or `select`), its digest binding the
+    session, the question's number, its kind and the key id; a cancel's `{ step, connection, session, running }`
+    (`unchanged` once it ended); a sign-out's `{ connection, provider, state }`, its digest binding the connection and
+    its generation, so a sign-in between the preview and the confirm is `plan-stale` (a connection already
+    `disconnected` is `unchanged`); a usage read's `{ connection, provider, state }`; a trial's `{ connection, provider,
+    blocked, trialAvailable }`, its digest binding the connection's identity and what it saw.
+  - **The applies**: a start answers `applied`/`start-login` with the plan's `session` (32 hex, made on the host); an
+    answer `applied`/`send-login-answer`; a cancel `applied`/`stop-login`; a sign-out is the host's own `auth.logout`
+    (`auth-connections.mjs`, as `pi-dispatch auth logout` runs it), `applied`/`sign-out` with `state: "disconnected"`
+    and `revoked` (whether the provider confirmed revoking it), or `unknown`/`unavailable` where it threw past its store
+    write; a usage read is the host's own `runtime.usage` (which records the observation in the quota store) bounded at
+    20 seconds, `applied`/`read-usage` with `observedAt`, `quota` (`available`, `exhausted` or `unknown`) and at most 8
+    `windows` (`usageWindowsMax`), each `{ window, scope, usedPercent, resetAt, state }` (closed words, a whole percent,
+    a time), refused `auth-usage-unsupported` where the adapter reads none and `usage-unavailable` for any other miss (a
+    closed word, never the code it carried); a trial is `grantOneTrial` on the version read at the apply, as the CLI
+    grants it (`actorKind: "person"`), `applied`/`grant-trial`, a lost compare-and-set `plan-stale`. No setup lock: none
+    changes a service, and the consumer runs one request at a time.
+  - **The sign-in session** (`makeHostLogins`): the worker's own child, `node <its cli.mjs> auth login <connection>
+    --frames` (`auth-login-frames.mjs`), in its own folder with its own environment, its stdin and stdout piped, its
+    stderr not read, in a process group of its own off Windows; ONE at a time per host (`login-busy`); killed (SIGKILL to
+    its group) at `HOST_LIMITS.loginBoundMs` (5 minutes, `auth-login-timeout`), on a cancel 2 seconds after its cancel
+    line (`auth-login-cancelled`), past 64 KiB of output or a fifth question, and with the worker (its closers). Each
+    stdout line is held to its frame's shape again (`loginFrameShape`): a link only to a provider's https sign-in page
+    (`LOGIN_LINK_ORIGINS`), a device code, a question (a select's numbered options, a text's hint), and the last frame,
+    `done` with an `AUTH_STATES` word or `failed` with a closed `auth-`/`subscription-` code. Its record is published at
+    `host:login:<host>:<session>` (`hostLoginKey`): `{ v: 1, host, session, connection, state, frames, ask, outcome,
+    startedAt, endsAt, endedAt }`, `frames` at most 16 links and codes (`loginFramesMax`), `ask` the open question with
+    its number or null, `outcome` the last frame once it ended; rewritten at each change with `SET ... PX` of the
+    session's time left plus `loginKeepMs` (2 minutes) while it runs and 2 minutes once it ended, a write bounded at 3
+    seconds whose failure is one log line (`host_login_unpublished`) and never stops the session. The answer is written
+    to the child's stdin as one JSON line (`{"answer": ...}`, trimmed, 1 to 4,096 characters with no control character,
+    else `invalid-value`) and the question cleared; nothing of it is published. Log lines: `host_login_started` and
+    `host_login_ended` (its session, connection, state and closed code), never a link, a code or an answer.
+  - **The answer's seal** (`INT-HOST-SEAL-KEY`): opened only at the answer's apply, after the plan's digest held, with
+    the binding `{ id, host, key: "<connection>/<session>/<ask>" (loginSealKey), op: "auth-login", requestedAt }` and the
+    stamp's two minutes (`expired` otherwise); `seal-invalid` and nothing sent on any other. Its job is removed as it
+    ends and its answer kept apart at `host:req:result:<host>:<id>`, as a secret's is (`carriesSealed`).
+  - **The transport**: the queue alone for all four (no setup child operation, `HOST_CHILD_OPERATIONS`), and a sign-in
+    (every step) only where the row publishes a seal key (`hostTransport`: `no-seal-key` before anything is asked). The
+    console's own host keeps its browser sign-in (`admin/src/setup-login.mjs`, issue #1193) where its worker takes no
+    requests. A worker of a release before these operations has no `auth-*` in its vocabulary and answers `unsupported`;
+    a row with no `hostRequests` gets no button, its version named and the command folded.
+  - **The console's side**: `askHost` seals a sign-in's answer as it seals a secret (`sealedOp`), to the key id the
+    host published when the session started; `readLogin(host, session)` reads the record through the host's queue's own
+    client, bounded at 3 seconds, held to its shape (`parseLoginRecord`: the host and session asked for, every frame
+    again). The console keeps which person started which session (`makeHostAuth`, at most 32, each for the bound plus
+    its keep), and only that person reads, answers or cancels it (`REQ-OPERATOR-CONSOLE-ACTIONS`).
+  - **The vocabulary** gains the operations `auth-login`, `auth-logout`, `auth-usage` and `auth-trial`
+    (`HOST_AUTH_OPERATIONS`), the reasons `auth-unconfigured`, `auth-connection-unknown`, `auth-other-host`,
+    `auth-connection-inactive`, `auth-usage-unsupported`, `usage-unavailable`, `trial-not-needed`, `login-busy`,
+    `login-gone` and `login-not-asking`, the effects `start-login`, `send-login-answer`, `stop-login`, `sign-out`,
+    `read-usage` and `grant-trial`, and the limits `loginBoundMs`, `loginKeepMs`, `loginAsksMax`, `loginAnswerMax`,
+    `loginFramesMax`, `authCallMs` and `usageWindowsMax`.
 - **AMENDED 2026-12-10 (#1293, PR 6a), `leftover-remove` and `import-pi` as built, and `resume` not a host request**:
   - **`leftover-remove` `{ name }` or `{ all: true }`** (exactly one key; `name` a job container's name, `pi-job-` then
     the runtimes' own charset, at most 128, `leftoverName`): its plan is `{ scope, leftovers, more, held, unread }`,
@@ -16951,6 +17024,14 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   - **The console's pin** (`OQ-063`): each host's key id is pinned the first time a preview reads it, for the console
     process's life, and a preview that reads another says so on its own line behind a danger confirm; the preview names
     the key id.
+- **AMENDED 2026-12-10 (#1293, PR 6b), a second sealed value: a sign-in's answer.** What a person answers a provider's
+  sign-in with (`auth-login`'s `answer` step, `INT-HOST-REQUESTS`) is sealed as a secret's value is, at its apply alone,
+  with the same scheme and stamp; its binding's key is `<connection>/<session>/<ask>` (`loginSealKey`) and its operation
+  `auth-login`, so it opens only for the one question of the one session it was typed for, on that request, and never as
+  a secret's `env-set`. The console seals it to the key id the host's row published when the session started (`seal-key-changed`
+  otherwise, nothing sent); the host opens it only after the answer's plan held, writes it to its sign-in child's stdin
+  and nowhere else, and zeroes the buffer. A start's plan digest binds the host's key id, so a key rotated between the
+  preview and the confirm is `plan-stale`. UNCHANGED, checked: the key file, its row fields and the pin.
 - **Traces to**: `DES-BROWSER-MANAGED-DEPLOYMENT`, `INT-HOST-REQUESTS`, `INT-HOST-REGISTRY-CONTRACT`,
   `REQ-CONSOLE-SECURITY`, `OQ-063`.
 
@@ -20981,3 +21062,4 @@ is said before a run draws it.
 | 2026-12-10 (#1293, PR 5, the secrets) | **`INT-HOST-SEAL-KEY` IMPLEMENTED**, with an AMENDED bullet of what the build changed: the PKCS#8 PEM file read through an `O_NOFOLLOW` descriptor and judged by its own `fstat`, made by an exclusive create, its closed refusals (`unsafe`, `unreadable`, `unwritable`, `unsupported` on Windows) and its two log lines; the row's pair read through `parseSealKey`; the binding's encoding, the key-id check before any try and the low-order refusal; the 4,096-byte bound; a value carried by a secret's `env-set` apply alone, sealed at the confirm to the key id the preview showed, the digest binding the host's key id; the apply's job removed as it ends and its answer kept apart at `host:req:result:<host>:<id>`, a waiting one withdrawn; the console's per-process pin. **`INT-HOST-REQUESTS` IMPLEMENTED for a sealed `env-set`**, AMENDED: its input (`mode`, `sealed` at the apply alone, `appHook`), its plan (set or not set, Add or Replace, `key-present`, `key-missing`, `appHook`), its digest, its apply (the App's webhook secret before any restart, `partial`/`app-hook-failed` restarting nothing), its transport (the queue alone, `no-seal-key` before asking, never the child), and the reasons `seal-invalid`, `key-not-secret`, `no-seal-key`, `seal-key-changed`, `app-hook-failed` and the effect `set-app-hook`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: NEW `sealKey` and `sealKeyId`. **`INT-ENV-REGISTRY` AMENDED**: a secret written sealed alone, its 4,096-byte bound, and the providers' API key slots (`providerSlotOf`, `envKeyOrSlotOf`). **`INT-CONSOLE-SETUP-HOST` AMENDED**, its private key state: one store shared with the sealed secrets, its limits across both. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**, `secretBundles`: its writer, a person's form on the project's page through `writeTriggers`, the reference never shown and never in an Undo. **UNCHANGED, checked**: `INT-CONSOLE-AUDIT-LOG` (five new kinds through the existing funnel, no new field: `host-secret-add`, `host-secret-replace`, `host-webhook-secret`, `project-bundle-set`, `project-bundle-unset`), `INT-HOST-REQUESTS`' version (1: a sealed value is a capability the row's `sealKey` says, not a new version), `INT-CONFIG-OVERLAY-CONTRACT`. **Code evidence**: worker/src/host-seal.mjs -> loadHostSealKey, sealForHost, openSealed, hostSealOpener, HOST_SEAL_KEY_FILE; worker/src/setup-contract.mjs -> HOST_SECRET_MODES, sealedShape, HOST_LIMITS.secretValueMax; worker/src/host-registry.mjs -> parseSealKey; worker/src/host-requests.mjs -> hostRequestResultKey, carriesSealed; worker/src/host-operations.mjs (`seal`, `githubApp`); worker/src/host-env-ops.mjs (`secret`); worker/src/env-registry.mjs -> providerSlotOf, envKeyOrSlotOf; worker/src/github-app-hook.mjs; worker/src/start.mjs; admin/src/private-inputs.mjs; admin/src/host-requests-client.mjs -> secretOp; admin/src/console/host-secrets.mjs; admin/src/console/project-bundle.mjs. AMENDED by the security review of the same pull request: the seal binds the request's stamp (`requestedAt`) and the host refuses a stale one (`expired`), closing replay; a typed `WEBHOOK_SECRET` takes the App hook too, and the console refuses the hook where another live receiver serves GitHub or the receivers are not read. |
 | 2026-12-10 (#1293, PR 7, the triggers file's forms) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: a spent one-shot is re-armed with Arm again (`trigger-arm`), which takes `on.disarmed` off and keeps the entry at its raw position, its Undo writing the mark back; `run.secretBundle: false`, `run.privateEndpoints` and the other person-only run keys are written in the file or with the trigger page's person-only form (`trigger-run-set`); `answerRules` and `watchSources` are rows a person writes, in the file or with Parked's and Watch's person-only forms, never a tool. The file's shape, its version rules and its two writers are UNCHANGED, checked: every form writes through `writeTriggers` under its lock and `expect`, and the worker's disarm keeps its one key. **`INT-CONSOLE-AUDIT-LOG` UNCHANGED, checked**: six new kinds, each its action's name, inside the charset. **Code evidence**: admin/src/file-forms.mjs -> createFileFormActions; worker/src/triggers-file.mjs -> writeTriggers (unchanged). |
 | 2026-12-10 (#1293, PR 6a, the host operations) | **`INT-HOST-REQUESTS` IMPLEMENTED for `leftover-remove` and `import-pi`**, AMENDED with them as built: `leftover-remove`'s input (`{ name }` or `{ all: true }`, `leftoverName`), its plan (at most 32 `{ name, venue }` in the job namespace no running pickup or live budget hold carries, `more`, `held`, `unread`), its refusals (`leftover-gone`, `leftover-held`, `unavailable`), its digest (the containers it would remove), its apply (planned again, each name asked again, removed through the venue's `containerGone` with `force`, each container's `outcome`); `import-pi` as the worker's bounded child into `PI_GLOBAL_PI_DIR` (10 minutes, one at a time), its plan from `surveyImportPi` (names and counts, never a file's text, no package manager spawned), its refusals (`no-overlay-dir`, `no-pi-setup`, `pi-literal-secret`) and its digest binding the survey; neither a setup child operation; the reasons and effects `remove-leftover`, `start-import`; `resume` no host request (the console resumes the `.env`'s Valkey itself, `fleet-resume-deployment`), and `canary` not built, with why. **UNCHANGED, checked**: `INT-HOST-REGISTRY-CONTRACT` (no new row field), `INT-HOST-SEAL-KEY` (no sealed value in either), `INT-CONSOLE-AUDIT-LOG` (three new kinds through the existing funnel, `host-leftover-remove`, `host-import-pi`, `fleet-resume-deployment`, no new field), `INT-CONSOLE-SETUP-HOST` (no new child operation). **Code evidence**: worker/src/setup-contract.mjs -> HOST_OPERATIONS, LEFTOVER_OUTCOMES, leftoverName, HOST_LIMITS.leftoversMax, HOST_LIMITS.importBoundMs; worker/src/host-operations.mjs (`leftovers`, `importPi`); worker/src/import-pi.mjs -> surveyImportPi; worker/src/start.mjs; admin/src/console/host-actions.mjs; admin/src/read-model.mjs -> killSwitchPlan, resumeDeployment; admin/src/console/actions.mjs -> fleet-resume-deployment. |
+| 2026-12-10 (#1293, PR 6b, the sign-in on any host) | **`INT-HOST-REQUESTS` IMPLEMENTED for `auth-login`, `auth-logout`, `auth-usage` and `auth-trial`**, AMENDED with them as built: the inputs (`{ connection }`, and a sign-in's three steps), the refusals before anything runs, each plan and what its digest binds, the applies (the host's own `auth.logout`, `runtime.usage` and `grantOneTrial`), the sign-in as a bounded session of the worker's own `auth login --frames` child (one per host, killed at 5 minutes, on a cancel after 2 seconds, past 64 KiB or a fifth question, and with the worker), its record at `host:login:<host>:<session>` with its shape and TTLs, the answer sealed at its apply alone and its job removed as it ends, the queue alone and a seal key required for a sign-in, the console's read and session keeping, and the new operations, reasons, effects and limits. **`INT-HOST-SEAL-KEY` AMENDED**: a sign-in's answer is a second sealed value, its binding's key `<connection>/<session>/<ask>` and its operation `auth-login`. **UNCHANGED, checked**: `INT-HOST-REGISTRY-CONTRACT` (no new row field: a worker's `hostRequests` and seal key say what a sign-in needs), `INT-CONSOLE-SETUP-HOST` (no child operation added; the console's own browser sign-in as it is), `INT-AUTH-CONNECTIONS-FILE-CONTRACT`, `INT-SUBSCRIPTION-CREDENTIAL-STORE` and `INT-SUBSCRIPTION-QUOTA-KEY` (written by the same code the CLI runs). **Code evidence**: worker/src/host-auth.mjs -> makeHostLogins, makeAuthOperations, loginFrameShape, parseLoginRecord, hostLoginKey, loginSealKey; worker/src/setup-contract.mjs -> HOST_AUTH_OPERATIONS, AUTH_LOGIN_STEPS, AUTH_STATES, hostInputOf, validHostResult; worker/src/host-requests.mjs -> hostRequestOf, carriesSealed; worker/src/host-operations.mjs; worker/src/start.mjs; admin/src/host-requests-client.mjs -> hostTransport, askHost, readLogin; admin/src/console/host-auth.mjs. |
