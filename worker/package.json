@@ -128,6 +128,7 @@
     "./job-id": "./src/job-id.mjs",
     "./forges": "./src/forges.mjs",
     "./fleet-lease": "./src/fleet-lease.mjs",
+    "./named-locks": "./src/named-locks.mjs",
     "./backend-local": "./src/backend-local.mjs",
     "./container-names": "./src/container-names.mjs",
     "./backends": "./src/backends.mjs",

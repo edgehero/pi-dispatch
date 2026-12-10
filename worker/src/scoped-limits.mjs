@@ -125,6 +125,13 @@ const MODEL_NEAR_MISS = /^models?\s*:/i;
 export const PROJECT_SCOPE_PREFIX = "project:";
 /** A scope that LOOKS like a project row (any case, `projects`, spaces before the colon). Only the exact form parses. */
 const PROJECT_NEAR_MISS = /^projects?\s*:/i;
+/**
+ * The prefix a named lock's claim is hashed under (issue #1394, `named-locks.mjs`): `lock:<name>`. RESERVED here, never a
+ * row: a lock is declared on a trigger as `run.locks`, and a `lock:` row would hash onto the lock's own claim key, so a
+ * limits row and a lock would count each other. Its near misses are refused too (`Lock:`, `locks:`, `lock :`), the model
+ * and project rows' rule: never read as a repo row no job has.
+ */
+const LOCK_NEAR_MISS = /^locks?\s*:/i;
 
 /** Is this row scope a per-model row? */
 export function isModelScope(scope) {
@@ -308,6 +315,7 @@ function normalizeLimit(row, index, path, version = SCOPED_LIMITS_VERSION) {
 		if (id === null) throw configError(`${at}: a project row's scope is written exactly project:<id> (lowercase "project", no space before the colon): ${path}`);
 		if (!isProjectId(id)) throw configError(`${at}: a project row's id must match ${PROJECT_ID_RE.source} (the id in projects.json): ${path}`);
 	}
+	if (LOCK_NEAR_MISS.test(trimmed)) throw configError(`${at}: a scope starting with lock: is reserved for named locks, which are declared on a trigger as run.locks, never as a limits row (issue #1394): ${path}`);
 	if (trimmed === "*") {
 		// "*" as ONE shared counter is redundant with the global caps, so the only useful reading is a
 		// per-scope default -- the OPPOSITE of what "*" means one file over (pause-windows: one rule

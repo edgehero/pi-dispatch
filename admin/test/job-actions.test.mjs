@@ -363,10 +363,11 @@ test("the expect a retry or remove carries is checked before anything is read: a
 // ---- re-run ----
 
 /** The label trigger a forge run in these tests matched (index 0), with the run fields a re-run must take from the file. */
-const LABEL_RUN = { kind: "github", flow: "fix", mayMerge: true, secretsProfile: "prod", secrets: { TOKEN: "op://x" }, maxCostUsd: "1.5", model: "claude-sonnet-5-5", provider: "anthropic", image: "pi-job:v1", excludeExtensions: ["pi-lint"], excludeExtensionTools: ["lint_run"], privateEndpoints: ["bench-device"] };
+const LABEL_RUN = { kind: "github", flow: "fix", mayMerge: true, secretsProfile: "prod", secrets: { TOKEN: "op://x" }, maxCostUsd: "1.5", model: "claude-sonnet-5-5", provider: "anthropic", image: "pi-job:v1", excludeExtensions: ["pi-lint"], excludeExtensionTools: ["lint_run"], privateEndpoints: ["bench-device"], locks: ["evupilot-test-stack"] };
 function forgeTriggers(path, entries = [{ on: { type: "label", any: ["pi"] }, run: LABEL_RUN }]) {
-  // Version 2 for the two exclusions, which a re-run takes from the file too (issue #800); 7 for the private endpoints (#918).
-  writeFileSync(path, JSON.stringify({ version: 7, triggers: entries }));
+  // Version 2 for the two exclusions, which a re-run takes from the file too (issue #800); 7 for the private endpoints (#918);
+  // 19 for the named locks (#1394).
+  writeFileSync(path, JSON.stringify({ version: 19, triggers: entries }));
 }
 
 test("planRerun of a forge run: the where from retained data, the run fields from the trigger now, a fresh console delivery id, routed like the receiver; the window and expiry refuse by name", live, async () => {
@@ -389,14 +390,14 @@ test("planRerun of a forge run: the where from retained data, the run fields fro
     assert.equal(planned.plan.kind, "forge", JSON.stringify(planned));
     assert.equal(planned.plan.deliveryId, "console-abababababababab");
     assert.equal(planned.plan.job.mayMerge, true);
-    assert.equal(planned.plan.job.mayMergePolicy, mergePolicyDigest(parseTriggers(JSON.stringify({ version: 7, triggers: [{ on: { type: "label", any: ["pi"] }, run: LABEL_RUN }] }), "/t")[0]));
+    assert.equal(planned.plan.job.mayMergePolicy, mergePolicyDigest(parseTriggers(JSON.stringify({ version: 19, triggers: [{ on: { type: "label", any: ["pi"] }, run: LABEL_RUN }] }), "/t")[0]));
     assert.equal(planned.plan.queue, "pi-jobs@mini1", "a secret profile only mini1 serves: routed to its queue, as the receiver would");
     // An unchanged trigger: the re-run is the receiver's job for the same delivery, but for the delivery id.
     const cfg = {};
     assert.deepEqual(reloadTriggers({ PI_TRIGGERS_FILE: triggersPath }, cfg), { ok: true });
     const fresh = filter("issues", { action: "labeled", sender: { id: 9 }, repository: { full_name: "org/repo" }, issue: { number: 7, title: "T", body: "B", labels: [{ name: "pi" }] } }, cfg, 1, "orig-1").job;
     assert.deepEqual(planned.plan.job, { ...fresh, trigger: { ...fresh.trigger, deliveryId: "console-abababababababab" } }, "field for field the receiver's job");
-    assert.deepEqual(planned.plan.runFields, { flow: "fix", model: "anthropic/claude-sonnet-5-5", models: null, maxCostUsd: "1.5", secretsProfile: "prod", image: "pi-job:v1", backend: null, privateEndpoints: ["bench-device"], mayMerge: true });
+    assert.deepEqual(planned.plan.runFields, { flow: "fix", model: "anthropic/claude-sonnet-5-5", models: null, maxCostUsd: "1.5", secretsProfile: "prod", image: "pi-job:v1", backend: null, privateEndpoints: ["bench-device"], locks: ["evupilot-test-stack"], mayMerge: true });
     assert.equal(JSON.stringify(planned.plan.runFields).includes("op://"), false, "names only: no secret reference in what the preview shows");
     assert.deepEqual(planned.plan.reserve, { slots: 1, dollarsMicros: 1_500_000, capMicros: 1_500_000, zeroRated: false });
     // The original's semantic window still holds (same target and flow, minutes ago): the enqueue says so, nothing queued.
@@ -2002,7 +2003,8 @@ test("planRerun with Run after (issue #1126): a forge re-run carries the date in
   const triggersPath = join(dir, "triggers.json");
   const at = Date.UTC(2026, 9, 30, 12);
   try {
-    forgeTriggers(triggersPath);
+    // A trigger without locks, so the stamp below is the date's own (#1126), not the locks' 19 (#1394).
+    forgeTriggers(triggersPath, [{ on: { type: "label", any: ["pi"] }, run: { ...LABEL_RUN, locks: undefined } }]);
     const shared = await v.q("pi-jobs");
     const original = { repo: "org/repo", target: { type: "issue", number: 7, title: "T", body: "B" }, flow: "fix", trigger: { event: "issues", action: "labeled", deliveryId: "orig-1126", sender: { id: 9 }, matched: { index: 0, type: "label", label: "pi" } } };
     const { jobId } = await enqueueForgeJob(shared, "github", original);

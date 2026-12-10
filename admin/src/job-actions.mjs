@@ -604,6 +604,9 @@ function runFieldsOf(entry, flow) {
     // Issue #918: the private endpoints the trigger grants, as the filters carry them; the worker confirms the grant
     // against the live file before the run, so a console job is granted no more than a receiver one.
     ...(run.privateEndpoints !== undefined ? { privateEndpoints: run.privateEndpoints } : {}),
+    // Issue #1394: the named locks the trigger names, as the filters carry them; the worker takes the union with its own
+    // live file, so a console job waits for a lock exactly as a receiver one does.
+    ...(run.locks !== undefined ? { locks: run.locks } : {}),
     ...(run.provider !== undefined ? { provider: run.provider } : {}),
     ...(run.model !== undefined ? { model: run.model } : {}),
     ...(run.maxTurns !== undefined ? { maxTurns: run.maxTurns } : {}),
@@ -670,6 +673,8 @@ function runFieldsSummary(job) {
     ...(job.mcp !== undefined ? { mcp: job.mcp } : {}),
     // Issue #918: the devices the job may reach, by id (never a host), as the trigger names them.
     ...(Array.isArray(job.privateEndpoints) && job.privateEndpoints.length > 0 ? { privateEndpoints: job.privateEndpoints } : {}),
+    // Issue #1394: the named locks it waits for, by name.
+    ...(Array.isArray(job.locks) && job.locks.length > 0 ? { locks: job.locks } : {}),
     ...(job.mayMerge === true ? { mayMerge: true } : {}),
   };
 }

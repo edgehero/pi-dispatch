@@ -50,6 +50,7 @@ import { parseTriggers, parseTriggersDocument, triggersFileNewer, triggersFileVe
 import { cronJobId, isCronTriggerOf, isForgeTriggerOf } from "./trigger-identity.mjs";
 import { heldDocument } from "./held-document.mjs";
 import { findDuplicateKey } from "./json-duplicates.mjs";
+import { isLockList, lockUnion } from "./named-locks.mjs";
 import { expectRefusal } from "./file-expect.mjs";
 
 /**
@@ -1036,16 +1037,132 @@ function makeLiveTriggerEntry({ triggersPath, fs = nodeFs } = {}) {
 		if (trigger === null || typeof trigger !== "object") return null;
 		const entries = entriesOf();
 		if (entries === null) return null;
-		let entry;
-		if (job.kind === "local" && validLocalEvent(job.localEvent)) {
-			entry = entries.find((t) => t?.run?.kind === "local" && t?.on?.id === job.localEvent.id && t.on.forge === job.localEvent.forge && ["folder", "command", "worker"].every((key) => t.run?.[key] === job[key]));
-		} else if (job.kind !== "local" && Number.isSafeInteger(trigger.matched?.index) && trigger.matched.index >= 0) {
-			const candidate = entries[trigger.matched.index];
-			if (isForgeTriggerOf(entries, candidate, job)) entry = candidate;
-		} else if (cronJobId(job) !== null) {
-			entry = entries.find((t) => isCronTriggerOf(t, job));
+		return rawEntryOfJob(entries, job);
+	};
+}
+
+/**
+ * The RAW entry of `entries` that queued `job`, or null: the one identity rule the worker's live reads of a trigger share
+ * (`makeLiveTriggerEntry`, `makeFindLocks`). A local event job by its `on.id`, `on.forge`, folder, command and worker; a
+ * forge job by its matched index through `isForgeTriggerOf`; a cron job, and one fired by hand, by its cron id, folder,
+ * flow, command and task. Raw, so a disarmed one-shot's own retry still finds its entry. Never throws for an entry list.
+ */
+function rawEntryOfJob(entries, job) {
+	const identity = triggerIdentityOf(job);
+	let entry;
+	if (identity === "local-event") {
+		entry = entries.find((t) => t?.run?.kind === "local" && t?.on?.id === job.localEvent.id && t.on.forge === job.localEvent.forge && ["folder", "command", "worker"].every((key) => t.run?.[key] === job[key]));
+	} else if (identity === "forge") {
+		const candidate = entries[job.trigger.matched.index];
+		if (isForgeTriggerOf(entries, candidate, job)) entry = candidate;
+	} else if (identity === "cron") {
+		entry = entries.find((t) => isCronTriggerOf(t, job));
+	}
+	return entry ?? null;
+}
+
+/**
+ * Which identity `rawEntryOfJob` finds a job's entry by: `"local-event"`, `"forge"` (a matched index), `"cron"` (a cron id,
+ * a schedule's tick or a run fired by hand), or null for a job that is no trigger's run at all (a manual folder run, a
+ * merge gate step, a dispatcher decision), which has no entry to find and so none that could have changed.
+ */
+function triggerIdentityOf(job) {
+	const trigger = job?.trigger;
+	if (trigger === null || typeof trigger !== "object") return null;
+	if (job.kind === "local" && validLocalEvent(job.localEvent)) return "local-event";
+	if (job.kind !== "local" && Number.isSafeInteger(trigger.matched?.index) && trigger.matched.index >= 0) return "forge";
+	if (cronJobId(job) !== null) return "cron";
+	return null;
+}
+
+/**
+ * The job fields that make a job another job's or a person's copy of a trigger's run rather than that run (issue #1394,
+ * Q8): a chained child, a fork and a watch rule's job take no named lock, even where one carries its parent's trigger
+ * or a lock list. A known gap, said on the console's Locks page and in docs/triggers.md. A recovery is not here: it is
+ * the run it recovers, and takes its locks with its original's place in line.
+ */
+export const LOCK_EXEMPT_FIELDS = Object.freeze(["parentJobId", "chainDepth", "fork", "watch"]);
+
+/**
+ * Issue #1394: `(job) => answer`, the named locks a job takes at pickup (`REQ-NAMED-LOCKS`): the UNION of the list the job
+ * was queued with (`job.locks`, the owner's decision A) and the one its own LIVE triggers file names for the job's trigger
+ * (`run.locks`). It fails closed both ways: a lock added to the trigger reaches a job already queued through the live
+ * read, and one removed from it still holds that job through the carried list. So a host whose triggers file differs or
+ * is missing still holds the lock a job was queued with, and so does a job whose trigger the file no longer holds as it
+ * was (the owner's call of 10 Dec, reversing Q7's refusal): it takes the list it carries. A refusal there would also have
+ * met jobs that never match their trigger by its identity, such as an approval reply that resumes another flow, in every
+ * repository, as soon as one lock was named anywhere.
+ *
+ * Read with the shared validator and cached by the file's mtime and size, `makeFindSecretBundle`'s posture: a file that
+ * cannot be read or does not validate NOW is answered from the last version that did, logged once per failure reason
+ * (`named_locks_last_good`). The answers:
+ *   - `{ locks: [] }`: nothing to take. A job another job or a person made of a run (`LOCK_EXEMPT_FIELDS`) is here
+ *     whatever it carries.
+ *   - `{ locks: [...] }`: the union, deduplicated and sorted, the order every job takes its locks in.
+ *   - `{ invalid: true }`: the job carries a `locks` that is not a lock list this build reads. Refused `lock-invalid`.
+ *   - `{ unreadable }`: the file has never been read and validated in this process and cannot be now, and the job is a
+ *     trigger's run. The job waits (`lock-busy`, no lock named), never runs on a guess, whatever it carries: the live
+ *     entry may name a lock the carried list does not.
+ * A job that is no trigger's run (a manual folder run, a merge gate step, a dispatcher decision) takes what it carries.
+ * A MISSING file (ENOENT) is a good read of no live locks, as for secret bundles on a host that declares none: the carried
+ * list is then what holds the job, which is the case decision A exists for. Never throws.
+ */
+export function makeFindLocks({ triggersPath, fs = nodeFs, log = () => {} } = {}) {
+	let cache = null; // { mtimeMs, size } of the text `lastGood` came from
+	let lastGood = null; // { entries }
+	let failing = null;
+	const fail = (why) => {
+		cache = null;
+		if (failing !== why) {
+			failing = why;
+			log("named_locks_last_good", { why, kept: lastGood !== null });
 		}
-		return entry ?? null;
+		return lastGood ?? { unreadable: why };
+	};
+	const good = (doc, st) => {
+		lastGood = doc;
+		failing = null;
+		cache = st ? { mtimeMs: st.mtimeMs, size: st.size } : null;
+		return doc;
+	};
+	const none = () => good({ entries: [] }, null);
+	const read = () => {
+		if (typeof triggersPath !== "string" || triggersPath === "") return none();
+		let st = null;
+		try {
+			st = fs.statSync?.(triggersPath) ?? null;
+		} catch (err) {
+			if (err?.code === "ENOENT") return none();
+			return fail(typeof err?.code === "string" ? err.code : "read-error");
+		}
+		if (cache && lastGood && st && cache.mtimeMs === st.mtimeMs && cache.size === st.size) return lastGood;
+		let text;
+		try {
+			text = fs.readFileSync(triggersPath, "utf8");
+		} catch (err) {
+			if (err?.code === "ENOENT") return none();
+			return fail(typeof err?.code === "string" ? err.code : "read-error");
+		}
+		try {
+			parseTriggersDocument(text, triggersPath);
+			const raw = JSON.parse(text).triggers;
+			const entries = Array.isArray(raw) ? raw : [];
+			return good({ entries }, st);
+		} catch (error) {
+			return fail(error?.newer === true ? "newer" : "invalid");
+		}
+	};
+	return function findLocks(job) {
+		const carried = job?.locks;
+		if (carried !== undefined && !isLockList(carried)) return { invalid: true };
+		if (LOCK_EXEMPT_FIELDS.some((key) => job?.[key] !== undefined)) return { locks: [] };
+		// A job that is no trigger's run has no entry to read: it takes what it carries.
+		if (triggerIdentityOf(job) === null) return { locks: lockUnion(carried) };
+		const doc = read();
+		if (doc.unreadable !== undefined) return { unreadable: doc.unreadable };
+		// A trigger the file no longer holds as it was adds nothing: the job takes the list it carries.
+		const entry = rawEntryOfJob(doc.entries, job);
+		return { locks: lockUnion(carried, isLockList(entry?.run?.locks) ? entry.run.locks : []) };
 	};
 }
 

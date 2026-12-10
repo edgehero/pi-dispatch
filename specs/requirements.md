@@ -6520,6 +6520,44 @@ writes retain their existing interactive confirmation. This adds no unattended p
   or `minJobs` accepted, then each host's budget enforces them (`REQ-HOST-BUDGET`) and the panel and the tools show
   them as plain limits.
 
+## REQ-NAMED-LOCKS
+
+- **ADDED 2026-12-10 (#1394).** Why: on 10 Dec two `pi:deploy-test` jobs, in two repositories, deployed to one shared
+  AWS test stack at the same time; the second published a commit during the first one's end-to-end tests. Every limit
+  that existed bounded one repository, project or model, or one local folder, or reached a device through a declared
+  host and port. None could say "the jobs of these triggers, in any repository, one at a time".
+- **Statement**: A trigger may name up to four **locks** (`run.locks`, `INT-TRIGGERS-FILE-CONTRACT`). The worker shall
+  run every job of every trigger that names the same lock one at a time, whichever repository, item or host it is for,
+  for the job's whole life: the lock is taken at pickup and held until the job's container is gone, so for a deploy job
+  it covers the deploy and its end-to-end tests. It is given back on success, failure, cancel, timeout and crash; a
+  container whose stop did not take keeps it, renewed, until the runtime confirms the container is gone.
+- **Waiting is a deferral, never a refusal**, oldest first by when the job was made (a console retry keeps its age, a
+  recovery takes its original run's place). A job that names several locks takes them all at once, when it is first
+  in every one's line, and until then holds none of them and keeps its place in each. A waiting job holds no project
+  slot, host slot or any other hold, so the project's other jobs keep running. Its wait says which lock and which job holds it (`lock-busy`, its `lock` and
+  `holder`) on `/feed`, the console and `pi-dispatch status`.
+- **The gate is applied at pickup**, so a label a person adds by hand, a console re-run, Fire now and a job a resident
+  asked for all wait the same way. The lock list a job takes is the union of the list it was queued with and the one the
+  worker's own live triggers file names for its trigger, so a fleet host whose file differs or is missing still holds
+  the lock, and an edit reaches jobs already queued in the direction that waits more, never less.
+- **Fleet-wide**, through Valkey, on one host or many. When Valkey cannot be read a job that names a lock **waits**
+  (`lock-busy`, holder not known): unlike the other fleet bounds it never starts on a guess.
+- **A maximum wait**, `PI_LOCK_WAIT_MAX_MS` (default 2 hours, changeable per host in Settings), counted from when the job
+  first met any of its locks, on Valkey's clock: past it the job ends `lock-wait-expired`, nothing reserved, with a comment naming the lock and
+  the job that held it.
+- **Refusals**: a job carrying a list this build cannot read is refused `lock-invalid`. A job whose trigger was edited
+  so it no longer matches is NOT refused (the owner's call of 10 Dec, reversing the issue's Q7): it waits for the locks
+  it was queued with, since it carries them. `pi-dispatch triggers check` lists each lock with the triggers that name it
+  and refuses an empty, malformed or repeated name, more than four, a near miss such as `run.lock`, and `run.locks`
+  beside `run.replicas`.
+- **Known gaps, said where a person sees locks**: a chained child, a fork and a watch rule's job take no lock (Q8); a
+  shared mode, where a deploy takes a lock alone and end-to-end runs of the same commit share it, and a per-trigger wait
+  limit are possible later.
+- **Acceptance**: two `pi:deploy-test` jobs requested 40 minutes apart in two repositories whose trigger names one lock:
+  the second is deferred `lock-busy`, naming the first, until the first's container is gone, and then starts. No two
+  containers holding the lock overlap, including after the holder's worker is killed and restarted while it holds the
+  lock, and including when the second job is taken by a host whose triggers file does not name the lock.
+
 ## REQ-HOST-BUDGET
 
 - **AMENDED 2026-11-29 (#1136), LANDED 2026-11-29 (#1136): residents come off the budget first.** CORRECTED, as
@@ -12519,6 +12557,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-10 (#1394, named locks: the field and the carried list) | **NEW `REQ-NAMED-LOCKS`**, beside `REQ-SCOPED-LIMITS`: a trigger names up to four locks in `run.locks`; every job of every trigger naming one runs one at a time in any repository and on any host, held from pickup until its container is gone, given back on every end and kept by a container whose stop did not take; waiting is a deferral, oldest first, several locks taken all at once or none, holding no slot, named `lock-busy` with the lock and its holder; applied at pickup; the list a job takes is the union of the one it was queued with and its own host's live file; fleet-wide through Valkey and waiting when Valkey cannot be read; `PI_LOCK_WAIT_MAX_MS`, 2 hours by default from when the job first met any of its locks on Valkey's clock, then `lock-wait-expired`; the refusal `lock-invalid`, and no refusal for a job whose trigger changed (it takes the locks it carries); the check's refusals; the known gaps; the 10 Dec acceptance. **`REQ-SCOPED-LIMITS` UNCHANGED, checked**: a lock is no limits row, and the `lock:` prefix is reserved there (`INT-SCOPED-LIMITS-FILE-CONTRACT`). |
 | 2026-12-10 (#1322, #1293 PR 11, after PR 10's command fixes) | **`REQ-BACKUP-RESTORE` AMENDED**, "Back up now and Restore in the console": a run the console starts is held to every folder rule and to its own deadline, says which queues it paused until it resumes them, and a restore's doctor runs once its worker says it is back. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-ACTIONS`. |
 | 2026-12-10 (#1322, #1293 PR 11, the security review) | **`REQ-BACKUP-RESTORE` AMENDED**, "Never (the console)": no backup into or restore from a folder for backups that is not this account's own, no restore of a manifest other than the confirmed one, no run without its own deadline. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-ACTIONS` (the same two actions; Restore's preview now also names the sign-in tokens that stay revoked). |
 | 2026-12-10 (#1322, #1293 PR 11, Back up now and Restore) | **`REQ-BACKUP-RESTORE` AMENDED**: NEW bullets "Back up now and Restore in the console" and "Never (the console)", its Status and Acceptance: the host's worker runs the deployment's own command as a run its service manager keeps (a transient systemd unit, a launchd job), a request carries no path (a dated folder under `PI_BACKUP_DIR`, a restore by an id of the host's own list), the previews are the commands' own `--check`, both take the setup lock and hold every other host operation but doctor, and the run's record is published when the worker is back. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: NEW top bullet, the person-only `host-backup` and `host-restore` on Settings > Updates' Backup card; `host-restore` joins the destructive actions, and `host-backup` is one where its preview interrupts running jobs. **UNCHANGED, checked**: `CONST-BUDGET-BEFORE-TOKENS` (nothing spends), `REQ-DURABLE-RUN-HISTORY` (records copied with their times, read only), `REQ-RUN-RECOVERY`. |

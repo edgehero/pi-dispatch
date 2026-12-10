@@ -249,6 +249,9 @@ export function makeCollectChain({ queue, enqueue = enqueueLocalJob, readFlowGat
 					// `mcp` (REQ-MCP-OPERATOR-SERVERS) is ABSENT for the secrets' reason: a server is reached with the
 					// credentials its trigger maps, a capability granted to the trigger the operator reviewed. A child
 					// without it connects no server, which is the narrowing direction.
+					// `locks` (issue #1394) is ABSENT by the owner's answer to Q8: a chained child does not inherit its parent's
+					// named locks, and the worker takes none for a job with a parent even if one were carried. A known gap, said
+					// on the console's Locks page and in docs/triggers.md: a deploy's chained child can run beside another deploy.
 					chainDepth: childDepth,
 					parentJobId: job.id,
 					// chainedJobId deliberately does NOT take the image: the child's identity is (parent, flow, task).
