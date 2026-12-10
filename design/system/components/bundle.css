@@ -368,7 +368,8 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 .fallback summary { display: flex; align-items: center; gap: 8px; padding: var(--space-2) var(--space-3); cursor: pointer; list-style: none; color: var(--ink-muted); font-size: 13px; font-weight: 600; }
 .fallback summary::-webkit-details-marker { display: none; }
 .fallback[open] summary .ic { transform: rotate(90deg); }
-.fallback__b { display: grid; gap: 8px; padding: 0 var(--space-3) var(--space-3); }
+.fallback__b { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 0 var(--space-3) var(--space-3); }
+.fallback__b > p { overflow-wrap: anywhere; }
 .fallback .cmd { background: var(--surface); }
 
 /* ============ diff preview and confirm bar ============ */

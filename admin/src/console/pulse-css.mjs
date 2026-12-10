@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "7713f077d254d094acd52636cf4376791ef163cb82bcdb684bbb078aa49ecad1";
+export const PULSE_CSS_SHA256 = "32beafd55f9ea1084dde16c0e3a1c00866331848b9fcd80cc78c0514c12df5b2";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -384,7 +384,8 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 .fallback summary { display: flex; align-items: center; gap: 8px; padding: var(--space-2) var(--space-3); cursor: pointer; list-style: none; color: var(--ink-muted); font-size: 13px; font-weight: 600; }
 .fallback summary::-webkit-details-marker { display: none; }
 .fallback[open] summary .ic { transform: rotate(90deg); }
-.fallback__b { display: grid; gap: 8px; padding: 0 var(--space-3) var(--space-3); }
+.fallback__b { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 0 var(--space-3) var(--space-3); }
+.fallback__b > p { overflow-wrap: anywhere; }
 .fallback .cmd { background: var(--surface); }
 
 /* ============ diff preview and confirm bar ============ */
