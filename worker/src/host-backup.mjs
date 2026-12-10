@@ -58,13 +58,15 @@ import { BACKUP_FORMAT, BACKUP_RUN_FILE, BACKUP_RUN_LOG, BACKUP_RUN_MAX_BYTES, B
 import { publishedJobId } from "./live-jobs.mjs";
 import { deploymentServiceEnv } from "./service-env.mjs";
 import { BACKUP_ID_RE, BACKUP_LIMITS, BACKUP_SECRET_STORES, BACKUP_WRITERS, HOST_LIMITS, backupPlanOk } from "./setup-contract.mjs";
-import { setupDeploymentIdentity } from "./setup-lock.mjs";
+import { removeSetupLockIfHolds, setupDeploymentIdentity, setupLockHolder } from "./setup-lock.mjs";
 import { compareVersions } from "./updates.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 /** A run's ending when its manager did not take it: a record's reason (`BACKUP_ENDING_REASONS`), never a request's answer. */
 const NOT_STARTED = "not-started";
+/** A run's ending where its process went away before it said how it ended: a record's reason too, never an answer. */
+const INTERRUPTED = "interrupted";
 const refused = (reason, extra = {}) => ({ state: "refused", reason, ...extra });
 const object = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
@@ -453,6 +455,13 @@ export function makeHostBackup({
 	launch = ({ manager: m, unit, argv }) => launchDetached({ manager: m, unit, argv, cwd: deployDir, env: childEnvOf(env), uid, fs }),
 	cleanup = (record) => cleanupDetached({ record, cwd: deployDir, env: childEnvOf(env), uid, fs }),
 	alive = pidAlive,
+	// The PR 11 lab: who holds the deployment's setup lock (`{ pid, text }` or null), and its guarded removal (`text`).
+	lockHolder = () => setupLockHolder(deployDir, { fs, uid }),
+	removeLock = (text) => removeSetupLockIfHolds(deployDir, text, { fs, uid }),
+	// `async (names) => void`: resume these queues; null where this worker cannot. `queues` the names it may resume, the
+	// ones a drain of this host pauses (the shared queue and this host's own).
+	resumeQueues = null,
+	queues = [],
 	publish = null,
 	now = Date.now,
 	log = () => {},
@@ -515,12 +524,50 @@ export function makeHostBackup({
 		return { planned: { plan, digest, folder, id, keeper, manifest: op === "restore" ? line.manifestSha256 : null } };
 	}
 
+	/**
+	 * The PR 11 lab: a run whose process died with no handler run (a SIGKILL, a crash, a stop past its grace) leaves the
+	 * deployment's setup lock, its drain's paused queues and a `running` record behind, and the host refuses every setup
+	 * step until someone cleans up. The worker cleans up exactly that and nothing else: only where the record's pid is dead
+	 * and the record reads running or interrupted, it removes a setup lock that same pid holds (never another's, which stays
+	 * for a person: `setup-lock-stale`), resumes the queues the record says it paused (those a drain of this host pauses
+	 * alone), and records the run `unknown`/`interrupted`. Each step is repeated the next minute where it did not take.
+	 */
+	async function recoverDeadRun(rec) {
+		if (!rec || !Number.isSafeInteger(rec.pid) || alive(rec.pid)) return rec;
+		if (rec.state !== "running" && rec.reason !== INTERRUPTED) return rec;
+		let holder = null;
+		try { holder = lockHolder(); } catch { holder = null; }
+		if (holder && holder.pid === rec.pid) {
+			let removed = false;
+			try { removed = removeLock(holder.text) === true; } catch { removed = false; }
+			if (removed) log("host_backup_lock_removed", { op: rec.op, backup: rec.backup });
+		}
+		let paused = rec.paused;
+		const ours = rec.paused.filter((q) => queues.includes(q));
+		if (ours.length > 0 && typeof resumeQueues === "function") {
+			try {
+				await resumeQueues(ours);
+				log("host_backup_queues_resumed", { op: rec.op, backup: rec.backup, queues: ours.length });
+				paused = [];
+			} catch { /* the next minute tries again */ }
+		}
+		if (rec.state !== "running" && paused.length === rec.paused.length) return rec;
+		const next = { ...rec, ...(rec.state === "running" ? { state: "unknown", reason: INTERRUPTED, endedAt: Number(now()) } : {}), paused };
+		try {
+			writeRunRecordFile({ deployDir, fs, record: next });
+			log("host_backup", { op: rec.op, backup: rec.backup, state: next.state, ending: next.reason });
+			return next;
+		} catch {
+			return rec;
+		}
+	}
+
 	async function publishNow() {
 		if (typeof publish !== "function") return false;
 		const where = backupDir();
 		// A folder that is not this account's own is named as such and never listed: nothing in it is offered to restore.
 		const listing = where.dir ? listOf(where.dir) : { backups: [], unsafe: 0 };
-		const rec = record();
+		const rec = await recoverDeadRun(record());
 		// A run that ended, or one past its deadline and its handler's grace (`runNow`: interrupted), is cleaned up: a launchd
 		// run is booted out (which ends a process that outlived its deadline) and its plist removed; this runs at the worker's
 		// start too, so a worker the run started again reports a run past its deadline as interrupted.
@@ -548,6 +595,8 @@ export function makeHostBackup({
 		},
 		/** `meta` is the request's own `{ id, by }`: the record names the request and who asked, never more. */
 		async apply(op, input, expected, meta = {}) {
+			// A run going holds the setup lock itself, so it is said for what it is before the lock is asked for.
+			if (running()) return refused("backup-running");
 			const held = lock();
 			if (held?.refusal) return refused(held.refusal);
 			let planned;

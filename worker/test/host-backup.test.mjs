@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { BACKUP_RUN_FILE, lastOfRecord, parseBackupsRecord, parseRunRecord, runGoing, runNow } from "../src/backup-record.mjs";
@@ -560,4 +560,87 @@ test("Restore's plan: the manifest it is bound to, and the console's sign-in tok
 	for (const edit of [(l) => ({ ...l, revoked: [{ name: "Alice <x>", role: "operator" }] }), (l) => ({ ...l, revoked: [{ name: "alice", role: "operator", sha256: "x" }] }), (l) => ({ ...l, manifestSha256: undefined }), (l) => ({ ...l, manifestSha256: "x".repeat(64) })]) {
 		assert.deepEqual(await hostBackup(d, { check: withLine(edit) }).b.plan("restore", { backup: id, jobs: "drain" }), { state: "refused", reason: "process-failed" });
 	}
+});
+
+// ---- The PR 11 lab: a run that dies with no handler run --------------------------------------------------------------------
+
+test("a run that died with no handler run: the worker removes the lock its pid holds, resumes its drain's queues and says it interrupted (the lab)", async () => {
+	const d = deployment();
+	const lockPath = join(d.cwd, ".pi-dispatch-setup.lock");
+	const text = (pid) => `${pid}:${"a".repeat(32)}`;
+	const record = (over = {}) => ({ v: 1, id: REQ, op: "backup", backup: "2026-12-10T093000Z", by: "alice", askedAt: NOW - 60_000, manager: "systemd", unit: "pi-dispatch-backup-aaaaaaaaaaaa", state: "running", reason: null, pid: 4242, startedAt: NOW - 59_000, endedAt: null, stoppedSec: null, facts: {}, paused: ["pi-jobs", "pi-jobs@host-a"], ...over });
+	const setup = (rec, lockText) => {
+		writeRunRecordFile({ deployDir: d.cwd, record: rec });
+		if (lockText === null) rmSync(lockPath, { force: true });
+		else writeFileSync(lockPath, lockText, { mode: 0o600 });
+	};
+	const resumed = [];
+	const make = (over = {}) => hostBackup(d, { alive: () => false, queues: ["pi-jobs", "pi-jobs@host-a"], resumeQueues: async (names) => resumed.push(...names), ...over });
+	// The record's pid holds the lock and is gone: the lock goes, the queues are resumed, the run is said interrupted.
+	setup(record(), text(4242));
+	const h = make();
+	assert.equal(h.b.running(), false);
+	await h.b.publishNow();
+	assert.equal(existsSync(lockPath), false, "the dead run's own lock is removed");
+	assert.deepEqual(resumed, ["pi-jobs", "pi-jobs@host-a"]);
+	const after = readRunRecordFile({ deployDir: d.cwd });
+	assert.deepEqual([after.state, after.reason, after.paused], ["unknown", "interrupted", []]);
+	assert.deepEqual([parseBackupsRecord(h.published.at(-1)).last.state, parseBackupsRecord(h.published.at(-1)).last.reason], ["unknown", "interrupted"]);
+	// Done once: the next minute resumes nothing again.
+	resumed.length = 0;
+	await h.b.publishNow();
+	assert.deepEqual(resumed, []);
+	// A lock another pid holds stays for a person, whatever the record says; the queues are still resumed.
+	setup(record(), text(5151));
+	await make().b.publishNow();
+	assert.equal(readFileSync(lockPath, "utf8"), text(5151), "another holder's lock is never removed here");
+	assert.deepEqual(resumed, ["pi-jobs", "pi-jobs@host-a"]);
+	// A live run, and one that ended on its own, are left alone.
+	resumed.length = 0;
+	setup(record(), text(4242));
+	await make({ alive: () => true }).b.publishNow();
+	assert.equal(existsSync(lockPath), true, "the run lives: its lock is its own");
+	assert.deepEqual(resumed, []);
+	setup(record({ state: "completed", reason: null, endedAt: NOW, paused: [] }), text(4242));
+	await make().b.publishNow();
+	assert.equal(existsSync(lockPath), true, "a run that completed is no run to clean up after");
+	// A run that its handler recorded interrupted but that died before it gave the lock back: the lock goes too.
+	setup(record({ state: "failed", reason: "interrupted", endedAt: NOW, paused: [] }), text(4242));
+	await make().b.publishNow();
+	assert.equal(existsSync(lockPath), false);
+	// Only the queues a drain of this host pauses are resumed; a resume that fails is tried again the next minute.
+	setup(record({ paused: ["pi-jobs@another-host"] }), null);
+	await make().b.publishNow();
+	assert.deepEqual(resumed, []);
+	setup(record(), null);
+	let tries = 0;
+	const flaky = make({ resumeQueues: async (names) => { tries += 1; if (tries === 1) throw new Error("Valkey down"); resumed.push(...names); } });
+	await flaky.b.publishNow();
+	assert.deepEqual(readRunRecordFile({ deployDir: d.cwd }).paused, ["pi-jobs", "pi-jobs@host-a"], "kept for the next minute");
+	await flaky.b.publishNow();
+	assert.deepEqual(resumed, ["pi-jobs", "pi-jobs@host-a"]);
+	assert.deepEqual(readRunRecordFile({ deployDir: d.cwd }).paused, []);
+	// A paused list off its shape is no record.
+	assert.equal(parseRunRecord(record({ paused: ["bull:pi-jobs"] })), null);
+	assert.equal(parseRunRecord(record({ paused: ["pi-jobs", "pi-jobs"] })), null);
+});
+
+test("a second apply while a run holds the lock is refused backup-running, not setup-busy (the lab)", async () => {
+	const d = deployment();
+	writeRunRecordFile({ deployDir: d.cwd, record: { v: 1, id: REQ, op: "backup", backup: "2026-12-10T093000Z", by: "alice", askedAt: NOW - 5_000, manager: "systemd", unit: "pi-dispatch-backup-x", state: "running", reason: null, pid: 4242, startedAt: NOW - 4_000, endedAt: null, stoppedSec: null, facts: {} } });
+	let asked = 0;
+	const { b } = hostBackup(d, { alive: () => true, lock: () => (asked++, { refusal: "setup-busy" }) });
+	for (const [op, input] of [["backup", { jobs: "drain", sessions: false }], ["restore", { backup: "x", jobs: "drain" }]]) {
+		assert.deepEqual(await b.apply(op, input, "d".repeat(64), { id: REQ }), { state: "refused", reason: "backup-running" }, op);
+	}
+	assert.equal(asked, 0, "the lock is not even asked for");
+});
+
+test("the worker's host operations take the stale-aware lock, and their backup module resumes only its drain's two queues (wiring, the lab)", () => {
+	// No wiring harness runs a host operation's lock, so the source is held to it: the one lock every host operation takes
+	// says a gone holder as such (`setup-lock-stale`), and the bare `acquireSetupLock` is not called beside it.
+	const src = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
+	assert.ok(src.includes("lock: () => acquireSetupLockNamingStale(deployDir),"), "the host operations' lock");
+	assert.doesNotMatch(src, /\bacquireSetupLock\(/, "no bare lock beside it");
+	assert.ok(src.includes("queues: [QUEUE, hostQueueName(config.workerName)],"), "the two queues a drain of this host pauses");
 });

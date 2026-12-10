@@ -6,12 +6,14 @@
  *
  * THE RUN RECORD, `BACKUP_RUN_FILE` in the deployment folder, 0600, each write whole and renamed into place:
  *
- *   { v: 1, id, op, backup, by, askedAt, manager, unit, state, reason, pid, startedAt, endedAt, stoppedSec, facts }
+ *   { v: 1, id, op, backup, by, askedAt, manager, unit, state, reason, pid, startedAt, endedAt, stoppedSec, facts, paused }
  *
  * The worker writes it at the apply (`state: "starting"`, the request's id, who asked, the manager and the unit that
  * keeps the run), before it starts the detached run; the command, given `--report`, rewrites it as it begins (`running`,
  * its own pid) and as it ends (`completed`, `refused` or `failed`, a closed reason, how long the services were stopped,
- * and its counts). Nothing in it is a message, a path or a job id: the command's own words go to its log.
+ * and its counts). Nothing in it is a message, a path or a job id: the command's own words go to its log. `paused` (the PR
+ * 11 lab) names the queues a `--drain` paused and has not resumed yet, so that where the command dies with no handler run
+ * (a SIGKILL, a crash) the worker resumes them (`host-backup.mjs`).
  *
  * Where a run is NOW is judged, never stored twice (`runNow`): a `starting` record whose command never said it began
  * within `BACKUP_LIMITS.startGraceMs` is `unknown`/`not-started`, a `running` one whose process is gone, or that has run
@@ -51,6 +53,8 @@ const TOKEN_NAME_RE = /^[a-z0-9][a-z0-9._-]{0,31}$/;
 const UNIT_RE = /^[A-Za-z0-9][A-Za-z0-9._@-]{0,127}$/;
 const VERSION_RE = /^\d{1,9}\.\d{1,9}\.\d{1,9}(?:-[0-9A-Za-z.-]{1,40})?$/;
 const FACT_KEYS = Object.freeze(["entries", "bytes", "scope", "secret", "restored", "kept", "skipped"]);
+/** A queue a drain pauses: the shared one, or a host's own (`hostQueueName`). */
+export const PAUSED_QUEUE_RE = /^pi-jobs(?:@[A-Za-z0-9][A-Za-z0-9._-]{0,63})?$/;
 
 /** A run's counts, as the command writes them: each a count, `scope` a closed word; null where none reads. */
 function factsOf(v) {
@@ -72,7 +76,9 @@ export function parseRunRecord(raw) {
 		if (raw.length > BACKUP_RUN_MAX_BYTES) return null;
 		try { v = JSON.parse(raw); } catch { return null; }
 	}
-	if (!only(v, ["v", "id", "op", "backup", "by", "askedAt", "manager", "unit", "state", "reason", "pid", "startedAt", "endedAt", "stoppedSec", "facts"]) || v.v !== 1) return null;
+	if (!only(v, ["v", "id", "op", "backup", "by", "askedAt", "manager", "unit", "state", "reason", "pid", "startedAt", "endedAt", "stoppedSec", "facts", "paused"]) || v.v !== 1) return null;
+	const paused = v.paused ?? [];
+	if (!Array.isArray(paused) || paused.length > 2 || new Set(paused).size !== paused.length || !paused.every((q) => typeof q === "string" && PAUSED_QUEUE_RE.test(q))) return null;
 	if (!orNull((x) => typeof x === "string" && /^[a-f0-9]{32}$/.test(x))(v.id ?? null)) return null;
 	if (!["backup", "restore"].includes(v.op) || !orNull((x) => typeof x === "string" && BACKUP_ID_RE.test(x))(v.backup ?? null)) return null;
 	if (!orNull((x) => typeof x === "string" && TOKEN_NAME_RE.test(x))(v.by ?? null) || !count(v.askedAt)) return null;
@@ -81,7 +87,7 @@ export function parseRunRecord(raw) {
 	if (!orNull((x) => Number.isSafeInteger(x) && x > 0)(v.pid ?? null) || !orNull(count)(v.startedAt ?? null) || !orNull(count)(v.endedAt ?? null) || !orNull((x) => count(x, 7 * 86_400))(v.stoppedSec ?? null)) return null;
 	const facts = factsOf(v.facts);
 	if (facts === null) return null;
-	return { v: 1, id: v.id ?? null, op: v.op, backup: v.backup ?? null, by: v.by ?? null, askedAt: v.askedAt, manager: v.manager ?? null, unit: v.unit ?? null, state: v.state, reason: v.reason ?? null, pid: v.pid ?? null, startedAt: v.startedAt ?? null, endedAt: v.endedAt ?? null, stoppedSec: v.stoppedSec ?? null, facts };
+	return { v: 1, id: v.id ?? null, op: v.op, backup: v.backup ?? null, by: v.by ?? null, askedAt: v.askedAt, manager: v.manager ?? null, unit: v.unit ?? null, state: v.state, reason: v.reason ?? null, pid: v.pid ?? null, startedAt: v.startedAt ?? null, endedAt: v.endedAt ?? null, stoppedSec: v.stoppedSec ?? null, facts, paused: [...paused] };
 }
 
 /** A record's text as written: its closed fields, in order, and a newline. */

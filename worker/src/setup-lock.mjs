@@ -18,24 +18,76 @@ export function setupDeploymentIdentity(deployment, { fs = nodeFs, uid = process
 	} catch { return null; }
 }
 
+export const SETUP_LOCK_FILE = ".pi-dispatch-setup.lock";
+
 export function acquireSetupLock(deployment, { fs = nodeFs, uid = process.geteuid?.(), random = randomBytes, pid = process.pid } = {}) {
 	const identity = setupDeploymentIdentity(deployment, { fs, uid });
 	if (!identity) return { refusal: "unsafe-deployment" };
-	const path = join(identity.path, ".pi-dispatch-setup.lock");
+	const path = join(identity.path, SETUP_LOCK_FILE);
 	const text = `${pid}:${random(16).toString("hex")}`;
 	try { fs.writeFileSync(path, text, { flag: "wx", mode: 0o600 }); }
 	catch { return { refusal: "setup-busy" }; }
 	// A dead process does not prove the file still belongs to that process: two reap callers
-	// could unlink a new winner's lock. Leave crash recovery to a host operator instead.
-	return { release() {
-		let fd;
-		try {
-			fd = fs.openSync(path, nodeFs.constants.O_RDONLY | nodeFs.constants.O_NOFOLLOW | nodeFs.constants.O_NONBLOCK);
-			const opened = fs.fstatSync(fd);
-			if (!opened.isFile() || opened.uid !== uid || (opened.mode & 0o077) || fs.readFileSync(fd, "utf8") !== text) return;
-			const current = fs.lstatSync(path);
-			if (!current.isSymbolicLink() && current.ino === opened.ino && current.dev === opened.dev) fs.unlinkSync(path);
-		} catch { /* A removed/replaced lock is not ours to release. */ }
-		finally { if (fd !== undefined) fs.closeSync(fd); }
-	} };
+	// could unlink a new winner's lock. Leave crash recovery to a host operator instead, but for the one holder a record
+	// names (issue #1322: a backup or restore run's own pid, `removeSetupLockIfHolds`).
+	return { release() { unlinkIfHolds(path, text, { fs, uid }); } };
+}
+
+/** Unlink `path` only where it is still exactly `text`, this account's and closed: never a link, never another's lock. */
+function unlinkIfHolds(path, text, { fs, uid }) {
+	let fd;
+	try {
+		fd = fs.openSync(path, nodeFs.constants.O_RDONLY | nodeFs.constants.O_NOFOLLOW | nodeFs.constants.O_NONBLOCK);
+		const opened = fs.fstatSync(fd);
+		if (!opened.isFile() || opened.uid !== uid || (opened.mode & 0o077) || fs.readFileSync(fd, "utf8") !== text) return false;
+		const current = fs.lstatSync(path);
+		if (!current.isSymbolicLink() && current.ino === opened.ino && current.dev === opened.dev) {
+			fs.unlinkSync(path);
+			return true;
+		}
+		return false;
+	} catch { return false; /* A removed/replaced lock is not ours to release. */ }
+	finally { if (fd !== undefined) fs.closeSync(fd); }
+}
+
+/**
+ * Issue #1322 (the PR 11 lab): who holds the deployment's setup lock, `{ pid, text }` as its file says it (read through
+ * `O_NOFOLLOW`, this account's and closed, `<pid>:<32 hex>`), or null where there is none or it does not read so.
+ */
+export function setupLockHolder(deployment, { fs = nodeFs, uid = process.geteuid?.() } = {}) {
+	const identity = setupDeploymentIdentity(deployment, { fs, uid });
+	if (!identity) return null;
+	let fd;
+	try {
+		fd = fs.openSync(join(identity.path, SETUP_LOCK_FILE), nodeFs.constants.O_RDONLY | nodeFs.constants.O_NOFOLLOW | nodeFs.constants.O_NONBLOCK);
+		const st = fs.fstatSync(fd);
+		if (!st.isFile() || st.uid !== uid || (st.mode & 0o077) || st.size > 128) return null;
+		const text = fs.readFileSync(fd, "utf8");
+		const m = /^([1-9][0-9]{0,9}):[a-f0-9]{32}$/.exec(text);
+		return m && Number.isSafeInteger(Number(m[1])) ? { pid: Number(m[1]), text } : null;
+	} catch { return null; }
+	finally { if (fd !== undefined) fs.closeSync(fd); }
+}
+
+/** Remove the deployment's setup lock only where it is still exactly `text`, as its holder's own release would. */
+export function removeSetupLockIfHolds(deployment, text, { fs = nodeFs, uid = process.geteuid?.() } = {}) {
+	const identity = setupDeploymentIdentity(deployment, { fs, uid });
+	return identity ? unlinkIfHolds(join(identity.path, SETUP_LOCK_FILE), text, { fs, uid }) : false;
+}
+
+/** Whether a process of this pid runs (signal 0; refused for permission is a live one). */
+const pidLive = (pid) => {
+	try { process.kill(pid, 0); return true; } catch (error) { return error?.code === "EPERM"; }
+};
+
+/**
+ * `acquireSetupLock` for a host request (issue #1322, the PR 11 lab): where the lock is held by a process that is gone,
+ * the refusal says so (`setup-lock-stale`) rather than blame a setup step that is running, so the console names the file
+ * to remove. It still never removes it: only a backup run's own record may (`host-backup.mjs`).
+ */
+export function acquireSetupLockNamingStale(deployment, { alive = pidLive, ...opts } = {}) {
+	const held = acquireSetupLock(deployment, opts);
+	if (held?.refusal !== "setup-busy") return held;
+	const holder = setupLockHolder(deployment, opts);
+	return holder && !alive(holder.pid) ? { refusal: "setup-lock-stale" } : held;
 }

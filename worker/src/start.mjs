@@ -139,7 +139,7 @@ import { HOST_LIMITS, HOST_REQUESTS_VERSION } from "./setup-contract.mjs";
 import { jobContainerName, sandboxNameOf } from "./container-names.mjs";
 import { surveyImportPi } from "./import-pi.mjs";
 import { agentDirFrom } from "./host-pi.mjs";
-import { acquireSetupLock } from "./setup-lock.mjs";
+import { acquireSetupLockNamingStale } from "./setup-lock.mjs";
 import { doctorKey, parseDoctorRecord } from "./doctor-results.mjs";
 import * as nodeFs from "node:fs";
 import { makeSandboxInventory } from "./sandbox-inventory.mjs";
@@ -4891,7 +4891,8 @@ export async function startWorker(
 				managed: env.PI_SERVICE_MANAGED === "1",
 				receiver: setupPlatform ? receiverOps({ serviceDeps, planService: async (argv, deps) => (await service()).planServiceSetup(argv, deps), runService: async (argv, deps) => (await service()).runService(argv, deps) }) : null,
 				egress: setupPlatform ? egressOps({ ctx: { dir: deployDir, fs: nodeFs, uid, platform: process.platform, env, serviceDeps }, planEgress: async (ctx) => (await egressSetup()).planSetupEgress(ctx), applyEgress: async (plan, ctx) => (await egressSetup()).applySetupEgress(plan, ctx) }) : null,
-				lock: () => acquireSetupLock(deployDir),
+				// The PR 11 lab: a lock a process that is gone holds is said as such (`setup-lock-stale`), never removed here.
+				lock: () => acquireSetupLockNamingStale(deployDir),
 				// Issue #1293 (PR 4, INT-ENV-REGISTRY): this host's `.env` and settings overlay, changed when a person asks. The
 				// boot check is this worker's own loadConfig, asked of the environment it would start with.
 				envFile: { dir: deployDir, fs: nodeFs, uid, platform: process.platform, processEnv: env, bootCheck: (next) => loadConfigFn(next) },
@@ -4927,7 +4928,18 @@ export async function startWorker(
 				canary: makeCanaryRuns({ spawner: canaryRuns, cliPath: cliEntry, config, env, busy: () => canaryBusy(redis), deploymentCapUsd: () => getSettings().maxCostUsd, now, log }),
 				// Issue #1322 (PR 11): Back up now and Restore, the deployment's own command as a run its service manager keeps
 				// apart from this worker, and this host's list of backups and its last run published every minute for the console.
-				backup: (shared) => makeHostBackup({ ...shared, host: config.workerName, deployDir, platform: process.platform, uid, fs: nodeFs, env, cliPath: cliEntry, own: WORKER_VERSION, publish: (record) => publishBackups(redis, record), log }),
+				// A run that died with no handler run leaves its drain's queues paused: this worker resumes those it may, the two
+				// a drain of this host pauses, where the run's record names them (`recoverDeadRun`).
+				backup: (shared) => makeHostBackup({
+					...shared, host: config.workerName, deployDir, platform: process.platform, uid, fs: nodeFs, env, cliPath: cliEntry, own: WORKER_VERSION, publish: (record) => publishBackups(redis, record), log,
+					queues: [QUEUE, hostQueueName(config.workerName)],
+					resumeQueues: async (names) => {
+						for (const name of names) {
+							const q = makeQueue(valkeyConn({ failFast: true }), { name, metaWrite: false });
+							try { await q.resume(); } finally { await q.close().catch(() => {}); }
+						}
+					},
+				}),
 				now,
 			});
 			if (operations.backups) {
