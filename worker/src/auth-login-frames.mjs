@@ -7,6 +7,9 @@
  *   out  {"t":"link","url":...}          the provider's sign-in page: https, its origin one of `LOGIN_LINK_ORIGINS`,
  *                                         at most 2048 characters; any other link is dropped, never relayed
  *        {"t":"code","code":...}         a device code to type there: 4 to 16 of A-Z, 0-9 and -
+ *        {"t":"notice","id":...}         a notice the provider asks to be shown (issue #1397), by a closed id of
+ *                                         `LOGIN_NOTICES`; every channel renders that id's fixed words and link, never a
+ *                                         provider's own text
  *        {"t":"ask","kind","hint","options"?}  a question: `select` (its options numbered, each label cleaned and cut to
  *                                         60 characters) or `text` (`hint` callback-url or code, in the console's words)
  *        {"t":"done","state"}             the connection's state after the login, from the host service's safe status
@@ -23,7 +26,22 @@
 import { createInterface } from "node:readline";
 import { authError } from "./auth-store.mjs";
 
-export const LOGIN_LINK_ORIGINS = Object.freeze(["https://auth.openai.com", "https://claude.ai", "https://console.anthropic.com"]);
+export const LOGIN_LINK_ORIGINS = Object.freeze(["https://auth.openai.com", "https://claude.ai", "https://console.anthropic.com", "https://accounts.google.com"]);
+
+/**
+ * Issue #1397: the notices a sign-in may show, by id, in reviewed words with one fixed link each. Google asks that a
+ * Google AI Ultra plan sign-in say its requests follow the Unpaid Services terms; pi says so in an `info` event of free
+ * text, which no channel relays, so the adapter sends this id before the link instead and each channel (the CLI, the
+ * console's two sign-in boxes) renders these words. A notice's link is the one place a sign-in shows
+ * `https://ai.google.dev`: a `link` frame there is still dropped, since `LOGIN_LINK_ORIGINS` does not hold it.
+ */
+export const LOGIN_NOTICES = Object.freeze({
+	"google-unpaid-services": Object.freeze({
+		text: "Requests on the Google AI Ultra plan follow Google's Unpaid Services terms: Google may log and review prompts and responses.",
+		label: "Google's Unpaid Services terms",
+		url: "https://ai.google.dev/gemini-api/terms#unpaid-services",
+	}),
+});
 export const LOGIN_ASKS_MAX = 4;
 export const LOGIN_ANSWER_MAX = 4096;
 const CODE_RE = /^[A-Z0-9-]{4,16}$/;
@@ -40,6 +58,7 @@ export function loginFrameOf(event) {
 		const code = String(event.code ?? event.userCode ?? "").toUpperCase();
 		return CODE_RE.test(code) ? { t: "code", code } : null;
 	}
+	if (event?.type === "notice") return typeof event.id === "string" && Object.hasOwn(LOGIN_NOTICES, event.id) ? { t: "notice", id: event.id } : null;
 	return null;
 }
 

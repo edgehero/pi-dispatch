@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { CREDENTIAL_FILE, createCredentialRefresher, FORGE_TOKEN_VARS, parseCredentialDrop, readCredentialDrop, readCredentialRefreshWanted } from "../src/credential-refresh.mjs";
 import { installSubscriptionCredentials } from "../src/subscription-credentials.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
+import { SUBSCRIPTION_ROUTE_LIMIT } from "../src/subscription-routes.mjs";
 
 const drop = (fields = {}) => JSON.stringify({ v: 1, seq: 1, forge: null, subscriptions: [], ...fields });
 const SUB = { provider: "anthropic", connectionId: "claude-main", generation: 4, expiresAt: 9_000_000, deadlineAt: 5_000_000, token: "sk-ant-oat-renewed-0002" };
@@ -29,7 +30,8 @@ test("a drop is held to its whole shape: one bad entry refuses the file, never h
 		drop({ subscriptions: [{ ...SUB, provider: "other" }] }),
 		drop({ subscriptions: [{ ...SUB, deadlineAt: "soon" }] }),
 		drop({ subscriptions: [{ ...SUB, connectionId: "../x" }] }),
-		drop({ subscriptions: [SUB, SUB, SUB] }),
+		// One row more than the route table has providers (issue #1397 made it three).
+		drop({ subscriptions: Array.from({ length: SUBSCRIPTION_ROUTE_LIMIT + 1 }, () => SUB) }),
 	]) {
 		assert.equal(parseCredentialDrop(bad), null, bad);
 	}

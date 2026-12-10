@@ -25,6 +25,7 @@
  * said, never now.
  */
 import { formatMicros } from "@edgehero/pi-dispatch/money";
+import { refsOnUncarriedRoute } from "@edgehero/pi-dispatch/auth-policy";
 import { RESIDENT_EGRESS_UNREAD_TEXT, RESIDENT_READS_HOUR_MAX, RESIDENT_STATES, residentEgressLostText } from "@edgehero/pi-dispatch/resident-view";
 import { RESIDENT_MESSAGE_TEXT_MAX_BYTES } from "@edgehero/pi-dispatch/resident-messages";
 import { RESIDENT_KEEPING_STATES, RESIDENT_NEED_KINDS, agentResidents, killSwitchOver, residentAsks, residentFilesHost, residentItemLinked, residentLastSaid, residentModelRate, residentNeedKinds, residentPageState, residentPagesView, residentPauseWords, residentsForRole, residentsSwitchNote } from "../../residents-view.mjs";
@@ -82,6 +83,8 @@ export const RESIDENT_STATE_MEANING = Object.freeze({
  * `docs/residents.md`'s "Before a start" table says the same for each, and a test holds the two and
  * `RESIDENT_REFUSAL_REASONS` to one another, both ways.
  */
+/** Issue #1397: `auth-capability-unsupported` for a resident on a Google AI Ultra plan, which cannot run one yet. */
+export const RESIDENT_PLAN_FIX = "Its models are on a Google AI Ultra connection, and the plan cannot run a resident yet: take the binding out, or use provider google with a Gemini API key";
 export const RESIDENT_REFUSAL_FIX = Object.freeze({
   "credentials-not-built": "A worker of an earlier release refused credentials it does not run: run this release on the entry's worker",
   "console-not-local": "The fleet chat runs on the console's host: name that host's worker in its entry",
@@ -140,6 +143,8 @@ export const RESIDENT_REFUSAL_FIX = Object.freeze({
   "auth-usage-unavailable": "The subscription's store or usage could not be read; it tries again",
   "subscription-observation-required": "The subscription's store or usage could not be read; it tries again",
   "auth-policy-invalid": "Its models and its subscription connection do not fit together: check the connection policy and the entry's models",
+  "auth-policy-google-client": "The connections file has a Google AI Ultra row without a valid client, which stops every subscription on its host: fix the row's client",
+  "auth-policy-unpaid-terms": "The connections file has a Google AI Ultra row that does not accept Google's Unpaid Services terms, which stops every subscription on its host: fix or remove the row",
   "auth-model-unverified": "Its models and its subscription connection do not fit together: check the connection policy and the entry's models",
   "auth-capability-unsupported": "Its models and its subscription connection do not fit together: check the connection policy and the entry's models",
   "auth-endpoint-unsupported": "Its models and its subscription connection do not fit together: check the connection policy and the entry's models",
@@ -338,7 +343,9 @@ function stateSentence(r, view, unsure, { running = true } = {}) {
       return { tone: "attention", icon: "pause", text: html`Paused at ${timeOf(r.paused.at)}: ${residentPauseWords(r.paused, { names: operator })}. Resume starts it from its entry.` };
     }
     case "refused": {
-      const fix = operator && typeof r.reason === "string" ? RESIDENT_REFUSAL_FIX[r.reason] ?? null : null;
+      // Issue #1397: a resident on a Google AI Ultra plan, which cannot run one yet, is told so; any other keeps its words.
+      const plan = r.reason === "auth-capability-unsupported" && refsOnUncarriedRoute((r.models ?? []).map((m) => m?.ref));
+      const fix = operator && typeof r.reason === "string" ? (plan ? RESIDENT_PLAN_FIX : RESIDENT_REFUSAL_FIX[r.reason]) ?? null : null;
       if (operator && typeof r.reason === "string") return { tone: "refused", icon: "refused", text: html`Refused (<span class="code">${r.reason}</span>). ${fix ?? "A reason this console does not know: doctor on its host says more"}. Its worker tries again on its own.` };
       return { tone: "refused", icon: "refused", text: REFUSED_VIEWER_TEXT };
     }

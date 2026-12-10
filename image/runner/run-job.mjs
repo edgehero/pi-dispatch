@@ -275,7 +275,11 @@ async function main() {
 	const timeLimit = readTimeLimit(process.env);
 	let subscriptionEntries = [];
 	try { subscriptionEntries = verifySubscriptionAuthEntries(JSON.parse(process.env.PI_SUBSCRIPTION_AUTH ?? "[]")); }
-	catch { throw configError("the subscription snapshot or adapter is unavailable; reconnect or re-stage on its owner host"); }
+	catch (error) {
+		// Issue #1397: a subscription whose token this image cannot carry (Google AI Ultra's bearer) is said as itself.
+		if (error?.message === "auth-capability-unsupported") throw configError("the subscription's provider needs a job image that carries its sign-in (auth-capability-unsupported); nothing was spent");
+		throw configError("the subscription snapshot or adapter is unavailable; reconnect or re-stage on its owner host");
+	}
 	if (subscriptionEntries.length > 0 && !cfg.allowedModels?.length) throw configError("subscription authentication requires a finite model policy");
 
 	// FIRST, before the prompt is read and before any auth or model lookup: a staged package root

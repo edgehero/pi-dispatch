@@ -6,8 +6,8 @@ import { createDefaultAuthAdapters } from "./community-auth-adapters.mjs";
 import { credentialDropTokenAllowed } from "./credential-refresh.mjs";
 import { subscriptionRoute } from "./subscription-routes.mjs";
 
-import { parseAuthConnections } from "./auth-policy.mjs";
-export { parseAuthConnections } from "./auth-policy.mjs";
+import { jobCarriesRoute, JOB_ROUTE_MODES, parseAuthConnections } from "./auth-policy.mjs";
+export { JOB_ROUTE_MODES, parseAuthConnections } from "./auth-policy.mjs";
 
 export const AUTH_CONNECTIONS_VERSION = 1;
 export const AUTH_SNAPSHOT_MARGIN_MS = 5 * 60_000 + 60_000;
@@ -21,13 +21,16 @@ function authFailure(error, fallback) {
 	return { ok: false, managed: true, reason: code ?? fallback, unavailable: code === null || error.transient === true };
 }
 
-export function createAuthService({ policy = null, readPolicy = () => policy, storeDir, host, adapters = null, now = () => Date.now(), fetch = globalThis.fetch, fs, store = createAuthStore({ dir: storeDir, ...(fs ? { fs } : {}) }), marginMs = AUTH_SNAPSHOT_MARGIN_MS } = {}) {
+export function createAuthService({ policy = null, readPolicy = () => policy, storeDir, host, adapters = null, now = () => Date.now(), fetch = globalThis.fetch, fs, store = createAuthStore({ dir: storeDir, ...(fs ? { fs } : {}) }), marginMs = AUTH_SNAPSHOT_MARGIN_MS, jobRouteModes = JOB_ROUTE_MODES } = {}) {
 	adapters ??= createDefaultAuthAdapters({ now, fetch });
 	const read = async () => parseAuthConnections(await readPolicy());
 	const bindingStillCurrent = async (row) => { const current = await read(); return current.bindings[row.provider] === row.id && authBindingSignature(current.connections.find((entry) => entry.id === row.id)) === authBindingSignature(row); };
 	const connection = async (id) => { const row = (await read()).connections.find((entry) => entry.id === id); if (!row) throw authError("auth-connection-missing"); return row; };
 	const initial = (row) => ({ version: 1, id: row.id, provider: row.provider, adapter: row.adapter, generation: 0, accountGroup: randomUUID(), state: "disconnected", credential: null, registration: { hostId: randomUUID() }, lastRefreshAt: null });
 	function matching(row, saved) { return saved && saved.provider === row.provider && saved.adapter === row.adapter; }
+	// Issue #1397: a credential issued under a configuration the row no longer names (a Google AI Ultra grant of a client
+	// the policy changed) needs a new sign-in, said without a call to the provider. An adapter without the hook has none.
+	const issuedFor = (adapter, row, saved) => typeof adapter?.issuedFor !== "function" || !saved?.credential || adapter.issuedFor({ connection: row, credential: saved.credential }) === true;
 	async function validate(row) {
 		if (row.ownerHost !== host) throw authError("auth-owner-host");
 		const adapter = adapters[row.adapter];
@@ -36,15 +39,18 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 		return adapter;
 	}
 	function safe(row, saved, active, state = saved?.state ?? "disconnected", compatibility = state === "adapter-unavailable" ? "unavailable" : state === "other-host" ? "unknown" : "verified") {
-		return { id: row.id, provider: row.provider, adapter: row.adapter, ownerHost: row.ownerHost, active, state, compatibility, expiresAt: saved?.credential?.expires ?? null, generation: saved?.generation ?? 0, accountGroup: saved?.accountGroup ?? null, lastRefreshAt: saved?.lastRefreshAt ?? null, extraUsage: saved?.extraUsage ?? "unknown", extraUsageCreditMicros: row.extraUsageCreditMicros ?? null, quotaWindows: [...row.quotaWindows] };
+		// A Google AI Ultra row has no quota windows (auth-policy.mjs, issue #1397): an empty list, never the default pair.
+		return { id: row.id, provider: row.provider, adapter: row.adapter, ownerHost: row.ownerHost, active, state, compatibility, expiresAt: saved?.credential?.expires ?? null, generation: saved?.generation ?? 0, accountGroup: saved?.accountGroup ?? null, lastRefreshAt: saved?.lastRefreshAt ?? null, extraUsage: saved?.extraUsage ?? "unknown", extraUsageCreditMicros: row.extraUsageCreditMicros ?? null, quotaWindows: [...(row.quotaWindows ?? [])] };
 	}
 	async function status() {
 		const config = await read();
 		return Promise.all(config.connections.map(async (row) => {
 			if (row.ownerHost !== host) return safe(row, null, config.bindings[row.provider] === row.id, "other-host");
 			let saved;
-			try { saved = store.read(row.id); if (saved && !matching(row, saved)) return safe(row, null, config.bindings[row.provider] === row.id, "adapter-unavailable"); await validate(row); }
+			let adapter;
+			try { saved = store.read(row.id); if (saved && !matching(row, saved)) return safe(row, null, config.bindings[row.provider] === row.id, "adapter-unavailable"); adapter = await validate(row); }
 			catch (error) { const compatibility = ["ENOENT", "auth-adapter-unstaged"].includes(error.code) ? "unstaged" : error.code === "auth-adapter-version-mismatch" ? "version-mismatch" : ["auth-adapter-source-mismatch", "auth-adapter-unpinned"].includes(error.code) ? "unpinned" : "unavailable"; return safe(row, null, config.bindings[row.provider] === row.id, "adapter-unavailable", compatibility); }
+			if (saved?.state === "connected" && !issuedFor(adapter, row, saved)) return safe(row, saved, config.bindings[row.provider] === row.id, "reauth-required");
 			return safe(row, saved, config.bindings[row.provider] === row.id);
 		}));
 	}
@@ -55,16 +61,18 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 		if (!id) return { ok: true, managed: false };
 		const row = config.connections.find((entry) => entry.id === id);
 		try {
-			await validate(row);
+			const adapter = await validate(row);
 			// The route's one api and endpoint (subscription-routes.mjs, issue #1397); a bound provider always has a route.
 			const route = subscriptionRoute(provider);
+			// Issue #1397: a route the job path does not carry (auth-policy.mjs `JOB_ROUTE_MODES`), before anything is leased.
+			if (!jobCarriesRoute(provider, jobRouteModes)) throw authError("auth-capability-unsupported");
 			if (requested.api && requested.api !== route.api) throw authError("auth-capability-unsupported");
 			if (requested.baseUrl && requested.baseUrl.replace(/\/$/, "") !== route.baseUrl) throw authError("auth-endpoint-unsupported");
 			// Issue #1252: a model the connection's own catalog does not list (a ChatGPT sign-in reaches only its Codex
 			// catalog) fails at its first call whatever the sign-in or the quota says, so it is refused here, before both.
 			if (typeof requested.model === "string" && subscriptionModelOffered(row.adapter, requested.model) === false) throw authError(SUBSCRIPTION_MODEL_NOT_OFFERED);
 			const judge = async (saved) => {
-				if (!matching(row, saved) || !saved.credential || saved.state !== "connected") throw authError(saved?.state === "refresh-uncertain" ? "auth-refresh-uncertain" : "auth-reauth-required");
+				if (!matching(row, saved) || !saved.credential || saved.state !== "connected" || !issuedFor(adapter, row, saved)) throw authError(saved?.state === "refresh-uncertain" ? "auth-refresh-uncertain" : "auth-reauth-required");
 				const publicRow = safe(row, saved, true);
 				return { ok: true, managed: true, ...publicRow, connectionId: id, connection: publicRow, bindingSignature: authBindingSignature(row), extraUsageCreditMicros: row.extraUsageCreditMicros ?? null };
 			};
@@ -114,8 +122,10 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 					current = { ...current, credential, state: "connected", generation: current.generation + 1, lastRefreshAt: now() };
 					await write(current);
 				} catch (error) {
-					// Only the adapter's read-only preflight can prove the old grant never reached a provider.
-					if (error.beforeRefresh === true) await write(current);
+					// Only the adapter's read-only preflight can prove the old grant never reached a provider. Issue #1397: an
+					// adapter whose grant a refresh never rotates may also say a refusal left it as it was (`grantKept`, Google's
+					// `invalid_client`): the grant is kept, and the refusal is not retried.
+					if (error.beforeRefresh === true || error.grantKept === true) await write(current);
 					else if (error.code?.startsWith("auth-") && error.uncertain !== true) await write({ ...current, state: error.transient ? "connected" : "reauth-required", ...(error.transient ? {} : { credential: null }) });
 					return { ok: false, reason: error.code?.startsWith("auth-") ? error.code : "auth-refresh-uncertain", unavailable: error.transient === true };
 				}

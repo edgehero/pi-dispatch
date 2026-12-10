@@ -2752,7 +2752,7 @@ stateTest("a sign-in on its owner host: the confirm's session followed in the co
   assert.equal(link.href ?? link.getAttribute("href"), "https://claude.ai/oauth/authorize?x=1");
   assert.equal(link.target ?? link.getAttribute("target"), "_blank", "in a new tab");
   assert.match(text(live), /Type this code there: ABCD-1234/);
-  assert.match(text(live), /Paste the whole address the browser ended on/);
+  assert.match(text(live), /Paste the whole address the browser ended on, the page on 127\.0\.0\.1 that did not load/);
   const input = live.querySelector("input[data-host-login-answer]");
   w.type(input, "http://localhost:1455/auth/callback?code=client-canary");
   w.submit(live.querySelector("form"));
@@ -2773,6 +2773,30 @@ stateTest("a sign-in on its owner host: the confirm's session followed in the co
   slotOf(w).querySelector("[data-confirm]").click();
   await w.fetch.open("/api/act/host-auth-usage/confirm").answer(200, { ok: true, action: "host-auth-usage", usageLine: "mini1 read claude-work's usage: five-hour window 42% used. Its quota is available.", change: { summary: "Read" } });
   assert.match(text(slotOf(w)), /mini1 read claude-work's usage: five-hour window 42% used\./);
+});
+
+stateTest("issue #1397: Google's notice in a sign-in box is the worker's fixed words and terms link, before the provider's page, and an unreviewed notice shows nothing", async () => {
+  const { LOGIN_NOTICES } = await import("@edgehero/pi-dispatch/auth-login-frames");
+  const SESSION = "6f".repeat(16);
+  const markup = readFileSync(new URL("./fixtures/console/panels/connections-subscription.operator.html", import.meta.url), "utf8");
+  const w = await boot(markup, { url: "/settings/connections", timers: fakeTimers(NOW) });
+  await w.fetch.open("/api/host/login?host=mini1&connection=claude-work").answer(200, { none: true });
+  w.submit(formOf(w, "host-auth-login"));
+  await w.fetch.open("/api/act/host-auth-login/preview").answer(200, { ok: true, ticket: "login-ticket", action: "host-auth-login", html: bar({ title: "Sign in claude-work on mini1" }) });
+  slotOf(w).querySelector("[data-confirm]").click();
+  await w.fetch.open("/api/act/host-auth-login/confirm").answer(200, { ok: true, action: "host-auth-login", host: "mini1", connection: "claude-work", loginSession: SESSION, change: { summary: "Started" } });
+  const live = w.document.querySelector("[data-host-login-live]");
+  await w.fetch.open(`/api/host/login?host=mini1&session=${SESSION}`).answer(200, { session: SESSION, host: "mini1", connection: "claude-work", state: "running", frames: [{ t: "notice", id: "google-unpaid-services", text: "frame-text-canary" }, { t: "notice", id: "unreviewed" }, { t: "link", url: "https://accounts.google.com/o/oauth2/v2/auth?client_id=x" }], ask: null, outcome: null });
+  const notice = LOGIN_NOTICES["google-unpaid-services"];
+  const links = live.querySelectorAll("a");
+  assert.equal(links.length, 2, "the terms and the sign-in page, nothing for the unreviewed notice");
+  assert.equal(text(links[0]), notice.label);
+  assert.equal(links[0].href ?? links[0].getAttribute("href"), "https://ai.google.dev/gemini-api/terms#unpaid-services");
+  assert.equal(links[0].target ?? links[0].getAttribute("target"), "_blank");
+  assert.equal(links[0].rel ?? links[0].getAttribute("rel"), "noopener noreferrer");
+  assert.equal(links[1].href ?? links[1].getAttribute("href"), "https://accounts.google.com/o/oauth2/v2/auth?client_id=x");
+  assert.ok(text(live).indexOf(notice.text) >= 0 && text(live).indexOf(notice.text) < text(live).indexOf("Open the provider's sign-in page"), "the notice first");
+  assert.equal(text(live).includes("frame-text-canary"), false, "never the frame's own words");
 });
 
 stateTest("a sign-in under way is picked up again after a reload, and leaving the page clears an answer typed and not sent", async () => {

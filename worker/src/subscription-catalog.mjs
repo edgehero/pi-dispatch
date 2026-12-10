@@ -14,11 +14,14 @@
  */
 import { builtinChatModels, isBuiltinModel } from "./model-catalog.mjs";
 
-/** The pi catalog each subscription adapter's models must be in. */
-export const SUBSCRIPTION_CATALOGS = Object.freeze({ "openai-chatgpt": "openai-codex" });
+/**
+ * The pi catalog each subscription adapter's models must be in. Issue #1397: a Google AI Ultra sign-in reaches the plan's
+ * own models, the ones pi lists under `google-ai-ultra`.
+ */
+export const SUBSCRIPTION_CATALOGS = Object.freeze({ "openai-chatgpt": "openai-codex", "google-ai-ultra": "google-ai-ultra" });
 
 /** The provider each adapter in `SUBSCRIPTION_CATALOGS` binds (community-auth-metadata.mjs holds the same). */
-export const SUBSCRIPTION_CATALOG_PROVIDERS = Object.freeze({ "openai-chatgpt": "openai" });
+export const SUBSCRIPTION_CATALOG_PROVIDERS = Object.freeze({ "openai-chatgpt": "openai", "google-ai-ultra": "google-ai-ultra" });
 
 /** The refusal a route gets for a model its connection does not offer: a closed reason, the record's and a resident's. */
 export const SUBSCRIPTION_MODEL_NOT_OFFERED = "auth-model-not-offered";

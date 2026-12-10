@@ -2351,6 +2351,18 @@ Stopped before starting: the configured subscription connection cannot authorize
 
 What to do: Run `pi-dispatch auth status` on the connection owner host, check its adapter, quota and finite model policy, then reconnect or authorize one ordinary trial when appropriate.
 
+### auth-policy-google-client
+
+Stopped before starting: the subscription connection policy has a Google AI Ultra row whose `client` is missing or malformed (auth-policy-google-client), so it cannot authorize any job on this host. No container was started and nothing was spent.
+
+What to do: Set the row's `client` to "pi" (pi's own Google client) or to your own Google Desktop client `{ "id", "secret" }`, as docs/subscription-auth.md says, then run `pi-dispatch auth status` on the connection owner host.
+
+### auth-policy-unpaid-terms
+
+Stopped before starting: the subscription connection policy has a Google AI Ultra row that does not accept Google's Unpaid Services terms (auth-policy-unpaid-terms), so it cannot authorize any job on this host. No container was started and nothing was spent.
+
+What to do: Read Google's Unpaid Services terms (Google may log and review the plan's prompts and responses), then set `acceptsGoogleUnpaidServicesTerms: true` on the row, or take the row out of the policy.
+
 ### auth-adapter-unsupported
 
 Stopped before starting: the configured subscription connection cannot authorize this job (auth-adapter-unsupported). No container was started and nothing was spent.
@@ -2379,7 +2391,7 @@ What to do: Run `pi-dispatch auth status` on the connection owner host, check it
 
 Stopped before starting: the configured subscription connection cannot authorize this job (auth-capability-unsupported). No container was started and nothing was spent.
 
-What to do: Run `pi-dispatch auth status` on the connection owner host, check its adapter, quota and finite model policy, then reconnect or authorize one ordinary trial when appropriate.
+What to do: Run `pi-dispatch auth status` on the connection owner host, check its adapter, quota and finite model policy, then reconnect or authorize one ordinary trial when appropriate. A Google AI Ultra connection (`google-ai-ultra`) cannot run jobs yet: take its binding out, or use provider `google` with a Gemini API key.
 
 ### auth-endpoint-unsupported
 
@@ -2658,6 +2670,8 @@ then longer, at most a minute apart.
 | `auth-usage-unavailable` | The subscription's store or its usage could not be read just then. | Nothing: the worker tries again. |
 | `subscription-observation-required` | The subscription's store or its usage could not be read just then. | Nothing: the worker tries again. |
 | `auth-policy-invalid` | The resident's models and its subscription connection do not fit together (a model the connection cannot serve, a venue it cannot run on, or a subscription beside a key). | Check `auth-connections.json` and the entry's models. |
+| `auth-policy-google-client` | The connections file has a Google AI Ultra row without a valid `client`, which stops every subscription on its host, this resident's included. | Set the row's `client` to "pi" or your own Google client ([subscription authentication](subscription-auth.md#which-client-signs-in)). |
+| `auth-policy-unpaid-terms` | The connections file has a Google AI Ultra row that does not accept Google's Unpaid Services terms, which stops every subscription on its host, this resident's included. | Set `acceptsGoogleUnpaidServicesTerms: true` on the row, or take the row out ([subscription authentication](subscription-auth.md#googles-unpaid-services-terms)). |
 | `auth-model-unverified` | The resident's models and its subscription connection do not fit together (a model the connection cannot serve, a venue it cannot run on, or a subscription beside a key). | Check `auth-connections.json` and the entry's models. |
 | `auth-capability-unsupported` | The resident's models and its subscription connection do not fit together (a model the connection cannot serve, a venue it cannot run on, or a subscription beside a key). | Check `auth-connections.json` and the entry's models. |
 | `auth-endpoint-unsupported` | The resident's models and its subscription connection do not fit together (a model the connection cannot serve, a venue it cannot run on, or a subscription beside a key). | Check `auth-connections.json` and the entry's models. |

@@ -71,6 +71,13 @@ test("a sign-in that is cancelled, runs past its time, writes too much, or has n
   assert.equal(makeSetupLogins({}).start({ person: "rob", connection: "claude" }).status, 409, "no host setup, no sign-in");
   assert.equal(logins.start({ person: "rob", connection: "../etc" }).status, 400);
   assert.equal(setupLoginFrame({ t: "link", url: "http://auth.openai.com/" }), null);
+  // Issue #1397: Google's sign-in page is a provider's link; a notice is its closed id alone, its words never the child's;
+  // the terms' page is the notice's fixed link, never a link frame.
+  assert.deepEqual(setupLoginFrame({ t: "link", url: "https://accounts.google.com/o/oauth2/v2/auth?client_id=x" }), { t: "link", url: "https://accounts.google.com/o/oauth2/v2/auth?client_id=x" });
+  assert.equal(setupLoginFrame({ t: "link", url: "https://ai.google.dev/gemini-api/terms#unpaid-services" }), null);
+  assert.deepEqual(setupLoginFrame({ t: "notice", id: "google-unpaid-services", text: "child text" }), { t: "notice", id: "google-unpaid-services" });
+  assert.equal(setupLoginFrame({ t: "notice", id: "unreviewed" }), null);
+  assert.equal(setupLoginFrame({ t: "notice", id: "__proto__" }), null);
   assert.deepEqual(setupLoginFrame({ t: "failed", code: "rm -rf" }), { t: "failed", code: "auth-unavailable" });
   assert.ok(SETUP_LOGIN_FRAMES_MAX >= 8);
 });

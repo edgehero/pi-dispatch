@@ -14,6 +14,9 @@ import { normalizeSubscriptionQuotaError, SUBSCRIPTION_QUOTA_NORMALIZERS } from 
 import { installSubscriptionRegistrationGuard, validateSubscriptionRequest, verifySubscriptionAuthEntries } from "../../image/runner/src/community-auth-adapter.mjs";
 import { parseCredentialDrop } from "../../image/runner/src/credential-refresh.mjs";
 import { installSubscriptionCredentials, SUBSCRIPTION_ENV_NAMES, subscriptionAccess, subscriptionAuthStore, subscriptionRequestOverrides, withoutSubscriptionEnv } from "../../image/runner/src/subscription-credentials.mjs";
+import { RUNNER_ROUTE_MODES, runnerCarriesRoute } from "../../image/runner/src/community-auth-adapter.mjs";
+import { JOB_ROUTE_MODES } from "../src/auth-connections.mjs";
+import { CONTAINER_ENV_NAMES } from "../src/reserved-env.mjs";
 
 /**
  * Issue #1397: the subscription route table. Before it, about fifteen places chose between ChatGPT and Claude with a
@@ -25,10 +28,12 @@ import { installSubscriptionCredentials, SUBSCRIPTION_ENV_NAMES, subscriptionAcc
 const instant = 1_800_000_000_000;
 const now = () => instant;
 const HOUR = 3_600_000;
+/** An access token of each shape the table names, for the rows these tests build. */
+const SHAPED = Object.freeze({ "not-sk": "eyJ.access-token", "sk-ant-oat": "sk-ant-oat01-token", "google-bearer": "ya29.a0-google-access-token-fixture" });
 
-test("the table holds exactly the values the two-way branches held before issue #1397", () => {
-	assert.deepEqual(SUBSCRIPTION_ROUTE_PROVIDERS, ["openai", "anthropic"]);
-	assert.equal(SUBSCRIPTION_ROUTE_LIMIT, 2, "the literal count bound of the drop, a resident's snapshots, the runner's entries and a child's roots");
+test("the table holds exactly the values the two-way branches held before issue #1397, and the Google AI Ultra plan's", () => {
+	assert.deepEqual(SUBSCRIPTION_ROUTE_PROVIDERS, ["openai", "anthropic", "google-ai-ultra"]);
+	assert.equal(SUBSCRIPTION_ROUTE_LIMIT, 3, "the count bound of the drop, a resident's snapshots, the runner's entries and a child's roots: one per provider");
 	assert.deepEqual(SUBSCRIPTION_ROUTES, {
 		openai: {
 			provider: "openai",
@@ -68,11 +73,32 @@ test("the table holds exactly the values the two-way branches held before issue 
 			quota: { usage: true, needsUsage: true, extraUsage: true, reserve: true, normalizer: "claude", events: false },
 			refreshFetch: { path: "/v1/messages", header: "authorization", scheme: "Bearer", unless: ["x-api-key"] },
 		},
+		// Issue #1397, the owner's decisions of 10 Dec: pi's own provider, its token in a variable of pi-dispatch's own (pi
+		// reads none for the plan), sent as a plain bearer, no decisions, the plan's catalog, no usage read.
+		"google-ai-ultra": {
+			provider: "google-ai-ultra",
+			name: "Google AI Ultra",
+			company: "Google",
+			env: "PI_DISPATCH_GOOGLE_AI_ULTRA_TOKEN",
+			keyEnv: [],
+			clearEnv: ["PI_DISPATCH_GOOGLE_AI_ULTRA_TOKEN"],
+			store: "oauth",
+			inject: "authorization",
+			authHeaders: ["authorization"],
+			api: "google-interactions",
+			baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+			token: "google-bearer",
+			native: true,
+			decisions: false,
+			catalog: "google-ai-ultra",
+			quota: { usage: false, needsUsage: false, extraUsage: false, reserve: false, normalizer: null, events: false },
+			refreshFetch: null,
+		},
 	});
 	// The lists once written out by hand, now read from the table, in the orders they had.
-	assert.deepEqual(SUBSCRIPTION_PROVIDERS, ["openai", "anthropic"], "auth-policy.mjs");
-	assert.deepEqual(NOTIONAL_PROVIDERS, ["anthropic", "openai"], "run-history.mjs, the order every record wrote");
-	assert.deepEqual(SUBSCRIPTION_ENV_NAMES, { openai: ["OPENAI_API_KEY", "OPENAI_BASE_URL"], anthropic: ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_BASE_URL"] });
+	assert.deepEqual(SUBSCRIPTION_PROVIDERS, ["openai", "anthropic", "google-ai-ultra"], "auth-policy.mjs");
+	assert.deepEqual(NOTIONAL_PROVIDERS, ["anthropic", "google-ai-ultra", "openai"], "run-history.mjs, code point order, the order every record wrote");
+	assert.deepEqual(SUBSCRIPTION_ENV_NAMES, { openai: ["OPENAI_API_KEY", "OPENAI_BASE_URL"], anthropic: ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_BASE_URL"], "google-ai-ultra": ["PI_DISPATCH_GOOGLE_AI_ULTRA_TOKEN"] });
 	// The token shapes: ChatGPT's is anything but an `sk-` key, Claude's an `sk-ant-oat` token, each case-sensitive as before.
 	assert.equal(subscriptionTokenShaped("openai", "eyJhbGciOiJSUzI1NiJ9.payload.sig"), true);
 	assert.equal(subscriptionTokenShaped("openai", "sk-proj-abc"), false);
@@ -81,6 +107,9 @@ test("the table holds exactly the values the two-way branches held before issue 
 	assert.equal(subscriptionTokenShaped("anthropic", "sk-ant-api03-abc"), false);
 	assert.equal(subscriptionTokenShaped("anthropic", "eyJhbGciOiJSUzI1NiJ9.payload.sig"), false);
 	assert.equal(subscriptionTokenShaped("anthropic", undefined), false);
+	// A Google OAuth bearer: printable, no space, 20 to 4096 characters, never a Gemini API key; `ya29.` is not required.
+	for (const ok of ["ya29.a0AfH6SMBx-google-access", "opaque-google-bearer-0123456789", "x".repeat(4096), "sk-ant-oat01-not-a-claude-check"]) assert.equal(subscriptionTokenShaped("google-ai-ultra", ok), true, ok.slice(0, 40));
+	for (const bad of ["AIzaSyD-gemini-api-key-0123456789", "ya29.short", "ya29.with space inside-0123456789", "ya29.tab\tinside-0123456789012", `ya29.${"x".repeat(4092)}`, "ya29.é-not-ascii-0123456789", ""]) assert.equal(subscriptionTokenShaped("google-ai-ultra", bad), false, bad.slice(0, 40));
 	// The access token's variable a job is handed, the key list that marks an override, and the option it rides in.
 	assert.equal(subscriptionAccess("openai", { OPENAI_API_KEY: "o", ANTHROPIC_OAUTH_TOKEN: "a" }), "o");
 	assert.equal(subscriptionAccess("anthropic", { OPENAI_API_KEY: "o", ANTHROPIC_OAUTH_TOKEN: "a" }), "a");
@@ -91,9 +120,23 @@ test("the table holds exactly the values the two-way branches held before issue 
 	for (const name of ["x-trace", "anthropic-version", "openai-beta"]) assert.equal(subscriptionRequestOverrides({ headers: { [name]: "token" } }, "token"), false, name);
 	assert.equal(subscriptionRequestOverrides({ apiKey: "other" }, "token"), true);
 	assert.equal(subscriptionRequestOverrides({ apiKey: "token" }, "token"), false);
-	// A quota refusal may name a route's provider or its catalog, as the list ["anthropic", "openai", "openai-codex"] did.
-	for (const provider of ["anthropic", "openai", "openai-codex"]) assert.notEqual(normalizeSubscriptionQuotaError({ provider, code: "usage_limit_reached", status: 429 }, { observedAt: instant }), null, provider);
-	for (const provider of ["google-ai-ultra", "anthropic-codex", "claude"]) assert.equal(normalizeSubscriptionQuotaError({ provider, code: "usage_limit_reached", status: 429 }, { observedAt: instant }), null, provider);
+	// A quota refusal may name a route's provider or its catalog, as the list ["anthropic", "openai", "openai-codex"] did,
+	// and since issue #1397 the plan's (no job runs on it yet, so none is recorded).
+	for (const provider of ["anthropic", "openai", "openai-codex", "google-ai-ultra"]) assert.notEqual(normalizeSubscriptionQuotaError({ provider, code: "usage_limit_reached", status: 429 }, { observedAt: instant }), null, provider);
+	for (const provider of ["google", "anthropic-codex", "claude"]) assert.equal(normalizeSubscriptionQuotaError({ provider, code: "usage_limit_reached", status: 429 }, { observedAt: instant }), null, provider);
+});
+
+/**
+ * Issue #1397: the job path carries a token in two modes only (a stand-in under `api_key`, pi's `apiKey` option). The
+ * worker refuses a job on any other route before it leases anything, and the runner refuses its entry before spend; the
+ * two lists are one rule and are held equal here. The Google AI Ultra route is outside both until the job path lands.
+ */
+test("the job path's modes: the worker's and the runner's lists are equal, and the Google route is outside them", () => {
+	assert.deepEqual(JOB_ROUTE_MODES, RUNNER_ROUTE_MODES);
+	assert.deepEqual(SUBSCRIPTION_ROUTE_PROVIDERS.filter((provider) => runnerCarriesRoute(subscriptionRoute(provider))), ["openai", "anthropic"]);
+	assert.equal(runnerCarriesRoute(subscriptionRoute("google-ai-ultra")), false);
+	// A route's own variable is reserved where pi reads none for it: no trigger or forwarded value can set it.
+	for (const route of Object.values(SUBSCRIPTION_ROUTES)) if (!route.keyEnv.includes(route.env)) assert.ok(CONTAINER_ENV_NAMES.has(route.env), `${route.provider}: ${route.env} is reserved`);
 });
 
 test("the runner's copy is byte-identical to the worker's, and every entry is frozen to its leaves", () => {
@@ -108,7 +151,7 @@ test("the runner's copy is byte-identical to the worker's, and every entry is fr
 });
 
 test("a provider the table does not hold throws, whatever its name", () => {
-	for (const provider of ["google-ai-ultra", "openai-codex", "OpenAI", "", "__proto__", "constructor", "toString", "hasOwnProperty", undefined, null, 1, {}]) {
+	for (const provider of ["google", "gemini-plan", "openai-codex", "OpenAI", "", "__proto__", "constructor", "toString", "hasOwnProperty", undefined, null, 1, {}]) {
 		assert.throws(() => subscriptionRoute(provider), /^Error: subscription-route-unknown$/, String(provider));
 		assert.throws(() => subscriptionTokenShaped(provider, "sk-ant-oat01-abc"), /subscription-route-unknown/, String(provider));
 	}
@@ -120,11 +163,14 @@ test("the table is held to the sources it restates: adapters, pi's key names, th
 	for (const route of routes) {
 		assert.equal(SUBSCRIPTION_ROUTES[route.provider].provider, route.provider);
 		assert.ok(Object.hasOwn(SUBSCRIPTION_TOKEN_SHAPES, route.token), `${route.provider}: a token shape the table defines`);
-		assert.ok(Object.hasOwn(SUBSCRIPTION_QUOTA_NORMALIZERS, route.quota.normalizer), `${route.provider}: a normalizer subscription-quota.mjs has`);
+		// A normalizer subscription-quota.mjs has, or none for a route whose adapters read no usage (issue #1397).
+		const reads = Object.values(COMMUNITY_AUTH_ADAPTERS).filter((adapter) => adapter.provider === route.provider).some((adapter) => adapter.usage);
+		assert.ok(route.quota.normalizer === null ? !reads && !route.quota.usage : Object.hasOwn(SUBSCRIPTION_QUOTA_NORMALIZERS, route.quota.normalizer), `${route.provider}: a normalizer subscription-quota.mjs has`);
 		// pi's own key variables for the provider (its env-api-keys table, generated into provider-key-names.mjs) are
-		// exactly the ones a request may not set to another value, and the token travels in one of them.
+		// exactly the ones a request may not set to another value, and the token travels in one of them; where pi reads
+		// none (the Google AI Ultra plan, issue #1397), in a variable of pi-dispatch's own that the runner clears too.
 		assert.deepEqual([...route.keyEnv].sort(), [...PROVIDER_KEY_NAMES[route.provider]].sort(), `${route.provider}: keyEnv is pi's key list`);
-		assert.ok(route.keyEnv.includes(route.env), `${route.provider}: env is one of its key variables`);
+		assert.ok(route.keyEnv.includes(route.env) || (route.keyEnv.length === 0 && route.env.startsWith("PI_DISPATCH_") && route.clearEnv.includes(route.env)), `${route.provider}: env is one of its key variables, or its own reserved one`);
 		assert.deepEqual(route.clearEnv.filter((name) => route.keyEnv.includes(name)), route.keyEnv, `${route.provider}: clearEnv starts with keyEnv`);
 		assert.equal(new URL(route.baseUrl).protocol, "https:");
 		assert.ok(route.refreshFetch === null || (route.refreshFetch.path.startsWith("/") && route.authHeaders.includes(route.refreshFetch.header) && route.refreshFetch.unless.every((name) => route.authHeaders.includes(name))), `${route.provider}: refreshFetch swaps one of its own credential headers`);
@@ -149,7 +195,7 @@ test("the table is held to the sources it restates: adapters, pi's key names, th
  * literal 2. Each must now refuse it. If one of them answers as Claude, a fallback has come back.
  */
 test("break check: a provider with no route of its own never runs on Claude's values, and the counts stay the table's", () => {
-	const fake = { ...SUBSCRIPTION_ROUTES.anthropic, provider: "google-ai-ultra" };
+	const fake = { ...SUBSCRIPTION_ROUTES.anthropic, provider: "example-plan" };
 	const extended = { ...SUBSCRIPTION_ROUTES, [fake.provider]: fake };
 	assert.equal(Object.keys(extended).length, SUBSCRIPTION_ROUTE_PROVIDERS.length + 1);
 	const token = "sk-ant-oat01-fake-third-provider";
@@ -190,12 +236,17 @@ test("break check: a provider with no route of its own never runs on Claude's va
 	// table, rather than equal it today, is the source scan's below (SUBSCRIPTION_ROUTE_LIMIT on each bound's line).
 	const n = SUBSCRIPTION_ROUTE_PROVIDERS.length;
 	const dropRow = (provider, i) => ({ provider, connectionId: `c${i}`, generation: 1, expiresAt: instant + HOUR, deadlineAt: instant + 30 * 60_000, token: extended[provider].token === "not-sk" ? "eyJ.access-token" : token });
+	assert.equal(subscriptionTokenShaped("google-ai-ultra", token), true, "the fake's token is of the Google shape too, so only the count refuses below");
 	const drop = (rows) => JSON.stringify({ v: 1, seq: 1, forge: null, subscriptions: rows });
 	assert.equal(parseCredentialDrop(drop(SUBSCRIPTION_ROUTE_PROVIDERS.map(dropRow))).subscriptions.length, n);
 	assert.equal(parseCredentialDrop(drop(Object.keys(extended).map(dropRow))), null, "a drop with a row for each provider of a longer table");
 	assert.equal(parseCredentialDrop(drop([...SUBSCRIPTION_ROUTE_PROVIDERS, SUBSCRIPTION_ROUTE_PROVIDERS[0]].map(dropRow))), null, "one row more than the table, all of known providers");
 	const entries = (providers) => providers.map((provider, i) => ({ ...entry, provider, adapter: Object.keys(COMMUNITY_AUTH_ADAPTERS).find((id) => COMMUNITY_AUTH_ADAPTERS[id].provider === provider) ?? entry.adapter, connectionId: `c${i}` }));
-	assert.equal(verifySubscriptionAuthEntries(entries(SUBSCRIPTION_ROUTE_PROVIDERS), { now, verify() {} }).length, n);
+	// One entry per provider passes the count: what refuses it is the Google route's mode, which no runner carries yet
+	// (issue #1397); the carried routes' entries pass whole. One more entry is refused by the count itself.
+	assert.throws(() => verifySubscriptionAuthEntries(entries(SUBSCRIPTION_ROUTE_PROVIDERS), { now, verify() {} }), /^Error: auth-capability-unsupported$/);
+	const carried = SUBSCRIPTION_ROUTE_PROVIDERS.filter((provider) => runnerCarriesRoute(subscriptionRoute(provider)));
+	assert.equal(verifySubscriptionAuthEntries(entries(carried), { now, verify() {} }).length, carried.length);
 	assert.throws(() => verifySubscriptionAuthEntries(entries([...SUBSCRIPTION_ROUTE_PROVIDERS, SUBSCRIPTION_ROUTE_PROVIDERS[0]]), { now, verify() {} }), /auth-snapshot-invalid/);
 	const snapshot = (provider) => ({ provider, connectionId: "c", env: { [subscriptionRoute(provider).env]: token } });
 	const resident = (subscriptions) => residentEnv({ name: "triage", command: "/triage", heartbeat: false, segmentEndMs: instant, maxTurns: 30, models: ["anthropic/claude-opus-5-5"], subscriptions });
@@ -208,7 +259,7 @@ test("break check: the worker's drop holds the same count, publishing one subscr
 		const writes = [];
 		const logs = [];
 		let t = 0;
-		const subscriptions = providers.map((provider, i) => ({ provider, connectionId: `c${i}`, adapter: "a", generation: 1, expiresAt: 4 * HOUR, deadlineAt: 30 * 60_000, env: { [subscriptionRoute(provider).env]: subscriptionRoute(provider).token === "not-sk" ? "eyJ.access-token" : "sk-ant-oat01-token" } }));
+		const subscriptions = providers.map((provider, i) => ({ provider, connectionId: `c${i}`, adapter: "a", generation: 1, expiresAt: 4 * HOUR, deadlineAt: 30 * 60_000, env: { [subscriptionRoute(provider).env]: SHAPED[subscriptionRoute(provider).token] } }));
 		const refresher = makeCredentialRefresher({ dir: "/unused", subscriptions, extend: async (snap, { deadlineAt }) => ({ ...snap, generation: snap.generation + 1, deadlineAt, expiresAt: deadlineAt + 6 * HOUR }), now: () => t, log: (event, fields) => logs.push({ event, ...fields }), write: (payload) => writes.push(payload) });
 		t = 25 * 60_000;
 		await refresher.check();

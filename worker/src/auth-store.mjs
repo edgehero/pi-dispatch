@@ -28,13 +28,39 @@ export const validOpenAIAccessToken = (value) => typeof value === "string" && va
  * shape the drop and the runner check.
  */
 const storedAccessShaped = (provider, access) => /^[A-Za-z0-9._~+/-]+=*$/.test(access) && subscriptionTokenShaped(provider, access) && (subscriptionRoute(provider).token !== "not-sk" || validOpenAIAccessToken(access));
+const MAX_INSTANT = 253_402_300_799_999;
+/** A P-256 coordinate or private scalar as a JWK writes it: 32 bytes, base64url without padding. */
+const P256_PART_RE = /^[A-Za-z0-9_-]{43}$/;
+/**
+ * Issue #1397: a Google OAuth client id (`<project number>-<name>.apps.googleusercontent.com`), the one bound the policy
+ * parser (auth-policy.mjs) and this store share.
+ */
+export const GOOGLE_CLIENT_ID_RE = /^[0-9]{1,32}-[a-z0-9]{1,64}\.apps\.googleusercontent\.com$/;
+/** A DPoP nonce this store keeps: RFC 9449's NQCHAR, at most 1024 of them (oauth-google-ai-ultra.mjs leaves out any other). */
+export const GOOGLE_DPOP_NONCE_RE = /^[\x21\x23-\x5b\x5d-\x7e]{1,1024}$/;
+/**
+ * Issue #1397: the fields a Google AI Ultra credential carries beyond access, refresh and expires, all kept in this
+ * store alone (a snapshot carries the access token and nothing else): `dpopKey`, the P-256 key Google bound the refresh
+ * token to at sign-in (every token request is signed with it, RFC 9449); `dpopNonce`, the nonce Google last gave a
+ * refresh, if any; `clientId`, the Google client the grant was issued to; and `grantStartedAt`, when the sign-in was
+ * made (Google ends the grant 7 days on). A credential of this provider without them cannot renew, so it is refused.
+ */
+function googleCredentialExtras(value) {
+	const key = value.dpopKey;
+	if (!key || typeof key !== "object" || Array.isArray(key) || Object.keys(key).sort().join() !== "crv,d,kty,x,y" || key.kty !== "EC" || key.crv !== "P-256" || ![key.x, key.y, key.d].every((part) => typeof part === "string" && P256_PART_RE.test(part))) throw authError("auth-credential-invalid");
+	if (value.dpopNonce !== undefined && (typeof value.dpopNonce !== "string" || !GOOGLE_DPOP_NONCE_RE.test(value.dpopNonce))) throw authError("auth-credential-invalid");
+	if (typeof value.clientId !== "string" || !GOOGLE_CLIENT_ID_RE.test(value.clientId)) throw authError("auth-credential-invalid");
+	if (!Number.isSafeInteger(value.grantStartedAt) || value.grantStartedAt <= 0 || value.grantStartedAt > MAX_INSTANT) throw authError("auth-credential-invalid");
+}
+const CREDENTIAL_EXTRAS = Object.freeze({ "google-ai-ultra": googleCredentialExtras });
 export function validateAuthCredential(value, { provider } = {}) {
 	if (!value || typeof value !== "object" || Array.isArray(value)) throw authError("auth-credential-invalid");
 	for (const name of ["access", "refresh"]) if (typeof value[name] !== "string" || !value[name] || value[name].length > 65_536 || /[\r\n\0]/.test(value[name])) throw authError("auth-credential-invalid");
 	// No route, no shape: a call that names no provider, or a stored row of a provider this build has no route for,
 	// is held to the grammar above alone, as before the table. It never borrows another provider's shape.
 	if (SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) && !storedAccessShaped(provider, value.access)) throw authError("auth-credential-invalid");
-	if (!Number.isSafeInteger(value.expires) || value.expires <= 0 || value.expires > 253_402_300_799_999) throw authError("auth-credential-invalid");
+	if (!Number.isSafeInteger(value.expires) || value.expires <= 0 || value.expires > MAX_INSTANT) throw authError("auth-credential-invalid");
+	if (typeof provider === "string" && Object.hasOwn(CREDENTIAL_EXTRAS, provider)) CREDENTIAL_EXTRAS[provider](value);
 	return { ...value, type: "oauth" };
 }
 

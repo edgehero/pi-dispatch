@@ -8,4 +8,7 @@ export const COMMUNITY_AUTH_ADAPTERS = Object.freeze({
 	"pi-anthropic-oauth@0.3.6": { provider: "anthropic", community: true, package: "pi-anthropic-oauth", version: "0.3.6", usage: true },
 	"pi-anthropic-oauth@0.3.11": { provider: "anthropic", community: true, package: "pi-anthropic-oauth", version: "0.3.11", usage: true },
 	"@gotgenes/pi-anthropic-auth@3.4.3": { provider: "anthropic", community: true, package: "@gotgenes/pi-anthropic-auth", version: "3.4.3", usage: true },
+	// Issue #1397: pi's own Google AI Ultra plan sign-in, run on the owner host from pi's pinned source
+	// (oauth-google-ai-ultra.mjs). Google publishes no usage read for the plan.
+	"google-ai-ultra": { provider: "google-ai-ultra", community: false, usage: false },
 });

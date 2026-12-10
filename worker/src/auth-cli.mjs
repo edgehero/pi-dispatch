@@ -9,7 +9,8 @@ import { boundedText } from "./cancel-cli.mjs";
 import { openBrowser } from "./open-browser.mjs";
 import { authError } from "./auth-store.mjs";
 import { OPENAI_LOGIN_INSTRUCTIONS } from "./oauth-openai.mjs";
-import { framesInteraction, lineAnswers } from "./auth-login-frames.mjs";
+import { GOOGLE_AI_ULTRA_LOGIN_INSTRUCTIONS } from "./oauth-google-ai-ultra.mjs";
+import { LOGIN_NOTICES, framesInteraction, lineAnswers } from "./auth-login-frames.mjs";
 
 /** Native pi selects use `id`; older community callbacks use `value`. Only an offered choice can leave the prompt. */
 export function authSelectAnswer(question, answer) {
@@ -108,9 +109,15 @@ export async function runAuth(args, { env = process.env, write = (value) => proc
 		if (!interaction && frames) interaction = framesInteraction({ send, answers, select: authSelectAnswer });
 		if (!interaction) interaction = {
 			async notify(event) {
+				// Issue #1397: a notice by its closed id, in the reviewed words and link `LOGIN_NOTICES` holds for it.
+				if (event?.type === "notice" && typeof event.id === "string" && Object.hasOwn(LOGIN_NOTICES, event.id)) {
+					const notice = LOGIN_NOTICES[event.id];
+					write(`${notice.text} ${notice.label}: ${notice.url}\n`);
+				}
 				if (event?.type === "auth_url" && typeof event.url === "string" && event.url.startsWith("https://")) {
 					write(`Open the authorization page on this host: ${event.url}\n`);
 					if (URL.canParse(event.url) && new URL(event.url).origin === "https://auth.openai.com") write(`${OPENAI_LOGIN_INSTRUCTIONS}\n`);
+					if (URL.canParse(event.url) && new URL(event.url).origin === "https://accounts.google.com") write(`${GOOGLE_AI_ULTRA_LOGIN_INSTRUCTIONS}\n`);
 					openBrowserFn(event.url);
 				}
 				if (event?.type === "device_code") write(`Authorization code: ${event.code ?? event.userCode ?? "shown in browser"}\n`);

@@ -139,6 +139,12 @@ test("access-token expiry does not invent a sign-in refusal when the host may re
   const doc = text(draw("connections", value));
   assert.ok(doc.includes("Connected")); assert.ok(doc.includes("Access token expiry"));
   assert.ok(doc.includes("access token expired; host refresh required")); assert.ok(!doc.includes("Sign-in required"));
+  // Issue #1397: a Google AI Ultra connection is renewed only when a job first needs its token, and no job can use it yet,
+  // so its token expires an hour after a sign-in, as expected, and nothing is required of the host.
+  const google = text(draw("connections", consoleSubscriptionFixture(NOW, v => Object.assign(v.connections[0], { provider: "google-ai-ultra", adapter: "google-ai-ultra", quotaWindows: [], expiresAt: NOW - 1 }))));
+  assert.ok(google.includes("Connected"));
+  assert.ok(google.includes("access token expired, as expected: it is renewed when a job first needs it, and no job can use this connection yet"));
+  assert.ok(!google.includes("host refresh required")); assert.ok(!google.includes("Sign-in required"));
 });
 
 test("monitoring focus changes observed account rows but never hides excluded exhausted, scoped or other evidence", () => {

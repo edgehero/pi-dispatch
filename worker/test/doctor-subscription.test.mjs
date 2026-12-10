@@ -51,6 +51,23 @@ test("doctor reports closed subscription states and never recommends an API key 
 	}
 });
 
+test("issue #1397: doctor names a Google AI Ultra row's two refusals by their fields, and says no job can use the connection yet", () => {
+	for (const [reason, label, fix] of [
+		["auth-policy-google-client", /Google AI Ultra connection whose `client` is missing or malformed/, /"pi".*own Google Desktop client/],
+		["auth-policy-unpaid-terms", /without `acceptsGoogleUnpaidServicesTerms: true`/, /Unpaid Services terms.*acceptsGoogleUnpaidServicesTerms: true/],
+		["auth-capability-unsupported", /is signed in on its owner host, but the plan cannot run jobs yet, so nothing renews its token either/, /take the binding out, or run these jobs on provider `google` with a Gemini API key/],
+	]) {
+		const line = subscriptionCredentialCheck("google-ai-ultra", { ...ready, provider: "google-ai-ultra", ok: false, reason });
+		assert.equal(line.ok, false);
+		assert.match(line.label, label, reason);
+		assert.match(line.fix, fix, reason);
+	}
+	// Another route's refusal for that reason keeps the words it had.
+	const other = subscriptionCredentialCheck("openai", { ...ready, ok: false, reason: "auth-capability-unsupported" });
+	assert.match(other.label, /has unavailable credential metadata$/);
+	assert.doesNotMatch(JSON.stringify(other), /Google|Gemini/);
+});
+
 test("unreadable subscription policy fails loudly while an unset policy preserves ordinary credentials", async () => {
 	const ordinary = await doctorSubscriptionCredentials({});
 	assert.deepEqual(await ordinary.check("openai"), { ok: true, managed: false });
@@ -87,6 +104,8 @@ test("issue #1057: doctor names each ChatGPT connection this host owns with no e
 		{ ...status, id: "chatgpt-unstaged", state: "adapter-unavailable" },
 		{ ...status, id: "/private/path" },
 		{ ...status, provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.6", id: "claude-main" },
+		// Issue #1397: a Google AI Ultra row cannot set a credit (the plan sells no extra usage), so it is told nothing.
+		{ ...status, provider: "google-ai-ultra", adapter: "google-ai-ultra", id: "ultra-main", quotaWindows: [] },
 	];
 	const lines = await notionalChatgptChecks(env, { connections: async () => rows });
 	assert.deepEqual(lines, [{ ok: true, label: label("chatgpt-main") }, { ok: true, label: label("chatgpt-unstaged") }, { ok: true, label: label("CONNECTION") }]);

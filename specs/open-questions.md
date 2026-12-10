@@ -3242,6 +3242,45 @@ adversarial passes did.
 - **Traces**: `DES-BROWSER-MANAGED-DEPLOYMENT`, `INT-HOST-REQUESTS`, `INT-HOST-SEAL-KEY`, `INT-CONSOLE-SETUP-HOST`,
   `INT-HOST-REGISTRY-CONTRACT`, `REQ-CONSOLE-SECURITY`, `DES-HOST-REGISTRY`, `OQ-008`.
 
+## OQ-064: What only a live Google AI Ultra account shows
+
+- **Status**: **OPEN** (2026-12-10, issue #1397). No live Google AI Ultra account is available to this project (the
+  owner's decision of 10 Dec), so the plan's sign-in and renewal (`DES-HOST-OWNED-SUBSCRIPTION-AUTH`, "The Google AI
+  Ultra connection") run against pi 1.9.0's pinned protocol code and a stub of Google's token endpoint
+  (`worker/test/helpers/google-stub.mjs`) alone. The stub answers as Google's docs and pi's code say Google answers;
+  each item below is what a real account would show and nothing here has measured.
+- **Question**: does each of these hold against Google as the code assumes, and where it does not, what changes?
+  - **The 7-day grant.** Google is said to end a plan's grant 7 days after the sign-in, after which a refresh answers
+    `invalid_grant` and the connection needs a sign-in (`auth-reauth-required`). Not measured: whether it is 7 days
+    from the sign-in or from the last refresh, whether the answer is `invalid_grant` or something else, and whether a
+    refresh inside the week ever extends it. `grantStartedAt` is kept so the end can be shown; nothing acts on it yet.
+  - **The DPoP nonce exchange.** pi sends no nonce on the first refresh after a sign-in, expects `use_dpop_nonce` with a
+    `DPoP-Nonce` header, retries once, and keeps the newest nonce. Not measured: whether Google asks for a nonce at all,
+    how long one lives, whether it changes on every answer, and whether a clock skew past Google's 10 seconds is
+    answered `invalid_dpop_proof` with a usable `Date` header.
+  - **Real error bodies.** The renewal reads pi's outcome only (`invalid_grant` and `unauthorized_client` mean sign in
+    again; every other refusal is transient). Not measured: the bodies Google sends for a revoked grant, a disabled
+    client, an account that left the plan, or rate limiting on the token endpoint, and whether any of them should end
+    the connection rather than keep it.
+  - **Quota ids and Retry-After.** A model call over the monthly allowance, and one on a model outside the plan, are
+    to be read from Google's structured answer (the job path's work, issue #1397). Not measured: the quota ids Google
+    names, whether a `Retry-After` header or a reset time comes with them, and what a per-minute limit looks like
+    beside the monthly one.
+  - **The access token's format.** The route's token shape (`google-bearer`) refuses only what a bearer cannot be
+    (whitespace, non-ASCII, under 20 or over 4096 characters, a Gemini API key's `AIza` start). Not measured: whether
+    the plan's tokens are today's `ya29.` tokens, and their lifetime (pi assumes 3599 seconds when Google names none).
+  - **Whether Google accepts pi's client for pi-dispatch.** pi says Google approved its Desktop client for pi only and
+    that other apps register their own. pi-dispatch runs pi, and a row may name `"client": "pi"`, but whether Google
+    treats that as pi, refuses it, or later revokes it is not known; the docs recommend an operator's own client.
+  - **No account subject is kept.** The ID token's `sub` is checked as pi checks it and dropped. So two connections
+    signed in to one Google account are two accounts here: each keeps its own quota record and its own allowance, while
+    Google counts one. Whether that matters depends on how Google counts the allowance, which only a live account shows.
+- **What would close it**: a sign-in, a week of renewals and a monthly allowance used up on a real Google AI Ultra
+  account, through `pi-dispatch auth login` and a job on the plan once the job path lands, with each answer's status,
+  error, headers and timing recorded; each item then becomes a test against a recorded fixture, or a change.
+- **Traces**: `DES-HOST-OWNED-SUBSCRIPTION-AUTH`, `INT-AUTH-CONNECTIONS-FILE-CONTRACT`,
+  `INT-SUBSCRIPTION-CREDENTIAL-STORE`, `REQ-SUBSCRIPTION-AUTHENTICATION`.
+
 ## Revision History
 
 | Date | Change |
@@ -3429,3 +3468,4 @@ adversarial passes did.
 | 2026-12-10 (#1293, PR 8, Upgrade) | **`OQ-063` AMENDED**, status OPEN: with `upgrade` built, a writer of Valkey can also ask a host to install a published release newer than its own, from the registry its own `.env` names, and restart onto it, or to put back the exact versions its last upgrade replaced; never a package, a registry, a path or any other older release. What would close it is unchanged. |
 | 2026-12-10 (#1322, #1293 PR 11, Back up now and Restore) | **`OQ-063` AMENDED**, status OPEN: with `backup` and `restore` built, a writer of Valkey can also ask a host to back itself up or to restore a backup it lists itself, putting its `.env`, files and Valkey back to that time; no folder or path travels, `PI_BACKUP_DIR` is `local`, and the record names whoever the request says asked. The signed requests named under "What would close it" close this too. |
 | 2026-12-10 (#1394, named locks) | **`OQ-008` AMENDED**, status RESOLVED as before, a bullet "Holds, and why a named lock's line is allowed": a lock is declared in the file and carried on the job, never toggled in Valkey; its claim is a container's, owned by the reaper; its line counts no container and grants no room, orders the waiting jobs by age, drops a waiter not seen for a minute, and rebuilds itself when lost. |
+| 2026-12-10 (#1397: the Google AI Ultra connection and its sign-in) | NEW **`OQ-064`**, what only a live Google AI Ultra account shows: the 7-day grant, the DPoP nonce exchange, real error bodies, quota ids and `Retry-After` values, the access token's format, whether Google accepts pi's client for pi-dispatch, and that no account subject is kept (two connections on one Google account keep separate quota). Everything in the sign-in and renewal runs against pi's pinned code and a stub of Google's token endpoint. |

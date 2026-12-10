@@ -217,6 +217,7 @@ import { LIVE_NOTES, LIVE_STATES, LIVE_UNREAD_ATTR, NAV_PARKED_ID, SEARCH_HREF }
 import { SYSTEM_SCHEME, THEME_COOKIE, THEME_COOKIE_MAX_AGE_SEC, THEME_COOKIE_SAME_SITE, THEME_LABELS, THEMES } from "./theme.mjs";
 import { GATEWAY_CONSOLE_SCRIPT } from "./gateway-console-script.mjs";
 import { SAYS_NOTHING_CHANGED } from "../words.mjs";
+import { LOGIN_NOTICES } from "@edgehero/pi-dispatch/auth-login-frames";
 
 /**
  * How long the page waits before it asks again, when the console did not answer (a sign-in post, a one-time link's
@@ -321,6 +322,8 @@ export const CONSOLE_SCRIPT = `"use strict";
   var STALE_TOKENS_BODY = ${JSON.stringify(STALE_TOKENS_BODY)};
   var STALE_DEVICE_BODY = ${JSON.stringify(STALE_DEVICE_BODY)};
   var OFFER_REFUSED = ${JSON.stringify(OFFER_REFUSED)};
+  // Issue #1397: a sign-in's notices by their closed id, in the worker's reviewed words and link (auth-login-frames.mjs).
+  var LOGIN_NOTICES = ${JSON.stringify(LOGIN_NOTICES)};
   function own(obj, key) {
     return obj !== null && typeof obj === "object" && Object.prototype.hasOwnProperty.call(obj, key);
   }
@@ -1011,8 +1014,18 @@ export const CONSOLE_SCRIPT = `"use strict";
   })(modelEdits[mi]);
   // ---- issue #1193: a subscription's sign-in from the browser (the SetupLogin card) ----
   // Each [data-login-box] starts its connection's login on the console's host, then reads its frames every 2 s: the
-  // provider's page as a link, a code to type there, a question answered in a small form, and how it ended. Every value is
-  // set as text or as an href the server already held to the providers' origins.
+  // provider's page as a link, a code to type there, a notice by its id (issue #1397), a question answered in a small
+  // form, and how it ended. Every value is set as text or as an href the server already held to the providers' origins; a
+  // notice's words and link are LOGIN_NOTICES', never the frame's.
+  function loginNotice(f, el) {
+    var notice = f && typeof f.id === "string" && own(LOGIN_NOTICES, f.id) ? LOGIN_NOTICES[f.id] : null;
+    if (!notice) return null;
+    var p = el("p", notice.text + " ");
+    var a = el("a", notice.label, "link");
+    a.href = notice.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+    p.appendChild(a);
+    return p;
+  }
   var loginBoxes = typeof document.querySelectorAll === "function" ? document.querySelectorAll("[data-login-box]") : [];
   for (var lb = 0; lb < loginBoxes.length; lb++) (function (box) {
     var button = box.querySelector("button");
@@ -1031,12 +1044,13 @@ export const CONSOLE_SCRIPT = `"use strict";
         var kind = f.t;
         if (kind === "link") { var p = el("p"); var a = el("a", "Open the provider's sign-in page", "link"); a.href = f.url; a.target = "_blank"; a.rel = "noopener noreferrer"; p.appendChild(a); live.appendChild(p); }
         if (kind === "code") { var c = el("p", "Type this code there: "); c.appendChild(el("b", f.code)); live.appendChild(c); }
+        if (kind === "notice") { var n = loginNotice(f, el); if (n) live.appendChild(n); }
         if (kind === "done") live.appendChild(el("p", "Signed in: " + connection + " is " + f.state + "."));
         if (kind === "failed") live.appendChild(el("p", "The sign-in ended: " + f.code + "."));
       });
       if (state.ask) {
         var form = el("form", null, "sa-login__ask");
-        var label = el("label", state.ask.kind === "select" ? "Choose one" : state.ask.hint === "callback-url" ? "Paste the whole address the browser ended on, its page on this computer's port 1455" : "Paste the code the provider shows");
+        var label = el("label", state.ask.kind === "select" ? "Choose one" : state.ask.hint === "callback-url" ? "Paste the whole address the browser ended on, its page on this computer (127.0.0.1)" : "Paste the code the provider shows");
         var input;
         if (state.ask.kind === "select") {
           input = document.createElement("select");
@@ -1110,6 +1124,7 @@ export const CONSOLE_SCRIPT = `"use strict";
         var kind = f.t;
         if (kind === "link") { var p = el("p"); var a = el("a", "Open the provider's sign-in page", "link"); a.href = f.url; a.target = "_blank"; a.rel = "noopener noreferrer"; p.appendChild(a); live.appendChild(p); }
         if (kind === "code") { var c = el("p", "Type this code there: "); c.appendChild(el("b", f.code)); live.appendChild(c); }
+        if (kind === "notice") { var n = loginNotice(f, el); if (n) live.appendChild(n); }
       });
       var ended = state.outcome ? state.outcome.t : null;
       if (ended === "done") live.appendChild(el("p", "Signed in on " + host + ": " + connection + " is " + state.outcome.state + "."));
@@ -1118,7 +1133,7 @@ export const CONSOLE_SCRIPT = `"use strict";
       if (state.state === "running" && state.ask) {
         var ask = state.ask;
         var form = el("form", null, "sa-login__ask");
-        var label = el("label", ask.kind === "select" ? "Choose one" : ask.hint === "callback-url" ? "Paste the whole address the browser ended on, the page on port 1455 that did not load" : "Paste the code the provider shows");
+        var label = el("label", ask.kind === "select" ? "Choose one" : ask.hint === "callback-url" ? "Paste the whole address the browser ended on, the page on 127.0.0.1 that did not load" : "Paste the code the provider shows");
         var input;
         if (ask.kind === "select") {
           input = document.createElement("select");

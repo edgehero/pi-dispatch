@@ -62,6 +62,11 @@ test("a frame read back holds to its shape: a provider's https link, a code, a q
 	assert.deepEqual(loginFrameShape({ t: "done", state: "owned" }), { t: "done", state: "unknown" });
 	assert.deepEqual(loginFrameShape({ t: "failed", code: "Error: /home/x" }), { t: "failed", code: "auth-unavailable" });
 	assert.equal(loginFrameShape({ t: "answer", answer: "x" }), null, "an answer is never a frame");
+	// Issue #1397: Google's sign-in page is a provider's, a notice is its closed id alone, and the terms' origin is never a link.
+	assert.deepEqual(loginFrameShape({ t: "link", url: "https://accounts.google.com/o/oauth2/v2/auth?client_id=x" }), { t: "link", url: "https://accounts.google.com/o/oauth2/v2/auth?client_id=x" });
+	assert.equal(loginFrameShape({ t: "link", url: "https://ai.google.dev/gemini-api/terms#unpaid-services" }), null);
+	assert.deepEqual(loginFrameShape({ t: "notice", id: "google-unpaid-services", text: "free text", url: "https://evil.example" }), { t: "notice", id: "google-unpaid-services" });
+	for (const id of ["unreviewed", "__proto__", "constructor", 1, undefined]) assert.equal(loginFrameShape({ t: "notice", id }), null, String(id));
 	assert.equal(loginFrameShape(["link"]), null);
 	// The bounds the child keeps are the contract's.
 	assert.equal(HOST_LIMITS.loginAsksMax, LOGIN_ASKS_MAX);
@@ -90,6 +95,9 @@ test("a sign-in session: the worker's own child, its frames published with a bou
 	await flush();
 	const rec = parseLoginRecord(w.last().value, { host: "mini2", session: started.session });
 	assert.deepEqual(rec.frames, [{ t: "link", url: "https://claude.ai/oauth/authorize?code=true" }]);
+	// Issue #1397: a notice is a frame the record keeps, by its id alone.
+	assert.deepEqual(parseLoginRecord(JSON.stringify({ ...JSON.parse(w.last().value), frames: [{ t: "notice", id: "google-unpaid-services" }, ...rec.frames] }), { host: "mini2", session: started.session }).frames, [{ t: "notice", id: "google-unpaid-services" }, ...rec.frames]);
+	assert.equal(parseLoginRecord(JSON.stringify({ ...JSON.parse(w.last().value), frames: [{ t: "notice", id: "unreviewed" }] }), { host: "mini2", session: started.session }), null);
 	assert.deepEqual(rec.ask, { n: 1, t: "ask", kind: "text", hint: "code" });
 	assert.equal(parseLoginRecord(w.last().value, { host: "mini3", session: started.session }), null, "another host's record is none");
 	assert.deepEqual(w.logins.openAsk(started.session), { connection: "claude-work", session: started.session, ask: 1, kind: "text" });
