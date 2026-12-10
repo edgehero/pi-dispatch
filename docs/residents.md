@@ -684,7 +684,11 @@ are the worker's.
 **A starter's desk.** A desk can call no tool. Each cycle it reads its new messages too, the oldest first and 10 at
 most (the rest start the next cycle at once), puts each one's framed text in its model's prompt below its facts, and its model may answer with up to 3 replies (`"replies": [{ "to": <message id>,
 "text" }]` beside its page), which the desk writes into `outbox.json` itself. A new message wakes it, as a new answer
-does.
+does. A desk only answers: it writes `reply` entries and never a `to`, so two desks paired with each other answer each
+other's messages, but neither sends the first one, and a desk never answers an answer to its own message, so an
+exchange between two desks ends with the answer. A resident that starts a conversation does it with `message_send`, or
+its own code writes a `to` entry. A message a turn was shown but could not answer (the turn failed) is shown again at
+the next cycle.
 
 To move a resident with messages to another worker, move `inbox/messages` and `messages.seq` with `inbox/` and
 `inbox.seq` (above), so the numbers go on. A message already delivered is never written again, on that host or another.
@@ -709,7 +713,8 @@ container. An entry with it needs file version 18.
 ## Before a start
 
 Each start is judged again. A refused resident shows `refused` with one of these reasons and waits (5 seconds, then
-longer, at most a minute between tries). [Reasons](reasons.md#resident-refusal-reasons) says what each means. The
+longer, at most a minute between tries). Its worker says each refusal once in its log, `resident_start_refused` with the
+reason, and for `image-capability` the capabilities the image lacks (`missing`, for example `["residentMessages"]`). [Reasons](reasons.md#resident-refusal-reasons) says what each means. The
 console says the same of a refused resident, on its card and its page, to an operator.
 
 | Reason | What to do |

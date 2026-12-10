@@ -178,7 +178,7 @@ test("a desk's messages (#1266): new ones read once by file, their framed text i
 	const inbox = tempDir("desk-messages-");
 	const [a, b, c, d] = ["a1", "b2", "c3", "d4"].map((p) => p.repeat(16));
 	deliver(inbox, 1, a);
-	deliver(inbox, 2, b, { from: { kind: "resident", name: "labeler" }, replyTo: "e".repeat(32) });
+	deliver(inbox, 2, b, { from: { kind: "resident", name: "labeler" } });
 	const first = readInboxMessages(inbox, []);
 	assert.deepEqual(first.messages.map((m) => m.id), [a, b]);
 	assert.deepEqual(readInboxMessages(inbox, first.seen).messages, [], "a message is read once");
@@ -262,6 +262,74 @@ test("the /desk command with messages (#1266): its replies written into /pages/o
 	await handler("board every=10");
 	assert.doesNotMatch(plainTurns[0], /Message id/);
 	assert.equal(fs.existsSync(join(plainDirs.pagesDir, "outbox.json")), false);
+});
+
+test("a desk's turn that fails keeps its messages unseen (#1266): the next cycle shows them again, they wake no cycle of their own, and a finished turn marks them seen", async () => {
+	const root = tempDir("desk-messages-failed-");
+	const dirs = { skillRoot: join(root, "starter"), stateDir: join(root, "state"), feedDir: join(root, "feed"), pagesDir: join(root, "pages"), inboxDir: join(root, "inbox") };
+	for (const dir of Object.values(dirs)) fs.mkdirSync(dir, { recursive: true });
+	fs.mkdirSync(join(dirs.skillRoot, "board"));
+	fs.writeFileSync(join(dirs.skillRoot, "board", "SKILL.md"), "# Board\n");
+	const asked = "a1".repeat(16);
+	deliver(dirs.inboxDir, 1, asked);
+	const turns = [];
+	const openDurable = async () => ({ turn: async (content) => {
+		turns.push(content);
+		if (turns.length === 1) throw Object.assign(new Error("provider down"), { code: "ECONNRESET" });
+		return { text: JSON.stringify({ summary: "Answered.", blocks: [{ type: "text", text: "ok" }] }), status: "done" };
+	}, close: async () => {} });
+	let clock = NOW;
+	let waits = 0;
+	let handler = null;
+	const logs = [];
+	const wired = createDeskCommand({ modelRuntime: "rt", meter: { covers: (r) => r === "rt" }, model: "openrouter/qwen/qwen3-coder", messages: true, dirs, now: () => clock, openDurable, log: (event, fields) => logs.push([event, fields]), wait: async (ms) => { clock += ms; waits += 1; }, stopped: () => turns.length >= 2 && waits > 0 && JSON.parse(fs.readFileSync(join(dirs.stateDir, "desk.json"), "utf8")).cycle >= 2 });
+	wired.factories[0].factory({ registerCommand: (name, spec) => { handler = spec.handler; } });
+	await handler("board every=10");
+	assert.equal(turns.length, 2);
+	assert.ok(turns[0].includes(`Message id ${asked}:`) && turns[1].includes(`Message id ${asked}:`), "shown to the failed turn, and again to the next");
+	assert.equal(waits, 40, "the failed turn's messages woke no cycle: it waited its ten minutes, poll by poll");
+	assert.equal(JSON.parse(fs.readFileSync(join(dirs.stateDir, "desk.json"), "utf8")).seenMessages.length, 1, "seen once a turn finished");
+	assert.deepEqual(logs.filter(([event]) => event === "desk_turn_kept"), [["desk_turn_kept", { messages: 1 }]], "the failed turn says how many it kept, a count alone, once");
+});
+
+test("two paired desks end an exchange (#1266): A answers B's message; B's desk reads A's answer as one received, marked as needing no reply, and writes no reply to it, while a person's message and a resident's first one stay answerable", async () => {
+	const desk = (name) => {
+		const root = tempDir(`desk-pair-${name}-`);
+		const dirs = { skillRoot: join(root, "starter"), stateDir: join(root, "state"), feedDir: join(root, "feed"), pagesDir: join(root, "pages"), inboxDir: join(root, "inbox") };
+		for (const dir of Object.values(dirs)) fs.mkdirSync(dir, { recursive: true });
+		fs.mkdirSync(join(dirs.skillRoot, "board"));
+		fs.writeFileSync(join(dirs.skillRoot, "board", "SKILL.md"), "# Board\n");
+		return dirs;
+	};
+	/** One cycle of a desk whose model answers every message it is shown; what it was shown and what it wrote. */
+	const cycle = async (dirs) => {
+		const prompts = [];
+		const replyAll = (content) => JSON.stringify({ summary: "x", blocks: [{ type: "text", text: "ok" }], replies: [...content.matchAll(/^Message id ([0-9a-f]{32})/gm)].map((m) => ({ to: m[1], text: "Thanks." })) });
+		let handler = null;
+		const wired = createDeskCommand({ modelRuntime: "rt", meter: { covers: (r) => r === "rt" }, model: "openrouter/qwen/qwen3-coder", messages: true, dirs, now: () => NOW, openDurable: async () => ({ turn: async (content) => (prompts.push(content), { text: replyAll(content), status: "done" }), close: async () => {} }), wait: async () => {}, stopped: () => prompts.length >= 1 });
+		wired.factories[0].factory({ registerCommand: (name, spec) => { handler = spec.handler; } });
+		await handler("board every=10");
+		let out = [];
+		try { out = JSON.parse(fs.readFileSync(join(dirs.pagesDir, "outbox.json"), "utf8")).out; } catch { /* none written */ }
+		return { prompt: prompts[0], out };
+	};
+	const a = desk("a");
+	const b = desk("b");
+	// B's first message reaches A (as B's worker delivers it): A answers it.
+	const first = "b1".repeat(16);
+	deliver(a.inboxDir, 1, first, { from: { kind: "resident", name: "desk-b" } });
+	const atA = await cycle(a);
+	assert.deepEqual(atA.out.map((e) => e.reply), [first], "a resident's first message is answerable");
+	// A's answer reaches B as a message that answers B's own: B reads it and writes no reply.
+	const answer = "a2".repeat(16);
+	deliver(b.inboxDir, 1, answer, { from: { kind: "resident", name: "desk-a" }, replyTo: first });
+	const fromPerson = "c3".repeat(16);
+	deliver(b.inboxDir, 2, fromPerson, { from: { kind: "person", by: "ops" } });
+	const atB = await cycle(b);
+	assert.ok(atB.prompt.includes(`Message id ${answer} (an answer to your message ${first}; it needs no reply):`), "shown as an answer it received");
+	assert.match(atB.prompt, /An answer a resident sent to your own message needs no reply/);
+	assert.deepEqual(atB.out.map((e) => e.reply), [fromPerson], "no reply to the answer, though the model asked one; the person's message answered");
+	assert.deepEqual([...readInboxMessages(b.inboxDir, []).answerable], [fromPerson]);
 });
 
 test("pi-durable as pinned: a turn kept over SQLite is rejoined after a reopen under the same id without a second call, and each answer starts the context afresh", async () => {

@@ -4,14 +4,14 @@ import * as fs from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
-import { RESIDENT_BACKOFF_MAX_MS, RESIDENT_BACKOFF_MIN_MS, RESIDENT_EGRESS_CHECK_MS, RESIDENT_FENCE_GRACE_S, RESIDENT_HEALTHY_RESET_MS, RESIDENT_KILL_SWITCH_BOUND_MS, RESIDENT_QUESTIONS_RESYNC_MS, RESIDENT_SWEEP_SAY_MS, RESIDENT_TICK_MS, heartbeatState, makeResidentEntriesReader, makeResidentSupervisor, nextUtcMidnight, residentKillSwitch } from "../src/resident-supervisor.mjs";
+import { RESIDENT_BACKOFF_MAX_MS, RESIDENT_BACKOFF_MIN_MS, RESIDENT_REFUSAL_BACKOFF_MAX_MS, RESIDENT_EGRESS_CHECK_MS, RESIDENT_FENCE_GRACE_S, RESIDENT_HEALTHY_RESET_MS, RESIDENT_KILL_SWITCH_BOUND_MS, RESIDENT_QUESTIONS_RESYNC_MS, RESIDENT_SWEEP_SAY_MS, RESIDENT_TICK_MS, heartbeatState, makeResidentEntriesReader, makeResidentSupervisor, nextUtcMidnight, residentKillSwitch } from "../src/resident-supervisor.mjs";
 import { RESIDENT_LEASE_RENEW_MS, RESIDENT_LEASE_TTL_MS, RESIDENT_SELF_FENCE_MS } from "../src/resident-lease.mjs";
 import { residentStatusRow } from "../src/resident-state.mjs";
 import { makeResidentRunner } from "../src/resident-container.mjs";
 import { validateResidents } from "../src/residents.mjs";
 import { EventEmitter } from "node:events";
 import { CREDENTIAL_STOP_BEFORE_MS } from "../src/credential-refresh.mjs";
-import { FIELD_SEP, makeImagePreflight } from "../src/image-preflight.mjs";
+import { FIELD_SEP, declaredCapabilities, makeImagePreflight, missingCapabilities } from "../src/image-preflight.mjs";
 import { RESIDENT_REVOKE_BOUND_MS, makeResidentCredentials } from "../src/resident-credentials.mjs";
 
 // The resident supervisor (issue #1136, DES-RESIDENT-SUPERVISOR) driven through fakes with an ordered call log: the start
@@ -2320,6 +2320,41 @@ test("the boot sweep withdraws a crashed worker's writer first: the drop on disk
 	assert.equal(h.calls[revoke][2], null, "the drop said forge null, at seq 3, before the revocation");
 	assert.ok(h.calls.some((c) => c[0] === "audit" && c[1] === "withdrawal" && c[2] === "revoked"));
 	assert.equal(h.runArgs.at(-1).forgeToken, tokenOf(1), "and the resident then starts with a token of its own");
+});
+
+test("an image-capability refusal is logged once per run, naming the capability tokens the image lacks and no text; a start that then succeeds says it no more (#1266)", async () => {
+	const label = (caps) => `sha256:abc${FIELD_SEP}1.8.0${FIELD_SEP}github${FIELD_SEP}${caps}\n`;
+	const docker = (stdout) => (cmd, args, opts) => {
+		const child = new EventEmitter();
+		if (opts?.stdio?.[1] === "pipe") {
+			const out = new EventEmitter();
+			out.setEncoding = () => {};
+			child.stdout = out;
+			queueMicrotask(() => out.emit("data", stdout));
+		}
+		queueMicrotask(() => child.emit("close", 0));
+		return child;
+	};
+	let caps = "resident,exitAuth";
+	const h = harness({ entries: block({ heartbeat: false, pages: {}, messages: { people: true } }) });
+	// The worker's own reading (start.mjs `residentImageRefusal`): the reason, and for image-capability the tokens it lacks.
+	h.options = async (entry) => {
+		const job = { image: entry.image, resident: entry };
+		const pre = await makeImagePreflight({ image: "pi-job:v", spawnFn: docker(label(caps)) })(job);
+		return pre.ok ? { user: null, relabel: false, cgroupParent: "piresident.slice" } : { refused: "image-capability", missing: missingCapabilities(job, declaredCapabilities(pre)) };
+	};
+	await h.sup.boot();
+	const said = () => h.logs.filter(([event]) => event === "resident_start_refused");
+	assert.deepEqual(said(), [["resident_start_refused", { name: "triage", reason: "image-capability", missing: ["residentMessages"] }]]);
+	h.t += RESIDENT_REFUSAL_BACKOFF_MAX_MS;
+	await h.sup.tick();
+	assert.equal(said().length, 1, "the same refusal again is not said again");
+	caps = "resident,exitAuth,residentMessages";
+	h.t += RESIDENT_REFUSAL_BACKOFF_MAX_MS;
+	await h.sup.tick();
+	assert.equal(h.statusWrites.at(-1).state, "running");
+	assert.deepEqual(missingCapabilities({ resident: { messages: { people: true } } }, ["resident"]), ["exitAuth", "residentMessages"], "every token it lacks, in the table's order");
+	assert.equal(said().length, 1);
 });
 
 test("the image check end to end through the supervisor: a writer needs credentialRefresh, and secretFiles for its file secrets, before any token is taken (#1136)", async () => {

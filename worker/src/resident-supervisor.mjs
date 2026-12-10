@@ -556,7 +556,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 	const slotFor = (name) => {
 		let slot = slots.get(name);
 		if (!slot) {
-			slot = { name, entry: null, digest: null, lease: null, leaseLost: false, orphanChecked: false, walked: false, state: "stopped", reason: null, fitted: false, elsewhereHere: false, noteSeen: null, run: null, restarts: [], backoffMs: 0, refusalBackoffMs: 0, notBefore: 0, egressCheckedAt: 0, pagesReadAt: 0, pagePublished: null, pageCleared: false, pageUnread: null, questionsSynced: null, questionsSyncedAt: 0, questionsWithdrawn: false, messagesFailed: null, outboxFailed: null, outboxCleared: false, heartbeatAgeMs: null, pendingPause: null, pauseFresh: false, busy: null, guarding: null, fencing: null, holdSpentDay: null, today: null };
+			slot = { name, entry: null, digest: null, lease: null, leaseLost: false, orphanChecked: false, walked: false, state: "stopped", reason: null, fitted: false, elsewhereHere: false, noteSeen: null, run: null, restarts: [], backoffMs: 0, refusalBackoffMs: 0, notBefore: 0, egressCheckedAt: 0, pagesReadAt: 0, pagePublished: null, pageCleared: false, pageUnread: null, questionsSynced: null, questionsSyncedAt: 0, questionsWithdrawn: false, messagesFailed: null, outboxFailed: null, outboxCleared: false, refusalSaid: null, heartbeatAgeMs: null, pendingPause: null, pauseFresh: false, busy: null, guarding: null, fencing: null, holdSpentDay: null, today: null };
 			slots.set(name, slot);
 		}
 		return slot;
@@ -906,7 +906,16 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		return true;
 	};
 
-	const refuse = (slot, reason, t) => {
+	/**
+	 * A refused start: its state, its backoff, and (issue #1266) one `resident_start_refused` line per run of the same
+	 * refusal, naming its closed reason and, for `image-capability`, the capability tokens the image lacks (`missing`,
+	 * the venue's own reading), never a text, so the log says what to build in rather than only that something was missing.
+	 */
+	const refuse = (slot, reason, t, { missing = null } = {}) => {
+		const tokens = Array.isArray(missing) ? missing.filter((token) => typeof token === "string" && /^[A-Za-z][A-Za-z0-9]{0,39}$/.test(token)).slice(0, 16) : [];
+		const said = `${reason} ${tokens.join(",")}`;
+		if (slot.refusalSaid !== said) log("resident_start_refused", { name: slot.name, reason, ...(tokens.length > 0 ? { missing: tokens } : {}) });
+		slot.refusalSaid = said;
 		set(slot, "refused", reason);
 		slot.refusalBackoffMs = slot.refusalBackoffMs ? Math.min(slot.refusalBackoffMs * 2, RESIDENT_REFUSAL_BACKOFF_MAX_MS) : RESIDENT_BACKOFF_MIN_MS;
 		slot.notBefore = t + slot.refusalBackoffMs;
@@ -1047,7 +1056,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		} catch {
 			options = { refused: "runtime-unavailable" };
 		}
-		if (options?.refused) return refuse(slot, options.refused, t);
+		if (options?.refused) return refuse(slot, options.refused, t, { missing: options.missing });
 		const segmentEnd = nextUtcMidnight(t);
 		// The argv built once and dropped: an entry this venue cannot run is a refused start, never a failed container.
 		if (typeof venue.check === "function") {
@@ -1231,6 +1240,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			});
 		}
 		slot.refusalBackoffMs = 0;
+		slot.refusalSaid = null;
 		slot.egressCheckedAt = t;
 		slot.pagesReadAt = t;
 		slot.heartbeatAgeMs = entry.heartbeat === false ? null : 0;
