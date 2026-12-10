@@ -2058,6 +2058,13 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     catch { read = { error: "ETIMEDOUT" }; }
     data.residentThread = residentThreadView(read, { words: residentOperator && who?.chat !== true });
   };
+  // Issue #1263: an entry whose worker reads items for it says how many it read this hour (one key), once its files say so.
+  const residentForgeReadsRead = async () => {
+    const local = data.residentLocal;
+    if (who?.role === "agent" || local?.block !== "read" || local.known !== true || local.forgeRead !== true || typeof deps.fleet?.residentForgeReads !== "function") return;
+    try { data.residentForgeReads = await drawn(() => deps.fleet.residentForgeReads(q.name, { boundMs: within(RESIDENTS_COMMAND_MS) })); }
+    catch { data.residentForgeReads = { unreadable: "ETIMEDOUT" }; }
+  };
   const residentRunsRead = async () => {
     const page = livingRead?.read?.page;
     if (!page || !residentOperator || typeof deps.fleet?.runById !== "function") return new Set();
@@ -2086,7 +2093,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // Valkey is slow to give, or that the deadline cuts, holds no other host's pages back (issue #1167).
     let exists = new Set();
     await together([
-      async () => { await residentLocalRead(); await together([residentPagesRead, residentThreadRead]); },
+      async () => { await residentLocalRead(); await together([residentPagesRead, residentThreadRead, residentForgeReadsRead]); },
       async () => { await residentLivingRead(); exists = await residentRunsRead(); },
     ]);
     if (livingRead === null) return;

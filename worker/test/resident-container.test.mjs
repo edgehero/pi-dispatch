@@ -317,6 +317,35 @@ test("an entry that declares messages runs with PI_RESIDENT_MESSAGES=1 and its i
 	assert.ok(!mountsOf(seen[0]).some((m) => m.includes("messages.seq")), "the counter beside the inbox is never mounted");
 });
 
+test("an entry whose worker reads items for it runs with PI_RESIDENT_FORGE_READ=1 and no forge token: not in its env, its argv or a mount, whatever the worker holds (#1263)", () => {
+	const dir = tempDir("resident-runner-forge-read-");
+	const token = "ghs_workerOwnInstallationToken0123456789";
+	const base = { purpose: "p", image: IMAGE, command: "/triage", folder: "/srv/triage", worker: "mini2", venue: "local", heartbeat: false, pages: {}, reads: { repos: ["github:acme/api"] } };
+	const seen = [];
+	// The worker's own process holds its forge credentials; none of them may reach the container.
+	const hostEnv = { GITHUB_TOKEN: token, GH_TOKEN: token, GITLAB_TOKEN: token, FORGEJO_TOKEN: token, AZURE_DEVOPS_TOKEN: token, PATH: "/usr/bin" };
+	const runner = makeResidentRunner({ venue: "local", bin: "docker", spawnFn: (bin, args, opts) => (seen.push({ args, env: opts?.env ?? {} }), fakeChild()), logsDir: join(dir, "logs"), residentsDir: join(dir, "residents"), options: async () => ({}), hostEnv });
+	const run = (entry) => runner.run({ entry, segment: seen.length + 1, segmentEndMs: SEGMENT_END, maxTurns: 30, options: { user: null, relabel: false, cgroupParent: RESIDENT_CGROUP_PARENT } }).kill();
+	run(validateResidents({ triage: { ...base, forgeRead: true } }, "t.json").triage);
+	run(validateResidents({ triage: base }, "t.json").triage);
+	const envOf = (args) => args.flatMap((a, i) => (args[i - 1] === "-e" ? [a] : []));
+	const names = envOf(seen[0].args).map((e) => e.split("=")[0]);
+	assert.ok(names.includes("PI_RESIDENT_FORGE_READ"), names.join(" "));
+	assert.equal(seen[0].env.PI_RESIDENT_FORGE_READ ?? envOf(seen[0].args).find((e) => e.startsWith("PI_RESIDENT_FORGE_READ="))?.split("=")[1], "1");
+	assert.ok(!envOf(seen[1].args).some((e) => e.startsWith("PI_RESIDENT_FORGE_READ")), "without forgeRead, no flag");
+	for (const { args, env } of seen) {
+		assert.ok(!args.join("\n").includes(token), "no token in the argv");
+		const passed = envOf(args).map((e) => e.split("=")[0]);
+		for (const name of passed) assert.notEqual(env[name], token, `${name} carries no token`);
+		assert.ok(!passed.some((name) => /TOKEN|^GH_|GITHUB|GITLAB|FORGEJO|AZURE/.test(name)), passed.join(" "));
+		assert.ok(!mountsOf(args).some((m) => m.includes("credentials")), "no credential drop is mounted for a model side");
+	}
+	// residentEnv refuses the flag beside a writer's token or on the fleet chat.
+	assert.throws(() => residentEnv({ name: "triage", command: "/triage", heartbeat: false, segmentEndMs: SEGMENT_END, maxTurns: 30, forgeToken: token, forgeRead: true }), /forgeRead/);
+	assert.throws(() => residentEnv({ name: "triage", command: "/triage", heartbeat: false, segmentEndMs: SEGMENT_END, maxTurns: 30, forgeRead: "yes" }), /forgeRead/);
+	assert.equal(residentEnv({ name: "triage", command: "/triage", heartbeat: false, segmentEndMs: SEGMENT_END, maxTurns: 30, forgeRead: true }).PI_RESIDENT_FORGE_READ, "1");
+});
+
 test("every mount a resident's container gets but its models file is one the runner reads no configuration from: the worker's mounts and the runner's roots agree (#1162)", () => {
 	for (const [field, path] of Object.entries(RESIDENT_MOUNTS)) {
 		if (field === "models") continue;

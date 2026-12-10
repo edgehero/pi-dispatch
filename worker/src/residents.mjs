@@ -690,7 +690,8 @@ export function residentEntryDigest(entry) {
  *   messagesBuilt     whether this build delivers a resident's messages (issue #1266): false by default, so a caller
  *                     that does not say so refuses an entry with `messages` (`messages-not-built`); start.mjs says true
  *                     since the delivery and the outbox landed (resident-message-flow.mjs)
- *   forgeReadBuilt    likewise for an item's text a desk asks its worker for (issue #1263): `forge-read-not-built`
+ *   forgeReadBuilt    likewise for an item's text a desk asks its worker for (issue #1263): `forge-read-not-built`;
+ *                     start.mjs says true since the item read landed (resident-forge-read.mjs)
  */
 export function residentStartRefusal(entry, { credentialsBuilt = false, modelSideBuilt = false, messagesBuilt = false, forgeReadBuilt = false, allowlist = [], providerHosts = [], privateEndpoints = [], modelDials = [], dayCapMicros = null, maxMemMiB, maxCpuCenti, projects = null, starterDesk = null } = {}) {
 	if (!credentialsBuilt) {
@@ -795,7 +796,8 @@ export const RESIDENT_HEARTBEAT_CONTAINER_PATH = `${RESIDENT_HEARTBEAT_MOUNT}/${
  * #1166: the answers to its page's questions, mounted read-only at `/inbox` for an entry with `pages.questions`, written
  * only by the worker and kept across restarts) beside its counter file `inboxSeq`, which numbers the answers and is never
  * mounted. Issue #1266: `messages` and `items`, the folders under `inbox` its messages and the items it read land in, and
- * `messagesSeq`, the counter that numbers them, beside `inboxSeq` and never mounted either. Subfolders, never files at
+ * `messagesSeq`, the counter that numbers its messages (issue #1263: an item's file is named by its outbox entry's id,
+ * and takes no number), beside `inboxSeq` and never mounted either. Subfolders, never files at
  * the top of `/inbox`: the questions pass removes every file there named as an answer is (`<seq:06d>-<id>.json`, the
  * job inbox's rule a message's file would take too) that answers none of the resident's questions.
  * Built from a name that passes the name rule only, so a path is never built from a key the loader did not

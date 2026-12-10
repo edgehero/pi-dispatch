@@ -24,6 +24,7 @@
  */
 
 import { configError } from "./config.mjs";
+import { commentOf, FORGE_COMMENT_PAGES_MAX, FORGE_COMMENTS_MAX } from "./forge-comments.mjs";
 import { PARKED_LABEL } from "./parked.mjs";
 import { InfraRetry } from "./processor.mjs";
 import { commentIdOf, isStatusCommentId } from "./status-comment.mjs";
@@ -36,8 +37,11 @@ const API_PREFIX = "/api/v4";
 export function makeGitLabHost({ apiUrl = "https://gitlab.com", fetchFn = fetch } = {}) {
 	const root = `${String(apiUrl).replace(/\/+$/, "")}${API_PREFIX}`;
 
-	/** GET a JSON body, or throw InfraRetry. `notFound` maps a 404 to a value instead of an error. */
-	async function get(path, token, { notFound } = {}) {
+	/**
+	 * GET a JSON body, or throw InfraRetry. `notFound` maps a 404 to a value instead of an error. `withHeaders` (issue
+	 * #1263) answers `{ body, headers }`, for a caller that follows the forge's paging.
+	 */
+	async function get(path, token, { notFound, withHeaders = false } = {}) {
 		let res;
 		try {
 			res = await fetchFn(`${root}${path}`, { headers: { "PRIVATE-TOKEN": token }, redirect: "error" });
@@ -59,11 +63,13 @@ export function makeGitLabHost({ apiUrl = "https://gitlab.com", fetchFn = fetch 
 			// carried the token. The status rides the error too, for a caller that tells a gone item from a blip.
 			throw Object.assign(new InfraRetry(`gitlab-host: GET ${path} returned ${res.status}`), { status: res.status });
 		}
+		let body;
 		try {
-			return await res.json();
+			body = await res.json();
 		} catch (err) {
 			throw new InfraRetry(`gitlab-host: GET ${path} returned unparseable JSON (${err?.message ?? "unknown"})`);
 		}
+		return withHeaders ? { body, headers: res.headers } : body;
 	}
 
 	/**
@@ -243,8 +249,41 @@ export function makeGitLabHost({ apiUrl = "https://gitlab.com", fetchFn = fetch 
 		return { labels, title: typeof item?.title === "string" ? item.title : "", body: typeof item?.description === "string" ? item.description : "", state };
 	}
 
-	return { resolveDefaultBranchSha, isDefaultBranchProtected, postStatusComment, editStatusComment, resolvePullRequestHead, setParkedLabel, readItem };
+	/**
+	 * Issue #1263: `{ comments, older }`, the item's newest comments (`FORGE_COMMENTS_MAX`, 20), oldest first, each
+	 * `{ author, at, body }` with the author's username, and how many older ones are left out (null where a page that may
+	 * hold more was left unread), for a resident its worker reads an item for (resident-forge-read.mjs): the issue's or merge
+	 * request's notes, newest first (`sort=desc`, `order_by=created_at`), people's comments only (`activity_filter=
+	 * only_comments`, and a note GitLab marks `system` skipped here too, for an instance older than that filter), following
+	 * `X-Next-Page` while fewer than 20 are read, at most `FORGE_COMMENT_PAGES_MAX` pages. Throws as `readItem` does.
+	 */
+	async function readComments(projectRef, target, token) {
+		const id = projectId(projectRef);
+		const collection = target?.type === "pull_request" ? "merge_requests" : "issues";
+		const out = [];
+		// People's comments read past the newest 20: older ones left out, counted where every page was read.
+		let past = 0;
+		let page = 1;
+		for (let asked = 0; asked < FORGE_COMMENT_PAGES_MAX && page !== null && out.length < FORGE_COMMENTS_MAX; asked++) {
+			const { body, headers } = await get(`/projects/${id}/${collection}/${encodeURIComponent(target?.number)}/notes?activity_filter=only_comments&sort=desc&order_by=created_at&per_page=${NOTES_PER_PAGE}&page=${page}`, token, { withHeaders: true });
+			if (!Array.isArray(body)) throw new InfraRetry(`gitlab-host: project ${id} notes came back without a list`);
+			for (const note of body) {
+				if (note?.system === true) continue;
+				if (out.length < FORGE_COMMENTS_MAX) out.push(commentOf(note?.author?.username, note?.created_at, note?.body));
+				else past += 1;
+			}
+			const next = /^[1-9][0-9]{0,5}$/.exec(String(headers?.get?.("x-next-page") ?? ""));
+			page = next ? Number(next[0]) : null;
+		}
+		// A page left unread may hold more: then GitLab has not said how many (null).
+		return { comments: out.reverse(), older: page === null ? past : null };
+	}
+
+	return { resolveDefaultBranchSha, isDefaultBranchProtected, postStatusComment, editStatusComment, resolvePullRequestHead, setParkedLabel, readItem, readComments };
 }
+
+/** GitLab's largest page of notes (issue #1263). */
+const NOTES_PER_PAGE = 100;
 
 /**
  * A GitLab protection rule name matched against a branch. `*` is GitLab's only wildcard and matches any
@@ -273,7 +312,8 @@ export function matchesBranch(rule, branch) {
 function projectId(ref) {
 	// Issue #834: a cron run on a repository names its project by the path its reviewed entry holds, never by an id. GitLab
 	// takes the URL-encoded path wherever it takes an id, so that path, whole and encoded once, is its project reference.
-	if (typeof ref === "object" && ref !== null && ref.cron === true && ref.projectId === undefined && typeof ref.repo === "string" && ref.repo !== "") return encodeURIComponent(ref.repo);
+	// Issue #1263: so does a repository a resident's entry names in `reads.repos` (`byPath`), read by its worker.
+	if (typeof ref === "object" && ref !== null && (ref.cron === true || ref.byPath === true) && ref.projectId === undefined && typeof ref.repo === "string" && ref.repo !== "") return encodeURIComponent(ref.repo);
 	const id = typeof ref === "object" && ref !== null ? ref.projectId : ref;
 	if (!Number.isInteger(id)) {
 		throw configError(`gitlab-host: expected a numeric project id, got ${JSON.stringify(ref)}`);

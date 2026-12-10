@@ -140,10 +140,10 @@ export const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /**
  * Whether this runner hosts a resident, read from the worker's environment: null for a job (PI_RESIDENT unset or
- * empty), else `{ name, heartbeat, segmentEndMs, keyless, questions, messages }`. Throws a config error for anything else.
+ * empty), else `{ name, heartbeat, segmentEndMs, keyless, questions, messages, forgeRead }`. Throws a config error for anything else.
  */
 export function readResidentMode(env = process.env) {
-	// env-internal PI_RESIDENT, PI_RESIDENT_NAME, PI_RESIDENT_HEARTBEAT, PI_RESIDENT_SEGMENT_END_MS, PI_RESIDENT_KEYLESS, PI_RESIDENT_QUESTIONS, PI_RESIDENT_MESSAGES: written by the worker into a resident's closed env map (INT-RESIDENT-RUNTIME-CONTRACT), refused as a forwarded or secret name; never a deployment setting.
+	// env-internal PI_RESIDENT, PI_RESIDENT_NAME, PI_RESIDENT_HEARTBEAT, PI_RESIDENT_SEGMENT_END_MS, PI_RESIDENT_KEYLESS, PI_RESIDENT_QUESTIONS, PI_RESIDENT_MESSAGES, PI_RESIDENT_FORGE_READ: written by the worker into a resident's closed env map (INT-RESIDENT-RUNTIME-CONTRACT), refused as a forwarded or secret name; never a deployment setting.
 	const flag = env.PI_RESIDENT;
 	if (flag === undefined || flag === "") return null;
 	if (flag !== "1") throw configError(`invalid ${RESIDENT_ENV}: ${JSON.stringify(flag)} (want 1 or unset)`);
@@ -165,9 +165,12 @@ export function readResidentMode(env = process.env) {
 	// Issue #1266: whether its entry declares messages, so the message tools are offered and a desk reads its messages.
 	const messages = env.PI_RESIDENT_MESSAGES;
 	if (messages !== undefined && messages !== "1") throw configError(`invalid PI_RESIDENT_MESSAGES: ${JSON.stringify(messages)} (want 1 or unset)`);
+	// Issue #1263: whether its worker reads an item's text for it, so item_text is offered and a desk may ask for items.
+	const forgeRead = env.PI_RESIDENT_FORGE_READ;
+	if (forgeRead !== undefined && forgeRead !== "1") throw configError(`invalid PI_RESIDENT_FORGE_READ: ${JSON.stringify(forgeRead)} (want 1 or unset)`);
 	const refused = RESIDENT_REFUSED_ENV.filter((key) => env[key] !== undefined);
 	if (refused.length > 0) throw configError(`a resident takes no job input, and this one was handed ${refused.join(", ")}`);
-	return Object.freeze({ name, heartbeat: heartbeat ?? null, segmentEndMs: Number(end), keyless: keyless === "1", questions: questions === "1", messages: messages === "1" });
+	return Object.freeze({ name, heartbeat: heartbeat ?? null, segmentEndMs: Number(end), keyless: keyless === "1", questions: questions === "1", messages: messages === "1", forgeRead: forgeRead === "1" });
 }
 
 /**

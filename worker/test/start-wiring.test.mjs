@@ -155,7 +155,7 @@ const IDLE_PODMAN_SERVICE = async () => ({ read: true, loaded: true, running: fa
 /** A running service's answer for the default test socket, started at `startedAtMs`. */
 const RUNNING_PODMAN_SERVICE = (startedAtMs) => async () => ({ read: true, loaded: true, running: true, startedAtMs, environment: {}, environmentFiles: [], unitPaths: [], modules: [], manager: { read: true, environment: {}, modules: [] }, listen: ["/test.sock"] });
 
-async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorSpawner, makeAuth, makeHost, makeGitLabAuth, makeGitLabHost, makeReaper, makeLogSink, makeRecordWriter, makeLogReaper, makeSandboxReaper, makeSandboxNetworkSweeper, makeRetentionSweep, makeSweepFollowUps, makeRunContainer, makeHostRegistry, makeScopeClaimSweeper, makeClaimSweeper, makeBackendRegistry, extraBackends, order, stops, now, authResolveTimeoutMs, resolveDockerEndpoint, readDaemonFacts, jobUserIdentity, bootImage, observationFs, loadConfig, readPodmanInfo, makePodmanReaper, makePodmanBackend, readOpenshellVersions, makeOpenshellReaper, makeOpenshellBackend, listRunningSandboxes, ensureJobsDir, ensureUnderAccountRoot, ensureSandboxDir, judgeValkey, readPodmanService, sleep, watchFs, watchScopedLimits, watchProjects, readMirroredRecord, readCgroupFile, readProgressKey, makeCpuReserve, execDockerBounded, listJobContainers, workerHostBudget, workerRunningJobs, makePrepareWorkspace, makeLiveTranscriptOpener, makeStatusCommenter, makeRunMirror, makePortfolioSnapshot, finishModelAttempt, serveHistory, serveArtifacts, keepServing, makeLifecycleFeed, makeLifecycleFeedReaper, startLocalEventReconciler, makeResidentSupervisor, makeResidentReapers, makeResidentRunner, makeImagePreflight, durable = {} } = {}) {
+async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorSpawner, makeAuth, makeHost, makeGitLabAuth, makeGitLabHost, makeReaper, makeLogSink, makeRecordWriter, makeLogReaper, makeSandboxReaper, makeSandboxNetworkSweeper, makeRetentionSweep, makeSweepFollowUps, makeRunContainer, makeHostRegistry, makeScopeClaimSweeper, makeClaimSweeper, makeBackendRegistry, extraBackends, order, stops, now, authResolveTimeoutMs, resolveDockerEndpoint, readDaemonFacts, jobUserIdentity, bootImage, observationFs, loadConfig, readPodmanInfo, makePodmanReaper, makePodmanBackend, readOpenshellVersions, makeOpenshellReaper, makeOpenshellBackend, listRunningSandboxes, ensureJobsDir, ensureUnderAccountRoot, ensureSandboxDir, judgeValkey, readPodmanService, sleep, watchFs, watchScopedLimits, watchProjects, readMirroredRecord, readCgroupFile, readProgressKey, makeCpuReserve, execDockerBounded, listJobContainers, workerHostBudget, workerRunningJobs, makePrepareWorkspace, makeLiveTranscriptOpener, makeStatusCommenter, makeRunMirror, makePortfolioSnapshot, finishModelAttempt, serveHistory, serveArtifacts, keepServing, makeLifecycleFeed, makeLifecycleFeedReaper, startLocalEventReconciler, makeResidentSupervisor, makeResidentReapers, makeResidentRunner, makeImagePreflight, makeResidentForgeReader, residentForgeFetch, durable = {} } = {}) {
 	// Every real socket in this helper must use the injected test service, including callers that only override other settings.
 	env = { VALKEY_URL, ...env };
 	const secretsResolverCalls = [];
@@ -405,6 +405,8 @@ async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorS
 			...(makeClaimSweeper ? { makeClaimSweeper } : {}),
 			...(makeGitLabAuth ? { makeGitLabAuth } : {}),
 			...(makeGitLabHost ? { makeGitLabHost } : {}),
+			...(makeResidentForgeReader ? { makeResidentForgeReader } : {}),
+			...(residentForgeFetch ? { residentForgeFetch } : {}),
 			...(now ? { now } : {}),
 			...(sleep ? { sleep } : {}),
 			...(watchFs ? { watchFs } : {}),
@@ -8586,9 +8588,9 @@ test("issue #1136: the resident supervisor is built from the worker's own trigge
 	assert.deepEqual(await args.preStart({ ...withModels, models: ["radius/pi-decision"] }), { reason: "model-unknown", field: "models" });
 	assert.deepEqual(await args.preStart({ ...args.entries().triage, forge: { profile: "app", host: "github.com" }, side: "writer" }), null, "credentials-not-built is lifted for the writer side");
 	// Issue #1266: this worker carries a resident's messages, so an entry with them starts (the seam is wired true), and its
-	// flow is wired; issue #1263's item read is not carried yet, so an entry naming it is refused at its start, loudly.
+	// flow is wired; issue #1263: and reads items for it, so an entry with forgeRead starts too.
 	assert.deepEqual(await args.preStart({ ...args.entries().triage, pages: { maxFiles: null, maxFileMb: null }, messages: { people: true } }), null);
-	assert.deepEqual(await args.preStart({ ...args.entries().triage, pages: { maxFiles: null, maxFileMb: null }, forgeRead: true }), { reason: "forge-read-not-built", field: "forgeRead" });
+	assert.deepEqual(await args.preStart({ ...args.entries().triage, pages: { maxFiles: null, maxFileMb: null }, reads: { triggers: [], repos: ["github:acme/api"], folders: [] }, forgeRead: true }), null, "forge-read-not-built is lifted");
 	for (const method of ["deliver", "outbox", "forget"]) assert.equal(typeof args.messages?.[method], "function", `and the messages seam: ${method}`);
 	assert.equal(typeof args.spend?.open, "function", "the segments are wired");
 	assert.equal(typeof args.models?.prepare, "function", "and the model seam");
@@ -8597,6 +8599,52 @@ test("issue #1136: the resident supervisor is built from the worker's own trigge
 	// A writer whose profile this deployment does not declare is refused at its start, before any resolver runs.
 	assert.deepEqual(await args.credentials.prepare({ ...args.entries().triage, forge: { profile: "undeclared", host: "github.com" }, side: "writer" }), { refused: "forge-profile-unknown" });
 	assert.equal(typeof args.readLease, "function", "the boot sweep reads who holds a lease");
+});
+
+test("issue #1263: an item read counts a forge as configured only while this worker holds its sign-in (or a re-resolve is pending), and every request the read's hosts make carries the read's signal", { skip }, async () => {
+	const { makeResidentForgeReader: real } = await import("../src/resident-forge-read.mjs");
+	const seen = [];
+	const capture = (args) => (seen.push(args), real(args));
+	// No GitHub credential, for good (a determinate failure): not configured, so a github: read is refused before the hour.
+	await runStart({ makeAuth: async () => { throw Object.assign(new Error("no GitHub credential"), { piDispatchConfig: true }); }, makeResidentForgeReader: capture });
+	assert.equal(seen[0].configured("github"), false, "no sign-in held and none pending");
+	assert.equal(seen[0].configured("gitlab"), false, "a forge with no configuration");
+	// A transient failure leaves a re-resolve behind: configured, and the read asks the sign-in again.
+	await runStart({ makeResidentForgeReader: capture });
+	assert.equal(seen[1].configured("github"), true, "a re-resolve is pending");
+	// Both signed in: configured, and each request of each host the read builds carries the read's signal.
+	const requests = [];
+	const residentForgeFetch = async (url, init = {}) => {
+		requests.push({ url: String(url), signal: init.signal });
+		const path = new URL(String(url)).pathname;
+		const body = /\/(comments|notes)$/.test(path) ? [] : { title: "t", body: "b", description: "b", state: "open", labels: [] };
+		return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+	};
+	await runStart({
+		env: { GITLAB_TOKEN: "glpat-x" },
+		makeAuth: async () => ({ mintToken: async () => "gh-tok", selfId: 1, source: "gh" }),
+		makeGitLabAuth: async () => ({ mintToken: async () => "gl-tok", selfId: 2, source: "pat" }),
+		makeResidentForgeReader: capture,
+		residentForgeFetch,
+	});
+	const args = seen[2];
+	assert.deepEqual(["github", "gitlab", "forgejo", "azure"].map((kind) => args.configured(kind)), [true, true, false, false]);
+	const controller = new AbortController();
+	const github = args.hostFor("github", { signal: controller.signal });
+	await github.readItem("acme/api", { type: "issue", number: 3 }, "gh-tok");
+	assert.deepEqual(await github.readComments("acme/api", { type: "issue", number: 3 }, "gh-tok"), { comments: [], older: 0 });
+	const gitlab = args.hostFor("gitlab", { signal: controller.signal });
+	await gitlab.readItem({ repo: "group/proj", byPath: true }, { type: "pull_request", number: 4 }, "gl-tok");
+	await gitlab.readComments({ repo: "group/proj", byPath: true }, { type: "pull_request", number: 4 }, "gl-tok");
+	assert.equal(args.hostFor("forgejo", { signal: controller.signal }), null, "no host for a forge this worker has not");
+	assert.deepEqual(requests.map((r) => new URL(r.url).host), ["api.github.com", "api.github.com", "gitlab.com", "gitlab.com"]);
+	assert.ok(requests.every((r) => r.signal === controller.signal), "every request carries the read's signal");
+	// Through the reader: a read's own deadline signal reaches the forge's requests.
+	requests.length = 0;
+	const reader = real({ ensureAuth: async () => ({ mintToken: async () => "gh-tok" }), hostFor: args.hostFor, configured: args.configured });
+	const deadline = new AbortController();
+	await reader.read({ repo: "github:acme/api", type: "pull_request", number: 5, signal: deadline.signal });
+	assert.ok(requests.length === 2 && requests.every((r) => r.signal === deadline.signal));
 });
 
 test("issue #1136: a resident's folder is refused inside the stores a local job's folder is (the kept sandboxes), and inside a trigger's skills, through the worker's own wiring", { skip }, async () => {

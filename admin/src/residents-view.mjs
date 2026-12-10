@@ -18,7 +18,7 @@
 import * as nodeFs from "node:fs";
 import { builtinClassifier, builtinModel } from "@edgehero/pi-dispatch/model-catalog";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
-import { FLEET_CHAT_PAUSE_BY, RESIDENT_PAUSE_KINDS, RESIDENT_REFUSAL_REASONS, RESIDENT_SEGMENT_REASONS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, askResidentRestart, clearResidentPaused, readResidentAuditRows, readResidentFeedCopy, readResidentPage, readResidentPagesManifest, readResidentPauses, readResidentRestart, readResidents, residentElsewhereOf, residentEntryDigest, residentNameProblem, residentPageItemOf, residentPageQuestions, setResidentPaused } from "@edgehero/pi-dispatch/resident-view";
+import { FLEET_CHAT_PAUSE_BY, RESIDENT_PAUSE_KINDS, RESIDENT_REFUSAL_REASONS, RESIDENT_SEGMENT_REASONS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, askResidentRestart, clearResidentPaused, readResidentAuditRows, readResidentFeedCopy, readResidentPage, readResidentPagesManifest, readResidentPauses, readResidentReadsThisHour, readResidentRestart, readResidents, residentElsewhereOf, residentEntryDigest, residentNameProblem, residentPageItemOf, residentPageQuestions, setResidentPaused } from "@edgehero/pi-dispatch/resident-view";
 import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
 import { makeQuestionStore, residentQuestionId, residentQuestionWordsOf } from "@edgehero/pi-dispatch/question-record";
 import { artifactSizeText } from "@edgehero/pi-dispatch/artifacts-record";
@@ -476,6 +476,23 @@ export async function readResidentLivingPage(redis, name, { boundMs = RESIDENTS_
   }
 }
 
+/**
+ * Issue #1263: how many items a resident's worker read for it this UTC hour (`readResidentReadsThisHour`), for its page's
+ * Forge read row: `{ count }`, or `{ unreadable }` where Valkey did not answer within `boundMs`, which the row says as
+ * not known and never as 0. Never throws.
+ */
+export async function readResidentForgeReads(redis, name, { boundMs = RESIDENTS_COMMAND_MS, now = Date.now(), read = readResidentReadsThisHour } = {}) {
+  if (!redis || residentNameProblem(name) !== null) return { unreadable: "unavailable" };
+  let timer;
+  try {
+    return await Promise.race([read(redis, name, { now }), new Promise((resolve) => { timer = setTimeout(() => resolve({ unreadable: "ETIMEDOUT" }), boundMs); })]);
+  } catch (error) {
+    return { unreadable: codeOf(error) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Whether `repo` (`<forge>:<owner>/<name>`) is one the entry `reads`, compared as the feed compares a repository. */
 const readsRepo = (reads, repo) => (reads?.repos ?? []).some((r) => typeof r === "string" && r.toLowerCase() === repo.toLowerCase());
 
@@ -859,7 +876,7 @@ export function residentEntryText(text, name) {
  * judges "here" again with the snapshot's lease and status hosts (`residentFilesHost`): an entry just moved, or a lease
  * held elsewhere, names the host they point to rather than this host's files.
  *
- * `{ block: "read", known, host, here, selfHost, image, command, entryPages, reads?, entryText?, feed?, audit?, pages? }`
+ * `{ block: "read", known, host, here, selfHost, image, command, entryPages, forgeRead, reads?, entryText?, feed?, audit?, pages? }`
  * (`entryPages` the entry's `pages` with `questions`, or null; `reads` an operator's alone), or `{ block: "unreadable",
  * code }` or `{ block: "invalid", newer }`. `feed` and `audit` are the worker's readers' answers (`{ lines }` / `{ rows }`,
  * each with `absent: true` where its folder is not on this host, or `{ unreadable }`). `pages` (issue #1162) is the
@@ -881,6 +898,8 @@ export function readResidentLocal({ name, triggersPath, logsDir, residentsDir, a
   // Issue #1266: what its entry says of its messages, for every role: whether people may message it, and the residents
   // its pair names (the loader refused a pair one side names, so `to` and `from` each name a partner that names it back).
   out.entryMessages = entry.messages ? { people: entry.messages.people === true, to: [...(entry.messages.to ?? [])], from: [...(entry.messages.from ?? [])] } : null;
+  // Issue #1263: whether its worker reads items for it, for What it gets on any host (the repositories are `reads`').
+  out.forgeRead = entry.forgeRead === true;
   if (operator) out.reads = { triggers: [...(entry.reads?.triggers ?? [])], repos: [...(entry.reads?.repos ?? [])], folders: [...(entry.reads?.folders ?? [])] };
   if (operator) out.entryText = residentEntryText(block.text, name);
   if (here) {

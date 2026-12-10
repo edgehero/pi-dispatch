@@ -143,9 +143,11 @@ function checkedHostPath(field, path, { optional = false } = {}) {
  * session (a connection with no paid extra usage), as `PI_SUBSCRIPTION_ALLOWANCE_MICROS`: the runner bounds those calls by
  * it as the cap bounds paid ones.
  */
-export function residentEnv({ name, command, heartbeat, segmentEndMs, maxTurns, maxCostMicros = 0, egressEnv = {}, user = null, models = null, sessionModel = null, keys = {}, keyless = false, forgeToken = null, secretFileNames = [], fleetChat = false, subscriptions = [], allowanceMicros = null, questions = false, messages = false }) {
+export function residentEnv({ name, command, heartbeat, segmentEndMs, maxTurns, maxCostMicros = 0, egressEnv = {}, user = null, models = null, sessionModel = null, keys = {}, keyless = false, forgeToken = null, secretFileNames = [], fleetChat = false, subscriptions = [], allowanceMicros = null, questions = false, messages = false, forgeRead = false }) {
 	if (residentNameProblem(name) !== null) throw new TypeError("residentEnv: not a resident name");
 	if (typeof messages !== "boolean") throw new TypeError("residentEnv: messages says whether the entry declares messages");
+	// Issue #1263: a flag, never a credential: the read is its worker's, with the worker's own token, on the host.
+	if (typeof forgeRead !== "boolean" || (forgeRead && (forgeToken !== null || fleetChat))) throw new TypeError("residentEnv: forgeRead says whether the entry's worker reads items for it, and a writer or the fleet chat takes none");
 	if (typeof command !== "string" || !command.startsWith("/") || command.length < 2) throw new TypeError("residentEnv: command is the entry's /name args");
 	if (!Number.isSafeInteger(segmentEndMs) || segmentEndMs <= 0) throw new TypeError("residentEnv: segmentEndMs is an epoch in milliseconds");
 	if (!Number.isSafeInteger(maxTurns) || maxTurns < 1) throw new TypeError("residentEnv: maxTurns is a positive integer");
@@ -206,6 +208,9 @@ export function residentEnv({ name, command, heartbeat, segmentEndMs, maxTurns, 
 		// Issue #1266: whether its entry declares messages, so its runner offers the message tools and its desk reads them.
 		// What a message may say and who may send it are the worker's to judge; the runner only reads and writes files.
 		...(messages ? { PI_RESIDENT_MESSAGES: "1" } : {}),
+		// Issue #1263: whether its worker reads an item's text for it, so its runner offers item_text and its desk may ask.
+		// The value is "1" and nothing else: no forge token, repository list or address of the forge rides with it.
+		...(forgeRead ? { PI_RESIDENT_FORGE_READ: "1" } : {}),
 		// The name a runner log line and the exit line carry, as a job's carry its container's.
 		PI_JOB_ID: residentContainerName(name),
 		// The job's narrowing, for the job's reason: nothing in a resident installs a package at run time.
@@ -542,7 +547,7 @@ export function makeResidentRunner({ venue, bin, spawnFn = nodeSpawn, step = res
 		// Issue #1218: a subscription session's snapshots, its drop folder (the writer's own folder, mounted the same way) and
 		// its adapter's staged folder, each read-only.
 		const snapshots = Array.isArray(subscription?.snapshots) ? subscription.snapshots : [];
-		const env = residentEnv({ name: entry.name, command: entry.command, heartbeat: entry.heartbeat, segmentEndMs, maxTurns, maxCostMicros, egressEnv, user, models: entry.models ?? null, sessionModel, keys, keyless, forgeToken, secretFileNames, fleetChat: entry.console === true, subscriptions: snapshots, allowanceMicros: subscription?.allowanceMicros ?? null, questions: entry.pages?.questions === true, messages: entry.messages !== undefined && entry.messages !== null });
+		const env = residentEnv({ name: entry.name, command: entry.command, heartbeat: entry.heartbeat, segmentEndMs, maxTurns, maxCostMicros, egressEnv, user, models: entry.models ?? null, sessionModel, keys, keyless, forgeToken, secretFileNames, fleetChat: entry.console === true, subscriptions: snapshots, allowanceMicros: subscription?.allowanceMicros ?? null, questions: entry.pages?.questions === true, messages: entry.messages !== undefined && entry.messages !== null, forgeRead: entry.forgeRead === true });
 		const args = buildResidentRunArgs({
 			bin,
 			name: entry.name,

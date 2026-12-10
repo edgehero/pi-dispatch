@@ -172,6 +172,19 @@ test("the questions pass removes only top-level files named as an answer is: a m
 	assert.ok(fs.existsSync(join(w.inbox, "outbox.json")), "and the outbox's answer, a name no answer takes");
 });
 
+test("the questions pass never deletes inbox/items or an item's file in it, even one named as an answer is (#1263)", { skip }, async () => {
+	const w = await world();
+	await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(ROUTE) });
+	const items = join(w.inbox, "items");
+	fs.mkdirSync(items, { recursive: true });
+	fs.writeFileSync(join(items, "i-0a1b2c3d4e5f.json"), "{}", { mode: 0o444 });
+	fs.writeFileSync(join(items, `000002-${"e".repeat(32)}.json`), "{}", { mode: 0o444 });
+	await w.questions.deliver({ name: w.name, lease: w.lease, force: true });
+	await w.questions.deliver({ name: w.name, lease: w.lease, force: true });
+	assert.ok(fs.statSync(items).isDirectory(), "the folder stays");
+	assert.deepEqual(fs.readdirSync(items).sort(), [`000002-${"e".repeat(32)}.json`, "i-0a1b2c3d4e5f.json"], "and every file in it");
+});
+
 test("a crash between the file and the claim, or a claim the lease refused: the file found by its id counts as written and only the claim runs, so the same host never writes it twice; a lost lease never delivers; a counter that is not one stops delivery (#1166)", { skip }, async () => {
 	const w = await world();
 	await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(ROUTE, WHY) });

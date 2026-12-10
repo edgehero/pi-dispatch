@@ -1388,7 +1388,7 @@ export { writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 import { ADD_NOT_SENT_WHY, addNeverLeft, dropDeadQueue, boundedClient, boundedText, connectedQueue, CONFIRM_READ_TIMEOUT_MS, enqueueUnconfirmed, enqueueUnread, heldClearedAnswer, heldRefused, heldRemovalUnanswered, parkedAnswerRefusalOf, refusedByValkey, rerunRefusalOf, RERUN_BAD_ID, within } from "./job-actions.mjs";
 import { fileCaseOfError } from "./file-case.mjs";
 import { mirrorUnread } from "./mirror-words.mjs";
-import { readResidentLivingPage, readResidentQuestions, readResidentsView } from "./residents-view.mjs";
+import { readResidentForgeReads, readResidentLivingPage, readResidentQuestions, readResidentsView } from "./residents-view.mjs";
 export { planTriggerFire, enqueueTriggerFire } from "./trigger-fire.mjs";
 export { enqueueModelPoolChecks } from "./pool-check-data.mjs";
 export { clearModelCooldown, planCooldownClear, planStartNow, startNowJob, startNowRefusal, START_NOW_SKIP_OF } from "./job-actions.mjs";
@@ -7456,6 +7456,11 @@ export function createFleetReader(
       } catch (error) {
         return { error: typeof error?.code === "string" ? error.code : "error" };
       }
+    },
+    // Issue #1263: how many items a resident's worker read for it this UTC hour, for its page's Forge read row: `{ count }`
+    // or `{ unreadable }`, bounded by `boundMs`. One key read. Never throws.
+    async residentForgeReads(name, { boundMs = FLEET_READ_TIMEOUT_MS } = {}) {
+      return readResidentForgeReads(redis, name, { boundMs, now: nowFn() });
     },
     // The kill switch (issue #642): ONE funnel with the tools' `killSwitchSet`, so a resume across two disagreeing
     // Valkeys is refused here too. Returns `killSwitchSet`'s shape: `{ refused }`, or `{ results: [{ url, shown, res }],

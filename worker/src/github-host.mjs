@@ -28,6 +28,7 @@
 import { Octokit } from "@octokit/rest";
 import { BRANCH_PROTECTION_UNREADABLE } from "./comment-tables.mjs";
 import { configError } from "./config.mjs";
+import { commentOf, FORGE_COMMENTS_MAX, newestByLinkPaging } from "./forge-comments.mjs";
 import { octokitLogOptions } from "./octokit-log.mjs";
 import { PARKED_LABEL } from "./parked.mjs";
 import { InfraRetry } from "./processor.mjs";
@@ -274,8 +275,30 @@ export function makeGitHubHost({ log, octokitFor = (token) => new Octokit({ auth
 		return { labels: labelNames(data?.labels), title: typeof data?.title === "string" ? data.title : "", body: typeof data?.body === "string" ? data.body : "", state };
 	}
 
-	return { resolveDefaultBranchSha, isDefaultBranchProtected, postStatusComment, editStatusComment, resolvePullRequestHead, setParkedLabel, readItem };
+	/**
+	 * Issue #1263: `{ comments, older }`, the item's newest comments (`FORGE_COMMENTS_MAX`, 20), oldest first, each
+	 * `{ author, at, body }` with the author's login, and how many older ones are left out, for a resident its worker reads
+	 * an item for (resident-forge-read.mjs). GitHub lists an item's
+	 * comments oldest first, a pull request's conversation on the same route as an issue's (its review comments on code
+	 * are not read), and pages them by `Link`: the newest are on the page `rel="last"` names, a short one with the page
+	 * before it (`newestByLinkPaging`). Throws as `readItem` does, with the forge's `status`. Never logs a body.
+	 */
+	async function readComments(repo, target, token) {
+		const [owner, name] = splitRepo(repo);
+		const octokit = octokitFor(token);
+		const { list, older } = await newestByLinkPaging(async (page) => {
+			const { data, headers } = await octokit.request("GET /repos/{owner}/{repo}/issues/{issue_number}/comments", { owner, repo: name, issue_number: target?.number, per_page: COMMENTS_PER_PAGE, page });
+			if (!Array.isArray(data)) throw new InfraRetry(`github-host: the comments of ${owner}/${name} came back without a list`);
+			return { list: data, link: headers?.link };
+		}, FORGE_COMMENTS_MAX, { perPage: COMMENTS_PER_PAGE });
+		return { comments: list.map((c) => commentOf(c?.user?.login, c?.created_at, c?.body)), older };
+	}
+
+	return { resolveDefaultBranchSha, isDefaultBranchProtected, postStatusComment, editStatusComment, resolvePullRequestHead, setParkedLabel, readItem, readComments };
 }
+
+/** GitHub's largest page of an item's comments (issue #1263). */
+const COMMENTS_PER_PAGE = 100;
 
 /** An item's label names from a forge's `labels` list: an entry's `name`, or the entry itself when it is a string. */
 function labelNames(labels) {

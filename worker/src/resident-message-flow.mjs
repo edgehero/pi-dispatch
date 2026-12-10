@@ -35,9 +35,13 @@
  * `RESIDENT_OUTBOX_ENTRIES_MAX` entries, each `{ "id", "reply": <message id>, "text" }`, `{ "id", "to": <resident>,
  * "text" }` or `{ "id", "read": {...} }`, `id` the resident's own (`RESIDENT_OUTBOX_ID_RE`), so the same file read again
  * sends nothing twice: each entry is settled in `resident:outbox:<name>` by the store's own write, and one settled is
- * skipped. A file that is not one is refused whole; an entry is judged on its own: one this worker does not build
- * (`read`, the item read's) is refused `not-built`, one of no known shape `outbox-invalid`, and the rest go on. The
- * text is cleaned of the secret values the container holds (`makeRedactor`, as its pages are) before the store sees it.
+ * skipped. A file that is not one is refused whole; an entry is judged on its own: one of no known shape
+ * `outbox-invalid`, and the rest go on. An item `read` (issue #1263) goes to the reads runtime (`reads`,
+ * resident-forge-read.mjs), which judges its free bounds and settles a refusal at once, answers the same item's file of
+ * the last ten minutes, or takes it and reads the forge outside this pass; a taken one is left out of the answer until
+ * its file is written, and its runtime then has the outbox read again (`settled`). A worker built without that runtime
+ * refuses a `read` entry `not-built`. The text is cleaned of the secret values the container holds (`makeRedactor`, as
+ * its pages are) before the store sees it.
  * A reply travels on its original's pair: it is declared where its original came from a person, or from a resident whose
  * pair to this one (the original's direction) both entries still name, and the recipient's worker judges it the same
  * way at its delivery (`residentMessageWayDeclared`). A send is declared where both entries name its pair now. Each
@@ -46,7 +50,7 @@
  * one summary row for that hour. Then the settlements of ids the file no longer lists are pruned, and the answer goes
  * into `/inbox/outbox.json`, whole by a rename, mode 0444, when it says something new (a write that failed leaves the
  * file to be read again on the next tick):
- * `{ "version": 1, "at", "out": [{ "id", "state": "sent" | "refused", "message"?, "reason"? }] }`, an entry whose id is
+ * `{ "version": 1, "at", "out": [{ "id", "state": "sent" | "refused" | "read", "message"?, "reason"? }] }`, an entry whose id is
  * not one answered `{ "id": null, "index", "state": "refused", "reason": "outbox-invalid" }`; or `{ "version": 1, "at",
  * "refused": <why> }` for a file that is not one.
  *
@@ -136,8 +140,9 @@ function outboxEntryOf(raw, index) {
 	const text = typeof raw.text === "string" ? raw.text : null;
 	if (keys === "id,reply,text" && typeof raw.reply === "string" && ID_RE.test(raw.reply) && text !== null) return { id: raw.id, kind: "reply", target: raw.reply, text };
 	if (keys === "id,text,to" && typeof raw.to === "string" && residentNameProblem(raw.to) === null && text !== null) return { id: raw.id, kind: "to", target: raw.to, text };
-	// The item read is a later build's (issue #1263): refused here, on its own, never the file.
-	if (keys === "id,read") return { id: raw.id, refuse: "not-built" };
+	// Issue #1263: an item read, judged by the reads runtime (resident-forge-read.mjs) where this worker has it, else
+	// refused on its own, never the file.
+	if (keys === "id,read") return { id: raw.id, kind: "read", read: raw.read, refuse: "not-built" };
 	const to = typeof raw.to === "string" && residentNameProblem(raw.to) === null ? raw.to : null;
 	const replyTo = to === null && typeof raw.reply === "string" && ID_RE.test(raw.reply) ? raw.reply : null;
 	return { id: raw.id, refuse: "outbox-invalid", to, replyTo, text: text ?? "" };
@@ -166,11 +171,12 @@ function fenceOf(lease) {
 
 /**
  * The holder's seam (start.mjs wires it; the supervisor asks it). `store` is `makeResidentMessages`'s, `residentsDir`
- * `PI_RESIDENTS_DIR`, `audit` `makeResidentAudit`'s, `host` this worker's name (the records' and the rows'). Each method
+ * `PI_RESIDENTS_DIR`, `audit` `makeResidentAudit`'s, `host` this worker's name (the records' and the rows'), `reads` the
+ * item reads runtime (`makeResidentForgeRead`'s, issue #1263) or null for a build without it. Each method
  * answers counts, `{ fenced: true }` where the lease was no longer held, `{ skipped: true }` where nothing changed, or
  * `{ failed: code }`.
  */
-export function makeResidentMessageFlow({ store, residentsDir, audit, host, now = () => Date.now(), fs = nodeFs, log = () => {} } = {}) {
+export function makeResidentMessageFlow({ store, residentsDir, audit, host, reads = null, now = () => Date.now(), fs = nodeFs, log = () => {} } = {}) {
 	if (!store || typeof residentsDir !== "string" || residentsDir === "" || typeof audit?.append !== "function" || typeof host !== "string") throw new TypeError("makeResidentMessageFlow needs the message store, the residents directory, the audit and the host");
 	/** Name -> `{ version, judged, at }`: the thread's counter before this process's last full delivery pass, what it judged by, when. */
 	const passed = new Map();
@@ -434,11 +440,30 @@ export function makeResidentMessageFlow({ store, residentsDir, audit, host, now 
 			const settled = new Set(Object.keys(listed.settlements));
 			const redact = makeRedactor({ values: secretValues });
 			const counts = { sent: 0, refused: 0, failed: 0 };
+			/** Issue #1263: the `read` entries taken and not yet answered, or waiting to be taken: left out of the answer. */
+			const pending = new Set();
 			for (const entry of file.entries) {
 				if (entry.invalidId || settled.has(entry.id)) continue;
 				// Asked before each write, so a holder whose lease lapsed sends nothing more.
 				if (!held()) return { ...counts, fenced: true };
 				settled.add(entry.id);
+				// (Without the runtime, its `refuse`, `not-built`, settles it below as any entry refused for itself.)
+				if (entry.kind === "read" && reads !== null) {
+					// Issue #1263: the reads runtime judges it, every free bound first, and reads the item outside this pass; once
+					// it has its answer, the outbox is read again on the next tick and the answer says so.
+					let got;
+					try {
+						got = await reads.take({ name, id: entry.id, read: entry.read, entry: isPlain(block) && Object.hasOwn(block, name) ? block[name] : null, lease, held, secretValues, settled: () => outboxSeen.delete(name) });
+					} catch (error) {
+						got = { failed: codeOf(error) };
+					}
+					if (got?.fenced) return { ...counts, fenced: true };
+					if (got?.pending || got?.busy) pending.add(entry.id);
+					else if (got?.answered === "read") counts.read = (counts.read ?? 0) + 1;
+					else if (got?.answered === "refused") counts.refused++;
+					else if (!got?.settled) counts.failed++;
+					continue;
+				}
 				const text = typeof entry.text === "string" ? redact(entry.text) : "";
 				const digest = sha256(text);
 				let out;
@@ -494,10 +519,12 @@ export function makeResidentMessageFlow({ store, residentsDir, audit, host, now 
 			const ids = [...new Set(file.entries.filter((e) => !e.invalidId).map((e) => e.id))];
 			const pruned = await store.pruneOutbox({ name, keep: ids, fence });
 			if (pruned.refused === "fenced") return { ...counts, fenced: true };
-			const out = file.entries.map((e) => (e.invalidId ? { id: null, index: e.index, state: "refused", reason: "outbox-invalid" } : now2.settlements[e.id] ? { id: e.id, ...now2.settlements[e.id] } : null));
+			const out = file.entries.filter((e) => e.invalidId || !pending.has(e.id)).map((e) => (e.invalidId ? { id: null, index: e.index, state: "refused", reason: "outbox-invalid" } : now2.settlements[e.id] ? { id: e.id, ...now2.settlements[e.id] } : null));
 			// Every entry settled and the answer there: the file is read again once it moves, or a minute on. An answer that
 			// could not be written is tried again on the next tick, since the resident's next write waits on it.
-			if (counts.failed === 0 && pruned.ok && out.every((o) => o !== null) && answer(name, paths.inbox, { out }, held)) outboxSeen.set(name, { source, at: now() });
+			// Issue #1263: while an item read is taken and unanswered, or waits to be taken, the file is read again on every
+			// tick, not only once it moves: its answer may land at any moment, between this pass's reads included.
+			if (counts.failed === 0 && pruned.ok && out.every((o) => o !== null) && answer(name, paths.inbox, { out }, held) && pending.size === 0) outboxSeen.set(name, { source, at: now() });
 			return counts;
 		},
 
@@ -509,6 +536,8 @@ export function makeResidentMessageFlow({ store, residentsDir, audit, host, now 
 			const fence = fenceOf(lease);
 			if (fence === null) return { fenced: true };
 			outboxSeen.delete(name);
+			// Issue #1263: and what its reads runtime still holds for it: an entry that no longer declares forgeRead reads none.
+			reads?.forget?.(name);
 			const out = await store.pruneOutbox({ name, keep: [], fence });
 			if (out.refused === "fenced") return { fenced: true };
 			return out.ok ? { ok: true } : { failed: out.error ?? out.refused ?? "message-store-error" };
@@ -516,6 +545,7 @@ export function makeResidentMessageFlow({ store, residentsDir, audit, host, now 
 
 		/** Forget what this process remembers of `name`: a new holder, or a resident gone. */
 		forget(name) {
+			reads?.forget?.(name);
 			passed.delete(name);
 			outboxSeen.delete(name);
 			said.delete(name);

@@ -154,6 +154,7 @@ import { makeResidentRoadmapSync } from "./resident-roadmap.mjs";
 import { makeResidentQuestions } from "./resident-questions.mjs";
 import { makeResidentMessageFlow } from "./resident-message-flow.mjs";
 import { makeResidentMessages } from "./resident-messages.mjs";
+import { makeResidentForgeRead, makeResidentForgeReader } from "./resident-forge-read.mjs";
 import { artifactsComment } from "./artifacts-comment.mjs";
 import { endedReceipt, terminalReceipt } from "./terminal-receipt.mjs";
 import { makeSessionStore } from "./session-store.mjs";
@@ -1063,6 +1064,10 @@ export async function startWorker(
 		// runtime CLI for a resident; and the reapers of the residents' records, audit files and feed copies, a seam so a
 		// wiring test removes nothing in a logs or residents folder.
 		makeResidentSupervisor: makeResidentSupervisorFn = makeResidentSupervisor,
+		// Issue #1263: the item read's forge seam and the fetch its hosts use, for ONE reason: a wiring test reaches the
+		// hosts it builds and sees each request carry the read's signal, with no request leaving the process.
+		makeResidentForgeReader: makeResidentForgeReaderFn = makeResidentForgeReader,
+		residentForgeFetch = (url, init) => fetch(url, init),
 		// Issue #1136: each blessed venue's resident runner, a seam so a wiring test's boot sweep lists nothing and no
 		// runtime CLI is spawned for a resident.
 		makeResidentRunner: makeResidentRunnerFn = makeResidentRunner,
@@ -3998,6 +4003,8 @@ export async function startWorker(
 			// Issue #1266: this worker delivers a resident's messages and reads its outbox (resident-message-flow.mjs). The
 			// seam stays, so a build without them refuses such an entry loudly rather than run it with nobody carrying them.
 			messagesBuilt: true,
+			// Issue #1263: and reads an item's text for one with `forgeRead` (resident-forge-read.mjs), the same seam's way.
+			forgeReadBuilt: true,
 			allowlist: readEgressAllowlist(),
 			providerHosts: [],
 			privateEndpoints: (privateEndpoints.current ?? []).map((e) => e.id),
@@ -4101,6 +4108,27 @@ export async function startWorker(
 	// the jobs'. A token this worker's own GitHub App minted (`expiryOf`, read from the auth already resolved, never a new
 	// call) is refused as pi-dispatch's own, as is one equal to a forge credential in the worker's environment.
 	const residentAudit = makeResidentAudit({ logsDir: residentLogsDir, host: config.workerName, now });
+	// Issue #1263: the forge seam a resident's item reads take: this worker's own auth (`ensureAuth`), and for each read a
+	// host of that forge whose every request carries the read's deadline signal, so a forge that does not answer is let go.
+	// A forge counts as configured only while this worker holds its sign-in, or a transient failure left a re-resolve
+	// behind (`authRetries`): a GitHub with no credential is `forge-unconfigured`, free, before the read is counted.
+	const residentForgeReader = makeResidentForgeReaderFn({
+		ensureAuth,
+		configured: (kind) => Boolean(forges[kind]?.auth) || authRetries.has(kind),
+		hostFor: (kind, { signal }) => {
+			const fetchFn = (url, init = {}) => residentForgeFetch(url, { ...init, signal });
+			if (kind === "github") {
+				return makeHost({ log, octokitFor: (token) => {
+					const request = new Octokit({ auth: token, ...octokitLogOptions(log), request: { fetch: residentForgeFetch } }).request;
+					return { request: (route, params = {}) => request(route, { ...params, request: { ...params.request, signal } }) };
+				} });
+			}
+			if (kind === "gitlab" && config.gitlab) return makeGitLabHostFn({ apiUrl: config.gitlab.apiUrl, fetchFn });
+			if (kind === "forgejo" && config.forgejo) return makeForgejoHostFn({ apiUrl: config.forgejo.apiUrl, fetchFn });
+			if (kind === "azure" && config.azure) return makeAzureHostFn({ orgUrl: config.azure.orgUrl, fetchFn });
+			return null;
+		},
+	});
 	const residentCredentials = makeResidentCredentials({
 		residentsDir: config.residentsDir,
 		profiles: config.renewableProfiles ?? {},
@@ -4173,7 +4201,14 @@ export async function startWorker(
 		questions: residentQuestions,
 		// Issue #1266: a resident's messages, delivered into its /inbox/messages and sent from its /pages/outbox.json through
 		// the one message store, each behind its own lease and audited on this host.
-		messages: typeof config.residentsDir === "string" && config.residentsDir !== "" ? makeResidentMessageFlow({ store: makeResidentMessages({ redis, now }), residentsDir: config.residentsDir, audit: residentAudit, host: config.workerName, now, log }) : null,
+		// Issue #1263: with the reads runtime its outbox's item reads go to, each read with this worker's own forge credential
+		// (a GitHub App token narrowed to one repository's issues and pull requests, read only; another forge's token as it
+		// is), on the host, outside the tick, its text written into the resident's /inbox/items. No token enters a container.
+		messages: typeof config.residentsDir === "string" && config.residentsDir !== "" ? (() => {
+			const store = makeResidentMessages({ redis, now });
+			const reads = makeResidentForgeRead({ store, residentsDir: config.residentsDir, audit: residentAudit, host: config.workerName, forge: residentForgeReader, now, log });
+			return makeResidentMessageFlow({ store, residentsDir: config.residentsDir, audit: residentAudit, host: config.workerName, reads, now, log });
+		})() : null,
 		// Issue #1192: a resident's own pins, from its pins file, into `artifact:pins`, its answer into its /inbox.
 		pins: makeResidentPinsSync({ redis, now, log }),
 		roadmap: makeResidentRoadmapSync({ applyRoadmapEdit, redis, readLanes: (project) => roadmapEditOf({ project, own: null }), now, log }),
