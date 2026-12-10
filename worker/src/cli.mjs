@@ -106,14 +106,18 @@ const USAGE = `pi-dispatch — run pi coding-agent flows on your own folders
                            run the worker (or --receiver, or --console) as an OS service — the deploy/ templates
                            rendered with this host's real paths, installed user-level;
                            \`service restart --drain\` lets this host's running jobs finish first
-  pi-dispatch backup <folder> [--drain] [--yes] [--with-sessions]
+  pi-dispatch backup <folder> [--drain] [--yes] [--with-sessions] [--report] | --check [--json]
                            stop the writers, copy the Valkey volume (where this host runs it) and every
                            stateful file with its timestamps and checksums, start everything again; the
-                           running jobs are listed and asked about first, --drain lets them finish
-  pi-dispatch restore <folder> --check | [--drain] [--yes] [--files-only]
+                           running jobs are listed and asked about first, --drain lets them finish;
+                           --check changes nothing and says what would stop, how much it copies and
+                           which entries are secret
+  pi-dispatch restore <folder> --check [--json] | [--drain] [--yes] [--files-only] [--report]
                            --check changes nothing and says what a restore brings back (one-shots that fire
                            again, spend windows that under-count, held jobs, newer run records); without it,
-                           put the backup back and run doctor (docs/backup.md)
+                           put the backup back and run doctor (docs/backup.md). --json prints the check as one
+                           line of facts, --report writes the run's record in the deployment folder (the
+                           console's Back up now and Restore)
   pi-dispatch egress render
                            write model-endpoints.conf here from model-endpoints.json (in place), then print
                            the command that reloads the egress proxy; it never reloads the proxy itself

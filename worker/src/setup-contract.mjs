@@ -3,8 +3,8 @@ export const SETUP_VERSION = 1;
 export const SETUP_LIMITS = Object.freeze({ inputBytes: 64 * 1024, outputBytes: 256 * 1024, keyBytes: 4096, serviceMs: 60_000, doctorMs: 120_000, killGraceMs: 2000, readinessMs: 90_000 });
 export const SETUP_OPERATIONS = Object.freeze(["setup-worker-install", "setup-worker-start", "setup-worker-stop", "setup-worker-restart", "setup-receiver-install", "setup-receiver-start", "setup-receiver-stop", "setup-receiver-restart", "setup-egress-start", "setup-doctor", "setup-provider-key", "setup-provider-key-replace", "setup-env-set", "setup-env-unset"]);
 export const SETUP_STATES = Object.freeze(["planned", "unchanged", "applied", "refused", "partial", "unknown"]);
-export const SETUP_REASONS = Object.freeze(["ready", "invalid-request", "unsupported", "unavailable", "unsafe-deployment", "unsafe-entry", "foreign-service", "missing-service", "missing-receiver", "service-exists", "manager-unavailable", "unsafe-dependencies", "plan-stale", "setup-busy", "process-failed", "process-timeout", "readback-unavailable", "already-running", "egress-off", "gateway-egress", "remote-runtime", "unsafe-proxy", "proxy-refresh-required", "provider-unsupported", "provider-host-auth", "provider-shadowed", "provider-managed", "key-present", "key-missing", "key-invalid", "env-unsafe", "doctor-incomplete", "doctor-published", "expired", "wrong-host", "running", "restarting", "not-managed", "requests-full", "host-takes-no-requests", "host-not-live", "host-did-not-answer", "registry-unread", "key-unknown", "key-never", "key-local", "key-secret", "invalid-value", "settings-invalid", "seal-invalid", "key-not-secret", "no-seal-key", "seal-key-changed", "app-hook-failed", "leftover-gone", "leftover-held", "no-pi-setup", "pi-literal-secret", "no-overlay-dir", "auth-unconfigured", "auth-connection-unknown", "auth-other-host", "auth-connection-inactive", "auth-usage-unsupported", "usage-unavailable", "trial-not-needed", "login-busy", "login-gone", "login-not-asking", "worker-stopping", "not-npm-install", "not-published", "not-newer", "foreign-package", "upgrading", "npm-unavailable", "no-lockfile", "no-own-pi", "canary-venue", "canary-model", "canary-no-sources", "canary-busy"]);
-export const SETUP_EFFECTS = Object.freeze(["write-worker-unit", "write-receiver-unit", "start-worker", "start-receiver", "stop-worker", "stop-receiver", "restart-worker", "restart-receiver", "write-stack-files", "start-valkey", "start-proxy", "start-keeper", "write-provider-key", "publish-doctor", "start-doctor", "restart-scheduled", "write-env", "write-settings", "set-app-hook", "remove-leftover", "start-import", "start-login", "send-login-answer", "stop-login", "sign-out", "read-usage", "grant-trial", "start-upgrade", "start-pi-update", "start-canary"]);
+export const SETUP_REASONS = Object.freeze(["ready", "invalid-request", "unsupported", "unavailable", "unsafe-deployment", "unsafe-entry", "foreign-service", "missing-service", "missing-receiver", "service-exists", "manager-unavailable", "unsafe-dependencies", "plan-stale", "setup-busy", "process-failed", "process-timeout", "readback-unavailable", "already-running", "egress-off", "gateway-egress", "remote-runtime", "unsafe-proxy", "proxy-refresh-required", "provider-unsupported", "provider-host-auth", "provider-shadowed", "provider-managed", "key-present", "key-missing", "key-invalid", "env-unsafe", "doctor-incomplete", "doctor-published", "expired", "wrong-host", "running", "restarting", "not-managed", "requests-full", "host-takes-no-requests", "host-not-live", "host-did-not-answer", "registry-unread", "key-unknown", "key-never", "key-local", "key-secret", "invalid-value", "settings-invalid", "seal-invalid", "key-not-secret", "no-seal-key", "seal-key-changed", "app-hook-failed", "leftover-gone", "leftover-held", "no-pi-setup", "pi-literal-secret", "no-overlay-dir", "auth-unconfigured", "auth-connection-unknown", "auth-other-host", "auth-connection-inactive", "auth-usage-unsupported", "usage-unavailable", "trial-not-needed", "login-busy", "login-gone", "login-not-asking", "worker-stopping", "not-npm-install", "not-published", "not-newer", "foreign-package", "upgrading", "npm-unavailable", "no-lockfile", "no-own-pi", "canary-venue", "canary-model", "canary-no-sources", "canary-busy", "no-backup-dir", "no-detached-run", "backup-running", "backup-unknown", "backup-newer", "backup-unreadable", "checksum-mismatch", "valkey-absent", "valkey-unknown", "writer-system-unit", "writer-unknown", "folder-in-store"]);
+export const SETUP_EFFECTS = Object.freeze(["write-worker-unit", "write-receiver-unit", "start-worker", "start-receiver", "stop-worker", "stop-receiver", "restart-worker", "restart-receiver", "write-stack-files", "start-valkey", "start-proxy", "start-keeper", "write-provider-key", "publish-doctor", "start-doctor", "restart-scheduled", "write-env", "write-settings", "set-app-hook", "remove-leftover", "start-import", "start-login", "send-login-answer", "stop-login", "sign-out", "read-usage", "grant-trial", "start-upgrade", "start-pi-update", "start-canary", "start-backup", "start-restore"]);
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const keys = (value, allowed) => object(value) && Object.keys(value).every((key) => allowed.includes(key));
 const short = (value, max = 128) => typeof value === "string" && value.length > 0 && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value);
@@ -67,7 +67,7 @@ export { validSetupRequest as validateSetupRequest, validSetupResult as validate
  * worker installs beside itself and then restarts.
  */
 export const HOST_REQUESTS_VERSION = 1;
-export const HOST_OPERATIONS = Object.freeze(["doctor", "worker-restart", "receiver-restart", "egress-start", "env-set", "env-unset", "overlay-set", "overlay-unset", "leftover-remove", "import-pi", "auth-login", "auth-logout", "auth-usage", "auth-trial", "upgrade", "pi-update", "canary"]);
+export const HOST_OPERATIONS = Object.freeze(["doctor", "worker-restart", "receiver-restart", "egress-start", "env-set", "env-unset", "overlay-set", "overlay-unset", "leftover-remove", "import-pi", "auth-login", "auth-logout", "auth-usage", "auth-trial", "upgrade", "pi-update", "canary", "backup", "restore"]);
 /**
  * Issue #1293 (PR 6c): updating the host's own pi, and a model canary run by the host's worker.
  *
@@ -279,6 +279,10 @@ export function hostInputOf(op, input) {
 		if (!Number.isSafeInteger(input.count) || input.count < 1 || input.count > HOST_LIMITS.canaryCountMax) return null;
 		return { role: input.role, model: input.model, flow: input.flow, count: input.count, capUsd: input.capUsd };
 	}
+	// Issue #1322 and #1293 (PR 11): what is done with the running jobs, and the sessions; a restore names a backup by its id
+	// alone, never a path, which the host judges against its own list.
+	if (op === "backup") return keys(input, ["jobs", "sessions"]) && BACKUP_JOB_MODES.includes(input.jobs) && typeof input.sessions === "boolean" ? { jobs: input.jobs, sessions: input.sessions } : null;
+	if (op === "restore") return keys(input, ["backup", "jobs"]) && typeof input.backup === "string" && BACKUP_ID_RE.test(input.backup) && BACKUP_JOB_MODES.includes(input.jobs) ? { backup: input.backup, jobs: input.jobs } : null;
 	return HOST_OPERATIONS.includes(op) && (input === undefined || keys(input, [])) ? {} : null;
 }
 
@@ -322,6 +326,7 @@ function hostPlanOk(op, plan) {
 	}
 	if (op === "egress-start") return keys(plan, ["running", "engine", "effects"]) && bool(plan.running) && ["docker", "podman"].includes(plan.engine) && Array.isArray(plan.effects) && plan.effects.length <= SETUP_EFFECTS.length && plan.effects.every((e) => SETUP_EFFECTS.includes(e));
 	if (op === "upgrade") return upgradePlanOk(plan);
+	if (op === "backup" || op === "restore") return backupPlanOk(op, plan);
 	return false;
 }
 
@@ -359,6 +364,76 @@ function upgradePlanOk(plan) {
 	// path of a package file or folder, or `inside: false` alone for a folder above the deployment, never its host path.
 	if (plan.loose !== null && !(keys(plan.loose, ["inside", "rel", "mode"]) && bool(plan.loose.inside) && count(plan.loose.mode, 0o7777) && (plan.loose.inside ? plan.loose.rel === "" || (typeof plan.loose.rel === "string" && LOOSE_REL_RE.test(plan.loose.rel)) : plan.loose.rel === null))) return false;
 	return true;
+}
+
+/**
+ * Issue #1322 and #1293 (PR 11): `backup` and `restore`, the console's Back up now and Restore for one host. Each is the
+ * deployment's own `pi-dispatch backup` or `restore` (worker/src/backup.mjs), started by the host's worker as a DETACHED run
+ * its service manager keeps (a transient `systemd-run --user` unit, or a launchd job of its own), since the command stops
+ * the very worker that started it. A request never carries a path: `backup` takes `{ jobs, sessions }` (drain the running
+ * jobs or interrupt them, and whether the session store and the checkpoints go too) and writes a new dated folder under
+ * the host's `PI_BACKUP_DIR`; `restore` takes `{ backup, jobs }`, `backup` an id from the host's own list of backups
+ * (`BACKUP_ID_RE`, a folder name under `PI_BACKUP_DIR` that holds a manifest), judged against that list on the host.
+ *
+ * Reasons: `no-backup-dir` (the host's `.env` names no `PI_BACKUP_DIR`), `no-detached-run` (no service manager here could
+ * keep a run that outlives the worker: no `systemd-run`, or Windows), `backup-running` (a backup or restore runs on this
+ * host now: every other operation but doctor is refused while it does, and a second one), `backup-unknown` (no backup of
+ * that id in the host's list), and the refusals of the command's own `--check` that a preview meets: `backup-newer`,
+ * `backup-unreadable`, `checksum-mismatch`, `valkey-absent`, `valkey-unknown`, `writer-system-unit`, `writer-unknown`,
+ * `folder-in-store`. Effects: `start-backup` and `start-restore`.
+ */
+export const BACKUP_JOB_MODES = Object.freeze(["drain", "interrupt"]);
+/** A backup's id: a folder name under `PI_BACKUP_DIR` (a dated one for each Back up now), never a path. */
+export const BACKUP_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+/** The writers a backup or a restore stops, by the controller's id (`defaultWriters` in backup.mjs). */
+export const BACKUP_WRITERS = Object.freeze(["worker", "receiver", "receiver-container", "console", "sandbox-gateway"]);
+/** The stores whose entries hold secrets (`BACKUP_STORES`' `secret`), by id: a preview names these, never a path. */
+export const BACKUP_SECRET_STORES = Object.freeze(["env", "subscription-auth", "host-seal-key", "console-tokens", "forge-keys", "valkey-env"]);
+/** Where a detached run is: asked (its record written, its run not seen yet), running, or how it ended. */
+export const BACKUP_RUN_STATES = Object.freeze(["starting", "running", "completed", "refused", "failed", "unknown"]);
+/**
+ * Why a run ended as it did, each a refusal or failure of the command, closed so no message, path or job id is ever in a
+ * record or the key the console reads: the command's own words stay in its log (the unit's journal, or the run's log file).
+ * `not-started` is a run whose record was written and whose command never said it began; `interrupted` one whose process
+ * went away before it wrote how it ended; `doctor-failed` a restore that put everything back and whose doctor did not pass.
+ */
+export const BACKUP_ENDING_REASONS = Object.freeze(["usage", "cancelled", "folder-not-empty", "folder-unusable", "folder-in-store", "env-unsafe", "setup-busy", "unsafe-deployment", "valkey-unknown", "valkey-absent", "jobs-unread", "jobs-running", "drain-failed", "drain-timeout", "writer-system-unit", "writer-unknown", "writer-did-not-stop", "writers-running", "valkey-did-not-stop", "valkey-volume-busy", "archive-failed", "copy-failed", "start-failed", "backup-unreadable", "backup-newer", "backup-unsafe", "checksum-mismatch", "restore-failed", "doctor-failed", "not-started", "interrupted"]);
+/** What a restore's check could not judge: the backup recorded no counters, or the wait list now could not be read. */
+export const BACKUP_NOTES = Object.freeze(["no-counters", "wait-list-unread"]);
+/** The deployment dollar windows a restore's check judges (`DEPLOYMENT_WINDOWS`). */
+export const BACKUP_WINDOWS = Object.freeze(["day", "week", "month"]);
+/**
+ * The bounds: the console waits 60 seconds for a plan (the plan runs the command's own `--check`, which reads every file of
+ * a restore's backup for its checksum) and 90 for an apply (which checks again), the check is bounded at 50 seconds and its
+ * output at 256 KiB, the start of the detached run at 15 seconds; a run not seen begun two minutes after it was asked is
+ * `not-started`, and a run is held at six hours. A list names at most 20 backups, the key the console reads is published
+ * every minute and lives 15, and a manifest larger than 64 MiB is not read.
+ */
+export const BACKUP_LIMITS = Object.freeze({ planWaitMs: 60_000, applyWaitMs: 90_000, checkMs: 50_000, checkOutputBytes: 256 * 1024, launchMs: 15_000, startGraceMs: 120_000, runMaxMs: 6 * 3_600_000, listed: 20, publishEveryMs: 60_000, publishTtlMs: 15 * 60_000, manifestBytes: 64 * 1024 * 1024 });
+const backupId = (v) => typeof v === "string" && BACKUP_ID_RE.test(v);
+const jobRow = (j) => keys(j, ["id", "ageSec"]) && typeof j.id === "string" && /^[A-Za-z0-9._:-]{1,128}$/.test(j.id) && count(j.ageSec);
+const jobRows = (list) => Array.isArray(list) && list.length <= HOST_LIMITS.jobsListed && list.every(jobRow);
+/** A published job id (`publishedJobId`): itself where its charset allows, else `sha256:` and 16 hex. */
+const jobIdText = (v) => typeof v === "string" && /^[A-Za-z0-9._:-]{1,128}$/.test(v);
+/** The last run asked of a host, as a plan and the published key say it: names, counts and closed words. */
+export function backupLastOk(v) {
+	return v === null || (keys(v, ["op", "backup", "state", "reason", "at", "endedAt", "stoppedSec", "entries"]) && ["backup", "restore"].includes(v.op) && (v.backup === null || backupId(v.backup)) && BACKUP_RUN_STATES.includes(v.state)
+		&& (v.reason === null || BACKUP_ENDING_REASONS.includes(v.reason)) && count(v.at) && at(v.endedAt) && (v.stoppedSec === null || count(v.stoppedSec, 7 * 86_400)) && (v.entries === null || count(v.entries)));
+}
+/** What the two plans share: what stops, the jobs and what is done with them, the manager that keeps the run, the last run. */
+const backupCommonOk = (p) => names(p.writers, (w) => BACKUP_WRITERS.includes(w), BACKUP_WRITERS.length) && jobRows(p.jobs) && count(p.jobsMore) && BACKUP_JOB_MODES.includes(p.mode)
+	&& count(p.drainMin, HOST_LIMITS.deadlineMaxMinutes) && ["systemd", "launchd"].includes(p.manager) && backupLastOk(p.last);
+export function backupPlanOk(op, p) {
+	if (op === "backup") {
+		return keys(p, ["mode", "sessions", "scope", "valkey", "writers", "entries", "bytes", "secret", "jobs", "jobsMore", "drainMin", "manager", "last", "backups"]) && backupCommonOk(p) && bool(p.sessions) && ["full", "files-only"].includes(p.scope)
+			&& (p.valkey === null || ["docker", "podman"].includes(p.valkey)) && count(p.entries) && count(p.bytes) && names(p.secret, (s) => BACKUP_SECRET_STORES.includes(s), BACKUP_SECRET_STORES.length) && count(p.backups);
+	}
+	return keys(p, ["backup", "at", "release", "from", "sameHost", "scope", "entries", "bytes", "secret", "withSessions", "volume", "valkey", "oneShots", "oneShotsMore", "windows", "held", "heldMore", "newer", "notes", "writers", "jobs", "jobsMore", "mode", "drainMin", "manager", "last"]) && backupCommonOk(p)
+		&& backupId(p.backup) && count(p.at, INSTANT_MAX_MS) && (p.release === null || versionText(p.release)) && (p.from === null || (typeof p.from === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(p.from))) && bool(p.sameHost)
+		&& ["full", "files-only"].includes(p.scope) && count(p.entries) && count(p.bytes) && count(p.secret) && bool(p.withSessions) && bool(p.volume) && (p.valkey === null || ["docker", "podman"].includes(p.valkey))
+		&& Array.isArray(p.oneShots) && p.oneShots.length <= HOST_LIMITS.jobsListed && p.oneShots.every((o) => keys(o, ["type", "number", "flow"]) && ["cron", "label", "comment", "pull_request", "issue", "watch", null].includes(o.type) && (o.number === null || count(o.number)) && (o.flow === null || canaryFlow(o.flow))) && count(p.oneShotsMore)
+		&& Array.isArray(p.windows) && p.windows.length <= BACKUP_WINDOWS.length && new Set(p.windows.map((w) => w?.window)).size === p.windows.length && p.windows.every((w) => keys(w, ["window", "shortMicros"]) && BACKUP_WINDOWS.includes(w.window) && count(w.shortMicros))
+		&& Array.isArray(p.held) && p.held.length <= HOST_LIMITS.jobsListed && p.held.every(jobIdText) && count(p.heldMore) && count(p.newer) && names(p.notes, (n) => BACKUP_NOTES.includes(n), BACKUP_NOTES.length);
 }
 
 /**

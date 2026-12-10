@@ -55,7 +55,7 @@ test("a request is rebuilt field by field from the closed vocabulary; an unknown
 test("the vocabulary is one list, checked both ways: every reason and effect the consumer and its operations name is in the closed lists", () => {
 	const src = (rel) => readFileSync(fileURLToPath(new URL(`../src/${rel}`, import.meta.url)), "utf8");
 	const named = new Set();
-	for (const file of ["host-requests.mjs", "host-operations.mjs", "host-env-ops.mjs", "host-auth.mjs", "host-upgrade.mjs"]) {
+	for (const file of ["host-requests.mjs", "host-operations.mjs", "host-env-ops.mjs", "host-auth.mjs", "host-upgrade.mjs", "host-backup.mjs"]) {
 		for (const m of src(file).matchAll(/(?:refused\(|reason: |answer\("[a-z]+", )"([a-z-]+)"/g)) named.add(m[1]);
 		for (const m of src(file).matchAll(/refused: "([a-z-]+)"/g)) named.add(m[1]);
 	}
@@ -71,8 +71,9 @@ test("the vocabulary is one list, checked both ways: every reason and effect the
 	// the console's own host keeps its browser sign-in (`setup-login.mjs`) where that worker takes no requests.
 	// Nor `upgrade` (PR 8), which only a running worker does: it installs beside itself and then restarts, and a stopped
 	// worker's host has no worker to ask. Nor PR 6c's two, each the running worker's own bounded child too: a pi update
-	// and a model canary.
-	assert.deepEqual(Object.keys(HOST_CHILD_OPERATIONS).sort(), HOST_OPERATIONS.filter((op) => !HOST_OVERLAY_OPERATIONS.includes(op) && !["leftover-remove", "import-pi", "auth-login", "auth-logout", "auth-usage", "auth-trial", "upgrade", "pi-update", "canary"].includes(op)).sort());
+	// and a model canary. Nor PR 11's backup and restore: the worker starts each as a run its service manager keeps, which
+	// the setup child has no manager's unit to stand in for.
+	assert.deepEqual(Object.keys(HOST_CHILD_OPERATIONS).sort(), HOST_OPERATIONS.filter((op) => !HOST_OVERLAY_OPERATIONS.includes(op) && !["leftover-remove", "import-pi", "auth-login", "auth-logout", "auth-usage", "auth-trial", "upgrade", "pi-update", "canary", "backup", "restore"].includes(op)).sort());
 	for (const op of Object.values(HOST_CHILD_OPERATIONS)) assert.ok(SETUP_OPERATIONS.includes(op));
 	// The consumer's switch is the list: the operations module answers each, and nothing else.
 	const ops = src("host-operations.mjs");

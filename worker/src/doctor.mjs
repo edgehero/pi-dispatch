@@ -11512,6 +11512,8 @@ export async function doctorDollarWindows({ seams = {}, env = {}, home, url, loc
 			if (typeof text !== "string" || !/^-?\d{1,16}$/.test(text) || !Number.isSafeInteger(Number(text))) return;
 			if (Number(text) < floors[w.window]) found.push({ ...w, floor: floors[w.window], counter: Number(text) });
 		});
+		// Issue #1293 (PR 11): `restore --check --json` takes the windows themselves, beside the one warning's words.
+		if (typeof seams.onFound === "function") seams.onFound(found.map((f) => ({ window: f.window, floor: f.floor, counter: f.counter })));
 		return dollarWindowResetChecks(found);
 	} catch (err) {
 		if (err?.[FORBIDDEN_READ]) throw err;

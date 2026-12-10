@@ -63,6 +63,10 @@
  *   upgrade           (PR 8) `host-upgrade.mjs`: an npm install of one release's packages in this deployment folder, then
  *                     the receiver's restart and this worker's own drained restart. It takes the setup lock itself and
  *                     holds it after its answer, until the install and the restarts it starts are done.
+ *   backup            (issue #1322, PR 11) `host-backup.mjs`: the deployment's own `pi-dispatch backup` into a new dated
+ *   restore           folder under `PI_BACKUP_DIR`, or `restore` of a backup this host lists, as a run its service manager
+ *                     keeps apart from this worker (the command stops it). While one is starting or running, every other
+ *                     operation but doctor is refused `backup-running`, a second backup or restore too.
  *
  * The two that change the host's services take the deployment's setup lock (`setup-lock.mjs`), so they and the console's
  * own setup child never act at once.
@@ -136,6 +140,10 @@ export function makeHostOperations({
 	// answers `{ sources, shareMicros }` or `{ refusal }` (`canary-venue`, `canary-model`, `canary-no-sources`,
 	// `canary-busy`), `start` the bounded child (true where it started). Null where this worker runs none (`unsupported`).
 	canary = null,
+	// Issue #1322 (PR 11): `(shared) => { plan(op, input), apply(op, input, expected, meta), running() }` (`host-backup.mjs`
+	// `makeHostBackup`), built once here with the running jobs, the boot identity, the lock and the two "something else
+	// runs" checks this module holds. Null where this worker runs none (`unsupported`).
+	backup = null,
 	now = Date.now,
 } = {}) {
 	const manager = managed ? managerOf(platform) : null;
@@ -150,6 +158,10 @@ export function makeHostOperations({
 	// (exit 75) while npm installs would have the manager stop npm with the unit and leave the lock and a half-moved tree.
 	// So a restart is refused `upgrading` from the apply's answer until the upgrade's own restart is scheduled.
 	const upgrading = () => upgrader?.state?.().running != null;
+	// Issue #1322 (PR 11): a backup or restore stops this worker and the rest of the deployment's writers, so nothing else is
+	// started beside it (`backingUp`), and it starts nothing beside an upgrade, an import, a pi update or a canary.
+	const backuper = typeof backup === "function" ? backup({ runningJobs, bootId, managed: managed === true, lock, importRunning, upgrading, now }) : null;
+	const backingUp = () => backuper?.running?.() === true;
 
 	async function doctorPlan() {
 		const spawner = doctor();
@@ -422,8 +434,14 @@ export function makeHostOperations({
 	return {
 		/** Whether an upgrade asked of this process is under way (its install, its checks, its restart's scheduling). */
 		upgrading: () => upgrading(),
+		/** Whether a backup or restore asked of this host is starting or running now. */
+		backingUp: () => backingUp(),
+		/** The backup module, for the worker's minute publish of its list and its last run (`start.mjs`). */
+		backups: backuper,
 		async plan(op, input) {
 			if (!HOST_OPERATIONS.includes(op)) return refused("unsupported");
+			if (op === "backup" || op === "restore") return backuper ? backuper.plan(op, input) : refused("unsupported");
+			if (op !== "doctor" && backingUp()) return refused("backup-running");
 			if (HOST_AUTH_OPERATIONS.includes(op)) return planOf[op](input);
 			if (op === "upgrade") return upgrader ? upgrader.plan(input) : refused("unsupported");
 			if ((op === "worker-restart" || op === "import-pi" || op === "pi-update" || op === "canary") && upgrading()) return refused("upgrading");
@@ -437,6 +455,8 @@ export function makeHostOperations({
 		/** `meta` is the request's own `{ id, host, requestedAt }`, which a sealed value is bound to. */
 		async apply(op, input, expected, meta = {}) {
 			if (!HOST_OPERATIONS.includes(op)) return refused("unsupported");
+			if (op === "backup" || op === "restore") return backuper ? backuper.apply(op, input, expected, meta) : refused("unsupported");
+			if (op !== "doctor" && backingUp()) return refused("backup-running");
 			if (HOST_AUTH_OPERATIONS.includes(op)) return auth ? auth.apply(op, input, expected, meta) : refused("unsupported");
 			if (op === "upgrade") return upgrader ? upgrader.apply(input, expected, { lock }) : refused("unsupported");
 			if ((op === "worker-restart" || op === "import-pi" || op === "pi-update" || op === "canary") && upgrading()) return refused("upgrading");

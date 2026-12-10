@@ -1,9 +1,10 @@
 /**
  * Backup and restore as commands (issue #1322; REQ-BACKUP-RESTORE, DES-BACKUP-RESTORE, INT-BACKUP-MANIFEST).
  *
- *   pi-dispatch backup <folder> [--drain [--drain-timeout <s>]] [--yes] [--with-sessions]
- *   pi-dispatch restore <folder> --check
- *   pi-dispatch restore <folder> [--drain [--drain-timeout <s>]] [--yes] [--files-only]
+ *   pi-dispatch backup <folder> [--drain [--drain-timeout <s>]] [--yes] [--with-sessions] [--deadline-ms <n>] [--report]
+ *   pi-dispatch backup <folder> --check [--with-sessions] [--json]
+ *   pi-dispatch restore <folder> --check [--expect-manifest <sha256>] [--json]
+ *   pi-dispatch restore <folder> [--drain [--drain-timeout <s>]] [--yes] [--files-only] [--expect-manifest <sha256>] [--deadline-ms <n>] [--report]
  *
  * docs/backup.md's six manual steps, done in their order and checked. Two of them fail silently when done wrong (stop the
  * writers outermost first; keep the timestamps, or the retention sweep brings retired run records back for a second
@@ -33,6 +34,19 @@
  * `PI_BACKUP_DIR` (or any, where the caller asks: `strictFolders`) is held to the deployment folder's own rule. A SIGTERM,
  * a SIGINT or the run's own `--deadline-ms` stops the copy and starts everything again (`interrupted`).
  *
+ * Issue #1293 (PR 11): the console's Back up now and Restore run these same commands, the host's worker starting them as
+ * a run its service manager keeps (`host-backup.mjs`), so three things were added for that caller and hold for a person
+ * too:
+ *   - `--check` on backup as on restore: what a backup would stop, copy and keep secret, changing nothing; and `--json`
+ *     with either check, one line of closed facts (counts, closed words, store and writer ids, never a path or a job's
+ *     text) that the worker's preview is built from;
+ *   - every refusal and failure carries a closed reason (`BACKUP_ENDING_REASONS`), and `--report` writes the run's
+ *     record (`backup-record.mjs`, `.pi-dispatch-backup-run.json` here): running with its pid as it begins, then how it
+ *     ended and how long the services were stopped;
+ *   - both take the deployment's setup lock (`setup-lock.mjs`) before anything stops, so a backup or a restore never
+ *     runs beside an upgrade, a pi update or a setup step. Run by hand in a folder the lock cannot be taken in (another
+ *     account could change it) it says so and goes on, as before; with `--report` it refuses.
+ *
  * Each host backs up its own files; the host that runs the deployment's Valkey also takes the volume (`scope: "full"`,
  * else `"files-only"`). Nothing here spends: no job, no model call (`CONST-BUDGET-BEFORE-TOKENS`). The run records are
  * read and copied only (`INT-RUN-HISTORY-FILE-CONTRACT`), and so are the run budget ledger's keys, inside the volume
@@ -56,13 +70,15 @@ import { MODEL_ENDPOINTS_INCLUDE_NAME } from "./model-endpoints.mjs";
 import { openerDirectory } from "./opener-cli.mjs";
 import { quadletDir, valkeyEnvPath, valkeyTarget } from "./podman-stack.mjs";
 import { cliDeploymentEnv } from "./service-env.mjs";
-import { setupDeploymentIdentity } from "./setup-lock.mjs";
+import { BACKUP_FORMAT, BACKUP_RUN_FILE, DRAIN_TIMEOUT_S, MANIFEST_NAME, parseRunRecord, runRecordText } from "./backup-record.mjs";
+import { BACKUP_ID_RE } from "./setup-contract.mjs";
+import { acquireSetupLock, setupDeploymentIdentity } from "./setup-lock.mjs";
 import { compareVersions } from "./updates.mjs";
 import { VALKEY_IMAGE, composeProjectName, isLoopbackHost, valkeyContainerIsOurs } from "./valkey-auth.mjs";
 
 /** The manifest's own format. A restore refuses a higher one: a newer release wrote it. */
-export const BACKUP_FORMAT = 1;
-export const MANIFEST_NAME = "manifest.json";
+// (its format, a restore refusing a higher one, and its name live in the leaf the worker's list of backups reads too)
+export { BACKUP_FORMAT, MANIFEST_NAME };
 export const VALKEY_ARCHIVE = "valkey.tgz";
 const FILES_DIR = "files";
 
@@ -71,7 +87,7 @@ export const STOP_WAIT_MS = 60_000;
 /** How long Valkey may take to answer again after its start, before the writers are started regardless. */
 export const READY_WAIT_MS = 60_000;
 /** `--drain`'s default wait, `service restart --drain`'s. */
-export const DRAIN_TIMEOUT_S = 600;
+export { DRAIN_TIMEOUT_S };
 /** How many of a long list a line names before it says how many more. */
 const LISTED = 20;
 
@@ -784,7 +800,11 @@ pi-dispatch restore <folder> --check [--expect-manifest <sha256>]
   changes nothing: refuses a backup a newer release wrote or whose checksums do not match, and lists what it brings back
 pi-dispatch restore <folder> [--drain [--drain-timeout <s>]] [--yes] [--files-only] [--expect-manifest <sha256>] [--deadline-ms <n>]
   stops the writers, puts the files and the volume back, starts everything again and runs doctor
+pi-dispatch backup <folder> --check [--with-sessions] [--json]
+  changes nothing: says what a backup would stop, how much it would copy and which entries hold secrets
 A SIGTERM, a SIGINT or --deadline-ms stops either run part way and starts everything it stopped again.
+--json prints a check as one line of closed facts (the console's preview); --report writes the run's record in this
+folder (the console's run, held to every folder rule, its deadline 5 h 45 min unless one is given)
 `;
 
 /** The seams and their defaults, shared by both commands. `onContext` sees the context once made (its `ending` after the run). */
@@ -843,6 +863,16 @@ function makeContext(deps) {
 			}),
 		// How the run ended, `{ state, reason }` (`BACKUP_SAFETY_REASONS`), for a caller that reports it.
 		ending: null,
+		// Issue #1293 (PR 11): the deployment's setup lock; the run's record (`--report`), a check's facts and `--json`.
+		lock: deps.lock ?? ((dir) => acquireSetupLock(dir, { fs })),
+		report: null,
+		reportFacts: null,
+		json: false,
+		check: null,
+		// The closed reason of the last step's failure (`because`), and when the first service stopped and everything was
+		// started again, for the report's `stoppedSec`.
+		failReason: null,
+		marks: { stopped: null, back: null },
 		// Why the run is stopping part way (a signal, its deadline), or null; `abort` ends a step that may be ended.
 		stopping: null,
 		abort: new AbortController(),
@@ -893,6 +923,76 @@ const usage = (ctx, message) => {
 	ctx.err(`error: ${message}\n${BACKUP_USAGE}`);
 	ctx.ending = { state: "refused", reason: "usage" };
 	return 2;
+};
+
+/**
+ * `--report`: the run's record in the deployment folder (`BACKUP_RUN_FILE`), rewritten as the run begins. A record the
+ * worker wrote for this very run (`starting`, the same operation and backup) keeps its id, who asked, when, and the unit;
+ * anything else (a person passing `--report` by hand) starts a record of its own. A record that cannot be written is said
+ * and the run goes on: a backup is never refused for its report alone.
+ */
+function beginReport(ctx, op, folder) {
+	const path = join(ctx.cwd, BACKUP_RUN_FILE);
+	const backup = BACKUP_ID_RE.test(basename(folder)) ? basename(folder) : null;
+	let before = null;
+	try {
+		const st = ctx.fs.lstatSync(path);
+		if (st.isFile()) before = parseRunRecord(ctx.fs.readFileSync(path, "utf8"));
+	} catch {}
+	const ours = before && before.state === "starting" && before.op === op && before.backup === backup ? before : null;
+	const record = { v: 1, id: ours?.id ?? null, op, backup, by: ours?.by ?? null, askedAt: ours?.askedAt ?? ctx.now(), manager: ours?.manager ?? null, unit: ours?.unit ?? null, state: "running", reason: null, pid: ctx.pid, startedAt: ctx.now(), endedAt: null, stoppedSec: null, facts: {} };
+	try {
+		writeAtomically(path, runRecordText(record), ctx.fs);
+		ctx.report = record;
+	} catch (error) {
+		ctx.out(`note: the run's record could not be written (${error?.code ?? error?.message}), so it goes unreported\n`);
+	}
+}
+
+/** `--report`'s last write: how the run ended (`ctx.ending`), how long the services were stopped, and its counts. */
+function endReport(ctx, facts = {}) {
+	if (!ctx.report) return;
+	const ending = ctx.ending ?? { state: "failed", reason: "interrupted" };
+	const { stopped, back } = ctx.marks;
+	const stoppedSec = Number.isFinite(stopped) && Number.isFinite(back) && back >= stopped ? Math.round((back - stopped) / 1000) : null;
+	const record = { ...ctx.report, state: ending.state, reason: ending.reason ?? null, endedAt: ctx.now(), stoppedSec, facts };
+	try {
+		writeAtomically(join(ctx.cwd, BACKUP_RUN_FILE), runRecordText(record), ctx.fs);
+	} catch (error) {
+		ctx.err(`error: the run's record could not be written (${error?.code ?? error?.message})\n`);
+	}
+}
+
+/**
+ * The deployment's setup lock, held from before anything stops until everything has started again: `{ release() }`, or
+ * null after a refusal. `setup-busy` (an upgrade, a pi update or a setup step holds it) refuses; a folder the lock cannot
+ * be taken in (`unsafe-deployment`: another account could change it) refuses with `--report` and is said otherwise.
+ */
+function takeLock(ctx, nothing) {
+	let held;
+	try {
+		held = ctx.lock(ctx.cwd);
+	} catch {
+		held = { refusal: "unsafe-deployment" };
+	}
+	if (held?.refusal === "setup-busy") {
+		refuse(ctx, `an upgrade, a pi update or a setup step holds this deployment's setup lock (.pi-dispatch-setup.lock) now. ${nothing}; run this again once it has finished`, "setup-busy");
+		return null;
+	}
+	if (held?.refusal) {
+		if (ctx.report) {
+			refuse(ctx, `this deployment folder, or a folder above it, can be changed by another account, so its setup lock cannot be taken. ${nothing}`, "unsafe-deployment");
+			return null;
+		}
+		ctx.out("note: this deployment folder, or a folder above it, can be changed by another account, so the setup lock was not taken\n");
+		return { release() {} };
+	}
+	return held;
+}
+/** The closed reason of a step's failure, kept beside its words for the refusal that says them. */
+const because = (ctx, reason, message) => {
+	ctx.failReason = reason;
+	return message;
 };
 
 /** `--deadline-ms`: a positive whole number of milliseconds, else the context's default (none for a person's run). */
@@ -1043,7 +1143,7 @@ async function runningJobsGate(ctx, live, values, verb) {
 			ctx.out(`note: which jobs run on this host could not be read (${error.message}); --yes goes on\n`);
 			return true;
 		}
-		refuse(ctx, `which jobs run on this host could not be read (${error.message}), so nothing was stopped. Pass --yes to ${verb} anyway (a running job is interrupted)`);
+		refuse(ctx, `which jobs run on this host could not be read (${error.message}), so nothing was stopped. Pass --yes to ${verb} anyway (a running job is interrupted)`, "jobs-unread");
 		return false;
 	}
 	if (jobs.length === 0) return true;
@@ -1054,12 +1154,12 @@ async function runningJobsGate(ctx, live, values, verb) {
 		return true;
 	}
 	if (!ctx.isTTY) {
-		refuse(ctx, `nothing was stopped: there is no terminal to ask whether to interrupt them. Pass --drain to let them finish first (this host's queues are paused meanwhile), or --yes to interrupt them`);
+		refuse(ctx, `nothing was stopped: there is no terminal to ask whether to interrupt them. Pass --drain to let them finish first (this host's queues are paused meanwhile), or --yes to interrupt them`, "jobs-running");
 		return false;
 	}
 	const answer = String((await ctx.ask(`Stop the worker now and interrupt ${jobs.length === 1 ? "it" : "them"}? (--drain waits for them instead) [y/N] `)) ?? "").trim();
 	if (/^y(es)?$/i.test(answer)) return true;
-	refuse(ctx, "nothing was stopped");
+	refuse(ctx, "nothing was stopped", "cancelled");
 	return false;
 }
 
@@ -1069,7 +1169,7 @@ async function drainFirst(ctx, live, seconds) {
 	try {
 		paused = await live.pause();
 	} catch (error) {
-		refuse(ctx, `could not pause this host's queues (${error.message}), so nothing was stopped`);
+		refuse(ctx, `could not pause this host's queues (${error.message}), so nothing was stopped`, "drain-failed");
 		return null;
 	}
 	ctx.out(`paused ${paused.held.join(" and ") || "nothing (already paused)"}: no new job starts here; waiting for the running ones to finish\n`);
@@ -1090,7 +1190,7 @@ async function drainFirst(ctx, live, seconds) {
 		if (jobs !== null && jobs.length === 0) return paused;
 		if (ctx.now() >= deadline) {
 			await resumeHeld(ctx, live, paused.held);
-			refuse(ctx, `the drain timed out after ${seconds} s with job(s) still running, so nothing was stopped`);
+			refuse(ctx, `the drain timed out after ${seconds} s with job(s) still running, so nothing was stopped`, "drain-timeout");
 			return null;
 		}
 		if (jobs !== null) ctx.out(`  ${jobs.length} running, waiting\n`);
@@ -1130,14 +1230,15 @@ async function stopWriters(ctx, writers, stopped, nothing = "Nothing was copied"
 	for (const w of writers) {
 		if (ctx.stopping) return `${stoppedBy(ctx)}. ${nothing}`;
 		const s = await w.state();
-		if (s.cannot) return `${w.label}: ${s.cannot}. ${nothing}`;
-		if (s.running === null) return `whether ${w.label} runs could not be read from its service manager, so ${lower}`;
+		if (s.cannot) return because(ctx, "writer-system-unit", `${w.label}: ${s.cannot}. ${nothing}`);
+		if (s.running === null) return because(ctx, "writer-unknown", `whether ${w.label} runs could not be read from its service manager, so ${lower}`);
 		if (!s.running) continue;
 		ctx.out(`stopping ${w.label}\n`);
 		stopped.push(w);
+		ctx.marks.stopped ??= ctx.now();
 		const code = await w.stop();
-		if (code !== 0) return `${w.label} did not stop (exit ${code}), so ${lower}`;
-		if (!(await waitStopped(ctx, async () => (await w.state()).running))) return ctx.stopping ? `${stoppedBy(ctx)}. ${nothing}` : `${w.label} still runs ${Math.round(ctx.stopWaitMs / 1000)} s after its stop, so ${lower}`;
+		if (code !== 0) return because(ctx, "writer-did-not-stop", `${w.label} did not stop (exit ${code}), so ${lower}`);
+		if (!(await waitStopped(ctx, async () => (await w.state()).running))) return ctx.stopping ? `${stoppedBy(ctx)}. ${nothing}` : because(ctx, "writer-did-not-stop", `${w.label} still runs ${Math.round(ctx.stopWaitMs / 1000)} s after its stop, so ${lower}`);
 	}
 	const listing = await ctx.processes();
 	if (listing === null) {
@@ -1146,7 +1247,7 @@ async function stopWriters(ctx, writers, stopped, nothing = "Nothing was copied"
 	}
 	const { ours: left, others } = await ownWriterProcesses(writerProcesses(listing, ctx.pid), { cwd: ctx.cwd, cwdOf: ctx.processCwd });
 	if (others.length > 0) ctx.out(`note: left running, another deployment folder's: ${others.map((p) => `${p.writer} (pid ${p.pid})`).join(", ")}\n`);
-	if (left.length > 0) return `writers still run: ${left.map((p) => `${p.writer} (pid ${p.pid})`).join(", ")}. Stop each first (one run by hand stops with Ctrl-C in its terminal; one of another deployment on this host stops as that deployment does) and run this again. ${nothing}`;
+	if (left.length > 0) return because(ctx, "writers-running", `writers still run: ${left.map((p) => `${p.writer} (pid ${p.pid})`).join(", ")}. Stop each first (one run by hand stops with Ctrl-C in its terminal; one of another deployment on this host stops as that deployment does) and run this again. ${nothing}`);
 	return null;
 }
 
@@ -1188,6 +1289,7 @@ async function startAgain(ctx, { valkey, stopped, live, drained }) {
 			ctx.err(`error: ${w.label} did not start again (exit ${code}): start it by hand\n`);
 		} else did.servicesStarted += 1;
 	}
+	ctx.marks.back = ctx.now();
 	return ok;
 }
 
@@ -1197,21 +1299,60 @@ const newDid = () => ({ folderRemoved: false, valkeyStarted: false, queuesResume
 /** Stops the deployment's Valkey and sees it stopped, with no other container on its volume. Null, or the refusal. */
 async function stopValkey(ctx, valkey) {
 	ctx.out(`stopping ${valkey.describe}\n`);
-	if (!(await valkey.stop())) return `${valkey.describe} did not stop`;
-	if (!(await waitStopped(ctx, () => valkey.isRunning()))) return `${valkey.describe} still runs after its stop`;
+	ctx.marks.stopped ??= ctx.now();
+	if (!(await valkey.stop())) return because(ctx, "valkey-did-not-stop", `${valkey.describe} did not stop`);
+	if (!(await waitStopped(ctx, () => valkey.isRunning()))) return ctx.stopping ? stoppedBy(ctx) : because(ctx, "valkey-did-not-stop", `${valkey.describe} still runs after its stop`);
 	const others = await valkey.othersOnVolume();
-	if (others === null) return `which containers mount ${valkey.volume} could not be read`;
-	if (others.length > 0) return `${valkey.volume} is still mounted by ${others.join(", ")}, so a copy of it would not be consistent`;
+	if (others === null) return because(ctx, "valkey-volume-busy", `which containers mount ${valkey.volume} could not be read`);
+	if (others.length > 0) return because(ctx, "valkey-volume-busy", `${valkey.volume} is still mounted by ${others.join(", ")}, so a copy of it would not be consistent`);
 	return null;
 }
 
-/** `pi-dispatch backup <folder>`. */
+/** `pi-dispatch backup <folder>`, and its `--check`. */
 export async function runBackup(argv = [], deps = {}) {
 	const ctx = contextOf(deps);
+	const code = await backupCommand(argv, ctx);
+	return finishRun(ctx, code);
+}
+
+/** The end of either command: `--json`'s one line, `--report`'s last write, and the exit code as it was. */
+function finishRun(ctx, code) {
+	if (ctx.json) ctx.jsonOut(`${JSON.stringify(code === 0 && ctx.check ? ctx.check : { v: 1, ok: false, reason: ctx.ending?.reason ?? "usage" })}\n`);
+	if (ctx.report) {
+		if (ctx.ending === null) ctx.ending = code === 0 ? { state: "completed", reason: null } : { state: "failed", reason: "interrupted" };
+		endReport(ctx, ctx.reportFacts ?? {});
+	}
+	return code;
+}
+
+/** `--json` (with `--check` alone): the human lines go nowhere, and one line of facts goes to stdout at the end. */
+function jsonMode(ctx, values) {
+	if (!values.json) return;
+	ctx.json = true;
+	ctx.jsonOut = ctx.out;
+	ctx.out = () => {};
+}
+
+/**
+ * The writers that run now, by id, for a check: each one's state read, none stopped. A system unit this command may not
+ * stop, or a writer whose manager could not be asked, refuses here as it would at the stop.
+ */
+async function writersNow(ctx, writers) {
+	const running = [];
+	for (const w of writers) {
+		const s = await w.state();
+		if (s.cannot) return { refusal: { message: `${w.label}: ${s.cannot}`, reason: "writer-system-unit" } };
+		if (s.running === null) return { refusal: { message: `whether ${w.label} runs could not be read from its service manager`, reason: "writer-unknown" } };
+		if (s.running) running.push(w);
+	}
+	return { running };
+}
+
+async function backupCommand(argv, ctx) {
 	let values;
 	let positionals;
 	try {
-		({ values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { drain: { type: "boolean", default: false }, "drain-timeout": { type: "string" }, yes: { type: "boolean", default: false }, "with-sessions": { type: "boolean", default: false }, "deadline-ms": { type: "string" } } }));
+		({ values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { drain: { type: "boolean", default: false }, "drain-timeout": { type: "string" }, yes: { type: "boolean", default: false }, "with-sessions": { type: "boolean", default: false }, "deadline-ms": { type: "string" }, check: { type: "boolean", default: false }, json: { type: "boolean", default: false }, report: { type: "boolean", default: false } } }));
 	} catch (error) {
 		return usage(ctx, error.message);
 	}
@@ -1220,7 +1361,11 @@ export async function runBackup(argv = [], deps = {}) {
 	if (timeout.error) return usage(ctx, timeout.error);
 	const deadline = deadlineOf(ctx, values);
 	if (deadline.error) return usage(ctx, deadline.error);
+	if (values.json && !values.check) return usage(ctx, "--json goes with --check");
+	if (values.check && (values.drain || values.yes || values.report || values["deadline-ms"] !== undefined)) return usage(ctx, "--check changes nothing, so it takes no --drain, --yes, --report or --deadline-ms");
+	jsonMode(ctx, values);
 	const folder = resolve(ctx.cwd, positionals[0]);
+	if (values.report) beginReport(ctx, "backup", folder);
 	const fs = ctx.fs;
 	try {
 		fs.lstatSync(folder);
@@ -1229,11 +1374,19 @@ export async function runBackup(argv = [], deps = {}) {
 		if (error?.code !== "ENOENT") return refuse(ctx, `${folder} cannot be used (${error?.code ?? error?.message}). Nothing was stopped`, "folder-unusable");
 	}
 	const dep = deploymentOf(ctx);
-	if (dep.problem) return refuse(ctx, `${dep.problem}. Nothing was stopped`);
+	if (dep.problem) return refuse(ctx, `${dep.problem}. Nothing was stopped`, "env-unsafe");
 	const withSessions = values["with-sessions"];
 	const stores = resolveStores({ env: dep.env, cwd: ctx.cwd, home: ctx.home, fs });
 	const inStore = stores.filter((s) => (s.path && (sameOrInside(folder, s.path) || sameOrInside(s.path, folder)) && s.kind === "dir")).map((s) => `${s.id} (${s.path})`);
-	if (inStore.length > 0) return refuse(ctx, `${folder} overlaps a store it copies: ${inStore.join(", ")}. Choose a folder outside them. Nothing was stopped`, "folder-unusable");
+	if (inStore.length > 0) return refuse(ctx, `${folder} overlaps a store it copies: ${inStore.join(", ")}. Choose a folder outside them. Nothing was stopped`, "folder-in-store");
+	if (values.check) {
+		// A check makes no folder and stops nothing: what would stop, what it would copy, which stores hold secrets.
+		const valkey = await ctx.valkeyHost({ env: dep.env, cwd: ctx.cwd, home: ctx.home });
+		if (valkey.unknown) return refuse(ctx, `whether this host runs the deployment's Valkey could not be told (${valkey.unknown}). Nothing was stopped`, "valkey-unknown");
+		const scope = valkey.none ? "files-only" : "full";
+		const writers = ctx.writers ?? defaultWriters({ env: dep.env, cwd: ctx.cwd, home: ctx.home, platform: ctx.platform, spawn: ctx.spawn, out: ctx.out, err: ctx.err });
+		return backupCheck(ctx, { stores, writers, valkey, scope, withSessions });
+	}
 	const made = makeBackupFolder(folder, { fs, uid: ctx.uid });
 	if (made.error === "exists") return refuse(ctx, `${folder} already exists: a backup makes a new folder of its own. Nothing was stopped`, "folder-exists");
 	if (made.error) return refuse(ctx, `${folder} could not be made as this account's own folder (${made.error}). Nothing was stopped`, "folder-unusable");
@@ -1258,10 +1411,13 @@ export async function runBackup(argv = [], deps = {}) {
 	const trust = folderTrustProblem(ctx, dep.env, folder);
 	if (trust) return early(refuse(ctx, `${trust}, so the backup's secrets could be read or changed there by another account. Nothing was stopped`, "folder-unsafe"));
 	const valkey = await ctx.valkeyHost({ env: dep.env, cwd: ctx.cwd, home: ctx.home });
-	if (valkey.unknown) return early(refuse(ctx, `whether this host runs the deployment's Valkey could not be told (${valkey.unknown}). Nothing was stopped`));
+	if (valkey.unknown) return early(refuse(ctx, `whether this host runs the deployment's Valkey could not be told (${valkey.unknown}). Nothing was stopped`, "valkey-unknown"));
 	const scope = valkey.none ? "files-only" : "full";
 	ctx.out(scope === "full" ? `scope: full (this host runs the deployment's Valkey: ${valkey.describe}, volume ${valkey.volume})\n` : `scope: files-only (${valkey.none})\n`);
 	const live = ctx.live({ env: dep.env, cwd: ctx.cwd, now: ctx.now });
+	// The deployment's setup lock, from before anything stops until everything has started again (issue #1293 PR 11).
+	const lock = takeLock(ctx, "Nothing was stopped");
+	if (!lock) return early(1);
 	const unwatch = watchStops(ctx, deadline.ms);
 	try {
 		if (!(await runningJobsGate(ctx, live, values, "back up"))) return early(1);
@@ -1294,10 +1450,10 @@ export async function runBackup(argv = [], deps = {}) {
 						const to = join(folder, VALKEY_ARCHIVE);
 						const done = await valkey.archive(to, { signal: ctx.abort.signal });
 						if (ctx.stopping) failed = stoppedBy(ctx);
-						else if (!done.ok) failed = `the volume could not be archived (${done.why})`;
+						else if (!done.ok) failed = because(ctx, "archive-failed", `the volume could not be archived (${done.why})`);
 						else {
 							const h = hashFile(to, { fs, nofollow: true });
-							if (!h) failed = "the volume's archive could not be read back";
+							if (!h) failed = because(ctx, "archive-failed", "the volume's archive could not be read back");
 							else valkeyEntry = { store: "valkey", path: `volume:${valkey.volume}`, rel: VALKEY_ARCHIVE, name: VALKEY_ARCHIVE, size: h.size, sha256: h.sha256, mode: 0o600, mtimeMs: null };
 						}
 					}
@@ -1339,27 +1495,46 @@ export async function runBackup(argv = [], deps = {}) {
 				}
 			}
 		} catch (error) {
-			failed = `the copy failed (${error?.code ?? error?.message ?? error})`;
+			failed = because(ctx, "copy-failed", `the copy failed (${error?.code ?? error?.message ?? error})`);
 		} finally {
 			// In this order: nothing more is copied (above), the half-written folder goes, then everything is started again.
 			if (manifest === null) ctx.did.folderRemoved = removeOwnFolder();
 			const back = await startAgain(ctx, { valkey: valkeyStopped ? valkey : null, stopped, live, drained });
-			if (!back && !failed) failed = "the copy is complete, but not everything started again (above)";
+			if (!back && !failed) failed = because(ctx, "start-failed", "the copy is complete, but not everything started again (above)");
 		}
 		if (failed) {
 			const partial = manifest === null ? (ctx.did.folderRemoved ? ` ${folder}, written only in part, was removed.` : fs.existsSync(folder) ? ` ${folder} holds no manifest.json, so it is no backup: remove it before trying again.` : "") : "";
 			const what = ctx.stopping ? `${failed}: everything it stopped was started again` : failed;
-			return refuse(ctx, `${what}.${partial}`, ctx.stopping ? "interrupted" : null, "failed");
+			return refuse(ctx, `${what}.${partial}`, ctx.stopping ? "interrupted" : ctx.failReason, "failed");
 		}
 		ctx.ending = { state: "completed", reason: null };
+		ctx.reportFacts = { entries: manifest.entries.length, bytes: manifest.entries.reduce((sum, e) => sum + e.size, 0), scope, secret: manifest.secret.length };
 		ctx.out(`backup written to ${folder}: ${manifest.entries.length} entr${manifest.entries.length === 1 ? "y" : "ies"}, scope ${scope}, at ${manifest.at}\n`);
 		if (manifest.secret.length > 0) ctx.out(`SECRET, keep these encrypted and never in a repository: ${listed(manifest.secret)}\n`);
 		ctx.out("the Valkey archive and the run history are personal data (issue text in queued jobs, ids in records): keep the whole folder private\n");
 		return 0;
 	} finally {
 		unwatch();
+		lock.release?.();
 	}
 }
+
+/** `backup --check`: what would stop, how much would be copied, which stores hold secrets; nothing stopped or written. */
+async function backupCheck(ctx, { stores, writers, valkey, scope, withSessions }) {
+	const now = await writersNow(ctx, writers);
+	if (now.refusal) return refuse(ctx, `${now.refusal.message}. Nothing was stopped`, now.refusal.reason);
+	const { entries, links } = collectEntries(stores, { fs: ctx.fs, withSessions });
+	const secretStores = new Set(stores.filter((s) => s.secret).map((s) => s.id));
+	const secret = BACKUP_STORES.map((s) => s.id).filter((id) => secretStores.has(id) && entries.some((e) => e.store === id));
+	const bytes = entries.reduce((sum, e) => sum + e.size, 0);
+	ctx.out(`would stop: ${now.running.length > 0 ? now.running.map((w) => w.label).join(", ") : "nothing (no writer runs here now)"}${valkey.none ? "" : `, then ${valkey.describe}`}\n`);
+	ctx.out(`would copy ${entries.length} file(s), ${bytes} bytes${valkey.none ? "" : `, and the ${valkey.volume} volume`}${withSessions ? ", the sessions and checkpoints included" : ""}\n`);
+	if (secret.length > 0) ctx.out(`secret, to keep encrypted: ${secret.join(", ")}\n`);
+	ctx.out("--check: nothing was stopped or copied\n");
+	ctx.check = { v: 1, ok: true, op: "backup", scope, valkey: valkey.none ? null : valkey.kind, writers: now.running.map((w) => w.id), entries: entries.length, bytes, links: links.length, secret, sessions: withSessions };
+	return 0;
+}
+
 
 function triggersVersionOf(stores, fs) {
 	const path = stores.find((s) => s.id === "triggers")?.path;
@@ -1567,8 +1742,11 @@ function triggerEntries(text) {
 	}
 }
 
-/** One-shots spent in `current` (`on.disarmed`) whose entry at the same place in `backup` is not spent. */
-export function oneShotsFiringAgain(currentText, backupText) {
+/**
+ * One-shots spent in `current` (`on.disarmed`) whose entry at the same place in `backup` is not spent, each
+ * `{ index, type, number, flow, at, jobId }` as the current file says it (`oneShotsFiringAgain` puts them in words).
+ */
+export function oneShotRows(currentText, backupText) {
 	const now = triggerEntries(currentText);
 	const then = triggerEntries(backupText);
 	if (!now || !then) return [];
@@ -1578,9 +1756,17 @@ export function oneShotsFiringAgain(currentText, backupText) {
 		const old = then[i];
 		if (!old || old.on?.once !== true || old.on?.disarmed !== undefined) return;
 		if (old.on?.number !== t.on.number || old.run?.flow !== t.run?.flow || old.on?.type !== t.on.type) return;
-		found.push(`trigger ${i} (${t.on.type ?? "?"} #${t.on.number ?? "?"}${t.run?.flow ? `, flow ${t.run.flow}` : ""}), spent ${t.on.disarmed?.at ?? "?"} by job ${t.on.disarmed?.jobId ?? "?"}`);
+		found.push({ index: i, type: t.on.type ?? null, number: t.on.number ?? null, flow: t.run?.flow ?? null, at: t.on.disarmed?.at ?? null, jobId: t.on.disarmed?.jobId ?? null });
 	});
 	return found;
+}
+
+/** One one-shot's row in words. */
+const oneShotLine = (r) => `trigger ${r.index} (${r.type ?? "?"} #${r.number ?? "?"}${r.flow ? `, flow ${r.flow}` : ""}), spent ${r.at ?? "?"} by job ${r.jobId ?? "?"}`;
+
+/** One-shots spent in `current` (`on.disarmed`) whose entry at the same place in `backup` is not spent. */
+export function oneShotsFiringAgain(currentText, backupText) {
+	return oneShotRows(currentText, backupText).map(oneShotLine);
 }
 
 /**
@@ -1594,6 +1780,9 @@ export function oneShotsFiringAgain(currentText, backupText) {
  */
 export async function restoreFindings({ folder, manifest, env, cwd, home, live, now = () => Date.now(), fs = nodeFs, judgeWindows = null }) {
 	const notes = [];
+	// The same findings as closed facts (issue #1293 PR 11, `--json`): one-shot rows, each window and its shortfall, the
+	// held jobs' ids, the count of newer records, and which notes apply.
+	const rows = { oneShots: [], windows: [], held: [], newer: 0, notes: [] };
 	const stores = resolveStores({ env, cwd, home, fs });
 	const pathOf = (id) => stores.find((s) => s.id === id)?.path ?? null;
 	const entryOf = (id) => manifest.entries.find((e) => e.store === id);
@@ -1605,17 +1794,20 @@ export async function restoreFindings({ folder, manifest, env, cwd, home, live, 
 		}
 	};
 	const triggersEntry = entryOf("triggers");
-	const oneShots = triggersEntry ? oneShotsFiringAgain(read(pathOf("triggers")), read(join(folder, ...triggersEntry.name.split("/")))) : [];
+	rows.oneShots = triggersEntry ? oneShotRows(read(pathOf("triggers")), read(join(folder, ...triggersEntry.name.split("/")))) : [];
+	const oneShots = rows.oneShots.map(oneShotLine);
 	let windows = [];
 	const facts = manifest.facts ?? {};
-	if (facts.error || !facts.dollarWindows) notes.push(`the backup recorded no counters (${facts.error ?? "none read"}), so the spend windows are not judged`);
-	else {
+	if (facts.error || !facts.dollarWindows) {
+		notes.push(`the backup recorded no counters (${facts.error ?? "none read"}), so the spend windows are not judged`);
+		rows.notes.push("no-counters");
+	} else {
 		const settingsEntry = entryOf("settings");
 		const judgeEnv = settingsEntry ? { ...env, PI_SETTINGS_FILE: join(folder, ...settingsEntry.name.split("/")) } : env;
 		const counters = facts.dollarWindows;
 		const judge = judgeWindows ?? (async (args) => (await import("./doctor.mjs")).doctorDollarWindows(args));
 		const url = (await import("./connection.mjs")).cliValkeyUrl(env, { cwd, warn: () => {} });
-		const checks = await judge({ env: judgeEnv, home, url, localHost: workerName(env), seams: { wallClock: now, readDollarCounters: async ({ keys }) => keys.map((k) => (Object.hasOwn(counters, k) ? counters[k] : null)) } });
+		const checks = await judge({ env: judgeEnv, home, url, localHost: workerName(env), seams: { wallClock: now, readDollarCounters: async ({ keys }) => keys.map((k) => (Object.hasOwn(counters, k) ? counters[k] : null)), onFound: (found) => (rows.windows = found) } });
 		windows = (Array.isArray(checks) ? checks : []).map((c) => c.label);
 	}
 	let held = [];
@@ -1625,8 +1817,11 @@ export async function restoreFindings({ folder, manifest, env, cwd, home, live, 
 			now = await live.heldNow();
 		} catch (error) {
 			notes.push(`the wait list now could not be read (${error.message}), so every held job of the backup is listed`);
+			rows.notes.push("wait-list-unread");
 		}
-		held = facts.held.filter((h) => !now || !now.has(h.id)).map((h) => `${h.id}${h.target ? ` (${h.target}${h.label ? `, ${h.label}` : ""})` : ""}`);
+		const back = facts.held.filter((h) => !now || !now.has(h.id));
+		rows.held = back.map((h) => h.id);
+		held = back.map((h) => `${h.id}${h.target ? ` (${h.target}${h.label ? `, ${h.label}` : ""})` : ""}`);
 	}
 	const newer = [];
 	const atMs = Date.parse(manifest.at);
@@ -1650,7 +1845,8 @@ export async function restoreFindings({ folder, manifest, env, cwd, home, live, 
 		if (judged.refused) tokensProblem = judged.refused;
 		else revoked = judged.revoked;
 	}
-	return { oneShots, windows, held, newer, revoked, tokensProblem, notes };
+	rows.newer = newer.length;
+	return { oneShots, windows, held, newer, revoked, tokensProblem, notes, rows };
 }
 
 function printFindings(ctx, f) {
@@ -1801,10 +1997,15 @@ function tokensTransform(target, fs) {
 /** `pi-dispatch restore <folder> [--check]`. */
 export async function runRestore(argv = [], deps = {}) {
 	const ctx = contextOf(deps);
+	const code = await restoreCommand(argv, ctx, deps);
+	return finishRun(ctx, code);
+}
+
+async function restoreCommand(argv, ctx, deps) {
 	let values;
 	let positionals;
 	try {
-		({ values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { check: { type: "boolean", default: false }, drain: { type: "boolean", default: false }, "drain-timeout": { type: "string" }, yes: { type: "boolean", default: false }, "files-only": { type: "boolean", default: false }, "expect-manifest": { type: "string" }, "deadline-ms": { type: "string" } } }));
+		({ values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { check: { type: "boolean", default: false }, drain: { type: "boolean", default: false }, "drain-timeout": { type: "string" }, yes: { type: "boolean", default: false }, "files-only": { type: "boolean", default: false }, "expect-manifest": { type: "string" }, "deadline-ms": { type: "string" }, json: { type: "boolean", default: false }, report: { type: "boolean", default: false } } }));
 	} catch (error) {
 		return usage(ctx, error.message);
 	}
@@ -1813,17 +2014,20 @@ export async function runRestore(argv = [], deps = {}) {
 	if (timeout.error) return usage(ctx, timeout.error);
 	const deadline = deadlineOf(ctx, values);
 	if (deadline.error) return usage(ctx, deadline.error);
-	if (values.check && (values.drain || values.yes || values["files-only"] || values["deadline-ms"] !== undefined)) return usage(ctx, "--check changes nothing, so it takes no --drain, --yes, --files-only or --deadline-ms");
+	if (values.check && (values.drain || values.yes || values["files-only"] || values["deadline-ms"] !== undefined || values.report)) return usage(ctx, "--check changes nothing, so it takes no --drain, --yes, --files-only, --deadline-ms or --report");
+	if (values.json && !values.check) return usage(ctx, "--json goes with --check");
+	jsonMode(ctx, values);
 	const expected = values["expect-manifest"];
 	if (expected !== undefined && !SHA256_RE.test(expected)) return usage(ctx, `--expect-manifest takes the sha256 of manifest.json, 64 lower-case hex characters, got: ${expected}`);
 	const folder = resolve(ctx.cwd, positionals[0]);
+	if (values.report) beginReport(ctx, "restore", folder);
 	const fs = ctx.fs;
 	const got = readManifest(folder, { fs, own: ctx.versions()["pi-dispatch"], uid: ctx.uid });
 	if (got.refused) return refuse(ctx, got.refused, got.reason);
 	if (expected !== undefined && got.sha256 !== expected) return refuse(ctx, `${join(folder, MANIFEST_NAME)} is not the manifest expected (its sha256 is ${got.sha256}; --expect-manifest says ${expected}): the backup changed since it was looked at. Nothing was changed`, "manifest-changed");
 	const { manifest } = got;
 	const dep = deploymentOf(ctx);
-	if (dep.problem) return refuse(ctx, `${dep.problem}. Nothing was changed`);
+	if (dep.problem) return refuse(ctx, `${dep.problem}. Nothing was changed`, "env-unsafe");
 	const trust = folderTrustProblem(ctx, dep.env, folder);
 	if (trust) return refuse(ctx, `${trust}, so what it holds could have been put there by another account. Nothing was changed`, "folder-unsafe");
 	ctx.out(`backup of ${manifest.at}, scope ${manifest.scope}, written by pi-dispatch ${manifest.versions?.["pi-dispatch"] ?? "?"} on ${manifest.host ?? "?"}: ${manifest.entries.length} entries, every checksum matches\n`);
@@ -1833,30 +2037,40 @@ export async function runRestore(argv = [], deps = {}) {
 	let valkey = null;
 	if (archive && !values["files-only"]) {
 		valkey = await ctx.valkeyHost({ env: dep.env, cwd: ctx.cwd, home: ctx.home });
-		if (valkey.unknown) return refuse(ctx, `whether this host runs the deployment's Valkey could not be told (${valkey.unknown}). Nothing was changed`);
-		if (valkey.none) return refuse(ctx, `the backup holds a Valkey volume, and ${valkey.none}. Start this deployment's Valkey here first (\`pi-dispatch up\` makes one), or pass --files-only to restore the files alone. Nothing was changed`);
+		if (valkey.unknown) return refuse(ctx, `whether this host runs the deployment's Valkey could not be told (${valkey.unknown}). Nothing was changed`, "valkey-unknown");
+		if (valkey.none) return refuse(ctx, `the backup holds a Valkey volume, and ${valkey.none}. Start this deployment's Valkey here first (\`pi-dispatch up\` makes one), or pass --files-only to restore the files alone. Nothing was changed`, "valkey-absent");
 		ctx.out(`the volume goes back into ${valkey.describe} (${valkey.volume})\n`);
 	} else if (archive) ctx.out("--files-only: the backup's Valkey volume is left out\n");
 	const live = ctx.live({ env: dep.env, cwd: ctx.cwd, now: ctx.now });
 	const findings = await restoreFindings({ folder, manifest, env: dep.env, cwd: ctx.cwd, home: ctx.home, live, now: ctx.now, fs, judgeWindows: deps.judgeWindows ?? null });
 	if (findings.tokensProblem) return refuse(ctx, `${findings.tokensProblem}: which console tokens were revoked since the backup cannot be told, and a revoked one must not come back. Nothing was changed`, "tokens-unreadable");
 	printFindings(ctx, findings);
+	const writersOf = () => ctx.writers ?? defaultWriters({ env: dep.env, cwd: ctx.cwd, home: ctx.home, platform: ctx.platform, spawn: ctx.spawn, out: ctx.out, err: ctx.err });
 	if (values.check) {
+		if (ctx.json) {
+			// What stops comes from the writers' own states, read only for the preview: a person's check prints none of it.
+			const now = await writersNow(ctx, writersOf());
+			if (now.refusal) return refuse(ctx, `${now.refusal.message}. Nothing was changed`, now.refusal.reason);
+			ctx.check = await restoreCheckFacts({ folder, manifest, sha256: got.sha256, findings, valkey, archive, writers: now.running.map((w) => w.id), env: dep.env });
+		}
 		ctx.out("--check: nothing was changed\n");
 		ctx.ending = { state: "completed", reason: null };
 		return 0;
 	}
 	if (!values.yes) {
-		if (!ctx.isTTY) return refuse(ctx, "nothing was changed: there is no terminal to confirm the restore. Read the lines above and pass --yes");
+		if (!ctx.isTTY) return refuse(ctx, "nothing was changed: there is no terminal to confirm the restore. Read the lines above and pass --yes", "cancelled");
 		const answer = String((await ctx.ask("Restore this backup over this host's state? [y/N] ")) ?? "").trim();
-		if (!/^y(es)?$/i.test(answer)) return refuse(ctx, "nothing was changed");
+		if (!/^y(es)?$/i.test(answer)) return refuse(ctx, "nothing was changed", "cancelled");
 	}
+	// The deployment's setup lock, from before anything stops until everything has started again (issue #1293 PR 11).
+	const lock = takeLock(ctx, "Nothing was changed");
+	if (!lock) return 1;
 	const unwatch = watchStops(ctx, deadline.ms);
 	try {
 		if (!(await runningJobsGate(ctx, live, values, "restore"))) return 1;
 		const drained = values.drain ? await drainFirst(ctx, live, timeout.seconds) : null;
 		if (values.drain && !drained) return 1;
-		const writers = ctx.writers ?? defaultWriters({ env: dep.env, cwd: ctx.cwd, home: ctx.home, platform: ctx.platform, spawn: ctx.spawn, out: ctx.out, err: ctx.err });
+		const writers = writersOf();
 		const stopped = [];
 		let valkeyStopped = false;
 		let failed = null;
@@ -1898,7 +2112,10 @@ export async function runRestore(argv = [], deps = {}) {
 								fs.closeSync(opened.fd);
 							} catch {}
 						}
-						if (!done.ok) failed = `the volume could not be restored (${done.why}); it may be half written: restore again before starting the writers`;
+						if (!done.ok) {
+							failed = `the volume could not be restored (${done.why}); it may be half written: restore again before starting the writers`;
+							why = "restore-failed";
+						}
 					}
 				}
 			}
@@ -1951,6 +2168,7 @@ export async function runRestore(argv = [], deps = {}) {
 						const again = deploymentOf(ctx);
 						if (again.problem) {
 							failed = `${again.problem} (after the restored .env), so the other files were not put back`;
+							why = "restore-failed";
 							break;
 						}
 						env = again.env;
@@ -1959,14 +2177,18 @@ export async function runRestore(argv = [], deps = {}) {
 			}
 		} catch (error) {
 			failed = error?.reason === "tokens-unreadable" ? `${error.message}, so the tokens file and what follows it were not put back (${restored} file(s) were)` : `the restore failed partway (${error?.code ?? error?.message ?? error}); run it again before starting anything by hand`;
-			why = error?.reason ?? null;
+			why = error?.reason ?? "restore-failed";
 		} finally {
 			const back = await startAgain(ctx, { valkey: valkeyStopped ? valkey : null, stopped, live, drained });
-			if (!back && !failed) failed = "the restore is complete, but not everything started again (above)";
+			if (!back && !failed) {
+				failed = "the restore is complete, but not everything started again (above)";
+				why = "start-failed";
+			}
 		}
 		if (skipped.length > 0) ctx.out(`left out: ${listed(skipped)}\n`);
+		ctx.reportFacts = { restored, kept, skipped: skipped.length };
 		if (failed) {
-			const reason = why ?? (ctx.stopping ? "interrupted" : null);
+			const reason = why ?? (ctx.stopping ? "interrupted" : ctx.failReason);
 			const what = reason === "interrupted" ? `${failed}; everything this stopped was started again` : failed;
 			return refuse(ctx, what, reason, wrote ? "failed" : "refused");
 		}
@@ -1976,8 +2198,51 @@ export async function runRestore(argv = [], deps = {}) {
 		return doctorCode === 0 ? 0 : 1;
 	} finally {
 		unwatch();
+		lock.release?.();
 	}
 }
+
+/**
+ * `restore --check --json`'s one line: the backup's own facts, what it brings back as closed facts (each one-shot's
+ * trigger type, number and flow; each window's shortfall in micro-dollars; the held jobs' ids as a registry row publishes
+ * one; how many records are newer), and what stops. The manifest's own sha256 too, which the host's preview binds.
+ */
+async function restoreCheckFacts({ manifest, sha256, findings, valkey, archive, writers, env }) {
+	const { publishedJobId } = await import("./live-jobs.mjs");
+	const { WORKER_NAME_RE } = await import("./worker-name.mjs");
+	const rows = findings.rows;
+	const release = manifest.versions?.["pi-dispatch"];
+	const flowOk = (v) => typeof v === "string" && /^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/.test(v);
+	const typeOk = (v) => ["cron", "label", "comment", "pull_request", "issue", "watch"].includes(v);
+	const held = rows.held.map((id) => publishedJobId(String(id))).filter(Boolean);
+	const at = Date.parse(manifest.at);
+	return {
+		v: 1,
+		ok: true,
+		op: "restore",
+		manifestSha256: typeof sha256 === "string" ? sha256 : null,
+		at: Number.isFinite(at) ? at : 0,
+		release: typeof release === "string" && /^\d{1,9}\.\d{1,9}\.\d{1,9}(?:-[0-9A-Za-z.-]{1,40})?$/.test(release) ? release : null,
+		from: typeof manifest.host === "string" && WORKER_NAME_RE.test(manifest.host) ? manifest.host : null,
+		sameHost: manifest.host === workerName(env),
+		scope: manifest.scope === "full" ? "full" : "files-only",
+		entries: manifest.entries.length,
+		bytes: manifest.entries.reduce((sum, e) => sum + (Number.isSafeInteger(e.size) ? e.size : 0), 0),
+		secret: Array.isArray(manifest.secret) ? manifest.secret.length : 0,
+		withSessions: manifest.withSessions === true,
+		volume: Boolean(archive),
+		valkey: valkey && !valkey.none ? valkey.kind : null,
+		oneShots: rows.oneShots.slice(0, LISTED).map((r) => ({ type: typeOk(r.type) ? r.type : null, number: Number.isSafeInteger(r.number) && r.number >= 0 ? r.number : null, flow: flowOk(r.flow) ? r.flow : null })),
+		oneShotsMore: Math.max(0, rows.oneShots.length - LISTED),
+		windows: rows.windows.filter((w) => ["day", "week", "month"].includes(w.window)).map((w) => ({ window: w.window, shortMicros: Math.max(0, (Number(w.floor) || 0) - (Number(w.counter) || 0)) })),
+		held: held.slice(0, LISTED),
+		heldMore: Math.max(0, held.length - LISTED),
+		newer: rows.newer,
+		notes: [...new Set(rows.notes)],
+		writers,
+	};
+}
+
 
 export { BACKUP_USAGE };
 // The posix join is used by the tests to name archive paths the way the manifest does.
