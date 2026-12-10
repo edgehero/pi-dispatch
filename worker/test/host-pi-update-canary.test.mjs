@@ -149,6 +149,10 @@ test("the plan reads the run records of the last eight days alone, regular, smal
 	writeFileSync(join(dir, "big.json"), JSON.stringify({ v: 1, jobId: "big", pad: "x".repeat(300 * 1024) }));
 	writeFileSync(join(dir, "bad.json"), "{");
 	writeFileSync(join(dir, "note.txt"), "{}");
+	// Every other fixture a minute old by the same clock the reader takes, never by the file system's: under a moved clock
+	// (the suite's run 399 days ahead) a file's real time reads as 399 days old, and each must drop out, or stay, for its
+	// own reason (version, size, parse, name), never for its age.
+	for (const name of ["new.json", "future.json", "big.json", "bad.json", "note.txt"]) utimesSync(join(dir, name), new Date(now - 60_000), new Date(now - 60_000));
 	assert.deepEqual(recentRecords(dir, { now }).map((r) => r.jobId), ["new"]);
 	assert.deepEqual(recentRecords(join(dir, "absent"), { now }), []);
 });
