@@ -107,6 +107,7 @@ import {
   fleetBar, fleetDelayed,
   hostState, hostJobs, hostSandboxes, hostBudget, hostCapacity, hostRow, hostOperations, hostDoctor,
   venueSummary, venueServes, venueHosts, venueProperties, venueFix, venueCompare,
+  locksTabs, locksList, locksLine, locksHow, locksStates,
   fleetQueues,
   fleetSchedulers,
   fleetVenues,
@@ -159,7 +160,7 @@ import { parseRunPath, RUN_PATH_PREFIX, runPathLink } from "./run-path.mjs";
 import { runTranscriptSection } from "./transcript.mjs";
 import { WHATIF_MODEL_RE } from "./whatif.mjs";
 import { SPEND_TITLE, VENUE_LABEL, recordReason } from "../words.mjs";
-import { RUN_MIRROR_READ_MS, RUN_RECORD_UNREAD, runPlaces, TRIGGER_SKEW_READ_MS } from "../read-model.mjs";
+import { LOCKS_READ_MS, RUN_MIRROR_READ_MS, RUN_RECORD_UNREAD, runPlaces, TRIGGER_SKEW_READ_MS } from "../read-model.mjs";
 import { fromNewerRelease } from "../newer-release.mjs";
 import { agentReadProjection } from "../agent-read.mjs";
 import { runAnswerDraft } from "./panels/run.mjs";
@@ -199,6 +200,8 @@ export const PAGES = Object.freeze({
   fleet: Object.freeze({ path: PAGE_PATHS["fleet"], auth: "viewer", live: true, title: "Fleet", nav: "Fleet", icon: "fleet", section: "fleet" }),
   host: Object.freeze({ path: PAGE_PATHS["host"], auth: "viewer", live: true, title: "Host", nav: null, icon: "fleet", section: "fleet" }),
   venue: Object.freeze({ path: PAGE_PATHS["venue"], auth: "viewer", live: false, title: VENUE_LABEL, nav: null, icon: "fleet", section: "fleet" }),
+  // Issue #1394: the named locks, a tab of Fleet.
+  locks: Object.freeze({ path: PAGE_PATHS["locks"], auth: "viewer", live: false, title: "Locks", nav: null, icon: "fleet", section: "fleet" }),
   // Issue #1136: residents, a tab of Fleet, and one resident's page.
   residents: Object.freeze({ path: PAGE_PATHS["residents"], auth: "viewer", live: true, title: "Residents", nav: null, icon: "fleet", section: "automation" }),
   resident: Object.freeze({ path: PAGE_PATHS["resident"], auth: "viewer", live: true, title: "Resident", nav: null, icon: "fleet", section: "automation" }),
@@ -311,6 +314,7 @@ const PAGE_PANELS = Object.freeze({
   // Issue #1266: Messages under its page, as WorkResident's `p-wrs2-messages` (built here until #1359 moves the page).
   resident: [["p-rd-tabs", residentTabs], ["p-lp-status", residentStatus], ["p-lp-page", residentLivingPage], ["p-lp-messages", residentMessages], ["p-lp-segments", residentSegments], ["p-lp-gets", residentGets], ["p-lp-pages", residentPagesCard], ["p-lp-more", residentMore]],
   host: [["p-hoststate", hostState], ["p-hostjobs", hostJobs], ["p-hostsandboxes", hostSandboxes], ["p-hostbudget", hostBudget], ["p-hostcap", hostCapacity], ["p-hostrow", hostRow], ["p-hostops", hostOperations], ["p-hostdoctor", hostDoctor]],
+  locks: [["p-locks-tabs", locksTabs], ["p-wlk-list", locksList], ["p-wlk-line", locksLine], ["p-wlk-how", locksHow], ["p-wlk-states", locksStates]],
   venue: [["p-venue", venueSummary], ["p-venue-serves", venueServes], ["p-venue-hosts", venueHosts], ["p-venue-props", venueProperties], ["p-venue-fix", venueFix], ["p-venue-compare", venueCompare]],
   config: [["cf-navigation", configNavigation], ["cf-settings", configSettings], ["cf-triggers", configTriggers], ["cf-pause-windows", configPauseWindows], ["cf-scoped-limits", configScopedLimits], ["cf-projects", configProjects], ["cf-files", configFiles], ["cf-unset", configUnset], ["cf-mcp-servers", configMcp], ["cf-packages", configPackages], ["cf-secret-profiles", configSecretProfiles], ["cf-secret-bundles", configSecretBundles]],
   trigger: [["p-trigger-on", triggerOn], ["p-trigger-runs", triggerRuns], ["p-trigger-gets", triggerGets], ["p-trigger-gets-how", triggerGetsHow], ["p-trigger-run", triggerRun], ["p-trigger-edit", triggerEdit], ["p-trigger-trust", triggerTrust], ["p-trigger-merge", triggerMergeGrant], ["p-trigger-kinds", triggerKinds], ["p-trigger-change", triggerChange]],
@@ -403,6 +407,7 @@ const PAGE_LAYOUT = Object.freeze({
   residents: [{ cls: "stack", items: ["p-rs-tabs", "p-rs-viewer", "p-rs-summary"] }, { cls: "stack", slotAfter: true, items: ["p-rs-needs", "p-rs-list"] }, { cls: "stack", items: ["p-rs-states"] }],
   resident: [{ cls: "stack", items: ["p-rd-tabs", "p-lp-status"] }, { cls: "cols", items: [{ cls: "stack", items: ["p-lp-page", "p-lp-messages", "p-lp-segments"] }, { cls: "stack", items: ["p-lp-gets", "p-lp-pages", "p-lp-more"] }] }],
   host: [{ cls: "stack", items: ["p-hoststate"] }, { cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-hostjobs", "p-hostsandboxes", "p-hostbudget", "p-hostcap"] }, { cls: "stack", items: ["p-hostrow", "p-hostops", "p-hostdoctor"] }] }],
+  locks: [{ cls: "stack", items: ["p-locks-tabs", "p-wlk-list"] }, { cls: "cols", items: [{ cls: "stack", items: ["p-wlk-line"] }, { cls: "stack", items: ["p-wlk-how"] }] }, { cls: "stack", items: ["p-wlk-states"] }],
   venue: [{ cls: "cols", items: [{ cls: "stack", items: ["p-venue-props"] }, { cls: "stack", items: ["p-venue", "p-venue-serves", "p-venue-hosts", "p-venue-fix"] }] }, { cls: "stack", items: ["p-venue-compare"] }],
   run: [{ cls: "stack", items: ["p-viewer"] }, { cls: "cols", items: [{ cls: "stack run-main", items: ["p-outcome", "p-question", "p-workspace", "p-run", "p-loaded", "p-artifacts", "p-run-merge", "p-progress", "p-recovery", "p-transcript", "p-record", "p-rest", "p-sandbox", "p-secrets", "p-actions", "p-why", "p-host"] }, { cls: "stack run-side", items: ["p-chat", "p-answer-draft", "p-terminal", "p-inbox", "p-cost", "p-models", "p-resources", "p-session", "p-chain", "p-tail"] }] }],
   overview: Object.freeze([
@@ -469,6 +474,7 @@ const PAGE_PARAMS = Object.freeze({
   resident: ["name", "question", "message"],
   host: ["name"],
   venue: ["name"],
+  locks: [],
   config: [],
   secrets: [],
   // Issue #1293 (PR 4): the host whose settings the Deployment environment card changes (this console's own by default).
@@ -945,6 +951,8 @@ export const PAGE_READS = Object.freeze({
   resident: ["snapshot", "residentLocal", "residentLiving", "residentThread", "pins"],
   host: ["snapshot", "waiting", "hostCapacity"],
   venue: ["snapshot"],
+  // Issue #1394: the named locks, with the hosts and running jobs the snapshot reads and the waiting rows' give-up times.
+  locks: ["snapshot", "waiting", "locks"],
   config: ["snapshot"],
   secrets: ["snapshot", "secrets"],
   connections: ["snapshot", "connections", "setup"],
@@ -1589,6 +1597,14 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       } else data.live = true;
     }
   };
+  // Issue #1394: the named locks the triggers file names, who holds each and who waits (`readLocks`). A read that threw, or a
+  // console that wires none, is null: the page says the locks were not read, never that no lock is held.
+  const locksRead = async () => {
+    if (reads.includes("locks")) {
+      // A bound read (`readLocks` answers a Valkey that did not answer as `unreachable`), handed what is left of the deadline.
+      try { data.locks = typeof deps.fleet?.locks === "function" ? await drawn(() => deps.fleet.locks({ timeoutMs: within(LOCKS_READ_MS) })) : null; } catch { data.locks = null; }
+    }
+  };
   const subscriptionsRead = async () => {
     if (reads.includes("subscriptions")) data.subscriptions = await subscriptionsOf(deps);
   };
@@ -2135,7 +2151,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   };
   await together([
     watchRead, dispatchersRead, answererRead, agentWritesRead, gatewayRead, sandboxesRead, sandboxRunRead, hostLoadsRead, zeroTouchRead, snapshotReads,
-    updatesRead, fireCheckRead, editorRead, hostHistoryRead, hostCapacityRead, subscriptionsRead, runsPageRead, windowRead, recordReads,
+    updatesRead, fireCheckRead, editorRead, hostHistoryRead, hostCapacityRead, locksRead, subscriptionsRead, runsPageRead, windowRead, recordReads,
     transcriptRead, inboxRead, insightsRead, auditRead, parkedCountRead, residentReads, artifactEntryRead, pinsRead, fleetChatRead, startersRead,
   ]);
   // What each place a run is kept answered (`runPlaces`), told once from the load's own reads (issue #988) and kept

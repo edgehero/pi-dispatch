@@ -231,6 +231,50 @@ spellcheck="false"
 </form></div>
 </details>
 <details class="config-editor">
+<summary>One at a time with</summary>
+<div class="stack"><form
+class="act config-form stack"
+data-action="trigger-run-set"
+
+autocomplete="off"
+>
+<fieldset data-config-controls disabled>
+<input
+type="hidden"
+name="index"
+value="2"
+ data-type="int"
+/><input
+type="hidden"
+name="pageDigest"
+value="cbdc49870d13efeea55c5d58bff14aff33e402344cdd43e4ba1acee0014b0b96"
+
+/><input
+type="hidden"
+name="key"
+value="locks"
+
+/><div class="field">
+<label
+>Locks<input
+class="input"
+name="value"
+type="text"
+value=""
+ data-type="list"
+maxlength="200"
+autocomplete="off"
+spellcheck="false"
+/></label
+><p class="field__hint">Up to four lock names, a to z, 0 to 9 and hyphen, comma or space separated. Every job of every trigger that names the same lock runs one at a time, on any host. Empty removes them.</p>
+<p class="field__err" data-field-error="value" hidden></p>
+</div><button class="btn btn--primary btn--sm" type="submit">Preview the locks change</button>
+</fieldset>
+<noscript><p class="muted">Enable JavaScript to preview and confirm a change. Reading and navigation work without it.</p></noscript>
+<p class="field__err" data-form-error hidden role="alert"></p>
+</form></div>
+</details>
+<details class="config-editor">
 <summary>Change another field</summary>
 <div class="stack"><form
 class="act config-form stack"

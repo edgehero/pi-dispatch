@@ -32,6 +32,8 @@ import { makeMergeGateService } from "./merge-gate-view.mjs";
 import { makeRoadmapService } from "./roadmap-view.mjs";
 import { MODEL_WHY, providerFailureOf } from "@edgehero/pi-dispatch/model-failover-protocol";
 import * as nodeFs from "node:fs";
+import { declaredLocks } from "@edgehero/pi-dispatch/triggers-file";
+import { LOCK_HOLDER_JOB_RE, holderOf, lockClaimKey, lockFactsKey, lockQueueKey } from "@edgehero/pi-dispatch/named-locks";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import { GIT_READ_FLAGS } from "@edgehero/pi-dispatch/git-hardening";
@@ -6280,6 +6282,8 @@ export function createFleetReader(
 
   return {
     watch,
+    // Issue #1394: the named locks the triggers file names, who holds each and who waits (`readLocks`).
+    locks: ({ timeoutMs = LOCKS_READ_MS } = {}) => readLocks(redis, { triggersPath: paths.triggersPath, fs, timeoutMs }),
     dispatchers: makeDispatchersService({ redis, triggersPath: paths.triggersPath, now: nowFn }),
     mergeGate: makeMergeGateService({ redis }),
     // Issue #1254: a project's roadmap, its proposal and its pins, and a person's changes to them (roadmap-view.mjs).
@@ -8433,6 +8437,55 @@ function triggerListOf(triggers) {
  * in a Valkey anything with its URL can write. The project is the record's, else read off the dedup id or the cron
  * trigger's folder (`waitingProjectOf`) when `projects` (and `triggers`) are given.
  */
+/**
+ * Issue #1394: the named locks (`INT-NAMED-LOCK-KEYS`) as the console's Locks page draws them, for every lock the triggers
+ * file at `triggersPath` names: `{ locks: [{ name, triggers, holder, holderOdd, claimLeftMs, waiting, line }], unread,
+ * unreachable }`.
+ *   - `triggers`: `[{ index, type }]`, the entries naming it, from the file through the loaders' own parse;
+ *   - `holder`: the claim's `{ host, jobId }`, or null for a free lock; `holderOdd` a claim whose value no worker writes;
+ *   - `claimLeftMs`: the claim's time left; `waiting`: how many are in its line; `line`: its first `LOCK_LINE_SHOWN`, oldest
+ *     first, `{ jobId, madeAt, since }` (`since` when it first met the lock, where its facts say);
+ *   - `unread`: the triggers file could not be read or does not load, so which locks exist is not known;
+ *   - `unreachable`: Valkey did not answer within the bound, so who holds them is not known.
+ * Reads only; every value is judged, since anything with the Valkey's URL can write these keys.
+ */
+export const LOCK_LINE_SHOWN = 20;
+/** How long the Locks page's read may take, its own bound (a page hands it what is left of its deadline when less). */
+export const LOCKS_READ_MS = FLEET_READ_TIMEOUT_MS;
+export async function readLocks(redis, { triggersPath, fs = nodeFs, timeoutMs = FLEET_READ_TIMEOUT_MS } = {}) {
+  const declared = declaredLocks({ triggersPath, fs });
+  if (declared === null) return { locks: [], unread: true, unreachable: false };
+  const names = [...declared.keys()].sort();
+  if (names.length === 0) return { locks: [], unread: false, unreachable: false };
+  const cmds = names.flatMap((name) => [["get", lockClaimKey(name)], ["pttl", lockClaimKey(name)], ["zcard", lockQueueKey(name)], ["zrange", lockQueueKey(name), "0", String(LOCK_LINE_SHOWN - 1), "WITHSCORES"], ["hgetall", lockFactsKey(name)]]);
+  let replies = null;
+  try {
+    replies = await withTimeout(redis.pipeline(cmds).exec(), timeoutMs, null);
+  } catch {
+    replies = null;
+  }
+  if (!Array.isArray(replies)) {
+    return { locks: names.map((name) => ({ name, triggers: declared.get(name), holder: null, holderOdd: false, claimLeftMs: null, waiting: null, line: [] })), unread: false, unreachable: true };
+  }
+  const reply = (i) => (Array.isArray(replies?.[i]) && !replies[i][0] ? replies[i][1] : null);
+  const locks = names.map((name, n) => {
+    const [claim, pttl, count, range, facts] = [0, 1, 2, 3, 4].map((k) => reply(n * 5 + k));
+    const holder = holderOf(claim);
+    const line = [];
+    const list = Array.isArray(range) ? range : [];
+    for (let i = 0; i + 1 < list.length; i += 2) {
+      const jobId = typeof list[i] === "string" && LOCK_HOLDER_JOB_RE.test(list[i]) ? list[i] : null;
+      const madeAt = Number(list[i + 1]);
+      if (jobId === null) continue;
+      const fact = facts && typeof facts === "object" && typeof facts[jobId] === "string" ? /^(\d{1,16}):\d{1,16}$/.exec(facts[jobId]) : null;
+      line.push({ jobId, madeAt: Number.isSafeInteger(madeAt) && madeAt >= 0 ? madeAt : null, since: fact ? Number(fact[1]) : null });
+    }
+    const left = Number(pttl);
+    return { name, triggers: declared.get(name), holder, holderOdd: typeof claim === "string" && holder === null, claimLeftMs: Number.isSafeInteger(left) && left >= 0 ? left : null, waiting: Number.isSafeInteger(Number(count)) ? Number(count) : null, line };
+  });
+  return { locks, unread: false, unreachable: false };
+}
+
 export async function readWaiting(redis, { queues, now = () => Date.now(), perList = WAITING_PER_LIST_MAX, timeoutMs = FLEET_READ_TIMEOUT_MS, projects = null, triggers = null } = {}) {
   const bound = Number.isSafeInteger(perList) && perList >= 1 && perList <= WAITING_PER_LIST_MAX ? perList : WAITING_PER_LIST_MAX;
   const named = Array.isArray(queues) ? queues.filter((q) => typeof q?.name === "string" && q.name !== "") : [];

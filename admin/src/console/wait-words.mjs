@@ -390,7 +390,7 @@ export const WAIT_REASONS = Object.freeze({
 	"private-endpoint-host": { short: "waiting for a host with their endpoint", selfClears: false, levers: () => [page("See the private endpoints", "connections", null, "p-private-endpoints")] },
 	chained: { short: "chained after another run", selfClears: true, levers: holderRun },
 	// Issue #1394: a named lock another job holds; it lifts when that job's container is gone.
-	"lock-busy": { short: "waiting for a named lock", selfClears: true, levers: (row) => [...holderRun(row), ...editTrigger(row)] },
+	"lock-busy": { short: "waiting for a named lock", selfClears: true, levers: (row) => [...holderRun(row), page("See the locks", "locks", null, nameOf(row.lock) !== null ? `lock-${row.lock}` : null), ...editTrigger(row)] },
 	"recovery-wait": { short: "recovering a run still running", selfClears: true, levers: holderRun },
 	"recovery-retry": { short: "recovering a run, asking again", selfClears: true, levers: holderRun },
 	"wait-after": { short: "held until a time", selfClears: true, levers: editTrigger },

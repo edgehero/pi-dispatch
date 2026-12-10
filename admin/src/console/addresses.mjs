@@ -38,6 +38,7 @@ export const PAGE_PATHS = Object.freeze({
   fleet: "/fleet",
   host: "/fleet/host",
   venue: "/fleet/venue",
+  locks: "/fleet/locks",
   triggers: "/automation/triggers",
   trigger: "/automation/triggers/:index",
   "trigger-add": "/automation/triggers/new",

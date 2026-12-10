@@ -67,3 +67,4 @@ export { auditLog } from "./panels/audit.mjs";
 
 export { hostState, hostJobs, hostSandboxes, hostBudget, hostCapacity, hostRow, hostOperations, hostDoctor } from "./panels/host.mjs";
 export { venueSummary, venueServes, venueHosts, venueProperties, venueFix, venueCompare } from "./panels/venue.mjs";
+export { locksTabs, locksList, locksLine, locksHow, locksStates } from "./panels/locks.mjs";

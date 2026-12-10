@@ -268,8 +268,20 @@ function personForms(v, t) {
   return html`<p>Each changes after a preview and your Confirm, with an audit row; no tool and no agent can change one. A change that widens what its jobs may do is said on its own line.</p>
       ${box("image", "Change the job image", "What its jobs run, with their credentials inside: a name and tag or a digest. Empty uses each host's own job image.")}
       ${box("skillsDir", "Change the skills folder", "A folder on each host that runs its jobs. Empty uses none.")}
+      ${locksBox(v, t, hidden)}
       ${editor("Change another field", actForm("trigger-run-set", { hidden: hidden(null), fields: html`${field("key", "Field", { id: "tr-run-key", options: OTHER_PERSON_KEYS.map((k) => ({ value: k, label: `run.${k}` })) })}${area("value", "Its value, as JSON: a string in quotes, a number, true or false, a list or an object. Empty removes the field.", { type: "json", rows: 3, max: 16384 })}`, label: "Preview the change" }))}
       <p class="muted">${KIND_STAYS_TEXT} A merge grant's mode is switched on its own card. Secret references are written here and never shown back.</p>`;
+}
+/**
+ * Issue #1394: One at a time with, the trigger's named locks (`run.locks`) in a box of their own, names comma or space
+ * separated, through `trigger-run-set` like the other keys. Its hint names the locks other triggers of the file already
+ * name, so a person picks the same name rather than a near miss. Taking a lock away is said on its own line in the
+ * preview: its jobs may then run beside another trigger's.
+ */
+function locksBox(v, t, hidden) {
+  const others = [...new Set((v.data?.snapshot?.triggers?.triggers ?? []).filter((row) => row?.index !== t.index).flatMap((row) => (Array.isArray(row?.locks) ? row.locks : [])))].filter((name) => !(t.locks ?? []).includes(name)).sort();
+  const named = others.length > 0 ? ` Named by other triggers: ${others.join(", ")}.` : "";
+  return editor("One at a time with", actForm("trigger-run-set", { hidden: hidden("locks"), fields: field("value", "Locks", { id: "tr-run-locks", type: "list", value: Array.isArray(t.locks) ? t.locks.join(", ") : "", max: 200, hint: `Up to four lock names, a to z, 0 to 9 and hyphen, comma or space separated. Every job of every trigger that names the same lock runs one at a time, on any host. Empty removes them.${named}` }), label: "Preview the locks change" }));
 }
 export function triggerRun(v) {
   const t = trigger(v);

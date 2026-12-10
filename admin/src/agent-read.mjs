@@ -183,6 +183,25 @@ export function agentRoadmapSettings(r) {
   return { mode: word(ROADMAP_MODES, r.mode), nowLimit: count(r.nowLimit), movesPerUpdate: count(r.movesPerUpdate), hour: count(r.hour), alone: Array.isArray(r.alone) ? r.alone.filter((k) => ["reorder", "next-later", "add-later"].includes(k)) : [] };
 }
 
+/** Issue #1394: the Locks page's read for an agent, every value held to its rule, or undefined for no read. */
+function agentLocks(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const NAME = /^[a-z0-9-]{1,32}$/;
+  const HOST = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+  const JOB = /^[A-Za-z0-9._:-]{1,200}$/;
+  const int = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : null);
+  const locks = (Array.isArray(value.locks) ? value.locks : []).slice(0, 500).filter((l) => typeof l?.name === "string" && NAME.test(l.name)).map((l) => ({
+    name: l.name,
+    triggers: (Array.isArray(l.triggers) ? l.triggers : []).slice(0, 500).filter((t) => int(t?.index) !== null).map((t) => ({ index: t.index, type: typeof t.type === "string" && /^[a-z_]{1,20}$/.test(t.type) ? t.type : null })),
+    holder: l.holder && HOST.test(l.holder.host ?? "") && JOB.test(l.holder.jobId ?? "") ? { host: l.holder.host, jobId: l.holder.jobId } : null,
+    holderOdd: l.holderOdd === true,
+    claimLeftMs: int(l.claimLeftMs),
+    waiting: int(l.waiting),
+    line: (Array.isArray(l.line) ? l.line : []).slice(0, 50).filter((w) => JOB.test(w?.jobId ?? "")).map((w) => ({ jobId: w.jobId, madeAt: int(w.madeAt), since: int(w.since) })),
+  }));
+  return { locks, unread: value.unread === true, unreachable: value.unreachable === true };
+}
+
 export function agentReadProjection(value, key = "", depth = 0) {
   if (depth > 16 || value === undefined) return undefined;
   if (ERROR_MAPS.has(key) && value !== null && typeof value === "object" && !Array.isArray(value)) {
@@ -203,6 +222,9 @@ export function agentReadProjection(value, key = "", depth = 0) {
   // Issue #1136: the residents, rebuilt by name from ids, times, counts and closed words (`agentResidents`), never by the
   // rules below: a resident's purpose, entry, folder and exchange paths, egress hosts and credential names reach no agent.
   if (key === "residents") return value !== null && typeof value === "object" && !Array.isArray(value) ? agentResidents(value) : undefined;
+  // Issue #1394: the named locks, rebuilt from names, row numbers, run ids, host names, times and counts (`agentLocks`):
+  // a lock's name and a host's are the console's own words for them, as a trigger's id is.
+  if (key === "locks") return agentLocks(value);
   // Issue #1073: why a page's snapshot read failed, so an agent's page words the cause as an operator's does: a closed
   // kind and the reply's code, one word or null. It was dropped whole, and an agent's page said every cause as silence.
   if (key === "snapshotFailure") return value !== null && typeof value === "object" && SNAPSHOT_FAILURES.has(value.kind) ? { kind: value.kind, code: replyCode(value.code) } : undefined;
