@@ -86,7 +86,7 @@ opens your browser on the checklist, already signed in.
 ```bash
 umask 022    # Debian and Ubuntu give 002, and setup refuses files your group could change
 mkdir my-dispatch && cd my-dispatch && npm init -y
-npm install --save-exact @edgehero/pi-dispatch@5.6.1 @edgehero/pi-dispatch-admin@5.6.1 @earendil-works/pi-coding-agent@1.8.0 --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund
+npm install --save-exact @edgehero/pi-dispatch@5.6.1 @edgehero/pi-dispatch-admin@5.6.1 @earendil-works/pi-coding-agent@1.9.0 --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund
 ./node_modules/.bin/pi-dispatch up --console
 ```
 
