@@ -387,6 +387,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "workflow-pause": "workflow-pause", "workflow-resume": "workflow-resume", "workflow-cancel": "workflow-cancel",
     "resident-resume": "resident-resume",
     "resident-restart": "resident-restart",
+    "resident-message": "resident-message", "resident-message-withdraw": "resident-message-withdraw",
     "pause-windows": "pause-windows-set",
     "trigger-add": "trigger-add",
     "trigger-edit": "trigger-edit",
@@ -413,7 +414,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "board-freeze": "board-freeze", "board-unfreeze": "board-unfreeze", "board-clear": "board-clear", "board-revert": "board-revert", "board-adopt": "board-adopt",
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "model-pool-check", "package-canary", "parked-answer", "question-answer", "queue-resume", "rerun", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "steer", "trigger-fire", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "model-pool-check", "package-canary", "parked-answer", "question-answer", "queue-resume", "rerun", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "steer", "trigger-fire", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -438,7 +439,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     rerun: ["jobId", "after"], "parked-answer": ["jobId", "text", "decision", "choice", "draftRunId", "draftDigest"], steer: ["jobId", "mode", "text"], "steer-withdraw": ["jobId", "id"],
     "question-answer": ["questionId", "generation", "text", "decision", "choice"], "question-withdraw": ["questionId", "generation"],
     "fleet-pause": [], "fleet-resume": [], "queue-pause": ["queue"], "queue-resume": ["queue"],
-    "resident-pause": ["name"], "resident-resume": ["name"], "resident-restart": ["name"],
+    "resident-pause": ["name"], "resident-resume": ["name"], "resident-restart": ["name"], "resident-message": ["name", "text"], "resident-message-withdraw": ["name", "id"],
     "artifact-pin": ["id", "resident", "name", "host"], "artifact-unpin": ["pin"],
     "model-pool-check": ["index", "capUsd"],
     "dispatcher-pause": ["id"], "dispatcher-resume": ["id"],
@@ -459,7 +460,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "board-freeze": ["rule", "expectedVersion"], "board-unfreeze": ["rule", "expectedVersion"], "board-clear": ["rule", "expectedVersion"], "board-revert": ["rule", "expectedVersion", "version"], "board-adopt": ["rule", "expectedVersion", "proposalId"],
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
-  assert.equal(ACTIONS.length, 113 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 115 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -665,6 +666,10 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["workflow-resume", { payload: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, twice("Pause workflow aaaaaaaa again"), { action: "workflow-pause", body: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, "Resume workflow aaaaaaaa", "Resumed workflow aaaaaaaa of release-watch"],
     ["workflow-cancel", { payload: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, twice("A cancel cannot be taken back: the checkpoint is gone. The next event its dispatcher's inputs admit starts a new workflow."), null, "Cancel workflow aaaaaaaa", "Cancelled workflow aaaaaaaa of release-watch"],
     ["resident-restart", { payload: { name: "triage" } }, twice("A restart cannot be taken back: the stopped container is gone. Pause it to keep it stopped."), null, "Restart triage", "Asked resident triage to restart"],
+    // Issue #1266: a person's message to a resident, and its withdrawal, which says a delivered message may have been read.
+    ["resident-message", { payload: { name: "triage", id: "c".repeat(32), text: "x" } }, twice(`Withdraw message ${"c".repeat(32)} while it is queued or delivered; once delivered, triage may have read it`), { action: "resident-message-withdraw", body: { name: "triage", id: "c".repeat(32) } }, "Send to triage", "Sent a message to resident triage"],
+    ["resident-message-withdraw", { payload: { name: "triage", id: "c".repeat(32), delivered: true } }, twice(U.withdrawn), null, "Withdraw", `Withdrew message ${"c".repeat(32)} from resident triage, which it may have read`],
+    ["resident-message-withdraw", { payload: { name: "triage", id: "c".repeat(32), delivered: false } }, twice(U.withdrawn), null, "Withdraw", `Withdrew message ${"c".repeat(32)} from resident triage`],
     ["artifact-pin", { target: "resident|mini2|triage|decisions.html", payload: { pin: { kind: "resident", host: "mini2", subject: "triage", name: "decisions.html", type: "text/plain" } } }, twice("Unpin decisions.html"), { action: "artifact-unpin", body: { pin: "resident|mini2|triage|decisions.html" } }, "Pin it", "Pinned decisions.html to Overview"],
     ["artifact-unpin", { target: "run|mini1|gh-9575|report.html", payload: { pin: { kind: "run", host: "mini1", subject: "gh-9575", name: "report.html", type: "text/plain" }, hold: false } }, twice("Pin report.html again"), { action: "artifact-pin", body: { id: "gh-9575", name: "report.html", host: "mini1" } }, "Unpin it", "Unpinned report.html"],
     ["model-pool-check", { target: "row 1 pool", payload: { index: 0, rowDigest: "a".repeat(64), capMicros: 50_000, candidates: ["anthropic/claude-opus-5-5"] }, reserve: { dollarsMicros: 50_000 } }, twice("A check that started cannot be withdrawn; cancel a queued one from Runs"), null, "Check for up to $0.05", "Queued 1 model pool check of row 1"],
@@ -3685,7 +3690,8 @@ test("issue #1166: question-answer's two previews: a skill's question is a paid 
   assert.equal(change.undo, UNDO_SENTENCES.residentAnswer, "the banner after it says the same");
   assert.ok(String(doneBannerHtml(change)).includes(` No undo: ${esc(UNDO_SENTENCES.residentAnswer)}</p>`));
   assert.equal(ACTIONS.find((a) => a.name === "question-answer").paid, true, "the action itself stays paid");
-  assert.deepEqual(ACTIONS.filter((a) => a.mayBeFree === true).map((a) => a.name), ["question-answer"], "the one action that opts in");
+  // Issue #1266: and a message to a resident, free for a writer or a side with no model.
+  assert.deepEqual(ACTIONS.filter((a) => a.mayBeFree === true).map((a) => a.name), ["question-answer", "resident-message"], "the two actions that opt in");
 });
 
 // Issue #1175: an answer or a withdrawal this console wrote drops the fleet reader's question reads before the redraw it
@@ -3861,6 +3867,11 @@ after(async () => {
     await residentRedis.hdel("resident:paused", name);
     await residentRedis.del(`resident:restart:${name}`);
   }
+  // Issue #1266: each message resident's status, thread, counter, lease and every record on its thread.
+  for (const name of messageKeys) {
+    const ids = await residentRedis.zrange(`resident:msgs:order:${name}`, 0, -1);
+    await residentRedis.del(`resident:status:${name}`, `resident:msgs:order:${name}`, `resident:msgs:v:${name}`, `resident:lease:${name}`, ...ids.map((id) => `resident:msg:${id}`));
+  }
   await residentRedis.quit();
 });
 
@@ -3944,6 +3955,180 @@ test("resident-resume over its route: confirm, its preview names the kind and wh
   const agent = await c.cookieFor(AGENT_TOKEN);
   assert.equal((await c.act("resident-resume", { name: w.name }, agent)).status, 403);
   assert.equal((await c.act("resident-pause", { name: w.name }, agent)).json().unchanged, true, "paused already: an agent's pause previews");
+});
+
+// ---- a person's message to a resident (issue #1266) ---------------------------------------------------------------------
+
+/** The text the message tests send: it reaches the store and its preview, and never an audit row or a log line. */
+const MESSAGE_TEXT = "skip api-docs until monday, message-canary-5e1d";
+/**
+ * A resident whose entry takes messages from people (`messages.people`, with `pages`, a version 18 file), on database 0
+ * as `residentWorld`'s, its status written by the worker's own row builder: by default a running worker of this release,
+ * which says `messages` on it. `side` a model side (paid) or a writer (free); `people` false declares no `messages`.
+ */
+async function messageWorld({ side = "model", people = true, status = { state: "running", messages: { people: true } } } = {}) {
+  const { residentStatusKey, residentStatusRow } = await import("../../worker/src/resident-state.mjs");
+  const w = residentWorld({ side });
+  const file = JSON.parse(readFileSync(w.paths.triggersPath, "utf8"));
+  file.version = 18;
+  file.residents[w.name] = { ...file.residents[w.name], pages: {}, ...(people ? { messages: { people: true } } : {}) };
+  writeFileSync(w.paths.triggersPath, `${JSON.stringify(file, null, 2)}\n`);
+  const write = async (over) => (over === null ? w.redis.del(residentStatusKey(w.name)) : w.redis.set(residentStatusKey(w.name), JSON.stringify(residentStatusRow({ state: "running", host: "build3", at: new Date(T0).toISOString(), ...over })), "PX", 60_000));
+  await write(status);
+  messageKeys.push(w.name);
+  return { ...w, status: write };
+}
+/** The residents `messageWorld` made: their status, thread, counter, lease and records go in the hook that quits the client. */
+const messageKeys = [];
+
+test("resident-message over its route: a person's alone, refused in words before anything is written, and a confirm writes through the store's push with the text's sha256 in its audit row, never the text (#1266)", live, async () => {
+  const { makeResidentsService } = await import("../src/residents-view.mjs");
+  const { makeResidentMessages } = await import("../../worker/src/resident-messages.mjs");
+  const w = await messageWorld();
+  const store = makeResidentMessages({ redis: w.redis, now: () => T0 });
+  const freshId = () => createHash("sha256").update(`${Date.now()}:${Math.random()}`).digest("hex").slice(0, 32);
+  // The id the store takes is the one its preview named: the first two previews' ids are known here, the rest fresh.
+  const id = freshId();
+  const ids = [id, id];
+  const c = await start({ paths: w.paths, a: { residents: makeResidentsService({ triggersPath: w.paths.triggersPath, redis: w.redis, now: () => T0 }), residentMessageId: () => (ids.length > 0 ? ids.shift() : freshId()) } });
+  const refused = async (body, pattern, status = 400) => {
+    const p = await c.act("resident-message", { name: w.name, ...body });
+    assert.equal(p.status, status, p.text);
+    assert.match(p.json().error, pattern);
+  };
+  // The text first, as the store measures it: scrubbed as a steer message is, then 8 KiB at most, refused and never cut.
+  await refused({ text: " \u0007\u200b " }, /^the message is empty once its control characters are taken out; nothing was sent$/);
+  await refused({ text: "a".repeat(8193) }, /^the message is over 8 KiB \(8192 bytes\) once its control characters are taken out; nothing was sent, and nothing is cut: shorten it$/);
+  await refused({ text: "\ud800" }, /holds a broken character/);
+  const scrubbed = await c.act("resident-message", { name: w.name, text: `${"a".repeat(8190)}${"\u0007".repeat(40)}` });
+  assert.equal(scrubbed.status, 200, "measured after the scrub: 8,190 bytes are sent");
+  assert.match(scrubbed.json().summary[0], new RegExp(`\\(message ${id}, 8,?190 bytes\\)$`));
+  // Its worker says nothing of messages on its status: an earlier release, which delivers none.
+  await w.status({ state: "running" });
+  await refused({ text: MESSAGE_TEXT }, new RegExp(`^${w.name}'s worker on build3 is of an earlier release, which delivers no messages: message it once that worker is upgraded; nothing was sent$`));
+  await w.status(null);
+  await refused({ text: MESSAGE_TEXT }, new RegExp(`^build3's worker has said nothing of ${w.name} in the last day, so whether it delivers messages is not known; nothing was sent$`));
+  await w.status({ state: "paused", reason: "paused", messages: { people: true } });
+  // Sixteen open from people already: refused before the store's own cap says messages-full at the confirm.
+  for (let i = 0; i < 16; i++) assert.equal((await store.push({ to: w.name, by: "rob", text: `open ${i}` })).ok, true);
+  await refused({ text: MESSAGE_TEXT }, new RegExp(`^${w.name} already has 16 messages from people waiting, queued or delivered and not answered: withdraw one, or wait for its answer; nothing was sent$`));
+  for (const m of (await store.openFromPeople(w.name)).records.slice(0, 2)) assert.equal((await store.withdraw({ id: m.id })).ok, true);
+  // A paused model side: it gets it at its next start, its answer spends from its own day hold, and the audit keeps a digest.
+  const p = await c.act("resident-message", { name: w.name, text: MESSAGE_TEXT });
+  assert.equal(p.status, 200, p.text);
+  const pj = p.json();
+  assert.deepEqual([pj.agent.mode, pj.paid, pj.reserve, pj.danger, pj.confirmLabel], ["person", true, null, false, `Send to ${w.name}`]);
+  assert.equal(pj.afterDigest, sha256(MESSAGE_TEXT));
+  assert.deepEqual(pj.summary, [
+    `Send a message to resident ${w.name}, as alice (message ${id}, ${Buffer.byteLength(MESSAGE_TEXT)} bytes)`,
+    `It goes to ${w.name}'s read-only /inbox through its worker on build3, as data, never an instruction: ${w.name} is paused now, so it gets it at its next start.`,
+    `Its answer spends from ${w.name}'s own day hold ($4.00): no new reserve is taken.`,
+    `It gets one answer. Withdraw takes it back while it is queued or delivered; once delivered, ${w.name} may have read it.`,
+    "The audit log keeps the message's sha256, never its text.",
+    "Audited as resident-message",
+  ]);
+  assert.ok(pj.html.includes(MESSAGE_TEXT), "the text is in its preview, for the person who typed it");
+  // A second preview, then the cap filled between it and its confirm: the store's own refusal, in words.
+  const second = await c.act("resident-message", { name: w.name, text: "a second" });
+  const ok = await c.confirm("resident-message", pj.ticket);
+  assert.equal(ok.status, 200, ok.text);
+  const record = (await store.read(id)).record;
+  assert.deepEqual([record.state, record.from, record.text, record.digest], ["queued", { kind: "person", by: "alice" }, MESSAGE_TEXT, sha256(MESSAGE_TEXT)]);
+  const row = lastWrite(c);
+  assert.deepEqual([row.kind, row.target, row.outcome, row.afterDigest], ["resident-message", `${w.name}:${id}`, "ok", sha256(MESSAGE_TEXT)]);
+  assert.ok(!JSON.stringify(row).includes("message-canary"), "the audit row holds the digest, never the words");
+  assert.equal((await store.push({ to: w.name, by: "rob", text: "the sixteenth" })).ok, true);
+  const full = await c.confirm("resident-message", second.json().ticket);
+  assert.equal(full.status, 409, full.text);
+  assert.match(full.json().error, new RegExp(`^${w.name} already has 16 messages from people waiting`));
+  // A writer's answer spends nothing: free, so its confirm is no paid act.
+  const writer = await messageWorld({ side: "writer" });
+  const cw = await start({ paths: writer.paths, a: { residents: makeResidentsService({ triggersPath: writer.paths.triggersPath, redis: writer.redis, now: () => T0 }) } });
+  const free = (await cw.act("resident-message", { name: writer.name, text: MESSAGE_TEXT })).json();
+  assert.equal(free.paid, false);
+  assert.equal(free.summary[1].endsWith("within seconds while it runs. A paused or stopped resident gets it at its next start."), true, free.summary[1]);
+  assert.equal(free.summary[2], `${writer.name} calls no model, so its answer spends nothing.`);
+  // An entry that takes no messages from people, and a person-only action for an agent's or a viewer's session.
+  const none = await messageWorld({ people: false });
+  const cn = await start({ paths: none.paths, a: { residents: makeResidentsService({ triggersPath: none.paths.triggersPath, redis: none.redis, now: () => T0 }) } });
+  const off = await cn.act("resident-message", { name: none.name, text: MESSAGE_TEXT });
+  assert.match(off.json().error, new RegExp(`^${none.name} takes no messages from people: its entry's messages do not say people; nothing was sent$`));
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  const byAgent = await c.act("resident-message", { name: w.name, text: MESSAGE_TEXT }, agent);
+  assert.equal(byAgent.status, 403, byAgent.text);
+  assert.match(byAgent.json().error, /resident-message is person: A message into a running agent must come from a person\./);
+  assert.equal((await c.act("resident-message", { name: w.name, text: MESSAGE_TEXT }, await c.cookieFor(VIEW_TOKEN))).status, 403);
+});
+
+test("resident-message's preview counts the open messages from people as the push does, and says at least where its thread holds more ids than the store reads, so the confirm decides (#1266)", live, async () => {
+  const { makeResidentsService } = await import("../src/residents-view.mjs");
+  const { makeResidentMessages } = await import("../../worker/src/resident-messages.mjs");
+  const w = await messageWorld({ side: "writer" });
+  const store = makeResidentMessages({ redis: w.redis, now: () => T0 });
+  const residents = makeResidentsService({ triggersPath: w.paths.triggersPath, redis: w.redis, now: () => T0 });
+  const c = await start({ paths: w.paths, a: { residents } });
+  for (let i = 0; i < 16; i++) assert.equal((await store.push({ to: w.name, by: "rob", text: `open ${i}` })).ok, true);
+  const whole = await residents.openFromPeople(w.name);
+  assert.deepEqual([whole.records.length, whole.complete], [16, true], "a thread the store reads whole: the push's own count");
+  assert.match((await c.act("resident-message", { name: w.name, text: MESSAGE_TEXT })).json().error, /already has 16 messages from people waiting/);
+  // 199 ids older than all sixteen, whose records are gone (as a thread holds while its owed ones stay): the store reads
+  // the oldest 200, one of the sixteen among them, while the push counts every id the thread holds.
+  const filler = Array.from({ length: 199 }, (_, i) => [T0 - 60_000 - i, createHash("sha256").update(`${w.name}:${i}`).digest("hex").slice(0, 32)]);
+  await w.redis.zadd(`resident:msgs:order:${w.name}`, ...filler.flat());
+  const partial = await residents.openFromPeople(w.name);
+  assert.deepEqual([partial.records.length, partial.complete], [1, false]);
+  const p = await c.act("resident-message", { name: w.name, text: MESSAGE_TEXT });
+  assert.equal(p.status, 200, p.text);
+  assert.ok(p.json().summary.includes(`${w.name}'s thread holds more than 200 messages and this preview read its oldest 200, so at least 1 message from people waits of the 16 that may wait at once: Send counts them all, and sends nothing if 16 already wait.`), String(p.json().summary));
+  const full = await c.confirm("resident-message", p.json().ticket);
+  assert.equal(full.status, 409, full.text);
+  assert.match(full.json().error, new RegExp(`^${w.name} already has 16 messages from people waiting`), "the confirm counts them all");
+});
+
+test("resident-message-withdraw over its route: a queued message never reaches it; a delivered one it may have read; one withdrawn already changes nothing; a resident's or another's is refused (#1266)", live, async () => {
+  const { makeResidentsService } = await import("../src/residents-view.mjs");
+  const { makeResidentMessages } = await import("../../worker/src/resident-messages.mjs");
+  const w = await messageWorld();
+  const store = makeResidentMessages({ redis: w.redis, now: () => T0 });
+  const c = await start({ paths: w.paths, a: { residents: makeResidentsService({ triggersPath: w.paths.triggersPath, redis: w.redis, now: () => T0 }) } });
+  const queued = (await store.push({ to: w.name, by: "rob", text: MESSAGE_TEXT })).record;
+  const q = await c.act("resident-message-withdraw", { name: w.name, id: queued.id });
+  assert.equal(q.status, 200, q.text);
+  assert.deepEqual(q.json().summary, [`Withdraw message ${queued.id} to resident ${w.name}, sent by rob at 2026-10-15 12:00 UTC`, `It is queued: its worker has not delivered it, so ${w.name} never sees it.`, "Audited as resident-message-withdraw"]);
+  assert.equal(q.json().agent.mode, "person");
+  const done = await c.confirm("resident-message-withdraw", q.json().ticket);
+  assert.equal(done.status, 200, done.text);
+  assert.equal(done.json().change.summary, `Withdrew message ${queued.id} from resident ${w.name}`);
+  assert.equal((await store.read(queued.id)).record.state, "withdrawn");
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["resident-message-withdraw", `${w.name}:${queued.id}`, "ok"]);
+  assert.equal((await c.act("resident-message-withdraw", { name: w.name, id: queued.id })).json().unchanged, true);
+  // Delivered by its worker, behind its lease: the preview and the banner say it may have read it.
+  await w.redis.set(`resident:lease:${w.name}`, "lease-1", "PX", 60_000);
+  const delivered = (await store.push({ to: w.name, by: "rob", text: "delivered one" })).record;
+  assert.equal((await store.deliver({ name: w.name, id: delivered.id, seq: 1, host: "build3", declared: true, fence: { key: `resident:lease:${w.name}`, value: "lease-1" } })).ok, true);
+  const d = (await c.act("resident-message-withdraw", { name: w.name, id: delivered.id })).json();
+  assert.equal(d.summary[1], `It was delivered at 2026-10-15 12:00 UTC, so its worker removes its file from ${w.name}'s /inbox on its next pass, but ${w.name} may have read it already.`);
+  const dd = await c.confirm("resident-message-withdraw", d.ticket);
+  assert.equal(dd.json().change.summary, `Withdrew message ${delivered.id} from resident ${w.name}, which it may have read`);
+  // A resident's message to it is not a person's to withdraw: its partner, behind its own lease, sent it.
+  const partner = `q${w.name.slice(1)}`;
+  messageKeys.push(partner);
+  await w.redis.set(`resident:lease:${partner}`, "lease-2", "PX", 60_000);
+  const fromPartner = (await store.send({ from: partner, to: w.name, text: "y", declared: true, host: "build3", fence: { key: `resident:lease:${partner}`, value: "lease-2" } })).record;
+  assert.equal(fromPartner.state, "queued");
+  const notPerson = await c.act("resident-message-withdraw", { name: w.name, id: fromPartner.id });
+  assert.equal(notPerson.status, 400, notPerson.text);
+  assert.equal(notPerson.json().error, "that message is a resident's, not a person's, so it is not a person's to withdraw; nothing was changed");
+  // A person's message past its 7 days, still queued in its record (nothing settled it yet): expired at the preview's clock.
+  const old = (await makeResidentMessages({ redis: w.redis, now: () => T0 - 8 * 24 * 3600_000 }).push({ to: w.name, by: "rob", text: "an old one" })).record;
+  assert.equal((await store.read(old.id)).record.state, "queued", "its record still says queued");
+  assert.equal((await c.act("resident-message-withdraw", { name: w.name, id: old.id })).json().error, "that message expired: it was not answered within 7 days, so it no longer waits; nothing was changed");
+  // One it sent to another resident, or none, is not this one's.
+  const sent = (await store.send({ from: w.name, to: "other", text: "x", declared: true, host: "build3", fence: { key: `resident:lease:${w.name}`, value: "lease-1" } })).record;
+  assert.match((await c.act("resident-message-withdraw", { name: w.name, id: sent.id })).json().error, /^that message is not to /);
+  assert.equal((await c.act("resident-message-withdraw", { name: w.name, id: "e".repeat(32) })).status, 404);
+  assert.match((await c.act("resident-message-withdraw", { name: w.name, id: "nope" })).json().error, /^id must be a message's id/);
+  assert.equal((await c.act("resident-message-withdraw", { name: w.name, id: delivered.id }, await c.cookieFor(AGENT_TOKEN))).status, 403);
 });
 
 test("a pause the fleet chat made on its own is called the fleet chat's in the resume preview, for whom it acted, and resumes like any (#1234)", live, async () => {
@@ -7755,7 +7940,7 @@ test("every action's preview was held to the copy rules: no arrow, no empty item
 test("leak canary: no audit row or log line carries a token, the answer text or a secret reference; every audit chain verifies", () => {
   assert.ok(seen.audit.length > 20 && seen.logs.length > 20, "the canary saw real traffic");
   for (const [kind, list] of Object.entries({ audit: seen.audit, logs: seen.logs })) {
-    for (const text of list) for (const needle of [OP_TOKEN, VIEW_TOKEN, "pdc_", "answer-canary", "steer-canary", "secret-ref-canary", "secret-pass"]) assert.ok(!text.includes(needle), `${kind} carries ${needle.slice(0, 6)}: ${text.slice(0, 120)}`);
+    for (const text of list) for (const needle of [OP_TOKEN, VIEW_TOKEN, "pdc_", "answer-canary", "steer-canary", "message-canary", "secret-ref-canary", "secret-pass"]) assert.ok(!text.includes(needle), `${kind} carries ${needle.slice(0, 6)}: ${text.slice(0, 120)}`);
   }
   for (const body of seen.bodies) for (const needle of [OP_TOKEN, VIEW_TOKEN, "secret-ref-canary", "secret-pass"]) assert.ok(!body.includes(needle), `a response carries ${needle.slice(0, 6)}`);
   for (const dir of logsDirs) {

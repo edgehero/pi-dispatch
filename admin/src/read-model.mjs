@@ -44,6 +44,7 @@ import { DEFAULT_VALKEY_URL, artifactsDirPath, logsDirPath, defaultSandboxDir, d
 import { JOB_IDLE_MINUTES_DEFAULT, JOB_STALL_MINUTES_DEFAULT } from "@edgehero/pi-dispatch/job-limit-rules";
 import { settingsFilePath, readOverlay, readOverlayDocument, writeOverlay, KNOWN_KEYS, OPERATOR_ONLY_KEYS } from "@edgehero/pi-dispatch/runtime-settings";
 import { DOLLAR_ENV_NAMES, DOLLAR_SETTING_KEYS, checkDollarInvariant, formatMicros } from "@edgehero/pi-dispatch/money";
+import { makeResidentMessages, residentMessageView, residentMessagesVersionKey } from "@edgehero/pi-dispatch/resident-messages";
 import { makeQuestionStore, publicQuestion, QUESTION_FINISHED_TTL_MS, questionChoicesOf, questionRequestOf, questionStateForRun, residentQuestionWordsOf } from "@edgehero/pi-dispatch/question-record";
 import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
 import { questionRecordOf, requestRecordOf, modelRolesTelemetryOf, roleChoiceOf, approvalRecordOf, recordedMainCredential, BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, OPENSHELL_RULE_HOSTS_MAX, RECOVER_SKIPPED_REASONS, STEER_SKIPPED_REASONS, recordedBundle, recordedSecretFiles, recordedCheckpoints, recordedOpenshell, recordedPrivateEndpoints, recordedSecretsProfile, recordedRecovered, makeReadRecord, recordedRecoveryOf, sanitizeJobId, targetFor, queuedAtOf, UNREADABLE_RECORD } from "@edgehero/pi-dispatch/run-history";
@@ -5965,6 +5966,8 @@ export function createFleetReader(
   // Issue #1166: each resident page's last full read, `name -> { sha, page, unknown, version, questions, at }`
   // (`residentLivingPage`).
   const livingKept = new Map();
+  // Issue #1266: each resident page's last read of its message thread, `name -> { version, at, read }` (`residentThread`).
+  const threadKept = new Map();
   // Issue #1175: moved on by `forgetQuestions`, an answer or a withdrawal this console wrote. A read begun before it is
   // handed to its caller and never kept, so no count read before the write outlives it.
   let questionsEpoch = 0;
@@ -7420,6 +7423,39 @@ export function createFleetReader(
         while (livingKept.size > RESIDENT_LIVING_KEPT) livingKept.delete(livingKept.keys().next().value);
       }
       return { read, questions };
+    },
+    // A resident's message thread for its page (issue #1266, `p-lp-messages`): its newest RESIDENT_THREAD_SHOWN records
+    // through the worker's own store (`makeResidentMessages(...).thread`), as read at this reader's clock, so a person's
+    // message past its 7 days reads expired. `{ ok, records, unreadable }`, or `{ error }` where Valkey did not answer
+    // within `boundMs`; never throws.
+    //
+    // The records are read again only where the thread's counter (`resident:msgs:v:<name>`, raised by every write that
+    // touches the thread) moved, or the last read is RESIDENT_RECORDS_KEEP_MS old, since expiry is read and moves no
+    // counter; else the kept records, judged again at now. A page's live view asks every two seconds, and a thread is up
+    // to 30 records of 8 KiB. A counter that is gone (no write for 35 days, the thread's own life) is a thread with none,
+    // read as one key. Kept per name, at most RESIDENT_LIVING_KEPT names, the oldest dropped first.
+    async residentThread(name, { boundMs = FLEET_READ_TIMEOUT_MS } = {}) {
+      const at = nowFn();
+      const late = { error: "ETIMEDOUT" };
+      try {
+        const version = await withTimeout(redis.get(residentMessagesVersionKey(name)), boundMs, late);
+        if (version === late) return late;
+        const kept = threadKept.get(name) ?? null;
+        threadKept.delete(name);
+        if (version === null) return { ok: true, records: [], unreadable: 0 };
+        let read;
+        if (kept !== null && kept.version === version && at >= kept.at && at - kept.at < RESIDENT_RECORDS_KEEP_MS) {
+          read = kept.read;
+          threadKept.set(name, kept);
+        } else {
+          read = await withTimeout(makeResidentMessages({ redis, now: () => at }).thread(name, { limit: RESIDENT_THREAD_SHOWN, now: at }), boundMs, late);
+          if (read?.ok) threadKept.set(name, { version, at, read });
+        }
+        while (threadKept.size > RESIDENT_LIVING_KEPT) threadKept.delete(threadKept.keys().next().value);
+        return read?.ok ? { ...read, records: read.records.map((r) => residentMessageView(r, at)) } : read;
+      } catch (error) {
+        return { error: typeof error?.code === "string" ? error.code : "error" };
+      }
     },
     // The kill switch (issue #642): ONE funnel with the tools' `killSwitchSet`, so a resume across two disagreeing
     // Valkeys is refused here too. Returns `killSwitchSet`'s shape: `{ refused }`, or `{ results: [{ url, shown, res }],
@@ -9271,6 +9307,8 @@ function readChainCount(sessionsDir, key, fs) {
 
 /** Issue #1166: how long a resident page's records are kept while nothing says one moved, and for how many residents. */
 export const RESIDENT_RECORDS_KEEP_MS = 30_000;
+/** Issue #1266: the newest records of a resident's message thread its page draws. */
+export const RESIDENT_THREAD_SHOWN = 30;
 export const RESIDENT_LIVING_KEPT = 32;
 /** The most open questions skills asked that the console reads off the question store's index in one read (issue #917). */
 export const OPEN_QUESTIONS_MAX = 200;

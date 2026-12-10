@@ -2467,6 +2467,33 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-SCREENS
 
+- **AMENDED 2026-12-10 (#1266), a resident's Messages** (`REQ-RESIDENT-MESSAGES`): a resident's page
+  (`/automation/residents/<name>`) shall draw Messages (`p-lp-messages`) under Its page, in the content and order of
+  WorkResident's `p-wrs2-messages`, on today's page until #1359 moves the page into the Work layout: the compose box with
+  its Preview (`resident-message`), drawn for an operator on a console that takes changes where the entry says
+  `messages.people` and its worker's status says it delivers them (`messages`); where a message goes, as data and never
+  an instruction, and who pays for its answer (a model side's own day hold, no new reserve; any other side nothing); the
+  thread, newest first and at most `RESIDENT_THREAD_SHOWN` (30), read through the worker's store and again only where
+  `resident:msgs:v:<name>` moved or 30 seconds passed, each row who (a person's session name, "To <name>" or "From
+  <name>"), when, its words, its state in words (queued and where it waits, delivered, answered with the answer under
+  it, withdrawn before or after its delivery, refused with why, expired), and Withdraw on a person's queued or delivered
+  message, for an operator on a console that takes changes wherever its action is allowed (also with no box: people
+  turned off, its state not known, a worker of an earlier release); then that each message gets one answer, the pair its entry declares, and where each kind is audited. The
+  words share the page's budget rule (`RESIDENT_WORDS_BUDGET`, cut past it with a link to `?message=<id>`, which draws
+  that one whole). It says, with no box, a worker of an earlier release that delivers none and an entry that takes no
+  messages from people (its pair's messages still drawn); a paused or stopped resident's message waits for its next
+  start; a thread Valkey did not answer is Not known, never none; an entry the page could not read (the triggers file
+  unread or not loading here) says so, draws its thread and neither the box, Message it nor Withdraw. A viewer reads counts and states, never a word, a
+  person's name, the box or Withdraw, also on a live tick, whose load the render judges by role; an agent token's load
+  reads no thread and draws none; a load made for the fleet chat keeps counts and states. The title bar gains Message
+  it, a link to the box, for an operator where the box is drawn. An entry without `messages` draws no panel. The page is
+  live: a new message or answer is drawn without a reload. Acceptance: `admin/test/console-resident-messages.test.mjs`,
+  `admin/test/read-model-pages.test.mjs` (the thread's read), the panel goldens `resident-messages.operator`,
+  `resident-messages.viewer`, `resident-messages-paused.operator`, `resident-messages-off.operator`,
+  `resident-messages-older-worker.operator`, `resident-messages-unknown.operator`, `resident-messages-none.operator` and
+  `resident-messages-file-unread.operator`,
+  drawn from threads the store's own writes made (`admin/test/fixtures/resident-messages-seed.json`), and the
+  ResidentPage ledger.
 - **AMENDED 2026-12-08 (central lists, the console half), Projects > Lists**: Projects shall carry a third tab, Lists
   (`/projects/lists`, viewer, not live), beside All projects and Timeline (`REQ-ROADMAPS` "Acceptance (central lists,
   the console half)"). It shall list every declared central list with its name, its projects and its Now limit, and a
@@ -4831,6 +4858,22 @@ writes retain their existing interactive confirmation. This adds no unattended p
   restarting; an ask already waiting previews as unchanged, and one written between the preview and the confirm is
   refused, nothing more asked. Its button sits on the resident's own page beside Pause while its worker runs it. Its
   tool is `dispatch_resident_restart`.
+- **AMENDED 2026-12-10 (#1266)**: two actions on a resident's messages (`REQ-RESIDENT-MESSAGES`), each a person's
+  (`ACTION_AGENT_POLICIES`, `person`, as `steer` and `steer-withdraw` are: no tool reaches either, an agent token is
+  refused at the preview, and the fleet chat drafts neither) and audited as a `write` row of its kind whose target is
+  `<name>:<id>`. `resident-message` sends a person's message, written through the worker's own store (`push`), the id
+  the preview names: the text in its preview alone and its sha256 the row's `afterDigest`, never the text. It is paid
+  for a model side, as `steer` is (its answer spends from the day hold its segment already holds, so it takes no new
+  reserve and its preview says so), and free for a writer or a side with no model, as a resident's question's answer
+  is (`mayBeFree`). Its preview refuses, in words and before anything is written, an entry without `messages.people`, a
+  worker whose status says nothing of messages (an earlier release, or no word in a day), an empty text and one over 8
+  KiB after the steer inbox's scrub (measured as the store measures it, never cut), and 16 already open from people
+  (counted as the store's push counts them; where the thread holds more ids than the store reads, the preview says "at
+  least" and the confirm's push decides); it
+  says where the message goes, that a paused or stopped resident gets it at its next start, that the audit keeps its
+  sha256, and who pays. Every word the store answers at the confirm is a sentence. `resident-message-withdraw` (free)
+  withdraws a person's queued or delivered message, any person's, as `steer-withdraw` does; its preview says a queued one
+  never reaches the resident and a delivered one may have been read, and so does its banner.
 - **AMENDED 2026-11-29 (#917)**: two person-only actions on a question record, each audited by the action funnel:
   `question-answer` (paid: it starts the asking trigger's new run, whose cap the preview shows; the question named by
   its record's id and the generation the page drew, so a question asked again since refuses) and `question-withdraw`
@@ -11414,8 +11457,9 @@ says so in its own words.
   start (`messages-not-built`). **The delivery and the outbox LANDED 2026-12-10** (#1266): a worker of that release
   starts such an entry, delivers its messages into `/inbox/messages`, sends and answers from its `/pages/outbox.json`,
   and its runner gives it `messages_read`, `message_reply` and `message_send` and a desk its replies, on an image that
-  declares `residentMessages` (`INT-RESIDENT-RUNTIME-CONTRACT`, "Its messages"). The console's panel and actions amend
-  this entry as they land. Its constitutional terms are `CONST-ISOLATION-CONTAINER-PER-JOB`'s, AMENDED and approved by the owner on
+  declares `residentMessages` (`INT-RESIDENT-RUNTIME-CONTRACT`, "Its messages"). **The console's part LANDED
+  2026-12-10** (#1266): a resident's page draws its Messages (`REQ-OPERATOR-CONSOLE-SCREENS`) and a person sends and
+  withdraws there (`resident-message`, `resident-message-withdraw`, `REQ-OPERATOR-CONSOLE-ACTIONS`). Its constitutional terms are `CONST-ISOLATION-CONTAINER-PER-JOB`'s, AMENDED and approved by the owner on
   2026-12-09.
 - **What a person may do**: send a message to one resident whose entry says `messages.people: true`, from that
   resident's console page, and read its thread there (the messages to and from it, newest first); withdraw a person's
@@ -11472,7 +11516,12 @@ says so in its own words.
   stop, the status's `messages`), `worker/test/resident-questions.test.mjs` (a message's file survives the questions
   pass), `worker/test/image-preflight.test.mjs` (`residentMessages` required, an older image refused),
   `image/runner/test/resident-messages.test.mjs` and `image/runner/test/desk.test.mjs` (the tools, the framed text
-  only, the desk's replies, at most three, and its wake).
+  only, the desk's replies, at most three, and its wake). **The console (2026-12-10)**:
+  `admin/test/console-resident-messages.test.mjs` (a viewer's page and a live tick drawn for a viewer hold no word and no
+  name, an agent's load reads no thread, the fleet chat's page read and its resident read hold no word, Message it only
+  where the box is, every state, every closed word a sentence, a new message pushed into an open page, the goldens' seed
+  the store's own writes) and `admin/test/console-actions.test.mjs` (each preview refusal, the push and its audit row's
+  digest, a withdrawal that says a delivered message may have been read, an agent token refused).
 - **Traces to**: `CONST-ISOLATION-CONTAINER-PER-JOB`, `REQ-RESIDENT-SERVICES`, `REQ-FLEET-CHAT`,
   `DES-RESIDENT-MESSAGES-VIA-THE-WORKER`, `INT-RESIDENT-MESSAGES-KEY`, `INT-RESIDENTS-BLOCK`,
   `INT-RUN-HISTORY-FILE-CONTRACT`, `OQ-062`.
@@ -12028,6 +12077,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-10 (#1266: a resident's Messages in the console) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a resident's page draws Messages (`p-lp-messages`) under Its page in WorkResident's content and order, until #1359 moves the page: the box with its Preview where the entry takes people's messages and its worker delivers them, where a message goes and who pays, the thread newest first with each answer under its message and Withdraw, and where each kind is audited; its states (an earlier worker, no people, paused or stopped, Not known, none yet, an entry the page could not read); Withdraw wherever its action is allowed, also with no box; a viewer's counts and states with no word, name or refused record's word, also from a live tick's load; Message it in the title bar; live without a reload. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `resident-message` (paid for a model side as `steer` is, with no new reserve; free otherwise, `mayBeFree`) and `resident-message-withdraw`, both person-only, audited with the text's sha256 and never the text, each refusal in words. **`REQ-RESIDENT-MESSAGES` AMENDED**: its console part LANDED, and its acceptance names the console's tests. **UNCHANGED, checked**: `REQ-STEER-RUNNING-JOB` (the run page's steer is as it was), `REQ-FLEET-CHAT` (it gains no tool; its page read keeps a resident's messages as counts and states), `REQ-RESIDENT-SERVICES` (the residents rows gain the status's `messages` fact, a closed boolean), `REQ-CONSOLE-SECURITY` (the routes come from the action table with its guards), the requirement's destructive list (neither action is destructive). **Code evidence**: admin/src/console/panels/residents.mjs -> residentMessages, residentMessagesState, residentTitleEnd; admin/src/console/resident-actions.mjs -> RESIDENT_ACTIONS, RESIDENT_WRITE_RULES, RESIDENT_MESSAGE_REFUSAL_WORDS; admin/src/action-policy.mjs -> ACTION_AGENT_POLICIES; admin/src/read-model.mjs -> residentThread, RESIDENT_THREAD_SHOWN; admin/src/residents-view.mjs -> residentThreadView, makeResidentsService, readResidentLocal, residentsForRole; admin/src/console/pages.mjs -> PAGE_PANELS, PAGE_READS, loadPageData; admin/src/chat-reads.mjs -> pageForChat. |
 | 2026-12-10 (#1266: the messages delivered, sent and answered) | **`REQ-RESIDENT-MESSAGES` AMENDED**: an answer to a resident travels on its original's pair, judged the same on both workers; its delivery and outbox LANDED (a worker of this release starts an entry with `messages`, delivers into `/inbox/messages`, sends and answers from `/pages/outbox.json`; the runner's three tools and the desk's replies; the image capability `residentMessages`), and its acceptance gains the tests that hold them. **UNCHANGED, checked**: `REQ-RESIDENT-FORGE-READ` (still refused, `forge-read-not-built`; an outbox `read` entry is refused `not-built`), `REQ-QUESTION-LIFECYCLE` (the questions pass removes only top-level files, held by a test), `REQ-RESIDENT-SERVICES` (its trust row already names the declared pair), `REQ-FLEET-CHAT` (it takes no messages). **Code evidence**: worker/src/resident-message-flow.mjs -> makeResidentMessageFlow; worker/src/start.mjs (messagesBuilt); image/runner/src/resident-messages.mjs -> createResidentMessages. |
 | 2026-12-10 (#1293, PR 3, host requests) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet "a host's operations are buttons": the four person-only actions `host-doctor`, `host-restart` (drained by a deadline, or now as a danger confirm), `receiver-restart` (a danger confirm) and `egress-start`, their previews the host's own plan in words with the ticket binding its digest, their terminal Undo, the buttons on today's pages each with its command folded, the "runs with older settings" mark and line, and the asked-and-not-yet lines; the (g10) sub-bullet AMENDED: "Run doctor from Set up" gave way to a Run doctor button on every host; the list of destructive actions names `receiver-restart`, and `host-restart` where its preview is a restart now. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (each operation a person's alone, nothing of a plan's private fields on a read path, `PI_HOST_REQUESTS` never set from a browser; `PI_SERVICE_MANAGED` is a unit's marker, never a deployment key), `REQ-BROWSER-FIRST-RUN-SETUP` (the setup child as it is). **Code evidence**: admin/src/console/host-actions.mjs -> HOST_ACTIONS, HOST_WRITE_RULES, planLines, hostReasonWords; admin/src/action-policy.mjs; admin/src/console/actions.mjs -> PAGE_UNASKABLE, metaOf; admin/src/console/panels/common.mjs -> hostOperation, hostAskBlocked, doctorAskedLine, restartNeededMark; admin/src/console/panels/host.mjs -> hostOperations, hostDoctor; admin/src/console/panels/fleet.mjs; admin/src/console/panels/run.mjs; admin/src/console/panels/overview.mjs; admin/src/console/panels/setup.mjs; admin/src/console/panels/connections.mjs; admin/test/console-actions.test.mjs. |
 | 2026-12-09 (#1336, #1337, a person's levers on a wait) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: two NEW bullets at its top. `start-now` starts a job held on its date or its wait check (`deferred-start`, `wait-hold`, `wait-throttled`, `wait-unclear`) at its next pickup, from Waitlists, Fleet's Delayed card and its run page: a paid preview of what is skipped and what still applies, a confirm that refuses a job whose wait moved, the run record's `startedNow` and an audit row naming who; an older worker holds the job as before. `cooldown-clear` clears one model's cooldown from Models or a waiting job: a preview of the model, its end and the jobs held by it, a compare-and-delete confirm and the jobs woken. Both agent policy `person`. |

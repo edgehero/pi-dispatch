@@ -134,6 +134,10 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "answer-draft-drop": rule("person", "Draft decisions belong to the person answering."),
   "steer": rule("person", "A message into a running agent must come from a person."),
   "steer-withdraw": rule("person", "A person owns the message being withdrawn."),
+  // Issue #1266: a message to a resident and its withdrawal are a person's, as a steer is: no agent token, no tool and
+  // not the fleet chat sends one (REQ-RESIDENT-MESSAGES, "Person-only").
+  "resident-message": rule("person", "A message into a running agent must come from a person."),
+  "resident-message-withdraw": rule("person", "A person owns the message being withdrawn."),
   "run-fork": rule("person", "A fork needs the operator's terminal."),
   // Issue #1293 (INT-HOST-REQUESTS): an operation a host's worker carries out, a person's alone (no tool, no agent token,
   // no fleet chat card), the owner's decision of 2026-12-09.

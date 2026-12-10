@@ -693,6 +693,33 @@ the next cycle.
 To move a resident with messages to another worker, move `inbox/messages` and `messages.seq` with `inbox/` and
 `inbox.seq` (above), so the numbers go on. A message already delivered is never written again, on that host or another.
 
+### Messages in the console
+
+A resident whose entry has `messages` has a **Messages** card on its page, under Its page (`/automation/residents/triage`):
+
+- **The box**, with **Preview**: where its entry says `people: true` and its worker delivers messages. **Message it**
+  in the title bar jumps to it. The preview shows the words as they will be kept (scrubbed as a steer message is) and
+  says where it goes, that a paused or stopped resident gets it at its next start, and who pays: a model side's answer
+  spends from its own day hold, with no new reserve, and any other side's spends nothing. Nothing is sent until
+  **Send**. It is refused, saying why, for an empty message, one over 8 KiB (never cut), 16 messages from people
+  already waiting, an entry that takes none from people, or a worker of an earlier release, which delivers none.
+- **The thread**, newest first: who sent each (a person's session name, "To labeler" or "From labeler"), when, its
+  words, and its state: queued (and where it waits: within seconds while the resident runs, else at its next start),
+  delivered, answered with the answer under it, withdrawn (before or after its delivery), refused with why, or
+  expired. **Withdraw** takes a person's message back while it is queued or delivered, whoever sent it; once delivered
+  its worker removes the file, and the preview says the resident may have read it. Long words are cut past the card's
+  share, with a link that shows that message whole.
+- Under it, that each message gets one answer, the pair its entry declares, and where each is audited: a person's
+  message and its withdrawal in the console's audit log (its sha256, never its words), and the resident's sends,
+  answers and deliveries in its worker's resident audit on its host.
+
+A viewer sees each message's state and time and the counts, never its words, who sent it, the box or Withdraw. An agent
+token reads none of a resident's messages, and no tool sends or withdraws one: a message is a person's, so the fleet chat
+has no tool for it either, and the pages it reads hold the counts and states alone. A Valkey that did not answer says
+the thread is not known, never that there is none. A triggers file the console could not read is said too: the thread
+is shown, with no box and no Withdraw, until it is read. The card updates live, so a new message or its answer shows
+without a reload.
+
 ### An item's text
 
 A resident that holds no forge token, a starter's desk among them, can ask its worker for the text of an issue or pull
@@ -876,6 +903,8 @@ here once), and where its state holds it, the sentence that says what. Then:
   holds its lease; its models, each with its input rate from pi's catalog (more than two folded as "5 decision models
   and 1 chat model on openrouter"), and its keys by name, or its forge credential; what it reaches, with a grant a check
   found not holding or a proxy no check could read beside it; what it reads; its exchange; its pages.
+- **Messages**, where its entry has `messages` ([above](#messages-in-the-console)): the box, the thread and Withdraw;
+  a viewer its counts and states.
 - **Segments**: when each started, how long it lasted, why it ended (an operator's) and what it settled; how a segment
   settles is said once, under the table.
 - **Pages**: the files it keeps in `/pages`, each with its time and size, opened through the console.

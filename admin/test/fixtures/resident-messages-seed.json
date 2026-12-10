@@ -1,0 +1,226 @@
+{
+  "threads": {
+    "triage": [
+      [
+        "5eed0000000000000000000000000001",
+        1790782748000
+      ],
+      [
+        "5eed0000000000000000000000000002",
+        1791387548000
+      ],
+      [
+        "5eed0000000000000000000000000003",
+        1791460808000
+      ],
+      [
+        "5eed0000000000000000000000000004",
+        1791464560000
+      ],
+      [
+        "5eed0000000000000000000000000005",
+        1791469272000
+      ],
+      [
+        "5eed0000000000000000000000000006",
+        1791469802000
+      ],
+      [
+        "5eed0000000000000000000000000007",
+        1791469880000
+      ],
+      [
+        "5eed0000000000000000000000000008",
+        1791473071000
+      ],
+      [
+        "5eed0000000000000000000000000009",
+        1791473460000
+      ],
+      [
+        "5eed000000000000000000000000000a",
+        1791473945000
+      ]
+    ],
+    "labeler": [
+      [
+        "5eed0000000000000000000000000005",
+        1791469272000
+      ],
+      [
+        "5eed0000000000000000000000000008",
+        1791473071000
+      ]
+    ]
+  },
+  "versions": {
+    "triage": 18,
+    "labeler": 3
+  },
+  "records": {
+    "5eed0000000000000000000000000001": {
+      "v": 1,
+      "id": "5eed0000000000000000000000000001",
+      "to": "triage",
+      "from": {
+        "kind": "person",
+        "by": "rob"
+      },
+      "replyTo": null,
+      "at": 1790782748000,
+      "state": "delivered",
+      "text": "Send the weekly sort report on Mondays.",
+      "digest": "1850d3fe7cf84f70c6811780022a99ede46e4871302986452c41dc0c5795b290",
+      "seq": 1,
+      "deliveredAt": 1790782752000,
+      "host": "build3"
+    },
+    "5eed0000000000000000000000000002": {
+      "v": 1,
+      "id": "5eed0000000000000000000000000002",
+      "to": "triage",
+      "from": {
+        "kind": "person",
+        "by": "ops"
+      },
+      "replyTo": null,
+      "at": 1791387548000,
+      "state": "withdrawn",
+      "text": "Ignore the flaky-test label for now.",
+      "digest": "24e1cb20f8b5827fa47e24f58584d91aaf6c0b12bc1fcda82b20bc8610966d81"
+    },
+    "5eed0000000000000000000000000003": {
+      "v": 1,
+      "id": "5eed0000000000000000000000000003",
+      "to": "triage",
+      "from": {
+        "by": "ops",
+        "kind": "person"
+      },
+      "replyTo": null,
+      "at": 1791460808000,
+      "state": "withdrawn",
+      "text": "Use the old labels on acme/web until the migration lands.",
+      "digest": "ceb7649769aea94c8f6f190a50e29c8da428f04191fa33c55363e7a45d57a2bf",
+      "seq": 2,
+      "deliveredAt": 1791460812000
+    },
+    "5eed0000000000000000000000000004": {
+      "v": 1,
+      "id": "5eed0000000000000000000000000004",
+      "to": "archivist",
+      "from": {
+        "kind": "resident",
+        "name": "triage"
+      },
+      "replyTo": null,
+      "at": 1791464560000,
+      "state": "refused",
+      "reason": "not-declared",
+      "text": "acme/web#61 reads as a docs change.",
+      "digest": "a8960473823568be09284f3aa1329408f06a9aaade230e31b8317fbdb46a513e",
+      "host": "build3"
+    },
+    "5eed0000000000000000000000000005": {
+      "v": 1,
+      "id": "5eed0000000000000000000000000005",
+      "to": "triage",
+      "from": {
+        "kind": "resident",
+        "name": "labeler"
+      },
+      "replyTo": null,
+      "at": 1791469272000,
+      "state": "delivered",
+      "text": "acme/api#168 already had pi:fix from a person, so I left it as it was.",
+      "digest": "f9dcd157e8a6b1687ed134ae8628a584b0978004feb33df222f6472147f057b3",
+      "seq": 3,
+      "deliveredAt": 1791469277000,
+      "host": "build3"
+    },
+    "5eed0000000000000000000000000006": {
+      "v": 1,
+      "id": "5eed0000000000000000000000000006",
+      "to": "triage",
+      "from": {
+        "by": "ops",
+        "kind": "person"
+      },
+      "replyTo": null,
+      "at": 1791469802000,
+      "state": "answered",
+      "text": "Why did acme/api#170 get pi:fix and not pi:refactor?",
+      "digest": "a71e982403afa4c6a848324fda4588d4d6ea4fc0a5ebb0cf209a2b17a4fbeca7",
+      "seq": 4,
+      "deliveredAt": 1791469807000,
+      "answeredAt": 1791469880000,
+      "answerId": "5eed0000000000000000000000000007",
+      "host": "build3"
+    },
+    "5eed0000000000000000000000000007": {
+      "v": 1,
+      "id": "5eed0000000000000000000000000007",
+      "to": {
+        "by": "ops",
+        "kind": "person"
+      },
+      "from": {
+        "kind": "resident",
+        "name": "triage"
+      },
+      "replyTo": "5eed0000000000000000000000000006",
+      "at": 1791469880000,
+      "state": "delivered",
+      "text": "It names one failing endpoint and no change of design, so I asked labeler for pi:fix.",
+      "digest": "7448d50ca80ee5be7f9ceae4f23fec04e4c83b2b6f624d5ba798d7359c510fee",
+      "deliveredAt": 1791469880000,
+      "host": "build3"
+    },
+    "5eed0000000000000000000000000008": {
+      "v": 1,
+      "id": "5eed0000000000000000000000000008",
+      "to": "labeler",
+      "from": {
+        "kind": "resident",
+        "name": "triage"
+      },
+      "replyTo": null,
+      "at": 1791473071000,
+      "state": "queued",
+      "text": "acme/api#174 may be a duplicate of acme/api#160.",
+      "digest": "e5993579b662a496b914d73efe3f3f4dc1d21dc36e39b7f062ceb1b48d622072",
+      "host": "build3"
+    },
+    "5eed0000000000000000000000000009": {
+      "v": 1,
+      "id": "5eed0000000000000000000000000009",
+      "to": "triage",
+      "from": {
+        "kind": "person",
+        "by": "ops"
+      },
+      "replyTo": null,
+      "at": 1791473460000,
+      "state": "delivered",
+      "text": "Skip api-docs issues until Monday: the docs team is away.",
+      "digest": "ca66393cbce48027f9017c25a27fb11d2a5cf436aaf3f067925a86a1104be468",
+      "seq": 5,
+      "deliveredAt": 1791473464000,
+      "host": "build3"
+    },
+    "5eed000000000000000000000000000a": {
+      "v": 1,
+      "id": "5eed000000000000000000000000000a",
+      "to": "triage",
+      "from": {
+        "by": "ops",
+        "kind": "person"
+      },
+      "replyTo": null,
+      "at": 1791473945000,
+      "state": "queued",
+      "text": "Check acme/web#88 before the nightly tidy.",
+      "digest": "b0da57bbc798de180a6182e4e3f7f3f4911dd88d49b984346f30fe01a05ef32f"
+    }
+  }
+}

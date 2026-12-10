@@ -159,7 +159,9 @@ export function finishAnswer(value, max = CHAT_READ_MAX_BYTES) {
 }
 
 /** The person a read is made for, as `loadPageData` takes it: their role, and whether the console takes changes. */
-const whoOf = (who, d) => ({ role: chatRoleOf(who?.role), readOnly: Boolean(d.readOnly?.()), ...(typeof who?.person === "string" ? { person: who.person } : {}) });
+// Issue #1266: `chat`, a load made for the fleet chat, never a person's own page: a resident's messages are read as counts
+// and states then (`loadPageData`'s thread read), so no person's message reaches a model.
+const whoOf = (who, d) => ({ role: chatRoleOf(who?.role), readOnly: Boolean(d.readOnly?.()), chat: true, ...(typeof who?.person === "string" ? { person: who.person } : {}) });
 
 /** The deadline of one tool call (`pageDeadline`'s shape on the monotonic clock, no grace), `ms` from now. */
 export function readDeadline(ms = CHAT_READ_DEADLINE_MS, { clock, timers } = {}) {
