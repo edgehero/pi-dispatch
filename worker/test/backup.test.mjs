@@ -5,6 +5,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync, 
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { test } from "node:test";
+import { BACKUP_ENDING_REASONS } from "../src/setup-contract.mjs";
 import { BACKUP_FORMAT, BACKUP_SAFETY_REASONS, BACKUP_STORES, MANIFEST_NAME, REPORT_DEADLINE_MS, SEAL_PINS_FILE, backupFolderProblem, collectEntries, findValkeyHost, hashFile, oneShotsFiringAgain, ownWriterProcesses, readManifest, resolveStores, runBackup, runRestore, writerProcesses } from "../src/backup.mjs";
 import { serviceUnitState } from "../src/service.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -630,7 +631,9 @@ test("every closed reason the commands write is one BACKUP_SAFETY_REASONS lists,
 	const lines = source.split("\n").filter((l) => /refuse\(ctx|why = "|reason: "|reason = "/.test(l));
 	const written = new Set(lines.flatMap((l) => [...l.matchAll(/(?<!(?:[=!]==|\?\?) )"([a-z]{3,}(?:-[a-z]+)*)"/g)].map((m) => m[1])));
 	// A state word (`refused`, `failed`, `completed`) beside a reason is not one.
-	for (const r of written) if (!["usage", "doctor-failed", "refused", "failed", "completed"].includes(r)) assert.ok(BACKUP_SAFETY_REASONS.includes(r), r);
+	// Issue #1293 (PR 11): the console's run records every refusal's reason, so the older refusals' own reasons
+	// (`BACKUP_ENDING_REASONS`, the record's closed list) are written too.
+	for (const r of written) if (!["usage", "doctor-failed", "refused", "failed", "completed"].includes(r)) assert.ok(BACKUP_SAFETY_REASONS.includes(r) || BACKUP_ENDING_REASONS.includes(r), r);
 	for (const r of ["folder-exists", "folder-unsafe", "entry-unsafe", "manifest-changed", "entry-changed", "key-path-refused", "tokens-unreadable", "interrupted"]) assert.ok(written.has(r), `${r} is written somewhere`);
 });
 

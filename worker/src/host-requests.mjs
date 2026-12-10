@@ -208,7 +208,8 @@ export function startHostRequestsWorker({ connection, host, operations, now = Da
 				let got;
 				try {
 					// The request's own id, host and stamp, which a sealed value is bound to (`INT-HOST-SEAL-KEY`).
-					got = known.phase === "plan" ? await operations.plan(known.op, known.input) : await operations.apply(known.op, known.input, known.expected, { id: known.id, host: known.host, requestedAt: data.requestedAt });
+					// And who asked, which a backup's record names (issue #1322 PR 11): a token's name, never more.
+					got = known.phase === "plan" ? await operations.plan(known.op, known.input) : await operations.apply(known.op, known.input, known.expected, { id: known.id, host: known.host, requestedAt: data.requestedAt, by: known.by });
 				} catch {
 					got = { state: known.phase === "apply" ? "unknown" : "refused", reason: "unavailable" };
 				}

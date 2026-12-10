@@ -149,6 +149,8 @@ import { CHILD_STOP_GRACE_MS, DOCTOR_RETRY_AFTER_KILL_MS, DOCTOR_RUN_TIMEOUT_MS,
 import { hostHasPending, parseLookRecord, publishCanaryFacts, publishPiUpdate, updatesLookKey, UPDATES_LOOK_EVERY_HOURS } from "./updates.mjs";
 import { makePiUpdate } from "./pi-update.mjs";
 import { makeCanaryRuns } from "./canary-host.mjs";
+import { makeHostBackup } from "./host-backup.mjs";
+import { publishBackups } from "./backup-record.mjs";
 import { canaryBoundMs, untilUpgradeDone } from "./host-operations.mjs";
 import { piAiVersion } from "./pricing.mjs";
 import { makePackageCanaryRuntime } from "./package-canary.mjs";
@@ -4923,8 +4925,15 @@ export async function startWorker(
 				// Issue #1293 (PR 6c): this account's own pi, updated under the setup lock (`lock` above), and the model canary.
 				piUpdate: makePiUpdate({ host: config.workerName, env, spawner: piUpdateRuns, readLook: readOwnLook, tested: piAiVersion(), publish: (record) => publishPiUpdate(redis, record), afterUpdate: () => void lookRuns?.runOnce?.(), now, log }),
 				canary: makeCanaryRuns({ spawner: canaryRuns, cliPath: cliEntry, config, env, busy: () => canaryBusy(redis), deploymentCapUsd: () => getSettings().maxCostUsd, now, log }),
+				// Issue #1322 (PR 11): Back up now and Restore, the deployment's own command as a run its service manager keeps
+				// apart from this worker, and this host's list of backups and its last run published every minute for the console.
+				backup: (shared) => makeHostBackup({ ...shared, host: config.workerName, deployDir, platform: process.platform, uid, fs: nodeFs, env, cliPath: cliEntry, own: WORKER_VERSION, publish: (record) => publishBackups(redis, record), log }),
 				now,
 			});
+			if (operations.backups) {
+				operations.backups.start();
+				extraClosers.push({ close: () => operations.backups.close() });
+			}
 			// Issue #1293 (PR 6c): a stop waits, bounded, for an upgrade's install in flight and never signals its npm
 			// (`untilUpgradeDone` says why); the closers run together, so this costs a stop nothing where none installs.
 			extraClosers.push({ close: () => untilUpgradeDone(operations, CHILD_STOP_GRACE_MS) });

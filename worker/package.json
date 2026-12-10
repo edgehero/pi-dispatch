@@ -216,6 +216,7 @@
     "./sandbox-prepare": "./src/sandbox-prepare.mjs",
     "./sandbox-prepare-requests": "./src/sandbox-prepare-requests.mjs",
     "./host-requests": "./src/host-requests.mjs",
+    "./backup-record": "./src/backup-record.mjs",
     "./host-seal": "./src/host-seal.mjs",
     "./host-operations": "./src/host-operations.mjs",
     "./host-auth": "./src/host-auth.mjs",

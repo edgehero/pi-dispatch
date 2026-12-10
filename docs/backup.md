@@ -2,17 +2,49 @@
 
 This service keeps state in a Valkey volume, in files in your deployment folder, and in files and folders under your
 home (or wherever a `*_FILE` or `*_DIR` setting moves them). Nothing here is a database, so a backup is a copy, and the
-only hard parts are the order you stop things in and keeping the timestamps. Two commands do both for you:
+only hard parts are the order you stop things in and keeping the timestamps. The console's **Back up now** and
+**Restore** do both for you, and so do the two commands they run.
+
+## Back up now and Restore, in the console
+
+The console's Backup card is on **Settings > Updates**. Each host's row has **Back up now**, its last backup or restore
+and how it ended, and the backups its own folder holds, each with **Restore**. Every button is a person's: an agent, a
+viewer, a read-only console and a page a job wrote never reach them, and each confirm is in the audit log.
+
+- **Where backups go.** Each host writes its backups under the folder its own `PI_BACKUP_DIR` names, each into a new
+  folder named for the time it starts, such as `2026-12-10T093000Z`. The card shows this console's own host's folder
+  with its change form. Another host's folder is changed from the console on that host (the key is never changed from
+  another host's console: a restore reads its `.env` back from there). A host that names none has no Back up now.
+- **Back up now** previews what it will do before you confirm: what stops on that host (its worker, receiver, console
+  and sandbox gateway; when this console runs there, it says so, since the page then loses its connection until the
+  console is back), the jobs that host runs now and your choice to wait for them (up to 10 minutes, with the shared
+  queue paused meanwhile, so no host starts a new job from it until the backup has started everything again) or to
+  interrupt them, how much it copies, how long the last backup kept the services stopped, which entries hold secrets,
+  and where the folder goes. Leave the sessions and checkpoints out unless you mean to keep them.
+- **Restore** previews `restore --check`'s list: the one-shots that fire again, the spend windows that under-count,
+  the held jobs that come back and the run records newer than the backup, which stay. It refuses a backup a newer
+  release wrote and one whose files no longer match their checksums. Back up now first if you want to keep what is
+  there now: a restore is not taken back from the page.
+- **How it runs.** The host's worker starts the command below as a run its service manager keeps apart from the worker
+  (a transient systemd user unit, or a launchd job of its own), since the backup stops that very worker. The run
+  writes its record in the deployment folder as it goes, and when the worker starts again it publishes the record
+  with its list of backups, which the card reads. On Windows, and on a Linux host without `systemd-run`, the console
+  starts none, and the command is the way. Only one backup or restore runs on a host at a time, and while it does the
+  host takes no other request but doctor.
+
+The commands themselves, folded under each button as the fallback, run on the host in the deployment folder, as the
+account the service runs as:
 
 ```bash
 pi-dispatch backup /backups/2026-12-10          # stop, copy, check, start again
+pi-dispatch backup /backups/2026-12-10 --check  # what would stop and be copied; changes nothing
 pi-dispatch restore /backups/2026-12-10 --check  # what a restore would bring back; changes nothing
 pi-dispatch restore /backups/2026-12-10          # put it back, start again, run doctor
 ```
 
-Run them in the deployment folder, as the account the service runs as. [Stop, copy, start](#stop-copy-start) below is
-the same work by hand, for a host where the commands cannot run; its two bolded rules are the ones the commands keep
-for you, because getting them wrong is silent.
+Both take the deployment's setup lock, so neither runs beside an upgrade, a pi update or a settings change the console
+asked for. [Stop, copy, start](#stop-copy-start) below is the same work by hand, for a host where the commands cannot
+run; its two bolded rules are the ones the commands keep for you, because getting them wrong is silent.
 
 ## Back up
 
@@ -240,7 +272,7 @@ behaves as before; the rest is state that a lost or older volume takes with it.
 | `touch:*`, `zero-touch:*` | Interventions for the zero-touch report, the grouped questions and the fixes |
 | `alloc:*` | The priorities plan in force, its lock, its log and the envelope it expects |
 | `dispatch:*` | Model failover attempts and cooldowns, subscription status and quota, and the model role canary's lease. A job's model attempt has no expiry while the queue may still retry the job, expires 32 days after the job finished, and is deleted when a cancel removes the job |
-| `host:*`, `receiver:*`, `poller:*`, `doctor:*`, `hook:*` | The host registry, the receivers' and doctor's published results, the pollers' heartbeats (`poller:h:<host>`, with the pollers in `poller:live`), and the failure hook history (`hook:h:<host>`, with the hosts that have one in `hook:hosts`). A display, except that a host's registry row is how other hosts route to it. `host:req:pending:<host>:<n>` are the console's host requests in flight (each gone two minutes after it was asked; the requests and their answers are jobs on `bull:pi-host-requests@<host>`), and `host:req:result:<host>:<id>` the answer of one that carried a sealed value, whose job is removed as it ends (two minutes, never a value), and `host:login:<host>:<session>` a subscription sign-in under way on that host, its frames for the console (the provider's link, a code, the question, how it ended; never an answer), gone two minutes after it ends, so a restore loses only those |
+| `host:*`, `receiver:*`, `poller:*`, `doctor:*`, `hook:*` | The host registry, the receivers' and doctor's published results, the pollers' heartbeats (`poller:h:<host>`, with the pollers in `poller:live`), and the failure hook history (`hook:h:<host>`, with the hosts that have one in `hook:hosts`). A display, except that a host's registry row is how other hosts route to it. `host:req:pending:<host>:<n>` are the console's host requests in flight (each gone two minutes after it was asked; the requests and their answers are jobs on `bull:pi-host-requests@<host>`), and `host:req:result:<host>:<id>` the answer of one that carried a sealed value, whose job is removed as it ends (two minutes, never a value), and `host:login:<host>:<session>` a subscription sign-in under way on that host, its frames for the console (the provider's link, a code, the question, how it ended; never an answer), gone two minutes after it ends, so a restore loses only those; `host:backups:<host>` the host's list of backups and its last backup or restore for the console's Backup card, published again every minute from the files |
 | `runs:*` | The run mirror, a copy of every host's run records. The records on disk are the truth: a lost mirror fills again ([multi-host.md](multi-host.md#reference)) |
 | `console:audit`, `console:trail:*` | The newest 500 console audit rows (the files in `console-audit/` are the record), and the claim that keeps a console answer to one trail comment |
 | `sandbox:*`, `sandbox-gateway:*` | Kept workspaces per host, open shells, preparation requests, and the sandbox gateway's leases. A display, except pending requests |
@@ -350,6 +382,11 @@ These are all regenerated or bounded, and copying them buys nothing:
 - `.staging-*`, `.stage.lock` and `.retired.json` inside the overlay's `packages/`: a package stage that was running,
   and the stager's own bookkeeping. They come along when you copy `PI_GLOBAL_PI_DIR` whole, which is fine.
 
+- `.pi-dispatch-backup-run.json` in the deployment folder, and on macOS `.pi-dispatch-backup-run.plist` and
+  `.pi-dispatch-backup-run.log` beside it: the record of the last backup or restore the console asked for, and its
+  launchd job and log. They describe one run, not the deployment, and a restore that brought one back would bring back
+  a run long over. The worker publishes the record as `host:backups:<host>` in the `host:*` family, made again every
+  minute from the files.
 - `<jobDir>.secret-files/`: temporary per-attempt secret material, never a backup source. Its `secrets/` child
   holds the resolved files; `owner.json` records the staging process and venue. The worker removes it on every
   settled attempt, including a kept workspace or checkpoint. After a crash the next startup removes it once
