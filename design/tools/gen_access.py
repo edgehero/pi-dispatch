@@ -101,6 +101,7 @@ SETUP_CSS = """
 .su-done { display: grid; gap: 6px; margin-bottom: var(--space-4); }
 .su-done li { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 10px; align-items: center; font-size: 13px; color: var(--ink-muted); }
 .su-done b { color: var(--ink); }
+.su-done li > .fallback, .su-done li > .su-small { grid-column: 1 / -1; min-width: 0; }
 .su-done__act { grid-template-columns: auto minmax(0, 1fr) !important; padding-left: 38px; }
 .su-steps { display: grid; gap: 8px; }
 .su-step { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-4); padding: var(--space-4); border-radius: var(--radius-md); background: var(--surface-2); }
