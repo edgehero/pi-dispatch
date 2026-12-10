@@ -592,28 +592,33 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
-### Unreleased: a resident's messages, and its item reads declared (#1266, #1263)
+### Unreleased: a resident's messages, and the item reads its worker makes for it (#1266, #1263)
 
 A resident's entry may say who may message it (`messages`: a person, and the residents it names, each pair named by
 both entries) and that its worker may read an item's text for it (`forgeRead`) ([its messages](residents.md#its-messages)).
 A resident with `messages` starts: its worker delivers the messages to it into `/inbox/messages`, reads its
 `/pages/outbox.json` and answers it in `/inbox/outbox.json`, and its runner offers `messages_read`, `message_reply` and
-`message_send`, a desk its replies. An item's text is not read yet: a worker of this release refuses to start a
-resident with `forgeRead`, as `forge-read-not-built`. **Release the worker, the job image and the console together, and
-rebuild each resident's image from this release's job image before its entry declares `messages`:** an image without
-the `residentMessages` capability is refused at the start (`image-capability`), and a runner of an earlier release
-refuses `PI_RESIDENT_MESSAGES` as a config error. The receiver has no change.
+`message_send`, a desk its replies. A resident with `forgeRead` starts too: its worker reads an item its feed named
+for it, with the worker's own forge credential, on the host, into `/inbox/items` ([an item's text](residents.md#an-items-text)),
+its runner offers `item_text` and a desk may ask for 3 items a cycle. **Release the worker, the job image and the
+console together, and rebuild each resident's image from this release's job image before its entry declares `messages`
+or `forgeRead`:** an image without the `residentMessages` or `residentForgeRead` capability is refused at the start
+(`image-capability`), and a runner of an earlier release refuses `PI_RESIDENT_MESSAGES` and `PI_RESIDENT_FORGE_READ` as
+a config error. On GitHub the worker's App mints a read token for the one repository (issues and pull requests, read):
+the mint asks for both `Issues: read` and `Pull requests: read`, so an App installation that lacks either answers every
+item read `unreadable`, an issue's as well as a pull request's. The receiver
+has no change.
 
 | Stored state | What changes and how to move it |
 |---|---|
 | Triggers file | Version 18: a resident entry with `messages` or `forgeRead`, even written `false`. A worker or a receiver of an earlier release holds every job of such a file (`newer_release_hold`) and keeps its last good copy, and a console of an earlier release refuses to write it, so upgrade every worker and receiver, then the console, before you add either field. A file without them keeps its version. |
-| Valkey keys | New families, written by the worker (a person's message comes with the console's panel, a later release): `resident:msg:*` (each message, 35 days from its last write), `resident:msgs:*` (each resident's thread of its newest 200, its counter, and the hourly counts, 2 hours), `resident:outbox:*` (an outbox's settlements, written in the same script as the message each settles, pruned to the ids the outbox lists, no time to live, cleared with the outbox file, the entry's `messages` or the entry) and `resident:reads:*` (2 hours, written by nothing yet) ([backup](backup.md#what-the-valkey-volume-holds)). Nothing to move. |
+| Valkey keys | New families, written by the worker (a person's message comes with the console's panel, a later release): `resident:msg:*` (each message, 35 days from its last write), `resident:msgs:*` (each resident's thread of its newest 200, its counter, and the hourly counts, 2 hours), `resident:outbox:*` (an outbox's settlements, written in the same script as the message each settles, pruned to the ids the outbox lists, no time to live, cleared with the outbox file, the entry's `messages` or the entry) and `resident:reads:*` (each resident's item reads that UTC hour, a count, 2 hours) ([backup](backup.md#what-the-valkey-volume-holds)). An outbox settlement may now say `read`; a worker of an earlier release reads such an entry's settlement as none, and refuses the entry `not-built`. Nothing to move. |
 | Resident status | `resident:status:<name>` gains `messages: { people }` while the entry declares messages, top-level and only where it does, so its `v` stays 1: a reader of an earlier release builds the row from the fields it knows and drops it. |
-| Resident folders | Under `PI_RESIDENTS_DIR/<name>/`: `inbox/messages` (each message a 0444 file, removed once it is answered, withdrawn or expired) and its counter `messages.seq`, the outbox's answer `inbox/outbox.json`, and `inbox/items`, which nothing makes yet ([backup](backup.md)). Move them with `inbox/` and `inbox.seq` when a resident moves to another worker. |
+| Resident folders | Under `PI_RESIDENTS_DIR/<name>/`: `inbox/messages` (each message a 0444 file, removed once it is answered, withdrawn or expired) and its counter `messages.seq`, the outbox's answer `inbox/outbox.json`, and `inbox/items` (each item read, a 0444 file, a day of them and the newest 50) ([backup](backup.md)). Move them with `inbox/` and `inbox.seq` when a resident moves to another worker. |
 | Resident pages | `outbox.json` in `/pages` is reserved, never kept as a page. A worker of an earlier release keeps it as one. |
-| Resident audit file | New events `message-sent`, `message-replied`, `message-delivered`, `message-refused`, `item-read` and `item-read-refused`, and the fields `peer`, `message`, `digest` and `item`, never a text. The four message events are written now, a refusal past its resident's hour as one row for the hour; a reader of an earlier release drops such a row, as it drops any it does not know. |
-| Resident words | Two new refusals, `messages-not-built` (a worker of an earlier release, for an entry with `messages`) and `forge-read-not-built`. A console or CLI of an earlier release shows the reason without its sentence. |
-| Job image | New capability `residentMessages`, required of a resident's image when its entry declares `messages`. |
+| Resident audit file | New events `message-sent`, `message-replied`, `message-delivered`, `message-refused`, `item-read` and `item-read-refused`, and the fields `peer`, `message`, `digest` and `item`, never a text. All six are written now, a refusal past its resident's hour as one row for the hour; a reader of an earlier release drops such a row, as it drops any it does not know. |
+| Resident words | Two new refusals, `messages-not-built` and `forge-read-not-built`, which only a worker of an earlier release gives (for an entry with `messages` or `forgeRead`). A console or CLI of an earlier release shows the reason without its sentence. |
+| Job image | New capabilities `residentMessages`, required of a resident's image when its entry declares `messages`, and `residentForgeRead`, when it has `forgeRead`. |
 | Console | The fleet chat may not propose either field on a resident, at any spelling, as it may not propose an exchange; a person's own form and a delete's Undo carry them. |
 | Job data, run records | Nothing changes, and no version moves. |
 

@@ -15,6 +15,17 @@
  * (`appendOutbox`); its worker judges and sends them. A new message wakes it as a new answer does. It calls no tool: its
  * pi-durable registry is empty, so this is the only way its answers leave it.
  *
+ * Its item reads (issue #1263, where its worker sets `PI_RESIDENT_FORGE_READ=1`): its answer may carry `reads: [{ "repo",
+ * "type", "number" }]`, at most `DESK_READS_MAX` a cycle, items its feed lines name, which it writes into its outbox as
+ * `read` entries through the same writer; its worker reads each with its own credential (the desk holds no forge token)
+ * and writes it into `/inbox/items`. On a later cycle each item that arrived goes in its prompt below its facts as its
+ * worker's `framed` text, at most `DESK_ITEMS_MAX` a cycle, the rest carried; a refused one as its word. As a message,
+ * an item counts as seen only once the turn that was shown it finished. Its own reads never make it run more often than
+ * its `every` allows: an item wakes it only when it is a fresh read from the forge (never a refusal, nor a copy of an
+ * earlier read), no turn was shown it yet, and no item woke it in the last `every` minutes; and it does not ask again
+ * for an item it asked for or was shown in the last `DESK_READ_AGAIN_MS`. Its prompt tells it it may ask, and its facts
+ * name each item's type so it can.
+ *
  * Its conversation is pi-durable's (the owner's 5 Dec decision): the model turn is committed to `/state/desk` before it is
  * shown, a restart mid-turn picks the same turn up (its `requestId` is the cycle's), and the context starts afresh after
  * each answer, so a desk's cost does not grow with its age. pi-durable reaches the model only through the `Models` it is
@@ -27,7 +38,7 @@ import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { LAYOUTS } from "./layout.mjs";
 import { configError } from "./outcome.mjs";
-import { MESSAGE_ID_RE, appendOutbox, readMessages } from "./resident-messages.mjs";
+import { ITEMS_FOLDER, ITEM_REFUSAL_WORDS, MESSAGE_ID_RE, OUTBOX_ID_RE, appendOutbox, itemTargetOf, readItemFile, readMessages } from "./resident-messages.mjs";
 
 export const DESK_COMMAND = "desk";
 export const DESK_SKILL_ROOT = "/starter";
@@ -52,6 +63,28 @@ export const DESK_REPLIES_MAX = 3;
  * message still unseen starts at the next poll, so a long-quiet desk's backlog never floods one turn and none is lost.
  */
 export const DESK_MESSAGES_MAX = 10;
+/** The most items one cycle's answer may ask its worker to read (issue #1263); the rest are dropped. */
+export const DESK_READS_MAX = 3;
+/**
+ * The most items one cycle's prompt carries, oldest first, each up to the worker's 64 KiB of text; the rest wait for the
+ * next cycle, which an item still unseen starts at the next poll.
+ */
+export const DESK_ITEMS_MAX = 3;
+/**
+ * How long a desk does not ask again for an item it asked for or was shown (read or refused): its worker's own reuse
+ * window, so a model that asks for the same item every cycle costs no second read and wakes nothing.
+ */
+export const DESK_READ_AGAIN_MS = 10 * 60_000;
+/** The most item asks a desk remembers, newest kept. */
+const DESK_ASKED_KEPT = 64;
+/** An item as a desk remembers it: its repository, type and number. */
+const itemKeyOf = (item) => (item && typeof item.repo === "string" ? `${item.repo}|${item.type}|${item.number}` : null);
+/** The asks a state holds, `[{ key, at }]`, those within `DESK_READ_AGAIN_MS` of `nowMs` alone, newest kept. */
+function recentAsks(asked, nowMs) {
+	if (!Array.isArray(asked)) return [];
+	return asked.filter((a) => plain(a) && typeof a.key === "string" && a.key.length <= 700 && Number.isSafeInteger(a.at) && a.at <= nowMs && nowMs - a.at < DESK_READ_AGAIN_MS).slice(-DESK_ASKED_KEPT);
+}
+const ITEM_FILE_RE = /^([a-z0-9_-]{1,40})\.json$/;
 const DAY_FILE_RE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
 const INBOX_FILE_RE = /^\d{6}-[0-9a-f]{32}\.json$/;
 const BLOCKS = new Set(["numbers", "table", "list", "text", "question"]);
@@ -197,6 +230,66 @@ export function repliesFromAnswer(text, held) {
 		if (out.length >= DESK_REPLIES_MAX) break;
 		if (!plain(r) || typeof r.to !== "string" || !MESSAGE_ID_RE.test(r.to) || !held.has(r.to) || typeof r.text !== "string" || r.text.trim() === "" || out.some((o) => o.to === r.to)) continue;
 		out.push({ to: r.to, text: r.text });
+	}
+	return out;
+}
+
+/**
+ * The items in `/inbox/items` not yet `seen` (ids), oldest first by when their worker wrote them, at most `max`, each `{ id,
+ * state, framed?, reason?, item }` as `readItemFile` reads it (the worker's frame, never the fields); how many more are
+ * unseen (`waiting`); and `seen` with the ones returned added, kept to the files the folder still holds (issue #1263).
+ */
+export function readInboxItems(dir, seen = [], { fs = nodeFs, max = DESK_ITEMS_MAX } = {}) {
+	let ids = [];
+	try {
+		ids = fs.readdirSync(join(dir, ITEMS_FOLDER)).map((f) => ITEM_FILE_RE.exec(f)?.[1]).filter((id) => typeof id === "string" && OUTBOX_ID_RE.test(id));
+	} catch {
+		return { items: [], waiting: 0, seen: [] };
+	}
+	const present = new Set(ids);
+	const known = new Set(seen.filter((id) => present.has(id)));
+	// Oldest first by when the worker wrote each file, so only the ones handed on are read whole.
+	const when = (id) => {
+		try {
+			return fs.statSync(join(dir, ITEMS_FOLDER, `${id}.json`)).mtimeMs;
+		} catch {
+			return Number.POSITIVE_INFINITY;
+		}
+	};
+	const unseen = ids.filter((id) => !known.has(id)).map((id) => ({ id, at: when(id) })).sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+	const items = [];
+	let taken = 0;
+	for (const { id } of unseen) {
+		if (items.length >= max) break;
+		taken += 1;
+		known.add(id);
+		const got = readItemFile(dir, id, { fs });
+		if (got !== null) items.push({ id, ...got });
+	}
+	return { items, waiting: unseen.length - taken, seen: [...known] };
+}
+
+/**
+ * The items a cycle's answer asks its worker to read (issue #1263): its first JSON object's `reads`, each `{ repo, type,
+ * number }` (`itemTargetOf`), at most `DESK_READS_MAX`, none twice. Anything else is dropped: the worker judges the rest.
+ */
+export function readsFromAnswer(text) {
+	if (typeof text !== "string") return [];
+	const fenced = /```(?:json)?\s*\n([\s\S]*?)\n```/.exec(text);
+	const candidate = fenced ? fenced[1] : text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
+	let doc;
+	try {
+		doc = JSON.parse(candidate);
+	} catch {
+		return [];
+	}
+	if (!plain(doc) || !Array.isArray(doc.reads)) return [];
+	const out = [];
+	for (const r of doc.reads) {
+		if (out.length >= DESK_READS_MAX) break;
+		const target = itemTargetOf(r);
+		if (target === null || out.some((o) => o.repo === target.repo && o.type === target.type && o.number === target.number)) continue;
+		out.push(target);
 	}
 	return out;
 }
@@ -365,26 +458,36 @@ export function pageFromAnswer(text, { questions = false, nowIso }) {
 	return Buffer.byteLength(JSON.stringify(page)) <= DESK_PAGE_MAX_BYTES ? page : null;
 }
 
+/** An item as the prompt names it, `<repo>#<n>` and its type in words. */
+const itemName = (item) => (item ? `${item.repo}#${item.number} (${item.type === "pull_request" ? "pull request" : "issue"})` : "an item");
+
 /**
  * One cycle's input for the model: what it may use, bounded, and the shape to answer in. `messages` (issue #1266), where
  * the desk takes messages (an array, else null), go below the facts as their worker framed them, each under a line with
- * its id, never as raw JSON, and the answer's shape gains `replies`.
+ * its id, never as raw JSON, and the answer's shape gains `replies`. `items` (issue #1263), where its worker reads items
+ * for it (an array, else null), go below them as their worker framed them, a refused one as its word; the answer's shape
+ * gains `reads`, and each fact names its item's repository, type and number so it can ask.
  */
-export function deskPrompt({ summary, lines, answers, questions, messages = null, waiting = 0 }) {
-	const facts = lines.slice(-DESK_PROMPT_LINES_MAX).map((l) => JSON.stringify({ ts: l.ts, event: l.event, item: itemOf(l.target), outcome: l.outcome ?? null, reason: l.reason ?? null, costMicros: l.costMicros ?? null }));
+export function deskPrompt({ summary, lines, answers, questions, messages = null, waiting = 0, items = null, itemsWaiting = 0 }) {
+	const reads = Array.isArray(items);
+	const facts = lines.slice(-DESK_PROMPT_LINES_MAX).map((l) => JSON.stringify({ ts: l.ts, event: l.event, item: itemOf(l.target), ...(reads ? { target: plain(l.target) && typeof l.target.repo === "string" && typeof l.target.type === "string" ? { repo: l.target.repo, type: l.target.type, number: l.target.number } : null } : {}), outcome: l.outcome ?? null, reason: l.reason ?? null, costMicros: l.costMicros ?? null }));
 	const shown = Array.isArray(messages) ? messages.slice(0, DESK_MESSAGES_MAX) : [];
 	const more = (Array.isArray(messages) ? messages.length - shown.length : 0) + (Number.isSafeInteger(waiting) && waiting > 0 ? waiting : 0);
+	const got = reads ? items.slice(0, DESK_ITEMS_MAX) : [];
+	const later = (reads ? items.length - got.length : 0) + (Number.isSafeInteger(itemsWaiting) && itemsWaiting > 0 ? itemsWaiting : 0);
 	return [
 		"Write this cycle's page from the facts below, as your instructions say.",
-		`Answer with one JSON object and nothing else: {"tone": "ok|attention|failed|idle", "summary": "one sentence", "blocks": [...]${Array.isArray(messages) ? ', "replies": [{"to": "<message id>", "text": "..."}]' : ""}}`,
+		`Answer with one JSON object and nothing else: {"tone": "ok|attention|failed|idle", "summary": "one sentence", "blocks": [...]${Array.isArray(messages) ? ', "replies": [{"to": "<message id>", "text": "..."}]' : ""}${reads ? ', "reads": [{"repo": "<forge>:<owner>/<name>", "type": "issue|pull_request", "number": 1}]' : ""}}`,
 		`Block types: numbers {items:[{label,value,tone?}]}, table {title,columns,rows}, list {title,items}, text {text}${questions ? ", question {key,cue,options,question,choices?}" : ""}.`,
 		...(Array.isArray(messages) ? [`replies is optional: at most ${DESK_REPLIES_MAX}, one answer to each message you choose to answer, by its id; your worker sends each back to its sender, if its rules allow. An answer a resident sent to your own message needs no reply: read it, and never list it in replies.`] : []),
+		...(reads ? [`reads is optional: at most ${DESK_READS_MAX} items whose text you need, each a feed line's target as it names it; your worker reads each from its forge (at most 30 an hour, only items your feed named in the last 7 days) and it reaches you on a later cycle, below, marked as text from outside.`] : []),
 		`Today so far: ${JSON.stringify({ runs: summary.runs, finishedWell: summary.completed, needALook: summary.needsLook, waiting: summary.parked, spent: dollars(summary.spentMicros) })}`,
 		`New feed lines (${facts.length}, oldest first):`,
 		...facts,
 		...(answers.length > 0 ? [`Answers a person gave since the last page: ${JSON.stringify(answers)}`] : []),
 		...(shown.length > 0 ? [`Messages sent to you since the last page (${shown.length}, oldest first${more > 0 ? `; ${more} more wait for the next cycle` : ""}), each framed by your worker:`, ...shown.flatMap((m) => ["", answersOwn(m) ? `Message id ${m.id} (an answer to your message ${m.replyTo}; it needs no reply):` : `Message id ${m.id}:`, m.framed]), ""] : []),
-		`Use only these facts${shown.length > 0 ? ", these answers and these messages" : " and these answers"}. You see an item's number and its run's outcome, never what the item says.`,
+		...(got.length > 0 ? [`Items you asked your worker for that arrived since the last page (${got.length}, oldest first${later > 0 ? `; ${later} more wait for the next cycle` : ""}), each framed by your worker:`, ...got.flatMap((i) => (i.state === "read" ? ["", `Item ${itemName(i.item)}:`, i.framed] : ["", `Item ${itemName(i.item)} was not read: ${i.reason}${ITEM_REFUSAL_WORDS[i.reason] ? ` (${ITEM_REFUSAL_WORDS[i.reason]})` : ""}.`])), ""] : []),
+		`Use only these facts${shown.length > 0 || got.length > 0 ? `, these answers${shown.length > 0 ? " and these messages" : ""}${got.length > 0 ? " and these items" : ""}` : " and these answers"}. ${reads ? "You see an item's number and its run's outcome; what an item says you see only once you asked for it in reads and it arrived." : "You see an item's number and its run's outcome, never what the item says."}`,
 	].join("\n");
 }
 
@@ -427,7 +530,7 @@ export async function openPiDurable({ path, models, model, instructions }) {
  * The `/desk` command as a pi extension factory. `meter` is the runner's process meter (`covers(runtime)`), checked before
  * pi-durable opens: a desk whose runtime the meter does not cover exits 2, never a call outside the cap.
  */
-export function createDeskCommand({ modelRuntime, meter, model, questions = false, messages = false, beatPath = null, log = () => {}, fs = nodeFs, now = () => Date.now(), openDurable = openPiDurable, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), stopped = () => false, dirs = {} }) {
+export function createDeskCommand({ modelRuntime, meter, model, questions = false, messages = false, reads = false, beatPath = null, log = () => {}, fs = nodeFs, now = () => Date.now(), openDurable = openPiDurable, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), stopped = () => false, dirs = {} }) {
 	const { skillRoot = DESK_SKILL_ROOT, stateDir = DESK_STATE_DIR, feedDir = DESK_FEED_DIR, pagesDir = DESK_PAGES_DIR, inboxDir = DESK_INBOX_DIR } = dirs;
 	const factory = (pi) => {
 		pi.registerCommand(DESK_COMMAND, {
@@ -440,10 +543,10 @@ export function createDeskCommand({ modelRuntime, meter, model, questions = fals
 				const instructions = readDeskSkill(skill, { root: skillRoot, fs });
 				fs.mkdirSync(stateDir, { recursive: true });
 				const statePath = join(stateDir, "desk.json");
-				let state = { cycle: 0, cursor: null, seen: [], seenMessages: [] };
+				let state = { cycle: 0, cursor: null, seen: [], seenMessages: [], seenItems: [], askedItems: [], itemWokeAt: null };
 				try {
 					const read = JSON.parse(fs.readFileSync(statePath, "utf8"));
-					if (plain(read) && Number.isSafeInteger(read.cycle)) state = { cycle: read.cycle, cursor: read.cursor ?? null, seen: Array.isArray(read.seen) ? read.seen : [], seenMessages: Array.isArray(read.seenMessages) ? read.seenMessages : [] };
+					if (plain(read) && Number.isSafeInteger(read.cycle)) state = { cycle: read.cycle, cursor: read.cursor ?? null, seen: Array.isArray(read.seen) ? read.seen : [], seenMessages: Array.isArray(read.seenMessages) ? read.seenMessages : [], seenItems: Array.isArray(read.seenItems) ? read.seenItems : [], askedItems: recentAsks(read.askedItems, now()), itemWokeAt: Number.isSafeInteger(read.itemWokeAt) ? read.itemWokeAt : null };
 				} catch {
 					// a first start, or a state that does not read: begin again
 				}
@@ -464,19 +567,30 @@ export function createDeskCommand({ modelRuntime, meter, model, questions = fals
 				// unseen, so the next cycle shows them again, but they wake no cycle of their own: a turn that keeps failing is
 				// asked again at its every minutes, not at every poll.
 				let tried = new Set();
+				// Issue #1263: the same for the item files (by id) shown to a turn that did not finish.
+				let triedItems = new Set();
 				try {
 					while (!stopped()) {
 						const feed = readFeedSince(feedDir, state.cursor, { fs });
 						const inbox = readInboxAnswers(inboxDir, state.seen, { fs });
 						// Issue #1266: the messages new since the last cycle, as their worker framed them.
 						const mail = messages ? readInboxMessages(inboxDir, state.seenMessages, { fs }) : null;
+						// Issue #1263: the items its worker read for it since, as their worker framed them.
+						const shelf = reads ? readInboxItems(inboxDir, state.seenItems, { fs }) : null;
 						const summary = summarizeFeed(feed.lines, now());
 						const nowIso = new Date(now()).toISOString();
+						// Issue #1263: the items shown to this turn count as asked now, read or refused, so its model asking for one
+						// again within ten minutes writes nothing.
+						let asks = recentAsks(state.askedItems, now());
+						for (const i of shelf?.items ?? []) {
+							const key = itemKeyOf(i.item);
+							if (key !== null) asks.push({ key, at: now() });
+						}
 						let page = null;
 						// Whether this cycle's turn finished (its answer read): only then do the messages it was shown count as seen.
 						let finished = false;
 						if (durable !== null) try {
-							const { text, status } = await durable.turn(deskPrompt({ summary, lines: feed.lines, answers: inbox.answers, questions, messages: mail ? mail.messages : null, waiting: mail?.waiting ?? 0 }), `cycle-${state.cycle}`);
+							const { text, status } = await durable.turn(deskPrompt({ summary, lines: feed.lines, answers: inbox.answers, questions, messages: mail ? mail.messages : null, waiting: mail?.waiting ?? 0, items: shelf ? shelf.items : null, itemsWaiting: shelf?.waiting ?? 0 }), `cycle-${state.cycle}`);
 							finished = status === "done";
 							page = pageFromAnswer(text, { questions, nowIso });
 							if (page === null) log("desk_page_fallback", { status });
@@ -493,6 +607,27 @@ export function createDeskCommand({ modelRuntime, meter, model, questions = fals
 								}
 								if (written > 0) log("desk_replies", { count: written });
 							}
+							// Issue #1263: the items it asks its worker to read, through the same writer, under ids of this cycle.
+							// One asked for or shown in the last ten minutes is not asked again (its worker would answer it at once).
+							if (shelf !== null) {
+								let asked = 0;
+								let again = 0;
+								for (const [i, read] of readsFromAnswer(text).entries()) {
+									const key = itemKeyOf(read);
+									if (asks.some((a) => a.key === key)) {
+										again += 1;
+										continue;
+									}
+									const out = appendOutbox(pagesDir, inboxDir, { id: `desk-${state.cycle}-r${i}`, read }, { fs });
+									if (out.error) log("desk_read_unwritten", { why: "outbox" });
+									else {
+										asked += 1;
+										asks.push({ key, at: now() });
+									}
+								}
+								if (asked > 0) log("desk_reads", { count: asked });
+								if (again > 0) log("desk_reads_held", { count: again });
+							}
 						} catch (error) {
 							log("desk_turn_failed", { code: typeof error?.code === "string" ? error.code : "error" });
 						}
@@ -502,23 +637,35 @@ export function createDeskCommand({ modelRuntime, meter, model, questions = fals
 						} catch (error) {
 							log("desk_page_unwritten", { code: typeof error?.code === "string" ? error.code : "error" });
 						}
-						// A message shown to a turn that failed is not seen: it reaches the model at the next cycle, never lost to it.
-						state = { cycle: state.cycle + 1, cursor: feed.cursor, seen: inbox.seen, seenMessages: mail && finished ? mail.seen : state.seenMessages };
+						// A message or (issue #1263) an item shown to a turn that failed is not seen: it reaches the model at the next
+						// cycle, never lost to it.
+						state = { cycle: state.cycle + 1, cursor: feed.cursor, seen: inbox.seen, seenMessages: mail && finished ? mail.seen : state.seenMessages, seenItems: shelf && finished ? shelf.seen : state.seenItems, askedItems: recentAsks(asks, now()), itemWokeAt: state.itemWokeAt };
 						tried = finished ? new Set() : new Set([...tried, ...(mail?.messages ?? []).map((m) => m.file)]);
-						// Said once a cycle, counts only: the messages this turn could not answer wait for the next one.
-						if (!finished && (mail?.messages.length ?? 0) > 0) log("desk_turn_kept", { messages: mail.messages.length });
+						triedItems = finished ? new Set() : new Set([...triedItems, ...(shelf?.items ?? []).map((i) => i.id)]);
+						// Said once a cycle, counts only: the messages and (issue #1263) the items this turn could not answer wait for
+						// the next one.
+						if (!finished && (mail?.messages.length ?? 0) + (shelf?.items.length ?? 0) > 0) log("desk_turn_kept", { messages: mail?.messages.length ?? 0, ...(shelf !== null ? { items: shelf.items.length } : {}) });
 						try {
 							fs.writeFileSync(statePath, `${JSON.stringify(state)}\n`, { mode: 0o600 });
 						} catch (error) {
 							log("desk_state_unwritten", { code: typeof error?.code === "string" ? error.code : "error" });
 						}
-						// Every minutes, or sooner when an answer or (issue #1266) a message arrives: a person who answered or wrote
-						// sees the page move.
+						// Every minutes, or sooner when an answer, (issue #1266) a message or (issue #1263) an item arrives: a person
+						// who answered or wrote sees the page move, and an item asked for reaches the next page.
 						const until = now() + everyMin * 60_000;
 						while (!stopped() && now() < until) {
 							await wait(Math.min(DESK_POLL_MS, Math.max(0, until - now())));
 							if (readInboxAnswers(inboxDir, state.seen, { fs }).answers.length > 0) break;
 							if (messages && readInboxMessages(inboxDir, [...state.seenMessages, ...tried], { fs }).messages.length > 0) break;
+							// Issue #1263: and an item its worker read from the forge for it that no turn was shown yet, at most once
+							// in `every` minutes: never a refusal or a copy of an earlier read, which its worker answers at once, so the
+							// desk's own asks cannot run it more often than its `every` allows.
+							if (reads && (state.itemWokeAt === null || now() - state.itemWokeAt >= everyMin * 60_000 || now() < state.itemWokeAt)) {
+								if (readInboxItems(inboxDir, [...state.seenItems, ...triedItems], { fs }).items.some((i) => i.state === "read" && i.reused !== true)) {
+									state = { ...state, itemWokeAt: now() };
+									break;
+								}
+							}
 						}
 					}
 				} finally {

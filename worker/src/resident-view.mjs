@@ -23,6 +23,8 @@
  *   its living page              `readResidentPage` (Valkey, judged again) and `residentPageItemOf`, an item cell's
  *                                repository, which the card links only where the entry reads it (issue #1164)
  *   its page's questions         `residentPageQuestions`, each question block as its record asks it (issue #1166)
+ *   its item reads               `readResidentReadsThisHour`, the hour's count of the items its worker read for it, and
+ *                                its bound, `RESIDENT_READS_HOUR_MAX` (issue #1263)
  */
 
 export { RESIDENT_NAME_RE, residentNameProblem } from "./container-names.mjs";
@@ -32,3 +34,4 @@ export { readResidentFeedCopy } from "./resident-feed-filter.mjs";
 export { FLEET_CHAT_PAUSE_BY, RESIDENT_EGRESS_UNREAD_TEXT, RESIDENT_PAUSE_KINDS, RESIDENT_RESTART_TTL_MS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, askResidentRestart, clearResidentPaused, parsePausedRow, readResidentPage, readResidentPauses, readResidentRestart, readResidents, residentEgressLostText, residentPauseKindWords, residentPauseWords, residentElsewhereOf, setResidentPaused } from "./resident-state.mjs";
 export { readResidentPagesManifest } from "./resident-pages.mjs";
 export { RESIDENT_PAGE_REFUSALS, residentPageItemOf, residentPageQuestions } from "./resident-page.mjs";
+export { RESIDENT_READS_HOUR_MAX, readResidentReadsThisHour } from "./resident-messages.mjs";

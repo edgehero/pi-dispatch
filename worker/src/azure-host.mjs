@@ -22,6 +22,7 @@
  */
 
 import { configError } from "./config.mjs";
+import { commentOf, FORGE_COMMENTS_MAX } from "./forge-comments.mjs";
 import { PARKED_LABEL } from "./parked.mjs";
 import { InfraRetry } from "./processor.mjs";
 import { commentIdOf, isStatusCommentId } from "./status-comment.mjs";
@@ -29,6 +30,8 @@ import { fetchFailureReason } from "./gitlab-identity.mjs";
 import { isDeterminateFetchFailure } from "./transient.mjs";
 
 const API_VERSION = "7.1";
+/** The work item comments API, which Azure DevOps still marks preview at 7.1 (issue #1263). */
+const COMMENTS_API_VERSION = "7.1-preview.4";
 
 /** Build the host surface. `orgUrl` is `https://dev.azure.com/<org>`. */
 export function makeAzureHost({ orgUrl, fetchFn = fetch } = {}) {
@@ -313,7 +316,39 @@ export function makeAzureHost({ orgUrl, fetchFn = fetch } = {}) {
 		return { labels, title: typeof fields["System.Title"] === "string" ? fields["System.Title"] : "", body: typeof fields["System.Description"] === "string" ? fields["System.Description"] : "", state: null };
 	}
 
-	return { resolveDefaultBranchSha, isDefaultBranchProtected, postStatusComment, editStatusComment, resolvePullRequestHead, setParkedLabel, readItem };
+	/**
+	 * Issue #1263: `{ comments, older }`, the item's newest comments (`FORGE_COMMENTS_MAX`, 20), oldest first, each
+	 * `{ author, at, body }` with the author's display name, and how many older ones are left out, for a resident its worker reads an item for (resident-forge-read.mjs). A work item's
+	 * comments come newest first in one page (`$top`, `order=desc`, the comments API's `7.1-preview.4`), deleted ones left
+	 * out, their text HTML as `readItem`'s description is. A pull request's come from its threads, one answer with every
+	 * thread: each thread's comments that people wrote (`commentType` `text`), none deleted, newest 20 by when each was
+	 * published. Throws as `readItem` does.
+	 */
+	async function readComments(ref, target, token) {
+		const { project } = scopeOf(ref);
+		if (target?.type === "pull_request") {
+			const repo = await repoOf(ref, token);
+			const answer = await get(`/${encodeURIComponent(project)}/_apis/git/repositories/${encodeURIComponent(repo?.id)}/pullRequests/${encodeURIComponent(target?.number)}/threads?api-version=${API_VERSION}`, token);
+			if (!Array.isArray(answer?.value)) throw new InfraRetry("azure-host: a pull request's threads came back without a list");
+			const all = answer.value.filter((t) => t?.isDeleted !== true).flatMap((t) => (Array.isArray(t?.comments) ? t.comments : [])).filter((c) => c?.commentType === "text" && c?.isDeleted !== true);
+			const when = (c) => (typeof c?.publishedDate === "string" ? Date.parse(c.publishedDate) : NaN);
+			all.sort((a, b) => (Number.isFinite(when(a)) ? when(a) : 0) - (Number.isFinite(when(b)) ? when(b) : 0));
+			const kept = all.slice(-FORGE_COMMENTS_MAX);
+			return { comments: kept.map((c) => commentOf(c?.author?.displayName, c?.publishedDate, c?.content)), older: all.length - kept.length };
+		}
+		const answer = await get(`/${encodeURIComponent(project)}/_apis/wit/workItems/${encodeURIComponent(target?.number)}/comments?$top=${FORGE_COMMENTS_MAX}&order=desc&api-version=${COMMENTS_API_VERSION}`, token);
+		if (!Array.isArray(answer?.comments)) throw new InfraRetry("azure-host: a work item's comments came back without a list");
+		// Sorted here too, newest first, so the answer's own order is never what picks the 20.
+		const when = (c) => (typeof c?.createdDate === "string" && Number.isFinite(Date.parse(c.createdDate)) ? Date.parse(c.createdDate) : 0);
+		const live = answer.comments.filter((c) => c?.isDeleted !== true).sort((a, b) => when(b) - when(a));
+		const kept = live.slice(0, FORGE_COMMENTS_MAX);
+		// Older ones left out: those on this page past the 20, and those its `totalCount` says the page did not hold; where
+		// it says no count and hands a continuation, some were left out and it did not say how many.
+		const beyond = Number.isSafeInteger(answer.totalCount) ? Math.max(0, answer.totalCount - answer.comments.length) : typeof answer.continuationToken === "string" && answer.continuationToken !== "" ? null : 0;
+		return { comments: kept.map((c) => commentOf(c?.createdBy?.displayName, c?.createdDate, c?.text)).reverse(), older: beyond === null ? null : beyond + (live.length - kept.length) };
+	}
+
+	return { resolveDefaultBranchSha, isDefaultBranchProtected, postStatusComment, editStatusComment, resolvePullRequestHead, setParkedLabel, readItem, readComments };
 }
 
 /**

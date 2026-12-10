@@ -31,6 +31,7 @@
  */
 
 import { configError } from "./config.mjs";
+import { commentOf, newestByLinkPaging } from "./forge-comments.mjs";
 import { PARKED_LABEL } from "./parked.mjs";
 import { InfraRetry } from "./processor.mjs";
 import { commentIdOf, isStatusCommentId } from "./status-comment.mjs";
@@ -54,8 +55,11 @@ const MAX_LABEL_PAGES = 20;
 export function makeForgejoHost({ apiUrl, fetchFn = fetch } = {}) {
 	const root = `${String(apiUrl ?? "").replace(/\/+$/, "")}${API_PREFIX}`;
 
-	/** GET a JSON body, or throw InfraRetry. `notFound` maps a 404 to a value instead of an error. */
-	async function get(path, token, { notFound } = {}) {
+	/**
+	 * GET a JSON body, or throw InfraRetry. `notFound` maps a 404 to a value instead of an error. `withHeaders` (issue
+	 * #1263) answers `{ body, headers }`, for a caller that follows the forge's paging.
+	 */
+	async function get(path, token, { notFound, withHeaders = false } = {}) {
 		let res;
 		try {
 			res = await fetchFn(`${root}${path}`, { headers: { Authorization: `token ${token}` }, redirect: "error" });
@@ -77,11 +81,13 @@ export function makeForgejoHost({ apiUrl, fetchFn = fetch } = {}) {
 			// carried the token. The status rides the error too, for a caller that tells a gone item from a blip.
 			throw Object.assign(new InfraRetry(`forgejo-host: GET ${path} returned ${res.status}`), { status: res.status });
 		}
+		let body;
 		try {
-			return await res.json();
+			body = await res.json();
 		} catch (err) {
 			throw new InfraRetry(`forgejo-host: GET ${path} returned unparseable JSON (${err?.message ?? "unknown"})`);
 		}
+		return withHeaders ? { body, headers: res.headers } : body;
 	}
 
 	/**
@@ -298,7 +304,28 @@ export function makeForgejoHost({ apiUrl, fetchFn = fetch } = {}) {
 		return { labels: labelNames(issue?.labels), title: typeof issue?.title === "string" ? issue.title : "", body: typeof issue?.body === "string" ? issue.body : "", state };
 	}
 
-	return { resolveDefaultBranchSha, isDefaultBranchProtected, postStatusComment, editStatusComment, resolvePullRequestHead, setParkedLabel, readItem };
+	/**
+	 * Issue #1263: `{ comments, older }`, the item's newest comments (`FORGE_COMMENTS_MAX`, 20), oldest first, each
+	 * `{ author, at, body }` with the author's login, and how many older ones are left out, for a resident its worker reads
+	 * an item for (resident-forge-read.mjs). Forgejo lists an issue's
+	 * or a pull request's comments oldest first on one route; where its answer pages them by `Link`, the page `rel="last"`
+	 * names is read (and the one before it when short, `newestByLinkPaging`), and where it names no later page the answer
+	 * is the whole list. Throws as `readItem` does.
+	 */
+	async function readComments(ref, target, token) {
+		const [owner, name] = splitRepo(ref);
+		const path = `/repos/${owner}/${name}/issues/${encodeURIComponent(target?.number)}/comments`;
+		const { list, older } = await newestByLinkPaging(async (page) => {
+			const { body, headers } = await get(page === 1 ? path : `${path}?page=${page}`, token, { withHeaders: true });
+			if (!Array.isArray(body)) throw new InfraRetry(`forgejo-host: the comments of ${owner}/${name} came back without a list`);
+			// Forgejo says its count in `X-Total-Count` where it pages.
+			const total = /^[0-9]{1,9}$/.exec(String(headers?.get?.("x-total-count") ?? ""));
+			return { list: body, link: headers?.get?.("link") ?? null, ...(total ? { total: Number(total[0]) } : {}) };
+		});
+		return { comments: list.map((c) => commentOf(c?.user?.login, c?.created_at, c?.body)), older };
+	}
+
+	return { resolveDefaultBranchSha, isDefaultBranchProtected, postStatusComment, editStatusComment, resolvePullRequestHead, setParkedLabel, readItem, readComments };
 }
 
 /** An item's label names from Forgejo's `labels` list. */

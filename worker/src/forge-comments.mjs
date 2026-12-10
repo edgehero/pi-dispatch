@@ -1,0 +1,74 @@
+/**
+ * What the four forge hosts' `readComments` share (issue #1263, `DES-RESIDENT-FORGE-READ-ON-THE-HOST`): how many of an
+ * item's newest comments one read takes, and how a forge's paging is followed to them. A leaf: no forge, no client.
+ *
+ * GitHub and Forgejo list an item's comments oldest first and page them with a `Link` header (RFC 8288), so the newest
+ * are on the page `rel="last"` names, and a short last page needs the one before it. GitLab answers newest first when
+ * asked (`sort=desc`) and pages by `X-Next-Page`. Azure DevOps answers a work item's newest first when asked
+ * (`order=desc`) and a pull request's threads whole. Each host reads at most `FORGE_COMMENT_PAGES_MAX` pages, so a
+ * forge that pages without end cannot hold a read.
+ */
+
+/** The newest comments one read takes. */
+export const FORGE_COMMENTS_MAX = 20;
+/** The most pages one comments read asks for, its first page included. */
+export const FORGE_COMMENT_PAGES_MAX = 3;
+
+/**
+ * The page number a `Link` header names for `rel` (`last`, `next`), or null. Only a `page` query value of 1 to 6 digits
+ * is taken: a header the forge did not write names no page.
+ */
+export function linkPage(link, rel) {
+	if (typeof link !== "string" || link.length > 4096) return null;
+	for (const part of link.split(",")) {
+		const m = /^\s*<([^>]*)>\s*;(.*)$/.exec(part);
+		const rels = m ? /(?:^|;)\s*rel\s*=\s*"?([^";]*)"?/i.exec(m[2]) : null;
+		if (!rels || !rels[1].trim().split(/\s+/).includes(rel)) continue;
+		const page = /[?&]page=([1-9][0-9]{0,5})(?:&|$)/.exec(m[1]);
+		return page ? Number(page[1]) : null;
+	}
+	return null;
+}
+
+/**
+ * One comment as a read hands it on: `{ author, at, body }`, `author` a short name or `""`, `at` an ISO time or null,
+ * `body` a string (`""` where the forge gave none). Never the raw object.
+ */
+export function commentOf(author, at, body) {
+	const time = typeof at === "string" && Number.isFinite(Date.parse(at)) ? new Date(Date.parse(at)).toISOString() : null;
+	return { author: typeof author === "string" ? author : "", at: time, body: typeof body === "string" ? body : "" };
+}
+
+/**
+ * The newest `max` comments of an oldest-first list read by `Link` paging: `fetchPage(page)` answers `{ list, link,
+ * total? }` (`list` the page's comments, oldest first; `link` its `Link` header; `total` the count the forge gave, where
+ * it gave one). The first page is read; where its header names a later last page, that page is read, and the one before
+ * it too while the comments are fewer than `max`. `{ list, older }`: the comments oldest first, and how many older ones
+ * are left out (the forge's total where it said one, else counted from the full pages before the last, `perPage` or the
+ * first page's length).
+ */
+export async function newestByLinkPaging(fetchPage, max = FORGE_COMMENTS_MAX, { perPage = null } = {}) {
+	const first = await fetchPage(1);
+	const told = (page) => (Number.isSafeInteger(page?.total) && page.total >= 0 ? page.total : null);
+	const last = linkPage(first.link, "last");
+	if (last === null || last <= 1) {
+		const list = first.list.slice(-max);
+		return { list, older: Math.max(0, (told(first) ?? first.list.length) - list.length) };
+	}
+	const lastPage = await fetchPage(last);
+	let list = lastPage.list;
+	const total = told(first) ?? (last - 1) * (Number.isSafeInteger(perPage) && perPage > 0 ? perPage : first.list.length) + lastPage.list.length;
+	let asked = 2;
+	for (let page = last - 1; list.length < max && page >= 1; page--) {
+		// The first page is in hand already; any other is one more request, within the bound.
+		if (page === 1) {
+			list = [...first.list, ...list];
+			break;
+		}
+		if (asked >= FORGE_COMMENT_PAGES_MAX) break;
+		list = [...(await fetchPage(page)).list, ...list];
+		asked++;
+	}
+	const kept = list.slice(-max);
+	return { list: kept, older: Math.max(0, total - kept.length) };
+}

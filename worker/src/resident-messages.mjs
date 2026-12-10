@@ -20,7 +20,9 @@
  *                                                twice; written in the same script as the send, reply or refusal it
  *                                                settles, pruned to the ids its outbox still lists;
  *                                                no time to live (at most 16 ids), gone with its last id
- *   resident:reads:<name>:<hour>                 the items its worker read for it that hour (the item read's), 2 hours
+ *   resident:reads:<name>:<hour>                 the item reads its worker took for it that hour, an outbox `read` it
+ *                                                refused before any forge call counted among them (issue #1263), at
+ *                                                most `RESIDENT_READS_HOUR_MAX` (30), 2 hours
  *
  * THE RECORD, `{ v: 1, id, to, from, replyTo, at, state, reason?, text, digest, seq?, deliveredAt?, answeredAt?,
  * answerId?, host? }`: `to` a resident's name, or on a reply to a person's message `{ kind: "person", by }`, the shape of
@@ -56,6 +58,9 @@
  *               addressed to the sender)
  *   settle      an outbox entry its worker refused that names no recipient at all: its settlement alone
  *   prune       the outbox's settlements of the ids its file no longer lists
+ *   read-take   (issue #1263) an outbox `read` entry: counted in the resident's hour and left unsettled for its worker's
+ *               forge call, or, refused before any forge call, settled and counted; past the hour settled refused
+ *   read-settle (issue #1263) an outbox `read` entry settled `read` or `refused` once its answer file is written
  *
  * THE OUTBOX'S SETTLEMENT (issue #1266). `send`, `reply` and `refuse` take the outbox entry's own id (`outbox`, the
  * resident's, `RESIDENT_OUTBOX_ID_RE`) and settle it in `resident:outbox:<sender>` in the same script as the write, on
@@ -129,6 +134,12 @@ export const RESIDENT_MESSAGES_PAIR_HOUR_MAX = 10;
 /** An hour's counters outlive their hour by one, so a write at its last instant still finds its count. */
 export const RESIDENT_MESSAGES_RATE_TTL_MS = 2 * HOUR_MS;
 export const RESIDENT_READS_TTL_MS = 2 * HOUR_MS;
+/**
+ * Issue #1263: the item reads one resident's worker takes for it in one UTC hour, an outbox `read` it refused before
+ * any forge call counted among them (as a message's refusals count toward its sender's hour); a read answered from the
+ * same item's file of the last ten minutes is not counted.
+ */
+export const RESIDENT_READS_HOUR_MAX = 30;
 /** An outbox entry's own id, the resident's (issue #1266): 1 to 40 of `[a-z0-9_-]`. */
 export const RESIDENT_OUTBOX_ID_RE = /^[a-z0-9_-]{1,40}$/;
 /** The most entries one outbox file may list, and so the most settlements its hash keeps after a prune. */
@@ -144,8 +155,8 @@ export const RESIDENT_MESSAGE_RESULTS = Object.freeze(["queued", "withdrawn", "d
  * `settled` (issue #1266): the outbox entry it was asked for is settled already, and its settlement is the answer.
  */
 export const RESIDENT_MESSAGE_REFUSALS = Object.freeze(["invalid", "text-empty", "text-too-long", "text-invalid", "messages-full", "unknown", "not-person", "not-open", "not-queued", "expired", "not-addressed", "already-answered", "not-declared", "rate", "fenced", "state-invalid", "newer", "settled"]);
-/** An outbox entry's two settled states: a message written (`sent`), or the entry refused. */
-export const RESIDENT_OUTBOX_STATES = Object.freeze(["sent", "refused"]);
+/** An outbox entry's settled states: a message written (`sent`), the entry refused, or (issue #1263) an item read. */
+export const RESIDENT_OUTBOX_STATES = Object.freeze(["sent", "refused", "read"]);
 /** The words a `refused` record may carry as its `reason`: an outbox entry's own, and every refusal a send or reply records. */
 export const RESIDENT_MESSAGE_RECORD_REASONS = Object.freeze(["outbox-invalid", "text-empty", "text-too-long", "text-invalid", "unknown", "not-addressed", "not-open", "expired", "already-answered", "not-declared", "rate"]);
 
@@ -187,6 +198,21 @@ export function residentMessagesRateKey(from, to, ms) {
 }
 /** `resident:reads:<name>:<hour>`, the items its worker read for it that hour. */
 export const residentReadsKey = (name, ms) => `${RESIDENT_READS_PREFIX}${named(name, "residentReadsKey")}:${residentMessagesHour(ms)}`;
+
+/**
+ * Issue #1263: the item reads `name`'s worker took for it in the UTC hour of `now` (`resident:reads:<name>:<hour>`), for
+ * a console's "N of 30 this hour": `{ count }` (0 where the hour has none yet), or `{ unreadable: code }` where Valkey did
+ * not answer or the value is not a count, which a reader shows as not known, never as 0. Never throws.
+ */
+export async function readResidentReadsThisHour(redis, name, { now = Date.now() } = {}) {
+	try {
+		const raw = await redis.get(residentReadsKey(name, now));
+		const count = raw === null || raw === undefined ? 0 : Number(raw);
+		return Number.isSafeInteger(count) && count >= 0 ? { count } : { unreadable: "state-invalid" };
+	} catch (error) {
+		return { unreadable: codeOf(error) };
+	}
+}
 
 /** Whether `record` is a person's message still open past `RESIDENT_MESSAGE_EXPIRY_MS` at `at`: it reads as `expired`. */
 export function residentMessageExpired(record, at) {
@@ -266,15 +292,15 @@ const SCRIPT = `local op = ARGV[1]; local now = tonumber(ARGV[2]); local p = cjs
 local MSG = ARGV[4]; local ORDER = ARGV[5]; local V = ARGV[6]; local RATE = ARGV[7]
 local ttl = tonumber(ARGV[8]); local kept = tonumber(ARGV[9]); local expiry = tonumber(ARGV[10])
 local peopleMax = tonumber(ARGV[11]); local senderMax = tonumber(ARGV[12]); local pairMax = tonumber(ARGV[13]); local rateTtl = tonumber(ARGV[14])
-local OUTBOX = ARGV[15]
-local fenced = op == 'deliver' or op == 'reply' or op == 'send' or op == 'refuse' or op == 'settle' or op == 'prune'
+local OUTBOX = ARGV[15]; local READS = ARGV[16]; local readsMax = tonumber(ARGV[17]); local readsTtl = tonumber(ARGV[18])
+local fenced = op == 'deliver' or op == 'reply' or op == 'send' or op == 'refuse' or op == 'settle' or op == 'prune' or op == 'read-take' or op == 'read-settle'
 -- The fence first: a holder that lost its lease writes nothing, however late its write arrives.
 if fenced and (type(p.lease) ~= 'string' or redis.call('GET', KEYS[2]) ~= p.lease) then return {'fenced'} end
 -- An outbox entry's settlement (issue #1266), written by the script that writes what it caused, so no crash falls
 -- between the two. The sender is the writing resident: a send's and a refusal's record's, a reply's replier.
 local outboxOf = nil
 if type(p.outbox) == 'string' then
- if op == 'send' or op == 'refuse' then outboxOf = p.record.from.name elseif op == 'reply' or op == 'settle' then outboxOf = p.name end
+ if op == 'send' or op == 'refuse' then outboxOf = p.record.from.name elseif op == 'reply' or op == 'settle' or op == 'read-take' or op == 'read-settle' then outboxOf = p.name end
 end
 local function settle(state, id, reason)
  if outboxOf == nil then return end
@@ -516,6 +542,28 @@ if op == 'prune' then
  end
  return {'recorded', tostring(dropped)}
 end
+-- Issue #1263: an item read its outbox asked, behind its lease. A read the worker will ask its forge for is counted in
+-- the resident's hour here and NOT settled: its settlement comes once its file is written (read-settle), so a worker
+-- that dies in between leaves the entry to be taken again rather than answered with no file. A refusal its worker made
+-- before any forge call (its shape, an entry without forgeRead, a repository or an item it may not read) is settled
+-- here and counted too, as an outbox refusal of a message is, so refusals fill the hour no faster than reads do. Past
+-- the hour's count either is settled refused (a read as rate, a refusal with its own word) and answered with 'over'.
+if op == 'read-take' then
+ local key = READS .. p.name .. ':' .. p.hour
+ if (tonumber(redis.call('GET', key)) or 0) >= readsMax then
+  if type(p.refuse) == 'string' then settle('refused', nil, p.refuse) else settle('refused', nil, 'rate') end
+  return {type(p.refuse) == 'string' and p.refuse or 'rate', '', 'over'}
+ end
+ local n = redis.call('INCR', key); redis.call('PEXPIRE', key, readsTtl)
+ if type(p.refuse) == 'string' then settle('refused', nil, p.refuse); return {'recorded'} end
+ return {'counted', tostring(n)}
+end
+-- Issue #1263: a read its worker answered, with its file written first (the item's text, the same item's file of the
+-- last ten minutes, or the forge's refusal): settled alone, counted toward nothing more.
+if op == 'read-settle' then
+ if p.state == 'read' then settle('read', nil, nil) else settle('refused', nil, p.reason) end
+ return {'recorded'}
+end
 return {'invalid'}`;
 
 /**
@@ -541,7 +589,7 @@ export function makeResidentMessages({ redis, now = () => Date.now(), newId = ()
 			return { error: codeOf(error) };
 		}
 	};
-	const run = (op, keys, payload, at) => redis.eval(SCRIPT, keys.length, ...keys, op, String(at), JSON.stringify(payload), RESIDENT_MESSAGE_PREFIX, RESIDENT_MESSAGES_ORDER_PREFIX, RESIDENT_MESSAGES_VERSION_PREFIX, RESIDENT_MESSAGES_RATE_PREFIX, String(RESIDENT_MESSAGE_TTL_MS), String(RESIDENT_MESSAGES_KEPT), String(RESIDENT_MESSAGE_EXPIRY_MS), String(RESIDENT_MESSAGES_PEOPLE_OPEN_MAX), String(RESIDENT_MESSAGES_SENDER_HOUR_MAX), String(RESIDENT_MESSAGES_PAIR_HOUR_MAX), String(RESIDENT_MESSAGES_RATE_TTL_MS), RESIDENT_OUTBOX_PREFIX);
+	const run = (op, keys, payload, at) => redis.eval(SCRIPT, keys.length, ...keys, op, String(at), JSON.stringify(payload), RESIDENT_MESSAGE_PREFIX, RESIDENT_MESSAGES_ORDER_PREFIX, RESIDENT_MESSAGES_VERSION_PREFIX, RESIDENT_MESSAGES_RATE_PREFIX, String(RESIDENT_MESSAGE_TTL_MS), String(RESIDENT_MESSAGES_KEPT), String(RESIDENT_MESSAGE_EXPIRY_MS), String(RESIDENT_MESSAGES_PEOPLE_OPEN_MAX), String(RESIDENT_MESSAGES_SENDER_HOUR_MAX), String(RESIDENT_MESSAGES_PAIR_HOUR_MAX), String(RESIDENT_MESSAGES_RATE_TTL_MS), RESIDENT_OUTBOX_PREFIX, RESIDENT_READS_PREFIX, String(RESIDENT_READS_HOUR_MAX), String(RESIDENT_READS_TTL_MS));
 	/** The script's reply as an answer: a closed word, then the record it wrote or refused, then what the op adds. */
 	const answer = (reply) => {
 		const word = Array.isArray(reply) ? reply[0] : null;
@@ -713,6 +761,44 @@ export function makeResidentMessages({ redis, now = () => Date.now(), newId = ()
 			if (at === null) return { refused: "invalid" };
 			const reply = await run("prune", [residentOutboxKey(name), lease.key], { lease: lease.value, name, keep }, at);
 			if (Array.isArray(reply) && reply[0] === "recorded") return { ok: true, pruned: Number(reply[1]) || 0 };
+			return answer(reply);
+		}),
+
+		/**
+		 * Issue #1263: an outbox `read` entry of `name`'s taken behind its lease. With no `refuse`, the read is counted in
+		 * `name`'s UTC hour (`resident:reads:<name>:<hour>`) and left unsettled for `settleRead`, once its file is written:
+		 * `{ ok, result: "counted", count }`. With `refuse` (a closed word its worker judged before any forge call), the entry
+		 * is settled refused and counted the same: `{ ok, result: "recorded" }`. Past the hour's `RESIDENT_READS_HOUR_MAX`
+		 * either is settled refused (a read as `rate`, a refusal with its own word) and counted no more: `{ refused: <word>,
+		 * over: true }`. One settled already answers `{ refused: "settled", settlement }` and writes nothing.
+		 */
+		takeRead: ({ name, outbox, refuse = null, fence = null } = {}) => safe(async () => {
+			if (residentNameProblem(name) !== null || typeof outbox !== "string" || !RESIDENT_OUTBOX_ID_RE.test(outbox) || !(refuse === null || (typeof refuse === "string" && refuse.length <= 64 && WORD_RE.test(refuse)))) return { refused: "invalid" };
+			const lease = leaseOf(name, fence);
+			if (lease === null) return { refused: "fenced" };
+			const at = clock();
+			if (at === null) return { refused: "invalid" };
+			const reply = await run("read-take", [residentReadsKey(name, at), lease.key], { lease: lease.value, name, outbox, hour: residentMessagesHour(at), ...(refuse !== null ? { refuse } : {}) }, at);
+			const word = Array.isArray(reply) ? reply[0] : null;
+			if (word === "counted") return { ok: true, result: "counted", count: Number(reply[1]) || 0 };
+			if (word === "recorded") return { ok: true, result: "recorded" };
+			if (Array.isArray(reply) && reply[2] === "over" && typeof word === "string" && WORD_RE.test(word)) return { refused: word, over: true };
+			return answer(reply);
+		}),
+
+		/**
+		 * Issue #1263: an outbox `read` entry of `name`'s settled behind its lease once its answer file is written: `state`
+		 * `read`, or `refused` with `reason` (a closed word). Counted toward nothing: `takeRead` counted it. `{ ok: true }`,
+		 * or `{ refused: "settled", settlement }` for one settled already.
+		 */
+		settleRead: ({ name, outbox, state, reason = null, fence = null } = {}) => safe(async () => {
+			if (residentNameProblem(name) !== null || typeof outbox !== "string" || !RESIDENT_OUTBOX_ID_RE.test(outbox) || !(state === "read" || (state === "refused" && typeof reason === "string" && reason.length <= 64 && WORD_RE.test(reason)))) return { refused: "invalid" };
+			const lease = leaseOf(name, fence);
+			if (lease === null) return { refused: "fenced" };
+			const at = clock();
+			if (at === null) return { refused: "invalid" };
+			const reply = await run("read-settle", [residentOutboxKey(name), lease.key], { lease: lease.value, name, outbox, state, ...(reason !== null ? { reason } : {}) }, at);
+			if (Array.isArray(reply) && reply[0] === "recorded") return { ok: true };
 			return answer(reply);
 		}),
 

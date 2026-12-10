@@ -3071,7 +3071,24 @@ adversarial passes did.
   - **GitLab, Forgejo and Azure DevOps tokens cannot be narrowed to read** (2026-12-09, #1263). The worker reads an item
     with its own forge credential, which on those forges is the same token that writes, where on GitHub an installation
     token can be minted for one repository with read permissions alone. The container never holds it, so the residual
-    is the worker's own reach, not the resident's.
+    is the worker's own reach, not the resident's. As built (2026-12-10, #1263): unchanged; a GitHub read mints
+    `{ issues: "read", pull_requests: "read", metadata: "read" }` for the one repository under the App source, and a
+    `gh` or personal token is what it is.
+  - **What each forge's read leaves out, and what was not measured** (2026-12-10, #1263). A GitHub pull request's review
+    comments on code (its conversation alone is read), and every forge's comments past the newest 20. GitLab's people's
+    comments filter (`activity_filter=only_comments`) is newer than some self-managed instances; on one that ignores it
+    the worker skips `system` notes itself and reads at most 3 pages of 100, so a long run of system notes can leave fewer
+    than 20. Forgejo's comments route was read as either paged by `Link` or whole, and Azure DevOps's work item comments
+    (`7.1-preview.4`, `order=desc`) and pull request threads by their documented shapes: none was measured against a live
+    forge in this build, only against stubs of the documented answers, and a forge whose answer is not a list answers
+    `unreadable`. Azure DevOps gives its text as HTML, handed on as it is. The text is the forge's own and may hold
+    anything its writers typed; its frame and fence are the boundary, as for an issue's text in a job. GitLab's notes of a
+    merge request and Azure DevOps's threads of a pull request include those on its code; GitHub's conversation does not.
+  - **The item file holds the raw fields beside its frame** (2026-12-10, #1263). As a message's file holds `text` beside
+    `framed`, an item's holds its title, body and comments beside `framed`. The desk and `item_text` hand a model the
+    frame alone, but a resident whose own code, or its own pi with a file-reading tool, hands its model the file's raw
+    text gives it the forge's words with no frame and no fence. The file is the resident's own and read-only; what its
+    code does with it is the operator's code's, as for any data its own extension reads.
   - **What the trim may still take** (2026-12-09, #1266). A thread keeps its newest 200, never a message still owed (one
     queued for delivery, or a person's open message), and refusals count toward their sender's hour, so nothing owed is
     lost to a flood. What it does take: a resident's message already delivered, and every closed record, once 200 newer
@@ -3303,3 +3320,4 @@ adversarial passes did.
 | 2026-12-09 (#1293, PR 1, the design, the fold and the guard) | **NEW `OQ-063`** (OPEN, accepted for now by the owner's decision of 2026-12-09 that write access to Valkey is the boundary): a writer of Valkey can ask any host for any operation of the closed list, and swap a host's published seal key to read what the console seals to it; closed by requests signed with a console key the hosts pin and a seal key the console pins. Numbered after #1136's `OQ-062`. **`OQ-008` NOTE**, holds unchanged: no setting moves into Valkey, each host's `.env` and `settings.json` stay files its worker writes, and the queue carries only requests that expire. **UNCHANGED, checked**: `OQ-054` (still OPEN; the round's PR 9 closes it on the local child alone). |
 | 2026-12-09 (#1266, #1263: the entry fields and the message store) | **`OQ-062` AMENDED**, status OPEN, six NEW rows: the outbox is unsigned, so "from X" means "from inside X's container"; a declared pair carries one population's text into another (the receiving code is the boundary, as for an exchange, and a reply carries text back, once per message); an item's text is the item as it is at the read, not at the event; GitLab, Forgejo and Azure DevOps tokens cannot be narrowed to read (the worker's reach, never the container's); message text rests in Valkey for 35 days with no other copy, backed up only with the volume; and what the trim may still take (a delivered resident message and closed records past 200, never anything owed) and that an attempt refused past its sender's hour is kept nowhere but in its audit row. **UNCHANGED, checked**: the rows on the exchange directory (still a channel; a pair is a second one, in its own row) and on a writer's token scope (a writer takes no `forgeRead`). |
 | 2026-12-10 (#1293, PR 3, host requests) | **`OQ-063` AMENDED**, status OPEN: the queue is built with four operations, so its first residual is real for them (a writer of Valkey can ask a host that has not opted out to run doctor, restart its worker or receiver, or start its proxy), each bounded by the host's own plan and checks and a restart by `PI_SERVICE_MANAGED`, none writing a setting or reaching a secret; a forged request's `host_request` log line names whoever it claims. The seal key is not built yet. |
+| 2026-12-10 (#1263: an item's text read for a resident) | **`OQ-062` AMENDED**, status OPEN: the row on GitLab, Forgejo and Azure DevOps tokens gains what was built (the GitHub mint's permissions, a `gh` or personal token as it is); NEW row "What each forge's read leaves out, and what was not measured" (a GitHub pull request's review comments, comments past the newest 20, GitLab's filter on an older instance, the Forgejo and Azure DevOps shapes read from their documentation and held against stubs, never measured live, Azure's HTML). **UNCHANGED, checked**: the row "An item's text is the item as it is now" (as built: a reuse within 10 minutes answers the earlier read's text, which says when it was read). **Amended in review**: the code-anchored comments GitLab and Azure DevOps read; NEW row "The item file holds the raw fields beside its frame". |

@@ -1057,6 +1057,18 @@ IWHANG
 				[ "$rm_code" = 0 ] && echo "$rm_out" | grep -q '^resident messages capability holds$' \
 					|| fail "the image declares 'residentMessages' but its offline message tools proof failed (exit $rm_code): $rm_out"
 				;;
+			residentForgeRead)
+				# Issue #1263. The claim is that a resident's runner reads PI_RESIDENT_FORGE_READ, offers item_text alone where
+				# messages are not set, writes an item's read entry into /pages/outbox.json through the outbox's one writer,
+				# hands a model the item's framed text and never its raw fields (and a refusal's word), drops an entry its
+				# worker's answer says it read, and writes a desk's reads, at most three a cycle, through the same writer.
+				# Proved offline with the baked runner's own modules; the worker's files are written by the proof as the worker
+				# writes them, and no forge is asked: the container holds no forge token.
+				fr_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/resident-forge-read-smoke.mjs 2>&1) && fr_code=0 || fr_code=$?
+				[ "$fr_code" = 0 ] && echo "$fr_out" | grep -q '^resident forge read capability holds$' \
+					|| fail "the image declares 'residentForgeRead' but its offline item read proof failed (exit $fr_code): $fr_out"
+				;;
 			dispatcherWorkflow)
 				# Issue #789. The claim is that a workflow dispatcher's step offers dispatcher_wait, armed only from the host's
 				# reviewed waits on /job beside the read-only marker: it holds a call to those waits, writes the accepted call as

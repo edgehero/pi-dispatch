@@ -689,8 +689,9 @@ async function main() {
 	const skillsUsed = resident === null ? createSkillsUsed({ cwd: WORKSPACE }) : null;
 	// Issue #1192: a resident's own pin tools, where its entry has pages (the folder is mounted; src/resident-pins.mjs).
 	const residentPins = resident !== null ? createResidentPins() : null;
-	// Issue #1266: its message tools, where its worker says its entry declares messages (src/resident-messages.mjs).
-	const residentMessages = resident !== null && resident.messages === true ? createResidentMessages() : null;
+	// Issue #1266: its message tools, where its worker says its entry declares messages (src/resident-messages.mjs), and
+	// (issue #1263) item_text where its worker reads items for it; the two share the outbox's one writer.
+	const residentMessages = resident !== null && (resident.messages === true || resident.forgeRead === true) ? createResidentMessages({ messages: resident.messages === true, forgeRead: resident.forgeRead === true }) : null;
 	// Issue #1191: the fleet chat's command, built in, on the frame channel, signed with the segment's key. Its harness reads
 	// a copy of the models.json the runner does (the overlay copy a resident is handed, else the image's), and its keys from
 	// this process's environment, so its calls meet the meter, the guard and the model list installed above. It beats the
@@ -719,6 +720,8 @@ async function main() {
 				questions: resident.questions === true,
 				// Issue #1266: its messages, framed by its worker, in its prompt, and its replies into its outbox.
 				messages: resident.messages === true,
+				// Issue #1263: the items it asked its worker for, framed by the worker, in its prompt, and its asks into its outbox.
+				reads: resident.forgeRead === true,
 				beatPath: resident.heartbeat,
 				log,
 			})

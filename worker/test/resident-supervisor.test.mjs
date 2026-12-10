@@ -622,6 +622,33 @@ test("messages: delivered right before each start, after the answers, and every 
 	assert.equal(residentStatusRow(h.statusWrites.at(-1)).messages, undefined, "a row without them carries no messages key");
 });
 
+test("item reads: an entry with forgeRead and no messages has its outbox read every running tick and once more at its stop, and keeps its settlements; one that drops forgeRead has them cleared once and its outbox read no more (#1263)", async () => {
+	const reading = { heartbeat: false, pages: {}, reads: { repos: ["github:acme/api"] }, forgeRead: true };
+	const h = harness({ entries: block(reading), pages: true, messages: true });
+	const of = (kind, from = 0) => h.calls.slice(from).filter((c) => c[0] === kind);
+	await h.sup.boot();
+	let from = h.calls.length;
+	h.t += RESIDENT_TICK_MS;
+	await h.sup.tick();
+	assert.equal(of("m-outbox", from).length, 1, "read on the tick, where its item reads wait");
+	assert.equal(of("m-deliver", from).length, 0, "no messages to deliver without messages");
+	h.pauses = { triage: { by: "rob", at: new Date(h.t).toISOString(), kind: "person" } };
+	from = h.calls.length;
+	h.t += RESIDENT_TICK_MS;
+	await h.sup.tick();
+	assert.equal(of("m-outbox", from).at(-1)?.[6], true, "and forced at its stop");
+	assert.deepEqual(of("m-clear-outbox"), [], "an entry with forgeRead keeps its settlements");
+	h.pauses = {};
+	h.entries = block({ heartbeat: false, pages: {}, reads: { repos: ["github:acme/api"] } });
+	from = h.calls.length;
+	h.t += RESIDENT_TICK_MS;
+	await h.sup.tick();
+	h.t += RESIDENT_TICK_MS;
+	await h.sup.tick();
+	assert.deepEqual(of("m-clear-outbox", from), [["m-clear-outbox", "triage", true]], "cleared once, behind its lease");
+	assert.deepEqual(of("m-outbox", from), [], "and read no more");
+});
+
 test("messages: a new lease forgets what the flow remembered, and a removed entry too (#1266)", async () => {
 	const h = harness({ entries: block({ heartbeat: false, pages: {}, messages: { people: true } }), pages: true, messages: true });
 	await h.sup.boot();

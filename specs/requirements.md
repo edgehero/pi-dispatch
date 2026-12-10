@@ -11528,26 +11528,59 @@ says so in its own words.
 
 ## REQ-RESIDENT-FORGE-READ
 
-- **Status**: **PROPOSED, its ground LANDED 2026-12-09** (#1263, with #1266): the entry's `forgeRead` field and its
-  stamp (`INT-RESIDENTS-BLOCK`), the hourly key (`INT-RESIDENT-MESSAGES-KEY`), the audit rows' shape, and the refusal
-  every worker of this release gives such an entry at its start (`forge-read-not-built`). The read itself amends this
-  entry when it lands.
+- **Status**: **LANDED 2026-12-10** (#1263): a worker of this release starts an entry with `forgeRead`, reads the items
+  it asks for and writes them into `/inbox/items`; its runner offers `item_text`, a desk asks for items in its answer,
+  and the console's resident page says the hour's count. Its ground LANDED 2026-12-09 (with #1266): the field and its
+  stamp (`INT-RESIDENTS-BLOCK`), the hourly key (`INT-RESIDENT-MESSAGES-KEY`), the audit rows' shape, and the refusal a
+  worker of that release gave such an entry at its start (`forge-read-not-built`), which a worker of an earlier release
+  still gives.
 - **What a desk may do**: a resident that holds no forge token, a starter's desk among them, may ask its worker for the
   text of an issue or a pull request in a repository its entry's `reads.repos` names. The worker reads it with its own
   forge credential and writes it read-only into `/inbox/items`; no forge token enters the container. The text is the
   item as it is at the read, not as it was at the event that named it.
 - **What it needs**: `forgeRead: true`, `pages` and a non-empty `reads.repos`. A writer (`forge`) reads with its own
   token and takes none; neither does the fleet chat.
-- **Caps**: the items its worker reads for it are counted per UTC hour (`resident:reads:<name>:<hour>`), against a bound
-  the read's build sets; only repositories `reads.repos` names.
+- **How it asks, and what is checked first**: an entry `{ "id", "read": { "repo", "type", "number" } }` in its
+  `/pages/outbox.json`, the target as a line of its feed names it. Free, in this order, before anything else:
+  the shape (`outbox-invalid`), `forgeRead` on the entry as the triggers file reads now (`not-declared`), the repository
+  in `reads.repos` (`not-in-reads`), a line of its own feed copy from the last 7 days naming that exact item, read
+  newest first, at most 2 MiB, through no link (`not-in-feed`), the same item's file of the last 10 minutes answering it
+  counted toward nothing, and the repository's forge configured on its worker (`forge-unconfigured`).
+- **Caps**: at most 30 reads per UTC hour per resident (`resident:reads:<name>:<hour>`, `rate`), the refusals above
+  counted among them, as a message's refusals count toward its sender's hour; one read in flight per resident and 4
+  waiting (the rest left in the outbox, uncounted), each read stopped at 10 seconds; one fetch, one answer, never
+  retried. The text: a title of 256 characters, a body of 16 KiB, the newest 20 comments of 4 KiB each, 64 KiB in all,
+  `cut` said; scrubbed of control and invisible characters and of the resident's own secret values; framed by the worker
+  as text from outside and data, everything the forge said inside one fence. The items folder keeps a day and its
+  newest 50.
+- **Its forge's answer**: `not-found` for a 404, `unreadable` for any other failure or the deadline. GitHub reads an
+  item's conversation (not a pull request's review comments on code), with an App token for the one repository, read
+  only (a `gh` or personal token as it is); GitLab a merge request's notes, on its code among them; Forgejo its
+  comments; Azure DevOps a pull request's threads, on its code among them; the three with their configured token
+  (`OQ-062`). Azure DevOps answers HTML. `forge-unconfigured` is free: a worker that holds no sign-in for the forge (and
+  has none to resolve again) refuses before the hour.
+- **A desk's own reads never pace it**: an item answer wakes a desk only when a fresh read from the forge, at most once
+  in its `every` minutes, and it does not ask again for an item asked for or shown in the last 10 minutes, so a model
+  that asks for the same item every cycle runs at most twice per `every`.
 - **Person-only**: only a person declares `forgeRead`; the fleet chat may not propose it on a resident's entry.
 - **Audit**: `item-read` and `item-read-refused` rows of the resident audit file on its worker's host, naming the
-  item's reference, never its text.
-- **What fails loudly**: the loader's refusals above; and a worker that does not read items refuses the resident's start
-  (`forge-read-not-built`).
-- **Acceptance (its ground)**: `worker/test/residents.test.mjs` (the field, its needs, a writer and the fleet chat
-  refused, the stamp, the digest unchanged with `false`, `forge-read-not-built`), `worker/test/resident-records.test.mjs`
-  (`item-read` rows), `admin/test/console-actions.test.mjs` (the fleet chat's proposal refused).
+  item's reference and a closed reason (`reused` for a read answered from an earlier file), never its text; past the
+  hour, one row for the rest of it. No item text in Valkey or in a log line.
+- **What fails loudly**: the loader's refusals above; a worker of an earlier release refuses the resident's start
+  (`forge-read-not-built`); an image without `residentForgeRead` is refused at the start (`image-capability`); every
+  refused read is answered, in its file and in `/inbox/outbox.json`, with its word.
+- **Acceptance**: `worker/test/resident-forge-read.test.mjs` (each refusal word in order with no forge call for a free
+  one, the feed check's own copy, 7 days and no link, the caps and `cut`, the redaction, the frame and its fence, one in
+  flight and four waiting, the deadline, a lost lease writing nothing, the folder's bound, the GitHub mint narrowed),
+  `worker/test/resident-forge-read.integration.test.mjs` (through the outbox on a live Valkey: counted, settled once its
+  file is written, the reuse not counted, the hour with one row past it, no item text in any key or log line),
+  `worker/test/forge-comments.test.mjs` (each forge's newest 20, its paging), `worker/test/resident-container.test.mjs`
+  (no token in the container's env, argv or mounts), `worker/test/image-preflight.test.mjs` (`residentForgeRead`
+  required), `worker/test/resident-questions.test.mjs` (the questions pass leaves `inbox/items`),
+  `worker/test/resident-supervisor.test.mjs` (the outbox read for an entry with `forgeRead` alone),
+  `image/runner/test/resident-messages.test.mjs` and `desk.test.mjs` (`item_text`, a desk's 3 reads, an arrived item
+  framed and waking it), `admin/test/console-panel-goldens.test.mjs` (the Forge read row, its count or "Not known"); its
+  ground: `worker/test/residents.test.mjs`, `worker/test/resident-records.test.mjs`, `admin/test/console-actions.test.mjs`.
 - **Traces to**: `CONST-ISOLATION-CONTAINER-PER-JOB`, `CONST-TOKEN-SCOPED-PER-JOB`, `REQ-RESIDENT-SERVICES`,
   `REQ-STARTERS`, `DES-RESIDENT-FORGE-READ-ON-THE-HOST`, `INT-RESIDENTS-BLOCK`, `OQ-062`.
 
@@ -12077,6 +12110,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-10 (#1263: an item's text read for a resident) | **`REQ-RESIDENT-FORGE-READ` LANDED**: Status; NEW "How it asks, and what is checked first" (the outbox entry, the free bounds in order and their words); "Caps" as built (30 an hour with the free refusals counted, one in flight and 4 waiting, 10 seconds, one fetch and one answer, the text's caps, its scrub, its redaction and its frame, the folder's day and 50); NEW "Its forge's answer" (`not-found`, `unreadable`, what each forge reads); "Audit" (`reused`, the summary row, no text in Valkey or a log line); "What fails loudly" (`image-capability`); "Acceptance" as built. **UNCHANGED, checked**: `REQ-RESIDENT-MESSAGES` (the outbox, its settlement and its answer are as they were; a `read` entry is judged by the item read and settled `read` or `refused`), `REQ-QUESTION-LIFECYCLE` (the questions pass leaves `inbox/items`, held by a test), `REQ-STARTERS` (a starter's desk asks only where its entry has `forgeRead`, which only a person declares), `REQ-FLEET-CHAT` (it takes no `forgeRead`). **Amended in review**: NEW "A desk's own reads never pace it"; "Its forge's answer" per forge and `forge-unconfigured` free. **Code evidence**: worker/src/resident-forge-read.mjs -> makeResidentForgeRead, residentFeedNames, residentItemFields, makeResidentForgeReader; worker/src/resident-message-flow.mjs (the `reads` seam); worker/src/start.mjs (forgeReadBuilt); image/runner/src/resident-messages.mjs -> item_text; image/runner/src/desk.mjs -> readsFromAnswer, readInboxItems; admin/src/console/panels/residents.mjs -> residentGets. |
 | 2026-12-10 (#1266: a resident's Messages in the console) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a resident's page draws Messages (`p-lp-messages`) under Its page in WorkResident's content and order, until #1359 moves the page: the box with its Preview where the entry takes people's messages and its worker delivers them, where a message goes and who pays, the thread newest first with each answer under its message and Withdraw, and where each kind is audited; its states (an earlier worker, no people, paused or stopped, Not known, none yet, an entry the page could not read); Withdraw wherever its action is allowed, also with no box; a viewer's counts and states with no word, name or refused record's word, also from a live tick's load; Message it in the title bar; live without a reload. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `resident-message` (paid for a model side as `steer` is, with no new reserve; free otherwise, `mayBeFree`) and `resident-message-withdraw`, both person-only, audited with the text's sha256 and never the text, each refusal in words. **`REQ-RESIDENT-MESSAGES` AMENDED**: its console part LANDED, and its acceptance names the console's tests. **UNCHANGED, checked**: `REQ-STEER-RUNNING-JOB` (the run page's steer is as it was), `REQ-FLEET-CHAT` (it gains no tool; its page read keeps a resident's messages as counts and states), `REQ-RESIDENT-SERVICES` (the residents rows gain the status's `messages` fact, a closed boolean), `REQ-CONSOLE-SECURITY` (the routes come from the action table with its guards), the requirement's destructive list (neither action is destructive). **Code evidence**: admin/src/console/panels/residents.mjs -> residentMessages, residentMessagesState, residentTitleEnd; admin/src/console/resident-actions.mjs -> RESIDENT_ACTIONS, RESIDENT_WRITE_RULES, RESIDENT_MESSAGE_REFUSAL_WORDS; admin/src/action-policy.mjs -> ACTION_AGENT_POLICIES; admin/src/read-model.mjs -> residentThread, RESIDENT_THREAD_SHOWN; admin/src/residents-view.mjs -> residentThreadView, makeResidentsService, readResidentLocal, residentsForRole; admin/src/console/pages.mjs -> PAGE_PANELS, PAGE_READS, loadPageData; admin/src/chat-reads.mjs -> pageForChat. |
 | 2026-12-10 (#1266: the messages delivered, sent and answered) | **`REQ-RESIDENT-MESSAGES` AMENDED**: an answer to a resident travels on its original's pair, judged the same on both workers; its delivery and outbox LANDED (a worker of this release starts an entry with `messages`, delivers into `/inbox/messages`, sends and answers from `/pages/outbox.json`; the runner's three tools and the desk's replies; the image capability `residentMessages`), and its acceptance gains the tests that hold them. **UNCHANGED, checked**: `REQ-RESIDENT-FORGE-READ` (still refused, `forge-read-not-built`; an outbox `read` entry is refused `not-built`), `REQ-QUESTION-LIFECYCLE` (the questions pass removes only top-level files, held by a test), `REQ-RESIDENT-SERVICES` (its trust row already names the declared pair), `REQ-FLEET-CHAT` (it takes no messages). **Code evidence**: worker/src/resident-message-flow.mjs -> makeResidentMessageFlow; worker/src/start.mjs (messagesBuilt); image/runner/src/resident-messages.mjs -> createResidentMessages. |
 | 2026-12-10 (#1293, PR 3, host requests) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet "a host's operations are buttons": the four person-only actions `host-doctor`, `host-restart` (drained by a deadline, or now as a danger confirm), `receiver-restart` (a danger confirm) and `egress-start`, their previews the host's own plan in words with the ticket binding its digest, their terminal Undo, the buttons on today's pages each with its command folded, the "runs with older settings" mark and line, and the asked-and-not-yet lines; the (g10) sub-bullet AMENDED: "Run doctor from Set up" gave way to a Run doctor button on every host; the list of destructive actions names `receiver-restart`, and `host-restart` where its preview is a restart now. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (each operation a person's alone, nothing of a plan's private fields on a read path, `PI_HOST_REQUESTS` never set from a browser; `PI_SERVICE_MANAGED` is a unit's marker, never a deployment key), `REQ-BROWSER-FIRST-RUN-SETUP` (the setup child as it is). **Code evidence**: admin/src/console/host-actions.mjs -> HOST_ACTIONS, HOST_WRITE_RULES, planLines, hostReasonWords; admin/src/action-policy.mjs; admin/src/console/actions.mjs -> PAGE_UNASKABLE, metaOf; admin/src/console/panels/common.mjs -> hostOperation, hostAskBlocked, doctorAskedLine, restartNeededMark; admin/src/console/panels/host.mjs -> hostOperations, hostDoctor; admin/src/console/panels/fleet.mjs; admin/src/console/panels/run.mjs; admin/src/console/panels/overview.mjs; admin/src/console/panels/setup.mjs; admin/src/console/panels/connections.mjs; admin/test/console-actions.test.mjs. |

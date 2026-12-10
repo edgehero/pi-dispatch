@@ -25,7 +25,7 @@
  * said, never now.
  */
 import { formatMicros } from "@edgehero/pi-dispatch/money";
-import { RESIDENT_EGRESS_UNREAD_TEXT, RESIDENT_STATES, residentEgressLostText } from "@edgehero/pi-dispatch/resident-view";
+import { RESIDENT_EGRESS_UNREAD_TEXT, RESIDENT_READS_HOUR_MAX, RESIDENT_STATES, residentEgressLostText } from "@edgehero/pi-dispatch/resident-view";
 import { RESIDENT_MESSAGE_TEXT_MAX_BYTES } from "@edgehero/pi-dispatch/resident-messages";
 import { RESIDENT_KEEPING_STATES, RESIDENT_NEED_KINDS, agentResidents, killSwitchOver, residentAsks, residentFilesHost, residentItemLinked, residentLastSaid, residentModelRate, residentNeedKinds, residentPageState, residentPagesView, residentPauseWords, residentsForRole, residentsSwitchNote } from "../../residents-view.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
@@ -769,7 +769,7 @@ const getsRow = (glyph, kind, value, more = null) => html`<li class="ld-row"><sp
  * What it gets (issue #1167, in place of What it holds and Egress, one line per kind as a run's Loaded card): where it
  * runs and what it reserves (its image and command, an operator's), its lease, its models with their input rates and its
  * keys by name, or its forge credential, what it reaches (with a grant found not holding and a proxy no check could read,
- * outside any fold), what it reads, its exchange, and its pages.
+ * outside any fold), what it reads, (issue #1263) the items its worker reads for it, its exchange, and its pages.
  */
 export function residentGets(view) {
   const r = residentOf(view);
@@ -802,6 +802,15 @@ export function residentGets(view) {
     const folders = list(local.reads.folders);
     const parts = [triggers.length ? `${triggers.length === 1 ? "trigger" : "triggers"} ${triggers.join(", ")}` : null, repos.length ? repos.join(", ") : null, folders.length ? `${plural(folders.length, "folder")}` : null].filter(Boolean);
     rows.push(getsRow("queue", "Reads", parts.length ? parts.join("; ") : "nothing: its feed copy holds no line", "the job lines its feed copy holds, mounted read-only at /feed"));
+  }
+  // Issue #1263: an item's text its worker reads for it, the repositories its feed reads, and how many this hour; a count
+  // that could not be read is not known, never 0.
+  if (local?.forgeRead === true) {
+    const repos = list(local.reads?.repos);
+    const said = view.data?.residentForgeReads;
+    const count = Number.isSafeInteger(said?.count) ? `${said.count} of ${RESIDENT_READS_HOUR_MAX} this hour` : "Not known";
+    const where = operator ? (repos.length ? repos.map((repo) => repo.slice(repo.indexOf(":") + 1)).join(", ") : "its feed's repositories") : "the repositories its feed reads";
+    rows.push(getsRow("issue", "Forge read", `${where}, through its worker, marked as from outside · ${count}`, html`an issue's or pull request's text its feed names, read with its worker's own credential, at most ${RESIDENT_READS_HOUR_MAX} an hour; it holds no forge token`));
   }
   if (r.exchange) rows.push(getsRow("chain", "Exchange", html`with <a href="${residentHref(r.exchange.with)}" class="code">${r.exchange.with}</a>`, "one folder each way: it writes its own and reads its partner's"));
   // An agent reads no triggers file, and its row (`agentResidents`) carries no `pagesOn`: its page head is there

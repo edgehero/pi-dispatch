@@ -1492,7 +1492,8 @@ test("no builtin: extension (MCP, codemode, tool-search, llama.cpp) is loaded in
 	// one built-in command, which registers no tool of its own: its console tools live inside its harness's own agent. For a
 	// merge review alone (issue #834, /job/merge-review.json), its merge_verdict tool. For a resident whose worker sets
 	// PI_RESIDENT_MESSAGES alone (issue #1266), its three message tools, which read its /inbox/messages and write one file
-	// of its own /pages folder.
+	// of its own /pages folder; and where it sets PI_RESIDENT_FORGE_READ (issue #1263), item_text in the same factory, which
+	// reads its /inbox/items and writes the same file.
 	assert.match(runJob, /const extensionFactories = \[\.\.\.\(jobMcp\?\.factories \?\? \[\]\), \.\.\.\(awaitInput\?\.factories \?\? \[\]\), \.\.\.\(requestApproval\?\.factories \?\? \[\]\), \.\.\.\(reportProgress\?\.factories \?\? \[\]\), \.\.\.\(roadmapMove\?\.factories \?\? \[\]\), \.\.\.\(mergeVerdict\?\.factories \?\? \[\]\), \.\.\.\(roleSubagents\?\.factories \?\? \[\]\), \.\.\.\(inbox \? \[inbox\.factory\] : \[\]\), \.\.\.\(costWarnings\.armed\(\) \? \[costWarnings\.factory\] : \[\]\), \.\.\.\(skillsUsed\?\.factories \?\? \[\]\), \.\.\.\(residentPins\?\.factories \?\? \[\]\), \.\.\.\(residentMessages\?\.factories \?\? \[\]\), \.\.\.\(fleetChat\?\.factories \?\? \[\]\), \.\.\.\(desk\?\.factories \?\? \[\]\)\];/, "run-job.mjs passes extensionFactories other than from the job's document, run.awaitInput, run.gates, run.progress, a roadmap project's roadmap_move, immutable role inputs, run.steer, the cost cap, the skills-used notes, a resident's pin and message tools and the fleet chat's command");
 	// Issue #1191: the fleet chat's command, made only where the runner hosts a resident on PI_FLEET_CHAT (never a job).
 	assert.match(runJob, /const fleetChat = fleetChatMode\n/);
@@ -1500,6 +1501,8 @@ test("no builtin: extension (MCP, codemode, tool-search, llama.cpp) is loaded in
 	assert.match(runJob, /const desk = resident !== null && !fleetChatMode\n/);
 	// Issue #1192: a resident's pin tools, made only where a resident runs (never a job), and only where its /pages is mounted.
 	assert.match(runJob, /const residentPins = resident !== null \? createResidentPins\(\) : null;/);
+	// Issue #1266 and #1263: the message tools and item_text, made only where a resident's worker sets their flags.
+	assert.match(runJob, /const residentMessages = resident !== null && \(resident\.messages === true \|\| resident\.forgeRead === true\) \? createResidentMessages\(\{ messages: resident\.messages === true, forgeRead: resident\.forgeRead === true \}\) : null;/);
 	assert.match(runJob, /const skillsUsed = resident === null \? createSkillsUsed\(\{ cwd: WORKSPACE \}\) : null;/, "the skills-used notes are a job's alone");
 	assert.match(runJob, /costWarnings = createCostWarnings\(\{ rootSessionId, isParked, queuedElsewhere: \(\) => inbox\?\.queued\(\) === true \|\| steersQueued\(session\), log \}\);/, "it holds back while a steer is queued, the inbox's or pi's");
 	assert.match(runJob, /if \(policyGuard\?\.cost && cfg\.maxCostMicros > 0\) costWarnings\.watch\(\{ name: COST_CAP, limit: cfg\.maxCostMicros, settled: \(\) => policyGuard\.spend\(\)\.spentMicros \+ childWatch\.settled\(\) \}\);/, "the warning watches a cap above 0, by settled spend only");

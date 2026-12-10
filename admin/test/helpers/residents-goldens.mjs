@@ -207,6 +207,8 @@ function world(file = RESIDENTS_FILE, { egressLost = false, kept = null } = {}) 
 
 /** The block with triage's living page and questions switched on (a version 15 file), reading acme/api, whose items its page names. */
 export const PAGES_FILE = Object.freeze({ ...RESIDENTS_FILE, version: 15, residents: { ...RESIDENTS_FILE.residents, triage: { ...RESIDENTS_FILE.residents.triage, reads: { triggers: ["nightly-tidy"], repos: ["github:acme/web", "github:acme/api"] }, pages: { maxFiles: 10, questions: true } } } });
+/** Issue #1263: triage's entry with `forgeRead` (a version 18 file), its worker reading items of the two repositories it reads. */
+const FORGE_READ_FILE = Object.freeze({ ...PAGES_FILE, version: 18, residents: { ...PAGES_FILE.residents, triage: { ...PAGES_FILE.residents.triage, forgeRead: true } } });
 
 /** Triage as a decision pool (issue #1163): five decision models and one chat model, all on OpenRouter. */
 const POOL_FILE = Object.freeze({ ...RESIDENTS_FILE, version: 15, residents: { ...RESIDENTS_FILE.residents, triage: { ...RESIDENTS_FILE.residents.triage, models: ["openrouter/nace-ai/drex-max", "openrouter/nace-ai/drex-v2.0", "openrouter/perplexity/pplx-decider-v1.2", "openrouter/upstage/solar-decide", "openrouter/google/gemini-decision-1", "openrouter/openai/gpt-5-mini"], secrets: { OPENROUTER_API_KEY: "op://vault/openrouter/key" }, egress: ["openrouter.ai"] } } });
@@ -235,7 +237,7 @@ const living = (head = LIVE_HEAD, records = OPEN_RECORDS) => async () => ({ read
 const withPage = (read, page = LIVE_HEAD, over = {}) => Object.freeze({ ...read, residents: read.residents.map((r) => (r.name === "triage" ? { ...r, page, ...over } : r)) });
 
 /** The page's deps over the canned inputs `draw` names, and its parsed query: for a drawing, and for a test's own load. */
-async function depsFor(page, { name = "triage", read = RESIDENTS_READ, selfHost = "build3", file = RESIDENTS_FILE, fleet = null, snap = null, over = {}, egressLost = false, livingPage = null, kept = null, pins = null, fleetChat = null, thread = null, local = null } = {}) {
+async function depsFor(page, { name = "triage", read = RESIDENTS_READ, selfHost = "build3", file = RESIDENTS_FILE, fleet = null, snap = null, over = {}, egressLost = false, livingPage = null, kept = null, pins = null, fleetChat = null, thread = null, local = null, forgeReads = null } = {}) {
   const w = world(file, { egressLost, kept });
   const residents = await readResidentsView({ triggersPath: w.triggersPath, redis: {}, now: NOW, read: async () => read });
   const snapshot = snap ?? FLEET_CARD_SNAPSHOT({ residents, hostBudgets: FLEET_CARD_SNAPSHOT().hostBudgets.map((h) => (h.name === "build3" ? { ...h, residentMemMiB: "1536", residentCpuCenti: "75", residentCount: "2" } : h)), ...over });
@@ -243,7 +245,7 @@ async function depsFor(page, { name = "triage", read = RESIDENTS_READ, selfHost 
   assert.ok(parsed.query, parsed.refusal);
   const deps = {
     now: () => NOW,
-    fleet: fleet ?? { snapshot: async () => snapshot, runsPage: async () => ({ runs: [], mirror: "ok", next: null }), parkedCount: async () => 0, ...(livingPage ? { residentLivingPage: livingPage, runById: async (id) => (id === "gh-03a9" ? { record: { jobId: id }, source: "local" } : { record: null }) } : {}), ...(thread ? { residentThread: thread } : {}) },
+    fleet: fleet ?? { snapshot: async () => snapshot, runsPage: async () => ({ runs: [], mirror: "ok", next: null }), parkedCount: async () => 0, ...(livingPage ? { residentLivingPage: livingPage, runById: async (id) => (id === "gh-03a9" ? { record: { jobId: id }, source: "local" } : { record: null }) } : {}), ...(thread ? { residentThread: thread } : {}), ...(forgeReads ? { residentForgeReads: forgeReads } : {}) },
     killSwitchPlan: () => null,
     // Issue #1266: `local` stands for the page's own read of the file where a drawing needs it to differ from the
     // snapshot's (the two are read apart, so a file can turn unreadable, or be rewritten, between them).
@@ -486,6 +488,11 @@ export const RESIDENTS_DRAW = Object.freeze({
   // The page's own read of the triggers file failed after the snapshot's (EACCES): its thread drawn by its worker's
   // status, whether people may message it said to be not known, and no box, no Message it and no Withdraw.
   "resident-messages-file-unread.operator": () => draw("resident", { file: MESSAGES_FILE, read: MESSAGES_READ, livingPage: living(), kept: 10, thread: seeded, local: { block: "unreadable", code: "EACCES" } }),
+  // Issue #1263: a resident whose worker reads items for it: What it gets names its repositories (an operator's) and the
+  // items read this UTC hour against its 30; a count Valkey did not give is not known, never 0.
+  "resident-forge-read.operator": () => draw("resident", { file: FORGE_READ_FILE, read: withPage(RESIDENTS_READ), livingPage: living(), kept: 10, forgeReads: async () => ({ count: 4 }) }),
+  "resident-forge-read.viewer": () => draw("resident", { role: "viewer", file: FORGE_READ_FILE, read: withPage(RESIDENTS_READ), livingPage: living(), kept: 10, forgeReads: async () => ({ count: 4 }) }),
+  "resident-forge-read-unknown.operator": () => draw("resident", { file: FORGE_READ_FILE, read: withPage(RESIDENTS_READ), livingPage: living(), kept: 10, forgeReads: async () => ({ unreadable: "ETIMEDOUT" }) }),
 });
 
 /** The states' names, in the order `panel-goldens.mjs` draws them. */

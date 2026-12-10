@@ -99,6 +99,8 @@
  * `/pages/outbox.json` is read when it moved (`messages.outbox`), with the secret values its container holds so what it
  * sends is cleaned of them, and once more at each segment end after the halt, behind the lease, so an entry written in
  * its last seconds is still sent or refused. Its status says `messages: { people }` while its entry declares them.
+ * ITEM READS (issue #1263, an entry with `forgeRead`): its outbox is read the same way, its `read` entries judged by the
+ * flow's reads runtime (resident-forge-read.mjs), whose forge reads run outside the tick; nothing here waits on a forge.
  *
  * THE BOOT SWEEP (`sweepVenue`), from the first tick, before any lease is taken, whether or not this worker serves a
  * resident: every container and network in the resident namespace on each venue (anchored, so no `pi-job-` or
@@ -484,10 +486,11 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 	};
 	/**
 	 * Issue #1266: its `/pages/outbox.json`, sent and answered behind the fence, with the secret values its container
-	 * holds (`messages.outbox`, which reads the file only when it moved). For an entry with `messages` alone. Never a throw.
+	 * holds (`messages.outbox`, which reads the file only when it moved). For an entry with `messages`, or (issue #1263)
+	 * `forgeRead`, whose item reads go through the same file. Never a throw.
 	 */
 	const readOutbox = async (slot, run, { force = false } = {}) => {
-		if (messages === null || !slot.entry?.messages || !held(slot)) return;
+		if (messages === null || !(slot.entry?.messages || slot.entry?.forgeRead === true) || !held(slot)) return;
 		try {
 			const out = await messages.outbox({ name: slot.name, block: entriesNow(), lease: slot.lease, held: () => held(slot), secretValues: secretValuesOf(slot, run), force });
 			const failed = out?.failed ? (typeof out.failed === "string" ? out.failed : "partial") : null;
@@ -1438,9 +1441,11 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			slot.questionsWithdrawn = false;
 			slot.questionsSynced = null;
 		}
-		// Issue #1266: an entry without `messages` reads no outbox; settlements an earlier entry or holder left go, once.
-		if (!entry.messages && !slot.outboxCleared) await clearOutbox(slot);
-		else if (entry.messages) slot.outboxCleared = false;
+		// Issue #1266: an entry without `messages` (nor, issue #1263, `forgeRead`) reads no outbox; settlements an earlier entry
+		// or holder left go, once.
+		const outboxRead = Boolean(entry.messages) || entry.forgeRead === true;
+		if (!outboxRead && !slot.outboxCleared) await clearOutbox(slot);
+		else if (outboxRead) slot.outboxCleared = false;
 		// Issue #1164: an entry without `pages` has no page; one left by an earlier entry or holder is deleted, once.
 		if (!entry.pages && !slot.pageCleared) await clearPage(slot);
 		else if (entry.pages) slot.pageCleared = false;
