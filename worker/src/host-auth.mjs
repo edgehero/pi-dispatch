@@ -23,7 +23,8 @@
  *                 the apply alone, bound to the request, this host, the session and the question's number
  *                 (`loginSealKey`), opened here and written to the child's stdin as one JSON line, its buffer zeroed.
  *                 It is never in a plan, a result, the published record, a log line or an error.
- *     cancel      the session ended at once: a cancel line to the child, then its group killed after 2 seconds.
+ *     cancel      the session ended at once: a cancel line to the child, then its group killed after 2 seconds. A
+ *                 worker that stops ends a session the same way (issue #1293 PR 6c), and waits for it, bounded.
  *
  * Each is a plan and an apply bound to the plan's digest; every dependency is injected (`start.mjs` wires the real ones).
  */
@@ -116,6 +117,9 @@ export function parseLoginRecord(raw, { host, session } = {}) {
  * worker's own environment and folder; its stderr is not read (it can name nothing but a closed code), its stdout is
  * read for frames alone, bounded at 64 KiB.
  */
+/** How long a stopping worker waits for a killed sign-in child to be reaped (issue #1293 PR 6c), the bound on that wait. */
+const CLOSE_REAP_MS = 2_000;
+
 export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath = process.execPath, spawn = nodeSpawn, publish = async () => {}, now = Date.now, random = randomBytes, setTimer = setTimeout, clearTimer = clearTimeout, boundMs = HOST_LIMITS.loginBoundMs, keepMs = HOST_LIMITS.loginKeepMs, killGraceMs = 2000, platform = process.platform, killGroup = (pid, sig) => process.kill(-pid, sig), log = () => {} } = {}) {
 	let current = null;
 	// Set by `close()` (the worker stopping): no sign-in starts after it, since a child started then would outlive the worker
@@ -165,7 +169,8 @@ export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath
 			return { refusal: "process-failed" };
 		}
 		const at = Number(now());
-		const s = { id, connection, child, frames: [], ask: null, asks: 0, state: "running", outcome: null, startedAt: at, endsAt: at + boundMs, endedAt: null, timer: null, bytes: 0, buffer: "", closed: false };
+		let exited;
+		const s = { id, connection, child, frames: [], ask: null, asks: 0, state: "running", outcome: null, startedAt: at, endsAt: at + boundMs, endedAt: null, timer: null, bytes: 0, buffer: "", closed: false, done: new Promise((resolve) => { exited = resolve; }) };
 		current = s;
 		child.stdout?.setEncoding?.("utf8");
 		child.stdout?.on?.("data", (chunk) => {
@@ -203,6 +208,7 @@ export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath
 		child.on?.("error", () => finish(s, { t: "failed", code: "auth-unavailable" }));
 		child.on?.("close", () => {
 			s.closed = true;
+			exited();
 			finish(s, { t: "failed", code: "auth-unavailable" });
 		});
 		s.timer = setTimer(() => {
@@ -259,12 +265,28 @@ export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath
 		/** `{ connection, running }` of the session named, or null where it is not this host's current one. */
 		stateOf: (session) => (current && current.id === session ? { connection: current.connection, running: current.state === "running" } : null),
 		busy: () => current?.state === "running",
-		close() {
+		/**
+		 * The worker stopping. Issue #1293 (PR 6c): the graceful stop every child of the worker gets, in this child's own
+		 * terms. A SIGTERM would end it at once (it has no handler), so it is asked the way a person's Cancel asks: the
+		 * cancel line, on which `auth-login-frames.mjs` ends the login as cancelled and exits; then its own grace
+		 * (`killGraceMs`, 2 s) and only then its group's SIGKILL, each wait bounded, well inside the worker's
+		 * `CHILD_STOP_GRACE_MS` and the units' 30 s. The worker's stop awaits it, so the worker does not exit first.
+		 */
+		async close() {
 			closed = true;
-			if (current?.state === "running") {
-				finish(current, { t: "failed", code: "auth-login-cancelled" });
-				kill(current);
+			const s = current;
+			if (!s || s.closed) return;
+			if (s.state === "running") {
+				try { s.child.stdin?.write?.(`${JSON.stringify({ cancel: true })}\n`); } catch { /* killed below */ }
+				finish(s, { t: "failed", code: "auth-login-cancelled" });
 			}
+			const within = (ms) => new Promise((resolve) => {
+				const t = setTimeout(() => resolve(false), ms);
+				s.done.then(() => { clearTimeout(t); resolve(true); });
+			});
+			if (await within(killGraceMs)) return;
+			kill(s);
+			await within(CLOSE_REAP_MS);
 		},
 	};
 }
