@@ -529,7 +529,7 @@ export function hostRows({ liveJobsOf, liveJobsFields, version, hostBackendsFiel
 export function doctorRuns(version) {
 	const ok = (n) => Array.from({ length: n }, (_, i) => ({ ok: true, label: `fine ${i}` }));
 	const mini1 = [...ok(41), { ok: false, warn: true, label: "this host's worker admits NO job on the podman venue: it could not list the job containers left from before it started there", fix: "make the runtime answer for the worker's account (`podman ps -a`)" }];
-	const build3 = [...ok(38), { ok: false, label: "Docker daemon unreachable at /var/run/docker.sock", fix: "start Docker, then re-run doctor" }, { ok: false, warn: true, label: "PI_CONCURRENCY=6 is above this host's slot budget", fix: "lower PI_CONCURRENCY or raise the budget" }];
+	const build3 = [...ok(38), { ok: false, label: "Docker daemon unreachable at /var/run/docker.sock", fix: "start Docker, then re-run doctor" }, { ok: false, warn: true, label: "Concurrency 6 is above this host's slot budget of 4", fix: "lower the concurrency to 4, or raise the budget" }];
 	const ids = (checks, section) => checks.map((c, i) => (c.ok ? `node.${i + 1}` : `${section}.${i + 1}`));
 	return [
 		{ name: "mini1", record: { checks: mini1, ids: ids(mini1, "fleet"), at: NOW - 60 * MIN, version, every: 24, by: { uid: 1001, worker: true } } },

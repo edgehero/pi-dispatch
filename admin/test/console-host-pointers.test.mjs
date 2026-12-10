@@ -39,9 +39,10 @@ const FIXTURES = fileURLToPath(new URL("./fixtures/console/", import.meta.url));
 const LIST = fileURLToPath(new URL("./fixtures/console-host-pointers.json", import.meta.url));
 
 /** Each `until` an entry may name: section D, or the pull request of issue #1293's round that removes it. */
-// PR 3 (the host requests doctor, worker-restart, receiver-restart and egress-start) removed every entry it answered, so
-// it is no longer a word an entry may name.
-const UNTIL = Object.freeze(["D", "PR 4 settings", "PR 5 secrets", "PR 6 host ops", "PR 7 triggers file", "PR 8 upgrade", "PR 9 setup", "PR 11 backup"]);
+// PR 3 (the host requests doctor, worker-restart, receiver-restart and egress-start) and PR 4 (the settings) removed every
+// entry they answered, so neither is a word an entry may name; the two PR 4 had by mistake (the sandbox gateway's switch
+// and the opener's install) wait for the browser terminal in PR 6.
+const UNTIL = Object.freeze(["D", "PR 5 secrets", "PR 6 host ops", "PR 7 triggers file", "PR 8 upgrade", "PR 9 setup", "PR 11 backup"]);
 const KINDS = Object.freeze(["env", "by-hand", "triggers-file", "dotenv", "command"]);
 const SNIPPET_MAX = 160;
 
@@ -251,7 +252,7 @@ test("no golden points a person at a file, a variable or a command but those lis
  * restart notice), host setup that needs root (a venue's page), and the 421 page's tunnel. The read-only switch is the
  * one D entry held to its words instead of its pages, since it shows wherever a console is read-only.
  */
-const SECTION_D_PAGES = /^(?:login|login-code|panels\/login-[a-z-]+|error-503|error-421|panels\/venue-[a-z-]+|panels\/restart-needed)$/;
+const SECTION_D_PAGES = /^(?:login|login-code|panels\/login-[a-z-]+|error-503|error-421|panels\/venue-[a-z-]+|panels\/restart-needed(?:-managed)?)$/;
 
 test("section D is what stays outside the browser for good, and every other entry names the pull request that removes it", () => {
   const list = readList();
