@@ -252,3 +252,37 @@ test("a sealer in place of a value (#1265): called with the request's own bindin
   assert.deepEqual(await client.askHost({ host: "mini2", op: "env-set", phase: "plan", input: secret, by: "alice", secret: { keyId: key.keyId, seal: real } }), { state: "refused", reason: "invalid-request" });
   assert.deepEqual(await client.askHost({ host: "mini2", op: "env-set", phase: "apply", input: secret, expected: "e".repeat(64), by: "alice", secret: { keyId: key.keyId } }), { state: "refused", reason: "invalid-request" });
 });
+
+/** A host request queue in memory: each request answered at once by `answer(data)`, or held in `state`. */
+function memoryQueue(host, { answer = () => null, state = "completed" } = {}) {
+  const jobs = new Map();
+  return {
+    name: `pi-host-requests@${host}`,
+    client: Promise.resolve({ set: async () => "OK", eval: async () => 1 }),
+    async getJob(id) { return jobs.get(id) ?? null; },
+    async add(_name, data, opts) { const job = { id: opts.jobId, data, returnvalue: answer(data), getState: async () => state }; jobs.set(opts.jobId, job); return job; },
+  };
+}
+
+test("upgrade (PR 8): its plan gets its own longer wait, it never takes the setup child, and an applied one is remembered with its target and the start it waits to change", async () => {
+  const row = { name: "mini1", hostRequests: 1, version: "5.6.0", startedAt: 1_700 };
+  let clock = 0;
+  const timing = (state) => makeHostRequestsClient({ queueFor: (h) => memoryQueue(h, { state }), readRow: async () => ({ row }), now: () => clock, sleep: async (ms) => { clock += ms; }, planWaitMs: 10_000, pollMs: 1_000 });
+  clock = 0;
+  assert.equal((await timing("active").askHost({ host: "mini1", op: "doctor", phase: "plan", by: "alice" })).reason, "host-did-not-answer");
+  assert.equal(clock, 10_000, "an ordinary plan waits ten seconds");
+  clock = 0;
+  assert.equal((await timing("active").askHost({ host: "mini1", op: "upgrade", phase: "plan", input: { version: "5.7.0" }, by: "alice" })).reason, "host-did-not-answer");
+  assert.equal(clock, 30_000, "an upgrade's plan reads the registry, so it waits thirty");
+  // No child operation exists for it: on this console's own host with the grant and no live worker, it is refused.
+  const own = makeHostRequestsClient({ queueFor: () => { throw new Error("no queue"); }, readRow: async () => ({ row: null }), selfHost: () => "mini1", child: { granted: () => true, operations: () => ["setup-doctor", "setup-worker-restart"] } });
+  assert.deepEqual(await own.askHost({ host: "mini1", op: "upgrade", phase: "plan", input: { version: "5.7.0" }, by: "alice" }), { state: "refused", reason: "host-not-live" });
+  assert.equal((await own.askHost({ host: "mini1", op: "upgrade", phase: "plan", input: { version: "latest" }, by: "alice" })).reason, "invalid-request");
+  const applied = makeHostRequestsClient({
+    queueFor: (h) => memoryQueue(h, { answer: (data) => ({ version: 1, id: data.id, op: "upgrade", phase: data.phase, state: "applied", reason: "ready", effects: ["start-upgrade"] }) }),
+    readRow: async () => ({ row }), now: () => 5_000, pollMs: 1,
+  });
+  const got = await applied.askHost({ host: "mini1", op: "upgrade", phase: "apply", input: { version: "5.7.0" }, expected: "d".repeat(64), by: "alice" });
+  assert.equal(got.state, "applied");
+  assert.deepEqual(applied.recent(), [{ host: "mini1", op: "upgrade", at: 5_000, startedAt: 1_700, to: "5.7.0" }]);
+});

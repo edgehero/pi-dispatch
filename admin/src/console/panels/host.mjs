@@ -31,6 +31,7 @@ import {
   hostOperation,
   hostSettingForm,
   restartNeededOf,
+  upgradeAskedLine, upgradeFold, upgradeOfferOf,
   hostHistoryUnread,
   HOSTS_UNREAD_TEXT,
   hostsUnread,
@@ -792,10 +793,15 @@ export const hostOperations = (v) => {
   const fields = html`${ui.field({ label: "When", id: "host-restart-mode", control: ui.select({ id: "host-restart-mode", name: "mode", options: [{ value: "drained", label: "Once its jobs finish" }, { value: "now", label: "Now, interrupting its jobs" }], value: "drained" }) })}${ui.field({ label: "Wait at most (minutes)", id: "host-restart-deadline", hint: "1 to 240. Past it the worker restarts anyway. Ignored for Now.", control: ui.input({ id: "host-restart-deadline", name: "deadlineMin", type: "number", value: String(RESTART_DEADLINE_DEFAULT_MIN), describedBy: "host-restart-deadline-hint" }) })}`;
   const restart = hostOperation(v, { action: "host-restart", host: name, label: "Preview the restart", icon: "rerun", argv: ["pi-dispatch", "service", "restart"], fields, cls: "hd-p" });
   const proxy = hostOperation(v, { action: "egress-start", host: name, label: "Start the egress proxy", icon: "running", argv: ["pi-dispatch", "up"], cls: "hd-p" });
+  // PR 8: Upgrade, to this console's release where the host runs an older one, or to the release typed in.
+  const offer = upgradeOfferOf(v, h);
+  const runs = typeof h.version === "string" && h.version !== "" ? `Its worker runs pi-dispatch ${h.version}${offer ? `, older than this console's ${offer.to}` : ""}.` : "Its worker publishes no version.";
+  const upgradeFields = ui.field({ label: "Release", id: "host-upgrade-version", hint: "One exact release, such as 5.7.0. Going back is only the Undo of an upgrade.", control: ui.input({ id: "host-upgrade-version", name: "version", value: offer?.to ?? "", describedBy: "host-upgrade-version-hint" }) });
+  const upgrade = hostOperation(v, { action: "host-upgrade", host: name, label: "Preview the upgrade", icon: "rerun", fields: upgradeFields, commands: upgradeFold(offer?.to ?? "<version>"), cls: "hd-p" });
   return ui.card({
     title: "Host operations",
     sub: "what a person can ask this host's worker to do",
-    body: html`${older}${restarting}<p class="sect-h">Restart the worker</p><p class="hd-p muted">It stops taking jobs here alone; other hosts go on. Its service manager starts it again.</p>${restart}<p class="sect-h">Egress proxy</p><p class="hd-p muted">Where the proxy is stopped, the worker starts it after checking it is this deployment's.</p>${proxy}${hostSettingsSection(v, h, name)}`,
+    body: html`${older}${restarting}<p class="sect-h">Restart the worker</p><p class="hd-p muted">It stops taking jobs here alone; other hosts go on. Its service manager starts it again.</p>${restart}<p class="sect-h">Egress proxy</p><p class="hd-p muted">Where the proxy is stopped, the worker starts it after checking it is this deployment's.</p>${proxy}${hostSettingsSection(v, h, name)}<p class="sect-h">Upgrade</p><p class="hd-p muted">${runs} It installs a release's packages in its deployment folder, then restarts its receiver and itself once its jobs finish.</p>${upgradeAskedLine(v, name, h, "hd-p")}${upgrade}`,
   });
 };
 

@@ -1282,6 +1282,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     try { data.hostAsks = deps.hostAsks(); }
     catch { data.hostAsks = []; }
   }
+  // Issue #1293, PR 8: this console's own release, for a host's Upgrade on these pages and a newer-release wait's lever.
+  if (["overview", "fleet", "host", "run"].includes(name) && typeof deps.consoleVersion === "string") data.consoleVersion = deps.consoleVersion;
   // The run page's fix button is for a run refused on this console's own host (issue #849): what the console fixes, it fixes here.
   if (name === "run" && typeof deps.selfHost === "function") {
     try { data.selfHost = deps.selfHost(); }

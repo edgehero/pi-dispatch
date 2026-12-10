@@ -10,6 +10,8 @@ import { CHAT_REFUSALS, parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode"
 import { DEFER_BUCKETS, DEFER_BUCKET_WORDS, DEFER_TIME_MAX_MS } from "@edgehero/pi-dispatch/defer-reasons";
 import { hostKey } from "@edgehero/pi-dispatch/host-registry";
 import { hostQueueName } from "@edgehero/pi-dispatch/queue";
+import { UPGRADE_VERSION_RE } from "@edgehero/pi-dispatch/setup-contract";
+import { compareVersions } from "@edgehero/pi-dispatch/updates";
 import { replyErrorWords } from "@edgehero/pi-dispatch/reply-error-class";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { classifiedRows, refusedBeforeSpend } from "../../costs.mjs";
@@ -990,9 +992,11 @@ export function hostAskBlocked(view, host) {
  * read-only console, and a host whose worker takes no requests, say why in a line and fold the command the same way, so
  * a person on that host still has it. The preview asks the host itself.
  */
-export function hostOperation(view, { action, host, label, argv, icon = null, fields = null, hidden = [], kind = ["sm"], cls = "fl-doc__p" }) {
+export function hostOperation(view, { action, host, label, argv, commands = null, icon = null, fields = null, hidden = [], kind = ["sm"], cls = "fl-doc__p" }) {
   if (view?.role !== "operator") return null;
-  const fold = Array.isArray(argv) ? ui.fallback([argv], { host: typeof host === "string" && host !== "" ? `On ${host}.` : null }) : null;
+  // `commands` (PR 8): several lines in the one fold, where the host does it in more than one command.
+  const lines = Array.isArray(commands) ? commands : Array.isArray(argv) ? [argv] : null;
+  const fold = lines ? ui.fallback(lines, { host: typeof host === "string" && host !== "" ? `On ${host}.` : null }) : null;
   if (typeof host !== "string" || host === "") return html`<p class="${cls}">The host is not known here, so this is done on the host.</p>${fold}`;
   if (view.readOnly) return html`<p class="${cls}">This console is read-only, so it asks no host for this.</p>${fold}`;
   // A page that could not read the deployment asks no host either (issue #988's rule): the request travels through the
@@ -1113,6 +1117,41 @@ export function doctorAskedLine(view, host, resultAt) {
   const ask = hostAskOf(view, host, "doctor");
   if (!ask || (Number.isSafeInteger(resultAt) && resultAt >= ask.at)) return null;
   return html`<p class="fl-doc__p" role="status">${ui.icon("hourglass", { size: "sm" })} Doctor was asked to run at ${timeHtml(ask.at)}; its result shows here when it publishes.</p>`;
+}
+
+/**
+ * Issue #1293, PR 8: the release a host's Upgrade offers, `{ to, from }`, or null where none is: this console's own
+ * release (`data.consoleVersion`) where the host's registry row publishes an older one. A row that publishes no version,
+ * or a console that does not know its own, offers none here: the host's page still takes a version typed in.
+ */
+export function upgradeOfferOf(view, row) {
+  const to = view?.data?.consoleVersion;
+  const from = row?.version;
+  if (typeof to !== "string" || !UPGRADE_VERSION_RE.test(to) || typeof from !== "string" || !UPGRADE_VERSION_RE.test(from)) return null;
+  return compareVersions(from, to) < 0 ? { to, from } : null;
+}
+
+/** What a page hands `waitActionsOf` for a newer-release row's Upgrade (issue #1339): its target, the host's version, and whether it may ask. */
+export const upgradeLeverCtx = (view) => ({
+  upgradeTo: typeof view?.data?.consoleVersion === "string" ? view.data.consoleVersion : null,
+  hostVersion: (host) => hostRowOf(view, host)?.version ?? null,
+  canAsk: (host) => view?.role === "operator" && !view?.readOnly && !deploymentUnread(view) && hostAskBlocked(view, host) === null,
+});
+
+/** The commands an upgrade is on the host, folded below its button (docs/upgrading.md's one-host block). */
+export const upgradeFold = (version) => [["umask", "022"], ["npm", "install", "--save-exact", `@edgehero/pi-dispatch@${version}`, `@edgehero/pi-dispatch-receiver@${version}`, `@edgehero/pi-dispatch-admin@${version}`], ["pi-dispatch", "service", "restart", "--drain"], ["pi-dispatch", "service", "restart", "--receiver"], ["pi-dispatch", "service", "restart", "--console"]];
+
+/** A host's Upgrade button to `to`, the commands folded below it (`hostOperation`), or null for a reader who cannot act. */
+export function upgradeButton(view, host, to, { cls = "fl-doc__p", label = null } = {}) {
+  if (typeof to !== "string" || !UPGRADE_VERSION_RE.test(to)) return null;
+  return hostOperation(view, { action: "host-upgrade", host, label: label ?? `Upgrade ${host} to ${to}`, icon: "rerun", hidden: [["version", to]], commands: upgradeFold(to), cls });
+}
+
+/** An upgrade this console saw a host take whose worker has not come back on the new release yet, as a line. */
+export function upgradeAskedLine(view, host, row, cls = "fl-doc__p") {
+  const ask = hostAskOf(view, host, "upgrade");
+  if (!ask || typeof ask.to !== "string" || row?.version === ask.to) return null;
+  return html`<p class="${cls}" role="status">${ui.icon("hourglass", { size: "sm" })} An upgrade to ${ask.to} was asked at ${timeHtml(ask.at)}; the worker has not come back on it yet. Preview it again to see how it ended if it does not.</p>`;
 }
 
 /** The names of the `.env` keys a host's worker reads differently from its file now (`restartNeeded`), or []. */

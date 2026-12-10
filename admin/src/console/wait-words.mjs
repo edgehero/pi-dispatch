@@ -17,6 +17,8 @@
  * operator's words.
  */
 import { DEFER_BUCKET_WORDS, DEFER_DUE_SENTENCE, DEFER_TIME_MAX_MS, DEFER_WHYS, DEFER_WHY_RE } from "@edgehero/pi-dispatch/defer-reasons";
+import { UPGRADE_VERSION_RE } from "@edgehero/pi-dispatch/setup-contract";
+import { compareVersions } from "@edgehero/pi-dispatch/updates";
 import { hash16 } from "@edgehero/pi-dispatch/fleet-lease";
 import { pauseWindowDigest } from "@edgehero/pi-dispatch/pause-windows";
 import { subscriptionResetSentence } from "../model-words.mjs";
@@ -552,12 +554,21 @@ export const START_NOW_WHYS = Object.freeze({ "deferred-start": "date", "wait-ho
  * reason Start now lifts, and Clear cooldown for a row whose record names a model held by its cooldown (the first one,
  * in the order the wait looked at them: the model the job would take first). Pure; a row past its due (`due`) or one
  * whose reason this console does not know gets none, since what it waits on is no longer what its record says.
+ *
+ * Issue #1339 (PR 8 of #1293): Upgrade for a row held as `newer-release` on a host that runs an older release than this
+ * console (`ctx.upgradeTo`, the console's own; the record's `release`, else the host's row through `ctx.hostVersion`),
+ * where the page may ask that host (`ctx.canAsk`): "Upgrade build3 to 5.7.0". A page that passes no `ctx` gets none.
  */
-export function waitActionsOf(row) {
+export function waitActionsOf(row, ctx = {}) {
 	if (row === null || typeof row !== "object" || row.bucket === "due" || row.known !== true || typeof row.jobId !== "string") return [];
 	const out = [];
 	if (row.state === "delayed" && Object.hasOwn(START_NOW_WHYS, row.why) && typeof row.queue === "string") out.push({ action: "start-now", label: "Start now", fields: [["jobId", row.jobId], ["queue", row.queue]] });
 	const cooling = Array.isArray(row.models) ? row.models.find((m) => m?.blocker === "cooldown" && typeof m.ref === "string") : null;
 	if (cooling) out.push({ action: "cooldown-clear", label: "Clear cooldown", fields: [["model", cooling.ref]] });
+	const to = ctx?.upgradeTo;
+	if (row.why === "newer-release" && nameOf(row.host) !== null && typeof to === "string" && UPGRADE_VERSION_RE.test(to)) {
+		const runs = nameOf(row.release) ?? (typeof ctx.hostVersion === "function" ? ctx.hostVersion(row.host) : null);
+		if (typeof runs === "string" && UPGRADE_VERSION_RE.test(runs) && compareVersions(runs, to) < 0 && (typeof ctx.canAsk !== "function" || ctx.canAsk(row.host) === true)) out.push({ action: "host-upgrade", label: `Upgrade ${row.host} to ${to}`, fields: [["host", row.host], ["version", to]] });
+	}
 	return out;
 }

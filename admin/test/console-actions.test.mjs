@@ -354,7 +354,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     ...Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name])),
     "sandbox-prepare": "sandbox-prepare", "sandbox-pin": "sandbox-pin", "sandbox-end": "sandbox-end", "sandbox-host-set": "sandbox-host-set",
     "device-remove": "device-remove", "sessions-end-all": "sessions-end-all",
-    "host-doctor": "host-doctor", "host-restart": "host-restart", "receiver-restart": "receiver-restart", "egress-start": "egress-start", "host-leftover-remove": "host-leftover-remove", "host-import-pi": "host-import-pi",
+    "host-doctor": "host-doctor", "host-restart": "host-restart", "receiver-restart": "receiver-restart", "egress-start": "egress-start", "host-leftover-remove": "host-leftover-remove", "host-import-pi": "host-import-pi", "host-upgrade": "host-upgrade",
     "host-env-set": "host-env-set", "host-env-unset": "host-env-unset", "host-setting-set": "host-setting-set", "host-setting-unset": "host-setting-unset", "console-restart": "console-restart",
     "host-secret-add": "host-secret-add", "host-secret-replace": "host-secret-replace", "host-webhook-secret": "host-webhook-secret", "project-bundle-set": "project-bundle-set", "project-bundle-unset": "project-bundle-unset",
     "host-auth-login": "host-auth-login", "host-auth-logout": "host-auth-logout", "host-auth-usage": "host-auth-usage", "host-auth-trial": "host-auth-trial",
@@ -442,7 +442,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "starter-apply": [...STARTER_APPLY_FIELDS], "starter-undo": [...STARTER_UNDO_FIELDS],
     "trigger-environment-edit": ["index", "pageDigest", "flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "models", "fallbackModels", "modelSelection", "mcp", "packages", "excludeTools", "excludeExtensions", "excludeExtensionTools", "keyOrder"],
     "sandbox-prepare": ["repo", "index", "ref", "host", "pin"], "sandbox-pin": ["host", "id"], "sandbox-end": ["host", "id", "nonce", "containerId"], "device-remove": ["id"], "sessions-end-all": [], "sandbox-host-set": ["host", "target", "deployment", "nodePath", "cliPath", "shell"],
-    "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"], "host-leftover-remove": ["host", "name", "all"], "host-import-pi": ["host"],
+    "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"], "host-leftover-remove": ["host", "name", "all"], "host-import-pi": ["host"], "host-upgrade": ["host", "version", "undo"],
     "host-env-set": ["host", "key", "value", "restart"], "host-env-unset": ["host", "key", "restart"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "console-restart": [],
     "host-secret-add": ["host", "key", "value", "restart"], "host-secret-replace": ["host", "key", "value", "restart"], "host-webhook-secret": ["host", "key", "mode"], "project-bundle-set": ["project", "bundle", "profile", "ref", "forkReviews"], "project-bundle-unset": ["project"],
     "host-auth-login": ["host", "connection"], "host-auth-logout": ["host", "connection"], "host-auth-usage": ["host", "connection"], "host-auth-trial": ["host", "connection"],
@@ -477,8 +477,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "board-freeze": ["rule", "expectedVersion"], "board-unfreeze": ["rule", "expectedVersion"], "board-clear": ["rule", "expectedVersion"], "board-revert": ["rule", "expectedVersion", "version"], "board-adopt": ["rule", "expectedVersion", "proposalId"],
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
-  // Issue #1265: the six steps of the GitHub App's setup, beside PR 6b's sign-in actions.
-  assert.equal(ACTIONS.length, 144 + SETUP_ACTION_NAMES.length);
+  // Issue #1265: the six steps of the GitHub App's setup, beside PR 6b's sign-in actions, and PR 8's upgrade.
+  assert.equal(ACTIONS.length, 145 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -490,7 +490,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "host-auth-logout", "host-leftover-remove", "host-secret-replace", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "project-delete", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-pause", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "host-auth-logout", "host-leftover-remove", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "project-delete", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-pause", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^[A-Z][^]*\.$/, `${k}: a sentence`);
 });
@@ -643,6 +643,9 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["github-app-share", { target: "mini2", payload: { id: "c".repeat(32), host: "mini2", mode: "add" } }, twice("No previous key is kept. Send another from the Set up page, or remove it on the host's page."), null, "Copy the key to mini2", "Copied the App's key to mini2, sealed; it reads it when its worker starts"],
     ["github-app-share", { target: "mini2", payload: { id: "c".repeat(32), host: "mini2", mode: "replace" } }, twice("No previous key is kept. Send another from the Set up page, or remove it on the host's page."), null, "Replace the key on mini2", "Copied the App's key to mini2, sealed; it reads it when its worker starts"],
     ["github-app-end", { target: "mini1", payload: { id: "c".repeat(32) } }, twice("Start a new setup from Create on GitHub."), null, "Stop the setup", "Stopped the GitHub App setup on mini1"],
+    // PR 8: an upgrade's Undo is the upgrade back to the versions it replaced, as Undo's own body; Undo's has none.
+    ["host-upgrade", { target: "mini1", payload: { undo: false, from: "5.6.0", to: "5.7.0" } }, twice("Upgrade mini1 back to 5.6.0"), { action: "host-upgrade", body: { host: "mini1", version: "5.6.0", undo: true } }, "Upgrade", "Asked mini1's worker to upgrade to 5.7.0: it installs, checks, restarts its receiver and then itself once its jobs finish. Fleet shows 5.7.0 when it is back; if it does not come back, preview the upgrade again to see how it ended."],
+    ["host-upgrade", { target: "mini1", payload: { undo: true, from: "5.7.0", to: "5.6.0" } }, twice("This is the way back already; upgrading again is the way forward."), null, "Put it back", "Asked mini1's worker to put back 5.6.0: it installs, checks, restarts its receiver and then itself once its jobs finish. Fleet shows 5.6.0 when it is back."],
     ["sandbox-pin", { payload: { params: { id: "gh-1" } } }, twice("The workspace is swept after its host's pin window. Restore an earlier deadline only from that host."), null, "Pin workspace", "Requested a pin for gh-1"],
     ["sandbox-end", { payload: { params: { id: "gh-1" } } }, twice("Open a new shell from the kept workspace; the ended shell's processes cannot be restored."), null, "End this shell", "Ended the shell for gh-1"],
     ["device-remove", { payload: { id: "0123456789ab", name: "rob", label: "Chrome on macOS" } }, twice("That browser signs in again with a token or a link, and can ask to be remembered again."), null, "Stop remembering it", "Stopped remembering Chrome on macOS for rob"],
@@ -7658,6 +7661,120 @@ test("host operations are a person's: an agent token, a viewer and a read-only c
   }
   const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
   for (const name of ["host-doctor", "host-restart", "receiver-restart", "egress-start"]) assert.ok(!PAGE_ASKABLE_ACTIONS.includes(name), `${name}: a page a job wrote never asks a host`);
+});
+
+// ---- host-upgrade (issue #1293, PR 8; issue #1339) -------------------------------------------------------------------
+
+const UPGRADE_PLAN = Object.freeze({
+  packages: [
+    { name: "@edgehero/pi-dispatch", from: "5.6.0", to: "5.7.0" }, { name: "@edgehero/pi-dispatch-admin", from: "5.6.0", to: "5.7.0" },
+    { name: "@edgehero/pi-dispatch-receiver", from: "5.6.0", to: "5.7.0" }, { name: "@earendil-works/pi-coding-agent", from: "1.7.0", to: "1.8.0" },
+  ],
+  pi: "1.8.0", undo: false, manager: "systemd", receiver: "restart", console: true, deadlineMin: 30, jobs: 1, latest: "5.7.1", last: null, loose: null,
+});
+const UNDO_PLAN = Object.freeze({ ...UPGRADE_PLAN, undo: true, packages: UPGRADE_PLAN.packages.map((p) => ({ name: p.name, from: p.to, to: p.from })), latest: null });
+/** The host's plan for an upgrade: `undo` for a version older than 5.7.0's install, else the upgrade's. */
+const upgradePlanOf = (req) => (req.input.version === "5.6.0" ? UNDO_PLAN : UPGRADE_PLAN);
+const upgradeFake = (answer = {}) => hostRequestsFake({ answer: { "upgrade:plan": (req) => ({ version: 1, id: "a".repeat(32), op: "upgrade", phase: "plan", state: "planned", reason: "ready", digest: HOST_DIGEST, plan: upgradePlanOf(req), transport: "queue" }), ...answer } });
+const upgradeFacts = async () => ({ consoleVersion: "5.7.0", hosts: [{ name: "mini1", version: "5.6.0" }, { name: "mini2", version: "5.6.0" }] });
+
+test("host-upgrade over its routes: every package and version, the pi pin, what restarts, the mixed-version rules, a danger confirm, its audit row, and Undo back (#1293, #1339)", async () => {
+  const { paths } = deployment();
+  const hostRequests = upgradeFake();
+  const c = await start({ paths, a: { hostRequests, upgradeFacts } });
+  const up = await c.both("host-upgrade", { host: "mini1", version: "5.7.0" });
+  assert.equal(up.preview.agent.mode, "person");
+  assert.equal(up.preview.danger, true, "it changes the code a host runs");
+  assert.equal(up.preview.confirmLabel, "Upgrade");
+  assert.deepEqual(up.preview.summary.slice(0, 4), [
+    "Upgrade mini1 to 5.7.0",
+    "Packages: @edgehero/pi-dispatch 5.6.0 to 5.7.0, @edgehero/pi-dispatch-admin 5.6.0 to 5.7.0, @edgehero/pi-dispatch-receiver 5.6.0 to 5.7.0 and pi (@earendil-works/pi-coding-agent) 1.7.0 to 1.8.0. pi-dispatch 5.7.0 pins pi at exactly 1.8.0.",
+    "mini1's worker installs exactly these with npm in its deployment folder (exact versions, no install scripts, its files closed to its group and to others), then checks that what its services run belongs to its account alone.",
+    "Then it restarts the receiver, then itself: it stops taking jobs at once and restarts once the 1 job it runs finish, or after 30 minutes.",
+  ]);
+  for (const line of [
+    "The console service on mini1 is not restarted by this, so it runs its old release until it is restarted on its own.",
+    "Other hosts run other releases: mini2 (5.6.0). Until each moves, a worker older than 5.7.0 defers what only 5.7.0 writes, and doctor says the versions differ.",
+    "Its receiver moves with it. A receiver elsewhere that stays older drops the run fields it does not know, and an upgraded worker refuses such a job before it spends (trigger-skew).",
+    "The job image is not part of this: the release's image goes first, since a newer worker settles a capped job on an older image at the floor (an overcharge, never an undercharge).",
+    "5.7.1 is the newest published release; preview that one from mini1's page to go there instead.",
+    "Undo puts back exactly the versions this replaces (5.6.0). Money already spent stays spent.",
+  ]) assert.ok(up.preview.summary.includes(line), `${line}\n${up.preview.summary.join("\n")}`);
+  assert.equal(up.preview.beforeDigest, HOST_DIGEST, "the ticket binds the host's plan digest");
+  assert.equal(up.confirm.status, 200, up.confirm.text);
+  assert.deepEqual(hostRequests.asked.map(({ op, phase, host, input, expected }) => [op, phase, host, input, expected ?? null]), [["upgrade", "plan", "mini1", { version: "5.7.0" }, null], ["upgrade", "apply", "mini1", { version: "5.7.0" }, HOST_DIGEST]]);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome, lastWrite(c).beforeDigest], ["host-upgrade", "mini1", "ok", HOST_DIGEST]);
+  const { change } = up.confirm.json();
+  assert.deepEqual(change.inverse, { action: "host-upgrade", body: { host: "mini1", version: "5.6.0", undo: true } }, "Undo upgrades back to the versions it replaced");
+  // Undo: previewed and confirmed like any write; the host's plan says it is the way back.
+  const back = await c.both(change.inverse.action, change.inverse.body);
+  assert.equal(back.preview.summary[0], "Put mini1 back to 5.6.0");
+  assert.equal(back.preview.confirmLabel, "Put it back");
+  assert.equal(back.confirm.status, 200, back.confirm.text);
+  assert.equal(back.confirm.json().change.inverse, null, "the way back has no Undo of its own");
+  assert.deepEqual(hostRequests.asked.at(-1).input, { version: "5.6.0" }, "the host is asked for the version alone, never undo");
+  // A body is the action's fields and nothing else; the version is one exact release.
+  for (const bad of [{ host: "mini1" }, { host: "mini1", version: "latest" }, { host: "mini1", version: "^5.7.0" }, { host: "mini1", version: "5.7.0", undo: "yes" }, { host: "a:b", version: "5.7.0" }]) assert.equal((await c.act("host-upgrade", bad)).status, 400, JSON.stringify(bad));
+  assert.equal((await c.act("host-upgrade", { host: "mini1", version: "5.7.0", packages: ["evil@1"] })).status, 400, "a field the action does not take");
+});
+
+test("host-upgrade refuses: going back outside Undo, an Undo that is not a going back, a stale plan, the host's own refusals, a loose install said the #1354 way, and nothing applied (#1293)", async () => {
+  const { paths } = deployment();
+  const hostRequests = upgradeFake();
+  const c = await start({ paths, a: { hostRequests, upgradeFacts } });
+  const down = await c.act("host-upgrade", { host: "mini1", version: "5.6.0" });
+  assert.equal(down.status, 409);
+  assert.equal(down.json().error, "5.6.0 is older than what mini1 runs. Going back is only the Undo of the upgrade that replaced it, from its banner. Nothing was changed.");
+  const notBack = await c.act("host-upgrade", { host: "mini1", version: "5.7.0", undo: true });
+  assert.equal(notBack.status, 409);
+  assert.equal(notBack.json().error, "There is no upgrade of mini1 to put back to 5.7.0. Nothing was changed.");
+  assert.ok(hostRequests.asked.every((r) => r.phase === "plan"), "nothing applied");
+  for (const [reason, words] of [
+    ["not-newer", "mini1 already runs that release or a newer one. Going back is only Undo's, to the exact versions the last upgrade replaced. Nothing was changed."],
+    ["not-published", "The registry has no such release of every package mini1 has, so nothing was changed. Check the version."],
+    ["foreign-package", "The registry answered with another package or another version than the one asked, so nothing was installed. Check the registry mini1 reads."],
+    ["not-npm-install", "mini1's worker does not run from an npm install in its deployment folder (a git checkout or a linked package), so the console cannot upgrade it: upgrade it the way it was installed. Nothing was changed."],
+    ["npm-unavailable", "No npm of this account's alone sits beside the node that runs mini1's worker, so the console cannot upgrade it. Nothing was changed."],
+    ["not-managed", "No service manager runs mini1's worker, so nothing would start it again after it stops. Install it as a service on that host first; nothing was changed."],
+  ]) {
+    const r = await (await start({ paths, a: { hostRequests: upgradeFake({ "upgrade:plan": { state: "refused", reason } }), upgradeFacts } })).act("host-upgrade", { host: "mini1", version: "5.7.0" });
+    assert.deepEqual([r.status, r.json().error], [409, words], reason);
+  }
+  const loose = await (await start({ paths, a: { hostRequests: upgradeFake({ "upgrade:plan": { state: "refused", reason: "unsafe-entry", plan: { ...UPGRADE_PLAN, loose: { inside: true, rel: "node_modules/@edgehero", mode: 0o775 } } } }) } })).act("host-upgrade", { host: "mini1", version: "5.7.0" });
+  assert.equal(loose.json().error, "In mini1's deployment folder, node_modules/@edgehero can be written by its group or others (mode 775), so another account could change what its services run. npm installs that way under a umask of 002, which Debian and Ubuntu give a user with a group of their own. On mini1, run chmod -R go-w on the deployment folder, and umask 022 before any later npm install there, then preview again. Nothing was installed.");
+  const above = await (await start({ paths, a: { hostRequests: upgradeFake({ "upgrade:plan": { state: "refused", reason: "unsafe-entry", plan: { ...UPGRADE_PLAN, loose: { inside: false, rel: null, mode: 0o777 } } } }) } })).act("host-upgrade", { host: "mini1", version: "5.7.0" });
+  assert.match(above.json().error, /^A folder above mini1's deployment folder can be written by its group or others \(mode 777\)/);
+  const older = await (await start({ paths, a: { hostRequests: upgradeFake({ "upgrade:plan": { state: "refused", reason: "unsupported", version: "5.6.1" } }) } })).act("host-upgrade", { host: "mini1", version: "5.7.0" });
+  assert.equal(older.json().error, "mini1's worker (version 5.6.1) cannot upgrade itself from the console: it is from before Upgrade, or runs on Windows. Nothing was changed.");
+  const going = await (await start({ paths, a: { hostRequests: upgradeFake({ "upgrade:plan": { state: "unchanged", reason: "upgrading" } }) } })).act("host-upgrade", { host: "mini1", version: "5.7.0" });
+  assert.match(going.json().summary[0], /An upgrade is already going on mini1/);
+  // The host's plan moved between the preview and the confirm: the apply is refused plan-stale and the row says failed.
+  let digest = HOST_DIGEST;
+  const moving = upgradeFake({ apply: (req) => (req.expected === digest ? { state: "applied", reason: "ready", effects: ["start-upgrade"] } : { state: "refused", reason: "plan-stale" }) });
+  const m = await start({ paths, a: { hostRequests: moving, upgradeFacts } });
+  const preview = await m.act("host-upgrade", { host: "mini1", version: "5.7.0" });
+  digest = "e".repeat(64);
+  const stale = await m.confirm("host-upgrade", preview.json().ticket);
+  assert.equal(stale.status, 409);
+  assert.match(stale.json().error, /^mini1 changed since the preview, so nothing was done\. Preview it again\./);
+  assert.deepEqual([lastWrite(m).kind, lastWrite(m).outcome], ["host-upgrade", "failed"]);
+  // An older console says so in the mixed-version words.
+  const behind = await (await start({ paths, a: { hostRequests: upgradeFake(), upgradeFacts: async () => ({ consoleVersion: "5.6.0", hosts: [] }) } })).act("host-upgrade", { host: "mini1", version: "5.7.0" });
+  assert.ok(behind.json().summary.includes("This console runs 5.6.0, older than 5.7.0: upgrade it too before anyone uses what 5.7.0 adds, since an older console writes files the newer workers read."));
+});
+
+test("host-upgrade is a person's: an agent token, a viewer and a read-only console are refused before any host is asked; a kept page cannot ask (#1293)", async () => {
+  const { paths } = deployment();
+  const hostRequests = upgradeFake();
+  const c = await start({ paths, a: { hostRequests, upgradeFacts } });
+  assert.equal((await c.act("host-upgrade", { host: "mini1", version: "5.7.0" }, await c.cookieFor(AGENT_TOKEN))).status, 403, "an agent token");
+  assert.equal((await c.act("host-upgrade", { host: "mini1", version: "5.7.0" }, await c.cookieFor(VIEW_TOKEN))).status, 403, "a viewer");
+  const ro = await start({ paths, a: { hostRequests }, readOnly: true });
+  assert.equal((await ro.act("host-upgrade", { host: "mini1", version: "5.7.0" })).status, 403, "a read-only console");
+  assert.deepEqual(hostRequests.asked, [], "no host was asked");
+  assert.deepEqual([actionNamed("host-upgrade").agent.mode, actionNamed("host-upgrade").agent.tools], ["person", []]);
+  const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
+  assert.ok(!PAGE_ASKABLE_ACTIONS.includes("host-upgrade"), "a page a job wrote never asks a host");
 });
 
 test("on this console's own host, where its worker cannot answer, the setup child does it under its grant (#1293)", async () => {

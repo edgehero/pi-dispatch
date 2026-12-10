@@ -43,10 +43,10 @@ export const FLEET_CARD_SNAPSHOT = snapshot;
 
 const capacity = () => ({ window: { fromMs: NOW - 7 * 24 * HOUR, toMs: NOW, bucketMs: HOUR }, truncated: false, coverage: ["History from the fleet run mirror"], hosts: [{ name: "build3", slots: 3, fromMs: NOW - 6 * 24 * HOUR, truncated: false, facts: { busy: "64%", idle: "36%", missing: "14%", avg: "1.4", peak: 3, slots: 3, full: "21%", wait: "p50 9s, p95 1m (12 runs)", memory: "memory 60% of the 24 GiB budget", cpu: "CPU 58% of the 12 core budget", cpuUsed: "42% of the host's 13 CPUs", projects: ["web 32h", "billing 14h"] }, caveats: ["1 orphaned container counted as busy"], notes: "Jobs only, not a machine utilization measurement", buckets: Array.from({ length: 168 }, (_, i) => ({ fromMs: NOW - (168 - i) * HOUR, coveredMs: i < 24 ? 0 : HOUR, busyMs: i < 24 ? 0 : 35 * MIN, fullMs: i % 9 ? 0 : 10 * MIN, peak: i < 24 ? 0 : 1 + i % 3, avgMilli: i < 24 ? 0 : 500 + i % 4 * 500 })) }] });
 
-async function draw(page, { role = "operator", name = "build3", snap = snapshot(), plan = null, history = [], readOnly = false, cap = capacity(), fleet = null, asks = [] } = {}) {
+async function draw(page, { role = "operator", name = "build3", snap = snapshot(), plan = null, history = [], readOnly = false, cap = capacity(), fleet = null, asks = [], consoleVersion = null } = {}) {
   const parsed = parsePageQuery(page, page === "fleet" ? "" : new URLSearchParams({ name }));
   assert.ok(parsed.query, parsed.refusal);
-  const data = await loadPageData(page, parsed.query, { now: () => NOW, fleet: fleet ?? { snapshot: async () => snap, runsPage: async () => ({ runs: history, mirror: "ok", next: null }), parkedCount: async () => 0 }, killSwitchPlan: () => plan, hostCapacity: async () => cap, hostAsks: () => asks });
+  const data = await loadPageData(page, parsed.query, { now: () => NOW, fleet: fleet ?? { snapshot: async () => snap, runsPage: async () => ({ runs: history, mirror: "ok", next: null }), parkedCount: async () => 0 }, killSwitchPlan: () => plan, hostCapacity: async () => cap, hostAsks: () => asks, ...(consoleVersion ? { consoleVersion } : {}) });
   const result = await renderPage(page, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data, readOnly, theme: null, maxStreams: 4 });
   assert.equal(result.status, 200, `${page}/${name}`);
   return String(result.html);
@@ -83,6 +83,15 @@ const states = {
   "host-restart-asked.operator": () => draw("host", { asks: [{ host: "build3", op: "worker-restart", at: NOW - 40_000, startedAt: NOW - 5 * HOUR }] }),
   "host-no-requests.operator": () => draw("host", { snap: snapshot({ hostBudgets: [host({ hostRequests: null, version: "4.3.1" })] }) }),
   "fleet-no-requests.operator": () => draw("fleet", { snap: snapshot({ hostBudgets: snapshot().hostBudgets.map((h) => ({ ...h, hostRequests: null })) }) }),
+  // Issue #1293, PR 8 (and #1339): this console runs 5.7.0 and every host 4.3.1, so each host row offers Upgrade with
+  // its commands folded below, a newer-release wait row's lever is "Upgrade build3 to 5.7.0", and the host's page fills
+  // the release in; a viewer reads the line alone; an upgrade asked and not back yet is said; and a worker from before
+  // host requests gets the line and the folded commands in the button's place.
+  "fleet-upgrade.operator": () => draw("fleet", { consoleVersion: "5.7.0", snap: snapshot({ waiting: waiting([wait(), wait({ jobId: "gh-newer", why: "newer-release", bucket: "ready", newer: "job-data", declared: 17, reads: 16, release: "4.3.1", budgetWhy: undefined, size: undefined })]) }) }),
+  "fleet-upgrade.viewer": () => draw("fleet", { role: "viewer", consoleVersion: "5.7.0" }),
+  "fleet-upgrade-no-requests.operator": () => draw("fleet", { consoleVersion: "5.7.0", snap: snapshot({ hostBudgets: snapshot().hostBudgets.map((h) => ({ ...h, hostRequests: null })) }) }),
+  "host-upgrade.operator": () => draw("host", { consoleVersion: "5.7.0" }),
+  "host-upgrade-asked.operator": () => draw("host", { consoleVersion: "5.7.0", asks: [{ host: "build3", op: "upgrade", at: NOW - 90_000, startedAt: NOW - 5 * HOUR, to: "5.7.0" }] }),
   "host-fresh.operator": () => draw("host"),
   "host-consumer-failed.operator": () => draw("host", { snap: snapshot({ hostBudgets: [host({ consumerHealth: { state: "failed", rows: [{ role: "host", verdict: "failed", lastFetchAt: NOW - MIN, lastTakenAt: NOW - HOUR }] } })] }) }),
   "host-consumer-idle.viewer": () => draw("host", { role: "viewer", snap: snapshot({ hostBudgets: [host({ consumerHealth: { state: "healthy", rows: [{ role: "shared", verdict: "idle", lastFetchAt: NOW - 5000, lastTakenAt: null }] } })] }) }),

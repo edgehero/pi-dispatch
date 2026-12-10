@@ -60,7 +60,7 @@ import { docsHref, queueErrorsOf } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { TIMELINE_DEFAULTS, TIMELINE_ROWS, TIMELINE_WAIT_WORDS, TIMELINE_ZOOMS, timelineHtml, timelineLegend, timelineModel } from "../timeline.mjs";
-import { NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, NO_BEAT_READ, PAUSED_UNKNOWN_BUCKET, PAUSED_UNKNOWN_TEXT, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, waitBucketOf, waitingFloor, waitingPausedUnread, RUN_ID_RE, ageText, beatAgeOf, beatFresh, canAct, count, hostsUnread, killSwitchUnreadForms, pausedStateUnknown, unaskedQueuesText, moneyHtml, overlayRefused, shownPath, timeHtml, usdText, workersOnline, hostOperation } from "./common.mjs";
+import { NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, NO_BEAT_READ, PAUSED_UNKNOWN_BUCKET, PAUSED_UNKNOWN_TEXT, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, waitBucketOf, waitingFloor, waitingPausedUnread, RUN_ID_RE, ageText, beatAgeOf, beatFresh, canAct, count, hostsUnread, killSwitchUnreadForms, pausedStateUnknown, unaskedQueuesText, moneyHtml, overlayRefused, shownPath, timeHtml, usdText, workersOnline, hostOperation, upgradeLeverCtx } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 
 // ---- the sentences -----------------------------------------------------------------------------------------------------
@@ -1166,8 +1166,8 @@ function schedulerTriggerOf(s, jobId) {
   return Number.isSafeInteger(t?.index) ? t.index : null;
 }
 
-/** The row's own lever (issue #1336, #1337), the first `waitActionsOf` names, or null. */
-const rowLever = (row) => waitActionsOf(row)[0] ?? null;
+/** The row's own lever (issue #1336, #1337, #1339), the first `waitActionsOf` names, or null. */
+const rowLever = (row, view = null) => waitActionsOf(row, view ? upgradeLeverCtx(view) : {})[0] ?? null;
 
 /** A lever as its button: Start now is paid (it may start a run that spends), Clear cooldown is not. */
 const leverForm = (lever) => ui.actForm({ action: lever.action, hidden: lever.fields, label: lever.label, kind: ["sm", lever.action === "start-now" ? "paid" : "ghost"] });
@@ -1191,7 +1191,7 @@ function waitAction(row, view, orphans, s) {
   if (row.bucket === "run" && runHref(view, row.holder) !== null) return ui.btn({ kind: ["sm", "ghost"], label: "Chain", href: runHref(view, row.holder) });
   // Issues #1336 and #1337: a held or dated job's Start now, a cooling model's Clear cooldown; its trigger's Edit is then
   // one of the row's links.
-  const lever = rowLever(row);
+  const lever = rowLever(row, view);
   if (lever) return leverForm(lever);
   if (row.bucket === "check" && Number.isSafeInteger(row.trigger)) return editTrigger(view, row.trigger);
   if (cancellable(row)) return ui.actForm({ action: "cancel-queued", hidden: [["jobId", String(row.jobId)], ["queue", row.queue]], label: "Cancel", kind: ["sm", "danger"] });
@@ -1226,7 +1226,7 @@ function waitMore(row, view, operator, s) {
   const act = canAct(view);
   // Issues #1336 and #1337: the row's Start now or Clear cooldown is its button, so the link to where a person does it is
   // not said again, and its trigger's Edit is a link.
-  const lever = act ? rowLever(row) : null;
+  const lever = act ? rowLever(row, view) : null;
   const leverLink = (l) => (lever?.action === "start-now" && l.page === "run" && row.bucket !== "run") || (lever?.action === "cooldown-clear" && l.page === "models" && l.anchor === "p-cooldowns");
   const drop = (l) => act && ((l.page === "run" && row.bucket === "run") || (l.page === "trigger" && ((row.bucket === "check" && lever === null) || row.schedulerNext === true)) || (l.page === "host" && heldSlot(row, orphansByHost(s))) || leverLink(l));
   return waitMoreHtml(row, { ctx: waitContextOf(s, operator ? "operator" : "viewer", view.now), href: (name, query) => hrefTo(view, name, query), operator, drop });

@@ -29,7 +29,7 @@
  * ten minutes (`recent()`), so a page can say a doctor run was asked until its result is published.
  */
 import { randomBytes } from "node:crypto";
-import { HOST_CHILD_OPERATIONS, HOST_LIMITS, HOST_OPERATIONS, HOST_PHASES, hostInputOf } from "@edgehero/pi-dispatch/setup-contract";
+import { HOST_CHILD_OPERATIONS, HOST_LIMITS, HOST_OPERATIONS, HOST_PHASES, UPGRADE_LIMITS, hostInputOf } from "@edgehero/pi-dispatch/setup-contract";
 import { enqueueHostRequest, waitHostRequest } from "@edgehero/pi-dispatch/host-requests";
 import { envKeyOf } from "@edgehero/pi-dispatch/env-registry";
 import { sealForHost, sealedShape } from "@edgehero/pi-dispatch/host-seal";
@@ -104,7 +104,7 @@ async function withdraw(queue, id) {
   } catch { /* the host refuses it as expired once it takes it, and its job goes as it ends */ }
 }
 
-export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => null, child = null, now = Date.now, random = randomBytes, planWaitMs = HOST_LIMITS.planWaitMs, applyWaitMs = HOST_LIMITS.applyWaitMs, pollMs = 200, sleep } = {}) {
+export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => null, child = null, now = Date.now, random = randomBytes, planWaitMs = HOST_LIMITS.planWaitMs, applyWaitMs = HOST_LIMITS.applyWaitMs, upgradePlanWaitMs = UPGRADE_LIMITS.planWaitMs, pollMs = 200, sleep } = {}) {
   const asks = [];
   const prune = () => {
     const at = Number(now());
@@ -169,7 +169,8 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
     const sent = await enqueueHostRequest(queue, { id, host, by, op, phase, input: sendInput, ...(phase === "apply" ? { expected } : {}) }, { now: secret !== null ? () => requestedAt : now });
     if (sent.refused) return refused(sent.refused);
     if (sent.state !== "pending") return phase === "apply" ? { state: "unknown", reason: "host-did-not-answer", transport: "queue" } : refused("unavailable");
-    const waited = await waitHostRequest(queue, id, { timeoutMs: phase === "plan" ? planWaitMs : applyWaitMs, pollMs, now, host, op, ...(sleep ? { sleep } : {}) });
+    // PR 8: an upgrade's plan reads the registry for each package, so it gets its own, longer wait.
+    const waited = await waitHostRequest(queue, id, { timeoutMs: phase === "plan" ? (op === "upgrade" ? upgradePlanWaitMs : planWaitMs) : applyWaitMs, pollMs, now, host, op, ...(sleep ? { sleep } : {}) });
     // A sealed request still waiting is taken off the queue: its ciphertext never waits on for a host that is not there.
     // One its host already took is never removed here: it ends, and its job with it.
     if (secret !== null && waited.state === "timeout" && waited.last === "pending") await withdraw(queue, id);
@@ -177,7 +178,7 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
       // A secret's answer names the seal key id the row published when it was asked, for the preview's key line and pin.
       const result = { ...waited.result, transport: "queue", ...(keyed ? { sealKeyId: typeof way.row?.sealKeyId === "string" ? way.row.sealKeyId : null } : {}) };
       if (phase === "apply" && result.state === "applied") {
-        asks.push({ host, op, at: Number(now()), ...(op === "worker-restart" ? { startedAt: typeof way.row?.startedAt === "string" || Number.isSafeInteger(way.row?.startedAt) ? Number(way.row.startedAt) : null } : {}) });
+        asks.push({ host, op, at: Number(now()), ...(op === "worker-restart" || op === "upgrade" ? { startedAt: typeof way.row?.startedAt === "string" || Number.isSafeInteger(way.row?.startedAt) ? Number(way.row.startedAt) : null } : {}), ...(op === "upgrade" ? { to: input.version } : {}) });
         prune();
       }
       return result;
@@ -214,7 +215,7 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
       asks.push({ host, op, at: Number(now()) });
       prune();
     },
-    /** The requests a host answered `applied` in the last ten minutes, newest last: `{ host, op, at, startedAt? }`. */
+    /** The requests a host answered `applied` in the last ten minutes, newest last: `{ host, op, at, startedAt?, to? }`. */
     recent() {
       prune();
       return asks.map((a) => ({ ...a }));

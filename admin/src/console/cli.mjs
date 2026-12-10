@@ -433,6 +433,21 @@ export function readSideOf({ m, env, dir, fs, platform, uid }) {
  * The deployment the pages name (issue #737: the first run's steps), from the folder serve was given: its last folder
  * alone, never the path, since every page (a viewer's too) is drawn from the same data and a page carries no host path.
  */
+/**
+ * Issue #1293, PR 8: this console's own release, the target a host's Upgrade offers. Read from the admin package's own
+ * `package.json`, beside the bundle (`dist/console.mjs`) or two folders up from this source file, never from a flag or
+ * the environment. Null where neither reads as the admin's: a page then offers no Upgrade by default.
+ */
+export function consoleOwnVersion({ fs = nodeFs, here = import.meta.url } = {}) {
+  for (const rel of ["../package.json", "../../package.json"]) {
+    try {
+      const pkg = JSON.parse(fs.readFileSync(fileURLToPath(new URL(rel, here)), "utf8"));
+      if (pkg?.name === "@edgehero/pi-dispatch-admin" && typeof pkg.version === "string" && /^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}(?:-[0-9A-Za-z.]{1,32})?$/.test(pkg.version)) return pkg.version;
+    } catch { /* the next layout */ }
+  }
+  return null;
+}
+
 export function deploymentOf(dir) {
   return { folder: basename(dir) };
 }
@@ -956,6 +971,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     }) ?? null;
     // Issue #1293 (INT-HOST-REQUESTS): a host's operations asked of its worker, by capability: its queue where its registry row
     // says it answers, else on this console's own host the setup child above for what it supports, else a closed refusal.
+    const ownVersion = consoleOwnVersion();
     const hostRequests = m.hostRequestsClient?.makeHostRequestsClient({
       queueFor: (host) => fleet.hostRequestsQueue(host),
       // A read that was not whole and does not hold the host is unread, never absent (`rowOfRead`).
@@ -1036,6 +1052,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       setupGranted: () => setup?.granted?.() === true,
       // Issue #1293: the host requests this console saw applied in the last ten minutes, for a page's "asked" line.
       hostAsks: () => hostRequests?.recent?.() ?? [],
+      // PR 8: this console's release, the default target of a host's Upgrade.
+      consoleVersion: ownVersion,
       // Issue #1192: the pins, for Overview's Pinned row and a file's Pin or Pinned, over the console's held client.
       pins: makePinsService({ redis, now }),
       // Issue #1192: how this console opens a kept HTML page, for the `/runs/kept` page's strip (the routes read the config).
@@ -1278,6 +1296,11 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
         else next[key] = value;
         const got = consoleConfig({ env: next, dir: config.dir, platform: io.platform ?? process.platform, tokensFilePath: m.tokens.tokensFilePath });
         return got?.refusal ? "with this console's other settings it would not start" : null;
+      },
+      // PR 8: an Upgrade's words, this console's release and the versions the live hosts publish.
+      upgradeFacts: async () => {
+        const read = await m.readModel.readHosts({ url: side.paths.valkeyUrl, now, prune: false });
+        return { consoleVersion: ownVersion, hosts: Array.isArray(read?.hosts) ? read.hosts.map((h) => ({ name: h?.name, version: h?.version })) : null };
       },
     };
     // Issue #1191: the console's side of the fleet chat, for its routes and its page: none without a Valkey client.
