@@ -3,7 +3,8 @@ import { RECEIVER_FORGES, RECEIVER_OUTCOMES, receiverForgeFacts } from "@edgeher
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { table } from "./config-ui.mjs";
-import { ageText, hostOperation, timeHtml, utcText } from "./common.mjs";
+import { ageText, hostOperation, hostSettingForm, settingHosts, timeHtml, utcText } from "./common.mjs";
+import { envKeyOf } from "@edgehero/pi-dispatch/env-registry";
 import { docsHref } from "../../words.mjs";
 import { hookRunsView } from "@edgehero/pi-dispatch/hook-runs";
 import { hrefOf } from "../addresses.mjs";
@@ -51,7 +52,7 @@ function forgeRow(f, pollers = null, canAct = false) {
   // (the poller runs the same gate), so the row keeps them and says only that the webhook route is not served.
   if (f.enabled === false && f.name === "github" && f.ingest === "poll") {
     const auth = f.auth.split("; ");
-    return { cells: [html`<b>${f.name}</b>`, cell(state("polled", f.polling?.state === "on" ? "ok" : "attention"), html`<span class="code">GITHUB_INGEST=poll</span>`), { html: cell(auth[0], auth.length > 1 ? auth.slice(1).join("; ") : null), wide: true }, { html: html`<span class="muted">No webhook: <span class="code">serve</span> mounts no GitHub route, so path <span class="code">${f.path}</span> answers 404</span>`, wide: true }, { html: polling(f.polling, pollers, canAct), wide: true }, { html: f.access, wide: true }] };
+    return { cells: [html`<b>${f.name}</b>`, cell(state("polled", f.polling?.state === "on" ? "ok" : "attention"), "by the poller, as How GitHub events arrive says below"), { html: cell(auth[0], auth.length > 1 ? auth.slice(1).join("; ") : null), wide: true }, { html: html`<span class="muted">No webhook: <span class="code">serve</span> mounts no GitHub route, so path <span class="code">${f.path}</span> answers 404</span>`, wide: true }, { html: polling(f.polling, pollers, canAct), wide: true }, { html: f.access, wide: true }] };
   }
   if (f.enabled === false) return { cells: [html`<b>${f.name}</b>`, state("not configured"), { html: html`<span class="muted">No activation setting${f.name === "github" ? " or active GitHub trigger" : ""} names it.</span>`, wide: true }, { html: html`<span class="muted">path <span class="code">${f.path}</span> answers 404</span>`, wide: true }, { html: null, hidePhone: true }, { html: null, hidePhone: true }] };
   const auth = f.auth.split("; ");
@@ -222,7 +223,7 @@ export function connectionsNotify(view) {
       const bad = last && (last.code !== null && last.code !== 0 || ["timeout", "unresolvable", "spawn", "argv-unusable"].includes(last.detail) || last.detail.startsWith("signal-"));
       return [{ html: hostLink(host.name), id: true }, { html: host.unreadable ? state("hook history unavailable", "attention", "info") : !last ? "no hook run published" : html`${timeHtml(last.at)}<br>${last.jobId === null ? "run id unavailable" : html`<a class="code" href="${`/run?id=${encodeURIComponent(last.jobId)}`}">${last.jobId}</a>`}<br>${state(`${last.detail}${last.code === null ? "" : ` (exit ${last.code})`}`, bad ? "attention" : "idle")}<br><span class="muted">Run: ${last.outcome ?? "unknown"} · ${last.reason}</span>`, wide: true }, { html: host.counts === null ? "unknown" : Object.keys(host.counts).length ? Object.entries(host.counts).map(([detail, count], index) => html`${index ? html`<br>` : null}${detail}: ${count}`) : "none", wide: true }];
     });
-    return html`<ul class="cn-icon-list"><li>${ui.icon("comment")}<span><b>Forge comments:</b> on${v.notify.triggers.length ? html`; ${triggers(v.notify.triggers)} also ${v.notify.triggers.length === 1 ? "keeps" : "keep"} a status comment up to date` : v.notify.triggersUnread === true ? `; paid failures and requests for input. Which triggers also keep a status comment is ${v.notify.triggersRefused === true ? GRANTS_REFUSED : GRANTS_UNREAD}` : "; paid failures and requests for input"}.</span></li><li>${ui.icon("bell")}<span><b>Failure hook:</b> ${v.notify.unknown ? state("configuration unknown", "attention", "info") : v.notify.hook ? html`<span class="code">PI_ON_FAILURE</span> → <span class="code">${v.notify.hook}</span>, once per paid failure.` : state("not set in the .env")} </span></li></ul>${history.partial ? html`<p class="cn-note">${state("Hook history is incomplete or unavailable", "attention", "info")}</p>` : null}<div class="cn-hook-scroll" tabindex="0" role="region" aria-label="Failure hook history">${detailTable("Failure hook runs", ["Host", "Last hook run", "Retained runs by detail"], rows, history.partial ? "hook history unavailable" : "no hook run published")}</div>${history.more ? html`<p class="muted">${history.moreUnknown ? "At least " : null}${history.more} more indexed hosts were not read.</p>` : null}<p class="cn-note">${ui.icon("info", { size: "sm" })}<span>Up to 20 runs per host, kept until seven days after the last append. An exit code describes the hook, not notification delivery. ${docs("docs/notifications.md", "Hook rules")}</span></p>`;
+    return html`<ul class="cn-icon-list"><li>${ui.icon("comment")}<span><b>Forge comments:</b> on${v.notify.triggers.length ? html`; ${triggers(v.notify.triggers)} also ${v.notify.triggers.length === 1 ? "keeps" : "keep"} a status comment up to date` : v.notify.triggersUnread === true ? `; paid failures and requests for input. Which triggers also keep a status comment is ${v.notify.triggersRefused === true ? GRANTS_REFUSED : GRANTS_UNREAD}` : "; paid failures and requests for input"}.</span></li><li>${ui.icon("bell")}<span><b>Failure hook:</b> ${v.notify.unknown ? state("configuration unknown", "attention", "info") : v.notify.hook ? html`<span class="code">PI_ON_FAILURE</span> → <span class="code">${v.notify.hook}</span>, once per paid failure.` : state("not set on this host")} </span></li></ul>${history.partial ? html`<p class="cn-note">${state("Hook history is incomplete or unavailable", "attention", "info")}</p>` : null}<div class="cn-hook-scroll" tabindex="0" role="region" aria-label="Failure hook history">${detailTable("Failure hook runs", ["Host", "Last hook run", "Retained runs by detail"], rows, history.partial ? "hook history unavailable" : "no hook run published")}</div>${history.more ? html`<p class="muted">${history.moreUnknown ? "At least " : null}${history.more} more indexed hosts were not read.</p>` : null}<p class="cn-note">${ui.icon("info", { size: "sm" })}<span>Up to 20 runs per host, kept until seven days after the last append. An exit code describes the hook, not notification delivery. ${docs("docs/notifications.md", "Hook rules")}</span></p>`;
   });
 }
 
@@ -233,13 +234,45 @@ export function connectionsMcp(view) {
   });
 }
 
+/**
+ * Issue #1293 (PR 4, `INT-ENV-REGISTRY`): a key's control in the Deployment environment card. Each key says what it does
+ * (the registry's sentence); a person changes one through its host's own worker (`host-env-set`, `host-env-unset`), with
+ * the restart it needs; a key the registry keeps from browsers, a secret, and a key only the console's own host may
+ * change, on another host, each say why in its place.
+ */
+function envControl(view, e, { host, own }) {
+  const entry = envKeyOf(e.key);
+  if (!entry) return html`<span class="muted">A provider key: set it under Provider API keys.</span>`;
+  if (entry.class === "never") return html`<span class="muted">Never from a browser; ${entry.reason}.</span>`;
+  if (entry.secret) return html`<span class="muted">Write-only: its value is never shown or sent from this page.</span>`;
+  if (entry.class === "local" && host !== own) return html`<span class="muted">Only on this console's own host; ${entry.reason}.</span>`;
+  if (!operator(view)) return null;
+  const slug = `env-${e.key.toLowerCase().replace(/_/g, "-")}`;
+  const consoleKey = entry.component.includes("console") && entry.component.every((c) => c === "console" || c === "cli");
+  const input = entry.input;
+  const values = input === "switch" ? [{ value: "1", label: "1 (on)" }, { value: "0", label: "0 (off)" }] : input && typeof input === "object" ? input.choices.map((c) => ({ value: c, label: c })) : null;
+  const set = hostSettingForm(view, { id: slug, key: e.key, host, values, number: input === "number" ? {} : null, label: `New value of ${e.key}`, consoleKey, cls: "cn-env-form" });
+  const unset = ui.actForm({ action: "host-env-unset", hidden: [["host", host], ["key", e.key], ["restart", consoleKey ? "now" : "drained"]], label: "Unset it", kind: ["sm"] });
+  return html`<details class="cn-env-edit"><summary>Change</summary>${set}${unset}${entry.widens ? html`<p class="muted">${ui.icon("attention", { size: "sm" })} A change that widens what jobs may do is previewed on its own line: ${entry.widens.reason}.</p>` : null}</details>`;
+}
+
 export function connectionsEnvironment(view) {
   return card(view, "Deployment environment", (v) => {
+    const hosts = settingHosts(view);
+    const own = hosts[0] ?? null;
+    const host = typeof view.query?.host === "string" && view.query.host !== "" ? view.query.host : own;
+    const elsewhere = host !== null && host !== own;
     const important = new Set(["PI_MAX_COST_USD", "PI_CONCURRENCY", "PI_BACKENDS", "PI_WORKER_NAME", "VALKEY_URL"]);
     const first = v.environment.filter((e) => important.has(e.key) || e.disagrees || !/^(?:not set|unknown)/.test(e.value));
     const rest = v.environment.filter((e) => !first.includes(e));
-    const rows = (entries) => entries.map((e) => html`<tr><th scope="row" class="code">${e.key}</th><td>${e.value}${e.disagrees ? html`<br>${state("this shell and the .env differ; the service reads the .env", "attention")}` : null}</td></tr>`);
-    return html`${table("Deployment environment keys", ["Key", "Declaration"], rows(first), "No deployment metadata is available.")}${rest.length ? html`<details class="cn-env-rest"><summary>${rest.length} other keys, not set or unknown</summary>${table("Other deployment environment keys", ["Key", "Declaration"], rows(rest), "")}</details>` : null}<p class="muted">Read from the deployment's .env. Use the Provider API keys card for its confirmed key changes; edit other declarations on the host and restart the service. Each worker may also receive settings from its service environment.</p>`;
+    const acts = view.role === "operator";
+    const heads = acts ? ["Key", "What it does", "Declaration", "Change"] : ["Key", "What it does", "Declaration"];
+    // On another host the values are that host's, read by its own worker in the preview: this page reads only its own .env.
+    const declared = (e) => (elsewhere ? html`<span class="muted">read on ${host} in the preview</span>` : html`${e.value}${e.disagrees ? html`<br>${state("this shell and the .env differ; the service reads the .env", "attention")}` : null}`);
+    const rows = (entries) => entries.map((e) => html`<tr><th scope="row" class="code">${e.key}</th><td>${envKeyOf(e.key)?.sentence ?? "The provider key pi reads for this provider."}</td><td>${declared(e)}</td>${acts ? html`<td>${host === null ? html`<span class="muted">No host is known here.</span>` : envControl(view, e, { host, own })}</td>` : null}</tr>`);
+    const picker = acts && hosts.length > 1 ? html`<p class="cn-env-hosts">Settings of ${hosts.map((name, i) => html`${i > 0 ? " · " : ""}${name === host ? html`<b>${name}</b>` : html`<a class="link" href="${hrefOf("connections", name === own ? null : { host: name })}">${name}</a>`}`)}</p>` : null;
+    const shownHost = host ?? "this host";
+    return html`${picker}${table(`Deployment environment keys${elsewhere ? ` of ${host}` : ""}`, heads, rows(first), "No deployment metadata is available.")}${rest.length ? html`<details class="cn-env-rest"><summary>${rest.length} other keys, not set or unknown</summary>${table("Other deployment environment keys", heads, rows(rest), "")}</details>` : null}<p class="muted">${elsewhere ? `${host}'s values are read by its own worker when a change is previewed.` : `Read from ${shownHost}'s .env as its services read it.`} A change is planned and written by the host that holds it, and restarts what reads it when you choose; a secret's value is never shown, and a key that guards the console or names what a host runs is changed only where its row says.</p>`;
   });
 }
 

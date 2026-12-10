@@ -464,6 +464,14 @@ function linkPortOf(text) {
   return Number(text);
 }
 
+/**
+ * Issue #1293 (PR 4): the exit code of a console that stops to be restarted, the worker's own (`EXIT_WORKER_RESTART`, 75,
+ * sysexits' EX_TEMPFAIL): non-zero, so the unit's `Restart=on-failure` starts it again, and not 2, which it never restarts.
+ * The stop begins this long after the confirm's answer, so the page that asked reads it.
+ */
+export const EXIT_CONSOLE_RESTART = 75;
+export const CONSOLE_RESTART_DELAY_MS = 500;
+
 /** Wait for SIGINT or SIGTERM: how `serve` is stopped when no test hands it a promise. */
 function untilSignal() {
   return new Promise((resolve) => {
@@ -789,6 +797,13 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // about the deployment's Valkey from THIS deployment's `.env`, through the panel's one reader, as the pi extension
     // does for the pointer's deployment (`installPanelValkeyContext`); the console names its deployment itself.
     const shellEnv = io.env ?? process.env;
+    // Issue #1293 (PR 4): a restart a person asked for (`console-restart`, or a console key's change): the serve stops as a
+    // signal stops it, a beat after the answer, and returns 75 (`EXIT_CONSOLE_RESTART`), which the unit restarts.
+    let restartAsked = null;
+    const restartRequested = new Promise((resolve) => { restartAsked = resolve; });
+    // env-internal PI_SERVICE_MANAGED: the shipped console unit sets it to say a service manager runs this process and
+    // starts it again after exit 75; never a deployment key, so a console a person started by hand refuses a restart.
+    const consoleRestart = { managed: () => { const env = io.env ?? process.env; return env.PI_SERVICE_MANAGED === "1"; }, schedule: () => { const t = setTimeout(() => restartAsked(true), CONSOLE_RESTART_DELAY_MS); t.unref?.(); return true; } };
     m.connection?.useValkeyContext?.(() => m.readModel.panelValkeyContext({ env: shellEnv, pointerDir: config.dir, owned: [], fs, uid }));
     // The Valkey copy of the audit log (`console:audit`, INT-CONSOLE-AUDIT-LOG) is a view for a console elsewhere, never
     // the record: each row serve writes is pushed after the file holds it, a down or refusing Valkey costs nothing but
@@ -911,7 +926,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       } catch { /* unknown provider metadata leaves the key form unavailable; the terminal can repair it */ }
     }
     const gatewayOnly = typeof setupBackends === "string" && setupBackends.split(",").every(name => ["openshell", "openshell-bind"].includes(name.trim()));
-    const setupOperations = m.setupActions?.SETUP_ACTION_NAMES.filter(name => !gatewayOnly || name !== "setup-egress-start") ?? [];
+    // Issue #1293 (PR 4): with the child's two `.env` operations, which a host's settings actions use for a `local` key.
+    const setupOperations = (m.setupActions?.SETUP_CHILD_NAMES ?? m.setupActions?.SETUP_ACTION_NAMES ?? []).filter(name => !gatewayOnly || name !== "setup-egress-start");
     setup = m.setupActions?.makeSetupActions({
       broker: setupBroker, enabled: setupEnabled, reason: setupReason, tokensPath: config.tokensPath, deployment: config.dir,
       provider: setupProvider, sessions, readTokens, now, fs,
@@ -1185,6 +1201,19 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       setup,
       // Issue #1293: the host operations (host-actions.mjs).
       hostRequests,
+      // Issue #1293 (PR 4): this console's own restart, where a service manager runs it (`PI_SERVICE_MANAGED=1`, set by
+      // the shipped units): the serve below stops as a signal stops it and exits 75, which the unit restarts.
+      consoleRestart,
+      // Issue #1293 (PR 4): a console key's new value judged with this console's other settings, as the next start would
+      // read them (`consoleConfig`): null where it would start, else a refusal that names no value.
+      consoleEnvCheck: (key, value) => {
+        const read = consoleEnv({ env: { ...shellEnv, [key]: undefined }, dir: config.dir, fs, platform: io.platform ?? process.platform, uid });
+        const next = { ...read.env };
+        if (value === null) delete next[key];
+        else next[key] = value;
+        const got = consoleConfig({ env: next, dir: config.dir, platform: io.platform ?? process.platform, tokensFilePath: m.tokens.tokensFilePath });
+        return got?.refusal ? "with this console's other settings it would not start" : null;
+      },
     };
     // Issue #1191: the console's side of the fleet chat, for its routes and its page: none without a Valkey client.
     // Issue #1292: with the pages' own reads and renderers (`pages`, `pageDeps`), so its section reads and the page in view
@@ -1229,7 +1258,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       gateway,
       consoleOrigin: () => { const read = gatewayRegistry(); return read.refusal ? false : read.config?.consoleOrigin ?? null; },
       // Issue #845: the banner every page draws when this console needs a restart, for every role.
-      restartNotice: () => restart.current(),
+      // Issue #1293 (PR 4): with whether this console can restart itself, for the banner's button.
+      restartNotice: () => { const notice = restart.current(); return notice ? { ...notice, managed: consoleRestart.managed() } : notice; },
       // Issue #882: sign in by approving a window on this host's desktop, where it can show one (approve-dialog.mjs). `io.dialogRunner` is the
       // test seam: a test never shows a real window.
       approvals: makeApprovals({ runner: io.dialogRunner ?? dialogRunnerFor({ platform: io.platform ?? process.platform, env: shellEnv }), now, onSettle: m.server.approvalSettled(audit, log) }),
@@ -1293,9 +1323,9 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       }
     }
     if (io.onListening) io.onListening(server);
-    await (io.until ?? untilSignal());
+    const restarting = await Promise.race([(io.until ?? untilSignal()).then(() => false), restartRequested]);
     servedUntilStopped = true;
-    return 0;
+    return restarting === true ? EXIT_CONSOLE_RESTART : 0;
   } finally {
     // The streams first, so closing the server is not held open by them; then the listener, the reader, the copy.
     const stop = async () => {

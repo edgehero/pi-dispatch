@@ -305,10 +305,16 @@ test("parsePageQuery: each screen takes only its own parameters, bounded and cha
   assert.ok(Object.values(PAGES).filter((p) => p.auth !== "operator").every((p) => p.auth === "viewer"));
   assert.match(q("nope", "").refusal, /no such page/);
   assert.match(q("__proto__", "").refusal, /no such page/);
-  for (const name of ["parked", "answer-rules", "fleet", "config", "secrets", "connections", "updates", "devices", "trigger-check"]) {
+  for (const name of ["parked", "answer-rules", "fleet", "config", "secrets", "updates", "devices", "trigger-check"]) {
     assert.deepEqual(q(name, "").query, {});
     assert.match(q(name, "x=1").refusal, /takes no query parameters/);
   }
+  // Issue #1293 (PR 4): connections takes the host whose settings its environment card changes, a checked worker name.
+  assert.deepEqual(q("connections", "").query, {});
+  assert.deepEqual(q("connections", "host=mini2").query, { host: "mini2" });
+  assert.equal(q("connections", "x=1").refusal, "the connections page takes only host");
+  assert.match(q("connections", "host=a%3Bb").refusal, /^host must be a worker name/);
+  assert.ok(!q("connections", "host=a%3Bb").refusal.includes("a;b"), "never echoed");
   // runs: the filter and a cursor.
   const runs = q("runs", "repo=acme/web&outcome=failed&before=1760000000000");
   assert.deepEqual(runs.query, { filter: { repo: "acme/web", outcome: "failed" }, before: 1760000000000 });

@@ -199,7 +199,7 @@ function counter() {
  * held job's cancel canned here): each key it names replaces that function, the real one or the canned one (a queued
  * job's plan and its removal's answer, a re-run's plan and its enqueue).
  */
-function actionWorld({ fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null, pins = null, residents = null, chat = null } = {}) {
+function actionWorld({ fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null, pins = null, residents = null, chat = null, hostRequests = null } = {}) {
   let t = NOW;
   const now = () => t;
   const dir = tempDir("panel-goldens-");
@@ -236,7 +236,7 @@ function actionWorld({ fleet: fleetOver = {}, rm: rmOver = {}, updates = null, t
     hub: null,
     // Issue #1191: the console's chat service, which a fleet chat card's ask is held to (the person's own conversation).
     ...(chat ? { chat } : {}),
-    actionDeps: { ...(pins ? { pins } : {}), ...(residents ? { residents } : {}), ...(updates ? { updates } : {}), ...(triggerEnvironment ? { triggerEnvironment } : {}), ...(modelRoles ? { modelRoles } : {}), rm, plans: WP, paths, fleet, env: { PI_MAX_COST_USD: "2" }, readJobsData: async ({ jobs }) => new Map(jobs.filter((j) => JOB_DATA.has(j.jobId)).map((j) => [j.jobId, JOB_DATA.get(j.jobId)])), urlShown: (u) => u, host: "mini1" },
+    actionDeps: { ...(hostRequests ? { hostRequests } : {}), ...(pins ? { pins } : {}), ...(residents ? { residents } : {}), ...(updates ? { updates } : {}), ...(triggerEnvironment ? { triggerEnvironment } : {}), ...(modelRoles ? { modelRoles } : {}), rm, plans: WP, paths, fleet, env: { PI_MAX_COST_USD: "2" }, readJobsData: async ({ jobs }) => new Map(jobs.filter((j) => JOB_DATA.has(j.jobId)).map((j) => [j.jobId, JOB_DATA.get(j.jobId)])), urlShown: (u) => u, host: "mini1" },
   };
   const ctxOf = (name, step, body) => ({
     deps,
@@ -1219,6 +1219,14 @@ const DRAW = {
     const answer = await actionWorld().preview("retry-failed", { jobId: "gh-5d10", queue: "pi-jobs" });
     return openSlotAfter(await fleetLive(), "p-failed", { inner: answerHtml(answer, 200, "retry-failed") });
   },
+  // Issue #1293 (PR 4): a host's .env change that widens what jobs may do: its own line, and a danger confirm.
+  "confirm-preview-widening.operator": async () => {
+    const plan = { key: "PI_EGRESS", before: { set: false, value: null }, after: { set: true, value: "0" }, widens: true, restart: { services: ["worker"], mode: "drained", deadlineMin: 30, managed: true, manager: "systemd" }, jobs: [], jobsMore: 0 };
+    const hostRequests = { askHost: async (req) => ({ version: 1, id: "a".repeat(32), op: req.op, phase: "plan", state: "planned", reason: "ready", digest: "4f".repeat(32), plan, transport: "queue" }), recent: () => [] };
+    const answer = await actionWorld({ hostRequests }).preview("host-env-set", { host: "mini1", key: "PI_EGRESS", value: "0", restart: "drained" });
+    assert.equal(answer.body.danger, true, "egress turned off is a danger confirm");
+    return openSlotAfter(await screen("config"), "cf-settings", { inner: answerHtml(answer, 200, "host-env-set") });
+  },
   "confirm-preview-danger.operator": async () => {
     const answer = await actionWorld().preview("fleet-pause");
     return openSlotAfter(await fleetLive(), "p-fleetbar", { inner: answerHtml(answer, 200, "fleet-pause") });
@@ -1347,6 +1355,9 @@ const DRAW = {
   // refused the database the old one named, for each role. The notice is the restart watch's own, from canned readings.
   "restart-needed.operator": async () => fleetLive({ restart: RESTART_NOTICE }),
   "restart-needed.viewer": async () => fleetLive({ session: VIEWER, restart: RESTART_NOTICE }),
+  // Issue #1293 (PR 4): where a service manager runs the console, the banner's Restart the console button; the state
+  // above is a console none runs, whose banner says so and folds the command.
+  "restart-needed-managed.operator": async () => fleetLive({ restart: { ...RESTART_NOTICE, managed: true } }),
   // AuditScreen: the newest row's link to the one before does not hold; then a damaged row with two written after it;
   // then an intact chain a newer console wrote into.
   "audit-damaged.operator": async () => auditPage(auditDeps({ rows: 5, tamper: (lines) => relink(lines, 4) })),

@@ -1003,6 +1003,49 @@ export function hostOperation(view, { action, host, label, argv, icon = null, fi
   return html`${ui.actForm({ action, hidden: [["host", host], ...hidden], label, kind, icon, fields })}${fold}`;
 }
 
+/**
+ * Issue #1293 (PR 4): the hosts a settings form may name, this console's own first, then every host the registry read
+ * holds (the snapshot's rows), each a checked worker name.
+ */
+export function settingHosts(view) {
+  const rows = Array.isArray(view?.data?.snapshot?.hostBudgets) ? view.data.snapshot.hostBudgets : [];
+  const self = view?.data?.snapshot?.doctorSelf ?? view?.data?.selfHost;
+  const ok = (n) => typeof n === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(n);
+  return [...new Set([...(ok(self) ? [self] : []), ...rows.map((r) => r?.name).filter(ok)])];
+}
+
+/** The restart a `.env` change asks for, as a choice: once its jobs finish (the default), now, or later. */
+const RESTART_CHOICES = Object.freeze([{ value: "drained", label: "Restart once its jobs finish" }, { value: "now", label: "Restart now" }, { value: "later", label: "Restart later, from the host's page" }]);
+const CONSOLE_RESTART_CHOICES = Object.freeze([{ value: "now", label: "Restart the console now" }, { value: "later", label: "Restart the console later" }]);
+
+/**
+ * Issue #1293 (PR 4, `INT-ENV-REGISTRY`): one setting of a host as a form, a person's preview and Confirm: `action`
+ * `host-env-set` (a `.env` key, with the restart it needs) or `host-setting-set` (a settings.json key, read at the next
+ * job's start), the key hidden, the host fixed (`host`) or picked (`hosts`), and the value a closed choice (`values`,
+ * `{ value, label }`), a number (`number`: `{ min, max }`) or text. A viewer gets nothing; a read-only console, a page
+ * that could not read the deployment and a host whose worker takes no requests each say why in its place. `consoleKey`
+ * offers the console's own restart in place of the worker's.
+ */
+export function hostSettingForm(view, { id, action = "host-env-set", key, host = null, hosts = null, values = null, number = null, value = null, label, button = "Preview the change", restart = action === "host-env-set", consoleKey = false, cls = "hd-p" }) {
+  if (view?.role !== "operator") return null;
+  if (view.readOnly) return html`<p class="${cls}">This console is read-only, so it changes no host's settings.</p>`;
+  if (deploymentUnread(view)) return html`<p class="${cls}">The deployment could not be read, so this page changes no host's settings. Reload to try again.</p>`;
+  const named = typeof host === "string" && host !== "" ? host : null;
+  const picks = named === null ? (Array.isArray(hosts) ? hosts : settingHosts(view)) : [named];
+  if (picks.length === 0) return html`<p class="${cls}">No host is known here to change it on.</p>`;
+  if (named !== null) {
+    const blocked = hostAskBlocked(view, named);
+    if (blocked !== null) return html`<p class="${cls}">${blocked.replace(/so this is done on the host\.$/, "so its settings are not changed from here.")}</p>`;
+  }
+  const control = Array.isArray(values)
+    ? ui.select({ id: `${id}-value`, name: "value", options: values, value })
+    : ui.input({ id: `${id}-value`, name: "value", type: number ? "number" : "text", value: value === null ? null : String(value), code: !number });
+  const hostField = named === null ? ui.field({ label: "Host", id: `${id}-host`, control: ui.select({ id: `${id}-host`, name: "host", options: picks, value: picks[0] }) }) : null;
+  const restartField = restart ? ui.field({ label: "Then", id: `${id}-restart`, control: ui.select({ id: `${id}-restart`, name: "restart", options: consoleKey ? CONSOLE_RESTART_CHOICES : RESTART_CHOICES, value: consoleKey ? "now" : "drained" }) }) : null;
+  const fields = html`${hostField}${ui.field({ label, id: `${id}-value`, control })}${restartField}`;
+  return html`<div class="${cls}">${ui.actForm({ action, hidden: [...(named === null ? [] : [["host", named]]), ["key", key]], label: button, icon: "edit", fields })}</div>`;
+}
+
 /** The newest host request this console saw `host` apply for `op` (`data.hostAsks`), or null. */
 export function hostAskOf(view, host, op) {
   const asks = Array.isArray(view?.data?.hostAsks) ? view.data.hostAsks : [];

@@ -27,6 +27,20 @@ test("the transport is chosen by capability: the queue where the row answers, th
   assert.deepEqual(hostTransport({ host: "mini2", op: "doctor", row: { hostRequests: null, version: "a b; c" }, ...child }), { refused: "host-takes-no-requests", version: null }, "a version off its charset is not repeated");
 });
 
+test("a .env change of a local key never takes the queue: the setup child on this console's own host, key-local everywhere else (#1293 PR 4)", async () => {
+  const child = { selfHost: "mini1", childGranted: true, childOperations: ["setup-doctor", "setup-env-set", "setup-env-unset"] };
+  assert.deepEqual(hostTransport({ host: "mini1", op: "env-set", row: { hostRequests: 1 }, local: true, ...child }), { transport: "child", operation: "setup-env-set" }, "even where the worker answers a queue");
+  assert.deepEqual(hostTransport({ host: "mini2", op: "env-set", row: { hostRequests: 1 }, local: true, ...child }), { refused: "key-local" });
+  assert.deepEqual(hostTransport({ host: "mini1", op: "env-unset", row: null, local: true, ...child, childGranted: false }), { refused: "key-local" }, "no grant, no child");
+  assert.deepEqual(hostTransport({ host: "mini1", op: "env-set", row: { hostRequests: 1 }, local: false, ...child }), { transport: "queue" }, "a remote key goes to the queue");
+  assert.deepEqual(hostTransport({ host: "mini1", op: "env-set", row: { hostRequests: 1 }, local: true, ...child, rowUnread: true }), { transport: "child", operation: "setup-env-set" }, "the child writes its own file: the row is not asked");
+  const asked = [];
+  const c = makeHostRequestsClient({ queueFor: (h) => { asked.push(h); throw new Error("no queue"); }, readRow: async () => ({ row: { name: "mini2", hostRequests: 1 } }), selfHost: () => "mini1", child: { granted: () => true, operations: () => ["setup-env-set"] } });
+  assert.deepEqual(await c.askHost({ host: "mini2", op: "env-set", phase: "plan", input: { key: "PI_SECRET_RESOLVER_ROOTS", value: "/srv/r", restart: "later" }, by: "alice" }), { state: "refused", reason: "key-local" });
+  assert.deepEqual(await c.askHost({ host: "mini1", op: "env-set", phase: "plan", input: { key: "PI_ARTIFACTS_SCRIPTS", value: "1", restart: "now" }, by: "alice" }), { transport: "child", operation: "setup-env-set" });
+  assert.deepEqual(asked, [], "nothing was put on any queue");
+});
+
 test("askHost refuses before asking: a bad host, op, phase or input, a host that takes no requests, and a registry nobody could read", async () => {
   const asked = [];
   const client = (row, extra = {}) => makeHostRequestsClient({ queueFor: (h) => { asked.push(h); throw new Error("no queue should be built"); }, readRow: async () => row, ...extra });

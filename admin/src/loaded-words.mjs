@@ -800,7 +800,7 @@ export function loadedFold(record) {
   for (const name of loaded.tools?.unmatched ?? []) add("Not brought", code(name), "", `${facts.subject}’s run.excludeExtensionTools names it, and no staged package or overlay extension brought it`);
   if (loaded.leftOut?.packages) add("Left out", "the staged packages", "", `${facts.subject}’s run.packages false`);
   if (loaded.leftOut?.restricted) add("Left out", "the overlay’s extensions", "", "this kind of run");
-  else if (loaded.leftOut?.overlayExtensions) add("Left out", "the overlay’s extensions", "", "this job’s overlay switch: off on its host (PI_GLOBAL_ALLOW_EXTENSIONS=0), or for a model canary’s replay");
+  else if (loaded.leftOut?.overlayExtensions) add("Left out", "the overlay’s extensions", "", "this job’s overlay switch: off on its host (its overlay extensions switch, on its host page), or for a model canary’s replay");
   return rows;
 }
 

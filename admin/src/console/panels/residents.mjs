@@ -94,7 +94,7 @@ export const RESIDENT_REFUSAL_FIX = Object.freeze({
   "folder-unreadable": "Keep its folder and exchange directories apart from the deployment's folders, the stores no local job may use (the subscription store, the kept sandboxes, the envelope's folder), the artifacts store, the settings file's folder, every trigger's folder and skills folder, and every other resident's",
   "host-budget": "Free room on this host: one job of the default size must still fit beside it",
   "egress-not-ready": "Run pi-dispatch up, then pi-dispatch egress render and the reload it prints",
-  "egress-off": "Residents need the egress policy: remove PI_EGRESS=0",
+  "egress-off": "Residents need the egress policy: turn it on from the host's page",
   "image-capability": "Build the image from this release's job image, on this host, and pin its digest",
   "image-missing": "Build the image from this release's job image, on this host, and pin its digest",
   "venue-unsupported": "Add the venue to PI_BACKENDS",
@@ -1234,7 +1234,7 @@ const PAGES_ELSEWHERE = Object.freeze({
 });
 
 /** With `PI_ARTIFACTS_MAX_FILES=0` on the host that keeps them: no file is kept, and its living page still works. */
-export const PAGES_NONE_KEPT_TEXT = "None kept: the host that keeps them keeps no file (PI_ARTIFACTS_MAX_FILES=0). Its living page and its questions still work.";
+export const PAGES_NONE_KEPT_TEXT = "None kept: the host that keeps them keeps no file (its kept files per run is 0, on Settings). Its living page and its questions still work.";
 
 /**
  * Pages (issue #1162, the ResidentPage card's): the files it keeps in `/pages`, `page.json` aside, each with its time and
@@ -1260,7 +1260,7 @@ export function residentPagesCard(view) {
   // Issue #1192: Pin, or Pinned, beside Open, for a page still in its folder (one that left is not followed any more).
   const rows = v.rows.map((f) => html`<li class="rowpill">${ui.icon("folder", { size: "sm" })}<b class="code">${f.name}</b><span>${f.left ? html`left ${timeOf(f.leftAt)}, kept until ${timeOf(f.keepUntil)}` : timeOf(f.changedAt)}, ${f.sizeText}</span>${f.left || v.host === null ? null : pinControl(view, { kind: "resident", host: v.host, subject: r.name, name: f.name })}<a class="rowpill__act" href="${f.href}">Open</a></li>`);
   const list_ = rows.length ? html`<ul class="rows">${rows}</ul>` : html`<p class="note">It keeps no page now; page.json is drawn above as Its page.</p>`;
-  return ui.card({ title, sub, body: html`${list_}<p class="lp-foot">${ui.icon("shield", { size: "sm" })}<span>Opened inside the console in a sealed frame: an HTML page as a page where this console's host sets PI_ARTIFACTS_RENDER_HTML=1, its own scripts running only with PI_ARTIFACTS_SCRIPTS=1 too, never with your session; otherwise as text. page.json is drawn as Its page, never listed here.${v.host ? ` Kept on ${v.host}.` : ""}</span></p>` });
+  return ui.card({ title, sub, body: html`${list_}<p class="lp-foot">${ui.icon("shield", { size: "sm" })}<span>Opened inside the console in a sealed frame: an HTML page as a page where this console's host opens kept HTML pages as pages (a switch on Settings), its own scripts running only where a kept page's scripts are switched on too, never with your session; otherwise as text. page.json is drawn as Its page, never listed here.${v.host ? ` Kept on ${v.host}.` : ""}</span></p>` });
 }
 
 // ---- More: the feed, the entry and the audit, folded (issue #1167) ------------------------------------------------------

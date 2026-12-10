@@ -1099,9 +1099,9 @@ test("issue #1167: Pages lists the files a resident keeps, a text file opened in
   const card = (role, pages) => String(residentPagesCard({ role, now: NOW, query: { name: "triage" }, data: { snapshot: { residents }, residentLocal: { block: "read", known: true, here: true, selfHost: "build3", entryPages: {} }, residentPages: pages } }));
   for (const role of ["operator", "viewer"]) {
     assert.match(card(role, kept), /<b class="code">overview\.html<\/b><span><time[^>]*>2026-10-08 15:30 UTC<\/time>, 18 KB<\/span><a class="rowpill__act" href="\/runs\/kept\?resident=triage&amp;name=overview\.html">Open<\/a>/, role);
-    assert.match(card(role, kept), /Opened inside the console in a sealed frame: an HTML page as a page where this console's host sets PI_ARTIFACTS_RENDER_HTML=1, its own scripts running only with PI_ARTIFACTS_SCRIPTS=1 too, never with your session; otherwise as text\./, role);
+    assert.match(card(role, kept), /Opened inside the console in a sealed frame: an HTML page as a page where this console's host opens kept HTML pages as pages \(a switch on Settings\), its own scripts running only where a kept page's scripts are switched on too, never with your session; otherwise as text\./, role);
   }
-  assert.match(card("operator", { ...kept, maxFiles: 0, files: [] }), /None kept: the host that keeps them keeps no file \(PI_ARTIFACTS_MAX_FILES=0\)\. Its living page and its questions still work\./);
+  assert.match(card("operator", { ...kept, maxFiles: 0, files: [] }), /None kept: the host that keeps them keeps no file \(its kept files per run is 0, on Settings\)\. Its living page and its questions still work\./);
   assert.match(card("agent", kept), /An agent's page reads no file a resident kept\./);
   assert.doesNotMatch(card("agent", kept), /overview\.html/);
   assert.match(card("operator", { state: "elsewhere", host: "mini2", why: "earlier" }), /mini2 runs an earlier release/);

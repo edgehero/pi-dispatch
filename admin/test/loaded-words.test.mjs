@@ -480,7 +480,7 @@ test("an overlay file can load beside the job's switch being off: both are said,
   assert.equal(extensions.value, "from-manifest.ts");
   assert.match(wordsText(extensions.more), /from-manifest\.ts from mini2’s overlay/);
   assert.ok(loadedFold(record).some((row) => row.kind === "Overlay" && wordsText(row.name) === "from-manifest.ts"));
-  assert.ok(loadedFold(record).some((row) => row.kind === "Left out" && wordsText(row.from).includes("PI_GLOBAL_ALLOW_EXTENSIONS=0")));
+  assert.ok(loadedFold(record).some((row) => row.kind === "Left out" && wordsText(row.from).includes("its overlay extensions switch, on its host page")));
 });
 
 test("the overlay switch is this job's, so its words are true of a host's setting and of a model canary's replay alike", () => {
@@ -491,7 +491,7 @@ test("the overlay switch is this job's, so its words are true of a host's settin
     assert.doesNotMatch(said, /host asks|mini2 leaves out/, "no line says the host asked: on a model canary's replay it did not");
     assert.match(said, /Left out for this job: the overlay’s extensions\./);
     const from = wordsText(loadedFold(record).find((row) => row.kind === "Left out").from);
-    assert.match(from, /PI_GLOBAL_ALLOW_EXTENSIONS=0/, "the fold names the host's setting");
+    assert.match(from, /its overlay extensions switch, on its host page/, "the fold names the host's setting");
     assert.match(from, /or for a model canary’s replay/, "and never as the only cause");
   }
   // A restricted run's switch is closed too, and one thing gets one line.

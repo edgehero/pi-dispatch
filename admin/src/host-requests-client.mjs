@@ -11,6 +11,8 @@
  *     manager, which interrupts what runs, so it is refused rather than done another way than previewed;
  *   - otherwise a closed refusal: `host-not-live` where no registry row is read for the host, `host-takes-no-requests`
  *     with the version the row publishes where its worker answers none.
+ *   - A `.env` change of a key the registry classes `local` (issue #1293 PR 4, `INT-ENV-REGISTRY`) never takes the queue:
+ *     the console's own setup child alone, on its own host under the grant, and `key-local` everywhere else.
  *
  * The plan waits at most 10 seconds for the host's answer and an apply 30 (`HOST_LIMITS`); past that the answer is
  * `host-did-not-answer`, refused for a plan (it changed nothing) and unknown for an apply (the request may still be
@@ -20,6 +22,10 @@
 import { randomBytes } from "node:crypto";
 import { HOST_CHILD_OPERATIONS, HOST_LIMITS, HOST_OPERATIONS, HOST_PHASES, hostInputOf } from "@edgehero/pi-dispatch/setup-contract";
 import { enqueueHostRequest, waitHostRequest } from "@edgehero/pi-dispatch/host-requests";
+import { envKeyOf } from "@edgehero/pi-dispatch/env-registry";
+
+/** Whether a host operation names a `.env` key only the console's own host may change (`INT-ENV-REGISTRY` `local`). */
+export const localKeyOp = (op, input) => (op === "env-set" || op === "env-unset") && envKeyOf(input?.key)?.class === "local";
 
 /** The queue's factory, for the fleet reader that holds each host's queue (`read-model.mjs` `hostRequestsQueue`). */
 export { makeHostRequestsQueue } from "@edgehero/pi-dispatch/host-requests";
@@ -47,7 +53,11 @@ export function rowOfRead(read, host) {
  * not reach it, which refuses every operation (`registry-unread`) and never falls to the setup child: a stopped worker is
  * what lets the child serve, and an unread row says nothing of that (security review of #1293).
  */
-export function hostTransport({ host, op, input = {}, row, rowUnread = false, selfHost = null, childGranted = false, childOperations = [] }) {
+export function hostTransport({ host, op, input = {}, row, rowUnread = false, selfHost = null, childGranted = false, childOperations = [], local = false }) {
+  if (local === true) {
+    const child = HOST_CHILD_OPERATIONS[op] ?? null;
+    return host === selfHost && childGranted === true && child !== null && childOperations.includes(child) ? { transport: "child", operation: child } : { refused: "key-local" };
+  }
   if (rowUnread === true) return { refused: "registry-unread" };
   if (row && Number.isSafeInteger(row.hostRequests) && row.hostRequests >= 1) return { transport: "queue" };
   const operation = HOST_CHILD_OPERATIONS[op] ?? null;
@@ -72,7 +82,7 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
     try { self = selfHost(); } catch { self = null; }
     let granted = false;
     try { granted = child?.granted?.() === true; } catch { granted = false; }
-    return { ...hostTransport({ host, op, input, row: read.row ?? null, rowUnread: read.unread === true, selfHost: self, childGranted: granted, childOperations: child?.operations?.() ?? [] }), row: read.row ?? null };
+    return { ...hostTransport({ host, op, input, row: read.row ?? null, rowUnread: read.unread === true, selfHost: self, childGranted: granted, childOperations: child?.operations?.() ?? [], local: localKeyOp(op, input) }), row: read.row ?? null };
   }
 
   async function askHost({ host, op, phase, input = {}, expected, by }) {

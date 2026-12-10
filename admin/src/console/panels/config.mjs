@@ -10,7 +10,7 @@ import { html as escapedHtml } from "../html.mjs";
 // Keep indented source readable without emitting whitespace-only lines when an optional fragment is absent.
 const html = (strings, ...values) => escapedHtml(strings.map(s => s.replace(/[ \t]*\n[ \t]*/g, "\n")), ...values);
 import { DOCTOR_FILE_CHECKS, doctorQuote } from "../../doctor-view.mjs";
-import { cell, ageText, shownPath, runLink, canAct } from "./common.mjs";
+import { cell, ageText, shownPath, runLink, canAct, hostSettingForm, settingHosts } from "./common.mjs";
 import {
   actForm,
   field,
@@ -256,11 +256,28 @@ function settingsEditor(view) {
   );
 }
 
+/**
+ * Issue #1293 (PR 4): the hosts' switches that only a `.env` key set until now, each a person's preview and Confirm
+ * through the host's own worker (`host-env-set`), with what each costs: the live transcript and run progress (what they
+ * put in Valkey), the files a run keeps, and on this console's own host how a kept HTML page opens (its scripts behind
+ * a danger confirm, since a change that lets a job's page run code in a person's browser widens what jobs may do).
+ */
+const ON_OFF = Object.freeze([{ value: "1", label: "On" }, { value: "0", label: "Off" }]);
+function hostSwitches(view) {
+  if (view?.role !== "operator") return null;
+  const own = settingHosts(view)[0] ?? null;
+  const item = (title, cost, form) => html`<div class="cf-switch"><p><b>${title}</b> ${cost}</p>${form}</div>`;
+  return editor(
+    "Host switches",
+    html`${item("Live transcripts", "Each running job's transcript in Valkey: up to 2,000 entries of at most 4 KiB of text (8 KiB for the model's own), kept 24 hours after the run ends, or 7 days where a worker stops mid-run. Any console operator can read it.", hostSettingForm(view, { id: "sw-live", key: "PI_LIVE_TRANSCRIPTS", values: ON_OFF, label: "Publish live transcripts", cls: "cf-sw" }))}${item("Run progress", "One small key per running job in Valkey, at most 16 KiB of counts and step names, gone 24 hours after the run; it also feeds the run record and a status comment.", hostSettingForm(view, { id: "sw-progress", key: "PI_RUN_PROGRESS", values: ON_OFF, label: "Publish run progress", cls: "cf-sw" }))}${item("Kept files per run", "How many files one run may keep on its host (20 by default, at most 200); 0 keeps none.", hostSettingForm(view, { id: "sw-files", key: "PI_ARTIFACTS_MAX_FILES", number: {}, value: null, label: "Files kept per run", cls: "cf-sw" }))}${own === null ? null : html`${item("Kept HTML pages as pages", `On this console's host, ${own}: a kept HTML page opens as a page in a frame that runs no script, rather than as its text.`, hostSettingForm(view, { id: "sw-render", key: "PI_ARTIFACTS_RENDER_HTML", host: own, values: ON_OFF, label: "Open kept HTML pages as pages", consoleKey: true, cls: "cf-sw" }))}${item("A kept page's own scripts", "Its scripts run inside the console's sealed frame. Turning this on lets a page a job wrote run code in a person's browser, so it is confirmed as a danger.", hostSettingForm(view, { id: "sw-scripts", key: "PI_ARTIFACTS_SCRIPTS", host: own, values: ON_OFF, label: "Run a kept page's scripts", consoleKey: true, cls: "cf-sw" }))}`}`,
+  );
+}
+
 export const configSettings = fromSnapshot("Settings overlay", (s, view) => {
   const v = s.settings;
   if (!v || v.invalid)
     return html`<p class="warn">${settingsUnreadable(v) ?? doctorReason(s, "settings overlay")}</p>
-      ${settingsEditor(view)}`;
+      ${settingsEditor(view)}${hostSwitches(view)}`;
   const overlay = v.overlay ?? {};
   const shown = KNOWN_KEYS;
   const others = Object.keys(overlay)
@@ -278,7 +295,7 @@ export const configSettings = fromSnapshot("Settings overlay", (s, view) => {
         ]),
       )}${others.length > 0
     ? html`<p class="note">Also set: ${others.join(", ")}</p>`
-    : null}${settingsEditor(view)}`;
+    : null}${settingsEditor(view)}${hostSwitches(view)}`;
 }, { files: true });
 
 /** A pause window's fields, as the add and edit tools take them (an edit leaves a blank field as it was). */

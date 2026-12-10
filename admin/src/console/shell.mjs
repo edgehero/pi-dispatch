@@ -52,7 +52,7 @@ import * as ui from "./kit.mjs";
 // other's exports while it loads, only when a page is drawn, which ES modules allow.
 import { PAGES, pageQueryString } from "./pages.mjs";
 import { dataUnread } from "./panels/common.mjs";
-import { restartBody } from "./restart-notice.mjs";
+import { RESTART_TITLE, restartBody } from "./restart-notice.mjs";
 import { ICON_NAMES, SPRITE } from "./pulse-icons.mjs";
 import { linkContent, signInContent } from "./signin.mjs";
 import { themeLabel } from "./theme.mjs";
@@ -174,9 +174,16 @@ const READ_ONLY_BODY = html`It was started with <span class="code">PI_CONSOLE_RE
  * restart watch's notice (`restart-notice.mjs`), or nothing for none. Beside the read-only banner and drawn the same way,
  * for every signed-in role: it names settings and a database number, never a value or an address.
  */
-export function restartBannerHtml(notice) {
+export function restartBannerHtml(notice, { operator = false, readOnly = false } = {}) {
   if (notice === null || typeof notice !== "object" || typeof notice.title !== "string" || !Array.isArray(notice.reasons) || notice.reasons.length === 0) return null;
-  return ui.banner({ status: "attention", icon: "rerun", sm: true, title: notice.title, body: restartBody(notice) });
+  // Issue #1293 (PR 4): an operator restarts the console from here where a service manager runs it (`console-restart`);
+  // one it does not run says so, with the command folded below. Never for a `.env` to fix first, nor a read-only console.
+  const act = operator && !readOnly && notice.title === RESTART_TITLE
+    ? notice.managed === true
+      ? ui.actForm({ action: "console-restart", label: "Restart the console", icon: "rerun" })
+      : html`<p>No service manager runs this console, so it cannot restart itself: restart it on its host.</p>${ui.fallback([["pi-dispatch-console", "serve"]])}`
+    : null;
+  return ui.banner({ status: "attention", icon: "rerun", sm: true, title: notice.title, body: restartBody(notice), ...(act ? { actions: act } : {}) });
 }
 
 /**
@@ -379,7 +386,7 @@ export function shellHtml(name, ctx, inner, { headline = null, description = nul
   const drawn = !meta.live && reload !== null ? drawnHtml(ctx?.data?.now, reload, end) : end;
   const readOnly = Boolean(ctx?.readOnly);
   const ro = readOnly ? ui.banner({ status: "attention", icon: "shield", sm: true, title: READ_ONLY_TITLE, body: READ_ONLY_BODY }) : null;
-  const restart = restartBannerHtml(ctx?.restart ?? null);
+  const restart = restartBannerHtml(ctx?.restart ?? null, { operator: role === "operator", readOnly });
   // A flash is a write's done banner, or since issue #849 a notice about this browser's sign-in (`notice`), which changed nothing to undo.
   const flash = ctx?.flash !== null && typeof ctx?.flash === "object" ? (ctx.flash.notice === true ? noticeFlashHtml(ctx.flash) : doneBannerHtml(ctx.flash)) : null;
   const offer = ctx?.offer === true && role !== null && role !== "agent" ? rememberOfferHtml() : null;

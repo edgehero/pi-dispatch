@@ -469,7 +469,8 @@ const PAGE_PARAMS = Object.freeze({
   venue: ["name"],
   config: [],
   secrets: [],
-  connections: [],
+  // Issue #1293 (PR 4): the host whose settings the Deployment environment card changes (this console's own by default).
+  connections: ["host"],
   updates: [],
   devices: [],
   project: ["id"],
@@ -588,6 +589,11 @@ export function parsePageQuery(name, searchParams) {
       const index = one("index");
       if (index === null || !/^(?:0|[1-9]\d{0,5})$/.test(index)) return { refusal: "index must be a triggers-file index" };
       return { query: Object.freeze({ index: Number(index) }) };
+    }
+    case "connections": {
+      const host = one("host");
+      if (host !== null && !WORKER_NAME_RE.test(host)) return { refusal: "host must be a worker name (letters, digits, '.', '_', '-', at most 64 characters)" };
+      return { query: Object.freeze(host === null ? {} : { host }) };
     }
     case "host":
     case "venue": {
