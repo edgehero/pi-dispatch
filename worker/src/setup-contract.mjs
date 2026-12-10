@@ -291,3 +291,145 @@ export function validHostResult(value) {
 	if (value.state === "planned") return value.phase === "plan" && value.digest !== undefined && value.plan !== undefined;
 	return true;
 }
+
+/**
+ * Issue #1265 (`INT-CONSOLE-SETUP-HOST`, "The GitHub App"; closes `OQ-054`): the GitHub App made from the console's
+ * browser. The console starts `pi-dispatch setup github --frames` on its own host (the worker's checked entry, argv and
+ * cwd fixed by the host wiring, as the subscription sign-in starts `auth login --frames`), and the child runs `setup
+ * github`'s manifest flow with its loopback listener, bound to a fresh random `state` that never leaves the child but in
+ * the form it posts to GitHub. One JSON line per command on stdin, each with its `ref`, answered by one `answer` frame
+ * with that `ref` on stdout; `created` and `refused` frames say what GitHub's way back did, on their own:
+ *
+ *   in   {"ref":0,"start":{shape,webhookUrl?,org?,name,lan?}}   the first line, alone: answered with `open`
+ *        {"ref":n,"callback":"<address>"}                         the address a person pasted (a console whose browser is
+ *                                                                  not on this host); judged by `githubCallbackOf`
+ *        {"ref":n,"plan":"write"|"installation"}                  what the write would do, bound by its digest
+ *        {"ref":n,"write":{"expected"}}                           the App's id, key and webhook secret written here
+ *        {"ref":n,"installation":{"id","expected"}}               the installation id written here
+ *        {"ref":n,"seal":{"sealKey","sealKeyId","binding"}}       the App's key sealed to another host's key (`INT-HOST-SEAL-KEY`)
+ *        {"ref":n,"end":true}                                     the setup ends: the listener closes, the key held is dropped
+ *   out  {"t":"answer","ref":n,"state","reason",...}              `state` one of `SETUP_STATES`, `reason` one of `GITHUB_APP_REASONS`
+ *        {"t":"created","app":{id,slug,owner,htmlUrl}}           GitHub converted the code: never the key, a secret or the code
+ *        {"t":"refused","reason"}                                 a callback the listener refused, at most `refusalsKept` of them
+ *        {"t":"ended","reason"}                                   the child's last line
+ *
+ * The App's private key, its webhook and client secrets, GitHub's code and the `state` never reach a frame: only a sealed
+ * copy of the key does, to the one host and request it was sealed for.
+ */
+export const GITHUB_APP_SHAPES = Object.freeze(["webhook", "no-webhook", "merge-identity"]);
+export const GITHUB_APP_STEPS = Object.freeze(["waiting", "created", "written", "installed", "ended"]);
+export const GITHUB_APP_REASONS = Object.freeze(["ready", "invalid-request", "state-missing", "state-mismatch", "code-missing", "code-used", "callback-not-listener", "session-ended", "conversion-failed", "conversion-unreachable", "not-created", "not-written", "key-file-exists", "env-unsafe", "unsafe-deployment", "plan-stale", "setup-busy", "installations-unreachable", "installations-none", "installation-unknown", "seal-refused", "listen-failed", "callback-timeout", "session-timeout", "cancelled", "process-failed"]);
+/**
+ * The bounds: GitHub's way back is waited for 10 minutes (`setup github`'s own), the whole setup lives 30, a command's
+ * answer comes within 30 seconds (a read of GitHub within 10 of them), at most 8 refused callbacks are said, 20
+ * installations listed, and the child's output is cut at 64 KiB.
+ */
+export const GITHUB_APP_LIMITS = Object.freeze({ callbackMs: 600_000, sessionMs: 1_800_000, answerMs: 30_000, githubMs: 10_000, refusalsKept: 8, installationsListed: 20, outputBytes: 64 * 1024, nameMax: 34 });
+/** The `.env` keys each shape writes: the jobs' App's, or the merge identity's (issue #834). */
+export const GITHUB_APP_KEYS = Object.freeze({
+	app: Object.freeze({ id: "GITHUB_APP_ID", path: "GITHUB_APP_PRIVATE_KEY_PATH", inline: "GITHUB_APP_PRIVATE_KEY", inst: "GITHUB_APP_INSTALLATION_ID" }),
+	merge: Object.freeze({ id: "MERGE_APP_ID", path: "MERGE_APP_PRIVATE_KEY_PATH", inline: "MERGE_APP_PRIVATE_KEY", inst: "MERGE_APP_INSTALLATION_ID" }),
+});
+export const githubAppKeysOf = (shape) => (shape === "merge-identity" ? GITHUB_APP_KEYS.merge : GITHUB_APP_KEYS.app);
+
+/**
+ * An App's name as GitHub will take it: at most 34 characters of lowercase letters, digits and hyphens, so the slug GitHub
+ * makes of it (the install address, the key file's name) is predictable. Anything else collapses to a hyphen.
+ */
+export function githubAppName(raw) {
+	const cleaned = String(raw ?? "")
+		.toLowerCase()
+		.replace(/[^a-z0-9-]+/g, "-")
+		.replace(/-+/g, "-")
+		.replace(/^-|-$/g, "")
+		.slice(0, GITHUB_APP_LIMITS.nameMax)
+		.replace(/-$/, "");
+	return cleaned || "pi-dispatch";
+}
+
+const GITHUB_ORG_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+const IPV4_RE = /^(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+/** A receiver's public address for GitHub's deliveries: http or https, a host, one line, at most 512 characters. */
+export function githubWebhookUrlOf(v) {
+	if (typeof v !== "string" || v.length === 0 || v.length > 512 || /[\s\u0000-\u001f\u007f]/.test(v) || !URL.canParse(v)) return null;
+	const url = new URL(v);
+	return (url.protocol === "https:" || url.protocol === "http:") && url.hostname !== "" && url.username === "" && url.password === "" ? v : null;
+}
+
+/**
+ * The start's input rebuilt from a closed set, or null: a shape; a webhook address with `webhook` alone; an
+ * organization's login; the App's name as `githubAppName` leaves it; and `lan`, the console's own address on its local
+ * network where the person's browser reached it there, on which the child serves GitHub's form too (never its way back).
+ */
+export function githubAppStartOf(v) {
+	if (!keys(v, ["shape", "webhookUrl", "org", "name", "lan"]) || !GITHUB_APP_SHAPES.includes(v.shape)) return null;
+	if ((v.shape === "webhook") !== (v.webhookUrl !== undefined)) return null;
+	if (v.webhookUrl !== undefined && githubWebhookUrlOf(v.webhookUrl) === null) return null;
+	if (v.org !== undefined && (typeof v.org !== "string" || !GITHUB_ORG_RE.test(v.org))) return null;
+	if (typeof v.name !== "string" || githubAppName(v.name) !== v.name) return null;
+	if (v.lan !== undefined && (typeof v.lan !== "string" || !IPV4_RE.test(v.lan) || v.lan.startsWith("127."))) return null;
+	return { shape: v.shape, ...(v.webhookUrl !== undefined ? { webhookUrl: v.webhookUrl } : {}), ...(v.org !== undefined ? { org: v.org } : {}), name: v.name, ...(v.lan !== undefined ? { lan: v.lan } : {}) };
+}
+
+/** GitHub's one-time code and the `state` as a callback carries them: a short token of URL-safe characters each. */
+const CALLBACK_TOKEN_RE = /^[A-Za-z0-9._~-]{1,256}$/;
+/**
+ * A pasted address judged against the listener's port (issue #1265, `REQ-CONSOLE-SECURITY`): `{ code, state }`, or
+ * `{ refusal }`: `callback-not-listener` for anything but `http://127.0.0.1:<port>/callback` with no user, password or
+ * fragment (another host, port, path or scheme, `localhost` included: GitHub sends the browser to exactly the address the
+ * manifest named), `code-missing` and `state-missing` for a code or a state that is absent or not a token. The console
+ * judges the shape before it holds the address; only the child, which holds the `state`, judges the state.
+ */
+export function githubCallbackOf(address, port) {
+	if (typeof address !== "string" || address.length > 2048 || /[\s\u0000-\u001f\u007f]/.test(address) || !URL.canParse(address)) return { refusal: "callback-not-listener" };
+	const url = new URL(address);
+	if (url.protocol !== "http:" || url.hostname !== "127.0.0.1" || url.username !== "" || url.password !== "" || url.hash !== "" || !Number.isSafeInteger(port) || url.port !== String(port) || url.pathname !== "/callback") return { refusal: "callback-not-listener" };
+	const code = url.searchParams.getAll("code");
+	const state = url.searchParams.getAll("state");
+	if (code.length !== 1 || !CALLBACK_TOKEN_RE.test(code[0])) return { refusal: "code-missing" };
+	if (state.length !== 1 || !CALLBACK_TOKEN_RE.test(state[0])) return { refusal: "state-missing" };
+	return { code: code[0], state: state[0] };
+}
+
+const appFacts = (a) => keys(a, ["id", "slug", "owner", "htmlUrl"]) && Number.isSafeInteger(a.id) && a.id > 0 && typeof a.slug === "string" && /^[a-z0-9][a-z0-9-]{0,63}$/.test(a.slug) && (a.owner === null || (typeof a.owner === "string" && GITHUB_ORG_RE.test(a.owner))) && typeof a.htmlUrl === "string" && a.htmlUrl.length <= 256 && a.htmlUrl.startsWith("https://github.com/") && URL.canParse(a.htmlUrl);
+const envSideOrNull = (v) => keys(v, ["set", "value"]) && bool(v.set) && (v.set ? typeof v.value === "string" && v.value.length <= 4096 && !/[\u0000-\u001f\u007f]/.test(v.value) : v.value === null);
+const installationOk = (i) => keys(i, ["id", "account"]) && Number.isSafeInteger(i.id) && i.id > 0 && (i.account === null || (typeof i.account === "string" && GITHUB_ORG_RE.test(i.account)));
+const writePlanOk = (p) => keys(p, ["pemFile", "lines", "ingest", "webhookSecret"]) && typeof p.pemFile === "string" && /^(?:github|merge)-app-[a-z0-9][a-z0-9-]{0,63}\.pem$/.test(p.pemFile)
+	&& Array.isArray(p.lines) && p.lines.length <= 8 && p.lines.every((l) => keys(l, ["key", "before", "after"]) && envKeyName(l.key) && envSideOrNull(l.before) && envSideOrNull(l.after))
+	&& (p.ingest === null || ["poll", "both"].includes(p.ingest)) && ["write", "kept", "none"].includes(p.webhookSecret);
+const installationPlanOk = (p) => keys(p, ["installations", "more", "current"]) && Array.isArray(p.installations) && p.installations.length >= 1 && p.installations.length <= GITHUB_APP_LIMITS.installationsListed && p.installations.every(installationOk) && count(p.more) && envSideOrNull(p.current);
+
+/**
+ * A frame the child wrote, held to its shape again (the console reads every one through this), or null. An answer names
+ * only what its command asked for: an `open` (the start), an `app` (a callback), a plan and its digest, or a sealed value.
+ */
+export function githubAppFrameOf(f) {
+	if (!object(f)) return null;
+	if (f.t === "created") return keys(f, ["t", "app"]) && appFacts(f.app) ? { t: "created", app: { ...f.app } } : null;
+	if (f.t === "refused" || f.t === "ended") return keys(f, ["t", "reason"]) && GITHUB_APP_REASONS.includes(f.reason) ? { t: f.t, reason: f.reason } : null;
+	if (f.t !== "answer" || !keys(f, ["t", "ref", "state", "reason", "open", "app", "digest", "plan", "sealed"]) || !count(f.ref, 1_000_000) || !SETUP_STATES.includes(f.state) || !GITHUB_APP_REASONS.includes(f.reason)) return null;
+	const out = { t: "answer", ref: f.ref, state: f.state, reason: f.reason };
+	if (f.open !== undefined) {
+		const o = f.open;
+		if (!keys(o, ["url", "port", "expiresAt"]) || !count(o.port, 65_535) || o.port === 0 || !count(o.expiresAt) || typeof o.url !== "string" || !/^http:\/\/(?:127\.0\.0\.1|(?:\d{1,3}\.){3}\d{1,3}):\d{1,5}\/start\/[A-Za-z0-9_-]{43}$/.test(o.url)) return null;
+		out.open = { url: o.url, port: o.port, expiresAt: o.expiresAt };
+	}
+	if (f.app !== undefined) {
+		if (!appFacts(f.app)) return null;
+		out.app = { ...f.app };
+	}
+	if (f.digest !== undefined) {
+		if (typeof f.digest !== "string" || !/^[a-f0-9]{64}$/.test(f.digest)) return null;
+		out.digest = f.digest;
+	}
+	if (f.plan !== undefined) {
+		if (!(writePlanOk(f.plan) || installationPlanOk(f.plan))) return null;
+		out.plan = JSON.parse(JSON.stringify(f.plan));
+	}
+	if (f.sealed !== undefined) {
+		if (!sealedShape(f.sealed)) return null;
+		out.sealed = { v: f.sealed.v, keyId: f.sealed.keyId, epk: f.sealed.epk, nonce: f.sealed.nonce, ct: f.sealed.ct };
+	}
+	if (f.state === "planned" && (out.digest === undefined || out.plan === undefined)) return null;
+	return out;
+}

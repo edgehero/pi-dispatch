@@ -46,6 +46,7 @@
     "./receiver-status": "./src/receiver-status.mjs",
     "./poller-status": "./src/poller-status.mjs",
     "./setup-contract": "./src/setup-contract.mjs",
+    "./github-app-frames": "./src/github-app-frames.mjs",
     "./auth-policy": "./src/auth-policy.mjs",
     "./setup-host-entry": "./src/setup-host-entry.mjs",
     "./setup-lock": "./src/setup-lock.mjs",
