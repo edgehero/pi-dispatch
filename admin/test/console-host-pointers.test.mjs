@@ -43,13 +43,15 @@ const LIST = fileURLToPath(new URL("./fixtures/console-host-pointers.json", impo
 // secrets: a value sealed to its host, Generate secret, a project's bundle on its page) removed every entry they
 // answered, so none is a word an entry may name. PR 6 split in two: PR 6a (the host operations: leftovers removed, pi
 // imported, the deployment's Valkey resumed, capacity, the canary, and the chat, sandbox, pin, ssh and opener commands
-// folded below their buttons) removed every entry it answered, PR 6b's sign-in half (a subscription signed in, out, read
-// and trialled on its own host) removed its seven `pi-dispatch auth` entries, and the sandbox gateway's per-host switch
-// (one of the two PR 4 had by mistake) waits for PR 6b's terminal half.
+// folded below their buttons) removed every entry it answered, and PR 6b's sign-in half (a subscription signed in, out,
+// read and trialled on its own host) removed its seven `pi-dispatch auth` entries. The sandbox gateway's per-host switch
+// (one of the two PR 4 had by mistake) waited for PR 6b's terminal half, which became PR 6c: it found the switch is no
+// setting a browser may make (it needs its own HTTPS origin and changes where the console takes a sign-in from) and
+// moved it to D, with why on the page, so no entry names PR 6b any more.
 // PR 7 (the triggers file's person-only forms and the budget split's Re-base) removed every entry it answered too, and
 // so did PR 9 (issue #1265: the GitHub App made on Set up, each setup step a button with its command folded below, and
 // a viewer's invitation made on Access).
-const UNTIL = Object.freeze(["D", "PR 6b sign-in and terminal", "PR 8 upgrade", "PR 11 backup"]);
+const UNTIL = Object.freeze(["D", "PR 8 upgrade", "PR 11 backup"]);
 const KINDS = Object.freeze(["env", "by-hand", "triggers-file", "dotenv", "command"]);
 const SNIPPET_MAX = 160;
 
@@ -256,16 +258,20 @@ test("no golden points a person at a file, a variable or a command but those lis
 /**
  * The pages issue #1293's section D names, which keep their pointers for good: signing in before a session exists (the
  * sign-in pages), a console that cannot read Valkey (the 503 page) and its own Valkey address changed under it (the
- * restart notice), host setup that needs root (a venue's page), and the 421 page's tunnel. The read-only switch is the
- * one D entry held to its words instead of its pages, since it shows wherever a console is read-only.
+ * restart notice), host setup that needs root (a venue's page), and the 421 page's tunnel. Two D entries are held to
+ * their words instead of their pages: the read-only switch, which shows wherever a console is read-only, and (issue
+ * #1293 PR 6c) the sandbox gateway's "enabled by hand per host", which shows wherever the browser terminal is described
+ * and is followed there by why: it needs its own HTTPS origin and an enrollment of the console's sign-in origins, which
+ * no browser may make (REQ-SANDBOX-BROWSER-GATEWAY).
  */
 const SECTION_D_PAGES = /^(?:login|login-code|panels\/login-[a-z-]+|error-503|error-421|panels\/venue-[a-z-]+|panels\/restart-needed(?:-managed)?)$/;
+const SECTION_D_WORDS = Object.freeze(["PI_CONSOLE_READ_ONLY=1", "It is off by default and enabled by hand per host."]);
 
 test("section D is what stays outside the browser for good, and every other entry names the pull request that removes it", () => {
   const list = readList();
   const counts = Object.fromEntries(UNTIL.map((u) => [u, list.entries.filter((e) => e.until === u).length]));
   assert.ok(counts.D > 0 && counts.D < list.entries.length, JSON.stringify(counts));
-  for (const e of list.entries.filter((x) => x.until === "D" && x.snippet !== "PI_CONSOLE_READ_ONLY=1")) {
+  for (const e of list.entries.filter((x) => x.until === "D" && !SECTION_D_WORDS.includes(x.snippet))) {
     assert.deepEqual(e.pages.filter((p) => !SECTION_D_PAGES.test(p)), [], `${e.kind} | ${e.snippet}: section D holds only its own pages`);
   }
   // The read-only switch stands for good, and only as itself: a read-only page's other pointers keep their own entries.

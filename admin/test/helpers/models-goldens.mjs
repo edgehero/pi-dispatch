@@ -74,7 +74,8 @@ export const MODELS_DRAW = Object.freeze({
   "models-pool-checks.operator": () => draw({ change: m => { const { pools, banner } = poolCheckPools(); m.randomPools = pools; m.banners = [banner]; } }),
   "models-pool-checks.viewer": () => draw({ role: "viewer", change: m => { const { pools, banner } = poolCheckPools(); m.randomPools = pools; m.banners = [banner]; } }),
   "models-pool-states.operator": () => draw({ change: m => { m.randomPools = poolCheckStates(); } }),
-  "models-populated.operator": () => draw(),
+  // Issue #1293 (PR 6c): the hosts a canary may run on, so Run canary is drawn with its host, cap and runs.
+  "models-populated.operator": () => draw({ data: { snapshot: { doctorSelf: "mini1", hostBudgets: [{ name: "mini1" }, { name: "build3" }] } } }),
   "models-populated.viewer": () => draw({ role: "viewer" }),
   "models-readonly.operator": () => draw({ readOnly: true }),
   "models-radius.operator": () => draw({ change: (m) => { m.banners = [{ title: "A capped Radius model cannot start", label: "Doctor on mini1: Radius cannot be bounded by a per-job dollar cap.", fix: "Choose a priced, boundable model for this capped role or trigger.", triggers: [0] }]; } }),
