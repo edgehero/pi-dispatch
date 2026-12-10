@@ -18,10 +18,13 @@ export const UPDATES_CSS = `
 .up-recent small{font-size:12px;color:var(--ink-muted)}
 .up-see{display:inline-block;white-space:nowrap}
 .up-note{padding:0 var(--space-5) var(--space-3);margin:0}
+.up-bk{white-space:normal}
+.up-bk select{width:auto;justify-self:end}
+.up-bk>.muted{display:block;text-align:left}
 #p-up-recent .rowpill{padding-top:6px;padding-bottom:6px;padding-right:12px;border-radius:var(--radius-md)}
 .up-foot{display:flex;gap:8px;align-items:flex-start;padding:var(--space-3) var(--space-5) var(--space-4);font-size:12px;line-height:18px;color:var(--ink-muted);border-top:1px solid var(--line)}
 .up-foot .ic{flex:none;margin-top:2px}
 @media (max-width:1180px){.updates-layout{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:1000px){.up-line{min-width:180px}.up-act select{max-width:150px}}
-@media (max-width:760px){.up-line{min-width:0}.up-act{text-align:left;white-space:normal}.up-act .config-form{align-items:flex-start;margin-left:0}}
+@media (max-width:760px){.up-line{min-width:0}.up-act{text-align:left;white-space:normal}.up-act .config-form{align-items:flex-start;margin-left:0}.up-bk select{justify-self:start}}
 `;

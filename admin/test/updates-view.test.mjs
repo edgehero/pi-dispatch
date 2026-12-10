@@ -404,6 +404,13 @@ test("the Backup card: each host's record read in the same wave, another host's 
 	assert.match(operator, /<form class="act" data-action="host-backup"/);
 	assert.match(operator, /<form class="act" data-action="host-restore"/);
 	assert.match(operator, /name="backup" value="2026-12-01T080000Z"/, "a backup by its id alone");
+	// Whose backups a run of rows is shows above it, and each Restore's name says which backup on which host.
+	assert.match(operator, /<tr class="tbl-group"><th scope="rowgroup" colspan="4">mini1&#39;s backups<\/th><\/tr>/);
+	assert.match(operator, />Restore<span class="sr"> 2026-12-01T080000Z on mini1<\/span><\/button>/);
+	assert.match(operator, /<option value="drain" selected>Wait for them<\/option><option value="interrupt">Interrupt them<\/option>/, "words short enough for the select at every width");
+	assert.match(operator, /<span class="when">2027-01-14<\/span> <span class="when">08:00 UTC<\/span>/, "the date and the time each kept whole");
+	const more = card(await updatesPage({ fleet, facts: { redis: { backups: { mini1: { ...facts.redis.backups.mini1, more: 21 } } } } }));
+	assert.match(more, /<th scope="rowgroup" colspan="4">mini1&#39;s backups, the newest 1 of 22<\/th>/, "the heading says the worker listed only some");
 	const viewer = card(await updatesPage({ role: "viewer", fleet, facts }));
 	assert.doesNotMatch(viewer, /data-action="host-/, "a viewer sees the facts alone");
 	assert.match(viewer, /2026-12-01T080000Z/);
