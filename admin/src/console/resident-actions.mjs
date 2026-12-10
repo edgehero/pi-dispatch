@@ -25,12 +25,32 @@
  *                    for a resident its worker has not said it runs (no status, a status over a minute old, or a state
  *                    that is not running, starting or restarting): a restart there would start nothing.
  *
- * All three read through `ctx.a.residents` (`residents-view.mjs` `makeResidentsService`), which the console and a tool
- * wire; none writes the `residents` block, which only a person changes, in the triggers file.
+ *   resident-message   issue #1266 (`REQ-RESIDENT-MESSAGES`): a person's message to a resident whose entry says
+ *                      `messages.people`, written through the worker's own store (`push`, `INT-RESIDENT-MESSAGES-KEY`),
+ *                      `queued`, which its worker delivers into the resident's read-only `/inbox/messages` while it
+ *                      runs, or at its next start. As `steer` is: the text in the preview alone, its sha256 the audit
+ *                      row's `afterDigest`, never the text; its target `<name>:<id>`, the id the preview names and the
+ *                      push takes. Refused in words before anything is written: an entry without `people`, a worker
+ *                      whose status says nothing of messages (an earlier release), an empty text, one over 8 KiB after
+ *                      the steer inbox's scrub (measured as the store measures it), and 16 already open from people;
+ *                      the store's own refusal at the confirm is a sentence too. Paid as `steer` is for a model side
+ *                      (its answer spends from the day hold its segment already holds, so no new reserve), free as a
+ *                      resident's question's answer is for a writer or a side with no model (`mayBeFree`).
+ *   resident-message-withdraw  a person's `queued` or `delivered` message withdrawn, by any person at the console, as
+ *                      `steer-withdraw` is; the preview says it may have been read where it was delivered, since its
+ *                      worker then removes a file the resident may already have read.
+ *
+ * All of them read through `ctx.a.residents` (`residents-view.mjs` `makeResidentsService`), which the console and a tool
+ * wire; none writes the `residents` block, which only a person changes, in the triggers file. The two message actions are
+ * a person's (`action-policy.mjs`): no agent token and no tool reaches them.
  */
+import { createHash, randomBytes } from "node:crypto";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
+import { RESIDENT_MESSAGE_TEXT_MAX_BYTES, RESIDENT_MESSAGES_KEPT, RESIDENT_MESSAGES_PEOPLE_OPEN_MAX, residentMessageExpired, residentMessageText } from "@edgehero/pi-dispatch/resident-messages";
 import { RESIDENT_STATUS_STALE_MS, residentEntryDigest } from "@edgehero/pi-dispatch/resident-view";
+import { TOKEN_NAME_RE } from "@edgehero/pi-dispatch/console-tokens";
 import { killSwitchOver, residentNameRefusal, residentPauseWords } from "../residents-view.mjs";
+import { textHtml } from "./confirm-view.mjs";
 import { utcText } from "./panels/common.mjs";
 
 /** A preview whose read of the pause hash Valkey did not answer: nothing is written at a preview, so nothing was changed. */
@@ -45,6 +65,44 @@ const KILL_SWITCH_READ_MS = 10_000;
 export const RESIDENT_RESTART_UNREAD = "the deployment's Valkey did not answer the read of the resident's restart, so this could not be previewed; nothing was changed; try again";
 /** The states a restart acts on: a resident its worker runs, or is starting, or waits to start again after a crash. */
 const RESTARTABLE = new Set(["running", "starting", "restarting"]);
+
+/** Issue #1266: a message preview whose reads of the resident's status or its open messages Valkey did not answer. */
+export const RESIDENT_MESSAGES_UNREAD = "the deployment's Valkey did not answer the read of the resident's messages, so this could not be previewed; nothing was sent; try again";
+/** A withdrawal preview whose read of the message Valkey did not answer. */
+export const RESIDENT_MESSAGE_UNREAD = "the deployment's Valkey did not answer the read of the message, so this could not be previewed; nothing was changed; try again";
+/** A message's id, the store's: 32 lower-case hex. */
+const MESSAGE_ID_RE = /^[0-9a-f]{32}$/;
+const sha256 = (text) => createHash("sha256").update(text, "utf8").digest("hex");
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * Issue #1266: every word the message store answers a write with when it did not write (`RESIDENT_MESSAGE_REFUSALS`, a
+ * test holds the two to one another), as the sentence a person reads, each ending in what was changed. The words a
+ * person's push or withdraw cannot meet (a resident's own writes') are said too, so no word ever reaches a page raw.
+ */
+export const RESIDENT_MESSAGE_REFUSAL_WORDS = Object.freeze({
+  invalid: (name) => `the message to ${name} could not be written (its id was taken, or a field was not one the store takes); nothing was sent: preview it again`,
+  "text-empty": () => "the message is empty once its control characters are taken out; nothing was sent",
+  "text-too-long": () => `the message is over 8 KiB (${RESIDENT_MESSAGE_TEXT_MAX_BYTES} bytes) once its control characters are taken out; nothing was sent, and nothing is cut: shorten it`,
+  "text-invalid": () => "the message holds a broken character, so it is not text the store takes; nothing was sent",
+  "messages-full": (name) => `${name} already has ${RESIDENT_MESSAGES_PEOPLE_OPEN_MAX} messages from people waiting, queued or delivered and not answered: withdraw one, or wait for its answer; nothing was sent`,
+  unknown: (name) => `that message to ${name} is no longer kept; nothing was changed`,
+  "not-person": () => "that message is a resident's, not a person's, so it is not a person's to withdraw; nothing was changed",
+  "not-open": () => "that message is no longer queued or delivered: it was answered, withdrawn or refused since; nothing was changed",
+  "not-queued": () => "that message is no longer queued; nothing was changed",
+  expired: () => "that message expired: it was not answered within 7 days, so it no longer waits; nothing was changed",
+  "not-addressed": (name) => `that message is not to ${name}; nothing was changed`,
+  "already-answered": () => "that message already has its one answer; nothing was changed",
+  "not-declared": (name) => `${name}'s entry no longer takes messages from people; nothing was sent`,
+  rate: () => "the hour's sends are used: 30 a resident, 10 to one partner; nothing was sent",
+  fenced: () => "only the resident's own worker writes that, behind its lease; nothing was changed",
+  "state-invalid": () => "the message's stored record could not be read; nothing was changed",
+  newer: () => "that message was written by a newer pi-dispatch, which this console does not change; nothing was changed",
+  settled: () => "that outbox entry was settled already; nothing was changed",
+});
+/** Issue #1266: a resident's state as a message's preview says it, where it is not running. */
+const NOT_RUNNING_WORDS = Object.freeze({ paused: "paused", "crash-loop": "stopped in a crash loop", stopped: "stopped", refused: "refused at its start" });
+const refusalOf = (word, name) => (Object.hasOwn(RESIDENT_MESSAGE_REFUSAL_WORDS, word) ? RESIDENT_MESSAGE_REFUSAL_WORDS[word](name) : `the message store answered ${word}, no explanation yet; nothing was changed`);
 
 const NEEDS = Object.freeze(["residents"]);
 const RESUME_NEEDS = Object.freeze(["residents", "fleet"]);
@@ -292,7 +350,131 @@ export const RESIDENT_ACTIONS = [
       if (out?.exists) return { invalid: `a restart of ${name} was asked since the preview: its worker takes that one on its next tick; nothing more was asked` };
       return { invalid: `Valkey did not answer the restart (${codeOf(out?.unreadable)}), so ${name} may or may not restart: look at Residents before trying again`, partial: true };
     },
-  }
+  },
+  {
+    name: "resident-message",
+    kind: "resident-message",
+    // Issue #1266: paid for a model side, as `steer` is (its answer spends from the day hold its segment already holds,
+    // so no reserve is taken: `reserve` null and the summary says where the money comes from); free for a writer or a
+    // side with no model, as a resident's question's answer is (`mayBeFree`, the preview's `free`).
+    paid: true,
+    mayBeFree: true,
+    bulk: false,
+    needs: NEEDS,
+    async preview(body, ctx) {
+      // Both fields read before any refusal, so the action's fields are what its preview reads.
+      const raw = typeof body?.text === "string" ? body.text : "";
+      const named = nameOf(body);
+      if (named.refusal) return named;
+      const { name } = named;
+      const found = entryOf(ctx, name);
+      if (found.refusal) return found;
+      const { entry } = found;
+      if (entry.messages?.people !== true) return { refusal: `${name} takes no messages from people: its entry's messages do not say people; nothing was sent` };
+      // `by` is the session's name, a token's, never anything the body says: the record names who sent it.
+      const by = ctx.session?.name;
+      if (typeof by !== "string" || !TOKEN_NAME_RE.test(by)) return { refusal: "a message is sent from a person's console session, whose name is a token's; this session's is not one; nothing was sent" };
+      // The text as the store will keep it: scrubbed as a steer message is, measured after the scrub, refused and never cut.
+      const judged = residentMessageText(raw);
+      if (judged.refusal) return { refusal: refusalOf(judged.refusal, name) };
+      const read = await ctx.a.residents.read([name]);
+      const row = read?.residents?.find((r) => r?.name === name) ?? null;
+      if (row === null || (row.status === null && read?.unreadable)) return { refusal: RESIDENT_MESSAGES_UNREAD, status: 503, state: "valkey" };
+      const status = row.status;
+      if (status === null) return { refusal: `${entry.worker}'s worker has said nothing of ${name} in the last day, so whether it delivers messages is not known; nothing was sent` };
+      // A worker that delivers them says `messages` on its status while the entry declares them; an earlier one does not.
+      if (!status.messages) return { refusal: `${name}'s worker on ${entry.worker} is of an earlier release, which delivers no messages: message it once that worker is upgraded; nothing was sent` };
+      const open = await ctx.a.residents.openFromPeople(name);
+      if (!open?.ok || !Array.isArray(open.records)) return { refusal: RESIDENT_MESSAGES_UNREAD, status: 503, state: "valkey" };
+      if (open.records.length >= RESIDENT_MESSAGES_PEOPLE_OPEN_MAX) return { refusal: refusalOf("messages-full", name) };
+      // A thread holding more ids than the store reads for this count: the count is at least what it read, and the
+      // confirm's push, which counts them all, decides.
+      const partial = open.complete === false
+        ? [`${name}'s thread holds more than ${RESIDENT_MESSAGES_KEPT} messages and this preview read its oldest ${RESIDENT_MESSAGES_KEPT}, so at least ${plural(open.records.length, "message")} from people ${open.records.length === 1 ? "waits" : "wait"} of the ${RESIDENT_MESSAGES_PEOPLE_OPEN_MAX} that may wait at once: Send counts them all, and sends nothing if ${RESIDENT_MESSAGES_PEOPLE_OPEN_MAX} already wait.`]
+        : [];
+      const id = typeof ctx.a.residentMessageId === "function" ? ctx.a.residentMessageId() : randomBytes(16).toString("hex");
+      const bytes = Buffer.byteLength(judged.text, "utf8");
+      const at = typeof ctx.now === "function" ? ctx.now() : Date.now();
+      const runs = RESTARTABLE.has(status.state) && at - Date.parse(status.at) <= RESIDENT_STATUS_STALE_MS;
+      // When it gets it: a paused or stopped resident's own state says its next start, so that is said once.
+      const when = runs
+        ? "within seconds while it runs. A paused or stopped resident gets it at its next start"
+        : Object.hasOwn(NOT_RUNNING_WORDS, status.state)
+          ? `${name} is ${NOT_RUNNING_WORDS[status.state]} now, so it gets it at its next start`
+          : `its worker last said its state at ${utcText(Date.parse(status.at))}, so it gets it once its worker runs it. A paused or stopped resident gets it at its next start`;
+      const model = entry.side === "model";
+      return {
+        target: `${name}:${id}`,
+        payload: { name, id, text: judged.text },
+        reserve: null,
+        ...(model ? {} : { free: true }),
+        // The text's digest, never its text: the audit row's `afterDigest`, and the record's own `digest`.
+        afterDigest: sha256(judged.text),
+        summary: [
+          `Send a message to resident ${name}, as ${by} (message ${id}, ${plural(bytes, "byte")})`,
+          `It goes to ${name}'s read-only /inbox through its worker on ${entry.worker}, as data, never an instruction: ${when}.`,
+          model ? `Its answer spends from ${name}'s own day hold (${usd(entry.dayHoldMicros)}): no new reserve is taken.` : `${name} calls no model, so its answer spends nothing.`,
+          `It gets one answer. Withdraw takes it back while it is queued or delivered; once delivered, ${name} may have read it.`,
+          ...partial,
+          "The audit log keeps the message's sha256, never its text.",
+          "Audited as resident-message",
+        ],
+        diff: textHtml(judged.text),
+      };
+    },
+    async apply(entry, ctx) {
+      const { name, id, text } = entry.payload;
+      const out = await ctx.a.residents.pushMessage({ to: name, by: ctx.session.name, text, id });
+      if (out?.ok) return { ok: true };
+      if (typeof out?.refused === "string") return { invalid: refusalOf(out.refused, name) };
+      // Sent and not answered within its bound: the message may or may not be written.
+      return { invalid: `Valkey did not answer the message (${codeOf(out?.error)}), so it may or may not have been sent to ${name}: look at its Messages before sending it again`, partial: true };
+    },
+  },
+  {
+    name: "resident-message-withdraw",
+    kind: "resident-message-withdraw",
+    paid: false,
+    bulk: false,
+    needs: NEEDS,
+    async preview(body, ctx) {
+      const id = typeof body?.id === "string" ? body.id : "";
+      const named = nameOf(body);
+      if (named.refusal) return named;
+      const { name } = named;
+      if (!MESSAGE_ID_RE.test(id)) return { refusal: "id must be a message's id (32 lower-case hex characters, as its page names it); nothing was changed" };
+      const found = entryOf(ctx, name);
+      if (found.refusal) return found;
+      const got = await ctx.a.residents.message(id);
+      if (got?.error) return { refusal: RESIDENT_MESSAGE_UNREAD, status: 503, state: "valkey" };
+      if (typeof got?.refused === "string") return { refusal: refusalOf(got.refused, name) };
+      const record = got?.record ?? null;
+      if (record === null || record.to !== name) return { refusal: refusalOf(record === null ? "unknown" : "not-addressed", name), status: 404 };
+      if (record.from.kind !== "person") return { refusal: refusalOf("not-person", name) };
+      if (record.state === "withdrawn") return { unchanged: `message ${id} to ${name} is already withdrawn; nothing was changed` };
+      if (residentMessageExpired(record, typeof ctx.now === "function" ? ctx.now() : Date.now())) return { refusal: refusalOf("expired", name) };
+      if (record.state !== "queued" && record.state !== "delivered") return { refusal: refusalOf("not-open", name) };
+      const delivered = record.state === "delivered";
+      return {
+        target: `${name}:${id}`,
+        payload: { name, id, delivered },
+        summary: [
+          `Withdraw message ${id} to resident ${name}, sent by ${record.from.by} at ${utcText(record.at)}`,
+          delivered
+            ? `It was delivered${Number.isSafeInteger(record.deliveredAt) ? ` at ${utcText(record.deliveredAt)}` : ""}, so its worker removes its file from ${name}'s /inbox on its next pass, but ${name} may have read it already.`
+            : `It is queued: its worker has not delivered it, so ${name} never sees it.`,
+          "Audited as resident-message-withdraw",
+        ],
+      };
+    },
+    async apply(entry, ctx) {
+      const { name, id } = entry.payload;
+      const out = await ctx.a.residents.withdrawMessage({ id });
+      if (out?.ok) return { ok: true };
+      if (typeof out?.refused === "string") return { invalid: refusalOf(out.refused, name) };
+      return { invalid: `Valkey did not answer the withdrawal (${codeOf(out?.error)}), so message ${id} may or may not be withdrawn: look at ${name}'s Messages before trying again`, partial: true };
+    },
+  },
 ];
 
 export const RESIDENT_WRITE_RULES = {
@@ -311,6 +493,23 @@ export const RESIDENT_WRITE_RULES = {
     inverse: (out) => ({ action: "resident-pause", body: { name: out.payload.name } }),
     confirmLabel: (out) => `Resume ${out.payload.name}`,
     done: (out) => `Resumed resident ${out.payload.name}`,
+  },
+  "resident-message": {
+    fields: ["name", "text"],
+    // Issue #1266: paid or free by its side (`mayBeFree`), never destructive.
+    danger: false,
+    undo: (out) => `Withdraw message ${out.payload.id} while it is queued or delivered; once delivered, ${out.payload.name} may have read it`,
+    inverse: (out) => ({ action: "resident-message-withdraw", body: { name: out.payload.name, id: out.payload.id } }),
+    confirmLabel: (out) => `Send to ${out.payload.name}`,
+    done: (out) => `Sent a message to resident ${out.payload.name}`,
+  },
+  "resident-message-withdraw": {
+    fields: ["name", "id"],
+    danger: false,
+    undo: () => "Send the message again if you still mean it.",
+    inverse: () => null,
+    confirmLabel: () => "Withdraw",
+    done: (out) => `Withdrew message ${out.payload.id} from resident ${out.payload.name}${out.payload.delivered === true ? ", which it may have read" : ""}`,
   },
   "resident-restart": {
     fields: ["name"],

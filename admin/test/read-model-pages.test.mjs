@@ -4242,3 +4242,55 @@ test("createFleetReader: a resident page's living read takes its page again only
   assert.deepEqual(calls, { page: 2, records: 4 }, "and the records at least every RESIDENT_RECORDS_KEEP_MS");
   await reader.dispose?.();
 });
+
+test("createFleetReader: a resident page's message thread is read through the store, again only when its counter moved or RESIDENT_RECORDS_KEEP_MS passed; a counter that is gone is none, one key read; a person's open message reads expired at the reader's clock (issue #1266)", async () => {
+  const { RESIDENT_RECORDS_KEEP_MS, RESIDENT_THREAD_SHOWN } = await import("../src/read-model.mjs");
+  const { readResidentMessagesSeed, seededClient } = await import("./helpers/resident-messages-seed.mjs");
+  const { NOW } = await import("../../launch/fixture-deployment.mjs");
+  const seed = readResidentMessagesSeed();
+  const seeded = seededClient(seed);
+  let at = NOW;
+  let version = String(seed.versions.triage);
+  const calls = { get: 0, records: 0 };
+  const redis = {
+    ...readyRedis(),
+    get: async (key) => (calls.get++, key === "resident:msgs:v:triage" ? version : key === "resident:msgs:v:labeler" ? null : seeded.get(key)),
+    zrevrange: (...a) => seeded.zrevrange(...a),
+    mget: async (...ks) => (calls.records++, seeded.mget(...ks)),
+    eval: seeded.eval,
+  };
+  const { mk } = endingQueues();
+  const logsDir = tempDir("pd-1266-thread-");
+  const reader = createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "triggers.json") }, { makeQueueFn: mk, parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => at, readOnly: true, allowedModelsFn: () => null });
+  try {
+    assert.equal(RESIDENT_THREAD_SHOWN, 30);
+    const first = await reader.residentThread("triage");
+    assert.equal(first.ok, true);
+    assert.deepEqual(first.records.map((r) => r.id), seed.threads.triage.map(([id]) => id).reverse(), "newest first");
+    assert.equal(first.records.at(-1).state, "expired", "rob's message of eight days ago, delivered and never answered, reads expired");
+    assert.equal(calls.records, 1);
+    at += 2000;
+    await reader.residentThread("triage");
+    assert.equal(calls.records, 1, "two seconds on and the counter still: the kept records");
+    version = String(Number(version) + 1);
+    at += 2000;
+    await reader.residentThread("triage");
+    assert.equal(calls.records, 2, "the counter moved: read again");
+    at += RESIDENT_RECORDS_KEEP_MS;
+    await reader.residentThread("triage");
+    assert.equal(calls.records, 3, "and at least every RESIDENT_RECORDS_KEEP_MS, since expiry moves no counter");
+    // The open message ops sent at 15:31 reads expired once its 7 days have passed on the reader's clock, kept or not.
+    const open = seed.records["5eed0000000000000000000000000009"];
+    at = open.at + 7 * 86_400_000;
+    assert.equal((await reader.residentThread("triage")).records.find((r) => r.id === open.id).state, "expired");
+    const gets = calls.get;
+    assert.deepEqual(await reader.residentThread("labeler"), { ok: true, records: [], unreadable: 0 }, "no counter: no thread, nothing more read");
+    assert.equal(calls.get, gets + 1);
+    // A Valkey that throws is an error code, never a throw and never none.
+    const broken = createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "triggers.json") }, { makeQueueFn: mk, parseConnectionFn: () => ({}), redisFn: () => ({ ...readyRedis(), eval: seeded.eval, get: async () => { throw Object.assign(new Error("down"), { code: "ECONNREFUSED" }); } }), readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => at, readOnly: true, allowedModelsFn: () => null });
+    assert.deepEqual(await broken.residentThread("triage"), { error: "ECONNREFUSED" });
+    await broken.dispose?.();
+  } finally {
+    await reader.dispose?.();
+  }
+});

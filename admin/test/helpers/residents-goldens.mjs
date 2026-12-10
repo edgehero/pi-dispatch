@@ -17,6 +17,7 @@ import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 import { readResidentLocal, readResidentsView } from "../../src/residents-view.mjs";
 import { FLEET_CARD_SNAPSHOT } from "./fleet-goldens.mjs";
+import { seededThread } from "./resident-messages-seed.mjs";
 import { noSnapshotFleet } from "./no-snapshot.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
@@ -233,7 +234,8 @@ const living = (head = LIVE_HEAD, records = OPEN_RECORDS) => async () => ({ read
 /** The snapshot's read with triage's page head on its row (`readResidents`' `page`). */
 const withPage = (read, page = LIVE_HEAD, over = {}) => Object.freeze({ ...read, residents: read.residents.map((r) => (r.name === "triage" ? { ...r, page, ...over } : r)) });
 
-async function draw(page, { role = "operator", name = "triage", read = RESIDENTS_READ, selfHost = "build3", file = RESIDENTS_FILE, fleet = null, snap = null, over = {}, egressLost = false, livingPage = null, kept = null, pins = null, fleetChat = null } = {}) {
+/** The page's deps over the canned inputs `draw` names, and its parsed query: for a drawing, and for a test's own load. */
+async function depsFor(page, { name = "triage", read = RESIDENTS_READ, selfHost = "build3", file = RESIDENTS_FILE, fleet = null, snap = null, over = {}, egressLost = false, livingPage = null, kept = null, pins = null, fleetChat = null, thread = null, local = null } = {}) {
   const w = world(file, { egressLost, kept });
   const residents = await readResidentsView({ triggersPath: w.triggersPath, redis: {}, now: NOW, read: async () => read });
   const snapshot = snap ?? FLEET_CARD_SNAPSHOT({ residents, hostBudgets: FLEET_CARD_SNAPSHOT().hostBudgets.map((h) => (h.name === "build3" ? { ...h, residentMemMiB: "1536", residentCpuCenti: "75", residentCount: "2" } : h)), ...over });
@@ -241,17 +243,24 @@ async function draw(page, { role = "operator", name = "triage", read = RESIDENTS
   assert.ok(parsed.query, parsed.refusal);
   const deps = {
     now: () => NOW,
-    fleet: fleet ?? { snapshot: async () => snapshot, runsPage: async () => ({ runs: [], mirror: "ok", next: null }), parkedCount: async () => 0, ...(livingPage ? { residentLivingPage: livingPage, runById: async (id) => (id === "gh-03a9" ? { record: { jobId: id }, source: "local" } : { record: null }) } : {}) },
+    fleet: fleet ?? { snapshot: async () => snapshot, runsPage: async () => ({ runs: [], mirror: "ok", next: null }), parkedCount: async () => 0, ...(livingPage ? { residentLivingPage: livingPage, runById: async (id) => (id === "gh-03a9" ? { record: { jobId: id }, source: "local" } : { record: null }) } : {}), ...(thread ? { residentThread: thread } : {}) },
     killSwitchPlan: () => null,
-    residentLocal: (n, { operator }) => readResidentLocal({ name: n, triggersPath: w.triggersPath, logsDir: w.logsDir, residentsDir: w.residentsDir, artifactsDir: w.artifactsDir, selfHost, operator, now: NOW }),
+    // Issue #1266: `local` stands for the page's own read of the file where a drawing needs it to differ from the
+    // snapshot's (the two are read apart, so a file can turn unreadable, or be rewritten, between them).
+    residentLocal: local ? async () => local : (n, { operator }) => readResidentLocal({ name: n, triggersPath: w.triggersPath, logsDir: w.logsDir, residentsDir: w.residentsDir, artifactsDir: w.artifactsDir, selfHost, operator, now: NOW }),
     hostCapacity: async () => null,
     // Issue #1192: the pins as the worker's reader answers them, where a drawing names some.
     ...(pins === null ? {} : { pins: { read: async () => pins } }),
     // Issue #1292: the console's chat service, which says which answers were given through the fleet chat.
     ...(fleetChat === null ? {} : { fleetChat }),
   };
-  const data = await loadPageData(page, parsed.query, deps, { role });
-  const result = await renderPage(page, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data, readOnly: false, theme: null, maxStreams: 4 });
+  return { deps, query: parsed.query };
+}
+
+async function draw(page, { role = "operator", readOnly = false, ...opts } = {}) {
+  const { deps, query } = await depsFor(page, opts);
+  const data = await loadPageData(page, query, deps, { role });
+  const result = await renderPage(page, { query, session: { name: role === "operator" ? "ops" : "watcher", role }, data, readOnly, theme: null, maxStreams: 4 });
   assert.equal(result.status, 200, `${page}: ${result.status}`);
   return String(result.html);
 }
@@ -325,6 +334,42 @@ const ONLY_CHAT_FILE = Object.freeze({ version: 16, triggers: [], residents: { "
 const ONLY_CHAT_READ = Object.freeze({ residents: [CHAT_ROW], unreadable: null });
 /** build3's registry row while the three run: what they reserve, the fleet chat among them. */
 const CHAT_BUDGETS = () => FLEET_CARD_SNAPSHOT().hostBudgets.map((h) => (h.name === "build3" ? { ...h, residentMemMiB: "2560", residentCpuCenti: "125", residentCount: "3" } : h));
+
+// ── Issue #1266: a resident's messages ─────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The block with messages (a version 18 file): triage takes messages from people, and triage and labeler name each other
+ * as a pair, each with `pages`, which messages need.
+ */
+export const MESSAGES_FILE = Object.freeze({ ...PAGES_FILE, version: 18, residents: { ...PAGES_FILE.residents, triage: { ...PAGES_FILE.residents.triage, messages: { people: true, to: ["labeler"], from: ["labeler"] } }, labeler: { ...PAGES_FILE.residents.labeler, pages: {}, messages: { to: ["triage"], from: ["triage"] } } } });
+/**
+ * Labeler stopped in a crash loop at 15:21, its pause stored and segment 9 closed by it (the seed's story; a writer holds
+ * no model money); its worker delivers its messages.
+ */
+const CRASHED_AT = Date.UTC(2026, 9, 8, 15, 21, 4);
+const LABELER_CRASHED = Object.freeze({ ...RESIDENTS_READ.residents[1], status: status({ state: "crash-loop", reason: "crash-loop", segment: null, heartbeatAgeMs: null, exchange: "triage", messages: { people: false } }), paused: { by: "build3", at: iso(CRASHED_AT), kind: "crash-loop" }, segments: [{ segment: 9, host: "build3", startedAt: iso(NOW - 3 * HOUR), stoppedAt: iso(CRASHED_AT), reason: "crash-loop", reservedMicros: null, settledMicros: null, basis: null }] });
+/** Both as a worker of this release writes them: triage running past its hold, its status saying it takes people's messages. */
+const MESSAGES_READ = withPage(Object.freeze({ residents: [{ ...RESIDENTS_READ.residents[0], status: status({ reason: "hold-spent", exchange: "labeler", messages: { people: true } }) }, LABELER_CRASHED], unreadable: null }));
+/** Triage paused by ops at 15:33, after ops's message at 15:31 was delivered and before the one three seconds ago. */
+const MESSAGES_PAUSED_READ = withPage(Object.freeze({ residents: [{ ...PAUSED_READ.residents[0], status: status({ state: "paused", reason: "paused", segment: null, heartbeatAgeMs: null, exchange: "labeler", messages: { people: true } }) }, LABELER_CRASHED], unreadable: null }));
+/**
+ * A worker of the release before the delivery (#1266's store and entry fields), which loads the entry and refuses its
+ * start (`messages-not-built`), its status saying nothing of messages.
+ */
+const MESSAGES_OLDER_READ = withPage(Object.freeze({ residents: [{ ...RESIDENTS_READ.residents[0], status: status({ state: "refused", reason: "messages-not-built", segment: null, heartbeatAgeMs: null, exchange: "labeler" }) }, { ...RESIDENTS_READ.residents[1], status: status({ state: "refused", reason: "messages-not-built", segment: null, heartbeatAgeMs: null, exchange: "triage" }) }], unreadable: null }), STALE_HEAD);
+/**
+ * Issue #1266: the resident page's deps and query with messages (`MESSAGES_FILE`, triage running and labeler in its crash
+ * loop) and `thread` as the read model's `residentThread`, for a test's own loads, drawings and live ticks.
+ */
+export const messagesPageDeps = ({ thread, read = MESSAGES_READ, name = "triage", local = null } = {}) => depsFor("resident", { name, file: MESSAGES_FILE, read, livingPage: living(), kept: 10, thread, local });
+/** Issue #1266: the resident page drawn with messages, as `messagesPageDeps` reads it, for `role`, on a console that may be read-only. */
+export const drawMessages = ({ role = "operator", readOnly = false, read = MESSAGES_READ, thread = seeded, file = MESSAGES_FILE, local = null } = {}) => draw("resident", { role, readOnly, file, read, livingPage: living(), kept: 10, thread, local });
+export { MESSAGES_OLDER_READ, MESSAGES_PAUSED_READ };
+
+/** The seed's threads, read by the store's own reader (`seededThread`); none yet; and a Valkey that did not answer. */
+const seeded = async (name) => seededThread(name);
+const noThread = async () => ({ ok: true, records: [], unreadable: 0 });
+const threadUnread = async () => ({ error: "ETIMEDOUT" });
 
 export const RESIDENTS_DRAW = Object.freeze({
   // Issue #1192: Overview with its Pinned row, for both roles, and the row where the pins could not be read.
@@ -423,6 +468,24 @@ export const RESIDENTS_DRAW = Object.freeze({
   "host-fleet-chat.operator": () => draw("host", { file: CHAT_FILE, read: CHAT_READ, over: { hostBudgets: CHAT_BUDGETS() } }),
   "config-fleet-chat.operator": () => draw("config", { file: CHAT_FILE, read: CHAT_READ }),
   "config-fleet-chat.viewer": () => draw("config", { role: "viewer", file: CHAT_FILE, read: CHAT_READ }),
+  // Issue #1266: Messages under its page. Every state a thread holds: queued for it and for its partner, delivered,
+  // answered with the answer under it, withdrawn before and after its delivery, refused and expired; for a viewer, the
+  // same thread as counts and states, with no word, no name and no box.
+  "resident-messages.operator": () => draw("resident", { file: MESSAGES_FILE, read: MESSAGES_READ, livingPage: living(), kept: 10, thread: seeded }),
+  "resident-messages.viewer": () => draw("resident", { role: "viewer", file: MESSAGES_FILE, read: MESSAGES_READ, livingPage: living(), kept: 10, thread: seeded }),
+  // Paused by a person: what waits, and that Withdraw takes it back.
+  "resident-messages-paused.operator": () => draw("resident", { file: MESSAGES_FILE, read: MESSAGES_PAUSED_READ, livingPage: living(LIVE_HEAD, ANSWERED_RECORDS), kept: 10, thread: seeded }),
+  // Its entry takes no message from people: no box, and its pair's messages still drawn (labeler's page, its own thread).
+  "resident-messages-off.operator": () => draw("resident", { name: "labeler", file: MESSAGES_FILE, read: MESSAGES_READ, thread: seeded }),
+  // Its worker is of an earlier release, which refuses its start and delivers nothing: said, with no box.
+  "resident-messages-older-worker.operator": () => draw("resident", { file: MESSAGES_FILE, read: MESSAGES_OLDER_READ, livingPage: living(STALE_HEAD), kept: 10, thread: noThread }),
+  // Valkey did not answer the thread's read: Not known, never none.
+  "resident-messages-unknown.operator": () => draw("resident", { file: MESSAGES_FILE, read: MESSAGES_READ, livingPage: living(), kept: 10, thread: threadUnread }),
+  // None yet.
+  "resident-messages-none.operator": () => draw("resident", { file: MESSAGES_FILE, read: MESSAGES_READ, livingPage: living(), kept: 10, thread: noThread }),
+  // The page's own read of the triggers file failed after the snapshot's (EACCES): its thread drawn by its worker's
+  // status, whether people may message it said to be not known, and no box, no Message it and no Withdraw.
+  "resident-messages-file-unread.operator": () => draw("resident", { file: MESSAGES_FILE, read: MESSAGES_READ, livingPage: living(), kept: 10, thread: seeded, local: { block: "unreadable", code: "EACCES" } }),
 });
 
 /** The states' names, in the order `panel-goldens.mjs` draws them. */

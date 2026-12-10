@@ -1921,7 +1921,8 @@ const jobActions = [
     // again since refuses, so a person never answers a version they did not see. The text is in the preview alone; the
     // audit row carries its sha256 (`afterDigest`).
     // Issue #1166: a resident's question is answered on its record and queues nothing, so its preview says `free`, which
-    // this action alone opts into (`mayBeFree`): its confirm is then not drawn as a paid act, and its button not as one.
+    // this action opts into (`mayBeFree`, as `resident-message` does for a side with no model): its confirm is then not
+    // drawn as a paid act, and its button not as one.
     name: "question-answer",
     kind: "question-answer",
     paid: true,
@@ -3743,8 +3744,9 @@ export async function previewAction(ctx, action) {
 
 /**
  * Whether a preview's confirm is a paid act (issue #1166): its action's `paid`, unless the preview says `free` and the
- * action opts in to that (`mayBeFree`, `question-answer` alone: a resident's question queues nothing). Said by an action
- * that does not opt in, `free` changes nothing: the confirm stays as its action is.
+ * action opts in to that (`mayBeFree`: `question-answer`, whose resident's question queues nothing, and `resident-message`,
+ * whose resident with no model spends nothing on its answer). Said by an action that does not opt in, `free` changes
+ * nothing: the confirm stays as its action is.
  */
 export function previewPaid(action, out) {
   return Boolean(action?.paid) && !(out?.free === true && action?.mayBeFree === true);

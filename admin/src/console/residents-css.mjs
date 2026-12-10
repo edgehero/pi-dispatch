@@ -152,7 +152,8 @@ export const RESIDENT_PAGE_LAYOUT = Object.freeze({ stackMax: 1199 });
 
 /**
  * What the console's own data needs beside the cards' rules: a closed code that wraps, a table cell's wrap, a rows list
- * that wraps its pill, and on a phone the feed's and the audit's stacked cells one to a line, since a job id that never
+ * that wraps its pill, the Messages panel's box, line under it and thread rows spaced as WorkResident's `p-wrs2-messages`
+ * draws them (issue #1266: its card's rules are the Work layout's, which #1359 brings), and on a phone the feed's and the audit's stacked cells one to a line, since a job id that never
  * breaks ran over the cell beside it and a time squeezed into the other column broke at every dash. A living page's
  * cell breaks a word only where that word is wider than its line, and its tables stack up to
  * `RESIDENT_PAGE_LAYOUT.stackMax` by bundle.css's own `.tbl--stack` rules confined to its card (page-css.mjs
@@ -165,6 +166,12 @@ const RESIDENTS_RUNTIME_CSS = `
 #p-lp-page td { overflow-wrap: break-word; }
 #p-lp-pages .rowpill { flex-wrap: wrap; border-radius: var(--radius-md); }
 #p-lp-pages .rowpill .code { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+#p-lp-messages form.act { display: grid; gap: var(--space-2); justify-items: start; margin-bottom: var(--space-2); }
+#p-lp-messages form.act .textarea { justify-self: stretch; }
+#p-lp-messages .field__hint { display: block; margin-bottom: var(--space-4); }
+#p-lp-messages .c2-list { gap: var(--space-3); }
+#p-lp-messages .c2-list > li > div { display: grid; gap: var(--space-1); min-width: 0; }
+#p-lp-messages .c2-list > li > div > form.act { margin: var(--space-1) 0 0; }
 @media (max-width: ${RESIDENT_PAGE_LAYOUT.stackMax}px) {
 #p-lp-page .tbl--stack thead{display: none;}
 #p-lp-page .tbl--stack,#p-lp-page .tbl--stack tbody{display: block;}

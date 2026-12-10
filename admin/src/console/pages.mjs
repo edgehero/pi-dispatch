@@ -84,8 +84,8 @@ import { listAbout, listChanges, listLanes, listsIndex, listsState } from "./pan
 import { isListId } from "@edgehero/pi-dispatch/roadmap-lists";
 import { ROADMAP_LOG_ROWS } from "../roadmap-view.mjs";
 import { automationAll, automationHeld, automationKinds } from "./panels/automation.mjs";
-import { fleetTabs, residentGets, residentLivingPage, residentMore, residentPagesCard, residentSegments, residentStatus, residentTabs, residentTitleEnd, residentsList, residentsNeeds, residentsStates, residentsSummary, residentsTabs, residentsViewer } from "./panels/residents.mjs";
-import { RESIDENTS_COMMAND_MS, readResidentLocal, residentNameRefusal, residentPageQuestionsView, residentPageView } from "../residents-view.mjs";
+import { fleetTabs, residentGets, residentLivingPage, residentMessages, residentMore, residentPagesCard, residentSegments, residentStatus, residentTabs, residentTitleEnd, residentsList, residentsNeeds, residentsStates, residentsSummary, residentsTabs, residentsViewer } from "./panels/residents.mjs";
+import { RESIDENTS_COMMAND_MS, readResidentLocal, residentNameRefusal, residentPageQuestionsView, residentPageView, residentThreadView } from "../residents-view.mjs";
 import { errorPage, forbiddenContent, peopleOnlyContent } from "./error-pages.mjs";
 import {
   auditLog,
@@ -306,7 +306,8 @@ const PAGE_PANELS = Object.freeze({
   // Issue #1167: one summary line in place of four number cards, and one status line on a resident's page; its living
   // page first (issue #1164, #1166), what it gets one line per kind, its pages (issue #1162), and the rest folded.
   residents: [["p-rs-tabs", residentsTabs], ["p-rs-viewer", residentsViewer], ["p-rs-summary", residentsSummary], ["p-rs-needs", residentsNeeds], ["p-rs-list", residentsList], ["p-rs-states", residentsStates]],
-  resident: [["p-rd-tabs", residentTabs], ["p-lp-status", residentStatus], ["p-lp-page", residentLivingPage], ["p-lp-segments", residentSegments], ["p-lp-gets", residentGets], ["p-lp-pages", residentPagesCard], ["p-lp-more", residentMore]],
+  // Issue #1266: Messages under its page, as WorkResident's `p-wrs2-messages` (built here until #1359 moves the page).
+  resident: [["p-rd-tabs", residentTabs], ["p-lp-status", residentStatus], ["p-lp-page", residentLivingPage], ["p-lp-messages", residentMessages], ["p-lp-segments", residentSegments], ["p-lp-gets", residentGets], ["p-lp-pages", residentPagesCard], ["p-lp-more", residentMore]],
   host: [["p-hoststate", hostState], ["p-hostjobs", hostJobs], ["p-hostsandboxes", hostSandboxes], ["p-hostbudget", hostBudget], ["p-hostcap", hostCapacity], ["p-hostrow", hostRow], ["p-hostops", hostOperations], ["p-hostdoctor", hostDoctor]],
   venue: [["p-venue", venueSummary], ["p-venue-serves", venueServes], ["p-venue-hosts", venueHosts], ["p-venue-props", venueProperties], ["p-venue-fix", venueFix], ["p-venue-compare", venueCompare]],
   config: [["cf-navigation", configNavigation], ["cf-settings", configSettings], ["cf-triggers", configTriggers], ["cf-pause-windows", configPauseWindows], ["cf-scoped-limits", configScopedLimits], ["cf-projects", configProjects], ["cf-files", configFiles], ["cf-unset", configUnset], ["cf-mcp-servers", configMcp], ["cf-packages", configPackages], ["cf-secret-profiles", configSecretProfiles], ["cf-secret-bundles", configSecretBundles]],
@@ -398,7 +399,7 @@ const PAGE_LAYOUT = Object.freeze({
   // Issue #1167: Needs a look and the cards are one slot-after stack, so a Resume opened from either previews under the
   // cards, never between Needs a look and the card it resumes.
   residents: [{ cls: "stack", items: ["p-rs-tabs", "p-rs-viewer", "p-rs-summary"] }, { cls: "stack", slotAfter: true, items: ["p-rs-needs", "p-rs-list"] }, { cls: "stack", items: ["p-rs-states"] }],
-  resident: [{ cls: "stack", items: ["p-rd-tabs", "p-lp-status"] }, { cls: "cols", items: [{ cls: "stack", items: ["p-lp-page", "p-lp-segments"] }, { cls: "stack", items: ["p-lp-gets", "p-lp-pages", "p-lp-more"] }] }],
+  resident: [{ cls: "stack", items: ["p-rd-tabs", "p-lp-status"] }, { cls: "cols", items: [{ cls: "stack", items: ["p-lp-page", "p-lp-messages", "p-lp-segments"] }, { cls: "stack", items: ["p-lp-gets", "p-lp-pages", "p-lp-more"] }] }],
   host: [{ cls: "stack", items: ["p-hoststate"] }, { cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-hostjobs", "p-hostsandboxes", "p-hostbudget", "p-hostcap"] }, { cls: "stack", items: ["p-hostrow", "p-hostops", "p-hostdoctor"] }] }],
   venue: [{ cls: "cols", items: [{ cls: "stack", items: ["p-venue-props"] }, { cls: "stack", items: ["p-venue", "p-venue-serves", "p-venue-hosts", "p-venue-fix"] }] }, { cls: "stack", items: ["p-venue-compare"] }],
   run: [{ cls: "stack", items: ["p-viewer"] }, { cls: "cols", items: [{ cls: "stack run-main", items: ["p-outcome", "p-question", "p-workspace", "p-run", "p-loaded", "p-artifacts", "p-run-merge", "p-progress", "p-recovery", "p-transcript", "p-record", "p-rest", "p-sandbox", "p-secrets", "p-actions", "p-why", "p-host"] }, { cls: "stack run-side", items: ["p-chat", "p-answer-draft", "p-terminal", "p-inbox", "p-cost", "p-models", "p-resources", "p-session", "p-chain", "p-tail"] }] }],
@@ -463,7 +464,7 @@ const PAGE_PARAMS = Object.freeze({
   "insights-flows": ["range", "project", "view", "paths", "select"],
   fleet: [],
   residents: [],
-  resident: ["name", "question"],
+  resident: ["name", "question", "message"],
   host: ["name"],
   venue: ["name"],
   config: [],
@@ -630,7 +631,10 @@ export function parsePageQuery(name, searchParams) {
       // Issue #1166: one of its questions to draw whole (its record's id), where every other is cut.
       const question = one("question");
       if (question !== null && !/^[a-f0-9]{64}$/.test(question)) return { refusal: "question must be a question's id" };
-      return { query: Object.freeze({ name: value, ...(question !== null ? { question } : {}) }) };
+      // Issue #1266: one of its messages to draw whole (its id), where every other past the panel's share is cut.
+      const message = one("message");
+      if (message !== null && !/^[0-9a-f]{32}$/.test(message)) return { refusal: "message must be a message's id" };
+      return { query: Object.freeze({ name: value, ...(question !== null ? { question } : {}), ...(message !== null ? { message } : {}) }) };
     }
     case "watch":
     case "watch-board": return parseWatchQuery(params, { board: name === "watch-board" });
@@ -930,7 +934,7 @@ export const PAGE_READS = Object.freeze({
   "insights-flows": ["insights", "parkedCount"],
   fleet: ["snapshot", "waiting"],
   residents: ["snapshot"],
-  resident: ["snapshot", "residentLocal", "residentLiving", "pins"],
+  resident: ["snapshot", "residentLocal", "residentLiving", "residentThread", "pins"],
   host: ["snapshot", "waiting", "hostCapacity"],
   venue: ["snapshot"],
   config: ["snapshot"],
@@ -2038,6 +2042,22 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       data.residentPages = null;
     }
   };
+  // Issue #1266: its message thread (`p-lp-messages`) from Valkey, once its files are read, wherever the panel may be
+  // drawn: an entry that declares `messages`, or one that could not be read (a triggers file unread or not loading here,
+  // where the panel is drawn by its worker's status, which this load reads beside it); never for an entry read without
+  // them, nor for an agent, whose page draws none. Only an operator's load keeps the words and who sent them
+  // (`residentThreadView`): a viewer's, and an operator's page read for the fleet chat (`who.chat`), keep counts and
+  // states. A live tick's load is an operator's (every role's panels are drawn from it), so the panel draws the words for
+  // an operator's view alone.
+  const residentThreadRead = async () => {
+    const local = data.residentLocal;
+    const entryRead = local?.block === "read";
+    if (!reads.includes("residentThread") || who?.role === "agent" || (entryRead && !(local.known && local.entryMessages)) || typeof deps.fleet?.residentThread !== "function") return;
+    let read;
+    try { read = await drawn(() => deps.fleet.residentThread(q.name, { boundMs: within(RESIDENTS_COMMAND_MS) })); }
+    catch { read = { error: "ETIMEDOUT" }; }
+    data.residentThread = residentThreadView(read, { words: residentOperator && who?.chat !== true });
+  };
   const residentRunsRead = async () => {
     const page = livingRead?.read?.page;
     if (!page || !residentOperator || typeof deps.fleet?.runById !== "function") return new Set();
@@ -2066,7 +2086,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // Valkey is slow to give, or that the deadline cuts, holds no other host's pages back (issue #1167).
     let exists = new Set();
     await together([
-      async () => { await residentLocalRead(); await residentPagesRead(); },
+      async () => { await residentLocalRead(); await together([residentPagesRead, residentThreadRead]); },
       async () => { await residentLivingRead(); exists = await residentRunsRead(); },
     ]);
     if (livingRead === null) return;

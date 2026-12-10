@@ -26,6 +26,7 @@
  */
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { RESIDENT_EGRESS_UNREAD_TEXT, RESIDENT_STATES, residentEgressLostText } from "@edgehero/pi-dispatch/resident-view";
+import { RESIDENT_MESSAGE_TEXT_MAX_BYTES } from "@edgehero/pi-dispatch/resident-messages";
 import { RESIDENT_KEEPING_STATES, RESIDENT_NEED_KINDS, agentResidents, killSwitchOver, residentAsks, residentFilesHost, residentItemLinked, residentLastSaid, residentModelRate, residentNeedKinds, residentPageState, residentPagesView, residentPauseWords, residentsForRole, residentsSwitchNote } from "../../residents-view.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
 import { html } from "../html.mjs";
@@ -990,6 +991,225 @@ export function residentLivingPage(view) {
   return ui.card({ title: "Its page", sub, end: badge, body: html`${note}${unjudged}${summary}${numbers}${unread}${pageQuestions(questions, view)}${rest}${pageFoot(name, r.host, asksQuestions(view) || questions.length > 0)}` });
 }
 
+// ---- its messages (issue #1266) ------------------------------------------------------------------------------------------
+
+/** Under the box, the WorkResident card's words: where a message goes, and that it is data. */
+export const MESSAGES_GOES_TEXT = "Goes to its read-only inbox through its worker, as data, never an instruction.";
+/** Who pays for its answer: a model side from its own day hold, with no new reserve; any other side spends nothing. */
+export const MESSAGES_PAYS_MODEL_TEXT = "Its answer spends from its own day hold; a message takes no new reserve.";
+export const MESSAGES_PAYS_NONE_TEXT = "It calls no model, so its answer spends nothing.";
+/** A viewer reads counts and states (the card's "As a viewer"). */
+export const MESSAGES_VIEWER_TEXT = "You see each message's state and time. Their words, who sent them, the box and Withdraw are for operators.";
+/** A thread Valkey did not answer: not known, never none. */
+export const MESSAGES_UNKNOWN_TEXT = "Not known: Valkey did not answer the read of its messages. The next refresh tries again.";
+export const MESSAGES_NONE_TEXT = "No message yet.";
+/** An entry whose `messages` do not say `people: true`: no box. */
+export const messagesNoPeopleText = (name) => `Takes no messages from people: its entry's messages do not say people, so no person can message ${name}.`;
+/** An entry that declares `messages` whose worker's status says nothing of them: an earlier release, which delivers none. */
+export const messagesOlderWorkerText = (host) => `${host ?? "Its worker"} runs a worker of an earlier release that cannot deliver messages. Message it waits for the upgrade.`;
+/** A resident that does not run now, as a message's wait says it: "<name> is <words>". */
+export const MESSAGE_WAIT_WORDS = Object.freeze({ paused: "paused", "crash-loop": "stopped in a crash loop", stopped: "stopped", refused: "refused at its start", "not-started": "not started yet", "no-word": "not heard from in a day" });
+/** A paused or stopped resident: what waits, and what Withdraw does (the card's "Paused or stopped"). */
+export const messagesWaitText = (name, state) => `${name} is ${MESSAGE_WAIT_WORDS[state] ?? "not running"}: a message waits for its next start, and Withdraw takes it back. After delivery Withdraw removes its file, which it may have read.`;
+/**
+ * An entry that could not be read (the triggers file unreadable, or not loading here): whether people may message it is
+ * not known, so neither the box nor Withdraw is drawn, as both actions read the entry first.
+ */
+export const messagesFileUnreadText = (name, unread) => `Not known: the triggers file ${unread?.why === "invalid" ? `does not load here${unread.newer ? " (a newer pi-dispatch wrote it)" : ""}` : "could not be read"}, so whether ${name} takes messages from people is not known. Nothing can be sent or withdrawn here until it ${unread?.why === "invalid" ? "loads" : "is read"}.`;
+/** The answer each message gets, said once under the thread. */
+export const MESSAGES_ONE_ANSWER_TEXT = "Each message gets one answer.";
+
+/**
+ * Why a refused message was refused, by its record's word (`RESIDENT_MESSAGE_RECORD_REASONS`, which a test holds this to,
+ * both ways): an operator's words; a viewer reads that it was refused. A person's message refused at delivery and a
+ * resident's to a pair no longer named are both `not-declared`, said by who sent it.
+ */
+export const MESSAGE_REFUSED_WORDS = Object.freeze({
+  "not-declared": (r) => (r.from?.kind === "person" ? "its entry no longer took messages from people when its worker came to deliver it" : "both entries must name the pair, and they do not"),
+  rate: () => "past the hour's sends: 30 a resident, 10 to one partner",
+  "text-empty": () => "its text was empty",
+  "text-too-long": () => "its text was over 8 KiB",
+  "text-invalid": () => "its text was not valid text",
+  "outbox-invalid": () => "its outbox entry was not one its worker reads",
+  unknown: () => "the message it answers is no longer kept",
+  "not-addressed": () => "the message it answers was not to it",
+  "not-open": () => "the message it answers was no longer open",
+  expired: () => "the message it answers had expired",
+  "already-answered": () => "the message it answers already had its one answer",
+});
+
+/**
+ * The glyph each message state is drawn with, null for the card's blank marker (a withdrawn message: nothing waits and
+ * nothing went wrong): colour is never the only cue, and each row says its state in words.
+ */
+const MESSAGE_GLYPH = Object.freeze({ queued: "clock", delivered: "comment", answered: "done", withdrawn: null, refused: "refused", expired: "hourglass" });
+const messageMark = (state) => {
+  const glyph = Object.hasOwn(MESSAGE_GLYPH, state) ? MESSAGE_GLYPH[state] : "info";
+  return glyph === null ? html`<span aria-hidden="true"></span>` : ui.icon(glyph);
+};
+
+/**
+ * What the Messages panel may draw (issue #1266): `null` where the panel is not drawn (an agent's page, or an entry that
+ * declares no `messages`), else `{ r, entry, unread, delivers, people, act, box }`: `entry` the entry's `messages`
+ * (`readResidentLocal`'s `entryMessages`), null where the entry was not read, and `unread` then why (`unreadable`, or
+ * `invalid` with `newer`); `delivers` whether its worker says it delivers them (its status's `messages`); `act` whether
+ * Withdraw is drawn (an operator on a console that takes changes, the entry read, as its action reads it); and `box`
+ * whether the compose box and Message it are: `act`, a known state, an entry with `people` and a worker that delivers.
+ */
+export function residentMessagesState(view) {
+  if (view.role === "agent") return null;
+  const r = residentOf(view);
+  const local = localOf(view);
+  const entry = local?.block === "read" && local.known ? local.entryMessages ?? null : undefined;
+  // The entry was not read (a triggers file that could not be read): drawn only where its worker says it carries them.
+  if (entry === null || (entry === undefined && !r?.messages)) return null;
+  const unread = entry === undefined ? (local?.block === "invalid" ? { why: "invalid", newer: local.newer === true } : { why: "unreadable" }) : null;
+  const delivers = Boolean(r?.messages);
+  const people = entry === undefined ? r?.messages?.people === true : entry.people === true;
+  const act = canAct(view) && unread === null;
+  return { r, entry: entry ?? null, unread, delivers, people, act, box: act && r !== null && r.state !== "unknown" && people && delivers };
+}
+
+/**
+ * A person as a row says them: their session name where the panel draws the words (an operator's view of a load that
+ * kept them), "A person" anywhere else. A live tick's load keeps the names for every role's panels, so the render says.
+ */
+const personName = (p, ctx) => (ctx.words && typeof p?.by === "string" && p.by !== "" ? p.by : "A person");
+
+/** Where a message's words are read whole: its page, with that message drawn in full. */
+export const residentMessageHref = (name, id) => `${hrefOf("resident", { name, message: id })}#lp-m-${id}`;
+
+/**
+ * A message's state in words, at the page's clock: queued (where it waits, by its recipient's state), delivered, answered,
+ * withdrawn (before or after delivery, which it may have read), refused (with why, an operator's), expired.
+ */
+function messageStateText(m, ctx) {
+  const to = typeof m.to === "string" ? m.to : null;
+  if (m.state === "queued") {
+    const row = to === null ? null : to === ctx.name ? ctx.r : ctx.rows.find((x) => x.name === to) ?? null;
+    if (row && RESIDENT_KEEPING_STATES.includes(row.state) && !residentLastSaid(row, { now: ctx.now })) return `Queued: ${to === ctx.name ? "its" : `${to}'s`} worker delivers it within seconds.`;
+    if (row && Object.hasOwn(MESSAGE_WAIT_WORDS, row.state)) return `Queued: ${row.name} is ${MESSAGE_WAIT_WORDS[row.state]}. It waits for its next start.`;
+    return `Queued: ${to ?? "its recipient"}'s worker delivers it while ${to ?? "it"} runs.`;
+  }
+  if (m.state === "delivered") {
+    const at = Number.isSafeInteger(m.deliveredAt) ? html` ${timeHtml(m.deliveredAt)}` : null;
+    if (m.from.kind === "person") return html`Delivered${at}, not answered yet.${ctx.act ? " Withdraw takes the file back out of its inbox; it may have read it." : null}`;
+    if (to === null) return html`Its answer, shown here.`;
+    return html`Delivered${at} to ${to === ctx.name ? "its" : `${to}'s`} read-only inbox, as data.`;
+  }
+  if (m.state === "answered") {
+    const at = Number.isSafeInteger(m.answeredAt) ? html` ${timeHtml(m.answeredAt)}` : null;
+    // Without the words its answer is drawn as no box of its own, so who answered is said here, and that its words are
+    // an operator's (a viewer's page) or not in this read (an operator's page read for the fleet chat).
+    const a = ctx.words ? null : ctx.answerOf(m);
+    return a === null ? html`Answered${at}.` : html`Answered${at} by ${answerWho(a, ctx)}. ${ctx.operator ? "Its words are not in this read." : "Its words are for operators."}`;
+  }
+  if (m.state === "withdrawn") return Number.isSafeInteger(m.deliveredAt) ? html`Withdrawn after it was delivered at ${timeHtml(m.deliveredAt)}: it may have read it.` : "Withdrawn before it was delivered.";
+  if (m.state === "refused") {
+    // Why, an operator's: drawn only where the words are, whatever the load kept.
+    if (!ctx.words || typeof m.reason !== "string") return "Refused: nothing was delivered.";
+    const why = Object.hasOwn(MESSAGE_REFUSED_WORDS, m.reason) ? MESSAGE_REFUSED_WORDS[m.reason](m) : `${m.reason}, no explanation yet`;
+    return html`Refused: ${why}. Nothing was delivered (<span class="code">${m.reason}</span>).`;
+  }
+  if (m.state === "expired") return "Expired: not answered within 7 days, so it no longer waits.";
+  return `${m.state}, no explanation yet`;
+}
+
+/** Who a row is: a person's session name, "To <name>" or "From <name>", an answer to a person whose message is not shown. */
+function messageWho(m, ctx) {
+  if (m.from.kind === "person") return personName(m.from, ctx);
+  if (m.from.name !== ctx.name) return `From ${m.from.name}`;
+  return typeof m.to === "string" ? `To ${m.to}` : `Answer to ${personName(m.to, ctx).replace(/^A person$/, "a person")}`;
+}
+
+/** A message's words: whole while the panel's share lasts, or where `?message=` names it, else cut with a link to that. */
+function messageWords(m, ctx) {
+  if (!ctx.words || typeof m.text !== "string") return null;
+  const shown = residentWordsOf(m.text, { whole: ctx.whole.has(m.id) || m.id === ctx.query });
+  const link = shown.cut ? html` <a class="link" href="${residentMessageHref(ctx.name, m.id)}">${RESIDENT_WORDS_WHOLE}</a>` : null;
+  return html`<p class="lp-q__t">${shown.text}${link}</p>`;
+}
+
+/** Who wrote an answer, as its message's row names them. */
+const answerWho = (a, ctx) => (a.from.kind === "person" ? personName(a.from, ctx) : a.from.name);
+
+/**
+ * An answer under its message: who answered and when, its words (an operator's), and where it is while it is not
+ * delivered. Without the words it is no box: its message's Answered line says who and when, and only its state is left.
+ */
+function messageAnswer(a, ctx) {
+  const state = a.state === "delivered" && a.from.kind === "resident" && typeof a.to !== "string" ? null : html`<p class="lp-q__s">${messageStateText(a, ctx)}</p>`;
+  if (!ctx.words) return state;
+  return html`<div class="lp-q lp-q--done"><p class="lp-q__h"><b>${answerWho(a, ctx)}</b><span>${timeHtml(a.at)}</span></p>${messageWords(a, ctx)}${state}</div>`;
+}
+
+/** One row of the thread: who, when, its words (an operator's), its answers under it, its state, and Withdraw. */
+function messageRow(m, ctx) {
+  const answers = [];
+  for (let a = ctx.answerOf(m); a !== null && !answers.includes(a); a = ctx.answerOf(a)) answers.push(a);
+  const withdraw = ctx.act && m.from.kind === "person" && m.to === ctx.name && (m.state === "queued" || m.state === "delivered") ? ui.actForm({ action: "resident-message-withdraw", hidden: [["name", ctx.name], ["id", m.id]], label: "Withdraw", kind: ["sm", "ghost"] }) : null;
+  const anchor = ctx.words ? html` id="lp-m-${m.id}"` : null;
+  // Its answers' boxes sit above its state; without the words, their states follow its Answered line, which names them.
+  const below = answers.map((a) => messageAnswer(a, ctx));
+  return html`<li${anchor}>${messageMark(m.state)}<div><p><b>${messageWho(m, ctx)}</b> <span class="muted">${timeHtml(m.at)}</span></p>${messageWords(m, ctx)}${ctx.words ? below : null}<p class="lp-q__s">${messageStateText(m, ctx)}</p>${ctx.words ? null : below}${withdraw}</div></li>`;
+}
+
+/**
+ * "Messages" (issue #1266, WorkResident's `p-wrs2-messages`, drawn on this page until #1359 moves it into the Work
+ * layout): the compose box with its Preview (an operator's, where the entry takes messages from people and its worker
+ * delivers them), where a message goes and who pays for its answer, the thread newest first (who, when, the words for an
+ * operator, the state in words, each answer under its message, and Withdraw on a person's queued or delivered message),
+ * then where each kind is audited, one answer per message and the pair the entry declares. A viewer reads counts and
+ * states, never a word, a person's name or the box. Not drawn for an agent's page, nor for an entry without `messages`.
+ */
+export function residentMessages(view) {
+  const st = residentMessagesState(view);
+  if (st === null) return html``;
+  const { r } = st;
+  const name = r?.name ?? view.query?.name ?? "";
+  const operator = view.role === "operator";
+  const thread = view.data?.residentThread ?? null;
+  const read = thread?.state === "read";
+  const records = read ? list(thread.records) : [];
+  // Its words, who sent each and why one was refused: an operator's view of a load that kept them. A live tick's load
+  // keeps them for every role's panels, so each is drawn only where `words` says (`ctx.words`).
+  const words = operator && read && thread.words === true;
+  const byId = new Map(records.map((m) => [m.id, m]));
+  const answerOf = (m) => (typeof m.answerId === "string" ? byId.get(m.answerId) ?? null : records.find((x) => x.replyTo === m.id) ?? null);
+  // A record drawn under the message it answers is not a row of its own; one whose message is not shown is.
+  const under = new Set(records.filter((m) => m.replyTo !== null && byId.has(m.replyTo) && answerOf(byId.get(m.replyTo)) === m).map((m) => m.id));
+  const rows = records.filter((m) => !under.has(m.id));
+  const texts = [];
+  for (const m of rows) {
+    texts.push([m.id, m.text]);
+    for (let a = answerOf(m), seen = 0; a !== null && seen < records.length; a = answerOf(a), seen++) texts.push([a.id, a.text]);
+  }
+  const wholeAt = words ? residentWordsWhole(texts.map(([, t]) => (typeof t === "string" ? t : null))) : new Set();
+  const whole = new Set(texts.filter((_, i) => wholeAt.has(i)).map(([id]) => id));
+  const ctx = { name, r, rows: residentsOf(view)?.rows ?? [], now: view.now, act: st.act, words, operator, whole, answerOf, query: view.query?.message ?? null };
+  const waiting = records.filter((m) => m.from.kind === "person" && m.to === name && (m.state === "queued" || m.state === "delivered")).length;
+  const sub = !read ? "not known" : waiting === 0 ? "none waits for an answer" : `${waiting} ${waiting === 1 ? "waits" : "wait"} for an answer`;
+  // What holds the box, said where it is not drawn for that reason; a viewer's own line says what a viewer reads.
+  const notes = [];
+  if (st.unread) notes.push(toneLine("attention", "attention", messagesFileUnreadText(name, st.unread)));
+  else if (!st.delivers && r !== null && r.state !== "unknown") notes.push(toneLine("attention", "attention", r.at === null ? `${r.host ?? "Its worker"} has said nothing of ${name} in the last day, so whether it delivers messages is not known. Message it waits for its worker.` : messagesOlderWorkerText(r.host)));
+  else if (!st.people) notes.push(toneLine("idle", "info", messagesNoPeopleText(name)));
+  else if (st.delivers && r !== null && Object.hasOwn(MESSAGE_WAIT_WORDS, r.state)) notes.push(toneLine("idle", RESIDENT_STATE_WORDS[r.state]?.[1] ?? "info", messagesWaitText(name, r.state)));
+  if (!operator) notes.push(toneLine("idle", "eye", MESSAGES_VIEWER_TEXT));
+  const box = st.box
+    ? html`${ui.actForm({ action: "resident-message", hidden: [["name", name]], fields: html`<label class="sr" for="lp-message-text">Message ${name}</label>${ui.textarea({ id: "lp-message-text", name: "text", rows: 3, maxlength: RESIDENT_MESSAGE_TEXT_MAX_BYTES, placeholder: `Write to ${name}`, required: true, describedBy: "lp-message-hint" })}`, label: "Preview", kind: ["sm", "primary"], icon: "steer" })}`
+    : null;
+  const pays = r?.side === "model" ? MESSAGES_PAYS_MODEL_TEXT : MESSAGES_PAYS_NONE_TEXT;
+  const goes = st.people && st.delivers && st.unread === null ? html`<p class="field__hint" id="lp-message-hint">${MESSAGES_GOES_TEXT} ${pays}</p>` : null;
+  const unreadable = read && thread.unreadable > 0 ? html`<p class="lp-note">${toneLine("attention", "attention", `${plural(thread.unreadable, "message")} on its thread ${thread.unreadable === 1 ? "is" : "are"} one this release cannot read: left out.`)}</p>` : null;
+  const body = !read ? html`<p class="lp-note">${toneLine("attention", "attention", MESSAGES_UNKNOWN_TEXT)}</p>` : rows.length === 0 ? html`<p class="lp-note">${toneLine("idle", "info", MESSAGES_NONE_TEXT)}</p>` : html`<ul class="c2-list">${rows.map((m) => messageRow(m, ctx))}</ul>`;
+  const pair = [...new Set([...(st.entry?.to ?? []), ...(st.entry?.from ?? [])])];
+  const pairText = pair.length === 0 ? null : ` Both entries name each other, so ${name} and ${pair.join(", ")} may message each other.`;
+  const host = r?.host ?? null;
+  const foot = html`<p class="lp-foot">${ui.icon("info", { size: "sm" })}<span>${MESSAGES_ONE_ANSWER_TEXT}${pairText}${st.people ? " A person's message and its withdrawal are in the console's audit log;" : ""} ${st.people ? "sends" : "Sends"}, answers and deliveries are in ${host ? `${host}'s` : "its worker's"} resident audit. The audit keeps a sha256, never the words.</span></p>`;
+  return ui.card({ title: "Messages", sub, body: html`${notes.map((n) => html`<p class="lp-note">${n}</p>`)}${box}${goes}${unreadable}${body}${foot}` });
+}
+
 // ---- its pages (issue #1162) ---------------------------------------------------------------------------------------------
 
 /** Why another host's pages were not read here, in words. */
@@ -1116,10 +1336,14 @@ export function residentMore(view) {
   return ui.card({ title: "More", sub: "folded until you need it", body: html`${parts.map(([t, p]) => html`<details class="lp-fold"><summary><b>${t}</b><span>${p.sub}</span></summary><div class="lp-fold__b">${p.body}</div></details>`)}` });
 }
 
-/** The resident page's title end: its state and its one action. */
+/**
+ * The resident page's title end: its state and its one action, then (issue #1266) Message it, a link to the Messages
+ * panel's box, as the run page's Steer this run links its Chat panel: an operator's, and only where the box is drawn.
+ */
 export function residentTitleEnd(view) {
   const r = residentOf(view);
-  return r ? html`${stateBadge(r.state, { lastSaid: residentLastSaid(r, { now: view.now, unknown: pageUnsure(view, r) }) })}${residentAction(r, view, { small: false })}${residentRestart(r, view)}` : null;
+  const message = residentMessagesState(view)?.box === true ? ui.btn({ href: "#p-lp-messages", label: "Message it", kind: "ghost", icon: "steer" }) : null;
+  return r ? html`${stateBadge(r.state, { lastSaid: residentLastSaid(r, { now: view.now, unknown: pageUnsure(view, r) }) })}${residentAction(r, view, { small: false })}${residentRestart(r, view)}${message}` : null;
 }
 
 // ---- the Built pages' additions (issue #1136) ------------------------------------------------------------------------

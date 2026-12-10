@@ -24,6 +24,7 @@ import { makeQuestionStore, residentQuestionId, residentQuestionWordsOf } from "
 import { artifactSizeText } from "@edgehero/pi-dispatch/artifacts-record";
 import { artifactFileHref, artifactPageHref } from "./artifact-links.mjs";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
+import { RESIDENT_MESSAGES_KEPT, makeResidentMessages, residentMessagesOrderKey } from "@edgehero/pi-dispatch/resident-messages";
 import { queueErrorsOf } from "./words.mjs";
 
 /** The bound on each Valkey command of a page's read of the residents, and on the whole read beside the snapshot's own. */
@@ -36,6 +37,19 @@ const ID = /^[A-Za-z0-9_][A-Za-z0-9._:@/+-]{0,199}$/;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const count = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : null);
 const codeOf = (e) => (typeof e?.code === "string" && /^[A-Z][A-Z0-9_]{0,31}$/.test(e.code) ? e.code : "error");
+
+/**
+ * Issue #1266: one call of the worker's message store, bounded: the store never throws (a fault is `{ error }`), and one
+ * Valkey did not answer within `ms` is `{ error: "ETIMEDOUT" }`, which for a write means it may or may not have landed.
+ */
+function boundedStore(promise, ms) {
+  let timer;
+  const late = new Promise((resolve) => {
+    timer = setTimeout(resolve, ms, { error: "ETIMEDOUT" });
+    timer.unref?.();
+  });
+  return Promise.race([Promise.resolve(promise).catch(() => ({ error: "error" })), late]).finally(() => clearTimeout(timer));
+}
 
 /**
  * The `residents` block of the triggers file, by the worker's loader: `{ entries }` (an empty object for a file with no
@@ -298,6 +312,9 @@ export function residentsForRole(view, role) {
       egressUnread: egressUnreadOf(s?.egressUnread),
       // Issue #1218: the running segment's subscription login (its providers, and whether every call is notional), or null.
       login: s?.login && Array.isArray(s.login.providers) ? { providers: s.login.providers.filter((p) => word(p) !== null).slice(0, 4), notional: s.login.notional === true } : null,
+      // Issue #1266: whether its worker delivers its messages, from its status (`messages: { people }`, written only by a
+      // worker that does, while its entry declares them), or null: an earlier worker's status, or none. A closed fact.
+      messages: s?.messages !== null && typeof s?.messages === "object" ? { people: s.messages.people === true } : null,
       spend: spendOf(row),
       models: (e.models ?? []).map((m) => ({ ref: m.ref, decision: m.decision })),
       ...(operator ? { credentials: [...(e.keys ?? []), ...(e.secretsProfile ? [e.secretsProfile] : []), ...(e.forge ? [e.forge.profile] : [])], forge: e.forge ? { profile: e.forge.profile, host: e.forge.host } : null, egress: [...(e.egress ?? [])] } : { forge: e.forge ? { host: e.forge.host } : null }),
@@ -584,6 +601,33 @@ export function residentPageQuestionsView(page, records, { role, name } = {}) {
   });
 }
 
+/**
+ * Issue #1266: a resident's message thread as its page carries it (`p-lp-messages`), PURE over the store's `thread`
+ * answer: `{ state: "unknown" }` where Valkey did not answer (never none), else `{ state: "read", records, unreadable,
+ * words }`, newest first. `words` true keeps each record's text and the session name of the person who sent it, an
+ * operator's page's alone; otherwise (a viewer, and an operator's page read for the fleet chat) a record keeps its
+ * parties, times and state and no text, no person's name and no reason word: counts and states. An agent's load reads
+ * no thread at all.
+ */
+export function residentThreadView(read, { words = false } = {}) {
+  if (!read?.ok || !Array.isArray(read.records)) return { state: "unknown" };
+  const party = (p) => (p?.kind === "resident" ? { kind: "resident", name: p.name } : words ? { kind: "person", by: p?.by ?? null } : { kind: "person" });
+  const records = read.records.map((r) => ({
+    id: r.id,
+    to: typeof r.to === "string" ? r.to : party(r.to),
+    from: party(r.from),
+    replyTo: r.replyTo ?? null,
+    at: r.at,
+    state: r.state,
+    ...(words && r.state === "refused" && typeof r.reason === "string" ? { reason: r.reason } : {}),
+    ...(Number.isSafeInteger(r.deliveredAt) ? { deliveredAt: r.deliveredAt } : {}),
+    ...(Number.isSafeInteger(r.answeredAt) ? { answeredAt: r.answeredAt } : {}),
+    ...(typeof r.answerId === "string" ? { answerId: r.answerId } : {}),
+    ...(words ? { text: typeof r.text === "string" ? r.text : "" } : {}),
+  }));
+  return { state: "read", records, unreadable: Number.isSafeInteger(read.unreadable) ? read.unreadable : 0, words: words === true };
+}
+
 /** Whether `name` is a resident's name by the worker's rule: the page and the actions refuse any other before a read. */
 export const residentNameRefusal = (name) => {
   if (typeof name !== "string" || name === "") return "name must be a resident's name";
@@ -605,6 +649,14 @@ export const residentNameRefusal = (name) => {
  *   resume({ name, expect })    `clearResidentPaused`: only while the field still holds `expect`
  *   restartAsked(name)          a restart waiting for its worker (issue #1191): `{ row }` (null for none) or `{ unreadable }`
  *   restart({ name, by })       `askResidentRestart`, set-if-absent: a restart already waiting is never asked twice
+ *   openFromPeople(name)        issue #1266: the messages from people open for it, the store's own read (`{ ok, records }`),
+ *                               and `complete`: false where its thread holds more ids than the store reads, so the
+ *                               count is at least what it is and the push decides
+ *   message(id)                 one message record, the store's `read` (`{ ok, record }`, `record` null for none)
+ *   pushMessage({ to, by, text, id })  a person's message, the store's `push`, under the id the preview named
+ *   withdrawMessage({ id })     a person's open message withdrawn, the store's `withdraw` (`delivered` whether it had been)
+ * Each message call is the worker's store (`@edgehero/pi-dispatch/resident-messages`) and answers its shapes; one Valkey
+ * did not answer within `commandMs` is `{ error: "ETIMEDOUT" }`, which for a write means it may or may not have landed.
  */
 export function makeResidentsService({ triggersPath, redis = null, redisFn = null, fs = nodeFs, now = () => Date.now(), commandMs = RESIDENTS_COMMAND_MS } = {}) {
   let client = redis;
@@ -637,6 +689,26 @@ export function makeResidentsService({ triggersPath, redis = null, redisFn = nul
     },
     async restart({ name, by }) {
       return valkey() ? askResidentRestart(valkey(), name, { by, now, boundMs: commandMs }) : { ok: false, ...none };
+    },
+    async openFromPeople(name) {
+      if (!valkey()) return { error: "unavailable" };
+      // The store reads the thread's oldest RESIDENT_MESSAGES_KEPT ids, and its push counts every id the thread holds,
+      // which is more while more are owed: `complete` says whether the count read here is the push's, else at least it.
+      const [open, held] = await Promise.all([
+        boundedStore(makeResidentMessages({ redis: valkey(), now }).openFromPeople(name), commandMs),
+        boundedStore(Promise.resolve().then(() => valkey().zcard(residentMessagesOrderKey(name))), commandMs),
+      ]);
+      return open?.ok ? { ...open, complete: Number.isSafeInteger(held) && held <= RESIDENT_MESSAGES_KEPT } : open;
+    },
+    async message(id) {
+      return valkey() ? boundedStore(makeResidentMessages({ redis: valkey(), now }).read(id), commandMs) : { error: "unavailable" };
+    },
+    async pushMessage({ to, by, text, id }) {
+      // The preview names the message's id (its audit target), so the store takes that one: a push never makes a second.
+      return valkey() ? boundedStore(makeResidentMessages({ redis: valkey(), now, newId: () => id }).push({ to, by, text }), commandMs) : { error: "unavailable" };
+    },
+    async withdrawMessage({ id }) {
+      return valkey() ? boundedStore(makeResidentMessages({ redis: valkey(), now }).withdraw({ id }), commandMs) : { error: "unavailable" };
     },
     dispose() {
       if (!owned) return;
@@ -806,6 +878,9 @@ export function readResidentLocal({ name, triggersPath, logsDir, residentsDir, a
   // Issue #1167: what its entry says of its pages (whether it asks questions among it), for What it gets on any host;
   // and for an operator what it reads, the repositories its living page may link an item of.
   out.entryPages = entry.pages ? { maxFiles: entry.pages.maxFiles ?? null, maxFileMb: entry.pages.maxFileMb ?? null, questions: entry.pages.questions === true } : null;
+  // Issue #1266: what its entry says of its messages, for every role: whether people may message it, and the residents
+  // its pair names (the loader refused a pair one side names, so `to` and `from` each name a partner that names it back).
+  out.entryMessages = entry.messages ? { people: entry.messages.people === true, to: [...(entry.messages.to ?? [])], from: [...(entry.messages.from ?? [])] } : null;
   if (operator) out.reads = { triggers: [...(entry.reads?.triggers ?? [])], repos: [...(entry.reads?.repos ?? [])], folders: [...(entry.reads?.folders ?? [])] };
   if (operator) out.entryText = residentEntryText(block.text, name);
   if (here) {

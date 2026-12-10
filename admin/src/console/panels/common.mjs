@@ -625,7 +625,8 @@ const PAGE_UNREAD = Object.freeze({
   // page its files on its host where they were there and could not be read; issue #1167: its living page and its
   // questions' records where Valkey did not answer them (its card says so).
   residents: (d) => residentsUnread(d.snapshot),
-  resident: (d) => residentsUnread(d.snapshot) || d.residentLocal?.block === "unreadable" || d.residentLocal?.feed?.lines === null || d.residentLocal?.audit?.rows === null || d.residentLiving?.unreadable === true || d.residentLiving?.questionsUnread === true,
+  // Issue #1266: and its message thread where Valkey did not answer it (its Messages card says Not known).
+  resident: (d) => residentsUnread(d.snapshot) || d.residentLocal?.block === "unreadable" || d.residentLocal?.feed?.lines === null || d.residentLocal?.audit?.rows === null || d.residentLiving?.unreadable === true || d.residentLiving?.questionsUnread === true || d.residentThread?.state === "unknown",
   parked: (d) => {
     const answerer = d.answerer;
     // A triggers file that was read and is refused (`configuration: "invalid"`) does not load: the page says that, and
