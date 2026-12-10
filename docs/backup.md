@@ -16,7 +16,7 @@ for you, because getting them wrong is silent.
 
 ## Back up
 
-`pi-dispatch backup <folder>` takes a new or empty folder outside every store it copies, and then:
+`pi-dispatch backup <folder>` makes `<folder>` itself, outside every store it copies, and then:
 
 1. **Finds every store** in [What is stateful](#what-is-stateful), where this host keeps it: the `*_FILE` and `*_DIR`
    settings read from this shell and from the deployment's `.env`, as every command reads them. A setting that says
@@ -24,7 +24,8 @@ for you, because getting them wrong is silent.
 2. **Asks about running jobs.** It lists the jobs this host runs now and asks whether to stop the worker under them.
    With no terminal to ask (a cron job, a script) it refuses with the list, unless you pass `--drain` or `--yes`.
    `--drain` pauses this host's queues, waits for its running jobs to finish (`--drain-timeout`, 600 seconds by
-   default), and resumes the queues it paused once everything is started again, as `service restart --drain` does.
+   default), and resumes the queues it paused at the end, as `service restart --drain` does: once Valkey is started
+   again, before the writers are.
    `--yes` stops the worker under them, as `pi-dispatch service stop` would.
 3. **Stops the writers** in this order: the worker, the receiver (its service, or the compose receiver container of
    this folder), the console, and the sandbox gateway's unit. It stops each through `pi-dispatch service stop` (the
@@ -41,11 +42,26 @@ for you, because getting them wrong is silent.
    The session store and the workspace checkpoints are left out unless you pass `--with-sessions`: they hold
    transcripts and whole workspaces, so taking them is a choice you make. The egress files rendered from the endpoint
    files (`model-endpoints.conf` and `egress-private/`) come along, since the proxy does not start without them.
-6. **Writes `manifest.json`** (below), starts everything again in reverse (Valkey, the gateway, the console, the
-   receiver, the worker) and prints which entries are secret. Keep those encrypted, and never in a repository.
+6. **Writes `manifest.json`** (below), starts everything again in reverse (Valkey, the queues a drain paused, the
+   gateway, the console, the receiver, the worker) and prints which entries are secret. Keep those encrypted, and never in a repository.
 
-A folder with no `manifest.json` is not a backup: the command writes it last, so a backup that stopped partway leaves
-none. Remove such a folder before trying again.
+**The folder is the backup's own.** The command makes it, mode 0700, and refuses one that already exists, even an empty
+one: a folder someone else made beforehand could hold a link where a file is about to be written, or be read while the
+backup is written into it. Any folders above it that are missing are made 0700 too. A folder with no `manifest.json` is
+not a backup: the command writes it last, and a run that stops partway (refused, failed, stopped by a signal) removes the
+folder it made, whatever it had copied into it.
+
+**Under `PI_BACKUP_DIR`, folders are checked like the deployment folder.** A backup or restore whose folder is under the
+`PI_BACKUP_DIR` the deployment's `.env` names (the console's Back up now writes there) refuses unless that folder, and
+every folder above it, can be changed by nobody but this account (or root): each one this account's or root's, none
+writable by its group or others (a sticky folder like `/tmp` aside), the folders themselves never links, and any link on
+the way this account's or root's. The console's own run holds any folder to that rule.
+
+**Stopping it part way starts everything again.** A SIGTERM (a service manager's stop, its time limit), a SIGINT
+(Ctrl-C) or the run's own `--deadline-ms <n>` stops the copy where it is. The command then removes the folder it made
+(when no `manifest.json` is written yet), starts Valkey again where it stopped it, resumes the queues a drain paused, and
+starts the writers again in reverse, before it exits with an error that says it was stopped. A volume being archived is
+stopped with the run; one being restored is let finish first, since a volume half written must never be started on.
 
 **On a fleet, each host backs up its own files.** The host that runs the deployment's Valkey takes the volume as well
 (`scope: "full"`); every other host takes its files only (`scope: "files-only"`), and no host copies another's. A
@@ -70,8 +86,11 @@ none. Remove such a folder before trying again.
 ## Restore
 
 Run `pi-dispatch restore <folder> --check` first. It changes nothing. It refuses a backup that a newer release wrote
-(upgrade this host first) and one whose files do not match the manifest's sizes and checksums (it was changed or cut
-short since). Then it lists what this backup brings back:
+(upgrade this host first), one whose files do not match the manifest's sizes and checksums (it was changed or cut short
+since), and one that holds a link, or a file or folder of another account's, anywhere a restore reads: it reads a
+backup's own regular files and folders alone, never through a link. With `--expect-manifest <sha256>` it also refuses a
+`manifest.json` whose sha256 is not that one (the console passes the manifest it showed you). Then it lists what this
+backup brings back:
 
 | What | How it is found |
 |---|---|
@@ -79,6 +98,7 @@ short since). Then it lists what this backup brings back:
 | Spend windows that under-count | The backup's counters for the deployment's day, week and month windows, against this host's own run records, as doctor's `dollars.window-reset` judges them |
 | Held jobs that come back | Jobs held in the backup's wait list that are not held now |
 | Run records newer than the backup | Kept as they are: a record is keyed by its job, and the newer one wins |
+| Console tokens that stay revoked | Tokens in the backup's `console-tokens.json` that the current file no longer holds (revoked, or rotated to a new secret, since the backup), by name and role. They are not put back |
 
 `pi-dispatch restore <folder>` then asks once more (no terminal: pass `--yes`), asks about running jobs as the backup
 does (`--drain`, `--yes`), stops the writers in the same order and refuses while any still runs, puts the volume back,
@@ -89,6 +109,23 @@ say, where nothing sets `PI_ENVELOPE_FILE`) is left out and named, and the deplo
 folder the backup came from. The host's seal key goes back only on the host whose worker name the backup carries
 (`host`): there it keeps the key the console pinned, so no secret has to be sealed again. On another host it is left
 out and named, and that host makes its own at its next start, since two hosts must never hold one key.
+
+**What a restore trusts.** The folder may change between the check and the restore (the drain can wait ten minutes),
+so the restore does not trust the check alone:
+
+- right before it writes anything, it reads `manifest.json` again and refuses (nothing changed, everything started
+  again) if it hashes otherwise than it did, or than `--expect-manifest` says;
+- each file is hashed as it is copied into a temporary file beside its target, through a descriptor that never follows
+  a link, and is renamed into place only when its size and sha256 are the manifest's. The first one that is not stops
+  the restore there: nothing more is put back, everything is started again, and the error says how many files were;
+- the volume's archive is hashed through the very descriptor `tar` then reads, and must be a regular file only this
+  account can write;
+- a forge key goes back only as a `*.pem` directly in the deployment folder, or at a path the backup's `.env` or this
+  deployment's names (`GITHUB_APP_PRIVATE_KEY_PATH`, `MERGE_APP_PRIVATE_KEY_PATH`). A path the manifest names that is
+  neither refuses the restore before anything stops: a manifest written by someone else could name any file;
+- the console tokens file goes back without the tokens revoked or rotated since the backup, and with the newer
+  "end all sessions" generation of the two. Where this deployment has no tokens file, the backup's goes back whole; one
+  that cannot be read as a tokens file refuses the restore, since what was revoked cannot be told.
 
 A backup with a volume needs this deployment's Valkey on this host to restore it into. On a clean host, run
 `pi-dispatch up` first (it makes an empty one), or pass `--files-only` to put back the files alone.

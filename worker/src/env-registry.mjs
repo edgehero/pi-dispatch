@@ -202,6 +202,9 @@ const ENTRIES = {
 	PI_SESSION_MAX_CONTEXT_PCT: key(W, "How full a saved session's context may be and still be resumed.", { parse: on((env) => optionalBoundedInt(env, "PI_SESSION_MAX_CONTEXT_PCT", 1, 100)), exact: true }),
 	PI_SESSIONS_ALLOW_GH_SOURCE: key(W, "Whether a resumed job may mint its token from the gh login.", { parse: switch01, widens: turnedOn("a resumed job may carry the whole gh login, saved in its session file", (value) => oneIsOn(value)) }),
 	PI_CHECKPOINTS_DIR: key(W, "Where workspace checkpoints of durable runs live.", { parse: path, ...local(PATH_READ) }),
+	// Issue #1322 (PR 11): read by the worker at each backup or restore request (so no restart), and `local` as every path
+	// key is, with its own reason: a restore puts back the .env it finds under it.
+	PI_BACKUP_DIR: key(W, "Where Back up now writes this host's backups, a new folder for each, and where Restore finds them.", { parse: path, restart: [], ...local("where this host writes copies of its secrets, and where a restore reads its .env back from; chosen from another host it could make a restore read a folder someone else wrote") }),
 	PI_TRIGGERS_FILE: key([...WR, "console"], "The triggers file the worker and the receiver read.", { parse: path, ...local(PATH_READ) }),
 	PI_PAUSE_WINDOWS_FILE: key([...W, "console"], "The file of quiet hours per folder or repository.", { parse: path, ...local(PATH_READ) }),
 	PI_SCOPED_LIMITS_FILE: key(W, "The file of caps per repository, folder and project.", { parse: path, ...local(PATH_READ) }),
