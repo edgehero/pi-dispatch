@@ -82,6 +82,8 @@ const WIDENS = Object.freeze({
   mayMerge: (b, a) => (a === true && b !== true ? "Merging: its jobs may merge a pull request through the forge's checks and approvals." : null),
   mergeGrant: (b, a) => (plain(a) && !same(a, b) ? `Merging: its grant covers ${Array.isArray(a.paths) ? a.paths.join(", ") : "its paths"}, at most ${a.maxFiles ?? "?"} files and ${a.maxLines ?? "?"} lines${a.allowManifests ? ", manifests and lockfiles included" : ""}.` : null),
   privateEndpoints: (b, a) => (added(b, a).length ? `Private endpoints: its jobs may reach ${listed(added(b, a))}.` : null),
+  // Issue #1394: a lock taken away lets its jobs run beside the jobs of every other trigger that names it.
+  locks: (b, a) => (added(a, b).length ? `Overlap: its jobs no longer wait for ${listed(added(a, b))}, so they may run beside another trigger's job that names ${added(a, b).length === 1 ? "it" : "them"}.` : null),
   secrets: (b, a) => (added(b, a).length ? `Credentials: its jobs get ${listed(added(b, a))}.` : null),
   secretFiles: (b, a) => (added(b, a).length ? `Credentials: its jobs get the files ${listed(added(b, a))}.` : null),
   secretsProfile: (b, a) => (!same(a, b) ? `Credentials: its secrets are read by the resolver ${a ?? "named default"}.` : null),
@@ -133,7 +135,8 @@ const PLANNERS = {
     if (triggerEntryDigest(entry) !== pageDigest) return refuse(`${row} changed since its page was drawn, or the file was reordered; reload the trigger's page and look again. Nothing was changed`, 409);
     const run = plain(entry.run) ? entry.run : {};
     const before = run[key];
-    const after = body.value === null ? undefined : body.value;
+    // Issue #1394: a lock box left empty, or a list with no name, takes the locks away (the loader refuses an empty list).
+    const after = body.value === null || (key === "locks" && Array.isArray(body.value) && body.value.length === 0) ? undefined : body.value;
     if (typeof after === "string" && after.trim() === "") return refuse(`run.${key} cannot be blank: leave it empty to remove it`);
     // A grant's mode is switched by its own two actions, each with its own Confirm (merge-grant-on is a danger confirm):
     // this form writes the grant's other fields, and a new grant starts in shadow.

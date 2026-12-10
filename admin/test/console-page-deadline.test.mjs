@@ -14,7 +14,7 @@ import { PUBLICATION_READ_MS, readConnections } from "../src/connections-view.mj
 import { MODELS_LIMITS, readModelsHistory, readModelsView } from "../src/models-view.mjs";
 import { ALLOCATION_READ_MS, readProjectFleetRuns, readProjectView } from "../src/project-view.mjs";
 import { _setAllocationSeamsForTests } from "../src/insights-assembly.mjs";
-import { createFleetReader, HOST_HISTORY_READ_MS, RUN_MIRROR_READ_MS, RUN_MIRROR_UNREAD, TRIGGER_SKEW_READ_MS } from "../src/read-model.mjs";
+import { createFleetReader, HOST_HISTORY_READ_MS, LOCKS_READ_MS, RUN_MIRROR_READ_MS, RUN_MIRROR_UNREAD, TRIGGER_SKEW_READ_MS } from "../src/read-model.mjs";
 import { CAPACITY_OP_TIMEOUT_MS } from "@edgehero/pi-dispatch/capacity-records";
 import { ARTIFACTS_READ_MS } from "@edgehero/pi-dispatch/artifacts-channel";
 import { QUESTION_GROUP_LIMITS } from "@edgehero/pi-dispatch/question-groups";
@@ -55,6 +55,8 @@ const silent = () => new Promise(() => {});
 const READS = {
   "fleet.snapshot": ["valkey", () => ({ ...fileViewsFixture({ pinned: false }), queue: { counts: {}, fleetDegraded: null }, hostBudgets: [{ name: "build3", jobs: "[]", jobsMore: "0" }], parked: [{ jobId: "gh-9", kind: "github", target: "acme/web#9", parkedAt: NOW - 3_600_000, ageMs: 3_600_000, pendingScan: { jobId: null } }], runs: [], schedulers: [], waiting: { rows: [], scheduled: [], byBucket: {}, byQueue: [], truncated: false } })],
   "fleet.parkedCount": ["valkey", () => 2],
+  // Issue #1394: the named locks of the Locks tab.
+  "fleet.locks": ["bound", () => ({ locks: [], unread: false, unreachable: false })],
   "fleet.transcriptMeta": ["valkey", () => ({ exists: true, ended: true, outcome: "completed", length: 3, lastId: "1730000000000-0" })],
   "fleet.progressOfRun": ["valkey", () => ({ progress: { missing: true } })],
   "fleet.progress": ["valkey", () => ({ missing: true })],
@@ -129,6 +131,8 @@ const BOUNDS = {
   // The window is a shared read with a bound of its own: a page waits for it as long as its deadline has (`asked`).
   "fleet.runsWindow": [RUN_MIRROR_READ_MS, (opts) => opts?.timeoutMs, Infinity],
   "fleet.triggerSkew": [TRIGGER_SKEW_READ_MS, (index, waiting, opts) => opts?.timeoutMs],
+  // Issue #1394: the Locks tab's read, bounded like the skew check.
+  "fleet.locks": [LOCKS_READ_MS, (opts) => opts?.timeoutMs],
   zeroTouch: asks(ZERO_TOUCH_STORE_MS, 0),
   zeroTouchRuns: asks(ZERO_TOUCH_STORE_MS, 0),
   "answerer.read": asks(ANSWER_STORE_MS, 0),
@@ -320,7 +324,7 @@ const CASES = [
   { ...run(RECORD, { without: ["fleet.progressOfRun"] }), label: "a reader with no progressOfRun" },
   { page: "parked" }, { page: "answer-rules" },
   { page: "insights" }, { page: "insights-budget-split" }, { page: "insights-capacity" }, { page: "insights-breakdown" }, { page: "insights-flows" },
-  { page: "fleet" }, { page: "host", qs: "name=build3" }, { page: "venue", qs: "name=local" },
+  { page: "fleet" }, { page: "host", qs: "name=build3" }, { page: "venue", qs: "name=local" }, { page: "locks" },
   // A resident's run checks follow its living page (and its pages from another host its files, as `STARTS` says).
   { page: "residents" }, { page: "resident", qs: "name=triage", starts: { "fleet.runById": [1] } },
   { page: "config" }, { page: "secrets" }, { page: "connections" }, { page: "updates" }, { page: "devices" }, { page: "project", qs: "id=web" },
@@ -664,6 +668,8 @@ const STARTS = {
   "fleetChat.state": [0], "fleetChat.conversations": [0], "fleetChat.conversation": [0],
   starters: [0],
   "fleet.snapshot": [0], "fleet.parkedCount": [0], "fleet.transcriptMeta": [0], "fleet.inbox": [0], "fleet.runById": [0], "fleet.runsPage": [0], "fleet.runsWindow": [0],
+  // Issue #1394: the Locks tab's read, beside the snapshot.
+  "fleet.locks": [0],
   hostLoads: [0], "answerer.read": [0], gatewayView: [0], "sandboxes.read": [0], zeroTouch: [0], zeroTouchRuns: [0], triggerFireCheck: [0], updates: [0], hostCapacity: [0], residentLocal: [0], "fleet.residentLivingPage": [0],
   // What waits for a resident's files (issue #1167): its pages from another host, which its entry says it keeps.
   "fleet.residentPages": [1],

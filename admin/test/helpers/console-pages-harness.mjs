@@ -90,6 +90,8 @@ export const SHOTS = Object.freeze([
   ["fleet", "fleet", ""],
   ["host", "host", "name=build3"],
   ["venue", "venue", "name=podman"],
+  // Issue #1394: Fleet's Locks tab, over canned locks (`LOCKS_SHOT`).
+  ["locks", "locks", ""],
   // Issue #1136: the Residents tab of Fleet and a resident's page, over the fixture's two residents.
   ["residents", "residents", ""],
   ["resident", "resident", "name=triage"],
@@ -659,10 +661,26 @@ async function renderInChild() {
     // Issue #1191: the fixture deployment runs no fleet chat, so its page's shot reads a canned chat service for the
     // operator (the viewer's page is refused before any read).
     const CHAT_SHOT = { ...deps, fleetChat: chatService() };
+    // Issue #1394: the fixture's triggers file names no lock, so the Locks tab's shot reads canned locks: one free, one
+    // held by a running job of build3 with two jobs in its line.
+    const LOCKS_SHOT = {
+      ...deps,
+      fleet: {
+        ...deps.fleet,
+        locks: async () => ({
+          locks: [
+            { name: "billing", triggers: [{ index: 1, type: "label" }], holder: null, holderOdd: false, claimLeftMs: null, waiting: 0, line: [] },
+            { name: "evupilot-test-stack", triggers: [{ index: 0, type: "label" }, { index: 2, type: "cron" }], holder: { host: "build3", jobId: "gh-578" }, holderOdd: false, claimLeftMs: 31 * 60_000, waiting: 2, line: [{ jobId: "gh-580", madeAt: NOW - 40 * 60_000, since: NOW - 38 * 60_000 }, { jobId: "gh-581", madeAt: NOW - 20 * 60_000, since: NOW - 19 * 60_000 }] },
+          ],
+          unread: false,
+          unreachable: false,
+        }),
+      },
+    };
     for (const [shot, name, qs] of SHOTS) {
       const parsed = P.parsePageQuery(name, new URLSearchParams(qs));
       if (parsed.refusal) throw new Error(`${shot}: ${parsed.refusal}`);
-      const data = await P.loadPageData(name, parsed.query, name === "artifact" ? ARTIFACT_SHOT : name === "chat" ? CHAT_SHOT : deps, name === "chat" ? { role: "operator", person: "ops" } : undefined);
+      const data = await P.loadPageData(name, parsed.query, name === "artifact" ? ARTIFACT_SHOT : name === "chat" ? CHAT_SHOT : name === "locks" ? LOCKS_SHOT : deps, name === "chat" ? { role: "operator", person: "ops" } : undefined);
       if (name === "connections") {
         // Assert outside the page's tolerant read boundary: a reader failure must not
         // become a newly accepted unavailable-state golden in this healthy fixture.

@@ -6550,6 +6550,12 @@ writes retain their existing interactive confirmation. This adds no unattended p
   it was queued with, since it carries them. `pi-dispatch triggers check` lists each lock with the triggers that name it
   and refuses an empty, malformed or repeated name, more than four, a near miss such as `run.lock`, and `run.locks`
   beside `run.replicas`.
+- **Where a person sees and sets them** (the console, on today's pages; the one layout's WorkLocks card follows with its
+  shell): Fleet's Locks tab lists each lock with the triggers naming it, its state (free, held, its holder's host
+  stopped, kept by a container not confirmed gone, a claim no worker wrote, not known), the run holding it with its host
+  and the claim's time left, and who waits oldest first with when each gives up; a waiting run says its lock wherever a
+  wait is said; a trigger's page sets its locks in One at a time with, a person's change alone, where taking a lock away
+  is said on its own line as a widening; the wait limit is a host's setting in Settings, Connections.
 - **Known gaps, said where a person sees locks**: a chained child, a fork and a watch rule's job take no lock (Q8); a
   shared mode, where a deploy takes a lock alone and end-to-end runs of the same commit share it, and a per-trigger wait
   limit are possible later.
@@ -12557,6 +12563,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-10 (#1394, named locks: the console) | **`REQ-NAMED-LOCKS` AMENDED**, NEW bullet "Where a person sees and sets them": Fleet's Locks tab (each lock, its triggers, state, holder and claim, who waits oldest first and when each gives up), the lock on every waiting run, One at a time with on a trigger's page (a person's, its removal a widening line), the wait limit in Settings, Connections. **`REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked**: One at a time with is `trigger-run-set` for the key `locks`, a person's action already, no new action. |
 | 2026-12-10 (#1394, named locks: the field and the carried list) | **NEW `REQ-NAMED-LOCKS`**, beside `REQ-SCOPED-LIMITS`: a trigger names up to four locks in `run.locks`; every job of every trigger naming one runs one at a time in any repository and on any host, held from pickup until its container is gone, given back on every end and kept by a container whose stop did not take; waiting is a deferral, oldest first, several locks taken all at once or none, holding no slot, named `lock-busy` with the lock and its holder; applied at pickup; the list a job takes is the union of the one it was queued with and its own host's live file; fleet-wide through Valkey and waiting when Valkey cannot be read; `PI_LOCK_WAIT_MAX_MS`, 2 hours by default from when the job first met any of its locks on Valkey's clock, then `lock-wait-expired`; the refusal `lock-invalid`, and no refusal for a job whose trigger changed (it takes the locks it carries); the check's refusals; the known gaps; the 10 Dec acceptance. **`REQ-SCOPED-LIMITS` UNCHANGED, checked**: a lock is no limits row, and the `lock:` prefix is reserved there (`INT-SCOPED-LIMITS-FILE-CONTRACT`). |
 | 2026-12-10 (#1322, #1293 PR 11, after PR 10's command fixes) | **`REQ-BACKUP-RESTORE` AMENDED**, "Back up now and Restore in the console": a run the console starts is held to every folder rule and to its own deadline, says which queues it paused until it resumes them, and a restore's doctor runs once its worker says it is back. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-ACTIONS`. |
 | 2026-12-10 (#1322, #1293 PR 11, the security review) | **`REQ-BACKUP-RESTORE` AMENDED**, "Never (the console)": no backup into or restore from a folder for backups that is not this account's own, no restore of a manifest other than the confirmed one, no run without its own deadline. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-ACTIONS` (the same two actions; Restore's preview now also names the sign-in tokens that stay revoked). |

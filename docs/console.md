@@ -901,6 +901,7 @@ opens the page it pointed at.
 | `/automation/residents/<name>` | One resident, each fact said once: one status line (segment, beat, restarts, today's money, and the sentence its state needs); Its page, its living page first ([residents](residents.md#its-living-page): its state when it is not live, and for an operator its summary with its tone, numbers, questions with their answer forms or who answered what and when (their words whole within the panel's share, past it cut with a link to `?question=<id>`, which draws that one whole), then its tables, lists and text, an item linked only for a repository it reads and a run only where it exists; a viewer its tone, time and questions' fixed words; an agent token its counts); Messages, where its entry declares `messages` ([residents](residents.md#messages-in-the-console): the box to send it one where people may and its worker delivers them, the thread newest first with each answer under its message and Withdraw, a viewer its counts and states, never a word); What it gets, one line per kind (image, where it runs and its lease, models with their input rates and keys by name (or that its entry names none) or its forge credential, what it reaches with a grant found not holding or a proxy no check could read, what it reads, where its worker reads items for it its Forge read line (its repositories as its entry spells them, for an operator, "through its worker, marked as from outside", and how many of its 30 it read this UTC hour, "Not known" where that could not be read, never 0; [residents](residents.md#an-items-text)), its exchange, its pages); Segments (started, lasted, why it ended, settled, the settle rule said once); Pages, the files it keeps in `/pages` ([residents](residents.md#its-pages)); and More, folded: its lifecycle feed copy, its entry as read-only text and its audit rows, on its own host only (a console on another host names that host). An operator's Pause or Resume is in the title bar, and Message it where the box is drawn. A name that is no resident's name is refused; one the triggers file does not hold is the 404 below. |
 | `/fleet/host?name=build3` | One host's heartbeat, running and waiting jobs, leftover containers with Remove and Remove all, retained workspaces, slots and budgets, seven-day capacity, registry and doctor. The host facts update live; capacity is read when the page opens. |
 | `/fleet/venue?name=podman` | One venue's capabilities, all fourteen isolation declarations and asserters, every published applicable floor, host observations, credential custody and four-venue comparison. Read once, with no runtime probes. |
+| `/fleet/locks` | The named locks ([Locks](#locks)): each lock the triggers file names with the triggers naming it, its state and holder, who waits oldest first and when each gives up, how a lock is set, and every state a lock can be in. Read once, no change made here. |
 | `/automation` | Automation's All: everything that starts work on its own in one list (the triggers, the watch rules, the merge grants, the residents but the [fleet chat](fleet-chat.md), which acts only while a person is in the chat, and the dispatchers), each with what starts it and its state and a link to its page; how many of each kind, and Check an event; what is in shadow or paused, and the kill switch on Fleet that stops them all. |
 | `/automation/triggers` | Every rule as "when this happens, run that", with filters, a week of schedules, spend by rule and tabs for Rules, Watch and Dispatchers. |
 | `/automation/check` | Which rule a hypothetical event would start, read only. |
@@ -959,6 +960,21 @@ that worker started. A conditional enforced word becomes asserted where its obse
 fail a floor even on a host that does not bless the venue. Capability words describe what the venue can serve and
 are not guarantees compared by floors. Commands and queue error details are operators' alone; viewers see sentence
 fixes, and read-only consoles offer no mutations.
+
+### Locks
+
+Fleet's Locks tab (`/fleet/locks`) shows the named locks ([named locks](locks.md)): every lock a trigger names in
+`run.locks`, the triggers naming it (each a link to its page), its state (free, held, its holder's host stopped, kept
+by a container not confirmed gone, a claim no worker wrote, or not known when Valkey does not answer), the run holding
+it with its host and the claim's time left, and how many wait. Who waits lists each lock's line oldest first, by when
+each job was made, with how long it has waited and when it gives up; cancel a waiting job on its run page. A waiting
+run's own page, Overview and the waitlists say the same: the lock to an operator, "a named lock" to anyone else, the
+run holding it, its place in line, when it gives up, and that it holds no project slot, with a link to this tab.
+
+A person sets a trigger's locks on its page, in One at a time with (`trigger-run-set`, names comma or space separated,
+up to four); its hint names the locks other triggers already name. Taking a lock away is said on its own line in the
+preview, since its jobs may then run beside another trigger's. The wait limit, `PI_LOCK_WAIT_MAX_MS`, is a host's
+setting in Settings, Connections, the host's environment.
 
 ### Look and theme
 

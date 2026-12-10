@@ -22,7 +22,7 @@ export const SECTIONS = Object.freeze([
   Object.freeze({ id: "runs", label: "Runs", icon: "runs", page: "runs", tabs: Object.freeze([["runs", "Runs"], ["sandboxes", "Sandboxes", "operator"], ["zero-touch", "Zero touch"]]) }),
   Object.freeze({ id: "projects", label: "Projects", icon: "folder", page: "projects", tabs: Object.freeze([["projects", "All projects"], ["projects-timeline", "Timeline"], ["projects-lists", "Lists"]]) }),
   Object.freeze({ id: "automation", label: "Automation", icon: "bolt", page: "automation", tabs: Object.freeze([["automation", "All"], ["triggers", "Triggers"], ["watch", "Watch"], ["dispatchers", "Dispatchers"], ["residents", "Residents"], ["starters", "Starters"]]) }),
-  Object.freeze({ id: "fleet", label: "Fleet", icon: "fleet", page: "fleet", tabs: Object.freeze([["fleet", "Hosts"], ["fleet#p-venues", "Venues"]]) }),
+  Object.freeze({ id: "fleet", label: "Fleet", icon: "fleet", page: "fleet", tabs: Object.freeze([["fleet", "Hosts"], ["fleet#p-venues", "Venues"], ["locks", "Locks"]]) }),
   Object.freeze({ id: "spend", label: "Spend", icon: "spend", page: "insights", tabs: Object.freeze([["insights", "Spend"], ["insights-budget-split", "Budget split"], ["insights-capacity", "Capacity"], ["insights-breakdown", "Breakdown"], ["insights-flows", "Flows map"], ["models", "Models"]]) }),
   Object.freeze({ id: "settings", label: "Settings", icon: "config", page: "config", tabs: Object.freeze([["secrets", "Secrets"], ["connections", "Connections"], ["devices", "Access"], ["audit", "Audit log", "operator"], ["updates", "Updates"]]) }),
 ]);
