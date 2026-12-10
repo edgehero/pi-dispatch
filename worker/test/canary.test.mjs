@@ -279,28 +279,32 @@ async function signalledRuntime({ onContainer = null, onInspect = null } = {}) {
 	writeFileSync(join(logs, "one.json"), JSON.stringify(original("one", { session: { resumed: false, reason: "disabled", bytes: null } })));
 	writeFileSync(join(root, "triggers.json"), JSON.stringify({ triggers: [], modelRoles: { default: { editor: candidate } } }));
 	const counters = new Map(), dockerCalls = [];
+	let checkouts = 0;
 	const redis = { on() {}, async ping() {}, disconnect() {}, async scan() { return ["0", []]; }, async set(k, v) { if (counters.has(k)) return null; counters.set(k, v); return "OK"; }, async eval(script, _n, key, token) { if (counters.get(key) !== token) return 0; if (script.includes("DEL")) counters.delete(key); return 1; }, async get(k) { return counters.get(k) ?? null; }, async incr(k) { return this.incrby(k, 1); }, async incrby(k, n) { const value = Number(counters.get(k) ?? 0) + Number(n); counters.set(k, value); return value; }, async decr(k) { return this.incrby(k, -1); }, async decrby(k, n) { return this.incrby(k, -n); }, async expire() {} };
 	const signals = new EventEmitter();
 	const realExec = promisify(execFile);
 	const runtime = await createCanaryRuntime({ env: { PI_LOGS_DIR: logs, PI_JOBS_DIR: jobs, PI_SANDBOX_DIR: join(root, "sandboxes"), PI_TRIGGERS_FILE: join(root, "triggers.json"), PI_SETTINGS_FILE: join(root, "settings.json"), PI_MAX_COST_USD: "1", ANTHROPIC_API_KEY: "provider-only", PI_AUTH_FROM_PI: "0" }, options: { ...options, model: candidate, count: 2 }, now, signals,
-		execCommand: async (bin, args, opts) => { if (bin === "git") { await onInspect?.(signals); return realExec(bin, args, opts); } dockerCalls.push(args); return { stdout: "", stderr: "" }; },
+		execCommand: async (bin, args, opts) => { if (bin === "git") { if (args.includes("checkout")) checkouts++; await onInspect?.(signals); return realExec(bin, args, opts); } dockerCalls.push(args); return { stdout: "", stderr: "" }; },
 		redisFactory: () => redis, queueFactory: () => ({ async getJobCounts() { return { active: 0 }; }, async isPaused() { return false; }, async close() {} }), imagePreflightFactory: () => async () => ({ ok: true, capabilities: ["costCap", "modelPolicy", "modelRoles", "exitAuth", "anyUid"] }),
 		containerFactory: () => async (args) => {
 			await onContainer?.(signals, args);
 			await new Promise((resolve) => { if (args.signal.aborted) return resolve(); args.signal.addEventListener("abort", resolve, { once: true }); });
 			return { code: 137, aborted: true, exitLineCode: null, exitAuth: null, tokens: null, usage: null };
 		} });
-	return { runtime, signals, dockerCalls, counters, candidate, records: [original("one"), original("two", { endedAt: new Date(instant - 2000).toISOString() })] };
+	return { runtime, signals, dockerCalls, counters, candidate, records: [original("one"), original("two", { endedAt: new Date(instant - 2000).toISOString() })], gitCheckouts: () => checkouts };
 }
 
 test("issue #1293 PR 6c: one stop handler holds from before the lease to the end of close; a SIGTERM during a replay stops its container, starts no other, and gives the lease back, and a second one changes nothing", async () => {
-	const w = await signalledRuntime({ onContainer: (signals) => queueMicrotask(() => { signals.emit("SIGTERM"); signals.emit("SIGTERM"); }) });
+	// Whether the replay's docker stop was asked at the signal itself, not a second later by the pause poll.
+	let stoppedAtSignal = null;
+	const w = await signalledRuntime({ onContainer: (signals) => queueMicrotask(() => { signals.emit("SIGTERM"); stoppedAtSignal = w.dockerCalls.some((a) => a[0] === "stop"); signals.emit("SIGTERM"); }) });
 	assert.equal(w.signals.listenerCount("SIGTERM"), 1, "attached while the runtime lives");
 	assert.equal(w.signals.listenerCount("SIGINT"), 1);
 	assert.equal(w.counters.has(CANARY_LOCK_KEY), true, "the lease is held");
 	try {
 		// The first replay is stopped by the signal; the second is never started.
 		await assert.rejects(executeCanary({ ...options, model: w.candidate, count: 2 }, { ...w.runtime, records: w.records, inspectSource: async (r) => w.runtime.inspectSource({ ...r, jobId: "one" }), now, id: (() => { let n = 0; return () => `canary-${++n}`; })() }), /canary experiment was stopped/);
+		assert.equal(stoppedAtSignal, true, "the replay is stopped at the signal");
 		assert.equal(w.dockerCalls.filter((a) => a[0] === "stop").length, 1, "one docker stop, for the replay that ran, however many signals");
 		assert.deepEqual(w.dockerCalls.find((a) => a[0] === "stop"), ["stop", "-t", "5", "canary-1"]);
 		assert.ok(w.dockerCalls.some((a) => a.join(" ") === "rm -f canary-1"), "its container removed");
@@ -316,7 +320,9 @@ test("issue #1293 PR 6c: one stop handler holds from before the lease to the end
 test("issue #1293 PR 6c: a SIGTERM before any replay (choosing its sources) starts none and still gives the lease back", async () => {
 	const w = await signalledRuntime({ onInspect: (signals) => signals.emit("SIGTERM") });
 	try {
-		await assert.rejects(executeCanary({ ...options, model: w.candidate, count: 1 }, { ...w.runtime, records: [w.records[0]], now }), /canary experiment was stopped/);
+		// Two sources: the signal lands while the first is restored, and the second is never restored.
+		await assert.rejects(executeCanary({ ...options, model: w.candidate, count: 2 }, { ...w.runtime, records: w.records, inspectSource: async (r) => w.runtime.inspectSource({ ...r, jobId: "one" }), now }), /canary experiment was stopped/);
+		assert.equal(w.gitCheckouts(), 1, "the second source is not restored after the signal");
 		assert.equal(w.dockerCalls.filter((a) => a[0] === "run").length, 0, "no proxy and no replay started");
 	} finally {
 		await w.runtime.close();

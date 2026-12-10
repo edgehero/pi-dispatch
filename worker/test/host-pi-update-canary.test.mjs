@@ -55,6 +55,7 @@ test("the pi to update is the account's own on its PATH, never pi-dispatch's cop
 	assert.equal(ownPi({ env: { PATH: "/x" }, resolve: resolve(shim) }), null, "the PATH's pi is pi-dispatch's own copy behind a link");
 	assert.equal(ownPi({ env: { PATH: "/x" }, resolve: resolve(null) }), null, "no pi on the PATH");
 	assert.equal(ownPi({ env: { PATH: "/x" }, resolve: () => ({ path: bundled, from: "the installed @earendil-works/pi-coding-agent" }) }), null, "the fallback is never the person's");
+	assert.equal(ownPi({ env: { PATH: "/x" }, resolve: ({ env }) => (env.PATH === "" ? { path: bundled, from: "the installed @earendil-works/pi-coding-agent" } : { path: own, from: "the installed @earendil-works/pi-coding-agent" }) }), null, "a pi found anywhere but the PATH is not the account's own, whatever file it is");
 });
 
 test("pi --version is asked asynchronously and bounded; anything but a version is none", async () => {
