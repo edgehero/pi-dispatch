@@ -2700,3 +2700,62 @@ test("unticking the box before trying again sends the next attempt without remem
   w.submit(w.document.getElementById("login-form"));
   assert.deepEqual(calls(w, "/login").map((c) => c.body), [{ token: "tok-1", remember: true }, { token: "tok-2" }]);
 });
+
+// Issue #1293 (PR 6b): a subscription's sign-in on the host that owns it, followed in the connection's box.
+stateTest("a sign-in on its owner host: the confirm's session followed in the connection's box, its link opened in a new tab, its answer posted once and cleared, its cancel posted", async () => {
+  const SESSION = "5e".repeat(16);
+  const markup = readFileSync(new URL("./fixtures/console/panels/connections-subscription.operator.html", import.meta.url), "utf8");
+  const w = await boot(markup, { url: "/settings/connections", timers: fakeTimers(NOW) });
+  // On load the box asks whether this person already runs a sign-in of the connection (a reload picks it up again).
+  await w.fetch.open("/api/host/login?host=mini1&connection=claude-work").answer(200, { none: true });
+  w.submit(formOf(w, "host-auth-login"));
+  assert.deepEqual(w.fetch.open("/api/act/host-auth-login/preview").body, { host: "mini1", connection: "claude-work" });
+  await w.fetch.open("/api/act/host-auth-login/preview").answer(200, { ok: true, ticket: "login-ticket", action: "host-auth-login", html: bar({ title: "Sign in claude-work on mini1" }) });
+  slotOf(w).querySelector("[data-confirm]").click();
+  await w.fetch.open("/api/act/host-auth-login/confirm").answer(200, { ok: true, action: "host-auth-login", host: "mini1", connection: "claude-work", loginSession: SESSION, change: { summary: "Started" } });
+  assert.equal(w.reloads ?? 0, 0, "never reloaded away from the session");
+  const live = w.document.querySelector("[data-host-login-live]");
+  assert.equal(live.hidden, false);
+  await w.fetch.open(`/api/host/login?host=mini1&session=${SESSION}`).answer(200, { session: SESSION, host: "mini1", connection: "claude-work", state: "running", frames: [{ t: "link", url: "https://claude.ai/oauth/authorize?x=1" }, { t: "code", code: "ABCD-1234" }], ask: { n: 1, t: "ask", kind: "text", hint: "callback-url" }, outcome: null });
+  const link = live.querySelector("a");
+  assert.equal(text(link), "Open the provider's sign-in page");
+  assert.equal(link.href ?? link.getAttribute("href"), "https://claude.ai/oauth/authorize?x=1");
+  assert.equal(link.target ?? link.getAttribute("target"), "_blank", "in a new tab");
+  assert.match(text(live), /Type this code there: ABCD-1234/);
+  assert.match(text(live), /Paste the whole address the browser ended on/);
+  const input = live.querySelector("input[data-host-login-answer]");
+  w.type(input, "http://localhost:1455/auth/callback?code=client-canary");
+  w.submit(live.querySelector("form"));
+  const answer = w.fetch.open("/api/host/login/answer");
+  assert.deepEqual(answer.body, { host: "mini1", session: SESSION, ask: 1, text: "http://localhost:1455/auth/callback?code=client-canary" });
+  assert.equal(input.value, "", "cleared as it is sent");
+  await answer.answer(200, { ok: true });
+  await w.fetch.open(`/api/host/login?host=mini1&session=${SESSION}`).answer(200, { session: SESSION, state: "running", frames: [{ t: "link", url: "https://claude.ai/oauth/authorize?x=1" }], ask: null, outcome: null });
+  assert.equal(text(live).includes("client-canary"), false, "the answer is never shown back");
+  live.querySelectorAll("button").find((b) => text(b) === "Cancel the sign-in").click();
+  assert.deepEqual(w.fetch.open("/api/host/login/cancel").body, { host: "mini1", session: SESSION });
+  await w.fetch.open("/api/host/login/cancel").answer(200, { ok: true });
+  await w.fetch.open(`/api/host/login?host=mini1&session=${SESSION}`).answer(200, { session: SESSION, state: "failed", frames: [], ask: null, outcome: { t: "failed", code: "auth-login-cancelled" } });
+  assert.match(text(live), /The sign-in on mini1 ended: auth-login-cancelled\./);
+  // A usage read says the windows it read in the slot.
+  w.submit(formOf(w, "host-auth-usage"));
+  await w.fetch.open("/api/act/host-auth-usage/preview").answer(200, { ok: true, ticket: "usage-ticket", action: "host-auth-usage", html: bar({ title: "Read claude-work's usage on mini1" }) });
+  slotOf(w).querySelector("[data-confirm]").click();
+  await w.fetch.open("/api/act/host-auth-usage/confirm").answer(200, { ok: true, action: "host-auth-usage", usageLine: "mini1 read claude-work's usage: five-hour window 42% used. Its quota is available.", change: { summary: "Read" } });
+  assert.match(text(slotOf(w)), /mini1 read claude-work's usage: five-hour window 42% used\./);
+});
+
+stateTest("a sign-in under way is picked up again after a reload, and leaving the page clears an answer typed and not sent", async () => {
+  const SESSION = "6f".repeat(16);
+  const markup = readFileSync(new URL("./fixtures/console/panels/connections-subscription.operator.html", import.meta.url), "utf8");
+  const w = await boot(markup, { url: "/settings/connections", timers: fakeTimers(NOW) });
+  await w.fetch.open("/api/host/login?host=mini1&connection=claude-work").answer(200, { session: SESSION, state: "running", frames: [], ask: { n: 2, t: "ask", kind: "text", hint: "code" }, outcome: null });
+  const live = w.document.querySelector("[data-host-login-live]");
+  assert.match(text(live), /Paste the code the provider shows/);
+  const input = live.querySelector("input[data-host-login-answer]");
+  w.type(input, "typed-not-sent");
+  w.windowEvent("pagehide", { persisted: false });
+  assert.equal(input.value, "");
+  w.tick(2000);
+  assert.ok(calls(w, `/api/host/login?host=mini1&session=${SESSION}`).length >= 1, "it goes on reading the session");
+});

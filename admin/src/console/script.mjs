@@ -1082,6 +1082,103 @@ export const CONSOLE_SCRIPT = `"use strict";
       });
     });
   })(loginBoxes[lb]);
+  // ---- issue #1293 (PR 6b): a subscription's sign-in on the host that owns it ----
+  // Each [data-host-login-box] follows one sign-in session its host's worker runs, once the person confirmed Sign in (the
+  // confirm's answer names the session) or, after a reload, the person's own session of that connection the console still
+  // keeps. Every 2 s it reads the session's frames: the provider's page as a link to open in a new tab, a code to type
+  // there, the question it asks as a small form, and how it ended. The answer is posted once, sealed by the console to the
+  // host's key; its field is emptied as it is sent and on pagehide, and it is never kept in this page.
+  var hostLoginBoxes = {};
+  var hostLoginEls = typeof document.querySelectorAll === "function" ? document.querySelectorAll("[data-host-login-box]") : [];
+  for (var hb = 0; hb < hostLoginEls.length; hb++) (function (box) {
+    var live = box.querySelector("[data-host-login-live]");
+    var host = box.getAttribute("data-host");
+    var connection = box.getAttribute("data-connection");
+    if (!live || !host || !connection) return;
+    var id = null;
+    var shown = "";
+    var timer = null;
+    function el(tag, text, cls) { var e = document.createElement(tag); if (text !== undefined && text !== null) e.textContent = text; if (cls) e.className = cls; return e; }
+    function say(text) { live.hidden = false; live.textContent = text; }
+    function show(state) {
+      var key = JSON.stringify(state);
+      if (key === shown) return;
+      shown = key;
+      live.hidden = false;
+      live.textContent = "";
+      (state.frames || []).forEach(function (f) {
+        var kind = f.t;
+        if (kind === "link") { var p = el("p"); var a = el("a", "Open the provider's sign-in page", "link"); a.href = f.url; a.target = "_blank"; a.rel = "noopener noreferrer"; p.appendChild(a); live.appendChild(p); }
+        if (kind === "code") { var c = el("p", "Type this code there: "); c.appendChild(el("b", f.code)); live.appendChild(c); }
+      });
+      var ended = state.outcome ? state.outcome.t : null;
+      if (ended === "done") live.appendChild(el("p", "Signed in on " + host + ": " + connection + " is " + state.outcome.state + "."));
+      if (ended === "failed") live.appendChild(el("p", "The sign-in on " + host + " ended: " + state.outcome.code + "."));
+      if (state.state === "gone") live.appendChild(el("p", "The sign-in on " + host + " is no longer kept: it ended a while ago. Reload to see the connection's state."));
+      if (state.state === "running" && state.ask) {
+        var ask = state.ask;
+        var form = el("form", null, "sa-login__ask");
+        var label = el("label", ask.kind === "select" ? "Choose one" : ask.hint === "callback-url" ? "Paste the whole address the browser ended on, the page on port 1455 that did not load" : "Paste the code the provider shows");
+        var input;
+        if (ask.kind === "select") {
+          input = document.createElement("select");
+          (ask.options || []).forEach(function (o) { var opt = el("option", o.label); opt.value = String(o.n); input.appendChild(opt); });
+        } else {
+          input = document.createElement("input");
+          input.className = "input input--code";
+          input.autocomplete = "off";
+          input.setAttribute("data-host-login-answer", "");
+        }
+        input.id = "sa-host-login-answer-" + host + "-" + connection;
+        label.htmlFor = input.id;
+        var send = el("button", "Send", "btn btn--sm");
+        send.setAttribute("type", "submit");
+        form.appendChild(label); form.appendChild(input); form.appendChild(send);
+        form.addEventListener("submit", function (ev) {
+          ev.preventDefault();
+          var text = input.value;
+          input.value = "";
+          send.disabled = true;
+          post("/api/host/login/answer", { host: host, session: id, ask: ask.n, text: text }, true).then(function (r) {
+            text = null;
+            shown = "";
+            if (!r.ok) { live.appendChild(el("p", errorOf(r))); send.disabled = false; return; }
+            poll();
+          }, function () { text = null; send.disabled = false; live.appendChild(el("p", "The console could not be reached, so the answer may not have been sent. Read what the sign-in shows before you answer again.")); });
+        });
+        live.appendChild(form);
+      }
+      if (state.state === "running") {
+        var stop = el("button", "Cancel the sign-in", "btn btn--sm btn--ghost");
+        stop.setAttribute("type", "button");
+        stop.addEventListener("click", function () { stop.disabled = true; post("/api/host/login/cancel", { host: host, session: id }, true).then(function (r) { if (!r.ok) live.appendChild(el("p", errorOf(r))); shown = ""; poll(); }); });
+        live.appendChild(stop);
+      }
+    }
+    function poll() {
+      if (timer !== null) { clearTimeout(timer); timer = null; }
+      if (id === null || typeof fetch !== "function") return;
+      fetch("/api/host/login?host=" + encodeURIComponent(host) + "&session=" + encodeURIComponent(id), { credentials: "same-origin" }).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (json) { return { ok: res.ok, status: res.status, body: json }; });
+      }).then(function (r) {
+        if (!r.ok) { if (r.status === 503) timer = setTimeout(poll, 4000); else say(errorOf(r)); return; }
+        show(r.body);
+        if (r.body.state === "running") timer = setTimeout(poll, 2000);
+      }).catch(function () { timer = setTimeout(poll, 4000); });
+    }
+    hostLoginBoxes[host + "/" + connection] = function (session) { id = session; shown = ""; say("The sign-in is starting on " + host + "."); poll(); };
+    // After a reload: this person's own session of the connection, where the console still keeps one running.
+    if (typeof fetch === "function") fetch("/api/host/login?host=" + encodeURIComponent(host) + "&connection=" + encodeURIComponent(connection), { credentials: "same-origin" }).then(function (res) { return res.ok ? res.json() : null; }).then(function (b) {
+      if (id === null && b && typeof b.session === "string" && b.state === "running") { id = b.session; show(b); timer = setTimeout(poll, 2000); }
+    }).catch(function () { /* nothing to pick up */ });
+  })(hostLoginEls[hb]);
+  /** The confirm of Sign in named its session: the connection's box follows it. False where this page has no such box. */
+  function followHostLogin(b) {
+    var start = b && typeof b.host === "string" && typeof b.connection === "string" ? hostLoginBoxes[b.host + "/" + b.connection] : null;
+    if (typeof start !== "function" || typeof b.loginSession !== "string" || !(new RegExp("^[a-f0-9]{32}$")).test(b.loginSession)) return false;
+    start(b.loginSession);
+    return true;
+  }
   document.addEventListener("submit", function (ev) {
     var form = ev.target;
     if (ev.defaultPrevented || !form || typeof form.matches !== "function" || !form.matches("form.filterbar")) return;
@@ -1409,7 +1506,7 @@ ${FIT_JS}
   var secretShownBox = null;
   var secretShownTimer = null;
   function clearProviderKeyFields() {
-    var fields = typeof document.querySelectorAll === "function" ? document.querySelectorAll('form[data-provider-key-form] input[name="value"], form[data-secret-form] input[name="value"]') : [];
+    var fields = typeof document.querySelectorAll === "function" ? document.querySelectorAll('form[data-provider-key-form] input[name="value"], form[data-secret-form] input[name="value"], input[data-host-login-answer]') : [];
     for (var pk = 0; pk < fields.length; pk++) fields[pk].value = "";
   }
   function endSetupPrivate() {
@@ -1838,6 +1935,14 @@ ${FIT_JS}
           if (!showSetupInvitation(b.invitation, confirmStarted, b.viewer)) slotSays("The viewer was created, but the private invitation could not be displayed safely. Mint a new link on the host; do not add the viewer again.");
           return;
         }
+        // Issue #1293 (PR 6b): a sign-in started on its host: its box follows the session, so the page is not reloaded away.
+        if (slotAction === "host-auth-login" && b.loginSession) {
+          if (followHostLogin(b)) closeSlot();
+          else slotSays("The sign-in started on " + (typeof b.host === "string" ? b.host : "its host") + ", but this page cannot follow it. Reload: the connection's box picks it up again.");
+          return;
+        }
+        // A usage read says the windows it read here; the page shows them too once the host publishes its status.
+        if (slotAction === "host-auth-usage" && typeof b.usageLine === "string") { slotSays(b.usageLine); slotDisable("[data-cancel]", false); return; }
         // Issue #1293 (PR 5): a generated webhook secret its host could not set at the forge, shown once, never reloaded away.
         if (slotAction === "host-webhook-secret" && b.secretShown) {
           if (!showSecretOnce(b.secretShown, null)) slotSays("The secret was written on its host, but it could not be shown here safely. Generate another through Replace; it was not kept.");

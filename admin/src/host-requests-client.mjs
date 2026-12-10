@@ -13,6 +13,10 @@
  *     with the version the row publishes where its worker answers none.
  *   - A `.env` change of a key the registry classes `local` (issue #1293 PR 4, `INT-ENV-REGISTRY`) never takes the queue:
  *     the console's own setup child alone, on its own host under the grant, and `key-local` everywhere else.
+ *   - A sign-in (issue #1293 PR 6b, `auth-login`) takes the queue alone, and only where the row publishes a seal key, since
+ *     its answer to whatever the provider asks (a code, a callback address) is sealed as a secret's value is, bound to the
+ *     session and the question's number; a sign-out, a usage read and a trial take the queue alone too, having no child
+ *     operation. The console's own host keeps its browser sign-in (`setup-login.mjs`) where its worker takes no requests.
  *   - A secret's set (issue #1293 PR 5, `INT-HOST-SEAL-KEY`) takes the queue alone, the console's own host included, and
  *     only where the row publishes a seal key (`no-seal-key` before anything is asked otherwise). Its value is sealed
  *     here at the apply, after the request's id is made, to the key the row publishes now, which must be the key id the
@@ -29,9 +33,16 @@ import { HOST_CHILD_OPERATIONS, HOST_LIMITS, HOST_OPERATIONS, HOST_PHASES, hostI
 import { enqueueHostRequest, waitHostRequest } from "@edgehero/pi-dispatch/host-requests";
 import { envKeyOf } from "@edgehero/pi-dispatch/env-registry";
 import { sealForHost } from "@edgehero/pi-dispatch/host-seal";
+import { hostLoginKey, loginSealKey, parseLoginRecord } from "@edgehero/pi-dispatch/host-auth";
 
 /** Whether a host operation is a secret's set (`mode` Add or Replace), whose value travels sealed and only by the queue. */
 export const secretOp = (op, input) => op === "env-set" && (input?.mode === "add" || input?.mode === "replace");
+/** Whether a host operation is a sign-in's answer (issue #1293 PR 6b), which travels sealed as a secret's value does. */
+export const loginAnswer = (op, input) => op === "auth-login" && input?.step === "answer";
+/** Whether a host operation carries a value sealed to the host's key at its apply. */
+export const sealedOp = (op, input) => secretOp(op, input) || loginAnswer(op, input);
+/** The key name a sealed value is bound to: a secret's own name, a sign-in answer's connection, session and question. */
+const sealKeyOf = (op, input) => (secretOp(op, input) ? input.key : loginSealKey(input));
 
 /** Whether a host operation names a `.env` key only the console's own host may change (`INT-ENV-REGISTRY` `local`). */
 export const localKeyOp = (op, input) => (op === "env-set" || op === "env-unset") && envKeyOf(input?.key)?.class === "local";
@@ -64,7 +75,9 @@ export function rowOfRead(read, host) {
  */
 export function hostTransport({ host, op, input = {}, row, rowUnread = false, selfHost = null, childGranted = false, childOperations = [], local = false }) {
   // A secret's set: the queue alone, where the row says its worker answers and publishes its seal key; never the child.
-  if (secretOp(op, input)) {
+  // A sign-in too (issue #1293 PR 6b), every step: what the provider asks is answered sealed, so a host that publishes no
+  // seal key is refused before its session starts rather than at its first question.
+  if (secretOp(op, input) || op === "auth-login") {
     if (rowUnread === true) return { refused: "registry-unread" };
     if (!row) return { refused: "host-not-live" };
     if (!(Number.isSafeInteger(row.hostRequests) && row.hostRequests >= 1)) return { refused: "host-takes-no-requests", version: typeof row.version === "string" && /^[0-9A-Za-z.+-]{1,32}$/.test(row.version) ? row.version : null };
@@ -115,10 +128,11 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
    */
   async function askHost({ host, op, phase, input = {}, expected, by, secret = null }) {
     const refused = (reason, extra = {}) => ({ state: "refused", reason, ...extra });
-    const sealedOp = secretOp(op, input);
+    const sealing = sealedOp(op, input);
+    const keyed = sealing || op === "auth-login";
     if (typeof host !== "string" || !WORKER_NAME_RE.test(host) || !HOST_OPERATIONS.includes(op) || !HOST_PHASES.includes(phase) || hostInputOf(op, input) === null || input?.sealed !== undefined) { secret?.value?.fill?.(0); return refused("invalid-request"); }
-    // A secret's value rides its apply alone, and only for a secret's set.
-    if ((secret !== null) !== (sealedOp && phase === "apply") || (secret !== null && (!Buffer.isBuffer(secret.value) || typeof secret.keyId !== "string"))) { secret?.value?.fill?.(0); return refused("invalid-request"); }
+    // A sealed value rides its apply alone, and only for a secret's set or a sign-in's answer.
+    if ((secret !== null) !== (sealing && phase === "apply") || (secret !== null && (!Buffer.isBuffer(secret.value) || typeof secret.keyId !== "string"))) { secret?.value?.fill?.(0); return refused("invalid-request"); }
     let way;
     try {
       way = await route({ host, op, input });
@@ -139,7 +153,7 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
       if (way.row?.sealKeyId !== secret.keyId) { secret.value.fill(0); return refused("seal-key-changed"); }
       let sealed;
       try {
-        sealed = sealForHost({ sealKey: way.row.sealKey, sealKeyId: way.row.sealKeyId, binding: { id, host, key: input.key, op, requestedAt }, value: secret.value });
+        sealed = sealForHost({ sealKey: way.row.sealKey, sealKeyId: way.row.sealKeyId, binding: { id, host, key: sealKeyOf(op, input), op, requestedAt }, value: secret.value });
       } catch {
         return refused("no-seal-key");
       } finally {
@@ -156,7 +170,7 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
     if (secret !== null && waited.state === "timeout" && waited.last === "pending") await withdraw(queue, id);
     if (waited.state === "done") {
       // A secret's answer names the seal key id the row published when it was asked, for the preview's key line and pin.
-      const result = { ...waited.result, transport: "queue", ...(sealedOp ? { sealKeyId: typeof way.row?.sealKeyId === "string" ? way.row.sealKeyId : null } : {}) };
+      const result = { ...waited.result, transport: "queue", ...(keyed ? { sealKeyId: typeof way.row?.sealKeyId === "string" ? way.row.sealKeyId : null } : {}) };
       if (phase === "apply" && result.state === "applied") {
         asks.push({ host, op, at: Number(now()), ...(op === "worker-restart" ? { startedAt: typeof way.row?.startedAt === "string" || Number.isSafeInteger(way.row?.startedAt) ? Number(way.row.startedAt) : null } : {}) });
         prune();
@@ -167,9 +181,28 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
     return phase === "apply" ? { state: "unknown", reason: "host-did-not-answer", transport: "queue" } : refused("host-did-not-answer");
   }
 
+  /**
+   * Issue #1293 (PR 6b): a sign-in session's published record on `host` (`host:login:<host>:<session>`), read through the
+   * host's own queue's client and held to its shape (`parseLoginRecord`): `{ record }`, `{ gone: true }` where none is
+   * kept (never started, or past its TTL), `{ unreachable: true }` where Valkey did not answer in 3 seconds.
+   */
+  async function readLogin(host, session) {
+    if (typeof host !== "string" || !WORKER_NAME_RE.test(host) || typeof session !== "string" || !/^[a-f0-9]{32}$/.test(session)) return { gone: true };
+    try {
+      const redis = await Promise.race([queueFor(host).client, new Promise((_, reject) => setTimeout(reject, 3_000, new Error("no client")).unref?.())]);
+      const raw = await Promise.race([redis.get(hostLoginKey(host, session)), new Promise((_, reject) => setTimeout(reject, 3_000, new Error("no answer")).unref?.())]);
+      if (raw === null || raw === undefined) return { gone: true };
+      const record = parseLoginRecord(raw, { host, session });
+      return record ? { record } : { gone: true };
+    } catch {
+      return { unreachable: true };
+    }
+  }
+
   return {
     askHost,
     route,
+    readLogin,
     /** A request the setup child applied for this host (the child transport), remembered as the queue's are. */
     note({ host, op }) {
       if (typeof host !== "string" || !WORKER_NAME_RE.test(host) || !HOST_OPERATIONS.includes(op)) return;

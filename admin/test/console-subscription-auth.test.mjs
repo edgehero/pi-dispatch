@@ -13,11 +13,17 @@ const NOW = Date.UTC(2026, 9, 31, 12);
 const draw = (page, value, options = {}) => String((page === "connections" ? connectionsSubscriptionAuth : modelsSubscriptionQuota)({ role: "operator", readOnly: false, now: NOW, data: { now: NOW, [page]: { subscriptionAuth: value } }, ...options }));
 const text = value => value.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
-test("Connections separates exact adapter compatibility from credential health and offers only terminal commands", () => {
+test("Connections separates exact adapter compatibility from credential health, and offers its owner host's buttons with the commands folded below (#1293 PR 6b)", () => {
   const value = consoleSubscriptionFixture(NOW), doc = draw("connections", value);
   for (const fact of ["pi-anthropic-oauth@0.3.6", "mini1", "Pinned artifact verified; job checks remain", "Connected", "2026-10-31 13:00:00 UTC", "Disabled"]) assert.ok(text(doc).includes(fact), fact);
-  assert.match(text(doc), /pi-dispatch auth login claude-work/); assert.match(text(doc), /pi-dispatch auth logout claude-work/);
-  assert.doesNotMatch(doc, /<form|data-action=|oauth\/|accessToken/);
+  // Sign in, Sign out and Read usage, each a person's form naming the owner host and the connection, never a token.
+  for (const action of ["host-auth-login", "host-auth-logout", "host-auth-usage"]) assert.ok(doc.includes(`<form class="act" data-action="${action}" autocomplete="off"><input type="hidden" name="host" value="mini1"><input type="hidden" name="connection" value="claude-work">`), action);
+  assert.match(doc, /data-host-login-box data-host="mini1" data-connection="claude-work"/, "the box the page's script follows the session in");
+  // The commands stay, folded below the buttons, closed.
+  const fold = /<details class="fallback"><summary>[^]*?Or on the host<\/summary><div class="fallback__b">([^]*?)<\/div><\/details>/g;
+  const folded = [...doc.matchAll(fold)].map((m) => text(m[1])).join(" ");
+  assert.match(folded, /pi-dispatch auth login claude-work/); assert.match(folded, /pi-dispatch auth logout claude-work/); assert.match(folded, /pi-dispatch auth usage claude-work/);
+  assert.doesNotMatch(doc, /oauth\/|accessToken/);
   const unknown = draw("connections", consoleSubscriptionFixture(NOW, v => { delete v.connections[0].compatibility; }));
   assert.match(unknown, /Compatibility not published/); assert.doesNotMatch(unknown, /Pinned artifact verified; job checks remain/);
 });
@@ -62,9 +68,9 @@ test("issue #1046: the usage refresh is offered only where the adapter reads usa
   const chatgpt = (v) => { Object.assign(v.connections[0], { id: "chatgpt-main", provider: "openai", adapter: "openai-chatgpt" }); };
   for (const page of ["models", "connections"]) {
     const claude = text(draw(page, consoleSubscriptionFixture(NOW)));
-    assert.match(claude, /Refresh quota observations/, page); assert.match(claude, /pi-dispatch auth usage claude-work/, page);
+    assert.match(claude, /Read usage/, page); assert.match(claude, /pi-dispatch auth usage claude-work/, page);
     const openai = text(draw(page, consoleSubscriptionFixture(NOW, chatgpt)));
-    assert.doesNotMatch(openai, /Refresh quota observations|auth usage/, page);
+    assert.doesNotMatch(openai, /Read usage|auth usage/, page);
     // An adapter the page does not know is offered no usage refresh either: it cannot vouch that one works.
     assert.doesNotMatch(text(draw(page, consoleSubscriptionFixture(NOW, v => { v.connections[0].adapter = "pi-anthropic-oauth@9.9.9"; }))), /auth usage/, page);
   }
@@ -163,4 +169,36 @@ test("monitoring focus changes observed account rows but never hides excluded ex
   assert.ok(!more.includes("42% used")); assert.ok(more.includes("100% used"));
   const unknown = text(draw("models", consoleSubscriptionFixture(NOW, v => { delete v.connections[0].quotaWindows; })));
   assert.ok(unknown.includes("Not published; all windows shown") && unknown.includes("42% used"));
+});
+
+test("issue #1293 PR 6b: the owner host's row decides the way in: its worker's buttons, this console's own browser sign-in, or why it is done on the host, the commands folded every time", () => {
+  const value = consoleSubscriptionFixture(NOW);
+  const withRow = (row, extra = {}) => draw("connections", value, { data: { now: NOW, connections: { subscriptionAuth: value }, snapshot: { hostBudgets: row === null ? [] : [{ name: "mini1", ...row }] }, ...extra } });
+  const folded = (doc) => /<details class="fallback">[^]*pi-dispatch<\/span> <span>auth<\/span> <span>login<\/span>/.test(doc);
+  // A worker that takes requests and publishes a seal key: every button.
+  const ok = withRow({ hostRequests: 1, sealKeyId: "0123456789abcdef", version: "5.7.0" });
+  assert.match(ok, /data-action="host-auth-login"/); assert.match(ok, /data-action="host-auth-logout"/); assert.ok(folded(ok));
+  // One with no seal key: no sign-in from here (its answer could not travel sealed), the rest still asked.
+  const unsealed = withRow({ hostRequests: 1, sealKeyId: null });
+  assert.doesNotMatch(unsealed, /data-action="host-auth-login"/);
+  assert.match(text(unsealed), /mini1's worker publishes no seal key, so no sign-in is started from here/);
+  assert.match(unsealed, /data-action="host-auth-logout"/); assert.ok(folded(unsealed));
+  // One that takes no requests: said once, with its version, and nothing asked.
+  const none = withRow({ hostRequests: null, version: "5.6.1" });
+  assert.doesNotMatch(none, /data-action="host-auth-/);
+  assert.match(text(none), /mini1's worker \(version 5\.6\.1\) takes no requests from the console, so these are done on the host\./); assert.ok(folded(none));
+  // This console's own host, whose worker takes none: the browser sign-in it always had (issue #1193), the rest said.
+  const own = withRow({ hostRequests: null, version: "5.6.1" }, { browserLogin: { host: "mini1" } });
+  assert.match(own, /data-login-box data-connection="claude-work"/);
+  assert.doesNotMatch(own, /data-action="host-auth-login"/);
+  assert.match(text(own), /takes no requests from the console, so these are done on the host\./);
+  // Its own host whose worker takes requests: the same sign-in as any host's, through its worker.
+  const ownLive = withRow({ hostRequests: 1, sealKeyId: "0123456789abcdef" }, { browserLogin: { host: "mini1" } });
+  assert.match(ownLive, /data-action="host-auth-login"/); assert.doesNotMatch(ownLive, /data-login-box/);
+  // A row not read: the button, and the preview asks.
+  assert.match(withRow(null), /data-action="host-auth-login"/);
+  // A page that could not read the deployment asks no host.
+  const unread = draw("connections", value, { data: { now: NOW, connections: { subscriptionAuth: value }, readFailed: true, snapshot: null } });
+  assert.doesNotMatch(unread, /data-action="host-auth-/);
+  assert.match(text(unread), /The deployment could not be read, so this page asks no host for these\./); assert.ok(folded(unread));
 });

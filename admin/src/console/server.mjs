@@ -93,6 +93,7 @@ import { errorPage as realErrorPage, RUN_PATH_SENTENCES } from "./error-pages.mj
 import { LOOPBACK_HOSTS, contentTypeRefusal, hostnameOf, hostRefusal, makeLoginLimiter, originRefusal, readOnlyRefusal, roleRefusal } from "./guards.mjs";
 import { CHAT_ROUTES, chatStateOf, chatWaitingOf } from "./chat-api.mjs";
 import { SETUP_LOGIN_ROUTES } from "./setup-login-api.mjs";
+import { HOST_LOGIN_ROUTES } from "./host-auth.mjs";
 import { dockModeOf, fleetChatDeclared } from "./chat-dock.mjs";
 import { applySecurityHeaders } from "./headers.mjs";
 import { answerStatic, STATIC_ASSETS } from "./static-assets.mjs";
@@ -1293,6 +1294,7 @@ export const ROUTES = Object.freeze([
   ...CHAT_ROUTES,
   // Issue #1193: a subscription's sign-in from the browser, an operator's on a console with host setup.
   ...SETUP_LOGIN_ROUTES,
+  ...HOST_LOGIN_ROUTES,
   { method: "GET", path: "/api/whoami", auth: "viewer", write: false, handler: (ctx) => sendJson(ctx.res, 200, { name: ctx.session.name, role: ctx.session.role, readOnly: Boolean(ctx.deps.config.readOnly) }) },
   // Issue #1220: the console's static files, each with an ETag of its bytes and `no-cache` in place of `no-store`, so a
   // page change asks again and a copy that still matches is answered 304 with no body (static-assets.mjs).
