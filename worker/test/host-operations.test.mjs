@@ -471,9 +471,10 @@ test("pi-update: a pi that changed since the preview is stale, no own pi is refu
 	w.state.facts = { ...w.state.facts, installed: "1.7.1" };
 	assert.deepEqual(await w.ops.apply("pi-update", {}, plan.digest), { state: "refused", reason: "plan-stale" });
 	assert.deepEqual([w.lock.held, w.state.started.length], [false, 0], "nothing started, the lock given back");
-	w.state.facts = { ...w.state.facts, path: "/opt/other/pi" };
+	w.state.facts = { ...w.state.facts, installed: "1.7.0", path: "/opt/other/pi" };
 	const moved = await w.ops.plan("pi-update", {});
 	assert.notEqual(moved.digest, plan.digest, "the digest binds the pi's path");
+	assert.deepEqual(await w.ops.apply("pi-update", {}, plan.digest), { state: "refused", reason: "plan-stale" }, "another pi at the same version is not the one previewed");
 	assert.equal((await piWorld({ facts: { refusal: "no-own-pi" } }).ops.plan("pi-update", {})).reason, "no-own-pi");
 	const busy = piWorld();
 	busy.lock.busy = true;
