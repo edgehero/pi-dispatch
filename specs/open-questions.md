@@ -525,6 +525,11 @@ incident cause remains unproven. See `DES-CONSUMER-LIVENESS` and its recorded ex
   queue carries only requests that expire in 2 minutes and that no boot reconcile reads, so each setting still has one
   source of truth, its file, and the failure this entry refuses (a live toggle and a file that disagree) has no new
   place to happen.
+- **Holds, 2026-12-10 (issue #1293, PR 4), as built.** A host's `.env` and its settings.json are now also written on
+  other hosts, each by that host's own worker when a person asks (`INT-HOST-REQUESTS` `env-set`, `env-unset`,
+  `overlay-set`, `overlay-unset`), through the same writers a person on the host uses (`updateEnvFile`, `writeOverlay`),
+  each re-checked against the file the plan read. The request expires in 2 minutes and carries one key's change, never a
+  copy of the settings; no host publishes its values to Valkey. Each setting keeps one source of truth, its file.
 - **Blocks**: Nothing. Shipped.
 
 ## OQ-009 — Chaining from a GitHub-job parent (and cross-folder chaining) is deferred
@@ -3334,3 +3339,4 @@ adversarial passes did.
 | 2026-12-10 (#1263: an item's text read for a resident) | **`OQ-062` AMENDED**, status OPEN: the row on GitLab, Forgejo and Azure DevOps tokens gains what was built (the GitHub mint's permissions, a `gh` or personal token as it is); NEW row "What each forge's read leaves out, and what was not measured" (a GitHub pull request's review comments, comments past the newest 20, GitLab's filter on an older instance, the Forgejo and Azure DevOps shapes read from their documentation and held against stubs, never measured live, Azure's HTML). **UNCHANGED, checked**: the row "An item's text is the item as it is now" (as built: a reuse within 10 minutes answers the earlier read's text, which says when it was read). **Amended in review**: the code-anchored comments GitLab and Azure DevOps read; NEW row "The item file holds the raw fields beside its frame". |
 | 2026-12-10 (#1263, the lab: an item's text on a resident's page) | **`OQ-062` AMENDED**, status OPEN: NEW row "An item's text may leave through a resident's own page" (found by the end-to-end lab: what bounds it, the desk prompt's sentence, the page an operator's read, the fleet chat's `dispatch_page` marked as outside text, and a desk's message carrying the same risk, framed at its recipient). |
 | 2026-12-10 (#1263: what the lab measured) | **`OQ-062` CORRECTED**, the row "What each forge's read leaves out, and what was not measured", status unchanged: it said no forge was measured live in this build, and the end-to-end lab read issues on a live Forgejo 14.0.5 (at most 15 comments); it now says so, and that Forgejo's pull requests, a list long enough to page and the other three forges are held only to stubs. **UNCHANGED, checked**: the row's other sentences. |
+| 2026-12-10 (#1293, PR 4, the settings) | **`OQ-008` AMENDED**, status RESOLVED as before: NEW bullet "Holds, as built": a host's `.env` and settings.json are also written on other hosts, each by that host's own worker through the same writers, one key per request, no copy of the settings in Valkey. **UNCHANGED, checked**: `OQ-063` (the settings operations are more of what a writer of Valkey may ask, its residual as stated: a `never` key and a `local` key are refused on the queue, a secret until sealed values). |
