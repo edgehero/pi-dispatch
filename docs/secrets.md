@@ -170,6 +170,30 @@ Everything else in `.env.example` is a dial, and dials are fine in plain sight.
 The receiver is its own process with its own unit, and it needs the webhook secret, `VALKEY_URL` and
 `VALKEY_PASSWORD` the same way. Everything on this page applies to it unchanged.
 
+### A host's secret values
+
+The console sets these too, on any host, and never shows them. On **Connections**, in the Deployment environment card,
+each secret's row has a **Change** fold: a password field, **Add a value** (the slot is empty) or **Replace the value**
+(it is set; a danger confirm, and nothing of the old value is kept for Undo), and when its worker or receiver
+restarts. The key in the field is sent once, over the console's own page, held by the console for at most 60 seconds
+and one per sign-in (a provider key's limits, shared with the Provider API keys card), and sealed when you confirm to
+the host's own key, for that one request: Valkey only ever holds the sealed form, the request is removed once the host
+answers, and the host writes it into its own `.env` and nowhere else, no log, result or audit row. A host's key, how it
+is made and what to do when it changes are in [multi-host](multi-host.md#a-secret-per-host-sealed-to-its-key).
+`VALKEY_PASSWORD` is never changed from a browser.
+
+A receiver's webhook secret also has **Generate one** (and Connections' missing `WEBHOOK_SECRET` its **Generate
+secret**): the console makes 32 random bytes, hex, when you confirm, the host writes them, and its receiver restarts.
+
+- **GitHub with its App on that host** (`GITHUB_AUTH_SOURCE=app` with the App's id and key there): the host also sets
+  the App's webhook secret to the same value, signing with the App's key, so both sides match and the value is never
+  shown. If GitHub does not take it, the `.env` holds the new value, the receiver is not restarted (it goes on with the
+  secret GitHub signs with), and the value is shown once for you to paste into the App's webhook settings before you
+  restart the receiver from the host's page.
+- **GitHub with a token, GitLab, Forgejo and Azure DevOps**: the value is shown once in the confirm, with Copy, to paste
+  into the forge's webhook form for this receiver, and never again; the console keeps no copy. Until the forge has it,
+  its deliveries are refused.
+
 `VALKEY_PASSWORD` is a key of its own, never folded into `VALKEY_URL`: doctor prints that URL, the admin's
 deployment pointer stores it, and refusals quote it, so a password inside it would travel to all three. A
 manager-supplied environment works as for every other key here (the service's clients read it from their
@@ -792,8 +816,13 @@ grants the project's environment **once**:
 ```
 
 `project` is an id from `projects.json` ([projects](projects.md)). Every job whose project is `shop` gets the
-bundle, whichever trigger made it: a new trigger or a new repository in the project needs no secrets edit. You
-declare the bundle resolver once, with the **format** it prints (or from the panel, [above](#from-the-panel)):
+bundle, whichever trigger made it: a new trigger or a new repository in the project needs no secrets edit. In the
+console a person binds it on the **project's own page**, under **Secret bundle**: the bundle resolver (one this host
+declares), the reference it is asked for (never shown back), and whether a fork's pull request gets it. The preview
+shows the triggers file's `secretBundles` as it changes, the reference written as not shown, and says on its own line
+that it hands the project's jobs a bundle's secrets; the first binding's Undo is its unbind. No tool, agent token or
+kept page can do it. You declare the bundle resolver once, with the **format** it prints (or from the panel,
+[above](#from-the-panel)):
 
 ```sh
 # /etc/pi-dispatch/pi-dispatch.env
