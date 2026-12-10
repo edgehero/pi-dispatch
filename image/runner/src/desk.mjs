@@ -61,6 +61,29 @@ const CAPS = Object.freeze({ summary: 200, blocks: 20, numbers: 6, label: 40, co
 const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const short = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
 
+// The worker's `page.json` v1 rules (worker/src/resident-page.mjs `judgeResidentPage`, INT-RESIDENT-RUNTIME-CONTRACT),
+// copied because the image cannot import the worker; a runner test runs the worker's own judge over what these build.
+// A page that breaks one is refused whole (`page-invalid`) and the console keeps showing the last good one, so the desk
+// holds what it writes to them rather than leave its page stale.
+/** Every C0 and C1 control and DEL, which a line refuses; a text keeps its own line breaks. */
+const CONTROL = /[\u0000-\u001f\u007f-\u009f]/g;
+const TEXT_CONTROL = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g;
+/** An item cell as the worker reads one: a forge it runs jobs on, a repository, an issue or pull request number. */
+export const DESK_ITEM_RE = /^(github|gitlab|forgejo|azure):([A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+)#([1-9][0-9]{0,9})$/;
+const QUESTION_KEY_RE = /^[a-z][a-z0-9-]{0,47}$/;
+const CHOICE_KEY_RE = /^[a-z][a-z0-9-]{0,23}$/;
+const CUES = new Set(["input", "decision", "owner-decision", "information"]);
+/** One line of a page (a label, a title, a cell, the summary): no control character, at most `n`. */
+const line = (v, n) => short(typeof v === "string" ? v.replace(CONTROL, " ") : "", n);
+/** A text block's or a question's words: no control character but a line break, at most `n`. */
+const prose = (v, n) => short(typeof v === "string" ? v.replace(TEXT_CONTROL, " ") : "", n);
+/** A page's time as the worker takes it: an ISO UTC time to the second, its fraction cut; null for one that is none. */
+export function pageTime(iso) {
+	if (typeof iso !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(iso)) return null;
+	const ms = Date.parse(iso);
+	return Number.isNaN(ms) ? null : new Date(Math.floor(ms / 1000) * 1000).toISOString().replace(".000Z", "Z");
+}
+
 /** `<skill>[ every=<minutes>]`, as a desk's entry gives it. */
 export function parseDeskArgs(args) {
 	const m = /^([a-z][a-z0-9-]{0,63})(?: every=([1-9][0-9]{0,3}))?$/.exec(String(args ?? "").trim());
@@ -228,51 +251,79 @@ export function summarizeFeed(lines, nowMs = Date.now()) {
 
 const dollars = (micros) => `$${(micros / 1_000_000).toFixed(2)}`;
 
-/** The page the feed alone gives: numbers, what needs a look and what finished, true whatever the model said. */
+/**
+ * The page the feed alone gives: numbers, what needs a look and what finished, true whatever the model said. A numbers
+ * item's value is a whole number (the contract's), so the day's spend, a money figure, is a line of text beside them.
+ */
 export function fallbackPage(summary, nowIso) {
 	const blocks = [
-		{ type: "numbers", items: [{ label: "Runs today", value: summary.runs }, { label: "Finished well", value: summary.completed }, { label: "Need a look", value: summary.needsLook + summary.parked, ...(summary.needsLook + summary.parked > 0 ? { tone: "attention" } : {}) }, { label: "Spent today", value: dollars(summary.spentMicros) }] },
+		{ type: "numbers", items: [{ label: "Runs today", value: summary.runs }, { label: "Finished well", value: summary.completed }, { label: "Need a look", value: summary.needsLook + summary.parked, ...(summary.needsLook + summary.parked > 0 ? { tone: "attention" } : {}) }] },
+		{ type: "text", text: `Spent today: ${dollars(summary.spentMicros)}.` },
 	];
-	if (summary.look.length > 0) blocks.push({ type: "table", title: "Needs a look", columns: ["Item", "What happened", "At"], rows: summary.look.map((r) => [r.item ?? "", r.what, { time: r.at }]) });
-	if (summary.done.length > 0) blocks.push({ type: "list", title: "Finished well today", items: summary.done.map((r) => r.item ?? r.at) });
+	if (summary.look.length > 0) blocks.push({ type: "table", title: "Needs a look", columns: ["Item", "What happened", "At"], rows: summary.look.map((r) => [cellOf(r.item ?? ""), line(r.what, CAPS.cell), cellOf({ time: r.at })]) });
+	if (summary.done.length > 0) blocks.push({ type: "list", title: "Finished well today", items: summary.done.map((r) => line(r.item ?? r.at, CAPS.text)) });
 	if (summary.runs === 0 && summary.look.length === 0) blocks.push({ type: "text", text: "Nothing has run today yet." });
-	return { version: 1, updatedAt: nowIso, tone: summary.needsLook + summary.parked > 0 ? "attention" : "ok", summary: summary.needsLook + summary.parked > 0 ? `${summary.needsLook + summary.parked} need a look today.` : "All quiet today.", blocks };
+	return { version: 1, updatedAt: pageTime(nowIso) ?? nowIso, tone: summary.needsLook + summary.parked > 0 ? "attention" : "ok", summary: summary.needsLook + summary.parked > 0 ? `${summary.needsLook + summary.parked} need a look today.` : "All quiet today.", blocks };
 }
 
-/** A block within the page's caps, or null. Words are cut to their caps; anything else refuses the block. */
-function blockOf(b, questions) {
-	if (!plain(b) || !BLOCKS.has(b.type)) return null;
+/**
+ * A table cell as the worker takes one: a whole number, `{ time }` to the second, `{ item }` the worker can read, or a
+ * line of text; anything else becomes the text it says, or nothing.
+ */
+function cellOf(c) {
+	if (typeof c === "number") return Number.isSafeInteger(c) ? c : line(String(c), CAPS.cell);
+	if (plain(c) && typeof c.time === "string") return pageTime(c.time) !== null ? { time: pageTime(c.time) } : line(c.time, CAPS.cell);
+	if (plain(c) && typeof c.item === "string") return DESK_ITEM_RE.test(c.item) ? { item: c.item } : line(c.item, CAPS.cell);
+	return typeof c === "string" ? line(c, CAPS.cell) : "";
+}
+
+/**
+ * The blocks one block of the model's answer gives, held to the page's contract: none for one it cannot read. Words are
+ * cut to their caps and cleaned of control characters; a table or a list always has its title (empty where it gave
+ * none) and every row its columns. A numbers item whose value is no whole number is moved, `label: value`, into a list
+ * beside it, never written as a number the worker refuses.
+ */
+function blocksOf(b, questions) {
+	if (!plain(b) || !BLOCKS.has(b.type)) return [];
 	switch (b.type) {
 		case "numbers": {
-			if (!Array.isArray(b.items) || b.items.length === 0) return null;
-			const items = b.items.slice(0, CAPS.numbers).filter((i) => plain(i) && (typeof i.value === "number" || typeof i.value === "string")).map((i) => ({ label: short(i.label, CAPS.label), value: typeof i.value === "string" ? short(i.value, CAPS.cell) : i.value, ...(TONES.has(i.tone) ? { tone: i.tone } : {}) }));
-			return items.length > 0 ? { type: "numbers", items } : null;
+			if (!Array.isArray(b.items) || b.items.length === 0) return [];
+			const given = b.items.slice(0, CAPS.numbers).filter((i) => plain(i) && (typeof i.value === "number" || typeof i.value === "string"));
+			const items = given.filter((i) => Number.isSafeInteger(i.value)).map((i) => ({ label: line(i.label, CAPS.label), value: i.value, ...(TONES.has(i.tone) ? { tone: i.tone } : {}) }));
+			const moved = given.filter((i) => !Number.isSafeInteger(i.value)).map((i) => line(`${line(i.label, CAPS.label)}: ${line(String(i.value), CAPS.cell)}`, CAPS.text));
+			return [...(items.length > 0 ? [{ type: "numbers", items }] : []), ...(moved.length > 0 ? [{ type: "list", title: "", items: moved }] : [])];
 		}
 		case "table": {
-			if (!Array.isArray(b.columns) || !Array.isArray(b.rows) || b.columns.length === 0) return null;
-			const columns = b.columns.slice(0, CAPS.columns).map((c) => short(String(c), CAPS.label));
-			const cell = (c) => (plain(c) && typeof c.time === "string" ? { time: c.time } : plain(c) && typeof c.item === "string" ? { item: short(c.item, CAPS.cell) } : short(String(c ?? ""), CAPS.cell));
-			const rows = b.rows.slice(0, CAPS.rows).filter(Array.isArray).map((r) => r.slice(0, columns.length).map(cell));
-			return { type: "table", ...(b.title ? { title: short(b.title, CAPS.title) } : {}), columns, rows };
+			if (!Array.isArray(b.columns) || !Array.isArray(b.rows) || b.columns.length === 0) return [];
+			const columns = b.columns.slice(0, CAPS.columns).map((c) => line(String(c), CAPS.label));
+			const rows = b.rows.slice(0, CAPS.rows).filter(Array.isArray).map((r) => columns.map((_, i) => cellOf(r[i] ?? "")));
+			return [{ type: "table", title: line(b.title ?? "", CAPS.title), columns, rows }];
 		}
 		case "list": {
-			if (!Array.isArray(b.items)) return null;
-			return { type: "list", ...(b.title ? { title: short(b.title, CAPS.title) } : {}), items: b.items.slice(0, CAPS.list).map((i) => short(String(i), CAPS.cell * 2)) };
+			if (!Array.isArray(b.items)) return [];
+			return [{ type: "list", title: line(b.title ?? "", CAPS.title), items: b.items.slice(0, CAPS.list).map((i) => line(String(i), CAPS.cell * 2)) }];
 		}
-		case "text":
-			return typeof b.text === "string" && b.text.trim() !== "" ? { type: "text", text: short(b.text, CAPS.text) } : null;
+		case "text": {
+			const text = prose(b.text, CAPS.text);
+			return text.trim() !== "" ? [{ type: "text", text }] : [];
+		}
 		case "question": {
-			if (!questions || typeof b.key !== "string" || !/^[a-z0-9-]{1,48}$/.test(b.key) || typeof b.question !== "string") return null;
-			const cue = ["input", "decision", "owner-decision", "information"].includes(b.cue) ? b.cue : "decision";
+			const question = prose(b.question, 1000);
+			if (!questions || typeof b.key !== "string" || !QUESTION_KEY_RE.test(b.key) || question.trim() === "") return [];
+			const cue = CUES.has(b.cue) ? b.cue : "decision";
 			if (b.options === "choice") {
-				const choices = Array.isArray(b.choices) ? b.choices.filter((c) => plain(c) && /^[a-z0-9-]{1,24}$/.test(c.key ?? "") && typeof c.label === "string").slice(0, 4).map((c) => ({ key: c.key, label: short(c.label, 40) })) : [];
-				if (choices.length < 2) return null;
-				return { type: "question", key: b.key, cue, options: "choice", question: short(b.question, 1000), choices };
+				const choices = [];
+				for (const c of Array.isArray(b.choices) ? b.choices : []) {
+					const label = plain(c) ? line(c.label, 40).trim() : "";
+					if (choices.length < 4 && plain(c) && CHOICE_KEY_RE.test(c.key ?? "") && label !== "" && !choices.some((k) => k.key === c.key)) choices.push({ key: c.key, label });
+				}
+				if (choices.length < 2) return [];
+				return [{ type: "question", key: b.key, cue, options: "choice", question, choices }];
 			}
-			return { type: "question", key: b.key, cue, options: b.options === "approve-decline" ? "approve-decline" : "free-text", question: short(b.question, 1000) };
+			return [{ type: "question", key: b.key, cue, options: b.options === "approve-decline" ? "approve-decline" : "free-text", question }];
 		}
 		default:
-			return null;
+			return [];
 	}
 }
 
@@ -291,13 +342,16 @@ export function pageFromAnswer(text, { questions = false, nowIso }) {
 	const blocks = [];
 	let asked = 0;
 	for (const b of doc.blocks.slice(0, CAPS.blocks)) {
-		const kept = blockOf(b, questions && asked < CAPS.questions);
-		if (kept === null) continue;
-		if (kept.type === "question") asked += 1;
-		blocks.push(kept);
+		for (const kept of blocksOf(b, questions && asked < CAPS.questions)) {
+			// A moved numbers value adds a block: the page's 20 (its questions apart) still bound it.
+			if (kept.type !== "question" && blocks.filter((k) => k.type !== "question").length >= CAPS.blocks) continue;
+			if (kept.type === "question") asked += 1;
+			blocks.push(kept);
+		}
 	}
 	if (blocks.length === 0) return null;
-	const page = { version: 1, updatedAt: nowIso, ...(TONES.has(doc.tone) ? { tone: doc.tone } : {}), summary: short(doc.summary, CAPS.summary) || "Updated.", blocks };
+	// The page's own fields as the contract has them: every one present, the tone one of its four, the time to the second.
+	const page = { version: 1, updatedAt: pageTime(nowIso) ?? nowIso, tone: TONES.has(doc.tone) ? doc.tone : "ok", summary: line(doc.summary, CAPS.summary) || "Updated.", blocks };
 	return Buffer.byteLength(JSON.stringify(page)) <= DESK_PAGE_MAX_BYTES ? page : null;
 }
 

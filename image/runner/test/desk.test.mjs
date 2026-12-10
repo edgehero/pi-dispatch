@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { DESK_EVERY_DEFAULT, DESK_MESSAGES_MAX, DESK_REPLIES_MAX, assertMeteredRuntime, createDeskCommand, deskPrompt, fallbackPage, openPiDurable, pageFromAnswer, parseDeskArgs, readDeskSkill, readFeedSince, readInboxAnswers, readInboxMessages, repliesFromAnswer, summarizeFeed } from "../src/desk.mjs";
+import { DESK_EVERY_DEFAULT, DESK_ITEM_RE, DESK_MESSAGES_MAX, DESK_REPLIES_MAX, pageTime, assertMeteredRuntime, createDeskCommand, deskPrompt, fallbackPage, openPiDurable, pageFromAnswer, parseDeskArgs, readDeskSkill, readFeedSince, readInboxAnswers, readInboxMessages, repliesFromAnswer, summarizeFeed } from "../src/desk.mjs";
 import { residentMessageFile } from "../../../worker/src/resident-message-flow.mjs";
+import { judgeResidentPage, residentPageItemOf, RESIDENT_PAGE_FORGES } from "../../../worker/src/resident-page.mjs";
 import { deskCycle } from "./fixtures/desk-smoke.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -58,8 +59,9 @@ test("the feed's facts: today's runs, what finished, what needs a look and the s
 	assert.deepEqual([s.runs, s.completed, s.needsLook, s.parked, s.spentMicros], [1, 1, 1, 1, 170000]);
 	const page = fallbackPage(s, "2026-12-05T12:00:00.000Z");
 	assert.equal(page.tone, "attention");
-	assert.deepEqual(page.blocks[0].items.map((i) => i.value), [1, 1, 2, "$0.17"]);
-	assert.deepEqual(page.blocks[1].rows.map((r) => r[0]), ["github:acme/web#3", "github:acme/web#2"]);
+	assert.deepEqual(page.blocks[0].items.map((i) => i.value), [1, 1, 2], "whole numbers only, the contract's");
+	assert.deepEqual(page.blocks[1], { type: "text", text: "Spent today: $0.17." }, "the money a line of text");
+	assert.deepEqual(page.blocks[2].rows.map((r) => r[0]), ["github:acme/web#3", "github:acme/web#2"]);
 	assert.equal(fallbackPage(summarizeFeed([], NOW), "x").summary, "All quiet today.");
 	const prompt = deskPrompt({ summary: s, lines, answers: [{ key: "retry", answer: { choice: "leave" } }], questions: false });
 	assert.match(prompt, /Answer with one JSON object/);
@@ -75,6 +77,47 @@ test("the model's page is held to the page's caps: unknown blocks dropped, words
 	assert.equal(page.blocks[1].text.length, 2000);
 	assert.deepEqual(pageFromAnswer(text, { questions: false, nowIso: "t" }).blocks.map((b) => b.type), ["numbers", "text"]);
 	for (const bad of [null, "no json here", "{\"blocks\": 3}", "{\"blocks\": [{\"type\": \"html\"}]}"]) assert.equal(pageFromAnswer(bad, { nowIso: "t" }), null, String(bad));
+});
+
+test("every page a desk writes is one the worker takes: its own judge passes the feed's page and a model's page of string values, millisecond times, missing titles and short rows (page.json v1)", () => {
+	const judged = (page, questions = false) => judgeResidentPage(Buffer.from(JSON.stringify(page)), { questions });
+	// The feed's page, busy and quiet, at a time with milliseconds, its feed times with them too.
+	const lines = [
+		{ ts: `${DAY}T09:00:00.123Z`, event: "started", target: target(1) },
+		{ ts: `${DAY}T09:30:00.456Z`, event: "ended", outcome: "completed", costMicros: 120000, target: target(1) },
+		{ ts: `${DAY}T10:00:00.789Z`, event: "ended", outcome: "failed", reason: "test-failed", costMicros: 50000, target: target(2) },
+		{ ts: `${DAY}T10:05:00.001Z`, event: "parked", target: { folder: "/srv/jobs/nightly" } },
+	];
+	for (const page of [fallbackPage(summarizeFeed(lines, NOW), "2026-12-05T12:00:00.123Z"), fallbackPage(summarizeFeed([], NOW), "2026-12-05T12:00:00.999Z")]) {
+		const out = judged(page);
+		assert.equal(out.refused, undefined, JSON.stringify(page));
+		assert.equal(out.head.updatedAt, "2026-12-05T12:00:00Z");
+	}
+	// A model's page that breaks the contract every way the lab met: string and fractional numbers, a missing tone and
+	// titles, a short row, a time cell with milliseconds, an item no forge reads, control characters in a line.
+	const answer = JSON.stringify({ summary: "Line one\nline two", blocks: [
+		{ type: "numbers", items: [{ label: "Runs", value: 3 }, { label: "Spent", value: "$1.20" }, { label: "Rate", value: 0.5 }] },
+		{ type: "table", columns: ["Item", "When", "Note"], rows: [[{ item: "github:acme/web#12" }, { time: "2026-12-05T10:00:00.250Z" }], [{ item: "jira:ABC-1" }, 7, "fine\tok"]] },
+		{ type: "list", items: ["one", "two"] },
+		{ type: "numbers", items: [{ label: "Only text", value: "n/a" }] },
+		{ type: "question", key: "1bad", cue: "decision", options: "free-text", question: "Dropped: its key starts with a digit" },
+		{ type: "question", key: "pick", cue: "nope", options: "choice", question: "Which?", choices: [{ key: "a", label: " A " }, { key: "a", label: "again" }, { key: "9b", label: "B" }, { key: "c", label: "C" }] },
+	] });
+	const page = pageFromAnswer(answer, { questions: true, nowIso: "2026-12-05T12:00:00.500Z" });
+	const out = judged(page, true);
+	assert.equal(out.refused, undefined, JSON.stringify(page));
+	assert.equal(page.updatedAt, "2026-12-05T12:00:00Z");
+	assert.equal(page.tone, "ok", "a tone it did not give is ok, never absent");
+	assert.deepEqual(page.blocks.map((b) => b.type), ["numbers", "list", "table", "list", "list", "question"]);
+	assert.deepEqual(page.blocks[0].items, [{ label: "Runs", value: 3 }]);
+	assert.deepEqual(page.blocks[1], { type: "list", title: "", items: ["Spent: $1.20", "Rate: 0.5"] }, "moved beside it, never lost");
+	assert.deepEqual(page.blocks[2].rows, [[{ item: "github:acme/web#12" }, { time: "2026-12-05T10:00:00Z" }, ""], ["jira:ABC-1", 7, "fine ok"]]);
+	assert.deepEqual(page.blocks[5].choices, [{ key: "a", label: "A" }, { key: "c", label: "C" }]);
+	// The copies are the worker's: its forges, and an item it reads exactly where this one does.
+	assert.equal(DESK_ITEM_RE.source.startsWith(`^(${RESIDENT_PAGE_FORGES.join("|")}):`), true);
+	for (const item of ["github:acme/web#12", "azure:org/proj/repo#3", "jira:ABC-1", "github:acme#1", "github:acme/web#0"]) assert.equal(DESK_ITEM_RE.test(item), residentPageItemOf(item) !== null, item);
+	assert.equal(pageTime("2026-12-05T12:00:00Z"), "2026-12-05T12:00:00Z");
+	assert.equal(pageTime("yesterday"), null);
 });
 
 test("a desk reaches its model only through the meter the runner installed", () => {
