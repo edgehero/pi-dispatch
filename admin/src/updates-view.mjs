@@ -247,7 +247,11 @@ export async function readUpdates({ redis = null, staged, records = [], recordsP
 		return { pkg, row, look, target };
 	});
 	let factsUnread = false;
-	const [appliedRows, factRows] = await Promise.all([
+	// Issue #1293 (PR 6c): how the last pi update a person asked of each host ended, read in the same wave as the hosts'
+	// applied rows and the canaries' facts, so a Valkey that stops answering costs this page one bound, not one more; null
+	// where that read did not answer (not "none ran").
+	const lookHosts = looks.unreachable ? [] : looks.hosts.map(({ record }) => record.host);
+	const [appliedRows, factRows, piUpdates] = await Promise.all([
 		Promise.all(hostNames.map(async (host) => {
 			if (!answering) return {};
 			const read = await readApplied(redis, host);
@@ -264,14 +268,11 @@ export async function readUpdates({ redis = null, staged, records = [], recordsP
 				return null;
 			}
 		})),
+		answering && lookHosts.length > 0 ? readPiUpdates(redis, lookHosts) : Promise.resolve({}),
 	]);
 	const applied = Object.fromEntries(hostNames.map((host, i) => [host, appliedRows[i]]));
 	// In the stage manifest's order, whatever order the reads were answered in.
 	const packages = rows.map(({ pkg, row, look, target }, i) => packageRow({ pkg, look, desired: row, standings: row ? hostStandings({ desired: row, applied, hosts: hostNames, now }) : [], canary: target ? canaryResultOf(records, pkg.name, target) : null, facts: factRows[i] }));
-	// Issue #1293 (PR 6c): how the last pi update a person asked of each host ended, and what it changed; null where that
-	// read did not answer (not "none ran").
-	const lookHosts = looks.unreachable ? [] : looks.hosts.map(({ record }) => record.host);
-	const piUpdates = answering && lookHosts.length > 0 ? await readPiUpdates(redis, lookHosts) : {};
 	const hosts = looks.unreachable ? [] : looks.hosts.map(({ record, stale }) => ({ name: record.host, at: record.at, stale, ...record.hostPi, update: piUpdates === null ? null : piUpdates[record.host] ?? null }));
 	const newestLook = looks.unreachable || looks.hosts.length === 0 ? null : Math.max(...looks.hosts.map((h) => h.record.at));
 	return {

@@ -357,3 +357,26 @@ test("the recent list is only what was applied, from rows that name a real packa
 	const canary = await readUpdates({ redis: null, staged: { packages: [] }, now: NOW, audit: [{ action: "write-applied", kind: "package-canary", outcome: "ok", target: "pi-lint@1.4.3" }] });
 	assert.deepEqual(canary.recent, [], "a canary is not an adoption");
 });
+
+test("issue #1293 PR 6c: each host's row carries how its last pi update ended, read for the hosts whose look was read; a read that did not answer is not known, never none", async () => {
+	const look = (host) => ({ v: 1, host, at: NOW, everyHours: 24, pi: {}, hostPi: { version: "1.8.0", tested: "1.8.0", state: "same", needles: "ok", extension: "ok" }, packages: [] });
+	const looks = [look("mini1"), look("mini2")];
+	const asked = [];
+	const valkey = (piUpdate) => ({
+		smembers: async (key) => (key === "updates:hosts" ? looks.map((l) => l.host) : []),
+		mget: async (...keys) => {
+			if (!keys[0].startsWith("updates:pi-update:")) return looks.map((l) => JSON.stringify(l));
+			asked.push(keys);
+			return piUpdate(keys);
+		},
+		get: async () => null,
+		hgetall: async () => ({}),
+	});
+	const record = { v: 1, host: "mini1", at: NOW - 60_000, state: "updated", before: "1.7.0", after: "1.8.0" };
+	const read = await readUpdates({ redis: valkey(() => [JSON.stringify(record), JSON.stringify({ ...record, host: "elsewhere" })]), staged: { packages: [] }, now: NOW });
+	assert.deepEqual(asked.at(-1), ["updates:pi-update:mini1", "updates:pi-update:mini2"], "one read, for the hosts whose look was read");
+	assert.deepEqual(read.hosts.map((h) => [h.name, h.update]), [["mini1", record], ["mini2", null]], "a record naming another host is no record of this one");
+	const down = await readUpdates({ redis: valkey(() => { throw new Error("no answer"); }), staged: { packages: [] }, now: NOW });
+	assert.deepEqual(down.hosts.map((h) => h.update), [null, null]);
+	assert.equal(down.state, "looking", "the look still reads");
+});
