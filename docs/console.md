@@ -1906,7 +1906,8 @@ Two more are host requests on other pages: **Update pi on** *host* on Updates, f
 runs as its own ([Updates](#updates)), and **Run canary** on Models, a paid model canary on the host that kept the
 runs it replays ([`canary.md`](canary.md#run-canary-from-models)). A worker that stops or restarts gives each child it
 runs a SIGTERM and up to 20 seconds before it kills it, so a canary stops its replay's container and gives the lease
-back first.
+back first. And **Back up now** and **Restore** on the Backup card of Updates ([Backup](#backup)), whose run the
+host's service manager keeps apart from the worker, since a backup stops it.
 
 Each command these stand for stays folded below its button ("Or on the host"), never beside it as a second way in; so
 does the run page's terminal chat below its Chat, a kept workspace's `pi-dispatch sandbox` and `ssh -t` lines below Open
@@ -2897,6 +2898,12 @@ read the panel says so rather than guess.
 The result reads **completed, read the run** or **failed**, and never "passed". Completed means the job finished and the runner saw the extension load. It does not prove the extension is good, so read the run. A candidate that did not load, or a run that did not say, reads as failed: a failed load only logs, and the job carries on without it.
 
 A canary or an Adopt of a package whose dependency tree holds anything but registry tarballs with a hash, such as a git dependency, is refused before anything is installed: npm would run a git dependency's build script on the host, whatever `--ignore-scripts` says.
+
+#### Backup
+
+The **Backup** card on Updates (issue #1322) backs each host up and restores it, as [`backup.md`](backup.md#back-up-now-and-restore-in-the-console) explains. Each host's row says how many backups its folder holds, its last backup or restore and how it ended (completed, refused and why, or that it is running), and has **Back up now** with two choices: wait for the host's running jobs first or interrupt them (a danger confirm), and leave the sessions and checkpoints out or include them. Below the rows, each host's backups by their id (the time each was taken), what each holds (the full set with Valkey, or that host's files), the release that wrote it and its size, each with **Restore** and the same choice about running jobs; a backup a newer release wrote says to upgrade first instead. The card ends with this console's own host's folder for backups (`PI_BACKUP_DIR`) and its change form; another host's is changed from the console on that host.
+
+Back up now's preview is the host's own check: what stops there (this console too, where it runs on that host: the page then says it loses its connection while the services are stopped and comes back when the console starts again, so reload it then to read how it ended), the running jobs, how much it copies, how long the last backup kept the services stopped, the entries that hold secrets, and where the folder goes. Restore's preview is `restore --check`'s list, behind a danger confirm: the one-shots that fire again, the spend windows that under-count, the held jobs that come back and the newer run records, which stay; a backup a newer release wrote, or one whose files no longer match their checksums, is refused. Both are a person's: no agent, no fleet chat card and no kept page asks for them, and a viewer and a read-only console see the facts with the commands folded. A host with no service manager that keeps such a run (Windows, or a Linux host without `systemd-run`), or one whose worker no service manager runs, is refused, and the command is the way there. While a backup or restore runs on a host, that host takes no other request but doctor.
 
 **Adopt** needs a canary of that exact version that completed, on a run still retained. The page finds it on any host: it reads the last 30 days of this host's run records and of the run mirror (`PI_WORKER_NAME` on each host), up to the newest 1,000 mirrored runs. If some of those could not be read it says so, because a canary may then read as not tried. Each host stages the version in a folder of its own and pins it in its `pi-packages.json`, so a later `import-pi` does not put it back. Jobs that start afterwards load it, and running jobs keep what they have. A host that is offline adopts when it returns: the page shows it as pending, and as overdue after a day. A host that cannot adopt says why, for example a read-only overlay, and the row reads as partial until you fix that or undo.
 

@@ -4216,7 +4216,8 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   `auth-trial` and the two-Valkey resume (PR 6); `upgrade` (PR 8); `github-app` (PR 9, on the local child alone,
   closing `OQ-054`; AMENDED 2026-12-10, as built: no host operation, the setup's own child `setup github --frames` and
   six person-only actions, its key to other hosts through a secret's `env-set` sealed by that child); `backup` and
-  `restore` (PR 11). The triggers file's fields with no form yet (PR 7) need no host
+  `restore` (PR 11; AMENDED 2026-12-10, as built: the deployment's own command as a run the host's service manager keeps
+  apart from the worker it stops, `DES-BACKUP-RESTORE`). The triggers file's fields with no form yet (PR 7) need no host
   request: the console's planners already write that file. AMENDED 2026-12-10 (PR 7, as built): each is a person-only
   action through the file's one funnel (`trigger-run-set`, `trigger-arm`, `watch-rule-set`, `watch-source-set`,
   `answer-rule-set`, planned by `admin/src/file-forms.mjs`, which the console's `cli.mjs` alone builds), and the budget
@@ -24515,8 +24516,42 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   one host copying another's files over the network (owner, 2026-12-09: each host its own); merging the spent marks of
   `triggers.json` automatically (the check names each one-shot, and a person decides which run is wanted); restoring
   `console-devices/` (it brings back browsers removed since).
+- **AMENDED 2026-12-10 (#1293, PR 11), the console's Back up now and Restore**:
+  - **A run the worker does not own.** The command stops the worker that is asked, so the worker cannot run it as its
+    child: a child dies with the unit that holds it (systemd stops a unit's whole cgroup, launchd its process group).
+    It asks its service manager for a run of its own instead (`worker/src/host-backup.mjs`): `systemd-run --user
+    --collect` makes a transient unit outside the worker's (`RuntimeMaxSec` its six-hour bound, collected once it ends,
+    its output the unit's journal); on macOS a plist written 0600 in the deployment folder (never in `LaunchAgents`, so
+    no login loads it again) is bootstrapped into the account's GUI domain with `RunAtLoad` and no `KeepAlive`, so it
+    runs once, its output to a 0600 log beside it, and the worker boots it out once it has ended. The run's environment
+    is the manager's with the worker's PATH set on it, so the command reads the deployment's `.env` as a person's would.
+    Its argument vector is this node, the worker's own `cli.mjs`, the verb, the folder and fixed flags, built from the
+    plan and never from a request.
+  - **No path travels.** A backup goes into a new folder named for its time under `PI_BACKUP_DIR`, which the worker
+    reads from the `.env` at each request; a restore names a backup by an id the host lists now, a folder of this
+    account's that holds a manifest and that no other account can change, the id judged against that list. The key is
+    `local` (`INT-ENV-REGISTRY`), as every path key is, with its own reason: a restore reads its `.env` back from there.
+  - **The preview is the command's own check**, run as the worker's bounded child (`backup --check --json`, `restore
+    --check --json`): its one line of closed facts, held to the plan's shape. A restore's check reads every file for its
+    checksum, so it runs off the worker's event loop and the console waits a minute for it, as for an upgrade's plan.
+  - **The record comes back through a file.** The worker writes the run's record (`starting`) before the run starts;
+    the command, given `--report`, rewrites it as it begins (its pid) and as it ends (a closed reason, how long the
+    services were stopped, its counts). The worker that starts again publishes it, with its list of backups, every
+    minute at `host:backups:<host>` (15 minutes' TTL), and judges a run gone quiet (`not-started`, `interrupted`)
+    rather than storing it twice.
+  - **Never two at once.** The command takes the deployment's setup lock, by hand too, so it never runs beside an
+    upgrade, a pi update or an env write; the worker gives the lock back before the run starts, so the run can take it
+    (at worst another setup step takes it first and the run is refused `setup-busy`, which its record says). While a run
+    is starting or running, every other host operation but doctor is refused `backup-running`; a backup is refused
+    beside an upgrade, an import, a pi update or a canary.
+  - **Rejected**: the worker's own child (it dies with the worker it stops); `launchctl submit` (it keeps the job
+    alive, so a refused backup would run again and again); a plist in `LaunchAgents` (loaded again at every login);
+    `nohup` or a double fork (systemd's stop takes the whole cgroup, and nothing would bound or collect the run); a path
+    or a folder from the request (a Valkey writer could point a restore at a folder it planted); `PI_BACKUP_DIR` as
+    `remote` (the same, from another host's console); the record in Valkey alone (Valkey is stopped during the copy,
+    and a restore puts an older Valkey back); handing the held setup lock to the run (a lock names its holder's pid).
 - **Traces to**: `REQ-BACKUP-RESTORE`, `INT-BACKUP-MANIFEST`, `REQ-DURABLE-RUN-HISTORY`, `INT-RUN-HISTORY-FILE-CONTRACT`,
-  `INT-RUN-BUDGET-LEDGER`, `CONST-BUDGET-BEFORE-TOKENS`
+  `INT-RUN-BUDGET-LEDGER`, `CONST-BUDGET-BEFORE-TOKENS`, `INT-HOST-REQUESTS`, `INT-ENV-REGISTRY`
 
 ## Revision History
 
@@ -25306,3 +25341,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-10 (#1293, PR 6c, pi on a host, the canary, the children's stop) | **`DES-BROWSER-MANAGED-DEPLOYMENT` AMENDED**, NEW bullet "A worker's children stop gracefully, pi is updated per host, and a canary is a button": a worker's children get their group's SIGTERM and `CHILD_STOP_GRACE_MS` (20 s) before the SIGKILL, PR 6b's sign-in child its cancel line and its 2 s, and PR 8's upgrade install a bounded wait and no signal, an upgrade and a pi update or a canary never at once; the canary holds one stop handler to the end of its cleanup, with the measurement that made it needed; Run canary on Models as the `canary` host request, paid, previewed with its reserve and its hold on every start; Update pi on each host of Updates as `pi-update`, under the setup lock until it ends, what it changed published; the browser terminal's per-host switch moved to section D with why (its own HTTPS origin, an enrollment of the console's sign-in origins), and the section D bullet AMENDED to name it; with what was rejected. **`DES-DOCTOR-RESULTS-PUBLISHED` AMENDED**: the shutdown ends a run gracefully (SIGTERM, the grace, then SIGKILL); the bound keeps its SIGKILL. **Code evidence**: worker/src/doctor-spawner.mjs -> CHILD_STOP_GRACE_MS, close, graceAtBound; worker/src/canary-runtime.mjs -> CANARY_STOP_SIGNALS; worker/src/pi-update.mjs; worker/src/canary-host.mjs; admin/src/console/host-actions.mjs; admin/src/console/panels/{updates,models,sandboxes}.mjs. |
 | 2026-12-10 (#1322, parts 1 and 2: backup and restore) | **NEW `DES-BACKUP-RESTORE`** (LANDED): one table of stores resolved as the services resolve them, round #1293's seal key, upgrade record and seal key pins among them, and the rendered egress files; the writers stopped through `service stop`, seen stopped through their service manager (`serviceUnitState`) and the process list (`writerProcesses`), started again in reverse whatever happens; running jobs asked about, `--drain` as `service restart --drain` but resuming on its timeout; the volume found only where it is provably this deployment's, streamed through `tar` in a container of the Valkey's own image; the counters and the wait list recorded for `restore --check`, which judges the windows through `doctorDollarWindows`; every check before any change; `.env` first, times from the manifest, newer run records kept, the seal key only on its own host; the manifest's `format` always written. REJECTED: an online copy, `BGSAVE`, the whole home, one host copying another's files, merging spent marks automatically, restoring `console-devices/`. |
 | 2026-12-10 (#1322, the security review of #1293 PR 11) | **`DES-BACKUP-RESTORE` AMENDED**, two NEW bullets: "What a restore trusts" (sources never a link or another account's, manifest.json hashed again before the first write and `--expect-manifest`, each file hashed as it is copied and renamed only when it is the manifest's, the archive through the descriptor tar reads, forge key paths only where a `.env` names them, revoked console tokens kept out; REJECTED: a private copy first, the folder's permissions alone) and "The backup's folder and a run stopped part way" (an exclusive 0700 folder, `PI_BACKUP_DIR` and the console's run held to the deployment folder's rule, a SIGTERM, SIGINT or `--deadline-ms` stopping the copy, removing the half-written folder and starting Valkey, the queues and the writers again, `interrupted`; closed reasons `BACKUP_SAFETY_REASONS`). |
+| 2026-12-10 (#1322, #1293 PR 11, Back up now and Restore) | **`DES-BACKUP-RESTORE` AMENDED**, NEW bullet "the console's Back up now and Restore": a run the worker does not own (a transient `systemd-run --user --collect` unit, or a launchd job from a 0600 plist in the deployment folder, run once), no path travels (a dated folder under the `local` `PI_BACKUP_DIR`, a restore by an id of the host's own list of this account's folders), the preview is the command's own `--check --json` as a bounded child, the record comes back through a 0600 file the worker publishes when it starts again, and never two at once (the setup lock in the command, every other host operation but doctor refused while one runs). REJECTED: the worker's own child, `launchctl submit`, a plist in `LaunchAgents`, `nohup` or a double fork, a path from the request, `PI_BACKUP_DIR` as `remote`, the record in Valkey alone, handing the held lock to the run. **`DES-BROWSER-MANAGED-DEPLOYMENT` AMENDED**, its list of operations: `backup` and `restore` as built (the same plan, apply and digest). **UNCHANGED, checked**: `DES-STORE-VERSION-WHEN-NEEDED` (the record is a new file with its own `v`). |

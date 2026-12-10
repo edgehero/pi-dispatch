@@ -1299,8 +1299,8 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   `INT-BACKUP-MANIFEST`), and the crash drill (`REQ-RUN-RECOVERY`, AMENDED the same day). The owner's decisions of
   2026-12-09 on the issue's questions, every suggested answer accepted: backup does not wait for running jobs by
   default, it lists them and asks, and `--drain` waits for them; on a fleet each host backs up its own files, and the
-  host that runs the deployment's Valkey takes the full set; the drill is not a required check at first. The console's
-  Backup button is #1293's, not this entry's.
+  host that runs the deployment's Valkey takes the full set; the drill is not a required check at first. AMENDED the
+  same day (#1293, PR 11): the console's Back up now and Restore, below, run these same commands.
 - **AMENDED 2026-12-10 (#1322, the security review of #1293 PR 11): what a restore trusts, the backup's own folder,
   and a run stopped part way.** A restore shall read only the backup's own regular files and folders, never through a
   link and never another account's (`entry-unsafe`); read `manifest.json` again right before its first write and refuse
@@ -1344,6 +1344,27 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   needs this deployment's Valkey on this host, or `--files-only`.
 - **Fleet**: each host backs up its own files (`scope: "files-only"`); the host that runs the deployment's Valkey also
   takes the volume (`scope: "full"`). No host copies another's.
+- **AMENDED 2026-12-10 (#1293, PR 11), Back up now and Restore in the console.** A person backs a host up and restores
+  it from the console, each a button with a preview, a Confirm and an audit row (`REQ-OPERATOR-CONSOLE-ACTIONS`); the
+  commands stay folded below the buttons. The host's own worker runs the deployment's own `pi-dispatch backup` or
+  `restore` (`INT-HOST-REQUESTS` `backup` and `restore`) as a run its service manager keeps apart from the worker,
+  since the command stops that worker: a transient `systemd-run --user` unit, or a launchd job of its own; a host with
+  neither (Windows, no `systemd-run`) or a worker no service manager runs is refused, and the command is its way. A
+  request carries no path: a backup goes into a new folder named for its time under the host's `PI_BACKUP_DIR` (a
+  `local` key, `INT-ENV-REGISTRY`), and a restore names a backup by an id of the host's own list, which the host judges
+  against that list. Back up now's preview is the command's own `backup --check`: what stops (this console too where it
+  runs on that host, which the page says before the Confirm), the running jobs and the person's choice to wait for them
+  (`--drain`, the shared queue paused meanwhile) or interrupt them (a danger confirm), how much it copies and how long
+  the last one kept the services stopped, the entries that hold secrets, and where the folder goes. Restore's preview is
+  `restore --check`: the backup, the one-shots that fire again, the spend windows that under-count, the held jobs that
+  come back and the newer records kept, behind a danger confirm; it refuses what the check refuses (a newer release's
+  backup, a checksum mismatch). Both take the deployment's setup lock, by hand too, so neither runs beside an upgrade, a
+  pi update or a setup step, and while one runs the host refuses every other operation but doctor. The run writes its
+  record in the deployment folder (`--report`), which the worker publishes with the host's list of backups when it
+  starts again; the console reads that list and the last run's ending on the Backup card.
+- **Never (the console)**: a path, a command or an argument from a request; a restore of a backup the host does not
+  list; a second backup or restore beside one that runs; `PI_BACKUP_DIR` changed from another host's console; a
+  message, a path or a job's text in what a host publishes or answers.
 - **Never**: a copy while a writer runs; a file copied without its modification time; a session transcript or a
   checkpoint without `--with-sessions`; a restore of a backup a newer release wrote, or of one whose checksums do not
   match; a root command (a writer a system unit runs is named with its `sudo` line); another deployment's Valkey
@@ -1364,7 +1385,13 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   state backed up and restored (the host's seal key as a secret entry with its 0600, back only on the host whose name
   the backup carries and left out and named on another; the upgrade record, the console's seal key pins following the
   tokens file, the GitHub App's key and its merge identity twin, one outside the folder back at its path, and the
-  rendered egress files with their modes).
+  rendered egress files with their modes). The console's (PR 11), `worker/test/host-backup.test.mjs`: the detached run's
+  argument vector fixed and built from the plan alone, for systemd and launchd; a restore id the host does not list, and
+  a path in a request, refused; no manager, and no service manager, refused; the record the command writes with
+  `--report` (running with its pid, then its ending) published when the worker starts again; a second backup while one
+  runs refused, and every other operation but doctor; a backup refused beside an upgrade, an import, a pi update or a
+  canary, and the command refused while the setup lock is held; `admin/test/console-actions.test.mjs`: each action's
+  preview, Confirm, audit row and stale plan, and an agent token, a viewer and a read-only console refused.
 - **Traces to**: `REQ-DURABLE-RUN-HISTORY`, `REQ-RUN-RECOVERY`, `CONST-BUDGET-BEFORE-TOKENS`, `DES-BACKUP-RESTORE`,
   `INT-BACKUP-MANIFEST`, `INT-RUN-HISTORY-FILE-CONTRACT` (read and copied only, unchanged), `INT-RUN-BUDGET-LEDGER`
   (inside the volume, unchanged)
@@ -4770,6 +4797,18 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
+- **AMENDED 2026-12-10 (#1322, #1293 PR 11), Back up now and Restore are buttons.** Two more person-only actions (no
+  tool, no agent token, no fleet chat card, no kept page, `PAGE_UNASKABLE`), each previewed by the host's own plan,
+  confirmed and audited under its own name: `host-backup` (fields `host`, `jobs` and `sessions`: wait for the running
+  jobs or interrupt them, and whether the sessions and checkpoints go too), its preview what stops on that host (this
+  console too where it runs there, said before the Confirm: the page goes down and comes back), the jobs and what is done
+  with them (a wait with the shared queue paused, or an interruption, a danger confirm), the size, how long the last one
+  kept the services stopped, the secret entries and where the folder goes; `host-restore` (fields `host`, `backup`, an id
+  of the host's own list, and `jobs`), a danger confirm, its preview `restore --check`'s list. Neither takes a path, a
+  folder or a command. Both are on the Backup card of Settings > Updates (the WorkSettings card's Backup section, on
+  today's page until #1362 draws it), with each host's last backup or restore, its list of backups with Restore on each,
+  and this console's own host's `PI_BACKUP_DIR` with its change form; the commands fold below their buttons
+  (`REQ-BACKUP-RESTORE`, AMENDED the same day).
 - **AMENDED 2026-12-10 (#1293, PR 6c), Update pi on a host and Run canary are buttons.** Two more person-only actions (no
   tool, no agent token, no fleet chat card, no kept page, `PAGE_UNASKABLE`), each previewed by the host's own plan,
   confirmed and audited under its own name: `host-pi-update` (field `host`) runs `pi update --all` for the pi the
@@ -5647,8 +5686,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     actions (`cancel-active`, `cancel-held`, `cancel-all-held`, `cancel-queued`, `remove-failed`, `remove-all-failed`,
     `fleet-pause`, `queue-pause`, `resident-pause`, `trigger-delete`, `pause-window-delete`, `limit-delete`, `project-delete`,
     `secret-profile-remove`, `secret-bundle-remove`, `board-freeze`, `board-clear`, `board-revert`, `sandbox-end`, `device-remove`, `sessions-end-all`, `setup-worker-stop`, `setup-worker-restart`, `setup-receiver-stop`,
-    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `receiver-restart`, `host-secret-replace`, `project-bundle-unset`, `host-leftover-remove`, `host-auth-logout`, `host-upgrade`), and for `host-restart` where its preview
-    is a restart now (issue #1293), and for a preview that says so (a secret's Replace by Generate, a host whose seal key changed, a bundle bound, issue #1293 PR 5; an import that stages extensions or packages, PR 6a; a sign-in whose host's seal key changed, PR 6b), and never beside `paid`, and the bar's ring and its Confirm's
+    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `receiver-restart`, `host-secret-replace`, `project-bundle-unset`, `host-leftover-remove`, `host-auth-logout`, `host-upgrade`, `host-restore`), and for `host-restart` where its preview
+    is a restart now (issue #1293), for `host-backup` where its preview interrupts running jobs (issue #1322), and for a preview that says so (a secret's Replace by Generate, a host whose seal key changed, a bundle bound, issue #1293 PR 5; an import that stages extensions or packages, PR 6a; a sign-in whose host's seal key changed, PR 6b), and never beside `paid`, and the bar's ring and its Confirm's
     fill follow (paid, danger or plain). `confirmLabel` says what the button does: a paid act's most ("Retry for up to
     $2.00", "Re-run (reserve
     unknown)", "<verb>, 1 job slot" with no dollar cap, and "Answer (zero-rated)" for an act that cannot spend, since
@@ -12475,6 +12514,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-10 (#1322, #1293 PR 11, Back up now and Restore) | **`REQ-BACKUP-RESTORE` AMENDED**: NEW bullets "Back up now and Restore in the console" and "Never (the console)", its Status and Acceptance: the host's worker runs the deployment's own command as a run its service manager keeps (a transient systemd unit, a launchd job), a request carries no path (a dated folder under `PI_BACKUP_DIR`, a restore by an id of the host's own list), the previews are the commands' own `--check`, both take the setup lock and hold every other host operation but doctor, and the run's record is published when the worker is back. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: NEW top bullet, the person-only `host-backup` and `host-restore` on Settings > Updates' Backup card; `host-restore` joins the destructive actions, and `host-backup` is one where its preview interrupts running jobs. **UNCHANGED, checked**: `CONST-BUDGET-BEFORE-TOKENS` (nothing spends), `REQ-DURABLE-RUN-HISTORY` (records copied with their times, read only), `REQ-RUN-RECOVERY`. |
 | 2026-12-10 (#1322, the security review of #1293 PR 11) | **`REQ-BACKUP-RESTORE` AMENDED**, NEW bullet "what a restore trusts, the backup's own folder, and a run stopped part way": every source in the backup a regular file or folder of this account's, never a link; manifest.json read again before the first write and `--expect-manifest <sha256>`; each file hashed as it is copied and renamed only when it is the manifest's, nothing more put back after one that is not; the archive handed to tar through the descriptor it hashed; forge keys only as a folder `*.pem` or at a path a `.env` names; console tokens revoked since the backup kept out, listed by `--check`; the backup's folder made exclusively; folders under `PI_BACKUP_DIR` (and every folder of the console's run) held to the deployment folder's rule; a SIGTERM, a SIGINT or `--deadline-ms` stopping the copy, removing the half-written folder and starting everything again, `interrupted`. Acceptance AMENDED with the tests of each. |
 | 2026-12-10 (#1322, parts 1 and 2: backup, restore and the crash drill) | **NEW `REQ-BACKUP-RESTORE`** (LANDED): `pi-dispatch backup <folder>` resolves every stateful path as the services do, lists the running jobs and asks (no terminal: `--drain` or `--yes`), stops the writers in order through `service stop` and refuses to copy while any runs (one run by hand too), archives the Valkey volume where this host runs it, copies every file with its timestamps and checksums (sessions and checkpoints only with `--with-sessions`), writes `manifest.json` and starts everything in reverse; `restore --check` refuses a newer release's backup and a checksum mismatch before anything changes and lists the one-shots that fire again, the windows that under-count, the held jobs that come back and the newer run records; `restore` puts it back and runs doctor; round #1293's seal key, upgrade record and seal key pins included, the seal key back only on its own host. The owner's decisions of 2026-12-09 (ask, do not wait, by default; each host its own files, the Valkey host the full set; the drill not required at first). **`REQ-RUN-RECOVERY` AMENDED**: NEW top bullet, the crash drill (`.github/workflows/crash-drill.yml`), a long check that is not required. |
 | 2026-12-10 (#1293, PR 6c, pi on a host and the canary) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet "Update pi on a host and Run canary are buttons": the person-only actions `host-pi-update` (its preview the installed and newest versions, the checks, each staged package's canary verdict, no job changed) and `host-canary` (paid, its reserve the cap across its replays, holding every start on the fleet while it runs), each command folded below its button; the browser terminal's per-host switch stays on the host (section D). **`REQ-MODEL-PROPOSALS-AND-CANARY` AMENDED**: Run canary from Models on the host that kept the runs; a canary stops gracefully on SIGTERM or SIGINT, its replay's container stopped and its lease released, and a worker gives it a grace before the kill. **Code evidence**: admin/src/console/host-actions.mjs; admin/src/action-policy.mjs; admin/src/console/actions.mjs -> reserveText; admin/src/console/panels/{updates,models,sandboxes}.mjs; worker/src/canary-runtime.mjs; worker/src/doctor-spawner.mjs. |
