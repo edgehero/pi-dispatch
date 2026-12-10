@@ -602,6 +602,35 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: pi 1.9.0 (#1390)
+
+Jobs, the worker and the console run on pi 1.9.0. What moves for an operator:
+
+- pi's model catalog drops 22 models and adds 70. None of the dropped ones is named by this release's defaults,
+  starters or examples. Among those dropped: `opencode`'s `claude-sonnet-4-5`, OpenRouter's `openai/gpt-4`,
+  `mistralai/mistral-large` and `mistralai/mixtral-8x22b-instruct`, and the Qwen Token Plan's `glm-5`, `kimi-k2.5`
+  and `MiniMax-M2.5`. A trigger, a resident, `PI_MODEL` or `PI_ALLOWED_MODELS` that names one is refused before its
+  job starts (`model-unknown`), and `pi-dispatch doctor` names each. Move it to a model the catalog lists, or define
+  it in the overlay's `models.json`.
+- A new provider, `google-ai-ultra`, signs in to a Google AI Ultra plan, on the new api `google-interactions`.
+  pi-dispatch does not support that sign-in as a connection yet: a job on it is refused before it spends
+  (`provider-unconfigured`), `pi-dispatch doctor` fails `PI_PROVIDER=google-ai-ultra`, and the console shows it as
+  a provider with its own setup and no key form. For Gemini, use provider `google` with a Gemini API key.
+- codemode finds tools differently. A script looks tools up with `api()`, and `codemode.inlineBudget` now defaults
+  to 0, so the prompt inlines no tool declarations and the codemode tool's description is about a third as long.
+  A connected MCP server is now listed in the `codemode` prompt section with its description
+  ([mcp.md](mcp.md#in-the-job)), cut at 250 characters as the `mcp_servers` section already cut it.
+- The worker now takes an overlay `mcp.json` server's `description` of at most 250 characters, where it took 300,
+  since pi shows no more than that of it. A server with a longer one is refused, as any server the overlay gets
+  wrong.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| A desk's `/state/desk` | pi-durable's `pi.live` document moved from version 3 to 4, and an older pi-durable refuses a newer document (`checkRecordVersion`). A desk that ran on this job image cannot resume on an older one: **do not roll a desk's job image back across this bump**. The other way is safe: pi-durable 1.9.0 migrates a document an earlier image wrote. |
+| Overlay `mcp.json` | A server whose `description` is longer than 250 characters is refused: shorten it. |
+| Valkey keys, run records, triggers file | UNCHANGED, checked. |
+| Mixed versions | Release the job image, the worker and the console together, as for pi 1.8.0. A worker of an earlier release still knows the dropped models and admits a job the new job image then refuses as an unknown model, and still takes a 300-character MCP description, which pi shows only the first 250 characters of. |
+
 ### Unreleased: Back up now and Restore from the console (#1322, #1293)
 
 A person backs a host up and restores it from the Backup card of Updates; the host's worker runs the deployment's own

@@ -650,8 +650,8 @@ In detail:
 - **Only the API-key variable counts**, and only when all of these hold:
   - it is in `run.secrets`, not `run.secretFiles` (a file secret's variable is a path, never the key);
   - it is not on `PI_FORWARD_ENV`;
-  - the provider is not one that needs host authentication (`amazon-bedrock`, `github-copilot`, `google-vertex`,
-    `openai-codex`);
+  - the provider is not one that needs host authentication (`amazon-bedrock`, `github-copilot`, `google-ai-ultra`,
+    `google-vertex`, `openai-codex`);
   - the provider is not bound to a subscription on this host ([subscription-auth.md](subscription-auth.md)).
 
   Anything else stays `secret-name-reserved`. So does a provider bound to a subscription between the job's pickup

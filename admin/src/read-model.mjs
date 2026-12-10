@@ -50,7 +50,7 @@ import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
 import { questionRecordOf, requestRecordOf, modelRolesTelemetryOf, roleChoiceOf, approvalRecordOf, recordedMainCredential, BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, OPENSHELL_RULE_HOSTS_MAX, RECOVER_SKIPPED_REASONS, STEER_SKIPPED_REASONS, recordedBundle, recordedSecretFiles, recordedCheckpoints, recordedOpenshell, recordedPrivateEndpoints, recordedSecretsProfile, recordedRecovered, makeReadRecord, recordedRecoveryOf, sanitizeJobId, targetFor, queuedAtOf, UNREADABLE_RECORD } from "@edgehero/pi-dispatch/run-history";
 import { LOADED_BASE_SHA_RE } from "@edgehero/pi-dispatch/loaded-record";
 import { pendingFactsOf, QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
-import { FORGE_MCP_SERVER_NAME, MCP_SERVER_NAME_RE, mcpServerWhere, readOverlayMcp } from "@edgehero/pi-dispatch/mcp-config";
+import { FORGE_MCP_SERVER_NAME, MCP_DESCRIPTION_MAX_CHARS, MCP_SERVER_NAME_RE, mcpServerWhere, readOverlayMcp } from "@edgehero/pi-dispatch/mcp-config";
 import { dayKey, weekKey, monthKey, tokenDayKey } from "@edgehero/pi-dispatch/budget";
 import { heldPauseWindows, parsePauseWindows, pauseWindowsText } from "@edgehero/pi-dispatch/pause-windows";
 // What this console says and skips for state a newer pi-dispatch wrote (issue #761): one leaf, shared with the console.
@@ -4458,7 +4458,7 @@ function mcpProblemForDisplay(name, problem) {
   if (why === "the entry is not an object") return "the server declaration must be an object";
   if (why.startsWith("the legacy SSE")) return "the legacy SSE transport is not supported; use a streamable HTTP URL";
   if (why.startsWith("`type`") || why.startsWith("the entry needs exactly one")) return "declare exactly one HTTP URL or stdio command, with a matching supported transport type";
-  if (why.startsWith("`description`")) return "a server description is required, one line of at most 300 characters with no control or format characters";
+  if (why.startsWith("`description`")) return `a server description is required, one line of at most ${MCP_DESCRIPTION_MAX_CHARS} characters with no control or format characters`;
   if (why.startsWith("`toolExposure`")) return "tool exposure must map tool names or patterns to supported exposure modes";
   if (why.startsWith("`exposure`")) return "the server exposure must be one of the worker's supported exposure modes";
   if (why.startsWith("`enabled`")) return "the enabled switch must be true or false";

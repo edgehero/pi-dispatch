@@ -231,7 +231,7 @@ connection and explicit `openai` binding shown above. There is no token to retri
 
 ### Which models a ChatGPT sign-in reaches
 
-A ChatGPT sign-in reaches only the models of its account's Codex catalog, which pi ships as `openai-codex`. At pi 1.8.0
+A ChatGPT sign-in reaches only the models of its account's Codex catalog, which pi ships as `openai-codex`. At pi 1.9.0
 that is `gpt-5.6-luna`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-6-astra`, `gpt-6-luna`, `gpt-6-sol`, `gpt-6.1-sol`, `gpt-6.1-terra`, `gpt-6.2-astra` and `gpt-6.2-sol`, each also known and priced under `openai`. A model pi knows under `openai` that
 the catalog does not list (`openai/gpt-5.4-mini`, `openai/gpt-5.5`) answers every call with
 `model_not_in_accessible_catalog`, so the worker refuses it before anything starts, as `auth-model-not-offered`: a

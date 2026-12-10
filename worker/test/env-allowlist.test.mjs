@@ -163,9 +163,9 @@ test("pi's catalog covers every id findEnvKeys answers for at the 0.99.1 pin, an
 });
 
 test("an empty candidate list means two different things, and piProviders tells them apart", { skip }, () => {
-	// Known to pi, authenticates without a key variable (AWS credentials, an OAuth login): the closed
-	// container env has no door for either.
-	for (const id of ["amazon-bedrock", "openai-codex"]) {
+	// Known to pi, authenticates without a key variable (AWS credentials, an OAuth login, pi 1.9.0's Google AI
+	// Ultra plan sign-in): the closed container env has no door for any of them.
+	for (const id of ["amazon-bedrock", "google-ai-ultra", "openai-codex"]) {
 		assert.deepEqual(providerKeyCandidates(id), [], id);
 		assert.equal(piProviders().includes(id), true, id);
 	}
@@ -605,6 +605,36 @@ test("a provider pi authenticates without a key variable is told so, not told to
 		() => buildContainerEnv({ ...authBase, provider: "amazon-bedrock", hostEnv: {}, authFromPi: true, readFile: authReader({ "amazon-bedrock": { type: "api_key", key: "sk-x" } }) }),
 		(e) => e.piDispatchConfig === true && /without an API-key environment variable/.test(e.message) && !/set it in the worker environment/.test(e.message),
 	);
+});
+
+test("pi 1.9.0's google-ai-ultra, a plan sign-in no subscription connection binds, is refused before spend on every way in", { skip }, async () => {
+	// pi signs in to the Google AI Ultra plan with OAuth and reads no key variable for it, and a subscription connection
+	// binds only the providers auth-policy.mjs names, so no binding covers a job on it: the container env is its only
+	// door, and that door has nothing to carry.
+	const { SUBSCRIPTION_PROVIDERS, parseAuthConnections } = await import("../src/auth-policy.mjs");
+	assert.deepEqual(providerKeyCandidates("google-ai-ultra"), []);
+	assert.equal(piProviders().includes("google-ai-ultra"), true);
+	assert.equal(SUBSCRIPTION_PROVIDERS.includes("google-ai-ultra"), false);
+	assert.throws(() => parseAuthConnections({ version: 1, connections: [], bindings: { "google-ai-ultra": "ultra" } }), (e) => e.code === "auth-policy-invalid", "a binding for it is refused");
+	assert.throws(() => parseAuthConnections({ version: 1, connections: [{ id: "ultra", provider: "google-ai-ultra", adapter: "openai-chatgpt", ownerHost: "h1" }], bindings: {} }), (e) => e.code === "auth-policy-invalid", "and so is a connection");
+	const job = { ...authBase, provider: "google-ai-ultra", model: "gemini-4-hydrogen" };
+	// No pi login fallback: Gemini's own key on the host is not this provider's credential.
+	assert.throws(
+		() => buildContainerEnv({ ...job, hostEnv: { GEMINI_API_KEY: "host-gemini-private" }, authFromPi: false }),
+		(e) => e.piDispatchConfig === true && /^provider google-ai-ultra has no configured credential/.test(e.message) && !e.message.includes("private"),
+	);
+	// pi's own sign-in, as `pi /login` stores it: an OAuth login, never forwarded.
+	assert.throws(
+		() => buildContainerEnv({ ...job, hostEnv: {}, authFromPi: true, readFile: authReader({ "google-ai-ultra": { type: "oauth", access: "ya29.private", refresh: "1//private", expires: 0 } }) }),
+		(e) => e.piDispatchConfig === true && /is an OAuth\/subscription token/.test(e.message) && !e.message.includes("private"),
+	);
+	// An api_key login under its name has no variable to travel in.
+	assert.throws(
+		() => buildContainerEnv({ ...job, hostEnv: {}, authFromPi: true, readFile: authReader({ "google-ai-ultra": { type: "api_key", key: "AIza-private" } }) }),
+		(e) => e.piDispatchConfig === true && /^pi authenticates "google-ai-ultra" without an API-key environment variable/.test(e.message) && !e.message.includes("private"),
+	);
+	// A run secret named like Gemini's key declares no credential for it.
+	assert.equal(mod.declaredProviderKey({ provider: "google-ai-ultra", secrets: { GEMINI_API_KEY: "ref" } }), null);
 });
 
 test("a provider pi reads no key variable for still refuses, rather than guessing a name", { skip }, () => {

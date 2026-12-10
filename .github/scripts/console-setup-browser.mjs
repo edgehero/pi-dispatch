@@ -265,7 +265,7 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
       await capture(`provider-subscription-guides-${theme}-${width}`, "#p-subscription-auth");
       stage = `special authentication guidance ${theme} ${width}`;
       await click('#p-provider-keys .pk-guide:not([data-provider-help]) > summary');
-      for (const provider of ["amazon-bedrock", "google-vertex", "openai-codex"]) {
+      for (const provider of ["amazon-bedrock", "google-ai-ultra", "google-vertex", "openai-codex"]) {
         await click(`[data-provider-help="${provider}"] summary`);
         const special = await evaluate(`(()=>{const guide=document.querySelector('[data-provider-help="${provider}"]'),option=document.querySelector('[data-provider-key-form] option[value="${provider}"]');return{open:guide.open,visible:!!guide.querySelector('.pk-notice').getClientRects().length,disabled:option.disabled,notice:guide.querySelector('.pk-notice').textContent}})()`);
         assert.equal(special.open && special.visible && special.disabled, true, "Special authentication guidance is readable while generic credential entry stays unavailable");

@@ -1,9 +1,17 @@
 import assert from "node:assert/strict";
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { FORGE_MCP_KINDS, FORGE_MCP_SERVER_NAME, MCP_CONFIG_MAX_BYTES, MCP_PACKAGE_RUNNERS, MCP_SERVER_NAME_RE, forgeMcpEgressUrl, forgeMcpServer, gitlabApiV4, gitlabUrlProblem, jobMcpDocument, mcpServerWhere, overlayMcpText, parseOverlayMcp, piEntry, readOverlayMcp, refValue } from "../src/mcp-config.mjs";
+import { FORGE_MCP_KINDS, FORGE_MCP_SERVER_NAME, MCP_CONFIG_MAX_BYTES, MCP_DESCRIPTION_MAX_CHARS, MCP_PACKAGE_RUNNERS, MCP_SERVER_NAME_RE, forgeMcpEgressUrl, forgeMcpServer, gitlabApiV4, gitlabUrlProblem, jobMcpDocument, mcpServerWhere, overlayMcpText, parseOverlayMcp, piEntry, readOverlayMcp, refValue } from "../src/mcp-config.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
+
+// pi's MCP extension, read for the description bound pinned at the end of this file.
+let piMcpIndex = null;
+try {
+	piMcpIndex = readFileSync(new URL("./extensions/mcp/index.js", import.meta.resolve("@earendil-works/pi-coding-agent")), "utf8");
+} catch (error) {
+	if (process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw error;
+}
 
 const doc = (mcpServers, extra = {}) => JSON.stringify({ ...extra, mcpServers });
 const http = (more = {}) => ({ url: "https://mcp.example.com/mcp", description: "Docs search", ...more });
@@ -142,7 +150,9 @@ test("parseOverlayMcp: description, exposure, timeout and enabled", () => {
 	assert.match(problemOf(http({ description: undefined })), /`description` is required/);
 	assert.match(problemOf(http({ description: "  " })), /`description` is required/);
 	assert.match(problemOf(http({ description: "a\nb" })), /one line/);
-	assert.match(problemOf(http({ description: "x".repeat(301) })), /one line/);
+	assert.equal(MCP_DESCRIPTION_MAX_CHARS, 250);
+	assert.equal(problemOf(http({ description: "x".repeat(250) })), null, "250 characters, the most pi lists whole");
+	assert.match(problemOf(http({ description: "x".repeat(251) })), /one line of at most 250 characters/);
 	for (const c of ["\u2028", "\u0085", "\u202e", "\u200b", "\t"]) assert.match(problemOf(http({ description: `a${c}b` })), /one line/, JSON.stringify(c));
 	assert.match(problemOf(http({ exposure: "codemode-deferred" })), /`exposure` must be/);
 	assert.match(problemOf(http({ toolExposure: { a: "visible" } })), /toolExposure/);
@@ -320,7 +330,7 @@ test("forgeMcpServer: no entry for a kind without a verified forge server, and b
 		// operator to write; everything else is checked by the one parser.
 		const parsed = parseOverlayMcp(doc({ probe: { ...rest } }));
 		assert.equal(parsed.refused.length, 0, `${kind}: ${JSON.stringify(parsed.refused)}`);
-		assert.ok(forgeMcpServer(kind).description.length <= 300);
+		assert.ok(forgeMcpServer(kind).description.length <= MCP_DESCRIPTION_MAX_CHARS);
 	}
 });
 
@@ -362,4 +372,15 @@ test("gitlabApiV4 adds /api/v4 once, and gitlabUrlProblem refuses a GITLAB_URL t
 	]) {
 		assert.match(gitlabUrlProblem(url) ?? "", why, String(url));
 	}
+});
+
+// pi 1.9.0: a connected server's description is its line in the `codemode` section, as the `mcp_servers` section was
+// already, and pi cuts it at 250 characters in both (shorter in `mcp_servers` when many servers share it). The overlay's
+// bound is that number, so no description has an end pi never shows. Read from the installed artifact, not a copy.
+test("the description bound is the one pi cuts a server's description at, in both sections that list it", { skip: piMcpIndex ? false : "pinned pi artifact not installed; CI requires it" }, () => {
+	assert.match(piMcpIndex, /\nconst MAX_SERVER_DESCRIPTION_CHARS = 250;\n/, "pi's description cut moved: move MCP_DESCRIPTION_MAX_CHARS, docs/mcp.md and the spec with it");
+	assert.equal(MCP_DESCRIPTION_MAX_CHARS, 250);
+	assert.equal(piMcpIndex.split("MAX_SERVER_DESCRIPTION_CHARS").length - 1, 3, "pi reads its cut in one more place, or one fewer: re-read where a description is shown");
+	assert.match(piMcpIndex, /: Math\.min\(MAX_SERVER_DESCRIPTION_CHARS, /, "the mcp_servers section no longer cuts at it");
+	assert.match(piMcpIndex, /const description = truncate\(mcpServerSummary\(entry\.config\.description, connection\.instructions\), MAX_SERVER_DESCRIPTION_CHARS\);/, "the codemode section no longer cuts at it");
 });

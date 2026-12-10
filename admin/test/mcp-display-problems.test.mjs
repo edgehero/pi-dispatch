@@ -4,7 +4,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { readOverlayMcpView } from "../src/read-model.mjs";
-import { readOverlayMcp } from "@edgehero/pi-dispatch/mcp-config";
+import { MCP_DESCRIPTION_MAX_CHARS, readOverlayMcp } from "@edgehero/pi-dispatch/mcp-config";
 import { modelConnections } from "../src/connections-view.mjs";
 import { connectionsMcp } from "../src/console/panels/connections.mjs";
 import { cardText } from "./helpers/card-structure.mjs";
@@ -61,4 +61,14 @@ test("invalid path-shaped and secret-shaped MCP names become safe placeholders f
   assert.equal(model.mcp.invalidNameCount, 2);
   for (const output of [JSON.stringify(view), page, JSON.stringify(model)]) assert.doesNotMatch(output, /SENTINEL|\/Users\//);
   assert.ok(!Object.hasOwn(model.mcp, "problems"), "model output remains names and counts, without person-facing diagnostic text");
+});
+
+test("a refused description names the worker's own bound, 250 since pi 1.9.0, never a number of its own", () => {
+  const dir = tempDir("pd-pi19-mcp-description-");
+  const http = { url: "https://mcp.example.com/mcp" };
+  writeFileSync(join(dir, "mcp.json"), JSON.stringify({ mcpServers: { long: { ...http, description: "x".repeat(251) }, fits: { ...http, description: "x".repeat(250) } } }));
+  assert.equal(MCP_DESCRIPTION_MAX_CHARS, 250);
+  const view = readOverlayMcpView({ globalPiDir: dir });
+  assert.deepEqual(view.servers.map((server) => server.name), ["fits"]);
+  assert.deepEqual(view.problems, [{ name: "long", problem: "a server description is required, one line of at most 250 characters with no control or format characters" }]);
 });

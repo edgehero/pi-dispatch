@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { test } from "node:test";
 import { callCostBound, COST_WAIT, COST_WAIT_IDLE_MS, createCostGuard, createPolicyGuard, IMAGE_TOKEN_CEILINGS, PRICED_APIS, resolvePiAiCompat, WAIT_ABORTED_MESSAGE } from "../src/usage-meter.mjs";
@@ -815,13 +816,21 @@ const codexKey = () => {
 	const part = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
 	return `${part({ alg: "none" })}.${part({ "https://api.openai.com/auth": { chatgpt_account_id: "acct-test" } })}.sig`;
 };
-/** One call per priced api, as pi builds it; the three classifier apis classify (no output is priced). Hosts are loopback, never reached. */
+/**
+ * One call per priced api, as pi builds it; the three classifier apis classify (no output is priced). Hosts are loopback,
+ * never reached. Each call is given a fetch that fails the test if called, except bedrock's: the AWS SDK sends through
+ * its own request handler and never a fetch, and since pi 1.9.0 the adapter refuses one (pinned below), so it gets none
+ * and the onPayload stop alone keeps it off the transport. google-interactions (pi 1.9.0) refuses a call with no
+ * Authorization header before it builds a body (pinned in pinned-api.test.mjs), so it gets the header the plan's
+ * sign-in sets.
+ */
 const PER_API = {
 	"anthropic-messages": { provider: "anthropic", id: "messages-probe" },
 	"azure-openai-responses": { provider: "azure", id: "gpt-probe", baseUrl: "http://127.0.0.1:9/openai/v1" },
-	"bedrock-converse-stream": { provider: "amazon-bedrock", id: "converse-probe" },
+	"bedrock-converse-stream": { provider: "amazon-bedrock", id: "converse-probe", customFetch: false },
 	"cloudflare-workers-ai-system-one": { provider: "cloudflare-workers-ai", id: "@cf/cloudflare/clef-probe", classify: true },
 	"google-generative-ai": { provider: "google", id: "gemini-probe" },
+	"google-interactions": { provider: "google-ai-ultra", id: "gemini-probe", headers: { Authorization: "Bearer test-final-payload" } },
 	"google-vertex": { provider: "google-vertex", id: "gemini-probe" },
 	"mistral-conversations": { provider: "mistral", id: "mistral-probe" },
 	"openai-codex-responses": { provider: "openai-codex", id: "gpt-probe", apiKey: codexKey() },
@@ -836,14 +845,14 @@ test("issues #1067 and #1059: one call of each priced api, as pi builds it, pass
 	const chat = { messages: [{ role: "user", content: [{ type: "text", text: "hello" }, { type: "image", data: PNG, mimeType: "image/png" }], timestamp: 0 }] };
 	const classifying = { state: { a: 1 }, questions: { q: { type: "bool", instructions: "is it", criteria: { true: "yes", false: "no" } } } };
 	const STOPPED = new Error("stopped before the transport");
-	for (const [api, { classify, apiKey = FAKE_KEY, ...fields }] of Object.entries(PER_API)) {
+	for (const [api, { classify, apiKey = FAKE_KEY, headers, customFetch = true, ...fields }] of Object.entries(PER_API)) {
 		const model = piModel(api, { baseUrl: "http://127.0.0.1:9/v1", ...fields, ...(classify ? { cost: { input: 1, output: 0, cacheRead: 0, cacheWrite: 0 } } : {}) });
 		const method = classify ? "classify" : "streamSimple";
 		const context = classify ? classifying : chat;
 		const controller = new AbortController();
 		let original;
 		let measured;
-		const options = { apiKey, signal: controller.signal, fetch: async () => assert.fail(`${api}: reached the transport`), ...(classify ? {} : { maxTokens: 100 }), onPayload: (payload) => void (original = payload) };
+		const options = { apiKey, ...(headers ? { headers } : {}), signal: controller.signal, ...(customFetch ? { fetch: async () => assert.fail(`${api}: reached the transport`) } : {}), ...(classify ? {} : { maxTokens: 100 }), onPayload: (payload) => void (original = payload) };
 		const guard = createCostGuard({ capMicros: 50_000_000, env: {}, bound: (...args) => {
 			if (args[5] !== undefined) measured = args[5];
 			return callCostBound(...args);
@@ -882,6 +891,34 @@ test("issues #1067 and #1059: one call of each priced api, as pi builds it, pass
 			assert.deepEqual([...bytesOf(handed)], [...Buffer.from(PNG, "base64")], "the same bytes");
 		}
 	}
+});
+
+test("pi 1.9.0: pi's bedrock adapter refuses a custom fetch before it builds a body, and the failure observer hands one to no bedrock call", { skip, timeout: 30_000 }, async () => {
+	const model = piModel("bedrock-converse-stream", { provider: "amazon-bedrock", id: "converse-probe", baseUrl: "http://127.0.0.1:9/v1" });
+	const module = await piApi("bedrock-converse-stream");
+	let fetched = 0;
+	let built = 0;
+	const stop = () => {
+		built += 1;
+		throw new Error("stopped before the transport");
+	};
+	const refused = await module.streamSimple(model, piContext, { apiKey: FAKE_KEY, maxTokens: 100, fetch: async () => { fetched += 1; throw new Error("fetched"); }, onPayload: stop }).result();
+	assert.equal(refused.stopReason, "error");
+	assert.match(refused.errorMessage, /Custom fetch is not supported by the Amazon Bedrock adapter/);
+	assert.deepEqual([fetched, built], [0, 0], "refused before a body is built or anything sent");
+	// globalThis.fetch itself is no custom fetch: that call goes on to build its body.
+	const plain = await module.streamSimple(model, piContext, { apiKey: FAKE_KEY, maxTokens: 100, fetch: globalThis.fetch, onPayload: stop }).result();
+	assert.equal(built, 1, "the body is built when the fetch is the global one");
+	assert.doesNotMatch(plain.errorMessage, /Custom fetch/);
+	// The runner's one wrapper that hands pi a per-call fetch (provider-failure.mjs, the failure observer) does so only
+	// for the apis in FETCH_APIS. Listing bedrock there would end every bedrock call with the refusal above.
+	const source = readFileSync(new URL("../src/provider-failure.mjs", import.meta.url), "utf8");
+	const listed = source.match(/^const FETCH_APIS = new Set\(\[([^\]]*)\]\);$/m)?.[1];
+	assert.ok(listed, "FETCH_APIS moved: re-check which apis the failure observer hands a fetch");
+	const apis = [...listed.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+	assert.ok(apis.length > 0 && !apis.includes("bedrock-converse-stream"), "the failure observer would hand bedrock a fetch, which pi refuses");
+	assert.equal(source.match(/passed = \{ \.\.\.options, fetch: /g)?.length, 1, "the observer hands a fetch in one more place: check it keeps to FETCH_APIS");
+	assert.match(source, /if \(FETCH_APIS\.has\(model\?\.api\)\) \{\s*const theirs = options\?\.fetch \?\? fetch;\s*passed = \{ \.\.\.options, fetch: /, "the observer's fetch is no longer kept to FETCH_APIS");
 });
 
 test("issue #1059: a hook that raises mistral's camelCase maxTokens on a capped call is bounded at the value sent, and refused once that no longer fits; issue #1067: a signal it puts in the body is refused unsent", { skip, timeout: 30_000 }, async () => {
@@ -923,6 +960,44 @@ test("issue #1059: a hook that raises mistral's camelCase maxTokens on a capped 
 		assert.equal(held[0], callCostBound("streamSimple", model, piContext, { maxTokens: sent.bound }, {}, measured), `${label}: held at the cap sent`);
 		assert.ok(held[0] > callCostBound("streamSimple", model, piContext, { maxTokens: sent.before }, {}, measured), `${label}: above what the check read before`);
 	}
+});
+
+test("pi 1.9.0: google-interactions' cap is read at generation_config.max_output_tokens, so a hook that raises it raises the bound and one that makes it a non-number is refused unsent", { skip, timeout: 30_000 }, async () => {
+	const model = piModel("google-interactions", { provider: "google-ai-ultra", id: "gemini-probe", baseUrl: "http://127.0.0.1:9/v1beta" });
+	const headers = { Authorization: "Bearer test-final-payload" };
+	const answer = `data: ${JSON.stringify({ event_type: "interaction.completed", interaction: { id: "i1", status: "completed", usage: { total_input_tokens: 3, total_output_tokens: 1, total_tokens: 4 } } })}\n\n`;
+	const atCatalog = callCostBound("streamSimple", model, piContext, { maxTokens: model.maxTokens }, {});
+	// Each row: the hook, then the cap on the wire and the one the bound must read. `null`: refused unsent.
+	for (const [label, hook, sent] of [
+		["no hook: pi writes the caller's cap there", undefined, { wire: 100, bound: 100 }],
+		["raised past the model's maximum", (payload) => ({ ...payload, generation_config: { ...payload.generation_config, max_output_tokens: 50_000 } }), { wire: 50_000, bound: 50_000 }],
+		["made a string", (payload) => ({ ...payload, generation_config: { ...payload.generation_config, max_output_tokens: "50000" } }), null],
+		["made not finite, which the body carries as null: no cap, so the model's maximum", (payload) => ({ ...payload, generation_config: { ...payload.generation_config, max_output_tokens: Number.POSITIVE_INFINITY } }), { wire: null, bound: undefined }],
+	]) {
+		let measured;
+		const guard = createCostGuard({ capMicros: 50_000_000, env: {}, bound: (...args) => {
+			if (args[5] !== undefined) measured = args[5];
+			return callCostBound(...args);
+		} });
+		const bodies = [];
+		const held = [];
+		const fetch = async (url, init) => {
+			bodies.push(JSON.parse(init.body));
+			held.push(guard.spend().inflightMicros);
+			return new Response(answer, { status: 200, headers: { "content-type": "text/event-stream" } });
+		};
+		const stopped = [];
+		const result = await (await sendThrough(guard, model, { apiKey: FAKE_KEY, headers, maxTokens: 100, fetch, ...(hook ? { onPayload: hook } : {}) }, stopped)).result();
+		if (sent === null) {
+			assert.deepEqual([bodies.length, result.stopReason, guard.refusedWhy(), stopped], [0, "error", "final-payload", [COST_CAP]], `${label}: refused unsent`);
+			continue;
+		}
+		assert.deepEqual([bodies.length, result.stopReason], [1, "stop"], `${label}: sent and answered`);
+		assert.equal(bodies[0].generation_config.max_output_tokens, sent.wire, `${label}: the cap on the wire`);
+		assert.equal(held[0], callCostBound("streamSimple", model, piContext, { maxTokens: sent.bound }, {}, measured), `${label}: held at the cap read`);
+	}
+	// The raised cap is held above what the model's maximum alone bounds: a bound that fell back to it would be below the bill.
+	assert.ok(callCostBound("streamSimple", model, piContext, { maxTokens: 50_000 }, {}) > atCatalog);
 });
 
 test("issue #1056: a hook that raises the output cap raises the output part a failed Anthropic call is charged by", async () => {

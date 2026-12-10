@@ -20,7 +20,7 @@ export const ROLE_SUGGESTIONS = Object.freeze({
 /**
  * Issue #1252: what a provider held as a SUBSCRIPTION is suggested, where its sign-in reaches fewer models than its key
  * would. A ChatGPT sign-in reaches only its Codex catalog (subscription-catalog.mjs), and `openai/gpt-5.5` and
- * `openai/gpt-5.4-mini` above are not in it at pi 1.8.0: a fleet chat set up on them started and failed every message.
+ * `openai/gpt-5.4-mini` above are not in it at pi 1.9.0: a fleet chat set up on them started and failed every message.
  * Chosen from the offered models by the catalog's own facts: the newest sol model for `strong`, the cheapest for `cheap`.
  * A test holds each entry offered, so a pi bump that drops one fails here.
  */

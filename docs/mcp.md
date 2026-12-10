@@ -44,8 +44,11 @@ overlay's file either way.
 
 - **A name** of lowercase letters and digits, words joined by a single `-`, up to 32 characters. A name holding
   `dispatch` is reserved, and so is `forge`, the worker's own [forge server](#the-forges-own-server).
-- **`description`**, required: one line of at most 300 characters, with no control or invisible formatting
+- **`description`**, required: one line of at most 250 characters, with no control or invisible formatting
   character. pi puts it in the job's prompt, so you write the words the agent reads about the server, not the server.
+  250 is the most pi shows of it. Before a server connects, pi lists it in the prompt's `mcp_servers` section, which
+  holds 4,096 characters for every server together, so with many servers each line there is cut shorter; put what
+  matters first.
 - **A streamable HTTP server** has `url` and optionally `headers`. **A stdio server** has `command`, and optionally
   `args` and `env`. `type` is optional (`http`, `streamable-http` or `stdio`).
 - **`exposure`** and **`toolExposure`**, as in pi: `codemode`, `deferred`, `direct` or `hidden`.
@@ -158,7 +161,11 @@ The job loads pi's MCP, codemode and tool_search, as the pi CLI does, and connec
 - **Exposure.** Each server's `exposure` and `toolExposure` work as in pi: `codemode` (the default) reaches the tools
   from a codemode script, `deferred` through `tool_search`, `direct` declares them to the model, `hidden` leaves them
   out. Resources are read through pi's resource tools (`list_mcp_resources`, `list_mcp_resource_templates` and
-  `read_mcp_resource`). Each server's `description` becomes its line in the prompt's list of servers. A codemode
+  `read_mcp_resource`). Each server's `description` becomes its line in the prompt's list of servers. Since pi 1.9.0 a
+  connected server is listed in the `codemode` section instead, with that description, cut at 250 characters; scripts
+  look up its tools with `api()`. A `direct` tool with a parameter name some provider rejects (`$vectorSearch`) is
+  reached from codemode instead of being declared to the model, and codemode reads a member that differs from exactly
+  one tool only in case and punctuation (`tools.MCP__Docs__search`) as that tool. A codemode
   script's `models.classify()` and `models.generateImages()` are on, as in the pi CLI: each is metered with the job,
   held to its model list, and under a cost cap refused when it cannot be bounded (every image call, and a classifier
   with an output price). A refused call stops the whole job, as any model call the cap or the list refuses does, so

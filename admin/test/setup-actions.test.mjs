@@ -558,7 +558,7 @@ test("a private plan cannot swap provider, mode, canonical slot, shared aliases 
 test("key management requires an explicit eligible provider even when the current default is valid", async t => {
   const f = fixture(t);
   for (const action of ["setup-provider-key", "setup-provider-key-replace"]) {
-    for (const provider of [undefined, null, "amazon-bedrock", "github-copilot", "google-vertex", "openai-codex", "constructor", "__proto__"]) {
+    for (const provider of [undefined, null, "amazon-bedrock", "github-copilot", "google-ai-ultra", "google-vertex", "openai-codex", "constructor", "__proto__"]) {
       const p = await previewAction(f.ctx({ provider, value: KEY }), actionNamed(action));
       assert.equal(p.status, 400, `${action} ${provider}`);
     }

@@ -47,6 +47,14 @@ export const MCP_CONFIG_MAX_BYTES = 64 * 1024;
 export const MCP_SERVER_NAME_RE = /^(?=[a-z0-9-]{1,32}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** The exposures pi 1.1.0 takes, by their current names (pi's alias `codemode-deferred` is refused, not translated). */
 export const MCP_EXPOSURES = Object.freeze(["codemode", "deferred", "direct", "hidden"]);
+/**
+ * The longest server `description`, in characters: the most pi shows of it where it lists the server, in the
+ * `mcp_servers` section before it connects (since pi 1.8.0, and shorter there when many servers share the section's
+ * 4,096 characters) and, since pi 1.9.0, in the `codemode` section once it has (pi-coding-agent
+ * extensions/mcp/index.js, MAX_SERVER_DESCRIPTION_CHARS, pinned by mcp-config.test.mjs). It was 300, which let an
+ * operator write a description whose end pi never shows.
+ */
+export const MCP_DESCRIPTION_MAX_CHARS = 250;
 /** Top-level keys. `$schema` (pi 1.8.0) only names the schema an editor checks the file against; it is never passed on. */
 export const MCP_TOP_KEYS = Object.freeze(["$schema", "autoEnableCodemode", "codemodeModels", "mcpServers"]);
 /** Keys every server may carry. */
@@ -148,7 +156,7 @@ function checkServer(name, raw) {
 	}
 
 	if (typeof raw.description !== "string" || raw.description.trim() === "") return refuse("`description` is required: one sentence on what the server offers, which pi puts in the job's prompt");
-	if (raw.description.length > 300 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(raw.description)) return refuse("`description` must be one line of at most 300 characters, with no control or format characters");
+	if (raw.description.length > MCP_DESCRIPTION_MAX_CHARS || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(raw.description)) return refuse(`\`description\` must be one line of at most ${MCP_DESCRIPTION_MAX_CHARS} characters, with no control or format characters`);
 	if (raw.exposure !== undefined && !MCP_EXPOSURES.includes(raw.exposure)) return refuse(`\`exposure\` must be one of ${MCP_EXPOSURES.join(", ")}`);
 	if (raw.toolExposure !== undefined) {
 		if (!isRecord(raw.toolExposure)) return refuse("`toolExposure` must map tool names or `*` patterns to exposures");
