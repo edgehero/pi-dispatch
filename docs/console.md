@@ -1684,17 +1684,20 @@ shows, which it counts as not read), or both in one sentence. Under the groups, 
 
 For an operator, `/setup` starts with **Setting up**, the way in by step (#1193): a model to work with (a provider key, or
 a ChatGPT or Claude sign-in on Connections), then the fleet chat (switched on there with the model you choose, at most $2
-a day), then a starter (ask the fleet chat, or choose one on [Starters](starters.md)), then ready, with the one step left
-that needs a terminal: `pi-dispatch setup github`, since creating a GitHub App needs a browser session with GitHub that
-the console does not hold. It says nothing where what it reads could not be read, rather than send you a step back.
+a day), then a starter (ask the fleet chat, or choose one on [Starters](starters.md)), then ready, with GitHub events next: the GitHub
+App, made on this page (#1265, [from the console](github.md#from-the-console)). It says nothing where what it reads could
+not be read, rather than send you a step back.
 
 `/setup` is the live checklist for finishing a deployment. The overview links to it while Valkey answers,
 no run is recorded and either no host is registered or no trigger exists. The direct setup page remains available
 once jobs run. A temporary outage never turns an established deployment into a new one. When this console has host
 setup granted (`--host-setup`), the overview's checklist sends an operator to `/setup` for the steps it can do there
-(the worker service, egress and doctor, a provider key) when the step is about this console's own host, and keeps
-each command behind "In a terminal instead". Every host's Doctor card on Fleet and on its own page has Run doctor, and
-so does each first-run step that names doctor (see [Host operations](#host-operations)).
+(the worker service, egress and doctor, a provider key, the GitHub App) when the step is about this console's own host.
+Every command a step names folds below its way in, under "Or on the host" (#1293): a link to `/setup`, a host's own
+button (Start the egress proxy on a host whose doctor found it down), Access for a viewer's invitation, or a line that
+says why the browser cannot do it here (no grant, read-only, another host's step). A command with a placeholder says
+what to put there under it. Every host's Doctor card on Fleet and on its own page has Run doctor, and so does each
+first-run step that names doctor (see [Host operations](#host-operations)).
 
 From an empty folder, one command does all of it (Mac and Linux):
 
@@ -1745,16 +1748,21 @@ The steps keep this order:
 
 1. **Deployment** shows the deployment's last folder, never its full path.
 2. **Queue** says whether Valkey answered, never its address.
-3. **Console token** recognizes operator, viewer or agent. An operator may create a viewer invitation.
+3. **Console token** recognizes operator, viewer or agent. An operator invites a viewer on Access (`/settings/access`),
+   a one-use link good for 60 seconds, under the host setup grant.
 4. **A worker** uses the host's actual heartbeat or queue connection. A stale or unreadable observation says Check.
 5. **Egress** uses published doctor checks and the actual Connections allowlist count. OpenShell uses gateway
    policy, so its instructions lead to Connections rather than a Docker/native-Podman proxy action.
 6. **Provider key** uses doctor's credential check, never a sample credential or a successful key write alone.
 7. **A first trigger** offers editable label-fix, nightly-tidy and comment-answer recipes through the normal
    trigger editor. Opening or cancelling a recipe writes nothing; saving still needs its preview and Confirm.
-8. **Forge credentials** are optional for local cron jobs. GitHub App creation remains a terminal step:
-   `pi-dispatch setup github --webhook-url '<receiver URL>'`, or `--no-webhook` for polling. Browser App creation
-   remains open in `OQ-054`; the console's CSP is unchanged.
+8. **Forge credentials** are optional for local cron jobs. The GitHub App is made on this page's **GitHub App** card
+   (#1265, `OQ-054` resolved): Create on GitHub (writes nothing, opens GitHub's form from the host's own address in a
+   new tab), the address GitHub sent your browser back to where that browser is not on the host, Write the key on the
+   host, Install on GitHub's own page, the installation read back, and the key copied to other hosts sealed to each
+   one's key; the merge identity's App the same way ([from the console](github.md#from-the-console)). The console's CSP
+   is unchanged: GitHub's form is the host setup's own page. `pi-dispatch setup github --webhook-url '<receiver URL>'`
+   (or `--no-webhook`) folds below, for a console without the grant.
 
 Ready, Starting, Not yet, Check, To do and Optional are distinct. A step the console could not read says Not known
 instead, and the count names those apart ("3 of 8 ready · 4 not known"): with Valkey down that is the worker, egress
@@ -1764,8 +1772,9 @@ the trigger and forge steps say Not known, with Valkey up or down. An accepted w
 a fresh heartbeat arrives; a 90-second wait ends in a named timeout with recovery. Provider, egress and forge readiness separately use
 fresh doctor observations. Partial, stale
 or missing records cannot make a step Ready. Every role sees the safe live steps; viewer and agent pages have
-no setup mutations. Read-only operators retain terminal guidance. Shared panels never carry a person's name,
-service account, secret, private invitation or Valkey address.
+no setup mutations. Read-only operators retain terminal guidance, folded. Shared panels never carry a person's name,
+service account, secret, private invitation or Valkey address; the GitHub App card names who started a setup, never
+the address of GitHub's form, which only that person's confirm carries.
 
 Host actions require the process argument `pi-dispatch-console serve --host-setup`. Install it persistently with
 `pi-dispatch service install --console --host-setup`. Existing consoles have no grant; `.env`, a deployment pointer,

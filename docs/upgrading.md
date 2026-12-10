@@ -592,6 +592,20 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: the GitHub App made from the console, and every setup step a button (#1265, #1293)
+
+The console's Set up page makes the GitHub App with buttons, through `pi-dispatch setup github --frames` on its own host
+under the host setup grant ([from the console](github.md#from-the-console)), and copies its key to other hosts sealed to
+each host's key. A viewer's invitation moved to Access. **Release the worker and the console together**: the console
+runs the worker's `setup github --frames`, which an older worker does not have (its setup then refuses, and the card
+says the setup did not answer). The receiver and the job image have no change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Deployment folder | `github-app-<slug>.pem` (or `merge-app-<slug>.pem`) at 0600, and the App's `.env` lines, as `setup github` writes them. Nothing new to move or back up beyond what `setup github` made. |
+| Another host's `.env` | `GITHUB_APP_PRIVATE_KEY` (or `MERGE_APP_PRIVATE_KEY`) where the key was copied there, the PEM on one line with `\n` for each newline, the form the worker already reads. |
+| Valkey keys | Nothing new: a copy rides a secret's sealed `env-set` request, removed as it ends. |
+| Console audit log | Six new write kinds, `github-app-create`, `github-app-callback`, `github-app-write`, `github-app-installation`, `github-app-share` and `github-app-end`, never a key, a secret, a code or an address. |
 ### Unreleased: a subscription signed in, signed out, read and trialled on its own host from the console (#1293)
 
 A person signs a subscription connection in or out, reads its usage and authorizes a quota trial from Connections and

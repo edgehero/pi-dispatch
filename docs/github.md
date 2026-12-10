@@ -44,6 +44,34 @@ before one consent. The key lands with mode 0600. No secret is ever printed. The
 auth source (per-repo one-hour tokens). A fine-grained PAT carries an expiry you set. `gh` carries
 neither (`GITHUB_AUTH_SOURCE`).
 
+### From the console
+
+The console's **Set up** page makes the same App with buttons, where it has the host setup grant (#1265). Its
+**GitHub App** card asks for the webhook (your receiver's public address, or none when the poller brings the events), an
+organization if the App is not yours, and a name. Then:
+
+1. **Create on GitHub.** Its preview says what the App asks for, and that nothing is written on the host. Confirm it,
+   and a link opens GitHub's form in a new tab, from the host's own address. Press GitHub's button there; GitHub sends
+   that tab back to the host, and the card moves on.
+2. **A browser on another machine** (the console reached on your network, through a tunnel or a proxy): GitHub sends the
+   tab to `127.0.0.1`, which there is your own machine, so the tab fails to load. Copy its whole address into the card
+   and hand it over; the host checks it belongs to this setup and finishes the App. The address carries GitHub's
+   one-time code: the console keeps it for a minute at most and shows it nowhere. Through a tunnel, GitHub's form opens
+   only where the tab can reach the host's port the card names, so forward that port too, or open the page on the host.
+3. **Write the key on the host.** Its own preview lists the key file and every line it writes (the webhook secret only
+   where none is set), then its own Confirm writes them.
+4. **Install the App on GitHub**, on GitHub's own page, then **read the installation**: the console asks GitHub which
+   installations the App has and writes the one you confirm.
+5. **Copy the key to other hosts** whose jobs use the App. Each copy is sealed to that host's own key on the way, so
+   Valkey sees ciphertext only and this console never holds the key. That host then needs the App's id, the
+   installation id and its GitHub source set to the App, on its own page.
+
+The merge identity's App ([merge grants](merge-grant.md)) is made the same way, from the card's second form. Only the
+sign-in that started a setup takes its next step; one runs at a time, and it ends after 30 minutes, or 10 without an App,
+or when you stop it. A setup that ended keeps what it wrote; an App GitHub created stays on GitHub until you delete it
+on its settings page. Without the grant, or on a read-only console, the card folds `pi-dispatch setup github` below
+the reason.
+
 ## App permissions
 
 The App that `pi-dispatch setup github` makes asks for these repository permissions, named as GitHub's settings page
