@@ -1,0 +1,516 @@
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { BACKUP_FORMAT, MANIFEST_NAME, collectEntries, findValkeyHost, hashFile, oneShotsFiringAgain, ownWriterProcesses, readManifest, resolveStores, runBackup, runRestore, writerProcesses } from "../src/backup.mjs";
+import { serviceUnitState } from "../src/service.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
+
+// Issue #1322 (REQ-BACKUP-RESTORE, DES-BACKUP-RESTORE, INT-BACKUP-MANIFEST): backup and restore as commands. Every test
+// runs on a temp deployment with an injected service manager, Valkey and process list: nothing here stops a real
+// service, reads a real Valkey or runs docker.
+
+const OLD = Date.UTC(2026, 10, 1, 12, 0, 0); // 2026-11-01, well before every backup below
+const NOW = Date.UTC(2026, 11, 10, 9, 30, 0);
+
+/** A deployment folder, its state outside it, and the env the service reads. */
+function deployment({ sessions = false } = {}) {
+	const root = tempDir("pd-backup-");
+	const cwd = join(root, "deploy");
+	const home = join(root, "home");
+	const state = join(root, "state");
+	mkdirSync(cwd, { recursive: true });
+	mkdirSync(home, { recursive: true });
+	const env = {
+		PI_LOGS_DIR: join(state, "logs"),
+		PI_SETTINGS_FILE: join(state, "settings.json"),
+		PI_ARTIFACTS_DIR: join(state, "artifacts"),
+		PI_RESIDENTS_DIR: join(root, "residents"),
+		PI_WORKER_NAME: "host-a",
+		VALKEY_URL: "redis://127.0.0.1:6532",
+		...(sessions ? { PI_SESSIONS_DIR: join(state, "sessions") } : {}),
+	};
+	return { root, cwd, home, state, env };
+}
+
+function put(path, text, mtimeMs = OLD) {
+	mkdirSync(join(path, ".."), { recursive: true });
+	writeFileSync(path, text);
+	utimesSync(path, mtimeMs / 1000, mtimeMs / 1000);
+}
+
+/** The fixture's state: records with old timestamps, files the backup must leave out, and two secrets. */
+function seed(d) {
+	put(join(d.cwd, ".env"), "PI_JOB_IMAGE=pi-job:ci\n");
+	put(join(d.cwd, "github-app-test.pem"), "-----BEGIN KEY-----\n");
+	put(join(d.cwd, "triggers.json"), `${JSON.stringify({ triggers: [{ on: { type: "issue", action: ["closed"], number: 40, once: true }, run: { kind: "github", flow: "deploy" } }] })}\n`);
+	put(join(d.state, "settings.json"), '{"dailyCap":5}\n');
+	put(join(d.state, "logs", "job-1.json"), '{"jobId":"job-1","outcome":"completed"}\n', OLD);
+	put(join(d.state, "logs", "job-2.json"), '{"jobId":"job-2","outcome":"infra"}\n', OLD + 60_000);
+	put(join(d.state, "logs", "console-audit", "2026-11.jsonl"), '{"row":1}\n');
+	put(join(d.state, "logs", "job-3.json.123.abcdefabcdef.tmp"), "half");
+	put(join(d.state, "logs", "sandbox-gateway-active", "4242.json"), "{}");
+	put(join(d.state, "artifacts", "job-1", "manifest.json"), "{}");
+	put(join(d.root, "residents", "desk", "inbox.seq"), "3\n");
+	put(join(d.root, "residents", "desk", "heartbeat"), "x");
+	put(join(d.state, "subscription-auth", "openai.json"), '{"secret":1}\n');
+	if (d.env.PI_SESSIONS_DIR) {
+		put(join(d.state, "sessions", "a".repeat(32), "session.jsonl"), "transcript\n");
+		put(join(d.state, "sessions", ".checkpoints", "b".repeat(32), "cp-1", "manifest.json"), "{}");
+	}
+}
+
+/** Four writers that stop when told, unless named in `stuck`; the log is the order things happened in. */
+function fakeWriters(log, { stuck = [] } = {}) {
+	return ["worker", "receiver", "console", "sandbox-gateway"].map((id) => {
+		let running = true;
+		return {
+			id,
+			label: `the ${id}`,
+			state: async () => ({ running: stuck.includes(id) ? true : running }),
+			stop: async () => {
+				log.push(`stop ${id}`);
+				running = false;
+				return 0;
+			},
+			start: async () => {
+				log.push(`start ${id}`);
+				running = true;
+				return 0;
+			},
+		};
+	});
+}
+
+function fakeValkey(log) {
+	let running = true;
+	return {
+		kind: "docker",
+		describe: "the test Valkey",
+		volume: "pi-dispatch-valkey-data",
+		image: "valkey/valkey:8.1",
+		isRunning: async () => running,
+		stop: async () => {
+			log.push("stop valkey");
+			running = false;
+			return true;
+		},
+		start: async () => {
+			log.push("start valkey");
+			running = true;
+			return true;
+		},
+		othersOnVolume: async () => [],
+		archive: async (to) => {
+			writeFileSync(to, "volume-bytes");
+			return { ok: true };
+		},
+		restore: async (from) => {
+			log.push(`restore valkey ${readFileSync(from, "utf8")}`);
+			return { ok: true };
+		},
+	};
+}
+
+function fakeLive(log, { jobs = [[]], facts = { valkey: "0123456789abcdef", dollarWindows: {}, held: [] }, heldNow = new Set() } = {}) {
+	let call = 0;
+	return {
+		runningJobs: async () => jobs[Math.min(call++, jobs.length - 1)],
+		pause: async () => {
+			log.push("pause");
+			return { held: ["pi-jobs"], kept: [] };
+		},
+		resume: async (names) => log.push(`resume ${names.join(",")}`),
+		facts: async () => facts,
+		heldNow: async () => heldNow,
+		ready: async () => true,
+	};
+}
+
+/** The deps of one command run: everything injected, its output and its log kept. */
+function deps(d, log, over = {}) {
+	const printed = { out: "", err: "" };
+	return {
+		printed,
+		deps: {
+			env: d.env,
+			cwd: d.cwd,
+			home: d.home,
+			platform: "linux",
+			now: () => NOW,
+			sleep: async () => {},
+			isTTY: false,
+			// A question asked where none may be is answered no, so a refusal taken out fails a test instead of waiting.
+			ask: async () => "n",
+			stopWaitMs: 0,
+			pollMs: 0,
+			out: (s) => (printed.out += s),
+			err: (s) => (printed.err += s),
+			writers: fakeWriters(log),
+			processes: async () => [],
+			processCwd: async () => null,
+			valkeyHost: async () => fakeValkey(log),
+			live: () => fakeLive(log),
+			runDoctor: async () => {
+				log.push("doctor");
+				return 0;
+			},
+			versions: () => ({ "pi-dispatch": "5.6.1", receiver: "5.6.1", console: null }),
+			judgeWindows: async () => [],
+			...over,
+		},
+	};
+}
+
+async function backedUp(d, over = {}) {
+	const log = [];
+	const folder = join(d.root, "backup");
+	const run = deps(d, log, over);
+	const code = await runBackup([folder, ...(over.argv ?? [])], run.deps);
+	return { code, folder, log, printed: run.printed, manifest: code === 0 ? JSON.parse(readFileSync(join(folder, MANIFEST_NAME), "utf8")) : null };
+}
+
+test("a backup stops the writers in order, copies every store with its timestamps and checksums, and starts all in reverse", async () => {
+	const d = deployment();
+	seed(d);
+	const { code, folder, log, printed, manifest } = await backedUp(d);
+	assert.equal(code, 0, printed.err);
+	assert.deepEqual(log, ["stop worker", "stop receiver", "stop console", "stop sandbox-gateway", "stop valkey", "start valkey", "start sandbox-gateway", "start console", "start receiver", "start worker"]);
+	assert.equal(manifest.format, BACKUP_FORMAT);
+	assert.equal(manifest.scope, "full");
+	assert.equal(manifest.at, new Date(NOW).toISOString());
+	assert.equal(manifest.versions["pi-dispatch"], "5.6.1");
+	assert.equal(manifest.versions.triggersFile, 1);
+	assert.equal(manifest.versions.valkeyImage, "valkey/valkey:8.1");
+	const names = manifest.entries.map((e) => e.name);
+	for (const want of ["files/env/.env", "files/run-history/job-1.json", "files/run-history/job-2.json", "files/run-history/console-audit/2026-11.jsonl", "files/settings/settings.json", "files/triggers/triggers.json", "files/forge-keys/github-app-test.pem", "files/subscription-auth/openai.json", "files/artifacts/job-1/manifest.json", "files/resident-counters/desk/inbox.seq", "valkey.tgz"]) assert.ok(names.includes(want), want);
+	// Never a backup source: a record's temp file, the gateway's journal of open attachments, a resident's heartbeat.
+	assert.ok(!names.some((n) => n.includes(".tmp") || n.includes("sandbox-gateway-active") || n.includes("heartbeat")), names.join(" "));
+	for (const e of manifest.entries) assert.deepEqual(hashFile(join(folder, ...e.name.split("/"))), { size: e.size, sha256: e.sha256 }, e.name);
+	const record = manifest.entries.find((e) => e.name === "files/run-history/job-2.json");
+	assert.equal(record.mtimeMs, OLD + 60_000);
+	assert.equal(statSync(join(folder, "files", "run-history", "job-2.json")).mtimeMs, OLD + 60_000);
+	assert.deepEqual(manifest.secret.sort(), ["files/env/.env", "files/forge-keys/github-app-test.pem", "files/subscription-auth/openai.json"]);
+	assert.match(printed.out, /SECRET, keep these encrypted and never in a repository: .*files\/env\/\.env/);
+	assert.equal(statSync(folder).mode & 0o777, 0o700);
+});
+
+test("backup then restore into a clean deployment keeps the run records with their times, every checksum matching, then runs doctor", async () => {
+	const d = deployment();
+	seed(d);
+	const { code, folder, manifest } = await backedUp(d);
+	assert.equal(code, 0);
+	// A clean deployment elsewhere: a new folder and new state paths, nothing in either.
+	const clean = deployment();
+	const log = [];
+	const run = deps(clean, log);
+	assert.equal(await runRestore([folder, "--yes"], run.deps), 0, run.printed.err);
+	assert.deepEqual(log, ["stop worker", "stop receiver", "stop console", "stop sandbox-gateway", "stop valkey", "restore valkey volume-bytes", "start valkey", "start sandbox-gateway", "start console", "start receiver", "start worker", "doctor"]);
+	const stores = resolveStores({ env: clean.env, cwd: clean.cwd, home: clean.home });
+	const { entries } = collectEntries(stores);
+	const back = new Map(entries.map((e) => [e.name, e]));
+	for (const e of manifest.entries.filter((x) => x.store !== "valkey")) {
+		const got = back.get(e.name);
+		assert.ok(got, `${e.name} restored`);
+		assert.deepEqual(hashFile(got.path), { size: e.size, sha256: e.sha256 }, e.name);
+		assert.equal(got.mtimeMs, e.mtimeMs, `${e.name} keeps its modification time`);
+	}
+	assert.equal(statSync(join(clean.state, "logs", "job-1.json")).mtimeMs, OLD);
+	assert.equal(readFileSync(join(clean.cwd, ".env"), "utf8"), "PI_JOB_IMAGE=pi-job:ci\n");
+	assert.equal(statSync(join(clean.cwd, ".env")).mode & 0o777, statSync(join(d.cwd, ".env")).mode & 0o777);
+});
+
+test("restore --check on a backup taken before a one-shot fired names it, and changes nothing", async () => {
+	const d = deployment();
+	seed(d);
+	const { folder } = await backedUp(d);
+	// The one-shot fires after the backup: the worker writes its disarm mark into the entry.
+	const spent = { triggers: [{ on: { type: "issue", action: ["closed"], number: 40, once: true, disarmed: { at: "2026-12-10T10:00:00.000Z", jobId: "job-9" } }, run: { kind: "github", flow: "deploy" } }] };
+	put(join(d.cwd, "triggers.json"), `${JSON.stringify(spent)}\n`, NOW);
+	const log = [];
+	const run = deps(d, log);
+	assert.equal(await runRestore([folder, "--check"], run.deps), 0, run.printed.err);
+	assert.match(run.printed.out, /one-shots that FIRE AGAIN .*trigger 0 \(issue #40, flow deploy\), spent 2026-12-10T10:00:00.000Z by job job-9/);
+	assert.match(run.printed.out, /--check: nothing was changed/);
+	assert.deepEqual(log, []);
+	assert.deepEqual(JSON.parse(readFileSync(join(d.cwd, "triggers.json"), "utf8")), spent);
+	// The same pair the other way (spent in the backup too) is no finding.
+	assert.deepEqual(oneShotsFiringAgain(JSON.stringify(spent), JSON.stringify(spent)), []);
+});
+
+test("a backup a newer release wrote is refused before anything changes", async () => {
+	const d = deployment();
+	seed(d);
+	const { folder } = await backedUp(d);
+	put(join(d.state, "settings.json"), '{"dailyCap":2}\n', NOW);
+	for (const argv of [[folder, "--yes"], [folder, "--check"]]) {
+		const log = [];
+		const run = deps(d, log, { versions: () => ({ "pi-dispatch": "5.6.0" }) });
+		assert.equal(await runRestore(argv, run.deps), 1);
+		assert.match(run.printed.err, /a newer pi-dispatch wrote this backup \(5\.6\.1; this is 5\.6\.0\): upgrade this host first, then restore\. Nothing was changed/);
+		assert.deepEqual(log, [], "no writer stopped, no volume touched");
+	}
+	assert.equal(readFileSync(join(d.state, "settings.json"), "utf8"), '{"dailyCap":2}\n');
+	// A manifest format this release does not know is a newer release's too.
+	const manifest = JSON.parse(readFileSync(join(folder, MANIFEST_NAME), "utf8"));
+	writeFileSync(join(folder, MANIFEST_NAME), JSON.stringify({ ...manifest, format: BACKUP_FORMAT + 1 }));
+	assert.match(readManifest(folder, { own: "5.6.1" }).refused, /a newer pi-dispatch wrote this backup/);
+});
+
+test("a manifest whose checksums do not match is refused before anything changes", async () => {
+	const d = deployment();
+	seed(d);
+	const { folder } = await backedUp(d);
+	// The same size, other bytes: only the sha256 tells.
+	writeFileSync(join(folder, "files", "run-history", "job-1.json"), '{"jobId":"job-1","outcome":"COMPLETED"}\n');
+	const log = [];
+	const run = deps(d, log);
+	assert.equal(await runRestore([folder, "--yes"], run.deps), 1);
+	assert.match(run.printed.err, /1 entry does not match the manifest: files\/run-history\/job-1\.json \(its sha256 differs\)/);
+	assert.deepEqual(log, []);
+	writeFileSync(join(folder, "files", "run-history", "job-1.json"), "x");
+	assert.match(readManifest(folder, { own: "5.6.1" }).refused, /job-1\.json \(size 1, the manifest says \d+\)/);
+});
+
+test("a writer that still runs after its stop refuses the backup, copies nothing and starts what it stopped again", async () => {
+	const d = deployment();
+	seed(d);
+	const log = [];
+	const { code, folder, printed } = await backedUp(d, { writers: fakeWriters(log, { stuck: ["console"] }) });
+	assert.equal(code, 1);
+	assert.match(printed.err, /the console still runs 0 s after its stop, so nothing was copied/);
+	assert.ok(!existsSync(folder), "no folder, so no partial backup");
+	assert.deepEqual(log, ["stop worker", "stop receiver", "stop console", "start console", "start receiver", "start worker"]);
+});
+
+test("a writer run by hand refuses the backup by its pid; the restore refuses the same way and changes nothing", async () => {
+	const d = deployment();
+	seed(d);
+	const hand = async () => [{ pid: 4242, command: "node /srv/pd/worker/src/cli.mjs worker" }, { pid: 99, command: "node cli.mjs backup /b" }];
+	const refused = await backedUp(d, { processes: hand });
+	assert.equal(refused.code, 1);
+	assert.match(refused.printed.err, /writers still run: worker \(pid 4242\)/);
+	assert.ok(!existsSync(refused.folder));
+	const { folder } = await backedUp(d);
+	put(join(d.state, "settings.json"), '{"dailyCap":2}\n', NOW);
+	const log = [];
+	const run = deps(d, log, { processes: hand });
+	assert.equal(await runRestore([folder, "--yes"], run.deps), 1);
+	assert.match(run.printed.err, /writers still run: worker \(pid 4242\).* Nothing was changed/);
+	assert.ok(!log.includes("restore valkey volume-bytes"));
+	assert.equal(readFileSync(join(d.state, "settings.json"), "utf8"), '{"dailyCap":2}\n');
+});
+
+test("a writer this command may not stop (a system unit) refuses the backup before anything stops", async () => {
+	const d = deployment();
+	seed(d);
+	const log = [];
+	const writers = fakeWriters(log);
+	writers[2] = { ...writers[2], state: async () => ({ running: true, cannot: "a system unit runs it (pi-dispatch-console.service), and this command never runs a root command" }) };
+	const { code, folder, printed } = await backedUp(d, { writers });
+	assert.equal(code, 1);
+	assert.match(printed.err, /the console: a system unit runs it \(pi-dispatch-console\.service\).*Nothing was copied/);
+	assert.ok(!existsSync(folder));
+	assert.deepEqual(log, ["stop worker", "stop receiver", "start receiver", "start worker"]);
+});
+
+test("a manifest naming a path outside its folder is refused", async () => {
+	const d = deployment();
+	seed(d);
+	const { folder, manifest } = await backedUp(d);
+	for (const name of ["files/run-history/../../../escape.json", "/etc/passwd", "files/x", "settings.json"]) {
+		writeFileSync(join(folder, MANIFEST_NAME), JSON.stringify({ ...manifest, entries: [...manifest.entries, { ...manifest.entries[0], name }] }));
+		assert.match(readManifest(folder, { own: "5.6.1" }).refused ?? "", /names 1 archive path\(s\) outside its folder/, name);
+	}
+});
+
+test("running jobs are listed and, with no terminal to ask, refuse unless --yes or --drain", async () => {
+	const d = deployment();
+	seed(d);
+	const jobs = [{ id: "77", what: "github, acme/web#3, flow fix" }];
+	const log = [];
+	const refused = await backedUp(d, { live: () => fakeLive(log, { jobs: [jobs] }) });
+	assert.equal(refused.code, 1);
+	assert.match(refused.printed.out, /1 job\(s\) run on this host now: 77 \(github, acme\/web#3, flow fix\)/);
+	assert.match(refused.printed.err, /nothing was stopped: there is no terminal to ask whether to interrupt them\. Pass --drain .* or --yes/);
+	assert.deepEqual(log, []);
+	assert.ok(!existsSync(refused.folder));
+	// A person who says no on a terminal is a refusal too, and yes goes on.
+	const no = await backedUp(d, { isTTY: true, ask: async () => "n", live: () => fakeLive([], { jobs: [jobs] }) });
+	assert.equal(no.code, 1);
+	const yes = await backedUp(deployment(), { argv: ["--yes"], live: () => fakeLive([], { jobs: [jobs] }) });
+	assert.equal(yes.code, 0, yes.printed.err);
+	// --drain pauses this host's queues, waits for the jobs and resumes the queues it paused after the start.
+	const dl = [];
+	const drained = await backedUp(deployment(), { argv: ["--drain"], writers: fakeWriters(dl), valkeyHost: async () => ({ none: "test" }), live: () => fakeLive(dl, { jobs: [jobs, jobs, []] }) });
+	assert.equal(drained.code, 0, drained.printed.err);
+	assert.deepEqual(dl, ["pause", "stop worker", "stop receiver", "stop console", "stop sandbox-gateway", "start sandbox-gateway", "start console", "start receiver", "start worker", "resume pi-jobs"]);
+	assert.equal(drained.manifest.scope, "files-only");
+});
+
+test("sessions and checkpoints are copied only with --with-sessions", async () => {
+	const d = deployment({ sessions: true });
+	seed(d);
+	const without = await backedUp(d);
+	assert.ok(!without.manifest.entries.some((e) => e.store === "sessions" || e.store === "checkpoints" || e.name.includes("transcript")));
+	assert.equal(without.manifest.withSessions, false);
+	const d2 = deployment({ sessions: true });
+	seed(d2);
+	const withIt = await backedUp(d2, { argv: ["--with-sessions"] });
+	const names = withIt.manifest.entries.map((e) => e.name);
+	assert.ok(names.includes(`files/sessions/${"a".repeat(32)}/session.jsonl`), names.join(" "));
+	assert.ok(names.includes(`files/checkpoints/${"b".repeat(32)}/cp-1/manifest.json`), names.join(" "));
+	// The checkpoints live inside the session store, and are copied once, as their own store.
+	assert.ok(!names.some((n) => n.startsWith("files/sessions/.checkpoints")), names.join(" "));
+});
+
+test("a restore keeps a run record newer than the backup, and --check lists it, the held jobs that come back and the windows", async () => {
+	const d = deployment();
+	seed(d);
+	const facts = { valkey: "0123456789abcdef", dollarWindows: { "budget:usd:2026-12-10": "1500000" }, held: [{ id: "h1", target: "acme/web#7", label: "waits for CI" }, { id: "h2", target: "acme/web#8", label: null }] };
+	const { folder } = await backedUp(d, { live: () => fakeLive([], { facts }) });
+	put(join(d.state, "logs", "job-1.json"), '{"jobId":"job-1","outcome":"completed","newer":true}\n', NOW + 3_600_000);
+	let asked = null;
+	const judgeWindows = async (args) => {
+		asked = await args.seams.readDollarCounters({ keys: ["budget:usd:2026-12-10", "budget:usd:w:2026-12-07"] });
+		return [{ id: "dollars.window-reset", label: "today's (budget:usd:2026-12-10) holds $1.50 while this host's own run records settled $4.00 into it" }];
+	};
+	const log = [];
+	const check = deps(d, log, { judgeWindows, live: () => fakeLive(log, { heldNow: new Set(["h2"]) }) });
+	assert.equal(await runRestore([folder, "--check"], check.deps), 0, check.printed.err);
+	assert.deepEqual(asked, ["1500000", null], "the backup's counters, an absent key as absent");
+	assert.match(check.printed.out, /spend windows that UNDER-COUNT once the backup's counters are back: today's/);
+	assert.match(check.printed.out, /held jobs that COME BACK \(held in the backup, not held now\): h1 \(acme\/web#7, waits for CI\)\n/);
+	assert.match(check.printed.out, /run records newer than the backup, kept as they are: 1 \(job-1\)/);
+	const run = deps(d, [], { judgeWindows });
+	assert.equal(await runRestore([folder, "--yes"], run.deps), 0, run.printed.err);
+	assert.match(readFileSync(join(d.state, "logs", "job-1.json"), "utf8"), /"newer":true/);
+	assert.equal(readFileSync(join(d.state, "logs", "job-2.json"), "utf8"), '{"jobId":"job-2","outcome":"infra"}\n');
+	assert.match(run.printed.out, /kept 1 run record\(s\) newer than the backup/);
+});
+
+test("a restore without a terminal or --yes is refused, and one whose volume has no Valkey here asks for --files-only", async () => {
+	const d = deployment();
+	seed(d);
+	const { folder } = await backedUp(d);
+	const log = [];
+	const noTty = deps(d, log);
+	assert.equal(await runRestore([folder], noTty.deps), 1);
+	assert.match(noTty.printed.err, /there is no terminal to confirm the restore/);
+	const none = deps(d, log, { valkeyHost: async () => ({ none: "no Valkey container of this deployment runs on this host" }) });
+	assert.equal(await runRestore([folder, "--yes"], none.deps), 1);
+	assert.match(none.printed.err, /the backup holds a Valkey volume, and no Valkey container .* pass --files-only/);
+	assert.deepEqual(log, []);
+	const filesOnly = deps(d, log, { valkeyHost: async () => ({ none: "x" }) });
+	assert.equal(await runRestore([folder, "--yes", "--files-only"], filesOnly.deps), 0, filesOnly.printed.err);
+	assert.ok(!log.some((l) => l.includes("valkey")));
+});
+
+test("a backup goes into a new or empty folder only, never into a store it copies", async () => {
+	const d = deployment();
+	seed(d);
+	const log = [];
+	put(join(d.root, "used", "x"), "x");
+	const busy = deps(d, log);
+	assert.equal(await runBackup([join(d.root, "used")], busy.deps), 1);
+	assert.match(busy.printed.err, /is not empty/);
+	const inside = deps(d, log);
+	assert.equal(await runBackup([join(d.state, "logs", "backup")], inside.deps), 1);
+	assert.match(inside.printed.err, /overlaps a store it copies: run-history/);
+	assert.deepEqual(log, []);
+});
+
+test("a writer of another deployment folder is left running, and one whose folder cannot be told counts as this one's", async () => {
+	const d = deployment();
+	const found = [{ pid: 1, writer: "worker" }, { pid: 2, writer: "worker" }, { pid: 3, writer: "worker" }, { pid: 4, writer: "console", deployment: d.cwd }, { pid: 5, writer: "console", deployment: "/srv/other" }];
+	const cwds = { 1: d.cwd, 2: "/srv/other", 3: null, 4: "/", 5: "/srv/other" };
+	const { ours, others } = await ownWriterProcesses(found, { cwd: d.cwd, cwdOf: async (pid) => cwds[pid] });
+	assert.deepEqual(ours.map((p) => p.pid), [1, 3, 4]);
+	assert.deepEqual(others.map((p) => p.pid), [2, 5]);
+	// Wired: the other folder's worker is named and left, this folder's refuses.
+	const seeded = deployment();
+	seed(seeded);
+	const run = await backedUp(seeded, { processes: async () => [{ pid: 7, command: "node /x/cli.mjs worker" }], processCwd: async () => "/srv/other" });
+	assert.equal(run.code, 0, run.printed.err);
+	assert.match(run.printed.out, /note: left running, another deployment folder's: worker \(pid 7\)/);
+});
+
+test("writerProcesses names the four writers, a hand-run one too, and never this process", () => {
+	const listing = [
+		{ pid: 10, command: "/usr/bin/node /opt/pd/node_modules/@edgehero/pi-dispatch/src/cli.mjs worker" },
+		{ pid: 11, command: "/bin/sh /opt/pd/deploy/worker-env-wrapper.sh /usr/bin/node /x/cli.mjs worker" },
+		{ pid: 12, command: "node /x/receiver/src/start.mjs" },
+		{ pid: 13, command: "/usr/bin/node /x/dist/console.mjs serve --deployment /srv/pd" },
+		{ pid: 14, command: "node /usr/lib/node_modules/@edgehero/pi-dispatch-sandbox-gateway/dist/cli.mjs --config g.json" },
+		{ pid: 15, command: "node /x/cli.mjs workers" },
+		{ pid: 16, command: "node /x/cli.mjs backup /b" },
+		{ pid: 17, command: "node /x/cli.mjs worker" },
+	];
+	assert.deepEqual(writerProcesses(listing, 17), [
+		{ pid: 10, writer: "worker" },
+		{ pid: 11, writer: "worker" },
+		{ pid: 12, writer: "receiver" },
+		{ pid: 13, writer: "console", deployment: "/srv/pd" },
+		{ pid: 14, writer: "sandbox gateway" },
+	]);
+});
+
+/** A spawn that answers each command from `answers(cmd, args)`: `{ code, stdout, stderr }`. */
+function fakeSpawn(answers, calls = []) {
+	return (cmd, args) => {
+		calls.push([cmd, ...args].join(" "));
+		const child = new EventEmitter();
+		child.stdout = new EventEmitter();
+		child.stderr = new EventEmitter();
+		child.kill = () => {};
+		const a = answers(cmd, args) ?? { code: 1, stderr: "Error: No such container" };
+		setImmediate(() => {
+			if (a.stdout) child.stdout.emit("data", a.stdout);
+			if (a.stderr) child.stderr.emit("data", a.stderr);
+			child.emit("close", a.code);
+		});
+		return child;
+	};
+}
+
+test("findValkeyHost finds this deployment's container and its volume, and leaves another deployment's alone", async () => {
+	const d = deployment();
+	const ours = { Name: "/pi-dispatch-valkey", Config: { Image: "valkey/valkey:8.1", Labels: { "com.pi-dispatch.deployment": d.cwd } }, Mounts: [{ Type: "volume", Name: "pi-dispatch-valkey-data", Destination: "/data" }] };
+	const theirs = { ...ours, Config: { ...ours.Config, Labels: { "com.pi-dispatch.deployment": "/srv/other" } } };
+	const inspect = (info) => (cmd, args) => (args[0] === "container" && args[2] === "pi-dispatch-valkey" ? { code: 0, stdout: JSON.stringify([info]) } : { code: 1, stderr: "Error: No such object" });
+	const host = await findValkeyHost({ env: d.env, cwd: d.cwd, home: d.home, spawn: fakeSpawn(inspect(ours)), realpath: (p) => p });
+	assert.equal(host.kind, "docker");
+	assert.equal(host.volume, "pi-dispatch-valkey-data");
+	assert.equal(host.image, "valkey/valkey:8.1");
+	const other = await findValkeyHost({ env: d.env, cwd: d.cwd, home: d.home, spawn: fakeSpawn(inspect(theirs)), realpath: (p) => p });
+	assert.equal(other.none, "no Valkey container of this deployment runs on this host");
+	const remote = await findValkeyHost({ env: { ...d.env, VALKEY_URL: "redis://queue.lan:6379" }, cwd: d.cwd, home: d.home, spawn: fakeSpawn(() => null) });
+	assert.match(remote.none, /VALKEY_URL names queue\.lan, so this host keeps files only/);
+	put(join(d.home, ".config", "containers", "systemd", "pi-dispatch-valkey.container"), "[Container]\nImage=docker.io/valkey/valkey:8.1\n");
+	const podman = await findValkeyHost({ env: d.env, cwd: d.cwd, home: d.home, spawn: fakeSpawn(() => null) });
+	assert.equal(podman.kind, "podman");
+	assert.equal(podman.image, "docker.io/valkey/valkey:8.1");
+	const calls = [];
+	await podman.stop();
+	await findValkeyHost({ env: d.env, cwd: d.cwd, home: d.home, spawn: fakeSpawn(() => ({ code: 0 }), calls) }).then((h) => h.stop());
+	assert.deepEqual(calls, ["systemctl --user stop pi-dispatch-valkey.service"]);
+});
+
+test("serviceUnitState reads systemd's and launchd's answer, and a running system unit as one this command may not stop", async () => {
+	const d = deployment();
+	put(join(d.home, ".config", "systemd", "user", "pi-dispatch-worker.service"), "[Unit]\n");
+	const linux = (state) => fakeSpawn((cmd, args) => (cmd === "systemctl" ? { code: 0, stdout: `ActiveState=${state}\n` } : null));
+	assert.deepEqual(await serviceUnitState({ which: "worker", platform: "linux", home: d.home, spawn: linux("active") }), { which: "worker", name: "pi-dispatch-worker.service", system: false, installed: true, running: true });
+	assert.equal((await serviceUnitState({ which: "worker", platform: "linux", home: d.home, spawn: linux("inactive") })).running, false);
+	assert.equal((await serviceUnitState({ which: "worker", platform: "linux", home: d.home, spawn: linux("deactivating") })).running, true);
+	assert.equal((await serviceUnitState({ which: "receiver", platform: "linux", home: d.home, spawn: linux("active") })).installed, false);
+	const etc = { existsSync: (p) => p === "/etc/systemd/system/worker.service" || existsSync(p) };
+	assert.equal((await serviceUnitState({ which: "worker", platform: "linux", home: d.home, spawn: linux("active"), fs: etc })).system, "worker.service");
+	assert.equal((await serviceUnitState({ which: "worker", platform: "linux", home: d.home, spawn: linux("inactive"), fs: etc })).system, false);
+	put(join(d.home, "Library", "LaunchAgents", "com.pi-dispatch.console.plist"), "<plist/>");
+	const mac = (stdout, code = 0) => fakeSpawn((cmd) => (cmd === "launchctl" ? { code, stdout } : null));
+	assert.equal((await serviceUnitState({ which: "console", platform: "darwin", home: d.home, euid: 501, spawn: mac("\tstate = running\n\tpid = 812\n") })).running, true);
+	assert.equal((await serviceUnitState({ which: "console", platform: "darwin", home: d.home, euid: 501, spawn: mac("\tstate = not running\n") })).running, false);
+	assert.equal((await serviceUnitState({ which: "console", platform: "darwin", home: d.home, euid: 501, spawn: mac("", 113) })).running, false);
+});

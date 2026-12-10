@@ -2,10 +2,97 @@
 
 This service keeps state in a Valkey volume, in files in your deployment folder, and in files and folders under your
 home (or wherever a `*_FILE` or `*_DIR` setting moves them). Nothing here is a database, so a backup is a copy, and the
-only hard part is the order you stop things in.
+only hard parts are the order you stop things in and keeping the timestamps. Two commands do both for you:
 
-If you read one section, read [Stop, copy, start](#stop-copy-start) and the two bolded rules in it.
-Both exist because getting them wrong is silent.
+```bash
+pi-dispatch backup /backups/2026-12-10          # stop, copy, check, start again
+pi-dispatch restore /backups/2026-12-10 --check  # what a restore would bring back; changes nothing
+pi-dispatch restore /backups/2026-12-10          # put it back, start again, run doctor
+```
+
+Run them in the deployment folder, as the account the service runs as. [Stop, copy, start](#stop-copy-start) below is
+the same work by hand, for a host where the commands cannot run; its two bolded rules are the ones the commands keep
+for you, because getting them wrong is silent.
+
+## Back up
+
+`pi-dispatch backup <folder>` takes a new or empty folder outside every store it copies, and then:
+
+1. **Finds every store** in [What is stateful](#what-is-stateful), where this host keeps it: the `*_FILE` and `*_DIR`
+   settings read from this shell and from the deployment's `.env`, as every command reads them. A setting that says
+   one thing in the shell and another in the file refuses the backup, since the service runs the file's.
+2. **Asks about running jobs.** It lists the jobs this host runs now and asks whether to stop the worker under them.
+   With no terminal to ask (a cron job, a script) it refuses with the list, unless you pass `--drain` or `--yes`.
+   `--drain` pauses this host's queues, waits for its running jobs to finish (`--drain-timeout`, 600 seconds by
+   default), and resumes the queues it paused once everything is started again, as `service restart --drain` does.
+   `--yes` stops the worker under them, as `pi-dispatch service stop` would.
+3. **Stops the writers** in this order: the worker, the receiver (its service, or the compose receiver container of
+   this folder), the console, and the sandbox gateway's unit. It stops each through `pi-dispatch service stop` (the
+   gateway through its own systemd unit) and waits until it has stopped. Then it looks at the process list, so a
+   worker someone runs by hand in a terminal counts too. While any writer still runs, nothing is copied: the backup
+   names it (with its process id) and starts again what it stopped. A writer that a system unit runs is named with
+   the `sudo systemctl stop` line, since this command never runs a root command.
+4. **Copies the Valkey volume**, on the host that runs this deployment's Valkey: the container `pi-dispatch up`
+   started, compose's `valkey` of this folder, or the rootless Podman unit `pi-dispatch-valkey.service`, each only
+   when it is provably this deployment's. It reads the dollar counters and the wait list first (for `restore
+   --check`), stops Valkey, and streams the volume into `valkey.tgz` through `tar` in a short-lived container of the
+   Valkey's own image.
+5. **Copies the files**, each with its modification time and its mode kept, and records each one's size and sha256.
+   The session store and the workspace checkpoints are left out unless you pass `--with-sessions`: they hold
+   transcripts and whole workspaces, so taking them is a choice you make.
+6. **Writes `manifest.json`** (below), starts everything again in reverse (Valkey, the gateway, the console, the
+   receiver, the worker) and prints which entries are secret. Keep those encrypted, and never in a repository.
+
+A folder with no `manifest.json` is not a backup: the command writes it last, so a backup that stopped partway leaves
+none. Remove such a folder before trying again.
+
+**On a fleet, each host backs up its own files.** The host that runs the deployment's Valkey takes the volume as well
+(`scope: "full"`); every other host takes its files only (`scope: "files-only"`), and no host copies another's. A
+`VALKEY_URL` naming another host is how a host knows it is not the Valkey's.
+
+### What the manifest holds
+
+| Field | What it holds |
+|---|---|
+| `format` | The manifest's format, 1. A restore refuses a higher one |
+| `at` | When the copy was taken, UTC |
+| `scope` | `full` on the host that runs the deployment's Valkey, `files-only` on the others |
+| `host` | This worker's name (`PI_WORKER_NAME`, else the machine's) |
+| `deployment` | The deployment folder it was taken from |
+| `versions` | The pi-dispatch release that wrote it, the receiver and console releases found beside it, the triggers file's version, and the Valkey image |
+| `entries` | One per file: its store, the path it was copied from, its archive name under `files/<store>/`, size, sha256, mode and modification time. The volume is the entry `valkey.tgz` |
+| `secret` | The archive names of the entries that hold secrets: `.env`, the `*.pem` keys, `console-tokens.json`, `subscription-auth/` and `valkey.env` |
+| `facts` | What `restore --check` judges against later: the deployment's dollar window counters and the held jobs (ids and targets, never a title) as Valkey held them |
+
+`specs/interfaces.md` (`INT-BACKUP-MANIFEST`) has the exact shape.
+
+## Restore
+
+Run `pi-dispatch restore <folder> --check` first. It changes nothing. It refuses a backup that a newer release wrote
+(upgrade this host first) and one whose files do not match the manifest's sizes and checksums (it was changed or cut
+short since). Then it lists what this backup brings back:
+
+| What | How it is found |
+|---|---|
+| One-shots that fire again | A `once` trigger spent now (`on.disarmed`) whose entry in the backup's `triggers.json` is not spent: it fires again, and a real job costs real money |
+| Spend windows that under-count | The backup's counters for the deployment's day, week and month windows, against this host's own run records, as doctor's `dollars.window-reset` judges them |
+| Held jobs that come back | Jobs held in the backup's wait list that are not held now |
+| Run records newer than the backup | Kept as they are: a record is keyed by its job, and the newer one wins |
+
+`pi-dispatch restore <folder>` then asks once more (no terminal: pass `--yes`), asks about running jobs as the backup
+does (`--drain`, `--yes`), stops the writers in the same order and refuses while any still runs, puts the volume back,
+puts each file back with its modification time (the `.env` first, so the other paths are read from it), starts
+everything again in reverse and runs `pi-dispatch doctor`. Its paths are this host's: a backup restores into a clean
+deployment folder as well as into the one it came from. A file whose store this host has no path for (an envelope,
+say, where nothing sets `PI_ENVELOPE_FILE`) is left out and named, and the deployment pointer goes back only into the
+folder the backup came from.
+
+A backup with a volume needs this deployment's Valkey on this host to restore it into. On a clean host, run
+`pi-dispatch up` first (it makes an empty one), or pass `--files-only` to put back the files alone.
+
+After a restore, read what doctor says, and act on the `--check` lines: diff the restored `triggers.json` against the
+spent marks you want to keep, and put back what a reset spend window lost
+([When a counter resets](costs.md#when-a-counter-resets)).
 
 ## What is stateful
 
@@ -44,7 +131,7 @@ Both exist because getting them wrong is silent.
 | Credentials | `./.env` | (read by your service manager) | Every secret and every path. Back this up separately and encrypted, and never into a repository. On rootless Podman, `~/.config/pi-dispatch/valkey.env` holds the Valkey's password too, which `pi-dispatch service install` writes again from `.env` |
 | Console tokens | `./console-tokens.json` | `PI_CONSOLE_TOKENS_FILE` | Every console sign-in and agent token. It holds hashes, never a token, so it cannot be rebuilt: lost, every token is minted again |
 | Seal key pins | `console-seal-pins.json`, beside the console tokens file | Follows `PI_CONSOLE_TOKENS_FILE` | The seal key id this console saw first for each host, which a secret or a sign-in's answer is sealed to only after a person confirms a change. Public ids, no secret. **Restoring an old copy** makes a key rotated since then read as changed, behind a danger confirm, until a person confirms it; removing the file makes the next key the console sees its first. |
-| Remembered devices | `console-devices/`, beside the console tokens file | Follows `PI_CONSOLE_TOKENS_FILE` | Which browsers stay signed in. It holds hashes, never a cookie, so a copy signs no one in. **Restoring an old copy can bring back a device that was removed since it was made**, so after a restore, remove the folder and let every browser sign in again. |
+| Remembered devices | `console-devices/`, beside the console tokens file | Follows `PI_CONSOLE_TOKENS_FILE` | Which browsers stay signed in. It holds hashes, never a cookie, so a copy signs no one in. **Restoring an old copy can bring back a device that was removed since it was made**, so after a restore, remove the folder and let every browser sign in again. `pi-dispatch backup` leaves it out for that reason |
 | Session transcripts | **no default** | `PI_SESSIONS_DIR` | Resumable sessions. The most PII bearing thing here: issue text, file contents, tool output, the agent's own reasoning. Back it up only if you accept that |
 | Workspace checkpoints | `<PI_SESSIONS_DIR>/.checkpoints` | `PI_CHECKPOINTS_DIR` | Crash recovery of [durable runs](durable-runs.md). As PII bearing as the transcripts: back it up only with them |
 | Fork sources | `<PI_SESSIONS_DIR>/.fork-sources` | follows `PI_SESSIONS_DIR` | Forking a finished run, for seven days. Transcripts too. A session key's own forks sit in its `forks/` folder |
@@ -231,7 +318,8 @@ These are all regenerated or bounded, and copying them buys nothing:
 
 ## Stop, copy, start
 
-Stop writers before you copy, outermost first. Each individual file is safe to copy on its own: `settings.json` and
+This is what `pi-dispatch backup` does, by hand, for a host where the command cannot run (a hand-rolled service it
+cannot stop, a Valkey it does not recognise as this deployment's). Stop writers before you copy, outermost first. Each individual file is safe to copy on its own: `settings.json` and
 `triggers.json` are both written with a temp file and a rename, and `triggers.json` takes a lock as well because it has
 two writers. Since issue #761 a run record is written the same way, to a temp file beside it and renamed into place, so
 a copy taken mid-run, or a worker that dies mid-write, finds the previous record or the new one, never a cut one. The
@@ -296,7 +384,8 @@ SET. Stopping first is what buys the group.
 
 ## Restoring
 
-Same order reversed. Two things are worth knowing before you do it.
+`pi-dispatch restore` does this and says what it brings back ([Restore](#restore)). By hand, it is the same order
+reversed. Two things are worth knowing before you do it.
 
 Run records are keyed by job id and the writer is last write wins, so a newer file store over an older
 Valkey does not corrupt the history. What an older Valkey *does* restore is an older wait list and older
