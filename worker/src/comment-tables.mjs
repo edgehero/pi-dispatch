@@ -206,6 +206,36 @@ export const BUNDLE_COMMENTS = Object.freeze({
 });
 
 /**
+ * Issue #1394: the named locks' fixed refusal (`REQ-NAMED-LOCKS`), posted by the pickup's lock gate (index.mjs), before
+ * anything is spent or reserved.
+ */
+export const LOCK_COMMENTS = Object.freeze({
+	"lock-invalid": "Refused: this job carries a list of named locks this worker cannot read, so it cannot tell which jobs it must wait for. Re-run it from its trigger. Not run.",
+});
+
+/** A duration in words for a comment: whole hours where it is whole hours, else whole minutes, or seconds under a minute. */
+function durationWords(ms) {
+	if (ms < 60_000) {
+		const seconds = Math.max(1, Math.round(ms / 1000));
+		return seconds === 1 ? "1 second" : `${seconds} seconds`;
+	}
+	const minutes = Math.round(ms / 60_000);
+	if (minutes % 60 === 0) return minutes === 60 ? "1 hour" : `${minutes / 60} hours`;
+	return minutes === 1 ? "1 minute" : `${minutes} minutes`;
+}
+
+/**
+ * Issue #1394: the comment of a job that gave up waiting for a named lock (`lock-wait-expired`). It carries runtime values
+ * (the lock's name, a job id, the wait limit), so it is built here and the reason catalog holds a general sentence. A lock
+ * name is `[a-z0-9-]` and a holder a job id, so neither can break the comment's code span; the holder's host is never
+ * named.
+ */
+export function lockWaitExpiredComment({ lock, holder = null, maxMs }) {
+	const who = typeof holder === "string" && holder !== "" ? `, held by \`${holder}\`` : ", with older jobs ahead of this one";
+	return `Gave up waiting for the lock \`${lock}\`${who}, after ${durationWords(maxMs)} (PI_LOCK_WAIT_MAX_MS). Not run.`;
+}
+
+/**
  * The reason a forge job is refused with when its token cannot read whether the default branch is protected (issue
  * #876): a determinate 403 on GitHub's read of the repository or its default branch. The host's error carries it (github-host.mjs) and the processor's
  * protection step returns it, so both read this one spelling.

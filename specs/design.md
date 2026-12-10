@@ -499,6 +499,12 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
 
 ## DES-CONCURRENCY-3
 
+- **AMENDED 2026-12-10 (#1394): a named lock's claim is owned by the reaper, as a scope claim is.** A job that names a
+  lock (`REQ-NAMED-LOCKS`) holds a claim in Valkey for as long as its container runs, so the refusal of a Redis-held count
+  below lands on it as on the scope claim, and is answered the same way (`DES-FLEET-LEASES-FOR-SHARED-BOUNDS`): at boot
+  the reaper stops this host's job containers first, and only then does the sweep delete this host's lock claims. A
+  container whose stop did not take keeps its claim, renewed, until the runtime confirms it is gone. The waiters' line
+  beside the claim counts no container and holds no slot (`OQ-008`).
 - **AMENDED 2026-11-29 (#1136), LANDED 2026-11-29 (#1136): residents are outside both the knob and the reaper.** Built:
   the resident sweep runs at the supervisor's first tick, before any lease, whether or not this worker serves a resident
   (`DES-RESIDENT-SUPERVISOR`, "Boot"), and the job reaper's listing of `pi-resident-x` removes nothing
@@ -12489,6 +12495,25 @@ a tunnel.
 
 ## DES-FLEET-LEASES-FOR-SHARED-BOUNDS
 
+- **AMENDED 2026-12-10 (#1394): named locks, the one fleet bound that fails closed.** A trigger's `run.locks`
+  (`REQ-NAMED-LOCKS`) is one more hold in the pickup's scope gate, taken after the host slot and before the folder,
+  schedule, repo and project slots, in name order for every job, and given back by the one `releaseAllHolds` like every
+  other hold; its claim is the scope slot key of `lock:<name>` with one slot (`INT-NAMED-LOCK-KEYS`), renewed by the same
+  `claimRefresh` and swept by the same `makeClaimSweeper` after the reaper. Three things differ, each for a reason:
+  - **No in-process half, and no fail-open.** The scope lease sits on an in-process bound and grants on a Valkey fault,
+    degrading to the per-host ceiling. A lock has no per-host bound worth degrading to (the overlap it prevents is
+    across hosts), and the owner's answer to Q5 is that a job naming a lock waits rather than start on a guess. And an
+    in-process slot would keep a second job on the same host out of the fleet's line, so a younger job elsewhere could
+    take a freed lock ahead of it. So the lock store is Valkey alone, on one host as on many, and a fault defers.
+  - **A line, oldest first.** A slot taken by `SET NX` goes to whoever asks first after a release, which with a 5 to 20
+    second re-ask cadence is chance. The owner asked for oldest first, so a lock carries an ordered line of waiters (by
+    when each job was made) and only its head may take a free claim, all in one Lua step. The line counts no container
+    (`OQ-008`, AMENDED): a waiter not seen for a minute leaves it, so a cancelled or held job never blocks it for long.
+  - **A container not confirmed gone keeps it.** The scope slots go back at once for such a container and the budget
+    keeps its room; a lock is kept too, renewed by a keeper until the runtime says the container is gone, because the
+    overlap a lock prevents is exactly a second container beside one that may still run.
+  The boot sweep of lock claims runs on an undeclared worker name as well, unlike the scope sweep: every host takes lock
+  claims, and a single host's crash would otherwise hold its lock a whole claim TTL.
 - **Decision** (issue #57): the two bounds enforced by an in-process `makeInFlight()` that describe a
   DEPLOYMENT rather than a process -- `PI_WAIT_CHECK_SLOTS` and a `scoped-limits.json` row's `concurrent`
   for a FORGE scope -- gain a fleet-wide layer of N independent `SET NX PX` keys beneath the unchanged
@@ -25383,3 +25408,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-10 (#1322, #1293 PR 11, the lab on real systemd) | **`DES-BACKUP-RESTORE` AMENDED**, the console's bullet: the worker cleans up after a backup run that died with no handler run (its own pid's setup lock, its drain's paused queues, the run said interrupted), only where the record names that dead pid; any other gone holder's lock is said `setup-lock-stale` with the file to remove; a second apply is `backup-running`. REJECTED: a reaper for every dead-pid lock; leaving every such lock to a person. **UNCHANGED, checked**: the setup lock's own rule for the setup child. |
 | 2026-12-10 (#1322, #1293 PR 11, after PR 10's command fixes) | **`DES-BACKUP-RESTORE` AMENDED**, the console's bullet: the handler's end gives the setup lock back; `paused` written as the drain pauses and resumes, the worker resuming only after the command is gone; a `--report` run strict and on the report's deadline; a restore's doctor after its worker is back. REJECTED: the worker resuming a queue while the command lives. **UNCHANGED, checked**: the setup lock's own rule. |
 | 2026-12-10 (#1390, pi 1.9.0) | **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED** in two places: `PRICED_APIS` holds 13 api ids, pi 1.9.0's `google-interactions` (the Google AI Ultra plan's api, which prices its usage with `calculateCost` and whose catalog models are priced 0) added, and the worker's pinned copy with it; the final-payload check reads that api's cap at `generation_config.max_output_tokens` (a non-number there is unboundable), since pi clamps the caller's cap to the context window only, so falling back to the model's maximum could bound below the cap sent. **`DES-MODEL-FAILOVER` UNCHANGED, checked, with a residual named**: the failure observer wraps no new api, and bedrock-converse-stream stays out of it, since pi 1.9.0's Bedrock adapter refuses a per-call fetch other than the global one (pinned). google-interactions is outside `FETCH_APIS` and `GOOGLE_APIS`, so its 429, a per-minute limit or the monthly allowance alike, is read by the bare `429` text rule as `quota-exhausted` with no reset, the longest cooldown. Only an overlay provider on that api reaches it today, since every `google-ai-ultra` job is refused before it spends; issue #1397 reads it structurally. **Code evidence**: image/runner/src/usage-meter.mjs -> `PRICED_APIS`, `createCostGuard`; worker/src/model-status.mjs -> `FAILOVER_PRICED_APIS`; image/runner/src/provider-failure.mjs (unchanged); image/runner/test/pinned-api.test.mjs; image/runner/test/final-payload-cost.test.mjs. |
+| 2026-12-10 (#1394, named locks) | **`DES-FLEET-LEASES-FOR-SHARED-BOUNDS` AMENDED**, top bullet "named locks, the one fleet bound that fails closed": one more hold in the scope gate, taken after the host slot and before the scope slots in name order, released by the one `releaseAllHolds`, renewed by `claimRefresh`, swept after the reaper; no in-process half and no fail-open (the owner's Q5, and an in-process slot would keep a waiter out of the fleet's line); a line ordered by age whose head alone takes a free claim; a container not confirmed gone keeps its locks through a keeper; the sweep runs on an undeclared worker name too. **`DES-CONCURRENCY-3` AMENDED**, top bullet: a lock's claim is owned by the reaper as a scope claim is, and its line counts no container. |

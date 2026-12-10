@@ -682,7 +682,7 @@ how a run is followed or picked up, and that page's Edit form and `dispatch_trig
   receiver and the console on every host before you name the first lock. It cannot be combined with `replicas`, and a
   watch rule takes none. The jobs a trigger queues carry the names, and the worker also reads them from this file, so a
   lock you add reaches the jobs already queued, and a lock you remove still holds them: cancel one, or let it run. A
-  job chained after a run takes no lock, and neither does a fork.
+  job chained after a run takes no lock, and neither does a fork ([named locks](locks.md)).
 
 - `"skillsDir"` points at a directory of skills on the worker host. The layout is the same as your own
   `~/.pi/agent/skills`, which uses `<name>/SKILL.md`. They are copied into that trigger's jobs. They are

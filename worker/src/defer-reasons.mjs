@@ -83,6 +83,10 @@ export const DEFER_WHYS = Object.freeze({
 	"bundle-profile": Object.freeze({ bucket: "slot", sentence: "Waits for a host that serves its secret bundle profile" }),
 	"private-endpoint-host": Object.freeze({ bucket: "slot", sentence: "Waits for a host that declares the private endpoint {endpoint}" }),
 	chained: Object.freeze({ bucket: "run", sentence: "Chained after {holder}; starts when its folder is free" }),
+	// Issue #1394: a named lock its trigger names (`run.locks`) is held by another job, or an older job is first in line
+	// for it. No placeholder: the record's `lock`, `holder`, `place` and `giveUpAt` are each there only where known (a
+	// lock store that could not be asked knows no holder), and a page draws what the record holds.
+	"lock-busy": Object.freeze({ bucket: "run", sentence: "Waits for a named lock another job holds" }),
 	"recovery-wait": Object.freeze({ bucket: "run", sentence: "Recovers run {holder}, whose attempt is still running" }),
 	// Issue #1298: a recovery whose own start failed before anything ran (a pointer read, a ledger write, a restore that
 	// met a lock). It asks again without spending its one attempt.
@@ -104,7 +108,7 @@ export const DEFER_WHYS = Object.freeze({
 });
 
 /** The hash's fields, in the order a reader's HMGET asks for them. `n` is the writer's own nonce, never shown. */
-export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "host", "holder", "endpoint", "budgetWhy", "trigger", "attempt", "attempts", "resetAt", "scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "n"]);
+export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "host", "holder", "endpoint", "budgetWhy", "trigger", "attempt", "attempts", "resetAt", "scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt", "n"]);
 
 /**
  * What blocks the job, beside its reason (issue #1298), so a page can name the blocker and what changes it. A reader
@@ -136,8 +140,12 @@ export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "hos
  *   - `declared` and `reads`: the version that thing declares and the highest this host reads, where the gate knows them
  *     (the job's data version, today), so a person can tell an upgrade from a mistaken newer writer;
  *   - `release`: the pi-dispatch release this host runs.
+ * Issue #1394, on `lock-busy`, the named lock the job waits for (`holder`, above, is the job that holds it, where known):
+ *   - `lock`: the lock's name (`DEFER_LOCK_RE`), absent where the job's locks could not be read at all;
+ *   - `place`: the job's place in the lock's line, 1 for the first;
+ *   - `giveUpAt`: the instant it gives up waiting (`PI_LOCK_WAIT_MAX_MS` after it first met the lock).
  */
-export const DEFER_BLOCKER_FIELDS = Object.freeze(["scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release"]);
+export const DEFER_BLOCKER_FIELDS = Object.freeze(["scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt"]);
 
 /** The dimension of a job's size that does not fit (issue #1338). */
 export const DEFER_FIT_DIMS = Object.freeze(["memory", "cpu"]);
@@ -196,6 +204,8 @@ export const DEFER_PROJECT_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 export const DEFER_HOST_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 /** A model endpoint's id. A copy of `model-endpoints.mjs`'s `MODEL_ENDPOINT_ID_RE`, pinned equal to it by a test. */
 export const DEFER_ENDPOINT_RE = /^[a-z0-9-]{1,32}$/;
+/** A named lock's name. A copy of `named-locks.mjs`'s `LOCK_NAME_RE`, pinned equal to it by a test. */
+export const DEFER_LOCK_RE = /^[a-z0-9-]{1,32}$/;
 /** A digest a record names a limit row or a pause window by: `hash16`'s 16 hex characters. */
 export const DEFER_DIGEST_RE = /^[0-9a-f]{16}$/;
 /** A subscription connection's id. A copy of `auth-store.mjs`'s `AUTH_ID_RE`, pinned equal to it by a test. */
@@ -284,6 +294,9 @@ const FIELD_RULES = Object.freeze({
 	declared: (v) => intIn(v, 1, DEFER_STORE_VERSION_MAX),
 	reads: (v) => intIn(v, 1, DEFER_STORE_VERSION_MAX),
 	release: (v) => textOf(v, DEFER_RELEASE_RE),
+	lock: (v) => textOf(v, DEFER_LOCK_RE),
+	place: (v) => intIn(v, 1, 10000),
+	giveUpAt: (v) => intIn(v, 0, DEFER_TIME_MAX_MS),
 });
 
 /** One model's state, judged: `{ ref, blocker, freeAt }` or null. */

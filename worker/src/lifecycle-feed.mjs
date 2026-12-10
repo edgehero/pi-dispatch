@@ -28,7 +28,7 @@
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { SCHEDULER_ID_RE } from "./bullmq-internals.mjs";
-import { DEFER_ID_RE, DEFER_TIME_MAX_MS, DEFER_WHYS } from "./defer-reasons.mjs";
+import { DEFER_ID_RE, DEFER_LOCK_RE, DEFER_TIME_MAX_MS, DEFER_WHYS } from "./defer-reasons.mjs";
 import { FORGE_KINDS, RUN_KINDS, isForgeKind } from "./forges.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
@@ -162,6 +162,9 @@ function targetOf(value) {
 const FIELD_RULES = Object.freeze({
 	jobId: (v) => (typeof v === "string" && DEFER_ID_RE.test(v) ? v : null),
 	recoveryOf: (v) => (typeof v === "string" && DEFER_ID_RE.test(v) ? v : null),
+	// Issue #1394: on a `lock-busy` deferral, the named lock and the job holding it (a job id, never a host).
+	holder: (v) => (typeof v === "string" && DEFER_ID_RE.test(v) ? v : null),
+	lock: (v) => (typeof v === "string" && DEFER_LOCK_RE.test(v) ? v : null),
 	survivingJobId: (v) => (typeof v === "string" && DEFER_ID_RE.test(v) ? v : null),
 	kind: (v) => (own(RUN_KINDS, v) ? v : null),
 	trigger: (v) => (Number.isSafeInteger(v) && v >= 0 ? v : typeof v === "string" && TRIGGER_ID_RE.test(v) ? v : null),
@@ -183,7 +186,7 @@ export const LIFECYCLE_FIELDS = Object.freeze({
 	admitted: Object.freeze(["jobId", "kind", "trigger", "target"]),
 	deduplicated: Object.freeze(["survivingJobId", "windowEndsAt", "trigger", "target"]),
 	dropped: Object.freeze(["reason", "forge", "target"]),
-	deferred: Object.freeze(["jobId", "recoveryOf", "until", "why", "trigger", "target"]),
+	deferred: Object.freeze(["jobId", "recoveryOf", "until", "why", "lock", "holder", "trigger", "target"]),
 	started: Object.freeze(["jobId", "recoveryOf", "venue", "attempt", "trigger", "target"]),
 	parked: Object.freeze(["jobId", "recoveryOf", "trigger", "target"]),
 	ended: Object.freeze(["jobId", "recoveryOf", "outcome", "reason", "budgetReservedMicros", "costMicros", "settledMicros", "trigger", "target"]),

@@ -74,6 +74,7 @@ import { makeAzureAuth } from "./azure-auth.mjs";
 import { azureRemoteUrl, makeAzureHost } from "./azure-host.mjs";
 import { egressEnv, makeEgressPreflight } from "./egress.mjs";
 import { checkSlotKey, endpointSlotKey, hash16, makeClaimSweeper, makeFleetLease, makeScopeClaimSweeper, scopeSlotKey } from "./fleet-lease.mjs";
+import { lockClaimRows, makeLockStore } from "./named-locks.mjs";
 import { MAX_SLOTS, loadModelEndpoints, modelEndpointsPath, readOverlayModels } from "./model-endpoints.mjs";
 import { sweepSecretFiles } from "./secret-files.mjs";
 import { grantsDirOf, runWithInput, sweepGrants } from "./endpoint-grants.mjs";
@@ -172,7 +173,7 @@ import { artifactsComment } from "./artifacts-comment.mjs";
 import { endedReceipt, terminalReceipt } from "./terminal-receipt.mjs";
 import { makeSessionStore } from "./session-store.mjs";
 import { scrubCredentials } from "./redact.mjs";
-import { makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckWaitSkew, makeDisarmOnce, makeFindSecretBundle } from "./triggers-file.mjs";
+import { makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckWaitSkew, makeDisarmOnce, makeFindSecretBundle, makeFindLocks, declaredLocks } from "./triggers-file.mjs";
 import { makeBundleResolver } from "./secret-bundles.mjs";
 import { WATCH_DEBOUNCE_MS, changedWhileArming, makeWatchCloser, readBeforeArming } from "./watch-closer.mjs";
 import { loadPauseWindows, PAUSE_WINDOWS_VERSION, pauseHoldOf, pauseUntilMs } from "./pause-windows.mjs";
@@ -2029,6 +2030,18 @@ export async function startWorker(
 			await makeScopeClaimSweeperFn({ redis, workerName: config.workerName, limits: scopeClaimRows(scopedLimits.current), log })({ reaped });
 	} catch (err) {
 		log("scope_claims_sweep_skipped", { reason: scrubCredentials(err?.message) });
+	}
+	// Issue #1394: this host's named lock claims, on the same precondition (the reaper enumerated, so every container a
+	// claim of this host's was for is gone). Unlike the scope sweep it runs on an UNDECLARED worker name too: such a host is
+	// alone by declaration and its default name is its own, while every host takes lock claims, so without this a crash
+	// would hold a single host's lock a whole claim TTL. Driven by the locks the triggers file names now; a claim for a
+	// lock no trigger names any more lapses with its TTL.
+	try {
+		const locks = declaredLocks({ triggersPath: onceTriggersFile });
+		if (locks !== null && locks.size > 0)
+			await makeClaimSweeperFn({ redis, workerName: config.workerName, keyFor: scopeSlotKey, rows: lockClaimRows([...locks.keys()]), event: "lock_claims", log })({ reaped });
+	} catch (err) {
+		log("lock_claims_sweep_skipped", { reason: scrubCredentials(err?.message) });
 	}
 	// Issue #503: this host's stale model endpoint claims, on the same precondition and for the same reason (each is a
 	// claim for a container). Every index up to the parse ceiling, not up to today's `slots`: `slots` can be lowered
@@ -4362,6 +4375,13 @@ export async function startWorker(
 		// container on a scope the operator limited to one, so the processor renews every claim it holds while its job
 		// runs (index.mjs `CLAIM_REFRESH_MS`), each refresh acting only on a key still its own (fleet-lease.mjs).
 		scopeLease: hostQueue ? makeFleetLease({ redis, holderPrefix: config.workerName, keyFor: scopeSlotKey, ttlMs: SCOPE_CLAIM_TTL_MS, log }) : null,
+		// Issue #1394: the named locks. Always through Valkey, on one host or many: the line that orders waiters oldest first
+		// is shared, and a lock fails closed (named-locks.mjs). The claim's life is the scope claim's, renewed while the job
+		// runs. The list is read per pickup from this host's own live triggers file and the job's carried list
+		// (`makeFindLocks`), and the wait limit per pickup from config (`PI_LOCK_WAIT_MAX_MS`).
+		lockStore: makeLockStore({ redis, holderPrefix: config.workerName, ttlMs: SCOPE_CLAIM_TTL_MS, log }),
+		findLocks: makeFindLocks({ triggersPath: onceTriggersFile, log }),
+		lockWaitMaxMs: () => config.lockWaitMaxMs,
 		// Issue #503: the fleet-wide half of a model endpoint's `slots`, armed like the scope lease (declaring a name is
 		// declaring a fleet) and with its TTL for its reason: the claim lives as long as the job's container, renewed
 		// while it runs since issue #888. Without a declared name only the in-process bound applies, per host.

@@ -39,6 +39,7 @@ import {
 	MERGE_POLICY_COMMENTS,
 	PRIVATE_ENDPOINT_COMMENTS,
 	MODEL_AGENTS_INVALID_COMMENT, APPROVAL_COMMENTS,	BUNDLE_COMMENTS,
+	LOCK_COMMENTS,
 	QUESTION_COMMENTS,
 	MODEL_NOT_ALLOWED_COMMENTS,
 	FAILED_COMMENT_BY_REASON,
@@ -215,6 +216,10 @@ const ROWS = [
 	["wait-refused", "Not run: the wait check reported that its condition will never clear.", "Read the check's answer in the worker log, then fix the condition or the check."],
 	["wait-unanswerable", "Not run: the wait check could not answer several times in a row.", "Run the wait profile's check by hand on the worker to see why it fails."],
 	["wait-expired", "Not run: the job gave up waiting, because its condition did not clear within the maximum wait or number of checks.", "Run the job again once the condition holds, or allow a longer wait."],
+	// Issue #1394, named locks (the pickup's lock gate, index.mjs). The refusal reads its fixed comment; the wait limit's
+	// comment carries the lock, its holder and the limit, so its template stays at the call site.
+	["lock-wait-expired", "Not run: the job gave up waiting for a named lock, because another job held it, or older jobs were ahead of it, for longer than the maximum wait.", "Run the job again once the lock is free, or raise `PI_LOCK_WAIT_MAX_MS` on the worker that ran it."],
+	["lock-invalid", LOCK_COMMENTS["lock-invalid"], "Run the job again from its trigger; if it happens again, run every service of the deployment at the same release."],
 	// Issue #1126, dated requests (deferred-gate.mjs). The two refusals with a fixed comment read it from deferred-start.mjs;
 	// the horizon's and the join's comments carry a number of days and a job id, so their templates stay there.
 	["deferred-start-invalid", DEFERRED_START_INVALID_COMMENT, "Fix the date label (`pi:after:2026-12-01` or `pi:after:2026-12-01T08:00Z`) or the comment's date, then ask again."],

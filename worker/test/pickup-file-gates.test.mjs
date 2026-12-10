@@ -11,7 +11,7 @@ import { makeCheckModelSelectionPolicy } from "../src/model-selection-policy.mjs
 import { isTriggersJob, makeParkedApprovalJudge, makePickupFileGates, PICKUP_FILE_GATES, PICKUP_FILE_REFUSALS } from "../src/pickup-file-gates.mjs";
 import { makeQuestionStore } from "../src/question-record.mjs";
 import { continuationFields, decideQuestionPickup, makeCheckQuestionPolicy, makeQuestionRuntime, questionConfigDigest, questionContinuationJobId } from "../src/question-runtime.mjs";
-import { makeCheckOnceSpent, makeCheckPrivateEndpoints, makeCheckWaitSkew } from "../src/triggers-file.mjs";
+import { makeCheckOnceSpent, makeCheckPrivateEndpoints, makeCheckWaitSkew, makeFindLocks } from "../src/triggers-file.mjs";
 import { isFreshAskRun, parseTriggers, TRIGGERS_FILE_VERSION } from "../src/triggers.mjs";
 import { modelSelectionRedis } from "./helpers/model-selection-redis.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -91,6 +91,9 @@ const LIVE = () => [
 	{ on: { type: "issue", action: ["closed"], number: 43, once: true }, run: { kind: "forgejo", flow: "deploy", resume: true, gates: [...GATES], maxCostUsd: 1 } },
 	{ on: { type: "issue", action: ["closed"], number: 44, once: true }, run: { kind: "github", flow: "land", mayMerge: true } },
 	{ on: { type: "label", any: ["pi:hil-merge"] }, run: { kind: "github", flow: "land", mayMerge: true, privateEndpoints: ["bench-device"] } },
+	// Issue #1394: a rule that names a lock, so every job of this matrix is judged in a deployment that names one: the real
+	// pickup reads the locks of each (`findLocks` below), and none may be refused or held for a lock it never named.
+	{ on: { type: "label", any: ["pi:deploy-test"] }, run: { kind: "github", flow: "deploy", locks: ["test-stack"] } },
 ];
 /** The loader's entry `index` of the live file, which a merge permission's digest is taken over. */
 const loaded = (index) => parseTriggers(fileText(LIVE()), "/t")[index];
@@ -153,6 +156,9 @@ async function deployment() {
 			redis: modelSelectionRedis(), cancelJob: () => {}, stopContainer: () => {}, now,
 			getSettings: () => ({ provider: "openai", model: "gpt-a", maxTurns: 5, dailyCap: 10, concurrency: 3, softHoldPct: null }),
 			modelEndpoints: () => [], overlayModels: () => null, recordRun: () => {},
+			// Issue #1394: the named lock read the worker wires, and a store that grants every lock, so a locked job meets the
+			// later gates.
+			findLocks: makeFindLocks({ triggersPath }), lockStore: { take: async () => ({ granted: true, since: now(), hold: { release: async () => {}, refresh: async () => true } }), leave: async () => {} },
 			// This host declares the private endpoint the rules grant, so a job keeps its grant here and meets the later gates.
 			privateEndpoints: () => [{ id: "bench-device", host: "192.0.2.1", ports: [443] }], hostName: "host-1",
 			deps: {
@@ -457,6 +463,7 @@ test("no job meets both the question and the approval refusal: a question's cont
  * removed fails it as well, and each call is looked for, so neither an empty scan nor a moved check passes.
  */
 const FILE_READERS = {
+	makeFindLocks: { not: "the named locks a job waits for (issue #1394): a job whose trigger is not as it was takes the locks it carries, so no edit of the file refuses a job in line" },
 	makeCheckModelSelectionPolicy: { gate: "pool", call: ["index.mjs", "deps.checkModelSelectionPolicy(job.data"] },
 	makeCheckQuestionPolicy: { gate: "question", call: ["processor.mjs", "deps.questionRuntime.before("] },
 	makeCheckApprovalPolicy: { gate: "approval", call: ["processor.mjs", "deps.approvalRuntime.before("] },
@@ -482,6 +489,7 @@ const FILE_READERS = {
 	makeWorkflowRuntime: { not: "a workflow dispatcher's steps (issue #789), which its own configuration digest and the file read at pickup refuse when it changed; no trigger queues one as its job in line" },
 	makeDispatcherRuntime: { not: "a dispatcher's decisions (issue #1097), which its own config digest and the file read at pickup refuse when it changed; no trigger queues one as its job in line" },
 	makeCheckRetainSandbox: { not: "whether a finished run's sandbox is kept, after its run" },
+	declaredLocks: { not: "the lock names the boot sweep clears this host's own claims of (issue #1394), before any job" },
 	createSandboxPreparerFn: { not: "a sandbox's preparation, a queue of its own" },
 	parseTriggersDocument: { count: 3, not: "a watch issue's close and the question capture switch, both after a run, and a resident's folder check before it starts" },
 	parseTriggers: { not: "whether to start the approval sweep at boot" },
@@ -494,7 +502,7 @@ const FILE_READERS = {
 test("every reader of the triggers file the worker wires is a gate of the list, asked after the skew check, or named for why not", () => {
 	const src = (file) => readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
 	const lines = src("start.mjs").split("\n");
-	const callee = (text) => [...text.matchAll(/\b(make\w+|create\w+|parseTriggers(?:Document)?)\(/g)].map((m) => m[1]).at(-1) ?? null;
+	const callee = (text) => [...text.matchAll(/\b(make\w+|create\w+|parseTriggers(?:Document)?|declaredLocks)\(/g)].map((m) => m[1]).at(-1) ?? null;
 	const found = {};
 	lines.forEach((line, i) => {
 		const at = line.search(/\bonceTriggersFile\b/);

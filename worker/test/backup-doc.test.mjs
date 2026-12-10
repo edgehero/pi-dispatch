@@ -254,6 +254,7 @@ const KEY_FAMILIES = new Map([
 	["defer:job:*", [["worker/src/defer-reasons.mjs", '"defer:job:"']]],
 	["cancel:*", [["worker/src/cancel-state.mjs", "`cancel:req:"]]],
 	["slot:*", [["worker/src/fleet-lease.mjs", "`slot:s:"], ["worker/src/fleet-lease.mjs", "`slot:m:"]]],
+	["lock:*", [["worker/src/named-locks.mjs", "`lock:q:"], ["worker/src/named-locks.mjs", "`lock:w:"]]],
 	["watch:*", [["worker/src/watch-store.mjs", 'prefix = "watch"']]],
 	["dispatcher:*", [["worker/src/dispatcher-store.mjs", 'prefix = "dispatcher"']]],
 	["merge-gate:*", [["worker/src/merge-gate-store.mjs", 'MERGE_GATE_PREFIX = "merge-gate"']]],
