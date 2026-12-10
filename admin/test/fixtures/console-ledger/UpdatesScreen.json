@@ -35,6 +35,18 @@
       ]
     },
     {
+      "el": "p-up-backup",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/updates.mjs#updatesBackup",
+      "golden": [
+        "panels/updates-backup.operator",
+        "panels/updates-backup.viewer",
+        "panels/updates-backup-running.operator"
+      ],
+      "reason": "Issue #1322 (#1293 PR 11): Back up now and Restore are the WorkSettings card's Backup section, which #1362 draws in the one layout; until then the owner's decision of 2026-12-09 puts controls on today's pages, so the Backup card stands on Settings > Updates, beside each host's pi."
+    },
+    {
       "el": "p-up-how",
       "kind": "panel",
       "status": "new",

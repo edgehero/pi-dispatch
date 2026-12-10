@@ -12,6 +12,8 @@ import { DOCTOR_HOSTS } from "@edgehero/pi-dispatch/doctor-results";
 import { compareVersions, readApplied, readCanaryFacts, readDesired, readLooks, readPiUpdates, UPDATES_OVERDUE_MS } from "@edgehero/pi-dispatch/updates";
 import { parsePackageCanary } from "@edgehero/pi-dispatch/package-canary-record";
 import { isSubscriptionAdapter } from "@edgehero/pi-dispatch/updates-subscription-adapters";
+import { readBackups } from "@edgehero/pi-dispatch/backup-record";
+import { deploymentServiceEnv } from "@edgehero/pi-dispatch/service-env";
 
 /** Every state a staged package's row can be in. Each has a golden, and a test holds the panel's sentences to this list. */
 export const UPDATE_ROW_STATES = Object.freeze(["current", "newer", "canary-completed", "canary-failed", "adopting", "adopted", "partial", "undoing", "not-looking", "stale", "unknown"]);
@@ -192,9 +194,28 @@ function recentGapsOf(rows) {
  * What a deployment holds, read from where it really lives: its stage manifest and its triggers file. The console calls this, so that the shapes it hands `readUpdates` are the ones the
  * actions look rows up by. The read model's own `readStagedPackages` and the snapshot's trigger rows are for display, and they carry neither the fields nor the shapes this needs.
  */
-export async function readDeploymentUpdates({ redis = null, paths = {}, records = [], recordsPartial = false, audit = [], pinned = null, now = Date.now(), fs = nodeFs } = {}) {
+export async function readDeploymentUpdates({ redis = null, paths = {}, records = [], recordsPartial = false, audit = [], pinned = null, now = Date.now(), fs = nodeFs, deploymentDir = null } = {}) {
 	const triggers = readTriggersFile({ triggersPath: paths.triggersPath, fs });
-	return await readUpdates({ redis, records, recordsPartial, audit, pinned, now, staged: readStaged({ globalPiDir: paths.globalPiDir, fs }), triggersDocument: triggers.document, triggersTrouble: triggers.trouble });
+	const read = await readUpdates({ redis, records, recordsPartial, audit, pinned, now, staged: readStaged({ globalPiDir: paths.globalPiDir, fs }), triggersDocument: triggers.document, triggersTrouble: triggers.trouble });
+	return { ...read, backupDir: readBackupDir({ deploymentDir, fs }) };
+}
+
+/**
+ * Issue #1322 (PR 11): this console's own host's folder for backups, `PI_BACKUP_DIR` as its `.env` says it now (the
+ * worker reads it the same way at each request): `{ value }` (null where unset), or `{ unread: true }` where the file
+ * could not be read as the services read it. Another host's is never read here: its row says set or not, never a path.
+ */
+export function readBackupDir({ deploymentDir, fs = nodeFs, read = deploymentServiceEnv } = {}) {
+	if (typeof deploymentDir !== "string" || deploymentDir === "") return { unread: true };
+	try {
+		const got = read({ env: {}, dir: deploymentDir, keys: ["PI_BACKUP_DIR"], fs });
+		if (got?.absent) return { value: null };
+		if (got?.unreadable || got?.untrusted || (got?.unread ?? []).length > 0 || (got?.hazardSkipped ?? []).length > 0) return { unread: true };
+		const value = got?.env?.PI_BACKUP_DIR;
+		return { value: typeof value === "string" && value.trim() !== "" ? value.trim() : null };
+	} catch {
+		return { unread: true };
+	}
 }
 
 /** How long the doctor index's host list may take: the bound the other reads here have inside `updates.mjs`. */
@@ -251,7 +272,7 @@ export async function readUpdates({ redis = null, staged, records = [], recordsP
 	// applied rows and the canaries' facts, so a Valkey that stops answering costs this page one bound, not one more; null
 	// where that read did not answer (not "none ran").
 	const lookHosts = looks.unreachable ? [] : looks.hosts.map(({ record }) => record.host);
-	const [appliedRows, factRows, piUpdates] = await Promise.all([
+	const [appliedRows, factRows, piUpdates, backups] = await Promise.all([
 		Promise.all(hostNames.map(async (host) => {
 			if (!answering) return {};
 			const read = await readApplied(redis, host);
@@ -269,6 +290,9 @@ export async function readUpdates({ redis = null, staged, records = [], recordsP
 			}
 		})),
 		answering && lookHosts.length > 0 ? readPiUpdates(redis, lookHosts) : Promise.resolve({}),
+		// Issue #1322 (PR 11): each host's published list of backups and its last backup or restore, in the same wave; null
+		// where it did not answer (not "no backups").
+		answering && hostNames.length > 0 ? readBackups(redis, hostNames) : Promise.resolve(answering ? {} : null),
 	]);
 	const applied = Object.fromEntries(hostNames.map((host, i) => [host, appliedRows[i]]));
 	// In the stage manifest's order, whatever order the reads were answered in.
@@ -296,5 +320,7 @@ export async function readUpdates({ redis = null, staged, records = [], recordsP
 		// Why the triggers file gave no canary trigger, where it is not simply that it holds none (`readTriggersFile`).
 		triggersTrouble: triggersTrouble === "unreadable" || triggersTrouble === "invalid" ? triggersTrouble : null,
 		desiredUnreadable: redis ? desired === null : true,
+		// Issue #1322 (PR 11): `{ <host>: record }` of `host:backups:<host>`, or null where Valkey did not answer the read.
+		backups,
 	};
 }

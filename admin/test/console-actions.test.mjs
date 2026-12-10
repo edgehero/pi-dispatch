@@ -354,7 +354,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     ...Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name])),
     "sandbox-prepare": "sandbox-prepare", "sandbox-pin": "sandbox-pin", "sandbox-end": "sandbox-end", "sandbox-host-set": "sandbox-host-set",
     "device-remove": "device-remove", "sessions-end-all": "sessions-end-all",
-    "host-doctor": "host-doctor", "host-restart": "host-restart", "receiver-restart": "receiver-restart", "egress-start": "egress-start", "host-leftover-remove": "host-leftover-remove", "host-import-pi": "host-import-pi", "host-upgrade": "host-upgrade", "host-pi-update": "host-pi-update", "host-canary": "host-canary",
+    "host-doctor": "host-doctor", "host-restart": "host-restart", "receiver-restart": "receiver-restart", "egress-start": "egress-start", "host-leftover-remove": "host-leftover-remove", "host-import-pi": "host-import-pi", "host-upgrade": "host-upgrade", "host-pi-update": "host-pi-update", "host-canary": "host-canary", "host-backup": "host-backup", "host-restore": "host-restore",
     "host-env-set": "host-env-set", "host-env-unset": "host-env-unset", "host-setting-set": "host-setting-set", "host-setting-unset": "host-setting-unset", "console-restart": "console-restart",
     "host-secret-add": "host-secret-add", "host-secret-replace": "host-secret-replace", "host-webhook-secret": "host-webhook-secret", "project-bundle-set": "project-bundle-set", "project-bundle-unset": "project-bundle-unset",
     "host-auth-login": "host-auth-login", "host-auth-logout": "host-auth-logout", "host-auth-usage": "host-auth-usage", "host-auth-trial": "host-auth-trial",
@@ -442,7 +442,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "starter-apply": [...STARTER_APPLY_FIELDS], "starter-undo": [...STARTER_UNDO_FIELDS],
     "trigger-environment-edit": ["index", "pageDigest", "flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "models", "fallbackModels", "modelSelection", "mcp", "packages", "excludeTools", "excludeExtensions", "excludeExtensionTools", "keyOrder"],
     "sandbox-prepare": ["repo", "index", "ref", "host", "pin"], "sandbox-pin": ["host", "id"], "sandbox-end": ["host", "id", "nonce", "containerId"], "device-remove": ["id"], "sessions-end-all": [], "sandbox-host-set": ["host", "target", "deployment", "nodePath", "cliPath", "shell"],
-    "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"], "host-leftover-remove": ["host", "name", "all"], "host-import-pi": ["host"], "host-upgrade": ["host", "version", "undo"], "host-pi-update": ["host"], "host-canary": ["host", "role", "model", "flow", "count", "capUsd"],
+    "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"], "host-leftover-remove": ["host", "name", "all"], "host-import-pi": ["host"], "host-upgrade": ["host", "version", "undo"], "host-pi-update": ["host"], "host-canary": ["host", "role", "model", "flow", "count", "capUsd"], "host-backup": ["host", "jobs", "sessions"], "host-restore": ["host", "backup", "jobs"],
     "host-env-set": ["host", "key", "value", "restart"], "host-env-unset": ["host", "key", "restart"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "console-restart": [],
     "host-secret-add": ["host", "key", "value", "restart"], "host-secret-replace": ["host", "key", "value", "restart"], "host-webhook-secret": ["host", "key", "mode"], "project-bundle-set": ["project", "bundle", "profile", "ref", "forkReviews"], "project-bundle-unset": ["project"],
     "host-auth-login": ["host", "connection"], "host-auth-logout": ["host", "connection"], "host-auth-usage": ["host", "connection"], "host-auth-trial": ["host", "connection"],
@@ -477,8 +477,9 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "board-freeze": ["rule", "expectedVersion"], "board-unfreeze": ["rule", "expectedVersion"], "board-clear": ["rule", "expectedVersion"], "board-revert": ["rule", "expectedVersion", "version"], "board-adopt": ["rule", "expectedVersion", "proposalId"],
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
-  // Issue #1265: the six steps of the GitHub App's setup, beside PR 6b's sign-in actions, PR 8's upgrade, and PR 6c's Update pi and Run canary.
-  assert.equal(ACTIONS.length, 147 + SETUP_ACTION_NAMES.length);
+  // Issue #1265: the six steps of the GitHub App's setup, beside PR 6b's sign-in actions, PR 8's upgrade, and PR 6c's Update pi and Run canary;
+  // issue #1322 (#1293 PR 11): Back up now and Restore.
+  assert.equal(ACTIONS.length, 149 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -490,7 +491,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "host-auth-logout", "host-leftover-remove", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "project-delete", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-pause", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "host-auth-logout", "host-leftover-remove", "host-restore", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "project-delete", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-pause", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^[A-Z][^]*\.$/, `${k}: a sentence`);
 });
@@ -619,6 +620,10 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     // Issue #1293 (PR 6c): pi keeps no copy of what it replaced; money a canary's replay spent stays spent.
     ["host-pi-update", { target: "mini1" }, twice("An update is not taken back from this page: pi keeps no copy of the version it replaced."), null, "Update pi", "Started pi update on mini1; Updates shows what changed when it finishes"],
     ["host-canary", { target: "mini1", reserve: { canary: true, dollarsMicros: 1_500_000, shareMicros: 750_000, runs: 2 } }, twice("Money a replay spent stays spent. The role map is not changed, so there is nothing to put back."), null, "Run the canary for up to $1.50", "Started a canary on mini1; its replays show on Models as each one finishes"],
+    // Issue #1322 (#1293 PR 11): a backup changes nothing it copies; a restore is not taken back here.
+    ["host-backup", { target: "mini1" }, twice("A backup changes nothing it copies, so there is nothing to put back. A backup folder is removed on the host."), null, "Back up now", "Asked mini1's worker to back up. Its services stop while it copies; its Backup card says how it ended once they are back"],
+    ["host-backup", { target: "mini1", danger: true }, twice("A backup changes nothing it copies, so there is nothing to put back. A backup folder is removed on the host."), null, "Back up now, interrupting the jobs", "Asked mini1's worker to back up. Its services stop while it copies; its Backup card says how it ended once they are back"],
+    ["host-restore", { target: "mini1", payload: { input: { backup: "2026-12-01T080000Z", jobs: "drain" } } }, twice("A restore is not taken back from this page: Back up now first to keep what is there now."), null, "Restore", "Asked mini1's worker to restore 2026-12-01T080000Z. Its services stop while it puts the files back; its Backup card says how it ended once they are back"],
     ["fleet-resume-deployment", { target: "fleet" }, twice("Pause the fleet again: a pause reaches both Valkeys"), { action: "fleet-pause", body: {} }, "Resume the deployment's Valkey", "Resumed the deployment's Valkey"],
     // Issue #1293 (PR 6b): a subscription connection on the host that owns it.
     ["host-auth-login", { target: "mini2/claude-work", payload: { host: "mini2", connection: "claude-work" } }, twice("A sign-in replaces the connection's credentials on its host; to undo it, sign the connection out."), null, "Start the sign-in", "Started the sign-in of claude-work on mini2; answer what it asks on this page"],
@@ -8082,6 +8087,141 @@ test("Update pi and Run canary are a person's: an agent token, a viewer and a re
     assert.equal(actionNamed(name).agent.mode, "person");
     assert.deepEqual(actionNamed(name).agent.tools, [], `${name}: no tool reaches it`);
     assert.ok(!PAGE_ASKABLE_ACTIONS.includes(name), `${name}: a page a job wrote never asks it`);
+  }
+});
+
+// ---- Back up now and Restore (issue #1322, #1293 PR 11) -------------------------------------------------------------------
+
+const BACKUP_PLAN = Object.freeze({ mode: "drain", sessions: false, scope: "full", valkey: "docker", writers: ["worker", "receiver", "console"], entries: 412, bytes: 3_250_000, secret: ["env", "host-seal-key", "console-tokens"], jobs: [{ id: "gh-1", ageSec: 90 }], jobsMore: 0, drainMin: 10, manager: "systemd", last: { op: "backup", backup: "2026-12-01T080000Z", state: "completed", reason: null, at: T0 - 86_400_000, endedAt: T0 - 86_390_000, stoppedSec: 42, entries: 400 }, backups: 3 });
+const RESTORE_PLAN = Object.freeze({ backup: "2026-12-01T080000Z", at: Date.UTC(2026, 11, 1, 8), release: "5.6.1", from: "mini1", sameHost: true, scope: "full", entries: 400, bytes: 3_000_000, secret: 3, withSessions: false, volume: true, valkey: "docker", oneShots: [{ type: "issue", number: 40, flow: "deploy" }], oneShotsMore: 0, windows: [{ window: "month", shortMicros: 2_500_000 }], held: ["gh-held-1"], heldMore: 0, newer: 7, notes: [], writers: ["worker", "receiver"], jobs: [], jobsMore: 0, mode: "drain", drainMin: 10, manager: "launchd", last: null });
+const BACKUP_BODY = Object.freeze({ host: "mini1", jobs: "drain", sessions: "0" });
+const RESTORE_BODY = Object.freeze({ host: "mini1", backup: "2026-12-01T080000Z", jobs: "drain" });
+function pr11Fake({ answer = {}, plan = {}, self = null } = {}) {
+  const fake = hostRequestsFake({
+    answer: {
+      "backup:plan": (req) => ({ version: 1, id: "a".repeat(32), op: "backup", phase: "plan", state: "planned", reason: "ready", digest: HOST_DIGEST, plan: { ...(plan.backup ?? BACKUP_PLAN), mode: req.input.jobs, sessions: req.input.sessions }, transport: "queue" }),
+      "restore:plan": (req) => ({ version: 1, id: "a".repeat(32), op: "restore", phase: "plan", state: "planned", reason: "ready", digest: HOST_DIGEST, plan: { ...(plan.restore ?? RESTORE_PLAN), backup: req.input.backup, mode: req.input.jobs }, transport: "queue" }),
+      ...answer,
+    },
+  });
+  fake.self = () => self;
+  return fake;
+}
+
+test("Back up now over its routes: what stops, the jobs, the size and the secrets, this console's own line, the apply bound to its digest, an audit row (#1322)", async () => {
+  const { paths } = deployment();
+  const hostRequests = pr11Fake();
+  const c = await start({ paths, a: { hostRequests } });
+  const both = await c.both("host-backup", { ...BACKUP_BODY });
+  assert.equal(both.preview.agent.mode, "person");
+  assert.equal(both.preview.paid, false);
+  assert.equal(both.preview.danger, false, "a wait for the jobs is no danger");
+  const lines = both.preview.summary;
+  assert.equal(lines[0], "Back up mini1 now");
+  assert.ok(lines.includes("mini1's worker starts this deployment's own backup there as a transient systemd unit of its own, which keeps running while the worker is stopped."), lines.join(" | "));
+  assert.ok(lines.includes("On mini1 it stops the worker, the receiver and the console, sees each one stopped, and starts them again in reverse once it is done."), lines.join(" | "));
+  assert.ok(lines.includes("The console service on mini1 stops with them and starts again after."), "another host's console");
+  assert.ok(lines.some((l) => /^mini1's worker runs 1 job now: gh-1 \(.*\)\. It waits up to 10 minutes for them first, with the shared queue paused, so no host starts a new job from it until everything has started again; past that it stops nothing and the run is refused\.$/.test(l)), lines.join(" | "));
+  assert.ok(lines.includes("It copies 412 files (3.1 MiB) and the volume, each with its time kept and its checksum in the manifest, the sessions and checkpoints left out. The services stay stopped while it copies: the last backup kept them stopped for 42 seconds."), lines.join(" | "));
+  assert.ok(lines.includes("Secret, to keep encrypted and never in a repository: the .env, the host's seal key and the console's sign-in tokens."), lines.join(" | "));
+  assert.ok(lines.some((l) => l.startsWith("It writes a new folder, named for the time it starts, under the folder mini1's PI_BACKUP_DIR names, beside the 3 backups there.")), lines.join(" | "));
+  assert.ok(lines.some((l) => l.startsWith("The last backup, 2026-12-01T080000Z, completed ") && l.includes("The services were stopped for 42 seconds. It holds 400 entries.")), lines.join(" | "));
+  assert.equal(both.preview.confirmLabel, "Back up now");
+  assert.equal(both.confirm.status, 200, both.confirm.text);
+  assert.deepEqual(hostRequests.asked.map(({ op, phase, input, expected }) => [op, phase, input, expected ?? null]), [["backup", "plan", { jobs: "drain", sessions: false }, null], ["backup", "apply", { jobs: "drain", sessions: false }, HOST_DIGEST]]);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome, lastWrite(c).beforeDigest], ["host-backup", "mini1", "ok", HOST_DIGEST]);
+  // This console's own host: the page says it goes down and comes back, before the Confirm.
+  const own = await (await start({ paths, a: { hostRequests: pr11Fake({ self: "mini1" }) } })).act("host-backup", { ...BACKUP_BODY, sessions: "1" });
+  assert.ok(own.json().summary.includes("This console runs on mini1, so it stops with them: this page loses its connection while the services are stopped, and comes back when the console starts again. Reload it then to read how it ended on the Backup card."), own.json().summary.join(" | "));
+  assert.ok(own.json().summary.some((l) => l.includes("the sessions and checkpoints included")));
+  // Interrupting the jobs is a danger confirm, and says what it interrupts.
+  const cut = await (await start({ paths, a: { hostRequests: pr11Fake() } })).act("host-backup", { ...BACKUP_BODY, jobs: "interrupt" });
+  assert.equal(cut.json().danger, true);
+  assert.equal(cut.json().confirmLabel, "Back up now, interrupting the jobs");
+  assert.ok(cut.json().summary.some((l) => l.startsWith("It interrupts the 1 job mini1's worker runs now, as a stop does: gh-1")), cut.json().summary.join(" | "));
+  // The body is the jobs and the sessions: a folder, a path or any other field is refused before a host is asked.
+  const before = hostRequests.asked.length;
+  for (const bad of [{ jobs: "later" }, { sessions: "yes" }, { host: "a b" }]) assert.equal((await c.act("host-backup", { ...BACKUP_BODY, ...bad })).status, 400, JSON.stringify(bad));
+  for (const extra of [{ folder: "/srv/backups" }, { path: "/tmp/x" }, { dir: "/" }]) assert.equal((await c.act("host-backup", { ...BACKUP_BODY, ...extra })).status, 400, `${JSON.stringify(extra)}: never a folder the request chose`);
+  assert.equal(hostRequests.asked.length, before, "nothing was asked");
+  // What the host refuses, in words, nothing asked beyond the plan; the command stays the fallback where no manager keeps a run.
+  for (const [reason, words] of [["no-backup-dir", /names no folder for its backups \(PI_BACKUP_DIR\)/], ["no-detached-run", /no service manager that can keep a backup running while its worker is stopped/], ["backup-running", /A backup or a restore is running on mini1 now/], ["not-managed", /No service manager runs mini1's worker/], ["upgrading", /An upgrade is going on mini1, so no backup was asked beside it/], ["running", /a backup stops the worker that runs it/], ["writer-system-unit", /runs as a system service, which a backup never stops/], ["process-timeout", /check of the backup did not finish in time/]]) {
+    const r = pr11Fake({ answer: { "backup:plan": { state: "refused", reason } } });
+    const got = await (await start({ paths, a: { hostRequests: r } })).act("host-backup", { ...BACKUP_BODY });
+    assert.equal(got.status, 409, reason);
+    assert.match(got.json().error, words, reason);
+    assert.deepEqual(r.asked.map((x) => x.phase), ["plan"]);
+  }
+  // A plan that moved between the preview and the confirm: nothing started.
+  let digest = HOST_DIGEST;
+  const moving = pr11Fake({ answer: { "backup:apply": (req) => (req.expected === digest ? { state: "applied", reason: "ready" } : { state: "refused", reason: "plan-stale" }) } });
+  const m = await start({ paths, a: { hostRequests: moving } });
+  const preview = await m.act("host-backup", { ...BACKUP_BODY });
+  digest = "e".repeat(64);
+  const stale = await m.confirm("host-backup", preview.json().ticket);
+  assert.equal(stale.status, 409);
+  assert.match(stale.json().error, /^mini1 changed since the preview, so nothing was done\./);
+  assert.deepEqual([lastWrite(m).kind, lastWrite(m).outcome], ["host-backup", "failed"]);
+});
+
+test("Restore over its routes: a danger confirm, restore --check's list in words, only a backup id, refused as the check refuses (#1322)", async () => {
+  const { paths } = deployment();
+  const hostRequests = pr11Fake();
+  const c = await start({ paths, a: { hostRequests } });
+  const both = await c.both("host-restore", { ...RESTORE_BODY });
+  assert.equal(both.preview.agent.mode, "person");
+  assert.equal(both.preview.danger, true, "a restore is a danger confirm");
+  const lines = both.preview.summary;
+  assert.equal(lines[0], "Restore mini1 from 2026-12-01T080000Z");
+  assert.ok(lines.includes("mini1's worker starts this deployment's own restore there as a launchd job of its own: the backup of 2026-12-01 08:00 UTC, written by pi-dispatch 5.6.1 on mini1, 400 entries (2.9 MiB), every checksum matching its manifest."), lines.join(" | "));
+  assert.ok(lines.includes("It puts back the Valkey volume too: the queue, the spend counters and the wait list return to that time."));
+  assert.ok(lines.includes("One-shots that fire again, spent now and not in the backup: issue trigger on #40 (flow deploy). Each fires on its next event: change or delete its trigger on Triggers after the restore unless a second run is wanted."), lines.join(" | "));
+  assert.ok(lines.includes("Spend windows that under-count once its counters are back: the month's by at least $2.50. Until each window ends, its cap lets that much more through."), lines.join(" | "));
+  assert.ok(lines.includes("Held jobs that come back, held in the backup and not now: gh-held-1."));
+  assert.ok(lines.includes("7 run records newer than the backup stay as they are."));
+  assert.ok(lines.includes("mini1's worker runs no job now."));
+  assert.equal(lines.at(-1), "A restore is not taken back from this page: Back up now first to keep what is there now.");
+  assert.equal(both.preview.confirmLabel, "Restore");
+  assert.equal(both.confirm.status, 200, both.confirm.text);
+  assert.deepEqual(hostRequests.asked.map(({ op, phase, input, expected }) => [op, phase, input, expected ?? null]), [["restore", "plan", { backup: "2026-12-01T080000Z", jobs: "drain" }, null], ["restore", "apply", { backup: "2026-12-01T080000Z", jobs: "drain" }, HOST_DIGEST]]);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["host-restore", "mini1", "ok"]);
+  // Another host's backup keeps this host's seal key; no counters means the windows are not judged.
+  const other = await (await start({ paths, a: { hostRequests: pr11Fake({ plan: { restore: { ...RESTORE_PLAN, from: "build3", sameHost: false, windows: [], notes: ["no-counters"] } } }) } })).act("host-restore", { ...RESTORE_BODY });
+  assert.ok(other.json().summary.includes("It was taken on build3, so mini1 keeps its own seal key: what the console sealed to build3 stays sealed to it."), other.json().summary.join(" | "));
+  assert.ok(other.json().summary.includes("The backup recorded no spend counters, so the windows are not judged."));
+  // A backup by its id alone: a path in its place is refused before a host is asked.
+  const before = hostRequests.asked.length;
+  for (const bad of [{ backup: "../../etc" }, { backup: "/srv/backups/x" }, { backup: "a/b" }, { backup: "" }, { jobs: "now" }]) assert.equal((await c.act("host-restore", { ...RESTORE_BODY, ...bad })).status, 400, JSON.stringify(bad));
+  assert.equal((await c.act("host-restore", { ...RESTORE_BODY, folder: "/srv" })).status, 400, "a field the action does not take");
+  assert.equal(hostRequests.asked.length, before, "nothing was asked");
+  for (const [reason, words] of [["backup-unknown", /lists no backup of that id now/], ["backup-newer", /A newer pi-dispatch wrote that backup: upgrade mini1 to its release first/], ["checksum-mismatch", /no longer matches its manifest/], ["valkey-absent", /runs no Valkey of this deployment/], ["backup-running", /A backup or a restore is running on mini1 now/]]) {
+    const r = pr11Fake({ answer: { "restore:plan": { state: "refused", reason } } });
+    const got = await (await start({ paths, a: { hostRequests: r } })).act("host-restore", { ...RESTORE_BODY });
+    assert.equal(got.status, 409, reason);
+    assert.match(got.json().error, words, reason);
+    assert.deepEqual(r.asked.map((x) => x.phase), ["plan"]);
+  }
+});
+
+test("Back up now and Restore are a person's: an agent token, a viewer and a read-only console are refused; no tool and no kept page reaches them (#1322)", async () => {
+  const { paths } = deployment();
+  const hostRequests = pr11Fake();
+  const c = await start({ paths, a: { hostRequests } });
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  const viewer = await c.cookieFor(VIEW_TOKEN);
+  const bodies = [["host-backup", { ...BACKUP_BODY }], ["host-restore", { ...RESTORE_BODY }]];
+  for (const [name, body] of bodies) {
+    assert.equal((await c.act(name, body, agent)).status, 403, `${name}: an agent token`);
+    assert.equal((await c.act(name, body, viewer)).status, 403, `${name}: a viewer`);
+  }
+  const ro = await start({ paths, a: { hostRequests }, readOnly: true });
+  for (const [name, body] of bodies) assert.equal((await ro.act(name, body)).status, 403, `${name}: a read-only console`);
+  assert.deepEqual(hostRequests.asked, [], "no host was asked");
+  const { PAGE_ASKABLE_ACTIONS, PAGE_UNASKABLE } = await import("../src/console/actions.mjs");
+  for (const [name] of bodies) {
+    assert.equal(actionNamed(name).agent.mode, "person");
+    assert.deepEqual(actionNamed(name).agent.tools, [], `${name}: no tool reaches it`);
+    assert.ok(PAGE_UNASKABLE.includes(name) && !PAGE_ASKABLE_ACTIONS.includes(name), `${name}: a page a job wrote never asks it`);
   }
 });
 

@@ -286,3 +286,24 @@ test("upgrade (PR 8): its plan gets its own longer wait, it never takes the setu
   assert.equal(got.state, "applied");
   assert.deepEqual(applied.recent(), [{ host: "mini1", op: "upgrade", at: 5_000, startedAt: 1_700, to: "5.7.0" }]);
 });
+
+test("backup and restore (#1322): their plans wait a minute and their applies a minute and a half, they never take the setup child, and a path is no input", async () => {
+  const row = { name: "mini1", hostRequests: 1, version: "5.7.0" };
+  let clock = 0;
+  const timing = (state) => makeHostRequestsClient({ queueFor: (h) => memoryQueue(h, { state }), readRow: async () => ({ row }), now: () => clock, sleep: async (ms) => { clock += ms; }, pollMs: 1_000 });
+  for (const [op, input] of [["backup", { jobs: "drain", sessions: false }], ["restore", { backup: "2026-12-01T080000Z", jobs: "interrupt" }]]) {
+    clock = 0;
+    assert.equal((await timing("active").askHost({ host: "mini1", op, phase: "plan", input, by: "alice" })).reason, "host-did-not-answer");
+    assert.equal(clock, 60_000, `${op}: the plan runs the command's own check`);
+    clock = 0;
+    assert.equal((await timing("active").askHost({ host: "mini1", op, phase: "apply", input, expected: "d".repeat(64), by: "alice" })).state, "unknown");
+    assert.equal(clock, 90_000, `${op}: the apply checks again before it starts the run`);
+  }
+  for (const input of [{ backup: "../etc", jobs: "drain" }, { backup: "/srv/x", jobs: "drain" }, { backup: "x", jobs: "drain", folder: "/srv" }]) {
+    assert.equal((await timing("completed").askHost({ host: "mini1", op: "restore", phase: "plan", input, by: "alice" })).reason, "invalid-request", JSON.stringify(input));
+  }
+  // No child operation exists for either: on this console's own host with the grant and no live worker, refused.
+  const own = makeHostRequestsClient({ queueFor: () => { throw new Error("no queue"); }, readRow: async () => ({ row: null }), selfHost: () => "mini1", child: { granted: () => true, operations: () => ["setup-doctor", "setup-worker-restart"] }, now: () => clock });
+  assert.deepEqual(await own.askHost({ host: "mini1", op: "backup", phase: "plan", input: { jobs: "drain", sessions: false }, by: "alice" }), { state: "refused", reason: "host-not-live" });
+  assert.equal(own.self(), "mini1", "the console's own host, which a backup there stops too");
+});

@@ -4,7 +4,8 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { canaryTriggersFor } from "../../updates-view.mjs";
 import { actForm } from "./config-ui.mjs";
-import { ageText, hostOperation, hostSettingForm, timeHtml } from "./common.mjs";
+import { ageText, hostAskOf, hostOperation, hostSettingForm, settingHosts, timeHtml } from "./common.mjs";
+import { lastRunText, sizeText } from "../backup-words.mjs";
 
 const data = (view) => view.data?.updates ?? null;
 const operator = (view) => view.role === "operator" && !view.readOnly;
@@ -229,4 +230,89 @@ export function updatesRecent(view) {
 	// A gap in what was read stands under the rows that were, and in place of the empty sentence: "nothing" is said only of a window that was read whole.
 	const gaps = RECENT_GAPS_TEXT[v.recentGaps] ? html`<p class="note">${RECENT_GAPS_TEXT[v.recentGaps]}</p>` : null;
 	return ui.card({ title: "Recently adopted", body: rows.length ? html`<ul class="rows">${rows}</ul>${gaps}` : v.recentUnread === true ? html`<p class="note">${RECENT_UNREAD_TEXT}</p>` : gaps ?? html`<p class="note">Nothing in the audit log's window.</p>` });
+}
+
+// ---- Backup (issue #1322, #1293 PR 11) ------------------------------------------------------------------------------------
+
+const JOB_CHOICES = Object.freeze([{ value: "drain", label: "Wait for its running jobs first" }, { value: "interrupt", label: "Interrupt its running jobs" }]);
+const SESSION_CHOICES = Object.freeze([{ value: "0", label: "Leave the sessions and checkpoints out" }, { value: "1", label: "Include the sessions and checkpoints" }]);
+const jobsField = (id) => ui.field({ label: "Running jobs", id: `${id}-jobs`, control: ui.select({ id: `${id}-jobs`, name: "jobs", options: JOB_CHOICES, value: "drain" }) });
+
+/**
+ * Back up now for one host: the running jobs' choice and the sessions' tick, the command folded below it. A host whose
+ * worker says it names no folder gets no button (it would refuse `no-backup-dir`), only the fold.
+ */
+function backupNow(view, host, rec, i) {
+	// By the row's place, never its name: two worker names may differ only in a dot or a case, and an id must be unique.
+	const id = `up-bk-${i}`;
+	if (rec?.dir === false) return view.role === "operator" ? ui.fallback([["pi-dispatch", "backup", "<folder>"]], { host: `On ${host}.` }) : null;
+	// One going there refuses a second and every other host operation but doctor, so the card says to wait instead.
+	if (rec?.last && (rec.last.state === "starting" || rec.last.state === "running")) return view.role === "operator" ? html`<p class="note up-note">${ui.icon("hourglass", { size: "sm" })} Nothing else is started on ${host} until it ends.</p>` : null;
+	const fields = html`${jobsField(id)}${ui.field({ label: "Sessions", id: `${id}-sessions`, control: ui.select({ id: `${id}-sessions`, name: "sessions", options: SESSION_CHOICES, value: "0" }) })}`;
+	return hostOperation(view, { action: "host-backup", host, label: `Back up ${host} now`, icon: "box", fields, argv: ["pi-dispatch", "backup", "<folder>"], cls: "up-note" });
+}
+
+/** One backup's Restore: the running jobs' choice, the backup by its id; the commands are folded once under the list. */
+function restoreOne(view, host, b, id) {
+	if (b.newer) return html`<span class="muted">A newer pi-dispatch wrote it: upgrade ${host} first.</span>`;
+	return hostOperation(view, { action: "host-restore", host, label: "Restore", icon: "rerun", hidden: [["backup", b.id]], fields: jobsField(id), kind: ["sm", "ghost"], cls: "up-note" });
+}
+
+const SCOPE_WORDS = Object.freeze({ full: "full: files and Valkey", "files-only": "this host's files" });
+const takenText = (b) => `${new Date(b.at).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+
+/** What a host's row says of its backups: none, how many and the newest, or why it is not known. */
+function backupsSentence(rec, view) {
+	if (rec === undefined) return "Its worker publishes no backups: it is from before Back up now, or it takes no requests.";
+	if (!rec.dir) return "It names no folder for backups, so it keeps none. Its folder is set on the console on that host.";
+	if (rec.backups.length === 0) return `No backup in its folder yet.${rec.unsafe > 0 ? ` ${rec.unsafe} folder${rec.unsafe === 1 ? " another account can change was" : "s another account can change were"} left out.` : ""}`;
+	const newest = rec.backups[0];
+	return `${rec.backups.length + rec.more} backup${rec.backups.length + rec.more === 1 ? "" : "s"}, the newest ${ageText(Math.max(0, nowOf(view) - newest.at))} old.${rec.unsafe > 0 ? ` ${rec.unsafe} left out: another account can change ${rec.unsafe === 1 ? "it" : "them"}.` : ""}`;
+}
+
+/**
+ * The Backup card (issue #1322 and #1293 PR 11, the WorkSettings card's Backup section, on today's Settings > Updates):
+ * each host's Back up now, its last backup or restore as its worker published it, the backups its own folder holds with
+ * Restore on each, and this console's own host's PI_BACKUP_DIR with its change form. Every button is a person's, after a
+ * preview of what stops; a viewer sees the facts. Where this console runs on the host, the card says it goes down too.
+ */
+export function updatesBackup(view) {
+	const v = data(view);
+	if (!v) return ui.card({ title: "Backup", body: unreadable() });
+	const own = settingHosts(view)[0] ?? null;
+	const published = v.backups ?? null;
+	const hosts = [...new Set([...settingHosts(view), ...Object.keys(published ?? {})])].sort((a, b) => (a === own ? -1 : b === own ? 1 : a.localeCompare(b)));
+	const now = nowOf(view);
+	const intro = html`<p class="note up-note">Back up now runs this deployment's own checked backup on a host. It stops that host's worker, receiver, console and sandbox gateway while it copies, then starts them again; each host backs up its own files, and the host that runs Valkey takes its volume too. Restore first runs restore --check: it says which one-shots fire again, which spend windows under-count, which held jobs come back and that newer run records are kept, and it refuses a backup a newer release wrote or one whose checksums do not match.</p>`;
+	const selfLine = own ? html`<p class="note up-note">${ui.icon("info", { size: "sm" })} This console runs on ${own}: a backup or a restore there stops it too. This page loses its connection while it copies and comes back when the console starts again; reload it then to read how it ended.</p>` : null;
+	const unread = published === null ? html`<p>${line("attention", "attention", "Which backups each host holds could not be read: Valkey did not answer.")}</p>` : null;
+	const rows = hosts.map((host, i) => {
+		const rec = published?.[host];
+		const ask = hostAskOf(view, host, "backup") ?? hostAskOf(view, host, "restore");
+		const asked = ask && !(Number.isFinite(rec?.last?.at) && rec.last.at >= ask.at - 60_000) ? html`<p class="note up-note" role="status">${ui.icon("hourglass", { size: "sm" })} A ${ask.op} was asked at ${timeHtml(ask.at)}; how it ended shows here once its worker is back.</p>` : null;
+		const last = rec?.last ? lastRunText(rec.last, now) : published === null ? "not known" : "None asked from the console yet.";
+		return { cells: [what(host, host === own ? "this console's host" : "worker host"), lineCell(html`${published === null ? "not known" : backupsSentence(rec, view)}`), lineCell(html`${last}${asked}`), actCell(backupNow(view, host, rec, i))] };
+	});
+	const hostsTable = ui.tbl({ label: "Backup on each host", heads: ["Host", "Backups", "Last backup or restore", { label: "" }], rows, stack: true, empty: html`<p class="note up-note">No host is known here.</p>` });
+	const lists = hosts.filter((host) => (published?.[host]?.backups ?? []).length > 0).map((host, i) => {
+		const rec = published[host];
+		const brows = rec.backups.map((b, j) => ({ cells: [html`<b class="code">${b.id}</b>`, takenText(b), SCOPE_WORDS[b.scope], b.release ? `pi-dispatch ${b.release}${b.from && b.from !== host ? ` on ${b.from}` : ""}` : "not known", `${b.entries} entries, ${sizeText(b.bytes)}${b.withSessions ? ", sessions included" : ""}`, actCell(restoreOne(view, host, b, `up-rs-${i}-${j}`))] }));
+		const more = rec.more > 0 ? html`<p class="note up-note">And ${String(rec.more)} older, past the 20 its worker lists.</p>` : null;
+		return html`${ui.tbl({ label: `Backups on ${host}`, caption: `Backups on ${host}`, heads: ["Backup", "Taken", "Holds", "Written by", "Size", { label: "" }], rows: brows, stack: true })}${more}`;
+	});
+	const restoreFold = view.role === "operator" && lists.length > 0 ? ui.fallback([["pi-dispatch", "restore", "<folder>", "--check"], ["pi-dispatch", "restore", "<folder>"]]) : null;
+	return ui.card({ title: "Backup", sub: "each host's own files, and the Valkey host's full set", flush: true, body: html`${intro}${selfLine}${unread}${hostsTable}${lists}${restoreFold}${backupFolder(view, own)}` });
+}
+
+/**
+ * This console's own host's folder for backups, and its change form (a `local` key: changed here through the setup child,
+ * never from another host's console). Another host's is changed on its own console.
+ */
+function backupFolder(view, own) {
+	const dir = data(view)?.backupDir ?? { unread: true };
+	if (!own) return null;
+	const value = dir.unread ? "not known: the .env could not be read as the services read it" : dir.value ?? "not set";
+	const form = hostSettingForm(view, { id: "up-backup-dir", key: "PI_BACKUP_DIR", host: own, label: "New folder for backups", restart: false, cls: "up-look" });
+	// Plain text, never a code span: a fact's value wraps anywhere, so a long path never widens the page.
+	return html`<div class="up-note">${ui.facts([[`Folder for backups on ${own}`, value], ["Other hosts", "each names its own, changed from the console on that host"]], { cols: 1 })}${form}</div>`;
 }

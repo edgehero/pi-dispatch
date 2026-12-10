@@ -21,8 +21,9 @@ const applied = (fields = {}) => JSON.stringify({ v: 1, generation: 5, state: "a
 const FACTS = JSON.stringify({ v: 1, host: "mini1", at: NOW - 2 * HOUR, digest: "a".repeat(64), excerpt: "## 1.4.3\n\nFixes the <b>path</b> rule on Windows." });
 
 /** A Valkey that answers from these keys. Everything else about the page goes through the real read. */
-function valkey({ looks = [look("mini1"), look("mini2"), look("build3", { hostPi: hostPi({ version: null, state: "absent" }) })], desiredRows = {}, appliedRows = {}, appliedUnread = [], facts = {}, down = false, doctorHosts = [] } = {}) {
-	const strings = new Map([...looks.map((l) => [`updates:h:${l.host}`, JSON.stringify(l)]), ...Object.entries(facts)]);
+function valkey({ looks = [look("mini1"), look("mini2"), look("build3", { hostPi: hostPi({ version: null, state: "absent" }) })], desiredRows = {}, appliedRows = {}, appliedUnread = [], facts = {}, down = false, doctorHosts = [], backups = {} } = {}) {
+	// Issue #1322 (#1293 PR 11): each host's published backups, `host:backups:<host>`.
+	const strings = new Map([...looks.map((l) => [`updates:h:${l.host}`, JSON.stringify(l)]), ...Object.entries(facts), ...Object.entries(backups).map(([host, record]) => [`host:backups:${host}`, JSON.stringify({ v: 1, host, at: NOW, more: 0, unsafe: 0, ...record })])]);
 	const refuse = async () => { throw new Error("down"); };
 	if (down) return { smembers: refuse, mget: refuse, hgetall: refuse, get: refuse };
 	return {
@@ -45,9 +46,11 @@ export async function updatesFacts({ redis = {}, records = [], recordsPartial = 
 	return await readUpdates({ redis: valkey(redis), staged, records, recordsPartial, audit, pinned: PINNED, triggersDocument, triggersTrouble, now });
 }
 
-async function draw({ role = "operator", readOnly = false, facts = {}, unavailable = false, fleet = null } = {}) {
+async function draw({ role = "operator", readOnly = false, facts = {}, unavailable = false, fleet = null, backupDir = null } = {}) {
 	const parsed = parsePageQuery("updates", "");
-	const made = unavailable ? null : await updatesFacts(facts);
+	const read = unavailable ? null : await updatesFacts(facts);
+	// This console's own host's folder for backups, as `readDeploymentUpdates` adds it to the read.
+	const made = read && backupDir ? { ...read, backupDir } : read;
 	const deps = { now: () => NOW, fleet: fleet ?? { snapshot: async () => ({}), parkedCount: async () => 0 }, updates: async () => made };
 	const data = await loadPageData("updates", parsed.query, deps, { role, readOnly });
 	return String((await renderPage("updates", { data, query: parsed.query, session: { role, name: role === "operator" ? "ops" : "watcher" }, readOnly })).html);
@@ -59,7 +62,7 @@ export const updatesPage = draw;
 const ALL_APPLIED = { mini1: { "pi-lint": applied() }, mini2: { "pi-lint": applied() }, build3: { "pi-lint": applied() } };
 const NEWER = { looks: [look("mini1", { pi: piRead({ newest: "1.6.0", checks: "failing" }), hostPi: hostPi({ version: "1.6.0", state: "newer" }) }), look("mini2", { pi: piRead({ newest: "1.6.0", checks: "failing" }) }), look("build3", { hostPi: hostPi({ version: null, state: "absent" }), pi: piRead({ newest: "1.6.0", checks: "failing" }) })] };
 
-export const UPDATES_DRAW = Object.freeze({
+export const UPDATES_DRAW = {
 	"updates-newer-available.operator": () => draw(),
 	"updates-newer-available.viewer": () => draw({ role: "viewer" }),
 	"updates-readonly.operator": () => draw({ readOnly: true }),
@@ -97,8 +100,26 @@ export const UPDATES_DRAW = Object.freeze({
 	"updates-records-partial.operator": () => draw({ facts: { recordsPartial: true } }),
 	// Issue #962: an Adopt under way where one host's applied rows were not answered and the audit log could not be read. That host is not known, never pending or late, and the card says the log could not be read.
 	"updates-host-unread.operator": () => draw({ facts: { audit: null, records: [canaryRecord()], redis: { desiredRows: { "pi-lint": desired() }, appliedRows: { mini1: { "pi-lint": applied() } }, appliedUnread: ["mini2"] } } }),
+};
+// Issue #1322 (#1293 PR 11): the Backup card. mini1 is this console's host and runs Valkey; build3 keeps its own files and
+// its last backup was refused when its jobs outlasted the wait; mini2 names no folder; and a backup asked of mini1 runs.
+const backupRow = (id, at, scope, extra = {}) => ({ id, at, scope, release: "5.6.1", from: "mini1", entries: 412, bytes: 3_250_000, withSessions: false, newer: false, ...extra });
+const BACKUPS = {
+	mini1: { dir: true, backups: [backupRow("2026-10-07T020000Z", Date.UTC(2026, 9, 7, 2), "full"), backupRow("2026-09-30T020000Z", Date.UTC(2026, 8, 30, 2), "full", { release: "6.0.0", newer: true, withSessions: true })], last: { op: "backup", backup: "2026-10-07T020000Z", state: "completed", reason: null, at: Date.UTC(2026, 9, 7, 2), endedAt: Date.UTC(2026, 9, 7, 2) + 64_000, stoppedSec: 38, entries: 412 } },
+	build3: { dir: true, backups: [backupRow("2026-10-01T020000Z", Date.UTC(2026, 9, 1, 2), "files-only", { from: "build3", entries: 96, bytes: 410_000 })], unsafe: 1, last: { op: "backup", backup: "2026-10-08T140000Z", state: "refused", reason: "drain-timeout", at: NOW - HOUR, endedAt: NOW - HOUR + 600_000, stoppedSec: null, entries: null } },
+	mini2: { dir: false, backups: [], last: null },
+};
+const RUNNING = { ...BACKUPS, mini1: { ...BACKUPS.mini1, last: { op: "restore", backup: "2026-10-07T020000Z", state: "running", reason: null, at: NOW - 60_000, endedAt: null, stoppedSec: null, entries: null } } };
+const backupFleet = { snapshot: async () => ({ parked: [], doctorSelf: "mini1", hostBudgets: [{ name: "mini1", hostRequests: 1 }, { name: "mini2", hostRequests: 1 }, { name: "build3", hostRequests: 1 }] }), parkedCount: async () => 0 };
+const BACKUP_DRAW = Object.freeze({
+	"updates-backup.operator": () => draw({ fleet: backupFleet, backupDir: { value: "/srv/pi-dispatch/backups" }, facts: { redis: { backups: BACKUPS } } }),
+	"updates-backup.viewer": () => draw({ role: "viewer", fleet: backupFleet, backupDir: { value: "/srv/pi-dispatch/backups" }, facts: { redis: { backups: BACKUPS } } }),
+	"updates-backup-running.operator": () => draw({ fleet: backupFleet, backupDir: { value: "/srv/pi-dispatch/backups" }, facts: { redis: { backups: RUNNING } } }),
 });
+Object.assign(UPDATES_DRAW, BACKUP_DRAW);
+
 /** Every golden of this page, the two previews included: `panel-goldens.mjs` draws those, through the real action and the real confirm. */
+Object.freeze(UPDATES_DRAW);
 export const UPDATES_PANEL_STATES = Object.freeze([...Object.keys(UPDATES_DRAW)]);
 export const UPDATES_CONFIRM_STATES = Object.freeze(["updates-confirm-canary.operator", "updates-confirm-adopt.operator"]);
 export const UPDATES_CANARY_RECORD = canaryRecord();
