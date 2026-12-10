@@ -247,6 +247,12 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 	if (cmd === "setup") {
 		// Subcommand shape (`setup <forge>`) so future forges can land beside github without a new
 		// top-level verb; an unknown or missing target prints guidance rather than guessing.
+		// Issue #1265: the console's browser setup runs the same flow as its child, spoken in frames on stdin and stdout
+		// (`INT-CONSOLE-SETUP-HOST`, "The GitHub App"). Exactly this argv: every input comes on stdin, never as a flag.
+		if (argv[1] === "github" && argv[2] === "--frames" && argv.length === 3) {
+			const { runGithubAppFrames } = await import("./github-app-frames.mjs");
+			return runGithubAppFrames();
+		}
 		if (argv[1] === "github") {
 			const { runGithubAppSetup } = await import("./github-app-setup.mjs");
 			return runGithubAppSetup(argv.slice(2), { env });

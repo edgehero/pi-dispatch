@@ -41,6 +41,7 @@ import { ENV_WRITER_FS, readEnvAssignments, updateEnvFile } from "./env-file.mjs
 import { GITHUB_APP_GATE_PERMISSIONS, GITHUB_APP_PERMISSIONS, MERGE_APP_PERMISSIONS } from "./identity.mjs";
 import { openBrowser as defaultOpenBrowser } from "./open-browser.mjs";
 import { defaultPrompt } from "./up.mjs";
+import { GITHUB_APP_LIMITS, githubAppName } from "./setup-contract.mjs";
 
 /** This command's default fs seam: its own calls, and every call the `.env` writer makes (`ENV_WRITER_FS`, issue #522). */
 export const SETUP_GITHUB_FS = { existsSync, ...ENV_WRITER_FS };
@@ -56,7 +57,7 @@ const HOMEPAGE = "https://github.com/edgehero/pi-dispatch";
 // ticks Active later without changing the URL. A real host would get both, and a domain can change owner.
 export const NO_WEBHOOK_URL = "https://no-webhook.invalid/";
 // GitHub app names are GLOBALLY unique and capped at 34 characters.
-const NAME_MAX = 34;
+const NAME_MAX = GITHUB_APP_LIMITS.nameMax;
 
 const FLAG_HELP = `usage: pi-dispatch setup github (--webhook-url <URL> | --no-webhook | --merge-identity) [--org <org>] [--name <appName>]
 
@@ -452,14 +453,8 @@ export function defaultAppName(host) {
  * and the PEM filename). Anything else collapses to a hyphen; runs and edge hyphens are trimmed.
  */
 export function sanitizeAppName(raw) {
-	const cleaned = String(raw ?? "")
-		.toLowerCase()
-		.replace(/[^a-z0-9-]+/g, "-")
-		.replace(/-+/g, "-")
-		.replace(/^-|-$/g, "")
-		.slice(0, NAME_MAX)
-		.replace(/-$/, "");
-	return cleaned || "pi-dispatch";
+	// Issue #1265: one rule for this command and the console's browser setup, which shows the name before it asks GitHub.
+	return githubAppName(raw);
 }
 
 /**
