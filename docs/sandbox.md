@@ -430,19 +430,22 @@ The console's `/fleet/host?name=<worker-name>` lists that worker's retained work
 with the remainder counted), their venue, deadline and pin. The worker refreshes this inventory at most once a
 minute. It is not a live listing of open sandbox shells; `pi-dispatch sandbox --list` on the host answers that.
 
-Local and Podman workspaces show the opening command to operators, with `--pin` after their retention window.
+Local and Podman workspaces offer operators Open in Terminal with the opening command folded below it, and after their
+retention window **Pin** (Sandboxes' own) with the `--pin` command folded below it.
 OpenShell and OpenShell bind runs explain that their venue has no sandbox shell. Retention off is named; an unpublished or unreadable inventory is never shown as a verified empty list. Each retained workspace contains the run's clone, `prompt.md`
 and `event.json`, including issue text; the registry publishes none of that content or its directory path.
 
-An orphan container is separate from a retained workspace. The host page gives its venue's cleanup command to run
-on that host, with listing guidance where a published digest cannot safely identify it. The console starts no
-sandbox and performs no cleanup on another host.
+An orphan container is separate from a retained workspace. The host page offers **Remove** for each and **Remove all
+leftovers**, a person's request the host's own worker carries out: it removes only what its runtimes list in the job
+namespace and no running job holds (never a sandbox's `pi-sandbox-` container), asking again before each, with its
+venue's command folded below ([Host operations](console.md#host-operations)). A published digest names no container,
+so only Remove all reaches it. The console starts no sandbox.
 
 ## From the console
 
 Operators can select **Runs → Sandboxes**, or use **Open in Terminal** on a kept run. The console submits no shell command. A checked `pi-dispatch-open://` link opens a helper in your own terminal; it shows the complete command and waits for Enter. Cancel or close the helper to do nothing. The link contains a fixed verb, sandbox ID and host, never a command, path or credential.
 
-Configure the host in Fleet with its SSH target, deployment directory and absolute Node/CLI paths. Export the mapping and explicitly install it on your computer:
+Configure the host in Fleet with its SSH target, deployment directory and absolute Node/CLI paths. Export the mapping and explicitly install it on your computer (the console folds this command below Open in Terminal, since no host can install a handler on your computer for you):
 
 ```bash
 pi-dispatch opener install --config ./approved-sandbox-hosts.json
@@ -452,7 +455,7 @@ The imported mapping is local authority. A web page cannot enroll a different ho
 
 Linux URL delivery is measured with GNOME/GIO's desktop dispatcher (`gio`, provided by `libglib2.0-bin`) and a real X11 terminal. The generic fallback in `xdg-utils` 1.1.3 does not parse standard quoted desktop-entry commands, including executable paths with spaces. Use a compliant desktop dispatcher such as GIO, or copy the command on that setup.
 
-The copy command always remains available, and is the route on phones. Selectable command text also works with JavaScript disabled; console writes require JavaScript and still pass through preview, confirmation and audit. Viewers receive no Sandboxes tab, shell list or terminal commands.
+The copy command always remains available, folded below Open in Terminal ("Or on the host"), and is the route on phones. Selectable command text also works with JavaScript disabled; console writes require JavaScript and still pass through preview, confirmation and audit. Viewers receive no Sandboxes tab, shell list or terminal commands.
 
 An SSH command uses the configured absolute Node/CLI paths, a TTY and explicit `--deployment` loading. The deployment file must be owned by the account or root, have trusted parent directories and be readable exactly as the service loader reads it. Contradictory ambient runtime/capability settings refuse. If Docker or Podman is outside the SSH login's standard tool directories, set an absolute-directory `PATH` in the trusted deployment `.env`, as the worker service requires. The sandbox is re-executed in a clean environment so an SSH shell's `PI_EGRESS=0` cannot override an omitted deployment setting. That environment holds the deployment's sandbox, runtime and Valkey settings and, for `--new` alone, the settings a preparation reads ([below](#prepare-without-a-run)). Opening, attaching and `--list` neither read nor compare those. The command runs in the deployment folder, so a relative path there names the file the worker service reads. It holds no forge credential and no provider key. Ordinary CLI invocations without `--deployment` still read their own environment.
 

@@ -899,7 +899,7 @@ opens the page it pointed at.
 | `/fleet` | Pulse fleet state and queue switches, active and orphaned jobs, held conditions, failed jobs and bulk actions, all waiting jobs within the bounded read, schedules, hosts, doctor and a short venue comparison. Part paused names which queues still start jobs. The heading says the fleet is paused only when every queue was read and is paused: a queue Valkey answered with an error is counted as not read and named with what Valkey answered ("Part paused: 2 of 3 queues are paused, 1 not read", "No queue that was read is paused: 1 of 3 not read"), never taken as paused or as running. Over a host registry that was not read whole the heading claims nothing of the whole fleet either, since a host's own queue may exist that nobody read: "No queue that was read is paused: the host registry was not read whole", or "Every queue that was read is paused: ...", where it said "The fleet is running" or "The fleet is paused". Pause the fleet is offered unless the whole fleet is known paused, Resume the fleet once any of it is, and both whenever some queue's state is not known: a queue answered with an error, no queue read, or a host registry not read whole. With nothing read at all the bar still offers an operator both ([The overview](#the-overview)). Differing console and deployment Valkeys are disclosed on page load. |
 | `/automation/residents` | Residents, a tab of Fleet ([Residents](residents.md#in-the-console)), every resident but the [fleet chat](fleet-chat.md) (issue #1292: its state is in the chat's header and under Settings; where it runs on a host that publishes what its residents reserve, the summary says its share is in that), each fact said once and the rest folded: one summary line (how many residents the triggers file declares and on which hosts, how many run now, today's money settled against the day holds, what residents reserve from the hosts' budgets); Needs a look, the one place a problem is said (a crash loop, a refusal, an exit 2, an egress grant a check found not holding with what the resident reaches meanwhile, an egress proxy no check has read for more than a minute, a worker name two workers carry with "give each host its own `PI_WORKER_NAME`", questions a resident asks on its page, a spent hold of one that runs, each with its one action, in that order); then one card per resident, the two of one exchange drawn as a pair with an arrow: its state, purpose (an operator's alone), its living page's summary line (a viewer its tone and time) or one sentence of its state (a crash loop's "Stopped at <time> after <n> failures in <window>. Resume starts it from its entry." over its stored pause, and with none stored yet that its worker keeps it stopped while it stores one, a refusal with what to fix, a lease another worker holds), Open and Pause, or Resume over a stored pause, Resume's preview opening under the cards; and what each state means, folded. Where it runs elsewhere is read from the lease, never from a status row: a lease another worker name holds, or one whose holder's name two live workers carry ([Residents](residents.md#two-workers-one-name)); where the holder wrote a fresh status, that is its state, with who holds its lease beside it, and only where it has said nothing fresh is the resident drawn as Runs elsewhere. A Valkey that did not answer every read draws each resident it could not read as Not known, and a status its worker wrote more than a minute ago as what it last said. Viewers see no credential name, egress host, reason code, word of a resident's page or action. The facts update live. |
 | `/automation/residents/<name>` | One resident, each fact said once: one status line (segment, beat, restarts, today's money, and the sentence its state needs); Its page, its living page first ([residents](residents.md#its-living-page): its state when it is not live, and for an operator its summary with its tone, numbers, questions with their answer forms or who answered what and when (their words whole within the panel's share, past it cut with a link to `?question=<id>`, which draws that one whole), then its tables, lists and text, an item linked only for a repository it reads and a run only where it exists; a viewer its tone, time and questions' fixed words; an agent token its counts); Messages, where its entry declares `messages` ([residents](residents.md#messages-in-the-console): the box to send it one where people may and its worker delivers them, the thread newest first with each answer under its message and Withdraw, a viewer its counts and states, never a word); What it gets, one line per kind (image, where it runs and its lease, models with their input rates and keys by name (or that its entry names none) or its forge credential, what it reaches with a grant found not holding or a proxy no check could read, what it reads, where its worker reads items for it its Forge read line (its repositories as its entry spells them, for an operator, "through its worker, marked as from outside", and how many of its 30 it read this UTC hour, "Not known" where that could not be read, never 0; [residents](residents.md#an-items-text)), its exchange, its pages); Segments (started, lasted, why it ended, settled, the settle rule said once); Pages, the files it keeps in `/pages` ([residents](residents.md#its-pages)); and More, folded: its lifecycle feed copy, its entry as read-only text and its audit rows, on its own host only (a console on another host names that host). An operator's Pause or Resume is in the title bar, and Message it where the box is drawn. A name that is no resident's name is refused; one the triggers file does not hold is the 404 below. |
-| `/fleet/host?name=build3` | One host's heartbeat, running and waiting jobs, orphan cleanup guidance, retained workspaces, slots and budgets, seven-day capacity, registry and doctor. The host facts update live; capacity is read when the page opens. |
+| `/fleet/host?name=build3` | One host's heartbeat, running and waiting jobs, leftover containers with Remove and Remove all, retained workspaces, slots and budgets, seven-day capacity, registry and doctor. The host facts update live; capacity is read when the page opens. |
 | `/fleet/venue?name=podman` | One venue's capabilities, all fourteen isolation declarations and asserters, every published applicable floor, host observations, credential custody and four-venue comparison. Read once, with no runtime probes. |
 | `/automation` | Automation's All: everything that starts work on its own in one list (the triggers, the watch rules, the merge grants, the residents but the [fleet chat](fleet-chat.md), which acts only while a person is in the chat, and the dispatchers), each with what starts it and its state and a link to its page; how many of each kind, and Check an event; what is in shadow or paused, and the kill switch on Fleet that stops them all. |
 | `/automation/triggers` | Every rule as "when this happens, run that", with filters, a week of schedules, spend by rule and tabs for Rules, Watch and Dispatchers. |
@@ -943,14 +943,16 @@ a retry would do the work again and pay for it. Retry all counts only the others
 and says how many; when the run records cannot be read it leaves none out and says it could not tell.
 
 Open a host from Fleet or Overview. A stale beat, missing registry row, retained doctor result and missing history are
-separate states. Its orphan rows show the venue and failed-stop time when published. **Free the slot** opens guidance
-on that host page: run the displayed command on that host using its runtime. Podman uses the worker's account. A
-published digest or missing venue gets identification guidance, never a guessed container name. The host budget
-returns the room within five seconds after its runtime reports the container gone.
+separate states. Its orphan rows show the venue and failed-stop time when published. **Free the slot** opens
+that host page's Sandboxes left on the host, where each leftover has **Remove** and the list **Remove all leftovers**,
+asked of the host's own worker ([Host operations](#host-operations)); the runtime's command is folded below. A
+published digest or missing venue names no container, so only Remove all reaches it, never a guessed container name.
+The host budget returns the room within five seconds after its runtime reports the container gone.
 
 Retained workspaces are the worker's cached inventory, read at most once a minute, newest 32 with any remainder
 counted. Their deadline and pin are published facts. The inventory does not say whether an interactive shell is
-open; run `pi-dispatch sandbox --list` on that host for that. Retention off is named; an inventory that was not published or could not be read is never shown as an empty list. When the hosts themselves could not be read, the page says the host is not known, never that it has gone. Local and Podman runs offer a shell command; OpenShell venues explain why they have none.
+open; run `pi-dispatch sandbox --list` on that host for that. Retention off is named; an inventory that was not published or could not be read is never shown as an empty list. When the hosts themselves could not be read, the page says the host is not known, never that it has gone. Local and Podman runs offer Open in Terminal with the shell command folded below it, and Pin where the workspace is
+past its window; OpenShell venues explain why they have none.
 
 Open a venue for the full declaration table. A declaration is the build's table; host observations were read when
 that worker started. A conditional enforced word becomes asserted where its observation does not hold, which can
@@ -1832,7 +1834,7 @@ with instructions to use the terminal; no GET request starts a process or change
 
 ### Host operations
 
-A person can ask a host's own worker to do four things from the console, each a preview and a Confirm like any other
+A person can ask a host's own worker to do six things from the console, each a preview and a Confirm like any other
 change, each with its audit row:
 
 - **Run doctor**, on every host's Doctor card (Fleet and the host's page), on a refused run's "Why it was refused" and
@@ -1844,9 +1846,35 @@ change, each with its audit row:
   waits for or interrupts. The page says the restart was asked until the worker's start time changes.
 - **Restart the receiver**, beside Connections' "Live receivers do not serve ... yet", on each live receiver's host.
 - **Start the egress proxy**, on the host's page, and on a run refused because its host's proxy was stopped.
+- **Remove a leftover**, and **Remove all leftovers**, on the host's page under Sandboxes left on the host: a job
+  container whose stop did not take, or one left from before the worker started. The preview is the host's own list of
+  what its runtimes show in this deployment's job namespace and no job running there holds (a sandbox or a resident
+  service is never in it), each with its runtime, at most 32 at a time; a runtime that could not be listed is named. The
+  worker asks again right before each removal whether a job took it, then removes it, and the answer says what happened
+  to each. A danger confirm: a removed container cannot be brought back. The host budget gives its room back within
+  seconds.
+- **Import pi packages**, under Connections' Staged pi packages, for this console's own host: its worker copies the
+  credential-free part of its own pi setup into the overlay every job mounts and stages its pi packages, as `import-pi
+  --with-packages` does on the host, stopped at 10 minutes. The preview names what it copies and each extension and
+  package it stages (a danger confirm where it stages any, since their code loads in every job), and refuses a host with
+  no overlay folder, no pi setup, or a key written into its models.json. The card says an import was asked until what
+  it staged shows.
 
 The preview is what the host itself planned: it asks the host for a plan, and Confirm sends the plan's digest back,
 so a host that changed since the preview refuses and nothing is done. A restart cannot be taken back.
+
+Two more are buttons on other pages and done by the console itself: **Pin** on a host's page beside a kept workspace
+past its window (Sandboxes' own Pin), and **Resume the deployment's Valkey** on Fleet where this console's own
+environment and the deployment's `.env` name two Valkeys, so Resume the fleet refuses: it resumes every queue on the
+`.env`'s Valkey, the one the workers read, and nothing on the other, as `pi-dispatch resume --valkey-url <it>` does.
+A model canary has no button yet: it is long, paid and holds every start in the fleet, and a worker that stopped or
+restarted would cut a child of its own off mid-run, so Models says so and keeps its command folded
+([`canary.md`](canary.md)).
+
+Each command these stand for stays folded below its button ("Or on the host"), never beside it as a second way in; so
+does the run page's terminal chat below its Chat, a kept workspace's `pi-dispatch sandbox` and `ssh -t` lines below Open
+in Terminal, the opener's one-time install on your own computer below that, and the host page's capacity report below
+the seven days it draws.
 
 When a host's worker runs older settings than its `.env` says, Fleet marks its row and its page names the keys, never
 their values ("Runs with older settings: PI_CONCURRENCY, PI_JOB_IMAGE"), with the restart right below.
@@ -2805,14 +2833,15 @@ answered by a later run, being answered, finished or unknown) and offers the cha
   request's park, job data that has expired, or a comment trigger that would not route a reply, the panel shows the
   sentence the console would refuse with instead of the form (and no terminal command). When that check could not be
   read, the form stays and the panel says the preview will check again.
-- **A finished run**: the command `pi-dispatch chat <job id>`, to copy and run on the host that keeps the session
-  store, which opens the run's stored conversation in your own pi as a fork. When the run's trigger kept no session,
+- **A finished run**: the command `pi-dispatch chat <job id>`, folded ("Or on the host") for you to copy and run on the
+  host that keeps the session store, which opens the run's stored conversation in your own pi as a fork. When the run's trigger kept no session,
   or the run was a pull request (whose session the record cannot name), the panel says why instead. If a later run continued that target's session, the panel links it and warns that its turns are in the session too.
 - **Queued, unknown, answered or being answered**: one sentence saying why there is nothing to chat with. A park
   being answered links the run taking the answer, and a run whose [recovery](durable-runs.md) job is queued links
   that job.
 
-The running and parked modes show `pi-dispatch chat <job id>` too, which opens the same chat in a terminal. A viewer sees the run's
+The running and parked modes keep `pi-dispatch chat <job id>` too, folded below the page's own Chat in a Terminal chat
+card, which opens the same chat in a terminal. A viewer sees the run's
 state only, never a form or a command, and a read-only console draws no form for anyone. When the queue cannot be
 read the panel says so rather than guess.
 
@@ -2871,7 +2900,9 @@ copied remote command loads sandbox settings from that deployment and checks the
 not supply a runtime executable or credential in the link. PowerShell commands also show their expanded remote script.
 These operator command/configuration regions show absolute paths because they are part of the command being approved.
 
-Download the credential-free host configuration, inspect it, and register the opener on your computer:
+Download the credential-free host configuration, inspect it, and register the opener on your computer. The command is
+folded below Open in Terminal ("Or on the host"), since it installs the handler on your own computer, which no host can
+do for you:
 
 ```sh
 pi-dispatch opener install --config sandbox-hosts.json
@@ -2887,7 +2918,8 @@ says **Opens when it ends** and links to steering; a refused run or a container 
 The completed outcome banner's **Try it in its workspace** scrolls to this row; it starts nothing.
 
 The row names the host and known kept deadline, and who opened an existing shell. Its native opener remains available;
-**Copy the command, or end the shell** folds the command and confirmed End control beneath it. A native opener's
+The command is folded below Open in Terminal ("Or on the host"), and **End the shell** folds the confirmed End control
+where a shell is open. A native opener's
 reported account is separate from the authenticated browser driver and watchers. Viewers get no Workspace facts or
 controls. On a read-only console the row retains selectable commands only.
 
@@ -3734,13 +3766,14 @@ these extra file/lease reads.
   Each host's last hook run shows its time, linked run, outcome/reason and hook detail/code, followed by counts over up to 20 retained entries. Nonzero exits, timeout and unresolvable are tinted; no entry says "no hook run published", and unreadable history stays unknown. The list expires seven days after its last append; a zero exit does not prove delivery. Timing, arguments and exclusions
   are in the linked [hook reference](notifications.md).
 - **MCP servers:** transport, location, exposure, on/off and referenced variable names, with refused names and
-  reasons. The worker's forge server is described separately; its version belongs to the image. Import with
-  `pi-dispatch import-pi`; no form edits MCP here.
+  reasons. The worker's forge server is described separately; its version belongs to the image. Rewritten from
+  the host's own pi setup by Import pi packages, below; no form edits MCP here.
 - **Deployment environment:** safe numbers, switches and closed words only; secret/URL/token keys say set,
   paths show their last folder, unset worker caps remain unknown. A shell/file disagreement says the service
   reads the `.env`. Edit that file and restart the service.
-- **Staged packages:** exact package versions, receipt time and trigger opt-outs. Stage them using
-  `pi-dispatch import-pi --with-packages`; the receipt does not record who staged them.
+- **Staged packages:** exact package versions, receipt time and trigger opt-outs. Stage them with **Import pi
+  packages**, which this console's own host's worker runs after a preview naming each extension and package
+  ([Host operations](#host-operations)), its command folded below; the receipt does not record who staged them.
 
 With Valkey not answering, the page still shows what the deployment's files hold: the forges and the triggers that arm
 them, private endpoint grants, which triggers keep a status comment, the MCP servers and the staged packages. A banner
@@ -3913,7 +3946,9 @@ such job: a trigger edit does not move the role map.
 An operator can edit a role in its scope through the existing preview/diff/confirm flow and preview an Undo.
 The confirm names affected trigger rows and says that nothing runs now and recovery keeps its physical model.
 Adopt prefills that same form from a server-checked canary sample and requires choosing the scope. Run more
-is a command to copy and review on the canary host; its deployment lease defers every other start. Viewers,
+says why a canary has no button yet (it is long, paid and holds every start, and a worker that stopped or restarted
+would cut a child of its own off mid-run) and keeps its command folded, to copy and review on the canary host; its
+deployment lease defers every other start. Viewers,
 agents and read-only consoles receive no Edit, Adopt or canary-command controls.
 
 The host policy's `quotaWindows` preference chooses the Models monitoring focus for five-hour and seven-day account windows. Available or unknown unselected account rows are omitted from that card; known exhausted rows remain visible with a mandatory evidence note and still affect pickup. Scoped and other provider window types remain visible because they are not independently selectable. This display preference cannot disable a provider cooldown.

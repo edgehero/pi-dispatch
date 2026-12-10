@@ -81,6 +81,9 @@ Incomplete, lower-bound or unmetered costs do not enter exact averages; the know
 
 Operators can open Adopt to choose a scope and review a role-map edit. Its confirm repeats the bound
 comparison; stale evidence requires reloading. **Run more** is a copyable `pi-dispatch canary` command,
-with an explicit cap placeholder to replace and a bounded count. Run it on the host with retained sources,
-under the supported local-Docker/first-party-provider restrictions above. Its deployment lease holds every
-other start until the canary ends. The console never executes this command.
+folded below the reason it is not a button, with an explicit cap placeholder to replace and a bounded count. Run it on
+the host with retained sources, under the supported local-Docker/first-party-provider restrictions above. Its
+deployment lease holds every other start until the canary ends. The console never executes this command: a canary is
+long and paid, and a child of a host's worker is killed at once when that worker stops or restarts, which would leave
+its container running against only its own cap while the fleet starts jobs again beside it. From the host's terminal a
+stop is the canary's own, and it cleans up after itself.
