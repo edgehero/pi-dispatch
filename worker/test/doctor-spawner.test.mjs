@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
-import { DOCTOR_BOOT_DELAY_MS, DOCTOR_PUBLISH_SKIPPED_PREFIX, DOCTOR_RUN_TIMEOUT_MS, makeDoctorSpawner } from "../src/doctor-spawner.mjs";
+import { CHILD_STOP_GRACE_MS, DOCTOR_BOOT_DELAY_MS, DOCTOR_PUBLISH_SKIPPED_PREFIX, DOCTOR_RUN_TIMEOUT_MS, makeDoctorSpawner } from "../src/doctor-spawner.mjs";
 
 /**
  * The worker's own doctor runs (issue #712, `DES-DOCTOR-RESULTS-PUBLISHED`): the boot run, the interval, no overlap, the
@@ -174,13 +174,13 @@ test("a spawn that fails is one log line naming its code, never a throw out of t
 	assert.deepEqual(erroring.logs, [["doctor_spawn_failed", { reason: "ENOENT" }]]);
 });
 
-test("close: clears both timers, kills a run in flight, says nothing after, and starts nothing after", async () => {
+test("close: clears both timers, ends a run in flight with its group's SIGTERM, says nothing after, and starts nothing after", async () => {
 	const { spawner, timers, children, logs, groupKills } = build();
 	spawner.start();
 	timers.timeouts[0].fn();
 	assert.equal(children.length, 1);
 	await spawner.close();
-	assert.deepEqual(groupKills, [[children[0].pid, "SIGKILL"]]);
+	assert.deepEqual(groupKills, [[children[0].pid, "SIGTERM"]], "issue #1293 PR 6c: a child that ends at the SIGTERM is never killed");
 	assert.equal(timers.intervals[0].cleared, true);
 	assert.deepEqual(logs, [], "a run ended by the shutdown is not reported through the boot's log");
 	await spawner.runOnce();
@@ -207,7 +207,7 @@ test("Windows: no process group, so the plain kill, and no detached spawn; a gro
 	assert.equal(win.children[0].opts.detached, undefined);
 	await win.spawner.close();
 	await run;
-	assert.deepEqual(win.children[0].kills, ["SIGKILL"]);
+	assert.deepEqual(win.children[0].kills, ["SIGTERM"]);
 	assert.deepEqual(win.groupKills, []);
 	const gone = build({
 		killGroup: () => {
@@ -216,7 +216,7 @@ test("Windows: no process group, so the plain kill, and no detached spawn; a gro
 	});
 	gone.spawner.runOnce();
 	await gone.spawner.close();
-	assert.deepEqual(gone.children[0].kills, ["SIGKILL"]);
+	assert.deepEqual(gone.children[0].kills, ["SIGTERM"]);
 });
 
 test("a free question first: no answer of yes starts no child, and a question that fails starts none either (issue #796)", async () => {
@@ -408,4 +408,95 @@ test("issue #1040: after a run killed at its bound has ended, afterKill gets tha
 	fire(killTimerOf(plain.timers));
 	await plainRun;
 	assert.deepEqual(plain.logs, [["doctor_spawn_failed", { reason: "timeout", ms: 0 }]]);
+});
+
+// ---- issue #1293 PR 6c: a graceful stop for a worker's children ----------------------------------------------------------
+
+test("issue #1293 PR 6c: close sends the group SIGTERM first, waits its bounded grace for a child that cleans up, and only then SIGKILLs", async () => {
+	// A child that ignores SIGTERM (a canary still stopping its container): the SIGKILL comes once the grace has passed.
+	const kills = [];
+	const stubborn = build({
+		stopGraceMs: 30,
+		killGroup: (pid, sig) => {
+			kills.push([pid, sig]);
+			const child = stubborn.children.find((c) => c.pid === pid);
+			if (sig === "SIGKILL") queueMicrotask(() => child?.emit("close", null, sig));
+		},
+	});
+	void stubborn.spawner.runOnce();
+	const started = Date.now();
+	await stubborn.spawner.close();
+	assert.deepEqual(kills, [[stubborn.children[0].pid, "SIGTERM"], [stubborn.children[0].pid, "SIGKILL"]]);
+	assert.ok(Date.now() - started >= 25, "the SIGKILL waited for the grace");
+	// A child that ends inside the grace (it released its lease and stopped its container): never killed, and the close
+	// returns when it ends, not when the grace would.
+	const politeKills = [];
+	const polite = build({
+		stopGraceMs: 60_000,
+		killGroup: (pid, sig) => {
+			politeKills.push([pid, sig]);
+			const child = polite.children.find((c) => c.pid === pid);
+			if (sig === "SIGTERM") setTimeout(() => child?.emit("close", 0, null), 20);
+		},
+	});
+	void polite.spawner.runOnce();
+	const t0 = Date.now();
+	await polite.spawner.close();
+	assert.deepEqual(politeKills, [[polite.children[0].pid, "SIGTERM"]]);
+	assert.ok(Date.now() - t0 < 5_000, "the close ended with the child, well inside the grace");
+	assert.equal(CHILD_STOP_GRACE_MS, 20_000, "the default grace and the reap stay inside the units' 30 s stop");
+});
+
+test("issue #1293 PR 6c: with graceAtBound the bound is a SIGTERM and the SIGKILL comes a grace later; without it the bound kills at once", async () => {
+	const kills = [];
+	const graceful = build({
+		graceAtBound: true,
+		stopGraceMs: 7_000,
+		killGroup: (pid, sig) => {
+			kills.push(sig);
+			const child = graceful.children.find((c) => c.pid === pid);
+			if (sig === "SIGKILL") queueMicrotask(() => child?.emit("close", null, sig));
+		},
+	});
+	void graceful.spawner.runOnce();
+	fire(killTimerOf(graceful.timers));
+	assert.deepEqual(kills, ["SIGTERM"], "the bound asks first");
+	const grace = graceful.timers.timeouts.find((t) => t.ms === 7_000);
+	assert.ok(grace, "and arms the grace on the injected clock");
+	grace.fn();
+	await flush();
+	assert.deepEqual(kills, ["SIGTERM", "SIGKILL"]);
+	assert.equal(graceful.logs[0][1].reason, "timeout");
+	const plain = build();
+	void plain.spawner.runOnce();
+	fire(killTimerOf(plain.timers));
+	assert.deepEqual(plain.groupKills.map(([, sig]) => sig), ["SIGKILL"], "doctor keeps its SIGKILL at the bound");
+	await plain.spawner.close();
+});
+
+test("issue #1293 PR 6c: a person's run carries its own executable, argument vector, environment, folder and bound, and onEnd hears every ending once", async () => {
+	const { spawner, timers, children, logs } = build();
+	const ends = [];
+	void spawner.runOnce({ execPath: "/home/pi/.npm/bin/pi", argv: ["update", "--all"], env: { PATH: "/usr/bin" }, cwd: "/home/pi", timeoutMs: 600_000, onEnd: (e) => ends.push(e) });
+	assert.equal(children[0].cmd, "/home/pi/.npm/bin/pi");
+	assert.deepEqual(children[0].args, ["update", "--all"], "no cliPath before it");
+	assert.deepEqual(children[0].opts.env, { PATH: "/usr/bin" });
+	assert.equal(children[0].opts.cwd, "/home/pi");
+	assert.equal(timers.timeouts[0].ms, 600_000);
+	children[0].emit("close", 0, null);
+	await flush();
+	assert.deepEqual(ends.map((e) => [e.code, e.timedOut, e.closed, e.spawned]), [[0, false, false, true]]);
+	assert.equal(logs.length, 1);
+	// Overlap, a spawn that throws, and a close: each said to onEnd, so a lock handed to the run is always given back.
+	void spawner.runOnce({ argv: ["x"], onEnd: (e) => ends.push(e) });
+	void spawner.runOnce({ argv: ["y"], onEnd: (e) => ends.push(e) });
+	assert.equal(ends.at(-1).overlapped, true);
+	await spawner.close();
+	assert.deepEqual([ends.at(-1).closed, ends.at(-1).spawned], [true, true], "a run a close ended is heard, its log silent");
+	await spawner.runOnce({ argv: ["z"], onEnd: (e) => ends.push(e) });
+	assert.deepEqual([ends.at(-1).closed, ends.at(-1).spawned], [true, false], "after close nothing spawns, and the caller hears so");
+	const throwing = build({ spawnFn: () => { throw Object.assign(new Error("nope"), { code: "ENOENT" }); } });
+	const said = [];
+	await throwing.spawner.runOnce({ argv: ["a"], onEnd: (e) => said.push(e) });
+	assert.deepEqual([said.length, said[0].spawned], [1, false]);
 });

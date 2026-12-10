@@ -18,6 +18,7 @@ import { dollarWindowCaps } from "./dollar-budget.mjs";
 import { makeRedisClient, parseConnection } from "./connection.mjs";
 import { makeQueue } from "./queue.mjs";
 import { acquireCanaryLease, canaryQueueNames } from "./canary-lock.mjs";
+import { CANARY_PROVIDER_HOSTS } from "./canary.mjs";
 import { MODEL_ROLE_RE } from "./model-roles.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
 import { CONTAINER_HOME } from "./container-spec.mjs";
@@ -28,7 +29,7 @@ import { HELPER_LABEL_KEY } from "./cpu-reserve.mjs";
 const exec = promisify(execFile);
 // The same pinned artifact as deploy/docker-compose.yml. A contract test holds the copy to it.
 export const CANARY_PROXY_IMAGE = "ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029";
-const PROVIDER_HOSTS = Object.freeze({ anthropic: "api.anthropic.com", openai: "api.openai.com" });
+const PROVIDER_HOSTS = CANARY_PROVIDER_HOSTS;
 const SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const MAX_SOURCE_BYTES = 256 * 1024 * 1024;
 const fail = (message) => { throw new Error(message); };
@@ -85,7 +86,21 @@ function sourceFor(record, config, now) {
 	return { ...source, roles: roles.roles, prompt: regular(join(source.dir, "prompt.md")), event: regular(join(source.dir, "event.json")) };
 }
 
-export async function createCanaryRuntime({ env, options, now = Date.now, execCommand = exec, redisFactory = makeRedisClient, queueFactory = makeQueue, imagePreflightFactory = makeImagePreflight, containerFactory = makeRunContainer, runJobFn = runJob }) {
+/**
+ * The signals that stop a canary (issue #1293 PR 6c). A worker that runs the canary as its child sends SIGTERM to the
+ * child's group when it stops or restarts, waits `CHILD_STOP_GRACE_MS`, and only then kills; a person's Ctrl-C is SIGINT;
+ * systemd's stop sends SIGTERM to every process of the unit at once, so a canary under a worker may hear it twice.
+ * MEASURED before this (a fake daemon, the canary child in its own group as the worker spawns it): a SIGTERM outside a
+ * replay's container (choosing and restoring its sources, between two replays) killed it at once, the lease held until
+ * it expired and its proxy and network left; a second SIGTERM during a replay's `docker stop` killed it there, the
+ * replay's container never removed, its proxy, its network and the lease left too, because the handler was a `once`
+ * around the container alone. Now one handler holds from before the lease to the end of `close()`: every signal stops
+ * the replay that runs (its `docker stop`), no replay starts after it, and the process goes on to `close()`, which
+ * removes what it made and releases the lease; a second signal changes nothing.
+ */
+export const CANARY_STOP_SIGNALS = Object.freeze(["SIGTERM", "SIGINT", ...(process.platform === "win32" ? ["SIGBREAK"] : [])]);
+
+export async function createCanaryRuntime({ env, options, now = Date.now, execCommand = exec, redisFactory = makeRedisClient, queueFactory = makeQueue, imagePreflightFactory = makeImagePreflight, containerFactory = makeRunContainer, runJobFn = runJob, signals = process }) {
 	const config = loadConfig(env);
 	if (config.authConnectionsFile) {
 		let policy;
@@ -129,6 +144,12 @@ export async function createCanaryRuntime({ env, options, now = Date.now, execCo
 	let redis, queues = [], proxyMade = false, proxyTried = false, outMade = false, lease = null, renewTimer = null, leaseLost = false, interrupted = false;
 	const active = new Set();
 	const stops = new Set();
+	// Issue #1293 (PR 6c): one handler for the runtime's whole life, removed at the end of `close()`. While it is attached,
+	// node does not end the process on the signal, so the experiment winds down through `close()` (`CANARY_STOP_SIGNALS`).
+	const onStopSignal = () => { interrupted = true; for (const stop of stops) stop(); };
+	for (const sig of CANARY_STOP_SIGNALS) signals.on?.(sig, onStopSignal);
+	const detachSignals = () => { for (const sig of CANARY_STOP_SIGNALS) signals.removeListener?.(sig, onStopSignal); };
+	const stoppedHere = () => { if (interrupted) fail("canary experiment was stopped; no further replay was started"); };
 	const removeContainer = async (container) => {
 		try { await run(["rm", "-f", container]); }
 		catch {
@@ -138,20 +159,25 @@ export async function createCanaryRuntime({ env, options, now = Date.now, execCo
 		}
 	};
 	const close = async () => {
-		if (renewTimer) clearInterval(renewTimer);
-		const leftovers = [];
-		for (const container of active) await removeContainer(container).catch(() => leftovers.push(container));
-		// Issue #978: whenever its `run` was ATTEMPTED, not only after it answered. A `run -d` the 30 s bound killed may
-		// still have made the container (a slow VM-backed daemon can create it after the CLI is gone), and `proxyMade` is set
-		// only on success, so that proxy was never removed. `rm -f` of a name that is not there exits 0 (measured on Docker
-		// 28.0.4), and a failed rm is proved absent by `removeContainer`'s listing or named as a leftover.
-		if (proxyTried) await removeContainer(proxy).catch(() => leftovers.push(proxy));
-		if (outMade) await run(["network", "rm", outNetwork]).catch(() => leftovers.push(outNetwork));
-		for (const queue of queues) await queue.close().catch(() => {});
-		if (lease && !leftovers.length) await lease.release().catch(() => leftovers.push("canary lease (expires in 60 seconds)"));
-		redis?.disconnect();
-		if (leftovers.length) fail(`canary cleanup failed; remove these Docker resources before another experiment: ${leftovers.join(", ")}`);
-		fs.rmSync(root, { recursive: true, force: true });
+		try {
+			if (renewTimer) clearInterval(renewTimer);
+			const leftovers = [];
+			for (const container of active) await removeContainer(container).catch(() => leftovers.push(container));
+			// Issue #978: whenever its `run` was ATTEMPTED, not only after it answered. A `run -d` the 30 s bound killed may
+			// still have made the container (a slow VM-backed daemon can create it after the CLI is gone), and `proxyMade` is set
+			// only on success, so that proxy was never removed. `rm -f` of a name that is not there exits 0 (measured on Docker
+			// 28.0.4), and a failed rm is proved absent by `removeContainer`'s listing or named as a leftover.
+			if (proxyTried) await removeContainer(proxy).catch(() => leftovers.push(proxy));
+			if (outMade) await run(["network", "rm", outNetwork]).catch(() => leftovers.push(outNetwork));
+			for (const queue of queues) await queue.close().catch(() => {});
+			if (lease && !leftovers.length) await lease.release().catch(() => leftovers.push("canary lease (expires in 60 seconds)"));
+			redis?.disconnect();
+			if (leftovers.length) fail(`canary cleanup failed; remove these Docker resources before another experiment: ${leftovers.join(", ")}`);
+			fs.rmSync(root, { recursive: true, force: true });
+		} finally {
+			// Last (issue #1293 PR 6c): a signal while the cleanup above runs must not end the process halfway through it.
+			detachSignals();
+		}
 	};
 	try {
 		// Proxy validation and the model/image checks run before the first count or dollar reservation.
@@ -165,6 +191,7 @@ export async function createCanaryRuntime({ env, options, now = Date.now, execCo
 		await redis.ping();
 		lease = await acquireCanaryLease(redis);
 		if (!lease) fail("another canary owns the deployment admission lease; wait for it to finish");
+		stoppedHere();
 		const loseLease = () => { leaseLost = true; for (const stop of stops) stop(); };
 		renewTimer = setInterval(() => { void lease.renew().then((ok) => { if (!ok) loseLease(); }, loseLease); }, 10_000);
 		queues = (await canaryQueueNames(redis)).map((name) => queueFactory(parseConnection(config.valkeyUrl, { failFast: true }), { name }));
@@ -179,6 +206,7 @@ export async function createCanaryRuntime({ env, options, now = Date.now, execCo
 		const writer = makeRecordWriter({ logsDir: config.logsDir });
 		const createProxy = async () => {
 			if (proxyMade) return;
+			stoppedHere();
 			fs.writeFileSync(join(root, "squid.conf"), policy, { mode: 0o644 });
 			await run(["network", "create", outNetwork]); outMade = true;
 			// Before the `run`, so `close()` removes it however the run ends; labelled as doctor's short-lived helpers are.
@@ -205,6 +233,7 @@ export async function createCanaryRuntime({ env, options, now = Date.now, execCo
 		return {
 			records, deploymentCapUsd: settings.maxCostUsd, close,
 			inspectSource: async (record) => {
+				stoppedHere();
 				const source = sourceFor(record, config, now);
 				for (const entry of Object.values({ ...source.roles, [options.role]: options.model })) {
 					const ref = splitModelEntry(entry);
@@ -225,13 +254,14 @@ export async function createCanaryRuntime({ env, options, now = Date.now, execCo
 					result = await runJobFn(job, { redis, caps: { day: settings.dailyCap, week: settings.weeklyCap, month: settings.monthlyCap }, softHoldPct: settings.softHoldPct, tokenCap: settings.dailyTokenCap, dollarCaps: dollarWindowCaps(settings), now: new Date(now()), imagePreflight: async () => checked, checkProviderCredential: () => ({ ok: true }), prepareWorkspace: async () => ({ jobDir, workspace, sha: source.baseSha }), runContainer: async (args) => {
 						const controller = new AbortController();
 						const stop = () => { interrupted = true; if (!controller.signal.aborted) { controller.abort(); void run(["stop", "-t", "5", jobId]).catch(() => {}); } };
+						// A signal that came before this replay's container starts stops it before it runs (`onStopSignal`).
+						if (interrupted) controller.abort();
 						stops.add(stop);
 						const timer = setTimeout(stop, 30 * 60_000);
 						const pausePoll = setInterval(() => { void unpaused().catch(stop); }, 1000);
-						process.once("SIGINT", stop); process.once("SIGTERM", stop);
 						active.add(jobId);
 						try { return await runContainer({ ...args, name: jobId, signal: controller.signal, exitAuth: true, jobId, user: `${process.getuid()}:${process.getgid()}`, home: CONTAINER_HOME }); }
-						finally { stops.delete(stop); clearTimeout(timer); clearInterval(pausePoll); process.removeListener("SIGINT", stop); process.removeListener("SIGTERM", stop); await removeContainer(jobId).then(() => active.delete(jobId), () => {}); }
+						finally { stops.delete(stop); clearTimeout(timer); clearInterval(pausePoll); await removeContainer(jobId).then(() => active.delete(jobId), () => {}); }
 					}, comment: async () => {}, collectChain: async () => ({ enqueued: 0, refused: 0 }), cleanup: async () => {} });
 					if (result) result = { ...result, modelRole: options.role, ...(result.mainCredential ? { mainCredential: { source: credentialSource } } : {}) };
 					return result;
