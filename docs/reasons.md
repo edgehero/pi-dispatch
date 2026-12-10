@@ -525,6 +525,22 @@ worker could not run the check often enough.
 
 What to do: run the job again once the condition holds, or allow a longer wait. See [wait-for.md](wait-for.md).
 
+### lock-wait-expired
+
+The job gave up waiting for a named lock its trigger names (`run.locks`): another job held it, or older jobs were ahead
+of it, for longer than the maximum wait. The comment on the item names the lock and the job that held it. Nothing was
+reserved or spent.
+
+What to do: run the job again once the lock is free, or raise `PI_LOCK_WAIT_MAX_MS` on the worker that ran it. See
+[locks.md](locks.md).
+
+### lock-invalid
+
+The job carries a list of named locks the worker cannot read, so it cannot tell which jobs it must wait for.
+
+What to do: run the job again from its trigger; if it happens again, run every service of the deployment at the same
+release. See [locks.md](locks.md).
+
 ### deferred-start-invalid
 
 A dated request asks to start after a date that cannot be read: a `pi:after:` label that is not a date

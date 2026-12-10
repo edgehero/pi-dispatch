@@ -276,7 +276,8 @@ behaves as before; the rest is state that a lost or older volume takes with it.
 | `wait:*` | Jobs held on `run.waitFor` or on a dated request (`pi:after:`), their dedup and dated leases, the held dated jobs of each item, when a dated hold of an item last ended because its labels went or was last woken, the check slots, and a person's Start now for a held job (`wait:start:<id>`, a day) |
 | `defer:job:*` | Why each deferred job waits. A display |
 | `cancel:*` | Cancel requests and their acknowledgements |
-| `slot:*` | Fleet-wide slots: a scoped-limits row's `concurrent`, and a model endpoint's slots |
+| `slot:*` | Fleet-wide slots: a scoped-limits row's `concurrent`, a model endpoint's slots, and each named lock's holder (`slot:s:<hash of lock:name>:0`, issue #1394) |
+| `lock:*` | Named locks' lines (issue #1394): the jobs waiting for each lock, oldest first, and when each first met it (7 days after the last ask). Ephemeral: a lost line rebuilds as the waiting jobs ask again, each by its own age, and only their wait clocks start over |
 | `watch:*` | Watch rules' findings, boards, fingerprints and daily counts |
 | `dispatcher:*` | Each dispatcher's journal of decisions (30 days), its UTC-day counts and holds (8 days), its open events and its pause; a workflow dispatcher's workflows, their checkpoints, open sets, recent index and the fleet's wake schedule under `dispatcher:wf:*` (kept while a workflow is open, 15 days after it ends) |
 | `merge-gate:*` | The merge gate's decisions per run and per trigger and each review's verdict (35 days), and the stop every worker reads (no expiry: lose it and merging resumes) |

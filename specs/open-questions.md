@@ -530,6 +530,14 @@ incident cause remains unproven. See `DES-CONSUMER-LIVENESS` and its recorded ex
   `overlay-set`, `overlay-unset`), through the same writers a person on the host uses (`updateEnvFile`, `writeOverlay`),
   each re-checked against the file the plan read. The request expires in 2 minutes and carries one key's change, never a
   copy of the settings; no host publishes its values to Valkey. Each setting keeps one source of truth, its file.
+- **Holds, 2026-12-10 (issue #1394), and why a named lock's line is allowed.** A trigger's locks are declared in the
+  file (`run.locks`) and carried on the job, never toggled in Valkey, so this entry's file rule is untouched. What Valkey
+  holds for a lock is a claim and a line (`INT-NAMED-LOCK-KEYS`). The claim is a container's, as a scope claim is, and
+  the boot reaper owns it the same way (`DES-CONCURRENCY-3`, AMENDED). The line is NOT the Redis-held count this entry's
+  amendment of 2026-08-30 refuses: it counts no container and grants no room. It orders the jobs that wait, by when each
+  was made, which a count cannot say; a waiter not seen for a minute leaves it, so a stale entry costs one job's turn
+  for at most a minute, and a lost line rebuilds itself as the jobs that wait ask again, each by its own age. Nothing
+  reads it to decide whether a container runs except the head-of-line rule beside the claim, in the same Lua step.
 - **Blocks**: Nothing. Shipped.
 
 ## OQ-009 — Chaining from a GitHub-job parent (and cross-folder chaining) is deferred
@@ -3420,3 +3428,4 @@ adversarial passes did.
 | 2026-12-10 (#1265, #1293 PR 9, the security review) | **`OQ-054` AMENDED**, status RESOLVED as before: two residuals said openly (a console reached on its local network sends the form and a pasted address in plain HTTP, where whoever can alter traffic can rewrite the redirect and take the code, and so the App's key and secrets; a browser on another machine is sent to its own `127.0.0.1:<port>`, where whatever listens takes the code), both named in the create's preview on a LAN console behind a danger confirm with the safer ways; and what the review narrowed (the form served once per door and only before an App or a conversion, the LAN side closed once used, the loopback listener answering its own name alone, a stray callback counted and never said, one token rule for both callbacks, no dot). |
 | 2026-12-10 (#1293, PR 8, Upgrade) | **`OQ-063` AMENDED**, status OPEN: with `upgrade` built, a writer of Valkey can also ask a host to install a published release newer than its own, from the registry its own `.env` names, and restart onto it, or to put back the exact versions its last upgrade replaced; never a package, a registry, a path or any other older release. What would close it is unchanged. |
 | 2026-12-10 (#1322, #1293 PR 11, Back up now and Restore) | **`OQ-063` AMENDED**, status OPEN: with `backup` and `restore` built, a writer of Valkey can also ask a host to back itself up or to restore a backup it lists itself, putting its `.env`, files and Valkey back to that time; no folder or path travels, `PI_BACKUP_DIR` is `local`, and the record names whoever the request says asked. The signed requests named under "What would close it" close this too. |
+| 2026-12-10 (#1394, named locks) | **`OQ-008` AMENDED**, status RESOLVED as before, a bullet "Holds, and why a named lock's line is allowed": a lock is declared in the file and carried on the job, never toggled in Valkey; its claim is a container's, owned by the reaper; its line counts no container and grants no room, orders the waiting jobs by age, drops a waiter not seen for a minute, and rebuilds itself when lost. |

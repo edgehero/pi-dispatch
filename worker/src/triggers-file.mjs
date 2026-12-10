@@ -1076,6 +1076,27 @@ function triggerIdentityOf(job) {
 }
 
 /**
+ * Issue #1394: every lock a triggers file names, `Map<name, [{ index, type }]>` in file order (the triggers naming each,
+ * by row index and `on.type`), through the shared parser. `null` for no path, no file, or a file that does not load: the
+ * boot sweep, `pi-dispatch triggers check` and doctor each say what they do then. Never throws.
+ */
+export function declaredLocks({ triggersPath, fs = nodeFs } = {}) {
+	if (typeof triggersPath !== "string" || triggersPath === "") return null;
+	try {
+		const locks = new Map();
+		parseTriggers(fs.readFileSync(triggersPath, "utf8"), triggersPath).forEach((t, index) => {
+			for (const name of Array.isArray(t?.run?.locks) ? t.run.locks : []) {
+				if (!locks.has(name)) locks.set(name, []);
+				locks.get(name).push({ index, type: t.on?.type ?? null });
+			}
+		});
+		return locks;
+	} catch {
+		return null;
+	}
+}
+
+/**
  * The job fields that make a job another job's or a person's copy of a trigger's run rather than that run (issue #1394,
  * Q8): a chained child, a fork and a watch rule's job take no named lock, even where one carries its parent's trigger
  * or a lock list. A known gap, said on the console's Locks page and in docs/triggers.md. A recovery is not here: it is

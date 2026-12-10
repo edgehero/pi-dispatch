@@ -22,13 +22,14 @@ import { cleanTouch } from "./touch-state.mjs";
 import { BACKEND_NOT_REGISTERED } from "./backend-registry.mjs";
 import { CANCEL_ACK_TTL_MS, cancelAckKey, cancelReqKey, agentCancelReqKey, agentCancelAckKey } from "./cancel-state.mjs";
 import { InfraRetry, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, NewerReleaseHold, TERMINAL_COMMENTS, runJob, checkDraftAnswerSource } from "./processor.mjs";
-import { CANCELLED_BEFORE_START_COMMENT, SIZE_REFUSAL_COMMENTS } from "./comment-tables.mjs";
+import { CANCELLED_BEFORE_START_COMMENT, LOCK_COMMENTS, SIZE_REFUSAL_COMMENTS, lockWaitExpiredComment } from "./comment-tables.mjs";
 import { attemptComment, refusalNetText } from "./refusal-net.mjs";
 import { NETNS_KEEPER_YOUNG_HOLD_MAX_MS, netnsKeeperCrashLoopSentence, netnsKeeperLoopAgainSentence } from "./netns-keeper.mjs";
 import { PODMAN_RESTART_HOLD_EXPIRED, PODMAN_RESTART_HOLD_MAX_MS, PODMAN_RESTART_HOLD_RECHECK_MS } from "./runtime-observations.mjs";
 import { earlierFrom, recordOfThisJob, recordReadable, targetFor } from "./run-history.mjs";
 import { isPerMachineHost } from "./backends.mjs";
 import { hash16 } from "./fleet-lease.mjs";
+import { LOCK_WAIT_MAX_DEFAULT_MS, makeLockKeeper } from "./named-locks.mjs";
 import { endpointsForModel } from "./model-endpoints.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
 import { dollarWindowCaps, valkeyEndpointTag } from "./dollar-budget.mjs";
@@ -80,6 +81,11 @@ export const JOB_TIMEOUT_MS = WALL_CLOCK_FALLBACK_MS;
  * worker that died.
  */
 export const CLAIM_REFRESH_MS = 5 * 60 * 1000;
+/**
+ * How often the named locks' keeper asks whether a kept container is gone (issue #1394). Slower than the budget's 5 s beat:
+ * a kept container is rare, each ask is a runtime call, and a lock freed half a minute late delays one waiting job.
+ */
+export const LOCK_KEEPER_TICK_MS = 30_000;
 
 /**
  * The failed reason BullMQ gives a job its stall check failed (`maxStalledCount: 0` below): the literal in the pinned
@@ -418,7 +424,7 @@ function makeBeforePickupRecorder({ projects, settleSteerBeforePickup, recordRun
 	};
 }
 
-export function makeProcessor({ cancelJob, stopContainer, containerName = (job) => jobContainerName(job.id), redis, getSettings, readModelRoles = () => ({}), hostBudget = null, abortGraceMs = ABORT_GRACE_MS, applyConcurrency = () => {}, pauseUntil = () => null, pauseHold = null, pauseWindowsNewer = () => false, triggersNewer = () => false, scopedLimits = () => [], projects = () => [], jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), hostBound = null, checkLease = null, scopeLease = null, endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels = () => null, endpointSetFor = mainModelEndpoints, deps, recordRun = () => {}, settledRecord = null, previousRecord = null, timeoutMs = JOB_TIMEOUT_MS, jobLimits = () => ({}), claimRefreshMs = CLAIM_REFRESH_MS, minuteMs = 60_000, cancelPollMs = 2_000, cancelStopBoundMs = CANCEL_STOP_BOUND_MS, shuttingDown = () => false, hostName = "", multiHost = false, now = () => Date.now(), waitState = makeWaitState({ redis, now }), afterMaxMs = () => WAIT_AFTER_MAX_DEFAULT_MS, deferredStartMaxMs = () => DEFERRED_START_MAX_DEFAULT_MS, checkSlots = makeInFlight(), checkSlotCount = () => 1, checkTimeoutMs = () => 10_000, concurrencyNow = () => 3, intervalMs = () => WAIT_INTERVAL_FLOOR_MS * 2, maxWaitMs = () => 24 * 3600 * 1000, maxChecks = () => 96, maxFaults = () => 5, random = Math.random, cpus = availableParallelism, runningJobs = makeRunningJobs(), valkeyTag = null, waitEpisodes = makeWaitEpisodes(), release = PACKAGE_VERSION }) {
+export function makeProcessor({ cancelJob, stopContainer, containerName = (job) => jobContainerName(job.id), redis, getSettings, readModelRoles = () => ({}), hostBudget = null, abortGraceMs = ABORT_GRACE_MS, applyConcurrency = () => {}, pauseUntil = () => null, pauseHold = null, pauseWindowsNewer = () => false, triggersNewer = () => false, scopedLimits = () => [], projects = () => [], jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), hostBound = null, checkLease = null, scopeLease = null, findLocks = () => ({ locks: [] }), lockStore = null, lockKeeper = null, lockWaitMaxMs = () => LOCK_WAIT_MAX_DEFAULT_MS, endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels = () => null, endpointSetFor = mainModelEndpoints, deps, recordRun = () => {}, settledRecord = null, previousRecord = null, timeoutMs = JOB_TIMEOUT_MS, jobLimits = () => ({}), claimRefreshMs = CLAIM_REFRESH_MS, minuteMs = 60_000, cancelPollMs = 2_000, cancelStopBoundMs = CANCEL_STOP_BOUND_MS, shuttingDown = () => false, hostName = "", multiHost = false, now = () => Date.now(), waitState = makeWaitState({ redis, now }), afterMaxMs = () => WAIT_AFTER_MAX_DEFAULT_MS, deferredStartMaxMs = () => DEFERRED_START_MAX_DEFAULT_MS, checkSlots = makeInFlight(), checkSlotCount = () => 1, checkTimeoutMs = () => 10_000, concurrencyNow = () => 3, intervalMs = () => WAIT_INTERVAL_FLOOR_MS * 2, maxWaitMs = () => 24 * 3600 * 1000, maxChecks = () => 96, maxFaults = () => 5, random = Math.random, cpus = availableParallelism, runningJobs = makeRunningJobs(), valkeyTag = null, waitEpisodes = makeWaitEpisodes(), release = PACKAGE_VERSION }) {
 	// The lost-lock gate's rejection lines, said ONCE per job id, stall count and attempt. The gate runs before every
 	// deferral (pause window, wait, scope or endpoint busy), and BullMQ never resets a job's stall count, so a stalled
 	// scheduled job whose record is refused meets the gate again on every deferred pickup: a 30-minute scope-busy hold
@@ -1289,7 +1295,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// nowhere else, at every exit: each gate's deferral, the setup guard and the finally. A release site that lists
 		// holds by hand is the one that forgets the hold added after it was written, and a bolt test refuses a bare
 		// release anywhere else in this function. Last taken, first given back: the endpoint holds (issue #503), then the
-		// scope holds (project, then repo), then the host slot, then the budget.
+		// scope holds (project, then repo), then the named locks (issue #1394), then the host slot, then the budget.
 		//
 		// `orphan` is the finally's: when the container's stop did not take (`stop_did_not_take`, or since issue #1104 a CLI
 		// child the attempt had to kill), the container may still run, so the budget hold becomes an ORPHAN that keeps its
@@ -1324,6 +1330,19 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			for (const hold of taken) inFlight.release(hold.key);
 			return Promise.all(taken.map((hold) => hold.fleet?.release?.()));
 		};
+		// THE NAMED LOCK HOLDS (issue #1394), `{ name, fleet }` each, in name order: the claim `fleet` is the lock store's
+		// handle. Given back after the scope holds and before the host slot, last taken first given back. A container whose
+		// stop did not take KEEPS them: they go to the keeper, renewed, until the runtime says the container is gone.
+		const lockHolds = [];
+		const releaseLockHolds = ({ orphan = false } = {}) => {
+			const taken = lockHolds.splice(0).reverse();
+			if (taken.length === 0) return Promise.resolve();
+			if (orphan && lockKeeper) {
+				lockKeeper.keep(job.id, taken.map((hold) => hold.fleet), { name, venue, killedClient });
+				return Promise.resolve();
+			}
+			return Promise.all(taken.map((hold) => hold.fleet?.release?.()));
+		};
 		// THE ENDPOINT HOLDS (issue #503), `{ id, fleet }` each, in id order.
 		const endpointHolds = [];
 		const releaseEndpointHolds = (subset = null) => {
@@ -1340,6 +1359,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			}
 			const endpointsReleased = releaseEndpointHolds();
 			const scopesReleased = releaseScopeHolds();
+			const locksReleased = releaseLockHolds({ orphan });
 			if (hostHeld) {
 				hostBound.slots.release(HOST_SLOT_KEY);
 				hostHeld = false;
@@ -1349,7 +1369,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				if (orphan) hostBudget.orphan(job.id, { name, venue, ticket: budgetState.ticket, ...(killedClient ? { killedClient: true } : {}) });
 				else hostBudget.release(job.id, { ticket: budgetState.ticket });
 			}
-			return Promise.all([endpointsReleased, scopesReleased]);
+			return Promise.all([endpointsReleased, scopesReleased, locksReleased]);
 		};
 		// With a host budget the count is the budget's own third dimension (issue #596, gate round 1 of phase 2),
 		// judged LAST with the memory and the CPU, so a waiting job's hold keeps a job slot too. A host slot taken here, first,
@@ -1432,6 +1452,78 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// The repo or folder slot's reason. A chained child (its parent enqueued it before the parent's finally gave the
 		// folder back) waits on that parent's run; any other job on the scope's own limit, by its kind.
 		const scopeWhy = typeof job.data?.parentJobId === "string" ? "chained" : job.data?.kind === "local" ? "scope-folder" : "scope-repo";
+
+		// THE NAMED LOCKS (issue #1394, `REQ-NAMED-LOCKS`, `INT-NAMED-LOCK-KEYS`). A trigger's `run.locks`: every job of every
+		// trigger that names one runs one at a time, in any repository and on any host, oldest first. Taken HERE, after the
+		// host slot and BEFORE the folder, schedule, repo and project slots, all of a job's locks in one step or none, so no
+		// two jobs each hold one the other waits for, and a job waiting for a lock holds no project slot: every deferral
+		// gives back every hold (`deferScope`). Held until the job's container is gone, renewed while it runs (`claimRefresh`), kept by a
+		// container whose stop did not take (`releaseLockHolds`).
+		//
+		// The list is the union of the one the job was queued with and the one this host's LIVE triggers file names for its
+		// trigger (`makeFindLocks`), so a person's hand label, a console re-run, Fire now and a resident's request all wait
+		// the same way, and a host whose file differs still holds the lock (the owner's decision A).
+		//
+		// FAILS CLOSED (Q5): a lock store that cannot be asked, or a file never read well, makes the job WAIT, `lock-busy`
+		// with no holder, never start on a guess. There is no in-process half: every waiter must be in the fleet's line, or a
+		// younger job on another host could take a freed lock ahead of an older one here.
+		const lockAnswer = await Promise.resolve()
+			.then(() => findLocks(job.data))
+			.catch(() => ({ unreadable: "read-error" }));
+		// A list the job carries that no build reads is refused: which jobs it must wait for is unknown. A job whose trigger
+		// the file no longer holds as it was is not: it takes the list it carries (`makeFindLocks`, the owner's call).
+		if (lockAnswer?.invalid === true) {
+			const reason = "lock-invalid";
+			await releaseAllHolds();
+			deps?.log?.("refused_lock_invalid", { jobId: job.id, kind: job.data?.kind ?? null });
+			if (said.comment) await Promise.resolve(said.comment(job.data, LOCK_COMMENTS[reason])).catch(() => {});
+			const result = { outcome: "policy", reason, exitCode: null, turns: null, tokens: null, budgetReserved: false };
+			await settleSteer({ result });
+			await recordAfterGate({ job, result, startedAt: new Date(now()).toISOString(), endedAt: new Date(now()).toISOString() });
+			return result;
+		}
+		const lockNames = Array.isArray(lockAnswer?.locks) ? lockAnswer.locks : [];
+		if (lockAnswer?.unreadable !== undefined || (lockNames.length > 0 && !lockStore)) {
+			await deferScope("lock-busy", { event: "lock_busy_deferred", extra: { why: lockAnswer?.unreadable !== undefined ? "triggers-unread" : "no-store" }, on: busyKey("lock", "") });
+		}
+		// When the job was made, its place in every line (Q3): a console retry keeps it, and a recovery takes its run's (Q4).
+		const lockScore = Number.isSafeInteger(job.data?.recoveryOfCreatedAt) && job.data.recoveryOfCreatedAt >= 0 ? job.data.recoveryOfCreatedAt : Number.isSafeInteger(job.timestamp) && job.timestamp >= 0 ? job.timestamp : nowMs;
+		// ALL its locks in ONE step, all or nothing (`LOCK_TAKE`): a job that took them one by one gave the first back at a
+		// busy second and left that line, and a younger job took it in the gap every time (the review's finding: a job
+		// naming two locks starved). Waiting, it stays in every line, so it keeps its place in each.
+		if (lockNames.length > 0) {
+			const answer = await lockStore.take(lockNames, { jobId: job.id, score: lockScore });
+			if (answer?.granted === true) {
+				for (const [i, hold] of (answer.holds ?? []).entries()) lockHolds.push({ name: lockNames[i], fleet: hold });
+			} else {
+				if (answer?.fault === true || !answer) {
+					await deferScope("lock-busy", { event: "lock_busy_deferred", extra: { lock: lockNames[0], why: "store-unavailable" }, on: busyKey("lock", lockNames[0]), record: { lock: lockNames[0] } });
+				}
+				const lock = typeof answer.lock === "string" ? answer.lock : lockNames[0];
+				const holder = answer.holder?.jobId ?? null;
+				// The wait limit (`PI_LOCK_WAIT_MAX_MS`), counted from when the job first met any of its locks, on the lock
+				// store's clock (`answer.now`), never this host's: `since` was written by whichever host asked first. Past
+				// it the job ends, nothing reserved, out of every line, with the lock and who held it in the comment.
+				const maxMs = lockWaitMaxMs();
+				const storeNow = Number.isSafeInteger(answer.now) ? answer.now : nowMs;
+				const waitedMs = Number.isSafeInteger(answer.since) ? Math.max(0, storeNow - answer.since) : null;
+				const leftMs = waitedMs !== null && Number.isSafeInteger(maxMs) ? maxMs - waitedMs : null;
+				if (leftMs !== null && leftMs <= 0) {
+					await releaseAllHolds();
+					await lockStore.leave(lockNames, job.id);
+					deps?.log?.("lock_wait_expired", { jobId: job.id, lock, holder, waitedMs });
+					if (said.comment) await Promise.resolve(said.comment(job.data, lockWaitExpiredComment({ lock, holder, maxMs }))).catch(() => {});
+					const result = { outcome: "policy", reason: "lock-wait-expired", exitCode: null, turns: null, tokens: null, budgetReserved: false };
+					await settleSteer({ result });
+					await recordAfterGate({ job, result, startedAt: new Date(now()).toISOString(), endedAt: new Date(now()).toISOString() });
+					return result;
+				}
+				// When it gives up, on THIS host's clock (the record is read beside this host's other instants).
+				const giveUpAt = leftMs !== null ? nowMs + leftMs : null;
+				await deferScope("lock-busy", { event: "lock_busy_deferred", extra: { lock, place: answer.place ?? null }, on: busyKey("lock", lock), record: { lock, ...(holder !== null ? { holder } : {}), ...(Number.isSafeInteger(answer.place) ? { place: answer.place } : {}), ...(giveUpAt !== null ? { giveUpAt } : {}) } });
+			}
+		}
+
 		// Only a job that names a folder has one to guard: a grouping, a model pool check or a dispatcher decision is a
 		// local job with an empty workspace of its own and no folder, and reading the identity of none threw.
 		if (job.data?.kind === "local" && typeof job.data.folder === "string" && deps?.localWorkspaceIdentity) {
@@ -1516,6 +1608,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			scopeBusy.delete(busyKey("slot", hold.key));
 			if (hold.fleet) scopeBusy.delete(busyKey("fleet", hold.key));
 		}
+		for (const hold of lockHolds) scopeBusy.delete(busyKey("lock", hold.name));
 		// And a wait that brought this job here is over: one line for the whole episode (`endWaitEpisode` says why the
 		// entry goes first and why a logger that throws must not get past it).
 		endWaitEpisode("scope", job, "scope_busy_ended");
@@ -2164,7 +2257,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// Issue #888: the fleet claims this job holds are renewed while it runs (`CLAIM_REFRESH_MS` says why). Each refresh
 			// acts on its own key only while the value is still this job's (`fleet-lease.mjs`), and never throws.
 			claimRefresh = setInterval(() => {
-				for (const hold of [...scopeHolds, ...endpointHolds]) {
+				for (const hold of [...lockHolds, ...scopeHolds, ...endpointHolds]) {
 					try {
 						Promise.resolve(hold?.fleet?.refresh?.()).catch(() => {});
 					} catch {}
@@ -3262,7 +3355,7 @@ export function keeperHoldState(job, at) {
 	return { at, since, startedMs };
 }
 
-export function createWorker({ connection, name, stopContainer, containerName, hostQueue = null, checkLease = null, scopeLease = null, checkTimeoutMs, concurrency, getSettings, readModelRoles, redis, deps, recordRun, settledRecord = null, previousRecord = null, limiter, pauseUntil, pauseHold = null, pauseWindowsNewer, triggersNewer, scopedLimits, projects, jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), waitState, afterMaxMs, deferredStartMaxMs, jobLimits, checkSlots = makeInFlight(), checkSlotCount, concurrencyNow, intervalMs, maxWaitMs, maxChecks, maxFaults, hostSlots = makeInFlight(), endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels, extraClosers = [], hostBudget: hostBudgetOptions = null, runningJobs = makeRunningJobs(), waitEpisodes = makeWaitEpisodes() }) {
+export function createWorker({ connection, name, stopContainer, containerName, hostQueue = null, checkLease = null, scopeLease = null, findLocks, lockStore = null, lockWaitMaxMs, lockKeeperTickMs = LOCK_KEEPER_TICK_MS, checkTimeoutMs, concurrency, getSettings, readModelRoles, redis, deps, recordRun, settledRecord = null, previousRecord = null, limiter, pauseUntil, pauseHold = null, pauseWindowsNewer, triggersNewer, scopedLimits, projects, jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), waitState, afterMaxMs, deferredStartMaxMs, jobLimits, checkSlots = makeInFlight(), checkSlotCount, concurrencyNow, intervalMs, maxWaitMs, maxChecks, maxFaults, hostSlots = makeInFlight(), endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels, extraClosers = [], hostBudget: hostBudgetOptions = null, runningJobs = makeRunningJobs(), waitEpisodes = makeWaitEpisodes() }) {
 	// One Worker per queue name (issue #57). A host-affine job -- one whose folder, secret resolver or wait
 	// check lives on THIS machine -- is enqueued to `pi-jobs@<name>` rather than filtered for at pickup,
 	// because BullMQ has no selective pop and the put-it-back alternative does not work: promotion out of
@@ -3305,6 +3398,15 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 	if (hostBudget) {
 		budgetTick = setInterval(() => void hostBudget.tick(), hostBudgetOptions.tickMs ?? HOST_BUDGET_TICK_MS);
 		budgetTick.unref?.();
+	}
+	// Issue #1394: the named locks of a container whose stop did not take, kept and renewed until the runtime says it is
+	// gone, asked through the budget's own `containerGone`. ONE keeper for both queues' processors, ticking off every job
+	// path, unref'd and cleared on stop.
+	const lockKeeper = lockStore ? makeLockKeeper({ containerGone: hostBudgetOptions?.containerGone ?? (async () => null), refreshMs: CLAIM_REFRESH_MS, log: (event, fields) => deps?.log?.(event, fields) }) : null;
+	let lockKeeperTick = null;
+	if (lockKeeper) {
+		lockKeeperTick = setInterval(() => void lockKeeper.tick(), lockKeeperTickMs);
+		lockKeeperTick.unref?.();
 	}
 
 	for (const queueName of names) {
@@ -3365,6 +3467,11 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 			inFlight,
 			hostBound,
 			scopeLease,
+			// Issue #1394: the named locks, read per pickup, taken through the one store and kept through the one keeper.
+			...(findLocks ? { findLocks } : {}),
+			lockStore,
+			lockKeeper,
+			...(lockWaitMaxMs ? { lockWaitMaxMs } : {}),
 			// Issue #503: the model endpoint bound. `endpointSlots` is SHARED across both Workers for the host
 			// slot's reason: it bounds this host's calls on one server, and two maps would double it.
 			endpointSlots,
@@ -3446,6 +3553,7 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 		// registrations would mean two `process.exit(0)` racing, and the second worker's containers would
 		// outlive the handler that was meant to stop them.
 		if (budgetTick) clearInterval(budgetTick);
+		if (lockKeeperTick) clearInterval(lockKeeperTick);
 		for (const w of workers) await Promise.resolve(w.cancelAllJobs?.("shutdown")).catch(() => {});
 		for (const w of workers) await w.close().catch(() => {});
 		// Close auxiliary resources (a cron scheduler, the live-edit file watchers) after the worker drains.

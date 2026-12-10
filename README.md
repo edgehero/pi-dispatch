@@ -753,6 +753,7 @@ optional reviewed grant for local review listeners below. [`SECURITY.md`](SECURI
 - `maxSubscriptionUsd`: how much its subscription calls may use, counted at list price, since those calls leave the dollar cap ([a subscription allowance](docs/triggers.md#a-subscription-allowance-per-job)).
 - `replicas`: races independent sandboxes on one event ([replicas](docs/replicas.md)).
 - `waitFor`: holds a job, unstarted and unbilled, until a time or your own check ([waiting](docs/wait-for.md)).
+- `locks`: the jobs of every trigger that names the same lock run one at a time, on any host ([named locks](docs/locks.md)).
 - `instructions`, `skillsDir`, `github`, `portfolio`: the rest are in [`docs/triggers.md`](docs/triggers.md#optional-run-fields).
 
 On a trigger's page in the console, a person changes `flow`, `provider`, `model`, `maxCostUsd`, `maxSubscriptionUsd`, `models`, `fallbackModels`, `modelSelection`, `mcp`, `packages`, `excludeTools`, `excludeExtensions` and
@@ -1002,7 +1003,7 @@ These forges have one auth source each, a token you create, so setting theirs to
 [reasons](docs/reasons.md), [job limits](docs/job-limits.md), [artifacts](docs/artifacts.md), [lifecycle feed](docs/lifecycle-feed.md),
 [residents](docs/residents.md), [fleet chat](docs/fleet-chat.md), [starters](docs/starters.md).
 
-**Triggers and flows:** [triggers](docs/triggers.md), [workflows](docs/workflows.md), [wait for](docs/wait-for.md),
+**Triggers and flows:** [triggers](docs/triggers.md), [workflows](docs/workflows.md), [wait for](docs/wait-for.md), [named locks](docs/locks.md),
 [pause windows](docs/pause-windows.md), [replicas](docs/replicas.md), [canary](docs/canary.md),
 [excluded tools and extensions](docs/exclude-tools.md), [MCP](docs/mcp.md), [global pi overlay](docs/global-pi-overlay.md),
 [merge grants](docs/merge-grant.md).

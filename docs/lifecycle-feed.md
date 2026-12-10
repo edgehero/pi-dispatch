@@ -49,7 +49,7 @@ Then the event's own keys. A value that cannot be stated as its closed code is w
 | `admitted` | cli, console, panel, worker | it removed a job that no worker had picked up and the receiver had not queued | `jobId`, `kind`, `trigger`, `target` |
 | `deduplicated` | receiver, poller | a delivery folded into a job already queued on the same item and flow | `survivingJobId`, `windowEndsAt`, `trigger`, `target` |
 | `dropped` | receiver, poller | a delivery whose signature verified and that queued nothing | `reason`, `forge`, `target` |
-| `deferred` | worker | a job put back to wait | `jobId`, `recoveryOf`, `until`, `why`, `trigger`, `target` |
+| `deferred` | worker | a job put back to wait | `jobId`, `recoveryOf`, `until`, `why`, `lock`, `holder`, `trigger`, `target`; `lock` and `holder` (the job holding it) only on a `lock-busy` wait ([named locks](locks.md)), else null |
 | `started` | worker | an attempt took its slot on this host | `jobId`, `recoveryOf`, `venue`, `attempt`, `trigger`, `target` |
 | `parked` | worker | a job stopped to wait for an answer | `jobId`, `recoveryOf`, `trigger`, `target` |
 | `ended` | worker | the job ended: its run record ended it, or the queue ended it with no record | `jobId`, `recoveryOf`, `outcome`, `reason`, `budgetReservedMicros`, `costMicros`, `settledMicros`, `trigger`, `target` |

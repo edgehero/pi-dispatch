@@ -602,6 +602,24 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: named locks, so the jobs of triggers that name one run one at a time (#1394)
+
+A trigger may name up to four locks (`run.locks`), and every job of every trigger that names the same lock runs one at a
+time, on any host, oldest first ([named locks](locks.md)). **Upgrade the worker, the receiver and the console on every
+host before a trigger names the first lock**: the field makes the triggers file version 19, which a worker of an earlier
+release reads as newer, holding every job, and a receiver of an earlier release keeps its last good file. A
+`scoped-limits.json` row whose scope starts with `lock:` is now refused, at boot and on a reload. The job image has no
+change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Triggers file | `run.locks` needs version 19 (the writer stamps it); a file without it keeps its version. |
+| Job data | A job that carries lock names is version 19, so a worker of an earlier release defers it (`newer-release`); every other job keeps its version. |
+| Valkey keys | NEW `lock:q:<h>` and `lock:w:<h>` (the waiting line and when each job first met the lock, 7 days after the last ask), and the holder in `slot:s:<h>:0`, `h` the hash of `lock:<name>` (`INT-NAMED-LOCK-KEYS`). A lease and a line: deleting them frees the lock and resets the wait clocks; nothing to move or back up. |
+| Defer records, `/feed` | `defer:job:<id>` gains `lock`, `place` and `giveUpAt` on the new reason `lock-busy`; the `deferred` line gains `lock` and `holder` (null on every other wait). A console of an earlier release shows `lock-busy` as a reason it does not know. |
+| Run records | Two new reasons, `lock-wait-expired` and `lock-invalid`; nothing else changes. |
+| `.env` | NEW `PI_LOCK_WAIT_MAX_MS`, 2 hours when unset; per host. |
+
 ### Unreleased: pi 1.9.0 (#1390)
 
 Jobs, the worker and the console run on pi 1.9.0. What moves for an operator:
@@ -2529,6 +2547,7 @@ refusal reasons are described [above](#533-trigger-merge-permission); no existin
 - [global-pi-overlay.md](global-pi-overlay.md#custom-providers): models the worker can see, links refused, model ids,
   and the [extensions layout](global-pi-overlay.md#extensions-the-sharp-edge--staged-and-loaded-by-default).
 - [job-image.md](job-image.md#pi-150-upgrade-issue-796): pi 1.5.0, and [pi 1.4.0](job-image.md#pi-140-upgrade-issue-693).
+- [locks.md](locks.md#upgrading): every worker, receiver and console before a trigger names the first lock.
 - [replicas.md](replicas.md#upgrading-and-rolling-back): the admin's bundled validator, and rolling back.
 - [residents.md](residents.md#upgrading): every worker, then every receiver, then the console, before the file holds a
   `residents` block, and the job image with the worker.

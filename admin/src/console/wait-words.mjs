@@ -240,6 +240,31 @@ function newerParts(row) {
 	return [t(`${NEWER_WORDS[row.newer]} was written by a newer pi-dispatch${versions}`), ...(release ? [release] : [])];
 }
 
+/** A place in line in words: "first in line", "2nd in line", "11th in line". */
+function placeText(place) {
+	if (place === 1) return "first in line";
+	const tens = place % 100;
+	const suffix = tens >= 11 && tens <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[place % 10] ?? "th");
+	return `${place}${suffix} in line`;
+}
+
+/**
+ * Issue #1394: a named lock's wait, as parts: the lock (its name to an operator, who wrote it; the kind to anyone else),
+ * who holds it where the record says (a run id, never a host), its place in line, when it gives up, and that it holds no
+ * project slot while it waits. A record with no holder says why there is none: the lock is free with older jobs first, or
+ * the lock store or the job's triggers file could not be read.
+ */
+function lockParts(row, ctx) {
+	const name = nameOf(row.lock);
+	const head = name === null ? [t("A named lock, not known yet")] : sees(ctx) ? [t("The lock "), code(name)] : [t("A named lock")];
+	const holder = nameOf(row.holder);
+	const place = Number.isSafeInteger(row.place) && row.place >= 1 ? row.place : null;
+	const who = holder !== null ? [t(", held by run "), code(holder)] : place !== null ? [t(", free with older jobs ahead")] : name !== null ? [t(", who holds it is not known: the lock store did not answer")] : [t(": the worker has not yet read its triggers file whole")];
+	const line = place !== null ? [t(`; ${placeText(place)}`)] : [];
+	const giveUp = instantOf(row.giveUpAt) !== null ? [t("; gives up at "), time(row.giveUpAt)] : [];
+	return [...head, ...who, ...line, ...giveUp, t("; it holds no project slot while it waits")];
+}
+
 /** A host budget's verdict word in plain words. */
 const BUDGET_WORDS = Object.freeze({ memory: "memory", cpu: "CPU", count: "the number of jobs", share: "its project's share", "running-here": "jobs already running here", unseeded: "a budget not read yet", budget: "the budget" });
 
@@ -287,6 +312,7 @@ function blockerOf(row, ctx) {
 	// Issues #1338 and #1339: the numbers a size needs, and what is newer, where the record names them.
 	if (why === "size-never-fits") return misfitParts(row);
 	if (why === "newer-release") return newerParts(row) ?? (nameOf(row.host) !== null ? [t("Host "), code(row.host)] : null);
+	if (why === "lock-busy") return lockParts(row, ctx);
 	if (why === "wait-supersede" && nameOf(row.holder) !== null) return [t("Run "), code(row.holder)];
 	if (why === "wait-unclear" && Number.isSafeInteger(row.streak)) return [t(`Its wait check answered unreadably ${row.streak} ${row.streak === 1 ? "time" : "times"} in a row`)];
 	if ((why === "wait-hold" || why === "wait-after" || why === "wait-unclear" || why === "wait-throttled" || why === "wait-aborted") && triggerOf(row, ctx) !== null && sees(ctx)) {
@@ -363,6 +389,8 @@ export const WAIT_REASONS = Object.freeze({
 	"bundle-profile": { short: "waiting for a host that serves their secrets", selfClears: false, levers: () => [page("See the secrets", "secrets")] },
 	"private-endpoint-host": { short: "waiting for a host with their endpoint", selfClears: false, levers: () => [page("See the private endpoints", "connections", null, "p-private-endpoints")] },
 	chained: { short: "chained after another run", selfClears: true, levers: holderRun },
+	// Issue #1394: a named lock another job holds; it lifts when that job's container is gone.
+	"lock-busy": { short: "waiting for a named lock", selfClears: true, levers: (row) => [...holderRun(row), ...editTrigger(row)] },
 	"recovery-wait": { short: "recovering a run still running", selfClears: true, levers: holderRun },
 	"recovery-retry": { short: "recovering a run, asking again", selfClears: true, levers: holderRun },
 	"wait-after": { short: "held until a time", selfClears: true, levers: editTrigger },
