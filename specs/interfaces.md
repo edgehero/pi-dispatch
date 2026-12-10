@@ -16736,6 +16736,54 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
 - **Status**: **IMPLEMENTED for `doctor`, `worker-restart`, `receiver-restart`, `egress-start`, `env-set` (a sealed secret's included), `env-unset`, `overlay-set`, `overlay-unset`, `leftover-remove`, `import-pi`, `auth-login`, `auth-logout`, `auth-usage`, `auth-trial`, `pi-update` and `canary`** (issue #1293, PR 3, 2026-12-10, PR 4, the settings, PR 5, the secrets, PR 6a, the host operations, PR 6b, the sign-in on any host, and PR 6c, pi on a host and the canary, the same day): the queue, the consumer, the operations, the console's client and its actions.
   Every other operation below stays ADOPTED and lands with the pull request `DES-BROWSER-MANAGED-DEPLOYMENT` names for it,
   but `resume`, which is no host request (AMENDED below). **`upgrade` IMPLEMENTED** (PR 8, the same day, its bullet below).
+  **`backup` and `restore` IMPLEMENTED** (issue #1322, PR 11, the same day, their bullet below).
+- **AMENDED 2026-12-10 (#1322, #1293 PR 11), `backup` and `restore` as built** (`worker/src/host-backup.mjs`, the
+  record and the key in `worker/src/backup-record.mjs`, wired through `host-operations.mjs` and `start.mjs`):
+  - **Their inputs** carry no path: `backup` `{ jobs, sessions }` (`jobs` `drain` or `interrupt`, `sessions` a boolean);
+    `restore` `{ backup, jobs }`, `backup` an id (`BACKUP_ID_RE`: a folder name of 1 to 64 characters, a letter or digit
+    first, then letters, digits, `.`, `_` and `-`), never a path, judged on the host against its own list. Any other key
+    is `invalid-request`.
+  - **Refused before anything runs**: `backup-running` (a backup or restore asked here is starting or running: its
+    record says so and its process lives; a second one, and every other operation but `doctor`, are refused while it
+    does), `upgrading` and `running` (an upgrade installs, or an import, a pi update or a canary runs), `no-detached-run`
+    (Windows, or Linux with no `systemd-run` on the worker's PATH), `not-managed` (no service manager runs the worker:
+    `PI_SERVICE_MANAGED`), `env-unsafe` (the `.env` cannot be read as the services read it), `no-backup-dir` (it names no
+    `PI_BACKUP_DIR`), `backup-unknown` (a restore's id is not in the host's list: folders under `PI_BACKUP_DIR` that
+    hold a `manifest.json`, the folder and the manifest this account's and closed to group and others, never a link).
+  - **The plan** runs the command's own check as the worker's bounded child (`node <cli.mjs> backup <folder> --check
+    [--with-sessions] --json` or `restore <folder> --check --json`, 50 seconds, its output cut at 256 KiB, the small
+    environment `childEnvOf` passes), and its check's refusals are the plan's: `backup-newer`, `backup-unreadable`,
+    `checksum-mismatch`, `valkey-absent`, `valkey-unknown`, `writer-system-unit`, `writer-unknown`, `folder-in-store`,
+    `setup-busy`, `env-unsafe`; a line that does not read is `process-failed`, a check past its bound `process-timeout`.
+    `backup`'s plan is `{ mode, sessions, scope, valkey, writers, entries, bytes, secret, jobs, jobsMore, drainMin,
+    manager, last, backups }` and `restore`'s `{ backup, at, release, from, sameHost, scope, entries, bytes, secret,
+    withSessions, volume, valkey, oneShots, oneShotsMore, windows, held, heldMore, newer, notes, writers, jobs, jobsMore,
+    mode, drainMin, manager, last }` (`backupPlanOk`): `writers` of `BACKUP_WRITERS`, `secret` (a backup's) of
+    `BACKUP_SECRET_STORES` or (a restore's) a count, each one-shot `{ type, number, flow }`, each window `{ window,
+    shortMicros }`, held jobs by their published id, `notes` of `BACKUP_NOTES`, `manager` `systemd` or `launchd`, `last`
+    the newest run's `{ op, backup, state, reason, at, endedAt, stoppedSec, entries }`. Never a path, a message, a
+    target or a label. The digest binds the folder of backups, the mode, the manager, this process's boot, what stops,
+    the scope, the secret stores and the sessions (a backup's), or the backup's id, its manifest's sha256, its time, its
+    release and what it brings back (a restore's), and with `interrupt` which jobs run.
+  - **The apply** takes the setup lock, plans again (`plan-stale` on another digest), writes the run's record
+    (`starting`), gives the lock back and starts the run where its manager keeps it: `systemd-run --user --collect
+    --quiet --unit=pi-dispatch-backup-<12 hex of the request's id> --working-directory=<deployment>
+    --setenv=PATH=<the worker's> --property=RuntimeMaxSec=21600 -- <node> <cli.mjs> <verb> <folder> <flags> --report`,
+    or a launchd job `com.pi-dispatch.backup.<12 hex>` from `<deployment>/.pi-dispatch-backup-run.plist` (0600,
+    `RunAtLoad`, `KeepAlive` false, its output in `.pi-dispatch-backup-run.log`) bootstrapped into `gui/<uid>`. The
+    flags are `--drain` or `--yes` and `--with-sessions` for a backup, `--yes` and `--drain` for a restore. It answers
+    `applied` with the effect `start-backup` or `start-restore` at once; a manager that does not take the run is
+    `process-failed`, its record `refused`/`not-started`.
+  - **The ending comes back** through the record (`INT-BACKUP-MANIFEST`, "The run's record"), which the worker
+    publishes at `host:backups:<host>` at its start and every minute after (TTL 15 minutes): `{ v, host, at, dir, backups,
+    more, unsafe, last }`, `dir` whether the `.env` names a folder (never its value), `backups` the newest 20 of the list
+    (`{ id, at, scope, release, from, entries, bytes, withSessions, newer }`), `last` the newest run as judged now.
+  - **No setup child operation for either** (`HOST_CHILD_OPERATIONS`): only a worker's service manager keeps the run.
+  - **The vocabulary** gains the operations `backup` and `restore`, the reasons `no-backup-dir`, `no-detached-run`,
+    `backup-running`, `backup-unknown`, `backup-newer`, `backup-unreadable`, `checksum-mismatch`, `valkey-absent`,
+    `valkey-unknown`, `writer-system-unit`, `writer-unknown` and `folder-in-store`, and the effects `start-backup` and
+    `start-restore`. The console waits 60 seconds for their plans and 90 for their applies (`BACKUP_LIMITS`). The request
+    consumer hands an apply who asked (`by`, a token's name), which the record names.
 - **AMENDED 2026-12-10 (#1293, PR 6c), `pi-update` and `canary` as built, and a worker's children stopped gracefully**:
   - **A worker's children** (`doctor-spawner.mjs`, which every child of the worker uses: doctor, the update look and
     reconcile, an import, a pi update, a canary) are ended, when the worker stops or restarts, by their process group's
@@ -17279,6 +17327,10 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
 
 - **Status**: **IMPLEMENTED** (issue #1293, PR 4, 2026-12-10). `worker/src/env-registry.mjs`, held by
   `worker/test/env-registry.test.mjs`.
+- **AMENDED 2026-12-10 (#1322, #1293 PR 11)**: `PI_BACKUP_DIR`, the 167th key: the worker's, `restart` `live` (the worker
+  reads it from the `.env` at each backup or restore request), class `local` with its own reason: it is where a host
+  writes copies of its secrets and where a restore reads its `.env` back from, so a value chosen from another host's
+  console could make a restore read a folder someone else wrote. Every other path key was `local` already.
 - **What it is**: one frozen entry per `.env.example` key (`ENV_REGISTRY`, 166 keys), the one table every browser path
   that changes a host's `.env` reads, both ways against `.env.example`. Each entry: `component` (worker, receiver,
   console, gateway, cli; a key may serve several); `parse`, the reader's own parse of one value, `loadConfig`'s helpers
@@ -20653,7 +20705,26 @@ is said before a run draws it.
   `generation` the higher of the two.
 - **Changes**: a field a later release adds that an older restore may ignore needs no new `format`; one an older
   restore would misread raises it.
-- **Traces to**: `REQ-BACKUP-RESTORE`, `DES-BACKUP-RESTORE`, `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-RUN-BUDGET-LEDGER`
+- **AMENDED 2026-12-10 (#1322, #1293 PR 11), the run's record**: `.pi-dispatch-backup-run.json` in the deployment folder
+  (`BACKUP_RUN_FILE`, mode `0600`, each write whole and renamed into place), one object `{ v, id, op, backup, by,
+  askedAt, manager, unit, state, reason, pid, startedAt, endedAt, stoppedSec, facts }` (`parseRunRecord`): `v` 1, `id`
+  the host request's 32 hex (null by hand), `op` `backup` or `restore`, `backup` the folder's name, `by` a token's name,
+  `manager` and `unit` the service manager and the unit or label that keeps the run, `state` of `BACKUP_RUN_STATES`
+  (`starting`, `running`, `completed`, `refused`, `failed`, `unknown`), `reason` of `BACKUP_ENDING_REASONS` or null, `pid`
+  the command's, `stoppedSec` how long the first stop was before everything started again, `facts` counts (`entries`,
+  `bytes`, `secret`, `restored`, `kept`, `skipped`) and `scope`. The worker writes it `starting` before the run; the
+  command, given `--report`, rewrites it `running` with its pid as it begins and with its ending as it ends. Never a
+  message, a path or a job's text. A reader judges a `starting` record older than two minutes `unknown`/`not-started`
+  and a `running` one whose pid is gone (or older than six hours) `unknown`/`interrupted` (`runNow`). A file another
+  account could change is not read.
+- **AMENDED 2026-12-10 (#1322, #1293 PR 11), the checks' `--json`**: `backup <folder> --check [--with-sessions] --json`
+  prints one line `{ v, ok, op, scope, valkey, writers, entries, bytes, links, secret, sessions }` and changes nothing;
+  `restore <folder> --check --json` one line `{ v, ok, op, manifestSha256, at, release, from, sameHost, scope, entries,
+  bytes, secret, withSessions, volume, valkey, oneShots, oneShotsMore, windows, held, heldMore, newer, notes, writers }`;
+  a refusal `{ v: 1, ok: false, reason }`, its reason of `BACKUP_ENDING_REASONS`. `--json` goes with `--check` alone,
+  `--check` takes no `--report`.
+- **Traces to**: `REQ-BACKUP-RESTORE`, `DES-BACKUP-RESTORE`, `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-RUN-BUDGET-LEDGER`,
+  `INT-HOST-REQUESTS`
 
 ## Revision History
 
@@ -21366,3 +21437,4 @@ is said before a run draws it.
 | 2026-12-10 (#1293, PR 6c, pi on a host and the canary) | **`INT-HOST-REQUESTS` IMPLEMENTED for `pi-update` and `canary`**, AMENDED with them as built: a worker's children ended by their group's SIGTERM and `CHILD_STOP_GRACE_MS` before the SIGKILL, a run's own executable, argv, environment, folder, bound and `onEnd`, `graceAtBound`; `pi-update`'s plan (the account's own pi, `no-own-pi`, the look's newest and checks, `last`), its digest (the pi's path and version), its apply under the setup lock until the child ends, the child's small environment, the version read again and published; `canary`'s input (the CLI's five options, each its own shape), its plan (the sources kept here, each replay's share, the bound, `last`), its refusals (`canary-venue`, `canary-model`, `canary-no-sources`, `canary-busy`), its digest and its child (its bound a SIGTERM and a grace), and the canary's one stop handler; PR 6b's sign-in session stopped as a cancel is (its cancel line, its 2 s grace, then the kill), the worker's stop awaiting it; beside PR 8's `upgrade`, a pi update and a canary refused `upgrading` and an upgrade refused `running` while either runs, and a stopping worker waiting for an install up to `CHILD_STOP_GRACE_MS` without signalling its npm (`untilUpgradeDone`); the PR 6a bullet "`canary` is not built" SUPERSEDED. **`INT-UPDATES-KEYS` AMENDED**: `updates:pi-update:<host>` `{ v, host, at, state, before, after }`, 7 days, read for the hosts whose look was read. **UNCHANGED, checked**: `INT-HOST-REGISTRY-CONTRACT` (no new row field), `INT-HOST-SEAL-KEY` (no sealed value in either), `INT-CONSOLE-AUDIT-LOG` (two new kinds through the existing funnel, `host-pi-update`, `host-canary`, no new field), `INT-CONSOLE-SETUP-HOST` (no new child operation), `INT-SANDBOX-GATEWAY-CONTRACT` (the browser terminal's enrollment stays the host's: no browser path to it). **Code evidence**: worker/src/setup-contract.mjs -> HOST_OPERATIONS, PI_UPDATE_ENDINGS, CANARY_ENDINGS, CANARY_ENDING_REASONS, HOST_LIMITS; worker/src/host-operations.mjs -> piUpdate, canary, PI_UPDATE_ARGS, canaryArgs, canaryBoundMs, canaryEnding; worker/src/pi-update.mjs; worker/src/canary-host.mjs; worker/src/canary-runtime.mjs -> CANARY_STOP_SIGNALS; worker/src/doctor-spawner.mjs -> CHILD_STOP_GRACE_MS; worker/src/updates.mjs -> updatesPiUpdateKey, parsePiUpdate, readPiUpdates; admin/src/console/host-actions.mjs; admin/src/updates-view.mjs. |
 | 2026-12-10 (#1322, backup and restore) | **NEW `INT-BACKUP-MANIFEST`** (LANDED): `manifest.json` of a backup folder: `format` 1 (always written, a higher one refused), `at`, `scope` (`full` or `files-only`), `host`, `deployment`, `withSessions`, `versions` (the writer's release, which a restore compares with its own), `stores`, `valkey`, `facts` (the deployment's dollar window counters and the held jobs, for `restore --check`), `entries` (store, path, archive name, size, sha256, mode, modification time) and `secret` (with round #1293's `host-seal.key`); the archive name rule and the rules a restore keeps (the seal key only on the host `host` names). |
 | 2026-12-10 (#1322, the security review of #1293 PR 11) | **`INT-BACKUP-MANIFEST` AMENDED**, NEW bullet of the rules a reader also keeps: sources never a link or another account's; manifest.json's sha256 as `--expect-manifest` names it and read again before the first write; each entry's size and sha256 checked again on the bytes copied; a `forge-keys` path a place to write only as a folder `*.pem` or a key path a `.env` names; a `console-tokens` entry put back without the tokens revoked since, its `generation` the higher. |
+| 2026-12-10 (#1322, #1293 PR 11, Back up now and Restore) | **`INT-HOST-REQUESTS` IMPLEMENTED for `backup` and `restore`**, AMENDED with them as built: inputs with no path (`{ jobs, sessions }`, `{ backup, jobs }` with `BACKUP_ID_RE`), the refusals before anything runs (`backup-running`, `no-detached-run`, `no-backup-dir`, `backup-unknown` among them), the plan as the command's own `--check --json` held to `backupPlanOk`, the digest, the apply (the record written, the lock given back, a transient `systemd-run` unit or a launchd job of its own, the fixed argument vector), the ending published at `host:backups:<host>`, every other operation but doctor refused while one runs, the new reasons and effects, the console's 60 and 90 second waits. **`INT-ENV-REGISTRY` AMENDED**: `PI_BACKUP_DIR`, `local`, read live. **`INT-BACKUP-MANIFEST` AMENDED**: NEW "the run's record" (`.pi-dispatch-backup-run.json`, `parseRunRecord`, `runNow`) and "the checks' `--json`". **UNCHANGED, checked**: `INT-HOST-REQUESTS`' version (1: two operations an older worker answers `unsupported`), `INT-HOST-REGISTRY-CONTRACT` (the list is a key of its own, not a row field), `INT-HOST-SEAL-KEY`, `INT-CONSOLE-AUDIT-LOG` (two new kinds through the existing funnel, `host-backup` and `host-restore`), `INT-RUN-HISTORY-FILE-CONTRACT` (read and copied only). |

@@ -602,6 +602,24 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: Back up now and Restore from the console (#1322, #1293)
+
+A person backs a host up and restores it from the Backup card of Updates; the host's worker runs the deployment's own
+`pi-dispatch backup` or `restore` as a run its service manager keeps (a transient systemd unit, a launchd job), after a
+preview ([backup.md](backup.md#back-up-now-and-restore-in-the-console)). The commands gain `--check --json` and
+`--report`, and both now take the deployment's setup lock. **Release the worker and the console together**: a worker of
+an earlier release answers both requests as an operation it does not know (`unsupported`), and the console says so;
+nothing is done. The job image and the receiver have no change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Deployment `.env` | NEW key `PI_BACKUP_DIR`, the folder a host's backups go into, each a new folder named for its time. Unset, that host offers no Back up now. The worker reads it at each request, so setting it needs no restart. Changed only on the host's own console, or in the file. |
+| Deployment folder | New file `.pi-dispatch-backup-run.json` (0600), the record of the last backup or restore the console asked for, written by the worker and rewritten by the run; on macOS `.pi-dispatch-backup-run.plist` and `.pi-dispatch-backup-run.log` beside it, removed or replaced by the next run. None is backed up. A backup or restore holds the setup lock (`.pi-dispatch-setup.lock`) while it runs. |
+| Valkey keys | NEW `host:backups:<host>` `{ v, host, at, dir, backups, more, unsafe, last }`, 15 minutes, published every minute by each host's worker from its files. Deleting it changes nothing; nothing to move. |
+| Console audit log | Two new write kinds, `host-backup` and `host-restore`. |
+| Mixed versions | A console of an earlier release shows no Backup card. A backup taken by hand with a release before this one restores as before: its manifest is unchanged. A backup run by hand now waits for an upgrade or a pi update that holds the setup lock, and is refused while one does. |
+| Job data, run records | Nothing changes, and no version moves. |
+
 ### Unreleased: Update pi on a host, Run canary from Models, and a worker's children stopped gracefully (#1293)
 
 A person updates the pi a host's worker account runs as its own from Updates (Update pi on each host), and runs a model
