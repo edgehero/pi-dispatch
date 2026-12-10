@@ -130,6 +130,8 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
     if (way.transport === "child") return { transport: "child", operation: way.operation };
     const queue = queueFor(host);
     const id = random(16).toString("hex");
+    // One stamp for the request and its seal: the host refuses a sealed value whose stamp is not fresh (no replay).
+    const requestedAt = Number(now());
     let sendInput = hostInputOf(op, input);
     if (secret !== null) {
       // Sealed to the key the row publishes now, which must be the one the preview named: a key that changed between the
@@ -137,7 +139,7 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
       if (way.row?.sealKeyId !== secret.keyId) { secret.value.fill(0); return refused("seal-key-changed"); }
       let sealed;
       try {
-        sealed = sealForHost({ sealKey: way.row.sealKey, sealKeyId: way.row.sealKeyId, binding: { id, host, key: input.key, op }, value: secret.value });
+        sealed = sealForHost({ sealKey: way.row.sealKey, sealKeyId: way.row.sealKeyId, binding: { id, host, key: input.key, op, requestedAt }, value: secret.value });
       } catch {
         return refused("no-seal-key");
       } finally {
@@ -145,7 +147,7 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
       }
       sendInput = { ...sendInput, sealed };
     }
-    const sent = await enqueueHostRequest(queue, { id, host, by, op, phase, input: sendInput, ...(phase === "apply" ? { expected } : {}) }, { now });
+    const sent = await enqueueHostRequest(queue, { id, host, by, op, phase, input: sendInput, ...(phase === "apply" ? { expected } : {}) }, { now: secret !== null ? () => requestedAt : now });
     if (sent.refused) return refused(sent.refused);
     if (sent.state !== "pending") return phase === "apply" ? { state: "unknown", reason: "host-did-not-answer", transport: "queue" } : refused("unavailable");
     const waited = await waitHostRequest(queue, id, { timeoutMs: phase === "plan" ? planWaitMs : applyWaitMs, pollMs, now, host, op, ...(sleep ? { sleep } : {}) });

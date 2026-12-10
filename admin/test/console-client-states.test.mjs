@@ -2512,6 +2512,18 @@ stateTest("Generate secret: the value the confirm answers is shown once in the s
     if (ending === "pagehide") w.windowEvent("pagehide", { persisted: false });
     assert.equal(w.document.body.textContent.includes(value), false, ending);
   }
+  // A partial or unknown answer that may have written it: its words of what is known lead, then the value once; a refusal
+  // without one draws its bar as any refusal does (#1293 PR 5 review).
+  const said = "Whether mini1 wrote WEBHOOK_SECRET is not known: mini1's worker did not answer in time; the request expires two minutes after it was asked.";
+  const partial = await bootProviderKeys();
+  partial.submit(partial.document.querySelector('form[data-action="host-webhook-secret"]'));
+  await partial.fetch.open("/api/act/host-webhook-secret/preview").answer(200, { ok: true, ticket: "gen-ticket", html: bar() });
+  slotOf(partial).querySelector("[data-confirm]").click();
+  await partial.fetch.open("/api/act/host-webhook-secret/confirm").answer(409, { error: said, html: String(refusalHtml({ where: "confirm", sentence: said, status: 409, state: "partial" })), secretShown: { host: "mini1", key: "WEBHOOK_SECRET", forge: "GitHub", value, written: "maybe" } });
+  assert.equal(text(partial.document.querySelector("[data-secret-shown] code")), value);
+  assert.ok(text(slotOf(partial)).includes(`${said} Copy it now: it is shown only here, once, and never again.`), text(slotOf(partial)));
+  partial.windowEvent("pagehide", { persisted: false });
+  assert.equal(partial.document.body.textContent.includes(value), false);
   // A value of another shape is never drawn.
   const w = await bootProviderKeys();
   w.submit(w.document.querySelector('form[data-action="host-webhook-secret"]'));

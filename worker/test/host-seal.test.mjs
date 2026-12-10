@@ -11,7 +11,7 @@ import { hostInputOf, sealedShape as contractShape } from "../src/setup-contract
 // seals to it for one request: an ephemeral key, HKDF-SHA256, AES-256-GCM, the request's id, host, key and op bound.
 
 const uid = process.getuid();
-const binding = { id: "a".repeat(32), host: "mini2", key: "WEBHOOK_SECRET", op: "env-set" };
+const binding = { id: "a".repeat(32), host: "mini2", key: "WEBHOOK_SECRET", op: "env-set", requestedAt: 1_800_000_000_000 };
 const keyDir = () => fs.realpathSync(tempDir("host-seal-"));
 const made = (dir = keyDir()) => {
 	const got = loadHostSealKey({ dir });
@@ -70,7 +70,7 @@ test("another host's key id, another request's binding and a flipped byte each r
 	assert.deepEqual(openSealed({ sealed, hostKey: other, binding }), { refusal: "seal-invalid" }, "another host's key");
 	assert.deepEqual(openSealed({ sealed: { ...sealed, keyId: other.keyId }, hostKey: other, binding }), { refusal: "seal-invalid" }, "another host's key, its id claimed");
 	assert.deepEqual(openSealed({ sealed: { ...sealed, keyId: other.keyId }, hostKey: key, binding }), { refusal: "seal-invalid" }, "the right key, but a value that names another key id: only its own id is opened");
-	for (const [field, value] of [["id", "b".repeat(32)], ["host", "mini3"], ["key", "GITLAB_TOKEN"], ["op", "env-unset"]]) {
+	for (const [field, value] of [["id", "b".repeat(32)], ["host", "mini3"], ["key", "GITLAB_TOKEN"], ["op", "env-unset"], ["requestedAt", binding.requestedAt + 1]]) {
 		assert.deepEqual(openSealed({ sealed, hostKey: key, binding: { ...binding, [field]: value } }), { refusal: "seal-invalid" }, `another ${field}`);
 	}
 	const flip = (b64, at) => {
@@ -89,6 +89,7 @@ test("another host's key id, another request's binding and a flipped byte each r
 	// Sealing refuses a key whose id is not its own, and a binding that is not whole.
 	assert.throws(() => sealForHost({ sealKey: key.sealKey, sealKeyId: other.keyId, binding, value: "x" }), { code: "SEAL_KEY" });
 	assert.throws(() => sealForHost({ sealKey: key.sealKey, sealKeyId: key.keyId, binding: { ...binding, op: "" }, value: "x" }), { code: "SEAL_BINDING" });
+	assert.throws(() => sealForHost({ sealKey: key.sealKey, sealKeyId: key.keyId, binding: { ...binding, requestedAt: undefined }, value: "x" }), { code: "SEAL_BINDING" }, "never sealed without the request's stamp");
 	assert.throws(() => sealForHost({ sealKey: key.sealKey, sealKeyId: key.keyId, binding, value: "x".repeat(4097) }), { code: "SEAL_VALUE" });
 	assert.equal(SEAL_INFO, "pi-dispatch host seal v1");
 });

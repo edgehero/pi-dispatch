@@ -673,7 +673,8 @@ travels to the host that writes it sealed to that host's own key ([secret values
   `host_seal_key_refused`; such a host, a Windows host and a worker from before sealed values publish no key, and the
   console offers no secret form for them.
 - The console seals a value when you confirm, to the key id the preview named, for that one request: the request's id,
-  the host, the key and the operation are bound in, so a sealed value opens for nothing else. Valkey only ever holds the
+  the host, the key, the operation and when it was asked are bound in, so a sealed value opens for nothing else, and a
+  copy put back later is refused as stale. Valkey only ever holds the
   sealed form, and the request's job is removed once the host answers. The host's plan never carries the value: it says
   whether the slot is set (Add) or not (Replace), and Replace is its own action behind a danger confirm.
 - Deleting `host-seal.key` and restarting the worker makes a new key: anything sealed to the old one is refused, and the

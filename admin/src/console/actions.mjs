@@ -3545,14 +3545,15 @@ const clockOf = (deps) => (typeof deps.now === "function" ? deps.now() : Date.no
  * of its work). `state` names the bar's state when the status alone cannot; `sentenceHtml` is the bar's own markup of
  * the same words, for a sentence that names code (an action, a field).
  */
-function refuse(ctx, where, status, error, state = null, sentenceHtml = null, policyRefusal = false) {
+function refuse(ctx, where, status, error, state = null, sentenceHtml = null, policyRefusal = false, extra = null) {
   if (ctx.session?.role === "agent" && !policyRefusal) {
     error = `${ctx.agentAction ?? "action"} ${where} refused (${state ?? (status >= 500 ? "unavailable" : "invalid")}); an operator can inspect the deployment and preview it for the detailed diagnosis`;
     sentenceHtml = null;
+    extra = null;
   }
   // Loader and tool diagnostics name machine indexes; the browser names the row its table displays.
   error = String(error).replace(/\b(trigger|pause window|scoped limit) at index (\d+)\b/g, (_m, what, n) => `${what} row ${Number(n) + 1}`);
-  return ctx.json(status, { error, html: String(refusalHtml({ where, sentence: error, status, state, sentenceHtml })) });
+  return ctx.json(status, { error, html: String(refusalHtml({ where, sentence: error, status, state, sentenceHtml })), ...(extra ?? {}) });
 }
 
 /**
@@ -3981,7 +3982,10 @@ async function confirmOne(ctx, action, entry, { actor, tag, actx, flight }) {
   if (result?.[AUDIT]) return refuse(ctx, "confirm", 500, AUDIT_FAILED, "audit");
   // A refusal the apply marks `partial` came after part of the write was made (the kill switch reached some queues), so
   // its bar says what may have changed and offers Look again; any other was refused before anything was written.
-  if (typeof result?.invalid === "string") return refuse(ctx, "confirm", 409, result.invalid, result.partial === true ? "partial" : "changed");
+  // Issue #1293 (PR 5): a value only this answer carries (Generate secret's, where the write may have landed) goes back to
+  // the confirm that made it on a partial refusal too, never to the audit row, the flash or a log.
+  const once = action.answersOnce === true && result?.partial === true && result?.secretShown && typeof result.secretShown === "object" ? { secretShown: result.secretShown } : null;
+  if (typeof result?.invalid === "string") return refuse(ctx, "confirm", 409, result.invalid, result.partial === true ? "partial" : "changed", null, false, once);
   // Issue #1175: every outcome but a clean refusal drops the question reads: one that answered and one whose answer is
   // not known ("whether the answer was taken is not known"), which may have landed.
   if (action.forgetsQuestions === true) forgetQuestions(deps);

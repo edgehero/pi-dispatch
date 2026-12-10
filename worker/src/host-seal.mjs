@@ -9,8 +9,9 @@
  *                  (`sealKeyId`, the first 16 hex of the SHA-256 of those bytes) are published in the host's registry row.
  *   Sealing        (the console) an ephemeral X25519 pair per value; the shared secret through HKDF-SHA256, the salt the
  *                  ephemeral public key and then the host's, the info `pi-dispatch host seal v1`, to a 32-byte AES-256-GCM
- *                  key; a 12-byte random nonce; the additional data the request's `id`, `host`, key name and `op`, so a
- *                  sealed value opens only for the request it was made for. `{ v: 1, keyId, epk, nonce, ct }`, `ct` the
+ *                  key; a 12-byte random nonce; the additional data the request's `id`, `host`, key name, `op` and
+ *                  `requestedAt`, so a sealed value opens only for the request it was made for, and only while it is
+ *                  fresh (the host refuses a stamp older than a request's two minutes: no replay). `{ v: 1, keyId, epk, nonce, ct }`, `ct` the
  *                  ciphertext with its 16-byte tag after it.
  *   Opening        (the host) only with its own key id; any failure is `seal-invalid` and writes nothing. The value goes
  *                  to the `.env` writer and nowhere else: never a log, a result, an audit row or the registry.
@@ -50,10 +51,17 @@ export function sealPublicKeyBytes(b64) {
 
 export { parseSealKey } from "./host-registry.mjs";
 
-/** The additional data a sealed value is bound to: the request's id, its host, the key's name and the operation. */
-function additionalData({ id, host, key, op }) {
+/**
+ * The additional data a sealed value is bound to: the request's id, its host, the key's name, the operation, and when the
+ * console asked (`requestedAt`, the request's own stamp, in epoch ms). The time closes replay (security review of #1293
+ * PR 5): a sealed request's job is removed as it ends, so its id is free again, and a writer of Valkey who copied it
+ * could put it back weeks later under a fresh stamp and write the old value over a newer one. The stamp is in the tag,
+ * so the copy keeps its old one, which the host refuses as older than a request's two minutes.
+ */
+function additionalData({ id, host, key, op, requestedAt }) {
 	for (const v of [id, host, key, op]) if (typeof v !== "string" || v === "") throw Object.assign(new Error("seal binding incomplete"), { code: "SEAL_BINDING" });
-	return Buffer.from(JSON.stringify([SEAL_INFO, id, host, key, op]), "utf8");
+	if (!Number.isSafeInteger(requestedAt) || requestedAt < 0) throw Object.assign(new Error("seal binding incomplete"), { code: "SEAL_BINDING" });
+	return Buffer.from(JSON.stringify([SEAL_INFO, id, host, key, op, requestedAt]), "utf8");
 }
 
 function aesKey(shared, epkRaw, hostRaw) {
