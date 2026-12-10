@@ -1,5 +1,6 @@
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
+import { SUBSCRIPTION_ROUTE_LIMIT, SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute, subscriptionTokenShaped } from "./subscription-routes.mjs";
 
 /**
  * Credentials renewed for a running job, the worker's half (issue #888, part 3, `INT-CREDENTIAL-DROP`,
@@ -34,18 +35,18 @@ export const SUBSCRIPTION_RENEW_BEFORE_MS = 10 * 60_000;
 export const SUBSCRIPTION_DEADLINE_AHEAD_MS = 30 * 60_000;
 /** A credential this close to running out, with no renewal, stops the job. */
 export const CREDENTIAL_STOP_BEFORE_MS = 2 * 60_000;
-/** The subscription token's variable by provider (auth-connections.mjs `prepareSnapshot`'s `env`). */
-const SUBSCRIPTION_VARS = Object.freeze({ openai: "OPENAI_API_KEY", anthropic: "ANTHROPIC_OAUTH_TOKEN" });
 
 // Held to the runner's parseCredentialDrop and subscription guard by credential-refresh.test.mjs.
 // A successful rename is not delivery if the runner must refuse the bytes it contains.
 export const credentialDropTokenAllowed = (token) => typeof token === "string" && /^[\x21-\x7e]{8,4096}$/.test(token);
-const subscriptionShaped = (row) => Object.hasOwn(SUBSCRIPTION_VARS, row?.provider)
+// A row's provider, token variable and token shape are its route's (subscription-routes.mjs, issue #1397); a provider
+// with no route makes the row unusable, never another provider's.
+const subscriptionShaped = (row) => SUBSCRIPTION_ROUTE_PROVIDERS.includes(row?.provider)
 	&& typeof row.connectionId === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(row.connectionId)
 	&& [row.generation, row.expiresAt, row.deadlineAt].every((value) => Number.isSafeInteger(value) && value >= 0)
 	&& row.expiresAt > row.deadlineAt && credentialDropTokenAllowed(row.token)
-	&& (row.provider === "openai" ? !row.token.startsWith("sk-") : row.token.startsWith("sk-ant-oat"));
-const subscriptionRow = (snapshot) => ({ provider: snapshot.provider, connectionId: snapshot.connectionId, generation: snapshot.generation, expiresAt: snapshot.expiresAt, deadlineAt: snapshot.deadlineAt, token: snapshot.env?.[SUBSCRIPTION_VARS[snapshot.provider]] });
+	&& subscriptionTokenShaped(row.provider, row.token);
+const subscriptionRow = (snapshot) => ({ provider: snapshot.provider, connectionId: snapshot.connectionId, generation: snapshot.generation, expiresAt: snapshot.expiresAt, deadlineAt: snapshot.deadlineAt, token: SUBSCRIPTION_ROUTE_PROVIDERS.includes(snapshot.provider) ? snapshot.env?.[subscriptionRoute(snapshot.provider).env] : undefined });
 
 /**
  * Make the drop folder beside `jobDir`, fresh and owner-only (0700, the inbox's rule), and return its path, or null when it
@@ -147,7 +148,7 @@ export function makeCredentialRefresher({ dir, forge = null, subscriptions = [],
 		if (!state.dirty || stopped || state.expired) return;
 		try {
 			const drop = payload();
-			if (!Number.isSafeInteger(drop.seq) || drop.seq < 1 || (drop.forge !== null && !credentialDropTokenAllowed(drop.forge.token)) || drop.subscriptions.length > 2 || !drop.subscriptions.every(subscriptionShaped)) throw new Error("unusable credential drop");
+			if (!Number.isSafeInteger(drop.seq) || drop.seq < 1 || (drop.forge !== null && !credentialDropTokenAllowed(drop.forge.token)) || drop.subscriptions.length > SUBSCRIPTION_ROUTE_LIMIT || !drop.subscriptions.every(subscriptionShaped)) throw new Error("unusable credential drop");
 			// Register new literal secrets before a tool can print one. A failed collector
 			// prevents publication, just like a failed disk write.
 			onCredentials(drop);

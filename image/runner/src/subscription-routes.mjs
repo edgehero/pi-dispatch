@@ -1,0 +1,134 @@
+/**
+ * The subscription route table (issue #1397): one frozen entry per provider a subscription connection may bind, holding
+ * every value the code once chose between ChatGPT and Claude with a two-way test (`provider === "openai" ? x : y`). Such
+ * a test handed every provider that was not `openai` Claude's value, so a third provider would have run on Claude's
+ * variable, endpoint and token shape without a word. Now a new provider is one entry here, and a provider with none is
+ * refused: `subscriptionRoute` throws, and a membership test reads `SUBSCRIPTION_ROUTE_PROVIDERS`. No caller has a
+ * fallback.
+ *
+ * Data only, with no import: the read-only policy parser (auth-policy.mjs), the console and the runner all read it, and
+ * none of them may pull in an adapter, OAuth code or a provider SDK (auth-policy.test.mjs bundles the parser to check).
+ * image/runner/src/subscription-routes.mjs is a byte-identical copy, since the runner cannot import the worker
+ * (image/runner/test/community-auth-adapter.test.mjs holds the two equal).
+ *
+ * Each field is read by a branch that existed before the table:
+ * - `name`: the subscription as doctor's lines name it.
+ * - `company`: the provider that signs a connection in, revokes it and reports its usage, as the console's auth previews
+ *   name it.
+ * - `env`: the variable the job's access token travels in (auth-connections.mjs `prepareSnapshot`, the credential drop,
+ *   the runner's `subscriptionAccess`).
+ * - `keyEnv`: the variables pi reads the provider's key from. A request option that sets one of any route's to anything
+ *   but the access token is an override (subscription-credentials.mjs `subscriptionRequestOverrides`).
+ * - `clearEnv`: `keyEnv` and the variable that points the provider elsewhere, which a second pi runtime in the runner is
+ *   built without (`withoutSubscriptionEnv`, issue #1245).
+ * - `store`: the credential type under which the runner puts the token, or its stand-in, into pi's AuthStorage.
+ * - `inject`: the request option the token is put in (pi's `apiKey`, which `getAuth` and `prepareRequest` read).
+ * - `authHeaders`: the request headers that carry the route's credential or pick its account, lower case. The runner
+ *   takes every route's off a subscribed call (subscription-credentials.mjs `AUTH_HEADERS`, their union), and a caller
+ *   that sets one is an override.
+ * - `api`, `baseUrl`: the one api and endpoint a subscription call may use (`auth.check`,
+ *   `validateSubscriptionRequest`, and a community adapter's registration).
+ * - `token`: the access token's shape, a name in `SUBSCRIPTION_TOKEN_SHAPES`.
+ * - `native`: pi's own provider carries the subscription, so every registration of the provider is refused. False is a
+ *   reviewed community adapter that registers it: staged, verified, loaded and sealed, its legacy pi-ai calls refused.
+ * - `decisions`: whether a decision model (a watch, question-group or answer decision role, `models.classify`) may run
+ *   on the subscription.
+ * - `catalog`: the pi catalog the connection's models must be in (subscription-catalog.mjs `SUBSCRIPTION_CATALOGS`,
+ *   held equal by worker/test/subscription-routes.test.mjs), or null. A quota refusal named for it is also taken.
+ * - `quota.usage`: the quota is read from the adapter's usage endpoint, so a throttle (any 429, which the runner marks
+ *   with the provider) invalidates the reading and reads it again.
+ * - `quota.needsUsage`: admission reads usage first when the stored reading is stale.
+ * - `quota.extraUsage`: the usage read says whether paid extra usage is on, and admission without a credit needs it
+ *   known off. Where it is false, doctor names each connection with no credit (`notionalChatgptChecks`).
+ * - `quota.reserve`: the deployment quota reserve (`PI_QUOTA_RESERVE_PERCENT`) holds its jobs.
+ * - `quota.normalizer`: which normalizer reads the adapter's usage payload (subscription-quota.mjs).
+ * - `quota.events`: a quota code may come as an error event inside a 200 event stream on `api`, which the runner reads.
+ * - `refreshFetch`: where the runner swaps in a renewed token at the transport and repeats a 401 once
+ *   (subscription-refresh-fetch.mjs), or null: a POST to `path` on `baseUrl`'s origin whose `header` holds `scheme`, a
+ *   space and a token this job was issued, and that carries none of the `unless` headers (another credential, which is
+ *   left as it is).
+ */
+
+const freeze = (value) => {
+	for (const inner of Object.values(value)) if (inner !== null && typeof inner === "object") freeze(inner);
+	return Object.freeze(value);
+};
+
+export const SUBSCRIPTION_ROUTES = freeze({
+	openai: {
+		provider: "openai",
+		name: "ChatGPT",
+		company: "OpenAI",
+		env: "OPENAI_API_KEY",
+		keyEnv: ["OPENAI_API_KEY"],
+		clearEnv: ["OPENAI_API_KEY", "OPENAI_BASE_URL"],
+		store: "api_key",
+		inject: "apiKey",
+		authHeaders: ["authorization", "api-key", "openai-organization", "openai-project"],
+		api: "openai-responses",
+		baseUrl: "https://api.openai.com/v1",
+		token: "not-sk",
+		native: true,
+		decisions: false,
+		catalog: "openai-codex",
+		quota: { usage: false, needsUsage: false, extraUsage: false, reserve: false, normalizer: "openai", events: true },
+		refreshFetch: null,
+	},
+	anthropic: {
+		provider: "anthropic",
+		name: "Claude",
+		company: "Anthropic",
+		env: "ANTHROPIC_OAUTH_TOKEN",
+		keyEnv: ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN"],
+		clearEnv: ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_BASE_URL"],
+		store: "api_key",
+		inject: "apiKey",
+		authHeaders: ["authorization", "x-api-key", "anthropic-organization-id"],
+		api: "anthropic-messages",
+		baseUrl: "https://api.anthropic.com",
+		token: "sk-ant-oat",
+		native: false,
+		decisions: true,
+		catalog: null,
+		quota: { usage: true, needsUsage: true, extraUsage: true, reserve: true, normalizer: "claude", events: false },
+		refreshFetch: { path: "/v1/messages", header: "authorization", scheme: "Bearer", unless: ["x-api-key"] },
+	},
+});
+
+/**
+ * The providers, in the order every list derived from the table keeps (the policy's `SUBSCRIPTION_PROVIDERS` among
+ * them).
+ */
+export const SUBSCRIPTION_ROUTE_PROVIDERS = Object.freeze(Object.keys(SUBSCRIPTION_ROUTES));
+
+/**
+ * The most subscriptions one job holds: one per provider, so the number of providers. Every count bound reads it (the
+ * credential drop's writer and reader, a resident's snapshots, the runner's entries, a child's adapter roots), never a
+ * literal, and worker/test/subscription-routes.test.mjs refuses a literal bound in the table's readers. It bounds the
+ * count only: two rows of one provider still pass it, and the place that needs them apart says so itself.
+ */
+export const SUBSCRIPTION_ROUTE_LIMIT = SUBSCRIPTION_ROUTE_PROVIDERS.length;
+
+/**
+ * The access token shapes a route's `token` names, the check every reader of a token shares (the store, the drop and
+ * the runner each add their own bounds and grammar).
+ */
+export const SUBSCRIPTION_TOKEN_SHAPES = Object.freeze({
+	// A ChatGPT sign-in's bearer, never an API key: pi's openai-responses route takes a key that does not start with
+	// `sk-` as the sign-in (`isChatGPTSignIn`), so an `sk-` value would leave the subscription for the API.
+	"not-sk": (token) => !token.startsWith("sk-"),
+	// A Claude OAuth token, which pi's anthropic-messages route tells by this text (`isOAuthToken`).
+	"sk-ant-oat": (token) => token.startsWith("sk-ant-oat"),
+});
+
+/** The route of `provider`, or a throw for a provider with none: no caller falls back to another provider's values. */
+export function subscriptionRoute(provider) {
+	if (typeof provider !== "string" || !Object.hasOwn(SUBSCRIPTION_ROUTES, provider)) throw new Error("subscription-route-unknown");
+	return SUBSCRIPTION_ROUTES[provider];
+}
+
+/** Whether `token` is a string of `provider`'s token shape. Throws for a provider with no route. */
+export function subscriptionTokenShaped(provider, token) {
+	const shaped = SUBSCRIPTION_TOKEN_SHAPES[subscriptionRoute(provider).token];
+	return typeof token === "string" && shaped(token);
+}

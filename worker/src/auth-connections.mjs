@@ -4,6 +4,7 @@ import { authError, createAuthStore, validateAuthCredential } from "./auth-store
 import { SUBSCRIPTION_MODEL_NOT_OFFERED, subscriptionModelOffered } from "./subscription-catalog.mjs";
 import { createDefaultAuthAdapters } from "./community-auth-adapters.mjs";
 import { credentialDropTokenAllowed } from "./credential-refresh.mjs";
+import { subscriptionRoute } from "./subscription-routes.mjs";
 
 import { parseAuthConnections } from "./auth-policy.mjs";
 export { parseAuthConnections } from "./auth-policy.mjs";
@@ -55,8 +56,10 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 		const row = config.connections.find((entry) => entry.id === id);
 		try {
 			await validate(row);
-			if (requested.api && requested.api !== (provider === "openai" ? "openai-responses" : "anthropic-messages")) throw authError("auth-capability-unsupported");
-			if (requested.baseUrl && requested.baseUrl.replace(/\/$/, "") !== (provider === "openai" ? "https://api.openai.com/v1" : "https://api.anthropic.com")) throw authError("auth-endpoint-unsupported");
+			// The route's one api and endpoint (subscription-routes.mjs, issue #1397); a bound provider always has a route.
+			const route = subscriptionRoute(provider);
+			if (requested.api && requested.api !== route.api) throw authError("auth-capability-unsupported");
+			if (requested.baseUrl && requested.baseUrl.replace(/\/$/, "") !== route.baseUrl) throw authError("auth-endpoint-unsupported");
 			// Issue #1252: a model the connection's own catalog does not list (a ChatGPT sign-in reaches only its Codex
 			// catalog) fails at its first call whatever the sign-in or the quota says, so it is refused here, before both.
 			if (typeof requested.model === "string" && subscriptionModelOffered(row.adapter, requested.model) === false) throw authError(SUBSCRIPTION_MODEL_NOT_OFFERED);
@@ -125,7 +128,7 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 			// on a renewable lease would make its first unchanged-token extension impossible to deliver.
 			// Keep a rotated grant above durable even when this transport cannot carry its access value.
 			if (renewable && !credentialDropTokenAllowed(current.credential.access)) return { ok: false, managed: true, reason: "auth-capability-unsupported", unavailable: false };
-			const variable = provider === "openai" ? "OPENAI_API_KEY" : "ANTHROPIC_OAUTH_TOKEN";
+			const variable = subscriptionRoute(provider).env;
 			return { ok: true, managed: true, snapshot: { kind: "subscription", provider, connectionId: row.id, adapter: row.adapter, accountGroup: current.accountGroup, generation: current.generation, expiresAt: current.credential.expires, deadlineAt: leaseDeadline, ...(renewable ? { renewable: true, refreshAt: current.credential.earliestRefreshAt ?? null } : {}), bindingSignature: authBindingSignature(row), env: { [variable]: current.credential.access } } };
 		}, { signal });
 	}
@@ -139,7 +142,7 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 		const minimum = snapshot?.renewable === true ? AUTH_RENEWABLE_MIN_RUNWAY_MS : 0;
 		if (!(checked.ok === true && checked.managed === true && snapshot.kind === "subscription" && checked.connectionId === snapshot.connectionId && checked.bindingSignature === snapshot.bindingSignature && checked.generation === snapshot.generation && checked.accountGroup === snapshot.accountGroup && snapshot.expiresAt > snapshot.deadlineAt + margin && snapshot.deadlineAt > now() + minimum)) return false;
 		return store.transaction(snapshot.connectionId, async (saved) => {
-			const variable = snapshot.provider === "openai" ? "OPENAI_API_KEY" : "ANTHROPIC_OAUTH_TOKEN";
+			const variable = subscriptionRoute(snapshot.provider).env;
 			return saved?.state === "connected" && saved.generation === snapshot.generation && saved.adapter === snapshot.adapter && saved.credential?.expires === snapshot.expiresAt && snapshot.env && Object.keys(snapshot.env).length === 1 && snapshot.env[variable] === saved.credential.access && (snapshot.renewable !== true || credentialDropTokenAllowed(saved.credential.access));
 		});
 	}

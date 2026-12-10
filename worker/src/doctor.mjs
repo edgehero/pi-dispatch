@@ -73,6 +73,7 @@ import { EMPTY_USD_FINGERPRINT, usdFingerprint } from "./dollar-fingerprint.mjs"
 import { failoverListUsable, modelSelectionShares, modelSelectionWeight, modelShareText, providerIdProblem, splitModelEntry } from "./model-ref.mjs";
 import { notionalConnection } from "./reserve-estimate.mjs";
 import { COMMUNITY_AUTH_ADAPTERS } from "./community-auth-metadata.mjs";
+import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "./subscription-routes.mjs";
 import { subscriptionCatalogChecks } from "./subscription-catalog-doctor.mjs";
 import { resolveConfiguredModelRuns as resolveDoctorModelRuns, cooldownModelRefs, RADIUS_COST_CAP_LABEL, RADIUS_COST_CAP_FIX } from "./model-observation.mjs";
 import { ignoredOutputCapModels, outputCapView, outputUnboundable } from "./output-cap.mjs";
@@ -7482,7 +7483,9 @@ export async function doctorSubscriptionCredentials(env, { cwd = process.cwd(), 
  * store by the worker's own reader (`readQuota(row)`, null when it could not be read), are compared with the reserve by
  * the rule admission applies (`quotaReserveBlock`), across the whole connection: admission narrows each route to the
  * windows that count for it (the reviewed Fable scope does not hold Opus 5.5), so a window named here may hold some
- * models' jobs and not others. A ChatGPT connection publishes no percentages, so the reserve does not apply to it.
+ * models' jobs and not others. A ChatGPT connection publishes no percentages, so the reserve does not apply to it. Which
+ * connections the reserve holds, and the name each is given, are its route's (`quota.reserve`, `name`,
+ * subscription-routes.mjs, issue #1397).
  *
  * Facts, not warnings, whatever the usage: holding unmarked jobs back is what the reserve was set to do. A reading that
  * could not be read is a warning, `modelCooldownChecks`' rule, and is never said as room. Names a connection by a
@@ -7504,20 +7507,24 @@ export async function quotaReserveChecks(env, { connections, readQuota, triggers
 	const windowName = (row) => `${row.window === "five-hour" || row.window === "seven-day" ? row.window : "other"}${row.scope === "scoped" ? " scoped" : ""} window`;
 	const at = now();
 	const atPercent = (row) => `${windowName(row)} at ${Math.round(row.usedPercent * 10) / 10}%${!Number.isSafeInteger(row.resetAt) ? "" : row.resetAt > at ? ` (resets ${new Date(row.resetAt).toISOString()})` : " (its reset has passed)"}`;
-	if (triggers !== null && rows.some((row) => row?.provider === "anthropic" && row.state !== "other-host")) {
+	const routeOf = (row) => (SUBSCRIPTION_ROUTE_PROVIDERS.includes(row?.provider) ? subscriptionRoute(row.provider) : null);
+	// The names of the routes the reserve holds among this host's own connections, in the table's order ("Claude").
+	const reservedNames = SUBSCRIPTION_ROUTE_PROVIDERS.filter((provider) => subscriptionRoute(provider).quota.reserve && rows.some((row) => row?.provider === provider && row.state !== "other-host")).map((provider) => subscriptionRoute(provider).name).join(" and ");
+	if (triggers !== null && reservedNames !== "") {
 		const file = printable(String(triggers.path ?? ""));
 		const marked = Number.isSafeInteger(triggers.marked) ? triggers.marked : 0;
 		const unusable = { absent: "does not exist here", refused: "does not load", newer: "was written by a newer pi-dispatch" }[triggers.state];
 		const fix = { absent: "put the deployment's triggers file at that path on this host, or point PI_TRIGGERS_FILE at it", refused: "fix the triggers file so it loads (its own line names why)", newer: "upgrade pi-dispatch on this host" }[triggers.state];
-		if (unusable) checks.push({ ok: false, warn: true, label: `Quota reserve ${percent}%: this host's worker reads run.quotaReserve from ${file}, which ${unusable}, so no trigger can use the reserve and every job on its Claude connections waits while a window stands at or above it`, fix });
-		else checks.push({ ok: true, label: `Quota reserve ${percent}%: this host's worker reads run.quotaReserve from ${file}, where ${marked === 0 ? "no trigger sets it, so every job on its Claude connections waits while a window stands at or above the reserve" : `${marked} trigger${marked === 1 ? " sets" : "s set"} it`}` });
+		if (unusable) checks.push({ ok: false, warn: true, label: `Quota reserve ${percent}%: this host's worker reads run.quotaReserve from ${file}, which ${unusable}, so no trigger can use the reserve and every job on its ${reservedNames} connections waits while a window stands at or above it`, fix });
+		else checks.push({ ok: true, label: `Quota reserve ${percent}%: this host's worker reads run.quotaReserve from ${file}, where ${marked === 0 ? `no trigger sets it, so every job on its ${reservedNames} connections waits while a window stands at or above the reserve` : `${marked} trigger${marked === 1 ? " sets" : "s set"} it`}` });
 	}
 	for (const row of rows) {
-		if (row?.state === "other-host" || !["anthropic", "openai"].includes(row?.provider)) continue;
+		const route = routeOf(row);
+		if (row?.state === "other-host" || route === null) continue;
 		const id = typeof row.id === "string" && WORKER_NAME_RE.test(row.id) ? row.id : "CONNECTION";
 		const subject = `Quota reserve ${percent}% (${row.provider} ${id})`;
-		if (row.provider === "openai") {
-			checks.push({ ok: true, label: `${subject}: does not apply, since a ChatGPT connection publishes no usage percentages, so its jobs are never held by it` });
+		if (!route.quota.reserve) {
+			checks.push({ ok: true, label: `${subject}: does not apply, since a ${route.name} connection publishes no usage percentages, so its jobs are never held by it` });
 			continue;
 		}
 		if (!row.accountGroup) {
@@ -7547,7 +7554,9 @@ export async function quotaReserveChecks(env, { connections, readQuota, triggers
 
 /**
  * Issue #1057: one fact line per ChatGPT connection this host owns that sets no `extraUsageCreditMicros`, beside the
- * reserve's per-connection lines and from the same read-only `auth.status` rows (`connections`). Such a connection is
+ * reserve's per-connection lines and from the same read-only `auth.status` rows (`connections`). Since issue #1397 the
+ * line is for each connection whose route cannot see paid extra usage (`quota.extraUsage` false in
+ * subscription-routes.mjs, ChatGPT's route), named by the route's `name`. Such a connection is
  * notional (reserve-estimate.mjs `notionalConnection`): its calls leave the job cost cap and every dollar window. An
  * account with purchased credits can still be billed for calls past its plan, and only that field tells the worker so:
  * with it every call counts and the job's cap may not exceed it (`auth-credit-cap-required`). A fact, never a warning:
@@ -7562,9 +7571,10 @@ export async function notionalChatgptChecks(env, { connections } = {}) {
 	if (!Array.isArray(rows)) return [];
 	const checks = [];
 	for (const row of rows) {
-		if (row?.provider !== "openai" || row.state === "other-host" || !notionalConnection(row)) continue;
+		const route = SUBSCRIPTION_ROUTE_PROVIDERS.includes(row?.provider) ? subscriptionRoute(row.provider) : null;
+		if (route === null || route.quota.extraUsage || row.state === "other-host" || !notionalConnection(row)) continue;
 		const id = typeof row.id === "string" && WORKER_NAME_RE.test(row.id) ? row.id : "CONNECTION";
-		checks.push({ ok: true, label: `ChatGPT connection ${id} sets no extraUsageCreditMicros, so its calls are notional: they leave the job cost cap and every dollar window. If the account has purchased credits, set extraUsageCreditMicros on this connection in the auth connections file to keep its calls counted` });
+		checks.push({ ok: true, label: `${route.name} connection ${id} sets no extraUsageCreditMicros, so its calls are notional: they leave the job cost cap and every dollar window. If the account has purchased credits, set extraUsageCreditMicros on this connection in the auth connections file to keep its calls counted` });
 	}
 	return checks;
 }

@@ -33,6 +33,7 @@
  */
 import { createHash } from "node:crypto";
 import { HOST_LIMITS, INSTANT_MAX_MS } from "@edgehero/pi-dispatch/setup-contract";
+import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
 import { auditedWrite } from "../audited-write.mjs";
 import { hostReasonWords } from "./host-actions.mjs";
 import { ageText } from "./panels/common.mjs";
@@ -45,7 +46,6 @@ const WORKER_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const CONNECTION_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const SESSION_RE = /^[a-f0-9]{32}$/;
 const sha = (v) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
-const PROVIDER_WORDS = Object.freeze({ openai: "OpenAI", anthropic: "Anthropic" });
 const STATE_WORDS = Object.freeze({ connected: "connected", disconnected: "disconnected", "reauth-required": "waiting for a sign-in", "refresh-uncertain": "of an uncertain refresh", "adapter-unavailable": "without a working adapter", unknown: "of a state not known" });
 /** How long the console keeps a session it started (the host's bound and the record's keep), and how many. */
 export const HOST_LOGINS_KEEP_MS = HOST_LIMITS.loginBoundMs + HOST_LIMITS.loginKeepMs;
@@ -88,7 +88,8 @@ function byOf(session) {
   return /^[a-z0-9][a-z0-9._-]{0,31}$/.test(name) ? name : "console";
 }
 
-const providerOf = (plan) => PROVIDER_WORDS[plan?.provider] ?? "its provider";
+/** A plan's provider, the route table's `company` (issue #1397), or "its provider" for one the table does not hold. */
+const providerOf = (plan) => (SUBSCRIPTION_ROUTE_PROVIDERS.includes(plan?.provider) ? subscriptionRoute(plan.provider).company : "its provider");
 
 /** The preview's words for a host's plan: the title first, then what runs, what it changes and what it cannot undo. */
 export function authPlanLines(name, { host, connection, plan, keyId = null }) {

@@ -32,6 +32,7 @@ import { spawn as nodeSpawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { LOGIN_LINK_ORIGINS } from "./auth-login-frames.mjs";
 import { AUTH_STATES, HOST_LIMITS, INSTANT_MAX_MS, connectionName } from "./setup-contract.mjs";
+import { SUBSCRIPTION_ROUTE_PROVIDERS } from "./subscription-routes.mjs";
 
 /** A sign-in session's published record (the family `host:*` already names, `docs/backup.md`): never an answer. */
 export const hostLoginKey = (host, session) => `host:login:${host}:${session}`;
@@ -314,7 +315,7 @@ function windowOf(w) {
  * this host's); `seal` the host's opener (null: `no-seal-key`, since no answer could be opened).
  */
 export function makeAuthOperations({ host, auth = null, logins = null, seal = null, now = Date.now, callMs = HOST_LIMITS.authCallMs, boundMs = HOST_LIMITS.loginBoundMs } = {}) {
-	const provider = (row) => (row.provider === "openai" || row.provider === "anthropic" ? row.provider : null);
+	const provider = (row) => (SUBSCRIPTION_ROUTE_PROVIDERS.includes(row.provider) ? row.provider : null);
 	const stateOf = (row) => (AUTH_STATES.includes(row.state) ? row.state : "unknown");
 	/** What a plan binds of a connection: which one, its provider and adapter, its owner; never a credential. */
 	const binding = (row) => ({ id: row.id, provider: row.provider ?? null, adapter: row.adapter ?? null, ownerHost: row.ownerHost ?? null });

@@ -22212,6 +22212,53 @@ read the row as invalid).
 
 ## DES-HOST-OWNED-SUBSCRIPTION-AUTH
 
+- **One route table (2026-12-10, #1397)**: subscription connections exist for two providers, ChatGPT (`openai`, pi's
+  own openai-responses route) and Claude (`anthropic`, reviewed community adapters). About fifteen places chose between
+  them with a two-way test (`provider === "openai" ? x : y`), which gave every provider that was not `openai` Claude's
+  values, so a third provider would have run on Claude's variable, endpoint, token shape and adapter checks without a
+  word. Now one data-only table holds every value those branches held, one frozen entry per provider:
+  `worker/src/subscription-routes.mjs`, with `image/runner/src/subscription-routes.mjs` byte-identical to it (the runner
+  cannot import the worker, and a test holds the two equal). It imports nothing, so the read-only policy parser, the
+  console (`@edgehero/pi-dispatch/subscription-routes`) and the runner read it. Each field is one a branch read: the
+  token's variable (`env`), pi's key variables (`keyEnv`) and those a second runtime is built without (`clearEnv`), the
+  AuthStorage type (`store`) and request option (`inject`) the token goes in, the one `api` and `baseUrl`, the token's
+  shape (`token`), whether pi's own provider carries the subscription (`native`) or a community adapter registers it,
+  whether a decision model may run on it (`decisions`), its pi `catalog`, its quota behaviour (`quota`: the usage read a
+  throttle re-reads, admission's usage read, paid extra usage, the reserve, the normalizer, codes inside a 200 event
+  stream), the headers that carry its credential or pick its account (`authHeaders`, whose union the runner strips from
+  a subscribed call), where and how the runner swaps in a renewed token (`refreshFetch`: the path, the header, its
+  scheme, and the headers that leave a request as it is), the name doctor gives the subscription (`name`) and the
+  company the console's auth previews name (`company`).
+  `subscriptionRoute(provider)` throws for a provider with no entry. Every provider list (`SUBSCRIPTION_PROVIDERS`,
+  `NOTIONAL_PROVIDERS` in code point order as records have it, the failover wire's, a host plan's, the console's) is
+  read from it, and every count of subscriptions (the credential drop's writer and reader, a resident's snapshots, the
+  runner's entries, a child's adapter roots) is `SUBSCRIPTION_ROUTE_LIMIT`, the number of providers, the count only, as
+  the literal 2 was. No caller falls back to another provider's values: a place that read a provider's value now throws
+  for an unknown provider, and a membership test refuses it as before. The one place an unverified list can reach, a
+  pi child's model guard reading its own `PI_SUBSCRIPTION_AUTH`, refuses a call on a subscribed provider with no route
+  as the counted `subscription` refusal before any route is read, the refusal such a call met before. For the two
+  providers nothing changes; the stored token keeps its stricter rule (ChatGPT's refuses `sk-` in any case), and an
+  unknown provider's stored row is still held to no shape rather than to another's. The console's sign-in, sign-out
+  and usage previews read the route's `company`, the same "OpenAI" and "Anthropic" they wrote by hand. The image job's subscription smoke (`.github/scripts/subscription-auth-image.mjs`) reads each route's
+  variable, api, endpoint, token shape and quota kind the same way. A new provider is one entry.
+  Rejected: a default entry (it is the fallback this removes); a copy of the values per module (copies drift, the rule
+  `AGENTS.md` states for hand-written tables); keying on the adapter (the branches read the provider, and a provider's
+  adapters agree, held by a test). `worker/test/subscription-routes.test.mjs` holds the values each branch held, the
+  two copies, the table against the adapters' providers and kinds, pi's key names, the catalogs and the normalizers; a
+  break check in which a provider built from Claude's entry under another name is refused at every place that used to
+  default to Claude; and a scan of the table's readers, comments aside, refusing a comparison with a provider's name, a
+  map keyed by `openai` or `anthropic`, and a literal count bound, each exemption matching exactly one line, with every
+  count bound required to read `SUBSCRIPTION_ROUTE_LIMIT`. **Code evidence**: worker/src/subscription-routes.mjs;
+  image/runner/src/subscription-routes.mjs; worker/src/auth-policy.mjs, auth-store.mjs, auth-connections.mjs,
+  credential-refresh.mjs, subscription-runtime.mjs, subscription-quota.mjs (`SUBSCRIPTION_QUOTA_NORMALIZERS`),
+  model-failover-protocol.mjs, host-auth.mjs, setup-contract.mjs, run-history.mjs, resident-container.mjs, doctor.mjs
+  (`quotaReserveChecks`, `notionalChatgptChecks`); image/runner/src/subscription-credentials.mjs,
+  community-auth-adapter.mjs, credential-refresh.mjs, provider-failure.mjs, model-runtime.mjs, usage-meter.mjs,
+  child-route.mjs, subscription-refresh-fetch.mjs; image/runner/run-job.mjs; admin/src/subscription-auth-view.mjs;
+  admin/src/console/host-auth.mjs -> providerOf; .github/scripts/subscription-auth-image.mjs;
+  worker/test/subscription-routes.test.mjs; image/runner/test/community-auth-adapter.test.mjs;
+  image/runner/test/pinned-api.test.mjs (child-route.mjs, which every Node child of a job loads, imports built-ins and
+  the table alone, and the table imports nothing).
 - **A usage read that lost a write race (2026-12-01, #1172)**: admission reads usage (`prepare` calls `usage`) when
   the record is stale or asks for a probe, and writes that reading on the version it read before the fetch
   (`expectedVersion`). Any other write to the connection's record in between (a second admission's usage read, a trial
@@ -25409,3 +25456,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-10 (#1322, #1293 PR 11, after PR 10's command fixes) | **`DES-BACKUP-RESTORE` AMENDED**, the console's bullet: the handler's end gives the setup lock back; `paused` written as the drain pauses and resumes, the worker resuming only after the command is gone; a `--report` run strict and on the report's deadline; a restore's doctor after its worker is back. REJECTED: the worker resuming a queue while the command lives. **UNCHANGED, checked**: the setup lock's own rule. |
 | 2026-12-10 (#1390, pi 1.9.0) | **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED** in two places: `PRICED_APIS` holds 13 api ids, pi 1.9.0's `google-interactions` (the Google AI Ultra plan's api, which prices its usage with `calculateCost` and whose catalog models are priced 0) added, and the worker's pinned copy with it; the final-payload check reads that api's cap at `generation_config.max_output_tokens` (a non-number there is unboundable), since pi clamps the caller's cap to the context window only, so falling back to the model's maximum could bound below the cap sent. **`DES-MODEL-FAILOVER` UNCHANGED, checked, with a residual named**: the failure observer wraps no new api, and bedrock-converse-stream stays out of it, since pi 1.9.0's Bedrock adapter refuses a per-call fetch other than the global one (pinned). google-interactions is outside `FETCH_APIS` and `GOOGLE_APIS`, so its 429, a per-minute limit or the monthly allowance alike, is read by the bare `429` text rule as `quota-exhausted` with no reset, the longest cooldown. Only an overlay provider on that api reaches it today, since every `google-ai-ultra` job is refused before it spends; issue #1397 reads it structurally. **Code evidence**: image/runner/src/usage-meter.mjs -> `PRICED_APIS`, `createCostGuard`; worker/src/model-status.mjs -> `FAILOVER_PRICED_APIS`; image/runner/src/provider-failure.mjs (unchanged); image/runner/test/pinned-api.test.mjs; image/runner/test/final-payload-cost.test.mjs. |
 | 2026-12-10 (#1394, named locks) | **`DES-FLEET-LEASES-FOR-SHARED-BOUNDS` AMENDED**, top bullet "named locks, the one fleet bound that fails closed": one more hold in the scope gate, taken after the host slot and before the scope slots in name order, released by the one `releaseAllHolds`, renewed by `claimRefresh`, swept after the reaper; no in-process half and no fail-open (the owner's Q5, and an in-process slot would keep a waiter out of the fleet's line); a line ordered by age whose head alone takes a free claim; a container not confirmed gone keeps its locks through a keeper; the sweep runs on an undeclared worker name too. **`DES-CONCURRENCY-3` AMENDED**, top bullet: a lock's claim is owned by the reaper as a scope claim is, and its line counts no container. |
+| 2026-12-10 (#1397: one subscription route table) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, NEW first bullet "One route table": every value the code chose between ChatGPT and Claude with a two-way test now comes from one data-only table, `worker/src/subscription-routes.mjs`, its runner copy byte-identical (a test holds the two equal); one frozen entry per provider, each field one a branch read (`env`, `keyEnv`, `clearEnv`, `store`, `inject`, `authHeaders`, `api`, `baseUrl`, `token`, `native`, `decisions`, `catalog`, `quota`, `refreshFetch`, `name`, `company`); `subscriptionRoute` throws for a provider with no entry and no caller falls back to another provider's values, a child's model guard refusing an unrouted subscribed provider as `subscription`; every provider list read from it and every count bound `SUBSCRIPTION_ROUTE_LIMIT`; no behaviour change for the two providers, the console's auth previews reading the route's `company` with the same words; REJECTED a default entry, a copy per module and keying on the adapter. **`INT-CREDENTIAL-DROP` AMENDED** in `interfaces.md`: at most as many subscriptions as the table has providers. UNCHANGED, checked: `INT-AUTH-CONNECTIONS-FILE-CONTRACT` (its providers are the table's, the same two), `INT-SUBSCRIPTION-CREDENTIAL-STORE` (the stored grammar and shapes as they were), `INT-SUBSCRIPTION-QUOTA-KEY` (the observation sources and the providers a refusal may name, `openai-codex` kept as the ChatGPT catalog), `INT-RUN-HISTORY-FILE-CONTRACT` (`notionalProviders` keeps its members and their order), `DES-MODEL-FAILOVER` (the signed `subscriptionProvider` takes the same two). **Code evidence**: worker/src/subscription-routes.mjs; image/runner/src/subscription-routes.mjs; worker/test/subscription-routes.test.mjs. |

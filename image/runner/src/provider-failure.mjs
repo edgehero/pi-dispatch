@@ -1,4 +1,5 @@
 /** Measured, closed failover evidence (issue #716). No provider text or headers leave this module. */
+import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "./subscription-routes.mjs";
 export const FAILURE_KINDS = Object.freeze(["rate-limited", "quota-exhausted", "overloaded", "context-overflow"]);
 export const MAX_RESET_MS = 6 * 60 * 60 * 1000;
 // The pinned HTTP adapters whose per-call fetch this observer wraps. Bedrock takes none. pi's two Google adapters take
@@ -25,6 +26,15 @@ const GOOGLE_APIS = new Set(["google-generative-ai", "google-vertex"]);
  */
 export const SUBSCRIPTION_QUOTA_CODES = Object.freeze(["usage_limit_reached", "usage_not_included", "rate_limit_exceeded", "quota_exhausted", "subscription_sharing_usage_limit_exceeded", "subscription_sharing_workplace_individual_usage_limit_exceeded"]);
 const SUBSCRIPTION_CODES = new Set(SUBSCRIPTION_QUOTA_CODES);
+/**
+ * Which providers' answers are read for subscription evidence, and how, is their route's (subscription-routes.mjs, issue
+ * #1397): every route provider's error body is read for a closed code; a 429 on a route whose quota is its usage read
+ * (`quota.usage`, Claude's) is marked with the provider, so the worker reads that usage again; and a route whose codes
+ * may come inside a 200 event stream (`quota.events`, ChatGPT's) has that stream read on its own api.
+ */
+const routeOf = (provider) => (SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) ? subscriptionRoute(provider) : null);
+const throttleMarked = (provider) => routeOf(provider)?.quota.usage === true;
+const eventCodes = (model) => routeOf(model?.provider)?.quota.events === true && model.api === subscriptionRoute(model.provider).api;
 /** The most one server-sent event's data may hold before the stream reader below stops buffering it. */
 export const SSE_FRAME_CAP = 65_536;
 /**
@@ -337,7 +347,7 @@ export function classifyProviderFailure(terminal, measured = null) {
 	else if (status === 429 || /rate.?limit|too many requests|TooManyRequestsException|ThrottlingException|throttling error|\b429\b/i.test(text)) kind = measured?.resetAt ? "rate-limited" : "quota-exhausted";
 	else if ((status >= 500 && status <= 599) || /overloaded|server_busy|server.?error|service.?(?:is.?)?(?:temporarily.?)?unavailable|model is at capacity|\b529\b|\b50[0234]\b/i.test(text)) kind = "overloaded";
 	else return null;
-	return { kind, ...(Number.isSafeInteger(measured?.resetAt) ? { resetAt: measured.resetAt } : {}), ...(measured?.status === 429 && measured?.subscriptionProvider === "anthropic" ? { subscriptionProvider: "anthropic" } : {}) };
+	return { kind, ...(Number.isSafeInteger(measured?.resetAt) ? { resetAt: measured.resetAt } : {}), ...(measured?.status === 429 && throttleMarked(measured?.subscriptionProvider) ? { subscriptionProvider: measured.subscriptionProvider } : {}) };
 }
 
 /** Observe the same memoised result as pi without consuming its event iterator or changing stream identity. */
@@ -349,15 +359,16 @@ export function installProviderFailureObserver({ ModelRuntime, now = Date.now, f
 	// evidence holds the code.
 	const reading = new WeakMap();
 	/**
-	 * The 200 event stream of an OpenAI Responses call, read on its way to pi for a closed subscription code (issue #960).
+	 * The 200 event stream of an OpenAI Responses call, read on its way to pi for a closed subscription code (issue #960),
+	 * named for `provider`, a route with `quota.events`.
 	 * The reader fills THIS call's evidence object in place, never the `measured` variable: a request pi gave up on and
 	 * retried can go on streaming, and its late events must not land on the retry's evidence.
 	 */
-	const readSubscriptionEvents = (response, evidence) => readStreamErrors(response, evidence, (error) => {
+	const readSubscriptionEvents = (response, evidence, provider) => readStreamErrors(response, evidence, (error) => {
 		const subscription = subscriptionEvidence(error, now);
 		if (!subscription) return null;
 		const fallback = subscription.resetAt ? null : resetFromHeaders(response.headers, now(), 32 * 86_400_000);
-		return { ...subscription, subscriptionProvider: "openai", ...(fallback === null ? {} : { resetAt: fallback }) };
+		return { ...subscription, subscriptionProvider: provider, ...(fallback === null ? {} : { resetAt: fallback }) };
 	});
 	/**
 	 * The 200 event stream of a Google call, read on its way to pi for a RESOURCE_EXHAUSTED error event (issue #1069):
@@ -414,9 +425,9 @@ export function installProviderFailureObserver({ ModelRuntime, now = Date.now, f
 						throw error;
 					}
 					const resetAt = resetFromHeaders(response.headers, now());
-					const subscription = model.provider === "openai" || model.provider === "anthropic" ? await subscriptionFailureFromResponse(response, { now }) : null;
+					const subscription = routeOf(model.provider) !== null ? await subscriptionFailureFromResponse(response, { now }) : null;
 					const google = GOOGLE_APIS.has(model.api) ? await googleFailureFromResponse(response, { now }) : null;
-					const evidence = { status: response.status, ...(resetAt === null ? {} : { resetAt }), ...(model.provider === "anthropic" && response.status === 429 ? { subscriptionProvider: "anthropic" } : {}), ...(subscription ? { ...subscription, subscriptionProvider: model.provider } : {}), ...(subscription && !subscription.resetAt && resetFromHeaders(response.headers, now(), 32 * 86_400_000) ? { resetAt: resetFromHeaders(response.headers, now(), 32 * 86_400_000) } : {}) };
+					const evidence = { status: response.status, ...(resetAt === null ? {} : { resetAt }), ...(throttleMarked(model.provider) && response.status === 429 ? { subscriptionProvider: model.provider } : {}), ...(subscription ? { ...subscription, subscriptionProvider: model.provider } : {}), ...(subscription && !subscription.resetAt && resetFromHeaders(response.headers, now(), 32 * 86_400_000) ? { resetAt: resetFromHeaders(response.headers, now(), 32 * 86_400_000) } : {}) };
 					if (GOOGLE_APIS.has(model.api)) {
 						// A short Google quota keeps the header's reset unless its body gave its own. A 429 whose body could not be
 						// read (too large, too slow, not Google's shape) keeps no reset at all: the body is where Google says whether
@@ -430,7 +441,7 @@ export function installProviderFailureObserver({ ModelRuntime, now = Date.now, f
 					}
 					measured = evidence;
 					if (GOOGLE_APIS.has(model.api)) return readGoogleEvents(response, evidence);
-					return model.provider === "openai" && model.api === "openai-responses" ? readSubscriptionEvents(response, evidence) : response;
+					return eventCodes(model) ? readSubscriptionEvents(response, evidence, model.provider) : response;
 				} };
 			}
 			const stream = original.call(this, model, context, passed);

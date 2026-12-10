@@ -1,5 +1,6 @@
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
+import { SUBSCRIPTION_ROUTE_LIMIT, SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "./subscription-routes.mjs";
 
 /**
  * Credentials renewed in a running job (issue #888, part 3, `INT-CREDENTIAL-DROP`, `CONST-TOKEN-SCOPED-PER-JOB`).
@@ -33,8 +34,6 @@ export const CREDENTIAL_POLL_MS = 15_000;
 const CREDENTIAL_FILE_MAX_BYTES = 64 * 1024;
 /** The names a GitHub token is written under in a job (the worker's `MINTED_TOKEN_VARS.github`, held equal by a test). */
 export const FORGE_TOKEN_VARS = Object.freeze(["GH_TOKEN", "GITHUB_TOKEN"]);
-/** A subscription's token variable by provider (`subscription-credentials.mjs` `subscriptionAccess`). */
-const SUBSCRIPTION_VARS = Object.freeze({ openai: "OPENAI_API_KEY", anthropic: "ANTHROPIC_OAUTH_TOKEN" });
 
 const TOKEN_RE = /^[\x21-\x7e]{8,4096}$/;
 const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -53,7 +52,9 @@ export function readCredentialRefreshWanted(env = process.env) {
 /**
  * A drop's contents held to their shape: `{ seq, forge: { token } | null, subscriptions: [{ provider, connectionId,
  * generation, expiresAt, deadlineAt, token }] }`, or null for anything else. Never a partial drop: one bad entry refuses
- * the whole file, so a half-written or tampered one is never half applied.
+ * the whole file, so a half-written or tampered one is never half applied. A row's provider is one the subscription route
+ * table holds, and there are at most as many rows as it has providers (subscription-routes.mjs, issue #1397); two rows
+ * of one provider are not refused here, as before.
  */
 export function parseCredentialDrop(text) {
 	let value;
@@ -70,13 +71,13 @@ export function parseCredentialDrop(text) {
 	}
 	const subscriptions = [];
 	for (const row of value.subscriptions ?? []) {
-		if (!isRecord(row) || !Object.hasOwn(SUBSCRIPTION_VARS, row.provider)) return null;
+		if (!isRecord(row) || !SUBSCRIPTION_ROUTE_PROVIDERS.includes(row.provider)) return null;
 		if (typeof row.connectionId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(row.connectionId)) return null;
 		for (const key of ["generation", "expiresAt", "deadlineAt"]) if (!Number.isSafeInteger(row[key]) || row[key] < 0) return null;
 		if (typeof row.token !== "string" || !TOKEN_RE.test(row.token)) return null;
 		subscriptions.push({ provider: row.provider, connectionId: row.connectionId, generation: row.generation, expiresAt: row.expiresAt, deadlineAt: row.deadlineAt, token: row.token });
 	}
-	if (subscriptions.length > 2) return null;
+	if (subscriptions.length > SUBSCRIPTION_ROUTE_LIMIT) return null;
 	return { seq: value.seq, forge, subscriptions };
 }
 
@@ -159,7 +160,8 @@ export function createCredentialRefresher({ read = () => readCredentialDrop(), e
 				log("credential_refresh_refused", { reason: "subscription", provider: row.provider });
 				continue;
 			}
-			env[SUBSCRIPTION_VARS[row.provider]] = row.token;
+			// The route's token variable (`subscription-credentials.mjs` `subscriptionAccess`).
+			env[subscriptionRoute(row.provider).env] = row.token;
 			renewed += 1;
 		}
 		if (renewed > 0) {

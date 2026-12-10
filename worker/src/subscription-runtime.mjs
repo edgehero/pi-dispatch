@@ -5,7 +5,8 @@ import { COMMUNITY_AUTH_ADAPTERS } from "./community-auth-metadata.mjs";
 import { builtinModel } from "./model-catalog.mjs";
 import { auxiliaryModelsProblem, subscriptionRoutes } from "./model-ref.mjs";
 import { notionalConnection } from "./reserve-estimate.mjs";
-import { normalizeClaudeQuota, normalizeOpenAIQuota, normalizeSubscriptionQuotaError, SUBSCRIPTION_QUOTA_LIMITS } from "./subscription-quota.mjs";
+import { normalizeSubscriptionQuotaError, SUBSCRIPTION_QUOTA_LIMITS, SUBSCRIPTION_QUOTA_NORMALIZERS } from "./subscription-quota.mjs";
+import { subscriptionRoute } from "./subscription-routes.mjs";
 import { LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH } from "./private-store-boundary.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
 
@@ -130,9 +131,11 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 			// A finite list fences tools, child sessions and compaction as well as the root call. An unrestricted
 			// subscription job could otherwise switch to an unadmitted provider after this free gate.
 			if (!Array.isArray(job.models) || job.models.length === 0) return withRoot({ ok: false, managed: true, reason: "auth-route-unbounded" });
-			if (ref.provider === "openai" && (job.watchDecisionModel?.provider === "openai" || job.questionGroupModel?.provider === "openai" || job.answerDecisionModel?.provider === "openai")) return withRoot({ ok: false, managed: true, reason: "auth-capability-unsupported" });
+			// What differs between providers is the route's (subscription-routes.mjs, issue #1397): a bound provider has one.
+			const route = subscriptionRoute(ref.provider);
+			if (!route.decisions && [job.watchDecisionModel, job.questionGroupModel, job.answerDecisionModel].some((role) => role?.provider === ref.provider)) return withRoot({ ok: false, managed: true, reason: "auth-capability-unsupported" });
 			if (["openshell", "openshell-bind"].includes(job.backend ?? defaultBackend) || job.canary === true) return withRoot({ ok: false, managed: true, reason: "auth-venue-unsupported" });
-			if (ref.provider === "anthropic") {
+			if (!route.native) {
 				// Excluded by name too (issue #800): the adapter is a staged package, and left out of PI_PACKAGES it would stop the job at its load, inside a started
 				// container with its budget held. `row.adapter` is the policy's key, `pi-anthropic-oauth@0.3.6`, which the loader refuses as an extension's name; a trigger
 				// names the package, as the worker omits it (run-container.mjs) and `isSubscriptionAdapter` reads it, so the key's `package` is what compares.
@@ -143,15 +146,16 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 			}
 			const paid = Number.isSafeInteger(row.extraUsageCreditMicros) && row.extraUsageCreditMicros > 0;
 			if (paid && (!Number.isSafeInteger(job.maxCostMicros) || job.maxCostMicros > row.extraUsageCreditMicros)) return withRoot({ ok: false, managed: true, reason: "auth-credit-cap-required" });
-			const available = await quota.admit(subscriptionIdentity(row), { modelRef: `${ref.provider}/${ref.id}`, attemptId, consumeTrial, windows: row.quotaWindows ?? ["five-hour", "seven-day"], allowExtraUsage: paid, maxCreditMicros: row.extraUsageCreditMicros, requireExtraUsageKnownDisabled: ref.provider === "anthropic" });
-			const needsUsage = ref.provider === "anthropic" && (available.requiresUsage === true || available.status?.fresh === false && available.status?.state !== "exhausted");
+			const available = await quota.admit(subscriptionIdentity(row), { modelRef: `${ref.provider}/${ref.id}`, attemptId, consumeTrial, windows: row.quotaWindows ?? ["five-hour", "seven-day"], allowExtraUsage: paid, maxCreditMicros: row.extraUsageCreditMicros, requireExtraUsageKnownDisabled: route.quota.extraUsage });
+			const needsUsage = route.quota.needsUsage && (available.requiresUsage === true || available.status?.fresh === false && available.status?.state !== "exhausted");
 			if (!available.ok && !(consumeTrial === false && needsUsage && available.reason === "subscription-extra-usage" && available.status?.extraUsage?.enabled === null)) return withRoot(available.reason === "subscription-quota" ? { ...available, managed: true, ...(job.auxiliaryModels === undefined ? {} : { auxiliary: !primary }), wait: "subscription-quota", until: available.until ?? now() + 60_000, connection: row.connectionId ?? null } : { ...available, managed: true });
 			// Issue #1008, the deployment quota reserve: AFTER admission, so an exhausted window keeps its own wait and its
-			// reselection rule, and only on Claude, whose windows carry percentages (a ChatGPT reading has none to judge).
+			// reselection rule, and only on a route whose windows carry percentages (`quota.reserve`: Claude's; a ChatGPT
+			// reading has none to judge).
 			// A WAIT, never a refusal: the window drops at its reset, and holding a job costs nothing, where refusing it
 			// would lose a delivery the owner wants run later. Its auxiliary attribution is the quota wait's, so a panel
 			// member held here never grants the selected root a fresh random draw.
-			if (ref.provider === "anthropic" && quotaReservePercent !== null) {
+			if (route.quota.reserve && quotaReservePercent !== null) {
 				const at = now();
 				const held = quotaReserveBlock(available.status, quotaReservePercent, at);
 				if (held !== null && (await reserveGranted(job)) !== true) return withRoot({ ok: false, managed: true, ...(job.auxiliaryModels === undefined ? {} : { auxiliary: !primary }), wait: "subscription-reserve", until: held.resetAt === null ? at + QUOTA_RESERVE_RECHECK_MS : Math.min(held.resetAt, at + QUOTA_RESERVE_RECHECK_MS), resetAt: held.resetAt, status: available.status, connection: row.connectionId ?? null });
@@ -204,7 +208,7 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 	async function validate(snapshots) {
 		for (const snapshot of snapshots) {
 			if (!(await auth.validateSnapshot(snapshot))) return false;
-			if (snapshot.provider === "anthropic") {
+			if (!subscriptionRoute(snapshot.provider).native) {
 				const staged = packageRootFor(snapshot.adapter);
 				if (!staged || staged.refused || staged.root !== snapshot.root || staged.digest !== snapshot.digest) return false;
 			}
@@ -220,7 +224,8 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 		const model = lookup(route.provider, route.id);
 		const bound = await auth.check(snapshot.provider, { model: route.id, api: model?.api, baseUrl: model?.baseUrl });
 		if (!bound.ok || !bound.managed || !sameBinding(bound, snapshot)) return;
-		if (snapshot?.provider === "anthropic" && ["quota-exhausted", "rate-limited"].includes(result.providerFailure?.kind)) {
+		// A route whose quota is its usage read reads it again after a throttle; another records the refusal's code below.
+		if (subscriptionRoute(snapshot.provider).quota.usage && ["quota-exhausted", "rate-limited"].includes(result.providerFailure?.kind)) {
 			await quota.invalidate(subscriptionIdentity(snapshot), { observedAt: now() });
 			const refreshed = await usage(snapshot.connectionId, { signal: AbortSignal.timeout(15_000), expectedBinding: snapshot });
 			if (refreshed.kind !== "observation") throw new Error("subscription usage unavailable after throttling");
@@ -312,7 +317,7 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 		if (result.kind !== "observation") return result;
 		const row = (await auth.status()).find((entry) => entry.id === id && entry.active);
 		if (!row || row.provider !== result.provider || row.ownerHost !== result.ownerHost || row.accountGroup !== result.accountGroup || row.generation !== result.generation || expectedBinding && !sameBinding(row, expectedBinding)) return { kind: "unavailable", reason: "auth-binding-changed" };
-		const observation = (row.provider === "anthropic" ? normalizeClaudeQuota : normalizeOpenAIQuota)(result.payload, { observedAt: result.observedAt });
+		const observation = SUBSCRIPTION_QUOTA_NORMALIZERS[subscriptionRoute(row.provider).quota.normalizer](result.payload, { observedAt: result.observedAt });
 		let written = await quota.record(subscriptionIdentity(row), observation, { expectedVersion: version });
 		// Issue #1172: a write that lost to another write on the record (another usage read on the connection, a trial
 		// claim) says nothing of the connection. When the record holds a fresh reading, that one answers and nothing is
@@ -327,9 +332,10 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 	}
 	async function status() {
 		const rows = await auth.status();
-		// Issue #1008: the reserve on each Claude connection this host owns, the one host whose reserve holds its jobs.
-		// A connection another host owns is held by that host's reserve, which that host publishes.
-		const reserved = (row) => quotaReservePercent !== null && row.provider === "anthropic" && row.state !== "other-host";
+		// Issue #1008: the reserve on each connection this host owns whose route it holds (`quota.reserve`, Claude's), the
+		// one host whose reserve holds its jobs. A connection another host owns is held by that host's reserve, which that
+		// host publishes.
+		const reserved = (row) => quotaReservePercent !== null && subscriptionRoute(row.provider).quota.reserve && row.state !== "other-host";
 		return { state: "ready", partial: false, connections: await Promise.all(rows.map(async (row) => ({ ...row, ...(row.accountGroup ? { quota: await quota.read(subscriptionIdentity(row)) } : {}), ...(reserved(row) ? { reservePercent: quotaReservePercent } : {}) }))) };
 	}
 	/**

@@ -1,23 +1,28 @@
 /** Explicit subscription credentials outrank models.json placeholders and request auth headers. */
 import { validateSubscriptionRequest } from "./community-auth-adapter.mjs";
+import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute, subscriptionTokenShaped } from "./subscription-routes.mjs";
 
-const AUTH_HEADERS = new Set(["authorization", "x-api-key", "api-key", "openai-organization", "openai-project", "anthropic-organization-id"]);
-export const subscriptionAccess = (provider, env) => env[provider === "openai" ? "OPENAI_API_KEY" : "ANTHROPIC_OAUTH_TOKEN"];
+/** Every route's credential and account headers (`authHeaders`), taken off a subscribed call and an override when set. */
+const AUTH_HEADERS = new Set(SUBSCRIPTION_ROUTE_PROVIDERS.flatMap((provider) => subscriptionRoute(provider).authHeaders));
+/** The token's variable, the option it is put in and its shape are the provider's route's (issue #1397); none, a throw. */
+export const subscriptionAccess = (provider, env) => env[subscriptionRoute(provider).env];
+/** Every route's key variables: an option env setting one to anything but the access token is an override. */
+const KEY_ENV = new Set(SUBSCRIPTION_ROUTE_PROVIDERS.flatMap((provider) => subscriptionRoute(provider).keyEnv));
+/** The request options every route puts its token in (pi's `apiKey`): one set by a caller to another value is an override. */
+const INJECTED = [...new Set(SUBSCRIPTION_ROUTE_PROVIDERS.map((provider) => subscriptionRoute(provider).inject))];
 export function subscriptionRequestOverrides(options, access) {
-	if (options?.apiKey !== undefined && options.apiKey !== access) return true;
+	if (INJECTED.some((name) => options?.[name] !== undefined && options[name] !== access)) return true;
 	if (Object.keys(options?.headers ?? {}).some((name) => AUTH_HEADERS.has(name.toLowerCase()))) return true;
-	return Object.entries(options?.env ?? {}).some(([name, value]) => ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN"].includes(name) && value !== access);
+	return Object.entries(options?.env ?? {}).some(([name, value]) => KEY_ENV.has(name) && value !== access);
 }
 /**
  * Issue #1245: the variables that carry a subscribed provider's credential, or would point its calls elsewhere. A second
  * pi runtime in this process (the fleet chat's harness builds one per conversation) is built without them, so it never
  * registers a provider of its own from the subscription's token, which the registration guard refuses; the token still
- * reaches every call through `getAuth` and `prepareRequest` below.
+ * reaches every call through `getAuth` and `prepareRequest` below. Each provider's are its route's `clearEnv`
+ * (subscription-routes.mjs, issue #1397), which `withoutSubscriptionEnv` reads.
  */
-export const SUBSCRIPTION_ENV_NAMES = Object.freeze({
-	openai: Object.freeze(["OPENAI_API_KEY", "OPENAI_BASE_URL"]),
-	anthropic: Object.freeze(["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_BASE_URL"]),
-});
+export const SUBSCRIPTION_ENV_NAMES = Object.freeze(Object.fromEntries(SUBSCRIPTION_ROUTE_PROVIDERS.map((provider) => [provider, subscriptionRoute(provider).clearEnv])));
 
 /** What a subscribed provider's entry in `subscriptionAuthStore` holds: a stand-in, never a credential. */
 export const SUBSCRIPTION_STORE_KEY = "pi-dispatch-subscription";
@@ -29,9 +34,10 @@ export const SUBSCRIPTION_STORE_KEY = "pi-dispatch-subscription";
  * `getAuth`/`prepareRequest` below, which put the current token over anything stored; nothing is ever written here.
  */
 export function subscriptionAuthStore(providers) {
-	const held = new Set(providers);
+	// The credential type is the route's `store` (issue #1397), read here so a provider with no route throws at once.
+	const held = new Map(providers.map((provider) => [provider, subscriptionRoute(provider).store]));
 	return {
-		async read(providerId) { return held.has(providerId) ? { type: "api_key", key: SUBSCRIPTION_STORE_KEY } : undefined; },
+		async read(providerId) { return held.has(providerId) ? { type: held.get(providerId), key: SUBSCRIPTION_STORE_KEY } : undefined; },
 		async list() { return []; },
 		async modify() {},
 		async delete() {},
@@ -40,12 +46,12 @@ export function subscriptionAuthStore(providers) {
 
 /** `env`'s string values less the subscribed `providers`' variables, as a new object. */
 export function withoutSubscriptionEnv(env, providers) {
-	const drop = new Set(providers.flatMap((provider) => SUBSCRIPTION_ENV_NAMES[provider] ?? []));
+	const drop = new Set(providers.flatMap((provider) => subscriptionRoute(provider).clearEnv));
 	return Object.fromEntries(Object.entries(env).filter(([name, value]) => typeof value === "string" && !drop.has(name)));
 }
 const withoutAuthHeaders = (headers) => Object.fromEntries(Object.entries(headers ?? {}).filter(([name]) => !AUTH_HEADERS.has(name.toLowerCase())));
 
-const tokenShaped = (provider, token) => typeof token === "string" && token !== "" && !/\s/.test(token) && (provider === "openai" ? !token.startsWith("sk-") : token.startsWith("sk-ant-oat"));
+const tokenShaped = (provider, token) => typeof token === "string" && token !== "" && !/\s/.test(token) && subscriptionTokenShaped(provider, token);
 
 export function installSubscriptionCredentials({ ModelRuntime, entries, env = process.env, now = Date.now }) {
 	const access = new Map(entries.map((row) => [row.provider, subscriptionAccess(row.provider, env)]));
@@ -62,11 +68,12 @@ export function installSubscriptionCredentials({ ModelRuntime, entries, env = pr
 			const provider = typeof model === "string" ? model : model?.provider;
 			if (!access.has(provider)) return original.call(this, model, options);
 			const token = access.get(provider);
+			const inject = subscriptionRoute(provider).inject;
 			if (subscriptionRequestOverrides(options, token) || (typeof model === "object" && !validateSubscriptionRequest(model, entries, { now }))) throw new Error("auth-request-override");
-			const result = await original.call(this, model, { ...options, apiKey: token });
-			if (name === "getAuth") return result ? { ...result, auth: { ...result.auth, apiKey: token, headers: withoutAuthHeaders(result.auth?.headers) } } : result;
+			const result = await original.call(this, model, { ...options, [inject]: token });
+			if (name === "getAuth") return result ? { ...result, auth: { ...result.auth, [inject]: token, headers: withoutAuthHeaders(result.auth?.headers) } } : result;
 			if (!result || !validateSubscriptionRequest(result.model, entries, { now })) throw new Error("auth-request-override");
-			return { ...result, model: { ...result.model, headers: withoutAuthHeaders(result.model.headers) }, options: { ...result.options, apiKey: token, headers: withoutAuthHeaders(result.options?.headers) } };
+			return { ...result, model: { ...result.model, headers: withoutAuthHeaders(result.model.headers) }, options: { ...result.options, [inject]: token, headers: withoutAuthHeaders(result.options?.headers) } };
 		};
 		methods.set(name, { original, wrapper });
 		ModelRuntime.prototype[name] = wrapper;
@@ -75,7 +82,7 @@ export function installSubscriptionCredentials({ ModelRuntime, entries, env = pr
 		issued: (provider, token) => issued.get(provider)?.get(token) ?? null,
 		current(provider) {
 			const entry = entries.find((row) => row.provider === provider);
-			if (!entry || !validateSubscriptionRequest({ provider, api: provider === "openai" ? "openai-responses" : "anthropic-messages", baseUrl: provider === "openai" ? "https://api.openai.com/v1" : "https://api.anthropic.com" }, entries, { now })) return null;
+			if (!entry || !validateSubscriptionRequest({ provider, api: subscriptionRoute(provider).api, baseUrl: subscriptionRoute(provider).baseUrl }, entries, { now })) return null;
 			return issued.get(provider)?.get(access.get(provider)) ?? null;
 		},
 		uninstall() { for (const [name, { original, wrapper }] of methods) if (ModelRuntime.prototype[name] === wrapper) ModelRuntime.prototype[name] = original; },
