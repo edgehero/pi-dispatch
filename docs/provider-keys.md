@@ -111,6 +111,26 @@ Already running jobs keep credentials they received. This host operation does no
 workers. After every affected consumer has reloaded and the new credential is verified, revoke the old key at
 the provider. pi-dispatch does not revoke upstream keys for you.
 
+## A key on another host
+
+The card's **Keys of** line picks the host, as the Deployment environment card's does. On this console's own host the
+editor above is the one that writes. On another host the card shows a form of its own: the provider (its canonical
+slot, the default provider first), **Add a value** or **Replace the value**, the key itself in a password field, and
+when its worker restarts. That host's own worker writes the key into its `.env`: the console never writes another
+host's file.
+
+The key never travels as it was typed. When you confirm, the console seals it to that host's own key (an X25519 key
+the host made in its deployment folder, `host-seal.key`, whose public half its registry row publishes), bound to that
+one request, so Valkey only ever holds the sealed form, and the request is removed once the host answers. The preview
+names the host's key id; the worker logs its own at every start (`host_seal_key`), so you can hold one to the other on
+the host. A host whose key changed since this console first saw it says so on its own line, behind a danger confirm.
+The rows above are still this console's host's: whether the slot is set on the other host is read by its worker when
+you preview, and its plan refuses Add on a set slot and Replace on an empty one. Which credential that host's jobs
+spend (a subscription it binds, a variable pi reads first) is its own to say: its doctor does. The same limits hold:
+at most 4 KiB, one private key preview per sign-in across both forms, for no more than 60 seconds, and nothing of the
+key in the page, the audit, the logs or the flash. A host from before sealed values, or one that refused its key file,
+publishes no key, and the form says so in its place.
+
 ## Subscription and special authentication
 
 For supported host-owned OpenAI ChatGPT and reviewed Claude community connections, use

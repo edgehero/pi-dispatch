@@ -3136,6 +3136,17 @@ adversarial passes did.
   or start its egress proxy. Each is bounded by the host's own plan and checks, a restart by `PI_SERVICE_MANAGED`, and
   none writes a setting or reaches a secret; the host logs one `host_request` line per request with who it names, which
   a forged request also names falsely. Unchanged: no request is signed, and the seal key (PR 5) does not exist yet.
+  AMENDED 2026-12-10 (#1293, PR 5): the seal key is built (`INT-HOST-SEAL-KEY`), so the second residual is real: a writer
+  of Valkey can publish its own `sealKey` and `sealKeyId` in a host's row (the reader checks only that the id is the
+  key's own) and read what the console then seals to that host. UNCHANGED as a residual; what the build does to narrow
+  it: the console pins each host's key id the first time a preview reads it (in the console's memory, for the life of its
+  process) and a preview that reads another says so on its own line, with both ids and what a deleted key file explains,
+  behind a danger confirm; a value is sealed only to the key id its own preview showed (`seal-key-changed`, nothing sent,
+  where the row changed between the preview and the confirm); the preview names the key id, and the worker logs its own
+  at every start (`host_seal_key`), so a person can hold one to the other on the host; and the host's plan binds its key
+  id, so an apply that reaches a host with another key is `plan-stale`. A pin that survives the console's restart, and a
+  key the host itself vouches for, are what would close it (below). A swapped key also gets no value the person did not
+  type or generate in that preview: the plan carries none, and a key sealed to is never one the console made.
 - **Question**: should a host act only on a request a console it knows signed, and seal only to a key the console has
   reason to trust, rather than on whatever a writer of Valkey puts in its queue and its registry row?
 - **Why it matters**: every worker acts on a well-formed request it finds in its own `pi-host-requests@<host>` queue,
@@ -3340,3 +3351,4 @@ adversarial passes did.
 | 2026-12-10 (#1263, the lab: an item's text on a resident's page) | **`OQ-062` AMENDED**, status OPEN: NEW row "An item's text may leave through a resident's own page" (found by the end-to-end lab: what bounds it, the desk prompt's sentence, the page an operator's read, the fleet chat's `dispatch_page` marked as outside text, and a desk's message carrying the same risk, framed at its recipient). |
 | 2026-12-10 (#1263: what the lab measured) | **`OQ-062` CORRECTED**, the row "What each forge's read leaves out, and what was not measured", status unchanged: it said no forge was measured live in this build, and the end-to-end lab read issues on a live Forgejo 14.0.5 (at most 15 comments); it now says so, and that Forgejo's pull requests, a list long enough to page and the other three forges are held only to stubs. **UNCHANGED, checked**: the row's other sentences. |
 | 2026-12-10 (#1293, PR 4, the settings) | **`OQ-008` AMENDED**, status RESOLVED as before: NEW bullet "Holds, as built": a host's `.env` and settings.json are also written on other hosts, each by that host's own worker through the same writers, one key per request, no copy of the settings in Valkey. **UNCHANGED, checked**: `OQ-063` (the settings operations are more of what a writer of Valkey may ask, its residual as stated: a `never` key and a `local` key are refused on the queue, a secret until sealed values). |
+| 2026-12-10 (#1293, PR 5, the secrets) | **`OQ-063` AMENDED**, status OPEN, its second residual unchanged and now real (a writer of Valkey can publish its own seal key for a host and read what the console then seals to it); what the build does to narrow it: the console pins each host's key id at first sight for its process and warns on a change behind a danger confirm, seals only to the key id the preview showed (`seal-key-changed`), names the key id in the preview while the worker logs its own at start (`host_seal_key`), and the host's plan binds its key id (`plan-stale` across a rotation). What would close it is as before, with a pin that survives a restart. |

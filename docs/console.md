@@ -1866,7 +1866,13 @@ value back. Where they are:
 - **Connections, Deployment environment**: every key of the `.env` with what it does and its value on this console's
   host; Change (a control that takes only what the key takes, and when to restart: once its jobs finish, now, or later)
   and Unset. "Settings of" picks another host: its values are read there when a change is previewed. A key only this
-  console's own host may change, one never changed from a browser, and a secret each say why in their row.
+  console's own host may change and one never changed from a browser each say why in their row. A secret's row is
+  write-only on any host: a password field, Add a value or Replace the value (Replace its own action behind a danger
+  confirm), and when to restart; the value is sealed to that host's own key when you confirm, and a receiver's webhook
+  secret also has Generate one ([a host's secret values](secrets.md#a-hosts-secret-values)). A host whose worker
+  publishes no seal key (from before sealed values, or one that refused its key file) says so in the form's place.
+- **Connections, Provider API keys**: "Keys of" picks the host the same way; another host's key is written by its worker,
+  sealed, as a secret row is ([a key on another host](provider-keys.md#a-key-on-another-host)).
 - **Settings, Host switches**: live transcripts and run progress per host, each with what it puts in Valkey; kept files
   per run; and on this console's own host whether a kept HTML page opens as a page, and whether its own scripts run
   (a danger confirm).
@@ -1874,6 +1880,12 @@ value back. Where they are:
 - **A host's page, Settings on this host**: the egress policy, the overlay's extensions, workspace retention, a sandbox
   shell's idle minutes and how many jobs run at once; where doctor says the concurrency is above the host's slot budget,
   Lower it.
+
+A secret's preview never shows its value: it says whether the slot is set, Add or Replace, what restarts, and the host's
+key id the value is sealed to; where that host's key is not the one this console saw first, a line says so and the
+confirm is a danger. The typed value is held by the console for at most 60 seconds and one per sign-in, and gone on
+Cancel, expiry and sign-out. A webhook secret the console generated is shown once in the confirm's answer, with Copy,
+where its host cannot set it at the forge itself, and never again.
 
 A change that widens what jobs may do (egress off, the overlay's extensions or a kept page's scripts on, a raised cap)
 says so on its own line and is confirmed as a danger. A change to one of this console's own keys needs the console
@@ -3622,8 +3634,9 @@ No declaration date is recorded, so an unused profile says **no run in view**.
 
 Bundle resolvers include declarations in both the `.env` and settings overlay. Each bound bundle shows its
 project, resolver, format, fork-review rule, OpenShell endpoint hosts, opt-outs and the newest run's received
-variable names, with its run and time. A project absent from projects.json is flagged. Binding a resolver to a
-project remains an edit of triggers.json.
+variable names, with its run and time. A project absent from projects.json is flagged. A project's bundle is bound
+on its own page, under Secret bundle: the resolver, its reference (never shown back) and whether a fork's pull request
+gets it, previewed as the triggers file's `secretBundles` with the reference not shown, a widening line, and Unbind.
 
 Operators can declare a profile or bundle resolver in one form; a bundle also chooses dotenv or json.
 The hint explains that the worker executes it as its own account, once per reference for a profile and once
@@ -3658,9 +3671,9 @@ these extra file/lease reads.
 - **Forges:** receiver port, configured forges and their triggering rows, auth source and job token, webhook
   verification and secret key presence, delivery identity, GitHub polling and who may fire. An unconfigured
   forge explains its 404 route. GitHub under `GITHUB_INGEST=poll` reads as polled rather than unconfigured: its route
-  answers 404 too, and its auth, polling and who may fire stay shown. Missing `WEBHOOK_SECRET` in the deployment's
-  `.env` leads with a warning when GitHub is armed: the receiver refuses to start unless its service environment
-  supplies it. A `GITHUB_INGEST` the receiver refuses leads with its own warning in that place. An armed forge whose
+  answers 404 too, and its auth, polling and who may fire stay shown. A missing `WEBHOOK_SECRET` on this console's
+  host leads with a warning when GitHub is armed: the receiver refuses to start unless its service environment
+  supplies it, and the warning's Generate secret writes one there and restarts the receiver. A `GITHUB_INGEST` the receiver refuses leads with its own warning in that place. An armed forge whose
   live receivers report but do not serve it says to restart the receiver, which arms a forge only when it starts. States pair a
   glyph with a word. Webhook method/key state and route/delivery identity occupy separate lines; polling
   shows its interval only when configured on. Phone fields keep readable label widths even for a forge armed

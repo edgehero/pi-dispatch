@@ -659,12 +659,32 @@ Not every key travels. Each `.env.example` key is classed once (`INT-ENV-REGISTR
 on any host, or only on the console's own host (a key that names a path, a script, a program or the job image the host
 would read, run or mount, and the keys only the console reads), or never from a browser (the queue's address and
 password, this host's name, the opt-out above, and the keys that decide where the console answers and who signs in). A
-secret's value is never shown or sent; its row stays write-only. A value the host's own services would refuse at start is
+secret's value is never shown; it is sent only sealed (below). A value the host's own services would refuse at start is
 refused before anything is written, and never repeated back.
 
+### A secret per host, sealed to its key
+
+A secret's value (a forge token, a webhook secret, a provider's API key) is set from the console too, write-only, and
+travels to the host that writes it sealed to that host's own key ([secret values](secrets.md#a-hosts-secret-values)):
+
+- Each worker that takes host requests keeps an X25519 key in its deployment folder, `host-seal.key`, 0600, made at its
+  first start. Its public half and its id ride the host's registry row (`sealKey`, `sealKeyId`). A key file that is a
+  link, another account's, or readable by others is refused and never replaced, and the worker logs
+  `host_seal_key_refused`; such a host, a Windows host and a worker from before sealed values publish no key, and the
+  console offers no secret form for them.
+- The console seals a value when you confirm, to the key id the preview named, for that one request: the request's id,
+  the host, the key and the operation are bound in, so a sealed value opens for nothing else. Valkey only ever holds the
+  sealed form, and the request's job is removed once the host answers. The host's plan never carries the value: it says
+  whether the slot is set (Add) or not (Replace), and Replace is its own action behind a danger confirm.
+- Deleting `host-seal.key` and restarting the worker makes a new key: anything sealed to the old one is refused, and the
+  console seals the next value to the new row. The console says on its own line when a host's key is not the one it saw
+  first.
+
 Write access to Valkey is the authority here: whoever can write the deployment's Valkey can ask a host for any of these
-([`OQ-063`](../specs/open-questions.md)). Each is bounded by the host's own checks: a key the registry keeps from
-browsers, or keeps to the console's own host, is refused on the queue whatever asks.
+([`OQ-063`](../specs/open-questions.md)), and could publish another key for a host and read what the console then seals
+to it, which the key line in the preview and the worker's own `host_seal_key` log are there to catch. Each is bounded by
+the host's own checks: a key the registry keeps from browsers, or keeps to the console's own host, is refused on the
+queue whatever asks.
 
 The registry row also carries `restartNeeded`, the names of the `.env` keys this worker reads differently now from
 when it started (read every minute, file to file, names only), so Fleet can mark a host that still runs older settings.

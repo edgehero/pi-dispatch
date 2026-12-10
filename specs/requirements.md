@@ -1814,6 +1814,21 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-CONSOLE-SECURITY
 
+- **AMENDED 2026-12-10 (#1293, PR 5), sealed values as built.** A secret's value travels to any host, the console's own
+  included, only on that host's queue, sealed to the X25519 key its registry row publishes (`INT-HOST-SEAL-KEY`): an
+  ephemeral key per value, HKDF-SHA256, AES-256-GCM, bound to the request's id, the host, the key and `env-set`, sealed at
+  the confirm after the request's id is made and only to the key id its preview named, its plaintext buffer zeroed once
+  sealed. The plan never carries it; the apply's job is removed when it completes or fails and its answer (never a
+  value) kept apart for two minutes; one still waiting when the console stops waiting is taken off the queue. The host
+  opens it only with its own key id, writes it through `updateEnvFile` and nowhere else (no log, result, audit row,
+  registry field, error text or plan), and refuses anything else as `seal-invalid` with nothing written. The console
+  holds a typed value in its one private input store for at most 60 seconds, one per session, gone on cancel, expiry,
+  sign-out and shutdown. A generated webhook secret is answered once, to the confirm that made it, and never stored,
+  flashed, audited or logged. A test greps the whole Valkey keyspace, the worker's log lines, the audit rows (and their
+  file) and every answer after a real sealed write for the plaintext (`admin/test/console-actions.test.mjs`, "a secret end
+  to end through a real Valkey"). What a writer of Valkey can still do is `OQ-063`, narrowed by the console's pin of each
+  host's key id.
+
 - **AMENDED 2026-12-09 (#1293), host requests and sealed values.** A host request (`INT-HOST-REQUESTS`) shall be a
   person's action alone: an agent token, the fleet chat and every model tool are refused, and no read path carries a
   plan's private fields. On another host its authority is write access to Valkey (the owner's decision, 2026-12-09),
@@ -4637,6 +4652,31 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
+- **AMENDED 2026-12-10 (#1293, PR 5), a secret's value and a project's bundle are forms.** Five more person-only actions
+  (no tool, no agent token, no fleet chat card, no kept page, `PAGE_UNASKABLE`), each previewed, confirmed and audited
+  under its own name: `host-secret-add` and `host-secret-replace` (fields `host`, `key`, `value`, `restart`) write a
+  secret of a host's `.env` (a registry `secret` key, or a provider's API key slot), Add where its slot is empty and
+  Replace, its own action behind a danger confirm, where it is set; `host-webhook-secret` (`host`, `key`, `mode`) makes a
+  receiver's webhook secret (32 random bytes, hex, made by the console at the confirm) and, where that host holds the
+  deployment's GitHub App, sets the App's webhook secret to the same value, else answers it once to the confirm for the
+  person to paste into the forge's webhook form; `project-bundle-set` (`project`, `bundle`, `profile`, `ref`,
+  `forkReviews`) and `project-bundle-unset` (`project`) bind and unbind a project's secret bundle in the triggers file's
+  `secretBundles` through `writeTriggers`. The value is typed into a password field and posted over the console's own
+  same-origin JSON write; it is held privately (`INT-CONSOLE-SETUP-HOST`'s private key state: one per session across
+  provider keys and secrets, at most 60 seconds, never in a ticket's payload, a diff, the flash, a live event or a
+  cache) and sealed to the host's key at the confirm (`INT-HOST-SEAL-KEY`). The host's plan says set or not set and Add
+  or Replace, never a value; a host whose seal key changed since this console first saw it is said on its own line
+  behind a danger confirm. A binding's preview shows the triggers file's `secretBundles` as it changes, the reference
+  written as not shown, and its widening on its own line; the first binding's Undo is its unbind, and nothing else is
+  undone (no previous value or reference is kept). The controls: every secret row of Connections' Deployment environment
+  card on any host (with Generate one on a receiver's webhook secret), the Provider API keys card's host picker (this
+  console's own host keeps its setup child's editor, another host's worker writes a sealed key), the Generate secret
+  button on Connections' missing `WEBHOOK_SECRET`, and a project's own page under Secret bundle; Secrets no longer says a
+  binding is an edit of the triggers file. Tests: `admin/test/console-actions.test.mjs` ("a host's secret over its
+  routes", "a secret's private input", "a host's secret is a person's", "a host's seal key is pinned", "Generate secret
+  for a receiver", "a project's secret bundle bound on its page", "a secret end to end through a real Valkey"),
+  `admin/test/console-client-states.test.mjs`, `admin/test/console-host-settings.test.mjs`.
+
 - **AMENDED 2026-12-10 (#1293, PR 4), a host's settings are forms.** Five more person-only actions (no tool, no agent
   token, no fleet chat card, no kept page, `PAGE_UNASKABLE`), each previewed, confirmed and audited under its own name:
   `host-env-set` (fields `host`, `key`, `value`, `restart`) and `host-env-unset` (`host`, `key`, `restart`) change one key
@@ -5344,8 +5384,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     actions (`cancel-active`, `cancel-held`, `cancel-all-held`, `cancel-queued`, `remove-failed`, `remove-all-failed`,
     `fleet-pause`, `queue-pause`, `resident-pause`, `trigger-delete`, `pause-window-delete`, `limit-delete`, `project-delete`,
     `secret-profile-remove`, `secret-bundle-remove`, `board-freeze`, `board-clear`, `board-revert`, `sandbox-end`, `device-remove`, `sessions-end-all`, `setup-worker-stop`, `setup-worker-restart`, `setup-receiver-stop`,
-    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `receiver-restart`), and for `host-restart` where its preview
-    is a restart now (issue #1293), and never beside `paid`, and the bar's ring and its Confirm's
+    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `receiver-restart`, `host-secret-replace`, `project-bundle-unset`), and for `host-restart` where its preview
+    is a restart now (issue #1293), and for a preview that says so (a secret's Replace by Generate, a host whose seal key changed, a bundle bound, issue #1293 PR 5), and never beside `paid`, and the bar's ring and its Confirm's
     fill follow (paid, danger or plain). `confirmLabel` says what the button does: a paid act's most ("Retry for up to
     $2.00", "Re-run (reserve
     unknown)", "<verb>, 1 job slot" with no dollar cap, and "Answer (zero-rated)" for an act that cannot spend, since
@@ -12132,6 +12172,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-10 (#1293, PR 5, the secrets) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet "a secret's value and a project's bundle are forms": the person-only actions `host-secret-add`, `host-secret-replace` (a danger confirm), `host-webhook-secret` and `project-bundle-set`, `project-bundle-unset`, their fields, the value held privately and sealed at the confirm, the key pin's line, the bundle's diff with its reference not shown and its Undo, and the controls on Connections (every secret row on any host, Generate one, the Provider API keys card's host picker, Generate secret on a missing `WEBHOOK_SECRET`) and a project's page. **`REQ-CONSOLE-SECURITY` AMENDED**, NEW top bullet "sealed values as built": the queue alone, the seal bound to the request and sealed only to the key id the preview named, no value in a plan, the apply's job removed as it ends and its answer kept apart, a waiting one withdrawn, the host's `seal-invalid`, the private store's bounds, a generated secret answered once, and the end-to-end leak test. The confirm bar's list of destructive actions (`REQ-OPERATOR-CONSOLE-ACTIONS`) names `host-secret-replace` and `project-bundle-unset`, and a preview that says it is one. **UNCHANGED, checked**: the 2026-12-09 bullet (its promises now met as it said). |
 | 2026-12-10 (#1293, PR 4, the settings) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet "a host's settings are forms": the person-only actions `host-env-set`, `host-env-unset`, `host-setting-set`, `host-setting-unset` and `console-restart`, their fields, the preview as the host's own plan with a widening's own line and danger confirm, what is refused before any host is asked (a `never` key, a secret, a `local` key elsewhere, a value its reader refuses, never echoed), Undo as the inverse write, and the controls on today's pages. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (a person's act through the one pipeline; secrets write-only; the read-only switch a `never` key), `REQ-BROWSER-FIRST-RUN-SETUP` (Set up's actions as they are; the child's two new operations are no Set up action). |
 | 2026-12-10 (#1263: an item's text read for a resident) | **`REQ-RESIDENT-FORGE-READ` LANDED**: Status; NEW "How it asks, and what is checked first" (the outbox entry, the free bounds in order and their words); "Caps" as built (30 an hour with the free refusals counted, one in flight and 4 waiting, 10 seconds, one fetch and one answer, the text's caps, its scrub, its redaction and its frame, the folder's day and 50); NEW "Its forge's answer" (`not-found`, `unreadable`, what each forge reads); "Audit" (`reused`, the summary row, no text in Valkey or a log line); "What fails loudly" (`image-capability`); "Acceptance" as built. **UNCHANGED, checked**: `REQ-RESIDENT-MESSAGES` (the outbox, its settlement and its answer are as they were; a `read` entry is judged by the item read and settled `read` or `refused`), `REQ-QUESTION-LIFECYCLE` (the questions pass leaves `inbox/items`, held by a test), `REQ-STARTERS` (a starter's desk asks only where its entry has `forgeRead`, which only a person declares), `REQ-FLEET-CHAT` (it takes no `forgeRead`). **Amended in review**: NEW "A desk's own reads never pace it"; "Its forge's answer" per forge and `forge-unconfigured` free. **Code evidence**: worker/src/resident-forge-read.mjs -> makeResidentForgeRead, residentFeedNames, residentItemFields, makeResidentForgeReader; worker/src/resident-message-flow.mjs (the `reads` seam); worker/src/start.mjs (forgeReadBuilt); image/runner/src/resident-messages.mjs -> item_text; image/runner/src/desk.mjs -> readsFromAnswer, readInboxItems; admin/src/console/panels/residents.mjs -> residentGets. |
 | 2026-12-10 (#1266: a resident's Messages in the console) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a resident's page draws Messages (`p-lp-messages`) under Its page in WorkResident's content and order, until #1359 moves the page: the box with its Preview where the entry takes people's messages and its worker delivers them, where a message goes and who pays, the thread newest first with each answer under its message and Withdraw, and where each kind is audited; its states (an earlier worker, no people, paused or stopped, Not known, none yet, an entry the page could not read); Withdraw wherever its action is allowed, also with no box; a viewer's counts and states with no word, name or refused record's word, also from a live tick's load; Message it in the title bar; live without a reload. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `resident-message` (paid for a model side as `steer` is, with no new reserve; free otherwise, `mayBeFree`) and `resident-message-withdraw`, both person-only, audited with the text's sha256 and never the text, each refusal in words. **`REQ-RESIDENT-MESSAGES` AMENDED**: its console part LANDED, and its acceptance names the console's tests. **UNCHANGED, checked**: `REQ-STEER-RUNNING-JOB` (the run page's steer is as it was), `REQ-FLEET-CHAT` (it gains no tool; its page read keeps a resident's messages as counts and states), `REQ-RESIDENT-SERVICES` (the residents rows gain the status's `messages` fact, a closed boolean), `REQ-CONSOLE-SECURITY` (the routes come from the action table with its guards), the requirement's destructive list (neither action is destructive). **Code evidence**: admin/src/console/panels/residents.mjs -> residentMessages, residentMessagesState, residentTitleEnd; admin/src/console/resident-actions.mjs -> RESIDENT_ACTIONS, RESIDENT_WRITE_RULES, RESIDENT_MESSAGE_REFUSAL_WORDS; admin/src/action-policy.mjs -> ACTION_AGENT_POLICIES; admin/src/read-model.mjs -> residentThread, RESIDENT_THREAD_SHOWN; admin/src/residents-view.mjs -> residentThreadView, makeResidentsService, readResidentLocal, residentsForRole; admin/src/console/pages.mjs -> PAGE_PANELS, PAGE_READS, loadPageData; admin/src/chat-reads.mjs -> pageForChat. |

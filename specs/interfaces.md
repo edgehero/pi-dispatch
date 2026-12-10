@@ -6462,6 +6462,13 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   none. A spelling of `secretBundle` other than the exact one under `run` (and any spelling under `on`), and a spelling
   of the top-level `secretBundles` other than the exact one, refuses the file: the near-miss sweep `run.backend` keeps. **No model-callable tool writes the field**: an entry `dispatch_trigger_add` writes always
   carries `"secretBundle": false` (the operator removes it by hand), and no trigger tool call may carry it.
+  **AMENDED 2026-12-10 (#1293, PR 5), its writer**: a person binds a project on the project's own page
+  (`project-bundle-set`: the bundle id, the project's own by default; a `profile` this console's host declares; the
+  `ref`, typed and never shown back; `forkReviews`) and unbinds it (`project-bundle-unset`), through `writeTriggers`
+  against the bytes the preview read, the loaders' own validation run on the result before the confirm. A change keeps
+  the binding's `endpoints` and `files` as they are. The preview's diff is of `secretBundles` alone with every `ref`
+  written as not shown, and no Undo carries a reference: a first binding is undone by its unbind, any other by binding
+  again. No tool, agent token, fleet chat card or kept page reaches either action (`REQ-OPERATOR-CONSOLE-ACTIONS`).
 - **Other top-level keys are kept by every writer.** AMENDED 2026-10-19 (#704). The loaders read `triggers` and
   ignore every other top-level key, and the file's two writers (the console's `writeTriggers` and the worker's one-shot
   `disarmTrigger`, both in `worker/src/triggers-file.mjs`) now write every other top-level key back unchanged, in its
@@ -14304,6 +14311,13 @@ workers as unknown. No run-record or job-data version changes.
 
 ## INT-HOST-REGISTRY-CONTRACT
 
+- **`sealKey` and `sealKeyId` (AMENDED 2026-12-10, #1293, PR 5)**: the public half of the host's seal key
+  (`INT-HOST-SEAL-KEY`), base64url of its 32 raw bytes, 43 characters, and its id, the first 16 hex of their SHA-256; ""
+  for none (a worker that answers no host requests, one on Windows, or one that refused its key file). `readLiveHosts`
+  reads them as a pair through `parseSealKey`, both null unless the id is the key's own, so a reader never seals to a key
+  whose published id another key's bytes would give; the console's snapshot row carries `sealKeyId` alone, for a page to
+  say a host takes no sealed secret before anything is asked. A public key, never the private one; display and sealing
+  only, and deleting it costs only the console's sealed values for that host until the next beat.
 - **`hostRequests` and `restartNeeded` (AMENDED 2026-12-10, #1293, PR 3)**: `hostRequests` is the host-request contract
   version this worker answers (`HOST_REQUESTS_VERSION`, 1; `INT-HOST-REQUESTS`), "" where its `.env` sets
   `PI_HOST_REQUESTS=0`; `readLiveHosts` reads it through `parseHostRequests`, an integer of 1 or more, else null, so a
@@ -16609,7 +16623,13 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   immediately before atomic rename; unsafe or intervening inputs change nothing. Browser submission clears the
   field/transient value references and bypasses ordinary retained request bodies and Preview again replay; a
   refusal or expiry requires re-entry. The preview countdown uses this 60-second lifetime. A successful save
-  never implicitly restarts a worker or claims its running environment reloaded. AMENDED 2026-11-28 (#1068): a
+  never implicitly restarts a worker or claims its running environment reloaded. AMENDED 2026-12-10 (#1293, PR 5): this
+  state is one store for the console (`admin/src/private-inputs.mjs`), shared with a host's sealed secrets
+  (`host-secret-add`, `host-secret-replace`, `INT-HOST-SEAL-KEY`): one key per session across both, 32 entries per
+  process across both, 60 seconds from receipt, each entry discarded when its own sign-in check fails at a sweep, on
+  cancel, on redemption, on sign-out (the server's every session end calls the store too) and at shutdown. A secret's
+  preview reads its fields and clears the body's value before anything else, as a provider key's does, and its
+  Cancel route is a private action's. AMENDED 2026-11-28 (#1068): a
   shadowed source is, in pi's order of the provider's variables, one pi reads before the key, in the `.env` or the
   planner's environment, or the key's own name in that environment; one pi reads after the key (the region variable
   both Qwen Token Plan plans shared) is a fallback, never a refusal, and the write leaves its line in place. While one
@@ -16648,8 +16668,33 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
 
 ## INT-HOST-REQUESTS
 
-- **Status**: **IMPLEMENTED for `doctor`, `worker-restart`, `receiver-restart`, `egress-start`, `env-set`, `env-unset`, `overlay-set` and `overlay-unset`** (issue #1293, PR 3, 2026-12-10, and PR 4, the settings, the same day): the queue, the consumer, the operations, the console's client and its actions.
-  A sealed value for `env-set` (PR 5) and every other operation below stay ADOPTED and land with the pull request `DES-BROWSER-MANAGED-DEPLOYMENT` names for it.
+- **Status**: **IMPLEMENTED for `doctor`, `worker-restart`, `receiver-restart`, `egress-start`, `env-set` (a sealed secret's included), `env-unset`, `overlay-set` and `overlay-unset`** (issue #1293, PR 3, 2026-12-10, PR 4, the settings, and PR 5, the secrets, the same day): the queue, the consumer, the operations, the console's client and its actions.
+  Every other operation below stays ADOPTED and lands with the pull request `DES-BROWSER-MANAGED-DEPLOYMENT` names for it.
+- **AMENDED 2026-12-10 (#1293, PR 5), a secret's `env-set` as built** (`INT-HOST-SEAL-KEY`):
+  - **Its input** is `{ key, mode, restart, sealed?, appHook? }` (`hostInputOf`): `mode` `add` or `replace`
+    (`HOST_SECRET_MODES`), no `value`; `sealed` `{ v, keyId, epk, nonce, ct }` exactly when the phase is `apply`, and
+    `appHook` (a boolean, `WEBHOOK_SECRET` alone) only there (`hostRequestOf`). Its key is a registry `secret` that is not
+    `never` or `local`, or a provider's API key slot (`providerSlotOf`, `INT-ENV-REGISTRY`); a plain value for a secret
+    stays `key-secret`, and a sealed one for a key that is none is `key-not-secret`.
+  - **Its plan** is the settings plan with `secret: true`, `mode` and `appHook`, `before` and `after` each
+    `{ set, value: null }` (a slot set where it holds a value, whitespace included): Add on a set slot is `key-present`,
+    Replace on an empty one `key-missing`; `widens` where the key's rule widens at all; `appHook` true where the key is
+    `WEBHOOK_SECRET` and this host's GitHub source is its App (`GITHUB_AUTH_SOURCE=app`, its id and key). Its digest binds
+    the file's bytes and identity, the key, the slot it saw, the mode, `appHook`, the host's key id and the restart, never
+    a value or a hash of one.
+  - **Its apply** takes the lock, plans again (`plan-stale` on any difference), opens the seal (`seal-invalid`, nothing
+    written), judges the value as any value (`invalid-value`, its text never echoed) over the same file bytes the plan read,
+    writes it through `updateEnvFile`, zeroes the buffer, and restarts what its key needs. With `appHook` it first sets
+    the App's webhook secret (`PATCH https://api.github.com/app/hook/config` `{ secret }` with the App's JWT,
+    `github-app-hook.mjs`, 10 seconds): GitHub's 200 adds the effect `set-app-hook`; anything else answers
+    `partial`/`app-hook-failed` with `write-env` alone and restarts nothing, so the receiver keeps the secret GitHub
+    still signs with. An `appHook` the plan did not offer is `invalid-request`.
+  - **Its transport** is the queue alone, the console's own host included, and only where the row publishes a seal key:
+    `hostTransport` refuses `no-seal-key`, `host-not-live`, `host-takes-no-requests` or `registry-unread` before anything
+    is asked, and never the setup child (whose `.env` operations take no secret). `askHost`'s answer for a secret's plan
+    carries the row's `sealKeyId` for the preview's key line.
+  - **The vocabulary** gains the reasons `seal-invalid`, `key-not-secret`, `no-seal-key`, `seal-key-changed` (the
+    console's) and `app-hook-failed`, and the effect `set-app-hook`.
 - **AMENDED 2026-12-10 (#1293, PR 3), the transport is chosen by capability, never by host** (PR 1's text said the child
   on the console's own host and the queue on every other). `admin/src/host-requests-client.mjs` `askHost` reads the
   target's registry row first: where it publishes `hostRequests` (`INT-HOST-REGISTRY-CONTRACT`) the request goes on that
@@ -16790,7 +16835,10 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
 
 ## INT-HOST-SEAL-KEY
 
-- **Status**: **ADOPTED** (issue #1293, 2026-12-09), built by that issue's PR 5. Nothing of it ships before.
+- **Status**: **IMPLEMENTED** (issue #1293, PR 5, 2026-12-10). `worker/src/host-seal.mjs`, held by
+  `worker/test/host-seal.test.mjs`; the operation's side in `host-operations.mjs` and `host-env-ops.mjs`, the console's in
+  `admin/src/host-requests-client.mjs` and `admin/src/console/host-secrets.mjs`. ADOPTED 2026-12-09, built as the
+  bullets below say, with what the build changed in the AMENDED bullet after them.
 - **The key**: each worker keeps one X25519 private key in its deployment folder, `host-seal.key`, mode 0600, owned by
   the worker's account, made at its first start when absent and refused (never used, never replaced) when its owner or
   mode is wrong. Its public half and a key id (the first 16 hex of the SHA-256 of the raw public key) are published in
@@ -16807,6 +16855,35 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   the old one refuse, and the console seals again from the new row.
 - **Residual**: whoever can write Valkey can publish another public key for a host and read what the console then
   seals to it (`OQ-063`).
+- **AMENDED 2026-12-10 (#1293, PR 5), as built**:
+  - **The file** is a PKCS#8 PEM X25519 private key. `loadHostSealKey` reads it through a descriptor opened with
+    `O_NOFOLLOW` and judges that descriptor's own `fstat` (a regular file, this account's, no group or other bit, owner
+    readable, at most 4 KiB), so what is checked is what is read; an absent file is made with `O_CREAT|O_EXCL|O_NOFOLLOW`
+    at 0600 and read back. Closed refusals, nothing made or changed: `unsafe` (a link, a dangling one included, another
+    account's, a wider mode, not a regular file), `unreadable` (no X25519 key in it), `unwritable`, and `unsupported`
+    on Windows, where no owner and mode can be checked: such a host publishes no key and takes no sealed value. The
+    worker loads it at its start where it answers host requests and logs `host_seal_key` with the key id and whether it
+    was made, or `host_seal_key_refused` with the file's name and the closed word, never the key. `host-seal.key` is in
+    `.gitignore` for a deployment that is a checkout.
+  - **The row** carries `sealKey` and `sealKeyId`, "" for none; `readLiveHosts` reads them as a pair through
+    `parseSealKey` (`host-registry.mjs`): both null unless the key is 32 raw bytes and the id is its own.
+  - **The binding** is the UTF-8 JSON of `["pi-dispatch host seal v1", id, host, key, op]`; the opener refuses a value
+    whose `keyId` is not this host's before it tries, a low-order ephemeral key (an all-zero shared secret), and any
+    shape that does not hold (`sealedShape`, in `setup-contract.mjs` beside the request's other fields, every field a
+    string before its pattern). A value is 1 to 4,096 UTF-8 bytes (`HOST_LIMITS.secretValueMax`, a provider key's bound).
+  - **Only a secret's `env-set` carries one, at its apply alone**: its plan reads the slot (set or not) and never a value,
+    so the console seals at the confirm, after the request's id is made, and only to the key id its preview showed
+    (`seal-key-changed` otherwise, nothing sent); the plaintext buffer is zeroed once sealed. The plan's digest binds the
+    host's key id, so a key rotated between the preview and the confirm is `plan-stale`. The consumer hands the
+    operation the request's own `id` and `host` for the binding.
+  - **Removal**: the apply's job is added with `removeOnComplete` and `removeOnFail` true, so BullMQ removes it with its
+    data as it completes or fails; its answer, which never holds a value, is kept apart for the request's two minutes at
+    `host:req:result:<host>:<id>` (`hostRequestResultKey`), where `readHostRequest` reads it once the job is gone, through
+    `validHostResult`, for that host's queue and that operation. A sealed request still waiting when the console stops
+    waiting is taken off the queue; one its host took ends, and its job with it.
+  - **The console's pin** (`OQ-063`): each host's key id is pinned the first time a preview reads it, for the console
+    process's life, and a preview that reads another says so on its own line behind a danger confirm; the preview names
+    the key id.
 - **Traces to**: `DES-BROWSER-MANAGED-DEPLOYMENT`, `INT-HOST-REQUESTS`, `INT-HOST-REGISTRY-CONTRACT`,
   `REQ-CONSOLE-SECURITY`, `OQ-063`.
 
@@ -16856,6 +16933,11 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   `PI_DISPATCH_RUN_PER_HOUR`, `PI_CHAIN_DEPTH_MAX`, `PI_CHAIN_MAX_PER_JOB`), a list that grows (`PI_ALLOWED_MODELS`,
   `PI_FORWARD_ENV`), a lower floor (`PI_BACKEND_FLOOR`), and the merge identity set (`MERGE_APP_ID`,
   `MERGE_APP_INSTALLATION_ID`, `MERGE_APP_PRIVATE_KEY`, `FORGEJO_MERGE_TOKEN`) or `GITHUB_PAT_VAR` set.
+- **AMENDED 2026-12-10 (#1293, PR 5), secrets**: a `secret` key is written only sealed (`INT-HOST-SEAL-KEY`), as Add or
+  Replace, its value up to 4,096 UTF-8 bytes (`envValueProblem(name, value, { secret: true })`); its `input` stays null,
+  and the console draws a write-only form for it. `providerSlotOf` adds each provider's API key slot pi reads (its
+  canonical variable from the generated table, never an OAuth or bearer slot, never a provider that signs in on its host)
+  as a `remote` worker secret, for a sealed value alone; `envKeyOrSlotOf` is the registry's entry, else that slot.
 - **Traces to**: `DES-BROWSER-MANAGED-DEPLOYMENT`, `INT-HOST-REQUESTS`, `INT-CONSOLE-SETUP-HOST`, `INT-HOST-SEAL-KEY`,
   `REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-CONSOLE-SECURITY`, `REQ-DEPLOYMENT-BOOTSTRAP`.
 
@@ -20829,3 +20911,4 @@ is said before a run draws it.
 | 2026-12-10 (#1193: a desk's every held to the runner's bound) | **`INT-STARTER-FORMAT` AMENDED**, "A desk": `command`'s minutes are 10 to 1440, the runner's, judged by one rule (`deskCommandProblem`) for the starter format, the residents loader and a fleet chat proposal, and held to the runner's `parseDeskArgs` by a test; any other `/desk` command is refused when the file loads, naming the bound. **UNCHANGED, checked**: `INT-RESIDENTS-BLOCK` (`command` is a string as before; only a desk's is held to the desk's rule), `INT-RESIDENT-RUNTIME-CONTRACT` (the runner's desk arguments are as they were). **Code evidence**: worker/src/starter-format.mjs -> deskCommandProblem; worker/src/residents.mjs; admin/src/resident-plans.mjs -> residentProposalRefusal. |
 | 2026-12-10 (#1266: the key entry's status after the console) | **`INT-RESIDENT-MESSAGES-KEY` CORRECTED**, its Status: it said the console's panel would amend the entry as it landed, and the panel landed with the entry unchanged (its revision row checked it so); the Status now says what the console calls, the store's own `push`, `withdraw`, `thread`, `read` and `openFromPeople`. Nothing else changes. **Code evidence**: admin/src/console/resident-actions.mjs -> RESIDENT_ACTIONS; admin/src/residents-view.mjs -> residentThreadView. |
 | 2026-12-10 (#1293, PR 4, the settings) | **NEW `INT-ENV-REGISTRY`** (IMPLEMENTED): every `.env.example` key classed once (component, the reader's own parse and its parity with `loadConfig`, a sentence, its restart, its widening direction, secret, its control) with the `remote`, `local` and `never` classes and the reason of each `local` and `never` key. **`INT-HOST-REQUESTS` IMPLEMENTED for `env-set`, `env-unset`, `overlay-set` and `overlay-unset`** (the unset of the overlay named as `overlay-set`'s pair): their inputs, plans (a non-secret `remote` key's value now and after, the one value a result carries), refusals (`key-unknown`, `key-never`, `key-local`, `key-secret`, `invalid-value`, `settings-invalid`), the worker's own `loadConfig` asked of the environment it would start with, the restart choice (`drained` at most 30 minutes, `now`, `later`, `live`), what each digest binds, the lock, the guarded write and the bare-comment unset, the effects `write-env` and `write-settings`, and a `local` key's change sent only to the console's own setup child. **`INT-CONSOLE-SETUP-HOST` AMENDED**, its Authority bullet: `setup-env-set` and `setup-env-unset`, for a `local` key on the console's own host, no Set up action of their own. **UNCHANGED, checked**: `INT-HOST-REGISTRY-CONTRACT` (no new field: `restartNeeded` already names what a `later` leaves to do), `INT-HOST-SEAL-KEY` (PR 5), `INT-CONSOLE-AUDIT-LOG` (five new kinds through the existing funnel, `host-env-set`, `host-env-unset`, `host-setting-set`, `host-setting-unset`, `console-restart`, no new field), `INT-CONFIG-OVERLAY-CONTRACT` (its writer and `KNOWN_KEYS` as they are, now also asked by a host's worker). **Code evidence**: worker/src/env-registry.mjs; worker/src/host-env-ops.mjs; worker/src/host-operations.mjs; worker/src/setup-contract.mjs -> HOST_ENV_OPERATIONS, HOST_OVERLAY_OPERATIONS, HOST_ENV_RESTART_MODES, SETUP_ENV_OPERATIONS; worker/src/env-file.mjs -> unsetEnvKey; worker/src/setup-host.mjs; worker/src/config.mjs (exported helpers); admin/src/host-requests-client.mjs -> localKeyOp; admin/src/console/host-settings.mjs. |
+| 2026-12-10 (#1293, PR 5, the secrets) | **`INT-HOST-SEAL-KEY` IMPLEMENTED**, with an AMENDED bullet of what the build changed: the PKCS#8 PEM file read through an `O_NOFOLLOW` descriptor and judged by its own `fstat`, made by an exclusive create, its closed refusals (`unsafe`, `unreadable`, `unwritable`, `unsupported` on Windows) and its two log lines; the row's pair read through `parseSealKey`; the binding's encoding, the key-id check before any try and the low-order refusal; the 4,096-byte bound; a value carried by a secret's `env-set` apply alone, sealed at the confirm to the key id the preview showed, the digest binding the host's key id; the apply's job removed as it ends and its answer kept apart at `host:req:result:<host>:<id>`, a waiting one withdrawn; the console's per-process pin. **`INT-HOST-REQUESTS` IMPLEMENTED for a sealed `env-set`**, AMENDED: its input (`mode`, `sealed` at the apply alone, `appHook`), its plan (set or not set, Add or Replace, `key-present`, `key-missing`, `appHook`), its digest, its apply (the App's webhook secret before any restart, `partial`/`app-hook-failed` restarting nothing), its transport (the queue alone, `no-seal-key` before asking, never the child), and the reasons `seal-invalid`, `key-not-secret`, `no-seal-key`, `seal-key-changed`, `app-hook-failed` and the effect `set-app-hook`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: NEW `sealKey` and `sealKeyId`. **`INT-ENV-REGISTRY` AMENDED**: a secret written sealed alone, its 4,096-byte bound, and the providers' API key slots (`providerSlotOf`, `envKeyOrSlotOf`). **`INT-CONSOLE-SETUP-HOST` AMENDED**, its private key state: one store shared with the sealed secrets, its limits across both. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**, `secretBundles`: its writer, a person's form on the project's page through `writeTriggers`, the reference never shown and never in an Undo. **UNCHANGED, checked**: `INT-CONSOLE-AUDIT-LOG` (five new kinds through the existing funnel, no new field: `host-secret-add`, `host-secret-replace`, `host-webhook-secret`, `project-bundle-set`, `project-bundle-unset`), `INT-HOST-REQUESTS`' version (1: a sealed value is a capability the row's `sealKey` says, not a new version), `INT-CONFIG-OVERLAY-CONTRACT`. **Code evidence**: worker/src/host-seal.mjs -> loadHostSealKey, sealForHost, openSealed, hostSealOpener, HOST_SEAL_KEY_FILE; worker/src/setup-contract.mjs -> HOST_SECRET_MODES, sealedShape, HOST_LIMITS.secretValueMax; worker/src/host-registry.mjs -> parseSealKey; worker/src/host-requests.mjs -> hostRequestResultKey, carriesSealed; worker/src/host-operations.mjs (`seal`, `githubApp`); worker/src/host-env-ops.mjs (`secret`); worker/src/env-registry.mjs -> providerSlotOf, envKeyOrSlotOf; worker/src/github-app-hook.mjs; worker/src/start.mjs; admin/src/private-inputs.mjs; admin/src/host-requests-client.mjs -> secretOp; admin/src/console/host-secrets.mjs; admin/src/console/project-bundle.mjs. |
