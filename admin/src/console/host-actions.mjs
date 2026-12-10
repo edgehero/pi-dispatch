@@ -40,7 +40,7 @@ const MANAGER_WORDS = Object.freeze({ systemd: "its systemd user service", launc
  * What a refusal says, by its closed reason (the setup child's words where it has them). `host` and `version` fill the
  * host request's own: a page never names a command here, only what happened and what to do in the console.
  */
-export function hostReasonWords(reason, { host = "the host", version = null } = {}) {
+export function hostReasonWords(reason, { host = "the host", version = null, op = null } = {}) {
   const own = {
     "host-takes-no-requests": `${host}'s worker${version ? ` (version ${version})` : ""} takes no requests from the console: it is from before them, or its own settings turn them off. Nothing was asked.`,
     "host-not-live": `No worker on ${host} is running now, so nothing there can answer. Nothing was asked.`,
@@ -67,7 +67,9 @@ export function hostReasonWords(reason, { host = "the host", version = null } = 
     "not-newer": `${host} already runs that release or a newer one. Going back is only Undo's, to the exact versions the last upgrade replaced. Nothing was changed.`,
     "foreign-package": `The registry answered with another package or another version than the one asked, so nothing was installed. Check the registry ${host} reads.`,
     "unsafe-deployment": `${host}'s deployment folder can be changed by another account (its mode, or an .npmrc in it that is not its account's alone), so nothing is done there. Nothing was changed.`,
-    upgrading: `An upgrade is already going on ${host}, so no second one was asked. Preview again once it is done to see how it ended.`,
+    // An upgrade going holds the host: a second one, and a restart that would stop npm with the worker, are refused.
+    upgrading: op === "upgrade" ? `An upgrade is already going on ${host}, so no second one was asked. Preview again once it is done to see how it ended.` : `An upgrade is going on ${host}, and its worker restarts itself once the upgrade is installed, so no restart was asked now. Preview it again after that if it is still needed.`,
+    "no-lockfile": `${host}'s deployment folder keeps no package-lock.json, or its npm is set to write none, so what npm would install cannot be checked against this preview before anything is installed. Nothing was changed.`,
     "npm-unavailable": `No npm of this account's alone sits beside the node that runs ${host}'s worker, so the console cannot upgrade it. Nothing was changed.`,
     unsupported: `${host}'s worker cannot do this operation on its platform. Nothing was changed.`,
     "leftover-gone": `${host}'s runtime lists no such leftover now, so there is nothing to remove: it is gone already, or the host budget gave its room back.`,
@@ -219,7 +221,18 @@ export function upgradeLooseWords(host, loose) {
 /** How an upgrade the host tried last ended, by its closed state and reason. */
 function lastWords(last) {
   if (!last) return null;
-  const said = last.state === "applied" ? "was installed and the worker asked to restart" : last.reason === "unsafe-entry" ? "was installed, but what it installed is not one only its account can change, so nothing was restarted" : last.reason === "process-timeout" ? "did not finish in ten minutes" : last.state === "refused" ? "failed before anything changed (npm could not install it)" : "failed part way, so some packages may be new and nothing was restarted";
+  // Said as what is in the folder now (security review of PR 8): installed or not, all of it or part.
+  const words = {
+    "refused:foreign-package": "was not installed: the registry resolved another tarball than this preview bound, so the folder was put back as it was",
+    "refused:process-failed": "was not installed: npm could not resolve or install it, and the folder kept what it had",
+    "refused:process-timeout": "was not installed: npm did not finish in ten minutes and was stopped before it changed the folder",
+    "unknown:process-timeout": "did not finish in ten minutes: npm was stopped part way, so preview again to see which versions the folder holds",
+    "partial:process-failed": "stopped part way: some packages are at the new release and some are not, and nothing was restarted; upgrading to the same release finishes it",
+    "partial:foreign-package": "was installed, but the lockfile npm wrote does not name what this preview bound, so nothing was restarted; the files run at the worker's next restart",
+    "partial:unsafe-entry": "was installed, but its group or others can change what it installed, so nothing was restarted; the files run at the worker's next restart",
+    "partial:manager-unavailable": "was installed and the worker asked to restart, but the receiver's service manager did not restart the receiver",
+  };
+  const said = last.state === "applied" ? "was installed and the worker asked to restart" : words[`${last.state}:${last.reason}`] ?? "ended without being installed whole; preview again to see which versions the folder holds";
   return `Its last upgrade, to ${last.to}, ${said}.`;
 }
 
@@ -268,11 +281,11 @@ export function upgradeLines(host, plan, { to, consoleVersion = null, hosts = nu
 async function upgradePreview(req, got, ctx) {
   const host = req.host;
   const to = req.input.version;
-  if (got?.state === "unchanged") return { unchanged: hostReasonWords(got.reason, { host }) };
+  if (got?.state === "unchanged") return { unchanged: hostReasonWords(got.reason, { host, op: "upgrade" }) };
   if (got?.state === "refused" && got.reason === "unsafe-entry") return { refusal: upgradeLooseWords(host, got.plan?.loose ?? null), status: 409 };
   if (got?.state === "refused" && got.reason === "unsupported") return { refusal: `${host}'s worker${got.version ? ` (version ${got.version})` : ""} cannot upgrade itself from the console: it is from before Upgrade, or runs on Windows. Nothing was changed.`, status: 409 };
   if (got?.transport === "child" || got?.state !== "planned" || !got.plan || !got.digest) {
-    return { refusal: hostReasonWords(got?.reason ?? "unavailable", { host, version: got?.version ?? null }), status: got?.reason === "host-did-not-answer" ? 504 : 409 };
+    return { refusal: hostReasonWords(got?.reason ?? "unavailable", { host, version: got?.version ?? null, op: "upgrade" }), status: got?.reason === "host-did-not-answer" ? 504 : 409 };
   }
   // A going back is Undo's alone, and Undo's is a going back alone: the host allows a downgrade only to the versions its
   // last upgrade replaced, and this console only from the banner's Undo.
@@ -313,9 +326,9 @@ export const HOST_ACTIONS = HOST_ACTION_NAMES.map((name) => ({
       const title = name === "host-restart" ? `Restart the worker on ${req.host} now` : out.summary?.[0];
       return { ...out, payload: { ...out.payload, transport: "child", operation: got.operation, host: req.host, op }, target: req.host, beforeDigest: sha({ host: req.host, op, child: got.operation }), afterDigest: sha({ host: req.host, op, input: req.input }), danger: name === "host-restart" || name === "receiver-restart", summary: [title, `${req.host}'s worker cannot take a request now, so this console's setup child does it here, as Set up does.`, ...(out.summary ?? []).slice(1)] };
     }
-    if (got?.state === "unchanged") return { unchanged: hostReasonWords(got.reason, { host: req.host }) };
+    if (got?.state === "unchanged") return { unchanged: hostReasonWords(got.reason, { host: req.host, op }) };
     if (got?.state !== "planned" || !got.plan || !got.digest) {
-      return { refusal: hostReasonWords(got?.reason ?? "unavailable", { host: req.host, version: got?.version ?? null }), status: got?.reason === "host-did-not-answer" ? 504 : 409 };
+      return { refusal: hostReasonWords(got?.reason ?? "unavailable", { host: req.host, version: got?.version ?? null, op }), status: got?.reason === "host-did-not-answer" ? 504 : 409 };
     }
     if (name === "egress-start" && got.plan.running) return { unchanged: hostReasonWords("already-running", { host: req.host }) };
     if (name === "host-import-pi" && got.plan.running) return { unchanged: `An import is already going on ${req.host}; its staged packages show on Connections when it finishes.` };
@@ -345,7 +358,7 @@ export const HOST_ACTIONS = HOST_ACTION_NAMES.map((name) => ({
       return { invalid: done, ...(got.state === "partial" ? { partial: true } : {}) };
     }
     if (got?.state === "applied") return { ok: true, state: "applied", host: p.host, op: p.op };
-    const words = hostReasonWords(got?.reason ?? "unavailable", { host: p.host, version: got?.version ?? null });
+    const words = hostReasonWords(got?.reason ?? "unavailable", { host: p.host, version: got?.version ?? null, op: p.op });
     if (got?.state === "partial" || got?.state === "unknown") return { invalid: got.reason === "host-did-not-answer" ? `${p.host}'s worker did not answer in time, so whether it acted is not known; the request expires two minutes after it was asked. Look again on its page.` : words, partial: true };
     return { invalid: words };
   },

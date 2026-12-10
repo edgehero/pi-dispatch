@@ -197,7 +197,19 @@ export function makeNpmRunner({ cli, execPath = process.execPath, env = {}, spaw
 	});
 }
 
-/** The `npm install` argument vector for a plan: fixed flags, then exactly its `name@version` list, nothing a request wrote. */
+/**
+ * The resolve step's `npm install` argument vector for a plan (security review of PR 8): fixed flags, then exactly its
+ * `name@version` list, nothing a request wrote. `--package-lock-only` writes `package.json` and `package-lock.json` and
+ * extracts nothing, so the lockfile's integrity is checked against the plan's before any file of the new release exists.
+ */
+export function upgradeResolveArgs(packages, registry = null) {
+	return ["install", "--package-lock-only", "--save-exact", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error", ...(registry ? [registry] : []), ...packages.map((p) => `${p.name}@${p.to}`)];
+}
+/**
+ * The reify step's: the same flags and list, now that `package.json` names those exact versions and the lockfile holds
+ * their checked integrity. npm keeps a locked package whose version satisfies the spec and verifies each tarball against
+ * the lockfile's integrity, so nothing the plan did not bind is extracted.
+ */
 export function upgradeInstallArgs(packages, registry = null) {
 	return ["install", "--save-exact", "--omit=dev", "--omit=optional", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error", ...(registry ? [registry] : []), ...packages.map((p) => `${p.name}@${p.to}`)];
 }
@@ -221,11 +233,35 @@ async function viewOf(npm, name, spec, { cwd, registry }) {
  * (`{ name: integrity }`). A package the registry named no integrity for is not judged; a lockfile that does not read is
  * not a match.
  */
-export function installedIntegrityMatches({ deployDir, fs = nodeFs, integrity = {} }) {
+export function installedIntegrityMatches({ deployDir, fs = nodeFs, integrity = {}, packages = null }) {
 	let lock;
 	try { lock = JSON.parse(fs.readFileSync(join(deployDir, "package-lock.json"), "utf8")); } catch { return false; }
 	if (!object(lock?.packages)) return false;
+	// Each planned package at its planned version, too: a lockfile that kept another version is not the plan's.
+	if (Array.isArray(packages) && !packages.every((p) => lock.packages[`node_modules/${p.name}`]?.version === p.to)) return false;
 	return Object.entries(integrity).every(([name, want]) => typeof want !== "string" || lock.packages[`node_modules/${name}`]?.integrity === want);
+}
+
+/** The version each planned package's folder holds now (null where it does not read). */
+function modulesOf(deployDir, packages, fs) {
+	return Object.fromEntries(packages.map((p) => {
+		try { return [p.name, JSON.parse(fs.readFileSync(join(deployDir, "node_modules", ...p.name.split("/"), "package.json"), "utf8"))?.version ?? null]; } catch { return [p.name, null]; }
+	}));
+}
+
+/** `package.json` and `package-lock.json` as they are, to put back where the resolve step's lockfile is not the plan's. */
+function snapshotManifests(deployDir, fs) {
+	return ["package.json", "package-lock.json"].map((name) => {
+		const path = join(deployDir, name);
+		return { path, text: fs.readFileSync(path, "utf8"), mode: fs.statSync(path).mode & 0o777 };
+	});
+}
+function restoreManifests(saved, fs) {
+	for (const { path, text, mode } of saved) {
+		const tmp = `${path}.${process.pid}.${createHash("sha256").update(`${path}:${Math.random()}`).digest("hex").slice(0, 12)}.tmp`;
+		fs.writeFileSync(tmp, text, { mode, flag: "wx" });
+		fs.renameSync(tmp, path);
+	}
 }
 
 /** The first path a check refused for its mode, as the plan names it: inside the deployment by its relative path. */
@@ -309,12 +345,20 @@ export function makeHostUpgrade({
 		if (fs.existsSync(npmrc) && trustedFile(npmrc) === null) return refused("unsafe-deployment");
 		const registry = registryArg(env);
 		if (registry?.invalid) return refused("unavailable");
+		// The integrity is checked in the lockfile npm resolves before it extracts anything (security review of PR 8), so a
+		// folder with no lockfile, or an npm told to write none (`package-lock=false`), cannot be upgraded from here.
+		if (!fs.existsSync(join(deployDir, "package-lock.json"))) return refused("no-lockfile");
+		const lockSetting = await npm(["config", "get", "package-lock"], { cwd: deployDir, timeoutMs: UPGRADE_LIMITS.viewMs, capture: true });
+		if (lockSetting.code !== 0 || String(lockSetting.stdout).trim() !== "true") return refused("no-lockfile");
 		const installed = install.packages.find((p) => p.name === WORKER).version;
 		const order = compareRelease(input.version, installed);
+		// A tree an earlier upgrade left part way (the worker at the version asked, a sibling not) is finished forward: the
+		// version asked is no going back for the packages not at it yet (security review of PR 8).
+		const unfinished = order === 0 && install.packages.some((p) => p.name !== UPGRADE_PI_PACKAGE && p.version !== input.version);
 		// What each package moves to: the version asked, or for Undo the record's exact versions, the pi peer's included.
 		let undo = false;
 		let back = null;
-		if (order <= 0) {
+		if (order <= 0 && !unfinished) {
 			const record = order < 0 ? readUpgradeRecord({ deployDir, fs }) : null;
 			const same = (a, b) => a.length === b.length && a.every((p) => b.some((q) => q.name === p.name && q.version === p.version));
 			if (!record || !same(record.to, install.packages) || record.from.find((p) => p.name === WORKER)?.version !== input.version || !same(record.from.map((p) => ({ ...p, version: "x" })), install.packages.map((p) => ({ ...p, version: "x" })))) return refused("not-newer");
@@ -377,19 +421,34 @@ export function makeHostUpgrade({
 			last = { to, state, reason, at: Number(now()) };
 			log("host_upgrade", { to, undo: got.plan.undo, state, reason });
 		};
+		// 1. Resolve: the lockfile and package.json alone, nothing extracted. The two files are kept to put back where the
+		// lockfile is not the plan's, so no later install meets an unbound version in them.
+		running.phase = "resolving";
+		const saved = snapshotManifests(deployDir, fs);
+		const putBack = (state, reason) => {
+			try { restoreManifests(saved, fs); } catch { return end("unknown", reason); }
+			return end(state, reason);
+		};
+		const resolved = await npm(upgradeResolveArgs(got.packages, got.registry), { cwd: deployDir, timeoutMs: UPGRADE_LIMITS.installMs });
+		if (resolved.timedOut) return putBack("refused", "process-timeout");
+		if (resolved.code !== 0) return putBack("refused", "process-failed");
+		// What npm resolved is what the preview bound: each package at its version with the integrity the registry gave at
+		// the plan. Another tarball behind the same version (a mirror that changed) is refused before a file of it exists.
+		if (!installedIntegrityMatches({ deployDir, fs, integrity: got.integrity, packages: got.packages })) return putBack("refused", "foreign-package");
+		// 2. Reify, from that lockfile. What is in the folder then decides the state, whatever npm's exit said: npm puts back
+		// what it moved on most failures, and not on a kill.
 		running.phase = "installing";
 		const ran = await npm(upgradeInstallArgs(got.packages, got.registry), { cwd: deployDir, timeoutMs: UPGRADE_LIMITS.installMs });
-		// What is in the folder now decides the state, whatever npm's exit said: npm puts back what it moved on most
-		// failures, and not on a kill.
-		const back = readDeploymentInstall({ deployDir, ownEntry, fs, realpath });
-		const landed = !back.refusal && got.packages.every((p) => back.packages.some((q) => q.name === p.name && q.version === p.to));
-		const untouched = !back.refusal && got.packages.every((p) => back.packages.some((q) => q.name === p.name && q.version === p.from));
-		if (ran.timedOut) return end(untouched ? "refused" : "unknown", "process-timeout");
-		if (ran.code !== 0 || !landed) return end(untouched ? "refused" : "partial", "process-failed");
+		// node_modules alone: package.json already names the new versions. Where none moved, the two files are put back too,
+		// so the folder is as it was; where some did, it is said part way and left for an upgrade to the same release.
+		const held = modulesOf(deployDir, got.packages, fs);
+		const landed = got.packages.every((p) => held[p.name] === p.to);
+		const untouched = got.packages.every((p) => held[p.name] === p.from);
+		if (ran.timedOut) return untouched ? putBack("refused", "process-timeout") : end("unknown", "process-timeout");
+		if (ran.code !== 0 || !landed) return untouched ? putBack("refused", "process-failed") : end("partial", "process-failed");
+		if (readDeploymentInstall({ deployDir, ownEntry, fs, realpath }).refusal) return end("partial", "process-failed");
 		running.phase = "checking";
-		// What npm installed is what the preview bound: each package's integrity in the lockfile npm just wrote, against the
-		// registry's answer at the plan. Another tarball behind the same version (a mirror that changed) restarts nothing.
-		if (!installedIntegrityMatches({ deployDir, fs, integrity: got.integrity })) return end("partial", "foreign-package");
+		if (!installedIntegrityMatches({ deployDir, fs, integrity: got.integrity, packages: got.packages })) return end("partial", "foreign-package");
 		if (entryLoose(got.packages.map((p) => p.name)).refused) return end("partial", "unsafe-entry");
 		running.phase = "restarting";
 		let receiverOk = true;
@@ -398,9 +457,10 @@ export function makeHostUpgrade({
 			try { code = await Promise.race([restartReceiver(), new Promise((resolve) => { const t = setTimeout(resolve, UPGRADE_LIMITS.restartMs, null); t.unref?.(); })]); } catch { code = null; }
 			receiverOk = code === 0;
 		}
-		// Last, since it ends this process: it stops taking jobs now and exits 75 once they are done.
+		// Last, since it ends this process: it stops taking jobs now and exits 75 once they are done. A receiver its manager
+		// did not restart is said as that (`manager-unavailable`), never as an install that failed.
 		restart?.schedule?.({ mode: "drained", deadlineMs: UPGRADE_LIMITS.drainMin * 60_000 });
-		end(receiverOk ? "applied" : "partial", receiverOk ? "ready" : "process-failed");
+		end(receiverOk ? "applied" : "partial", receiverOk ? "ready" : "manager-unavailable");
 	}
 
 	return {
