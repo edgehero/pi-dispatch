@@ -47,6 +47,8 @@ export function hostReasonWords(reason, { host = "the host", version = null } = 
     "missing-receiver": `The receiver package is not installed beside ${host}'s worker, so there is no receiver to restart.`,
     "already-running": `The egress proxy on ${host} is already running.`,
     "egress-off": `${host} runs no egress policy, so it has no proxy to start.`,
+    "unsafe-proxy": `${host}'s egress proxy is not set up the way its worker can start it safely: its files are missing or writable by another account, or another proxy holds its name. Nothing was started. Setting the proxy up the first time is done on the host.`,
+    "proxy-refresh-required": `${host}'s egress proxy files are older than its worker and need writing again before it starts. Nothing was started.`,
     unavailable: `${host}'s worker could not make this plan just now. Nothing was changed; try again.`,
     "invalid-request": "The request did not hold to the host request contract, so nothing was asked.",
     unsupported: `${host}'s worker cannot do this operation on its platform. Nothing was changed.`,
@@ -172,6 +174,6 @@ const RESTART_UNDO = "A restart cannot be taken back. Jobs it interrupted are no
 export const HOST_WRITE_RULES = Object.freeze({
   "host-doctor": { fields: ["host"], danger: false, undo: () => DOCTOR_UNDO, inverse: () => null, confirmLabel: () => "Run doctor", done: (out) => `Started doctor on ${out.target}; its result shows here when it publishes` },
   "host-restart": { fields: ["host", "mode", "deadlineMin"], danger: false, undo: () => RESTART_UNDO, inverse: () => null, confirmLabel: (out) => (out.danger ? "Restart now" : "Restart when its jobs finish"), done: (out) => `Asked ${out.target}'s worker to restart; Fleet shows it back when its start time changes` },
-  "receiver-restart": { fields: ["host"], danger: true, undo: () => "A restart cannot be taken back.", inverse: () => null, confirmLabel: () => "Restart the receiver", done: (out) => `Restarted the receiver on ${out.target}` },
+  "receiver-restart": { fields: ["host"], danger: true, undo: () => "A restart cannot be taken back.", inverse: () => null, confirmLabel: () => "Restart the receiver", done: (out) => `${out.target}'s service manager restarted the receiver. Connections shows its beat once it is back; one that stops again at boot drops off the list.` },
   "egress-start": { fields: ["host"], danger: false, undo: () => "Stopping the proxy is left to the host: this page cannot tell that no job still needs it.", inverse: () => null, confirmLabel: () => "Start the proxy", done: (out) => `Started the egress proxy on ${out.target}` },
 });
