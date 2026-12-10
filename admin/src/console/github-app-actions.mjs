@@ -28,6 +28,7 @@ import { hostname as osHostname } from "node:os";
 import { GITHUB_APP_GATE_PERMISSIONS, GITHUB_APP_PERMISSIONS, MERGE_APP_PERMISSIONS } from "@edgehero/pi-dispatch/identity";
 import { githubAppKeysOf, githubAppName, githubCallbackOf, githubWebhookUrlOf } from "@edgehero/pi-dispatch/setup-contract";
 import { secretReasonWords } from "./host-secrets.mjs";
+import { confirmPin, firstPin, sealPinLine } from "../seal-pins.mjs";
 import { githubAppReasonWords } from "./github-app-words.mjs";
 
 export { githubAppReasonWords };
@@ -63,7 +64,7 @@ const ownerOf = (session) => ({ sessionId: session?.id, person: session?.name })
  * `hostRequests` the host request client (the share); `privateInputs` the one private input store (the pasted address);
  * `isAuthorized(session)` whether a session is still the operator it was; `selfHost()` this console's own host by its
  * worker's name; `lanAddress()` the console's own address on its local network, where it listens there; `pins` the seal
- * key ids this console saw per host (`host-secrets.mjs`'s, shared).
+ * key ids this console saw per host (`seal-pins.mjs`, kept on disk, the secrets' and the sign-ins' own).
  */
 export function makeGithubAppActions({ apps = null, hostRequests = null, privateInputs = null, isAuthorized = () => false, readOnly = () => false, selfHost = () => null, lanAddress = () => null, hostName = osHostname, pins = new Map(), now = Date.now } = {}) {
   const authorized = (session) => {
@@ -226,9 +227,10 @@ export function makeGithubAppActions({ apps = null, hostRequests = null, private
       if (!authorized(session)) return problem("The sign-in ended while the host planned. Nothing was changed.", 403);
       if (got?.state !== "planned" || !got.plan || !got.digest || typeof got.sealKeyId !== "string") return problem(secretReasonWords(got?.reason ?? "unavailable", { host: target, key: keysOf.inline }), got?.reason === "host-did-not-answer" ? 504 : 409);
       if (got.plan.secret !== true || got.plan.key !== keysOf.inline || got.plan.mode !== mode) return problem("The key or mode the host planned is not the one asked for. Nothing was changed.");
-      const pinned = pins.get(target);
-      const changed = pinned && pinned.keyId !== got.sealKeyId ? `${target}'s seal key is not the one this console saw ${ageText(Math.max(0, Number(now()) - pinned.at))} ago (${pinned.keyId}, now ${got.sealKeyId}). A worker whose key file was deleted makes a new one when it starts; if no one did that, someone who can write Valkey may have published their own key and could read what is sealed to it. Confirm only if you know why it changed.` : null;
-      if (!pinned) pins.set(target, { keyId: got.sealKeyId, at: Number(now()) });
+      // The seal key pins on disk, a secret's and a sign-in's own (`seal-pins.mjs`): a key that is not the one pinned, or a
+      // record of pins that cannot be trusted, says so on its own line behind a danger confirm; the first contact pins.
+      const changed = sealPinLine(pins, target, got.sealKeyId, { now, ageText });
+      firstPin(pins, target, got.sealKeyId, { now });
       return {
         target,
         payload: { id, host: target, mode, digest: got.digest, keyId: got.sealKeyId, key: keysOf.inline },
@@ -325,8 +327,9 @@ export function makeGithubAppActions({ apps = null, hostRequests = null, private
       };
       const got = await hostRequests.askHost({ host: p.host, op: "env-set", phase: "apply", input: { key: p.key, mode: p.mode, restart: "later" }, expected: p.digest, by: byOf(session), secret: { keyId: p.keyId, seal } });
       if (got?.state === "applied" || got?.state === "unchanged") {
-        pins.set(p.host, { keyId: p.keyId, at: Number(now()) });
-        return { ok: true, state: got.state, host: p.host };
+        // The person confirmed a copy sealed to this key: it is the pin from now on, a change of it said in the audit row.
+        const repinned = confirmPin(pins, p.host, p.keyId, { now });
+        return { ok: true, state: got.state, host: p.host, ...(repinned ? { auditNote: repinned } : {}) };
       }
       if (got?.state === "unknown" || got?.state === "partial") return invalid(`Whether ${p.host} wrote the App's key is not known (${got.reason ?? "unknown"}): look at ${p.host}'s page before you send it again.`, true);
       return invalid(secretReasonWords(got?.reason ?? "unavailable", { host: p.host, key: p.key }));
