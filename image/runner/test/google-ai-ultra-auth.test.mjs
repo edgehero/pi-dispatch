@@ -393,7 +393,7 @@ test("a pi child on the plan is refused before spend: pi finds no sign-in, or th
  * container's mounts under `root` (fixtures/remap-roots.mjs) and every request answered in the process
  * (fixtures/offline-fetch.mjs, which answers the plan's route and refuses every outbound socket).
  */
-async function googleRunnerJob(root, { timeoutMs = 60_000, refusal = null } = {}) {
+async function googleRunnerJob(root, { timeoutMs = 60_000, refusal = null, allowanceMicros = null, tool = null, usage = null } = {}) {
 	for (const dir of ["job/pi/skills", "workspace", "session", "outbox", "opt/pi-global/extensions", "opt/pi-dispatch", "home", "tmp"]) mkdirSync(join(root, dir), { recursive: true });
 	writeFileSync(join(root, "job", "prompt.md"), "Reply with ok.\n");
 	writeFileSync(join(root, "opt", "pi-dispatch", "HARD_RULES.md"), "GUARDRAILS-SENTINEL\n");
@@ -432,6 +432,9 @@ export default function (pi) {
 			OFFLINE_FETCH_LOG: requests,
 			OFFLINE_FETCH_ANSWER: "ok",
 			...(refusal === null ? {} : { OFFLINE_FETCH_GOOGLE_REFUSAL: JSON.stringify(refusal) }),
+			...(allowanceMicros === null ? {} : { PI_SUBSCRIPTION_ALLOWANCE_MICROS: String(allowanceMicros) }),
+			...(tool === null ? {} : { OFFLINE_FETCH_GOOGLE_TOOL: tool.name, OFFLINE_FETCH_ARGS: JSON.stringify(tool.args ?? {}) }),
+			...(usage === null ? {} : { OFFLINE_FETCH_GOOGLE_USAGE: JSON.stringify(usage) }),
 			PI_DISPATCH_TEST_OWN_PROC: "1",
 		},
 		cwd: join(root, "workspace"),
@@ -456,10 +459,37 @@ test("the real runner: a job on the plan runs on the access token it was handed,
 	assert.deepEqual(job.requests.map((request) => [request.google, request.model, request.token, request.standIn, request.apiKey]), [[true, MODEL, true, false, false]], "one call, carrying the token and nothing else");
 	assert.equal(job.exit?.reason, "stop", JSON.stringify(job.exit));
 	assert.deepEqual([job.exit.tokens.calls, job.exit.tokens.modelRefused ?? 0], [1, 0]);
-	assert.equal(job.exit.tokens.costNotional, job.exit.tokens.cost, "the plan's call is notional (and pi prices it at $0)");
+	assert.equal(job.exit.tokens.costNotional, job.exit.tokens.cost, "the plan's call is notional: counted at its Gemini API twin's list price, billed nothing");
+	assert.ok(job.exit.tokens.costNotional > 0, "never at pi's $0 (#1397)");
 	assert.ok(!job.stdout.includes(TOKEN) && !job.stderr.includes(TOKEN), "the token is in no line the runner wrote");
 	const probe = join(job.root, "outbox", "env-probe.json");
 	assert.deepEqual(existsSync(probe) ? JSON.parse(readFileSync(probe, "utf8")) : null, { runner: "absent", child: "absent" }, "neither the runner's environment nor a child a tool starts holds the plan's token");
+});
+
+test("the real runner: a job with run.maxSubscriptionUsd on the plan is admitted, counts its call at the Gemini API list price, and stops at the allowance after the call that reaches it (#1397)", { skip, timeout: 120_000 }, async () => {
+	// One call that answers with a tool call and Google's usage: 80k fresh input, 20k cached, 2k output. At google/<id>'s
+	// pinned rates that is $0.1365, past a $0.10 allowance, so the session's next call is refused before it is sent.
+	const usage = { total_input_tokens: 100_000, total_cached_tokens: 20_000, total_output_tokens: 2_000, total_tokens: 102_000 };
+	const job = await googleRunnerJob(tempDir("google-ai-ultra-allowance-stop-"), { allowanceMicros: 100_000, tool: { name: "read", args: { path: "/job/prompt.md" } }, usage });
+	assert.equal(job.code, 2, `${JSON.stringify(job.exit)}\n${job.stderr.slice(-1500)}`);
+	assert.equal(job.exit?.reason, "subscription-allowance", JSON.stringify(job.exit));
+	assert.deepEqual(job.requests.map((request) => [request.google, request.model, request.token]), [[true, MODEL, true]], "one plan call went out; the one after it was refused");
+	// The twin's rates as the pinned pi holds them for google/<id>.
+	const rates = (await piRuntime({})).getModels("google").find((model) => model.id === MODEL).cost;
+	assert.ok(rates.input > 0 && rates.output > 0 && rates.cacheRead > 0);
+	const expected = (80_000 * rates.input + 20_000 * rates.cacheRead + 2_000 * rates.output) / 1e6;
+	assert.ok(Math.abs(job.exit.tokens.costNotional - expected) < 1e-9, `counted at the twin's price: ${job.exit.tokens.costNotional} against ${expected}`);
+	assert.ok(job.exit.tokens.costNotional > 0, "never at pi's $0");
+	assert.equal(job.exit.tokens.cost, job.exit.tokens.costNotional, "billed: nothing");
+	assert.equal(job.exit.tokens.allowanceMicros, 100_000);
+	assert.deepEqual(job.exit.usage.models.map((row) => [row.provider, row.model, row.calls]), [[PROVIDER, MODEL, 1]]);
+	assert.ok(!job.stdout.includes(TOKEN) && !job.stderr.includes(TOKEN), "the token is in no line the runner wrote");
+	// Without the allowance the same job runs on: the session's second call answers, and the job ends as a job does.
+	const free = await googleRunnerJob(tempDir("google-ai-ultra-allowance-none-"), { tool: { name: "read", args: { path: "/job/prompt.md" } }, usage });
+	assert.equal(free.code, 0, `${JSON.stringify(free.exit)}\n${free.stderr.slice(-1500)}`);
+	assert.equal(free.requests.length, 2);
+	assert.ok(Math.abs(free.exit.tokens.costNotional - 2 * expected) < 1e-9, "both calls counted at the twin's price");
+	assert.equal(free.exit.tokens.allowanceMicros, undefined);
 });
 
 /**

@@ -2393,12 +2393,6 @@ Stopped before starting: the configured subscription connection cannot authorize
 
 What to do: Run `pi-dispatch auth status` on the connection owner host, check its adapter, quota and finite model policy, then reconnect or authorize one ordinary trial when appropriate.
 
-### auth-allowance-unmeasured
-
-Stopped before starting: this job's trigger sets a subscription allowance (`run.maxSubscriptionUsd`), and pi prices the Google AI Ultra plan's models at $0, so the allowance cannot hold this connection's calls yet (auth-allowance-unmeasured). No container was started and nothing was spent.
-
-What to do: Take `run.maxSubscriptionUsd` off the trigger: the plan's quota and the job's turn and time limits (`run.maxTurns`, `run.maxMinutes`) then bound such a job. Or run it on provider `google` with a Gemini API key, which `run.maxCostUsd` bounds.
-
 ### auth-endpoint-unsupported
 
 Stopped before starting: the configured subscription connection cannot authorize this job (auth-endpoint-unsupported). No container was started and nothing was spent.

@@ -675,7 +675,8 @@ A subscription you already pay for works through an explicit connection in `PI_A
   integrations, so read them first. Whether they permit your deployment is not something this project can tell you.
 - **Google AI Ultra** through pi's own plan sign in (`google-ai-ultra`), on the plan's four Gemini models. The connection names its Google
   client and accepts Google's Unpaid Services terms, under which Google may log and review prompts and responses, and someone signs in again
-  every week. Its jobs need a job image that declares `googleAiUltraAuth`.
+  every week. Its jobs need a job image that declares `googleAiUltraAuth`. pi prices the plan at $0, so a trigger's
+  `run.maxSubscriptionUsd` and a resident's day hold count each plan call at the Gemini API list price of the same model.
 
 ```bash
 pi-dispatch auth login chatgpt-main    # on the owning host: the browser sign in, and the worker keeps the renewal

@@ -415,7 +415,9 @@ once read 25% of its $150 cap there, and its Job cap is the cap the run ran unde
 reserved nothing, never that reservation's $0). A run with subscription calls shows **Billed** (`tokens.cost` less
 `tokens.costNotional`, what the cap and the windows counted) and **Notional** (that list price and the providers) apart,
 the Model usage table marks each such row `notional`, and a run whose trigger set `run.maxSubscriptionUsd` shows
-**Subscription allowance**: the list price used of it, and the percentage.
+**Subscription allowance**: the list price used of it, and the percentage. Both name their basis: "at list price", or
+for a Google AI Ultra plan "at the Gemini API list price"
+([the plan](#the-google-ai-ultra-plan-at-the-gemini-api-list-price)).
 
 ### How a run settles
 
@@ -479,6 +481,32 @@ them only for a provider it holds notional itself.
 The job image and the worker both have to know this. An image from before it writes neither count, and a worker from
 before it drops them: either way every such call counts as billed and the job settles at the floor, as before. The
 console reads the counts only from a record that carries them. See [the upgrade guide](upgrading.md).
+
+### The Google AI Ultra plan at the Gemini API list price
+
+pi prices the four models of a Google AI Ultra plan at $0 (#1397). A plan call still bills nothing, but a figure of $0
+would make the plan's work look free in the insights, and a subscription allowance (`run.maxSubscriptionUsd`) or a
+resident's day hold could never reach its limit. So pi-dispatch counts each plan call at the Gemini API list price of
+the same model: a call on `google-ai-ultra/gemini-4-hydrogen` is counted at what `google/gemini-4-hydrogen` costs for
+the tokens the call reported.
+
+- **Where the price comes from.** The runner reads the Gemini API's rates from pi's catalog in the job image, the same
+  table it pins for the cost cap when it starts, and prices the call's tokens with pi's own cost function, so cached
+  input and any price tier count as they would on the Gemini API. pi's own $0 for the call is not used.
+- **What it counts in.** The figure is the call's `cost`, its row in Model usage and `tokens.costNotional`, all at
+  once, so the billed part (`cost` less `costNotional`) stays $0. The cost cap and the dollar windows count nothing of
+  it, as for any subscription call without paid extra usage. The allowance and a resident's day hold count all of it.
+- **Before the call.** Under an allowance the runner first bounds the call at the Gemini API's rates. A plan model with
+  no priced twin on the Gemini API, which none of the four is at the pinned pi, cannot be bounded, so its call is
+  refused before it is sent and the run stops `subscription-allowance`. Without an allowance such a call runs and is
+  counted unpriced, never as $0.
+- **Where it shows.** The run page's **Notional** and **Subscription allowance** rows say "at the Gemini API list
+  price", the cost views class the plan's rows `subscription` with the figure beside the billed amount as notional,
+  and a resident's **Model login** row says its calls count at the Gemini API list price against its day hold.
+- **What it is not.** It is not what Google charges: the plan has a monthly price and an allowance of its own. It is a
+  list-price measure of the work, so a budget written in dollars means the same on the plan as on an API key. Whether
+  the plan reports the same token counts as the Gemini API for one request is not measured
+  ([open question](../specs/open-questions.md), `OQ-064`).
 
 ### Long context
 

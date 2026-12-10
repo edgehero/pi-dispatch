@@ -457,6 +457,12 @@ test("a subscription session's env and mounts: each token a bare -e, the closed 
 	assert.throws(() => residentEnv({ ...base, subscriptions: [snapshot], keyless: true, maxCostMicros: 0, sessionModel: null }), /model login|keyless/);
 	assert.throws(() => residentEnv({ ...base, allowanceMicros: 5 }), /allowance/);
 	assert.throws(() => residentEnv({ ...base, subscriptions: [{ ...snapshot, env: { PI_SNEAKY: "x" } }] }), /subscription token/);
+	// Issue #1397: a Google AI Ultra plan session gets its day hold's rest as the allowance too, which its runner counts the
+	// plan's calls against at the Gemini API list price; its token rides in the route's own variable.
+	const plan = { provider: "google-ai-ultra", connectionId: "ultra", adapter: "google-ai-ultra", generation: 1, expiresAt: 3_600_000, deadlineAt: 1_800_000, env: { PI_DISPATCH_GOOGLE_AI_ULTRA_TOKEN: "ya29.lease-1-google-access" }, notional: true };
+	const planEnv = residentEnv({ ...base, models: ["google-ai-ultra/gemini-4-hydrogen"], sessionModel: { provider: "google-ai-ultra", model: "gemini-4-hydrogen" }, subscriptions: [plan], allowanceMicros: 2_000_000 });
+	assert.deepEqual([planEnv.PI_DISPATCH_GOOGLE_AI_ULTRA_TOKEN, planEnv.PI_SUBSCRIPTION_ALLOWANCE_MICROS], ["ya29.lease-1-google-access", "2000000"]);
+	assert.ok(!planEnv.PI_SUBSCRIPTION_AUTH.includes("ya29."), "metadata only, never the token");
 	const args = buildResidentRunArgs({ bin: "docker", name: "triage", image: `pi-job@sha256:${"b".repeat(64)}`, memMiB: 1024, cpuCenti: 50, mounts: { state: "/srv/triage", heartbeat: "/r/triage/heartbeat", feed: "/r/triage/feed", credentials: "/r/triage/credentials", adapters: [{ host: "/srv/pi-global/packages/pi-anthropic-oauth-0.3.11", container: snapshot.root }] }, env });
 	assert.ok(args.includes(`/r/triage/credentials:${RESIDENT_MOUNTS.credentials}:ro`));
 	assert.ok(args.includes(`/srv/pi-global/packages/pi-anthropic-oauth-0.3.11:${snapshot.root}:ro`), "only the adapter's own folder, read-only");

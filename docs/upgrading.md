@@ -636,8 +636,11 @@ Release numbers come from the git tags.
 A connection can bind `google-ai-ultra` and sign the plan in on its owner host, from `pi-dispatch auth login` or the
 console ([subscription authentication](subscription-auth.md#google-ai-ultra-plan)). A job or a resident on one of the
 plan's four models then runs on the connection's access token, on a job image that declares `googleAiUltraAuth`
-([jobs and residents on the plan](subscription-auth.md#jobs-and-residents-on-the-plan)). A job whose trigger sets
-`run.maxSubscriptionUsd` is refused on the plan for now, `auth-allowance-unmeasured`, since pi prices its models at $0.
+([jobs and residents on the plan](subscription-auth.md#jobs-and-residents-on-the-plan)). pi prices the plan's models
+at $0, so a plan call is counted at the Gemini API list price of the same model: `run.maxSubscriptionUsd` holds a plan
+job, a resident's `dayHoldUsd` bounds its plan calls, and the insights show the plan's work at that price, as notional
+([costs](costs.md#the-google-ai-ultra-plan-at-the-gemini-api-list-price)). A trigger that sets the allowance on the plan
+needs nothing new.
 
 **Release the job image with the worker and the console for Google jobs.** The worker asks `googleAiUltraAuth` (with
 `subscriptionLease` and `credentialRefresh`) of a Google job's or resident's image, so on an image from before this
@@ -656,7 +659,7 @@ no longer kept.
 |---|---|
 | Connections file (`PI_AUTH_CONNECTIONS_FILE`) | A new row shape for `google-ai-ultra`, with `client` and `acceptsGoogleUnpaidServicesTerms`. Every existing row parses as before and keeps its binding signature, so a job admitted before the upgrade is not refused after it. |
 | Private auth store | A Google connection's file also holds its DPoP key, Google's last nonce, the client id and when the grant began. Other connections' files are unchanged. |
-| Run records | Three new reasons, `auth-policy-google-client`, `auth-policy-unpaid-terms` and `auth-allowance-unmeasured`, and `notionalProviders` may name `google-ai-ultra`: a plan call is notional, and pi prices it at $0. |
+| Run records | Two new reasons, `auth-policy-google-client` and `auth-policy-unpaid-terms`, and `notionalProviders` may name `google-ai-ultra`: a plan call is notional, counted in `tokens.cost`, its usage row and `tokens.costNotional` at the Gemini API list price of the same model, so its billed part is $0. A console of an earlier release shows that figure as notional at "list price", without naming the Gemini API. |
 | Valkey keys, triggers file | No new key, and the triggers file is UNCHANGED, checked. A sign-in's published record may hold a `notice` step, which only this release's console reads. A Google connection's `dispatch:subscription-quota:<digest>` record may hold a `monthly` window, the plan's allowance used up, which only this release writes or reads: a worker of an earlier release never binds the plan. |
 | Failover evidence | A job's signed `providerFailure` (in its run record and its model attempt key) may carry the code `plan_allowance_exhausted` with `subscriptionProvider` `google-ai-ultra`. Only a job on the plan carries it, and an earlier release runs none. |
 | Credential drop | A `google-ai-ultra` row may appear in a running job's drop (the access token alone); the version-1 shape is unchanged. |

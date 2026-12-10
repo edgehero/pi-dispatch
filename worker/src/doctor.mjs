@@ -7800,32 +7800,19 @@ export function notionalCapChecks(subjects, { verdictOf = () => undefined } = {}
 		triggers.set(trigger, entry);
 	}
 	const notional = (ref) => notionalRoute(ref, verdictOf);
-	// Issue #1397: the notional routes pi prices at $0 (`priced` false, a Google AI Ultra plan), whose calls no
-	// run.maxSubscriptionUsd can count: the worker refuses a job of such a trigger (auth-allowance-unmeasured).
-	const unpricedOf = (routes) => [...new Set(routes.filter((ref) => notional(ref) && SUBSCRIPTION_ROUTE_PROVIDERS.includes(ref.provider) && !subscriptionRoute(ref.provider).priced).map((ref) => printable(ref.provider)))];
 	const checks = [];
 	for (const [trigger, { cap, allowance, routes }] of triggers) {
-		const unpriced = unpricedOf(routes);
-		if (Number.isSafeInteger(allowance) && unpriced.length > 0) {
-			checks.push({
-				ok: false,
-				label: `${trigger}: its run.maxSubscriptionUsd cannot count a call on ${unpriced.join(", ")}, whose models pi prices at $0, so every job of it on that connection is refused auth-allowance-unmeasured before it starts`,
-				fix: "take run.maxSubscriptionUsd off the trigger: the plan's quota and the job's turn and time limits (run.maxTurns, run.maxMinutes) then bound it (docs/subscription-auth.md)",
-			});
-			continue;
-		}
 		if (!(Number.isSafeInteger(cap) && cap > 0) || routes.length === 0 || !routes.every(notional)) continue;
 		const providers = [...new Set(routes.map((ref) => printable(ref.provider)))].join(", ");
 		// Issue #1008: a trigger that sets run.maxSubscriptionUsd has its subscription calls bounded at list price, so the
-		// line says so instead of "only the quota", and its fix no longer offers what the trigger already has, nor what
-		// a route pi prices at $0 would refuse (issue #1397).
+		// line says so instead of "only the quota", and its fix no longer offers what the trigger already has. A Google AI
+		// Ultra plan's calls are counted at their Gemini API twin's list price (issue #1397), so the same words hold there.
 		const bound = Number.isSafeInteger(allowance) ? `so its jobs are bounded by its $${formatMicros(allowance)} run.maxSubscriptionUsd at list price, the subscription's quota and their turn and time limits` : "so its jobs are bounded only by the subscription's quota and their turn and time limits";
-		const offer = Number.isSafeInteger(allowance) ? "limit its turns or minutes (run.maxTurns, run.maxMinutes) to bound such a job further" : unpriced.length > 0 ? `limit its turns or minutes (run.maxTurns, run.maxMinutes) to bound such a job (run.maxSubscriptionUsd cannot count a call on ${unpriced.join(", ")}, whose models pi prices at $0)` : "set run.maxSubscriptionUsd to give its subscription calls a list-price allowance, or limit its turns or minutes (run.maxTurns, run.maxMinutes), to bound such a job";
 		checks.push({
 			ok: false,
 			warn: true,
 			label: `${trigger}: its run.maxCostUsd ($${formatMicros(cap)}) bounds nothing on this host: every model it may call is on a subscription connection without paid extra usage (${providers}), whose calls leave the cost cap and the dollar windows, ${bound}`,
-			fix: `${offer}; keep run.maxCostUsd where the trigger lists run.auxiliaryModels, which need a positive cap, or where a job image from before issue #1008 still runs its jobs`,
+			fix: `${Number.isSafeInteger(allowance) ? "limit its turns or minutes (run.maxTurns, run.maxMinutes) to bound such a job further" : "set run.maxSubscriptionUsd to give its subscription calls a list-price allowance, or limit its turns or minutes (run.maxTurns, run.maxMinutes), to bound such a job"}; keep run.maxCostUsd where the trigger lists run.auxiliaryModels, which need a positive cap, or where a job image from before issue #1008 still runs its jobs`,
 		});
 	}
 	return checks;

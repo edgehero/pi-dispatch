@@ -265,6 +265,21 @@ test("costNotional survives the exit-line rebuild after costUnreported, and the 
 	assert.equal(buildRecord({ job, error: Object.assign(new Error("x"), { notionalProviders: ["anthropic"] }) }).notionalProviders[0], "anthropic", "read off a throw too");
 });
 
+test("a Google AI Ultra plan run (#1397): its record names google-ai-ultra as notional, and its calls at the Gemini API list price settle the dollar windows at nothing billed", () => {
+	assert.ok(NOTIONAL_PROVIDERS.includes("google-ai-ultra"), "the route table's providers, the plan's among them");
+	const job = { id: "gh-1", name: "github", attemptsMade: 0, data: { kind: "github", repo: "acme/web", target: { number: 7 } } };
+	assert.deepEqual(buildRecord({ job, result: { outcome: "completed", exitCode: 0, notionalProviders: ["google-ai-ultra"] } }).notionalProviders, ["google-ai-ultra"]);
+	assert.deepEqual(buildRecord({ job, result: { outcome: "completed", exitCode: 0, notionalProviders: ["openai", "google-ai-ultra", "anthropic"] } }).notionalProviders, ["anthropic", "google-ai-ultra", "openai"], "code point order");
+	// The runner's line for one plan call counted at google/gemini-4-hydrogen's price: all of the cost is notional.
+	const complete = { metered: true, calls: 1, costCapMicros: 5 * USD, ...Object.fromEntries(FLOOR_COUNTERS.map((key) => [key, 0])) };
+	const usage = { v: 1, truncated: 0, models: [{ provider: "google-ai-ultra", model: "gemini-4-hydrogen", calls: 1, cost: 0.1365 }] };
+	const tokens = { ...complete, cost: 0.1365, costNotional: 0.1365, allowanceMicros: 100_000 };
+	assert.deepEqual(dollarSettlement({ tokens, usage, reservedMicros: 5 * USD, trusted: true }), { settledMicros: 0, basis: "metered" }, "billed: nothing");
+	assert.equal(notionalMicros(tokens, 136_500), 136_500);
+	// A plan call the twin could not price is unpriced and notional: it never floors the billed windows.
+	assert.deepEqual(dollarSettlement({ tokens: { ...tokens, cost: 0, costNotional: 0, unpriced: 1, unpricedNotional: 1 }, usage: { ...usage, models: [{ ...usage.models[0], cost: 0, unpriced: 1 }] }, reservedMicros: 5 * USD, trusted: true }), { settledMicros: 0, basis: "metered" });
+});
+
 test("pickup hands each candidate's own subscription check to reservationFor, so a notional candidate's model window is skipped", async () => {
 	const NOW = Date.parse("2026-10-28T12:00:00Z");
 	const redis = { get: async () => null, set: async () => "OK", eval: async () => 1, incr: async () => 1, decr: async () => 0, expire: async () => 1 };

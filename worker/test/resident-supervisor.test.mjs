@@ -2504,6 +2504,20 @@ test("a subscription session: judged before the hold, a notional one reserves no
 	assert.deepEqual(h.statusWrites.at(-1).login, { providers: ["anthropic"], notional: true });
 });
 
+test("a session on a Google AI Ultra plan holds its day as its allowance, as a ChatGPT or Claude one does: its runner counts the plan's calls against it at the Gemini API list price (#1397)", async () => {
+	const plan = { ...SNAPSHOT, provider: "google-ai-ultra", connectionId: "ultra", adapter: "google-ai-ultra", root: undefined, env: { PI_DISPATCH_GOOGLE_AI_ULTRA_TOKEN: "ya29.lease-1-google-access" } };
+	delete plan.root;
+	const seam = subscriptionSeam({ check: () => ({ ok: true, managed: [{ provider: "google-ai-ultra", extraUsageCreditMicros: null }] }), prepare: () => ({ ok: true, snapshots: [plan] }) });
+	// The harness's model seam names its own session model; what is judged here is the lease of a plan snapshot.
+	const h = harness({ entries: modelBlock({ heartbeat: false }), money: true, credentials: modelCredentials, subscriptions: seam });
+	await h.sup.boot();
+	assert.deepEqual(h.calls.find((c) => c[0] === "spend-open").slice(2), ["notional"], "held in no dollar window");
+	const run = h.runArgs.at(-1);
+	assert.deepEqual([run.subscription.snapshots, run.subscription.adapters, run.subscription.allowanceMicros, run.maxCostMicros], [[plan], [], 1_500_000, 1_500_000], "the day hold's rest is its allowance");
+	assert.deepEqual(h.statusWrites.at(-1).login, { providers: ["google-ai-ultra"], notional: true });
+	assert.equal(h.sup.snapshot()[0].state, "running");
+});
+
 test("#1226's read: a check that found no paid extra usage, then a lease that bills (extra usage came on between them), holds the day again through the dollar windows before it runs (#1218)", async () => {
 	const h = harness({ entries: modelBlock({ heartbeat: false }), money: true, credentials: modelCredentials, subscriptions: subscriptionSeam({ prepare: () => ({ ok: true, snapshots: [{ ...SNAPSHOT, notional: undefined }] }) }) });
 	await h.sup.boot();

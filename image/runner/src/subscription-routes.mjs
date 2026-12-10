@@ -41,9 +41,12 @@
  *   on the subscription.
  * - `catalog`: the pi catalog the connection's models must be in (subscription-catalog.mjs `SUBSCRIPTION_CATALOGS`,
  *   held equal by worker/test/subscription-routes.test.mjs), or null. A quota refusal named for it is also taken.
- * - `priced`: whether pi's catalog prices the route's models, so the list-price allowance a trigger sets
- *   (`run.maxSubscriptionUsd`) can measure its calls. False (Google AI Ultra: pi prices the plan's models at $0) refuses a
- *   job that sets one, `auth-allowance-unmeasured` (subscription-runtime.mjs `check`), since no call would ever count.
+ * - `notionalTwin`: the pi provider whose list price a notional call of the route is counted at, or null for a route whose
+ *   own models carry their list price. pi prices the Google AI Ultra plan's models at $0, so a plan call is counted at the
+ *   Gemini API's price for the same model id, `google/<id>`, from the price table the runner pins at install (issue
+ *   #1397). That count is the job's list-price allowance (`run.maxSubscriptionUsd`), a resident's day hold and the
+ *   record's `costNotional`, never a charge: the call bills nothing. A plan model with no twin, or one priced at zero
+ *   throughout, cannot be counted, so the allowance refuses its calls (usage-meter.mjs `notionalTwinEntry`).
  * - `quota.usage`: the quota is read from the adapter's usage endpoint, so a throttle (any 429, which the runner marks
  *   with the provider) invalidates the reading and reads it again.
  * - `quota.needsUsage`: admission reads usage first when the stored reading is stale.
@@ -88,7 +91,7 @@ export const SUBSCRIPTION_ROUTES = freeze({
 		native: true,
 		decisions: false,
 		catalog: "openai-codex",
-		priced: true,
+		notionalTwin: null,
 		quota: { usage: false, needsUsage: false, extraUsage: false, reserve: false, normalizer: "openai", events: true, allowance: null },
 		refreshFetch: null,
 	},
@@ -108,7 +111,7 @@ export const SUBSCRIPTION_ROUTES = freeze({
 		native: false,
 		decisions: true,
 		catalog: null,
-		priced: true,
+		notionalTwin: null,
 		quota: { usage: true, needsUsage: true, extraUsage: true, reserve: true, normalizer: "claude", events: false, allowance: null },
 		refreshFetch: { path: "/v1/messages", header: "authorization", scheme: "Bearer", unless: ["x-api-key"] },
 	},
@@ -116,8 +119,8 @@ export const SUBSCRIPTION_ROUTES = freeze({
 	// host signs in and renews with pi's pinned protocol code (oauth-google-ai-ultra.mjs); a job gets only the access
 	// token, which the runner sends as the one `Authorization` bearer of each call over an `oauth` stand-in in pi's store
 	// (image/runner/src/subscription-credentials.mjs). Google reports no usage windows and sells no extra usage on the
-	// plan, and pi prices its models at $0. Its four models share one monthly allowance, which a refusal names in Google's
-	// structured answer.
+	// plan, and pi prices its models at $0, so a plan call is counted at its Gemini API twin's list price. Its four models
+	// share one monthly allowance, which a refusal names in Google's structured answer.
 	"google-ai-ultra": {
 		provider: "google-ai-ultra",
 		name: "Google AI Ultra",
@@ -134,7 +137,7 @@ export const SUBSCRIPTION_ROUTES = freeze({
 		native: true,
 		decisions: false,
 		catalog: "google-ai-ultra",
-		priced: false,
+		notionalTwin: "google",
 		quota: { usage: false, needsUsage: false, extraUsage: false, reserve: false, normalizer: null, events: false, allowance: "monthly" },
 		refreshFetch: null,
 	},

@@ -3290,10 +3290,14 @@ adversarial passes did.
     before it sends an expired token. Not measured: Google's answer to a call whose token expires while it streams, and
     whether a token renewed mid-call invalidates the one in flight (the host renews only after the lease asks, so the
     two overlap by design).
-  - **The allowance at list price (AMENDED 2026-12-10, #1397, the job path).** pi prices the plan's models at $0, so
-    `run.maxSubscriptionUsd` is refused on the plan (`auth-allowance-unmeasured`) until its calls are priced at the
-    Gemini API list price of the same model id, and a resident's day hold bounds none of them. Not measured: whether the
-    plan's `usage` counts match the Gemini API's for the same request, which the list price will be applied to.
+  - **The allowance at list price (AMENDED 2026-12-10, #1397, the job path; AMENDED again the same day, the plan's
+    calls at the Gemini API list price).** pi prices the plan's models at $0, so a plan call is counted at the Gemini API
+    list price of the same model id (`DES-DOLLAR-RESERVE-AND-SETTLE`, "The notional twin"), applied to the counts the
+    plan's answer reports (`total_input_tokens`, `total_cached_tokens`, `total_output_tokens`, `total_thought_tokens`),
+    and `run.maxSubscriptionUsd` and a resident's day hold hold the plan by it. Not measured: whether the plan's `usage`
+    counts match the Gemini API's for the same request (a plan that reports fewer tokens, or none for its thinking,
+    would make the figure low), and whether Google's per-model prices for the plan's ids move apart from the Gemini
+    API's, which pi's catalog would then show only at a pi bump.
   - **No account subject is kept.** The ID token's `sub` is checked as pi checks it and dropped. So two connections
     signed in to one Google account are two accounts here: each keeps its own quota record and its own allowance, while
     Google counts one. Whether that matters depends on how Google counts the allowance, which only a live account shows.
@@ -3493,3 +3497,4 @@ adversarial passes did.
 | 2026-12-10 (#1397: the Google AI Ultra connection and its sign-in) | NEW **`OQ-064`**, what only a live Google AI Ultra account shows: the 7-day grant, the DPoP nonce exchange, real error bodies, quota ids and `Retry-After` values, the access token's format, whether Google accepts pi's client for pi-dispatch, and that no account subject is kept (two connections on one Google account keep separate quota). Everything in the sign-in and renewal runs against pi's pinned code and a stub of Google's token endpoint. |
 | 2026-12-10 (#1397: the job path for the Google AI Ultra plan) | **`OQ-064` AMENDED**, three items a live account would settle now that a job runs on the plan: the bearer from a job (pi sends the access token as a plain bearer with no DPoP proof, from the job's network; whether Google accepts it there, whether the token is DPoP-bound after all, whether jobs may share one token), a token near its expiry (the runner stops a job before it sends an expired token; Google's answer to one that expires mid-stream is not known), and the allowance at list price (`run.maxSubscriptionUsd` refused as `auth-allowance-unmeasured` until the plan is priced at the Gemini API list price; whether the plan's usage counts match the API's). The quota item says the job path landed without the quota codes, and "What would close it" no longer waits for the job path. Status UNCHANGED, OPEN. |
 | 2026-12-10 (#1397: the Google AI Ultra plan's quota evidence) | **`OQ-064` AMENDED**, its quota item: the allowance and a model outside the plan are now read from Google's structured answer as pi's classifier reads it (a zero limit, a month to day quota id, a `Retry-After` of at least 300 s), against stubs only; what stays unmeasured: Google's real quota ids, whether a zero limit is its answer for a model outside the plan, whether and how far ahead a `Retry-After` comes with the allowance (with none, a six-hour retest until the month turns), the allowance in a 200 stream, and the per-minute answer beside it. Status UNCHANGED, OPEN. |
+| 2026-12-10 (#1397: the plan's calls at the Gemini API list price) | **`OQ-064` AMENDED**, its allowance item: a plan call is now counted at the Gemini API list price of the same model id, applied to the counts the plan's answer reports, so `run.maxSubscriptionUsd` and a resident's day hold hold the plan; the refusal `auth-allowance-unmeasured` is gone. What a live account would still settle: whether the plan reports the same counts as the Gemini API for one request (its thinking tokens included), and whether the two price lists move apart. UNCHANGED, checked: the other items and what would close it. |
