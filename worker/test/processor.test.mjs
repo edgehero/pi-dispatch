@@ -72,6 +72,85 @@ test("host subscription policy rejects an older image before access preparation,
 	assert.equal(calls.includes("run-container"), false);
 });
 
+test("a job on a bound Google AI Ultra plan is refused before access preparation, mint or reservation on an image without googleAiUltraAuth, and asks the host which providers are bound (#1397)", async () => {
+	const googleJob = { ...ghJob, provider: "google-ai-ultra", model: "gemini-4-hydrogen", models: ["google-ai-ultra/gemini-4-hydrogen"] };
+	const lease = ["subscriptionAuth", "subscriptionLease", "credentialRefresh", "idleWatch"];
+	for (const [capabilities, refused] of [[lease, true], [[...lease, "googleAiUltraAuth"], false]]) {
+		let prepared = 0;
+		const asked = [];
+		const { deps: d, calls } = deps({
+			subscriptionAuthRequired: async () => true,
+			subscriptionProviders: async (job) => (asked.push(job.provider), ["google-ai-ultra"]),
+			// A preflight that passes whatever it is shown: the processor's own seam check is what must hold.
+			imagePreflight: async (_job, trusted) => {
+				assert.deepEqual(trusted, { subscriptionAuthRequired: true, subscriptionProviders: ["google-ai-ultra"] });
+				return { ok: true, image: "job:img", capabilities };
+			},
+			prepareSubscriptionAuth: async () => { prepared++; return { ok: true, snapshots: [] }; },
+		});
+		const result = await runJob(googleJob, d);
+		assert.deepEqual(asked, ["google-ai-ultra"]);
+		if (refused) {
+			assert.equal(result.reason, "job-image-subscription-auth-unsupported");
+			assert.equal(result.budgetReserved, false);
+			assert.equal(d.redis.incrCalls, 0);
+			assert.equal(prepared, 0);
+			assert.equal(calls.some(value => value.startsWith("mint:")), false);
+			assert.equal(calls.includes("run-container"), false);
+		} else {
+			assert.equal(result.outcome, "completed", JSON.stringify(result));
+			assert.equal(prepared, 1);
+		}
+	}
+	// No binding on this host: the providers are never asked.
+	const { deps: unbound } = deps({ subscriptionAuthRequired: async () => false, subscriptionProviders: async () => { throw new Error("asked with nothing bound"); } });
+	assert.equal((await runJob(ghJob, unbound)).outcome, "completed");
+});
+
+test("the pickup's own wiring: a Google AI Ultra job bound on this host, on a real image preflight without googleAiUltraAuth, is refused before lease, mint or reservation (#1397)", async () => {
+	const { EventEmitter } = await import("node:events");
+	const { FIELD_SEP, makeImagePreflight } = await import("../src/image-preflight.mjs");
+	const { boundSubscriptionProviders } = await import("../src/subscription-runtime.mjs");
+	// start.mjs's two deps, built as it builds them, over a connection check that binds the plan alone.
+	const check = async (provider) => ({ ok: true, managed: provider === "google-ai-ultra" });
+	const wiring = {
+		subscriptionAuthRequired: async (job) => (await boundSubscriptionProviders(job, check)).length > 0,
+		subscriptionProviders: async (job) => boundSubscriptionProviders(job, check),
+	};
+	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
+	assert.ok(start.includes("subscriptionAuthRequired: async (job) => (subscriptions ? (await boundSubscriptionProviders(job, (provider) => subscriptions.auth.check(provider))).length > 0 : false),"), "start.mjs builds the first from the helper");
+	assert.ok(start.includes("subscriptionProviders: async (job) => (subscriptions ? boundSubscriptionProviders(job, (provider) => subscriptions.auth.check(provider)) : []),"), "and the second");
+	// A real preflight over a fake daemon: the image's label without the plan's capability, then with it.
+	const image = (caps) => makeImagePreflight({ image: "pi-job:v", spawnFn: (_cmd, _args, opts) => {
+		const child = new EventEmitter();
+		if (opts?.stdio?.[1] === "pipe") {
+			const out = new EventEmitter();
+			out.setEncoding = () => {};
+			child.stdout = out;
+			queueMicrotask(() => out.emit("data", `sha256:abc${FIELD_SEP}1.9.0${FIELD_SEP}github${FIELD_SEP}${caps.join(",")}\n`));
+		}
+		queueMicrotask(() => child.emit("close", 0));
+		return child;
+	} });
+	const lease = ["modelPolicy", "subscriptionAuth", "subscriptionLease", "credentialRefresh", "idleWatch"];
+	const googleJob = { ...ghJob, provider: "google-ai-ultra", model: "gemini-4-hydrogen", models: ["google-ai-ultra/gemini-4-hydrogen"] };
+	for (const [caps, refused] of [[lease, true], [[...lease, "googleAiUltraAuth"], false]]) {
+		let prepared = 0;
+		const { deps: d, calls } = deps({ ...wiring, imagePreflight: image(caps), prepareSubscriptionAuth: async () => { prepared++; return { ok: true, snapshots: [] }; } });
+		const result = await runJob(googleJob, d);
+		if (refused) {
+			assert.equal(result.reason, "job-image-subscription-auth-unsupported", JSON.stringify(result));
+			assert.deepEqual([prepared, d.redis.incrCalls, calls.some((value) => value.startsWith("mint:")), calls.includes("run-container")], [0, 0, false, false], "no lease, no reservation, no mint, no container");
+		} else {
+			assert.equal(result.outcome, "completed", JSON.stringify(result));
+			assert.equal(prepared, 1);
+		}
+	}
+	// A ChatGPT job on the same old image, with the plan bound beside it, is not asked the plan's capability.
+	const { deps: chatgpt } = deps({ ...wiring, imagePreflight: image(lease) });
+	assert.equal((await runJob({ ...ghJob, provider: "openai", model: "gpt-6.2-sol", models: ["openai/gpt-6.2-sol"] }, chatgpt)).outcome, "completed");
+});
+
 test("subscription image requirement is host-owned and leaves legacy jobs and capable images usable", async () => {
 	for (const managed of [false, true]) {
 		const { deps: d, calls } = deps({ subscriptionAuthRequired: async () => managed, imagePreflight: async (_job, trusted) => {

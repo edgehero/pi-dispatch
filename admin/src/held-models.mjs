@@ -14,7 +14,7 @@ import { roleEntriesFor } from "@edgehero/pi-dispatch/model-roles";
 import { readProviderInventory } from "./provider-inventory.mjs";
 import { STARTER_ROLES, suggestRoleCandidates } from "@edgehero/pi-dispatch/role-suggestions";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
-import { SUBSCRIPTION_CATALOG_PROVIDERS, SUBSCRIPTION_MODEL_NOT_OFFERED, offeredModels, offeredModelsText, subscriptionModelOffered } from "@edgehero/pi-dispatch/subscription-catalog";
+import { SUBSCRIPTION_CATALOG_PROVIDERS, SUBSCRIPTION_CATALOG_WORDS, SUBSCRIPTION_MODEL_NOT_OFFERED, offeredModels, offeredModelsText, subscriptionModelOffered } from "@edgehero/pi-dispatch/subscription-catalog";
 
 /** The providers held, as `[{ provider, kind }]`: `subscription` for a managed one, `key` for one configured with a key. */
 export function heldProvidersOf(inventory) {
@@ -74,7 +74,9 @@ export function catalogNotes(refs, { held = [], candidates = [], scopeWide = [] 
     const adapter = held.some((h) => h?.provider === split.provider && h.kind === "subscription") ? catalogAdapterOf(split.provider) : null;
     if (adapter === null || subscriptionModelOffered(adapter, split.model) !== false) continue;
     const what = how === "candidate" ? "a role passes it over for its next candidate" : how === "scope" ? `every job in this role's scope is refused (${SUBSCRIPTION_MODEL_NOT_OFFERED}), since a role's model joins each job's allowed list` : `a job or resident naming it is refused (${SUBSCRIPTION_MODEL_NOT_OFFERED})`;
-    lines.push(`${raw} is not offered by the ChatGPT sign-in ${split.provider} is bound to on this console's host (its Codex catalog): there, ${what}. It offers ${offeredModelsText(adapter)}.`);
+    // The sign-in's and its catalog's names are the adapter's (issue #1397: a Google AI Ultra sign-in, the plan's models).
+    const words = SUBSCRIPTION_CATALOG_WORDS[adapter];
+    lines.push(`${raw} is not offered by the ${words.sign} sign-in ${split.provider} is bound to on this console's host (${words.catalog}): there, ${what}. It offers ${offeredModelsText(adapter)}.`);
   }
   return lines;
 }

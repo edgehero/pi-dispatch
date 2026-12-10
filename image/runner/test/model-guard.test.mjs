@@ -122,16 +122,16 @@ test("a listed pair passes; an unlisted pair is refused, counted, and logged wit
 test("a child whose PI_SUBSCRIPTION_AUTH names a provider with no subscription route refuses that provider's calls as `subscription`, counted, and admits the rest (#1397)", () => {
 	// An unverified entry list, read from the environment as a child's guard reads it. The provider has no route, so no
 	// route is read for it (that would throw): its calls are the named refusal, on every method and the legacy path.
-	const entries = [{ provider: "google-ai-ultra", connectionId: "ultra", adapter: "pi-anthropic-oauth@0.3.11", generation: 1, expiresAt: 4_000_000, deadlineAt: 3_000_000 }];
+	const entries = [{ provider: "acme-plan", connectionId: "acme", adapter: "pi-anthropic-oauth@0.3.11", generation: 1, expiresAt: 4_000_000, deadlineAt: 3_000_000 }];
 	const env = { ANTHROPIC_OAUTH_TOKEN: "sk-ant-oat01-child", PI_SUBSCRIPTION_AUTH: JSON.stringify(entries) };
 	const logged = [];
-	const guard = createModelGuard({ allowedModels: [{ provider: "google-ai-ultra", model: "ultra-1" }, { provider: "openrouter", model: "other-1" }], env, now: () => 1_000_000, subscriptionAdmission: () => true, log: (event, fields) => logged.push(fields) });
+	const guard = createModelGuard({ allowedModels: [{ provider: "acme-plan", model: "plan-1" }, { provider: "openrouter", model: "other-1" }], env, now: () => 1_000_000, subscriptionAdmission: () => true, log: (event, fields) => logged.push(fields) });
 	// Shaped as Claude's route, which the call used to be held to.
-	const ultra = { provider: "google-ai-ultra", id: "ultra-1", api: "anthropic-messages", baseUrl: "https://api.anthropic.com" };
+	const unrouted = { provider: "acme-plan", id: "plan-1", api: "anthropic-messages", baseUrl: "https://api.anthropic.com" };
 	const other = { provider: "openrouter", id: "other-1", api: "openai-completions", baseUrl: "https://openrouter.ai/api/v1" };
-	assert.equal(guard.admit({ method: "streamSimple", model: ultra, args: [ultra, {}] }), MODEL_NOT_ALLOWED);
-	assert.equal(guard.admit({ method: "classify", model: ultra, args: [ultra, {}] }), MODEL_NOT_ALLOWED);
-	assert.equal(guard.admit({ method: "streamSimple", model: ultra, args: [ultra, {}], legacy: true }), MODEL_NOT_ALLOWED);
+	assert.equal(guard.admit({ method: "streamSimple", model: unrouted, args: [unrouted, {}] }), MODEL_NOT_ALLOWED);
+	assert.equal(guard.admit({ method: "classify", model: unrouted, args: [unrouted, {}] }), MODEL_NOT_ALLOWED);
+	assert.equal(guard.admit({ method: "streamSimple", model: unrouted, args: [unrouted, {}], legacy: true }), MODEL_NOT_ALLOWED);
 	assert.equal(guard.admit({ method: "streamSimple", model: other, args: [other, {}] }), null, "a provider the list holds no entry for is judged as before");
 	assert.deepEqual(guard.snapshot(), { modelRefused: 3 });
 	assert.deepEqual(logged.map((fields) => fields.why), ["subscription", "subscription", "subscription"]);

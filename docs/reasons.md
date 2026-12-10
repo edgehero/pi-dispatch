@@ -2391,7 +2391,13 @@ What to do: Run `pi-dispatch auth status` on the connection owner host, check it
 
 Stopped before starting: the configured subscription connection cannot authorize this job (auth-capability-unsupported). No container was started and nothing was spent.
 
-What to do: Run `pi-dispatch auth status` on the connection owner host, check its adapter, quota and finite model policy, then reconnect or authorize one ordinary trial when appropriate. A Google AI Ultra connection (`google-ai-ultra`) cannot run jobs yet: take its binding out, or use provider `google` with a Gemini API key.
+What to do: Run `pi-dispatch auth status` on the connection owner host, check its adapter, quota and finite model policy, then reconnect or authorize one ordinary trial when appropriate.
+
+### auth-allowance-unmeasured
+
+Stopped before starting: this job's trigger sets a subscription allowance (`run.maxSubscriptionUsd`), and pi prices the Google AI Ultra plan's models at $0, so the allowance cannot hold this connection's calls yet (auth-allowance-unmeasured). No container was started and nothing was spent.
+
+What to do: Take `run.maxSubscriptionUsd` off the trigger: the plan's quota and the job's turn and time limits (`run.maxTurns`, `run.maxMinutes`) then bound such a job. Or run it on provider `google` with a Gemini API key, which `run.maxCostUsd` bounds.
 
 ### auth-endpoint-unsupported
 
@@ -2401,7 +2407,7 @@ What to do: Run `pi-dispatch auth status` on the connection owner host, check it
 
 ### auth-model-not-offered
 
-Stopped before starting: the model is not one the configured subscription connection offers (auth-model-not-offered): a ChatGPT sign-in reaches only the models of its Codex catalog. No container was started and nothing was spent.
+Stopped before starting: the model is not one the configured subscription connection offers (auth-model-not-offered): a ChatGPT sign-in reaches only the models of its Codex catalog, and a Google AI Ultra sign-in only the plan's four models. No container was started and nothing was spent.
 
 What to do: Name a model the connection offers (`pi-dispatch doctor` lists them under the connection), or bind the provider to an API key instead.
 
@@ -2487,9 +2493,9 @@ What to do: Run `pi-dispatch auth status` on the connection owner host, check it
 
 ### job-image-subscription-auth-unsupported
 
-Refused: the job image does not declare subscription authentication, so it cannot verify the admitted access snapshot, community adapter or final request cost. Rebuild the image from a version that has this feature. Not run.
+Refused: the job image does not declare the subscription authentication this job's connection needs, so it cannot verify the admitted access snapshot, community adapter or final request cost, or carry the connection's token. Rebuild the image from a version that has this feature. Not run.
 
-What to do: Rebuild the job image from a release that declares the feature, or set the trigger's `run.image` to one that does.
+What to do: Rebuild the job image from a release that declares the feature, or set the trigger's `run.image` to one that does. A job on a Google AI Ultra connection needs `googleAiUltraAuth`, `subscriptionLease` and `credentialRefresh` beside `subscriptionAuth`.
 
 ### subscription-stale-binding
 
@@ -2675,7 +2681,7 @@ then longer, at most a minute apart.
 | `auth-model-unverified` | The resident's models and its subscription connection do not fit together (a model the connection cannot serve, a venue it cannot run on, or a subscription beside a key). | Check `auth-connections.json` and the entry's models. |
 | `auth-capability-unsupported` | The resident's models and its subscription connection do not fit together (a model the connection cannot serve, a venue it cannot run on, or a subscription beside a key). | Check `auth-connections.json` and the entry's models. |
 | `auth-endpoint-unsupported` | The resident's models and its subscription connection do not fit together (a model the connection cannot serve, a venue it cannot run on, or a subscription beside a key). | Check `auth-connections.json` and the entry's models. |
-| `auth-model-not-offered` | The resident names a model its ChatGPT sign-in does not offer: such a sign-in reaches only the models of its Codex catalog. | Change the entry's models to ones the sign-in offers; `pi-dispatch doctor` lists them under the connection. |
+| `auth-model-not-offered` | The resident names a model its ChatGPT or Google AI Ultra sign-in does not offer: a ChatGPT sign-in reaches only the models of its Codex catalog, and a Google AI Ultra sign-in only the plan's four models. | Change the entry's models to ones the sign-in offers; `pi-dispatch doctor` lists them under the connection. |
 | `auth-venue-unsupported` | The resident's models and its subscription connection do not fit together (a model the connection cannot serve, a venue it cannot run on, or a subscription beside a key). | Check `auth-connections.json` and the entry's models. |
 | `auth-route-unbounded` | The resident's models and its subscription connection do not fit together (a model the connection cannot serve, a venue it cannot run on, or a subscription beside a key). | Check `auth-connections.json` and the entry's models. |
 | `auth-mixed-billing` | The resident's models and its subscription connection do not fit together (a model the connection cannot serve, a venue it cannot run on, or a subscription beside a key). | Check `auth-connections.json` and the entry's models. |

@@ -1432,6 +1432,10 @@ dollar limit at all: only the account's quota and the job's turn and time limits
   the total unknown, so the next subscription call is refused and the run stops with `subscription-allowance`. An answer
   whose counts are zero but whose price is a number adds that price. A model priced at zero adds nothing, so it is not
   bounded by the allowance, as it is not bounded by the cap either.
+- pi prices a Google AI Ultra plan's models at zero, so the allowance could count none of their calls: a job on a
+  `google-ai-ultra` connection whose trigger sets it is refused before it starts, `auth-allowance-unmeasured` (#1397),
+  until the plan's calls are priced at the Gemini API list price
+  ([subscription authentication](subscription-auth.md#jobs-and-residents-on-the-plan)).
 - A job with an allowance needs a job image that declares `subscriptionAllowance`. The shipped image does. On an older
   image the job is refused before it costs anything, with reason `job-image-subscription-allowance-unsupported`.
 - It needs triggers file version 11, which the writers stamp, and a job of it is queued at job data version 12. A

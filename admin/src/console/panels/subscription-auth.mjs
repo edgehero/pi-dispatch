@@ -1,7 +1,6 @@
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { SUBSCRIPTION_ADAPTERS, subscriptionAuthView } from "../../subscription-auth-view.mjs";
-import { jobCarriesRoute } from "@edgehero/pi-dispatch/auth-policy";
 import { PROVIDER_AUTH_GUIDES } from "../../provider-help.mjs";
 import { deploymentUnread, hostRowOf } from "./common.mjs";
 
@@ -132,11 +131,11 @@ export function subscriptionGuides(view) {
 }
 
 /**
- * An expired access token's words. Issue #1397: a connection no job can use yet (a Google AI Ultra plan) is renewed only
- * when a job first needs its token, so an hour after its sign-in its token has expired, as expected, and it is still
- * signed in; nothing is required of the host.
+ * An expired access token's words. Issue #1397: a Google AI Ultra plan's access token lives an hour, and the owner host
+ * renews it only when a job needs it, so between jobs it reads expired, as expected, and the connection is still signed
+ * in; nothing is required of the host.
  */
-const expiredWords = (row) => (row.provider !== null && !jobCarriesRoute(row.provider) ? " (access token expired, as expected: it is renewed when a job first needs it, and no job can use this connection yet)" : " (access token expired; host refresh required)");
+const expiredWords = (row) => (row.provider === "google-ai-ultra" ? " (access token expired, as expected: it lives an hour, and the host renews it when a job needs it)" : " (access token expired; host refresh required)");
 
 export function connectionsSubscriptionAuth(view) {
   const data = source(view, "connections");

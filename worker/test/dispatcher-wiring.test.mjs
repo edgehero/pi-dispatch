@@ -69,5 +69,8 @@ test("#1226's read: a decision's and a workflow step's collect give a hold back 
 	assert.match(processor, /provedNotStarted = isNeverStartedRetry\(e\) \|\| \(e\?\.piDispatchConfig === true && !containerRan\);/);
 	assert.equal((processor.match(/containerRan: containerRan \|\| \(containerAsked && !provedNotStarted\)/g) ?? []).length, 2, "both collects");
 	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
-	assert.match(start, /residentBoundProviders\(entry\)\.catch\(\(\) => null\)\)\?\.length === 0 \? entry : \{ \.\.\.entry, subscribed: true \}/);
+	// Issue #1397: the bound providers ride along (a Google AI Ultra plan asks its own capability); an unreadable binding
+	// still reads as bound, naming every subscription provider of the entry's models.
+	assert.match(start, /const bound = await residentBoundProviders\(entry\)\.catch\(\(\) => null\);\n\t\tif \(bound\?\.length === 0\) return \{ image: entry\.image, resident: entry \};/);
+	assert.match(start, /const providers = bound \?\? \[\.\.\.new Set\(\(entry\?\.models \?\? \[\]\)\.map\(\(ref\) => splitModelEntry\(ref\)\?\.provider\)\.filter\(\(p\) => SUBSCRIPTION_ROUTE_PROVIDERS\.includes\(p\)\)\)\];\n\t\treturn \{ image: entry\.image, resident: \{ \.\.\.entry, subscribed: true, subscriptionProviders: providers \} \};/);
 });

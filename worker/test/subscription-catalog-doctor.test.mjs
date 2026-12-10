@@ -46,3 +46,17 @@ test("all offered is one ✓; no ChatGPT binding, an unbound connection or nothi
 	const many = subscriptionCatalogChecks({ connections: [{ ...chatgpt, id: "bad id!" }], deployment, runs: Array.from({ length: 6 }, (_, i) => ({ label: `trigger ${i + 1}`, model: "gpt-5.4-mini" })) });
 	assert.match(many[0].label, /^openai\/gpt-5\.4-mini is not offered by ChatGPT connection CONNECTION,.*\(named by trigger 1, trigger 2, trigger 3, trigger 4 and 2 more\)$/);
 });
+
+test("a Google AI Ultra sign-in is named as itself, with the plan's models, never as a ChatGPT one (#1397)", async () => {
+	const { SUBSCRIPTION_CATALOGS, SUBSCRIPTION_CATALOG_WORDS } = await import("../src/subscription-catalog.mjs");
+	assert.deepEqual(Object.keys(SUBSCRIPTION_CATALOG_WORDS).sort(), Object.keys(SUBSCRIPTION_CATALOGS).sort(), "one entry of words per catalog adapter");
+	const ultra = { id: "ultra-main", provider: "google-ai-ultra", adapter: "google-ai-ultra", active: true };
+	const checks = subscriptionCatalogChecks({ connections: [ultra], runs: [{ label: "trigger 1 (label \"plan\")", provider: "google-ai-ultra", model: "gemini-2.5-pro" }], residents: { desk: { models: ["google-ai-ultra/gemini-4-neon"] } } });
+	assert.equal(checks.length, 1, JSON.stringify(checks));
+	assert.equal(checks[0].ok, false);
+	assert.match(checks[0].label, /^google-ai-ultra\/gemini-2\.5-pro is not offered by Google AI Ultra connection ultra-main, which this host binds google-ai-ultra to \(the plan's models\): every job/);
+	assert.match(checks[0].fix, /^name a model the sign-in offers \(google-ai-ultra\/gemini-3\.5-flash-lite, google-ai-ultra\/gemini-4-carbon, google-ai-ultra\/gemini-4-hydrogen and google-ai-ultra\/gemini-4-neon\)/);
+	assert.doesNotMatch(JSON.stringify(checks), /ChatGPT|Codex/);
+	const offered = subscriptionCatalogChecks({ connections: [ultra], runs: [{ label: "t", provider: "google-ai-ultra", model: "gemini-4-hydrogen" }] });
+	assert.deepEqual(offered, [{ ok: true, label: "every model named for google-ai-ultra is one Google AI Ultra connection ultra-main offers (the plan's models)" }]);
+});

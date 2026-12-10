@@ -22,15 +22,18 @@ export function validateSubscriptionRequest({ provider, api, baseUrl }, entries,
 }
 
 /**
- * Issue #1397: the store and injection modes this runner carries a subscription's token in (subscription-credentials.mjs):
- * a stand-in under pi's `api_key` credential type and pi's `apiKey` request option. A route of another mode (Google AI
- * Ultra's `oauth` bearer in an `authorization` header) is not carried yet, and an entry of it is refused below, before
- * anything loads or spends, as `auth-capability-unsupported`, rather than its token being put where pi would not send
- * it. The worker refuses such a job first (auth-policy.mjs `JOB_ROUTE_MODES`, held equal to this by a test).
+ * Issue #1397: the (store, inject) pairs this runner carries a subscription's token in (subscription-credentials.mjs):
+ * pi's `api_key` credential type with pi's `apiKey` request option (ChatGPT, Claude), and an `oauth` stand-in with the
+ * token as the `Authorization` bearer of each final request (Google AI Ultra, whose pi provider has no API key handler
+ * and whose api sends only that header). Pairs, not two lists: each store goes with its own injection, and `api_key`
+ * with a bearer, or an `oauth` stand-in with an `apiKey` pi would not read, carries nothing. A route of any other pair
+ * is refused below, before anything loads or spends, as `auth-capability-unsupported`, rather than its token being put
+ * where pi would not send it. The worker refuses such a job first (auth-policy.mjs `JOB_ROUTE_MODES`, held equal to this
+ * by a test).
  */
-export const RUNNER_ROUTE_MODES = Object.freeze({ store: Object.freeze(["api_key"]), inject: Object.freeze(["apiKey"]) });
-/** Whether this runner carries `route`'s token (`RUNNER_ROUTE_MODES`). */
-export const runnerCarriesRoute = (route) => RUNNER_ROUTE_MODES.store.includes(route?.store) && RUNNER_ROUTE_MODES.inject.includes(route?.inject);
+export const RUNNER_ROUTE_MODES = Object.freeze([Object.freeze({ store: "api_key", inject: "apiKey" }), Object.freeze({ store: "oauth", inject: "authorization" })]);
+/** Whether this runner carries `route`'s token: its (store, inject) pair is one of `RUNNER_ROUTE_MODES`. */
+export const runnerCarriesRoute = (route) => RUNNER_ROUTE_MODES.some((mode) => mode.store === route?.store && mode.inject === route?.inject);
 
 /** At most one entry per provider of the route table (the count, then no provider twice), each a provider it holds. */
 export function verifySubscriptionAuthEntries(entries, { now = () => Date.now(), verify = verifyCommunityAuthAdapter } = {}) {

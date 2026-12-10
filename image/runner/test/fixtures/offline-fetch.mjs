@@ -9,7 +9,9 @@
  * provider). So (1) `fetch` is pinned to the fake below, a later assignment ignored; and (2) every outbound socket to an
  * address that is not loopback is refused before any lookup or connect, whatever opens it.
  *
- * Answers the OpenAI Responses and the Anthropic Messages routes, as a stream. Driven by the environment, which a child
+ * Answers the OpenAI Responses and the Anthropic Messages routes, as a stream, and since issue #1397 the Google AI Ultra
+ * plan's interactions route with a text answer (`google: true` on its line, `token` its one bearer being the plan's
+ * access token, `standIn` that bearer holding the runner's store stand-in). Driven by the environment, which a child
  * inherits:
  *   OFFLINE_FETCH_LOG     a file each request is appended to, one JSON line: `who`, `answered`, `tools`, `model`,
  *                         `token` (the bearer is the subscription's access token) and one boolean per probe;
@@ -58,6 +60,7 @@ async function answer(input, init) {
 	const url = new URL(request.url);
 	const route = url.origin + url.pathname;
 	const openai = route === "https://api.openai.com/v1/responses";
+	if (route === "https://generativelanguage.googleapis.com/v1beta/interactions:createPerUserQuota") return answerGoogle(request);
 	if (!openai && route !== "https://api.anthropic.com/v1/messages") {
 		record({ refusedRoute: route });
 		throw new Error("offline: no such route");
@@ -100,6 +103,27 @@ async function answer(input, init) {
 		event("content_block_stop", { index: 0 }),
 		event("message_delta", { delta: { stop_reason: calls ? "tool_use" : "end_turn", stop_sequence: null }, usage: { output_tokens: 3 } }),
 		event("message_stop", {}),
+	]);
+}
+
+/**
+ * The plan's access token the process started with, read now: a preload runs before the runner, which takes the variable
+ * out of its environment once it has read it (subscription-credentials.mjs `subscriptionTokenInEnv`).
+ */
+const GOOGLE_TOKEN = process.env.PI_DISPATCH_GOOGLE_AI_ULTRA_TOKEN;
+
+/** The plan's interactions route (issue #1397): one text step, then `interaction.completed`. */
+async function answerGoogle(request) {
+	const body = JSON.parse(await request.text());
+	const authorization = request.headers.get("authorization");
+	record({ who: "child", google: true, model: body.model, token: typeof GOOGLE_TOKEN === "string" && authorization === `Bearer ${GOOGLE_TOKEN}`, standIn: typeof authorization === "string" && authorization.includes("pi-dispatch-subscription"), apiKey: request.headers.has("x-goog-api-key") || request.headers.has("x-goog-user-project") });
+	const data = (value) => `data: ${JSON.stringify(value)}\n\n`;
+	return stream([
+		data({ event_type: "step.start", index: 0, step: { type: "model_output" } }),
+		data({ event_type: "step.delta", index: 0, delta: { type: "text", text: process.env.OFFLINE_FETCH_ANSWER ?? "child ok" } }),
+		data({ event_type: "step.stop", index: 0 }),
+		data({ event_type: "interaction.completed", interaction: { id: "interaction-offline", status: "completed", usage: { total_input_tokens: 10, total_output_tokens: 3, total_tokens: 13 } } }),
+		"data: [DONE]\n\n",
 	]);
 }
 

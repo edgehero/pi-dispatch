@@ -315,8 +315,8 @@ There is no typical figure, because a job's cost depends on your model and on th
 read what it spent. The console shows what each project, job type, model and day cost, and whether a subscription would
 pay off ([insights](docs/insights.md)).
 
-**Can I use a subscription I already pay for?** Yes, if you set it up on purpose: ChatGPT sign in, or Claude through a
-community bridge (an extension that connects your subscription to pi). It never falls back to spending an API key behind your
+**Can I use a subscription I already pay for?** Yes, if you set it up on purpose: ChatGPT sign in, Claude through a
+community bridge (an extension that connects your subscription to pi), or a Google AI Ultra plan. It never falls back to spending an API key behind your
 back, and the console shows how much of your subscription's limit is left. Read your provider's terms first: whether they
 allow this is theirs to say, not ours ([subscriptions](docs/subscription-auth.md)).
 
@@ -673,6 +673,9 @@ A subscription you already pay for works through an explicit connection in `PI_A
   checked against its published source. These are community extensions with tested compatibility, not vendor endorsed. Anthropic's
   [terms](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use) separate native applications from third party
   integrations, so read them first. Whether they permit your deployment is not something this project can tell you.
+- **Google AI Ultra** through pi's own plan sign in (`google-ai-ultra`), on the plan's four Gemini models. The connection names its Google
+  client and accepts Google's Unpaid Services terms, under which Google may log and review prompts and responses, and someone signs in again
+  every week. Its jobs need a job image that declares `googleAiUltraAuth`.
 
 ```bash
 pi-dispatch auth login chatgpt-main    # on the owning host: the browser sign in, and the worker keeps the renewal

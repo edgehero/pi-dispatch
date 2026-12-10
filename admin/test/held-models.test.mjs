@@ -46,3 +46,16 @@ test("a ChatGPT sign-in: its offered models, setup's suggestions from them, and 
   assert.ok(read.offered.openai.includes("openai/gpt-6.2-sol"));
   assert.equal(Object.hasOwn(readHeldModels({ deploymentDir: "/d", paths: {}, fs, readInventory: () => ({ rows: [{ provider: "openai", status: "configured", present: true }] }) }), "offered"), false);
 });
+
+test("a Google AI Ultra sign-in: the plan's four models offered, setup's suggestions from them, and a preview's line in its own words (#1397)", async () => {
+  const { catalogAdapterOf, catalogNotes, offeredOf } = await import("../src/held-models.mjs");
+  assert.equal(catalogAdapterOf("google-ai-ultra"), "google-ai-ultra");
+  const held = [{ provider: "google-ai-ultra", kind: "subscription" }];
+  assert.deepEqual(offeredOf(held), { "google-ai-ultra": ["google-ai-ultra/gemini-3.5-flash-lite", "google-ai-ultra/gemini-4-carbon", "google-ai-ultra/gemini-4-hydrogen", "google-ai-ultra/gemini-4-neon"] });
+  const view = heldModelsView({ inventory: { rows: [{ provider: "google-ai-ultra", status: "managed" }] } });
+  assert.deepEqual([view.roles.strong, view.roles.cheap], [["google-ai-ultra/gemini-4-hydrogen"], ["google-ai-ultra/gemini-3.5-flash-lite"]]);
+  const lines = catalogNotes(["google-ai-ultra/gemini-2.5-pro", "google-ai-ultra/gemini-4-neon"], { held });
+  assert.equal(lines.length, 1, JSON.stringify(lines));
+  assert.match(lines[0], /^google-ai-ultra\/gemini-2\.5-pro is not offered by the Google AI Ultra sign-in google-ai-ultra is bound to on this console's host \(the plan's models\): there, a job or resident naming it is refused \(auth-model-not-offered\)\. It offers google-ai-ultra\/gemini-3\.5-flash-lite, .* and google-ai-ultra\/gemini-4-neon\.$/);
+  assert.doesNotMatch(lines[0], /ChatGPT|Codex/);
+});

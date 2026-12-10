@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
-import { CAPABILITY_GATES, FIELD_SEP, makeImagePreflight, normalizeImageId, resolveJobImage, repoDigestsOf } from "../src/image-preflight.mjs";
+import { CAPABILITY_GATES, FIELD_SEP, makeImagePreflight, missingCapabilities, normalizeImageId, resolveJobImage, repoDigestsOf } from "../src/image-preflight.mjs";
 
 // No skip guard, deliberately: unlike run-container.mjs this module imports nothing but node:child_process,
 // and it decides whether a budget slot is spent. A money gate must not have skippable tests.
@@ -666,4 +666,43 @@ test("issue #789 (#1226's read): a workflow step needs dispatcherWorkflow with w
 	}
 	const whole = makeImagePreflight({ image: "i", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label("dispatcherWorkflow,watch,exitAuth")) });
 	assert.equal((await whole(step)).ok, true);
+});
+
+test("googleAiUltraAuth (#1397): a job or a resident on a bound Google AI Ultra plan needs it with subscriptionLease and credentialRefresh; a ChatGPT or Claude one asks what it asked before", async () => {
+	const { GOOGLE_AI_ULTRA_AUTH_CAPABILITY, subscriptionHeaderTokens } = await import("../src/image-preflight.mjs");
+	assert.equal(GOOGLE_AI_ULTRA_AUTH_CAPABILITY, "googleAiUltraAuth");
+	assert.deepEqual(subscriptionHeaderTokens(["google-ai-ultra"]), ["googleAiUltraAuth", "subscriptionLease", "credentialRefresh"]);
+	assert.deepEqual(subscriptionHeaderTokens(["openai", "anthropic"]), []);
+	assert.deepEqual(subscriptionHeaderTokens(["not-a-route"]), [], "a provider with no route adds nothing, and throws nothing");
+	assert.deepEqual(subscriptionHeaderTokens(undefined), []);
+	const label = (caps) => `sha256:abc${FIELD_SEP}1.9.0${FIELD_SEP}github${FIELD_SEP}${caps}\n`;
+	const job = { kind: "github", provider: "google-ai-ultra", model: "gemini-4-hydrogen" };
+	const facts = { subscriptionAuthRequired: true, subscriptionProviders: ["google-ai-ultra"] };
+	// An image from before the plan's job path: every subscription token but the plan's own.
+	const before = ["subscriptionAuth", "subscriptionLease", "credentialRefresh", "idleWatch"];
+	const older = makeImagePreflight({ image: "i", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label(before.join(","))) });
+	assert.deepEqual(await older(job, facts), { subscriptionAuthUnsupported: "i", declared: before }, "refused before anything is spent, as the subscription row's own refusal");
+	assert.deepEqual(missingCapabilities(job, before, facts), ["googleAiUltraAuth"]);
+	for (const lacking of ["subscriptionLease", "credentialRefresh"]) {
+		const caps = [...before.filter((token) => token !== lacking), "googleAiUltraAuth"];
+		assert.deepEqual(missingCapabilities(job, caps, facts), [lacking], `${lacking} is asked beside it`);
+	}
+	const current = makeImagePreflight({ image: "i", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label([...before, "googleAiUltraAuth"].join(","))) });
+	assert.equal((await current(job, facts)).ok, true);
+	// The facts, not the queued job, arm it: a job naming the plan's model on a host that binds no Google connection
+	// (refused later as provider-unconfigured), and a ChatGPT job, ask nothing of it.
+	assert.equal((await older(job, { subscriptionAuthRequired: true, subscriptionProviders: ["openai"] })).ok, true);
+	assert.equal((await older({ ...job, subscriptionProviders: ["google-ai-ultra"] }, { subscriptionAuthRequired: true })).ok, true, "a queued field is no fact");
+	await assert.rejects(older(job, { subscriptionAuthRequired: true, subscriptionProviders: "google-ai-ultra" }), /subscriptionProviders must be a list/);
+	// A resident on the plan (its image check's `subscriptionProviders`, start.mjs residentImageJob) asks it in its row.
+	const residentRow = CAPABILITY_GATES.find((gate) => gate.token === "resident");
+	const resident = (providers) => ({ image: "i", resident: { name: "r", subscribed: true, subscriptionProviders: providers } });
+	assert.deepEqual(residentRow.alsoFor(resident(["google-ai-ultra"])), ["residentSubscription", "subscriptionLease", "credentialRefresh", "googleAiUltraAuth"], "each token once");
+	assert.deepEqual(residentRow.alsoFor({ resident: { name: "w", forge: { kind: "github" }, subscribed: true, subscriptionProviders: ["openai"] } }), ["credentialRefresh", "residentSubscription", "subscriptionLease"], "a writer on a subscription asks credentialRefresh once too");
+	assert.deepEqual(missingCapabilities(resident(["google-ai-ultra"]), ["resident", "exitAuth", "residentSubscription", "subscriptionLease", "credentialRefresh"]), ["googleAiUltraAuth"]);
+	assert.deepEqual(missingCapabilities(resident(["openai"]), ["resident", "exitAuth", "residentSubscription", "subscriptionLease", "credentialRefresh"]), []);
+	const row = CAPABILITY_GATES.find((gate) => gate.token === "subscriptionAuth");
+	const said = row.comment("img", "is absent");
+	assert.ok(said.includes("does not declare the subscription authentication this job's connection needs") && said.includes("or carry the connection's token"), said);
+	assert.match(residentRow.comment("img", "is absent"), /with `googleAiUltraAuth` on a Google AI Ultra plan/);
 });

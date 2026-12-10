@@ -22,8 +22,8 @@ import { subscriptionAuthView } from "../../admin/src/subscription-auth-view.mjs
 const instant = 1_800_000_000_000;
 const MIN = 60_000;
 const row = (client = OWN_CLIENT) => ({ id: "ultra", provider: "google-ai-ultra", adapter: "google-ai-ultra", ownerHost: "host-a", client, acceptsGoogleUnpaidServicesTerms: true });
-/** The modes the job path carries once the next change lands: the renewal is reachable through the service then. */
-const CARRIED = Object.freeze({ store: [...JOB_ROUTE_MODES.store, "oauth"], inject: [...JOB_ROUTE_MODES.inject, "authorization"] });
+/** The modes a job path that predates the plan's carried (issue #1397): every job on the route is refused under them. */
+const OLDER = Object.freeze([Object.freeze({ store: "api_key", inject: "apiKey" })]);
 
 function world({ modes = JOB_ROUTE_MODES, answers = [] } = {}) {
 	let clock = instant;
@@ -60,7 +60,7 @@ function assertNoSecret(text, secrets, where) {
 	assert.doesNotMatch(String(text), /GOCSPX-/, `${where} carries a client secret`);
 }
 
-test("a sign-in on the owner host keeps the grant in its private store alone, and no job can lease it yet", async () => {
+test("a sign-in on the owner host keeps the grant in its private store alone; a job on a plan model is admitted, any other model is not offered", async () => {
 	const w = world();
 	await w.service.login("ultra", { interaction: interaction(w.stub), signal: AbortSignal.timeout(10_000) });
 	const file = join(w.storeDir, "ultra.json");
@@ -74,22 +74,31 @@ test("a sign-in on the owner host keeps the grant in its private store alone, an
 	const [status] = await w.service.status();
 	assert.deepEqual([status.provider, status.adapter, status.state, status.active, status.compatibility, status.expiresAt, status.quotaWindows], ["google-ai-ultra", "google-ai-ultra", "connected", true, "verified", instant + 3_599_000, []]);
 	assertNoSecret(JSON.stringify(status), { ...secrets, access: saved.credential.access }, "the safe status");
-	// Every job on the route is refused before anything is leased, renewed or spent: the runner does not carry it yet.
-	w.at(instant + 40 * MIN);
-	for (const requested of [{}, { model: "gemini-4-hydrogen", api: "google-interactions", baseUrl: "https://generativelanguage.googleapis.com/v1beta" }]) {
-		assert.deepEqual(await w.service.check("google-ai-ultra", requested), { ok: false, managed: true, reason: "auth-capability-unsupported", unavailable: false });
+	// Since the plan's job path (issue #1397) a job on each of the plan's four models is admitted, and any other model is
+	// not offered by the connection, refused before the sign-in, the quota or a renewal is asked.
+	const api = { api: "google-interactions", baseUrl: "https://generativelanguage.googleapis.com/v1beta" };
+	for (const model of ["gemini-4-hydrogen", "gemini-4-neon", "gemini-4-carbon", "gemini-3.5-flash-lite"]) {
+		const checked = await w.service.check("google-ai-ultra", { model, ...api });
+		assert.deepEqual([checked.ok, checked.managed, checked.connectionId], [true, true, "ultra"], model);
 	}
-	const prepared = await w.service.prepareSnapshot("google-ai-ultra", { deadlineAt: w.now() + 30 * MIN });
-	assert.equal(prepared.reason, "auth-capability-unsupported");
-	assert.equal(prepared.snapshot, undefined);
+	for (const model of ["gemini-2.5-pro", "gemini-pro-latest", "gpt-6.2-sol"]) assert.deepEqual(await w.service.check("google-ai-ultra", { model, ...api }), { ok: false, managed: true, reason: "auth-model-not-offered", unavailable: false }, model);
+	assert.equal((await w.service.check("google-ai-ultra", { model: "gemini-4-hydrogen", api: "google-generative-ai" })).reason, "auth-capability-unsupported", "another api is not the plan's");
+	// A job path that does not carry the route (an older worker's modes) refuses every job on it before anything is
+	// leased, renewed or spent.
+	w.at(instant + 40 * MIN);
+	const older = createAuthService({ readPolicy: () => structuredClone(w.policy), host: "host-a", now: w.now, store: w.store, adapters: { "google-ai-ultra": createGoogleAiUltraAuthAdapter({ fetch: w.stub.fetch, now: w.now }) }, jobRouteModes: OLDER });
+	assert.deepEqual(await older.check("google-ai-ultra", { model: "gemini-4-hydrogen", ...api }), { ok: false, managed: true, reason: "auth-capability-unsupported", unavailable: false });
+	const refused = await older.prepareSnapshot("google-ai-ultra", { deadlineAt: w.now() + 30 * MIN });
+	assert.equal(refused.reason, "auth-capability-unsupported");
+	assert.equal(refused.snapshot, undefined);
 	assert.equal(w.stub.calls.length, 1, "the sign-in's code exchange alone: no renewal was attempted");
 	assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), saved, "the store is as the sign-in left it");
 	// Another provider is untouched by the Google row.
 	assert.deepEqual(await w.service.check("openai"), { ok: true, managed: false });
 });
 
-test("once the job path carries the route, a snapshot holds the access token alone: no refresh token, key or client secret reaches a snapshot, the drop, the status, Valkey, a log line or the console", async () => {
-	const w = world({ modes: CARRIED });
+test("a job's snapshot holds the access token alone: no refresh token, key or client secret reaches a snapshot, the drop, the status, Valkey, a log line or the console", async () => {
+	const w = world();
 	// The sign-in from the console's channel (`auth login --frames`), its every output line kept.
 	const stdin = new PassThrough();
 	const out = [];
@@ -151,7 +160,7 @@ test("once the job path carries the route, a snapshot holds the access token alo
 });
 
 test("renewal on the owner host stores Google's new access token and nonce, and keeps the grant, its key and its client", async () => {
-	const w = world({ modes: CARRIED });
+	const w = world();
 	await w.service.login("ultra", { interaction: interaction(w.stub), signal: AbortSignal.timeout(10_000) });
 	const before = JSON.parse(readFileSync(join(w.storeDir, "ultra.json"), "utf8"));
 	w.at(instant + 40 * MIN);
@@ -172,7 +181,7 @@ test("renewal on the owner host stores Google's new access token and nonce, and 
 });
 
 test("an ended grant needs a sign-in; any other refusal from Google keeps the connection and its grant", async () => {
-	const ended = world({ modes: CARRIED, answers: [undefined, () => Response.json({ error: "invalid_grant" }, { status: 400 })] });
+	const ended = world({ answers: [undefined, () => Response.json({ error: "invalid_grant" }, { status: 400 })] });
 	await ended.service.login("ultra", { interaction: interaction(ended.stub), signal: AbortSignal.timeout(10_000) });
 	ended.at(instant + 40 * MIN);
 	assert.deepEqual(await ended.service.prepareSnapshot("google-ai-ultra", { deadlineAt: ended.now() + 30 * MIN }), { ok: false, reason: "auth-reauth-required", unavailable: false });
@@ -180,7 +189,7 @@ test("an ended grant needs a sign-in; any other refusal from Google keeps the co
 	assert.equal(ended.store.read("ultra").credential, null, "the ended grant and its key are gone from the store");
 	assert.equal((await ended.service.status())[0].state, "reauth-required");
 
-	const down = world({ modes: CARRIED, answers: [undefined, () => new Response("<html>unavailable</html>", { status: 500 })] });
+	const down = world({ answers: [undefined, () => new Response("<html>unavailable</html>", { status: 500 })] });
 	await down.service.login("ultra", { interaction: interaction(down.stub), signal: AbortSignal.timeout(10_000) });
 	const kept = down.store.read("ultra").credential;
 	down.at(instant + 40 * MIN);
@@ -195,7 +204,7 @@ test("an ended grant needs a sign-in; any other refusal from Google keeps the co
 
 test("a renewal that gets no answer keeps the connection, and the next one renews it without a sign-in", async () => {
 	for (const fault of [() => { throw new TypeError("fetch failed"); }, () => new Response("x".repeat(200 * 1024), { status: 200 })]) {
-		const w = world({ modes: CARRIED, answers: [undefined, fault] });
+		const w = world({ answers: [undefined, fault] });
 		await w.service.login("ultra", { interaction: interaction(w.stub), signal: AbortSignal.timeout(10_000) });
 		const kept = w.store.read("ultra").credential;
 		w.at(instant + 40 * MIN);
@@ -213,7 +222,7 @@ test("a renewal that gets no answer keeps the connection, and the next one renew
 });
 
 test("Google refusing the row's client keeps the grant and is not retried: the client is what to fix", async () => {
-	const w = world({ modes: CARRIED, answers: [undefined, () => Response.json({ error: "invalid_client" }, { status: 401 })] });
+	const w = world({ answers: [undefined, () => Response.json({ error: "invalid_client" }, { status: 401 })] });
 	await w.service.login("ultra", { interaction: interaction(w.stub), signal: AbortSignal.timeout(10_000) });
 	const kept = w.store.read("ultra");
 	w.at(instant + 40 * MIN);
@@ -224,12 +233,12 @@ test("Google refusing the row's client keeps the grant and is not retried: the c
 
 test("the renewal's own client check keeps the stored grant too, with nothing sent", async () => {
 	// An adapter without the status and check's hook reaches the renewal's own check, as a policy changed mid-renewal could.
-	const w = world({ modes: CARRIED });
+	const w = world();
 	await w.service.login("ultra", { interaction: interaction(w.stub), signal: AbortSignal.timeout(10_000) });
 	const kept = w.store.read("ultra");
 	const { issuedFor: _hook, ...renewal } = createGoogleAiUltraAuthAdapter({ fetch: w.stub.fetch, now: w.now });
 	const policy = { version: 1, connections: [row("pi")], bindings: { "google-ai-ultra": "ultra" } };
-	const service = createAuthService({ policy, host: "host-a", now: w.now, store: w.store, adapters: { "google-ai-ultra": renewal }, jobRouteModes: CARRIED });
+	const service = createAuthService({ policy, host: "host-a", now: w.now, store: w.store, adapters: { "google-ai-ultra": renewal }, jobRouteModes: JOB_ROUTE_MODES });
 	w.at(instant + 40 * MIN);
 	assert.equal((await service.prepareSnapshot("google-ai-ultra", { deadlineAt: w.now() + 30 * MIN })).reason, "auth-reauth-required");
 	assert.deepEqual(w.store.read("ultra"), kept, "the grant stays, should the policy name its client again");
@@ -237,7 +246,7 @@ test("the renewal's own client check keeps the stored grant too, with nothing se
 });
 
 test("a policy that names another client needs a sign-in, said with nothing sent to Google", async () => {
-	const w = world({ modes: CARRIED });
+	const w = world();
 	await w.service.login("ultra", { interaction: interaction(w.stub), signal: AbortSignal.timeout(10_000) });
 	w.policy.connections[0].client = "pi";
 	assert.equal((await w.service.status())[0].state, "reauth-required");

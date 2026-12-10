@@ -574,8 +574,9 @@ export async function createDocsSandbox(setup) {
  * The `/fleet-chat` command as a pi extension factory: on dispatch it opens the frame channel, says `ready`, and reads
  * frames every `CHAT_POLL_MS` until the channel ends or breaks, then waits for the turn in flight. It returns only then,
  * which the runner reads as the command completing: a fleet chat whose worker went away has nothing to answer.
- * `subscription` is `{ providers, mirrorCreated }` in a resident that holds a ChatGPT or Claude subscription (the
- * subscribed provider ids and the registration guard's `mirrorCreated`), else null (#1245).
+ * `subscription` is `{ providers, mirrorCreated }` in a resident that holds a subscription (ChatGPT, Claude, and since
+ * #1397 a Google AI Ultra plan, whose `oauth` stand-in `subscriptionAuthStore` gives the harness's runtime), with the
+ * subscribed provider ids and the registration guard's `mirrorCreated`, else null (#1245).
  */
 export function createFleetChatCommand({ frames, key, write = (line) => writeAllSync(2, line), stateDir, model, modelsPath = null, log = () => {}, factories = null, makeSandbox = createDocsSandbox, fs = nodeFs, pollMs = CHAT_POLL_MS, beatPath = null, beatMs = CHAT_BEAT_MS, subscription = null }) {
 	const factory = (pi) => {

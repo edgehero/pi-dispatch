@@ -24,14 +24,17 @@ const stagedRoot = "/opt/pi-global/packages/auth";
  * entry here stops the script, never smoke-tests as another route. Only the routes the runner carries
  * (`runnerCarriesRoute`, issue #1397): a job on any other is refused before spend, which the runner's own tests hold.
  */
-const API_PATHS = Object.freeze({ "openai-responses": "/responses", "anthropic-messages": "/v1/messages" });
-const SMOKE_TOKENS = Object.freeze({ "not-sk": "fixture.oauth.access", "sk-ant-oat": "sk-ant-oat01-dispatch-fixture" });
+const API_PATHS = Object.freeze({ "openai-responses": "/responses", "anthropic-messages": "/v1/messages", "google-interactions": "/interactions:createPerUserQuota" });
+const SMOKE_TOKENS = Object.freeze({ "not-sk": "fixture.oauth.access", "sk-ant-oat": "sk-ant-oat01-dispatch-fixture", "google-bearer": "ya29.dispatch-smoke-fixture-access" });
 const smokeRoutes = Object.fromEntries(SUBSCRIPTION_ROUTE_PROVIDERS.filter((provider) => runnerCarriesRoute(subscriptionRoute(provider))).map((provider) => {
 	const route = subscriptionRoute(provider);
 	assert.ok(Object.hasOwn(API_PATHS, route.api), `no smoke request path for ${route.api}`);
 	assert.ok(subscriptionTokenShaped(provider, SMOKE_TOKENS[route.token]), `no smoke token of ${provider}'s shape`);
 	return [provider, { url: `${route.baseUrl}${API_PATHS[route.api]}`, env: route.env, token: SMOKE_TOKENS[route.token], refusal: route.quota.usage ? { type: "rate_limit_error", message: "synthetic throttle" } : { code: "usage_limit_reached", type: "usage_limit_reached", message: "synthetic quota refusal" } }];
 }));
+// No Google AI Ultra profile (issue #1397): pi prices the plan's models at $0, so the `cost` mode's one micro-dollar cap
+// cannot refuse its first call, and the plan's quota answers are read in a later change. Its capability has its own
+// offline proof, `googleAiUltraAuth` in image/verify-image.sh (image/runner/test/fixtures/google-ai-ultra-auth-smoke.mjs).
 const profiles = [
 	{ provider: "openai", adapter: "openai-chatgpt", model: "gpt-4.1" },
 	{ provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.6", model: "claude-opus-4-5-20251101", artifact: "pi-anthropic-oauth-0.3.6.tar.gz" },
