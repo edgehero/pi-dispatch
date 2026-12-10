@@ -187,12 +187,18 @@ secret**): the console makes 32 random bytes, hex, when you confirm, the host wr
 
 - **GitHub with its App on that host** (`GITHUB_AUTH_SOURCE=app` with the App's id and key there): the host also sets
   the App's webhook secret to the same value, signing with the App's key, so both sides match and the value is never
-  shown. If GitHub does not take it, the `.env` holds the new value, the receiver is not restarted (it goes on with the
-  secret GitHub signs with), and the value is shown once for you to paste into the App's webhook settings before you
-  restart the receiver from the host's page.
+  shown. A value you type for `WEBHOOK_SECRET` there goes to the App the same way. If GitHub does not take it, the `.env`
+  holds the new value, the receiver is not restarted (it goes on with the secret GitHub signs with), and the value is
+  shown once for you to paste into the App's webhook settings before you restart the receiver from the host's page. The
+  App has one webhook secret, so where another live receiver serves GitHub's deliveries (or which ones do cannot be read
+  just then), the console asks nothing and names them.
 - **GitHub with a token, GitLab, Forgejo and Azure DevOps**: the value is shown once in the confirm, with Copy, to paste
   into the forge's webhook form for this receiver, and never again; the console keeps no copy. Until the forge has it,
   its deliveries are refused.
+- Where the answer says the value may be on the host without everything after it finishing (the receiver's restart did
+  not finish, or the host did not answer in time), the value is shown once all the same, with what is known and not
+  known of the receiver and of GitHub's side: a value nobody saw would leave the forge refusing every delivery. A
+  refusal wrote nothing, and shows nothing.
 
 `VALKEY_PASSWORD` is a key of its own, never folded into `VALKEY_URL`: doctor prints that URL, the admin's
 deployment pointer stores it, and refusals quote it, so a password inside it would travel to all three. A

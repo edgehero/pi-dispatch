@@ -7755,7 +7755,9 @@ const secretPlan = (input, { set = false, appHook = false, services = ["receiver
  * answers as `host-requests-client.mjs` does: it records what each request carried (the sealed value's plaintext only as
  * the client would hold it before sealing, to check it is the one typed) and zeroes the buffer as the real client does.
  */
-async function secretsConsole({ paths, plan = (req) => secretPlan(req.input), apply = null, readOnly = false, keyId = () => SEAL_KEY_ID }) {
+/** The live receivers' status as `readReceiverStatus` answers it: by default a whole read where mini2 alone serves GitHub. */
+const RECEIVERS = () => ({ hosts: [{ name: "mini2", forges: ["github"] }, { name: "build3", forges: ["gitlab"] }], complete: true });
+async function secretsConsole({ paths, plan = (req) => secretPlan(req.input), apply = null, readOnly = false, keyId = () => SEAL_KEY_ID, readReceivers = async () => RECEIVERS() }) {
   const clock = { t: T0 };
   const store = makePrivateInputs({ now: () => clock.t, interval: () => ({ unref() {} }), clearIntervalFn() {} });
   const asked = [];
@@ -7773,7 +7775,7 @@ async function secretsConsole({ paths, plan = (req) => secretPlan(req.input), ap
     },
   };
   let c = null;
-  const hostSecrets = makeHostSecrets({ hostRequests, privateInputs: store, now: () => clock.t, readOnly: () => readOnly, isAuthorized: (session) => c?.sessions.peek(session.id)?.role === "operator" });
+  const hostSecrets = makeHostSecrets({ hostRequests, privateInputs: store, now: () => clock.t, readOnly: () => readOnly, readReceivers, isAuthorized: (session) => c?.sessions.peek(session.id)?.role === "operator" });
   c = await start({ paths, a: { hostRequests, privateInputs: store, hostSecrets }, readOnly });
   return { c, store, asked, clock, hostSecrets };
 }
@@ -7924,7 +7926,7 @@ test("Generate secret for a receiver: made at the confirm, shown once in its ans
   appHook = true;
   const app = await c.act("host-webhook-secret", { host: "mini2", key: "WEBHOOK_SECRET", mode: "replace" });
   assert.equal(app.json().danger, true, "a new secret replaces the old");
-  assert.ok(app.json().summary.includes("mini2 holds this deployment's GitHub App, so it also sets the App's webhook secret to the same value, and GitHub signs with it from then on. The value is never shown."));
+  assert.ok(app.json().summary.includes("mini2 holds this deployment's GitHub App and no other receiver serves GitHub's deliveries, so it also sets the App's webhook secret to the same value, and GitHub signs with it from then on. The value is never shown unless GitHub does not take it."), app.json().summary.join(" | "));
   const set = await c.confirm("host-webhook-secret", app.json().ticket);
   assert.equal(set.status, 200, set.text);
   assert.equal(set.json().secretShown, undefined);
@@ -7934,6 +7936,80 @@ test("Generate secret for a receiver: made at the confirm, shown once in its ans
   const gitlab = await c.act("host-webhook-secret", { host: "mini2", key: "GITLAB_WEBHOOK_SECRET", mode: "add" });
   assert.ok(gitlab.json().summary.some((l) => l.includes("paste them into GitLab's webhook form")));
   assert.equal((await c.act("host-webhook-secret", { host: "mini2", key: "GITLAB_TOKEN", mode: "add" })).status, 400);
+});
+
+test("Generate secret whose write may have landed: shown once on a partial or unknown answer, with what is known, never on a refusal, never in the audit or the flash (#1293 PR 5 review)", async () => {
+  const { paths } = deployment();
+  let answer = null;
+  let appHook = false;
+  const { c, asked } = await secretsConsole({ paths, plan: (req) => secretPlan(req.input, { appHook: appHook && req.input.key === "WEBHOOK_SECRET" }), apply: (req) => (req.expected === HOST_DIGEST ? answer : { state: "refused", reason: "plan-stale" }) });
+  const cases = [
+    [{ state: "partial", reason: "process-failed", effects: ["write-env"] }, "yes", /^mini2 wrote FORGEJO_WEBHOOK_SECRET, but its receiver's restart did not finish \(process-failed\), so whether the receiver verifies with it yet is not known: restart the receiver from mini2's page\. The value is below, once: it goes into Forgejo's webhook form for this receiver\.$/],
+    [{ state: "partial", reason: "readback-unavailable", effects: ["write-env"] }, "yes", /restart did not finish \(readback-unavailable\)/],
+    [{ state: "unknown", reason: "host-did-not-answer" }, "maybe", /^Whether mini2 wrote FORGEJO_WEBHOOK_SECRET is not known: mini2's worker did not answer in time; the request expires two minutes after it was asked\. If it did, its receiver verifies with it from its restart; mini2's page says whether the receiver restarted\. The value is below, once/],
+    [{ state: "unknown", reason: "process-failed" }, "maybe", /^Whether mini2 wrote FORGEJO_WEBHOOK_SECRET is not known: mini2's answer could not be read \(process-failed\)/],
+  ];
+  for (const [got, written, words] of cases) {
+    answer = got;
+    const preview = await c.act("host-webhook-secret", { host: "mini2", key: "FORGEJO_WEBHOOK_SECRET", mode: "replace" });
+    const confirm = await c.confirm("host-webhook-secret", preview.json().ticket);
+    assert.equal(confirm.status, 409, confirm.text);
+    const b = confirm.json();
+    assert.match(b.error, words, JSON.stringify(got));
+    assert.match(b.secretShown?.value ?? "", /^[0-9a-f]{64}$/, `${got.state}/${got.reason}: the value goes back once`);
+    assert.equal(b.secretShown.written, written);
+    assert.equal(b.secretShown.value, asked.at(-1).secret.value, "the value the host was sent");
+    assert.deepEqual(leaksOf(c, b.secretShown.value), { bodies: 1, audit: 0, logs: 0, flash: 0 }, "once, in this answer alone");
+    assert.deepEqual([lastWrite(c).kind, lastWrite(c).outcome], ["host-webhook-secret", "failed"], "the audit row says it did not finish, in words without the value");
+  }
+  // GitHub's App would not take it: the .env holds it and the receiver was not restarted; shown once for the App.
+  appHook = true;
+  answer = { state: "partial", reason: "app-hook-failed", effects: ["write-env"] };
+  const app = await c.act("host-webhook-secret", { host: "mini2", key: "WEBHOOK_SECRET", mode: "replace" });
+  const appConfirm = await c.confirm("host-webhook-secret", app.json().ticket);
+  assert.equal(appConfirm.status, 409, appConfirm.text);
+  assert.match(appConfirm.json().error, /^mini2 wrote WEBHOOK_SECRET, but GitHub did not take it as the App's webhook secret, so mini2's receiver was not restarted and goes on verifying with the secret GitHub still signs with\. Set the App's webhook secret to the value below/);
+  assert.equal(appConfirm.json().secretShown.forge, "GitHub");
+  // A refusal wrote nothing: no value goes back.
+  appHook = false;
+  answer = { state: "refused", reason: "seal-invalid" };
+  const refused = await c.act("host-webhook-secret", { host: "mini2", key: "FORGEJO_WEBHOOK_SECRET", mode: "replace" });
+  const refusedConfirm = await c.confirm("host-webhook-secret", refused.json().ticket);
+  assert.equal(refusedConfirm.status, 409);
+  assert.equal(refusedConfirm.json().secretShown, undefined);
+  // A typed value's partial answer carries the words alone: the person has the value.
+  answer = { state: "partial", reason: "process-failed", effects: ["write-env"] };
+  const typed = await c.act("host-secret-replace", { host: "mini2", key: "FORGEJO_WEBHOOK_SECRET", value: "typed-forgejo-secret", restart: "now" });
+  const typedConfirm = await c.confirm("host-secret-replace", typed.json().ticket);
+  assert.equal(typedConfirm.status, 409);
+  assert.equal(typedConfirm.json().secretShown, undefined);
+  assert.ok(!typedConfirm.text.includes("typed-forgejo-secret"));
+});
+
+test("WEBHOOK_SECRET and the GitHub App: a typed one sets the App's too, and neither is asked where another receiver serves GitHub or which do is not known (#1293 PR 5 review)", async () => {
+  const { paths } = deployment();
+  let receivers = RECEIVERS();
+  const { c, asked } = await secretsConsole({ paths, plan: (req) => secretPlan(req.input, { appHook: req.input.key === "WEBHOOK_SECRET" }), readReceivers: async () => receivers });
+  const typed = await c.act("host-secret-replace", { host: "mini2", key: "WEBHOOK_SECRET", value: "typed-webhook-secret", restart: "now" });
+  assert.equal(typed.status, 200, typed.text);
+  assert.ok(typed.json().summary.includes("mini2 holds this deployment's GitHub App and no other receiver serves GitHub's deliveries, so it also sets the App's webhook secret to this value, and GitHub signs with it from then on."), typed.json().summary.join(" | "));
+  assert.equal((await c.confirm("host-secret-replace", typed.json().ticket)).status, 200);
+  assert.deepEqual(asked.at(-1).input, { key: "WEBHOOK_SECRET", mode: "replace", restart: "now", appHook: true }, "the typed value goes to the App too");
+  const count = asked.length;
+  receivers = { hosts: [{ name: "mini2", forges: ["github"] }, { name: "build3", forges: ["github", "gitlab"] }, { name: "pi4", forges: ["github"] }], complete: true };
+  for (const [name, body] of [["host-webhook-secret", { host: "mini2", key: "WEBHOOK_SECRET", mode: "replace" }], ["host-secret-replace", { host: "mini2", key: "WEBHOOK_SECRET", value: "typed-webhook-secret", restart: "now" }]]) {
+    const refused = await c.act(name, body);
+    assert.equal(refused.status, 409, name);
+    assert.equal(refused.json().error, "The GitHub App has one webhook secret, and build3 and pi4's receivers serve GitHub's deliveries too, so a new one set from mini2 would leave them refusing every delivery. Nothing was asked: this form changes one host and the App together.");
+  }
+  receivers = { hosts: [{ name: "mini2", forges: ["github"] }, { name: "build3", unreadable: true }], complete: false };
+  const unknown = await c.act("host-webhook-secret", { host: "mini2", key: "WEBHOOK_SECRET", mode: "replace" });
+  assert.equal(unknown.status, 409);
+  assert.match(unknown.json().error, /^Which receivers serve GitHub's deliveries could not be read just now/);
+  assert.equal(asked.slice(count).filter((a) => a.phase === "apply").length, 0, "no apply was asked");
+  // A key that is not GitHub's, on the same host, never asks the receivers: the App holds no other forge's secret.
+  const gitlab = await c.act("host-webhook-secret", { host: "mini2", key: "GITLAB_WEBHOOK_SECRET", mode: "add" });
+  assert.equal(gitlab.status, 200, gitlab.text);
 });
 
 test("a project's secret bundle bound on its page: the triggers file's diff with the reference never shown, a widening line, Undo by unbinding (#1293 PR 5)", async () => {

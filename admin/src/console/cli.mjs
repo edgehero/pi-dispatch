@@ -1213,6 +1213,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       hostSecrets: hostRequests && privateInputs && m.hostSecrets ? m.hostSecrets.makeHostSecrets({
         hostRequests, privateInputs, now,
         readOnly: () => Boolean(config.readOnly),
+        // The live receivers' published status, for the GitHub App's one webhook secret: null (not known) without Valkey.
+        readReceivers: async () => (redis ? (await import("@edgehero/pi-dispatch/receiver-status")).readReceiverStatus(redis, { now, timeoutMs: 2_000 }) : null),
         // The session is still the operator it was: the setup grant's own check, without the grant.
         isAuthorized: (session) => {
           try {

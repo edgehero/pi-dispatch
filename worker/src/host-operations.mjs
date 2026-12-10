@@ -164,7 +164,11 @@ export function makeHostOperations({
 	 * key and `env-set`, with this host's key id; the plan taken under the lock must still read the same file.
 	 */
 	function openSecret(got, input, meta) {
-		const opened = seal.open(input.sealed, { id: meta?.id, host: meta?.host, key: input.key, op: "env-set" });
+		// Fresh or refused: the stamp the value is sealed under is the request's own (the consumer hands it on), and one older
+		// than a request's two minutes, or ahead of this host's clock past its skew, is a replay of a copied request.
+		const at = Number(now());
+		if (!Number.isSafeInteger(meta?.requestedAt) || at - meta.requestedAt > HOST_LIMITS.requestTtlMs || meta.requestedAt - at > HOST_LIMITS.aheadMs) return { refusal: "expired" };
+		const opened = seal.open(input.sealed, { id: meta?.id, host: meta?.host, key: input.key, op: "env-set", requestedAt: meta.requestedAt });
 		if (!opened?.value) return { refusal: "seal-invalid" };
 		let value;
 		try {
@@ -200,7 +204,7 @@ export function makeHostOperations({
 			if (op === "worker-restart" && got.plan.underWay) return { state: "unchanged", reason: "restarting", plan: got.plan };
 			return { state: "planned", reason: "ready", digest: got.digest, plan: got.plan };
 		},
-		/** `meta` is the request's own `{ id, host }`, which a sealed value is bound to. */
+		/** `meta` is the request's own `{ id, host, requestedAt }`, which a sealed value is bound to. */
 		async apply(op, input, expected, meta = {}) {
 			if (!HOST_OPERATIONS.includes(op)) return refused("unsupported");
 			const changes = op === "receiver-restart" || op === "egress-start" || HOST_ENV_OPERATIONS.includes(op) || HOST_OVERLAY_OPERATIONS.includes(op);

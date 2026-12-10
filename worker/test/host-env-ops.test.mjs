@@ -210,10 +210,10 @@ function sealedHarness({ text = "WEBHOOK_SECRET=\nPI_CONCURRENCY=3\n", app = nul
 	// One worker process's operations over this folder; `boot(seal)` is the same host started again with another key.
 	const boot = (seal) => makeHostOperations({ host: "worker-a", managed: true, platform: "linux", restart: { underWay: () => false, schedule: (a) => (scheduled.push(a), true) }, receiver, runningJobs: () => [], now: () => instant, bootId: "b".repeat(32), envFile: { dir: d.dir, fs, uid: process.getuid(), platform: "linux", processEnv: {}, bootCheck: (env) => loadConfig(env, { fileExists: () => true }) }, settingsPath: () => d.settingsPath, seal, githubApp: app });
 	const ops = boot(hostSealOpener(key));
-	const sealed = (value = VALUE, over = {}) => sealForHost({ sealKey: key.sealKey, sealKeyId: key.keyId, binding: { id: "c".repeat(32), host: "worker-a", key: "WEBHOOK_SECRET", op: "env-set", ...over }, value });
+	const sealed = (value = VALUE, over = {}) => sealForHost({ sealKey: key.sealKey, sealKeyId: key.keyId, binding: { id: "c".repeat(32), host: "worker-a", key: "WEBHOOK_SECRET", op: "env-set", requestedAt: instant, ...over }, value });
 	return { ...d, ops, boot, key, sealed, scheduled, received, read: () => fs.readFileSync(d.envPath, "utf8") };
 }
-const META = { id: "c".repeat(32), host: "worker-a" };
+const META = { id: "c".repeat(32), host: "worker-a", requestedAt: instant };
 
 test("a secret's plan reads its slot alone, Add or Replace, never a value; the apply opens the seal for its own request and writes it 0600 (#1293 PR 5)", async () => {
 	const h = sealedHarness();
@@ -222,6 +222,10 @@ test("a secret's plan reads its slot alone, Add or Replace, never a value; the a
 	assert.equal(plan.state, "planned", JSON.stringify(plan));
 	assert.deepEqual(plan.plan, { key: "WEBHOOK_SECRET", before: { set: false, value: null }, after: { set: true, value: null }, widens: false, restart: { services: ["receiver"], mode: "now", deadlineMin: null, managed: true, manager: "systemd" }, jobs: [], jobsMore: 0, secret: true, mode: "add", appHook: false });
 	assert.equal(valid("env-set", "plan", plan), true);
+	// A secret's plan never carries a value: an answer that does, on either side, is no answer.
+	for (const side of ["before", "after"]) assert.equal(valid("env-set", "plan", { ...plan, plan: { ...plan.plan, [side]: { set: true, value: "leaked" } } }), false, `a value in ${side}`);
+	assert.equal(valid("env-set", "plan", { ...plan, plan: { ...plan.plan, after: { set: false, value: null } } }), false, "a secret's set leaves it set");
+	assert.equal(valid("env-set", "plan", { ...plan, plan: { ...plan.plan, mode: "replace" } }), false, "Replace on a slot the plan saw empty");
 	assert.deepEqual(await h.ops.apply("env-set", input, plan.digest, META), { state: "refused", reason: "invalid-request" }, "an apply of a secret with no sealed value");
 	const applied = await h.ops.apply("env-set", { ...input, sealed: h.sealed() }, plan.digest, META);
 	assert.deepEqual(applied, { state: "applied", reason: "ready", effects: ["write-env", "restart-receiver"] });
@@ -260,7 +264,7 @@ test("a sealed value opens only for its own request, host, key and operation, an
 	ct[0] ^= 1;
 	assert.deepEqual(await h.ops.apply("env-set", { ...input, sealed: { ...flipped, ct: ct.toString("base64url") } }, plan.digest, META), { state: "refused", reason: "seal-invalid" }, "a flipped byte");
 	const other = loadHostSealKey({ dir: deployment().dir }).key;
-	const toOther = sealForHost({ sealKey: other.sealKey, sealKeyId: other.keyId, binding: { id: META.id, host: "worker-a", key: "WEBHOOK_SECRET", op: "env-set" }, value: VALUE });
+	const toOther = sealForHost({ sealKey: other.sealKey, sealKeyId: other.keyId, binding: { id: META.id, host: "worker-a", key: "WEBHOOK_SECRET", op: "env-set", requestedAt: instant }, value: VALUE });
 	assert.deepEqual(await h.ops.apply("env-set", { ...input, sealed: toOther }, plan.digest, META), { state: "refused", reason: "seal-invalid" }, "another host's key id");
 	assert.equal(h.read(), before);
 	// The key rotated between the plan and the apply (its file deleted, the worker started again): the plan bound the key
@@ -268,6 +272,21 @@ test("a sealed value opens only for its own request, host, key and operation, an
 	assert.deepEqual(await h.boot(hostSealOpener(other)).apply("env-set", { ...input, sealed: toOther }, plan.digest, META), { state: "refused", reason: "plan-stale" });
 	assert.deepEqual(await h.boot(null).plan("env-set", input), { state: "refused", reason: "no-seal-key" }, "a host that refused its key file takes no secret");
 	assert.equal(h.read(), before);
+});
+
+test("a copied sealed request put back later is refused: its stamp is in the seal, so a fresh stamp does not open it and the old one is expired (#1293 PR 5)", async () => {
+	const h = sealedHarness();
+	const input = { key: "WEBHOOK_SECRET", mode: "add", restart: "now" };
+	const plan = await h.ops.plan("env-set", input);
+	const before = h.read();
+	const old = h.sealed(VALUE, { requestedAt: instant - 30 * 86_400_000 });
+	assert.deepEqual(await h.ops.apply("env-set", { ...input, sealed: old }, plan.digest, { ...META, requestedAt: instant - 30 * 86_400_000 }), { state: "refused", reason: "expired" }, "the stamp it was sealed under, weeks old");
+	assert.deepEqual(await h.ops.apply("env-set", { ...input, sealed: old }, plan.digest, META), { state: "refused", reason: "seal-invalid" }, "a fresh stamp put on it: the tag does not verify");
+	const ahead = h.sealed(VALUE, { requestedAt: instant + 60_000 });
+	assert.deepEqual(await h.ops.apply("env-set", { ...input, sealed: ahead }, plan.digest, { ...META, requestedAt: instant + 60_000 }), { state: "refused", reason: "expired" }, "a stamp past the clock's skew");
+	assert.deepEqual(await h.ops.apply("env-set", { ...input, sealed: h.sealed() }, plan.digest, { id: META.id, host: META.host }), { state: "refused", reason: "expired" }, "no stamp at all");
+	assert.equal(h.read(), before, "nothing written by any of them");
+	assert.equal((await h.ops.apply("env-set", { ...input, sealed: h.sealed(VALUE, { requestedAt: instant - 60_000 }) }, plan.digest, { ...META, requestedAt: instant - 60_000 })).state, "applied", "a minute old is still fresh");
 });
 
 test("a plain value for a secret key and a sealed one for a key that is none are refused; a provider's API key slot is a secret too (#1293 PR 5)", async () => {

@@ -165,6 +165,10 @@ test("a secret's set: the queue alone and only to a host with a seal key, never 
   assert.equal(captured.length, 1);
   assert.ok(!JSON.stringify(captured[0].data).includes("whsec-client-canary"));
   assert.deepEqual(Object.keys(captured[0].data.input).sort(), ["key", "mode", "restart", "sealed"]);
-  assert.equal(openSealed({ sealed: captured[0].data.input.sealed, hostKey: key, binding: { id: captured[0].id, host: "mini2", key: "WEBHOOK_SECRET", op: "env-set" } }).value.toString("utf8"), "whsec-client-canary");
-  assert.deepEqual(openSealed({ sealed: captured[0].data.input.sealed, hostKey: key, binding: { id: "0".repeat(32), host: "mini2", key: "WEBHOOK_SECRET", op: "env-set" } }), { refusal: "seal-invalid" });
+  // Sealed under the request's own stamp, the one the job carries.
+  const binding = { id: captured[0].id, host: "mini2", key: "WEBHOOK_SECRET", op: "env-set", requestedAt: captured[0].data.requestedAt };
+  assert.equal(captured[0].data.requestedAt, 0, "the clock the client was given, at the apply");
+  assert.equal(openSealed({ sealed: captured[0].data.input.sealed, hostKey: key, binding }).value.toString("utf8"), "whsec-client-canary");
+  assert.deepEqual(openSealed({ sealed: captured[0].data.input.sealed, hostKey: key, binding: { ...binding, id: "0".repeat(32) } }), { refusal: "seal-invalid" });
+  assert.deepEqual(openSealed({ sealed: captured[0].data.input.sealed, hostKey: key, binding: { ...binding, requestedAt: 5 } }), { refusal: "seal-invalid" }, "another stamp");
 });

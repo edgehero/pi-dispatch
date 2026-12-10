@@ -86,11 +86,28 @@ function appliesOf(plan) {
 }
 
 /**
+ * What a partial or unknown answer to a secret's write says: what the host is known to have done, and what is not known,
+ * of the receiver and of GitHub's App, and what to do. Never the value.
+ */
+function outcomeWords(got, { host, key, appHook, effects, generated, forge }) {
+  const paste = generated ? ` The value is below, once: ${appHook ? "it goes into the App's webhook settings" : `it goes into ${forge}'s webhook form for this receiver`}.` : "";
+  if (got.state === "partial" && got.reason === "app-hook-failed") return `${host} wrote ${key}, but GitHub did not take it as the App's webhook secret, so ${host}'s receiver was not restarted and goes on verifying with the secret GitHub still signs with. Set the App's webhook secret to ${generated ? "the value below" : "the value you typed"}, then restart the receiver from ${host}'s page.${generated ? " It is shown here once." : ""}`;
+  if (got.state === "partial") {
+    const app = appHook ? (effects.includes("set-app-hook") ? " GitHub's App was set to it too." : " Whether GitHub's App was set to it is not known.") : "";
+    return `${host} wrote ${key}, but its receiver's restart did not finish (${got.reason}), so whether the receiver verifies with it yet is not known: restart the receiver from ${host}'s page.${app}${paste}`;
+  }
+  const why = got.reason === "host-did-not-answer" ? `${host}'s worker did not answer in time; the request expires two minutes after it was asked` : `${host}'s answer could not be read (${got.reason ?? "unknown"})`;
+  return `Whether ${host} wrote ${key} is not known: ${why}. If it did, its receiver verifies with it from its restart${appHook ? ", and whether GitHub's App was set to it is not known either" : ""}; ${host}'s page says whether the receiver restarted.${paste}`;
+}
+
+/**
  * The service behind the three actions. `hostRequests` is the console's host request client; `privateInputs` the one
  * private input store; `isAuthorized(session)` whether a session is still the signed-in operator it was (asked on every
- * sweep and again at the confirm); `pins` the seal key ids seen per host (this process).
+ * sweep and again at the confirm); `pins` the seal key ids seen per host (this process); `readReceivers()` the live
+ * receivers' published status (`readReceiverStatus`: `{ hosts: [{ name, forges }], complete }`), for the GitHub App's one
+ * webhook secret.
  */
-export function makeHostSecrets({ hostRequests, privateInputs, isAuthorized = () => false, readOnly = () => false, now = Date.now, random = randomBytes, pins = new Map() } = {}) {
+export function makeHostSecrets({ hostRequests, privateInputs, isAuthorized = () => false, readOnly = () => false, now = Date.now, random = randomBytes, pins = new Map(), readReceivers = async () => null } = {}) {
   const authorized = (session) => {
     try { return session?.role === "operator" && readOnly() !== true && isAuthorized(session) === true; } catch { return false; }
   };
@@ -103,6 +120,21 @@ export function makeHostSecrets({ hostRequests, privateInputs, isAuthorized = ()
   }
   function pin(host, keyId) {
     if (typeof keyId === "string" && /^[a-f0-9]{16}$/.test(keyId)) pins.set(host, { keyId, at: now() });
+  }
+
+  /**
+   * The live receivers other than `host` that serve GitHub's deliveries, which the App's one webhook secret would also
+   * have to reach: `{ refusal }` naming them, or one saying they are not known, else `{}` where there are none.
+   */
+  async function otherGithubReceivers(host) {
+    let read = null;
+    try { read = await readReceivers(); } catch { read = null; }
+    const hosts = Array.isArray(read?.hosts) ? read.hosts : null;
+    if (hosts === null || read.complete !== true || hosts.some((h) => h?.unreadable === true)) return { refusal: `Which receivers serve GitHub's deliveries could not be read just now, and the GitHub App has one webhook secret, so ${host} was not asked: a new one set from here could stop another receiver verifying them. Try again once the receivers' status reads.` };
+    const others = hosts.filter((h) => h?.name !== host && Array.isArray(h?.forges) && h.forges.includes("github")).map((h) => h.name).filter((n) => typeof n === "string" && WORKER_NAME_RE.test(n)).sort();
+    if (others.length === 0) return {};
+    const named = others.length === 1 ? others[0] : `${others.slice(0, -1).join(", ")} and ${others.at(-1)}`;
+    return { refusal: `The GitHub App has one webhook secret, and ${named}'s receiver${others.length === 1 ? " serves" : "s serve"} GitHub's deliveries too, so a new one set from ${host} would leave ${others.length === 1 ? "it" : "them"} refusing every delivery. Nothing was asked: this form changes one host and the App together.` };
   }
 
   /** The body read in full first, or a refusal; never the value in a refusal. */
@@ -150,6 +182,15 @@ export function makeHostSecrets({ hostRequests, privateInputs, isAuthorized = ()
       if (got?.state !== "planned" || !got.plan || !got.digest) return problem(secretReasonWords(got?.reason ?? "unavailable", { host: req.host, key: req.key }), got?.reason === "host-did-not-answer" ? 504 : 409);
       const p = got.plan;
       if (p.secret !== true || p.key !== req.key || p.mode !== req.mode || typeof got.sealKeyId !== "string" || (p.appHook === true && req.key !== "WEBHOOK_SECRET")) return problem("The key or mode the host planned is not the one asked for. Nothing was changed.");
+      // The GitHub App's webhook secret (security review of #1293 PR 5): a host that holds the App sets it to the same value,
+      // typed or made here, so GitHub and this receiver agree. The App has ONE webhook secret, so where another live
+      // receiver serves GitHub's deliveries, or which ones do is not known, nothing is asked: setting it from one host would
+      // leave the other refusing every delivery, with nothing on its page to say why.
+      const appHook = req.key === "WEBHOOK_SECRET" && p.appHook === true;
+      if (appHook) {
+        const others = await otherGithubReceivers(req.host);
+        if (others.refusal) return problem(others.refusal, 409);
+      }
       const keyId = got.sealKeyId;
       const changed = pinLine(req.host, keyId);
       if (!pins.has(req.host)) pin(req.host, keyId);
@@ -161,17 +202,16 @@ export function makeHostSecrets({ hostRequests, privateInputs, isAuthorized = ()
       const summary = [
         `${verb} ${req.key} on ${req.host}`,
         req.entry.sentence,
-        `Now: ${p.before.set ? "set" : "not set"}. After this: set; the value is never shown here${webhook && !p.appHook ? " but once, after you confirm" : ""}.`,
+        `Now: ${p.before.set ? "set" : "not set"}. After this: set; the value is never shown here${webhook && !appHook ? " but once, after you confirm" : ""}.`,
         ...(req.mode === "replace" ? ["The value there now is overwritten and is not kept for Undo."] : []),
-        ...(webhook ? (p.appHook
-          ? [`${req.host} holds this deployment's GitHub App, so it also sets the App's webhook secret to the same value, and GitHub signs with it from then on. The value is never shown.`]
-          : [`The console makes 32 random bytes for it when you confirm and shows them once, with Copy: paste them into ${forge}'s webhook form for this receiver. They are never shown again.${req.mode === "replace" ? ` Until ${forge} has them, its deliveries are refused.` : ""}`]) : []),
+        ...(appHook ? [`${req.host} holds this deployment's GitHub App and no other receiver serves GitHub's deliveries, so it also sets the App's webhook secret to ${webhook ? "the same value" : "this value"}, and GitHub signs with it from then on.${webhook ? " The value is never shown unless GitHub does not take it." : ""}`] : []),
+        ...(webhook && !appHook ? [`The console makes 32 random bytes for it when you confirm and shows them once, with Copy: paste them into ${forge}'s webhook form for this receiver. They are never shown again.${req.mode === "replace" ? ` Until ${forge} has them, its deliveries are refused.` : ""}`] : []),
         `The value is sealed to ${req.host}'s key ${keyId} when you confirm; Valkey holds only the sealed form, and the request is removed once ${req.host} answers.`,
         ...restartLines(p, req.host),
         ...(changed ? [changed] : []),
         ...(widens ? [`This widens what jobs may do: ${widens}.`] : []),
       ];
-      const payload = { host: req.host, key: req.key, mode: req.mode, restart: req.restart, applies: appliesOf(p), ...(webhook ? { digest: got.digest, keyId, appHook: p.appHook === true } : { privateRef: held.ref }) };
+      const payload = { host: req.host, key: req.key, mode: req.mode, restart: req.restart, applies: appliesOf(p), appHook, ...(webhook ? { digest: got.digest, keyId } : { privateRef: held.ref }) };
       // `envKey`, never `key`: the store's `key` is the one-key-per-session mark.
       if (held) Object.assign(privateInputs.held.get(held.ref), { digest: got.digest, keyId, host: req.host, envKey: req.key, mode: req.mode, restart: req.restart });
       const ttlMs = held ? held.expiresAt - now() : undefined;
@@ -214,23 +254,26 @@ export function makeHostSecrets({ hostRequests, privateInputs, isAuthorized = ()
       }
       // The generated value's one copy for the answer (a string: best effort ends here), where it may be shown.
       const generated = name === "host-webhook-secret" ? value.toString("utf8") : null;
-      const shown = p.appHook !== true ? generated : null;
-      const input = { key: p.key, mode: p.mode, restart: p.restart, ...(name === "host-webhook-secret" && p.appHook === true ? { appHook: true } : {}) };
+      const appHook = p.appHook === true && p.key === "WEBHOOK_SECRET";
+      const input = { key: p.key, mode: p.mode, restart: p.restart, ...(appHook ? { appHook: true } : {}) };
       // askHost seals the buffer to the row's key (it must still be `keyId`) and zeroes it.
       const got = await hostRequests.askHost({ host: p.host, op: "env-set", phase: "apply", input, expected: digest, by: byOf(session), secret: { value, keyId } });
       value = null;
+      const effects = Array.isArray(got?.effects) ? got.effects : [];
+      const forge = appHook ? "GitHub" : WEBHOOK_SECRET_KEYS[p.key] ?? null;
       if (got?.state === "applied" || got?.state === "unchanged") {
         pin(p.host, keyId);
-        const effects = Array.isArray(got.effects) ? got.effects : [];
-        return { ok: true, state: got.state, host: p.host, op: "env-set", effects, ...(shown !== null && got.state === "applied" ? { secretShown: { host: p.host, key: p.key, forge: WEBHOOK_SECRET_KEYS[p.key] ?? null, value: shown } } : {}) };
+        return { ok: true, state: got.state, host: p.host, op: "env-set", effects, ...(generated !== null && !appHook && got.state === "applied" ? { secretShown: { host: p.host, key: p.key, forge, value: generated, written: "yes" } } : {}) };
       }
-      if (got?.state === "partial" && got.reason === "app-hook-failed") {
-        // The .env holds the new value and GitHub does not: it is shown once, to paste into the App's webhook settings.
-        return { ok: true, state: "partial", host: p.host, op: "env-set", effects: Array.isArray(got.effects) ? got.effects : [], note: `GitHub did not take it as the App's webhook secret, so ${p.host}'s receiver was not restarted: paste the value shown into the App's webhook settings, then restart the receiver from ${p.host}'s page`, ...(generated !== null ? { secretShown: { host: p.host, key: p.key, forge: "GitHub", value: generated } } : {}) };
+      // Partial or unknown: the host writes the .env first, so the value may be there (partial: it is), and a value made
+      // here that nobody saw would leave the forge refusing every delivery. It is shown once on any such answer, with what
+      // is known and not known of the receiver and of GitHub's side (security review of #1293 PR 5); never on a refusal,
+      // which wrote nothing. A typed value is the person's own, so only the words go back.
+      if (got?.state === "partial" || got?.state === "unknown") {
+        const said = outcomeWords(got, { host: p.host, key: p.key, appHook, effects, generated: generated !== null, forge });
+        return { ...invalid(said, true), ...(generated !== null ? { secretShown: { host: p.host, key: p.key, forge, value: generated, written: got.state === "partial" ? "yes" : "maybe" } } : {}) };
       }
-      const words = secretReasonWords(got?.reason ?? "unavailable", { host: p.host, key: p.key });
-      if (got?.state === "partial" || got?.state === "unknown") return invalid(got.reason === "host-did-not-answer" ? `${p.host}'s worker did not answer in time, so whether it wrote ${p.key} is not known; the request expires two minutes after it was asked. Look again on its page.` : words, true);
-      return invalid(words);
+      return invalid(secretReasonWords(got?.reason ?? "unavailable", { host: p.host, key: p.key }));
     } finally {
       value?.fill?.(0);
     }
@@ -244,6 +287,8 @@ export const HOST_SECRET_ACTIONS = HOST_SECRET_ACTION_NAMES.map((name) => ({
   // Private input (`INT-CONSOLE-SETUP-HOST`): the preview is cancelled with its HTTP response, and has a Cancel route.
   // Generate secret holds none (its value is made at the confirm), so it is an ordinary action.
   private: name !== "host-webhook-secret",
+  // Generate secret's value goes back once to the confirm that made it, on a refusal too where the write may have landed.
+  answersOnce: name === "host-webhook-secret",
   preview(body, ctx) {
     // Every field the action takes is read here, and the body's reference to the value goes at once (as a provider key's).
     const params = name === "host-webhook-secret" ? { host: body.host, key: body.key, mode: body.mode } : { host: body.host, key: body.key, value: body.value, restart: body.restart };

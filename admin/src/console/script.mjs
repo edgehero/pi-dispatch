@@ -1428,12 +1428,14 @@ ${FIT_JS}
   }
   // Issue #1293 (PR 5): a webhook secret the console generated and its host could not set at the forge, shown once in
   // the slot with Copy, in this page's memory alone (never storage, never the URL), for at most five minutes.
-  function showSecretOnce(shown, note) {
+  // A refused or partial answer that may have written it carries its own words of what is known (said): they lead,
+  // and the value follows them once, as an applied one's does.
+  function showSecretOnce(shown, said) {
     if (setupPrivateEnded || signingOut || !shown || typeof shown.value !== "string" || !(new RegExp("^[0-9a-f]{64}$")).test(shown.value)) return false;
     forgetSecretShown();
     var forge = typeof shown.forge === "string" && /^[A-Za-z ]{1,20}$/.test(shown.forge) ? shown.forge : "the forge";
     var key = typeof shown.key === "string" && /^[A-Z_][A-Z0-9_]{0,127}$/.test(shown.key) ? shown.key : "the secret";
-    slotSays((typeof note === "string" && note ? note.charAt(0).toUpperCase() + note.slice(1) + ". " : "") + key + " is written. Copy it now and paste it into " + forge + "'s webhook form for this receiver: it is shown only here, once, and never again.");
+    slotSays(typeof said === "string" && said ? said + " Copy it now: it is shown only here, once, and never again." : key + " is written. Copy it now and paste it into " + forge + "'s webhook form for this receiver: it is shown only here, once, and never again.");
     var message = inSlot("[data-slot-message]");
     if (!message || typeof document.createElement !== "function") return false;
     var box = document.createElement("div");
@@ -1838,7 +1840,7 @@ ${FIT_JS}
         }
         // Issue #1293 (PR 5): a generated webhook secret its host could not set at the forge, shown once, never reloaded away.
         if (slotAction === "host-webhook-secret" && b.secretShown) {
-          if (!showSecretOnce(b.secretShown, b.note)) slotSays("The secret was written on its host, but it could not be shown here safely. Generate another through Replace; it was not kept.");
+          if (!showSecretOnce(b.secretShown, null)) slotSays("The secret was written on its host, but it could not be shown here safely. Generate another through Replace; it was not kept.");
           return;
         }
         // Adoption is a distinct human act. Keep the exact confirmed reply in memory, never in a URL or storage,
@@ -1868,6 +1870,12 @@ ${FIT_JS}
         return;
       }
       if (signedOut(c)) return;
+      // Issue #1293 (PR 5): a partial or unknown answer to Generate secret, whose value may be on the host: its words of what
+      // is known, then the value once, since no one else will ever see it.
+      if (slotAction === "host-webhook-secret" && b.secretShown) {
+        if (!showSecretOnce(b.secretShown, typeof b.error === "string" ? b.error : null)) slotSays("The secret may have been written on its host, but it could not be shown here safely. Generate another through Replace; it was not kept.");
+        return;
+      }
       if (typeof b.html === "string") answerBar(b);
       else slotSays(errorOf(c));
     }, function () {
