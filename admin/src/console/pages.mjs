@@ -1276,7 +1276,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     catch { data.setupGranted = false; }
   }
   // Issue #1293: the host requests this console saw a host apply lately, for the fleet and host pages' "asked" lines.
-  if (["fleet", "host"].includes(name) && typeof deps.hostAsks === "function") {
+  // Issue #1293 (PR 6): Connections too, for an import asked whose staging has not shown yet.
+  if (["fleet", "host", "connections"].includes(name) && typeof deps.hostAsks === "function") {
     try { data.hostAsks = deps.hostAsks(); }
     catch { data.hostAsks = []; }
   }
@@ -1310,7 +1311,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   if (name === "fleet") {
     try {
       const plan = typeof deps.killSwitchPlan === "function" ? deps.killSwitchPlan({ paused: false }) : null;
-      data.killSwitch = plan ? { disagreement: plan.disagreement ?? null, refused: plan.refused ?? null, resumeCommand: plan.resumeCommand ?? null, resumeArgv: Array.isArray(plan.resumeArgv) ? [...plan.resumeArgv] : null } : null;
+      data.killSwitch = plan ? { disagreement: plan.disagreement ?? null, refused: plan.refused ?? null, resumeCommand: plan.resumeCommand ?? null, resumeArgv: Array.isArray(plan.resumeArgv) ? [...plan.resumeArgv] : null, deploymentShown: typeof plan.deploymentShown === "string" ? plan.deploymentShown : null, otherShown: typeof plan.otherShown === "string" ? plan.otherShown : null } : null;
     } catch { data.killSwitch = { refused: "The deployment's kill switch could not be read." }; }
   }
   // Each read of the page, as a function that makes it and fills `data` with its answer or with what that read draws

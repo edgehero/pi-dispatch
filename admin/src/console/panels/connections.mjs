@@ -3,7 +3,7 @@ import { RECEIVER_FORGES, RECEIVER_OUTCOMES, receiverForgeFacts } from "@edgeher
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { table } from "./config-ui.mjs";
-import { WEBHOOK_SECRET_KEYS, ageText, hostOperation, hostSecretForm, hostSettingForm, settingHosts, timeHtml, utcText, webhookSecretForm } from "./common.mjs";
+import { WEBHOOK_SECRET_KEYS, ageText, hostAskOf, hostOperation, hostSecretForm, hostSettingForm, settingHosts, timeHtml, utcText, webhookSecretForm } from "./common.mjs";
 import { envKeyOf } from "@edgehero/pi-dispatch/env-registry";
 import { docsHref } from "../../words.mjs";
 import { hookRunsView } from "@edgehero/pi-dispatch/hook-runs";
@@ -233,7 +233,7 @@ export function connectionsNotify(view) {
 export function connectionsMcp(view) {
   return card(view, "MCP servers", (v) => {
     const refs = [...new Set((v.mcp?.servers ?? []).flatMap((s) => s.refs ?? []))];
-    return html`${v.mcp === null || v.mcp.unreadable ? html`<p>${state("overlay MCP file unavailable", "attention", "info")}</p>` : !(v.mcp.servers ?? []).length && !(v.mcp.refused ?? []).length ? html`<p class="muted">No overlay MCP server is declared.</p>` : null}<ul class="rows cn-mcp">${(v.mcp?.servers ?? []).map((s) => ui.rowPill({ icon: "plug", items: [html`<b class="code">${s.name}</b>`, html`<span>${s.transport} · <span class="code">${s.where}</span></span>`], end: html`<span class="muted">${s.exposure}</span>${s.enabled ? state("on", "ok") : state("off")}` }))}${(v.mcp?.refused ?? []).map((name) => ui.rowPill({ icon: "failed", status: "failed", items: [html`<b class="code">${name}:</b>`, html`<span class="tinted">refused, ${(v.mcp?.problems ?? []).find((p) => p.name === name)?.problem ?? "the server declaration is not admitted by the worker"}.</span>`] }))}${ui.rowPill({ icon: "git", items: [html`<b class="code">forge</b>`, "GitHub or GitLab, as the job token; merge and approval tools withheld. Version in the job image."] })}</ul><p class="cn-note"><span>${refs.length ? html`References <span class="code">${refs.join(", ")}</span>. ` : null}Rewritten by <span class="code">pi-dispatch import-pi</span>; no form here.</span></p>`;
+    return html`${v.mcp === null || v.mcp.unreadable ? html`<p>${state("overlay MCP file unavailable", "attention", "info")}</p>` : !(v.mcp.servers ?? []).length && !(v.mcp.refused ?? []).length ? html`<p class="muted">No overlay MCP server is declared.</p>` : null}<ul class="rows cn-mcp">${(v.mcp?.servers ?? []).map((s) => ui.rowPill({ icon: "plug", items: [html`<b class="code">${s.name}</b>`, html`<span>${s.transport} · <span class="code">${s.where}</span></span>`], end: html`<span class="muted">${s.exposure}</span>${s.enabled ? state("on", "ok") : state("off")}` }))}${(v.mcp?.refused ?? []).map((name) => ui.rowPill({ icon: "failed", status: "failed", items: [html`<b class="code">${name}:</b>`, html`<span class="tinted">refused, ${(v.mcp?.problems ?? []).find((p) => p.name === name)?.problem ?? "the server declaration is not admitted by the worker"}.</span>`] }))}${ui.rowPill({ icon: "git", items: [html`<b class="code">forge</b>`, "GitHub or GitLab, as the job token; merge and approval tools withheld. Version in the job image."] })}</ul><p class="cn-note"><span>${refs.length ? html`References <span class="code">${refs.join(", ")}</span>. ` : null}Rewritten from the host's own pi setup by Import pi packages, under Staged pi packages.</span></p>`;
   });
 }
 
@@ -295,6 +295,20 @@ export function connectionsEnvironment(view) {
   });
 }
 
+/**
+ * Issue #1293 (PR 6): Import pi packages, a person's request to this console's own host: its worker copies the
+ * credential-free part of its pi setup into the overlay and stages its packages (`host-import-pi`), previewed by name and
+ * count first. The command folded below it; an import this console asked and whose staging has not shown yet is said.
+ */
+function importPiControl(view, v) {
+  if (view.role !== "operator") return html`<p class="muted">An operator imports and stages the host's pi packages from this card.</p>`;
+  const host = settingHosts(view)[0] ?? null;
+  const ask = typeof host === "string" ? hostAskOf(view, host, "import-pi") : null;
+  const staged = Date.parse(v.packages?.stagedAt ?? "");
+  const waiting = ask && !(Number.isFinite(staged) && staged >= ask.at) ? html`<p class="muted" role="status">${ui.icon("hourglass", { size: "sm" })} An import was asked at ${timeHtml(ask.at)}; what it stages shows here when it finishes.</p>` : null;
+  return html`${waiting}<p class="muted">Import copies the host's own pi setup (models, skills, persona, MCP servers and extensions, never its sign-ins) into the overlay every job mounts, and stages its pi packages. Its preview lists each extension and package by name first.</p>${hostOperation(view, { action: "host-import-pi", host, label: "Import pi packages", icon: "layers", argv: ["pi-dispatch", "import-pi", "--with-packages"], cls: "muted" })}`;
+}
+
 export function connectionsPackages(view) {
-  return card(view, "Staged pi packages", (v) => html`${v.packages === null || v.packages.unreadable ? html`<p>${state("staged-package manifest unavailable", "attention", "info")}</p>` : html`${v.packages.stagedAt ? html`<p class="muted">Staged ${v.packages.stagedAt}.</p>` : null}${(v.packages.packages ?? []).length ? html`<ul class="cn-list">${v.packages.packages.map((p) => html`<li class="code">${p}</li>`)}</ul>` : html`<p class="muted">No pi package is staged.</p>`}`}<p class="muted">They load into every job except triggers that set <span class="code">"packages": false</span> (${v.packageOptOuts ?? "unknown count"}). The manifest records when, not who.</p>${operator(view) ? ui.cmd(["pi-dispatch", "import-pi", "--with-packages"]) : html`<p class="muted">An operator can import and stage the pi packages on the host.</p>`}`);
+  return card(view, "Staged pi packages", (v) => html`${v.packages === null || v.packages.unreadable ? html`<p>${state("staged-package manifest unavailable", "attention", "info")}</p>` : html`${v.packages.stagedAt ? html`<p class="muted">Staged ${v.packages.stagedAt}.</p>` : null}${(v.packages.packages ?? []).length ? html`<ul class="cn-list">${v.packages.packages.map((p) => html`<li class="code">${p}</li>`)}</ul>` : html`<p class="muted">No pi package is staged.</p>`}`}<p class="muted">They load into every job except triggers that set <span class="code">"packages": false</span> (${v.packageOptOuts ?? "unknown count"}). The manifest records when, not who.</p>${importPiControl(view, v)}`);
 }

@@ -153,6 +153,11 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "host-restart": rule("person", "Restarting a host's worker can interrupt its jobs; only a person asks for it."),
   "receiver-restart": rule("person", "Restarting a host's receiver is a person's decision."),
   "egress-start": rule("person", "Starting a host's egress proxy is a person's decision."),
+  // Issue #1293 (PR 6): a leftover container's removal and the import of a host's pi setup, a person's from the host's page
+  // and Connections; the two-Valkey resume, a person's from Fleet.
+  "host-leftover-remove": rule("person", "Removing a host's leftover containers cannot be taken back; only a person asks for it."),
+  "host-import-pi": rule("person", "Importing a host's pi setup stages code that loads in every job; only a person asks for it."),
+  "fleet-resume-deployment": rule("person", "Resuming the deployment's Valkey while this console names another starts spending; only a person decides which."),
   // Issue #1293 (PR 4, INT-ENV-REGISTRY): a host's settings and this console's own restart, a person's alone.
   "host-env-set": rule("person", "A host's .env is changed by a person, after a preview of what it widens and restarts."),
   "host-env-unset": rule("person", "A host's .env is changed by a person, after a preview of what it widens and restarts."),

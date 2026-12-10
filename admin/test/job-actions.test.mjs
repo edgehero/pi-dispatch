@@ -192,6 +192,39 @@ test("the fleet reader's pause/resume go through the kill switch's decision: a d
   }
 });
 
+test("issue #1293 PR 6: the deployment's resume reaches the .env's Valkey alone where the two disagree, never the other, and refuses once they agree", live, async () => {
+  const v = await freshValkey();
+  const flipped = [];
+  const pool = new Map();
+  const seams = {
+    makeQueueFn: (_c, { name = "pi-jobs" } = {}) => {
+      if (!pool.has(name)) pool.set(name, { name, pause: async () => flipped.push(`pause ${name}`), resume: async () => flipped.push(`resume ${name}`), close: async () => {} });
+      return pool.get(name);
+    },
+    parseConnectionFn: () => ({}),
+    redisFn: () => ({ on() {}, disconnect() {} }),
+    readLiveHostsFn: async () => ({ hosts: [] }),
+    discoverHostQueuesFn: async () => [],
+  };
+  try {
+    // This reader's Valkey is the shell's ("redis://reader"); the deployment's .env names the other (database 12 here).
+    const shared = await v.q("pi-jobs");
+    await shared.pause();
+    let agree = false;
+    const plan = ({ paused }) => (agree ? { urls: [URL12], deploymentUrl: URL12, disagreement: null, context: null } : paused ? { urls: ["redis://reader", URL12], deploymentUrl: URL12, disagreement: "VALKEY_URL disagrees", context: null } : { refused: "resumes neither", disagreement: "VALKEY_URL disagrees", deploymentShown: "redis://b/12", otherShown: "redis://reader" });
+    const reader = createFleetReader({ valkeyUrl: "redis://reader" }, { ...seams, killSwitchPlanFn: plan });
+    const res = await reader.resumeDeployment();
+    assert.deepEqual(res.results.map((r) => [r.url, r.res.ok]), [[URL12, true]], "the deployment's alone");
+    assert.equal(await shared.isPaused(), false, "resumed there");
+    assert.deepEqual(flipped, [], "nothing on this reader's own Valkey, the shell's");
+    agree = true;
+    assert.match((await reader.resumeDeployment()).refused, /agree now/);
+    await reader.dispose();
+  } finally {
+    await v.done();
+  }
+});
+
 // ---- failed jobs: retry, remove, bulk ----
 
 test("a failed canary cannot be retried: that would install third-party code again behind a dialog about a job, and a model holds that tool (issue #796)", live, async () => {

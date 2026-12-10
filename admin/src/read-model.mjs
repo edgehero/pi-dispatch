@@ -906,7 +906,11 @@ export function killSwitchPlan({ paused, env = process.env, resolveFn = killSwit
   const resumeArgv = ["pi-dispatch", "resume", "--valkey-url", urlShown(deploymentUrl)];
   const resumeCommand = `pi-dispatch resume --valkey-url '${urlShown(deploymentUrl).replaceAll("'", "'\\''")}'`;
   if (picked.urls.length > 1 && !paused) {
-    return { disagreement: picked.disagreement, resumeCommand, resumeArgv, refused: `${picked.disagreement}: resume would start jobs on one of them, so it resumes neither. Make them agree (the .env is what the service reads), or run: ${resumeCommand}` };
+    // Issue #1293 (PR 6): the refusal names both as `urlShown` prints them, so the console can offer the deployment's own
+    // resume (`resumeDeployment`, which takes its URL and context from the pause plan, never from here: a refusal carries
+    // no userinfo). Its sentence keeps the command for the terminal's surfaces (the tools, the panel); the console words
+    // its own.
+    return { disagreement: picked.disagreement, resumeCommand, resumeArgv, deploymentShown: urlShown(deploymentUrl), otherShown: urlShown(picked.urls[0]), refused: `${picked.disagreement}: resume would start jobs on one of them, so it resumes neither. Make them agree (the .env is what the service reads), or run: ${resumeCommand}` };
   }
   return { urls: picked.urls, deploymentUrl, disagreement: picked.urls.length > 1 ? picked.disagreement : null, context, resumeCommand, resumeArgv };
 }
@@ -7506,6 +7510,23 @@ export function createFleetReader(
       // Resume spans the same set, and it is the direction that strands a deployment: a queue paused while its host
       // was live, then resumed while that host is down, stays paused with nothing naming it.
       return killSwitch(false);
+    },
+    /**
+     * Issue #1293 (PR 6): resume the deployment's Valkey alone, where the kill switch's plan refuses a resume because this
+     * console's own environment and the deployment's `.env` name two: the `.env`'s, which the workers drain, as
+     * `pi-dispatch resume --valkey-url <it>` does, never the other. `killSwitchSet`'s shape, or `{ refused }` where the two
+     * agree now (the plain `resume` does it) or the plan names no deployment Valkey.
+     */
+    async resumeDeployment() {
+      const refusal = planOf(false);
+      if (!refusal?.refused) return { refused: "the two Valkeys agree now, so the fleet's own resume resumes the deployment's" };
+      // The pause plan names both Valkeys with the deployment's and the context its clients take; the resume reaches that
+      // one alone.
+      const both = planOf(true);
+      if (!both || both.refused || !Array.isArray(both.urls) || both.urls.length < 2) return { refused: String(refusal.refused) };
+      const deploymentUrl = typeof both.deploymentUrl === "string" ? both.deploymentUrl : both.urls[1];
+      const only = { urls: [deploymentUrl], deploymentUrl, disagreement: null, context: both.context ?? null };
+      return killSwitchSet({ paused: false, plan: only, alsoNames: ownQueueNames(), setFn: (args) => (args.url === paths.valkeyUrl ? poolSet(false, args.alsoNames ?? []) : setQueuePaused({ ...args, stepTimeoutMs: switchStepTimeoutMs, closeTimeoutMs })) });
     },
     /**
      * Whether this reader already KNOWS its Valkey is silent (issue #1072): its last registry read got no answer (not

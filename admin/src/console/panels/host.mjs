@@ -1,7 +1,7 @@
 import { consumerHealthText } from "@edgehero/pi-dispatch/consumer-health";
 import { sandboxLinks } from "../sandbox-links.mjs";
 import { sandboxHostEditor } from "../sandbox-host-editor.mjs";
-/** Host pages report published facts; runtime cleanup remains an explicit command on that host. */
+/** Host pages report published facts; a leftover's removal is a person's request the host's own worker carries out (issue #1293 PR 6). */
 import {
   jobContainerName,
   sandboxNameOf,
@@ -60,10 +60,17 @@ const num = (n) =>
     ? Number(n)
     : null;
 const label = (v) => v.query?.name ?? "this host";
-const command = (v, argv) =>
-  v.role === "operator"
-    ? ui.cmd(argv, { host: label(v) })
-    : html`<p class="note"> Run the cleanup on ${label(v)} using its runtime, then the host budget gives the room back within 5 seconds once that runtime says the container is gone. </p>`;
+/** A viewer's line where an operator gets a button: what the host does, never a command. */
+const viewerOpens = (v) => html`<p class="note"> An operator opens it from this page, on ${label(v)}. </p>`;
+/**
+ * Issue #1293 (PR 6): a kept workspace past its window opens only once pinned: Pin as a button (`sandbox-pin`, its
+ * preview the host's own), the command folded below it. A read-only console says why, the command folded the same way.
+ */
+function pinFirst(v, host, id) {
+  const fold = ui.fallback([["pi-dispatch", "sandbox", id, "--pin"]], { host: `On ${host}, as the worker's account.` });
+  if (v.readOnly) return html`<p class="note">Past its window: it opens again once pinned, and this console is read-only, so it pins nothing.</p>${fold}`;
+  return html`<p class="note">Past its window: pin it to open it again.</p>${ui.actForm({ action: "sandbox-pin", hidden: [["host", host], ["id", id]], label: "Preview pin", icon: "clock", kind: ["sm"] })}${fold}`;
+}
 const card = (title, fn) => (v) =>
   ui.card({
     title,
@@ -125,6 +132,19 @@ export function orphanCommand(job) {
       : [runtime, "ps", "-a", "--filter", "name=pi-job-"];
   }
   return null;
+}
+
+/**
+ * Issue #1293 (PR 6): the container an orphan's Remove names, `{ name, venue }`, as its host's runtime lists it (the
+ * sandbox's own name on OpenShell), or null where the published id is a digest or names no venue: then only Remove all,
+ * which the host lists itself, reaches it.
+ */
+export function orphanContainer(job) {
+  const argv = orphanCommand(job);
+  const venue = job.v ?? job.venue;
+  if (!argv) return null;
+  const name = argv[0] === "openshell" ? (argv[2] === "delete" ? argv[3] : null) : argv[1] === "rm" ? argv[3] : null;
+  return typeof name === "string" && /^pi-job-[A-Za-z0-9._-]{1,121}$/.test(name) ? { name, venue } : null;
 }
 
 export const hostState = (v) => {
@@ -305,20 +325,19 @@ export const hostSandboxes = card("Sandboxes left on the host", (h, v) => {
   const sandboxesKnown = Array.isArray(h.sandboxes);
   return html`${orphans.map((j) => {
     const argv = orphanCommand(j);
+    const named = orphanContainer(j);
     return html`<div class="card card--tint tone-attention"> <h3>Orphaned hold ${j.id}</h3> <p> ${String(j.id).startsWith("sha256:") ? digestOrphanObservation(j) : String(j.id).startsWith("container:") ? html`Found left from before the worker started${j.s ? html` at ${timeHtml(j.s)}` : "; observation time was not published"}` : html`Its stop did not take ${j.s ? html`at ${timeHtml(j.s)}` : "at an unpublished time"}`}; it still holds ${j.m ?? "unknown"} MiB and ${j.c === undefined || j.c === null ? "unknown" : Number(j.c) / 100} cores. </p> ${
-      argv
-        ? command(v, argv)
-        : html`<p> The venue was not published, so the console cannot name its container or runtime. Inspect the host's runtime and identify the orphan there. </p>`
-    }${
-      String(j.id).startsWith("sha256:")
-        ? html`<p> The published id is a digest; the listing command helps identify the container. </p>`
-        : null
-    }${
-      j.v === "podman" ? html`<p>Run Podman as the worker's account.</p>` : null
+      !argv
+        ? html`<p> The venue was not published, so the console cannot name its container or runtime. Remove all below removes every leftover ${label(v)}'s runtime lists. </p>`
+        : named
+          ? v.role === "operator"
+            ? hostOperation(v, { action: "host-leftover-remove", host: label(v), label: `Remove ${named.name}`, icon: "cancel", kind: ["danger", "sm"], argv, hidden: [["name", named.name]], cls: "hd-p" })
+            : html`<p class="note"> An operator can remove it from this page; the host budget gives the room back within seconds once its runtime says the container is gone. </p>`
+          : html`<p> The published id is a digest, so this page cannot name its container. Remove all below removes every leftover ${label(v)}'s runtime lists. </p>${v.role === "operator" ? ui.fallback([argv], { host: `On ${label(v)}, as the worker's account: it lists the job containers there.` }) : null}`
     } </div>`;
   })}${
     orphans.length
-      ? html`<p> The host budget gives the room back within 5 seconds once its runtime says the container is gone. </p>`
+      ? html`<p> The host budget gives the room back within 5 seconds once its runtime says the container is gone. </p>${v.role === "operator" ? hostOperation(v, { action: "host-leftover-remove", host: label(v), label: "Remove all leftovers", icon: "cancel", kind: ["danger", "sm"], hidden: [["all", "1"]], cls: "hd-p" }) : null}`
       : html`<p>No orphan container was published.</p>`
   }${ui.tbl({
     label: "Retained workspaces",
@@ -337,7 +356,7 @@ export const hostSandboxes = card("Sandboxes left on the host", (h, v) => {
         !shell
           ? "This venue has no sandbox shell: pi-dispatch sandbox cannot reopen its runs."
           : typeof id === "string" && !id.startsWith("sha256:")
-            ? v.role === "operator" && !(until && until <= v.now) ? sandboxLinks({ id, host: h.name, config: v.data?.sandboxHosts, compact: true }) : command(v, ["pi-dispatch", "sandbox", id, ...(until && until <= v.now ? ["--pin"] : [])])
+            ? v.role === "operator" && !(until && until <= v.now) ? sandboxLinks({ id, host: h.name, config: v.data?.sandboxHosts, compact: true }) : v.role === "operator" ? pinFirst(v, h.name, id) : viewerOpens(v)
             : "The published id is a digest; identify the run on this host.",
       ];
     }),
@@ -615,7 +634,7 @@ export const hostCapacity = card("Last 7 days", (_h, v) => {
           { cols: 1 },
         )
       : null
-  }<ul class="mini-list hd-cav"><li class="tone-attention">${ui.icon("attention", { size: "sm" })}<span>Jobs only: a machine busy with other work reads as idle. This seven-day report is read on page load, never on a live tick.</span></li>${cap?.truncated || host?.truncated ? html`<li>${ui.icon("info", { size: "sm" })}<span>Capacity history was truncated; earlier time is no history.</span></li>` : null}${(cap?.coverage ?? []).map((line) => html`<li>${ui.icon("info", { size: "sm" })}<span>${line}</span></li>`)}${(host?.caveats ?? []).map((line) => html`<li>${ui.icon("info", { size: "sm" })}<span>${line}</span></li>`)}</ul>${host?.notes ? html`<p class="note">${host.notes}</p>` : null}${v.role === "operator" ? ui.cmd(["pi-dispatch", "capacity", "--host", label(v), "--since", "7d"]) : null}`;
+  }<ul class="mini-list hd-cav"><li class="tone-attention">${ui.icon("attention", { size: "sm" })}<span>Jobs only: a machine busy with other work reads as idle. This seven-day report is read on page load, never on a live tick.</span></li>${cap?.truncated || host?.truncated ? html`<li>${ui.icon("info", { size: "sm" })}<span>Capacity history was truncated; earlier time is no history.</span></li>` : null}${(cap?.coverage ?? []).map((line) => html`<li>${ui.icon("info", { size: "sm" })}<span>${line}</span></li>`)}${(host?.caveats ?? []).map((line) => html`<li>${ui.icon("info", { size: "sm" })}<span>${line}</span></li>`)}</ul>${host?.notes ? html`<p class="note">${host.notes}</p>` : null}${v.role === "operator" ? ui.fallback([["pi-dispatch", "capacity", "--host", label(v), "--since", "7d"]], { host: `The same report from a host's terminal, where --since takes a window other than these seven days.` }) : null}`;
 });
 const timeText = (ms) =>
   Number.isFinite(ms) && ms >= 0 && ms <= 253402300799999

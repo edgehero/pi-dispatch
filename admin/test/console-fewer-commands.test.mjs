@@ -4,8 +4,9 @@ import { NOW } from "../../launch/fixture-deployment.mjs";
 import { REASONS } from "@edgehero/pi-dispatch/reason-catalog";
 import { PAGES, loadPageData, panelIds, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { SETUP_DOES_STEPS, SETUP_DOES_TEXT } from "../src/console/panels/overview.mjs";
-import { hostDoctor } from "../src/console/panels/host.mjs";
-import { fleetDoctor } from "../src/console/panels/fleet.mjs";
+import { hostDoctor, hostSandboxes, orphanContainer } from "../src/console/panels/host.mjs";
+import { fleetDoctor, fleetBar } from "../src/console/panels/fleet.mjs";
+import { connectionsPackages } from "../src/console/panels/connections.mjs";
 import { REASON_FIXES, runOutcome } from "../src/console/panels/run.mjs";
 import { firstRunState } from "../src/doctor-view.mjs";
 import { firstRun } from "./helpers/panel-goldens.mjs";
@@ -158,4 +159,60 @@ test("the overview, Fleet and host pages read the grant, and the run page its ho
   const parsed = parsePageQuery("run", "id=gh-1");
   const run = await loadPageData("run", parsed.query, { fleet: { snapshot: async () => ({}), runById: async () => null, runsPage: async () => ({ rows: [] }), parkedCount: async () => 0 }, now: () => NOW, selfHost: () => "mini1" }, { role: "operator" });
   assert.equal(run.selfHost, "mini1");
+});
+
+// ---- issue #1293 PR 6: leftovers, Pin, Import pi packages and the deployment's resume as buttons, their commands folded ----
+
+const FOLDED = (words) => new RegExp(`<details class="fallback"><summary>[^]*?Or on the host</summary><div class="fallback__b">[^]*?${words}`);
+
+test("a leftover's Remove names its container as its runtime lists it, Remove all is beside them, and each command is folded; a viewer and a read-only console get no button", () => {
+  const orphan = (fields) => ({ id: "gh-4a7e", o: 1, m: 8192, c: 400, s: NOW - 60_000, v: "local", ...fields });
+  assert.deepEqual(orphanContainer(orphan({})), { name: "pi-job-gh-4a7e", venue: "local" });
+  assert.deepEqual(orphanContainer(orphan({ v: "openshell" })).venue, "openshell");
+  assert.match(orphanContainer(orphan({ v: "openshell" })).name, /^pi-job-s[0-9a-f]{11}$/, "OpenShell lists a job's sandbox by its own name");
+  assert.deepEqual(orphanContainer(orphan({ id: "container:pi-job-old", v: "podman" })), { name: "pi-job-old", venue: "podman" });
+  assert.equal(orphanContainer(orphan({ id: "sha256:0123" })), null, "a digest names no container: Remove all reaches it");
+  assert.equal(orphanContainer(orphan({ v: undefined })), null);
+  const view = (fields = {}, jobs = [orphan({})]) => ({ role: "operator", readOnly: false, now: NOW, query: { name: "build3" }, data: { snapshot: { hostBudgets: [{ name: "build3", hostRequests: 1, jobs, sandboxes: [{ id: "gh-pinned", v: "local", until: NOW - 1000 }] }] } }, ...fields });
+  const html = String(hostSandboxes(view()));
+  assert.match(html, /<form class="act" data-action="host-leftover-remove" autocomplete="off"><input type="hidden" name="host" value="build3"><input type="hidden" name="name" value="pi-job-gh-4a7e">/);
+  assert.match(html, /<input type="hidden" name="all" value="1">/, "Remove all");
+  assert.match(html, FOLDED("<span>docker</span> <span>rm</span> <span>-f</span> <span>pi-job-gh-4a7e</span>"));
+  assert.match(html, /<form class="act" data-action="sandbox-pin" autocomplete="off"><input type="hidden" name="host" value="build3"><input type="hidden" name="id" value="gh-pinned">/, "Pin where the page showed --pin");
+  assert.match(html, FOLDED("<span>--pin</span>"));
+  const digest = String(hostSandboxes(view({}, [orphan({ id: "sha256:0123", v: "podman" })])));
+  assert.doesNotMatch(digest, /name="name"/, "no name, no per-container Remove");
+  assert.match(digest, /name="all" value="1"/);
+  const viewer = String(hostSandboxes(view({ role: "viewer" })));
+  assert.doesNotMatch(viewer, /data-action=|<span>docker<\/span>|<span>--pin<\/span>/);
+  const ro = String(hostSandboxes(view({ readOnly: true })));
+  assert.doesNotMatch(ro, /data-action=/);
+  assert.match(ro, /This console is read-only, so it asks no host for this\./);
+  assert.match(ro, FOLDED("<span>pi-job-gh-4a7e</span>"), "a person on that host still has the command");
+  assert.match(ro, /this console is read-only, so it pins nothing/);
+});
+
+test("Import pi packages is a button on Connections for this console's own host, its command folded, and an import asked is said until its staging shows", () => {
+  const view = (fields = {}, asks = []) => ({ role: "operator", readOnly: false, now: NOW, data: { hostAsks: asks, snapshot: { doctorSelf: "mini1", hostBudgets: [{ name: "mini1", hostRequests: 1 }] }, connections: { packages: { stagedAt: new Date(NOW - 3_600_000).toISOString(), packages: ["pi-web@1.0.0"] }, packageOptOuts: 0 } }, ...fields });
+  const html = String(connectionsPackages(view()));
+  assert.match(html, /<form class="act" data-action="host-import-pi" autocomplete="off"><input type="hidden" name="host" value="mini1">/);
+  assert.match(html, FOLDED("<span>import-pi</span> <span>--with-packages</span>"));
+  assert.doesNotMatch(html, /An import was asked/);
+  const asked = String(connectionsPackages(view({}, [{ host: "mini1", op: "import-pi", at: NOW - 60_000 }])));
+  assert.match(asked, /An import was asked at/);
+  assert.doesNotMatch(String(connectionsPackages(view({}, [{ host: "mini1", op: "import-pi", at: NOW - 7_200_000 }]))), /An import was asked/, "staged since it was asked");
+  assert.doesNotMatch(String(connectionsPackages(view({ role: "viewer" }))), /data-action=|<span>import-pi<\/span>/);
+});
+
+test("where this console and the .env name two Valkeys, Fleet offers Resume the deployment's Valkey, naming it, its command folded; a read-only console and a viewer get no button", () => {
+  const plan = { disagreement: "VALKEY_URL is redis://shell:6379 in this shell and redis://env:6379 in /srv/pd/.env (what the service uses)", refused: "resumes neither", resumeArgv: ["pi-dispatch", "resume", "--valkey-url", "redis://env:6379"], deploymentShown: "redis://env:6379", otherShown: "redis://shell:6379" };
+  const view = (fields = {}) => ({ role: "operator", readOnly: false, now: NOW, data: { killSwitch: plan, snapshot: { queueCounts: [], hostBudgets: [], at: NOW } }, ...fields });
+  const html = String(fleetBar(view()));
+  assert.match(html, /<form class="act" data-action="fleet-resume-deployment" autocomplete="off">/);
+  assert.match(html, /read their jobs from <span class="code">redis:\/\/env:6379<\/span>, the one its \.env names/);
+  assert.match(html, FOLDED("<span>resume</span> <span>--valkey-url</span>"));
+  const ro = String(fleetBar(view({ readOnly: true })));
+  assert.doesNotMatch(ro, /data-action="fleet-resume-deployment"/);
+  assert.match(ro, FOLDED("<span>resume</span>"));
+  assert.doesNotMatch(String(fleetBar(view({ role: "viewer" }))), /fleet-resume-deployment|<span>resume<\/span>/);
 });

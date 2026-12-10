@@ -7,6 +7,10 @@
  *   host-restart      restart a host's worker, `drained` (with a deadline in minutes) or `now` (a danger confirm)
  *   receiver-restart  restart a host's receiver through its service manager (a danger confirm, as Setup's is)
  *   egress-start      start a host's stopped egress proxy
+ *   host-leftover-remove  remove one leftover job container by its name, or every one (issue #1293 PR 6; a danger
+ *                     confirm: what ran in it is gone, and it cannot be taken back)
+ *   host-import-pi    import the host's own pi setup into its overlay, its packages staged (issue #1293 PR 6; a danger
+ *                     confirm where it stages code that loads in every job)
  *
  * The preview is the host's own plan in words (what runs, what it interrupts, what it cannot undo), and the ticket binds
  * the plan's digest; the confirm sends the apply with that digest, which the host refuses `plan-stale` when its fresh plan
@@ -19,8 +23,10 @@ import { SETUP_REASON_WORDS } from "../setup-actions.mjs";
 import { ageText } from "./panels/common.mjs";
 import { plural } from "./confirm-view.mjs";
 
-export const HOST_ACTION_NAMES = Object.freeze(["host-doctor", "host-restart", "receiver-restart", "egress-start"]);
-const OP_OF = Object.freeze({ "host-doctor": "doctor", "host-restart": "worker-restart", "receiver-restart": "receiver-restart", "egress-start": "egress-start" });
+export const HOST_ACTION_NAMES = Object.freeze(["host-doctor", "host-restart", "receiver-restart", "egress-start", "host-leftover-remove", "host-import-pi"]);
+const OP_OF = Object.freeze({ "host-doctor": "doctor", "host-restart": "worker-restart", "receiver-restart": "receiver-restart", "egress-start": "egress-start", "host-leftover-remove": "leftover-remove", "host-import-pi": "import-pi" });
+/** A leftover job container's name, as the host's runtime lists it (`leftoverName` in the worker's contract). */
+const LEFTOVER_NAME_RE = /^pi-job-[A-Za-z0-9._-]{1,121}$/;
 const WORKER_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const sha = (v) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 const capital = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
@@ -52,6 +58,11 @@ export function hostReasonWords(reason, { host = "the host", version = null } = 
     unavailable: `${host}'s worker could not make this plan just now. Nothing was changed; try again.`,
     "invalid-request": "The request did not hold to the host request contract, so nothing was asked.",
     unsupported: `${host}'s worker cannot do this operation on its platform. Nothing was changed.`,
+    "leftover-gone": `${host}'s runtime lists no such leftover now, so there is nothing to remove: it is gone already, or the host budget gave its room back.`,
+    "leftover-held": `A job running on ${host} holds that container now, so it is not a leftover and was not removed.`,
+    "no-pi-setup": `${host} has no pi setup of its own to import (its worker's account has no pi folder). Nothing was asked.`,
+    "pi-literal-secret": `${host}'s pi setup keeps a key written into its models.json, and the import never copies a key into the overlay every job mounts. Move the key out of models.json on that host first; nothing was imported.`,
+    "no-overlay-dir": `${host} names no global pi overlay folder, so an import there would stage nothing any job loads. Nothing was asked.`,
   };
   return own[reason] ?? SETUP_REASON_WORDS[reason] ?? `${host} answered ${reason}; nothing was changed.`;
 }
@@ -62,7 +73,15 @@ function requestOf(name, body) {
   const host = body.host;
   const mode = name === "host-restart" ? body.mode ?? "drained" : undefined;
   const raw = name === "host-restart" ? body.deadlineMin ?? 30 : undefined;
+  const leftover = name === "host-leftover-remove" ? body.name : undefined;
+  const all = name === "host-leftover-remove" ? body.all : undefined;
   if (typeof host !== "string" || !WORKER_NAME_RE.test(host)) return { refusal: "host must be a worker name; nothing was changed", status: 400 };
+  if (name === "host-leftover-remove") {
+    // One container by its name, or every one: never both, never neither.
+    if (leftover !== undefined && all === undefined) return typeof leftover === "string" && LEFTOVER_NAME_RE.test(leftover) ? { host, input: { name: leftover } } : { refusal: "name must be a leftover job container's name; nothing was changed", status: 400 };
+    if (leftover === undefined && (all === true || all === "1" || all === "true")) return { host, input: { all: true } };
+    return { refusal: "name one leftover, or all; nothing was changed", status: 400 };
+  }
   if (name !== "host-restart") return { host, input: {} };
   if (mode !== "drained" && mode !== "now") return { refusal: "mode must be drained or now; nothing was changed", status: 400 };
   if (mode === "now") return { host, input: { mode } };
@@ -110,11 +129,50 @@ export function planLines(name, host, plan, now = Date.now()) {
       "A restart cannot be taken back.",
     ];
   }
+  if (name === "host-leftover-remove") return leftoverLines(host, plan);
+  if (name === "host-import-pi") return importLines(host, plan);
   const extra = plan.effects.includes("write-stack-files") ? ["It also writes the runtime's stack files the proxy is started from."] : [];
   return [
     `Start the egress proxy on ${host}`,
     `${host}'s worker starts its stopped proxy (${plan.engine}) after checking it is this deployment's and local to the host. Jobs behind the egress policy can reach their providers again.`,
     ...extra,
+  ];
+}
+
+const VENUE_WORDS = Object.freeze({ local: "Docker", podman: "Podman", openshell: "OpenShell", "openshell-bind": "OpenShell (bind)" });
+const venueText = (v) => VENUE_WORDS[v] ?? v;
+const leftoverList = (rows) => rows.map((r) => `${r.name} (${venueText(r.venue)})`).join(", ");
+
+/** A leftover removal's preview: which containers, on which runtime, what is kept, and that it cannot be taken back. */
+function leftoverLines(host, plan) {
+  const rows = plan.leftovers;
+  return [
+    plan.scope === "one" ? `Remove the leftover ${rows[0]?.name ?? "container"} on ${host}` : `Remove ${plural(rows.length, "leftover job container")} on ${host}`,
+    `${host}'s runtime lists ${rows.length === 1 ? "it" : "them"} in this deployment's job namespace, and no job running there holds ${rows.length === 1 ? "it" : "any of them"}: ${leftoverList(rows)}.`,
+    `${host}'s worker removes exactly ${rows.length === 1 ? "this one" : "these"} by name, asking again right before each whether a job took it since; whatever still runs inside is stopped. The host budget gives the room back within seconds of each one going.`,
+    ...(plan.held > 0 ? [`${plural(plan.held, "container")} a running job holds ${plan.held === 1 ? "is" : "are"} left alone.`] : []),
+    ...(plan.more > 0 ? [`${plural(plan.more, "more leftover")} ${plan.more === 1 ? "waits" : "wait"} for another Remove all: one request removes at most 32.`] : []),
+    ...(plan.unread.length > 0 ? [`The runtime of ${plan.unread.map(venueText).join(" and ")} could not be listed, so a leftover there is not in this list.`] : []),
+    "A container removed cannot be brought back. A sandbox and a resident service are never touched: they are not in the job namespace.",
+  ];
+}
+
+/** An import's preview: what it would copy and stage, by count and name, and that what it stages loads in every job. */
+function importLines(host, plan) {
+  const names = (list, more) => `${list.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+  const copies = [plan.models ? "models.json (definitions only)" : null, plan.skills > 0 ? plural(plan.skills, "skill") : null, plan.append ? "APPEND_SYSTEM.md" : null, plan.mcp ? "the MCP servers a job may connect" : null].filter(Boolean);
+  const extensions = plan.extensions.length + plan.extensionsMore;
+  const packages = plan.packages.length + plan.packagesMore;
+  return [
+    `Import pi packages on ${host}`,
+    `${host}'s worker copies the credential-free part of its own pi setup into the overlay every job there mounts, and stages its pi packages from npm, as the import does on the host. It stops the import at ${plural(Math.round(plan.boundSec / 60), "minute")} if it has not finished.`,
+    copies.length > 0 ? `It copies ${copies.join(", ")}.` : "It finds no models, skills, persona or MCP servers to copy.",
+    ...(extensions > 0 ? [`Extensions that load in every job from now on: ${names(plan.extensions, plan.extensionsMore)}. Their code runs against each job's input; vet each one.`] : []),
+    ...(packages > 0 ? [`Packages staged at the version the host runs, loaded in every job but those whose trigger turns packages off: ${names(plan.packages, plan.packagesMore)}.`] : []),
+    ...(plan.blocked > 0 ? [`${plural(plan.blocked, "admin extension")} ${plan.blocked === 1 ? "is" : "are"} never copied: it could start paid jobs from inside one.`] : []),
+    ...(plan.disabled > 0 ? [`${plural(plan.disabled, "extension")} turned off in the host's pi settings ${plan.disabled === 1 ? "stays" : "stay"} behind.`] : []),
+    "Its sign-ins, settings and sessions are never copied.",
+    ...(plan.running ? ["An import is going there now: confirming starts no second one."] : []),
   ];
 }
 
@@ -144,6 +202,7 @@ export const HOST_ACTIONS = HOST_ACTION_NAMES.map((name) => ({
       return { refusal: hostReasonWords(got?.reason ?? "unavailable", { host: req.host, version: got?.version ?? null }), status: got?.reason === "host-did-not-answer" ? 504 : 409 };
     }
     if (name === "egress-start" && got.plan.running) return { unchanged: hostReasonWords("already-running", { host: req.host }) };
+    if (name === "host-import-pi" && got.plan.running) return { unchanged: `An import is already going on ${req.host}; its staged packages show on Connections when it finishes.` };
     const summary = planLines(name, req.host, got.plan, typeof ctx.now === "function" ? ctx.now() : Date.now());
     return {
       target: req.host,
@@ -151,7 +210,8 @@ export const HOST_ACTIONS = HOST_ACTION_NAMES.map((name) => ({
       beforeDigest: got.digest,
       afterDigest: sha({ host: req.host, op, input: req.input }),
       summary,
-      danger: name === "receiver-restart" || (name === "host-restart" && req.input.mode === "now"),
+      // An import that stages code loading in every job is a widening. A removal is a danger confirm by its write rule.
+      danger: name === "receiver-restart" || (name === "host-restart" && req.input.mode === "now") || (name === "host-import-pi" && got.plan.extensions.length + got.plan.extensionsMore + got.plan.packages.length + got.plan.packagesMore > 0),
     };
   },
   async apply(entry, ctx) {
@@ -162,12 +222,24 @@ export const HOST_ACTIONS = HOST_ACTION_NAMES.map((name) => ({
       return out;
     }
     const got = await ctx.a.hostRequests.askHost({ host: p.host, op: p.op, phase: "apply", input: p.input, expected: p.digest, by: byOf(ctx) });
+    // A removal answers each container's outcome: said per container, whether it removed them all or not.
+    if (name === "host-leftover-remove" && Array.isArray(got?.plan?.leftovers) && ["applied", "partial", "refused"].includes(got.state) && got.reason !== "plan-stale") {
+      const done = leftoverOutcomes(p.host, got.plan.leftovers);
+      if (got.state === "applied") return { ok: true, state: "applied", host: p.host, op: p.op, removed: got.plan.leftovers.map((r) => r.name) };
+      return { invalid: done, ...(got.state === "partial" ? { partial: true } : {}) };
+    }
     if (got?.state === "applied") return { ok: true, state: "applied", host: p.host, op: p.op };
     const words = hostReasonWords(got?.reason ?? "unavailable", { host: p.host, version: got?.version ?? null });
     if (got?.state === "partial" || got?.state === "unknown") return { invalid: got.reason === "host-did-not-answer" ? `${p.host}'s worker did not answer in time, so whether it acted is not known; the request expires two minutes after it was asked. Look again on its page.` : words, partial: true };
     return { invalid: words };
   },
 }));
+
+const OUTCOME_WORDS = Object.freeze({ removed: "removed", held: "left alone: a job took it since the preview", running: "not removed: its runtime would not remove it", unknown: "not known: its runtime did not answer" });
+/** What a removal did, per container. */
+function leftoverOutcomes(host, rows) {
+  return `On ${host}: ${rows.map((r) => `${r.name} ${OUTCOME_WORDS[r.outcome] ?? "not known"}`).join("; ")}. Look again on its page.`;
+}
 
 const DOCTOR_UNDO = "Doctor changes nothing on the host, so there is nothing to put back; a later run replaces its result.";
 const RESTART_UNDO = "A restart cannot be taken back. Jobs it interrupted are not started again by this console; a durable run recovers on its own.";
@@ -176,4 +248,6 @@ export const HOST_WRITE_RULES = Object.freeze({
   "host-restart": { fields: ["host", "mode", "deadlineMin"], danger: false, undo: () => RESTART_UNDO, inverse: () => null, confirmLabel: (out) => (out.danger ? "Restart now" : "Restart when its jobs finish"), done: (out) => `Asked ${out.target}'s worker to restart; Fleet shows it back when its start time changes` },
   "receiver-restart": { fields: ["host"], danger: true, undo: () => "A restart cannot be taken back.", inverse: () => null, confirmLabel: () => "Restart the receiver", done: (out) => `${out.target}'s service manager restarted the receiver. Connections shows its beat once it is back; one that stops again at boot drops off the list.` },
   "egress-start": { fields: ["host"], danger: false, undo: () => "Stopping the proxy is left to the host: this page cannot tell that no job still needs it.", inverse: () => null, confirmLabel: () => "Start the proxy", done: (out) => `Started the egress proxy on ${out.target}` },
+  "host-leftover-remove": { fields: ["host", "name", "all"], danger: true, undo: () => "A removed container cannot be brought back; what ran in it ended with it.", inverse: () => null, confirmLabel: (out) => (out.payload?.input?.all ? "Remove them" : "Remove it"), done: (out) => (out.payload?.input?.all ? `Removed the leftovers on ${out.target}; the host budget gives their room back within seconds` : `Removed ${out.payload?.input?.name ?? "the leftover"} on ${out.target}; the host budget gives its room back within seconds`) },
+  "host-import-pi": { fields: ["host"], danger: false, undo: () => "The import replaces the overlay's copy each time; to change what jobs load, change the host's own pi setup and import again.", inverse: () => null, confirmLabel: () => "Import", done: (out) => `Started the import on ${out.target}; its staged packages show on Connections when it finishes` },
 });

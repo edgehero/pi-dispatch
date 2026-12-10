@@ -19,12 +19,22 @@ export function sandboxBrowserLink(view, shell, { kind = null } = {}) {
   return kind === null && driver?.watching && driver.by === view.name ? html`${link}${sandboxBrowserLink(view, shell, { kind: "watch" })}` : link;
 }
 
-/** The Workspace row keeps the command under its one disclosure, without an extra opener or install guide. */
+/**
+ * The opener's one-time install on the person's OWN computer (issue #1293 PR 6): folded below Open in Terminal, since it
+ * installs the handler that button opens, which no host can do for a person, and the page's own button stays the way in.
+ */
+export const OPENER_INSTALL_ARGV = Object.freeze(["pi-dispatch", "opener", "install", "--config", "sandbox-hosts.json"]);
+export const openerInstallFold = () => ui.fallback([[...OPENER_INSTALL_ARGV]], { host: "On this computer, not a host: it installs the handler Open in Terminal uses, from the opener hosts file, which no host can do for you." });
+
+/**
+ * The Workspace row's command, folded below its Open in Terminal (issue #1293: buttons, not commands), without an extra
+ * opener or install guide. A PowerShell host's remote script sits in a fold of its own above it.
+ */
 export function sandboxCopy({ id, host, verb = "open", config = null } = {}) {
   let command = null;
   if (config) { try { command = sandboxCommand(config, { verb, id, host }); } catch { /* The host-local command remains selectable. */ } }
   const local = ["pi-dispatch", "sandbox", id, ...(verb === "attach" ? ["--attach"] : [])];
-  return html`<aside data-sandbox-command>${command?.remoteScript ? html`<pre class="code">${command.remoteScript}</pre>` : null}${ui.cmd(command?.argv ?? local, { host: command?.argv ? `For ${host}, using its saved deployment settings.` : `Run on ${host} as the worker account, with its sandbox settings loaded.` })}</aside>`;
+  return html`<aside data-sandbox-command>${command?.remoteScript ? html`<details><summary>Remote command</summary><pre class="code">${command.remoteScript}</pre></details>` : null}${ui.fallback([command?.argv ?? local], { host: command?.argv ? `For ${host}, using its saved deployment settings.` : `Run on ${host} as the worker account, with its sandbox settings loaded.` })}</aside>`;
 }
 
 export function sandboxNativeLink({ id, host, verb = "open" } = {}) {
@@ -50,5 +60,8 @@ export function sandboxLinks({ id, host, verb = "open", config = null, compact =
   const local = ["pi-dispatch", "sandbox", id, ...(verb === "attach" ? ["--attach"] : [])];
   const opener = html`<span class="sandbox-opener">${ui.outLink({ href, label: "Open in Terminal", btn: compact ? ["sm"] : "primary" })}</span>`;
   const remoteDetails = command?.remoteScript && config?.hosts?.[host]?.shell === "powershell" ? html`<details><summary>Remote command</summary><pre class="code">${command.remoteScript}</pre></details>` : null;
-  return html`<aside data-sandbox-command>${opener}${remoteDetails}${compact ? html`<details><summary>Copy the command</summary>${ui.cmd(command?.argv ?? local, { host: command?.argv ? `For ${host}, using its saved deployment settings.` : `Run on ${host} as the worker account, with its sandbox settings loaded. Set its terminal target in Fleet for the remote command.` })}</details>` : html`${ui.cmd(command?.argv ?? local, { host: command?.argv ? `For ${host}, using its saved deployment settings.` : `Run on ${host} as the worker account, with its sandbox settings loaded. Set its terminal target in Fleet for the remote command.` })}<p class="card__sub">The opener checks its own saved hosts. It types the command and waits for Enter. Install once on this computer:</p>${ui.cmd(["pi-dispatch", "opener", "install", "--config", "sandbox-hosts.json"])}`}</aside>`;
+  // Issue #1293 (PR 6): the command is folded below Open in Terminal, never beside it as a second way in; the opener's
+  // install below that, for the computer that has none yet.
+  const fold = ui.fallback([command?.argv ?? local], { host: command?.argv ? `For ${host}, using its saved deployment settings.` : `Run on ${host} as the worker account, with its sandbox settings loaded. Set its terminal target in Fleet for the remote command.` });
+  return html`<aside data-sandbox-command>${opener}${remoteDetails}${compact ? fold : html`${fold}<p class="card__sub">Open in Terminal uses the opener installed once on this computer. It checks its own saved hosts, types the command and waits for Enter.</p>${openerInstallFold()}`}</aside>`;
 }
