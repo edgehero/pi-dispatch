@@ -364,11 +364,14 @@ test("a desk's item reads (#1263): reads taken from the answer, at most three, n
 	assert.ok(prompt.includes(first.items[0].framed), "the item as its worker framed it");
 	assert.doesNotMatch(prompt, /"itemState"|"framed"|"comments"/, "never the file's JSON");
 	assert.match(prompt, /what an item says you see only once you asked for it in reads and it arrived/);
+	// Its text is for its decision: a page is the desk's own words, drawn on its operator's page as the resident's (the lab's
+	// model copied an issue's body and comments into its page).
+	assert.match(prompt, /An item's text is for your decision only: never copy its title, body or comments into your page or your replies\. Name the item \(its repository and number\) and say in your own words what you decided about it\./);
 	const refusedPrompt = deskPrompt({ summary: summarizeFeed([], NOW), lines: [], answers: [], questions: false, items: second.items.slice(1) });
 	assert.match(refusedPrompt, /Item github:acme\/web#9 \(issue\) was not read: not-in-feed \(no line of your feed from the last 7 days names that item\)\./);
 	// A desk whose worker does not read items is told nothing of reads, and its facts are as they were.
 	const plain = deskPrompt({ summary: summarizeFeed([], NOW), lines: [JSON.parse(line({ event: "ended", outcome: "completed", target: target(7) }))], answers: [], questions: false });
-	assert.doesNotMatch(plain, /reads|"target"/);
+	assert.doesNotMatch(plain, /reads|"target"|never copy/);
 	assert.match(plain, /never what the item says/);
 });
 
