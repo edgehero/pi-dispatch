@@ -276,7 +276,8 @@ async function main() {
 	let subscriptionEntries = [];
 	try { subscriptionEntries = verifySubscriptionAuthEntries(JSON.parse(process.env.PI_SUBSCRIPTION_AUTH ?? "[]")); }
 	catch (error) {
-		// Issue #1397: a subscription whose token this image cannot carry (Google AI Ultra's bearer) is said as itself.
+		// Issue #1397: a subscription whose token mode this image does not carry (community-auth-adapter.mjs
+		// `RUNNER_ROUTE_MODES`) is said as itself. Since the job path for Google AI Ultra none of the table's routes is one.
 		if (error?.message === "auth-capability-unsupported") throw configError("the subscription's provider needs a job image that carries its sign-in (auth-capability-unsupported); nothing was spent");
 		throw configError("the subscription snapshot or adapter is unavailable; reconnect or re-stage on its owner host");
 	}

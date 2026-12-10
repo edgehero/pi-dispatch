@@ -14,25 +14,17 @@ const PROVIDERS = new Set(SUBSCRIPTION_PROVIDERS);
 const onlyKeys = (value, keys) => Object.keys(value).every((key) => keys.includes(key));
 
 /**
- * Issue #1397: the store and injection modes the job path carries a subscription's access token in: a stand-in under
- * pi's `api_key` credential type, and pi's `apiKey` request option. A route of another mode (Google AI Ultra's OAuth
- * bearer in an `Authorization` header) signs in on its owner host, and every job on it is refused as
- * `auth-capability-unsupported` (auth-connections.mjs `check`), before anything is leased, until the job image carries
- * it; so nothing renews its token either, since a renewal runs only when a job needs one. The runner refuses such an
- * entry too (image/runner/src/community-auth-adapter.mjs `RUNNER_ROUTE_MODES`, held equal to this by a test). Here,
- * beside the parser, so the console reads the same rule (`jobCarriesRoute`).
+ * Issue #1397: the (store, inject) pairs the job path carries a subscription's access token in: pi's `api_key` credential
+ * type with pi's `apiKey` request option (ChatGPT, Claude), and an `oauth` stand-in with the token as the `Authorization`
+ * bearer of each request (Google AI Ultra, on an image that declares `googleAiUltraAuth`, which the preflight asks of
+ * such a job: image-preflight.mjs). Pairs, since each store goes with its own injection. A route of any other pair is
+ * refused as `auth-capability-unsupported` (auth-connections.mjs `check`), before anything is leased. The runner refuses
+ * such an entry too (image/runner/src/community-auth-adapter.mjs `RUNNER_ROUTE_MODES`, held equal to this by a test).
+ * Here, beside the parser, so the console reads the same rule (`jobCarriesRoute`).
  */
-export const JOB_ROUTE_MODES = Object.freeze({ store: Object.freeze(["api_key"]), inject: Object.freeze(["apiKey"]) });
-/** Whether a job can use a connection of `provider` (`JOB_ROUTE_MODES`). Throws for a provider with no route. */
-export const jobCarriesRoute = (provider, modes = JOB_ROUTE_MODES) => modes.store.includes(subscriptionRoute(provider).store) && modes.inject.includes(subscriptionRoute(provider).inject);
-/**
- * Whether any of `refs` (`provider/model`) is on a subscription provider no job can use yet (a Google AI Ultra plan), so
- * a resident's `auth-capability-unsupported` is said in that plan's words, and any other's as before.
- */
-export const refsOnUncarriedRoute = (refs) => (Array.isArray(refs) ? refs : []).some((ref) => {
-	const provider = typeof ref === "string" && ref.includes("/") ? ref.slice(0, ref.indexOf("/")) : null;
-	return SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) && !jobCarriesRoute(provider);
-});
+export const JOB_ROUTE_MODES = Object.freeze([Object.freeze({ store: "api_key", inject: "apiKey" }), Object.freeze({ store: "oauth", inject: "authorization" })]);
+/** Whether a job can use a connection of `provider`: its route's (store, inject) pair is one of `modes`. Throws for a provider with no route. */
+export const jobCarriesRoute = (provider, modes = JOB_ROUTE_MODES) => modes.some((mode) => mode.store === subscriptionRoute(provider).store && mode.inject === subscriptionRoute(provider).inject);
 
 /**
  * Issue #1397: the fields a connection row of a provider may carry besides `id`, `provider`, `adapter` and `ownerHost`.

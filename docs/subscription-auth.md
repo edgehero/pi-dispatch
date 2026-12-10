@@ -1,8 +1,8 @@
 # Subscription authentication and quota
 
-An explicit subscription connection lets the worker use OpenAI ChatGPT authentication or a supported Claude
-community OAuth extension, and signs in to a Google AI Ultra plan ([below](#google-ai-ultra-plan); jobs use that one
-once the job image supports it). The owning host handles login and renewal. Jobs receive only a short-lived access
+An explicit subscription connection lets the worker use OpenAI ChatGPT authentication, a supported Claude
+community OAuth extension or a Google AI Ultra plan ([below](#google-ai-ultra-plan)). The owning host handles login and
+renewal. Jobs receive only a short-lived access
 credential that remains valid beyond their deadline; refresh grants stay in a private host store. A job's deadline is
 30 minutes ahead, and the host moves it on while the job runs, for the same connection only
 ([job limits](job-limits.md#credentials-that-expire-while-a-job-runs)).
@@ -396,10 +396,8 @@ merely because the worker now supports another profile.
 
 pi 1.9.0 signs in to a Google AI Ultra plan: provider `google-ai-ultra`, four Gemini models (`gemini-4-hydrogen`,
 `gemini-4-neon`, `gemini-4-carbon` and `gemini-3.5-flash-lite`) on one monthly allowance. A connection signs the plan in
-on its owner host, and the host renews its access token there when a job needs it. Jobs use it once the job image
-supports it. Until then a job on a bound
-`google-ai-ultra` is refused before it starts, as `auth-capability-unsupported`, and nothing is spent; `pi-dispatch
-doctor` says so where a trigger names the provider. Upgrade every host and the console before you add the row
+on its owner host, and the host renews its access token there when a job needs it. Upgrade every host and the
+console before you add the row, and the job image with them before a job uses it
 ([upgrading](upgrading.md#unreleased-the-google-ai-ultra-plan-as-a-subscription-connection-1397)).
 
 With your own Google client:
@@ -422,6 +420,41 @@ With your own Google client:
 ```
 
 With pi's client, the row says `"client": "pi"` instead.
+
+### Jobs and residents on the plan
+
+A job or a resident whose model is `google-ai-ultra/<one of the four>` runs on the connection, as a ChatGPT one does:
+it gets the access token alone, in `PI_DISPATCH_GOOGLE_AI_ULTRA_TOKEN`, and the host renews it while the job runs
+([job limits](job-limits.md#credentials-that-expire-while-a-job-runs)). Unlike a ChatGPT token, the runner reads it
+once and takes it out of its environment, so no command or tool the job starts holds it: the plan is reached only
+through pi's model calls, under the job's model list and its lease. A trigger names the plan's models in its
+`models` list, as any subscription job must:
+
+```json
+{ "run": { "provider": "google-ai-ultra", "model": "gemini-4-hydrogen", "models": ["google-ai-ultra/gemini-4-hydrogen", "google-ai-ultra/gemini-3.5-flash-lite"] } }
+```
+
+- **The job image** must declare `googleAiUltraAuth`, with `subscriptionLease` and `credentialRefresh`
+  ([job image](job-image.md)). Its runner sends the token as the one `Authorization: Bearer` header of each request,
+  takes off any Google API key or billing project header (`x-goog-api-key`, `x-goog-user-project`, from `models.json`
+  too), refuses a caller's own, and stops before the token or the job's lease runs out. An older image is refused before
+  anything is spent (`job-image-subscription-auth-unsupported` for a job, `image-capability` for a resident).
+- **Only the plan's four models.** Any other model on the connection is refused before it starts,
+  `auth-model-not-offered`; `pi-dispatch doctor` names each such model where the triggers file names it, with the four
+  the connection offers. Setup suggests
+  `gemini-4-hydrogen` for the strong role and `gemini-3.5-flash-lite` for the cheap one.
+- **No subscription allowance yet.** pi prices the plan's models at $0, so `run.maxSubscriptionUsd` could count none of
+  its calls. A job whose trigger sets it is refused before it starts, `auth-allowance-unmeasured`, rather than run
+  without the bound it asked for. Without it a job on the plan is bounded by the plan's quota and its turn and time
+  limits (`run.maxTurns`, `run.maxMinutes`), as any notional job is ([below](#the-cost-cap-and-the-dollar-windows)). A
+  resident's `dayHoldUsd` bounds none of the plan's calls either. Pricing the plan's calls at the Gemini API list price
+  of the same model comes in a later release.
+- **No decisions.** A decision role (`models.classify`, a watch, a question group, an answer draft) cannot run on the
+  plan, as on ChatGPT.
+- **Egress.** Under an egress policy, `egress-allowlist.conf` needs `generativelanguage.googleapis.com`, the plan's
+  endpoint ([egress](egress.md)). Google's token endpoint is the owner host's alone; no job reaches it.
+- **A pi child** that a job's own tool starts on the plan is refused before it sends anything: unlike a ChatGPT child, it
+  holds no sign-in pi can use. A role child (the `subagent` tool) and the fleet chat run inside the runner and work.
 
 ### Which client signs in
 
@@ -474,9 +507,9 @@ the plan's scope (`auth-permission-missing` otherwise). It keeps no account name
 ### The weekly sign-in
 
 Google ends the plan's grant 7 days after the sign-in. Within the week the owner host renews the access token whenever a
-job needs a fresh one, signing every renewal with a key made at sign-in that never leaves the host's store (DPoP). No job
-can use the plan yet, so nothing renews it: an hour after a sign-in the console shows its access token expired, as
-expected, and the connection stays signed in; the token is renewed when a job first needs it. After the week a renewal
+job needs a fresh one, signing every renewal with a key made at sign-in that never leaves the host's store (DPoP). The
+access token lives an hour, so between jobs the console shows it expired, as expected, and the connection stays signed
+in; the token is renewed when a job next needs it. After the week a renewal
 is told the grant ended: the connection reads `reauth-required`, and someone signs in again. A renewal Google refuses as
 `invalid_client` (a wrong or deleted secret of your own client) is `auth-client-invalid`: the connection keeps its grant,
 and the row's `client` is what to fix. A renewal Google refuses for any other reason, or that gets no answer, keeps the
@@ -667,8 +700,10 @@ loads pi as a library, with no pi session of its own, holds no admission and is 
 admitted adapter also refuses. An image from before this release (no `subscriptionChildren`) refuses every such
 child's subscription call, as before; nothing is spent on it. An image from before this release starts every role child as a separate process,
 so a subscription job with a role map is refused on it before it spends (`job-image-subscription-roles-unsupported`).
-Unsupported endpoint/API combinations, OpenAI classifier roles, OpenShell venues and subscription canaries refuse
-before spending. A resurrected sandbox remains credential-free.
+A Google AI Ultra plan's child process holds no sign-in pi can use, so its calls are refused before they are sent
+([above](#jobs-and-residents-on-the-plan)).
+Unsupported endpoint/API combinations, OpenAI and Google AI Ultra classifier roles, OpenShell venues and subscription
+canaries refuse before spending. A resurrected sandbox remains credential-free.
 Recovery retains its checkpoint's physical model and rechecks current authentication and policy.
 
 Connections shows the configured owner, selected profile, compatibility, credential state and expiry.

@@ -22263,9 +22263,9 @@ read the row as invalid).
   `google-ai-ultra`, api `google-interactions`, four Gemini models on one monthly allowance). It is a third route
   (`google-ai-ultra`: its token in `PI_DISPATCH_GOOGLE_AI_ULTRA_TOKEN`, a variable of pi-dispatch's own and reserved,
   since pi reads no key variable for the plan; store `oauth`, sent as a plain `authorization` bearer; pi's own provider;
-  no decisions; the plan's catalog; no usage read) and a fourth adapter, `google-ai-ultra`. This change is the sign-in
-  on the owner host and the renewal a job's lease would ask for; the job path comes after it, so nothing renews a
-  Google token yet (below).
+  no decisions; the plan's catalog; no usage read) and a fourth adapter, `google-ai-ultra`. The sign-in on the owner
+  host and the renewal a job's lease asks for came first; the job path followed (the last sub-bullet, AMENDED
+  2026-12-10, #1397, the job path).
   - **pi's protocol, pinned and evaluated.** The sign-in is Google OAuth for a Desktop app client: a loopback redirect
     on a free port of 127.0.0.1 (or the final address pasted), PKCE, a state, a nonce checked in the ID token with its
     issuer, audience and expiry, the plan's quota scope, and DPoP (RFC 9449): the refresh token is bound to a P-256 key
@@ -22307,10 +22307,9 @@ read the row as invalid).
     pi's question becomes the fixed "Paste the final callback URL", so the console asks for the address on whatever
     port the loopback took.
   - **The weekly sign-in, and renewal.** Google ends the grant 7 days after the sign-in, and a person signs in again.
-    A renewal runs only when a job's lease needs a fresh token (`prepareSnapshot`), and no job can use the plan yet, so
-    in this change nothing renews it: an hour after a sign-in its access token has expired, as expected, the connection
-    stays signed in, and the console says the token is renewed when a job first needs it (`jobCarriesRoute`), not that
-    the host must refresh it. When a renewal runs it maps pi's outcomes to closed codes: pi's "sign in again"
+    A renewal runs only when a job's lease needs a fresh token (`prepareSnapshot`), so between jobs the access token
+    reads expired an hour after its last renewal, as expected, the connection stays signed in, and the console says the
+    token lives an hour and the host renews it when a job needs it (`expiredWords`), not that the host must refresh it. When a renewal runs it maps pi's outcomes to closed codes: pi's "sign in again"
     (`invalid_grant`, `unauthorized_client`, a stored key it cannot read) is `auth-reauth-required` and clears the grant;
     Google's `invalid_client` (a wrong or deleted secret of the row's own client) is `auth-client-invalid`, not retried,
     and keeps the grant (`grantKept`), since the row's `client` is what to fix; everything else (any other refusal, a
@@ -22321,14 +22320,68 @@ read the row as invalid).
     and the grant kept (`beforeRefresh`). A sign-in its caller cancels ends as `auth-login-cancelled` wherever pi was in
     it, the code exchange included. A sign-out clears the store; the grant's revocation is not in pi's pinned code, so it
     ends at Google within its 7 days or from the Google account.
-  - **Jobs refused until the job path lands.** The runner carries a token in pi's `apiKey` under an `api_key` stand-in
-    only. The worker's check refuses a job on a route of another mode as `auth-capability-unsupported` before anything
-    is leased (`JOB_ROUTE_MODES`, beside the parser in auth-policy.mjs so the console reads the same rule), and the
-    words for that reason say a Google AI Ultra connection cannot run a job or a resident yet (take the binding out, or
-    use provider `google` with a Gemini API key), and the runner refuses such an entry before spend (`RUNNER_ROUTE_MODES`, held equal
-    by a test), as do its credential store and request guard. The plan's models are offered by the connection's catalog
-    already (`SUBSCRIPTION_CATALOGS`), and a resident may carry a route's own `PI_DISPATCH_` variable, both for the job
-    path.
+  - **The job path (AMENDED 2026-12-10, #1397, the job path).** A job or a resident on one of the plan's models runs on
+    the connection's access token alone, as a ChatGPT one does, with two differences pi 1.9.0 forces (measured on the
+    pinned pi in `image/runner/test/google-ai-ultra-auth.test.mjs`). pi's `google-ai-ultra` provider has an OAuth handler
+    and no API key handler, so the `api_key` stand-in the other routes store leaves it unconfigured (models.js
+    `checkProviderAuth`): the session refuses before any request and `prepareRequest` throws `Provider is not
+    configured`. And its api, `google-interactions`, sends a request only with an `Authorization` header the caller put
+    on it (`No credentials for provider` otherwise), reading no `apiKey`. So the route stores `oauth` and injects
+    `authorization`, a pair now in `JOB_ROUTE_MODES` and `RUNNER_ROUTE_MODES` (still held equal, and still refusing any
+    other pair by name; pairs, not two lists, so `api_key` with a bearer carries nothing):
+    - **The stand-in.** `createJobModelRuntime` puts `{ type: "oauth", access: "pi-dispatch-subscription", refresh: "",
+      expires: 9999-12-31 }` in pi's in-memory store for a subscribed `oauth` route, never the token
+      (`subscriptionOAuthStandIn`), and drops any auth.json entry for such a provider, subscribed or not; the fleet
+      chat's second runtime gets the same from `subscriptionAuthStore`. pi counts the provider configured, and since
+      pi renews an OAuth entry five minutes before its `expires` (auth/resolve.js `resolveStoredOAuth`, which for the
+      plan needs the DPoP key only the owner host holds, and would call Google's token endpoint from the job), the far
+      `expires` means pi never tries. The lease's real deadline and expiry stay the runner's: `validateSubscriptionRequest`
+      refuses every call at or past the deadline or within the one-minute expiry margin, before pi resolves anything.
+    - **The bearer.** pi turns the stand-in into `Authorization: Bearer <stand-in>` (its `toAuth`), which the wrappers
+      take off with every route's auth headers. Only the final options the `prepareRequest` wrapper returns get
+      `Authorization: Bearer <token>`, read from the same access map the drop's renewal moves, so each request carries
+      exactly one bearer, the current token. `getAuth` carries no credential for the route: pi's session copies what
+      `getAuth` returns into a call's options (agent-session.js `_getRequiredRequestAuth`), where a header is a caller's
+      own, and the override check refuses a caller's `Authorization` for every route. No request option names the token
+      either (`subscriptionInjectOptions`: `{ apiKey }` for an `apiKey` route, nothing for this one), so the model guard
+      puts none on a call and none rides to the provider's stream untouched. The route's `authHeaders` hold Google's API
+      key and billing project headers (`x-goog-api-key`, `x-goog-user-project`) beside the bearer: either would move a
+      plan call onto another account, so a configured one is taken off and a caller's own refused. The final strip is
+      also what removes a header a caller's `transformHeaders` adds after `getAuth` ran. The route is checked again on
+      what pi prepared, so an auth layer that answers another endpoint is refused there.
+    - **The token stays out of the environment.** A key route keeps its variable in the runner's environment, which a pi
+      child on that subscription uses. No child may use the plan's token, so in the environment it would only let a
+      job's own shell call Google past the guard, the model list and the deadline: the runner reads
+      `PI_DISPATCH_GOOGLE_AI_ULTRA_TOKEN` once, takes it out (`subscriptionTokenInEnv`), and a drop's renewal goes to the
+      access map alone. The value the container started with stays in the runner's `/proc/<pid>/environ`, which the
+      exec-only runner node keeps from the job's processes; the OpenShell venues, where the runner is readable, take no
+      subscription. pi's inner model collection (`runtime.models`, private in pi's typings) would send the stand-in as it
+      is, but pi's runtime never calls it (pinned), so only code reaching into that field gets there, with a public
+      string Google refuses.
+    - **Children.** The runner's role children and the fleet chat run in the runner, on its stand-in and wrappers. A
+      separate pi process a job's tool starts builds pi's own runtime on its own auth.json before the child meter loads,
+      so it holds no stand-in and no token: pi finds no sign-in and its session refuses before any request; and should
+      the job have written an entry there, the child meter admits no `oauth` route (`CHILD_ROUTE_STORES`), so the call
+      is the guard's counted `subscription` refusal before it is sent. The child meter installs the credential wrapper
+      for the routes it admits only, so a ChatGPT admission beside the plan in one child keeps working. Never a call
+      without the bearer, never one on a job-written entry.
+    - **The worker.** The check admits the route; the connection's catalog offers the plan's four models and refuses any
+      other as `auth-model-not-offered` (`SUBSCRIPTION_CATALOG_WORDS` names the sign-in and its catalog in doctor's and
+      the console's lines). The image needs `googleAiUltraAuth` with `subscriptionLease` and `credentialRefresh`, asked
+      by the `subscriptionAuth` row of a job whose routes this host binds to the plan (`subscriptionHeaderTokens`, from
+      the host's own `subscriptionProviders`, never queued data) and by a resident's row, before spend. pi prices the
+      plan's models at $0, so a list-price allowance could count none of its calls: a job whose trigger sets
+      `run.maxSubscriptionUsd` is refused `auth-allowance-unmeasured` (the route's `priced: false`) until the plan is
+      priced at the Gemini API list price, and a job without one runs bounded by the plan's quota and its turn and time
+      limits, as any notional job. A resident's day hold is no trigger's ask and is not refused; it bounds none of the
+      plan's calls yet, which the residents doc says. Setup suggests Gemini 4 Hydrogen for `strong` and Gemini 3.5
+      Flash-Lite for `cheap` to a person who holds the plan.
+    Rejected: an `api_key` stand-in (pi counts the provider unconfigured, measured); the header added in the `getAuth`
+    wrapper (the session hands it back as a caller's header, `auth-request-override`, measured); the token as the
+    stand-in's `access` with pi's own `toAuth` (the token would sit in pi's store, and a renewal from the drop would
+    have to write that store); a real `expires` (pi would renew five minutes early through Google's token endpoint with
+    a key the job does not have, and fail the call); a pi child given the stand-in by writing its auth.json (a write
+    into an agent dir the job controls, for a child the job could run without its meter).
   Rejected: a default client (the operator's choice of who signs in must be written down, since pi's client is
   approved for pi); a terms field defaulting to true (the acceptance is the point); relaying pi's notice text (a
   channel relays no provider text); keeping the account subject (pi does not, and a subject is personal data a
@@ -22339,7 +22392,12 @@ read the row as invalid).
   worker/src/auth-login-frames.mjs (`LOGIN_NOTICES`); worker/src/auth-cli.mjs; worker/src/host-auth.mjs;
   admin/src/setup-login.mjs; admin/src/console/script.mjs; image/runner/src/community-auth-adapter.mjs
   (`RUNNER_ROUTE_MODES`); worker/test/oauth-google-ai-ultra.test.mjs; worker/test/google-ai-ultra-connection.test.mjs;
-  worker/test/auth-policy.test.mjs; worker/test/helpers/google-stub.mjs.
+  worker/test/auth-policy.test.mjs; worker/test/helpers/google-stub.mjs. The job path: image/runner/src/
+  subscription-credentials.mjs (`subscriptionOAuthStandIn`, `subscriptionInjectOptions`, the wrapper);
+  image/runner/src/model-runtime.mjs; image/runner/src/community-auth-adapter.mjs; image/runner/src/usage-meter.mjs
+  (`CHILD_ROUTE_STORES`, the guard's `prepare`); worker/src/image-preflight.mjs (`subscriptionHeaderTokens`);
+  worker/src/subscription-runtime.mjs; worker/src/subscription-catalog.mjs; worker/src/role-suggestions.mjs;
+  image/runner/test/google-ai-ultra-auth.test.mjs; image/runner/test/fixtures/google-ai-ultra-auth-smoke.mjs.
 - **A usage read that lost a write race (2026-12-01, #1172)**: admission reads usage (`prepare` calls `usage`) when
   the record is stale or asks for a probe, and writes that reading on the version it read before the fetch
   (`expectedVersion`). Any other write to the connection's record in between (a second admission's usage read, a trial
@@ -25539,3 +25597,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-10 (#1394, named locks) | **`DES-FLEET-LEASES-FOR-SHARED-BOUNDS` AMENDED**, top bullet "named locks, the one fleet bound that fails closed": one more hold in the scope gate, taken after the host slot and before the scope slots in name order, released by the one `releaseAllHolds`, renewed by `claimRefresh`, swept after the reaper; no in-process half and no fail-open (the owner's Q5, and an in-process slot would keep a waiter out of the fleet's line); a line ordered by age whose head alone takes a free claim; a container not confirmed gone keeps its locks through a keeper; the sweep runs on an undeclared worker name too. **`DES-CONCURRENCY-3` AMENDED**, top bullet: a lock's claim is owned by the reaper as a scope claim is, and its line counts no container. |
 | 2026-12-10 (#1397: one subscription route table) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, NEW first bullet "One route table": every value the code chose between ChatGPT and Claude with a two-way test now comes from one data-only table, `worker/src/subscription-routes.mjs`, its runner copy byte-identical (a test holds the two equal); one frozen entry per provider, each field one a branch read (`env`, `keyEnv`, `clearEnv`, `store`, `inject`, `authHeaders`, `api`, `baseUrl`, `token`, `native`, `decisions`, `catalog`, `quota`, `refreshFetch`, `name`, `company`); `subscriptionRoute` throws for a provider with no entry and no caller falls back to another provider's values, a child's model guard refusing an unrouted subscribed provider as `subscription`; every provider list read from it and every count bound `SUBSCRIPTION_ROUTE_LIMIT`; no behaviour change for the two providers, the console's auth previews reading the route's `company` with the same words; REJECTED a default entry, a copy per module and keying on the adapter. **`INT-CREDENTIAL-DROP` AMENDED** in `interfaces.md`: at most as many subscriptions as the table has providers. UNCHANGED, checked: `INT-AUTH-CONNECTIONS-FILE-CONTRACT` (its providers are the table's, the same two), `INT-SUBSCRIPTION-CREDENTIAL-STORE` (the stored grammar and shapes as they were), `INT-SUBSCRIPTION-QUOTA-KEY` (the observation sources and the providers a refusal may name, `openai-codex` kept as the ChatGPT catalog), `INT-RUN-HISTORY-FILE-CONTRACT` (`notionalProviders` keeps its members and their order), `DES-MODEL-FAILOVER` (the signed `subscriptionProvider` takes the same two). **Code evidence**: worker/src/subscription-routes.mjs; image/runner/src/subscription-routes.mjs; worker/test/subscription-routes.test.mjs. |
 | 2026-12-10 (#1397: the Google AI Ultra connection and its sign-in) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, NEW bullet "The Google AI Ultra connection": a third route and a fourth adapter, `google-ai-ultra`; pi's own protocol code (`google-ai-ultra.js`, `callback-server.js`) pinned by content and evaluated on the owner host with its fetch and clock injected; the DPoP key, refresh token and client secret kept in the owner host's store and policy alone; the client chosen in the row with no default, pi's own carrying the caveat that pi says Google approved it for pi only (`OQ-064`); the terms field and Google's notice as a closed frame before the link; the weekly sign-in and the renewal's closed codes; every job refused as `auth-capability-unsupported` until the job path carries the token. Rejected: an OAuth and DPoP client of our own, pi's module imported as is, a default client or terms field, relaying pi's notice text, keeping the account subject. After the security review: all four of pi's files the sign-in runs pinned and run from the bytes hashed; a renewal's no-answer and unknown failures transient with no uncertain marker (Google does not rotate the refresh token); `invalid_client` as `auth-client-invalid` keeping the grant; a client change on the renewal path keeping it too; a cancel during the code exchange as `auth-login-cancelled`; renewal runs only when a job needs the token, which none can yet, and the console says an expired token is expected. |
+| 2026-12-10 (#1397: the job path for the Google AI Ultra plan) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, the Google AI Ultra bullet: its sub-bullet "Jobs refused until the job path lands" is REPLACED by "The job path": the route stores an `oauth` stand-in (never the token, an `expires` of 9999-12-31 so pi never renews it) because pi 1.9.0's plan provider has no API key handler and an `api_key` stand-in leaves it unconfigured (measured), and only the final options of the `prepareRequest` wrapper get `Authorization: Bearer <token>` because the plan's api sends nothing without that header and pi's session copies `getAuth`'s headers into a call's options, where they are a caller's (measured); the lease's deadline and expiry stay the runner's; the route's `authHeaders` hold Google's API key and billing project headers and the mode lists are (store, inject) pairs, and the token leaves the runner's environment once read (the security review of #1397); children (in-runner ones on the stand-in, a pi child refused before spend, the child meter's wrapper installed for the routes it admits only); the worker's `googleAiUltraAuth` gate, the plan's catalog, the `auth-allowance-unmeasured` refusal (pi prices the plan at $0) and setup's suggestions; five rejected alternatives. The renewal sub-bullet no longer says nothing renews a Google token, and the intro says the job path followed. **`DES-USAGE-METER-VIA-API-PROVIDER-REGISTRY` UNCHANGED, checked**: the plan's api was already priced (`PRICED_APIS`); the guard's `prepare` only stops naming a token option for a header route. **Code evidence**: as the bullet's, the job path's files appended. |

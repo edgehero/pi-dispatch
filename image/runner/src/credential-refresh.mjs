@@ -1,6 +1,7 @@
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { SUBSCRIPTION_ROUTE_LIMIT, SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "./subscription-routes.mjs";
+import { subscriptionTokenInEnv } from "./subscription-credentials.mjs";
 
 /**
  * Credentials renewed in a running job (issue #888, part 3, `INT-CREDENTIAL-DROP`, `CONST-TOKEN-SCOPED-PER-JOB`).
@@ -160,8 +161,10 @@ export function createCredentialRefresher({ read = () => readCredentialDrop(), e
 				log("credential_refresh_refused", { reason: "subscription", provider: row.provider });
 				continue;
 			}
-			// The route's token variable (`subscription-credentials.mjs` `subscriptionAccess`).
-			env[subscriptionRoute(row.provider).env] = row.token;
+			// The route's token variable (`subscription-credentials.mjs` `subscriptionAccess`), for a tool or child started
+			// afterwards; never a bearer route's (issue #1397, `subscriptionTokenInEnv`), whose renewal reaches the next call
+			// through the guard's access map alone.
+			if (subscriptionTokenInEnv(row.provider)) env[subscriptionRoute(row.provider).env] = row.token;
 			renewed += 1;
 		}
 		if (renewed > 0) {

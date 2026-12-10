@@ -277,9 +277,11 @@ job does (#1218):
   (`PI_SUBSCRIPTION_ALLOWANCE_MICROS`). Reaching it ends the segment as its hold spent, and the rest of the day is
   keyless. On a connection with paid extra usage the hold counts against the dollar windows as a key's does, and must
   fit the connection's credit (`auth-credit-cap-required`). Paid extra usage switched on between the check before the
-  hold and the lease is caught there: the day is held again through the dollar windows before anything runs.
-- **Its image** declares `residentSubscription` with `subscriptionLease` and `credentialRefresh`, or the start is
-  refused (`image-capability`).
+  hold and the lease is caught there: the day is held again through the dollar windows before anything runs. On a
+  Google AI Ultra plan pi prices every call at $0, so the hold bounds none of them yet: the plan's quota and the
+  segment's limits do ([subscription authentication](subscription-auth.md#google-ai-ultra-plan)).
+- **Its image** declares `residentSubscription` with `subscriptionLease` and `credentialRefresh`, and on a Google AI
+  Ultra plan `googleAiUltraAuth` too, or the start is refused (`image-capability`).
 - **Where to see it.** Its page in the console has a **Model login** row under What it gets, and doctor a line: the
   running segment's subscription and whether its calls are included in the subscription or billed past it, or that it signs
   in with no subscription (an API key or a local model).
@@ -863,14 +865,10 @@ console says the same of a refused resident, on its card and its page, to an ope
 | `auth-policy-invalid`, `auth-model-unverified`, `auth-capability-unsupported`, `auth-endpoint-unsupported`, `auth-venue-unsupported`, `auth-route-unbounded`, `auth-mixed-billing` | Its models and its subscription connection do not fit together: check the connection policy and the entry's models |
 | `auth-policy-google-client` | The connections file has a Google AI Ultra row without a valid client, which stops every subscription on its host: fix the row's `client` |
 | `auth-policy-unpaid-terms` | The connections file has a Google AI Ultra row that does not accept Google's Unpaid Services terms, which stops every subscription on its host: fix or remove the row |
-| `auth-model-not-offered` | It names a model its ChatGPT sign-in does not offer: change its entry's models to ones the sign-in offers (doctor lists them) |
+| `auth-model-not-offered` | It names a model its ChatGPT or Google AI Ultra sign-in does not offer: change its entry's models to ones the sign-in offers (doctor lists them) |
 | `auth-credit-cap-required`, `subscription-extra-usage` | Its connection has paid extra usage: lower `dayHoldUsd` to its credit, or turn extra usage off |
 | `messages-not-built` | Its worker does not deliver messages yet: take `messages` out of its entry, or run it on a worker that does |
 | `forge-read-not-built` | Its worker does not read items for it yet: take `forgeRead` out of its entry, or run it on a worker that does |
-
-A resident whose models are on a Google AI Ultra connection is refused `auth-capability-unsupported` and told the plan
-cannot run a resident yet: take the binding out, or use provider google with a Gemini API key
-([subscription authentication](subscription-auth.md#google-ai-ultra-plan)).
 
 A job whose folder is, holds or lies inside a resident's folder or exchange directory is refused before anything is
 spent (`resident-folder`). Residents never take the folder lock.

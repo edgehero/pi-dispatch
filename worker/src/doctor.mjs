@@ -74,7 +74,7 @@ import { failoverListUsable, modelSelectionShares, modelSelectionWeight, modelSh
 import { notionalConnection } from "./reserve-estimate.mjs";
 import { COMMUNITY_AUTH_ADAPTERS } from "./community-auth-metadata.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "./subscription-routes.mjs";
-import { connectionRowFields, jobCarriesRoute } from "./auth-policy.mjs";
+import { connectionRowFields } from "./auth-policy.mjs";
 import { subscriptionCatalogChecks } from "./subscription-catalog-doctor.mjs";
 import { resolveConfiguredModelRuns as resolveDoctorModelRuns, cooldownModelRefs, RADIUS_COST_CAP_LABEL, RADIUS_COST_CAP_FIX } from "./model-observation.mjs";
 import { ignoredOutputCapModels, outputCapView, outputUnboundable } from "./output-cap.mjs";
@@ -7653,15 +7653,11 @@ export function subscriptionCredentialCheck(provider, row) {
 		"auth-policy-google-client": "has a Google AI Ultra connection whose `client` is missing or malformed",
 		"auth-policy-unpaid-terms": "has a Google AI Ultra connection without `acceptsGoogleUnpaidServicesTerms: true`",
 	};
-	// Issue #1397: a route the job path does not carry yet (a Google AI Ultra plan): its connection is signed in, and since
-	// a renewal runs only when a job needs the token, nothing renews it either. Another route's refusal keeps its words.
-	const plan = row.reason === "auth-capability-unsupported" && SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) && !jobCarriesRoute(provider);
 	const fix = row.reason === "auth-reauth-required" || row.reason === "auth-refresh-uncertain" ? `run \`pi-dispatch auth login${id}\` on the connection owner host`
 		: row.reason === "auth-policy-google-client" ? "set the row's `client` to \"pi\" or to your own Google Desktop client `{ \"id\", \"secret\" }` (docs/subscription-auth.md)"
 		: row.reason === "auth-policy-unpaid-terms" ? "read Google's Unpaid Services terms, then set `acceptsGoogleUnpaidServicesTerms: true` on the row (docs/subscription-auth.md)"
-		: plan ? "take the binding out, or run these jobs on provider `google` with a Gemini API key; jobs use the connection once the job image supports it"
 		: "run `pi-dispatch auth status` on the connection owner host and correct its reviewed policy, adapter or private store";
-	const said = plan ? "is signed in on its owner host, but the plan cannot run jobs yet, so nothing renews its token either: every job on it is refused before it starts" : words[row.reason] ?? "has unavailable credential metadata";
+	const said = words[row.reason] ?? "has unavailable credential metadata";
 	return { ok: false, ...(row.reason === "auth-owner-host" ? { warn: true } : {}), label: `Subscription credential selected (${name}) ${said}`, fix };
 }
 
@@ -7804,18 +7800,32 @@ export function notionalCapChecks(subjects, { verdictOf = () => undefined } = {}
 		triggers.set(trigger, entry);
 	}
 	const notional = (ref) => notionalRoute(ref, verdictOf);
+	// Issue #1397: the notional routes pi prices at $0 (`priced` false, a Google AI Ultra plan), whose calls no
+	// run.maxSubscriptionUsd can count: the worker refuses a job of such a trigger (auth-allowance-unmeasured).
+	const unpricedOf = (routes) => [...new Set(routes.filter((ref) => notional(ref) && SUBSCRIPTION_ROUTE_PROVIDERS.includes(ref.provider) && !subscriptionRoute(ref.provider).priced).map((ref) => printable(ref.provider)))];
 	const checks = [];
 	for (const [trigger, { cap, allowance, routes }] of triggers) {
+		const unpriced = unpricedOf(routes);
+		if (Number.isSafeInteger(allowance) && unpriced.length > 0) {
+			checks.push({
+				ok: false,
+				label: `${trigger}: its run.maxSubscriptionUsd cannot count a call on ${unpriced.join(", ")}, whose models pi prices at $0, so every job of it on that connection is refused auth-allowance-unmeasured before it starts`,
+				fix: "take run.maxSubscriptionUsd off the trigger: the plan's quota and the job's turn and time limits (run.maxTurns, run.maxMinutes) then bound it (docs/subscription-auth.md)",
+			});
+			continue;
+		}
 		if (!(Number.isSafeInteger(cap) && cap > 0) || routes.length === 0 || !routes.every(notional)) continue;
 		const providers = [...new Set(routes.map((ref) => printable(ref.provider)))].join(", ");
 		// Issue #1008: a trigger that sets run.maxSubscriptionUsd has its subscription calls bounded at list price, so the
-		// line says so instead of "only the quota", and its fix no longer offers what the trigger already has.
+		// line says so instead of "only the quota", and its fix no longer offers what the trigger already has, nor what
+		// a route pi prices at $0 would refuse (issue #1397).
 		const bound = Number.isSafeInteger(allowance) ? `so its jobs are bounded by its $${formatMicros(allowance)} run.maxSubscriptionUsd at list price, the subscription's quota and their turn and time limits` : "so its jobs are bounded only by the subscription's quota and their turn and time limits";
+		const offer = Number.isSafeInteger(allowance) ? "limit its turns or minutes (run.maxTurns, run.maxMinutes) to bound such a job further" : unpriced.length > 0 ? `limit its turns or minutes (run.maxTurns, run.maxMinutes) to bound such a job (run.maxSubscriptionUsd cannot count a call on ${unpriced.join(", ")}, whose models pi prices at $0)` : "set run.maxSubscriptionUsd to give its subscription calls a list-price allowance, or limit its turns or minutes (run.maxTurns, run.maxMinutes), to bound such a job";
 		checks.push({
 			ok: false,
 			warn: true,
 			label: `${trigger}: its run.maxCostUsd ($${formatMicros(cap)}) bounds nothing on this host: every model it may call is on a subscription connection without paid extra usage (${providers}), whose calls leave the cost cap and the dollar windows, ${bound}`,
-			fix: `${Number.isSafeInteger(allowance) ? "limit its turns or minutes (run.maxTurns, run.maxMinutes) to bound such a job further" : "set run.maxSubscriptionUsd to give its subscription calls a list-price allowance, or limit its turns or minutes (run.maxTurns, run.maxMinutes), to bound such a job"}; keep run.maxCostUsd where the trigger lists run.auxiliaryModels, which need a positive cap, or where a job image from before issue #1008 still runs its jobs`,
+			fix: `${offer}; keep run.maxCostUsd where the trigger lists run.auxiliaryModels, which need a positive cap, or where a job image from before issue #1008 still runs its jobs`,
 		});
 	}
 	return checks;

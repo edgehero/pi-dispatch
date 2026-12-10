@@ -12,12 +12,9 @@
  */
 
 import { formatMicros } from "./money.mjs";
-import { refsOnUncarriedRoute } from "./auth-policy.mjs";
 import { RESIDENT_EGRESS_UNREAD_TEXT, residentEgressLostText, residentElsewhereOf } from "./resident-state.mjs";
 
 /** The next step for each closed refusal reason, as doctor's `fix`. A reason not listed points at docs/reasons.md. */
-/** Issue #1397: `auth-capability-unsupported` for a resident on a Google AI Ultra plan, which cannot run one yet. */
-export const RESIDENT_PLAN_FIX = "its models are on a Google AI Ultra connection, and the plan cannot run a resident yet: take the binding out, or use provider google with a Gemini API key";
 const REFUSAL_FIX = Object.freeze({
 	"credentials-not-built": "a worker built without residents' credentials refused it: run this release on the entry's worker",
 	"console-not-local": "the fleet chat runs on the console's host: name that host's worker in the entry, or give this host's console a loopback or unix PI_CONSOLE_LISTEN",
@@ -81,7 +78,7 @@ const REFUSAL_FIX = Object.freeze({
 	"auth-model-unverified": "its models and its subscription connection do not fit together: check auth-connections.json and the entry's models",
 	"auth-capability-unsupported": "its models and its subscription connection do not fit together: check auth-connections.json and the entry's models",
 	"auth-endpoint-unsupported": "its models and its subscription connection do not fit together: check auth-connections.json and the entry's models",
-	"auth-model-not-offered": "it names a model its ChatGPT sign-in does not offer: name one of its Codex catalog's models (doctor lists them under the connection)",
+	"auth-model-not-offered": "it names a model its ChatGPT or Google AI Ultra sign-in does not offer: name one the sign-in offers (doctor lists them under the connection)",
 	"auth-venue-unsupported": "its models and its subscription connection do not fit together: check auth-connections.json and the entry's models",
 	"auth-route-unbounded": "its models and its subscription connection do not fit together: check auth-connections.json and the entry's models",
 	"auth-mixed-billing": "its models and its subscription connection do not fit together: check auth-connections.json and the entry's models",
@@ -192,7 +189,7 @@ export function residentDoctorChecks({ entries, workerName, read, egress }) {
 		const what = `${status.state}${status.reason ? ` (${status.reason})` : ""}`;
 		if (status.state === "running" || status.state === "starting") checks.push({ ok: true, label: `${head}: ${what}, ${facts}` });
 		else if (status.state === "paused" && status.reason !== "exit-2") checks.push({ ok: true, label: `${head}: ${what}${status.reason === "kill-switch" ? ", stopped while dispatch is paused" : `, until pi-dispatch resident resume ${entry.name}`}` });
-		else if (status.state === "refused") checks.push({ ok: false, warn: true, label: `${head}: refused (${status.reason ?? "no reason"})`, fix: (status.reason === "auth-capability-unsupported" && refsOnUncarriedRoute(entry.models) ? RESIDENT_PLAN_FIX : REFUSAL_FIX[status.reason]) ?? "docs/reasons.md#resident-refusal-reasons says what each reason means" });
+		else if (status.state === "refused") checks.push({ ok: false, warn: true, label: `${head}: refused (${status.reason ?? "no reason"})`, fix: REFUSAL_FIX[status.reason] ?? "docs/reasons.md#resident-refusal-reasons says what each reason means" });
 		else if (status.state === "crash-loop") checks.push({ ok: false, warn: true, label: `${head}: stopped as a crash loop (${facts})`, fix: `read its log (pi-dispatch resident logs ${entry.name}), fix the cause, then pi-dispatch resident resume ${entry.name}` });
 		else if (status.state === "paused") checks.push({ ok: false, warn: true, label: `${head}: stopped after exit 2`, fix: `read its log (pi-dispatch resident logs ${entry.name}), fix the cause, then pi-dispatch resident resume ${entry.name}` });
 		else checks.push({ ok: true, label: `${head}: ${what}, ${facts}` });

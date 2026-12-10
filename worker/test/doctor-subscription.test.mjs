@@ -51,21 +51,26 @@ test("doctor reports closed subscription states and never recommends an API key 
 	}
 });
 
-test("issue #1397: doctor names a Google AI Ultra row's two refusals by their fields, and says no job can use the connection yet", () => {
+test("issue #1397: doctor names a Google AI Ultra row's two refusals by their fields, and a selected connection as any other's", () => {
 	for (const [reason, label, fix] of [
 		["auth-policy-google-client", /Google AI Ultra connection whose `client` is missing or malformed/, /"pi".*own Google Desktop client/],
 		["auth-policy-unpaid-terms", /without `acceptsGoogleUnpaidServicesTerms: true`/, /Unpaid Services terms.*acceptsGoogleUnpaidServicesTerms: true/],
-		["auth-capability-unsupported", /is signed in on its owner host, but the plan cannot run jobs yet, so nothing renews its token either/, /take the binding out, or run these jobs on provider `google` with a Gemini API key/],
 	]) {
 		const line = subscriptionCredentialCheck("google-ai-ultra", { ...ready, provider: "google-ai-ultra", ok: false, reason });
 		assert.equal(line.ok, false);
 		assert.match(line.label, label, reason);
 		assert.match(line.fix, fix, reason);
 	}
-	// Another route's refusal for that reason keeps the words it had.
-	const other = subscriptionCredentialCheck("openai", { ...ready, ok: false, reason: "auth-capability-unsupported" });
-	assert.match(other.label, /has unavailable credential metadata$/);
-	assert.doesNotMatch(JSON.stringify(other), /Google|Gemini/);
+	// Since the plan's job path the connection's words are every route's: selected and renewed before admitted jobs, and
+	// a capability refusal says nothing of a plan that cannot run jobs (it can).
+	const selected = subscriptionCredentialCheck("google-ai-ultra", { ...ready, provider: "google-ai-ultra", ok: true });
+	assert.equal(selected.ok, true);
+	assert.match(selected.label, /^Subscription credential selected \(google-ai-ultra\).*the host renews access before admitted jobs$/);
+	for (const provider of ["google-ai-ultra", "openai"]) {
+		const line = subscriptionCredentialCheck(provider, { ...ready, provider, ok: false, reason: "auth-capability-unsupported" });
+		assert.match(line.label, /has unavailable credential metadata$/, provider);
+		assert.doesNotMatch(JSON.stringify(line), /cannot run jobs|Gemini API key/, provider);
+	}
 });
 
 test("unreadable subscription policy fails loudly while an unset policy preserves ordinary credentials", async () => {
@@ -251,6 +256,25 @@ test("doctor warns when a trigger's own run.maxCostUsd bounds nothing on this ho
 		["the deployment's cap alone", { ...single, maxCostUsd: undefined }, claude],
 		["nothing bound here", single, { ok: true, managed: false }],
 	]) assert.equal((await capChecks(run, { row })).some((c) => BOUNDS_NOTHING.test(c.label)), false, why);
+});
+
+test("a Google AI Ultra trigger: run.maxSubscriptionUsd is a failure, since the worker refuses its jobs auth-allowance-unmeasured, and the cap line never offers it (#1397)", () => {
+	const ref = { provider: "google-ai-ultra", id: "gemini-4-hydrogen" };
+	const subject = (extra) => ({ label: "label trigger #0", main: ref, list: [ref], auxiliaryModels: [], decisionModel: null, ...extra });
+	const verdictOf = (provider) => (provider === "google-ai-ultra" ? { ok: true, managed: true, extraUsageCreditMicros: null } : { ok: true, managed: false });
+	const [refused] = notionalCapChecks([subject({ allowance: 5_000_000 })], { verdictOf });
+	assert.deepEqual([refused.ok, refused.warn], [false, undefined]);
+	assert.match(refused.label, /^label trigger #0: its run\.maxSubscriptionUsd cannot count a call on google-ai-ultra, whose models pi prices at \$0, so every job of it on that connection is refused auth-allowance-unmeasured before it starts$/);
+	assert.match(refused.fix, /^take run\.maxSubscriptionUsd off the trigger/);
+	const [capped] = notionalCapChecks([subject({ triggerCap: 2_000_000 })], { verdictOf });
+	assert.equal(capped.warn, true);
+	assert.doesNotMatch(capped.fix, /set run\.maxSubscriptionUsd/, "never advice the worker would refuse");
+	assert.match(capped.fix, /run\.maxSubscriptionUsd cannot count a call on google-ai-ultra/);
+	// Not bound here: nothing said.
+	assert.deepEqual(notionalCapChecks([subject({ allowance: 5_000_000 })], { verdictOf: () => ({ ok: true, managed: false }) }), []);
+	// A priced route keeps its allowance line as before.
+	const claude = { provider: "anthropic", id: "claude-opus-4-5" };
+	assert.deepEqual(notionalCapChecks([subject({ main: claude, list: [claude], allowance: 5_000_000 })], { verdictOf: () => ({ ok: true, managed: true, extraUsageCreditMicros: null }) }), []);
 });
 
 test("a failed or unreadable subscription check never reads as notional: no false bounds-nothing line (issue #1008)", async () => {

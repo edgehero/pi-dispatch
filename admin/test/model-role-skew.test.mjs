@@ -350,7 +350,7 @@ test("the worker's image preflight, its credential gate and this preview ask the
   const allowlist = src("../../worker/src/env-allowlist.mjs");
   const plans = src("../src/model-role-plans.mjs");
   // The preflight walks the capability table in one place, the export the preview asks.
-  assert.equal(preflight.split("const lacking = lackingCapability(job, capabilities, { copies, brokered, subscriptionAuthRequired });").length, 2);
+  assert.equal(preflight.split("const lacking = lackingCapability(job, capabilities, { copies, brokered, subscriptionAuthRequired, subscriptionProviders });").length, 2);
   assert.equal(preflight.split("CAPABILITY_GATES.filter((gate) => gate.needed(job, facts))").length, 2);
   assert.doesNotMatch(preflight, /for \(const gate of CAPABILITY_GATES\)/, "and no walk of its own beside it");
   assert.match(plans, /^import \{ imageCapabilityNeeds, lackingCapability \} from "@edgehero\/pi-dispatch\/image-preflight";$/m);

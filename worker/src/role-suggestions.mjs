@@ -22,10 +22,13 @@ export const ROLE_SUGGESTIONS = Object.freeze({
  * would. A ChatGPT sign-in reaches only its Codex catalog (subscription-catalog.mjs), and `openai/gpt-5.5` and
  * `openai/gpt-5.4-mini` above are not in it at pi 1.9.0: a fleet chat set up on them started and failed every message.
  * Chosen from the offered models by the catalog's own facts: the newest sol model for `strong`, the cheapest for `cheap`.
- * A test holds each entry offered, so a pi bump that drops one fails here.
+ * Issue #1397: a Google AI Ultra plan (`google-ai-ultra`, a provider only a subscription holds) reaches its four models:
+ * Gemini 4 Hydrogen for `strong`, the model pi itself picks first for the plan (model-resolver.js), and Gemini 3.5
+ * Flash-Lite for `cheap`, the plan's light model. A test holds each entry offered, so a pi bump that drops one fails here.
  */
 export const SUBSCRIPTION_SUGGESTIONS = Object.freeze({
 	openai: Object.freeze({ strong: "openai/gpt-6.2-sol", cheap: "openai/gpt-6-luna" }),
+	"google-ai-ultra": Object.freeze({ strong: "google-ai-ultra/gemini-4-hydrogen", cheap: "google-ai-ultra/gemini-3.5-flash-lite" }),
 });
 
 /** The roles a starter may name, and the one each falls back to when a person maps none. */

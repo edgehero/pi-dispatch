@@ -1,7 +1,9 @@
 /**
- * Doctor's lines for the models a ChatGPT sign-in does not offer (issue #1252, subscription-catalog.mjs).
+ * Doctor's lines for the models a ChatGPT sign-in does not offer (issue #1252, subscription-catalog.mjs), and since issue
+ * #1397 a Google AI Ultra one.
  *
- * For each provider this host binds to a connection whose adapter has a catalog (a ChatGPT sign-in, its Codex catalog),
+ * For each provider this host binds to a connection whose adapter has a catalog (a ChatGPT sign-in, its Codex catalog; a
+ * Google AI Ultra sign-in, the plan's models),
  * every model named for that provider is judged, where the triggers file and the deployment name it, as each is used:
  *   - REFUSED, a failure: the deployment default and `PI_ALLOWED_MODELS`, a trigger's own model and allowed list, a
  *     resident's models, and a role's model when the role lists no candidates. A role's model joins the allowed list of
@@ -14,7 +16,7 @@
  * it reads only what it is handed.
  */
 import { splitModelEntry } from "./model-ref.mjs";
-import { SUBSCRIPTION_MODEL_NOT_OFFERED, adapterHasCatalog, offeredModelsText, subscriptionModelOffered } from "./subscription-catalog.mjs";
+import { SUBSCRIPTION_CATALOG_WORDS, SUBSCRIPTION_MODEL_NOT_OFFERED, adapterHasCatalog, offeredModelsText, subscriptionModelOffered } from "./subscription-catalog.mjs";
 
 const CONNECTION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const PLACES_NAMED = 4;
@@ -83,9 +85,11 @@ export function subscriptionCatalogChecks({ connections = [], runs = [], deploym
 	const checks = [];
 	for (const [provider, row] of bound) {
 		const id = typeof row.id === "string" && CONNECTION_ID_RE.test(row.id) ? row.id : "CONNECTION";
+		// The sign-in's and its catalog's names (issue #1397: a Google AI Ultra sign-in reaches the plan's models).
+		const words = SUBSCRIPTION_CATALOG_WORDS[row.adapter];
 		const mine = [...found.values()].filter((entry) => entry.ref.provider === provider);
 		if (mine.length === 0) {
-			if (named.get(provider) > 0) checks.push({ ok: true, label: `every model named for ${provider} is one ChatGPT connection ${id} offers (its Codex catalog)` });
+			if (named.get(provider) > 0) checks.push({ ok: true, label: `every model named for ${provider} is one ${words.sign} connection ${id} offers (${words.catalog})` });
 			continue;
 		}
 		const fix = `name a model the sign-in offers (${offeredModelsText(row.adapter)}), or bind ${provider} to an API key instead (docs/subscription-auth.md)`;
@@ -97,7 +101,7 @@ export function subscriptionCatalogChecks({ connections = [], runs = [], deploym
 				: entry.how.has("candidate")
 					? "the pickup passes it over for the role's next candidate on this host"
 					: "the random pool passes it over for another of its candidates";
-			checks.push({ ok: false, ...(refused ? {} : { warn: true }), label: `${ref} is not offered by ChatGPT connection ${id}, which this host binds ${provider} to (its Codex catalog): ${what} (named by ${placesText(entry.places)})`, fix });
+			checks.push({ ok: false, ...(refused ? {} : { warn: true }), label: `${ref} is not offered by ${words.sign} connection ${id}, which this host binds ${provider} to (${words.catalog}): ${what} (named by ${placesText(entry.places)})`, fix });
 		}
 	}
 	return checks;

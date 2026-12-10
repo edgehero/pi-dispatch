@@ -902,10 +902,13 @@ test("issue #1167: a refusal names what to fix: one sentence per reason the work
   assert.doesNotMatch(card("viewer"), /host-budget|Free room/);
   assert.match(card("viewer"), /What to fix is for operators\./);
   assert.equal(RESIDENT_STATE_MEANING.refused[1], "Fix what its card says to fix: the next try starts it", "its one action names what a person does");
-  // Issue #1397: on a Google AI Ultra plan, which cannot run a resident yet, the card says so; on any other, its words.
+  // Issue #1397: since the plan's job path a resident on a Google AI Ultra plan runs, so its card's capability refusal
+  // has every resident's words, and no plan-only sentence is left.
   const capability = (ref) => textOf(residentsList({ role: "operator", now: NOW, query: { name: "triage" }, data: { snapshot: { residents: { state: "read", unreadable: null, rows: [{ name: "triage", entry: { worker: "build3", side: "model", models: [{ ref, decision: false }], restart: { maxRestarts: 5, withinMinutes: 10 } }, status: { state: "refused", reason: "auth-capability-unsupported", at: new Date(NOW).toISOString(), restarts: 0 }, paused: null, lease: null, segments: [] }] } } } }));
-  assert.match(capability("google-ai-ultra/gemini-4-hydrogen"), /Refused \(auth-capability-unsupported\)\. Its models are on a Google AI Ultra connection, and the plan cannot run a resident yet: take the binding out, or use provider google with a Gemini API key/);
-  assert.match(capability("anthropic/claude-opus-5-5"), /Refused \(auth-capability-unsupported\)\. Its models and its subscription connection do not fit together/);
+  for (const ref of ["google-ai-ultra/gemini-4-hydrogen", "anthropic/claude-opus-5-5"]) {
+    assert.match(capability(ref), /Refused \(auth-capability-unsupported\)\. Its models and its subscription connection do not fit together/, ref);
+    assert.doesNotMatch(capability(ref), /cannot run a resident|Gemini API key/, ref);
+  }
 });
 
 test("issue #1167: the tab's residents in pairs: two that name each other share one exchange, in the block's order; one whose partner is missing or names another stands alone", () => {

@@ -607,11 +607,11 @@ test("a provider pi authenticates without a key variable is told so, not told to
 	);
 });
 
-test("pi 1.9.0's google-ai-ultra, a plan sign-in no job carries yet, is refused before spend on every way in", { skip }, async () => {
+test("pi 1.9.0's google-ai-ultra, a plan sign-in: a bound job carries the connection's access token alone, an unbound one is refused before spend on every way in", { skip }, async () => {
 	// pi signs in to the Google AI Ultra plan with OAuth and reads no key variable for it. Since issue #1397 a subscription
-	// connection binds it and signs in on its owner host, but the job path does not carry its token yet: a bound job is
-	// refused by the connection check (auth-connections.test.mjs, `auth-capability-unsupported`), and an unbound one here,
-	// since the container env is its only other door, and that door has nothing to carry.
+	// connection binds it, signs in on its owner host and hands a bound job the access token in a variable of
+	// pi-dispatch's own; an unbound job is refused here, since the container env is its only other door, and that door has
+	// nothing to carry.
 	const { SUBSCRIPTION_PROVIDERS, parseAuthConnections } = await import("../src/auth-policy.mjs");
 	assert.deepEqual(providerKeyCandidates("google-ai-ultra"), []);
 	assert.equal(piProviders().includes("google-ai-ultra"), true);
@@ -636,6 +636,14 @@ test("pi 1.9.0's google-ai-ultra, a plan sign-in no job carries yet, is refused 
 	);
 	// A run secret named like Gemini's key declares no credential for it.
 	assert.equal(mod.declaredProviderKey({ provider: "google-ai-ultra", secrets: { GEMINI_API_KEY: "ref" } }), null);
+	// Bound: the snapshot's access token in its route's variable, the closed metadata beside it, and no host key read.
+	const at = Date.now();
+	const snapshot = { kind: "subscription", provider: "google-ai-ultra", connectionId: "ultra", adapter: "google-ai-ultra", accountGroup: "g", generation: 1, expiresAt: at + 3_600_000, deadlineAt: at + 1_800_000, bindingSignature: "s", env: { PI_DISPATCH_GOOGLE_AI_ULTRA_TOKEN: "ya29.bound-access-token-0001" } };
+	const env = buildContainerEnv({ ...job, hostEnv: { GEMINI_API_KEY: "host-gemini-private" }, authFromPi: false, subscriptionAuth: [snapshot] });
+	assert.equal(env.PI_DISPATCH_GOOGLE_AI_ULTRA_TOKEN, "ya29.bound-access-token-0001");
+	assert.deepEqual(JSON.parse(env.PI_SUBSCRIPTION_AUTH).map((row) => [row.provider, row.adapter, row.connectionId]), [["google-ai-ultra", "google-ai-ultra", "ultra"]]);
+	assert.ok(!JSON.stringify(env).includes("host-gemini-private"), "the host's Gemini key is not this provider's credential");
+	assert.ok(!env.PI_SUBSCRIPTION_AUTH.includes("ya29."), "the metadata holds no token");
 });
 
 test("a provider pi reads no key variable for still refuses, rather than guessing a name", { skip }, () => {

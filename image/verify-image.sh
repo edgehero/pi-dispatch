@@ -1100,6 +1100,16 @@ IWHANG
 				[ "$sl_code" = 0 ] && echo "$sl_out" | grep -q '^SUBSCRIPTION-LEASE-VERIFIED$' \
 					|| fail "the image declares subscriptionLease but its request/renewal proof failed (exit $sl_code): $sl_out"
 				;;
+			googleAiUltraAuth)
+				# Issue #1397. The baked runner's own job runtime, request wrapper, registration guard and drop reader on a Google
+				# AI Ultra entry, with Google's endpoints answered by a stub fetch and no network: a call carries exactly one
+				# Authorization bearer, the token from the environment, then the drop's renewed one; a caller's own is refused;
+				# nothing is sent at the lease's deadline, and nothing ever reaches Google's token endpoint.
+				ga_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/google-ai-ultra-auth-smoke.mjs 2>&1) && ga_code=0 || ga_code=$?
+				[ "$ga_code" = 0 ] && echo "$ga_out" | grep -q '^GOOGLE-AI-ULTRA-AUTH-VERIFIED$' \
+					|| fail "the image declares googleAiUltraAuth but its offline bearer, renewal and deadline proof failed (exit $ga_code): $ga_out"
+				;;
 			credentialRefresh)
 				# Issue #888, part 3. The claim is that the runner reads PI_CREDENTIAL_REFRESH and puts a renewed forge token from the
 				# read-only drop into the environment a tool process inherits. Proved through the real runner with no network and no

@@ -213,8 +213,9 @@ const CREDENTIAL_OPTIONS = Object.freeze({ forwardEnv: [], candidatesOf: provide
  *
  * The image gates read three facts beside the job. A venue's two (`copies`, `brokered`) read no job field, so they answer
  * both sides alike, and a host they refuse refused the job before: false here. `subscriptionAuthRequired` is whether one of
- * the job's routes is on a provider this host binds to a subscription, which no row says, so it is asked under every set
- * of the bindable providers (`SUBSCRIPTION_PROVIDERS`), the two sides under the same set: the answer is the one every set
+ * the job's routes is on a provider this host binds to a subscription (and `subscriptionProviders` which ones, issue
+ * #1397), which no row says, so it is asked under every set of the bindable providers (`SUBSCRIPTION_PROVIDERS`), the
+ * two sides under the same set: the answer is the one every set
  * gives where the job passed before, and not known where they differ. A host whose row says nothing of a fact (a worker
  * from before the fields), a job on another venue than the host's default or on an image of its own, is not known where
  * the edit adds a token or a provider, as is a line whose hosts were not all read.
@@ -225,7 +226,10 @@ const CREDENTIAL_OPTIONS = Object.freeze({ forwardEnv: [], candidatesOf: provide
 function hostChecks({ data, before, after, gate, eligible }) {
   const routed = job => SUBSCRIPTION_PROVIDERS.filter(provider => subscriptionRoutes(job).some(ref => ref.provider === provider));
   const [beforeRouted, afterRouted] = [routed(before), routed(after)];
-  const sets = subsets([...SUBSCRIPTION_PROVIDERS]).map(bound => [{ subscriptionAuthRequired: beforeRouted.some(p => bound.includes(p)) }, { subscriptionAuthRequired: afterRouted.some(p => bound.includes(p)) }]);
+  // Issue #1397: with the providers each side has bound under the set, which a route's token mode reads (a Google AI Ultra
+  // plan's needs `googleAiUltraAuth`, image-preflight.mjs `subscriptionHeaderTokens`).
+  const factsOf = (routed, bound) => ({ subscriptionAuthRequired: routed.some(p => bound.includes(p)), subscriptionProviders: routed.filter(p => bound.includes(p)) });
+  const sets = subsets([...SUBSCRIPTION_PROVIDERS]).map(bound => [factsOf(beforeRouted, bound), factsOf(afterRouted, bound)]);
   const tokens = (job, facts) => imageCapabilityNeeds(job, facts).flatMap(need => need.tokens);
   const imageMoved = sets.some(([b, a]) => { const had = tokens(before, b); return tokens(after, a).some(token => !had.includes(token)); });
   const [hadProviders, needProviders] = [hostCredentialProviders(before, CREDENTIAL_OPTIONS), hostCredentialProviders(after, CREDENTIAL_OPTIONS)];

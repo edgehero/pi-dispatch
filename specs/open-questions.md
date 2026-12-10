@@ -3263,7 +3263,8 @@ adversarial passes did.
     client, an account that left the plan, or rate limiting on the token endpoint, and whether any of them should end
     the connection rather than keep it.
   - **Quota ids and Retry-After.** A model call over the monthly allowance, and one on a model outside the plan, are
-    to be read from Google's structured answer (the job path's work, issue #1397). Not measured: the quota ids Google
+    to be read from Google's structured answer (a later change of issue #1397: the job path landed without it). Not
+    measured: the quota ids Google
     names, whether a `Retry-After` header or a reset time comes with them, and what a per-minute limit looks like
     beside the monthly one.
   - **The access token's format.** The route's token shape (`google-bearer`) refuses only what a bearer cannot be
@@ -3272,11 +3273,26 @@ adversarial passes did.
   - **Whether Google accepts pi's client for pi-dispatch.** pi says Google approved its Desktop client for pi only and
     that other apps register their own. pi-dispatch runs pi, and a row may name `"client": "pi"`, but whether Google
     treats that as pi, refuses it, or later revokes it is not known; the docs recommend an operator's own client.
+  - **The bearer from a job (AMENDED 2026-12-10, #1397, the job path).** Measured against pi 1.9.0's code only: the
+    plan's api sends the access token as a plain `Authorization: Bearer`, with no DPoP proof on a model call, and the
+    runner sends it from the job's network, not from the owner host that renewed it. Not measured: whether Google
+    accepts a plan access token from another address than the one that renewed it, whether the access token is bound
+    to the DPoP key after all (a `token_type` of `DPoP` would need a proof on every call, which pi does not send and
+    the runner could not make without the key), and whether several jobs on one connection may use one token at once.
+  - **A token near its expiry (AMENDED 2026-12-10, #1397, the job path).** The runner refuses a call at its lease's
+    deadline or within one minute of the token's expiry, and pi never renews the runner's stand-in, so a job stops
+    before it sends an expired token. Not measured: Google's answer to a call whose token expires while it streams, and
+    whether a token renewed mid-call invalidates the one in flight (the host renews only after the lease asks, so the
+    two overlap by design).
+  - **The allowance at list price (AMENDED 2026-12-10, #1397, the job path).** pi prices the plan's models at $0, so
+    `run.maxSubscriptionUsd` is refused on the plan (`auth-allowance-unmeasured`) until its calls are priced at the
+    Gemini API list price of the same model id, and a resident's day hold bounds none of them. Not measured: whether the
+    plan's `usage` counts match the Gemini API's for the same request, which the list price will be applied to.
   - **No account subject is kept.** The ID token's `sub` is checked as pi checks it and dropped. So two connections
     signed in to one Google account are two accounts here: each keeps its own quota record and its own allowance, while
     Google counts one. Whether that matters depends on how Google counts the allowance, which only a live account shows.
 - **What would close it**: a sign-in, a week of renewals and a monthly allowance used up on a real Google AI Ultra
-  account, through `pi-dispatch auth login` and a job on the plan once the job path lands, with each answer's status,
+  account, through `pi-dispatch auth login` and a job on the plan, with each answer's status,
   error, headers and timing recorded; each item then becomes a test against a recorded fixture, or a change.
 - **Traces**: `DES-HOST-OWNED-SUBSCRIPTION-AUTH`, `INT-AUTH-CONNECTIONS-FILE-CONTRACT`,
   `INT-SUBSCRIPTION-CREDENTIAL-STORE`, `REQ-SUBSCRIPTION-AUTHENTICATION`.
@@ -3469,3 +3485,4 @@ adversarial passes did.
 | 2026-12-10 (#1322, #1293 PR 11, Back up now and Restore) | **`OQ-063` AMENDED**, status OPEN: with `backup` and `restore` built, a writer of Valkey can also ask a host to back itself up or to restore a backup it lists itself, putting its `.env`, files and Valkey back to that time; no folder or path travels, `PI_BACKUP_DIR` is `local`, and the record names whoever the request says asked. The signed requests named under "What would close it" close this too. |
 | 2026-12-10 (#1394, named locks) | **`OQ-008` AMENDED**, status RESOLVED as before, a bullet "Holds, and why a named lock's line is allowed": a lock is declared in the file and carried on the job, never toggled in Valkey; its claim is a container's, owned by the reaper; its line counts no container and grants no room, orders the waiting jobs by age, drops a waiter not seen for a minute, and rebuilds itself when lost. |
 | 2026-12-10 (#1397: the Google AI Ultra connection and its sign-in) | NEW **`OQ-064`**, what only a live Google AI Ultra account shows: the 7-day grant, the DPoP nonce exchange, real error bodies, quota ids and `Retry-After` values, the access token's format, whether Google accepts pi's client for pi-dispatch, and that no account subject is kept (two connections on one Google account keep separate quota). Everything in the sign-in and renewal runs against pi's pinned code and a stub of Google's token endpoint. |
+| 2026-12-10 (#1397: the job path for the Google AI Ultra plan) | **`OQ-064` AMENDED**, three items a live account would settle now that a job runs on the plan: the bearer from a job (pi sends the access token as a plain bearer with no DPoP proof, from the job's network; whether Google accepts it there, whether the token is DPoP-bound after all, whether jobs may share one token), a token near its expiry (the runner stops a job before it sends an expired token; Google's answer to one that expires mid-stream is not known), and the allowance at list price (`run.maxSubscriptionUsd` refused as `auth-allowance-unmeasured` until the plan is priced at the Gemini API list price; whether the plan's usage counts match the API's). The quota item says the job path landed without the quota codes, and "What would close it" no longer waits for the job path. Status UNCHANGED, OPEN. |

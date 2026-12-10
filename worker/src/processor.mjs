@@ -29,7 +29,7 @@ import { baseHasExtensions as baseHasExtensionsDefault, resetTrustPaths as reset
 import { normalizeHost, removeCheckpointPointer as removePointerDefault } from "./run-checkpoint.mjs";
 import { RUN_BUDGET_MAX_KEYS, RUN_BUDGET_TOO_MANY_WINDOWS } from "./run-budget-ledger.mjs";
 import { DEFAULT_EGRESS_PROXY } from "./egress.mjs";
-import { CAPABILITY_GATES, CREDENTIAL_REFRESH_CAPABILITY, DECISION_RESPONSE_ID_CAPABILITY, SUBSCRIPTION_LEASE_CAPABILITY, EXIT_AUTH_CAPABILITY, IDLE_WATCH_CAPABILITY, STEER_STDIN_CAPABILITY, TRANSCRIPT_STDERR_CAPABILITY } from "./image-preflight.mjs";
+import { CAPABILITY_GATES, CREDENTIAL_REFRESH_CAPABILITY, DECISION_RESPONSE_ID_CAPABILITY, SUBSCRIPTION_LEASE_CAPABILITY, EXIT_AUTH_CAPABILITY, IDLE_WATCH_CAPABILITY, STEER_STDIN_CAPABILITY, TRANSCRIPT_STDERR_CAPABILITY, subscriptionHeaderTokens } from "./image-preflight.mjs";
 import { auxiliaryModelsProblem } from "./model-ref.mjs";
 import { credentialRoutes } from "./provider-key.mjs";
 import { pickupModelGates } from "./model-catalog.mjs";
@@ -664,6 +664,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		imagePreflight = async () => ({ ok: true }),
 		checkSecretFilesPlacement = () => null,
 		subscriptionAuthRequired = async () => false,
+		// (job) => the providers of its routes this host binds to a subscription (issue #1397), asked only when the one above
+		// says one is bound. [] by default, so an unwired processor asks no route's own capability.
+		subscriptionProviders = async () => [],
 		// (job) => { ok } | { refused, at, jobId } | { newer } (issue #761). The one-shot pre-spend check (issue #231,
 		// DES-ONE-SHOT-DISARM-IN-THE-FILE). Default admits everything -- an unwired processor behaves
 		// exactly as before, and the gate below only calls it for a job whose matched rule was a
@@ -1341,10 +1344,14 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// fetched -- this refusal IS the whole diagnosis, not a race with a background pull.
 		const needsSubscriptionAuth = await subscriptionAuthRequired(job);
 		if (typeof needsSubscriptionAuth !== "boolean") throw new Error("the subscription image requirement is unavailable");
-		const checkedImage = await imagePreflight(job, { subscriptionAuthRequired: needsSubscriptionAuth });
+		// Issue #1397: which providers of the job's routes this host binds, asked only when one is bound: a route's token mode
+		// (a Google AI Ultra plan's bearer) needs an image capability of its own (image-preflight.mjs `subscriptionHeaderTokens`).
+		const managedProviders = needsSubscriptionAuth ? await subscriptionProviders(job) : [];
+		if (!Array.isArray(managedProviders) || managedProviders.some((provider) => typeof provider !== "string")) throw new Error("the subscription image requirement is unavailable");
+		const checkedImage = await imagePreflight(job, { subscriptionAuthRequired: needsSubscriptionAuth, subscriptionProviders: managedProviders });
 		// Enforce the same host-only requirement at the DI seam too: a preflight returning capabilities
 		// cannot accidentally admit an older image before access preparation, mint or reservations.
-		const img = checkedImage.ok && needsSubscriptionAuth && !(checkedImage.capabilities ?? []).includes("subscriptionAuth")
+		const img = checkedImage.ok && needsSubscriptionAuth && !["subscriptionAuth", ...subscriptionHeaderTokens(managedProviders)].every((token) => (checkedImage.capabilities ?? []).includes(token))
 			? { subscriptionAuthUnsupported: checkedImage.image ?? job.image ?? "configured job image", declared: checkedImage.capabilities ?? [] }
 			: checkedImage;
 		// The image's declared pi version, read on the inspect the preflight already ran. Needed BEFORE the

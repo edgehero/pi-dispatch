@@ -498,7 +498,16 @@ LABEL dev.pi-dispatch.forges="github,gitlab,forgejo"
 # `credentialRefresh` too when the resident holds a forge credential. verify-image.sh runs a keyless resident offline
 # through the real entrypoint, read-only, with a key on stdin: its command dispatches and beats, a SIGTERM to the
 # supervisor ends it on a line signed with that key, and a segment that ended long ago is closed by the backstop.
-LABEL dev.pi-dispatch.capabilities="replicas,commands,excludeTools,anyUid,costCap,modelPolicy,modelRoles,modelFailover,exitAuth,mcp,forgeMcp,awaitInput,approvalGates,reportProgress,recover,steer,sandboxLayout,transcriptStderr,steerStdin,bundleEnvFile,observableRunner,fork,watch,questionGrouping,answerDraft,subscriptionAuth,loadExclusions,packageCanary,idleWatch,credentialRefresh,subscriptionLease,mergePolicy,secretFiles,subscriptionAllowance,subscriptionRoles,subscriptionChildren,questions,resident,modelPoolCheck,decisionResponseId,fleetChat,mergeReview,residentSubscription,desk,dispatcherWorkflow,residentMessages,residentForgeRead"
+# `googleAiUltraAuth` (issue #1397) tells the worker this runner carries a Google AI Ultra plan's access token: an `oauth`
+# stand-in in pi's credential store, so pi counts the provider signed in and never renews it, and the token as the one
+# `Authorization` bearer of each final request, read from PI_DISPATCH_GOOGLE_AI_ULTRA_TOKEN and renewed through the
+# credential drop. An older runner refuses such an entry inside a started container, so the worker refuses a job or a
+# resident on a bound google-ai-ultra route on an image without it pre-spend, with `subscriptionLease` and
+# `credentialRefresh` beside it (the `subscriptionAuth` row, reason job-image-subscription-auth-unsupported; a resident's
+# `resident` row, image-capability). verify-image.sh runs the baked runner's real path offline with a stub fetch
+# (image/runner/test/fixtures/google-ai-ultra-auth-smoke.mjs): one bearer, the token's, a renewal from the drop, and no
+# call past the lease's deadline.
+LABEL dev.pi-dispatch.capabilities="replicas,commands,excludeTools,anyUid,costCap,modelPolicy,modelRoles,modelFailover,exitAuth,mcp,forgeMcp,awaitInput,approvalGates,reportProgress,recover,steer,sandboxLayout,transcriptStderr,steerStdin,bundleEnvFile,observableRunner,fork,watch,questionGrouping,answerDraft,subscriptionAuth,loadExclusions,packageCanary,idleWatch,credentialRefresh,subscriptionLease,mergePolicy,secretFiles,subscriptionAllowance,subscriptionRoles,subscriptionChildren,questions,resident,modelPoolCheck,decisionResponseId,fleetChat,mergeReview,residentSubscription,desk,dispatcherWorkflow,residentMessages,residentForgeRead,googleAiUltraAuth"
 
 # The binaries in this image that may need the network, at their real paths (issue #683). A venue whose egress policy
 # names binaries rather than hosts alone (OpenShell decides every connection per executable) needs the paths before it

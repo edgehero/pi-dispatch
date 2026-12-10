@@ -30,7 +30,8 @@
  *   worker refuses it first (auth-policy.mjs `JOB_ROUTE_MODES`).
  * - `authHeaders`: the request headers that carry the route's credential or pick its account, lower case. The runner
  *   takes every route's off a subscribed call (subscription-credentials.mjs `AUTH_HEADERS`, their union), and a caller
- *   that sets one is an override.
+ *   that sets one is an override. Google's are its API key and the project a call is billed to (issue #1397), beside
+ *   the bearer: either would move a plan call onto another account.
  * - `api`, `baseUrl`: the one api and endpoint a subscription call may use (`auth.check`,
  *   `validateSubscriptionRequest`, and a community adapter's registration).
  * - `token`: the access token's shape, a name in `SUBSCRIPTION_TOKEN_SHAPES`.
@@ -40,6 +41,9 @@
  *   on the subscription.
  * - `catalog`: the pi catalog the connection's models must be in (subscription-catalog.mjs `SUBSCRIPTION_CATALOGS`,
  *   held equal by worker/test/subscription-routes.test.mjs), or null. A quota refusal named for it is also taken.
+ * - `priced`: whether pi's catalog prices the route's models, so the list-price allowance a trigger sets
+ *   (`run.maxSubscriptionUsd`) can measure its calls. False (Google AI Ultra: pi prices the plan's models at $0) refuses a
+ *   job that sets one, `auth-allowance-unmeasured` (subscription-runtime.mjs `check`), since no call would ever count.
  * - `quota.usage`: the quota is read from the adapter's usage endpoint, so a throttle (any 429, which the runner marks
  *   with the provider) invalidates the reading and reads it again.
  * - `quota.needsUsage`: admission reads usage first when the stored reading is stale.
@@ -77,6 +81,7 @@ export const SUBSCRIPTION_ROUTES = freeze({
 		native: true,
 		decisions: false,
 		catalog: "openai-codex",
+		priced: true,
 		quota: { usage: false, needsUsage: false, extraUsage: false, reserve: false, normalizer: "openai", events: true },
 		refreshFetch: null,
 	},
@@ -96,13 +101,15 @@ export const SUBSCRIPTION_ROUTES = freeze({
 		native: false,
 		decisions: true,
 		catalog: null,
+		priced: true,
 		quota: { usage: true, needsUsage: true, extraUsage: true, reserve: true, normalizer: "claude", events: false },
 		refreshFetch: { path: "/v1/messages", header: "authorization", scheme: "Bearer", unless: ["x-api-key"] },
 	},
 	// Issue #1397: the Google AI Ultra plan (pi 1.9.0), pi's own provider with a sign-in and no key variable. Its owner
-	// host signs in and renews with pi's pinned protocol code (oauth-google-ai-ultra.mjs); a job would get only the access
-	// token, sent as a plain bearer. The runner does not carry `oauth` and `authorization` yet, so every job on it is
-	// refused before spend. Google reports no usage windows and sells no extra usage on the plan.
+	// host signs in and renews with pi's pinned protocol code (oauth-google-ai-ultra.mjs); a job gets only the access
+	// token, which the runner sends as the one `Authorization` bearer of each call over an `oauth` stand-in in pi's store
+	// (image/runner/src/subscription-credentials.mjs). Google reports no usage windows and sells no extra usage on the
+	// plan, and pi prices its models at $0.
 	"google-ai-ultra": {
 		provider: "google-ai-ultra",
 		name: "Google AI Ultra",
@@ -112,13 +119,14 @@ export const SUBSCRIPTION_ROUTES = freeze({
 		clearEnv: ["PI_DISPATCH_GOOGLE_AI_ULTRA_TOKEN"],
 		store: "oauth",
 		inject: "authorization",
-		authHeaders: ["authorization"],
+		authHeaders: ["authorization", "x-goog-api-key", "x-goog-user-project"],
 		api: "google-interactions",
 		baseUrl: "https://generativelanguage.googleapis.com/v1beta",
 		token: "google-bearer",
 		native: true,
 		decisions: false,
 		catalog: "google-ai-ultra",
+		priced: false,
 		quota: { usage: false, needsUsage: false, extraUsage: false, reserve: false, normalizer: null, events: false },
 		refreshFetch: null,
 	},

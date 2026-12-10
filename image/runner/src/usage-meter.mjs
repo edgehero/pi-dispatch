@@ -1,6 +1,6 @@
 // env-internal PI_SUBSCRIPTION_AUTH: host-approved access snapshot metadata, never an operator override.
 import { installSubscriptionRegistrationGuard, validateSubscriptionRequest, verifySubscriptionAuthEntries } from "./community-auth-adapter.mjs";
-import { installSubscriptionCredentials, subscriptionAccess, subscriptionRequestOverrides } from "./subscription-credentials.mjs";
+import { installSubscriptionCredentials, subscriptionAccess, subscriptionInjectOptions, subscriptionRequestOverrides } from "./subscription-credentials.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "./subscription-routes.mjs";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
@@ -3977,7 +3977,9 @@ export function createModelGuard({ allowedModels, log = () => {}, env = process.
 			return sent;
 		};
 		const prepared = [...(args ?? [])];
-		prepared[1] = { ...(options ?? {}), onPayload, ...(subscriptionKeys.has(model?.provider) ? { [subscriptionRoute(model.provider).inject]: subscriptionKeys.get(model.provider) } : {}) };
+		// The token as the route's request option (pi's `apiKey`), or none for a route whose token the request wrapper adds as
+		// the `Authorization` bearer (issue #1397, subscription-credentials.mjs `subscriptionInjectOptions`).
+		prepared[1] = { ...(options ?? {}), onPayload, ...(subscriptionKeys.has(model?.provider) ? subscriptionInjectOptions(model.provider, subscriptionKeys.get(model.provider)) : {}) };
 		return prepared;
 	}
 
@@ -5226,6 +5228,12 @@ export function childLedgerName(pid, random = (bytes) => globalThis.crypto.getRa
  * the state: `{ ok, metered, meter, guard, handles, write, verify }`, where `verify(runtime)` marks the child unmetered
  * unless that runtime dispatches through an install (a session's runtime, checked at session_start).
  */
+/**
+ * Issue #1397: the credential types (subscription-routes.mjs `store`) whose subscription a pi child admits. A child's
+ * runtime is pi's, built on the child's own auth.json, so it can hold no `oauth` stand-in (startChildMeter).
+ */
+export const CHILD_ROUTE_STORES = Object.freeze(["api_key"]);
+
 export async function startChildMeter({
 	ModelRuntime,
 	compat,
@@ -5322,7 +5330,11 @@ export async function startChildMeter({
 			try {
 				const verified = verifySubscriptionAuthEntries(JSON.parse(env.PI_SUBSCRIPTION_AUTH ?? "[]"));
 				if (verified.length > 0) {
-					installSubscriptionCredentials({ ModelRuntime, entries: verified, env });
+					// Issue #1397: the token is put on a child's calls only for a route a child admits (`CHILD_ROUTE_STORES`). A
+					// bearer route's token is not in a child's environment at all (subscription-credentials.mjs
+					// `subscriptionTokenInEnv`), and asking for it would fail the install, and with it a ChatGPT admission beside
+					// it. Its entries still reach the registration guard and the model guard, which refuse its calls.
+					installSubscriptionCredentials({ ModelRuntime, entries: verified.filter((row) => CHILD_ROUTE_STORES.includes(subscriptionRoute(row.provider).store)), env });
 					registration = installSubscriptionRegistrationGuard({ ModelRuntime, entries: verified });
 					subscriptions = verified;
 				}
@@ -5331,7 +5343,12 @@ export async function startChildMeter({
 				subscriptions = null;
 			}
 		}
-		const subscriptionAdmission = registration ? (provider) => registration.admitted(provider) : null;
+		// Issue #1397: a route that stores `oauth` (Google AI Ultra) is never admitted in a pi child. Its runtime is pi's own,
+		// built by the child's CLI on its own auth.json before this meter loads, so it holds no stand-in: pi counts the
+		// provider unconfigured and the child's session refuses before any request. Should the job have written an entry
+		// there, its call is the guard's counted `subscription` refusal, before it is sent, never a call on that entry. The
+		// runner's own role children and the fleet chat's harness run in the runner, on its stand-in, and are admitted there.
+		const subscriptionAdmission = registration ? (provider) => CHILD_ROUTE_STORES.includes(subscriptionRoute(provider).store) && registration.admitted(provider) : null;
 		// Its notional providers by the runner's own rule (notionalProviders): only with the admission and a model list.
 		const notional = notionalProviders({ subscriptions, subscriptionAdmission, allowedModels });
 		child.meter = createUsageMeter({ maxTokens: null, maxCostMicros, allowedModels, onChange: () => child.write("running"), ...(subscriptions ? { notionalProviders: notional } : {}) });

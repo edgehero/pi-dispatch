@@ -11354,15 +11354,24 @@ instead of drifting.
   no default) and accepts Google's Unpaid Services terms in a field of its own; each missing or wrong field is refused
   by name. `pi-dispatch auth login <id>` on the owner host, and the console's sign-in on any host, sign the plan in
   through Google's loopback or a pasted final address, with Google's notice before the link; a person signs in again
-  weekly, when Google ends the grant. The owner host renews the access token when a job needs it, which no job can
-  yet: until then the token expires an hour after a sign-in and the connection stays signed in. The refresh token, the
-  DPoP key and the client secret stay on the owner host. Every job on the plan is refused before spend until the job
-  image carries its token.
+  weekly, when Google ends the grant. The owner host renews the access token when a job needs it, so between jobs it
+  reads expired an hour after its last renewal and the connection stays signed in. The refresh token, the DPoP key and
+  the client secret stay on the owner host. AMENDED 2026-12-10 (#1397, the job path): a job or a resident on one of the
+  plan's four models runs on the access token alone, on a job image that declares `googleAiUltraAuth` (with
+  `subscriptionLease` and `credentialRefresh`; an older image is refused before spend). The runner sends the token as
+  the one `Authorization` bearer of each request, refuses a caller's own, stops before the lease's deadline and expiry,
+  and takes mid-run renewals from the credential drop. A model outside the plan is `auth-model-not-offered`, and a job
+  whose trigger sets `run.maxSubscriptionUsd` is `auth-allowance-unmeasured` until the plan's calls are priced at the
+  Gemini API list price, since pi prices them at $0.
   Acceptance (stubbed Google, `OQ-064` for the rest): `worker/test/oauth-google-ai-ultra.test.mjs` (the pins, a sign-in
   through the loopback and a pasted address, the scope and ID token checks, a renewal with a nonce, its retries and its
   closed codes, a changed client with nothing sent), `worker/test/google-ai-ultra-connection.test.mjs` (the store, the
-  job refusal, and no secret in a snapshot, the drop, the status, Valkey, a log line or the console),
-  `worker/test/auth-policy.test.mjs` (the row, each refusal by name, the other rows' binding signatures unchanged).
+  four models admitted and any other not offered, and no secret in a snapshot, the drop, the status, Valkey, a log line
+  or the console), `worker/test/auth-policy.test.mjs` (the row, each refusal by name, the other rows' binding
+  signatures unchanged), `image/runner/test/google-ai-ultra-auth.test.mjs` (on the pinned pi: the stand-in, the one
+  bearer, a caller's own refused, a real session and the real runner over a stub, the drop's renewal, nothing at the
+  deadline, a pi child refused before spend), `worker/test/image-preflight.test.mjs` and `worker/test/processor.test.mjs`
+  (the capability before spend), `worker/test/subscription-runtime.test.mjs` (the allowance refusal).
 - **From the browser (2026-12-05, #1193)**: on a console with host setup, an operator signs a connection owned by the
   console's host in from Connections: `pi-dispatch auth login <connection> --frames` on that host, its link relayed only
   for the providers' own origins, a device code, at most four questions in the console's words, and its outcome as
@@ -13199,3 +13208,4 @@ since every value in it is the console's and the person's.
 | 2026-12-08 (#1254, done reads to the window's edge) | **`REQ-ROADMAPS` AMENDED**: the acceptance's closed items come from bounded pages of each forge list, a list in the order of last change read until it leaves the window (at most three pages) and Azure's pull requests asked for the window, so a pull request merged this week is never lost behind an old one changed today. **UNCHANGED, checked**: the rest of the acceptance. |
 | 2026-12-09 (#1346, a list kept from its projects' jobs and residents) | **`REQ-ROADMAPS` AMENDED**: Status and NEW "Acceptance (a list kept from its projects' jobs and residents)": a declaration's `projectEdits`, on by default and stored only when off, set by the Lists tab's checkbox through `list-add` and `list-edit` (left out on an edit, kept), named in the preview and held by the `list-added` and `list-changed` rows; off, no lanes and no `list` argument for its projects' jobs, no roadmap tool for a project whose own roadmap is off or advise that no other list grants, and `no-project-edits` for a move or a pin naming it, a resident's among them; people, operators' agents and the fleet chat not held; a declaration written again keeps the switch and every field it does not know; the console and the worker together. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (the switch is a person's, through `list-add` and `list-edit`, policy `person`, with the CSRF guard, the person header, the single-use ticket and the audit; a viewer, an agent's token and a read-only console draw no checkbox; an agent's copy gains one closed boolean), `REQ-OPERATOR-CONSOLE-ACTIONS` (no new action, and no destructive one), `REQ-FLEET-CHAT` (its list tools move and pin, and never declare a list). |
 | 2026-12-10 (#1397: the Google AI Ultra connection and its sign-in) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW top bullet "The Google AI Ultra plan": a connection naming its client (no default) and accepting Google's Unpaid Services terms, each refused by name; sign-in from the CLI and the console with Google's notice first, weekly sign-in, renewal on the owner host; refresh token, DPoP key and client secret kept there; every job refused before spend until the job image carries the token. Acceptance against stubbed Google, the rest in `OQ-064`. After the security review: the owner host renews the token when a job needs it, which none can yet. |
+| 2026-12-10 (#1397: the job path for the Google AI Ultra plan) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, its Google AI Ultra bullet: a job or a resident on one of the plan's four models runs on the access token alone, on a job image declaring `googleAiUltraAuth` (with `subscriptionLease` and `credentialRefresh`, an older image refused before spend); the token is the one `Authorization` bearer of each request, a caller's own refused, the lease's deadline and expiry kept, renewals from the drop; a model outside the plan is `auth-model-not-offered`, and `run.maxSubscriptionUsd` is `auth-allowance-unmeasured` until the plan is priced at the Gemini API list price. The sentences that no job could use the plan are gone. Acceptance gains the runner's tests on the pinned pi, the preflight and processor gate tests and the allowance refusal. **`REQ-TOKEN-ACCOUNTING-AND-CAPS` UNCHANGED, checked**: a plan call is notional as any subscription call without paid extra usage. |

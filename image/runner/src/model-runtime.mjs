@@ -28,8 +28,8 @@
  */
 import { readFileSync } from "node:fs";
 import { configError } from "./outcome.mjs";
-import { subscriptionAccess } from "./subscription-credentials.mjs";
-import { subscriptionRoute } from "./subscription-routes.mjs";
+import { subscriptionAccess, subscriptionOAuthStandIn } from "./subscription-credentials.mjs";
+import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "./subscription-routes.mjs";
 export const DISCARDING_MODELS_STORE = Object.freeze({
 	async read() {
 		return undefined;
@@ -81,13 +81,21 @@ export async function loadPiAuthStorage({ resolve = (spec) => import.meta.resolv
  * (ModelRuntime.prepareRequest), so a job that wrote auth.json mid-run could pick its Azure deployment past the model
  * list, or set PI_CACHE_RETENTION past the cost bound. A refresh or login pi makes writes to memory only. Without
  * `AuthStorage` (tests that build pi's model layer on its own) pi's file store is used as before.
+ *
+ * Issue #1397: a subscribed provider whose route stores `oauth` (Google AI Ultra) gets the stand-in
+ * (subscription-credentials.mjs `subscriptionOAuthStandIn`), never its token: the token reaches each call as the bearer
+ * the request wrapper adds. auth.json's own entry for such a provider is dropped whether or not the job holds that
+ * subscription. An OAuth credential there is one pi would renew from inside the job (a refresh token and a key that only
+ * the owner host may hold), and a malformed one makes pi refuse the whole store.
  */
 export function createJobModelRuntime({ ModelRuntime, AuthStorage = null, agentDir, modelsPath, readFile, subscriptionAuth = [], env = process.env }) {
 	const options = jobModelRuntimeOptions({ agentDir, modelsPath });
 	if (AuthStorage !== null) {
 		const credentials = readAuthSnapshot(options.authPath, readFile ? { readFile } : {});
-		// Each subscribed provider's token, under its route's credential type (subscription-routes.mjs `store`, issue #1397).
-		for (const row of subscriptionAuth) credentials[row.provider] = { type: subscriptionRoute(row.provider).store, key: subscriptionAccess(row.provider, env) };
+		for (const provider of SUBSCRIPTION_ROUTE_PROVIDERS) if (subscriptionRoute(provider).store === "oauth") delete credentials[provider];
+		// Each subscribed provider's token, under its route's credential type (subscription-routes.mjs `store`, issue #1397),
+		// or the `oauth` stand-in.
+		for (const row of subscriptionAuth) credentials[row.provider] = subscriptionOAuthStandIn(row.provider) ?? { type: subscriptionRoute(row.provider).store, key: subscriptionAccess(row.provider, env) };
 		options.credentials = AuthStorage.inMemory(credentials);
 	}
 	return ModelRuntime.create(options);

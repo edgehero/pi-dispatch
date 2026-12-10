@@ -23,6 +23,15 @@ export const SUBSCRIPTION_CATALOGS = Object.freeze({ "openai-chatgpt": "openai-c
 /** The provider each adapter in `SUBSCRIPTION_CATALOGS` binds (community-auth-metadata.mjs holds the same). */
 export const SUBSCRIPTION_CATALOG_PROVIDERS = Object.freeze({ "openai-chatgpt": "openai", "google-ai-ultra": "google-ai-ultra" });
 
+/**
+ * Issue #1397: how doctor's lines and the console's notes name each catalog adapter's sign-in and the catalog it reaches,
+ * one entry per `SUBSCRIPTION_CATALOGS` key (worker/test/subscription-catalog.test.mjs holds the two equal).
+ */
+export const SUBSCRIPTION_CATALOG_WORDS = Object.freeze({
+	"openai-chatgpt": Object.freeze({ sign: "ChatGPT", catalog: "its Codex catalog" }),
+	"google-ai-ultra": Object.freeze({ sign: "Google AI Ultra", catalog: "the plan's models" }),
+});
+
 /** The refusal a route gets for a model its connection does not offer: a closed reason, the record's and a resident's. */
 export const SUBSCRIPTION_MODEL_NOT_OFFERED = "auth-model-not-offered";
 

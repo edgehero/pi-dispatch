@@ -634,8 +634,17 @@ Release numbers come from the git tags.
 ### Unreleased: the Google AI Ultra plan as a subscription connection (#1397)
 
 A connection can bind `google-ai-ultra` and sign the plan in on its owner host, from `pi-dispatch auth login` or the
-console ([subscription authentication](subscription-auth.md#google-ai-ultra-plan)). Jobs use it once the job image
-supports it; until then a job on a bound `google-ai-ultra` is refused before it starts, as `auth-capability-unsupported`.
+console ([subscription authentication](subscription-auth.md#google-ai-ultra-plan)). A job or a resident on one of the
+plan's four models then runs on the connection's access token, on a job image that declares `googleAiUltraAuth`
+([jobs and residents on the plan](subscription-auth.md#jobs-and-residents-on-the-plan)). A job whose trigger sets
+`run.maxSubscriptionUsd` is refused on the plan for now, `auth-allowance-unmeasured`, since pi prices its models at $0.
+
+**Release the job image with the worker and the console for Google jobs.** The worker asks `googleAiUltraAuth` (with
+`subscriptionLease` and `credentialRefresh`) of a Google job's or resident's image, so on an image from before this
+release every job on the plan is refused before it spends (`job-image-subscription-auth-unsupported`, a resident's
+`image-capability`): rebuild derived images on the new base, and pin a resident's entry to the new digest. A worker from
+before this release refuses every job on a bound Google row (`auth-capability-unsupported`), and a console from before
+it says a Google connection cannot run jobs.
 
 **Upgrade every host and the console before you add a Google row to the connections file.** A worker of an earlier
 release does not know the row and refuses the whole file, so every binding on that host fails closed: every
@@ -647,9 +656,10 @@ no longer kept.
 |---|---|
 | Connections file (`PI_AUTH_CONNECTIONS_FILE`) | A new row shape for `google-ai-ultra`, with `client` and `acceptsGoogleUnpaidServicesTerms`. Every existing row parses as before and keeps its binding signature, so a job admitted before the upgrade is not refused after it. |
 | Private auth store | A Google connection's file also holds its DPoP key, Google's last nonce, the client id and when the grant began. Other connections' files are unchanged. |
-| Run records | Two new reasons, `auth-policy-google-client` and `auth-policy-unpaid-terms`, and `notionalProviders` may name `google-ai-ultra` (none does while no job runs on it). |
+| Run records | Three new reasons, `auth-policy-google-client`, `auth-policy-unpaid-terms` and `auth-allowance-unmeasured`, and `notionalProviders` may name `google-ai-ultra`: a plan call is notional, and pi prices it at $0. |
 | Valkey keys, triggers file | UNCHANGED, checked. A sign-in's published record may hold a `notice` step, which only this release's console reads. |
-| Mixed versions | Release the worker and the console together, and upgrade every host before a Google row is added. The job image's change only refuses a Google entry, which no worker sends; the receiver has none. |
+| Credential drop | A `google-ai-ultra` row may appear in a running job's drop (the access token alone); the version-1 shape is unchanged. |
+| Mixed versions | Release the job image, the worker and the console together, and upgrade every host before a Google row is added. A job image from before this release has no `googleAiUltraAuth` and refuses a Google entry; the worker refuses such a job before it reaches that image. The receiver has none. |
 
 ### 5.6.2
 
@@ -682,10 +692,10 @@ Jobs, the worker and the console run on pi 1.9.0. What moves for an operator:
   job starts (`model-unknown`), and `pi-dispatch doctor` names each. Move it to a model the catalog lists, or define
   it in the overlay's `models.json`.
 - A new provider, `google-ai-ultra`, signs in to a Google AI Ultra plan, on the new api `google-interactions`.
-  A subscription connection signs it in on its owner host (#1397, below), but no job can use it yet: a job on it is
-  refused before it spends (`provider-unconfigured` unbound, `auth-capability-unsupported` bound), `pi-dispatch
-  doctor` fails `PI_PROVIDER=google-ai-ultra`, and the console shows it as a provider with its own setup and no key
-  form. For Gemini, use provider `google` with a Gemini API key.
+  A subscription connection signs it in on its owner host, and a bound job or resident runs on it (#1397, below). An
+  unbound job on it is refused before it spends (`provider-unconfigured`), `pi-dispatch doctor` fails
+  `PI_PROVIDER=google-ai-ultra` without a binding, and the console shows it as a provider with its own setup and no key
+  form. For Gemini on an API key, use provider `google`.
 - codemode finds tools differently. A script looks tools up with `api()`, and `codemode.inlineBudget` now defaults
   to 0, so the prompt inlines no tool declarations and the codemode tool's description is about a third as long.
   A connected MCP server is now listed in the `codemode` prompt section with its description

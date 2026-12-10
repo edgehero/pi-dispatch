@@ -4,7 +4,7 @@ import { readLocalWorkspaceIdentity } from "./local-workspace.mjs";
 import { makeHistoryReader, serveHistory } from "./history-reader.mjs";
 import { serveArtifacts } from "./artifacts-channel.mjs";
 import { keepServing } from "./keep-serving.mjs";
-import { subscriptionIdentity, subscriptionRoutes } from "./subscription-runtime.mjs";
+import { boundSubscriptionProviders, subscriptionIdentity } from "./subscription-runtime.mjs";
 import { configuredSubscriptions } from "./subscription-config.mjs";
 import { publishSubscriptionStatus } from "./subscription-status.mjs";
 import { readBusy as canaryBusy } from "./canary-lock.mjs";
@@ -53,6 +53,7 @@ import { homedir, networkInterfaces, release as osRelease, userInfo } from "node
 import { dirname, basename, join, resolve as resolvePath } from "node:path";
 import { CONTAINER_GLOBAL_PI_DIR } from "./container-spec.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
+import { SUBSCRIPTION_ROUTE_PROVIDERS } from "./subscription-routes.mjs";
 import { configError, ensureJobsDir, ensureResidentsDir, ensureSandboxDir, ensureUnderAccountRoot, loadConfig } from "./config.mjs";
 import { passwdNameFrom, probeTcpAddress, readSubuidRanges, resolveWorkerValkey } from "./podman-stack.mjs";
 import { valkeyClientContext } from "./valkey-endpoint.mjs";
@@ -3946,7 +3947,14 @@ export async function startWorker(
 	// A resident on a subscription needs the image that reads its lease, its renewals and its allowance.
 	// #1226's read: a binding that could not be read is taken as bound, so the image must hold what a subscription needs:
 	// read as none, a start the supervisor's own later read finds bound would run on an image never checked for it.
-	const residentImageJob = async (entry) => ({ image: entry.image, resident: (await residentBoundProviders(entry).catch(() => null))?.length === 0 ? entry : { ...entry, subscribed: true } });
+	// Issue #1397: with the providers bound (`subscriptionProviders`), so a Google AI Ultra plan asks `googleAiUltraAuth`
+	// too; a binding that could not be read names every subscription provider of its models, by the same rule.
+	const residentImageJob = async (entry) => {
+		const bound = await residentBoundProviders(entry).catch(() => null);
+		if (bound?.length === 0) return { image: entry.image, resident: entry };
+		const providers = bound ?? [...new Set((entry?.models ?? []).map((ref) => splitModelEntry(ref)?.provider).filter((p) => SUBSCRIPTION_ROUTE_PROVIDERS.includes(p)))];
+		return { image: entry.image, resident: { ...entry, subscribed: true, subscriptionProviders: providers } };
+	};
 	const residentVenues = {};
 	// Each venue's image check is built on its first use: a host that serves no resident builds none.
 	const residentPreflights = {};
@@ -4467,11 +4475,10 @@ export async function startWorker(
 			// was, inside buildContainerEnv, so no live key is ever in scope in the processor.
 			// Issue #503: `modelEndpoints` is the pickup's snapshot, the same one runContainer hands buildContainerEnv.
 			subscriptionRuntime: subscriptions?.runtime ?? null,
-			subscriptionAuthRequired: async (job) => {
-				if (!subscriptions) return false;
-				for (const ref of subscriptionRoutes(job)) if ((await subscriptions.auth.check(ref.provider)).managed) return true;
-				return false;
-			},
+			// Issue #1397: both from one reader of the bindings (`boundSubscriptionProviders`): whether any of the job's routes
+			// is bound, and which, for the image capability a route's token mode needs (a Google AI Ultra plan's).
+			subscriptionAuthRequired: async (job) => (subscriptions ? (await boundSubscriptionProviders(job, (provider) => subscriptions.auth.check(provider))).length > 0 : false),
+			subscriptionProviders: async (job) => (subscriptions ? boundSubscriptionProviders(job, (provider) => subscriptions.auth.check(provider)) : []),
 			// The gate above, defined before the registry's first beat, which asks it too (issue #1155).
 			checkProviderCredential,
 			// Issue #502. The model-exists gate: pi's builtin catalog, then the overlay models.json, read at most once per
