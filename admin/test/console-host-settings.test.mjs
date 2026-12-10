@@ -20,7 +20,7 @@ test("the hosts a settings form names: this console's own first, then each regis
 test("the environment card on this console's own host: every key says what it does, a remote and a local key get a form, never and secret keys say why", () => {
   const page = String(connectionsEnvironment(view()));
   const words = text(page);
-  assert.match(words, /PI_CONCURRENCY How many jobs this host runs at once\. 6/);
+  assert.match(words, /PI_CONCURRENCY 6 How many jobs this host runs at once\./, "its value, then what it does, under its key");
   assert.match(page, /<form class="act" data-action="host-env-set"[^>]*><input type="hidden" name="host" value="mini1"><input type="hidden" name="key" value="PI_CONCURRENCY">/);
   assert.match(page, /data-action="host-env-set"[^>]*><input type="hidden" name="host" value="mini1"><input type="hidden" name="key" value="PI_SECRET_RESOLVER_ROOTS">/, "a local key on its own host");
   assert.match(words, /VALKEY_URL .*Never from a browser; the way to the queue itself/);

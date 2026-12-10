@@ -266,10 +266,12 @@ export function connectionsEnvironment(view) {
     const first = v.environment.filter((e) => important.has(e.key) || e.disagrees || !/^(?:not set|unknown)/.test(e.value));
     const rest = v.environment.filter((e) => !first.includes(e));
     const acts = view.role === "operator";
-    const heads = acts ? ["Key", "What it does", "Declaration", "Change"] : ["Key", "What it does", "Declaration"];
+    // Two columns, as the card had before the forms: the narrow card has no room for four, so what a key does and its
+    // Change sit under its declaration.
+    const heads = ["Key", "Declaration"];
     // On another host the values are that host's, read by its own worker in the preview: this page reads only its own .env.
     const declared = (e) => (elsewhere ? html`<span class="muted">read on ${host} in the preview</span>` : html`${e.value}${e.disagrees ? html`<br>${state("this shell and the .env differ; the service reads the .env", "attention")}` : null}`);
-    const rows = (entries) => entries.map((e) => html`<tr><th scope="row" class="code">${e.key}</th><td>${envKeyOf(e.key)?.sentence ?? "The provider key pi reads for this provider."}</td><td>${declared(e)}</td>${acts ? html`<td>${host === null ? html`<span class="muted">No host is known here.</span>` : envControl(view, e, { host, own })}</td>` : null}</tr>`);
+    const rows = (entries) => entries.map((e) => html`<tr><th scope="row" class="code">${e.key}</th><td>${declared(e)}<p class="muted">${envKeyOf(e.key)?.sentence ?? "The provider key pi reads for this provider."}</p>${acts ? html`<div>${host === null ? html`<span class="muted">No host is known here.</span>` : envControl(view, e, { host, own })}</div>` : null}</td></tr>`);
     const picker = acts && hosts.length > 1 ? html`<p class="cn-env-hosts">Settings of ${hosts.map((name, i) => html`${i > 0 ? " · " : ""}${name === host ? html`<b>${name}</b>` : html`<a class="link" href="${hrefOf("connections", name === own ? null : { host: name })}">${name}</a>`}`)}</p>` : null;
     const shownHost = host ?? "this host";
     return html`${picker}${table(`Deployment environment keys${elsewhere ? ` of ${host}` : ""}`, heads, rows(first), "No deployment metadata is available.")}${rest.length ? html`<details class="cn-env-rest"><summary>${rest.length} other keys, not set or unknown</summary>${table("Other deployment environment keys", heads, rows(rest), "")}</details>` : null}<p class="muted">${elsewhere ? `${host}'s values are read by its own worker when a change is previewed.` : `Read from ${shownHost}'s .env as its services read it.`} A change is planned and written by the host that holds it, and restarts what reads it when you choose; a secret's value is never shown, and a key that guards the console or names what a host runs is changed only where its row says.</p>`;
