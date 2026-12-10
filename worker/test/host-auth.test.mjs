@@ -329,11 +329,12 @@ test("auth-logout, auth-usage and auth-trial: request and response on the owner 
 });
 
 test("a stopping worker starts no sign-in: close() ends the one running and refuses every start after it, a start still waiting on its plan included (security review of #1293 PR 6b)", async () => {
-	const w = loginsWorld();
+	const w = loginsWorld({ killGraceMs: 20 });
 	const a = w.logins.start("claude-work");
-	w.logins.close();
-	await flush();
-	assert.deepEqual(w.kills, [[4242, "SIGKILL"]], "the running child is killed");
+	// Issue #1293 (PR 6c): asked the way Cancel asks first (a SIGTERM would end it at once), then killed past its grace.
+	await w.logins.close();
+	assert.deepEqual(w.spawned[0].child.stdin.lines, [`${JSON.stringify({ cancel: true })}\n`], "the cancel line first");
+	assert.deepEqual(w.kills, [[4242, "SIGKILL"]], "the running child that did not end within its grace is killed");
 	assert.equal(parseLoginRecord(w.published.at(-1).value, { host: "mini2", session: a.session }).state, "failed");
 	assert.deepEqual(w.logins.start("claude-work"), { refusal: "worker-stopping" });
 	assert.equal(w.spawned.length, 1, "nothing spawned after close");
@@ -348,6 +349,21 @@ test("a stopping worker starts no sign-in: close() ends the one running and refu
 	assert.deepEqual(await ops.apply("auth-login", input, plan.digest), { state: "refused", reason: "worker-stopping" });
 	assert.equal(v.spawned.length, 0);
 	assert.equal(valid("auth-login", "apply", { state: "refused", reason: "worker-stopping" }), true, "a closed reason");
+});
+
+test("issue #1293 PR 6c: a stopping worker's sign-in child that ends on the cancel line is never killed, and the stop waits for it, bounded", async () => {
+	const w = loginsWorld({ killGraceMs: 60_000 });
+	w.logins.start("claude-work");
+	const child = w.spawned[0].child;
+	const write = child.stdin.write.bind(child.stdin);
+	child.stdin.write = (line) => { write(line); setTimeout(() => child.emit("close", 0, null), 10); return true; };
+	const t0 = Date.now();
+	await w.logins.close();
+	assert.deepEqual(w.kills, [], "it ended on its own: no SIGKILL");
+	assert.ok(Date.now() - t0 < 5_000, "the stop ended with the child, not at the grace");
+	assert.deepEqual(await w.logins.close(), undefined, "a second close has nothing to wait for");
+	const idle = loginsWorld();
+	assert.equal(await idle.logins.close(), undefined, "no session, nothing to wait for");
 });
 
 test("a usage window's reset time is one a Date can hold: past 8.64e15 ms it is no reset time, and the contract refuses one (security review of #1293 PR 6b)", async () => {
