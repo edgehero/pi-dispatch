@@ -528,3 +528,27 @@ test("what cannot be judged exits 1: no file, a second file, a flag, no subcomma
 	assert.match(unknown.err, /^pi-dispatch triggers: unknown subcommand "frob"\n/);
 	assert.deepEqual(TRIGGERS_READERS, ["worker", "receiver", "poller", "watch collector"]);
 });
+
+test("issue #1394: each named lock is listed with the triggers that name it, and a lock the loader refuses is named in its refusal", async () => {
+	const deploy = (repo, locks) => ({ on: { type: "label", any: ["pi:deploy-test"] }, run: { kind: "github", flow: "deploy-test", repository: undefined, locks } });
+	const bench = cron(tempDir("pd-1394-bench-"), { locks: ["evupilot-test-stack"] }, "0 2 * * *", "bench");
+	const cwd = deployment({ "triggers.json": { version: 19, triggers: [deploy("commerce", ["evupilot-test-stack", "billing"]), LABEL, bench] }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}` });
+	const got = await check(cwd);
+	assert.equal(got.code, 0, got.err);
+	const lines = got.out.split("\n");
+	assert.ok(lines.includes("lock billing: row 1 (label); no other trigger names it yet"), got.out);
+	assert.ok(lines.includes("lock evupilot-test-stack: row 1 (label), row 3 (cron)"), got.out);
+	assert.ok(lines.includes("note: jobs already queued keep the locks they were queued with, and also take any lock their trigger names now"));
+	assert.ok(lines.indexOf("lock billing: row 1 (label); no other trigger names it yet") < lines.indexOf("lock evupilot-test-stack: row 1 (label), row 3 (cron)"), "by name");
+	assert.deepEqual(checkTriggersText(JSON.stringify({ triggers: [LABEL] }), "/t.json", { env: {} }).locks, [], "a file that names none");
+	for (const [locks, reason] of [[["Stack"], /run\.locks\[0\] must be a lock name/], [["a", "a"], /names "a" twice/], [["a", "b", "c", "d", "e"], /more than 4/]]) {
+		const bad = deployment({ "triggers.json": { version: 19, triggers: [deploy("commerce", locks)] }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}` });
+		const refused = await check(bad);
+		assert.equal(refused.code, 1);
+		assert.match(refused.err, reason);
+	}
+	const near = deployment({ "triggers.json": { version: 19, triggers: [{ on: LABEL.on, run: { kind: "github", flow: "fix", lock: ["a"] } }] }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}` });
+	assert.match((await check(near)).err, /did you mean run\.locks\?/);
+	const replicas = deployment({ "triggers.json": { version: 19, triggers: [{ on: LABEL.on, run: { kind: "github", flow: "fix", replicas: 2, locks: ["a"] } }] }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}` });
+	assert.match((await check(replicas)).err, /run\.locks cannot be combined with run\.replicas/);
+});

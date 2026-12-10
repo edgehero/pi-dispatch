@@ -3,7 +3,7 @@
 // DEVELOPER'S real Valkey on 127.0.0.1:6379, so a governed split there turned a hundred unrelated tests red. Here the
 // seam defaults to "no split"; a test that wants one passes its own `readAppliedSplit`. A bolt in doctor.test.mjs
 // refuses a test file that imports `runDoctor` or `collectChecks` from the source module instead of from here.
-import { collectChecks as realCollectChecks, forbidDefaultCapacityRead, forbidDefaultDollarWindowRead, forbidDefaultProviderKeyRead, forbidDefaultSubscriptionQuotaRead, runDoctor as realRunDoctor } from "../../src/doctor.mjs";
+import { collectChecks as realCollectChecks, forbidDefaultCapacityRead, forbidDefaultDollarWindowRead, forbidDefaultProviderKeyRead, forbidDefaultNamedLocksRead, forbidDefaultSubscriptionQuotaRead, runDoctor as realRunDoctor } from "../../src/doctor.mjs";
 
 const NO_SPLIT = async () => null;
 // Issue #596, phase 3: the size suggestions read run records, and the default reader reads the logs directory the
@@ -34,10 +34,13 @@ export const NO_OLDER_STATE = async () => [];
 // without the seam. Here it defaults to "could not be read"; a test that wants a reading passes its own, and the default
 // read is refused.
 forbidDefaultSubscriptionQuotaRead();
+forbidDefaultNamedLocksRead();
 // Issue #1108: the free key read leaves this host (openrouter.ai); a test that wants one passes `readProviderKey`.
 forbidDefaultProviderKeyRead();
 export const NO_SUBSCRIPTION_QUOTA = async () => null;
-const QUIET = { readDollarRecords: NO_DOLLAR_RECORDS, readDollarCounters: NO_DOLLAR_COUNTERS, olderStateFindings: NO_OLDER_STATE, readSubscriptionQuota: NO_SUBSCRIPTION_QUOTA };
+// Issue #1394: the named locks' read, which only a file that names a lock reaches.
+export const NO_NAMED_LOCKS = async () => null;
+const QUIET = { readDollarRecords: NO_DOLLAR_RECORDS, readDollarCounters: NO_DOLLAR_COUNTERS, olderStateFindings: NO_OLDER_STATE, readSubscriptionQuota: NO_SUBSCRIPTION_QUOTA, readNamedLocks: NO_NAMED_LOCKS };
 // Issue #1060: what else doctor sends to the deployment's Valkey, which for a test is the address its doctor env's
 // VALKEY_URL names, and 127.0.0.1:6379 when that names none: CI's shared Valkey, or a developer's own Redis. Measured
 // before these defaults: six test files opened about 470 connections there in one run, nearly all for the host

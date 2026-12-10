@@ -218,6 +218,9 @@ export async function runTriggers(argv = [], deps = {}) {
 	if (result.ok) {
 		const who = result.readers.map((r) => `the ${r}`);
 		out(`${path}: ${countsText(result.counts)}. ${listed(who).replace(/^t/, "T")} ${who.length === 1 ? "takes" : "take"} it, and running ones reload it themselves.\n`);
+		// Issue #1394: each named lock and the triggers whose jobs run one at a time under it, by row (an entry's index plus one).
+		for (const { name, triggers } of result.locks ?? []) out(`lock ${name}: ${triggers.map((t) => `row ${t.index + 1} (${t.type})`).join(", ")}${triggers.length === 1 ? "; no other trigger names it yet" : ""}\n`);
+		if ((result.locks ?? []).length > 0) out("note: jobs already queued keep the locks they were queued with, and also take any lock their trigger names now\n");
 		for (const note of result.notes) out(`note: ${note}\n`);
 		return 0;
 	}

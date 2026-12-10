@@ -38,6 +38,9 @@ Put the same name on every trigger whose jobs must not overlap, in every reposit
 - **`/feed`:** the job's `deferred` line has `why: "lock-busy"`, `lock` and `holder` (the holding job's id), so a
   program that reads the [lifecycle feed](lifecycle-feed.md) knows what it waits for.
 - **`pi-dispatch status`** lists it among the waiting jobs.
+- **`pi-dispatch doctor`** lists each lock the triggers file names: free, or held by which job on which host with its
+  claim's time left, and how many jobs wait. It warns when the holder's host publishes no live row (its worker stopped:
+  the lock comes back when it starts again, or when the claim lapses) and when Valkey cannot be read.
 
 ## How long a job waits
 
