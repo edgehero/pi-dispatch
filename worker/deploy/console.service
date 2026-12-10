@@ -32,9 +32,15 @@ StartLimitBurst=5
 Type=simple
 User=pi
 WorkingDirectory=/opt/pi-dispatch
+# Says a service manager runs this console, so it may restart itself when a person asks from its own pages (issue
+# #1293): it exits 75 and this unit starts it again. A console started by hand has no manager to do that, so it
+# refuses. Set here, never in .env.
+Environment=PI_SERVICE_MANAGED=1
 ExecStart=/usr/bin/node /usr/lib/node_modules/@edgehero/pi-dispatch-admin/dist/console.mjs serve --deployment /opt/pi-dispatch
 Restart=on-failure
 RestartSec=5
+# Exit 75 is the console restarting itself because a person asked (EXIT_CONSOLE_RESTART, the worker's own code). It
+# is not 0, so Restart=on-failure starts it again, and it is not the 2 below.
 # Exit 2 is the console's refusal: no tokens file, no operator token in it, an unusable PI_CONSOLE_LISTEN, or the
 # single-instance lock held by another console of this deployment. The next start reads the same files and fails
 # the same way, so it is never restarted; add a token (`pi-dispatch-console token add`) or fix the setting, then

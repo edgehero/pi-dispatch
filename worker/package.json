@@ -215,6 +215,7 @@
     "./sandbox-prepare": "./src/sandbox-prepare.mjs",
     "./sandbox-prepare-requests": "./src/sandbox-prepare-requests.mjs",
     "./host-requests": "./src/host-requests.mjs",
+    "./env-registry": "./src/env-registry.mjs",
     "./sandbox-inventory": "./src/sandbox-inventory.mjs",
     "./sandbox-sessions": "./src/sandbox-sessions.mjs",
     "./sandbox-session-watch": "./src/sandbox-session-watch.mjs",

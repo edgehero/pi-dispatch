@@ -1,0 +1,152 @@
+/**
+ * A host's own settings, changed when a person asked from the console (issue #1293, `INT-HOST-REQUESTS` `env-set`,
+ * `env-unset`, `overlay-set`, `overlay-unset`; `INT-ENV-REGISTRY`). Two files, each written by the host itself through
+ * its existing safe writer, never by the console over the network:
+ *
+ *   the `.env`      through `updateEnvFile` (a 0600 exclusive temp file, O_NOFOLLOW, the judged bytes re-checked before
+ *                   the rename, the mode narrowed to the owner), for a key the registry classes `remote`, or `local`
+ *                   where the console's own setup child asks (`origin: "child"`); a `never` key and a secret are refused
+ *                   here, a secret until sealed values (`INT-HOST-SEAL-KEY`).
+ *   settings.json   through `writeOverlay` (its `KNOWN_KEYS`, its refusal of a file it cannot read, the file it read
+ *                   re-checked before the rename), applied by the worker at the next job's start with no restart.
+ *
+ * Each is a plan first: the key's state now (its value, for a key that is not a secret), the value it would get, judged
+ * by the registry's parser and then by the worker's own `loadConfig` over the environment the worker would start with,
+ * so a value the worker would refuse at boot is refused here as `invalid-value`, its text never echoed. The plan's digest
+ * binds the file's bytes (never exposed), so an apply over a file that changed since the preview is `plan-stale`.
+ */
+import * as nodeFs from "node:fs";
+import { createHash } from "node:crypto";
+import { resolve } from "node:path";
+import { ENV_VALUE_UNWRITABLE, ENV_WRITER_FS, planEnvEdit, updateEnvFile } from "./env-file.mjs";
+import { deploymentServiceEnv } from "./service-env.mjs";
+import { envChangeWidens, envKeyOf, envValueProblem } from "./env-registry.mjs";
+import { privateEnv } from "./setup-host.mjs";
+import { KNOWN_KEYS, readOverlayDocument, validateOverlay, writeOverlay } from "./runtime-settings.mjs";
+
+const hash = (value) => createHash("sha256").update(typeof value === "string" || Buffer.isBuffer(value) ? value : JSON.stringify(value)).digest("hex");
+const refused = (reason) => ({ refusal: reason });
+
+/** The overlay keys whose value is a whole number; the rest are kept as the string a person typed. */
+const OVERLAY_INT_KEYS = Object.freeze(["maxTurns", "dailyCap", "weeklyCap", "monthlyCap", "maxTokens", "dailyTokenCap", "concurrency", "softHoldPct"]);
+/** What an overlay value shown back may be: a short line, nothing else. */
+const shown = (value) => (value === null ? null : String(value));
+
+/**
+ * The `.env` change a person asked for, planned: `{ refusal }`, or `{ entry, key, before, after, widens, unchanged, read,
+ * unset }` where `before` and `after` are the file's value and the new one (null for unset). `bootCheck(env)` throws for
+ * an environment the worker refuses to start on; it is asked of the process's environment with the change and without,
+ * so only a refusal the change brings counts.
+ */
+export function planEnvChange({ op, key, value, dir, fs = nodeFs, uid = process.geteuid?.(), platform = process.platform, processEnv = {}, bootCheck = null, origin = "queue" }) {
+	const entry = envKeyOf(key);
+	if (!entry) return refused("key-unknown");
+	if (entry.class === "never") return refused("key-never");
+	if (entry.class === "local" && origin !== "child") return refused("key-local");
+	if (entry.secret) return refused("key-secret");
+	const unset = op === "env-unset";
+	if (!unset && envValueProblem(key, value) !== null) return refused("invalid-value");
+	const read = privateEnv(dir, { fs, uid });
+	if (read.refusal) return refused("env-unsafe");
+	let declared;
+	try {
+		declared = deploymentServiceEnv({ env: {}, dir, keys: [key], fs, uid, platform });
+	} catch {
+		return refused("env-unsafe");
+	}
+	if (!declared || declared.untrusted || declared.unreadable || declared.hazardSkipped?.length || declared.unread?.length) return refused("env-unsafe");
+	const before = typeof declared.env?.[key] === "string" ? declared.env[key] : null;
+	const after = unset ? null : value;
+	// The worker's own boot judgement of the environment it would start with: one the change makes it refuse is refused
+	// here, before anything is written, and one it already refused is not blamed on this change.
+	if (typeof bootCheck === "function" && entry.component.includes("worker")) {
+		const next = { ...processEnv };
+		if (after === null) delete next[key];
+		else next[key] = after;
+		const fails = (env) => { try { bootCheck(env); return false; } catch { return true; } };
+		if (fails(next) && !fails(processEnv)) return refused("invalid-value");
+	}
+	let edit;
+	try {
+		edit = planEnvEdit(read.bytes, read.path, key, after ?? "", { overwrite: true, platform, unset });
+	} catch (error) {
+		return refused(error?.code === ENV_VALUE_UNWRITABLE ? "invalid-value" : "env-unsafe");
+	}
+	if (edit.error) return refused("env-unsafe");
+	return { entry, key, before, after, unset, widens: envChangeWidens(key, before, after), unchanged: !edit.changed, read };
+}
+
+/**
+ * Write a planned `.env` change, the judged bytes re-checked at the read and again at the rename (`plan-stale` when the
+ * file moved since), as the setup child writes a provider key: `{ state, reason }`.
+ */
+export function writeEnvChange(planned, { dir, fs = nodeFs, uid = process.geteuid?.(), platform = process.platform }) {
+	const before = planned.read;
+	const expected = () => {
+		const now = privateEnv(dir, { fs, uid });
+		if (now.refusal || hash(now.identity) !== hash(before.identity) || now.digest !== before.digest) throw Object.assign(new Error("stale env input"), { code: "SETUP_STALE" });
+	};
+	const guarded = { ...ENV_WRITER_FS, ...fs, readFileSync(p, ...args) {
+		if (p !== before.path) return fs.readFileSync(p, ...args);
+		// The writer transforms exactly the judged bytes: re-reading the path could copy a competing edit.
+		expected();
+		return Buffer.from(before.bytes);
+	}, renameSync(from, to) {
+		expected();
+		fs.renameSync(from, to);
+	} };
+	try {
+		const saved = updateEnvFile(before.path, planned.key, planned.after ?? "", { fs: guarded, platform, narrow: true, overwrite: true, unset: planned.unset });
+		return saved.changed ? { state: "applied", reason: "ready" } : { state: "unchanged", reason: "ready" };
+	} catch (error) {
+		return error?.code === "SETUP_STALE" ? { state: "refused", reason: "plan-stale" } : { state: "unknown", reason: "process-failed" };
+	}
+}
+
+/** The env facts a plan shows: the key, its value now and after (null for unset), and whether the change widens. */
+export function envFacts(planned) {
+	return { key: planned.key, before: { set: planned.before !== null, value: planned.before }, after: { set: planned.after !== null, value: planned.after }, widens: planned.widens === true };
+}
+
+/** What a plan of a `.env` change binds: the file's bytes and identity, the key and the value, never shown. */
+export function envDigestInputs(planned) {
+	return { env: planned.read.digest, identity: planned.read.identity, key: planned.key, after: planned.after === null ? null : hash(planned.after), unset: planned.unset };
+}
+
+/**
+ * The overlay change a person asked for, planned: `{ refusal }` or `{ key, before, after, unchanged, path, read,
+ * candidate }`. A file the reader refuses is never written over (`settings-invalid`), its fix being the file's.
+ */
+export function planOverlayChange({ op, key, value, path, fs = nodeFs }) {
+	if (!KNOWN_KEYS.includes(key)) return refused("key-unknown");
+	const unset = op === "overlay-unset";
+	let typed = null;
+	if (!unset) {
+		if (typeof value !== "string" || value === "" || value.trim() !== value || value.length > 128 || /[\u0000-\u001f\u007f]/.test(value)) return refused("invalid-value");
+		if (OVERLAY_INT_KEYS.includes(key)) {
+			if (!/^[0-9]{1,12}$/.test(value)) return refused("invalid-value");
+			typed = Number(value);
+		} else typed = value;
+	}
+	const read = readOverlayDocument(path, { fs });
+	if (read.invalid) return refused("settings-invalid");
+	const candidate = { ...read.overlay };
+	if (unset) delete candidate[key];
+	else candidate[key] = typed;
+	if (validateOverlay(candidate).invalid) return refused("invalid-value");
+	const before = Object.hasOwn(read.overlay, key) ? shown(read.overlay[key]) : null;
+	const after = unset ? null : shown(typed);
+	return { key, before, after, unchanged: before === after, path, read, candidate };
+}
+
+/** Write a planned overlay change through `writeOverlay`, the file it read re-checked before the rename. */
+export function writeOverlayChange(planned, { fs = nodeFs } = {}) {
+	const got = writeOverlay(planned.path, planned.candidate, { fs, carry: planned.read.carry, expect: [{ path: planned.path, text: planned.read.text }] });
+	if (got.ok) return { state: "applied", reason: "ready" };
+	return /changed after this change was built|could not be read/.test(String(got.invalid ?? "")) ? { state: "refused", reason: "plan-stale" } : { state: "unknown", reason: "process-failed" };
+}
+
+/** The settings file this host's worker reads: its `PI_SETTINGS_FILE` or the account default, against its folder. */
+export function overlayPathOf(settingsFile, dir) {
+	return resolve(dir, settingsFile);
+}
