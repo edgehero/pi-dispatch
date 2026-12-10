@@ -764,7 +764,7 @@ export const hostOperations = (v) => {
   const name = v.query?.name;
   if (!h || typeof name !== "string") return null;
   const names = restartNeededOf(h);
-  const older = names.length > 0 ? html`<p class="hd-p tinted tone-attention">${ui.icon("attention", { size: "sm" })}<span>Runs with older settings: ${names.join(", ")}. The worker reads them when it starts, so a restart puts the file's in place.</span></p>` : null;
+  const older = names.length > 0 ? html`<p class="hd-p tinted tone-attention">${ui.icon("attention", { size: "sm" })}<span>Runs with older settings: ${names.join(", ")}. The worker reads them when it starts, so a restart applies the file's values.</span></p>` : null;
   const asked = hostAskOf(v, name, "worker-restart");
   const back = asked && Number.isSafeInteger(asked.startedAt) && Number(h.startedAt) !== asked.startedAt;
   const restarting = asked && !back ? html`<p class="hd-p" role="status">${ui.icon("hourglass", { size: "sm" })} A restart was asked at ${timeHtml(asked.at)}; the worker has not come back yet.</p>` : null;

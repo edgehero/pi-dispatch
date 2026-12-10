@@ -102,3 +102,15 @@ test("a row the registry read did not reach is unread, never absent: every opera
   assert.deepEqual(asked, []);
   assert.equal((await client.askHost({ host: ["mini1"], op: "doctor", phase: "plan", by: "alice" })).reason, "invalid-request", "a host is a string");
 });
+
+test("every closed reason a host request can answer has its own words, never the bare code (#1293)", async () => {
+  await import("../src/console/actions.mjs"); // the console loads host-actions through the action list, never alone
+  const { hostReasonWords } = await import("../src/console/host-actions.mjs");
+  const { SETUP_REASONS } = await import("@edgehero/pi-dispatch/setup-contract");
+  for (const reason of ["unsafe-proxy", "proxy-refresh-required", "host-takes-no-requests", "registry-unread", "not-managed", "plan-stale"]) {
+    assert.ok(SETUP_REASONS.includes(reason), `${reason} is a closed reason`);
+    const words = hostReasonWords(reason, { host: "build3" });
+    assert.ok(!words.includes(reason), `${reason}: the page says what happened, not the code`);
+    assert.ok(words.includes("build3"), `${reason}: the words name the host`);
+  }
+});
