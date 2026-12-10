@@ -356,7 +356,7 @@ function piUpdateLines(host, plan, now) {
 }
 
 const CANARY_ENDING_WORDS = Object.freeze({ completed: "every replay completed", partial: "some replays did not complete: their runs say why", refused: "refused before it paid", failed: "a replay failed: its run says why", "timed-out": "was stopped at its bound", stopped: "was stopped when the worker stopped, and gave the lease back" });
-const CANARY_REASON_WORDS = Object.freeze({ busy: "another canary held the lease", "jobs-active": "jobs were running", paused: "the queue was paused", "no-sources": "it found no run to replay", stopped: "it was stopped", image: "the job image lacks what a canary needs", credential: "the provider key was missing", venue: "this deployment cannot run one", source: "a kept run could not be replayed", other: "it said why in its log" });
+const CANARY_REASON_WORDS = Object.freeze({ busy: "another canary held the lease", "jobs-active": "jobs were running", paused: "the queue was paused", "no-sources": "it found no run to replay", stopped: "it was stopped", image: "the job image lacks what a canary needs", credential: "the provider key was missing", venue: "this deployment cannot run one", source: "a kept run could not be replayed", other: "for a reason this page has no words for" });
 
 /** A canary's preview: what it replays, what it holds, that it holds every start on the fleet, and how the last one ended. */
 function canaryLines(host, plan, now) {
