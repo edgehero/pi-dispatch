@@ -4,8 +4,9 @@ export const FAILURE_KINDS = Object.freeze(["rate-limited", "quota-exhausted", "
 export const MAX_RESET_MS = 6 * 60 * 60 * 1000;
 // The pinned HTTP adapters whose per-call fetch this observer wraps. Bedrock takes none. pi's two Google adapters take
 // one since pi 1.6.0 (up to 1.5.2 they threw on it) and always hand @google/genai a fetch; measured through this observer
-// for issue #1069 (GOOGLE_APIS below), so they are in.
-const FETCH_APIS = new Set(["anthropic-messages", "openai-completions", "openai-responses", "azure-openai-responses", "google-generative-ai", "google-vertex"]);
+// for issue #1069 (GOOGLE_APIS below), so they are in. pi 1.9.0's google-interactions calls `options.fetch ??
+// globalThis.fetch` itself (issue #1397, GOOGLE_PLAN_API below).
+const FETCH_APIS = new Set(["anthropic-messages", "openai-completions", "openai-responses", "azure-openai-responses", "google-generative-ai", "google-vertex", "google-interactions"]);
 /**
  * The two Google apis (issue #1069). Measured offline through pi's real adapters and @google/genai with Google's
  * documented error answers: the per-call fetch sees each attempt's status, and pi's terminal message is the error body
@@ -18,23 +19,47 @@ const FETCH_APIS = new Set(["anthropic-messages", "openai-completions", "openai-
  */
 const GOOGLE_APIS = new Set(["google-generative-ai", "google-vertex"]);
 /**
+ * The Google AI Ultra plan's api (pi 1.9.0, issue #1397). It is not one of GOOGLE_APIS: pi talks to the plan's endpoint
+ * itself, with its own reading of Google's answers (`api/google-interactions-errors.js`), and a 429 there is one of three
+ * things pi tells apart: a per-minute limit, which pi retries; the plan's monthly allowance, one pool every plan model
+ * shares; or a model the plan does not include. pi keeps only Google's message and a hint on the terminal message
+ * (`429 <message> <hint>`), which the bare `429` text rule read as a used-up quota with no reset, all three alike. So a
+ * 429 on this api, and an error event in its 200 stream, are read for Google's details alone (googleInteractionsEvidence).
+ */
+const GOOGLE_PLAN_API = "google-interactions";
+/**
  * The closed subscription quota codes, exported so the worker's copy (worker/src/model-failover-protocol.mjs) is pinned to
  * this list. The two `subscription_sharing_*_limit_exceeded` codes are a ChatGPT subscription's own usage limit and a
  * Business workspace's per-user limit (issue #960): pi-ai lists exactly that pair as non-retryable account limits
  * (`utils/retry.js`). The retryable `subscription_sharing_usage_unavailable` and `subscription_sharing_user_unavailable`
  * are a passing outage, not a quota, and stay out, so they can never pause a connection.
  */
-export const SUBSCRIPTION_QUOTA_CODES = Object.freeze(["usage_limit_reached", "usage_not_included", "rate_limit_exceeded", "quota_exhausted", "subscription_sharing_usage_limit_exceeded", "subscription_sharing_workplace_individual_usage_limit_exceeded"]);
+export const SUBSCRIPTION_QUOTA_CODES = Object.freeze(["usage_limit_reached", "usage_not_included", "rate_limit_exceeded", "quota_exhausted", "subscription_sharing_usage_limit_exceeded", "subscription_sharing_workplace_individual_usage_limit_exceeded", "plan_allowance_exhausted"]);
 const SUBSCRIPTION_CODES = new Set(SUBSCRIPTION_QUOTA_CODES);
 /**
+ * The plan allowance's code (issue #1397), the last of SUBSCRIPTION_QUOTA_CODES. Google names no code for the allowance;
+ * this is pi-dispatch's own name for what googleInteractionsEvidence reads from Google's QuotaFailure, signed only for a
+ * route with an allowance (subscription-routes.mjs `quota.allowance`). No provider's error body can give it: a body that
+ * names it is not read as a code (subscriptionEvidence).
+ */
+export const PLAN_ALLOWANCE_CODE = "plan_allowance_exhausted";
+/**
  * Which providers' answers are read for subscription evidence, and how, is their route's (subscription-routes.mjs, issue
- * #1397): every route provider's error body is read for a closed code; a 429 on a route whose quota is its usage read
- * (`quota.usage`, Claude's) is marked with the provider, so the worker reads that usage again; and a route whose codes
- * may come inside a 200 event stream (`quota.events`, ChatGPT's) has that stream read on its own api.
+ * #1397): the error body of every route provider with no shared allowance is read for a closed code; a 429 on a route
+ * whose quota is its usage read (`quota.usage`, Claude's) is marked with the provider, so the worker reads that usage
+ * again; a route whose codes may come inside a 200 event stream (`quota.events`, ChatGPT's) has that stream read on its
+ * own api; and a route whose models share one allowance (`quota.allowance`, the Google AI Ultra plan's) is read from
+ * Google's structured answer instead (googleInteractionsEvidence, planAllowance).
  */
 const routeOf = (provider) => (SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) ? subscriptionRoute(provider) : null);
 const throttleMarked = (provider) => routeOf(provider)?.quota.usage === true;
 const eventCodes = (model) => routeOf(model?.provider)?.quota.events === true && model.api === subscriptionRoute(model.provider).api;
+/**
+ * The plan's code and provider for an allowance googleInteractionsEvidence read (issue #1397), or nothing: only on a route
+ * whose models share an allowance (`quota.allowance`), on its own api. An allowance read on any other provider of the api
+ * (an overlay's) stays the model's used-up quota, with no connection to pause.
+ */
+const planAllowance = (model, found) => (found?.googleQuota === "allowance" && routeOf(model?.provider)?.quota.allowance && model.api === subscriptionRoute(model.provider).api ? { subscriptionCode: PLAN_ALLOWANCE_CODE, subscriptionProvider: model.provider } : {});
 /** The most one server-sent event's data may hold before the stream reader below stops buffering it. */
 export const SSE_FRAME_CAP = 65_536;
 /**
@@ -67,6 +92,13 @@ export async function googleFailureFromResponse(response, { now = Date.now } = {
 
 /** A failed answer's body, parsed from a clone: at most 64 KiB, within 2 s, or null. Never its text elsewhere. */
 async function readErrorBody(response) {
+	const text = await readBoundedText(response);
+	if (text === null) return null;
+	try { return JSON.parse(text); } catch { return null; }
+}
+
+/** A failed answer's body text, read from a clone: at most 64 KiB, within 2 s, or null. Never kept or passed on. */
+async function readBoundedText(response) {
 	if (typeof response.clone !== "function") return null;
 	let reader;
 	let timer;
@@ -83,7 +115,7 @@ async function readErrorBody(response) {
 			if (length > 65_536) return null;
 			chunks.push(chunk.value);
 		}
-		return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+		return Buffer.concat(chunks).toString("utf8");
 	} catch { return null; }
 	finally { clearTimeout(timer); try { void reader?.cancel().catch(() => {}); } catch {} }
 }
@@ -103,25 +135,152 @@ const GOOGLE_DURATION = /^(\d{1,9})(?:\.(\d{1,9}))?s$/;
 export function googleEvidence(error, now) {
 	if (error === null || typeof error !== "object" || Array.isArray(error)) return null;
 	if (ownField(error, "code") !== 429 && ownField(error, "status") !== "RESOURCE_EXHAUSTED") return null;
-	const details = Array.isArray(ownField(error, "details")) ? ownField(error, "details").slice(0, 16) : [];
-	const typed = (suffix) => details.filter((detail) => typeof ownField(detail, "@type") === "string" && ownField(detail, "@type").endsWith(suffix));
+	const typed = googleDetails(error);
 	const violations = typed("google.rpc.QuotaFailure").flatMap((detail) => (Array.isArray(ownField(detail, "violations")) ? ownField(detail, "violations").slice(0, 16) : []));
 	if (violations.some((violation) => typeof ownField(violation, "quotaId") === "string" && /PerDay/.test(ownField(violation, "quotaId")))) return { googleQuota: "daily" };
-	for (const detail of typed("google.rpc.RetryInfo")) {
+	const delay = retryDelayMs(typed("google.rpc.RetryInfo"));
+	return delay === null ? { googleQuota: "short" } : { googleQuota: "short", resetAt: now() + delay };
+}
+
+/** At most 16 own `details` entries of a Google error object, and a picker of those whose `@type` ends with a suffix. */
+function googleDetails(error) {
+	const details = Array.isArray(ownField(error, "details")) ? ownField(error, "details").slice(0, 16) : [];
+	return (suffix) => details.filter((detail) => typeof ownField(detail, "@type") === "string" && ownField(detail, "@type").endsWith(suffix));
+}
+
+/** The first RetryInfo `retryDelay` that parses, is above 0 and at most MAX_RESET_MS, in milliseconds, or null. */
+function retryDelayMs(retryInfos) {
+	for (const detail of retryInfos) {
 		const delay = ownField(detail, "retryDelay");
 		const match = typeof delay === "string" ? GOOGLE_DURATION.exec(delay) : null;
 		if (match === null) continue;
 		const ms = Number(match[1]) * 1000 + Math.ceil(Number(`0.${match[2] ?? "0"}`) * 1000);
-		if (ms > 0 && ms <= MAX_RESET_MS) return { googleQuota: "short", resetAt: now() + ms };
+		if (ms > 0 && ms <= MAX_RESET_MS) return ms;
 	}
-	return { googleQuota: "short" };
+	return null;
+}
+
+/**
+ * The quota ids pi reads as the plan's allowance (google-interactions-errors.js `isAllowance`): a monthly, 30-day, weekly
+ * or daily quota. Matched as pi matches them, anywhere in the id.
+ */
+const GOOGLE_ALLOWANCE_QUOTA_ID = /Month|Per30Days|Week|PerDay/;
+/**
+ * The shortest `Retry-After`, in seconds, that is a reset rather than Google's short default (pi's `MIN_RESET_SECONDS`,
+ * google-interactions-errors.js: Google sends one such as 30 s when it has no reset time).
+ */
+export const GOOGLE_PLAN_RESET_MIN_SECONDS = 300;
+/** The furthest an allowance's reset may be, the worker's evidence bound (subscription-quota.mjs `resetFutureMs`). */
+const ALLOWANCE_RESET_MAX_MS = 32 * 86_400_000;
+
+/** A numeric `Retry-After`, in seconds, or null. A date in it is not read: pi reads only a number there. */
+function retryAfterSeconds(headers) {
+	const raw = typeof headers?.get === "function" ? headers.get("retry-after") : headers?.["retry-after"];
+	return typeof raw === "string" && /^\d{1,10}(?:\.\d{1,9})?$/.test(raw.trim()) ? Number(raw.trim()) : null;
+}
+
+/**
+ * A QuotaFailure violation's `quotaValue`, an int64 that JSON carries as a number or a string, read as pi reads it
+ * (google-interactions-errors.js `parseErrorBody`): a number, or a string that is not blank through `Number`, so "0.0",
+ * "0x0", "0e0" and "+0" are 0 as they are to pi; anything else, or a value that is not finite, is NaN.
+ */
+function quotaValueOf(violation) {
+	const value = ownField(violation, "quotaValue");
+	const number = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value.trim()) : NaN;
+	return Number.isFinite(number) ? number : NaN;
+}
+
+/**
+ * The QuotaFailure violations pi reads (google-interactions-errors.js `parseErrorBody`), at most 16 of them, or none: pi
+ * reads the FIRST detail whose `@type` ends with `google.rpc.QuotaFailure` and no other, so a later one is never read here
+ * either, and one pi picks that is not a plain object with that type as its own string, or that lies past the first 16
+ * details, gives none. pi throws on a null detail or violation (`d["@type"]`, `v.quotaId`) and says nothing of the quota,
+ * so a body holding one gives none too. Reading less than pi only ever pauses less.
+ */
+function piViolations(error) {
+	const details = Array.isArray(ownField(error, "details")) ? ownField(error, "details") : [];
+	const missing = (value) => value === null || value === undefined;
+	if (details.some(missing)) return [];
+	const first = details.findIndex((detail) => String(detail["@type"]).endsWith("google.rpc.QuotaFailure"));
+	if (first === -1 || first >= 16 || googleDetails(error)("google.rpc.QuotaFailure")[0] !== details[first]) return [];
+	const violations = ownField(details[first], "violations");
+	return Array.isArray(violations) && !violations.some(missing) ? violations.slice(0, 16) : [];
+}
+
+/**
+ * The closed evidence of one error object of the Google AI Ultra plan (issue #1397, GOOGLE_PLAN_API), or null when it is
+ * not a quota refusal (no 429 status, no code 429, no status RESOURCE_EXHAUSTED). It reads what pi's own classifier
+ * reads of a 429 (google-interactions-errors.js `classifyRateLimit`) except Google's message, which it never reads: the
+ * violations of the first QuotaFailure, as pi reads them (piViolations), the first RetryInfo of at most 16 `details`, and
+ * a numeric `Retry-After` the caller read (`retryAfter`, seconds; none in a stream). The violation read is pi's: the first
+ * of those whose quota id names the allowance, else the first. Never more than pi: where pi's message rules make a
+ * monthly violation a model outside the plan (a "limit: 0" in its words, a tier-upgrade text with no retry), this reads
+ * the violation alone, a residual named in INT-RUNNER-EXIT-CODE-PROTOCOL.
+ * - Its `quotaValue` is 0: the model is not on the plan, `not-on-plan`, with no reset. Only that model is used up.
+ * - Its quota id names the allowance: the plan's allowance is used up, `allowance`, with a reset only from a
+ *   `Retry-After` of at least GOOGLE_PLAN_RESET_MIN_SECONDS (cut at 32 days); a shorter one is Google's default, no reset.
+ * - Otherwise a `Retry-After` of at least that long is a limit until then, `short` with that reset cut at six hours; a
+ *   shorter wait is a per-minute limit, `short`, until the first RetryInfo `retryDelay` that parses (as googleEvidence
+ *   reads one), else until the `Retry-After`, else with no reset.
+ */
+export function googleInteractionsEvidence(error, { status = null, retryAfter = null, now = Date.now } = {}) {
+	if (error === null || typeof error !== "object" || Array.isArray(error)) return null;
+	if (status !== 429 && ownField(error, "code") !== 429 && ownField(error, "status") !== "RESOURCE_EXHAUSTED") return null;
+	const typed = googleDetails(error);
+	const violations = piViolations(error);
+	const allowance = (violation) => typeof ownField(violation, "quotaId") === "string" && GOOGLE_ALLOWANCE_QUOTA_ID.test(ownField(violation, "quotaId"));
+	const violation = violations.find(allowance) ?? violations[0];
+	if (violation !== undefined && quotaValueOf(violation) === 0) return { googleQuota: "not-on-plan" };
+	const at = now();
+	const wait = Number.isFinite(retryAfter) && retryAfter >= 0 ? retryAfter * 1000 : null;
+	const reset = wait !== null && wait >= GOOGLE_PLAN_RESET_MIN_SECONDS * 1000;
+	if (violation !== undefined && allowance(violation)) return { googleQuota: "allowance", ...(reset ? { resetAt: Math.ceil(at + Math.min(wait, ALLOWANCE_RESET_MAX_MS)) } : {}) };
+	if (reset) return { googleQuota: "short", resetAt: Math.ceil(at + Math.min(wait, MAX_RESET_MS)) };
+	const delay = retryDelayMs(typed("google.rpc.RetryInfo"));
+	if (delay !== null) return { googleQuota: "short", resetAt: at + delay };
+	return { googleQuota: "short", ...(wait > 0 ? { resetAt: Math.ceil(at + wait) } : {}) };
+}
+
+/**
+ * A Google AI Ultra 429's evidence (issue #1397), read from a clone of its body within readBoundedText's bounds, or null:
+ * not a 429, or a body that is too large, too slow or none of pi's three shapes. pi's shapes
+ * (google-interactions-errors.js `parseErrorBody`): a JSON object, a JSON array of `google.rpc.Status` objects whose first
+ * is read (a 401 and a gateway's 403), and an SSE `event: error` frame whose first `data:` line holds one.
+ */
+export async function googleInteractionsFailureFromResponse(response, { now = Date.now } = {}) {
+	if (response.status !== 429) return null;
+	const text = await readBoundedText(response);
+	if (text === null) return null;
+	const trimmed = text.trim();
+	const json = /^[[{]/.test(trimmed) ? trimmed : trimmed.split("\n").find((line) => line.startsWith("data:"))?.slice(5).trim();
+	let parsed;
+	try { parsed = JSON.parse(json ?? ""); } catch { return null; }
+	const error = ownField(Array.isArray(parsed) ? parsed[0] : parsed, "error");
+	if (error === null || typeof error !== "object" || Array.isArray(error)) return null;
+	// pi reads the details only beside a string `message` (`parseErrorBody`); without one it reads none, and a 429 is then
+	// its per-minute limit, so only the type is asked here, never the text, and the details stay unread.
+	return googleInteractionsEvidence(typeof ownField(error, "message") === "string" ? error : {}, { status: 429, retryAfter: retryAfterSeconds(response.headers), now });
+}
+
+/** What an `errorOf` answers for an event after which the caller reads no further (sseErrorReader). */
+const END_OF_READING = Symbol("end of reading");
+
+/**
+ * The error a Google AI Ultra stream event fails the call with, or null, or END_OF_READING (issue #1397), each as pi reads
+ * the stream (google-interactions.js, its loop and StepConverter `handle`): pi fails a call on exactly the event whose
+ * data's `event_type` is `error`, ignores every other, and reads nothing after `interaction.completed`, where its loop
+ * stops, or after data that is `null`, on which `handle` throws. An error event after either is never read here.
+ */
+function planEventError(_event, data) {
+	if (data === null || (typeof data === "object" && !Array.isArray(data) && data.event_type === "interaction.completed")) return END_OF_READING;
+	return typeof data === "object" && !Array.isArray(data) && data.event_type === "error" ? ownField(data, "error") ?? {} : null;
 }
 
 
 /** One structured error object's closed code and its reset, shared by the 429 body and the event stream. Never its message. */
 function subscriptionEvidence(error, now) {
 	const code = error?.code ?? error?.type;
-	if (!SUBSCRIPTION_CODES.has(code)) return null;
+	if (!SUBSCRIPTION_CODES.has(code) || code === PLAN_ALLOWANCE_CODE) return null;
 	const rawReset = error?.resets_at ?? error?.reset_at;
 	const resetAt = typeof rawReset === "number" ? (rawReset < 10_000_000_000 ? rawReset * 1000 : rawReset) : typeof rawReset === "string" ? Date.parse(rawReset) : NaN;
 	return { subscriptionCode: code, ...(Number.isSafeInteger(resetAt) && resetAt > now() && resetAt <= now() + 32 * 86_400_000 ? { resetAt } : {}) };
@@ -155,8 +314,14 @@ function eventError(event, data) {
  * `thread.*` events are dropped as they pass. Any throw in here ends the reading, never the bytes. A pass-through and
  * not `tee()`: a tee buffers everything for the branch nobody reads and keeps the socket open after pi aborts, where
  * this cancels the source when pi cancels, because `pipeThrough` does.
+ *
+ * `errorOf` says which event fails the call and with what error: the SDK's rule (eventError) by default, and pi's own for
+ * the Google AI Ultra plan's stream (planEventError, issue #1397), which also ends the reading where pi's loop ends
+ * (END_OF_READING). With `endAtUnread` (the plan's stream), an event this reader drops unread, one past SSE_FRAME_CAP or
+ * named `thread.*`, ends the reading as well, since pi reads it and it may be the one pi stops at. So on the plan's stream
+ * every stopping rule here only ever reads less than pi does, never more.
  */
-function sseErrorReader(onError) {
+function sseErrorReader(onError, errorOf = eventError, { endAtUnread = false } = {}) {
 	const decoder = new TextDecoder();
 	let line = "";
 	let lineSkipped = false;
@@ -169,16 +334,16 @@ function sseErrorReader(onError) {
 	const dispatch = () => {
 		const frame = { event, data, hasData, frameSkipped };
 		event = ""; data = ""; hasData = false; frameSkipped = false;
-		if (frame.frameSkipped) return;
+		if (frame.frameSkipped) { if (endAtUnread) done = true; return; }
 		// The SDK delivers an event once it has a name or data; with a name and no data it parses "" and throws.
 		if (!frame.hasData) { if (frame.event !== "") done = true; return; }
 		// The SDK stops at its end marker without parsing it.
 		if (frame.data === "[DONE]") { done = true; return; }
 		// A parse that throws ends the reading (the transform's catch), where the SDK's own parse throws too.
-		const error = eventError(frame.event, JSON.parse(frame.data));
+		const error = errorOf(frame.event, JSON.parse(frame.data));
 		if (error === null) return;
 		done = true;
-		onError(error);
+		if (error !== END_OF_READING) onError(error);
 	};
 	const endLine = () => {
 		const text = line;
@@ -337,6 +502,11 @@ export function classifyProviderFailure(terminal, measured = null) {
 	// used-up quota with no reset): a daily quota is used up, with no reset whatever delay or header came with it, and a
 	// short one with a retry delay is a rate limit until then.
 	if (measured?.googleQuota === "daily") return { kind: "quota-exhausted" };
+	// Issue #1397: the Google AI Ultra plan's 429 (googleInteractionsEvidence). A model the plan does not include is used up
+	// for that model alone, with no reset. The plan's allowance is used up for every plan model, which the plan's code and
+	// provider say, so the worker pauses the whole connection; on any other provider of the api it stays the model's.
+	if (measured?.googleQuota === "not-on-plan") return { kind: "quota-exhausted" };
+	if (measured?.googleQuota === "allowance") return { kind: "quota-exhausted", ...(measured.subscriptionCode === PLAN_ALLOWANCE_CODE && measured.subscriptionProvider ? { subscriptionCode: PLAN_ALLOWANCE_CODE, subscriptionProvider: measured.subscriptionProvider } : {}), ...(Number.isSafeInteger(measured.resetAt) ? { resetAt: measured.resetAt } : {}) };
 	if (measured?.googleQuota === "short" && Number.isSafeInteger(measured.resetAt)) return { kind: "rate-limited", resetAt: measured.resetAt };
 	if (measured?.subscriptionCode && SUBSCRIPTION_CODES.has(measured.subscriptionCode)) return { kind: "quota-exhausted", subscriptionCode: measured.subscriptionCode, subscriptionProvider: measured.subscriptionProvider, ...(Number.isSafeInteger(measured.resetAt) ? { resetAt: measured.resetAt } : {}) };
 	let kind;
@@ -377,10 +547,20 @@ export function installProviderFailureObserver({ ModelRuntime, now = Date.now, f
 	 */
 	const readGoogleEvents = (response, evidence) => readStreamErrors(response, evidence, (error) => googleEvidence(error, now));
 	/**
+	 * The 200 event stream of a Google AI Ultra call (issue #1397), read on its way to pi for the event pi fails the call on,
+	 * `{"event_type":"error","error":{...}}` (planEventError), up to where pi's loop stops and no further, and only
+	 * googleInteractionsEvidence's details taken from it. A stream carries no `Retry-After` of its own, so an allowance read
+	 * here has no reset.
+	 */
+	const readPlanEvents = (response, evidence, model) => readStreamErrors(response, evidence, (error) => {
+		const found = googleInteractionsEvidence(error, { now });
+		return found === null ? null : { ...found, ...planAllowance(model, found) };
+	}, planEventError, { endAtUnread: true });
+	/**
 	 * A 2xx event stream passed through sseErrorReader, the first failing event's evidence (`found`, or null to ignore it)
 	 * merged into THIS call's evidence object in place, and into every nested wrapper's that joins the same response.
 	 */
-	const readStreamErrors = (response, evidence, found) => {
+	const readStreamErrors = (response, evidence, found, errorOf = eventError, options = {}) => {
 		const joined = reading.get(response);
 		if (joined) {
 			joined.targets.add(evidence);
@@ -394,7 +574,7 @@ export function installProviderFailureObserver({ ModelRuntime, now = Date.now, f
 			if (!value) return;
 			state.found = value;
 			for (const target of state.targets) Object.assign(target, value);
-		});
+		}, errorOf, options);
 		const read = new Response(response.body.pipeThrough(reader), { status: response.status, statusText: response.statusText, headers: response.headers });
 		// The SDK names the url in its debug log; a constructed Response has none of its own.
 		try { Object.defineProperty(read, "url", { value: response.url }); } catch {}
@@ -425,8 +605,12 @@ export function installProviderFailureObserver({ ModelRuntime, now = Date.now, f
 						throw error;
 					}
 					const resetAt = resetFromHeaders(response.headers, now());
-					const subscription = routeOf(model.provider) !== null ? await subscriptionFailureFromResponse(response, { now }) : null;
+					const plan = model.api === GOOGLE_PLAN_API;
+					// A route whose models share an allowance, and the plan's api, are read for Google's details below, never for a
+					// code in the error body: such a route signs the plan's code alone (model-failover-protocol.mjs `providerFailureOf`).
+					const subscription = routeOf(model.provider)?.quota.allowance === null && !plan ? await subscriptionFailureFromResponse(response, { now }) : null;
 					const google = GOOGLE_APIS.has(model.api) ? await googleFailureFromResponse(response, { now }) : null;
+					const planFound = plan ? await googleInteractionsFailureFromResponse(response, { now }) : null;
 					const evidence = { status: response.status, ...(resetAt === null ? {} : { resetAt }), ...(throttleMarked(model.provider) && response.status === 429 ? { subscriptionProvider: model.provider } : {}), ...(subscription ? { ...subscription, subscriptionProvider: model.provider } : {}), ...(subscription && !subscription.resetAt && resetFromHeaders(response.headers, now(), 32 * 86_400_000) ? { resetAt: resetFromHeaders(response.headers, now(), 32 * 86_400_000) } : {}) };
 					if (GOOGLE_APIS.has(model.api)) {
 						// A short Google quota keeps the header's reset unless its body gave its own. A 429 whose body could not be
@@ -438,6 +622,16 @@ export function installProviderFailureObserver({ ModelRuntime, now = Date.now, f
 						// would send it to the credential rule ahead of the text rule, and Google's billing refusal (a 403 whose
 						// message asks to enable billing) read as a used-up quota there, so its model cooled and a fallback ran.
 						if (response.status === 401 || response.status === 403) delete evidence.status;
+					}
+					if (plan) {
+						// Issue #1397: a 429's reset is the one Google's answer gives (googleInteractionsEvidence), and a 429 whose body
+						// could not be read keeps none, as on GOOGLE_APIS; a 200's header says nothing of an error in its stream. A 401
+						// or 403 keeps its status, so it is no evidence (classifyProviderFailure) and stays a credential refusal by
+						// pi's message (outcome.mjs `providerAuthRefused`).
+						if (response.status === 429 || (response.status >= 200 && response.status <= 299)) delete evidence.resetAt;
+						if (planFound !== null) Object.assign(evidence, planFound, planAllowance(model, planFound));
+						measured = evidence;
+						return readPlanEvents(response, evidence, model);
 					}
 					measured = evidence;
 					if (GOOGLE_APIS.has(model.api)) return readGoogleEvents(response, evidence);

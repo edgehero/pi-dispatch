@@ -1,6 +1,7 @@
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { SUBSCRIPTION_ADAPTERS, subscriptionAuthView } from "../../subscription-auth-view.mjs";
+import { subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
 import { PROVIDER_AUTH_GUIDES } from "../../provider-help.mjs";
 import { deploymentUnread, hostRowOf } from "./common.mjs";
 
@@ -152,10 +153,16 @@ export function connectionsSubscriptionAuth(view) {
 }
 
 function windowTitle(window) {
+  // Issue #1397: the one allowance every model of a plan shares (the Google AI Ultra plan's), which its refusal writes.
+  if (window.window === "monthly") return "The plan's monthly allowance";
   return `${window.window === "five-hour" ? "Five-hour" : window.window === "seven-day" ? "Seven-day" : "Other"} ${window.scope === "account" ? "account" : window.scope === "scoped" ? "scoped" : "quota"} window`;
 }
 
+/** The period of the allowance the connection's route shares across its models (issue #1397), or null. */
+const allowanceOf = row => (row.provider === null ? null : subscriptionRoute(row.provider).quota.allowance);
+
 function monitoringFocus(row) {
+  if (allowanceOf(row) === "monthly") return "None to choose: the plan has one monthly allowance and no usage windows";
   if (row.quotaWindows === null) return "Not published; all windows shown";
   if (row.quotaWindows.length === 0) return "None selected";
   return row.quotaWindows.length === 2 ? "Five-hour and seven-day account windows" : row.quotaWindows[0] === "five-hour" ? "Five-hour account window" : "Seven-day account window";

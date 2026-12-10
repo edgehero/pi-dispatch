@@ -209,3 +209,31 @@ test("issue #1293 PR 6b: the owner host's row decides the way in: its worker's b
   assert.doesNotMatch(unread, /data-action="host-auth-/);
   assert.match(text(unread), /The deployment could not be read, so this page asks no host for these\./); assert.ok(folded(unread));
 });
+
+test("issue #1397: a Google AI Ultra connection shows the plan's monthly allowance its refusal wrote, and no five-hour or seven-day window it does not have", () => {
+  // The page writes an apostrophe as an entity; these words are read as a person reads them.
+  const words = (value) => text(value).replace(/&#39;/g, "'");
+  const google = (quota) => consoleSubscriptionFixture(NOW, v => Object.assign(v.connections[0], { id: "ultra", provider: "google-ai-ultra", adapter: "google-ai-ultra", quotaWindows: [], extraUsage: "unknown", quota }));
+  const monthly = (resetAt) => ({ id: "provider-error", window: "monthly", scope: "account", usedPercent: null, resetAt, state: "exhausted" });
+  // Nothing written yet: no window at all, where a usage route shows its two as unknown.
+  const fresh = google(null);
+  assert.deepEqual(fresh.connections[0].quota.windows, []);
+  assert.deepEqual(consoleSubscriptionFixture(NOW, v => { v.connections[0].quota = null; }).connections[0].quota.windows.map(w => w.window), ["five-hour", "seven-day"], "a usage route keeps its two placeholders");
+  const none = words(draw("models", fresh));
+  assert.ok(none.includes("None to choose: the plan has one monthly allowance and no usage windows"));
+  assert.ok(!none.includes("Five-hour") && !none.includes("Seven-day") && !none.includes("None selected"));
+  // The allowance with Google's reset: the connection waits until then.
+  const reset = NOW + 12 * 86_400_000;
+  const waiting = google({ version: 2, observedAt: NOW - 10_000, fresh: true, state: "exhausted", until: reset, blockedUnknownReset: false, trialAvailable: false, retestAt: null, windows: [monthly(reset)], extraUsage: { enabled: null } });
+  assert.deepEqual(waiting.connections[0].quota.windows.map(w => [w.window, w.state, w.resetAt]), [["monthly", "exhausted", reset]]);
+  for (const role of ["operator", "viewer", "agent"]) {
+    const doc = words(draw("models", role === "agent" ? subscriptionAuthForAgent(waiting) : waiting, { role }));
+    assert.ok(doc.includes("The plan's monthly allowance") && doc.includes("Resets 2026-11-12 12:00:00 UTC") && doc.includes("Observed exhausted."), role);
+    assert.ok(doc.includes("Waiting until 2026-11-12 12:00:00 UTC"), role);
+    assert.ok(!doc.includes("Five-hour") && !doc.includes("Seven-day") && !doc.includes("Other account window"), role);
+  }
+  // With no reset: the six-hour retest, in the words every provider refusal has.
+  const retest = words(draw("models", google({ version: 2, observedAt: NOW - 10_000, fresh: true, state: "exhausted", until: null, blockedUnknownReset: true, trialAvailable: false, retestAt: NOW + 6 * 3_600_000, trialClaimedAt: null, windows: [monthly(null)], extraUsage: { enabled: null } })));
+  assert.match(retest, /The plan's monthly allowance Usage unknown\. Reset unknown\. Observed exhausted\./);
+  assert.match(retest, /One job retests the connection from 2026-10-31 18:00:00 UTC/);
+});

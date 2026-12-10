@@ -3262,11 +3262,17 @@ adversarial passes did.
     again; every other refusal is transient). Not measured: the bodies Google sends for a revoked grant, a disabled
     client, an account that left the plan, or rate limiting on the token endpoint, and whether any of them should end
     the connection rather than keep it.
-  - **Quota ids and Retry-After.** A model call over the monthly allowance, and one on a model outside the plan, are
-    to be read from Google's structured answer (a later change of issue #1397: the job path landed without it). Not
-    measured: the quota ids Google
-    names, whether a `Retry-After` header or a reset time comes with them, and what a per-minute limit looks like
-    beside the monthly one.
+  - **Quota ids and Retry-After (AMENDED 2026-12-10, #1397, the quota evidence).** A model call over the monthly
+    allowance, and one on a model outside the plan, are read from Google's structured answer as pi 1.9.0's own
+    classifier reads it (`INT-RUNNER-EXIT-CODE-PROTOCOL`, "The Google AI Ultra plan's quota details"): a QuotaFailure
+    limit of 0 is a model outside the plan, a quota id naming a month, 30 days, a week or a day is the allowance, and a
+    `Retry-After` of 300 seconds or more is a reset. Measured against pi's code and stubbed bodies only. Not measured:
+    the quota ids Google names (the stubs use ids such as `GenerateRequestsPerMonthPerUser`, which match pi's pattern
+    and are not Google's known ids), whether a zero limit is how Google answers a model outside the plan, whether a
+    `Retry-After` comes with the allowance and how far ahead (with none, one job retests the connection every six
+    hours until the month turns), whether the error event of a 200 stream ever
+    carries the allowance, and what a per-minute limit looks like beside the monthly one (a per-minute answer with a
+    `Retry-After` of 300 seconds or more is read as a rate limit on the model, never as the allowance).
   - **The access token's format.** The route's token shape (`google-bearer`) refuses only what a bearer cannot be
     (whitespace, non-ASCII, under 20 or over 4096 characters, a Gemini API key's `AIza` start). Not measured: whether
     the plan's tokens are today's `ya29.` tokens, and their lifetime (pi assumes 3599 seconds when Google names none).
@@ -3486,3 +3492,4 @@ adversarial passes did.
 | 2026-12-10 (#1394, named locks) | **`OQ-008` AMENDED**, status RESOLVED as before, a bullet "Holds, and why a named lock's line is allowed": a lock is declared in the file and carried on the job, never toggled in Valkey; its claim is a container's, owned by the reaper; its line counts no container and grants no room, orders the waiting jobs by age, drops a waiter not seen for a minute, and rebuilds itself when lost. |
 | 2026-12-10 (#1397: the Google AI Ultra connection and its sign-in) | NEW **`OQ-064`**, what only a live Google AI Ultra account shows: the 7-day grant, the DPoP nonce exchange, real error bodies, quota ids and `Retry-After` values, the access token's format, whether Google accepts pi's client for pi-dispatch, and that no account subject is kept (two connections on one Google account keep separate quota). Everything in the sign-in and renewal runs against pi's pinned code and a stub of Google's token endpoint. |
 | 2026-12-10 (#1397: the job path for the Google AI Ultra plan) | **`OQ-064` AMENDED**, three items a live account would settle now that a job runs on the plan: the bearer from a job (pi sends the access token as a plain bearer with no DPoP proof, from the job's network; whether Google accepts it there, whether the token is DPoP-bound after all, whether jobs may share one token), a token near its expiry (the runner stops a job before it sends an expired token; Google's answer to one that expires mid-stream is not known), and the allowance at list price (`run.maxSubscriptionUsd` refused as `auth-allowance-unmeasured` until the plan is priced at the Gemini API list price; whether the plan's usage counts match the API's). The quota item says the job path landed without the quota codes, and "What would close it" no longer waits for the job path. Status UNCHANGED, OPEN. |
+| 2026-12-10 (#1397: the Google AI Ultra plan's quota evidence) | **`OQ-064` AMENDED**, its quota item: the allowance and a model outside the plan are now read from Google's structured answer as pi's classifier reads it (a zero limit, a month to day quota id, a `Retry-After` of at least 300 s), against stubs only; what stays unmeasured: Google's real quota ids, whether a zero limit is its answer for a model outside the plan, whether and how far ahead a `Retry-After` comes with the allowance (with none, a six-hour retest until the month turns), the allowance in a 200 stream, and the per-minute answer beside it. Status UNCHANGED, OPEN. |

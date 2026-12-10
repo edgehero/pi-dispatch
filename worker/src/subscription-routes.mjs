@@ -53,6 +53,13 @@
  * - `quota.normalizer`: which normalizer reads the adapter's usage payload (subscription-quota.mjs), or null for a route
  *   whose adapter reads no usage (`usage: false` in community-auth-metadata.mjs).
  * - `quota.events`: a quota code may come as an error event inside a 200 event stream on `api`, which the runner reads.
+ * - `quota.allowance`: the period of the one allowance every model of the route shares, or null. On a route with one
+ *   ("monthly", the Google AI Ultra plan) the runner reads a refusal of that allowance from the provider's structured
+ *   answer on `api` (provider-failure.mjs `googleInteractionsEvidence`), never from a code in its error body, and signs
+ *   `plan_allowance_exhausted`, a code of pi-dispatch's own, which the worker records as a window of that period
+ *   (subscription-quota.mjs `normalizeSubscriptionQuotaError`). A route with none signs only the codes its provider
+ *   names in its error body, recorded as an `other` window. Never both: the failover wire refuses the plan's code for a
+ *   route with none, and every other code for a route with one (model-failover-protocol.mjs `providerFailureOf`).
  * - `refreshFetch`: where the runner swaps in a renewed token at the transport and repeats a 401 once
  *   (subscription-refresh-fetch.mjs), or null: a POST to `path` on `baseUrl`'s origin whose `header` holds `scheme`, a
  *   space and a token this job was issued, and that carries none of the `unless` headers (another credential, which is
@@ -82,7 +89,7 @@ export const SUBSCRIPTION_ROUTES = freeze({
 		decisions: false,
 		catalog: "openai-codex",
 		priced: true,
-		quota: { usage: false, needsUsage: false, extraUsage: false, reserve: false, normalizer: "openai", events: true },
+		quota: { usage: false, needsUsage: false, extraUsage: false, reserve: false, normalizer: "openai", events: true, allowance: null },
 		refreshFetch: null,
 	},
 	anthropic: {
@@ -102,14 +109,15 @@ export const SUBSCRIPTION_ROUTES = freeze({
 		decisions: true,
 		catalog: null,
 		priced: true,
-		quota: { usage: true, needsUsage: true, extraUsage: true, reserve: true, normalizer: "claude", events: false },
+		quota: { usage: true, needsUsage: true, extraUsage: true, reserve: true, normalizer: "claude", events: false, allowance: null },
 		refreshFetch: { path: "/v1/messages", header: "authorization", scheme: "Bearer", unless: ["x-api-key"] },
 	},
 	// Issue #1397: the Google AI Ultra plan (pi 1.9.0), pi's own provider with a sign-in and no key variable. Its owner
 	// host signs in and renews with pi's pinned protocol code (oauth-google-ai-ultra.mjs); a job gets only the access
 	// token, which the runner sends as the one `Authorization` bearer of each call over an `oauth` stand-in in pi's store
 	// (image/runner/src/subscription-credentials.mjs). Google reports no usage windows and sells no extra usage on the
-	// plan, and pi prices its models at $0.
+	// plan, and pi prices its models at $0. Its four models share one monthly allowance, which a refusal names in Google's
+	// structured answer.
 	"google-ai-ultra": {
 		provider: "google-ai-ultra",
 		name: "Google AI Ultra",
@@ -127,7 +135,7 @@ export const SUBSCRIPTION_ROUTES = freeze({
 		decisions: false,
 		catalog: "google-ai-ultra",
 		priced: false,
-		quota: { usage: false, needsUsage: false, extraUsage: false, reserve: false, normalizer: null, events: false },
+		quota: { usage: false, needsUsage: false, extraUsage: false, reserve: false, normalizer: null, events: false, allowance: "monthly" },
 		refreshFetch: null,
 	},
 });

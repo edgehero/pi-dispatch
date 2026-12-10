@@ -657,7 +657,8 @@ no longer kept.
 | Connections file (`PI_AUTH_CONNECTIONS_FILE`) | A new row shape for `google-ai-ultra`, with `client` and `acceptsGoogleUnpaidServicesTerms`. Every existing row parses as before and keeps its binding signature, so a job admitted before the upgrade is not refused after it. |
 | Private auth store | A Google connection's file also holds its DPoP key, Google's last nonce, the client id and when the grant began. Other connections' files are unchanged. |
 | Run records | Three new reasons, `auth-policy-google-client`, `auth-policy-unpaid-terms` and `auth-allowance-unmeasured`, and `notionalProviders` may name `google-ai-ultra`: a plan call is notional, and pi prices it at $0. |
-| Valkey keys, triggers file | UNCHANGED, checked. A sign-in's published record may hold a `notice` step, which only this release's console reads. |
+| Valkey keys, triggers file | No new key, and the triggers file is UNCHANGED, checked. A sign-in's published record may hold a `notice` step, which only this release's console reads. A Google connection's `dispatch:subscription-quota:<digest>` record may hold a `monthly` window, the plan's allowance used up, which only this release writes or reads: a worker of an earlier release never binds the plan. |
+| Failover evidence | A job's signed `providerFailure` (in its run record and its model attempt key) may carry the code `plan_allowance_exhausted` with `subscriptionProvider` `google-ai-ultra`. Only a job on the plan carries it, and an earlier release runs none. |
 | Credential drop | A `google-ai-ultra` row may appear in a running job's drop (the access token alone); the version-1 shape is unchanged. |
 | Mixed versions | Release the job image, the worker and the console together, and upgrade every host before a Google row is added. A job image from before this release has no `googleAiUltraAuth` and refuses a Google entry; the worker refuses such a job before it reaches that image. The receiver has none. |
 

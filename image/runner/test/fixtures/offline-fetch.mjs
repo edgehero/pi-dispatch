@@ -18,7 +18,9 @@
  *   OFFLINE_FETCH_TOOL    the parent's tool: a request offering it is the parent's (`who: "root"`), and its first call is
  *                         answered with a call of that tool, with OFFLINE_FETCH_ARGS (JSON) as its arguments;
  *   OFFLINE_FETCH_PROBES  a JSON object, name to text: whether the request's body holds that text (in its JSON form);
- *   OFFLINE_FETCH_ANSWER  the text a request that is not the parent's first one is answered with.
+ *   OFFLINE_FETCH_ANSWER  the text a request that is not the parent's first one is answered with;
+ *   OFFLINE_FETCH_GOOGLE_REFUSAL  a JSON `{ status, headers, body }` the plan's interactions route answers with instead
+ *                         of its text (issue #1397: a refusal of the plan, `body` the text sent as it is).
  */
 import { appendFileSync } from "node:fs";
 import net from "node:net";
@@ -117,6 +119,10 @@ async function answerGoogle(request) {
 	const body = JSON.parse(await request.text());
 	const authorization = request.headers.get("authorization");
 	record({ who: "child", google: true, model: body.model, token: typeof GOOGLE_TOKEN === "string" && authorization === `Bearer ${GOOGLE_TOKEN}`, standIn: typeof authorization === "string" && authorization.includes("pi-dispatch-subscription"), apiKey: request.headers.has("x-goog-api-key") || request.headers.has("x-goog-user-project") });
+	if (process.env.OFFLINE_FETCH_GOOGLE_REFUSAL) {
+		const refusal = JSON.parse(process.env.OFFLINE_FETCH_GOOGLE_REFUSAL);
+		return new Response(refusal.body, { status: refusal.status, headers: refusal.headers });
+	}
 	const data = (value) => `data: ${JSON.stringify(value)}\n\n`;
 	return stream([
 		data({ event_type: "step.start", index: 0, step: { type: "model_output" } }),
