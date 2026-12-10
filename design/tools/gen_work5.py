@@ -182,7 +182,7 @@ def projectsettings_page():
             ("An agent may switch merging back to shadow (#1315)", "it only narrows; a person turns shadow off", False)]
     rows_ = "".join(f'<li class="setr"><span><b>{a}</b><small>{b}</small></span><span class="wf-sw{" wf-sw--on" if on else ""}" role="switch" aria-checked="{"true" if on else "false"}"></span></li>' for a, b, on in opts)
     defaults = wcard("Defaults this project opts out of", f'<ul class="setl">{rows_}</ul>' +
-                     note("On for every project unless it opts out here, as the owner decided on 9 Dec. Turning one off applies at once; turning it back on needs Confirm. api opted out of the last one on 3 Dec."),
+                     note("On for every project unless it opts out here, as the owner decided on 9 Dec. Turning one off applies at once; turning it back on needs Confirm. api opted out of the last one on 3 Dec. Kept in projects.json, so losing Valkey never turns one back on."),
                      id_="p-wps-defaults")
     delete = wcard("Delete api", say("Refused while the scoped limit, the secret bundle api-test or an envelope floor names it. Remove those first.", "attention", "fix") +
                    acts(btn("Delete", "danger", "")), id_="p-wps-delete")

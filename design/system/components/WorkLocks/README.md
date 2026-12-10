@@ -6,7 +6,7 @@ System > Fleet > Locks: each named lock, the automations that name it, who holds
 - **Locks**: name, the automations that name it, the holder, how many wait.
 - **Who waits**: oldest first by when the job was made, how long, when it gives up; Cancel. A waiting job holds no project slot.
 - **Held now**: the holder, its machine, what the hold covers, its claim.
-- **How a lock is set**: One at a time with, in an automation's form (`run.locks`, up to 4 names); the wait limit.
+- **How a lock is set**: One at a time with, in an automation's form (`run.locks`, up to 4 names); the wait limit, 2h by default and changeable in Settings.
 - **Every state**: free, held, its machine stopped, container not confirmed gone, gave up waiting (`lock-wait-expired`), holder not known, an older worker.
 
 **Panels.** `p-wlk-list`, `p-wlk-line`, `p-wlk-held`, `p-wlk-how`, `p-wlk-states`.
