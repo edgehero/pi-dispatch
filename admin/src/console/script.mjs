@@ -1400,16 +1400,56 @@ ${FIT_JS}
   var setupPrivateEnded = false;
   var setupInviteBox = null;
   var setupInviteTimer = null;
+  // Issue #1293 (PR 5): the actions whose form holds a private value (a provider key, a host's secret): never kept for
+  // Preview again, the field cleared as it is sent, the preview cancelled with its reply, and the field cleared on pagehide
+  // and sign-out. A webhook secret generated on confirm is shown once (showSecretOnce) and forgotten the same way.
+  var PRIVATE_KEY_ACTIONS = ["setup-provider-key", "setup-provider-key-replace", "host-secret-add", "host-secret-replace"];
+  function isPrivateKey(action) { return PRIVATE_KEY_ACTIONS.indexOf(action) >= 0; }
+  function heldPrivately(action) { return typeof action === "string" && (action.indexOf("setup-") === 0 || isPrivateKey(action)); }
+  var secretShownBox = null;
+  var secretShownTimer = null;
   function clearProviderKeyFields() {
-    var fields = typeof document.querySelectorAll === "function" ? document.querySelectorAll('form[data-provider-key-form] input[name="value"]') : [];
+    var fields = typeof document.querySelectorAll === "function" ? document.querySelectorAll('form[data-provider-key-form] input[name="value"], form[data-secret-form] input[name="value"]') : [];
     for (var pk = 0; pk < fields.length; pk++) fields[pk].value = "";
   }
   function endSetupPrivate() {
     setupPrivateEnded = true;
     clearProviderKeyFields();
     forgetSetupInvitation();
+    forgetSecretShown();
     // Invalidate in-flight previews too, so a late reply cannot restore Confirm after navigation or sign-out.
-    if (slot && typeof slotAction === "string" && slotAction.indexOf("setup-") === 0) closeSlot();
+    if (slot && heldPrivately(slotAction)) closeSlot();
+  }
+  function forgetSecretShown() {
+    if (secretShownTimer !== null && typeof clearTimeout === "function") clearTimeout(secretShownTimer);
+    secretShownTimer = null;
+    if (secretShownBox) secretShownBox.textContent = "This secret is no longer shown here, and the console keeps no copy. Generate another if it was not pasted.";
+    secretShownBox = null;
+  }
+  // Issue #1293 (PR 5): a webhook secret the console generated and its host could not set at the forge, shown once in
+  // the slot with Copy, in this page's memory alone (never storage, never the URL), for at most five minutes.
+  function showSecretOnce(shown, note) {
+    if (setupPrivateEnded || signingOut || !shown || typeof shown.value !== "string" || !(new RegExp("^[0-9a-f]{64}$")).test(shown.value)) return false;
+    forgetSecretShown();
+    var forge = typeof shown.forge === "string" && /^[A-Za-z ]{1,20}$/.test(shown.forge) ? shown.forge : "the forge";
+    var key = typeof shown.key === "string" && /^[A-Z_][A-Z0-9_]{0,127}$/.test(shown.key) ? shown.key : "the secret";
+    slotSays((typeof note === "string" && note ? note.charAt(0).toUpperCase() + note.slice(1) + ". " : "") + key + " is written. Copy it now and paste it into " + forge + "'s webhook form for this receiver: it is shown only here, once, and never again.");
+    var message = inSlot("[data-slot-message]");
+    if (!message || typeof document.createElement !== "function") return false;
+    var box = document.createElement("div");
+    box.setAttribute("data-secret-shown", "");
+    box.setAttribute("role", "status");
+    var command = document.createElement("div"); command.className = "cmd";
+    var code = document.createElement("code"); code.textContent = shown.value;
+    var copy = document.createElement("button"); copy.setAttribute("type", "button"); copy.hidden = true;
+    copy.setAttribute("data-copy", ""); copy.className = "btn btn--sm"; copy.textContent = "Copy";
+    command.appendChild(code); command.appendChild(copy); box.appendChild(command);
+    message.after(box);
+    secretShownBox = box;
+    copyButtons(box);
+    secretShownTimer = later(forgetSecretShown, 5 * 60 * 1000);
+    slotDisable("[data-cancel]", false);
+    return true;
   }
   if (typeof window !== "undefined" && window && typeof window.addEventListener === "function") {
     window.addEventListener("pagehide", endSetupPrivate);
@@ -1426,7 +1466,7 @@ ${FIT_JS}
     setupInviteBox = null;
   }
   function cancelSetupTicket() {
-    if (!slotTicket || typeof slotAction !== "string" || slotAction.indexOf("setup-") !== 0) return;
+    if (!slotTicket || !heldPrivately(slotAction)) return;
     var ticket = slotTicket, action = slotAction;
     slotTicket = null;
     post("/api/act/" + action + "/cancel", { ticket: ticket }, true).catch(function () { /* expiry and session cleanup remain the backstop */ });
@@ -1741,7 +1781,7 @@ ${FIT_JS}
     var body;
     fieldErrors(form, null);
     try { body = bodyOf(form); } catch (e) { fieldErrors(form, e.message); slotSays(e.message + "; nothing was sent."); return; }
-    var privateKey = action === "setup-provider-key" || action === "setup-provider-key-replace";
+    var privateKey = isPrivateKey(action);
     slotBody = privateKey ? null : body;
     if (privateKey && typeof form.querySelector === "function") {
       var keyField = form.querySelector('input[name="value"]');
@@ -1749,14 +1789,14 @@ ${FIT_JS}
     }
     var becauseRun = document.body.getAttribute("data-because-run");
     if (becauseRun && CONFIG_FIX_ACTIONS.indexOf(action) >= 0) body.becauseRun = becauseRun;
-    var controller = action.indexOf("setup-") === 0 && typeof AbortController === "function" ? new AbortController() : null;
+    var controller = heldPrivately(action) && typeof AbortController === "function" ? new AbortController() : null;
     slotPreviewController = controller;
     var previewRequest = post("/api/act/" + action + "/preview", body, true, controller ? controller.signal : undefined);
     if (privateKey) body.value = undefined;
     previewRequest.then(function (r) {
       if (slotPreviewController === controller) slotPreviewController = null;
       if (mine !== slotGen) {
-        if (action.indexOf("setup-") === 0 && r.ok && r.body && typeof r.body.ticket === "string") post("/api/act/" + action + "/cancel", { ticket: r.body.ticket }, true).catch(function () {});
+        if (heldPrivately(action) && r.ok && r.body && typeof r.body.ticket === "string") post("/api/act/" + action + "/cancel", { ticket: r.body.ticket }, true).catch(function () {});
         return;
       }
       var b = r.body || {};
@@ -1794,6 +1834,11 @@ ${FIT_JS}
       if (c.ok) {
         if (slotAction === "setup-viewer-add" && b.invitation) {
           if (!showSetupInvitation(b.invitation, confirmStarted, b.viewer)) slotSays("The viewer was created, but the private invitation could not be displayed safely. Mint a new link on the host; do not add the viewer again.");
+          return;
+        }
+        // Issue #1293 (PR 5): a generated webhook secret its host could not set at the forge, shown once, never reloaded away.
+        if (slotAction === "host-webhook-secret" && b.secretShown) {
+          if (!showSecretOnce(b.secretShown, b.note)) slotSays("The secret was written on its host, but it could not be shown here safely. Generate another through Replace; it was not kept.");
           return;
         }
         // Adoption is a distinct human act. Keep the exact confirmed reply in memory, never in a URL or storage,
@@ -2014,7 +2059,25 @@ ${FIT_JS}
     var control = ev && ev.target;
     var form = control && typeof control.closest === "function" ? control.closest("form[data-provider-key-form]") : null;
     if (form && (control.name === "provider" || control.hasAttribute("data-provider-key-mode"))) syncProviderKeyForm(form, true);
+    // Issue #1293 (PR 5): a host secret's Add or Replace is its own action; changing it drops what was typed.
+    var secretForm = control && typeof control.closest === "function" ? control.closest("form[data-secret-form]") : null;
+    if (secretForm && (control.hasAttribute("data-secret-mode") || control.name === "key")) syncSecretForm(secretForm, true);
   });
+  function syncSecretForm(form, discardInput) {
+    if (!form || typeof form.querySelector !== "function") return;
+    var mode = form.querySelector("[data-secret-mode]");
+    if (!mode) return;
+    if (discardInput) {
+      var value = form.querySelector('input[name="value"]');
+      if (value) value.value = "";
+      if (slotForm === form && slot && !slot.hidden) closeSlot();
+      fieldErrors(form, null);
+    }
+    var replace = mode.value === "replace";
+    form.setAttribute("data-action", replace ? "host-secret-replace" : "host-secret-add");
+    var label = form.querySelector("[data-secret-label]");
+    if (label) label.textContent = replace ? "Preview replacing it" : "Preview adding it";
+  }
   document.addEventListener("click", function (ev) {
     var button = ev && ev.target && typeof ev.target.closest === "function" ? ev.target.closest("[data-provider-pick]") : null;
     if (!button || button.disabled) return;

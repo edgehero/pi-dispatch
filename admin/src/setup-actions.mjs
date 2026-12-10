@@ -8,6 +8,7 @@ import { apiKeyVariable, nonApiKeyKind, needsHostAuthentication } from "@edgeher
 import { acquireSetupLock, setupDeploymentIdentity } from "@edgehero/pi-dispatch/setup-lock";
 import { PROVIDER_KEY_NAMES } from "./provider-key-names.mjs";
 import { providerKeyOrder } from "./provider-inventory.mjs";
+import { PRIVATE_INPUT_MAX, PRIVATE_INPUT_TTL_MS, PRIVATE_KEY_PENDING, makePrivateInputs } from "./private-inputs.mjs";
 
 // Issue #1293 (PR 4): the child's two `.env` operations are no Set up action of their own: the console reaches them only
 // through a host's settings actions (`host-env-set`, `host-env-unset`), for a key the registry classes `local`.
@@ -16,8 +17,8 @@ export const SETUP_ACTION_NAMES = Object.freeze([...SETUP_OPERATIONS.filter((nam
 export const SETUP_CHILD_NAMES = Object.freeze([...SETUP_ACTION_NAMES, ...SETUP_ENV_OPERATIONS]);
 const isSetupEnvAction = (action) => SETUP_ENV_OPERATIONS.includes(action);
 const ENV_KEY_NAME = /^[A-Z_][A-Z0-9_]{0,127}$/;
-export const SETUP_PRIVATE_TTL_MS = 60_000;
-export const SETUP_PRIVATE_MAX = 32;
+export const SETUP_PRIVATE_TTL_MS = PRIVATE_INPUT_TTL_MS;
+export const SETUP_PRIVATE_MAX = PRIVATE_INPUT_MAX;
 const STARTS_WORKER = new Set(["setup-worker-install", "setup-worker-start", "setup-worker-restart"]);
 export const isSetupKeyAction = action => action === "setup-provider-key" || action === "setup-provider-key-replace";
 const KEY_SLOT = name => typeof name === "string" && /^[A-Z][A-Z0-9_]*$/.test(name) && nonApiKeyKind(name) === null;
@@ -50,9 +51,17 @@ const configurationDrift = exposure => exposure?.reason === "configuration-drift
 const stepOf = action => isSetupEnvAction(action) ? "env" : action.startsWith("setup-worker-") ? "worker" : action.startsWith("setup-receiver-") ? "forge" : action === "setup-egress-start" ? "egress" : isSetupKeyAction(action) ? "provider" : action === "setup-doctor" ? "doctor" : "token";
 const safeId = value => typeof value === "string" && /^[0-9a-f]{32}$/.test(value);
 
-/** All dependencies are explicit; production supplies the fixed worker child and the real session/token readers. */
-export function makeSetupActions({ broker, enabled = false, reason = null, operations = SETUP_ACTION_NAMES, deployment, tokensPath, provider = null, readExposure = async () => ({ complete: false }), sessions, readTokens, isAuthorized, now = Date.now, fs = nodeFs, random = randomBytes, mintCode = mintLoginCode, interval = setInterval, clearIntervalFn = clearInterval, ttlMs = SETUP_PRIVATE_TTL_MS, maxPrivate = SETUP_PRIVATE_MAX } = {}) {
-  const held = new Map();
+/**
+ * All dependencies are explicit; production supplies the fixed worker child and the real session/token readers.
+ * `privateInputs` is the console's one private input store (`private-inputs.mjs`, issue #1293 PR 5), shared with a host's
+ * sealed secrets so one key per session and 32 per process hold across both; without one this module keeps its own.
+ */
+export function makeSetupActions({ broker, enabled = false, reason = null, operations = SETUP_ACTION_NAMES, deployment, tokensPath, provider = null, readExposure = async () => ({ complete: false }), sessions, readTokens, isAuthorized, now = Date.now, fs = nodeFs, random = randomBytes, mintCode = mintLoginCode, interval = setInterval, clearIntervalFn = clearInterval, ttlMs = SETUP_PRIVATE_TTL_MS, maxPrivate = SETUP_PRIVATE_MAX, privateInputs = null } = {}) {
+  const store = privateInputs ?? makePrivateInputs({ now, random, interval, clearIntervalFn, ttlMs, max: maxPrivate });
+  const ownStore = privateInputs === null;
+  const held = store.held;
+  /** This module's own entries in the shared store: a secret's preview is never this module's to discard or redeem. */
+  const mine = () => [...held.entries()].filter(([, entry]) => entry.owner === "setup");
   const receipts = new Map();
   const progress = new Map();
   const active = new Map();
@@ -74,7 +83,7 @@ export function makeSetupActions({ broker, enabled = false, reason = null, opera
   const granted = () => enabled === true && !closed && sameDeployment();
   function authorized(session) {
     if (!sameDeployment()) {
-      for (const ref of held.keys()) discard(ref);
+      for (const [ref] of mine()) discard(ref);
       for (const entry of active.values()) entry.controller.abort();
       receipts.clear();
       return false;
@@ -88,21 +97,17 @@ export function makeSetupActions({ broker, enabled = false, reason = null, opera
     } catch { return false; }
   }
   function discard(ref) {
-    const entry = held.get(ref);
-    if (!entry) return;
-    entry.value?.fill(0);
-    entry.value = null;
-    held.delete(ref);
-    entry.stopListening?.();
-    entry.controller?.abort();
+    if (held.get(ref)?.owner === "setup") store.discard(ref);
   }
   function endSession(id) {
-    for (const [ref, entry] of held) if (entry.session.id === id) discard(ref);
+    // Sign-out ends every private input of the session, a sealed secret's included: the store is one.
+    store.endSession(id);
     for (const entry of active.values()) if (entry.session.id === id) entry.controller.abort();
   }
   function sweep() {
     const at = now();
-    for (const [ref, entry] of held) if (entry.expiresAt <= at || !authorized(entry.session)) discard(ref);
+    // The store's own sweep asks each entry's `authorized` (this module's for its own) and its expiry.
+    store.sweep();
     for (const [id, receipt] of receipts) if (receipt.expiresAt <= at) receipts.delete(id);
     for (const entry of active.values()) if (!authorized(entry.session)) entry.controller.abort();
   }
@@ -110,11 +115,9 @@ export function makeSetupActions({ broker, enabled = false, reason = null, opera
   timer?.unref?.();
   function hold(action, session, data, value) {
     sweep();
-    if (isSetupKeyAction(action) && [...held.values()].some(e => isSetupKeyAction(e.action) && e.session.id === session.id)) return problem("A private key preview is already pending. Cancel it before entering another key.");
-    if (held.size >= maxPrivate) return problem("Setup has reached its private preview limit. Confirm or cancel an existing preview before retrying.", 429);
-    const ref = random(16).toString("hex");
-    const expiresAt = now() + Math.min(ttlMs, SETUP_PRIVATE_TTL_MS);
-    held.set(ref, { action, session: { ...session }, ...data, value: value ? Buffer.from(value, "utf8") : null, expiresAt });
+    const got = store.hold({ ...data, owner: "setup", action, session, value: value ? value : null, key: isSetupKeyAction(action), authorized });
+    if (got.refusal) return problem(got.refusal === PRIVATE_KEY_PENDING ? got.refusal : "Setup has reached its private preview limit. Confirm or cancel an existing preview before retrying.", got.status);
+    const ref = got.ref, expiresAt = got.expiresAt;
     return { target: action === "setup-viewer-add" || action === "setup-viewer-revoke" ? data.name : stepOf(action), payload: { setupRef: ref }, ttlMs: expiresAt - now(), expiresAt, onDiscard: () => discard(ref) };
   }
   function tokenSnapshot() {
@@ -210,11 +213,9 @@ export function makeSetupActions({ broker, enabled = false, reason = null, opera
   }
   async function apply(action, entry, { session } = {}) {
     const ref = entry.payload?.setupRef;
-    const privateEntry = held.get(ref);
-    // Redemption burns private input even when the caller/action is wrong.
-    held.delete(ref);
+    // Redemption burns private input even when the caller/action is wrong; another writer's entry is never this one's.
+    const privateEntry = held.get(ref)?.owner === "setup" ? store.take(ref) : null;
     if (!privateEntry) return invalid("The private setup preview expired or was cancelled. Enter its inputs and preview again.");
-    privateEntry.stopListening?.();
     const controller = new AbortController();
     let viewerLock;
     try {
@@ -298,7 +299,7 @@ export function makeSetupActions({ broker, enabled = false, reason = null, opera
   // `granted` alone, for a page that only needs to know whether to send a person to /setup (issue #849): the deployment check, without the provider read `state` makes.
   return { preview, apply, state, discard, endSession, granted,
     cancel({ sessionId, ref }) { const entry = held.get(ref); if (entry?.session.id === sessionId) discard(ref); },
-    close() { closed = true; clearIntervalFn(timer); for (const ref of held.keys()) discard(ref); for (const entry of active.values()) entry.controller.abort(); receipts.clear(); },
-    privateSize: () => held.size,
+    close() { closed = true; clearIntervalFn(timer); for (const [ref] of mine()) discard(ref); if (ownStore) store.close(); for (const entry of active.values()) entry.controller.abort(); receipts.clear(); },
+    privateSize: () => mine().length,
   };
 }

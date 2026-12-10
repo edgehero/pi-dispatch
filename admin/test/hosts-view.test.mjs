@@ -597,7 +597,7 @@ test("the tick's snapshot carries each row's live fields through the worker's al
     consumerHealth: { state: "unknown", rows: [] }, version: null, startedAt: null, pid: null, image: null, imageDigest: null, piVersion: null, tz: null,
     fpCron: null, fpUsd: "secret-ish", fpProjects: null, fpEnvelope: null, budgetSeed: null,
     imageRepoDigests: [],
-    hostRequests: null, restartNeeded: null,
+    hostRequests: null, sealKeyId: null, restartNeeded: null,
     sandboxes: null, sandboxesMore: null, sandboxRetentionHours: null, budgetFrom: null, cpuReserve: null,
     heldMemMiB: undefined, heldCpuCenti: undefined,
     budgetMemMiB: "8192",

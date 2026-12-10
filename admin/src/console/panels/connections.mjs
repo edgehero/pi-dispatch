@@ -3,7 +3,7 @@ import { RECEIVER_FORGES, RECEIVER_OUTCOMES, receiverForgeFacts } from "@edgeher
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { table } from "./config-ui.mjs";
-import { ageText, hostOperation, hostSettingForm, settingHosts, timeHtml, utcText } from "./common.mjs";
+import { WEBHOOK_SECRET_KEYS, ageText, hostOperation, hostSecretForm, hostSettingForm, settingHosts, timeHtml, utcText, webhookSecretForm } from "./common.mjs";
 import { envKeyOf } from "@edgehero/pi-dispatch/env-registry";
 import { docsHref } from "../../words.mjs";
 import { hookRunsView } from "@edgehero/pi-dispatch/hook-runs";
@@ -96,7 +96,10 @@ export function connectionsProblems(view) {
   if (!v && view.role === "agent") return ui.banner({ status: "idle", icon: "info", title: "Limited Connections view", body: "This agent view publishes typed subscription facts. Other deployment details are not published in this view." });
   if (!v) return ui.banner({ status: "attention", title: "Connection facts unavailable", body: "The console could not read this page's sources. Reload to try again." });
   const hit = v.problems[0];
-  return html`${hit ? ui.banner({ status: "refused", title: hit.title, body: html`${hit.text} ${hit.fix}`, actions: hit.host || hit.run ? html`${hit.host ? ui.btn({ href: `/fleet/host?name=${encodeURIComponent(hit.host)}`, label: `Open ${hit.host}` }) : null}${hit.run ? ui.btn({ href: `/run?id=${encodeURIComponent(hit.run)}`, label: `Open ${hit.run}` }) : null}` : null }) : null}${v.environmentUnknown ? ui.banner({ status: "attention", title: "Deployment metadata could not be read completely", body: "Some settings are unknown. Check the deployment's .env and its permissions; no values from an unreadable declaration are shown." }) : null}${v.snapshotUnreadable ? ui.banner({ status: "attention", title: "Fleet facts unavailable", body: v.filesRead === true ? CONNECTIONS_FROM_FILES_TEXT : "The console could not read the host registry, doctor records or trigger facts. File sections remain readable." }) : null}`;
+  // Issue #1293 (PR 5): a receiver's missing webhook secret is generated here, on this console's own host, whose .env said so.
+  const own = settingHosts(view)[0] ?? null;
+  const generate = hit?.generate && own !== null ? webhookSecretForm(view, { id: "cn-problem-secret", key: hit.generate, host: own, set: false, cls: "cn-problem-act", label: "Generate secret" }) : null;
+  return html`${hit ? ui.banner({ status: "refused", title: hit.title, body: html`${hit.text} ${hit.fix}`, actions: hit.host || hit.run || generate ? html`${generate}${hit.host ? ui.btn({ href: `/fleet/host?name=${encodeURIComponent(hit.host)}`, label: `Open ${hit.host}` }) : null}${hit.run ? ui.btn({ href: `/run?id=${encodeURIComponent(hit.run)}`, label: `Open ${hit.run}` }) : null}` : null }) : null}${v.environmentUnknown ? ui.banner({ status: "attention", title: "Deployment metadata could not be read completely", body: "Some settings are unknown. Check the deployment's .env and its permissions; no values from an unreadable declaration are shown." }) : null}${v.snapshotUnreadable ? ui.banner({ status: "attention", title: "Fleet facts unavailable", body: v.filesRead === true ? CONNECTIONS_FROM_FILES_TEXT : "The console could not read the host registry, doctor records or trigger facts. File sections remain readable." }) : null}`;
 }
 
 /**
@@ -244,7 +247,7 @@ function envControl(view, e, { host, own }) {
   const entry = envKeyOf(e.key);
   if (!entry) return html`<span class="muted">A provider key: set it under Provider API keys.</span>`;
   if (entry.class === "never") return html`<span class="muted">Never from a browser; ${entry.reason}.</span>`;
-  if (entry.secret) return html`<span class="muted">Write-only: its value is never shown or sent from this page.</span>`;
+  if (entry.secret) return secretControl(view, e, { host, own, entry });
   if (entry.class === "local" && host !== own) return html`<span class="muted">Only on this console's own host; ${entry.reason}.</span>`;
   if (!operator(view)) return null;
   const slug = `env-${e.key.toLowerCase().replace(/_/g, "-")}`;
@@ -254,6 +257,20 @@ function envControl(view, e, { host, own }) {
   const set = hostSettingForm(view, { id: slug, key: e.key, host, values, number: input === "number" ? {} : null, label: `New value of ${e.key}`, consoleKey, cls: "cn-env-form" });
   const unset = ui.actForm({ action: "host-env-unset", hidden: [["host", host], ["key", e.key], ["restart", consoleKey ? "now" : "drained"]], label: "Unset it", kind: ["sm"] });
   return html`<details class="cn-env-edit"><summary>Change</summary>${set}${unset}${entry.widens ? html`<p class="muted">${ui.icon("attention", { size: "sm" })} A change that widens what jobs may do is previewed on its own line: ${entry.widens.reason}.</p>` : null}</details>`;
+}
+
+/**
+ * Issue #1293 (PR 5, `INT-HOST-SEAL-KEY`): a secret's row, write-only on any host: a password field with Add or Replace
+ * (Replace its own action behind a danger confirm) and the restart; a receiver's webhook secret also Generate one. On this
+ * console's own host the row's state says which is likely; elsewhere the host's own plan says, and refuses the other.
+ */
+function secretControl(view, e, { host, own, entry }) {
+  if (!operator(view)) return html`<span class="muted">Write-only: its value is never shown.</span>`;
+  const slug = `secret-${e.key.toLowerCase().replace(/_/g, "-")}`;
+  const set = host === own ? (e.value === "set" ? true : e.value === "not set" ? false : null) : null;
+  const form = hostSecretForm(view, { id: slug, key: e.key, host, set });
+  const generate = Object.hasOwn(WEBHOOK_SECRET_KEYS, e.key) ? webhookSecretForm(view, { id: `${slug}-gen`, key: e.key, host, set }) : null;
+  return html`<details class="cn-env-edit"><summary>Change</summary><p class="muted">Write-only: its value is never shown. A new one is sealed to ${host}'s own key when you confirm, so Valkey holds only the sealed form.</p>${form}${generate ? html`<p class="muted">Or let the console make one: 32 random bytes, ${WEBHOOK_SECRET_KEYS[e.key] === "GitHub" ? "set in the GitHub App too where that host holds it, else shown once" : "shown once"} to paste into ${WEBHOOK_SECRET_KEYS[e.key]}'s webhook form.</p>${generate}` : null}${entry.widens ? html`<p class="muted">${ui.icon("attention", { size: "sm" })} Setting it widens what jobs may do, previewed on its own line: ${entry.widens.reason}.</p>` : null}</details>`;
 }
 
 export function connectionsEnvironment(view) {
@@ -274,7 +291,7 @@ export function connectionsEnvironment(view) {
     const rows = (entries) => entries.map((e) => html`<tr><th scope="row" class="code">${e.key}</th><td>${declared(e)}<p class="muted">${envKeyOf(e.key)?.sentence ?? "The provider key pi reads for this provider."}</p>${acts ? html`<div>${host === null ? html`<span class="muted">No host is known here.</span>` : envControl(view, e, { host, own })}</div>` : null}</td></tr>`);
     const picker = acts && hosts.length > 1 ? html`<p class="cn-env-hosts">Settings of ${hosts.map((name, i) => html`${i > 0 ? " · " : ""}${name === host ? html`<b>${name}</b>` : html`<a class="link" href="${hrefOf("connections", name === own ? null : { host: name })}">${name}</a>`}`)}</p>` : null;
     const shownHost = host ?? "this host";
-    return html`${picker}${table(`Deployment environment keys${elsewhere ? ` of ${host}` : ""}`, heads, rows(first), "No deployment metadata is available.")}${rest.length ? html`<details class="cn-env-rest"><summary>${rest.length} other keys, not set or unknown</summary>${table("Other deployment environment keys", heads, rows(rest), "")}</details>` : null}<p class="muted">${elsewhere ? `${host}'s values are read by its own worker when a change is previewed.` : `Read from ${shownHost}'s .env as its services read it.`} A change is planned and written by the host that holds it, and restarts what reads it when you choose; a secret's value is never shown, and a key that guards the console or names what a host runs is changed only where its row says.</p>`;
+    return html`${picker}${table(`Deployment environment keys${elsewhere ? ` of ${host}` : ""}`, heads, rows(first), "No deployment metadata is available.")}${rest.length ? html`<details class="cn-env-rest"><summary>${rest.length} other keys, not set or unknown</summary>${table("Other deployment environment keys", heads, rows(rest), "")}</details>` : null}<p class="muted">${elsewhere ? `${host}'s values are read by its own worker when a change is previewed.` : `Read from ${shownHost}'s .env as its services read it.`} A change is planned and written by the host that holds it, and restarts what reads it when you choose; a secret's value is never shown and travels sealed to its host's key, and a key that guards the console or names what a host runs is changed only where its row says.</p>`;
   });
 }
 

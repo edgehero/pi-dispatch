@@ -5211,6 +5211,9 @@ function hostRowOf(h) {
     // Issue #1293: the host-request version its worker answers (null for none: an older worker, or PI_HOST_REQUESTS=0), and
     // the names of the `.env` keys changed since it started (null where unknown), through the worker's own allowlists.
     hostRequests: parseHostRequests(h?.hostRequests),
+    // Issue #1293 (PR 5, INT-HOST-SEAL-KEY): the id of the host's seal key (the reader checked it is the key's own), null
+    // for none, so a page can say a host takes no sealed secret before anything is asked.
+    sealKeyId: typeof h?.sealKeyId === "string" && /^[a-f0-9]{16}$/.test(h.sealKeyId) ? h.sealKeyId : null,
     restartNeeded: Array.isArray(h?.restartNeeded) ? parseHostNames(JSON.stringify(h.restartNeeded), "envKey") : parseHostNames(h?.restartNeeded, "envKey"),
     sandboxes: parseSandboxes(h?.sandboxes),
     sandboxesMore: parseJobsMore(h?.sandboxesMore),

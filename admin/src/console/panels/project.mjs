@@ -10,7 +10,7 @@ import { newerSkippedSentence } from "../../newer-release.mjs";
 import { noChangeText, canAct, changesOffered, plural, runLink, timeHtml, usdText, moneyHtml, waitingFloor } from "./common.mjs";
 import { LOADED_WORDS } from "../../loaded-words.mjs";
 import { fixButton, loadedFoot, loadedList, stateLine, wordsHtml } from "./loaded-parts.mjs";
-import { actForm } from "./config-ui.mjs";
+import { actForm, editor, field } from "./config-ui.mjs";
 import { hrefOf } from "../addresses.mjs";
 
 const DAY = 86_400_000;
@@ -220,7 +220,27 @@ export function projectBundle(v) {
   const p = data(v);
   const b = p.bundle;
   if (p.bundleKnown === false) return card("Secret bundle", html`${note(p.triggersFile === "does not exist" ? "The triggers file does not exist, so no secret bundle is bound to this project." : `The triggers file ${p.triggersFile ?? "does not load"}, so whether this project has a secret bundle is unknown. Run pi-dispatch doctor and correct the triggers file.`)}<p><a class="link" href="${hrefOf("secrets")}">Open secrets</a></p>`, "names only");
-  return card("Secret bundle", html`${b ? facts([["Bundle", html`<span class="code">${b.id}</span> via <span class="code">${b.profile}</span> (${b.format ?? "format unknown"})`], ["Declared", bundleDeclaredText(b)], ["Last received", b.last ? html`${b.last.variables.length ? b.last.variables.join(", ") : "no variables"}; ${runLink(b.last.jobId, { pulse: true })}${b.last.at ? html` at ${timeHtml(at(b.last.at))}` : null}` : "no run in view"], ["Opted out", b.optedOut.length ? b.optedOut.map((i) => `trigger ${i + 1}`).join(", ") : "no trigger"], ["Fork reviews", b.forkReviews ? "yes" : "no"]]) : note("No secret bundle names this project.")}<p><a class="link" href="${hrefOf("secrets")}">Open secrets</a></p>`, "names only");
+  return card("Secret bundle", html`${b ? facts([["Bundle", html`<span class="code">${b.id}</span> via <span class="code">${b.profile}</span> (${b.format ?? "format unknown"})`], ["Declared", bundleDeclaredText(b)], ["Last received", b.last ? html`${b.last.variables.length ? b.last.variables.join(", ") : "no variables"}; ${runLink(b.last.jobId, { pulse: true })}${b.last.at ? html` at ${timeHtml(at(b.last.at))}` : null}` : "no run in view"], ["Opted out", b.optedOut.length ? b.optedOut.map((i) => `trigger ${i + 1}`).join(", ") : "no trigger"], ["Fork reviews", b.forkReviews ? "yes" : "no"]]) : note("No secret bundle names this project.")}${bundleForm(v, p)}<p><a class="link" href="${hrefOf("secrets")}">Open secrets</a></p>`, "names only");
+}
+
+/**
+ * Issue #1293 (PR 5): bind this project to a bundle resolver, change its binding, or unbind it, a person's form
+ * (`project-bundle-set`, `project-bundle-unset`): the resolver picked from those this host declares, the reference typed
+ * (never shown back), and whether a fork's pull request gets it. The preview shows the triggers file's `secretBundles`
+ * as it changes, the reference written `(not shown)`, and says on its own line that it hands the project's jobs secrets.
+ */
+function bundleForm(v, p) {
+  if (v.role !== "operator") return null;
+  if (!canAct(v)) return note("This console is read-only, so it binds no bundle.");
+  // A page that could not read the deployment says so once on its other cards (`noChangeText`); this one offers nothing.
+  if (!changesOffered(v)) return null;
+  const resolvers = Array.isArray(p.bundleResolvers) ? p.bundleResolvers : [];
+  const b = p.bundle;
+  const set = resolvers.length
+    ? actForm("project-bundle-set", { hidden: [["project", p.id]], label: b ? "Preview the change" : "Preview binding it", icon: "key", fields: html`${field("profile", "Bundle resolver", { options: resolvers, value: b?.profile ?? resolvers[0], id: "proj-bundle-profile" })}${field("ref", "Reference the resolver is asked for", { required: true, max: 1024, id: "proj-bundle-ref", hint: b ? "Write it again to change the binding: the one it has is never shown." : "Never shown back: the address of this project's environment in your secrets manager." })}<label class="proj-check"><input type="checkbox" name="forkReviews"${b?.forkReviews ? html` checked` : null}> A pull request from a fork gets it too</label>` })
+    : note(html`No bundle resolver is declared on this host. <a class="link" href="${hrefOf("secrets")}">Declare one on Secrets</a> first.`);
+  const unset = b ? actForm("project-bundle-unset", { hidden: [["project", p.id]], label: "Unbind", danger: true }) : null;
+  return editor(b ? "Change or unbind" : "Bind a bundle", html`${set}${unset}`);
 }
 
 export function projectTriggers(v) {

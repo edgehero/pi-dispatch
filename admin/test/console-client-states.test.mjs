@@ -2443,6 +2443,85 @@ stateTest("viewer invitation stays in the initiating slot, disappears on expiry 
   assert.equal(w.document.body.textContent.includes("foreign.invalid"), false);
 });
 
+// Issue #1293 (PR 5, INT-HOST-SEAL-KEY): a host's secret on Connections, write-only, as a provider key is.
+const secretForm = (w, key = "WEBHOOK_SECRET") => w.document.querySelectorAll("form[data-secret-form]").find((f) => f.querySelector('input[name="key"]')?.getAttribute("value") === key);
+
+stateTest("a host's secret: its field is cleared as it is sent, Preview again cannot send it twice, a mode change drops it, and an expired ticket is cancelled", async () => {
+  const w = await bootProviderKeys();
+  const form = secretForm(w);
+  assert.ok(form, "the WEBHOOK_SECRET row has its write-only form");
+  const action = form.getAttribute("data-action");
+  assert.ok(["host-secret-add", "host-secret-replace"].includes(action));
+  const value = form.querySelector('[name="value"]');
+  assert.equal(value.getAttribute("type"), "password");
+  w.type(value, "synthetic-webhook-secret");
+  w.submit(form);
+  const first = w.fetch.open(`/api/act/${action}/preview`);
+  assert.equal(first.body.value, "synthetic-webhook-secret");
+  assert.equal(value.value, "", "cleared as it is sent");
+  await first.answer(200, { ok: true, ticket: "secret-ticket", html: bar({ title: "Set the secret", expiresAt: NOW + 60000 }) });
+  slotOf(w).querySelector("[data-confirm]").click();
+  const expired = "this confirmation has expired. Preview the change again and confirm the new preview";
+  await w.fetch.open(`/api/act/${action}/confirm`).answer(409, { error: expired, html: String(refusalHtml({ where: "confirm", sentence: expired, status: 409 })) });
+  slotOf(w).querySelector("[data-again]").click();
+  const attempts = calls(w, `/api/act/${action}/preview`);
+  assert.equal(attempts.length, 2);
+  assert.equal(attempts[1].body.value, undefined, "Preview again never has the value");
+  assert.equal(slotOf(w).innerHTML.includes("synthetic-webhook-secret"), false);
+  // Add and Replace are two actions: changing the mode retargets the form and drops what was typed.
+  const other = action === "host-secret-add" ? "replace" : "add";
+  w.type(value, "typed-then-dropped");
+  pickProviderControl(form.querySelector("[data-secret-mode]"), other);
+  assert.equal(form.getAttribute("data-action"), `host-secret-${other}`);
+  assert.equal(value.value, "");
+  assert.equal(text(form.querySelector("[data-secret-label]")), other === "replace" ? "Preview replacing it" : "Preview adding it");
+  // A ticket left to expire is cancelled at the server, so its private input goes at once.
+  const expiry = await bootProviderKeys();
+  const f = secretForm(expiry);
+  expiry.type(f.querySelector('[name="value"]'), "expiring-secret");
+  expiry.submit(f);
+  await expiry.fetch.open(`/api/act/${f.getAttribute("data-action")}/preview`).answer(200, { ok: true, ticket: "expiring-ticket", html: bar({ expiresAt: NOW + 60000 }) });
+  expiry.tick(60000);
+  assert.deepEqual(expiry.fetch.open(`/api/act/${f.getAttribute("data-action")}/cancel`).body, { ticket: "expiring-ticket" });
+  // Leaving the page clears a value typed and not sent.
+  const away = await bootProviderKeys();
+  const typed = secretForm(away).querySelector('[name="value"]');
+  away.type(typed, "never-sent");
+  away.windowEvent("pagehide", { persisted: false });
+  assert.equal(typed.value, "");
+});
+
+stateTest("Generate secret: the value the confirm answers is shown once in the slot with Copy, never reloaded away, and gone on expiry, close and leaving the page", async () => {
+  const value = "9f".repeat(32);
+  for (const ending of ["expiry", "close", "pagehide"]) {
+    const w = await bootProviderKeys();
+    const form = w.document.querySelectorAll('form[data-action="host-webhook-secret"]').find((f) => f.querySelector('input[name="key"]')?.getAttribute("value") === "WEBHOOK_SECRET");
+    assert.ok(form);
+    w.submit(form);
+    await w.fetch.open("/api/act/host-webhook-secret/preview").answer(200, { ok: true, ticket: "gen-ticket", html: bar({ title: "Generate WEBHOOK_SECRET on mini1" }) });
+    slotOf(w).querySelector("[data-confirm]").click();
+    await w.fetch.open("/api/act/host-webhook-secret/confirm").answer(200, { ok: true, secretShown: { host: "mini1", key: "WEBHOOK_SECRET", forge: "GitHub", value } });
+    const box = w.document.querySelector("[data-secret-shown]");
+    assert.ok(box, ending);
+    assert.equal(text(box.querySelector("code")), value);
+    assert.ok(box.querySelector("[data-copy]"), "with Copy");
+    assert.match(text(slotOf(w)), /WEBHOOK_SECRET is written\. Copy it now and paste it into GitHub's webhook form for this receiver: it is shown only here, once, and never again\./);
+    assert.equal(w.location.reloads, 0, "never reloaded away");
+    if (ending === "expiry") w.tick(5 * 60 * 1000);
+    if (ending === "close") slotOf(w).querySelector("[data-cancel]").click();
+    if (ending === "pagehide") w.windowEvent("pagehide", { persisted: false });
+    assert.equal(w.document.body.textContent.includes(value), false, ending);
+  }
+  // A value of another shape is never drawn.
+  const w = await bootProviderKeys();
+  w.submit(w.document.querySelector('form[data-action="host-webhook-secret"]'));
+  await w.fetch.open("/api/act/host-webhook-secret/preview").answer(200, { ok: true, ticket: "gen-ticket", html: bar() });
+  slotOf(w).querySelector("[data-confirm]").click();
+  await w.fetch.open("/api/act/host-webhook-secret/confirm").answer(200, { ok: true, secretShown: { value: "<img src=x>" } });
+  assert.equal(w.document.querySelector("[data-secret-shown]"), null);
+  assert.equal(w.document.body.textContent.includes("<img"), false);
+});
+
 // Issue #849, part 5: the Remember choice on the sign-in form, and the offer a fresh sign-in sees once.
 
 test("the Remember choice starts ticked (issue #882), and is posted only while it is ticked", async () => {

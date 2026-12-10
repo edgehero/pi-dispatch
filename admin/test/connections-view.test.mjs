@@ -140,7 +140,8 @@ test("An armed GitHub receiver with an absent or blank deployment secret warns w
     const problem = v.problems.find((p) => p.kind === "receiver");
     assert.ok(problem);
     assert.equal(problem.host, null);
-    assert.match(problem.text, /not set in the deployment's \.env/);
+    assert.match(problem.text, /not set on this console's host/);
+    assert.equal(problem.generate, "WEBHOOK_SECRET", "the page's Generate secret is its fix (#1293 PR 5)");
     assert.match(problem.text, /refuses to start unless its service environment sets it/);
     assert.doesNotMatch(JSON.stringify(v), /SHELL_SECRET_SENTINEL/);
     assert.equal(v.forges[0].secret.set, false);

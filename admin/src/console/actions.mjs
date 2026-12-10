@@ -110,6 +110,8 @@ import { SETUP_HTTP_ACTIONS, SETUP_WRITE_RULES } from "./setup-actions.mjs";
 import { HOST_ACTIONS, HOST_ACTION_NAMES, HOST_WRITE_RULES } from "./host-actions.mjs";
 // Issue #1293 (PR 4): a host's settings and this console's own restart (host-settings.mjs).
 import { CONSOLE_RESTART_ACTION, CONSOLE_RESTART_ACTIONS, HOST_SETTING_ACTIONS, HOST_SETTING_ACTION_NAMES, HOST_SETTING_WRITE_RULES } from "./host-settings.mjs";
+import { HOST_SECRET_ACTIONS, HOST_SECRET_ACTION_NAMES, HOST_SECRET_WRITE_RULES } from "./host-secrets.mjs";
+import { PROJECT_BUNDLE_ACTIONS, PROJECT_BUNDLE_ACTION_NAMES, PROJECT_BUNDLE_WRITE_RULES } from "./project-bundle.mjs";
 import { MODEL_ROLE_EDIT_FIELDS } from "../model-role-plans.mjs";
 import { RESIDENT_ENTRY_ACTIONS, RESIDENT_ENTRY_FIELDS } from "../resident-plans.mjs";
 import { STARTER_ACTIONS, STARTER_APPLY_FIELDS, STARTER_UNDO_FIELDS } from "../starter-apply.mjs";
@@ -2773,6 +2775,8 @@ const WRITE_RULES = {
   ...SETUP_WRITE_RULES,
   ...HOST_WRITE_RULES,
   ...HOST_SETTING_WRITE_RULES,
+  ...HOST_SECRET_WRITE_RULES,
+  ...PROJECT_BUNDLE_WRITE_RULES,
   ...ANSWERER_WRITE_RULES,
   ...RESIDENT_WRITE_RULES,
   ...PIN_WRITE_RULES,
@@ -3259,6 +3263,7 @@ const deviceActions = [{
     // Each open tab is told the word its session ended with, the same one its next request would read (a revoked token's tab says revoked).
     for (const { id, reason } of deps.sessions.endAll(file)) {
       ctx.a.setup?.endSession?.(id);
+      ctx.a.privateInputs?.endSession?.(id);
       deps.tickets?.endSession?.(id);
       deps.hub?.endSession(id, streamEndOf(reason) ?? "all");
     }
@@ -3459,7 +3464,7 @@ const VALKEY_CONFIG_ACTIONS = Object.freeze(["envelope-set", "priorities-set", "
 /** The configuration actions that can be made because of a refusal (`becauseRun`), whose fix is then tracked: every one that changes a file alone. The page script sends the field for these and no other. */
 export const CONFIG_FIX_ACTIONS = Object.freeze(configActions.map((action) => action.name).filter((name) => !VALKEY_CONFIG_ACTIONS.includes(name)));
 /** Every action the console can take, by name. The routes, the pages' forms and the tests all read this table. */
-export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...HOST_SETTING_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
+export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
 
 /**
  * Issue #1192: the actions a kept page's button may ask the console to preview, every one but a setup action, whose
@@ -3475,7 +3480,8 @@ export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDEN
 // switch it themselves under the shadow bar (the owner's decision, 8 Dec), so a page may ask a person for it too.
 // Issue #1293: nor a host operation (a doctor run, a restart, the proxy's start): a page a job wrote never asks a host for one.
 // Issue #1293 (PR 4): nor a host's settings, nor this console's restart.
-export const PAGE_UNASKABLE = Object.freeze(["merge-gate-resume", "roadmap-drive-resume", ...HOST_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, CONSOLE_RESTART_ACTION]);
+// Issue #1293 (PR 5): nor a host's secret, nor a project's bundle: a page a job wrote never asks for a credential's write.
+export const PAGE_UNASKABLE = Object.freeze(["merge-gate-resume", "roadmap-drive-resume", ...HOST_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION]);
 export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name) && !PAGE_UNASKABLE.includes(name)));
 
 /** The action named `name`, or null. */
@@ -3616,7 +3622,7 @@ export async function previewAction(ctx, action) {
   const asked = askedByOf(ctx.req?.headers?.[ASKED_BY_HEADER]);
   if (asked?.refusal) return refuse(ctx, "preview", 400, asked.refusal);
   if (asked !== null && session.role === "agent") return refuse(ctx, "preview", 403, PAGE_ASK_AGENT_REFUSAL, null, null, true);
-  if (asked !== null && action.name.startsWith("setup-")) return refuse(ctx, "preview", 403, PAGE_ASK_SETUP_REFUSAL);
+  if (asked !== null && (action.name.startsWith("setup-") || action.private === true)) return refuse(ctx, "preview", 403, PAGE_ASK_SETUP_REFUSAL);
   // Issues #834 and #1228: a merge grant's mode and resuming merging are asked from the console's own pages alone.
   if (asked !== null && !PAGE_ASKABLE_ACTIONS.includes(action.name)) return refuse(ctx, "preview", 403, "a kept page cannot ask for this action: it is asked from the console's own page alone; nothing was changed");
   // Issue #1191: a fleet chat card names its conversation, which must be the signed-in person's own, so no page can
@@ -3644,7 +3650,8 @@ export async function previewAction(ctx, action) {
   const body = ctx.body ?? {};
   const actx = actionCtx(ctx);
   actx.asked = asked;
-  if (action.name.startsWith("setup-") && typeof ctx.res?.once === "function") {
+  // A private input's preview (a setup action, a host's secret) ends with its HTTP response: a reply nobody reads holds nothing.
+  if ((action.name.startsWith("setup-") || action.private === true) && typeof ctx.res?.once === "function") {
     const controller = new AbortController();
     const disconnected = () => { if (!ctx.res.writableFinished) controller.abort(); };
     ctx.res.once("close", disconnected);
@@ -3876,6 +3883,7 @@ export async function confirmAction(ctx, action) {
   const judged = authorizeTransition({ actor: session, action, transition: entry.meta?.policyTransition });
   if (!judged.ok || entry.meta?.issuedRole && entry.meta.issuedRole !== session.role) {
     if (entry.payload?.setupRef) deps.actionDeps?.setup?.discard?.(entry.payload.setupRef);
+    if (entry.payload?.privateRef) deps.actionDeps?.privateInputs?.discard?.(entry.payload.privateRef);
     return refuse(ctx, "confirm", 403, judged.refusal ?? "The role changed; preview the change again.");
   }
   const tag = sha256(ticket).slice(0, 12);
@@ -3953,6 +3961,7 @@ async function confirmOne(ctx, action, entry, { actor, tag, actx, flight }) {
     // Issue #1175: a write that threw may have landed; dropping the question reads costs one read.
     if (action.forgetsQuestions === true && started) forgetQuestions(deps);
     if (action.name.startsWith("setup-")) { deps.actionDeps?.setup?.discard?.(entry.payload?.setupRef); return refuse(ctx, "confirm", 500, "Host setup did not return a complete result. Some effects may have landed; inspect the host before retrying.", "partial"); }
+    if (entry.payload?.privateRef) deps.actionDeps?.privateInputs?.discard?.(entry.payload.privateRef);
     // It reached a Valkey that then stopped answering. Whether it ran is not known here, and may not be decided yet, so
     // neither "nothing was changed" nor "it will be made" is true.
     if (e?.valkeyMayStillRun) return refuse(ctx, "confirm", 500, `Valkey did not confirm the ${action.name} change, so it may or may not have been made. Look again once Valkey answers; the console's log has the reason`, "partial");
@@ -3964,6 +3973,7 @@ async function confirmOne(ctx, action, entry, { actor, tag, actx, flight }) {
     return refuse(ctx, "confirm", 500, `the ${action.name} change could not be made; nothing was changed, and the console's log has the reason`, "failed");
   }
   if (entry.payload?.setupRef) deps.actionDeps?.setup?.discard?.(entry.payload.setupRef);
+  if (entry.payload?.privateRef) deps.actionDeps?.privateInputs?.discard?.(entry.payload.privateRef);
   // Issue #1292: an answer card's confirm. Nothing written (its row refused, or the write refused before anything was
   // sent): the card is given back, so it may be tried again. Sent: kept as the person's answer through the fleet chat,
   // for the run page. An outcome that may have landed keeps the card taken, so it never sends twice.
