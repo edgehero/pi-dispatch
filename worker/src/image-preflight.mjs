@@ -455,6 +455,15 @@ export function declaredCapabilities(answer) {
 	return Array.isArray(answer?.declared) && CAPABILITY_GATES.some((gate) => Object.hasOwn(answer, gate.result)) ? answer.declared : null;
 }
 
+/**
+ * Every token `imageCapabilityNeeds` names for `job` that an image declaring `capabilities` (null: nothing) lacks, in the
+ * table's order, each once: what a refusal's log line names, so an operator reads which capability to build in.
+ */
+export function missingCapabilities(job, capabilities, facts = {}) {
+	const declared = capabilities ?? [];
+	return [...new Set(imageCapabilityNeeds(job, facts).flatMap(({ tokens }) => tokens).filter((token) => !declared.includes(token)))];
+}
+
 /** The first row `imageCapabilityNeeds` names that an image declaring `capabilities` (null: nothing) lacks a token of, or null. */
 export function lackingCapability(job, capabilities, facts = {}) {
 	const declared = capabilities ?? [];

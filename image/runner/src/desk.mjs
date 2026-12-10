@@ -153,8 +153,9 @@ export function readFeedSince(dir, cursor, { fs = nodeFs, max = DESK_FEED_LINES_
 /**
  * The messages in `/inbox/messages` not yet `seen` (file names), oldest first, at most `max`, each `{ id, from, replyTo,
  * framed }` as the message tools read them (`readMessages`: the worker's frame, never the raw text); how many more are
- * unseen (`waiting`), left for the next cycle; every id the folder holds now (`held`), which a reply may answer; and
- * `seen` with only the ones returned added, kept to the files the folder still holds, so it is bounded by the folder.
+ * unseen (`waiting`), left for the next cycle; every id the folder holds now (`held`); the ids a reply may answer
+ * (`answerable`), every one but an answer to the desk's own message; and `seen` with only the ones returned added, kept
+ * to the files the folder still holds, so it is bounded by the folder.
  */
 export function readInboxMessages(dir, seen = [], { fs = nodeFs, max = DESK_MESSAGES_MAX } = {}) {
 	const all = readMessages(dir, { fs });
@@ -163,8 +164,17 @@ export function readInboxMessages(dir, seen = [], { fs = nodeFs, max = DESK_MESS
 	const unseen = all.filter((m) => !known.has(m.file));
 	const messages = unseen.slice(0, max);
 	for (const m of messages) known.add(m.file);
-	return { messages, waiting: unseen.length - messages.length, held: new Set(all.map((m) => m.id)), seen: [...known] };
+	return { messages, waiting: unseen.length - messages.length, held: new Set(all.map((m) => m.id)), answerable: new Set(all.filter((m) => !answersOwn(m)).map((m) => m.id)), seen: [...known] };
 }
+
+/**
+ * Whether `m` is a resident's answer to one of this desk's own messages: a resident's message with `replyTo`. The store
+ * takes a reply only to a message addressed to the replier, so the message it answers is always one this desk sent. A
+ * desk ends such an exchange: it reads the answer and never answers it back, or two paired desks would answer each
+ * other's answers until the pair's hourly cap stopped them. A person's message, and a resident's first one, stay
+ * answerable.
+ */
+export const answersOwn = (m) => m?.from?.kind === "resident" && typeof m.replyTo === "string";
 
 /**
  * The replies a cycle's answer asks (issue #1266): its first JSON object's `replies`, each `{ to, text }`, `to` a message
@@ -368,12 +378,12 @@ export function deskPrompt({ summary, lines, answers, questions, messages = null
 		"Write this cycle's page from the facts below, as your instructions say.",
 		`Answer with one JSON object and nothing else: {"tone": "ok|attention|failed|idle", "summary": "one sentence", "blocks": [...]${Array.isArray(messages) ? ', "replies": [{"to": "<message id>", "text": "..."}]' : ""}}`,
 		`Block types: numbers {items:[{label,value,tone?}]}, table {title,columns,rows}, list {title,items}, text {text}${questions ? ", question {key,cue,options,question,choices?}" : ""}.`,
-		...(Array.isArray(messages) ? [`replies is optional: at most ${DESK_REPLIES_MAX}, one answer to each message you choose to answer, by its id; your worker sends each back to its sender, if its rules allow.`] : []),
+		...(Array.isArray(messages) ? [`replies is optional: at most ${DESK_REPLIES_MAX}, one answer to each message you choose to answer, by its id; your worker sends each back to its sender, if its rules allow. An answer a resident sent to your own message needs no reply: read it, and never list it in replies.`] : []),
 		`Today so far: ${JSON.stringify({ runs: summary.runs, finishedWell: summary.completed, needALook: summary.needsLook, waiting: summary.parked, spent: dollars(summary.spentMicros) })}`,
 		`New feed lines (${facts.length}, oldest first):`,
 		...facts,
 		...(answers.length > 0 ? [`Answers a person gave since the last page: ${JSON.stringify(answers)}`] : []),
-		...(shown.length > 0 ? [`Messages sent to you since the last page (${shown.length}, oldest first${more > 0 ? `; ${more} more wait for the next cycle` : ""}), each framed by your worker:`, ...shown.flatMap((m) => ["", `Message id ${m.id}:`, m.framed]), ""] : []),
+		...(shown.length > 0 ? [`Messages sent to you since the last page (${shown.length}, oldest first${more > 0 ? `; ${more} more wait for the next cycle` : ""}), each framed by your worker:`, ...shown.flatMap((m) => ["", answersOwn(m) ? `Message id ${m.id} (an answer to your message ${m.replyTo}; it needs no reply):` : `Message id ${m.id}:`, m.framed]), ""] : []),
 		`Use only these facts${shown.length > 0 ? ", these answers and these messages" : " and these answers"}. You see an item's number and its run's outcome, never what the item says.`,
 	].join("\n");
 }
@@ -450,6 +460,10 @@ export function createDeskCommand({ modelRuntime, meter, model, questions = fals
 				beating.unref?.();
 				const durable = keyless ? null : await openDurable({ path: join(stateDir, "durable.sqlite"), models: modelRuntime, model, instructions });
 				log("desk_ready", { skill, everyMin, model: keyless ? null : model });
+				// Issue #1266: the message files shown to a turn that did not finish (it failed, or none ran, keyless). They stay
+				// unseen, so the next cycle shows them again, but they wake no cycle of their own: a turn that keeps failing is
+				// asked again at its every minutes, not at every poll.
+				let tried = new Set();
 				try {
 					while (!stopped()) {
 						const feed = readFeedSince(feedDir, state.cursor, { fs });
@@ -459,14 +473,18 @@ export function createDeskCommand({ modelRuntime, meter, model, questions = fals
 						const summary = summarizeFeed(feed.lines, now());
 						const nowIso = new Date(now()).toISOString();
 						let page = null;
+						// Whether this cycle's turn finished (its answer read): only then do the messages it was shown count as seen.
+						let finished = false;
 						if (durable !== null) try {
 							const { text, status } = await durable.turn(deskPrompt({ summary, lines: feed.lines, answers: inbox.answers, questions, messages: mail ? mail.messages : null, waiting: mail?.waiting ?? 0 }), `cycle-${state.cycle}`);
+							finished = status === "done";
 							page = pageFromAnswer(text, { questions, nowIso });
 							if (page === null) log("desk_page_fallback", { status });
 							// Its replies into its outbox, through the tools' one writer, each under an id of this cycle's, so a cycle
 							// a restart runs again lists none twice. The worker answers at most one reply per message anyway.
 							if (mail !== null) {
-								const replies = repliesFromAnswer(text, mail.held);
+								// Never to an answer to its own message (`answersOwn`): such an exchange ends with the answer.
+								const replies = repliesFromAnswer(text, mail.answerable);
 								let written = 0;
 								for (const [i, reply] of replies.entries()) {
 									const out = appendOutbox(pagesDir, inboxDir, { id: `desk-${state.cycle}-${i}`, reply: reply.to, text: reply.text }, { fs });
@@ -484,7 +502,11 @@ export function createDeskCommand({ modelRuntime, meter, model, questions = fals
 						} catch (error) {
 							log("desk_page_unwritten", { code: typeof error?.code === "string" ? error.code : "error" });
 						}
-						state = { cycle: state.cycle + 1, cursor: feed.cursor, seen: inbox.seen, seenMessages: mail ? mail.seen : state.seenMessages };
+						// A message shown to a turn that failed is not seen: it reaches the model at the next cycle, never lost to it.
+						state = { cycle: state.cycle + 1, cursor: feed.cursor, seen: inbox.seen, seenMessages: mail && finished ? mail.seen : state.seenMessages };
+						tried = finished ? new Set() : new Set([...tried, ...(mail?.messages ?? []).map((m) => m.file)]);
+						// Said once a cycle, counts only: the messages this turn could not answer wait for the next one.
+						if (!finished && (mail?.messages.length ?? 0) > 0) log("desk_turn_kept", { messages: mail.messages.length });
 						try {
 							fs.writeFileSync(statePath, `${JSON.stringify(state)}\n`, { mode: 0o600 });
 						} catch (error) {
@@ -496,7 +518,7 @@ export function createDeskCommand({ modelRuntime, meter, model, questions = fals
 						while (!stopped() && now() < until) {
 							await wait(Math.min(DESK_POLL_MS, Math.max(0, until - now())));
 							if (readInboxAnswers(inboxDir, state.seen, { fs }).answers.length > 0) break;
-							if (messages && readInboxMessages(inboxDir, state.seenMessages, { fs }).messages.length > 0) break;
+							if (messages && readInboxMessages(inboxDir, [...state.seenMessages, ...tried], { fs }).messages.length > 0) break;
 						}
 					}
 				} finally {

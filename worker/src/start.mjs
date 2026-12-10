@@ -87,7 +87,7 @@ import { liveJobsFields, liveJobsOf } from "./live-jobs.mjs";
 import { makeSandboxTelemetry, parseBudgetFrom, parseCpuReserve } from "./host-telemetry.mjs";
 import { budgetField, readUserServiceLimits } from "./host-budget.mjs";
 import { cgroupParentFor, helperName as cpuReserveHelperName, makeCpuReserve, removeKilledDoctorHelper, reservePlan } from "./cpu-reserve.mjs";
-import { declaredCapabilities, makeImagePreflight } from "./image-preflight.mjs";
+import { declaredCapabilities, makeImagePreflight, missingCapabilities } from "./image-preflight.mjs";
 import { createWorker, JOB_TIMEOUT_MS, STALLED_FAILED_REASON } from "./index.mjs";
 import { BACKSTOP_GRACE_MS } from "./job-limits.mjs";
 import { BOOT_REFUSING_JOB_USER_CAUSES, DAEMON_FACTS_TIMEOUT_MS, jobUserRefusal, makeDaemonFactsReader, makeJobUserResolver, relabelsPrivateMounts, resolveImageUser } from "./job-user.mjs";
@@ -3880,6 +3880,12 @@ export async function startWorker(
 	// the venue's own job-user and cgroup decisions, the ones its jobs run under: a resident's container is never given
 	// a uid or a parent a job on that venue would not get.
 	const residentImageReason = (pre) => (pre?.ok ? null : pre?.unavailable ? "runtime-unavailable" : pre?.missing ? "image-missing" : "image-capability");
+	// Issue #1266: an image-capability refusal names the tokens the image lacks (never its text), for the supervisor's log
+	// line, so an operator reads which capability to build in.
+	const residentImageRefusal = (job, pre) => {
+		const reason = residentImageReason(pre);
+		return reason === "image-capability" ? { refused: reason, missing: missingCapabilities(job, declaredCapabilities(pre) ?? []) } : { refused: reason };
+	};
 	// Issue #1218: the providers of a model side's entry this host binds to a subscription, whose credential is that
 	// connection's lease: asked at each start (a binding can change), by the model start and the image check alike.
 	const residentBoundProviders = async (entry) => {
@@ -3907,8 +3913,9 @@ export async function startWorker(
 			startersDir,
 			egressEnv: egressEnv({ proxy: config.egressProxy, armed: config.egress }),
 			options: async (entry) => {
-				const pre = await preflight(await residentImageJob(entry));
-				if (residentImageReason(pre)) return { refused: residentImageReason(pre) };
+				const job = await residentImageJob(entry);
+				const pre = await preflight(job);
+				if (residentImageReason(pre)) return residentImageRefusal(job, pre);
 				const chosen = await localJobUserPreflight({ backend: DEFAULT_BACKEND }, { capabilities: pre.capabilities ?? [] });
 				if (chosen.refused || chosen.unavailable) return { refused: "runtime-unavailable" };
 				return { user: chosen.user ?? null, relabel: chosen.relabel === true, cgroupParent: RESIDENT_CGROUP_PARENT };
@@ -3925,8 +3932,9 @@ export async function startWorker(
 			startersDir,
 			egressEnv: egressEnv({ proxy: config.egressProxy, armed: config.egress }),
 			options: async (entry) => {
-				const pre = await preflight(await residentImageJob(entry));
-				if (residentImageReason(pre)) return { refused: residentImageReason(pre) };
+				const job = await residentImageJob(entry);
+				const pre = await preflight(job);
+				if (residentImageReason(pre)) return residentImageRefusal(job, pre);
 				const read = await (podmanInfo ?? readPodmanInfoFn)();
 				const decision = decidePodmanJobUser({ platform: jobUserIdentity.platform, euid: jobUserIdentity.euid, egid: jobUserIdentity.egid, read });
 				const chosen = resolvePodmanImageUser(decision, { capabilities: pre.capabilities ?? [], euid: jobUserIdentity.euid, egid: jobUserIdentity.egid });
