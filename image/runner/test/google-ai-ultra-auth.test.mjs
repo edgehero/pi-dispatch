@@ -428,7 +428,9 @@ export default function (pi) {
 			PI_OFFLINE: "1",
 			PI_SUBSCRIPTION_AUTH: JSON.stringify([binding]),
 			[TOKEN_ENV]: TOKEN,
-			NODE_OPTIONS: `--import=${fileURLToPath(new URL("./fixtures/offline-fetch.mjs", import.meta.url))}`,
+			// The test's own preloads go on to the runner too, so a clock the suite moves (its run 399 days ahead, issue #284)
+			// is the runner's clock as well: the reset the runner reads and the instant this test checks it against agree.
+			NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import=${fileURLToPath(new URL("./fixtures/offline-fetch.mjs", import.meta.url))}`].filter(Boolean).join(" "),
 			OFFLINE_FETCH_LOG: requests,
 			OFFLINE_FETCH_ANSWER: "ok",
 			...(refusal === null ? {} : { OFFLINE_FETCH_GOOGLE_REFUSAL: JSON.stringify(refusal) }),
