@@ -361,6 +361,35 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
+## 5.6.2: named locks, the deployment managed from the browser, backup and restore, a resident's messages, and pi 1.9.0
+
+5.6.2 ships everything since 5.6.1. The triggers file moves to version 18 for a resident entry with `messages` or
+`forgeRead` and to 19 for a trigger with `run.locks`, and job data to version 19 for a job that carries locks; a file or
+a job without them keeps its version. No projects file or run record version moves. pi moves to 1.9.0, so this time the
+job image, the workers and the consoles go together.
+
+- **Run `pi-dispatch doctor` before you upgrade a worker.** pi 1.9.0 drops 22 models from its catalog: a trigger, a
+  resident, `PI_MODEL` or `PI_ALLOWED_MODELS` that names one is refused before its job starts (`model-unknown`), and
+  doctor names each. An overlay `mcp.json` server whose `description` is longer than 250 characters is refused too.
+- **The job image, every worker and every console together, then reinstall every receiver and the poller** (their
+  dependency range moves to `^5.6.2`). Most of what is new is the console asking a host's worker to do something
+  (Upgrade, Update pi, Run canary, Back up now and Restore, a host's settings and secrets, a subscription's sign-in, the
+  GitHub App, Start now): a worker of 5.6.1 answers such a request `unsupported` or does not read it, and nothing is
+  done.
+- **Name the first lock, or give a resident `messages` or `forgeRead`, only once every worker, receiver and console runs
+  5.6.2.** A worker of an earlier release holds every job of a triggers file of version 18 or 19, and a receiver of an
+  earlier release keeps its last good file.
+- **Rebuild each resident's image from the 5.6.2 job image** before its entry declares `messages` or `forgeRead`. For
+  item reads on GitHub, the jobs' GitHub App needs `Issues: read` and `Pull requests: read`.
+- **Do not roll a desk's job image back across pi 1.9.0:** pi-durable's document moved from version 3 to 4, which an
+  earlier image refuses.
+- **Install the services again for their umask:** `pi-dispatch service install --force`, with `--receiver` or
+  `--console` for those units. Doctor names each unit an earlier release installed.
+- **Set `PI_BACKUP_DIR`** on a host to offer Back up now there, and back up the new `host-seal.key` and
+  `console-seal-pins.json` ([backup.md](backup.md)).
+
+Each part's stored-state changes and mixed-version notes are in [5.6.2](#562) below.
+
 ## 5.6.1: central lists, the fleet chat across the console, roadmap boards you edit, and every wait explained
 
 5.6.1 ships everything since 5.6.0. No triggers file, projects file, job data or run record version moves. This time
@@ -602,7 +631,9 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
-### Unreleased: named locks, so the jobs of triggers that name one run one at a time (#1394)
+### 5.6.2
+
+#### Named locks, so the jobs of triggers that name one run one at a time (#1394)
 
 A trigger may name up to four locks (`run.locks`), and every job of every trigger that names the same lock runs one at a
 time, on any host, oldest first ([named locks](locks.md)). **Upgrade the worker, the receiver and the console on every
@@ -620,7 +651,7 @@ change.
 | Run records | Two new reasons, `lock-wait-expired` and `lock-invalid`; nothing else changes. |
 | `.env` | NEW `PI_LOCK_WAIT_MAX_MS`, 2 hours when unset; per host. |
 
-### Unreleased: pi 1.9.0 (#1390)
+#### pi 1.9.0 (#1390)
 
 Jobs, the worker and the console run on pi 1.9.0. What moves for an operator:
 
@@ -649,7 +680,7 @@ Jobs, the worker and the console run on pi 1.9.0. What moves for an operator:
 | Valkey keys, run records, triggers file | UNCHANGED, checked. |
 | Mixed versions | Release the job image, the worker and the console together, as for pi 1.8.0. A worker of an earlier release still knows the dropped models and admits a job the new job image then refuses as an unknown model, and still takes a 300-character MCP description, which pi shows only the first 250 characters of. |
 
-### Unreleased: Back up now and Restore from the console (#1322, #1293)
+#### Back up now and Restore from the console (#1322, #1293)
 
 A person backs a host up and restores it from the Backup card of Updates; the host's worker runs the deployment's own
 `pi-dispatch backup` or `restore` as a run its service manager keeps (a transient systemd unit, a launchd job), after a
@@ -667,7 +698,7 @@ nothing is done. The job image and the receiver have no change.
 | Mixed versions | A console of an earlier release shows no Backup card. A backup taken by hand with a release before this one restores as before: its manifest is unchanged. A backup run by hand now waits for an upgrade or a pi update that holds the setup lock, and is refused while one does. |
 | Job data, run records | Nothing changes, and no version moves. |
 
-### Unreleased: Update pi on a host, Run canary from Models, and a worker's children stopped gracefully (#1293)
+#### Update pi on a host, Run canary from Models, and a worker's children stopped gracefully (#1293)
 
 A person updates the pi a host's worker account runs as its own from Updates (Update pi on each host), and runs a model
 canary from Models on the host that kept its runs (Run canary, paid); each host's worker runs it after a preview
@@ -685,7 +716,7 @@ job image and the receiver have no change.
 | Mixed versions | A console of an earlier release offers neither button. A canary run from a terminal on a host of this release stops gracefully on Ctrl-C at any step, as one asked of its worker does. |
 | Job data, run records | Nothing changes, and no version moves; a canary's replays write the run records they always did. |
 
-### Unreleased: Upgrade a host from the console, and units that set the umask (#1293, #1339, #1371)
+#### Upgrade a host from the console, and units that set the umask (#1293, #1339, #1371)
 
 A host's worker upgrades its own deployment folder when a person asks from the console, and every unit `service install`
 writes sets the umask of what its service writes to 022. **Release the worker and the console together**: a worker of an
@@ -699,7 +730,7 @@ earlier release has no Upgrade, and the console says so. The job image and the r
 | Mixed versions | A worker of an earlier release answers Upgrade `unsupported` (one from before host requests takes no requests at all): the console names its version and folds the commands. Nothing else is written differently. |
 | Valkey keys, job data, run records | Nothing changes, and no version moves. |
 
-### Unreleased: the GitHub App made from the console, and every setup step a button (#1265, #1293)
+#### The GitHub App made from the console, and every setup step a button (#1265, #1293)
 
 The console's Set up page makes the GitHub App with buttons, through `pi-dispatch setup github --frames` on its own host
 under the host setup grant ([from the console](github.md#from-the-console)), and copies its key to other hosts sealed to
@@ -713,7 +744,7 @@ says the setup did not answer). The receiver and the job image have no change.
 | Another host's `.env` | `GITHUB_APP_PRIVATE_KEY` (or `MERGE_APP_PRIVATE_KEY`) where the key was copied there, the PEM on one line with `\n` for each newline, the form the worker already reads. |
 | Valkey keys | Nothing new: a copy rides a secret's sealed `env-set` request, removed as it ends. |
 | Console audit log | Six new write kinds, `github-app-create`, `github-app-callback`, `github-app-write`, `github-app-installation`, `github-app-share` and `github-app-end`, never a key, a secret, a code or an address. |
-### Unreleased: a subscription signed in, signed out, read and trialled on its own host from the console (#1293)
+#### A subscription signed in, signed out, read and trialled on its own host from the console (#1293)
 
 A person signs a subscription connection in or out, reads its usage and authorizes a quota trial from Connections and
 Models, each done by the worker of the host that owns the connection; what the provider asks during a sign-in is
@@ -731,7 +762,7 @@ job image and the receiver have no change.
 | Mixed versions | A worker of an earlier release has no `auth-*` operation and answers `unsupported`; the console says so and keeps the command folded. A worker that publishes no seal key gets no Sign in. On the console's own host whose worker takes no requests, its browser sign-in (#1193) works as before. |
 | Job data, run records | Nothing changes, and no version moves. |
 
-### Unreleased: a host's secrets set from the console, sealed to its key, and a project's bundle on its page (#1293)
+#### A host's secrets set from the console, sealed to its key, and a project's bundle on its page (#1293)
 
 A person sets a secret of any host's `.env` (a forge token, a webhook secret, a provider's API key) from Connections,
 write-only, sealed to that host's own key; Generate secret makes a receiver's webhook secret; and a project's secret
@@ -748,7 +779,7 @@ job image and the receiver have no change.
 | Mixed versions | A worker of an earlier release reads a sealed request as one it cannot take (`invalid-request`) and writes nothing; the console asks none of it, since its row has no seal key. |
 | Job data, run records | Nothing changes, and no version moves. |
 
-### Unreleased: a resident's messages, and the item reads its worker makes for it (#1266, #1263)
+#### A resident's messages, and the item reads its worker makes for it (#1266, #1263)
 
 A resident's entry may say who may message it (`messages`: a person, and the residents it names, each pair named by
 both entries) and that its worker may read an item's text for it (`forgeRead`) ([its messages](residents.md#its-messages)).
@@ -768,7 +799,7 @@ has no change.
 | Stored state | What changes and how to move it |
 |---|---|
 | Triggers file | Version 18: a resident entry with `messages` or `forgeRead`, even written `false`. A worker or a receiver of an earlier release holds every job of such a file (`newer_release_hold`) and keeps its last good copy, and a console of an earlier release refuses to write it, so upgrade every worker and receiver, then the console, before you add either field. A file without them keeps its version. |
-| Valkey keys | New families, written by the worker (a person's message comes with the console's panel, a later release): `resident:msg:*` (each message, 35 days from its last write), `resident:msgs:*` (each resident's thread of its newest 200, its counter, and the hourly counts, 2 hours), `resident:outbox:*` (an outbox's settlements, written in the same script as the message each settles, pruned to the ids the outbox lists, no time to live, cleared with the outbox file, the entry's `messages` or the entry) and `resident:reads:*` (each resident's item reads that UTC hour, a count, 2 hours) ([backup](backup.md#what-the-valkey-volume-holds)). An outbox settlement may now say `read`; a worker of an earlier release reads such an entry's settlement as none, and refuses the entry `not-built`. Nothing to move. |
+| Valkey keys | New families, written by the worker, and a person's message by the console (Messages on a resident's page, #1379): `resident:msg:*` (each message, 35 days from its last write), `resident:msgs:*` (each resident's thread of its newest 200, its counter, and the hourly counts, 2 hours), `resident:outbox:*` (an outbox's settlements, written in the same script as the message each settles, pruned to the ids the outbox lists, no time to live, cleared with the outbox file, the entry's `messages` or the entry) and `resident:reads:*` (each resident's item reads that UTC hour, a count, 2 hours) ([backup](backup.md#what-the-valkey-volume-holds)). An outbox settlement may now say `read`; a worker of an earlier release reads such an entry's settlement as none, and refuses the entry `not-built`. Nothing to move. |
 | Resident status | `resident:status:<name>` gains `messages: { people }` while the entry declares messages, top-level and only where it does, so its `v` stays 1: a reader of an earlier release builds the row from the fields it knows and drops it. |
 | Resident folders | Under `PI_RESIDENTS_DIR/<name>/`: `inbox/messages` (each message a 0444 file, removed once it is answered, withdrawn or expired) and its counter `messages.seq`, the outbox's answer `inbox/outbox.json`, and `inbox/items` (each item read, a 0444 file, a day of them and the newest 50) ([backup](backup.md)). Move them with `inbox/` and `inbox.seq` when a resident moves to another worker. |
 | Resident pages | `outbox.json` in `/pages` is reserved, never kept as a page. A worker of an earlier release keeps it as one. |
@@ -778,7 +809,7 @@ has no change.
 | Console | The fleet chat may not propose either field on a resident, at any spelling, as it may not propose an exchange; a person's own form and a delete's Undo carry them. |
 | Job data, run records | Nothing changes, and no version moves. |
 
-### Unreleased: a central list may keep its items from its projects' jobs and residents (#1346)
+#### A central list may keep its items from its projects' jobs and residents (#1346)
 
 A list's declaration may say that its projects' jobs and residents may not move or pin its items
 ([central lists](roadmaps.md#central-lists)): the Lists tab's Add and Change forms set it, and `list-add` and `list-edit`
@@ -794,7 +825,7 @@ the worker together.** The job image and the receiver have no change.
 | Mixed versions | **The console and the worker go together.** A console of an earlier release keeps only the declaration fields it knows when it writes one again: its `list-edit`, and the drop it stores when a project left `projects.json`, take the switch off the declaration with no word, so the list's projects' jobs and residents get its tools again. A worker of an earlier release ignores the switch: it keeps offering the list to those jobs and residents, and applies their moves and pins. From this release a console's `list-edit` and the drop it stores keep every declaration field they do not know, so a field a later release adds is not lost that way. The Undo of a `list-delete` declares the list again from the fields this console knows. |
 | Files, job data, run records | Nothing changes, and no version moves. |
 
-### Unreleased: Start now, Clear cooldown, and waits that say their numbers (#1336, #1337, #1338, #1339)
+#### Start now, Clear cooldown, and waits that say their numbers (#1336, #1337, #1338, #1339)
 
 A person can start a job held on its date or its wait check now, and clear a model's cooldown, from the console; a job
 too big for its host and one waiting for its host's upgrade say their numbers and what is newer. **Release the console
