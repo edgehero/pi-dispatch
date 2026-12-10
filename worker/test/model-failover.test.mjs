@@ -654,6 +654,19 @@ test("the wire takes ChatGPT's two usage limits as subscription codes and refuse
 	assert.deepEqual(parseExitProviderFailure(line({ providerFailure: { kind: "quota-exhausted", subscriptionCode: "subscription_sharing_usage_limit_exceeded", subscriptionProvider: "openai" } })), { kind: "quota-exhausted", subscriptionCode: "subscription_sharing_usage_limit_exceeded", subscriptionProvider: "openai" });
 });
 
+test("the wire takes the Google AI Ultra plan's allowance code for the plan alone, and no other code for the plan (issue #1397)", () => {
+	const plan = { kind: "quota-exhausted", subscriptionCode: "plan_allowance_exhausted", subscriptionProvider: "google-ai-ultra" };
+	assert.deepEqual(providerFailureOf(plan), plan);
+	assert.deepEqual(providerFailureOf({ ...plan, resetAt: NOW }), { ...plan, resetAt: NOW });
+	for (const subscriptionProvider of ["openai", "anthropic"]) assert.equal(providerFailureOf({ ...plan, subscriptionProvider }), null, `a route with no allowance never signs the plan's code: ${subscriptionProvider}`);
+	for (const subscriptionCode of SUBSCRIPTION_QUOTA_CODES.filter((code) => code !== "plan_allowance_exhausted")) assert.equal(providerFailureOf({ ...plan, subscriptionCode }), null, `the plan signs its allowance's code alone: ${subscriptionCode}`);
+	assert.equal(providerFailureOf({ kind: "quota-exhausted", subscriptionCode: "plan_allowance_exhausted" }), null, "a code needs the provider it was observed on");
+	// A model outside the plan is the model's quota alone: no code and no provider, so no connection is paused.
+	assert.deepEqual(providerFailureOf({ kind: "quota-exhausted" }), { kind: "quota-exhausted" });
+	const line = (fields) => JSON.stringify({ event: "exit", code: 1, reason: "error", ...fields });
+	assert.deepEqual(parseExitProviderFailure(line({ providerFailure: { ...plan, resetAt: NOW } })), { ...plan, resetAt: NOW });
+});
+
 test("a signed provider-stop-refusal exit is one policy result: no retry, no cooldown, no failover, its spend kept (issue #950)", async () => {
 	// The runner writes no providerFailure beside an exit 2; one is planted here anyway, so the test holds the worker's own
 	// gate (only a verified code 1 records a failure) and not the runner's restraint.

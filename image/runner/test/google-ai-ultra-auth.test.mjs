@@ -13,6 +13,11 @@ import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "../src/subscrip
 import { CHILD_ROUTE_STORES, createModelGuard } from "../src/usage-meter.mjs";
 import { MODEL_NOT_ALLOWED } from "../src/outcome.mjs";
 import { googleStub, soleBearer, verifyGoogleAiUltraAuth } from "./fixtures/google-ai-ultra-auth-smoke.mjs";
+import { parseExitProviderFailure } from "../../../worker/src/run-history.mjs";
+import { makeSubscriptionRuntime } from "../../../worker/src/subscription-runtime.mjs";
+import { makeSubscriptionQuotaStore, SUBSCRIPTION_RETEST_MS } from "../../../worker/src/subscription-quota.mjs";
+import { markModelCooldown } from "../../../worker/src/model-failover.mjs";
+import { MODEL_COOLDOWN_MAX_MS, modelCooldownKey } from "../../../worker/src/model-cooldowns.mjs";
 
 /**
  * Issue #1397, the job path for the Google AI Ultra plan, on the pinned pi (1.9.0) with Google answered by a stub fetch.
@@ -388,7 +393,7 @@ test("a pi child on the plan is refused before spend: pi finds no sign-in, or th
  * container's mounts under `root` (fixtures/remap-roots.mjs) and every request answered in the process
  * (fixtures/offline-fetch.mjs, which answers the plan's route and refuses every outbound socket).
  */
-async function googleRunnerJob(root, { timeoutMs = 60_000 } = {}) {
+async function googleRunnerJob(root, { timeoutMs = 60_000, refusal = null } = {}) {
 	for (const dir of ["job/pi/skills", "workspace", "session", "outbox", "opt/pi-global/extensions", "opt/pi-dispatch", "home", "tmp"]) mkdirSync(join(root, dir), { recursive: true });
 	writeFileSync(join(root, "job", "prompt.md"), "Reply with ok.\n");
 	writeFileSync(join(root, "opt", "pi-dispatch", "HARD_RULES.md"), "GUARDRAILS-SENTINEL\n");
@@ -426,6 +431,7 @@ export default function (pi) {
 			NODE_OPTIONS: `--import=${fileURLToPath(new URL("./fixtures/offline-fetch.mjs", import.meta.url))}`,
 			OFFLINE_FETCH_LOG: requests,
 			OFFLINE_FETCH_ANSWER: "ok",
+			...(refusal === null ? {} : { OFFLINE_FETCH_GOOGLE_REFUSAL: JSON.stringify(refusal) }),
 			PI_DISPATCH_TEST_OWN_PROC: "1",
 		},
 		cwd: join(root, "workspace"),
@@ -440,7 +446,8 @@ export default function (pi) {
 	clearTimeout(timer);
 	const lines = stdout.split("\n").flatMap((line) => { try { return line.startsWith("{") ? [JSON.parse(line)] : []; } catch { return []; } });
 	const sent = existsSync(requests) ? readFileSync(requests, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
-	return { code, root, exit: lines.findLast((line) => line.event === "exit"), requests: sent, stdout, stderr };
+	const exitText = stdout.split("\n").findLast((line) => { try { return JSON.parse(line).event === "exit"; } catch { return false; } }) ?? null;
+	return { code, root, exit: lines.findLast((line) => line.event === "exit"), exitText, requests: sent, stdout, stderr };
 }
 
 test("the real runner: a job on the plan runs on the access token it was handed, as the one bearer, and its call is notional", { skip, timeout: 120_000 }, async () => {
@@ -453,4 +460,81 @@ test("the real runner: a job on the plan runs on the access token it was handed,
 	assert.ok(!job.stdout.includes(TOKEN) && !job.stderr.includes(TOKEN), "the token is in no line the runner wrote");
 	const probe = join(job.root, "outbox", "env-probe.json");
 	assert.deepEqual(existsSync(probe) ? JSON.parse(readFileSync(probe, "utf8")) : null, { runner: "absent", child: "absent" }, "neither the runner's environment nor a child a tool starts holds the plan's token");
+});
+
+/**
+ * Issue #1397, the plan's quota evidence end to end: the real runner's exit line for Google's refusal, read by the worker
+ * as it reads every verified line (run-history.mjs `parseExitProviderFailure`), observed for the connection
+ * (subscription-runtime.mjs `observe`) into the quota store, then admission. The worker's halves run here on a quota
+ * store over an in-memory Valkey and the plan's bound connection; the clock is the one the real runner ran on.
+ */
+const ULTRA = Object.freeze({ id: "ultra", connectionId: "ultra", provider: PROVIDER, ownerHost: "owner", adapter: PROVIDER, accountGroup: "12345678-1234-1234-1234-123456789abc", generation: 1, quotaWindows: [], bindingSignature: "bound", extraUsageCreditMicros: null });
+const PLAN_JOB = Object.freeze({ provider: PROVIDER, model: MODEL, models: [`${PROVIDER}/${MODEL}`] });
+function workerQuotaWorld(clock) {
+	const rows = new Map();
+	const redis = {
+		rows,
+		async get(key) { return rows.get(key) ?? null; },
+		async eval(_script, _count, key, before, after) {
+			if ((rows.get(key) ?? "") !== before) return 0;
+			rows.set(key, after);
+			return 1;
+		},
+	};
+	const quota = makeSubscriptionQuotaStore({ redis, now: clock });
+	const auth = { check: async (provider) => (provider === PROVIDER ? { ok: true, managed: true, ...ULTRA } : { ok: true, managed: false }) };
+	const runtime = makeSubscriptionRuntime({ auth, quota, now: clock, lookup: () => ({ api: "google-interactions", baseUrl: "https://generativelanguage.googleapis.com/v1beta" }) });
+	return { redis, quota, runtime };
+}
+const planRefusal = (details, headers = {}) => ({ status: 429, headers: { "content-type": "application/json; charset=UTF-8", ...headers }, body: JSON.stringify({ error: { code: 429, message: "You've reached your monthly Google AI Ultra allowance in third-party apps.", status: "RESOURCE_EXHAUSTED", details } }) });
+const planViolation = (quotaId, quotaValue) => ({ "@type": "type.googleapis.com/google.rpc.QuotaFailure", violations: [{ quotaMetric: "generativelanguage.googleapis.com/per_user_requests", quotaId, quotaValue }] });
+
+test("the real runner to admission: the plan's monthly allowance pauses the Google connection until the reset Google gave, with no reset retested after six hours", { skip, timeout: 180_000 }, async () => {
+	const job = await googleRunnerJob(tempDir("google-ai-ultra-allowance-"), { refusal: planRefusal([planViolation("GenerateRequestsPerMonthPerUser", "1000")], { "retry-after": String(12 * 86_400) }) });
+	assert.equal(job.code, 1, `${JSON.stringify(job.exit)}\n${job.stderr.slice(-1500)}`);
+	assert.deepEqual([job.exit.reason, job.requests.length], ["error", 1], "one call, refused, and an infrastructure exit as any provider failure");
+	const at = Date.now();
+	const clock = () => at;
+	const failure = parseExitProviderFailure(job.exitText);
+	assert.deepEqual(Object.keys(failure).sort(), ["kind", "resetAt", "subscriptionCode", "subscriptionProvider"]);
+	assert.deepEqual([failure.kind, failure.subscriptionCode, failure.subscriptionProvider], ["quota-exhausted", "plan_allowance_exhausted", PROVIDER]);
+	assert.ok(failure.resetAt > at + 12 * 86_400_000 - 120_000 && failure.resetAt <= at + 12 * 86_400_000, "the reset is Google's Retry-After, read on the runner's clock");
+	const world = workerQuotaWorld(clock);
+	assert.equal((await world.runtime.check(PLAN_JOB)).ok, true, "admitted before the refusal");
+	const snapshot = { ...ULTRA };
+	const observed = await world.runtime.observe(PLAN_JOB, { code: 1, exitLineCode: 1, exitAuth: "verified", providerFailure: failure }, [snapshot]);
+	assert.deepEqual(observed, { quotaExhausted: true });
+	const status = await world.quota.read({ connectionId: "ultra", owner: "owner", accountDigest: ULTRA.accountGroup, bucket: `${PROVIDER}:subscription`, generation: 1 });
+	assert.deepEqual(status.windows.map((row) => [row.id, row.window, row.scope, row.state, row.resetAt]), [["provider-error", "monthly", "account", "exhausted", failure.resetAt]], "one row: the plan's monthly allowance, exhausted until Google's reset");
+	for (const model of ["gemini-4-hydrogen", "gemini-3.5-flash-lite"]) {
+		const blocked = await world.runtime.check({ ...PLAN_JOB, model, models: [`${PROVIDER}/${model}`] });
+		assert.deepEqual([blocked.ok, blocked.managed, blocked.reason, blocked.wait, blocked.until, blocked.connection], [false, true, "subscription-quota", "subscription-quota", failure.resetAt, "ultra"], `${model}: the whole connection waits for the reset, every plan model with it`);
+	}
+	// The same refusal with only Google's short default Retry-After names no reset: the connection is retested by one job
+	// six hours later, the model cooldown's ceiling.
+	const unreset = await googleRunnerJob(tempDir("google-ai-ultra-allowance-"), { refusal: planRefusal([planViolation("GenerateRequestsPerMonthPerUser", "1000")], { "retry-after": "30" }) });
+	const open = parseExitProviderFailure(unreset.exitText);
+	assert.deepEqual(open, { kind: "quota-exhausted", subscriptionCode: "plan_allowance_exhausted", subscriptionProvider: PROVIDER });
+	const later = Date.now();
+	const next = workerQuotaWorld(() => later);
+	await next.runtime.observe(PLAN_JOB, { code: 1, exitLineCode: 1, exitAuth: "verified", providerFailure: open }, [snapshot]);
+	const blocked = await next.runtime.check(PLAN_JOB);
+	assert.deepEqual([blocked.ok, blocked.wait, blocked.status.retestAt], [false, "subscription-quota", later + SUBSCRIPTION_RETEST_MS]);
+	assert.equal(SUBSCRIPTION_RETEST_MS, MODEL_COOLDOWN_MAX_MS);
+});
+
+test("the real runner to admission: a model outside the plan cools that one model and leaves the Google connection admitted", { skip, timeout: 120_000 }, async () => {
+	const job = await googleRunnerJob(tempDir("google-ai-ultra-not-on-plan-"), { refusal: planRefusal([planViolation("GenerateRequestsPerMinutePerUser", "0")], { "retry-after": "3600" }) });
+	assert.equal(job.code, 1, `${JSON.stringify(job.exit)}\n${job.stderr.slice(-1500)}`);
+	const at = Date.now();
+	const failure = parseExitProviderFailure(job.exitText);
+	assert.deepEqual(failure, { kind: "quota-exhausted" }, "no code, no provider and no reset: the model alone");
+	const world = workerQuotaWorld(() => at);
+	assert.equal(await world.runtime.observe(PLAN_JOB, { code: 1, exitLineCode: 1, exitAuth: "verified", providerFailure: failure }, [{ ...ULTRA }]), undefined);
+	assert.equal(world.redis.rows.size, 0, "nothing recorded for the connection");
+	assert.equal((await world.runtime.check(PLAN_JOB)).ok, true, "the connection stays admitted for the plan's other models");
+	const written = [];
+	const cooled = await markModelCooldown({ eval: async (...args) => (written.push(args), 1) }, `${PROVIDER}/${MODEL}`, failure, { now: () => at });
+	assert.deepEqual(cooled, { ref: `${PROVIDER}/${MODEL}`, kind: "quota-exhausted", until: at + MODEL_COOLDOWN_MAX_MS });
+	assert.deepEqual(written.map((args) => [args[2], args[5]]), [[modelCooldownKey(`${PROVIDER}/${MODEL}`), MODEL_COOLDOWN_MAX_MS]], "one cooldown, on that model's key, for six hours");
 });

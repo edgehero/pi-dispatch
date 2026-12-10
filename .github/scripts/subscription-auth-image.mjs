@@ -33,8 +33,9 @@ const smokeRoutes = Object.fromEntries(SUBSCRIPTION_ROUTE_PROVIDERS.filter((prov
 	return [provider, { url: `${route.baseUrl}${API_PATHS[route.api]}`, env: route.env, token: SMOKE_TOKENS[route.token], refusal: route.quota.usage ? { type: "rate_limit_error", message: "synthetic throttle" } : { code: "usage_limit_reached", type: "usage_limit_reached", message: "synthetic quota refusal" } }];
 }));
 // No Google AI Ultra profile (issue #1397): pi prices the plan's models at $0, so the `cost` mode's one micro-dollar cap
-// cannot refuse its first call, and the plan's quota answers are read in a later change. Its capability has its own
-// offline proof, `googleAiUltraAuth` in image/verify-image.sh (image/runner/test/fixtures/google-ai-ultra-auth-smoke.mjs).
+// cannot refuse its first call, and its refusals are Google's structured answers, not a typed code, proved through the
+// real runner in image/runner/test/google-ai-ultra-auth.test.mjs and provider-failure-plan.test.mjs. Its capability has its
+// own offline proof, `googleAiUltraAuth` in image/verify-image.sh (image/runner/test/fixtures/google-ai-ultra-auth-smoke.mjs).
 const profiles = [
 	{ provider: "openai", adapter: "openai-chatgpt", model: "gpt-4.1" },
 	{ provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.6", model: "claude-opus-4-5-20251101", artifact: "pi-anthropic-oauth-0.3.6.tar.gz" },

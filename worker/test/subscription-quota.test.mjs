@@ -90,6 +90,19 @@ test("typed quota errors reject arbitrary diagnostic prose, auth, overload and u
 	assert.doesNotMatch(JSON.stringify(result), /private|errorMessage/);
 });
 
+test("issue #1397: the plan's allowance code is taken for the Google AI Ultra route alone, as its monthly window, and no other code for it", () => {
+	const plan = (raw = {}) => normalizeSubscriptionQuotaError({ provider: "google-ai-ultra", code: "plan_allowance_exhausted", status: 429, ...raw }, { observedAt: NOW });
+	assert.deepEqual(plan().windows, [{ id: "provider-error", window: "monthly", scope: "account", usedPercent: null, resetAt: null, state: "exhausted" }]);
+	assert.deepEqual([plan().complete, plan().code], [false, "plan_allowance_exhausted"]);
+	assert.equal(plan({ window: "five-hour" }).windows[0].window, "monthly", "the route's allowance, whatever window a caller names");
+	assert.equal(plan({ resetAt: NOW + 20 * DAY }).windows[0].resetAt, NOW + 20 * DAY);
+	for (const raw of [{ status: 401 }, { status: 403 }, { code: "usage_limit_reached" }, { code: "quota_exhausted" }]) assert.equal(plan(raw), null, JSON.stringify(raw));
+	for (const provider of ["anthropic", "openai", "openai-codex"]) assert.equal(failure({ provider, code: "plan_allowance_exhausted" }), null, provider);
+	// Another route's refusal keeps its `other` row, and a five-hour or seven-day one it names.
+	assert.equal(failure().windows[0].window, "other");
+	assert.deepEqual([failure({ window: "seven-day" }).windows[0].id, failure({ window: "monthly" }).windows[0].window], ["seven-day", "other"]);
+});
+
 test("initial unknown quota admits only after the separate Claude billing policy passes", async () => {
 	const { store, redis } = fixture();
 	assert.equal((await store.admit(identity())).reason, "subscription-unknown");

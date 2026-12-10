@@ -522,9 +522,33 @@ gets only the access token. What a live account would show and nothing has measu
 answers, its quota answers, whether pi's client is accepted) is in
 [OQ-064](../specs/open-questions.md#oq-064-what-only-a-live-google-ai-ultra-account-shows).
 
+### The plan's monthly allowance
+
+The plan's four models share one monthly allowance, and Google publishes no usage for it, so the connection knows its
+quota only from Google's refusals. The runner reads each refusal from Google's structured answer, never from the
+sentence Google writes:
+
+- **The allowance is used up.** The job ends with `providerFailure.kind` `quota-exhausted` and the code
+  `plan_allowance_exhausted`, and the whole connection waits: every job on any of the four models is held as
+  `subscription-quota`. It waits until the reset Google gives with the refusal (a `Retry-After` of five minutes or
+  more, up to 32 days). With no reset, one job retests the connection six hours later: if Google refuses it again, the
+  next retest is six hours after that; once Google answers it, every job may use the connection again. `auth status`
+  shows the retest as `retestAt`, and `pi-dispatch auth trial <connection>` lets one job try sooner.
+- **A model your plan does not include.** Google answers a call on it with a quota of 0. That model alone cools down
+  for six hours, a fallback runs if the trigger has one, and the connection stays open for the plan's other models.
+- **A per-minute limit.** The model waits until Google's retry delay or `Retry-After`, at most six hours; with neither,
+  that model cools down for six hours. Nothing else changes.
+
+On Models, the connection's quota card shows the allowance as **The plan's monthly allowance**, with its reset or its
+retest, and no five-hour or seven-day window, which the plan does not have. Which quota names and wait times Google
+really sends is not measured
+([OQ-064](../specs/open-questions.md#oq-064-what-only-a-live-google-ai-ultra-account-shows)).
+
 ## Quota admission
 
-Five-hour and seven-day monitoring preferences default to both and choose the Models card's display focus.
+Five-hour and seven-day monitoring preferences default to both and choose the Models card's display focus (a Google AI
+Ultra connection has neither window: its quota is the plan's monthly allowance,
+[above](#the-plans-monthly-allowance)).
 Available or unknown unselected account windows are omitted from that card. Every known exhausted window
 remains visible and mandatory at pickup, including windows outside that focus; scoped and other provider
 windows remain visible because they are not independently selectable. The preferences do not authorize
@@ -539,7 +563,8 @@ six-hour physical model cooldown does not shorten it. All applicable exhausted w
 
 An exhausted window without a reset has no guessed timeout. Newer authoritative usage evidence can clear it;
 partial, missing or older evidence cannot. When the exhaustion came from a provider's refusal (a ChatGPT usage
-limit names no reset), the connection is retested by one job six hours after the newest refusal: `auth status`
+limit names no reset, and so may the Google AI Ultra plan's monthly allowance), the connection is retested by one job
+six hours after the newest refusal: `auth status`
 shows that instant as `retestAt`. Exactly one pickup across the fleet claims the retest. If it meets the limit
 again, the next retest is six hours after that refusal; so it is after a rate limit or any other provider's quota
 stop, which settle nothing. If the provider answered it (a verified exit 0, 1 or 2 after at least one call on that

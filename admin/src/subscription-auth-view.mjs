@@ -1,6 +1,6 @@
 /** Closed subscription DTO (#781). Credential documents and provider payloads never cross this boundary. */
 import { notionalConnection } from "@edgehero/pi-dispatch/reserve-estimate";
-import { SUBSCRIPTION_ROUTE_PROVIDERS } from "@edgehero/pi-dispatch/subscription-routes";
+import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
 export const SUBSCRIPTION_ADAPTERS = Object.freeze({
   "openai-chatgpt": Object.freeze({ provider: "openai", package: null, version: null, community: false, usage: false }),
   "pi-anthropic-oauth@0.3.6": Object.freeze({ provider: "anthropic", package: "pi-anthropic-oauth", version: "0.3.6", community: true, usage: true }),
@@ -28,17 +28,24 @@ function extraUsage(value) {
   };
 }
 
-function quotaOf(value, now) {
+/**
+ * Whether a provider's quota has the five-hour and seven-day account windows a usage read reports (issue #1397): a route
+ * with a usage normalizer, or a provider the table does not hold, as before. Only for those does a window not yet read
+ * stand as unknown; the Google AI Ultra plan reports none, and its one window is the monthly allowance a refusal writes.
+ */
+const usageWindowsOf = provider => provider === null || subscriptionRoute(provider).quota.normalizer !== null;
+
+function quotaOf(value, now, provider = null) {
   const observedAt = instant(value?.observedAt);
   // The published freshness flag is evidence only until its five-minute bound. Future observations are unknown.
   const fresh = value?.fresh === true && observedAt !== null && observedAt <= now && now - observedAt <= SUBSCRIPTION_VIEW_LIMITS.freshMs;
   const windows = list(value?.windows).slice(0, SUBSCRIPTION_VIEW_LIMITS.windows).map(row => ({
-    id: id(row?.id), window: ["five-hour", "seven-day", "other"].includes(row?.window) ? row.window : "other",
+    id: id(row?.id), window: ["five-hour", "seven-day", "monthly", "other"].includes(row?.window) ? row.window : "other",
     scope: row?.scope === "account" ? "account" : row?.scope === "scoped" ? "scoped" : "unknown",
     usedPercent: percent(row?.usedPercent), resetAt: instant(row?.resetAt),
     state: ["available", "exhausted"].includes(row?.state) ? row.state : "unknown",
   }));
-  for (const window of ["five-hour", "seven-day"]) if (!windows.some(row => row.window === window && row.scope === "account")) windows.push({ id: null, window, scope: "account", usedPercent: null, resetAt: null, state: "unknown" });
+  if (usageWindowsOf(provider)) for (const window of ["five-hour", "seven-day"]) if (!windows.some(row => row.window === window && row.scope === "account")) windows.push({ id: null, window, scope: "account", usedPercent: null, resetAt: null, state: "unknown" });
   return {
     observedAt, fresh, state: ["available", "exhausted"].includes(value?.state) ? value.state : "unknown",
     until: instant(value?.until), blockedUnknownReset: value?.blockedUnknownReset === true,
@@ -75,7 +82,7 @@ export function subscriptionAuthView(value, { now = Date.now() } = {}) {
       expiresAt, expired, lastRefreshAt: instant(row.lastRefreshAt),
       extraUsageCreditMicros: Number.isSafeInteger(row.extraUsageCreditMicros) && row.extraUsageCreditMicros >= 0 ? row.extraUsageCreditMicros : null,
       extraUsage: ["enabled", "disabled"].includes(row.extraUsage) ? row.extraUsage : "unknown",
-      quotaWindows, quota: quotaOf(row.quota, now),
+      quotaWindows, quota: quotaOf(row.quota, now, provider),
       // Issue #1008: the owner host's quota reserve, a whole percent 1-99, published on a Claude connection it owns; null
       // when it publishes none (no reserve set, or a host older than the reserve, which holds nothing either way).
       reservePercent: Number.isInteger(row.reservePercent) && row.reservePercent >= 1 && row.reservePercent <= 99 ? row.reservePercent : null,

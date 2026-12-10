@@ -52,7 +52,7 @@ test("the table holds exactly the values the two-way branches held before issue 
 			decisions: false,
 			catalog: "openai-codex",
 			priced: true,
-			quota: { usage: false, needsUsage: false, extraUsage: false, reserve: false, normalizer: "openai", events: true },
+			quota: { usage: false, needsUsage: false, extraUsage: false, reserve: false, normalizer: "openai", events: true, allowance: null },
 			refreshFetch: null,
 		},
 		anthropic: {
@@ -72,7 +72,7 @@ test("the table holds exactly the values the two-way branches held before issue 
 			decisions: true,
 			catalog: null,
 			priced: true,
-			quota: { usage: true, needsUsage: true, extraUsage: true, reserve: true, normalizer: "claude", events: false },
+			quota: { usage: true, needsUsage: true, extraUsage: true, reserve: true, normalizer: "claude", events: false, allowance: null },
 			refreshFetch: { path: "/v1/messages", header: "authorization", scheme: "Bearer", unless: ["x-api-key"] },
 		},
 		// Issue #1397, the owner's decisions of 10 Dec: pi's own provider, its token in a variable of pi-dispatch's own (pi
@@ -95,7 +95,7 @@ test("the table holds exactly the values the two-way branches held before issue 
 			decisions: false,
 			catalog: "google-ai-ultra",
 			priced: false,
-			quota: { usage: false, needsUsage: false, extraUsage: false, reserve: false, normalizer: null, events: false },
+			quota: { usage: false, needsUsage: false, extraUsage: false, reserve: false, normalizer: null, events: false, allowance: "monthly" },
 			refreshFetch: null,
 		},
 	});
@@ -125,9 +125,14 @@ test("the table holds exactly the values the two-way branches held before issue 
 	assert.equal(subscriptionRequestOverrides({ apiKey: "other" }, "token"), true);
 	assert.equal(subscriptionRequestOverrides({ apiKey: "token" }, "token"), false);
 	// A quota refusal may name a route's provider or its catalog, as the list ["anthropic", "openai", "openai-codex"] did,
-	// and since issue #1397 the plan's (whose own quota codes are read in a later change).
-	for (const provider of ["anthropic", "openai", "openai-codex", "google-ai-ultra"]) assert.notEqual(normalizeSubscriptionQuotaError({ provider, code: "usage_limit_reached", status: 429 }, { observedAt: instant }), null, provider);
-	for (const provider of ["google", "anthropic-codex", "claude"]) assert.equal(normalizeSubscriptionQuotaError({ provider, code: "usage_limit_reached", status: 429 }, { observedAt: instant }), null, provider);
+	// and since issue #1397 the plan's, whose one code is its allowance's (`quota.allowance`), which no other route takes.
+	for (const provider of ["anthropic", "openai", "openai-codex"]) {
+		assert.notEqual(normalizeSubscriptionQuotaError({ provider, code: "usage_limit_reached", status: 429 }, { observedAt: instant }), null, provider);
+		assert.equal(normalizeSubscriptionQuotaError({ provider, code: "plan_allowance_exhausted", status: 429 }, { observedAt: instant }), null, provider);
+	}
+	assert.equal(normalizeSubscriptionQuotaError({ provider: "google-ai-ultra", code: "plan_allowance_exhausted", status: 429 }, { observedAt: instant }).windows[0].window, "monthly");
+	assert.equal(normalizeSubscriptionQuotaError({ provider: "google-ai-ultra", code: "usage_limit_reached", status: 429 }, { observedAt: instant }), null);
+	for (const provider of ["google", "anthropic-codex", "claude"]) for (const code of ["usage_limit_reached", "plan_allowance_exhausted"]) assert.equal(normalizeSubscriptionQuotaError({ provider, code, status: 429 }, { observedAt: instant }), null, provider);
 });
 
 /**

@@ -435,3 +435,30 @@ test("issue #1340: since starts anew over a row whose reset passed before the ne
 	assert.equal((await tied.read(claudeOne)).exhaustedSince, NOW, "the five-hour row was exhausted since its own first observation");
 	assert.equal(redis.writes.length > 0, true);
 });
+
+test("issue #1397: the Google AI Ultra plan's monthly allowance with no reset is retested by one job six hours on and cleared by an answered one; with a reset it waits until then", async () => {
+	const plan = (overrides = {}) => identity({ connectionId: "ultra", bucket: "google-ai-ultra:subscription", ...overrides });
+	const allowance = (at = NOW, raw = {}) => normalizeSubscriptionQuotaError({ provider: "google-ai-ultra", code: "plan_allowance_exhausted", status: 429, ...raw }, { observedAt: at });
+	const { store, redis, setTime } = fixture();
+	await store.record(plan(), allowance());
+	const status = await store.read(plan());
+	assert.deepEqual(status.windows.map((row) => [row.id, row.window, row.state, row.resetAt]), [["provider-error", "monthly", "exhausted", null]]);
+	assert.deepEqual([status.state, status.blockedUnknownReset, status.retestAt], ["exhausted", true, NOW + 6 * HOUR]);
+	// The stored state reads back with its monthly row, as every later read and write parses it.
+	assert.equal(JSON.parse(redis.rows.get(subscriptionQuotaKey(plan()))).windows[0].window, "monthly");
+	setTime(NOW + 6 * HOUR - 1);
+	assert.deepEqual(await store.admit(plan(), { windows: [], attemptId: "run:1" }).then((row) => [row.ok, row.reason]), [false, "subscription-quota"]);
+	setTime(NOW + 6 * HOUR);
+	assert.deepEqual(await store.admit(plan(), { windows: [], attemptId: "run:1" }).then((row) => [row.ok, row.reason]), [true, "subscription-trial"]);
+	setTime(NOW + 6 * HOUR + 1000);
+	const cleared = await store.clearTrialEvidence(plan(), { attemptId: "run:1", observedAt: NOW + 6 * HOUR + 1000 });
+	assert.deepEqual([cleared.ok, cleared.status.state, cleared.status.windows], [true, "unknown", []]);
+	// With a reset Google gave, the connection waits until it, up to the 32-day evidence bound, and is never retested.
+	const reset = fixture();
+	await reset.store.record(plan(), allowance(NOW, { resetAt: NOW + 12 * 24 * HOUR }));
+	const waiting = await reset.store.admit(plan(), { windows: [], attemptId: "run:1" });
+	assert.deepEqual([waiting.ok, waiting.reason, waiting.until, waiting.status.retestAt], [false, "subscription-quota", NOW + 12 * 24 * HOUR, null]);
+	reset.setTime(NOW + 12 * 24 * HOUR);
+	assert.deepEqual(await reset.store.admit(plan(), { windows: [], attemptId: "run:2" }).then((row) => [row.ok, row.reason]), [true, "subscription-unknown"]);
+	assert.equal(allowance(NOW, { resetAt: NOW + 33 * 24 * HOUR }).windows[0].resetAt, null, "a reset past 32 days is unknown, never a shorter one");
+});

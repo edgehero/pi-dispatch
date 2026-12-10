@@ -1,5 +1,5 @@
 import { SUBSCRIPTION_QUOTA_BYTES } from "./subscription-limits.mjs";
-import { SUBSCRIPTION_QUOTA_CODES } from "./model-failover-protocol.mjs";
+import { PLAN_ALLOWANCE_CODE, SUBSCRIPTION_QUOTA_CODES } from "./model-failover-protocol.mjs";
 import { MODEL_COOLDOWN_MAX_MS } from "./model-cooldowns.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "./subscription-routes.mjs";
 /** Subscription evidence is account policy, separate from model cooldowns and dollar reservations. */
@@ -17,7 +17,12 @@ export const SUBSCRIPTION_QUOTA_LIMITS = Object.freeze({ payloadBytes: SUBSCRIPT
  * is due at most that moment earlier).
  */
 export const SUBSCRIPTION_RETEST_MS = MODEL_COOLDOWN_MAX_MS;
-const WINDOWS = ["five-hour", "seven-day", "other"];
+/**
+ * A window's kind. `monthly` (issue #1397) is the one allowance every model of a route shares (subscription-routes.mjs
+ * `quota.allowance`), written only by a refusal on such a route (normalizeSubscriptionQuotaError), so only a release that
+ * knows the Google AI Ultra plan ever reads it in a stored state, an older one never binding the plan's connection.
+ */
+const WINDOWS = ["five-hour", "seven-day", "monthly", "other"];
 const SOURCES = ["claude-community", "openai", "provider-error"];
 const hash = value => createHash("sha256").update(value).digest("hex");
 const token = value => typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value);
@@ -119,18 +124,28 @@ export function normalizeOpenAIQuota(raw, options) {
 export const SUBSCRIPTION_QUOTA_NORMALIZERS = Object.freeze({ claude: normalizeClaudeQuota, openai: normalizeOpenAIQuota });
 
 /**
- * The providers a quota refusal may name: each route's provider and its catalog, if it has one (`openai-codex`, the pi
- * provider of the ChatGPT catalog), as the list written here before the table held them.
+ * The providers a quota refusal may name, each with its route: each route's provider and its catalog, if it has one
+ * (`openai-codex`, the pi provider of the ChatGPT catalog), as the list written here before the table held them.
  */
-const QUOTA_ERROR_PROVIDERS = Object.freeze(SUBSCRIPTION_ROUTE_PROVIDERS.flatMap((provider) => [provider, ...(subscriptionRoute(provider).catalog === null ? [] : [subscriptionRoute(provider).catalog])]));
+const QUOTA_ERROR_ROUTES = new Map(SUBSCRIPTION_ROUTE_PROVIDERS.flatMap((provider) => {
+	const route = subscriptionRoute(provider);
+	return [[provider, route], ...(route.catalog === null ? [] : [[route.catalog, route]])];
+}));
 
-/** Only a verified transport's closed code/status may establish quota exhaustion. */
+/**
+ * Only a verified transport's closed code/status may establish quota exhaustion. A route whose models share one allowance
+ * (`quota.allowance`, issue #1397) takes the plan's code alone and records a window of that period; any other route takes
+ * every other code and records the window the refusal names (five-hour or seven-day), else an `other` one. The row's id
+ * is `provider-error` for both of those, so a refusal with no reset is retested after SUBSCRIPTION_RETEST_MS and cleared
+ * by a trial the provider answers (`retestAtOf`, `clearTrialEvidence`), the monthly allowance's included.
+ */
 export function normalizeSubscriptionQuotaError(value, options) {
 	const at = atOf(options);
-	if (!object(value) || !QUOTA_ERROR_PROVIDERS.includes(value.provider) || !SUBSCRIPTION_QUOTA_CODES.includes(value.code) || value.status === 401 || value.status === 403 || value.status !== undefined && value.status !== 429) return null;
-	const window = WINDOWS.includes(value.window) ? value.window : "other";
+	const route = object(value) ? QUOTA_ERROR_ROUTES.get(value.provider) : undefined;
+	if (route === undefined || !SUBSCRIPTION_QUOTA_CODES.includes(value.code) || (value.code === PLAN_ALLOWANCE_CODE) !== (route.quota.allowance !== null) || value.status === 401 || value.status === 403 || value.status !== undefined && value.status !== 429) return null;
+	const window = route.quota.allowance ?? (["five-hour", "seven-day"].includes(value.window) ? value.window : "other");
 	const resetAt = instant(value.resetAt) && value.resetAt <= at + SUBSCRIPTION_QUOTA_LIMITS.resetFutureMs ? value.resetAt : null;
-	const result = observation("provider-error", at, [row(window === "other" ? "provider-error" : window, window, "account", null, resetAt, true)]);
+	const result = observation("provider-error", at, [row(["five-hour", "seven-day"].includes(window) ? window : "provider-error", window, "account", null, resetAt, true)]);
 	return { ...result, complete: false, code: value.code };
 }
 
