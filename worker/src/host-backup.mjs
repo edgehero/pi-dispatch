@@ -6,20 +6,29 @@
  *
  *   systemd  `systemd-run --user --collect` makes a transient unit of its own (`pi-dispatch-backup-<12 hex>`), outside
  *            the worker's unit and its cgroup, so the worker's stop does not reach it; `--collect` unloads it once it
- *            ends, failed or not, and `RuntimeMaxSec` holds it at `BACKUP_LIMITS.runMaxMs`. Its output is the unit's
- *            journal.
+ *            ends, failed or not. Its output is the unit's journal. `RuntimeMaxSec` (`BACKUP_LIMITS.runMaxMs`, 6 hours)
+ *            is the last resort a little above the run's own deadline, `TimeoutStopSec` the grace its SIGTERM handler
+ *            gets.
  *   launchd  a job of its own in the account's GUI domain (`com.pi-dispatch.backup.<12 hex>`), from a plist written 0600
  *            in the deployment folder (`BACKUP_RUN_PLIST`, never in LaunchAgents, so nothing loads it again at a login),
  *            `RunAtLoad` and no `KeepAlive`, so it runs once and is never started again; its output goes to
- *            `BACKUP_RUN_LOG` beside it. The worker boots it out and removes the plist once the run has ended.
+ *            `BACKUP_RUN_LOG` beside it. launchd bounds no run (its `ExitTimeOut` is only the SIGTERM handler's grace),
+ *            so the worker boots it out and removes the plist once the run has ended or is past its deadline.
  *   neither  Windows (nssm keeps services, not one-shot runs) or a Linux host without `systemd-run`, and any worker no
  *            service manager runs (`not-managed`: its stop would find a writer it cannot stop): refused, closed
  *            (`no-detached-run`, `not-managed`), and the command stays folded under the button.
  *
  * The argument vector is fixed and built from the plan alone, no shell: this node, the worker's own `cli.mjs`, the verb,
  * the folder (`PI_BACKUP_DIR` joined with a new dated id, or the id of a backup in this host's own list, never a path a
- * request carried), `--drain` or `--yes`, `--with-sessions` where asked, and `--report`. The run's environment is the
- * manager's, with this process's PATH alone set on it, so the command reads the deployment's `.env` as a person's would.
+ * request carried), `--drain` or `--yes`, `--with-sessions` where asked, a restore's `--expect-manifest` with the sha256
+ * of the manifest the person confirmed, `--deadline-ms` (5 hours 45 minutes: the command's own bound, at which it starts
+ * everything again and records `interrupted`), and `--report`. The run's environment is the manager's, with this
+ * process's PATH alone set on it, so the command reads the deployment's `.env` as a person's would.
+ *
+ * THE FOLDER IS THIS ACCOUNT'S OWN (the security review of PR 11): `PI_BACKUP_DIR` and every folder above it must pass the
+ * deployment folder's own rules (`backupDirTrusted`, `setupDeploymentIdentity`), never a link, or the plan and the apply
+ * of both operations are refused `backup-dir-unsafe` and nothing in it is listed: a backup holds this deployment's
+ * secrets, and a restore reads its `.env` back from there.
  *
  * PLAN, a pure observation: the command's own `--check --json` as this worker's bounded child (50 seconds, its output
  * cut at 256 KiB), so a restore's checksums are read off this process's event loop; its line held to the plan's closed
@@ -44,11 +53,12 @@
 import { spawn as nodeSpawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import * as nodeFs from "node:fs";
-import { isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { BACKUP_FORMAT, BACKUP_RUN_FILE, BACKUP_RUN_LOG, BACKUP_RUN_MAX_BYTES, BACKUP_RUN_PLIST, BACKUP_RELEASE_RE, DRAIN_TIMEOUT_S, MANIFEST_NAME, lastOfRecord, parseRunRecord, pidAlive, runGoing, runRecordText } from "./backup-record.mjs";
 import { publishedJobId } from "./live-jobs.mjs";
 import { deploymentServiceEnv } from "./service-env.mjs";
 import { BACKUP_ID_RE, BACKUP_LIMITS, BACKUP_SECRET_STORES, BACKUP_WRITERS, HOST_LIMITS, backupPlanOk } from "./setup-contract.mjs";
+import { setupDeploymentIdentity } from "./setup-lock.mjs";
 import { compareVersions } from "./updates.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 
@@ -59,11 +69,47 @@ const refused = (reason, extra = {}) => ({ state: "refused", reason, ...extra })
 const object = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 /**
+ * Whether the folder for backups is this account's own (the security review of PR 11): a backup writes this deployment's
+ * secrets into it and a restore reads its `.env` back from it, so another account that could change it, or anything
+ * above it, could plant a backup or read one. It must be a real folder (never a link), this account's and closed to its
+ * group and others, with every folder above it this account's or root's and closed (a sticky one excepted), as the
+ * deployment folder must be (`setupDeploymentIdentity`); and no component of the path as written may be a link that
+ * another account owns. Where it is not made yet, the nearest folder above it that is there must pass instead, since the
+ * first backup makes it there (0700).
+ */
+export function backupDirTrusted(dir, { fs = nodeFs, uid = process.geteuid?.() } = {}) {
+	if (typeof dir !== "string" || !isAbsolute(dir)) return false;
+	// A link on the way that this account or root does not own could be turned to another folder after the preview.
+	for (let p = dir; ; p = dirname(p)) {
+		try {
+			const st = fs.lstatSync(p);
+			if (st.isSymbolicLink() && (p === dir || (Number.isInteger(uid) && st.uid !== uid && st.uid !== 0))) return false;
+		} catch (error) {
+			if (error?.code !== "ENOENT") return false;
+		}
+		if (p === dirname(p)) break;
+	}
+	let here = dir;
+	for (;;) {
+		try {
+			const st = fs.lstatSync(here);
+			if (!st.isDirectory()) return false;
+			break;
+		} catch (error) {
+			if (error?.code !== "ENOENT" || here === dirname(here)) return false;
+			here = dirname(here);
+		}
+	}
+	return setupDeploymentIdentity(here, { fs, uid }) !== null;
+}
+
+/**
  * The folder this host keeps its backups in: `PI_BACKUP_DIR` of the deployment's `.env`, read NOW as its services read
  * that file (a change takes effect at the next request, no restart), resolved against the deployment folder.
- * `{ dir }` (null where unset), or `{ problem }` where the file cannot be read as the services read it.
+ * `{ dir }` (null where unset), or `{ problem }`: `env-unsafe` where the file cannot be read as the services read it,
+ * `backup-dir-unsafe` where the folder it names is not this account's own (`backupDirTrusted`).
  */
-export function backupDirOf({ deployDir, fs = nodeFs, uid = process.geteuid?.(), platform = process.platform, read = deploymentServiceEnv }) {
+export function backupDirOf({ deployDir, fs = nodeFs, uid = process.geteuid?.(), platform = process.platform, read = deploymentServiceEnv, trusted = backupDirTrusted }) {
 	let got;
 	try {
 		got = read({ env: {}, dir: deployDir, keys: ["PI_BACKUP_DIR"], platform, fs, uid });
@@ -74,7 +120,8 @@ export function backupDirOf({ deployDir, fs = nodeFs, uid = process.geteuid?.(),
 	if (got?.unreadable || got?.untrusted || (got?.unread ?? []).length > 0 || (got?.hazardSkipped ?? []).length > 0) return { problem: "env-unsafe" };
 	const raw = got?.env?.PI_BACKUP_DIR;
 	if (typeof raw !== "string" || raw.trim() === "") return { dir: null };
-	return { dir: isAbsolute(raw.trim()) ? raw.trim() : resolve(deployDir, raw.trim()) };
+	const dir = isAbsolute(raw.trim()) ? raw.trim() : resolve(deployDir, raw.trim());
+	return trusted(dir, { fs, uid }) ? { dir } : { problem: "backup-dir-unsafe" };
 }
 
 /** A new backup's id from its time: `2026-12-10T134507Z`, then `-2`, `-3` where one of that second is there already. */
@@ -213,10 +260,16 @@ export function detachedManagerOf({ platform = process.platform, managed = false
 	return null;
 }
 
-/** The command's argument vector for a run, after this node and the worker's `cli.mjs`: built from the plan alone. */
-export function runArgs({ op, folder, mode, sessions = false }) {
-	if (op === "backup") return ["backup", folder, mode === "drain" ? "--drain" : "--yes", ...(sessions ? ["--with-sessions"] : []), "--report"];
-	return ["restore", folder, "--yes", ...(mode === "drain" ? ["--drain"] : []), "--report"];
+/**
+ * The command's argument vector for a run, after this node and the worker's `cli.mjs`: built from the plan alone. Every
+ * run carries its deadline (`--deadline-ms`: at it the command starts everything again and records `interrupted`), and a
+ * restore the sha256 of the manifest the person confirmed (`--expect-manifest`: the command reads `manifest.json` again
+ * right before its first write and refuses another, `manifest-changed`).
+ */
+export function runArgs({ op, folder, mode, sessions = false, manifest = null, deadlineMs = BACKUP_LIMITS.deadlineMs }) {
+	const deadline = ["--deadline-ms", String(deadlineMs)];
+	if (op === "backup") return ["backup", folder, mode === "drain" ? "--drain" : "--yes", ...(sessions ? ["--with-sessions"] : []), ...deadline, "--report"];
+	return ["restore", folder, "--yes", ...(mode === "drain" ? ["--drain"] : []), "--expect-manifest", manifest, ...deadline, "--report"];
 }
 
 /** The check's argument vector: the same folder, `--check --json`, changing nothing. */
@@ -224,15 +277,23 @@ export function checkArgs({ op, folder, sessions = false }) {
 	return op === "backup" ? ["backup", folder, "--check", ...(sessions ? ["--with-sessions"] : []), "--json"] : ["restore", folder, "--check", "--json"];
 }
 
-/** `systemd-run`'s arguments for a run: a transient user unit of its own, collected once it ends, held at its bound. */
-export function systemdRunArgs({ unit, cwd, path, argv, runMaxMs = BACKUP_LIMITS.runMaxMs }) {
-	return ["--user", "--collect", "--quiet", `--unit=${unit}`, "--description=pi-dispatch backup or restore asked from the console", `--working-directory=${cwd}`, ...(path ? [`--setenv=PATH=${path}`] : []), `--property=RuntimeMaxSec=${Math.round(runMaxMs / 1000)}`, "--", ...argv];
+/**
+ * `systemd-run`'s arguments for a run: a transient user unit of its own, collected once it ends. Its bound is the
+ * command's own deadline; `RuntimeMaxSec`, a little above it, is the last resort, and `TimeoutStopSec` gives its SIGTERM
+ * handler the time to start everything again before a SIGKILL.
+ */
+export function systemdRunArgs({ unit, cwd, path, argv, runMaxMs = BACKUP_LIMITS.runMaxMs, stopGraceMs = BACKUP_LIMITS.stopGraceMs }) {
+	return ["--user", "--collect", "--quiet", `--unit=${unit}`, "--description=pi-dispatch backup or restore asked from the console", `--working-directory=${cwd}`, ...(path ? [`--setenv=PATH=${path}`] : []), `--property=RuntimeMaxSec=${Math.round(runMaxMs / 1000)}`, `--property=TimeoutStopSec=${Math.round(stopGraceMs / 1000)}`, "--", ...argv];
 }
 
 const xml = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-/** A launchd job that runs the command once (`RunAtLoad`, no `KeepAlive`), its output to the log beside its record. */
-export function launchdPlist({ label, argv, cwd, env = {}, log, runMaxMs = BACKUP_LIMITS.runMaxMs }) {
+/**
+ * A launchd job that runs the command once (`RunAtLoad`, no `KeepAlive`), its output to the log beside its record. launchd
+ * has no bound on a job's run (`ExitTimeOut` is only how long a SIGTERM waits for a SIGKILL, here the handler's grace):
+ * the command's own deadline is the bound, and the worker boots out a run past it.
+ */
+export function launchdPlist({ label, argv, cwd, env = {}, log, stopGraceMs = BACKUP_LIMITS.stopGraceMs }) {
 	const strings = (list) => list.map((a) => `\t\t<string>${xml(a)}</string>`).join("\n");
 	const vars = Object.entries(env).map(([k, v]) => `\t\t<key>${xml(k)}</key>\n\t\t<string>${xml(v)}</string>`).join("\n");
 	return `<?xml version="1.0" encoding="UTF-8"?>
@@ -261,7 +322,7 @@ ${vars}
 	<key>Umask</key>
 	<integer>63</integer>
 	<key>ExitTimeOut</key>
-	<integer>${Math.max(30, Math.round(runMaxMs / 1000))}</integer>
+	<integer>${Math.max(30, Math.round(stopGraceMs / 1000))}</integer>
 	<key>StandardOutPath</key>
 	<string>${xml(log)}</string>
 	<key>StandardErrorPath</key>
@@ -420,7 +481,7 @@ export function makeHostBackup({
 		const keeper = manager();
 		if (keeper !== "systemd" && keeper !== "launchd") return refused("no-detached-run");
 		const where = backupDir();
-		if (where.problem) return refused("env-unsafe");
+		if (where.problem) return refused(where.problem === "backup-dir-unsafe" ? "backup-dir-unsafe" : "env-unsafe");
 		if (!where.dir) return refused("no-backup-dir");
 		const listing = listOf(where.dir);
 		// A restore names a backup this host lists now; the id is a folder name, joined to the folder this host names.
@@ -441,24 +502,32 @@ export function makeHostBackup({
 			plan = { mode: input.jobs, sessions: input.sessions, scope: line.scope, valkey: line.valkey ?? null, writers: common.writers, entries: line.entries, bytes: line.bytes, secret: Array.isArray(line.secret) ? line.secret.filter((s) => BACKUP_SECRET_STORES.includes(s)) : [], jobs: common.jobs, jobsMore: common.jobsMore, drainMin: common.drainMin, manager: keeper, last: common.last, backups: listing.backups.length };
 			bound = { scope: plan.scope, valkey: plan.valkey, writers: plan.writers, secret: plan.secret, sessions: plan.sessions };
 		} else {
-			plan = { backup: input.backup, at: line.at, release: line.release ?? null, from: line.from ?? null, sameHost: line.sameHost === true, scope: line.scope, entries: line.entries, bytes: line.bytes, secret: line.secret, withSessions: line.withSessions === true, volume: line.volume === true, valkey: line.valkey ?? null, oneShots: line.oneShots, oneShotsMore: line.oneShotsMore, windows: line.windows, held: line.held, heldMore: line.heldMore, newer: line.newer, notes: line.notes, ...common };
-			bound = { backup: input.backup, manifest: typeof line.manifestSha256 === "string" ? line.manifestSha256 : null, at: plan.at, release: plan.release, scope: plan.scope, volume: plan.volume, valkey: plan.valkey, writers: plan.writers, oneShots: plan.oneShots, oneShotsMore: plan.oneShotsMore, windows: plan.windows, held: plan.held, heldMore: plan.heldMore };
+			// The manifest the person confirms: the run is bound to it (`--expect-manifest`), so a check that names none is no plan.
+			if (typeof line.manifestSha256 !== "string" || !/^[a-f0-9]{64}$/.test(line.manifestSha256)) return refused("process-failed");
+			// The console's sign-in tokens that stay revoked. A command from before the list names none (until PR 10's tip).
+			const revoked = line.revoked === undefined ? [] : line.revoked;
+			plan = { backup: input.backup, at: line.at, release: line.release ?? null, from: line.from ?? null, sameHost: line.sameHost === true, scope: line.scope, entries: line.entries, bytes: line.bytes, secret: line.secret, withSessions: line.withSessions === true, volume: line.volume === true, valkey: line.valkey ?? null, oneShots: line.oneShots, oneShotsMore: line.oneShotsMore, windows: line.windows, held: line.held, heldMore: line.heldMore, newer: line.newer, notes: line.notes, revoked, revokedMore: line.revokedMore ?? 0, ...common };
+			bound = { backup: input.backup, manifest: line.manifestSha256, at: plan.at, release: plan.release, scope: plan.scope, volume: plan.volume, valkey: plan.valkey, writers: plan.writers, oneShots: plan.oneShots, oneShotsMore: plan.oneShotsMore, windows: plan.windows, held: plan.held, heldMore: plan.heldMore, revoked: plan.revoked, revokedMore: plan.revokedMore };
 		}
 		// The check's facts held to the plan's closed shape: a line that does not fit is no plan.
 		if (!backupPlanOk(op, plan)) return refused("process-failed");
 		const digest = hash({ op, host, bootId, dir: where.dir, mode: input.jobs, manager: keeper, ...bound, ...(input.jobs === "interrupt" ? { jobs: jobs.rows.map((j) => j.raw ?? j.id).sort(), count: jobs.rows.length } : {}) });
-		return { planned: { plan, digest, folder, id, keeper } };
+		return { planned: { plan, digest, folder, id, keeper, manifest: op === "restore" ? line.manifestSha256 : null } };
 	}
 
 	async function publishNow() {
 		if (typeof publish !== "function") return false;
 		const where = backupDir();
+		// A folder that is not this account's own is named as such and never listed: nothing in it is offered to restore.
 		const listing = where.dir ? listOf(where.dir) : { backups: [], unsafe: 0 };
 		const rec = record();
+		// A run that ended, or one past its deadline and its handler's grace (`runNow`: interrupted), is cleaned up: a launchd
+		// run is booted out (which ends a process that outlived its deadline) and its plist removed; this runs at the worker's
+		// start too, so a worker the run started again reports a run past its deadline as interrupted.
 		if (rec && !runGoing(rec, { now: Number(now()), alive })) {
 			try { await cleanup(rec); } catch { /* left for the next minute */ }
 		}
-		const body = { v: 1, host, at: Number(now()), dir: Boolean(where.dir), backups: listing.backups.slice(0, BACKUP_LIMITS.listed), more: Math.max(0, listing.backups.length - BACKUP_LIMITS.listed), unsafe: listing.unsafe, last: lastOfRecord(rec, { now: Number(now()), alive }) };
+		const body = { v: 1, host, at: Number(now()), dir: Boolean(where.dir) || where.problem === "backup-dir-unsafe", dirUnsafe: where.problem === "backup-dir-unsafe", backups: listing.backups.slice(0, BACKUP_LIMITS.listed), more: Math.max(0, listing.backups.length - BACKUP_LIMITS.listed), unsafe: listing.unsafe, last: lastOfRecord(rec, { now: Number(now()), alive }) };
 		try {
 			await publish(body);
 			return true;
@@ -499,7 +568,7 @@ export function makeHostBackup({
 				// Released before the run starts: the run takes the lock itself as it begins (see the header).
 				held?.release?.();
 			}
-			const argv = [execPath, cliPath, ...runArgs({ op, folder: planned.folder, mode: input.jobs, sessions: input.sessions === true })];
+			const argv = [execPath, cliPath, ...runArgs({ op, folder: planned.folder, mode: input.jobs, sessions: input.sessions === true, manifest: planned.manifest })];
 			let started = false;
 			try { started = (await launch({ manager: planned.keeper, unit, argv })) === true; } catch { started = false; }
 			if (!started) {

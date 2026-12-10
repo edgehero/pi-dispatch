@@ -411,4 +411,17 @@ test("the Backup card: each host's record read in the same wave, another host's 
 	assert.doesNotMatch(readOnly, /data-action="host-/);
 	assert.match(readOnly, /This console is read-only, so it asks no host for this\./);
 	assert.match(readOnly, /<details class="fallback">/, "the command stays folded for a person on the host");
+	// The security review of PR 11: a host whose backup folder is not its account's own gets no button and says why.
+	const unsafe = card(await updatesPage({ fleet, facts: { redis: { backups: { mini1: { dir: true, dirUnsafe: true, backups: [], last: null } } } } }));
+	assert.match(unsafe, /Its backup folder is not this account&#39;s own|Its backup folder is not this account's own/);
+	assert.doesNotMatch(unsafe, /data-action="host-backup"/);
+	assert.match(unsafe, /<details class="fallback">/);
+});
+
+test("a run's ending in words: a changed manifest, a target folder that was there, and a run past its deadline (#1322, the security review)", async () => {
+	const { lastRunText } = await import("../src/console/backup-words.mjs");
+	const last = (over) => ({ op: "restore", backup: "2026-12-01T080000Z", state: "refused", reason: null, at: NOW - 120_000, endedAt: NOW - 60_000, stoppedSec: null, entries: null, ...over });
+	assert.equal(lastRunText(last({ reason: "manifest-changed" }), NOW), "The last restore, of 2026-12-01T080000Z, was refused 1m ago: the backup's manifest changed after the preview, so nothing was put back: preview it again. Nothing changed.");
+	assert.equal(lastRunText(last({ op: "backup", reason: "folder-exists" }), NOW), "The last backup, 2026-12-01T080000Z, was refused 1m ago: its folder was there already, so nothing was written into it. Nothing changed.");
+	assert.match(lastRunText(last({ state: "unknown", reason: "interrupted", endedAt: null }), NOW), /or it ran past its deadline, before it said how it ended/);
 });

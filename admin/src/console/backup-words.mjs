@@ -5,7 +5,7 @@
  * host's own contract allows (`setup-contract.mjs` `backupPlanOk`, `backup-record.mjs`): nothing in them is a path, a
  * message or a job's text.
  */
-import { BACKUP_ENDING_REASONS, BACKUP_RUN_STATES } from "@edgehero/pi-dispatch/setup-contract";
+import { BACKUP_ENDING_REASONS, BACKUP_LIMITS, BACKUP_RUN_STATES } from "@edgehero/pi-dispatch/setup-contract";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { ageText } from "./panels/common.mjs";
 import { plural } from "./confirm-view.mjs";
@@ -46,7 +46,10 @@ export const BACKUP_ENDING_WORDS = Object.freeze({
   "restore-failed": "putting the files back failed part way: restore it again before starting anything",
   "doctor-failed": "everything was put back and started, and doctor did not pass: Fleet says what it found",
   "not-started": "its service manager never started it",
-  interrupted: "its process went away before it said how it ended: look on the host",
+  interrupted: "its process went away, or it ran past its deadline, before it said how it ended: look on the host",
+  // The security review of PR 11: a target folder that is there already, and a manifest that changed since the preview.
+  "folder-exists": "its folder was there already, so nothing was written into it",
+  "manifest-changed": "the backup's manifest changed after the preview, so nothing was put back: preview it again",
 });
 if (Object.keys(BACKUP_ENDING_WORDS).sort().join() !== [...BACKUP_ENDING_REASONS].sort().join()) throw new Error("a backup's ending has no sentence");
 const STATE_WORDS = Object.freeze({ starting: "is starting", running: "is running", completed: "completed", refused: "was refused", failed: "failed", unknown: "ended in a way not known" });
@@ -66,6 +69,13 @@ export function sizeText(bytes) {
   return `${n >= 10 ? Math.round(n) : n.toFixed(1)} ${units[i]}`;
 }
 
+/** A run's deadline in hours and minutes, as a person reads it. */
+const deadlineText = () => {
+  const minutes = Math.round(BACKUP_LIMITS.deadlineMs / 60_000);
+  const hours = Math.floor(minutes / 60);
+  return [hours > 0 ? plural(hours, "hour") : null, minutes % 60 > 0 ? plural(minutes % 60, "minute") : null].filter(Boolean).join(" ");
+};
+const deadlineLine = () => `It stops at its deadline, ${deadlineText()} after it starts, and starts everything again if it gets that far.`;
 const listText = (items) => (items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
 const jobsText = (jobs, more) => `${jobs.map((j) => `${j.id} (${ageText(j.ageSec * 1000)})`).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
 const dateText = (ms) => (Number.isFinite(ms) ? `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC` : "an unknown time");
@@ -115,6 +125,7 @@ export function backupLines(host, plan, { self = false, now = Date.now() } = {})
     `It copies ${plural(plan.entries, "file")} (${sizeText(plan.bytes)})${plan.scope === "full" ? " and the volume" : ""}, each with its time kept and its checksum in the manifest, ${plan.sessions ? "the sessions and checkpoints included" : "the sessions and checkpoints left out"}. The services stay stopped while it copies${plan.last?.op === "backup" && Number.isSafeInteger(plan.last.stoppedSec) ? `: the last backup kept them stopped for ${plural(plan.last.stoppedSec, "second")}` : ", for as long as that size takes"}.`,
     secret.length > 0 ? `Secret, to keep encrypted and never in a repository: ${listText(secret)}.` : "No entry it copies holds a secret.",
     `It writes a new folder, named for the time it starts, under the folder ${host}'s PI_BACKUP_DIR names${plan.backups > 0 ? `, beside the ${plural(plan.backups, "backup")} there` : ""}. Keep that folder private: it holds this deployment's secrets and its run history.`,
+    deadlineLine(),
     ...(plan.last ? [lastRunText(plan.last, now)] : []),
     "A backup changes nothing it copies; the Backup card shows how it ended once the worker is back.",
   ];
@@ -135,10 +146,13 @@ export function restoreLines(host, plan, { self = false, now = Date.now() } = {}
     plan.windows.length > 0 ? `Spend windows that under-count once its counters are back: ${listText(plan.windows.map((w) => `${WINDOW_WORDS[w.window] ?? w.window} by at least $${formatMicros(w.shortMicros)}`))}. Until each window ends, its cap lets that much more through.` : plan.notes.includes("no-counters") ? "The backup recorded no spend counters, so the windows are not judged." : "No spend window under-counts that this host's records show.",
     plan.held.length > 0 ? `Held jobs that come back, held in the backup and not now: ${plan.held.join(", ")}${plan.heldMore > 0 ? ` and ${plan.heldMore} more` : ""}.${plan.notes.includes("wait-list-unread") ? " The wait list now could not be read, so every held job of the backup is listed." : ""}` : "No held job comes back.",
     plan.newer > 0 ? `${plural(plan.newer, "run record")} newer than the backup ${plan.newer === 1 ? "stays" : "stay"} as ${plan.newer === 1 ? "it is" : "they are"}.` : "No run record is newer than the backup.",
+    // The security review of PR 11: sign-in tokens the backup holds and this console has revoked since stay revoked.
+    ...(plan.revoked.length + plan.revokedMore > 0 ? [`Console sign-in tokens the backup holds and that were revoked since stay revoked: ${plan.revokedMore > 0 ? `${plan.revoked.map((t) => `${t.name} (${t.role})`).join(", ")} and ${plan.revokedMore} more` : listText(plan.revoked.map((t) => `${t.name} (${t.role})`))}. Whoever held them does not get back in.`] : []),
     ...stopLines(host, plan, { self }),
     ...jobLines(host, plan),
     `Then doctor runs there; Fleet shows its result.`,
     ...(plan.last ? [lastRunText(plan.last, now)] : []),
+    `The run is bound to this backup's manifest as previewed: if it changes before the restore writes anything, the restore is refused. ${deadlineLine()}`,
     "A restore is not taken back from this page: Back up now first to keep what is there now.",
   ];
   return lines;
