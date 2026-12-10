@@ -310,7 +310,8 @@ export function validHostResult(value) {
  *        {"ref":n,"end":true}                                     the setup ends: the listener closes, the key held is dropped
  *   out  {"t":"answer","ref":n,"state","reason",...}              `state` one of `SETUP_STATES`, `reason` one of `GITHUB_APP_REASONS`
  *        {"t":"created","app":{id,slug,owner,htmlUrl}}           GitHub converted the code: never the key, a secret or the code
- *        {"t":"refused","reason"}                                 a callback the listener refused, at most `refusalsKept` of them
+ *        {"t":"refused","reason"}                                 a callback with this setup's state the listener refused,
+ *                                                                  at most `refusalsKept` of them (never a stray state)
  *        {"t":"ended","reason"}                                   the child's last line
  *
  * The App's private key, its webhook and client secrets, GitHub's code and the `state` never reach a frame: only a sealed
@@ -371,8 +372,25 @@ export function githubAppStartOf(v) {
 	return { shape: v.shape, ...(v.webhookUrl !== undefined ? { webhookUrl: v.webhookUrl } : {}), ...(v.org !== undefined ? { org: v.org } : {}), name: v.name, ...(v.lan !== undefined ? { lan: v.lan } : {}) };
 }
 
-/** GitHub's one-time code and the `state` as a callback carries them: a short token of URL-safe characters each. */
-const CALLBACK_TOKEN_RE = /^[A-Za-z0-9._~-]{1,256}$/;
+/**
+ * GitHub's one-time code and the `state` as a callback carries them: a short token of letters, digits, `_` and `-`
+ * (GitHub's codes are hex, the state base64url). No dot: a code of `..` would turn the conversion's path into another
+ * endpoint (security review of #1265), so a dot is no part of a token here.
+ */
+const CALLBACK_TOKEN_RE = /^[A-Za-z0-9_-]{1,256}$/;
+
+/**
+ * A callback's query judged (issue #1265): `{ code, state }`, or `{ refusal }`, `code-missing` for a code that is absent,
+ * given twice or not a token, `state-missing` the same for the state. One rule for the pasted address and for the
+ * browser's own way back to the listener, so neither hands GitHub a code the other would refuse.
+ */
+export function githubCallbackQueryOf(searchParams) {
+	const code = searchParams.getAll("code");
+	const state = searchParams.getAll("state");
+	if (code.length !== 1 || !CALLBACK_TOKEN_RE.test(code[0])) return { refusal: "code-missing" };
+	if (state.length !== 1 || !CALLBACK_TOKEN_RE.test(state[0])) return { refusal: "state-missing" };
+	return { code: code[0], state: state[0] };
+}
 /**
  * A pasted address judged against the listener's port (issue #1265, `REQ-CONSOLE-SECURITY`): `{ code, state }`, or
  * `{ refusal }`: `callback-not-listener` for anything but `http://127.0.0.1:<port>/callback` with no user, password or
@@ -384,11 +402,7 @@ export function githubCallbackOf(address, port) {
 	if (typeof address !== "string" || address.length > 2048 || /[\s\u0000-\u001f\u007f]/.test(address) || !URL.canParse(address)) return { refusal: "callback-not-listener" };
 	const url = new URL(address);
 	if (url.protocol !== "http:" || url.hostname !== "127.0.0.1" || url.username !== "" || url.password !== "" || url.hash !== "" || !Number.isSafeInteger(port) || url.port !== String(port) || url.pathname !== "/callback") return { refusal: "callback-not-listener" };
-	const code = url.searchParams.getAll("code");
-	const state = url.searchParams.getAll("state");
-	if (code.length !== 1 || !CALLBACK_TOKEN_RE.test(code[0])) return { refusal: "code-missing" };
-	if (state.length !== 1 || !CALLBACK_TOKEN_RE.test(state[0])) return { refusal: "state-missing" };
-	return { code: code[0], state: state[0] };
+	return githubCallbackQueryOf(url.searchParams);
 }
 
 const appFacts = (a) => keys(a, ["id", "slug", "owner", "htmlUrl"]) && Number.isSafeInteger(a.id) && a.id > 0 && typeof a.slug === "string" && /^[a-z0-9][a-z0-9-]{0,63}$/.test(a.slug) && (a.owner === null || (typeof a.owner === "string" && GITHUB_ORG_RE.test(a.owner))) && typeof a.htmlUrl === "string" && a.htmlUrl.length <= 256 && a.htmlUrl.startsWith("https://github.com/") && URL.canParse(a.htmlUrl);
@@ -407,7 +421,7 @@ export function githubAppFrameOf(f) {
 	if (!object(f)) return null;
 	if (f.t === "created") return keys(f, ["t", "app"]) && appFacts(f.app) ? { t: "created", app: { ...f.app } } : null;
 	if (f.t === "refused" || f.t === "ended") return keys(f, ["t", "reason"]) && GITHUB_APP_REASONS.includes(f.reason) ? { t: f.t, reason: f.reason } : null;
-	if (f.t !== "answer" || !keys(f, ["t", "ref", "state", "reason", "open", "app", "digest", "plan", "sealed"]) || !count(f.ref, 1_000_000) || !SETUP_STATES.includes(f.state) || !GITHUB_APP_REASONS.includes(f.reason)) return null;
+	if (f.t !== "answer" || !keys(f, ["t", "ref", "state", "reason", "open", "app", "digest", "plan", "sealed", "written"]) || !count(f.ref, 1_000_000) || !SETUP_STATES.includes(f.state) || !GITHUB_APP_REASONS.includes(f.reason)) return null;
 	const out = { t: "answer", ref: f.ref, state: f.state, reason: f.reason };
 	if (f.open !== undefined) {
 		const o = f.open;
@@ -429,6 +443,11 @@ export function githubAppFrameOf(f) {
 	if (f.sealed !== undefined) {
 		if (!sealedShape(f.sealed)) return null;
 		out.sealed = { v: f.sealed.v, keyId: f.sealed.keyId, epk: f.sealed.epk, nonce: f.sealed.nonce, ct: f.sealed.ct };
+	}
+	// A write's answer names the `.env` lines it wrote, by name alone, where it wrote some and not all (`partial`).
+	if (f.written !== undefined) {
+		if (!Array.isArray(f.written) || f.written.length > 8 || new Set(f.written).size !== f.written.length || !f.written.every(envKeyName)) return null;
+		out.written = [...f.written];
 	}
 	if (f.state === "planned" && (out.digest === undefined || out.plan === undefined)) return null;
 	return out;

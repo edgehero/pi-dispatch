@@ -16,7 +16,7 @@ export function setupAvailable() {
 const GITHUB_APP = Object.freeze({ id: "c".repeat(32), running: true, step: "waiting", shape: "webhook", name: "pi-dispatch-build3", org: null, person: "ops", app: null, port: 41234, refusals: [], ended: null, startedAt: SETUP_AT - 90_000, endedAt: null });
 const GITHUB_CREATED = Object.freeze({ id: 4242, slug: "pi-dispatch-build3", owner: "edgehero" });
 export function githubAppFlow(step) {
-  if (step === "waiting") return { ...GITHUB_APP, refusals: ["state-mismatch"] };
+  if (step === "waiting") return { ...GITHUB_APP, refusals: ["code-missing"] };
   if (step === "ended") return { ...GITHUB_APP, running: false, step: "ended", app: GITHUB_CREATED, ended: "callback-timeout", endedAt: SETUP_AT - 30_000 };
   return { ...GITHUB_APP, step, app: GITHUB_CREATED };
 }

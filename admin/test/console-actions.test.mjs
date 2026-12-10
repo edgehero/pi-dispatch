@@ -43,7 +43,7 @@ import { createConsoleServer } from "../src/console/server.mjs";
 // After the action table, which the host modules' own imports reach back into (issue #1293 PR 5).
 import { makePrivateInputs } from "../src/private-inputs.mjs";
 import { makeHostSecrets } from "../src/console/host-secrets.mjs";
-import { makeGithubAppActions } from "../src/console/github-app-actions.mjs";
+import { LAN_LINE, makeGithubAppActions } from "../src/console/github-app-actions.mjs";
 import * as RM from "../src/read-model.mjs";
 import * as WP from "../src/write-plans.mjs";
 import { FIX_STAGE_IN_PART, FIX_STAGE_UNCONFIRMED, SETTLE_IN_PART, SETTLE_NOTHING, UNDO_UNMARKED, causeOf, makeZeroTouchService } from "../src/zero-touch-data.mjs";
@@ -8354,7 +8354,7 @@ const GH_PLAN = { pemFile: "github-app-pi-dispatch-mini1.pem", lines: [{ key: "G
 const GH_CODE = "onetime-c0de-77e1";
 
 /** A relay as `setup-github-app.mjs` makes one, scripted as a child answers: what it was asked, and its answers. */
-function fakeGithubApps({ installations = [{ id: 987654, account: "edgehero" }] } = {}) {
+function fakeGithubApps({ installations = [{ id: 987654, account: "edgehero" }], writeAnswer = null } = {}) {
   const asked = [];
   let flow = null;
   let digest = GH_DIGEST;
@@ -8384,6 +8384,7 @@ function fakeGithubApps({ installations = [{ id: 987654, account: "edgehero" }] 
       if (msg.plan === "write") return flow.app ? { state: "planned", reason: "ready", plan: GH_PLAN, digest } : { state: "refused", reason: "not-created" };
       if (msg.write) {
         if (msg.write.expected !== digest) return { state: "refused", reason: "plan-stale" };
+        if (writeAnswer) return writeAnswer;
         flow.step = "written";
         return { state: "applied", reason: "ready" };
       }
@@ -8562,6 +8563,40 @@ test("Write the key, the installation and Stop: each bound to its plan, a stale 
   const late = await c.act("github-app-write", { id: GH_FLOW });
   assert.equal(late.status, 409);
   assert.equal(late.json().error, "This GitHub App setup has ended, so nothing was done. Start it again from Create on GitHub.");
+});
+
+test("Create on GitHub from a console reached over its local network says, on its own line behind a danger confirm, what crosses the network (#1265)", async () => {
+  const session = { id: "s1", name: "alice", role: "operator" };
+  const service = makeGithubAppActions({ apps: fakeGithubApps(), isAuthorized: () => true, selfHost: () => "mini1", hostName: () => "mini1" });
+  const lan = await service.preview("github-app-create", { shape: "no-webhook" }, { session, lan: true });
+  assert.equal(lan.danger, true);
+  assert.equal(lan.summary.at(-1), LAN_LINE("mini1"));
+  assert.match(LAN_LINE("mini1"), /cross it unencrypted: anyone who can alter that traffic could change where GitHub sends its one-time code and take the App's key and secrets with it/);
+  assert.match(LAN_LINE("mini1"), /The safer way is a browser on mini1, or an ssh tunnel that forwards both this console's port and the setup's port/);
+  const local = await service.preview("github-app-create", { shape: "no-webhook" }, { session });
+  assert.equal(local.danger, undefined);
+  assert.ok(!local.summary.includes(LAN_LINE("mini1")));
+  // The action hands the service where the request came in.
+  let handed = null;
+  await actionNamed("github-app-create").preview({ shape: "no-webhook" }, { a: { githubApp: { preview: async (_n, _p, opts) => { handed = opts.lan; return { refusal: "x" }; } } }, session, lan: true });
+  assert.equal(handed, true);
+});
+
+test("a key written whose settings were written in part says which lines landed and which did not, by name, and what to do (#1265)", async () => {
+  const { paths } = deployment();
+  const apps = fakeGithubApps({ writeAnswer: { state: "partial", reason: "env-unsafe", written: ["GITHUB_AUTH_SOURCE", "GITHUB_APP_ID", "GITHUB_APP_PRIVATE_KEY_PATH"] } });
+  const { c } = await githubConsole({ paths, apps });
+  await c.confirm("github-app-create", (await c.act("github-app-create", { shape: "webhook", webhookUrl: "https://hooks.example.test/github" })).json().ticket);
+  await c.confirm("github-app-callback", (await c.act("github-app-callback", { id: GH_FLOW, address: `http://127.0.0.1:41234/callback?code=${GH_CODE}&state=good-state` })).json().ticket);
+  const got = await c.both("github-app-write", { id: GH_FLOW });
+  assert.equal(got.confirm.status, 409);
+  assert.equal(got.confirm.json().error, "The key was written to github-app-pi-dispatch-mini1.pem on mini1, but the deployment's settings file refused part of the write: GITHUB_AUTH_SOURCE, GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY_PATH were written, and WEBHOOK_SECRET was not. Run doctor on mini1 to see why, then set the one not written from mini1's page (WEBHOOK_SECRET with its write-only form on Connections); the key file stays.");
+  const none = fakeGithubApps({ writeAnswer: { state: "partial", reason: "env-unsafe", written: [] } });
+  const c2 = (await githubConsole({ paths, apps: none })).c;
+  await c2.confirm("github-app-create", (await c2.act("github-app-create", { shape: "no-webhook" })).json().ticket);
+  await c2.confirm("github-app-callback", (await c2.act("github-app-callback", { id: GH_FLOW, address: `http://127.0.0.1:41234/callback?code=${GH_CODE}&state=good-state` })).json().ticket);
+  const two = await c2.both("github-app-write", { id: GH_FLOW });
+  assert.match(two.confirm.json().error, /: none of its settings were written, and GITHUB_AUTH_SOURCE, GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY_PATH and WEBHOOK_SECRET were not\. Run doctor on mini1 to see why, then set the ones not written from mini1's page \(WEBHOOK_SECRET with its write-only form on Connections\); the key file stays\.$/);
 });
 
 test("an installation among several is named by the person, and one GitHub does not list is refused (#1265)", async () => {
@@ -8743,7 +8778,7 @@ test("the GitHub App end to end through a real setup child, a loopback GitHub, a
   assert.equal((await fetch(`http://127.0.0.1:${port}/callback?code=${CODE}&state=${state}`)).status, 200);
   for (let i = 0; i < 100 && apps.view()?.step !== "created"; i++) await new Promise((r) => setTimeout(r, 20));
   assert.equal(apps.view().step, "created");
-  assert.deepEqual(apps.view().refusals, ["state-mismatch"]);
+  assert.deepEqual(apps.view().refusals, [], "a wrong state is counted by the child, never said: any page on the host can send one");
   assert.equal((await fetch(`http://127.0.0.1:${port}/callback?code=${CODE}&state=${state}`)).status, 409, "a replay is refused");
   assert.equal(conversions, 1, "converted once");
   const write = await c.both("github-app-write", { id });

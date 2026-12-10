@@ -45,6 +45,16 @@ const blank = (v) => v === undefined || v === null || v === "";
 /** A permission map in words: "contents write, pull requests write, ...". */
 const permissionWords = (map) => Object.entries(map).map(([k, v]) => `${k.replace(/_/g, " ")} ${v}`).join(", ");
 
+/**
+ * What a console reached on its local network says before Create on GitHub (security review of #1265, `OQ-054`'s
+ * residuals): the form and GitHub's way back cross that network in plain HTTP, as a sign-in there does, and a browser on
+ * another machine is sent to its own 127.0.0.1, where whatever listens on that port takes GitHub's code.
+ */
+export const LAN_LINE = (host) => `This console was reached over your local network, so GitHub's form and the address GitHub sends your browser back to cross it unencrypted: anyone who can alter that traffic could change where GitHub sends its one-time code and take the App's key and secrets with it, and whatever listens on that port of your own machine's 127.0.0.1 gets the code too. The safer way is a browser on ${host}, or an ssh tunnel that forwards both this console's port and the setup's port the next step names.`;
+
+/** A list of names in words: "A", "A and B", "A, B and C". */
+const andList = (names) => (names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
 /** The person a session is, for the setup's owner check. */
 const ownerOf = (session) => ({ sessionId: session?.id, person: session?.name });
 
@@ -92,7 +102,7 @@ export function makeGithubAppActions({ apps = null, hostRequests = null, private
   const KEY_WORDS = Object.freeze({ GITHUB_AUTH_SOURCE: "the GitHub source", GITHUB_APP_ID: "the App's id", GITHUB_APP_PRIVATE_KEY_PATH: "the App's key file", GITHUB_INGEST: "how GitHub events arrive", MERGE_APP_ID: "the merge identity's App id", MERGE_APP_PRIVATE_KEY_PATH: "the merge identity's key file" });
   const lineWords = (l) => `${l.key} (${KEY_WORDS[l.key] ?? "a setting"}): ${l.after.value}${l.before.set ? (l.before.value === l.after.value ? ", as it is now" : `, now ${l.before.value}`) : ", not set now"}.`;
 
-  async function preview(name, body, { session, signal } = {}) {
+  async function preview(name, body, { session, signal, lan = false } = {}) {
     // Every field the action reads, first; a pasted address leaves the body at once, whatever is refused below.
     const address = name === "github-app-callback" ? body.address : undefined;
     if (name === "github-app-callback") body.address = undefined;
@@ -115,8 +125,10 @@ export function makeGithubAppActions({ apps = null, hostRequests = null, private
         `This writes nothing on ${host}. It opens GitHub's form in a new tab, from ${host}'s own address; GitHub creates the App only when you press its button there, then sends the browser back to ${host}.`,
         `If this browser is not on ${host}, GitHub's way back cannot reach ${host}: paste the address that tab ends on into this page, and it is handed to ${host}.`,
         `The key is written on ${host} only after a second Confirm, Write the key on ${host}.`,
+        // Security review of #1265: said where it applies, on its own line, behind a danger confirm.
+        ...(lan === true ? [LAN_LINE(host)] : []),
       ];
-      return { target: host, payload: { ...start }, beforeDigest: sha({ github: "none" }), afterDigest: sha({ github: start }), summary };
+      return { target: host, payload: { ...start }, beforeDigest: sha({ github: "none" }), afterDigest: sha({ github: start }), summary, ...(lan === true ? { danger: true } : {}) };
     }
 
     const own = ownFlow(session, body.id);
@@ -165,7 +177,8 @@ export function makeGithubAppActions({ apps = null, hostRequests = null, private
         ...(replaces.length > 0 ? [`This replaces what ${replaces.map((l) => l.key).join(", ")} ${replaces.length === 1 ? "says" : "say"} now, which is not kept for Undo.`] : []),
         `${view.shape === "merge-identity" ? "The worker" : "The worker and the receiver"} on ${host} read these when they start: restart them from ${host}'s page once the App is installed.`,
       ];
-      return { target: host, payload: { id, digest: got.digest, pemFile: p.pemFile }, beforeDigest: sha({ flow: id, plan: got.digest }), afterDigest: sha({ flow: id, written: p.pemFile }), summary, danger: replaces.length > 0 };
+      const keys = [...p.lines.map((l) => l.key), ...(p.webhookSecret === "write" ? ["WEBHOOK_SECRET"] : [])];
+      return { target: host, payload: { id, digest: got.digest, pemFile: p.pemFile, keys }, beforeDigest: sha({ flow: id, plan: got.digest }), afterDigest: sha({ flow: id, written: p.pemFile }), summary, danger: replaces.length > 0 };
     }
 
     if (name === "github-app-installation") {
@@ -283,7 +296,17 @@ export function makeGithubAppActions({ apps = null, hostRequests = null, private
     if (name === "github-app-write") {
       const got = await apps.command(ownerOf(session), p.id, { write: { expected: p.digest } });
       if (got.state === "applied") return { ok: true, state: "applied" };
-      if (got.state === "partial") return invalid(`The key was written to ${p.pemFile} on ${hostWord()}, but the deployment's settings were not (${got.reason}): its lines name nothing yet. Run doctor on ${hostWord()} to see why; the key file stays.`, true);
+      if (got.state === "partial") {
+        // Security review of #1265: which lines landed and which did not, by name, and what to do with the rest.
+        const done = Array.isArray(got.written) ? got.written : [];
+        const planned = Array.isArray(p.keys) ? p.keys : [];
+        const missing = planned.filter((k) => !done.includes(k));
+        const h = hostWord();
+        const landed = done.length === 0 ? "none of its settings were written" : `${andList(done)} ${done.length === 1 ? "was" : "were"} written`;
+        const rest = missing.length === 0 ? "" : `, and ${andList(missing)} ${missing.length === 1 ? "was" : "were"} not`;
+        const where = missing.includes("WEBHOOK_SECRET") ? ` (WEBHOOK_SECRET with its write-only form on Connections)` : "";
+        return invalid(`The key was written to ${p.pemFile} on ${h}, but the deployment's settings file refused part of the write: ${landed}${rest}. Run doctor on ${h} to see why, then set ${missing.length === 1 ? "the one" : "the ones"} not written from ${h}'s page${where}; the key file stays.`, true);
+      }
       if (got.state === "unknown") return invalid(`Whether the key was written on ${hostWord()} is not known: the setup did not answer in time. Look at ${hostWord()}'s page before you try again.`, true);
       return invalid(say(got.reason));
     }
@@ -330,7 +353,7 @@ export const GITHUB_APP_ACTIONS = GITHUB_APP_ACTION_NAMES.map((name) => ({
     // Every field the action takes is read here, by name, and a pasted address leaves the body at once.
     const params = Object.fromEntries(GITHUB_APP_FIELDS[name].map((field) => [field, body[field]]));
     if (name === "github-app-callback") body.address = undefined;
-    return ctx.a.githubApp.preview(name, params, { session: ctx.session, signal: ctx.signal });
+    return ctx.a.githubApp.preview(name, params, { session: ctx.session, signal: ctx.signal, lan: ctx.lan === true });
   },
   apply(entry, ctx) { return ctx.a.githubApp.apply(name, entry, { session: ctx.session, lan: ctx.lan === true }); },
 }));
