@@ -132,6 +132,7 @@ import { HOST_SEAL_KEY_FILE, hostSealOpener, loadHostSealKey } from "./host-seal
 import { makeGithubAppHook } from "./github-app-hook.mjs";
 import { egressOps, makeHostOperations, receiverOps } from "./host-operations.mjs";
 import { makeAuthOperations, makeHostLogins } from "./host-auth.mjs";
+import { wiredHostUpgrade } from "./host-upgrade.mjs";
 import { makeWorkerRestart } from "./worker-restart.mjs";
 import { bootRestartNeeded } from "./restart-needed.mjs";
 import { HOST_LIMITS, HOST_REQUESTS_VERSION } from "./setup-contract.mjs";
@@ -4899,6 +4900,8 @@ export async function startWorker(
 				},
 				importPi: { overlayDir: config.globalPiDir, boundMs: HOST_LIMITS.importBoundMs, spawner: importRuns, survey: () => surveyImportPi({ from: agentDirFrom(env), packagesFile: env.PI_PACKAGES_FILE || join(deployDir, "pi-packages.json") }) },
 				auth: authOps,
+				// PR 8: Upgrade, with the restart, the receiver's planner and the boot identity the operations hold.
+				upgrade: setupPlatform ? (shared) => wiredHostUpgrade(shared, { host: config.workerName, deployDir, env, service, serviceDeps, home: homedir(), log }) : null,
 				now,
 			});
 			const hostRequests = startHostRequestsWorkerFn({ connection: valkeyConn(), host: config.workerName, operations, now, log });
