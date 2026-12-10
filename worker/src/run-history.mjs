@@ -33,6 +33,7 @@ import { REQUEST_BLOCKS_MAX, REQUEST_DETAILS_MAX, REQUEST_LINKS_MAX, REQUEST_PRI
 import { PROVIDER_KEY_NAMES } from "./provider-key-names.mjs";
 import { DETACH_STAYED_STATES, REATTACH_LOST_REASONS } from "./endpoint-grants.mjs";
 import { isModelPoolCheck, modelPoolCheckRefOf } from "./model-pool-checks.mjs";
+import { SUBSCRIPTION_ROUTE_PROVIDERS } from "./subscription-routes.mjs";
 
 export { EARLIER_MAX, recordedEarlier };
 
@@ -1343,10 +1344,11 @@ export function recordReadable(record, { supported = RUN_RECORD_VERSION } = {}) 
  * the source reports those fields.
  */
 /**
- * The providers a record's `notionalProviders` may name (issue #1008): the subscription providers a connection can bind
- * (auth-policy.mjs), in this order. Held to the adapters' providers by a test.
+ * The providers a record's `notionalProviders` may name (issue #1008): the subscription providers a connection can bind,
+ * the route table's (subscription-routes.mjs, issue #1397), in code point order, the order every record has written them
+ * in (`anthropic` before `openai`), whatever order the table holds. Held to the adapters' providers by a test.
  */
-export const NOTIONAL_PROVIDERS = Object.freeze(["anthropic", "openai"]);
+export const NOTIONAL_PROVIDERS = Object.freeze([...SUBSCRIPTION_ROUTE_PROVIDERS].sort());
 
 /** `notionalProviders` rebuilt: the known members, each once, in NOTIONAL_PROVIDERS order, or null for none. */
 function recordedNotionalProviders(value) {

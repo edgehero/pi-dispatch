@@ -29,6 +29,7 @@
 import { readFileSync } from "node:fs";
 import { configError } from "./outcome.mjs";
 import { subscriptionAccess } from "./subscription-credentials.mjs";
+import { subscriptionRoute } from "./subscription-routes.mjs";
 export const DISCARDING_MODELS_STORE = Object.freeze({
 	async read() {
 		return undefined;
@@ -85,7 +86,8 @@ export function createJobModelRuntime({ ModelRuntime, AuthStorage = null, agentD
 	const options = jobModelRuntimeOptions({ agentDir, modelsPath });
 	if (AuthStorage !== null) {
 		const credentials = readAuthSnapshot(options.authPath, readFile ? { readFile } : {});
-		for (const row of subscriptionAuth) credentials[row.provider] = { type: "api_key", key: subscriptionAccess(row.provider, env) };
+		// Each subscribed provider's token, under its route's credential type (subscription-routes.mjs `store`, issue #1397).
+		for (const row of subscriptionAuth) credentials[row.provider] = { type: subscriptionRoute(row.provider).store, key: subscriptionAccess(row.provider, env) };
 		options.credentials = AuthStorage.inMemory(credentials);
 	}
 	return ModelRuntime.create(options);

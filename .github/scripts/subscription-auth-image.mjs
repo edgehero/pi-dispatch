@@ -9,11 +9,27 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getBuiltinModels } from "@earendil-works/pi-ai/providers/all";
 import { prepareCommunityAuthAdapter } from "../../worker/src/community-auth-patches.mjs";
+import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute, subscriptionTokenShaped } from "../../worker/src/subscription-routes.mjs";
 import { SHAPES as USAGE_LIMIT_SHAPES, USAGE_LIMIT } from "../../image/runner/test/fixtures/chatgpt-usage-limit.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const require = createRequire(import.meta.url);
 const stagedRoot = "/opt/pi-global/packages/auth";
+/**
+ * What each route's smoke request looks like, from the subscription route table (issue #1397): the url pi posts to (the
+ * route's endpoint and its api's request path), the variable its token travels in, a token of its shape, and the
+ * refusal the provider mode answers with: a typed quota code for a route that records one, a plain throttle for a route
+ * whose quota is its usage read (`quota.usage`), whose 429 the runner marks. A route whose api or token shape has no
+ * entry here stops the script, never smoke-tests as another route.
+ */
+const API_PATHS = Object.freeze({ "openai-responses": "/responses", "anthropic-messages": "/v1/messages" });
+const SMOKE_TOKENS = Object.freeze({ "not-sk": "fixture.oauth.access", "sk-ant-oat": "sk-ant-oat01-dispatch-fixture" });
+const smokeRoutes = Object.fromEntries(SUBSCRIPTION_ROUTE_PROVIDERS.map((provider) => {
+	const route = subscriptionRoute(provider);
+	assert.ok(Object.hasOwn(API_PATHS, route.api), `no smoke request path for ${route.api}`);
+	assert.ok(subscriptionTokenShaped(provider, SMOKE_TOKENS[route.token]), `no smoke token of ${provider}'s shape`);
+	return [provider, { url: `${route.baseUrl}${API_PATHS[route.api]}`, env: route.env, token: SMOKE_TOKENS[route.token], refusal: route.quota.usage ? { type: "rate_limit_error", message: "synthetic throttle" } : { code: "usage_limit_reached", type: "usage_limit_reached", message: "synthetic quota refusal" } }];
+}));
 const profiles = [
 	{ provider: "openai", adapter: "openai-chatgpt", model: "gpt-4.1" },
 	{ provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.6", model: "claude-opus-4-5-20251101", artifact: "pi-anthropic-oauth-0.3.6.tar.gz" },
@@ -62,8 +78,9 @@ globalThis.fetch = async (input, init) => {
   const request = new Request(input, init);
   const url = new URL(request.url);
   const provider = process.env.PI_PROVIDER;
-  const expectedUrl = provider === "openai" ? "https://api.openai.com/v1/responses" : "https://api.anthropic.com/v1/messages";
-  const credential = process.env[provider === "openai" ? "OPENAI_API_KEY" : "ANTHROPIC_OAUTH_TOKEN"];
+  const route = ${JSON.stringify(smokeRoutes)}[provider];
+  const expectedUrl = route.url;
+  const credential = process.env[route.env];
   const authOk = request.headers.get("authorization") === "Bearer " + credential && !request.headers.has("x-api-key") && !request.headers.has("api-key");
   const urlOk = url.origin + url.pathname === expectedUrl;
   let modelOk = false;
@@ -71,7 +88,7 @@ globalThis.fetch = async (input, init) => {
   console.log(JSON.stringify({event:"subscription_smoke_fetch",calls,provider,authOk,urlOk,modelOk}));
   if (process.env.PI_AUTH_SMOKE_MODE === "stream") return new Response(${JSON.stringify(USAGE_LIMIT_SHAPES.EVENT())}, {status:200,headers:{"content-type":"text/event-stream"}});
   if (process.env.PI_AUTH_SMOKE_MODE !== "provider") throw new Error("subscription smoke unexpected dispatch");
-  return new Response(JSON.stringify({error:provider === "openai" ? {code:"usage_limit_reached",type:"usage_limit_reached",message:"synthetic quota refusal"} : {type:"rate_limit_error",message:"synthetic throttle"}}), {status:429,headers:{"content-type":"application/json","retry-after":"600"}});
+  return new Response(JSON.stringify({error:route.refusal}), {status:429,headers:{"content-type":"application/json","retry-after":"600"}});
 };
 `;
 
@@ -93,12 +110,12 @@ export function subscriptionSmokeProblems({ output, status, key, provider, mode 
 		if (requests.length !== 0) problems.push("a cost-refused job attempted dispatch");
 	} else if (mode === "stream") {
 		// One request: pi does not retry a usage limit, and the code is read off the 200 stream, never off pi's message.
-		if (status !== 1 || exit.code !== 1 || exit.providerFailure?.kind !== "quota-exhausted" || exit.providerFailure?.subscriptionProvider !== "openai" || exit.providerFailure?.subscriptionCode !== USAGE_LIMIT) problems.push("the usage-limit event did not become typed subscription evidence");
+		if (status !== 1 || exit.code !== 1 || exit.providerFailure?.kind !== "quota-exhausted" || exit.providerFailure?.subscriptionProvider !== provider || exit.providerFailure?.subscriptionCode !== USAGE_LIMIT) problems.push("the usage-limit event did not become typed subscription evidence");
 		if (exit.tokens?.costRefused !== 0 || exit.tokens?.calls !== 1 || exit.tokens?.metered !== true || exit.toolsStarted !== false || exit.replaySafe !== true) problems.push("provider observation bypassed ordinary metering or replay evidence");
 		if (requests.length !== 1 || requests.some(row => row.calls !== 1 || row.provider !== provider || !row.authOk || !row.urlOk || !row.modelOk) || events.some(row => row.event === "pi_auto_retry")) problems.push("expected one correctly authenticated and shaped request and no retry");
 	} else {
 		if (status !== 1 || exit.code !== 1 || !["quota-exhausted", "rate-limited"].includes(exit.providerFailure?.kind) || exit.providerFailure?.subscriptionProvider !== provider) problems.push("synthetic throttle did not retain typed subscription evidence");
-		if (provider === "openai" && exit.providerFailure?.subscriptionCode !== "usage_limit_reached") problems.push("OpenAI typed quota code was lost");
+		if (!subscriptionRoute(provider).quota.usage && exit.providerFailure?.subscriptionCode !== "usage_limit_reached") problems.push(`${provider}: the typed quota code was lost`);
 		if (exit.tokens?.costRefused !== 0 || exit.tokens?.calls !== 2 || exit.tokens?.metered !== true || exit.toolsStarted !== false || exit.replaySafe !== true) problems.push("provider observation bypassed ordinary metering or replay evidence");
 		const retries = events.filter(row => row.event === "pi_auto_retry");
 		if (requests.length !== 2 || requests.some((row, index) => row.calls !== index + 1 || row.provider !== provider || !row.authOk || !row.urlOk || !row.modelOk) || retries.length !== 1 || retries[0].attempt !== 1 || retries[0].maxAttempts !== 1) problems.push("expected the initial request and one bounded retry, both correctly authenticated and shaped, with no refresh call");
@@ -113,7 +130,8 @@ export function verifySubscriptionImage(image) {
 	try {
 		for (const [index, profile] of profiles.entries()) {
 			const pinned = getBuiltinModels(profile.provider).find(model => model.id === profile.model);
-			assert.equal(pinned?.api, profile.provider === "openai" ? "openai-responses" : "anthropic-messages", "smoke model must be physical at the exact pi pin");
+			const route = subscriptionRoute(profile.provider);
+			assert.equal(pinned?.api, route.api, "smoke model must be physical at the exact pi pin");
 			const directory = join(scratch, String(index));
 			const job = join(directory, "job");
 			mkdirSync(job, { recursive: true });
@@ -128,7 +146,7 @@ export function verifySubscriptionImage(image) {
 				prepared = prepareCommunityAuthAdapter({ adapter: profile.adapter, root });
 			}
 			readable(scratch);
-			for (const mode of ["cost", "provider", ...(profile.provider === "openai" ? ["stream"] : [])]) {
+			for (const mode of ["cost", "provider", ...(route.quota.events ? ["stream"] : [])]) {
 				const name = `pi-subscription-smoke-${process.pid}-${index}-${mode}`;
 				containers.add(name);
 				const key = randomBytes(32).toString("hex");
@@ -139,7 +157,7 @@ export function verifySubscriptionImage(image) {
 					PI_MAX_COST_MICROS: mode === "cost" ? "1" : "100000000", PI_MAX_TURNS: "1", PI_RETRY_MAX: "1", PI_RETRY_BASE_MS: "1",
 					PI_EXIT_AUTH: "stdin", PI_SUBSCRIPTION_AUTH: JSON.stringify([binding]), PI_AUTH_SMOKE_MODE: mode,
 					NODE_OPTIONS: "--import=/job/offline-fetch.mjs",
-					[profile.provider === "openai" ? "OPENAI_API_KEY" : "ANTHROPIC_OAUTH_TOKEN"]: profile.provider === "openai" ? "fixture.oauth.access" : "sk-ant-oat01-dispatch-fixture",
+					[route.env]: smokeRoutes[profile.provider].token,
 					...(prepared ? { PI_PACKAGES: stagedRoot } : {}),
 				};
 				const args = ["run", "--pull=never", "--rm", "--name", name, "-i", "--init", "--network", "none", "--cap-drop=ALL", "--security-opt", "no-new-privileges", "-v", `${job}:/job:ro`];

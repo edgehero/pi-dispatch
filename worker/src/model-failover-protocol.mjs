@@ -1,3 +1,4 @@
+import { SUBSCRIPTION_ROUTE_PROVIDERS } from "./subscription-routes.mjs";
 export const PROVIDER_FAILURE_KINDS = Object.freeze(["rate-limited", "quota-exhausted", "overloaded", "context-overflow"]);
 export const MODEL_WHY = Object.freeze(["primary", "fallback-cooldown", "fallback-window", "fallback-unavailable", "fallback-context", "random", "random-subscription-limit"]);
 /**
@@ -12,7 +13,8 @@ export function providerFailureOf(value) {
 	if (!value || typeof value !== "object" || Array.isArray(value) || !PROVIDER_FAILURE_KINDS.includes(value.kind)) return null;
 	if (value.resetAt !== undefined && (!Number.isSafeInteger(value.resetAt) || value.resetAt < 0 || value.resetAt > 253_402_300_799_999)) return null;
 	if (value.subscriptionCode !== undefined && !SUBSCRIPTION_QUOTA_CODES.includes(value.subscriptionCode)) return null;
-	if (value.subscriptionCode !== undefined && !["openai", "anthropic"].includes(value.subscriptionProvider)) return null;
-	if (value.subscriptionProvider !== undefined && !["openai", "anthropic"].includes(value.subscriptionProvider)) return null;
+	// A subscription provider is one the route table holds (subscription-routes.mjs, issue #1397).
+	if (value.subscriptionCode !== undefined && !SUBSCRIPTION_ROUTE_PROVIDERS.includes(value.subscriptionProvider)) return null;
+	if (value.subscriptionProvider !== undefined && !SUBSCRIPTION_ROUTE_PROVIDERS.includes(value.subscriptionProvider)) return null;
 	return { kind: value.kind, ...(value.resetAt !== undefined ? { resetAt: value.resetAt } : {}), ...(value.subscriptionCode ? { subscriptionCode: value.subscriptionCode } : {}), ...(value.subscriptionProvider ? { subscriptionProvider: value.subscriptionProvider } : {}) };
 }

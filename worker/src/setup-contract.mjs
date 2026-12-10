@@ -1,4 +1,5 @@
 /** Data-only wire vocabulary for the explicitly granted local setup child (#774). */
+import { SUBSCRIPTION_ROUTE_PROVIDERS } from "./subscription-routes.mjs";
 export const SETUP_VERSION = 1;
 export const SETUP_LIMITS = Object.freeze({ inputBytes: 64 * 1024, outputBytes: 256 * 1024, keyBytes: 4096, serviceMs: 60_000, doctorMs: 120_000, killGraceMs: 2000, readinessMs: 90_000 });
 export const SETUP_OPERATIONS = Object.freeze(["setup-worker-install", "setup-worker-start", "setup-worker-stop", "setup-worker-restart", "setup-receiver-install", "setup-receiver-start", "setup-receiver-stop", "setup-receiver-restart", "setup-egress-start", "setup-doctor", "setup-provider-key", "setup-provider-key-replace", "setup-env-set", "setup-env-unset"]);
@@ -191,7 +192,8 @@ const names = (list, ok, max) => Array.isArray(list) && list.length <= max && ne
 /** A subscription connection's id (`INT-AUTH-CONNECTIONS-FILE-CONTRACT`), and a sign-in session's id, 32 hex. */
 export const connectionName = (v) => typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(v);
 const sessionId = (v) => typeof v === "string" && /^[a-f0-9]{32}$/.test(v);
-const authProvider = (v) => v === null || v === "openai" || v === "anthropic";
+/** A plan's provider: none, or one the subscription route table holds (subscription-routes.mjs, issue #1397). */
+const authProvider = (v) => v === null || SUBSCRIPTION_ROUTE_PROVIDERS.includes(v);
 const askNumber = (v) => count(v, HOST_LIMITS.loginAsksMax) && v >= 1;
 
 /** A sign-in's input by its step, rebuilt from its closed fields, or null. */

@@ -1,6 +1,7 @@
 // env-internal PI_SUBSCRIPTION_AUTH: host-approved access snapshot metadata, never an operator override.
 import { installSubscriptionRegistrationGuard, validateSubscriptionRequest, verifySubscriptionAuthEntries } from "./community-auth-adapter.mjs";
 import { installSubscriptionCredentials, subscriptionAccess, subscriptionRequestOverrides } from "./subscription-credentials.mjs";
+import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "./subscription-routes.mjs";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { chmodSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, writeSync } from "node:fs";
@@ -3875,6 +3876,10 @@ export function createModelGuard({ allowedModels, log = () => {}, env = process.
 	const subscriptionProviders = new Set((Array.isArray(subscriptions) ? subscriptions : []).map((row) => row.provider));
 	// Read at each call, never kept: a renewed access token arrives in the environment (credential-refresh.mjs).
 	const subscriptionKeys = { has: (provider) => subscriptionProviders.has(provider), get: (provider) => subscriptionAccess(provider, env) };
+	// A subscribed provider the route table does not hold (an unverified PI_SUBSCRIPTION_AUTH in a child): every call on
+	// it is the counted `subscription` refusal, judged before any route is read, which would throw (issue #1397). Before
+	// the table such a call was held to Claude's api and endpoint, and refused the same way unless it matched them.
+	const unrouted = (provider) => subscriptionKeys.has(provider) && !SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider);
 	const state = { refused: 0 };
 	let pending = null;
 
@@ -3886,6 +3891,7 @@ export function createModelGuard({ allowedModels, log = () => {}, env = process.
 
 	/** Why a call on this model with these options would be answered by a model the list does not name, or null. */
 	function offList(model, options) {
+		if (unrouted(model?.provider)) return "subscription";
 		if (!Array.isArray(subscriptions) || (subscriptions.length > 0 && (!model || !validateSubscriptionRequest(model, subscriptions, { now })))) return "subscription";
 		if (subscriptionKeys.has(model?.provider)) {
 			// Separate pi processes have the access env but no attested extension/runtime. They refuse until a
@@ -3914,9 +3920,13 @@ export function createModelGuard({ allowedModels, log = () => {}, env = process.
 		// Refresh before reading/injecting the authoritative key; doing this inside prepareRequest
 		// instead would make its override guard reject the old key just injected by this guard.
 		refreshCredentials();
-		if (legacy && model?.provider === "anthropic" && subscriptionKeys.has("anthropic")) return refuse(method, "subscription");
+		if (unrouted(model?.provider)) return refuse(method, "subscription");
+		// Two refusals are the subscribed provider's route's (subscription-routes.mjs, issue #1397): a legacy pi-ai call on
+		// a community adapter's route would reach pi-ai's own provider past the adapter (`native` false), and a route
+		// without `decisions` takes no `classify`.
+		if (legacy && subscriptionKeys.has(model?.provider) && !subscriptionRoute(model.provider).native) return refuse(method, "subscription");
 		pending = null;
-		if (method === "classify" && model?.provider === "openai" && subscriptionKeys.has("openai")) return refuse(method, "subscription");
+		if (method === "classify" && subscriptionKeys.has(model?.provider) && !subscriptionRoute(model.provider).decisions) return refuse(method, "subscription");
 		const why = offList(model, args?.[1]);
 		if (why !== null) return refuse(method, why);
 		pending = model;
@@ -3967,7 +3977,7 @@ export function createModelGuard({ allowedModels, log = () => {}, env = process.
 			return sent;
 		};
 		const prepared = [...(args ?? [])];
-		prepared[1] = { ...(options ?? {}), onPayload, ...(subscriptionKeys.has(model?.provider) ? { apiKey: subscriptionKeys.get(model.provider) } : {}) };
+		prepared[1] = { ...(options ?? {}), onPayload, ...(subscriptionKeys.has(model?.provider) ? { [subscriptionRoute(model.provider).inject]: subscriptionKeys.get(model.provider) } : {}) };
 		return prepared;
 	}
 

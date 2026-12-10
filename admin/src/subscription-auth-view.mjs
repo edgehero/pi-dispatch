@@ -1,5 +1,6 @@
 /** Closed subscription DTO (#781). Credential documents and provider payloads never cross this boundary. */
 import { notionalConnection } from "@edgehero/pi-dispatch/reserve-estimate";
+import { SUBSCRIPTION_ROUTE_PROVIDERS } from "@edgehero/pi-dispatch/subscription-routes";
 export const SUBSCRIPTION_ADAPTERS = Object.freeze({
   "openai-chatgpt": Object.freeze({ provider: "openai", package: null, version: null, community: false, usage: false }),
   "pi-anthropic-oauth@0.3.6": Object.freeze({ provider: "anthropic", package: "pi-anthropic-oauth", version: "0.3.6", community: true, usage: true }),
@@ -59,7 +60,8 @@ export function subscriptionAuthView(value, { now = Date.now() } = {}) {
     const connectionId = id(row?.id);
     if (!connectionId) return [];
     const adapter = typeof row.adapter === "string" && Object.hasOwn(SUBSCRIPTION_ADAPTERS, row.adapter) ? row.adapter : null;
-    const provider = ["openai", "anthropic"].includes(row.provider) ? row.provider : null;
+    // A provider the worker's subscription route table holds (issue #1397), else none.
+    const provider = SUBSCRIPTION_ROUTE_PROVIDERS.includes(row.provider) ? row.provider : null;
     const metadata = adapter ? SUBSCRIPTION_ADAPTERS[adapter] : null;
     const compatibility = COMPATIBILITY.has(row.compatibility) ? row.compatibility : "unknown";
     const quotaWindows = Array.isArray(row.quotaWindows) && row.quotaWindows.length <= 2 && new Set(row.quotaWindows).size === row.quotaWindows.length && row.quotaWindows.every(window => ["five-hour", "seven-day"].includes(window)) ? [...row.quotaWindows] : null;

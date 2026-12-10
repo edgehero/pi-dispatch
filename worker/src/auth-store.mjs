@@ -3,6 +3,7 @@ import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { isDeterminateFsCode } from "./transient.mjs";
+import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute, subscriptionTokenShaped } from "./subscription-routes.mjs";
 
 export function authError(code, { transient = false, uncertain = false } = {}) {
 	const error = new Error(code);
@@ -21,11 +22,18 @@ function storeReadError(error) {
 export const AUTH_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 // RFC 6750 bearer grammar permits opaque tokens; an API key must never enter pi's ChatGPT branch.
 export const validOpenAIAccessToken = (value) => typeof value === "string" && value.length > 0 && value.length <= 65_536 && !/^sk-/i.test(value) && /^[A-Za-z0-9._~+/-]+=*$/.test(value);
+/**
+ * A stored access token: the bearer grammar and its route's shape (subscription-routes.mjs, issue #1397). A `not-sk`
+ * token also refuses `sk-` in any case, the rule its sign-in applies (oauth-openai.mjs), which is stricter than the
+ * shape the drop and the runner check.
+ */
+const storedAccessShaped = (provider, access) => /^[A-Za-z0-9._~+/-]+=*$/.test(access) && subscriptionTokenShaped(provider, access) && (subscriptionRoute(provider).token !== "not-sk" || validOpenAIAccessToken(access));
 export function validateAuthCredential(value, { provider } = {}) {
 	if (!value || typeof value !== "object" || Array.isArray(value)) throw authError("auth-credential-invalid");
 	for (const name of ["access", "refresh"]) if (typeof value[name] !== "string" || !value[name] || value[name].length > 65_536 || /[\r\n\0]/.test(value[name])) throw authError("auth-credential-invalid");
-	if (provider === "openai" && !validOpenAIAccessToken(value.access)) throw authError("auth-credential-invalid");
-	if (provider === "anthropic" && (!value.access.startsWith("sk-ant-oat") || !/^[A-Za-z0-9._~+/-]+=*$/.test(value.access))) throw authError("auth-credential-invalid");
+	// No route, no shape: a call that names no provider, or a stored row of a provider this build has no route for,
+	// is held to the grammar above alone, as before the table. It never borrows another provider's shape.
+	if (SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) && !storedAccessShaped(provider, value.access)) throw authError("auth-credential-invalid");
 	if (!Number.isSafeInteger(value.expires) || value.expires <= 0 || value.expires > 253_402_300_799_999) throw authError("auth-credential-invalid");
 	return { ...value, type: "oauth" };
 }

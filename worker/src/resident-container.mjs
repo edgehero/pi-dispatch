@@ -36,6 +36,7 @@ import { residentLogPath } from "./resident-records.mjs";
 import { authenticExitLines } from "./run-history.mjs";
 import { createChatFrameWriter, createChatRecordReader } from "./fleet-chat-channel.mjs";
 import { keyFrame } from "./steer-framing.mjs";
+import { SUBSCRIPTION_ROUTE_LIMIT } from "./subscription-routes.mjs";
 
 /**
  * The parent cgroup every resident runs under (`DES-HOST-BUDGET`): its own slice beside the jobs' `pidispatch.slice`,
@@ -169,7 +170,8 @@ export function residentEnv({ name, command, heartbeat, segmentEndMs, maxTurns, 
 	if (typeof keyless !== "boolean" || (keyless && (models === null || maxCostMicros !== 0 || sessionModel !== null || Object.keys(keys).length > 0))) throw new TypeError("residentEnv: keyless is a model-side container with no key, no session model and a cap of 0");
 	// Issue #1191: the fleet chat, a model side whose one command is built into the image, on the stdin frame channel.
 	if (typeof fleetChat !== "boolean" || (fleetChat && (models === null || command !== "/fleet-chat" || forgeToken !== null))) throw new TypeError("residentEnv: fleetChat is a model side running /fleet-chat");
-	if (!Array.isArray(subscriptions) || subscriptions.length > 2 || subscriptions.some((s) => s === null || typeof s !== "object" || typeof s.provider !== "string" || s.env === null || typeof s.env !== "object")) throw new TypeError("residentEnv: subscriptions are the leased snapshots");
+	// At most as many snapshots as the subscription route table has providers (subscription-routes.mjs, issue #1397).
+	if (!Array.isArray(subscriptions) || subscriptions.length > SUBSCRIPTION_ROUTE_LIMIT || subscriptions.some((s) => s === null || typeof s !== "object" || typeof s.provider !== "string" || s.env === null || typeof s.env !== "object")) throw new TypeError("residentEnv: subscriptions are the leased snapshots");
 	if (subscriptions.length > 0 && (models === null || forgeToken !== null || keyless)) throw new TypeError("residentEnv: a subscription session is a model side holding a model login");
 	if (allowanceMicros !== null && (!Number.isSafeInteger(allowanceMicros) || allowanceMicros < 0 || subscriptions.length === 0)) throw new TypeError("residentEnv: allowanceMicros is a notional session's day allowance");
 	const subscriptionEnv = {};

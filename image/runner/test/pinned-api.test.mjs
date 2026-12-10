@@ -2500,9 +2500,12 @@ test("the child route's own files: the preload imports no pi module, the child m
 	const watchSrc = readFileSync(fileURLToPath(new URL("../src/child-watch.mjs", import.meta.url)), "utf8");
 	assert.deepEqual([...watchSrc.matchAll(/^import\s[^\n]*?from\s+"([^"]+)";$/gm)].map((match) => match[1]), ["node:fs", "node:path", "node:url", "./child-route.mjs", "./outcome.mjs", "./usage-meter.mjs"], "child-watch.mjs imports changed");
 	// child-route.mjs is loaded by the preload in every Node child too (issue #500 part D): built-ins only, and its one
-	// dynamic import, pi's dist/cli.js, happens only in a nested runner.
+	// dynamic import, pi's dist/cli.js, happens only in a nested runner. Since issue #1397 it also reads the subscription
+	// route table, a data-only leaf that imports nothing itself, so what every Node child loads is still built-ins only.
 	const routeSrc = readFileSync(fileURLToPath(new URL("../src/child-route.mjs", import.meta.url)), "utf8");
-	assert.deepEqual([...routeSrc.matchAll(/^import\s[^\n]*?from\s+"([^"]+)";$/gm)].map((match) => match[1]), ["node:fs", "node:path", "node:url"], "child-route.mjs imports changed: built-ins only");
+	assert.deepEqual([...routeSrc.matchAll(/^import\s[^\n]*?from\s+"([^"]+)";$/gm)].map((match) => match[1]), ["node:fs", "node:path", "node:url", "./subscription-routes.mjs"], "child-route.mjs imports changed: built-ins and the route table only");
+	const routesSrc = readFileSync(fileURLToPath(new URL("../src/subscription-routes.mjs", import.meta.url)), "utf8");
+	assert.doesNotMatch(routesSrc, /^\s*import\b|\bimport\(|\brequire\(/m, "subscription-routes.mjs imports nothing, so child-route.mjs stays built-ins only");
 	assert.match(preloadSrc, /registerHooks\(\{ resolve: makeLibraryResolveHook\(/, "a resolve hook only: a load hook breaks `node --import tsx`");
 	// Every pinned session entry ships, including the bundle's cli-runtime.js, which the bin loads and which runs the CLI
 	// on its own.

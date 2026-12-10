@@ -1,6 +1,7 @@
 import { SUBSCRIPTION_QUOTA_BYTES } from "./subscription-limits.mjs";
 import { SUBSCRIPTION_QUOTA_CODES } from "./model-failover-protocol.mjs";
 import { MODEL_COOLDOWN_MAX_MS } from "./model-cooldowns.mjs";
+import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "./subscription-routes.mjs";
 /** Subscription evidence is account policy, separate from model cooldowns and dollar reservations. */
 import { createHash, randomUUID } from "node:crypto";
 
@@ -111,10 +112,22 @@ export function normalizeOpenAIQuota(raw, options) {
 	return observation("openai", at, [...rows.values()]);
 }
 
+/**
+ * The usage normalizer a route's `quota.normalizer` names (subscription-routes.mjs, issue #1397), held to the table by
+ * worker/test/subscription-routes.test.mjs.
+ */
+export const SUBSCRIPTION_QUOTA_NORMALIZERS = Object.freeze({ claude: normalizeClaudeQuota, openai: normalizeOpenAIQuota });
+
+/**
+ * The providers a quota refusal may name: each route's provider and its catalog, if it has one (`openai-codex`, the pi
+ * provider of the ChatGPT catalog), as the list written here before the table held them.
+ */
+const QUOTA_ERROR_PROVIDERS = Object.freeze(SUBSCRIPTION_ROUTE_PROVIDERS.flatMap((provider) => [provider, ...(subscriptionRoute(provider).catalog === null ? [] : [subscriptionRoute(provider).catalog])]));
+
 /** Only a verified transport's closed code/status may establish quota exhaustion. */
 export function normalizeSubscriptionQuotaError(value, options) {
 	const at = atOf(options);
-	if (!object(value) || !["anthropic", "openai", "openai-codex"].includes(value.provider) || !SUBSCRIPTION_QUOTA_CODES.includes(value.code) || value.status === 401 || value.status === 403 || value.status !== undefined && value.status !== 429) return null;
+	if (!object(value) || !QUOTA_ERROR_PROVIDERS.includes(value.provider) || !SUBSCRIPTION_QUOTA_CODES.includes(value.code) || value.status === 401 || value.status === 403 || value.status !== undefined && value.status !== 429) return null;
 	const window = WINDOWS.includes(value.window) ? value.window : "other";
 	const resetAt = instant(value.resetAt) && value.resetAt <= at + SUBSCRIPTION_QUOTA_LIMITS.resetFutureMs ? value.resetAt : null;
 	const result = observation("provider-error", at, [row(window === "other" ? "provider-error" : window, window, "account", null, resetAt, true)]);

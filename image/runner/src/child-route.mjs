@@ -11,6 +11,7 @@
 import { accessSync, constants, lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { SUBSCRIPTION_ROUTE_LIMIT, SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "./subscription-routes.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** The extension the child preload puts first on a pi child's command line. */
@@ -114,8 +115,9 @@ export const CHILD_NO_MCP = "--no-mcp";
 
 /**
  * Issue #1098: the staged Anthropic subscription adapters a pi child must load for its own subscription admission, from
- * PI_SUBSCRIPTION_AUTH (the runner keeps it current for its descendants): each `anthropic` entry's absolute `root`, at
- * most two, never throwing. A child of a subscription job is admitted, as the job's runner is, only once that provider is
+ * PI_SUBSCRIPTION_AUTH (the runner keeps it current for its descendants): the absolute `root` of each entry whose route
+ * is a community adapter's (`native` false in subscription-routes.mjs, issue #1397: `anthropic`), distinct, at most as
+ * many as the table has providers, never throwing. A child of a subscription job is admitted, as the job's runner is, only once that provider is
  * registered by its approved adapter, and nothing else would load it in a child: the job's packages reach the runner
  * alone (PI_PACKAGES), and a child's agent dir holds none. The child meter checks the adapter's content against the
  * entry's digest before it admits a call, so a root that is not the approved adapter loads and is never admitted, which
@@ -130,8 +132,8 @@ export function subscriptionAdapterRoots(env) {
 		return [];
 	}
 	if (!Array.isArray(entries)) return [];
-	const roots = entries.filter((row) => row?.provider === "anthropic" && typeof row.root === "string" && isAbsolute(row.root)).map((row) => row.root);
-	return [...new Set(roots)].slice(0, 2);
+	const roots = entries.filter((row) => SUBSCRIPTION_ROUTE_PROVIDERS.includes(row?.provider) && !subscriptionRoute(row.provider).native && typeof row.root === "string" && isAbsolute(row.root)).map((row) => row.root);
+	return [...new Set(roots)].slice(0, SUBSCRIPTION_ROUTE_LIMIT);
 }
 
 /**
