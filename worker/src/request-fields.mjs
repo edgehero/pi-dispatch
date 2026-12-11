@@ -62,6 +62,12 @@ export function scrubRequest(request, { redact = (text) => text, forge = null, k
 	};
 	const out = {};
 	const held = { links: 0, blocks: 0 };
+	// Issue #1356: a question's summary, scrubbed as every text is and held to the approval summary's bound; one the scrub
+	// leaves empty is left out, as an approval's is (`scrubSummary`).
+	if (kind !== "approval" && typeof request.summary === "string") {
+		const summary = clean(request.summary, REQUEST_SUMMARY_MAX);
+		if (summary.trim() !== "") out.summary = summary;
+	}
 	if (request.priority !== undefined) out.priority = request.priority;
 	if (Array.isArray(request.blocks)) {
 		const blocks = [];

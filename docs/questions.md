@@ -84,6 +84,12 @@ it cleans the question, holds back a link or a ref the cleaning changed, and kee
 beside the private copy of the question. The run record gains only the priority and how many blocks, choices, details
 and links the request kept. The Parked page and the run page draw them in a later release (#1239).
 
+Since issue #1356 the tool also takes `summary`: what the agent asks, in a few sentences of plain text (16,384
+characters at most, line breaks allowed), which a person reads first, In short, before the question. It is offered only
+where the worker also writes `PI_REQUEST_SUMMARY`, which a worker of this release does wherever it writes
+`PI_REQUEST_FIELDS`; it is judged, cleaned and kept as the other fields are, and an operator alone reads it. An
+approval's summary is `request_approval`'s own argument, as before.
+
 ## Asking again, and the caps
 
 One question exists per item, flow and key. A review that asks on every push updates the same question: a new

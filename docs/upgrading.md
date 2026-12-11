@@ -665,6 +665,20 @@ no longer kept.
 | Credential drop | A `google-ai-ultra` row may appear in a running job's drop (the access token alone); the version-1 shape is unchanged. |
 | Mixed versions | Release the job image, the worker and the console together, and upgrade every host before a Google row is added. A job image from before this release has no `googleAiUltraAuth` and refuses a Google entry; the worker refuses such a job before it reaches that image. The receiver has none. |
 
+### Unreleased: a question's summary (#1356)
+
+A job that asks with `await_human_input` may say what it asks in short, in `summary`, which a person reads first
+([questions](questions.md#a-request-that-explains-itself)). The worker offers it with a new flag beside the request
+fields' and keeps it with them. Nothing is refused and nothing needs moving: release the job image and the worker
+together to have it, in either order.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Job environment | New `PI_REQUEST_SUMMARY`, `1`, wherever `PI_REQUEST_FIELDS` is written. A runner of an earlier image ignores it and offers the tool as it was; a worker of an earlier release never writes it, so its runner sends no summary. |
+| Session folder | `question.json`'s ask `request` may carry `summary`. The file stays at version 1 and at 256 KiB at most. |
+| Valkey keys | `run:question:q:<id>`'s private `request` may hold `summary`. No record version changes: a worker or console of an earlier release keeps it and draws the fields it knows. |
+| Mixed versions | Safe in every order: a summary is sent only by a runner whose worker wrote the flag, which only a worker of this release does. |
+
 ### 5.6.2
 
 #### Named locks, so the jobs of triggers that name one run one at a time (#1394)

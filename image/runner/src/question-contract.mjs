@@ -58,7 +58,8 @@ export const AWAIT_INPUT_ENV_VALUES = Object.freeze({ resume: "1", fresh: "fresh
 
 /**
  * The file the runner writes beside its session file at a completed exit, and the most bytes the worker reads of it.
- * Issue #1238 raised the bound from 65,536 to fit an ask's request fields (up to some 32,000 characters of model text);
+ * Issue #1238 raised the bound from 65,536 to fit an ask's request fields (up to some 49,000 characters of model text
+ * since issue #1356's summary);
  * only a worker that reads them is sent them (PI_REQUEST_FIELDS), so no older worker meets a larger file.
  */
 export const QUESTION_FILE = "question.json";
