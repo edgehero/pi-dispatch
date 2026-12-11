@@ -198,8 +198,8 @@ test("the live states: the pill and exactly one note each, the page dimmed when 
   assert.ok(stale.includes('<main id="main" class="wf-main stale" tabindex="-1">') && stale.includes('<time data-since datetime="2026-10-08T15:37:08.000Z">2026-10-08 15:37 UTC</time>'), "dimmed, with when it was last seen");
   assert.ok(pages["live-not-live.operator"].includes("One token may hold 4 live tabs"), "the token's limit, as serve passes it");
   const held = pages["live-kept-still.operator"];
-  assert.ok(held.includes('<section id="p-failed" data-panel><div class="held" role="status">'), "the note leads the held panel");
-  assert.equal(held.split('<div class="held" role="status">').length, 3, "once in the panel, once in the shell's template");
+  assert.ok(held.includes('<section id="p-failed" data-panel><div class="held"><p class="wf-say" role="status">'), "the note leads the held panel, its sentence the live region");
+  assert.equal(held.split('<div class="held">').length, 3, "once in the panel, once in the shell's template");
 });
 
 test("the read-only banner for both roles, with no form and no slot; the damaged audit chain and the rows after it", async () => {

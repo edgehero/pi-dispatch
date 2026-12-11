@@ -539,6 +539,11 @@ ticket the preview handed out, which works once, for your session, for 5 minutes
 file changed after the preview (the panel, another browser, a hand edit), or a job is no longer as the preview showed
 it, the confirm is refused and nothing is written. Preview again. [Actions](#actions) lists every write.
 
+The bar's last line says what the audit log will call the write, and that its row carries your name: "Audited as
+failed-retry, with your name.", or for an action over many jobs "Audited as failed-retry-all, one row a job, with your
+name." That word is the one the audit page's filter and each row show. An action that is also logged somewhere else (a
+roadmap or a list keeps its own log) says so in its own line instead.
+
 **Buttons, not commands** (issue #1293). The rule: a page does not send you to a file, an environment variable or a
 host command for something the console can do. A setting is a control with its preview, Confirm, audit row and Undo, and
 an operation is a button. Where a page also shows the command for that operation, it is folded below the button under
@@ -2385,7 +2390,12 @@ An operator's run page shows what the run is doing: what the agent said, each to
 and what the tool returned, as the run goes. It works for a run on any host, because each worker publishes its
 running jobs' transcripts to Valkey, and for 24 hours after the run ends. New entries appear about a second after
 the agent writes them; the view follows the bottom unless you scroll up, and says whether the run is live or ended,
-and how it ended. Tool arguments and results are folded; a failed result is open. All, Messages and Tools filters narrow the entries. A running call shows its elapsed time; Following and the newest-entry button let you return after scrolling up. A viewer sees "Transcripts are shown
+and how it ended. Tool arguments and results are folded; a failed result is open. All, Messages and Tools filters narrow the entries. A running call shows its elapsed time. While you read at the bottom the bar says Following; scroll up and it says
+Stopped following, then counts what arrives below you ("3 new entries below"), and Jump to newest takes you back. When a
+live run has written nothing for 3 minutes, neither an entry nor its progress, and no tool call is open, a Stale line
+under the bar says "No update for 3 minutes: the worker may be gone. Fleet shows whether mini1 still beats." with Open
+Fleet; the next entry takes it away. A long tool call is not quiet: it writes nothing until it ends, and its own timer
+counts. A viewer sees "Transcripts are shown
 to operators only." A run with no transcript says "No live transcript: not published (PI_LIVE_TRANSCRIPTS=0), expired,
 or not started yet."
 
@@ -3111,7 +3121,11 @@ read its tokens file, and then the note says so: the console could not read its 
 **A panel you are using is kept still.** While a preview is open for a panel, or you have typed into or focused one of
 its fields, or its editor is open, updates to that panel wait: it says "Updates paused while you edit" and "Newer data
 is waiting. It shows when you are done here: once you leave a field you did not change, apply or set back what you
-changed, and close what you opened.", and the newest update lands when you do. A
+changed, and close what you opened.", and the newest update lands when you do. Show it now, on the note, closes what
+holds the panel (its preview, an editor you did not change, the field you are in) and shows the update at once. It
+never throws away something you changed: with a changed field the panel stays still, and the field takes the focus.
+It leaves the bar alone once it shows something other than a preview to confirm: while a Confirm you pressed waits for
+its answer, or the bar shows an answer (a secret shown once, a refusal), the panel waits until you close it. A
 button is not a field: the one you pressed to open a preview, which has the focus again once the bar closes, keeps
 nothing still. When a panel is redrawn under your keyboard focus, the focus stays on the same button in the new
 panel, so Tab carries on from where you were. The runs page's filters are kept still the same way, with the same note,
@@ -3135,7 +3149,8 @@ A live page holds one connection open. Each token may hold `PI_CONSOLE_MAX_STREA
 its sign-ins, and the console 32 in all, of which 8 are kept for operators. The console reads the open pages together
 each second, so 32 open run pages mean about 37 connections to Valkey at once where there were 7; on a Valkey whose
 `maxclients` is lower (16, say) the refused connects are tried again and no page is drawn stale or unread, only later. A page opened past either limit still loads, but stays still until you reload it after closing
-another tab; its pill then says Not live, and its note says how many live tabs one token may hold, with Reload. A
+another tab; its pill then says Not live, and its note says how many live tabs one token may hold and how many of the
+32 are kept for operators, with Reload. A
 run page with its transcript open counts as one, so two run tabs leave two slots spare at the default limit. The terminal chat's separate `/api/transcript` connection also counts as one. A page closes its connection as you leave it, so a page the
 browser keeps for the back button holds none, and comes back reloaded.
 

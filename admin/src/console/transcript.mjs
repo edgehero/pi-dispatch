@@ -15,9 +15,10 @@
  * Nothing here reaches `/api/state`, a hub panel or a list.
  */
 import { LIVE_CALL_RE, LIVE_MS_MAX, LIVE_OUTCOMES, LIVE_SKILL_NAME_RE, LIVE_SKILL_TIERS, LIVE_TOOL_RE } from "@edgehero/pi-dispatch/live-transcript";
-import { TRANSCRIPT_ID_RE, transcriptAbsentText } from "../read-model.mjs";
+import { PROGRESS_STALE_MS, TRANSCRIPT_ID_RE, transcriptAbsentText } from "../read-model.mjs";
 import { html } from "./html.mjs";
 import { icon } from "./kit.mjs";
+import { hrefOf } from "./addresses.mjs";
 import { outcomeWord } from "../words.mjs";
 
 /** The kinds that carry text worth folding: a tool call's arguments and a tool's result go in a `<details>`. */
@@ -137,6 +138,29 @@ export function transcriptEntryJson(entry) {
 export const TRANSCRIPT_ABSENT = transcriptAbsentText({ backend: "local" });
 
 /**
+ * How long a live run's transcript may stay quiet before it says the worker may be gone (the WorkLive card's Stale,
+ * issue #1356): no entry for this long, and no tool call open (a long one writes nothing until it ends, and the page
+ * already counts its time). The same time after which the run's progress is called stale (`PROGRESS_STALE_MS`), so the
+ * page's two panels say it together. The line says "may" and points at the one place that knows, the host's beat on Fleet.
+ */
+export const TRANSCRIPT_QUIET_MS = PROGRESS_STALE_MS;
+
+/** The transcript bar's words (the WorkLive card): following, scrolled up with or without new entries, the button back. */
+export const TRANSCRIPT_WORDS = Object.freeze({ following: "Following", stopped: "Stopped following", newest: "Jump to newest", quiet: "Stale" });
+
+/**
+ * The quiet line's sentence, `{minutes}` written in by the script and `{host}` when the page is drawn: the host whose
+ * live jobs hold the run (`read-model.mjs` `runLiveFacts`, as the progress panel's Stale line names it), or "its host"
+ * when none was found (a page drawn as the run was being picked up).
+ */
+export const TRANSCRIPT_QUIET_TEXT = "No update for {minutes} minutes: the worker may be gone. Fleet shows whether {host} still beats.";
+
+/** The quiet line's sentence for the host `host`, `{minutes}` left for the script. */
+export function quietText(host) {
+  return TRANSCRIPT_QUIET_TEXT.replace("{host}", typeof host === "string" && host !== "" ? host : "its host");
+}
+
+/**
  * The static transcript box, outside panel swaps but inside the run grid. It exists while queued too, so the page
  * stream can attach without a reload. The adjacent p-transcript names the stream's state; refused runs hide the box
  * while that panel is empty. A viewer gets a locked sentence and no browser attachment hook.
@@ -145,5 +169,8 @@ export function runTranscriptSection(view) {
   if (view?.role !== "operator") return html`<div class="card"><p>Transcripts are shown to operators only. The run's messages, tool calls and results stay with operators. Its numbers are above.</p></div>`;
   const id = view?.query?.id;
   if (typeof id !== "string" || id === "") return html``;
-  return html`<div class="card"><div class="tx__bar"><div class="seg" role="group" aria-label="Transcript filter"><button type="button" data-transcript-filter="all" aria-pressed="true">All</button><button type="button" data-transcript-filter="messages" aria-pressed="false">Messages</button><button type="button" data-transcript-filter="tools" aria-pressed="false">Tools</button></div><button class="btn btn--sm tx__failed" type="button" data-transcript-failed hidden>Failed calls: 0</button><span class="chip" data-transcript-following>Following</span><button class="btn btn--sm" type="button" data-transcript-newest hidden>Back to newest</button></div><div class="tx transcript" data-transcript data-job="${id}" tabindex="0" aria-label="Run transcript"></div></div>`;
+  // The Stale tile only for a run not known to be over: one with a record has ended, and so has a job the queue holds as
+  // completed or failed (a worker that crashed writes no end entry, and its run would read as quiet for 7 days).
+  const quietDrawn = !view?.data?.run?.record && !["completed", "failed"].includes(view?.data?.chat?.jobState);
+  return html`<div class="card"><div class="tx__bar"><div class="seg" role="group" aria-label="Transcript filter"><button type="button" data-transcript-filter="all" aria-pressed="true">All</button><button type="button" data-transcript-filter="messages" aria-pressed="false">Messages</button><button type="button" data-transcript-filter="tools" aria-pressed="false">Tools</button></div><button class="btn btn--sm tx__failed" type="button" data-transcript-failed hidden>Failed calls: 0</button><span class="chip">${icon("beat", { size: "sm" })}<span data-transcript-following>${TRANSCRIPT_WORDS.following}</span></span><button class="btn btn--sm btn--ghost" type="button" data-transcript-newest hidden>${TRANSCRIPT_WORDS.newest}</button></div>${quietDrawn ? html`<p class="sr" role="status" data-quiet-said></p><article class="stt tx__quiet" data-transcript-quiet="${quietText(view?.data?.activeRun?.host)}" hidden><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix">${icon("attention", { size: "sm" })}</span><div><b>${TRANSCRIPT_WORDS.quiet}</b><p data-quiet-words></p><div class="tk__acts"><a class="btn btn--sm btn--ghost" href="${hrefOf("fleet")}">Open Fleet</a></div></div></article>` : null}<div class="tx transcript" data-transcript data-job="${id}" tabindex="0" aria-label="Run transcript"></div></div>`;
 }

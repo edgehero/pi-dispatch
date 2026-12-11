@@ -61,7 +61,7 @@ export const CONFIRM_SIGNED_OUT = "This session ended before the change was sent
  * none of them. The Undo form's `undo` is a hook, not a style, and is not listed. Derived, not trusted:
  * `console-confirm.test.mjs` renders every state and holds the classes it finds to this list, both ways.
  */
-export const CONFIRM_CLASSES = Object.freeze(["cslot", "confirm", "confirm--paid", "confirm--danger", "confirm--busy", "confirm--none", "confirm__h", "confirm__list", "confirm__ghost", "confirm__note", "confirm__undo", "confirm__act", "confirm__results", "ticket", "held", "held__s", "diff", "diff__h", "diff__b", "d-ctx", "d-add", "d-del", "d-gap"]);
+export const CONFIRM_CLASSES = Object.freeze(["cslot", "confirm", "confirm--paid", "confirm--danger", "confirm--busy", "confirm--none", "confirm__h", "confirm__list", "confirm__ghost", "confirm__note", "confirm__undo", "confirm__act", "confirm__results", "ticket", "held", "diff", "diff__h", "diff__b", "d-ctx", "d-add", "d-del", "d-gap"]);
 
 /**
  * The data attributes the script wires, a closed set: a button names one, and only one, of these. Each is its own
@@ -332,7 +332,7 @@ export function doneBannerHtml(change) {
   return ui.banner({ status: partial ? "attention" : "ok", title: String(c.summary ?? "Changed"), body, actions: form });
 }
 
-/** The kept-still note's chip: the panel takes no update while it is in use. */
+/** The kept-still note's title, in bold before its sentence: the panel takes no update while it is in use. */
 export const HELD_NOTE_CHIP = "Updates paused while you edit";
 
 /**
@@ -345,12 +345,21 @@ export const HELD_NOTE_TEXT = "Newer data is waiting. It shows when you are done
 
 /**
  * The note a panel the script keeps still carries (a form in it is being edited, or its preview is open), cloned from
- * the shell's `<template id="held-note">` as the panel's first child: `HELD_NOTE_CHIP`, then `HELD_NOTE_TEXT`.
+ * the shell's `<template id="held-note">` as the panel's first child: `HELD_NOTE_CHIP` in bold, then `HELD_NOTE_TEXT`,
+ * then `HELD_SHOW_NOW`.
  */
 export function heldNoteHtml() {
-  // A space between the chip and the sentence, so a screen reader announcing the status reads two phrases, not one word.
-  return html`<div class="held" role="status">${ui.chip(HELD_NOTE_CHIP, { icon: "pause" })} <span class="held__s">${HELD_NOTE_TEXT}</span></div>`;
+  // Drawn as the WorkLive card's p-wlv-still (issue #1356): the shell's say line, its title bold, then the note's one
+  // button in the shell's action row. The live region is the sentence alone, so its button is read as a button.
+  return html`<div class="held"><p class="wf-say" role="status"><span><b>${HELD_NOTE_CHIP}.</b> ${HELD_NOTE_TEXT}</span></p><div class="tk__acts"><button class="btn btn--sm btn--ghost" type="button" data-held-show>${ui.icon("rerun", { size: "sm" })}${HELD_SHOW_NOW}</button></div></div>`;
 }
+
+/**
+ * The note's button (the WorkLive card, issue #1356): the waiting update shown now. It closes what holds the panel open
+ * and unchanged (its preview, an editor no one changed, a field focused and not changed) and shows the update; a field
+ * changed and not applied is never dropped, so a panel holding one stays still and the sentence says what ends it.
+ */
+export const HELD_SHOW_NOW = "Show it now";
 
 // ---- the diff -------------------------------------------------------------------------------------------------------
 

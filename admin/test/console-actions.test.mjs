@@ -1251,7 +1251,7 @@ test("the console's Configuration sentences count rows from one, the change in w
   const c = await start({ paths });
   const edit = (await c.act("trigger-edit", { index: 0, flow: "review" })).json();
   assert.deepEqual(edit.summary, ["Edit trigger row 1", "trigger row 1 (label) flow: triage to review"]);
-  assert.ok(edit.html.includes("<p class=\"confirm__h\"><svg class=\"ic\" aria-hidden=\"true\"><use href=\"#i-done\"></use></svg>Edit trigger row 1</p><ul class=\"confirm__list\"><li>trigger row 1 (label) flow: <b>triage</b> to <b>review</b></li><li>New deliveries use the edited fields. Jobs already in line retain their queued fields; a job missing a narrowing this trigger now sets is refused before spend and must be re-run.</li></ul>"), edit.html);
+  assert.ok(edit.html.includes("<p class=\"confirm__h\"><svg class=\"ic\" aria-hidden=\"true\"><use href=\"#i-done\"></use></svg>Edit trigger row 1</p><ul class=\"confirm__list\"><li>trigger row 1 (label) flow: <b>triage</b> to <b>review</b></li><li>New deliveries use the edited fields. Jobs already in line retain their queued fields; a job missing a narrowing this trigger now sets is refused before spend and must be re-run.</li><li>Audited as trigger-edit, with your name.</li></ul>"), edit.html);
   const venue = (await c.act("trigger-edit", { index: 0, flow: "review", model: "m1" })).json();
   assert.equal(venue.summary[1], "trigger row 1 (label) flow: triage to review, model: - to m1");
   assert.ok(venue.html.includes("<li>trigger row 1 (label) flow: <b>triage</b> to <b>review</b>, model: <b>-</b> to <b>m1</b></li>"), venue.html);
@@ -1279,7 +1279,7 @@ test("the bar shows every change and line the planner says: a trigger edit's bac
   const c = await start({ paths, a: { env: { PI_BACKENDS: "local" } } });
   const edit = (await c.act("trigger-edit", { index: 0, flow: "review", backend: "local" })).json();
   assert.deepEqual(edit.summary, ["Edit trigger row 1", "trigger row 1 (label) flow: triage to review, backend: - to local"]);
-  assert.ok(edit.html.includes("<ul class=\"confirm__list\"><li>trigger row 1 (label) flow: <b>triage</b> to <b>review</b>, backend: <b>-</b> to <b>local</b></li><li>New deliveries use the edited fields. Jobs already in line retain their queued fields; a job missing a narrowing this trigger now sets is refused before spend and must be re-run.</li></ul>"), edit.html);
+  assert.ok(edit.html.includes("<ul class=\"confirm__list\"><li>trigger row 1 (label) flow: <b>triage</b> to <b>review</b>, backend: <b>-</b> to <b>local</b></li><li>New deliveries use the edited fields. Jobs already in line retain their queued fields; a job missing a narrowing this trigger now sets is refused before spend and must be re-run.</li><li>Audited as trigger-edit, with your name.</li></ul>"), edit.html);
   // No per-job cap anywhere, so a daily dollar cap leaves its window unbounded: the planner warns, never refuses.
   writeFileSync(paths.settingsFile, `${JSON.stringify({ maxTurns: 30 }, null, 2)}\n`);
   const s = (await c.act("setting-set", { key: "dailyCostUsd", value: "5" })).json();
@@ -1290,7 +1290,26 @@ test("the bar shows every change and line the planner says: a trigger edit's bac
   assert.deepEqual(list.split("</li>").filter(Boolean).map((li) => li.replace(/^<li>/, "")), [
     String(html`dailyCostUsd: <b>${planned.changes[0][1]}</b> to <b>5</b>`),
     esc(`Warning: ${planned.warning}`),
+    "Audited as setting-set, with your name.",
   ], "the pair in bold, then the warning, and no empty item for the planner's blank line");
+});
+
+// Issue #1356 (the WorkConfirm card): every bar ends its list with the audit log's name for the write, one row a job for
+// an action over many, unless the action's own lines say it already (with where else it is logged).
+test("every preview bar says what the audit log will call the write, and says it once", async () => {
+  const { auditedAsText } = await import("../src/console/actions.mjs");
+  const named = (n) => ACTIONS.find((a) => a.name === n);
+  assert.equal(auditedAsText(named("retry-failed")), "Audited as failed-retry, with your name.", "the card's words");
+  assert.equal(auditedAsText(named("retry-all-failed")), "Audited as failed-retry-all, one row a job, with your name.", "the card's bulk words");
+  for (const a of ACTIONS) assert.match(auditedAsText(a), /^Audited as [a-z0-9-]+(, one row a job)?, with your name\.$/, `${a.name}: its kind is a word the audit log shows`);
+  const { paths } = deployment();
+  const c = await start({ paths });
+  const items = (j) => (/<ul class="confirm__list">([^]*?)<\/ul>/.exec(j.html)?.[1] ?? "").split("</li>").filter(Boolean).map((li) => li.replace(/^<li>/, ""));
+  const set = (await c.act("setting-set", { key: "maxTurns", value: "40" })).json();
+  assert.equal(items(set).at(-1), "Audited as setting-set, with your name.", "last in the list");
+  // An action that says its own keeps its own, and the bar says it once.
+  const own = (await c.act("secret-profile-add", { name: "dev", path: "/opt/d.sh" })).json();
+  assert.equal(items(own).filter((l) => l.startsWith("Audited as")).length, 1, items(own).join("\n"));
 });
 
 // Issue #737: every count a bar says goes through the one plural rule, its noun and its verb with
@@ -2194,7 +2213,7 @@ test("the confirm button says what it does: a paid act's most, a destructive act
   assert.match(confirmHtml(plain), /^<div class="confirm"><p class="confirm__h"><svg class="ic" aria-hidden="true"><use href="#i-done"><\/use><\/svg>Set maxTurns<\/p>/);
   assert.match(plain.html, /<button class="btn btn--confirm" type="button" data-confirm>Confirm<\/button>/);
   // The change in words, its values in bold (the Actions card): the planner says "maxTurns: 30 to 40".
-  assert.ok(plain.html.includes('<ul class="confirm__list"><li>maxTurns: <b>30</b> to <b>40</b></li></ul>'), plain.html);
+  assert.ok(plain.html.includes('<ul class="confirm__list"><li>maxTurns: <b>30</b> to <b>40</b></li><li>Audited as setting-set, with your name.</li></ul>'), plain.html);
   assert.deepEqual(plain.summary, ["Set maxTurns", "maxTurns: 30 to 40"]);
   // Resume is paid (every job it lets start reserves), and its button says only what it does.
   const resume = await label("fleet-resume");
@@ -2446,7 +2465,7 @@ test("cancel-queued: the preview says why the job waits, red with no undo; the c
   assert.deepEqual([pj.kind, pj.paid, pj.danger, pj.confirmLabel, pj.undo], ["cancel-queued", false, true, "Cancel the queued job", UNDO_SENTENCES.cancelledQueued]);
   assert.deepEqual(pj.summary, ["Cancel queued job gh-q1 (acme/web#4<b>)", "build3 has no free job slot", CANCEL_LINE]);
   assert.match(confirmHtml(pj), /^<div class="confirm confirm--danger"><p class="confirm__h"><svg class="ic" aria-hidden="true"><use href="#i-attention"><\/use><\/svg>Cancel queued job gh-q1 \(acme\/web#4&lt;b&gt;\)<\/p>/);
-  assert.ok(pj.html.includes(`<ul class="confirm__list"><li>build3 has no free job slot</li><li>${CANCEL_LINE}</li></ul>`), pj.html);
+  assert.ok(pj.html.includes(`<ul class="confirm__list"><li>build3 has no free job slot</li><li>${CANCEL_LINE}</li><li>Audited as cancel-queued, with your name.</li></ul>`), pj.html);
   assert.ok(pj.html.includes(`<span>No undo: ${esc(UNDO_SENTENCES.cancelledQueued)}</span>`), "no inverse: muted, nothing bold");
   assert.ok(pj.html.includes('<button class="btn btn--confirm-danger" type="button" data-confirm>Cancel the queued job</button>'));
   // A time in the reason is a <time> in the bar, and UTC text in the answer's words.

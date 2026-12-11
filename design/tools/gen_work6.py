@@ -22,6 +22,9 @@ Cards:
 from gen_work5 import *
 import gen_overview as ov
 
+# Built in the console by #1356's second pull request: the bar and the live states as these cards draw them.
+B6 = "**Built (#1356).** In the console on every page, light and dark, as this card draws it. Everything here is a person's, in the browser, with a preview and Confirm; a command is only ever a folded fallback."
+
 P6 = "**Planned (#1352).** Not built. One of the eight largest carry-over items, drawn whole because the owner decided on 9 Dec that they get cards before the builds start. Everything here is a person's, in the browser, with a preview and Confirm; a command is only ever a folded fallback."
 
 
@@ -39,7 +42,7 @@ def confirm_page():
     # The console's own bar (confirm-view.mjs `previewBarHtml`), in its own words: the summary's title and line
     # (actions.mjs `failedOne`), the reserve sentence (`reserveText`), the undo sentence (`UNDO_SENTENCES.retried`), Confirm
     # in the act's fill, Cancel and the expiry, under the policy line every preview carries (actions.mjs, the preview's
-    # `agent-policy` paragraph). The "Audited as" line is #1356's to add; the kind is `failed-retry`.
+    # `agent-policy` paragraph), and the audit name last (`auditedAsText`; the kind is `failed-retry`).
     retry_undo = "A retried job keeps the attempts it made, so the console does not remove it from its queue; once it runs, Cancel stops it."
     policy = '<p class="agent-policy"><b>Person confirms for an agent:</b> Retry replays fields which the operator may since have narrowed.</p>'
     bar = wcard("Retry gh-5d10", policy + confirm("paid", "Retry failed job gh-5d10 on pi-jobs@mini1, 2 attempts, web#491", [
@@ -50,9 +53,9 @@ def confirm_page():
         note("The preview opens after the panel that asked for it (a kept page&#39;s, under its ask box) and holds for up to 5 minutes. A form&#39;s preview can be confirmed at once; one a kept page or the fleet chat&#39;s card asked for is armed a second after the bar arrives, or once the pointer leaves it if it is over the bar then. The Audited as line is new with #1356."),
         id_="p-wcf-bar", sub="the preview, before anything changes")
     bulk = wcard("Retry 3 failed jobs in pi-jobs@mini1", policy + confirm("paid", "Retry 3 failed jobs in pi-jobs@mini1; each is re-checked and acted on alone", [
-        f"{code('gh-f0c2')} on pi-jobs@mini1, 2 attempts, web#491, reserve $2.00",
-        f"{code('gh-9d14')} on pi-jobs@mini1, 2 attempts, web#488, reserve $2.00",
-        f"{code('local-71c0')} on pi-jobs@mini1, 1 attempt, reserve $0.00 (zero-rated)",
+        "gh-f0c2 on pi-jobs@mini1, 2 attempts, web#491, reserve $2.00",
+        "gh-9d14 on pi-jobs@mini1, 2 attempts, web#488, reserve $2.00",
+        "local-71c0 on pi-jobs@mini1, 1 attempt, reserve $0.00 (zero-rated)",
         "2 more match and are <b>not in this action</b> (at most 100 per action)",
         "Left out: 1 failed job whose work ran again later and completed, so a retry would do it twice (Remove clears it).",
         "Audited as failed-retry-all, one row a job, with your name."],
@@ -98,26 +101,26 @@ def confirm_page():
 def live_page():
     pill = wcard("The top line, live or not", wt([("Pill", False), ("What it means", False), ("What the page does", False)], [
         [badge("ok", "Live"), "The console streams what changed.", "Panels redraw when what they show changes."],
-        [badge("held", "Reconnecting"), "The stream dropped.", "The page stays as it was and tries again every 2 seconds."],
-        [badge("attention", "Not live"), "The console refused or closed the stream.", "Drawn at 15:39, not live. " + btn("Reload", "ghost", "rerun")],
-        [badge("cancelled", "Signed out"), "Your session ended.", "Every stream stops; sign-in says why."]]) +
+        [f'<span class="badge tone-attention">{ic("rerun")}Reconnecting</span>', "The stream dropped.", "The page stays as it was and tries again every 2 seconds."],
+        [f'<span class="badge tone-idle">{ic("cancel")}Not live</span>', "The console refused or closed the stream.", "Drawn at 15:39 UTC · not live. " + btn("Reload", "ghost", "rerun")],
+        [f'<span class="badge tone-idle">{ic("logout")}Signed out</span>', "Your session ended.", "Every stream stops; sign-in says why."]]) +
         note("Home, Tasks, a task, Runs, a run and Fleet are live. Spend, Settings and the Audit log are drawn once and say when."), id_="p-wlv-pill")
-    still = wcard("A panel in use is not swapped", say("<b>Updates paused while you edit.</b> Newer data is waiting. It shows when you close the preview or leave the field, so nothing moves under your cursor.", "", None) +
+    still = wcard("A panel in use is not swapped", say("<b>Updates paused while you edit.</b> Newer data is waiting. It shows when you are done here: once you leave a field you did not change, apply or set back what you changed, and close what you opened.", "", None) +
                   acts(btn("Show it now", "ghost", "rerun")), id_="p-wlv-still")
     reads = wcard("When a read fails", tile_row(
         state_tile("fix", "Nothing to show", "Valkey could not be read, so this panel has nothing to show. The next refresh tries again.", ""),
         state_tile(None, "Shown as last seen", "The machines as they were at 15:37: the registry could not be read.", ""),
         state_tile(None, "At least", "At least 3 failed today: mini2 could not be read. A count is never shown as complete when it is not.", ""),
-        state_tile("fix", "Valkey does not answer", "Counts show as last seen. Pause everything is still offered: it is the one write that never waits on a read.", btn("Pause everything", "danger", "pause"))),
+        state_tile("fix", "Valkey does not answer", "Counts show as last seen. Pause the fleet is still offered whenever a queue&#39;s state is not known.", btn("Pause the fleet", "danger", "pause"))),
         id_="p-wlv-reads")
     tr = wcard("A transcript, live", tile_row(
         state_tile(None, "Following", "New entries appear at the bottom as pi writes them.", ""),
         state_tile(None, "You scrolled up", "12 new entries below. The transcript stopped following.", btn("Jump to newest", "ghost")),
         state_tile("fix", "Stale", "No update for 4 minutes: the worker may be gone. Fleet shows whether mini1 still beats.", btn("Open Fleet", "ghost"))), id_="p-wlv-transcript")
     limits = wcard("Stream limits and the end of a session", nexts([
-        ("attention", "Not live: this tab&#39;s live updates were refused", "one token may hold 4 live tabs, and the console 32 in all, of which viewers may take 24. This tab stays as it is; close another console tab, then reload. A run page with its transcript open counts as two."),
+        ("slot", "Not live: this tab&#39;s live updates were refused", "one token may hold 4 live tabs, and the console 32 in all, of which 8 are kept for operators. This tab stays as it is; close another console tab, then reload. A run page with its transcript open counts as one."),
         ("logout", "Signed out", "your session ended, so the live panels stopped. Going to sign-in, which says why.")]), id_="p-wlv-limits")
-    menu = wcard("The person menu", nexts([("eye", "ops, Operator, remembered", "signed in 2h ago (#1356 adds when)"), ("theme", "Theme", "one button: follows the system, then light, then dark"),
+    menu = wcard("The person menu", nexts([("eye", "ops, Operator, remembered", "signed in 2h 5m ago"), ("theme", "Theme", "one button: follows the system, then light, then dark"),
                                           ("logout", "Sign out", "this browser only, which stops remembering it; Access forgets another browser, and an operator can sign everyone out, themselves too")]), id_="p-wlv-menu")
     inner = (head("Home", "How every page says it is live, behind, or could not read something.") +
              f'<div class="wf-cols"><div class="wf-stack">{pill}{reads}{tr}</div><div class="wf-stack">{still}{limits}{menu}</div></div>')
@@ -307,15 +310,15 @@ CSS6 = """
 
 README6 = {
     "WorkConfirm": rd("The preview-and-confirm bar every write goes through: what changes, what it holds, who may act, and every state from previewing to done with Undo.",
-                      "- **The bar**: what happens, what it holds (a slot, the dollars per window), Undo, who may act (above the bar, as on every preview) and the audit name (#1356 adds that line), Confirm with its expiry.\n- **A bulk preview**: one line per job, what is left out, the total held.\n- **What it holds**, in each case: a cap, zero-rated, a subscription, no cap, not known, a setting that does not parse.\n- **Every state**: previewing, no change, refused, this console cannot take it, the preview failed, the confirmation cannot be used (expired, another sign-in or action), changed since, Valkey not reached, the fleet did not answer, the audit log not written, could not be made, did not finish, partly done with Reload, no answer, signed out, done with Undo.\n- **Who may act**: an agent alone, a person confirms for an agent, a person only or on the fleet chat's card, a person only.",
+                      "- **The bar**: what happens, what it holds (a slot, the dollars per window), Undo, who may act (above the bar, as on every preview) and the audit name, Confirm with its expiry.\n- **A bulk preview**: one line per job, what is left out, the total held.\n- **What it holds**, in each case: a cap, zero-rated, a subscription, no cap, not known, a setting that does not parse.\n- **Every state**: previewing, no change, refused, this console cannot take it, the preview failed, the confirmation cannot be used (expired, another sign-in or action), changed since, Valkey not reached, the fleet did not answer, the audit log not written, could not be made, did not finish, partly done with Reload, no answer, signed out, done with Undo.\n- **Who may act**: an agent alone, a person confirms for an agent, a person only or on the fleet chat's card, a person only.",
                       ["p-wcf-bar", "p-wcf-bulk", "p-wcf-holds", "p-wcf-who", "p-wcf-states"],
                       "Each action's preview, ticket and audit row (`actions.mjs`, `confirm-view.mjs`), the reserve, the action policy.",
-                      "It keeps ConfirmStates whole, in the shell. Every page's writes use it.", P6),
+                      "It keeps ConfirmStates whole, in the shell. Every page's writes use it.", B6),
     "WorkLive": rd("How every page says it is live, behind or could not read: the top line's pill, a panel kept still, failed reads, a live transcript, stream limits and the person menu.",
                    "- **The pill**: Live, Reconnecting, Not live with Reload, Signed out; which pages are live and which are drawn once.\n- **A panel in use is not swapped**: newer data waits.\n- **A read that fails**: nothing to show, shown as last seen, at least; Pause everything still offered.\n- **A transcript**: following, scrolled up, stale.\n- **Limits**: live tabs per token and for the console; a session that ends.\n- **The person menu**: role, theme, Sign out.",
                    ["p-wlv-pill", "p-wlv-reads", "p-wlv-transcript", "p-wlv-still", "p-wlv-limits", "p-wlv-menu"],
                    "The live stream and its limits (`live.mjs`), each panel's last good read, the session.",
-                   "It keeps LiveStates whole, in the shell.", P6),
+                   "It keeps LiveStates whole, in the shell.", B6),
     "WorkRunTimeline": rd("Home's run timeline, expanded: runs by project or machine left of now, what waits right of now, zoom and history, and a run on hover.",
                           "- **The chart**: completed, running, waiting for you, failed, refused, a slot held; in line with arrows and delay gaps.\n- **Controls**: rows by project or machine, 1h, 3h, 24h, earlier, later, zoom, Now, Expand; project chips with counts.\n- **A run on hover or focus**, and Runs as a list.",
                           ["p-wrt-chart", "p-wrt-hover", "p-wrt-states"],

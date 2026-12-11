@@ -347,11 +347,10 @@ export { SHELL_LAYOUT };
  *   hourglass and grey ghost lines (and, once the script has dropped its busy mark to say why nothing was previewed,
  *   the skeleton's attention icon in the hourglass's place: `confirm-view.mjs` draws both, `data-slot-icon`), the
  *   no-change bar's quieter ring, a bar's note line, the bulk results' list, and the
- *   note a panel the script keeps still carries (`.held`), each the card's own demo rule under the class
- *   `confirm-view.mjs` `CONFIRM_CLASSES` names. The kept-still note is the one piece of Pulse markup the script puts
- *   INSIDE a panel: the note's space under it and
- *   its chip's padding are said again at the panel (`section[data-panel]>.held`, `.held>.chip`), which outranks that
- *   reset, or the note sat flush on the panel's heading with its chip's words touching the pill's edges; and the
+ *   note a panel the script keeps still carries (`.held`, the WorkLive card's say line and its Show it now, issue
+ *   #1356), each the card's own demo rule under the class `confirm-view.mjs` `CONFIRM_CLASSES` names. The kept-still
+ *   note is the one piece of Pulse markup the script puts INSIDE a panel: the note's space under it is said again at
+ *   the panel (`section[data-panel]>.held`), which outranks that reset, or the note sat flush on the panel's heading; and the
  *   Undo line's icon at the top of its sentence, centred on the first line (bundle.css centres it on the whole
  *   paragraph, so a "No undo:" sentence of three to five lines at 375 px had its icon floating beside the middle). A
  *   bar's lines (`.confirm__list`, a grid in bundle.css) shrink to the bar and break anywhere once a word is wider than
@@ -463,8 +462,6 @@ ${SECONDARY_BTN}{box-shadow:var(--stale-ring,none)}
 .confirm__results .ic{flex:none;margin-top:2px}
 .held{display:flex;flex-wrap:wrap;align-items:center;gap:6px var(--space-3)}
 section[data-panel]>.held{margin:0 0 var(--space-3)}
-.held>.chip{padding:0 10px}
-.held__s{font-size:13px;color:var(--ink-muted)}
 .stack{grid-template-columns:minmax(0,1fr)}
 .sls{flex-wrap:wrap}
 .rowpill>.sls{padding:6px 0}

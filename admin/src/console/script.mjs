@@ -216,6 +216,7 @@ import { SYSTEM_SCHEME, THEME_COOKIE, THEME_COOKIE_MAX_AGE_SEC, THEME_COOKIE_SAM
 import { GATEWAY_CONSOLE_SCRIPT } from "./gateway-console-script.mjs";
 import { DOCK_NARROW_MAX } from "./chat-css.mjs";
 import { PAGE_PHONE_MAX, windowWas } from "./shell-geometry.mjs";
+import { TRANSCRIPT_QUIET_MS, TRANSCRIPT_WORDS } from "./transcript.mjs";
 import { SAYS_NOTHING_CHANGED } from "../words.mjs";
 import { LOGIN_NOTICES } from "@edgehero/pi-dispatch/auth-login-frames";
 
@@ -1978,11 +1979,17 @@ ${FIT_JS}
     if (panel.querySelector("details[open] form[data-action]")) return true;
     var active = document.activeElement;
     if (active && panel.contains(active) && isField(active) && active.closest && active.closest(HELD_FORMS)) return true;
+    return changedField(panel) !== null;
+  }
+  // The first field of a held form changed from what the server drew, or null: the one list both the hold and the note's
+  // Show it now read (issue #1356), so Show it now can never pass over a change the hold keeps. A write's list counts too:
+  // Show it now closes an open editor, and a choice made in it must hold the panel rather than go with it.
+  function changedField(panel) {
     var fields = panel.querySelectorAll("form[data-action] input:not([type=hidden]), form[data-action] textarea, form.filterbar input:not([type=hidden]), form[data-live-hold] input:not([type=hidden]), form[data-live-hold] textarea");
-    for (var i = 0; i < fields.length; i++) if (fields[i].type === "checkbox" ? fields[i].checked !== fields[i].defaultChecked : fields[i].value !== fields[i].defaultValue) return true;
-    var lists = panel.querySelectorAll("form.filterbar select, form[data-live-hold] select, form[data-provider-key-form] select");
-    for (var j = 0; j < lists.length; j++) if (picked(lists[j])) return true;
-    return false;
+    for (var i = 0; i < fields.length; i++) if (fields[i].type === "checkbox" || fields[i].type === "radio" ? fields[i].checked !== fields[i].defaultChecked : fields[i].value !== fields[i].defaultValue) return fields[i];
+    var lists = panel.querySelectorAll("form[data-action] select, form.filterbar select, form[data-live-hold] select, form[data-provider-key-form] select");
+    for (var j = 0; j < lists.length; j++) if (picked(lists[j])) return lists[j];
+    return null;
   }
   // Whether a list's choice is not the one the server drew (the option it marked selected, else the first).
   function picked(list) {
@@ -2074,6 +2081,41 @@ ${FIT_JS}
   // Focus leaving a field ends that hold once focus has landed (a tick later: during focusout it has not yet moved). On
   // every page, the slot or none: a viewer's runs filters are held too.
   document.addEventListener("focusout", function () { later(release, 0); });
+  // The held note's Show it now (issue #1356, the WorkLive card; confirm-view.mjs HELD_SHOW_NOW): what holds the panel
+  // open and unchanged is closed (its preview, an editor in it, the focus in a field of it) and the waiting update is
+  // shown. A field changed and not applied is never dropped: such a panel stays still, and the note's sentence says what
+  // ends the hold, with the keyboard on the first changed field (its fold opened first, or the focus would land nowhere).
+  // The slot is closed only while it holds a preview not yet confirmed: a Confirm already sent stays, as everywhere else in
+  // this script, since only its answer can say what happened, and an answer the slot shows (a secret shown once, an
+  // invitation's link, a refusal) is the person's to close.
+  document.addEventListener("click", function (e) {
+    var b = e && e.target && typeof e.target.closest === "function" ? e.target.closest("[data-held-show]") : null;
+    var panel = b && typeof b.closest === "function" ? b.closest("[data-panel]") : null;
+    if (!panel || typeof pending[panel.id] !== "string") return;
+    var changed = changedField(panel);
+    if (changed) {
+      var fold = typeof changed.closest === "function" ? changed.closest("details") : null;
+      if (fold && !fold.hasAttribute("open")) fold.setAttribute("open", "");
+      if (typeof changed.focus === "function") changed.focus();
+      return;
+    }
+    if (slot && !slot.hidden && slotOwner === panel) {
+      if (slotConfirming || slotTicket === null) return;
+      closeSlot();
+    }
+    var editors = panel.querySelectorAll("details[open]");
+    for (var i = 0; i < editors.length; i++) if (editors[i].querySelector("form[data-action]")) editors[i].removeAttribute("open");
+    // A field of the panel that holds the focus would hold the panel: the focus goes to the panel itself (focusable by
+    // script alone), which the swap keeps. The button, or the panel a swap in closeSlot already focused, keeps it as it
+    // is: swapPanel never drops the focus, and blurring here would send the keyboard to the top of the page.
+    var active = document.activeElement;
+    if (active && active !== panel && panel.contains(active) && isField(active) && typeof panel.focus === "function") {
+      if (typeof panel.hasAttribute === "function" && !panel.hasAttribute("tabindex")) panel.setAttribute("tabindex", "-1");
+      try { panel.focus({ preventScroll: true }); } catch (err) { /* the focus stays where it was */ }
+    }
+    // Closing the preview may have shown it already (closeSlot releases what it held).
+    if (typeof pending[panel.id] === "string" && !inUse(panel)) swapPanel(panel, pending[panel.id]);
+  });
   // Shares describe the draft in these fields, not the plan currently in force. Keep them together while editing.
   document.addEventListener("input", function (event) {
     var el = event.target;
@@ -3061,6 +3103,8 @@ ${FIT_JS}
   var live = document.body ? document.body.getAttribute("data-live") : null;
   var es = null;
   var transcriptTimer = null;
+  // The transcript's quiet check (issue #1356), stopped with the streams as the call timer is.
+  var quietTimer = null;
   var tmark = null;
   var status = document.getElementById("live-status");
   var word = status && typeof status.querySelector === "function" ? status.querySelector("[data-live-word]") : null;
@@ -3132,6 +3176,13 @@ ${FIT_JS}
     if (es) es.close();
     if (transcriptTimer !== null) clearInterval(transcriptTimer);
     transcriptTimer = null;
+    if (quietTimer !== null) clearInterval(quietTimer);
+    quietTimer = null;
+    // A line shown goes with the streams: what the page says next (the retry or sign-out note) is the stream's.
+    var quietLine = document.querySelector("[data-transcript-quiet]");
+    if (quietLine) quietLine.hidden = true;
+    var quietSaid = document.querySelector("[data-quiet-said]");
+    if (quietSaid) quietSaid.textContent = "";
   }
   // ---- asking the console what a closed stream meant (probe) ----
   // A caller's on.ok is what a 200 means to it on the first ask: "limit" (a stream the browser closed, refused while the
@@ -3391,6 +3442,14 @@ ${FIT_JS}
   var tfilter = "all";
   var tstate = null;
   var tdone = false;
+  // Issue #1356 (the WorkLive card): entries that arrived while the reader was scrolled up, when the last one arrived,
+  // and how many tool calls are open, for the bar's "N new entries below" and the quiet line.
+  var tnew = 0;
+  var tlast = null;
+  var topen = 0;
+  // Whether the newest entry is the run's end: a finished run's entries replay before the stream's tdone, and its end
+  // entry already says the run is over.
+  var tended = false;
   function transcriptEntries() {
     return tbox ? Array.prototype.slice.call(tbox.querySelectorAll("[data-kind]")) : [];
   }
@@ -3444,8 +3503,40 @@ ${FIT_JS}
     var follows = transcriptFollowing();
     var label = document.querySelector("[data-transcript-following]");
     var newest = document.querySelector("[data-transcript-newest]");
-    if (label) label.textContent = follows ? "Following" : "Reading earlier entries";
+    if (follows) tnew = 0;
+    if (label) label.textContent = follows ? ${JSON.stringify(TRANSCRIPT_WORDS.following)} : tnew > 0 ? tnew + (tnew === 1 ? " new entry below" : " new entries below") : ${JSON.stringify(TRANSCRIPT_WORDS.stopped)};
     if (newest) newest.hidden = follows;
+  }
+  // No sign of life for TRANSCRIPT_QUIET_MS and no tool call open: the worker may be gone, and Fleet knows
+  // (transcript.mjs). The sign of life is the newest entry's time or the run progress's last write, whichever is later:
+  // the worker rewrites progress every 30 s while a model takes minutes over one answer, and the progress panel the stream
+  // keeps current says when (panels/run.mjs, data-progress-at), so a long answer is not called quiet.
+  function lastSign() {
+    var at = tlast;
+    var prog = document.querySelector("[data-progress-at]");
+    var p = prog ? Number(prog.getAttribute("data-progress-at")) : NaN;
+    if (isFinite(p) && p > 0) at = Math.max(at, Math.min(p, Date.now()));
+    return at;
+  }
+  function quietCheck() {
+    var line = document.querySelector("[data-transcript-quiet]");
+    if (!line) return;
+    // Judged only once the run has written (a queued run, an expired transcript or a run with none has nothing to be quiet
+    // about), on an open stream (one reconnecting or closed says so on its own line), and on a page not shown as last seen
+    // (the stale note says why; the worker is not to blame for what this page could not read).
+    var main = document.getElementById("main");
+    var behind = !!(main && main.classList && main.classList.contains("stale"));
+    var since = tlast === null ? 0 : Date.now() - lastSign();
+    var quiet = tlast !== null && !tdone && !tended && !behind && topen === 0 && !!es && es.readyState === 1 && since >= ${TRANSCRIPT_QUIET_MS};
+    var said = quiet ? String(line.getAttribute("data-transcript-quiet") || "").replace("{minutes}", String(Math.floor(since / 60000))) : "";
+    // The sentence the server drew with the run's host in it (transcript.mjs quietText), the minutes written here and
+    // counted on in the tile; the live region beside it is told once, as the line appears, so a screen reader is not
+    // read the same line again each minute.
+    var words = line.querySelector("[data-quiet-words]");
+    if (words && words.textContent !== said) words.textContent = said;
+    var region = document.querySelector("[data-quiet-said]");
+    if (region && line.hidden === quiet) region.textContent = said;
+    line.hidden = !quiet;
   }
   function filterTranscript() {
     transcriptEntries().forEach(function (entry) {
@@ -3544,6 +3635,7 @@ ${FIT_JS}
     });
     if (tdone) return;
     Object.keys(active).forEach(function (tool) { open = open.concat(active[tool]); });
+    topen = open.length;
     open.forEach(function (entry) {
       var ts = Number(entry.getAttribute("data-ts"));
       if (!isFinite(ts) || ts <= 0) return;
@@ -3563,7 +3655,12 @@ ${FIT_JS}
       status.textContent = text;
       status.setAttribute("data-stream-state", cls);
     };
-    es.addEventListener("error", function () { if (!tdone) tmark("reconnecting", "off"); });
+    es.addEventListener("error", function () {
+      if (!tdone) tmark("reconnecting", "off");
+      // A stream the browser closed reconnects no more: the quiet check stops with it.
+      if (es.readyState === 2 && quietTimer !== null) { clearInterval(quietTimer); quietTimer = null; }
+      quietCheck();
+    });
     es.addEventListener("entry", function (ev) {
       var msg;
       try { msg = JSON.parse(ev.data); } catch (e) { return; }
@@ -3574,21 +3671,35 @@ ${FIT_JS}
       var atBottom = transcriptFollowing();
       tbox.insertAdjacentHTML("beforeend", msg.html);
       var appended = tbox.children ? tbox.children[tbox.children.length - 1] : null;
+      // When the run last wrote: the newest entry's own time (the worker's, never later than this clock), so the entries a
+      // page replays as it opens do not read as fresh; an entry with none counts from now.
+      var ts = appended && typeof appended.getAttribute === "function" ? Number(appended.getAttribute("data-ts")) : NaN;
+      var at = isFinite(ts) && ts > 0 ? Math.min(ts, Date.now()) : Date.now();
+      if (tlast === null || at > tlast) tlast = at;
       // A resumed attempt may publish again after an earlier end on the same run key.
       tdone = false;
+      tended = !!(appended && typeof appended.getAttribute === "function" && appended.getAttribute("data-kind") === "end");
       if (transcriptTimer === null) transcriptTimer = setInterval(transcriptTimers, 1000);
+      if (quietTimer === null) quietTimer = setInterval(quietCheck, 15000);
       try { localTimes(tbox); } catch (e) { /* keep UTC */ }
       pairCalls(appended);
       filterTranscript();
+      // Counted below the reader only when it shows there: a result drawn into its call above, or an entry the filter
+      // hides, adds nothing below.
+      if (!atBottom && appended && appended.parentNode === tbox && !appended.hidden) tnew += 1;
       transcriptTimers();
       failedCount();
       fillRunSlots();
       if (atBottom) tbox.scrollTop = tbox.scrollHeight;
       followingState();
+      quietCheck();
       tmark("live", "on");
     });
     es.addEventListener("tdone", function (ev) {
       tdone = true;
+      if (quietTimer !== null) clearInterval(quietTimer);
+      quietTimer = null;
+      quietCheck();
       if (transcriptTimer !== null) clearInterval(transcriptTimer);
       transcriptTimer = null;
       var outcome = "unknown";

@@ -162,6 +162,18 @@ const codeOf = (e) => (typeof e?.code === "string" && /^[A-Z0-9_]{1,40}$/.test(e
 const AGENT_POLICY_TITLES = Object.freeze({ unattended: "Agent may act alone", confirm: "Person confirms for an agent", "chat-card": "Person only, or on the fleet chat's card", person: "Person only" });
 
 /**
+ * The bar's last line before what it holds (the WorkConfirm card, issue #1356): the audit log's name for the write, which
+ * is the action's `kind` (`audited-write.mjs` writes every row as action `write` with this `kind`), one row a job for
+ * an action over many, and that the row carries the name of whoever confirms. A person reading the audit log later finds
+ * the change by this word. An action whose own lines already say "Audited as" (with where else it is logged) keeps its
+ * own line instead. REJECTED: moving every action's own line here. Those lines are also what an agent's tool result and
+ * the fleet chat's card show; this line is the person's bar alone.
+ */
+export function auditedAsText(action) {
+  return `Audited as ${action.kind}${action.bulk === true ? ", one row a job" : ""}, with your name.`;
+}
+
+/**
  * Issue #1292 (the owner's decision, 2026-12-07): the refusals of an answer card's preview and confirm. An answer the
  * fleet chat drafted is previewed only from its own card (`chat=<conv>&card=<call>`), only with the exact body the card
  * binds, and sent once; no other ask reaches a `chat-card` action, and a card asks for nothing else.
@@ -3785,8 +3797,11 @@ export async function previewAction(ctx, action) {
   // The bar's lines: the action's own markup of them where it has one (`barLines`: a change's values in bold), else the
   // summary's. A blank line is a paragraph break in the TUI's dialog, which a list has no use for, so none is drawn.
   const own = (session.role !== "agent" && Array.isArray(out.barLines) ? out.barLines : summary.slice(1)).filter((l) => !(typeof l === "string" && l.trim() === ""));
-  // Issue #1192: a page's ask names the page first, so the person reads who chose this before what it does.
-  const lines = asked === null ? own : [askedLine(asked), ...own];
+  // Issue #1192: a page's ask names the page first, so the person reads who chose this before what it does; issue #1356:
+  // the audit log's name for it last, unless the action says it already (a roadmap or list action adds where else it is
+  // logged, and its own line stays the one said).
+  const saysAudit = own.some((l) => /^Audited as /.test(String(l)));
+  const lines = [...(asked === null ? [] : [askedLine(asked)]), ...own, ...(saysAudit ? [] : [auditedAsText(action)])];
   return ctx.json(200, {
     ticket: issued.ticket,
     action: action.name,
