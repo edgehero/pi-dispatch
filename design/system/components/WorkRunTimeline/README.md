@@ -4,10 +4,12 @@ Home's run timeline, expanded: runs by project or machine left of now, what wait
 
 **How a person uses it.**
 - **The chart**: completed, running, waiting for you, failed, refused, a slot held; in line with arrows and delay gaps.
-- **Controls**: rows by project or machine, 1h, 3h, 24h, earlier, later, zoom, Now, Expand; project chips with counts.
-- **A run on hover or focus**, and Runs as a list.
+- **Controls**: rows by project or machine, 1h, 3h, 24h, earlier, later, zoom, Now, Expand; project chips with counts; a project by name with Show, and a window from 1 hour to 4 weeks.
+- **Around the timeline**: back in time, a dense project, a source that could not be read with Retry, an empty window.
+- **A run on hover or focus**: its id, project and machine, target, outcome, start and end, and its duration once it has ended; its spend is shown when it ends. Open run, or Runs as a list.
+- **What a viewer sees**: every bar, reference, project, machine, outcome and time; no titles.
 
-**Panels.** `p-wrt-chart`, `p-wrt-hover`, `p-wrt-states`.
+**Panels.** `p-wrt-chart`, `p-wrt-states`, `p-wrt-hover`.
 
 **The server provides.** Runs and jobs in a window (`timeline-client.mjs`), their states, waits and dependencies.
 

@@ -575,6 +575,7 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 .wf-tools { display: grid; gap: 12px; }
 .wf-tools__f { display: flex; gap: 10px; flex-wrap: wrap; }
 .wf-tools__f > .select { width: auto; align-self: center; }
+.wf-tools__f > .input { width: auto; flex: 0 1 220px; align-self: center; }
 .wf-tools__f > .projseg { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; }  /* more projects than room: it scrolls inside the row */
 
 /* cards */
@@ -644,7 +645,7 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 .wf-next { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .wf-next li { display: flex; gap: 10px; align-items: flex-start; }
 .wf-next li > span { display: grid; gap: 1px; font-size: 13.5px; }
-.wf-next .wf-ptag { flex: none; white-space: nowrap; }
+.wf-next .wf-ptag { flex: none; display: inline-flex; white-space: nowrap; }
 .wf-next small { color: var(--ink-muted); font-size: 12px; }
 .wf-sys__l { color: var(--ink-muted); font-size: 12.5px; }
 
@@ -787,6 +788,10 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 .pin small { display: block; color: var(--ink-muted); font-size: 12px; }
 .pin__f { height: 64px; border-radius: 8px; box-shadow: inset 0 0 0 1.5px var(--line-strong); background: linear-gradient(180deg, transparent 55%, var(--running-tint) 55%); }
 .pin--image .pin__f { background: var(--surface-3); }
+/* a page or text pinned is a 150 px sealed frame; a file is a download; a pin whose file is gone says so (#1356) */
+.pin--page .pin__f { height: 150px; }
+.pin .tk__acts { justify-content: space-between; }
+.pin--gone { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-muted); }
 .sgs { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .sg { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; padding: 12px; border-radius: 12px; background: var(--surface-2); }
 .sg > .ic { margin-top: 2px; color: var(--primary); }
@@ -797,12 +802,13 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 .sg .tk__acts { margin-top: 4px; }
 .wk__tot { display: flex; gap: 6px 16px; flex-wrap: wrap; margin: 0; color: var(--ink-muted); font-size: 13px; }
 .wk__tot b { color: var(--ink); font-size: 18px; font-weight: 800; }
-.wk { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; align-items: end; margin: 0; padding: 0; list-style: none; }
-.wk li { display: grid; justify-items: center; gap: 3px; }
-.wk__v { min-height: 16px; color: var(--ink); font-size: 12px; font-weight: 750; }
-.wk__b { width: 70%; max-width: 32px; border-radius: 4px 4px 0 0; background: var(--ok); }
-.wk small { padding-top: 4px; color: var(--ink-muted); font-size: 12px; font-weight: 650; }
-.wk__s { color: var(--ink-faint); font-size: 11.5px; }
+/* the week as an SVG (#1356): each bar's height is an attribute of its rect, never a class or a style */
+.wk-chart { display: block; width: 100%; height: auto; }
+.wk-chart .b { fill: var(--ok); }
+.wk-chart text { text-anchor: middle; font-family: var(--font-sans); font-size: 12px; font-variant-numeric: tabular-nums; }
+.wk-chart .v { fill: var(--ink); font-weight: 750; }
+.wk-chart .t { fill: var(--ink-muted); font-weight: 650; }
+.wk-chart .s { fill: var(--ink-muted); }
 .wf-compose { display: grid; gap: 10px; padding: 16px 18px; border-radius: var(--radius-lg); background: var(--surface); box-shadow: 0 0 0 1.5px var(--line-strong); }
 .wf-compose--big { padding: 20px 22px; box-shadow: 0 0 0 2px var(--ink); }
 .wf-compose__l { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 750; }
@@ -821,7 +827,12 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 .wf-kept li .ic { flex: none; }
 .wf-kept li b { margin-right: 6px; color: var(--ink); }
 .wf-kept--on { background: var(--surface-2); }
-.wf-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.wf-chips { display: flex; gap: 8px; flex-wrap: wrap; min-width: 0; }
+/* a chip that opens a page (Always on on Home, #1356) reads as a chip, not as underlined text */
+a.chip { text-decoration: none; }
+/* a chip keeps one line: a long one is cut, its whole text on hover */
+.wf-chips .chip { max-width: 100%; min-width: 0; }
+.wf-chips .chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wf-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: var(--radius-pill); background: var(--surface-2); color: var(--ink-muted); font-size: 12.5px; font-weight: 650; text-decoration: none; }
 .wf-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .wf-tile { display: grid; gap: 2px; padding: 14px 16px; border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); text-decoration: none; box-shadow: inset 0 3px 0 var(--tone); }

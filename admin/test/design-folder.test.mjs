@@ -22,7 +22,7 @@ import { PULSE_TOKENS_SHA256, tokenCss } from "../src/console/pulse-tokens.mjs";
  * Home's and the run timeline's rules (moved from the Work cards' page style), which the console pastes when it builds
  * the Needs you item.
  */
-const DESIGN_CSS_WAITING_SHA256 = "470c0936c188d79acdaa1a9013614aa46f2fa0044694243c292c8dc7b907df70";
+const DESIGN_CSS_WAITING_SHA256 = "e4915d6e96dd3bb71b684f6ef7e97bbc1fcf0183f8964dd39d96309e206db8c3";
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const designFile = (path) => readFileSync(new URL(`../../design/system/${path}`, import.meta.url));
