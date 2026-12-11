@@ -6,7 +6,7 @@ import { cleanTouch, touchScopeOf } from "./touch-state.mjs";
 import { ANSWER_ID_RE, ANSWER_RUN_RE } from "./answerer.mjs";
 import { MODEL_WHY, providerFailureOf } from "./model-failover-protocol.mjs";
 import { recordedModelSelection } from "./model-selection-record.mjs";
-import { FORK_THINKING_LEVELS, forkArchiveFact, recordedFork } from "./fork-job.mjs";
+import { FORK_THINKING_LEVELS, THINKING_SKIPPED_REASONS, forkArchiveFact, recordedFork } from "./fork-job.mjs";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { scrubCredentials } from "./redact.mjs";
@@ -1408,14 +1408,18 @@ export function recordedStartedNow(value) {
 }
 
 /**
- * Issue #1409: a record's `thinking`, `{ requested, effective }`, or null when the job asked for no level. Both are closed
+ * Issue #1409: a record's `thinking`, `{ requested, effective }`, or `{ requested: null, effective, skipped }` for a
+ * trigger's job whose pickup could not read the triggers file (`THINKING_SKIPPED_REASONS`), or null when neither. Both are closed
  * words from pi's seven, REBUILT here: `requested` off the job's own data (a value outside the list records nothing,
  * since such a job was refused before it ran), `effective` off the runner's exit line (`parseExitThinkingLevel`), null when
  * none was reported.
  */
-export function recordedThinking(requested, effective) {
-	if (typeof requested !== "string" || !FORK_THINKING_LEVELS.includes(requested)) return null;
-	return { requested, effective: typeof effective === "string" && FORK_THINKING_LEVELS.includes(effective) ? effective : null };
+export function recordedThinking(requested, effective, skipped = null) {
+	const ran = typeof effective === "string" && FORK_THINKING_LEVELS.includes(effective) ? effective : null;
+	if (typeof requested === "string" && FORK_THINKING_LEVELS.includes(requested)) return { requested, effective: ran };
+	// Failed open and said (AGENTS.md): a trigger's job whose pickup could not read the triggers file ran as it arrived.
+	if (THINKING_SKIPPED_REASONS.includes(skipped)) return { requested: null, effective: ran, skipped };
+	return null;
 }
 
 export function buildRecord({ job, result, error, startedAt, endedAt, host = null, defaultBackend = null, project = null, size = null, capacity = null, earlier = null, maxTurns = null, limits = null, touchTracking = false, startedNow = null }) {
@@ -1424,7 +1428,7 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 	const kind = data.kind ?? job.name;
 	const source = result ?? error ?? {};
 	// The level the job asked for: its own data's, else the one the pickup read from its live trigger (`thinkingRequested`, issue #1409).
-	const thinking = recordedThinking(data.thinkingLevel ?? source.thinkingRequested, source.thinkingLevel);
+	const thinking = recordedThinking(data.thinkingLevel ?? source.thinkingRequested, source.thinkingLevel, source.thinkingSkipped);
 	const progress = recordedProgress(source.progress);
 	const recoveryOf = recordedRecoveryOf(data.recoveryOf);
 	const recovered = recordedRecovered(source.recovered);

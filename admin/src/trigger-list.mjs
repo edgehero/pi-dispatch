@@ -75,8 +75,9 @@ function chipsOf(t, packagesAvailable) {
   if (t.awaitInput === true || t.gates?.length) add("asks", "may wait for a person");
   if (t.steer === true) add("asks", "takes messages");
   if (t.recover === true) add("writes", "recovers a lost run");
-  // Issue #1409: the thinking level its jobs ask for, a spend chip above pi's default (medium), a narrowing one otherwise.
-  if (typeof t.thinkingLevel === "string") add(["high", "xhigh", "max"].includes(t.thinkingLevel) ? "costs-more" : "narrows", `thinks at ${t.thinkingLevel}`);
+  // Issue #1409: the thinking level its jobs ask for: a spend chip above pi's default, a narrowing one below it, and a plain
+  // option at the default itself, `medium`, which neither costs more nor narrows anything.
+  if (typeof t.thinkingLevel === "string") add(["high", "xhigh", "max"].includes(t.thinkingLevel) ? "costs-more" : t.thinkingLevel === "medium" ? "option" : "narrows", `thinks at ${t.thinkingLevel}`);
   if (t.models?.length || t.maxCostUsd !== undefined || t.maxSubscriptionUsd !== undefined || t.waitFor?.length || t.reviewState?.length || t.all?.length || t.none?.length || t.number) add("narrows", "reviewed constraints");
   if (t.secretBundle === false) add("narrows", "no project secret bundle");
   if (t.disarmed) add("spent", "spent one-shot");

@@ -675,8 +675,10 @@ and the console on every host, and release the job image with them, before a tri
 the triggers file version 20, which a worker of an earlier release reads as newer, holding every job, and a receiver of
 an earlier release keeps its last good file (a job it queues without the level takes it from the worker's file at
 pickup). A job image from before this release has no `runThinkingLevel`, so a trigger's job on it is refused before it
-spends (`job-image-run-thinking-level-unsupported`): rebuild derived images on the new base. A level set on a trigger
-reaches its jobs already queued, and none is refused for it.
+spends (`job-image-run-thinking-level-unsupported`): rebuild the job image with this release, and derived images on the
+new base, before a trigger sets a level. That holds a merge grant's review of such a trigger too: on an older image the
+review is refused, and the pull request shows `review-missing`. A level set on a trigger reaches its jobs already queued,
+and none is refused for it.
 
 **Run `pi-dispatch triggers check` with this release before you restart on an existing triggers file.** This release
 refuses a near miss of the new key under `run` (`thinking`, `thinkingLevels`, `thinkLevel`, `thinkingEffort`,
@@ -689,7 +691,7 @@ the seven levels) or delete it.
 |---|---|
 | Triggers file | `run.thinkingLevel` needs version 20 (the writer stamps it); a file without it keeps its version. A near miss of the key under `run`, which 5.6.2 dropped, now refuses the file: check it first (above). |
 | Job data | A job that carries `thinkingLevel` is version 20, a trigger's or, since this release, a managed fork's chosen level too, so a worker of an earlier release defers it (`newer-release`) rather than read a trigger's level as a fork's; every other job keeps its version. A fork with a level, queued by this release's console while an earlier worker serves the queue, therefore waits for an upgraded worker. |
-| Run records | NEW `thinking: { requested, effective }` on a run whose job asked for a level (closed words; `effective` null where no container reported one); every other record is byte for byte what it was. Two new reasons, `job-image-run-thinking-level-unsupported` and, now named in the record's list, `thinking-level-unsupported`. A console of an earlier release ignores `thinking`. |
+| Run records | NEW `thinking: { requested, effective }` on a run whose job asked for a level (closed words; `effective` null where no container reported one), and `thinking: { requested: null, effective, skipped }` on a trigger's job whose pickup could not read the worker's triggers file or found none (`triggers-unreadable`, `triggers-missing`); every other record is byte for byte what it was. Two new reasons, `job-image-run-thinking-level-unsupported` and, now named in the record's list, `thinking-level-unsupported`. A console of an earlier release ignores `thinking`. |
 | Exit line | The runner's signed exit line carries `thinkingLevel`, the level the session started at, on a job that asked for one; an earlier worker drops it. |
 | Valkey keys, `.env` | UNCHANGED, checked: no new key and no new setting. `PI_RUN_THINKING_LEVEL` is a container variable the worker writes, reserved like `PI_THINKING_LEVEL`. |
 | Mixed versions | Upgrade every worker, receiver and console host and release the job image before a trigger sets a level. Rolling back across it while such jobs are queued leaves them waiting as `newer-release` until they are cancelled or a host of this release takes them. |

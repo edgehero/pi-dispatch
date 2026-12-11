@@ -84,6 +84,7 @@ test("the trigger list chips the level and the read-only trigger read carries it
   const chipsOf = (list) => (list.rows ?? list.triggers ?? list.lanes?.flatMap((l) => l.rows ?? []) ?? []).flatMap((r) => r.chips ?? []);
   assert.ok(chipsOf(row(ENTRY.run)).some((c) => c.kind === "costs-more" && c.text === "thinks at xhigh"), JSON.stringify(row(ENTRY.run)).slice(0, 400));
   assert.ok(chipsOf(row({ ...ENTRY.run, thinkingLevel: "low" })).some((c) => c.kind === "narrows" && c.text === "thinks at low"));
+  assert.ok(chipsOf(row({ ...ENTRY.run, thinkingLevel: "medium" })).some((c) => c.kind === "option" && c.text === "thinks at medium"), "pi's default neither costs more nor narrows");
   assert.equal(chipsOf(row({ kind: "github", flow: "build" })).some((c) => /thinks at/.test(c.text)), false, "none where the file sets none");
   // dispatch_triggers lists readTriggers' rows (read-model's display normalizer), so the level is there by name.
   const dir = tempDir("pd-1409-read-");

@@ -37,6 +37,8 @@ const CHIP = Object.freeze({
   asks: ["parked", "parked", "Asks"],
   narrows: ["running", "fit", "Narrows"],
   spent: ["idle", "done", "Spent"],
+  // Issue #1409: a setting that neither costs more nor narrows (a thinking level at pi's default), the unknown kind's words.
+  option: [null, "info", "Option"],
 });
 const GROUP = Object.freeze({
   schedule: "On a schedule",

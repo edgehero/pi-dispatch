@@ -1,6 +1,12 @@
 import { issueBranch } from "./branch.mjs";
 
 export const FORK_THINKING_LEVELS = Object.freeze(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
+/**
+ * Issue #1409: why a trigger's job ran without the level its trigger may set, a closed word on the record's
+ * `thinking.skipped`: the pickup could not read the worker's triggers file (`triggers-unreadable`: it failed or did not
+ * validate, with no earlier good read), or there was none to read (`triggers-missing`: no path, or no file).
+ */
+export const THINKING_SKIPPED_REASONS = Object.freeze(["triggers-unreadable", "triggers-missing"]);
 const ID = /^[A-Za-z0-9._:-]{1,200}$/;
 const ENTRY = /^[A-Za-z0-9_-]{1,128}$/;
 const KEY = /^[0-9a-f]{32}$/;

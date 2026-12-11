@@ -5,7 +5,7 @@ import { MERGE_POLICY_COMMENTS, PRIVATE_ENDPOINT_COMMENTS, THINKING_LEVEL_INVALI
 import { readQuestionContext } from "./question-context.mjs";
 import { stageModelRoleInputs } from "./agent-snapshot.mjs";
 import { effectiveCostCapMicros } from "./money.mjs";
-import { validateFork, forkBranch, forkArchiveFact, FORK_THINKING_LEVELS } from "./fork-job.mjs";
+import { validateFork, forkBranch, forkArchiveFact, FORK_THINKING_LEVELS, THINKING_SKIPPED_REASONS } from "./fork-job.mjs";
 import { sessionKeyFor } from "./session-key.mjs";
 import { join } from "node:path";
 import { ABSENT, OPENSHELL_BIND_LINGERING, backendFor, DAEMON_APPLIES_BOUNDS, DEFAULT_BACKEND, DOCKER_ENDPOINT_LOCAL, DOCKER_NEVER_STARTED_EXITS, PODMAN_ADDS_NO_MOUNTS, PODMAN_BACKEND, PODMAN_BOUNDS_DELEGATED, PODMAN_CONF_WIDENS_JOB, OPENSHELL_GATEWAY_LOCAL, PODMAN_SERVICE_LOCAL, RUNTIME_ADDS_NO_MOUNTS } from "./backends.mjs";
@@ -388,7 +388,7 @@ export async function runJob(job, deps) {
 	// Issue #800: what the job loaded, the same way and for the same reason, a retried attempt's record included: a server
 	// that timed out exits 1 and retries (`mcp-unreachable`), and that record is the one a person opens to find out why.
 	// Issue #1409: and the thinking level the job's session ran at, the same way, so a run stopped any way still says it.
-	const canaryFacts = { load: null, loaded: null, thinkingLevel: null, thinkingRequested: null };
+	const canaryFacts = { load: null, loaded: null, thinkingLevel: null, thinkingRequested: null, thinkingSkipped: null };
 	// Issue #1409: the thinking level this job runs at, read at pickup the named locks' way (`makeFindThinkingLevel`): a job
 	// that carries one keeps it, and one that carries none takes the level its trigger names in the LIVE triggers file, so a
 	// level set on a busy trigger reaches the jobs it already has queued, and nothing is refused for it. Before every gate,
@@ -399,9 +399,11 @@ export async function runJob(job, deps) {
 		try {
 			live = await deps.findThinkingLevel(job);
 		} catch {
-			live = undefined;
+			live = { skipped: "triggers-unreadable" };
 		}
-		if (live !== undefined) job = { ...job, thinkingLevel: live };
+		if (typeof live?.level === "string") job = { ...job, thinkingLevel: live.level };
+		// Failed open: the job runs as it arrived, and its record says why no level was read (`thinking.skipped`).
+		else if (THINKING_SKIPPED_REASONS.includes(live?.skipped)) canaryFacts.thinkingSkipped = live.skipped;
 	}
 	if (typeof job?.thinkingLevel === "string") canaryFacts.thinkingRequested = job.thinkingLevel;
 	const recordTouch = async (value) => {
@@ -421,6 +423,7 @@ export async function runJob(job, deps) {
 		if (canaryFacts.load !== null && error && typeof error === "object") error.canaryLoad = canaryFacts.load;
 		if (canaryFacts.thinkingLevel !== null && error && typeof error === "object") error.thinkingLevel = canaryFacts.thinkingLevel;
 		if (canaryFacts.thinkingRequested !== null && error && typeof error === "object") error.thinkingRequested = canaryFacts.thinkingRequested;
+		if (canaryFacts.thinkingSkipped !== null && error && typeof error === "object") error.thinkingSkipped = canaryFacts.thinkingSkipped;
 		if (error && typeof error === "object") {
 			const ran = error.loaded ?? null;
 			// A throw that already holds what the container said (`InfraRetry`'s `loaded`) came out of the run's own wrapper before
@@ -435,8 +438,8 @@ export async function runJob(job, deps) {
 }
 
 function withCanaryLoad(result, facts) {
-	if (result === null || typeof result !== "object" || (facts.load === null && facts.loaded === null && (facts.thinkingLevel ?? null) === null && (facts.thinkingRequested ?? null) === null)) return result;
-	return { ...result, ...(facts.load !== null ? { canaryLoad: facts.load } : {}), ...(facts.loaded !== null ? { loaded: facts.loaded } : {}), ...((facts.thinkingLevel ?? null) !== null ? { thinkingLevel: facts.thinkingLevel } : {}), ...((facts.thinkingRequested ?? null) !== null ? { thinkingRequested: facts.thinkingRequested } : {}) };
+	if (result === null || typeof result !== "object" || (facts.load === null && facts.loaded === null && (facts.thinkingLevel ?? null) === null && (facts.thinkingRequested ?? null) === null && (facts.thinkingSkipped ?? null) === null)) return result;
+	return { ...result, ...(facts.load !== null ? { canaryLoad: facts.load } : {}), ...(facts.loaded !== null ? { loaded: facts.loaded } : {}), ...((facts.thinkingLevel ?? null) !== null ? { thinkingLevel: facts.thinkingLevel } : {}), ...((facts.thinkingRequested ?? null) !== null ? { thinkingRequested: facts.thinkingRequested } : {}), ...((facts.thinkingSkipped ?? null) !== null ? { thinkingSkipped: facts.thinkingSkipped } : {}) };
 }
 
 async function runJobInner(job, deps) {
@@ -3421,7 +3424,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// over-budget, infra): an InfraRetry job is retried, so chaining there would double-enqueue.
 				// collectChain never throws; chainEnqueued/chainRefused are additive telemetry only.
 				// Issue #834: a merge review writes only its verdict; a request it left in the outbox queues nothing.
-				const chain = job.answerDraft || job.purpose === "merge-review" ? { enqueued: 0, refused: 0 } : await collectChain({ job, prepared });
+				// Issue #1409: and the thinking level the parent RAN with, which the pickup may have read from its live trigger: the collector
+				// is handed the stored queue job, whose data has no level then. Not a fork's chosen level (outbox.mjs says why).
+				const chain = job.answerDraft || job.purpose === "merge-review" ? { enqueued: 0, refused: 0 } : await collectChain({ job, prepared, ...(typeof job.thinkingLevel === "string" && job.fork === undefined ? { parentThinkingLevel: job.thinkingLevel } : {}) });
 				// Issue #505: the plan, after the chain and on this branch only, for the reason the chain is here: a policy or
 				// infra exit collects nothing, and a retried job must not apply what its failed attempt wrote. `portfolio` is
 				// the pickup's decision; the collector asks the live file again, and both must agree. Never throws.

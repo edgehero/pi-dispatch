@@ -1131,7 +1131,7 @@ deploy or bench think hard while small jobs stay at pi's default:
 - **Everything the trigger queues carries it**: a forge job of any kind, a cron run (on a folder or a repository), a
   local event command, a roadmap drive's start, a merge grant's review, the console's re-run (a folder run's too, of a
   job that carried one), a recovery, a retry and a job chained after a run (from its parent's data, never from the
-  request file). A resumed session runs at the trigger's level, not the level its transcript holds, and the transcript
+  request file, at the level the parent ran with). A resumed session runs at the trigger's level, not the level its transcript holds, and the transcript
   is written the level that ran.
 - **A level you set reaches the jobs already queued.** At pickup, a job that carries no level takes the one its
   trigger names in the worker's own triggers file now, the way [named locks](locks.md) are read; a job that carries a
@@ -1145,8 +1145,9 @@ deploy or bench think hard while small jobs stay at pi's default:
   last good file; a job that receiver queues without the level takes it from the worker's file at pickup. A job image
   must declare `runThinkingLevel`; an older one is refused before anything is spent as
   `job-image-run-thinking-level-unsupported` ([job image](job-image.md)). `pi-dispatch triggers check` lists each
-  trigger's level by row. If the worker cannot read its triggers file at pickup, a job that carries no level runs as it
-  arrived, and the worker logs `thinking_level_last_good`.
+  trigger's level by row. If the worker cannot read its triggers file at pickup, or has none, a job that carries no level
+  runs as it arrived: the worker logs `thinking_level_last_good`, and the run record says
+  `thinking: { requested: null, skipped: "triggers-unreadable" }` (or `"triggers-missing"`).
 - **A near miss is refused where 5.6.2 dropped it.** A key such as `thinking`, `effort`, `reasoning` or
   `reasoningEffort` under `run` refuses the whole file, naming the key and `run.thinkingLevel`; `pi-dispatch triggers
   check` and doctor say the same.

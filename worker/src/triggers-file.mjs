@@ -1129,7 +1129,8 @@ function makeLiveEntriesRead({ triggersPath, fs = nodeFs, log = () => {}, event 
 		cache = st ? { mtimeMs: st.mtimeMs, size: st.size } : null;
 		return doc;
 	};
-	const none = () => good({ entries: [] }, null);
+	// `missing` says there was no file to read (no path, or none on disk); `makeFindLocks` reads it as no entries.
+	const none = () => good({ entries: [], missing: true }, null);
 	return function read() {
 		if (typeof triggersPath !== "string" || triggersPath === "") return none();
 		let st = null;
@@ -1217,23 +1218,26 @@ export const THINKING_LEVEL_EXEMPT_FIELDS = LOCK_EXEMPT_FIELDS;
  * narrows.
  *
  * The same identity every live read shares (`rawEntryOfJob`), on the RAW entries, from the last version of the file that
- * validated (`thinking_level_last_good` when it cannot be read now). FAILS OPEN, the skew check's posture: a file never
- * read well, a job whose trigger the file no longer holds as it was, or an entry without a valid level leaves the job with
- * what it carries, since a level never decides whether a job may run, only how hard it thinks; the log line says which.
- * A job that is no trigger's run, and a copy of a run (`THINKING_LEVEL_EXEMPT_FIELDS`), keep what they carry. A carried
- * value outside pi's seven is returned as it is, for the processor to refuse. Never throws.
+ * validated (`thinking_level_last_good` when it cannot be read now). The answers: `{ level }` (carried, else the live
+ * entry's), `{}` (nothing to take: a copy of a run, `THINKING_LEVEL_EXEMPT_FIELDS`, a job that is no trigger's run, a
+ * trigger the file no longer holds as it was, or an entry that sets none), or `{ skipped }` (`THINKING_SKIPPED_REASONS`:
+ * the file was never read well, or there is none). FAILS OPEN AND SAYS WHICH: a skipped job runs as it arrived, since a
+ * level never decides whether a job may run, only how hard it thinks, and its record names the word. A carried value
+ * outside pi's seven is returned as it is, for the processor to refuse. Never throws.
  */
 export function makeFindThinkingLevel({ triggersPath, fs = nodeFs, log = () => {} } = {}) {
 	const read = makeLiveEntriesRead({ triggersPath, fs, log, event: "thinking_level_last_good" });
 	return function findThinkingLevel(job) {
 		const carried = job?.thinkingLevel;
-		if (carried !== undefined) return carried;
-		if (THINKING_LEVEL_EXEMPT_FIELDS.some((key) => job?.[key] !== undefined)) return undefined;
-		if (triggerIdentityOf(job) === null) return undefined;
+		if (carried !== undefined) return { level: carried };
+		if (THINKING_LEVEL_EXEMPT_FIELDS.some((key) => job?.[key] !== undefined)) return {};
+		if (triggerIdentityOf(job) === null) return {};
 		const doc = read();
-		if (doc.unreadable !== undefined) return undefined;
+		// Fail open, and SAY which (AGENTS.md): the job runs as it arrived, and its record names why no level was read.
+		if (doc.unreadable !== undefined) return { skipped: "triggers-unreadable" };
+		if (doc.missing === true) return { skipped: "triggers-missing" };
 		const level = rawEntryOfJob(doc.entries, job)?.run?.thinkingLevel;
-		return typeof level === "string" && FORK_THINKING_LEVELS.includes(level) ? level : undefined;
+		return typeof level === "string" && FORK_THINKING_LEVELS.includes(level) ? { level } : {};
 	};
 }
 

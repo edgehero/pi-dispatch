@@ -6945,8 +6945,9 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   the console's job builder (`runFieldsOf`) and its folder re-run (`randomRerunFields`, a level the job carried), the
   cron template (`localRunData`, `cronForgeRunData`), a local event's job, a roadmap drive's real start
   (`DRIVE_RUN_FIELDS`) and a merge grant's review (`REVIEW_CARRIED`) carry it to the job as `thinkingLevel`, at JOB level,
-  never inside `trigger`; a recovery and a retry keep it; a chained child inherits its parent's from job data (never from
-  the request file), but not a managed fork's. A job WITHOUT `fork` that carries it is a trigger's level, a request: the
+  never inside `trigger`; a recovery and a retry keep it; a chained child inherits the level its parent RAN with (never
+  from the request file): the parent's job data's, else the one its pickup read from the live file, which the processor
+  hands the collector (`parentThinkingLevel`) since the stored queue data has none; never a managed fork's. A job WITHOUT `fork` that carries it is a trigger's level, a request: the
   worker never refuses it for the job's model, it reaches the runner as `PI_RUN_THINKING_LEVEL`
   (`INT-CONTAINER-JOB-INPUTS`), and the session runs at pi's `clampThinkingLevel` for the attempt's model. A job WITH
   `fork` keeps `INT-MANAGED-FORK-CONTRACT`'s strict check; the console's fork plan drops the trigger's level, so a fork
@@ -6956,9 +6957,10 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   same cached reader and identity, `rawEntryOfJob`): a job that carries a level keeps it; one that carries none takes the
   level its trigger names in the worker's LIVE file, so a level set on a busy trigger reaches its queued jobs and a job a
   receiver below version 20 queued without it still gets it; a copy of a run (`THINKING_LEVEL_EXEMPT_FIELDS`: a chained
-  child, a fork, a watch job) and a job that is no trigger's run keep what they carry. It fails open: a file never read
-  well, or a trigger the file no longer holds as it was, leaves the job as it arrived (`thinking_level_last_good` logged),
-  since a level never decides whether a job runs. The record's `requested` is the job data's level, else the one the
+  child, a fork, a watch job) and a job that is no trigger's run keep what they carry. It fails open: a trigger the file
+  no longer holds as it was leaves the job as it arrived, and so does a file never read well or not there at all, since a
+  level never decides whether a job runs; that last case is said on the record (`thinking.skipped`,
+  `INT-RUN-HISTORY-FILE-CONTRACT`) and in the log (`thinking_level_last_good`). The record's `requested` is the job data's level, else the one the
   pickup read (`thinkingRequested`). A job carrying a value outside the list is refused `thinking-level-unsupported`
   before spend. The console shows the level where the file sets one and sets it through `trigger-run-set`.
 - **`run.kind` selects the forge; `on.type` is shared.** A label is a label and a comment is a comment on
@@ -8991,7 +8993,12 @@ validator rather than a second copy of it.
 rebuilt by `recordedThinking`: `requested` the job data's `thinkingLevel`, `effective` the level the session started at
 after pi's clamp to the attempt's model, off the runner's exit line (`parseExitThinkingLevel`,
 `INT-RUNNER-EXIT-CODE-PROTOCOL`), each one of `FORK_THINKING_LEVELS` or the key is absent (`requested`) or null
-(`effective`: no container reported one, as on a refusal before start). Closed words only. Conditional: every other
+(`effective`: no container reported one, as on a refusal before start). AMENDED 2026-12-11 (#1409, the second
+review): a trigger's job that carried no level and whose pickup could not read the worker's triggers file
+(`makeFindThinkingLevel`) ran as it arrived, and says so: `thinking: { requested: null, effective, skipped }`, `skipped`
+one of `THINKING_SKIPPED_REASONS` (`triggers-unreadable`: the read failed or did not validate, with no earlier good
+read; `triggers-missing`: no path, or no file), so failing open is named on the record (AGENTS.md). Closed words only.
+Conditional: every other
 record is byte for byte what it was, and `RUN_RECORD_VERSION` stays 1 (an older reader ignores the key). The reason enum
 gains `job-image-run-thinking-level-unsupported` and names `thinking-level-unsupported`, which a fork's refusal already
 wrote and a job without a fork carrying a value outside the list now writes too.
@@ -9196,6 +9203,8 @@ record's (`INT-QUESTION-STATE-CONTRACT`), never this record's outcome.
                     "countsFrom"?: "exit-line" | "transcript" },                    // issue #662: where the four counts came from
     "recoverSkipped"?: "local" | "no-run-id" | "base-unprimed" | "workspace-extensions",
     "checkpoints"?: { "written": <int>, "failed": <int>, "skipped": <int> },
+    "thinking"?: { "requested": <level> | null, "effective": <level> | null,         // issue #1409: CONDITIONAL, a level asked for,
+                   "skipped"?: "triggers-unreadable" | "triggers-missing" },        // or a pickup that could not read the file
     "steered"?: { "delivered": <int>, "late": <int>, "withdrawn": <int> },            // issue #646: CONDITIONAL keys, present only
     "steerSkipped"?: "venue-copies" | "no-exit-key" | "no-transcript" | "no-inbox",   // when the job's data says steer: true
     "bundle"?: { "id": "<bundle id>", "variables": ["<ENV_NAME>", ...],               // issue #704: CONDITIONAL keys, present
@@ -21091,6 +21100,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-11 (#1409, the second review) | **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**, "Thinking level" and the record shape: `thinking: { requested: null, effective, skipped }` names a trigger's job whose pickup could not read the triggers file (`triggers-unreadable`, `triggers-missing`), so failing open is said on the record. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**, the `run.thinkingLevel` bullet: a chained child inherits the level its parent ran with, its data's or the one its pickup read (`parentThinkingLevel`), and the fail-open case is recorded. |
 | 2026-12-11 (#1409, the review) | **`INT-TRIGGERS-FILE-CONTRACT` CORRECTED**, the `run.thinkingLevel` bullet: it is not an `AUTHORED_NARROWING_FIELDS` row; the processor reads it at pickup (`makeFindThinkingLevel`, `run.locks`' route and reader): a job that carries a level keeps it, one that carries none takes its trigger's live level, a copy of a run keeps what it carries, and an unreadable file leaves the job as it arrived; `REVIEW_CARRIED` and the console's folder re-run carry it. **`INT-MANAGED-FORK-CONTRACT` AMENDED**, Runner environment: the pickup read, not the skew check, leaves a fork with what it carries. **`INT-RUN-HISTORY-FILE-CONTRACT`** UNCHANGED in shape, checked: `requested` may come from the pickup's read. |
 | 2026-12-11 (#1409, a trigger's thinking level) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: NEW "Version 20" paragraph and NEW `run.thinkingLevel` bullet: one of `FORK_THINKING_LEVELS` on every trigger kind but a watch rule, a value outside the list or a near miss refused naming the key and the list and never the value, `TRIGGER_RUN_FIELD_VERSIONS.thinkingLevel` and `JOB_DATA_FIELD_VERSIONS.thinkingLevel` 20, carried to every job as `thinkingLevel` (a chained child from its parent's data, not a fork's), a request clamped per model where a job has no `fork`, an `AUTHORED_NARROWING_FIELDS` row with a fork exempt; the closed-list sentence now asks a new `FORK_THINKING_LEVELS` member for a rule in both value tables, above the field's own version. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: NEW `PI_RUN_THINKING_LEVEL`, never beside `PI_THINKING_LEVEL`, capability `runThinkingLevel`. **`INT-SDK-SESSION-OPTIONS` AMENDED**, (l)4: a trigger's level is passed unchecked and pi clamps it (`clampThinkingLevel` verified at the 1.9.0 pin: up first, then down), winning over a resumed transcript's, and the runner appends the level that ran where the transcript's differs. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: `thinkingLevel` on every exit line once the session exists, for a job handed a level; two config refusals. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: conditional `thinking: { requested, effective }`; the reason enum gains `job-image-run-thinking-level-unsupported` and names `thinking-level-unsupported`. **`INT-MANAGED-FORK-CONTRACT` AMENDED**, Runner environment: `fork` is needed for `job.fork` alone; a fork's chosen level keeps its strict check, the fork plan drops the trigger's level, the skew row exempts a fork, a fork carrying a level is stamped 20. UNCHANGED, checked: `INT-REASON-CATALOG` (two rows added, its shape and both-ways bolt as before), `INT-NAMED-LOCK-KEYS`, `INT-DEFER-REASON-KEY` (an older worker's hold is the existing `newer-release`), every Valkey key family. |
 | 2026-12-06 (#1233, #1234, #1252, #1235) | **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**, NEW paragraph "Role choice": `roleChoice` on a run whose roles were chosen from candidates, and the reason `auth-model-not-offered`. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: a `resident:paused` row may hold `for`. **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**: an `openai-chatgpt` row reaches only pi's `openai-codex` catalog. **`INT-FLEET-CHAT-CHANNEL` AMENDED**: the fail reason `model-not-offered`. **`INT-CONSOLE-CHAT-API` AMENDED**: `POST /api/chat` takes `answer`, a form card's answer. |
