@@ -2730,6 +2730,20 @@ writes retain their existing interactive confirmation. This adds no unattended p
   breakpoints shall hold the content width they were measured at beside the sidebar (`shell-geometry.mjs`), up to 988
   px a page's phone layout. The health dot beside System and the projects listed under Projects are drawn by later
   pull requests of #1356 (the health dot with the System page it opens; the projects with their tasks, #1309).
+- **AMENDED 2026-12-11 (#1356), the live states as the WorkLive card draws them**: the kept-still note shall be the
+  card's say line (its title in bold, then `HELD_NOTE_TEXT`) with one button, Show it now (`HELD_SHOW_NOW`), which shall
+  close what holds the panel open and unchanged (its preview, an editor in it, the focus in a field of it) and show the
+  waiting update. A field changed and not applied shall never be dropped: a panel holding one stays still and the field
+  takes the focus, and the note's sentence says what ends the hold. It shall close the slot only while it holds a
+  preview not yet confirmed: a Confirm already sent, and an answer the slot shows, keep the panel still. The stream limit's note shall say how many of the console's streams are kept for operators ("One token may hold
+  4 live tabs, and the console 32 in all, of which 8 are kept for operators."; `LIVE_STREAMS_OPERATOR_RESERVE`, held
+  equal to the server's `STREAMS_OPERATOR_RESERVE` by a test), and that a run page with its transcript open counts as
+  one (it did say two; the transcript has ridden the page's own stream since #747). A live run's transcript shall
+  say when the reader has scrolled up and count the entries that arrive below, and say when it has been quiet too long
+  (`REQ-LIVE-TRANSCRIPT`). Tests: `admin/test/console-client-states.test.mjs` ("the kept-still note's Show it now closes
+  what holds the panel and shows the update, and never drops a changed field: ..."), `admin/test/console-shell.test.mjs`
+  ("the live notes: four, each hidden in its box, the limit's from the console's own numbers, ..."). The pill, the other
+  three notes and what holds a panel are UNCHANGED, checked.
 - **Starters (2026-12-05, #1193)**: `/automation/starters` (the StarterGallery card: applied here with Undo, the nine, a starter from a
   folder or GitHub at one commit) and `/automation/starters/<name>` (the StarterApply card: its README drawn as text with no
   link followed, its parts, its apply form and its files), both viewer pages under Configuration, their forms an
@@ -4823,6 +4837,14 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
+- **AMENDED 2026-12-11 (#1356), the bar says the audit name.** Every preview bar shall end its list with the name the
+  audit log will give the write, and say that the row carries the name of whoever confirms (the WorkConfirm card:
+  "Audited as failed-retry, with your name."; an action over many jobs "Audited as failed-retry-all, one row a job, with
+  your name."). The name is the action's `kind`, as `audited-write.mjs` writes it (`auditedAsText`). An action whose own
+  lines already say where it is audited (a roadmap or list action names its own log too) keeps its own line, and the bar
+  says it once. The line is the bar's alone: the summary an agent's tool result and the fleet chat's card read is
+  unchanged. Tests: `admin/test/console-actions.test.mjs` ("every preview bar says what the audit log will call the
+  write, and says it once"). Who may act, Undo, the reserve, the ticket and its expiry are UNCHANGED, checked.
 - **AMENDED 2026-12-10 (#1322, #1293 PR 11), Back up now and Restore are buttons.** Two more person-only actions (no
   tool, no agent token, no fleet chat card, no kept page, `PAGE_UNASKABLE`), each previewed by the host's own plan,
   confirmed and audited under its own name: `host-backup` (fields `host`, `jobs` and `sessions`: wait for the running
@@ -6097,6 +6119,18 @@ writes retain their existing interactive confirmation. This adds no unattended p
   following/newest, running-call elapsed time and failed results open. Tests: `worker/test/live-transcript.test.mjs`,
   `admin/test/console-transcript.test.mjs`, `admin/test/console-live.test.mjs` and browser-script tests. Retention,
   redaction, size bounds and terminal JSON fields are UNCHANGED, checked.
+- **AMENDED 2026-12-11 (#1356), following and quiet, as the WorkLive card draws them.** The run page's transcript bar
+  shall say Following while the reader is at the bottom; scrolled up it shall say so ("Stopped following") and count the
+  entries that arrive below ("12 new entries below"), with Jump to newest, which takes the reader back and clears the
+  count. A live run whose transcript has had an entry shall, after the 3 minutes in which its progress is called stale
+  (`PROGRESS_STALE_MS`) with no newer entry and no newer progress, no tool call open, its stream open and the page not
+  shown as last seen, say "No update for 3 minutes: the worker may be gone. Fleet shows whether mini1 still beats." with
+  Open Fleet, naming the host whose live jobs hold the run, or "its host". An entry, a call opening, the run's end or the
+  stream closing takes the line away; a queued run, a run with no transcript, a run whose newest entry is its end and
+  a run known to be over (a record, or a job the queue holds as completed or failed) never show it. Tests:
+  `admin/test/console-client-states.test.mjs` ("a transcript scrolled up stops following and counts the entries that
+  arrive below it, ...", "a live transcript quiet for 3 minutes with no tool call open says the worker may be gone and
+  links Fleet; ..."). The stream, its entries and its caps are UNCHANGED, checked.
 
 ## REQ-RUN-PROGRESS
 
@@ -13250,3 +13284,4 @@ since every value in it is the console's and the person's.
 | 2026-12-10 (#1397: the Google AI Ultra plan's quota evidence) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, its Google AI Ultra bullet: a monthly allowance refusal pauses the connection with a closed code read from Google's structured answer, never its message, until Google's reset, else a six-hour retest; a model outside the plan cools that model only. Acceptance gains the evidence table on the pinned pi, the real runner to admission, the monthly row's retest and the console. UNCHANGED, checked: `REQ-MODEL-POLICY` (the failover road is the one every quota refusal takes). |
 | 2026-12-10 (#1397: the plan's calls at the Gemini API list price) | **`REQ-TOKEN-ACCOUNTING-AND-CAPS` AMENDED**, clause (d) and its acceptance: the list price of a Google AI Ultra plan call, which pi prices at $0, is the Gemini API list price of the same model id, so the subscription allowance, a resident's day hold and the run's `costNotional` count the plan's calls, and a plan call that price cannot bound is refused before it is sent, never counted as 0; acceptance names the plan job admitted and stopped at its allowance and the call with no priced twin refused. **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, its Google AI Ultra bullet: a job whose trigger sets `run.maxSubscriptionUsd` is admitted and held to it, which replaces `auth-allowance-unmeasured` (the owner's decision 4; the reason never shipped in a release). UNCHANGED, checked: every other clause of both (the cost cap, the dollar windows, the billed counters and the plan's sign-in, job path and quota are as they were). **Code evidence**: image/runner/src/usage-meter.mjs; worker/src/subscription-runtime.mjs; image/runner/test/notional-twin.test.mjs; image/runner/test/google-ai-ultra-auth.test.mjs. |
 | 2026-12-11 (#1356, the one shell) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet "the one shell": every page in the WorkShell card's frame (the sidebar's Work and System items, Tasks opening the Parked inbox with its count, the person menu with when the session signed in, the top line with a search form to the runs page, the head, a section's other pages as views, a phone's tab bar), with no other layout, no New task until #1358, and each page's breakpoints held to the content they were measured on; clause (o) rewritten for the one shell's sweep (fifteen desktop widths, the sidebar and the top line read in every state, the person menu's click, each negative control a shell). The health dot and the projects under Projects are later pull requests of #1356. `REQ-CONSOLE-SECURITY`, `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-APPROVAL-GATES` UNCHANGED, checked: no route, write, audit row or role rule moved. **Code evidence**: admin/src/console/shell.mjs -> shellHtml, frameHtml; admin/src/console/sections.mjs -> SIDEBAR; admin/src/console/shell-geometry.mjs -> shellMedia; .github/scripts/console-width-check.mjs. |
+| 2026-12-11 (#1356, the bar and the live states) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet "the bar says the audit name": every preview bar ends its list with "Audited as <kind>, with your name." (one row a job for an action over many), once, an action's own audit line kept where it has one. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet "the live states as the WorkLive card draws them": the kept-still note's Show it now, which never drops a changed field, and the stream limit's note naming the 8 streams kept for operators, and a run page with its transcript counting as one. **`REQ-LIVE-TRANSCRIPT` AMENDED**, a dated bullet "following and quiet": the bar counts entries that arrive below a reader scrolled up, with Jump to newest, and a run quiet for 3 minutes with no call open says the worker may be gone, naming its host, with Open Fleet. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: the transcript and its quiet line stay an operator's, and the host name is one the progress panel already shows. `INT-LIVE-TRANSCRIPT-STREAM` and `INT-CONSOLE-EVENT-STREAM` UNCHANGED, checked: the quiet check is the page's own and adds no event. |

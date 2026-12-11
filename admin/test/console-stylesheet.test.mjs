@@ -1008,11 +1008,12 @@ test("a command in a copy box wraps, everywhere the kit draws one, its one-line 
   }
 });
 
-test("the kept-still note keeps its space and its chip padding inside a panel", () => {
+test("the kept-still note keeps its space inside a panel, drawn from the shell's say line and action row", () => {
   assert.deepEqual(SHELL.top[".held"], { display: "flex", "flex-wrap": "wrap", "align-items": "center", gap: "6px var(--space-3)" });
   assert.deepEqual(SHELL.top["section[data-panel]>.held"], { margin: "0 0 var(--space-3)" });
-  // The chip's padding is bundle.css's own, said again where the reset would take it.
-  assert.equal(SHELL.top[".held>.chip"].padding, /\n\.chip \{[^}]*padding: ([^;]+);/.exec(PULSE_CSS)[1]);
+  // Issue #1356: its parts are bundle.css's (the WorkLive card's p-wlv-still), none restyled here.
+  for (const part of [".wf-say", ".tk__acts"]) assert.ok(new RegExp(`\\n\\${part} \\{`).test(PULSE_CSS), `${part} is bundle.css's`);
+  assert.ok(!Object.keys(SHELL.top).some((sel) => /\.held[^,]*\.(?:chip|wf-say|tk__acts)/.test(sel)), "nothing restyles the note's parts");
   // The script puts the note as the held panel's first child (script.mjs hold), the panel itself the section.
   assert.match(CONSOLE_SCRIPT, /el\.insertBefore\(copy, el\.firstChild\)/);
 });

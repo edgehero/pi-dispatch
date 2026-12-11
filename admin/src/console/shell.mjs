@@ -208,6 +208,13 @@ export function restartBannerHtml(notice, { operator = false, readOnly = false }
 export const LIVE_STREAMS_TOTAL = 32;
 
 /**
+ * Of those, the streams the server keeps for operators (the WorkLive card, issue #1356; `server.mjs`
+ * `STREAMS_OPERATOR_RESERVE`): a viewer's tab and an agent token's stream share the rest, so neither can leave an
+ * operator without a live page. Written out for the same reason as the total; the shell test pins it to the server's.
+ */
+export const LIVE_STREAMS_OPERATOR_RESERVE = 8;
+
+/**
  * The notes a live page can show under its head (the LiveStates card), one at a time, each a small banner the
  * server draws hidden and the script reveals (`script.mjs`, which embeds these keys): the console out of reach (the
  * pill says Reconnecting; the page stays as it was), the stream refused (the pill says Not live: one token may hold
@@ -218,7 +225,7 @@ export const LIVE_STREAMS_TOTAL = 32;
  */
 export const LIVE_NOTES = Object.freeze({
   retry: Object.freeze({ status: "attention", icon: "beat", title: "Console not reachable, retrying", body: "The page stays as it was. Live panels resume when the console answers." }),
-  limit: Object.freeze({ status: "attention", icon: "slot", title: "Not live: this tab's live updates were refused", body: `One token may hold {maxStreams} live tabs, and the console ${LIVE_STREAMS_TOTAL} in all. This tab stays as it is; close another console tab, then reload. A run page with its transcript open counts as two.` }),
+  limit: Object.freeze({ status: "attention", icon: "slot", title: "Not live: this tab's live updates were refused", body: `One token may hold {maxStreams} live tabs, and the console ${LIVE_STREAMS_TOTAL} in all, of which ${LIVE_STREAMS_OPERATOR_RESERVE} are kept for operators. This tab stays as it is; close another console tab, then reload. A run page with its transcript open counts as one.` }),
   out: Object.freeze({ status: "idle", icon: "logout", title: "Signed out", body: "Your session ended, so the live panels stopped. Going to sign-in, which says why." }),
   stale: Object.freeze({ status: "attention", icon: "clock", title: "Shown as last seen", body: "The console could not read the deployment's data; this is the page as it was last seen. The next refresh tries again." }),
 });

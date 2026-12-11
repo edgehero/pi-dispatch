@@ -76,6 +76,9 @@ export const RUN_CSS = `${QCARD_CSS}${WORKSPACE_CSS}
 .tx__e--error .tx__outcome { color: var(--failed-ink); }
 [data-call-result] > details { margin-top: 6px; }
 .tx__failed { color: var(--failed-ink); }
+/* Issue #1356 (the WorkLive card's Stale): the quiet line under the bar is bundle.css's state tile (.stt), spaced from the
+   entries; the shell's [hidden] rule keeps it out until the script shows it. */
+.tx__quiet { margin: 0 0 var(--space-3); }
 [data-run-question] { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 18px; line-height: 1.5; }
 [data-run-tail] .tx__e { grid-template-columns: minmax(0, 1fr); margin-bottom: 8px; }
 [data-run-tail] .tx__t { text-align: left; }

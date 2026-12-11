@@ -1,6 +1,6 @@
 How every page says it is live, behind or could not read: the top line's pill, a panel kept still, failed reads, a live transcript, stream limits and the person menu.
 
-**Planned (#1352).** Not built. One of the eight largest carry-over items, drawn whole because the owner decided on 9 Dec that they get cards before the builds start. Everything here is a person's, in the browser, with a preview and Confirm; a command is only ever a folded fallback.
+**Built (#1356).** In the console on every page, light and dark, as this card draws it. Everything here is a person's, in the browser, with a preview and Confirm; a command is only ever a folded fallback.
 
 **How a person uses it.**
 - **The pill**: Live, Reconnecting, Not live with Reload, Signed out; which pages are live and which are drawn once.

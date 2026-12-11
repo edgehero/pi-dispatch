@@ -139,7 +139,8 @@ test("every state the slot can show is drawn from CONFIRM_CLASSES and the kit's 
     v.heldNoteHtml(),
   ].map(String);
   // The kit's classes, and `undo`, the Undo form's hook (a hook, not a style, so not in the styled list).
-  const KIT = /^(?:btn(?:--[a-z-]+)?|banner(?:--sm|__t|__s|__act)?|tile|ic(?:--sm)?|tone-[a-z]+|chip|link|code|undo)$/;
+  // And the shell's say line and action row (bundle.css), which the kept-still note is drawn from (issue #1356).
+  const KIT = /^(?:btn(?:--[a-z-]+)?|banner(?:--sm|__t|__s|__act)?|tile|ic(?:--sm)?|tone-[a-z]+|chip|link|code|undo|wf-say|tk__acts)$/;
   const drawn = new Set(states.flatMap((h) => [...h.matchAll(/\sclass="([^"]*)"/g)].flatMap((m) => m[1].split(/\s+/))).filter((c) => !KIT.test(c)));
   assert.deepEqual([...drawn].sort(), [...v.CONFIRM_CLASSES].sort());
   for (const h of states) assert.doesNotMatch(h, /[\u0000-\u0008\u000b-\u001f\u007f]|\sstyle=|\son[a-z]+=|<script/i, "no control byte, inline style, handler or script");
@@ -239,7 +240,9 @@ test("the kept-still note is one sentence true for every role: what ends a hold,
   // their panel too, and neither can open a preview.
   assert.doesNotMatch(v.HELD_NOTE_TEXT, /preview|confirm|undo|operator/i);
   const note = String(v.heldNoteHtml());
-  assert.ok(note.includes(`${v.HELD_NOTE_CHIP}</span> <span class="held__s">${v.HELD_NOTE_TEXT}</span>`), note);
+  // Issue #1356 (the WorkLive card's p-wlv-still): the title in bold, the sentence, then Show it now.
+  assert.ok(note.includes(`<p class="wf-say" role="status"><span><b>${v.HELD_NOTE_CHIP}.</b> ${v.HELD_NOTE_TEXT}</span></p><div class="tk__acts"><button class="btn btn--sm btn--ghost" type="button" data-held-show>`), note);
+  assert.ok(note.endsWith(`${v.HELD_SHOW_NOW}</button></div></div>`), note);
 });
 
 // Issue #737: the banner after a write and the bulk results bar.

@@ -16,7 +16,7 @@
  */
 
 /** The ledgers whose "state" elements must each be reached here. */
-export const LEDGER_CARDS = Object.freeze(["ConfirmStates", "LiveStates", "SignIn", "AccessStates", "TriggerEnvironment"]);
+export const LEDGER_CARDS = Object.freeze(["ConfirmStates", "LiveStates", "SignIn", "AccessStates", "TriggerEnvironment", "WorkConfirm", "WorkLive"]);
 
 const row = (card, state, reached) => Object.freeze({ card, state, reached });
 
@@ -30,6 +30,9 @@ export const T = Object.freeze({
   refusedConfirm: "refused at confirm: Preview again and Try again ask anew, Look again reloads (or, under the bar saying this browser is someone else's, goes to sign-in), an audit failure offers only Close, and no answer is said and never resent",
   done: "the done banner after a write: its audit row linked, and its Undo previews the inverse with the change's own body, after the banner",
   held: "a panel in use keeps still: the newest update waits under the kept-still note, once, and lands when the hold ends",
+  heldShow: "the kept-still note's Show it now closes what holds the panel and shows the update, and never drops a changed field: a panel holding one keeps still and the field takes the focus",
+  following: "a transcript scrolled up stops following and counts the entries that arrive below it, Jump to newest takes the reader back, and following again clears the count",
+  quiet: "a live transcript quiet for 3 minutes with no tool call open says the worker may be gone and links Fleet; a call open, an entry, the run's end or a stream not open takes the line away",
   pill: "the live pill through every state: Live, Reconnecting, Not live and Signed out, each with its note where it has one",
   unreachable: "a closed stream the console cannot be asked about keeps the page under the retry note, asking every 2 s, and reloads once it answers",
   shutdown: "the console stopping keeps the page and asks after a wait; a 401 then is a sign-in it no longer knows, and a 200 reloads only into the same person",
@@ -79,7 +82,7 @@ export const CLIENT_STATES = Object.freeze([
   row("LiveStates", "Older data dimmed under its time", T.stale),
   row("LiveStates", "Not live over data that could not be read", T.unread),
   row("LiveStates", "The console stopping (shutdown)", T.shutdown),
-  row("LiveStates", "One token may hold 4 live tabs, a run with its transcript counts as two; past that the tab stays still and says why", T.bothClosed),
+  row("LiveStates", "One token may hold 4 live tabs, a run with its transcript counts as one; past that the tab stays still and says why", T.bothClosed),
   // SignIn
   row("SignIn", "\"Console not reachable, retrying\" keeps the page", T.signIn),
   row("SignIn", "One notice at a time above the field", T.signIn),
@@ -101,4 +104,24 @@ export const CLIENT_STATES = Object.freeze([
   row("AccessStates", "p-link-used", T.link),
   row("AccessStates", "p-link-nocode", T.link),
   row("AccessStates", "p-link-wait", T.link),
+  // WorkConfirm and WorkLive (issue #1356): the one shell's bar and live states, reached by the same tests.
+  row("WorkConfirm", "The bar: what happens, what it holds, Undo and Confirm with its expiry", T.paid),
+  row("WorkConfirm", "A bulk preview: one line per job, what is left out, the total held", T.bulk),
+  row("WorkConfirm", "Previewing: Confirm waits", T.previewing),
+  row("WorkConfirm", "No change, with Close", T.unchanged),
+  row("WorkConfirm", "Refused, this console cannot take it, the preview failed", T.refusedPreview),
+  row("WorkConfirm", "The confirmation cannot be used, changed since, Valkey, the fleet, the audit log, no answer, signed out", T.refusedConfirm),
+  row("WorkConfirm", "Confirm expires with the preview", T.expiry),
+  row("WorkConfirm", "Partly done, with Reload", T.bulk),
+  row("WorkConfirm", "Done, with its audit row and Undo", T.done),
+  row("WorkLive", "The pill: Live, Reconnecting, Not live with Reload, Signed out", T.pill),
+  row("WorkLive", "Console not reachable, retrying", T.unreachable),
+  row("WorkLive", "A panel in use is not swapped: newer data waits", T.held),
+  row("WorkLive", "Show it now", T.heldShow),
+  row("WorkLive", "A read that fails: shown as last seen, at least", T.stale),
+  row("WorkLive", "Following", T.following),
+  row("WorkLive", "You scrolled up: new entries below, Jump to newest", T.following),
+  row("WorkLive", "Stale: no update for some minutes, the worker may be gone, Open Fleet", T.quiet),
+  row("WorkLive", "Not live: live tabs per token and for the console, of which 8 are kept for operators", T.pill),
+  row("WorkLive", "Signed out: the session ended, going to sign-in", T.ended),
 ]);

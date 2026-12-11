@@ -6,10 +6,10 @@ import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { confirmSlotHtml, doneBannerHtml, heldNoteHtml } from "../src/console/confirm-view.mjs";
 import { forbiddenContent } from "../src/console/error-pages.mjs";
 import { html } from "../src/console/html.mjs";
-import { STREAMS_TOTAL_MAX } from "../src/console/server.mjs";
+import { STREAMS_OPERATOR_RESERVE, STREAMS_TOTAL_MAX } from "../src/console/server.mjs";
 import { ENDED_REASONS, SIGN_IN_NOTICES, endedNotices } from "../src/console/session-ends.mjs";
 import { LINK_NOTICES, LINK_STATES, LISTEN_FOOTERS, NO_SCRIPT_TEXT, linkContent, signInContent } from "../src/console/signin.mjs";
-import { HEADLINE_ID, LINK_PAGE_TITLE, LIVE_GLYPHS, LIVE_NOTES, LIVE_STATES, LIVE_STREAMS_TOTAL, NAV, NAV_PARKED_ID, READ_ONLY_TITLE, SEARCH_HREF, SEARCH_PATTERN, SEARCH_RULE, SHELL_PANEL_IDS, SIGN_OUT_REMEMBERED_WORDS, SIGN_OUT_WORDS, frameHtml, liveNoteHtml, loginCodePage, loginPage, navParkedCount, navParkedHtml, restartBannerHtml, shellHtml, signedInHtml } from "../src/console/shell.mjs";
+import { HEADLINE_ID, LINK_PAGE_TITLE, LIVE_GLYPHS, LIVE_NOTES, LIVE_STATES, LIVE_STREAMS_TOTAL, LIVE_STREAMS_OPERATOR_RESERVE, NAV, NAV_PARKED_ID, READ_ONLY_TITLE, SEARCH_HREF, SEARCH_PATTERN, SEARCH_RULE, SHELL_PANEL_IDS, SIGN_OUT_REMEMBERED_WORDS, SIGN_OUT_WORDS, frameHtml, liveNoteHtml, loginCodePage, loginPage, navParkedCount, navParkedHtml, restartBannerHtml, shellHtml, signedInHtml } from "../src/console/shell.mjs";
 import { RESTART_TITLE, restartNoticeOf, restartReasons } from "../src/console/restart-notice.mjs";
 import { RESERVED_IDS, SEARCH_ID } from "../src/console/kit.mjs";
 import { SHELL_SEARCH_RE } from "./helpers/shell-search.mjs";
@@ -587,12 +587,14 @@ test("the live notes: four, each hidden in its box, the limit's from the console
     assert.ok(notes.includes(`<use href="#i-${n.icon}"></use>`), `${state}: its icon`);
     if (state !== "limit") assert.ok(notes.includes(`<p class="banner__s">${n.body.replace(/'/g, "&#39;")}</p>`), `${state}: its sentence`);
   }
-  assert.ok(notes.includes("One token may hold 6 live tabs, and the console 32 in all."), "the token's limit, as the console runs");
+  assert.ok(notes.includes("One token may hold 6 live tabs, and the console 32 in all, of which 8 are kept for operators."), "the token's limit, as the console runs");
+  // The operators' reserve is the server's (#1356, the WorkLive card).
+  assert.equal(LIVE_STREAMS_OPERATOR_RESERVE, STREAMS_OPERATOR_RESERVE);
   assert.ok(notes.includes('<a class="btn btn--sm btn--primary" href="/runs?project=web">Reload</a>'), "the limit note's Reload, the page's own address");
   assert.ok(notes.includes('<p class="banner__t">Shown as last seen<span class="live-note__at"> at <time data-since></time></span></p>'), "the time is the script's to write");
   for (const bad of [null, 0, -1, 1.5, "4", Number.NaN]) {
     const t = String(liveNoteHtml({ maxStreams: bad }));
-    assert.ok(t.includes("One token may hold only a few live tabs, and the console 32 in all.") && !t.includes("{maxStreams}"), `${String(bad)}: no wrong number`);
+    assert.ok(t.includes("One token may hold only a few live tabs, and the console 32 in all, of which 8 are kept for operators.") && !t.includes("{maxStreams}"), `${String(bad)}: no wrong number`);
     assert.ok(!t.includes(">Reload<"), "no Reload without an address");
   }
 });

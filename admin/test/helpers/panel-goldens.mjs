@@ -1104,6 +1104,17 @@ const RUN_CARD_STATES = {
   "run-merge-gate-left.viewer": () => runCard({ role: "viewer", rec: GATE_RUN(), mergeGate: { v: 1, runId: "repeat:docs:1764903600000", at: NOW - 30 * MIN, digest: "e".repeat(64), mode: "shadow", head: "7e2c19a5b0d4c3e2f1a09b8c7d6e5f4a3b2c1d0e", pullRequest: 513, outcome: "left", reason: "floor", facts: { ...GATE_FACTS, files: { state: "floor", floor: "manifest", files: 4, lines: 52 }, branch: "unknown" } } }),
 
   "run-live-armed.operator": () => runCard(LIVE_ARMED),
+  // Issue #1356 (the WorkLive card's transcript): the reader scrolled up with 12 entries below, and the run quiet for 4
+  // minutes, each as the script writes it (`followingState`, `quietCheck`), so the width check measures both shown.
+  "run-transcript-quiet.operator": async () => {
+    let out = await runCard(LIVE_ARMED);
+    out = once(out, "data-transcript-following>Following</span>", "data-transcript-following>12 new entries below</span>", "the following chip");
+    out = once(out, "data-transcript-newest hidden>", "data-transcript-newest>", "Jump to newest");
+    const quiet = /<article class="stt tx__quiet" data-transcript-quiet="([^"]*)" hidden>/.exec(out);
+    assert.ok(quiet, "the quiet line, drawn hidden");
+    out = once(out, quiet[0], `<article class="stt tx__quiet" data-transcript-quiet="${quiet[1]}">`, "the quiet line");
+    return once(out, "<p data-quiet-words></p>", `<p data-quiet-words>${quiet[1].replace("{minutes}", "4")}</p>`, "its words");
+  },
   // Issue #692: a run that stopped to ask, the page the READMEs open their second stage with. The question is the
   // transcript's last assistant entry, so it arrives over the stream as on any parked run (`launch/console-render.mjs`).
   "run-parked-question.operator": () => runCard({ id: "gh-2f6a", rec: record({ jobId: "gh-2f6a", target: "acme/api#131", project: "api", flow: "triage", reason: "awaiting-input", session: { resumed: false, reason: "absent", bytes: 4096 }, startedAt: new Date(NOW - 52 * MIN).toISOString(), endedAt: new Date(NOW - 26 * MIN).toISOString() }), chat: { state: "parked", mode: "reply", jobState: "completed" }, transcript: { exists: true, ended: true, outcome: "completed" } }),

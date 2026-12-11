@@ -10,4 +10,4 @@ How live data looks when it is live, paused, failing or over.
   - Status chips: live, reconnecting, ended (with the outcome), not live.
   - A jump pill counts new entries when the person has scrolled up.
   - Progress with no update for 3 minutes or more says the worker may be gone, and points to Fleet.
-- **Stream limits.** One token may hold 4 live tabs (a run with its transcript counts as two). Past that, the tab stays still and says why.
+- **Stream limits.** One token may hold 4 live tabs (a run with its transcript counts as one). Past that, the tab stays still and says why.

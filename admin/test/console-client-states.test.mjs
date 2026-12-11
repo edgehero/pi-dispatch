@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { CONFIRM_NO_ANSWER, CONFIRM_SIGNED_OUT, CONFIRM_SLOT_ID, HELD_NOTE_CHIP, HELD_NOTE_TEXT, bulkResultsHtml, heldNoteHtml, previewBarHtml, refusalHtml, unchangedBarHtml } from "../src/console/confirm-view.mjs";
+import { CONFIRM_NO_ANSWER, CONFIRM_SIGNED_OUT, CONFIRM_SLOT_ID, HELD_NOTE_CHIP, HELD_NOTE_TEXT, HELD_SHOW_NOW, bulkResultsHtml, heldNoteHtml, previewBarHtml, refusalHtml, unchangedBarHtml } from "../src/console/confirm-view.mjs";
 import { html, page } from "../src/console/html.mjs";
 import { actForm, area, editor, field } from "../src/console/panels/common.mjs";
 import { APPROVE_POLL_MS, CONSOLE_SCRIPT, RETRY_MS, SIGN_IN_GAVE_UP, SIGN_IN_RETRY_FOR_MS, SIGN_IN_TRIES_MAX, SIGN_OUT_TIMEOUT_MS, SIGN_OUT_UNCONFIRMED, STALE_DEVICE_BODY, STALE_TOKENS_BODY } from "../src/console/script.mjs";
@@ -10,7 +10,7 @@ import { ENDED_REASONS, NOTICE_OF_STATUS, PERSON_HEADER, PERSON_PARAM, SIGN_IN_N
 import { LIVE_NOTES, LIVE_STATES, SEARCH_HREF, loginCodePage, loginPage, shellHtml } from "../src/console/shell.mjs";
 import { errorPage } from "../src/console/error-pages.mjs";
 import * as ui from "../src/console/kit.mjs";
-import { runTranscriptSection } from "../src/console/transcript.mjs";
+import { TRANSCRIPT_QUIET_MS, TRANSCRIPT_WORDS, runTranscriptSection } from "../src/console/transcript.mjs";
 import * as configUi from "../src/console/panels/config-ui.mjs";
 import { setupGolden } from "./helpers/setup-goldens.mjs";
 import { CONFIGURATION_DRAW } from "./helpers/configuration-goldens.mjs";
@@ -962,7 +962,7 @@ stateTest(T.held, async () => {
   es.emit("panel", { id: "p-fleet-state", html: "<h2>Fleet</h2><p>one</p>" });
   assert.ok(formOf(w, "fleet-pause"), "not swapped while its preview is open");
   assert.equal(panel.firstElementChild.className, "held", "the kept-still note, first in the panel");
-  assert.deepEqual([text(panel.querySelector(".held .chip")), text(panel.querySelector(".held__s"))], [HELD_NOTE_CHIP, HELD_NOTE_TEXT]);
+  assert.deepEqual([text(panel.querySelector(".held .wf-say b")), text(panel.querySelector(".held .wf-say"))], [`${HELD_NOTE_CHIP}.`, `${HELD_NOTE_CHIP}. ${HELD_NOTE_TEXT}`]);
   es.emit("panel", { id: "p-fleet-state", html: "<h2>Fleet</h2><p>two</p>" });
   assert.equal(panel.querySelectorAll(".held").length, 1, "the note once, however many updates wait");
   es.emit("panel", { id: "p-fleet-failed", html: "<h2>Failed jobs</h2><p>none</p>" });
@@ -993,6 +993,251 @@ stateTest(T.held, async () => {
   d.streams[0].emit("panel", { id: "p-fleet-failed", html: "<p>fresh</p>" });
   assert.ok(d.document.querySelector("details.editor"));
   assert.equal(d.document.getElementById("p-fleet-failed").firstElementChild.className, "held");
+});
+
+// Issue #1356 (the WorkLive card): the note's Show it now.
+stateTest(T.heldShow, async () => {
+  // A preview holds the panel: Show it now closes it and shows the newest update.
+  const w = boot(fleetPage());
+  const panel = w.document.getElementById("p-fleet-state");
+  w.submit(formOf(w, "fleet-pause"));
+  await w.fetch.open("/api/act/fleet-pause/preview").answer(200, { ok: true, ticket: "tk-1", action: "fleet-pause", html: bar({ title: "Pause the fleet" }) });
+  w.streams[0].emit("panel", { id: "p-fleet-state", html: "<h2>Fleet</h2><p>one</p>" });
+  const show = panel.querySelector(".held [data-held-show]");
+  assert.ok(show, "the note carries Show it now");
+  assert.equal(text(show), HELD_SHOW_NOW);
+  show.click();
+  assert.equal(slotOf(w).hidden, true, "the preview it held is closed");
+  assert.equal(panel.innerHTML, "<h2>Fleet</h2><p>one</p>", "and the waiting update shown");
+  // An open editor no one changed, and a field focused and not changed: both closed, the update shown.
+  const d = boot(fleetPage());
+  d.document.querySelector("details.editor").setAttribute("open", "");
+  d.document.querySelector('input[name="repo"]').focus();
+  d.streams[0].emit("panel", { id: "p-fleet-failed", html: "<p>fresh</p>" });
+  d.document.querySelector("#p-fleet-failed [data-held-show]").click();
+  assert.equal(d.document.getElementById("p-fleet-failed").innerHTML, "<p>fresh</p>");
+  // A changed field is never dropped: the panel keeps still, its note stays, and the field takes the focus.
+  const e = boot(fleetPage());
+  const typed = e.document.querySelector('input[name="repo"]');
+  e.type(typed, "acme/web");
+  e.streams[0].emit("panel", { id: "p-fleet-failed", html: "<p>fresh</p>" });
+  typed.blur();
+  e.tick(0);
+  e.document.querySelector("#p-fleet-failed [data-held-show]").click();
+  assert.equal(e.document.querySelector('input[name="repo"]').value, "acme/web", "the change is kept");
+  assert.ok(e.document.activeElement === e.document.querySelector('input[name="repo"]'), "the changed field takes the focus");
+  assert.equal(e.document.getElementById("p-fleet-failed").firstElementChild.className, "held", "the note stays");
+  // Set back as it was drawn, the same button shows the update.
+  e.type(e.document.querySelector('input[name="repo"]'), "");
+  e.document.querySelector("#p-fleet-failed [data-held-show]").click();
+  assert.equal(e.document.getElementById("p-fleet-failed").innerHTML, "<p>fresh</p>");
+  // The keyboard stays in the panel: pressed from the keyboard, the button holds the focus, and after the swap the
+  // panel does (swapPanel's rule), never the page's body.
+  const k = boot(fleetPage());
+  k.document.querySelector('input[name="repo"]').focus();
+  k.streams[0].emit("panel", { id: "p-fleet-failed", html: "<p>fresh</p>" });
+  const keyed = k.document.querySelector("#p-fleet-failed [data-held-show]");
+  keyed.focus();
+  keyed.click();
+  const failed = k.document.getElementById("p-fleet-failed");
+  assert.equal(failed.innerHTML, "<p>fresh</p>");
+  assert.ok(k.document.activeElement === failed, "the focus is on the panel the update landed in");
+  // From the preview: closing it lands the update; the focus is kept in the panel.
+  const pv = boot(fleetPage());
+  pv.submit(formOf(pv, "fleet-pause"));
+  await pv.fetch.open("/api/act/fleet-pause/preview").answer(200, { ok: true, ticket: "tk-1", action: "fleet-pause", html: bar({ title: "Pause the fleet" }) });
+  pv.streams[0].emit("panel", { id: "p-fleet-state", html: "<h2>Fleet</h2><p>one</p>" });
+  const fromPreview = pv.document.querySelector("#p-fleet-state [data-held-show]");
+  fromPreview.focus();
+  fromPreview.click();
+  assert.equal(slotOf(pv).hidden, true, "the preview is closed");
+  assert.equal(pv.document.getElementById("p-fleet-state").innerHTML, "<h2>Fleet</h2><p>one</p>");
+  assert.ok(pv.document.activeElement === pv.document.getElementById("p-fleet-state"), "the focus is on the panel, not the top of the page");
+  // A Confirm already sent stays: only its answer can say what happened, so the panel waits for it.
+  const c = boot(fleetPage());
+  c.submit(formOf(c, "fleet-pause"));
+  await c.fetch.open("/api/act/fleet-pause/preview").answer(200, { ok: true, ticket: "tk-1", action: "fleet-pause", html: bar({ title: "Pause the fleet" }) });
+  slotOf(c).querySelector("[data-confirm]").click();
+  c.streams[0].emit("panel", { id: "p-fleet-state", html: "<h2>Fleet</h2><p>paused</p>" });
+  c.document.querySelector("#p-fleet-state [data-held-show]").click();
+  assert.equal(slotOf(c).hidden, false, "the slot waits for the Confirm's answer");
+  assert.ok(formOf(c, "fleet-pause"), "and so does the panel");
+  // An answer the slot shows is the person's to close (a secret shown once, a refusal, a bar with nothing to confirm).
+  const answered = boot(fleetPage());
+  answered.submit(formOf(answered, "fleet-pause"));
+  await answered.fetch.open("/api/act/fleet-pause/preview").answer(200, { ok: true, unchanged: true, action: "fleet-pause", summary: ["the fleet is already paused"], html: String(unchangedBarHtml({ summary: ["the fleet is already paused"] })) });
+  answered.streams[0].emit("panel", { id: "p-fleet-state", html: "<h2>Fleet</h2><p>paused</p>" });
+  answered.document.querySelector("#p-fleet-state [data-held-show]").click();
+  assert.equal(slotOf(answered).hidden, false, "the slot's answer stays");
+  // A choice made is a change: a radio checked and a write's list picked keep the panel still.
+  const r = boot(fleetPage());
+  const failedPanel = r.document.getElementById("p-fleet-failed");
+  failedPanel.querySelector("form[data-action]").insertAdjacentHTML("beforeend", '<input type="radio" name="mode" value="a" checked><input type="radio" name="mode" value="b"><select name="pick"><option value="x" selected>x</option><option value="y">y</option></select>');
+  const radios = failedPanel.querySelectorAll('input[name="mode"]');
+  radios[0].checked = false;
+  radios[1].checked = true;
+  r.streams[0].emit("panel", { id: "p-fleet-failed", html: "<p>fresh</p>" });
+  r.document.querySelector("#p-fleet-failed [data-held-show]").click();
+  assert.ok(r.document.activeElement === radios[1] || r.document.activeElement === radios[0], "the changed radio takes the focus");
+  assert.ok(r.document.querySelector('input[name="mode"]'), "the choice is kept");
+  radios[0].checked = true;
+  radios[1].checked = false;
+  const picks = failedPanel.querySelectorAll('select[name="pick"] option');
+  picks[0].liveSelected = false;
+  picks[1].liveSelected = true;
+  r.document.querySelector("#p-fleet-failed [data-held-show]").click();
+  assert.ok(r.document.activeElement === failedPanel.querySelector('select[name="pick"]'), "a write's list picked takes the focus");
+  // A change made in an editor that was then folded: the fold opens, so the focus lands on something shown.
+  const folded = boot(fleetPage());
+  const editor = folded.document.querySelector("details.editor");
+  const inEditor = editor.querySelector("input:not([type=hidden]), textarea");
+  editor.setAttribute("open", "");
+  folded.type(inEditor, "changed");
+  editor.removeAttribute("open");
+  inEditor.blur();
+  folded.streams[0].emit("panel", { id: editor.closest("[data-panel]").id, html: "<p>fresh</p>" });
+  folded.tick(0);
+  folded.document.querySelector(`#${editor.closest("[data-panel]").id} [data-held-show]`).click();
+  assert.ok(editor.hasAttribute("open"), "its fold opened");
+  assert.ok(folded.document.activeElement === inEditor, "and the changed field has the focus");
+});
+
+// Issue #1356 (the WorkLive card's transcript): scrolled up, the bar counts what arrived; quiet, it says so.
+const entryOf = (n, kind = "assistant", extra = "") => ({ html: `<article class="tx__entry" data-kind="${kind}" data-tool=""${extra} data-ts="${NOW}"><header></header><div class="tx__body"><pre>entry ${n}</pre></div></article>` });
+const runOn = () => {
+  const w = boot(runPage(), { url: "/run?id=gh-1" });
+  w.streams[0].emit("open");
+  const box = w.document.querySelector("[data-transcript]");
+  box.scrollHeight = 2000;
+  box.clientHeight = 400;
+  box.scrollTop = 1600;
+  return { w, box, chip: () => text(w.document.querySelector("[data-transcript-following]")), newest: () => w.document.querySelector("[data-transcript-newest]") };
+};
+
+stateTest(T.following, async () => {
+  const { w, box, chip, newest } = runOn();
+  assert.equal(chip(), TRANSCRIPT_WORDS.following);
+  assert.equal(text(newest()), "Jump to newest");
+  // The reader scrolls up: the transcript stops following, and says so before anything arrives.
+  box.scrollTop = 200;
+  box.dispatchEvent({ type: "scroll" });
+  assert.deepEqual([chip(), newest().hidden], ["Stopped following", false]);
+  w.streams[0].emit("entry", entryOf(1));
+  assert.equal(chip(), "1 new entry below");
+  w.streams[0].emit("entry", entryOf(2));
+  w.streams[0].emit("entry", entryOf(3));
+  assert.equal(chip(), "3 new entries below");
+  assert.equal(box.scrollTop, 200, "the reader's place is kept");
+  // Jump to newest: following again, the count gone, and the next entry counts nothing.
+  newest().click();
+  assert.deepEqual([chip(), newest().hidden], [TRANSCRIPT_WORDS.following, true]);
+  w.streams[0].emit("entry", entryOf(4));
+  assert.equal(chip(), TRANSCRIPT_WORDS.following);
+  // Scrolled up again later, the count starts afresh.
+  box.scrollTop = 100;
+  box.dispatchEvent({ type: "scroll" });
+  w.streams[0].emit("entry", entryOf(5));
+  assert.equal(chip(), "1 new entry below");
+  // Only what shows below counts: an entry the filter hides adds nothing.
+  w.document.querySelector('[data-transcript-filter="messages"]').click();
+  w.streams[0].emit("entry", entryOf(6, "tool-call", ' data-call="c9"'));
+  assert.equal(chip(), "1 new entry below", "a tool call under Messages is hidden, so not below");
+});
+
+stateTest(T.quiet, async () => {
+  const quiet = (w) => w.document.querySelector("[data-transcript-quiet]");
+  const words = (w) => text(quiet(w).querySelector("[data-quiet-words]"));
+  const said = (minutes, host = "its host") => `No update for ${minutes} minutes: the worker may be gone. Fleet shows whether ${host} still beats.`;
+  const { w } = runOn();
+  // Armed by the run's first entry: before it, however long, a run has nothing to be quiet about.
+  w.tick(10 * 60_000);
+  assert.equal(quiet(w).hidden, true, "no entry yet: a queued run, an expired transcript or one with none");
+  // The entry is the fake clock's start, written 10 minutes ago: its own time counts, not when it reached the page.
+  w.streams[0].emit("entry", entryOf(1));
+  assert.equal(quiet(w).hidden, false, "a page opened on a run quiet for 10 minutes says so at once");
+  assert.equal(words(w), said(10));
+  assert.equal(quiet(w).querySelector("a").getAttribute("href"), "/fleet");
+  assert.equal(text(quiet(w).querySelector("a")), "Open Fleet");
+  assert.equal(text(quiet(w).querySelector("b")), TRANSCRIPT_WORDS.quiet);
+  // An entry written now takes it away; 3 minutes later it is back, and the minutes count on.
+  const fresh = (n, kind, extra) => ({ html: entryOf(n, kind, extra).html.replace(`data-ts="${NOW}"`, `data-ts="${w.timers.now()}"`) });
+  w.streams[0].emit("entry", fresh(2));
+  assert.equal(quiet(w).hidden, true);
+  w.tick(TRANSCRIPT_QUIET_MS - 15_000);
+  assert.equal(quiet(w).hidden, true, "not before 3 minutes");
+  w.tick(15_000);
+  assert.equal(words(w), said(3));
+  w.tick(60_000);
+  assert.equal(words(w), said(4), "the minutes count on");
+  // A tool call open writes nothing until it ends: no quiet line however long it runs.
+  w.streams[0].emit("entry", fresh(3, "tool-call", ' data-call="c1"'));
+  w.tick(10 * 60_000);
+  assert.equal(quiet(w).hidden, true, "a call open is not quiet");
+  // The run's progress, written every 30 s while a model takes minutes over one answer, is a sign of life too.
+  const thinking = runOn().w;
+  thinking.streams[0].emit("entry", { html: entryOf(1).html });
+  const beat = (at) => thinking.streams[0].emit("panel", { id: "p-run", html: `<h2>Run</h2><div class="run-prog" data-progress-at="${at}"></div>` });
+  for (let i = 0; i < 12; i++) { beat(thinking.timers.now()); thinking.tick(30_000); }
+  assert.equal(quiet(thinking).hidden, true, "progress written 30 s ago: not quiet");
+  thinking.tick(TRANSCRIPT_QUIET_MS);
+  assert.equal(quiet(thinking).hidden, false, "progress stopped too");
+  assert.equal(words(thinking), said(3));
+  // A page shown as last seen blames what it could not read, not the worker.
+  thinking.document.getElementById("main").classList.add("stale");
+  thinking.tick(15_000);
+  assert.equal(quiet(thinking).hidden, true, "under the stale note");
+  // The run's end takes it away for good; a resumed attempt's entry arms it again.
+  const end = runOn().w;
+  end.streams[0].emit("entry", entryOf(1));
+  end.tick(TRANSCRIPT_QUIET_MS);
+  assert.equal(quiet(end).hidden, false);
+  end.streams[0].emit("tdone", { outcome: "completed" });
+  assert.equal(quiet(end).hidden, true);
+  end.tick(10 * 60_000);
+  assert.equal(quiet(end).hidden, true);
+  end.streams[0].emit("entry", { html: entryOf(2).html.replace(`data-ts="${NOW}"`, `data-ts="${end.timers.now()}"`) });
+  end.tick(TRANSCRIPT_QUIET_MS);
+  assert.equal(quiet(end).hidden, false, "a resumed attempt that goes quiet says so");
+  // The streams closing (a sign-out, the console stopping) take a shown line with them.
+  end.streams[0].emit("end", { ended: STREAM_SHUTDOWN });
+  assert.equal(quiet(end).hidden, true);
+  // A finished run's entries replay before the stream says it ended: its end entry already says so.
+  const replayed = runOn().w;
+  replayed.streams[0].emit("entry", entryOf(1));
+  replayed.streams[0].emit("entry", entryOf(2, "end"));
+  replayed.tick(TRANSCRIPT_QUIET_MS);
+  assert.equal(quiet(replayed).hidden, true, "the newest entry is the run's end");
+  // A screen reader is told once, as the line appears, and not again each minute; told nothing as it goes.
+  const told = runOn().w;
+  const region = () => text(told.document.querySelector("[data-quiet-said]"));
+  told.tick(10 * 60_000);
+  told.streams[0].emit("entry", entryOf(1));
+  assert.equal(region(), said(10));
+  told.tick(60_000);
+  assert.equal(words(told), said(11), "the tile counts on");
+  assert.equal(region(), said(10), "the live region is not told again");
+  told.streams[0].emit("entry", { html: entryOf(2).html.replace(`data-ts="${NOW}"`, `data-ts="${told.timers.now()}"`) });
+  assert.equal(region(), "");
+  // A run known to be over draws no tile: one with a record, and a job the queue holds as failed (a worker that crashed
+  // writes no end entry).
+  for (const data of [{ run: { record: { jobId: "gh-1", outcome: "completed" } } }, { chat: { jobState: "failed" } }]) {
+    const over = String(runTranscriptSection({ role: "operator", query: { id: "gh-1" }, data: { transcript: { exists: true, ended: false }, ...data } }));
+    assert.ok(!over.includes("data-transcript-quiet") && !over.includes("data-quiet-said"), JSON.stringify(data));
+  }
+  // The host the run's live jobs name, as the progress panel's Stale line says it.
+  const view = { role: "operator", query: { id: "gh-1" }, data: { transcript: { exists: true, ended: false }, activeRun: { host: "mini1" } } };
+  const named = boot(String(page({ title: "x", name: "run", body: shellHtml("run", { session: OPERATOR, readOnly: false, data: { parkedCount: 0, now: NOW }, query: { id: "gh-1" }, theme: null, maxStreams: 4 }, html`<section id="p-transcript" data-panel><p data-transcript-status>waiting</p></section><section id="transcript">${runTranscriptSection(view)}</section>`), live: "run", query: "id=gh-1" })), { url: "/run?id=gh-1" });
+  named.streams[0].emit("open");
+  named.streams[0].emit("entry", entryOf(1));
+  named.tick(TRANSCRIPT_QUIET_MS + 60_000);
+  assert.equal(words(named), said(4, "mini1"));
+  // A stream not open says so on its own line, not as a quiet run.
+  const lost = runOn().w;
+  lost.streams[0].emit("entry", entryOf(1));
+  lost.streams[0].readyState = 0;
+  lost.streams[0].emit("error");
+  lost.tick(TRANSCRIPT_QUIET_MS);
+  assert.equal(quiet(lost).hidden, true);
 });
 
 // ---- the live stream (LiveStates) ---------------------------------------------------------------------------------

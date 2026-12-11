@@ -498,7 +498,7 @@ TXS = f"""<section class="card" aria-labelledby="ls-tx">
   {banner('attention', 'beat', 'Stale: no update for 4 min; the worker may be gone.', 'Progress and the transcript stopped at 15:35 UTC. Fleet shows whether mini1 still beats.', btn('Open Fleet'), small=True)}
 </section>"""
 
-LIMIT = banner('attention', 'slot', 'Not live: this token has 4 live tabs open', 'That is the most one token may have. This tab stays as it is; close another console tab, then reload. A run page with its transcript open counts as two.', btn('Reload', 'primary'), small=True)
+LIMIT = banner('attention', 'slot', 'Not live: this token has 4 live tabs open', 'That is the most one token may have. This tab stays as it is; close another console tab, then reload. A run page with its transcript open counts as one.', btn('Reload', 'primary'), small=True)
 SIGNEDOUT = banner('idle', 'logout', 'Signed out', 'Your session ended, so the live panels stopped. Going to sign-in, which says why.', '', small=True)
 
 LIVE_BODY = f"""
@@ -555,7 +555,7 @@ Viewers never see this bar: they get no action buttons.""",
   - Status chips: live, reconnecting, ended (with the outcome), not live.
   - A jump pill counts new entries when the person has scrolled up.
   - Progress with no update for 3 minutes or more says the worker may be gone, and points to Fleet.
-- **Stream limits.** One token may hold 4 live tabs (a run with its transcript counts as two). Past that, the tab stays still and says why.""",
+- **Stream limits.** One token may hold 4 live tabs (a run with its transcript counts as one). Past that, the tab stays still and says why.""",
 }
 for k, v in READMES.items():
     open(f"{ROOT}/{k}/README.md", "w").write(v + "\n")
