@@ -245,7 +245,7 @@ No report found a gap on WorkNewTask.
 
 ### #1239: the whole request
 
-- [ ] **In short, Details and the Council fold.** WorkTask: the "In short" paragraph, the agent's Details sections (up to 6, titled) in place of "What the issue says", and a Council fold. Source: #1239.
+- [ ] **The Council fold.** WorkTask: a Council fold with each member's vote and reason, beside the split. In short and the Details sections are drawn (WorkTask, WorkNeedsYou). Source: #1239.
 
 ### #1242: council settings
 

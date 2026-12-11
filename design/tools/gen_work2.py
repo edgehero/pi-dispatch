@@ -474,6 +474,7 @@ ISSUES = [
     (1365, "Build 10: the first run", "WorkFirstRun, WorkSetup"),
     (1366, "Build 11: remove the old layout", "deletes design/legacy"),
     (1394, "Named locks: deploy jobs on one test stack never overlap", "WorkLocks, WorkJobs (Held and delayed), WorkRunLive (Waiting for a lock), WorkAutomationEdit (One at a time with)"),
+    (1405, "Requests show images the attempt kept, inside their details", "WorkNeedsYou (More from pi), WorkTask (Details)"),
 ]
 NO_PAGE = [
     (1250, "Merge grants on GitLab: a live lab", "a forge lab; the Merging card is the same on every forge"),

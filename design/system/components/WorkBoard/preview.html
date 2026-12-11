@@ -1,4 +1,4 @@
-<!-- @dsCard group="Work" height=1710 width=1440 subtitle="Tasks as a board across projects, one task open in the side panel" -->
+<!-- @dsCard group="Work" height=1830 width=1440 subtitle="Tasks as a board across projects, one task open in the side panel" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -128,6 +128,37 @@
 .ny__s b { color: var(--ink); }
 .ny__acts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .ny__after { margin-left: 4px; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+/* More from pi: the request's own fields, folded (#1239: details as <details>, no script) */
+.ny__more .wf-fold { background: var(--surface); }
+.ny__more > .wf-fold > summary b { color: var(--ink); }
+.ny__more .wf-fold summary > span, .wf-task-more .wf-fold summary > span { color: var(--ink-muted); }
+.ny__acc { display: grid; }
+.ny__acc .wf-fold { border-radius: 0; background: none; box-shadow: inset 0 1px 0 var(--line); }
+.ny__acc .wf-fold summary { padding: 10px 2px; }
+.ny__acc .wf-fold__b { padding: 0 2px 12px 26px; }
+.ny__short { margin: 0; font-size: 14px; line-height: 20px; }
+.ny__short b { margin-right: 6px; }
+.ny__body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ny__figs { display: flex; flex-wrap: wrap; gap: 12px; }
+.ny__fig { display: grid; gap: 6px; width: min(100%, 320px); margin: 0; }
+.ny__img { display: block; border-radius: var(--radius-md); overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
+.ny__img:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ny__fig figcaption { display: grid; gap: 2px; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.ny__fig figcaption span { font-family: var(--font-mono); }
+.ny-img { display: block; width: 100%; height: auto; }
+.ny-img .bg { fill: var(--surface); }
+.ny-img .ln { fill: var(--surface-3); }
+.ny-img .hl { fill: var(--attention-tint); }
+.ny-img .av { fill: var(--surface-3); }
+.ny-img .ok { fill: var(--ok); }
+.ny-img .bad { fill: var(--failed); }
+.ny-img .t { fill: var(--ink); font-family: var(--font-sans); font-size: 11px; }
+.ny-img .t.b { font-weight: 700; }
+.ny-img .t.f { fill: var(--ink-muted); }
+.ny-img .t.m { font-family: var(--font-mono); }
+.ny__list { display: grid; gap: 4px; margin: 0; padding-left: 18px; }
+.ny__host { color: var(--ink-muted); font: 12px/16px var(--font-mono); }
+.ny__src { margin: 4px 0 0; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .tk__prog { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
 .tk__prog small { color: var(--ink-muted); font-size: 11.5px; font-weight: 650; white-space: nowrap; }
 .tk__meta { display: flex; gap: 12px; flex-wrap: wrap; color: var(--ink-faint); font-size: 12px; font-weight: 600; }
@@ -156,12 +187,12 @@
 .wf-story { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 18px; }
 .wf-story li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; }
 .wf-story li > span:first-child { color: var(--ink-faint); font: 600 12px/18px var(--font-mono); }
-.wf-fold { border-radius: 12px; background: var(--surface-2); }
-.wf-fold summary { display: flex; align-items: center; gap: 8px; padding: 10px 12px; cursor: pointer; list-style: none; font-size: 13.5px; }
+.wf-fold { border-radius: var(--radius-md); background: var(--surface-2); }
+.wf-fold summary { display: flex; align-items: center; gap: 8px; padding: 10px 12px; cursor: pointer; list-style: none; font-size: 14px; line-height: 20px; }
 .wf-fold summary::-webkit-details-marker { display: none; }
 .wf-fold summary > span { margin-left: auto; color: var(--ink-faint); font-size: 12px; }
-.wf-fold[open] summary .ic { transform: rotate(90deg); }
-.wf-fold__b { padding: 2px 12px 12px; display: grid; gap: 8px; font-size: 13px; line-height: 19px; }
+.wf-fold[open] > summary .ic { transform: rotate(90deg); }
+.wf-fold__b { padding: 2px 12px 12px; display: grid; gap: 8px; font-size: 14px; line-height: 20px; }
 
 @media (max-width: 1180px) {
   .wf--aside { grid-template-columns: 220px minmax(0, 1fr); }
@@ -533,19 +564,19 @@
   <div class="ln__cards"><article class="tk tk--you ny ny--card"><div class="ny__top"><span class="mk mk--ask" role="img" aria-label="Asks you" title="Asks you">?</span><span class="wf-ptag wf-ptag--a">api</span><span class="ny__ref">api#131</span><span class="ny__prio" title="Priority: blocking"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flag"/></svg>Blocking</span><time class="ny__when" datetime="2026-10-08T15:13:00Z" title="Asked 8 Oct, 15:13 UTC">26m ago</time></div>
   <b class="ny__t">Export limit: per API key or per account?</b>
   <blockquote class="ny__q"><p>&#8220;Per API key, or per account? The issue mentions both.&#8221;</p><footer><span class="wf-pi wf-pi--sm" aria-label="pi">pi</span>pi asked in <span class="code">gh-2f6a</span>, Triage new api issues on mini1</footer></blockquote>
-  <p class="ny__s">pi suggests <b>Per API key</b>, likely</p><p class="ny__s"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"/></svg>Blocks api#140, billing#270</p>
+  <p class="ny__s">pi suggests <b>Per API key</b>, likely</p><p class="ny__s"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"/></svg>Blocks api#140, billing#270</p><p class="ny__s"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-layers"/></svg>More on its task: In short, 3 details, 2 images, 3 links</p>
   <div class="ny__acts"><a class="btn btn--sm btn--answer" href="#">Per API key</a><a class="btn btn--sm" href="#">Per account</a></div>
   <p class="tk__meta"><span>$0.12 of $1.00</span><span><span class="code">gh-2f6a</span></span></p>
 </article><article class="tk tk--you ny ny--card"><div class="ny__top"><span class="mk mk--decide" role="img" aria-label="Yours to decide" title="Yours to decide">!</span><span class="wf-ptag wf-ptag--w">web</span><span class="ny__ref">web#415</span><span class="ny__prio" title="Priority: high"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flag"/></svg>High</span><time class="ny__when" datetime="2026-10-08T15:27:00Z" title="Asked 8 Oct, 15:27 UTC">12m ago</time></div>
   <b class="ny__t">Finish the browser tests</b>
   <blockquote class="ny__q"><p>&#8220;Raise this task&#39;s limit from $5.00 to $8.00 to finish 14 flaky tests?&#8221;</p><footer><span class="wf-pi wf-pi--sm" aria-label="pi">pi</span>pi asked in <span class="code">gh-7b21</span>, Fix frontend issues on mini2</footer></blockquote>
-  <p class="ny__s">pi suggests <b>Approve</b>, sure</p><p class="ny__s"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"/></svg>Blocks web#433</p>
+  <p class="ny__s">pi suggests <b>Approve</b>, sure</p><p class="ny__s"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"/></svg>Blocks web#433</p><p class="ny__s"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-layers"/></svg>More on its task: In short, 1 detail, 1 image, 1 link</p>
   <div class="ny__acts"><a class="btn btn--sm btn--answer" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-spend"/></svg>Approve $8.00</a><a class="btn btn--sm" href="#">Decline</a></div>
   <p class="tk__meta"><span>$4.71 of $5.00</span><span><span class="code">gh-7b21</span></span></p>
 </article><article class="tk tk--you ny ny--card"><div class="ny__top"><span class="mk mk--ask" role="img" aria-label="Asks you" title="Asks you">?</span><span class="wf-ptag wf-ptag--d">docs</span><span class="ny__ref">docs#88</span><time class="ny__when" datetime="2026-10-08T15:20:00Z" title="Asked 8 Oct, 15:20 UTC">19m ago</time></div>
   <b class="ny__t">Move the changelog</b>
   <blockquote class="ny__q"><p>&#8220;Which site should host the changelog, docs or the main site?&#8221;</p><footer><span class="wf-pi wf-pi--sm" aria-label="pi">pi</span>pi asked in <span class="code">gh-6d3b</span> on mini1</footer></blockquote>
-  <p class="ny__s">pi has no suggestion</p>
+  <p class="ny__s">pi has no suggestion</p><p class="ny__s"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-layers"/></svg>More on its task: In short, 1 detail</p>
   <div class="ny__acts"><a class="btn btn--sm btn--answer" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-comment"/></svg>Answer</a></div>
   <p class="tk__meta"><span>$0.08 of $1.00</span><span><span class="code">gh-6d3b</span></span></p>
 </article><article class="tk tk--you ny ny--card"><div class="ny__top"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span><span class="wf-ptag wf-ptag--b">billing</span><span class="ny__ref">billing#260</span><time class="ny__when" datetime="2026-10-08T15:30:00Z" title="Refused 8 Oct, 15:30 UTC">9m ago</time></div>

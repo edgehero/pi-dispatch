@@ -9,7 +9,7 @@ from gen_work8 import *
 from pulse import confirm, banner
 
 P9 = ("**Planned (#1356).** Not built. The Needs you item of the one layout of #1352: Home's Needs you, the board's "
-      "Needs you lane and the shell's task card draw it with one part, `need()`, in two sizes.")
+      "Needs you lane and the shell's task card draw it with one part, `need()`, in two sizes. Images in More from pi wait on #1405.")
 
 # Two kinds Home's four do not show, drawn alone here.
 MORE = [
@@ -42,7 +42,8 @@ def needsyou_page():
             ["7", "pi suggests, or What to do", "the choice pi would make and why, or the fix", "the agent, or pi-dispatch for a fix"],
             ["8", "Blocks", "the tasks it holds up, and a goal&#39;s path with its slack", "work records and the roadmap"],
             ["9", "Spent", "against its limit, and what a choice adds", "pi-dispatch"],
-            ["10", "The choices", "pi&#39;s suggestion first; each opens a preview, then Confirm", "the request&#39;s choices"]]),
+            ["10", "More from pi, folded", "In short; Details with their images; what each choice does; what would change pi&#39;s mind; Links; Checked by pi-dispatch", "the agent (#1238), the attempt&#39;s kept files (#1405), pi-dispatch"],
+            ["11", "The choices", "pi&#39;s suggestion first; each opens a preview, then Confirm", "the request&#39;s choices"]]),
         id_="p-wny-item", sub="api#131, as Home draws it")
     kinds = wcard("Each kind", wt([("", False), ("Kind", False), ("It says first", False), ("The one action", False)], [
         [mark("ask"), "Question", "the agent&#39;s question, quoted", "pi&#39;s suggested answer, or Answer"],
@@ -72,6 +73,17 @@ def needsyou_page():
         banner("ok", "done", "Answered api#131: per API key", f"{code('gh-2f6a')} is in line on mini1. Audit row 45.", btn("Withdraw", "ghost"), small=True) +
         note("The preview opens under the item that asked. A paid one is yellow. After Confirm the item leaves Needs you and a banner names the change."),
         id_="p-wny-preview")
+    bounds = wt([("Part", False), ("Bounds", False), ("Shown", False)], [
+        ["In short", "the agent&#39;s summary of the request", "first, in 14/20 text; on the task under the question"],
+        ["Details", "up to 6; a title of 60, a body of 2,000, plain text", "an accordion, the first open; line breaks kept, no markup"],
+        ["Images", "up to 2 a detail, 4 a request; a file the attempt kept; png, jpeg, gif or webp, read from its bytes (#1405)", "320 wide with its caption, name and size; opens full size from the console"],
+        ["What each choice does", "140 each", "a list, in the choices&#39; order"],
+        ["What would change pi&#39;s mind", "200", "one sentence"],
+        ["Links", "up to 8; https, no user or password", "label and host; a new tab, never fetched"],
+        ["Checked by pi-dispatch", "pi-dispatch&#39;s own facts", "when it was asked, what waits behind it, what answering holds"]])
+    more = wcard("More from pi, opened", f'<div class="wny-more"><div class="ny ny--row">{need_more(a, open_=True)}</div><div>{bounds}' +
+                 note("Folded on Home, so four requests still fit; opened on the task, where a person reads it whole. Each part says who wrote it.") +
+                 "</div></div>", id_="p-wny-more", sub="api#131: In short, 3 details, 2 images, 3 links")
     rules = wcard("The rules it keeps", f"""<ol class="sh-rules">
   <li><b>One mark, at its start</b> (#1325). Its shape says the kind; colour only repeats it.</li>
   <li><b>A glyph and a word on every tag.</b> Priority is a flag and Blocking or High on a neutral ground: red and yellow keep their meaning.</li>
@@ -82,22 +94,28 @@ def needsyou_page():
   <li><b>The agent&#39;s words quoted and plain</b>, escaped, cut with an ellipsis; each part says who wrote it.</li>
   <li><b>Shared prefixes</b>: Refused:, Stopped:. A problem&#39;s action is its fix, not a link.</li>
   <li><b>A button names its act and cost</b>: Approve $8.00. Every choice opens a preview, then Confirm.</li>
+  <li><b>More is folded, never lost</b> (#1239): details, links and checks are <code>&lt;details&gt;</code>, so no script is needed.</li>
+  <li><b>Images only from the attempt&#39;s kept files</b>, from the console&#39;s own address, never an address the agent wrote. Pixels are not scrubbed, so viewers see none.</li>
 </ol>""", id_="p-wny-rules")
     states = wcard("The item in every state", tile_row(
         state_tile(None, "With the council", "Not yours yet. Home leaves it out; Tasks &gt; Needs you lists it under With the council, with Decide now.", ""),
         state_tile("ready", "Answered", "It leaves Needs you. A banner names the answer and its audit row; Withdraw stays until its run starts again.", btn("Withdraw", "ghost")),
         state_tile("fix", "Answered by someone else", "sam answered it 1m ago. Your choice was not sent.", btn("Open the task", "ghost", "chev-r")),
         state_tile("ready", "Settled by the council", "It never reaches you. Tasks &gt; Needs you shows it under Settled, with the vote.", ""),
-        state_tile(None, "As a viewer", "Counts and kinds only: 4 need a person, the first blocking. No titles, no words, no choices.", ""),
+        state_tile(None, "As a viewer", "Counts and kinds only: 4 need a person, the first blocking. No titles, no words, no images, no choices.", ""),
         state_tile(None, "On a read-only console", "The item and its facts; the choices have no buttons.", ""),
         state_tile("fix", "Parts held back", "A link that is not https and 2 secrets the redactor replaced show as held back, never as text.", ""),
         state_tile(None, "A long ask", "Cut after 3 lines with an ellipsis. The whole text is on its task.", '<a class="link" href="#">Open the task</a>'),
+        state_tile(None, "Nothing more", "A request with no summary, details or links draws no More from pi.", ""),
+        state_tile("fix", "An image held back", "shot-2.svg is not an image pi-dispatch draws, and diff.png was not kept. Each shows its name, never the file.", ""),
+        state_tile(None, "An image removed", "issue-131.png was removed with the attempt&#39;s kept files after 14 days. Its caption stays.", ""),
+        state_tile(None, "From an older runner", "A request without these fields parks as before: the question and its choices, nothing folded.", ""),
         state_tile(None, "Expired", "Declined by the system. It leaves Needs you, and its task&#39;s story says so.", ""),
         state_tile(None, "Withdrawn", "Its run stops waiting. The only way to stop an answered question&#39;s run once it is in line.", ""),
         state_tile("ready", "All clear", "Nothing needs you. Home&#39;s card says so in one line.", ""),
         state_tile(None, "More than 5", "Home shows the 5 most urgent and says 5 of 9.", '<a class="link" href="#">All on Tasks</a>')), id_="p-wny-states")
     inner = (head("Needs you", "One request as Home, the board and its task draw it: what pi asks, why it is yours, what pi suggests, what it blocks, and the choices.") +
-             f'<div class="wf-cols"><div class="wf-stack">{item}{kinds}{preview}</div><div class="wf-stack">{board}{order}{rules}</div></div>' + states)
+             f'<div class="wf-cols"><div class="wf-stack">{item}{kinds}{preview}</div><div class="wf-stack">{board}{order}{rules}</div></div>' + more + states)
     return wshell("Home", ["Home", "Needs you"], inner)
 
 
@@ -105,6 +123,9 @@ CSS9 = """
 .wny-lane { display: grid; gap: 10px; padding: 10px; border-radius: var(--radius-md); background: var(--parked-tint); }
 #p-wny-item .nys, #p-wny-kinds .nys { margin-bottom: 4px; }
 #p-wny-preview .confirm { margin: 0; }
+.wny-more { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.wny-more > .ny { box-shadow: none; }
+@media (max-width: 900px) { .wny-more { grid-template-columns: minmax(0, 1fr); } }
 """
 
 README9 = {
@@ -112,12 +133,13 @@ README9 = {
                        "- **One item**: mark; project, reference, kind and priority; how long it has waited; the title; the ask, quoted, with who asked; Why you; pi suggests, or What to do; Blocks; Spent; the choices with what they do.\n"
                        "- **Each kind**: a question, an approval, a setup problem, follow-ups stopped, a merge left to you; each with what it says first and its one action.\n"
                        "- **On the board**: the same item as a lane card, narrower: the mark names the kind, at most two buttons.\n"
+                       "- **More from pi, opened**: In short; Details as an accordion with their images (#1405); what each choice does; what would change pi's mind; Links with their host; Checked by pi-dispatch; each part's bounds and who wrote it. Folded on Home, open on the task.\n"
                        "- **Which come first**: Blocking, then High, then the oldest; Home shows the 5 most urgent; the sidebar counts all.\n"
                        "- **A choice opens its preview**, under the item; a paid approval is yellow; after Confirm a banner with Withdraw.\n"
-                       "- **Every state**: with the council, answered, answered by someone else, settled, viewer, read-only, parts held back, a long ask, expired, withdrawn, all clear, more than 5.\n"
+                       "- **Every state**: with the council, answered, answered by someone else, settled, viewer, read-only, parts held back, a long ask, nothing more, an image held back, an image removed, from an older runner, expired, withdrawn, all clear, more than 5.\n"
                        "- **The rules it keeps**: one mark; a glyph and a word on every tag; the type scale; rows on surface-2; one solid button a card; relative times; the agent's words quoted; shared prefixes; a button names its act and cost.",
-                       ["p-wny-item", "p-wny-kinds", "p-wny-preview", "p-wny-card", "p-wny-order", "p-wny-rules", "p-wny-states"],
-                       "Each request's fields (#1239): kind, priority, the ask, choices, who asked; the council's run (#1240, #1241); the work records and the roadmap for what it blocks (#1309, #1254); the run's spend and limit; the preview tickets.",
+                       ["p-wny-item", "p-wny-kinds", "p-wny-preview", "p-wny-card", "p-wny-order", "p-wny-rules", "p-wny-more", "p-wny-states"],
+                       "Each request's fields (#1238, shown by #1239): kind, priority, the ask, choices with their effects, the recommendation, the summary, details and links, who asked; images in details, from the attempt's kept files (#1405); the council's run (#1240, #1241); the work records and the roadmap for what it blocks (#1309, #1254); the run's spend and limit; the preview tickets.",
                        "A person decides fastest with the question, why it is theirs, pi's view and the cost in one place. One part, `need()`, draws it on every page, so Home, the board and the shell cannot drift apart.", P9),
 }
 
