@@ -225,8 +225,8 @@ def requests_page():
     needs = wcard("Needs you, most urgent first", wt([("", False), ("Request", False), ("Priority", False), ("Blocks", False), ("Waiting", False), ("", False)], [
         [mark("ask"), '<a class="link" href="#">api#131</a> Export limit: per API key or per account?', "blocking", "api#140, billing#270", "26m", btn("Answer", "primary")],
         [mark("decide"), '<a class="link" href="#">web#415</a> Raise the limit from $5.00 to $8.00', "high", "web#433", "12m", btn("Approve $8.00", "") + btn("Decline", "ghost")],
-        [mark("ask"), '<a class="link" href="#">docs#88</a> Which site hosts the changelog?', "normal", "nothing", "2h", btn("Answer", "")],
-        [mark("fix"), '<a class="link" href="#">billing#260</a> Could not start: build3&#39;s network proxy is down', "normal", "nothing", "1h", btn("Open build3", "ghost", "chev-r")]]) +
+        [mark("ask"), '<a class="link" href="#">docs#88</a> Which site hosts the changelog?', "normal", "nothing", "19m", btn("Answer", "")],
+        [mark("fix"), '<a class="link" href="#">billing#260</a> Refused: build3&#39;s network proxy is down', "normal", "nothing", "9m", btn("Start the proxy", "", "play")]]) +
         note("Each opens the whole request on its task: what it blocks, the choices, what the agent recommends and found, and the council&#39;s votes."), id_="p-wrq-needs")
     council = wcard("With the council", wt([("Request", False), ("Votes so far", False), ("", False)], [
         ['<a class="link" href="#">web#520</a> Which date format do exports use?', "2 of 3, 40s of 5m", btn("Decide now", "", "steer")]]) +

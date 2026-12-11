@@ -420,7 +420,7 @@ def settings_page():
 # ---------------------------------------------------------------- WorkIssues
 ISSUES = [
     (1232, "Requests that say what they block and recommend, a council first", "WorkTask, WorkHome, WorkBoard"),
-    (1239, "Show the whole request to the person who decides", "WorkTask, WorkRequests"),
+    (1239, "Show the whole request to the person who decides", "WorkNeedsYou, WorkTask, WorkRequests"),
     (1240, "A project council: advise and shadow", "WorkTask (the council split), WorkRequests, WorkCouncil, WorkProject"),
     (1241, "Council decide mode after a proven shadow", "WorkProject (9 of 10 toward its bar), WorkAutomations"),
     (1242, "Council settings per project, with decision notes", "WorkProjectSettings (Council), WorkProject"),
@@ -462,7 +462,7 @@ ISSUES = [
     (1339, "newer-release: what is newer", "WorkFleet (mini2)"),
     (1352, "Work first", "Every card"),
     (1355, "Steps a skill declares in its SKILL.md", "WorkSkills, WorkAutomation (Inside Build), WorkTask, WorkRun, WorkProject"),
-    (1356, "Build 1: the one shell and Home", "WorkShell, WorkConfirm, WorkLive, WorkHome, WorkRunTimeline, WorkMap"),
+    (1356, "Build 1: the one shell and Home", "WorkShell, WorkConfirm, WorkLive, WorkNeedsYou, WorkHome, WorkRunTimeline, WorkMap"),
     (1357, "Build 2: Tasks, the task page and the council", "WorkBoard, WorkRequests, WorkTask, WorkCouncil"),
     (1358, "Build 3: New task, on any forge or none", "WorkNewTask"),
     (1359, "Build 4: Automations", "WorkAutomations, WorkEventCheck, WorkAutomation, WorkAutomationHistory, WorkAutomationEdit, WorkResident, WorkResidentEdit, WorkWatchLearn, WorkFlowsMap"),

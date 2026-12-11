@@ -9,7 +9,7 @@ Cards:
   is, so Overview and History only summarise it."""
 from gen_work7 import *
 
-P8L = "**Planned (#1394).** Not built. Named locks in the one layout of #1352: declared on a trigger as `run.locks`, enforced at pickup as one more hold in the scope gate, fleet-wide through the scope lease."
+P8L = "**Planned in the one layout; built on today's pages (#1394).** Fleet's Locks tab (`/fleet/locks`) draws `p-wlk-list`, `p-wlk-line`, `p-wlk-how` and `p-wlk-states`; Held now is a column of the list. A waiting run says its lock where every wait is said, and One at a time with is a box on a trigger's page. Named locks in the one layout of #1352: declared on a trigger as `run.locks`, enforced at pickup as one more hold in the scope gate, fleet-wide through the scope lease."   # as the #1394 build wrote it (4fce4c9a)
 P8M = "**Planned (#1315).** Not built. Merge grants with risk classes, a deployment floor, the reviewer's `person` word and a bar per class, in the one layout of #1352. The owner accepted every suggested answer on 9 Dec."
 
 

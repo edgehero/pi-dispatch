@@ -23,7 +23,7 @@ Start with **Start here**: the map shows the loop, the lanes and where every pag
 <!-- groups:start (written by design/tools/fix_markers.py) -->
 | Group | Answers | Built | Planned, proposed or waiting on a decision |
 |---|---|---|---|
-| Start here | How does it fit together, and what is every page built from? | How pi-dispatch fits together; The sample deployment | Work first (#1356); The one shell (#1356); Retry gh-5d10 (#1356); Live and outage states (#1356); Every open issue (#1352) |
+| Start here | How does it fit together, and what is every page built from? | How pi-dispatch fits together; The sample deployment | Work first (#1356); The one shell (#1356); Retry gh-5d10 (#1356); Live and outage states (#1356); Needs you (#1356); Every open issue (#1352) |
 | Work | What needs me, and how do I add work? | none yet | Home, work first (#1356); Timeline (#1356); Tasks (#1357); Needs you (#1357); Task api#131 (#1357); New task (#1358); New task, a goal (#1310); Ask pi (#1364); Welcome (#1365); Set up pi-dispatch (#1365) |
 | Projects | What does each project work toward, and how does it run? | none yet | Projects (#1363); Project api (#1363); Project api, Roadmap (#1363); api#163 on the roadmap (#1363); An update of api’s roadmap (#1363); Timeline (#1363); Lists (#1363); Exports migration (#1328); Project api, Knowledge (#1317); Project web, Skills (#1355); Council on api#131 (#1357); api, Settings (#1363) |
 | Automations | What starts work on its own? | none yet | Automations (#1359); Check an event (#1359); Fix frontend issues (#1359); Fix frontend issues, Merging (#1315); Fix frontend issues, History (#1359); New automation (#1359); triage (#1359); Change triage (#1359); Watch and learning (#1359); Map (#1359) |
