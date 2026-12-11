@@ -24519,12 +24519,20 @@ read the row as invalid).
   for (the reason the fork check exists).
 - **A fork does not inherit the trigger's level as a choice**: the console's fork plan drops it, so a fork with no level
   picked continues at the level its source transcript holds (the trigger's level as the source's model ran it), and the
-  worker's skew row exempts a fork. REJECTED: keeping it, which turns the trigger's level into a strict choice nobody
-  made and refuses a fork onto a model that lacks it.
+  pickup read leaves a fork with what it carries. REJECTED: keeping it, which turns the trigger's level into a strict
+  choice nobody made and refuses a fork onto a model that lacks it.
+- **Read at pickup, the named locks' way (CORRECTED 2026-12-11, the review)**: a job that carries no level takes the one
+  its trigger names in the worker's live file, and a job that carries one keeps it (`makeFindThinkingLevel`, the reader
+  `makeFindLocks` uses). So a level set on a busy trigger reaches the jobs already queued, a stale receiver's job gets
+  it, and nothing is refused for it. REJECTED (the first version's): an `AUTHORED_NARROWING_FIELDS` row, whose strict
+  refusal turned every queued job of a trigger that gained a level, deploys waiting for a named lock among them, into a
+  `trigger-skew` refusal and a re-run for nothing a level narrows. It fails open where the file cannot be read, logged,
+  since a level decides how hard a job thinks and never whether it runs.
 - **Fails loudly across versions**: the field version (20) in the triggers file and job data holds every job on an older
   worker; a stamp on the key means a fork carrying a level waits too, which is the safe direction (an older worker would
-  read a trigger's level as a fork's). A stale receiver's job is refused `trigger-skew` (an `AUTHORED_NARROWING_FIELDS`
-  row), and an image without `runThinkingLevel` is refused before spend. A resumed transcript is written the level that
+  read a trigger's level as a fork's). A stale receiver's job takes the level at pickup, and an image without
+  `runThinkingLevel` is refused before spend. The near-miss sweep refuses keys 5.6.2 dropped, so the upgrade guide says to
+  run `pi-dispatch triggers check` with the release before a restart. A resumed transcript is written the level that
   ran when it differs, since pi records an explicit level only on a fresh session.
 - **Residual**: pi's search goes up first, so a model whose `xhigh` is withheld but whose `max` is mapped runs at `max`,
   which costs more than the trigger named; the record says so. An extension may change the level while a job runs; the
@@ -25013,6 +25021,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2026-12-11 (#1409, the review) | **`DES-TRIGGER-THINKING-CLAMPS-PER-MODEL` CORRECTED**: the level is read at pickup the named locks' way (a job that carries none takes its trigger's live level, one that carries a level keeps it), and the first version's `AUTHORED_NARROWING_FIELDS` row is REJECTED, since its strict refusal turned every queued job of a trigger that gained a level into `trigger-skew`; it fails open, logged, on an unreadable file; the near-miss sweep's upgrade step is named. |
 | 2026-12-11 (#1409, a trigger's thinking level) | **NEW `DES-TRIGGER-THINKING-CLAMPS-PER-MODEL`**: a trigger's `run.thinkingLevel` is a request each model runs at pi's `clampThinkingLevel` for it, never a refusal, since failover moves a job to models the level may not fit; it rides the job as `thinkingLevel` beside a fork's chosen level of the same name, told apart by `fork`, with `PI_RUN_THINKING_LEVEL` beside `PI_THINKING_LEVEL`, never both; a fork does not inherit the trigger's level as a choice; version 20 holds older workers, the skew row refuses a stale receiver's job, `runThinkingLevel` refuses an older image; rejected a second job key, reusing `PI_THINKING_LEVEL`, and a clamping fork. **`DES-STORE-VERSION-WHEN-NEEDED` AMENDED**: `FORK_THINKING_LEVELS` is pinned in both value tables, and the closed-list check holds a new member to more than a listed member needs in that store. **`DES-MANAGED-FORK-IS-A-NEW-LINEAGE` UNCHANGED, checked**: a fork's chosen level keeps its strict check and its recording. |
 | 2026-12-09 (#1354) | **`DES-BROWSER-FIRST-RUN-SETUP` AMENDED**, "Durable bootstrap": an installed entry refused for its mode alone is named with its path, its mode and what to run, never as a cache, in `up --console` and `service install --host-setup`; tightening the modes for the person was rejected. |
 | 2026-12-07 (#1254, the roadmap elsewhere) | **`DES-ROADMAPS` AMENDED**: the chat's moves and pins are proposals the person confirms, and why. |

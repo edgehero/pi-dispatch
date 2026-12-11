@@ -586,6 +586,26 @@ test("planRerun of a local run re-runs its folder, flow and task on this host's 
   }
 });
 
+test("planRerun of a chained child's folder run keeps the thinking level it carried, stamped for a worker that reads it (#1409)", live, async () => {
+  const v = await freshValkey();
+  const logsDir = join(tempDir("pd-1409-rerun-l-"), "logs");
+  try {
+    const folder = gitRepo("pd-1409-repo-");
+    const shared = await v.q("pi-jobs");
+    await shared.add("local", { kind: "local", folder, flow: "fix", task: "do it", chainDepth: 1, parentJobId: "local-parent", thinkingLevel: "xhigh", dataVersion: 20 }, { jobId: "local-think" });
+    writeRecord(logsDir, { jobId: "local-think", kind: "local", target: "local:x", outcome: "completed" });
+    const env = { PI_WORKER_NAME: "mini1" };
+    const planned = await planRerun({ url: URL12, logsDir, jobId: "local-think", env });
+    assert.deepEqual(planned.plan.job, { folder, flow: "fix", task: "do it", thinkingLevel: "xhigh" });
+    const ok = await enqueueRerun(planned.plan, { url: URL12, now: () => Date.UTC(2026, 9, 30, 12) });
+    assert.equal(ok.ok, true);
+    const queued = await (await v.q("pi-jobs@mini1")).getJob(ok.jobId);
+    assert.deepEqual([queued.data.thinkingLevel, queued.data.dataVersion], ["xhigh", 20]);
+  } finally {
+    await v.done();
+  }
+});
+
 test("planRerun of a cron run fires its trigger as the file says now (`pi-dispatch run --trigger`'s path)", live, async () => {
   const v = await freshValkey();
   const dir = tempDir("pd-642-rerun-c-");

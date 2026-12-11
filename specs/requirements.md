@@ -6626,9 +6626,13 @@ writes retain their existing interactive confirmation. This adds no unattended p
   could pick a level (`REQ-MANAGED-RUN-FORK`), and the runner refused a level the fork's model lacked.
 - **Statement**: A trigger may set `run.thinkingLevel` (`INT-TRIGGERS-FILE-CONTRACT`), one of pi's seven levels (`off`,
   `minimal`, `low`, `medium`, `high`, `xhigh`, `max`). Every job the trigger queues shall ask pi for that level: a forge
-  job of every kind, a cron run on a folder or a repository, a local event command, a roadmap drive's start, the
-  console's re-run, a recovery, a retry and a job chained after it (from its parent's data, never its request file). A
-  watch rule takes none. Without the field nothing changes: the job runs at pi's default and its data carries no key.
+  job of every kind, a cron run on a folder or a repository, a local event command, a roadmap drive's start, a merge
+  grant's review, the console's re-run (a folder run's too, of a job that carried one), a recovery, a retry and a job
+  chained after it (from its parent's data, never its request file). A watch rule takes none. Without the field nothing
+  changes: the job runs at pi's default and its data carries no key. AMENDED 2026-12-11 (#1409, the review): **at
+  pickup a job that carries no level takes the one its trigger names in the worker's live triggers file**, the named
+  locks' route (`REQ-NAMED-LOCKS`), and a job that carries one keeps it, so a level set on a busy trigger reaches the
+  jobs it already has queued and none is refused for it.
 - **A request, never a refusal**: each model a job actually runs on, its primary or a fallback on a later attempt
   (`REQ-MODEL-POLICY`, its reviewed failover), runs at pi's `clampThinkingLevel(model, level)` at the pinned version: the level where the model
   has it, else the nearest above, else the nearest below, and `off` without reasoning. A fallback that lacks the level
@@ -6640,12 +6644,14 @@ writes retain their existing interactive confirmation. This adds no unattended p
   the file sets one, a person sets it there (`REQ-OPERATOR-CONSOLE-ACTIONS`), a raise is said as more spend in the
   preview, and `pi-dispatch triggers check` lists each trigger's level. No model-callable tool can set it.
 - **Fails loudly**: a value outside the list, or a near miss of the key, refuses the file with a reason that names the
-  key and the list and never the value. A worker too old to honour it holds the job (`newer-release`: the triggers file
-  and the job data are version 20); a job a stale receiver dropped it from is refused `trigger-skew`; a job image that
-  does not declare `runThinkingLevel` is refused before spend (`job-image-run-thinking-level-unsupported`). No job runs at
-  `medium` without saying so.
+  key and the list and never the value (a near miss 5.6.2 dropped refuses the file now: `pi-dispatch triggers check`
+  and doctor name the key and the fix, and the upgrade guide says to run the check first). A worker too old to honour it
+  holds the job (`newer-release`: the triggers file and the job data are version 20); a job a stale receiver queued
+  without it takes it at pickup; a job image that does not declare `runThinkingLevel` is refused before spend
+  (`job-image-run-thinking-level-unsupported`). No job runs at `medium` without saying so: a pickup that cannot read its
+  triggers file runs a job that carries none as it arrived and logs `thinking_level_last_good`.
 - **Acceptance**: worker/test/trigger-thinking-level.test.mjs (the loader on every trigger kind and its refusals, every
-  builder and the stamp, the skew row and the fork exemption, the container's variable, the image gate, the record and
+  builder and the stamp, the live read at pickup and the exempt copies of a run, the container's variable, the image gate, the record and
   the processor never refusing a trigger's level for its model), receiver/test/trigger-forwarding.test.mjs (every route
   of every filter), worker/test/outbox.test.mjs (the chained child), worker/test/triggers-check.test.mjs,
   image/runner/test/run-thinking-level.test.mjs (the parse, the clamp and the resume on a real pinned session, the exit
@@ -12691,6 +12697,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-11 (#1409, the review) | **`REQ-TRIGGER-THINKING-LEVEL` AMENDED**: a job that carries no level takes its trigger's from the worker's live triggers file at pickup, and one that carries a level keeps it (the named locks' route), so a level set on a busy trigger reaches its queued jobs; it is no longer refused as `trigger-skew`, a stale receiver's job takes the level at pickup, and a pickup that cannot read the file runs the job as it arrived and logs it. A merge grant's review and a folder run's console re-run carry it too. A near miss 5.6.2 dropped now refuses the file, so the upgrade guide says to run `pi-dispatch triggers check` first; the check and doctor name the key and the fix. `REQ-NAMED-LOCKS` UNCHANGED, checked (its reader is now shared, its answers as before). |
 | 2026-12-11 (#1409, a trigger's thinking level) | **NEW `REQ-TRIGGER-THINKING-LEVEL`**, beside `REQ-NAMED-LOCKS`: a trigger sets `run.thinkingLevel`, one of pi's seven levels; every job it queues asks pi for it (forge jobs of every kind, cron on a folder or a repository, local event commands, a roadmap drive's start, the console's re-run, a recovery, a retry, a chained child from its parent's data), a watch rule takes none, and without it nothing changes. Each model a job runs on, a fallback included, runs at pi's `clampThinkingLevel` for that model and never refuses the job; a resumed session runs at it and the transcript records it; the run record states requested and effective. A value outside the list refuses the file naming the key and the list, never the value; an older worker holds the job (version 20), a stale receiver's job is refused `trigger-skew`, an older image is refused before spend. **`REQ-MANAGED-RUN-FORK` UNCHANGED, checked**: a fork's chosen level keeps its strict check, and a fork does not take the trigger's level as its choice. `REQ-MODEL-POLICY` UNCHANGED, checked (its reviewed failover: selection, cooldowns and replay are as before); only the level each attempt runs at follows its model. `REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED in kind: `trigger-run-set` takes one more key. |
 | 2026-12-10 (#1394, named locks: the console) | **`REQ-NAMED-LOCKS` AMENDED**, NEW bullet "Where a person sees and sets them": Fleet's Locks tab (each lock, its triggers, state, holder and claim, who waits oldest first and when each gives up), the lock on every waiting run, One at a time with on a trigger's page (a person's, its removal a widening line), the wait limit in Settings, Connections. **`REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked**: One at a time with is `trigger-run-set` for the key `locks`, a person's action already, no new action. |
 | 2026-12-10 (#1394, named locks: the field and the carried list) | **NEW `REQ-NAMED-LOCKS`**, beside `REQ-SCOPED-LIMITS`: a trigger names up to four locks in `run.locks`; every job of every trigger naming one runs one at a time in any repository and on any host, held from pickup until its container is gone, given back on every end and kept by a container whose stop did not take; waiting is a deferral, oldest first, several locks taken all at once or none, holding no slot, named `lock-busy` with the lock and its holder; applied at pickup; the list a job takes is the union of the one it was queued with and its own host's live file; fleet-wide through Valkey and waiting when Valkey cannot be read; `PI_LOCK_WAIT_MAX_MS`, 2 hours by default from when the job first met any of its locks on Valkey's clock, then `lock-wait-expired`; the refusal `lock-invalid`, and no refusal for a job whose trigger changed (it takes the locks it carries); the check's refusals; the known gaps; the 10 Dec acceptance. **`REQ-SCOPED-LIMITS` UNCHANGED, checked**: a lock is no limits row, and the `lock:` prefix is reserved there (`INT-SCOPED-LIMITS-FILE-CONTRACT`). |

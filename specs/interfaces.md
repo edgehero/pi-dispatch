@@ -6942,16 +6942,24 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `reasoningLevel`, `reasoningEffort`, `effort` after `mcpKeySkeleton`, and a key outside plain ASCII by the position
   rule); `on.thinkingLevel` is not a field. `TRIGGER_RUN_FIELD_VERSIONS.thinkingLevel` is 20 and
   `JOB_DATA_FIELD_VERSIONS.thinkingLevel` is 20. The receiver's groups and filters, the queue's forge and local builders,
-  the console's job builder (`runFieldsOf`), the cron template (`localRunData`, `cronForgeRunData`), a local event's job
-  and a roadmap drive's real start (`DRIVE_RUN_FIELDS`) carry it to the job as `thinkingLevel`, at JOB level, never
-  inside `trigger`; a recovery and a retry keep it; a chained child inherits its parent's from job data (never from the
-  request file), but not a managed fork's. A job WITHOUT `fork` that carries it is a trigger's level, a request: the
+  the console's job builder (`runFieldsOf`) and its folder re-run (`randomRerunFields`, a level the job carried), the
+  cron template (`localRunData`, `cronForgeRunData`), a local event's job, a roadmap drive's real start
+  (`DRIVE_RUN_FIELDS`) and a merge grant's review (`REVIEW_CARRIED`) carry it to the job as `thinkingLevel`, at JOB level,
+  never inside `trigger`; a recovery and a retry keep it; a chained child inherits its parent's from job data (never from
+  the request file), but not a managed fork's. A job WITHOUT `fork` that carries it is a trigger's level, a request: the
   worker never refuses it for the job's model, it reaches the runner as `PI_RUN_THINKING_LEVEL`
   (`INT-CONTAINER-JOB-INPUTS`), and the session runs at pi's `clampThinkingLevel` for the attempt's model. A job WITH
   `fork` keeps `INT-MANAGED-FORK-CONTRACT`'s strict check; the console's fork plan drops the trigger's level, so a fork
-  carries a level only when a person picked one. It IS an `AUTHORED_NARROWING_FIELDS` row, with a fork `exempt`: a job
-  that reached the worker without the level its authored entry sets is refused `trigger-skew`, since otherwise it would
-  run at `medium` on a clean record. A job carrying a value outside the list is refused `thinking-level-unsupported`
+  carries a level only when a person picked one. CORRECTED 2026-12-11 (#1409, the review): it is NOT an
+  `AUTHORED_NARROWING_FIELDS` row, whose strict refusal turned every queued job of a trigger that gained a level into a
+  `trigger-skew` refusal. The processor reads it at pickup instead (`makeFindThinkingLevel`, `run.locks`' route over the
+  same cached reader and identity, `rawEntryOfJob`): a job that carries a level keeps it; one that carries none takes the
+  level its trigger names in the worker's LIVE file, so a level set on a busy trigger reaches its queued jobs and a job a
+  receiver below version 20 queued without it still gets it; a copy of a run (`THINKING_LEVEL_EXEMPT_FIELDS`: a chained
+  child, a fork, a watch job) and a job that is no trigger's run keep what they carry. It fails open: a file never read
+  well, or a trigger the file no longer holds as it was, leaves the job as it arrived (`thinking_level_last_good` logged),
+  since a level never decides whether a job runs. The record's `requested` is the job data's level, else the one the
+  pickup read (`thinkingRequested`). A job carrying a value outside the list is refused `thinking-level-unsupported`
   before spend. The console shows the level where the file sets one and sets it through `trigger-run-set`.
 - **`run.kind` selects the forge; `on.type` is shared.** A label is a label and a comment is a comment on
   any forge, so the trigger types and their `{any, all, none}` predicates are identical. The **action**
@@ -19506,7 +19514,7 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   which needs `runThinkingLevel` instead, `INT-TRIGGERS-FILE-CONTRACT`), otherwise pickup returns
   `job-image-fork-unsupported`. A fork's chosen level is still checked strictly against its one model before spend and
   in the runner; the console's fork plan drops the trigger's `run.thinkingLevel`, so with no level picked the fork
-  continues at its transcript's level, and the worker's skew check exempts a fork from that row. A fork carrying a level
+  continues at its transcript's level, and the worker's pickup read leaves a fork with what it carries. A fork carrying a level
   is stamped job data version 20. `PI_FORK_ENTRY` and `PI_FORK_POSITION` are emitted together
   from validated job lineage, and require a staged `PI_SESSION_FILE`. Combining fork selection with command/recovery
   flags is refused. Recovery of an existing managed fork omits `PI_FORK_ENTRY` and `PI_FORK_POSITION` and uses its
@@ -21083,6 +21091,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-11 (#1409, the review) | **`INT-TRIGGERS-FILE-CONTRACT` CORRECTED**, the `run.thinkingLevel` bullet: it is not an `AUTHORED_NARROWING_FIELDS` row; the processor reads it at pickup (`makeFindThinkingLevel`, `run.locks`' route and reader): a job that carries a level keeps it, one that carries none takes its trigger's live level, a copy of a run keeps what it carries, and an unreadable file leaves the job as it arrived; `REVIEW_CARRIED` and the console's folder re-run carry it. **`INT-MANAGED-FORK-CONTRACT` AMENDED**, Runner environment: the pickup read, not the skew check, leaves a fork with what it carries. **`INT-RUN-HISTORY-FILE-CONTRACT`** UNCHANGED in shape, checked: `requested` may come from the pickup's read. |
 | 2026-12-11 (#1409, a trigger's thinking level) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: NEW "Version 20" paragraph and NEW `run.thinkingLevel` bullet: one of `FORK_THINKING_LEVELS` on every trigger kind but a watch rule, a value outside the list or a near miss refused naming the key and the list and never the value, `TRIGGER_RUN_FIELD_VERSIONS.thinkingLevel` and `JOB_DATA_FIELD_VERSIONS.thinkingLevel` 20, carried to every job as `thinkingLevel` (a chained child from its parent's data, not a fork's), a request clamped per model where a job has no `fork`, an `AUTHORED_NARROWING_FIELDS` row with a fork exempt; the closed-list sentence now asks a new `FORK_THINKING_LEVELS` member for a rule in both value tables, above the field's own version. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: NEW `PI_RUN_THINKING_LEVEL`, never beside `PI_THINKING_LEVEL`, capability `runThinkingLevel`. **`INT-SDK-SESSION-OPTIONS` AMENDED**, (l)4: a trigger's level is passed unchecked and pi clamps it (`clampThinkingLevel` verified at the 1.9.0 pin: up first, then down), winning over a resumed transcript's, and the runner appends the level that ran where the transcript's differs. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: `thinkingLevel` on every exit line once the session exists, for a job handed a level; two config refusals. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: conditional `thinking: { requested, effective }`; the reason enum gains `job-image-run-thinking-level-unsupported` and names `thinking-level-unsupported`. **`INT-MANAGED-FORK-CONTRACT` AMENDED**, Runner environment: `fork` is needed for `job.fork` alone; a fork's chosen level keeps its strict check, the fork plan drops the trigger's level, the skew row exempts a fork, a fork carrying a level is stamped 20. UNCHANGED, checked: `INT-REASON-CATALOG` (two rows added, its shape and both-ways bolt as before), `INT-NAMED-LOCK-KEYS`, `INT-DEFER-REASON-KEY` (an older worker's hold is the existing `newer-release`), every Valkey key family. |
 | 2026-12-06 (#1233, #1234, #1252, #1235) | **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**, NEW paragraph "Role choice": `roleChoice` on a run whose roles were chosen from candidates, and the reason `auth-model-not-offered`. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: a `resident:paused` row may hold `for`. **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**: an `openai-chatgpt` row reaches only pi's `openai-codex` catalog. **`INT-FLEET-CHAT-CHANNEL` AMENDED**: the fail reason `model-not-offered`. **`INT-CONSOLE-CHAT-API` AMENDED**: `POST /api/chat` takes `answer`, a form card's answer. |
 | 2026-12-06 (#1219, what a ChatGPT model showed) | **`INT-CONSOLE-CHAT-API` AMENDED**: the console names each answer `m<turn>` in its stream's `start` and in the kept answer, so a card confirmed on the page carries the kept card's key; a card's key may hold `\|`. Before, every card a ChatGPT model made stayed waiting after its confirm (a 400 on its note), and a card confirmed with no reload came back waiting on the next page. **Code evidence**: admin/src/console/chat-api.mjs -> postChat; admin/src/chat-service.mjs -> NOTE_KEY_RE. |

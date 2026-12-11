@@ -546,6 +546,14 @@ test("issue #1409: each trigger's thinking level is listed by row, and a level t
 	assert.equal(refused.err.includes("ultra"), false, "the value is never echoed");
 	const unstamped = deployment({ "triggers.json": { version: 19, triggers: [build] }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}` });
 	assert.match((await check(unstamped)).err, /run\.thinkingLevel needs triggers file version 20, and the file declares 19/);
+	// A near miss that loaded on 5.6.2 (an unknown key was dropped there) is refused now: the check names the key and the fix,
+	// so an operator runs it with the new release before restarting a worker on the file.
+	for (const key of ["thinking", "effort", "reasoning"]) {
+		const near = deployment({ "triggers.json": { triggers: [{ on: LABEL.on, run: { kind: "github", flow: "fix", [key]: "high" } }] }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}` });
+		const got = await check(near);
+		assert.equal(got.code, 1, key);
+		assert.match(got.err, new RegExp(`run\\.${key} is not a field -- did you mean run\\.thinkingLevel\\?`), key);
+	}
 });
 
 test("issue #1394: each named lock is listed with the triggers that name it, and a lock the loader refuses is named in its refusal", async () => {

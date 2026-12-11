@@ -6,7 +6,9 @@ import { triggersFileText } from "@edgehero/pi-dispatch/triggers-file";
 import { NOW } from "../../launch/fixture-deployment.mjs";
 import { createFileFormActions, TRIGGER_RUN_PERSON_KEYS } from "../src/file-forms.mjs";
 import { triggerEntryDigest } from "../src/trigger-edit-core.mjs";
-import { normalizeTriggerForDisplay } from "../src/read-model.mjs";
+import { normalizeTriggerForDisplay, readTriggers } from "../src/read-model.mjs";
+import { triggerListOf } from "../src/trigger-list.mjs";
+import { randomRerunFields } from "../src/job-actions.mjs";
 import { HAND_FIELDS, triggerRun } from "../src/console/panels/trigger.mjs";
 import { runFieldsLines } from "../src/console/actions.mjs";
 import { planRunFork } from "../src/run-fork.mjs";
@@ -36,18 +38,24 @@ test("Change another field: a raise is said as spend on its own line, a lowering
   const forms = createFileFormActions({ paths: { triggersPath, auditLogPath: join(dir, "audit.jsonl") }, now: () => NOW });
   const who = { surface: "console", role: "operator" };
   const widens = (preview) => (preview.summary ?? []).filter((line) => line.startsWith("This widens what its jobs may do."));
+  const tail = ", jobs already queued without a level too, which is more tokens on every call (each model runs at the nearest level it has).";
   const plain = { on: ENTRY.on, run: { kind: "github", flow: "build" } };
   write(plain);
   const raised = forms.preview("trigger-run-set", { index: 0, pageDigest: triggerEntryDigest(plain), key: "thinkingLevel", value: "xhigh" }, who);
   assert.ok(Array.isArray(raised.summary), JSON.stringify(raised));
-  assert.deepEqual(widens(raised), ["This widens what its jobs may do. Spend: its jobs think at xhigh, where they used pi's default, medium, which is more tokens on every call (each model runs at the nearest level it has)."]);
+  assert.deepEqual(widens(raised), [`This widens what its jobs may do. Spend: its jobs think at xhigh, where they used pi's default, medium${tail}`]);
   assert.deepEqual(widens(forms.preview("trigger-run-set", { index: 0, pageDigest: triggerEntryDigest(plain), key: "thinkingLevel", value: "low" }, who)), [], "below pi's default narrows");
+  assert.deepEqual(widens(forms.preview("trigger-run-set", { index: 0, pageDigest: triggerEntryDigest(plain), key: "thinkingLevel", value: "medium" }, who)), [], "pi's default, written out, changes nothing");
   write(ENTRY);
   const body = { index: 0, pageDigest: triggerEntryDigest(ENTRY), key: "thinkingLevel" };
-  assert.deepEqual(widens(forms.preview("trigger-run-set", { ...body, value: "max" }, who)), ["This widens what its jobs may do. Spend: its jobs think at max, where they thought at xhigh, which is more tokens on every call (each model runs at the nearest level it has)."]);
+  assert.deepEqual(widens(forms.preview("trigger-run-set", { ...body, value: "max" }, who)), [`This widens what its jobs may do. Spend: its jobs think at max, where they thought at xhigh${tail}`]);
   assert.deepEqual(widens(forms.preview("trigger-run-set", { ...body, value: "high" }, who)), [], "a lowering narrows");
   assert.deepEqual(widens(forms.preview("trigger-run-set", body, who)), [], "removing xhigh goes back to medium, which narrows");
   assert.match(forms.preview("trigger-run-set", { ...body, value: "ultra" }, who).refusal ?? "", /run\.thinkingLevel must be one of off, minimal, low, medium, high, xhigh, max/);
+  // Removing a level BELOW pi's default raises the jobs to it: absent is medium on both sides, never "below every level".
+  const low = { on: ENTRY.on, run: { kind: "github", flow: "build", thinkingLevel: "low" } };
+  write(low);
+  assert.deepEqual(widens(forms.preview("trigger-run-set", { index: 0, pageDigest: triggerEntryDigest(low), key: "thinkingLevel" }, who)), [`This widens what its jobs may do. Spend: its jobs think at pi's default, medium, where they thought at low${tail}`]);
 });
 
 test("a re-run's preview names the level only when the trigger sets one", () => {
@@ -69,4 +77,22 @@ test("a fork of a trigger's run does not take the trigger's level as its own cho
   assert.equal(Object.hasOwn(inherited.plan.runFields, "thinkingLevel"), false, "and its preview does not say the trigger's");
   const chosen = await planRunFork({ ...request, ...deps, thinking: "low" });
   assert.equal(chosen.plan.job.thinkingLevel, "low", "a level the person picks is the fork's, checked strictly against its model");
+});
+
+test("the trigger list chips the level and the read-only trigger read carries it; a folder re-run keeps a level its job carried", () => {
+  const row = (run) => triggerListOf({ snapshot: { readAt: NOW, triggers: { triggers: [{ index: 0, ...normalizeTriggerForDisplay({ on: ENTRY.on, run }) }] } }, now: NOW });
+  const chipsOf = (list) => (list.rows ?? list.triggers ?? list.lanes?.flatMap((l) => l.rows ?? []) ?? []).flatMap((r) => r.chips ?? []);
+  assert.ok(chipsOf(row(ENTRY.run)).some((c) => c.kind === "costs-more" && c.text === "thinks at xhigh"), JSON.stringify(row(ENTRY.run)).slice(0, 400));
+  assert.ok(chipsOf(row({ ...ENTRY.run, thinkingLevel: "low" })).some((c) => c.kind === "narrows" && c.text === "thinks at low"));
+  assert.equal(chipsOf(row({ kind: "github", flow: "build" })).some((c) => /thinks at/.test(c.text)), false, "none where the file sets none");
+  // dispatch_triggers lists readTriggers' rows (read-model's display normalizer), so the level is there by name.
+  const dir = tempDir("pd-1409-read-");
+  const triggersPath = join(dir, "triggers.json");
+  writeFileSync(triggersPath, triggersFileText([ENTRY], { triggers: [ENTRY] }));
+  assert.equal(readTriggers({ triggersPath }).triggers[0].thinkingLevel, "xhigh");
+  // A folder run's re-run (a chained child's, say) keeps the level its job carried; a fork's chosen level is not kept.
+  assert.equal(randomRerunFields({ folder: "/srv/a", flow: "fix", thinkingLevel: "xhigh", chainDepth: 1 }).thinkingLevel, "xhigh");
+  assert.equal(randomRerunFields({ folder: "/srv/a", flow: "fix", thinkingLevel: "xhigh", modelSelection: { strategy: "random", candidates: ["a/b"] } }).thinkingLevel, "xhigh", "beside a pool's grants too");
+  assert.equal(Object.hasOwn(randomRerunFields({ folder: "/srv/a", flow: "fix" }), "thinkingLevel"), false);
+  assert.equal(Object.hasOwn(randomRerunFields({ folder: "/srv/a", flow: "fix", thinkingLevel: "high", fork: { id: "b".repeat(32) } }), "thinkingLevel"), false);
 });

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { containerEnvOf } from "./helpers/container-env.mjs";
 import { isThinkingLevelNearMiss, parseTriggers, parseTriggersDocument, RESERVED_ENV_NAMES, TRIGGERS_FILE_VERSION, TRIGGER_RUN_FIELD_VERSIONS, triggersFileVersionFor } from "../src/triggers.mjs";
-import { AUTHORED_NARROWING_FIELDS, makeCheckWaitSkew } from "../src/triggers-file.mjs";
+import { AUTHORED_NARROWING_FIELDS, makeCheckWaitSkew, makeFindThinkingLevel, THINKING_LEVEL_EXEMPT_FIELDS } from "../src/triggers-file.mjs";
 import { FORK_THINKING_LEVELS } from "../src/fork-job.mjs";
 import { localRunData } from "../src/local-job.mjs";
 import { cronForgeRunData, loadSchedules } from "../src/schedules.mjs";
@@ -110,18 +110,40 @@ test("the level rides every job a trigger queues, stamped job data version 20; a
 	assert.equal(recoveryDataOf(stored[0], { runId: "gh-1", n: 1, recoverBy: 1 }).thinkingLevel, "xhigh");
 });
 
-/** A triggers file the skew check reads, raw, with one label trigger at index 0. */
-const skewFile = (run) => ({ readFileSync: () => JSON.stringify({ version: 20, triggers: [{ on: { type: "label", any: ["pi:go"] }, run: { kind: "github", flow: "fix", ...run } }] }) });
-const arrived = (extra = {}) => ({ trigger: { matched: { index: 0, type: "label" } }, kind: "github", flow: "fix", ...extra });
+/** A triggers file the live reads see, with one label trigger at index 0; `text` may be swapped to rewrite or break it. */
+function liveFile(run, { version = 20 } = {}) {
+	const file = { text: JSON.stringify({ version, triggers: [{ on: { type: "label", any: ["pi:go"] }, run: { kind: "github", flow: "fix", ...run } }] }), mtimeMs: 1 };
+	return { file, fs: { statSync: () => ({ mtimeMs: file.mtimeMs, size: file.text.length }), readFileSync: () => file.text } };
+}
+const arrived = (extra = {}) => ({ trigger: { matched: { index: 0, type: "label", label: "pi:go" } }, kind: "github", flow: "fix", ...extra });
 
-test("a job a stale producer dropped the level from is refused as trigger-skew, naming the field; a managed fork is exempt", async () => {
-	assert.ok(AUTHORED_NARROWING_FIELDS.some((row) => row.key === "thinkingLevel"));
-	const check = makeCheckWaitSkew({ triggersPath: "/t.json", fs: skewFile({ thinkingLevel: "xhigh" }) });
-	assert.deepEqual(await check(arrived()), { skewed: true, field: "thinkingLevel" }, "a receiver below version 20 dropped it: it would run at medium");
-	assert.deepEqual(await check(arrived({ thinkingLevel: "xhigh" })), { ok: true });
-	// A fork's level is the one a person chose for it, or none (it continues at its transcript's), so carrying none drops nothing.
-	assert.deepEqual(await check(arrived({ fork: { id: "b".repeat(32) } })), { ok: true });
-	assert.deepEqual(await makeCheckWaitSkew({ triggersPath: "/t.json", fs: skewFile({}) })(arrived()), { ok: true }, "nothing authored, nothing missing");
+test("a job queued with no level takes its trigger's live level at pickup, one that carries a level keeps it, and none is refused for it", async () => {
+	// Not a skew row: a level set on a busy trigger must reach the jobs it already has queued, never refuse them.
+	assert.equal(AUTHORED_NARROWING_FIELDS.some((row) => row.key === "thinkingLevel"), false);
+	assert.deepEqual(await makeCheckWaitSkew({ triggersPath: "/t.json", fs: liveFile({ thinkingLevel: "xhigh" }).fs })(arrived()), { ok: true }, "a job queued before the level was set is not refused");
+	const { file, fs } = liveFile({ thinkingLevel: "xhigh" });
+	const logs = [];
+	const find = makeFindThinkingLevel({ triggersPath: "/t.json", fs, log: (event, fields) => logs.push({ event, ...fields }) });
+	assert.equal(find(arrived()), "xhigh", "queued before the field was added: it runs at the live level");
+	assert.equal(find(arrived({ thinkingLevel: "high" })), "high", "a level the job carries is kept, whatever the file says now");
+	assert.equal(find(arrived({ thinkingLevel: "ultra" })), "ultra", "a carried value is returned as it is, for the processor to refuse");
+	for (const key of THINKING_LEVEL_EXEMPT_FIELDS) assert.equal(find(arrived({ [key]: key === "fork" ? { id: "b".repeat(32) } : 1 })), undefined, `${key}: a copy of a run keeps what it carries`);
+	assert.equal(find({ kind: "local", folder: "/srv/a", flow: "fix" }), undefined, "a job that is no trigger's run has no entry to read");
+	assert.equal(find(arrived({ flow: "other" })), undefined, "a trigger the file no longer holds as it was adds nothing");
+	// A level taken off the trigger: a queued job with none runs at pi's default, one that carries it keeps it.
+	file.text = JSON.stringify({ triggers: [{ on: { type: "label", any: ["pi:go"] }, run: { kind: "github", flow: "fix" } }] });
+	file.mtimeMs = 2;
+	assert.equal(find(arrived()), undefined);
+	// A file that breaks after a good read is answered from the last good one, said once; one never read well fails open.
+	file.text = JSON.stringify({ version: 20, triggers: [{ on: { type: "label", any: ["pi:go"] }, run: { kind: "github", flow: "fix", thinkingLevel: "max" } }] });
+	file.mtimeMs = 3;
+	assert.equal(find(arrived()), "max");
+	file.text = "{ broken";
+	file.mtimeMs = 4;
+	assert.equal(find(arrived()), "max", "the last version that validated");
+	assert.deepEqual(logs, [{ event: "thinking_level_last_good", why: "invalid", kept: true }]);
+	const never = makeFindThinkingLevel({ triggersPath: "/t.json", fs: { statSync: () => ({ mtimeMs: 1, size: 1 }), readFileSync: () => "{ broken" } });
+	assert.equal(never(arrived()), undefined, "fails open: a level decides how hard a job thinks, never whether it runs");
 });
 
 test("the container gets a trigger's level as PI_RUN_THINKING_LEVEL and a fork's as PI_THINKING_LEVEL, never both, and neither name can be bound", async () => {
@@ -237,6 +259,36 @@ function harness(overrides = {}) {
 	return { deps, calls, seen };
 }
 const ISSUE = { kind: "github", repo: "org/repo", target: { type: "issue", number: 7 }, flow: "build", provider: "anthropic", model: "m", maxTurns: 10, trigger: { deliveryId: "11111111-1111-4111-8111-111111111111" } };
+
+test("the processor runs a job queued before its trigger gained a level at the live level, and the record says it asked for it", async () => {
+	const { fs } = liveFile({ thinkingLevel: "xhigh" });
+	const h = harness({ findThinkingLevel: makeFindThinkingLevel({ triggersPath: "/t.json", fs }) });
+	const job = { ...ISSUE, flow: "fix", trigger: { ...ISSUE.trigger, matched: { index: 0, type: "label", label: "pi:go" } } };
+	const result = await runJob(job, h.deps);
+	assert.equal(result.outcome, "completed", JSON.stringify(result));
+	assert.equal(h.seen.job.thinkingLevel, "xhigh", "the container gets the live level");
+	assert.equal(result.thinkingRequested, "xhigh");
+	assert.deepEqual(buildRecord({ job: { id: "gh-1", name: "github", data: job }, result, startedAt: 0, endedAt: 1 }).thinking, { requested: "xhigh", effective: "high" }, "requested from the pickup's read, effective from the runner");
+	const kept = harness({ findThinkingLevel: makeFindThinkingLevel({ triggersPath: "/t.json", fs }) });
+	await runJob({ ...job, thinkingLevel: "low" }, kept.deps);
+	assert.equal(kept.seen.job.thinkingLevel, "low", "a job that carries a level keeps it");
+	const none = harness();
+	const plain = await runJob(job, none.deps);
+	assert.equal(Object.hasOwn(none.seen.job, "thinkingLevel"), false, "no live read wired: the job runs as it arrived");
+	assert.equal(Object.hasOwn(plain, "thinkingRequested"), false);
+});
+
+test("a retried attempt's record keeps the level the session ran at: a throw after the container carries it", async () => {
+	// Exit 1 is an infrastructure failure the queue retries: the processor throws, and the record is built from the throw.
+	const h = harness({ runContainer: async ({ job }) => { h.seen.job = job; return { code: 1, aborted: false, thinkingLevel: "high" }; } });
+	await assert.rejects(runJob({ ...ISSUE, thinkingLevel: "xhigh" }, h.deps), (error) => {
+		assert.equal(error.name, "InfraRetry");
+		assert.equal(error.thinkingLevel, "high");
+		assert.equal(error.thinkingRequested, "xhigh");
+		assert.deepEqual(buildRecord({ job: { id: "gh-1", name: "github", data: ISSUE }, error, startedAt: 0, endedAt: 1 }).thinking, { requested: "xhigh", effective: "high" });
+		return true;
+	});
+});
 
 test("a trigger's level never refuses a job for its model, which runs at its nearest level; only a value outside pi's seven is refused, before spend", async () => {
 	// `checkThinking` is a fork's strict check; the default answers "unsupported", so reaching it would refuse this job.

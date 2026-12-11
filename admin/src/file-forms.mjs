@@ -95,8 +95,10 @@ const WIDENS = Object.freeze({
   github: (b, a) => (a === true && b !== true ? "A forge token: its jobs get the per-job GitHub token." : null),
   auxiliaryModels: (b, a) => (added(b, a).length ? `Billing: its jobs may also bill ${listed(added(b, a))}.` : null),
   // Issue #1409: a higher thinking level is more output tokens on every call its jobs make, so a raise is said on its own
-  // line. pi's order, `THINKING_ORDER`; an unknown word is the loader's refusal, never a widening this line can judge.
-  thinkingLevel: (b, a) => (THINKING_ORDER.indexOf(a) > THINKING_ORDER.indexOf(b ?? "medium") ? `Spend: its jobs think at ${a}${b === undefined ? ", where they used pi's default, medium" : `, where they thought at ${b}`}, which is more tokens on every call (each model runs at the nearest level it has).` : null),
+  // line. Absent is pi's default, `medium`, on BOTH sides: removing `low` raises the jobs to `medium`, and indexOf of an
+  // absent level would read as below every level and say nothing. pi's order, `THINKING_ORDER`; an unknown word is the
+  // loader's refusal, never a widening this line can judge. A job already queued with no level takes the new one at pickup.
+  thinkingLevel: (b, a) => (THINKING_ORDER.indexOf(a ?? "medium") > THINKING_ORDER.indexOf(b ?? "medium") ? `Spend: its jobs think at ${a === undefined ? "pi's default, medium" : a}${b === undefined ? ", where they used pi's default, medium" : `, where they thought at ${b}`}, jobs already queued without a level too, which is more tokens on every call (each model runs at the nearest level it has).` : null),
   replicas: (b, a) => (grew(b ?? 1, a) ? `Spend: each event starts up to ${a} sandboxes.` : null),
   gateBudgetRaiseUsd: (b, a) => (grew(b, a) ? `Spend: an approval may raise a job's cap by up to $${a}.` : null),
   maxMinutes: (b, a) => (a === undefined && b !== undefined ? "Time: its jobs run under the deployment's time limit." : grew(b, a) ? `Time: its jobs may run up to ${a} minutes.` : null),

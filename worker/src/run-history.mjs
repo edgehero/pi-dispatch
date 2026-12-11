@@ -1423,7 +1423,8 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 	const fork = recordedFork(data.fork, sourceModel(result, error));
 	const kind = data.kind ?? job.name;
 	const source = result ?? error ?? {};
-	const thinking = recordedThinking(data.thinkingLevel, source.thinkingLevel);
+	// The level the job asked for: its own data's, else the one the pickup read from its live trigger (`thinkingRequested`, issue #1409).
+	const thinking = recordedThinking(data.thinkingLevel ?? source.thinkingRequested, source.thinkingLevel);
 	const progress = recordedProgress(source.progress);
 	const recoveryOf = recordedRecoveryOf(data.recoveryOf);
 	const recovered = recordedRecovered(source.recovered);

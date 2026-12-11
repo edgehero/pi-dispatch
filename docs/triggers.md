@@ -1129,18 +1129,27 @@ deploy or bench think hard while small jobs stay at pi's default:
   what the trigger asked for and the level its session started at, off the runner's signed exit line (`effective` is
   null when no container reported one). The worker log of the job says the same (`thinking_level`).
 - **Everything the trigger queues carries it**: a forge job of any kind, a cron run (on a folder or a repository), a
-  local event command, a roadmap drive's start, the console's re-run, a recovery, a retry and a job chained after a
-  run (from its parent's data, never from the request file). A resumed session runs at the trigger's level, not the
-  level its transcript holds, and the transcript is written the level that ran.
+  local event command, a roadmap drive's start, a merge grant's review, the console's re-run (a folder run's too, of a
+  job that carried one), a recovery, a retry and a job chained after a run (from its parent's data, never from the
+  request file). A resumed session runs at the trigger's level, not the level its transcript holds, and the transcript
+  is written the level that ran.
+- **A level you set reaches the jobs already queued.** At pickup, a job that carries no level takes the one its
+  trigger names in the worker's own triggers file now, the way [named locks](locks.md) are read; a job that carries a
+  level keeps it. So setting `xhigh` on a busy trigger runs its waiting jobs at `xhigh`, and none is refused for it.
+  Taking the level off runs the waiting jobs that carry none at `medium`, and the ones that carry it at their level.
 - **A managed fork keeps its own rule.** A level picked in the fork form is checked against the one model the fork runs
   and refused as `thinking-level-unsupported` when that model does not have it ([chat](chat.md)). A fork with no level
   picked continues at the level its source transcript holds, which is the trigger's level as the source's model ran it.
-- **Older hosts and images wait or refuse; none runs it at `medium`.** The field makes the file `"version": 20` and
-  the job's data version 20, so an older worker holds every job and an older receiver keeps its last good file. A job
-  that reached the worker without the level its trigger sets (a stale receiver, or the level added after it was queued)
-  is refused as `trigger-skew`. A job image must declare `runThinkingLevel`; an older one is refused before anything is
-  spent as `job-image-run-thinking-level-unsupported` ([job image](job-image.md)). `pi-dispatch triggers check` lists
-  each trigger's level by row.
+- **Older hosts and images wait or refuse; none runs it at `medium` without saying so.** The field makes the file
+  `"version": 20` and the job's data version 20, so an older worker holds every job and an older receiver keeps its
+  last good file; a job that receiver queues without the level takes it from the worker's file at pickup. A job image
+  must declare `runThinkingLevel`; an older one is refused before anything is spent as
+  `job-image-run-thinking-level-unsupported` ([job image](job-image.md)). `pi-dispatch triggers check` lists each
+  trigger's level by row. If the worker cannot read its triggers file at pickup, a job that carries no level runs as it
+  arrived, and the worker logs `thinking_level_last_good`.
+- **A near miss is refused where 5.6.2 dropped it.** A key such as `thinking`, `effort`, `reasoning` or
+  `reasoningEffort` under `run` refuses the whole file, naming the key and `run.thinkingLevel`; `pi-dispatch triggers
+  check` and doctor say the same.
 - A person sets it on the [trigger's page](console.md#what-a-triggers-jobs-get) under Set by a person here; raising
   it is said in the preview as more spend. No `dispatch_*` tool can set it.
 

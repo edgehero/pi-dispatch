@@ -388,7 +388,22 @@ export async function runJob(job, deps) {
 	// Issue #800: what the job loaded, the same way and for the same reason, a retried attempt's record included: a server
 	// that timed out exits 1 and retries (`mcp-unreachable`), and that record is the one a person opens to find out why.
 	// Issue #1409: and the thinking level the job's session ran at, the same way, so a run stopped any way still says it.
-	const canaryFacts = { load: null, loaded: null, thinkingLevel: null };
+	const canaryFacts = { load: null, loaded: null, thinkingLevel: null, thinkingRequested: null };
+	// Issue #1409: the thinking level this job runs at, read at pickup the named locks' way (`makeFindThinkingLevel`): a job
+	// that carries one keeps it, and one that carries none takes the level its trigger names in the LIVE triggers file, so a
+	// level set on a busy trigger reaches the jobs it already has queued, and nothing is refused for it. Before every gate,
+	// so the image check, the container's variable and the record all judge one level. A read that throws keeps what the job
+	// carries (the read fails open, and never throws by contract). The record's `requested` follows (`thinkingRequested`).
+	if (job && typeof job === "object" && job.thinkingLevel === undefined && typeof deps?.findThinkingLevel === "function") {
+		let live;
+		try {
+			live = await deps.findThinkingLevel(job);
+		} catch {
+			live = undefined;
+		}
+		if (live !== undefined) job = { ...job, thinkingLevel: live };
+	}
+	if (typeof job?.thinkingLevel === "string") canaryFacts.thinkingRequested = job.thinkingLevel;
 	const recordTouch = async (value) => {
 		const event = cleanTouch(value);
 		if (!event) return;
@@ -405,6 +420,7 @@ export async function runJob(job, deps) {
 	} catch (error) {
 		if (canaryFacts.load !== null && error && typeof error === "object") error.canaryLoad = canaryFacts.load;
 		if (canaryFacts.thinkingLevel !== null && error && typeof error === "object") error.thinkingLevel = canaryFacts.thinkingLevel;
+		if (canaryFacts.thinkingRequested !== null && error && typeof error === "object") error.thinkingRequested = canaryFacts.thinkingRequested;
 		if (error && typeof error === "object") {
 			const ran = error.loaded ?? null;
 			// A throw that already holds what the container said (`InfraRetry`'s `loaded`) came out of the run's own wrapper before
@@ -419,8 +435,8 @@ export async function runJob(job, deps) {
 }
 
 function withCanaryLoad(result, facts) {
-	if (result === null || typeof result !== "object" || (facts.load === null && facts.loaded === null && (facts.thinkingLevel ?? null) === null)) return result;
-	return { ...result, ...(facts.load !== null ? { canaryLoad: facts.load } : {}), ...(facts.loaded !== null ? { loaded: facts.loaded } : {}), ...((facts.thinkingLevel ?? null) !== null ? { thinkingLevel: facts.thinkingLevel } : {}) };
+	if (result === null || typeof result !== "object" || (facts.load === null && facts.loaded === null && (facts.thinkingLevel ?? null) === null && (facts.thinkingRequested ?? null) === null)) return result;
+	return { ...result, ...(facts.load !== null ? { canaryLoad: facts.load } : {}), ...(facts.loaded !== null ? { loaded: facts.loaded } : {}), ...((facts.thinkingLevel ?? null) !== null ? { thinkingLevel: facts.thinkingLevel } : {}), ...((facts.thinkingRequested ?? null) !== null ? { thinkingRequested: facts.thinkingRequested } : {}) };
 }
 
 async function runJobInner(job, deps) {
