@@ -133,17 +133,24 @@ def runtimeline_page():
              f'<div class="seg" role="group" aria-label="Zoom"><button aria-pressed="false">1h</button><button aria-pressed="true">3h</button><button aria-pressed="false">24h</button></div>'
              f'{btn("Earlier", "ghost", "chev-l")}{btn("Later", "ghost", "chev-r")}{btn("Zoom in", "ghost", "plus")}{btn("Zoom out", "ghost", "minus")}{btn("Now", "", "clock")}{btn("Expand", "ghost", "layers")}</div>')
     chips = '<div class="rtl-chips">' + "".join(f'<button class="chip" type="button" aria-pressed="{"true" if p == "All" else "false"}">{p} <b>{n}</b></button>' for p, n in [("All", "31"), ("web", "13"), ("api", "4"), ("billing", "12"), ("ops", "2")]) + "</div>"
-    chart = wcard("Runs, 13:15 to 16:45 UTC", tools + chips + ov.timeline(ov.ROWS_PROBLEM) + ov.KEY +
+    # The console's own fields, kept (#1356): a project by name, and a window wider than the zoom's three.
+    fields = ('<div class="wf-tools__f"><input class="input" type="search" placeholder="All projects" aria-label="Project">'
+              f'{btn("Show", "")}'
+              '<select class="select" aria-label="Window"><option disabled>Custom</option><option>1 hour</option><option selected>3 hours</option><option>6 hours</option><option>1 day</option><option>1 week</option><option>4 weeks</option></select></div>')
+    chart = wcard("Runs, 13:15 to 16:45 UTC", tools + chips + fields + ov.timeline(ov.ROWS_PROBLEM) + ov.KEY +
                   note("Left of now: what ran and runs. Right of now: what is in line, with arrows to what it waits for and gaps for a delay. Drag or scroll to go back in time; Ctrl and the wheel zoom."),
                   id_="p-wrt-chart", end='<a class="link" href="#">Runs as a list</a>')
-    hover = wcard("A run, on hover or focus", props([("Run", code("gh-b3d7") + " on mini1"), ("Task", '<a class="link" href="#">web#415</a> Finish the browser tests'),
-                                                    ("For", "12m, phase 2 of 4"), ("Spent", "$0.84 so far")]) + acts(btn("Open the run", "", "chev-r")), id_="p-wrt-hover")
+    hover = wcard("A run, on hover or focus", props([("Run", code("gh-b3d7")), ("Project", "web, on mini1"), ("Target", '<a class="link" href="#">web#415</a>'),
+                                                    ("Outcome", "running"), ("Started", "15:27 UTC"), ("Ended", "Not recorded"),
+                                                    ("Spent", "shown when the run ends")]) + acts(btn("Open run", "", "chev-r"), btn("Close", "ghost")), id_="p-wrt-hover")
     states = wcard("Around the timeline", tile_row(
-        state_tile(None, "Back in time", "Older and Newer step a window; Return to now comes back. The date and UTC stay in view.", ""),
+        state_tile(None, "Back in time", "Earlier and Later step a window; Now comes back. The date and UTC stay in view.", ""),
         state_tile(None, "A dense project", "Expand shows each run on its own line; Runs as a list shows them as rows.", ""),
-        state_tile("fix", "Could not read a source", "The range is drawn from what could be read, and says which source was missing.", "")), id_="p-wrt-states")
+        state_tile("fix", "Could not read a source", "History is incomplete on the sources read. When none could be read: History could not be read. Retry this range.", btn("Retry", "ghost", "rerun")),
+        state_tile(None, "As a viewer", "Every run&#39;s bar, reference, project, machine, outcome and times; no titles.", ""),
+        state_tile(None, "An empty window", "No run in this window. Earlier goes back; the chart keeps its rows.", "")), id_="p-wrt-states")
     inner = (head("Home", "What ran, what runs and what waits, on one timeline.") + chart + f'<div class="wf-cols"><div class="wf-stack">{states}</div><div class="wf-stack">{hover}</div></div>')
-    return wshell("Home", ["Home", "Timeline"], inner)
+    return wshell("Home", ["Home", "Timeline"], inner, needs=8, health=("attention", "3 problems"))
 
 
 # ---------------------------------------------------------------- WorkRunActions
@@ -297,9 +304,6 @@ def setup_page():
 
 
 CSS6 = """
-.rtl-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.rtl-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.rtl-chips .chip b { margin-left: 4px; }
 .rta-box { min-height: 64px; padding: 10px 12px; }
 .su-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .su-s { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
@@ -320,8 +324,8 @@ README6 = {
                    "The live stream and its limits (`live.mjs`), each panel's last good read, the session.",
                    "It keeps LiveStates whole, in the shell.", B6),
     "WorkRunTimeline": rd("Home's run timeline, expanded: runs by project or machine left of now, what waits right of now, zoom and history, and a run on hover.",
-                          "- **The chart**: completed, running, waiting for you, failed, refused, a slot held; in line with arrows and delay gaps.\n- **Controls**: rows by project or machine, 1h, 3h, 24h, earlier, later, zoom, Now, Expand; project chips with counts.\n- **A run on hover or focus**, and Runs as a list.",
-                          ["p-wrt-chart", "p-wrt-hover", "p-wrt-states"],
+                          "- **The chart**: completed, running, waiting for you, failed, refused, a slot held; in line with arrows and delay gaps.\n- **Controls**: rows by project or machine, 1h, 3h, 24h, earlier, later, zoom, Now, Expand; project chips with counts; a project by name with Show, and a window from 1 hour to 4 weeks.\n- **Around the timeline**: back in time, a dense project, a source that could not be read with Retry, an empty window.\n- **A run on hover or focus**: its id, project and machine, target, outcome, start and end, and its duration once it has ended; its spend is shown when it ends. Open run, or Runs as a list.\n- **What a viewer sees**: every bar, reference, project, machine, outcome and time; no titles.",
+                          ["p-wrt-chart", "p-wrt-states", "p-wrt-hover"],
                           "Runs and jobs in a window (`timeline-client.mjs`), their states, waits and dependencies.",
                           "It keeps the Overview's run timeline whole, opened from Home.", P6),
     "WorkRunActions": rd("A run's actions: Steer and Follow up, its inbox, its question with Withdraw, Run again and Fork, and when each is not offered.",
