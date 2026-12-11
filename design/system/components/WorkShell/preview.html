@@ -1,4 +1,4 @@
-<!-- @dsCard group="Start here" height=2080 width=1440 subtitle="The one shell and the parts every page is built from" -->
+<!-- @dsCard group="Start here" height=2950 width=1440 subtitle="The one shell and the parts every page is built from" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -352,6 +352,17 @@
 .wm-side { display: grid; gap: 4px; padding: 12px; border-radius: 14px; background: var(--surface-2); font-size: 13px; font-weight: 650; }
 .wm-side > span { display: flex; gap: 8px; align-items: center; }
 .wm-side__h { margin-top: 6px; color: var(--ink-faint); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; }
+.wm-scroll { min-width: 0; overflow-x: auto; }
+.wm-pages, .wm-words { min-width: 720px; }
+.wm-pages tbody th, .wm-words tbody th { width: 180px; }
+.wm-pages code { font: 600 13px/18px var(--font-mono); white-space: nowrap; }
+.wm-h { margin: 6px 0 0; font-size: 14px; line-height: 20px; font-weight: 750; }
+.wm-tbl--plain thead th { font-size: 12px; line-height: 16px; letter-spacing: 0; text-transform: none; }
+.wm-pages td code + code { margin-left: 6px; }
+.wm-grp th { padding-top: 16px; background: var(--surface-2); color: var(--ink); font-size: 12px; font-weight: 750; }
+.wm-st { display: flex; gap: 4px; align-items: center; margin-top: 2px; color: var(--tone-ink); font-size: 12px; font-weight: 700; }
+.wm-words td:nth-of-type(2), .wm-words td:nth-of-type(3) { width: 24%; }
+.wm-none { color: var(--ink-muted); }
 @media (max-width: 1180px) { .wf-cols--map { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) {
   .wm-loop, .wm-navs { grid-template-columns: minmax(0, 1fr); }
@@ -572,6 +583,12 @@
 .oc-cover { margin: -6px 0 0; }
 .sh-lanes li .ic { color: var(--tone-ink); }
 .sh-tasks { display: grid; gap: 10px; }
+.sh-h { margin: 0; font-size: 14px; line-height: 20px; font-weight: 750; }
+.sh-person { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+.sh-top { flex-wrap: wrap; }
+.sh-foot { padding-top: 10px; border-top: 1px solid var(--line); }
+.sh-canvas { min-width: 0; padding: 12px; border-radius: var(--radius-md); background: var(--canvas); }  /* the row as a page draws it: on the canvas, under the head */
+@media (max-width: 760px) { .sh-person { grid-template-columns: minmax(0, 1fr); } .sh-top { display: flex; } }
 .sh-rules { display: grid; gap: 8px; margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 19px; }
 .ae-sts { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .ae-st { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
@@ -643,10 +660,50 @@
 </div><div class="wf-cols"><div class="wf-stack"><section class="wf-card" id="p-wsh-sidebar" data-panel>
   <div class="wf-card__h"><h2>The sidebar</h2></div>
   <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"/></svg><span><b>New task</b><small>always first; N from anywhere</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-home"/></svg><span><b>Home</b><small>where the work is, what needs you</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-issue"/></svg><span><b>Tasks</b><small>the board; its badge counts Needs you</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-folder"/></svg><span><b>Projects</b><small>each project with its open tasks</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-bolt"/></svg><span><b>Automations</b><small>what starts work on its own</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-layers"/></svg><span><b>System</b><small>Runs, Fleet, Spend, Settings, with one health dot</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-comment"/></svg><span><b>Ask pi</b><small>the Assistant, &#8984;K</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-eye"/></svg><span><b>The person</b><small>their role: operator or viewer</small></span></li></ul><p class="wf-say"><span>There is no pill bar, no section tabs as navigation and no Simple or Full switch. A page&#39;s own views are tabs inside it.</span></p>
+</section><section class="wf-card" id="p-wsh-person" data-panel>
+  <div class="wf-card__h"><h2>The person, a read-only console and a viewer</h2></div>
+  <div class="sh-person">
+  <div class="wf-stack"><h3 class="sh-h">The person menu, open</h3><details class="wf-menu" open>
+  <summary class="wf-me wf-me--remembered" title="ops, Operator, remembered"><span class="wf-av" aria-label="op">op</span><span><b>ops</b><small>Operator, remembered</small></span></summary>
+  <div class="wf-menu__b">
+    <p class="wf-menu__l">Signed in <time datetime="2026-10-08T13:39:00Z" title="Signed in 8 Oct, 13:39 UTC">2h ago</time></p>
+    <button class="wf-menu__i" type="button"><svg class="ic" aria-hidden="true"><use href="#i-theme"/></svg><span>Theme<small>follows the system</small></span></button>
+    <button class="wf-menu__i" type="button"><svg class="ic" aria-hidden="true"><use href="#i-logout"/></svg><span>Sign out<small>this browser only, which stops remembering it</small></span></button>
+  </div>
+</details><p class="wf-sys__l">When the session signed in is new with #1356; the rest is the console&#39;s today.</p></div>
+  <div class="wf-stack">
+    <h3 class="sh-h">A read-only console</h3><div class="wf-top sh-top">
+  <nav class="wf-crumbs" aria-label="Where you are"><span aria-current="page">Home</span></nav>
+  <span class="live" role="status"><span class="dot"></span>Live</span>
+  <span class="chip tone-attention"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg>Read-only console</span>
+</div>
+    <div class="banner banner--sm tone-attention" role="status">
+  <span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg></span>
+  <div><p class="banner__t">This console is read-only</p><p class="banner__s">It was started with <code class="wf-mono">PI_CONSOLE_READ_ONLY=1</code>, so every change is refused and no page shows a form. Operators still see reasons, transcripts and the audit log.</p></div>
+  
+</div>
+    <h3 class="sh-h">As a viewer</h3><div class="sh-foot"><span class="wf-me" title="lee, Viewer"><span class="wf-av" aria-label="le">le</span><span><b>lee</b><small>Viewer</small></span></span></div><nav class="st__nav" aria-label="Settings"><a href="#">General</a><a href="#">Notifications</a><a href="#">Integrations</a><a href="#">Connections</a><a href="#" aria-current="page">Secrets</a><a href="#">Access</a><a href="#">What jobs hold</a><a href="#">Updates</a><a href="#">Backup</a></nav>
+    <p class="wf-sys__l">A viewer reads. No New task, no Ask pi, no action buttons, and no Sandboxes, Answer rules, Add a trigger or Audit log. A run&#39;s reason sentence and what to do show; failure details, transcripts, chat, phase names and a run&#39;s note do not.</p>
+  </div>
+</div>
+<h3 class="sh-h">After a fresh sign-in, once</h3>
+<div class="banner tone-idle" role="status">
+  <span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg></span>
+  <div><p class="banner__t">Remember this browser?</p><p class="banner__s">Stay signed in here across idle time and restarts, until you sign out. Only on a browser that is yours alone.</p></div>
+  <div class="banner__act"><a class="btn btn--sm btn--primary" href="#">Remember this browser</a><a class="btn btn--sm btn--ghost" href="#">Not now</a></div>
+</div>
 </section><section class="wf-card" id="p-wsh-actions" data-panel>
   <div class="wf-card__h"><h2>Actions</h2></div>
   <div class="tk__acts"><a class="btn btn--primary" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"/></svg>Create task</a><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-steer"/></svg>Message pi</a><a class="btn btn--sm btn--ghost" href="#">Not now</a><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-cancel"/></svg>Cancel the attempt</a></div>
   <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-bolt"/></svg><span><b>One primary action a page</b><small>the thing a person came to do</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-shield"/></svg><span><b>A change shows its preview first</b><small>then Confirm; Cancel, Retry, Pause and every write too</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"/></svg><span><b>Words, not codes</b><small>a reason sentence and its next step, never raw JSON</small></span></li></ul>
+</section><section class="wf-card" id="p-wsh-filters" data-panel>
+  <div class="wf-card__h"><h2>The filter row</h2></div>
+  <div class="sh-canvas"><div class="wf-tools__f">
+  <label class="search"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-search"/></svg><input type="search" placeholder="Repository, target or job id" aria-label="Search runs"></label>
+  <div class="projseg" role="group" aria-label="Project"><span class="projseg__l">Project</span><button type="button" aria-pressed="true">All<b>31</b></button><button type="button" aria-pressed="false"><span class="wf-ptag wf-ptag--1">api</span><b>12</b></button><button type="button" aria-pressed="false"><span class="wf-ptag wf-ptag--2">web</span><b>11</b></button><button type="button" aria-pressed="false"><span class="wf-ptag wf-ptag--3">billing</span><b>5</b></button><button type="button" aria-pressed="false"><span class="wf-ptag wf-ptag--4">docs</span><b>2</b></button><button type="button" aria-pressed="false"><span class="wf-ptag">ops</span><b>1</b></button></div>
+  <select class="select" aria-label="Outcome"><option>Any</option><option>completed</option><option>refused</option><option>failed</option><option>awaiting input</option><option>awaiting approval</option><option>cancelled</option></select><select class="select" aria-label="Reason"><option>Any</option></select><a class="btn btn--sm" href="#">Apply</a>
+</div></div>
+<p class="wf-sys__l">Under the head of a page that lists runs or tasks: a search, each project with the runs that ended in the last 24 hours (at least, when a read is partial), the outcome and reason and the page&#39;s other selects (Runs also has forge, flow, trigger, host, venue and model), and Apply. The row is a form the address keeps, so a link keeps the filter. On a phone Runs keeps the search and folds the rest behind Filters.</p>
 </section><section class="wf-card" id="p-wsh-facts" data-panel>
   <div class="wf-card__h"><h2>Facts, steps and folds</h2></div>
   <dl class="wf-props"><div><dt>Project</dt><dd><span class="wf-ptag wf-ptag--2">web</span> acme/web</dd></div><div><dt>Started by</dt><dd><a class="link" href="#">Fix frontend issues</a></dd></div><div><dt>Spent</dt><dd>$0.38 of its $2.00 limit</dd></div></dl><ol class="wf-steps"><li class="wf-step wf-step--done"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><span>Read the issue and the code</span></li><li class="wf-step wf-step--done"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><span>Reproduce it in a browser</span></li><li class="wf-step wf-step--now"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-running"/></svg><span>Change the code</span></li><li class="wf-step wf-step--next"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-minus"/></svg><span>Run the browser tests</span></li><li class="wf-step wf-step--next"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-minus"/></svg><span>Open the pull request</span></li></ol><details class="wf-fold"><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg><b>Under the hood</b><span>machine, model</span></summary><div class="wf-fold__b"><dl class="wf-props"><div><dt>Machine</dt><dd>mini1, local</dd></div><div><dt>Model</dt><dd><span class="code">anthropic/claude-sonnet-5-5</span></dd></div></dl></div></details>

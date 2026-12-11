@@ -391,8 +391,14 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 .confirm__list { display: grid; gap: 4px; padding-left: 18px; list-style: disc; font-size: 13px; color: var(--ink-muted); }
 .confirm__list b { color: var(--ink); }
 .confirm__list .code { white-space: normal; overflow-wrap: anywhere; }
-.confirm__undo { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-muted); }
+.confirm__undo { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: var(--ink-muted); }
+.confirm__undo > .ic { margin-top: 3px; }  /* a long sentence wraps beside its glyph, which stays on its first line */
 .confirm__undo b { color: var(--ink); }
+.confirm__note { font-size: 13px; color: var(--ink-muted); }
+.confirm__note b { color: var(--ink); }
+.agent-policy { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 6px 10px; padding: 10px 14px; border-radius: var(--radius-md); background: var(--surface-2); color: var(--ink-muted); font-size: 13px; line-height: 19px; overflow-wrap: anywhere; }
+.agent-policy b { color: var(--ink); }
+.agent-policy .ic { flex: none; }
 .confirm__act { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ticket { margin-left: auto; font-size: 12px; color: var(--ink-muted); white-space: nowrap; }
 .ticket b { font-family: var(--font-mono); color: var(--ink); }
@@ -527,8 +533,19 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 .wf-pi, .wf-av { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; flex: none; font-size: 11px; font-weight: 800; }
 .wf-pi { background: var(--ink); color: var(--surface); letter-spacing: -.02em; text-transform: none; }
 .wf-av { background: var(--surface-3); color: var(--ink); }
+.wf-me--remembered .wf-av { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
 .wf-pi--sm, .wf-av--sm { width: 22px; height: 22px; font-size: 9.5px; }
 .wf-pi--lg { width: 36px; height: 36px; font-size: 13px; }
+/* the person menu: the sidebar's foot opens in place, below its summary, in the page's flow (no layer, no shadow) */
+.wf-menu > summary { list-style: none; border-radius: var(--radius-md); cursor: pointer; }
+.wf-menu > summary::-webkit-details-marker { display: none; }
+.wf-menu > summary:hover, .wf-menu[open] > summary { background: var(--surface-2); }
+.wf-menu__b { display: grid; gap: 2px; margin-top: 6px; padding: 6px; border-radius: var(--radius-md); background: var(--surface-2); }
+.wf-menu__l { margin: 0; padding: 4px 8px 6px; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.wf-menu__i { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border: 0; border-radius: var(--radius-md); background: none; color: var(--ink); font: inherit; font-size: 14px; line-height: 20px; text-align: left; text-decoration: none; cursor: pointer; }
+.wf-menu__i > span { display: grid; }
+.wf-menu__i small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.wf-menu__i:hover { background: var(--surface-3); }
 .wf-tabbar { display: none; }
 .mk { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; font-size: 11.5px; font-weight: 900; line-height: 1; }
 .mk--ask, .mk--decide { background: var(--parked); color: var(--on-parked); }
@@ -557,6 +574,8 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 .wf-views a[aria-current="page"] { border-color: var(--ink); color: var(--ink); }
 .wf-tools { display: grid; gap: 12px; }
 .wf-tools__f { display: flex; gap: 10px; flex-wrap: wrap; }
+.wf-tools__f > .select { width: auto; align-self: center; }
+.wf-tools__f > .projseg { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; }  /* more projects than room: it scrolls inside the row */
 
 /* cards */
 .wf-card { display: grid; gap: 12px; align-content: start; min-width: 0; padding: 20px; border-radius: var(--radius-lg); background: var(--surface); }
@@ -661,6 +680,8 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
   .wf-head h1 { font-size: 28px; line-height: 34px; }
   .wf-views { gap: 16px; overflow-x: auto; }
   .wf-tools__f { flex-wrap: nowrap; overflow-x: auto; }
+  .wf-tools__f > .projseg { max-width: none; overflow-x: visible; }  /* the row scrolls, one scroller, not one inside another */
+  .wf-tools__f > .search { flex: none; width: 240px; }  /* and the search keeps a usable width in it */
   .wf-props { grid-template-columns: minmax(0, 1fr); }
   .lanes { grid-template-columns: repeat(5, minmax(260px, 80vw)) 170px; }
   .wf-tabbar { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 8px 6px 10px; border-top: 1px solid var(--line); background: var(--surface); }

@@ -1,16 +1,19 @@
-The one shell every page uses, and the parts pages are built from: the sidebar, status marks, lanes, a task card, actions, facts, steps and folds, and the rules for building a page.
+The one shell every page uses, and the parts pages are built from: the sidebar, the person menu, actions, the filter row, facts, steps and folds, status marks, lanes, a task card, and the rules for building a page.
 
 **Planned (#1352).** Not built. Decided by the owner on 9 Dec: one layout, so this page replaces the old one where it stands.
 
 **How a person uses it.**
 - **The sidebar**: New task, Home, Tasks, Projects, Automations, then System (Runs, Fleet, Spend, Settings) with one health dot, Ask pi and the person. No pill bar, no section tabs as navigation, no Simple or Full switch.
-- **Status marks** (#1325), **lanes** (#1309) and **a task card**, as every page draws them.
+- **The person**: the sidebar's foot opens a menu: who is signed in, as what and since when, whether this browser is remembered (a ring round the avatar), the theme and Sign out. After a fresh sign-in the shell offers once to remember the browser. A read-only console says so beside Live and in a banner under each head; a viewer reads, with no New task, no Ask pi, no action buttons and the operator-only pages left out.
 - **Actions**: one primary a page; every write shows its preview first.
+- **The filter row**: under the head of a page that lists runs or tasks, a search, the projects with the runs that ended in the last 24 hours, the outcome and the page's other selects, and Apply, kept in the address; on a phone Runs keeps the search and folds the rest behind Filters. Drawn here on the canvas, where a page puts it.
+- **Facts, steps and folds**: what a task is, the steps it takes, and what is under the hood, folded.
+- **Status marks** (#1325), **lanes** (#1309) and **a task card**, as every page draws them.
 - **Rules for building a page**: the card is the contract; only bundle.css and this kit; light and dark; done means it looks like its card.
 
-**Panels.** `p-wsh-sidebar`, `p-wsh-marks`, `p-wsh-lanes`, `p-wsh-task`, `p-wsh-actions`, `p-wsh-facts`, `p-wsh-rules`.
+**Panels.** `p-wsh-sidebar`, `p-wsh-person`, `p-wsh-actions`, `p-wsh-filters`, `p-wsh-facts`, `p-wsh-marks`, `p-wsh-lanes`, `p-wsh-task`, `p-wsh-rules`.
 
-**The server provides.** Nothing of its own: each part draws what its page reads.
+**The server provides.** Each part draws what its page reads. The shell itself reads the session (name, role, whether this browser is remembered, and when it signed in, which #1356 adds), the projects file for the sidebar's list, the Parked count for the Tasks badge, and the machines' problems for the health dot.
 
 **Why it works this way.** One shell and one kit keep forty pages alike, and let a builder check a page against its card part by part. It replaces the Components group's Shell card and the pill bar #1257 drew.
 

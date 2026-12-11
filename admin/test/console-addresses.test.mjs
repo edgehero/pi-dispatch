@@ -189,3 +189,30 @@ test("every writer of such a project's address takes the alias: the kit's links,
   assert.doesNotMatch(page, /href="\/projects\/timeline"/, "no link on this page goes to the Projects section's Timeline as if it were this project");
   assert.match(page, /href="\/projects\/timeline\/overview"/);
 });
+
+// Issue #1356: WorkMap's "Every page, its address and where it lives" restates this table by hand (design/tools/gen_work.py
+// `MAP_PAGES`), so it is held to it both ways: every page once, by its title and its address, and on each row exactly the
+// old addresses that move to that page. A page added, moved, renamed or retired here fails until the card says so. A
+// planned row (`data-planned`, the issue that builds it) names an address no page answers on yet.
+test("WorkMap's page table names every page once, by its title and address, each with exactly the old addresses that move to it", () => {
+  const preview = readFileSync(new URL("../../design/system/components/WorkMap/preview.html", import.meta.url), "utf8");
+  const table = /<table class="wm-tbl wm-tbl--plain wm-pages">([\s\S]*?)<\/table>/.exec(preview);
+  assert.ok(table, "WorkMap draws the page table");
+  const codes = (cell) => [...cell.matchAll(/<code[^>]*>([^<]*)<\/code>/g)].map((m) => m[1]);
+  const rowsOf = (re) => [...table[1].matchAll(re)].map((m) => ({ title: m[1], path: codes(m[2])[0], old: codes(m[3]) }));
+  const rows = rowsOf(/<tr><th scope="row">([^<]*)<\/th><td>([\s\S]*?)<\/td><td>([\s\S]*?)<\/td>/g);
+  const planned = rowsOf(/<tr data-planned="#\d+"><th scope="row">([^<]*)<\/th><td>([\s\S]*?)<\/td><td>([\s\S]*?)<\/td>/g);
+  assert.equal(rows.length, Object.keys(PAGE_PATHS).length, "one row a page");
+  assert.deepEqual(rows.map((r) => r.path).sort(), Object.values(PAGE_PATHS).sort(), "the addresses are PAGE_PATHS', each once");
+  const nameOf = Object.fromEntries(Object.entries(PAGE_PATHS).map(([name, path]) => [path, name]));
+  for (const { title, path, old } of rows) {
+    assert.equal(title, PAGES[nameOf[path]].title, `${path}: the page's own title`);
+    const moved = Object.keys(OLD_ADDRESSES).filter((o) => OLD_ADDRESSES[o] === nameOf[path]).sort();
+    assert.deepEqual([...old].sort(), moved, `${path}: the old addresses OLD_ADDRESSES moves to it`);
+  }
+  assert.deepEqual(rows.flatMap((r) => r.old).sort(), Object.keys(OLD_ADDRESSES).sort(), "every old address on exactly one row");
+  for (const { path, old } of planned) {
+    assert.equal(matchPagePath(path) === null && !Object.values(PAGE_PATHS).includes(path), true, `${path}: a planned row names no address a page answers on`);
+    assert.deepEqual(old, []);
+  }
+});

@@ -208,14 +208,14 @@ def diff(title, lines):
     body = "".join(f'<span class="d-{k}">{E(t)}</span>' for k, t in lines)
     return f'<div class="diff"><div class="diff__h">{ic("config", "ic ic--sm")}{title}</div><div class="diff__b">{body}</div></div>'
 
-def confirm(kind, title, items, undo, confirm_text, extra="", expires="4:52"):
+def confirm(kind, title, items, undo, confirm_text, extra="", expires="4:52", undoable=True):
     k = {"safe": ("", "btn--confirm"), "paid": (" confirm--paid", "btn--confirm-paid"), "danger": (" confirm--danger", "btn--confirm-danger")}[kind]
     lis = "".join(f"<li>{i}</li>" for i in items)
     return f"""<div class="confirm{k[0]}" role="region" aria-live="polite" aria-label="Preview">
   <p class="confirm__h">{ic({'safe': 'done', 'paid': 'spend', 'danger': 'attention'}[kind])}{title}</p>
   <ul class="confirm__list">{lis}</ul>
   {extra}
-  <p class="confirm__undo">{ic('rerun', 'ic ic--sm')}Undo: <b>{undo}</b></p>
+  <p class="confirm__undo">{ic('rerun', 'ic ic--sm')}{f"<span>Undo: <b>{undo}</b></span>" if undoable else f"<span>No undo: {undo}</span>"}</p>
   <div class="confirm__act"><button class="btn {k[1]}" type="button">{confirm_text}</button><button class="btn btn--ghost" type="button">Cancel</button><span class="ticket">Preview expires in <b>{expires}</b></span></div>
 </div>"""
 

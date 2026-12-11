@@ -1305,6 +1305,62 @@ FIRST_CSS = """
 
 
 # ---------------------------------------------------------------- WorkMap
+# Every page in the console's address table (admin/src/console/addresses.mjs `PAGE_PATHS`), by its title (`PAGES`), the
+# addresses it answered on before #1259 (`OLD_ADDRESSES`, each a 308 to it), where it lives in the one layout, and the
+# cards that draw it there; a row with a sixth field is planned and has no address yet, and `PLANNED_CARD` names a page
+# whose card does not draw it yet. admin/test/console-addresses.test.mjs
+# holds the titles, the addresses and the old addresses to the console, both ways.
+MAP_PAGES = [
+    ("Overview", "/", [], "Home", "WorkHome"),
+    ("Set up pi-dispatch", "/setup", [], "Home, before the first task", "WorkSetup"),
+    ("Parked inbox", "/parked", [], "Tasks &gt; Needs you", "WorkRequests"),
+    ("Answer rules", "/parked/rules", [], "Tasks &gt; a task&#39;s answer rule", "WorkTask"),
+    ("Projects", "/projects", [], "Projects", "WorkProjects"),
+    ("Timeline", "/projects/timeline", [], "Projects &gt; Timeline", "WorkTimeline"),
+    ("Lists", "/projects/lists", [], "Projects &gt; Lists", "WorkLists"),
+    ("Project", "/projects/:id", [], "Projects &gt; a project", "WorkProject"),
+    ("Project runs", "/projects/:id/runs", [], "System &gt; Runs, filtered to the project", "WorkRuns"),
+    ("Roadmap", "/projects/:id/roadmap", [], "Projects &gt; a project &gt; Roadmap", "WorkRoadmap"),
+    ("Project", "/projects/:id/settings", ["/config/project"], "Projects &gt; a project &gt; Settings", "WorkProjectSettings"),
+    ("Council", "/projects/:id/council", [], "Projects &gt; a project &gt; Council", "WorkCouncil", "#1357"),
+    ("Automation", "/automation", [], "Automations &gt; All", "WorkAutomations"),
+    ("Triggers", "/automation/triggers", ["/triggers"], "Automations &gt; All", "WorkAutomations"),
+    ("Trigger", "/automation/triggers/:index", ["/config/trigger"], "Automations &gt; an automation", "WorkAutomation, WorkAutomationHistory"),
+    ("Add a trigger", "/automation/triggers/new", ["/config/trigger-add"], "Automations &gt; New automation", "WorkAutomationEdit"),
+    ("Check an event", "/automation/check", ["/triggers/check"], "Automations &gt; Check an event", "WorkEventCheck"),
+    ("Watch", "/automation/watch", ["/watch"], "Automations &gt; a learning automation", "WorkWatchLearn"),
+    ("Watch board", "/automation/watch/board", ["/watch/board"], "Automations &gt; a learning automation", "WorkWatchLearn"),
+    ("Dispatchers", "/automation/dispatchers", ["/dispatchers"], "Automations &gt; a learning automation", "WorkWatchLearn"),
+    ("Residents", "/automation/residents", ["/fleet/residents"], "Automations &gt; All, always on", "WorkAutomations, WorkResidentEdit"),
+    ("Resident", "/automation/residents/:name", ["/fleet/resident"], "Automations &gt; an always-on automation", "WorkResident"),
+    ("Starters", "/automation/starters", ["/starters"], "Automations &gt; All, Start from a template", "WorkAutomations"),
+    ("Starter", "/automation/starters/:name", ["/starters/starter"], "Automations &gt; New automation, from a template", "WorkAutomationEdit"),
+    ("Runs", "/runs", [], "System &gt; Runs", "WorkRuns"),
+    ("Run", "/run", [], "System &gt; Runs &gt; an attempt", "WorkRun, WorkRunLive"),
+    ("Sandboxes", "/runs/sandboxes", [], "System &gt; Runs &gt; Sandboxes", "WorkSandboxes"),
+    ("Zero touch", "/runs/zero-touch", [], "System &gt; Runs &gt; Zero touch", "WorkZeroTouch"),
+    ("Kept file", "/runs/kept", ["/artifact"], "System &gt; Runs &gt; Kept pages", "WorkKeptPage"),
+    ("Fleet", "/fleet", [], "System &gt; Fleet &gt; Machines, Jobs", "WorkFleet, WorkJobs"),
+    ("Host", "/fleet/host", [], "System &gt; Fleet &gt; a machine", "WorkHost"),
+    ("Venue", "/fleet/venue", [], "System &gt; Fleet &gt; Venues", "WorkHost"),
+    ("Locks", "/fleet/locks", [], "System &gt; Fleet &gt; Locks", "WorkLocks"),
+    ("Spend", "/spend", ["/insights"], "System &gt; Spend", "WorkSpend"),
+    ("Spend", "/spend/budget-split", ["/insights/budget-split"], "System &gt; Spend &gt; Budget split", "WorkSpendViews"),
+    ("Spend", "/spend/capacity", ["/insights/capacity"], "System &gt; Spend &gt; Capacity", "WorkSpendViews"),
+    ("Spend", "/spend/breakdown", ["/insights/breakdown"], "System &gt; Spend &gt; Breakdown", "WorkSpendViews"),
+    ("Spend", "/spend/flows", ["/insights/flows"], "Automations &gt; Map", "WorkFlowsMap"),
+    ("Models", "/spend/models", ["/models"], "System &gt; Spend &gt; Models", "WorkModels"),
+    ("Settings", "/settings", ["/config"], "System &gt; Settings &gt; General", "WorkSettings, WorkSettingsEdit"),
+    ("Secrets", "/settings/secrets", ["/config/secrets"], "System &gt; Settings &gt; Secrets", "WorkSecurity"),
+    ("Connections", "/settings/connections", ["/config/connections"], "System &gt; Settings &gt; Connections", "WorkConnectionsEdit"),
+    ("Remembered browsers", "/settings/access", ["/config/devices"], "System &gt; Settings &gt; Access", "WorkSignIn"),
+    ("Audit log", "/settings/audit", ["/audit"], "System &gt; Settings &gt; Audit log", "WorkSecurity"),
+    ("Updates", "/settings/updates", ["/config/updates"], "System &gt; Settings &gt; Updates", "WorkSecurity"),
+    ("Fleet chat", "/chat", [], "Ask pi", "WorkAssistant"),
+]
+PLANNED_CARD = {"/parked/rules": "#1357"}  # no card draws the answer rules yet (CARRYOVER.md, #1357)
+
+
 def map_page():
     why = [("Ten panels on Home", "Eight of them about machinery: slots, waitlists, caps, hosts, residents, a timeline of runs."),
            ("Runs, not work", "Home names gh-2f6a. A person thinks of &#34;the export limit question&#34;. No title appears."),
@@ -1333,32 +1389,45 @@ def map_page():
     mp = "".join(f'<tr><th scope="row">{a}</th><td>{b}</td></tr>' for a, b in maps)
     lanes_card = wcard("Every state, in six lanes (#1309&#39;s)", f'<table class="wm-tbl"><tbody>{mp}</tbody></table>', id_="p-wm-lanes")
     nav = [("Home", "Home", "where the work is, what needs you, what pi suggests: WorkHome"),
-           ("Parked", "Tasks, Needs you", "the lane, and each task&#39;s page: WorkBoard, WorkTask"),
+           ("Parked", "Tasks, Needs you", "the requests, the lane, and each task&#39;s page: WorkRequests, WorkBoard, WorkTask"),
            ("Runs", "System > Runs", "attempts, a live attempt, outcomes, zero touch: WorkRuns, WorkRunLive, WorkOutcomes, WorkZeroTouch"),
            ("Projects", "Projects", "overview, roadmap, views, knowledge, skills: WorkProject, WorkRoadmap, WorkViews, WorkKnowledge, WorkSkills"),
            ("Automation", "Automations", "in sentences, and a new one from a sentence: WorkAutomations, WorkAutomation, WorkAutomationEdit"),
-           ("Fleet", "System > Fleet", "machines, and one in full: WorkFleet, WorkHost"),
+           ("Fleet", "System > Fleet", "machines, jobs, and one machine in full: WorkFleet, WorkJobs, WorkHost"),
            ("Spend", "System > Spend", "cost and what it delivered, models: WorkSpend, WorkModels"),
            ("Settings", "System > Settings", "general, secrets, access, what jobs hold, integrations: WorkSettings, WorkSecurity, WorkCredentials, WorkIntegrations"),
-           ("Sign in, errors", "Sign in", "the one page outside the shell; a 404 keeps the sidebar: WorkSignIn"),
+           ("Sign in, errors", "Sign in", "sign-in and its one-time link stay outside the shell; a 404 keeps the sidebar: WorkSignIn"),
            ("Fleet chat", "Ask pi (Assistant)", "same powers; every write a preview: WorkAssistant")]
     nv = "".join(f'<tr><th scope="row">{a}</th><td><b>{b}</b></td><td>{c}</td></tr>' for a, b, c in nav)
+    def page_row(t, path, old, place, card, planned=""):
+        olds = " ".join(f"<code>{o}</code>" for o in old) or "<span class=wm-none>none</span>"
+        if planned:  # no address yet: the page its issue builds
+            return (f'<tr data-planned="{planned}"><th scope="row">{t}</th><td><code>{path}</code></td><td>{olds}</td>'
+                    f'<td>{place}<span class="wm-st tone-running">{sm("clock")}Planned, {planned}</span></td><td>{card}</td></tr>')
+        later = f'<span class="wm-st tone-running">{sm("clock")}Planned, {PLANNED_CARD[path]}</span>' if path in PLANNED_CARD else ""
+        return f'<tr><th scope="row">{t}</th><td><code>{path}</code></td><td>{olds}</td><td>{place}</td><td>{card}{later}</td></tr>'
+    pages = "".join(page_row(*row) for row in MAP_PAGES)
     nav_card = wcard("Where every page goes", f"""<div class="wm-navs">
   <div class="wm-side"><span class="wm-side__h">Work</span><span>{sm("plus")}New task</span><span>{sm("home")}Home</span><span>{sm("issue")}Tasks</span><span>{sm("folder")}Projects</span><span>{sm("bolt")}Automations</span>
     <span class="wm-side__h">System</span><span>{sm("runs")}Runs</span><span>{sm("fleet")}Fleet</span><span>{sm("spend")}Spend</span><span>{sm("config")}Settings</span><span class="wm-side__h"></span><span>{sm("comment")}Ask pi</span></div>
-  <table class="wm-tbl wm-tbl--3"><thead><tr><th scope="col">Today</th><th scope="col">Work first</th><th scope="col">What it holds</th></tr></thead><tbody>{nv}</tbody></table>
+  <div class="wm-scroll"><table class="wm-tbl wm-tbl--3"><thead><tr><th scope="col">Today</th><th scope="col">Work first</th><th scope="col">What it holds</th></tr></thead><tbody>{nv}</tbody></table></div>
 </div>
-<p class="wf-say"><b>One layout.</b> Each page is replaced where it stands. There is no old view and no Simple or Full switch to go back to.</p>""", id_="p-wm-nav")
-    words = [("run, job", "an attempt on a task", "Runs; a task&#39;s attempts; Under the hood"),
-             ("parked, awaiting input", "Needs you", "the request itself"),
-             ("trigger, resident, watch rule, dispatcher", "automation, with its kind in small type", "an automation&#39;s page"),
-             ("slot, queue, waitlist, held, delayed, backoff", "In line, with why in words", "System, Fleet"),
-             ("host, venue", "machine", "Fleet"),
-             ("cap, reserve, hold", "limit; spent of its limit", "Spend"),
-             ("fleet chat", "Assistant, opened with Ask pi", "")]
-    wd = "".join(f'<tr><td>{a}</td><td><b>{b}</b></td><td>{c}</td></tr>' for a, b, c in words)
-    words_card = wcard("Fewer words on the first layer", f'<table class="wm-tbl wm-tbl--3"><thead><tr><th scope="col">Today</th><th scope="col">Work first</th><th scope="col">Where the exact word stays</th></tr></thead><tbody>{wd}</tbody></table>',
-                       id_="p-wm-words")
+<p class="wf-say"><b>One layout.</b> Each page is replaced where it stands. There is no old view and no Simple or Full switch to go back to.</p>
+<h3 class="wm-h">Every page, its address and where it lives</h3>
+<div class="wm-scroll"><table class="wm-tbl wm-tbl--plain wm-pages"><thead><tr><th scope="col">Page</th><th scope="col">Address</th><th scope="col">Answered on before</th><th scope="col">In the one layout</th><th scope="col">Card</th></tr></thead><tbody>{pages}</tbody></table></div>
+<p class="wf-sys__l">Every page keeps its address. Every old address answers with a 308 to the page it moved to, its query kept, before any sign-in, so a bookmark, a link in a comment and a sign-in link keep working; one that named no subject, such as /config/trigger without its index, answers 400. Sign-in and its one-time link stay outside the shell (WorkSignIn).</p>""", id_="p-wm-nav")
+    from glossary import WORDS, FIRST_LAYER
+    groups = []
+    for group, items in WORDS:
+        rows = [f'<tr class="wm-grp"><th colspan="4" scope="rowgroup">{group}</th></tr>']
+        for term, means in items:
+            first, stays, issue = FIRST_LAYER.get(term, (None, "", ""))
+            mark_ = f'<span class="wm-st tone-running">{sm("clock")}Planned, {issue}</span>' if issue else ""
+            said = f"<b>{first}</b>{mark_}" if first else "<span class=wm-none>not on the first layer</span>" if stays else "<span class=wm-none>the same word</span>"
+            rows.append(f'<tr><th scope="row">{term}</th><td>{means}</td><td>{said}</td><td>{stays}</td></tr>')
+        groups.append(f'<tbody>{"".join(rows)}</tbody>')
+    words_card = wcard("Fewer words on the first layer", f'''<div class="wm-scroll"><table class="wm-tbl wm-tbl--plain wm-words"><thead><tr><th scope="col">Today</th><th scope="col">What it means</th><th scope="col">On the first layer</th><th scope="col">Where the exact word stays</th></tr></thead>{"".join(groups)}</table></div>
+<p class="wf-sys__l">A person reads the first layer; the exact word stays one click away, where it decides something. Planned marks the issue that builds the first-layer word.</p>''', id_="p-wm-words")
     rules = [("A task is the unit", "its title first, the reference beside it, runs inside it"),
              ("One button: New task", "on every page, and N on the keyboard"),
              ("Say it in words", "every working task has one line: what pi does now, step n of m"),
@@ -1373,7 +1442,8 @@ def map_page():
     marks_card = wcard("One status mark per row (#1325)", f'<ul class="wm-rules">{mk}<li>{mark()}<span><b>No mark</b><small>running or in line: nothing to do</small></span></li></ul>'
                        '<p class="wf-sys__l">The shape says it alone; the word is its name and tooltip. Times read &#34;8m ago&#34;.</p>', id_="p-wm-marks")
     inner = (head("Work first", "A calmer console: tasks on a board, one button to add one, the assistant beside you, the machinery one click away") +
-             f'<div class="wf-cols wf-cols--map"><div class="wf-stack">{loop}{lanes_card}{nav_card}</div><div class="wf-stack">{why_card}{rules_card}{marks_card}{words_card}</div></div>')
+             f'<div class="wf-cols wf-cols--map"><div class="wf-stack">{loop}{lanes_card}{marks_card}</div><div class="wf-stack">{why_card}{rules_card}</div></div>'
+             f'{nav_card}{words_card}')
     return wshell("Home", ["Start here", "Work first"], inner)
 
 
@@ -1403,6 +1473,17 @@ MAP_CSS = """
 .wm-side { display: grid; gap: 4px; padding: 12px; border-radius: 14px; background: var(--surface-2); font-size: 13px; font-weight: 650; }
 .wm-side > span { display: flex; gap: 8px; align-items: center; }
 .wm-side__h { margin-top: 6px; color: var(--ink-faint); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; }
+.wm-scroll { min-width: 0; overflow-x: auto; }
+.wm-pages, .wm-words { min-width: 720px; }
+.wm-pages tbody th, .wm-words tbody th { width: 180px; }
+.wm-pages code { font: 600 13px/18px var(--font-mono); white-space: nowrap; }
+.wm-h { margin: 6px 0 0; font-size: 14px; line-height: 20px; font-weight: 750; }
+.wm-tbl--plain thead th { font-size: 12px; line-height: 16px; letter-spacing: 0; text-transform: none; }
+.wm-pages td code + code { margin-left: 6px; }
+.wm-grp th { padding-top: 16px; background: var(--surface-2); color: var(--ink); font-size: 12px; font-weight: 750; }
+.wm-st { display: flex; gap: 4px; align-items: center; margin-top: 2px; color: var(--tone-ink); font-size: 12px; font-weight: 700; }
+.wm-words td:nth-of-type(2), .wm-words td:nth-of-type(3) { width: 24%; }
+.wm-none { color: var(--ink-muted); }
 @media (max-width: 1180px) { .wf-cols--map { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) {
   .wm-loop, .wm-navs { grid-template-columns: minmax(0, 1fr); }
@@ -1428,14 +1509,15 @@ README = {
 **How a person uses it.**
 - **The loop.** Four ways in (New task, Ask pi, a forge label, an automation), then the six lanes in order.
 - **Every state, in six lanes.** Each state the worker knows today, and the lane it shows in.
-- **Where every page goes.** The sidebar, and today's sections beside their new place. One layout: each page is replaced where it stands, with no old view and no Simple or Full switch.
+- **One status mark per row** (#1325): asks you, yours to decide, needs a fix, ready, or none.
 - **What people said.** Five reasons Home overwhelms, counted on the OverviewScreen card.
 - **Six rules** the other Work first cards follow.
-- **Fewer words.** Today's word, the word a person sees first, and where the exact word stays.
+- **Where every page goes.** The sidebar, and today's sections beside their new place. Then every page in the console's address table, by its title: its address, which it keeps, the addresses it answered on before #1259, each a 308 to it with its query kept, where it lives in the one layout, and the card that draws it. One layout: each page is replaced where it stands, with no old view and no Simple or Full switch.
+- **Fewer words.** Every word of the old glossary, grouped as a person meets them: what it means, the word the first layer shows instead, and where the exact word stays. Planned marks the issue that builds a first-layer word.
 
-- **One status mark per row** (#1325): asks you, yours to decide, needs a fix, ready, or none.
+**Panels.** `p-wm-loop`, `p-wm-lanes`, `p-wm-marks`, `p-wm-why`, `p-wm-rules`, `p-wm-nav`, `p-wm-words`.
 
-**Panels.** `p-wm-loop`, `p-wm-lanes`, `p-wm-nav`, `p-wm-why`, `p-wm-rules`, `p-wm-marks`, `p-wm-words`.
+**The server provides.** Nothing of its own: the page table is the console's address table (`admin/src/console/addresses.mjs`), held to it both ways by `admin/test/console-addresses.test.mjs`.
 
 **Why it works this way.** Project tools are calm because they have one object, a board, one button and a details panel. pi-dispatch has the facts for all four. It shows them as machinery first. Work first shows the work first and keeps every fact one click away.
 

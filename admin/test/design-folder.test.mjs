@@ -22,7 +22,7 @@ import { PULSE_TOKENS_SHA256, tokenCss } from "../src/console/pulse-tokens.mjs";
  * (WorkShell), moved from the Work cards' page style into bundle.css, wait for the console's pull request that puts
  * every page in the sidebar shell and pastes them.
  */
-const DESIGN_CSS_WAITING_SHA256 = "33fd96a3b867ac183ba6c1d8539a385f1ab7bb1afa60c34cdcb00abfd0eab329";
+const DESIGN_CSS_WAITING_SHA256 = "bb969018a71642f8cd9c2a1de7ff61fc3911260e93e54233937108d86e4a5cfa";
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const designFile = (path) => readFileSync(new URL(`../../design/system/${path}`, import.meta.url));

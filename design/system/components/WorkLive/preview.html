@@ -352,6 +352,17 @@
 .wm-side { display: grid; gap: 4px; padding: 12px; border-radius: 14px; background: var(--surface-2); font-size: 13px; font-weight: 650; }
 .wm-side > span { display: flex; gap: 8px; align-items: center; }
 .wm-side__h { margin-top: 6px; color: var(--ink-faint); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; }
+.wm-scroll { min-width: 0; overflow-x: auto; }
+.wm-pages, .wm-words { min-width: 720px; }
+.wm-pages tbody th, .wm-words tbody th { width: 180px; }
+.wm-pages code { font: 600 13px/18px var(--font-mono); white-space: nowrap; }
+.wm-h { margin: 6px 0 0; font-size: 14px; line-height: 20px; font-weight: 750; }
+.wm-tbl--plain thead th { font-size: 12px; line-height: 16px; letter-spacing: 0; text-transform: none; }
+.wm-pages td code + code { margin-left: 6px; }
+.wm-grp th { padding-top: 16px; background: var(--surface-2); color: var(--ink); font-size: 12px; font-weight: 750; }
+.wm-st { display: flex; gap: 4px; align-items: center; margin-top: 2px; color: var(--tone-ink); font-size: 12px; font-weight: 700; }
+.wm-words td:nth-of-type(2), .wm-words td:nth-of-type(3) { width: 24%; }
+.wm-none { color: var(--ink-muted); }
 @media (max-width: 1180px) { .wf-cols--map { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) {
   .wm-loop, .wm-navs { grid-template-columns: minmax(0, 1fr); }
@@ -572,6 +583,12 @@
 .oc-cover { margin: -6px 0 0; }
 .sh-lanes li .ic { color: var(--tone-ink); }
 .sh-tasks { display: grid; gap: 10px; }
+.sh-h { margin: 0; font-size: 14px; line-height: 20px; font-weight: 750; }
+.sh-person { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+.sh-top { flex-wrap: wrap; }
+.sh-foot { padding-top: 10px; border-top: 1px solid var(--line); }
+.sh-canvas { min-width: 0; padding: 12px; border-radius: var(--radius-md); background: var(--canvas); }  /* the row as a page draws it: on the canvas, under the head */
+@media (max-width: 760px) { .sh-person { grid-template-columns: minmax(0, 1fr); } .sh-top { display: flex; } }
 .sh-rules { display: grid; gap: 8px; margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 19px; }
 .ae-sts { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .ae-st { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
@@ -703,10 +720,10 @@
   <p class="wf-say"><span><b>Updates paused while you edit.</b> Newer data is waiting. It shows when you close the preview or leave the field, so nothing moves under your cursor.</span></p><div class="tk__acts"><a class="btn btn--sm btn--ghost" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg>Show it now</a></div>
 </section><section class="wf-card" id="p-wlv-limits" data-panel>
   <div class="wf-card__h"><h2>Stream limits and the end of a session</h2></div>
-  <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg><span><b>Not live: 4 live tabs open</b><small>the most one sign-in may have. Close another tab, then reload. A run page with its transcript counts as two.</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-logout"/></svg><span><b>Signed out</b><small>your session ended, so the live panels stopped. Going to sign-in, which says why.</small></span></li></ul>
+  <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg><span><b>Not live: this tab&#39;s live updates were refused</b><small>one token may hold 4 live tabs, and the console 32 in all, of which viewers may take 24. This tab stays as it is; close another console tab, then reload. A run page with its transcript open counts as two.</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-logout"/></svg><span><b>Signed out</b><small>your session ended, so the live panels stopped. Going to sign-in, which says why.</small></span></li></ul>
 </section><section class="wf-card" id="p-wlv-menu" data-panel>
   <div class="wf-card__h"><h2>The person menu</h2></div>
-  <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-eye"/></svg><span><b>ops, operator</b><small>signed in 2h ago, this browser remembered</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-theme"/></svg><span><b>Theme</b><small>light, dark, or as the system</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-logout"/></svg><span><b>Sign out</b><small>this browser only; Access signs out the others</small></span></li></ul>
+  <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-eye"/></svg><span><b>ops, Operator, remembered</b><small>signed in 2h ago (#1356 adds when)</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-theme"/></svg><span><b>Theme</b><small>one button: follows the system, then light, then dark</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-logout"/></svg><span><b>Sign out</b><small>this browser only, which stops remembering it; Access forgets another browser, and an operator can sign everyone out, themselves too</small></span></li></ul>
 </section></div></div>
 </main>
 
