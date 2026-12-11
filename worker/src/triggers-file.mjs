@@ -1220,8 +1220,8 @@ export const THINKING_LEVEL_EXEMPT_FIELDS = LOCK_EXEMPT_FIELDS;
  * The same identity every live read shares (`rawEntryOfJob`), on the RAW entries, from the last version of the file that
  * validated (`thinking_level_last_good` when it cannot be read now). The answers: `{ level }` (carried, else the live
  * entry's), `{}` (nothing to take: a copy of a run, `THINKING_LEVEL_EXEMPT_FIELDS`, a job that is no trigger's run, a
- * trigger the file no longer holds as it was, or an entry that sets none), or `{ skipped }` (`THINKING_SKIPPED_REASONS`:
- * the file was never read well, or there is none). FAILS OPEN AND SAYS WHICH: a skipped job runs as it arrived, since a
+ * trigger the file no longer holds as it was, an entry that sets none, or no file or path at all, which on a fleet host
+ * is normal), or `{ skipped }` (`THINKING_SKIPPED_REASONS`: a file that exists was never read well). FAILS OPEN AND SAYS WHICH: a skipped job runs as it arrived, since a
  * level never decides whether a job may run, only how hard it thinks, and its record names the word. A carried value
  * outside pi's seven is returned as it is, for the processor to refuse. Never throws.
  */
@@ -1235,7 +1235,8 @@ export function makeFindThinkingLevel({ triggersPath, fs = nodeFs, log = () => {
 		const doc = read();
 		// Fail open, and SAY which (AGENTS.md): the job runs as it arrived, and its record names why no level was read.
 		if (doc.unreadable !== undefined) return { skipped: "triggers-unreadable" };
-		if (doc.missing === true) return { skipped: "triggers-missing" };
+		// No file, or no path: a fleet host whose jobs carry their level from enqueue. Nothing to fill and nothing to record.
+		if (doc.missing === true) return {};
 		const level = rawEntryOfJob(doc.entries, job)?.run?.thinkingLevel;
 		return typeof level === "string" && FORK_THINKING_LEVELS.includes(level) ? { level } : {};
 	};

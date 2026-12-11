@@ -24526,9 +24526,11 @@ read the row as invalid).
   `makeFindLocks` uses). So a level set on a busy trigger reaches the jobs already queued, a stale receiver's job gets
   it, and nothing is refused for it. REJECTED (the first version's): an `AUTHORED_NARROWING_FIELDS` row, whose strict
   refusal turned every queued job of a trigger that gained a level, deploys waiting for a named lock among them, into a
-  `trigger-skew` refusal and a re-run for nothing a level narrows. It fails open where the file cannot be read or is not
-  there, since a level decides how hard a job thinks and never whether it runs, and says so in the log and on the record
-  (`thinking.skipped`). A chained child is handed the level its parent ran with, since the collector reads the parent's
+  `trigger-skew` refusal and a re-run for nothing a level narrows. It fails open where a file that exists cannot be read,
+  since a level decides how hard a job thinks and never whether it runs, and says so in the log and on the record
+  (`thinking.skipped`). A host with no triggers file reads nothing and records nothing (the owner's call): in a fleet its
+  jobs carry their level from enqueue, and a record field on each of them would break the byte-identical record of an
+  unused feature. A chained child is handed the level its parent ran with, since the collector reads the parent's
   stored queue data, which has no level when the pickup filled it.
 - **Fails loudly across versions**: the field version (20) in the triggers file and job data holds every job on an older
   worker; a stamp on the key means a fork carrying a level waits too, which is the safe direction (an older worker would
@@ -25023,6 +25025,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2026-12-11 (#1409, the owner's call) | **`DES-TRIGGER-THINKING-CLAMPS-PER-MODEL` CORRECTED**: only an existing triggers file that cannot be read is recorded as skipped; a host with no triggers file records nothing, keeping `DES-STORE-VERSION-WHEN-NEEDED`'s byte-identical record for jobs that use no level. |
 | 2026-12-11 (#1409, the second review) | **`DES-TRIGGER-THINKING-CLAMPS-PER-MODEL` AMENDED**: failing open on an unreadable or missing triggers file is named on the record (`thinking.skipped`); a chained child gets the level its parent ran with, read at pickup or carried. |
 | 2026-12-11 (#1409, the review) | **`DES-TRIGGER-THINKING-CLAMPS-PER-MODEL` CORRECTED**: the level is read at pickup the named locks' way (a job that carries none takes its trigger's live level, one that carries a level keeps it), and the first version's `AUTHORED_NARROWING_FIELDS` row is REJECTED, since its strict refusal turned every queued job of a trigger that gained a level into `trigger-skew`; it fails open, logged, on an unreadable file; the near-miss sweep's upgrade step is named. |
 | 2026-12-11 (#1409, a trigger's thinking level) | **NEW `DES-TRIGGER-THINKING-CLAMPS-PER-MODEL`**: a trigger's `run.thinkingLevel` is a request each model runs at pi's `clampThinkingLevel` for it, never a refusal, since failover moves a job to models the level may not fit; it rides the job as `thinkingLevel` beside a fork's chosen level of the same name, told apart by `fork`, with `PI_RUN_THINKING_LEVEL` beside `PI_THINKING_LEVEL`, never both; a fork does not inherit the trigger's level as a choice; version 20 holds older workers, the skew row refuses a stale receiver's job, `runThinkingLevel` refuses an older image; rejected a second job key, reusing `PI_THINKING_LEVEL`, and a clamping fork. **`DES-STORE-VERSION-WHEN-NEEDED` AMENDED**: `FORK_THINKING_LEVELS` is pinned in both value tables, and the closed-list check holds a new member to more than a listed member needs in that store. **`DES-MANAGED-FORK-IS-A-NEW-LINEAGE` UNCHANGED, checked**: a fork's chosen level keeps its strict check and its recording. |

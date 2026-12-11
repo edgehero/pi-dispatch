@@ -1145,9 +1145,10 @@ deploy or bench think hard while small jobs stay at pi's default:
   last good file; a job that receiver queues without the level takes it from the worker's file at pickup. A job image
   must declare `runThinkingLevel`; an older one is refused before anything is spent as
   `job-image-run-thinking-level-unsupported` ([job image](job-image.md)). `pi-dispatch triggers check` lists each
-  trigger's level by row. If the worker cannot read its triggers file at pickup, or has none, a job that carries no level
-  runs as it arrived: the worker logs `thinking_level_last_good`, and the run record says
-  `thinking: { requested: null, skipped: "triggers-unreadable" }` (or `"triggers-missing"`).
+  trigger's level by row. If the worker's triggers file exists but cannot be read or does not load at pickup (and never
+  did), a job that carries no level runs as it arrived: the worker logs `thinking_level_last_good`, and the run record
+  says `thinking: { requested: null, skipped: "triggers-unreadable" }`. A host with no triggers file reads nothing: its
+  jobs carry their level from the host that queued them.
 - **A near miss is refused where 5.6.2 dropped it.** A key such as `thinking`, `effort`, `reasoning` or
   `reasoningEffort` under `run` refuses the whole file, naming the key and `run.thinkingLevel`; `pi-dispatch triggers
   check` and doctor say the same.

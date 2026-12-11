@@ -149,11 +149,12 @@ test("a pickup that cannot read the triggers file fails open and says which: the
 	const never = makeFindThinkingLevel({ triggersPath: "/t.json", fs: { statSync: () => ({ mtimeMs: 1, size: 1 }), readFileSync: () => "{ broken" } });
 	assert.deepEqual(never(arrived()), { skipped: "triggers-unreadable" }, "never read well");
 	const enoent = () => { throw Object.assign(new Error("gone"), { code: "ENOENT" }); };
-	assert.deepEqual(makeFindThinkingLevel({ triggersPath: "/t.json", fs: { statSync: enoent, readFileSync: enoent } })(arrived()), { skipped: "triggers-missing" }, "no file on disk");
-	assert.deepEqual(makeFindThinkingLevel({ triggersPath: "" })(arrived()), { skipped: "triggers-missing" }, "no path");
+	// No file or no path is a fleet host whose jobs carry their level from enqueue: nothing filled, nothing recorded.
+	assert.deepEqual(makeFindThinkingLevel({ triggersPath: "/t.json", fs: { statSync: enoent, readFileSync: enoent } })(arrived()), {}, "no file on disk");
+	assert.deepEqual(makeFindThinkingLevel({ triggersPath: "" })(arrived()), {}, "no path");
 	assert.deepEqual(never(arrived({ thinkingLevel: "high" })), { level: "high" }, "a job that carries a level needs no read");
 	assert.deepEqual(never({ kind: "local", folder: "/srv/a", flow: "fix" }), {}, "nor does a job that is no trigger's run");
-	assert.deepEqual([...THINKING_SKIPPED_REASONS], ["triggers-unreadable", "triggers-missing"]);
+	assert.deepEqual([...THINKING_SKIPPED_REASONS], ["triggers-unreadable"]);
 	// Through the processor: the job runs at pi's default, and the record says the read was skipped, in closed words.
 	const h = harness({ findThinkingLevel: never, runContainer: async ({ job }) => { h.seen.job = job; return { code: 0, aborted: false }; } });
 	const job = { ...ISSUE, flow: "fix", trigger: { ...ISSUE.trigger, matched: { index: 0, type: "label", label: "pi:go" } } };
@@ -163,10 +164,14 @@ test("a pickup that cannot read the triggers file fails open and says which: the
 	assert.equal(result.thinkingSkipped, "triggers-unreadable");
 	assert.deepEqual(buildRecord({ job: { id: "gh-1", name: "github", data: job }, result, startedAt: 0, endedAt: 1 }).thinking, { requested: null, effective: null, skipped: "triggers-unreadable" });
 	assert.deepEqual(recordedThinking(undefined, undefined, "/etc/passwd"), null, "never a word outside the list");
-	// A job that read the file well and found no level keeps the record it always had.
-	const plain = harness({ findThinkingLevel: makeFindThinkingLevel({ triggersPath: "/t.json", fs: liveFile({}).fs }) });
-	const ran = await runJob(job, plain.deps);
-	assert.equal(Object.hasOwn(buildRecord({ job: { id: "gh-2", name: "github", data: job }, result: ran, startedAt: 0, endedAt: 1 }), "thinking"), false);
+	assert.deepEqual(recordedThinking(undefined, undefined, "triggers-missing"), null, "a missing file is no skip");
+	// A job that read the file well and found no level, and one on a host with no triggers file, keep the record they had.
+	for (const [why, find] of [["no level set", makeFindThinkingLevel({ triggersPath: "/t.json", fs: liveFile({}).fs })], ["no file", makeFindThinkingLevel({ triggersPath: "/t.json", fs: { statSync: enoent, readFileSync: enoent } })]]) {
+		const plain = harness({ findThinkingLevel: find });
+		const ran = await runJob(job, plain.deps);
+		assert.equal(Object.hasOwn(ran, "thinkingSkipped"), false, why);
+		assert.equal(Object.hasOwn(buildRecord({ job: { id: "gh-2", name: "github", data: job }, result: ran, startedAt: 0, endedAt: 1 }), "thinking"), false, why);
+	}
 });
 
 test("the container gets a trigger's level as PI_RUN_THINKING_LEVEL and a fork's as PI_THINKING_LEVEL, never both, and neither name can be bound", async () => {
