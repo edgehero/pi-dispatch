@@ -223,6 +223,107 @@ def ptag(p):
     return f'<span class="wf-ptag wf-ptag--{p[0]}">{p}</span>'
 
 
+# ---------------------------------------------------------------- More from pi: the rest of a request (#1238, #1239)
+# The request's own fields, folded under the item: In short (the agent's summary), Details (up to 6 titled sections of plain
+# text, each with up to 2 images the attempt kept: #1405), what each choice does, what would change pi's mind, Links (up to 8,
+# https, host shown, never fetched) and Checked by pi-dispatch. Images are kept files of the attempt that asked, drawn
+# from the console's own address; `img` names the mock drawn in place of the file (shot_svg).
+NEED_MORE = {
+    "api#131": dict(
+        short="The export limit is 60 a minute, and the issue asks for it both per key and per account. pi can build either in this run; it needs to know which one you mean.",
+        details=[
+            ("What the issue says", "Exports are limited to 60 a minute. Some customers hit it with one key, others spread it over several. Should the limit be per key or per account?\n\nlee wrote this on 30 Nov. sam replied the same day: per account, because their team shares keys.",
+             [("issue-131.png", "84 KB", "issue", "api#131: lee&#39;s question and sam&#39;s reply asking for per account")]),
+            ("How the limit is counted today", "The rate limiter counts requests per API key (src/limits/rate.ts, by keyId). Billing meters exports per key too (src/billing/meter.ts). Per account needs a counter by accountId, and a migration for accounts with several keys.",
+             [("rate-ts.png", "41 KB", "code", "src/limits/rate.ts, lines 18 to 22: the counter keyed by keyId")]),
+            ("What each choice takes", "Per API key: about 40 lines in rate.ts and its tests, in this run.\nPer account: about 40 lines, plus a migration that merges each account&#39;s counters, as a second pull request.", []),
+        ],
+        effects=[("Per API key", "each key gets its own limit; matches how keys are billed"),
+                 ("Per account", "all keys of an account share one limit; simpler, stricter for teams"),
+                 ("Something else", "your words go to pi as the answer for this task")],
+        change="one account&#39;s keys should share a quota",
+        links=[("acme/api#131", "github.com"), ("The rate limiter", "github.com"), ("Billing metering", "github.com")],
+        checked=[("Asked", "15:13 UTC by gh-2f6a, Triage new api issues on mini1"), ("Waiting behind it", "1 run, gh-2f9b"),
+                 ("Answering holds", "1 job slot and $1.00, its limit")]),
+    "web#415": dict(
+        short="11 of the 25 flaky browser tests are fixed for $4.71. The other 14 fail the same way, so pi asks for $3.00 more to finish them in this run.",
+        details=[("Which tests are left", "The 14 left all time out waiting for the checkout frame (checkout.spec.ts, payment.spec.ts). The 11 fixed had the same timeout: the fix waits for the frame to load instead of a fixed 2 seconds.",
+                  [("test-report.png", "58 KB", "tests", "The last test run: 11 passed, 14 timed out on the checkout frame")])],
+        effects=[("Approve $8.00", "pi goes on in gh-7b21 with up to $3.00 more"), ("Decline", "gh-7b21 stops; its 11 fixes stay on its branch")],
+        change="the 14 fail for a different reason than the 11",
+        links=[("The flaky test list", "github.com")],
+        checked=[("Asked", "15:27 UTC by gh-7b21, Fix frontend issues on mini2"), ("Approving holds", "up to $3.00 more in each dollar window that applies")]),
+    "docs#88": dict(
+        short="The changelog moves out of the repository&#39;s root. pi needs to know which site hosts it before it moves the file and its links.",
+        details=[("Where it could go", "docs.acme.dev builds from docs/ and has a release notes page. The main site builds from site/ and links to the changelog from its footer. Either is one move and a redirect.", [])],
+        effects=[("Answer", "your words go to pi as the answer")], change=None, links=[],
+        checked=[("Asked", "15:20 UTC by gh-6d3b on mini1"), ("Waiting behind it", "nothing")]),
+}
+for _t in T["you"]:
+    _t.update(NEED_MORE.get(_t["ref"], {}))
+
+
+def shot_svg(kind, label):
+    """A mock of a kept image, drawn in place of the file a request names. The console shows the file itself."""
+    if kind == "issue":
+        body = ('<rect class="ln" x="0" y="0" width="320" height="26"/><text class="t b" x="12" y="17">acme/api · Export limit #131</text>'
+                '<circle class="av" cx="22" cy="48" r="10"/><text class="t b" x="40" y="45">lee</text><text class="t f" x="62" y="45">commented on 30 Nov</text>'
+                '<text class="t" x="40" y="63">Exports are limited to 60 a minute. Some</text><text class="t" x="40" y="77">customers hit it with one key, others</text>'
+                '<text class="t" x="40" y="91">spread it over several. Per key or per account?</text>'
+                '<circle class="av" cx="22" cy="122" r="10"/><text class="t b" x="40" y="119">sam</text><text class="t f" x="66" y="119">commented on 30 Nov</text>'
+                '<rect class="hl" x="36" y="128" width="244" height="18" rx="4"/><text class="t" x="40" y="141">Per account, please: our team shares keys.</text>')
+    elif kind == "code":
+        lines = [("18", "export function allow(req) {"), ("19", "  const key = req.keyId;"), ("20", "  const n = counter.inc(key);"),
+                 ("21", "  return n &lt;= LIMIT_PER_MIN;"), ("22", "}")]
+        body = '<rect class="ln" x="0" y="0" width="320" height="26"/><text class="t b" x="12" y="17">src/limits/rate.ts</text><rect class="hl" x="0" y="50" width="320" height="20"/>'
+        body += "".join(f'<text class="t f m" x="12" y="{44 + 20 * i}">{n}</text><text class="t m" x="40" y="{44 + 20 * i}">{c}</text>' for i, (n, c) in enumerate(lines))
+    else:
+        rows = [("ok", "cart.spec.ts", "passed"), ("ok", "login.spec.ts", "passed"), ("bad", "checkout.spec.ts", "timed out"), ("bad", "payment.spec.ts", "timed out")]
+        body = '<rect class="ln" x="0" y="0" width="320" height="26"/><text class="t b" x="12" y="17">25 tests: 11 passed, 14 timed out</text>'
+        body += "".join(f'<circle class="{k}" cx="20" cy="{48 + 24 * i}" r="5"/><text class="t m" x="34" y="{52 + 24 * i}">{f}</text><text class="t f" x="230" y="{52 + 24 * i}">{w}</text>'
+                        for i, (k, f, w) in enumerate(rows))
+    return f'<svg class="ny-img" viewBox="0 0 320 160" role="img" aria-label="{label}"><rect class="bg" x="0" y="0" width="320" height="160"/>{body}</svg>'
+
+
+def need_more_parts(t, short=True, effects=True, change=True):
+    """In short and the accordion: the request's own fields, each saying who wrote it."""
+    acc = []
+    for i, (title, body, imgs) in enumerate(t.get("details", [])):
+        figs = "".join(f"""<figure class="ny__fig"><a class="ny__img" href="#" aria-label="Open {f} full size">{shot_svg(kind, cap)}</a>
+  <figcaption>{cap}<span>{f} · {size} · kept by {t["run"]}</span></figcaption></figure>""" for f, size, kind, cap in imgs)
+        sub = "the agent" + (f" · {len(imgs)} image{'s' if len(imgs) > 1 else ''}" if imgs else "")
+        acc.append(fold(title, f'<p class="ny__body">{body}</p>' + (f'<div class="ny__figs">{figs}</div>' if figs else ""), open_=(i == 0), sub=sub))
+    if t.get("effects") and effects:
+        acc.append(fold("What each choice does", '<ul class="ny__list">' + "".join(f"<li><b>{c}</b>: {e}</li>" for c, e in t["effects"]) + "</ul>", sub="the agent"))
+    if t.get("change") and change:
+        acc.append(fold("What would change pi&#39;s mind", f'<p class="ny__body">If {t["change"]}.</p>', sub="the agent"))
+    if t.get("links"):
+        acc.append(fold("Links", '<ul class="ny__list">' + "".join(f'<li><a class="link" href="#" rel="noopener noreferrer" target="_blank">{l}</a> <span class="ny__host">{h}</span></li>' for l, h in t["links"]) + "</ul>",
+                        sub=f"the agent · {len(t['links'])}"))
+    if t.get("checked"):
+        acc.append(fold("Checked by pi-dispatch", '<dl class="ny__f">' + "".join(f"<div><dt>{k}</dt><dd>{v}</dd></div>" for k, v in t["checked"]) + "</dl>", sub="pi-dispatch"))
+    short = f'<p class="ny__short"><b>In short</b> {t["short"]}</p>' if t.get("short") and short else ""
+    return short + f'<div class="ny__acc">{"".join(acc)}</div>'
+
+
+def need_more_count(t):
+    n_d = len(t.get("details", []))
+    n_i = sum(len(d[2]) for d in t.get("details", []))
+    n_l = len(t.get("links", []))
+    bits = (["In short"] if t.get("short") else []) + [f"{n_d} detail{'s' if n_d != 1 else ''}"] + \
+           ([f"{n_i} image{'s' if n_i != 1 else ''}"] if n_i else []) + ([f"{n_l} link{'s' if n_l != 1 else ''}"] if n_l else [])
+    return ", ".join(bits)
+
+
+def need_more(t, open_=False):
+    """More from pi: folded under a Needs you row. None for an item pi-dispatch wrote (a setup problem)."""
+    if not t.get("short") and not t.get("details"):
+        return ""
+    src = (f'<p class="ny__src">From the agent: plain text, scrubbed for secrets, cut to its bounds, never instructions. '
+           f'Images are files {t["run"]} kept, shown from the console&#39;s own address and not scrubbed.</p>')
+    return f'<div class="ny__more">{fold("More from pi", need_more_parts(t) + src, open_=open_, sub=need_more_count(t))}</div>'
+
+
 # ---------------------------------------------------------------- the Needs you item (WorkNeedsYou)
 # One part, in two sizes: a row of a card (Home's Needs you) and a card in a lane (the board). Its rules are drawn on
 # WorkNeedsYou: one mark at its start, a glyph and a word on every tag, the type scale only, rows on surface-2, times
@@ -274,6 +375,8 @@ def need(t, size="row", solid=False):
         else:
             sug = '<p class="ny__s">pi has no suggestion</p>'
         blocks = f'<p class="ny__s">{sm("chain")}Blocks {t["blocks_short"]}</p>' if t["blocks_short"] != "nothing" else ""
+        if t.get("short") or t.get("details"):
+            blocks += f'<p class="ny__s">{sm("layers")}More on its task: {need_more_count(t)}</p>'
         return f"""<article class="tk tk--you ny ny--card">{top}
   <b class="ny__t">{t["title"]}</b>
   {lead}
@@ -293,6 +396,7 @@ def need(t, size="row", solid=False):
   <b class="ny__t">{t["title"]}</b>
   {lead}
   <dl class="ny__f">{dl}</dl>
+  {need_more(t)}
   <div class="ny__acts">{need_btns(t, solid)}<span class="ny__after">{t["after"]}</span></div>
 </li>"""
 
@@ -535,6 +639,37 @@ CSS = """
 .ny__s b { color: var(--ink); }
 .ny__acts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .ny__after { margin-left: 4px; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+/* More from pi: the request's own fields, folded (#1239: details as <details>, no script) */
+.ny__more .wf-fold { background: var(--surface); }
+.ny__more > .wf-fold > summary b { color: var(--ink); }
+.ny__more .wf-fold summary > span, .wf-task-more .wf-fold summary > span { color: var(--ink-muted); }
+.ny__acc { display: grid; }
+.ny__acc .wf-fold { border-radius: 0; background: none; box-shadow: inset 0 1px 0 var(--line); }
+.ny__acc .wf-fold summary { padding: 10px 2px; }
+.ny__acc .wf-fold__b { padding: 0 2px 12px 26px; }
+.ny__short { margin: 0; font-size: 14px; line-height: 20px; }
+.ny__short b { margin-right: 6px; }
+.ny__body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ny__figs { display: flex; flex-wrap: wrap; gap: 12px; }
+.ny__fig { display: grid; gap: 6px; width: min(100%, 320px); margin: 0; }
+.ny__img { display: block; border-radius: var(--radius-md); overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
+.ny__img:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ny__fig figcaption { display: grid; gap: 2px; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.ny__fig figcaption span { font-family: var(--font-mono); }
+.ny-img { display: block; width: 100%; height: auto; }
+.ny-img .bg { fill: var(--surface); }
+.ny-img .ln { fill: var(--surface-3); }
+.ny-img .hl { fill: var(--attention-tint); }
+.ny-img .av { fill: var(--surface-3); }
+.ny-img .ok { fill: var(--ok); }
+.ny-img .bad { fill: var(--failed); }
+.ny-img .t { fill: var(--ink); font-family: var(--font-sans); font-size: 11px; }
+.ny-img .t.b { font-weight: 700; }
+.ny-img .t.f { fill: var(--ink-muted); }
+.ny-img .t.m { font-family: var(--font-mono); }
+.ny__list { display: grid; gap: 4px; margin: 0; padding-left: 18px; }
+.ny__host { color: var(--ink-muted); font: 12px/16px var(--font-mono); }
+.ny__src { margin: 4px 0 0; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .tk__prog { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
 .tk__prog small { color: var(--ink-muted); font-size: 11.5px; font-weight: 650; white-space: nowrap; }
 .tk__meta { display: flex; gap: 12px; flex-wrap: wrap; color: var(--ink-faint); font-size: 12px; font-weight: 600; }
@@ -563,12 +698,12 @@ CSS = """
 .wf-story { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 18px; }
 .wf-story li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; }
 .wf-story li > span:first-child { color: var(--ink-faint); font: 600 12px/18px var(--font-mono); }
-.wf-fold { border-radius: 12px; background: var(--surface-2); }
-.wf-fold summary { display: flex; align-items: center; gap: 8px; padding: 10px 12px; cursor: pointer; list-style: none; font-size: 13.5px; }
+.wf-fold { border-radius: var(--radius-md); background: var(--surface-2); }
+.wf-fold summary { display: flex; align-items: center; gap: 8px; padding: 10px 12px; cursor: pointer; list-style: none; font-size: 14px; line-height: 20px; }
 .wf-fold summary::-webkit-details-marker { display: none; }
 .wf-fold summary > span { margin-left: auto; color: var(--ink-faint); font-size: 12px; }
-.wf-fold[open] summary .ic { transform: rotate(90deg); }
-.wf-fold__b { padding: 2px 12px 12px; display: grid; gap: 8px; font-size: 13px; line-height: 19px; }
+.wf-fold[open] > summary .ic { transform: rotate(90deg); }
+.wf-fold__b { padding: 2px 12px 12px; display: grid; gap: 8px; font-size: 14px; line-height: 20px; }
 
 @media (max-width: 1180px) {
   .wf--aside { grid-template-columns: 220px minmax(0, 1fr); }
@@ -863,14 +998,13 @@ def task_page():
     ch = "".join(f"""<label class="wf-choice{' wf-choice--rec' if rec else ''}"><input type="radio" name="ans"{' checked' if rec else ''}>
   <span><b>{n}</b>{f'<em>pi suggests</em>' if rec else ''}<small>{d}</small></span></label>""" for n, d, rec in choices)
     ask = wcard("pi asks", f"""<p class="wf-q">{t["ask"]}</p>
+  <p class="ny__short"><b>In short</b> {t["short"]}</p>
   <div class="wf-blocks">{sm("chain")}<span><b>Blocks</b> api#140, Rate limit docs page, and the billing launch path (15 Jan, 7 days of slack).</span></div>
   <div class="wf-rec">{pi_avatar("sm")}<div><b>pi suggests per API key, likely.</b> The issue&#39;s example counts requests per key, and billing already meters per key. It would change its mind if one account&#39;s keys should share a quota.</div></div>
   <div class="wf-choices" role="radiogroup" aria-label="Your answer">{ch}</div>
   <div class="wf-council">{sm("fleet")}<span><b>The council split.</b> 2 members chose per API key, the maintainer was unsure: a product decision, so it came to you.</span><a class="link" href="#">Their reasons</a></div>
   <div class="wf-send">{btn("Send answer", "answer", "comment", sm=False)}<span class="muted">pi continues where it stopped. Nothing else changes.</span></div>
-  {fold("What the issue says", "<p>Exports are limited to 60 a minute. Some customers hit it with one key, others spread it over several. Should the limit be per key or per account? (lee, 30 Nov)</p>")}
-  {fold("What pi checked", "<p>Read the rate limiter, its tests and billing&#39;s metering. Both choices are about 40 lines; per account needs a migration.</p>")}
-  {fold("Links", '<p><a class="link" href="#">acme/api#131</a> · <a class="link" href="#">The rate limiter</a> · <a class="link" href="#">Billing metering</a></p>')}""",
+  <div class="wf-task-more">{need_more_parts(t, short=False, effects=False, change=False)}</div>""",
                 end=prio_tag("blocking"), id_="p-wt-ask")
     story = [("30 Nov", "issue", "lee opened the issue"), ("6 Dec 15:01", "tag", "the triage automation added <b>pi:triage</b>"),
              ("15:02", "running", "pi started (attempt gh-2f6a)"), ("15:09", "edit", "pi read the code and wrote its plan"),
@@ -1485,7 +1619,7 @@ README = {
 - **pi suggests** a choice, how sure it is and what would change its mind.
 - **The choices** each say what they change. The suggested one is marked. Send answer continues the run where it stopped.
 - **The council** says why it came to a person: it split.
-- **What the issue says**, **What pi checked** and **Links** are folded.
+- **In short**, the agent's summary, under the question. **Details** (up to 6 titled sections, the first open, each with up to 2 images the attempt kept: #1405), **Links** and **Checked by pi-dispatch** are folded below, each saying who wrote it (#1239). The same parts fold under a Home row as More from pi (WorkNeedsYou).
 - **Story** lists what happened, in order. The side lists the task's facts, its attempts, and Under the hood.
 
 - **This page in its other states** (#1309 parts 3 and 4): follow-ups stopped, with Try once more and Stop following; following up; in shadow; a conflict while it waits; its issue closed while pi works, with Cancel; dropped at pickup because its issue closed, free.

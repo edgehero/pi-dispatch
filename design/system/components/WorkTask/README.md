@@ -7,7 +7,7 @@ One task's page while it needs you: the question, what it blocks, pi's suggestio
 - **pi suggests** a choice, how sure it is and what would change its mind.
 - **The choices** each say what they change. The suggested one is marked. Send answer continues the run where it stopped.
 - **The council** says why it came to a person: it split.
-- **What the issue says**, **What pi checked** and **Links** are folded.
+- **In short**, the agent's summary, under the question. **Details** (up to 6 titled sections, the first open, each with up to 2 images the attempt kept: #1405), **Links** and **Checked by pi-dispatch** are folded below, each saying who wrote it (#1239). The same parts fold under a Home row as More from pi (WorkNeedsYou).
 - **Story** lists what happened, in order. The side lists the task's facts, its attempts, and Under the hood.
 
 - **This page in its other states** (#1309 parts 3 and 4): follow-ups stopped, with Try once more and Stop following; following up; in shadow; a conflict while it waits; its issue closed while pi works, with Cancel; dropped at pickup because its issue closed, free.
