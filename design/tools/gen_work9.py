@@ -3,13 +3,13 @@
 Cards:
 - WorkNeedsYou (#1356): one request as Home, the board and its task draw it: what pi asks and who asked, why it came
   to a person, pi's suggestion and its reason, what it blocks, its spend, how long it has waited, and the choices. Its
-  parts, each kind, its two sizes, the preview a choice opens, every state, and the design rules it keeps. need() in
+  parts, each kind, its three sizes, the preview a choice opens, every state, and the design rules it keeps. need() in
   gen_work.py draws it everywhere, so Home, the board and the shell's task card cannot drift from this card."""
 from gen_work8 import *
 from pulse import confirm, banner
 
 P9 = ("**Planned (#1356).** Not built. The Needs you item of the one layout of #1352: Home's Needs you, the board's "
-      "Needs you lane and the shell's task card draw it with one part, `need()`, in two sizes. Images in More from pi wait on #1405.")
+      "Needs you lane, the shell's task card and the task page draw it with one part, `need()`, in three sizes: row, lane card, full. Images in More from pi wait on #1405.")
 
 # Two kinds Home's four do not show, drawn alone here.
 MORE = [
@@ -81,9 +81,9 @@ def needsyou_page():
         ["What would change pi&#39;s mind", "200", "one sentence"],
         ["Links", "up to 8; https, no user or password", "label and host; a new tab, never fetched"],
         ["Checked by pi-dispatch", "pi-dispatch&#39;s own facts", "when it was asked, what waits behind it, what answering holds"]])
-    more = wcard("More from pi, opened", f'<div class="wny-more"><div class="ny ny--row">{need_more(a, open_=True)}</div><div>{bounds}' +
-                 note("Folded on Home, so four requests still fit; opened on the task, where a person reads it whole. Each part says who wrote it.") +
-                 "</div></div>", id_="p-wny-more", sub="api#131: In short, 3 details, 2 images, 3 links")
+    more = wcard("In full, on its task", f'<div class="wny-more"><div>{need(a, "full")}</div><div>{bounds}' +
+                 note("The same component, a third size. Home folds this under More from pi so four requests still fit; the task opens it, where a person reads it whole. Each part says who wrote it.") +
+                 "</div></div>", id_="p-wny-more", sub="api#131, as WorkTask draws it")
     rules = wcard("The rules it keeps", f"""<ol class="sh-rules">
   <li><b>One mark, at its start</b> (#1325). Its shape says the kind; colour only repeats it.</li>
   <li><b>A glyph and a word on every tag.</b> Priority is a flag and Blocking or High on a neutral ground: red and yellow keep their meaning.</li>
@@ -129,11 +129,11 @@ CSS9 = """
 """
 
 README9 = {
-    "WorkNeedsYou": rd("The Needs you item: one request as Home, the board and its task draw it, with its parts, each kind, its preview, every state and the rules it keeps.",
+    "WorkNeedsYou": rd("The Needs you item: one request as Home, the board and its task draw it, in three sizes, with its parts, each kind, its preview, every state and the rules it keeps.",
                        "- **One item**: mark; project, reference, kind and priority; how long it has waited; the title; the ask, quoted, with who asked; Why you; pi suggests, or What to do; Blocks; Spent; the choices with what they do.\n"
                        "- **Each kind**: a question, an approval, a setup problem, follow-ups stopped, a merge left to you; each with what it says first and its one action.\n"
                        "- **On the board**: the same item as a lane card, narrower: the mark names the kind, at most two buttons.\n"
-                       "- **More from pi, opened**: In short; Details as an accordion with their images (#1405); what each choice does; what would change pi's mind; Links with their host; Checked by pi-dispatch; each part's bounds and who wrote it. Folded on Home, open on the task.\n"
+                       "- **In full, on its task**: the same component at its third size, as WorkTask draws it: the ask; In short; Why you with the council's reasons; pi suggests and what would change its mind; Blocks; Spent; the choices with what each does; Send answer; Details as an accordion with their images (#1405), Links with their host, Checked by pi-dispatch. Beside it, each part's bounds. Home folds the same parts under More from pi.\n"
                        "- **Which come first**: Blocking, then High, then the oldest; Home shows the 5 most urgent; the sidebar counts all.\n"
                        "- **A choice opens its preview**, under the item; a paid approval is yellow; after Confirm a banner with Withdraw.\n"
                        "- **Every state**: with the council, answered, answered by someone else, settled, viewer, read-only, parts held back, a long ask, nothing more, an image held back, an image removed, from an older runner, expired, withdrawn, all clear, more than 5.\n"

@@ -325,7 +325,7 @@ def need_more(t, open_=False):
 
 
 # ---------------------------------------------------------------- the Needs you item (WorkNeedsYou)
-# One part, in two sizes: a row of a card (Home's Needs you) and a card in a lane (the board). Its rules are drawn on
+# One part, in three sizes: a row of a card (Home's Needs you), a card in a lane (the board), and in full (its task). Its rules are drawn on
 # WorkNeedsYou: one mark at its start, a glyph and a word on every tag, the type scale only, rows on surface-2, times
 # relative with the exact UTC time on hover, the agent's words quoted and plain, and one solid button a card.
 FIXTURE_DATE = "2026-10-08"   # fixture.py's DAY: Thursday 8 October 2026
@@ -355,8 +355,36 @@ def need_btns(t, solid, most=3):
     return "".join(out)
 
 
+def need_full(t, top, lead):
+    """The item in full, on its task: everything Home folds, open; the choices with what each does; one solid Send."""
+    rec = t.get("suggest") or ""
+    if t.get("setup") or not t.get("effects"):
+        choose = f'<div class="ny__acts">{need_btns(t, True)}</div>'
+    else:
+        opts = "".join(f"""<label class="ny__opt{' ny__opt--rec' if rec and c.startswith(rec) else ''}"><input type="radio" name="ans-{t["ref"]}"{' checked' if rec and c.startswith(rec) else ''}>
+  <span><b>{c}</b>{'<em>pi suggests</em>' if rec and c.startswith(rec) else ''}<small>{e[0].upper() + e[1:]}.</small></span></label>""" for c, e in t["effects"])
+        send = "Send answer" if t["mk"] == "ask" else "Decide"
+        choose = (f'<div class="ny__opts" role="radiogroup" aria-label="Your answer">{opts}</div>'
+                  f'<div class="ny__acts">{btn(send, "answer", "comment")}<span class="ny__after">{t["after"].replace("Each opens a preview first.", "Opens a preview first.")}</span></div>')
+    sug = (f'<b>{t["suggest"]}</b>, {t["sure"]}: {t["reason"]}.' + (f' It would change its mind if {t["change"]}.' if t.get("change") else "")
+           if t.get("suggest") else f'nothing: {t["reason"]}.')
+    why = t["came"] + ('. <a class="link" href="#">Their reasons</a>' if "council" in t["came"] and "did not run" not in t["came"] else "")
+    facts = [("Why you", why), ("What to do", t["fix"]) if t.get("fix") else ("pi suggests", sug), ("Blocks", t["blocks"]), ("Spent", t["spent"])]
+    dl = "".join(f"<div><dt>{k}</dt><dd>{v}</dd></div>" for k, v in facts)
+    short = f'<p class="ny__short"><b>In short</b> {t["short"]}</p>' if t.get("short") else ""
+    more = need_more_parts(t, short=False, effects=False, change=False) if (t.get("details") or t.get("links") or t.get("checked")) else ""
+    return f"""<div class="ny ny--full">{top}
+  <b class="ny__t">{t["title"]}</b>
+  {lead}
+  {short}
+  <dl class="ny__f">{dl}</dl>
+  {choose}
+  {more}
+</div>"""
+
+
 def need(t, size="row", solid=False):
-    """One Needs you item. size: "row" for a card's rows (Home), "card" for a lane (the board)."""
+    """One Needs you item. size: "row" for a card's rows (Home), "card" for a lane (the board), "full" for its task."""
     by = t.get("by") or pi_avatar("sm") + f'pi asked in {code(t["run"])}'
     by += f', {t["auto"]}' if t.get("auto") else ""
     by += f' on {t["host"]}' if t.get("host") else ""
@@ -364,9 +392,11 @@ def need(t, size="row", solid=False):
         lead = f'<blockquote class="ny__q"><p>&#8220;{t["ask"]}&#8221;</p><footer>{by}</footer></blockquote>'
     else:
         lead = f'<p class="ny__lead">{t["ask"]}</p>'
-    kind = f'<span class="ny__kind">{t["kind"]}</span>' if size == "row" else ""   # a lane card is narrow: its mark names the kind
+    kind = f'<span class="ny__kind">{t["kind"]}</span>' if size != "card" else ""   # a lane card is narrow: its mark names the kind
     top = (f'<div class="ny__top">{mark(t["mk"])}{ptag(t["p"])}<span class="ny__ref">{t["ref"]}</span>'
            f'{kind}{prio_tag(t.get("prio"))}{when(t)}</div>')
+    if size == "full":
+        return need_full(t, top, lead)
     if size == "card":
         if t.get("fix"):
             sug = ""
@@ -670,6 +700,17 @@ CSS = """
 .ny__list { display: grid; gap: 4px; margin: 0; padding-left: 18px; }
 .ny__host { color: var(--ink-muted); font: 12px/16px var(--font-mono); }
 .ny__src { margin: 4px 0 0; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+/* the item in full (its task): no frame of its own, the card is its frame */
+.ny--full { gap: 12px; padding: 0; background: none; box-shadow: none; }
+.ny--full .ny__q { background: var(--surface-2); }
+.ny__opts { display: grid; gap: 8px; }
+.ny__opt { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--line-strong); cursor: pointer; }
+.ny__opt input { margin-top: 3px; accent-color: var(--parked); }
+.ny__opt > span { display: grid; gap: 2px; font-size: 14px; line-height: 20px; }
+.ny__opt em { justify-self: start; padding: 0 8px; border-radius: var(--radius-pill); background: var(--parked-tint); color: var(--parked-ink); font-size: 12px; line-height: 20px; font-style: normal; font-weight: 700; }
+.ny__opt small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.ny__opt--rec { box-shadow: inset 0 0 0 2px var(--parked); }
+.ny--full .ny__acc { margin-top: 4px; }
 .tk__prog { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
 .tk__prog small { color: var(--ink-muted); font-size: 11.5px; font-weight: 650; white-space: nowrap; }
 .tk__meta { display: flex; gap: 12px; flex-wrap: wrap; color: var(--ink-faint); font-size: 12px; font-weight: 600; }
@@ -992,20 +1033,7 @@ def board_page():
 # ---------------------------------------------------------------- WorkTask (a task that needs you)
 def task_page():
     t = T["you"][0]
-    choices = [("Per API key", "Each key gets its own limit. Matches how keys are billed.", True),
-               ("Per account", "All keys of an account share one limit. Simpler, stricter for teams.", False),
-               ("Something else", "Write your own answer; pi reads it as an instruction for this task.", False)]
-    ch = "".join(f"""<label class="wf-choice{' wf-choice--rec' if rec else ''}"><input type="radio" name="ans"{' checked' if rec else ''}>
-  <span><b>{n}</b>{f'<em>pi suggests</em>' if rec else ''}<small>{d}</small></span></label>""" for n, d, rec in choices)
-    ask = wcard("pi asks", f"""<p class="wf-q">{t["ask"]}</p>
-  <p class="ny__short"><b>In short</b> {t["short"]}</p>
-  <div class="wf-blocks">{sm("chain")}<span><b>Blocks</b> api#140, Rate limit docs page, and the billing launch path (15 Jan, 7 days of slack).</span></div>
-  <div class="wf-rec">{pi_avatar("sm")}<div><b>pi suggests per API key, likely.</b> The issue&#39;s example counts requests per key, and billing already meters per key. It would change its mind if one account&#39;s keys should share a quota.</div></div>
-  <div class="wf-choices" role="radiogroup" aria-label="Your answer">{ch}</div>
-  <div class="wf-council">{sm("fleet")}<span><b>The council split.</b> 2 members chose per API key, the maintainer was unsure: a product decision, so it came to you.</span><a class="link" href="#">Their reasons</a></div>
-  <div class="wf-send">{btn("Send answer", "answer", "comment", sm=False)}<span class="muted">pi continues where it stopped. Nothing else changes.</span></div>
-  <div class="wf-task-more">{need_more_parts(t, short=False, effects=False, change=False)}</div>""",
-                end=prio_tag("blocking"), id_="p-wt-ask")
+    ask = wcard("Needs you", need(t, "full"), id_="p-wt-ask", sub="the Needs you item in full (WorkNeedsYou)")
     story = [("30 Nov", "issue", "lee opened the issue"), ("6 Dec 15:01", "tag", "the triage automation added <b>pi:triage</b>"),
              ("15:02", "running", "pi started (attempt gh-2f6a)"), ("15:09", "edit", "pi read the code and wrote its plan"),
              ("15:13", "parked", "pi asked; the council looked first"), ("15:14", "fleet", "the council split; it came to you")]
@@ -1615,11 +1643,7 @@ README = {
 {P} The request's fields are #1238's; the council is #1240's.
 
 **How a person uses it.**
-- **pi asks** in one sentence, with what the question blocks and the goal it is on the path of.
-- **pi suggests** a choice, how sure it is and what would change its mind.
-- **The choices** each say what they change. The suggested one is marked. Send answer continues the run where it stopped.
-- **The council** says why it came to a person: it split.
-- **In short**, the agent's summary, under the question. **Details** (up to 6 titled sections, the first open, each with up to 2 images the attempt kept: #1405), **Links** and **Checked by pi-dispatch** are folded below, each saying who wrote it (#1239). The same parts fold under a Home row as More from pi (WorkNeedsYou).
+- **Needs you** is the Needs you item in full (WorkNeedsYou), the same component Home and the board draw: the ask, quoted, with who asked; In short; Why you, with the council's reasons; pi suggests and what would change its mind; Blocks; Spent; the choices, each with what it does, the suggested one marked; Send answer; then Details with their images (#1405), Links and Checked by pi-dispatch as an accordion, the first detail open.
 - **Story** lists what happened, in order. The side lists the task's facts, its attempts, and Under the hood.
 
 - **This page in its other states** (#1309 parts 3 and 4): follow-ups stopped, with Try once more and Stop following; following up; in shadow; a conflict while it waits; its issue closed while pi works, with Cancel; dropped at pickup because its issue closed, free.
