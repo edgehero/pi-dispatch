@@ -17,12 +17,8 @@ import { PULSE_TOKENS_SHA256, tokenCss } from "../src/console/pulse-tokens.mjs";
 // it, or record it as waiting and say what it changes. When the console pastes the waiting version, its hash becomes
 // PULSE_CSS_SHA256 and this constant goes back to null.
 
-/**
- * The design's bundle.css waiting to be pasted, or null when the paste is current. Issue #1356: the one shell's rules
- * (WorkShell), moved from the Work cards' page style into bundle.css, wait for the console's pull request that puts
- * every page in the sidebar shell and pastes them.
- */
-const DESIGN_CSS_WAITING_SHA256 = "bb969018a71642f8cd9c2a1de7ff61fc3911260e93e54233937108d86e4a5cfa";
+/** The design's bundle.css waiting to be pasted, or null when the paste is current. */
+const DESIGN_CSS_WAITING_SHA256 = null;
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const designFile = (path) => readFileSync(new URL(`../../design/system/${path}`, import.meta.url));

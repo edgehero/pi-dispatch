@@ -458,13 +458,9 @@ ${SECONDARY_BTN}{box-shadow:var(--stale-ring,none)}
 .confirm__list li{min-width:0;overflow-wrap:anywhere}
 .confirm__h,.confirm__undo,.confirm__undo>span,.confirm__note{min-width:0;overflow-wrap:anywhere}
 .confirm__act>.btn{max-width:100%;height:auto;min-height:38px;padding-top:9px;padding-bottom:9px;white-space:normal;overflow-wrap:anywhere;text-align:center}
-.confirm__note{font-size:13px;color:var(--ink-muted)}
-.confirm__note b{color:var(--ink)}
 .confirm__results{display:grid;gap:4px;margin:6px 0;font-size:13px}
 .confirm__results li{display:flex;align-items:flex-start;gap:8px}
 .confirm__results .ic{flex:none;margin-top:2px}
-.confirm__undo{align-items:flex-start}
-.confirm__undo>.ic{margin-top:3px}
 .held{display:flex;flex-wrap:wrap;align-items:center;gap:6px var(--space-3)}
 section[data-panel]>.held{margin:0 0 var(--space-3)}
 .held>.chip{padding:0 10px}

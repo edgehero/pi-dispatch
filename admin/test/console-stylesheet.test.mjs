@@ -44,7 +44,7 @@ const read = (css) => new Set([...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) =
 const declarationsOf = (css) => cssBlocks(css).flatMap(({ prelude, body }) => (prelude.startsWith("@") ? declarationsOf(body) : [body]));
 
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "32beafd55f9ea1084dde16c0e3a1c00866331848b9fcd80cc78c0514c12df5b2", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "bb969018a71642f8cd9c2a1de7ff61fc3911260e93e54233937108d86e4a5cfa", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");
@@ -551,21 +551,23 @@ test("every class the write flow's markup names has a rule: bundle.css's or the 
   // anywhere once a word is wider than the bar.
   assert.match(PULSE_CSS, /\n\.confirm__list \{ display: grid; gap: 4px; padding-left: 18px; list-style: disc;/);
   assert.deepEqual(SHELL.top[".confirm__list li"], { "min-width": "0", "overflow-wrap": "anywhere" });
-  // The Undo line's icon stands at the top of its sentence, centred on the first line (bundle.css centres it on the whole
-  // paragraph: a "No undo:" of three to five lines at 375 px had it floating beside the middle). The arithmetic is
-  // bundle.css's: the line's height is the body's (the row sets a size, no height), the icon is the kit's small one.
-  assert.match(PULSE_CSS, /\n\.confirm__undo \{ display: flex; align-items: center; gap: 8px; font-size: 13px; color: var\(--ink-muted\); \}/);
+  // The Undo line's icon stands at the top of its sentence, centred on the first line (a "No undo:" of three to five
+  // lines at 375 px had it floating beside the middle). Since #1356 bundle.css draws it so itself, as the shell did
+  // before: the line's height is the body's (the row sets a size, no height), the icon is the kit's small one.
+  assert.match(PULSE_CSS, /\n\.confirm__undo \{ display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: var\(--ink-muted\); \}/);
   assert.match(CONFIRM_VIEW_SOURCE, /<p class="confirm__undo">\$\{ui\.icon\("rerun", \{ size: "sm" \}\)\}<span>/, "the row is the small icon, then the sentence");
   const lineHeight = Number(/\nbody \{[^}]*line-height: (\d+)px;/.exec(PULSE_CSS)[1]);
   const icon = Number(/\n\.ic--sm \{ width: (\d+)px; height: \1px; \}/.exec(PULSE_CSS)[1]);
-  assert.deepEqual(SHELL.top[".confirm__undo"], { "align-items": "flex-start" });
-  assert.deepEqual(SHELL.top[".confirm__undo>.ic"], { "margin-top": `${(lineHeight - icon) / 2}px` });
-  assert.equal(SHELL.top[".confirm__undo>.ic"]["margin-top"], "3px");
+  assert.deepEqual(bundleRule(".confirm__undo > .ic"), { "margin-top": `${(lineHeight - icon) / 2}px` });
+  assert.equal(bundleRule(".confirm__undo > .ic")["margin-top"], "3px");
+  assert.equal(SHELL.top[".confirm__undo"], undefined, "the shell no longer restates bundle.css's own rule");
   // The bar breaks every name in it as the page does: its title, its Undo line and that line's sentence, and its note
   // shrink and break anywhere (bundle.css breaks none of them, and the Undo's sentence is a flex item, which shrinks
   // below its content only when told); Resume fleet's Undo naming two 64-character queues ran to 624 px at 375 px.
   for (const sel of [".confirm__h", ".confirm__undo"]) assert.equal(bundleRule(sel)["overflow-wrap"], undefined, sel);
-  assert.doesNotMatch(PULSE_CSS, /\.confirm__note/);
+  // The reserve note's size and ink are bundle.css's since #1356 (the cards draw it too); the shell keeps its wrapping.
+  assert.deepEqual(bundleRule(".confirm__note"), { "font-size": "13px", color: "var(--ink-muted)" });
+  assert.equal(SHELL.top[".confirm__note"], undefined);
   assert.deepEqual(SHELL.top[".confirm__h,.confirm__undo,.confirm__undo>span,.confirm__note"], { "min-width": "0", "overflow-wrap": "anywhere" });
   // A button's label in the bar wraps inside the button (Confirm's names what it changes, a long host's queue
   // included): bundle.css keeps a button on one line 38 px high, and the button grows down from that one line.
