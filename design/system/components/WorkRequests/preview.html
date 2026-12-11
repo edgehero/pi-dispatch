@@ -159,6 +159,17 @@
 .ny__list { display: grid; gap: 4px; margin: 0; padding-left: 18px; }
 .ny__host { color: var(--ink-muted); font: 12px/16px var(--font-mono); }
 .ny__src { margin: 4px 0 0; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+/* the item in full (its task): no frame of its own, the card is its frame */
+.ny--full { gap: 12px; padding: 0; background: none; box-shadow: none; }
+.ny--full .ny__q { background: var(--surface-2); }
+.ny__opts { display: grid; gap: 8px; }
+.ny__opt { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--line-strong); cursor: pointer; }
+.ny__opt input { margin-top: 3px; accent-color: var(--parked); }
+.ny__opt > span { display: grid; gap: 2px; font-size: 14px; line-height: 20px; }
+.ny__opt em { justify-self: start; padding: 0 8px; border-radius: var(--radius-pill); background: var(--parked-tint); color: var(--parked-ink); font-size: 12px; line-height: 20px; font-style: normal; font-weight: 700; }
+.ny__opt small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.ny__opt--rec { box-shadow: inset 0 0 0 2px var(--parked); }
+.ny--full .ny__acc { margin-top: 4px; }
 .tk__prog { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
 .tk__prog small { color: var(--ink-muted); font-size: 11.5px; font-weight: 650; white-space: nowrap; }
 .tk__meta { display: flex; gap: 12px; flex-wrap: wrap; color: var(--ink-faint); font-size: 12px; font-weight: 600; }
