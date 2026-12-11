@@ -297,9 +297,6 @@ def setup_page():
 
 
 CSS6 = """
-.rtl-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.rtl-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.rtl-chips .chip b { margin-left: 4px; }
 .rta-box { min-height: 64px; padding: 10px 12px; }
 .su-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .su-s { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
