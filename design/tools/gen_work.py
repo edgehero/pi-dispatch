@@ -33,7 +33,15 @@ def readme(name, text_):
 # ---------------------------------------------------------------- the shell: a sidebar, as project tools have
 WORK_NAV = [("home", "Home"), ("issue", "Tasks"), ("folder", "Projects"), ("bolt", "Automations")]
 SYSTEM_NAV = [("runs", "Runs"), ("fleet", "Fleet"), ("spend", "Spend"), ("config", "Settings")]
-SIDEBAR_PROJECTS = [("api", "a", 5), ("web", "w", 5), ("billing", "b", 2), ("docs", "d", 1), ("ops", "o", 1)]
+# A project's colour is its slot: the first four projects in the projects file's order (bundle.css `.wf-pdot--1` to `--4`),
+# any other project faint ink. The console assigns the same slots in the same order.
+PROJECT_SLOT = {"api": 1, "web": 2, "billing": 3, "docs": 4}
+SIDEBAR_PROJECTS = [("api", 5), ("web", 5), ("billing", 2), ("docs", 1), ("ops", 1)]
+
+
+def slot_class(base, project):
+    slot = PROJECT_SLOT.get(project)
+    return f"{base} {base}--{slot}" if slot else base
 
 
 MARKS = {  # #1325's status slot: one mark, its shape alone says the state; the word is its name and tooltip
@@ -73,8 +81,8 @@ def sidebar(active, needs=4, health=HEALTH, first_run=False):
         work.append(item(icon, name, extra))
         if name == "Projects" and not first_run:
             work.append('<div class="wf-projs">' + "".join(
-                f'<a href="#"><span class="wf-pdot wf-pdot--{k}" aria-hidden="true"></span>{p}<small>{n}</small></a>'
-                for p, k, n in SIDEBAR_PROJECTS) + "</div>")
+                f'<a href="#"><span class="{slot_class("wf-pdot", p)}" aria-hidden="true"></span>{p}<small>{n}</small></a>'
+                for p, n in SIDEBAR_PROJECTS) + "</div>")
     tone, word = health
     system = "".join(item(i, n) for i, n in SYSTEM_NAV)
     return f"""<nav class="wf-side" aria-label="Console">
@@ -220,7 +228,7 @@ DONE_TODAY = 6
 
 
 def ptag(p):
-    return f'<span class="wf-ptag wf-ptag--{p[0]}">{p}</span>'
+    return f'<span class="{slot_class("wf-ptag", p)}">{p}</span>'
 
 
 # ---------------------------------------------------------------- More from pi: the rest of a request (#1238, #1239)
@@ -407,7 +415,7 @@ def need(t, size="row", solid=False):
         blocks = f'<p class="ny__s">{sm("chain")}Blocks {t["blocks_short"]}</p>' if t["blocks_short"] != "nothing" else ""
         if t.get("short") or t.get("details"):
             blocks += f'<p class="ny__s">{sm("layers")}More on its task: {need_more_count(t)}</p>'
-        return f"""<article class="tk tk--you ny ny--card">{top}
+        return f"""<article class="tk ny ny--card">{top}
   <b class="ny__t">{t["title"]}</b>
   {lead}
   {sug}{blocks}
@@ -422,7 +430,7 @@ def need(t, size="row", solid=False):
         first = ("pi suggests", f'nothing: {t["reason"]}')
     facts = [("Why you", t["came"]), first, ("Blocks", t["blocks"]), ("Spent", t["spent"])]
     dl = "".join(f"<div><dt>{k}</dt><dd>{v}</dd></div>" for k, v in facts)
-    return f"""<li class="ny ny--row">{top}
+    return f"""<li class="ny">{top}
   <b class="ny__t">{t["title"]}</b>
   {lead}
   <dl class="ny__f">{dl}</dl>
@@ -459,21 +467,22 @@ def task_card(t, lane, open_=False, compact=False):
     meta = t.get("meta", [])
     if meta and not compact:
         body += '<div class="tk__meta">' + "".join(f"<span>{x}</span>" for x in meta) + "</div>"
-    cls = f"tk tk--{lane}" + (" tk--open" if open_ else "")
+    cls = "tk" + (" tk--open" if open_ else "")
     return f'<article class="{cls}">{top}{body}</article>'
 
 
 def lane_col(key, name, tone, glyph, hint, tasks, folded=False, open_ref=None):
     n = DONE_TODAY if key == "done" else len(tasks)
     if folded:
-        return f"""<section class="ln ln--fold" aria-label="{name}, {n}">
+        return f"""<section class="ln" aria-label="{name}, {n}">
   <div class="ln__h tone-{tone}">{sm(glyph)}<h3>{name}</h3><span class="ln__n">{n}</span></div>
   <p class="ln__hint">{hint}</p>
   <a class="link" href="#">Show {n}</a>
 </section>"""
     cards = "".join(task_card(t, key, open_=t["ref"] == open_ref) for t in tasks)
     add = f'<a class="ln__add" href="#">{sm("plus")}New task</a>' if key == "line" else ""
-    return f"""<section class="ln ln--{key}" aria-label="{name}, {n}">
+    cls = "ln ln--you" if key == "you" else "ln"  # Needs you is shaded: the one lane a person moves
+    return f"""<section class="{cls}" aria-label="{name}, {n}">
   <div class="ln__h tone-{tone}">{sm(glyph)}<h3>{name}</h3><span class="ln__n">{n}</span></div>
   <p class="ln__hint">{hint}</p>
   <div class="ln__cards">{cards}</div>{add}
@@ -487,7 +496,7 @@ def board(open_ref=None, id_="p-wb-board"):
 
 def toolbar(new=True):
     projs = '<div class="seg" role="group" aria-label="Project"><button aria-pressed="true">All</button>' + "".join(
-        f'<button aria-pressed="false">{p}</button>' for p, _, _ in SIDEBAR_PROJECTS) + "</div>"
+        f'<button aria-pressed="false">{p}</button>' for p, _ in SIDEBAR_PROJECTS) + "</div>"
     who = ('<div class="seg" role="group" aria-label="Who works on it"><button aria-pressed="true">Everyone</button>'
            '<button aria-pressed="false">pi</button><button aria-pressed="false">People</button></div>')
     return f"""<div class="wf-tools">
@@ -546,107 +555,18 @@ def task_panel():
 
 
 # ---------------------------------------------------------------- style
+# The shell's rules (the sidebar, the top line and head, cards, marks, lanes and the task card, facts, steps and folds,
+# the columns and the state tiles) live in components/bundle.css since #1356, so the console can paste them; what
+# stays here is each page's own, and the Needs you item's until the pull request that builds it.
 CSS = """
-.wf { display: grid; grid-template-columns: 248px minmax(0, 1fr); align-items: start; min-height: 100%; }
-.wf--aside { grid-template-columns: 248px minmax(0, 1fr) 392px; }
-.wf-side { display: flex; flex-direction: column; gap: 6px; padding: 20px 14px 24px; align-self: stretch; border-right: 1px solid var(--line); background: var(--surface); }
-.wf-brand { display: inline-flex; align-items: center; gap: 10px; padding: 4px 8px 12px; color: var(--ink); font-size: 16px; font-weight: 750; text-decoration: none; }
-.wf-new { justify-content: flex-start; gap: 8px; margin-bottom: 10px; }
-.wf-new kbd, .wf-ask kbd { margin-left: auto; padding: 0 6px; border-radius: 5px; background: rgba(127,127,127,.22); font: 600 11px/18px var(--font-sans); }
-.wf-nav { display: grid; gap: 2px; }
-.wf-nav > a, .wf-projs > a, .wf-ask { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 10px; border-radius: 10px; color: var(--ink-muted); font-size: 14px; font-weight: 600; text-decoration: none; }
-.wf-nav > a:hover, .wf-projs > a:hover, .wf-ask:hover { background: var(--surface-2); color: var(--ink); }
-.wf-nav > a[aria-current="page"] { background: var(--surface-2); color: var(--ink); font-weight: 750; }
-.wf-badge { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 20px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--parked); color: var(--on-parked); font-size: 12px; font-weight: 750; }
-.wf-projs { display: grid; gap: 0; margin: 0 0 4px 22px; padding-left: 8px; border-left: 1px solid var(--line); }
-.wf-projs > a { height: 30px; font-size: 13px; font-weight: 550; }
-.wf-projs small { margin-left: auto; color: var(--ink-faint); font-size: 12px; }
-.wf-pdot { width: 8px; height: 8px; border-radius: 3px; background: var(--ink-faint); }
-.wf-pdot--a, .wf-ptag--a { --p: var(--running); }
-.wf-pdot--w, .wf-ptag--w { --p: var(--ok); }
-.wf-pdot--b, .wf-ptag--b { --p: var(--attention); }
-.wf-pdot--d, .wf-ptag--d { --p: var(--parked); }
-.wf-pdot--o, .wf-ptag--o { --p: var(--ink-faint); }
-.wf-pdot { background: var(--p); }
-.wf-navh { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 18px; padding: 6px 10px 2px; color: var(--ink-faint); font-size: 11px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
-.wf-health { display: inline-flex; align-items: center; gap: 6px; color: var(--tone-ink); font-size: 12px; font-weight: 650; letter-spacing: 0; text-transform: none; text-decoration: none; }
-.wf-health .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--tone); }
-.wf-nav--sys > a { height: 34px; font-size: 13.5px; }
-.wf-foot { display: grid; gap: 8px; margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line); }
-.wf-ask { color: var(--ink); background: var(--surface-2); }
-.wf-me { display: flex; align-items: center; gap: 10px; padding: 4px 6px; font-size: 13px; line-height: 16px; }
-.wf-me > span:last-child { display: grid; }
-.wf-me small { color: var(--ink-muted); font-size: 11px; }
-.wf-pi, .wf-av { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; flex: none; font-size: 11px; font-weight: 800; }
-.wf-pi { background: var(--ink); color: var(--surface); letter-spacing: -.02em; text-transform: none; }
-.wf-av { background: var(--surface-3); color: var(--ink); }
-.wf-pi--sm, .wf-av--sm { width: 22px; height: 22px; font-size: 9.5px; }
-.wf-pi--lg { width: 36px; height: 36px; font-size: 13px; }
-.wf-tabbar { display: none; }
-.mk { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; font-size: 11.5px; font-weight: 900; line-height: 1; }
-.mk--ask, .mk--decide { background: var(--parked); color: var(--on-parked); }
-.mk--fix { color: var(--failed); }
-.mk--fix .ic, .mk--ready .ic { width: 16px; height: 16px; }
-.mk--ready { color: var(--ok); }
-.wf-help { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--surface-2); color: var(--ink-muted); font-size: 12px; font-weight: 800; cursor: help; }
-.tk__parts { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.tk__parts li { display: flex; gap: 8px; align-items: baseline; padding: 5px 8px; border-radius: 8px; background: var(--surface-2); font-size: 12.5px; }
 .wf-applied { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 14px; border-radius: 14px; background: var(--running-tint); color: var(--ink); font-size: 13.5px; line-height: 19px; }
 .wf-applied > span { flex: 1 1 220px; }
 .wf-applied .ic { color: var(--running-ink); }
 
-.wf-main { display: grid; gap: 18px; align-content: start; min-width: 0; padding: 18px 28px 40px; }
-.wf-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.wf-crumbs { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--ink-faint); font-size: 13px; font-weight: 650; white-space: nowrap; }
-.wf-crumbs a { color: var(--ink-muted); text-decoration: none; }
-.wf-crumbs [aria-current] { color: var(--ink); }
-.wf-search { display: flex; align-items: center; gap: 8px; flex: 1 1 260px; max-width: 420px; height: 38px; margin-left: auto; padding: 0 14px; border-radius: var(--radius-pill); background: var(--surface); color: var(--ink-faint); min-width: 0; }
-.wf-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 13px; outline: none; }
-.wf-askbtn { background: var(--surface); }
-.wf-head { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
-.wf-head h1 { font-size: 34px; line-height: 40px; font-weight: 800; letter-spacing: -.025em; }
-.wf-sub { margin-top: 4px; color: var(--ink-muted); font-size: 15px; line-height: 22px; }
-.wf-head__end { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; }
-.wf-views { display: flex; gap: 22px; border-bottom: 1px solid var(--line); }
-.wf-views a { display: inline-flex; align-items: center; gap: 7px; padding: 8px 2px 10px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--ink-muted); font-size: 14px; font-weight: 650; text-decoration: none; }
-.wf-views a[aria-current="page"] { border-color: var(--ink); color: var(--ink); }
-.wf-tools { display: grid; gap: 12px; }
-.wf-tools__f { display: flex; gap: 10px; flex-wrap: wrap; }
-
-.wf-card { display: grid; gap: 12px; align-content: start; min-width: 0; padding: 20px; border-radius: var(--radius-lg); background: var(--surface); }
-.wf-card__h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.wf-card__h h2 { font-size: 16px; line-height: 22px; font-weight: 750; }
-.wf-card__sub { color: var(--ink-muted); font-size: 13px; }
-.wf-card__end { margin-left: auto; display: flex; gap: 8px; align-items: center; }
-.wf-h3 { margin-top: 4px; font-size: 12px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-faint); }
-.wf-ptag { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px 0 6px; border-radius: 6px; background: var(--surface-2); color: var(--ink); font-size: 11px; font-weight: 750; white-space: nowrap; }
-.wf-ptag::before { content: ""; width: 7px; height: 7px; border-radius: 2px; background: var(--p, var(--ink-faint)); }
-
-/* lanes and task cards */
-.lanes { display: grid; grid-template-columns: repeat(5, minmax(248px, 1fr)) minmax(150px, .55fr); gap: 12px; overflow-x: auto; padding-bottom: 6px; align-items: start; }
-.ln { display: grid; gap: 10px; align-content: start; min-width: 0; padding: 10px; border-radius: 16px; background: color-mix(in srgb, var(--surface) 45%, transparent); }
-.ln__h { display: flex; align-items: center; gap: 8px; padding: 2px 4px; }
-.ln__h .ic { color: var(--tone); }
-.ln__h h3 { font-size: 14px; font-weight: 750; }
-.ln__n { display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--tone-tint); color: var(--tone-ink); font-size: 12px; font-weight: 750; }
-.ln__hint { margin-top: -6px; padding: 0 4px; color: var(--ink-faint); font-size: 12px; line-height: 16px; }
-.ln__cards { display: grid; gap: 10px; }
-.ln__add { display: flex; align-items: center; justify-content: center; gap: 6px; height: 36px; border: 1.5px dashed var(--line-strong); border-radius: 12px; color: var(--ink-muted); font-size: 13px; font-weight: 650; text-decoration: none; }
-.ln--you { background: color-mix(in srgb, var(--parked-tint) 70%, transparent); }
-.tk { display: grid; gap: 8px; min-width: 0; padding: 12px 14px; border-radius: 14px; background: var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,.05); }
-.tk--open { outline: 2px solid var(--ink); outline-offset: -2px; }
-.tk__top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; min-width: 0; }
-.tk__ref { color: var(--ink-muted); font: 600 11.5px/16px var(--font-mono); white-space: nowrap; }
-.tk__flag { display: inline-flex; align-items: center; gap: 3px; color: var(--attention-ink); font-size: 11px; font-weight: 700; }
-.tk__who { margin-left: auto; display: inline-flex; }
-.tk__t { font-size: 14.5px; line-height: 20px; font-weight: 700; }
-.tk__say { display: flex; gap: 6px; align-items: flex-start; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
-.tk__say .ic { flex: none; margin-top: 1px; color: var(--tone); }
-
 /* the Needs you item (WorkNeedsYou): the type scale only (12/16, 14/20, 16/24, 13 mono), a row on surface-2 */
 .nys { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .ny { display: grid; gap: 8px; min-width: 0; padding: 14px 16px; border-radius: var(--radius-md); background: var(--surface-2); box-shadow: inset 3px 0 0 var(--parked); }
-.ny--card { padding: 12px 14px; background: var(--surface); box-shadow: inset 3px 0 0 var(--parked), 0 1px 2px rgba(0,0,0,.05); }
+.ny--card { padding: 12px 14px; background: var(--surface); box-shadow: inset 3px 0 0 var(--parked); }
 .ny__top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; font-size: 12px; line-height: 16px; }
 .ny__ref { color: var(--ink-muted); font: 600 13px/16px var(--font-mono); white-space: nowrap; }
 .ny__kind { color: var(--ink); font-weight: 700; }
@@ -711,11 +631,6 @@ CSS = """
 .ny__opt small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .ny__opt--rec { box-shadow: inset 0 0 0 2px var(--parked); }
 .ny--full .ny__acc { margin-top: 4px; }
-.tk__prog { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
-.tk__prog small { color: var(--ink-muted); font-size: 11.5px; font-weight: 650; white-space: nowrap; }
-.tk__meta { display: flex; gap: 12px; flex-wrap: wrap; color: var(--ink-faint); font-size: 12px; font-weight: 600; }
-.tk__acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.tk__note { color: var(--ink-faint); font-size: 12px; }
 
 /* panel */
 .wf-panel { display: grid; gap: 14px; align-content: start; align-self: stretch; min-width: 0; padding: 18px 22px 28px; border-left: 1px solid var(--line); background: var(--surface); }
@@ -725,53 +640,12 @@ CSS = """
 .wf-panel__t { font-size: 22px; line-height: 28px; font-weight: 800; letter-spacing: -.015em; }
 .wf-now { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: var(--tone-tint); color: var(--tone-ink); font-size: 13.5px; line-height: 19px; }
 .wf-now .ic { flex: none; margin-top: 2px; }
-.wf-props { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 0; }
-.wf-props > div { display: grid; gap: 3px; min-width: 0; }
-.wf-props dt { color: var(--ink-faint); font-size: 11px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; }
-.wf-props dd { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0; font-size: 13.5px; font-weight: 600; min-width: 0; }
-.wf-steps { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.wf-step { display: flex; gap: 10px; align-items: center; padding: 7px 10px; border-radius: 10px; font-size: 13.5px; }
-.wf-step--done { color: var(--ink-muted); }
-.wf-step--done .ic { color: var(--ok); }
-.wf-step--now { background: var(--running-tint); color: var(--running-ink); font-weight: 700; }
-.wf-step--next { color: var(--ink-faint); }
 .wf-panel__acts { display: flex; gap: 8px; flex-wrap: wrap; }
 .wf-story { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 18px; }
 .wf-story li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; }
 .wf-story li > span:first-child { color: var(--ink-faint); font: 600 12px/18px var(--font-mono); }
-.wf-fold { border-radius: var(--radius-md); background: var(--surface-2); }
-.wf-fold summary { display: flex; align-items: center; gap: 8px; padding: 10px 12px; cursor: pointer; list-style: none; font-size: 14px; line-height: 20px; }
-.wf-fold summary::-webkit-details-marker { display: none; }
-.wf-fold summary > span { margin-left: auto; color: var(--ink-faint); font-size: 12px; }
-.wf-fold[open] > summary .ic { transform: rotate(90deg); }
-.wf-fold__b { padding: 2px 12px 12px; display: grid; gap: 8px; font-size: 14px; line-height: 20px; }
 
-@media (max-width: 1180px) {
-  .wf--aside { grid-template-columns: 220px minmax(0, 1fr); }
-  .wf--aside > .wf-panel, .wf--aside > .as { grid-column: 2; border-left: 0; border-top: 1px solid var(--line); }
-  .wf { grid-template-columns: 220px minmax(0, 1fr); }
-}
-@media (max-width: 760px) {
-  .wf, .wf--aside { grid-template-columns: minmax(0, 1fr); }
-  .wf--aside > .wf-panel, .wf--aside > .as { grid-column: 1; }
-  .wf-side { flex-direction: row; align-items: center; flex-wrap: wrap; padding: 12px 16px; border-right: 0; border-bottom: 1px solid var(--line); }
-  .wf-side .wf-nav, .wf-side .wf-navh, .wf-side .wf-foot { display: none; }
-  .wf-brand { padding: 0; margin-right: auto; }
-  .wf-new { margin: 0; }
-  .wf-new kbd { display: none; }
-  .wf-main { padding: 14px 16px 24px; gap: 14px; }
-  .wf-top { display: none; }
-  .wf-head h1 { font-size: 28px; line-height: 34px; }
-  .wf-views { gap: 16px; overflow-x: auto; }
-  .wf-tools__f { flex-wrap: nowrap; overflow-x: auto; }
-  .wf-props { grid-template-columns: minmax(0, 1fr); }
-  .wf-panel { padding: 16px; }
-  .lanes { grid-template-columns: repeat(5, minmax(260px, 80vw)) 170px; }
-  .wf-tabbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 8px 6px 10px; border-top: 1px solid var(--line); background: var(--surface); }
-  .wf-tabbar a { display: grid; justify-items: center; gap: 2px; color: var(--ink-muted); font-size: 10.5px; font-weight: 650; text-decoration: none; }
-  .wf-tabbar a[aria-current="page"] { color: var(--ink); }
-  .wf-tab-new .ic { width: 34px; height: 34px; padding: 8px; border-radius: 50%; background: var(--primary); color: var(--on-primary); }
-}
+@media (max-width: 760px) { .wf-panel { padding: 16px; } }
 """
 
 
@@ -953,7 +827,6 @@ HOME_CSS = """
 .sg__m p { margin: 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .sg__m small { color: var(--ink-faint); font-size: 12px; }
 .sg .tk__acts { margin-top: 4px; }
-.wf-card__h h2 .wf-pi { margin-right: 8px; vertical-align: 2px; }
 .wk__tot { display: flex; gap: 6px 16px; flex-wrap: wrap; margin: 0; color: var(--ink-muted); font-size: 13px; }
 .wk__tot b { color: var(--ink); font-size: 18px; font-weight: 800; }
 .wk { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; align-items: end; margin: 0; padding: 0; list-style: none; }
@@ -962,8 +835,6 @@ HOME_CSS = """
 .wk__b { width: 70%; max-width: 32px; border-radius: 4px 4px 0 0; background: var(--ok); }
 .wk small { padding-top: 4px; color: var(--ink-muted); font-size: 12px; font-weight: 650; }
 .wk__s { color: var(--ink-faint); font-size: 11.5px; }
-.wf-cols { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; align-items: start; }
-.wf-stack { display: grid; gap: 18px; align-content: start; min-width: 0; }
 .wf-compose { display: grid; gap: 10px; padding: 16px 18px; border-radius: var(--radius-lg); background: var(--surface); box-shadow: 0 0 0 1.5px var(--line-strong); }
 .wf-compose--big { padding: 20px 22px; box-shadow: 0 0 0 2px var(--ink); }
 .wf-compose__l { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 750; }
@@ -972,7 +843,7 @@ HOME_CSS = """
 .wf-compose__row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .wf-compose__row .btn { margin-left: auto; }
 .wf-compose__hint { color: var(--ink-faint); font-size: 12.5px; }
-.wf-compose__hint code, .wf-mono { font: 600 12px var(--font-mono); }
+.wf-compose__hint code { font: 600 12px var(--font-mono); }
 .wf-pick { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: var(--radius-pill); background: var(--surface-2); font-size: 13px; color: var(--ink-muted); }
 .wf-pick b { color: var(--ink); }
 .wf-kept { display: grid; gap: 8px; padding: 12px 14px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); }
@@ -1001,17 +872,10 @@ HOME_CSS = """
 .wf-act__t { color: var(--ink-faint); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .wf-act .ic { margin-top: 1px; color: var(--ink-faint); }
 .live--sm { height: 26px; padding: 0 10px; font-size: 12px; background: var(--ok-tint); }
-.wf-next { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.wf-next li { display: flex; gap: 10px; align-items: flex-start; }
-.wf-next li > span { display: grid; gap: 1px; font-size: 13.5px; }
-.wf-next .wf-ptag { flex: none; white-space: nowrap; }
-.wf-next small { color: var(--ink-muted); font-size: 12px; }
 .wf-goal { display: flex; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--attention-tint); color: var(--attention-ink); font-size: 13px; line-height: 18px; }
 .wf-goal .ic { flex: none; margin-top: 2px; }
 .wf-sys { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; line-height: 19px; }
 .wf-sys .dot { flex: none; width: 9px; height: 9px; margin-top: 5px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 3px var(--tone-tint); }
-.wf-sys__l { color: var(--ink-muted); font-size: 12.5px; }
-@media (max-width: 1180px) { .wf-cols { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 1180px) { .fl__row { grid-template-columns: repeat(3, minmax(0, 1fr)); } .fl__s:nth-child(3) .fl__t { border-radius: 0 4px 4px 0; } .fl__s:nth-child(4) .fl__t { border-radius: 4px 0 0 4px; } }
 @media (max-width: 760px) {
   .wf-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1073,16 +937,6 @@ def task_states(id_="p-wt-states"):
 
 
 TASK_CSS = """
-.stts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.stts--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.stt { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; padding: 12px; border-radius: 12px; background: var(--surface-2); }
-.stt b { font-size: 14px; }
-.stt p { margin: 2px 0 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
-.stt .tk__acts { margin-top: 8px; }
-@media (max-width: 1180px) { .stts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 760px) { .stts, .stts--2 { grid-template-columns: minmax(0, 1fr); } }
-.wf-cols--task { grid-template-columns: minmax(0, 1fr) 360px; }
-.wf-side2 { gap: 14px; }
 .wf-q { font-size: 20px; line-height: 28px; font-weight: 750; letter-spacing: -.01em; }
 .wf-blocks, .wf-council { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 13.5px; line-height: 19px; }
 .wf-blocks .ic, .wf-council .ic { flex: none; margin-top: 2px; color: var(--ink-muted); }
@@ -1101,7 +955,6 @@ TASK_CSS = """
 .wf-att { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .wf-att li { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); font-size: 13px; }
 .wf-att li > :last-child { margin-left: auto; }
-@media (max-width: 1180px) { .wf-cols--task { grid-template-columns: minmax(0, 1fr); } }
 """
 
 
@@ -1336,7 +1189,6 @@ AUTO_CSS = """
 .wf-tpl b { font-size: 14px; }
 .wf-tpl small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
 .wf-tpl__c { margin-top: 4px; color: var(--ink-faint); font-size: 12px; font-weight: 650; }
-.wf-say { color: var(--ink-muted); font-size: 13.5px; line-height: 19px; }
 @media (max-width: 760px) {
   .wf-auto { grid-template-columns: 36px minmax(0, 1fr); }
   .wf-auto__s, .wf-auto > :last-child { grid-column: 2; justify-self: start; }
@@ -1433,7 +1285,7 @@ FIRST_CSS = """
 .wf-setup__s p { color: var(--ink-muted); font-size: 13.5px; line-height: 19px; }
 .wf-setup__n { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--surface); color: var(--ink-muted); font-weight: 800; }
 .wf-setup__s--done { opacity: .75; }
-.wf-setup__s--done .wf-setup__n { background: var(--ok); color: var(--on-ok, #fff); }
+.wf-setup__s--done .wf-setup__n { background: var(--ok); color: var(--on-ok); }
 .wf-setup__s--now { background: var(--surface); box-shadow: 0 0 0 2px var(--ink); }
 .wf-setup__s--now .wf-setup__n { background: var(--ink); color: var(--surface); }
 .wf-opts { display: grid; gap: 8px; margin-top: 4px; }
@@ -1453,6 +1305,62 @@ FIRST_CSS = """
 
 
 # ---------------------------------------------------------------- WorkMap
+# Every page in the console's address table (admin/src/console/addresses.mjs `PAGE_PATHS`), by its title (`PAGES`), the
+# addresses it answered on before #1259 (`OLD_ADDRESSES`, each a 308 to it), where it lives in the one layout, and the
+# cards that draw it there; a row with a sixth field is planned and has no address yet, and `PLANNED_CARD` names a page
+# whose card does not draw it yet. admin/test/console-addresses.test.mjs
+# holds the titles, the addresses and the old addresses to the console, both ways.
+MAP_PAGES = [
+    ("Overview", "/", [], "Home", "WorkHome"),
+    ("Set up pi-dispatch", "/setup", [], "Home, before the first task", "WorkSetup"),
+    ("Parked inbox", "/parked", [], "Tasks &gt; Needs you", "WorkRequests"),
+    ("Answer rules", "/parked/rules", [], "Tasks &gt; a task&#39;s answer rule", "WorkTask"),
+    ("Projects", "/projects", [], "Projects", "WorkProjects"),
+    ("Timeline", "/projects/timeline", [], "Projects &gt; Timeline", "WorkTimeline"),
+    ("Lists", "/projects/lists", [], "Projects &gt; Lists", "WorkLists"),
+    ("Project", "/projects/:id", [], "Projects &gt; a project", "WorkProject"),
+    ("Project runs", "/projects/:id/runs", [], "System &gt; Runs, filtered to the project", "WorkRuns"),
+    ("Roadmap", "/projects/:id/roadmap", [], "Projects &gt; a project &gt; Roadmap", "WorkRoadmap"),
+    ("Project", "/projects/:id/settings", ["/config/project"], "Projects &gt; a project &gt; Settings", "WorkProjectSettings"),
+    ("Council", "/projects/:id/council", [], "Projects &gt; a project &gt; Council", "WorkCouncil", "#1357"),
+    ("Automation", "/automation", [], "Automations &gt; All", "WorkAutomations"),
+    ("Triggers", "/automation/triggers", ["/triggers"], "Automations &gt; All", "WorkAutomations"),
+    ("Trigger", "/automation/triggers/:index", ["/config/trigger"], "Automations &gt; an automation", "WorkAutomation, WorkAutomationHistory"),
+    ("Add a trigger", "/automation/triggers/new", ["/config/trigger-add"], "Automations &gt; New automation", "WorkAutomationEdit"),
+    ("Check an event", "/automation/check", ["/triggers/check"], "Automations &gt; Check an event", "WorkEventCheck"),
+    ("Watch", "/automation/watch", ["/watch"], "Automations &gt; a learning automation", "WorkWatchLearn"),
+    ("Watch board", "/automation/watch/board", ["/watch/board"], "Automations &gt; a learning automation", "WorkWatchLearn"),
+    ("Dispatchers", "/automation/dispatchers", ["/dispatchers"], "Automations &gt; a learning automation", "WorkWatchLearn"),
+    ("Residents", "/automation/residents", ["/fleet/residents"], "Automations &gt; All, always on", "WorkAutomations, WorkResidentEdit"),
+    ("Resident", "/automation/residents/:name", ["/fleet/resident"], "Automations &gt; an always-on automation", "WorkResident"),
+    ("Starters", "/automation/starters", ["/starters"], "Automations &gt; All, Start from a template", "WorkAutomations"),
+    ("Starter", "/automation/starters/:name", ["/starters/starter"], "Automations &gt; New automation, from a template", "WorkAutomationEdit"),
+    ("Runs", "/runs", [], "System &gt; Runs", "WorkRuns"),
+    ("Run", "/run", [], "System &gt; Runs &gt; an attempt", "WorkRun, WorkRunLive"),
+    ("Sandboxes", "/runs/sandboxes", [], "System &gt; Runs &gt; Sandboxes", "WorkSandboxes"),
+    ("Zero touch", "/runs/zero-touch", [], "System &gt; Runs &gt; Zero touch", "WorkZeroTouch"),
+    ("Kept file", "/runs/kept", ["/artifact"], "System &gt; Runs &gt; Kept pages", "WorkKeptPage"),
+    ("Fleet", "/fleet", [], "System &gt; Fleet &gt; Machines, Jobs", "WorkFleet, WorkJobs"),
+    ("Host", "/fleet/host", [], "System &gt; Fleet &gt; a machine", "WorkHost"),
+    ("Venue", "/fleet/venue", [], "System &gt; Fleet &gt; Venues", "WorkHost"),
+    ("Locks", "/fleet/locks", [], "System &gt; Fleet &gt; Locks", "WorkLocks"),
+    ("Spend", "/spend", ["/insights"], "System &gt; Spend", "WorkSpend"),
+    ("Spend", "/spend/budget-split", ["/insights/budget-split"], "System &gt; Spend &gt; Budget split", "WorkSpendViews"),
+    ("Spend", "/spend/capacity", ["/insights/capacity"], "System &gt; Spend &gt; Capacity", "WorkSpendViews"),
+    ("Spend", "/spend/breakdown", ["/insights/breakdown"], "System &gt; Spend &gt; Breakdown", "WorkSpendViews"),
+    ("Spend", "/spend/flows", ["/insights/flows"], "Automations &gt; Map", "WorkFlowsMap"),
+    ("Models", "/spend/models", ["/models"], "System &gt; Spend &gt; Models", "WorkModels"),
+    ("Settings", "/settings", ["/config"], "System &gt; Settings &gt; General", "WorkSettings, WorkSettingsEdit"),
+    ("Secrets", "/settings/secrets", ["/config/secrets"], "System &gt; Settings &gt; Secrets", "WorkSecurity"),
+    ("Connections", "/settings/connections", ["/config/connections"], "System &gt; Settings &gt; Connections", "WorkConnectionsEdit"),
+    ("Remembered browsers", "/settings/access", ["/config/devices"], "System &gt; Settings &gt; Access", "WorkSignIn"),
+    ("Audit log", "/settings/audit", ["/audit"], "System &gt; Settings &gt; Audit log", "WorkSecurity"),
+    ("Updates", "/settings/updates", ["/config/updates"], "System &gt; Settings &gt; Updates", "WorkSecurity"),
+    ("Fleet chat", "/chat", [], "Ask pi", "WorkAssistant"),
+]
+PLANNED_CARD = {"/parked/rules": "#1357"}  # no card draws the answer rules yet (CARRYOVER.md, #1357)
+
+
 def map_page():
     why = [("Ten panels on Home", "Eight of them about machinery: slots, waitlists, caps, hosts, residents, a timeline of runs."),
            ("Runs, not work", "Home names gh-2f6a. A person thinks of &#34;the export limit question&#34;. No title appears."),
@@ -1481,32 +1389,45 @@ def map_page():
     mp = "".join(f'<tr><th scope="row">{a}</th><td>{b}</td></tr>' for a, b in maps)
     lanes_card = wcard("Every state, in six lanes (#1309&#39;s)", f'<table class="wm-tbl"><tbody>{mp}</tbody></table>', id_="p-wm-lanes")
     nav = [("Home", "Home", "where the work is, what needs you, what pi suggests: WorkHome"),
-           ("Parked", "Tasks, Needs you", "the lane, and each task&#39;s page: WorkBoard, WorkTask"),
+           ("Parked", "Tasks, Needs you", "the requests, the lane, and each task&#39;s page: WorkRequests, WorkBoard, WorkTask"),
            ("Runs", "System > Runs", "attempts, a live attempt, outcomes, zero touch: WorkRuns, WorkRunLive, WorkOutcomes, WorkZeroTouch"),
            ("Projects", "Projects", "overview, roadmap, views, knowledge, skills: WorkProject, WorkRoadmap, WorkViews, WorkKnowledge, WorkSkills"),
            ("Automation", "Automations", "in sentences, and a new one from a sentence: WorkAutomations, WorkAutomation, WorkAutomationEdit"),
-           ("Fleet", "System > Fleet", "machines, and one in full: WorkFleet, WorkHost"),
+           ("Fleet", "System > Fleet", "machines, jobs, and one machine in full: WorkFleet, WorkJobs, WorkHost"),
            ("Spend", "System > Spend", "cost and what it delivered, models: WorkSpend, WorkModels"),
            ("Settings", "System > Settings", "general, secrets, access, what jobs hold, integrations: WorkSettings, WorkSecurity, WorkCredentials, WorkIntegrations"),
-           ("Sign in, errors", "Sign in", "the one page outside the shell; a 404 keeps the sidebar: WorkSignIn"),
+           ("Sign in, errors", "Sign in", "sign-in and its one-time link stay outside the shell; a 404 keeps the sidebar: WorkSignIn"),
            ("Fleet chat", "Ask pi (Assistant)", "same powers; every write a preview: WorkAssistant")]
     nv = "".join(f'<tr><th scope="row">{a}</th><td><b>{b}</b></td><td>{c}</td></tr>' for a, b, c in nav)
+    def page_row(t, path, old, place, card, planned=""):
+        olds = " ".join(f"<code>{o}</code>" for o in old) or "<span class=wm-none>none</span>"
+        if planned:  # no address yet: the page its issue builds
+            return (f'<tr data-planned="{planned}"><th scope="row">{t}</th><td><code>{path}</code></td><td>{olds}</td>'
+                    f'<td>{place}<span class="wm-st tone-running">{sm("clock")}Planned, {planned}</span></td><td>{card}</td></tr>')
+        later = f'<span class="wm-st tone-running">{sm("clock")}Planned, {PLANNED_CARD[path]}</span>' if path in PLANNED_CARD else ""
+        return f'<tr><th scope="row">{t}</th><td><code>{path}</code></td><td>{olds}</td><td>{place}</td><td>{card}{later}</td></tr>'
+    pages = "".join(page_row(*row) for row in MAP_PAGES)
     nav_card = wcard("Where every page goes", f"""<div class="wm-navs">
   <div class="wm-side"><span class="wm-side__h">Work</span><span>{sm("plus")}New task</span><span>{sm("home")}Home</span><span>{sm("issue")}Tasks</span><span>{sm("folder")}Projects</span><span>{sm("bolt")}Automations</span>
     <span class="wm-side__h">System</span><span>{sm("runs")}Runs</span><span>{sm("fleet")}Fleet</span><span>{sm("spend")}Spend</span><span>{sm("config")}Settings</span><span class="wm-side__h"></span><span>{sm("comment")}Ask pi</span></div>
-  <table class="wm-tbl wm-tbl--3"><thead><tr><th scope="col">Today</th><th scope="col">Work first</th><th scope="col">What it holds</th></tr></thead><tbody>{nv}</tbody></table>
+  <div class="wm-scroll"><table class="wm-tbl wm-tbl--3"><thead><tr><th scope="col">Today</th><th scope="col">Work first</th><th scope="col">What it holds</th></tr></thead><tbody>{nv}</tbody></table></div>
 </div>
-<p class="wf-say"><b>One layout.</b> Each page is replaced where it stands. There is no old view and no Simple or Full switch to go back to.</p>""", id_="p-wm-nav")
-    words = [("run, job", "an attempt on a task", "Runs; a task&#39;s attempts; Under the hood"),
-             ("parked, awaiting input", "Needs you", "the request itself"),
-             ("trigger, resident, watch rule, dispatcher", "automation, with its kind in small type", "an automation&#39;s page"),
-             ("slot, queue, waitlist, held, delayed, backoff", "In line, with why in words", "System, Fleet"),
-             ("host, venue", "machine", "Fleet"),
-             ("cap, reserve, hold", "limit; spent of its limit", "Spend"),
-             ("fleet chat", "Assistant, opened with Ask pi", "")]
-    wd = "".join(f'<tr><td>{a}</td><td><b>{b}</b></td><td>{c}</td></tr>' for a, b, c in words)
-    words_card = wcard("Fewer words on the first layer", f'<table class="wm-tbl wm-tbl--3"><thead><tr><th scope="col">Today</th><th scope="col">Work first</th><th scope="col">Where the exact word stays</th></tr></thead><tbody>{wd}</tbody></table>',
-                       id_="p-wm-words")
+<p class="wf-say"><b>One layout.</b> Each page is replaced where it stands. There is no old view and no Simple or Full switch to go back to.</p>
+<h3 class="wm-h">Every page, its address and where it lives</h3>
+<div class="wm-scroll"><table class="wm-tbl wm-tbl--plain wm-pages"><thead><tr><th scope="col">Page</th><th scope="col">Address</th><th scope="col">Answered on before</th><th scope="col">In the one layout</th><th scope="col">Card</th></tr></thead><tbody>{pages}</tbody></table></div>
+<p class="wf-sys__l">Every page keeps its address. Every old address answers with a 308 to the page it moved to, its query kept, before any sign-in, so a bookmark, a link in a comment and a sign-in link keep working; one that named no subject, such as /config/trigger without its index, answers 400. Sign-in and its one-time link stay outside the shell (WorkSignIn).</p>""", id_="p-wm-nav")
+    from glossary import WORDS, FIRST_LAYER
+    groups = []
+    for group, items in WORDS:
+        rows = [f'<tr class="wm-grp"><th colspan="4" scope="rowgroup">{group}</th></tr>']
+        for term, means in items:
+            first, stays, issue = FIRST_LAYER.get(term, (None, "", ""))
+            mark_ = f'<span class="wm-st tone-running">{sm("clock")}Planned, {issue}</span>' if issue else ""
+            said = f"<b>{first}</b>{mark_}" if first else "<span class=wm-none>not on the first layer</span>" if stays else "<span class=wm-none>the same word</span>"
+            rows.append(f'<tr><th scope="row">{term}</th><td>{means}</td><td>{said}</td><td>{stays}</td></tr>')
+        groups.append(f'<tbody>{"".join(rows)}</tbody>')
+    words_card = wcard("Fewer words on the first layer", f'''<div class="wm-scroll"><table class="wm-tbl wm-tbl--plain wm-words"><thead><tr><th scope="col">Today</th><th scope="col">What it means</th><th scope="col">On the first layer</th><th scope="col">Where the exact word stays</th></tr></thead>{"".join(groups)}</table></div>
+<p class="wf-sys__l">A person reads the first layer; the exact word stays one click away, where it decides something. Planned marks the issue that builds the first-layer word.</p>''', id_="p-wm-words")
     rules = [("A task is the unit", "its title first, the reference beside it, runs inside it"),
              ("One button: New task", "on every page, and N on the keyboard"),
              ("Say it in words", "every working task has one line: what pi does now, step n of m"),
@@ -1521,7 +1442,8 @@ def map_page():
     marks_card = wcard("One status mark per row (#1325)", f'<ul class="wm-rules">{mk}<li>{mark()}<span><b>No mark</b><small>running or in line: nothing to do</small></span></li></ul>'
                        '<p class="wf-sys__l">The shape says it alone; the word is its name and tooltip. Times read &#34;8m ago&#34;.</p>', id_="p-wm-marks")
     inner = (head("Work first", "A calmer console: tasks on a board, one button to add one, the assistant beside you, the machinery one click away") +
-             f'<div class="wf-cols wf-cols--map"><div class="wf-stack">{loop}{lanes_card}{nav_card}</div><div class="wf-stack">{why_card}{rules_card}{marks_card}{words_card}</div></div>')
+             f'<div class="wf-cols wf-cols--map"><div class="wf-stack">{loop}{lanes_card}{marks_card}</div><div class="wf-stack">{why_card}{rules_card}</div></div>'
+             f'{nav_card}{words_card}')
     return wshell("Home", ["Start here", "Work first"], inner)
 
 
@@ -1551,6 +1473,17 @@ MAP_CSS = """
 .wm-side { display: grid; gap: 4px; padding: 12px; border-radius: 14px; background: var(--surface-2); font-size: 13px; font-weight: 650; }
 .wm-side > span { display: flex; gap: 8px; align-items: center; }
 .wm-side__h { margin-top: 6px; color: var(--ink-faint); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; }
+.wm-scroll { min-width: 0; overflow-x: auto; }
+.wm-pages, .wm-words { min-width: 720px; }
+.wm-pages tbody th, .wm-words tbody th { width: 180px; }
+.wm-pages code { font: 600 13px/18px var(--font-mono); white-space: nowrap; }
+.wm-h { margin: 6px 0 0; font-size: 14px; line-height: 20px; font-weight: 750; }
+.wm-tbl--plain thead th { font-size: 12px; line-height: 16px; letter-spacing: 0; text-transform: none; }
+.wm-pages td code + code { margin-left: 6px; }
+.wm-grp th { padding-top: 16px; background: var(--surface-2); color: var(--ink); font-size: 12px; font-weight: 750; }
+.wm-st { display: flex; gap: 4px; align-items: center; margin-top: 2px; color: var(--tone-ink); font-size: 12px; font-weight: 700; }
+.wm-words td:nth-of-type(2), .wm-words td:nth-of-type(3) { width: 24%; }
+.wm-none { color: var(--ink-muted); }
 @media (max-width: 1180px) { .wf-cols--map { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) {
   .wm-loop, .wm-navs { grid-template-columns: minmax(0, 1fr); }
@@ -1576,14 +1509,15 @@ README = {
 **How a person uses it.**
 - **The loop.** Four ways in (New task, Ask pi, a forge label, an automation), then the six lanes in order.
 - **Every state, in six lanes.** Each state the worker knows today, and the lane it shows in.
-- **Where every page goes.** The sidebar, and today's sections beside their new place. One layout: each page is replaced where it stands, with no old view and no Simple or Full switch.
+- **One status mark per row** (#1325): asks you, yours to decide, needs a fix, ready, or none.
 - **What people said.** Five reasons Home overwhelms, counted on the OverviewScreen card.
 - **Six rules** the other Work first cards follow.
-- **Fewer words.** Today's word, the word a person sees first, and where the exact word stays.
+- **Where every page goes.** The sidebar, and today's sections beside their new place. Then every page in the console's address table, by its title: its address, which it keeps, the addresses it answered on before #1259, each a 308 to it with its query kept, where it lives in the one layout, and the card that draws it. One layout: each page is replaced where it stands, with no old view and no Simple or Full switch.
+- **Fewer words.** Every word of the old glossary, grouped as a person meets them: what it means, the word the first layer shows instead, and where the exact word stays. Planned marks the issue that builds a first-layer word.
 
-- **One status mark per row** (#1325): asks you, yours to decide, needs a fix, ready, or none.
+**Panels.** `p-wm-loop`, `p-wm-lanes`, `p-wm-marks`, `p-wm-why`, `p-wm-rules`, `p-wm-nav`, `p-wm-words`.
 
-**Panels.** `p-wm-loop`, `p-wm-lanes`, `p-wm-nav`, `p-wm-why`, `p-wm-rules`, `p-wm-marks`, `p-wm-words`.
+**The server provides.** Nothing of its own: the page table is the console's address table (`admin/src/console/addresses.mjs`), held to it both ways by `admin/test/console-addresses.test.mjs`.
 
 **Why it works this way.** Project tools are calm because they have one object, a board, one button and a details panel. pi-dispatch has the facts for all four. It shows them as machinery first. Work first shows the work first and keeps every fact one click away.
 

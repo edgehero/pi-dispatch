@@ -141,7 +141,9 @@ The original #753 proposals are implemented by #770 (Zero touch), #771 (native s
 
 | Component | Classes |
 |---|---|
-| Shell | `page`, `top`, `brandpill`, `pillnav`, `roundbtn`, `live` (`--retry`, `--off`), `who`, `titlebar`, `back`: the old bar's, until #1356 moves the sidebar shell (WorkShell) in and #1366 removes them |
+| One shell (WorkShell, #1356) | `wf` (`--aside`), the sidebar `wf-side`, `wf-brand`, `wf-new`, `wf-nav` (`--sys`), `wf-badge`, `wf-projs`, `wf-pdot` (`--1` to `--4`), `wf-navh`, `wf-health`, `wf-foot`, `wf-ask`, `wf-me` (`--remembered`), `wf-menu` (`__b`, `__l`, `__i`), `wf-pi`, `wf-av`, `wf-tabbar`; the page `wf-main`, `wf-top`, `wf-crumbs`, `wf-search`, `wf-askbtn`, `wf-head` (`__end`), `wf-sub`, `wf-views`, `wf-tools` (`__f`); `wf-card` (`__h`, `__sub`, `__end`), `wf-h3`, `wf-ptag` (`--1` to `--4`), `wf-cols` (`--task`), `wf-stack`, `wf-next`, `wf-mono`, `wf-say`, `wf-sys__l`; the marks `mk` (`--ask`, `--decide`, `--fix`, `--ready`), `wf-help`; `lanes`, `ln` (`--you`), the task card `tk` (`--open`); `wf-props`, `wf-steps`, `wf-step`, `wf-fold`; the state tiles `stts`, `stt`. A project's colour is its slot: the first four projects in the projects file's order |
+| Shell parts both layouts use | `live` (`--retry`, `--off`) in the top line, `roundbtn`, `brandpill__m` (the pi mark beside the name) |
+| The old bar | `page`, `top`, `brandpill`, `pillnav`, `who`, `titlebar`, `back`: kept until #1366 removes them; no published card draws them |
 | Filters | `fpill` (`--on`), `projseg`, `search`, `filterbar` (`--collapsible`, `__toggle`) |
 | Card | `card` (`--flush`, `--tint`, `--ring`), `card__head`, `card__sub`, `cards-2/3/4`, `cols`, `stack` |
 | Big numbers | `kpi`, `bigpair`, `big`, `tri`, `rows`, `rowpill` |
@@ -181,5 +183,5 @@ The original #753 proposals are implemented by #770 (Zero touch), #771 (native s
 - Every text pair meets WCAG AA in both themes.
 - Use a skip link, `role="status"` on the live pill, `role="meter"` or an `aria-label` on every bar, ring, capsule and timeline row, and `aria-live` on confirm previews.
 - Focus is a 2px `focus` ring, offset 2px.
-- Viewers never see reasons, transcripts, phase names, chat, the audit log or action buttons.
+- Viewers never see a failed job's reason text, transcripts, phase names, chat, the audit log or action buttons. They do see a run's reason sentence and what to do.
 - Reduced motion: only the live dot pulses, and only when motion is allowed.

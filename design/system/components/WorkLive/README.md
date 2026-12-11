@@ -7,7 +7,7 @@ How every page says it is live, behind or could not read: the top line's pill, a
 - **A panel in use is not swapped**: newer data waits.
 - **A read that fails**: nothing to show, shown as last seen, at least; Pause everything still offered.
 - **A transcript**: following, scrolled up, stale.
-- **Limits**: live tabs per sign-in; a session that ends.
+- **Limits**: live tabs per token and for the console; a session that ends.
 - **The person menu**: role, theme, Sign out.
 
 **Panels.** `p-wlv-pill`, `p-wlv-reads`, `p-wlv-transcript`, `p-wlv-still`, `p-wlv-limits`, `p-wlv-menu`.

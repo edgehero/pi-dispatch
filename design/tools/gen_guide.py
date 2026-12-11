@@ -234,74 +234,7 @@ CM_CSS = """
 """
 
 # ======================================================================== Glossary
-G = [
-    ("Starting work", [
-        ("trigger", "A rule in triggers.json that says when work starts (cron, label, comment, issue or pull request) and which flow it runs.", "Triggers, Rules tab", ""),
-        ("flow", "The named steps a job follows, such as fix, triage or review.", "Triggers, Runs, Spend", ""),
-        ("job", "One piece of work on the queue, made by a trigger, the CLI or a dispatcher. It becomes a run when its container starts.", "Overview, Fleet", ""),
-        ("queue", "Where jobs wait in Valkey until a host has a free slot: the shared pi-jobs queue and one per host.", "Overview (Waitlists), Fleet", ""),
-        ("in line", "A job that has not started, with the one thing it waits for: a slot, another run, a time or check, or retry backoff.", "Overview", ""),
-        ("host", "A machine running a worker (mini1, mini2, build3), with its slots and budget.", "Fleet, Host detail", ""),
-        ("slot", "Room for one running job on a host.", "Overview, Fleet", ""),
-        ("venue", "How a host runs a job's container: local, podman, openshell or openshell-bind.", "Fleet, Venue detail, Runs", ""),
-    ]),
-    ("Running", [
-        ("run", "A job whose container started, from its start to its outcome.", "Runs, the run page", ""),
-        ("run record", "What a run leaves behind: outcome, reason, tokens, cost and times. It holds no issue text.", "Runs, the run page", ""),
-        ("re-run", "Start the same issue, flow and model again. A paid action, previewed first.", "The run page", ""),
-        ("fork", "Start again from an earlier point in a run's session, optionally with another model.", "Fork a run", ""),
-        ("steer", "A message that reaches a running agent at its next turn.", "The run page", ""),
-        ("follow up", "A message that waits until the agent would stop, then reaches it.", "The run page", ""),
-    ]),
-    ("Waiting for a person", [
-        ("parked", "A run that ended to wait for a person's answer. Nothing waits in a container meanwhile.", "Parked, Overview", ""),
-        ("awaiting input", "The record's reason for a parked run, and its outcome word on the Runs page.", "Runs", ""),
-        ("approval", "A run asks permission for a named action and waits until a person approves or declines.", "Parked, with the questions", ""),
-    ]),
-    ("Sandboxes", [
-        ("sandbox", "A fresh container over a run's workspace, with the job's isolation, no credentials and no agent.", "The run page, Sandboxes", ""),
-        ("kept workspace", "A run's workspace kept after it ends: 24 hours by default, 7 days when pinned.", "Sandboxes", ""),
-        ("prepared sandbox", "A kept workspace with no run behind it, cloned as one trigger's jobs would see it.", "Sandboxes", "proposed, #771"),
-    ]),
-    ("Zero touch and answers", [
-        ("touch", "A run a person had to act on: an answer, an approval, a re-run, a config fix after a refusal, a steer or a cancel.", "Zero touch", "proposed, #770"),
-        ("touch rate", "Touched runs out of the runs that ended, per project and repository.", "Zero touch", "proposed, #770"),
-        ("zero touch", "A project whose runs needed no person over the window. Merging never counts.", "Zero touch", "proposed, #770"),
-        ("answer rule", "A hand-written rule that starts a draft job when a run parks. Current word: earlier cards said \"answerer\".", "Parked with an answer rule", "proposed, #772"),
-        ("draft job", "The job an answer rule starts: it classifies the question and drafts an answer from cited sources. A person sends it.", "Parked with an answer rule", "proposed, #772"),
-        ("standing answer", "An answer an operator wrote once, which a draft may cite.", "Parked with an answer rule", "proposed, #772"),
-    ]),
-    ("Watch and dispatchers", [
-        ("watch rule", "A trigger that turns a finding in logs or alerts into a read-only job.", "Automation, Watch", ""),
-        ("finding", "One thing a watch rule matched in a stream, with its evidence.", "Watch", ""),
-        ("board", "A page a watch rule's jobs propose changes to, and a person adopts.", "Watch board", ""),
-        ("dispatcher", "A trigger that reads git changes and infra streams, and may only start listed jobs and propose triggers.", "Triggers, Dispatchers tab", "proposed"),
-        ("decision model (Jev)", "A model that answers choice questions with probabilities and no reasons, used to classify.", "Watch board, Parked with an answer rule", ""),
-    ]),
-    ("Residents", [
-        ("resident", "A long-running service an operator reviewed: their own code in one container, which its worker starts, bounds, meters, renews credentials for and stops, outside the job slots, with model keys or a forge credential, never both. Unlike a job it holds no slot and keeps a folder across restarts; unlike a sandbox it runs code and may hold a credential; unlike a dispatcher it is the operator's own code, and no dispatcher becomes one.", "Fleet, Residents tab", ""),
-        ("segment", "One container lifetime of a resident, ending at 00:00 UTC at the latest. It reserves what is left of the resident's day hold before it starts, and settles when it ends.", "Resident detail", ""),
-        ("lifecycle feed", "A file per UTC day in a host's logs folder with each job's admission, start, park and end, as ids and codes only. Each host has its own, read by GET /api/lifecycle-feed; a resident reads a copy filtered to what its entry reads.", "Resident detail", ""),
-    ]),
-    ("Money", [
-        ("cap", "A limit on jobs, tokens or dollars per window. A job reserves against it before it calls a model.", "Spend, Overview", ""),
-        ("soft hold", "A mark on the job caps (softHoldPct) from which the worker refuses new starts, before the cap itself.", "Spend, Overview", ""),
-        ("envelope", "The outer limit you set once: a dollar total for one window and a floor per project.", "Budget split", ""),
-        ("allocation", "A project's share inside the envelope, moved by a plan of weights. A job over its share is refused before it spends.", "Budget split", ""),
-    ]),
-    ("Projects and people", [
-        ("project", "A named group of repositories and folders: web, api, billing, ops. Drawn as a tag.", "Every page", ""),
-        ("member", "A repository or local folder that belongs to a project.", "Project detail", ""),
-        ("operator", "Signed in with an operator token: may write and act.", "Sign-in, Access states", ""),
-        ("viewer", "Signed in with a viewer token: sees numbers and states, never run text or controls.", "Run as a viewer", ""),
-    ]),
-    ("These designs", [
-        ("built", "Design status: the screen is in main, with the pull request that shipped it.", "The ribbon on each card", ""),
-        ("planned", "Design status: an open issue will build it.", "The ribbon on each card", ""),
-        ("proposed", "Design status: drawn so it can be discussed. Nothing is decided.", "The ribbon on each card", ""),
-        ("needs a decision", "Design status: it reverses or extends a recorded decision and waits for that issue first.", "The ribbon on each card", ""),
-    ]),
-]
+from glossary import G  # the words, shared with WorkMap's Fewer words (gen_work.py)
 
 def glossary_page():
     rows = []

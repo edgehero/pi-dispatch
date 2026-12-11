@@ -100,6 +100,57 @@ def yaml_block(text, label):
 
 
 # ---------------------------------------------------------------- WorkShell
+def person_menu():
+    """The sidebar's foot, opened: who is signed in and how, the theme, Sign out. The console's theme is one button that
+    steps through follows the system, light and dark (theme.mjs `THEME_LABELS`), so the menu draws one item for it."""
+    return f"""<details class="wf-menu" open>
+  <summary class="wf-me wf-me--remembered" title="ops, Operator, remembered">{person("op")}<span><b>ops</b><small>Operator, remembered</small></span></summary>
+  <div class="wf-menu__b">
+    <p class="wf-menu__l">Signed in <time datetime="{FIXTURE_DATE}T13:39:00Z" title="Signed in 8 Oct, 13:39 UTC">2h ago</time></p>
+    <button class="wf-menu__i" type="button">{ic("theme")}<span>Theme<small>follows the system</small></span></button>
+    <button class="wf-menu__i" type="button">{ic("logout")}<span>Sign out<small>this browser only, which stops remembering it</small></span></button>
+  </div>
+</details>"""
+
+
+def shell_person():
+    ro_top = f"""<div class="wf-top sh-top">
+  <nav class="wf-crumbs" aria-label="Where you are"><span aria-current="page">Home</span></nav>
+  <span class="live" role="status"><span class="dot"></span>Live</span>
+  {chip("Read-only console", "attention", "shield")}
+</div>"""
+    viewer_foot = f'<div class="sh-foot"><span class="wf-me" title="lee, Viewer">{person("le")}<span><b>lee</b><small>Viewer</small></span></span></div>'
+    viewer_settings = '<nav class="st__nav" aria-label="Settings">' + "".join(
+        f'<a href="#"{chr(32) + "aria-current=" + chr(34) + "page" + chr(34) if n == "Secrets" else ""}>{n}</a>' for n in SETTINGS_NAV if n != "Audit log") + "</nav>"
+    return wcard("The person, a read-only console and a viewer", f"""<div class="sh-person">
+  <div class="wf-stack"><h3 class="sh-h">The person menu, open</h3>{person_menu()}<p class="wf-sys__l">When the session signed in is new with #1356; the rest is the console&#39;s today.</p></div>
+  <div class="wf-stack">
+    <h3 class="sh-h">A read-only console</h3>{ro_top}
+    {banner("attention", "shield", "This console is read-only", 'It was started with <code class="wf-mono">PI_CONSOLE_READ_ONLY=1</code>, so every change is refused and no page shows a form. Operators still see reasons, transcripts and the audit log.', small=True)}
+    <h3 class="sh-h">As a viewer</h3>{viewer_foot}{viewer_settings}
+    <p class="wf-sys__l">A viewer reads. No New task, no Ask pi, no action buttons, and no Sandboxes, Answer rules, Add a trigger or Audit log. A run&#39;s reason sentence and what to do show; failure details, transcripts, chat, phase names and a run&#39;s note do not.</p>
+  </div>
+</div>
+<h3 class="sh-h">After a fresh sign-in, once</h3>
+{banner("idle", "shield", "Remember this browser?", "Stay signed in here across idle time and restarts, until you sign out. Only on a browser that is yours alone.", btn("Remember this browser", "primary") + btn("Not now", "ghost"))}""", id_="p-wsh-person")
+
+
+def shell_filters():
+    counts = [("api", 12), ("web", 11), ("billing", 5), ("docs", 2), ("ops", 1)]
+    projects = f'<button type="button" aria-pressed="true">All<b>{sum(n for _, n in counts)}</b></button>' + "".join(
+        f'<button type="button" aria-pressed="false">{ptag(p)}<b>{n}</b></button>' for p, n in counts)
+    outcome = ('<select class="select" aria-label="Outcome">' + "".join(f"<option>{o}</option>" for o in
+               ["Any", "completed", "refused", "failed", "awaiting input", "awaiting approval", "cancelled"]) + "</select>")
+    reason = '<select class="select" aria-label="Reason"><option>Any</option></select>'
+    search = f'<label class="search">{ic("search", "ic ic--sm")}<input type="search" placeholder="Repository, target or job id" aria-label="Search runs"></label>'
+    return wcard("The filter row", f"""<div class="sh-canvas"><div class="wf-tools__f">
+  {search}
+  <div class="projseg" role="group" aria-label="Project"><span class="projseg__l">Project</span>{projects}</div>
+  {outcome}{reason}{btn("Apply", "")}
+</div></div>
+<p class="wf-sys__l">Under the head of a page that lists runs or tasks: a search, each project with the runs that ended in the last 24 hours (at least, when a read is partial), the outcome and reason and the page&#39;s other selects (Runs also has forge, flow, trigger, host, venue and model), and Apply. The row is a form the address keeps, so a link keeps the filter. On a phone Runs keeps the search and folds the rest behind Filters.</p>""", id_="p-wsh-filters")
+
+
 def shell_page():
     side = wcard("The sidebar", nexts([
         ("plus", "New task", "always first; N from anywhere"), ("home", "Home", "where the work is, what needs you"),
@@ -132,7 +183,7 @@ def shell_page():
   <li><b>Done means it looks like its card</b>: screenshots at 1440, light and dark, beside the card in the pull request.</li>
 </ol>""", id_="p-wsh-rules")
     inner = (head("The one shell", "Every page: the sidebar, the top line, one head, cards. Built from bundle.css and these parts only.") +
-             f'<div class="wf-cols"><div class="wf-stack">{side}{acts}{facts}</div><div class="wf-stack">{marks_card}{lanes_card}{task_card_}{rules}</div></div>')
+             f'<div class="wf-cols"><div class="wf-stack">{side}{shell_person()}{acts}{shell_filters()}{facts}</div><div class="wf-stack">{marks_card}{lanes_card}{task_card_}{rules}</div></div>')
     return wshell("Home", ["The one shell"], inner)
 
 
@@ -539,6 +590,12 @@ CSS3 = GT_CSS + """
 .oc-cover { margin: -6px 0 0; }
 .sh-lanes li .ic { color: var(--tone-ink); }
 .sh-tasks { display: grid; gap: 10px; }
+.sh-h { margin: 0; font-size: 14px; line-height: 20px; font-weight: 750; }
+.sh-person { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+.sh-top { flex-wrap: wrap; }
+.sh-foot { padding-top: 10px; border-top: 1px solid var(--line); }
+.sh-canvas { min-width: 0; padding: 12px; border-radius: var(--radius-md); background: var(--canvas); }  /* the row as a page draws it: on the canvas, under the head */
+@media (max-width: 760px) { .sh-person { grid-template-columns: minmax(0, 1fr); } .sh-top { display: flex; } }
 .sh-rules { display: grid; gap: 8px; margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 19px; }
 .ae-sts { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .ae-st { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
@@ -595,10 +652,10 @@ def rd(lead, how, panels, server, why, issue_note=""):
 
 
 README3 = {
-    "WorkShell": rd("The one shell every page uses, and the parts pages are built from: the sidebar, status marks, lanes, a task card, actions, facts, steps and folds, and the rules for building a page.",
-                    "- **The sidebar**: New task, Home, Tasks, Projects, Automations, then System (Runs, Fleet, Spend, Settings) with one health dot, Ask pi and the person. No pill bar, no section tabs as navigation, no Simple or Full switch.\n- **Status marks** (#1325), **lanes** (#1309) and **a task card**, as every page draws them.\n- **Actions**: one primary a page; every write shows its preview first.\n- **Rules for building a page**: the card is the contract; only bundle.css and this kit; light and dark; done means it looks like its card.",
-                    ["p-wsh-sidebar", "p-wsh-marks", "p-wsh-lanes", "p-wsh-task", "p-wsh-actions", "p-wsh-facts", "p-wsh-rules"],
-                    "Nothing of its own: each part draws what its page reads.",
+    "WorkShell": rd("The one shell every page uses, and the parts pages are built from: the sidebar, the person menu, actions, the filter row, facts, steps and folds, status marks, lanes, a task card, and the rules for building a page.",
+                    "- **The sidebar**: New task, Home, Tasks, Projects, Automations, then System (Runs, Fleet, Spend, Settings) with one health dot, Ask pi and the person. No pill bar, no section tabs as navigation, no Simple or Full switch.\n- **The person**: the sidebar's foot opens a menu: who is signed in, as what and since when, whether this browser is remembered (a ring round the avatar), the theme and Sign out. After a fresh sign-in the shell offers once to remember the browser. A read-only console says so beside Live and in a banner under each head; a viewer reads, with no New task, no Ask pi, no action buttons and the operator-only pages left out.\n- **Actions**: one primary a page; every write shows its preview first.\n- **The filter row**: under the head of a page that lists runs or tasks, a search, the projects with the runs that ended in the last 24 hours, the outcome and the page's other selects, and Apply, kept in the address; on a phone Runs keeps the search and folds the rest behind Filters. Drawn here on the canvas, where a page puts it.\n- **Facts, steps and folds**: what a task is, the steps it takes, and what is under the hood, folded.\n- **Status marks** (#1325), **lanes** (#1309) and **a task card**, as every page draws them.\n- **Rules for building a page**: the card is the contract; only bundle.css and this kit; light and dark; done means it looks like its card.",
+                    ["p-wsh-sidebar", "p-wsh-person", "p-wsh-actions", "p-wsh-filters", "p-wsh-facts", "p-wsh-marks", "p-wsh-lanes", "p-wsh-task", "p-wsh-rules"],
+                    "Each part draws what its page reads. The shell itself reads the session (name, role, whether this browser is remembered, and when it signed in, which #1356 adds), the projects file for the sidebar's list, the Parked count for the Tasks badge, and the machines' problems for the health dot.",
                     "One shell and one kit keep forty pages alike, and let a builder check a page against its card part by part. It replaces the Components group's Shell card and the pill bar #1257 drew."),
     "WorkRunLive": rd("An attempt while it runs: its declared steps, what pi does live, a message to pi, and its facts; then the same page in each other state.",
                       "- **Progress**: the steps its skill declares (#1355), the one it is on, and how long the last run of this skill took.\n- **Live**: pi's words and the tools it ran, as they happen; Follow or Hold the scroll. A viewer sees steps and times, not text.\n- **Message pi**: read before its next step; it cannot change what the job may do.\n- **The side**: task, what started it, machine, model, time, spend against its limit; Open a terminal (operators) and Under the hood, folded.\n- **Other states**, each leading with one sentence and one action: could not start, needs you, recovering, in a sandbox, ended with its workspace kept, at the merge gate.",

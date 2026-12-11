@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { cssBlocks } from "../src/console/page-css.mjs";
 import { PULSE_CSS_SHA256 } from "../src/console/pulse-css.mjs";
-import { PULSE_TOKENS_SHA256 } from "../src/console/pulse-tokens.mjs";
+import { PULSE_TOKENS_SHA256, tokenCss } from "../src/console/pulse-tokens.mjs";
 
 // The design system lives in this repository since #737's design moved in (design/system), and the console still does
 // not read it at runtime: it pastes the design's tokens.json and components/bundle.css, each pinned by its sha256
@@ -16,8 +17,12 @@ import { PULSE_TOKENS_SHA256 } from "../src/console/pulse-tokens.mjs";
 // it, or record it as waiting and say what it changes. When the console pastes the waiting version, its hash becomes
 // PULSE_CSS_SHA256 and this constant goes back to null.
 
-/** The design's bundle.css waiting to be pasted, or null when the paste is current. */
-const DESIGN_CSS_WAITING_SHA256 = null;
+/**
+ * The design's bundle.css waiting to be pasted, or null when the paste is current. Issue #1356: the one shell's rules
+ * (WorkShell), moved from the Work cards' page style into bundle.css, wait for the console's pull request that puts
+ * every page in the sidebar shell and pastes them.
+ */
+const DESIGN_CSS_WAITING_SHA256 = "bb969018a71642f8cd9c2a1de7ff61fc3911260e93e54233937108d86e4a5cfa";
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const designFile = (path) => readFileSync(new URL(`../../design/system/${path}`, import.meta.url));
@@ -34,4 +39,20 @@ test("the design's bundle.css is the pasted stylesheet, or exactly the version r
 
 test("a recorded waiting version is not the pasted one (when they match, the constant goes back to null)", () => {
   assert.notEqual(DESIGN_CSS_WAITING_SHA256, PULSE_CSS_SHA256);
+});
+
+// A version waiting to be pasted must be one that CAN be pasted: pulse-css.mjs holds it in a template literal, and the
+// console's stylesheet tests hold the pasted text to the rules below. Checked here on the design's own file, so a design
+// pull request that breaks one fails in its own build and not in the console pull request that pastes it.
+test("the design's bundle.css can be pasted: no byte a template literal or the console refuses, every block read, the tone set its only declarations", () => {
+  const css = designFile("components/bundle.css").toString("utf8");
+  for (const needle of ["`", "${", "\\", "<", "url(", "@import", "@font-face"]) assert.ok(!css.includes(needle), `no ${needle}`);
+  assert.ok(!/[\u0000-\u0008\u000b-\u001f\u007f]/.test(css), "no control byte");
+  const blocks = cssBlocks(css);
+  assert.ok(blocks.length > 100, "cssBlocks reads it whole");
+  const declared = new Set([...css.matchAll(/(?:^|[{;\s])(--[\w-]+)\s*:/g)].map((m) => m[1]));
+  assert.deepEqual([...declared].sort(), ["--on-tone", "--tone", "--tone-ink", "--tone-tint"], "it declares the tone set and nothing else");
+  const tokens = new Set([...tokenCss().matchAll(/(?:^|[{;\s])(--[\w-]+)\s*:/g)].map((m) => m[1]));
+  for (const [, name] of css.matchAll(/var\(\s*(--[\w-]+)/g)) assert.ok(tokens.has(name) || declared.has(name), `it reads ${name}, which is a token`);
+  assert.doesNotMatch(css, /data-theme-toggle|\[hidden\]/, "the theme button's hidden state is the shell's");
 });

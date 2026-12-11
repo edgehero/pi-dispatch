@@ -1,4 +1,4 @@
-<!-- @dsCard group="Start here" height=2190 width=1440 subtitle="The redesign on one page: why, the loop, the lanes, where pages go, fewer words" -->
+<!-- @dsCard group="Start here" height=7220 width=1440 subtitle="The redesign on one page: why, the loop, the lanes, where pages go, fewer words" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -6,106 +6,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Work first</title>
 <style>
-.wf { display: grid; grid-template-columns: 248px minmax(0, 1fr); align-items: start; min-height: 100%; }
-.wf--aside { grid-template-columns: 248px minmax(0, 1fr) 392px; }
-.wf-side { display: flex; flex-direction: column; gap: 6px; padding: 20px 14px 24px; align-self: stretch; border-right: 1px solid var(--line); background: var(--surface); }
-.wf-brand { display: inline-flex; align-items: center; gap: 10px; padding: 4px 8px 12px; color: var(--ink); font-size: 16px; font-weight: 750; text-decoration: none; }
-.wf-new { justify-content: flex-start; gap: 8px; margin-bottom: 10px; }
-.wf-new kbd, .wf-ask kbd { margin-left: auto; padding: 0 6px; border-radius: 5px; background: rgba(127,127,127,.22); font: 600 11px/18px var(--font-sans); }
-.wf-nav { display: grid; gap: 2px; }
-.wf-nav > a, .wf-projs > a, .wf-ask { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 10px; border-radius: 10px; color: var(--ink-muted); font-size: 14px; font-weight: 600; text-decoration: none; }
-.wf-nav > a:hover, .wf-projs > a:hover, .wf-ask:hover { background: var(--surface-2); color: var(--ink); }
-.wf-nav > a[aria-current="page"] { background: var(--surface-2); color: var(--ink); font-weight: 750; }
-.wf-badge { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 20px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--parked); color: var(--on-parked); font-size: 12px; font-weight: 750; }
-.wf-projs { display: grid; gap: 0; margin: 0 0 4px 22px; padding-left: 8px; border-left: 1px solid var(--line); }
-.wf-projs > a { height: 30px; font-size: 13px; font-weight: 550; }
-.wf-projs small { margin-left: auto; color: var(--ink-faint); font-size: 12px; }
-.wf-pdot { width: 8px; height: 8px; border-radius: 3px; background: var(--ink-faint); }
-.wf-pdot--a, .wf-ptag--a { --p: var(--running); }
-.wf-pdot--w, .wf-ptag--w { --p: var(--ok); }
-.wf-pdot--b, .wf-ptag--b { --p: var(--attention); }
-.wf-pdot--d, .wf-ptag--d { --p: var(--parked); }
-.wf-pdot--o, .wf-ptag--o { --p: var(--ink-faint); }
-.wf-pdot { background: var(--p); }
-.wf-navh { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 18px; padding: 6px 10px 2px; color: var(--ink-faint); font-size: 11px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
-.wf-health { display: inline-flex; align-items: center; gap: 6px; color: var(--tone-ink); font-size: 12px; font-weight: 650; letter-spacing: 0; text-transform: none; text-decoration: none; }
-.wf-health .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--tone); }
-.wf-nav--sys > a { height: 34px; font-size: 13.5px; }
-.wf-foot { display: grid; gap: 8px; margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line); }
-.wf-ask { color: var(--ink); background: var(--surface-2); }
-.wf-me { display: flex; align-items: center; gap: 10px; padding: 4px 6px; font-size: 13px; line-height: 16px; }
-.wf-me > span:last-child { display: grid; }
-.wf-me small { color: var(--ink-muted); font-size: 11px; }
-.wf-pi, .wf-av { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; flex: none; font-size: 11px; font-weight: 800; }
-.wf-pi { background: var(--ink); color: var(--surface); letter-spacing: -.02em; text-transform: none; }
-.wf-av { background: var(--surface-3); color: var(--ink); }
-.wf-pi--sm, .wf-av--sm { width: 22px; height: 22px; font-size: 9.5px; }
-.wf-pi--lg { width: 36px; height: 36px; font-size: 13px; }
-.wf-tabbar { display: none; }
-.mk { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; font-size: 11.5px; font-weight: 900; line-height: 1; }
-.mk--ask, .mk--decide { background: var(--parked); color: var(--on-parked); }
-.mk--fix { color: var(--failed); }
-.mk--fix .ic, .mk--ready .ic { width: 16px; height: 16px; }
-.mk--ready { color: var(--ok); }
-.wf-help { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--surface-2); color: var(--ink-muted); font-size: 12px; font-weight: 800; cursor: help; }
-.tk__parts { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.tk__parts li { display: flex; gap: 8px; align-items: baseline; padding: 5px 8px; border-radius: 8px; background: var(--surface-2); font-size: 12.5px; }
 .wf-applied { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 14px; border-radius: 14px; background: var(--running-tint); color: var(--ink); font-size: 13.5px; line-height: 19px; }
 .wf-applied > span { flex: 1 1 220px; }
 .wf-applied .ic { color: var(--running-ink); }
 
-.wf-main { display: grid; gap: 18px; align-content: start; min-width: 0; padding: 18px 28px 40px; }
-.wf-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.wf-crumbs { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--ink-faint); font-size: 13px; font-weight: 650; white-space: nowrap; }
-.wf-crumbs a { color: var(--ink-muted); text-decoration: none; }
-.wf-crumbs [aria-current] { color: var(--ink); }
-.wf-search { display: flex; align-items: center; gap: 8px; flex: 1 1 260px; max-width: 420px; height: 38px; margin-left: auto; padding: 0 14px; border-radius: var(--radius-pill); background: var(--surface); color: var(--ink-faint); min-width: 0; }
-.wf-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 13px; outline: none; }
-.wf-askbtn { background: var(--surface); }
-.wf-head { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
-.wf-head h1 { font-size: 34px; line-height: 40px; font-weight: 800; letter-spacing: -.025em; }
-.wf-sub { margin-top: 4px; color: var(--ink-muted); font-size: 15px; line-height: 22px; }
-.wf-head__end { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; }
-.wf-views { display: flex; gap: 22px; border-bottom: 1px solid var(--line); }
-.wf-views a { display: inline-flex; align-items: center; gap: 7px; padding: 8px 2px 10px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--ink-muted); font-size: 14px; font-weight: 650; text-decoration: none; }
-.wf-views a[aria-current="page"] { border-color: var(--ink); color: var(--ink); }
-.wf-tools { display: grid; gap: 12px; }
-.wf-tools__f { display: flex; gap: 10px; flex-wrap: wrap; }
-
-.wf-card { display: grid; gap: 12px; align-content: start; min-width: 0; padding: 20px; border-radius: var(--radius-lg); background: var(--surface); }
-.wf-card__h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.wf-card__h h2 { font-size: 16px; line-height: 22px; font-weight: 750; }
-.wf-card__sub { color: var(--ink-muted); font-size: 13px; }
-.wf-card__end { margin-left: auto; display: flex; gap: 8px; align-items: center; }
-.wf-h3 { margin-top: 4px; font-size: 12px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-faint); }
-.wf-ptag { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px 0 6px; border-radius: 6px; background: var(--surface-2); color: var(--ink); font-size: 11px; font-weight: 750; white-space: nowrap; }
-.wf-ptag::before { content: ""; width: 7px; height: 7px; border-radius: 2px; background: var(--p, var(--ink-faint)); }
-
-/* lanes and task cards */
-.lanes { display: grid; grid-template-columns: repeat(5, minmax(248px, 1fr)) minmax(150px, .55fr); gap: 12px; overflow-x: auto; padding-bottom: 6px; align-items: start; }
-.ln { display: grid; gap: 10px; align-content: start; min-width: 0; padding: 10px; border-radius: 16px; background: color-mix(in srgb, var(--surface) 45%, transparent); }
-.ln__h { display: flex; align-items: center; gap: 8px; padding: 2px 4px; }
-.ln__h .ic { color: var(--tone); }
-.ln__h h3 { font-size: 14px; font-weight: 750; }
-.ln__n { display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--tone-tint); color: var(--tone-ink); font-size: 12px; font-weight: 750; }
-.ln__hint { margin-top: -6px; padding: 0 4px; color: var(--ink-faint); font-size: 12px; line-height: 16px; }
-.ln__cards { display: grid; gap: 10px; }
-.ln__add { display: flex; align-items: center; justify-content: center; gap: 6px; height: 36px; border: 1.5px dashed var(--line-strong); border-radius: 12px; color: var(--ink-muted); font-size: 13px; font-weight: 650; text-decoration: none; }
-.ln--you { background: color-mix(in srgb, var(--parked-tint) 70%, transparent); }
-.tk { display: grid; gap: 8px; min-width: 0; padding: 12px 14px; border-radius: 14px; background: var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,.05); }
-.tk--open { outline: 2px solid var(--ink); outline-offset: -2px; }
-.tk__top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; min-width: 0; }
-.tk__ref { color: var(--ink-muted); font: 600 11.5px/16px var(--font-mono); white-space: nowrap; }
-.tk__flag { display: inline-flex; align-items: center; gap: 3px; color: var(--attention-ink); font-size: 11px; font-weight: 700; }
-.tk__who { margin-left: auto; display: inline-flex; }
-.tk__t { font-size: 14.5px; line-height: 20px; font-weight: 700; }
-.tk__say { display: flex; gap: 6px; align-items: flex-start; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
-.tk__say .ic { flex: none; margin-top: 1px; color: var(--tone); }
-
 /* the Needs you item (WorkNeedsYou): the type scale only (12/16, 14/20, 16/24, 13 mono), a row on surface-2 */
 .nys { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .ny { display: grid; gap: 8px; min-width: 0; padding: 14px 16px; border-radius: var(--radius-md); background: var(--surface-2); box-shadow: inset 3px 0 0 var(--parked); }
-.ny--card { padding: 12px 14px; background: var(--surface); box-shadow: inset 3px 0 0 var(--parked), 0 1px 2px rgba(0,0,0,.05); }
+.ny--card { padding: 12px 14px; background: var(--surface); box-shadow: inset 3px 0 0 var(--parked); }
 .ny__top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; font-size: 12px; line-height: 16px; }
 .ny__ref { color: var(--ink-muted); font: 600 13px/16px var(--font-mono); white-space: nowrap; }
 .ny__kind { color: var(--ink); font-weight: 700; }
@@ -170,11 +78,6 @@
 .ny__opt small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .ny__opt--rec { box-shadow: inset 0 0 0 2px var(--parked); }
 .ny--full .ny__acc { margin-top: 4px; }
-.tk__prog { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
-.tk__prog small { color: var(--ink-muted); font-size: 11.5px; font-weight: 650; white-space: nowrap; }
-.tk__meta { display: flex; gap: 12px; flex-wrap: wrap; color: var(--ink-faint); font-size: 12px; font-weight: 600; }
-.tk__acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.tk__note { color: var(--ink-faint); font-size: 12px; }
 
 /* panel */
 .wf-panel { display: grid; gap: 14px; align-content: start; align-self: stretch; min-width: 0; padding: 18px 22px 28px; border-left: 1px solid var(--line); background: var(--surface); }
@@ -184,53 +87,12 @@
 .wf-panel__t { font-size: 22px; line-height: 28px; font-weight: 800; letter-spacing: -.015em; }
 .wf-now { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: var(--tone-tint); color: var(--tone-ink); font-size: 13.5px; line-height: 19px; }
 .wf-now .ic { flex: none; margin-top: 2px; }
-.wf-props { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 0; }
-.wf-props > div { display: grid; gap: 3px; min-width: 0; }
-.wf-props dt { color: var(--ink-faint); font-size: 11px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; }
-.wf-props dd { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0; font-size: 13.5px; font-weight: 600; min-width: 0; }
-.wf-steps { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.wf-step { display: flex; gap: 10px; align-items: center; padding: 7px 10px; border-radius: 10px; font-size: 13.5px; }
-.wf-step--done { color: var(--ink-muted); }
-.wf-step--done .ic { color: var(--ok); }
-.wf-step--now { background: var(--running-tint); color: var(--running-ink); font-weight: 700; }
-.wf-step--next { color: var(--ink-faint); }
 .wf-panel__acts { display: flex; gap: 8px; flex-wrap: wrap; }
 .wf-story { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 18px; }
 .wf-story li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; }
 .wf-story li > span:first-child { color: var(--ink-faint); font: 600 12px/18px var(--font-mono); }
-.wf-fold { border-radius: var(--radius-md); background: var(--surface-2); }
-.wf-fold summary { display: flex; align-items: center; gap: 8px; padding: 10px 12px; cursor: pointer; list-style: none; font-size: 14px; line-height: 20px; }
-.wf-fold summary::-webkit-details-marker { display: none; }
-.wf-fold summary > span { margin-left: auto; color: var(--ink-faint); font-size: 12px; }
-.wf-fold[open] > summary .ic { transform: rotate(90deg); }
-.wf-fold__b { padding: 2px 12px 12px; display: grid; gap: 8px; font-size: 14px; line-height: 20px; }
 
-@media (max-width: 1180px) {
-  .wf--aside { grid-template-columns: 220px minmax(0, 1fr); }
-  .wf--aside > .wf-panel, .wf--aside > .as { grid-column: 2; border-left: 0; border-top: 1px solid var(--line); }
-  .wf { grid-template-columns: 220px minmax(0, 1fr); }
-}
-@media (max-width: 760px) {
-  .wf, .wf--aside { grid-template-columns: minmax(0, 1fr); }
-  .wf--aside > .wf-panel, .wf--aside > .as { grid-column: 1; }
-  .wf-side { flex-direction: row; align-items: center; flex-wrap: wrap; padding: 12px 16px; border-right: 0; border-bottom: 1px solid var(--line); }
-  .wf-side .wf-nav, .wf-side .wf-navh, .wf-side .wf-foot { display: none; }
-  .wf-brand { padding: 0; margin-right: auto; }
-  .wf-new { margin: 0; }
-  .wf-new kbd { display: none; }
-  .wf-main { padding: 14px 16px 24px; gap: 14px; }
-  .wf-top { display: none; }
-  .wf-head h1 { font-size: 28px; line-height: 34px; }
-  .wf-views { gap: 16px; overflow-x: auto; }
-  .wf-tools__f { flex-wrap: nowrap; overflow-x: auto; }
-  .wf-props { grid-template-columns: minmax(0, 1fr); }
-  .wf-panel { padding: 16px; }
-  .lanes { grid-template-columns: repeat(5, minmax(260px, 80vw)) 170px; }
-  .wf-tabbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 8px 6px 10px; border-top: 1px solid var(--line); background: var(--surface); }
-  .wf-tabbar a { display: grid; justify-items: center; gap: 2px; color: var(--ink-muted); font-size: 10.5px; font-weight: 650; text-decoration: none; }
-  .wf-tabbar a[aria-current="page"] { color: var(--ink); }
-  .wf-tab-new .ic { width: 34px; height: 34px; padding: 8px; border-radius: 50%; background: var(--primary); color: var(--on-primary); }
-}
+@media (max-width: 760px) { .wf-panel { padding: 16px; } }
 
 .fl { gap: 14px; }
 .fl__row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; }
@@ -264,7 +126,6 @@
 .sg__m p { margin: 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .sg__m small { color: var(--ink-faint); font-size: 12px; }
 .sg .tk__acts { margin-top: 4px; }
-.wf-card__h h2 .wf-pi { margin-right: 8px; vertical-align: 2px; }
 .wk__tot { display: flex; gap: 6px 16px; flex-wrap: wrap; margin: 0; color: var(--ink-muted); font-size: 13px; }
 .wk__tot b { color: var(--ink); font-size: 18px; font-weight: 800; }
 .wk { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; align-items: end; margin: 0; padding: 0; list-style: none; }
@@ -273,8 +134,6 @@
 .wk__b { width: 70%; max-width: 32px; border-radius: 4px 4px 0 0; background: var(--ok); }
 .wk small { padding-top: 4px; color: var(--ink-muted); font-size: 12px; font-weight: 650; }
 .wk__s { color: var(--ink-faint); font-size: 11.5px; }
-.wf-cols { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; align-items: start; }
-.wf-stack { display: grid; gap: 18px; align-content: start; min-width: 0; }
 .wf-compose { display: grid; gap: 10px; padding: 16px 18px; border-radius: var(--radius-lg); background: var(--surface); box-shadow: 0 0 0 1.5px var(--line-strong); }
 .wf-compose--big { padding: 20px 22px; box-shadow: 0 0 0 2px var(--ink); }
 .wf-compose__l { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 750; }
@@ -283,7 +142,7 @@
 .wf-compose__row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .wf-compose__row .btn { margin-left: auto; }
 .wf-compose__hint { color: var(--ink-faint); font-size: 12.5px; }
-.wf-compose__hint code, .wf-mono { font: 600 12px var(--font-mono); }
+.wf-compose__hint code { font: 600 12px var(--font-mono); }
 .wf-pick { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: var(--radius-pill); background: var(--surface-2); font-size: 13px; color: var(--ink-muted); }
 .wf-pick b { color: var(--ink); }
 .wf-kept { display: grid; gap: 8px; padding: 12px 14px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); }
@@ -312,17 +171,10 @@
 .wf-act__t { color: var(--ink-faint); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .wf-act .ic { margin-top: 1px; color: var(--ink-faint); }
 .live--sm { height: 26px; padding: 0 10px; font-size: 12px; background: var(--ok-tint); }
-.wf-next { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.wf-next li { display: flex; gap: 10px; align-items: flex-start; }
-.wf-next li > span { display: grid; gap: 1px; font-size: 13.5px; }
-.wf-next .wf-ptag { flex: none; white-space: nowrap; }
-.wf-next small { color: var(--ink-muted); font-size: 12px; }
 .wf-goal { display: flex; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--attention-tint); color: var(--attention-ink); font-size: 13px; line-height: 18px; }
 .wf-goal .ic { flex: none; margin-top: 2px; }
 .wf-sys { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; line-height: 19px; }
 .wf-sys .dot { flex: none; width: 9px; height: 9px; margin-top: 5px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 3px var(--tone-tint); }
-.wf-sys__l { color: var(--ink-muted); font-size: 12.5px; }
-@media (max-width: 1180px) { .wf-cols { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 1180px) { .fl__row { grid-template-columns: repeat(3, minmax(0, 1fr)); } .fl__s:nth-child(3) .fl__t { border-radius: 0 4px 4px 0; } .fl__s:nth-child(4) .fl__t { border-radius: 4px 0 0 4px; } }
 @media (max-width: 760px) {
   .wf-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -332,16 +184,6 @@
   .wf-compose__row .btn { margin-left: 0; }
 }
 
-.stts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.stts--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.stt { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; padding: 12px; border-radius: 12px; background: var(--surface-2); }
-.stt b { font-size: 14px; }
-.stt p { margin: 2px 0 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
-.stt .tk__acts { margin-top: 8px; }
-@media (max-width: 1180px) { .stts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 760px) { .stts, .stts--2 { grid-template-columns: minmax(0, 1fr); } }
-.wf-cols--task { grid-template-columns: minmax(0, 1fr) 360px; }
-.wf-side2 { gap: 14px; }
 .wf-q { font-size: 20px; line-height: 28px; font-weight: 750; letter-spacing: -.01em; }
 .wf-blocks, .wf-council { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 13.5px; line-height: 19px; }
 .wf-blocks .ic, .wf-council .ic { flex: none; margin-top: 2px; color: var(--ink-muted); }
@@ -360,7 +202,6 @@
 .wf-att { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .wf-att li { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); font-size: 13px; }
 .wf-att li > :last-child { margin-left: auto; }
-@media (max-width: 1180px) { .wf-cols--task { grid-template-columns: minmax(0, 1fr); } }
 
 .wf-under { grid-area: 2 / 1; display: grid; gap: 18px; opacity: .35; filter: saturate(.4); pointer-events: none; max-height: 620px; overflow: hidden; }
 .wf-main:has(.wf-scrim) { grid-template-rows: auto auto; }
@@ -440,7 +281,6 @@
 .wf-tpl b { font-size: 14px; }
 .wf-tpl small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
 .wf-tpl__c { margin-top: 4px; color: var(--ink-faint); font-size: 12px; font-weight: 650; }
-.wf-say { color: var(--ink-muted); font-size: 13.5px; line-height: 19px; }
 @media (max-width: 760px) {
   .wf-auto { grid-template-columns: 36px minmax(0, 1fr); }
   .wf-auto__s, .wf-auto > :last-child { grid-column: 2; justify-self: start; }
@@ -470,7 +310,7 @@
 .wf-setup__s p { color: var(--ink-muted); font-size: 13.5px; line-height: 19px; }
 .wf-setup__n { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--surface); color: var(--ink-muted); font-weight: 800; }
 .wf-setup__s--done { opacity: .75; }
-.wf-setup__s--done .wf-setup__n { background: var(--ok); color: var(--on-ok, #fff); }
+.wf-setup__s--done .wf-setup__n { background: var(--ok); color: var(--on-ok); }
 .wf-setup__s--now { background: var(--surface); box-shadow: 0 0 0 2px var(--ink); }
 .wf-setup__s--now .wf-setup__n { background: var(--ink); color: var(--surface); }
 .wf-opts { display: grid; gap: 8px; margin-top: 4px; }
@@ -512,6 +352,17 @@
 .wm-side { display: grid; gap: 4px; padding: 12px; border-radius: 14px; background: var(--surface-2); font-size: 13px; font-weight: 650; }
 .wm-side > span { display: flex; gap: 8px; align-items: center; }
 .wm-side__h { margin-top: 6px; color: var(--ink-faint); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; }
+.wm-scroll { min-width: 0; overflow-x: auto; }
+.wm-pages, .wm-words { min-width: 720px; }
+.wm-pages tbody th, .wm-words tbody th { width: 180px; }
+.wm-pages code { font: 600 13px/18px var(--font-mono); white-space: nowrap; }
+.wm-h { margin: 6px 0 0; font-size: 14px; line-height: 20px; font-weight: 750; }
+.wm-tbl--plain thead th { font-size: 12px; line-height: 16px; letter-spacing: 0; text-transform: none; }
+.wm-pages td code + code { margin-left: 6px; }
+.wm-grp th { padding-top: 16px; background: var(--surface-2); color: var(--ink); font-size: 12px; font-weight: 750; }
+.wm-st { display: flex; gap: 4px; align-items: center; margin-top: 2px; color: var(--tone-ink); font-size: 12px; font-weight: 700; }
+.wm-words td:nth-of-type(2), .wm-words td:nth-of-type(3) { width: 24%; }
+.wm-none { color: var(--ink-muted); }
 @media (max-width: 1180px) { .wf-cols--map { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) {
   .wm-loop, .wm-navs { grid-template-columns: minmax(0, 1fr); }
@@ -540,7 +391,7 @@
 <nav class="wf-side" aria-label="Console">
   <a class="wf-brand" href="#"><span class="brandpill__m">pi</span>pi-dispatch</a>
   <a class="btn btn--primary wf-new" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"/></svg>New task<kbd>N</kbd></a>
-  <div class="wf-nav"><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-issue"/></svg><span>Tasks</span><span class="wf-badge" aria-label="4 need you">4</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg><span>Projects</span></a><div class="wf-projs"><a href="#"><span class="wf-pdot wf-pdot--a" aria-hidden="true"></span>api<small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--w" aria-hidden="true"></span>web<small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--b" aria-hidden="true"></span>billing<small>2</small></a><a href="#"><span class="wf-pdot wf-pdot--d" aria-hidden="true"></span>docs<small>1</small></a><a href="#"><span class="wf-pdot wf-pdot--o" aria-hidden="true"></span>ops<small>1</small></a></div><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg><span>Automations</span></a></div>
+  <div class="wf-nav"><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-issue"/></svg><span>Tasks</span><span class="wf-badge" aria-label="4 need you">4</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg><span>Projects</span></a><div class="wf-projs"><a href="#"><span class="wf-pdot wf-pdot--1" aria-hidden="true"></span>api<small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--2" aria-hidden="true"></span>web<small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--3" aria-hidden="true"></span>billing<small>2</small></a><a href="#"><span class="wf-pdot wf-pdot--4" aria-hidden="true"></span>docs<small>1</small></a><a href="#"><span class="wf-pdot" aria-hidden="true"></span>ops<small>1</small></a></div><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg><span>Automations</span></a></div>
   <div class="wf-navh"><span>System</span><a class="wf-health tone-attention" href="#"><span class="dot"></span>1 problem</a></div>
   <div class="wf-nav wf-nav--sys"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-runs"/></svg><span>Runs</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg><span>Fleet</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-spend"/></svg><span>Spend</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-config"/></svg><span>Settings</span></a></div>
   <div class="wf-foot">
@@ -569,27 +420,31 @@
 </section><section class="wf-card" id="p-wm-lanes" data-panel>
   <div class="wf-card__h"><h2>Every state, in six lanes (#1309&#39;s)</h2></div>
   <table class="wm-tbl"><tbody><tr><th scope="row">In line</th><td>queued, delayed, dated, held on a check, retry backoff, waiting for a slot or another run</td></tr><tr><th scope="row">Working</th><td>running, recovering, a follow-up or a merge review running</td></tr><tr><th scope="row">Needs you</th><td>a question or an approval (a limit raise too), a run that could not start for a setup reason, follow-ups stopped, the merge gate left it to a person</td></tr><tr><th scope="row">In review</th><td>its pull request is open and nothing runs: checks pending, or passed and not approved yet</td></tr><tr><th scope="row">Ready to merge</th><td>checks passed and approved, or the merge gate would merge it</td></tr><tr><th scope="row">Done</th><td>merged or closed today; folded</td></tr></tbody></table>
-</section><section class="wf-card" id="p-wm-nav" data-panel>
-  <div class="wf-card__h"><h2>Where every page goes</h2></div>
-  <div class="wm-navs">
-  <div class="wm-side"><span class="wm-side__h">Work</span><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"/></svg>New task</span><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-home"/></svg>Home</span><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-issue"/></svg>Tasks</span><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-folder"/></svg>Projects</span><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-bolt"/></svg>Automations</span>
-    <span class="wm-side__h">System</span><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-runs"/></svg>Runs</span><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-fleet"/></svg>Fleet</span><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-spend"/></svg>Spend</span><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-config"/></svg>Settings</span><span class="wm-side__h"></span><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-comment"/></svg>Ask pi</span></div>
-  <table class="wm-tbl wm-tbl--3"><thead><tr><th scope="col">Today</th><th scope="col">Work first</th><th scope="col">What it holds</th></tr></thead><tbody><tr><th scope="row">Home</th><td><b>Home</b></td><td>where the work is, what needs you, what pi suggests: WorkHome</td></tr><tr><th scope="row">Parked</th><td><b>Tasks, Needs you</b></td><td>the lane, and each task&#39;s page: WorkBoard, WorkTask</td></tr><tr><th scope="row">Runs</th><td><b>System > Runs</b></td><td>attempts, a live attempt, outcomes, zero touch: WorkRuns, WorkRunLive, WorkOutcomes, WorkZeroTouch</td></tr><tr><th scope="row">Projects</th><td><b>Projects</b></td><td>overview, roadmap, views, knowledge, skills: WorkProject, WorkRoadmap, WorkViews, WorkKnowledge, WorkSkills</td></tr><tr><th scope="row">Automation</th><td><b>Automations</b></td><td>in sentences, and a new one from a sentence: WorkAutomations, WorkAutomation, WorkAutomationEdit</td></tr><tr><th scope="row">Fleet</th><td><b>System > Fleet</b></td><td>machines, and one in full: WorkFleet, WorkHost</td></tr><tr><th scope="row">Spend</th><td><b>System > Spend</b></td><td>cost and what it delivered, models: WorkSpend, WorkModels</td></tr><tr><th scope="row">Settings</th><td><b>System > Settings</b></td><td>general, secrets, access, what jobs hold, integrations: WorkSettings, WorkSecurity, WorkCredentials, WorkIntegrations</td></tr><tr><th scope="row">Sign in, errors</th><td><b>Sign in</b></td><td>the one page outside the shell; a 404 keeps the sidebar: WorkSignIn</td></tr><tr><th scope="row">Fleet chat</th><td><b>Ask pi (Assistant)</b></td><td>same powers; every write a preview: WorkAssistant</td></tr></tbody></table>
-</div>
-<p class="wf-say"><b>One layout.</b> Each page is replaced where it stands. There is no old view and no Simple or Full switch to go back to.</p>
+</section><section class="wf-card" id="p-wm-marks" data-panel>
+  <div class="wf-card__h"><h2>One status mark per row (#1325)</h2></div>
+  <ul class="wm-rules"><li><span class="mk mk--ask" role="img" aria-label="Asks you" title="Asks you">?</span><span><b>Asks you</b><small>a question pi or a resident asked</small></span></li><li><span class="mk mk--decide" role="img" aria-label="Yours to decide" title="Yours to decide">!</span><span><b>Yours to decide</b><small>an approval gate, or an approve-or-decline question</small></span></li><li><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span><span><b>Needs a fix</b><small>could not start, failed for good, or its follow-ups stopped</small></span></li><li><span class="mk mk--ready" role="img" aria-label="Ready" title="Ready"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg></span><span><b>Ready</b><small>done, or ready to merge, with nothing waiting on a person</small></span></li><li><span class="mk" aria-hidden="true"></span><span><b>No mark</b><small>running or in line: nothing to do</small></span></li></ul><p class="wf-sys__l">The shape says it alone; the word is its name and tooltip. Times read &#34;8m ago&#34;.</p>
 </section></div><div class="wf-stack"><section class="wf-card" id="p-wm-why" data-panel>
   <div class="wf-card__h"><h2>What people said: &#34;overwhelming, and I don&#39;t know what to do&#34;</h2><span class="wf-card__sub">counted on Home, 9 Dec</span></div>
   <ol class="wm-why"><li><b>Ten panels on Home</b><span>Eight of them about machinery: slots, waitlists, caps, hosts, residents, a timeline of runs.</span></li><li><b>Runs, not work</b><span>Home names gh-2f6a. A person thinks of &#34;the export limit question&#34;. No title appears.</span></li><li><b>Nothing starts work</b><span>No button adds a task. Work starts from a forge label or a trigger set up elsewhere.</span></li><li><b>Nine states, 30 words</b><span>Held, delayed, backoff, slot held, refused; resident, venue, segment, reserve, dispatcher.</span></li><li><b>Progress as bars</b><span>What pi does is drawn on a timeline, never said in a sentence.</span></li></ol>
 </section><section class="wf-card" id="p-wm-rules" data-panel>
   <div class="wf-card__h"><h2>Six rules</h2></div>
   <ol class="wm-rules"><li><span class="wf-n">1</span><span><b>A task is the unit</b><small>its title first, the reference beside it, runs inside it</small></span></li><li><span class="wf-n">2</span><span><b>One button: New task</b><small>on every page, and N on the keyboard</small></span></li><li><span class="wf-n">3</span><span><b>Say it in words</b><small>every working task has one line: what pi does now, step n of m</small></span></li><li><span class="wf-n">4</span><span><b>Machinery on demand</b><small>Home has one line of health; a problem reaches Needs you only when a person must act</small></span></li><li><span class="wf-n">5</span><span><b>The assistant is the way in</b><small>it can do anything the console does; each write is a preview, then Confirm</small></span></li><li><span class="wf-n">6</span><span><b>Automations in sentences</b><small>When this happens in that project, pi does this</small></span></li></ol>
-</section><section class="wf-card" id="p-wm-marks" data-panel>
-  <div class="wf-card__h"><h2>One status mark per row (#1325)</h2></div>
-  <ul class="wm-rules"><li><span class="mk mk--ask" role="img" aria-label="Asks you" title="Asks you">?</span><span><b>Asks you</b><small>a question pi or a resident asked</small></span></li><li><span class="mk mk--decide" role="img" aria-label="Yours to decide" title="Yours to decide">!</span><span><b>Yours to decide</b><small>an approval gate, or an approve-or-decline question</small></span></li><li><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span><span><b>Needs a fix</b><small>could not start, failed for good, or its follow-ups stopped</small></span></li><li><span class="mk mk--ready" role="img" aria-label="Ready" title="Ready"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg></span><span><b>Ready</b><small>done, or ready to merge, with nothing waiting on a person</small></span></li><li><span class="mk" aria-hidden="true"></span><span><b>No mark</b><small>running or in line: nothing to do</small></span></li></ul><p class="wf-sys__l">The shape says it alone; the word is its name and tooltip. Times read &#34;8m ago&#34;.</p>
+</section></div></div><section class="wf-card" id="p-wm-nav" data-panel>
+  <div class="wf-card__h"><h2>Where every page goes</h2></div>
+  <div class="wm-navs">
+  <div class="wm-side"><span class="wm-side__h">Work</span><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"/></svg>New task</span><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-home"/></svg>Home</span><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-issue"/></svg>Tasks</span><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-folder"/></svg>Projects</span><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-bolt"/></svg>Automations</span>
+    <span class="wm-side__h">System</span><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-runs"/></svg>Runs</span><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-fleet"/></svg>Fleet</span><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-spend"/></svg>Spend</span><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-config"/></svg>Settings</span><span class="wm-side__h"></span><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-comment"/></svg>Ask pi</span></div>
+  <div class="wm-scroll"><table class="wm-tbl wm-tbl--3"><thead><tr><th scope="col">Today</th><th scope="col">Work first</th><th scope="col">What it holds</th></tr></thead><tbody><tr><th scope="row">Home</th><td><b>Home</b></td><td>where the work is, what needs you, what pi suggests: WorkHome</td></tr><tr><th scope="row">Parked</th><td><b>Tasks, Needs you</b></td><td>the requests, the lane, and each task&#39;s page: WorkRequests, WorkBoard, WorkTask</td></tr><tr><th scope="row">Runs</th><td><b>System > Runs</b></td><td>attempts, a live attempt, outcomes, zero touch: WorkRuns, WorkRunLive, WorkOutcomes, WorkZeroTouch</td></tr><tr><th scope="row">Projects</th><td><b>Projects</b></td><td>overview, roadmap, views, knowledge, skills: WorkProject, WorkRoadmap, WorkViews, WorkKnowledge, WorkSkills</td></tr><tr><th scope="row">Automation</th><td><b>Automations</b></td><td>in sentences, and a new one from a sentence: WorkAutomations, WorkAutomation, WorkAutomationEdit</td></tr><tr><th scope="row">Fleet</th><td><b>System > Fleet</b></td><td>machines, jobs, and one machine in full: WorkFleet, WorkJobs, WorkHost</td></tr><tr><th scope="row">Spend</th><td><b>System > Spend</b></td><td>cost and what it delivered, models: WorkSpend, WorkModels</td></tr><tr><th scope="row">Settings</th><td><b>System > Settings</b></td><td>general, secrets, access, what jobs hold, integrations: WorkSettings, WorkSecurity, WorkCredentials, WorkIntegrations</td></tr><tr><th scope="row">Sign in, errors</th><td><b>Sign in</b></td><td>sign-in and its one-time link stay outside the shell; a 404 keeps the sidebar: WorkSignIn</td></tr><tr><th scope="row">Fleet chat</th><td><b>Ask pi (Assistant)</b></td><td>same powers; every write a preview: WorkAssistant</td></tr></tbody></table></div>
+</div>
+<p class="wf-say"><b>One layout.</b> Each page is replaced where it stands. There is no old view and no Simple or Full switch to go back to.</p>
+<h3 class="wm-h">Every page, its address and where it lives</h3>
+<div class="wm-scroll"><table class="wm-tbl wm-tbl--plain wm-pages"><thead><tr><th scope="col">Page</th><th scope="col">Address</th><th scope="col">Answered on before</th><th scope="col">In the one layout</th><th scope="col">Card</th></tr></thead><tbody><tr><th scope="row">Overview</th><td><code>/</code></td><td><span class=wm-none>none</span></td><td>Home</td><td>WorkHome</td></tr><tr><th scope="row">Set up pi-dispatch</th><td><code>/setup</code></td><td><span class=wm-none>none</span></td><td>Home, before the first task</td><td>WorkSetup</td></tr><tr><th scope="row">Parked inbox</th><td><code>/parked</code></td><td><span class=wm-none>none</span></td><td>Tasks &gt; Needs you</td><td>WorkRequests</td></tr><tr><th scope="row">Answer rules</th><td><code>/parked/rules</code></td><td><span class=wm-none>none</span></td><td>Tasks &gt; a task&#39;s answer rule</td><td>WorkTask<span class="wm-st tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned, #1357</span></td></tr><tr><th scope="row">Projects</th><td><code>/projects</code></td><td><span class=wm-none>none</span></td><td>Projects</td><td>WorkProjects</td></tr><tr><th scope="row">Timeline</th><td><code>/projects/timeline</code></td><td><span class=wm-none>none</span></td><td>Projects &gt; Timeline</td><td>WorkTimeline</td></tr><tr><th scope="row">Lists</th><td><code>/projects/lists</code></td><td><span class=wm-none>none</span></td><td>Projects &gt; Lists</td><td>WorkLists</td></tr><tr><th scope="row">Project</th><td><code>/projects/:id</code></td><td><span class=wm-none>none</span></td><td>Projects &gt; a project</td><td>WorkProject</td></tr><tr><th scope="row">Project runs</th><td><code>/projects/:id/runs</code></td><td><span class=wm-none>none</span></td><td>System &gt; Runs, filtered to the project</td><td>WorkRuns</td></tr><tr><th scope="row">Roadmap</th><td><code>/projects/:id/roadmap</code></td><td><span class=wm-none>none</span></td><td>Projects &gt; a project &gt; Roadmap</td><td>WorkRoadmap</td></tr><tr><th scope="row">Project</th><td><code>/projects/:id/settings</code></td><td><code>/config/project</code></td><td>Projects &gt; a project &gt; Settings</td><td>WorkProjectSettings</td></tr><tr data-planned="#1357"><th scope="row">Council</th><td><code>/projects/:id/council</code></td><td><span class=wm-none>none</span></td><td>Projects &gt; a project &gt; Council<span class="wm-st tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned, #1357</span></td><td>WorkCouncil</td></tr><tr><th scope="row">Automation</th><td><code>/automation</code></td><td><span class=wm-none>none</span></td><td>Automations &gt; All</td><td>WorkAutomations</td></tr><tr><th scope="row">Triggers</th><td><code>/automation/triggers</code></td><td><code>/triggers</code></td><td>Automations &gt; All</td><td>WorkAutomations</td></tr><tr><th scope="row">Trigger</th><td><code>/automation/triggers/:index</code></td><td><code>/config/trigger</code></td><td>Automations &gt; an automation</td><td>WorkAutomation, WorkAutomationHistory</td></tr><tr><th scope="row">Add a trigger</th><td><code>/automation/triggers/new</code></td><td><code>/config/trigger-add</code></td><td>Automations &gt; New automation</td><td>WorkAutomationEdit</td></tr><tr><th scope="row">Check an event</th><td><code>/automation/check</code></td><td><code>/triggers/check</code></td><td>Automations &gt; Check an event</td><td>WorkEventCheck</td></tr><tr><th scope="row">Watch</th><td><code>/automation/watch</code></td><td><code>/watch</code></td><td>Automations &gt; a learning automation</td><td>WorkWatchLearn</td></tr><tr><th scope="row">Watch board</th><td><code>/automation/watch/board</code></td><td><code>/watch/board</code></td><td>Automations &gt; a learning automation</td><td>WorkWatchLearn</td></tr><tr><th scope="row">Dispatchers</th><td><code>/automation/dispatchers</code></td><td><code>/dispatchers</code></td><td>Automations &gt; a learning automation</td><td>WorkWatchLearn</td></tr><tr><th scope="row">Residents</th><td><code>/automation/residents</code></td><td><code>/fleet/residents</code></td><td>Automations &gt; All, always on</td><td>WorkAutomations, WorkResidentEdit</td></tr><tr><th scope="row">Resident</th><td><code>/automation/residents/:name</code></td><td><code>/fleet/resident</code></td><td>Automations &gt; an always-on automation</td><td>WorkResident</td></tr><tr><th scope="row">Starters</th><td><code>/automation/starters</code></td><td><code>/starters</code></td><td>Automations &gt; All, Start from a template</td><td>WorkAutomations</td></tr><tr><th scope="row">Starter</th><td><code>/automation/starters/:name</code></td><td><code>/starters/starter</code></td><td>Automations &gt; New automation, from a template</td><td>WorkAutomationEdit</td></tr><tr><th scope="row">Runs</th><td><code>/runs</code></td><td><span class=wm-none>none</span></td><td>System &gt; Runs</td><td>WorkRuns</td></tr><tr><th scope="row">Run</th><td><code>/run</code></td><td><span class=wm-none>none</span></td><td>System &gt; Runs &gt; an attempt</td><td>WorkRun, WorkRunLive</td></tr><tr><th scope="row">Sandboxes</th><td><code>/runs/sandboxes</code></td><td><span class=wm-none>none</span></td><td>System &gt; Runs &gt; Sandboxes</td><td>WorkSandboxes</td></tr><tr><th scope="row">Zero touch</th><td><code>/runs/zero-touch</code></td><td><span class=wm-none>none</span></td><td>System &gt; Runs &gt; Zero touch</td><td>WorkZeroTouch</td></tr><tr><th scope="row">Kept file</th><td><code>/runs/kept</code></td><td><code>/artifact</code></td><td>System &gt; Runs &gt; Kept pages</td><td>WorkKeptPage</td></tr><tr><th scope="row">Fleet</th><td><code>/fleet</code></td><td><span class=wm-none>none</span></td><td>System &gt; Fleet &gt; Machines, Jobs</td><td>WorkFleet, WorkJobs</td></tr><tr><th scope="row">Host</th><td><code>/fleet/host</code></td><td><span class=wm-none>none</span></td><td>System &gt; Fleet &gt; a machine</td><td>WorkHost</td></tr><tr><th scope="row">Venue</th><td><code>/fleet/venue</code></td><td><span class=wm-none>none</span></td><td>System &gt; Fleet &gt; Venues</td><td>WorkHost</td></tr><tr><th scope="row">Locks</th><td><code>/fleet/locks</code></td><td><span class=wm-none>none</span></td><td>System &gt; Fleet &gt; Locks</td><td>WorkLocks</td></tr><tr><th scope="row">Spend</th><td><code>/spend</code></td><td><code>/insights</code></td><td>System &gt; Spend</td><td>WorkSpend</td></tr><tr><th scope="row">Spend</th><td><code>/spend/budget-split</code></td><td><code>/insights/budget-split</code></td><td>System &gt; Spend &gt; Budget split</td><td>WorkSpendViews</td></tr><tr><th scope="row">Spend</th><td><code>/spend/capacity</code></td><td><code>/insights/capacity</code></td><td>System &gt; Spend &gt; Capacity</td><td>WorkSpendViews</td></tr><tr><th scope="row">Spend</th><td><code>/spend/breakdown</code></td><td><code>/insights/breakdown</code></td><td>System &gt; Spend &gt; Breakdown</td><td>WorkSpendViews</td></tr><tr><th scope="row">Spend</th><td><code>/spend/flows</code></td><td><code>/insights/flows</code></td><td>Automations &gt; Map</td><td>WorkFlowsMap</td></tr><tr><th scope="row">Models</th><td><code>/spend/models</code></td><td><code>/models</code></td><td>System &gt; Spend &gt; Models</td><td>WorkModels</td></tr><tr><th scope="row">Settings</th><td><code>/settings</code></td><td><code>/config</code></td><td>System &gt; Settings &gt; General</td><td>WorkSettings, WorkSettingsEdit</td></tr><tr><th scope="row">Secrets</th><td><code>/settings/secrets</code></td><td><code>/config/secrets</code></td><td>System &gt; Settings &gt; Secrets</td><td>WorkSecurity</td></tr><tr><th scope="row">Connections</th><td><code>/settings/connections</code></td><td><code>/config/connections</code></td><td>System &gt; Settings &gt; Connections</td><td>WorkConnectionsEdit</td></tr><tr><th scope="row">Remembered browsers</th><td><code>/settings/access</code></td><td><code>/config/devices</code></td><td>System &gt; Settings &gt; Access</td><td>WorkSignIn</td></tr><tr><th scope="row">Audit log</th><td><code>/settings/audit</code></td><td><code>/audit</code></td><td>System &gt; Settings &gt; Audit log</td><td>WorkSecurity</td></tr><tr><th scope="row">Updates</th><td><code>/settings/updates</code></td><td><code>/config/updates</code></td><td>System &gt; Settings &gt; Updates</td><td>WorkSecurity</td></tr><tr><th scope="row">Fleet chat</th><td><code>/chat</code></td><td><span class=wm-none>none</span></td><td>Ask pi</td><td>WorkAssistant</td></tr></tbody></table></div>
+<p class="wf-sys__l">Every page keeps its address. Every old address answers with a 308 to the page it moved to, its query kept, before any sign-in, so a bookmark, a link in a comment and a sign-in link keep working; one that named no subject, such as /config/trigger without its index, answers 400. Sign-in and its one-time link stay outside the shell (WorkSignIn).</p>
 </section><section class="wf-card" id="p-wm-words" data-panel>
   <div class="wf-card__h"><h2>Fewer words on the first layer</h2></div>
-  <table class="wm-tbl wm-tbl--3"><thead><tr><th scope="col">Today</th><th scope="col">Work first</th><th scope="col">Where the exact word stays</th></tr></thead><tbody><tr><td>run, job</td><td><b>an attempt on a task</b></td><td>Runs; a task&#39;s attempts; Under the hood</td></tr><tr><td>parked, awaiting input</td><td><b>Needs you</b></td><td>the request itself</td></tr><tr><td>trigger, resident, watch rule, dispatcher</td><td><b>automation, with its kind in small type</b></td><td>an automation&#39;s page</td></tr><tr><td>slot, queue, waitlist, held, delayed, backoff</td><td><b>In line, with why in words</b></td><td>System, Fleet</td></tr><tr><td>host, venue</td><td><b>machine</b></td><td>Fleet</td></tr><tr><td>cap, reserve, hold</td><td><b>limit; spent of its limit</b></td><td>Spend</td></tr><tr><td>fleet chat</td><td><b>Assistant, opened with Ask pi</b></td><td></td></tr></tbody></table>
-</section></div></div>
+  <div class="wm-scroll"><table class="wm-tbl wm-tbl--plain wm-words"><thead><tr><th scope="col">Today</th><th scope="col">What it means</th><th scope="col">On the first layer</th><th scope="col">Where the exact word stays</th></tr></thead><tbody><tr class="wm-grp"><th colspan="4" scope="rowgroup">Starting work</th></tr><tr><th scope="row">trigger</th><td>A rule in triggers.json that says when work starts (cron, label, comment, issue or pull request) and which flow it runs.</td><td><b>automation, its kind in small type</b><span class="wm-st tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned, #1359</span></td><td>Automations &gt; an automation</td></tr><tr><th scope="row">flow</th><td>The named steps a job follows, such as fix, triage or review.</td><td><span class=wm-none>the same word</span></td><td></td></tr><tr><th scope="row">job</th><td>One piece of work on the queue, made by a trigger, the CLI or a dispatcher. It becomes a run when its container starts.</td><td><b>an attempt on a task</b><span class="wm-st tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned, #1360</span></td><td>System &gt; Runs; System &gt; Fleet &gt; Jobs</td></tr><tr><th scope="row">queue</th><td>Where jobs wait in Valkey until a host has a free slot: the shared pi-jobs queue and one per host.</td><td><b>In line</b><span class="wm-st tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned, #1309</span></td><td>System &gt; Fleet &gt; Jobs</td></tr><tr><th scope="row">in line</th><td>A job that has not started, with the one thing it waits for: a slot, another run, a time or check, or retry backoff.</td><td><b>In line, with why in words</b><span class="wm-st tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned, #1309</span></td><td>System &gt; Fleet &gt; Jobs</td></tr><tr><th scope="row">host</th><td>A machine running a worker (mini1, mini2, build3), with its slots and budget.</td><td><b>machine</b><span class="wm-st tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned, #1361</span></td><td>System &gt; Fleet</td></tr><tr><th scope="row">slot</th><td>Room for one running job on a host.</td><td><b>In line, with why in words</b><span class="wm-st tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned, #1309</span></td><td>System &gt; Fleet</td></tr><tr><th scope="row">venue</th><td>How a host runs a job's container: local, podman, openshell or openshell-bind.</td><td><span class=wm-none>not on the first layer</span></td><td>System &gt; Fleet &gt; Venues</td></tr><tr><th scope="row">waitlist</th><td>What one host or queue holds back: the jobs in line there, each with what it waits for.</td><td><b>In line, with why in words</b><span class="wm-st tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned, #1309</span></td><td>System &gt; Fleet &gt; Jobs</td></tr><tr><th scope="row">held</th><td>A job on its wait check: it starts once the check passes.</td><td><b>In line, with why in words</b><span class="wm-st tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned, #1309</span></td><td>System &gt; Fleet &gt; Jobs</td></tr><tr><th scope="row">delayed</th><td>A job the worker put off: to a date, until its wait check passes, a slot or budget frees on its host or a pause window ends, or for the wait before a retry, which runs out on its own. Start now lifts a date or a check.</td><td><b>In line, with why in words</b><span class="wm-st tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned, #1309</span></td><td>System &gt; Fleet &gt; Jobs</td></tr><tr><th scope="row">backoff</th><td>The wait before an infrastructure failure is tried again, longer each time.</td><td><b>In line, with why in words</b><span class="wm-st tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned, #1309</span></td><td>System &gt; Fleet &gt; Jobs</td></tr></tbody><tbody><tr class="wm-grp"><th colspan="4" scope="rowgroup">Running</th></tr><tr><th scope="row">run</th><td>A job whose container started, from its start to its outcome.</td><td><b>an attempt on a task</b><span class="wm-st tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned, #1360</span></td><td>System &gt; Runs; a task&#39;s attempts</td></tr><tr><th scope="row">run record</th><td>What a run leaves behind: outcome, reason, tokens, cost and times. It holds no issue text.</td><td><span class=wm-none>not on the first layer</span></td><td>System &gt; Runs &gt; an attempt, Under the hood</td></tr><tr><th scope="row">re-run</th><td>Start the same issue, flow and model again. A paid action, previewed first.</td><td><span class=wm-none>the same word</span></td><td></td></tr><tr><th scope="row">fork</th><td>Start again from an earlier point in a run's session, optionally with another model.</td><td><span class=wm-none>the same word</span></td><td></td></tr><tr><th scope="row">steer</th><td>A message that reaches a running agent at its next turn.</td><td><b>Message pi</b><span class="wm-st tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned, #1360</span></td><td>System &gt; Runs &gt; an attempt</td></tr><tr><th scope="row">follow up</th><td>A message that waits until the agent would stop, then reaches it.</td><td><span class=wm-none>the same word</span></td><td></td></tr><tr><th scope="row">fleet chat</th><td>The chat that reads the whole deployment and acts through the console&#39;s own actions, each under its rule for who may act.</td><td><b>Assistant, opened with Ask pi</b><span class="wm-st tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned, #1364</span></td><td>Ask pi</td></tr></tbody><tbody><tr class="wm-grp"><th colspan="4" scope="rowgroup">Waiting for a person</th></tr><tr><th scope="row">parked</th><td>A run that ended to wait for a person's answer. Nothing waits in a container meanwhile.</td><td><b>Needs you</b><span class="wm-st tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned, #1356</span></td><td>the request itself</td></tr><tr><th scope="row">awaiting input</th><td>The record's reason for a parked run, and its outcome word on the Runs page.</td><td><b>Needs you</b><span class="wm-st tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned, #1356</span></td><td>System &gt; Runs, the outcome</td></tr><tr><th scope="row">approval</th><td>A run asks permission for a named action and waits until a person approves or declines.</td><td><b>Yours to decide</b><span class="wm-st tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned, #1356</span></td><td>the request itself</td></tr></tbody><tbody><tr class="wm-grp"><th colspan="4" scope="rowgroup">Sandboxes</th></tr><tr><th scope="row">sandbox</th><td>A fresh container over a run's workspace, with the job's isolation, no credentials and no agent.</td><td><span class=wm-none>the same word</span></td><td></td></tr><tr><th scope="row">kept workspace</th><td>A run's workspace kept after it ends: 24 hours by default, 7 days when pinned.</td><td><span class=wm-none>the same word</span></td><td></td></tr><tr><th scope="row">prepared sandbox</th><td>A kept workspace with no run behind it, cloned as one trigger's jobs would see it.</td><td><span class=wm-none>the same word</span></td><td></td></tr></tbody><tbody><tr class="wm-grp"><th colspan="4" scope="rowgroup">Zero touch and answers</th></tr><tr><th scope="row">touch</th><td>A run a person had to act on: an answer, an approval, a re-run, a config fix after a refusal, a steer or a cancel.</td><td><span class=wm-none>the same word</span></td><td></td></tr><tr><th scope="row">touch rate</th><td>Touched runs out of the runs that ended, per project and repository.</td><td><span class=wm-none>the same word</span></td><td></td></tr><tr><th scope="row">zero touch</th><td>A project whose runs needed no person over the window. Merging never counts.</td><td><span class=wm-none>the same word</span></td><td></td></tr><tr><th scope="row">answer rule</th><td>A hand-written rule that starts a draft job when a run parks. Current word: earlier cards said "answerer".</td><td><span class=wm-none>the same word</span></td><td></td></tr><tr><th scope="row">draft job</th><td>The job an answer rule starts: it classifies the question and drafts an answer from cited sources. A person sends it.</td><td><span class=wm-none>the same word</span></td><td></td></tr><tr><th scope="row">standing answer</th><td>An answer an operator wrote once, which a draft may cite.</td><td><span class=wm-none>the same word</span></td><td></td></tr></tbody><tbody><tr class="wm-grp"><th colspan="4" scope="rowgroup">Watch and dispatchers</th></tr><tr><th scope="row">watch rule</th><td>A trigger that turns a finding in logs or alerts into a read-only job.</td><td><b>automation, its kind in small type</b><span class="wm-st tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned, #1359</span></td><td>Automations &gt; a learning automation</td></tr><tr><th scope="row">finding</th><td>One thing a watch rule matched in a stream, with its evidence.</td><td><span class=wm-none>the same word</span></td><td></td></tr><tr><th scope="row">board</th><td>A page a watch rule's jobs propose changes to, and a person adopts.</td><td><span class=wm-none>the same word</span></td><td></td></tr><tr><th scope="row">dispatcher</th><td>A trigger whose job decides which events its watch rules admit start work: in shadow it starts nothing, and in workflow mode it runs step jobs.</td><td><b>automation, its kind in small type</b><span class="wm-st tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned, #1359</span></td><td>Automations &gt; a learning automation</td></tr><tr><th scope="row">decision model (Jev)</th><td>A model that answers choice questions with probabilities and no reasons, used to classify.</td><td><span class=wm-none>the same word</span></td><td></td></tr></tbody><tbody><tr class="wm-grp"><th colspan="4" scope="rowgroup">Residents</th></tr><tr><th scope="row">resident</th><td>A long-running service an operator reviewed: their own code in one container, which its worker starts, bounds, meters, renews credentials for and stops, outside the job slots, with model keys or a forge credential, never both. Unlike a job it holds no slot and keeps a folder across restarts; unlike a sandbox it runs code and may hold a credential; unlike a dispatcher it is the operator's own code, and no dispatcher becomes one.</td><td><b>always-on automation</b><span class="wm-st tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned, #1359</span></td><td>Automations &gt; an always-on automation</td></tr><tr><th scope="row">segment</th><td>One container lifetime of a resident, ending at 00:00 UTC at the latest. It reserves what is left of the resident's day hold before it starts, and settles when it ends.</td><td><span class=wm-none>not on the first layer</span></td><td>Automations &gt; an always-on automation, Under the hood</td></tr><tr><th scope="row">lifecycle feed</th><td>A file per UTC day in a host's logs folder with each job's admission, start, park and end, as ids and codes only. Each host has its own, read by GET /api/lifecycle-feed; a resident reads a copy filtered to what its entry reads.</td><td><span class=wm-none>the same word</span></td><td></td></tr></tbody><tbody><tr class="wm-grp"><th colspan="4" scope="rowgroup">Money</th></tr><tr><th scope="row">cap</th><td>A limit on jobs, tokens or dollars per window. A job reserves against it before it calls a model.</td><td><b>limit</b><span class="wm-st tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned, #1361</span></td><td>System &gt; Spend</td></tr><tr><th scope="row">soft hold</th><td>A mark on the job caps (softHoldPct) from which the worker refuses new starts, before the cap itself.</td><td><b>limit</b><span class="wm-st tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned, #1361</span></td><td>System &gt; Spend</td></tr><tr><th scope="row">envelope</th><td>The outer limit you set once: a dollar total for one window and a floor per project.</td><td><span class=wm-none>the same word</span></td><td></td></tr><tr><th scope="row">allocation</th><td>A project's share inside the envelope, moved by a plan of weights. A job over its share is refused before it spends.</td><td><span class=wm-none>the same word</span></td><td></td></tr><tr><th scope="row">reserve</th><td>What a job sets aside against every cap that applies before its first token, settled when it ends.</td><td><b>spent of its limit</b><span class="wm-st tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned, #1361</span></td><td>System &gt; Spend; a paid preview</td></tr></tbody><tbody><tr class="wm-grp"><th colspan="4" scope="rowgroup">Projects and people</th></tr><tr><th scope="row">project</th><td>A named group of repositories and folders: web, api, billing, ops. Drawn as a tag.</td><td><span class=wm-none>the same word</span></td><td></td></tr><tr><th scope="row">member</th><td>A repository or local folder that belongs to a project.</td><td><span class=wm-none>the same word</span></td><td></td></tr><tr><th scope="row">operator</th><td>Signed in with an operator token: may write and act.</td><td><span class=wm-none>the same word</span></td><td></td></tr><tr><th scope="row">viewer</th><td>Signed in with a viewer token: sees numbers and states, never run text or controls.</td><td><span class=wm-none>the same word</span></td><td></td></tr></tbody></table></div>
+<p class="wf-sys__l">A person reads the first layer; the exact word stays one click away, where it decides something. Planned marks the issue that builds the first-layer word.</p>
+</section>
 </main>
 
 <nav class="wf-tabbar" aria-label="Console, on a phone"><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-issue"/></svg><span>Tasks</span></a><a href="#" class="wf-tab-new"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg><span>New</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-comment"/></svg><span>Ask pi</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg><span>System</span></a></nav>

@@ -36,39 +36,58 @@ def tile_row(*tiles):
 
 # ---------------------------------------------------------------- WorkConfirm
 def confirm_page():
-    bar = wcard("Retry gh-5d10", nexts([
-        ("rerun", "It goes back to waiting", "and runs again through every check before spend"),
-        ("spend", "Holds 1 job slot and $2.00", "the per-job cap, in each dollar window that applies, until it settles"),
-        ("info", "No Undo", "a retry cannot be taken back; cancel the new run if you must"),
-        ("audit", "Audited as job-retry", "with your name"),
-        ("shield", "A person only", "an agent token may preview it, never confirm it")]) +
-        acts(btn("Retry for up to $2.00", "primary", "rerun"), btn("Cancel", "ghost")) + note("The preview holds for 4:52. Confirm is ready one second after the preview opens."),
+    # The console's own bar (confirm-view.mjs `previewBarHtml`), in its own words: the summary's title and line
+    # (actions.mjs `failedOne`), the reserve sentence (`reserveText`), the undo sentence (`UNDO_SENTENCES.retried`), Confirm
+    # in the act's fill, Cancel and the expiry, under the policy line every preview carries (actions.mjs, the preview's
+    # `agent-policy` paragraph). The "Audited as" line is #1356's to add; the kind is `failed-retry`.
+    retry_undo = "A retried job keeps the attempts it made, so the console does not remove it from its queue; once it runs, Cancel stops it."
+    policy = '<p class="agent-policy"><b>Person confirms for an agent:</b> Retry replays fields which the operator may since have narrowed.</p>'
+    bar = wcard("Retry gh-5d10", policy + confirm("paid", "Retry failed job gh-5d10 on pi-jobs@mini1, 2 attempts, web#491", [
+        "It goes back to waiting and runs again through every pre-spend gate, and the worker reserves for it again at pickup.",
+        "Audited as failed-retry, with your name."],
+        retry_undo, "Retry for up to $2.00",
+        extra='<p class="confirm__note">It holds 1 job slot and $2.00 (the per-job cap) in each dollar window that applies, until it settles.</p>', undoable=False) +
+        note("The preview opens after the panel that asked for it (a kept page&#39;s, under its ask box) and holds for up to 5 minutes. A form&#39;s preview can be confirmed at once; one a kept page or the fleet chat&#39;s card asked for is armed a second after the bar arrives, or once the pointer leaves it if it is over the bar then. The Audited as line is new with #1356."),
         id_="p-wcf-bar", sub="the preview, before anything changes")
-    bulk = wcard("Retry 3 failed jobs on pi-jobs@mini1", wt([("Job", False), ("Attempts", False), ("Task", False), ("Reserve", True)], [
-        [code("gh-f0c2"), "2", "web#491", "$2.00"], [code("gh-9d14"), "2", "web#488", "$2.00"], [code("local-71c0"), "1", "Tidy the site folder", "$0.00, zero-rated"]]) +
-        note("2 more match and are not in this action: at most 100 per action. Together they hold 3 slots and $4.00 in each window that applies.") +
-        acts(btn("Retry 3 for up to $4.00", "primary", "rerun"), btn("Cancel", "ghost")), id_="p-wcf-bulk", sub="each is checked and retried alone")
+    bulk = wcard("Retry 3 failed jobs in pi-jobs@mini1", policy + confirm("paid", "Retry 3 failed jobs in pi-jobs@mini1; each is re-checked and acted on alone", [
+        f"{code('gh-f0c2')} on pi-jobs@mini1, 2 attempts, web#491, reserve $2.00",
+        f"{code('gh-9d14')} on pi-jobs@mini1, 2 attempts, web#488, reserve $2.00",
+        f"{code('local-71c0')} on pi-jobs@mini1, 1 attempt, reserve $0.00 (zero-rated)",
+        "2 more match and are <b>not in this action</b> (at most 100 per action)",
+        "Left out: 1 failed job whose work ran again later and completed, so a retry would do it twice (Remove clears it).",
+        "Audited as failed-retry-all, one row a job, with your name."],
+        retry_undo, "Retry 3 for up to $4.00",
+        extra='<p class="confirm__note">Together they hold 3 job slots and $4.00 in each dollar window that applies.</p>', undoable=False),
+        id_="p-wcf-bulk", sub="each is re-checked and acted on alone")
     holds = wcard("What a paid preview says it holds", wt([("Case", False), ("The line it shows", False)], [
-        ["A per-job cap", "Holds 1 job slot and $2.00 in each dollar window that applies, until it settles."],
-        ["Zero-rated", "Holds 1 job slot and $0.00: every model it may call is zero-rated."],
-        ["No per-job cap", "Holds 1 job slot. No per-job dollar cap is set, so no window holds anything for it."],
-        ["Unknown", "Reserve not known: the job&#39;s data could not be read."],
-        ["Setting does not parse", "The dollar setting does not parse (2,00), so the worker refuses every job until it is fixed."]]), id_="p-wcf-holds")
+        ["A per-job cap", "It holds 1 job slot and $2.00 (the per-job cap) in each dollar window that applies, until it settles."],
+        ["Zero-rated", "It holds 1 job slot and $0.00: every model it may call is zero-rated."],
+        ["A subscription", "It holds 1 job slot and $0.00 in the dollar windows: every model it may call runs on a subscription with no paid extra usage, which bills nothing (as the hosts publish their connections now). Its $2.00 job cap still applies to any call that could be billed."],
+        ["No per-job cap", "It holds 1 job slot. No per-job dollar cap is set, so no dollar window can hold anything for it."],
+        ["Unknown", "Reserve unknown: the job&#39;s data could not be read, so what the worker will hold for it cannot be said."],
+        ["Setting does not parse", "The deployment&#39;s dollar setting does not parse (2,00), so the worker refuses every job until it is fixed."]]), id_="p-wcf-holds")
     states = wcard("The bar in every state", tile_row(
-        state_tile(None, "Asking", "The preview is being built. Confirm waits.", ""),
-        state_tile(None, "No change", "The file already says this: maxTurns is 40.", btn("Close", "ghost")),
-        state_tile("fix", "Refused at the preview", "Nothing was changed, and the sentence says what to set: the deployment names no triggers file.", btn("Open Settings", "ghost")),
-        state_tile("fix", "Expired", "A preview holds for 5 minutes. Preview again and confirm the new one.", btn("Preview again", "")),
-        state_tile("fix", "Changed since the preview", "gh-f0c2 failed again since. Nothing was done.", btn("Look again", "")),
-        state_tile("fix", "Another sign-in", "This confirmation belongs to another tab. Preview again here.", btn("Preview again", "")),
-        state_tile("fix", "Refused at Confirm", "Valkey could not be reached, or the audit log could not be written. Nothing was changed.", btn("Try again", "")),
-        state_tile("fix", "Did not finish", "Part of it may be done. Look before trying again.", btn("Look again", "")),
-        state_tile("fix", "2 of 3 done", "local-71c0 was not retried: it is waiting now, not failed. Audit rows 41 to 43.", btn("Reload", "")),
-        state_tile("ready", "Done", "Retried gh-5d10. Audit row 44. A write with an Undo shows it here.", btn("Open the run", "ghost", "chev-r"))), id_="p-wcf-states")
-    who = wcard("Who may act", nexts([("done", "An agent may act alone", "pause a queue, switch a grant back to shadow: they only narrow"),
-                                      ("shield", "A person confirms", "an agent token may propose it; a person confirms in the console"),
-                                      ("key", "A person only", "money, merging, secrets, egress, deletes: no agent tool reaches them")]) +
-               note("Every action says which of the three it is, and so does its Undo."), id_="p-wcf-who")
+        state_tile(None, "Previewing", "Previewing: Retry. The preview is being built; Confirm waits.", ""),
+        state_tile(None, "No change", "The file already says this: maxTurns is 40.", btn("Close", "", sm=False)),
+        state_tile("fix", "The change was refused", "Every failed job that matches in pi-jobs@mini1 ran again later and completed, so none needs a retry; Remove clears them. Nothing was changed.", btn("Close", "")),
+        state_tile("fix", "This console cannot take this action", "This console was started without what the retry-failed action needs (rm, paths); see its log. Nothing was changed.", btn("Close", "")),
+        state_tile("fix", "The preview failed", "The preview failed; the console&#39;s log has the reason; nothing was changed.", btn("Close", "")),
+        state_tile("fix", "This confirmation cannot be used", "This confirmation has expired. Preview the change again and confirm the new preview. Nothing was changed.", btn("Preview again", "primary")),
+        state_tile("fix", "The change did not go through", "Nothing was done: it failed again since the preview (it changed since the preview); look again; job gh-f0c2.", btn("Look again", "")),
+        state_tile("fix", "The deployment&#39;s Valkey could not be reached", "The deployment&#39;s Valkey could not be reached, so nothing was changed; try again.", btn("Try again", "")),
+        state_tile("fix", "The fleet did not answer in time", "The fleet did not answer within 10 seconds, so this could not be previewed; nothing was changed.", btn("Try again", "")),
+        state_tile("fix", "The audit log could not be written", "The audit log could not be written, so nothing was changed; check the console&#39;s log directory.", btn("Close", "")),
+        state_tile("fix", "The change could not be made", "The retry-failed change could not be made; nothing was changed, and the console&#39;s log has the reason.", btn("Close", "")),
+        state_tile("fix", "The change did not finish", "Valkey did not confirm the retry-failed change, so it may or may not have been made. Look again once Valkey answers; the console&#39;s log has the reason. Some of it may have been done, so this page may be out of date.", btn("Look again", "")),
+        state_tile("fix", "2 of 3 retried", "local-71c0: not done, Nothing was done: it is waiting now, not failed; it changed since the preview; job local-71c0. 3 audit rows, from row 41.", btn("Reload", "primary")),
+        state_tile("fix", "No answer", "The console did not answer, so the change may or may not have been made. Reload to see; the audit log says which.", ""),
+        state_tile("fix", "Signed out", "This session ended before the change was sent, so nothing was changed. The console is asked where it went.", ""),
+        state_tile("ready", "Retried failed job gh-5d10", "Changed by ops. Audit row 44. No undo: A retried job keeps the attempts it made, so the console does not remove it from its queue; once it runs, Cancel stops it. A write with an inverse offers Undo here.", "")), id_="p-wcf-states")
+    who = wcard("Who may act", nexts([("done", "Agent may act alone", "pause a queue or the fleet, cancel or remove a job, stop a merge gate, fire a trigger now, pin a page, move a roadmap item"),
+                                      ("shield", "Person confirms for an agent", "a setting, trigger, limit or project changed or deleted, a retry or re-run, resuming a pause: pi proposes it on the fleet chat&#39;s card and a person confirms it"),
+                                      ("comment", "Person only, or on the fleet chat&#39;s card", "an answer or an approval: a person sends it, here or on the card the chat drew, in their own session"),
+                                      ("key", "Person only", "merge grants, secrets, egress, Start now, model roles, sandboxes, a fork, signing everyone out: no agent tool reaches them")]) +
+               note("Every action says which of the four it is, and so does its Undo."), id_="p-wcf-who")
     inner = (head("Fleet", "Every write in the console goes through this bar: a preview of what changes and what it holds, then one Confirm.") +
              views(FLEET_VIEWS, "Jobs", "Fleet views") +
              f'<div class="wf-cols"><div class="wf-stack">{bar}{bulk}{holds}</div><div class="wf-stack">{who}</div></div>' + states)
@@ -96,10 +115,10 @@ def live_page():
         state_tile(None, "You scrolled up", "12 new entries below. The transcript stopped following.", btn("Jump to newest", "ghost")),
         state_tile("fix", "Stale", "No update for 4 minutes: the worker may be gone. Fleet shows whether mini1 still beats.", btn("Open Fleet", "ghost"))), id_="p-wlv-transcript")
     limits = wcard("Stream limits and the end of a session", nexts([
-        ("attention", "Not live: 4 live tabs open", "the most one sign-in may have. Close another tab, then reload. A run page with its transcript counts as two."),
+        ("attention", "Not live: this tab&#39;s live updates were refused", "one token may hold 4 live tabs, and the console 32 in all, of which viewers may take 24. This tab stays as it is; close another console tab, then reload. A run page with its transcript open counts as two."),
         ("logout", "Signed out", "your session ended, so the live panels stopped. Going to sign-in, which says why.")]), id_="p-wlv-limits")
-    menu = wcard("The person menu", nexts([("eye", "ops, operator", "signed in 2h ago, this browser remembered"), ("theme", "Theme", "light, dark, or as the system"),
-                                          ("logout", "Sign out", "this browser only; Access signs out the others")]), id_="p-wlv-menu")
+    menu = wcard("The person menu", nexts([("eye", "ops, Operator, remembered", "signed in 2h ago (#1356 adds when)"), ("theme", "Theme", "one button: follows the system, then light, then dark"),
+                                          ("logout", "Sign out", "this browser only, which stops remembering it; Access forgets another browser, and an operator can sign everyone out, themselves too")]), id_="p-wlv-menu")
     inner = (head("Home", "How every page says it is live, behind, or could not read something.") +
              f'<div class="wf-cols"><div class="wf-stack">{pill}{reads}{tr}</div><div class="wf-stack">{still}{limits}{menu}</div></div>')
     return wshell("Home", ["Home", "Live and outage states"], inner)
@@ -287,13 +306,13 @@ CSS6 = """
 """
 
 README6 = {
-    "WorkConfirm": rd("The preview-and-confirm bar every write goes through: what changes, what it holds, who may act, and every state from asking to done with Undo.",
-                      "- **The bar**: what happens, what it holds (a slot, the dollars per window), Undo, the audit name, who may act; Confirm with its expiry.\n- **A bulk preview**: one line per job, what is left out, the total held.\n- **What it holds**, in each case: a cap, zero-rated, no cap, not known, a setting that does not parse.\n- **Every state**: asking, no change, refused at the preview, expired, changed since, another sign-in, did not finish, partly done with Reload, done with Undo.\n- **Who may act**: an agent alone, a person confirms, a person only.",
+    "WorkConfirm": rd("The preview-and-confirm bar every write goes through: what changes, what it holds, who may act, and every state from previewing to done with Undo.",
+                      "- **The bar**: what happens, what it holds (a slot, the dollars per window), Undo, who may act (above the bar, as on every preview) and the audit name (#1356 adds that line), Confirm with its expiry.\n- **A bulk preview**: one line per job, what is left out, the total held.\n- **What it holds**, in each case: a cap, zero-rated, a subscription, no cap, not known, a setting that does not parse.\n- **Every state**: previewing, no change, refused, this console cannot take it, the preview failed, the confirmation cannot be used (expired, another sign-in or action), changed since, Valkey not reached, the fleet did not answer, the audit log not written, could not be made, did not finish, partly done with Reload, no answer, signed out, done with Undo.\n- **Who may act**: an agent alone, a person confirms for an agent, a person only or on the fleet chat's card, a person only.",
                       ["p-wcf-bar", "p-wcf-bulk", "p-wcf-holds", "p-wcf-who", "p-wcf-states"],
                       "Each action's preview, ticket and audit row (`actions.mjs`, `confirm-view.mjs`), the reserve, the action policy.",
                       "It keeps ConfirmStates whole, in the shell. Every page's writes use it.", P6),
     "WorkLive": rd("How every page says it is live, behind or could not read: the top line's pill, a panel kept still, failed reads, a live transcript, stream limits and the person menu.",
-                   "- **The pill**: Live, Reconnecting, Not live with Reload, Signed out; which pages are live and which are drawn once.\n- **A panel in use is not swapped**: newer data waits.\n- **A read that fails**: nothing to show, shown as last seen, at least; Pause everything still offered.\n- **A transcript**: following, scrolled up, stale.\n- **Limits**: live tabs per sign-in; a session that ends.\n- **The person menu**: role, theme, Sign out.",
+                   "- **The pill**: Live, Reconnecting, Not live with Reload, Signed out; which pages are live and which are drawn once.\n- **A panel in use is not swapped**: newer data waits.\n- **A read that fails**: nothing to show, shown as last seen, at least; Pause everything still offered.\n- **A transcript**: following, scrolled up, stale.\n- **Limits**: live tabs per token and for the console; a session that ends.\n- **The person menu**: role, theme, Sign out.",
                    ["p-wlv-pill", "p-wlv-reads", "p-wlv-transcript", "p-wlv-still", "p-wlv-limits", "p-wlv-menu"],
                    "The live stream and its limits (`live.mjs`), each panel's last good read, the session.",
                    "It keeps LiveStates whole, in the shell.", P6),
