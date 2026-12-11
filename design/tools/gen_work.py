@@ -169,15 +169,38 @@ T = {
         dict(ref="billing#261", p="billing", title="Usage metering for exports", say="Running the tests", step=(4, 5), meta=["41m", "$1.12 of $3.00"], run="gh-3c90", crit=True),
         dict(ref="api#165", p="api", title="Clear error for expired keys", say="Fixing 2 failed checks on PR #167", step=(1, 3), steplabel="follow-up", meta=["3m", "$0.06 of $1.00"], run="gh-5e7a"),
     ],
+    # Needs you, most urgent first: blocking, then high, then the oldest. Each item is drawn by need() (WorkNeedsYou).
+    # quote: the agent wrote the ask, so it shows quoted and plain; otherwise pi-dispatch wrote it. at: UTC, the fixture's day.
     "you": [
-        dict(ref="api#131", p="api", title="Export limit: per API key or per account?", ask="Per API key, or per account? The issue mentions both.",
-             suggest="Per API key", sure="likely", why="blocks api#140 and the launch path", prio="blocking", btns=["Per API key", "Per account"], run="gh-2f6a", crit=True, mk="ask"),
-        dict(ref="web#415", p="web", title="Finish the browser tests", ask="Raise this task's limit from $5.00 to $8.00 to finish 14 flaky tests?",
-             suggest="Approve", sure="sure", why="blocks web#433", prio="high", btns=["Approve $8.00", "Decline"], run="gh-7b21", mk="decide"),
-        dict(ref="docs#88", p="docs", title="Move the changelog", ask="Which site should host the changelog, docs or the main site?",
-             suggest=None, why="pi could not tell from the issue", prio="normal", btns=["Answer"], run="gh-c52a", mk="ask"),
-        dict(ref="billing#260", p="billing", title="Round refunds to the cent", ask="Could not start: build3's network proxy is down.",
-             suggest=None, why="a setup problem, not the task", prio="normal", btns=["Open build3"], run="gh-e9a0", setup=True, mk="fix"),
+        dict(ref="api#131", p="api", title="Export limit: per API key or per account?", mk="ask", kind="Question", quote=True,
+             ask="Per API key, or per account? The issue mentions both.", run="gh-2f6a", auto="Triage new api issues", host="mini1", at="15:13", since="26m",
+             came="the council split: 2 members chose per API key, the maintainer was unsure",
+             suggest="Per API key", sure="likely", reason="the issue&#39;s example counts requests per key, and billing meters per key",
+             blocks="api#140 and billing#270, on the launch path: 15 Jan, 7 days of slack", blocks_short="api#140, billing#270",
+             spent="$0.12 of its $1.00 limit; it holds no slot while it waits", spent_short="$0.12 of $1.00",
+             btns=[("Per API key", ""), ("Per account", ""), ("Something else", "edit")], after="Each opens a preview first. pi goes on in gh-2f6a where it stopped.",
+             prio="blocking", crit=True),
+        dict(ref="web#415", p="web", title="Finish the browser tests", mk="decide", kind="Approval", quote=True,
+             ask="Raise this task&#39;s limit from $5.00 to $8.00 to finish 14 flaky tests?", run="gh-7b21", auto="Fix frontend issues", host="mini2", at="15:27", since="12m",
+             came="web&#39;s council is in shadow: it would approve, 3 of 3, and leaves the choice to you",
+             suggest="Approve", sure="sure", reason="the 14 tests left fail the same way as the 11 it fixed",
+             blocks="web#433, New checkout tests", blocks_short="web#433",
+             spent="$4.71 of its $5.00 limit; approving allows $3.00 more", spent_short="$4.71 of $5.00",
+             btns=[("Approve $8.00", "spend"), ("Decline", "")], after="Approve is paid, so its preview is yellow. Decline ends gh-7b21 and keeps its branch.",
+             prio="high"),
+        dict(ref="docs#88", p="docs", title="Move the changelog", mk="ask", kind="Question", quote=True,
+             ask="Which site should host the changelog, docs or the main site?", run="gh-6d3b", auto=None, host="mini1", at="15:20", since="19m",
+             came="the council did not run: docs has fewer than 5 earlier decisions and no notes",
+             suggest=None, reason="the issue names neither site",
+             blocks="nothing", blocks_short="nothing", spent="$0.08 of its $1.00 limit", spent_short="$0.08 of $1.00",
+             btns=[("Answer", "comment")], after="Opens a box for your words, then a preview.", prio="normal"),
+        dict(ref="billing#260", p="billing", title="Round refunds to the cent", mk="fix", kind="Setup problem", quote=False, verb="Refused",
+             ask="Refused: build3&#39;s network proxy is down.", run="gh-e9a0", host="build3", at="15:30", since="9m",
+             came="build3&#39;s setup, not the task: pi-dispatch refused gh-e9a0 at pickup",
+             fix="<b>Start the proxy</b> on build3, then <b>Run again</b> on billing#260",
+             blocks="nothing", blocks_short="nothing", spent="nothing: refused before spend", spent_short="nothing spent",
+             btns=[("Start the proxy", "play"), ("Open build3", "chev-r")], after="Start the proxy is a request to build3&#39;s worker: sent, taken, done or refused.",
+             prio="normal", setup=True),
     ],
     "review": [
         dict(ref="api#158", p="api", title="Rotate the staging key", say="PR #162 · 9 of 9 checks passed · waits for a review", meta=["3h"], who="lee"),
@@ -200,40 +223,105 @@ def ptag(p):
     return f'<span class="wf-ptag wf-ptag--{p[0]}">{p}</span>'
 
 
+# ---------------------------------------------------------------- the Needs you item (WorkNeedsYou)
+# One part, in two sizes: a row of a card (Home's Needs you) and a card in a lane (the board). Its rules are drawn on
+# WorkNeedsYou: one mark at its start, a glyph and a word on every tag, the type scale only, rows on surface-2, times
+# relative with the exact UTC time on hover, the agent's words quoted and plain, and one solid button a card.
+FIXTURE_DATE = "2026-10-08"   # fixture.py's DAY: Thursday 8 October 2026
+
+
+def prio_tag(p):
+    """Priority as a glyph and a word on a neutral ground: red and yellow keep their meaning (broke, a warning)."""
+    if p not in ("blocking", "high"):
+        return ""
+    return f'<span class="ny__prio" title="Priority: {p}">{sm("flag")}{p.capitalize()}</span>'
+
+
+def when(t):
+    verb = t.get("verb", "Asked")
+    return f'<time class="ny__when" datetime="{FIXTURE_DATE}T{t["at"]}:00Z" title="{verb} 8 Oct, {t["at"]} UTC">{t["since"]} ago</time>'
+
+
+def need_btns(t, solid, most=3):
+    out = []
+    for i, (text, icon) in enumerate(t["btns"][:most]):
+        kind = ""
+        if i == 0 and solid:
+            kind = "primary" if t.get("setup") else "answer"
+        elif i == len(t["btns"]) - 1 and len(t["btns"]) > 2 or (t.get("setup") and i == 1):
+            kind = "ghost"
+        out.append(btn(text, kind, icon))
+    return "".join(out)
+
+
+def need(t, size="row", solid=False):
+    """One Needs you item. size: "row" for a card's rows (Home), "card" for a lane (the board)."""
+    by = t.get("by") or pi_avatar("sm") + f'pi asked in {code(t["run"])}'
+    by += f', {t["auto"]}' if t.get("auto") else ""
+    by += f' on {t["host"]}' if t.get("host") else ""
+    if t.get("quote"):
+        lead = f'<blockquote class="ny__q"><p>&#8220;{t["ask"]}&#8221;</p><footer>{by}</footer></blockquote>'
+    else:
+        lead = f'<p class="ny__lead">{t["ask"]}</p>'
+    kind = f'<span class="ny__kind">{t["kind"]}</span>' if size == "row" else ""   # a lane card is narrow: its mark names the kind
+    top = (f'<div class="ny__top">{mark(t["mk"])}{ptag(t["p"])}<span class="ny__ref">{t["ref"]}</span>'
+           f'{kind}{prio_tag(t.get("prio"))}{when(t)}</div>')
+    if size == "card":
+        if t.get("fix"):
+            sug = ""
+        elif t.get("suggest"):
+            sug = f'<p class="ny__s">pi suggests <b>{t["suggest"]}</b>, {t["sure"]}</p>'
+        else:
+            sug = '<p class="ny__s">pi has no suggestion</p>'
+        blocks = f'<p class="ny__s">{sm("chain")}Blocks {t["blocks_short"]}</p>' if t["blocks_short"] != "nothing" else ""
+        return f"""<article class="tk tk--you ny ny--card">{top}
+  <b class="ny__t">{t["title"]}</b>
+  {lead}
+  {sug}{blocks}
+  <div class="ny__acts">{need_btns(t, True, most=2)}</div>
+  <p class="tk__meta"><span>{t["spent_short"]}</span><span>{code(t["run"])}</span></p>
+</article>"""
+    if t.get("fix"):
+        first = ("What to do", t["fix"])
+    elif t.get("suggest"):
+        first = ("pi suggests", f'<b>{t["suggest"]}</b>, {t["sure"]}: {t["reason"]}')
+    else:
+        first = ("pi suggests", f'nothing: {t["reason"]}')
+    facts = [("Why you", t["came"]), first, ("Blocks", t["blocks"]), ("Spent", t["spent"])]
+    dl = "".join(f"<div><dt>{k}</dt><dd>{v}</dd></div>" for k, v in facts)
+    return f"""<li class="ny ny--row">{top}
+  <b class="ny__t">{t["title"]}</b>
+  {lead}
+  <dl class="ny__f">{dl}</dl>
+  <div class="ny__acts">{need_btns(t, solid)}<span class="ny__after">{t["after"]}</span></div>
+</li>"""
+
+
 def task_card(t, lane, open_=False, compact=False):
     """One task on the board: project and reference, title, one sentence, and its numbers."""
+    if lane == "you":
+        return need(t, "card")
     tone = {"line": "idle", "work": "running", "you": "parked", "review": "attention", "merge": "ok", "done": "ok"}[lane]
     mk = t.get("mk") or ("ready" if lane in ("merge", "done") else None)
     top = f'<div class="tk__top">{mark(mk)}{ptag(t["p"])}<span class="tk__ref">{t["ref"]}</span>'
     if t.get("crit"):
         top += f'<span class="tk__flag" title="On the launch path">{sm("flag")}launch</span>'
-    if t.get("prio") in ("blocking", "high"):
-        top += f'<span class="tk__prio tk__prio--{t["prio"]}">{t["prio"]}</span>'
+    top += prio_tag(t.get("prio"))
     # pi holds every task unless a person does: only a person's avatar is drawn, so a card says when it waits on someone.
     top += (f'<span class="tk__who">{person(t["who"], "sm")}</span>' if t.get("who") else "") + "</div>"
     body = f'<b class="tk__t">{t["title"]}</b>'
-    if lane == "you":
-        lead = sm("refused") if t.get("setup") else sm("parked")
-        body += f'<p class="tk__ask">{lead}<span>{t["ask"]}</span></p>'
-        if t.get("suggest") and not compact:
-            body += f'<p class="tk__sug">pi suggests <b>{t["suggest"]}</b><span>({t["sure"]})</span></p>'
-        if not compact:
-            body += f'<p class="tk__why">{t["why"]}</p>'
-            b = "".join(btn(x, "answer" if i == 0 and not t.get("setup") else "", sm=True) for i, x in enumerate(t["btns"]))
-            body += f'<div class="tk__acts">{b}</div>'
-    else:
-        glyph = {"line": t.get("icon", "hourglass"), "work": "running", "review": "pr", "merge": "done", "done": "done"}[lane]
-        body += f'<p class="tk__say tone-{tone}">{sm(glyph)}<span>{t["say"]}</span></p>'
-        if t.get("step"):
-            n, of = t["step"]
-            label = t.get("steplabel", "step")
-            body += f'<div class="tk__prog">{pbar(n / of, "running", label=f"{label} {n} of {of}", h=6)}<small>{label} {n} of {of}</small></div>'
-        if t.get("set"):
-            body += '<ul class="tk__parts">' + "".join(f'<li><span class="tk__ref">{r}</span><span>{w}</span></li>' for r, w in t["set"]) + "</ul>"
-        if t.get("act") and not compact:
-            body += f'<div class="tk__acts">{btn(t["act"], "", "play")}<span class="tk__note">skips the date, not the limits</span></div>'
-        if t.get("merge") and not compact:
-            body += f'<div class="tk__acts">{btn("Merge on GitHub", "primary", "pr")}<span class="tk__note">merging is yours, on the forge</span></div>'
+    glyph = {"line": t.get("icon", "hourglass"), "work": "running", "review": "pr", "merge": "done", "done": "done"}[lane]
+    body += f'<p class="tk__say tone-{tone}">{sm(glyph)}<span>{t["say"]}</span></p>'
+    if t.get("step"):
+        n, of = t["step"]
+        label = t.get("steplabel", "step")
+        body += f'<div class="tk__prog">{pbar(n / of, "running", label=f"{label} {n} of {of}", h=6)}<small>{label} {n} of {of}</small></div>'
+    if t.get("set"):
+        body += '<ul class="tk__parts">' + "".join(f'<li><span class="tk__ref">{r}</span><span>{w}</span></li>' for r, w in t["set"]) + "</ul>"
+    if t.get("act") and not compact:
+        body += f'<div class="tk__acts">{btn(t["act"], "", "play")}<span class="tk__note">skips the date, not the limits</span></div>'
+    if t.get("merge") and not compact:
+        body += f'<div class="tk__acts">{btn("Merge on GitHub", "primary", "pr")}<span class="tk__note">merging is yours, on the forge</span></div>'
     meta = t.get("meta", [])
     if meta and not compact:
         body += '<div class="tk__meta">' + "".join(f"<span>{x}</span>" for x in meta) + "</div>"
@@ -412,23 +500,41 @@ CSS = """
 .ln__add { display: flex; align-items: center; justify-content: center; gap: 6px; height: 36px; border: 1.5px dashed var(--line-strong); border-radius: 12px; color: var(--ink-muted); font-size: 13px; font-weight: 650; text-decoration: none; }
 .ln--you { background: color-mix(in srgb, var(--parked-tint) 70%, transparent); }
 .tk { display: grid; gap: 8px; min-width: 0; padding: 12px 14px; border-radius: 14px; background: var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,.05); }
-.tk--you { box-shadow: inset 3px 0 0 var(--parked), 0 1px 2px rgba(0,0,0,.05); }
 .tk--open { outline: 2px solid var(--ink); outline-offset: -2px; }
 .tk__top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; min-width: 0; }
 .tk__ref { color: var(--ink-muted); font: 600 11.5px/16px var(--font-mono); white-space: nowrap; }
 .tk__flag { display: inline-flex; align-items: center; gap: 3px; color: var(--attention-ink); font-size: 11px; font-weight: 700; }
-.tk__prio { padding: 1px 7px; border-radius: var(--radius-pill); font-size: 11px; font-weight: 750; }
-.tk__prio--blocking { background: var(--failed-tint); color: var(--failed-ink); }
-.tk__prio--high { background: var(--attention-tint); color: var(--attention-ink); }
 .tk__who { margin-left: auto; display: inline-flex; }
 .tk__t { font-size: 14.5px; line-height: 20px; font-weight: 700; }
-.tk__say, .tk__ask { display: flex; gap: 6px; align-items: flex-start; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.tk__say { display: flex; gap: 6px; align-items: flex-start; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .tk__say .ic { flex: none; margin-top: 1px; color: var(--tone); }
-.tk__ask { color: var(--ink); }
-.tk__ask .ic { flex: none; margin-top: 1px; color: var(--parked-ink); }
-.tk__sug { display: flex; gap: 5px; flex-wrap: wrap; align-items: baseline; font-size: 12.5px; color: var(--ink-muted); }
-.tk__sug b { color: var(--parked-ink); }
-.tk__why { color: var(--ink-faint); font-size: 12px; line-height: 16px; }
+
+/* the Needs you item (WorkNeedsYou): the type scale only (12/16, 14/20, 16/24, 13 mono), a row on surface-2 */
+.nys { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.ny { display: grid; gap: 8px; min-width: 0; padding: 14px 16px; border-radius: var(--radius-md); background: var(--surface-2); box-shadow: inset 3px 0 0 var(--parked); }
+.ny--card { padding: 12px 14px; background: var(--surface); box-shadow: inset 3px 0 0 var(--parked), 0 1px 2px rgba(0,0,0,.05); }
+.ny__top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; font-size: 12px; line-height: 16px; }
+.ny__ref { color: var(--ink-muted); font: 600 13px/16px var(--font-mono); white-space: nowrap; }
+.ny__kind { color: var(--ink); font-weight: 700; }
+.ny__prio { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px 0 6px; border-radius: var(--radius-pill); background: var(--surface-3); color: var(--ink); font-weight: 700; white-space: nowrap; }
+.ny__when { margin-left: auto; color: var(--ink-muted); font-weight: 650; white-space: nowrap; }
+.ny__t { font-size: 14px; line-height: 20px; font-weight: 700; }
+.ny__q { display: grid; gap: 4px; margin: 0; padding: 10px 14px; border-radius: var(--radius-md); background: var(--surface); }
+.ny--card .ny__q { padding: 8px 10px; background: var(--surface-2); }
+.ny__q p, .ny__lead { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin: 0; color: var(--ink); font-size: 16px; line-height: 24px; font-weight: 600; }
+.ny--card .ny__q p, .ny--card .ny__lead { font-size: 14px; line-height: 20px; }
+.ny__q footer { margin: 0; color: var(--ink-muted); font-size: 12px; line-height: 20px; }
+.ny__q footer .wf-pi { margin-right: 6px; vertical-align: middle; }
+.ny--card .ny__q footer { display: none; }
+.ny__f { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 0; font-size: 14px; line-height: 20px; }
+.ny__f > div { display: contents; }
+.ny__f dt { color: var(--ink-muted); font-size: 12px; font-weight: 650; }
+.ny__f dd { margin: 0; min-width: 0; }
+.ny__s { margin: 0; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.ny__s .ic { margin-right: 4px; vertical-align: -3px; }
+.ny__s b { color: var(--ink); }
+.ny__acts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ny__after { margin-left: 4px; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .tk__prog { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
 .tk__prog small { color: var(--ink-muted); font-size: 11.5px; font-weight: 650; white-space: nowrap; }
 .tk__meta { display: flex; gap: 12px; flex-wrap: wrap; color: var(--ink-faint); font-size: 12px; font-weight: 600; }
@@ -516,18 +622,9 @@ def tiles(id_="p-wh-counts"):
     return f'<div class="wf-tiles" id="{id_}" data-panel>{out}</div>'
 
 
-def you_row(t, full=True):
-    b = "".join(btn(x, "answer" if i == 0 and not t.get("setup") else "", sm=True) for i, x in enumerate(t["btns"]))
-    sug = f'<span class="wf-row__sug">pi suggests <b>{t["suggest"]}</b> ({t["sure"]})</span>' if t.get("suggest") and full else ""
-    prio = f'<span class="tk__prio tk__prio--{t["prio"]}">{t["prio"]}</span>' if t.get("prio") in ("blocking", "high") else ""
-    lead = "refused" if t.get("setup") else "parked"
-    return f"""<li class="wf-row wf-row--you">
-  <div class="wf-row__m"><div class="tk__top">{mark(t.get("mk"))}{ptag(t["p"])}<span class="tk__ref">{t["ref"]}</span>{prio}</div>
-    <b class="wf-row__t">{t["title"]}</b>
-    <p class="tk__ask">{sm(lead)}<span>{t["ask"]}</span></p>
-    <p class="wf-row__why">{sug}<span>{t["why"]}</span></p></div>
-  <div class="wf-row__a">{b}</div>
-</li>"""
+def you_row(t, full=True, solid=False):
+    """A Needs you item as a row of a card (Home). The card has one solid button: the first row's."""
+    return need(t, "row", solid=solid)
 
 
 def work_row(t):
@@ -544,12 +641,12 @@ def work_row(t):
 
 ACTIVITY = [
     ("8m ago", "pr", "pi opened <b>PR #529</b> for web#521, Empty state when an export is empty"),
+    ("9m ago", "refused", "Refused: <b>billing#260</b> on build3, whose network proxy is down"),
     ("15m ago", "done", "sam approved <b>PR #523</b>: web#516 is ready to merge"),
     ("19m ago", "parked", "pi asked about <b>docs#88</b>: it could not tell which site"),
     ("26m ago", "parked", "pi asked about <b>api#131</b>; the council split, so it came to you"),
     ("30m ago", "failed", "2 checks failed on <b>PR #167</b>; pi is fixing them, try 1 of 3"),
     ("41m ago", "running", "pi started <b>web#520</b> from the label sam added"),
-    ("47m ago", "refused", "<b>billing#260</b> could not start: build3&#39;s network proxy is down"),
 ]
 
 
@@ -635,11 +732,11 @@ def pinned(id_="p-wh-pins"):
 
 
 def home_page():
-    you = "".join(you_row(t) for t in T["you"])
+    you = "".join(you_row(t, solid=(i == 0)) for i, t in enumerate(T["you"]))
     work = "".join(work_row(t) for t in T["work"])
     week, heights = week_chart()
     left = (composer() +
-            wcard("Needs you", f'<ul class="wf-rows">{you}</ul>', sub="4, the most urgent first", id_="p-wh-you", end=f'<a class="link" href="#">On the board</a>', help_="Needs you") +
+            wcard("Needs you", f'<ul class="nys">{you}</ul>', sub="4, the most urgent first", id_="p-wh-you", end=f'<a class="link" href="#">All on Tasks</a>', help_="Needs you") +
             wcard("pi is working on", f'<ul class="wf-rows">{work}</ul>', sub="3", id_="p-wh-work", end=f'<a class="link" href="#">On the board</a>'))
     right = suggests() + pinned() + activity(n=5) + week + coming_up()
     inner = (head("Good afternoon, ops", "pi is working on 3 tasks. 4 need you; the first blocks the billing launch.") + flow_strip() +
@@ -718,12 +815,9 @@ HOME_CSS = """
 .wf-tile small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .wf-rows { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .wf-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
-.wf-row--you { background: var(--surface); box-shadow: inset 3px 0 0 var(--parked), 0 0 0 1px var(--line); }
 .wf-row__m { display: grid; gap: 5px; min-width: 0; }
 .wf-row__t { font-size: 15px; line-height: 21px; }
 .wf-row__why { display: flex; gap: 10px; flex-wrap: wrap; color: var(--ink-faint); font-size: 12.5px; }
-.wf-row__sug { color: var(--ink-muted); }
-.wf-row__sug b { color: var(--parked-ink); }
 .wf-row__a { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .wf-row__n { display: grid; justify-items: end; gap: 2px; color: var(--ink-muted); font-size: 12.5px; font-weight: 650; white-space: nowrap; }
 .wf-act { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
@@ -777,7 +871,7 @@ def task_page():
   {fold("What the issue says", "<p>Exports are limited to 60 a minute. Some customers hit it with one key, others spread it over several. Should the limit be per key or per account? (lee, 30 Nov)</p>")}
   {fold("What pi checked", "<p>Read the rate limiter, its tests and billing&#39;s metering. Both choices are about 40 lines; per account needs a migration.</p>")}
   {fold("Links", '<p><a class="link" href="#">acme/api#131</a> · <a class="link" href="#">The rate limiter</a> · <a class="link" href="#">Billing metering</a></p>')}""",
-                end=f'<span class="tk__prio tk__prio--blocking">blocking</span>', id_="p-wt-ask")
+                end=prio_tag("blocking"), id_="p-wt-ask")
     story = [("30 Nov", "issue", "lee opened the issue"), ("6 Dec 15:01", "tag", "the triage automation added <b>pi:triage</b>"),
              ("15:02", "running", "pi started (attempt gh-2f6a)"), ("15:09", "edit", "pi read the code and wrote its plan"),
              ("15:13", "parked", "pi asked; the council looked first"), ("15:14", "fleet", "the council split; it came to you")]
@@ -1341,7 +1435,7 @@ README = {
 - **The greeting** says the state in one sentence: 3 tasks moving, 4 need you, the first blocks the launch.
 - **What should pi do next?** Write a task in a sentence and press Draft the task. pi drafts the issue in the New task dialog (WorkNewTask). The chips start from a common kind of task.
 - **Where the work is**: the six lanes as one strip, joined left to right, each with its count, a line on it and up to three references (#1309). Needs you is shaded: it is the one a person moves. Each opens the board filtered to it. Under it, one line of health: the problem, if any, how busy the machines are and today's spend.
-- **Needs you**, most urgent first. Each row says what pi asks, what it suggests and what the task blocks, with the answer buttons. A setup problem shows here too when it stops a task, with the one way to fix it.
+- **Needs you**, most urgent first: Blocking, then High, then the oldest. Each item is the Needs you item (WorkNeedsYou): what pi asks, quoted, and who asked; why it is yours; pi's suggestion and why; what it blocks; its spend; how long it has waited; the choices, each opening a preview. A setup problem shows here too when it stops a task, with its fix as the action. The card has one solid button: the first item's suggested answer. All on Tasks opens the Needs you view.
 - **pi is working on**: each task's sentence, its step, its time and its spend against its limit.
 - **pi suggests**: up to 3 changes that would save work, each with the numbers behind it and where it comes from: a drafted answer to what runs keep asking (#1314), an automation in shadow that would have started what you started by hand (#1268), a cheaper model for the same result (#1313). Each opens a preview; Not now hides it for 7 days.
 - **Pinned**: kept pages and files a person, an agent or an always-on automation pinned, 8 at most; Open goes to the page (WorkKeptPage).
@@ -1367,7 +1461,7 @@ README = {
 **How a person uses it.**
 - **Views**: Board, List and Timeline (the roadmap's Gantt). Filters: project, and who works on it (pi or people).
 - **Lanes**: In line, Working, Needs you, In review, Ready to merge, and Done folded. Each lane says in a line what it means.
-- **A card** shows the project, the reference, the title, one sentence of what happens now, a step bar while pi works, its time in the lane and its spend. Needs you cards carry the question and the answer buttons. Ready to merge offers Merge: merging is a person's.
+- **A card** shows the project, the reference, the title, one sentence of what happens now, a step bar while pi works, its time in the lane and its spend. Needs you cards are the Needs you item (WorkNeedsYou) at lane size: the question, pi's suggestion, what it blocks and at most two choices. Ready to merge offers Merge: merging is a person's.
 - **The panel** opens a task beside the board: what pi does now, its facts, the steps its skill declares in its SKILL.md (#1355) with the one pi is on, Message pi and Cancel, its story, and Under the hood (run, machine, model, session) folded.
 - **New task** is at the head of the page and at the foot of In line.
 - **Start now** on a dated task in line (#1336): it skips the date, not the limits.

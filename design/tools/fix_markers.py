@@ -7,7 +7,7 @@ from playwright.sync_api import sync_playwright
 
 from paths import COMPONENTS as ROOT
 GROUPS = {
-    "Start here": ["WorkMap", "WorkShell", "WorkConfirm", "WorkLive", "WorkIssues", "ConceptMap", "SampleStory"],
+    "Start here": ["WorkMap", "WorkShell", "WorkConfirm", "WorkLive", "WorkNeedsYou", "WorkIssues", "ConceptMap", "SampleStory"],
     "Work": ["WorkHome", "WorkRunTimeline", "WorkBoard", "WorkRequests", "WorkTask", "WorkNewTask", "WorkGoal", "WorkAssistant", "WorkFirstRun", "WorkSetup"],
     "Projects": ["WorkProjects", "WorkProject", "WorkRoadmap", "WorkRoadmapItem", "WorkRoadmapRun", "WorkTimeline", "WorkLists", "WorkViews", "WorkKnowledge", "WorkSkills", "WorkCouncil", "WorkProjectSettings"],
     "Automations": ["WorkAutomations", "WorkEventCheck", "WorkAutomation", "WorkMerging", "WorkAutomationHistory", "WorkAutomationEdit", "WorkResident", "WorkResidentEdit", "WorkWatchLearn", "WorkFlowsMap"],
@@ -24,7 +24,7 @@ BUILT, PLANNED, PROPOSED, DECIDE = "built", "planned", "proposed", "decide"
 WORD = {BUILT: ("ok", "done", "Built"), PLANNED: ("running", "clock", "Planned"), PROPOSED: ("idle", "edit", "Proposed"),
         DECIDE: ("attention", "attention", "Needs a decision")}
 BUILD_1352 = {  # #1352's build issues, each with the cards it builds
-    1356: ["WorkShell", "WorkConfirm", "WorkLive", "WorkHome", "WorkRunTimeline", "WorkMap"],
+    1356: ["WorkShell", "WorkConfirm", "WorkLive", "WorkNeedsYou", "WorkHome", "WorkRunTimeline", "WorkMap"],
     1357: ["WorkBoard", "WorkRequests", "WorkTask", "WorkCouncil"],
     1358: ["WorkNewTask"],
     1359: ["WorkAutomations", "WorkEventCheck", "WorkAutomation", "WorkAutomationHistory", "WorkAutomationEdit", "WorkResident", "WorkResidentEdit", "WorkWatchLearn", "WorkFlowsMap"],

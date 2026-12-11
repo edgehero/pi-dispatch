@@ -116,7 +116,7 @@ def shell_page():
     lanes = "".join(f'<li class="tone-{t}">{sm(g)}<span><b>{n}</b><small>{h}</small></span></li>' for _, n, t, g, h in LANES)
     lanes_card = wcard("Lanes (#1309)", f'<ul class="wf-next sh-lanes">{lanes}</ul>', id_="p-wsh-lanes")
     task = task_card(T["you"][0], "you") + task_card(T["work"][0], "work")
-    task_card_ = wcard("A task card", f'<div class="sh-tasks">{task}</div><p class="wf-sys__l">Project, reference, title, one sentence of what happens now, its step, time and spend. Needs you cards carry the answer.</p>', id_="p-wsh-task")
+    task_card_ = wcard("A task card", f'<div class="sh-tasks">{task}</div><p class="wf-sys__l">Project, reference, title, one sentence of what happens now, its step, time and spend. A Needs you card is the Needs you item (WorkNeedsYou).</p>', id_="p-wsh-task")
     acts = wcard("Actions", f"""<div class="tk__acts">{btn("Create task", "primary", "plus", sm=False)}{btn("Message pi", "", "steer")}{btn("Not now", "ghost")}{btn("Cancel the attempt", "", "cancel")}</div>
   {nexts([("bolt", "One primary action a page", "the thing a person came to do"), ("shield", "A change shows its preview first", "then Confirm; Cancel, Retry, Pause and every write too"),
           ("info", "Words, not codes", "a reason sentence and its next step, never raw JSON")])}""", id_="p-wsh-actions")
@@ -183,7 +183,7 @@ def host_page():
   {fold("Or on build3 itself", f'<p class="wf-sys__l">{code("systemctl --user restart pi-dispatch-egress-proxy.service")} A restart cuts the tunnels of running jobs.</p>', sub="")}""", id_="p-who-now")
     jobs = wcard("Jobs on build3", wt([("", False), ("Task", False), ("Attempt", False), ("State", False), ("For", True)], [
         [mark(None), '<a class="link" href="#">api#147</a> Cursor pagination', code("gh-91c3"), badge("running", "Working"), "22m"],
-        [mark("fix"), '<a class="link" href="#">billing#260</a> Round refunds to the cent', code("gh-e9a0"), badge("refused", "Refused: proxy down"), "12m"],
+        [mark("fix"), '<a class="link" href="#">billing#260</a> Round refunds to the cent', code("gh-e9a0"), badge("refused", "Refused: proxy down"), "9m"],
         [mark(None), '<a class="link" href="#">api#163</a> Retry exports on HTTP 429', "", badge("held", "In line"), "4m"]]), id_="p-who-jobs")
     slots = wcard("Room", stats([("Slots", "1 of 3", "busy; 1 held for billing#260"), ("Memory", "9 GiB", "promised of a 24 GiB budget"), ("CPU", "5 cores", "promised of 12")]), id_="p-who-room")
     venues = wcard("Where jobs run here", wt([("Venue", False), ("Declares", False), ("Serves", False), ("Checked", False)], [

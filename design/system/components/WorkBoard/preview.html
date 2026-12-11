@@ -1,4 +1,4 @@
-<!-- @dsCard group="Work" height=1480 width=1440 subtitle="Tasks as a board across projects, one task open in the side panel" -->
+<!-- @dsCard group="Work" height=1710 width=1440 subtitle="Tasks as a board across projects, one task open in the side panel" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -93,23 +93,41 @@
 .ln__add { display: flex; align-items: center; justify-content: center; gap: 6px; height: 36px; border: 1.5px dashed var(--line-strong); border-radius: 12px; color: var(--ink-muted); font-size: 13px; font-weight: 650; text-decoration: none; }
 .ln--you { background: color-mix(in srgb, var(--parked-tint) 70%, transparent); }
 .tk { display: grid; gap: 8px; min-width: 0; padding: 12px 14px; border-radius: 14px; background: var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,.05); }
-.tk--you { box-shadow: inset 3px 0 0 var(--parked), 0 1px 2px rgba(0,0,0,.05); }
 .tk--open { outline: 2px solid var(--ink); outline-offset: -2px; }
 .tk__top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; min-width: 0; }
 .tk__ref { color: var(--ink-muted); font: 600 11.5px/16px var(--font-mono); white-space: nowrap; }
 .tk__flag { display: inline-flex; align-items: center; gap: 3px; color: var(--attention-ink); font-size: 11px; font-weight: 700; }
-.tk__prio { padding: 1px 7px; border-radius: var(--radius-pill); font-size: 11px; font-weight: 750; }
-.tk__prio--blocking { background: var(--failed-tint); color: var(--failed-ink); }
-.tk__prio--high { background: var(--attention-tint); color: var(--attention-ink); }
 .tk__who { margin-left: auto; display: inline-flex; }
 .tk__t { font-size: 14.5px; line-height: 20px; font-weight: 700; }
-.tk__say, .tk__ask { display: flex; gap: 6px; align-items: flex-start; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.tk__say { display: flex; gap: 6px; align-items: flex-start; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .tk__say .ic { flex: none; margin-top: 1px; color: var(--tone); }
-.tk__ask { color: var(--ink); }
-.tk__ask .ic { flex: none; margin-top: 1px; color: var(--parked-ink); }
-.tk__sug { display: flex; gap: 5px; flex-wrap: wrap; align-items: baseline; font-size: 12.5px; color: var(--ink-muted); }
-.tk__sug b { color: var(--parked-ink); }
-.tk__why { color: var(--ink-faint); font-size: 12px; line-height: 16px; }
+
+/* the Needs you item (WorkNeedsYou): the type scale only (12/16, 14/20, 16/24, 13 mono), a row on surface-2 */
+.nys { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.ny { display: grid; gap: 8px; min-width: 0; padding: 14px 16px; border-radius: var(--radius-md); background: var(--surface-2); box-shadow: inset 3px 0 0 var(--parked); }
+.ny--card { padding: 12px 14px; background: var(--surface); box-shadow: inset 3px 0 0 var(--parked), 0 1px 2px rgba(0,0,0,.05); }
+.ny__top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; font-size: 12px; line-height: 16px; }
+.ny__ref { color: var(--ink-muted); font: 600 13px/16px var(--font-mono); white-space: nowrap; }
+.ny__kind { color: var(--ink); font-weight: 700; }
+.ny__prio { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px 0 6px; border-radius: var(--radius-pill); background: var(--surface-3); color: var(--ink); font-weight: 700; white-space: nowrap; }
+.ny__when { margin-left: auto; color: var(--ink-muted); font-weight: 650; white-space: nowrap; }
+.ny__t { font-size: 14px; line-height: 20px; font-weight: 700; }
+.ny__q { display: grid; gap: 4px; margin: 0; padding: 10px 14px; border-radius: var(--radius-md); background: var(--surface); }
+.ny--card .ny__q { padding: 8px 10px; background: var(--surface-2); }
+.ny__q p, .ny__lead { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin: 0; color: var(--ink); font-size: 16px; line-height: 24px; font-weight: 600; }
+.ny--card .ny__q p, .ny--card .ny__lead { font-size: 14px; line-height: 20px; }
+.ny__q footer { margin: 0; color: var(--ink-muted); font-size: 12px; line-height: 20px; }
+.ny__q footer .wf-pi { margin-right: 6px; vertical-align: middle; }
+.ny--card .ny__q footer { display: none; }
+.ny__f { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 0; font-size: 14px; line-height: 20px; }
+.ny__f > div { display: contents; }
+.ny__f dt { color: var(--ink-muted); font-size: 12px; font-weight: 650; }
+.ny__f dd { margin: 0; min-width: 0; }
+.ny__s { margin: 0; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.ny__s .ic { margin-right: 4px; vertical-align: -3px; }
+.ny__s b { color: var(--ink); }
+.ny__acts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ny__after { margin-left: 4px; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .tk__prog { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
 .tk__prog small { color: var(--ink-muted); font-size: 11.5px; font-weight: 650; white-space: nowrap; }
 .tk__meta { display: flex; gap: 12px; flex-wrap: wrap; color: var(--ink-faint); font-size: 12px; font-weight: 600; }
@@ -242,12 +260,9 @@
 .wf-tile small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .wf-rows { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .wf-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
-.wf-row--you { background: var(--surface); box-shadow: inset 3px 0 0 var(--parked), 0 0 0 1px var(--line); }
 .wf-row__m { display: grid; gap: 5px; min-width: 0; }
 .wf-row__t { font-size: 15px; line-height: 21px; }
 .wf-row__why { display: flex; gap: 10px; flex-wrap: wrap; color: var(--ink-faint); font-size: 12.5px; }
-.wf-row__sug { color: var(--ink-muted); }
-.wf-row__sug b { color: var(--parked-ink); }
 .wf-row__a { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .wf-row__n { display: grid; justify-items: end; gap: 2px; color: var(--ink-muted); font-size: 12.5px; font-weight: 650; white-space: nowrap; }
 .wf-act { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
@@ -515,7 +530,31 @@
 </section><section class="ln ln--you" aria-label="Needs you, 4">
   <div class="ln__h tone-parked"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg><h3>Needs you</h3><span class="ln__n">4</span></div>
   <p class="ln__hint">Only a person can move these</p>
-  <div class="ln__cards"><article class="tk tk--you"><div class="tk__top"><span class="mk mk--ask" role="img" aria-label="Asks you" title="Asks you">?</span><span class="wf-ptag wf-ptag--a">api</span><span class="tk__ref">api#131</span><span class="tk__flag" title="On the launch path"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flag"/></svg>launch</span><span class="tk__prio tk__prio--blocking">blocking</span></div><b class="tk__t">Export limit: per API key or per account?</b><p class="tk__ask"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg><span>Per API key, or per account? The issue mentions both.</span></p><p class="tk__sug">pi suggests <b>Per API key</b><span>(likely)</span></p><p class="tk__why">blocks api#140 and the launch path</p><div class="tk__acts"><a class="btn btn--sm btn--answer" href="#">Per API key</a><a class="btn btn--sm" href="#">Per account</a></div></article><article class="tk tk--you"><div class="tk__top"><span class="mk mk--decide" role="img" aria-label="Yours to decide" title="Yours to decide">!</span><span class="wf-ptag wf-ptag--w">web</span><span class="tk__ref">web#415</span><span class="tk__prio tk__prio--high">high</span></div><b class="tk__t">Finish the browser tests</b><p class="tk__ask"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg><span>Raise this task's limit from $5.00 to $8.00 to finish 14 flaky tests?</span></p><p class="tk__sug">pi suggests <b>Approve</b><span>(sure)</span></p><p class="tk__why">blocks web#433</p><div class="tk__acts"><a class="btn btn--sm btn--answer" href="#">Approve $8.00</a><a class="btn btn--sm" href="#">Decline</a></div></article><article class="tk tk--you"><div class="tk__top"><span class="mk mk--ask" role="img" aria-label="Asks you" title="Asks you">?</span><span class="wf-ptag wf-ptag--d">docs</span><span class="tk__ref">docs#88</span></div><b class="tk__t">Move the changelog</b><p class="tk__ask"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg><span>Which site should host the changelog, docs or the main site?</span></p><p class="tk__why">pi could not tell from the issue</p><div class="tk__acts"><a class="btn btn--sm btn--answer" href="#">Answer</a></div></article><article class="tk tk--you"><div class="tk__top"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span><span class="wf-ptag wf-ptag--b">billing</span><span class="tk__ref">billing#260</span></div><b class="tk__t">Round refunds to the cent</b><p class="tk__ask"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-refused"/></svg><span>Could not start: build3's network proxy is down.</span></p><p class="tk__why">a setup problem, not the task</p><div class="tk__acts"><a class="btn btn--sm" href="#">Open build3</a></div></article></div>
+  <div class="ln__cards"><article class="tk tk--you ny ny--card"><div class="ny__top"><span class="mk mk--ask" role="img" aria-label="Asks you" title="Asks you">?</span><span class="wf-ptag wf-ptag--a">api</span><span class="ny__ref">api#131</span><span class="ny__prio" title="Priority: blocking"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flag"/></svg>Blocking</span><time class="ny__when" datetime="2026-10-08T15:13:00Z" title="Asked 8 Oct, 15:13 UTC">26m ago</time></div>
+  <b class="ny__t">Export limit: per API key or per account?</b>
+  <blockquote class="ny__q"><p>&#8220;Per API key, or per account? The issue mentions both.&#8221;</p><footer><span class="wf-pi wf-pi--sm" aria-label="pi">pi</span>pi asked in <span class="code">gh-2f6a</span>, Triage new api issues on mini1</footer></blockquote>
+  <p class="ny__s">pi suggests <b>Per API key</b>, likely</p><p class="ny__s"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"/></svg>Blocks api#140, billing#270</p>
+  <div class="ny__acts"><a class="btn btn--sm btn--answer" href="#">Per API key</a><a class="btn btn--sm" href="#">Per account</a></div>
+  <p class="tk__meta"><span>$0.12 of $1.00</span><span><span class="code">gh-2f6a</span></span></p>
+</article><article class="tk tk--you ny ny--card"><div class="ny__top"><span class="mk mk--decide" role="img" aria-label="Yours to decide" title="Yours to decide">!</span><span class="wf-ptag wf-ptag--w">web</span><span class="ny__ref">web#415</span><span class="ny__prio" title="Priority: high"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flag"/></svg>High</span><time class="ny__when" datetime="2026-10-08T15:27:00Z" title="Asked 8 Oct, 15:27 UTC">12m ago</time></div>
+  <b class="ny__t">Finish the browser tests</b>
+  <blockquote class="ny__q"><p>&#8220;Raise this task&#39;s limit from $5.00 to $8.00 to finish 14 flaky tests?&#8221;</p><footer><span class="wf-pi wf-pi--sm" aria-label="pi">pi</span>pi asked in <span class="code">gh-7b21</span>, Fix frontend issues on mini2</footer></blockquote>
+  <p class="ny__s">pi suggests <b>Approve</b>, sure</p><p class="ny__s"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"/></svg>Blocks web#433</p>
+  <div class="ny__acts"><a class="btn btn--sm btn--answer" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-spend"/></svg>Approve $8.00</a><a class="btn btn--sm" href="#">Decline</a></div>
+  <p class="tk__meta"><span>$4.71 of $5.00</span><span><span class="code">gh-7b21</span></span></p>
+</article><article class="tk tk--you ny ny--card"><div class="ny__top"><span class="mk mk--ask" role="img" aria-label="Asks you" title="Asks you">?</span><span class="wf-ptag wf-ptag--d">docs</span><span class="ny__ref">docs#88</span><time class="ny__when" datetime="2026-10-08T15:20:00Z" title="Asked 8 Oct, 15:20 UTC">19m ago</time></div>
+  <b class="ny__t">Move the changelog</b>
+  <blockquote class="ny__q"><p>&#8220;Which site should host the changelog, docs or the main site?&#8221;</p><footer><span class="wf-pi wf-pi--sm" aria-label="pi">pi</span>pi asked in <span class="code">gh-6d3b</span> on mini1</footer></blockquote>
+  <p class="ny__s">pi has no suggestion</p>
+  <div class="ny__acts"><a class="btn btn--sm btn--answer" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-comment"/></svg>Answer</a></div>
+  <p class="tk__meta"><span>$0.08 of $1.00</span><span><span class="code">gh-6d3b</span></span></p>
+</article><article class="tk tk--you ny ny--card"><div class="ny__top"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span><span class="wf-ptag wf-ptag--b">billing</span><span class="ny__ref">billing#260</span><time class="ny__when" datetime="2026-10-08T15:30:00Z" title="Refused 8 Oct, 15:30 UTC">9m ago</time></div>
+  <b class="ny__t">Round refunds to the cent</b>
+  <p class="ny__lead">Refused: build3&#39;s network proxy is down.</p>
+  
+  <div class="ny__acts"><a class="btn btn--sm btn--primary" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-play"/></svg>Start the proxy</a><a class="btn btn--sm btn--ghost" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg>Open build3</a></div>
+  <p class="tk__meta"><span>nothing spent</span><span><span class="code">gh-e9a0</span></span></p>
+</article></div>
 </section><section class="ln ln--review" aria-label="In review, 3">
   <div class="ln__h tone-attention"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pr"/></svg><h3>In review</h3><span class="ln__n">3</span></div>
   <p class="ln__hint">A pull request is open</p>

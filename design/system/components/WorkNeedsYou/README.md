@@ -1,0 +1,20 @@
+The Needs you item: one request as Home, the board and its task draw it, with its parts, each kind, its preview, every state and the rules it keeps.
+
+**Planned (#1356).** Not built. The Needs you item of the one layout of #1352: Home's Needs you, the board's Needs you lane and the shell's task card draw it with one part, `need()`, in two sizes.
+
+**How a person uses it.**
+- **One item**: mark; project, reference, kind and priority; how long it has waited; the title; the ask, quoted, with who asked; Why you; pi suggests, or What to do; Blocks; Spent; the choices with what they do.
+- **Each kind**: a question, an approval, a setup problem, follow-ups stopped, a merge left to you; each with what it says first and its one action.
+- **On the board**: the same item as a lane card, narrower: the mark names the kind, at most two buttons.
+- **Which come first**: Blocking, then High, then the oldest; Home shows the 5 most urgent; the sidebar counts all.
+- **A choice opens its preview**, under the item; a paid approval is yellow; after Confirm a banner with Withdraw.
+- **Every state**: with the council, answered, answered by someone else, settled, viewer, read-only, parts held back, a long ask, expired, withdrawn, all clear, more than 5.
+- **The rules it keeps**: one mark; a glyph and a word on every tag; the type scale; rows on surface-2; one solid button a card; relative times; the agent's words quoted; shared prefixes; a button names its act and cost.
+
+**Panels.** `p-wny-item`, `p-wny-kinds`, `p-wny-preview`, `p-wny-card`, `p-wny-order`, `p-wny-rules`, `p-wny-states`.
+
+**The server provides.** Each request's fields (#1239): kind, priority, the ask, choices, who asked; the council's run (#1240, #1241); the work records and the roadmap for what it blocks (#1309, #1254); the run's spend and limit; the preview tickets.
+
+**Why it works this way.** A person decides fastest with the question, why it is theirs, pi's view and the cost in one place. One part, `need()`, draws it on every page, so Home, the board and the shell cannot drift apart.
+
+**Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.
