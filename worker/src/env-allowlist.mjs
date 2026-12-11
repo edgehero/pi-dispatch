@@ -700,6 +700,11 @@ export function buildContainerEnvAndSource({ mainCredential = null, secondaryCre
 		// and judges a block's ref and a link against this forge. Absent where the job serves no forge it can name. An older
 		// runner ignores it and offers the tools it knows, so no image capability gates it, as PI_QUESTION_CHOICE's rule.
 		PI_REQUEST_FIELDS: (awaitInput === true || awaitInput === "fresh") && requestForge ? JSON.stringify(requestForge) : undefined,
+		// Issue #1356: "1" beside PI_REQUEST_FIELDS says this worker reads a question's `summary` too, so the runner offers it
+		// on await_human_input. A separate flag, never a key of PI_REQUEST_FIELDS: a runner of an earlier release reads that
+		// value strictly, so a key added there would be its config error and every job armed to ask would be refused. An
+		// older runner ignores this one, as PI_QUESTION_CHOICE's rule.
+		PI_REQUEST_SUMMARY: (awaitInput === true || awaitInput === "fresh") && requestForge ? "1" : undefined,
 		PI_APPROVAL_GATES: approvalGates ? JSON.stringify(approvalGates) : undefined,
 		// Human text travels in the existing read-only event file, never the gateway's logged exec argv.
 		PI_APPROVAL_DECISION: approvalDecision ? JSON.stringify({ requestId: approvalDecision.requestId, action: approvalDecision.action, toolCallId: approvalDecision.toolCallId, decision: approvalDecision.decision }) : undefined,

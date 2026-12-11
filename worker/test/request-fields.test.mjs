@@ -66,6 +66,13 @@ test("every text of a request is scrubbed before it is stored, a link or ref the
 	const tight = scrubRequest({ choices: [{ key: "ship", label: `${"a".repeat(30)}${SECRET}`.slice(0, 40) }] }, { redact: (t) => t.replace(/a{30}/, `${"b".repeat(45)}`), forge: GITHUB, kind: "approval" });
 	assert.equal(tight.choices[0].label, "b".repeat(40), "cut to its bound, never past it");
 	assert.equal(scrubRequest({ priority: "low" }, { redact, forge: GITHUB }).held, undefined, "nothing held, no held");
+	// Issue #1356: a question's summary is scrubbed and counted as every text is, and held to the approval summary's bound;
+	// one the scrub leaves empty is left out. An approval's wire form has none to keep.
+	const said = scrubRequest({ summary: `The limit, per key.\nThe key ${SECRET} was in the log.`, priority: "low" }, { redact, forge: GITHUB, kind: "question" });
+	assert.deepEqual(said, { summary: "The limit, per key.\nThe key [redacted] was in the log.", priority: "low", held: { secrets: 1, links: 0 } });
+	assert.equal(scrubRequest({ summary: "s".repeat(16384), priority: "low" }, { redact: (t) => `${t}xx`, forge: GITHUB, kind: "question" }).summary.length, 16384, "cut to its bound, never past it");
+	assert.equal(Object.hasOwn(scrubRequest({ summary: "\u0007", priority: "low" }, { redact, forge: GITHUB, kind: "question" }), "summary"), false, "nothing left, left out");
+	assert.equal(Object.hasOwn(scrubRequest({ summary: "x", priority: "low" }, { redact, forge: GITHUB, kind: "approval" }), "summary"), false);
 	assert.equal(scrubSummary(`Raise the cap; key ${SECRET}.`, { redact }), "Raise the cap; key [redacted].");
 	assert.equal(scrubSummary("\u0007", { redact }), null);
 });
@@ -100,13 +107,40 @@ test("the approval file is read only behind its signed digest, from the call it 
 
 test("a question's request is judged against the job's forge and scrubbed as its question is", () => {
 	const dir = tempDir("request-fields-question-");
-	const ask = { key: "scope", cue: "decision", options: "choice", choices: [{ key: "a", label: "A" }, { key: "b", label: "B" }], question: `Which scope? ${SECRET}`, request: { priority: "blocking", effects: { a: `Limits ${SECRET}.` } } };
+	const ask = { key: "scope", cue: "decision", options: "choice", choices: [{ key: "a", label: "A" }, { key: "b", label: "B" }], question: `Which scope? ${SECRET}`, request: { summary: `The scope of the limit.\nThe key ${SECRET} leaked.`, priority: "blocking", effects: { a: `Limits ${SECRET}.` } } };
 	const text = questionFileText({ ask });
 	writeFileSync(join(dir, "question.json"), text);
 	const read = readQuestionHandoff({ dir, digest: askDigestOf(text), redact, forge: GITHUB });
-	assert.deepEqual(read.ask.request, { priority: "blocking", effects: { a: "Limits [redacted]." }, held: { secrets: 1, links: 0 } });
+	// Issue #1356: the summary comes through the handoff as a question's, scrubbed and counted.
+	assert.deepEqual(read.ask.request, { summary: "The scope of the limit.\nThe key [redacted] leaked.", priority: "blocking", effects: { a: "Limits [redacted]." }, held: { secrets: 2, links: 0 } });
 	assert.equal(read.ask.question, "Which scope? [redacted]");
 	assert.deepEqual(readQuestionHandoff({ dir, digest: askDigestOf(text), redact }), { refused: "question-file-invalid" }, "a worker with no forge for the job reads nothing it cannot judge");
+});
+
+// Issue #1356: the longest request the contract lets through, every text at its bound in letters of three UTF-8 bytes and
+// every link written out to its bound, fits the question file and the record's private request it is kept in.
+test("the longest question request the contract lets through fits the question file and the record", async () => {
+	const { requestFieldProblems, pickRequestFields, REQUEST_SUMMARY_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_DETAILS_MAX, REQUEST_LINKS_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_LINK_URL_MAX, REQUEST_BLOCKS_MAX, REQUEST_WHY_MAX, REQUEST_EFFECT_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_QUESTION_CHOICES_MAX } = await import("../src/request-contract.mjs");
+	const { QUESTION_REQUEST_MAX_BYTES } = await import("../src/question-record.mjs");
+	const { QUESTION_FILE_MAX_BYTES } = await import("../src/question-contract.mjs");
+	const wide = (n) => "漢".repeat(n);
+	const choices = Array.from({ length: REQUEST_QUESTION_CHOICES_MAX }, (_, i) => ({ key: `c${i}`, label: wide(40), effect: wide(REQUEST_EFFECT_MAX) }));
+	// The longest address that is still its bound once written out: a path of letters each written out to 9 characters.
+	const url = (i) => { const head = `https://ci.acme.dev/${i}/`; return head + "漢".repeat(Math.floor((REQUEST_LINK_URL_MAX - head.length) / 9)); };
+	const args = {
+		summary: wide(REQUEST_SUMMARY_MAX), priority: "blocking",
+		blocks: Array.from({ length: REQUEST_BLOCKS_MAX }, (_, i) => ({ ref: `https://github.com/acme/web/issues/${i + 1}`, why: wide(REQUEST_WHY_MAX) })),
+		choices, recommendation: { choice: "c0", sure: "sure", why: wide(REQUEST_RECOMMENDATION_WHY_MAX), change: wide(REQUEST_RECOMMENDATION_CHANGE_MAX) },
+		details: Array.from({ length: REQUEST_DETAILS_MAX }, () => ({ title: wide(REQUEST_DETAIL_TITLE_MAX), body: wide(REQUEST_DETAIL_BODY_MAX) })),
+		links: Array.from({ length: REQUEST_LINKS_MAX }, (_, i) => ({ label: wide(REQUEST_LINK_LABEL_MAX), url: url(i) })),
+	};
+	assert.deepEqual(requestFieldProblems(args, { kind: "question", options: "choice", forge: GITHUB }), [], "the contract lets every field through at its bound");
+	assert.deepEqual(requestFieldProblems({ links: [{ label: "x", url: url(0) + "漢" }] }, { kind: "question", forge: GITHUB }), ["links[0].url is longer than 2,048 characters once written out."]);
+	const wire = pickRequestFields(args, { kind: "question" });
+	const file = questionFileText({ ask: { key: "scope", cue: "decision", options: "choice", choices: choices.map(({ key }) => ({ key, label: key })), question: wide(1000), request: wire } });
+	assert.ok(Buffer.byteLength(file) <= QUESTION_FILE_MAX_BYTES, `the question file: ${Buffer.byteLength(file)} bytes`);
+	const kept = { ...scrubRequest(wire, { redact, forge: GITHUB, kind: "question" }), askedRunId: "gh-" + "a".repeat(197) };
+	assert.ok(Buffer.byteLength(JSON.stringify(kept)) <= QUESTION_REQUEST_MAX_BYTES, `the record's private request: ${Buffer.byteLength(JSON.stringify(kept))} bytes`);
 });
 
 test("/choose names one of an approval's own choices and resumes it as a question, with the choice's words and no authority", () => {

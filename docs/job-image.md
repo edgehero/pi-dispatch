@@ -380,7 +380,9 @@ The request fields (issue #1238) need no capability of their own: the runner off
 without `PI_AWAIT_INPUT` and `PI_QUESTION_CHOICE`), and an older runner ignores the variable and offers the tools as
 they were. With it, the tools' schemas carry the fields' types and the tool judges every bound itself, one refusal
 naming them all ([approval gates](approval-gates.md#a-request-that-explains-itself)); a parked approval writes
-`approval.json` beside its session file and its digest (`approvalDigest`) on the signed exit line.
+`approval.json` beside its session file and its digest (`approvalDigest`) on the signed exit line. A question's
+`summary` (issue #1356) needs none either: the runner offers it on `await_human_input` only when its worker also writes
+`PI_REQUEST_SUMMARY` (`1`, refused without `PI_REQUEST_FIELDS`), and an older runner ignores the variable.
 
 ## Model pool checks
 

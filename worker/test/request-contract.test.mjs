@@ -205,7 +205,16 @@ test("a wire form read back is judged again, and a question's effects must name 
 	const choices = [{ key: "a", label: "A" }, { key: "b", label: "B" }];
 	assert.deepEqual(requestWireProblems({ priority: "low", effects: { a: "Does A." } }, { kind: "question", options: "choice", choices, forge: GITHUB }), []);
 	assert.deepEqual(requestWireProblems({ effects: { c: "Does C." } }, { kind: "question", options: "choice", choices, forge: GITHUB }), ["request.effects names a choice the question does not offer."]);
-	assert.deepEqual(requestWireProblems({ choices }, { kind: "question", options: "choice", choices, forge: GITHUB }), ["request is { priority, blocks, effects, recommendation, details, links }."]);
+	assert.deepEqual(requestWireProblems({ choices }, { kind: "question", options: "choice", choices, forge: GITHUB }), ["request is { summary, priority, blocks, effects, recommendation, details, links }."]);
+	// Issue #1356: a question's summary rides its wire form, judged as the tool judged it; an approval's is its tool's own
+	// argument, so its wire form refuses one. A worker of an earlier release refused this key, which is why only a worker
+	// that writes PI_REQUEST_SUMMARY is ever sent it (the runner's request-fields test holds that gate).
+	assert.deepEqual(requestWireProblems({ summary: "The limit, per key or per account.\nBoth readings fit." }, { kind: "question", options: "free-text", forge: GITHUB }), []);
+	assert.deepEqual(requestWireProblems({ summary: " " }, { kind: "question", options: "free-text", forge: GITHUB }), ["summary is empty."]);
+	assert.deepEqual(requestWireProblems({ summary: "s".repeat(16385) }, { kind: "question", options: "free-text", forge: GITHUB }), ["summary is longer than 16,384 characters."]);
+	assert.deepEqual(requestWireProblems({ summary: "x" }, { kind: "approval", forge: GITHUB }), ["request is { priority, blocks, choices, recommendation, details, links }."]);
+	assert.deepEqual(pickRequestFields({ summary: "In short.", priority: "low" }, { kind: "question" }), { summary: "In short.", priority: "low" });
+	assert.deepEqual(pickRequestFields({ summary: "The approval's own.", priority: "low" }, { kind: "approval" }), { priority: "low" }, "an approval's summary is never a request field");
 	assert.deepEqual(requestWireProblems({}, { kind: "approval", forge: GITHUB }), ["request holds no field."]);
 	assert.deepEqual(requestWireProblems({ choices: [{ key: "ship", label: "Ship" }] }, { kind: "approval", forge: GITHUB }), []);
 	assert.deepEqual(requestWireProblems({ priority: "urgent" }, { kind: "approval", forge: GITHUB }), ["priority is one of blocking, high, normal, low."]);

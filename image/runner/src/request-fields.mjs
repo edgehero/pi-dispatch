@@ -9,15 +9,22 @@
  * bound and the run can call again. A wrong JSON type is still refused first, as for every job tool (#796): the type is
  * what the schema states.
  */
-import { REQUEST_APPROVAL_CHOICES_MAX, REQUEST_BLOCKS_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_DETAILS_MAX, REQUEST_EFFECT_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_LINKS_MAX, REQUEST_PRIORITIES, REQUEST_QUESTION_CHOICES_MAX, REQUEST_QUESTION_CHOICES_MIN, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SURE, REQUEST_WHY_MAX } from "./request-contract.mjs";
+import { REQUEST_SUMMARY_MAX, REQUEST_APPROVAL_CHOICES_MAX, REQUEST_BLOCKS_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_DETAILS_MAX, REQUEST_EFFECT_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_LINKS_MAX, REQUEST_PRIORITIES, REQUEST_QUESTION_CHOICES_MAX, REQUEST_QUESTION_CHOICES_MIN, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SURE, REQUEST_WHY_MAX } from "./request-contract.mjs";
 
 const n = (value) => value.toLocaleString("en-US");
 const text = { type: "string" };
 
-/** The six properties, types only, each bound in its description. `kind` is "question" or "approval". */
-export function requestProperties({ kind }) {
+/**
+ * The six properties, types only, each bound in its description. `kind` is "question" or "approval". Issue #1356: a
+ * question's `summary` joins them first when `summary` is offered (PI_REQUEST_SUMMARY); an approval's summary is its
+ * tool's own required argument.
+ */
+export function requestProperties({ kind, summary = false }) {
 	const approval = kind === "approval";
 	return {
+		...(summary === true && !approval
+			? { summary: { type: "string", description: `What you ask, in short: plain text a person reads first, before the question, ${n(REQUEST_SUMMARY_MAX)} characters at most.` } }
+			: {}),
 		priority: { type: "string", description: `How urgent the request is: ${REQUEST_PRIORITIES.join(", ")}. Normal when left out.` },
 		blocks: {
 			type: "array",
@@ -48,6 +55,9 @@ export function requestProperties({ kind }) {
 		},
 	};
 }
+
+/** The words await_human_input adds when a question's summary is offered too (issue #1356). A test pins them, word for word. */
+export const REQUEST_SUMMARY_WORDS = "Say what you ask in a few sentences in summary, which a person reads first.";
 
 /** The words both tools add when the fields are offered. Exported so a test pins them, word for word. */
 export const REQUEST_FIELD_WORDS = [
