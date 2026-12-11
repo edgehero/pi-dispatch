@@ -1,7 +1,7 @@
 import { cleanTouch, touchScopeOf } from "./touch-state.mjs";
 import { SubscriptionWait } from "./subscription-wait.mjs";
 import { mergePolicyJobProblem } from "./merge-policy.mjs";
-import { MERGE_POLICY_COMMENTS, PRIVATE_ENDPOINT_COMMENTS } from "./comment-tables.mjs";
+import { MERGE_POLICY_COMMENTS, PRIVATE_ENDPOINT_COMMENTS, THINKING_LEVEL_INVALID_COMMENT } from "./comment-tables.mjs";
 import { readQuestionContext } from "./question-context.mjs";
 import { stageModelRoleInputs } from "./agent-snapshot.mjs";
 import { effectiveCostCapMicros } from "./money.mjs";
@@ -387,7 +387,8 @@ export async function runJob(job, deps) {
 	// Issue #796: what the runner said of a canary's candidate, carried on every way out, since a job can load its candidate and still end any way at all.
 	// Issue #800: what the job loaded, the same way and for the same reason, a retried attempt's record included: a server
 	// that timed out exits 1 and retries (`mcp-unreachable`), and that record is the one a person opens to find out why.
-	const canaryFacts = { load: null, loaded: null };
+	// Issue #1409: and the thinking level the job's session ran at, the same way, so a run stopped any way still says it.
+	const canaryFacts = { load: null, loaded: null, thinkingLevel: null };
 	const recordTouch = async (value) => {
 		const event = cleanTouch(value);
 		if (!event) return;
@@ -403,6 +404,7 @@ export async function runJob(job, deps) {
 		return result && typeof result === "object" && (touches.length || touchLineageSkipped) ? { ...result, ...(touches.length ? { touches } : {}), ...(touchLineageSkipped ? { touchLineageSkipped } : {}) } : result;
 	} catch (error) {
 		if (canaryFacts.load !== null && error && typeof error === "object") error.canaryLoad = canaryFacts.load;
+		if (canaryFacts.thinkingLevel !== null && error && typeof error === "object") error.thinkingLevel = canaryFacts.thinkingLevel;
 		if (error && typeof error === "object") {
 			const ran = error.loaded ?? null;
 			// A throw that already holds what the container said (`InfraRetry`'s `loaded`) came out of the run's own wrapper before
@@ -417,8 +419,8 @@ export async function runJob(job, deps) {
 }
 
 function withCanaryLoad(result, facts) {
-	if (result === null || typeof result !== "object" || (facts.load === null && facts.loaded === null)) return result;
-	return { ...result, ...(facts.load !== null ? { canaryLoad: facts.load } : {}), ...(facts.loaded !== null ? { loaded: facts.loaded } : {}) };
+	if (result === null || typeof result !== "object" || (facts.load === null && facts.loaded === null && (facts.thinkingLevel ?? null) === null)) return result;
+	return { ...result, ...(facts.load !== null ? { canaryLoad: facts.load } : {}), ...(facts.loaded !== null ? { loaded: facts.loaded } : {}), ...((facts.thinkingLevel ?? null) !== null ? { thinkingLevel: facts.thinkingLevel } : {}) };
 }
 
 async function runJobInner(job, deps) {
@@ -1782,7 +1784,16 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				if (hostName && forkSource.manifest.host !== normalizeHost(hostName)) return await forkRefusal("fork-source-host-mismatch");
 			}
 		}
-		if (job.thinkingLevel !== undefined && (!FORK_THINKING_LEVELS.includes(job.thinkingLevel) || !(await checkThinking(job)))) return await forkRefusal("thinking-level-unsupported");
+		// A managed fork's level is a person's choice for one frozen model, checked strictly (issue #648). Since issue #1409 a
+		// job without `fork` carries its trigger's `run.thinkingLevel`, which is a request: each model it runs on takes pi's
+		// nearest level, in the runner, so a fallback that lacks it never refuses the job here. Only a value outside pi's
+		// seven is refused, before spend; the loader never writes one, so such a job was made by hand or by a corrupt store.
+		if (job.thinkingLevel !== undefined && job.fork !== undefined && (!FORK_THINKING_LEVELS.includes(job.thinkingLevel) || !(await checkThinking(job)))) return await forkRefusal("thinking-level-unsupported");
+		if (job.thinkingLevel !== undefined && job.fork === undefined && !FORK_THINKING_LEVELS.includes(job.thinkingLevel)) {
+			await comment(job, THINKING_LEVEL_INVALID_COMMENT);
+			log("refused_thinking_level_invalid", { kind: job.kind ?? null });
+			return { outcome: "policy", reason: "thinking-level-unsupported", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false }; // return => not retried
+		}
 		if (job.parkedReply === true && !isParked(job)) {
 			log("refused_not_parked", { kind: job.kind ?? null });
 			await parkedLabel(job, false);
@@ -3087,7 +3098,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		if (privateGrant.length > 0) privateFacts.value = { ids: privateGrant.map((e) => e.id), basis: egress?.proxy ? "proxy" : "unenforced" };
 		if (notional.size > 0) notionalFacts.value = [...notional].sort();
 		containerAsked = true;
-		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => runContainer({ job: containerJob, token, prepared, checkSecretFilesPlacement: () => checkSecretFilesPlacement(job, { prepared }), secrets, ...(mainDeclared !== null ? { mainCredential: mainDeclared } : {}), ...(roleDeclared !== null ? { secondaryCredential: roleDeclared } : {}), ...(Object.keys(secretFiles).length > 0 ? { secretFiles } : {}), ...(subscriptionAuth.length ? { subscriptionAuth } : {}), ...(bundleKeys !== null ? { bundleKeys } : {}), user: jobUser?.user ?? null, home: jobUser?.home ?? null, relabel: jobUser?.relabel === true, ...(modelEndpoints?.endpoints?.length > 0 ? { modelEndpoints } : {}), ...(privateGrant.length > 0 ? { privateEndpoints: privateGrant } : {}), ...(exitAuth ? { exitAuth: true } : {}), ...(transcriptStderr ? { transcriptStderr: true } : {}), ...(steerStdin ? { steerStdin: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(Number.isSafeInteger(jobUser?.hostCpus) ? { hostCpus: jobUser.hostCpus } : {}), ...(Number.isSafeInteger(cpuBudgetCenti) ? { cpuBudgetCenti } : {}), ...(Array.isArray(jobUser?.unenforced) && jobUser.unenforced.length > 0 ? { unenforced: jobUser.unenforced } : {}), ...(checkpointArgs !== null ? { recover: true, recovering: isRecovery, checkpoint: checkpointArgs } : {}), ...(activityWatch !== null ? { activityWatch, onActivityArmed: deps.onActivityArmed ?? null, requestStop: deps.requestStop ?? null, noteActivity: deps.noteActivity ?? null, ...(credentialRefresh !== null ? { credentialRefresh } : {}) } : {}), ...(timeLimit !== null ? { timeLimit } : {}) }), credentialFacts);
+		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => runContainer({ job: containerJob, token, prepared, checkSecretFilesPlacement: () => checkSecretFilesPlacement(job, { prepared }), secrets, ...(mainDeclared !== null ? { mainCredential: mainDeclared } : {}), ...(roleDeclared !== null ? { secondaryCredential: roleDeclared } : {}), ...(Object.keys(secretFiles).length > 0 ? { secretFiles } : {}), ...(subscriptionAuth.length ? { subscriptionAuth } : {}), ...(bundleKeys !== null ? { bundleKeys } : {}), user: jobUser?.user ?? null, home: jobUser?.home ?? null, relabel: jobUser?.relabel === true, ...(modelEndpoints?.endpoints?.length > 0 ? { modelEndpoints } : {}), ...(privateGrant.length > 0 ? { privateEndpoints: privateGrant } : {}), ...(exitAuth ? { exitAuth: true } : {}), ...(transcriptStderr ? { transcriptStderr: true } : {}), ...(steerStdin ? { steerStdin: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(Number.isSafeInteger(jobUser?.hostCpus) ? { hostCpus: jobUser.hostCpus } : {}), ...(Number.isSafeInteger(cpuBudgetCenti) ? { cpuBudgetCenti } : {}), ...(Array.isArray(jobUser?.unenforced) && jobUser.unenforced.length > 0 ? { unenforced: jobUser.unenforced } : {}), ...(checkpointArgs !== null ? { recover: true, recovering: isRecovery, checkpoint: checkpointArgs } : {}), ...(activityWatch !== null ? { activityWatch, onActivityArmed: deps.onActivityArmed ?? null, requestStop: deps.requestStop ?? null, noteActivity: deps.noteActivity ?? null, ...(credentialRefresh !== null ? { credentialRefresh } : {}) } : {}), ...(timeLimit !== null ? { timeLimit } : {}) }), credentialFacts);
 		const answeredPark = prepared.session?.parkedSource;
 		// A phrase-prefixed comment uses ordinary routing, but resuming this exact parked transcript still
 		// answers its question. A held receipt also identifies an answer whose legacy source cannot be proved.
@@ -3139,6 +3150,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// the field). Every result and every throw below carries it, so a retried attempt's record says what it used too.
 		resources = ranResources ?? null;
 		if (deps.canaryFacts && job.packageCanary !== undefined) deps.canaryFacts.load = canaryLoadOfRun ?? null;
+		// Issue #1409: the level the session ran at, carried on every way out like the canary's load, for the record's `thinking`.
+		if (deps.canaryFacts && thinkingOfRun !== null) deps.canaryFacts.thinkingLevel = thinkingOfRun;
 		if (deps.canaryFacts && loadedOfRun !== null) deps.canaryFacts.loaded = loadedWithBase(loadedWithImage(loadedOfRun, img), baseSha);
 		progress = ranProgress ?? null;
 		// Issue #596: CONFIRMED killed for memory. The image's supervisor (image/runner/src/supervise.mjs) outlives the runner,

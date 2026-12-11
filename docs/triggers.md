@@ -40,7 +40,7 @@ A trigger's page has three editors, and no key has two:
   `secretBundle`, `resume`, `awaitInput`, `waitFor`, `replicas`, `instructions`, `task`, `folder`, `repository`, `command`,
   `worker`, `github`, `mayMerge`, `mergeGrant`, `portfolio`, `roadmap`, `roadmapDrive`, `gates`, `gateTimeout`,
   `gateBudgetRaiseUsd`, `idleTimeoutMinutes`, `stallTimeoutMinutes`, `maxMinutes`, `privateEndpoints`, `locks`,
-  `auxiliaryModels` and `retainSandbox` in one more, its value as JSON (empty removes the key). It is `trigger-run-set`,
+  `thinkingLevel`, `auxiliaryModels` and `retainSandbox` in one more, its value as JSON (empty removes the key). It is `trigger-run-set`,
   a person's alone: no tool, no agent token and no page a job wrote reaches it. Its preview says a change that widens what
   the jobs may do on a line of its own (the image always, what they run with their credentials inside), the loader's
   refusal in its own words, and its Undo puts the key back where it was. A merge grant's mode stays the two buttons on its
@@ -556,7 +556,8 @@ a resident entry that lists more than four models, or has `pages`, needs version
 `console` (the [fleet chat](fleet-chat.md)) needs version 16; [a cron trigger on a repository](#a-cron-trigger-on-a-repository),
 a model role that lists `candidates` ([model roles](model-roles.md#candidates-what-each-host-has)), or a resident entry
 with `starter` ([starters](starters.md)), needs version 17; a resident entry with `messages` or `forgeRead`
-([its messages](residents.md#its-messages)) needs version 18; `locks` (named locks) needs version 19. A trigger's own `"starter"` tag, which a starter's Confirm
+([its messages](residents.md#its-messages)) needs version 18; `locks` (named locks) needs version 19; `thinkingLevel`
+([thinking level](#thinking-level)) needs version 20. A trigger's own `"starter"` tag, which a starter's Confirm
 writes, needs no version: every loader ignores a trigger's keys other than `on` and `run`, so the tag changes nothing it runs.
 A file without a field or value
 needing a newer version still needs only version 1. A
@@ -683,6 +684,10 @@ how a run is followed or picked up, and that page's Edit form and `dispatch_trig
   watch rule takes none. The jobs a trigger queues carry the names, and the worker also reads them from this file, so a
   lock you add reaches the jobs already queued, and a lock you remove still holds them: cancel one, or let it run. A
   job chained after a run takes no lock, and neither does a fork ([named locks](locks.md)).
+
+- `"thinkingLevel": "xhigh"` sets how hard the trigger's jobs think: one of `off`, `minimal`, `low`, `medium`, `high`,
+  `xhigh` and `max`. Without it a job runs at pi's default, `medium`. Each model a job runs on takes the nearest level
+  it has, so a fallback model never refuses the job ([thinking level](#thinking-level)).
 
 - `"skillsDir"` points at a directory of skills on the worker host. The layout is the same as your own
   `~/.pi/agent/skills`, which uses `<name>/SKILL.md`. They are copied into that trigger's jobs. They are
@@ -1098,6 +1103,46 @@ space, more than 64 characters) now refuses the whole file, in the worker and in
 does a misspelled key such as `modelId`. A `null` value is still accepted on every trigger type and
 means the deployment default, as it did before. Run `pi-dispatch doctor` after upgrading to see any such
 line.
+
+## Thinking level
+
+A trigger can set the thinking level of every job it makes (issue #1409), so the jobs that build, fix, review,
+deploy or bench think hard while small jobs stay at pi's default:
+
+```json
+{ "on": { "type": "label", "any": ["pi:fix"] },
+  "run": { "kind": "github", "flow": "fix", "provider": "anthropic", "model": "claude-sonnet-5-5",
+           "models": ["anthropic/claude-sonnet-5-5", "openai/gpt-4o"], "fallbackModels": ["openai/gpt-4o"],
+           "thinkingLevel": "xhigh" } }
+```
+
+- `"thinkingLevel"` is one of pi's seven levels: `off`, `minimal`, `low`, `medium`, `high`, `xhigh` and `max`. Any
+  other value, or a near miss such as `thinking` or `reasoningEffort`, refuses the whole file, and the refusal names the
+  key and the list. Without it nothing changes: the job runs at pi's default, `medium`, and its queued data has no such
+  key. It works on every trigger type but a watch rule, whose run keys are a closed list that refuses it.
+- **Each model runs at the nearest level it has.** The level is a request, never a reason to refuse a model: the job's
+  model, or a fallback on a later attempt ([model failover](model-failover.md)), runs at pi's own
+  `clampThinkingLevel` for that model. That is the level itself where the model has it, else the nearest level above it,
+  else the nearest below, and `off` on a model without reasoning. So `xhigh` on a model that stops at `high` runs at
+  `high`, and on a model whose `xhigh` is withheld but whose `max` is mapped it runs at `max`, which costs more.
+- **The run record says which level ran.** A job that asked for a level records `thinking: { requested, effective }`:
+  what the trigger asked for and the level its session started at, off the runner's signed exit line (`effective` is
+  null when no container reported one). The worker log of the job says the same (`thinking_level`).
+- **Everything the trigger queues carries it**: a forge job of any kind, a cron run (on a folder or a repository), a
+  local event command, a roadmap drive's start, the console's re-run, a recovery, a retry and a job chained after a
+  run (from its parent's data, never from the request file). A resumed session runs at the trigger's level, not the
+  level its transcript holds, and the transcript is written the level that ran.
+- **A managed fork keeps its own rule.** A level picked in the fork form is checked against the one model the fork runs
+  and refused as `thinking-level-unsupported` when that model does not have it ([chat](chat.md)). A fork with no level
+  picked continues at the level its source transcript holds, which is the trigger's level as the source's model ran it.
+- **Older hosts and images wait or refuse; none runs it at `medium`.** The field makes the file `"version": 20` and
+  the job's data version 20, so an older worker holds every job and an older receiver keeps its last good file. A job
+  that reached the worker without the level its trigger sets (a stale receiver, or the level added after it was queued)
+  is refused as `trigger-skew`. A job image must declare `runThinkingLevel`; an older one is refused before anything is
+  spent as `job-image-run-thinking-level-unsupported` ([job image](job-image.md)). `pi-dispatch triggers check` lists
+  each trigger's level by row.
+- A person sets it on the [trigger's page](console.md#what-a-triggers-jobs-get) under Set by a person here; raising
+  it is said in the preview as more spend. No `dispatch_*` tool can set it.
 
 ## Choosing randomly from a reviewed pool
 

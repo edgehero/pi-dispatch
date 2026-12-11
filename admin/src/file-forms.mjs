@@ -33,6 +33,7 @@ import { basename } from "node:path";
 import { ANSWER_ID_RE } from "@edgehero/pi-dispatch/answerer";
 import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 import { WATCH_ID_RE } from "@edgehero/pi-dispatch/watch-contract";
+import { FORK_THINKING_LEVELS } from "@edgehero/pi-dispatch/fork-job";
 import { dryRunFs } from "./console/actions.mjs";
 import { TRIGGER_RUN_PERSON_KEYS, fileFormValueDigest } from "./file-form-fields.mjs";
 import { writeInputs } from "./read-model.mjs";
@@ -73,6 +74,9 @@ const grew = (before, after) => (num(after) !== null && (num(before) === null ||
  * What a change of `run.<key>` lets its jobs do that they could not, on its own line (the owner's decision: a change that
  * widens what jobs may do, merging, egress, private endpoints, the job image, shows on its own line), or null.
  */
+/** pi's thinking levels in order (`FORK_THINKING_LEVELS`), for whether a change of `run.thinkingLevel` raises it. */
+const THINKING_ORDER = FORK_THINKING_LEVELS;
+
 const WIDENS = Object.freeze({
   image: (b, a) => `The job image: what its jobs run, with their credentials inside, is ${a === undefined ? "each host's own job image" : a}${b === undefined ? ", where it was each host's own" : `, where it was ${b}`}.`,
   command: (b, a) => (a !== undefined ? `What runs: the command ${short(String(a))}, inside its job's container.` : null),
@@ -90,6 +94,9 @@ const WIDENS = Object.freeze({
   secretBundle: (b, a) => (b === false && a !== false ? "Credentials: its jobs get their project's secret bundle." : null),
   github: (b, a) => (a === true && b !== true ? "A forge token: its jobs get the per-job GitHub token." : null),
   auxiliaryModels: (b, a) => (added(b, a).length ? `Billing: its jobs may also bill ${listed(added(b, a))}.` : null),
+  // Issue #1409: a higher thinking level is more output tokens on every call its jobs make, so a raise is said on its own
+  // line. pi's order, `THINKING_ORDER`; an unknown word is the loader's refusal, never a widening this line can judge.
+  thinkingLevel: (b, a) => (THINKING_ORDER.indexOf(a) > THINKING_ORDER.indexOf(b ?? "medium") ? `Spend: its jobs think at ${a}${b === undefined ? ", where they used pi's default, medium" : `, where they thought at ${b}`}, which is more tokens on every call (each model runs at the nearest level it has).` : null),
   replicas: (b, a) => (grew(b ?? 1, a) ? `Spend: each event starts up to ${a} sandboxes.` : null),
   gateBudgetRaiseUsd: (b, a) => (grew(b, a) ? `Spend: an approval may raise a job's cap by up to $${a}.` : null),
   maxMinutes: (b, a) => (a === undefined && b !== undefined ? "Time: its jobs run under the deployment's time limit." : grew(b, a) ? `Time: its jobs may run up to ${a} minutes.` : null),

@@ -607,6 +607,9 @@ function runFieldsOf(entry, flow) {
     // Issue #1394: the named locks the trigger names, as the filters carry them; the worker takes the union with its own
     // live file, so a console job waits for a lock exactly as a receiver one does.
     ...(run.locks !== undefined ? { locks: run.locks } : {}),
+    // Issue #1409: the thinking level the trigger asks for, as the filters carry it; each model the job runs on takes the
+    // nearest level it has, so a console job thinks exactly as a receiver one does.
+    ...(run.thinkingLevel !== undefined ? { thinkingLevel: run.thinkingLevel } : {}),
     ...(run.provider !== undefined ? { provider: run.provider } : {}),
     ...(run.model !== undefined ? { model: run.model } : {}),
     ...(run.maxTurns !== undefined ? { maxTurns: run.maxTurns } : {}),
@@ -675,6 +678,8 @@ function runFieldsSummary(job) {
     ...(Array.isArray(job.privateEndpoints) && job.privateEndpoints.length > 0 ? { privateEndpoints: job.privateEndpoints } : {}),
     // Issue #1394: the named locks it waits for, by name.
     ...(Array.isArray(job.locks) && job.locks.length > 0 ? { locks: job.locks } : {}),
+    // Issue #1409: the thinking level it asks for, a closed word.
+    ...(typeof job.thinkingLevel === "string" ? { thinkingLevel: job.thinkingLevel } : {}),
     ...(job.mayMerge === true ? { mayMerge: true } : {}),
   };
 }

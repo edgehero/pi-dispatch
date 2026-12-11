@@ -634,6 +634,11 @@ export const AUTHORED_NARROWING_FIELDS = Object.freeze([
 	Object.freeze({ key: "idleTimeoutMinutes", authored: (v) => v !== undefined && v !== null }),
 	Object.freeze({ key: "stallTimeoutMinutes", authored: (v) => v !== undefined && v !== null }),
 	Object.freeze({ key: "maxMinutes", authored: (v) => v !== undefined && v !== null }),
+	// Issue #1409: a trigger's thinking level. Dropped by a service below the version floor, or a current one reading a dead
+	// inode, every job runs at pi's default, `medium`, on a clean record. A managed fork is `exempt`: its level is the one a
+	// person chose for it, and with none chosen it continues at the level its source transcript holds
+	// (`INT-MANAGED-FORK-CONTRACT`), so a fork that carries none has dropped nothing.
+	Object.freeze({ key: "thinkingLevel", authored: (v) => v !== undefined && v !== null, exempt: (job) => job?.fork !== undefined }),
 ]);
 
 export function makeCheckWaitSkew({ triggersPath, fs = nodeFs }) {
@@ -681,7 +686,7 @@ export function makeCheckWaitSkew({ triggersPath, fs = nodeFs }) {
 		if (file.newer) return { newer: true };
 		// The field arrived. Whether its conditions are SATISFIED is the gate's business, not this check's.
 		const waitArrived = Array.isArray(job?.waitFor) && job.waitFor.length > 0;
-		const missing = AUTHORED_NARROWING_FIELDS.filter((row) => job?.[row.key] === undefined || job[row.key] === null);
+		const missing = AUTHORED_NARROWING_FIELDS.filter((row) => row.exempt?.(job) !== true && (job?.[row.key] === undefined || job[row.key] === null));
 		if (waitArrived && missing.length === 0) return { ok: true };
 
 		const triggers = file.triggers;

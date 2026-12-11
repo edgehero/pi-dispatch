@@ -74,7 +74,7 @@ test("run.locks refuses anything but 1 to 4 distinct names, beside replicas, and
 
 test("the list rides every job a trigger queues: cron, a cron run on a repository, a local event, a forge job and a drive start, stamped 19", async () => {
 	assert.equal(JOB_DATA_FIELD_VERSIONS.locks, 19);
-	assert.equal(JOB_DATA_VERSION, 19);
+	assert.ok(JOB_DATA_VERSION >= 19, "a later field (issue #1409's thinking level at 20) raises the build's version, never the lock's");
 	const cron = withJobDataVersion({ ...localRunData(load(CRON).run), trigger: { id: "bench" } });
 	assert.deepEqual(cron.locks, ["evupilot-test-stack", "bench"]);
 	assert.equal(cron.dataVersion, 19, "a job carrying it is stamped with the version that knows it");

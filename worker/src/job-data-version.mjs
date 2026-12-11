@@ -17,7 +17,7 @@
 import { neededVersion, valueNeededVersion } from "./store-version.mjs";
 
 /** The highest job data version this build reads. */
-export const JOB_DATA_VERSION = 19;
+export const JOB_DATA_VERSION = 20;
 
 /**
  * Each job data field that needs a version above 1, with the version that introduced it.
@@ -50,8 +50,12 @@ export const JOB_DATA_VERSION = 19;
  * a person's label job, without checking at pickup that drive is still on and nothing stopped it, and without its note.
  * `locks` (issue #1394), at 19: the named locks the job was queued with. An older worker ignores them and runs the job
  * beside the jobs it was meant to wait for, on a host whose own triggers file does not name the lock.
+ * `thinkingLevel` (issue #1409), at 20: a trigger's thinking level, which every job it queues now carries. An older worker
+ * would read it as a managed fork's level: checked strictly against the primary model alone and handed to a runner that
+ * refuses a fallback without it, after the container started. A fork's own chosen level is stamped too, so in a mixed
+ * fleet such a fork waits for an upgraded worker rather than run on one that cannot tell the two apart.
  */
-export const JOB_DATA_FIELD_VERSIONS = Object.freeze({ packageCanary: 2, excludeExtensions: 3, excludeExtensionTools: 3, idleTimeoutMinutes: 4, stallTimeoutMinutes: 4, maxMinutes: 4, mayMerge: 5, mayMergePolicy: 5, localEvent: 6, worker: 6, modelSelection: 7, modelSelectionGeneration: 7, privateEndpoints: 8, secretFiles: 9, duplicateOf: 10, windowEndsAt: 10, auxiliaryModels: 11, maxSubscriptionUsd: 12, deferredStart: 14, deferredStartWake: 14, questionAnswer: 15, questionContinuation: 15, cron: 16, mergeReview: 17, startedBy: 18, roadmapDrive: 18, locks: 19 });
+export const JOB_DATA_FIELD_VERSIONS = Object.freeze({ packageCanary: 2, excludeExtensions: 3, excludeExtensionTools: 3, idleTimeoutMinutes: 4, stallTimeoutMinutes: 4, maxMinutes: 4, mayMerge: 5, mayMergePolicy: 5, localEvent: 6, worker: 6, modelSelection: 7, modelSelectionGeneration: 7, privateEndpoints: 8, secretFiles: 9, duplicateOf: 10, windowEndsAt: 10, auxiliaryModels: 11, maxSubscriptionUsd: 12, deferredStart: 14, deferredStartWake: 14, questionAnswer: 15, questionContinuation: 15, cron: 16, mergeReview: 17, startedBy: 18, roadmapDrive: 18, locks: 19, thinkingLevel: 20 });
 
 /**
  * Each EXISTING top-level field whose range a later release widens, as `field -> (value) => version` (the shared rule,

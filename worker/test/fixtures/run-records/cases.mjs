@@ -160,6 +160,8 @@ export function caseInput(name) {
 						trigger: { kind: "issue_comment", matched: { index: 3, type: "comment" } },
 						recoveryOf: "gh-9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
 						fork: { id: hex(32, "a"), fromJob: "gh-5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d", fromEntry: "0a1b2c3d", position: "at", sourceDigest: hex(64, "b"), rootKey: hex(32, "c") },
+						// Issue #1409: the thinking level the job asked for (a fork's chosen one here, a trigger's elsewhere).
+						thinkingLevel: "xhigh",
 						steer: true,
 						canary: { sourceJobId: "gh-5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d", role: "fast", candidate: "anthropic/claude-haiku-4-5" },
 						purpose: "answer-draft",
@@ -199,6 +201,8 @@ export function caseInput(name) {
 					recoverSkipped: "base-unprimed",
 					checkpoints: { written: 3, failed: 0, skipped: 1 },
 					forkSource: { saved: false, reason: "fork-source-capacity", pointSkipped: "fork-timeout" },
+					// Issue #1409: the level the session ran at, off the runner's exit line.
+					thinkingLevel: "high",
 					steered: { delivered: 2, late: 1, withdrawn: 0 },
 					steerSkipped: "no-inbox",
 					secretFiles: ["DEVICE_SSH_KEY"],

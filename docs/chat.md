@@ -334,7 +334,10 @@ choices follow the current trigger and deployment policy; thinking levels are ac
 supports them. Since pi 1.6.1 that excludes `off` on the Claude 5.5 models served through Amazon Bedrock, GitHub
 Copilot, Cloudflare AI Gateway and Vercel AI Gateway: pi would run such a request at the model's lowest level, so a
 fork asking for `off` there is refused as `thinking-level-unsupported` rather than charged for thinking it did not
-ask for. A fork may itself be forked later.
+ask for. A fork with no level chosen continues at the level its source transcript holds: when the trigger sets
+[`run.thinkingLevel`](triggers.md#thinking-level), that is the trigger's level as the source's model ran it, and the
+fork does not take the trigger's level as a choice of its own (which would be refused for a model that lacks it). A
+fork may itself be forked later.
 
 Only listed positions are available. Before the first user message means restart from the source's original base.
 Other positions require a retained workspace snapshot paired with that exact transcript point; an older transcript

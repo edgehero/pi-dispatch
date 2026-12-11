@@ -192,7 +192,7 @@ const triggersPathWith = (doc) => {
 };
 
 test("triggers: the shipped tables hold the rule, against the run keys and blocks the loader reads", () => {
-	assert.equal(TRIGGERS_FILE_VERSION, 19, "run.locks (issue #1394) at 19; a resident entry with messages or forgeRead (issues #1266, #1263) at 18; a cron run on a repository (issue #834) and a model role listing candidates (issue #1193) at 17; a resident entry with console (issue #1191) at 16; a resident entry listing more than four models (issue #1163) at 15; the residents block (issue #1136) at 14; a fresh-mode question trigger (issue #917) at 13; a random pool's weights, and a declared key on an answer rule or the zeroTouch block, at 12");
+	assert.equal(TRIGGERS_FILE_VERSION, 20, "run.thinkingLevel (issue #1409) at 20; run.locks (issue #1394) at 19; a resident entry with messages or forgeRead (issues #1266, #1263) at 18; a cron run on a repository (issue #834) and a model role listing candidates (issue #1193) at 17; a resident entry with console (issue #1191) at 16; a resident entry listing more than four models (issue #1163) at 15; the residents block (issue #1136) at 14; a fresh-mode question trigger (issue #917) at 13; a random pool's weights, and a declared key on an answer rule or the zeroTouch block, at 12");
 	// Issue #1136: the first block row, and the only one: a file holding the block, even an empty one, needs 14. Issue
 	// #1163: its value rule, more than four models in an entry, needs 15.
 	assert.deepEqual({ ...TRIGGERS_BLOCK_VERSIONS }, { residents: 14 });
@@ -525,26 +525,41 @@ const OTHER_DOMAINS = Object.freeze([
 	},
 	{
 		name: "FORK_THINKING_LEVELS",
-		refused: null,
 		members: () => [...FORK_THINKING_LEVELS],
 		baseline: ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
 		what: (m) => `the thinking level ${JSON.stringify(m)}`,
-		// Only a queued fork job carries it (the console's); no triggers file does.
-		refusal: "an older worker refuses a job carrying it as thinking-level-unsupported",
-		probes: [{ table: "jobTable", field: "thinkingLevel", doc: (m) => ({ kind: "github", flow: "fix", thinkingLevel: m }) }],
+		// A queued fork job carries it (the console's), and since issue #1409 a trigger's `run.thinkingLevel` and every job it queues.
+		refused: "run.thinkingLevel must be one of",
+		refusal: `${LOADER_REFUSES} when a run.thinkingLevel names it, and an older worker refuses a job carrying it as thinking-level-unsupported`,
+		probes: [
+			// Declared at the field's own version (issue #1409), so the loader judges the value and not the stamp.
+			{ table: "runValueTable", field: "thinkingLevel", doc: (m) => ({ version: TRIGGER_RUN_FIELD_VERSIONS.thinkingLevel, ...oneTrigger(LABEL_ON, { kind: "github", flow: "fix", thinkingLevel: m }) }) },
+			{ table: "jobTable", field: "thinkingLevel", doc: (m) => ({ kind: "github", flow: "fix", thinkingLevel: m }) },
+		],
 		widened: "ultra",
 	},
 ]);
 const probeNeeds = ({ table, doc }, member, tables) => (table === "jobTable" ? jobDataVersionFor(doc(member), { valueTable: tables.jobTable ?? JOB_DATA_VALUE_VERSIONS }) : triggersFileVersionFor(doc(member), tables));
+/**
+ * What a new member must need in a probe's store: more than any listed member needs there. That is 2 for a field every
+ * build reads (a listed member needs 1); issue #1409 made `thinkingLevel` a field of its own version (20, in both the job
+ * data and the triggers file's `run`), so a member newer than the list must need more than that field does, or a worker of
+ * this release would read it as its own and refuse the job where a stamp makes it wait.
+ */
+const neededAbove = (domain, probe) => Math.max(...domain.baseline.map((member) => probeNeeds(probe, member, {}))) + 1;
 const domainProblems = (domain, members, tables = {}) =>
 	members
 		.filter((member) => !domain.baseline.includes(member))
-		.filter((member) => domain.probes.some((probe) => probeNeeds(probe, member, tables) < 2))
-		.map((member) => `${domain.what(member)} is newer than issue #761's list: ${domain.refusal}, so ${domain.probes.map(({ table, field }) => `${TABLE_NAMES[table]}.${field}`).join(" and ")} ${domain.probes.length > 1 ? "each need" : "needs"} a rule answering 2 or more for it`);
-/** The injected tables a rule in each of `probes` makes: the probe's own, else one answering 2 for a value holding `needle`. */
-const rulesFor = (probes, needle) => {
+		.filter((member) => domain.probes.some((probe) => probeNeeds(probe, member, tables) < neededAbove(domain, probe)))
+		.map((member) => `${domain.what(member)} is newer than issue #761's list: ${domain.refusal}, so ${domain.probes.map(({ table, field }) => `${TABLE_NAMES[table]}.${field}`).join(" and ")} ${domain.probes.length > 1 ? "each need" : "needs"} a rule answering ${Math.max(...domain.probes.map((probe) => neededAbove(domain, probe)))} or more for it`);
+/** The injected tables a rule in each of the domain's probes makes: the probe's own, else one answering `neededAbove` for a value holding `needle`. */
+const rulesFor = (domain, probes, needle) => {
 	const tables = {};
-	for (const { table, field, rule } of probes) tables[table] = Object.freeze({ ...tables[table], [field]: rule ? rule(needle) : (value) => (JSON.stringify(value ?? null).includes(JSON.stringify(needle)) ? 2 : 1) });
+	for (const probe of probes) {
+		const { table, field, rule } = probe;
+		const answer = neededAbove(domain, probe);
+		tables[table] = Object.freeze({ ...tables[table], [field]: rule ? rule(needle) : (value) => (JSON.stringify(value ?? null).includes(JSON.stringify(needle)) ? answer : 1) });
+	}
 	return tables;
 };
 
@@ -562,8 +577,8 @@ test("closed domains: each of those checks refuses a widened list without a rule
 		const widened = [...domain.members(), domain.widened];
 		const needle = domain.widened.split(":").pop();
 		assert.equal(domainProblems(domain, widened).length, 1, domain.name);
-		assert.deepEqual(domainProblems(domain, widened, rulesFor(domain.probes, needle)), [], domain.name);
-		if (domain.probes.length > 1) assert.equal(domainProblems(domain, widened, rulesFor(domain.probes.slice(1), needle)).length, 1, `${domain.name}: every store that carries it needs the rule`);
+		assert.deepEqual(domainProblems(domain, widened, rulesFor(domain, domain.probes, needle)), [], domain.name);
+		if (domain.probes.length > 1) assert.equal(domainProblems(domain, widened, rulesFor(domain, domain.probes.slice(1), needle)).length, 1, `${domain.name}: every store that carries it needs the rule`);
 	}
 	assert.deepEqual(domainProblems(OTHER_DOMAINS.find((d) => d.name === "PR_ACTIONS"), [...perForge(PR_ACTIONS), "github:edited"]), [
 		'the github pull_request action "edited" is newer than issue #761\'s list: an older loader refuses the whole triggers file as broken, so TRIGGER_VALUE_VERSIONS.on needs a rule answering 2 or more for it',

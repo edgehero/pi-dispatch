@@ -236,6 +236,9 @@ const ROWS = [
 	// ── Models and providers ────────────────────────────────────────────────────────────────────────────────────────
 	["model-unknown", modelUnknownComment(null), "Check the trigger's model and provider names, or fix the overlay `models.json` that `pi-dispatch doctor` names."],
 	["model-failover-no-candidate", "Stopped before starting: none of this job's reviewed models can run safely, so no container was started and nothing was spent.", "Check the trigger's run.fallbackModels, its allowed list, provider credentials, pricing and egress. The worker log names each skipped model and its fixed reason."],
+	// Issue #1409: two paths, a fork's chosen level its model lacks and a job whose level is not one of pi's seven, so one
+	// general sentence (the header's third kind).
+	["thinking-level-unsupported", "Refused: this job asks for a thinking level its model does not support, or one that is not a pi thinking level, so no container was started and nothing was spent. Not run.", "For a fork, pick a level the chosen model has, or none. For a trigger, check `run.thinkingLevel`: it is one of off, minimal, low, medium, high, xhigh and max."],
 	["auth-policy-invalid", "Stopped before starting: the configured subscription connection cannot authorize this job (auth-policy-invalid). No container was started and nothing was spent.", "Run `pi-dispatch auth status` on the connection owner host, check its adapter, quota and finite model policy, then reconnect or authorize one ordinary trial when appropriate."],
 	// Issue #1397: a Google AI Ultra row's two refusals, each naming its field. A policy that does not parse fails closed for
 	// every job on the host, so the sentence names the policy, not a connection.
@@ -287,6 +290,7 @@ const ROWS = [
 	["job-image-recover-unsupported", imageRefusal("support for continuing a lost run", "its runner would ignore `run.recover`"), REBUILD],
 	["job-image-secret-files-unsupported", imageRefusal("secret files", "it cannot verify their owner, permissions and paths"), REBUILD],
 	["job-image-steer-unsupported", imageRefusal("support for receiving messages while it runs", "its runner would ignore `run.steer`"), REBUILD],
+	["job-image-run-thinking-level-unsupported", imageRefusal("support for a trigger's thinking level", "its runner would run the job at pi's default level instead of `run.thinkingLevel`"), REBUILD],
 	["job-image-sandbox-layout-unsupported", imageRefusal("support for a venue that copies the job's files into its sandbox", "its runner would not find them"), REBUILD],
 	["job-image-observable-runner-unsupported", imageRefusal("support for a venue whose sandbox must observe the runner", "the job could reach neither its model nor anything else"), REBUILD],
 	// ── The venue and the host ──────────────────────────────────────────────────────────────────────────────────────

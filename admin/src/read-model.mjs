@@ -34,6 +34,7 @@ import { MODEL_WHY, providerFailureOf } from "@edgehero/pi-dispatch/model-failov
 import * as nodeFs from "node:fs";
 import { declaredLocks } from "@edgehero/pi-dispatch/triggers-file";
 import { LOCK_HOLDER_JOB_RE, holderOf, lockClaimKey, lockFactsKey, lockQueueKey } from "@edgehero/pi-dispatch/named-locks";
+import { FORK_THINKING_LEVELS } from "@edgehero/pi-dispatch/fork-job";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import { GIT_READ_FLAGS } from "@edgehero/pi-dispatch/git-hardening";
@@ -4281,6 +4282,8 @@ export function normalizeTriggerForDisplay(entry) {
     ...(Array.isArray(run.privateEndpoints) && run.privateEndpoints.length > 0 && run.privateEndpoints.every((id) => typeof id === "string") && { privateEndpoints: [...run.privateEndpoints] }),
     // Issue #1394: the named locks its jobs hold one at a time, by name.
     ...(Array.isArray(run.locks) && run.locks.length > 0 && run.locks.every((name) => typeof name === "string") && { locks: [...run.locks] }),
+    // Issue #1409: the thinking level its jobs ask pi for, a closed word, only where the file sets one.
+    ...(typeof run.thinkingLevel === "string" && FORK_THINKING_LEVELS.includes(run.thinkingLevel) && { thinkingLevel: run.thinkingLevel }),
   };
   switch (on.type) {
     case "watch":

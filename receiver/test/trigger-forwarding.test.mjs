@@ -69,6 +69,8 @@ const MAX_RUN = {
 	// Issue #644: the progress tool and the forge status comment. Only `true` rides the job, so `true` here.
 	progress: true,
 	statusComment: true,
+	// Issue #1409: the thinking level its jobs ask pi for. A route that drops it runs the job at pi's default.
+	thinkingLevel: "xhigh",
 };
 // The loader refuses some fields together (flow with command, command with instructions, waitFor with
 // replicas), so each entry is loaded twice and the two variants between them set every field.
@@ -166,8 +168,8 @@ function drive(forge, route, triggers) {
 // One triggers file holding ONE entry, so the only rule a delivery can match is the maximal one.
 function load(forge, entry, variant) {
 	const raw = { on: entry.on, run: { kind: forge, ...MAX_RUN, ...variant, ...(entry.extra ?? {}) } };
-	// The maximal fixture declares the newest trigger field it uses (locks, issue #1394, at 19).
-	const json = JSON.stringify({ version: 19, triggers: [raw] });
+	// The maximal fixture declares the newest trigger field it uses (thinkingLevel, issue #1409, at 20).
+	const json = JSON.stringify({ version: 20, triggers: [raw] });
 	const [normalized] = parseTriggers(json, "/t.json");
 	const cfg = {};
 	const res = reloadTriggers({ PI_TRIGGERS_FILE: "/t.json" }, cfg, { fileExists: () => true, readFile: () => json });
@@ -235,8 +237,8 @@ for (const [forge, entries] of Object.entries(ENTRIES)) {
 			if (normalized.run.mayMerge === true) {
 				const digest = mergePolicyDigest(normalized);
 				for (const [stage, value] of [["group", rule], ["filter", r.job], ["queue", data]]) assert.equal(value.mayMergePolicy, digest, `${stage} lost the reviewed trigger reference`);
-				// Stamped with the newest field the job carries: secretFiles (issue #919), at 9.
-				assert.equal(data.dataVersion, 9);
+				// Stamped with the newest field the job carries: thinkingLevel (issue #1409), at 20.
+				assert.equal(data.dataVersion, 20);
 				const check = makeCheckMergePolicy({ triggersPath: "/t.json", fs: { readFileSync: () => json } });
 				assert.deepEqual(check(data), { ok: true }, `${forge} ${entry.route}: the real pickup gate must accept the receiver's queued policy`);
 			}
@@ -294,7 +296,8 @@ test("each field ALONE reaches the job: one folded into a neighbour's conditiona
 		for (const [forge, entries] of Object.entries(ENTRIES)) {
 			for (const entry of entries) {
 				const raw = { on: entry.on, run: { kind: forge, flow: "work", ...(needs[field] ?? {}), [field]: value, ...(entry.extra ?? {}) } };
-				const json = JSON.stringify({ version: 8, triggers: [raw] });
+				// Version 8 covered every field until issue #1409's run.thinkingLevel, which needs 20; each file declares what its field needs.
+				const json = JSON.stringify({ version: field === "thinkingLevel" ? 20 : 8, triggers: [raw] });
 				const [normalized] = parseTriggers(json, "/t.json");
 				const cfg = {};
 				assert.deepEqual(reloadTriggers({ PI_TRIGGERS_FILE: "/t.json" }, cfg, { fileExists: () => true, readFile: () => json }), { ok: true }, `${forge} ${entry.route}: ${field} alone must load`);

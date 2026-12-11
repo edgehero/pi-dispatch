@@ -37,6 +37,11 @@ import { EXIT_OOM_KILLED } from "./run-history.mjs";
 // status comment lives (the prompt contract instructs it, including for "I cannot fix this"), and exit 2
 // by construction means the agent was cut off before that step.
 // EXPORTED only so a test can hold every RUNNER_POLICY_REASONS member to a row here (issue #437 review).
+/**
+ * Issue #1409: a job without a fork that carries a thinking level outside pi's seven. The loader never writes one, so
+ * the job was made by hand or read from a damaged store; it names the key and the list, never the value.
+ */
+export const THINKING_LEVEL_INVALID_COMMENT = "Refused: this job asks for a thinking level that is not one of off, minimal, low, medium, high, xhigh or max, so no container was started and nothing was spent. Check the trigger's `run.thinkingLevel` and re-run it. Not run.";
 export const MODEL_AGENTS_INVALID_COMMENT = "Refused: the base commit's agent definitions are invalid. Fix their frontmatter and retry. Not run.";
 
 export const TERMINAL_COMMENTS = {
