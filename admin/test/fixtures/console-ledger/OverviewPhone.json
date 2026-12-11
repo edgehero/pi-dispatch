@@ -4,7 +4,7 @@
   "words": "a5d604fd09864b86ff7106bcb2fd7d3e47c1698300d6eb18d83448d0f986e9d7",
   "elements": [
     {"el":"The same cards in one column at 390","kind":"readme","status":"new","source":"admin/src/console/page-css.mjs#PAGE_CSS","holds":"main>.cards-4{grid-template-columns:minmax(0,1fr)}","golden":["overview.operator"],"shows":"class=\"cards-4\""},
-    {"el":"The pill nav scrolls inside itself","kind":"readme","status":"real","source":"admin/src/console/page-css.mjs#SHELL_CSS","holds":".pillnav{flex:0 0 auto"},
+    {"el":"The pill nav scrolls inside itself","kind":"readme","status":"illustrative","reason":"the card's pill bar, which issue #1356 replaced on every page with the one shell (the WorkShell card): on a phone its row holds the pi-dispatch mark and the person, and its tab bar the way round"},
     {"el":"The project chips scroll inside themselves","kind":"readme","status":"new","source":"admin/src/console/page-css.mjs#PAGE_CSS","holds":"#p-timeline .projseg","golden":["overview.operator","overview.viewer"],"shows":"class=\"projseg\""},
     {"el":"The timeline scrolls inside its card","kind":"readme","status":"real","source":"admin/src/console/pulse-css.mjs#PULSE_CSS","holds":".tl-wrap"},
     {"el":"Needs you comes first","kind":"readme","status":"new","source":"admin/src/console/pages.mjs#panelIds","golden":["overview.operator","overview.viewer"],"shows":"<div class=\"cards-4\" data-slot-after><section id=\"p-needs\" data-panel>"},

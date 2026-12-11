@@ -6,7 +6,7 @@ The eight largest items got their own cards on 9 Dec and left this list: WorkCon
 
 ## #1356: Shell, Home and the map
 
-- [ ] **Shell marks and controls.** WorkShell: draw the viewer shell (no Audit log, no actions), the read-only and remembered marks in the top bar, Sign out and the theme switch. Source: Shell, `shell.mjs`, AccessStates, DevicesScreen.
+- [x] **Shell marks and controls.** WorkShell: draw the viewer shell (no Audit log, no actions), the read-only and remembered marks in the top bar, Sign out and the theme switch. Source: Shell, `shell.mjs`, AccessStates, DevicesScreen.
 - [ ] **Filter row.** WorkShell: the title bar's filter row (project chips with run counts, an outcome select) is not in the kit. Source: Shell.
 - [ ] **Always on, on Home.** WorkHome: draw resident chips (state, question count, one line, host), ordered waiting, then problems, then name, at most 6 then +N, hidden when none is declared, Not known when Valkey does not answer. What pi did shows no always-on activity. Source: OverviewResidents, OverviewScreen.
 - [ ] **Resident problems and questions in Needs you.** WorkHome: a crash loop, exit 2, lost egress, a shared worker name and a resident's question are absent from Needs you, with no Resume or Open. Source: OverviewResidents, ResidentPage.
@@ -17,9 +17,9 @@ The eight largest items got their own cards on 9 Dec and left this list: WorkCon
 - [ ] **Pins.** WorkHome: pins are name rows with Open. Draw the 150px sealed live frame for HTML and text, a small image, a download for other kinds, Unpin per pin (operator only) with its preview, "No longer kept", and a resident's page following its latest copy. Source: OverviewPins, `panels/pins.mjs`.
 - [ ] **Each project's Now.** WorkHome: Coming up shows next items. Draw each project's Now with status and a roadmap link. Source: RoadmapElsewhere.
 - [ ] **Home as a viewer.** WorkHome: Needs you as priority, counts and council outcome; resident chips without page words; pins without Unpin; roadmap refs and statuses. Source: OverviewResidents, OverviewPins, RequestElsewhere, RoadmapElsewhere, #1239.
-- [ ] **Old addresses.** WorkMap: no old-to-new address table and no rule that every old address redirects. Source: ConsoleMap.
-- [ ] **Every page in Where every page goes.** WorkMap: add Jobs, Venues, Budget split, Capacity, Breakdown, Flows map, Check an event, Always on, Watch and learning, Starters, Sandboxes, Kept pages, Timeline, Lists, Council, a project's Settings, Connections, Updates, Audit log, Remembered browsers and Setup. Source: ConsoleMap.
-- [ ] **Glossary.** WorkMap: Fewer words maps 7 words with no definitions, no grouping and no planned or proposed marks. Source: Glossary.
+- [x] **Old addresses.** WorkMap: no old-to-new address table and no rule that every old address redirects. Source: ConsoleMap.
+- [x] **Every page in Where every page goes.** WorkMap: add Jobs, Venues, Budget split, Capacity, Breakdown, Flows map, Check an event, Always on, Watch and learning, Starters, Sandboxes, Kept pages, Timeline, Lists, Council, a project's Settings, Connections, Updates, Audit log, Remembered browsers and Setup. Source: ConsoleMap.
+- [x] **Glossary.** WorkMap: Fewer words maps 7 words with no definitions, no grouping and no planned or proposed marks. Source: Glossary.
 - [ ] **Waits only a person can clear.** WorkHome: Needs you rows for a used-up subscription past its retest, a sign-in to renew, and a wait check unreadable three times, each with how many jobs wait and a link; the All clear headline says what still waits ("8 wait on a time or a check, the longest 8h 24m"). Source: PR #1306, PR #1345.
 
 ## #1357: Tasks, Needs you and the council

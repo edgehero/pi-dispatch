@@ -195,7 +195,7 @@ test("the live states: the pill and exactly one note each, the page dimmed when 
   }
   assert.deepEqual(Object.values(want).flatMap(([, , notes]) => notes).sort(), Object.keys(LIVE_NOTES).sort(), "every live note is some state's, once");
   const stale = pages["live-stale.operator"];
-  assert.ok(stale.includes('<main id="main" tabindex="-1" class="stale">') && stale.includes('<time data-since datetime="2026-10-08T15:37:08.000Z">2026-10-08 15:37 UTC</time>'), "dimmed, with when it was last seen");
+  assert.ok(stale.includes('<main id="main" class="wf-main stale" tabindex="-1">') && stale.includes('<time data-since datetime="2026-10-08T15:37:08.000Z">2026-10-08 15:37 UTC</time>'), "dimmed, with when it was last seen");
   assert.ok(pages["live-not-live.operator"].includes("One token may hold 4 live tabs"), "the token's limit, as serve passes it");
   const held = pages["live-kept-still.operator"];
   assert.ok(held.includes('<section id="p-failed" data-panel><div class="held" role="status">'), "the note leads the held panel");
@@ -206,7 +206,7 @@ test("the read-only banner for both roles, with no form and no slot; the damaged
   const pages = await rendered;
   for (const role of ["operator", "viewer"]) {
     const page = pages[`read-only.${role}`];
-    assert.ok(page.includes(`<p class="banner__t">${READ_ONLY_TITLE}</p>`) && page.includes('<span class="code">PI_CONSOLE_READ_ONLY=1</span>'), `${role}: the banner`);
+    assert.ok(page.includes(`<p class="banner__t">${READ_ONLY_TITLE}</p>`) && page.includes('<code class="wf-mono">PI_CONSOLE_READ_ONLY=1</code>'), `${role}: the banner`);
     assert.ok(!page.includes("<form data-action") && slotOf(page) === null, `${role}: no write form, no slot`);
     assert.ok(!page.includes(RESTART_TITLE), `${role}: no restart banner on a console that needs none`);
   }

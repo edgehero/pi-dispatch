@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { PAGE_PHONE_MAX } from "../../admin/src/console/shell-geometry.mjs";
 import { zeroTouchProblems, checkZeroTouchBrowser } from "../../.github/scripts/console-zero-touch-browser.mjs";
 
 function measured(width = 1440, role = "operator") {
-	const phone = width <= 760;
+	const phone = width <= PAGE_PHONE_MAX;
 	return {
 		css: true, fonts: "loaded", font: "system-ui, Arial", width, scrollWidth: width,
 		rate: "18%", rateFont: 40, rateColor: "#111111", ink: "#111111", rateText: "38 of 214 runs; 2 stopped before they ran",

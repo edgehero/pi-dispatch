@@ -16,8 +16,8 @@ LEGACY_COMPONENTS = LEGACY / "components"
 # old card: (the Work first card that replaces it, what of it moves there)
 REPLACED_BY = {
     # Start here
-    "Glossary": ("WorkMap", "Fewer words"), "JourneySetup": ("WorkFirstRun", "three steps"), "JourneyAnswer": ("WorkTask", "answering a question"),
-    "JourneyFailure": ("WorkRunLive", "could not start, and recovering"), "ConsoleMap": ("WorkMap", "where every page goes"), "ConsoleNav": ("WorkShell", "the sidebar"),
+    "JourneySetup": ("WorkFirstRun", "three steps"), "JourneyAnswer": ("WorkTask", "answering a question"),
+    "JourneyFailure": ("WorkRunLive", "could not start, and recovering"),
     # Home
     "OverviewScreen": ("WorkHome", "the whole page"), "OverviewAllClear": ("WorkHome", "nothing needs you"), "OverviewResidents": ("WorkHome", "always-on automations in What pi did"),
     "OverviewPins": ("WorkHome", "Pinned"), "SetupScreen": ("WorkSetup", "the whole page"), "SetupLogin": ("WorkSetup", "Sign in to a model"),
@@ -68,7 +68,6 @@ REPLACED_BY = {
     **{n: ("", "the phone is not designed now (#1352)") for n in ["OverviewPhone", "RunsPhone", "ParkedPhone", "SpendPhone", "RunLivePhone", "FleetPhone", "TriggersPhone",
                                                                   "ParkedDraftPhone", "ZeroTouchPhone", "ResidentsPhone", "ParkedRequestsPhone", "RoadmapPhone"]},
     # Components
-    "Shell": ("WorkShell", "the whole card"),
 }
 
 

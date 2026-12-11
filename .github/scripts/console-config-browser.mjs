@@ -1,5 +1,7 @@
 /** Configuration's real DOM interactions under the production CSP (#750). HTTP answers are canned;
  * the actual action planners and persistence are verified separately by the action tests. */
+import { windowWas } from "../../admin/src/console/shell-geometry.mjs";
+
 const ensure = (ok, why) => {
   if (!ok) throw new Error(why);
 };
@@ -73,7 +75,7 @@ export async function checkConfigBrowser({
         async ({ evaluate }) => {
           ensure(
             await evaluate(
-              `(()=>{const card=document.querySelector('.card'),select=document.querySelector('.config-form select');const outlineLinks=[...document.querySelectorAll('.config-sections>.btn')];const outlined=${JSON.stringify(pageName)}!=='config'||(outlineLinks.length===5&&outlineLinks.every(e=>{const s=getComputedStyle(e);return s.borderTopStyle==='solid'&&parseFloat(s.borderTopWidth)>=1;}));return outlined&&card&&(${width}>1100||card.getBoundingClientRect().width>=${width}*.8)&&[...document.querySelectorAll('.facts dd')].every(e=>e.getBoundingClientRect().width>=60)&&parseFloat(getComputedStyle(card).borderRadius)>=10&&select&&getComputedStyle(select).fontFamily!=='Times New Roman'&&document.scrollingElement.scrollWidth<=${width};})()`,
+              `(()=>{const card=document.querySelector('.card'),select=document.querySelector('.config-form select');const outlineLinks=[...document.querySelectorAll('.config-sections>.btn')];const outlined=${JSON.stringify(pageName)}!=='config'||(outlineLinks.length===5&&outlineLinks.every(e=>{const s=getComputedStyle(e);return s.borderTopStyle==='solid'&&parseFloat(s.borderTopWidth)>=1;}));const main=document.querySelector('main'),ms=getComputedStyle(main),inner=main.clientWidth-parseFloat(ms.paddingLeft)-parseFloat(ms.paddingRight);return outlined&&card&&(${width}>${windowWas(1100)}||card.getBoundingClientRect().width>=inner*.8)&&[...document.querySelectorAll('.facts dd')].every(e=>e.getBoundingClientRect().width>=60)&&parseFloat(getComputedStyle(card).borderRadius)>=10&&select&&getComputedStyle(select).fontFamily!=='Times New Roman'&&document.scrollingElement.scrollWidth<=${width};})()`,
             ),
             "Pulse configuration styling or responsive layout is absent",
           );

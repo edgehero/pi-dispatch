@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { openChrome } from "../../launch/chrome-pipe.mjs";
 import { findChrome, chromeLaunchArgs } from "./console-width-check.mjs";
+// A page's phone layout serves up to PAGE_PHONE_MAX beside the sidebar (#1356); a device is emulated as a phone at 760.
+import { PAGE_PHONE_MAX } from "../../admin/src/console/shell-geometry.mjs";
 import { startModelsBrowserFixture, MODELS_BROWSER_TOKENS, MODEL_REFS } from "../../admin/test/helpers/models-browser.mjs";
 import { SECURITY_HEADERS } from "../../admin/src/console/headers.mjs";
 import { consoleSubscriptionFixture } from "../../admin/test/helpers/subscription-auth-fixture.mjs";
@@ -68,7 +70,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
       sessionCookies.set(cacheKey, cookies.map(({ name, value, domain, path, httpOnly, secure, sameSite }) => ({ name, value, domain, path, httpOnly, secure, ...(sameSite ? { sameSite } : {}) })));
       await navigate("/spend/models");
     };
-    const post = async (action, operation, body) => evaluate(`fetch(${JSON.stringify(`/api/act/${action}/${operation}`)},{method:'POST',headers:{'content-type':'application/json','x-console-as':document.querySelector('.who').dataset.name+'.'+document.querySelector('.who').dataset.role},body:JSON.stringify(${JSON.stringify(body)})}).then(async response=>({status:response.status,body:await response.json()}))`);
+    const post = async (action, operation, body) => evaluate(`fetch(${JSON.stringify(`/api/act/${action}/${operation}`)},{method:'POST',headers:{'content-type':'application/json','x-console-as':document.querySelector('.wf-me').dataset.name+'.'+document.querySelector('.wf-me').dataset.role},body:JSON.stringify(${JSON.stringify(body)})}).then(async response=>({status:response.status,body:await response.json()}))`);
     const capture = async (name, selector = null) => {
       if (!shots) return;
       mkdirSync(shots, { recursive: true }); await evaluate("window.scrollTo(0,0)");
@@ -81,14 +83,14 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
       await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width <= 760 });
       await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
       await navigate("/spend/models");
-      const actual = await evaluate(`(()=>{const style=getComputedStyle(document.body);return{width:document.scrollingElement.scrollWidth,canvas:style.getPropertyValue('--canvas').trim(),fonts:document.fonts.status,font:style.fontFamily,css:[...document.styleSheets].some(s=>s.href?.endsWith('/static/console.css')&&s.cssRules.length>100),headings:[...document.querySelectorAll('h2')].map(e=>e.textContent),forms:document.querySelectorAll('form[data-action="model-role-edit"]').length,commands:document.querySelector('#p-proposals')?.textContent.includes('pi-dispatch canary'),csp:window.__modelsCsp,section:document.querySelector('nav.pillnav a[aria-current="page"]')?.textContent,tab:document.querySelector('nav[aria-label="Spend views"] a[aria-current="page"]')?.textContent,text:document.querySelector('main').textContent};})()`);
+      const actual = await evaluate(`(()=>{const style=getComputedStyle(document.body);return{width:document.scrollingElement.scrollWidth,canvas:style.getPropertyValue('--canvas').trim(),fonts:document.fonts.status,font:style.fontFamily,css:[...document.styleSheets].some(s=>s.href?.endsWith('/static/console.css')&&s.cssRules.length>100),headings:[...document.querySelectorAll('h2')].map(e=>e.textContent),forms:document.querySelectorAll('form[data-action="model-role-edit"]').length,commands:document.querySelector('#p-proposals')?.textContent.includes('pi-dispatch canary'),csp:window.__modelsCsp,section:document.querySelector('nav.wf-side .wf-nav > a[aria-current="page"]')?.textContent,tab:document.querySelector('nav[aria-label="Spend views"] a[aria-current="page"]')?.textContent,text:document.querySelector('main').textContent};})()`);
       assert.ok(actual.width <= width + 1, `${name} ${role} ${theme} ${width}: page wider than viewport (${actual.width})`);
       assert.equal(actual.canvas, theme === "light" ? "#edeeec" : "#000000"); assert.equal(actual.fonts, "loaded"); assert.match(actual.font, /system-ui|Arial|Segoe UI/); assert.equal(actual.css, true); assert.deepEqual(actual.csp, []);
       for (const title of ["Model roles", "Cooling down", "Models in use", "Proposals and canaries"]) assert.ok(actual.headings.includes(title), title);
       if (role === "operator" && !readOnly) assert.ok(actual.forms > 0); else { assert.equal(actual.forms, 0); assert.equal(actual.commands, false); }
-      // No More menu since #1259: Models is a tab of Spend, lit in the bar and in its tab row for every role.
+      // No More menu since #1259: Models is a view of Spend, lit in the sidebar and in its views row for every role.
       assert.equal(actual.section, "Spend"); assert.equal(actual.tab, "Models");
-      if (width <= 760) {
+      if (width <= PAGE_PHONE_MAX) {
         const cells = await evaluate(`(()=>{const visible=e=>!!e.getClientRects().length;return [...document.querySelectorAll('#p-roles .tbl--stack td[data-l],#p-proposals .tbl--stack td[data-l]')].filter(visible).map(cell=>({label:cell.dataset.l,width:cell.getBoundingClientRect().width,row:cell.closest('tr').getBoundingClientRect().width,labelDisplay:getComputedStyle(cell,'::before').display}));})()`);
         for (const cell of cells) {
           assert.ok(cell.width >= cell.row * 0.8, `${name} ${width}: ${cell.label} is squeezed to ${cell.width}px in ${cell.row}px row`);
@@ -350,7 +352,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     stage = "no-JavaScript facts, plain links and disabled writes";
     await tab.send("Emulation.setScriptExecutionDisabled", { value: true }); await navigate("/spend/models");
     assert.ok(await evaluate("[...document.querySelectorAll('form[data-action] fieldset')].every(e=>e.disabled)"));
-    assert.ok(await evaluate("document.querySelector('nav.pillnav a[href=\"/spend\"][aria-current=\"page\"]')!==null"));
+    assert.ok(await evaluate("document.querySelector('nav.wf-side a[href=\"/spend\"][aria-current=\"page\"]')!==null"));
     assert.ok(await evaluate("document.querySelector('a[href=\"/spend/models\"]')!==null"));
     await capture("models-no-javascript");
     await tab.send("Emulation.setScriptExecutionDisabled", { value: false }); await navigate("/spend/models");

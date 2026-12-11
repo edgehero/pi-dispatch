@@ -91,7 +91,7 @@ test("Amsterdam winter, summer and both clock changes use each instant's offset;
 
 test("the served browser code fetches history, keeps its anchor and refuses a live replacement while browsing", async () => {
   const card = String(historyPageHtml({ query: q(), now: NOW, page: { runs: [row("gh-one")], next: null, partial: false, olderAt: null }, runHref: (id) => "/run?id=" + id }));
-  const markup = `<html><body data-page="overview" data-live="overview"><span class="who" data-name="alice" data-role="viewer"></span><section data-panel id="p-timeline">${card}</section></body></html>`;
+  const markup = `<html><body data-page="overview" data-live="overview"><summary class="wf-me" data-name="alice" data-role="viewer"></summary><section data-panel id="p-timeline">${card}</section></body></html>`;
   const w = runConsoleScript(CONSOLE_SCRIPT, markup, { url: "/?anchor=" + NOW, timers: fakeTimers(NOW) });
   assert.equal(w.fetch.calls.length, 1);
   assert.match(w.fetch.calls[0].url, /^\/api\/timeline\?/);

@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { openChrome } from "../../launch/chrome-pipe.mjs";
 import { findChrome, chromeLaunchArgs } from "./console-width-check.mjs";
+// The page's phone layout serves up to PAGE_PHONE_MAX beside the sidebar (#1356); a device is emulated as a phone at 760.
+import { PAGE_PHONE_MAX } from "../../admin/src/console/shell-geometry.mjs";
 import { startAnswererBrowserFixture, ANSWERER_BROWSER_TOKENS } from "../../admin/test/helpers/answerer-browser.mjs";
 import { SECURITY_HEADERS } from "../../admin/src/console/headers.mjs";
 import { checkModelsBrowser } from "./console-models-browser.mjs";
@@ -91,7 +93,7 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
         assert.equal(result.actions.length, 0);
         assert.ok(await evaluate("document.querySelector('.pav-grid').getBoundingClientRect().width/document.querySelector('#p-questions').getBoundingClientRect().width>=0.99"), "Read-only role cards fill the no-sidebar content width");
       } else {
-        if (width <= 760) assert.ok(await evaluate("[...document.querySelectorAll('.pap-jev')].some(e=>e.getClientRects().length&&e.textContent.includes('0.86')&&e.textContent.includes('0.91'))"));
+        if (width <= PAGE_PHONE_MAX) assert.ok(await evaluate("[...document.querySelectorAll('.pap-jev')].some(e=>e.getClientRects().length&&e.textContent.includes('0.86')&&e.textContent.includes('0.91'))"));
         else {
           const expected = [...Object.entries(fixture.model.rows[0].probabilities).map(([name, p]) => [`category: ${name}, ${p.toFixed(2)}`, p]), ["answerable_from_sources: yes, 0.91", 0.91], ["answerable_from_sources: no, 0.09", 0.09]];
           assert.deepEqual(result.probs.map(p => p.label), expected.map(([label]) => label), "Every recorded category and binary option has its visible label");
@@ -100,7 +102,7 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
           assert.notEqual(result.probs[0].fill, result.probs[1].fill, "Selected and remaining choices keep their reference palette");
         }
         for (const section of ["Answer rule:", "How much it may do", "Standing answers"]) assert.ok(result.heads.some(head => head.includes(section)), section);
-        if (width <= 760) {
+        if (width <= PAGE_PHONE_MAX) {
           assert.equal(await evaluate("[...document.querySelectorAll('.pa-desktop-actions a')].filter(e=>e.getClientRects().length).length"), 0);
           assert.ok(await evaluate("[...document.querySelectorAll('.pa-q .qform__act')].every(e=>e.querySelector('.btn--answer').getBoundingClientRect().width/e.getBoundingClientRect().width>=0.99)"), "The phone's sole manual action fills its row, as the reference does");
         }
@@ -280,12 +282,12 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
       assert.equal(labels[0].text, fixture.sourceRunId, "The entire allowed run id remains readable");
       assert.equal(labels[0].href, `/run?${new URLSearchParams({ id: fixture.sourceRunId })}`, "Wrapping preserves the exact run destination");
       for (const source of fixture.model.privateDraft.sources) assert.ok(labels.some(label => label.text.startsWith(source.name)), "Every source label retains its complete bytes");
-      if (width > 760) assert.ok(labels.some(label => label.text === fixture.model.standing[0].title), "The standing title remains complete in the desktop side card");
+      if (width > PAGE_PHONE_MAX) assert.ok(labels.some(label => label.text === fixture.model.standing[0].title), "The standing title remains complete in the desktop side card");
       for (const label of labels) {
         assert.equal(label.hidden, false, "Long labels are wrapped rather than clipped or ellipsized");
         assert.ok(label.lines.length > 0 && label.lines.every(line => line.left >= label.card.left - 0.5 && line.right <= label.card.right + 0.5), "Every rendered text line stays inside its complete card");
       }
-      if (width <= 760) assert.ok(labels[0].lines.length > 1, "The unbroken run id actually wraps on a phone");
+      if (width <= PAGE_PHONE_MAX) assert.ok(labels[0].lines.length > 1, "The unbroken run id actually wraps on a phone");
       longPaints.push({ width, theme });
       if ([375, 800, 1440].includes(width)) await capture(`answerer-long-${theme}-${width}`);
       if (shots && width === 375) {

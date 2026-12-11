@@ -20,7 +20,7 @@ import { historyBrowser, timelineLocalTime } from "./history-browser.mjs";
  * (`STALE_TOKENS_BODY`, its command in the code face as `kit.mjs` `withCode` draws a backticked run, built as nodes).
  * Each is text through `textContent` or `createTextNode`, never markup.
  *
- * A PAGE ACTS ONLY AS THE PERSON IT WAS DRAWN FOR (issue #737): the top bar's `.who` carries the session's `data-name`
+ * A PAGE ACTS ONLY AS THE PERSON IT WAS DRAWN FOR (issue #737): the sidebar's `.wf-me` carries the session's `data-name`
  * and `data-role`, and every request this script makes on the session's behalf says that person (`<name>.<role>`): the
  * page stream in the `as` query parameter, every preview and confirm in the `x-console-as` header (`session-ends.mjs`
  * `PERSON_PARAM`, `PERSON_HEADER`). The server refuses a request whose person is not the cookie's session (a stream
@@ -78,17 +78,14 @@ import { historyBrowser, timelineLocalTime } from "./history-browser.mjs";
  *     page can be re-themed and cycles the system's theme, light and dark: it sets or removes `data-theme` on `<html>`
  *     and the `color-scheme` meta's content, and writes the `pd_theme` cookie (`theme.mjs`) the server draws the next
  *     page from. It reads the current choice from `<html data-theme>` (what the server drew), never from
- *     `document.cookie`; the sign-in pages carry the button too. The navigation's More menu (`details.more`) closes on
- *     Escape, a click elsewhere or focus leaving it; on a phone, where the navigation scrolls sideways inside itself,
- *     the script also scrolls its button whole into view whenever it opens, places its list under the button and
- *     closes it when a later scroll takes the button wholly out of view, and scrolls the current screen's pill (or
- *     More's button, for a screen inside More) into view once on load and a focused pill fully into view. The theme
- *     button keeps its space while hidden (`SHELL_CSS`), so showing it moves nothing. A command box's Copy button
+ *     `document.cookie`; the sign-in pages carry the button too. In the one shell (issue #1356) the button is an item
+ *     of the person menu (`details.wf-menu`), whose word under it says the choice, and the menu closes on Escape, a
+ *     click elsewhere or focus leaving it. The theme button keeps its space while hidden (`SHELL_CSS`), so showing it
+ *     moves nothing. A command box's Copy button
  *     (`[data-copy]`, drawn hidden) is shown, on load and in each swapped panel, only where the clipboard can be
  *     written (`navigator.clipboard` in a secure context), and copies the text of its box's `<code>`.
  *   - the RUNS page (issue #737, PR 4): the search field `#q` (`kit.mjs` `SEARCH_ID`) takes the focus when the page
- *     opens at `#q`, when the fragment changes to it, and when the top bar's Search button (`shell.mjs` `SEARCH_HREF`)
- *     is pressed while the address already ends with it. Every `.filterbar[data-collapsible]` (on any page, and in each
+ *     opens at `#q` (`shell.mjs` `SEARCH_HREF`) and when the fragment changes to it. Every `.filterbar[data-collapsible]` (on any page, and in each
  *     swapped panel) folds on a phone: the script adds `filterbar--collapsible` and shows its `[data-filter-toggle]`,
  *     which opens and closes it and says so in `aria-expanded`; a bar's state is kept by its panel's id across a swap.
  *     Without the script every filter shows and the toggle stays hidden. Every `form.filterbar` (the audit log's too)
@@ -115,7 +112,7 @@ import { historyBrowser, timelineLocalTime } from "./history-browser.mjs";
  *     then meaning the console no longer knows the sign-in (`restart`); `elsewhere` (this browser signed out, or signed
  *     in again, in another tab) probes too after the same wait, since the browser may be storing a newer cookie; any
  *     other reason, or none, goes to `/login?ended=<reason>` (`toLogin`, a member of `ENDED_REASONS` only, else plain
- *     `/login`). A probe's 200 reloads only when it names the person the page was drawn for (`.who`'s `data-name` and
+ *     `/login`). A probe's 200 reloads only when it names the person the page was drawn for (`.wf-me`'s `data-name` and
  *     `data-role`), else it goes to `/login?ended=switched`. The tab that is signing out ignores every end.
  *     `event: stale` (the hub could not read the deployment's data, or with `what: "tokens"` its tokens file, and kept
  *     the panels as they were) dims `<main>` (`main.stale`) under the stale note with the time last seen (`<time
@@ -190,7 +187,8 @@ import { historyBrowser, timelineLocalTime } from "./history-browser.mjs";
  *     the reader's local time with its UTC offset, its `title` set to the UTC text, on load and inside each panel a
  *     live update swaps in, with the reader's date before it. A time the server marks `data-day`, whose row names its UTC
  *     day (the runs table's Ended cell, `panels/runs.mjs` `endedHtml`), stays alone where the reader's day is that day
- *     and gains the reader's date where it is not. Without the script a page reads UTC, as it always did.
+ *     and gains the reader's date where it is not. Without the script a page reads UTC, as it always did. A `<time
+ *     data-ago>` (the person menu's "Signed in 2h ago", issue #1356) is an age, kept as the server wrote it.
  * Server text is shown with `textContent`, never as markup. The markup writes are exactly four, all of server-escaped
  * fragments into elements the server marked for them (including the hypothetical checker result): the slot's (`fillSlot`: an answer's `html`, or the skeleton put
  * back), the panel swap (`swapPanel`, behind `data-panel`) and the transcript append.
@@ -213,9 +211,11 @@ import { APPROVAL_WAIT_MS } from "./approve-dialog.mjs";
 import { RUN_PATH_LINK_RE } from "./run-path.mjs";
 import { ENDED_REASONS, NOTICE_OF_STATUS, PERSON_HEADER, PERSON_PARAM, STREAM_ENDS, STREAM_SHUTDOWN } from "./session-ends.mjs";
 import { SEARCH_ID } from "./kit.mjs";
-import { LIVE_NOTES, LIVE_STATES, LIVE_UNREAD_ATTR, NAV_PARKED_ID, SEARCH_HREF } from "./shell.mjs";
+import { AGO_MAX_MS, LIVE_NOTES, LIVE_STATES, LIVE_UNREAD_ATTR, NAV_PARKED_ID, SEARCH_HREF } from "./shell.mjs";
 import { SYSTEM_SCHEME, THEME_COOKIE, THEME_COOKIE_MAX_AGE_SEC, THEME_COOKIE_SAME_SITE, THEME_LABELS, THEMES } from "./theme.mjs";
 import { GATEWAY_CONSOLE_SCRIPT } from "./gateway-console-script.mjs";
+import { DOCK_NARROW_MAX } from "./chat-css.mjs";
+import { PAGE_PHONE_MAX, windowWas } from "./shell-geometry.mjs";
 import { SAYS_NOTHING_CHANGED } from "../words.mjs";
 import { LOGIN_NOTICES } from "@edgehero/pi-dispatch/auth-login-frames";
 
@@ -344,9 +344,9 @@ export const CONSOLE_SCRIPT = `"use strict";
   function later(fn, ms) {
     return typeof setTimeout === "function" ? setTimeout(fn, ms) : null;
   }
-  // The person this page was drawn for (see the header): the top bar's .who, "<name>.<role>", or null on a page that
-  // does not say (the sign-in pages), which then sends none.
-  var whoEl = typeof document.querySelector === "function" ? document.querySelector(".who") : null;
+  // The person this page was drawn for (see the header): the sidebar's .wf-me (the person menu's summary),
+  // "<name>.<role>", or null on a page that does not say (the sign-in pages), which then sends none.
+  var whoEl = typeof document.querySelector === "function" ? document.querySelector(".wf-me") : null;
   var pageName = whoEl && typeof whoEl.getAttribute === "function" ? whoEl.getAttribute("data-name") : null;
   var pageRole = whoEl && typeof whoEl.getAttribute === "function" ? whoEl.getAttribute("data-role") : null;
   var pagePerson = typeof pageName === "string" && typeof pageRole === "string" ? pageName + "." + pageRole : null;
@@ -659,8 +659,9 @@ export const CONSOLE_SCRIPT = `"use strict";
   }
   function localTimes(root) {
     if (!root || !root.querySelectorAll) return;
+    // A <time data-ago> says an age ("Signed in 2h ago", the person menu's), which its server words already are.
     var els = root.querySelectorAll("time[datetime]");
-    for (var i = 0; i < els.length; i++) localTime(els[i]);
+    for (var i = 0; i < els.length; i++) if (els[i].getAttribute("data-ago") === null) localTime(els[i]);
   }
   try { localTimes(document); } catch (e) { /* the times stay UTC */ }
   // Set before the sign-out is sent: the server then ends this session's streams with "elsewhere", which in any OTHER
@@ -697,7 +698,7 @@ export const CONSOLE_SCRIPT = `"use strict";
     words.appendChild(t);
     words.appendChild(s);
     outNote.appendChild(words);
-    var bar = typeof main.querySelector === "function" ? main.querySelector(".titlebar") : null;
+    var bar = typeof main.querySelector === "function" ? main.querySelector(".wf-head") : null;
     outside(function () {
       if (bar && typeof bar.after === "function") bar.after(outNote);
       else main.insertBefore(outNote, main.firstChild);
@@ -773,9 +774,12 @@ export const CONSOLE_SCRIPT = `"use strict";
       var t = docEl.getAttribute("data-theme");
       return THEME_ORDER.indexOf(t) > 0 ? t : "system";
     };
+    var themeWord = typeof themeBtn.querySelector === "function" ? themeBtn.querySelector("[data-theme-word]") : null;
     var themeSay = function (t) {
       themeBtn.setAttribute("aria-label", THEME_LABELS[t]);
       themeBtn.setAttribute("title", THEME_LABELS[t]);
+      // The person menu's item says the choice under its name ("follows the system", "light", "dark").
+      if (themeWord) themeWord.textContent = THEME_LABELS[t].replace(/^Theme: /, "");
     };
     themeSay(themeNow());
     themeBtn.hidden = false;
@@ -793,137 +797,56 @@ export const CONSOLE_SCRIPT = `"use strict";
       themeSay(next);
     });
   }
-  var more = typeof document.querySelector === "function" ? document.querySelector("details.more") : null;
-  if (more && typeof more.contains === "function") {
+  // The person menu (issue #1356, the WorkShell card): a <details> at the sidebar's foot that opens in the page's flow,
+  // so it needs no placing. Escape closes it and gives the keyboard back to its summary; a click elsewhere, or Tab past
+  // its last item, closes it, so an open menu the reader has left never stays open with nothing to say so.
+  var menu = typeof document.querySelector === "function" ? document.querySelector("details.wf-menu") : null;
+  if (menu && typeof menu.contains === "function") {
     document.addEventListener("keydown", function (e) {
-      if (e.key !== "Escape" || !more.open) return;
-      var inside = more.contains(document.activeElement);
-      more.open = false;
-      // Focus goes back to the menu's button when it was inside the menu, so the keyboard does not lose its place.
-      var summary = inside && typeof more.querySelector === "function" ? more.querySelector("summary") : null;
+      if (e.key !== "Escape" || !menu.open) return;
+      var inside = menu.contains(document.activeElement);
+      menu.open = false;
+      // This Escape was the menu's: the fleet chat's own Escape, which runs after this one, leaves the dock as it is.
+      if (typeof e.preventDefault === "function") e.preventDefault();
+      var summary = inside && typeof menu.querySelector === "function" ? menu.querySelector("summary") : null;
       if (summary && typeof summary.focus === "function") summary.focus();
     });
     document.addEventListener("click", function (e) {
-      if (more.open && e.target && !more.contains(e.target)) more.open = false;
+      if (menu.open && e.target && !menu.contains(e.target)) menu.open = false;
     });
-    // Tabbing past the menu's last link (or back before its button) closes it: an open list the keyboard has left would
-    // cover the page under it with nothing to say it is still open. Focus that goes nowhere (a click on bare page) is the
-    // click handler's.
-    if (typeof more.addEventListener === "function") more.addEventListener("focusout", function (e) {
-      if (more.open && e && e.relatedTarget && !more.contains(e.relatedTarget)) more.open = false;
+    if (typeof menu.addEventListener === "function") menu.addEventListener("focusout", function (e) {
+      if (menu.open && e && e.relatedTarget && !menu.contains(e.relatedTarget)) menu.open = false;
     });
-  }
-  // On a phone the navigation scrolls sideways inside itself, and a scroll box clips every descendant positioned against
-  // itself or anything inside it, so there the More menu's list is positioned against the whole top bar (the CSS leaves
-  // the details unpositioned, page-css.mjs SHELL_CSS) and this script moves it under its own button: its right edge
-  // under the button's, its top 6 px below it, kept inside the row. EVERY OPENING first scrolls the button whole into
-  // the navigation's view, focus ring included, and then places the list: a tap, a click or a script's click() on a
-  // button the row had cut opens the menu under a whole button. (An element.click(), which moves no focus, was measured
-  // opening and at once closing the menu at every phone width: the opening measured the cut button as out of view.)
-  // After that the list follows the button when the navigation scrolls or the bar changes size, and
-  // the menu CLOSES only when such a later move (a scroll of the navigation, or a window turned or resized) leaves no
-  // part of its button in view: a sliver still shows where it hangs from. Above the phone the navigation never
-  // scrolls, the details is the list's containing block and the CSS alone puts it under its button (no script needed,
-  // and right without one): there this only clears what it set, should the window have been a phone's when the menu
-  // opened. Which case holds is read from the details' computed position, so the breakpoint lives in the stylesheet
-  // alone, and a browser that cannot say leaves the list to the CSS. Element.style is the CSSOM, which the CSP's
-  // style-src governs only for markup (the spend screen's tooltip is placed the same way). Also in the frame after the
-  // click, so the list is laid out and measured before it is painted (the toggle event may come after that paint).
-  var moreSummary = more && typeof more.querySelector === "function" ? more.querySelector("summary") : null;
-  var moreList = more && typeof more.querySelector === "function" ? more.querySelector("summary + div") : null;
-  var moreBar = more && typeof more.closest === "function" ? more.closest(".top") : null;
-  var moreNav = more && typeof more.closest === "function" ? more.closest("nav") : null;
-  function scriptPlacesMore() {
-    return typeof getComputedStyle === "function" && getComputedStyle(more).position === "static";
-  }
-  // The navigation's own box is what the reader sees of the row: on a phone it runs past the bar to the screen's
-  // edges, so the list is kept inside it (not the bar, which would pull it off a button at the screen's edge).
-  function moreView() {
-    return moreNav && typeof moreNav.getBoundingClientRect === "function" ? moreNav.getBoundingClientRect() : moreBar.getBoundingClientRect();
-  }
-  function placeMore() {
-    if (!more.open) return;
-    if (!scriptPlacesMore()) {
-      moreList.style.left = "";
-      moreList.style.right = "";
-      moreList.style.top = "";
-      return;
-    }
-    var button = moreSummary.getBoundingClientRect();
-    var bar = moreBar.getBoundingClientRect();
-    var view = moreView();
-    // Right edges aligned where the button's shows (else at the row's end), and never past the row's start.
-    var width = moreList.getBoundingClientRect().width;
-    var left = Math.max(view.left, Math.min(button.right, view.right) - width) - bar.left;
-    moreList.style.left = Math.round(left) + "px";
-    moreList.style.right = "auto";
-    moreList.style.top = Math.round(button.bottom - bar.top + 6) + "px";
-  }
-  // The opening: the button whole into view with its ring (reveal and RING are the navigation's, below), then the list.
-  function openMore() {
-    if (!more.open) return;
-    if (moreNav && scriptPlacesMore()) reveal(moreNav, moreSummary, false, RING);
-    placeMore();
-  }
-  // A later move (the navigation scrolled, the bar resized): the list follows its button, and on a phone the menu
-  // closes once no part of the button shows.
-  function moreMoved() {
-    if (!more.open) return;
-    if (scriptPlacesMore()) {
-      var button = moreSummary.getBoundingClientRect();
-      var view = moreView();
-      if (button.right <= view.left || button.left >= view.right) {
-        more.open = false;
-        return;
-      }
-    }
-    placeMore();
-  }
-  if (moreSummary && moreList && moreBar && typeof moreBar.getBoundingClientRect === "function" && typeof moreSummary.getBoundingClientRect === "function" && moreList.style) {
-    moreSummary.addEventListener("click", function () {
-      if (typeof requestAnimationFrame === "function") requestAnimationFrame(openMore);
-    });
-    more.addEventListener("toggle", openMore);
-    if (moreNav && typeof moreNav.addEventListener === "function") moreNav.addEventListener("scroll", moreMoved);
-    if (typeof ResizeObserver === "function") new ResizeObserver(moreMoved).observe(moreBar);
-  }
-  // On a phone the navigation scrolls sideways inside itself and starts at its first pill: a page further along (Fleet,
-  // Audit inside More) would open with no pill saying where the reader is. So ONCE, on load, the current pill (or More's
-  // button, for a page inside More) is scrolled into view, centred, when it is not already in full view. And a pill the
-  // keyboard focuses is scrolled fully into view WITH its focus ring (bundle.css draws a 2 px outline 2 px out, and the
-  // scroll box clips it): the browser's own focus scrolling stops at the pill's edge. Nothing re-centres on a resize or
-  // a live word change, so a reader's own scrolling stands (a re-centre on every reconnect was measured undoing it).
-  // Only the navigation's scrollLeft moves: scrollIntoView would also scroll the page, and undo
-  // a restored scroll position. Above the phone the navigation never scrolls, so neither ever has anything to move.
-  var nav = typeof document.querySelector === "function" ? document.querySelector("nav.pillnav") : null;
-  var RING = 4;
-  // The pill scrolled into the row's view by moving the row's scrollLeft alone: centred (on load), or by the least move
-  // that shows it whole with a ring of that many px around it. Nothing moves when it already shows so. (Also how More's
-  // opening brings its button into view, above.)
-  function reveal(row, pill, centre, ring) {
-    if (!row || !pill || typeof pill.getBoundingClientRect !== "function" || typeof row.getBoundingClientRect !== "function" || typeof row.scrollLeft !== "number") return;
-    var box = row.getBoundingClientRect();
-    var at = pill.getBoundingClientRect();
-    if (at.left - ring >= box.left && at.right + ring <= box.right) return;
-    if (centre) row.scrollLeft += at.left - box.left - (box.width - at.width) / 2;
-    else if (at.left - ring < box.left) row.scrollLeft -= box.left - (at.left - ring);
-    else row.scrollLeft += at.right + ring - box.right;
-  }
-  if (nav) {
-    try {
-      var current = typeof nav.querySelector === "function" ? nav.querySelector('a[aria-current="page"]') : null;
-      var inMore = current && typeof current.closest === "function" ? current.closest("details.more") : null;
-      if (inMore) current = typeof inMore.querySelector === "function" ? inMore.querySelector("summary") : null;
-      reveal(nav, current, true, 0);
-    } catch (e) { /* the navigation stays where it is */ }
-    if (typeof nav.addEventListener === "function") nav.addEventListener("focusin", function (e) {
-      // A pill or More's button; a link inside More's open list is not in the scrolling row (the list is placed
-      // outside it), and its button showed whole when the menu opened.
-      var t = e && e.target;
-      var pill = t && typeof t.closest === "function" ? t.closest("nav.pillnav > a, details.more > summary") : null;
-      try { reveal(nav, pill, false, RING); } catch (err) { /* the navigation stays where it is */ }
+    // "Signed in 2h 5m ago" was the age when the page was drawn: opening the menu says it again from its datetime, in
+    // the server's words (shell.mjs signedInHtml), so a page left open does not go on saying "2m ago".
+    if (typeof menu.addEventListener === "function") menu.addEventListener("toggle", function () {
+      if (!menu.open || typeof menu.querySelectorAll !== "function") return;
+      var ages = menu.querySelectorAll("time[data-ago]");
+      for (var i = 0; i < ages.length; i++) sayAge(ages[i]);
     });
   }
+  function sayAge(el) {
+    var at = Date.parse(el.getAttribute("datetime") || "");
+    var ms = Date.now() - at;
+    if (!isFinite(at) || !isFinite(ms) || ms < 0) return;
+    var MIN = 60000, HOUR = 60 * MIN, DAY = 24 * HOUR;
+    if (ms > ${AGO_MAX_MS}) { var d = new Date(at); el.textContent = d.getUTCDate() + " " + ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getUTCMonth()]; return; }
+    el.textContent = (ms < MIN ? Math.floor(ms / 1000) + "s" : ms < HOUR ? Math.floor(ms / MIN) + "m" : ms < DAY ? Math.floor(ms / HOUR) + "h " + Math.floor((ms % HOUR) / MIN) + "m" : Math.floor(ms / DAY) + "d " + Math.floor((ms % DAY) / HOUR) + "h") + " ago";
+  }
+  // The top line's search (shell.mjs toplineHtml) sends its words trimmed: a space typed before or after them is not one
+  // the runs page's search takes, so its field's pattern refuses it. The browser checks the pattern before it fires a
+  // submit, so the trim is made where it refuses (the field's "invalid", seen here as it is dispatched): trimmed and
+  // valid, the form is sent; still invalid, the browser says the rule, as it does without the script.
+  document.addEventListener("invalid", function (e) {
+    var q = e && e.target;
+    var form = q && q.form;
+    if (!form || !form.classList || !form.classList.contains("wf-search") || typeof q.value !== "string" || q.value === q.value.trim()) return;
+    q.value = q.value.trim();
+    if (typeof q.checkValidity !== "function" || !q.checkValidity()) return;
+    if (typeof e.preventDefault === "function") e.preventDefault();
+    // Sent in a task of its own: the browser ignores a submit asked for while it is still refusing the first one.
+    setTimeout(function () { if (typeof form.requestSubmit === "function") form.requestSubmit(); else form.submit(); }, 0);
+  }, true);
   // A secure context is what the clipboard needs (a page served from localhost is one; one served over plain http under
   // a tunnel's own name is not), so no page shows a button that cannot copy.
   var canCopy = typeof navigator !== "undefined" && !!navigator && !!navigator.clipboard && typeof navigator.clipboard.writeText === "function" && typeof isSecureContext !== "undefined" && isSecureContext === true;
@@ -947,14 +870,12 @@ export const CONSOLE_SCRIPT = `"use strict";
     });
   }
   try { copyButtons(document); } catch (e) { /* the Copy buttons stay hidden */ }
-  // ---- the runs page (issue #737): the search field the Search button opens, and the filter bar's fold ----
-  // The top bar's Search button is a link to the runs page's search field (shell.mjs SEARCH_HREF): a fragment scrolls
-  // to the field but focuses nothing, so the runs page puts the focus in it when it opens at that fragment, when the
-  // fragment changes to it (the button pressed on the runs page itself, which loads nothing) and when the button is
-  // pressed while the address already ends with it (which fires no hashchange). Nothing is focused otherwise: a page
-  // that takes the focus on load moves a screen reader's place.
-  var SEARCH_HASH = ${JSON.stringify(`#${SEARCH_ID}`)};
-  var SEARCH_HREF = ${JSON.stringify(SEARCH_HREF)};
+  // ---- the runs page (issue #737): its search field at its own address, and the filter bar's fold ----
+  // An address that ends at the runs page's search field (shell.mjs SEARCH_HREF) scrolls to the field but focuses
+  // nothing, so the runs page puts the focus in it when it opens at that fragment and when the fragment changes to it.
+  // Nothing is focused otherwise: a page that takes the focus on load moves a screen reader's place. The top line's
+  // search (issue #1356) is a form that opens the runs page with its words, so it needs none of this.
+  var SEARCH_HASH = ${JSON.stringify(SEARCH_HREF.slice(SEARCH_HREF.indexOf("#")))};
   function focusSearch() {
     var field = document.getElementById(${JSON.stringify(SEARCH_ID)});
     if (field && typeof field.focus === "function") field.focus();
@@ -963,10 +884,6 @@ export const CONSOLE_SCRIPT = `"use strict";
     try { if (location.hash === SEARCH_HASH) focusSearch(); } catch (e) { /* the field stays unfocused */ }
     if (typeof window !== "undefined" && window && typeof window.addEventListener === "function") window.addEventListener("hashchange", function () {
       if (location.hash === SEARCH_HASH) focusSearch();
-    });
-    document.addEventListener("click", function (e) {
-      var a = e && e.target && typeof e.target.closest === "function" ? e.target.closest("a[href]") : null;
-      if (a && a.getAttribute("href") === SEARCH_HREF && location.hash === SEARCH_HASH) focusSearch();
     });
   }
   // A filter bar marked data-collapsible folds on a phone: with filterbar--collapsible bundle.css shows only its search
@@ -1476,7 +1393,8 @@ ${FIT_JS}
       }
       scheduleHash();
     }
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape") { clearSel(); updateSelected(null); } });
+    // An Escape the person menu took (it runs first, and marks it) is not the map's.
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !e.defaultPrevented) { clearSel(); updateSelected(null); } });
     // Last, and guarded: the fragment is anyone's to write, and a throw from it must not escape insightsPage() and take
     // the rest of this script (the action forms, the live stream) down with it. The view stays as drawn.
     var initial = typeof svg.querySelector === "function" ? svg.querySelector('.gnode[aria-pressed="true"]') : null;
@@ -3229,7 +3147,7 @@ ${FIT_JS}
   // transcript's line "reconnecting" for good.
   //
   // A 200 is read for the person first (issue #737): the answer must name the page's own (pageName, pageRole, from the
-  // top bar's .who). The cookie the probe carries is whatever this browser holds NOW: a one-time link opened in another
+  // sidebar's .wf-me). The cookie the probe carries is whatever this browser holds NOW: a one-time link opened in another
   // tab (anyone's link, sent to this browser) signs it in as that link's person, and a reload would put their console in
   // a tab this one was using. Another person, or a page that does not say who it is, goes to sign-in with "switched". Only
   // then does a 200 mean the stream limit (the server refuses a stream that says another person 401, which closes it
@@ -3708,14 +3626,20 @@ ${FIT_JS}
     var dockStarted = false;
     var dockApi = null;
     // Below the dock's column width, open is the rail until the person opens it on this page: a drawer, never kept.
-    var dockNarrow = function () { try { return typeof window.matchMedia === "function" && window.matchMedia("(max-width: 1199px)").matches; } catch (e) { return false; } };
+    var dockNarrow = function () { try { return typeof window.matchMedia === "function" && window.matchMedia(${JSON.stringify(`(max-width: ${windowWas(DOCK_NARROW_MAX)}px)`)}).matches; } catch (e) { return false; } };
+    // Ask pi is drawn twice (the top line and the sidebar's foot, chat-dock.mjs chatButtonHtml): both say the same.
+    var askToggles = function (expanded) {
+      var all = document.querySelectorAll("[data-chat-dock-toggle][aria-expanded]");
+      for (var i = 0; i < all.length; i++) all[i].setAttribute("aria-expanded", expanded);
+    };
     var dockShown = function (on) {
       if (dockPage && dockPage.classList) dockPage.classList.toggle("page--chat-shown", on);
-      var toggle = document.querySelector("[data-chat-dock-toggle]");
-      if (toggle && dockNarrow() && chatDock.getAttribute("data-mode") === "open") toggle.setAttribute("aria-expanded", on ? "true" : "false");
+      if (dockNarrow() && chatDock.getAttribute("data-mode") === "open") askToggles(on ? "true" : "false");
     };
-    // The keyboard goes into the dock's box once the dock has drawn it (its script may still be loading).
+    // The keyboard goes into the dock's box once the dock has drawn it (its script may still be loading), and back to
+    // the button that opened the drawer when Escape closes it.
     var dockWantsFocus = false;
+    var dockOpener = null;
     var dockFocus = function () {
       if (dockApi && dockApi.mounted && typeof dockApi.mounted.then === "function") { dockApi.mounted.then(function () { if (typeof dockApi.focus === "function") dockApi.focus(); }); return; }
       dockWantsFocus = true;
@@ -3742,8 +3666,7 @@ ${FIT_JS}
       chatDock.setAttribute("data-mode", mode);
       var pressed = chatDock.querySelectorAll("button[data-chat-mode]");
       for (var i = 0; i < pressed.length; i++) if (pressed[i].hasAttribute("aria-pressed")) pressed[i].setAttribute("aria-pressed", pressed[i].getAttribute("data-chat-mode") === mode ? "true" : "false");
-      var toggle = document.querySelector("[data-chat-dock-toggle]");
-      if (toggle) toggle.setAttribute("aria-expanded", mode === "closed" ? "false" : "true");
+      askToggles(mode === "closed" ? "false" : "true");
       if (typeof pageName === "string" && pageName !== "") { try { document.cookie = "pd_chat_dock=" + encodeURIComponent(pageName + ":" + mode) + "; Path=/; SameSite=Strict; Max-Age=31536000"; } catch (e) { /* the mode holds for this page only */ } }
       if (mode !== "closed") startDock();
     };
@@ -3758,7 +3681,7 @@ ${FIT_JS}
       if (t.hasAttribute("data-chat-dock-toggle")) {
         e.preventDefault();
         // Narrow and open: the button shows and hides the drawer; the kept choice stays open.
-        if (mode === "open" && dockNarrow()) { var on = !dockPage.classList.contains("page--chat-shown"); dockShown(on); startDock(); if (on) setTimeout(dockFocus, 0); return; }
+        if (mode === "open" && dockNarrow()) { var on = !dockPage.classList.contains("page--chat-shown"); dockShown(on); startDock(); if (on) { dockOpener = t; setTimeout(dockFocus, 0); } return; }
         var next = mode === "closed" ? "open" : "closed";
         dockMode(next);
         if (next === "open") { dockShown(true); setTimeout(dockFocus, 0); }
@@ -3766,7 +3689,7 @@ ${FIT_JS}
       }
       var want = t.getAttribute("data-chat-mode");
       // The rail's button, narrow: the drawer opens, as the top bar's does.
-      if (want === "open" && mode === "open" && dockNarrow()) { dockShown(true); startDock(); setTimeout(dockFocus, 0); return; }
+      if (want === "open" && mode === "open" && dockNarrow()) { dockOpener = t; dockShown(true); startDock(); setTimeout(dockFocus, 0); return; }
       dockMode(want);
       if (want === "open" || want === "overlay") { dockShown(true); setTimeout(dockFocus, 0); }
       // Closed: the keyboard goes to the button that opens it again.
@@ -3774,13 +3697,16 @@ ${FIT_JS}
     });
     document.addEventListener("keydown", function (e) {
       if (!e || e.key !== "Escape") return;
-      // A menu or a preview of the page's own takes its own Escape.
-      if (document.querySelector("details.more[open]")) return;
+      // A menu or a preview of the page's own takes its own Escape: the person menu's handler, which runs first, has
+      // already shut it and marked the key handled.
+      if (e.defaultPrevented || document.querySelector("details.wf-menu[open]")) return;
       if (chatDock.getAttribute("data-mode") === "overlay") { dockMode("open"); return; }
       if (chatDock.getAttribute("data-mode") === "open" && dockNarrow() && dockPage.classList.contains("page--chat-shown")) {
         dockShown(false);
-        var toggle = document.querySelector("[data-chat-dock-toggle]");
-        if (toggle) toggle.focus();
+        // Back to the button that opened the drawer, or the rail's where that one is not drawn (on a phone Ask pi is
+        // the tab bar's, and the sidebar's and the top line's are not shown).
+        var back = dockOpener && typeof dockOpener.getClientRects === "function" && dockOpener.getClientRects().length > 0 ? dockOpener : chatDock.querySelector(".fc-dockbar__rail button");
+        if (back && typeof back.focus === "function") back.focus();
       }
     });
     // Loaded where it shows: open on a wide window, or the overlay; narrow, when the person opens it.
@@ -3839,7 +3765,9 @@ ${FIT_JS}
   }
   if (page === "project-roadmap" || page === "projects-timeline") {
     var roadmapPanel = document.getElementById(roadmapChartPanelId);
-    var narrow = typeof window.matchMedia === "function" && window.matchMedia("(max-width: 760px)").matches;
+    // A page's phone layout serves up to the window whose content is a phone's (shell-geometry.mjs shellMedia: 988 px
+    // beside the sidebar), so the boards load where the page draws them, never where it draws its phone menus.
+    var narrow = typeof window.matchMedia === "function" && window.matchMedia(${JSON.stringify(`(max-width: ${PAGE_PHONE_MAX}px)`)}).matches;
     if (roadmapPanel && roadmapPanel.querySelector("[data-roadmap-seed]") && !narrow) {
       var roadmapCss = document.createElement("link"); roadmapCss.rel = "stylesheet"; roadmapCss.href = "/static/timeline.css";
       var roadmapJs = document.createElement("script"); roadmapJs.src = "/static/timeline.js";
@@ -3868,7 +3796,7 @@ ${FIT_JS}
   // and the drag above a phone's width, as on a project's board.
   if (page === "projects-lists" && slot && typeof document.querySelector === "function" && (document.querySelector("[data-list-board]") || document.querySelector("[data-board-menu]"))) {
     boardLine();
-    var listNarrow = typeof window.matchMedia === "function" && window.matchMedia("(max-width: 760px)").matches;
+    var listNarrow = typeof window.matchMedia === "function" && window.matchMedia(${JSON.stringify(`(max-width: ${PAGE_PHONE_MAX}px)`)}).matches;
     if (!listNarrow && document.querySelector("[data-list-board]")) {
       var listBoardJs = document.createElement("script"); listBoardJs.src = "/static/board.js";
       listBoardJs.onload = function () { if (!boardHandle) boardMount(); };

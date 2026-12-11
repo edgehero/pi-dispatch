@@ -20,7 +20,7 @@
  *   there.
  */
 
-/** bundle.css's phone breakpoint, as `page-css.mjs` `TOP_BAR.phoneMax` names it (the stylesheet test holds the two). */
+/** bundle.css's phone breakpoint, as `shell-geometry.mjs` `SHELL_LAYOUT.phoneMax` names it (the stylesheet test holds the two). */
 export const PARKED_PHONE_MAX = 760;
 
 /**
@@ -47,7 +47,7 @@ export const QCARD_CSS = `
 
 /** The parked page's rules: the card's, then the layout (see the header). */
 export const PARKED_CSS = `${QCARD_CSS}
-.tabs+.cols{margin-top:var(--space-4)}
+.wf-views+.cols{margin-top:var(--space-4)}
 @media (max-width: ${PARKED_LAYOUT.stackMax}px){.cols{grid-template-columns:minmax(0,1fr)}}
-@media (max-width: ${PARKED_PHONE_MAX}px){.tabs+.cols{margin-top:12px}}
+@media (max-width: ${PARKED_PHONE_MAX}px){.wf-views+.cols{margin-top:12px}}
 `;

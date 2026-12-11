@@ -65,14 +65,14 @@ test("the same card layouts retain their facts and fixes for viewers without mut
   }
 });
 
-test("venue navigation and description belong to the title bar, and a read-only operator gets no mutation form", async () => {
+test("venue navigation and description belong to the page's head, and a read-only operator gets no mutation form", async () => {
   const venue = cardDocument(await FLEET_DRAW["venue-openshell.operator"]());
   const switcher = venue.nodes.find((node) => node.attrs["aria-label"] === "Venues" && node.classes.includes("seg"));
   assert.ok(switcher, "the four venues have a segmented switch");
-  assert.ok(switcher.ancestors.some((node) => node.classes.includes("titlebar")), "the switch leads the page, not an unrelated side card");
+  assert.ok(switcher.ancestors.some((node) => node.classes.includes("wf-head")), "the switch leads the page, not an unrelated side card");
   assert.equal(venue.descendants(switcher).filter((node) => node.tag === "a").length, 4);
   assert.equal(venue.descendants(switcher).filter((node) => node.attrs["aria-current"] === "page").length, 1);
-  const title = switcher.ancestors.find((node) => node.classes.includes("titlebar"));
+  const title = switcher.ancestors.find((node) => node.classes.includes("wf-head"));
   assert.match(venue.within(title), /OpenShell sandbox/);
   const readOnly = cardDocument(await FLEET_DRAW["fleet-read-only.operator"]());
   assert.equal(readOnly.nodes.some((node) => Object.hasOwn(node.attrs, "data-action")), false);

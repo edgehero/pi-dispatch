@@ -6,14 +6,14 @@ export const RUN_CSS = `${QCARD_CSS}${WORKSPACE_CSS}
 .facts, .facts--3 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
 .facts--1 { grid-template-columns: minmax(0, 1fr); }
 .fact { grid-template-columns: minmax(0, min(128px, 40%)) minmax(0, 1fr); }
-.titlebar h1 { overflow-wrap: anywhere; word-break: break-word; font-family: var(--font-mono); font-size: 26px; }
+.wf-head h1 { overflow-wrap: anywhere; word-break: break-word; font-family: var(--font-mono); font-size: 26px; }
 /* Issue #882, the RunEnded card's: the short link on the id's line, after it, wrapping under the id when the line is full. */
-.titlebar__head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-4); row-gap: 2px; min-width: 0; }
-.titlebar__head h1 { min-width: 0; }
+.wf-head__title { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-4); row-gap: 2px; min-width: 0; }
+.wf-head__title h1 { min-width: 0; }
 .run-path { min-width: 0; font-family: var(--font-mono); font-size: 14px; font-weight: 500; color: var(--ink-muted); text-underline-offset: 3px; overflow-wrap: anywhere; }
 .run-path:hover { color: var(--ink); }
-.titlebar__sub [data-panel] { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.titlebar__sub .act { margin-left: auto; }
+.wf-sub [data-panel] { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.wf-sub .act { margin-left: auto; }
 .card { min-width: 0; }
 .banner { min-width: 0; grid-template-columns: auto minmax(0, 1fr); }
 .banner__act { grid-column: 1 / -1; min-width: 0; max-width: 100%; flex-wrap: wrap; }
@@ -91,5 +91,5 @@ export const RUN_CSS = `${QCARD_CSS}${WORKSPACE_CSS}
 .run-cp--skipped circle { fill: var(--surface); stroke: var(--ink-muted); }
 #p-transcript:empty + #transcript { display: none; }
 .run-note { white-space: pre-wrap; }
-@media (max-width: 640px) { .titlebar h1 { font-size: 20px; } .card th, .card td { padding: 5px; } }
+@media (max-width: 640px) { .wf-head h1 { font-size: 20px; } .card th, .card td { padding: 5px; } }
 `;

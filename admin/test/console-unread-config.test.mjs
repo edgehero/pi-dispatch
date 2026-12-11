@@ -22,6 +22,7 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 import { noSnapshotFleet } from "./helpers/no-snapshot.mjs";
 import { SECRET_FILES_ENV, consoleConnectionsFixture, secretFilesFixture } from "./helpers/configuration-goldens.mjs";
 import { updatesFacts, updatesPage } from "./helpers/updates-goldens.mjs";
+import { withoutShellSearch } from "./helpers/shell-search.mjs";
 
 /**
  * An unread value is not an empty one on the configuration pages (issue #962), in both directions: with no snapshot the
@@ -385,7 +386,7 @@ test("/settings/secrets over the files alone offers no write, the first problem'
   const files = await secretsPage(noSnapshotFleet({ fileViews: twice }));
   assert.equal(files.data.secrets.problems[0].action?.action, "secret-profile-remove", "the problem that would offer the write");
   assert.ok(files.words.includes("Refused: default is declared twice"), "the problem is a file fact, and is said");
-  assert.equal((files.html.match(/<form\b/g) ?? []).length, 0, "no form at all on the page");
+  assert.equal((withoutShellSearch(files.html).match(/<form\b/g) ?? []).length, 0, "no form at all on the page but the shell's search");
   assert.ok(!files.html.includes("secret-profile-remove") && !files.html.includes("Remove from the overlay"));
   const snapshot = { ...twice(), runs: [], hosts: [], schedulers: [] };
   const read = await secretsPage({ snapshot: async () => snapshot, parkedCount: async () => 0 });

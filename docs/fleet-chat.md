@@ -216,9 +216,9 @@ in the middle the one open; on the right what it did and the fleet chat's own st
 - **Fleet chat** says whether it runs, its resident and host, its model, and today's spend against its day hold, in the
   words of the dock's header.
 
-**On every page.** Where a fleet chat is declared, an operator's top bar has a chat button, and the chat is docked on
-the right of every page, open until you close it. Under its title it says its state: *Running*, *Paused*, *Stopped* or
-another of the states below, and today's spend against its day hold (*today $0.42 of its $3.00 day hold*), the same
+**On every page.** Where a fleet chat is declared, an operator's sidebar and top line have **Ask pi**, and the chat is
+docked on the right of every page, open until you close it. Under its title it says its state: *Running*, *Paused*,
+*Stopped* or another of the states below, and today's spend against its day hold (*today $0.42 of its $3.00 day hold*), the same
 words a viewer reads of any resident and never a reason code. The page is drawn with it where it is read within a
 quarter of a second, else the line fills in once the dock has read it, and it is read again after each answer. Sidebar, Overlay and Page at its top show the same conversation
 beside the page, over it (Escape comes back), or as the full page, the same conversation; Close leaves a small button

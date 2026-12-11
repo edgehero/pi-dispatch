@@ -73,18 +73,18 @@ test("the static pages say what their card says: who is signed in only where a s
   assert.ok(login.includes('<form id="code-form" class="signin__form" autocomplete="off" hidden data-reveal>'), "the sign-in code's form, for the script to reveal (issue #882)");
   assert.ok(login.includes('<input type="checkbox" name="remember" checked>'), "the Remember box, ticked");
   assert.equal((login.match(/<div data-notice="[^"]+">/g) ?? []).length, 0, "no notice shown on a plain visit");
-  assert.ok(!login.includes('class="pillnav"') && !login.includes('id="logout"'), "nobody is signed in");
+  assert.ok(!login.includes('class="wf-side"') && !login.includes('id="logout"'), "nobody is signed in");
   // The link page starts signing in, for the script to reveal; the other two states drawn hidden for it to switch to.
   const link = pages["login-code.anonymous"].html;
   assert.deepEqual([...link.matchAll(/<div class="signin__state" data-link-state="([a-z-]+)"( hidden data-reveal| hidden)>/g)].map((m) => [m[1], m[2] === " hidden data-reveal"]), [["wait", true], ["used", false], ["expired", false], ["signed-in", false], ["nocode", false]]);
-  // 404, 400 and 403 keep the console's navigation for the session they were asked by (a viewer's has no audit link);
-  // none marks a screen current, since the page is none of them.
+  // 404, 400 and 403 keep the one shell for the session they were asked by (the WorkShell card: "A 404 keeps the
+  // sidebar"; a viewer's has no audit link); none marks a section current, since the page is none of them.
   for (const shot of ["error-404.operator", "error-404.viewer", "error-400.operator", "error-403.viewer"]) {
     const html = pages[shot].html;
-    assert.ok(html.includes('<nav class="pillnav" aria-label="Console screens">') && html.includes('id="logout"'), `${shot}: the navigation and sign-out`);
-    assert.ok(!html.includes('aria-current="page"'), `${shot}: no screen marked current`);
-    // Issue #1259: no More menu, so the bar holds no audit link for either role; the audit log is a tab of Settings.
-    assert.ok(!html.includes('href="/settings/audit"') && html.includes('href="/settings"'), `${shot}: Settings in the bar, the audit log a tab of it`);
+    assert.ok(html.includes('<nav class="wf-side" aria-label="Console">') && html.includes('id="logout"'), `${shot}: the sidebar and sign-out`);
+    assert.ok(!/<a [^>]*aria-current="page"/.test(html), `${shot}: no section marked current (the crumbs' own page is the one current thing)`);
+    // Issue #1259: no More menu, so the shell holds no audit link for either role; the audit log is a view of Settings.
+    assert.ok(!html.includes('href="/settings/audit"') && html.includes('href="/settings"'), `${shot}: Settings in the sidebar, the audit log a view of it`);
   }
   assert.ok(pages["error-404.operator"].html.includes(">Go to Runs</a>") && pages["error-404.operator"].html.includes(">Go to Overview</a>"), "404: Runs and Overview");
   // The 400 says the parser's own refusal, which names the parameter and never its value, and leads back to the page.
@@ -95,7 +95,7 @@ test("the static pages say what their card says: who is signed in only where a s
   // The 421 and the 503 draw no navigation and no session; the 421 names the refused host and the tunnel to use.
   for (const shot of ["error-421.anonymous", "error-503.anonymous"]) {
     const html = pages[shot].html;
-    assert.ok(!html.includes('class="pillnav"') && !html.includes('id="logout"') && !html.includes('class="who"'), `${shot}: no navigation, no session`);
+    assert.ok(!html.includes('class="wf-side"') && !html.includes('id="logout"') && !html.includes("wf-me"), `${shot}: no navigation, no session`);
   }
   const host = pages["error-421.anonymous"].html;
   assert.ok(host.includes('Your browser asked for <span class="code">myhost.lan</span>'), "the refused host, in the code face");
@@ -229,9 +229,11 @@ test("the run-id 404: where the console looked, the runs search holding the aske
     // The id is the field's value, the person's own query, and appears nowhere else: not the title, not a sentence.
     assert.equal(page.split("gh-2f6a").length - 1, 1, `${role}: the asked id once, as the search field's value`);
     assert.ok(page.includes(`<title>pi-dispatch console: Run not found</title>`) && page.includes("<h1>Run not found</h1>"));
-    // It counts as Runs in the navigation, as the run page it stands in for does.
-    assert.deepEqual([...page.matchAll(/<a href="([^"]*)" aria-current="page">/g)].map((m) => m[1]), ["/runs"], `${role}: Runs current`);
-    // Issue #1259: the bar is the eight sections for every role; the audit log is a tab of Settings, not in the bar.
+    // It counts as Runs in the sidebar, as the run page it stands in for does, and as System in the phone's tab bar.
+    const side = /<nav class="wf-side"[^>]*>([^]*?)<\/nav>/.exec(page)[1];
+    assert.deepEqual([...side.matchAll(/<a href="([^"]*)" aria-current="page">/g)].map((m) => m[1]), ["/runs"], `${role}: Runs current`);
+    assert.match(page, /<nav class="wf-tabbar"[^>]*>[^]*<a href="\/runs" aria-current="page">[^]*?<span>System<\/span><\/a><\/nav>/, `${role}: System current on a phone`);
+    // Issue #1259: the sidebar is the eight sections for every role; the audit log is a view of Settings, not in it.
     assert.ok(page.includes('href="/settings"') && !page.includes('href="/settings/audit"'), `${role}: the eight sections, no More`);
   }
   // Only an id the runs search takes is shown, as it is; any other (markup, a quote, a control byte, past 200
@@ -245,20 +247,20 @@ test("the run-id 404: where the console looked, the runs search holding the aske
     const page = String(errorPage({ kind: "no-run", session: { name: "ops", role: "operator" }, runId: bad }).html);
     assert.ok(!page.includes("<script>alert") && !page.includes("alert(1)"), `${JSON.stringify(bad)}: nothing of it on the page`);
   }
-  // With no session: no navigation and no current pill, the card and its search as before.
+  // With no session: no navigation and no current item, the card and its search as before.
   const anonymous = String(errorPage({ kind: "no-run", runId: "gh-2f6a" }).html);
-  assert.ok(!anonymous.includes('class="pillnav"') && anonymous.includes('value="gh-2f6a"'));
-  // The other 404 still names nothing and marks nothing current.
+  assert.ok(!anonymous.includes('class="wf-side"') && anonymous.includes('value="gh-2f6a"'));
+  // The other 404 still names nothing and marks no section current.
   const other = String(errorPage({ kind: "no-page", session: { name: "ops", role: "operator" } }).html);
-  assert.ok(!other.includes('id="q"') && !other.includes('aria-current="page"'));
+  assert.ok(!other.includes('id="q"') && !/<a [^>]*aria-current="page"/.test(other));
 });
 
-test("each error page's title bar says its title and the line under it, as the ErrorPage card's does", () => {
+test("each error page's head says its title and the line under it, as the ErrorPage card's does", () => {
   for (const kind of ERROR_KINDS) {
     const said = ERROR_SENTENCES[kind];
     assert.ok(typeof said.sub === "string" && /^[A-Z].*\.$/.test(said.sub) && !said.sub.includes("—"), `${kind}: ${said.sub}`);
     const text = String(errorPage({ kind, host: "myhost.lan", port: 7788 }).html);
-    assert.ok(text.includes(`<div class="titlebar"><div class="titlebar__lead"><h1>${said.title.replace("'", "&#39;")}</h1><p class="titlebar__sub">${said.sub.replace("'", "&#39;")}</p></div></div>`), kind);
+    assert.ok(text.includes(`<div class="wf-head"><div class="wf-head__lead"><h1>${said.title.replace("'", "&#39;")}</h1><p class="wf-sub">${said.sub.replace("'", "&#39;")}</p></div></div>`), kind);
   }
   // A command in a catalog sentence is in the code face: the 503's, and the sign-in notice's, which says the same.
   assert.ok(String(errorPage({ kind: "unavailable" }).html).includes('An operator should run <span class="code">pi-dispatch doctor</span> on the host'));

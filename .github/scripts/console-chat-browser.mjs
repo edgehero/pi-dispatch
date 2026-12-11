@@ -319,17 +319,17 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		assert.deepEqual(JSON.parse(stopsAfter.at(-1).body), { turn: "t3d4e5f6a7b8c9d0e1f2" });
 		// Overlay, then Escape back to the sidebar; Close to the rail and open again; each kept in this person's cookie.
 		await evaluate(`document.querySelector('#fc-dock button[data-chat-mode="overlay"]').click()`);
-		assert.ok(await evaluate(`document.querySelector(".page").classList.contains("page--chat-overlay") && document.getElementById("fc-dock").getAttribute("data-mode") === "overlay"`), "overlay");
+		assert.ok(await evaluate(`document.querySelector(".wf").classList.contains("page--chat-overlay") && document.getElementById("fc-dock").getAttribute("data-mode") === "overlay"`), "overlay");
 		assert.match(await evaluate("document.cookie"), /pd_chat_dock=ops%3Aoverlay/);
 		await tab.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-		await until(`document.querySelector(".page").classList.contains("page--chat-open")`, "Escape back to the sidebar");
+		await until(`document.querySelector(".wf").classList.contains("page--chat-open")`, "Escape back to the sidebar");
 		await evaluate(`document.querySelector('#fc-dock button[data-chat-mode="closed"]').click()`);
-		assert.ok(await evaluate(`document.querySelector(".page").classList.contains("page--chat-closed") && getComputedStyle(document.querySelector(".fc-dockbar__rail")).display !== "none"`), "closed to its rail");
+		assert.ok(await evaluate(`document.querySelector(".wf").classList.contains("page--chat-closed") && getComputedStyle(document.querySelector(".fc-dockbar__rail")).display !== "none"`), "closed to its rail");
 		const railCount = await evaluate(`(() => { const c = document.querySelector(".fc-dockbar__rail [data-chat-waiting] .count"); if (!c) return null; const r = c.getBoundingClientRect(); return { shown: c.querySelector("[aria-hidden]").textContent, said: c.querySelector(".sr").textContent, w: r.width, h: r.height }; })()`);
 		assert.ok(railCount && railCount.shown === "2" && railCount.said === "2 approvals waiting" && railCount.w > 0 && railCount.h > 0, `the closed rail shows its count: ${JSON.stringify(railCount)}`);
 		assert.equal(await evaluate(`document.querySelector("[data-chat-dock-toggle]").getAttribute("aria-expanded")`), "false");
 		await evaluate(`document.querySelector("[data-chat-dock-toggle]").click()`);
-		assert.ok(await evaluate(`document.querySelector(".page").classList.contains("page--chat-open")`), "the top bar's button opens it again");
+		assert.ok(await evaluate(`document.querySelector(".wf").classList.contains("page--chat-open")`), "Ask pi opens it again");
 		assert.match(await evaluate("document.cookie"), /pd_chat_dock=ops%3Aopen/);
 		// Narrow: open is the rail until the button opens the drawer; Escape hides it again, the kept choice still open.
 		await tab.send("Emulation.setDeviceMetricsOverride", { width: 1000, height: 800, deviceScaleFactor: 1, mobile: false });
@@ -341,10 +341,12 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		assert.ok(await evaluate(`getComputedStyle(document.querySelector(".fc-dockbar__in")).display === "none" && getComputedStyle(document.querySelector(".fc-dockbar__rail")).display !== "none"`), "narrow: the rail, nothing over the page");
 		assert.equal(await evaluate(`document.querySelector("[data-chat-dock-toggle]").getAttribute("aria-expanded")`), "false");
 		await evaluate(`document.querySelector("[data-chat-dock-toggle]").click()`);
-		await until(`document.querySelector(".page").classList.contains("page--chat-shown") && getComputedStyle(document.querySelector(".fc-dockbar__in")).display !== "none"`, "the drawer shown");
+		await until(`document.querySelector(".wf").classList.contains("page--chat-shown") && getComputedStyle(document.querySelector(".fc-dockbar__in")).display !== "none"`, "the drawer shown");
 		await until(`document.activeElement && document.activeElement.id === "fc-dock-text"`, "the keyboard in the dock's box");
 		await tab.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-		await until(`!document.querySelector(".page").classList.contains("page--chat-shown")`, "Escape hides the drawer");
+		await until(`!document.querySelector(".wf").classList.contains("page--chat-shown")`, "Escape hides the drawer");
+		// The keyboard back on the button that opened the drawer (#1356: Ask pi is drawn in the sidebar and the top line).
+		await until(`document.activeElement === document.querySelector("[data-chat-dock-toggle]")`, "the keyboard back on Ask pi");
 		assert.match(await evaluate("document.cookie"), /pd_chat_dock=ops%3Aopen/, "the kept choice is still open");
 		const seenDock = await evaluate("window.__seen");
 		assert.deepEqual(seenDock, [], `no CSP violation and no page error on a docked page: ${JSON.stringify(seenDock)}`);

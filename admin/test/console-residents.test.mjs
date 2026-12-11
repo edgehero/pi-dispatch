@@ -388,7 +388,7 @@ test("issue #1176: a resident's purpose is an operator's alone: a viewer's and a
   };
   const [tab, page] = await drawn("operator");
   assert.match(tab, new RegExp(`<p class="rs-purpose">${purpose}</p>`), "an operator's card");
-  assert.match(page, new RegExp(`<p class="titlebar__sub">${purpose}</p>`), "under an operator's page title");
+  assert.match(page, new RegExp(`<p class="wf-sub">${purpose}</p>`), "under an operator's page title");
   assert.equal(stateOf({ residents }, "operator", { now: NOW }).residents.rows[0].purpose, purpose);
   for (const role of ["viewer", "agent"]) {
     const pages = await drawn(role);
@@ -396,7 +396,7 @@ test("issue #1176: a resident's purpose is an operator's alone: a viewer's and a
       assert.ok(!out.includes(purpose), `a ${role}'s page never shows it`);
       assert.ok(!out.includes("rs-purpose"), `nor an empty line for it (${role})`);
     }
-    assert.match(pages[1], /<p class="titlebar__sub">A long-running service, supervised by its worker outside the job slots\.<\/p>/, `a ${role}'s title line says what a resident is`);
+    assert.match(pages[1], /<p class="wf-sub">A long-running service, supervised by its worker outside the job slots\.<\/p>/, `a ${role}'s title line says what a resident is`);
   }
   for (const role of ["viewer", "agent"]) {
     const rows = stateOf({ residents }, role, { now: NOW }).residents.rows;
@@ -420,7 +420,7 @@ test("a resident's purpose holding markup and quotes is escaped on its card, und
     assert.match(out, /&lt;script&gt;alert\(&quot;x&quot;\)&lt;\/script&gt; it&#39;s &quot;quoted&quot;/, page);
     if (page === "residents") assert.match(out, /<p class="rs-purpose">&lt;script&gt;alert/, "the card");
     if (page === "resident") {
-      assert.match(out, /<p class="titlebar__sub">&lt;script&gt;alert/, "the description under the page's title");
+      assert.match(out, /<p class="wf-sub">&lt;script&gt;alert/, "the description under the page's title");
       assert.match(out, /<pre class="code rd-entry">[^]*&quot;purpose&quot;: &quot;\\u003cscript|<pre class="code rd-entry">[^]*&quot;purpose&quot;: &quot;&lt;script&gt;/, "the entry");
     }
   }

@@ -17,6 +17,7 @@ import { allocationUnread, drawSpend } from "./helpers/spend-goldens.mjs";
 import { TRIGGER_GETS_WORDS as W } from "../src/trigger-gets-view.mjs";
 import { downQueue, downRedis, quietQueue } from "./helpers/fleet-reader-fakes.mjs";
 import { consoleOn, drawn, erroringKey, failing, failingKey, healthy, mirroring, queuesWith, rolesOf, wordsOf, FAR, HOST, ROUTED, RUN, STATES } from "./helpers/real-console.mjs";
+import { withoutShellSearch } from "./helpers/shell-search.mjs";
 
 const INSTRUCTIONS = "Keep the diff small.";
 const TASK = "Sweep the logs.";
@@ -246,7 +247,8 @@ test("no page of the console draws a form that changes something over a deployme
       const got = await drawn(page, QUERIES[page] ?? "", on(make()), "operator");
       const unread = deploymentUnread({ data: got.data });
       if (unread) unreadPages += 1;
-      for (const form of formsOf(got.whole)) {
+      // The top line's search (issue #1356) is on every signed-in page, a GET to the runs page that changes nothing.
+      for (const form of formsOf(withoutShellSearch(got.whole))) {
         if (!unread) offered.add(form);
         else if (!found.has(form)) found.set(form, `/${page} | ${name}`);
       }

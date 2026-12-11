@@ -192,7 +192,7 @@ export const VENUE_DETAIL_CSS = `
   .vd-legend { padding: var(--space-3) var(--space-4); }
 }
 
-.titlebar__end .seg{flex-wrap:wrap;height:auto;max-width:100%}
+.wf-head__end .seg{flex-wrap:wrap;height:auto;max-width:100%}
 
 /* The declaration is one component, not three separately labelled mobile facts. */
 @media (max-width: 760px) {

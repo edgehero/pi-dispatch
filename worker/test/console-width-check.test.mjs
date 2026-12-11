@@ -352,7 +352,7 @@ function measure(tree) {
 		const i = nodes.length;
 		nodes.push({ tag, id: a.id ?? "", cls: a.cls ?? "", parent });
 		snap.push({ cls: a.cls ?? "", rect: a.rect ?? box(0, 0, 0, 0), position: a.position ?? "static", overflowX: a.overflow ?? "visible", overflowY: a.overflow ?? "visible", label: a.label ?? "" });
-		if (a.role) roles[a.role] = i;
+		for (const r of [].concat(a.role ?? [])) roles[r] = i;
 		for (const k of kids) walk(k, i);
 	};
 	walk(tree, -1);
@@ -455,7 +455,7 @@ test("the top bar: every pair of its parts apart, a navigation pill against the 
 	assert.deepEqual(barVerdict({ nav: [part("a", box(0, 120))], end: [], brand: part("brand", box(100, 200)) }).overlaps.map((o) => o.b.label), ["brand"], "the brand pill counts too");
 	const crowded = barVerdict({ nav: [], end: [part("chip", box(400, 530), [], { tag: "span", cls: "chip" }), part("who", box(510, 640), [], { tag: "span", cls: "who" }), part("Sign out", box(640, 688))], brand: part("brand", box(0, 410)) });
 	assert.deepEqual(crowded.overlaps.map((o) => [o.kind, o.pair, o.a.label, o.b.label, o.x]), [["bar", "o0 o1", "brand", "chip", 10], ["bar", "o1 o2", "chip", "who", 20]], "the brand and each part of the end against every other: a read-only chip under the name is an overlap too");
-	assert.deepEqual(barVerdict({ nav: null, end: null, brand: null }).problems, ["the top bar has no .pillnav", "the top bar has no .top__end"]);
+	assert.deepEqual(barVerdict({ nav: null, end: null, brand: null }).problems, ["the shell has no sidebar (nav.wf-side)", "the shell has no top line (.wf-top)"]);
 });
 
 test("above a phone's width every navigation pill shows whole with its focus ring; on a phone a pill its row scrolls away is no failure", () => {
@@ -482,12 +482,12 @@ test("the bar holds its height across the live words and the theme button, and a
 	const words = ["Not live", "Live", "Reconnecting", "Signed out"];
 	assert.deepEqual(heightProblems(words.flatMap((w) => [read(w, "shown", 116), read(w, "hidden", 116)])), []);
 	assert.deepEqual(heightProblems([read("Live", "shown", 116), read("Reconnecting", "shown", 176), read("Live", "hidden", 116), read("Reconnecting", "hidden", 116)]), [
-		"the top bar is 176.0 px tall with the live pill reading Reconnecting and 116.0 px with it reading Live (theme button shown): it jumps when the live word changes",
-		"the top bar is 176.0 px tall with the theme button shown and 116.0 px with it hidden (live pill reading Reconnecting): it jumps when the script reveals the button",
+		"the top line is 176.0 px tall with the live pill reading Reconnecting and 116.0 px with it reading Live (theme button shown): it jumps when the live word changes",
+		"the top line is 176.0 px tall with the theme button shown and 116.0 px with it hidden (live pill reading Reconnecting): it jumps when the script reveals the button",
 	]);
-	assert.deepEqual(heightProblems([read("Live", "shown", 116), read("Reconnecting", "shown", 136), read("Live", "hidden", 56), read("Reconnecting", "hidden", 116)])[0], "the top bar is 116.0 px tall with the live pill reading Reconnecting and 56.0 px with it reading Live (theme button hidden): it jumps when the live word changes", "the largest jump, here with the button hidden");
-	assert.deepEqual(heightProblems([read("Live", null, 56), read("Reconnecting", null, 116)]), ["the top bar is 116.0 px tall with the live pill reading Reconnecting and 56.0 px with it reading Live: it jumps when the live word changes"], "a page with no theme button");
-	assert.deepEqual(heightProblems([read(null, "shown", 116), read(null, "hidden", 56)]), ["the top bar is 116.0 px tall with the theme button shown and 56.0 px with it hidden: it jumps when the script reveals the button"], "a page with no live pill holds still too");
+	assert.deepEqual(heightProblems([read("Live", "shown", 116), read("Reconnecting", "shown", 136), read("Live", "hidden", 56), read("Reconnecting", "hidden", 116)])[0], "the top line is 116.0 px tall with the live pill reading Reconnecting and 56.0 px with it reading Live (theme button hidden): it jumps when the live word changes", "the largest jump, here with the button hidden");
+	assert.deepEqual(heightProblems([read("Live", null, 56), read("Reconnecting", null, 116)]), ["the top line is 116.0 px tall with the live pill reading Reconnecting and 56.0 px with it reading Live: it jumps when the live word changes"], "a page with no theme button");
+	assert.deepEqual(heightProblems([read(null, "shown", 116), read(null, "hidden", 56)]), ["the top line is 116.0 px tall with the theme button shown and 56.0 px with it hidden: it jumps when the script reveals the button"], "a page with no live pill holds still too");
 	assert.deepEqual(heightProblems([read("Live", null, 56), read("Not live", null, 56.4)]), [], "half a pixel is rounding");
 	assert.deepEqual(heightProblems([read("Live", null, 56)]), []);
 	// The Parked count is the third thing the script changes: each jump is judged with the other two held.
@@ -495,15 +495,15 @@ test("the bar holds its height across the live words and the theme button, and a
 	const still = ["128", "", "12,345"].flatMap((p) => words.flatMap((w) => [counted(w, "shown", p, 116), counted(w, "hidden", p, 116)]));
 	assert.deepEqual(heightProblems(still), [], "nothing moves: no sentence");
 	const grown = still.map((b) => (b.parked === "12,345" ? { ...b, height: 170 } : b));
-	assert.deepEqual(heightProblems(grown), ["the top bar is 170.0 px tall with the Parked count at 12,345 and 116.0 px with the Parked count at 128 (live pill reading Not live, theme button shown): it jumps when the Parked count changes"], "a count that gains digits and wraps the navigation");
+	assert.deepEqual(heightProblems(grown), ["the top line is 170.0 px tall with the Tasks badge at 12,345 and 116.0 px with the Tasks badge at 128 (live pill reading Not live, theme button shown): it jumps when the Tasks badge changes"], "a count that gains digits and wraps the navigation");
 	const emptied = still.map((b) => (b.parked === "" ? { ...b, height: 112 } : b));
-	assert.deepEqual(heightProblems(emptied), ["the top bar is 116.0 px tall with the Parked count at 128 and 112.0 px with no Parked count (live pill reading Not live, theme button shown): it jumps when the Parked count changes"]);
+	assert.deepEqual(heightProblems(emptied), ["the top line is 116.0 px tall with the Tasks badge at 128 and 112.0 px with no Tasks badge (live pill reading Not live, theme button shown): it jumps when the Tasks badge changes"]);
 	const onePhone = [counted("Not live", "shown", "128", 144), counted("Live", "shown", "128", 92), counted("Not live", "hidden", "128", 144), counted("Live", "hidden", "128", 92)];
-	assert.deepEqual(heightProblems(onePhone), ["the top bar is 144.0 px tall with the live pill reading Not live and 92.0 px with it reading Live (theme button shown, the Parked count at 128): it jumps when the live word changes"], "round 3's phone: the server's Not live a row taller than Live");
+	assert.deepEqual(heightProblems(onePhone), ["the top line is 144.0 px tall with the live pill reading Not live and 92.0 px with it reading Live (theme button shown, the Tasks badge at 128): it jumps when the live word changes"], "round 3's phone: the server's Not live a row taller than Live");
 	const across = [counted("Live", "shown", "128", 116), counted("Live", "hidden", "128", 116), counted("Live", "shown", "", 116), counted("Live", "hidden", "", 176)];
 	assert.deepEqual(heightProblems(across), [
-		"the top bar is 116.0 px tall with the theme button shown and 176.0 px with it hidden (live pill reading Live, no Parked count): it jumps when the script reveals the button",
-		"the top bar is 176.0 px tall with no Parked count and 116.0 px with the Parked count at 128 (live pill reading Live, theme button hidden): it jumps when the Parked count changes",
+		"the top line is 116.0 px tall with the theme button shown and 176.0 px with it hidden (live pill reading Live, no Tasks badge): it jumps when the script reveals the button",
+		"the top line is 176.0 px tall with no Tasks badge and 116.0 px with the Tasks badge at 128 (live pill reading Live, theme button hidden): it jumps when the Tasks badge changes",
 	], "a jump judged along each thing with the others held: the theme button's shown first, whichever is taller");
 });
 
@@ -513,43 +513,43 @@ test("every read of the bar: the page's width in each, every live word read, no 
 	assert.deepEqual(readWidthProblems(reads, 375), [], "the page fits in every read");
 	const wider = reads.map((b) => (b.live === "Reconnecting" && b.theme === "shown" ? { ...b, scrollWidth: 391 } : b));
 	assert.deepEqual(readWidthProblems(wider, 375), ["the page is 391 px wide at a 375 px viewport (theme button shown, live pill: Reconnecting): it scrolls sideways"], "the width rule's collector saw the page once; a word widens it after");
-	assert.deepEqual(readWidthProblems(reads.map((b) => ({ ...b, scrollWidth: 380 })), 375), ["the page is 380 px wide at a 375 px viewport in every read of the bar: it scrolls sideways"]);
+	assert.deepEqual(readWidthProblems(reads.map((b) => ({ ...b, scrollWidth: 380 })), 375), ["the page is 380 px wide at a 375 px viewport in every read of the shell: it scrolls sideways"]);
 	assert.deepEqual(readWidthProblems([{ live: null, theme: null, parked: null, scrollWidth: null }], 375), [], "a read that took no width judges none");
 	const states = words.map((word) => ({ cls: "live", word }));
 	assert.deepEqual(liveReadProblems(reads, states), []);
-	assert.deepEqual(liveReadProblems(reads.filter((b) => b.live !== "Signed out"), states), ["the bar was never read with the live pill reading Signed out, so no rule was held there"], "a read that skips the last word holds nothing there");
+	assert.deepEqual(liveReadProblems(reads.filter((b) => b.live !== "Signed out"), states), ["the shell was never read with the live pill reading Signed out, so no rule was held there"], "a read that skips the last word holds nothing there");
 	assert.deepEqual(liveReadProblems([{ live: null, theme: "shown" }], states), [], "a page with no live pill has no word to read");
 	const counted = ["128", "", "12,345"].map((parked) => ({ live: "Live", theme: "shown", parked }));
 	assert.deepEqual(parkedReadProblems(counted), []);
-	assert.deepEqual(parkedReadProblems(counted.slice(0, 2)), ["the bar was never read with the Parked count at 12,345, so no rule was held there"], "a read that never widened the count");
-	assert.deepEqual(parkedReadProblems([counted[0]]), ["the bar was never read with no Parked count, the Parked count at 12,345, so no rule was held there"]);
+	assert.deepEqual(parkedReadProblems(counted.slice(0, 2)), ["the shell was never read with the Tasks badge at 12,345, so no rule was held there"], "a read that never widened the count");
+	assert.deepEqual(parkedReadProblems([counted[0]]), ["the shell was never read with no Tasks badge, the Tasks badge at 12,345, so no rule was held there"]);
 	assert.deepEqual(parkedReadProblems([{ live: "Live", theme: "shown", parked: null }]), [], "a page with no count panel has no count to vary");
 	// What the panel showed decides (a swap that wrote the drawn count back passed every run before).
 	const seen = (parked, parkedText) => ({ live: "Live", theme: "shown", parked, parkedText });
 	assert.deepEqual(parkedReadProblems([seen("128", "128 unanswered"), seen("", ""), seen("12,345", "12,345 unanswered")]), [], "each read's panel showed its count");
 	assert.deepEqual(parkedReadProblems([seen("128", "128"), seen("", ""), seen("12,345", "128"), seen("12,345", "128")]), [
-		'the bar was read as the Parked count at 12,345 while its Parked panel read "128" (and 1 more reads like it), so no rule was held at that count',
-		"the bar was never read with the Parked count at 12,345, so no rule was held there",
+		'the shell was read as the Tasks badge at 12,345 while its badge panel read "128" (and 1 more reads like it), so no rule was held at that count',
+		"the shell was never read with the Tasks badge at 12,345, so no rule was held there",
 	], "a wide read whose panel still showed the drawn count is no wide read");
 	assert.deepEqual(parkedReadProblems([seen("128", "128"), seen("", "128"), seen("12,345", "12,345")]), [
-		'the bar was read as no Parked count while its Parked panel read "128", so no rule was held at that count',
-		"the bar was never read with no Parked count, so no rule was held there",
+		'the shell was read as no Tasks badge while its badge panel read "128", so no rule was held at that count',
+		"the shell was never read with no Tasks badge, so no rule was held there",
 	], "an emptied read whose panel kept its count");
-	assert.deepEqual(parkedReadProblems([seen("128", "  "), seen("", " "), seen("12,345", null)]), ['the bar was read as the Parked count at 128 while its Parked panel read "  ", so no rule was held at that count', "the bar was never read with the Parked count at 128, so no rule was held there"], "white space is no count; a read with no text recorded is taken at its label");
+	assert.deepEqual(parkedReadProblems([seen("128", "  "), seen("", " "), seen("12,345", null)]), ['the shell was read as the Tasks badge at 128 while its badge panel read "  ", so no rule was held at that count', "the shell was never read with the Tasks badge at 128, so no rule was held there"], "white space is no count; a read with no text recorded is taken at its label");
 	const table = [{ cls: "live live--off", word: "Not live" }, { cls: "live", word: "Live" }, { cls: "live live--off", word: "Signed out" }];
 	assert.deepEqual(liveStateProblems(table), ["the live pill draws Not live and Signed out with the same classes (live live--off), so a phone, which shows the state's glyph alone, cannot tell them apart"], "the first commit's table, which drew Signed out with Not live's classes");
-	// One row: every part that shows meets the pi-dispatch pill's row.
-	const brand = part("pi-dispatch", box(16, 180, 16, 64), [], { cls: "brandpill" });
-	const row = (navTop) => ({ live: "Live", theme: "shown", parked: "128", nav: [part("Overview", box(200, 320, navTop, navTop + 48)), part("Runs", box(326, 430, navTop, navTop + 48))], end: [part("Live", box(1100, 1200, 16, 64), [], { tag: "span", id: "live-status", cls: "live" })], brand });
-	assert.ok(Number.isSafeInteger(ONE_ROW_WIDTH));
-	assert.deepEqual(oneRowProblems([row(16)], { width: ONE_ROW_WIDTH }), [], "the Shell card's row");
-	assert.deepEqual(oneRowProblems([row(76)], { width: ONE_ROW_WIDTH }), [`the top bar is not one row at ${ONE_ROW_WIDTH} px, as the Shell card draws it from ${ONE_ROW_WIDTH} px: <a> "Overview" is off the pi-dispatch pill\'s row`]);
-	assert.deepEqual(oneRowProblems([row(76)], { width: ONE_ROW_WIDTH + 1 }).length, 1, "and wider");
-	assert.deepEqual(oneRowProblems([row(76)], { width: ONE_ROW_WIDTH - 1 }), [], "below it two rows are the layout");
-	assert.deepEqual(oneRowProblems([row(76)], { width: ONE_ROW_WIDTH, readOnly: true }), [], "a read-only console's end holds the chip too: its one row starts later");
-	assert.deepEqual(oneRowProblems([row(16), { ...row(76), live: "Reconnecting" }], { width: ONE_ROW_WIDTH }), [`the top bar is not one row at ${ONE_ROW_WIDTH} px, as the Shell card draws it from ${ONE_ROW_WIDTH} px: <a> "Overview" is off the pi-dispatch pill\'s row (live pill: Reconnecting)`], "told once, with the reads it was seen in");
-	assert.deepEqual(oneRowProblems([{ ...row(16), brand: null }], { width: ONE_ROW_WIDTH }), ["the top bar shows no pi-dispatch pill to hold its one row to"]);
-	assert.deepEqual(oneRowProblems([{ ...row(16), nav: [part("hidden", box(0, 0, 0, 0))] }], { width: ONE_ROW_WIDTH }), [], "a part that draws nothing is on no row");
+	// One row (issue #1356): above a phone every part of the top line that shows meets the crumbs' row.
+	const lead = part("Home", box(276, 360, 16, 64), [], { tag: "nav", cls: "wf-crumbs" });
+	const row = (liveTop) => ({ live: "Live", theme: "shown", parked: "128", nav: [part("Overview", box(14, 234, 80, 118))], lead, end: [lead, part("Search runs", box(880, 1300, 20, 58), [], { tag: "form", cls: "wf-search" }), part("Live", box(1316, 1412, liveTop, liveTop + 48), [], { tag: "span", id: "live-status", cls: "live" })], brand: null });
+	assert.equal(ONE_ROW_WIDTH, PHONE_MAX + 1, "one row from the first width above a phone");
+	assert.deepEqual(oneRowProblems([row(16)], { width: ONE_ROW_WIDTH }), [], "the WorkShell card's top line");
+	assert.deepEqual(oneRowProblems([row(76)], { width: ONE_ROW_WIDTH }), ['the top line is not one row at 761 px, as the WorkShell card draws it above a phone: <span id="live-status" class="live"> "Live" is off the crumbs\' row']);
+	assert.deepEqual(oneRowProblems([row(76)], { width: 1440 }).length, 1, "and wider");
+	assert.deepEqual(oneRowProblems([row(76)], { width: PHONE_MAX }), [], "on a phone the top line keeps the live pill alone");
+	assert.deepEqual(oneRowProblems([row(76)], { width: ONE_ROW_WIDTH, readOnly: true }).length, 1, "a read-only console's chip is one more part on the same row");
+	assert.deepEqual(oneRowProblems([row(16), { ...row(76), live: "Reconnecting" }], { width: ONE_ROW_WIDTH }), ['the top line is not one row at 761 px, as the WorkShell card draws it above a phone: <span id="live-status" class="live"> "Live" is off the crumbs\' row (live pill: Reconnecting)'], "told once, with the reads it was seen in");
+	assert.deepEqual(oneRowProblems([{ ...row(16), lead: null }], { width: ONE_ROW_WIDTH }), ["the top line shows no crumbs to hold its one row to"]);
+	assert.deepEqual(oneRowProblems([{ ...row(16), end: [lead, part("hidden", box(0, 0, 0, 0))] }], { width: ONE_ROW_WIDTH }), [], "a part that draws nothing is on no row");
 });
 
 test("the signed-in name: cut off only with an ellipsis and itself whole as its title, and the longest one always cut", () => {
@@ -582,36 +582,36 @@ test("More: opened by a click, shown whole, inside the viewport, off its own but
 	const under = box(568, 748, 162, 214);
 	assert.deepEqual(moreVerdict(null), { ok: true, problems: [] }, "a page without navigation has no More");
 	assert.deepEqual(open(part("Audit", under)), { ok: true, problems: [] }, "right edges aligned, 6 px below its button, inside the window");
-	assert.deepEqual(open(part("Audit", under), { opened: false }), { ok: false, problems: ["a click on More did not open its menu"] }, "a shut menu has nothing else to judge");
-	assert.deepEqual(open(null, { opened: false }).problems, ["a click on More did not open its menu"], "and its list, not drawn, is not also told as showing nothing");
-	assert.deepEqual(open(part("Audit", box(568, 748, 112, 164))).problems, ["the open More menu covers its own button by 48.0 px x 40.0 px", "the open More menu starts 44.0 px above its button's bottom, not 4 to 8 px below it"]);
+	assert.deepEqual(open(part("Audit", under), { opened: false }), { ok: false, problems: ["a click on the person menu did not open it"] }, "a shut menu has nothing else to judge");
+	assert.deepEqual(open(null, { opened: false }).problems, ["a click on the person menu did not open it"], "and its list, not drawn, is not also told as showing nothing");
+	assert.deepEqual(open(part("Audit", box(568, 748, 112, 164))).problems, ["the open person menu covers its own summary by 48.0 px x 40.0 px", "the open person menu starts 44.0 px above its summary's bottom, not 4 to 8 px below it"]);
 	// The window's edges, with the button gone, so they alone are judged.
 	const alone = (menu) => open(menu, { summary: null }).problems;
-	assert.deepEqual(alone(part("Audit", box(700, 880, 162, 214))), ["the open More menu ends 80.0 px past the right edge (at 880.0 px of 800)"]);
-	assert.deepEqual(alone(part("Audit", box(-20, 160, 162, 214))), ["the open More menu starts 20.0 px left of the viewport"]);
-	assert.deepEqual(alone(part("Audit", box(568, 748, 880, 932))), ["the open More menu ends 32.0 px below the viewport"]);
-	assert.deepEqual(alone(part("Audit", box(568, 748, -10, 42))), ["the open More menu starts 10.0 px above the viewport"]);
+	assert.deepEqual(alone(part("Audit", box(700, 880, 162, 214))), ["the open person menu ends 80.0 px past the right edge (at 880.0 px of 800)"]);
+	assert.deepEqual(alone(part("Audit", box(-20, 160, 162, 214))), ["the open person menu starts 20.0 px left of the viewport"]);
+	assert.deepEqual(alone(part("Audit", box(568, 748, 880, 932))), ["the open person menu ends 32.0 px below the viewport"]);
+	assert.deepEqual(alone(part("Audit", box(568, 748, -10, 42))), ["the open person menu starts 10.0 px above the viewport"]);
 	assert.deepEqual(alone(part("Audit", box(100, 280, 300, 352))), [], "a button that is gone can be neither covered nor opened under");
 	// Cut by an overflow box, on any side.
-	assert.deepEqual(open(part("Audit", under, [box(0, 700, 116, 156)])).problems, ["the open More menu shows nothing"], "clipped away entirely by the navigation's row");
-	assert.deepEqual(open(part("Audit", under, [box(0, 700, 0, 900)])).problems, ["the open More menu is cut off at its right by an overflow box around it"]);
-	assert.deepEqual(open(part("Audit", under, [box(0, 800, 0, 200)])).problems, ["the open More menu is cut off at its bottom by an overflow box around it"], "a list run past the bottom of a box around it");
-	assert.deepEqual(open(part("Audit", under, [box(600, 800, 170, 900)])).problems, ["the open More menu is cut off at its left, top by an overflow box around it"]);
-	assert.deepEqual(open(null).problems, ["the open More menu shows nothing"]);
+	assert.deepEqual(open(part("Audit", under, [box(0, 700, 116, 156)])).problems, ["the open person menu shows nothing"], "clipped away entirely by the navigation's row");
+	assert.deepEqual(open(part("Audit", under, [box(0, 700, 0, 900)])).problems, ["the open person menu is cut off at its right by an overflow box around it"]);
+	assert.deepEqual(open(part("Audit", under, [box(0, 800, 0, 200)])).problems, ["the open person menu is cut off at its bottom by an overflow box around it"], "a list run past the bottom of a box around it");
+	assert.deepEqual(open(part("Audit", under, [box(600, 800, 170, 900)])).problems, ["the open person menu is cut off at its left, top by an overflow box around it"]);
+	assert.deepEqual(open(null).problems, ["the open person menu shows nothing"]);
 	// Under its button.
-	assert.deepEqual(open(part("Audit", box(544, 724, 162, 214))).problems, ["the open More menu's right edge is 24.0 px left of its button's (it opens under its button, right edges aligned)"]);
-	assert.deepEqual(open(part("Audit", box(570, 750, 162, 214))).problems, ["the open More menu's right edge is 2.0 px right of its button's (it opens under its button, right edges aligned)"]);
+	assert.deepEqual(open(part("Audit", box(544, 724, 162, 214))).problems, ["the open person menu's right edge is 24.0 px left of its summary's (it opens under its summary, right edges aligned)"]);
+	assert.deepEqual(open(part("Audit", box(570, 750, 162, 214))).problems, ["the open person menu's right edge is 2.0 px right of its summary's (it opens under its summary, right edges aligned)"]);
 	assert.deepEqual(open(part("Audit", box(569, 749, 162, 214))).problems, [], "within a pixel");
-	assert.deepEqual(open(part("Audit", box(568, 748, 159, 211))).problems, ["the open More menu starts 3.0 px below its button's bottom, not 4 to 8 px below it"]);
-	assert.deepEqual(open(part("Audit", box(568, 748, 165, 217))).problems, ["the open More menu starts 9.0 px below its button's bottom, not 4 to 8 px below it"]);
+	assert.deepEqual(open(part("Audit", box(568, 748, 159, 211))).problems, ["the open person menu starts 3.0 px below its summary's bottom, not 4 to 8 px below it"]);
+	assert.deepEqual(open(part("Audit", box(568, 748, 165, 217))).problems, ["the open person menu starts 9.0 px below its summary's bottom, not 4 to 8 px below it"]);
 	assert.deepEqual([open(part("Audit", box(568, 748, 160, 212))).ok, open(part("Audit", box(568, 748, 164, 216))).ok], [true, true], "4 and 8 px are inside the rule");
 	// Opening it brings its button whole into view, focus ring included: right after the click it is never cut.
 	const away = part("More", box(700, 748, 116, 156), [box(0, 600, 0, 900)], { tag: "summary" });
-	assert.deepEqual(open(part("Audit", box(380, 560, 162, 214)), { summary: away }).problems, ["the More menu opened with its button out of view"], "round 3's phone: a click left the button out of the row");
+	assert.deepEqual(open(part("Audit", box(380, 560, 162, 214)), { summary: away }).problems, ["the person menu opened with its summary out of view"], "round 3's phone: a click left the button out of the row");
 	const halfCut = part("More", box(580, 620, 116, 156), [box(0, 600, 0, 900)], { tag: "summary" });
-	assert.deepEqual(open(part("Audit", box(440, 620, 162, 214)), { summary: halfCut }).problems, ["the More menu opened with its button cut off: 24.0 x 48.0 px of its 48.0 x 48.0 px show, focus ring included"], "where the button is cut the list is still held under the button's own box");
+	assert.deepEqual(open(part("Audit", box(440, 620, 162, 214)), { summary: halfCut }).problems, ["the person menu opened with its summary cut off: 24.0 x 48.0 px of its 48.0 x 48.0 px show, focus ring included"], "where the button is cut the list is still held under the button's own box");
 	const ringCut = part("More", box(550, 598, 116, 156), [box(0, 600, 0, 900)], { tag: "summary" });
-	assert.deepEqual(open(part("Audit", box(418, 598, 162, 214)), { summary: ringCut }).problems, ["the More menu opened with its button cut off: 54.0 x 48.0 px of its 56.0 x 48.0 px show, focus ring included"], "its focus ring counts: 2 px of room is not the 4 px the ring reaches");
+	assert.deepEqual(open(part("Audit", box(418, 598, 162, 214)), { summary: ringCut }).problems, ["the person menu opened with its summary cut off: 54.0 x 48.0 px of its 56.0 x 48.0 px show, focus ring included"], "its focus ring counts: 2 px of room is not the 4 px the ring reaches");
 	assert.deepEqual(open(part("Audit", box(414, 594, 162, 214)), { summary: part("More", box(546, 594, 116, 156), [box(0, 600, 0, 900)], { tag: "summary" }) }).problems, [], "a button whole with its ring, inside its row");
 });
 
@@ -629,10 +629,10 @@ test("a problem seen in some reads only says in which", () => {
 	assert.equal(readsNote([still[0]], still), " (theme button shown)", "a page with no live pill");
 	// The Parked count is a third thing a read varies.
 	const counted = ["128", "", "12,345"].flatMap((parked) => all.map((b) => ({ ...b, parked })));
-	assert.equal(readsNote(counted.filter((b) => b.parked === "12,345"), counted), " (the Parked count at 12,345)");
-	assert.equal(readsNote(counted.filter((b) => b.parked === "" && b.theme === "hidden"), counted), " (theme button hidden, no Parked count)");
-	assert.equal(readsNote(counted.filter((b) => b.parked !== "128" && b.live === "Live"), counted), " (no Parked count, the Parked count at 12,345, live pill: Live)");
-	assert.equal(readsNote(counted.filter((b) => (b.parked === "12,345" && b.theme === "shown") || (b.parked === "" && b.live === "Live" && b.theme === "hidden")), counted), " (theme button hidden, no Parked count, live pill: Live; theme button shown, the Parked count at 12,345)", "not every combination of what it was seen with: each theme button state and count told");
+	assert.equal(readsNote(counted.filter((b) => b.parked === "12,345"), counted), " (the Tasks badge at 12,345)");
+	assert.equal(readsNote(counted.filter((b) => b.parked === "" && b.theme === "hidden"), counted), " (theme button hidden, no Tasks badge)");
+	assert.equal(readsNote(counted.filter((b) => b.parked !== "128" && b.live === "Live"), counted), " (no Tasks badge, the Tasks badge at 12,345, live pill: Live)");
+	assert.equal(readsNote(counted.filter((b) => (b.parked === "12,345" && b.theme === "shown") || (b.parked === "" && b.live === "Live" && b.theme === "hidden")), counted), " (theme button hidden, no Tasks badge, live pill: Live; theme button shown, the Tasks badge at 12,345)", "not every combination of what it was seen with: each theme button state and count told");
 });
 
 // A shell run's metrics as `shellMetrics` returns them, and the emulation probe's answer for a desktop window.
@@ -646,7 +646,7 @@ test("one shell run: the CSP, the emulation, the width rule at the window's widt
 	const measured = { scrollWidth: 800, clientWidth: 800, elements: [] };
 	const base = { width: 800, csp: [], measured, emulation: desk(800) };
 	const v = shellVerdict({ ...base, metrics: metricsOf(bars) });
-	assert.deepEqual(v.failures, ['the navigation\'s <a> "Configuration" overlaps <span id="live-status" class="live"> "Reconnecting" by 90.0 x 48.0 px (live pill: Live, Reconnecting)'], "one line for the pair, named as it was at its widest, with the words it overlapped under");
+	assert.deepEqual(v.failures, ['the sidebar\'s <a> "Configuration" overlaps <span id="live-status" class="live"> "Reconnecting" by 90.0 x 48.0 px (live pill: Live, Reconnecting)'], "one line for the pair, named as it was at its widest, with the words it overlapped under");
 	assert.deepEqual(v.overlaps, [{ a: '<a> "Configuration"', b: '<span id="live-status" class="live"> "Reconnecting"', x: 90, y: 48 }]);
 	const tall = [{ ...bar("Reconnecting", 700, 680), end: [part("Reconnecting", box(680, 720, 0, 48), [], { tag: "span", id: "live-status", cls: "live live--retry" })] }, { ...bar("Live", 700, 650), end: [part("Live", box(650, 720, 0, 20), [], { tag: "span", id: "live-status", cls: "live" })] }];
 	assert.deepEqual(shellVerdict({ ...base, metrics: metricsOf(tall) }).overlaps, [{ a: '<a> "Configuration"', b: '<span id="live-status" class="live"> "Live"', x: 50, y: 48 }], "x where the overlap was widest, y the largest seen");
@@ -660,28 +660,29 @@ test("one shell run: the CSP, the emulation, the width rule at the window's widt
 	assert.deepEqual(shellVerdict({ ...base, csp: [{ directive: "img-src", blocked: "https://x.example/a.png", source: "", line: 0, sample: "" }], metrics: metricsOf(fits) }).failures, ["CSP violation: img-src refused https://x.example/a.png"]);
 	assert.deepEqual(shellVerdict({ ...base, emulation: PHONE, metrics: metricsOf(fits) }).failures, emulationProblems(PHONE, false), "an 800 px window emulated as a phone's");
 	assert.deepEqual(shellVerdict({ ...base, width: 375, measured: { scrollWidth: 375, clientWidth: 375, elements: [] }, metrics: metricsOf(fits) }).failures, emulationProblems(desk(800), true), "a 375 px run is a phone's by default");
-	assert.deepEqual(shellVerdict({ ...base, metrics: metricsOf([]) }).failures, ["the page has no top bar (header.top)"]);
-	assert.deepEqual(shellVerdict({ ...base, metrics: { bars: null, name: null, more: null } }).failures, ["the page has no top bar (header.top)"]);
+	assert.deepEqual(shellVerdict({ ...base, metrics: metricsOf([]) }).failures, ["the page has no one shell (nav.wf-side and .wf-top)"]);
+	assert.deepEqual(shellVerdict({ ...base, metrics: { bars: null, name: null, more: null } }).failures, ["the page has no one shell (nav.wf-side and .wf-top)"]);
 	// Every pill whole above a phone's width, each told once where least of it showed.
 	const cut = [bar("Live", 640, 660, { nav: [part("Spend", box(500, 600), []), part("Audit", box(760, 820), [])], end: [] }), bar("Reconnecting", 640, 660, { nav: [part("Spend", box(500, 600), []), part("Audit", box(810, 850), [])], end: [] })];
-	assert.deepEqual(shellVerdict({ ...base, metrics: metricsOf(cut) }).failures, ['the navigation\'s <a> "Audit" is hidden: none of it shows'], "past the window in one read, cut in the other: told where none of it showed");
-	assert.deepEqual(shellVerdict({ ...base, metrics: metricsOf(cut.slice(0, 1)) }).failures, ['the navigation\'s <a> "Audit" is cut off: 44.0 x 56.0 px of its 68.0 x 56.0 px show, focus ring included']);
-	assert.deepEqual(shellVerdict({ ...base, metrics: metricsOf([cut[0], bar("Reconnecting", 640, 660, { end: [] })]) }).failures, ['the navigation\'s <a> "Audit" is cut off: 44.0 x 56.0 px of its 68.0 x 56.0 px show, focus ring included (live pill: Live)']);
+	assert.deepEqual(shellVerdict({ ...base, metrics: metricsOf(cut) }).failures, ['the sidebar\'s <a> "Audit" is hidden: none of it shows'], "past the window in one read, cut in the other: told where none of it showed");
+	assert.deepEqual(shellVerdict({ ...base, metrics: metricsOf(cut.slice(0, 1)) }).failures, ['the sidebar\'s <a> "Audit" is cut off: 44.0 x 56.0 px of its 68.0 x 56.0 px show, focus ring included']);
+	assert.deepEqual(shellVerdict({ ...base, metrics: metricsOf([cut[0], bar("Reconnecting", 640, 660, { end: [] })]) }).failures, ['the sidebar\'s <a> "Audit" is cut off: 44.0 x 56.0 px of its 68.0 x 56.0 px show, focus ring included (live pill: Live)']);
 	// The height at every width, a phone's too (round 3: the server's Not live a row taller than Live on a phone).
 	const jumpy = [bar("Live", 640, 660), bar("Reconnecting", 640, 660, { height: 116 })];
-	const jumped = "the top bar is 116.0 px tall with the live pill reading Reconnecting and 56.0 px with it reading Live: it jumps when the live word changes";
+	const jumped = "the top line is 116.0 px tall with the live pill reading Reconnecting and 56.0 px with it reading Live: it jumps when the live word changes";
 	assert.deepEqual(shellVerdict({ ...base, metrics: metricsOf(jumpy) }).failures, [jumped]);
 	assert.deepEqual(shellVerdict({ width: 375, csp: [], measured: { scrollWidth: 375, clientWidth: 375, elements: [] }, emulation: PHONE, metrics: metricsOf(jumpy) }).failures, [jumped], "a phone's bar may not move either");
 	// Every live word read, the page's width in each read, and one row from the production threshold unless read-only.
 	const states = ["Live", "Reconnecting", "Signed out"].map((word) => ({ cls: "live", word }));
-	assert.deepEqual(shellVerdict({ ...base, metrics: metricsOf(fits), liveStates: states }).failures, ["the bar was never read with the live pill reading Reconnecting, Signed out, so no rule was held there"]);
-	assert.deepEqual(shellVerdict({ ...base, metrics: metricsOf([{ ...fits[0], scrollWidth: 830 }]) }).failures, ["the page is 830 px wide at a 800 px viewport in every read of the bar: it scrolls sideways"]);
+	assert.deepEqual(shellVerdict({ ...base, metrics: metricsOf(fits), liveStates: states }).failures, ["the shell was never read with the live pill reading Reconnecting, Signed out, so no rule was held there"]);
+	assert.deepEqual(shellVerdict({ ...base, metrics: metricsOf([{ ...fits[0], scrollWidth: 830 }]) }).failures, ["the page is 830 px wide at a 800 px viewport in every read of the shell: it scrolls sideways"]);
 	assert.deepEqual(shellVerdict({ ...base, measured: { scrollWidth: 830, clientWidth: 800, elements: [] }, metrics: metricsOf([{ ...fits[0], scrollWidth: 830 }]) }).failures, ["the page is 830 px wide at a 800 px viewport", "no element's box ends past the edge: text running out of its box (a word that cannot wrap), a margin, a pseudo-element or a transform widens the page"], "where the page was wide as the script left it, the width rule says so once");
-	const twoRows = [{ ...fits[0], brand: part("pi-dispatch", box(16, 180, 0, 48)), nav: [part("Configuration", box(600, 640, 56, 104), [])] }];
+	const crumbs = part("Home", box(276, 360, 0, 48), [], { tag: "nav", cls: "wf-crumbs" });
+	const twoRows = [{ ...fits[0], lead: crumbs, end: [crumbs, part("Ask pi", box(700, 780, 56, 104), [], { tag: "a", cls: "wf-askbtn" })] }];
 	const atOneRow = { ...base, width: ONE_ROW_WIDTH, measured: { scrollWidth: ONE_ROW_WIDTH, clientWidth: ONE_ROW_WIDTH, elements: [] }, emulation: desk(ONE_ROW_WIDTH) };
-	assert.deepEqual(shellVerdict({ ...atOneRow, metrics: metricsOf(twoRows) }).failures, [`the top bar is not one row at ${ONE_ROW_WIDTH} px, as the Shell card draws it from ${ONE_ROW_WIDTH} px: <a> "Configuration" is off the pi-dispatch pill\'s row`]);
-	assert.deepEqual(shellVerdict({ ...atOneRow, metrics: metricsOf(twoRows), readOnly: true }).failures, [], "a read-only console's one row starts at a wider window");
-	assert.deepEqual(shellVerdict({ ...base, metrics: metricsOf(fits, { widened: false }) }).failures, ["the Parked count could not be widened: its panel never read 128, so the bar was not read with 12,345"]);
+	assert.deepEqual(shellVerdict({ ...atOneRow, metrics: metricsOf(twoRows) }).failures, [`the top line is not one row at ${ONE_ROW_WIDTH} px, as the WorkShell card draws it above a phone: <a class="wf-askbtn"> "Ask pi" is off the crumbs\' row`]);
+	assert.deepEqual(shellVerdict({ ...atOneRow, metrics: metricsOf(twoRows), readOnly: true }).failures.length, 1, "a read-only console's chip sits on the same row");
+	assert.deepEqual(shellVerdict({ ...base, metrics: metricsOf(fits, { widened: false }) }).failures, ["the Tasks badge could not be widened: its panel never read 128, so the shell was not read with 12,345"]);
 	// The name, and More.
 	const longName = { text: "m".repeat(32), title: null, scrollWidth: 160, clientWidth: 160, textOverflow: "ellipsis", overflowX: "hidden", part: part("m", box(600, 760, 20, 36)) };
 	assert.deepEqual(shellVerdict({ ...base, metrics: metricsOf(fits, { name: longName }), longest: true }).failures, nameProblems(longName, { mustCut: true }));
@@ -689,15 +690,15 @@ test("one shell run: the CSP, the emulation, the width rule at the window's widt
 	const cutRole = { text: "Operator", title: null, scrollWidth: 58, clientWidth: 41, textOverflow: "ellipsis", overflowX: "hidden", part: part("Operator", box(600, 641, 36, 50)) };
 	assert.deepEqual(shellVerdict({ ...base, metrics: metricsOf(fits, { roleWord: cutRole }) }).failures, ["the signed-in role is cut off and has no title holding it whole"], "the role word is held to the same rule");
 	const notCut = shellVerdict({ width: 375, csp: [], measured: { scrollWidth: 375, clientWidth: 375, elements: [] }, emulation: PHONE, metrics: metricsOf(fits, { more: { opened: true, cutFirst: false, summary: part("More", box(319, 359, 116, 156)), menu: part("Audit", box(179, 359, 162, 214)), width: 375, height: 812 } }) });
-	assert.deepEqual([notCut.failures, notCut.notes], [[], ["More's button could not be cut at the navigation's edge before the click (the row does not scroll that far), so the click found it whole"]], "a row too short to cut the button: said, not failed");
+	assert.deepEqual([notCut.failures, notCut.notes], [[], []], "a summary the click found whole is no failure and no note: the sidebar does not scroll");
 	const covered = shellVerdict({ width: 375, csp: [], measured: { scrollWidth: 375, clientWidth: 375, elements: [] }, emulation: PHONE, metrics: metricsOf(fits, { more: { opened: true, summary: part("More", box(319, 359, 116, 156)), menu: part("Audit", box(179, 359, 162, 214)), width: 375, height: 812 } }) });
 	assert.deepEqual(covered.failures, []);
 	const misplaced = shellVerdict({ width: 375, csp: [], measured: { scrollWidth: 375, clientWidth: 375, elements: [] }, emulation: PHONE, metrics: metricsOf(fits, { more: { opened: true, summary: part("More", box(319, 359, 116, 156)), menu: part("Audit", box(179, 359, 112, 164)), width: 375, height: 812 } }) });
-	assert.deepEqual(misplaced.failures, ["the open More menu covers its own button by 40.0 px x 40.0 px", "the open More menu starts 44.0 px above its button's bottom, not 4 to 8 px below it"]);
+	assert.deepEqual(misplaced.failures, ["the open person menu covers its own summary by 40.0 px x 40.0 px", "the open person menu starts 44.0 px above its summary's bottom, not 4 to 8 px below it"]);
 	const many = [{ live: null, theme: null, height: 56, nav: Array.from({ length: 10 }, (_, i) => part(`p${i}`, box(i * 10 + 4, 500))), end: [part("who", box(0, 600))], brand: null }];
 	const crowded = shellVerdict({ ...base, metrics: metricsOf(many) }).failures;
 	assert.equal(crowded.length, 9, "eight overlaps, widest first, then how many more");
-	assert.equal(crowded[8], "2 more overlaps in the top bar");
+	assert.equal(crowded[8], "2 more overlaps in the shell");
 	assert.match(crowded[0], /"p0" overlaps .* by 496\.0 x 48\.0 px$/);
 });
 
@@ -709,15 +710,19 @@ test("a shell run's glue: the window it asked for, its doc's longest name, and t
 	assert.deepEqual(shellRunVerdict(longest, got).failures, ["the longest name a token can have (32 characters) is not cut off: its 180 px of text fit its box, so the name's width has no cap"]);
 	assert.deepEqual(shellRunVerdict({ ...longest, doc: { longest: false } }, got).failures, []);
 	assert.deepEqual(shellRunVerdict({ ...longest, mobile: true }, got).failures.slice(0, 2), emulationProblems(desk(1024), true), "the run's own mobile flag, not one guessed from its width");
-	assert.deepEqual(shellRunVerdict(longest, { ...got, bar: null }).failures, ["the page has no top bar (header.top)"]);
+	assert.deepEqual(shellRunVerdict(longest, { ...got, bar: null }).failures, ["the page has no one shell (nav.wf-side and .wf-top)"]);
 	// The live words it must have read, handed in by the run, and the doc's read-only console.
 	const read = { ...got, bar: { ...got.bar, reads: [{ live: "Live", theme: null, snap: bare.snap }], name: null } };
 	const plain = { ...longest, doc: { longest: false } };
-	assert.deepEqual(shellRunVerdict(plain, read, [{ cls: "live", word: "Live" }, { cls: "live live--off live--out", word: "Signed out" }]).failures, ["the bar was never read with the live pill reading Signed out, so no rule was held there"], "the words come from the run, not from what the page chose to read");
+	assert.deepEqual(shellRunVerdict(plain, read, [{ cls: "live", word: "Live" }, { cls: "live live--off live--out", word: "Signed out" }]).failures, ["the shell was never read with the live pill reading Signed out, so no rule was held there"], "the words come from the run, not from what the page chose to read");
 	const wide = { ...plain, width: ONE_ROW_WIDTH, doc: { longest: false, readOnly: false } };
 	const atWide = { ...read, measured: { scrollWidth: ONE_ROW_WIDTH, clientWidth: ONE_ROW_WIDTH, elements: [] }, emulation: desk(ONE_ROW_WIDTH) };
-	assert.match(shellRunVerdict(wide, atWide).failures.join("\n"), /the top bar shows no pi-dispatch pill to hold its one row to/, "one row is judged for a console that is not read-only");
-	assert.deepEqual(shellRunVerdict({ ...wide, doc: { longest: false, readOnly: true } }, atWide).failures, [], "and not for a read-only one, by the doc's flag");
+	assert.deepEqual(shellRunVerdict(wide, atWide).failures, [], "a collector that never named the crumbs is not judged for one row");
+	// Issue #1356: the top line holds one row above a phone, the crumbs its anchor, a read-only console's chip included.
+	const shell = measure(["div", { cls: "wf", rect: box(0, 1024, 0, 900) }, ["nav", { cls: "wf-side", rect: box(0, 248, 0, 900), role: "nav" }], ["div", { cls: "wf-top", rect: box(276, 1000, 18, 66), role: ["top", "end"] }, ["nav", { cls: "wf-crumbs", rect: box(276, 360, 30, 46), role: "lead" }], ["a", { cls: "wf-askbtn", rect: box(900, 980, 80, 112) }]]]);
+	const offRow = { ...atWide, bar: { nodes: shell.nodes, roles: shell.roles, reads: [{ live: "Live", theme: null, snap: shell.snap }], name: null } };
+	assert.match(shellRunVerdict(wide, offRow).failures.join("\n"), /the top line is not one row at 761 px, as the WorkShell card draws it above a phone: <a class="wf-askbtn"> is off the crumbs' row/);
+	assert.match(shellRunVerdict({ ...wide, doc: { longest: false, readOnly: true } }, offRow).failures.join("\n"), /is off the crumbs' row/, "a read-only console is held to it too");
 });
 
 test("the run without page scripts: More opened by a real click, placed under its button by CSS alone", () => {
@@ -733,8 +738,8 @@ test("the run without page scripts: More opened by a real click, placed under it
 	const off = { width: 1024, measured, more, emulation: desk(1024), themeHidden: true };
 	assert.deepEqual(noScriptVerdict(off), { failures: [], notes: [] });
 	const placedByScript = { ...more, snap: at.snap.map((s, i) => (i === at.roles.menu ? { ...s, rect: box(844, 1024, 118, 170) } : s)) };
-	assert.deepEqual(noScriptVerdict({ ...off, more: placedByScript }).failures, ["the open More menu's right edge is 276.0 px right of its button's (it opens under its button, right edges aligned)"], "a list the script would have moved, left where the bar's own box puts it");
-	assert.deepEqual(noScriptVerdict({ ...off, more: { ...more, opened: false } }).failures, ["a click on More did not open its menu"]);
+	assert.deepEqual(noScriptVerdict({ ...off, more: placedByScript }).failures, ["the open person menu's right edge is 276.0 px right of its summary's (it opens under its summary, right edges aligned)"], "a list the script would have moved, left where the bar's own box puts it");
+	assert.deepEqual(noScriptVerdict({ ...off, more: { ...more, opened: false } }).failures, ["a click on the person menu did not open it"]);
 	// Issue #1259: no More menu to open is a bar without one, as every bar is since the console's eight sections.
 	assert.deepEqual(noScriptVerdict({ ...off, more: null }).failures, []);
 	assert.deepEqual(noScriptVerdict({ ...off, emulation: PHONE }).failures, emulationProblems(PHONE, false), "a desktop's window");
@@ -926,28 +931,26 @@ test("the shell sweep signs in as an operator, a viewer, a read-only console and
 	assert.deepEqual(contexts.map((c) => [c.id, c.session.role, c.readOnly, c.longest]), [["operator", "operator", false, false], ["viewer", "viewer", false, false], ["read-only", "operator", true, false], ["longest-name", "operator", true, true]], "the longest name is the one whose name must be cut off");
 	assert.equal(contexts[3].session.name, longest);
 	for (const c of contexts) assert.ok(TOKEN_NAME_RE.test(c.session.name), `${c.id} signs in with a name a token can have`);
-	assert.deepEqual([...SHELL_WIDTHS], [320, 375, 759, 760, 761, 800, 940, 1024, 1059, 1060, 1178, 1179, 1180, 1280, 1440, 1599, 1600, 1601, 1759, 1760, 1761], "the narrowest phone, the usual one, the desktop widths the reviews measured the bar failing at, and the layout's tightest places");
+	assert.deepEqual([...SHELL_WIDTHS], [320, 375, 759, 760, 761, 800, 940, 1024, 1059, 1060, 1179, 1180, 1181, 1280, 1440, 1600, 1760], "the narrowest phone, the usual one, the desktop widths the reviews measured the old bar failing at, and the one shell's breakpoints");
 	assert.ok(SHELL_WIDTHS.includes(VIEWPORT.width), "the phone is one of them");
 	assert.ok(SHELL_WIDTHS.includes(CONTROL_WIDTH) && CONTROL_WIDTH > PHONE_MAX, "the first control is drawn at a desktop width the sweep loads, where its nine rules apply");
 	assert.ok(SHELL_WIDTHS.includes(PHONE_CONTROL_WIDTH) && PHONE_CONTROL_WIDTH <= VIEWPORT.width, "the phone's control at a phone width the sweep loads, emulated as a phone");
 	assert.ok(SHELL_WIDTHS.includes(NO_SCRIPT.width));
 });
 
-test("the sweep's widths and the one-row width are the top bar's own breakpoints", async () => {
-	const { TOP_BAR } = await at("admin/src/console/page-css.mjs");
-	assert.equal(PHONE_MAX, TOP_BAR.phoneMax, "the phone breakpoint the check judges by is the bar's");
-	assert.equal(ONE_ROW_WIDTH, TOP_BAR.oneRowMin, "one row for a console that is not read-only from the bar's own threshold, the production threshold");
-	for (const threshold of [TOP_BAR.phoneMax, TOP_BAR.navBreakMax, TOP_BAR.oneRowMin, TOP_BAR.oneRowReadOnlyMin]) {
+test("the sweep's widths and the one-row width are the one shell's own breakpoints", async () => {
+	const { SHELL_LAYOUT } = await at("admin/src/console/page-css.mjs");
+	assert.equal(PHONE_MAX, SHELL_LAYOUT.phoneMax, "the phone breakpoint the check judges by is the shell's");
+	assert.equal(ONE_ROW_WIDTH, SHELL_LAYOUT.phoneMax + 1, "the top line is one row from the first width above a phone");
+	for (const threshold of [SHELL_LAYOUT.phoneMax, SHELL_LAYOUT.narrowMax]) {
 		for (const delta of [-1, 0, 1]) assert.ok(SHELL_WIDTHS.includes(threshold + delta), `production breakpoint ${threshold} and adjacent pixel ${delta} are exercised`);
-	}
-	for (const [what, width] of [["the first width above a phone", TOP_BAR.phoneMax + 1], ["the first two-row width with the navigation unbroken", TOP_BAR.navBreakMax + 1], ["the first one-row width", TOP_BAR.oneRowMin], ["a read-only console's first one-row width", TOP_BAR.oneRowReadOnlyMin]]) {
-		assert.ok(SHELL_WIDTHS.includes(width), `${what}, ${width} px, is loaded: a moved breakpoint moves the sweep`);
 	}
 });
 
 test("the bar's numbers are the bundle's: its phone breakpoint and its focus ring", async () => {
 	const { PULSE_CSS } = await at("admin/src/console/pulse-css.mjs");
-	assert.deepEqual([...new Set(PULSE_CSS.match(/@media \(max-width: \d+px\)/g))], [`@media (max-width: ${PHONE_MAX}px)`], "one phone breakpoint, and it is PHONE_MAX");
+	const { SHELL_LAYOUT } = await at("admin/src/console/page-css.mjs");
+	assert.deepEqual([...new Set(PULSE_CSS.match(/@media \(max-width: \d+px\)/g))].sort(), [`@media (max-width: ${SHELL_LAYOUT.narrowMax}px)`, `@media (max-width: ${PHONE_MAX}px)`].sort(), "the phone breakpoint, PHONE_MAX, and the one shell's narrow sidebar");
 	const ring = /(?:^|\})\s*:focus-visible \{ outline: (\d+)px solid [^;]+; outline-offset: (\d+)px; \}/.exec(PULSE_CSS);
 	assert.ok(ring, "bundle.css draws the focus ring on :focus-visible");
 	assert.equal(Number(ring[1]) + Number(ring[2]), FOCUS_RING, "FOCUS_RING is the outline and its offset");
@@ -991,33 +994,42 @@ async function shellLive() {
  * The control's measure as Chrome reports it, worked out from the coordinates `controlCss` sets (its docblock lists
  * them): the bar read at each live word with the theme button shown and hidden, the name, and More opened.
  */
+/**
+ * A measure's sidebar items and top line parts, named as the page's collector names them (`COLLECT`'s `navItems` and
+ * `endItems`): the links in a `.wf-nav` group, and what sits in `.wf-foot`; the top line's children.
+ */
+function named(m) {
+	const cls = (i) => (i >= 0 ? m.nodes[i].cls : "");
+	const at = (pred) => m.nodes.flatMap((n, i) => (pred(n) ? [i] : []));
+	m.roles.navItems = at((n) => /(^| )wf-nav( |$)/.test(cls(n.parent)) || cls(n.parent) === "wf-foot");
+	m.roles.endItems = at((n) => n.parent === m.roles.end && m.roles.end >= 0);
+	return m;
+}
+
 function controlMeasure(states, retry) {
 	const tree = ({ word, cls, hidden, menu }) => {
 		const height = 48 + (cls === retry.cls ? 60 : 0) + (hidden ? 24 : 0);
 		const pill = (label, left, right) => ["a", { rect: box(left, right, 12, 60), position: "absolute", overflow: "hidden", label }];
 		const end = (left, right) => box(left, right, 12, 60);
 		return ["div", { cls: "page", rect: box(0, 1024, 0, 324) },
-			["header", { cls: "top", rect: box(12, 1012, 12, 12 + height), position: "relative", role: "top" },
-				["a", { cls: "brandpill", rect: end(12, 132), position: "absolute", overflow: "hidden", label: "pi-dispatch", role: "brand" }],
-				["nav", { cls: "pillnav", rect: box(138, 642, 8, 128), position: "absolute", overflow: "hidden", role: "nav" },
-					pill("Overview", 142, 232),
-					pill("Runs", 238, 328),
-					["details", { cls: "more", rect: end(334, 382), position: "absolute", label: "More", role: "more" },
-						["summary", { rect: end(334, 382), overflow: "hidden", label: "More: Audit", role: "summary" }],
-						["div", { rect: menu ? box(198, 358, 66, 146) : box(0, 0, 0, 0), position: "absolute", label: "Audit", role: "menu" }, ["a", {}]]],
-					pill("Parked", 388, 478),
-					pill("Spend", 484, 584),
-					pill("Fleet", 662, 752)],
-				["div", { cls: "top__end", rect: end(662, 1012), position: "absolute", role: "end" },
+			["div", { cls: "wf", rect: box(12, 1012, 12, 60), position: "relative" },
+				["a", { cls: "wf-brand", rect: end(12, 132), position: "absolute", overflow: "hidden", label: "pi-dispatch", role: "brand" }],
+				["nav", { cls: "wf-side", rect: box(138, 642, 8, 128), position: "absolute", overflow: "hidden", role: "nav" },
+					["div", { cls: "wf-nav", rect: box(138, 642, 8, 8) }, pill("Overview", 142, 232), pill("Runs", 238, 328)],
+					["div", { cls: "wf-foot", rect: box(138, 642, 8, 8) },
+						["details", { cls: "wf-menu", rect: end(334, 382), position: "absolute", label: "The person", role: "more" },
+							["summary", { cls: "wf-me", rect: end(334, 382), overflow: "hidden", label: "The person", role: "summary" }, ["b", { rect: box(334, 434, 12, 28), overflow: "hidden", role: "name" }]],
+							["div", { rect: menu ? box(198, 358, 66, 146) : box(0, 0, 0, 0), position: "absolute", label: "Theme Sign out", role: "menu" }, ["button", { rect: box(0, 0, 0, 0), label: "Theme", role: "theme" }]]]],
+					["div", { cls: "wf-nav wf-nav--sys", rect: box(138, 642, 8, 8) }, pill("Parked", 388, 478), pill("Spend", 484, 584), pill("Fleet", 662, 752)]],
+				["div", { cls: "wf-top", rect: box(662, 1012, 12, 12 + height), position: "absolute", role: ["top", "end"] },
 					["span", { id: "live-status", cls, rect: end(524, 624), position: "absolute", overflow: "hidden", label: word }, ["span", {}]],
-					["button", { cls: "roundbtn", rect: hidden ? box(0, 0, 0, 0) : end(662, 710), position: "absolute", overflow: "hidden", label: "Theme", role: "theme" }],
 					["span", { cls: "chip", rect: end(718, 848), position: "absolute", overflow: "hidden", label: "Read-only console" }],
-					["span", { cls: "who", rect: end(828, 958), position: "absolute", overflow: "hidden", label: "m".repeat(32) }, ["span", {}, ["b", { rect: box(828, 928, 12, 28), overflow: "hidden", role: "name" }]]],
-					["button", { id: "logout", cls: "roundbtn", rect: end(964, 1012), position: "absolute", overflow: "hidden", label: "Sign out" }]]]];
+					["a", { cls: "wf-askbtn", rect: end(828, 958), position: "absolute", overflow: "hidden", label: "Ask pi" }],
+					["nav", { cls: "wf-crumbs", rect: end(964, 1012), position: "absolute", overflow: "hidden", label: "Home", role: "lead" }]]]];
 	};
-	const first = measure(tree({ word: states[0].word, cls: states[0].cls, hidden: false, menu: false }));
+	const first = named(measure(tree({ word: states[0].word, cls: states[0].cls, hidden: false, menu: false })));
 	const reads = [false, true].flatMap((hidden) => states.map((s) => ({ live: s.word, theme: hidden ? "hidden" : "shown", snap: measure(tree({ word: s.word, cls: s.cls, hidden, menu: false })).snap })));
-	const open = measure(tree({ word: states[0].word, cls: states[0].cls, hidden: false, menu: true }));
+	const open = named(measure(tree({ word: states[0].word, cls: states[0].cls, hidden: false, menu: true })));
 	return {
 		bar: { nodes: first.nodes, roles: first.roles, reads, name: { text: "m".repeat(32), title: null, scrollWidth: 385, clientWidth: 100, textOverflow: "clip", overflowX: "hidden" }, width: 1024, height: 900 },
 		more: { opened: true, nodes: open.nodes, roles: open.roles, snap: open.snap, width: 1024, height: 900 },
@@ -1029,7 +1041,7 @@ test("the negative control: its geometry, judged by the same rules, is exactly w
 	const doc = controlDoc(states, retry);
 	const measured = { scrollWidth: CONTROL_WIDTH, clientWidth: CONTROL_WIDTH, elements: [] };
 	const v = shellVerdict({ width: CONTROL_WIDTH, mobile: false, csp: [], measured, metrics: shellMetrics(controlMeasure(states, retry)), emulation: desk(CONTROL_WIDTH), longest: doc.longest });
-	assert.deepEqual(v.failures, doc.expected, "a 60 px overlap under the navigation, one in the end, a hidden pill, two jumps, a bare cut name, a cut and misplaced More");
+	assert.deepEqual(v.failures, doc.expected, "a 60 px overlap of a sidebar item and the top line, one inside the top line, a hidden item, two jumps, a bare cut name, a cut and misplaced person menu");
 	assert.equal(doc.expected.length, 9);
 	assert.ok(doc.expected.some((line) => line.includes(retry.word)), "the jump is Reconnecting's");
 	assert.equal(doc.path, CONTROL_PATH);
@@ -1037,7 +1049,7 @@ test("the negative control: its geometry, judged by the same rules, is exactly w
 	// Each rule the control is built to break, weakened, leaves its sentence out: the control cannot pass a blind check.
 	const blind = [
 		["the live words never set", (m) => ({ ...m, bar: { ...m.bar, reads: m.bar.reads.filter((r) => r.live === states[0].word) } }), /reading Reconnecting/],
-		["only the first pill read", (m) => ({ ...m, bar: { ...m.bar, nodes: m.bar.nodes.map((n, i) => (i > 4 && n.parent === m.bar.roles.nav ? { ...n, parent: -1 } : n)) } }), /"Fleet" is hidden|"Spend" overlaps/],
+		["only the first item read", (m) => ({ ...m, bar: { ...m.bar, roles: { ...m.bar.roles, navItems: m.bar.roles.navItems.slice(0, 1) } } }), /"Fleet" is hidden|"Spend" overlaps/],
 		["no clip read", (m) => ({ bar: { ...m.bar, reads: m.bar.reads.map((r) => ({ ...r, snap: r.snap.map((s) => ({ ...s, overflowX: "visible", overflowY: "visible" })) })) }, more: { ...m.more, snap: m.more.snap.map((s) => ({ ...s, overflowX: "visible", overflowY: "visible" })) } }), /cut off at its bottom/],
 		["the theme button never hidden", (m) => ({ ...m, bar: { ...m.bar, reads: m.bar.reads.filter((r) => r.theme === "shown") } }), /reveals the button/],
 	];
@@ -1059,7 +1071,7 @@ test("the negative control's page and stylesheet: its own, under the CSP, keyed 
 	assert.match(doc.html, new RegExp(`<span id="live-status" class="${states[0].cls}"><span data-live-word>${states[0].word}</span></span>`));
 	assert.equal(controlHtml(states[0]), doc.html);
 	assert.equal(controlCss(retry.cls), doc.css);
-	assert.ok(doc.css.includes(`.top:has(#live-status.${retry.cls.split(" ").join(".")}){padding-bottom:60px}`), "Reconnecting's own classes make the bar 60 px taller");
+	assert.ok(doc.css.includes(`.wf-top:has(#live-status.${retry.cls.split(" ").join(".")}){padding-bottom:60px}`), "Reconnecting's own classes make the top line 60 px taller");
 	assert.doesNotMatch(doc.css, /url\(|@import/);
 	assert.throws(() => controlCss("live <b>"), /are not plain class names/);
 	assert.throws(() => controlCss(""), /are not plain class names/);
@@ -1074,29 +1086,29 @@ test("the negative control's page and stylesheet: its own, under the CSP, keyed 
  * again (`open` describes a check whose click found the button whole instead).
  */
 function phoneControlMeasure(states, key, { open = false } = {}) {
-	const tree = ({ cls, hidden, scrolled, menu, parked = "128" }) => {
+	const tree = ({ cls, menu, cut, parked = "128" }) => {
 		const height = 104 + (cls === key.cls ? 40 : 0) + (parked === "" ? 20 : 0);
-		const at = (left) => left + 12 - scrolled;
-		const pill = (label, left) => ["a", { rect: box(at(left), at(left) + 90, 68, 116), position: "absolute", overflow: "hidden", label }];
 		const row1 = (left, right) => box(left, right, 12, 60);
+		// The person menu at the sidebar's right edge: cut there (332 to 392 of a row that ends at 363), or whole where a
+		// check moved it into view before the click (272 to 332).
+		const [ml, mr] = cut ? [332, 392] : [272, 332];
 		return ["div", { cls: "page", rect: box(0, 375, 0, 300) },
-			["header", { cls: "top", rect: box(12, 363, 12, 12 + height), position: "relative", role: "top" },
-				["a", { cls: "brandpill", rect: row1(12, 112), position: "absolute", overflow: "hidden", label: "pi-dispatch", role: "brand" }],
-				["nav", { cls: "pillnav", rect: box(12, 363, 68, 116), position: "absolute", overflow: "auto", role: "nav" },
-					pill("Overview", 0), pill("Runs", 96), pill("Parked", 192), pill("Fleet", 288), pill("Spend", 384), pill("Config", 480),
-					["details", { cls: "more", rect: box(at(576), at(624), 68, 116), position: "absolute", label: "M", role: "more" },
-						["summary", { rect: box(at(576), at(624), 68, 116), overflow: "hidden", label: "More: Audit", role: "summary" }],
-						["div", { rect: menu ? box(at(464), at(624), 122, 202) : box(0, 0, 0, 0), position: "absolute", label: "Audit", role: "menu" }]]],
-				["div", { cls: "top__end", rect: row1(122, 363), position: "absolute", role: "end" },
-					["span", { id: "live-status", cls, rect: row1(122, 222), position: "absolute", overflow: "hidden", label: "word" }, ["span", {}]],
-					["button", { cls: "roundbtn", rect: hidden ? box(0, 0, 0, 0) : row1(230, 278), position: "absolute", overflow: "hidden", label: "Theme", role: "theme" }],
-					["button", { id: "logout", cls: "roundbtn", rect: row1(315, 363), position: "absolute", overflow: "hidden", label: "Sign out" }]]]];
+			["div", { cls: "wf", rect: box(12, 363, 12, 172), position: "relative" },
+				["nav", { cls: "wf-side", rect: row1(12, 363), position: "absolute", overflow: "hidden", role: "nav" },
+					["a", { cls: "wf-brand", rect: row1(12, 112), position: "absolute", overflow: "hidden", label: "pi-dispatch", role: "brand" }],
+					["div", { cls: "wf-nav", rect: box(12, 363, 12, 12) }, ["a", { rect: row1(122, 212), position: "absolute", overflow: "hidden", label: "Home" }], ["a", { rect: row1(218, 308), position: "absolute", overflow: "hidden", label: "Tasks" }]],
+					["div", { cls: "wf-foot", rect: box(12, 363, 12, 12) },
+						["details", { cls: "wf-menu", rect: row1(ml, mr), position: "absolute", label: "The person", role: "more" },
+							["summary", { cls: "wf-me", rect: row1(ml, mr), overflow: "hidden", label: "The person", role: "summary" }],
+							["div", { rect: menu ? box(mr - 160, mr, 66, 146) : box(0, 0, 0, 0), position: "absolute", label: "Theme Sign out", role: "menu" }]]]],
+				["div", { cls: "wf-top", rect: box(12, 363, 68, 68 + height), position: "absolute", role: ["top", "end"] },
+					["span", { id: "live-status", cls, rect: box(12, 112, 68, 116), position: "absolute", overflow: "hidden", label: "word" }, ["span", {}]]]]];
 	};
-	const first = measure(tree({ cls: states[0].cls, hidden: false, scrolled: 0, menu: false }));
-	const reads = ["128", "", "12,345"].flatMap((parked) => [false, true].flatMap((hidden) => states.map((s) => ({ live: s.word, theme: hidden ? "hidden" : "shown", parked, scrollWidth: parked === "" ? 432 : 375, snap: measure(tree({ cls: s.cls, hidden, scrolled: 0, menu: false, parked })).snap }))));
-	// The check cut the button in half at the row's right edge (scrolled 249 of 273); a check that scrolled it into view
-	// first (273) clicked a whole button, the script left the menu open, and the list sat under it.
-	const after = measure(tree({ cls: states[0].cls, hidden: false, scrolled: open ? 273 : 249, menu: open }));
+	const first = named(measure(tree({ cls: states[0].cls, menu: false, cut: true })));
+	const reads = ["128", "", "12,345"].flatMap((parked) => [false, true].flatMap((hidden) => states.map((s) => ({ live: s.word, theme: hidden ? "hidden" : "shown", parked, scrollWidth: parked === "" ? 432 : 375, snap: measure(tree({ cls: s.cls, menu: false, cut: true, parked })).snap }))));
+	// The check clicked the summary where the sidebar cut it, and the page's script shut the menu; a check that moved it
+	// into view first clicked a whole summary, the script left the menu open, and the menu sat under it.
+	const after = named(measure(tree({ cls: states[0].cls, menu: open, cut: !open })));
 	return {
 		bar: { nodes: first.nodes, roles: first.roles, reads, name: null, roleWord: null, parkedWidened: true, width: 375, height: 812 },
 		more: { opened: open, cutFirst: !open, nodes: after.nodes, roles: after.roles, snap: after.snap, width: 375, height: 812 },
@@ -1110,15 +1122,15 @@ test("the phone's negative control: its geometry, judged by the same rules at 37
 	assert.equal(key.word, "Signed out", "the shell's last live word, whose classes are its own");
 	const measured = { scrollWidth: PHONE_CONTROL_WIDTH, clientWidth: PHONE_CONTROL_WIDTH, elements: [] };
 	const judge = (m) => shellVerdict({ width: PHONE_CONTROL_WIDTH, mobile: true, csp: [], measured, metrics: shellMetrics(m), emulation: PHONE, liveStates: states }).failures;
-	assert.deepEqual(judge(phoneControlMeasure(states, key)), doc.expected, "a page wide only while its count is emptied, a jump with the last live word and one with the count emptied, and a More its own script shut");
+	assert.deepEqual(judge(phoneControlMeasure(states, key)), doc.expected, "a page wide only while its count is emptied, a jump with the last live word and one with the count emptied, and a person menu its own script shut");
 	assert.equal(doc.expected.length, 4);
 	assert.deepEqual([doc.path, doc.width, doc.mobile, PHONE_CONTROL_PATH, PHONE_CONTROL_WIDTH], ["/control/phone", 375, true, "/control/phone", 375]);
 	// Each of its two rules, weakened, loses its sentence.
 	const blind = [
 		["the last live word never read", (m) => ({ ...m, bar: { ...m.bar, reads: m.bar.reads.filter((r) => r.live !== key.word) } }), /reading Signed out/],
-		["the count never varied", (m) => ({ ...m, bar: { ...m.bar, reads: m.bar.reads.filter((r) => r.parked === "128").map((r) => ({ ...r, parked: null })) } }), /no Parked count/],
+		["the count never varied", (m) => ({ ...m, bar: { ...m.bar, reads: m.bar.reads.filter((r) => r.parked === "128").map((r) => ({ ...r, parked: null })) } }), /no Tasks badge/],
 		["the page's width read once, as drawn", (m) => ({ ...m, bar: { ...m.bar, reads: m.bar.reads.map((r) => ({ ...r, scrollWidth: 375 })) } }), /432 px wide/],
-		["the button scrolled into view before the click", () => phoneControlMeasure(states, key, { open: true }), /did not open its menu/],
+		["the summary moved into view before the click", () => phoneControlMeasure(states, key, { open: true }), /did not open it/],
 	];
 	for (const [what, weaken, lost] of blind) {
 		const verdict = controlVerdict({ name: doc.name, got: judge(weaken(phoneControlMeasure(states, key))), want: doc.expected });
@@ -1128,11 +1140,11 @@ test("the phone's negative control: its geometry, judged by the same rules at 37
 	// A table where the last word shares its classes: the jump keys off the last word that has its own.
 	const shared = [{ cls: "live live--off", word: "Not live" }, { cls: "live", word: "Live" }, { cls: "live live--retry", word: "Reconnecting" }, { cls: "live live--off", word: "Signed out" }];
 	assert.match(phoneControlDoc(shared).expected[1], /reading Reconnecting and 104\.0 px with it reading Not live/);
-	assert.ok(phoneControlDoc(shared).css.includes('.top:has(#live-status[class="live live--retry"]){padding-bottom:40px}'));
+	assert.ok(phoneControlDoc(shared).css.includes('.wf-top:has(#live-status[class="live live--retry"]){padding-bottom:40px}'));
 	assert.throws(() => phoneControlDoc([{ cls: "live", word: "Live" }]), /a live state after the first whose classes are its own/);
 });
 
-test("the phone's negative control: its page, stylesheet and script are its own, under the CSP, and the script shuts a cut More", async () => {
+test("the phone's negative control: its page, stylesheet and script are its own, under the CSP, and the script shuts a cut person menu", async () => {
 	const { states } = await shellLive();
 	const doc = phoneControlDoc(states);
 	assert.equal(doc.html, phoneControlHtml(states[0]));
@@ -1142,22 +1154,22 @@ test("the phone's negative control: its page, stylesheet and script are its own,
 	assert.match(doc.html, /<meta name="viewport" content="width=device-width, initial-scale=1">/, "the emulation probe has a viewport meta to change");
 	assert.match(doc.html, new RegExp(`<link rel="stylesheet" href="${PHONE_CONTROL_PATH}\\.css"><script src="${PHONE_CONTROL_PATH}\\.js" defer></script>`), "its own files, which script-src and style-src 'self' allow");
 	assert.doesNotMatch(doc.html.replace(`<script src="${PHONE_CONTROL_PATH}.js" defer></script>`, ""), /<style|<script|\sstyle=|\son[a-z]+=/i, "no inline style or script for the CSP to refuse");
-	assert.ok(doc.css.includes(`.top:has(#live-status[class="${states.at(-1).cls}"]){padding-bottom:40px}`), "the last word's exact classes make the bar 40 px taller");
-	assert.ok(doc.css.includes(".top:has(#p-nav-parked:empty){padding-top:20px}") && doc.css.includes("body:has(#p-nav-parked:empty) main{width:420px}"), "an emptied count makes it 20 px taller and the page 432 px wide");
-	assert.match(doc.html, new RegExp(`<span id="p-nav-parked" data-panel><span class="count">${parkedCounts().drawn}</span></span>`), "a count the read finds drawn and can widen");
+	assert.ok(doc.css.includes(`.wf-top:has(#live-status[class="${states.at(-1).cls}"]){padding-bottom:40px}`), "the last word's exact classes make the top line 40 px taller");
+	assert.ok(doc.css.includes("body:has(#p-nav-parked:empty) .wf-top{padding-top:20px}") && doc.css.includes("body:has(#p-nav-parked:empty) main{width:420px}"), "an emptied count makes the top line 20 px taller and the page 432 px wide");
+	assert.match(doc.html, new RegExp(`<span id="p-nav-parked" data-panel><span class="wf-badge">${parkedCounts().drawn}</span></span>`), "a count the read finds drawn and can widen");
 	assert.doesNotMatch(doc.css, /url\(|@import/);
 	assert.throws(() => phoneControlCss('live"]{x}'), /not plain class names/);
-	// The script, run against a stubbed page: More opened with its button cut shuts itself; opened whole it stays open.
+	// The script, run against a stubbed page: the person menu opened with its summary cut shuts itself; opened whole it stays open.
 	const run = (buttonRight) => {
 		let toggle = null;
 		const more = { open: false, addEventListener: (type, fn) => type === "toggle" && (toggle = fn), querySelector: () => ({ getBoundingClientRect: () => ({ left: buttonRight - 48, right: buttonRight }) }) };
 		const nav = { getBoundingClientRect: () => ({ left: 12, right: 363 }) };
-		runInNewContext(PHONE_CONTROL_JS, { document: { querySelector: (s) => (s === "details.more" ? more : s === "nav.pillnav" ? nav : null) } });
+		runInNewContext(PHONE_CONTROL_JS, { document: { querySelector: (s) => (s === "details.wf-menu" ? more : s === "nav.wf-side" ? nav : null) } });
 		more.open = true;
 		toggle();
 		return more.open;
 	};
-	assert.equal(run(387), false, "cut at the row's right edge: shut in the task that opened it");
+	assert.equal(run(387), false, "cut at the sidebar's right edge: shut in the task that opened it");
 	assert.equal(run(363), true, "whole: left open");
 	assert.equal(run(364), false, "a pixel past the edge is cut");
 });
@@ -1170,15 +1182,16 @@ test("the negative control's verdict: every sentence it was built for, nothing e
 	assert.deepEqual(controlVerdict({ got: ["c", "b", "a"], want }).problems, ['the negative control\'s failures came in another order or count: ["c","b","a"]']);
 	assert.deepEqual(controlVerdict({ got: ["a", "b", "c", "c"], want }).ok, false);
 	assert.deepEqual(controlVerdict({ name: "the phone's negative control", got: ["a"], want: ["b"] }).problems, ["the phone's negative control was not failed with: b", "the phone's negative control failed with what it was not built for: a"], "each control named in its own sentences");
-	assert.deepEqual(controlVerdict(null).problems, ["the negative control (a top bar built to break nine of the bar's rules) never ran, so a measure blind to what it breaks would pass every page"]);
+	assert.deepEqual(controlVerdict(null).problems, ["the negative control (a shell built to break nine of the shell's rules) never ran, so a measure blind to what it breaks would pass every page"]);
 	assert.deepEqual(controlVerdict({ name: "the phone's negative control", what: "a phone's bar", got: null, want }).problems, ["the phone's negative control (a phone's bar) never ran, so a measure blind to what it breaks would pass every page"]);
 });
 
 /**
- * A page for `barSource` to read, as small as its collector allows: the bar's elements with fixed boxes, the live pill
- * with its word, the theme button, who is signed in, and the Parked count panel holding `<span class="count">128</span>`.
- * Elements answer only the selectors the collector asks (an unknown one throws, so a collector that starts asking for
- * more says so here). `scrollWidth` is the page's: 375, or 400 while the Parked panel is empty.
+ * A page for `barSource` to read, as small as its collector allows: the one shell's elements with fixed boxes (the
+ * sidebar with the pi-dispatch mark, Home, Tasks with its badge panel holding `<span class="wf-badge">128</span>`, and
+ * the person menu holding the theme button; the top line with its crumbs and the live pill with its word). Elements
+ * and the document answer only the selectors the collector asks (an unknown one throws, so a collector that starts
+ * asking for more says so here). `scrollWidth` is the page's: 375, or 400 while the badge panel is empty.
  */
 function barPage() {
 	class Text {
@@ -1269,13 +1282,19 @@ function barPage() {
 			for (let a = n; a; a = a.parentElement) if (a === this) return true;
 			return false;
 		}
+		get children() {
+			return this.childNodes.filter((n) => n.nodeType === 1);
+		}
 		closest(sel) {
-			for (let a = this; a; a = a.parentElement) if (sel === ".who" && a.className.split(" ").includes("who")) return a;
+			for (let a = this; a; a = a.parentElement) if (sel === ".wf-me" && a.className.split(" ").includes("wf-me")) return a;
 			return null;
 		}
 		querySelectorAll(sel) {
-			if (sel !== "*") throw new Error(`the stub answers querySelectorAll("*") only, not ${sel}`);
-			return [...this.all()];
+			const has = (el, c) => Boolean(el) && el.className.split(" ").includes(c);
+			if (sel === "*") return [...this.all()];
+			// The collector's sidebar items: a group's links, the System heading, and what sits in the foot.
+			if (sel === ".wf-nav > a, .wf-navh, .wf-foot > *") return [...this.all()].filter((el) => (el.tagName === "A" && has(el.parentElement, "wf-nav")) || has(el, "wf-navh") || has(el.parentElement, "wf-foot"));
+			throw new Error(`the stub does not answer querySelectorAll(${sel})`);
 		}
 		querySelector(sel) {
 			const pick = picks.get(this)?.[sel];
@@ -1293,22 +1312,25 @@ function barPage() {
 	}
 	const word = new El("span", { "data-live-word": "" }, [new Text("Not live")]);
 	const pill = new El("span", { id: "live-status", class: "live live--off", role: "status" }, [word]);
-	const theme = new El("button", { class: "roundbtn", "data-theme-toggle": "", hidden: "" });
+	const crumbs = new El("nav", { class: "wf-crumbs" }, [new El("span", { "aria-current": "page" }, [new Text("Overview")])]);
+	const topLine = new El("div", { class: "wf-top" }, [crumbs, pill]);
+	const theme = new El("button", { class: "wf-menu__i", "data-theme-toggle": "", hidden: "" });
 	const nameB = new El("b", {}, [new Text("ops")]);
 	const roleWord = new El("small", {}, [new Text("Operator")]);
-	const who = new El("span", { class: "who", title: "ops, Operator" }, [new El("span", {}, [nameB, roleWord])]);
-	const end = new El("div", { class: "top__end" }, [pill, theme, who]);
-	const panel = new El("span", { id: "p-nav-parked", "data-panel": "" }, [new El("span", { class: "count" }, [new Text("128")])]);
-	const nav = new El("nav", { class: "pillnav" }, [new El("a", { href: "/" }, [new Text("Overview")]), new El("a", { href: "/parked" }, [new Text("Parked"), panel])]);
-	const brand = new El("a", { class: "brandpill", href: "/" }, [new Text("pi-dispatch")]);
-	const top = new El("header", { class: "top" }, [brand, nav, end]);
-	const body = new El("body", {}, [new El("div", { class: "page" }, [top])]);
-	const picks = new Map([
-		[top, { ".pillnav": nav, ".top__end": end, ".brandpill": brand, "[data-theme-toggle]": theme, ".who b": nameB, ".who small": roleWord, "details.more": null, "details.more > summary": null, "details.more > :not(summary)": null, "#p-nav-parked": panel }],
-		[pill, { "[data-live-word]": word }],
-	]);
-	[...top.all()].forEach((el, i) => (el.rect = { left: i * 10, top: 0, right: i * 10 + 8, bottom: 48 }));
-	top.rect = { left: 0, top: 0, right: 375, bottom: 120 };
+	const summary = new El("summary", { class: "wf-me", title: "ops, Operator" }, [new El("span", { class: "wf-av" }, [new Text("op")]), new El("span", {}, [nameB, roleWord])]);
+	const menuBody = new El("div", { class: "wf-menu__b" }, [theme]);
+	const details = new El("details", { class: "wf-menu" }, [summary, menuBody]);
+	const panel = new El("span", { id: "p-nav-parked", "data-panel": "" }, [new El("span", { class: "wf-badge" }, [new Text("128")])]);
+	const navWork = new El("div", { class: "wf-nav" }, [new El("a", { href: "/" }, [new Text("Home")]), new El("a", { href: "/parked" }, [new Text("Tasks"), panel])]);
+	const brand = new El("a", { class: "wf-brand", href: "/" }, [new Text("pi-dispatch")]);
+	const side = new El("nav", { class: "wf-side" }, [brand, navWork, new El("div", { class: "wf-foot" }, [details])]);
+	const shell = new El("div", { class: "wf" }, [side, new El("main", { class: "wf-main" }, [topLine])]);
+	const body = new El("body", {}, [new El("div", { class: "page" }, [shell])]);
+	const picks = new Map([[pill, { "[data-live-word]": word }]]);
+	const found = { "nav.wf-side": side, ".wf-top": topLine, ".wf-brand": brand, ".wf-crumbs": crumbs, "[data-theme-toggle]": theme, ".wf-me b": nameB, ".wf-me small": roleWord, "details.wf-menu": details, "details.wf-menu > summary": summary, "details.wf-menu > :not(summary)": menuBody, "#p-nav-parked": panel };
+	[...side.all(), ...topLine.all()].forEach((el, i) => (el.rect = { left: i * 10, top: 0, right: i * 10 + 8, bottom: 48 }));
+	side.rect = { left: 0, top: 0, right: 248, bottom: 812 };
+	topLine.rect = { left: 248, top: 0, right: 375, bottom: 48 };
 	const html = new El("html", {}, [body]);
 	Object.defineProperty(html, "clientWidth", { value: 375 });
 	Object.defineProperty(html, "clientHeight", { value: 812 });
@@ -1317,7 +1339,10 @@ function barPage() {
 		body,
 		documentElement: html,
 		scrollingElement: scrolling,
-		querySelector: (sel) => (sel === "header.top" ? top : null),
+		querySelector: (sel) => {
+			if (!Object.hasOwn(found, sel)) throw new Error(`the stub document does not answer ${sel}`);
+			return found[sel];
+		},
 		getElementById: (id) => ({ "live-status": pill })[id] ?? null,
 		createDocumentFragment: () => new Fragment(),
 		createTreeWalker: (root, what) => {
@@ -1346,7 +1371,7 @@ test("the bar's reads, run against a stubbed page: every live word, theme state 
 	assert.equal(got.parkedWidened, true, "set from the panel's text after the swap");
 	assert.deepEqual([...new Set(got.reads.map((r) => r.scrollWidth))], [375, 400], "the page's width read in each read: wider only while the count is emptied");
 	const at = (id) => got.nodes.findIndex((n) => n.id === id);
-	assert.deepEqual(got.nodes.slice(0, 3).map((n) => [n.tag, n.cls, n.parent]), [["div", "page", -1], ["header", "top", 0], ["a", "brandpill", 1]], "the bar's ancestors below <body>, then the bar and all it holds");
+	assert.deepEqual(got.nodes.slice(0, 4).map((n) => [n.tag, n.cls, n.parent]), [["div", "page", -1], ["div", "wf", 0], ["nav", "wf-side", 1], ["a", "wf-brand", 2]], "the sidebar's ancestors below <body>, then the sidebar and all it holds");
 	for (const r of got.reads) assert.equal(r.snap[at("live-status")].label, r.live, "each read's snapshot taken with its own live word in");
 	assert.equal(got.reads[0].snap[at("live-status")].cls, "live live--off");
 	// Everything put back: the page is as the server drew it, the panel's own nodes included.
@@ -1363,37 +1388,35 @@ test("the bar's reads, run against a stubbed page: every live word, theme state 
 	const f07 = JSON.parse(JSON.stringify(runInNewContext(blind, barPage().ctx)));
 	assert.equal(f07.parkedWidened, false);
 	assert.deepEqual(parkedReadProblems(shellMetrics({ bar: f07 }).bars), [
-		'the bar was read as the Parked count at 12,345 while its Parked panel read "128" (and 7 more reads like it), so no rule was held at that count',
-		"the bar was never read with the Parked count at 12,345, so no rule was held there",
+		'the shell was read as the Tasks badge at 12,345 while its badge panel read "128" (and 7 more reads like it), so no rule was held at that count',
+		"the shell was never read with the Tasks badge at 12,345, so no rule was held there",
 	]);
 	// The wide count never read.
 	const short = barSource(states, parkedCounts()).replace('const parkeds = panel ? [DRAWN, "", WIDE] : [null];', 'const parkeds = panel ? [DRAWN, ""] : [null];');
 	assert.notEqual(short, barSource(states, parkedCounts()));
 	const g05b = JSON.parse(JSON.stringify(runInNewContext(short, barPage().ctx)));
-	assert.deepEqual(parkedReadProblems(shellMetrics({ bar: g05b }).bars), ["the bar was never read with the Parked count at 12,345, so no rule was held there"]);
+	assert.deepEqual(parkedReadProblems(shellMetrics({ bar: g05b }).bars), ["the shell was never read with the Tasks badge at 12,345, so no rule was held there"]);
 });
 
-test("More's click, run against a stubbed page: on a phone the button is cut in half at the row's edge, nothing holds focus, and it is never scrolled into view", async () => {
-	// A phone's row (12 to 363) scrolling 624 px of pills, More's 48 px button last; it has no scrollIntoView, so a check
-	// that called one would throw here.
+test("the person menu's click, run against a stubbed page: a bare click where its summary stands, cut at the sidebar's edge on a phone, nothing holding focus, never scrolled into view", async () => {
+	// A phone's sidebar row (12 to 363) with the person menu's 48 px summary at its edge (339 to 387). Nothing here has a
+	// scrollIntoView or a scrollLeft, so a check that moved the summary into view would throw.
 	const page = () => {
 		const log = [];
-		const nav = { scrollWidth: 624, clientWidth: 351, at: 0, getBoundingClientRect: () => ({ left: 12, right: 363 }) };
-		Object.defineProperty(nav, "scrollLeft", { get: () => nav.at, set: (v) => (nav.at = Math.max(0, Math.min(v, nav.scrollWidth - nav.clientWidth))) });
-		const summary = { getBoundingClientRect: () => ({ left: 588 - nav.at, right: 636 - nav.at, top: 68, bottom: 116, width: 48 }), click: () => { log.push(["click", summary.getBoundingClientRect().left, document.activeElement === null]); details.open = !details.open; } };
-		const details = { open: false, closest: (s) => (s === "nav" ? nav : null), querySelector: (s) => (s === "summary" ? summary : null) };
-		const document = { activeElement: { blur: () => { log.push(["blur"]); document.activeElement = null; } }, documentElement: { clientWidth: 375, clientHeight: 812 }, querySelector: (s) => (s === "header.top details.more" ? details : null) };
+		const side = { getBoundingClientRect: () => ({ left: 12, right: 363 }) };
+		const summary = { getBoundingClientRect: () => ({ left: 339, right: 387, top: 12, bottom: 60, width: 48 }), click: () => { log.push(["click", document.activeElement === null]); details.open = !details.open; } };
+		const details = { open: false, closest: (s) => (s === "nav" ? side : null), querySelector: (s) => (s === "summary" ? summary : null) };
+		const document = { activeElement: { blur: () => { log.push(["blur"]); document.activeElement = null; } }, documentElement: { clientWidth: 375, clientHeight: 812 }, querySelector: (s) => (s === "details.wf-menu" ? details : null) };
 		const ctx = { document, setTimeout, clearTimeout, requestAnimationFrame: (fn) => setTimeout(fn, 0) };
-		return { ctx, log, nav };
+		return { ctx, log };
 	};
 	const phone = page();
 	const got = JSON.parse(JSON.stringify(await runInNewContext(moreSource(true), phone.ctx)));
-	assert.equal(phone.nav.scrollLeft, 249, "scrolled to its end (273), then back by half the button: its left half shows at the row's right edge");
-	assert.deepEqual(phone.log, [["blur"], ["click", 339, true], ["click", 339, true]], "focus dropped, then a bare click on the cut button (339 to 387 in a row ending at 363), and one more to shut it after the measure");
-	assert.deepEqual([got.opened, got.cutFirst], [true, true]);
+	assert.deepEqual(phone.log, [["blur"], ["click", true], ["click", true]], "focus dropped, then a bare click on the summary where it stands, and one more to shut it after the measure");
+	assert.deepEqual([got.opened, got.cutFirst], [true, true], "the summary was cut at the sidebar's right edge before the click");
 	const desk = page();
 	const flat = JSON.parse(JSON.stringify(await runInNewContext(moreSource(false), desk.ctx)));
-	assert.deepEqual([desk.nav.scrollLeft, desk.log.map(([what]) => what), flat.cutFirst], [0, ["click", "click"], null], "above a phone a plain click: the row never scrolls there");
+	assert.deepEqual([desk.log.map(([what]) => what), flat.cutFirst], [["click", "click"], null], "above a phone a plain click, and no cut read");
 });
 
 test("the emulation probe, run against a stubbed page each way: a phone's window honours the viewport meta, a desktop's keeps its width", () => {
@@ -1471,11 +1494,11 @@ test("the summary: any failed run, a setup problem or the wrong Chrome in CI mak
 	const tooWide = summarize({ ...base, results: [goldenResult("overview", { width: { ok: false, width: 375, scrollWidth: 400, wide: true, offenders: 0, roots: [] } })] });
 	assert.equal(tooWide.code, 1);
 	assert.ok(tooWide.lines.includes("::error::overview.operator.html (page overview, operator, light): the page is 400 px wide at a 375 px viewport"));
-	const bar = summarize({ ...base, shell: [shellResult("overview", 375), shellResult("overview", 1024, ["the navigation's <a> \"Spend\" overlaps <span class=\"who\"> by 91.3 x 48.0 px"])] });
+	const bar = summarize({ ...base, shell: [shellResult("overview", 375), shellResult("overview", 1024, ["the sidebar's <a> \"Spend\" overlaps <span class=\"who\"> by 91.3 x 48.0 px"])] });
 	assert.equal(bar.code, 1);
 	assert.equal(bar.failedRuns, 1);
 	assert.ok(bar.lines.includes("FAIL  shell /shell/operator/overview (page overview, operator) at 1024 px"));
-	assert.ok(bar.lines.includes('::error::shell /shell/operator/overview (page overview, operator) at 1024 px: the navigation\'s <a> "Spend" overlaps <span class="who"> by 91.3 x 48.0 px'));
+	assert.ok(bar.lines.includes('::error::shell /shell/operator/overview (page overview, operator) at 1024 px: the sidebar\'s <a> "Spend" overlaps <span class="who"> by 91.3 x 48.0 px'));
 	const setup = summarize({ ...base, setup: ["no golden audit.viewer.html for the page audit"] });
 	assert.equal(setup.code, 1);
 	assert.ok(setup.lines.includes("::error::no golden audit.viewer.html for the page audit"));
@@ -1644,8 +1667,8 @@ test("the glue: every golden (the sign-in pages' and the panel goldens among the
 	const run = handed.shellDocs.find((d) => d.id === "shell.longest-name.run");
 	assert.match(run.html, new RegExp(`<h1>[a-z0-9]{${RUN_ID_LENGTH}}</h1>`), "the run page's title holds the long id");
 	assert.match(run.html, /Read-only console/);
-	assert.match(run.html, new RegExp(`<b\\b[^>]*>m{32}</b>`), "the top bar names the longest name");
-	assert.match(handed.shellDocs.find((d) => d.id === "shell.operator.overview").html, new RegExp(`id="p-nav-parked" data-panel><span class="count[^<]*(?:<span[^>]*>)?${PARKED_SHOWN}<`), "the Parked pill carries its count");
+	assert.match(run.html, new RegExp(`<b\\b[^>]*>m{32}</b>`), "the person menu names the longest name");
+	assert.match(handed.shellDocs.find((d) => d.id === "shell.operator.overview").html, new RegExp(`id="p-nav-parked" data-panel><span class="wf-badge"><span aria-hidden="true">${PARKED_SHOWN}<`), "Tasks' badge carries its count");
 	const viewerShell = handed.shellDocs.find((d) => d.id === "shell.viewer.overview").html;
 	// Issue #1259: the eight sections for every role, and no More menu; Models and the audit log are tabs of Spend and Settings.
 	assert.doesNotMatch(viewerShell, /details class="more"/, "no More menu");
@@ -1684,16 +1707,16 @@ test("the glue: a negative control not failed exactly as it was built, or not ru
 	const blind = await fakeRun({ controlFailures: { control: expected.slice(1) } });
 	assert.equal(blind.code, 1);
 	assert.ok(blind.lines.includes(`::error::the negative control was not failed with: ${expected[0]}`));
-	const seeing = await fakeRun({ controlFailures: { control: [...expected, "the open More menu shows nothing"] } });
+	const seeing = await fakeRun({ controlFailures: { control: [...expected, "the open person menu shows nothing"] } });
 	assert.equal(seeing.code, 1, "a measure that sees what is not there fails too");
-	assert.ok(seeing.lines.includes("::error::the negative control failed with what it was not built for: the open More menu shows nothing"));
+	assert.ok(seeing.lines.includes("::error::the negative control failed with what it was not built for: the open person menu shows nothing"));
 	const never = await fakeRun({ controlFailures: { control: null } });
 	assert.equal(never.code, 1);
 	assert.match(never.lines.at(-1), /, 0 failed, 1 other problems, in [\d.]+ s$/);
 	const phone = phoneControlDoc(states);
 	const easy = await fakeRun({ controlFailures: { "control-phone": phone.expected.slice(0, 1) } });
 	assert.equal(easy.code, 1, "the phone's control, its More opened by an easy click, fails a run whose every page passed");
-	assert.ok(easy.lines.includes("::error::the phone's negative control was not failed with: a click on More did not open its menu"));
+	assert.ok(easy.lines.includes("::error::the phone's negative control was not failed with: a click on the person menu did not open it"));
 	const phoneNever = await fakeRun({ controlFailures: { "control-phone": null } });
 	assert.ok(phoneNever.lines.includes(`::error::the phone's negative control (${phone.what}) never ran, so a measure blind to what it breaks would pass every page`));
 });
@@ -1913,7 +1936,7 @@ test("what the workflow's comment, the docs and the specs say the check does is 
 	const read = (path) => prose(readFileSync(join(repo, path), "utf8"));
 	const docs = read("docs/console.md");
 	assert.ok(docs.includes(`at ${listed(PHONE_WIDTHS)} pixels as mobile-emulated windows and at ${listed(DESKTOP_WIDTHS)}`), "docs/console.md names the sweep's widths");
-	assert.ok(docs.includes(`one built to break ${WORDS[desk]} of its rules`) && docs.includes(`a phone's bar built to break ${WORDS[phone]}`), "and each control's count");
+	assert.ok(docs.includes(`one built to break ${WORDS[desk]} of its rules`) && docs.includes(`a phone's shell built to break ${WORDS[phone]}`), "and each control's count");
 	assert.ok(read("SECURITY.md").includes(`at ${WORDS[PHONE_WIDTHS.length]} phone widths and ${WORDS[DESKTOP_WIDTHS.length]} desktop widths`), "SECURITY.md counts them");
 	for (const spec of ["specs/design.md", "specs/requirements.md"]) {
 		const text = read(spec);

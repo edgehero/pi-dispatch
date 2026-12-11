@@ -413,7 +413,7 @@ the reason on the sign-in page, also after a restart. Every other rule on this p
 - **Thirty-two browsers.** One token may have 32 remembered browsers. A link or a code that signs in a 33rd forgets the
   one used least recently, which is signed out at its next request and told it is no longer remembered, with a row in
   the audit log; a token's box at the limit is not remembered, and the next page says to remove one.
-- **Seeing and undoing it.** The top bar says **remembered** beside your role, and puts a ring round your avatar,
+- **Seeing and undoing it.** The menu under your name says **remembered** beside your role, and puts a ring round your avatar,
   which is what a phone shows. **Remembered browsers**
   (`/settings/access`, the Access tab of Settings) shows this browser, every remembered browser (a viewer sees their own)
   and, for an operator, **Remove** on each and **Sign everyone out**, each with a preview. Sign everyone out ends every
@@ -838,40 +838,45 @@ folder path on the insights page (an operator can ask for those with `?paths=ful
 forms that change something ([Actions](#actions)) are shown to operators only, and not at all on a read only
 console.
 
-Every page has the same bar along the top: the navigation, eight sections that each answer one question (Home: what
-needs me; Parked: what waits for a person; Runs; Projects: what each project works toward; Automation: what starts work
-on its own; Fleet: where work runs; Spend; Settings), a
-round **Search** button, which opens the runs page with its search field ready to type in
-([Finding runs](#finding-runs)), the live pill on the pages that update themselves ([Live updates](#live-updates)), the
-theme button ([Look and theme](#look-and-theme)), a "Read-only console" chip when `PI_CONSOLE_READ_ONLY=1` is set, who
-is signed in, and Sign out. Each section's pages are tabs under the page's title (Spend's five views and Models;
-Settings' Secrets, Connections, Access, the audit log and Updates; Automation's triggers, watch rules, dispatchers,
-residents and starters), and every page is in exactly one section; the fleet chat is a button, not a section. Parked
-shows how many parked runs are waiting for an answer,
-kept current on the pages that update themselves; it shows no number when none is waiting or the count could not be
-read. There is no More menu: Models is a tab of Spend, and the audit log a tab of Settings for operators. The first thing the keyboard
-reaches is a "Skip to content" link, which jumps past the bar. A read-only console also says so in a banner under every
-screen's title ("This console is read-only"): every change is refused. The event checker remains available because it only reads.
+Every page is drawn in the same shell (the WorkShell design card, issue #1356). On the left a sidebar holds
+pi-dispatch, then the work: **Home** (what needs me), **Tasks** (what waits for a person; it opens the Parked inbox
+until the task board is built), **Projects** (what each project works toward) and **Automations** (what starts work on
+its own); then **System**: **Runs**, **Fleet** (where work runs), **Spend** and **Settings**. At its foot are **Ask
+pi**, for an operator where a fleet chat is declared, and who is signed in. Every page is in exactly one section, and a
+section's other pages are views under the page's head (Spend's five views and Models; Settings' Secrets, Connections,
+Access, the audit log and Updates; Automation's triggers, watch rules, dispatchers, residents and starters). There is
+no More menu: Models is a view of Spend, and the audit log a view of Settings for operators. Tasks shows how many
+parked runs are waiting for an answer, kept current on the pages that update themselves; it shows no number when
+none is waiting or the count could not be read.
 
-The bar's layout depends only on the window's width and on whether the console is read-only, never on what the bar
-shows, so it does not move, on a phone or a desktop, when the live pill's state changes, when the theme button
-appears or when the Parked count changes. The theme button's place is kept for it while the page loads (and, without
-JavaScript, stays an empty gap), so showing it moves nothing either.
+Above each page's head is a top line: where you are (the section, and the page when it is one of the section's
+others, or a run, a host or a resident named), a search that opens the runs page with your words ([Finding
+runs](#finding-runs)), the live pill on the pages that update themselves ([Live updates](#live-updates)), a
+"Read-only console" chip when `PI_CONSOLE_READ_ONLY=1` is set, and Ask pi. Under it is the page's head: its title, a
+line saying what needs you where the page has one, and on a page drawn once when it was drawn, with Reload. A
+read-only console also says so in a banner under every head ("This console is read-only"): every change is refused.
+The event checker remains available because it only reads.
 
-- On a wide window (1600 pixels or more, 1760 on a read-only console) the bar is one row: pi-dispatch, the
-  navigation, then the rest.
-- On a narrower desktop window it is two rows: pi-dispatch with the rest of the bar, then the navigation across the
-  whole width with every pill in view (below 1060 pixels it breaks after Projects onto a second line). Where the first row
-  is short of room the signed-in name and role give way, cut with an ellipsis; the tooltip over who is signed in
-  holds both whole ("ops, Operator").
-- On a phone (760 pixels or less) the navigation is a row of its own that scrolls sideways. The page you are on is
-  scrolled into view once when the page loads, and a pill the keyboard moves to is scrolled wholly into view, its
-  focus ring included; the row never scrolls back by itself, so where you scrolled it stays.
-- The Search button is not on a phone's bar (the runs page keeps its search field in view there), and on a desktop it is
-  left out for its own width (56 pixels) just past the three widths where the bar is tightest (761 pixels on a read-only
-  console, 1600 on any other, and 1760 on a read-only console), so the signed-in name never has less room than it had
-  without it. It is a plain link to `/runs#q`: without JavaScript the runs page opens scrolled to the field, and with it
-  the field takes the keyboard's focus.
+Who is signed in opens a menu: your name and role, **remembered** beside it and a ring round the avatar on a
+remembered browser, when this session signed in ("Signed in 2h 5m ago", the time itself on hover), the theme button
+([Look and theme](#look-and-theme)) and Sign out, which ends this browser's session (and, on a remembered browser,
+stops remembering it). Escape or a click elsewhere closes it. The first thing the keyboard reaches is a "Skip to
+content" link, which jumps past the sidebar and the top line.
+
+The shell's layout depends only on the window's width, never on what it shows, so nothing moves when the live pill's
+state changes, when the theme button appears or when the Tasks count changes.
+
+- Above 1180 pixels the sidebar is 248 pixels wide, and from 761 to 1180 pixels 220. The top line is one row; where
+  it is short of room the last of where you are is cut with an ellipsis (the page's title under it holds it whole), and
+  a signed-in name or role too long for the sidebar is cut the same way, the tooltip over it holding both ("ops,
+  Operator").
+- On a phone (760 pixels or less) the sidebar is a row at the top with pi-dispatch and your avatar, which opens the
+  same menu, listing every section too, and a tab bar at the bottom of the screen holds Home, Tasks, Ask pi where
+  there is one, and System, which opens Runs. The top line keeps only the live pill.
+- Beside the sidebar a page has less room than the window: at 800 pixels about 520. Each page's layout follows the room
+  it has, not the window: up to 988 pixels a page is laid out as it is on a phone (its cards and columns one to a row,
+  its tables as stacked rows), and each wider layout begins where the page has as much room as that layout was
+  measured with.
 
 On a phone the live pill is one small mark whose shape says the state, its word kept for screen readers ([Live
 updates](#live-updates)).
@@ -888,7 +893,7 @@ opens the page it pointed at.
 |---|---|
 | `/` | The overview ([The overview](#the-overview)): a line under the title that says what needs you, then four cards (Needs you: the questions nobody has answered, the failed jobs the queue keeps, the registered hosts whose doctor fails and the residents that need a person, with the day's failed and refused runs under them; In line: how many jobs wait to start and why; Running: the jobs in each host's slots; Spend today), then Residents, one chip per resident where the triggers file declares any, waiting on a person first, then the timeline of what ran and what is in line ([The overview's timeline](#the-overviews-timeline)) across the page, with the caps, waiting jobs by reason ([Waitlists](#waitlists)) and hosts below it. A deployment that has never run a job sees what stands before its first job instead ([First run](#first-run)). `?rows=`, `?zoom=` and `?project=` choose how the timeline is drawn. |
 | `/setup` | The live first-run checklist, bounded person-only host setup when explicitly granted, and terminal alternatives ([First run](#first-run)). |
-| `/runs` | Every run this host and the fleet's run mirror know of, newest first, grouped by the day they ended (UTC), each run's Ended cell the time alone under its day's heading, with paging. Above them the filters (one search for a repository, a target or a job id, a chip per project, a list per field, and the filters you applied as chips you can remove) and the last 24 hours counted by outcome, each count a link to those runs, with the spend they settled and an **Only problems** switch ([Finding runs](#finding-runs)). The Outcome column says completed, refused, failed, awaiting input or cancelled on a badge with its icon; every outcome but completed and the two words that say why (awaiting input, cancelled) is followed by its reason as a short sentence ([Outcomes and reasons](#outcomes-and-reasons)), and a completed run that lacked its flow or an extension says so on its badge ([What a run loaded](#what-a-run-loaded)). On a phone each run is a block of its own, and the filters fold behind a Filters button. In a window narrower than 1440 pixels, as on a phone, the table leaves out the flow, venue, model, tokens and job cap (the run's own page shows them), so it fits without scrolling sideways; a long job id (past 22 characters, so a forge delivery's id takes two lines), host, flow or model (past 20) breaks inside its own box rather than widen its column. |
+| `/runs` | Every run this host and the fleet's run mirror know of, newest first, grouped by the day they ended (UTC), each run's Ended cell the time alone under its day's heading, with paging. Above them the filters (one search for a repository, a target or a job id, a chip per project, a list per field, and the filters you applied as chips you can remove) and the last 24 hours counted by outcome, each count a link to those runs, with the spend they settled and an **Only problems** switch ([Finding runs](#finding-runs)). The Outcome column says completed, refused, failed, awaiting input or cancelled on a badge with its icon; every outcome but completed and the two words that say why (awaiting input, cancelled) is followed by its reason as a short sentence ([Outcomes and reasons](#outcomes-and-reasons)), and a completed run that lacked its flow or an extension says so on its badge ([What a run loaded](#what-a-run-loaded)). On a phone each run is a block of its own, and the filters fold behind a Filters button. In a window narrower than 1696 pixels (where the page has less room than the RunsScreen card's 1440 without the sidebar), as on a phone, the table leaves out the flow, venue, model, tokens and job cap (the run's own page shows them), so it fits without scrolling sideways; a long job id (past 22 characters, so a forge delivery's id takes two lines), host, flow or model (past 20) breaks inside its own box rather than widen its column. |
 | `/runs/sandboxes` | Operators only: kept workspaces and registered shells across hosts, terminal handoff and copy commands, confirmed preparation/pin/End requests. See [Opening a sandbox](#opening-a-sandbox). |
 | `/runs/zero-touch` | How often workload runs needed a person over 7, 30 or 90 days, by project and by cause ([Zero touch](#zero-touch)). |
 | `/run?id=<job id>` | One run in the Pulse main/side grid: a job id, with the run's short link beside it for an issue, pull request or merge request ([A run's short link](#a-runs-short-link)), status, project/target/host headline and state panels for live, ended, refused, parked or recovering runs. Progress and the transcript update on one connection, attaching without reload. A **Loaded** card says what the run had ([What a run loaded](#what-a-run-loaded)), and an **Artifacts** card lists the files a forge job kept ([A run's artifacts](#a-runs-artifacts)). Chat, Inbox, Sandbox, Secrets, cost/model usage, resources, sessions and chain appear where relevant. Operators get eligible Cancel, answer, re-run and terminal actions through previews; viewers see status, numbers, the Loaded card's names, versions, image and tool names and the files a run kept, with a banner explaining what is hidden. |
@@ -898,7 +903,7 @@ opens the page it pointed at.
 | `/spend?range=30d` | Spend's five linked views: Spend, Budget split (`/spend/budget-split`), Capacity (`/spend/capacity`), Breakdown (`/spend/breakdown`) and Flows map (`/spend/flows`, also `view=list`). All are viewer-readable, drawn once per load, with supported range/project/path choices preserved. Budget split actions and plan reasons are operator-only. See [Spend views](insights.md). |
 | `/fleet` | Pulse fleet state and queue switches, active and orphaned jobs, held conditions, failed jobs and bulk actions, all waiting jobs within the bounded read, schedules, hosts, doctor and a short venue comparison. Part paused names which queues still start jobs. The heading says the fleet is paused only when every queue was read and is paused: a queue Valkey answered with an error is counted as not read and named with what Valkey answered ("Part paused: 2 of 3 queues are paused, 1 not read", "No queue that was read is paused: 1 of 3 not read"), never taken as paused or as running. Over a host registry that was not read whole the heading claims nothing of the whole fleet either, since a host's own queue may exist that nobody read: "No queue that was read is paused: the host registry was not read whole", or "Every queue that was read is paused: ...", where it said "The fleet is running" or "The fleet is paused". Pause the fleet is offered unless the whole fleet is known paused, Resume the fleet once any of it is, and both whenever some queue's state is not known: a queue answered with an error, no queue read, or a host registry not read whole. With nothing read at all the bar still offers an operator both ([The overview](#the-overview)). Differing console and deployment Valkeys are disclosed on page load. |
 | `/automation/residents` | Residents, a tab of Fleet ([Residents](residents.md#in-the-console)), every resident but the [fleet chat](fleet-chat.md) (issue #1292: its state is in the chat's header and under Settings; where it runs on a host that publishes what its residents reserve, the summary says its share is in that), each fact said once and the rest folded: one summary line (how many residents the triggers file declares and on which hosts, how many run now, today's money settled against the day holds, what residents reserve from the hosts' budgets); Needs a look, the one place a problem is said (a crash loop, a refusal, an exit 2, an egress grant a check found not holding with what the resident reaches meanwhile, an egress proxy no check has read for more than a minute, a worker name two workers carry with "give each host its own `PI_WORKER_NAME`", questions a resident asks on its page, a spent hold of one that runs, each with its one action, in that order); then one card per resident, the two of one exchange drawn as a pair with an arrow: its state, purpose (an operator's alone), its living page's summary line (a viewer its tone and time) or one sentence of its state (a crash loop's "Stopped at <time> after <n> failures in <window>. Resume starts it from its entry." over its stored pause, and with none stored yet that its worker keeps it stopped while it stores one, a refusal with what to fix, a lease another worker holds), Open and Pause, or Resume over a stored pause, Resume's preview opening under the cards; and what each state means, folded. Where it runs elsewhere is read from the lease, never from a status row: a lease another worker name holds, or one whose holder's name two live workers carry ([Residents](residents.md#two-workers-one-name)); where the holder wrote a fresh status, that is its state, with who holds its lease beside it, and only where it has said nothing fresh is the resident drawn as Runs elsewhere. A Valkey that did not answer every read draws each resident it could not read as Not known, and a status its worker wrote more than a minute ago as what it last said. Viewers see no credential name, egress host, reason code, word of a resident's page or action. The facts update live. |
-| `/automation/residents/<name>` | One resident, each fact said once: one status line (segment, beat, restarts, today's money, and the sentence its state needs); Its page, its living page first ([residents](residents.md#its-living-page): its state when it is not live, and for an operator its summary with its tone, numbers, questions with their answer forms or who answered what and when (their words whole within the panel's share, past it cut with a link to `?question=<id>`, which draws that one whole), then its tables, lists and text, an item linked only for a repository it reads and a run only where it exists; a viewer its tone, time and questions' fixed words; an agent token its counts); Messages, where its entry declares `messages` ([residents](residents.md#messages-in-the-console): the box to send it one where people may and its worker delivers them, the thread newest first with each answer under its message and Withdraw, a viewer its counts and states, never a word); What it gets, one line per kind (image, where it runs and its lease, models with their input rates and keys by name (or that its entry names none) or its forge credential, what it reaches with a grant found not holding or a proxy no check could read, what it reads, where its worker reads items for it its Forge read line (its repositories as its entry spells them, for an operator, "through its worker, marked as from outside", and how many of its 30 it read this UTC hour, "Not known" where that could not be read, never 0; [residents](residents.md#an-items-text)), its exchange, its pages); Segments (started, lasted, why it ended, settled, the settle rule said once); Pages, the files it keeps in `/pages` ([residents](residents.md#its-pages)); and More, folded: its lifecycle feed copy, its entry as read-only text and its audit rows, on its own host only (a console on another host names that host). An operator's Pause or Resume is in the title bar, and Message it where the box is drawn. A name that is no resident's name is refused; one the triggers file does not hold is the 404 below. |
+| `/automation/residents/<name>` | One resident, each fact said once: one status line (segment, beat, restarts, today's money, and the sentence its state needs); Its page, its living page first ([residents](residents.md#its-living-page): its state when it is not live, and for an operator its summary with its tone, numbers, questions with their answer forms or who answered what and when (their words whole within the panel's share, past it cut with a link to `?question=<id>`, which draws that one whole), then its tables, lists and text, an item linked only for a repository it reads and a run only where it exists; a viewer its tone, time and questions' fixed words; an agent token its counts); Messages, where its entry declares `messages` ([residents](residents.md#messages-in-the-console): the box to send it one where people may and its worker delivers them, the thread newest first with each answer under its message and Withdraw, a viewer its counts and states, never a word); What it gets, one line per kind (image, where it runs and its lease, models with their input rates and keys by name (or that its entry names none) or its forge credential, what it reaches with a grant found not holding or a proxy no check could read, what it reads, where its worker reads items for it its Forge read line (its repositories as its entry spells them, for an operator, "through its worker, marked as from outside", and how many of its 30 it read this UTC hour, "Not known" where that could not be read, never 0; [residents](residents.md#an-items-text)), its exchange, its pages); Segments (started, lasted, why it ended, settled, the settle rule said once); Pages, the files it keeps in `/pages` ([residents](residents.md#its-pages)); and More, folded: its lifecycle feed copy, its entry as read-only text and its audit rows, on its own host only (a console on another host names that host). An operator's Pause or Resume is in the page's head, and Message it where the box is drawn. A name that is no resident's name is refused; one the triggers file does not hold is the 404 below. |
 | `/fleet/host?name=build3` | One host's heartbeat, running and waiting jobs, leftover containers with Remove and Remove all, retained workspaces, slots and budgets, seven-day capacity, registry and doctor. The host facts update live; capacity is read when the page opens. |
 | `/fleet/venue?name=podman` | One venue's capabilities, all fourteen isolation declarations and asserters, every published applicable floor, host observations, credential custody and four-venue comparison. Read once, with no runtime probes. |
 | `/fleet/locks` | The named locks ([Locks](#locks)): each lock the triggers file names with the triggers naming it, its state and holder, who waits oldest first and when each gives up, how a lock is set, and every state a lock can be in. Read once, no change made here. |
@@ -925,7 +930,7 @@ opens the page it pointed at.
 | `/settings/access` | This browser, every remembered browser with Remove, and Sign everyone out ([Remembered browsers](#remembered-browsers)). |
 | `/spend/models` | Scoped model roles and ordered fallbacks, actionable policy banners, observed cooldowns and model windows, published proposals and retained canary comparisons. Not live; Reload reads again. Operators review role-map changes through preview, diff and confirm. No page action starts a run. |
 | `/settings/audit` | The console's audit log, newest first. Operator only, a tab of Settings. How far its hash chain is verified, which rows it does not vouch for, filters and a search ([The audit log](#the-audit-log)). A line that is not a valid row is shown as damaged in its place, never skipped. |
-| `/chat` | The [fleet chat](fleet-chat.md), operators only, where a fleet chat is declared opened from the top bar's chat button too (which also docks the chat beside every page, its state and today's spend under the dock's title): your conversations, the one open (its messages, its answers in a small safe markdown subset, each tool call it made, a read that held text from outside marked on its row, and a card for each change waiting for your confirm, which opens the console's own preview), what this conversation did alone and whether its changes wait for you, and the fleet chat's state as a resident. A viewer is refused it. |
+| `/chat` | The [fleet chat](fleet-chat.md), operators only, where a fleet chat is declared opened from Ask pi in the sidebar and the top line too (which also docks the chat beside every page, its state and today's spend under the dock's title): your conversations, the one open (its messages, its answers in a small safe markdown subset, each tool call it made, a read that held text from outside marked on its row, and a card for each change waiting for your confirm, which opens the console's own preview), what this conversation did alone and whether its changes wait for you, and the fleet chat's state as a resident. A viewer is refused it. |
 | `/automation/starters` | The [starters](starters.md): the nine this release ships, each with what it does, its day cap and a typical day, its roles and where it works; the ones applied on this computer, with Undo for an operator; and a starter from a folder or a GitHub repository at one commit, an operator's alone. Under Configuration. |
 | `/automation/starters/<name>` | One starter: its README, what it sets up (each part, when it runs, its flow, its role and its cap per run, and its desk), its files, and for an operator the form whose preview shows every file the Confirm writes. |
 
@@ -978,8 +983,8 @@ setting in Settings, Connections, the host's environment.
 
 ### Look and theme
 
-The console follows your system's light or dark setting. The theme button in the top bar cycles three choices:
-follow the system (the default), light, and dark; its tooltip says which one is on. A choice of light or dark is kept
+The console follows your system's light or dark setting. The theme button in the menu under your name cycles three
+choices: follow the system (the default), light, and dark; it says which one is on. A choice of light or dark is kept
 in your browser as the cookie `pd_theme`, which holds `light` or `dark` for a year, for every page of this console
 (`Path=/`, `SameSite=Lax`); going back to the system's setting deletes it. The console reads it to draw each page,
 the sign-in page included, in your theme from its first byte, so a page never shows the other theme first. It is `Lax`
@@ -1005,8 +1010,8 @@ yours on EVERY page, as is a copy that a site on a sibling host name set for the
 in the system's theme, and the theme button changes only the page you are on, until that copy expires or you clear
 the site's cookies. All of this is cosmetic: none of it reaches a session, what a page shows or a write.
 
-Without JavaScript the theme button is not shown (its place in the bar stays empty), and a page follows the system (or
-a choice the cookie already holds).
+Without JavaScript the theme button is not shown (its place in the menu stays empty), and a page follows the system
+(or a choice the cookie already holds).
 
 A test holds every colour pair the design declares (56 in each theme: each text colour on the grounds it is used on,
 each status's ink on its tint and its text on its solid colour, the focus ring on the canvas and every surface) to WCAG
@@ -1017,7 +1022,7 @@ overview's Hosts card draws one per host, beside the host's name and the age of 
 late), named "beating" or "beat late", or in the neutral tone and named "beat not read" while the host registry could
 not be read; and every state of the live pill is a word beside its mark, except on a phone, where the pill is one mark
 whose shape says the state (a dot for Live, a retry arrow for Reconnecting, a stop square for Not live, the sign-out
-arrow for Signed out), each at 3:1 or more against the bar in both themes, its word kept for screen readers. Until a
+arrow for Signed out), each at 3:1 or more against the page's ground in both themes, its word kept for screen readers. Until a
 page is redrawn in the new design its panels are the old ones, and their colour combinations are not measured.
 
 Every page is checked in CI at a phone's width, 375 pixels, where it must not scroll sideways: wide tables, the
@@ -1033,19 +1038,20 @@ draws in running text (a host with the longest name a worker can have, its queue
 its slot, another such host gone from the registry with a job left in its queue, a 176-character cron trigger next in
 Scheduled, and a long doctor result), and the preview bar under the Hosts card with the longest names in it (Resume
 fleet with two such hosts' queues paused, which its lines and its Undo name, and one such queue's Pause, which its
-lines, its Undo and its Confirm button name). The top bar is checked too, at 320 and 375
-pixels as mobile-emulated windows and at 759, 760, 761, 800, 940, 1024, 1059, 1060, 1178, 1179, 1180, 1280, 1440, 1599, 1600, 1601, 1759, 1760 and 1761, for an operator, a viewer, a read-only
-console and the longest name a token can have, with the bar read in every combination of the live pill's states,
-the theme button shown and hidden, and the Parked count as drawn, emptied and five digits long. In each of those
-reads no two of its parts overlap and the page does not scroll sideways; above a phone's width every pill of the
-navigation is wholly in view, focus ring included; at every width, a phone's too, the bar keeps its height through
-all of those reads; from 1600 pixels the bar of a console that is not read-only is one row, as the design draws it; a
-name or role that is cut ends in an ellipsis and its tooltip holds it whole, and the longest name is always cut where
-the bar shows it. One more run loads the overview with the page's script switched off and holds it to the same width
-rule (and fails unless the script really was off, and the run was made at all). Each run first checks two top bars built to
-fail, one built to break nine of its rules and a phone's bar built to break four (a jump with the last live word and
-one with its Parked count emptied, a page that scrolls sideways only while the count is emptied, and a More that shuts
-itself when opened with its button cut), and fails unless each fails with exactly those, so a check that stopped
+lines, its Undo and its Confirm button name). The one shell (the sidebar and the top line) is checked too, at 320
+and 375 pixels as mobile-emulated windows and at 759, 760, 761, 800, 940, 1024, 1059, 1060, 1179, 1180, 1181, 1280,
+1440, 1600 and 1760, for an operator, a viewer, a read-only console and the longest name a token can have, with the
+shell read in every combination of the live pill's states, the theme button shown and hidden, and the Tasks badge as
+drawn, emptied and five digits long. In each of those reads no two of its parts overlap and the page does not scroll
+sideways; above a phone's width every sidebar item is wholly in view, focus ring included; at every width, a phone's
+too, the top line keeps its height through all of those reads; above a phone the top line is one row, as the design
+draws it; a name or role that is cut ends in an ellipsis and its tooltip holds it whole, and the longest name is
+always cut where the sidebar shows it; and the person menu opens whole under its summary when clicked. One more run
+loads the overview with the page's script switched off and holds it to the same width rule and the person menu's
+(and fails unless the script really was off, and the run was made at all). Each run first checks two shells built to
+fail, one built to break nine of its rules and a phone's shell built to break four (a jump with the last live word and
+one with its badge emptied, a page that scrolls sideways only while the badge is emptied, and a person menu that shuts
+itself when opened with its summary cut), and fails unless each fails with exactly those, so a check that stopped
 seeing one of those thirteen could not pass in silence. The other rules are held by the check's own tests.
 
 The console works in Chrome or Edge 88, Safari 14 and Firefox 78, or newer. In an older browser parts of the look are
@@ -2119,7 +2125,7 @@ otherwise (`local`, or a kind a newer release added), on every run's page.
 The Session and plan panel and the Recovery row use the catalog's plain sentences. A saved session says it is kept for the next run; session transcript size is shown in KB.
 
 The title shows the wrapping job id, status and a line of project, target, flow, host and start/end. A running job
-has **Cancel run** in that title bar for an operator on a console that takes changes; its preview and Confirm use the
+has **Cancel run** in that head for an operator on a console that takes changes; its preview and Confirm use the
 same cancellation checks as Fleet. Progress shows elapsed time, turns against the pickup budget, running tool time,
 phase chapters or no-progress stripes and three recent steps. A lost attempt with a queued or active recovery reads
 **Recovering** and **Failed, continuing**, with a link to the recovery. Recovery policy ends read failed, an operator
@@ -2438,8 +2444,9 @@ The `/dispatch` panel's live tail (`l`) reads the same transcript.
 ## Finding runs
 
 The runs page starts with its filters, a plain form that works without JavaScript. First the search, which finds a run
-by any part of its target or its job id, ignoring case (`web#12`, `acme/api`, `gh-2f6a`); the Search button in the top
-bar opens the page with the cursor in it. Then a chip per project (All, then the projects that ran in the last 24 hours,
+by any part of its target or its job id, ignoring case (`web#12`, `acme/api`, `gh-2f6a`); the search in the top line
+opens the page with your words in it (letters, digits, spaces between words and `. _ : / # ! -`, which it says before
+sending anything else), and an address ending in `#q` opens it with the cursor there. Then a chip per project (All, then the projects that ran in the last 24 hours,
 the busiest first), a list for each field (outcome, forge, reason, flow, trigger, host, venue and model; the outcome and
 forge lists name every value, the others the values the last 24 hours' runs carry, and each keeps the one you chose),
 and the repository as text; Apply. With JavaScript the address Apply opens names only the filters you set
@@ -3063,8 +3070,8 @@ Sandboxes, runs and parked about every 5 seconds (sooner after a read that did n
 setup or Sandboxes tab, or an answer made here). The run page's 2 seconds keep its progress current
 ([Run progress](#run-progress)), and its live transcript shares the page stream
 ([The live transcript](#the-live-transcript)). Insights, configuration and the audit log are drawn once per load:
-their title bar says when ("Drawn at" and the time, with your date and in your own time zone once the page's script
-has run) and that they are not live, beside **Reload**, which opens the same page again. The live pill in the top bar
+their head says when ("Drawn at" and the time, with your date and in your own time zone once the page's script
+has run) and that they are not live, beside **Reload**, which opens the same page again. The live pill in the top line
 says:
 
 - **Live** while updates arrive.
@@ -3149,7 +3156,7 @@ updates it has not read) is cut off and reconnects to a fresh copy of the page.
 ## Error pages
 
 When the console refuses or fails a page your browser opens, it answers with a page of its own instead of a line of
-JSON: the same top bar, the same theme, a status, a sentence, and a way back. A script, the live streams, every write
+JSON: the same shell, the same theme, a status, a sentence, and a way back. A script, the live streams, every write
 and the terminal chat still get the JSON they always got, and so does anything under `/api/` or `/static/`: the page
 is only for a browser's own navigation (a GET whose `Accept` asks for HTML). Every error page carries the same
 security headers as every other response, and says only fixed sentences: it never repeats the address you asked for
@@ -3158,9 +3165,9 @@ or a value you sent.
 | Status | When | What it offers |
 |---|---|---|
 | 404 | no page at that address | Go to Runs, Go to Overview |
-| 404 | a run page (`/run?id=`) for an id that this host's run history, the fleet's run mirror, every queue (a stopped host's included, looked for again after you asked), the live transcript and the progress were each read for and found none of (when the console could not read one of those, or it did not answer in time, the run page itself answers 503 and says what it could not read); and a run's short link (`/run/acme/web/12`) that no run in the history or the queue answers, in its own words, or with status 503 when one of them could not be read ([A run's short link](#a-runs-short-link)) | the runs search filled with that id, or with the short link's issue (`acme/web#12`) (only one the search takes, and nowhere else on the page), Go to Runs, Go to Overview, with Runs marked as the page you are on |
-| 404 | Project not found: `/projects/<id>/settings` names no project in the projects file, or there is no projects file; a file that could not be read or does not load stays unavailable | Configuration and Runs, with Configuration current; existing records keep their project id |
-| 404 | Resident not found: `/automation/residents/<name>` names no resident in the triggers file's `residents` block; a file that could not be read or does not load is no "not found" | Go to Residents, Go to Fleet, with Fleet current |
+| 404 | a run page (`/run?id=`) for an id that this host's run history, the fleet's run mirror, every queue (a stopped host's included, looked for again after you asked), the live transcript and the progress were each read for and found none of (when the console could not read one of those, or it did not answer in time, the run page itself answers 503 and says what it could not read); and a run's short link (`/run/acme/web/12`) that no run in the history or the queue answers, in its own words, or with status 503 when one of them could not be read ([A run's short link](#a-runs-short-link)) | the runs search filled with that id, or with the short link's issue (`acme/web#12`) (only one the search takes, and nowhere else on the page), Go to Runs, Go to Overview, with Runs marked as the section you are in |
+| 404 | Project not found: `/projects/<id>/settings` names no project in the projects file, or there is no projects file; a file that could not be read or does not load stays unavailable | Configuration and Runs, with Projects current in the sidebar; existing records keep their project id |
+| 404 | Resident not found: `/automation/residents/<name>` names no resident in the triggers file's `residents` block; a file that could not be read or does not load is no "not found" | Go to Residents, Go to Fleet, with Automations current in the sidebar |
 | 405 | an address that takes requests from the console's own buttons, not a page | Go to Overview |
 | 400 | a page refused its address (a filter or a cursor it cannot use); the sentence names the parameter and its rule | that page without its query (Runs, for a run page), and Overview |
 | 403 | the audit log, for a viewer | Go to Overview |

@@ -5,6 +5,7 @@ import { SERVES_TEXT, CUSTODY_TEXT, venueCustody } from "../src/read-model.mjs";
 import { phases, noProgress } from "../src/console/kit.mjs";
 import { runChat, runSummary, runSandbox, runTranscriptState, runHeadline, runRest, runTail, runSecrets, runModels, runResources, runCostPanel } from "../src/console/panels/run.mjs";
 import { pagePanels, renderPage, loadPageData } from "../src/console/pages.mjs";
+import { withoutShellSearch } from "./helpers/shell-search.mjs";
 
 const AT = Date.UTC(2026, 9, 28, 10);
 const record = (extra = {}) => ({ jobId: "gh-pulse", outcome: "completed", reason: null, kind: "github", target: "acme/web#42", host: "mini1", backend: "local", flow: "fix", project: "web", startedAt: new Date(AT - 60_000).toISOString(), endedAt: new Date(AT).toISOString(), ...extra });
@@ -102,7 +103,7 @@ test("the viewer page and panel stream render only the viewer card's panels and 
   assert.match(payload, /Phase 1 of 1: 1 of 3 done/);
   const page = String((await renderPage("run", ctx)).html);
   assert.match(page, /Transcripts are shown to operators only/);
-  assert.doesNotMatch(page, /data-transcript data-job|PRIVATE-PHASE|PRIVATE-NOTE|PRIVATE-PROFILE|data-action|data-copy|<form|<textarea/);
+  assert.doesNotMatch(withoutShellSearch(page), /data-transcript data-job|PRIVATE-PHASE|PRIVATE-NOTE|PRIVATE-PROFILE|data-action|data-copy|<form|<textarea/);
 });
 
 test("a refusal keeps the static transcript outside swaps but its empty state panel hides the unused box", async () => {

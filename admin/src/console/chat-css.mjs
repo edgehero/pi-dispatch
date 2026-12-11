@@ -95,13 +95,24 @@ export const CHAT_CONSOLE_CSS = `
 
 /**
  * The dock on every page (`chat-dock.mjs`), the console's own: the card draws the sidebar and the overlay inside a mock-up
- * of a page, where the console places them on the real one. Open: from 1200 px, a column the window's height on the
- * right, the page padded beside it; narrower, the rail until the person opens it (`page--chat-shown`, the script's,
+ * of a page, where the console places them on the real one. Open: past `DOCK_NARROW_MAX`, a column the window's height on the
+ * right, the shell padded beside it by the dock's width (its `<main>` keeps its own sides, issue #1356); narrower, the
+ * rail until the person opens it (`page--chat-shown`, the script's,
  * never kept), then a drawer over the page; on a phone, the whole screen. Overlay: over the page, larger, the page
  * dimmed beneath. Closed: a rail with the chat button. The conversation's log is what scrolls, so its newest message is
  * in view and the box stays at the bottom; the body holds what it places, so the page never grows with the
  * conversation. The page's class and the dock's `data-mode` say the mode; the script changes both.
  */
+/**
+ * The widest window, in the old frame's terms, at which the open dock is a rail and a drawer rather than a column beside
+ * the page: the stylesheet below writes it, and the console serves it moved for the sidebar (`shell-geometry.mjs`
+ * `shellMedia`), where the browser script's own check reads it (`windowWas`), so the two never disagree. It was 1,199
+ * (a column from 1,200 px, where the page kept 732 px beside it); beside the sidebar that same room begins at 1,456 px,
+ * which would put the dock away at 1,440, the cards' own width and the commonest desktop. So the column stands from
+ * 1,440 px (served `windowWas(1183)`, 1,439), where the page keeps 716 px beside it, 16 fewer.
+ */
+export const DOCK_NARROW_MAX = 1183;
+
 export const CHAT_DOCK_CSS = `
 .fc-dockbar__scrim { display: none; }
 .fc-dockbar__rail { display: none; position: relative; }
@@ -118,7 +129,7 @@ export const CHAT_DOCK_CSS = `
 .fc-dockbar__body .fc-drawer__h { margin-bottom: var(--space-3); }
 .fc-dockbar__body .fc-drawer__h > .fc-note { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .fc-modes__page { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: var(--radius-pill); color: var(--ink-muted); font-size: 12px; font-weight: 600; text-decoration: none; }
-.page--chat-open { padding-right: calc(420px + var(--space-6)); }
+.page--chat-open { padding-right: 420px; }
 .page--chat-open > .fc-dockbar { position: fixed; z-index: 30; top: 0; right: 0; bottom: 0; width: 420px; }
 .page--chat-overlay > .fc-dockbar { position: fixed; z-index: 60; top: 5vh; left: 50%; transform: translateX(-50%); width: min(880px, calc(100vw - 32px)); height: 90vh; border-radius: var(--radius-lg); }
 .page--chat-overlay > .fc-dockbar .fc-dockbar__in { border-radius: var(--radius-lg); box-shadow: 0 24px 80px rgba(0, 0, 0, .28), 0 0 0 1px var(--line); }
@@ -126,16 +137,26 @@ export const CHAT_DOCK_CSS = `
 .page--chat-closed > .fc-dockbar { position: fixed; z-index: 30; right: 12px; bottom: 12px; overflow: visible; }
 .page--chat-closed > .fc-dockbar .fc-dockbar__in { display: none; }
 .page--chat-closed > .fc-dockbar .fc-dockbar__rail { display: block; padding: 4px; border-radius: var(--radius-pill); background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
-@media (max-width: 1199px) {
-  .page--chat-open { padding-right: var(--space-6); }
+@media (max-width: ${DOCK_NARROW_MAX}px) {
+  .page--chat-open { padding-right: 0; }
   .page--chat-open:not(.page--chat-shown) > .fc-dockbar { top: auto; left: auto; right: 12px; bottom: 12px; width: auto; overflow: visible; }
   .page--chat-open:not(.page--chat-shown) > .fc-dockbar .fc-dockbar__in { display: none; }
   .page--chat-open:not(.page--chat-shown) > .fc-dockbar .fc-dockbar__rail { display: block; padding: 4px; border-radius: var(--radius-pill); background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
   .page--chat-open.page--chat-shown > .fc-dockbar { z-index: 50; width: min(420px, 100vw); }
   .page--chat-open.page--chat-shown > .fc-dockbar .fc-dockbar__in { box-shadow: -12px 0 40px rgba(0, 0, 0, .2), 0 0 0 1px var(--line); }
 }
+`;
+
+/**
+ * The dock on a phone, the window's (#1356): the dock is fixed to the window, not laid out in a page's content, so its
+ * phone is the window's phone and the console serves these rules as written, beside the shell's (`style.mjs`), where
+ * `shellMedia` would have served them up to 988 px and drawn a whole-screen drawer beside the sidebar. There the drawer
+ * and the overlay take the whole screen, and the rail's button stands above the tab bar, which stays at the window's
+ * foot, so it never covers a tab.
+ */
+export const CHAT_DOCK_PHONE_CSS = `
 @media (max-width: 760px) {
-  .page--chat-open { padding-right: var(--space-4); }
+  .page--chat-closed > .fc-dockbar, .page--chat-open:not(.page--chat-shown) > .fc-dockbar { bottom: 72px; }
   .page--chat-open.page--chat-shown > .fc-dockbar, .page--chat-overlay > .fc-dockbar { inset: 0; top: 0; left: 0; transform: none; width: 100vw; height: 100vh; height: 100dvh; border-radius: 0; }
 }
 `;

@@ -1,6 +1,6 @@
-"""Start here: three guide cards that are not console screens. ConceptMap (how the pieces connect and where a person
-steps in), Glossary (the words the cards use) and SampleStory (the one deployment every card draws, read from
-fixture.py). Pulse kit, no top bar."""
+"""Start here: two guide cards that are not console screens. ConceptMap (how the pieces connect and where a person
+steps in) and SampleStory (the one deployment every card draws, read from fixture.py). Pulse kit, no top bar. The
+Glossary card's words moved to WorkMap's Fewer words (glossary.py, #1356)."""
 from pulse import *
 from fixture import DAY, NOW, PEOPLE, HOSTS, PROJECTS, TRIGGERS, RUNS, OTHER_RUNS
 
@@ -233,42 +233,6 @@ CM_CSS = """
 }
 """
 
-# ======================================================================== Glossary
-from glossary import G  # the words, shared with WorkMap's Fewer words (gen_work.py)
-
-def glossary_page():
-    rows = []
-    for sec, items in G:
-        rows.append(f'<tr class="gl-sec"><th colspan="3" scope="colgroup">{sec}</th></tr>')
-        for term, means, where, st in items:
-            stx = f'<span class="gl-st gl-st--{stclass(st)}">{E(st)}</span>' if st else ""
-            rows.append(f'<tr><th scope="row" class="gl-term">{E(term)}{stx}</th><td class="wide" data-l="">{E(means)}</td>'
-                        f'<td class="gl-where" data-l="Shows on">{E(where)}</td></tr>')
-    n = sum(len(i) for _, i in G)
-    table = (f'<div class="tbl-wrap"><table class="tbl tbl--stack gl-tbl"><thead><tr><th scope="col">Term</th>'
-             f'<th scope="col">What it means</th><th scope="col">Where it shows</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>')
-    inner = card("Glossary", table, sub=f"{n} words, grouped by where you meet them", flush=True, id_="p-gl")
-    return page("Words used in these designs", "Each word means one thing, on every card.", inner)
-
-GL_CSS = """
-.guide .titlebar { margin-top: 0; }
-.gl-tbl th.gl-term { position: static; width: 220px; padding: 11px 12px 11px var(--space-5); background: none; color: var(--ink); font-size: 13px; font-weight: 700; white-space: normal; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
-.gl-tbl td { vertical-align: top; line-height: 19px; }
-.gl-st { display: block; margin-top: 2px; font-size: 11px; font-weight: 700; color: var(--ink-muted); }
-.gl-st--planned { color: var(--running-ink); }
-.gl-st--decide { color: var(--attention-ink); }
-.gl-where { width: 240px; color: var(--ink-muted); }
-.gl-sec th { position: static; padding: 18px var(--space-5) 8px !important; background: var(--surface-2); color: var(--ink); font-size: 12px; font-weight: 750; border-bottom: 1px solid var(--line); }
-.gl-tbl tr:last-child th.gl-term { border-bottom: 0; }
-@media (max-width: 760px) {
-  .gl-tbl tr { grid-template-columns: minmax(0, 1fr); }
-  .gl-tbl th.gl-term { display: block; width: auto; padding: 0 !important; border: 0; }
-  .gl-where { width: auto; }
-  .gl-sec { display: block !important; padding: 0 !important; background: var(--surface-2); }
-  .gl-sec th { display: block; padding: 14px var(--space-4) 8px !important; }
-}
-"""
-
 # ======================================================================== SampleStory
 def project_of(target):
     if not target:
@@ -355,8 +319,6 @@ SS_CSS = """
 if __name__ == "__main__":
     write("ConceptMap", card_marker(GROUP, 1000, 1440, "How pi-dispatch fits together: what starts work, how a job runs and ends, where a person steps in, and what is counted"),
           "How pi-dispatch fits together", concept_page(), CM_CSS)
-    write("Glossary", card_marker(GROUP, 2200, 1440, "The words these designs use, each in one sentence, with where it shows and whether it is planned or proposed"),
-          "Words used in these designs", glossary_page(), GL_CSS)
     write("SampleStory", card_marker(GROUP, 1800, 1440, "The one deployment every card draws: the day, hosts, projects, triggers, people and the day's runs, read from tools/fixture.py"),
           "The sample deployment", story_page(), SS_CSS)
     readme("ConceptMap", """
@@ -375,19 +337,6 @@ A guide card, not a console screen: one picture of how the pieces fit, read left
 **Panels.** `p-cm-map`.
 
 **Fixture note.** No sample data: the map names kinds of things, not runs.
-""")
-    readme("Glossary", """
-A guide card: the words the design cards use, each in one sentence, with where it shows.
-
-**How a person uses it.**
-- **Grouped by where you meet a word:** starting work, running, waiting for a person, sandboxes, Zero touch and answers, watch and dispatchers, residents, money, projects and people, and the design status words.
-- **Planned and proposed words say so** under the term, with their issue, so nobody mistakes them for shipped behaviour.
-- **One word, one meaning.** Where a word changed, the current one is used and the old one named once: "answer rule" was "answerer".
-- **On a phone** each row stacks: the term, its meaning, then where it shows.
-
-**Panels.** `p-gl`.
-
-**Fixture note.** No sample data. The definitions follow the repo's docs where they define a word (soft hold, envelope, allocation, steer, follow up) and the cards for the rest.
 """)
     readme("SampleStory", """
 A guide card: the one deployment every card draws, read from `tools/fixture.py` rather than written by hand.

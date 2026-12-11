@@ -6,9 +6,13 @@ import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { openChrome } from "../../launch/chrome-pipe.mjs";
 import { findChrome, chromeLaunchArgs, measureSource, widthVerdict, EDGE_SLACK } from "./console-width-check.mjs";
+import { windowWas } from "../../admin/src/console/shell-geometry.mjs";
 import { startConnectionsBrowserFixture, CONNECTIONS_BROWSER_TOKENS, CONNECTIONS_SLICES } from "../../admin/test/helpers/connections-browser.mjs";
 import { SECURITY_HEADERS } from "../../admin/src/console/headers.mjs";
 import { RECEIVER_OUTCOMES } from "../../worker/src/receiver-status.mjs";
+
+/** The endpoint table's scrolling width: the window whose page has the room 800 px had before the sidebar. */
+const ENDPOINT_WIDTH = windowWas(800);
 
 /** Text geometry is separate from page overflow: a clipping card can keep the page narrow while hiding a name. */
 export function receiverIdentityProblems(evidence, { name, width }) {
@@ -194,7 +198,9 @@ export async function checkConnectionsBrowser({ chrome, slice, shots = null, san
     }
     if (slice === "endpoints" || slice === "all") {
       stage = "endpoint table keyboard scrolling";
-      await tab.send("Emulation.setDeviceMetricsOverride", { width: 800, height: 1000, deviceScaleFactor: 1, mobile: false });
+      // The window whose page has the room an 800 px one had before the sidebar (#1356): the table scrolls in its box
+      // there; narrower, the page takes its phone layout, the table's rows stacked.
+      await tab.send("Emulation.setDeviceMetricsOverride", { width: ENDPOINT_WIDTH, height: 1000, deviceScaleFactor: 1, mobile: false });
       await navigate("/settings/connections");
       assert.equal(await evaluate("(()=>{const e=document.querySelector('.cn-endpoint-scroll');return e.scrollWidth>e.clientWidth;})()"), true);
       await evaluate("document.querySelector('.cn-endpoint-scroll').focus()");
@@ -202,7 +208,7 @@ export async function checkConnectionsBrowser({ chrome, slice, shots = null, san
       await until("document.querySelector('.cn-endpoint-scroll').scrollLeft>0");
       stage = "endpoint port readability negative control";
       await evaluate("document.querySelector('link[href=\"/static/console.css\"]').sheet.insertRule('.cn-endpoint-port{display:inline-block!important;width:4px!important;white-space:normal!important;overflow-wrap:anywhere!important}',0)");
-      assert.ok(connectionsEvidenceProblems(await evaluate(EVIDENCE), { slice, width: 800, theme: "dark", receiverPort: fixture.receiverPort, unauthorized }).some(problem => problem.includes("ports are split")), "The actual DOM oracle must see a deliberately fragmented port");
+      assert.ok(connectionsEvidenceProblems(await evaluate(EVIDENCE), { slice, width: ENDPOINT_WIDTH, theme: "dark", receiverPort: fixture.receiverPort, unauthorized }).some(problem => problem.includes("ports are split")), "The actual DOM oracle must see a deliberately fragmented port");
       await tab.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
     }
     stage = "native disclosure keyboard";
@@ -238,6 +244,9 @@ export async function checkConnectionsBrowser({ chrome, slice, shots = null, san
       await until("location.pathname==='/run'&&location.search==='?id=gh-timeout-775'"); await navigate("/settings/connections");
     }
     stage = "theme keyboard interaction";
+    // The theme button is in the person menu (#1356): the keyboard opens the menu, then presses it.
+    await evaluate("document.querySelector('details.wf-menu>summary').focus()"); await press("Enter", "Enter", 13);
+    await until("document.querySelector('details.wf-menu').open");
     await evaluate("document.querySelector('[data-theme-toggle]').focus()"); await press("Enter", "Enter", 13);
     await until("document.documentElement.dataset.theme==='light'"); await navigate("/settings/connections");
     await check(1440, "light");

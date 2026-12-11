@@ -66,7 +66,7 @@ test("a card per parked run for both roles: who asked, its project, its target l
     assert.ok(b.includes("github, not resumed yet") && b.includes("3h 0m"), role);
     assert.ok(!b.includes('class="ptag"'), `${role}: no project, no tag`);
     for (const c of [a, b]) assert.ok(c.includes(esc(PARKED_QUESTION_WHERE)), `${role}: where the question is read, on every card`);
-    assert.match(out, /^<nav class="tabs" aria-label="Parked"><a href="\/parked" aria-current="page">Questions<span class="count">2<\/span><\/a><\/nav><div class="cols"><div class="stack">/, `${role}: the Questions tab, its count, then the two columns`);
+    assert.match(out, /^<nav class="wf-views" aria-label="Parked"><a href="\/parked" aria-current="page">Questions<span class="count">2<\/span><\/a><\/nav><div class="cols"><div class="stack">/, `${role}: the Questions tab, its count, then the two columns`);
     assert.ok(out.endsWith(`<div class="stack"><div class="card"><div class="card__head"><h2>How answers work</h2></div><p class="muted">${esc(PARKED_HOW)}</p></div></div></div>`), `${role}: how answers work, in the side column`);
     assert.doesNotMatch(out, /Approvals/, "approvals are issue #649's");
   }

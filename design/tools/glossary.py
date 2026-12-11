@@ -1,5 +1,5 @@
-"""The words the designs use, each in one sentence: shared by the Glossary card (gen_guide.py, retired to design/legacy
-by #1352) and WorkMap's Fewer words (gen_work.py), so the words outlive the old card.
+"""The words the designs use, each in one sentence: WorkMap's Fewer words (gen_work.py). They were the Glossary card's,
+which #1356 deleted once WorkMap drew every one of them, so the words outlived the old card.
 
 `G` is the old card's table: (group, [(term, what it means, where it shows in the old layout, status)]).
 `FIRST_LAYER` is what Work first shows a person instead, by term: (the word on the first layer, or None where the word

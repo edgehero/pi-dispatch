@@ -47,7 +47,9 @@ export async function checkSpendBrowser({ browser, docs, origin, openPage, clock
 				const paint=(selector,property,token)=>{const e=document.querySelector(selector);if(!e){errors.push('missing '+selector);return;}const actual=getComputedStyle(e)[property];if(actual!==rgb(token))errors.push(selector+' '+property+': '+actual+' expected '+rgb(token));};
 				const card=document.querySelector('.card');if(!card||parseFloat(getComputedStyle(card).borderRadius)<10)errors.push('Pulse card stylesheet is absent');
 				if(!/system-ui|sans-serif/.test(getComputedStyle(document.body).fontFamily))errors.push('Pulse typography is absent');
-				paint('.sp-tabs a[aria-current="page"]','backgroundColor','--primary');
+				// The current view is the one shell's views row's (#1356): underlined in the ink, on no fill of its own.
+				paint('.wf-views a[aria-current="page"]','borderBottomColor','--ink');
+				{const e=document.querySelector('.wf-views a[aria-current="page"]');if(e&&getComputedStyle(e).backgroundColor!=='rgba(0, 0, 0, 0)')errors.push('the current view is filled, where the views row underlines it');}
 				if(${JSON.stringify(pageName)}==='insights'){
 					paint('#p-week .pbar__fill','fill','--ok');paint('#p-tokens .pbar__fill','fill','--ok');paint('#p-over .sp-bar','fill','--ok');
 					if(!document.querySelector('#p-split .sp-split'))errors.push('combined share strip is absent');
