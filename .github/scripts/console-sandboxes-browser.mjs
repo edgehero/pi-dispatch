@@ -6,6 +6,9 @@ import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { openChrome } from "../../launch/chrome-pipe.mjs";
 import { EDGE_SLACK, chromeLaunchArgs, findChrome, measureSource, widthVerdict } from "./console-width-check.mjs";
+// A card's phone corners are the page's phone layout, served up to PAGE_PHONE_MAX beside the sidebar (#1356); the native
+// opener is the device's, hidden at a phone's 760 px.
+import { PAGE_PHONE_MAX } from "../../admin/src/console/shell-geometry.mjs";
 import { parseSandboxOpenUrl } from "../../worker/src/opener-protocol.mjs";
 import { startSandboxBrowserFixture, SANDBOX_BROWSER_TOKENS } from "../../admin/test/helpers/sandbox-browser.mjs";
 import { SECURITY_HEADERS } from "../../admin/src/console/headers.mjs";
@@ -85,7 +88,7 @@ export async function checkSandboxBrowser({ chrome, shots = null, sandbox = proc
       await until("document.querySelector('[data-action=sandbox-prepare]')");
       const m = await evaluate(`(()=>{const b=getComputedStyle(document.body);const links=[...document.querySelectorAll('a[href^="pi-dispatch-open:"]')];return {width:document.documentElement.scrollWidth,canvas:b.getPropertyValue('--canvas').trim(),fontReady:document.fonts.status,font:b.fontFamily,cardRadius:getComputedStyle(document.querySelector('.card')).borderRadius,links:links.map(a=>({href:a.href,visible:a.getClientRects().length>0})),browserLinks:[...document.querySelectorAll('.sandbox-browser')].map(a=>({href:a.href,visible:a.getClientRects().length>0,target:a.target,rel:a.rel})),csp:window.__sandboxCsp};})()`);
       assert.ok(m.width <= width + 1, `Sandboxes ${theme} ${width} overflowed to ${m.width}`);
-      assert.equal(m.canvas, theme === "light" ? "#edeeec" : "#000000"); assert.equal(m.fontReady, "loaded"); assert.equal(m.cardRadius, width <= 760 ? "22px" : "26px"); assert.deepEqual(m.csp, []);
+      assert.equal(m.canvas, theme === "light" ? "#edeeec" : "#000000"); assert.equal(m.fontReady, "loaded"); assert.equal(m.cardRadius, width <= PAGE_PHONE_MAX ? "22px" : "26px"); assert.deepEqual(m.csp, []);
       const factWidths = await evaluate("[...document.querySelectorAll('.fact dd')].filter(e=>e.textContent.trim()).map(e=>e.getBoundingClientRect().width)");
       assert.ok(factWidths.every((w) => w >= 80), `Sandboxes ${width}: readable fact values, minimum ${Math.min(...factWidths)}px`);
       assert.ok(m.links.length >= 3); for (const link of m.links) { parseSandboxOpenUrl(link.href); assert.equal(link.visible, width > 760); }

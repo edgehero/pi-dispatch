@@ -1200,7 +1200,7 @@ stateTest(T.ended, async () => {
     const said = w.document.querySelectorAll('[data-signout="unconfirmed"]');
     assert.equal(said.length, 1);
     assert.deepEqual([said[0].getAttribute("role"), text(said[0].querySelector(".banner__t")), text(said[0].querySelector(".banner__s"))], ["alert", SIGN_OUT_UNCONFIRMED.title, SIGN_OUT_UNCONFIRMED.body]);
-    assert.ok(said[0].previousElementSibling.classList.contains("titlebar") && said[0].parentElement.id === "main", "right after the title bar");
+    assert.ok(said[0].previousElementSibling.classList.contains("wf-head") && said[0].parentElement.id === "main", "right after the head");
     // The tile every server banner has, first, holding the sign-out button's own icon.
     const tile = said[0].firstElementChild;
     assert.deepEqual([tile.tagName.toLowerCase(), tile.className], ["span", "tile"]);
@@ -1345,7 +1345,7 @@ stateTest(T.unread, async () => {
   const w = boot(fleetPage());
   const es = w.streams[0];
   es.emit("open");
-  assert.deepEqual([pillOf(w), count(w).hidden, text(count(w))], [live, false, "33 unanswered"], "a page read whole: Live, its Parked count shown");
+  assert.deepEqual([pillOf(w), count(w).hidden, text(count(w))], [live, false, "33 need you"], "a page read whole: Live, Tasks' badge shown");
   es.emit("stale", { since: NOW - 90_000, what: "data" });
   assert.deepEqual(pillOf(w), held, "stale gives Not live, with the sentence that says why");
   assert.equal(count(w).hidden, true, "the Parked count last seen is not shown as the count now");
@@ -1464,7 +1464,7 @@ stateTest(T.stale, async () => {
     assert.equal(text(body), LIVE_NOTES.stale.body, JSON.stringify(odd));
   }
   // A stale the server drew (a golden's) is not this script's to take back: neither an open nor a fresh takes it.
-  const drawn = boot(fleetPage().replace('<main id="main"', '<main id="main" class="stale"'));
+  const drawn = boot(fleetPage().replace('<main id="main" class="wf-main"', '<main id="main" class="wf-main stale"'));
   drawn.streams[0].emit("open");
   drawn.streams[0].emit("fresh", {});
   assert.equal(drawn.document.getElementById("main").classList.contains("stale"), true);
@@ -1796,22 +1796,17 @@ function runsPage({ role = "operator", readOnly = false, bar = filterBar() } = {
   return String(page({ title: "pi-dispatch console: Runs", name: "runs", body: shellHtml("runs", ctx, inner), live: "runs", query: "" }));
 }
 
-stateTest("the runs page puts the focus in its search field when it opens at #q, when its address changes to #q, and when Search is pressed there", async () => {
+stateTest("the runs page puts the focus in its search field when it opens at #q and when its address changes to #q", async () => {
   const w = boot(runsPage(), { url: `/runs#${ui.SEARCH_ID}` });
-  assert.ok(w.document.activeElement === w.document.getElementById("q"), "opened at the Search button's address: the field has the focus");
-  // Opened plainly nothing moves; the Search button on the runs page itself only changes the fragment (no page loads).
+  assert.ok(w.document.activeElement === w.document.getElementById("q"), "opened at the field's address: the field has the focus");
+  // Opened plainly nothing moves; a link to #q on the runs page itself only changes the fragment (no page loads).
   const p = boot(runsPage(), { url: "/runs" });
   const field = p.document.getElementById("q");
   assert.ok(p.document.activeElement === p.document.body, "a page that opens focuses nothing of its own accord");
   p.hash(`#${ui.SEARCH_ID}`);
   assert.ok(p.document.activeElement === field, "the fragment changed to #q");
-  // Pressed again while the address already ends with #q, which fires no hashchange: the field again.
-  field.blur();
-  const search = p.document.querySelector(`a[href="${SEARCH_HREF}"]`);
-  assert.ok(search, "the top bar's Search button");
-  search.click();
-  assert.ok(p.document.activeElement === field, "Search pressed at #q");
-  // Any other fragment, a link that is not Search, and another page holding the field (the run-id 404) leave it alone.
+  // Any other fragment, any link, and another page holding the field (the run-id 404) leave it alone. The top line's
+  // search (issue #1356) is a form that opens the runs page with its words, not a link to the field.
   p.hash("#p-runs");
   field.blur();
   p.document.querySelector('a[href="/runs"]').click();

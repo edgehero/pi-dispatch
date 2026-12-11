@@ -702,7 +702,7 @@ To move a resident with messages to another worker, move `inbox/messages` and `m
 A resident whose entry has `messages` has a **Messages** card on its page, under Its page (`/automation/residents/triage`):
 
 - **The box**, with **Preview**: where its entry says `people: true` and its worker delivers messages. **Message it**
-  in the title bar jumps to it. The preview shows the words as they will be kept (scrubbed as a steer message is) and
+  in the page's head jumps to it. The preview shows the words as they will be kept (scrubbed as a steer message is) and
   says where it goes, that a paused or stopped resident gets it at its next start, and who pays: a model side's answer
   spends from its own day hold, with no new reserve, and any other side's spends nothing. Nothing is sent until
   **Send**. It is refused, saying why, for an empty message, one over 8 KiB (never cut), 16 messages from people
@@ -974,8 +974,8 @@ page names it. A need of its own, such as a crash loop or a refusal, is still in
 chat's.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/console/console-residents-dark.png?v=2026-12-01">
-  <img src="images/console/console-residents.png?v=2026-12-01" alt="The Residents tab: two residents on one host and today's money, then Needs a look with a crash loop and its Resume, a refused resident with what it needs, and two questions waiting, then the two residents of one exchange side by side, each saying its state in one sentence">
+  <source media="(prefers-color-scheme: dark)" srcset="images/console/console-residents-dark.png?v=2026-12-11">
+  <img src="images/console/console-residents.png?v=2026-12-11" alt="The Residents tab: two residents on one host and today's money, then Needs a look with a crash loop and its Resume, a refused resident with what it needs, and two questions waiting, then the two residents of one exchange side by side, each saying its state in one sentence">
 </picture>
 
 A resident's page opens with one status line: its segment, its beat, its restarts and today's money (a spent hold said

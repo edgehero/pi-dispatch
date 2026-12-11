@@ -293,6 +293,6 @@ export function errorPage({ status, kind, theme = null, session = null, readOnly
   const inner = kind === "host" ? hostCard({ status: code, host, port, address }) : cardOf(kind, { status: code, sentence, page, runId, target });
   return {
     status: code,
-    html: frameHtml({ name: "error", title: said.title, sub: said.sub, theme, session: nav ? session : null, readOnly: nav ? Boolean(readOnly) : false, restart: nav ? restart : null, nav, here: kind === "no-run" ? "runs" : kind === "no-project" ? "config" : kind === "no-resident" ? "fleet" : null }, inner),
+    html: frameHtml({ name: "error", title: said.title, sub: said.sub, theme, session: nav ? session : null, readOnly: nav ? Boolean(readOnly) : false, restart: nav ? restart : null, nav, here: kind === "no-run" ? "runs" : kind === "no-project" ? "projects" : kind === "no-resident" ? "automation" : null }, inner),
   };
 }

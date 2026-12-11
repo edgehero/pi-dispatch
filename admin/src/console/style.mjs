@@ -17,6 +17,14 @@ import { CONFIG_CSS } from "./config-css.mjs";
 import { SHELL_CSS, pageCss } from "./page-css.mjs";
 import { PULSE_CSS } from "./pulse-css.mjs";
 import { tokenCss } from "./pulse-tokens.mjs";
-import { FLEET_CHAT_CSS } from "./chat-css.mjs";
+import { CHAT_DOCK_PHONE_CSS, FLEET_CHAT_CSS } from "./chat-css.mjs";
+import { shellMedia } from "./shell-geometry.mjs";
 
-export const CONSOLE_CSS = [tokenCss(), PULSE_CSS, SHELL_CSS, AGENT_POLICY_CSS, FLEET_CHAT_CSS, pageCss(), CONFIG_CSS, TRIGGERS_CSS, SECRETS_CSS, CONNECTIONS_CSS, UPDATES_CSS, DEVICES_CSS, PROJECT_CSS, MODELS_CSS, DISPATCHERS_CSS, SUBSCRIPTION_AUTH_CSS, PROVIDER_KEYS_CSS].join("\n");
+/**
+ * The page rules after the shell's, each with its breakpoints above a phone moved to where its content is as wide as
+ * it was measured beside no sidebar (issue #1356, `shell-geometry.mjs` `shellMedia`). The tokens, bundle.css, the
+ * shell's own rules and the dock's phone rules (last, after the dock's own) keep theirs: they are the window's.
+ */
+export const PAGE_STYLESHEETS = Object.freeze([AGENT_POLICY_CSS, FLEET_CHAT_CSS, pageCss(), CONFIG_CSS, TRIGGERS_CSS, SECRETS_CSS, CONNECTIONS_CSS, UPDATES_CSS, DEVICES_CSS, PROJECT_CSS, MODELS_CSS, DISPATCHERS_CSS, SUBSCRIPTION_AUTH_CSS, PROVIDER_KEYS_CSS]);
+
+export const CONSOLE_CSS = [tokenCss(), PULSE_CSS, SHELL_CSS, ...PAGE_STYLESHEETS.map(shellMedia), CHAT_DOCK_PHONE_CSS].join("\n");

@@ -253,7 +253,7 @@ function projectAbsent(snapshot, id) {
 }
 
 /**
- * Issue #1259: the tab row a page draws under its title, from its section (`sections.mjs`, the ConsoleNav card): Runs'
+ * Issue #1259: the views a page draws under its head (a tab row until #1356), from its section (`sections.mjs`): Runs'
  * on the runs pages, Spend's (with Models) on Spend's views and Models, Settings' on its pages, Automation's on the
  * pages that have no row of their own panel (Triggers and the residents' pages keep theirs, `p-tr-tabs`, `p-rs-tabs`,
  * `p-rd-tabs`), and a project's on its three pages. Settings itself draws its section pills and links instead (the

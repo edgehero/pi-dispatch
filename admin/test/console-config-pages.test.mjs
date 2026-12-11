@@ -46,10 +46,10 @@ test("page-only readers cost Overview, ordinary pages and state projection nothi
   }
 });
 
-test("a valid absent project is 404; unreadable projects are unavailable and keep Configuration navigation", async () => {
+test("a valid absent project is 404, Projects current in the sidebar; unreadable projects are unavailable", async () => {
   const absent = await render("project", { projectView: { id: "billing", state: "missing" } }, { query: { id: "billing" } });
   assert.equal(absent.status, 404); assert.match(String(absent.html), /Project not found/);
-  assert.match(String(absent.html), /href="\/settings" aria-current="page"/);
+  assert.match(String(absent.html), /<nav class="wf-side"[^>]*>[^]*href="\/projects" aria-current="page"[^]*<\/nav>/);
   assert.doesNotMatch(String(absent.html), /data-action=/);
   const unread = await render("project", { projectView: { id: "billing", state: "unreadable" } }, { query: { id: "billing" } });
   assert.equal(unread.status, 503); assert.doesNotMatch(String(unread.html), /Project not found/);
@@ -61,10 +61,10 @@ test("project facts and command guidance distinguish viewer, operator and read-o
   const viewer = String((await render("project", { projectView: p }, { role: "viewer", query: { id: "billing" } })).html);
   const readonly = String((await render("project", { projectView: p }, { readOnly: true, query: { id: "billing" } })).html);
   for (const page of [operator, viewer, readonly]) {
-    // Issue #1259: a project's settings are a tab of its own page, under Projects, with a way back to every project.
+    // Issue #1259: a project's settings are a view of its own page, under Projects, its crumbs a way back to every project.
     assert.match(page, /href="\/projects" aria-current="page"/);
-    assert.match(page, /<a class="back" href="\/projects">.*?Projects<\/a>/s);
-    assert.match(page, /<nav class="tabs" aria-label="Project views"><a href="\/projects\/billing">Overview<\/a><a href="\/projects\/billing\/roadmap">Roadmap<\/a><a href="\/projects\/billing\/runs">Runs<\/a><a href="\/projects\/billing\/settings" aria-current="page">Settings<\/a><\/nav>/);
+    assert.match(page, /<nav class="wf-crumbs" aria-label="Where you are"><a href="\/projects">Projects<\/a>/);
+    assert.match(page, /<nav class="wf-views" aria-label="Project views"><a href="\/projects\/billing">Overview<\/a><a href="\/projects\/billing\/roadmap">Roadmap<\/a><a href="\/projects\/billing\/runs">Runs<\/a><a href="\/projects\/billing\/settings" aria-current="page">Settings<\/a><\/nav>/);
     assert.match(page, /Job size/); assert.match(page, /8 GiB|8g|8gib/i);
     assert.match(page, /No.*|Recent runs/);
   }

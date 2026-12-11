@@ -2,8 +2,6 @@
 projects and automation given homes of their own.
 
 Cards:
-- ConsoleMap: the console today beside the proposal, and every page that moves, with its address.
-- ConsoleNav: the proposed bar and each section's tabs.
 - ProjectsScreen: the Projects section: every project at a glance, and the fleet's timeline as its second tab.
 - ProjectHome: one project's Overview: goals and the path to a goal date, Now, what waits for you, runs, spend, council.
 - AutomationScreen: the Automation section: everything that starts work on its own, in one list.
@@ -28,118 +26,6 @@ def shell2(active, inner, title, sub="", end="", back="", tabs_html=""):
 
 def tabs(label, names, cur):
     return section_tabs(label, names, cur)
-
-
-# ---------------------------------------------------------------- ConsoleMap
-# today: section -> [(page, kind)], kind: nav (in the bar), link (reached only through links), plan (designed, not built)
-TODAY = [
-    ("Overview", [("Overview", "nav"), ("Set up", "link")]),
-    ("Runs", [("Runs", "nav"), ("Run", "link"), ("Sandboxes", "link"), ("Zero touch", "link"), ("Kept file", "link")]),
-    ("Parked", [("Parked inbox", "nav"), ("Answer rules", "link")]),
-    ("Fleet", [("Fleet", "nav"), ("Host", "link"), ("Venue", "link"), ("Residents", "link"), ("Resident", "link"), ("Roadmaps", "plan")]),
-    ("Spend", [("Spend", "nav"), ("Budget split", "link"), ("Capacity", "link"), ("Breakdown", "link"), ("Flows", "link")]),
-    ("Triggers", [("Triggers", "nav"), ("Trigger", "link"), ("Add a trigger", "link"), ("Check an event", "link"), ("Watch", "link"), ("Watch board", "link"), ("Dispatchers", "link")]),
-    ("Configuration", [("Configuration", "nav"), ("Secrets", "link"), ("Connections", "link"), ("Updates", "link"), ("Remembered browsers", "link"), ("Project", "link"), ("Starters", "link"), ("Roadmap", "plan"), ("Council", "plan")]),
-    ("More menu", [("Models", "nav"), ("Audit log", "nav")]),
-    ("No section", [("Fleet chat", "link"), ("Sign in", "link")]),
-]
-
-# proposed: section -> question, [(page, moved_from or "")]
-PROPOSED = [
-    ("Home", "What needs me, what is happening?", [("Overview", ""), ("Set up", "")]),
-    ("Parked", "What waits for a person?", [("Requests", ""), ("With the council", "new"), ("Settled", "new"), ("Answer rules", "")]),
-    ("Runs", "What ran, what runs?", [("Runs", ""), ("Run", ""), ("Sandboxes", ""), ("Zero touch", ""), ("Kept pages", "")]),
-    ("Projects", "What does each project work toward?", [("Projects", "new"), ("Timeline", "Fleet"), ("Lists", "new"), ("A project: Overview", "Configuration"), ("Roadmap", "Configuration"), ("Runs", "new"), ("Council", "Configuration"), ("Settings", "Configuration")]),
-    ("Automation", "What starts work on its own?", [("All", "new"), ("Triggers", ""), ("Watch", "Triggers"), ("Dispatchers", "Triggers"), ("Residents", "Fleet"), ("Starters", "Configuration"), ("Check an event", "")]),
-    ("Fleet", "Where does work run?", [("Hosts", ""), ("Venues", "")]),
-    ("Spend", "What does it cost?", [("Spend", ""), ("Budget split", ""), ("Capacity", ""), ("Breakdown", ""), ("Flows map", ""), ("Models", "More")]),
-    ("Settings", "How is the console set up?", [("Secrets", ""), ("Connections", ""), ("Access", ""), ("Audit log", "More"), ("Updates", "")]),
-]
-
-MOVES = [
-    ("Trigger 3", "/config/trigger?index=2", "Automation", "/automation/triggers/3"),
-    ("Add a trigger", "/config/trigger-add", "Automation", "/automation/triggers/new"),
-    ("Watch, Watch board", "/watch, /watch/board", "Automation", "/automation/watch, /automation/watch/board"),
-    ("Dispatchers", "/dispatchers", "Automation", "/automation/dispatchers"),
-    ("Residents, a resident", "/fleet/residents, /fleet/resident?name=triage", "Automation", "/automation/residents, /automation/residents/triage"),
-    ("Starters", "/starters", "Automation", "/automation/starters"),
-    ("A project's page, now its Settings", "/config/project?id=billing", "Projects", "/projects/billing/settings"),
-    ("A project's roadmap and council", "proposed under Configuration and Fleet", "Projects", "/projects/api/roadmap, /projects/api/council"),
-    ("Spend and its views", "/insights, /insights/breakdown", "Spend", "/spend, /spend/breakdown"),
-    ("Models", "/models, in More", "Spend", "/spend/models"),
-    ("Audit log", "/audit, in More", "Settings", "/settings/audit"),
-    ("Configuration, and its pages", "/config, /config/secrets, /config/devices", "Settings", "/settings, /settings/secrets, /settings/access"),
-    ("Kept file", "/artifact", "Runs", "/runs/kept"),
-]
-
-
-def map_page():
-    def today_col():
-        out = []
-        for sec, pages in TODAY:
-            chips = "".join(f'<span class="st-chip st-chip--{k}">{E(p)}</span>' for p, k in pages)
-            out.append(f'<li class="st-sec"><b>{sec}</b><span class="st-chips">{chips}</span></li>')
-        return f'<ol class="st-secs">{"".join(out)}</ol>'
-
-    def prop_col():
-        out = []
-        for i, (sec, q, pages) in enumerate(PROPOSED, 1):
-            chips = "".join(
-                f'<span class="st-chip st-chip--{"new" if m == "new" else ("moved" if m else "nav")}">{E(p)}'
-                f'{f"<small>from {m}</small>" if m and m != "new" else ""}</span>' for p, m in pages)
-            out.append(f'<li class="st-sec"><b><span class="st-n">{i}</span>{sec}</b><span class="st-q">{q}</span><span class="st-chips">{chips}</span></li>')
-        return f'<ol class="st-secs">{"".join(out)}</ol>'
-
-    key_today = ('<p class="st-key"><span class="st-chip st-chip--nav">in the bar</span><span class="st-chip st-chip--link">reached only through a link</span>'
-                 '<span class="st-chip st-chip--plan">designed, not built</span></p>')
-    key_prop = ('<p class="st-key"><span class="st-chip st-chip--nav">stays</span><span class="st-chip st-chip--moved">moves here</span>'
-                '<span class="st-chip st-chip--new">new</span></p>')
-    today = card("Today", key_today + today_col(), sub="7 sections, a More menu, 28 of 37 pages off the bar", id_="p-map-today")
-    prop = card("Proposed", key_prop + prop_col(), sub="8 sections, each page in one, every page one click from its section", id_="p-map-proposed")
-    rows = [[(f"<b>{p}</b>", ""), (code(a), ""), (s, ""), (code(b), "")] for p, a, s, b in MOVES]
-    moves = card("What moves, and its address", table([("Page", ""), ("Today", ""), ("Section", ""), ("Proposed address", "")], rows,
-                                                      caption="Pages that move", stack=True)
-                 + '<p class="rq-note rq-pad">Every old address redirects to its new one, so bookmarks and links in issue comments keep working.</p>',
-                 flush=True, id_="p-map-moves")
-    found = card("What the audit found", """<ul class="rq-floor">
-  <li><span class="st-dot"></span><span><b>28 of 37 built pages</b> have no place in the bar.</span></li>
-  <li><span class="st-dot"></span><span><b>What starts work on its own</b> is in five places: Triggers, Watch, Dispatchers, Residents under Fleet, Starters.</span></li>
-  <li><span class="st-dot"></span><span><b>A project has no home</b>, though budget, loads, secrets, the council and the roadmap are all per project.</span></li>
-  <li><span class="st-dot"></span><span><b>Fleet means three things</b>: machines, agents, and in the designs kept pages and roadmaps.</span></li>
-  <li><span class="st-dot"></span><span><b>Addresses and the bar disagree</b>: a trigger is under /config, Spend is /insights.</span></li>
-  <li><span class="st-dot"></span><span><b>Names drift</b>: Parked and Parked inbox, Spend and Insights, Kept file and Kept pages.</span></li>
-</ul>""", id_="p-map-found")
-    inner = f'<div class="cols st-two"><div class="stack">{today}{found}</div><div class="stack">{prop}</div></div>' + moves
-    return shell2("Home", inner, "The console, reorganised", sub="Today beside the proposal of #1257: every page in one of eight sections")
-
-
-# ---------------------------------------------------------------- ConsoleNav
-SECTION_TABS = [
-    ("Home", "Overview", ["Overview"], "What needs you, what runs, today&#39;s spend, each project&#39;s Now. Setup shows here until it is done."),
-    ("Parked", "Parked", ["Requests", "With the council", "Settled", "Answer rules"], "Everything that waits for a person, most urgent first."),
-    ("Runs", "Runs", ["Runs", "Sandboxes", "Zero touch", "Kept pages"], "Every run, with council runs and roadmap updates as kinds to filter."),
-    ("Projects", "Projects", ["Projects", "Timeline", "Lists"], "A project opens on its own tabs: Overview, Roadmap, Runs, Council, Settings. Lists are roadmaps across projects."),
-    ("Automation", "Automation", ["All", "Triggers", "Watch", "Dispatchers", "Residents", "Starters"], "Everything that starts work on its own, and Check an event."),
-    ("Fleet", "Fleet", ["Hosts", "Venues"], "Where work runs, and whether it can."),
-    ("Spend", "Spend", ["Spend", "Budget split", "Capacity", "Breakdown", "Flows map", "Models"], "What it costs, how the budget is split, what starts it, and the models it pays for."),
-    ("Settings", "Settings", ["Secrets", "Connections", "Access", "Audit log", "Updates"], "How this console and deployment are set up."),
-]
-
-
-def nav_page():
-    rows = []
-    for i, (sec, title, ts, what) in enumerate(SECTION_TABS, 1):
-        glyph = next(g for g, n in NAV2 if n == sec)
-        rows.append(f"""<section class="card st-row" id="p-nav-{sec.lower()}" data-panel aria-labelledby="p-nav-{sec.lower()}-h">
-  <p class="st-row__h"><span class="tile tile--sm">{sm(glyph)}</span><b id="p-nav-{sec.lower()}-h">{i}. {sec}</b><span class="rq-note">{what}</span></p>
-  {tabs(f"{sec} views", ts, ts[0])}
-</section>""")
-    proj = f"""<section class="card st-row" id="p-nav-project" data-panel aria-labelledby="p-nav-project-h">
-  <p class="st-row__h"><span class="tile tile--sm">{sm("folder")}</span><b id="p-nav-project-h">A project, for example api</b><span class="rq-note">Opened from Projects; Home&#39;s Now and every run link to it.</span></p>
-  {tabs("Project views", ["Overview", "Roadmap", "Runs", "Council", "Settings"], "Overview")}
-</section>"""
-    inner = f'<div class="stack">{"".join(rows)}{proj}</div>'
-    return shell2("Home", inner, "Every section and its tabs", sub="The proposed bar above, and each section&#39;s own tab row (#1257)")
 
 
 # ---------------------------------------------------------------- ProjectsScreen
@@ -279,28 +165,6 @@ CSS = RM_CSS + GT_CSS + """
 PROPOSED_NOTE = "**Built:** #1259 built it. Decided on #1257, 6 Dec."
 
 README = {
-"ConsoleMap": f"""The console today beside the proposed structure (#1257), and every page that moves, with its address.
-
-{PROPOSED_NOTE}
-
-**How a person uses it.** **Today** lists each section of the bar with its pages: solid in the bar, dashed reached only through a link, dotted designed but not built. **Proposed** lists the eight sections, each with the question it answers and its pages: what stays, what moves there (and from where), what is new. **What moves, and its address** gives each moving page its old and new address. **What the audit found** says why.
-
-**Panels.** `p-map-today`, `p-map-found`, `p-map-proposed`, `p-map-moves`.
-
-**Why it works this way.** One question per section makes "where is it?" answerable: what waits for a person is in Parked, what starts work is in Automation, what a project works toward is in Projects. Every old address redirects, so nothing linked from an issue breaks.
-
-**Fixture note.** The page list is the built console's (`PAGES` in `admin/src/console/pages.mjs`) and the design cards', counted on 6 Dec.
-""",
-"ConsoleNav": f"""The proposed bar and each section's own tab row (#1257).
-
-{PROPOSED_NOTE}
-
-**How a person uses it.** The bar holds the eight sections in order of use: Home, Parked, Runs, Projects, Automation, Fleet, Spend, Settings, and the fleet chat's button. Each row below is one section's header with its tabs; the last is a project's.
-
-**Panels.** `p-nav-home`, `p-nav-parked`, `p-nav-runs`, `p-nav-projects`, `p-nav-automation`, `p-nav-fleet`, `p-nav-spend`, `p-nav-settings`, `p-nav-project`.
-
-**Why it works this way.** No More menu: Models joins Spend and the Audit log joins Settings, so every page is one click from a section in the bar.
-""",
 "ProjectsScreen": f"""The Projects section (#1257): every project at a glance, with the fleet's timeline as its second tab.
 
 {PROPOSED_NOTE}
@@ -344,8 +208,6 @@ README = {
 }
 
 CARDS = [
-    ("ConsoleMap", "Start here", 2200, 1440, "The console today beside the proposed eight sections, and every page that moves", "The console, reorganised", map_page),
-    ("ConsoleNav", "Start here", 1700, 1440, "The proposed bar and each section's tabs", "Every section and its tabs", nav_page),
     ("ProjectsScreen", "Configuration", 1200, 1440, "Projects: every project at a glance, what holds it up, its next goal date", "Projects", projects_page),
     ("ProjectHome", "Configuration", 1700, 1440, "A project's Overview: goals, Now, what waits, runs, spend, council", "Project api", project_page),
     ("AutomationScreen", "Triggers", 1200, 1440, "Automation: everything that starts work on its own, in one list", "Automation", automation_page),

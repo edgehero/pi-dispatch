@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The operator console at phone width, its top bar from phone to wide desktop, under its real Content-Security-Policy,
+ * The operator console at phone width, its one shell from phone to wide desktop, under its real Content-Security-Policy,
  * in a real browser (issue #737).
  *
  *   node .github/scripts/console-width-check.mjs [--require] [--shots <dir>]
@@ -38,43 +38,40 @@
  * A width failure names the page, role, theme, the outermost offending elements (widest first) and the platform font
  * Chrome resolved for text inside the widest, because CI is the authority and Linux's fonts are wider than macOS's.
  *
- * THE SHELL SWEEP. A golden is one role at one width; the top bar is what changes with the window, the role, a
- * read-only console and the name signed in. So every `PAGES` page is also drawn by `pages.mjs` `renderPage` (the real
- * code, with empty page data: the bar is the subject, and a page whose data could not be read is a page people see)
- * for each of `shellContexts` (an operator, a viewer, an operator on a read-only console, and the longest name the
- * token rule allows on a read-only console: the most the bar ever holds), with the Parked pill carrying a count and
- * the run page titled with a 120-character id, and loaded at each of `SHELL_WIDTHS` (as a phone at 375 and below, as a
- * desktop above, the emulation read back as for a golden). The script changes the bar after the page is drawn (the
- * live word, the revealed theme button, the Parked count the stream swaps), so the bar is read in every combination of
- * them (`barSource`): each live word, with the theme button shown and then hidden, with the Parked count as drawn,
- * emptied and five digits long. Each run fails on:
+ * THE SHELL SWEEP. A golden is one role at one width; the one shell (issue #1356, the WorkShell card: the sidebar and
+ * the top line) is what changes with the window, the role, a read-only console and the name signed in. So every `PAGES`
+ * page is also drawn by `pages.mjs` `renderPage` (the real code, with empty page data: the shell is the subject, and a
+ * page whose data could not be read is a page people see) for each of `shellContexts` (an operator, a viewer, an
+ * operator on a read-only console, and the longest name the token rule allows on a read-only console: the most the
+ * shell ever holds), with Tasks' badge carrying a count and the run page titled with a 120-character id, and loaded at
+ * each of `SHELL_WIDTHS` (as a phone at 375 and below, as a desktop above, the emulation read back as for a golden).
+ * The script changes the shell after the page is drawn (the live word, the revealed theme button, the count the stream
+ * swaps), so the shell is read in every combination of them (`barSource`): each live word, with the theme button shown
+ * and then hidden, with the count as drawn, emptied and five digits long. Each run fails on:
  *   - a CSP violation, or the width rule above against the window's width, and a page that scrolls sideways in any read
- *     of the bar (its `scrollWidth`, read with each);
- *   - any two parts of the bar whose shown boxes (each part's own box and everything drawn inside it, each cut by the
- *     overflow boxes around it: `inkOf`) meet: a navigation item
- *     against the brand pill and each part of the bar's end (the live pill, the theme button, the read-only chip, who is
- *     signed in, Sign out), and those against each other (`barVerdict`, the overlap in px);
- *   - above `PHONE_MAX`, where the navigation must never scroll, a navigation item that does not show whole with its
- *     focus ring (`navCut`);
- *   - at EVERY width, phones included, a bar whose height changes with the live word, the theme button or the Parked
+ *     of the shell (its `scrollWidth`, read with each);
+ *   - any two parts of the shell whose shown boxes (each part's own box and everything drawn inside it, each cut by the
+ *     overflow boxes around it: `inkOf`) meet: a sidebar item against the pi-dispatch mark and each part of the top line
+ *     (the crumbs, the search, the live pill, the read-only chip, Ask pi), and those against each other (`barVerdict`,
+ *     the overlap in px);
+ *   - above `PHONE_MAX`, where the sidebar is a column, a sidebar item that does not show whole with its focus ring
+ *     (`navCut`);
+ *   - at EVERY width, phones included, a top line whose height changes with the live word, the theme button or the
  *     count (`heightProblems`): any of them moves the whole page under the reader, on a phone's first load too;
- *   - a bar never read with one of the live words or Parked counts (`liveReadProblems`, `parkedReadProblems`), a
- *     Parked count the read could not widen, and two live words drawn with the same classes, which a phone's glyph
- *     cannot tell apart (`liveStateProblems`, before any run);
- *   - from `ONE_ROW_WIDTH` (the production top bar's own threshold) a bar of a console that is not read-only that is not one
- *     row (`oneRowProblems`);
+ *   - a shell never read with one of the live words or counts (`liveReadProblems`, `parkedReadProblems`), a count the
+ *     read could not widen, and two live words drawn with the same classes, which a phone's glyph cannot tell apart
+ *     (`liveStateProblems`, before any run);
+ *   - above `PHONE_MAX` (`ONE_ROW_WIDTH`) a top line that is not one row (`oneRowProblems`);
  *   - a signed-in name or role word cut off without an ellipsis or without the title a reader sees there holding it
  *     whole, and the longest name not cut off at all (`nameProblems`);
- *   - where there is a More menu: a click on its button that does not open it, a button the opened menu leaves cut off
- *     (focus ring included), or a list that is cut off, leaves the viewport, covers its button, or, where the button
- *     shows, does not open under it: right edges within 1 px and its top 4 to 8 px below the button (`moreVerdict`). On
- *     a phone the click is the hard one: the navigation is scrolled until More's button is cut in half at the row's
- *     edge, nothing holds focus, and the button gets a bare `click()` (an assistive technology's activation, or
- *     Safari's), never scrolled into view by the check first (`moreSource`).
- * One more run loads `NO_SCRIPT` (the operator's overview at 1024 px) with page scripts off, opens More with a real
- * mouse click, and fails unless the list opens under its button by CSS alone (`noScriptVerdict`). It proves its
+ *   - the person menu (`details.wf-menu`, at the sidebar's foot): a click on its summary that does not open it, a
+ *     summary the opened menu leaves cut off (focus ring included), or a menu that is cut off, leaves the viewport,
+ *     covers its summary, or, where the summary shows, does not open under it: right edges within 1 px and its top 4 to
+ *     8 px below the summary (`moreVerdict`).
+ * One more run loads `NO_SCRIPT` (the operator's overview at 1024 px) with page scripts off, opens the person menu with
+ * a real mouse click, and fails unless it opens under its summary by CSS alone (`noScriptVerdict`). It proves its
  * scripts WERE off: the theme button, which the script reveals as the page loads, must still be `hidden` (a run whose
- * script ran would measure the script's placement and call it the CSS's); and a check that never made the run fails
+ * script ran would measure what the script did and call it the CSS's); and a check that never made the run fails
  * ("the run without page scripts never ran", `summarize`).
  * The page reports only boxes, computed `position` and `overflow`, and which element is which part (`COLLECT`);
  * what clips what and every rule is decided in `shellMetrics` and the verdicts, which the worker test drives on
@@ -82,22 +79,22 @@
  * layout width, scrollbar or not.
  *
  * THE NEGATIVE CONTROLS, loaded first in every run (`controlDoc`, `phoneControlDoc`, `controlVerdict`): two synthetic
- * top bars of fixed px boxes, each failed with exactly the sentences it was built for, or the run fails. The first, at
- * 1024 px, breaks nine named rules once each: a 60 px overlap under the navigation and a 20 px one inside the end, a
- * hidden pill, a jump with the live word and one with the theme button, a name cut off without an ellipsis and without
- * a title, and a More list cut off and opened away from its button. The second, at 375 px as a phone, fails four
- * sentences: its bar jumps with the LAST live word (so a read that skips a word loses it) and with its Parked count
- * emptied (so a read that never varies the count loses it), its page scrolls sideways only while the count is emptied
- * (so a width read once loses it), and its More closes itself when opened with its button cut, as round 3's phone bar
- * did (so a check that scrolls the button into view before the click loses it). A measure gone blind to one of those
- * thirteen (the words never set or one skipped, a clip never read, only the first pill read, a phone's height never
- * compared, the count never varied, the width read once, the hard click made easy) would pass every page in silence,
- * and against the controls it cannot. They prove only those thirteen: the other rules above are held by the worker
- * test on constructed input.
+ * shells of fixed px boxes, each failed with exactly the sentences it was built for, or the run fails. The first, at
+ * 1024 px, breaks nine named rules once each: a 60 px overlap of a sidebar item and the top line, a 20 px one inside the
+ * top line, a hidden sidebar item, a jump with the live word and one with the theme button, a name cut off without an
+ * ellipsis and without a title, and a person menu cut off and opened away from its summary. The second, at 375 px as a
+ * phone, fails four sentences: its top line jumps with the LAST live word (so a read that skips a word loses it) and
+ * with its badge emptied (so a read that never varies the count loses it), its page scrolls sideways only while the
+ * count is emptied (so a width read once loses it), and its person menu closes itself when opened with its summary cut
+ * at the sidebar's edge (so a check that scrolls the summary into view before the click loses it). A measure gone blind
+ * to one of those thirteen (the words never set or one skipped, a clip never read, only the first item read, a phone's
+ * height never compared, the count never varied, the width read once, the hard click made easy) would pass every page
+ * in silence, and against the controls it cannot. They prove only those thirteen: the other rules above are held by
+ * the worker test on constructed input.
  *
  * `WIDTH_PENDING` is a ratchet over the goldens: a page listed there may still overflow (its CSP and theme checks still
- * apply), and a listed page that FITS fails the run, so the list can only shrink. The shell sweep has none: the bar is
- * every page's.
+ * apply), and a listed page that FITS fails the run, so the list can only shrink. The shell sweep has none: the shell
+ * is every page's.
  *
  * DETERMINISM, because this runs as a step of a required check and must not go red on a tree nobody touched (issue
  * #284's class): Chrome for Testing at the exact version `.github/chrome-for-testing.json` pins, the pin itself checked
@@ -137,7 +134,7 @@
  * check it with `--verify-zip <zip> --platform mac-arm64`, unzip it outside the repository, and run with
  * CHROME=".../chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing".
  */
-import { TOP_BAR } from "../../admin/src/console/page-css.mjs";
+import { SHELL_LAYOUT } from "../../admin/src/console/page-css.mjs";
 import { createHash } from "node:crypto";
 import { accessSync, constants, createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -188,31 +185,26 @@ export const CONFIG_DETAIL_PAGES = Object.freeze(["secrets", "connections", "upd
 export const CONFIG_DETAIL_WIDTHS = Object.freeze([320, 375, 390, 759, 760, 761, 768, 800, 899, 900, 901, 999, 1000, 1001, 1024, 1099, 1100, 1101, 1280, 1440]);
 /**
  * The widths the shell is loaded at: the narrowest phone the console supports and the usual one (both emulated as a
- * phone), then the desktop range the reviews measured the top bar failing in, at the window sizes people use: from
- * 761 to about 1315 px its pills ran under its end cluster (and up to 1440 on a read-only console), and once the
- * navigation scrolled at every width it hid pills there and jumped 60 px in content-dependent bands (1180 is inside
- * one). The production bar now needs seven navigation pills, so its own thresholds drive the sweep. Keep the
- * historical widths too: a breakpoint fix must not stop exercising a previously failing layout. Every production
- * breakpoint and both adjacent pixels are included; the worker test holds the sweep to `page-css.mjs` `TOP_BAR`.
+ * phone), then the desktop widths people use, with every breakpoint of the one shell (`page-css.mjs` `SHELL_LAYOUT`:
+ * the phone's, where the sidebar becomes a row, and the narrow one, where it narrows to 220 px) and both adjacent
+ * pixels. Keep the pill bar's historical widths too (761 to about 1315 px, where its pills ran under its end): a layout
+ * change must not stop exercising a width that once failed. The worker test holds the sweep to `SHELL_LAYOUT`.
  */
 export const SHELL_WIDTHS = Object.freeze([...new Set([
-	320, 375, 761, 800, 940, 1024, 1059, 1060, 1180, 1280, 1440, 1600,
-	...[TOP_BAR.phoneMax, TOP_BAR.navBreakMax, TOP_BAR.oneRowMin, TOP_BAR.oneRowReadOnlyMin]
-		.flatMap((width) => [width - 1, width, width + 1]),
+	320, 375, 761, 800, 940, 1024, 1059, 1060, 1280, 1440, 1600, 1760,
+	...[SHELL_LAYOUT.phoneMax, SHELL_LAYOUT.narrowMax].flatMap((width) => [width - 1, width, width + 1]),
 ])].sort((a, b) => a - b));
+/** Above a phone the top line is one row: the crumbs, the search, the live pill, the read-only chip and Ask pi (`oneRowProblems`). */
+export const ONE_ROW_WIDTH = SHELL_LAYOUT.phoneMax + 1;
 /**
- * From this width the top bar of a console that is not read-only is one row (the pi-dispatch pill, the navigation, the
- * rest), from the production bar's own one-row threshold (`oneRowProblems`).
- */
-export const ONE_ROW_WIDTH = TOP_BAR.oneRowMin;
-/**
- * The bundle's phone breakpoint (`@media (max-width: 760px)`, pinned by the test): at and below it the navigation is a
- * row of its own that scrolls inside itself; above it every pill must show whole, and the bar must not change height.
+ * The bundle's phone breakpoint (`@media (max-width: 760px)`, pinned by the test): at and below it the sidebar is a row
+ * holding the pi-dispatch mark and the person's menu; above it every sidebar item must show whole, and the top line
+ * must not change height.
  */
 export const PHONE_MAX = 760;
-/** How far a focused pill's ring reaches outside it: bundle.css's `:focus-visible` outline (2 px) plus its offset (2 px). */
+/** How far a focused item's ring reaches outside it: bundle.css's `:focus-visible` outline (2 px) plus its offset (2 px). */
 export const FOCUS_RING = 4;
-/** More's list opens under its button: right edges within `MORE_ALIGN` px, its top `MORE_GAP` px below the button. */
+/** The person menu opens under its summary: right edges within `MORE_ALIGN` px, its top `MORE_GAP` px below the summary. */
 export const MORE_ALIGN = 1;
 export const MORE_GAP = Object.freeze([4, 8]);
 /**
@@ -221,23 +213,23 @@ export const MORE_GAP = Object.freeze([4, 8]);
  */
 export const PROBE_WIDTH = 1234;
 /** Where the first negative control is served, and the window it is loaded in (a desktop one, where its nine rules apply). */
-export const CONTROL_PATH = "/control/top-bar";
+export const CONTROL_PATH = "/control/shell";
 export const CONTROL_WIDTH = 1024;
 /** Where the phone's negative control is served (its page, `.css` and `.js`), and its window, emulated as a phone. */
 export const PHONE_CONTROL_PATH = "/control/phone";
 export const PHONE_CONTROL_WIDTH = 375;
 /**
- * The run made with page scripts off (`Emulation.setScriptExecutionDisabled`): above a phone the More list opens under
- * its button by CSS alone, so it must without the script too. The operator's overview, at a two-row width.
+ * The run made with page scripts off (`Emulation.setScriptExecutionDisabled`): the person menu opens under its summary
+ * by CSS alone (a `<details>`), so it must without the script too. The operator's overview, at a desktop width.
  */
 export const NO_SCRIPT = Object.freeze({ doc: "shell.operator.overview", width: 1024 });
 /** The run page's id in the shell sweep: one unbroken token, long enough to be wider than any window unless it wraps. */
 export const RUN_ID_LENGTH = 120;
-/** The Parked pill's count in the shell sweep: three digits, so the pill is drawn with its widest usual bubble. */
+/** Tasks' badge in the shell sweep (the Parked count): three digits, so the item is drawn with its widest usual badge. */
 export const PARKED_SHOWN = 128;
 /**
- * The Parked count the bar is also read with, swapped in where the drawn one stood (the stream swaps that panel on a
- * live page): five digits, wider than any queue the console has met, so a count that grows cannot move the bar.
+ * The count the shell is also read with, swapped in where the drawn one stood (the stream swaps that panel on a live
+ * page): five digits, wider than any queue the console has met, so a count that grows cannot move the shell.
  */
 export const PARKED_WIDE = 12_345;
 /** How the kit draws a count (`kit.mjs` `count`, grouped in en-US), so the read can find the drawn one and widen it. */
@@ -765,8 +757,10 @@ export function shellMetrics({ bar = null, more = null } = {}) {
 	if (bar) {
 		const { nodes, roles } = bar;
 		const kids = (p) => (p >= 0 ? nodes.flatMap((n, i) => (n.parent === p ? [i] : [])) : null);
-		const navKids = kids(roles.nav);
-		const endKids = kids(roles.end);
+		// The sidebar's items sit inside its groups, so the collector names them (`roles.navItems`); the top line's parts
+		// are its children. A collector that names none falls back to each group's children.
+		const navKids = Array.isArray(roles.navItems) ? (roles.nav >= 0 ? roles.navItems : null) : kids(roles.nav);
+		const endKids = Array.isArray(roles.endItems) ? (roles.end >= 0 ? roles.endItems : null) : kids(roles.end);
 		bars = bar.reads.map((r) => {
 			const t = r.snap[roles.top].rect;
 			const part = (i) => {
@@ -774,7 +768,7 @@ export function shellMetrics({ bar = null, more = null } = {}) {
 				return p && { ...p, ink: inkOf(nodes, r.snap, i) };
 			};
 			const parts = (list) => (list === null ? null : list.map(part));
-			return { live: r.live, theme: r.theme, parked: r.parked ?? null, parkedText: r.parkedText ?? null, scrollWidth: r.scrollWidth ?? null, height: t.bottom - t.top, nav: parts(navKids), end: parts(endKids), brand: part(roles.brand) };
+			return { live: r.live, theme: r.theme, parked: r.parked ?? null, parkedText: r.parkedText ?? null, scrollWidth: r.scrollWidth ?? null, height: t.bottom - t.top, nav: parts(navKids), end: parts(endKids), brand: part(roles.brand), ...(roles.lead === undefined ? {} : { lead: part(roles.lead) }) };
 		});
 		if (bar.name && bar.reads.length > 0) name = { ...bar.name, part: partOf(nodes, bar.reads[0].snap, roles.name) };
 		if (bar.roleWord && bar.reads.length > 0) roleWord = { ...bar.roleWord, part: partOf(nodes, bar.reads[0].snap, roles.roleWord) };
@@ -799,7 +793,8 @@ export function navCut(part, width, slack = EDGE_SLACK) {
 }
 
 /**
- * The top bar's rule over one read (`{ live, theme, nav, end, brand }`, a `shellMetrics` bar): no two of its parts'
+ * The shell's rule over one read (`{ live, theme, nav, end, brand, lead }`, a `shellMetrics` bar; `nav` the sidebar's
+ * items, `end` the top line's parts, `brand` the pi-dispatch mark, `lead` the crumbs): no two of its parts'
  * shown boxes (a part's `ink`, its box and all it draws, where `shellMetrics` built one) meet by more than `slack` px
  * each way, a navigation item against the brand pill and every part of the end
  * cluster (`kind` "nav"), and the brand pill and the end's parts against each other (`kind` "bar": the live pill, the
@@ -809,8 +804,8 @@ export function navCut(part, width, slack = EDGE_SLACK) {
  */
 export function barVerdict(bar, { width = 0, slack = EDGE_SLACK } = {}) {
 	const problems = [];
-	if (!bar.nav) problems.push("the top bar has no .pillnav");
-	if (!bar.end) problems.push("the top bar has no .top__end");
+	if (!bar.nav) problems.push("the shell has no sidebar (nav.wf-side)");
+	if (!bar.end) problems.push("the shell has no top line (.wf-top)");
 	const others = [...(bar.brand ? [bar.brand] : []), ...(bar.end ?? [])];
 	const overlaps = [];
 	// What a reader sees of a part: everything it draws (`ink`, `shellMetrics`'), else, for a part built without, its box.
@@ -837,7 +832,7 @@ export function barVerdict(bar, { width = 0, slack = EDGE_SLACK } = {}) {
 const READ_DIMS = Object.freeze(["live", "theme", "parked"]);
 
 /** A read's Parked count in a sentence: `parked` is the count's text, "" for none drawn. */
-const parkedSaid = (parked) => (parked === "" ? "no Parked count" : `the Parked count at ${parked}`);
+const parkedSaid = (parked) => (parked === "" ? "no Tasks badge" : `the Tasks badge at ${parked}`);
 
 /** The other states of a read (`b`) than `except`'s, as a parenthesis for a sentence about that one; "" when it has none. */
 function readContext(b, except) {
@@ -877,14 +872,14 @@ function largestJump(bars, dim, slack) {
 export function heightProblems(bars, slack = EDGE_SLACK) {
 	const out = [];
 	const word = largestJump(bars, "live", slack);
-	if (word) out.push(`the top bar is ${px(word.hi.height)} tall with the live pill reading ${word.hi.live} and ${px(word.lo.height)} with it reading ${word.lo.live}${readContext(word.hi, "live")}: it jumps when the live word changes`);
+	if (word) out.push(`the top line is ${px(word.hi.height)} tall with the live pill reading ${word.hi.live} and ${px(word.lo.height)} with it reading ${word.lo.live}${readContext(word.hi, "live")}: it jumps when the live word changes`);
 	const theme = largestJump(bars, "theme", slack);
 	if (theme) {
 		const [shown, hidden] = theme.hi.theme === "shown" ? [theme.hi, theme.lo] : [theme.lo, theme.hi];
-		out.push(`the top bar is ${px(shown.height)} tall with the theme button shown and ${px(hidden.height)} with it hidden${readContext(shown, "theme")}: it jumps when the script reveals the button`);
+		out.push(`the top line is ${px(shown.height)} tall with the theme button shown and ${px(hidden.height)} with it hidden${readContext(shown, "theme")}: it jumps when the script reveals the button`);
 	}
 	const parked = largestJump(bars, "parked", slack);
-	if (parked) out.push(`the top bar is ${px(parked.hi.height)} tall with ${parkedSaid(parked.hi.parked)} and ${px(parked.lo.height)} with ${parkedSaid(parked.lo.parked)}${readContext(parked.hi, "parked")}: it jumps when the Parked count changes`);
+	if (parked) out.push(`the top line is ${px(parked.hi.height)} tall with ${parkedSaid(parked.hi.parked)} and ${px(parked.lo.height)} with ${parkedSaid(parked.lo.parked)}${readContext(parked.hi, "parked")}: it jumps when the Tasks badge changes`);
 	return out;
 }
 
@@ -897,7 +892,7 @@ export function readWidthProblems(bars, width) {
 	const wide = bars.filter((b) => typeof b.scrollWidth === "number" && b.scrollWidth > width);
 	if (wide.length === 0) return [];
 	const widest = wide.reduce((m, b) => (b.scrollWidth > m.scrollWidth ? b : m));
-	return [`the page is ${widest.scrollWidth} px wide at a ${width} px viewport${readsNote(wide, bars) || " in every read of the bar"}: it scrolls sideways`];
+	return [`the page is ${widest.scrollWidth} px wide at a ${width} px viewport${readsNote(wide, bars) || " in every read of the shell"}: it scrolls sideways`];
 }
 
 /**
@@ -908,7 +903,7 @@ export function liveReadProblems(bars, states) {
 	const read = new Set(bars.map((b) => b.live).filter((w) => w !== null && w !== undefined));
 	if (read.size === 0) return [];
 	const missing = states.map((s) => s.word).filter((w) => !read.has(w));
-	return missing.length === 0 ? [] : [`the bar was never read with the live pill reading ${missing.join(", ")}, so no rule was held there`];
+	return missing.length === 0 ? [] : [`the shell was never read with the live pill reading ${missing.join(", ")}, so no rule was held there`];
 }
 
 /**
@@ -924,40 +919,44 @@ export function parkedReadProblems(bars, counts = parkedCounts()) {
 	const showed = (b) => b.parkedText === null || b.parkedText === undefined || (b.parked === "" ? b.parkedText.trim() === "" : b.parkedText.includes(b.parked));
 	const out = [];
 	const wrong = labelled.filter((b) => !showed(b));
-	if (wrong.length > 0) out.push(`the bar was read as ${parkedSaid(wrong[0].parked)} while its Parked panel read ${JSON.stringify(wrong[0].parkedText)}${wrong.length > 1 ? ` (and ${wrong.length - 1} more reads like it)` : ""}, so no rule was held at that count`);
+	if (wrong.length > 0) out.push(`the shell was read as ${parkedSaid(wrong[0].parked)} while its badge panel read ${JSON.stringify(wrong[0].parkedText)}${wrong.length > 1 ? ` (and ${wrong.length - 1} more reads like it)` : ""}, so no rule was held at that count`);
 	const read = new Set(labelled.filter(showed).map((b) => b.parked));
 	const missing = [counts.drawn, "", counts.wide].filter((p) => !read.has(p));
-	if (missing.length > 0) out.push(`the bar was never read with ${missing.map(parkedSaid).join(", ")}, so no rule was held there`);
+	if (missing.length > 0) out.push(`the shell was never read with ${missing.map(parkedSaid).join(", ")}, so no rule was held there`);
 	return out;
 }
 
 /**
- * The one-row rule (`bars`, `shellMetrics`'; `width` the window's, `readOnly` the console's): from `ONE_ROW_WIDTH` a
- * console that is not read-only draws the pi-dispatch pill, the navigation and the rest on one row, as the Shell card
- * does at its own width, so every part that shows meets the pi-dispatch pill's row. Told once, at the first part off it.
+ * The one-row rule (`bars`, `shellMetrics`'; `width` the window's): above a phone (`ONE_ROW_WIDTH`) the top line draws
+ * the crumbs, the search, the live pill, the read-only chip and Ask pi on one row, as the WorkShell card does, so every
+ * part of it that shows meets the crumbs' row. A read-only console's chip is one more part on the same row. Told once,
+ * at the first part off it. (`readOnly` is taken for the callers that pass it; the rule no longer depends on it.)
  */
 export function oneRowProblems(bars, { width, readOnly = false, slack = EDGE_SLACK } = {}) {
-	if (readOnly || width < ONE_ROW_WIDTH) return [];
+	void readOnly;
+	if (width < ONE_ROW_WIDTH) return [];
 	const off = [];
 	for (const bar of bars) {
-		const brand = bar.brand ? shownBox(bar.brand) : null;
-		const part = brand ? [...(bar.nav ?? []), ...(bar.end ?? [])].find((p) => {
+		// A read built without asking for the crumbs (no `lead` at all) is not judged; one that looked and found none is.
+		if (bar.lead === undefined) continue;
+		const lead = bar.lead ? shownBox(bar.lead) : null;
+		const part = lead ? (bar.end ?? []).find((p) => {
 			const s = shownBox(p);
-			return s && !(s.top < brand.bottom - slack && s.bottom > brand.top + slack);
+			return s && !(s.top < lead.bottom - slack && s.bottom > lead.top + slack);
 		}) : null;
-		if (!brand || part) off.push({ bar, part });
+		if (!lead || part) off.push({ bar, part });
 	}
 	if (off.length === 0) return [];
 	const note = readsNote(off.map((o) => o.bar), bars);
-	if (!off[0].part) return [`the top bar shows no pi-dispatch pill to hold its one row to${note}`];
-	return [`the top bar is not one row at ${width} px, as the Shell card draws it from ${ONE_ROW_WIDTH} px: ${partName(off[0].part)} is off the pi-dispatch pill's row${note}`];
+	if (!off[0].part) return [`the top line shows no crumbs to hold its one row to${note}`];
+	return [`the top line is not one row at ${width} px, as the WorkShell card draws it above a phone: ${partName(off[0].part)} is off the crumbs' row${note}`];
 }
 
 /**
  * The rule for who is signed in, over one of its two words (`measure`, `shellMetrics`' `name` or `roleWord`: `{ text,
  * title, scrollWidth, clientWidth, textOverflow, overflowX, part }`; `what` "name" or "role"), as failure sentences;
  * nothing where the bar does not show it (a phone shows the avatar alone). A word cut off must end in an ellipsis, and
- * the tooltip a reader gets there (`title`: the nearest `title` from the word up through the `.who` block, which the
+ * the tooltip a reader gets there (`title`: the nearest `title` from the word up through the `.wf-me` summary, which the
  * collector reads) must hold it whole, so a reader can still learn who is signed in and as what; and the longest name a
  * token can have (`mustCut`) must be cut off, because the bar's layout is chosen for a name of bounded width and an
  * uncapped one would break it at some width the sweep does not load.
@@ -982,32 +981,32 @@ export function nameProblems(measure, { mustCut = false, what = "name" } = {}) {
  */
 export function moreVerdict(more, slack = EDGE_SLACK) {
 	if (more === null) return { ok: true, problems: [] };
-	if (!more.opened) return { ok: false, problems: ["a click on More did not open its menu"] };
+	if (!more.opened) return { ok: false, problems: ["a click on the person menu did not open it"] };
 	const problems = [];
 	const cut = more.summary ? navCut(more.summary, more.width, slack) : null;
 	if (cut) {
 		const size = (b) => `${(b.right - b.left).toFixed(1)} x ${(b.bottom - b.top).toFixed(1)} px`;
-		problems.push(cut.shown === null ? "the More menu opened with its button out of view" : `the More menu opened with its button cut off: ${size(cut.shown)} of its ${size(cut.ring)} show, focus ring included`);
+		problems.push(cut.shown === null ? "the person menu opened with its summary out of view" : `the person menu opened with its summary cut off: ${size(cut.shown)} of its ${size(cut.ring)} show, focus ring included`);
 	}
 	const shown = more.menu ? shownBox(more.menu) : null;
-	if (!shown) problems.push("the open More menu shows nothing");
+	if (!shown) problems.push("the open person menu shows nothing");
 	else {
 		const r = more.menu.rect;
 		const cut = ["left", "top", "right", "bottom"].filter((side) => Math.abs(shown[side] - r[side]) > slack);
-		if (cut.length > 0) problems.push(`the open More menu is cut off at its ${cut.join(", ")} by an overflow box around it`);
-		if (r.left < -slack) problems.push(`the open More menu starts ${px(-r.left)} left of the viewport`);
-		if (r.top < -slack) problems.push(`the open More menu starts ${px(-r.top)} above the viewport`);
-		if (r.right > more.width + slack) problems.push(`the open More menu ends ${px(r.right - more.width)} past the right edge (at ${px(r.right)} of ${more.width})`);
-		if (r.bottom > more.height + slack) problems.push(`the open More menu ends ${px(r.bottom - more.height)} below the viewport`);
+		if (cut.length > 0) problems.push(`the open person menu is cut off at its ${cut.join(", ")} by an overflow box around it`);
+		if (r.left < -slack) problems.push(`the open person menu starts ${px(-r.left)} left of the viewport`);
+		if (r.top < -slack) problems.push(`the open person menu starts ${px(-r.top)} above the viewport`);
+		if (r.right > more.width + slack) problems.push(`the open person menu ends ${px(r.right - more.width)} past the right edge (at ${px(r.right)} of ${more.width})`);
+		if (r.bottom > more.height + slack) problems.push(`the open person menu ends ${px(r.bottom - more.height)} below the viewport`);
 		const button = more.summary ? shownBox(more.summary) : null;
 		const x = button && intersect(shown, button);
-		if (x && x.right - x.left > slack && x.bottom - x.top > slack) problems.push(`the open More menu covers its own button by ${px(x.right - x.left)} x ${px(x.bottom - x.top)}`);
+		if (x && x.right - x.left > slack && x.bottom - x.top > slack) problems.push(`the open person menu covers its own summary by ${px(x.right - x.left)} x ${px(x.bottom - x.top)}`);
 		if (button) {
 			const s = more.summary.rect;
 			const dx = r.right - s.right;
-			if (Math.abs(dx) > MORE_ALIGN) problems.push(`the open More menu's right edge is ${px(Math.abs(dx))} ${dx < 0 ? "left" : "right"} of its button's (it opens under its button, right edges aligned)`);
+			if (Math.abs(dx) > MORE_ALIGN) problems.push(`the open person menu's right edge is ${px(Math.abs(dx))} ${dx < 0 ? "left" : "right"} of its summary's (it opens under its summary, right edges aligned)`);
 			const gap = r.top - s.bottom;
-			if (gap < MORE_GAP[0] || gap > MORE_GAP[1]) problems.push(`the open More menu starts ${gap < 0 ? `${px(-gap)} above` : `${px(gap)} below`} its button's bottom, not ${MORE_GAP[0]} to ${MORE_GAP[1]} px below it`);
+			if (gap < MORE_GAP[0] || gap > MORE_GAP[1]) problems.push(`the open person menu starts ${gap < 0 ? `${px(-gap)} above` : `${px(gap)} below`} its summary's bottom, not ${MORE_GAP[0]} to ${MORE_GAP[1]} px below it`);
 		}
 	}
 	return { ok: problems.length === 0, problems };
@@ -1181,7 +1180,7 @@ export function shellVerdict({ width, mobile = width <= VIEWPORT.width, csp, err
 	const w = widthVerdict(measured, width);
 	if (!w.ok) failures.push(...widthLines(w));
 	const bars = metrics?.bars;
-	if (!Array.isArray(bars) || bars.length === 0) failures.push("the page has no top bar (header.top)");
+	if (!Array.isArray(bars) || bars.length === 0) failures.push("the page has no one shell (nav.wf-side and .wf-top)");
 	// The width rule above said it already where the page was wide as the script left it.
 	else if (!w.wide) failures.push(...readWidthProblems(bars, width));
 	const problems = new Set();
@@ -1210,22 +1209,21 @@ export function shellVerdict({ width, mobile = width <= VIEWPORT.width, csp, err
 	failures.push(...problems);
 	const OVERLAPS_SHOWN = 8;
 	const overlaps = [...pairs.values()].sort((a, b) => b.x - a.x);
-	for (const o of overlaps.slice(0, OVERLAPS_SHOWN)) failures.push(`${o.kind === "nav" ? "the navigation's" : "the top bar's"} ${partName(o.a)} overlaps ${partName(o.b)} by ${o.x.toFixed(1)} x ${o.y.toFixed(1)} px${readsNote(o.reads, bars)}`);
-	if (overlaps.length > OVERLAPS_SHOWN) failures.push(`${overlaps.length - OVERLAPS_SHOWN} more overlaps in the top bar`);
+	for (const o of overlaps.slice(0, OVERLAPS_SHOWN)) failures.push(`${o.kind === "nav" ? "the sidebar's" : "the top line's"} ${partName(o.a)} overlaps ${partName(o.b)} by ${o.x.toFixed(1)} x ${o.y.toFixed(1)} px${readsNote(o.reads, bars)}`);
+	if (overlaps.length > OVERLAPS_SHOWN) failures.push(`${overlaps.length - OVERLAPS_SHOWN} more overlaps in the shell`);
 	for (const c of [...cuts.values()].sort((a, b) => a.index - b.index)) {
 		const size = (b) => `${(b.right - b.left).toFixed(1)} x ${(b.bottom - b.top).toFixed(1)} px`;
 		const what = c.shown === null ? "is hidden: none of it shows" : `is cut off: ${size(c.shown)} of its ${size(c.ring)} show, focus ring included`;
-		failures.push(`the navigation's ${partName(c.part)} ${what}${readsNote(c.reads, bars)}`);
+		failures.push(`the sidebar's ${partName(c.part)} ${what}${readsNote(c.reads, bars)}`);
 	}
 	// At every width, a phone's too: round 3 measured a phone's bar 52 px taller while the server's Not live stood, so the
 	// first load moved the page.
 	if (Array.isArray(bars) && bars.length > 0) {
 		failures.push(...heightProblems(bars), ...liveReadProblems(bars, liveStates), ...parkedReadProblems(bars), ...oneRowProblems(bars, { width, readOnly }));
-		if (metrics?.widened === false) failures.push(`the Parked count could not be widened: its panel never read ${parkedCounts().drawn}, so the bar was not read with ${parkedCounts().wide}`);
+		if (metrics?.widened === false) failures.push(`the Tasks badge could not be widened: its panel never read ${parkedCounts().drawn}, so the shell was not read with ${parkedCounts().wide}`);
 	}
 	failures.push(...nameProblems(metrics?.name ?? null, { mustCut: longest }), ...nameProblems(metrics?.roleWord ?? null, { what: "role" }));
 	failures.push(...moreVerdict(metrics?.more ?? null).problems);
-	if (metrics?.more?.opened !== undefined && metrics.more.cutFirst === false) notes.push("More's button could not be cut at the navigation's edge before the click (the row does not scroll that far), so the click found it whole");
 	return { failures, notes, overlaps: overlaps.map((o) => ({ a: partName(o.a), b: partName(o.b), x: o.x, y: o.y })) };
 }
 
@@ -1256,8 +1254,7 @@ export function noScriptVerdict({ width, measured, more, emulation, themeHidden 
 	if (measured.clientWidth !== width) notes.push(`the layout viewport is ${measured.clientWidth} px, not ${width}`);
 	const w = widthVerdict(measured, width);
 	if (!w.ok) failures.push(...widthLines(w));
-	// Issue #1259: the bar has no More menu (every page is a section's tab), so most bars have nothing to open; one that
-	// still draws one is held to its rule.
+	// Issue #1356: the person menu at the sidebar's foot, which a page without a session (an error page) does not draw.
 	if (more !== null) failures.push(...moreVerdict(shellMetrics({ more }).more).problems);
 	return { failures, notes };
 }
@@ -1299,23 +1296,22 @@ export function widthLines(v) {
 }
 
 /**
- * THE FIRST NEGATIVE CONTROL: a top bar built to break nine named rules once each (the nine sentences of `controlDoc`'s
- * `expected`), served and measured in every run exactly as a shell page is (`checkShell`, at `CONTROL_WIDTH`), whose
- * verdict must be exactly those nine. A check whose measure has gone blind to one of them (the live words never set, a
- * clip dropped, only the first pill read, a height never compared, the menu never opened) would pass every real page
+ * THE FIRST NEGATIVE CONTROL: a shell built to break nine named rules once each (the nine sentences of `controlDoc`'s
+ * `expected`), loaded at `CONTROL_WIDTH` as a desktop. A measure blind to any of them would pass every real page
  * and say nothing; against the control it fails the run. It proves those nine and no other rule.
  * Every size is a fixed px box with its text clipped, so no font on any platform moves a number; the jump keys off the
  * Reconnecting state's own classes (`LIVE_STATES.retry`, `controlCss`), so the control follows the shell's names.
- * Coordinates in the window (page padding 12): the navigation is a box that clips (138 to 642 by 8 to 128) holding
- * Overview, Runs, More, Parked, Spend (484 to 584) and Fleet (662, outside it); the live pill (524 to 624) runs 60 px
- * under Spend; the read-only chip (718 to 848) runs 20 px under the name (828 to 958), whose text is clipped without
- * an ellipsis or a title; More's list opens 24 px left of its button's right edge and runs 18 px past the bottom of the
- * navigation's box; the bar is 48 px tall, 60 px taller while Reconnecting and 24 px taller with the theme button hidden.
+ * Coordinates in the window (page padding 12): the sidebar is a box that clips (138 to 642 by 8 to 128) holding
+ * Overview, Runs, the person menu, Parked, Spend (484 to 584) and Fleet (662, outside it); the top line's live pill
+ * (524 to 624) runs 60 px under Spend; its read-only chip (718 to 848) runs 20 px under Ask pi (828 to 958); the
+ * person's name is clipped without an ellipsis or a title; the person menu opens 24 px left of its summary's right edge
+ * and runs 18 px past the bottom of the sidebar's box; the top line is 48 px tall, 60 px taller while Reconnecting and
+ * 24 px taller with the theme button hidden.
  */
 export function controlHtml(first) {
 	return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Width check: negative control</title><link rel="stylesheet" href="${CONTROL_PATH}.css"></head>
-<body data-page="control"><div class="page"><header class="top"><a class="brandpill" href="#c">pi-dispatch</a><nav class="pillnav" aria-label="Console screens"><a href="#c">Overview</a><a href="#c">Runs</a><details class="more"><summary aria-label="More: Audit">More</summary><div><a href="#c">Audit</a></div></details><a href="#c">Parked</a><a href="#c">Spend</a><a href="#c">Fleet</a></nav><div class="top__end"><span id="live-status" class="${first.cls}"><span data-live-word>${first.word}</span></span><button class="roundbtn" type="button" data-theme-toggle aria-label="Theme">T</button><span class="chip">Read-only console</span><span class="who"><span><b>${CONTROL_NAME}</b></span></span><button id="logout" class="roundbtn" type="button" aria-label="Sign out">S</button></div></header><main id="c"><h1>A top bar built to fail</h1></main></div></body></html>
+<body data-page="control"><div class="page"><div class="wf"><a class="wf-brand" href="#c">pi-dispatch</a><nav class="wf-side" aria-label="Console"><div class="wf-nav"><a href="#c">Overview</a><a href="#c">Runs</a></div><div class="wf-foot"><details class="wf-menu"><summary class="wf-me" aria-label="The person">${`<b>${CONTROL_NAME}</b>`}</summary><div><button type="button" data-theme-toggle aria-label="Theme">T</button><a href="#c">Sign out</a></div></details></div><div class="wf-nav wf-nav--sys"><a href="#c">Parked</a><a href="#c">Spend</a><a href="#c">Fleet</a></div></nav><div class="wf-top"><span id="live-status" class="${first.cls}"><span data-live-word>${first.word}</span></span><span class="chip">Read-only console</span><a class="wf-askbtn" href="#c">Ask pi</a><nav class="wf-crumbs" aria-label="Where you are">Home</nav></div></div><main id="c"><h1>A shell built to fail</h1></main></div></body></html>
 `;
 }
 
@@ -1331,36 +1327,35 @@ export function controlCss(retryCls) {
 		"html,body{margin:0}",
 		"body{background:#fff;color:#000;font:13px/16px sans-serif}",
 		".page{padding:12px}",
-		".top{position:relative;box-sizing:content-box;width:1000px;height:48px}",
-		`.top:has(#live-status.${classes.join(".")}){padding-bottom:60px}`,
-		".top:has([data-theme-toggle][hidden]){padding-top:24px}",
-		".top>*,.pillnav>*,.top__end>*{position:absolute;top:0;height:48px;margin:0;padding:0;border:0;overflow:hidden;white-space:nowrap}",
-		".brandpill{left:0;width:120px}",
-		".pillnav{left:126px;top:-4px;width:504px;height:120px}",
-		".pillnav>*{top:4px;width:90px}",
-		".pillnav>:nth-child(1){left:4px}",
-		".pillnav>:nth-child(2){left:100px}",
-		".pillnav>.more{left:196px;width:48px;overflow:visible}",
-		".pillnav>:nth-child(4){left:250px}",
-		".pillnav>:nth-child(5){left:346px;width:100px}",
-		".pillnav>:nth-child(6){left:524px}",
-		".more>summary{display:block;height:48px;list-style:none;overflow:hidden}",
-		".more>div{position:absolute;top:54px;right:24px;width:160px;height:80px}",
-		".top__end{left:650px;width:350px;overflow:visible}",
+		".wf{position:relative;width:1000px;height:48px}",
+		".wf-brand,nav.wf-side,.wf-top{position:absolute;top:0;height:48px;margin:0;padding:0;border:0;overflow:hidden;white-space:nowrap}",
+		".wf-brand{left:0;width:120px}",
+		"nav.wf-side{left:126px;top:-4px;width:504px;height:120px}",
+		".wf-nav>a,.wf-foot>details{position:absolute;top:4px;width:90px;height:48px;margin:0;padding:0;border:0;overflow:hidden;white-space:nowrap}",
+		".wf-nav:not(.wf-nav--sys)>a:nth-child(1){left:4px}",
+		".wf-nav:not(.wf-nav--sys)>a:nth-child(2){left:100px}",
+		".wf-foot>details{left:196px;width:48px;overflow:visible}",
+		".wf-nav--sys>a:nth-child(1){left:250px}",
+		".wf-nav--sys>a:nth-child(2){left:346px;width:100px}",
+		".wf-nav--sys>a:nth-child(3){left:524px}",
+		"details>summary{display:block;height:48px;list-style:none;overflow:hidden}",
+		".wf-me b{display:block;width:100px;overflow:hidden;text-overflow:clip}",
+		"details>div{position:absolute;top:54px;right:24px;width:160px;height:80px}",
+		".wf-top{left:650px;box-sizing:content-box;width:350px;overflow:visible}",
+		`.wf-top:has(#live-status.${classes.join(".")}){padding-bottom:60px}`,
+		"body:has([data-theme-toggle][hidden]) .wf-top{padding-top:24px}",
+		".wf-top>*{position:absolute;top:0;height:48px;margin:0;padding:0;border:0;overflow:hidden;white-space:nowrap}",
 		"#live-status{left:-138px;width:100px}",
-		".top__end>.roundbtn{width:48px}",
-		"[data-theme-toggle]{left:0}",
 		".chip{left:56px;width:130px}",
-		".who{left:166px;width:130px}",
-		".who b{display:block;width:100px;overflow:hidden;text-overflow:clip}",
-		"#logout{left:302px}",
+		".wf-askbtn{left:166px;width:130px}",
+		".wf-crumbs{left:302px;width:48px}",
 		"main{margin-top:200px}",
 	].join("\n");
 }
 
 /**
  * The control as a doc `checkPages` serves and `checkShell` measures, and the verdict it must get: `liveStates` the
- * live pill's distinct `{ cls, word }` (the order the bar is read in), `retry` the Reconnecting one among them.
+ * live pill's distinct `{ cls, word }` (the order the shell is read in), `retry` the Reconnecting one among them.
  */
 export function controlDoc(liveStates, retry) {
 	const first = liveStates[0];
@@ -1368,40 +1363,39 @@ export function controlDoc(liveStates, retry) {
 	const steady = liveStates.find((s) => s.cls !== retry.cls);
 	if (!steady) throw new Error("the negative control needs a live state besides Reconnecting");
 	const expected = [
-		`the navigation's <a> "Spend" overlaps <span id="live-status" class="${first.cls}"> "${first.word}" by 60.0 x 48.0 px`,
-		`the top bar's <span class="chip"> "Read-only console" overlaps <span class="who"> "${CONTROL_NAME}" by 20.0 x 48.0 px`,
-		`the navigation's <a> "Fleet" is hidden: none of it shows`,
-		`the top bar is 108.0 px tall with the live pill reading ${retry.word} and 48.0 px with it reading ${steady.word} (theme button shown): it jumps when the live word changes`,
-		`the top bar is 48.0 px tall with the theme button shown and 72.0 px with it hidden (live pill reading ${first.word}): it jumps when the script reveals the button`,
+		`the sidebar's <a> "Spend" overlaps <span id="live-status" class="${first.cls}"> "${first.word}" by 60.0 x 48.0 px`,
+		`the top line's <span class="chip"> "Read-only console" overlaps <a class="wf-askbtn"> "Ask pi" by 20.0 x 48.0 px`,
+		`the sidebar's <a> "Fleet" is hidden: none of it shows`,
+		`the top line is 108.0 px tall with the live pill reading ${retry.word} and 48.0 px with it reading ${steady.word} (theme button shown): it jumps when the live word changes`,
+		`the top line is 48.0 px tall with the theme button shown and 72.0 px with it hidden (live pill reading ${first.word}): it jumps when the script reveals the button`,
 		"the signed-in name is cut off without an ellipsis (text-overflow: clip, overflow-x: hidden)",
 		"the signed-in name is cut off and has no title holding it whole",
-		"the open More menu is cut off at its bottom by an overflow box around it",
-		"the open More menu's right edge is 24.0 px left of its button's (it opens under its button, right edges aligned)",
+		"the open person menu is cut off at its bottom by an overflow box around it",
+		"the open person menu's right edge is 24.0 px left of its summary's (it opens under its summary, right edges aligned)",
 	];
-	return { id: "control", name: "the negative control", what: "a top bar built to break nine of the bar's rules", width: CONTROL_WIDTH, mobile: false, file: null, path: CONTROL_PATH, page: "control", role: "negative control", longest: true, html: controlHtml(first), css: controlCss(retry.cls), js: null, expected };
+	return { id: "control", name: "the negative control", what: "a shell built to break nine of the shell's rules", width: CONTROL_WIDTH, mobile: false, file: null, path: CONTROL_PATH, page: "control", role: "negative control", longest: true, html: controlHtml(first), css: controlCss(retry.cls), js: null, expected };
 }
 
 /**
- * THE PHONE'S NEGATIVE CONTROL, at `PHONE_CONTROL_WIDTH` as a phone: a bar of fixed px boxes built to fail four
- * sentences, the two rules round 3 found broken on a phone while every desktop rule held and the two reads this round
- * added. Its bar is 40 px taller while the live pill reads the LAST of the live words (keyed on its exact class list,
- * `phoneControlCss`; the last whose class list no other word shares, should two share one, which `liveStateProblems`
- * fails), so the height rule must be judged on a phone and with every word read; 20 px taller, and its page 432 px
- * wide, while its Parked count is emptied, so the read must vary the count and take the page's width in each read;
- * and its own script (`PHONE_CONTROL_JS`) shuts More in the task that opened it whenever its button is not wholly
- * inside the navigation's box, as round 3's script did, so the click must come with the button cut at the row's edge,
- * never scrolled into view first. Coordinates in the window (page padding 12): the pi-dispatch pill 12 to 112 and the
- * end 122 to 363 on the first row (12 to 60), the navigation a scroll box 12 to 363 on the second (68 to 116) holding
- * six 90 px pills, the Parked count inside the third, and More (48 px) after them.
+ * THE PHONE'S NEGATIVE CONTROL, at `PHONE_CONTROL_WIDTH` as a phone: a shell of fixed px boxes built to fail four
+ * sentences. Its top line is 40 px taller while the live pill reads the LAST of the live words (keyed on its exact class
+ * list, `phoneControlCss`; the last whose class list no other word shares, should two share one, which
+ * `liveStateProblems` fails), so the height rule must be judged on a phone and with every word read; 20 px taller, and
+ * its page 432 px wide, while its Tasks badge is emptied, so the read must vary the count and take the page's width in
+ * each read; and its own script (`PHONE_CONTROL_JS`) shuts the person menu in the task that opened it whenever its
+ * summary is not wholly inside the sidebar's box, so the click must come with the summary cut at the sidebar's edge,
+ * never scrolled into view first. Coordinates in the window (page padding 12): the sidebar a row 12 to 363 by 12 to 60
+ * that clips, holding the pi-dispatch mark, Home, Tasks with its badge, and the person menu (332 to 392, cut at 363);
+ * the top line below it, 104 px tall, holding the live pill.
  */
 export function phoneControlHtml(first) {
 	return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Width check: the phone's negative control</title><link rel="stylesheet" href="${PHONE_CONTROL_PATH}.css"><script src="${PHONE_CONTROL_PATH}.js" defer></script></head>
-<body data-page="control-phone"><div class="page"><header class="top"><a class="brandpill" href="#c">pi-dispatch</a><nav class="pillnav" aria-label="Console screens"><a href="#c">Overview</a><a href="#c">Runs</a><a href="#c">Parked<span id="p-nav-parked" data-panel><span class="count">${parkedCounts().drawn}</span></span></a><a href="#c">Fleet</a><a href="#c">Spend</a><a href="#c">Config</a><details class="more"><summary aria-label="More: Audit">M</summary><div><a href="#c">Audit</a></div></details></nav><div class="top__end"><span id="live-status" class="${first.cls}"><span data-live-word>${first.word}</span></span><button class="roundbtn" type="button" data-theme-toggle aria-label="Theme">T</button><button id="logout" class="roundbtn" type="button" aria-label="Sign out">S</button></div></header><main id="c"><h1>A phone's top bar built to fail</h1></main></div></body></html>
+<body data-page="control-phone"><div class="page"><div class="wf"><nav class="wf-side" aria-label="Console"><a class="wf-brand" href="#c">pi-dispatch</a><div class="wf-nav"><a href="#c">Home</a><a href="#c">Tasks<span id="p-nav-parked" data-panel><span class="wf-badge">${parkedCounts().drawn}</span></span></a></div><div class="wf-foot"><details class="wf-menu"><summary class="wf-me" aria-label="The person">op</summary><div><button type="button" data-theme-toggle aria-label="Theme">T</button><a href="#c">Sign out</a></div></details></div></nav><div class="wf-top"><span id="live-status" class="${first.cls}"><span data-live-word>${first.word}</span></span></div></div><main id="c"><h1>A phone's shell built to fail</h1></main></div></body></html>
 `;
 }
 
-/** The phone control's stylesheet (see `phoneControlHtml`); `keyCls` is the class list of the state its bar jumps with. */
+/** The phone control's stylesheet (see `phoneControlHtml`); `keyCls` is the class list of the state its top line jumps with. */
 export function phoneControlCss(keyCls) {
 	if (!/^[a-z][a-z0-9-]*(?: [a-z][a-z0-9-]*)*$/.test(String(keyCls))) throw new Error(`the live state's classes ${JSON.stringify(keyCls)} are not plain class names`);
 	return [
@@ -1410,54 +1404,47 @@ export function phoneControlCss(keyCls) {
 		"html,body{margin:0}",
 		"body{background:#fff;color:#000;font:13px/16px sans-serif}",
 		".page{padding:12px}",
-		".top{position:relative;box-sizing:content-box;width:351px;height:104px}",
-		`.top:has(#live-status[class="${keyCls}"]){padding-bottom:40px}`,
-		".top:has(#p-nav-parked:empty){padding-top:20px}",
+		".wf{position:relative;width:351px;height:160px}",
+		// A row that scrolls inside itself, as a phone's row of items is: the summary it cuts at its edge is in a scroll
+		// box that fits, so the page's own width rule has nothing to say about it, only the menu's rules do.
+		"nav.wf-side{position:absolute;left:0;top:0;width:351px;height:48px;overflow-x:auto;overflow-y:hidden;white-space:nowrap}",
+		"nav.wf-side>a,.wf-nav>a,.wf-foot>details{position:absolute;top:0;height:48px;margin:0;padding:0;border:0;overflow:hidden;white-space:nowrap}",
+		".wf-brand{left:0;width:100px}",
+		".wf-nav>a:nth-child(1){left:110px;width:90px}",
+		".wf-nav>a:nth-child(2){left:206px;width:90px}",
+		".wf-foot>details{left:320px;width:60px;overflow:visible}",
+		"details>summary{display:block;height:48px;list-style:none;overflow:hidden}",
+		"details>div{position:absolute;top:54px;right:0;width:160px;height:80px}",
+		".wf-top{position:absolute;left:0;top:56px;box-sizing:content-box;width:351px;height:104px}",
+		`.wf-top:has(#live-status[class="${keyCls}"]){padding-bottom:40px}`,
+		"body:has(#p-nav-parked:empty) .wf-top{padding-top:20px}",
 		"body:has(#p-nav-parked:empty) main{width:420px}",
-		".top>*,.top__end>*{position:absolute;top:0;height:48px;margin:0;padding:0;border:0;overflow:hidden;white-space:nowrap}",
-		".brandpill{left:0;width:100px}",
-		".top__end{left:110px;width:241px;overflow:visible}",
-		"#live-status{left:0;width:100px}",
-		".top__end>.roundbtn{width:48px}",
-		"[data-theme-toggle]{left:108px}",
-		"#logout{left:193px}",
-		".pillnav{left:0;top:56px;width:351px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}",
-		".pillnav::-webkit-scrollbar{display:none}",
-		".pillnav>*{position:absolute;top:0;width:90px;height:48px;overflow:hidden;white-space:nowrap}",
-		".pillnav>:nth-child(1){left:0}",
-		".pillnav>:nth-child(2){left:96px}",
-		".pillnav>:nth-child(3){left:192px}",
-		".pillnav>:nth-child(4){left:288px}",
-		".pillnav>:nth-child(5){left:384px}",
-		".pillnav>:nth-child(6){left:480px}",
-		".pillnav>.more{left:576px;width:48px;overflow:visible}",
-		".more>summary{display:block;height:48px;list-style:none;overflow:hidden}",
-		".more>div{position:absolute;top:54px;right:0;width:160px;height:80px}",
-		"main{margin-top:200px}",
+		"#live-status{position:absolute;left:0;top:0;width:100px;height:48px;margin:0;padding:0;overflow:hidden;white-space:nowrap}",
+		"main{margin-top:240px}",
 	].join("\n");
 }
 
 /**
- * The phone control's script, served as its `.js` under `script-src 'self'`: when More opens with its button not wholly
- * inside the navigation's box, it shuts it again in that same task, as round 3's `placeMore` did on a phone.
+ * The phone control's script, served as its `.js` under `script-src 'self'`: when the person menu opens with its summary
+ * not wholly inside the sidebar's box, it shuts it again in that same task.
  */
 export const PHONE_CONTROL_JS = `"use strict";
 (function () {
-	var more = document.querySelector("details.more");
-	var nav = document.querySelector("nav.pillnav");
-	if (!more || !nav) return;
-	more.addEventListener("toggle", function () {
-		if (!more.open) return;
-		var b = more.querySelector("summary").getBoundingClientRect();
-		var n = nav.getBoundingClientRect();
-		if (b.left < n.left || b.right > n.right) more.open = false;
+	var menu = document.querySelector("details.wf-menu");
+	var side = document.querySelector("nav.wf-side");
+	if (!menu || !side) return;
+	menu.addEventListener("toggle", function () {
+		if (!menu.open) return;
+		var b = menu.querySelector("summary").getBoundingClientRect();
+		var n = side.getBoundingClientRect();
+		if (b.left < n.left || b.right > n.right) menu.open = false;
 	});
 })();
 `;
 
 /**
  * The phone control as a doc, and the four sentences it must get: `liveStates` the live pill's distinct `{ cls, word }`
- * in the order the bar is read; the jump is the last state's whose class list is its own.
+ * in the order the shell is read; the jump is the last state's whose class list is its own.
  */
 export function phoneControlDoc(liveStates) {
 	const first = liveStates[0];
@@ -1465,12 +1452,12 @@ export function phoneControlDoc(liveStates) {
 	if (!first || !key || key === first) throw new Error("the phone's negative control needs a live state after the first whose classes are its own");
 	const { drawn } = parkedCounts();
 	const expected = [
-		"the page is 432 px wide at a 375 px viewport (no Parked count): it scrolls sideways",
-		`the top bar is 144.0 px tall with the live pill reading ${key.word} and 104.0 px with it reading ${first.word} (theme button shown, the Parked count at ${drawn}): it jumps when the live word changes`,
-		`the top bar is 124.0 px tall with no Parked count and 104.0 px with the Parked count at ${drawn} (live pill reading ${first.word}, theme button shown): it jumps when the Parked count changes`,
-		"a click on More did not open its menu",
+		"the page is 432 px wide at a 375 px viewport (no Tasks badge): it scrolls sideways",
+		`the top line is 144.0 px tall with the live pill reading ${key.word} and 104.0 px with it reading ${first.word} (theme button shown, the Tasks badge at ${drawn}): it jumps when the live word changes`,
+		`the top line is 124.0 px tall with no Tasks badge and 104.0 px with the Tasks badge at ${drawn} (live pill reading ${first.word}, theme button shown): it jumps when the Tasks badge changes`,
+		"a click on the person menu did not open it",
 	];
-	return { id: "control-phone", name: "the phone's negative control", what: "a phone's top bar built to jump with the last live word and with its Parked count emptied, to scroll sideways while it is emptied, and to shut More when it opens cut", width: PHONE_CONTROL_WIDTH, mobile: true, file: null, path: PHONE_CONTROL_PATH, page: "control-phone", role: "negative control", longest: false, html: phoneControlHtml(first), css: phoneControlCss(key.cls), js: PHONE_CONTROL_JS, expected };
+	return { id: "control-phone", name: "the phone's negative control", what: "a phone's shell built to jump with the last live word and with its badge emptied, to scroll sideways while it is emptied, and to shut its person menu when it opens cut", width: PHONE_CONTROL_WIDTH, mobile: true, file: null, path: PHONE_CONTROL_PATH, page: "control-phone", role: "negative control", longest: false, html: phoneControlHtml(first), css: phoneControlCss(key.cls), js: PHONE_CONTROL_JS, expected };
 }
 
 /**
@@ -1481,7 +1468,7 @@ export function phoneControlDoc(liveStates) {
  */
 export function controlVerdict(control) {
 	const name = control?.name ?? "the negative control";
-	if (!control || control.got === null || control.got === undefined) return { ok: false, problems: [`${name} (${control?.what ?? "a top bar built to break nine of the bar's rules"}) never ran, so a measure blind to what it breaks would pass every page`] };
+	if (!control || control.got === null || control.got === undefined) return { ok: false, problems: [`${name} (${control?.what ?? "a shell built to break nine of the shell's rules"}) never ran, so a measure blind to what it breaks would pass every page`] };
 	const missing = control.want.filter((w) => !control.got.includes(w));
 	const extra = control.got.filter((g) => !control.want.includes(g));
 	const problems = [...missing.map((w) => `${name} was not failed with: ${w}`), ...extra.map((g) => `${name} failed with what it was not built for: ${g}`)];
@@ -1766,26 +1753,37 @@ export function measureSource(width, slack) {
 }
 
 /**
- * The page half of `shellMetrics`, shared by the bar's and More's collectors: every element of `header.top` and its
- * ancestors below `<body>`, in document order (`list`), as `nodes` (`{ tag, id, cls, parent }`, `parent` an index or
- * -1), which of them is which part (`roles`, an index or -1 each, the parts found by the selectors the shell is drawn
- * with), and `snap()`, each one's box, `position`, `overflow` and, inside the bar, its label, read now. It decides
+ * The page half of `shellMetrics`, shared by the shell's and the person menu's collectors: every element of the
+ * sidebar (`nav.wf-side`), the top line (`.wf-top`) and the pi-dispatch mark (`.wf-brand`), with their ancestors below
+ * `<body>`, in document order (`list`), as `nodes` (`{ tag, id, cls, parent }`, `parent` an index or -1), which of them
+ * is which part (`roles`, an index or -1 each, the parts found by the selectors the shell is drawn with; `navItems` the
+ * sidebar's items inside its groups and `endItems` the top line's parts, as lists of indexes), and `snap()`, each one's
+ * box, `position`, `overflow` and, inside the shell, its label, read now. It decides
  * nothing: what clips what and which parts are judged is `shellMetrics`', where a test can reach it. The class is read
  * with each snapshot, since the live pill's changes from read to read.
  */
 const COLLECT = `
-	const top = document.querySelector("header.top");
+	const side = document.querySelector("nav.wf-side");
+	const top = document.querySelector(".wf-top");
+	const mark = document.querySelector(".wf-brand");
 	const list = [];
-	if (top) {
-		for (let a = top.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement) list.unshift(a);
-		list.push(top, ...top.querySelectorAll("*"));
+	const listed = new Set();
+	const add = (el) => { if (el && !listed.has(el)) { listed.add(el); list.push(el); } };
+	for (const root of [side, top, mark]) {
+		if (!root) continue;
+		const up = [];
+		for (let a = root.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement) up.unshift(a);
+		up.forEach(add);
+		add(root);
+		root.querySelectorAll("*").forEach(add);
 	}
 	const index = new Map(list.map((el, i) => [el, i]));
 	const at = (el) => (el && index.has(el) ? index.get(el) : -1);
-	const one = (selector) => (top ? at(top.querySelector(selector)) : -1);
-	const roles = { top: at(top), nav: one(".pillnav"), end: one(".top__end"), brand: one(".brandpill"), theme: one("[data-theme-toggle]"), name: one(".who b"), roleWord: one(".who small"), more: one("details.more"), summary: one("details.more > summary"), menu: one("details.more > :not(summary)") };
+	const one = (selector) => at(document.querySelector(selector));
+	const items = (root, selector) => (root ? [...root.querySelectorAll(selector)].map(at).filter((i) => i >= 0) : []);
+	const roles = { top: at(top), nav: at(side), end: at(top), brand: at(mark), lead: one(".wf-crumbs"), theme: one("[data-theme-toggle]"), name: one(".wf-me b"), roleWord: one(".wf-me small"), more: one("details.wf-menu"), summary: one("details.wf-menu > summary"), menu: one("details.wf-menu > :not(summary)"), navItems: items(side, ".wf-nav > a, .wf-navh, .wf-foot > *"), endItems: top ? [...top.children].map(at) : [] };
 	const nodes = list.map((el) => ({ tag: el.tagName.toLowerCase(), id: el.id || "", cls: el.getAttribute("class") || "", parent: at(el.parentElement) }));
-	const inBar = new Set(top ? [top, ...top.querySelectorAll("*")] : []);
+	const inBar = new Set([side, top, mark, ...(side ? side.querySelectorAll("*") : []), ...(top ? top.querySelectorAll("*") : [])].filter(Boolean));
 	const box = (r) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
 	const snap = () => list.map((el) => {
 		const cs = getComputedStyle(el);
@@ -1820,7 +1818,7 @@ export function barSource(states, counts) {
 	const pill = document.getElementById("live-status");
 	const word = pill ? pill.querySelector("[data-live-word]") : null;
 	const button = roles.theme >= 0 ? list[roles.theme] : null;
-	const panel = top.querySelector("#p-nav-parked");
+	const panel = document.querySelector("#p-nav-parked");
 	const lives = pill && word ? ${JSON.stringify(states)} : [null];
 	const themes = button ? [false, true] : [null];
 	const DRAWN = ${JSON.stringify(counts.drawn)};
@@ -1866,7 +1864,7 @@ export function barSource(states, counts) {
 		const el = i >= 0 ? list[i] : null;
 		if (!el) return null;
 		const cs = getComputedStyle(el);
-		const who = el.closest(".who");
+		const who = el.closest(".wf-me");
 		let title = null;
 		for (let a = el; a && (who ? who.contains(a) : a === el); a = a.parentElement) if (a.hasAttribute("title")) { title = a.getAttribute("title"); break; }
 		return { text: el.textContent, title, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, textOverflow: cs.textOverflow, overflowX: cs.overflowX };
@@ -1876,33 +1874,27 @@ export function barSource(states, counts) {
 }
 
 /**
- * The More menu opened and measured (`phone` for a window at most `PHONE_MAX` wide). Above a phone a plain click on its
- * button, whose row never scrolls. On a phone the hard case round 3 found: the navigation scrolled until the button is
- * cut in half at the row's right edge (as a reader's own scrolling leaves it), focus taken off whatever held it, two
- * frames so a scroll handler has run, then a bare `click()`, which moves no focus (an assistive technology's
- * activation, or Safari's), and the check never scrolls the button into view first: opening it must. Then two frames
- * (the script places the list in the frame after the click), the measure, and the menu shut again. Returns `{ opened,
- * cutFirst, nodes, roles, snap, width, height }` for `shellMetrics` (`cutFirst` whether the button was cut before the
- * click, null above a phone), or null when the bar has no More.
+ * The person menu opened and measured (`phone` for a window at most `PHONE_MAX` wide): a bare `click()` on its summary,
+ * which moves no focus (an assistive technology's activation, or Safari's), with nothing holding focus first and the
+ * summary never scrolled into view by the check. On a phone, where the sidebar is a row, the read also says whether the
+ * summary was cut at the sidebar's edge before the click (`cutFirst`, null above a phone). Then two frames, the measure,
+ * and the menu shut again. Returns `{ opened, cutFirst, nodes, roles, snap, width, height }` for `shellMetrics`, or
+ * null when the page draws no person menu.
  */
 export function moreSource(phone) {
 	return `(async () => {
 	const frames = () => new Promise((resolve) => { const cap = setTimeout(resolve, 500); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(cap); resolve(); })); });
-	const details = document.querySelector("header.top details.more");
+	const details = document.querySelector("details.wf-menu");
 	if (!details) return null;
 	const button = details.querySelector("summary");
 	let cutFirst = null;
 	if (button) {
-		const nav = ${phone ? `details.closest("nav")` : "null"};
-		if (nav) {
-			nav.scrollLeft = nav.scrollWidth;
-			const r0 = button.getBoundingClientRect();
-			const n0 = nav.getBoundingClientRect();
-			nav.scrollLeft -= n0.right - r0.left - r0.width / 2;
+		const side = ${phone ? `details.closest("nav")` : "null"};
+		if (side) {
 			if (document.activeElement && typeof document.activeElement.blur === "function") document.activeElement.blur();
 			await frames();
 			const r = button.getBoundingClientRect();
-			const n = nav.getBoundingClientRect();
+			const n = side.getBoundingClientRect();
 			cutFirst = r.left < n.left - ${EDGE_SLACK} || r.right > n.right + ${EDGE_SLACK};
 		}
 		button.click();
@@ -1916,20 +1908,20 @@ export function moreSource(phone) {
 }
 
 /**
- * The More menu's measure on a page whose scripts are off, after a real mouse click on its button (`checkNoScript`):
+ * The person menu's measure on a page whose scripts are off, after a real mouse click on its summary (`checkNoScript`):
  * synchronous, as no frame callback of the page's runs. Returns what `moreSource` does (`cutFirst` null), or null.
  * Exported, with `MORE_AT` and `THEME_HIDDEN_READ`, for the worker test's stubbed browser.
  */
 export const MORE_READ = `(() => {
-	const details = document.querySelector("header.top details.more");
+	const details = document.querySelector("details.wf-menu");
 	if (!details) return null;
 	${COLLECT}
 	return { opened: details.open, cutFirst: null, nodes, roles, snap: snap(), width: document.documentElement.clientWidth, height: document.documentElement.clientHeight };
 })()`;
 
-/** The centre of More's button in the window, for a real click (`checkNoScript`), or null when the bar has none. */
+/** The centre of the person menu's summary in the window, for a real click (`checkNoScript`), or null when there is none. */
 export const MORE_AT = `(() => {
-	const b = document.querySelector("header.top details.more > summary");
+	const b = document.querySelector("details.wf-menu > summary");
 	if (!b) return null;
 	const r = b.getBoundingClientRect();
 	return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };

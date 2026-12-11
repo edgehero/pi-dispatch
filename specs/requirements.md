@@ -2389,8 +2389,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     the sign-out was not confirmed (pressing Sign out again draws no second one), and a 200 that comes after that
     still goes to sign-in. A PAGE ACTS ONLY AS THE PERSON IT WAS DRAWN FOR. The browser's cookie is whoever signed in
     last in any of its tabs (a one-time link, anyone's, signs it in as that link's person), so every request a page's
-    script makes on its session's behalf says the person the page was drawn for, `<name>.<role>` from the top bar's
-    `.who`: both event streams in the query parameter `as` (`PERSON_PARAM`, which no page's own query takes, taken off
+    script makes on its session's behalf says the person the page was drawn for, `<name>.<role>` from the person menu's
+    `.wf-me` (the top bar's `.who` until #1356): both event streams in the query parameter `as` (`PERSON_PARAM`, which no page's own query takes, taken off
     before that query is parsed), every preview and confirm in the header `x-console-as` (`PERSON_HEADER`). After auth
     and before the role and the body, the server holds what the request says to the cookie's session byte for byte: a
     stream that says another person is refused 401 `{"error": PERSON_CHANGED_STREAM, "ended": "switched"}` ("this
@@ -2708,6 +2708,28 @@ writes retain their existing interactive confirmation. This adds no unattended p
   merge grant named as such, the residents and the dispatchers) with what starts each and its state, how many of each
   kind, and what of them is in shadow or paused. Kept pages (#1271), the timeline and a project's roadmap (#1254) and
   council (#1242) join their rows when built.
+- **AMENDED 2026-12-11 (#1356), the one shell**: every page shall be drawn in the one shell the owner decided on 9 Dec
+  (#1352, the WorkShell card), with no other layout and no switch between layouts. A sidebar shall hold pi-dispatch, Work
+  (Home, Tasks, Projects, Automations) and System (Runs, Fleet, Spend, Settings): the eight sections of #1259 under
+  their new words, each item opening its section's page and lighting where the page stands (`aria-current`), an item
+  whose page the role may not open left out. Tasks shall open the Parked inbox, its badge the Parked count, until #1357
+  builds the task board; New task shall not be drawn until #1358 builds what it opens. The sidebar's foot shall hold Ask
+  pi (an operator's, where a fleet chat is declared) and who is signed in, a menu that says the name and role (and
+  "remembered" on a remembered browser), when this session signed in, the theme button and Sign out. A top line shall
+  hold where the page stands (the section, and the page when it is not the section's first or is about one run, host
+  or resident), a search that opens the runs page with its words (a GET form, so it works without a script), the live
+  pill on a live page, the read-only chip on a read-only console and Ask pi; under it the page's head (its title, its
+  line, and on a page drawn once when it was drawn with Reload). A section's other pages shall be views under the head
+  until each page's own issue redraws it. On a phone (760 px or less) the sidebar shall be a row of the mark and the
+  person's avatar, the top line the live pill's slot alone (none where the page has no live pill), and a tab bar at the
+  window's foot shall hold Home, Tasks, Ask pi where there is one, and System (Runs); until the System page and Home
+  carry the other sections, the person menu shall list every section there. The top line's search shall say, before it
+  sends, the rule the runs page's search holds a word to (its field's `pattern` and `maxlength`), and send its words
+  trimmed. The pill bar, its Search button, its More menu and the title bar are gone: where an earlier
+  clause names them it now reads the sidebar's items, the top line's search, no More menu, and the head. Each page's
+  breakpoints shall hold the content width they were measured at beside the sidebar (`shell-geometry.mjs`), up to 988
+  px a page's phone layout. The health dot beside System and the projects listed under Projects are drawn by later
+  pull requests of #1356 (the health dot with the System page it opens; the projects with their tasks, #1309).
 - **Starters (2026-12-05, #1193)**: `/automation/starters` (the StarterGallery card: applied here with Undo, the nine, a starter from a
   folder or GitHub at one commit) and `/automation/starters/<name>` (the StarterApply card: its README drawn as text with no
   link followed, its parts, its apply form and its files), both viewer pages under Configuration, their forms an
@@ -4598,41 +4620,40 @@ writes retain their existing interactive confirmation. This adds no unattended p
     Content-Security-Policy violation; the computed `--canvas` is the theme's; and every `PAGES` name has a fixture for
     each role. A page is excused only through `WIDTH_PENDING`, a ratchet that can only shrink (a listed page that fits
     fails the run), empty since PR 1. And given every page in `PAGES` drawn by `renderPage`, with its data empty but for
-    a Parked count and the run page titled with a 120-character unbroken run id, for an operator, a viewer, an operator
+    the Tasks badge and the run page titled with a 120-character unbroken run id, for an operator, a viewer, an operator
     on a read-only console and the longest name `TOKEN_NAME_RE` allows (32 characters) on a read-only console, at 320
-    and 375 (as a phone) and 759, 760, 761, 800, 940, 1024, 1059, 1060, 1178, 1179, 1180, 1280, 1440, 1599, 1600, 1601, 1759, 1760 and 1761 CSS pixels, the bar read in every
-    combination of each live word, the theme button shown and hidden, and the Parked count as drawn, emptied and five
-    digits long: then the window is the one asked for (a phone's emulation read back from the page, not trusted from the
-    call that set it); the page never scrolls sideways (the same element rule, at the window's width, and its
-    `scrollWidth` in each of those reads); no two parts of the bar meet (each navigation item against the brand pill and
-    each part of the bar's end, the live pill, the theme button, the read-only chip, who is signed in and Sign out, and
-    those against each other), each judged by what it shows (its box and everything drawn inside it, each cut by what
-    clips it, so text spilling out of a fixed box counts); above 760 px every navigation item shows whole, its
-    focus ring included; at every width, a phone's included, the bar's height is the same in all of those reads; every
-    live word was read, and no two words are drawn with the same classes; from 1440 px the bar of a console that is not
-    read-only is one row; a signed-in name or role word cut off ends in an ellipsis and the title a reader gets there
-    holds it whole, and the longest name is cut off; where a bar draws a More menu (none since #1259), the menu, opened
-    by a click on its button (on a phone with the button cut in half at the navigation's edge, nothing focused and a click
-    that moves no focus, the button never scrolled into view by the check), opens with its button whole, focus ring
-    included, shows whole inside the viewport, covers no part of its button and, where the button shows, opens under it
-    (right edges within 1 px, its top 4 to 8 px below the button); and the browser reports no CSP violation. And given the
-    operator's overview at 1024 px with page scripts off, then it holds to the width rule, and a More menu it draws opens
-    under its button to a real mouse click. And given the two negative controls,
-    synthetic top bars of fixed px boxes loaded first in every run, one at 1024 px built to break nine named rules once
-    each (a 60 px overlap under the navigation and a 20 px one between two parts of the end, a hidden pill, a jump with
-    the live word and one with the theme button, a name cut off without an ellipsis and without a title, a More list cut
-    off and opened 24 px left of its button) and one at 375 px as a phone built to fail four (a jump with the last live
-    word and one with its Parked count emptied, a page that scrolls sideways only while the count is emptied, and a More
-    its own script shuts when opened with its button cut): then the check fails the first with exactly those nine
-    sentences and the second with exactly those four sentences, or the run fails, so a measure that stopped seeing one
-    of those thirteen cannot pass; the other rules are held by the worker test. It runs as a step of the required
+    and 375 (as a phone) and 759, 760, 761, 800, 940, 1024, 1059, 1060, 1179, 1180, 1181, 1280, 1440, 1600 and 1760 CSS
+    pixels, the one shell (the sidebar and the top line, issue #1356) read in every combination of each live word, the
+    theme button shown and hidden, and the badge as drawn, emptied and five digits long: then the window is the one
+    asked for (a phone's emulation read back from the page, not trusted from the call that set it); the page never
+    scrolls sideways (the same element rule, at the window's width, and its `scrollWidth` in each of those reads); no two
+    parts of the shell meet (each sidebar item against the pi-dispatch mark and each part of the top line, the crumbs,
+    the search, the live pill, the read-only chip and Ask pi, and those against each other), each judged by what it
+    shows (its box and everything drawn inside it, each cut by what clips it, so text spilling out of a fixed box
+    counts); above 760 px every sidebar item shows whole, its focus ring included; at every width, a phone's included,
+    the top line's height is the same in all of those reads; every live word was read, and no two words are drawn with
+    the same classes; above 760 px the top line is one row; a signed-in name or role word cut off ends in an ellipsis
+    and the title a reader gets there holds it whole, and the longest name is cut off; the person menu, opened by a
+    bare click on its summary (nothing focused, never scrolled into view by the check), opens with its summary whole,
+    focus ring included, shows whole inside the viewport, covers no part of its summary and, where the summary shows,
+    opens under it (right edges within 1 px, its top 4 to 8 px below the summary); and the browser reports no CSP
+    violation. And given the operator's overview at 1024 px with page scripts off, then it holds to the width rule, and
+    its person menu opens under its summary to a real mouse click. And given the two negative controls, synthetic shells
+    of fixed px boxes loaded first in every run, one at 1024 px built to break nine named rules once each (a 60 px
+    overlap of a sidebar item and the top line's live pill and a 20 px one between two parts of the top line, a hidden
+    sidebar item, a jump with the live word and one with the theme button, a name cut off without an ellipsis and
+    without a title, a person menu cut off and opened 24 px left of its summary) and one at 375 px as a phone built to
+    fail four (a jump with the last live word and one with its badge emptied, a page that scrolls sideways only while the
+    badge is emptied, and a person menu its own script shuts when opened with its summary cut): then the check fails the
+    first with exactly those nine sentences and the second with exactly those four sentences, or the run fails, so a
+    measure that stopped seeing one of those thirteen cannot pass; the other rules are held by the worker test. It runs as a step of the required
     `contract-tests` job, against Chrome for Testing at the exact version and sha256 `.github/chrome-for-testing.json`
     pins (the pin checked before the download, which takes https only, and the zip's sha256 before it is unzipped), with
     the time zone, the locale and the clock fixed; without a Chrome it skips locally and fails under `--require`, which
     CI passes. Tests: `.github/scripts/console-width-check.mjs --require` (in `.github/workflows/pi-upgrade-check.yml`),
     `worker/test/console-width-check.test.mjs` (its rules on constructed measures, each control's sentences worked out
-    from its geometry and lost by each weakened measure, the emulation probe and More's click run against stubbed
-    pages, the sweep's widths held to the bar's breakpoints, its pin, `--check-pin` through the real entry point on a
+    from its geometry and lost by each weakened measure, the emulation probe and the person menu's click run against
+    stubbed pages, the sweep's widths held to the one shell's breakpoints, its pin, `--check-pin` through the real entry point on a
     broken pin, its ratchet, its glue from the Chrome lookup to the exit code with the browser faked, the workflow step
     run as Actions runs it with its tools stubbed and held to exactly its four keys, and the workflow's comment, the
     docs and these specs held to its widths and its controls' counts). **AMENDED 2026-10-24 (#737 PR 2)**: the goldens
@@ -13228,3 +13249,4 @@ since every value in it is the console's and the person's.
 | 2026-12-10 (#1397: the job path for the Google AI Ultra plan) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, its Google AI Ultra bullet: a job or a resident on one of the plan's four models runs on the access token alone, on a job image declaring `googleAiUltraAuth` (with `subscriptionLease` and `credentialRefresh`, an older image refused before spend); the token is the one `Authorization` bearer of each request, a caller's own refused, the lease's deadline and expiry kept, renewals from the drop; a model outside the plan is `auth-model-not-offered`, and `run.maxSubscriptionUsd` is `auth-allowance-unmeasured` until the plan is priced at the Gemini API list price. The sentences that no job could use the plan are gone. Acceptance gains the runner's tests on the pinned pi, the preflight and processor gate tests and the allowance refusal. **`REQ-TOKEN-ACCOUNTING-AND-CAPS` UNCHANGED, checked**: a plan call is notional as any subscription call without paid extra usage. |
 | 2026-12-10 (#1397: the Google AI Ultra plan's quota evidence) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, its Google AI Ultra bullet: a monthly allowance refusal pauses the connection with a closed code read from Google's structured answer, never its message, until Google's reset, else a six-hour retest; a model outside the plan cools that model only. Acceptance gains the evidence table on the pinned pi, the real runner to admission, the monthly row's retest and the console. UNCHANGED, checked: `REQ-MODEL-POLICY` (the failover road is the one every quota refusal takes). |
 | 2026-12-10 (#1397: the plan's calls at the Gemini API list price) | **`REQ-TOKEN-ACCOUNTING-AND-CAPS` AMENDED**, clause (d) and its acceptance: the list price of a Google AI Ultra plan call, which pi prices at $0, is the Gemini API list price of the same model id, so the subscription allowance, a resident's day hold and the run's `costNotional` count the plan's calls, and a plan call that price cannot bound is refused before it is sent, never counted as 0; acceptance names the plan job admitted and stopped at its allowance and the call with no priced twin refused. **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, its Google AI Ultra bullet: a job whose trigger sets `run.maxSubscriptionUsd` is admitted and held to it, which replaces `auth-allowance-unmeasured` (the owner's decision 4; the reason never shipped in a release). UNCHANGED, checked: every other clause of both (the cost cap, the dollar windows, the billed counters and the plan's sign-in, job path and quota are as they were). **Code evidence**: image/runner/src/usage-meter.mjs; worker/src/subscription-runtime.mjs; image/runner/test/notional-twin.test.mjs; image/runner/test/google-ai-ultra-auth.test.mjs. |
+| 2026-12-11 (#1356, the one shell) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet "the one shell": every page in the WorkShell card's frame (the sidebar's Work and System items, Tasks opening the Parked inbox with its count, the person menu with when the session signed in, the top line with a search form to the runs page, the head, a section's other pages as views, a phone's tab bar), with no other layout, no New task until #1358, and each page's breakpoints held to the content they were measured on; clause (o) rewritten for the one shell's sweep (fifteen desktop widths, the sidebar and the top line read in every state, the person menu's click, each negative control a shell). The health dot and the projects under Projects are later pull requests of #1356. `REQ-CONSOLE-SECURITY`, `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-APPROVAL-GATES` UNCHANGED, checked: no route, write, audit row or role rule moved. **Code evidence**: admin/src/console/shell.mjs -> shellHtml, frameHtml; admin/src/console/sections.mjs -> SIDEBAR; admin/src/console/shell-geometry.mjs -> shellMedia; .github/scripts/console-width-check.mjs. |

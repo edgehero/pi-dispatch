@@ -1366,12 +1366,12 @@ test("signing in over a record that cannot be read says the browser may still re
   assert.match(w.shared.pageCtx.flash.body, new RegExp(`device revoke --id ${id}`));
 });
 
-test("an agent on Remembered browsers is told the page is people's, not operators'; the top bar marks a remembered browser for a phone too", async () => {
+test("an agent on Remembered browsers is told the page is people's, not operators'; the person menu marks a remembered browser for a phone too", async () => {
   const agent = String((await realPages.renderPage("devices", { data: {}, query: {}, session: { name: "bot", role: "agent", remembered: null } })).html);
   assert.match(agent, /This page is for people/);
   assert.doesNotMatch(agent, /for operators only/);
   const remembered = String((await realPages.renderPage("devices", { data: { devices: { devices: [], unreadable: 0, unreadableIds: [] } }, query: {}, session: { name: "rob", role: "operator", remembered: "3f9a1c0b7d2e" } })).html);
-  assert.match(remembered, /class="who who--remembered"/, "the avatar's ring, which a phone shows where it hides the words");
+  assert.match(remembered, /<summary class="wf-me wf-me--remembered"/, "the avatar's ring, which a phone shows where it hides the words");
 });
 
 test("signing in while the whole remembered-browser folder is unusable says the store could not be checked, never someone else", async (t) => {

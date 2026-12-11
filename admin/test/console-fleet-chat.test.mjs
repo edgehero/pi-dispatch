@@ -325,10 +325,11 @@ test("a page drawn by the server carries the fleet chat for an operator where on
   const op = await c.login(OP);
   const page = await c.send("GET", "/chat", { cookie: op });
   assert.equal(page.status, 200, page.text.slice(0, 200));
-  assert.match(page.text, /class="roundbtn top__chat"[^>]*aria-current="page"/, "the button, current on the chat page");
+  assert.match(page.text, /class="btn btn--sm wf-askbtn"[^>]*aria-current="page"/, "the top line's button, current on the chat page");
+  assert.match(page.text, /class="wf-ask"[^>]*aria-current="page"/, "and the sidebar's");
   const plain = await start({ residents: { block: () => ({ entries: {} }) } });
   const op2 = await plain.login(OP);
-  assert.doesNotMatch((await plain.send("GET", "/chat", { cookie: op2 })).text, /top__chat/, "none declared: no button");
+  assert.doesNotMatch((await plain.send("GET", "/chat", { cookie: op2 })).text, /wf-askbtn|class="wf-ask"/, "none declared: no button");
 });
 
 test("a page drawn by the server says the fleet chat's state in the dock's header, read with the rail's count; a state not read in time leaves the line hidden for the bundle (#1292)", async () => {

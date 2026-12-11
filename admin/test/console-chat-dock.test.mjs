@@ -47,16 +47,20 @@ test("the shell draws the button and the dock for an operator where a fleet chat
     return String((await renderPage(name, { session: { name: "ops", role }, query: parsed.query, data, fleetChat })).html);
   };
   const docked = await draw("residents");
-  assert.match(docked, /<div class="page page--chat-open">/);
-  assert.match(docked, /class="roundbtn top__chat"/);
+  assert.match(docked, /<div class="wf page--chat-open">/);
+  assert.match(docked, /<a class="btn btn--sm wf-askbtn" href="\/chat" data-chat-dock-toggle aria-expanded="true">/, "the top line's button");
+  assert.match(docked, /<div class="wf-foot"><a class="wf-ask" href="\/chat" data-chat-dock-toggle aria-expanded="true">/, "and the sidebar's, first at its foot");
   assert.match(docked, /<aside id="fc-dock"/);
-  assert.match(await draw("residents", { fleetChat: { declared: true, dock: "closed" } }), /<div class="page page--chat-closed">[^]*data-mode="closed"/);
+  assert.match(await draw("residents", { fleetChat: { declared: true, dock: "closed" } }), /<div class="wf page--chat-closed">[^]*data-mode="closed"/);
   const none = await draw("residents", { fleetChat: { declared: false, dock: "open" } });
-  assert.doesNotMatch(none, /top__chat|fc-dock/, "no fleet chat declared: nothing drawn, nothing moves");
-  assert.match(none, /<div class="page">/);
-  assert.doesNotMatch(await draw("residents", { role: "viewer", fleetChat: null }), /top__chat|fc-dock/);
+  assert.doesNotMatch(none, /wf-askbtn|wf-ask"|fc-dock/, "no fleet chat declared: nothing drawn, nothing moves");
+  assert.match(none, /<div class="wf">/);
+  assert.doesNotMatch(await draw("residents", { role: "viewer", fleetChat: null }), /wf-askbtn|wf-ask"|fc-dock/);
   const chatPage = await draw("chat");
-  assert.match(chatPage, /top__chat" href="\/chat" data-chat-dock-toggle aria-label="Fleet chat" title="Fleet chat" aria-current="page"/);
+  assert.match(chatPage, /<a class="btn btn--sm wf-askbtn" href="\/chat" data-chat-dock-toggle aria-current="page">/);
+  assert.match(chatPage, /<a class="wf-ask" href="\/chat" data-chat-dock-toggle aria-current="page">/);
+  // The phone's tab bar holds Ask pi too, current on the chat page.
+  assert.match(chatPage, /<nav class="wf-tabbar"[^>]*>[^]*<a href="\/chat" aria-current="page">[^]*?<span>Ask pi<\/span><\/a>/);
   assert.doesNotMatch(chatPage, /fc-dock/, "the chat page is the chat; no dock beside it");
 });
 

@@ -8,6 +8,7 @@ import { consoleSubscriptionFixture } from "./helpers/subscription-auth-fixture.
 import { subscriptionAuthForAgent } from "../src/subscription-auth-view.mjs";
 import { readConnections, modelConnections } from "../src/connections-view.mjs";
 import { readModelsView, modelsForAgent } from "../src/models-view.mjs";
+import { withoutShellSearch } from "./helpers/shell-search.mjs";
 
 const NOW = Date.UTC(2026, 9, 31, 12);
 const draw = (page, value, options = {}) => String((page === "connections" ? connectionsSubscriptionAuth : modelsSubscriptionQuota)({ role: "operator", readOnly: false, now: NOW, data: { now: NOW, [page]: { subscriptionAuth: value } }, ...options }));
@@ -113,7 +114,7 @@ test("agent Connections renders safely from the actual page projection instead o
   const data = await loadPageData("connections", {}, { now: () => NOW, fleet: { snapshot: async () => ({}) }, connections: async () => connections }, { role: "agent" });
   const result = await renderPage("connections", { session: { name: "agent", role: "agent" }, data, query: {} });
   assert.equal(result.status, 200); assert.match(String(result.html), /claude-work/); assert.match(String(result.html), /pi-anthropic-oauth@0.3.6/);
-  assert.doesNotMatch(String(result.html), /pi-dispatch auth|data-copy|<form|could not read this page/);
+  assert.doesNotMatch(withoutShellSearch(result.html), /pi-dispatch auth|data-copy|<form|could not read this page/);
   assert.match(String(result.html), /Limited Connections view/);
   assert.match(String(result.html), /not published in this agent view/);
 });

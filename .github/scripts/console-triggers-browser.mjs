@@ -1,5 +1,7 @@
 /** Trigger discovery and the read-only hypothetical checker under the real console CSP (#750).
  * Requests are intercepted in-page; endpoint authorization and receiver matching have separate integration tests. */
+// A page's phone layout serves up to PAGE_PHONE_MAX beside the sidebar (#1356); a device is emulated as a phone below 760.
+import { PAGE_PHONE_MAX } from "../../admin/src/console/shell-geometry.mjs";
 const ensure = (value, message) => { if (!value) throw new Error(message); };
 export async function checkTriggersBrowser({ browser, docs, origin, openPage, clockMs }) {
   const results = [];
@@ -18,7 +20,7 @@ export async function checkTriggersBrowser({ browser, docs, origin, openPage, cl
     } catch (e) { result.failures.push(`${name}: ${e.message}`); }
     finally { if(target) await target.close().catch(()=>{}); }
   }
-  for(const role of ["operator","viewer"]) for(const width of [390,800,1440]) for(const theme of ["light","dark"])
+  for(const role of ["operator","viewer"]) for(const width of [390,800,1024,1440]) for(const theme of ["light","dark"])
     await run(`layout-${role}-${width}-${theme}`,"triggers",role,async({evaluate})=>{
       const paint = await evaluate(`(()=>{
         const problems=[],f=document.querySelector('form[data-trigger-check]'),r=document.querySelector('[data-trigger-check-result]'),card=document.querySelector('.card');
@@ -30,7 +32,7 @@ export async function checkTriggersBrowser({ browser, docs, origin, openPage, cl
         const rows=[...document.querySelectorAll('.tr')];
         if(!rows.length)problems.push('rule rows absent');
         for(const row of rows){
-          for(const [selector,min] of [['.tr-when',${width<760?170:160}],['.tr-then',150],['.tr-status',${width<760?170:200}]]){
+          for(const [selector,min] of [['.tr-when',${width<=PAGE_PHONE_MAX?170:160}],['.tr-then',150],['.tr-status',${width<=PAGE_PHONE_MAX?170:200}]]){
             const e=row.querySelector(selector),box=e&&e.getBoundingClientRect(),style=e&&getComputedStyle(e);
             if(!visible(e)||box.width<min||parseFloat(style.fontSize)<12||box.height<16)problems.push(selector+' compressed or unreadable: '+(box&&Math.round(box.width)));
           }
@@ -40,7 +42,7 @@ export async function checkTriggersBrowser({ browser, docs, origin, openPage, cl
           if(flow){const style=getComputedStyle(flow),spent=row.classList.contains('tr--spent');if(color(style.backgroundColor)!==token(flow,spent?'surface-3':'primary')||color(style.color)!==token(flow,spent?'ink':'on-primary')||parseFloat(style.borderRadius)<20||flow.getBoundingClientRect().height<24)problems.push('flow pill tokens or geometry');}
         }
         const desktop=document.querySelector('.tr-week-desktop'),phone=document.querySelector('.tr-week-phone');
-        if(${width}<760){if(visible(desktop)||!visible(phone)||!phone.querySelector('.tr-next-fires')||!phone.textContent.includes('Next fires'))problems.push('phone schedule replacement');}
+        if(${width}<=${PAGE_PHONE_MAX}){if(visible(desktop)||!visible(phone)||!phone.querySelector('.tr-next-fires')||!phone.textContent.includes('Next fires'))problems.push('phone schedule replacement');}
         else{
           if(!visible(desktop)||visible(phone))problems.push('desktop schedule visibility');
           const axes=[...document.querySelectorAll('.wk-ax')],ticks=[...document.querySelectorAll('.wk-day')],legend=document.querySelector('.tr-week-key');

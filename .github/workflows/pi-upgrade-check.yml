@@ -560,21 +560,20 @@ jobs:
       # console's own security headers: a CSP violation, a page wider than the phone, an element past its
       # edge outside a scroll box that fits, or the wrong --canvas for the theme fails the step, and so the
       # required check. The goldens it loads are the ones the suite above pins byte for byte, so this sees
-      # exactly what the console serves. Then the top bar, the part that changes with the window: every page
-      # drawn for an operator, a viewer, a read-only console and the longest token name, at 320 and 375 px
-      # as a phone and at 759, 760, 761, 800, 940, 1024, 1059, 1060, 1178, 1179, 1180, 1280, 1440,
-      # 1599, 1600, 1601, 1759, 1760 and 1761 px, read with each live word, the
-      # theme button shown and hidden, and the Parked count as drawn, emptied and five digits long, fails on
-      # a page that scrolls sideways in any of those, any two parts of the bar that overlap, a navigation
-      # pill not shown whole above a phone's width, a bar whose height changes with any of them (a phone's
-      # too), a bar that is not one row from 1600 px on a console that is not read-only, a name or role word
-      # cut without an ellipsis or a title, or a More menu that a click (on a phone, with its button cut at
-      # the row's edge) does not open whole inside the window right under its own button; and More must open
-      # under its button with the page's script off too. Two negative controls run first, a bar built to
-      # break nine of those rules and a phone's bar built to break four (a jump with the last live word and
-      # one with its Parked count emptied, a page wide only while it is emptied, a More its own script shuts
-      # when clicked cut), and must fail with exactly their nine and four problems, so a measure gone blind
-      # to one of those thirteen cannot pass the real pages.
+      # exactly what the console serves. Then the one shell (issue #1356: the sidebar and the top line), the
+      # part that changes with the window: every page drawn for an operator, a viewer, a read-only console and
+      # the longest token name, at 320 and 375 px as a phone and at 759, 760, 761, 800, 940, 1024, 1059,
+      # 1060, 1179, 1180, 1181, 1280, 1440, 1600 and 1760 px, read with each live word, the theme button
+      # shown and hidden, and the Tasks badge as drawn, emptied and five digits long, fails on a page that
+      # scrolls sideways in any of those, any two parts of the shell that overlap, a sidebar item not shown
+      # whole above a phone's width, a top line whose height changes with any of them (a phone's too), a top
+      # line that is not one row above a phone, a name or role word cut without an ellipsis or a title, or a
+      # person menu that a click does not open whole inside the window right under its own summary; and the
+      # menu must open under its summary with the page's script off too. Two negative controls run first, a
+      # shell built to break nine of those rules and a phone's shell built to break four (a jump with the last
+      # live word and one with its badge emptied, a page wide only while it is emptied, a person menu its own
+      # script shuts when clicked cut), and must fail with exactly their nine and four problems, so a measure
+      # gone blind to one of those thirteen cannot pass the real pages.
       #
       # A STEP rather than a job, for the 399-day step's reason: a new job is a new required-check context
       # that only a branch-protection edit makes blocking. `success() || failure()` runs it after a red
@@ -599,7 +598,7 @@ jobs:
       # gives its bounded run 3 minutes for the pinned Chrome download, verification and unzip,
       # while a wait nothing ends still frees the job long before its overall deadline.
       # Quoted: unquoted, YAML reads " #737)" as a comment and the step is named "...(issue".
-      - name: "The console under its CSP at two phone widths and nineteen desktop widths (issue #737)"
+      - name: "The console under its CSP at two phone widths and fifteen desktop widths (issue #737)"
         if: (success() || failure()) && steps.install.outcome == 'success'
         timeout-minutes: 27
         run: |

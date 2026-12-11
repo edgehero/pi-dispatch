@@ -83,8 +83,6 @@ STATUS = {
     **{n: (PROPOSED, "#1193. A model login first, then the fleet chat sets up the rest; starters applied with your own models in one approval. Built instead as Setup's Setting up panel and each starter's page.") for n in ["SetupLogin", "SetupChat", "SetupQuestions", "SetupReady"]},
     **{n: (BUILT, "Built by #1193: nine starters, applied in one Confirm and undone in one, from this release, a folder or a pinned repository.") for n in ["StarterGallery", "StarterApply"]},
     "DispatcherShadow": (BUILT, "Built by #1097. Watch rules in, a fresh decision per admitted event, a journal with proof; shadow mode, nothing started."),
-    "ConsoleMap": (BUILT, "Built by #1259 (#1257, decided 6 Dec): every page in one of eight sections."),
-    "ConsoleNav": (BUILT, "Built by #1259 (#1257, decided 6 Dec); Kept pages, Timeline, Roadmap and Council join their rows with #1271, #1254 and #1242."),
     "ProjectsScreen": (BUILT, "Built by #1259 (#1257, decided 6 Dec); its roadmap and council parts come with #1254 and #1242."),
     "ProjectHome": (BUILT, "Built by #1259 (#1257, decided 6 Dec); its roadmap and council parts come with #1254 and #1242."),
     "AutomationScreen": (BUILT, "Built by #1259 (#1257, decided 6 Dec); its roadmap and council parts come with #1254 and #1242."),

@@ -9,6 +9,7 @@ import { ANSWERER_CSS, ANSWERER_CSS_SHA256 } from "../src/console/answerer-css.m
 import { AGENT_POLICY_CSS } from "../src/console/agent-policy-css.mjs";
 import { parseAuditQuery, auditQueryString, readAuditView } from "../src/console/audit-view.mjs";
 import { answererFixture, answererParkedRows, renderAnswererState } from "./helpers/answerer-goldens.mjs";
+import { withoutShellSearch } from "./helpers/shell-search.mjs";
 
 const AT = Date.parse("2026-10-31T12:00:00Z");
 
@@ -96,12 +97,14 @@ test("a read-only operator keeps sources and rule facts but has no answer, drop 
   const page = await renderAnswererState("populated", "operator", { now: AT, readOnly: true });
   assert.match(page, /docs\/CONTRIBUTING\.md/);
   assert.match(page, /example\/drafter/);
-  assert.ok(!page.includes("<form"));
+  // The top line's search is the shell's, a GET to the runs page on every page (issue #1356); no form of this page's.
+  const own = withoutShellSearch;
+  assert.ok(!own(page).includes("<form"));
   const rules = await renderAnswererState("rules", "operator", { now: AT, readOnly: true });
   assert.match(rules, /Only a person changes this rule, here/);
   assert.doesNotMatch(rules, /data-action="answer-rule-set"/, "a read-only console draws no rule form");
   assert.match(rules, /Remove convention/);
-  assert.ok(!rules.includes("<form"));
+  assert.ok(!own(rules).includes("<form"));
 });
 
 test("the rule detail route is operator-only, has no query authority and stays navigable without scripts", async () => {

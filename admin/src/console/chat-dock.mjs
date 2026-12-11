@@ -59,9 +59,16 @@ export function fleetChatDeclared(residents) {
   }
 }
 
-/** The top bar's chat button: the dock's toggle, a link to the chat page where no script runs. */
-export function chatButtonHtml({ mode = "open", here = false } = {}) {
-  return html`<a class="roundbtn top__chat" href="/chat" data-chat-dock-toggle aria-label="Fleet chat" title="Fleet chat"${here ? html` aria-current="page"` : html` aria-expanded="${mode === "closed" ? "false" : "true"}"`}>${ui.icon("comment")}</a>`;
+/**
+ * Ask pi (issue #1356, the WorkShell card): the dock's toggle, a link to the chat page where no script runs. Drawn twice,
+ * as the card draws it: in the top line (`wf-askbtn`, a small button) and at the sidebar's foot (`side`, `wf-ask`). Both
+ * toggle the one dock, and the script keeps both `aria-expanded` in step. On the chat page itself it marks the page.
+ */
+export function chatButtonHtml({ mode = "open", here = false, side = false } = {}) {
+  const state = here ? html` aria-current="page"` : html` aria-expanded="${mode === "closed" ? "false" : "true"}"`;
+  return side
+    ? html`<a class="wf-ask" href="/chat" data-chat-dock-toggle${state}>${ui.icon("comment")}<span>Ask pi</span></a>`
+    : html`<a class="btn btn--sm wf-askbtn" href="/chat" data-chat-dock-toggle${state}>${ui.icon("comment", { size: "sm" })}Ask pi</a>`;
 }
 
 /** The rail's count's element id, which its button names with `aria-describedby` while a count is drawn. */

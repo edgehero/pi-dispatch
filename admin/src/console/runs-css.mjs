@@ -62,7 +62,10 @@
  *   360 px for a table column).
  */
 
-/** bundle.css's phone breakpoint (`@media (max-width: 760px)`), as `page-css.mjs` `TOP_BAR.phoneMax` names it. */
+/**
+ * bundle.css's phone breakpoint (`@media (max-width: 760px)`), as `shell-geometry.mjs` `SHELL_LAYOUT.phoneMax` names it;
+ * the console serves it moved for the sidebar (`shellMedia`).
+ */
 export const RUNS_PHONE_MAX = 760;
 
 /**

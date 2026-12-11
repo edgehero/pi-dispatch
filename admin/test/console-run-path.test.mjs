@@ -229,7 +229,8 @@ test("the short link's not-found page: the run page's own card in the link's wor
     assert.ok(page.includes('name="q" value="acme/web#12"'), `${status}: the search holds the target`);
     assert.equal(page.split("acme/web#12").length - 1, 1, `${status}: the target once, as the search field's value`);
     assert.ok(page.includes(">Go to Runs</a>") && page.includes(">Go to Overview</a>"));
-    assert.deepEqual([...page.matchAll(/<a href="([^"]*)" aria-current="page">/g)].map((m) => m[1]), ["/runs"], "Runs current, as the run page's");
+    const side = /<nav class="wf-side"[^>]*>([^]*?)<\/nav>/.exec(page)[1];
+    assert.deepEqual([...side.matchAll(/<a href="([^"]*)" aria-current="page">/g)].map((m) => m[1]), ["/runs"], "Runs current in the sidebar, as the run page's");
   }
   assert.ok(RUN_PATH_SENTENCES.absent.sentence.includes(`newest ${RUNS_PAGE_EXAMINE_MAX.toLocaleString("en-US")} runs`), "the search's bound, from the reader's own constant");
   // The run id's 404 says what it said.
@@ -349,7 +350,7 @@ test("GET /run/<repository>/<number> with no run: the run page's not-found card,
   const page = await c.send({ path: "/run/acme/web/12", headers: { cookie: c.viewer, ...HTML } });
   assert.equal(page.status, 404);
   assert.ok(page.text.includes(RUN_PATH_SENTENCES.absent.heading) && page.text.includes('name="q" value="acme/web#12"'));
-  assert.ok(page.text.includes('class="pillnav"'), "the navigation stays");
+  assert.ok(page.text.includes('class="wf-side"'), "the sidebar stays");
   const json = await c.send({ path: "/run/acme/web/12", headers: { cookie: c.viewer } });
   assert.equal(json.status, 404);
   assert.deepEqual(json.json(), { error: RUN_PATH_SENTENCES.absent.sentence });
@@ -402,13 +403,13 @@ test("signed out, a short link goes to sign-in and comes back to itself; the run
 
 test("the run page's goldens: the short link beside the id for a forge run, a running job's too; none for a scheduled run or a newer release's record", () => {
   const golden = (key) => readFileSync(new URL(`./fixtures/console/${key}.html`, import.meta.url), "utf8");
-  const head = (doc) => /<div class="titlebar__lead">([\s\S]*?)<div class="titlebar__sub">/.exec(doc)?.[1] ?? "";
-  assert.equal(head(golden("run.operator")), '<a class="back" href="/runs"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-l"></use></svg>Runs</a><div class="titlebar__head"><h1>gh-2f6a</h1><a class="run-path" href="/run/acme/api/131" title="Opens the newest run on acme/api#131">/run/acme/api/131</a></div>');
+  const head = (doc) => /<div class="wf-head__lead">([\s\S]*?)<div class="wf-sub">/.exec(doc)?.[1] ?? "";
+  assert.equal(head(golden("run.operator")), '<div class="wf-head__title"><h1>gh-2f6a</h1><a class="run-path" href="/run/acme/api/131" title="Opens the newest run on acme/api#131">/run/acme/api/131</a></div>');
   assert.ok(head(golden("run.viewer")).includes('href="/run/acme/api/131"'), "a viewer's too");
   assert.ok(head(golden("panels/run-live-armed.operator")).includes('<a class="run-path" href="/run/acme/billing/259"'), "a running job's, from its live facts");
   assert.ok(head(golden("panels/run-loaded-left-out-overlay.operator")).includes('href="/run/acme/billing-ui/!403"'), "a merge request's");
   for (const key of ["panels/run-long-cron.operator", "panels/run-newer-record.operator"]) {
     const doc = golden(key);
-    assert.ok(!doc.includes("run-path") && !doc.includes("titlebar__head"), `${key}: no short link, and the title bar as before`);
+    assert.ok(!doc.includes("run-path") && !doc.includes("wf-head__title"), `${key}: no short link, and the head as before`);
   }
 });

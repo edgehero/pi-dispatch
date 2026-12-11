@@ -64,7 +64,7 @@ import { getLifecycleFeed } from "./lifecycle-api.mjs";
  * person; a page drawn for one person that went on acting with the cookie would preview and confirm as another while
  * its bar still named the first, and a stream reconnecting by itself would draw the other person's panels under it. So
  * every request a page's script makes on its session's behalf says the person the page was drawn for (`<name>.<role>`,
- * from the bar's `.who`): its event streams in the `as` query parameter (`PERSON_PARAM`, which no page's own query takes,
+ * from the person menu's `.wf-me`): its event streams in the `as` query parameter (`PERSON_PARAM`, which no page's own query takes,
  * so it is taken off before the page's query is parsed: an EventSource can send no header), its previews and confirms
  * in the `x-console-as` header (`PERSON_HEADER`). The dispatcher holds every value it is given to the session's own
  * person, byte for byte: a stream that says another is refused 401 with `PERSON_CHANGED_STREAM` and `ended:
@@ -956,7 +956,8 @@ function pageHandler(name) {
       query: parsed.query,
       // `remembered` is the device's short id, never its hash: the bar says the browser is remembered and the devices page marks it. `invited`: an
       // invitation's sign-in, which can never be remembered, so the devices page says that rather than how.
-      session: { name: ctx.session.name, role: ctx.session.role, remembered: ctx.session.deviceHash ? deviceIdOf(ctx.session.deviceHash) : null, ...(ctx.session.invited ? { invited: true } : {}) },
+      // `since` (issue #1356): when this session signed in, which the person menu says.
+      session: { name: ctx.session.name, role: ctx.session.role, remembered: ctx.session.deviceHash ? deviceIdOf(ctx.session.deviceHash) : null, ...(ctx.session.invited ? { invited: true } : {}), ...(Number.isFinite(ctx.session.createdAt) ? { since: ctx.session.createdAt } : {}) },
       offer,
       // Whether this browser could be remembered from here, so a page never tells a person to tick a box the sign-in page does not draw.
       rememberable: rememberRefusalHere(ctx.deps, ctx.req) ?? true,

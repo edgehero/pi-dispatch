@@ -27,6 +27,18 @@ export const SECTIONS = Object.freeze([
   Object.freeze({ id: "settings", label: "Settings", icon: "config", page: "config", tabs: Object.freeze([["secrets", "Secrets"], ["connections", "Connections"], ["devices", "Access"], ["audit", "Audit log", "operator"], ["updates", "Updates"]]) }),
 ]);
 
+/**
+ * The sidebar (issue #1356, the WorkShell card): the sections in the one layout's words and order. Work first (Home,
+ * Tasks, Projects, Automations), then System with its health line (Runs, Fleet, Spend, Settings). Each entry is
+ * `[sectionId, label, icon]`; its link is the section's `page` above, so a section moves in one place. Tasks opens the
+ * Parked inbox until #1357 builds the board, and Automations is the Automation section, renamed on the first layer.
+ * New task is left out until #1358 builds it: a button that opened nothing would be a dead end on every page.
+ */
+export const SIDEBAR = Object.freeze({
+  work: Object.freeze([["home", "Home", "home"], ["parked", "Tasks", "issue"], ["projects", "Projects", "folder"], ["automation", "Automations", "bolt"]]),
+  system: Object.freeze([["runs", "Runs", "runs"], ["fleet", "Fleet", "fleet"], ["spend", "Spend", "spend"], ["settings", "Settings", "config"]]),
+});
+
 /** A project's own tabs, on each of its pages: its Overview, its runs, and its settings (today's project page). */
 export const PROJECT_TABS = Object.freeze([["project-home", "Overview"], ["project-roadmap", "Roadmap"], ["project-runs", "Runs"], ["project", "Settings"]]);
 

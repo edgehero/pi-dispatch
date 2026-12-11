@@ -16,7 +16,8 @@ import { UPDATES_CSS } from "../src/console/updates-css.mjs";
 import { DEVICES_CSS } from "../src/console/devices-css.mjs";
 import { PROJECT_CSS } from "../src/console/project-css.mjs";
 import { CONFIG_CSS } from "../src/console/config-css.mjs";
-import { AUDIT_LAYOUT, OVERVIEW_LAYOUT, PAGE_CSS, SECONDARY_BTN, SHELL_CSS, TOP_BAR, cssBlocks, pageCss, scopeCss, selectorsOf, splitSelectors, stackRules } from "../src/console/page-css.mjs";
+import { AUDIT_LAYOUT, OVERVIEW_LAYOUT, PAGE_CSS, SECONDARY_BTN, SHELL_CSS, SHELL_LAYOUT, cssBlocks, pageCss, pagePhoneRules, scopeCss, selectorsOf, splitSelectors, stackRules } from "../src/console/page-css.mjs";
+import { FRAME_SIDES, SHELL_SIZES, contentWidth, shellMedia, windowWas } from "../src/console/shell-geometry.mjs";
 import { PULSE_CSS, PULSE_CSS_SHA256 } from "../src/console/pulse-css.mjs";
 import { PULSE_TOKENS, PULSE_TOKENS_SHA256, colorOf, tokenCss } from "../src/console/pulse-tokens.mjs";
 import { renderPage } from "../src/console/pages.mjs";
@@ -25,11 +26,11 @@ import { BTN_KINDS, SPEND_DOTS } from "../src/console/kit.mjs";
 import { CONFIRM_CLASSES } from "../src/console/confirm-view.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { LIVE_GLYPHS, LIVE_STATES } from "../src/console/shell.mjs";
-import { CONSOLE_CSS } from "../src/console/style.mjs";
+import { CONSOLE_CSS, PAGE_STYLESHEETS } from "../src/console/style.mjs";
 import { RUNS_CSS, RUNS_PHONE_MAX, RUNS_TABLE } from "../src/console/runs-css.mjs";
 import { PARKED_CSS, PARKED_LAYOUT, PARKED_PHONE_MAX, QCARD_CSS } from "../src/console/parked-css.mjs";
 import { RESIDENT_CSS, RESIDENT_PAGE_LAYOUT } from "../src/console/residents-css.mjs";
-import { FLEET_CHAT_CSS } from "../src/console/chat-css.mjs";
+import { CHAT_DOCK_PHONE_CSS, FLEET_CHAT_CSS } from "../src/console/chat-css.mjs";
 
 // The console's one stylesheet (issue #737): the design's tokens and bundle.css, pinned to the design files by hash, the
 // shell's own rules and page rules.
@@ -50,11 +51,15 @@ test("bundle.css and tokens.json are pasted verbatim: each module's text hashes 
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");
 });
 
-test("the stylesheet is the tokens, then bundle.css, the shell and pages, and it fetches nothing", () => {
-  assert.equal(CONSOLE_CSS, [tokenCss(), PULSE_CSS, SHELL_CSS, AGENT_POLICY_CSS, FLEET_CHAT_CSS, pageCss(), CONFIG_CSS, TRIGGERS_CSS, SECRETS_CSS, CONNECTIONS_CSS, UPDATES_CSS, DEVICES_CSS, PROJECT_CSS, MODELS_CSS, DISPATCHERS_CSS, SUBSCRIPTION_AUTH_CSS, PROVIDER_KEYS_CSS].join("\n"));
+test("the stylesheet is the tokens, then bundle.css, the shell and pages (their breakpoints moved for the sidebar), and it fetches nothing", () => {
+  assert.deepEqual(PAGE_STYLESHEETS, [AGENT_POLICY_CSS, FLEET_CHAT_CSS, pageCss(), CONFIG_CSS, TRIGGERS_CSS, SECRETS_CSS, CONNECTIONS_CSS, UPDATES_CSS, DEVICES_CSS, PROJECT_CSS, MODELS_CSS, DISPATCHERS_CSS, SUBSCRIPTION_AUTH_CSS, PROVIDER_KEYS_CSS]);
+  assert.equal(CONSOLE_CSS, [tokenCss(), PULSE_CSS, SHELL_CSS, ...PAGE_STYLESHEETS.map(shellMedia), CHAT_DOCK_PHONE_CSS].join("\n"));
+  // The dock's phone rules are the window's (it is fixed to the window), so they stand last and as written.
+  assert.match(CHAT_DOCK_PHONE_CSS, /^\n@media \(max-width: 760px\) \{/);
+  assert.equal(shellMedia(CHAT_DOCK_PHONE_CSS) === CHAT_DOCK_PHONE_CSS, false, "a page stylesheet's would have moved");
   assert.ok(CONSOLE_CSS.startsWith(tokenCss()), "the tokens come first, so every later rule reads them");
   assert.ok(CONSOLE_CSS.indexOf(PULSE_CSS) > tokenCss().length - 1, "bundle.css after the tokens");
-  assert.ok(CONSOLE_CSS.endsWith([TRIGGERS_CSS, SECRETS_CSS, CONNECTIONS_CSS, UPDATES_CSS, DEVICES_CSS, PROJECT_CSS, MODELS_CSS, DISPATCHERS_CSS, SUBSCRIPTION_AUTH_CSS, PROVIDER_KEYS_CSS].join("\n")), "the page rules follow the configuration, bundle and shell in their declared order");
+  assert.ok(CONSOLE_CSS.endsWith([...[TRIGGERS_CSS, SECRETS_CSS, CONNECTIONS_CSS, UPDATES_CSS, DEVICES_CSS, PROJECT_CSS, MODELS_CSS, DISPATCHERS_CSS, SUBSCRIPTION_AUTH_CSS, PROVIDER_KEYS_CSS].map(shellMedia), CHAT_DOCK_PHONE_CSS].join("\n")), "the page rules follow the configuration, bundle and shell in their declared order");
   assert.doesNotMatch(CONSOLE_CSS, /--pd-|\.legacy/);
   // Plain rules: no element a page could be broken out by, nothing loaded, no remote font or image.
   for (const needle of ["<", "@import", "url(", "expression(", "@font-face", "javascript:"]) assert.ok(!CONSOLE_CSS.includes(needle), `no ${needle}`);
@@ -100,7 +105,7 @@ test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR
   // The audit log's viewer refusal draws the error card inside the signed-in frame, on the audit page's body.
   assert.ok(PAGE_CSS.audit.endsWith(PAGE_CSS.error), "the audit page carries the error card's rules too");
   const served = pageCss();
-  assert.ok(CONSOLE_CSS.includes(served));
+  assert.ok(CONSOLE_CSS.includes(shellMedia(served)));
   for (const sel of selectorsOf(served)) assert.match(sel, /^body\[data-page="(?:project|project-roadmap|projects-timeline|projects-lists|trigger|sandbox-gateway|setup|sandboxes|zero-touch|insights(?:-budget-split|-capacity|-breakdown|-flows)?|login|login-code|error|audit|overview|run|runs|artifact|chat|starters|starter|parked|answer-rules|fleet|residents|resident|host|venue)"\](?:$|[ >])/, sel);
   for (const name of Object.keys(PAGE_CSS)) assert.ok(served.includes(`body[data-page="${name}"] `), name);
   assert.equal(scopeCss('body[data-page="runs"]', ".x .y{color:var(--ink)}\nbody{gap:0}"), 'body[data-page="runs"] .x .y{color:var(--ink)}\nbody[data-page="runs"]{gap:0}');
@@ -211,13 +216,7 @@ function mediaMatches(prelude, width) {
 
 const PHONE = "@media (max-width: 760px)";
 const DESKTOP = "@media not all and (max-width: 760px)";
-const NAV_BREAK = `${DESKTOP} @media (max-width: 1179px)`;
-const ONE_ROW = "@media (min-width: 1600px)";
-const ONE_ROW_RO = "@media (min-width: 1760px)";
-/** The bands the Search button is left off a desktop bar in: just past each width where the bar's end is tightest. */
-const SEARCH_OFF_RO = `${DESKTOP} @media not all and (min-width: 817px)`;
-const SEARCH_OFF = `${ONE_ROW} @media not all and (min-width: 1656px)`;
-const SEARCH_OFF_ONE_ROW_RO = `${ONE_ROW_RO} @media not all and (min-width: 1816px)`;
+const BAND = "@media (min-width: 761px) and (max-width: 988px)";
 const SHELL = rulesOf(SHELL_CSS);
 
 /** The write flow's markup, as written (the Undo row's parts). */
@@ -233,112 +232,86 @@ function contrast(a, b) {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-test("the top bar's breakpoints follow the viewport and the read-only class alone: phone, two rows, one row", () => {
-  assert.deepEqual(TOP_BAR, { phoneMax: 760, navBreakMax: 1179, oneRowMin: 1600, oneRowReadOnlyMin: 1760, searchRoom: 56 });
-  assert.ok(Object.isFrozen(TOP_BAR));
-  // The phone is bundle.css's own: its breakpoint, its scrolling row; above it bundle.css's navigation is no scroll box.
-  assert.ok(PULSE_CSS.includes(`@media (max-width: ${TOP_BAR.phoneMax}px) {`));
-  assert.match(PULSE_CSS, /@media \(max-width: 760px\) \{[^]*\.pillnav \{ order: 3; width: 100%; overflow-x: auto;/, "bundle.css's phone row");
-  assert.match(PULSE_CSS, /\n\.pillnav \{ display: flex; gap: 6px; min-width: 0; \}\n/, "and nothing else in it scrolls");
-  // Exactly these media blocks, each named from TOP_BAR: no rule keyed to anything the script changes.
-  assert.deepEqual(Object.keys(SHELL.media), [DESKTOP, NAV_BREAK, ONE_ROW, ONE_ROW_RO, SEARCH_OFF_RO, SEARCH_OFF, SEARCH_OFF_ONE_ROW_RO, PHONE]);
-  assert.ok(SHELL_CSS.includes(`\n${DESKTOP}{@media (max-width: ${TOP_BAR.navBreakMax}px){`), "the navigation's break nested inside the desktop's own query");
-  // Above the phone the navigation never scrolls: no overflow on it anywhere but the phone block.
-  for (const [where, rules] of [["top", SHELL.top], ...Object.entries(SHELL.media).filter(([m]) => m !== PHONE)]) {
-    for (const [sel, d] of Object.entries(rules)) if (sel.includes("pillnav")) assert.ok(!Object.keys(d).some((p) => p.startsWith("overflow") || p === "scrollbar-width"), `${where} ${sel}: no scroll box above a phone`);
-  }
+test("the one shell's breakpoints are bundle.css's: a phone, and the sidebar's narrow width; the shell's own rules key on nothing else", () => {
+  assert.deepEqual(SHELL_LAYOUT, { phoneMax: 760, narrowMax: 1180 });
+  assert.deepEqual(SHELL_SIZES, { side: 248, sideNarrow: 220, sides: 56 });
+  assert.ok(Object.isFrozen(SHELL_LAYOUT) && Object.isFrozen(SHELL_SIZES));
+  // Each number is bundle.css's own: the sidebar's two widths, `.wf-main`'s sides, and the two blocks that change them.
+  assert.match(PULSE_CSS, /\n\.wf \{ display: grid; grid-template-columns: 248px minmax\(0, 1fr\);/);
+  assert.match(PULSE_CSS, /\n@media \(max-width: 1180px\) \{[^]*?\n {2}\.wf \{ grid-template-columns: 220px minmax\(0, 1fr\); \}/);
+  assert.match(PULSE_CSS, /\n\.wf-main \{[^}]*padding: 18px 28px 40px; \}/);
+  assert.equal(SHELL_SIZES.sides, 2 * 28);
+  assert.ok(PULSE_CSS.includes(`@media (max-width: ${SHELL_LAYOUT.phoneMax}px) {`) && PULSE_CSS.includes(`@media (max-width: ${SHELL_LAYOUT.narrowMax}px) {`));
+  // The shell's own blocks: between a phone and the window its content was a phone's, and a phone.
+  assert.deepEqual(Object.keys(SHELL.media), [BAND, PHONE]);
+  // No rule for the pill bar, its More menu, its end or its title bar: the one shell drew them out.
+  for (const sel of selectorsOf(SHELL_CSS)) assert.doesNotMatch(sel, /\.top(?![\w-])|top__|pillnav|\.who(?![\w-])|titlebar|details\.more|brandpill/, sel);
 });
 
-test("the media queries cover every width, fractional ones too: the desktop's rules apply exactly where the phone's do not", () => {
-  // The third review's gap: a window 760.5 CSS px wide (a zoomed or scaled display) matched neither a max-width: 760px
-  // nor a min-width: 761px block, and drew the bundle's bare row.
-  assert.deepEqual([mediaMatches(PHONE, 760.5), mediaMatches("@media (min-width: 761px)", 760.5)], [false, false], "the old pair's gap, as this reader sees it");
-  for (let tenths = 3000; tenths <= 20000; tenths += 1) {
-    const w = tenths / 10;
-    const on = Object.fromEntries(Object.keys(SHELL.media).map((m) => [m, mediaMatches(m, w)]));
-    assert.notEqual(on[PHONE], on[DESKTOP], `${w}px: the phone's or the desktop's, never both or neither`);
-    assert.equal(on[NAV_BREAK], on[DESKTOP] && w <= TOP_BAR.navBreakMax, `${w}px: the navigation breaks on a desktop up to ${TOP_BAR.navBreakMax}px`);
-    assert.equal(on[ONE_ROW], w >= TOP_BAR.oneRowMin, `${w}px: one row`);
-    assert.equal(on[ONE_ROW_RO], w >= TOP_BAR.oneRowReadOnlyMin, `${w}px: one row, read-only`);
-    assert.equal(on[SEARCH_OFF_RO], w > TOP_BAR.phoneMax && w < TOP_BAR.phoneMax + 1 + TOP_BAR.searchRoom, `${w}px: a read-only bar just above a phone`);
-    assert.equal(on[SEARCH_OFF], w >= TOP_BAR.oneRowMin && w < TOP_BAR.oneRowMin + TOP_BAR.searchRoom, `${w}px: just past one row`);
-    assert.equal(on[SEARCH_OFF_ONE_ROW_RO], w >= TOP_BAR.oneRowReadOnlyMin && w < TOP_BAR.oneRowReadOnlyMin + TOP_BAR.searchRoom, `${w}px: just past one row, read-only`);
-  }
+test("the sidebar: Tasks' badge takes no room while it is empty; the person's name and role are cut with an ellipsis, on one line each", () => {
+  assert.deepEqual(SHELL.top[".wf-nav [data-panel]"], { display: "inline-flex", "margin-left": "auto" }, "at the item's end, as the card draws the badge");
+  assert.deepEqual(SHELL.top[".wf-nav [data-panel]:empty"], { display: "none" }, "an empty count leaves no gap in its item");
+  assert.deepEqual(SHELL.top[".wf-me>span:last-child"], { "min-width": "0" });
+  assert.deepEqual(SHELL.top[".wf-me b,.wf-me small"], { overflow: "hidden", "text-overflow": "ellipsis", "white-space": "nowrap" });
+  assert.match(PULSE_CSS, /\n\.wf-me > span:last-child \{ display: grid; \}/, "name over role, one column");
 });
 
-test("above a phone the bar is a grid: the pi-dispatch pill and the end, then the navigation wrapping across the width; one row from 1600 (1760 read-only)", () => {
-  assert.deepEqual(SHELL.media[DESKTOP], {
-    ".top": { display: "grid", "grid-template-columns": "max-content minmax(0,1fr)", gap: "var(--space-3)" },
-    ".top>.brandpill": { "grid-row": "1", "grid-column": "1" },
-    ".top__end": { "grid-row": "1", "grid-column": "2", "min-width": "0", "margin-left": "0", "justify-content": "flex-end" },
-    ".pillnav": { "grid-row": "2", "grid-column": "1/-1", "flex-wrap": "wrap" },
-  });
-  // Below 1180 the navigation breaks after its fourth pill whatever the Parked count says: a count that appears cannot
-  // push a pill onto a new line. The break is a full-width zero-height item between the two orders, 6px tall, the gap.
-  assert.deepEqual(SHELL.media[NAV_BREAK], {
-    ".pillnav": { "row-gap": "0" },
-    ".pillnav>:nth-child(-n+4)": { order: "1" },
-    ".pillnav::after": { content: '""', order: "2", "flex-basis": "100%", height: "6px" },
-    ".pillnav>:nth-child(n+5)": { order: "3" },
-  });
-  const oneRow = { "grid-template-columns": "max-content max-content minmax(0,1fr)" };
-  assert.deepEqual(SHELL.media[ONE_ROW], {
-    ".top:not(.top--ro)": oneRow,
-    ".top:not(.top--ro)>.pillnav": { "grid-row": "1", "grid-column": "2" },
-    ".top:not(.top--ro)>.top__end": { "grid-column": "3" },
-  });
-  assert.deepEqual(SHELL.media[ONE_ROW_RO], {
-    ".top--ro": oneRow,
-    ".top--ro>.pillnav": { "grid-row": "1", "grid-column": "2" },
-    ".top--ro>.top__end": { "grid-column": "3" },
-  });
-  // Inside the end only the name gives way: every other part keeps its size, the name's column shrinks to nothing and
-  // its two lines are cut with an ellipsis, never wider than 160px.
-  assert.deepEqual(SHELL.top[".top__end>*"], { flex: "none" });
-  assert.deepEqual(SHELL.top[".top__end>.who"], { flex: "0 1 auto", "min-width": "0" });
-  assert.deepEqual(SHELL.top[".who>span:first-child"], { flex: "0 1 auto", "min-width": "0", "max-width": "160px" });
-  assert.deepEqual(SHELL.top[".who b,.who small"], { "max-width": "100%", overflow: "hidden", "text-overflow": "ellipsis" });
-  assert.match(PULSE_CSS, /\.who \{[^}]*white-space: nowrap; \}/, "on one line each, as the ellipsis needs");
-  assert.deepEqual(SHELL.top[".top"], { position: "relative" });
-  assert.deepEqual(SHELL.top[".pillnav>a"], { position: "relative", flex: "none" }, "a pill keeps its size and contains its own visually hidden text");
-  assert.deepEqual(SHELL.top[".pillnav [data-panel]:empty"], { display: "none" }, "an empty Parked count leaves no gap in its pill");
-  assert.deepEqual(SHELL.top[".pillnav [data-panel]"], { display: "inline-flex" });
+test("the crumbs give way: the last is cut with an ellipsis, the ones before it keep their words, a focused link's ring inside the box", () => {
+  assert.match(PULSE_CSS, /\n\.wf-crumbs \{ display: flex;[^}]*min-width: 0;[^}]*white-space: nowrap; \}/, "bundle.css keeps them on one line, and lets the row shrink them");
+  assert.deepEqual(SHELL.top[".wf-crumbs"], { overflow: "hidden", margin: "-4px", padding: "4px" });
+  assert.deepEqual(SHELL.top[".wf-crumbs>*"], { flex: "none" });
+  assert.deepEqual(SHELL.top[".wf-crumbs>[aria-current]"], { flex: "0 1 auto", "min-width": "0", overflow: "hidden", "text-overflow": "ellipsis" });
+  // 4 px is the ring bundle.css draws around a focused link.
+  assert.match(PULSE_CSS, /:focus-visible \{ outline: 2px solid var\(--focus\); outline-offset: 2px; \}/);
 });
 
-test("the Search button is left off a desktop bar for its own width past each place the end is tightest, and off a phone's", async () => {
-  // Its room is its own size and the end's gap between parts, both tokens bundle.css reads.
-  assert.match(PULSE_CSS, /\n\.roundbtn \{[^}]*width: var\(--control-h\); height: var\(--control-h\);/);
-  assert.match(PULSE_CSS, /\n\.top__end \{[^}]*gap: var\(--space-2\);/);
-  const px = (name) => Number(new RegExp(`--${name}:(\\d+)px`).exec(tokenCss())[1]);
-  assert.equal(TOP_BAR.searchRoom, px("control-h") + px("space-2"));
-  assert.deepEqual(SHELL.media[SEARCH_OFF_RO], { ".top--ro .top__search": { display: "none" } });
-  assert.deepEqual(SHELL.media[SEARCH_OFF], { ".top:not(.top--ro) .top__search": { display: "none" } });
-  assert.deepEqual(SHELL.media[SEARCH_OFF_ONE_ROW_RO], { ".top--ro .top__search": { display: "none" } });
-  // On a phone bundle.css hides it in the bar's end, by the class the card gives it.
-  assert.match(PULSE_CSS, /\n {2}\.top__end \.live, \.top__end \.who > span:first-child, \.top__end \.hide-phone \{ display: none; \}/);
-  const page = String((await renderPage("fleet", { query: {}, session: { name: "ops", role: "operator" }, readOnly: true, data: { now: 0, env: {} }, theme: null })).html);
-  assert.ok(page.includes('<div class="top__end"><a class="roundbtn hide-phone top__search" href="/runs#q"'), "the class these rules key on, in the bar's end");
+test("between a phone and 988 px a page's parts take bundle.css's phone layout, every rule of it but the frame's", () => {
+  assert.equal(BAND, `@media (min-width: ${SHELL_LAYOUT.phoneMax + 1}px) and (max-width: ${windowWas(SHELL_LAYOUT.phoneMax)}px)`);
+  assert.equal(windowWas(SHELL_LAYOUT.phoneMax), 988, "where the content is the 712 px a 760 px window left beside no sidebar");
+  const B = SHELL.media[BAND];
+  // Read from bundle.css's phone blocks (`pagePhoneRules`): every rule but the old bar's and the one shell's own.
+  const page = rulesOf(pagePhoneRules()).top;
+  for (const [sel, d] of Object.entries(page)) if (sel !== ".wf-views") assert.deepEqual(B[sel], d, sel);
+  // Except the views row, which wraps there rather than scroll sideways out of a mouse's reach (a phone's scrolls).
+  assert.deepEqual(page[".wf-views"], { gap: "16px", "overflow-x": "auto" });
+  assert.deepEqual(B[".wf-views"], { "flex-wrap": "wrap", "overflow-x": "visible" }, "the later rule, over bundle.css's");
+  assert.ok(SHELL_CSS.indexOf(".wf-views{flex-wrap:wrap;overflow-x:visible}") > SHELL_CSS.indexOf(".wf-views{gap: 16px; overflow-x: auto;}"), "after it");
+  for (const sel of [".cards-4, .cards-3, .cards-2, .cols, .cols--wide-side", ".wf-views", ".tbl--stack tr", ".filterbar--collapsible > :not(.filterbar__toggle):not(.search)", ".hostrow"]) assert.ok(Object.hasOwn(page, sel), sel);
+  for (const sel of Object.keys(page)) assert.doesNotMatch(sel, /^\.(?:page|top|brandpill|pillnav|who|roundbtn|titlebar|wf|wf-side|wf-brand|wf-new|wf-main|wf-top|wf-head|wf-tabbar|wf-tab-new)(?:__\w+)?(?:--\w+)?(?![\w-])/, `${sel}: the frame's, never the band's`);
+  const all = cssBlocks(PULSE_CSS).filter((b) => b.prelude === "@media (max-width: 760px)").flatMap((b) => cssBlocks(b.body));
+  assert.ok(Object.keys(page).length > 40 && Object.keys(page).length < all.length, "most of bundle.css's phone rules, and not its frame's");
+  // The project page's chart labels at their phone size from the content, not the window (see SHELL_CSS's header), and
+  // ahead of the project page's own rule, which the stylesheet serves later.
+  assert.deepEqual(B[".proj-chart .proj-axis"], { "font-size": "calc(41.32px - 3vw)" });
+  assert.equal(Object.keys(B).length, Object.keys(page).length + 1, "nothing else");
+  // Every window in the band is one where the content is narrower than any desktop page had before the sidebar.
+  for (let w = SHELL_LAYOUT.phoneMax + 1; w <= windowWas(SHELL_LAYOUT.phoneMax); w += 1) assert.ok(contentWidth(w) <= SHELL_LAYOUT.phoneMax - FRAME_SIDES, `${w}`);
+  assert.ok(contentWidth(windowWas(SHELL_LAYOUT.phoneMax) + 1) > SHELL_LAYOUT.phoneMax - FRAME_SIDES);
 });
 
-test("the classes those rules key on are the shell's: top--ro on a read-only console's bar alone, and the cut name and role's title", async () => {
-  const draw = async (readOnly, name, role = "operator") => String((await renderPage("fleet", { query: {}, session: { name, role }, readOnly, data: { now: 0, env: {} }, theme: null })).html);
-  const LONG = "Wilhelmina Featherstonehaugh-Smy";
-  // Name and role share one column as wide as the wider of the two, so the longer is cut first; the block's title holds both.
-  assert.match(await draw(true, LONG), new RegExp(`<header class="top top--ro">[^]*<span class="who" data-name="${LONG}" data-role="operator" title="${LONG}, Operator"><span><b>${LONG}</b><small>Operator</small></span>`));
-  assert.match(await draw(false, "ops"), /<header class="top"><a class="brandpill"[^]*<span class="who" data-name="ops" data-role="operator" title="ops, Operator"><span><b>ops<\/b><small>Operator<\/small><\/span>/);
-  assert.match(await draw(false, "watcher", "viewer"), /<span class="who" data-name="watcher" data-role="viewer" title="watcher, Viewer">/);
-  assert.match(PULSE_CSS, /\.who > span:first-child \{ display: flex; flex-direction: column; align-items: flex-end; \}/, "name over role, one column");
-  assert.ok(SHELL_CSS.includes(".top--ro{") && SHELL_CSS.includes(".top:not(.top--ro){"));
+test("on a phone the shell keeps the person in the sidebar's row, the avatar alone, and Ask pi in the tab bar", () => {
+  assert.match(PULSE_CSS, /@media \(max-width: 760px\) \{[^]*\n {2}\.wf-side \.wf-nav, \.wf-side \.wf-navh, \.wf-side \.wf-foot \{ display: none; \}/, "bundle.css hides the foot there, Sign out and the theme with it");
+  const P = SHELL.media[PHONE];
+  assert.deepEqual(P[".wf-side .wf-foot"], { display: "flex", "align-items": "flex-start", margin: "0 0 0 auto", padding: "0", border: "0", position: "relative" });
+  // The menu opens under the avatar over the page, so the row never grows with it, nor the mark drops to its middle.
+  assert.deepEqual(P[".wf-side .wf-menu__b"], { position: "absolute", right: "0", top: "100%", "z-index": "40", width: "max-content", "min-width": "220px", "max-width": "calc(100vw - 32px)", border: "1px solid var(--line)" });
+  assert.deepEqual(P[".wf-side"], { "align-items": "flex-start" });
+  // A short page's spare height goes to <main>, never to the row or the tab bar; a head's end starts at its line's start.
+  assert.deepEqual(P[".wf"], { "grid-template-rows": "auto 1fr auto" });
+  assert.deepEqual(SHELL.top[".wf"], { "min-height": "100vh" });
+  assert.deepEqual(P[".wf-head__end"], { "margin-left": "0" });
+  assert.deepEqual(P[".wf-side .wf-ask"], { display: "none" });
+  assert.deepEqual(P[".wf-me>span:last-child"], { position: "absolute", width: "1px", height: "1px", margin: "-1px", overflow: "hidden", "clip-path": "inset(50%)", "white-space": "nowrap" }, "the name and role hidden from view, kept for a screen reader");
+  // Every section in the person menu there (shown on a phone alone), the tab bar at the window's foot, a top line with
+  // no live pill taking no row, and a view tab's ring inside it where its row scrolls.
+  assert.deepEqual(SHELL.top[".wf-menu__nav"], { display: "none" });
+  assert.deepEqual(P[".wf-menu__nav"], { display: "grid", gap: "2px", "padding-bottom": "6px", "margin-bottom": "4px", "border-bottom": "1px solid var(--line)" });
+  assert.deepEqual(P[".wf-tabbar"], { position: "sticky", bottom: "0", "z-index": "20" });
+  assert.deepEqual(P[".wf-top:not(:has(>.live))"], { display: "none" });
+  assert.deepEqual(P[".wf-views a:focus-visible"], { "outline-offset": "-2px" });
 });
 
-test("on a phone the navigation is bundle.css's own row, scrolling inside itself, with room for the focus ring", () => {
-  const phone = SHELL.media[PHONE];
-  assert.deepEqual(phone[".pillnav"], { flex: "0 0 auto", margin: "-4px calc(var(--space-4) * -1)", padding: "4px var(--space-4)", "overflow-y": "hidden" });
-  assert.deepEqual(phone[".pillnav::-webkit-scrollbar"], { display: "none" });
-  assert.deepEqual(phone[".top__end"], { flex: "0 1 auto", "min-width": "0", "flex-wrap": "wrap", "justify-content": "flex-end", gap: "6px" });
-});
-
-test("no More menu: every page is one click from a section in the bar (issue #1259)", () => {
+test("no More menu: every page is one click from a section in the sidebar (issue #1259)", () => {
   assert.ok(!/details\.more/.test(SHELL_CSS), "no rule for a More menu");
   assert.equal(SHELL.top["details.more>summary"], undefined);
 });
@@ -375,9 +348,9 @@ function picks(selector, chain) {
   return from(want.length - 1, chain.length - 1);
 }
 
-/** `.top__end`, the live pill in `state`'s classes, and its marks (the dot and each state's glyph) as the shell draws them. */
+/** `.wf-top`, the live pill in `state`'s classes, and its marks (the dot and each state's glyph) as the shell draws them. */
 const pillChain = (state) => {
-  const end = { cls: ["top__end"] };
+  const end = { cls: ["wf-top"] };
   const pill = { cls: LIVE_STATES[state].cls.split(" ") };
   const marks = { dot: { cls: ["dot"] }, ...Object.fromEntries(Object.keys(LIVE_GLYPHS).map((g) => [g, { cls: ["ic", "ic--sm", `live__${g}`] }])) };
   return { end, pill, marks };
@@ -398,7 +371,8 @@ function marksShown(state, media) {
       for (const sel of splitSelectors(list)) {
         // Only a rule naming the pill, a mark or an icon can pick one (the others name panels, the navigation, More).
         // (`.live-note` is the notes' region, no part of the pill.)
-        if (!/\.(?:live(?:--[a-z]+|__[a-z]+)?|dot|ic)(?![\w-])/.test(sel) || !picks(sel, [end, pill, mark])) continue;
+        // (A `:has()` rule names the top line by what it holds, never a mark: the phone's line with no pill.)
+        if (sel.includes(":has(") || !/\.(?:live(?:--[a-z]+|__[a-z]+)?|dot|ic)(?![\w-])/.test(sel) || !picks(sel, [end, pill, mark])) continue;
         // Classes, attributes and :not()'s class each weigh one class; these selectors name no id and no type.
         const weight = compoundsOf(sel).reduce((n, c) => n + c.has.length + c.not.length + (c.word ? 1 : 0), 0);
         if (best === null || weight > best.weight || (weight === best.weight && order >= best.order)) best = { weight, order, display: d.display };
@@ -422,12 +396,14 @@ test("the live pill: only Live pulses; above a phone the dot and the word (Signe
   assert.deepEqual(phone, { start: ["off"], on: ["dot"], retry: ["retry"], off: ["off"], held: ["off"], out: ["out"] }, "Not live (the server's first state too, and a page whose data could not be read) the stop square, Reconnecting the retry arrow, Signed out the sign-out arrow");
   assert.deepEqual(LIVE_GLYPHS, { retry: "rerun", off: "cancel", out: "logout" });
   assert.equal(new Set(Object.values(LIVE_GLYPHS)).size, 3, "three shapes, and the dot a fourth");
-  // On a phone bundle.css hides the pill and its status region; the shell keeps it as one 16px slot on the canvas.
-  assert.match(PULSE_CSS, /\.top__end \.live, \.top__end \.who > span:first-child, \.top__end \.hide-phone \{ display: none; \}/);
+  // On a phone bundle.css hides the top line, the pill and its status region with it; the shell keeps the line with the
+  // pill alone, one 16px slot on the canvas at its right.
+  assert.match(PULSE_CSS, /\n@media \(max-width: 760px\) \{[^@]*\n {2}\.wf-top \{ display: none; \}/);
   const P = SHELL.media[PHONE];
-  assert.deepEqual(P[".top__end .live"], { display: "inline-flex", position: "relative", "justify-content": "center", width: "16px", height: "16px", padding: "0", gap: "0", background: "transparent" });
-  assert.deepEqual(P[".top__end .live>.ic"], { width: "16px", height: "16px" }, "each glyph fills the slot");
-  assert.deepEqual(SHELL.top[".top__end>*"], { flex: "none" }, "and the slot never shrinks");
+  assert.deepEqual(P[".wf-top"], { display: "flex", "justify-content": "flex-end", "min-height": "16px" });
+  assert.deepEqual(P[".wf-top>:not(.live)"], { display: "none" }, "the crumbs, the search, the chip and Ask pi are the sidebar's and the tab bar's there");
+  assert.deepEqual(P[".wf-top .live"], { display: "inline-flex", position: "relative", "justify-content": "center", width: "16px", height: "16px", padding: "0", gap: "0", background: "transparent" });
+  assert.deepEqual(P[".wf-top .live>.ic"], { width: "16px", height: "16px" }, "each glyph fills the slot");
   // THE SLOT NEVER CHANGES SIZE: no rule that names a state sets anything on the pill itself but its colour (bundle.css's
   // ink per state); the states pick only which mark shows inside it (the third review measured the phone bar moving by
   // 50px when the word appeared and went).
@@ -448,9 +424,9 @@ test("the live pill: only Live pulses; above a phone the dot and the word (Signe
   }
   assert.deepEqual(stateRules, ["bundle.css .live--retry", "bundle.css .live--off"], "the rules that read: bundle.css's ink per state");
   // Its word is hidden from view in every state and kept for assistive technology; no other rule touches it.
-  assert.deepEqual(P[".top__end .live [data-live-word]"], { position: "absolute", width: "1px", height: "1px", margin: "-1px", overflow: "hidden", "clip-path": "inset(50%)", "white-space": "nowrap" });
+  assert.deepEqual(P[".wf-top .live [data-live-word]"], { position: "absolute", width: "1px", height: "1px", margin: "-1px", overflow: "hidden", "clip-path": "inset(50%)", "white-space": "nowrap" });
   for (const rules of [SHELL.top, ...Object.values(SHELL.media)]) {
-    for (const sel of Object.keys(rules)) if (sel.includes("data-live-word")) assert.equal(sel, ".top__end .live [data-live-word]", sel);
+    for (const sel of Object.keys(rules)) if (sel.includes("data-live-word")) assert.equal(sel, ".wf-top .live [data-live-word]", sel);
   }
   // Each mark in its state's ink on the bar's ground (the canvas: the bar and the slot draw none), 3:1 or more in both
   // themes. The glyphs are drawn in currentColor, the dot in the ok colour.
@@ -458,7 +434,7 @@ test("the live pill: only Live pulses; above a phone the dot and the word (Signe
   assert.match(PULSE_CSS, /\n\.live--retry \{ color: var\(--attention-ink\); \}/);
   assert.match(PULSE_CSS, /\n\.live--off \{ color: var\(--ink-muted\); \}/);
   for (const glyph of Object.values(LIVE_GLYPHS)) assert.match(String(SPRITE), new RegExp(`<symbol id="i-${glyph}"(?:(?!</symbol>)[^])*currentColor`), `${glyph} is drawn in currentColor`);
-  for (const rule of ["\n.top {", "\n.page {", "\n.top__end {"]) {
+  for (const rule of ["\n.wf {", "\n.wf-main {", "\n.wf-top {"]) {
     const at = PULSE_CSS.indexOf(rule);
     assert.ok(at >= 0 && !PULSE_CSS.slice(at, PULSE_CSS.indexOf("}", at)).includes("background"), `${rule.trim()} draws no ground of its own`);
   }
@@ -485,9 +461,9 @@ test("the phone's Live dot pulses inside its 16px slot: its own keyframes, a 4px
   assert.equal(ringOf(PULSE_CSS.slice(PULSE_CSS.indexOf(".live .dot { background: var(--ok);"))), 3, "the still ring, inside the slot already");
   // Only the name changes on a phone: the duration stays bundle.css's, which is set under no-preference alone, so a
   // reader who asked for less motion gets none; the rule names the dot, never a state, and sets nothing else.
-  assert.deepEqual(SHELL.media[PHONE][".top__end .live>.dot"], { "animation-name": "live-phone" });
+  assert.deepEqual(SHELL.media[PHONE][".wf-top .live>.dot"], { "animation-name": "live-phone" });
   for (const rules of [SHELL.top, ...Object.values(SHELL.media)]) {
-    for (const [sel, d] of Object.entries(rules)) if (Object.keys(d).some((k) => k.startsWith("animation"))) assert.ok(sel === ".top__end .live>.dot" || sel === ".live--retry .dot,.live--off .dot", sel);
+    for (const [sel, d] of Object.entries(rules)) if (Object.keys(d).some((k) => k.startsWith("animation"))) assert.ok(sel === ".wf-top .live>.dot" || sel === ".live--retry .dot,.live--off .dot", sel);
   }
   assert.doesNotMatch(SHELL_CSS, /animation-duration|animation:\s*live-phone/);
 });
@@ -522,13 +498,13 @@ test("the parts a page draws hidden take no space until they show; a page shown 
       for (const [sel, d] of Object.entries(rules)) if (/stale/.test(sel)) assert.ok(!("opacity" in d) && !("filter" in d), `${label} ${sel}: no dimming of the ink`);
     }
   }
-  assert.deepEqual(SHELL.top[".titlebar__end .drawn"], { display: "inline-flex", "align-items": "center", gap: "8px", "font-size": "13px", color: "var(--ink-muted)" });
+  assert.deepEqual(SHELL.top[".wf-head__end .drawn"], { display: "inline-flex", "align-items": "center", gap: "8px", "font-size": "13px", color: "var(--ink-muted)" });
   // On a phone the drawn note takes its own line, and Reload (the ghost button shellHtml draws right after it, as
   // console-shell.test.mjs pins) starts the next, pulled back by the ghost's own side padding so its icon stands under
   // the clock.
   const ghostPad = /\n\.btn--ghost \{[^}]*padding: 0 (\d+)px;/.exec(PULSE_CSS)[1];
-  assert.deepEqual(SHELL.media[PHONE][".titlebar__end>.drawn"], { "flex-basis": "100%" });
-  assert.deepEqual(SHELL.media[PHONE][".titlebar__end>.drawn+.btn--ghost"], { "margin-left": `-${ghostPad}px` });
+  assert.deepEqual(SHELL.media[PHONE][".wf-head__end>.drawn"], { "flex-basis": "100%" });
+  assert.deepEqual(SHELL.media[PHONE][".wf-head__end>.drawn+.btn--ghost"], { "margin-left": `-${ghostPad}px` });
   // The sign-in notices, the same way, inside their card.
   assert.match(PAGE_CSS.login, /\n\.signin:not\(:has\(#notice>:not\(\[hidden\]\)\)\) #notice\{position:absolute\}\n/);
   assert.doesNotMatch(PAGE_CSS.login, /#notice[^{]*\{[^}]*display:none/);
@@ -577,21 +553,24 @@ test("every class the write flow's markup names has a rule: bundle.css's or the 
   assert.deepEqual(SHELL.top[".confirm__act>.btn"], { "max-width": "100%", height: "auto", "min-height": "38px", "padding-top": `${(38 - lineHeight) / 2}px`, "padding-bottom": `${(38 - lineHeight) / 2}px`, "white-space": "normal", "overflow-wrap": "anywhere", "text-align": "center" });
 });
 
-test("the theme button keeps its space while hidden: laid out but not drawn, focusable or clickable, so showing it moves nothing", () => {
+test("the theme button keeps its space while hidden on a bar (the sign-in pages'), and in the shut person menu takes none", () => {
   assert.deepEqual(SHELL.top["[hidden]:not([data-theme-toggle])"], { display: "none!important" });
   assert.deepEqual(SHELL.top["[data-theme-toggle][hidden]"], { visibility: "hidden" });
+  // In the person menu it moves nothing when it shows (the menu is shut while the page loads), and without the script it
+  // would leave an empty row in the menu.
+  assert.deepEqual(SHELL.top[".wf-menu [data-theme-toggle][hidden]"], { display: "none" });
   // Its display stays the round button's (an author rule beats the browser's own [hidden]), and nothing else sets one.
   assert.match(PULSE_CSS, /\n\.roundbtn \{ display: inline-flex;/);
   assert.doesNotMatch(PULSE_CSS, /data-theme-toggle|\[hidden\]/);
   for (const rules of [SHELL.top, ...Object.values(SHELL.media)]) {
-    for (const [sel, d] of Object.entries(rules)) if (sel.includes("data-theme-toggle") && sel !== "[hidden]:not([data-theme-toggle])") assert.deepEqual(d, { visibility: "hidden" }, sel);
+    for (const [sel, d] of Object.entries(rules)) if (sel.includes("data-theme-toggle") && sel !== "[hidden]:not([data-theme-toggle])" && sel !== ".wf-menu [data-theme-toggle][hidden]") assert.deepEqual(d, { visibility: "hidden" }, sel);
   }
 });
 
-test("main stacks the title bar and the cards in one column that never widens a phone, 12px apart there; a title wraps anywhere", () => {
+test("main stacks the head and the cards in one column that never widens a phone, 12px apart there; a title wraps anywhere", () => {
   assert.deepEqual(SHELL.top.main, { display: "grid", "grid-template-columns": "minmax(0,1fr)", gap: "var(--space-4)", "min-width": "0", "align-content": "start" });
   assert.deepEqual(SHELL.media[PHONE].main, { gap: "12px" });
-  assert.deepEqual(SHELL.top[".titlebar h1"], { "overflow-wrap": "anywhere", "min-width": "0" }, "a run id has nowhere else to break");
+  assert.deepEqual(SHELL.top[".wf-head h1"], { "overflow-wrap": "anywhere", "min-width": "0" }, "a run id has nowhere else to break");
 });
 
 
@@ -713,7 +692,7 @@ test("the overview's page rules: the first run's checklist as SetupScreen writes
   const kpiInside = (w) => (w - 48 - 3 * 16) / 4 - 40;
   assert.ok(kpiInside(OVERVIEW_LAYOUT.stackMax + 1) >= 205 && kpiInside(1024) < 205);
   assert.ok(OVERVIEW_LAYOUT.stackMax + 1 - 48 - 16 - sideW >= 600, "the timeline's column from stackMax");
-  assert.ok(OVERVIEW_LAYOUT.stackMax > TOP_BAR.phoneMax);
+  assert.ok(OVERVIEW_LAYOUT.stackMax > SHELL_LAYOUT.phoneMax);
   assert.doesNotMatch(PAGE_CSS.overview, /@container|:has\(/, "nothing past the browser floor in the overview's layout");
 });
 
@@ -846,9 +825,10 @@ test("the overview's kit marks in the shell's rules: a stack column, slot dots t
   for (const [sel, d] of Object.entries(SHELL.top)) if (/\.rowpill>(?:span|\.sls)/.test(sel)) assert.equal(d["min-width"], undefined, sel);
   assert.equal(bundleRule(".ptag").flex, "none");
   assert.equal(bundleRule(".rowpill .end").flex, "none");
-  // The headline's line is not drawn while its panel is empty (where :has() is known; elsewhere it costs a 4 px gap).
-  assert.deepEqual(SHELL.top[".titlebar__sub:has(>[data-panel]:empty)"], { display: "none" });
-  assert.equal(bundleRule(".titlebar__lead").gap, "4px");
+  // The headline's line is not drawn while its panel is empty (where :has() is known; elsewhere it costs its 4 px
+  // margin).
+  assert.deepEqual(SHELL.top[".wf-sub:has(>[data-panel]:empty)"], { display: "none" });
+  assert.match(PULSE_CSS, /\n\.wf-sub \{ margin-top: 4px;/);
 });
 
 test("pageCss confines each page's rules to its own body, and refuses a key that is not a page name", () => {
@@ -875,7 +855,7 @@ function pageRulesHold(label, css, page) {
 }
 
 test("the runs page's rules: the filter bar's pills, a chip row that scrolls inside itself on a phone, the summary strip, the day rows, the RunsPhone card's stacked rows", () => {
-  assert.equal(RUNS_PHONE_MAX, TOP_BAR.phoneMax, "bundle.css's phone breakpoint, as the shell names it");
+  assert.equal(RUNS_PHONE_MAX, SHELL_LAYOUT.phoneMax, "bundle.css's phone breakpoint, as the shell names it");
   pageRulesHold("RUNS_CSS", RUNS_CSS, "runs");
   const R = rulesOf(RUNS_CSS);
   const NARROW = `@media not all and (min-width: ${RUNS_TABLE.allMin}px)`;
@@ -971,7 +951,7 @@ test("the runs page's rules: the filter bar's pills, a chip row that scrolls ins
 });
 
 test("the parked page's rules: the question card wherever it is drawn, the ApprovalRequest frame's two columns, one below 1200 px", () => {
-  assert.equal(PARKED_PHONE_MAX, TOP_BAR.phoneMax);
+  assert.equal(PARKED_PHONE_MAX, SHELL_LAYOUT.phoneMax);
   assert.deepEqual(PARKED_LAYOUT, { stackMax: OVERVIEW_LAYOUT.stackMax }, "the overview's breakpoint for its two columns, for the same side column");
   assert.ok(Object.isFrozen(PARKED_LAYOUT));
   pageRulesHold("PARKED_CSS", PARKED_CSS, "parked");
@@ -1060,7 +1040,7 @@ test("a resident's page (issue #1167): its living page's tables stacked up to 11
   const table = 564;
   assert.ok(box(1024) < table, "at 1,024 px the table does not fit its box");
   assert.ok(box(RESIDENT_PAGE_LAYOUT.stackMax + 1) >= table, "the first width drawn as a table holds it");
-  assert.ok(RESIDENT_PAGE_LAYOUT.stackMax > TOP_BAR.phoneMax);
+  assert.ok(RESIDENT_PAGE_LAYOUT.stackMax > SHELL_LAYOUT.phoneMax);
   assert.doesNotMatch(RESIDENT_CSS, /@container|:has\(/, "nothing past the browser floor in the resident page's layout");
 });
 
@@ -1090,7 +1070,7 @@ test("the audit log: the side card beside the log from 1600 px and under it belo
   assert.ok(1440 - 48 - 16 - sideW < table, "at the card's 1440 px the widest rows would not fit beside the side card");
   assert.ok(AUDIT_LAYOUT.sideMin - 48 - 16 - sideW >= table, "the log beside the side card holds the table");
   assert.ok(AUDIT_LAYOUT.stackMax + 1 - 48 - 15 >= table, "the first unstacked width holds the table");
-  assert.ok(AUDIT_LAYOUT.stackMax > TOP_BAR.phoneMax && AUDIT_LAYOUT.stackMax < AUDIT_LAYOUT.sideMin);
+  assert.ok(AUDIT_LAYOUT.stackMax > SHELL_LAYOUT.phoneMax && AUDIT_LAYOUT.stackMax < AUDIT_LAYOUT.sideMin);
   // The stacked rows are bundle.css's phone rules for `.tbl--stack`, every one and nothing else, read from the pasted
   // bundle (stackRules), then the rows' sides as the card's head pads them (space-5, space-4 on a phone).
   const phone = PULSE_CSS.slice(PULSE_CSS.indexOf("@media (max-width: 760px) {"));

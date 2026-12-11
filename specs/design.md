@@ -18612,6 +18612,55 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     end): a desktop mouse has no sideways scroll there, so pills were out of its reach; a scroll box clipped focus
     rings; re-centring the current pill on every resize fought a reader's own scrolling; and the bar jumped 60 px
     whenever the live word or the revealed theme button crossed a wrap that depended on what the bar held.
+  - **The one shell (AMENDED 2026-12-11, #1356, part of #1352).** Every page is drawn in the WorkShell card's frame
+    (`shell.mjs` `shellHtml`; the two bullets above describe the pill bar as it was): a sidebar (`sections.mjs`
+    `SIDEBAR`: Work, then System, each item a section of #1259 lighting where the page stands, Tasks carrying the Parked
+    count's panel), its foot Ask pi and the person menu (`details.wf-menu`: the name, the role and "remembered", when the
+    session signed in as a `<time data-ago>` the script leaves as written, the theme button and `#logout`); in `<main>`
+    a top line (crumbs, a search, the live pill, the read-only chip, Ask pi) over the head (`.wf-head`, the `h1`, the
+    headline panel, a page drawn once's when and Reload); a section's other pages as views under the head (`kit.mjs`
+    `tabs`, `nav.wf-views`); and on a phone a tab bar. The live pill's states and phone slot, the theme button's
+    contract, the Parked count panel and the headline panel stand as written above, moved into the shell. Its layout is
+    bundle.css's own (`SHELL_LAYOUT`: 760 and 1180 px), and nothing the browser script changes moves it: the live pill
+    sits in a top line whose parts never wrap above a phone, the theme button is in the menu, the count inside its
+    item; the width check holds it (`REQ-OPERATOR-CONSOLE-SCREENS` (o)). On a phone bundle.css hides the sidebar's foot,
+    which would have left Sign out and the theme nowhere, so the console keeps the foot at the row's end with the avatar
+    alone, the name and role kept for a screen reader, and the menu it opens lists every section first (`shell.mjs`
+    `phoneSectionsHtml`), since the tab bar holds Home, Tasks and System and nothing else reached Projects, Automations,
+    Fleet, Spend or Settings there until the System page and Home carry them; the tab bar stays at the window's foot as
+    the page scrolls, and the dock's phone rules are the window's (`chat-css.mjs` `CHAT_DOCK_PHONE_CSS`), its rail
+    above the tab bar. The search is a GET form to `/runs` (`q`), which works without the script, its field holding the
+    runs page's own rule (`SEARCH_PATTERN`, `maxlength`), so a trailing space or a question mark typed on any page is
+    said before it is sent instead of landing on the runs page's refusal, and the script sends the words trimmed. The
+    shut menu's body takes no box (a shut `<details>` still gave its items boxes, 40 px past a phone's window). Some of
+    this mends bundle.css until the design folder does (`page-css.mjs` SHELL_CSS's header lists each: the shell's
+    `min-height`, the search's lost focus ring, the shut menu, the hidden theme button's empty row). The open dock is a
+    column beside the page from 1,440 px, the cards' own width, where the page keeps 716 px, 16 fewer than before the
+    sidebar; the room it was measured with would have put it away until 1,456. Deviations from the card: the Tasks
+    badge's number is hidden from a screen reader beside its sentence, where the card names a plain span with an
+    `aria-label`, which ARIA's generic role may not carry; the signed-in instant in its title is the console's UTC form
+    ("2026-10-08 13:39 UTC"). The health dot beside System and the projects under Projects are later pull requests of
+    #1356.
+    A PAGE'S BREAKPOINTS FOLLOW ITS CONTENT (`shell-geometry.mjs`). Each was measured on the content the old frame left
+    (the window less 48 px above a phone, 32 on one); beside a 220 or 248 px sidebar and `.wf-main`'s 56 px the same
+    window leaves up to 256 px less, which ran the fleet's side column 63 px past an 800 px window. `shellMedia` moves
+    every `@media` width of the page stylesheets, as the console serves them (`style.mjs` `PAGE_STYLESHEETS`), to the
+    window whose content is as wide (`windowWas`): a page's phone layout serves up to 988 px, where the content is a
+    phone's, a narrower phone breakpoint (600 px) also from 761 px while the content is that narrow, and each wider one
+    where the content is what it was measured as (the overview's two columns from 1,456 px, the runs table's every
+    column from 1,696). Between a phone and 988 px bundle.css's phone rules for a page's own parts serve too
+    (`page-css.mjs` `pagePhoneRules`, derived from the pasted bundle, every rule of its phone blocks but the frame's),
+    and the project chart's labels take their phone size from the content. The browser script's own phone checks (the
+    roadmap and list boards, the dock's narrow width) read the same moved widths. The shell's own rules keep the
+    window's.
+    REJECTED: a switch between the old layout and the new (the owner decided one layout on 9 Dec, #1352); a New task
+    that opens nothing until #1358 builds the composer; a Tasks page before #1357 builds the board (Tasks opens the
+    Parked inbox); moving each page's breakpoints by editing its stylesheet (several are pasted from the design folder,
+    which the console never edits, and a source that keeps the width it was measured at says why it is that width); a
+    container query on `<main>` (a container's own rules cannot query it, many page rules style `main` itself, and the
+    content is the window less fixed parts, which a window query says as well); and page phone layouts kept at 760 px,
+    where a window from 761 to 988 px leaves less content than any phone's layout was measured for (the triggers list's
+    When column was 80 px wide at 800 px).
   - **The Parked count is a shell panel.** It changes while a page is open, so it is
     `<span id="p-nav-parked" data-panel>` inside the Parked pill, and on a live page the hub sends it last among the
     page's panels (`panelIds`, `pagePanels`), swapped like any other (`INT-CONSOLE-EVENT-STREAM`). It is the
@@ -18650,48 +18699,49 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     `themeHead`), and fails on any CSP violation, a page wider than 375 px, an element past the edge outside a scrolling
     box that itself fits, a `--canvas` that is not the theme's (`colorOf`), or a `PAGES` name without a golden;
     `WIDTH_PENDING` is a ratchet that can only shrink (empty). Then the shell sweep, because a golden is one role at one
-    width and the top bar is what changes with the window, the role, a read-only console and the name signed in: every
-    page in `PAGES` drawn by `renderPage` (empty page data, the Parked count drawn, the run page titled with a
-    120-character unbroken id) for an operator, a viewer, an operator on a read-only console and the longest name
-    `TOKEN_NAME_RE` takes (32 characters, derived from the rule) on a read-only console, at 320 and 375 px (as a phone),
-    759, 760, 761, 800, 940, 1024, 1059, 1060, 1178, 1179, 1180, 1280, 1440, 1599, 1600, 1601, 1759, 1760 and 1761 (761, 1180, 1600 and 1760 the layout's boundary cases, held to `TOP_BAR`
-    by the worker test), with the bar read in every combination of what the script changes after the page is drawn,
-    each live word, the theme button shown and hidden, and the Parked count as drawn, emptied and five digits long
+    width and the one shell (issue #1356: the sidebar and the top line) is what changes with the window, the role, a
+    read-only console and the name signed in: every page in `PAGES` drawn by `renderPage` (empty page data, the Tasks
+    badge drawn, the run page titled with a 120-character unbroken id) for an operator, a viewer, an operator on a
+    read-only console and the longest name `TOKEN_NAME_RE` takes (32 characters, derived from the rule) on a read-only
+    console, at 320 and 375 px (as a phone), 759, 760, 761, 800, 940, 1024, 1059, 1060, 1179, 1180, 1181, 1280, 1440,
+    1600 and 1760 (760 and 1180 the one shell's breakpoints, each with both neighbours, held to `SHELL_LAYOUT` by the
+    worker test; the rest the widths the reviews once measured the pill bar failing at, kept so a layout change cannot
+    stop exercising them), with the shell read in every combination of what the script changes after the page is drawn,
+    each live word, the theme button shown and hidden, and the Tasks badge as drawn, emptied and five digits long
     (`barSource`), fails on a page wider than its window, as the script left it and in any of those reads; on any two
-    parts of the bar whose shown boxes (each part's box and everything drawn inside it, `inkOf`, each cut by the
-    overflow boxes around it, so a navigation that scrolls in its own row on a phone passes and a word spilling out of
-    a fixed box does not) meet, a navigation item against the brand pill and each part of the end, and those against
-    each other (`barVerdict`, the overlap in px); above 760 px on a navigation item not shown whole with its focus ring
-    (`navCut`); at EVERY width, a phone's included, on a bar whose height changes with the live word, the theme button
-    or the Parked count, each with the others held (`heightProblems`), which round 3 found the check blind to on a
-    phone, where the server's Not live stood 52 px taller than Live; on a bar never read with one of the live words
-    (`liveReadProblems`), and two words drawn with the same classes, which a phone's glyph cannot tell apart
-    (`liveStateProblems`); from 1440 px on a bar of a console that is not read-only that is not one row, the Shell
-    card's own width (`oneRowProblems`); on a cut name or role word without an ellipsis or without the title a reader
-    gets there holding it whole, and on the longest name not cut (`nameProblems`); and on a More menu that a click on
-    its button does not open, that opens with its button cut (focus ring included), that an overflow box cuts, that
-    leaves the viewport, covers its button or, where the button shows, does not open under it (right edges within 1 px,
-    its top 4 to 8 px below; `moreVerdict`), the click on a phone made the hard way round 3 found broken: the
-    navigation scrolled until the button is cut in half at its edge, focus dropped, and a bare `click()` that moves no
-    focus, never scrolled into view by the check (`moreSource`). One more run (`NO_SCRIPT`, the operator's overview at
-    1024 px) loads with page scripts off (`Emulation.setScriptExecutionDisabled`) and opens More with a real mouse
-    click, failing unless the list opens under its button by CSS alone (`noScriptVerdict`). The page reports only boxes,
-    `position` and `overflow` and which element is which part (`COLLECT`); what clips what and every rule are pure
-    functions over that (`shellMetrics` and the verdicts), tested on constructed input. Every window's emulation is read
-    back from the page, a viewport meta asking for 1234 px that only a phone's emulation honours (`EMULATION_PROBE`,
-    which the worker test also runs against a stubbed page each way), since nothing that sets it can say DevTools
-    applied it. And each run loads two NEGATIVE CONTROLS first, synthetic bars of fixed px boxes, so no platform font
-    moves a number: at 1024 px a bar built to break nine named rules once each (`controlDoc`: a 60 px overlap under
-    the navigation and a 20 px one inside the end, a hidden pill, a 60 px jump with Reconnecting and a 24 px one with
-    the theme button, a name cut without an ellipsis and without a title, a More list cut off and opened 24 px left of
-    its button), whose verdict must be exactly those nine sentences; and at 375 px as a phone a bar built to fail four
-    (`phoneControlDoc`: 40 px taller with the last live word, keyed on its exact classes, 20 px taller and its page
-    432 px wide while its Parked count is emptied, and a More its own small script shuts in the task that opened it
-    whenever its button is not wholly in the row, as round 3's did), whose verdict must be exactly those four
-    sentences, or the run fails (`controlVerdict`). A measure gone blind to one of those thirteen (the live words never
-    set or one skipped, a clip never read, only the first pill read, the theme button never hidden, a phone's height
-    never compared, the count never varied, the page's width read once, the hard click made easy) passes every page in
-    silence, and fails against the controls; the other rules are held by the worker test alone. It is a step of the required `contract-tests` job (`pinned
+    parts of the shell whose shown boxes (each part's box and everything drawn inside it, `inkOf`, each cut by the
+    overflow boxes around it, so a word spilling out of a fixed box counts) meet, a sidebar item against the pi-dispatch
+    mark and each part of the top line, and those against each other (`barVerdict`, the overlap in px); above 760 px on
+    a sidebar item not shown whole with its focus ring (`navCut`); at EVERY width, a phone's included, on a top line
+    whose height changes with the live word, the theme button or the badge, each with the others held
+    (`heightProblems`), which round 3 of #737 found the check blind to on a phone; on a shell never read with one of the
+    live words (`liveReadProblems`), and two words drawn with the same classes, which a phone's glyph cannot tell apart
+    (`liveStateProblems`); above 760 px on a top line that is not one row, the WorkShell card's (`oneRowProblems`, the
+    crumbs its anchor); on a cut name or role word without an ellipsis or without the title a reader gets there holding
+    it whole, and on the longest name not cut (`nameProblems`); and on a person menu (`details.wf-menu`, at the
+    sidebar's foot) that a bare `click()` on its summary, nothing focused and never scrolled into view by the check
+    (`moreSource`), does not open, that opens with its summary cut (focus ring included), that an overflow box cuts,
+    that leaves the viewport, covers its summary or, where the summary shows, does not open under it (right edges within
+    1 px, its top 4 to 8 px below; `moreVerdict`). One more run (`NO_SCRIPT`, the operator's overview at 1024 px) loads
+    with page scripts off (`Emulation.setScriptExecutionDisabled`) and opens the person menu with a real mouse click,
+    failing unless it opens under its summary by CSS alone (`noScriptVerdict`). The page reports only boxes, `position`
+    and `overflow` and which element is which part (`COLLECT`, the sidebar's items and the top line's parts named as
+    lists); what clips what and every rule are pure functions over that (`shellMetrics` and the verdicts), tested on
+    constructed input. Every window's emulation is read back from the page, a viewport meta asking for 1234 px that only
+    a phone's emulation honours (`EMULATION_PROBE`, which the worker test also runs against a stubbed page each way),
+    since nothing that sets it can say DevTools applied it. And each run loads two NEGATIVE CONTROLS first, synthetic
+    shells of fixed px boxes, so no platform font moves a number: at 1024 px a shell built to break nine named rules once
+    each (`controlDoc`: a 60 px overlap of a sidebar item and the top line's live pill and a 20 px one inside the top
+    line, a hidden sidebar item, a 60 px jump with Reconnecting and a 24 px one with the theme button, a name cut
+    without an ellipsis and without a title, a person menu cut off and opened 24 px left of its summary), whose verdict
+    must be exactly those nine sentences; and at 375 px as a phone a shell built to fail four (`phoneControlDoc`: 40 px
+    taller with the last live word, keyed on its exact classes, 20 px taller and its page 432 px wide while its badge is
+    emptied, and a person menu its own small script shuts in the task that opened it whenever its summary is not wholly
+    inside the sidebar), whose verdict must be exactly those four sentences, or the run fails (`controlVerdict`). A
+    measure gone blind to one of those thirteen (the live words never set or one skipped, a clip never read, only the
+    first item read, the theme button never hidden, a phone's height never compared, the count never varied, the
+    page's width read once, the hard click made easy) passes every page in silence, and fails against the controls; the
+    other rules are held by the worker test alone. It is a step of the required `contract-tests` job (`pinned
     assumptions still hold (offline, no API key)`), run against Chrome for Testing at the exact version
     `.github/chrome-for-testing.json` pins: the pin checked whole before the download (`--check-pin`, which prints the
     url derived from the pinned version, so the url is never read off the file), the download https only with its
@@ -25683,3 +25733,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-10 (#1397: the job path for the Google AI Ultra plan) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, the Google AI Ultra bullet: its sub-bullet "Jobs refused until the job path lands" is REPLACED by "The job path": the route stores an `oauth` stand-in (never the token, an `expires` of 9999-12-31 so pi never renews it) because pi 1.9.0's plan provider has no API key handler and an `api_key` stand-in leaves it unconfigured (measured), and only the final options of the `prepareRequest` wrapper get `Authorization: Bearer <token>` because the plan's api sends nothing without that header and pi's session copies `getAuth`'s headers into a call's options, where they are a caller's (measured); the lease's deadline and expiry stay the runner's; the route's `authHeaders` hold Google's API key and billing project headers and the mode lists are (store, inject) pairs, and the token leaves the runner's environment once read (the security review of #1397); children (in-runner ones on the stand-in, a pi child refused before spend, the child meter's wrapper installed for the routes it admits only); the worker's `googleAiUltraAuth` gate, the plan's catalog, the `auth-allowance-unmeasured` refusal (pi prices the plan at $0) and setup's suggestions; five rejected alternatives. The renewal sub-bullet no longer says nothing renews a Google token, and the intro says the job path followed. **`DES-USAGE-METER-VIA-API-PROVIDER-REGISTRY` UNCHANGED, checked**: the plan's api was already priced (`PRICED_APIS`); the guard's `prepare` only stops naming a token option for a header route. **Code evidence**: as the bullet's, the job path's files appended. |
 | 2026-12-10 (#1397: the Google AI Ultra plan's quota evidence) | **`DES-MODEL-FAILOVER` AMENDED**, NEW dated bullet "The Google AI Ultra plan's quota": `google-interactions` joins `FETCH_APIS`, and a plan 429 (a JSON object, an array of statuses or an SSE error frame) and the error event of a 200 stream are read for Google's details alone, never its message: a QuotaFailure limit of 0 cools that model alone; a month, 30-day, week or day quota id with a limit above 0 is the plan's allowance, the closed code `plan_allowance_exhausted` for `google-ai-ultra`, which pauses the whole connection until a `Retry-After` of 300 s to 32 days, else the six-hour retest; a long `Retry-After` alone rate-limits the model for at most six hours; a 401 or 403 is no evidence; never more read than pi reads (its first QuotaFailure, details beside a string message, a stream up to pi's stop), with pi's message-only rules for a model outside the plan the named residual. This closes the residual the pi 1.9.0 row named (#1390: the bare `429` text rule read every plan 429 as a used-up quota with no reset). Three rejected alternatives and the `OQ-064` residual. **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**: the route table's `quota` names `allowance`; NEW sub-bullet "Its quota" under the Google AI Ultra connection (the `monthly` row, its retest and clear, the console's allowance and no placeholder windows). UNCHANGED, checked: the **Classification**, **Cooldown** and **Retry safety** bullets (the allowance and a model outside the plan are `quota-exhausted`, the six-hour model cap holds, a refusal before any tool is replay-safe as any), `DES-STORE-VERSION-WHEN-NEEDED` (the `monthly` window is in no versioned table; only a release that knows the plan reads a plan connection's quota key). **Code evidence**: image/runner/src/provider-failure.mjs -> googleInteractionsEvidence, googleInteractionsFailureFromResponse, planEventError, classifyProviderFailure, installProviderFailureObserver; worker/src/model-failover-protocol.mjs -> PLAN_ALLOWANCE_CODE, providerFailureOf; worker/src/subscription-quota.mjs -> normalizeSubscriptionQuotaError; worker/src/subscription-routes.mjs; admin/src/subscription-auth-view.mjs -> quotaOf; admin/src/console/panels/subscription-auth.mjs -> windowTitle, monitoringFocus. |
 | 2026-12-10 (#1397: the plan's calls at the Gemini API list price) | **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**, NEW bullet "The notional twin" after the subscription allowance: pi prices the Google AI Ultra plan's four models at $0, so the owner's decision 4 counts a plan call at the Gemini API list price of the same model id. The route table's `notionalTwin` (`"google"` for `google-ai-ultra`, null for the others) names the twin; for a NOTIONAL call on that route the allowance guard bounds the call at the twin's rates from the table pinned at install (`notionalCallBound`: the plan model's api, context, options and output limit with `google/<id>`'s cost) and refuses one with no finite bound (`why: "unboundable"`), and the meter settles it at the twin's price recomputed from the reported tokens with pi's own `calculateCost` from the accepted compat copy, so tiers and cache rates are pi's. The figure lands in `cost`, the row and `costNotional` alike, so nothing is billed and the cap and the dollar windows count nothing; a missing twin, one priced at zero throughout, an unreadable count or no settled usage is `unpriced` and unread, never 0. Five rejected alternatives recorded (a hand-written price table, pi's `cost.total`, a missing twin as 0, the twin's own output limit, and the job path's refusal). **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**: the route table bullet names `notionalTwin`; the Google AI Ultra bullet's job path replaces `priced: false` and the refusal `auth-allowance-unmeasured` (never released, gone with its catalog row and its doctor line) with the twin, so a job whose trigger sets `run.maxSubscriptionUsd` on the plan is admitted and stopped at it. **`DES-RESIDENT-SUPERVISOR` AMENDED**, the subscription bullet: a plan session's day hold, its allowance, bounds the plan's calls at the same figure, and its segment settles by the line's cost, which carries it. UNCHANGED, checked: the cost guard's notional admission (a notional call takes no bound, hold or charge there), the allowance's settled-total rule (the twin's bound decides only whether a call can be counted), `PRICED_APIS` and every other route. **Code evidence**: image/runner/src/usage-meter.mjs -> notionalTwinEntry, notionalTwinOf, notionalCallBound, createUsageMeter (`priceTwins`, `twinPrice`), createAllowanceGuard, createPolicyGuard, installProcessUsageMeter; worker/src/subscription-routes.mjs and its runner copy (`notionalTwin`); worker/src/subscription-runtime.mjs; worker/src/doctor.mjs -> notionalCapChecks; worker/src/reason-catalog.mjs; admin/src/notional-basis.mjs; image/runner/test/notional-twin.test.mjs. |
+| 2026-12-11 (#1356, the one shell) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "The one shell": what every page is drawn in, why nothing the script changes moves it, the phone's person kept at the row's end, the search as a GET form, the shut menu's body without a box, and the card deviations (the Tasks badge's sentence beside an `aria-hidden` number, the UTC form of the signed-in instant); "A page's breakpoints follow its content": `shellMedia` serves each page stylesheet's breakpoints at the window whose content is as wide as it was measured (a page's phone layout to 988 px), bundle.css's page phone rules serve between a phone and 988 px, and the browser script reads the same moved widths; REJECTED a layout switch, a dead New task, a Tasks page before #1357, editing each stylesheet's numbers, a container query on `<main>` and page phone layouts kept at 760 px. The width check's paragraph rewritten for the one shell's sweep and controls. **Code evidence**: admin/src/console/shell.mjs; admin/src/console/shell-geometry.mjs; admin/src/console/page-css.mjs -> SHELL_CSS, pagePhoneRules; admin/src/console/style.mjs -> PAGE_STYLESHEETS; admin/src/console/script.mjs. |

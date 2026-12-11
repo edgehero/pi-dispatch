@@ -294,7 +294,7 @@ test("The detail CSS retains design slot, KPI, sticky comparison and phone treat
     assert.ok(HOST_DETAIL_CSS.includes(rule));
   }
   assert.match(VENUE_DETAIL_CSS, /position: sticky; left: 0/);
-  assert.match(VENUE_DETAIL_CSS, /\.titlebar__end \.seg\{flex-wrap:wrap/);
+  assert.match(VENUE_DETAIL_CSS, /\.wf-head__end \.seg\{flex-wrap:wrap/);
 });
 
 test("an orphan found during boot names its observation time, never a cancellation or a failed stop", () => {

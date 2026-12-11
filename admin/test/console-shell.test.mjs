@@ -9,18 +9,19 @@ import { html } from "../src/console/html.mjs";
 import { STREAMS_TOTAL_MAX } from "../src/console/server.mjs";
 import { ENDED_REASONS, SIGN_IN_NOTICES, endedNotices } from "../src/console/session-ends.mjs";
 import { LINK_NOTICES, LINK_STATES, LISTEN_FOOTERS, NO_SCRIPT_TEXT, linkContent, signInContent } from "../src/console/signin.mjs";
-import { HEADLINE_ID, LINK_PAGE_TITLE, LIVE_GLYPHS, LIVE_NOTES, LIVE_STATES, LIVE_STREAMS_TOTAL, NAV, NAV_PARKED_ID, READ_ONLY_TITLE, SEARCH_HREF, SHELL_PANEL_IDS, frameHtml, liveNoteHtml, loginCodePage, loginPage, navParkedCount, navParkedHtml, restartBannerHtml, shellHtml } from "../src/console/shell.mjs";
+import { HEADLINE_ID, LINK_PAGE_TITLE, LIVE_GLYPHS, LIVE_NOTES, LIVE_STATES, LIVE_STREAMS_TOTAL, NAV, NAV_PARKED_ID, READ_ONLY_TITLE, SEARCH_HREF, SEARCH_PATTERN, SEARCH_RULE, SHELL_PANEL_IDS, SIGN_OUT_REMEMBERED_WORDS, SIGN_OUT_WORDS, frameHtml, liveNoteHtml, loginCodePage, loginPage, navParkedCount, navParkedHtml, restartBannerHtml, shellHtml, signedInHtml } from "../src/console/shell.mjs";
 import { RESTART_TITLE, restartNoticeOf, restartReasons } from "../src/console/restart-notice.mjs";
 import { RESERVED_IDS, SEARCH_ID } from "../src/console/kit.mjs";
+import { SHELL_SEARCH_RE } from "./helpers/shell-search.mjs";
 import { SYSTEM_SCHEME, THEME_COOKIE, THEME_COOKIE_MAX_AGE_SEC, THEME_COOKIE_SAME_SITE, THEME_LABELS, THEMES } from "../src/console/theme.mjs";
 import { assertClean } from "./helpers/console-pages-harness.mjs";
-import { SECTIONS } from "../src/console/sections.mjs";
+import { SECTIONS, SIDEBAR, sectionOf } from "../src/console/sections.mjs";
 
 /** What both sign-in pages say first without a script: the sentence, as one of the card's notices. */
 const NO_SCRIPT = `<noscript><div class="banner banner--sm tone-attention" role="status"><span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-info"></use></svg></span><div><p class="banner__t">${NO_SCRIPT_TEXT}</p></div></div></noscript>`;
 
-// The Pulse shell (issue #737, `shell.mjs`): the top bar, the navigation, the live pill, the theme button and the title
-// bar every page is drawn in, and the browser script's side of them. Pure renders over hand-made page data; the goldens
+// The one shell (issues #737 and #1356, `shell.mjs`): the sidebar, the top line, the live pill, the person's menu with
+// the theme button, and the head every page is drawn in, and the browser script's side of them. Pure renders over hand-made page data; the goldens
 // (`console-pages.test.mjs`) hold the same frame over the canned deployment.
 
 // Control bytes are built, never typed.
@@ -56,51 +57,65 @@ function boxSpans(html) {
 }
 
 const count = (text, needle) => text.split(needle).length - 1;
-const navOf = (page) => /<nav class="pillnav"[^>]*>([^]*?)<\/nav>/.exec(page)?.[1] ?? null;
+const sideOf = (page) => /<nav class="wf-side" aria-label="Console">([^]*?)<\/nav>/.exec(page)?.[1] ?? null;
 
-test("the navigation is the eight sections in their order, with no More menu, and every page is in one section (issue #1259)", () => {
-  assert.deepEqual(NAV, ["overview", "parked", "runs", "projects", "automation", "fleet", "insights", "config"]);
-  assert.deepEqual(SECTIONS.map((s) => s.label), ["Home", "Parked", "Runs", "Projects", "Automation", "Fleet", "Spend", "Settings"]);
-  assert.ok(Object.isFrozen(NAV) && Object.isFrozen(SECTIONS));
+test("the sidebar is the eight sections, Work then System, and every page is in one section (issues #1259, #1356)", () => {
+  assert.deepEqual(NAV, ["home", "parked", "projects", "automation", "runs", "fleet", "spend", "settings"]);
+  assert.deepEqual([...SIDEBAR.work, ...SIDEBAR.system].map(([, label]) => label), ["Home", "Tasks", "Projects", "Automations", "Runs", "Fleet", "Spend", "Settings"]);
+  assert.deepEqual([...NAV].sort(), SECTIONS.map((s) => s.id).sort(), "an item for every section, and none that is not one");
+  assert.ok(Object.isFrozen(NAV) && Object.isFrozen(SECTIONS) && Object.isFrozen(SIDEBAR) && Object.isFrozen(SIDEBAR.work) && Object.isFrozen(SIDEBAR.system));
+  for (const [id, , glyph] of [...SIDEBAR.work, ...SIDEBAR.system]) assert.ok(ICON_NAMES.includes(glyph), `${id}'s icon ${glyph} is in the sprite`);
   const labelled = Object.keys(PAGES).filter((n) => PAGES[n].nav !== null).sort();
-  assert.deepEqual([...NAV].sort(), labelled, "NAV is exactly the pages with a nav label");
-  assert.ok(NAV.every((n) => PAGES[n].auth === "viewer"), "the pills are every role's");
+  assert.deepEqual(SECTIONS.map((s) => s.page).sort(), labelled, "each section opens a page with a nav label, and only those");
+  assert.ok(SECTIONS.every((s) => PAGES[s.page].auth === "viewer"), "every item is every role's");
   for (const [name, p] of Object.entries(PAGES)) {
     assert.ok(ICON_NAMES.includes(p.icon), `${name}'s icon ${p.icon} is in the sprite`);
-    // The fleet chat is a button on every page, never a section; every other page is in exactly one.
+    // The fleet chat is Ask pi on every page, never a section; every other page is in exactly one.
     assert.ok(name === "chat" ? p.section === null : SECTIONS.some((s) => s.id === p.section), `${name} is in a section`);
   }
   for (const s of SECTIONS) {
-    assert.equal(PAGES[s.page].section, s.id, `${s.label}'s pill opens a page of its own section`);
+    assert.equal(PAGES[s.page].section, s.id, `${s.label}'s item opens a page of its own section`);
     for (const [page, , only] of s.tabs) {
       const name = page.split("#")[0];
-      assert.ok(Object.hasOwn(PAGES, name), `${s.label}'s tab ${page} is a page`);
-      assert.equal(PAGES[name].section, s.id, `${s.label}'s tab ${page} is in its section`);
-      assert.equal(only === "operator", PAGES[name].auth === "operator", `${s.label}'s tab ${page} is marked an operator's exactly when its page is`);
+      assert.ok(Object.hasOwn(PAGES, name), `${s.label}'s view ${page} is a page`);
+      assert.equal(PAGES[name].section, s.id, `${s.label}'s view ${page} is in its section`);
+      assert.equal(only === "operator", PAGES[name].auth === "operator", `${s.label}'s view ${page} is marked an operator's exactly when its page is`);
     }
   }
 });
 
-test("every page, both roles: the eight pills in order, aria-current on its section, and no More menu", async () => {
+test("every page, both roles: the sidebar's eight items in order, aria-current on its section, no More menu, and the phone's tab bar", async () => {
+  const paths = NAV.map((id) => PAGES[sectionOf(id).page].path);
   for (const name of Object.keys(PAGES)) {
     for (const role of ROLES) {
       const { html } = await draw(name, { role });
-      const nav = navOf(html);
-      assert.ok(nav !== null, `${name}.${role} has the pill nav`);
-      const hrefs = [...nav.matchAll(/<a href="([^"]*)"/g)].map((m) => m[1]);
-      assert.deepEqual(hrefs, NAV.map((n) => PAGES[n].path), `${name}.${role}: the links, in order`);
-      assert.ok(!nav.includes('<details class="more">'), `${name}.${role}: no More menu`);
+      const side = sideOf(html);
+      assert.ok(side !== null, `${name}.${role} has the sidebar`);
+      assert.ok(side.startsWith(`<a class="wf-brand" href="/"><span class="brandpill__m" aria-hidden="true">pi</span>pi-dispatch</a><div class="wf-nav">`), `${name}.${role}: the mark, then Work`);
+      assert.ok(side.includes(`</div><div class="wf-navh"><span>System</span></div><div class="wf-nav wf-nav--sys">`), `${name}.${role}: the System heading between the groups`);
+      const hrefs = [...side.matchAll(/<a href="([^"]*)"/g)].map((m) => m[1]);
+      assert.deepEqual(hrefs, paths, `${name}.${role}: the items, in order`);
+      assert.ok(!html.includes('<details class="more">') && !html.includes("pillnav"), `${name}.${role}: no More menu, no pill bar`);
       if (role === "viewer") assert.ok(!html.includes('href="/settings/audit"'), `${name}: a viewer is never offered the audit log`);
-      const current = [...nav.matchAll(/<a href="([^"]*)" aria-current="page">/g)].map((m) => m[1]);
+      const current = [...side.matchAll(/<a href="([^"]*)" aria-current="page">/g)].map((m) => m[1]);
       const here = SECTIONS.find((s) => s.id === PAGES[name].section)?.page;
-      if (PAGES[name].auth === "operator" && role !== "operator") assert.deepEqual(current, [], `${name}.${role}: the refused page has no pill to mark`);
-      // Issue #1191: the fleet chat's page is none of the pills, so it marks none.
-      else if (name === "chat") assert.deepEqual(current, [], `${name}.${role}: no pill is the fleet chat`);
-      else assert.deepEqual(current, [PAGES[here].path], `${name}.${role}: the one current pill`);
+      if (PAGES[name].auth === "operator" && role !== "operator") assert.deepEqual(current, [], `${name}.${role}: the refused page has no item to mark`);
+      // Issue #1191: the fleet chat's page is none of the items, so it marks none.
+      else if (name === "chat") assert.deepEqual(current, [], `${name}.${role}: no item is the fleet chat`);
+      else assert.deepEqual(current, [PAGES[here].path], `${name}.${role}: the one current item`);
+      // The phone's tab bar: Home, Tasks and System (Runs), with no fleet chat declared; the System tab lights for each
+      // System section.
+      const tabs = /<nav class="wf-tabbar" aria-label="Console, on a phone">([^]*?)<\/nav>/.exec(html)?.[1] ?? null;
+      assert.ok(tabs !== null, `${name}.${role}: the tab bar`);
+      assert.deepEqual([...tabs.matchAll(/<a href="([^"]*)"[^>]*>[^]*?<span>([^<]*)<\/span><\/a>/g)].map((m) => [m[1], m[2]]), [["/", "Home"], ["/parked", "Tasks"], ["/runs", "System"]]);
+      const tab = [...tabs.matchAll(/<a href="[^"]*" aria-current="page">[^]*?<span>([^<]*)<\/span>/g)].map((m) => m[1]);
+      const section = PAGES[name].auth === "operator" && role !== "operator" ? null : PAGES[name].section;
+      const want = section === "home" ? ["Home"] : section === "parked" ? ["Tasks"] : SIDEBAR.system.some(([id]) => id === section) ? ["System"] : [];
+      assert.deepEqual(tab, want, `${name}.${role}: the current tab`);
     }
   }
-  // A resident's kept file lights Automation, where the resident is.
-  const kept = navOf((await draw("artifact", { query: parsePageQuery("artifact", "resident=triage&name=a.html").query })).html);
+  // A resident's kept file lights Automations, where the resident is.
+  const kept = sideOf((await draw("artifact", { query: parsePageQuery("artifact", "resident=triage&name=a.html").query })).html);
   assert.deepEqual([...kept.matchAll(/<a href="([^"]*)" aria-current="page">/g)].map((m) => m[1]), ["/automation"]);
 });
 
@@ -113,12 +128,14 @@ test("every page, both roles: one h1, one sprite, a skip link to the focusable m
         const { html } = await draw(name, { role, readOnly });
         assert.equal(count(html, "<h1"), 1, `${key}: one h1`);
         assert.equal(count(html, '<svg class="sprite"'), 1, `${key}: one sprite`);
-        assert.ok(html.indexOf('<a class="skip" href="#main">Skip to content</a>') < html.indexOf("<header"), `${key}: the skip link comes first`);
-        assert.equal(count(html, '<main id="main" tabindex="-1">'), 1, `${key}: its target, focusable`);
+        assert.ok(html.indexOf('<a class="skip" href="#main">Skip to content</a>') < html.indexOf('<nav class="wf-side"'), `${key}: the skip link comes first`);
+        assert.equal(count(html, '<main id="main" class="wf-main" tabindex="-1">'), 1, `${key}: its target, focusable`);
         const ids = [...html.matchAll(/\sid="([^"]*)"/g)].map((m) => m[1]);
         assert.equal(new Set(ids).size, ids.length, `${key}: ids are unique (${ids.filter((id, i) => ids.indexOf(id) !== i)})`);
         for (const m of html.matchAll(/<use href="#([^"]+)"/g)) assert.ok(symbols.has(m[1]), `${key}: #${m[1]} is a symbol in the sprite`);
-        assert.equal(count(html, "<header"), 1, `${key}: one top bar`);
+        assert.equal(count(html, '<nav class="wf-side"'), 1, `${key}: one sidebar`);
+        assert.equal(count(html, '<div class="wf-top">'), 1, `${key}: one top line`);
+        assert.equal(count(html, "<header"), 0, `${key}: no top bar`);
         assert.equal(count(html, 'id="logout"'), 1, `${key}: sign-out`);
         assert.equal(html.includes('id="live-status"'), PAGES[name].live && (PAGES[name].auth !== "operator" || role === "operator"), `${key}: the live pill on a live page alone`);
         assert.equal(html.includes('<span class="chip tone-attention"><svg class="ic" aria-hidden="true"><use href="#i-shield"></use></svg>Read-only console</span>'), readOnly, `${key}: the read-only chip`);
@@ -127,74 +144,96 @@ test("every page, both roles: one h1, one sprite, a skip link to the focusable m
   }
 });
 
-test("the Search button: a round link to the runs page's search field, first in the bar's end, on every page for both roles, off a phone", async () => {
-  // The Shell card's round button, as a link (it opens a page; the card's is a placeholder `button`), with a title for
-  // a pointer, `hide-phone` as the card draws it, and the class the shell's width rules name it by.
-  const card = `<button class="roundbtn hide-phone" type="button" aria-label="Search runs"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg></button>`;
-  const want = card.replace(`<button `, `<a `).replace(`hide-phone"`, `hide-phone top__search"`).replace(` type="button"`, ` href="/runs#q"`).replace(`aria-label="Search runs">`, `aria-label="Search runs" title="Search runs">`).replace(`<use href="#i-search"/>`, `<use href="#i-search"></use>`).replace(`</button>`, `</a>`);
-  assert.equal(SEARCH_HREF, `${PAGES.runs.path}#${SEARCH_ID}`, "the runs page's search field");
+test("the search: a form in the top line that opens the runs page with its words as q, after the crumbs, on every page for both roles", async () => {
+  // A GET form, so it works without the script; the runs page reads `q` as its search (`parsePageQuery`).
+  const want = `<form class="wf-search" action="/runs" method="get" role="search"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-search"></use></svg><input type="search" name="q" placeholder="Search runs" aria-label="Search runs" maxlength="200" pattern="${SEARCH_PATTERN}" title="${SEARCH_RULE}"></form>`;
+  assert.deepEqual(parsePageQuery("runs", "q=deploy+fix").query.filter.q, "deploy fix", "the runs page searches for the form's words");
+  // The field says the runs page's own rule before sending: a word the pattern takes is one the runs page takes, and one
+  // it refuses the runs page refuses (a pattern is matched whole, with the v flag).
+  const field = new RegExp(`^(?:${SEARCH_PATTERN})$`, "v");
+  for (const q of ["billing", "acme/web#12", "gh-2f6a", "a b", "repeat:nightly:1760", "x".repeat(200), "billing ", " billing", "why?", "café", "a,b", "a\tb", "x".repeat(201), "-", "a  b"]) {
+    const runs = parsePageQuery("runs", new URLSearchParams({ q }).toString());
+    assert.equal(field.test(q), !runs.refusal && runs.query.filter.q === q, JSON.stringify(q));
+  }
+  assert.ok(SHELL_SEARCH_RE.test(want), "the tests' helper finds it");
+  // The script trims the words where the browser refuses them (the field's "invalid", which comes before any submit).
+  assert.ok(CONSOLE_SCRIPT.includes('document.addEventListener("invalid", function (e) {') && CONSOLE_SCRIPT.includes("q.value = q.value.trim();"));
+  assert.equal(SEARCH_HREF, `${PAGES.runs.path}#${SEARCH_ID}`, "the runs page's own search field, for a link to it");
   assert.ok(SEARCH_ID === "q" && RESERVED_IDS.includes(SEARCH_ID), "an id the kit reserves for it");
   for (const name of Object.keys(PAGES)) {
     for (const role of ROLES) {
       for (const readOnly of [false, true]) {
         const { html: page } = await draw(name, { role, readOnly });
-        assert.equal(count(page, want), 1, `${name}.${role}${readOnly ? ".read-only" : ""}: the Search button, once`);
-        assert.ok(page.includes(`<div class="top__end">${want}`), `${name}.${role}: first in the bar's end, as the card draws it`);
+        assert.equal(count(page, want), 1, `${name}.${role}${readOnly ? ".read-only" : ""}: the search, once`);
+        assert.ok(page.includes(`</nav>${want}`), `${name}.${role}: right after the crumbs, as the card draws it`);
       }
     }
   }
-  // The error pages that keep the navigation keep it too, and the sign-in pages, with nobody signed in, have none.
+  // The error pages that keep the sidebar keep it too, and the sign-in pages, with nobody signed in, have none.
   assert.ok(String(frameHtml({ name: "error", title: "Page not found", nav: true, session: { name: "ops", role: "viewer" } }, html``)).includes(want));
-  assert.ok(!String(loginPage()).includes(SEARCH_HREF) && !String(loginCodePage()).includes(SEARCH_HREF));
+  assert.ok(!String(loginPage()).includes("wf-search") && !String(loginCodePage()).includes("wf-search"));
 });
 
-test("frameHtml marks a screen's pill current only where the page stands for one, and only one the role may open", () => {
-  const nav = (here, role = "operator") => navOf(String(frameHtml({ name: "error", title: "Run not found", nav: true, session: { name: "ops", role }, here }, html``)));
-  assert.deepEqual([...nav("runs").matchAll(/<a href="([^"]*)" aria-current="page">/g)].map((m) => m[1]), ["/runs"]);
-  assert.ok(!nav(null).includes('aria-current="page"'), "by default none");
-  for (const bad of ["run", "nope", "__proto__"]) assert.ok(!nav(bad).includes('aria-current="page"'), `${bad}: not a screen in the navigation`);
-  assert.ok(!nav("audit", "viewer").includes('aria-current="page"'), "not a page the role may open");
+test("frameHtml marks a section's item current only where the page stands for one, and only one the role may open", () => {
+  const side = (here, role = "operator") => sideOf(String(frameHtml({ name: "error", title: "Run not found", nav: true, session: { name: "ops", role }, here }, html``)));
+  assert.deepEqual([...side("runs").matchAll(/<a href="([^"]*)" aria-current="page">/g)].map((m) => m[1]), ["/runs"]);
+  assert.deepEqual([...side("projects", "viewer").matchAll(/<a href="([^"]*)" aria-current="page">/g)].map((m) => m[1]), ["/projects"]);
+  assert.ok(!side(null).includes('aria-current="page"'), "by default none");
+  for (const bad of ["run", "nope", "__proto__", "overview", "audit"]) assert.ok(!side(bad).includes('aria-current="page"'), `${bad}: not a section in the sidebar`);
 });
 
-test("the title bar: the page's title, and the run detail's back link to Runs with the run named", async () => {
-  assert.match((await draw("runs")).html, /<div class="titlebar"><div class="titlebar__lead"><h1>Runs<\/h1><\/div><\/div>/);
+test("the head and the crumbs: the page's title, its section and System above it, and a kept file's way back to whose it is", async () => {
+  const crumbs = (page) => /<nav class="wf-crumbs" aria-label="Where you are">([^]*?)<\/nav>/.exec(page)?.[1] ?? null;
+  const sep = ' <span aria-hidden="true">/</span> ';
+  assert.match((await draw("runs")).html, /<div class="wf-head"><div class="wf-head__lead"><h1>Runs<\/h1><\/div><\/div>/);
+  assert.equal(crumbs((await draw("runs")).html), `<span>System</span>${sep}<span aria-current="page">Runs</span>`, "a System section's first page: System, then the page");
+  assert.equal(crumbs((await draw("parked")).html), `<span aria-current="page">Parked inbox</span>`, "a Work section's first page: the page alone");
   // The overview's title has its headline under it (PR 3), a panel the stream fills; see the headline's own test.
-  assert.match((await draw("overview")).html, /<div class="titlebar"><div class="titlebar__lead"><h1>Overview<\/h1><p class="titlebar__sub"><span id="p-headline" data-panel>[^<]*(?:<(?!\/span>)[^<]*)*<\/span><\/p><\/div><\/div>/);
+  assert.match((await draw("overview")).html, /<div class="wf-head"><div class="wf-head__lead"><h1>Overview<\/h1><p class="wf-sub"><span id="p-headline" data-panel>[^<]*(?:<(?!\/span>)[^<]*)*<\/span><\/p><\/div><\/div>/);
   // A viewer refused the audit log: its title, the operators-only card, no wrapper, no audit panel, and no Reload to it.
   const refused = (await draw("audit", { role: "viewer" })).html;
   assert.match(refused, /<h1>Audit log<\/h1><\/div><\/div>\n/);
   assert.ok(refused.includes(String(forbiddenContent())), "the operators-only card");
-  for (const absent of ['class="legacy"', 'id="p-audit', 'class="titlebar__end"', "Drawn at"]) assert.ok(!refused.includes(absent), absent);
+  for (const absent of ['class="legacy"', 'id="p-audit', 'class="wf-head__end"', "Drawn at"]) assert.ok(!refused.includes(absent), absent);
+  // The run detail: its crumbs go back to Runs, and its head names the run.
   const run = (await draw("run")).html;
-  assert.match(run, /<div class="titlebar__lead"><a class="back" href="\/runs"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-l"><\/use><\/svg>Runs<\/a><h1>gh-1<\/h1><div class="titlebar__sub">/);
-  // Issue #1259: Settings' pages go back to Settings, a project's settings to every project.
-  for (const name of ["secrets", "connections", "updates", "devices", "audit"]) assert.match((await draw(name)).html, /class="back" href="\/settings"[^>]*>.*?Settings<\/a>/s, `${name} returns to Settings`);
-  for (const name of ["project", "project-home", "project-runs", "project-roadmap"]) assert.match((await draw(name)).html, /class="back" href="\/projects"[^>]*>.*?Projects<\/a>/s, `${name} returns to Projects`);
-  // Issue #1136: a resident's page returns to Residents, the tab it is one of.
-  assert.match((await draw("resident")).html, /class="back" href="\/automation\/residents"[^>]*>.*?Residents<\/a><h1>triage<\/h1>/s);
-  // Issue #1192: a kept file's page returns to whose it is, the run or the resident.
+  assert.equal(crumbs(run), `<span>System</span>${sep}<a href="/runs">Runs</a>${sep}<span aria-current="page">gh-1</span>`);
+  assert.match(run, /<div class="wf-head__lead"><h1>gh-1<\/h1><div class="wf-sub">/);
+  // Issue #1259: Settings' pages go back to Settings, a project's pages to every project, a resident's to Automations.
+  for (const name of ["secrets", "connections", "updates", "devices", "audit"]) assert.ok(crumbs((await draw(name)).html).startsWith(`<span>System</span>${sep}<a href="/settings">Settings</a>${sep}<span aria-current="page">`), `${name} returns to Settings`);
+  for (const name of ["project", "project-home", "project-runs", "project-roadmap"]) assert.ok(crumbs((await draw(name)).html).startsWith(`<a href="/projects">Projects</a>${sep}<span aria-current="page">`), `${name} returns to Projects`);
+  assert.equal(crumbs((await draw("resident")).html), `<a href="/automation">Automations</a>${sep}<span aria-current="page">triage</span>`);
+  // A section's view is named by its view's label, where its title is the section's own ("Spend / Spend" otherwise).
+  assert.equal(crumbs((await draw("insights-budget-split")).html), `<span>System</span>${sep}<a href="/spend">Spend</a>${sep}<span aria-current="page">Budget split</span>`);
+  assert.equal(crumbs((await draw("audit")).html), `<span>System</span>${sep}<a href="/settings">Settings</a>${sep}<span aria-current="page">Audit log</span>`);
+  assert.equal(crumbs((await draw("insights")).html), `<span>System</span>${sep}<span aria-current="page">Spend</span>`, "the section's own page names itself once");
+  // Issue #1192: a kept file's page returns to whose it is, the run or the resident: the one back link left, since its
+  // crumbs name its section and not the run or the resident.
   assert.match((await draw("artifact")).html, /class="back" href="\/run\?id=gh-1"[^>]*>.*?gh-1<\/a><h1>a\.html<\/h1>/s);
   assert.match((await draw("artifact", { query: { resident: "triage", name: "d.html", host: null } })).html, /class="back" href="\/automation\/residents\/triage"[^>]*>.*?triage<\/a><h1>d\.html<\/h1>/s);
-  for (const name of Object.keys(PAGES).filter((n) => !["run", "host", "venue", "resident", "artifact", "secrets", "connections", "updates", "devices", "audit", "project", "project-home", "project-runs", "project-roadmap"].includes(n))) assert.ok(!(await draw(name)).html.includes('class="back"'), `${name} has no back link`);
+  for (const name of Object.keys(PAGES).filter((n) => n !== "artifact")) assert.ok(!(await draw(name)).html.includes('class="back"'), `${name} has no back link`);
+  // Text in the crumbs is escaped, as the head's is.
+  const hostile = (await draw("run", { query: { id: HOSTILE } })).html;
+  assert.ok(!hostile.includes("<img src=x") && !hostile.includes(ESC));
 });
 
-test("the headline: a panel span in the title bar's sub line, drawn for a page that has one, its id and data-panel alone", () => {
+test("the headline: a panel span in the head's sub line, drawn for a page that has one, its id and data-panel alone", () => {
   assert.equal(HEADLINE_ID, "p-headline");
   assert.deepEqual(SHELL_PANEL_IDS, [NAV_PARKED_ID, HEADLINE_ID]);
   assert.ok(Object.isFrozen(SHELL_PANEL_IDS));
   const ctx = { session: { name: "ops", role: "operator" }, data: { now: 0, env: {} }, query: {} };
-  const lead = (page) => /<div class="titlebar"><div class="titlebar__lead">([^]*?)<\/div>(?:<div class="titlebar__end">|<\/div>)/.exec(String(page))[1];
-  assert.equal(lead(shellHtml("overview", ctx, html``, { headline: "All clear. 4 jobs running, nothing needs you." })), `<h1>Overview</h1><p class="titlebar__sub"><span id="p-headline" data-panel>All clear. 4 jobs running, nothing needs you.</span></p>`);
-  assert.equal(lead(shellHtml("overview", ctx, html``, { headline: html`<b>1</b> question` })), `<h1>Overview</h1><p class="titlebar__sub"><span id="p-headline" data-panel><b>1</b> question</span></p>`, "a fragment as it is");
+  const lead = (page) => /<div class="wf-head"><div class="wf-head__lead">([^]*?)<\/div>(?:<div class="wf-head__end">|<\/div>)/.exec(String(page))[1];
+  assert.equal(lead(shellHtml("overview", ctx, html``, { headline: "All clear. 4 jobs running, nothing needs you." })), `<h1>Overview</h1><p class="wf-sub"><span id="p-headline" data-panel>All clear. 4 jobs running, nothing needs you.</span></p>`);
+  assert.equal(lead(shellHtml("overview", ctx, html``, { headline: html`<b>1</b> question` })), `<h1>Overview</h1><p class="wf-sub"><span id="p-headline" data-panel><b>1</b> question</span></p>`, "a fragment as it is");
   // Empty, it is still drawn, for the stream to fill (the stylesheet hides the empty line); without one, no line.
-  assert.equal(lead(shellHtml("overview", ctx, html``, { headline: html`` })), `<h1>Overview</h1><p class="titlebar__sub"><span id="p-headline" data-panel></span></p>`);
+  assert.equal(lead(shellHtml("overview", ctx, html``, { headline: html`` })), `<h1>Overview</h1><p class="wf-sub"><span id="p-headline" data-panel></span></p>`);
   assert.equal(lead(shellHtml("overview", ctx, html``)), "<h1>Overview</h1>");
   assert.equal(lead(shellHtml("overview", ctx, html``, { headline: null })), "<h1>Overview</h1>");
-  // Text is escaped; the run detail keeps its back link before the title; a page drawn once keeps its end.
+  // Text is escaped; the run detail's line is a div (its headline holds blocks); a page drawn once keeps its end.
   const hostile = String(shellHtml("overview", ctx, html``, { headline: HOSTILE }));
   assert.ok(hostile.includes(`<span id="p-headline" data-panel>&lt;img src=x onerror=alert(1)&gt;&quot;&#39; </span>`), hostile.slice(0, 200));
-  assert.match(String(shellHtml("run", { ...ctx, query: { id: "gh-1" } }, html``, { headline: "x" })), /<a class="back" href="\/runs">[^]*<\/a><h1>gh-1<\/h1><div class="titlebar__sub"><span id="p-headline" data-panel>x<\/span><\/div>/);
-  assert.match(String(shellHtml("config", ctx, html``, { headline: "x" })), /<h1>Settings<\/h1><p class="titlebar__sub"><span id="p-headline" data-panel>x<\/span><\/p><\/div><div class="titlebar__end">/);
+  assert.match(String(shellHtml("run", { ...ctx, query: { id: "gh-1" } }, html``, { headline: "x" })), /<h1>gh-1<\/h1><div class="wf-sub"><span id="p-headline" data-panel>x<\/span><\/div>/);
+  assert.match(String(shellHtml("config", ctx, html``, { headline: "x" })), /<h1>Settings<\/h1><p class="wf-sub"><span id="p-headline" data-panel>x<\/span><\/p><\/div><div class="wf-head__end">/);
   // One per page, its element carrying exactly its id and data-panel (a panel element is the stream's to swap).
   const page = String(shellHtml("overview", ctx, html``, { headline: "x" }));
   assert.equal(page.split('id="p-headline"').length - 1, 1);
@@ -228,11 +267,11 @@ test("the live pill: drawn not live until the script connects, its states the Li
   for (const state of ["on", "retry", "off", "held", "out"]) assert.ok(CONSOLE_SCRIPT.includes(`mark("${state}")`), `the script marks ${state}`);
 });
 
-test("the theme button: hidden until the script shows it, named for the choice the page was drawn in", async () => {
+test("the theme button: in the person's menu, hidden until the script shows it, named and worded for the choice the page was drawn in", async () => {
   for (const theme of [null, ...THEMES]) {
     const label = THEME_LABELS[theme ?? "system"];
     const { html } = await draw("overview", { theme });
-    assert.ok(html.includes(`<button class="roundbtn" type="button" data-theme-toggle hidden aria-label="${label}" title="${label}"><svg class="ic" aria-hidden="true"><use href="#i-theme"></use></svg></button>`), String(theme));
+    assert.ok(html.includes(`</a></div><button class="wf-menu__i" type="button" data-theme-toggle hidden aria-label="${label}" title="${label}"><svg class="ic" aria-hidden="true"><use href="#i-theme"></use></svg><span>Theme<small data-theme-word>${label.replace(/^Theme: /, "")}</small></span></button>`), String(theme));
     assert.match(html, theme === null ? /<html lang="en">\n/ : new RegExp(`<html lang="en" data-theme="${theme}">\n`));
   }
   assert.deepEqual(THEME_LABELS, { system: "Theme: follows the system", light: "Theme: light", dark: "Theme: dark" });
@@ -246,28 +285,53 @@ test("the theme button: hidden until the script shows it, named for the choice t
   }
 });
 
-test("who is signed in: the name and role, escaped, with two letters for the avatar; a hostile name is text", async () => {
-  // The block's title holds both (an ellipsis cuts the longer of name and role first, and a phone shows the avatar alone).
-  // data-name and data-role (issue #737): the session's own, for the script's same-person check before a reload.
-  assert.match((await draw("overview", { role: "viewer" })).html, /<span class="who" data-name="watcher" data-role="viewer" title="watcher, Viewer"><span><b>watcher<\/b><small>Viewer<\/small><\/span><span class="avatar">wa<\/span><\/span>/);
-  assert.match((await draw("overview")).html, /<span class="who" data-name="ops" data-role="operator" title="ops, Operator"><span><b>ops<\/b><small>Operator<\/small><\/span><span class="avatar">op<\/span><\/span>/);
+test("who is signed in: the person menu's summary, the name and role, escaped, with two letters for the avatar; then the theme and Sign out", async () => {
+  // The summary's title holds both (an ellipsis cuts the longer of name and role first, and a phone shows the avatar
+  // alone). data-name and data-role (issue #737): the session's own, for the script's same-person check before a reload.
+  const summary = (name, role, word, av) => `<details class="wf-menu"><summary class="wf-me" data-name="${name}" data-role="${role}" title="${name}, ${word}"><span class="wf-av" aria-hidden="true">${av}</span><span><b>${name}</b><small>${word}</small></span></summary>`;
+  assert.ok((await draw("overview", { role: "viewer" })).html.includes(summary("watcher", "viewer", "Viewer", "wa")));
+  const ops = (await draw("overview")).html;
+  assert.ok(ops.includes(summary("ops", "operator", "Operator", "op")));
+  // At the sidebar's foot, the last thing in it; Sign out last in the menu, saying what it ends.
+  assert.ok(ops.includes(`<div class="wf-foot"><details class="wf-menu">`) && ops.includes(`<button id="logout" class="wf-menu__i" type="button"><svg class="ic" aria-hidden="true"><use href="#i-logout"></use></svg><span>Sign out<small>this browser only</small></span></button></div></details></div></nav>`));
   const { html } = await draw("overview", { sessionName: HOSTILE });
   assert.ok(!html.includes("<img src=x") && !html.includes(ESC), "no live markup and no control byte from the name");
-  // The full name rides in the block's `title` too, escaped the same way, with the role after it.
-  assert.match(html, /<span class="who" data-name="&lt;img src=x onerror=alert\(1\)&gt;&quot;&#39; ?" data-role="operator" title="&lt;img src=x onerror=alert\(1\)&gt;&quot;&#39; ?, Operator"><span><b>&lt;img src=x onerror=alert\(1\)&gt;&quot;&#39; ?<\/b>/);
-  assert.match(html, /<span class="avatar">im<\/span>/, "the avatar takes letters only");
+  // The full name rides in the summary's `title` too, escaped the same way, with the role after it.
+  assert.match(html, /<summary class="wf-me" data-name="&lt;img src=x onerror=alert\(1\)&gt;&quot;&#39; ?" data-role="operator" title="&lt;img src=x onerror=alert\(1\)&gt;&quot;&#39; ?, Operator"><span class="wf-av" aria-hidden="true">im<\/span><span><b>&lt;img src=x onerror=alert\(1\)&gt;&quot;&#39; ?<\/b>/);
   // Lower case, as the Shell card's "op" and "wa" (review mutant H8): a name's case says nothing about who it is.
-  assert.match((await draw("overview", { sessionName: "Rob Boerman" })).html, /<span class="avatar">ro<\/span>/);
-  assert.match((await draw("overview", { sessionName: "ÉLodie" })).html, /<span class="avatar">él<\/span>/, "any script's letters");
-  assert.match((await draw("overview", { sessionName: "7Ops" })).html, /<span class="avatar">7o<\/span>/, "digits count as letters");
-  assert.match((await draw("overview", { sessionName: "<>!" })).html, /<span class="avatar">-<\/span>/);
+  const av = async (sessionName) => /<span class="wf-av" aria-hidden="true">([^<]*)<\/span>/.exec((await draw("overview", { sessionName })).html)[1];
+  assert.equal(await av("Rob Boerman"), "ro");
+  assert.equal(await av("ÉLodie"), "él", "any script's letters");
+  assert.equal(await av("7Ops"), "7o", "digits count as letters");
+  assert.equal(await av("<>!"), "-");
+  // When this session signed in (#1356): an age, its UTC instant its title, a <time data-ago> the script leaves as the
+  // server wrote it; nothing where the start or the clock is not known, or the start is later than the page.
+  const since = Date.UTC(2026, 9, 8, 13, 39);
+  const menuOf = async (session, now) => String((await renderPage("overview", { query: {}, session: { name: "ops", role: "operator", ...session }, data: { now, env: {} } })).html);
+  assert.ok((await menuOf({ since }, since + 125 * 60_000)).includes('<div class="wf-menu__b"><p class="wf-menu__l">Signed in <time datetime="2026-10-08T13:39:00.000Z" data-ago title="Signed in 8 Oct, 13:39 UTC">2h 5m ago</time></p><div class="wf-menu__nav"'));
+  // Past seven days, the date (the card's rule: times relative for 7 days).
+  assert.ok((await menuOf({ since }, since + 8 * 86_400_000)).includes('data-ago title="Signed in 8 Oct, 13:39 UTC">8 Oct</time>'));
+  assert.ok((await menuOf({ since }, since + 7 * 86_400_000)).includes('>7d 0h ago</time>'), "seven days is still an age");
+  for (const [session, now] of [[{}, since], [{ since }, Number.NaN], [{ since: since + 1 }, since], [{ since: "2026-10-08" }, since], [{ since: 9e15 }, 9e15]]) assert.ok(!(await menuOf(session, now)).includes("wf-menu__l"), JSON.stringify(session));
+  assert.equal(String(signedInHtml(since, since + 30_000)), '<p class="wf-menu__l">Signed in <time datetime="2026-10-08T13:39:00.000Z" data-ago title="Signed in 8 Oct, 13:39 UTC">30s ago</time></p>');
+  // Every section in the menu, for a phone (the stylesheet hides it above one): the role's, plain links, no current
+  // item and no id, after the signed-in line and before the theme.
+  const group = (page) => /<div class="wf-menu__nav" role="group" aria-label="Every section">([^]*?)<\/div>/.exec(page)?.[1] ?? null;
+  const links = (page) => [...group(page).matchAll(/<a class="wf-menu__i" href="([^"]*)"><svg[^]*?<span>([^<]*)<\/span><\/a>/g)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(links((await draw("overview")).html), [...SIDEBAR.work, ...SIDEBAR.system].map(([id, label]) => [PAGES[sectionOf(id).page].path, label]));
+  assert.ok(!/aria-current|\sid=/.test(group((await draw("runs", { role: "viewer" })).html)));
+  assert.ok(CONSOLE_SCRIPT.includes('if (els[i].getAttribute("data-ago") === null) localTime(els[i]);'), "the script rewrites every other time to the reader's clock");
+  // Sign out says what it ends: this browser's session, and a remembered browser's memory too.
+  assert.deepEqual([SIGN_OUT_WORDS, SIGN_OUT_REMEMBERED_WORDS], ["this browser only", "this browser only, which stops remembering it"]);
+  assert.ok((await menuOf({}, 0)).includes(`<span>Sign out<small>${SIGN_OUT_WORDS}</small></span></button>`));
+  assert.ok((await menuOf({ remembered: "ab12cd34" }, 0)).includes(`<span>Sign out<small>${SIGN_OUT_REMEMBERED_WORDS}</small></span></button>`));
   // A role the console does not know names none, and opens no operator page.
   const odd = String((await renderPage("overview", { query: {}, session: { name: "x", role: "__proto__" }, data: { now: 0, env: {} } })).html);
-  assert.match(odd, /<span class="who" title="x"><span><b>x<\/b><small>-<\/small>/, "and its title names no role");
+  assert.ok(odd.includes(`<summary class="wf-me" title="x"><span class="wf-av" aria-hidden="true">x</span><span><b>x</b><small>-</small>`), "and its title names no role");
   assert.ok(!odd.includes('href="/settings/audit"'));
 });
 
-test("the Parked count: from the snapshot or the reader's count, drawn only when known and above zero, a panel the stream swaps", async () => {
+test("the Parked count: Tasks' badge, from the snapshot or the reader's count, drawn only when known and above zero, a panel the stream swaps", async () => {
   const parked = (n) => Array.from({ length: n }, (_, i) => ({ jobId: `gh-${i}`, target: `acme/web#${i}`, kind: "github" }));
   assert.equal(navParkedCount({ snapshot: { parked: parked(2), parkedUnreachable: null } }), 2);
   assert.equal(navParkedCount({ snapshot: { parked: parked(2), parkedUnreachable: "the run mirror could not be read" } }), null, "a partial list is not a count");
@@ -278,23 +342,26 @@ test("the Parked count: from the snapshot or the reader's count, drawn only when
   assert.equal(navParkedCount({ parkedCount: 4 }), 4);
   for (const bad of [null, undefined, -1, 1.5, "3", Number.NaN]) assert.equal(navParkedCount({ parkedCount: bad }), null, String(bad));
   assert.equal(navParkedCount(null), null);
-  // The number is shown and hidden from a screen reader, which reads the visually hidden sentence instead (review N14).
-  const bubble = (shown, said) => `<span class="count tone-parked"><span aria-hidden="true">${shown}</span><span class="sr">${said}</span></span>`;
-  assert.equal(String(navParkedHtml({ parkedCount: 3 })), bubble("3", "3 unanswered"));
-  assert.equal(String(navParkedHtml({ parkedCount: 1204 })), bubble("1,204", "1204 unanswered"));
-  assert.equal(String(navParkedHtml({ parkedCount: 0 })), "", "nobody waiting: no bubble");
-  assert.equal(String(navParkedHtml({})), "", "unknown: no bubble, never a 0");
+  // The number is shown and hidden from a screen reader, which reads the visually hidden sentence instead (review N14):
+  // the card's aria-label on the span is one a plain span may not carry.
+  const badge = (shown, said) => `<span class="wf-badge"><span aria-hidden="true">${shown}</span><span class="sr">${said}</span></span>`;
+  assert.equal(String(navParkedHtml({ parkedCount: 3 })), badge("3", "3 need you"));
+  assert.equal(String(navParkedHtml({ parkedCount: 1204 })), badge("1,204", "1204 need you"));
+  assert.equal(String(navParkedHtml({ parkedCount: 0 })), "", "nobody waiting: no badge");
+  assert.equal(String(navParkedHtml({})), "", "unknown: no badge, never a 0");
 
-  const pill = (html) => /<a href="\/parked"[^>]*>([^]*?)<\/a>/.exec(html)?.[1];
-  const icon = '<svg class="ic" aria-hidden="true"><use href="#i-parked"></use></svg>Parked';
+  const item = (page) => /<a href="\/parked"[^>]*>([^]*?)<\/a>/.exec(sideOf(page))?.[1];
+  const icon = '<svg class="ic" aria-hidden="true"><use href="#i-issue"></use></svg><span>Tasks</span>';
   // A live page always holds the panel, so the stream can fill it; it is empty while the count is unknown.
-  assert.equal(pill((await draw("overview", { data: { snapshot: { parked: parked(2), parkedUnreachable: null } } })).html), `${icon}<span id="p-nav-parked" data-panel>${bubble("2", "2 unanswered")}</span>`);
-  assert.equal(pill((await draw("runs", { data: { parkedCount: null } })).html), `${icon}<span id="p-nav-parked" data-panel></span>`);
-  assert.equal(pill((await draw("runs", { data: { parkedCount: 5 } })).html), `${icon}<span id="p-nav-parked" data-panel>${bubble("5", "5 unanswered")}</span>`);
+  assert.equal(item((await draw("overview", { data: { snapshot: { parked: parked(2), parkedUnreachable: null } } })).html), `${icon}<span id="p-nav-parked" data-panel>${badge("2", "2 need you")}</span>`);
+  assert.equal(item((await draw("runs", { data: { parkedCount: null } })).html), `${icon}<span id="p-nav-parked" data-panel></span>`);
+  assert.equal(item((await draw("runs", { data: { parkedCount: 5 } })).html), `${icon}<span id="p-nav-parked" data-panel>${badge("5", "5 need you")}</span>`);
   // A page drawn once has no stream: the panel only where there is a count to show.
-  assert.equal(pill((await draw("insights", { data: { parkedCount: 5 } })).html), `${icon}<span id="p-nav-parked" data-panel>${bubble("5", "5 unanswered")}</span>`);
-  assert.equal(pill((await draw("insights", { data: { parkedCount: null } })).html), icon);
-  assert.equal(pill((await draw("config", { data: { snapshot: { parked: [], parkedUnreachable: null } } })).html), icon);
+  assert.equal(item((await draw("insights", { data: { parkedCount: 5 } })).html), `${icon}<span id="p-nav-parked" data-panel>${badge("5", "5 need you")}</span>`);
+  assert.equal(item((await draw("insights", { data: { parkedCount: null } })).html), icon);
+  assert.equal(item((await draw("config", { data: { snapshot: { parked: [], parkedUnreachable: null } } })).html), icon);
+  // The tab bar's Tasks carries no badge: one count on the page, the sidebar's.
+  assert.equal(count((await draw("runs", { data: { parkedCount: 5 } })).html, "wf-badge"), 1);
   // The stream's list: the page's panels first, then the count, on a live page only, and the same bytes as the page's.
   for (const name of Object.keys(PAGES)) {
     const ids = panelIds(name);
@@ -337,8 +404,8 @@ test("the sign-in pages: the skip link to sign-in, the sprite, a top bar of the 
     assert.ok(plain.includes(`<body data-page="${name}">\n<a class="skip" href="#main">Skip to sign-in</a>\n${String(SPRITE)}\n<div class="page">\n<header class="top">${pill}<div class="top__end">${toggle(THEME_LABELS.system)}</div></header>\n<main id="main" tabindex="-1">\n<h1 class="sr">${title}</h1>\n<section id="${panel}" data-panel><div class="card signin">\n${NO_SCRIPT}\n`), name);
     assert.ok(plain.includes(`<title>pi-dispatch console: ${title}</title>`), name);
     assert.match(plain, /<html lang="en">\n[^]*<meta name="color-scheme" content="light dark">/);
-    // Nobody is signed in: no navigation, no live pill, no who, no sign-out, no wrapper, no slot.
-    for (const absent of ["pillnav", 'id="live-status"', 'class="who"', 'id="logout"', 'class="legacy"', 'id="confirm-slot"', 'class="titlebar"']) assert.ok(!plain.includes(absent), `${name}: no ${absent}`);
+    // Nobody is signed in: no sidebar, no top line, no live pill, no person, no sign-out, no wrapper, no slot, no head.
+    for (const absent of ["wf-side", "wf-top", 'id="live-status"', "wf-me", 'id="logout"', 'class="legacy"', 'id="confirm-slot"', 'class="wf-head"', "wf-tabbar"]) assert.ok(!plain.includes(absent), `${name}: no ${absent}`);
     assert.equal(count(plain, "<h1"), 1);
     assert.equal(count(plain, '<svg class="sprite"'), 1);
     assertClean(name, plain);
@@ -452,31 +519,34 @@ test("the one-time link's card: each state drawn, only the chosen one for the sc
   assert.deepEqual(states(String(loginCodePage({ state: "used" }))), ["wait", "used*", "expired", "signed-in", "nocode"]);
 });
 
-test("frameHtml: a page that is not a screen, with the sign-in bar, or the signed-in bar with no current pill and no live pill", () => {
+test("frameHtml: a page that is not a screen, with the sign-in frame, or the one shell with no current item, no badge and no live pill", () => {
   const inner = html`<section id="p-x" data-panel><p>body</p></section>`;
   const out = String(frameHtml({ name: "error", title: "Page not found" }, inner));
   assert.ok(out.includes('<body data-page="error">\n<a class="skip" href="#main">Skip to content</a>'));
-  assert.ok(out.includes(`<main id="main" tabindex="-1">\n<div class="titlebar"><div class="titlebar__lead"><h1>Page not found</h1></div></div>\n<section id="p-x" data-panel>`));
-  // The title bar's line under the title, escaped, and only where there is a title bar.
-  assert.ok(String(frameHtml({ name: "error", title: "Page not found", sub: "Not <here>." }, inner)).includes('<h1>Page not found</h1><p class="titlebar__sub">Not &lt;here&gt;.</p></div></div>'));
-  assert.ok(!String(frameHtml({ name: "error", title: "T", sub: "S", titleShown: false }, inner)).includes("titlebar__sub"));
-  for (const none of [null, "", 7]) assert.ok(!String(frameHtml({ name: "error", title: "T", sub: none }, inner)).includes("titlebar__sub"), String(none));
+  assert.ok(out.includes(`<main id="main" tabindex="-1">\n<div class="wf-head"><div class="wf-head__lead"><h1>Page not found</h1></div></div>\n<section id="p-x" data-panel>`));
+  // The head's line under the title, escaped, and only where there is a head.
+  assert.ok(String(frameHtml({ name: "error", title: "Page not found", sub: "Not <here>." }, inner)).includes('<h1>Page not found</h1><p class="wf-sub">Not &lt;here&gt;.</p></div></div>'));
+  assert.ok(!String(frameHtml({ name: "error", title: "T", sub: "S", titleShown: false }, inner)).includes("wf-sub"));
+  for (const none of [null, "", 7]) assert.ok(!String(frameHtml({ name: "error", title: "T", sub: none }, inner)).includes("wf-sub"), String(none));
   assert.ok(out.includes("<title>pi-dispatch console: Page not found</title>"));
-  for (const absent of ["pillnav", 'id="logout"', 'class="who"', 'id="live-status"']) assert.ok(!out.includes(absent), absent);
-  // nav without a session, or a session without nav: still the sign-in bar.
-  assert.ok(!String(frameHtml({ name: "error", title: "t", nav: true }, inner)).includes("pillnav"));
-  assert.ok(!String(frameHtml({ name: "error", title: "t", session: { name: "ops", role: "operator" } }, inner)).includes("pillnav"));
+  for (const absent of ["wf-side", 'id="logout"', "wf-me", 'id="live-status"']) assert.ok(!out.includes(absent), absent);
+  // nav without a session, or a session without nav: still the sign-in frame.
+  assert.ok(!String(frameHtml({ name: "error", title: "t", nav: true }, inner)).includes("wf-side"));
+  assert.ok(!String(frameHtml({ name: "error", title: "t", session: { name: "ops", role: "operator" } }, inner)).includes("wf-side"));
   for (const role of ROLES) {
     const signed = String(frameHtml({ name: "error", title: "Page not found", nav: true, session: { name: "ops", role }, readOnly: true, theme: "dark" }, inner));
-    const nav = navOf(signed);
-    assert.deepEqual([...nav.matchAll(/<a href="([^"]*)"/g)].map((m) => m[1]), NAV.map((n) => PAGES[n].path), role);
-    assert.ok(!nav.includes("aria-current"), `${role}: this page is no screen, so no pill is current`);
-    assert.ok(signed.includes('<header class="top top--ro">') && signed.includes("Read-only console") && signed.includes('id="logout"'));
-    assert.ok(!signed.includes('id="live-status"') && !signed.includes('id="p-nav-parked"'), "no stream, no live pill, no count panel");
-    assert.ok(signed.includes(`<span class="who" data-name="ops" data-role="${role}" title="ops, ${role === "operator" ? "Operator" : "Viewer"}">`));
+    const side = sideOf(signed);
+    assert.deepEqual([...side.matchAll(/<a href="([^"]*)"/g)].map((m) => m[1]), NAV.map((id) => PAGES[sectionOf(id).page].path), role);
+    assert.ok(!side.includes("aria-current"), `${role}: this page is no screen, so no item is current`);
+    assert.ok(signed.includes("Read-only console") && signed.includes('id="logout"') && signed.includes('<nav class="wf-crumbs" aria-label="Where you are"><span aria-current="page">Page not found</span></nav>'));
+    assert.ok(signed.includes(`<main id="main" class="wf-main" tabindex="-1">\n<div class="wf-top">`) && signed.includes(`</div>\n<div class="wf-head"><div class="wf-head__lead"><h1>Page not found</h1></div></div>\n<div class="banner banner--sm tone-attention" role="status">`));
+    assert.ok(signed.includes(`<p class="banner__t">${READ_ONLY_TITLE}</p>`) && signed.includes(`</div></div><section id="p-x" data-panel>`), `${role}: a read-only console says so under the head, as every page does`);
+    assert.ok(!signed.includes('id="live-status"') && !signed.includes('id="p-nav-parked"'), "no stream, no live pill, no badge panel");
+    assert.ok(signed.includes(`<summary class="wf-me" data-name="ops" data-role="${role}" title="ops, ${role === "operator" ? "Operator" : "Viewer"}">`));
+    assert.ok(signed.includes('<nav class="wf-tabbar" aria-label="Console, on a phone">'));
     assert.match(signed, /<html lang="en" data-theme="dark">/);
   }
-  // titleShown false: the h1 is for a screen reader, with no title bar; the skip link says where it goes.
+  // titleShown false: the h1 is for a screen reader, with no head; the skip link says where it goes.
   const bare = String(frameHtml({ name: "login", title: "Sign in", skip: "Skip to sign-in", titleShown: false }, inner));
   assert.ok(bare.includes('<a class="skip" href="#main">Skip to sign-in</a>') && bare.includes('<main id="main" tabindex="-1">\n<h1 class="sr">Sign in</h1>\n'));
   // Every value escaped.
@@ -489,11 +559,11 @@ test("a page drawn once says when, beside Reload to its own address; a live page
   for (const name of Object.keys(PAGES)) {
     const { html } = await draw(name, { data: { now: NOW } });
     const live = PAGES[name].live;
-    assert.equal(html.includes('<div class="titlebar__end">'), !live, `${name}: drawn once says when`);
+    assert.equal(html.includes('<div class="wf-head__end">') && html.includes('<span class="drawn">'), !live, `${name}: drawn once says when`);
     assert.equal(count(html, 'id="live-note"'), live ? 1 : 0, `${name}: the notes on a live page`);
   }
   const reload = (q) => `<a class="btn btn--sm btn--ghost" href="${q}"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"></use></svg>Reload</a>`;
-  const drawn = `<div class="titlebar__end"><span class="drawn"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"></use></svg><span>Drawn at <time datetime="2026-10-08T15:39:08.000Z">15:39 UTC</time> \u00b7 not live</span></span>`;
+  const drawn = `<div class="wf-head__end"><span class="drawn"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"></use></svg><span>Drawn at <time datetime="2026-10-08T15:39:08.000Z">15:39 UTC</time> · not live</span></span>`;
   const config = (await draw("config", { data: { now: NOW } })).html;
   assert.ok(config.includes("<h1>Settings</h1>"));
   assert.ok(config.includes(`${drawn}${reload("/settings")}</div></div>`));
@@ -501,7 +571,7 @@ test("a page drawn once says when, beside Reload to its own address; a live page
   const insights = (await draw("insights", { data: { now: NOW }, query: parsePageQuery("insights", "range=7d").query })).html;
   assert.ok(insights.includes(reload("/spend?range=7d")), "the query kept");
   // No clock in the data: it says only that it is not live.
-  assert.ok((await draw("audit", { data: { now: Number.NaN } })).html.includes('<span class="drawn"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"></use></svg><span>Drawn once \u00b7 not live</span></span>'));
+  assert.ok((await draw("audit", { data: { now: Number.NaN } })).html.includes('<span class="drawn"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"></use></svg><span>Drawn once · not live</span></span>'));
   // A viewer refused the audit log is not offered its address.
   assert.ok(!(await draw("audit", { role: "viewer", data: { now: NOW } })).html.includes('href="/settings/audit"'));
 });
@@ -567,7 +637,7 @@ test("the restart banner on every page for every role, under the read-only banne
 });
 
 test("the read-only banner on every page of a read-only console; the done banner once from the session's flash", async () => {
-  const banner = `<div class="banner banner--sm tone-attention" role="status"><span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-shield"></use></svg></span><div><p class="banner__t">${READ_ONLY_TITLE}</p><p class="banner__s">It was started with <span class="code">PI_CONSOLE_READ_ONLY=1</span>, so every change is refused and no page shows a form. Operators still see reasons, transcripts and the audit log.</p></div></div>`;
+  const banner = `<div class="banner banner--sm tone-attention" role="status"><span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-shield"></use></svg></span><div><p class="banner__t">${READ_ONLY_TITLE}</p><p class="banner__s">It was started with <code class="wf-mono">PI_CONSOLE_READ_ONLY=1</code>, so every change is refused and no page shows a form. Operators still see reasons, transcripts and the audit log.</p></div></div>`;
   assert.equal(READ_ONLY_TITLE, "This console is read-only");
   const flash = { summary: "Paused the fleet", by: "ops", auditSeq: 41, count: 1, undo: "Resume it.", inverse: { action: "fleet-resume", body: {} }, kind: "fleet-pause", at: 0 };
   for (const name of Object.keys(PAGES)) {
@@ -604,7 +674,10 @@ test("the confirm slot for an operator on a console that takes changes, the held
         assert.equal(count(html, slot), writes ? 1 : 0, `${name}.${role}.${readOnly}: the slot`);
         assert.equal(count(html, tpl), held ? 1 : 0, `${name}.${role}.${readOnly}: the template (${status})`);
         const last = `${writes ? slot : ""}${held ? tpl : ""}`;
-        if (last !== "") assert.ok(html.endsWith(`${last}\n</main>\n</div>\n</body>\n</html>\n`), `${name}.${role}.${readOnly}: last in main`);
+        assert.equal(count(html, "\n</main>\n"), 1, `${name}.${role}.${readOnly}: one main`);
+        if (last !== "") assert.ok(html.slice(0, html.indexOf("\n</main>\n")).endsWith(last), `${name}.${role}.${readOnly}: last in main`);
+        // After main, only the fleet chat's dock (none here) and the phone's tab bar, then the shell closes.
+        assert.match(html.slice(html.indexOf("\n</main>\n")), /^\n<\/main>\n<nav class="wf-tabbar" aria-label="Console, on a phone">[^]*?<\/nav><\/div>\n<\/body>\n<\/html>\n$/, `${name}.${role}.${readOnly}: the tab bar closes the shell`);
       }
     }
     assert.ok(!(await draw(name, { slot: false })).html.includes('id="confirm-slot"'), `${name}: slot false keeps it off`);
@@ -649,7 +722,7 @@ function shellDom({ theme = null, clipboard = null, secure = true } = {}) {
     documentElement: root,
     body: { getAttribute: (n) => (n === "data-page" ? "overview" : null) },
     getElementById: () => null,
-    querySelector: (s) => ({ "[data-theme-toggle]": toggle, 'meta[name="color-scheme"]': meta, "details.more": more })[s] ?? null,
+    querySelector: (s) => ({ "[data-theme-toggle]": toggle, 'meta[name="color-scheme"]': meta, "details.wf-menu": more })[s] ?? null,
     querySelectorAll: (s) => (s === "button[data-copy][hidden]" ? [copy].filter((b) => b.hidden) : []),
     addEventListener(type, fn) {
       const previous = docListeners.get(type);
@@ -697,15 +770,25 @@ test("the script's theme button: shown, then system, light, dark, system, each w
   assert.equal(odd.toggle.attrs["aria-label"], THEME_LABELS.system);
 });
 
-test("the script closes the More menu on Escape (focus back on its button) and on a click outside it", () => {
+test("the script closes the person menu on Escape (focus back on its summary, the key marked handled), on a click outside it and on Tab past it", () => {
   const d = shellDom();
   d.more.open = true;
   d.document.activeElement = d.inMenu;
   d.docListeners.get("keydown")({ key: "Enter" });
   assert.equal(d.more.open, true, "only Escape");
-  d.docListeners.get("keydown")({ key: "Escape" });
+  let prevented = false;
+  d.docListeners.get("keydown")({ key: "Escape", preventDefault: () => (prevented = true) });
   assert.equal(d.more.open, false);
   assert.equal(d.summary.focused, true, "the keyboard keeps its place");
+  assert.equal(prevented, true, "so the fleet chat's own Escape leaves the dock as it is");
+  prevented = false;
+  d.docListeners.get("keydown")({ key: "Escape", preventDefault: () => (prevented = true) });
+  assert.equal(prevented, false, "a shut menu leaves Escape to the rest of the page");
+  d.more.open = true;
+  d.more.fire("focusout", { relatedTarget: d.inMenu });
+  assert.equal(d.more.open, true, "focus moving inside it keeps it open");
+  d.more.fire("focusout", { relatedTarget: element() });
+  assert.equal(d.more.open, false, "Tab past its last item shuts it");
   d.more.open = true;
   d.docListeners.get("click")({ target: d.inMenu });
   assert.equal(d.more.open, true, "a click inside is the menu's own");

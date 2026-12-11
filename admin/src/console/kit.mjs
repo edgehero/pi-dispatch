@@ -328,10 +328,22 @@ export function vtag(venue) {
 }
 
 /**
+ * The sidebar's badge (issue #1356, the WorkShell card's `wf-badge`): a count beside an item's label, grouped as every
+ * count is, said to a screen reader by `label` ("4 need you") as `count` says its own: the sentence visually hidden
+ * beside the number, which is `aria-hidden`. The card names the badge with an `aria-label` on its span, which a plain
+ * `span` (ARIA's `generic` role) may not carry, so a screen reader can read the bare number or nothing.
+ */
+export function sideBadge(n, { label }) {
+  if (!given(label)) throw new TypeError("kit.sideBadge: a badge is named");
+  return html`<span class="wf-badge"><span aria-hidden="true">${grouped(n, "sideBadge")}</span><span class="sr">${label}</span></span>`;
+}
+
+/**
  * A count bubble ("1,204"), neutral or in a status's tone. `label` is what a screen reader says for it ("1 waiting"):
  * visually hidden text (`.sr`) beside the number, which is then `aria-hidden` so it is not read twice. Not an
  * `aria-label`: a plain `span` is ARIA's `generic` role, which may not be named, so a screen reader can skip one.
  */
+
 export function count(n, status = null, { label = null } = {}) {
   const cls = classes("count", toneOrNull(status, "count"));
   const shown = grouped(n, "count");
@@ -863,10 +875,14 @@ export function fallback(commands, { host = null } = {}) {
 
 // ---- navigation and actions -------------------------------------------------------------------------------------------------
 
-/** Tabs between views or sections: links in a named `nav`, the current one `aria-current="page"`, each with an optional icon and count. */
+/**
+ * A page's views (the WorkShell card's `wf-views`, issue #1356): links in a named `nav` under the page's head, the
+ * current one `aria-current="page"`, each with an optional icon and count. The old pages' tab rows (SpendScreen's, the
+ * Configuration sections') are drawn this way until each page's own issue redraws it.
+ */
 export function tabs(items, { label }) {
   if (!given(label)) throw new TypeError("kit.tabs: a tab bar is named");
-  return html`<nav class="tabs" aria-label="${label}">${items.map((t) => html`<a href="${hrefOf(t.href, "tabs")}"${t.current ? html` aria-current="page"` : null}>${given(t.icon) ? icon(t.icon, { size: "sm" }) : null}${t.label}${t.count === null || t.count === undefined ? null : count(t.count)}</a>`)}</nav>`;
+  return html`<nav class="wf-views" aria-label="${label}">${items.map((t) => html`<a href="${hrefOf(t.href, "tabs")}"${t.current ? html` aria-current="page"` : null}>${given(t.icon) ? icon(t.icon, { size: "sm" }) : null}${t.label}${t.count === null || t.count === undefined ? null : count(t.count)}</a>`)}</nav>`;
 }
 
 /**

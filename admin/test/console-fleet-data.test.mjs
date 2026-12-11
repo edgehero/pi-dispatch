@@ -78,7 +78,7 @@ test("host title names the selected host and its live headline updates published
   const ctx = { query, session: { role: "viewer" }, data: { now: AT, host: { name: "build3", version: "4.3.1", concurrency: "3", jobsMore: 0, jobs: [{ id: "gh-a" }], staleMs: 2000, backends: { blessed: ["local", "podman"], default: "local" } }, snapshot: {} } };
   const page = await renderPage("host", ctx);
   assert.match(String(page.html), /<h1>build3<\/h1>/);
-  assert.match(String(page.html), /class="back" href="\/fleet"/);
+  assert.match(String(page.html), /<nav class="wf-crumbs" aria-label="Where you are"><span>System<\/span> <span aria-hidden="true">\/<\/span> <a href="\/fleet">Fleet<\/a> <span aria-hidden="true">\/<\/span> <span aria-current="page">build3<\/span><\/nav>/, "its crumbs lead back to Fleet");
   let panels = await pagePanels("host", ctx);
   assert.match(panels.find((p) => p.id === "p-headline").html, /local \(default\), podman · worker 4.3.1 · 1 of 3 slots taken/);
   ctx.data.host.jobs.push({ id: "gh-b" });

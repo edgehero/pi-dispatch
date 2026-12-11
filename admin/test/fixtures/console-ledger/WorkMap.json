@@ -1,0 +1,25 @@
+{
+  "card": "WorkMap",
+  "pr": 1356,
+  "words": "edde3624a05f1dfd484450de5a4a9e95d1ae1e2f2e80cb6a5fcbadb7ed4472dd",
+  "elements": [
+    {"el":"p-wm-loop","kind":"panel","status":"illustrative","reason":"the loop a task follows, which #1309, #1357 and #1358 build"},
+    {"el":"p-wm-lanes","kind":"panel","status":"illustrative","reason":"the six lanes, which #1309 builds"},
+    {"el":"p-wm-marks","kind":"panel","status":"illustrative","reason":"the status marks, which #1325 builds"},
+    {"el":"p-wm-why","kind":"panel","status":"illustrative","reason":"the case for the redesign, counted on the OverviewScreen card"},
+    {"el":"p-wm-rules","kind":"panel","status":"illustrative","reason":"the rules the other Work first cards follow, held by their cards"},
+    {"el":"p-wm-nav","kind":"panel","status":"illustrative","reason":"the card's table of every page; the console's own is `addresses.mjs`, which `console-addresses.test.mjs` holds to this card both ways"},
+    {"el":"p-wm-words","kind":"panel","status":"illustrative","reason":"the old glossary's words (`design/tools/glossary.py`); each first-layer word lands with its page's issue"},
+    {"el":"The sidebar, and today's sections beside their new place","kind":"readme","status":"new","source":"admin/src/console/sections.mjs#SIDEBAR","holds":"Automations","golden":["overview.operator"],"shows":"<nav class=\"wf-side\" aria-label=\"Console\">"},
+    {"el":"Every page by its title: its address, which it keeps","kind":"readme","status":"real","source":"admin/src/console/addresses.mjs#PAGE_PATHS","reason":"#1259's addresses, unchanged by the one shell"},
+    {"el":"The addresses a page answered on before #1259, each a 308 to it with its query kept","kind":"readme","status":"real","source":"admin/src/console/addresses.mjs#OLD_ADDRESSES"},
+    {"el":"One layout: each page replaced where it stands, no old view and no Simple or Full switch","kind":"readme","status":"new","source":"admin/src/console/shell.mjs#shellHtml","holds":"sidebarHtml(","golden":["overview.operator"],"shows":"<div class=\"wf\">"},
+    {"el":"The loop: four ways in, then the six lanes","kind":"readme","status":"illustrative","reason":"#1358's ways in and #1309's lanes"},
+    {"el":"Every state the worker knows, in six lanes","kind":"readme","status":"illustrative","reason":"#1309's lanes"},
+    {"el":"One status mark per row","kind":"readme","status":"illustrative","reason":"#1325's marks"},
+    {"el":"Five reasons Home overwhelms","kind":"readme","status":"illustrative","reason":"the case for the redesign, which Home's pull request of #1356 answers"},
+    {"el":"Six rules the other Work first cards follow","kind":"readme","status":"illustrative","reason":"rules for the cards"},
+    {"el":"Fewer words: each old word, what it means, the first layer's word and where the exact word stays","kind":"readme","status":"illustrative","reason":"each first-layer word lands with its page's issue, as the card's Planned marks say"},
+    {"el":"The December story's titles, steps, times and amounts","kind":"sample","status":"illustrative","reason":"sample data"}
+  ]
+}

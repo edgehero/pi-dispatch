@@ -171,11 +171,12 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   const overview = first["overview.operator"].html;
   assert.match(overview, /<h1>Overview<\/h1>/);
   assert.match(overview, /<body data-page="overview" data-live="overview" data-query="">/);
-  assert.match(overview, /<a href="\/" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-home"><\/use><\/svg>Home<\/a>/);
-  assert.match(first["overview.viewer"].html, /<nav class="pillnav" aria-label="Console screens">/);
-  assert.ok(!first["overview.viewer"].html.includes('href="/settings/audit"'), "a viewer's nav has no audit link");
-  // Issue #1259: no More menu; the audit log is a tab of Settings, which the bar holds for every role.
-  assert.ok(!overview.includes('<details class="more">') && !overview.includes('href="/settings/audit"') && overview.includes('href="/settings"'), "an operator's bar has Settings, and no More");
+  // Issue #1356: the one shell's sidebar, Home current.
+  assert.match(overview, /<a href="\/" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-home"><\/use><\/svg><span>Home<\/span><\/a>/);
+  assert.match(first["overview.viewer"].html, /<nav class="wf-side" aria-label="Console">/);
+  assert.ok(!first["overview.viewer"].html.includes('href="/settings/audit"'), "a viewer's sidebar has no audit link");
+  // The audit log is a view of Settings, which the sidebar holds for every role; there is no pill bar and no More.
+  assert.ok(!overview.includes('class="pillnav"') && !overview.includes('<details class="more">') && !overview.includes('href="/settings/audit"') && overview.includes('href="/settings"'), "an operator's sidebar has Settings, and no pill bar");
   // Issue #737: the overview in the Pulse markup, its title's headline a panel, and its jobs in line the worker's own
   // (the harness's WAITING_SEEDS, deferred through BullMQ and `makeDeferTo`), read by the real `readWaiting`: each kind
   // of wait counted, each row's sentence the worker's (`DEFER_WHYS`), and each row's one action.
@@ -198,8 +199,9 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   assert.ok(!first["overview.viewer"].html.includes('btn--ghost" href="/fleet">Open Fleet</a>') && !first["overview.viewer"].html.includes(">Edit</a>"), "a viewer is offered no action");
   assert.match(first["overview-host.operator"].html, /<h2>Runs by host<\/h2>/, "the other grouping, through the query");
   assert.match(first["overview-host.operator"].html, /<body data-page="overview" data-live="overview" data-query="rows=host&amp;zoom=24h">/);
-  // Issue #737: the shell's Parked count, the same on every page, from the snapshot or the reader's own count.
-  const parkedPill = /<a href="\/parked"(?: aria-current="page")?><svg class="ic" aria-hidden="true"><use href="#i-parked"><\/use><\/svg>Parked<span id="p-nav-parked" data-panel><span class="count tone-parked"><span aria-hidden="true">1<\/span><span class="sr">1 unanswered<\/span><\/span><\/span><\/a>/;
+  // Issue #737: the shell's Parked count, the same on every page, from the snapshot or the reader's own count; since
+  // #1356 it is Tasks' badge in the sidebar.
+  const parkedPill = /<a href="\/parked"(?: aria-current="page")?><svg class="ic" aria-hidden="true"><use href="#i-issue"><\/use><\/svg><span>Tasks<\/span><span id="p-nav-parked" data-panel><span class="wf-badge"><span aria-hidden="true">1<\/span><span class="sr">1 needs you<\/span><\/span><\/span><\/a>/;
   for (const [key, page] of Object.entries(first)) assert.match(page.html, parkedPill, `${key}: the fixture's one parked run`);
   assert.match(first["parked.viewer"].html, /href="https:\/\/github\.com\/acme\/api\/issues\/131" rel="noreferrer noopener" target="_blank">acme\/api#131<\/a>/, "the parked run links to its issue");
   assert.match(first["parked.viewer"].html, /github, resumed 2 times/, "with the session store's chain count");

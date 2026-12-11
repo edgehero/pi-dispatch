@@ -1266,9 +1266,12 @@ export const SPEND_DESIGN_CSS = String.raw`
 }
 `;
 const adapters = `
-/* The copied cards use buttons for sample controls; the console uses real navigation links. */
-.spend-tabs a[aria-current="page"], .spend-controls .seg a[aria-current="page"] { background: var(--primary); color: var(--on-primary); }
-.spend-tabs { display: flex; flex-wrap: nowrap; gap: 6px; }
+/* The copied cards use buttons for sample controls; the console uses real navigation links. The views row is the one
+   shell's (#1356, .wf-views), which marks the current view itself, so only the controls' segments are filled here, and
+   its six views wrap onto a second line rather than scroll in a box, which a mouse cannot scroll and which cut a focused
+   view's ring. */
+.spend-controls .seg a[aria-current="page"] { background: var(--primary); color: var(--on-primary); }
+.spend-tabs { flex-wrap: wrap; overflow-x: visible; }
 .spend-tabs > a { flex: none; }
 main > div > section:has(.sp-unread) { grid-column: 1 / -1; }
 .sp-kpi { gap: 8px; }
@@ -1331,7 +1334,7 @@ main > div > section:has(.sp-unread) { grid-column: 1 / -1; }
 @media (max-width: 600px) { .cp-facts { grid-template-columns: minmax(0, 1fr); } }
 
 #p-plan-kpi .kpi b { font-size: 40px; overflow-wrap: anywhere; min-width: 0; max-width: 100%; }
-.spend-tabs { margin: var(--space-2) 0 var(--space-4); min-width: 0; max-width: 100%; overflow-x: auto; }
+.spend-tabs { margin: var(--space-2) 0 var(--space-4); min-width: 0; max-width: 100%; }
 .spend-tabs .seg { width: max-content; min-width: 0; flex-wrap: nowrap; }
 .spend-controls { display: grid; gap: 8px; max-width: 100%; min-width: 0; }
 .spend-controls .seg { flex-wrap: nowrap; white-space: nowrap; }

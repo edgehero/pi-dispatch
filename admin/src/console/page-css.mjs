@@ -67,6 +67,7 @@ button.rt-run[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink)}
 .rt-expanded{position:fixed;inset:12px;background:var(--surface);border:1px solid var(--line-strong);border-radius:16px;padding:20px;z-index:50;overflow:auto}
 @media (max-width: 760px){.rt-topline{gap:10px}.rt-projects{width:100%}.rt-views{margin-left:0;max-width:100%}.rt-views .seg button{padding:0 11px}.rt-toolbar{gap:10px}.rt-actions{margin-left:0;order:3;width:100%}.rt-toolbar form{flex:1 1 100%}.rt-toolbar input{width:160px}.rt-orientation{align-items:start;gap:6px}.rt-orientation strong{flex:1 1 100%;font-size:11px}.rt-help{font-size:11px}.rt-group{width:84px;padding:11px 8px 8px 0}.rt-preview{position:fixed;bottom:12px;top:auto;left:12px;right:12px;width:auto;max-width:none;max-height:50vh;overflow:auto;z-index:60}.rt-expanded{inset:0;border-radius:0;padding:12px}}
 `;
+import { SHELL_LAYOUT, windowWas } from "./shell-geometry.mjs";
 import { GATEWAY_CONSOLE_CSS } from "./gateway-css.mjs";
 import { SETUP_CSS } from "./setup-css.mjs";
 import { ANSWERER_CSS } from "./answerer-css.mjs";
@@ -248,30 +249,8 @@ export function scopeCss(prefix, css) {
     .join("\n");
 }
 
-/**
- * The top bar's breakpoints, in CSS pixels of viewport width (issue #737's second review). They depend on the viewport
- * and on `top--ro` (a read-only console, a class the SERVER sets) and on nothing the browser script changes, so the
- * bar never changes its height when the live word changes or the theme button appears:
- *
- * - `phoneMax`: bundle.css's own phone breakpoint (`@media (max-width: 760px)`, pinned by the stylesheet test). At and
- *   below it the navigation is a row of its own that scrolls sideways inside itself, as the bundle draws it. The
- *   desktop's rules apply exactly where that query does not (`not all and (max-width: 760px)`), not from 761 px: a
- *   window's width in CSS pixels can be fractional (browser zoom, a display scaled by 125%), and a width of 760.5 px
- *   matched neither a `max-width: 760px` nor a `min-width: 761px` block, so it drew the bundle's bare row (issue #737's
- *   third review). The ranges inside the desktop (the navigation's break below) are nested in that same query.
- * - `navBreakMax`: below 1180 px the eight full-size navigation pills always break after the fourth. Adding Triggers
- *   made the previous 940 px unbroken row depend on the Parked count: three digits pushed More onto a third row. The
- *   eight sections (#1259) did the same at the previous 1060 px: on CI's font a count of 12,345 pushed the row to a
- *   third line there, and the row fitted at 1180, the next width the sweep measures.
- * - `oneRowMin`: 1600 px leaves the eight-pill navigation (seven and a More menu before #1259), fixed end controls and longest live word their full
- *   size. Below it the navigation owns its second row. The previous 1440 px threshold let the avatar overlap Sign out.
- * - `oneRowReadOnlyMin`: 1760 px also reserves the read-only chip. Its previous 1600 px threshold had the same overlap.
- * - `searchRoom`: Search needs its 48 px control and 8 px gap beyond each tight threshold. Only the name may ellipsize;
- *   a navigation pill is never hidden or narrowed above a phone. The full browser matrix checks counts, all live
- *   states, both roles, read-only mode, long names and fractional breakpoint neighbors, including More without JS.
-
- */
-export const TOP_BAR = Object.freeze({ phoneMax: 760, navBreakMax: 1179, oneRowMin: 1600, oneRowReadOnlyMin: 1760, searchRoom: 56 });
+/** The one shell's breakpoints (issue #1356): `shell-geometry.mjs`'s, where the stylesheet modules and the width check read them. */
+export { SHELL_LAYOUT };
 
 /**
  * What the shell draws that `bundle.css` has no rule for, or draws in a way the console cannot use:
@@ -286,34 +265,46 @@ export const TOP_BAR = Object.freeze({ phoneMax: 760, navBreakMax: 1179, oneRowM
  * - `main` is the skip link's focus target (`tabindex="-1"`), so it takes focus without a ring around the page, and it
  *   stacks the title bar and the cards with the bundle's card gap (12px on a phone, as `.page` has it there), in one
  *   column that may shrink below its content (`minmax(0,1fr)`, `min-width:0`), so nothing in it widens a phone page;
- * - THE TOP BAR NEVER OVERLAPS, NEVER WIDENS THE PAGE, NEVER HIDES A PILL ABOVE A PHONE AND NEVER JUMPS. bundle.css
- *   lays the bar out as one flex row, and between 761 px and about 1,300 px its pills ran under the end of the bar.
- *   The first fix (a navigation that scrolled inside itself at every width) hid pills from a mouse, which has no
- *   sideways scroll there, clipped focus rings and made the bar 60 px taller or shorter whenever the live word or the
- *   revealed theme button crossed a content-dependent wrap. So, by `TOP_BAR`'s breakpoints:
- *   - on a PHONE the bundle's layout stands: the pi-dispatch pill and the end on the first row (the end wraps below it
- *     when it does not fit), the navigation on its own full-width row that scrolls inside itself with no scrollbar.
- *     Its pills keep their size, it is padded by 4 px and pulled back by the same margin (a scroll box clips what it
- *     holds and the focus ring is drawn 4 px outside a pill), and the script scrolls a focused pill into view;
- *   - ABOVE IT the bar is a grid, and the navigation never scrolls: two rows (the pi-dispatch pill with the end, then
- *     the navigation across the whole width, wrapping, broken after its fourth pill below `navBreakMax`), then one
- *     row from `oneRowMin` (`oneRowReadOnlyMin` for `top--ro`). The pi-dispatch pill and the navigation take their
- *     full width (`max-content`), the end takes the rest and is right-aligned in it, and inside the end only the
- *     signed-in name and role give way, cut with an ellipsis down to nothing (the avatar and the block's title, "ops,
- *     Operator", keep who it is), so a bar short of room cuts them instead of wrapping into another row. The two share
- *     one column as wide as the wider of them, so the longer is cut first: a role is cut only where its column is
- *     narrower than the role itself, and then a longer name is cut too. A grid and not the bundle's wrapping row:
- *     a wrapping flex row decides its lines from each part's full width BEFORE anything shrinks, so the end wrapped
- *     onto a row of its own instead of the name giving way, and when it did depended on the live word;
- *   - every pill contains its own visually hidden text (the count's `.sr`, positioned, would otherwise escape the scroll
- *     box and widen a phone page by its offset). The name's 160 px cap is on its column (the name and the role), so the
- *     column is never wider than what it shows;
- * - the Search button (PR 4, `shell.mjs` `SEARCH_HREF`, first in the bar's end) is left off a desktop bar for
- *   `TOP_BAR.searchRoom` px past each width where the end is tightest (see `TOP_BAR`), so the bar there is exactly what it
- *   was before the button and the signed-in name never has less room than it had at a breakpoint; bundle.css leaves it
- *   off a phone's bar (`hide-phone`);
- * - the Parked count is a panel inside its nav pill: drawn inline, and gone with no gap when it has nothing to count;
- * - since issue #1259 there is no More menu: every page is a section's tab, so the bar holds the eight pills alone;
+ * - THE SIDEBAR (issue #1356, the WorkShell card) is bundle.css's: this adds only that Tasks' badge is a panel inside
+ *   its item, drawn inline at the item's end and gone with no gap when it has nothing to count, and that the person's
+ *   name and role are cut with an ellipsis where the sidebar is short of room (the summary's title keeps them whole);
+ * - THE TOP LINE ON A PHONE: bundle.css hides it there (the sidebar's mark and the tab bar are the way round), but a
+ *   live page must still say whether it is live, so the top line stays with the live pill's slot alone (below);
+ * - THE PERSON ON A PHONE: bundle.css hides the sidebar's foot there, which would leave Sign out and the theme nowhere,
+ *   so the foot stays at the end of the sidebar's row with the person's avatar alone (the name and role kept for a
+ *   screen reader; Ask pi is the tab bar's), and their menu opens under it over the page (in the row's flow it
+ *   stretched the row 460 px and dropped the mark to its middle), listing every section
+ *   first (`shell.mjs` `phoneSectionsHtml`, hidden above a phone): the tab bar holds Home, Tasks and System, and until
+ *   the System page and Home are built nothing else reaches Projects, Automations, Fleet, Spend or Settings there. The
+ *   tab bar stays at the window's foot as the page scrolls (in the flow, it ended a long page 5,000 px down), the
+ *   shell's rows give a short page's spare height to `<main>` alone (shared out, the mark's row was 143 px tall on a
+ *   404), a head's end starts at its line's start, and a top line with no live pill takes no row. A view tab's focus ring is drawn inside it there, where its row scrolls and
+ *   would cut a ring outside it;
+ * - BUNDLE.CSS FAULTS THE CONSOLE MENDS UNTIL THE DESIGN FOLDER DOES (each to move into bundle.css): the shell's
+ *   `min-height: 100%` has no height above it to take, so on a short page the sidebar ended part way down (`100vh`);
+ *   the top line's search field drops its focus ring (`outline: none`) and its form draws none (`:focus-within`); a shut
+ *   menu's body still has boxes (below); and a hidden theme button keeps an empty row in the menu without the script;
+ * - THE CRUMBS GIVE WAY: bundle.css keeps them on one line at their own width, and a run's 120-character id or a long
+ *   host name in the last crumb pushed a 940 px page to 1,325 px, over the search and the live pill. The last crumb
+ *   is cut with an ellipsis where the line is short of room (the head under it holds the name whole, as the page's
+ *   `<h1>`), the crumbs before it keep their words, and the crumbs' 4 px of padding keep a focused link's ring inside
+ *   the box that cuts them;
+ * - BETWEEN A PHONE AND 988 PX THE CONTENT IS NARROWER THAN A PHONE'S WAS: beside the 220 px sidebar a 761 px window
+ *   leaves 485 px, where the old frame left every page 713 px from 761 px up (`shell-geometry.mjs`). Up to the window
+ *   at which the content is as wide as a phone's was (`windowWas(phoneMax)`, 988 px), bundle.css's phone layout of a
+ *   page's own parts holds there too (`pagePhoneRules`), as each page's own phone rules do (`shell-geometry.mjs`
+ *   `shellMedia`): its cards and columns one to a row (the fleet's 560 px side column ran 63 px past an 800 px window),
+ *   its stacked tables (the updates table ran 75 px past a 761 px one), its view tabs a row that scrolls inside itself
+ *   (Spend's six ran 26 px past it, so there the row wraps rather than scroll sideways, out of a mouse's reach), and
+ *   the triggers list's rows stacked (its When column was 80 px wide at 800 px).
+ *   The project page's chart labels take their
+ *   phone size too, which `project-css.mjs` draws from the window's width (`calc(34px - 3vw)`, sized so a 560-unit
+ *   chart's 11 px labels stay 10 px or more on screen): here the window is the content plus 276 px where a phone's was
+ *   the content plus 32, so the same size from the content is `calc(41.32px - 3vw)`, and the labels at 761 px were
+ *   8.7 px without it. The shell's own parts keep the window's breakpoints;
+ * - THE PERSON MENU'S BODY IS NOT LAID OUT WHILE IT IS SHUT: a shut `<details>` still gave its items boxes, which on a
+ *   phone (the menu hangs from the 40 px avatar at the row's end) ran 40 px past the window and over the live pill's
+ *   slot under the row;
  * - THE LIVE PILL (the LiveStates card): only Live pulses. bundle.css pulses every `.live .dot` whatever its state (and
  *   only under `prefers-reduced-motion: no-preference`, which stays so); Reconnecting and Not live hold still here.
  *   Above a phone the pill is the card's: the dot and the word, and Signed out draws the sign-out glyph in place of the
@@ -407,10 +398,11 @@ export const TOP_BAR = Object.freeze({ phoneMax: 760, navBreakMax: 1179, oneRowM
  *   changes: the duration stays bundle.css's, set only under `prefers-reduced-motion: no-preference`, so a reader who
  *   asked for less motion still gets none.
  */
-const PHONE = `(max-width: ${TOP_BAR.phoneMax}px)`;
-const DESKTOP = `not all and ${PHONE}`;
-const ONE_ROW = "grid-template-columns:max-content max-content minmax(0,1fr)";
+const PHONE = `(max-width: ${SHELL_LAYOUT.phoneMax}px)`;
 const VISUALLY_HIDDEN = "position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap";
+
+/** A selector of bundle.css's phone blocks that is the frame's (the old bar's or the one shell's own), not a page's part. */
+const FRAME_SELECTOR_RE = /^\.(?:page|top|brandpill|pillnav|who|roundbtn|titlebar|wf|wf-side|wf-brand|wf-new|wf-main|wf-top|wf-head|wf-tabbar|wf-tab-new)(?:__\w+)?(?:--\w+)?(?![\w-])/;
 
 /** The kit's sizes, which combine with an act; every other `kit.mjs` `BTN_KINDS` entry is an act. */
 const BTN_SIZES = Object.freeze(["sm", "lg", "round"]);
@@ -425,20 +417,28 @@ section[data-panel]:empty{display:none}
 [data-theme-toggle][hidden]{visibility:hidden}
 main{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-4);min-width:0;align-content:start}
 main:focus{outline:none}
-.top{position:relative}
-.pillnav>a{position:relative;flex:none}
-.pillnav [data-panel]{display:inline-flex}
-.pillnav [data-panel]:empty{display:none}
-.top__end>*{flex:none}
-.top__end>.who{flex:0 1 auto;min-width:0}
-.who>span:first-child{flex:0 1 auto;min-width:0;max-width:160px}
-.who b,.who small{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.wf-nav [data-panel]{display:inline-flex;margin-left:auto}
+.wf-nav [data-panel]:empty{display:none}
+.wf-me>span:last-child{min-width:0}
+.wf-me b,.wf-me small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wf-menu:not([open])>.wf-menu__b{display:none}
+.wf-menu [data-theme-toggle][hidden]{display:none}
+.wf-menu__nav{display:none}
+.wf{min-height:100vh}
+.wf-search:focus-within{outline:2px solid var(--focus);outline-offset:2px}
 .live>.ic{display:none}
 .live--out>.dot{display:none}
 .live--out>.live__out{display:block}
 .live--retry .dot,.live--off .dot{animation:none}
-.titlebar h1{overflow-wrap:anywhere;min-width:0}
-.titlebar__end .drawn{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-muted)}
+.wf-head__lead{min-width:0}
+.wf-crumbs{overflow:hidden;margin:-4px;padding:4px}
+.wf-crumbs>*{flex:none}
+.wf-crumbs>[aria-current]{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+@media (min-width: ${SHELL_LAYOUT.phoneMax + 1}px) and (max-width: ${windowWas(SHELL_LAYOUT.phoneMax)}px){${pagePhoneRules()}
+.wf-views{flex-wrap:wrap;overflow-x:visible}
+.proj-chart .proj-axis{font-size:calc(41.32px - 3vw)}}
+.wf-head h1{overflow-wrap:anywhere;min-width:0}
+.wf-head__end .drawn{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-muted)}
 .live-note{display:grid;gap:var(--space-3);min-width:0}
 .live-note:not(:has(>:not([hidden]))){position:absolute}
 .live-note__at:has(>time:empty){display:none}
@@ -475,16 +475,9 @@ section[data-panel]>.held{margin:0 0 var(--space-3)}
 .rowpill>span:not([class]){white-space:nowrap}
 .rowpill>form.act{margin-left:auto}
 .rowpill>form.act .btn:not(.btn--round){height:24px;padding:0 10px;font-size:12px}
-.titlebar__sub:has(>[data-panel]:empty){display:none}
+.wf-sub:has(>[data-panel]:empty){display:none}
 @keyframes live-phone{50%{box-shadow:0 0 0 4px var(--ok-tint)}}
-@media ${DESKTOP}{.top{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--space-3)}.top>.brandpill{grid-row:1;grid-column:1}.top__end{grid-row:1;grid-column:2;min-width:0;margin-left:0;justify-content:flex-end}.pillnav{grid-row:2;grid-column:1/-1;flex-wrap:wrap}}
-@media ${DESKTOP}{@media (max-width: ${TOP_BAR.navBreakMax}px){.pillnav{row-gap:0}.pillnav>:nth-child(-n+4){order:1}.pillnav::after{content:"";order:2;flex-basis:100%;height:6px}.pillnav>:nth-child(n+5){order:3}}}
-@media (min-width: ${TOP_BAR.oneRowMin}px){.top:not(.top--ro){${ONE_ROW}}.top:not(.top--ro)>.pillnav{grid-row:1;grid-column:2}.top:not(.top--ro)>.top__end{grid-column:3}}
-@media (min-width: ${TOP_BAR.oneRowReadOnlyMin}px){.top--ro{${ONE_ROW}}.top--ro>.pillnav{grid-row:1;grid-column:2}.top--ro>.top__end{grid-column:3}}
-@media ${DESKTOP}{@media not all and (min-width: ${TOP_BAR.phoneMax + 1 + TOP_BAR.searchRoom}px){.top--ro .top__search{display:none}}}
-@media (min-width: ${TOP_BAR.oneRowMin}px){@media not all and (min-width: ${TOP_BAR.oneRowMin + TOP_BAR.searchRoom}px){.top:not(.top--ro) .top__search{display:none}}}
-@media (min-width: ${TOP_BAR.oneRowReadOnlyMin}px){@media not all and (min-width: ${TOP_BAR.oneRowReadOnlyMin + TOP_BAR.searchRoom}px){.top--ro .top__search{display:none}}}
-@media ${PHONE}{.sandbox-opener{display:none!important}main{gap:12px}.titlebar__end>.drawn{flex-basis:100%}.titlebar__end>.drawn+.btn--ghost{margin-left:-10px}.pillnav{flex:0 0 auto;margin:-4px calc(var(--space-4) * -1);padding:4px var(--space-4);overflow-y:hidden}.pillnav::-webkit-scrollbar{display:none}.top__end{flex:0 1 auto;min-width:0;flex-wrap:wrap;justify-content:flex-end;gap:6px}.top__end .live{display:inline-flex;position:relative;justify-content:center;width:16px;height:16px;padding:0;gap:0;background:transparent}.top__end .live>.ic{width:16px;height:16px}.top__end .live--retry>.dot,.top__end .live--off>.dot{display:none}.top__end .live--retry>.live__retry,.top__end .live--off:not(.live--out)>.live__off{display:block}.top__end .live [data-live-word]{${VISUALLY_HIDDEN}}.top__end .live>.dot{animation-name:live-phone}}
+@media ${PHONE}{.sandbox-opener{display:none!important}main{gap:12px}.wf-head__end>.drawn{flex-basis:100%}.wf-head__end>.drawn+.btn--ghost{margin-left:-10px}.wf-top{display:flex;justify-content:flex-end;min-height:16px}.wf-top>:not(.live){display:none}.wf-top:not(:has(>.live)){display:none}.wf{grid-template-rows:auto 1fr auto}.wf-side{align-items:flex-start}.wf-side .wf-foot{display:flex;align-items:flex-start;margin:0 0 0 auto;padding:0;border:0;position:relative}.wf-side .wf-menu__b{position:absolute;right:0;top:100%;z-index:40;width:max-content;min-width:220px;max-width:calc(100vw - 32px);border:1px solid var(--line)}.wf-head__end{margin-left:0}.wf-side .wf-ask{display:none}.wf-me>span:last-child{${VISUALLY_HIDDEN}}.wf-menu__nav{display:grid;gap:2px;padding-bottom:6px;margin-bottom:4px;border-bottom:1px solid var(--line)}.wf-tabbar{position:sticky;bottom:0;z-index:20}.wf-views a:focus-visible{outline-offset:-2px}.wf-top .live{display:inline-flex;position:relative;justify-content:center;width:16px;height:16px;padding:0;gap:0;background:transparent}.wf-top .live>.ic{width:16px;height:16px}.wf-top .live--retry>.dot,.wf-top .live--off>.dot{display:none}.wf-top .live--retry>.live__retry,.wf-top .live--off:not(.live--out)>.live__off{display:block}.wf-top .live [data-live-word]{${VISUALLY_HIDDEN}}.wf-top .live>.dot{animation-name:live-phone}}
 `.trim();
 
 /**
@@ -598,10 +591,23 @@ export const AUDIT_LAYOUT = Object.freeze({ stackMax: 1119, sideMin: 1600, atWid
  * cannot drift; `bundle` is a parameter for the test, which shows the read.
  */
 export function stackRules(bundle = PULSE_CSS) {
-  const phone = cssBlocks(bundle).find((b) => b.prelude === `@media (max-width: ${TOP_BAR.phoneMax}px)`);
+  const phone = cssBlocks(bundle).find((b) => b.prelude === `@media (max-width: ${SHELL_LAYOUT.phoneMax}px)`);
   if (!phone) throw new Error("css: bundle.css has no phone block to take the stacked table from");
   const rules = cssBlocks(phone.body).filter(({ prelude }) => splitSelectors(prelude).every((s) => /^\.tbl--stack(?![\w-])/.test(s)));
   if (rules.length === 0) throw new Error("css: bundle.css's phone block stacks no table");
+  return rules.map(({ prelude, body }) => `${prelude}{${body}}`).join("\n");
+}
+
+/**
+ * bundle.css's phone rules for a page's own parts (its cards and columns, its tables stacked, its filter bar folded, its
+ * view tabs scrolling, and so on), as it writes them, every rule of its phone blocks but the frame's: the shell serves
+ * them up to the window whose content is as narrow as a phone's (`SHELL_CSS`, the band). DERIVED from the pasted
+ * bundle, so the two cannot drift; `bundle` is a parameter for the test.
+ */
+export function pagePhoneRules(bundle = PULSE_CSS) {
+  const phone = cssBlocks(bundle).filter((b) => b.prelude === `@media (max-width: ${SHELL_LAYOUT.phoneMax}px)`);
+  if (phone.length === 0) throw new Error("css: bundle.css has no phone block to take a page's phone layout from");
+  const rules = phone.flatMap((b) => cssBlocks(b.body)).filter(({ prelude }) => splitSelectors(prelude).every((s) => !FRAME_SELECTOR_RE.test(s)));
   return rules.map(({ prelude, body }) => `${prelude}{${body}}`).join("\n");
 }
 

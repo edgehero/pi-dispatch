@@ -15,5 +15,4 @@ export const DEVICES_CSS = `
 .dev-foot{display:flex;gap:8px;align-items:flex-start;padding:var(--space-3) var(--space-5) var(--space-4);font-size:12px;line-height:18px;color:var(--ink-muted);border-top:1px solid var(--line)}
 .dev-foot .ic{flex:none;margin-top:2px}
 @media (max-width:760px){.dev-act{text-align:left}}
-.who--remembered .avatar{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--ink)}
 `;

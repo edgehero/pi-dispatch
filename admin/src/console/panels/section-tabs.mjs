@@ -1,9 +1,10 @@
 /**
- * A section's tab row (issue #1259, the ConsoleNav card): under a page's title, the pages of its section, the one shown
- * current. One renderer for every section, from `sections.mjs`, so a tab cannot point where its section does not.
+ * A section's views (issue #1259; since #1356 the WorkShell card's `wf-views` row): under a page's head, the pages of its
+ * section, the one shown current. One renderer for every section, from `sections.mjs`, so a tab cannot point where its
+ * section does not.
  *
- * A tab whose page is an operator's (Sandboxes, the audit log) is left out of a viewer's row, as the bar leaves out a
- * page a role may not open. A tab may point at a panel of its section's own page (`fleet#p-venues`: the venues are a
+ * A tab whose page is an operator's (Sandboxes, the audit log) is left out of a viewer's row, as the sidebar leaves out
+ * a page a role may not open. A tab may point at a panel of its section's own page (`fleet#p-venues`: the venues are a
  * card on Fleet). A page that is one subject of a tab's list (a watch board, a starter) draws the row with that tab
  * current, as the list's; a resident's page draws Automation's row with none current (`residentTabs`).
  */

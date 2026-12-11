@@ -3,6 +3,7 @@
  * separate integration tests; here a canned refusal proves the browser sends the reviewed form schema. */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { PAGE_PHONE_MAX } from "../../admin/src/console/shell-geometry.mjs";
 
 const ensure = (value, message) => { if (!value) throw new Error(message); };
 const ROLES = ["operator", "viewer"];
@@ -44,7 +45,8 @@ export function zeroTouchMetrics() {
 
 /** Pure verdicts have counterexample tests and a browser-side negative control. */
 export function zeroTouchProblems(m, { width, role, readOnly = false, draftAnswers = 6 } = {}) {
-  const out = [], phone = width <= 760;
+  // The page's phone layout serves up to PAGE_PHONE_MAX beside the sidebar (#1356); a device is a phone at 760 px.
+  const out = [], phone = width <= PAGE_PHONE_MAX;
   if (!m.css || m.fonts !== "loaded" || !/system-ui|Segoe UI|Arial/.test(m.font)) out.push("Shared stylesheet or system fonts are missing");
   if (m.scrollWidth > width + 0.5) out.push("The complete page exceeds its viewport");
   if (m.rate !== "18%" || !m.rateText?.includes("38 of 214 runs") || m.rateFont < 30 || m.rateColor !== m.ink) out.push("The rate's value, denominator or primary hierarchy changed");

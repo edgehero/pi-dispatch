@@ -20,8 +20,6 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | AutomationScreen | WorkAutomations | the whole page |
 | ConfigScreen | WorkSettingsEdit | the whole page |
 | ConnectionsScreen | WorkConnectionsEdit | the whole page |
-| ConsoleMap | WorkMap | where every page goes |
-| ConsoleNav | WorkShell | the sidebar |
 | CouncilRun | WorkCouncil | the whole page |
 | DevicesScreen | WorkSignIn | Remembered browsers |
 | DispatcherScreen | WorkWatchLearn | a learning automation |
@@ -40,7 +38,6 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | FleetScreen | WorkJobs | jobs, queues, schedules; machines on WorkFleet |
 | FleetViewer | WorkFleet | as a viewer |
 | ForkRun | WorkRunActions | Fork |
-| Glossary | WorkMap | Fewer words |
 | HostDetail | WorkHost | the whole page |
 | JourneyAnswer | WorkTask | answering a question |
 | JourneyFailure | WorkRunLive | could not start, and recovering |
@@ -108,7 +105,6 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | SetupQuestions | WorkFirstRun | step 2 |
 | SetupReady | WorkFirstRun | step 3 |
 | SetupScreen | WorkSetup | the whole page |
-| Shell | WorkShell | the whole card |
 | SignIn | WorkSignIn | the whole page |
 | SpendBreakdown | WorkSpendViews | Breakdown |
 | SpendBudgetSplit | WorkSpendViews | Budget split |

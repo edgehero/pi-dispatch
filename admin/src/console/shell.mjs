@@ -1,34 +1,36 @@
 /**
- * The frame every console page is drawn in (issue #737, the Pulse design's Shell card): the skip link, the icon sprite,
- * the top bar (the pi-dispatch pill, the pill navigation, the Search button, the live state, the theme button, the
- * read-only chip, who is signed in and sign-out), then `<main>` with the page's title bar and its content. The sign-in pages get the same
- * frame with a top bar of two things only (the SignIn card's): the pi-dispatch pill and the theme button, since nobody
- * is signed in yet.
+ * The frame every console page is drawn in (issue #1356, the WorkShell card, "the one shell"): the skip link, the icon
+ * sprite, then `div.wf`: the sidebar (the pi-dispatch mark, the Work and System items, Ask pi and the person's menu at
+ * its foot), `<main>` with the top line (crumbs, search, the live state, the read-only chip, Ask pi) and the page's head
+ * and content, and the phone's tab bar. The sign-in pages, and the error pages that show no navigation, keep the old
+ * frame of two things (the SignIn card's): the pi-dispatch pill and the theme button, since nobody is signed in, until
+ * #1362 builds WorkSignIn.
  *
  * WHY HERE AND NOT IN `pages.mjs` OR `html.mjs`. A class the Pulse bundle styles, written in `pages.mjs`, would couple the
  * document and shell modules. And `html.mjs` cannot import this
  * module: the sprite is built with `html` while `pulse-icons.mjs` loads, which would be before `html.mjs` had run.
  *
- * WHAT THE SCRIPT RELIES ON, kept by every page: `#logout` (sign-out), `#live-status` with its `[data-live-word]`
- * (the live pill, on live pages only), `[data-theme-toggle]` (drawn `hidden`; the script reveals it where it can set
- * the cookie, the sign-in pages included), `details.more` where a bar still draws one (none since issue #1259),
- * `nav.pillnav` with its `aria-current="page"` pill (scrolled into view once on load where the navigation scrolls, on a
- * phone) and `#main` (the skip link's target, focusable with `tabindex="-1"`). The Search button (PR 4) is a plain
- * link to the runs page's search field (`SEARCH_HREF`), which the script focuses there.
+ * WHAT THE SCRIPT RELIES ON, kept by every page: `#logout` (sign-out, in the person's menu), `#live-status` with its
+ * `[data-live-word]` (the live pill, on live pages only), `[data-theme-toggle]` with its `[data-theme-word]` (drawn
+ * `hidden`; the script reveals it where it can set the cookie, the sign-in pages included), `details.wf-menu` (the
+ * person's menu, which the script shuts on Escape and on a click outside it), `summary.wf-me` with `data-name` and
+ * `data-role` (who the page was drawn for), and `#main` (the skip link's target, focusable with `tabindex="-1"`). The
+ * top line's search is a GET form to the runs page, so it works without the script; `SEARCH_HREF` is the address of
+ * the runs page's own search field, which the script focuses there.
  *
- * `top--ro` MARKS A READ-ONLY CONSOLE'S BAR. Its end holds one more part (the read-only chip), so the stylesheet lays
- * the bar out on one row only from a wider viewport (`SHELL_CSS`). The class is the server's, from the console's own
- * setting: the layout follows the viewport and this class alone, never what the script changes (the live word, the
- * revealed theme button), so the bar keeps its height whatever the stream says.
+ * THE TOP LINE KEEPS ITS HEIGHT. What the script changes after the page is drawn (the live word, the revealed theme
+ * button, the Tasks badge) never adds a row: the live pill sits in the top line, whose parts do not wrap above a phone,
+ * the theme button is inside the person's menu, and the badge is inside its sidebar item. The width check
+ * (`.github/scripts/console-width-check.mjs`) reads the shell in every combination of them, at every width it sweeps.
  *
  * THE PARKED COUNT IS A PANEL. It moves while a page is open, so it is `<span id="p-nav-parked" data-panel>` inside the
- * Parked pill, and the live stream swaps its inner HTML like any panel's (`pages.mjs` `pagePanels` sends it on a live
- * page). It is drawn only from a count that is known: an unreadable or partial parked list draws no bubble, never a 0
- * that reads as "nobody is waiting".
+ * sidebar's Tasks item, which opens the Parked inbox until #1357 builds the task board, and the live stream swaps its
+ * inner HTML like any panel's (`pages.mjs` `pagePanels` sends it on a live page). It is drawn only from a count that is
+ * known: an unreadable or partial parked list draws no badge, never a 0 that reads as "nobody is waiting".
  *
  * SO IS A PAGE'S HEADLINE (PR 3 of issue #737). The overview's line under its title ("All clear. 4 jobs running,
- * nothing needs you.") changes while the page is open, and the title bar is the frame's static markup, so the line is
- * `<span id="p-headline" data-panel>` inside the title bar's `p.titlebar__sub`, drawn only for a page that has one
+ * nothing needs you.") changes while the page is open, and the head is the frame's static markup, so the line is
+ * `<span id="p-headline" data-panel>` inside the head's `p.wf-sub`, drawn only for a page that has one
  * (`shellHtml`'s `headline`). The span carries its `id` and `data-panel` and nothing else, as every panel element does;
  * the paragraph around it is the frame's.
  *
@@ -38,11 +40,11 @@
  * kept still carries (`<template id="held-note">`) on every live page, for every role: a viewer's runs filters, and a
  * read-only console's, hold their panel too, and a page that is not live is never updated, so it never holds one. The
  * script reveals, fills in text and moves the slot; it never writes their markup, so each can be pinned by a golden. A
- * page drawn once (not live) says when, beside a Reload, in its title bar: nothing on it moves, and the reader should
+ * page drawn once (not live) says when, beside a Reload, at its head's end: nothing on it moves, and the reader should
  * know how old it is.
  *
  * `frameHtml` is the same frame for a page that is not a screen: the sign-in pages (`signin.mjs`'s content) and the
- * error pages (`error-pages.mjs`), with the signed-in bar when there is a session to show and the sign-in bar (the pill
+ * error pages (`error-pages.mjs`), with the one shell when there is a session to show and the sign-in frame (the pill
  * and the theme button) otherwise.
  */
 import { confirmSlotHtml, doneBannerHtml, heldNoteHtml } from "./confirm-view.mjs";
@@ -51,27 +53,31 @@ import * as ui from "./kit.mjs";
 // A cycle by design: `pages.mjs` draws through `shellHtml`, and this module reads the page table. Neither touches the
 // other's exports while it loads, only when a page is drawn, which ES modules allow.
 import { PAGES, pageQueryString } from "./pages.mjs";
-import { dataUnread } from "./panels/common.mjs";
+import { ageText, dataUnread } from "./panels/common.mjs";
 import { RESTART_TITLE, restartBody } from "./restart-notice.mjs";
 import { ICON_NAMES, SPRITE } from "./pulse-icons.mjs";
 import { linkContent, signInContent } from "./signin.mjs";
 import { themeLabel } from "./theme.mjs";
 import { chatButtonHtml, chatDockHtml } from "./chat-dock.mjs";
-import { SECTIONS } from "./sections.mjs";
+import { SECTIONS, SIDEBAR, sectionOf } from "./sections.mjs";
 
 /**
- * The navigation (issue #1259, the bar #1257 decided): the eight sections in their order, each pill the page its section
- * opens on (`sections.mjs`). Every page is in one section (`PAGES[name].section`) and lights its pill; there is no More
- * menu, since Models is a tab of Spend and the audit log one of Settings. The shell test holds `NAV` to the pages with a
- * `nav` label.
+ * The sidebar's sections (issue #1356, the WorkShell card), in its order: Work (Home, Tasks, Projects, Automations), then
+ * System (Runs, Fleet, Spend, Settings). Every page is in one section (`PAGES[name].section`) and lights its item; the
+ * pages a section holds beyond its first are its views, drawn inside the page under its head (`section-tabs.mjs`), until
+ * each page's own issue redesigns it. `NAV` is the section ids in the sidebar's order, which the shell test holds to
+ * `SECTIONS`.
  */
-export const NAV = Object.freeze(SECTIONS.map((s) => s.page));
+export const NAV = Object.freeze([...SIDEBAR.work, ...SIDEBAR.system].map(([id]) => id));
 
-/** The section a page lights, by its page name: a resident's kept file is the resident's, so it lights Automation. */
+/**
+ * The section a page lights, by its page name: a resident's kept file is the resident's, so it lights Automations; the
+ * fleet chat's page lights Ask pi (`"chat"`), which is no section.
+ */
 function sectionPageOf(name, query) {
-  if (name === "artifact" && typeof query?.resident === "string") return SECTIONS.find((s) => s.id === "automation").page;
-  const id = PAGES[name]?.section ?? null;
-  return id === null ? null : SECTIONS.find((s) => s.id === id)?.page ?? null;
+  if (name === "chat") return "chat";
+  if (name === "artifact" && typeof query?.resident === "string") return "automation";
+  return PAGES[name]?.section ?? null;
 }
 
 /** The Parked count's panel id (see the header). */
@@ -134,7 +140,7 @@ for (const name of Object.values(LIVE_GLYPHS)) if (!ICON_NAMES.includes(name)) t
 /** A live state's glyph: the sprite's `name` at the small icon size (`kit.icon`'s markup) with the state's class. */
 const liveGlyph = (state, name) => html`<svg class="ic ic--sm live__${state}" aria-hidden="true"><use href="#i-${name}"></use></svg>`;
 
-/** A role as the top bar names it. */
+/** A role as the person's menu names it. */
 const ROLE_WORDS = Object.freeze({ operator: "Operator", viewer: "Viewer", agent: "Agent" });
 
 /** Whether `role` may open page `name` (the route table's rule: an operator page is the operator's alone). */
@@ -157,17 +163,25 @@ export function navParkedCount(data) {
   return Number.isSafeInteger(d.parkedCount) && d.parkedCount >= 0 ? d.parkedCount : null;
 }
 
-/** The Parked count panel's inner HTML: the violet count when it is known and above zero, else nothing. */
+/**
+ * The Parked count panel's inner HTML, Tasks' badge in the sidebar (the WorkShell card's `wf-badge`, "4 need you"): the
+ * count when it is known and above zero, else nothing.
+ */
 export function navParkedHtml(data) {
   const n = navParkedCount(data);
-  return n === null || n === 0 ? html`` : ui.count(n, "parked", { label: `${n} unanswered` });
+  return n === null || n === 0 ? html`` : ui.sideBadge(n, { label: `${n} ${n === 1 ? "needs" : "need"} you` });
 }
 
 /** The read-only banner's title (the AccessStates card), shown on every page of a console started read-only. */
 export const READ_ONLY_TITLE = "This console is read-only";
 
 /** The read-only banner's sentence: why, what it means, and what operators keep. */
-const READ_ONLY_BODY = html`It was started with <span class="code">PI_CONSOLE_READ_ONLY=1</span>, so every change is refused and no page shows a form. Operators still see reasons, transcripts and the audit log.`;
+const READ_ONLY_BODY = html`It was started with <code class="wf-mono">PI_CONSOLE_READ_ONLY=1</code>, so every change is refused and no page shows a form. Operators still see reasons, transcripts and the audit log.`;
+
+/** The read-only banner (the WorkShell card: "in a banner under each head"), on every signed-in page of a read-only console. */
+function readOnlyBannerHtml() {
+  return ui.banner({ status: "attention", icon: "shield", sm: true, title: READ_ONLY_TITLE, body: READ_ONLY_BODY });
+}
 
 /**
  * The restart banner (the AccessStates card, issue #845): what this console cannot pick up without a restart, from the
@@ -194,7 +208,7 @@ export function restartBannerHtml(notice, { operator = false, readOnly = false }
 export const LIVE_STREAMS_TOTAL = 32;
 
 /**
- * The notes a live page can show under its title bar (the LiveStates card), one at a time, each a small banner the
+ * The notes a live page can show under its head (the LiveStates card), one at a time, each a small banner the
  * server draws hidden and the script reveals (`script.mjs`, which embeds these keys): the console out of reach (the
  * pill says Reconnecting; the page stays as it was), the stream refused (the pill says Not live: one token may hold
  * `maxStreams` streams), the session over (the pill says Signed out, and the page goes to sign-in, which says why), and
@@ -233,14 +247,14 @@ export function liveNoteHtml({ maxStreams = null, reload = null } = {}) {
 }
 
 /**
- * The title bar's end on a page drawn once (the LiveStates card: "Spend, Configuration and Audit are drawn once per
+ * The head's end on a page drawn once (the LiveStates card: "Spend, Configuration and Audit are drawn once per
  * load and say when"): when it was drawn, as a `<time>` the script shows in the reader's own time, "not live", and
  * Reload. `now` is the page data's clock; a page with none says only that it is not live.
  */
 function drawnHtml(now, reload, before = null) {
   const at = Number.isFinite(now) && Math.abs(now) <= 8.64e15 ? new Date(now) : null;
   const when = at === null ? html`Drawn once` : html`Drawn at <time datetime="${at.toISOString()}">${at.toISOString().slice(11, 16)} UTC</time>`;
-  return html`<div class="titlebar__end">${before}<span class="drawn">${ui.icon("clock", { size: "sm" })}<span>${when} \u00b7 not live</span></span>${ui.btn({ kind: ["sm", "ghost"], icon: "rerun", label: "Reload", href: reload })}</div>`;
+  return html`<div class="wf-head__end">${before}<span class="drawn">${ui.icon("clock", { size: "sm" })}<span>${when} \u00b7 not live</span></span>${ui.btn({ kind: ["sm", "ghost"], icon: "rerun", label: "Reload", href: reload })}</div>`;
 }
 
 /**
@@ -252,33 +266,13 @@ function initialsOf(name) {
   return letters.length === 0 ? "-" : letters.slice(0, 2).join("").toLowerCase();
 }
 
-/** One navigation pill: its icon and label, `aria-current` on the screen shown, the Parked pill with its count panel. */
-function navLink(name, here, parked) {
-  const p = PAGES[name];
-  // Issue #1259: a pill reads its section's name (Home opens Overview).
-  const label = SECTIONS.find((s) => s.page === name)?.label ?? p.nav;
-  return html`<a href="${p.path}"${name === here ? html` aria-current="page"` : null}>${ui.icon(p.icon)}${label}${name === "parked" ? parked : null}</a>`;
-}
-
 /**
- * Where the top bar's Search button goes (the Shell card's round Search button, PR 4 of issue #737): the runs page's
- * search field, which the browser script focuses when the page opens at it, or when the runs page itself is sent there
- * (`script.mjs`). A link and not a form, so it works without the script: the page then opens scrolled to the field.
- * Written from the runs path rather than read from `PAGES`, which this module may not touch while it loads (the cycle
- * above); the shell test holds the two together.
+ * Where the runs page's search field is (PR 4 of issue #737): the browser script focuses it when the page opens at it.
+ * The top line's search is a form that opens the runs page with the words as its `q` (`toplineHtml`); this address stays
+ * for a link to the field itself. Written from the runs path rather than read from `PAGES`, which this module may not
+ * touch while it loads (the cycle above); the shell test holds the two together.
  */
 export const SEARCH_HREF = `/runs#${ui.SEARCH_ID}`;
-
-/**
- * The Search button: a round link with the search icon, named "Search runs". Off a phone's bar (`hide-phone`, which
- * bundle.css hides inside the bar's end there), as the Shell card draws it: a phone's bar has no room for it, and the
- * runs page's search pill stays in view there while the other filters fold. `top__search` names it for the shell's
- * rules, which also leave it off a desktop bar just past each width where the bar's end is tightest (the end gives the
- * button the room the signed-in name had there, `page-css.mjs` `SHELL_CSS`).
- */
-function searchButton() {
-  return html`<a class="roundbtn hide-phone top__search" href="${SEARCH_HREF}" aria-label="Search runs" title="Search runs">${ui.icon("search")}</a>`;
-}
 
 /** The theme button, named for the choice the page was drawn in; drawn hidden, the script shows it (see the header). */
 function themeButton(theme) {
@@ -291,29 +285,131 @@ function brandPill() {
   return html`<a class="brandpill" href="${PAGES.overview.path}"><span class="brandpill__m" aria-hidden="true">pi</span>pi-dispatch</a>`;
 }
 
-/** The navigation: the eight sections' pills, each section's page every role may open. */
-function navHtml(here, role, parked) {
-  return html`<nav class="pillnav" aria-label="Console screens">${NAV.filter((n) => mayOpen(n, role)).map((n) => navLink(n, here, parked))}</nav>`;
+/** One sidebar item: its icon and label, `aria-current` on the section shown, and Tasks' badge panel. */
+function sideItem([id, label, glyph], here, extra = null) {
+  return html`<a href="${PAGES[sectionOf(id).page].path}"${id === here ? html` aria-current="page"` : null}>${ui.icon(glyph)}<span>${label}</span>${extra}</a>`;
 }
 
-/** The signed-in top bar: the pill, the navigation (`here` the current screen, or none), the end, by the session. */
-function signedInBar({ here, role, parked, live, theme, readOnly, session, chat = null }) {
+/**
+ * The sidebar (the WorkShell card's `p-wsh-sidebar`): the pi-dispatch mark, Work's items, the System heading, System's
+ * items, then its foot: Ask pi (an operator's, where a fleet chat is declared) and the person's menu. An item whose
+ * section's page the role may not open is left out, as the pill bar left it out. `parked` is Tasks' badge panel.
+ */
+function sidebarHtml({ here, role, parked, person, ask }) {
+  const item = (entry, extra = null) => (mayOpen(sectionOf(entry[0]).page, role) ? sideItem(entry, here, extra) : null);
+  const work = SIDEBAR.work.map((e) => item(e, e[0] === "parked" ? parked : null));
+  const system = SIDEBAR.system.map((e) => item(e));
+  return html`<nav class="wf-side" aria-label="Console"><a class="wf-brand" href="${PAGES.overview.path}"><span class="brandpill__m" aria-hidden="true">pi</span>pi-dispatch</a><div class="wf-nav">${work}</div><div class="wf-navh"><span>System</span></div><div class="wf-nav wf-nav--sys">${system}</div><div class="wf-foot">${ask}${person}</div></nav>`;
+}
+
+/**
+ * The person's menu at the sidebar's foot (the WorkShell card's `p-wsh-person`): a `<details>` whose summary is who is
+ * signed in and as what, a remembered browser said beside the role and ringed (issue #849), and whose body holds the
+ * theme button and Sign out. A `<details>` opens with no script, and in the page's flow, so it needs no layer.
+ *
+ * `data-name` and `data-role` are the session's own, for the script (issue #737): a probe's 200 reloads the page only
+ * into this same person, never into whoever this browser's cookie names by then. Absent when there is none to name. The
+ * theme button keeps the contract the script relies on (`[data-theme-toggle]`, drawn `hidden`, named for the choice),
+ * and Sign out keeps its id (`#logout`).
+ */
+function personMenuHtml({ session, role, theme, now = null }) {
   const s = session ?? {};
-  // Name and role share one column, so the longer of the two is cut first with an ellipsis where the bar is short of
-  // room (for "ops, Operator", the role; SHELL_CSS), and a phone shows the avatar alone, so the block carries both whole
-  // in its title ("ops, Operator").
-  const whoName = s.name ?? "-";
+  const name = s.name ?? "-";
   const roleWord = role === null ? "-" : ROLE_WORDS[role];
-  // `data-name` and `data-role` are the session's own, for the script (issue #737): a probe's 200 reloads the page only
-  // into this same person, never into whoever this browser's cookie names by then. Absent when there is none to name.
-  const whoData = typeof s.name === "string" && role !== null ? html` data-name="${s.name}" data-role="${role}"` : null;
-  // Issue #849: a remembered browser says so beside the role, so a person can always tell a browser that stays signed in from one that does not.
-  const roleShown = typeof s.remembered === "string" && role !== null ? `${roleWord}, ${REMEMBERED_WORD}` : roleWord;
-  const who = html`<span class="${typeof s.remembered === "string" && role !== null ? "who who--remembered" : "who"}"${whoData} title="${role === null ? whoName : `${whoName}, ${roleShown}`}"><span><b>${whoName}</b><small>${roleShown}</small></span><span class="avatar">${initialsOf(s.name)}</span></span>`;
-  return html`<header class="${readOnly ? "top top--ro" : "top"}">${brandPill()}${navHtml(here, role, parked)}<div class="top__end">${chat}${searchButton()}${live}${themeButton(theme)}${readOnly ? ui.chip("Read-only console", { status: "attention", icon: "shield" }) : null}${who}<button id="logout" class="roundbtn" type="button" aria-label="Sign out" title="Sign out">${ui.icon("logout")}</button></div></header>`;
+  const remembered = typeof s.remembered === "string" && role !== null;
+  const roleShown = remembered ? `${roleWord}, ${REMEMBERED_WORD}` : roleWord;
+  const data = typeof s.name === "string" && role !== null ? html` data-name="${s.name}" data-role="${role}"` : null;
+  const label = themeLabel(theme);
+  const themeItem = html`<button class="wf-menu__i" type="button" data-theme-toggle hidden aria-label="${label}" title="${label}">${ui.icon("theme")}<span>Theme<small data-theme-word>${label.replace(/^Theme: /, "")}</small></span></button>`;
+  const signOut = html`<button id="logout" class="wf-menu__i" type="button">${ui.icon("logout")}<span>Sign out<small>${remembered ? SIGN_OUT_REMEMBERED_WORDS : SIGN_OUT_WORDS}</small></span></button>`;
+  return html`<details class="wf-menu"><summary class="${remembered ? "wf-me wf-me--remembered" : "wf-me"}"${data} title="${role === null ? name : `${name}, ${roleShown}`}"><span class="wf-av" aria-hidden="true">${initialsOf(s.name)}</span><span><b>${name}</b><small>${roleShown}</small></span></summary><div class="wf-menu__b">${signedInHtml(s.since, now)}${phoneSectionsHtml(role)}${themeItem}${signOut}</div></details>`;
 }
 
-/** The bar's word for a remembered browser, after the role (issue #849). */
+/**
+ * Every section, in the person menu on a phone (the stylesheet hides it above one). The card's phone shows the mark,
+ * the tab bar and no other way in, which leaves Projects, Automations, Fleet, Spend and Settings reachable on a phone only
+ * through links inside pages until the System page (#1360) and Home (#1356) carry them; so, until then, the menu the
+ * avatar opens lists them all. A group of plain links: no `aria-current` (the tab bar says where you are) and no
+ * badge (the panel's id is the sidebar's, once on a page).
+ */
+function phoneSectionsHtml(role) {
+  const links = [...SIDEBAR.work, ...SIDEBAR.system].filter(([id]) => mayOpen(sectionOf(id).page, role)).map(([id, label, glyph]) => html`<a class="wf-menu__i" href="${PAGES[sectionOf(id).page].path}">${ui.icon(glyph)}<span>${label}</span></a>`);
+  return html`<div class="wf-menu__nav" role="group" aria-label="Every section">${links}</div>`;
+}
+
+/** What Sign out says it ends (the WorkShell card's person menu): this browser's session, and a remembered browser's memory too. */
+export const SIGN_OUT_WORDS = "this browser only";
+export const SIGN_OUT_REMEMBERED_WORDS = "this browser only, which stops remembering it";
+
+/** How long an age is said as one ("2h 5m ago"), as the WorkShell card's rule says times are: past it, the date. */
+export const AGO_MAX_MS = 7 * 24 * 60 * 60 * 1000;
+const MONTHS = Object.freeze(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]);
+
+/**
+ * The person menu's first line (the WorkShell card, issue #1356): when this session signed in, as an age ("Signed in 2h
+ * 5m ago"), the date past `AGO_MAX_MS` ("Signed in 8 Oct"), with the instant in its title in the card's words ("Signed in
+ * 8 Oct, 13:39 UTC"). A `<time data-ago>`, which the browser script does not rewrite to the reader's clock as it does
+ * every other `<time>`: it says the age again from the `datetime` each time the menu opens, so a page left open does not
+ * go on saying "2m ago". Nothing for a session whose start is not known (an error page drawn before the session is
+ * read) or a page with no clock.
+ */
+export function signedInHtml(since, now) {
+  if (!Number.isFinite(since) || !Number.isFinite(now) || since > now || Math.abs(since) > 8.64e15) return null;
+  const at = new Date(since);
+  const iso = at.toISOString();
+  const day = `${at.getUTCDate()} ${MONTHS[at.getUTCMonth()]}`;
+  const said = now - since > AGO_MAX_MS ? day : `${ageText(now - since)} ago`;
+  return html`<p class="wf-menu__l">Signed in <time datetime="${iso}" data-ago title="${`Signed in ${day}, ${iso.slice(11, 16)} UTC`}">${said}</time></p>`;
+}
+
+/**
+ * The crumbs above a page's head (the WorkShell card's top line): System for a System section, the section's item, and
+ * the page itself when it is not its section's first page; a page about one subject (a run, a host, a resident) names it.
+ */
+function crumbsHtml(name, here, heading) {
+  const section = here !== null && here !== "chat" ? sectionOf(here) : null;
+  const entry = [...SIDEBAR.work, ...SIDEBAR.system].find(([id]) => id === here) ?? null;
+  const parts = [];
+  if (SIDEBAR.system.some(([id]) => id === here)) parts.push(html`<span>System</span>`);
+  if (section !== null && entry !== null && section.page !== name) parts.push(html`<a href="${PAGES[section.page].path}">${entry[1]}</a>`);
+  // A section's view is named by its view's label (Spend's Budget split, Settings' Audit log), where its title is the
+  // section's own and the crumbs would say "Spend / Spend"; a page about one subject names the subject.
+  const view = section !== null && section.page !== name && Object.hasOwn(PAGES, name) && heading === PAGES[name].title ? section.tabs.find(([tab]) => tab.split("#")[0] === name)?.[1] : null;
+  parts.push(html`<span aria-current="page">${view ?? heading}</span>`);
+  const sep = html` <span aria-hidden="true">/</span> `;
+  return html`<nav class="wf-crumbs" aria-label="Where you are">${parts.map((p, i) => (i === 0 ? p : html`${sep}${p}`))}</nav>`;
+}
+
+/**
+ * What the runs page's search takes (`run-filter.mjs`, its `q`), as the top line's field says it before sending: letters,
+ * digits, inner spaces and `. _ : / # ! -`, at most 200 characters (`maxlength`). Without it, a word with a trailing space
+ * or a question mark typed on any page landed on the runs page's refusal; the browser now says the rule instead, and
+ * the script trims the words before it sends them. The shell test holds the pattern to the runs page's own rule. Written
+ * for the `v` flag a `pattern` is read with, so `/` and `-` are escaped in its classes.
+ */
+export const SEARCH_PATTERN = String.raw`[A-Za-z0-9._:\/#!\-](?:[A-Za-z0-9._:\/#! \-]{0,198}[A-Za-z0-9._:\/#!\-])?`;
+export const SEARCH_RULE = "Letters, digits, spaces between words and . _ : / # ! -";
+
+/**
+ * The top line (the WorkShell card): the crumbs, a search that opens the runs page with its words (a GET form, so it works
+ * without a script), the live pill on a live page, the read-only chip on a read-only console, and Ask pi.
+ */
+function toplineHtml({ crumbs, live, readOnly, ask }) {
+  const search = html`<form class="wf-search" action="${PAGES.runs.path}" method="get" role="search">${ui.icon("search", { size: "sm" })}<input type="search" name="q" placeholder="Search runs" aria-label="Search runs" maxlength="200" pattern="${SEARCH_PATTERN}" title="${SEARCH_RULE}"></form>`;
+  return html`<div class="wf-top">${crumbs}${search}${live}${readOnly ? ui.chip("Read-only console", { status: "attention", icon: "shield" }) : null}${ask}</div>`;
+}
+
+/**
+ * The phone's tab bar (the WorkShell card, under 760 px, where the sidebar shows its mark alone): Home, Tasks, Ask pi
+ * where there is one, and System, which opens Runs.
+ */
+function tabbarHtml({ here, role, chat }) {
+  const tab = (href, glyph, label, current) => html`<a href="${href}"${current ? html` aria-current="page"` : null}>${ui.icon(glyph)}<span>${label}</span></a>`;
+  const system = SIDEBAR.system.some(([id]) => id === here);
+  return html`<nav class="wf-tabbar" aria-label="Console, on a phone">${tab(PAGES.overview.path, "home", "Home", here === "home")}${mayOpen("parked", role) ? tab(PAGES.parked.path, "issue", "Tasks", here === "parked") : null}${chat ? tab("/chat", "comment", "Ask pi", here === "chat") : null}${tab(PAGES.runs.path, "fleet", "System", system)}</nav>`;
+}
+
+/** The person menu's word for a remembered browser, after the role (issue #849). */
 export const REMEMBERED_WORD = "remembered";
 
 /** The offer a fresh sign-in sees once (issue #849, `sessions.mjs` "THE OFFER"): its title, its sentence, and its two buttons. */
@@ -343,9 +439,9 @@ const roleOf = (session) => (typeof session?.role === "string" && Object.hasOwn(
  * Page `name`'s frame around `inner`. `ctx` is `renderPage`'s: `session`, `readOnly`, `data`, `query`, `theme`, and since
  * PR 2 of issue #737 `flash` (the session's last write, shown once as the done banner), `maxStreams` (the token's
  * stream limit, for the limit note) and `slot` (false keeps the confirm slot off a page that must not have one). The run
- * detail counts as Runs in the navigation and links back to it; its heading names the run.
+ * detail counts as Runs in the sidebar and its crumbs link back to it; its heading names the run.
  *
- * In order inside `<main>`: the title bar (on a page drawn once, when it was drawn and Reload, where the role may open
+ * In order inside `<main>`: the top line, the head (on a page drawn once, when it was drawn and Reload, where the role may open
  * it: a viewer refused the audit log is not offered its address), the read-only banner on a read-only console, the restart
  * banner when `ctx.restart` holds a notice (issue #845, `restartBannerHtml`), the done banner, the live notes on a live page, `inner`, for an operator on a console that takes changes the confirm slot, and
  * on a live page the held note's template.
@@ -371,8 +467,7 @@ export function shellHtml(name, ctx, inner, { headline = null, description = nul
   if (typeof name !== "string" || !Object.hasOwn(PAGES, name)) throw new RangeError(`no such page: ${String(name)}`);
   const role = roleOf(ctx?.session);
   const meta = mayOpen(name, role) ? PAGES[name] : { ...PAGES[name], live: false };
-  // Issue #1259: each page lights its section's pill (`PAGES[name].section`); the fleet chat's page is in none, a button
-  // and not a section (issue #1191), so it marks none.
+  // Each page lights its section's item in the sidebar (`PAGES[name].section`); the fleet chat's page lights Ask pi.
   const here = !mayOpen(name, role) ? null : sectionPageOf(name, ctx?.query);
   // Drawn on a live page always, so the stream has a panel to fill; elsewhere only when there is a count to show.
   const count = navParkedHtml(ctx?.data);
@@ -380,12 +475,13 @@ export function shellHtml(name, ctx, inner, { headline = null, description = nul
   const start = LIVE_STATES.start;
   const glyphs = Object.entries(LIVE_GLYPHS).map(([state, glyph]) => liveGlyph(state, glyph));
   const liveHtml = meta.live ? html`<span id="live-status" class="${start.cls}" role="status" aria-live="polite" title="${start.title}"${dataUnread(ctx?.data, name, role) ? html` data-unread` : null}><span class="dot"></span>${glyphs}<span data-live-word>${start.word}</span></span>` : null;
-  const back = ["secrets", "connections", "updates", "devices", "audit"].includes(name) ? html`<a class="back" href="${PAGES.config.path}">${ui.icon("chev-l", { size: "sm" })}Settings</a>` : ["project", "project-home", "project-runs", "project-roadmap"].includes(name) ? html`<a class="back" href="${PAGES.projects.path}">${ui.icon("chev-l", { size: "sm" })}Projects</a>` : name === "run" ? html`<a class="back" href="${PAGES.runs.path}">${ui.icon("chev-l", { size: "sm" })}${PAGES.runs.nav}</a>` : ["host", "venue"].includes(name) ? html`<a class="back" href="${PAGES.fleet.path}">${ui.icon("chev-l", { size: "sm" })}Fleet</a>` : name === "resident" ? html`<a class="back" href="${PAGES.residents.path}">${ui.icon("chev-l", { size: "sm" })}Residents</a>` : name === "artifact" ? artifactBack(ctx?.query) : null;
+  // A kept file's page goes back to whose it is (issue #1192), the one way back the crumbs do not draw.
+  const back = name === "artifact" ? artifactBack(ctx?.query) : null;
   const heading = title ?? (name === "run" && typeof ctx?.query?.id === "string" && ctx.query.id !== "" ? html`${ctx.query.id}` : ["host", "venue", "resident"].includes(name) && typeof ctx?.query?.name === "string" ? html`${ctx.query.name}` : meta.title);
   const reload = mayOpen(name, role) ? selfHref(name, ctx?.query) : null;
   const drawn = !meta.live && reload !== null ? drawnHtml(ctx?.data?.now, reload, end) : end;
   const readOnly = Boolean(ctx?.readOnly);
-  const ro = readOnly ? ui.banner({ status: "attention", icon: "shield", sm: true, title: READ_ONLY_TITLE, body: READ_ONLY_BODY }) : null;
+  const ro = readOnly ? readOnlyBannerHtml() : null;
   const restart = restartBannerHtml(ctx?.restart ?? null, { operator: role === "operator", readOnly });
   // A flash is a write's done banner, or since issue #849 a notice about this browser's sign-in (`notice`), which changed nothing to undo.
   const flash = ctx?.flash !== null && typeof ctx?.flash === "object" ? (ctx.flash.notice === true ? noticeFlashHtml(ctx.flash) : doneBannerHtml(ctx.flash)) : null;
@@ -394,52 +490,70 @@ export function shellHtml(name, ctx, inner, { headline = null, description = nul
   const writes = role === "operator" && !readOnly && ctx?.slot !== false ? confirmSlotHtml() : null;
   const held = meta.live ? html`<template id="held-note">${heldNoteHtml()}</template>` : null;
   // Issue #1191: the fleet chat on every page, for an operator where a fleet chat is declared (`chat-dock.mjs`): the
-  // top bar's button, and the dock beside the page in the person's mode; on the chat page itself, the button alone.
+  // top line's button and the sidebar's, and the dock beside the page in the person's mode; on the chat page itself, the
+  // buttons alone.
   const chatOn = role === "operator" && ctx?.fleetChat?.declared === true;
   const dockMode = chatOn ? ctx.fleetChat.dock ?? "open" : null;
-  const chatButton = chatOn ? chatButtonHtml({ mode: dockMode, here: name === "chat" }) : null;
+  const askTop = chatOn ? chatButtonHtml({ mode: dockMode, here: name === "chat" }) : null;
+  const askSide = chatOn ? chatButtonHtml({ mode: dockMode, here: name === "chat", side: true }) : null;
   const aboutRef = name === "run" ? ctx?.query?.id : ["host", "venue", "resident", "artifact", "project"].includes(name) ? ctx?.query?.name ?? ctx?.query?.id : null;
   const aboutTitle = typeof aboutRef === "string" && aboutRef !== "" ? `${meta.title} ${aboutRef}` : meta.title;
   const dock = chatOn && name !== "chat" ? chatDockHtml({ mode: dockMode, about: { title: aboutTitle, path: reload ?? PAGES[name].path }, canConfirm: !readOnly, waiting: ctx.fleetChat.waiting ?? null, state: ctx.fleetChat.state ?? null }) : null;
-  const sub = headline === null ? (description === null ? null : html`<p class="titlebar__sub">${description}</p>`) : name === "run" ? html`<div class="titlebar__sub"><span id="${HEADLINE_ID}" data-panel>${headline}</span></div>` : html`<p class="titlebar__sub"><span id="${HEADLINE_ID}" data-panel>${headline}</span></p>`;
+  const sub = headline === null ? (description === null ? null : html`<p class="wf-sub">${description}</p>`) : name === "run" ? html`<div class="wf-sub"><span id="${HEADLINE_ID}" data-panel>${headline}</span></div>` : html`<p class="wf-sub"><span id="${HEADLINE_ID}" data-panel>${headline}</span></p>`;
+  const person = personMenuHtml({ session: ctx?.session, role, theme: ctx?.theme, now: ctx?.data?.now ?? null });
+  const crumbs = crumbsHtml(name, here, heading);
   return html`<a class="skip" href="#main">Skip to content</a>
 ${SPRITE}
-<div class="${dock === null ? "page" : `page page--chat-${dockMode}`}">
-${signedInBar({ here, role, parked, live: liveHtml, theme: ctx?.theme, readOnly, session: ctx?.session, chat: chatButton })}
-<main id="main" tabindex="-1">
-<div class="titlebar"><div class="titlebar__lead">${back}${beside === null ? html`<h1>${heading}</h1>` : html`<div class="titlebar__head"><h1>${heading}</h1>${beside}</div>`}${sub}</div>${drawn}</div>
+<div class="${dock === null ? "wf" : `wf page--chat-${dockMode}`}">
+${sidebarHtml({ here, role, parked, person, ask: askSide })}
+<main id="main" class="wf-main" tabindex="-1">
+${toplineHtml({ crumbs, live: liveHtml, readOnly, ask: askTop })}
+<div class="wf-head"><div class="wf-head__lead">${back}${beside === null ? html`<h1>${heading}</h1>` : html`<div class="wf-head__title"><h1>${heading}</h1>${beside}</div>`}${sub}</div>${drawn}</div>
 ${ro}${restart}${flash}${offer}${notes}${inner}${writes}${held}
 </main>
-${dock}</div>`;
+${dock}${tabbarHtml({ here, role, chat: chatOn })}</div>`;
 }
 
 /**
  * A whole page in the console's frame for a page that is not a screen (the sign-in pages, the error pages): the skip
- * link (`skip` names it: "Skip to sign-in" on a sign-in page) and the sprite, the top bar, the title bar's `<h1>`, then
- * `inner`. With `nav` and a `session` the bar is the signed-in one: the pills (none marked current: this page is none of
- * them), More by the role, the theme button, the read-only chip, who is signed in and sign-out, and no live pill (the
- * page has no stream). Otherwise it is the sign-in bar: the pi-dispatch pill and the theme button only. `titleShown`
- * false keeps the `<h1>` for a screen reader and draws no title bar (the SignIn card's page is its card alone, whose
- * own heading leads it). `sub` is the title bar's line under the title (the ErrorPage card's "The console could not find
- * what this address points to."), drawn only with a title bar. `name` is the body's `data-page`, which the script and
- * the page's stylesheet read. `here` marks a screen's pill current where the page stands for one (the run-id 404 is a
- * run's page, which counts as Runs as the run detail does); by default none is.
+ * link (`skip` names it: "Skip to sign-in" on a sign-in page) and the sprite, then the page. With `nav` and a `session`
+ * it is the one shell (the WorkShell card: "A 404 keeps the sidebar"): the sidebar with the role's items and the
+ * person's menu, the top line with its crumbs, search and read-only chip but no live pill (the page has no stream), and
+ * the head with the title. Otherwise (sign-in, and the error pages that show no navigation: 421, 500, 503) it is the
+ * sign-in frame: the pi-dispatch pill and the theme button only, until #1362 builds WorkSignIn. `titleShown` false keeps
+ * the `<h1>` for a screen reader and draws no head (the SignIn card's page is its card alone, whose own heading leads
+ * it). `sub` is the line under the title (the ErrorPage card's "The console could not find what this address points
+ * to."), drawn only with a head. `name` is the body's `data-page`, which the script and the page's stylesheet read.
+ * `here` marks a section's item current where the page stands for one (the run-id 404 is a run's page, which counts as
+ * Runs as the run detail does); by default none is.
  */
 export function frameHtml({ name, title, sub = null, theme = null, session = null, readOnly = false, nav = false, skip = "Skip to content", titleShown = true, here = null, restart = null }, inner) {
   const signedIn = nav && session !== null && typeof session === "object";
   const role = roleOf(session);
-  const current = typeof here === "string" && NAV.includes(here) && mayOpen(here, role) ? here : null;
-  const bar = signedIn
-    ? signedInBar({ here: current, role, parked: null, live: null, theme, readOnly: Boolean(readOnly), session })
-    : html`<header class="top">${brandPill()}<div class="top__end">${themeButton(theme)}</div></header>`;
-  const subLine = typeof sub === "string" && sub !== "" ? html`<p class="titlebar__sub">${sub}</p>` : null;
-  const head = titleShown ? html`<div class="titlebar"><div class="titlebar__lead"><h1>${title}</h1>${subLine}</div></div>` : html`<h1 class="sr">${title}</h1>`;
-  // Issue #845: the restart banner on a page with the signed-in bar only, never one an anonymous visitor is shown.
+  // Issue #845: the restart banner on a page with navigation only, never one an anonymous visitor is shown.
   const notice = signedIn ? restartBannerHtml(restart) : null;
+  if (signedIn) {
+    const current = typeof here === "string" && NAV.includes(here) && mayOpen(sectionOf(here).page, role) ? here : null;
+    const subLine = typeof sub === "string" && sub !== "" ? html`<p class="wf-sub">${sub}</p>` : null;
+    const head = titleShown ? html`<div class="wf-head"><div class="wf-head__lead"><h1>${title}</h1>${subLine}</div></div>` : html`<h1 class="sr">${title}</h1>`;
+    const body = html`<a class="skip" href="#main">${skip}</a>
+${SPRITE}
+<div class="wf">
+${sidebarHtml({ here: current, role, parked: null, person: personMenuHtml({ session, role, theme }), ask: null })}
+<main id="main" class="wf-main" tabindex="-1">
+${toplineHtml({ crumbs: crumbsHtml(name, current, title), live: null, readOnly: Boolean(readOnly), ask: null })}
+${head}
+${readOnly ? readOnlyBannerHtml() : null}${notice}${inner}
+</main>
+${tabbarHtml({ here: current, role, chat: false })}</div>`;
+    return page({ title: `pi-dispatch console: ${title}`, name, body, theme });
+  }
+  const subLine = typeof sub === "string" && sub !== "" ? html`<p class="wf-sub">${sub}</p>` : null;
+  const head = titleShown ? html`<div class="wf-head"><div class="wf-head__lead"><h1>${title}</h1>${subLine}</div></div>` : html`<h1 class="sr">${title}</h1>`;
   const body = html`<a class="skip" href="#main">${skip}</a>
 ${SPRITE}
 <div class="page">
-${bar}
+<header class="top">${brandPill()}<div class="top__end">${themeButton(theme)}</div></header>
 <main id="main" tabindex="-1">
 ${head}
 ${notice}${inner}
