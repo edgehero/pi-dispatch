@@ -45,11 +45,6 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | LoadedStates | WorkRun | What it loaded |
 | ModelPoolChecks | WorkModelsEdit | Random pools |
 | ModelsScreen | WorkModels | the whole page |
-| OverviewAllClear | WorkHome | nothing needs you |
-| OverviewPhone | none | the phone is not designed now (#1352) |
-| OverviewPins | WorkHome | Pinned |
-| OverviewResidents | WorkHome | always-on automations in What pi did |
-| OverviewScreen | WorkHome | the whole page |
 | ParkedAnswerer | WorkTask | pi's suggestion and the answer rule |
 | ParkedDraftPhone | none | the phone is not designed now (#1352) |
 | ParkedDraftViewer | WorkTask | as a viewer |
@@ -63,7 +58,6 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | ProjectsScreen | WorkProjects | the whole page |
 | ProjectsTimeline | WorkTimeline | the whole page |
 | RequestAnatomy | WorkRequests | Checked by pi-dispatch; the question in full on WorkTask |
-| RequestElsewhere | WorkHome | Needs you |
 | RequestStates | WorkRequests | every state |
 | RequestTool | WorkTask | the fields a question carries |
 | ResidentDetail | WorkResident | the whole page |
@@ -75,7 +69,6 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | ResidentsScreen | WorkResidentEdit | the summary, Needs a look, Resume, every state |
 | ResidentsViewer | WorkAutomations | as a viewer |
 | RoadmapContract | WorkRoadmapRun | what it read, and the checks |
-| RoadmapElsewhere | WorkHome | Coming up |
 | RoadmapGantt | WorkRoadmap | the timeline |
 | RoadmapLists | WorkLists | the whole page |
 | RoadmapPage | WorkRoadmap | the lanes; an item and Not on the roadmap on WorkRoadmapItem |

@@ -8,16 +8,14 @@ nothing loaded or sent by address. A button on it can only post a message of a c
 somewhere, or opens that action's own preview for the signed-in person to confirm. The page never confirms anything.
 The owner's answers to the issue's questions (2026-12-03) are in DECIDED.
 
-Four cards:
-- OverviewPins: Overview with a Pinned row: a resident's page in a frame, an image, a text file, and a pin whose file
-  is no longer kept.
+Three cards:
 - ArtifactPage: triage's decisions.html opened inside the console, its scripts running in the sealed frame.
 - ArtifactButtonPreview: a button on that page asks for an answer to triage's question; the console's preview opens.
 - ArtifactStates: pin and unpin previews, where Pin sits, the frame's states, the message list, and who sees what."""
 from pulse import *
 from gen_config2 import table, code, COMMON_CSS
 from gen_residents import utc, TODAY
-from gen_overview import (needs_card, inline_card, running_card, spend_card, residents_row, FILTERS, OVERVIEW_LOCAL_CSS)
+from gen_overview import OVERVIEW_LOCAL_CSS
 
 
 def readme(name, text):
@@ -80,44 +78,6 @@ def frame(inner, name, height=None, label=True):
     st = ' data-h="pin"' if height else ""
     lab = (f'<p class="ap-frame__l">{sm("shield")}<span><b class="code">{name}</b> · its own scripts and look, in a sealed frame</span></p>' if label else "")
     return f'<div class="ap-frame">{lab}<div class="ap-frame__in"{st}>{inner}</div></div>'
-
-
-# ---------------------------------------------------------------- OverviewPins
-def pin(kind, name, where, body, foot, tone="", act=True, viewer=False):
-    unpin = "" if viewer else btn("Unpin", "ghost", "minus")
-    end = (btn("Open", "", "chev-r") if act else "") + unpin
-    return f"""<li class="ap-pin{(' tone-' + tone) if tone else ''}">
-  <div class="ap-pin__h">{sm(kind)}<b class="code">{name}</b><span class="ap-pin__w">{where}</span></div>
-  <div class="ap-pin__b">{body}</div>
-  <div class="ap-pin__f"><span>{foot}</span><span class="ap-pin__a">{end}</span></div>
-</li>"""
-
-
-THUMB = ('<svg class="ap-img" viewBox="0 0 240 135" role="img" aria-label="after.png">'
-         '<rect width="240" height="135" rx="6" fill="var(--surface-2)"/><rect x="16" y="16" width="208" height="22" rx="4" fill="var(--line)"/>'
-         '<rect x="16" y="50" width="120" height="12" rx="3" fill="var(--line)"/><rect x="16" y="70" width="160" height="12" rx="3" fill="var(--line)"/></svg>')
-TEXT = ["PASS  checkout flow (12 steps)", "PASS  sign-in with a one-time link", "FAIL  export to CSV: timed out after 30s", "3 suites, 41 tests, 1 failed"]
-
-
-def pins(viewer=False):
-    items = [
-        pin("folder", "decisions.html", "triage's page, mini2",
-            frame(decisions_page(small=True), "decisions.html", height=150, label=False),
-            f"Follows its latest copy. Pinned by triage itself, {utc(TODAY, '12:31')}.", viewer=viewer),
-        pin("folder", "after.png", "gh-9575's file, mini1", THUMB, f"That one file, until its host's retention removes it. Pinned by ops, {utc(TODAY, '13:31')}.", viewer=viewer),
-        pin("folder", "e2e-report.txt", "gh-9575's file, mini1",
-            '<pre class="ap-txt">' + "\n".join(E(t) for t in TEXT) + '</pre>', f"That one file, until its host's retention removes it. Pinned by an agent, ops-bot, {utc(TODAY, '14:01')}.", viewer=viewer),
-        pin("folder", "report.html", "gh-40a1's file, mini1",
-            f'<p class="ap-gone">{line("idle", "info", "No longer kept: the host that keeps this run&#39;s files keeps no such file.")}</p>',
-            f"That one file, until its host's retention removes it. Pinned by ops, {utc(TODAY, '14:31')}. The pin stays until someone unpins it.", tone="idle", act=False, viewer=viewer),
-    ]
-    sub = f"{len(items)} of {LIMIT}, the same on every console"
-    return card("Pinned", f'<ul class="ap-pins">{"".join(items)}</ul>', sub=sub, id_="p-ov-pins")
-
-
-def overview_pins():
-    kpis = f'<div class="cards-4">{needs_card(False, resident=True)}{inline_card(False)}{running_card(False)}{spend_card(False)}</div>'
-    return shell("Overview", kpis + residents_row(False) + pins(), "Overview", end=FILTERS)
 
 
 # ---------------------------------------------------------------- ArtifactPage
@@ -318,31 +278,6 @@ DECIDED = f"""**Decided** (#1192, the owner's answers, 2026-12-03):
 - Files are served from the console's own address, sealed twice: the frame has no `allow-same-origin`, and the file's own answer carries `sandbox allow-scripts`."""
 
 README = {
-"OverviewPins": f"""Overview with a Pinned row: kept files and pages pinned by an operator, an agent or a resident, so a resident's daily report or the latest screenshot is the first thing the console shows.
-
-**How a person uses it.**
-- **Pinned** sits under the four numbers and Residents. Each pin is a card with its name, whose it is and its host:
-  - an HTML page in a frame 150px high, its scripts running sealed (a chart can be hovered there too), with Open for the full view;
-  - an image, drawn small;
-  - text, in the same sealed frame;
-  - anything else, a download.
-- **Who pinned it** is under each pin: a person, an agent token by its name, or the resident itself.
-- **A resident's page** follows its latest copy. **A run's file** is that one file; once its host's retention removes it, the pin says *No longer kept* and stays until someone unpins it.
-- **Unpin** on each pin opens a preview (ArtifactStates). Pin sits beside Open in a run's Artifacts and a resident's Pages.
-- On a phone the pins stack, one per row.
-
-**Panels.** `p-needs`, `p-waiting`, `p-active`, `p-spend`, `p-ov-residents`, `p-ov-pins`.
-
-**The server provides.** The pins from Valkey (each a host, a run or resident, a name and its kind), who pinned it and when, 8 at most. The browser fetches each file itself: a page or text in the sealed frame, an image, or a download link. A file no longer kept, or a host that did not answer, says so inside its frame.
-
-**Who sees what.** Operators and viewers see the pins; only an operator sees Unpin. An agent reads each pin's name and where it points, never the file, and pins or unpins with its tools. A resident pins its own pages with its `pin_page` tool.
-
-**Why it works this way.** Pins are few and shared so Overview stays one page everyone reads the same way. The frame is the same sealed frame as ArtifactPage, at a fixed height, so a pin cannot push Overview around.
-
-{DECIDED}
-
-**Fixture note.** The four numbers and Residents are OverviewScreen's. decisions.html and its time are triage's page as on ResidentPage; after.png and e2e-report.txt are gh-9575's, as on RunEnded. report.html from gh-40a1, the text lines and who pinned are sample data.
-""",
 "ArtifactPage": f"""A kept HTML page opened inside the console: the console's header and title around it, the page in a sealed frame where its scripts run.
 
 **How a person uses it.**
@@ -406,13 +341,11 @@ README = {
 
 {DECIDED}
 
-**Fixture note.** The files are as on OverviewPins. The dropped count, the time and the console pages in the list are sample data. Action names are the console's own: `rerun`, `question-answer`, `resident-pause`.
+**Fixture note.** The files are the pins Home's Pinned draws (WorkHome). The dropped count, the time and the console pages in the list are sample data. Action names are the console's own: `rerun`, `question-answer`, `resident-pause`.
 """,
 }
 
 if __name__ == "__main__":
-    write("OverviewPins", card_marker("Overview", 1500, 1440, "Overview with a Pinned row: a resident's page in a sealed frame, an image, text, and a pin whose file is gone"),
-          "Overview with pins", overview_pins(), CSS)
     write("ArtifactPage", card_marker("Runs", 1100, 1440, "A kept HTML page inside the console: its scripts run in a sealed frame with no cookie, no console and nothing by address"),
           "decisions.html", artifact_page(), CSS)
     write("ArtifactButtonPreview", card_marker("Runs", 1500, 1440, "A page's button asks for an answer; the console opens the answer's own preview, naming the page that asked"),

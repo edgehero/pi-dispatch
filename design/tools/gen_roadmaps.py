@@ -10,7 +10,6 @@ Cards:
   forge mirror, drive and its shadow record.
 - RoadmapContract: the flow's contract: the snapshot it reads, the plan it writes, the bounds and refusals, and the
   pinned issue it mirrors to.
-- RoadmapElsewhere: Overview's Now per project, and the fleet chat reading and changing a roadmap.
 - RoadmapPhone: a roadmap at 390px.
 - RoadmapStates: every state a roadmap can be in.
 - RoadmapLists: the central lists (Projects > Lists): a roadmap across projects, its lanes, the note of a project that
@@ -324,47 +323,6 @@ def contract_page():
                   sub="the pinned issue", id_="p-rc-mirror")
     inner = f'<div class="cols rm-two"><div class="stack">{snap}{plan}</div><div class="stack">{mirror}</div></div><div class="stack">{rules}{outs}</div>'
     return shell_next("Projects", inner, "How a roadmap flow works", sub="The contract between the flow and pi-dispatch, from #1254", back="Projects", parked=2)
-
-
-# ---------------------------------------------------------------- RoadmapElsewhere
-NOW_ALL = [
-    ("api", [("acme/api#131", "parked", "parked", "waits for you"), ("acme/api#158", "ok", "pr", "PR #162 in review")]),
-    ("web", [("acme/web#415", "parked", "parked", "waits for you"), ("acme/web#520", "running", "running", "running gh-8d14")]),
-    ("billing", [("acme/billing#261", "running", "running", "running gh-3c90")]),
-]
-
-
-def overview_card():
-    rows = "".join(f'<li class="rm-ov"><span class="rm-ov__p">{tag(p)}<a class="link" href="#">Roadmap</a></span><ul>'
-                   + "".join(f'<li>{code(r)}{line(t, g, w)}</li>' for r, t, g, w in its) + "</ul></li>" for p, its in NOW_ALL)
-    return card("Now on each project", f'<ul class="rm-ovs">{rows}</ul><p class="rq-note">From each project&#39;s roadmap. 2 roadmap requests wait for you on Parked.</p>',
-                sub="on Home", id_="p-rel-overview")
-
-
-def chat_card():
-    drive = confirm("safe", "Drive web&#39;s roadmap, in shadow first", [
-        "web&#39;s roadmap records which Now item it would start, with trigger 2 (fix), and starts nothing yet.",
-        "At its bar (10 starts, at least 9 the same as yours) you can switch it to start runs, within web&#39;s allocation and its Now limit of 2.",
-        "Audited as <b>roadmap-mode</b>, by you, from the fleet chat.",
-    ], "Back to keep", "Drive in shadow")
-    msgs = "".join([
-        me("what&#39;s next on api?", "09:12"),
-        it(f"<p>Now: {code('acme/api#131')}, which waits for your answer on the export limit, and {code('acme/api#158')}, whose PR #162 waits for review.</p>"
-           f"<p>Next up is {code('acme/api#163')}, Retry exports on HTTP 429. The roadmap moved it up this morning because gh-5d02 failed on a 429.</p>",
-           "09:12", "$0.004 · 1 tool call · 2s", tool("Read the roadmap", "dispatch_roadmap", link="api"), secs=2),
-        me("put #147 above #163", "09:13"),
-        it(f"<p>Done, as your change: {code('acme/api#147')} is first in Next and pinned there, so the flow will not move it. {btn('Undo', 'ghost')}</p>",
-           "09:13", "$0.002 · 1 tool call · 1s", tool("Move an item", "dispatch_roadmap_move", link="api"), secs=1),
-        me("let the roadmap start runs on web", "09:14"),
-        it("<p>That lets pi-dispatch start paid runs for web on its own, so it needs your confirm, and it starts in shadow:</p>" + drive,
-           "09:14", "$0.003 · 1 tool call · 2s", tool("Preview drive", "dispatch_roadmap_mode", link="web"), secs=2),
-    ])
-    return card("Fleet chat", f'<ol class="fc-thread">{msgs}</ol>', sub="reads and changes roadmaps", id_="p-rel-chat")
-
-
-def elsewhere_page():
-    inner = f'<div class="cols rm-two"><div class="stack">{chat_card()}</div><div class="stack">{overview_card()}</div></div>'
-    return shell_next("Home", inner, "Roadmaps elsewhere", sub="Now per project on Home, and the fleet chat reading and changing a roadmap", parked=2)
 
 
 # ---------------------------------------------------------------- RoadmapPhone
@@ -1111,20 +1069,6 @@ README = {
 
 **Fixture note.** The snapshot, the plan and the refusal sentences are sample data.
 """,
-"RoadmapElsewhere": f"""Roadmaps outside their page (#1254): Now per project on Home, and the fleet chat reading and changing a roadmap.
-
-{BUILT_R6}
-
-**How a person uses it.**
-- **Home** lists each project's Now items with their status, and links its roadmap.
-- **The fleet chat** reads a roadmap and says what is next, and moves, pins, unpins and applies as a person does, at once: an operator's agent counts as the person for what is in Now. It never turns drive on, and never keeps new goals as they are.
-
-**Panels.** `p-rel-chat`, `p-rel-overview`.
-
-**Who sees what.** Viewers see refs and statuses on Overview. The chat acts for the operator it talks to.
-
-**Fixture note.** Every project's Now and the chat are sample data.
-""",
 "RoadmapPhone": f"""A roadmap at 390px (#1254): what waits for you, the Now lane in full, Next and Later folded.
 
 {BUILT_R3}
@@ -1154,7 +1098,6 @@ CARDS = [
     ("RoadmapUpdate", "Runs", 1500, 1440, "A roadmap update: what the flow read, its plan change by change, and the judge's checks", "Run gh-r7a1, a roadmap update", update_page),
     ("RoadmapSettings", "Configuration", 1900, 1440, "A project's roadmap settings: mode, goals, what the flow may change alone, cadence, drive", "Project api, roadmap settings", settings_page),
     ("RoadmapContract", "Configuration", 1900, 1440, "The roadmap flow's contract: the snapshot, the plan, bounds, outcomes and the pinned issue", "How a roadmap flow works", contract_page),
-    ("RoadmapElsewhere", "Overview", 1500, 1440, "Now per project on Home, and the fleet chat reading and changing a roadmap", "Roadmaps elsewhere", elsewhere_page),
     ("RoadmapPhone", "Phone", 2200, 390, "A roadmap on a phone: what waits for you, Now in full, Next and Later folded", "Project api, roadmap on a phone", phone_page),
     ("RoadmapStates", "Configuration", 1300, 1440, "Every state a roadmap can be in", "Roadmap states", states_page),
     ("RoadmapLists", "Projects", 1700, 1440, "The central lists: a roadmap across projects, its lanes, a project that left it, what it says and what changed", "Projects, lists", lists_page),
@@ -1162,7 +1105,7 @@ CARDS = [
 
 if __name__ == "__main__":
     for name, group, h, w, subtitle, title, page in CARDS:
-        style = CSS + GT_CSS + (FC_CSS if name == "RoadmapElsewhere" else "") + (LS_CSS if name == "RoadmapLists" else "")
+        style = CSS + GT_CSS + (LS_CSS if name == "RoadmapLists" else "")
         write(name, card_marker(group, h, w, subtitle), title, page(), style)
         readme(name, README[name])
     print("roadmap cards written")

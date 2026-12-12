@@ -69,7 +69,7 @@ def act(r, operator=True, sm=True):
         return btn("Resume", "paid", "play", sm=sm)
     return btn("Pause", "ghost", "pause", sm=sm)
 
-# The residents' stylesheets as #1136 drew them: OverviewResidents and ResidentPageFlow (proposed) still draw with them.
+# The residents' stylesheets as #1136 drew them: ResidentPageFlow (proposed) still draws with them.
 CSS = """
 .rs-kp { display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; line-height: 19px; color: var(--ink-muted); }
 #p-rs-spend .pbar { margin: 0 0 var(--space-3); }

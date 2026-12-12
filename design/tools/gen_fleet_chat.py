@@ -624,7 +624,7 @@ README = {
 
 {ASSUMED}
 
-**Fixture note.** Overview's cards are OverviewScreen's. triage's 18 decisions are its living page's; their $0.31 cost and the conversation are sample data.
+**Fixture note.** Overview's cards are the old overview's. triage's 18 decisions are its living page's; their $0.31 cost and the conversation are sample data.
 """,
 "FleetChatOverlay": f"""The fleet chat over the page: larger, the page dimmed beneath it, for a longer conversation such as a setup.
 

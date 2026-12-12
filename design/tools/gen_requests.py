@@ -5,7 +5,6 @@ it first, so a person sees only what the council could not settle.
 Cards:
 - ParkedRequests: the Parked page: what needs you, what the council has now, what it settled today.
 - RequestAnatomy: one request with every section open and numbered: who writes each part, its bounds, who sees it.
-- RequestElsewhere: an approval on its run page with its preview, on Overview's Needs you, and in the fleet chat.
 - ParkedRequestsPhone: the Parked page at 390px.
 - CouncilRun: a council's run page: the request it judged, its members' votes and reasons, and the count.
 - ProjectCouncil: a project's council: members, the mandate (set here or by the fleet chat), what it knows about the
@@ -338,52 +337,6 @@ def anatomy_page():
 </ul>""", id_="p-anatomy-safe")
     inner = f'<div class="cols rq-two"><div class="stack">{main}</div><div class="stack">{legend}{safe}</div></div>'
     return shell_next("Parked", inner, "A request, every part open", sub="gh-2f6a on acme/api#131, as an operator reads it", back="Parked", parked=2)
-
-
-# ---------------------------------------------------------------- RequestElsewhere
-APPROVE = confirm("paid", "Preview: approve gh-7b21&#39;s raise", [
-    "Approves <span class=\"code\">budget-raise</span> on <b>acme/web#415</b> as you, audited as <b>approval-decide</b>",
-    "Resumes the run in its saved session with a <b>$6.00</b> cap, the trigger&#39;s declared raise, under the deployment ceiling",
-    "Reserves <b>$6.00</b> before the first token; the $1.98 already spent is not refunded",
-    "The council&#39;s votes stay on the request, and your choice is counted in web&#39;s shadow record",
-], "none once the run resumes: reply on acme/web#415 to steer it", "Approve and resume")
-
-
-def needs_card():
-    rows = [
-        ("failed", "gh-2f6a", "api", "Blocking", "Export limit: per key or per account?", "recommends Per API key", "Answer"),
-        ("attention", "gh-7b21", "web", "High", "Raise the cap to $6.00", "council split", "Decide"),
-    ]
-    lis = "".join(f'<li class="rq-need"><span class="chip tone-{t} rq-prio">{sm("attention")}{p}</span>{code(j)}{tag(pr)}'
-                  f'<span class="rq-need__t rq-text">{E(title)}</span><span class="rq-need__m">{m}</span><a class="rowpill__act" href="#">{a}</a></li>'
-                  for t, j, pr, p, title, m, a in rows)
-    body = (f'<div class="bigpair"><a href="#" class="big tone-parked"><span class="big__n"><span class="tri"></span>2</span><span class="big__l">to decide</span></a>'
-            f'<a href="#" class="big tone-failed"><span class="big__n"><span class="tri tri--down"></span>3</span><span class="big__l">to fix</span></a></div>'
-            f'<ul class="rq-needs">{lis}</ul><p class="rq-note">{sm("fleet")}1 more with the council, 4 settled by it today.</p>')
-    return card("Needs you", body, id_="p-elsewhere-needs", sub="on Overview")
-
-
-def chat_panel():
-    msgs = "".join([
-        me("why is gh-7b21 waiting?", "15:41"),
-        it(f"<p>{code('gh-7b21')}, the fix on acme/web#415, asks to raise its cap from $2.00 to $6.00, priority high. It ran out at 3 of 4 browser jobs, and its request says one more full pass needs about $3.50.</p>"
-           + "<p>The council split: risk declined, maintainer approved, cost chose ship what works. So it waits for you. I can draft your decision as a card, which you confirm.</p>",
-           "15:41", "$0.004 · 2 tool calls · 3s",
-           tool("Read the request", "dispatch_parked", link="gh-7b21", outside=True) + tool("Read the council", "dispatch_run", link="gh-c52a"), secs=2),
-    ])
-    return card("Fleet chat", f'<ol class="fc-thread">{msgs}</ol>', sub="docked beside any page", id_="p-elsewhere-chat")
-
-
-def elsewhere_page():
-    hero = request_card(B, "p-elsewhere-run", frozenset({"d0"}), confirm_html=APPROVE, open_run=False)
-    run = card("Run", facts([("Target", '<a class="link" href="#">acme/web#415</a>'), ("Project", tag("web")), ("Flow", "fix"),
-                             ("Host", "mini2, " + venue("podman")), ("Trigger", "4, label pi:fix, gate budget-raise"), ("Council", "web&#39;s, in shadow: 6 of 10"),
-                             ("Parked", "15:29 UTC, after 31m"), ("Spent", "$1.98 of $2.00")], 1), id_="p-elsewhere-facts")
-    side = needs_card() + chat_panel() + run
-    inner = f'<div class="cols rq-two"><div class="stack">{hero}</div><div class="stack">{side}</div></div>'
-    return shell_next("Runs", inner, 'Run <span class="rt-id">gh-7b21</span>',
-                 sub=f'<span class="rq-meta">{tag("web")}<a href="#">acme/web#415</a>{badge("awaiting")}<span class="faint">parked 15:29 UTC</span></span>',
-                 back="Runs", parked=2)
 
 
 # ---------------------------------------------------------------- ParkedRequestsPhone
@@ -923,25 +876,6 @@ README = {
 
 **Fixture note.** As ParkedRequests.
 """,
-"RequestElsewhere": f"""The same request on the run page, on Overview's Needs you and in the fleet chat (#1232).
-
-{planned("#1239", "the run page and Overview")}
-
-**How a person uses it.**
-- **The run page** draws the request as the Parked page does, with the preview open under the choices: approving gh-7b21's raise says what it approves, the cap it resumes with, what it reserves, and that the decision counts in web's shadow record.
-- **Overview's Needs you** lists each request with its priority, a short title and either the agent's recommendation or the council's outcome, most urgent first, with one action each.
-- **The fleet chat** reads the request and the council when asked why a run waits. The request's words reach it marked as text from the run (the mark on its tool row), and a decision needs a person's confirm: it can draft one as a card, which the person confirms (#1292).
-
-**Panels.** `p-elsewhere-run`, `p-elsewhere-needs`, `p-elsewhere-chat`, `p-elsewhere-facts`.
-
-**The server provides.** As ParkedRequests, and on Overview the requests in priority order.
-
-**Who sees what.** Operators as on ParkedRequests. On Overview a viewer sees the priority and the counts in place of the title.
-
-**Why it works this way.** A person meets a request wherever they are; each place shows the same parts in the same order, so nothing is learned twice.
-
-**Fixture note.** gh-7b21, acme/web#415, trigger 4 and every number are sample data.
-""",
 "ParkedRequestsPhone": f"""The Parked page at 390px (#1232): the most urgent request in full, and the next one as a row.
 
 {planned("#1239", "it")}
@@ -1047,7 +981,6 @@ README = {
 CARDS = [
     ("ParkedRequests", "Runs", 2300, 1440, "The Parked page with priorities, the agent's recommendation and a council before a person", "Parked, requests", parked_page),
     ("RequestAnatomy", "Runs", 2300, 1440, "One request with every part open and numbered: who writes it, its bounds, who sees it", "A request, every part open", anatomy_page),
-    ("RequestElsewhere", "Runs", 2000, 1440, "An approval on its run page with its preview, on Overview and in the fleet chat", "Run gh-7b21, its request", elsewhere_page),
     ("ParkedRequestsPhone", "Screens, phone", 2400, 390, "Parked on a phone: the most urgent request in full, the next as a row", "Parked on a phone, requests", phone_page),
     ("CouncilRun", "Runs", 1900, 1440, "A council's run: the request, each member's vote and reason, and the count worker code makes", "Run gh-c41e, a council", council_page),
     ("ProjectCouncil", "Projects", 2000, 1440, "A project's council: what it may decide (also from the fleet chat), what it knows about you, the shadow record and switching to decide", "Project api, council", project_page),
@@ -1057,7 +990,7 @@ CARDS = [
 
 if __name__ == "__main__":
     for name, group, h, w, subtitle, title, page in CARDS:
-        style = CSS + (CHAT_CSS if name in ("RequestElsewhere", "ProjectCouncil") else "")
+        style = CSS + (CHAT_CSS if name == "ProjectCouncil" else "")
         write(name, card_marker(group, h, w, subtitle), title, page(), style)
         readme(name, README[name])
     print("request and council cards written")

@@ -93,7 +93,7 @@ OTHER_RUNS = {
     "gh-4b12": ("14:52", "acme/api#132", "triage", "mini1", "local", "failed"),  # proposed: LoadedStates, linear did not answer, retried
     "gh-6b0d": ("14:21", "acme/api#133", "triage", "mini1", "local", "refused"), # proposed: LoadedStates, linear could not be used, not retried
     "gh-0c4e": (None, None, None, None, None, None),     # first drawn on ApprovalRequest; fill in when a second card draws it
-    "gh-38aa": (None, None, None, None, None, None),     # first drawn on OverviewScreen; fill in when a second card draws it
+    "gh-38aa": (None, None, None, None, None, None),     # first drawn on the old overview; fill in when a second card draws it
     "gh-3c90": (None, None, None, None, None, None),     # first drawn on ApprovalRequest; fill in when a second card draws it
     "gh-3e71": (None, None, None, None, None, None),     # first drawn on RunChatStates; fill in when a second card draws it
     "gh-40a1": (None, None, None, None, None, None),     # first drawn on TriggersScreen; fill in when a second card draws it
@@ -101,7 +101,7 @@ OTHER_RUNS = {
     "gh-5d10-r1": (None, None, None, None, None, None),  # first drawn on RunRecovered; fill in when a second card draws it
     "gh-5d10-r2": (None, None, None, None, None, None),  # first drawn on RunRecovered; fill in when a second card draws it
     "gh-71aa": (None, None, None, None, None, None),     # first drawn on ApprovalRequest; fill in when a second card draws it
-    "gh-71b2": (None, None, None, None, None, None),     # first drawn on OverviewScreen; fill in when a second card draws it
+    "gh-71b2": (None, None, None, None, None, None),     # first drawn on the old overview; fill in when a second card draws it
     "gh-77e0": (None, None, None, None, None, None),     # first drawn on RunChatStates; fill in when a second card draws it
     "gh-7b21": (None, None, None, None, None, None),     # first drawn on ApprovalRequest; fill in when a second card draws it
     "gh-81b2": (None, None, None, None, None, None),     # first drawn on RunChatStates; fill in when a second card draws it
